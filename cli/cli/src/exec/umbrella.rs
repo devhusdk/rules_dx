@@ -320,6 +320,7 @@ struct Base<'input> {
     command: &'static str,
     edit_commit_json: Option<&'input str>,
     fix_apply: bool,
+    fork_point: &'input Result<String, PlanError>,
     mode: &'static str,
     nonce: u64,
     pid: u32,
@@ -1178,7 +1179,13 @@ fn preflight(base: &Base<'_>, out: &mut dyn Write, err: &mut dyn Write) -> Optio
             ));
         }
     }
-    if let Some(exit) = guard_build_output(base.tree, request.common.output, out, err) {
+    if let Some(exit) = guard_build_output(
+        base.tree,
+        base.fork_point.as_deref().ok(),
+        request.common.output,
+        out,
+        err,
+    ) {
         return Some(exit);
     }
     if request.common.output == OutputMode::Json
@@ -1485,6 +1492,7 @@ fn run_umbrella(
     let graph_memo = MemoizedGraphQuery::new(query_runner);
     let fix_apply = request.applies();
     let _files = (!fix_apply).then(FileSnapshot::begin);
+    let fork_point = base_commit(workspace, &graph_memo);
     let mut base = Base {
         actions,
         audit_today,
@@ -1492,6 +1500,7 @@ fn run_umbrella(
         command: request.command.name(),
         edit_commit_json,
         fix_apply,
+        fork_point: &fork_point,
         mode: if fix_apply { "default" } else { "check" },
         nonce,
         pid,
@@ -1643,25 +1652,25 @@ fn finish_umbrella(
     }
     let mut warned = false;
     let mut base_unavailable = false;
-    let commits_base =
-        if run.stdout_exit.is_none() && !base.fix_apply && request.command == Command::Check {
-            match base_commit(base.workspace, base.query_runner) {
-                Ok(commit) => Some(commit),
-                Err(error) if commits_enabled(base.workspace) && base_expected(base.workspace) => {
-                    base_unavailable = true;
-                    if let Err(exit) =
-                        report_unavailable_base(&error, request.common.output, out, err)
-                    {
-                        run.stdout_exit = Some(exit);
-                    }
-                    None
+    let commits_base = if run.stdout_exit.is_none()
+        && !base.fix_apply
+        && request.command == Command::Check
+    {
+        match base.fork_point {
+            Ok(commit) => Some(commit.as_str()),
+            Err(error) if commits_enabled(base.workspace) && base_expected(base.workspace) => {
+                base_unavailable = true;
+                if let Err(exit) = report_unavailable_base(error, request.common.output, out, err) {
+                    run.stdout_exit = Some(exit);
                 }
-                Err(_) => None,
+                None
             }
-        } else {
-            None
-        };
-    if let Some(commits) = commits_base.as_deref() {
+            Err(_) => None,
+        }
+    } else {
+        None
+    };
+    if let Some(commits) = commits_base {
         match lint_commits(
             commits,
             request.command,

@@ -54,6 +54,7 @@ use dx_plan::plan::{
     BuildPlan, Consumer, SKIP_OUTPUT_GROUP, Selection, bep_path, plan_build_with, rules_dx_label,
 };
 use dx_plan::reports::{Destination, PlannedReport, plan_reports};
+use dx_plan::resolve::base::base_commit;
 use dx_plan::resolve::{
     MemoizedGraphQuery, QueryRunner, ResolveError, ResolvedScope, ScopedSources,
     bound_config_files, exclude_inert, path_filter,
@@ -285,11 +286,12 @@ pub(crate) fn operational_build_output(
 #[inline]
 pub fn guard_build_output(
     tree: &SourceTree,
+    merge_base: Option<&str>,
     output: OutputMode,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> Option<i32> {
-    match build_output::scan(tree) {
+    match build_output::scan(tree, merge_base) {
         Err(error) => {
             let message = format!("build-output check failed: {error}");
             Some(report_failure(
@@ -879,7 +881,13 @@ fn plan_quality_reports(
     )
     .map_err(|error| pre_exec(request.common.output, env.out, env.err, &error.to_string()))?;
     if request.guards_build_output()
-        && let Some(exit) = guard_build_output(env.tree, request.common.output, env.out, env.err)
+        && let Some(exit) = guard_build_output(
+            env.tree,
+            base_commit(env.workspace, env.query_runner).ok().as_deref(),
+            request.common.output,
+            env.out,
+            env.err,
+        )
     {
         return Err(exit);
     }

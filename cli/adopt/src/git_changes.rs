@@ -5,8 +5,6 @@ use dx_path::state::LOCAL_DIR;
 use dx_process_core::capture::{DEFAULT_TIMEOUT, git, run_captured};
 use std::path::Path;
 
-pub const DEFAULT_BRANCH_CANDIDATES: [&str; 4] = ["origin/main", "main", "origin/master", "master"];
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ChangeKind {
     Added,

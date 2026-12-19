@@ -1,9 +1,9 @@
 use super::fixtures::{
-    Fixture, Tool, batch_args, batched_fixture, capture, check_argv, edited, fixture, parsed,
-    planned_from, run, scratch_path, staged_args, tool_fixture, tool_request, tool_staged_args,
+    Fixture, Tool, batch_args, batched_fixture, capture, check_argv, edited, fixture, parse,
+    parsed, plan, planned_from, request_flags, run, scratch_path, staged_args, tool_fixture,
+    tool_request, tool_staged_args,
 };
 use super::tools::{MISSPELLING, RUFF, TYPOS};
-use crate::split::plan;
 use alloc::collections::BTreeMap;
 use quality_exec::schema::{
     CleanReport, Convergence, FILE_DIRS, FILES, Plan, Run, Runfiles, SCRATCH, SCRATCH_JSON,
@@ -176,7 +176,7 @@ fn config_tools_without_a_bound_config_have_no_plan() {
         let (_dir, root, request) = tool_request(&Tool { class, file, id }, capability, "x\n");
         let output = root.join("plan.json");
         let error = plan(request.to_str().unwrap(), output.to_str().unwrap()).unwrap_err();
-        assert!(!error.to_string().is_empty(), "{id}");
+        assert!(!error.is_empty(), "{id}");
         assert!(!output.exists(), "{id}");
     }
 }
@@ -229,27 +229,41 @@ fn plan_refuses_a_typecheck_shard() {
     let (_dir, root, request) = tool_request(&RUFF, "typecheck", "a = 1\n");
     let output = root.join("plan.json");
     let error = plan(request.to_str().unwrap(), output.to_str().unwrap()).unwrap_err();
-    assert!(
-        error.to_string().contains("ruff has no split plan"),
-        "{error}"
-    );
+    assert!(error.contains("ruff has no split plan"), "{error}");
     assert!(!output.exists());
 }
 
 #[test]
 fn split_flags_name_what_is_missing() {
+    let flags = |args: &[&str]| args.iter().map(|&arg| arg.to_owned()).collect::<Vec<_>>();
     assert_eq!(
-        crate::split::plan_args(&["--request".to_owned()]),
-        Err("--request needs a value".to_owned())
+        crate::split::plan_args(&flags(&["--output"])),
+        Err("--output needs a value".to_owned())
     );
     assert_eq!(
-        crate::split::parse_args(&["--request".to_owned(), "r".to_owned()]),
-        Err("missing --capture".to_owned())
+        crate::split::plan_args(&flags(&["--json={}"])),
+        Err("--json={} comes before --output".to_owned())
     );
     assert_eq!(
-        crate::split::plan_args(&["--bogus".to_owned()]),
+        crate::split::plan_args(&flags(&["--output", "o", "--line=a"])),
+        Err("--line=a comes before --list".to_owned())
+    );
+    assert_eq!(
+        crate::split::plan_args(&flags(&["--output", "o", "--list=l", "--list=l"])),
+        Err("list l given twice".to_owned())
+    );
+    assert_eq!(
+        crate::split::plan_args(&flags(&["--output", "o", "--bogus"])),
         Err("unknown argument --bogus".to_owned())
     );
+    let unlisted = crate::split::plan_args(&flags(&[
+        "--output",
+        "o",
+        r#"--json={"schema_version":1,"producer":"//p:p","capability":"lint","stages":[{"tool":"taplo","classes":["toml"],"sources":["a"]}],"sources":[{"workspace":"a","exec":"a"}],"tools":{"taplo":{"binary":"t","files":[],"env":[],"upstream":[],"file_lists":["list-0"]}}}"#,
+    ]))
+    .expect_err("a list the param file does not carry");
+    assert!(unlisted.starts_with("invalid request: "), "{unlisted}");
+    assert!(unlisted.contains("list-0"), "{unlisted}");
 }
 
 #[test]
@@ -265,16 +279,16 @@ fn grouped_flags_plan_and_parse_each_shard_as_alone() {
             capture(vec![run(staged_args(shard), 0i32, Vec::new())]).to_json(),
         )
         .unwrap();
-        let request = path(&shard.request);
+        let request = request_flags(&path(&shard.request));
         let grouped_plan = path(&shard.root.join("grouped-plan.json"));
         let grouped = path(&shard.root.join("grouped.pb"));
-        plan_flags.extend(["--request".to_owned(), request.clone()]);
         plan_flags.extend(["--output".to_owned(), grouped_plan]);
-        parse_flags.extend(["--request".to_owned(), request]);
-        parse_flags.extend(["--capture".to_owned(), path(&capture_path)]);
+        plan_flags.extend(request.iter().cloned());
         parse_flags.extend(["--output".to_owned(), grouped]);
+        parse_flags.extend(["--capture".to_owned(), path(&capture_path)]);
         parse_flags.extend(["--shard".to_owned(), "core".to_owned()]);
-        crate::split::parse(
+        parse_flags.extend(request);
+        parse(
             &path(&shard.request),
             &path(&capture_path),
             &path(&shard.root.join("alone.pb")),

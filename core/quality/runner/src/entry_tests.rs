@@ -1,5 +1,12 @@
 use super::*;
 use crate::request::{ResolveList, SearchList};
+
+fn listed(text: &str) -> Listed {
+    Listed {
+        name: "list-0".to_owned(),
+        text: text.to_owned(),
+    }
+}
 use quality_result::proto::{Capability, Convergence, Stage};
 
 #[test]
@@ -36,26 +43,16 @@ fn dep_lists_stage_each_exec_once_and_skip_source_execs() {
     fs::write(&dep, b"dep").expect("file");
     let other = dir.path().join("other.php");
     fs::write(&other, b"other").expect("file");
-    let scan = dir.path().join("scan.txt");
-    fs::write(
-        &scan,
-        format!(
-            "dx-phpstan/scan/pkg/owned.php\t{owned}\ndx-phpstan/scan/pkg/dep.php\t{dep}\n",
-            owned = owned.display(),
-            dep = dep.display(),
-        ),
-    )
-    .expect("list");
-    let pkg = dir.path().join("pkg.txt");
-    fs::write(
-        &pkg,
-        format!(
-            "dx-phpstan/pkg/pkg/dep.php\t{dep}\ndx-phpstan/pkg/pkg/other.php\t{other}\n",
-            dep = dep.display(),
-            other = other.display(),
-        ),
-    )
-    .expect("list");
+    let scan = listed(&format!(
+        "dx-phpstan/scan/pkg/owned.php\t{owned}\ndx-phpstan/scan/pkg/dep.php\t{dep}\n",
+        owned = owned.display(),
+        dep = dep.display(),
+    ));
+    let pkg = listed(&format!(
+        "dx-phpstan/pkg/pkg/dep.php\t{dep}\ndx-phpstan/pkg/pkg/other.php\t{other}\n",
+        dep = dep.display(),
+        other = other.display(),
+    ));
     let entry = RequestTool {
         args: Vec::new(),
         binary: None,
@@ -235,16 +232,11 @@ fn classpath_lists_stage_the_deduped_auxiliary_jars() {
     fs::write(&full, b"full").expect("file");
     let header = dir.path().join("libdep-hjar.jar");
     fs::write(&header, b"header").expect("file");
-    let list = dir.path().join("classpath.txt");
-    fs::write(
-        &list,
-        format!(
-            "runtime\t//dep:dep\tdep/libdep.jar\t{full}\ncompile\t//dep:dep\tdep/libdep-hjar.jar\t{header}\n",
-            full = full.display(),
-            header = header.display(),
-        ),
-    )
-    .expect("list");
+    let list = listed(&format!(
+        "runtime\t//dep:dep\tdep/libdep.jar\t{full}\ncompile\t//dep:dep\tdep/libdep-hjar.jar\t{header}\n",
+        full = full.display(),
+        header = header.display(),
+    ));
     let entry = RequestTool {
         args: Vec::new(),
         binary: None,
@@ -271,8 +263,7 @@ fn classpath_lists_stage_the_deduped_auxiliary_jars() {
         "source\t\ta.jar\ta.jar\n",
         "runtime\t\t\ta.jar\n",
     ] {
-        let path = dir.path().join("bad.txt");
-        fs::write(&path, bad).expect("list");
+        let path = listed(bad);
         match read_classpath_list("spotbugs", &path) {
             Err(RunnerError::UnreadableToolFile {
                 detail,
@@ -294,16 +285,11 @@ fn file_lists_stage_each_rel_once_and_skip_sources() {
     fs::write(&types, b"export {};").expect("file");
     let config = dir.path().join("tsconfig.json");
     fs::write(&config, b"{}").expect("file");
-    let list = dir.path().join("eslint-staged.txt");
-    fs::write(
-        &list,
-        format!(
-            "pkg/a.ts\t{config}\npkg/dep.d.ts\t{types}\npkg/tsconfig.json\t{config}\npkg/dep.d.ts\t{config}\n",
-            config = config.display(),
-            types = types.display(),
-        ),
-    )
-    .expect("list");
+    let list = listed(&format!(
+        "pkg/a.ts\t{config}\npkg/dep.d.ts\t{types}\npkg/tsconfig.json\t{config}\npkg/dep.d.ts\t{config}\n",
+        config = config.display(),
+        types = types.display(),
+    ));
     let entry = RequestTool {
         args: Vec::new(),
         binary: None,
@@ -334,8 +320,7 @@ fn file_lists_stage_each_rel_once_and_skip_sources() {
             ("pkg/dep.d.ts".to_owned(), b"export {};".to_vec()),
         ]
     );
-    let bad = dir.path().join("bad.txt");
-    fs::write(&bad, b"no-tab\n").expect("list");
+    let bad = listed("no-tab\n");
     let bad_entry = RequestTool {
         file_lists: vec![bad],
         files: Vec::new(),
@@ -391,13 +376,7 @@ fn relative_paths_resolve_against_the_workspace_only_when_known() {
 fn request_failures_name_the_request() {
     let scratch = dx_test_scratch::tempdir("absent_request");
     let missing = scratch.path().join("quality_runner_absent_request.json");
-    let missed = run_request(
-        &missing.display().to_string(),
-        &missing.display().to_string(),
-        None,
-        quality_spawn::spawn,
-    )
-    .expect_err("missing request");
+    let missed = read_request(&missing.display().to_string()).expect_err("missing request");
     let RunnerError::UnreadableRequest { path, detail } = missed else {
         panic!("unexpected error: {missed:?}")
     };
@@ -409,13 +388,8 @@ fn request_failures_name_the_request() {
     let dir = dx_test_scratch::tempdir("dx-quality-");
     let malformed = dir.path().join("malformed.json");
     fs::write(&malformed, b"{not json").expect("request file");
-    let malformed_error = run_request(
-        &malformed.display().to_string(),
-        &dir.path().join("out.pb").display().to_string(),
-        None,
-        quality_spawn::spawn,
-    )
-    .expect_err("malformed request");
+    let malformed_error =
+        read_request(&malformed.display().to_string()).expect_err("malformed request");
     let RunnerError::BadRequest {
         detail: malformed_detail,
     } = malformed_error
@@ -525,15 +499,10 @@ fn request_tools_become_real_tools() {
 
 #[test]
 fn search_lists_add_plain_paths_then_keyed_paths_in_key_order() {
-    let dir = dx_test_scratch::tempdir("dx-quality-");
-    let list = dir.path().join("search.txt");
-    let keys = dir.path().join("keys.txt");
-    fs::write(
-        &list,
+    let list = listed(
         "out/click.install\n_main\tout\n_main/pkg\tout/pkg\next+\tout/external/ext+\nout/click.install\n",
-    )
-    .expect("list");
-    fs::write(&keys, "ext+\n_main/pkg\n_main/absent\n").expect("keys");
+    );
+    let keys = listed("ext+\n_main/pkg\n_main/absent\n");
     let entry = RequestTool {
         args: Vec::new(),
         binary: Some(PathBuf::from("bin/ty")),
@@ -554,7 +523,7 @@ fn search_lists_add_plain_paths_then_keyed_paths_in_key_order() {
         upstream: Vec::new(),
     };
     assert_eq!(
-        listed_search_paths("ty", &entry).expect("lists"),
+        listed_search_paths(&entry),
         [
             PathBuf::from("wheels/site"),
             PathBuf::from("out/click.install"),
@@ -565,34 +534,19 @@ fn search_lists_add_plain_paths_then_keyed_paths_in_key_order() {
     let unkeyed = RequestTool {
         search_lists: vec![SearchList { keys: None, list }],
         search_paths: Vec::new(),
-        ..entry.clone()
-    };
-    assert_eq!(
-        listed_search_paths("ty", &unkeyed).expect("lists"),
-        [PathBuf::from("out/click.install")]
-    );
-    let missing = RequestTool {
-        search_lists: vec![SearchList {
-            keys: None,
-            list: dir.path().join("absent.txt"),
-        }],
         ..entry
     };
-    match listed_search_paths("ty", &missing) {
-        Err(RunnerError::UnreadableToolFile { tool, .. }) => assert_eq!(tool, "ty"),
-        other => panic!("an unreadable search list must fail: {other:?}"),
-    }
+    assert_eq!(
+        listed_search_paths(&unkeyed),
+        [PathBuf::from("out/click.install")]
+    );
 }
 
 #[test]
 fn resolve_lists_keep_extensions_and_skip_taken_paths() {
-    let dir = dx_test_scratch::tempdir("dx-quality-");
-    let list = dir.path().join("opa-resolves.txt");
-    fs::write(
-        &list,
+    let list = listed(
         "pkg/a.rego\tx/a.rego\npkg/b.rego\tx/b.rego\npkg/data.json\tx/data.json\npkg/c.rego\tx/c.rego\npkg/b.rego\ty/b.rego\n",
-    )
-    .expect("list");
+    );
     let request = RealRequest {
         capability: "typecheck".to_owned(),
         producer: "//pkg:policy".to_owned(),
@@ -625,8 +579,7 @@ fn resolve_lists_keep_extensions_and_skip_taken_paths() {
         ..request.clone()
     };
     assert_eq!(listed_resolves(&every).expect("resolves").len(), 3);
-    let bad = dir.path().join("bad.txt");
-    fs::write(&bad, b"../escape.rego\tx/escape.rego\n").expect("list");
+    let bad = listed("../escape.rego\tx/escape.rego\n");
     let escaping = RealRequest {
         resolve_lists: vec![ResolveList {
             extensions: Vec::new(),
@@ -643,22 +596,13 @@ fn resolve_lists_keep_extensions_and_skip_taken_paths() {
 
 #[test]
 fn resolve_lists_strip_the_longest_root() {
-    let dir = dx_test_scratch::tempdir("dx-quality-");
-    let list = dir.path().join("buf-resolves.txt");
-    fs::write(
-        &list,
+    let list = listed(
         "bin/api/_virtual_imports/api/v1/a.proto\tbin/api/_virtual_imports/api/v1/a.proto\n\
          external/wkt/src/google/any.proto\texternal/wkt/src/google/any.proto\n\
          pkg/b.proto\tpkg/b.proto\n\
          bin/c.proto\tbin/c.proto\n",
-    )
-    .expect("list");
-    let roots = dir.path().join("buf-roots.txt");
-    fs::write(
-        &roots,
-        "bin\nexternal/wkt/src\nbin/api/_virtual_imports/api\n",
-    )
-    .expect("roots");
+    );
+    let roots = listed("bin\nexternal/wkt/src\nbin/api/_virtual_imports/api\n");
     let request = RealRequest {
         capability: "lint".to_owned(),
         producer: "//api:api".to_owned(),
@@ -689,17 +633,44 @@ fn resolve_lists_strip_the_longest_root() {
             ("pkg/b.proto".to_owned(), "pkg/b.proto".to_owned()),
         ]
     );
-    let missing = RealRequest {
+}
+
+#[test]
+fn strip_roots_match_a_path_mapped_configuration() {
+    let list = listed(
+        "bazel-out/cfg/bin/api/_stage/api/a.thrift\tbazel-out/cfg/bin/api/_stage/api/a.thrift\n\
+         bazel-out/cfg/bin/other/b.thrift\tbazel-out/cfg/bin/other/b.thrift\n",
+    );
+    let roots = listed("bazel-out/k8-fastbuild/bin/api/_stage\n");
+    let request = RealRequest {
+        capability: "lint".to_owned(),
+        producer: "//api:api".to_owned(),
         resolve_lists: vec![ResolveList {
-            strip_roots: Some(dir.path().join("absent.txt")),
-            ..request.resolve_lists[0].clone()
+            extensions: Vec::new(),
+            list,
+            strip_roots: Some(roots),
         }],
-        ..request
+        resolves: Vec::new(),
+        scratch_parent: None,
+        siblings: Vec::new(),
+        sources: Vec::new(),
+        stages: Vec::new(),
+        tools: BTreeMap::new(),
+        unsafe_fixes: false,
     };
-    assert!(matches!(
-        listed_resolves(&missing),
-        Err(RunnerError::UnreadableResolve { .. })
-    ));
+    assert_eq!(
+        listed_resolves(&request).expect("resolves"),
+        [
+            (
+                "api/a.thrift".to_owned(),
+                "bazel-out/cfg/bin/api/_stage/api/a.thrift".to_owned()
+            ),
+            (
+                "bazel-out/cfg/bin/other/b.thrift".to_owned(),
+                "bazel-out/cfg/bin/other/b.thrift".to_owned()
+            ),
+        ]
+    );
 }
 
 #[test]
@@ -769,7 +740,7 @@ fn a_tool_that_cannot_start_fails_the_pipeline_and_writes_no_result() {
     fs::write(&request, document.to_string()).expect("request");
     let output = dir.path().join("out.pb");
     let error = run_request(
-        &request.display().to_string(),
+        &read_request(&request.display().to_string()).expect("request"),
         &output.display().to_string(),
         None,
         |_, _, _| Err(io::Error::from(io::ErrorKind::NotFound)),

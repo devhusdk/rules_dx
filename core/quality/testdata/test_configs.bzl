@@ -19,6 +19,7 @@ QUALITY_TOOL_WRAPPERS = {
     "alternate_ruff_tool": ":alternate_ruff",
     "errcheck_as_govet_tool": "//go/private/tools/analysis/dx_go:dx_errcheck",
     "no_ruff_tool": ":no_ruff",
+    "stamped_shellcheck_tool": ":stamped_shellcheck",
     "two_ruffs_tool": ":two_ruffs",
 }
 
@@ -40,7 +41,7 @@ _TOOL_OVERRIDES = dict(_TOOL_DEFAULTS, **{
     "//config:tool_zig_fmt": "//config:tool_zig_fmt_fallback",
 })
 
-def _config(policy, compiler = "llvm", clippy_flags = [], tools = {}, breaking_against = "//config:buf_breaking_none"):
+def _config(policy, compiler = "llvm", clippy_flags = [], tools = {}, configs = {}, breaking_against = "//config:buf_breaking_none"):
     """Returns the full settings of one configuration."""
     settings = {
         "//cc:compiler": compiler,
@@ -53,6 +54,8 @@ def _config(policy, compiler = "llvm", clippy_flags = [], tools = {}, breaking_a
         "@rules_rust//rust/settings:rustc_output_diagnostics": True,
     }
     settings.update(_CONFIG_DEFAULTS)
+    for flag, config in configs.items():
+        settings[flag] = str(Label(config))
     for flag, tool in dict(_TOOL_DEFAULTS, **tools).items():
         settings[flag] = str(Label(tool))
     return settings
@@ -74,6 +77,11 @@ TEST_CONFIGS = {
     "consumer_format_off": _config("//core/quality/tests/fixtures/consumer_policy:format_off_policy"),
     "consumer_generated": _config("//core/quality/tests/fixtures/consumer_policy:generated_policy"),
     "shared": _config(_SHARED),
+    "shellcheck_path_collision": _config(
+        "//config:default_workspace_policy",
+        tools = {"//config:tool_shellcheck": _TESTDATA + "stamped_shellcheck_tool"},
+        configs = {"//config:config_shellcheck": _TESTDATA + "stamped_shellcheck_config"},
+    ),
     "default": _config("//config:default_workspace_policy"),
     "foreign_exec_tools": _config(_SHARED, tools = {"//config:" + tool["flag"]: _TESTDATA + name for name, tool in FOREIGN_EXEC_TOOLS.items()}),
     "generated": _config("//core/quality/tests/fixtures/generated_policy:policy"),

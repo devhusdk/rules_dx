@@ -152,7 +152,7 @@ pub struct Mapping {
 
 struct Paths {
     out_pb: PathBuf,
-    request: PathBuf,
+    params: PathBuf,
     scratch_parent: PathBuf,
 }
 
@@ -799,16 +799,14 @@ fn run() -> Result<(), HarnessError> {
     let paths = work_paths()?;
     plant_ambient_files(&paths.scratch_parent, &manifest_ref.ambient_files)?;
     let request = build_request(&plan, &paths.scratch_parent, &test_srcdir(&resolver))?;
-    fs::write(&paths.request, request).map_err(|error| HarnessError::UnwritableWorkdir {
-        path: display(&paths.request),
+    let mut params = format!("--output\n{}\n--json=", display(&paths.out_pb)).into_bytes();
+    params.extend(request);
+    params.push(b'\n');
+    fs::write(&paths.params, params).map_err(|error| HarnessError::UnwritableWorkdir {
+        path: display(&paths.params),
         detail: error.to_string(),
     })?;
-    let argv = [
-        "--request".to_owned(),
-        display(&paths.request),
-        "--output".to_owned(),
-        display(&paths.out_pb),
-    ];
+    let argv = [format!("@{}", display(&paths.params))];
     let runner_out = run_child(&plan.runner, &argv, "runner")?;
     if manifest_ref.runner_failure {
         if runner_out.status.starts_with("exit 0") {
@@ -979,7 +977,7 @@ fn work_paths() -> Result<Paths, HarnessError> {
     })?;
     Ok(Paths {
         out_pb: work.join("out.pb"),
-        request: work.join("request.json"),
+        params: work.join("runner.params"),
         scratch_parent,
     })
 }
@@ -1023,7 +1021,8 @@ mod tests {
         let resolved = resolved_fixture(two_tool_manifest());
         let bytes =
             build_request(&resolved, Path::new("/tmp/scratch"), "/runfiles").expect("request");
-        let request = request::parse_real_request(&bytes).expect("runner parses");
+        let request =
+            request::parse_real_request(&bytes, &request::Lists::new()).expect("runner parses");
         assert_eq!(request.producer, "//core/quality/testdata:matrix_probe");
         assert_eq!(request.capability, "format");
         let stages: Vec<(&str, &[String], &[String])> = request
@@ -1084,7 +1083,8 @@ mod tests {
     fn build_request_substitutes_test_srcdir_in_env() {
         let resolved = resolved_fixture(two_tool_manifest());
         let bytes = build_request(&resolved, Path::new("/s"), "/runfiles").expect("request");
-        let request = request::parse_real_request(&bytes).expect("runner parses");
+        let request =
+            request::parse_real_request(&bytes, &request::Lists::new()).expect("runner parses");
         assert_eq!(
             request.tools["rustfmt"].env,
             [

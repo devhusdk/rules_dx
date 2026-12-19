@@ -1,5 +1,4 @@
 use super::tools::TAPLO;
-use crate::split::{parse, plan};
 use quality_exec::quoted_parent_dirs;
 use quality_exec::schema::{Capture, FILE_DIRS, FILES, Plan, Run, SCRATCH};
 use quality_result::decode_validated;
@@ -202,8 +201,51 @@ pub(super) fn parsed(fixture: &Fixture, capture: &Capture) -> Result<QualityResu
         &utf8(&capture_path)?,
         &utf8(&out)?,
         Some("core"),
-    )
-    .map_err(|error| error.to_string())?;
+    )?;
     let bytes = fs::read(out).map_err(|error| error.to_string())?;
     decode_validated(&bytes).map_err(|error| error.to_string())
+}
+
+pub(super) fn request_flags(request: &str) -> Vec<String> {
+    let mut doc: serde_json::Value = serde_json::from_slice(&fs::read(request).unwrap()).unwrap();
+    let lists = doc
+        .as_object_mut()
+        .and_then(|fields| fields.remove("lists"))
+        .unwrap_or_else(|| json!({}));
+    let mut flags = vec![format!("--json={doc}")];
+    for (name, text) in lists.as_object().unwrap() {
+        flags.push(format!("--list={name}"));
+        flags.extend(
+            text.as_str()
+                .unwrap()
+                .lines()
+                .map(|line| format!("--line={line}")),
+        );
+    }
+    flags
+}
+
+pub(super) fn plan(request: &str, output: &str) -> Result<(), String> {
+    let mut args = vec!["--output".to_owned(), output.to_owned()];
+    args.extend(request_flags(request));
+    crate::split::plan_args(&args)
+}
+
+pub(super) fn parse(
+    request: &str,
+    capture: &str,
+    output: &str,
+    shard: Option<&str>,
+) -> Result<(), String> {
+    let mut args = vec![
+        "--output".to_owned(),
+        output.to_owned(),
+        "--capture".to_owned(),
+        capture.to_owned(),
+    ];
+    if let Some(name) = shard {
+        args.extend(["--shard".to_owned(), name.to_owned()]);
+    }
+    args.extend(request_flags(request));
+    crate::split::parse_args(&args)
 }

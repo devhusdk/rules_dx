@@ -26,6 +26,6 @@ def oci_image_hooks_unit_tests(name):
             expect_equal("an image without structure tests drops the stage", _structure(_image([])).resolved, [{"tool": "trivy_image_config"}]),
             expect_equal("a target without an image drops the stage", _structure({}).resolved, [{"tool": "trivy_image_config"}]),
             expect_equal("structure tests keep the stage", _structure(_image([_TEST])).resolved, None),
-            expect_equal("the layout comes before the configs", _structure(_image([_TEST])).options, {"args": [_LAYOUT.path, _TEST.path]}),
+            expect_equal("the layout comes before the configs", _structure(_image([_TEST])).options, {"args": [_LAYOUT, _TEST]}),
         ],
     )

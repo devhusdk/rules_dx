@@ -11,6 +11,7 @@ load("//core/quality:real_core.bzl", "quality_execution_requirements")
 load("//thrift:defs.bzl", "ThriftInfo")
 load(":all_languages.bzl", "real_avro_lint_aspect", "real_capnp_lint_aspect", "real_dotnet_lint_aspect", "real_erlang_typecheck_aspect", "real_format_aspect", "real_js_graphql_eslint_typecheck_aspect", "real_jsonnet_format_aspect", "real_kubernetes_lint_aspect", "real_lint_aspect", "real_lua_lint_aspect", "real_nix_lint_aspect", "real_python_format_aspect", "real_python_lint_aspect", "real_rego_typecheck_aspect", "real_rust_format_aspect", "real_rust_lint_aspect", "real_terraform_typecheck_aspect", "real_text_lint_aspect", "real_thrift_lint_aspect", "real_typecheck_aspect", "real_typst_format_aspect", "real_xml_lint_aspect")
 load(":exec_os.bzl", "ExecOsInfo")
+load(":request_args.bzl", "action_requests", "config_free", "quality_requests")
 load(":test_configs.bzl", "TEST_CONFIGS")
 
 visibility("private")
@@ -35,7 +36,7 @@ def _volatile(text):
     return found + (["/"] if text.startswith("/") else [])
 
 def _cache_key_impl(env, target):
-    """Checks every DxRealQuality, plan and parse action has an empty env, relative argv and a path-free request file."""
+    """Checks every DxRealQuality, plan and parse action has an empty env and relative argv, the request in it included."""
     actions = target.actions
     quality = [a for a in actions if a.mnemonic.startswith("DxRealQuality") or a.mnemonic in ["DxQualityPlan", "DxQualityParse"]]
     asserts.true(env, len(quality) > 0, "no DxRealQuality action on the target")
@@ -43,10 +44,7 @@ def _cache_key_impl(env, target):
         asserts.equals(env, {}, dict(action.env or {}), "%s sets env" % action.mnemonic)
         for arg in action.argv:
             asserts.equals(env, [], _volatile(arg), "%s argv holds an absolute or volatile path: %s" % (action.mnemonic, arg))
-    writes = [a for a in actions if a.mnemonic == "FileWrite" and a.outputs.to_list()[0].basename.endswith("-request.json")]
-    asserts.true(env, len(writes) > 0, "no request file write on the target")
-    for write in writes:
-        asserts.equals(env, [], _volatile(write.content), "%s holds an absolute or volatile path" % write.outputs.to_list()[0].basename)
+    asserts.true(env, len(quality_requests(actions)) > 0, "no action on the target carries a request")
 
 quality_cache_key_test = target_test(
     _cache_key_impl,
@@ -231,11 +229,10 @@ def _plan_tool_files_impl(ctx):
     if len(plans) != 1:
         return analysistest.end(env)
     inputs = plans[0].inputs.to_list()
-    requests = [f.path for f in inputs if f.basename.endswith("-request.json")]
-    docs = [json.decode(a.content) for a in actions if a.mnemonic == "FileWrite" and a.outputs.to_list()[0].path in requests]
-    asserts.equals(env, 1, len(docs), "one request file feeds the plan")
-    staged = [entry["exec"] for doc in docs for tool in doc["tools"].values() for entry in tool["files"]]
-    known = [f.path for f in inputs]
+    docs = [request.doc for request in action_requests(plans[0])]
+    asserts.equals(env, 1, len(docs), "the plan carries one request")
+    staged = [config_free(entry["exec"]) for doc in docs for tool in doc["tools"].values() for entry in tool["files"]]
+    known = [config_free(f.path) for f in inputs]
     asserts.equals(env, [], [path for path in staged if path not in known], "plan does not list the tool files it stages")
     short = [f.short_path for f in inputs]
     want = [f.short_path for f in ctx.attr.config[DxNativeConfigInfo].closure.to_list()] if ctx.attr.config else []
@@ -244,7 +241,7 @@ def _plan_tool_files_impl(ctx):
     parses = [a for a in actions if a.mnemonic == "DxQualityParse"]
     asserts.true(env, len(parses) > 0, "no parse action")
     for parse in parses:
-        parsed = [f.path for f in parse.inputs.to_list()]
+        parsed = [config_free(f.path) for f in parse.inputs.to_list()]
         asserts.equals(env, [], [path for path in staged if path not in parsed], "parse does not list the tool files it reads")
     return analysistest.end(env)
 
@@ -269,9 +266,9 @@ def _import_paths(target, kind):
     return [f.short_path for f in target[AvroInfo].transitive_srcs.to_list() if ".." not in f.short_path.split("/")]
 
 def _strip_root(line, roots):
-    """Drops the longest stage root that prefixes the workspace side of a resolve line."""
-    listed = line.split("\t")[0]
-    for root in sorted(roots, key = len, reverse = True):
+    """Drops the longest stage root that prefixes the workspace side of a resolve line, either side in any configuration."""
+    listed = config_free(line.split("\t")[0])
+    for root in sorted([config_free(root) for root in roots], key = len, reverse = True):
         if listed.startswith(root + "/"):
             return listed[len(root) + 1:]
     return listed
@@ -280,17 +277,17 @@ def _closure_resolves_impl(ctx):
     """Checks a two-level closure reaches the runner as resolve lists, not flattened resolves."""
     env = analysistest.begin(ctx)
     target = analysistest.target_under_test(env)
-    writes = {a.outputs.to_list()[0].basename: a.content for a in target.actions if a.mnemonic in ["FileWrite", "ParameterFileWrite"]}
-    requests = [content for (name, content) in writes.items() if name.endswith("-request.json")]
-    asserts.true(env, len(requests) > 0, "no request file write on the target")
-    for content in requests:
-        asserts.equals(env, [], json.decode(content).get("resolves", []), "request carries flattened resolves")
-    lists = [name for name in writes if name.endswith("-resolves-0.txt")]
-    asserts.equals(env, 1, len(lists), "one resolves-0 list: %s" % lists)
-    if len(lists) != 1:
+    requests = quality_requests(target.actions)
+    asserts.true(env, len(requests) > 0, "no action on the target carries a request")
+    for request in requests:
+        asserts.equals(env, [], request.doc.get("resolves", []), "request carries flattened resolves")
+    resolves = [(request, request.doc["resolve_lists"][0]) for request in requests if request.doc.get("resolve_lists")]
+    asserts.equals(env, 1, len(resolves), "one request with a resolve list")
+    if len(resolves) != 1:
         return analysistest.end(env)
-    roots = [line for name in writes if name.endswith("-resolves-0-roots.txt") for line in writes[name].splitlines() if line]
-    lines = [line for line in writes[lists[0]].splitlines() if line]
+    (request, entry) = resolves[0]
+    roots = [line for line in request.lists.get(entry.get("strip_roots"), []) if line]
+    lines = [line for line in request.lists[entry["list"]] if line]
     got = sorted([_strip_root(line, roots) for line in lines])
     asserts.equals(env, sorted(_import_paths(target, ctx.attr.kind)), got, "resolve list does not match the old closure")
     return analysistest.end(env)

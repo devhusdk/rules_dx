@@ -3,6 +3,7 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//ansible/private/quality:ansible.bzl", _ANSIBLE_ALL = "MEMBER", _ANSIBLE_HOOKS = "HOOKS")
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
+load("//core/quality/testdata:request_args.bzl", "config_free")
 load("//rust/private/quality:rust.bzl", "real_rust_format_aspect", "real_rust_lint_aspect", _RUST_MEMBER = "MEMBER")
 load("//zig/private/quality:zig.bzl", "real_zig_lint_aspect", _ZIG_MEMBER = "MEMBER")
 load(":families/core.bzl", "real_biome_format_aspect", "real_biome_lint_aspect", "real_docstrfmt_format_aspect", "real_format_aspect", "real_lint_aspect", "real_vale_lint_aspect", _BIOME_MEMBER = "BIOME_MEMBER", _CORE_MEMBER = "MEMBER", _DOCSTRFMT_MEMBER = "DOCSTRFMT_MEMBER", _VALE_MEMBER = "VALE_MEMBER")
@@ -105,12 +106,12 @@ def _summary(env):
             for (index, arg) in enumerate(argv):
                 if arg == "--capture":
                     group = argv[index - 2:index + 6]
-                    parsed[_flag(group, "--capture")] = (_flag(group, "--shard"), _flag(group, "--output").rsplit("/", 1)[-1])
+                    parsed[config_free(_flag(group, "--capture"))] = (_flag(group, "--shard"), _flag(group, "--output").rsplit("/", 1)[-1])
     rows = []
     for action in actions:
         if action.mnemonic.startswith("DxRealQuality"):
             outputs = action.outputs.to_list()
-            splits = [parsed[f.path] for f in outputs if f.path in parsed]
+            splits = [parsed[config_free(f.path)] for f in outputs if config_free(f.path) in parsed]
             for (shard, result) in splits:
                 rows.append(action.mnemonic + " " + shard + " -> " + result)
             if not splits:
@@ -141,8 +142,9 @@ def _rows_impl(rows, bundle):
         asserts.equals(env, _results_of(rows), _results(env))
         if bundle:
             actions = analysistest.target_under_test(env).actions
+            toolchains = len([a for a in actions if a.mnemonic.startswith("DxRealQuality")])
             for mnemonic in ["DxQualityPlan", "DxQualityParse"]:
-                asserts.equals(env, 1, len([a for a in actions if a.mnemonic == mnemonic]), "the bundle runs its split shards in one " + mnemonic)
+                asserts.equals(env, toolchains, len([a for a in actions if a.mnemonic == mnemonic]), "the bundle runs the split shards of each toolchain in one " + mnemonic)
         return analysistest.end(env)
 
     return _impl

@@ -106,8 +106,7 @@ rust_library(
         "//cli/output:dx_output",
         "//core/quality/adapter/spawn:quality_spawn",
         "//core/quality/exec:quality_exec_lib",
-        "@dx_crates//clap",
-        "@dx_crates//tracing",
+        "//core/quality/worker:quality_worker",
     ],
 )
 
@@ -124,9 +123,8 @@ rust_test(
         "//cli/test_scratch:dx_test_scratch",
         "//core/quality/adapter/spawn:quality_spawn",
         "//core/quality/exec:quality_exec_lib",
-        "@dx_crates//clap",
+        "//core/quality/worker:quality_worker",
         "@dx_crates//serde_json",
-        "@dx_crates//tracing",
     ],
 )
 
@@ -146,7 +144,7 @@ binary_exit_test(
     ],
     binary = ":quality_runner",
     exit_code = 1,
-    output = "unknown flag \"--bogus\"",
+    output = "--bogus comes before --output",
 )
 
 rust_binary(

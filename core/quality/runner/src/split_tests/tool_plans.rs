@@ -1,6 +1,6 @@
 use super::fixtures::{
     Fixture, Tool, Upstream, batch_args, batched_fixture, capture, check_argv, edited, joined,
-    parsed, planned_from, run, scratch_path, tool_request, tool_staged_args,
+    parsed, planned_from, request_flags, run, scratch_path, tool_request, tool_staged_args,
 };
 use super::routes::{FIX_ROUTES, UPSTREAM_ONLY};
 use super::tools::{ACTIONLINT, DEADNIX, NOTEBOOK_OUTPUTS, SELENE, SORBET, TAPLO, TYPOS};
@@ -366,8 +366,13 @@ fn upstream_request(case: &Upstream) -> (dx_test_scratch::TempDir, PathBuf, Path
 
 pub(super) fn full_runner_result(root: &Path, request: &Path) -> QualityResult {
     let out = root.join("full.pb");
+    let mut args = vec!["--output".to_owned(), out.to_str().unwrap().to_owned()];
+    args.extend(request_flags(request.to_str().unwrap()));
+    let invocation = crate::entry::invocations(&args, &["--output"])
+        .unwrap()
+        .remove(0);
     crate::entry::run_request(
-        request.to_str().unwrap(),
+        &invocation.request,
         out.to_str().unwrap(),
         Some("core"),
         quality_spawn::spawn,
@@ -422,20 +427,16 @@ fn dep_lists_stage_through_the_plan_and_name_the_parsed_spawn() {
     fs::write(&dep, "# typed: true\n").unwrap();
     let other = root.join("other.rb");
     fs::write(&other, "# typed: true\n").unwrap();
-    let list = root.join("deps.txt");
-    fs::write(
-        &list,
-        format!(
-            "dx-sorbet/dep/b.rb\t{}\nlib/a.rb\t{}\ndx-sorbet/dep/a.rb\t{}\ndx-sorbet/dep/dup.rb\t{}\n",
-            other.to_str().unwrap(),
-            other.to_str().unwrap(),
-            dep.to_str().unwrap(),
-            dep.to_str().unwrap(),
-        ),
-    )
-    .unwrap();
+    let list = format!(
+        "dx-sorbet/dep/b.rb\t{}\nlib/a.rb\t{}\ndx-sorbet/dep/a.rb\t{}\ndx-sorbet/dep/dup.rb\t{}\n",
+        other.to_str().unwrap(),
+        other.to_str().unwrap(),
+        dep.to_str().unwrap(),
+        dep.to_str().unwrap(),
+    );
     edited(&request, |doc| {
-        doc["tools"]["sorbet"]["dep_lists"] = json!([list.to_str().unwrap()]);
+        doc["tools"]["sorbet"]["dep_lists"] = json!(["list-0"]);
+        doc["lists"] = json!({"list-0": list});
     });
     let (plan_path, planned) = planned_from(&root, &request);
     let staged: Vec<(&str, &str)> = planned.stages[0]

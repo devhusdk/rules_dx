@@ -1,7 +1,7 @@
 use crate::real;
 use crate::real::PathTool;
 use crate::request;
-use crate::request::RealRequest;
+use crate::request::{Listed, Lists, RealRequest};
 use crate::{
     FileInput, QualityResult,
     real::{RealBackend, RealTool, SpawnFn},
@@ -88,21 +88,26 @@ pub(crate) fn listed_resolves(request: &RealRequest) -> Result<Vec<(String, Stri
     for resolve_list in &request.resolve_lists {
         let unreadable = |detail: String| RunnerError::UnreadableResolve {
             detail,
-            workspace: resolve_list.list.display().to_string(),
+            workspace: resolve_list.list.name.clone(),
         };
-        let roots = match resolve_list.strip_roots.as_ref() {
-            Some(path) => read_strip_roots(path)?,
-            None => Vec::new(),
-        };
-        let text = fs::read_to_string(&resolve_list.list)
-            .map_err(|error| unreadable(error.to_string()))?;
-        for line in text.lines().filter(|line| !line.is_empty()) {
+        let roots = resolve_list
+            .strip_roots
+            .as_ref()
+            .map(strip_roots)
+            .unwrap_or_default();
+        for line in resolve_list
+            .list
+            .text
+            .lines()
+            .filter(|line| !line.is_empty())
+        {
             let (listed, exec) = line
                 .split_once('\t')
                 .ok_or_else(|| unreadable(format!("line {line:?} is not workspace<TAB>exec")))?;
+            let listed_free = configuration_free(listed);
             let workspace = roots
                 .iter()
-                .find_map(|root| listed.strip_prefix(root.as_str()))
+                .find_map(|root| listed_free.strip_prefix(root.as_str()))
                 .unwrap_or(listed);
             if let Some(reason) = dx_path_core::reject_reason(workspace) {
                 return Err(unreadable(format!("path {workspace:?}: {reason}")));
@@ -140,18 +145,25 @@ fn read_inputs(
     Ok(inputs)
 }
 
-fn read_strip_roots(path: &Path) -> Result<Vec<String>, RunnerError> {
-    let text = fs::read_to_string(path).map_err(|error| RunnerError::UnreadableResolve {
-        detail: error.to_string(),
-        workspace: path.display().to_string(),
-    })?;
-    let mut roots: Vec<String> = text
+fn configuration_free(path: &str) -> String {
+    match path
+        .strip_prefix("bazel-out/")
+        .and_then(|rest| rest.split_once('/'))
+    {
+        Some((_, tail)) => format!("bazel-out/{tail}"),
+        None => path.to_owned(),
+    }
+}
+
+fn strip_roots(list: &Listed) -> Vec<String> {
+    let mut roots: Vec<String> = list
+        .text
         .lines()
         .filter(|line| !line.is_empty())
-        .map(|root| format!("{root}/"))
+        .map(|root| configuration_free(&format!("{root}/")))
         .collect();
     roots.sort_by_key(|root| Reverse(root.len()));
-    Ok(roots)
+    roots
 }
 
 fn read_tool_directory(rel: &str, dir: &Path, out: &mut Vec<(String, Vec<u8>)>) -> io::Result<()> {
@@ -188,15 +200,15 @@ pub(crate) fn tool_directory_paths(
 
 pub(crate) fn read_tool_list(
     tool_id: &str,
-    list: &Path,
+    list: &Listed,
 ) -> Result<Vec<(String, String)>, RunnerError> {
     let unreadable = |detail: String| RunnerError::UnreadableToolFile {
         detail,
-        rel: list.display().to_string(),
+        rel: list.name.clone(),
         tool: tool_id.to_owned(),
     };
-    let text = fs::read_to_string(list).map_err(|error| unreadable(error.to_string()))?;
-    text.lines()
+    list.text
+        .lines()
         .filter(|line| !line.is_empty())
         .map(|line| {
             line.split_once('\t')
@@ -206,21 +218,11 @@ pub(crate) fn read_tool_list(
         .collect()
 }
 
-pub(crate) fn listed_search_paths(
-    tool_id: &str,
-    entry: &RequestTool,
-) -> Result<Vec<PathBuf>, RunnerError> {
-    let read = |list: &Path| {
-        fs::read_to_string(list).map_err(|error| RunnerError::UnreadableToolFile {
-            detail: error.to_string(),
-            rel: list.display().to_string(),
-            tool: tool_id.to_owned(),
-        })
-    };
+pub(crate) fn listed_search_paths(entry: &RequestTool) -> Vec<PathBuf> {
     let mut out = entry.search_paths.clone();
     for search in &entry.search_lists {
         let mut keyed: BTreeMap<String, Vec<PathBuf>> = BTreeMap::new();
-        for line in read(&search.list)?.lines().filter(|line| !line.is_empty()) {
+        for line in search.list.text.lines().filter(|line| !line.is_empty()) {
             match line.split_once('\t') {
                 Some((key, path)) => keyed
                     .entry(key.to_owned())
@@ -229,8 +231,8 @@ pub(crate) fn listed_search_paths(
                 None => out.push(PathBuf::from(line)),
             }
         }
-        if let Some(keys) = search.keys.as_deref() {
-            for key in read(keys)?.lines() {
+        if let Some(keys) = search.keys.as_ref() {
+            for key in keys.text.lines() {
                 if let Some(paths) = keyed.remove(key) {
                     out.extend(paths);
                 }
@@ -239,7 +241,7 @@ pub(crate) fn listed_search_paths(
     }
     let mut seen = BTreeSet::new();
     out.retain(|path| seen.insert(path.clone()));
-    Ok(out)
+    out
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -260,16 +262,15 @@ pub(crate) struct ClasspathJar {
 
 pub(crate) fn read_classpath_list(
     tool_id: &str,
-    list: &Path,
+    list: &Listed,
 ) -> Result<Vec<ClasspathJar>, RunnerError> {
     let unreadable = |detail: String| RunnerError::UnreadableToolFile {
         detail,
-        rel: list.display().to_string(),
+        rel: list.name.clone(),
         tool: tool_id.to_owned(),
     };
-    let text = fs::read_to_string(list).map_err(|error| unreadable(error.to_string()))?;
     let mut jars = Vec::new();
-    for line in text.lines().filter(|line| !line.is_empty()) {
+    for line in list.text.lines().filter(|line| !line.is_empty()) {
         let malformed = || {
             unreadable(format!(
                 "line {line:?} is not role<TAB>owner<TAB>short_path<TAB>exec"
@@ -436,7 +437,7 @@ fn real_tool(
             .iter()
             .map(|exec| absolute(cwd, exec.clone()))
             .collect(),
-        search_paths: listed_search_paths(tool_id, entry)?
+        search_paths: listed_search_paths(entry)
             .into_iter()
             .map(|dir| site_packages(absolute(cwd, dir)))
             .collect(),
@@ -453,16 +454,15 @@ fn real_tool(
 
 #[inline]
 pub fn run_request(
-    request_path: &str,
+    request: &RealRequest,
     output: &str,
     shard: Option<&str>,
     spawn: SpawnFn,
 ) -> Result<(), RunnerError> {
-    let request = read_request(request_path)?;
     let cwd = env::current_dir().ok();
     let files = read_sources(&request.sources)?;
     let sibling_files = read_inputs(&request.siblings, unreadable_sibling)?;
-    let resolves = listed_resolves(&request)?;
+    let resolves = listed_resolves(request)?;
     let resolve_files = read_inputs(&resolves, unreadable_resolve)?;
     let mut tools: BTreeMap<String, RealTool> = BTreeMap::new();
     let source_paths = SourcePaths::of(&request.sources);
@@ -474,6 +474,7 @@ pub fn run_request(
     }
     let scratch_parent = request
         .scratch_parent
+        .as_ref()
         .map_or_else(env::temp_dir, PathBuf::from);
     let backend = RealBackend::new(tools, scratch_parent)
         .with_spawn(spawn)
@@ -500,9 +501,83 @@ pub fn read_request(request_path: &str) -> Result<RealRequest, RunnerError> {
         detail: error.to_string(),
         path: request_path.to_owned(),
     })?;
-    request::parse_real_request(&bytes).map_err(|error| RunnerError::BadRequest {
+    request::parse_real_request(&bytes, &Lists::new()).map_err(|error| RunnerError::BadRequest {
         detail: error.to_string(),
     })
+}
+
+#[derive(Debug, Default)]
+struct Pending {
+    flags: BTreeMap<String, String>,
+    json: String,
+    lists: Lists,
+}
+
+#[derive(Debug)]
+pub struct Invocation {
+    pub flags: BTreeMap<String, String>,
+    pub request: RealRequest,
+}
+
+impl Invocation {
+    #[inline]
+    pub fn flag(&self, name: &str) -> Result<&str, String> {
+        self.flags
+            .get(name)
+            .map(String::as_str)
+            .ok_or_else(|| format!("missing {name}"))
+    }
+}
+
+#[inline]
+pub fn invocations(args: &[String], names: &[&str]) -> Result<Vec<Invocation>, String> {
+    let mut groups: Vec<Pending> = Vec::new();
+    let mut list: Option<String> = None;
+    let mut remaining = args.iter();
+    while let Some(arg) = remaining.next() {
+        if arg == "--output" {
+            groups.push(Pending::default());
+            list = None;
+        }
+        let group = groups
+            .last_mut()
+            .ok_or_else(|| format!("{arg} comes before --output"))?;
+        if let Some(piece) = arg.strip_prefix("--json=") {
+            group.json.push_str(piece);
+        } else if let Some(name) = arg.strip_prefix("--list=") {
+            if group.lists.insert(name.to_owned(), String::new()).is_some() {
+                return Err(format!("list {name} given twice"));
+            }
+            list = Some(name.to_owned());
+        } else if let Some(line) = arg.strip_prefix("--line=") {
+            let name = list
+                .as_ref()
+                .ok_or_else(|| format!("{arg} comes before --list"))?;
+            let text = group.lists.entry(name.clone()).or_default();
+            text.push_str(line);
+            text.push('\n');
+        } else if names.contains(&arg.as_str()) {
+            let value = remaining
+                .next()
+                .ok_or_else(|| format!("{arg} needs a value"))?;
+            if group.flags.insert(arg.clone(), value.clone()).is_some() {
+                return Err(format!("{arg} given twice"));
+            }
+        } else {
+            return Err(format!("unknown argument {arg}"));
+        }
+    }
+    groups
+        .into_iter()
+        .map(|group| {
+            let request = request::parse_real_request(group.json.as_bytes(), &group.lists)
+                .map_err(|error| format!("invalid request: {error}"))?;
+            Ok(Invocation {
+                flags: group.flags,
+                request,
+            })
+        })
+        .collect()
 }
 
 pub(crate) fn read_siblings(siblings: &[(String, String)]) -> Result<Vec<FileInput>, RunnerError> {

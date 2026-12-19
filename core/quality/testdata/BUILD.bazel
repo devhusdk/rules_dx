@@ -1,4 +1,5 @@
 load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
+load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@rules_cc//cc:defs.bzl", upstream_cc_library = "cc_library")
 load("@rules_rust//rust:defs.bzl", upstream_rust_binary = "rust_binary", upstream_rust_library = "rust_library", upstream_rust_proc_macro = "rust_proc_macro")
@@ -29,6 +30,7 @@ load(":real_result_cases.bzl", "real_result_cases")
 load(":real_results.bzl", "check_args")
 load(":real_typecheck_subject.bzl", "real_typecheck_subject")
 load(":real_typecheck_tests.bzl", "real_typecheck_fixture_tests")
+load(":request_pair.bzl", "request_pair_test")
 load(":rmeta_typecheck_tests.bzl", "clippy_rmeta_inputs_test", "pipelined_rmeta_paths_test", "rmeta_typecheck_test")
 load(":runner_matrix_cases.bzl", "runner_matrix_cases")
 load(":test_configs.bzl", "FOREIGN_EXEC_TOOLS", "QUALITY_TOOL_WRAPPERS")
@@ -1110,6 +1112,22 @@ genrule(
     executable = True,
 )
 
+genrule(
+    name = "stamped_shellcheck",
+    srcs = ["@dx_tools//:shellcheck"],
+    outs = ["stamped_shellcheck_bin"],
+    cmd = "cat $(execpath @dx_tools//:shellcheck) > $@ && echo '$(BINDIR)' >> $@ && chmod +x $@",
+    executable = True,
+)
+
+dx_tool_config(
+    name = "stamped_shellcheck_config",
+    src = "//core/quality/configs/shellcheck:config.shellcheckrc",
+    allow_generated = True,
+    data = [":stamped_shellcheck"],
+    tool = "shellcheck",
+)
+
 filegroup(
     name = "two_ruffs",
     srcs = [
@@ -2133,4 +2151,15 @@ write_source_files(
     name = "update_clippy_flags",
     files = {"clippy_flags.bzl": ":clippy_flags_generated"},
     visibility = ["//visibility:private"],
+)
+
+string_flag(
+    name = "request_pair_unread",
+    build_setting_default = "",
+    scope = "universal",
+)
+
+request_pair_test(
+    name = "request_pair",
+    target = "//core/quality/testdata/buf_dirty:stable_user",
 )

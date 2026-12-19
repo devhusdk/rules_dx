@@ -9,6 +9,7 @@ use dx_os_sys::spawn;
 #[cfg(target_os = "linux")]
 use dx_os_sys::tty::foreground_group;
 use dx_plan::disk::WARN_BELOW_ENV;
+use dx_test_scratch::KillOnDrop;
 use dx_testing::CommandExt as _;
 use std::fs;
 use std::io;
@@ -16,7 +17,7 @@ use std::io;
 use std::io::Write as _;
 use std::os::unix::process::{CommandExt as _, ExitStatusExt as _};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, ExitStatus, Stdio};
+use std::process::{Command, ExitStatus, Stdio};
 use std::thread;
 
 const FAKE_BAZEL: &str = r#"#!/bin/sh
@@ -45,7 +46,7 @@ const DELIVERY_WORDS: [&[&str]; 2] = [
 ];
 
 struct Run {
-    child: Child,
+    child: KillOnDrop,
     log: PathBuf,
     scratch: dx_test_scratch::TempDir,
     stderr: PathBuf,
@@ -81,8 +82,7 @@ impl Run {
         match dx_test_wait::child_exits(&mut self.child, Duration::from_secs(40)) {
             Ok(status) => status,
             Err(error) => {
-                drop(self.child.kill());
-                drop(self.child.wait());
+                drop(self.child.stop());
                 panic!("dx did not exit: {error}\n{}", self.context());
             }
         }
@@ -166,7 +166,7 @@ impl Run {
             .spawn()
             .expect("dx starts");
         Self {
-            child,
+            child: KillOnDrop::new(child),
             log: base.join("bazel.log"),
             scratch,
             stderr,
@@ -184,15 +184,6 @@ impl Run {
 
     fn stdout(&self) -> Vec<u8> {
         fs::read(&self.stdout).unwrap_or_default()
-    }
-}
-
-impl Drop for Run {
-    fn drop(&mut self) {
-        if matches!(self.child.try_wait(), Ok(None)) {
-            drop(self.child.kill());
-            drop(self.child.wait());
-        }
     }
 }
 
@@ -402,7 +393,7 @@ fn a_stop_signal_to_dx_alone_stops_a_hanging_query_and_its_descendants() {
 fn run_until<F: Fn(&Run) -> bool>(run: &mut Run, path: &Path, what: &str, done: F) {
     let waited = dx_test_wait::until_or_exited(
         run,
-        |run| &mut run.child,
+        |run| &mut *run.child,
         path,
         what,
         Duration::from_secs(30),

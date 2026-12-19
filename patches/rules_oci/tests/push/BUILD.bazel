@@ -49,7 +49,10 @@ rust_test(
         "PUSH": "$(rootpath :push)",
         "PUSH_REPOSITORY_FILE": "$(rootpath :push_repository_file)",
     },
-    deps = ["//tools/testing:dx_testing"],
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
 )
 
 real_source_target(

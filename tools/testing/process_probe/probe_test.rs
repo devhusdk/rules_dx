@@ -2,6 +2,8 @@
 mod tests {
     #[cfg(unix)]
     use core::time::Duration;
+    #[cfg(unix)]
+    use dx_test_scratch::KillOnDrop;
     use dx_testing::assert_exit_code;
     use std::env;
     use std::fs;
@@ -9,23 +11,10 @@ mod tests {
     #[cfg(unix)]
     use std::path::Path;
     use std::path::PathBuf;
-    #[cfg(unix)]
-    use std::process::Child;
     use std::process::Command;
     use std::time::Instant;
 
     const ABSENT: &str = "DX_PROBE_ABSENT_9F2C1D";
-
-    #[cfg(unix)]
-    struct Probe(Child);
-
-    #[cfg(unix)]
-    impl Drop for Probe {
-        fn drop(&mut self) {
-            drop(self.0.kill());
-            drop(self.0.wait());
-        }
-    }
 
     struct Release(PathBuf);
 
@@ -404,16 +393,16 @@ mod tests {
     #[test]
     fn a_group_signal_reaches_the_named_process_group() {
         use std::os::unix::process::{CommandExt as _, ExitStatusExt as _};
-        let mut target = Probe(
+        let mut target = KillOnDrop::new(
             Command::new(probe())
                 .arg("--sleep-ms=30000")
                 .process_group(0)
                 .spawn()
                 .expect("target starts"),
         );
-        let run = run(&[&format!("--signal-group-of={}:15", target.0.id())]);
+        let run = run(&[&format!("--signal-group-of={}:15", target.id())]);
         assert_exit_code(&run, 0);
-        let status = target.0.wait().expect("target ends");
+        let status = target.wait().expect("target ends");
         assert_eq!(status.signal(), Some(15i32));
     }
 
@@ -440,7 +429,7 @@ mod tests {
         let scratch = scratch_tmp.path().to_path_buf();
         let log = scratch.join("sigint.log");
         let gate = scratch.join("probe.release");
-        let mut child = Probe(
+        let mut child = KillOnDrop::new(
             Command::new(probe())
                 .arg(format!("--count-sigint={}", log.display()))
                 .arg(format!("--gate={}", gate.display()))
@@ -450,23 +439,22 @@ mod tests {
         );
         dx_testing::wait_armed(&log);
         for n in 1..=2 {
-            let pid = i32::try_from(child.0.id()).unwrap();
+            let pid = i32::try_from(child.id()).unwrap();
             // SAFETY: kill takes plain integers and has no memory preconditions.
             let rc = unsafe { kill(pid, SIGINT) };
             assert_eq!(rc, 0i32);
             drop(sigints_logged(&log, n));
         }
         assert_eq!(
-            child.0.try_wait().expect("probe status"),
+            child.try_wait().expect("probe status"),
             None,
             "the probe died from a SIGINT"
         );
         assert_eq!(fs::read(&log).expect("log"), b"II");
         fs::write(&gate, b"").expect("release the probe");
-        let status = dx_test_wait::child_exits(&mut child.0, Duration::from_secs(10))
-            .unwrap_or_else(|error| {
-                panic!("the probe did not exit after its gate opened: {error}")
-            });
+        let status = dx_test_wait::child_exits(&mut child, Duration::from_secs(10)).unwrap_or_else(
+            |error| panic!("the probe did not exit after its gate opened: {error}"),
+        );
         assert_eq!(status.code(), Some(0i32), "the probe must exit cleanly");
     }
 
@@ -481,7 +469,7 @@ mod tests {
         let scratch = scratch_tmp.path().to_path_buf();
         let log = scratch.join("stopped");
         let gate = scratch.join("probe.release");
-        let mut child = Probe(
+        let mut child = KillOnDrop::new(
             Command::new(probe())
                 .arg(format!("--stop-marker={}", log.display()))
                 .arg(format!("--gate={}", gate.display()))
@@ -490,7 +478,7 @@ mod tests {
                 .expect("probe starts"),
         );
         dx_testing::wait_armed(&log);
-        let pid = i32::try_from(child.0.id()).unwrap();
+        let pid = i32::try_from(child.id()).unwrap();
         // SAFETY: kill takes plain integers and has no memory preconditions.
         assert_eq!(unsafe { kill(pid, SIGTSTP) }, 0i32);
         let marked =
@@ -501,7 +489,7 @@ mod tests {
         // SAFETY: kill takes plain integers and has no memory preconditions.
         assert_eq!(unsafe { kill(pid, SIGCONT) }, 0i32);
         fs::write(&gate, b"").expect("release the probe");
-        let status = dx_test_wait::child_exits(&mut child.0, Duration::from_secs(10))
+        let status = dx_test_wait::child_exits(&mut child, Duration::from_secs(10))
             .unwrap_or_else(|error| panic!("the probe did not exit after resuming: {error}"));
         assert_eq!(status.code(), Some(0i32), "the probe must exit cleanly");
     }

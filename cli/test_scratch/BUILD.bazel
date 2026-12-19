@@ -25,6 +25,10 @@ rust_test(
     size = "small",
     testonly = True,
     crate = ":dx_test_scratch",
+    data = ["//tools/testing/process_probe"],
+    env = {
+        "DX_PROCESS_PROBE": "$(rootpath //tools/testing/process_probe:process_probe)",
+    },
     visibility = ["//:__subpackages__"],
     deps = all_crate_deps(
         normal = True,

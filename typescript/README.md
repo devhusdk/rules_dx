@@ -32,7 +32,9 @@ defaults to the only source, and must be a `.ts`, `.mts` or `.cts` file in
 
 `typescript_test` runs `jest` by default and needs `node_modules`. To run the
 file with Node instead, set `runner = "node"` and a `main`. On Windows, Jest
-coverage uses the v8 provider.
+coverage uses the v8 provider. Coverage reports name the `.ts` sources, not the
+compiled `.js` files; a `transpiler` other than `tsc` must write source maps
+for that.
 
 ## Quality
 

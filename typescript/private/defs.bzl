@@ -23,8 +23,14 @@ visibility(["//..."])
 
 _TS_BUILD_TOOLS = ["tsc", "validator"]
 
+_TS_COVERAGE_ARGS = ["--inlineSourceMap", "--inlineSources"]
+
+def typescript_coverage_args(source_map):
+    """Returns the tsc arguments that let a coverage run name the TypeScript sources; tsc rejects an inline map next to the .js.map files of source_map."""
+    return [] if source_map else _TS_COVERAGE_ARGS
+
 def dx_ts_project(**kwargs):
-    """Declares a ts_project whose tsc and validator default to per-project tools that also run on Windows."""
+    """Declares a ts_project whose tsc and validator default to per-project tools that also run on Windows; under coverage tsc writes inline source maps."""
     for key in _TS_BUILD_TOOLS:
         if key in kwargs:
             continue
@@ -37,6 +43,10 @@ def dx_ts_project(**kwargs):
         )
         kwargs[key] = ":" + tool_name
     kwargs.setdefault("tsc_worker", Label("@npm_typescript//:tsc_worker"))
+    kwargs["args"] = (kwargs.get("args", None) or []) + select({
+        Label("//core:coverage_on"): typescript_coverage_args(kwargs.get("source_map", False)),
+        "//conditions:default": [],
+    })
     _ts_project(**kwargs)
 
 _DX_TS_LIBRARY_PROVIDES = [

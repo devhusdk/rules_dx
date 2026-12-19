@@ -6,6 +6,7 @@ mod tests {
     use std::process::Command;
 
     const CONSUMER: &str = "rules_dx+";
+    const LAUNCHER: &str = "_main/tools/coverage/kcov/kcov_launcher ";
     const SELF: &str = "_main";
     const UPSTREAM: &str = "_main/pkg/upstream";
     const SPACED: &str = "_main/pkg/up stream";
@@ -44,14 +45,16 @@ mod tests {
         text.lines()
             .filter(|line| {
                 let key = line.trim_start_matches(' ');
-                [
-                    "_repo_mapping",
-                    "bazel_tools/",
-                    "_main/",
-                    &format!("{repo}/"),
-                ]
-                .iter()
-                .all(|own| !key.starts_with(own))
+                // Why: on Windows the launcher finds its own script through the manifest.
+                key.starts_with(LAUNCHER)
+                    || [
+                        "_repo_mapping",
+                        "bazel_tools/",
+                        "_main/",
+                        &format!("{repo}/"),
+                    ]
+                    .iter()
+                    .all(|own| !key.starts_with(own))
             })
             .flat_map(|line| [line, "\n"])
             .collect()

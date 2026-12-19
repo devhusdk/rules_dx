@@ -77,6 +77,14 @@ function Invoke-Sign {
     return [pscustomobject]@{ Exit = $process.ExitCode; Output = $output; Stderr = $errors.Result }
 }
 
+function Assert-Refused {
+    param([string]$Label, $Result, [int]$Exit, [string]$Message, [string]$Out)
+    Assert-Equal -Expected $Exit -Actual $Result.Exit -What "$Label exit ($($Result.Stderr))"
+    Assert-That -Condition ($Result.Stderr.Contains($Message)) -What "$Label stderr: $($Result.Stderr)"
+    Assert-Equal -Expected '' -Actual $Result.Output.Trim() -What "$Label stdout"
+    Assert-That -Condition (-not (Test-Path -LiteralPath $Out)) -What "$Label left $Out"
+}
+
 function Get-StoreCertificate {
     param([string]$Thumbprint)
     $store = [System.Security.Cryptography.X509Certificates.X509Store]::new('My', 'CurrentUser')
@@ -110,6 +118,7 @@ Export-ModuleMember -Function @(
     'Assert-Equal'
     'Build-TestCertificate'
     'Invoke-Sign'
+    'Assert-Refused'
     'Get-StoreCertificate'
     'Test-NoStoreCert'
     'Complete-SignTest'

@@ -544,6 +544,23 @@ powershell_library(
 )
 
 powershell_test(
+    name = "sign_options_test",
+    srcs = ["sign_options_test.ps1"],
+    data = [
+        "//msix/private:sign.ps1",
+        "//msix/private:signtool",
+        "//msix/tests/fixtures/msix_app/app",
+    ],
+    env = {
+        "DX_MSIX_PACKAGE": "$(rlocationpaths //msix/tests/fixtures/msix_app/app)",
+        "DX_MSIX_SIGN": "$(rlocationpath //msix/private:sign.ps1)",
+        "DX_MSIX_SIGNTOOL": "$(rlocationpaths //msix/private:signtool)",
+    },
+    target_compatible_with = _WINDOWS,
+    deps = [":sign_testing"],
+)
+
+powershell_test(
     name = "sign_refusal_test",
     srcs = ["sign_refusal_test.ps1"],
     data = [

@@ -65,7 +65,7 @@ def dx_gcov_tool(cc_toolchain):
     fail("the gcc toolchain does not ship gcov at " + gcov_path)
 
 def dx_profile_tools_conflict(profiled):
-    """Returns why the LLVM tools of one DxProfileToolsInfo cannot read the profiles of all of profiled, or None."""
+    """Returns why one LLVM cannot read the profiles of all of profiled, or None."""
     for entry in profiled[1:]:
         if entry.llvm_cov.short_path != profiled[0].llvm_cov.short_path:
             return "a test collects the coverage of data executables of one LLVM only, but %s needs %s and %s needs %s" % (

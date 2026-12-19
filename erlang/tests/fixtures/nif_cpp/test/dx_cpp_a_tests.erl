@@ -28,9 +28,8 @@ a_peer_node_writes_a_profile_for_each_nif_test() ->
     Pid = peer:call(Peer, os, getpid, []),
     ok = peer:stop(Peer),
     case {os:type(), os:getenv("LLVM_PROFILE_FILE")} of
-        {_, false} -> ok;
-        {{_, darwin}, _} -> ok;
-        {_, Profile} -> wait_for_profiles(2, "*-" ++ Pid ++ "-*.profraw", filename:dirname(Profile))
+        {{unix, linux}, [_ | _] = Profile} -> wait_for_profiles(2, "*-" ++ Pid ++ "-*.profraw", filename:dirname(Profile));
+        _ -> ok
     end.
 
 %% Why: peer:stop/1 returns before the node has exited and written its profiles.

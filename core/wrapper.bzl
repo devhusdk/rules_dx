@@ -234,6 +234,7 @@ def dx_collect_cc_coverage_attr():
 DxProfileToolsInfo = provider(
     doc = "The LLVM tools that read the coverage profiles one executable writes, when it carries another LLVM's profile runtime than the cc toolchain's.",
     fields = {
+        "executable": "The executable File that writes the profiles.",
         "llvm_cov": "The llvm-cov executable File.",
         "llvm_profdata": "The llvm-profdata executable File.",
         "runfiles": "The runfiles both tools need.",
@@ -245,7 +246,7 @@ DxDataCoverageInfo = provider(
     fields = {
         "instrumented_files": "Depset of instrumented source files.",
         "metadata_files": "Depset of coverage metadata files.",
-        "profiled": "List of structs with the executable and the DxProfileToolsInfo (tools) of each data dep that has one.",
+        "profiled": "List of the DxProfileToolsInfo of each data dep that has one.",
     },
 )
 
@@ -255,11 +256,7 @@ def dx_data_coverage_info(data):
     return DxDataCoverageInfo(
         instrumented_files = depset(transitive = [info.instrumented_files for info in infos]),
         metadata_files = depset(transitive = [info.metadata_files for info in infos]),
-        profiled = [
-            struct(executable = dep[DefaultInfo].files_to_run.executable, tools = dep[DxProfileToolsInfo])
-            for dep in data
-            if DxProfileToolsInfo in dep
-        ],
+        profiled = [dep[DxProfileToolsInfo] for dep in data if DxProfileToolsInfo in dep],
     )
 
 def _dx_data_coverage_aspect_impl(_target, ctx):

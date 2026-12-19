@@ -96,8 +96,9 @@ def _swift_profile_tool_runfiles(ctx):
         ctx.attr._swift_llvm_profdata[DefaultInfo].default_runfiles,
     ])
 
-def _swift_profile_tools(ctx, _upstream):
+def _swift_profile_tools(ctx, upstream):
     return [DxProfileToolsInfo(
+        executable = upstream[DefaultInfo].files_to_run.executable,
         llvm_cov = ctx.executable._swift_llvm_cov,
         llvm_profdata = ctx.executable._swift_llvm_profdata,
         runfiles = _swift_profile_tool_runfiles(ctx),
@@ -131,6 +132,7 @@ _swift_forward_test = dx_executable_forward_rule(
     dx_forward_spec(
         provides = _EXEC_PROVIDES,
         extra_attrs = SWIFT_PLATFORM_ATTRS | _RUNTIME_DLLS_ATTR | dx_lcov_merger_attr() | dx_native_coverage_attrs() | _swift_profile_tool_attrs(config.exec(exec_group = "test")),
+        extra_providers = _swift_profile_tools,
         upstream_cfg = swift_platforms_transition,
         coverage_providers = _swift_test_coverage,
         toolchains = dx_native_coverage_toolchains(),

@@ -95,7 +95,7 @@ def dx_native_test_coverage(ctx, upstream, gcov = False, llvm_cov = None, llvm_p
     for info in infos:
         transitive += [info.metadata_files, info.instrumented_files]
     for entry in profiled:
-        metadata += [entry.tools.llvm_cov, entry.tools.llvm_profdata]
+        metadata += [entry.llvm_cov, entry.llvm_profdata]
     instrumented = coverage_common.instrumented_files_info(
         ctx,
         dependency_attributes = ["upstream"],
@@ -114,10 +114,10 @@ def dx_native_test_coverage(ctx, upstream, gcov = False, llvm_cov = None, llvm_p
             env["DX_CC_LLVM_COV"] = cc_cov.path
             env["DX_CC_LLVM_PROFDATA"] = cc_profdata.path
         if profiled:
-            tools = profiled[0].tools
+            tools = profiled[0]
             env["DX_DATA_LLVM_COV"] = tools.llvm_cov.path
             env["DX_DATA_LLVM_PROFDATA"] = tools.llvm_profdata.path
-            env["DX_DATA_LLVM_OBJECTS"] = "\n".join([entry.executable.short_path for entry in profiled if entry.tools.llvm_cov == tools.llvm_cov])
+            env["DX_DATA_LLVM_OBJECTS"] = "\n".join([entry.executable.short_path for entry in profiled if entry.llvm_cov == tools.llvm_cov])
             tool_runfiles = tools.runfiles if tool_runfiles == None else tool_runfiles.merge(tools.runfiles)
     return struct(
         instrumented = instrumented,

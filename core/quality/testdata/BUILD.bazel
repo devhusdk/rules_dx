@@ -1581,6 +1581,8 @@ real_source_target(
         "real_results.bzl",
         "real_typecheck_subject.bzl",
         "real_typecheck_tests.bzl",
+        "request_args.bzl",
+        "request_pair.bzl",
         "rmeta_typecheck_tests.bzl",
         "runner_matrix_cases.bzl",
         "runner_matrix_configs.bzl",

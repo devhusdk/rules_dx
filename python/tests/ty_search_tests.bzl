@@ -24,6 +24,14 @@ def ty_search_unit_tests(name):
                 None,
             ),
             expect_equal(
+                "an external repository source file offers its repository root under external and each package above it",
+                ty_search_lines(struct(is_directory = False, is_source = True, path = "external/ext+/pkg/a.py", dirname = "external/ext+/pkg", root = struct(path = "")), "_main"),
+                [
+                    "ext+\texternal/ext+",
+                    "ext+/pkg\texternal/ext+/pkg",
+                ],
+            ),
+            expect_equal(
                 "an installed wheel tree is searched itself",
                 ty_search_lines(_tree("bazel-out/k8-fastbuild/bin/external/pypi+/click.install", "../pypi+/click.install"), "_main"),
                 "bazel-out/k8-fastbuild/bin/external/pypi+/click.install",

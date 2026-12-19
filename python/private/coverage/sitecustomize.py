@@ -1,4 +1,4 @@
-"""Line coverage for Python tests under `bazel coverage`: LCOV to the output file."""
+"""python_test startup: temp files under TEST_TMPDIR, and LCOV line coverage under `bazel coverage`."""
 
 import atexit
 import os
@@ -7,6 +7,8 @@ import threading
 from collections.abc import Callable
 from pathlib import Path
 from types import FrameType
+
+import rules_py_launcher_env
 
 type _Hits = dict[str, dict[int, int]]
 type _Trace = Callable[[FrameType, str, object], _Trace | None]
@@ -111,4 +113,5 @@ def _install() -> None:
     sys.settrace(tracer)
 
 
+rules_py_launcher_env.set_test_tmpdir()
 _install()

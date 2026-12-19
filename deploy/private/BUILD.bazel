@@ -532,6 +532,7 @@ rust_test(
         "@rules_java//toolchains:current_java_runtime",
         "@rules_rust//cargo:current_cargo_toolchain",
         "@rules_rust//rust/toolchain:current_rust_stdlib_files",
+        "@rules_rust//rust/toolchain:current_rust_toolchain",
         "@rules_rust//rust/toolchain:current_rustc_files",
         "@rules_rust//rust/toolchain:current_rustdoc_files",
     ],

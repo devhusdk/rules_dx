@@ -252,13 +252,19 @@ fn crates_vendor_builds_with_cargo_consumer() {
                 .replace('\\', "/")
         ),
     );
+    let linker = if cfg!(windows) {
+        " -Clinker=rust-lld -Clinker-flavor=lld-link"
+    } else {
+        ""
+    };
+    let rustflags = format!("-L {}{linker}", std_dir.display());
     let output = Command::new(&cargo)
         .args(["run", "--offline", "--quiet"])
         .current_dir(&consumer)
         .env("PATH", &path)
         .env("RUSTC", &rustc)
         .env("RUSTDOC", &rustdoc)
-        .env("RUSTFLAGS", format!("-L {}", std_dir.display()))
+        .env("RUSTFLAGS", rustflags)
         .env("CARGO_TARGET_DIR", scratch.path().join("target"))
         .env("CARGO_HOME", scratch.path().join("cargo_home"))
         .run_output()

@@ -126,17 +126,4 @@ mod tests {
             assert!(ids.contains(&id), "{id} is missing: {ids:?}");
         }
     }
-
-    #[test]
-    fn another_subcommand_is_a_usage_error() {
-        let output = Command::new(dx_testing::env_file("DX_TYPESCRIPT_EXTRACT"))
-            .arg("other")
-            .run_output()
-            .expect("run typescript_extract");
-        dx_testing::assert_exit_code(&output, 2);
-        assert_eq!(
-            String::from_utf8_lossy(&output.stderr),
-            "typescript_extract: the first argument must be typescript_extract\n"
-        );
-    }
 }

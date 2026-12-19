@@ -194,17 +194,4 @@ mod tests {
             fs::read(dx_testing::env_file("DX_FIXTURE_SHARD")).expect("fixture")
         );
     }
-
-    #[test]
-    fn another_subcommand_is_a_usage_error() {
-        let output = Command::new(dx_testing::env_file("DX_GO_EXTRACT"))
-            .arg("other")
-            .run_output()
-            .expect("run go_extract");
-        dx_testing::assert_exit_code(&output, 2);
-        assert_eq!(
-            String::from_utf8_lossy(&output.stderr),
-            "go_extract: the first argument must be go_extract\n"
-        );
-    }
 }

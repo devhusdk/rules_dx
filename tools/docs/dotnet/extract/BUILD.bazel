@@ -2,6 +2,7 @@ load("@dx_crates//dotnet_extract:data.bzl", "all_crate_deps")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/testing:subcommand_test.bzl", "subcommand_test")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS", "VIS_TOOLS_PUBLIC")
 
 package(default_visibility = VIS_TOOLS_PUBLIC)
@@ -40,6 +41,12 @@ rust_binary(
     crate_root = "src/bin_dotnet_extract.rs",
     visibility = ["//visibility:public"],
     deps = [":dx_docs_dotnet_extract"],
+)
+
+subcommand_test(
+    name = "dotnet_extract_subcommand_test",
+    binary = ":dotnet_extract",
+    subcommand = "dotnet_extract",
 )
 
 rust_test(

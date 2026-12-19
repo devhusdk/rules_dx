@@ -7,7 +7,6 @@ dx_wrapper_contract_tests(
     file_classes = ["vue"],
     known_gaps = {"test": {
         "upstream_instrumented": "False",
-        "wrapper_instrumented": "False",
     }},
     wrappers = {
         "library": "//vue/tests/fixtures/hello:hello_lib",

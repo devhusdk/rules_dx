@@ -638,7 +638,7 @@ mod tests {
             aquery: String::new(),
             calls: Cell::new(0),
             groups: Vec::new(),
-            lib: interpreter.clone(),
+            lib: interpreter,
         };
         assert!(refresh(root, &runner).expect("first").ran);
         assert_eq!(

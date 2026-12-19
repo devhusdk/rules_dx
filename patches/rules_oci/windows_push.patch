@@ -1,4 +1,14 @@
-Upstream: none (not posted yet: bazel-contrib/rules_oci#564 is closed, but oci_push still has no launcher that starts on Windows)
+Upstream: bazel-contrib/rules_oci#932
+--- a/oci/private/BUILD.bazel
++++ b/oci/private/BUILD.bazel
+@@ -86,6 +86,7 @@
+     ],
+     deps = [
+         "//oci/private:util",
++        "@aspect_bazel_lib//lib:windows_utils",
+     ],
+ )
+ 
 --- a/oci/private/push.bzl
 +++ b/oci/private/push.bzl
 @@ -1,6 +1,7 @@

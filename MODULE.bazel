@@ -1505,6 +1505,7 @@ dx_pins.archive(
         "//patches/rules_haskell:toolchain_type_alias.patch",
         "//patches/rules_haskell:cabal_windows_relocatable.patch",
         "//patches/rules_haskell:toolchain_profiling_libdir.patch",
+        "//patches/rules_haskell:cabal_setup_cc.patch",
     ],
     pins = "//haskell:pins.json",
     starlark = "BUILD.bazel",

@@ -4,6 +4,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 exports_files([
     "macos_section.patch",
     "remove_shm_after_handshake.patch",
+    "segment_size.patch",
     "snprintf.patch",
 ])
 

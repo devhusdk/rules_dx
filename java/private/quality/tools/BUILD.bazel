@@ -102,8 +102,15 @@ jar_lsp_tool(
     name = "pkl_lsp",
     driver = "@dx_prebuilt//:lsp_check",
     jar = "@jvm_pkl_lsp//file",
-    native_prefix = "NATIVE/org/pkl/lsp/treesitter/windows-aarch64",
+    native_prefix = select({
+        ":macos_x86_64": "NATIVE/org/pkl/lsp/treesitter/macos-amd64",
+        "//conditions:default": "NATIVE/org/pkl/lsp/treesitter/windows-aarch64",
+    }),
     natives = select({
+        ":macos_x86_64": [
+            "@jvm_tree_sitter//:libtree-sitter.dylib",
+            "@jvm_tree_sitter_pkl//:libtree-sitter-pkl.dylib",
+        ],
         ":windows_arm64": [
             "@dx_prebuilt//:tree_sitter",
             "@dx_prebuilt//:tree_sitter_pkl",
@@ -116,6 +123,7 @@ jar_lsp_tool(
 platform_settings(
     name = "platform_settings",
     names = [
+        "macos_x86_64",
         "windows_arm64",
     ],
 )

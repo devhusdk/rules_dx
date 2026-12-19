@@ -1,11 +1,10 @@
 """Quality tool rows for the cloudformation family."""
 
-load("//core/quality:tool_defs.bzl", "config", "row", "severity", "tool")
+load("//core/quality:tool_defs.bzl", "config", "row", "tool")
 
 TOOLS = [
     tool(
         id = "cfn_lint",
-        severity = severity(floor = "warning"),
         adapters = {"lint": ["cloudformation"]},
         config = config(suffixes = [".cfnlintrc", ".yaml", ".yml"], ships_config = True),
         support = [

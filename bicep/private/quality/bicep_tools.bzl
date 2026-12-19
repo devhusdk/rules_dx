@@ -1,10 +1,11 @@
 """Quality tool rows for the bicep family."""
 
-load("//core/quality:tool_defs.bzl", "config", "row", "tool")
+load("//core/quality:tool_defs.bzl", "config", "row", "severity", "tool")
 
 TOOLS = [
     tool(
         id = "bicep",
+        severity = severity(floor = "info"),
         adapters = {
             "format": ["bicep"],
             "lint": ["bicep"],

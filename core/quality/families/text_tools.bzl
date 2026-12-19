@@ -48,7 +48,7 @@ TOOLS = [
             references = ["ini:StylesPath"],
             ships_config = True,
         ),
-        severity = severity(categories = {"Dx.": "error"}, floor = "warning"),
+        severity = severity(categories = {"Dx.": "error"}),
         support = [
             row(
                 capability = "lint",

@@ -263,7 +263,7 @@ rules_dx applies these patches in its own repository rules, so consumers get the
 
 ## capnproto
 
-`dynamic_cstddef.patch` and `repo_relative_labels.patch` apply to the `dx_capnproto` source archive. `repo_relative_labels.patch` replaces the `@capnp-cpp//` labels in the Bazel files with repository-relative ones.
+`dynamic_cstddef.patch`, `repo_relative_labels.patch` and `no_virtual_includes.patch` apply to the `dx_capnproto` source archive. `repo_relative_labels.patch` replaces the `@capnp-cpp//` labels in the Bazel files with repository-relative ones. `no_virtual_includes.patch` puts the source directory on the include path in place of `include_prefix`. `include_prefix` gives each header a second path, which without symlinks is a copy, and `#pragma once` then lets the header in twice.
 
 ## ring (crate annotation)
 

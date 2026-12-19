@@ -4,6 +4,8 @@ use proc_macro2::{Delimiter, TokenStream, TokenTree};
 use regex::Regex;
 use std::sync::LazyLock;
 
+const INCLUDES: [&str; 3] = ["include", "include_bytes", "include_str"];
+
 fn go_has_functions(source: &str) -> bool {
     static SCAN: LazyLock<Option<Regex>> = LazyLock::new(|| {
         Regex::new(
@@ -37,6 +39,7 @@ fn rust_has_functions(cell: &str, source: &str) -> bool {
 fn stream_has_functions(stream: TokenStream, skipped: &[(u32, u32)]) -> bool {
     let mut before_bang = false;
     let mut after_name = false;
+    let mut includes = false;
     let mut tokens = stream.into_iter().peekable();
     while let Some(token) = tokens.next() {
         let line = start_line(&token);
@@ -55,9 +58,16 @@ fn stream_has_functions(stream: TokenStream, skipped: &[(u32, u32)]) -> bool {
             }
             continue;
         }
+        if before_bang && includes && matches!(token, TokenTree::Group(_)) {
+            before_bang = false;
+            continue;
+        }
         let macro_call = before_bang && !matches!(token, TokenTree::Punct(_));
         before_bang = after_name && is_punct(&token, '!');
         after_name = matches!(token, TokenTree::Ident(_));
+        if let TokenTree::Ident(ref name) = token {
+            includes = INCLUDES.iter().any(|include| name == include);
+        }
         let closure = is_punct(&token, '|');
         let nested = match token {
             TokenTree::Group(group) => stream_has_functions(group.stream(), skipped),

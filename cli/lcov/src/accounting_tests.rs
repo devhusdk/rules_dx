@@ -992,6 +992,11 @@ fn an_unreported_source_without_functions_has_nothing_to_measure() {
             "//! fn a() {}\npub const A: &str = \"fn a() {}\";\n",
         ),
         ("a.rs", "#[cfg(windows)]\nfn a() {}\n"),
+        ("a.rs", "mod b {\n    include!(env!(\"B\"));\n}\n"),
+        (
+            "a.rs",
+            "const A: &str = include_str!(\"a.txt\");\nconst B: &[u8] = include_bytes!(\"b\");\n",
+        ),
         ("doc.go", "// Package a has func b.\npackage a\n"),
         (
             "doc.go",
@@ -1011,7 +1016,7 @@ fn an_unreported_source_with_code_is_absent() {
             "impl A {\n    const fn b() -> [u8; 2] {\n        [1, 2]\n    }\n}\n",
         ),
         ("a.rs", "static A: LazyLock<u32> = LazyLock::new(|| 1);\n"),
-        ("a.rs", "include!(\"b.rs\");\n"),
+        ("a.rs", "include!(\"b.rs\");\nfn a() {}\n"),
         ("a.rs", "macro_rules! a {\n    () => {};\n}\n"),
         ("a.rs", "#[cfg(unix)]\nfn a() {}\n"),
         ("a.rs", "const A: &str = \"\n"),

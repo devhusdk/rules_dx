@@ -156,6 +156,10 @@ def zig_test(name, *, srcs = None, main = None, visibility = None, allow_release
             Label("//zig:sancov_build"): Label("//zig/private:coverage_runner.zig"),
             "//conditions:default": kwargs.get("test_runner"),
         }),
+        dsymutil = select({
+            Label("//zig:sancov_build"): Label("@llvm//tools:dsymutil"),
+            "//conditions:default": None,
+        }),
     )
     dx_wrap_test(name, _zig_test, _zig_forward_test, srcs, visibility = visibility, upstream_kwargs = upstream, quality_srcs = dx_entry_quality_srcs(main, srcs), main = main, extra_forward_kwargs = {"allow_release_fast": allow_release_fast, "deps": kwargs.get("deps", [])}, coverage_collector = ZIG_COVERAGE_COLLECTOR, **kwargs)
 

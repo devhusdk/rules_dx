@@ -240,7 +240,7 @@ rules_dx applies these patches in its own repository rules, so consumers get the
 - `rules_powershell`: `toolchain_type_alias.patch`
 - `rules_ruby`: `coverage.patch`, `reproducible_install.patch`, `root_dev_targets.patch`, `rubyinstaller_archive.patch`, `toolchains_hub.patch`, `toolchain_type_alias.patch`
 - `rules_scala`: `dependency_analyzer_exec.patch`, `dx_bzl_srcs.patch`, `manifest_only_wrapper.patch`, `protobuf_repo_name.patch`, `reproducible_jvm_import.patch`, `srcjar_sha256.patch`, `toolchain_type_alias.patch`, `windows_coverage_launcher.patch`
-- `rules_zig`: `bazel_lib.patch`, `toolchain_type_alias.patch`, `rules_cc_bzl_library.patch`, `contents_cache.patch`, `auto_mode.patch`
+- `rules_zig`: `bazel_lib.patch`, `toolchain_type_alias.patch`, `rules_cc_bzl_library.patch`, `contents_cache.patch`, `auto_mode.patch`, `test_dsym.patch`
 
 ## java_tools
 

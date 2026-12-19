@@ -1290,6 +1290,7 @@ dx_pins.archive(
         "//patches/rules_zig:auto_mode.patch",
         "//patches/rules_zig:toolchain_type_alias.patch",
         "//patches/rules_zig:rules_cc_bzl_library.patch",
+        "//patches/rules_zig:test_dsym.patch",
     ],
     pins = "//zig:pins.json",
     starlark = "BUILD.bazel",

@@ -19,35 +19,16 @@ fn resolve(resolver: &dx_path_resolve::Resolver, var: &str) -> Result<PathBuf, S
         .map_err(|error| format!("cannot resolve {var}={key}: {error}"))
 }
 
-fn checked(command: &mut Command, input: Option<&[u8]>, what: &str) -> Result<Vec<u8>, String> {
-    let out = run_captured_with_input(command, input, TOOL_TIMEOUT)
-        .map_err(|error| format!("cannot run {what}: {error}"))?;
-    if !out.success() {
-        return Err(format!(
-            "{what} failed:\n{}",
-            String::from_utf8_lossy(&out.stderr)
-        ));
-    }
-    Ok(out.stdout)
-}
-
 fn symbolize(
     symbolizer: &Path,
-    dsymutil: Option<&Path>,
+    dsym: Option<&Path>,
     test: &Path,
     pcs: &str,
-    scratch: &Path,
 ) -> Result<String, String> {
     let mut args: Vec<OsString> = vec!["--obj".into(), test.into(), "--addresses".into()];
-    if let Some(tool) = dsymutil {
-        let dsym = scratch.join("test.dSYM");
-        let _log = checked(
-            Command::new(tool).arg(test).arg("-o").arg(&dsym),
-            None,
-            "dsymutil",
-        )?;
+    if let Some(bundle) = dsym {
         let mut hint = OsString::from("--dsym-hint=");
-        hint.push(&dsym);
+        hint.push(bundle);
         args.push(hint);
     }
     let mut addresses = String::new();
@@ -58,12 +39,20 @@ fn symbolize(
         addresses.push_str(address);
         addresses.push('\n');
     }
-    let out = checked(
+    let out = run_captured_with_input(
         Command::new(symbolizer).args(&args),
         Some(addresses.as_bytes()),
-        "llvm-symbolizer",
-    )?;
-    String::from_utf8(out).map_err(|error| format!("llvm-symbolizer wrote non-UTF-8: {error}"))
+        TOOL_TIMEOUT,
+    )
+    .map_err(|error| format!("cannot run llvm-symbolizer: {error}"))?;
+    if !out.success() {
+        return Err(format!(
+            "llvm-symbolizer failed:\n{}",
+            String::from_utf8_lossy(&out.stderr)
+        ));
+    }
+    String::from_utf8(out.stdout)
+        .map_err(|error| format!("llvm-symbolizer wrote non-UTF-8: {error}"))
 }
 
 fn run(args: &[OsString]) -> Result<u8, String> {
@@ -110,11 +99,11 @@ fn run(args: &[OsString]) -> Result<u8, String> {
         return Err(format!("{} wrote no sancov PCs", test.display()));
     }
     let symbolizer = resolve(&runfiles, "DX_LLVM_SYMBOLIZER")?;
-    let dsymutil = match env::var_os("DX_DSYMUTIL") {
-        Some(_) => Some(resolve(&runfiles, "DX_DSYMUTIL")?),
+    let dsym = match env::var_os("DX_SANCOV_DSYM") {
+        Some(_) => Some(resolve(&runfiles, "DX_SANCOV_DSYM")?),
         None => None,
     };
-    let resolved_lines = symbolize(&symbolizer, dsymutil.as_deref(), &test, &pcs, &scratch)?;
+    let resolved_lines = symbolize(&symbolizer, dsym.as_deref(), &test, &pcs)?;
     let lcov = dx_lcov::sancov_to_lcov(&pcs, &resolved_lines).map_err(|error| error.to_string())?;
     let sources_path = resolve(&runfiles, "DX_SANCOV_SOURCES")?;
     let list = fs::read_to_string(&sources_path)

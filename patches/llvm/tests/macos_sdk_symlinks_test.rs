@@ -35,7 +35,7 @@ mod tests {
     }
 
     #[test]
-    fn the_sdk_holds_regular_files_and_flat_frameworks() {
+    fn the_sdk_holds_regular_files_only() {
         let declared = dx_testing::env_file("DX_MACOS_SYSROOT");
         let sysroot = fs::canonicalize(&declared)
             .unwrap_or_else(|error| panic!("{}: {error}", declared.display()));
@@ -45,6 +45,7 @@ mod tests {
             frameworks
                 .join("CoreServices.framework/Frameworks/CarbonCore.framework/Headers/Threads.h"),
             frameworks.join("Foundation.framework/Headers/Foundation.h"),
+            frameworks.join("Foundation.framework/Versions/Current/Headers/Foundation.h"),
             frameworks.join("Foundation.framework/Foundation.tbd"),
         ] {
             assert!(
@@ -63,31 +64,14 @@ mod tests {
             listing(&links),
             sysroot.display()
         );
-
-        let versions: Vec<&PathBuf> = all
-            .iter()
-            .filter(|path| path.starts_with(&frameworks))
-            .filter(|path| {
-                let text = path.to_string_lossy().replace('\\', "/");
-                text.contains(".framework/Versions/")
-                    && !path.is_dir()
-                    && path.extension().is_none_or(|extension| extension != "tbd")
-            })
-            .collect();
-        assert!(
-            versions.is_empty(),
-            "{}Versions entries other than .tbd stubs remain in {}",
-            listing(&versions),
-            frameworks.display()
-        );
     }
 
     #[test]
-    fn a_link_in_the_sdk_package_is_a_copy_of_its_target() {
+    fn a_link_in_the_sdk_package_holds_the_content_of_its_target() {
         let sysroot = dx_testing::env_file("DX_MACOS_SYSROOT");
         let include = sysroot.join("usr/include");
         let frameworks = sysroot.join("System/Library/Frameworks");
-        for (copy, target) in [
+        for (link, target) in [
             (include.join("pthread.h"), include.join("pthread/pthread.h")),
             (
                 include.join("libxml2/libxml/tree.h"),
@@ -98,18 +82,26 @@ mod tests {
                 include.join("AssertMacros.h"),
             ),
             (
-                frameworks.join("Foundation.framework/Versions/C/Foundation.tbd"),
                 frameworks.join("Foundation.framework/Foundation.tbd"),
+                frameworks.join("Foundation.framework/Versions/C/Foundation.tbd"),
+            ),
+            (
+                frameworks.join(
+                    "CoreServices.framework/Frameworks/CarbonCore.framework/Headers/Threads.h",
+                ),
+                frameworks.join(
+                    "CoreServices.framework/Versions/A/Frameworks/CarbonCore.framework/Versions/A/Headers/Threads.h",
+                ),
             ),
         ] {
             let content =
                 fs::read(&target).unwrap_or_else(|error| panic!("{}: {error}", target.display()));
             assert!(!content.is_empty(), "{} is empty", target.display());
             assert!(
-                fs::read(&copy).unwrap_or_else(|error| panic!("{}: {error}", copy.display()))
+                fs::read(&link).unwrap_or_else(|error| panic!("{}: {error}", link.display()))
                     == content,
                 "{} differs from {}",
-                copy.display(),
+                link.display(),
                 target.display()
             );
         }

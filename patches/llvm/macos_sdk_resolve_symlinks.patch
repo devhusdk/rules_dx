@@ -1,11 +1,62 @@
-Upstream: hermeticbuild/hermetic-llvm#932, hermeticbuild/hermetic-llvm#517
-diff -ruN a/http_pkg_archive.bzl b/http_pkg_archive.bzl
---- a/http_pkg_archive.bzl	2026-12-19 05:03:40.622962736 +0100
-+++ b/http_pkg_archive.bzl	2026-12-19 05:06:10.419883658 +0100
-@@ -1,6 +1,205 @@
- load("@bazel_lib//lib:repo_utils.bzl", "repo_utils")
- load("@bazel_tools//tools/build_defs/repo:utils.bzl", "get_auth")
+Upstream: hermeticbuild/hermetic-llvm#1081
+diff --git a/BUILD.bazel b/BUILD.bazel
+index 8eca6eb..bc70642 100644
+--- a/BUILD.bazel
++++ b/BUILD.bazel
+@@ -57,11 +57,22 @@ bzl_library(
+     deps = ["@bazel_skylib//rules/directory:providers"],
+ )
  
++bzl_library(
++    name = "extract_without_symlinks",
++    srcs = ["extract_without_symlinks.bzl"],
++    visibility = ["//visibility:public"],
++    deps = [
++        "@bazel_lib//lib:repo_utils",
++        "@bazel_skylib//lib:paths",
++    ],
++)
++
+ bzl_library(
+     name = "http_pkg_archive",
+     srcs = ["http_pkg_archive.bzl"],
+     visibility = ["//visibility:public"],
+     deps = [
++        ":extract_without_symlinks",
+         "@bazel_lib//lib:repo_utils",
+         "@bazel_tools//tools/build_defs/repo:utils.bzl",
+     ],
+@@ -72,7 +83,7 @@ bzl_library(
+     srcs = ["http_bsdtar_archive.bzl"],
+     visibility = ["//visibility:public"],
+     deps = [
+-        "@bazel_lib//lib:repo_utils",
++        ":extract_without_symlinks",
+         "@bazel_tools//tools/build_defs/repo:cache.bzl",
+         "@bazel_tools//tools/build_defs/repo:utils.bzl",
+     ],
+diff --git a/extensions/osx.bzl b/extensions/osx.bzl
+index 0a11bec..5572b61 100644
+--- a/extensions/osx.bzl
++++ b/extensions/osx.bzl
+@@ -250,6 +250,7 @@ def _osx_extension_impl(mctx):
+         else:
+             http_bsdtar_archive(
+                 add_prefix = "sysroot",
++                replace_symlinks = True,
+                 type = from_archive.type,
+                 **archive_kwargs
+             )
+diff --git a/extract_without_symlinks.bzl b/extract_without_symlinks.bzl
+new file mode 100644
+index 0000000..d5ddd88
+--- /dev/null
++++ b/extract_without_symlinks.bzl
+@@ -0,0 +1,195 @@
++load("@bazel_lib//lib:repo_utils.bzl", "repo_utils")
++load("@bazel_skylib//lib:paths.bzl", "paths")
++
++# Starlark has no function that turns a number into the byte.
 +_BYTES = (
 +    "\000\001\002\003\004\005\006\007\010\011\012\013\014\015\016\017\020\021\022\023\024\025\026\027\030\031\032\033\034\035\036\037" +
 +    "\040\041\042\043\044\045\046\047\050\051\052\053\054\055\056\057\060\061\062\063\064\065\066\067\070\071\072\073\074\075\076\077" +
@@ -17,198 +68,307 @@ diff -ruN a/http_pkg_archive.bzl b/http_pkg_archive.bzl
 +    "\340\341\342\343\344\345\346\347\350\351\352\353\354\355\356\357\360\361\362\363\364\365\366\367\370\371\372\373\374\375\376\377"
 +)
 +
-+_BYTE_VALUES = {_BYTES[i]: i for i in range(len(_BYTES))}
++def host_bsdtar(rctx):
++    """Returns the path of the bsdtar that runs on the host."""
++    platform = repo_utils.platform(rctx)
++    binary = "tar.exe" if platform.startswith("windows_") else "tar"
++    return rctx.path(Label("@bsd_tar_toolchains_{}//:{}".format(platform, binary)))
++
++def _decode(mtree_path):
++    """Decodes the escapes of an mtree path, such as \\040 for a space."""
++    parts = mtree_path.split("\\")
++    return parts[0] + "".join([_BYTES[int(part[:3], 8)] + part[3:] for part in parts[1:]])
++
++def parse_mtree(mtree):
++    """Parses the output of bsdtar with the mtree keywords type and link.
++
++    Args:
++        mtree: the output.
++
++    Returns:
++        A dict with the files as keys, and a dict of the symlinks to their targets.
++    """
++    files = {}
++    symlinks = {}
++    for line in mtree.splitlines():
++        path, _, keywords = line.removeprefix("./").partition(" type=")
++        if keywords == "file":
++            files[_decode(path)] = None
++        elif keywords.startswith("link link="):
++            symlinks[_decode(path)] = _decode(keywords.removeprefix("link link="))
++    return files, symlinks
++
++def exact_pattern(path):
++    """Returns the bsdtar pattern that matches only the path."""
++    for special in ["\\", "*", "?", "[", "$"]:
++        path = path.replace(special, "\\" + special)
++    return "^" + path
++
++def _prefixes(path):
++    """Returns the directories above the path and the path."""
++    parts = path.split("/")
++    return ["/".join(parts[:i + 1]) for i in range(len(parts))]
++
++def _resolve(path, symlinks):
++    """Follows the symlinks in a path like the OS does.
++
++    Returns:
++        The path without symlinks, which is empty for a loop or a path outside the archive.
++    """
++    real = []
++    pending = path.split("/")[::-1]
++    followed = 0
++    for _ in range(1 << 30):
++        if not pending:
++            break
++        part = pending.pop()
++        if part == "..":
++            if not real:
++                return ""
++
++            # A symlink before the ".." is followed already, so this is the parent of its target.
++            real.pop()
++        elif part not in ["", "."]:
++            target = symlinks.get("/".join(real + [part]))
++            if target == None:
++                real.append(part)
++            elif followed == 40 or target.startswith("/"):  # Linux follows 40 symlinks.
++                return ""
++            else:
++                followed += 1
++                pending.extend(target.split("/")[::-1])
++    return "/".join(real)
++
++def files_behind_symlinks(files, symlinks):
++    """Finds the files that can be reached through symlinks.
++
++    Args:
++        files: a dict with the files as keys.
++        symlinks: a dict of the symlinks to their targets.
++
++    Returns:
++        A dict of each path that leads through a symlink to the file it reaches.
++    """
++    children = {}
++    for path in files.keys() + symlinks.keys():
++        for child in _prefixes(path):
++            children.setdefault(paths.dirname(child), {})[child] = None
++
++    found = {}
++
++    # Each item is a path, the path without symlinks, and the symlinks it leads through.
++    pending = [(link, link, []) for link in symlinks]
++    for _ in range(1 << 30):
++        if not pending:
++            break
++        path, real, followed = pending.pop()
++        if real in symlinks:
++            followed = followed + [real]
++            real = _resolve(real, symlinks)
++
++            # Ruby.framework has a symlink to the directory that holds it, which has no end.
++            if not real or any([link.startswith(real + "/") for link in followed]):
++                continue
++        if real in files:
++            found[path] = real
++        for child in children.get(real, []):
++            pending.append((path + child[len(real):], child, followed))
++    return found
++
++def _octal(number):
++    return ("00000%o" % number)[-6:]
++
++def _hard_links_archive(sources):
++    """Returns a cpio archive of hard links, the only format with them that needs no checksums."""
++    names = {}
++    for path, source in sources.items():
++        names.setdefault(source, [source]).append(path)
++
++    entries = [(inode, len(group), name) for inode, group in enumerate(names.values(), 1) for name in group]
++    return "".join([
++        # magic, device, inode, mode, user, group, links, device, time, size of the name, size
++        "070707" + _octal(0) + _octal(inode) + "100644" + _octal(0) * 2 + _octal(links) + _octal(0) +
++        "0" * 11 + _octal(len(name) + 1) + "0" * 11 + name + "\000"
++        for inode, links, name in entries + [(0, 1, "TRAILER!!!")]
++    ])
++
++def extract_without_symlinks(rctx, archive, args, dst):
++    """Extracts an archive, with hard links to the files behind its symlinks instead of the symlinks.
++
++    Where the filesystem has no hard links, they are copies.
++
++    Windows only creates symlinks with a privilege, and needs to know whether the target is a
++    directory, which archives don't say. Symlinks that lead to nothing in the archive are dropped.
++
++    Args:
++        rctx: the repository context.
++        archive: the path of the archive, which is deleted.
++        args: the bsdtar arguments that select and rename the files.
++        dst: the directory to extract to.
++    """
++    bsdtar = host_bsdtar(rctx)
++
++    # The names in the cpio archive of a package are UTF-8, but Windows bsdtar takes them for the
++    # OEM code page. Elsewhere it keeps the bytes, and this would fail in the C locale.
++    env = {"TAR_READER_OPTIONS": "cpio:hdrcharset=UTF-8"} if bsdtar.basename == "tar.exe" else {}
++
++    def run(*arguments):
++        res = rctx.execute([bsdtar] + list(arguments), environment = env)
++        if res.return_code != 0:
++            fail("Failed to extract archive: {}\n{}".format(res.stderr, res.stdout))
++
++    # Decompress only once.
++    run("-cf", ".downloaded.tar", *(args + ["@" + archive]))
++    rctx.delete(archive)
++
++    run("-cf", ".downloaded.mtree", "--format=mtree", "--options=!all,type,link", "@.downloaded.tar")
++    files, symlinks = parse_mtree(rctx.read(".downloaded.mtree"))
++    rctx.delete(".downloaded.mtree")
++    if not files:
++        fail("No file in the archive matches strip_prefix and includes: {}".format(" ".join(args)))
++
++    excludes = dst + "/.downloaded.symlinks"
++    rctx.file(excludes, "".join([exact_pattern(link) + "\n" for link in symlinks]), legacy_utf8 = False)
++    run("-xf", ".downloaded.tar", "--no-same-owner", "-X", excludes, "-C", dst)
++    rctx.delete(excludes)
++    rctx.delete(".downloaded.tar")
++
++    # -k keeps the files that the links lead to, which are empty in this archive. On Windows the
++    # listing has names in the ANSI code page, and compat-2x reads them back in the same one.
++    sources = files_behind_symlinks(files, symlinks)
++    rctx.file(".downloaded.links", _hard_links_archive(sources), legacy_utf8 = False)
++    res = rctx.execute([bsdtar, "-xkf", ".downloaded.links", "--options=cpio:compat-2x", "-C", dst])
++    rctx.delete(".downloaded.links")
++    if res.return_code != 0:
++        # Some filesystems, such as exFAT, have no hard links.
++        for path, source in sources.items():
++            rctx.file(
++                dst + "/" + path,
++                rctx.read(dst + "/" + source),
++                executable = False,
++                legacy_utf8 = False,
++            )
+diff --git a/http_bsdtar_archive.bzl b/http_bsdtar_archive.bzl
+index c424c81..e22a4bc 100644
+--- a/http_bsdtar_archive.bzl
++++ b/http_bsdtar_archive.bzl
+@@ -1,4 +1,3 @@
+-load("@bazel_lib//lib:repo_utils.bzl", "repo_utils")
+ load(
+     "@bazel_tools//tools/build_defs/repo:cache.bzl",
+     "DEFAULT_CANONICAL_ID_ENV",
+@@ -11,6 +10,7 @@ load(
+     "update_attrs",
+     "workspace_and_buildfile",
+ )
++load(":extract_without_symlinks.bzl", "extract_without_symlinks", "host_bsdtar")
+ 
+ def _get_source_urls(rctx):
+     if not rctx.attr.url and not rctx.attr.urls:
+@@ -57,11 +57,6 @@ def _ensure_placeholder_dirs(rctx, add_prefix):
+         rctx.file(keep_file, "")
+         rctx.delete(keep_file)
+ 
+-def _host_bsdtar_label(rctx):
+-    platform = repo_utils.platform(rctx)
+-    binary = "tar.exe" if platform.startswith("windows_") else "tar"
+-    return Label("@bsd_tar_toolchains_{}//:{}".format(platform, binary))
+-
+ def _update_integrity_attrs(rctx, attrs, archive_info, remote_files_info, remote_patches_info):
+     integrity_override = {}
+     if not rctx.attr.sha256 and not rctx.attr.integrity:
+@@ -144,6 +139,23 @@ def download_remote_files(ctx, auth = None):
+     # Wait until the requests are done
+     return {path: token.wait() for path, token in pending.items()}
+ 
++def _extract(rctx, archive, args, add_prefix):
++    keep_file = None
++    if add_prefix:
++        keep_file = add_prefix + "/.http_bsdtar_archive.keep"
++        rctx.file(keep_file, "")
++        args.extend(["-C", add_prefix])
++
++    args.extend(["-xf", archive])
++
++    res = rctx.execute([host_bsdtar(rctx)] + args)
++    if res.return_code != 0:
++        fail("Failed to extract archive: {}\n{}".format(res.stderr, res.stdout))
++
++    if keep_file:
++        rctx.delete(keep_file)
++    rctx.delete(archive)
++
+ def _http_bsdtar_archive_impl(rctx):
+     source_urls = _get_source_urls(rctx)
+ 
+@@ -177,23 +189,11 @@ def _http_bsdtar_archive_impl(rctx):
+     args.extend(rctx.attr.bsdtar_extra_args)
+ 
+     add_prefix = rctx.attr.add_prefix.strip("/")
+-    keep_file = None
+-    if add_prefix:
+-        keep_file = add_prefix + "/.http_bsdtar_archive.keep"
+-        rctx.file(keep_file, "")
+-        args.extend(["-C", add_prefix])
+-
+-    args.extend(["-xf", archive])
+-
+-    host_bsdtar = _host_bsdtar_label(rctx)
+-    res = rctx.execute([rctx.path(host_bsdtar)] + args)
+-    if res.return_code != 0:
+-        fail("Failed to extract archive: {}\n{}".format(res.stderr, res.stdout))
+-
+-    if keep_file:
+-        rctx.delete(keep_file)
++    if rctx.attr.replace_symlinks:
++        extract_without_symlinks(rctx, archive, args, add_prefix or ".")
++    else:
++        _extract(rctx, archive, args, add_prefix)
+     _ensure_placeholder_dirs(rctx, add_prefix)
+-    rctx.delete(archive)
+ 
+     workspace_and_buildfile(rctx)
+     remote_files_info = download_remote_files(rctx)
+@@ -236,6 +236,7 @@ _http_bsdtar_archive_attrs = {
+     "includes": attr.string_list(default = []),
+     "excludes": attr.string_list(default = []),
+     "bsdtar_extra_args": attr.string_list(default = []),
++    "replace_symlinks": attr.bool(doc = "Extracts hard links to the files behind symlinks instead of the symlinks."),
+ }
+ 
+ http_bsdtar_archive = repository_rule(
+diff --git a/http_pkg_archive.bzl b/http_pkg_archive.bzl
+index 8724ec5..69ef97f 100644
+--- a/http_pkg_archive.bzl
++++ b/http_pkg_archive.bzl
+@@ -1,7 +1,26 @@
+ load("@bazel_lib//lib:repo_utils.bzl", "repo_utils")
+ load("@bazel_tools//tools/build_defs/repo:utils.bzl", "get_auth")
++load(":extract_without_symlinks.bzl", "extract_without_symlinks")
 +
 +_XZ_MAGIC = "\375" + "7zXZ\000"
 +
-+def _uint64(data, offset):
-+    value = 0
-+    for i in range(offset, offset + 8):
-+        value = value * 256 + _BYTE_VALUES[data[i]]
-+    return value
-+
 +def _unwrap_pbzx(payload):
++    """Returns the xz streams of a pbzx payload, which bsdtar can't read itself."""
 +    if not payload.startswith("pbzx"):
 +        return payload
-+    chunks = []
 +
-+    offset = 12
-+    for _ in range(len(payload)):
-+        if offset >= len(payload):
-+            break
-+        start = offset + 16
-+        offset = start + _uint64(payload, offset + 8)
-+        chunk = payload[start:offset]
-+        if not chunk.startswith(_XZ_MAGIC):
-+            fail("Unsupported pbzx payload: the chunk at byte {} is not an xz stream".format(start))
-+        chunks.append(chunk)
-+    return "".join(chunks)
-+
-+def _unescape_mtree(text):
-+    parts = text.split("\\")
-+    return parts[0] + "".join([_BYTES[int(part[:3], 8)] + part[3:] for part in parts[1:]])
-+
-+def _parse_symlinks(mtree):
-+    symlinks = {}
-+    for line in mtree.splitlines():
-+        path, _, keywords = line.partition(" ")
-+        if " link=" in " " + keywords:
-+            target = (" " + keywords).partition(" link=")[2].partition(" ")[0]
-+            symlinks[_unescape_mtree(path).removeprefix("./")] = _unescape_mtree(target)
-+    return symlinks
-+
-+def _resolve(path, symlinks):
-+    resolved = []
-+    pending = path.split("/")
-+    for _ in range(10000):
-+        if not pending:
-+            return "/".join(resolved)
-+        part = pending.pop(0)
-+        if part in ["", "."]:
-+            continue
-+        if part == "..":
-+            if not resolved:
-+                return None
-+            resolved.pop()
-+            continue
-+        resolved.append(part)
-+        target = symlinks.get("/".join(resolved))
-+        if target != None:
-+            if target.startswith("/"):
-+                return None
-+            resolved.pop()
-+            pending = target.split("/") + pending
-+    return None
-+
-+def _framework_versions(symlinks):
-+    versions = {}
-+    for path in symlinks:
-+        framework = path.removesuffix("/Versions/Current")
-+        if framework == path or not framework.endswith(".framework"):
-+            continue
-+        current = _resolve(path, symlinks)
-+        if current and current.startswith(framework + "/Versions/"):
-+            versions[framework] = current.removeprefix(framework + "/Versions/")
-+    return sorted(versions.items(), key = lambda item: -len(item[0]))
-+
-+def _flat_path(path, versions):
-+    for framework, version in versions:
-+        current = framework + "/Versions/" + version
-+        if path == current or path.startswith(current + "/"):
-+            path = framework + path.removeprefix(current)
-+        elif path.startswith(framework + "/Versions/"):
-+            return None
-+    return path
-+
-+def _flatten_frameworks(rctx, root, versions):
-+    for framework, version in versions:
-+        directory = root.get_child(framework)
-+        current = directory.get_child("Versions", version)
-+        if current.exists:
-+            for child in current.readdir():
-+                rctx.rename(child, directory.get_child(child.basename))
-+        rctx.delete(directory.get_child("Versions"))
-+
-+def _copy_file(rctx, source, destination):
-+    rctx.file(destination, rctx.read(source))
-+
-+def _copy_directory(rctx, root, copy_root):
-+    pending = [(root, copy_root)]
-+    for _ in range(1000000):
-+        if not pending:
-+            return
-+        source, destination = pending.pop()
-+        for child in source.readdir():
-+            copy = destination.get_child(child.basename)
-+            if child == copy_root:
-+                continue
-+            if child.is_dir:
-+                pending.append((child, copy))
-+            else:
-+                _copy_file(rctx, child, copy)
-+
-+def _copy_symlink_targets(rctx, root, symlinks, versions):
-+    directories = {}
-+    for path in symlinks:
-+        destination = _flat_path(path, versions)
-+        resolved = _resolve(path, symlinks)
-+        source = resolved and _flat_path(resolved, versions)
-+        if not destination or not source or root.get_child(destination).exists:
-+            continue
-+        if not root.get_child(source).exists:
-+            continue
-+        if root.get_child(source).is_dir:
-+            directories[destination] = source
-+        else:
-+            _copy_file(rctx, root.get_child(source), root.get_child(destination))
-+
-+    for _ in range(len(directories)):
-+        ready = [
-+            destination
-+            for destination, source in directories.items()
-+            if not [other for other in directories if other != destination and other.startswith(source + "/")]
-+        ]
-+        for destination in ready:
-+            _copy_directory(rctx, root.get_child(directories.pop(destination)), root.get_child(destination))
-+    if directories:
-+        fail("Directory symlinks contain each other: {}".format(directories))
-+
-+def _execute(rctx, args):
-+    res = rctx.execute(args)
-+    if res.return_code != 0:
-+        fail("Failed to extract package: {}".format(res.stderr))
-+
-+def _selection(rctx, bsdtar, archive, strip_components):
-+    excludes = [arg for exclude in rctx.attr.excludes for arg in ["--exclude", "/".join(strip_components + [exclude])]]
-+    includes = ["/".join(strip_components + [include]) for include in rctx.attr.includes]
-+    res = rctx.execute([bsdtar, "-tf", archive] + excludes + [arg for include in includes for arg in ["--include", include]])
-+    matching = [include for include in includes if include + ": Not found in archive" not in res.stderr]
-+    if not res.stdout or (includes and not matching):
-+        fail("Nothing to extract from the package: {}".format(res.stderr))
-+
-+    depth = len(strip_components) + (1 if res.stdout.startswith(".") else 0)
-+    return excludes + [arg for include in matching for arg in ["--include", include]] + ["--strip-components", str(depth)]
-+
-+def _extract_payload(rctx, archive, strip_components, dst):
-+    platform = repo_utils.platform(rctx)
-+    bsdtar = rctx.path(Label("@bsd_tar_toolchains_{}//:{}".format(
-+        platform,
-+        "tar.exe" if platform.startswith("windows_") else "tar",
-+    )))
-+    selection = _selection(rctx, bsdtar, archive, strip_components)
-+
-+    _execute(rctx, [bsdtar, "-cf", ".downloaded.mtree", "--format=mtree", "--options=!all,type,link"] + selection + ["@" + archive])
-+    symlinks = _parse_symlinks(rctx.read(".downloaded.mtree"))
-+    rctx.delete(".downloaded.mtree")
-+
-+    excludes = []
-+    for path in symlinks:
-+        for special in ["\\", "*", "?", "["]:
-+            path = path.replace(special, "\\" + special)
-+        excludes.append("/".join(strip_components + [path]) + "\n")
-+    rctx.file(".downloaded.symlinks", "".join(excludes))
-+    rctx.file(dst + "/.keep", "")
-+    _execute(rctx, [bsdtar, "-xf", archive, "-C", dst, "-X", ".downloaded.symlinks"] + selection)
-+    rctx.delete(dst + "/.keep")
-+    rctx.delete(".downloaded.symlinks")
-+
-+    root = rctx.path(dst)
-+    versions = _framework_versions(symlinks)
-+    _flatten_frameworks(rctx, root, versions)
-+    _copy_symlink_targets(rctx, root, symlinks, versions)
-+
-+    for framework, version in versions:
-+        framework = _flat_path(framework, versions)
-+        if not framework or not root.get_child(framework).exists:
-+            continue
-+        for child in root.get_child(framework).readdir():
-+            if child.basename.endswith(".tbd"):
-+                _copy_file(rctx, child, root.get_child(framework, "Versions", version, child.basename))
-+
++    # A 16 byte header comes before each stream. bsdtar rejects the result if
++    # anything else is left between the streams or cut from one.
++    streams = payload.split(_XZ_MAGIC)
++    return _XZ_MAGIC.join([""] + [stream[:-16] for stream in streams[1:-1]] + [streams[-1]])
+ 
  def _http_pkg_archive_impl(rctx):
++    # strip_prefix is the path of the payload in the package, then a path in the payload.
++    package, payload, strip_prefix = ("/" + rctx.attr.strip_prefix + "/").partition("/Payload/")
++    if not payload:
++        fail("strip_prefix must contain the path of a Payload in the package: {}".format(repr(rctx.attr.strip_prefix)))
++    payload = (package + "/Payload").removeprefix("/")
++
      rctx.download(
          url = rctx.attr.urls,
-@@ -10,29 +209,21 @@
+         output = ".downloaded.pkg",
+@@ -10,30 +29,23 @@ def _http_pkg_archive_impl(rctx):
          auth = get_auth(rctx, rctx.attr.urls),
      )
  
@@ -228,25 +388,26 @@ diff -ruN a/http_pkg_archive.bzl b/http_pkg_archive.bzl
 -        args.extend(["--strip-components", str(len(strip_prefix.split("/")))])
 -
 -    args.extend(["--expand-full", ".downloaded.pkg", rctx.attr.dst])
-+    parts = rctx.attr.strip_prefix.split("/")
-+    if "Payload" not in parts:
-+        fail("strip_prefix must start with the path of the Payload in the package, not {}".format(repr(rctx.attr.strip_prefix)))
-+    payload_parts = parts[:parts.index("Payload") + 1]
-+    strip_components = parts[len(payload_parts):]
-+    payload = "/".join(payload_parts)
- 
+-
      host_pkgutil = Label("@toolchain-extra-prebuilts-%s//:bin/pkgutil" % (repo_utils.platform(rctx).replace("_", "-")))
 -    res = rctx.execute([rctx.path(host_pkgutil)] + args)
--    if res.return_code != 0:
--        fail("Failed to extract package: {}".format(res.stderr))
++    res = rctx.execute([rctx.path(host_pkgutil), "--include", payload, "--expand", ".downloaded.pkg", ".downloaded.expanded"])
+     if res.return_code != 0:
+         fail("Failed to extract package: {}".format(res.stderr))
 -
-+    _execute(rctx, [rctx.path(host_pkgutil), "--include", payload, "--expand", ".downloaded.pkg", ".downloaded.expanded"])
      rctx.delete(".downloaded.pkg")
-+    rctx.file(".downloaded.payload", _unwrap_pbzx(rctx.read(".downloaded.expanded/" + payload)))
+ 
++    rctx.file(".downloaded.payload", _unwrap_pbzx(rctx.read(".downloaded.expanded/" + payload)), legacy_utf8 = False)
 +    rctx.delete(".downloaded.expanded")
 +
-+    _extract_payload(rctx, ".downloaded.payload", strip_components, rctx.attr.dst)
-+    rctx.delete(".downloaded.payload")
- 
++    # Paths in the payload start with "./", which counts as a component.
++    args = ["--strip-components", str(1 + strip_prefix.count("/"))]
++    for include in rctx.attr.includes:
++        args.extend(["--include", strip_prefix + include])
++    for exclude in rctx.attr.excludes:
++        args.extend(["--exclude", strip_prefix + exclude])
++    extract_without_symlinks(rctx, ".downloaded.payload", args, rctx.attr.dst)
++
      for file, label in rctx.attr.files.items():
          rctx.file(file, rctx.read(label))
+ 

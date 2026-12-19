@@ -4,13 +4,24 @@ mod runfiles_manifest;
 #[cfg(test)]
 mod tests {
     use super::runfiles_manifest::{launcher_stem, manifest_file};
-    use core::{fmt::Write as _, time::Duration};
+    use core::fmt::Write as _;
     use dx_os_sys_core::fs::link_entry;
     use dx_testing::Run;
     use std::{
         env, fs,
         path::{Path, PathBuf},
+        process::Command,
     };
+
+    const COVERAGE_VARS: [&str; 7] = [
+        "COVERAGE",
+        "COVERAGE_DIR",
+        "COVERAGE_MANIFEST",
+        "COVERAGE_OUTPUT_FILE",
+        "GCOV_PREFIX",
+        "JAVA_COVERAGE_FILE",
+        "LLVM_PROFILE_FILE",
+    ];
 
     struct Case {
         envs: Vec<(String, String)>,
@@ -109,8 +120,7 @@ mod tests {
                     }
                 })
                 .collect();
-            let collected = dx_testing::run(Path::new(&case.script), &[], &collector_envs)
-                .expect("collector must execute");
+            let collected = run_isolated(Path::new(&case.script), &[], &collector_envs);
             assert!(
                 collected.status.success(),
                 "collector failed:\n{}",
@@ -148,15 +158,14 @@ mod tests {
         let manifest = manifest_file(&case.runfiles, &case.tmp)
             .to_string_lossy()
             .into_owned();
-        let mut command =
-            dx_testing::command_for(&case.subject, &borrowed(&case.envs)).expect("command");
+        let mut command = isolated_command(&case.subject, &borrowed(&case.envs));
         let _configured = command
             .env_remove("RUNFILES_DIR")
             .env_remove("TEST_SRCDIR")
             .env("RUNFILES_MANIFEST_ONLY", "1")
             .env("RUNFILES_MANIFEST_FILE", manifest.as_str())
             .args(args);
-        let only = dx_testing::run_command(&mut command, Duration::from_secs(120))
+        let only = dx_testing::run_command(&mut command, dx_testing::child_timeout())
             .expect("subject must execute");
         let passed = only.status.code() == Some(0i32) && stdout_text(&only) == text;
         let tree_only = env::var("DX_CONFORMANCE_TREE_ONLY").ok();
@@ -271,6 +280,47 @@ mod tests {
         da_lines(report, source)
             .iter()
             .fold(0u64, |total, entry| total.saturating_add(entry.1))
+    }
+
+    fn isolated_command(bin: &Path, envs: &[(&str, &str)]) -> Command {
+        let mut command = dx_testing::command_for(bin, envs).expect("command");
+        for name in COVERAGE_VARS {
+            if !envs.iter().any(|entry| entry.0 == name) {
+                let _removed = command.env_remove(name);
+            }
+        }
+        command
+    }
+
+    #[test]
+    fn isolated_command_keeps_only_the_coverage_vars_of_the_case() {
+        let own = env::current_exe().expect("test binary must have a path");
+        let command = isolated_command(&own, &[("COVERAGE", "1")]);
+        let vars: Vec<(String, Option<String>)> = command
+            .get_envs()
+            .filter(|entry| COVERAGE_VARS.iter().any(|name| entry.0 == *name))
+            .map(|entry| {
+                (
+                    entry.0.to_string_lossy().into_owned(),
+                    entry.1.map(|value| value.to_string_lossy().into_owned()),
+                )
+            })
+            .collect();
+        for name in COVERAGE_VARS {
+            let expected = (name == "COVERAGE").then(|| "1".to_owned());
+            assert!(
+                vars.contains(&(name.to_owned(), expected.clone())),
+                "{name} must be {expected:?} in {vars:?}"
+            );
+        }
+    }
+
+    fn run_isolated(bin: &Path, args: &[&str], envs: &[(&str, &str)]) -> Run {
+        dx_testing::run_command(
+            isolated_command(bin, envs).args(args),
+            dx_testing::child_timeout(),
+        )
+        .unwrap_or_else(|error| panic!("{} must execute: {error}", bin.display()))
     }
 
     fn list_subject(key: &str) -> Listing {
@@ -700,8 +750,7 @@ mod tests {
             .map(|args| args.split(' ').map(str::to_owned).collect())
             .unwrap_or_default();
         let args: Vec<&str> = owned_args.iter().map(String::as_str).collect();
-        let run = dx_testing::run(&case.subject, &args, &borrowed(&case.envs))
-            .expect("subject must execute");
+        let run = run_isolated(&case.subject, &args, &borrowed(&case.envs));
         match mode.as_str() {
             "build" => {
                 assert_exit(

@@ -50,7 +50,9 @@ fn captured_text(buffer: &Captured) -> String {
     String::from_utf8_lossy(&bytes).into_owned()
 }
 
-fn child_timeout() -> Duration {
+#[must_use]
+#[inline]
+pub fn child_timeout() -> Duration {
     let secs = env::var("DX_TESTING_CHILD_TIMEOUT_SECS")
         .ok()
         .and_then(|text| text.trim().parse().ok())

@@ -690,9 +690,6 @@ func TestEmitMatchesFinalizeGolden(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadFile: %v", err)
 	}
-	if !strings.Contains(string(raw), `"replacement":""`) || strings.Contains(string(raw), `"replacement":null`) {
-		t.Errorf("manifest %s has no empty deletion replacement", raw)
-	}
 	golden, err := os.ReadFile("testdata/intended_manifest.json")
 	if err != nil {
 		t.Fatalf("ReadFile golden: %v", err)
@@ -929,8 +926,12 @@ func TestEmitOmitsErrorsOnSuccess(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadFile: %v", err)
 	}
-	if strings.Contains(string(raw), `"errors"`) {
-		t.Errorf("success manifest %s carries errors", raw)
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		t.Fatalf("Unmarshal: %v", err)
+	}
+	if errs, found := fields["errors"]; found {
+		t.Errorf("success manifest carries errors: %s", errs)
 	}
 }
 

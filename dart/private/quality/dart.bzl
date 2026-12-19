@@ -145,7 +145,7 @@ def _dart_hook(target, ctx, _resolved, capability, what, _shared):
             reserved.append((_DART_FETCHED_PACKAGES_REL, "the fetched package list collides with the staged source " + _DART_FETCHED_PACKAGES_REL))
             search_lists.append(real_search_list(summaries.files, _exec_path))
             run_tools.append((_SUMMARY_ANALYZER, summaries.tool))
-            tool_options = {"args": [summaries.tool.executable.path]}
+            tool_options = {"args": [summaries.tool.executable]}
         for f in embedders + config_files:
             ws_path = _dart_ws_path(f)
             if ws_path != None:

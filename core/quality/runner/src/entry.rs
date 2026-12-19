@@ -100,9 +100,10 @@ pub(crate) fn listed_resolves(request: &RealRequest) -> Result<Vec<(String, Stri
             let (listed, exec) = line
                 .split_once('\t')
                 .ok_or_else(|| unreadable(format!("line {line:?} is not workspace<TAB>exec")))?;
+            let listed_free = configuration_free(listed);
             let workspace = roots
                 .iter()
-                .find_map(|root| listed.strip_prefix(root.as_str()))
+                .find_map(|root| listed_free.strip_prefix(root.as_str()))
                 .unwrap_or(listed);
             if let Some(reason) = dx_path_core::reject_reason(workspace) {
                 return Err(unreadable(format!("path {workspace:?}: {reason}")));
@@ -140,6 +141,16 @@ fn read_inputs(
     Ok(inputs)
 }
 
+fn configuration_free(path: &str) -> String {
+    match path
+        .strip_prefix("bazel-out/")
+        .and_then(|rest| rest.split_once('/'))
+    {
+        Some((_, tail)) => format!("bazel-out/{tail}"),
+        None => path.to_owned(),
+    }
+}
+
 fn read_strip_roots(path: &Path) -> Result<Vec<String>, RunnerError> {
     let text = fs::read_to_string(path).map_err(|error| RunnerError::UnreadableResolve {
         detail: error.to_string(),
@@ -148,7 +159,7 @@ fn read_strip_roots(path: &Path) -> Result<Vec<String>, RunnerError> {
     let mut roots: Vec<String> = text
         .lines()
         .filter(|line| !line.is_empty())
-        .map(|root| format!("{root}/"))
+        .map(|root| configuration_free(&format!("{root}/")))
         .collect();
     roots.sort_by_key(|root| Reverse(root.len()));
     Ok(roots)

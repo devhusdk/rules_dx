@@ -302,7 +302,7 @@ bazel_dep(name = "google_benchmark", version = "1.10.0")
 bazel_dep(name = "libpfm", version = "4.11.0.bcr.2")
 
 # floor: equals tested
-bazel_dep(name = "rules_python", version = "2.5.1")
+bazel_dep(name = "rules_python", version = "2.5.2")
 single_version_override(
     module_name = "rules_python",
     patch_strip = 1,
@@ -313,7 +313,7 @@ single_version_override(
         "//patches/rules_python:cc_common_bzl_library.patch",
         "//patches/rules_python:exec_tools_target_settings.patch",
     ],
-    version = "2.5.1",
+    version = "2.5.2",
 )
 
 # floor: equals tested; dev only, the kcov source build links libdw and libelf

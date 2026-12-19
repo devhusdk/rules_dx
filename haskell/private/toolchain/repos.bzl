@@ -264,7 +264,7 @@ filegroup(
 {musl}
 filegroup(
     name = "lib",
-    srcs = glob(["{libdir}/**", "{closure}/**"{host_closure}]),
+    srcs = glob(["{libdir}/**", "{closure}/**"{host_closure}]){mingw},
 )
 
 filegroup(
@@ -681,6 +681,7 @@ def _ghc_repo_impl(rctx):
         llvm = llvm_toolchain_attrs(rctx.attr.llvm_backend),
         ghc_flags = ghc_flag_attrs(cell.exe_suffix, _ghcversion_file(rctx, ghc_library_dir(target_name))),
         locale = host.locale,
+        mingw = " + [\":mingw\"]" if mingw_cc else "",
         musl = _MUSL_BUILD.format(
             closure = CLOSURE_DIR,
             config = MUSL_CONFIG,

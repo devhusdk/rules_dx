@@ -56,35 +56,21 @@ mod tests {
 
         let mut all = Vec::new();
         walk(&sysroot, &mut all);
-        let file_links: Vec<&PathBuf> = all
-            .iter()
-            .filter(|path| is_symlink(path) && !path.is_dir())
-            .collect();
+        let links: Vec<&PathBuf> = all.iter().filter(|path| is_symlink(path)).collect();
         assert!(
-            file_links.is_empty(),
-            "{}file symlinks remain in {}",
-            listing(&file_links),
-            sysroot.display()
-        );
-
-        let framework_links: Vec<&PathBuf> = all
-            .iter()
-            .filter(|path| path.starts_with(&frameworks) && is_symlink(path))
-            .collect();
-        assert!(
-            framework_links.is_empty(),
+            links.is_empty(),
             "{}symlinks remain in {}",
-            listing(&framework_links),
-            frameworks.display()
+            listing(&links),
+            sysroot.display()
         );
 
         let versions: Vec<&PathBuf> = all
             .iter()
             .filter(|path| path.starts_with(&frameworks))
             .filter(|path| {
-                let text = path.to_string_lossy();
+                let text = path.to_string_lossy().replace('\\', "/");
                 text.contains(".framework/Versions/")
-                    && (is_symlink(path) || !path.is_dir())
+                    && !path.is_dir()
                     && path.extension().is_none_or(|extension| extension != "tbd")
             })
             .collect();
@@ -94,5 +80,38 @@ mod tests {
             listing(&versions),
             frameworks.display()
         );
+    }
+
+    #[test]
+    fn a_link_in_the_sdk_package_is_a_copy_of_its_target() {
+        let sysroot = dx_testing::env_file("DX_MACOS_SYSROOT");
+        let include = sysroot.join("usr/include");
+        let frameworks = sysroot.join("System/Library/Frameworks");
+        for (copy, target) in [
+            (include.join("pthread.h"), include.join("pthread/pthread.h")),
+            (
+                include.join("libxml2/libxml/tree.h"),
+                include.join("libxml/tree.h"),
+            ),
+            (
+                frameworks.join("Kernel.framework/Headers/AssertMacros.h"),
+                include.join("AssertMacros.h"),
+            ),
+            (
+                frameworks.join("Foundation.framework/Versions/C/Foundation.tbd"),
+                frameworks.join("Foundation.framework/Foundation.tbd"),
+            ),
+        ] {
+            let content =
+                fs::read(&target).unwrap_or_else(|error| panic!("{}: {error}", target.display()));
+            assert!(!content.is_empty(), "{} is empty", target.display());
+            assert!(
+                fs::read(&copy).unwrap_or_else(|error| panic!("{}: {error}", copy.display()))
+                    == content,
+                "{} differs from {}",
+                copy.display(),
+                target.display()
+            );
+        }
     }
 }

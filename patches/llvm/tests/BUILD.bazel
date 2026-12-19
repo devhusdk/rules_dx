@@ -136,7 +136,6 @@ rust_test(
     srcs = ["macos_sdk_symlinks_test.rs"],
     data = ["@macos_sdk//sysroot"],
     env = {"DX_MACOS_SYSROOT": "$(rootpath @macos_sdk//sysroot)"},
-    target_compatible_with = ["@platforms//os:linux"],
     deps = ["//tools/testing:dx_testing"],
 )
 

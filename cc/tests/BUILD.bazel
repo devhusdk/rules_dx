@@ -1,4 +1,6 @@
 load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_dx//rust:defs.bzl", "rust_test")
 load("//cc/private:defs.bzl", "CC_STRICT_WARNINGS")
 load("//cc/private/toolchain:select.bzl", "cc_toolchain_test")
@@ -831,6 +833,49 @@ string_flag(
     scope = "universal",
 )
 
+write_file(
+    name = "mapped_consumer_dep_header",
+    testonly = True,
+    out = "mapped_consumer_dep.h",
+    content = [
+        "#pragma once",
+        "inline int mapped_consumer_dep() { return 1; }",
+    ],
+)
+
+write_file(
+    name = "mapped_consumer_header",
+    testonly = True,
+    out = "mapped_consumer.h",
+    content = [
+        "#pragma once",
+        "#include \"cc/tests/mapped_consumer_dep.h\"",
+        "int mapped_consumer_value();",
+    ],
+)
+
+cc_library(
+    name = "mapped_consumer_dep",
+    testonly = True,
+    hdrs = ["mapped_consumer_dep.h"],
+    features = [
+        "layering_check",
+        "parse_headers",
+    ],
+)
+
+cc_library(
+    name = "mapped_consumer",
+    testonly = True,
+    srcs = ["mapped_consumer.cc"],
+    hdrs = ["mapped_consumer.h"],
+    features = [
+        "layering_check",
+        "parse_headers",
+    ],
+    deps = [":mapped_consumer_dep"],
+)
+
 path_mapping_tests(
     name = "path_mapping",
     runtimes = [
@@ -838,6 +883,7 @@ path_mapping_tests(
         "@llvm-project//libcxx:libcxx.static",
         "@llvm-project//libcxxabi:libcxxabi.static",
         "@llvm-project//libunwind:libunwind.static",
+        ":mapped_consumer",
     ],
 )
 

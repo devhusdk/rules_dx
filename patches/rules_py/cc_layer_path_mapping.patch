@@ -1,0 +1,16 @@
+Upstream: held (aspect-build/rules_py)
+diff --git a/uv/private/pep517_whl/cc_layer.bzl b/uv/private/pep517_whl/cc_layer.bzl
+--- a/uv/private/pep517_whl/cc_layer.bzl
++++ b/uv/private/pep517_whl/cc_layer.bzl
+@@ -206,7 +206,10 @@
+             feature_configuration = feature_configuration,
+             action_name = action_name,
+         ):
+-            execution_requirements[requirement] = ""
++            # The flags above name files by their unmapped paths, so the
++            # native build can't be path mapped even when the compiles are.
++            if requirement != "supports-path-mapping":
++                execution_requirements[requirement] = ""
+ 
+     needs_pic = cc_common.action_is_enabled(
+         feature_configuration = feature_configuration,

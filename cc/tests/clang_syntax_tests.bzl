@@ -116,6 +116,11 @@ def clang_syntax_unit_tests(name, **kwargs):
                 [_CLANG, "-DX=1", "-fsyntax-only", "a.c", "-fno-caret-diagnostics", "-fno-color-diagnostics"],
             ),
             expect_equal(
+                "the compile checks layering, so the replay reads no module maps that path mapping rewrote",
+                _rewrite([_CLANG, "-Xclang", "-fmodule-map-file-home-is-cwd", "-fmodules-strict-decluse", "-fmodules-decluse", "-fmodule-name=//p:a", "-fmodule-map-file=bazel-out/k8/bin/p/a.cppmap", "-c", "a.c"]).argv,
+                [_CLANG, "-Xclang", "-fmodule-map-file-home-is-cwd", "-fsyntax-only", "a.c", "-fno-caret-diagnostics", "-fno-color-diagnostics"],
+            ),
+            expect_equal(
                 "serialized diagnostics and color are dropped",
                 _rewrite([_CLANG, "--serialize-diagnostics", "a.dia", "-fcolor-diagnostics", "-c", "a.c"]).argv,
                 [_CLANG, "-fsyntax-only", "a.c", "-fno-caret-diagnostics", "-fno-color-diagnostics"],

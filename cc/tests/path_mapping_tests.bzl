@@ -1,4 +1,4 @@
-"""Tests that llvm runtime compiles are path mapped and match across two configurations, while consumer C++ actions and runtime archives stay unmapped."""
+"""Tests that llvm runtime and consumer compiles are path mapped and match across two configurations, while links and archives stay unmapped."""
 
 load("@bazel_skylib//lib:selects.bzl", "selects")
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
@@ -23,6 +23,10 @@ _RUNTIME_LIBRARIES = [
     Label("@llvm-project//libunwind:libunwind"),
 ]
 
+_CONSUMER_LIBRARIES = [
+    Label(":mapped_consumer"),
+]
+
 _MAPPED_ACTIONS = [
     ACTION_NAMES.c_compile,
     ACTION_NAMES.cpp_compile,
@@ -33,16 +37,25 @@ _MAPPED_ACTIONS = [
     ACTION_NAMES.clif_match,
 ]
 
-_UNMAPPED_ACTIONS = [
+_CONSUMER_MAPPED_ACTIONS = _MAPPED_ACTIONS + [
     ACTION_NAMES.cpp_header_parsing,
+    ACTION_NAMES.cpp_module_compile,
+    ACTION_NAMES.cpp_module_codegen,
+]
+
+_LINK_ACTIONS = [
     ACTION_NAMES.cpp_link_static_library,
     ACTION_NAMES.cpp_link_executable,
     ACTION_NAMES.cpp_link_dynamic_library,
     ACTION_NAMES.lto_backend,
-    ACTION_NAMES.cpp_module_compile,
-    ACTION_NAMES.cpp_module_codegen,
     ACTION_NAMES.linkstamp_compile,
     ACTION_NAMES.validate_static_library,
+]
+
+_UNMAPPED_ACTIONS = _LINK_ACTIONS + [
+    ACTION_NAMES.cpp_header_parsing,
+    ACTION_NAMES.cpp_module_compile,
+    ACTION_NAMES.cpp_module_codegen,
 ]
 
 def _requirements(ctx):
@@ -56,18 +69,18 @@ def _requirements(ctx):
     )
     return {
         action: cc_common.get_execution_requirements(feature_configuration = features, action_name = action)
-        for action in _MAPPED_ACTIONS + _UNMAPPED_ACTIONS
+        for action in _CONSUMER_MAPPED_ACTIONS + _LINK_ACTIONS
         if cc_common.action_is_enabled(feature_configuration = features, action_name = action)
     }
 
-_GNU_DRIVERS = ["clang", "clang++"]
+_GNU_DRIVERS = ["clang", "clang++", "header-parser"]
 
 _CL_DRIVER = "clang-cl"
 
 _SOURCE_EXTENSIONS = ["c", "cc", "cpp", "S", "s"]
 
 _RuntimeCompilesInfo = provider(
-    doc = "The runtime libraries under a target, each with the driver and objects of its compiles and the execution requirements of its toolchain.",
+    doc = "The runtime and consumer libraries under a target, each with the driver and objects of its compiles and the execution requirements of its toolchain.",
     fields = ["libraries"],
 )
 
@@ -81,7 +94,7 @@ def _source(action):
     return sources[0] if len(sources) == 1 else repr(sources)
 
 def _runtime_compiles_impl(target, ctx):
-    if target.label in _RUNTIME_LIBRARIES:
+    if target.label in _RUNTIME_LIBRARIES + _CONSUMER_LIBRARIES:
         compiles = {}
         for action in target.actions:
             if action.mnemonic == "CppCompile":
@@ -91,6 +104,7 @@ def _runtime_compiles_impl(target, ctx):
                 compiles[outputs[0].short_path] = struct(action = action, dotd = dotd[0] if dotd else None, module_maps = module_maps)
         library = struct(
             label = target.label,
+            consumer = target.label in _CONSUMER_LIBRARIES,
             drivers = sorted({_driver(compile.action): None for compile in compiles.values()}.keys()),
             compiles = compiles,
             requirements = _requirements(ctx),
@@ -106,7 +120,7 @@ def _runtime_compiles_impl(target, ctx):
 
 _runtime_compiles = aspect(
     implementation = _runtime_compiles_impl,
-    doc = "Finds the compiles of the runtime libraries below a runtime.",
+    doc = "Finds the compiles of the runtime and consumer libraries below a target.",
     attr_aspects = ["*"],
     attrs = CC_TOOLCHAIN_ATTRS,
     fragments = ["cpp"],
@@ -198,14 +212,14 @@ def _roots(compiles):
 def _runtime_pair_test_impl(env, subject):
     pair = subject[_RuntimePairInfo]
     for libraries in [pair.first, pair.second]:
-        asserts.equals(env, sorted([str(label) for label in _RUNTIME_LIBRARIES]), sorted([str(library.label) for library in libraries]), "a runtime library was not found below the runtimes")
+        asserts.equals(env, sorted([str(label) for label in _RUNTIME_LIBRARIES + _CONSUMER_LIBRARIES]), sorted([str(library.label) for library in libraries]), "a runtime or consumer library was not found below the targets")
         for library in libraries:
             asserts.true(env, library.compiles, "%s has no compile, so nothing below it can be checked" % library.label)
             requirements = library.requirements
             if _tagged(library):
-                for action in _MAPPED_ACTIONS:
+                for action in _CONSUMER_MAPPED_ACTIONS if library.consumer else _MAPPED_ACTIONS:
                     asserts.true(env, _PATH_MAPPING in requirements[action], "%s %s is not path mapped: %s" % (library.label, action, requirements[action]))
-                for action in _UNMAPPED_ACTIONS:
+                for action in _LINK_ACTIONS if library.consumer else _UNMAPPED_ACTIONS:
                     asserts.false(env, _PATH_MAPPING in requirements.get(action, []), "%s %s is path mapped, but names some inputs or outputs by unmapped path" % (library.label, action))
             else:
                 asserts.equals(env, [_CL_DRIVER], library.drivers, "%s compiles with a driver the patch does not know" % library.label)
@@ -244,12 +258,13 @@ _consumer_requirements = rule(
     toolchains = use_cc_toolchain(),
 )
 
-def _consumer_unmapped_impl(env, target):
+def _consumer_links_unmapped_impl(env, target):
     for action, requirements in target[_RequirementsInfo].requirements.items():
-        asserts.false(env, _PATH_MAPPING in requirements, "consumer %s is path mapped, but rules that copy toolchain requirements name unmapped paths" % action)
+        if action in _LINK_ACTIONS:
+            asserts.false(env, _PATH_MAPPING in requirements, "consumer %s is path mapped, but links and archives name unmapped paths" % action)
 
-consumer_unmapped_test = target_test(
-    _consumer_unmapped_impl,
+consumer_links_unmapped_test = target_test(
+    _consumer_links_unmapped_impl,
     config_settings = {"//command_line_option:experimental_output_paths": "strip"},
 )
 
@@ -281,12 +296,12 @@ def dependency_files_test(name, runtimes, size = "small", platform = None, **kwa
     )
 
 def path_mapping_tests(name, runtimes, size = "small"):
-    """Fails when the runtime compiles below runtimes are not path mapped when they run or differ between two configurations, or a consumer or archive action is path mapped; the runtime checks need the llvm toolchain, so they are incompatible where Xcode's compiles."""
+    """Fails when the runtime and consumer compiles below runtimes are not path mapped when they run or differ between two configurations, or a link or archive action is path mapped; the compile checks need the llvm toolchain, so they are incompatible where Xcode's compiles."""
     llvm_compiles = except_on([_xcode_compiles(name)])
     dependency_files_test(name = name + "_dependency_files", runtimes = runtimes, size = size, target_compatible_with = llvm_compiles)
     runtime_pair_test(name = name + "_runtime", target_under_test = name + "_dependency_files_pair", size = size, target_compatible_with = llvm_compiles)
     _consumer_requirements(name = name + "_toolchain", testonly = True)
-    consumer_unmapped_test(name = name + "_consumer", target_under_test = name + "_toolchain", size = size)
+    consumer_links_unmapped_test(name = name + "_consumer", target_under_test = name + "_toolchain", size = size)
     native.test_suite(
         name = name,
         tests = [name + "_runtime", name + "_dependency_files", name + "_consumer"],

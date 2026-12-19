@@ -407,6 +407,21 @@ pub struct Qualified {
 
 #[must_use]
 #[inline]
+pub fn without_layering_check(arguments: Vec<String>) -> Vec<String> {
+    arguments
+        .into_iter()
+        .filter(|argument| {
+            !matches!(
+                argument.as_str(),
+                "-fmodules-strict-decluse" | "-fmodules-decluse"
+            ) && !argument.starts_with("-fmodule-map-file=")
+                && !argument.starts_with("-fmodule-name=")
+        })
+        .collect()
+}
+
+#[must_use]
+#[inline]
 pub fn owns_label(action_target: &str, label: &str) -> bool {
     action_target == label || action_target == format!("{label}_upstream")
 }

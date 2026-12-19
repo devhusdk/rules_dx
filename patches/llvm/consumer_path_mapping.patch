@@ -1,0 +1,182 @@
+Upstream: held (hermeticbuild/hermetic-llvm)
+
+diff --git a/runtimes/module_map.bzl b/runtimes/module_map.bzl
+--- a/runtimes/module_map.bzl
++++ b/runtimes/module_map.bzl
+@@ -18,9 +18,8 @@
+         # Clang resolve them lazily instead of stat'ing every one of them
+         # whenever the module map is parsed. Separate submodules preserve
+         # lazy resolution when Clang validates nested textual includes.
+-        # Computing sizes requires the headers as inputs. Supports path
+-        # mapping, but doesn't opt into it since the decision needs to be in
+-        # sync with whether compilation actions are opted in.
++        # Computing sizes requires the headers as inputs. Opts into path
++        # mapping with the compilation actions that read the module map.
+         output_args = ctx.actions.args()
+         output_args.add(module_map)
+         header_args = ctx.actions.args()
+@@ -33,6 +32,7 @@
+             inputs = include_path_info.textual_headers,
+             outputs = [module_map],
+             mnemonic = "CppModuleMap",
++            execution_requirements = {"supports-path-mapping": ""} if ctx.attr.path_mapped else {},
+             progress_message = "Writing module map %{output}",
+         )
+         return DefaultInfo(files = depset([module_map]))
+@@ -86,7 +86,7 @@
+         "path_mapped": attr.bool(
+             doc = """Whether the compiles that read this module map are path
+             mapped, so that it has to name generated headers by their mapped
+-            path. Only applies without a generator.""",
++            path.""",
+         ),
+     },
+ )
+diff --git a/toolchain/BUILD.bazel b/toolchain/BUILD.bazel
+--- a/toolchain/BUILD.bazel
++++ b/toolchain/BUILD.bazel
+@@ -655,6 +655,15 @@
+ )
+ 
+ cc_action_type_set(
++    name = "unmapped_cpp_compile_actions",
++    actions = [
++        "@rules_cc//cc/toolchains/actions:linkstamp_compile",
++        "@rules_cc//cc/toolchains/actions:lto_backend",
++    ],
++    visibility = ["//visibility:public"],
++)
++
++cc_action_type_set(
+     name = "unmapped_staged_cpp_compile_actions",
+     actions = [":cpp_compile_actions_without_header_parsing"],
+     excludes = [
+diff --git a/toolchain/llvm/llvm.bzl b/toolchain/llvm/llvm.bzl
+--- a/toolchain/llvm/llvm.bzl
++++ b/toolchain/llvm/llvm.bzl
+@@ -82,6 +82,23 @@
+     )
+ 
+     cc_tool(
++        name = "path_mapped_header_parser",
++        src = "@llvm//tools/internal:header-parser",
++        data = [
++            ":builtin_resource_dir",
++            ":clangxx_file",
++        ],
++        env = {
++            "LLVM_CLANGXX": "{clangxx}",
++        },
++        format = {
++            "clangxx": ":clangxx_file",
++        },
++        allowlist_include_directories = builtin_resource_allowlist_directories,
++        tags = ["supports-path-mapping"],
++    )
++
++    cc_tool(
+         name = "static_library_validator",
+         src = "@llvm//tools/internal:static-library-validator",
+         data = [
+@@ -145,6 +162,24 @@
+         "@rules_cc//cc/toolchains/actions:objcpp_compile": ":path_mapped_clang++",
+         "@llvm//toolchain:unmapped_staged_cpp_compile_actions": ":clang++",
+     }
++    MAPPED_TOOLS_WITHOUT_LINKER = {
++        action: tool
++        for action, tool in TOOLS_WITHOUT_LINKER.items()
++        if action != "@llvm//toolchain:cpp_compile_actions_without_header_parsing"
++    } | {
++        "@rules_cc//cc/toolchains/actions:assembly_actions": ":path_mapped_clang",
++        "@rules_cc//cc/toolchains/actions:c_compile": ":path_mapped_clang",
++        "@rules_cc//cc/toolchains/actions:objc_compile": ":path_mapped_clang",
++        "@rules_cc//cc/toolchains/actions:clif_match": ":path_mapped_clang++",
++        "@rules_cc//cc/toolchains/actions:cpp_compile": ":path_mapped_clang++",
++        "@rules_cc//cc/toolchains/actions:cpp_module_codegen": ":path_mapped_clang++",
++        "@rules_cc//cc/toolchains/actions:cpp_module_compile": ":path_mapped_clang++",
++        "@rules_cc//cc/toolchains/actions:objcpp_compile": ":path_mapped_clang++",
++        "@llvm//toolchain:unmapped_cpp_compile_actions": ":clang++",
++    }
++    MAPPED_BASE_TOOLS = MAPPED_TOOLS_WITHOUT_LINKER | {
++        "@rules_cc//cc/toolchains/actions:link_actions": ":lld",
++    }
+     UEFI_TOOLS_WITHOUT_LINKER = TOOLS_WITHOUT_LINKER | {
+         "@rules_cc//cc/toolchains/actions:assembly_actions": ":uefi-clang",
+         "@rules_cc//cc/toolchains/actions:c_compile": ":uefi-clang",
+@@ -155,6 +190,9 @@
+     COMPLETE_ONLY_TOOLS = {
+         "@rules_cc//cc/toolchains/actions:cpp_header_parsing": ":header_parser",
+     } | _VALIDATE_STATIC_LIBRARY_TOOL
++    MAPPED_COMPLETE_ONLY_TOOLS = {
++        "@rules_cc//cc/toolchains/actions:cpp_header_parsing": ":path_mapped_header_parser",
++    } | _VALIDATE_STATIC_LIBRARY_TOOL
+ 
+     component_tools(
+         name = "wasi_component_tools_for_runtime",
+@@ -170,7 +208,7 @@
+ 
+     cc_tool_map(
+         name = "default_tools",
+-        tools = BASE_TOOLS | COMPLETE_ONLY_TOOLS | {
++        tools = MAPPED_BASE_TOOLS | MAPPED_COMPLETE_ONLY_TOOLS | {
+             "@rules_cc//cc/toolchains/actions:ar_actions": ":llvm-ar",
+         },
+         visibility = ["//visibility:public"],
+@@ -233,7 +271,7 @@
+ 
+     cc_tool_map(
+         name = "tools_with_interface_libraries",
+-        tools = TOOLS_WITHOUT_LINKER | COMPLETE_ONLY_TOOLS | {
++        tools = MAPPED_TOOLS_WITHOUT_LINKER | MAPPED_COMPLETE_ONLY_TOOLS | {
+             "@rules_cc//cc/toolchains/actions:link_executable_actions": ":lld",
+             "@rules_cc//cc/toolchains/actions:dynamic_library_link_actions": ":link-wrapper",
+             "@rules_cc//cc/toolchains/actions:ar_actions": ":llvm-ar",
+@@ -268,7 +306,7 @@
+ 
+     cc_tool_map(
+         name = "tools_for_mingw",
+-        tools = BASE_TOOLS | COMPLETE_ONLY_TOOLS | {
++        tools = MAPPED_BASE_TOOLS | MAPPED_COMPLETE_ONLY_TOOLS | {
+             "@rules_cc//cc/toolchains/actions:ar_actions": ":llvm-ar",
+             "@rules_cc//cc/toolchains/actions:generate_def_file": ":mingw_def_file_generator",
+         },
+@@ -295,7 +333,7 @@
+ 
+     cc_tool_map(
+         name = "tools_with_libtool",
+-        tools = BASE_TOOLS | COMPLETE_ONLY_TOOLS | {
++        tools = MAPPED_BASE_TOOLS | MAPPED_COMPLETE_ONLY_TOOLS | {
+             "@rules_cc//cc/toolchains/actions:ar_actions": ":llvm-libtool-darwin",
+         },
+         visibility = ["//visibility:public"],
+@@ -303,7 +341,7 @@
+ 
+     cc_tool_map(
+         name = "tools_with_dsym",
+-        tools = BASE_TOOLS | COMPLETE_ONLY_TOOLS | {
++        tools = MAPPED_BASE_TOOLS | MAPPED_COMPLETE_ONLY_TOOLS | {
+             "@rules_cc//cc/toolchains/actions:link_actions": ":link-wrapper",
+             "@rules_cc//cc/toolchains/actions:ar_actions": ":llvm-ar",
+         },
+@@ -312,7 +350,7 @@
+ 
+     cc_tool_map(
+         name = "tools_with_dsym_and_libtool",
+-        tools = BASE_TOOLS | COMPLETE_ONLY_TOOLS | {
++        tools = MAPPED_BASE_TOOLS | MAPPED_COMPLETE_ONLY_TOOLS | {
+             "@rules_cc//cc/toolchains/actions:link_actions": ":link-wrapper",
+             "@rules_cc//cc/toolchains/actions:ar_actions": ":llvm-libtool-darwin",
+         },
+@@ -616,10 +654,9 @@
+             "@llvm//toolchain:runtimes_all": "@llvm//tools/internal:module-map-generator",
+             "//conditions:default": None,
+         }),
+-        # This must match the toolchains whose tool map is one of the
+-        # staged_* tool maps, see platform_cc_tool_map.
++        # This must match the toolchains whose tool map tags its compile
++        # tools, see platform_cc_tool_map.
+         path_mapped = select({
+-            "@llvm//toolchain:runtimes_all": False,
+             "@llvm//platforms/config:wasi_components": False,
+             "@llvm//platforms/config:windows_aarch64_msvc": False,
+             "@llvm//platforms/config:windows_x86_64_msvc": False,

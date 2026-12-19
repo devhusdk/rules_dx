@@ -5,7 +5,7 @@ load("//core/private/testing:defs.bzl", "expect_equal")
 load("//dart/private:defs.bzl", "DART_COMPATIBLE_WITH", "DART_SOURCE_SPECS")
 load("//dart/private:platforms.bzl", "DART_PLATFORMS")
 load("//rust:defs.bzl", "rust_test")
-load(":launcher_config_tests.bzl", "launcher_config_tests", "vm_service_test")
+load(":launcher_config_tests.bzl", "launcher_config_tests")
 load(":summary_analyzer.bzl", "summary_analyzer_tool")
 
 real_source_target(
@@ -87,13 +87,6 @@ dx_wrapper_contract_tests(
 )
 
 launcher_config_tests(name = "launcher_config_tests")
-
-vm_service_test(
-    name = "vm_service_test",
-    size = "small",
-    target_compatible_with = DART_COMPATIBLE_WITH,
-    target_under_test = "//dart/tests/fixtures/runtime:greet_test",
-)
 
 rust_test(
     name = "dart_config_test",

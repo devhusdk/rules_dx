@@ -3,11 +3,11 @@ use dx_plan::disk::WARN_BELOW_ENV;
 use dx_testing::CommandExt as _;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Command, ExitStatus, Stdio};
 
 struct Finished {
-    code: Option<i32>,
     scratch: dx_test_scratch::TempDir,
+    status: ExitStatus,
     stderr: Vec<u8>,
     stdout: Vec<u8>,
 }
@@ -15,7 +15,8 @@ struct Finished {
 impl Finished {
     fn context(&self) -> String {
         format!(
-            "log:\n{}\nstderr:\n{}",
+            "{}\nlog:\n{}\nstderr:\n{}",
+            self.status,
             fs::read_to_string(self.dir().join("bazel.log")).unwrap_or_default(),
             String::from_utf8_lossy(&self.stderr).replace('\0', "")
         )
@@ -57,8 +58,8 @@ fn run(name: &str, words: &[&str], probe_args: &str) -> Finished {
         .run_output()
         .expect("dx runs");
     Finished {
-        code: output.status.code(),
         scratch,
+        status: output.status,
         stderr: output.stderr,
         stdout: output.stdout,
     }
@@ -99,7 +100,7 @@ fn zeros(bytes: &[u8]) -> usize {
 fn large_streaming_output_reaches_stdout_in_text_and_stderr_in_json() {
     let probe = "--stdout-bytes=4194304";
     let text = run("dx-stream-text-", &["build", "//..."], probe);
-    assert_eq!(text.code, Some(0i32), "{}", text.context());
+    assert_eq!(text.status.code(), Some(0i32), "{}", text.context());
     assert_eq!(zeros(&text.stdout), 0x0040_0000);
     assert_eq!(zeros(&text.stderr), 0);
     assert_eq!(run_dirs_in(text.dir()), Vec::<PathBuf>::new());
@@ -109,7 +110,7 @@ fn large_streaming_output_reaches_stdout_in_text_and_stderr_in_json() {
         &["build", "//...", "--output=json"],
         probe,
     );
-    assert_eq!(json.code, Some(0i32), "{}", json.context());
+    assert_eq!(json.status.code(), Some(0i32), "{}", json.context());
     assert_eq!(zeros(&json.stderr), 0x0040_0000);
     assert_eq!(finished_exit(&json_events(&json.stdout)), Some(0));
     assert_eq!(run_dirs_in(json.dir()), Vec::<PathBuf>::new());
@@ -119,7 +120,7 @@ fn large_streaming_output_reaches_stdout_in_text_and_stderr_in_json() {
 fn a_failed_build_keeps_its_status_and_reports_it() {
     let probe = "--stderr-text=boom --exit-code=3";
     let text = run("dx-stream-fail-", &["build", "//..."], probe);
-    assert_eq!(text.code, Some(3i32), "{}", text.context());
+    assert_eq!(text.status.code(), Some(3i32), "{}", text.context());
     assert!(String::from_utf8_lossy(&text.stderr).contains("boom"));
 
     let json = run(
@@ -127,7 +128,7 @@ fn a_failed_build_keeps_its_status_and_reports_it() {
         &["build", "//...", "--output=json"],
         probe,
     );
-    assert_eq!(json.code, Some(3i32), "{}", json.context());
+    assert_eq!(json.status.code(), Some(3i32), "{}", json.context());
     let events = json_events(&json.stdout);
     assert!(
         events.iter().any(|event| event["code"] == "bazel_failed"),

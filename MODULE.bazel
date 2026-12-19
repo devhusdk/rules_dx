@@ -3239,9 +3239,11 @@ crate.annotation(
 crate.annotation(
     build_script_env = {
         "CFLAGS_aarch64_apple_darwin": "-fno-profile-instr-generate -fno-coverage-mapping",
+        "OPT_LEVEL": "3",
     },
     crate = "blake3",
     repositories = ["dx_crates"],
+    rustc_flags = ["-Copt-level=3"],
 )
 crate.annotation_select(
     build_script_env = {

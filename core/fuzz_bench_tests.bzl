@@ -34,7 +34,7 @@ def dx_sized_bench_test(name, bench, args = [], tags = [], **kwargs):
         expected = {
             "args": ["$(rootpath :%s_bin)" % name] + args,
             "size": "large",
-            "tags": tags + ["resources:memory:2048"],
+            "tags": tags,
             "test_cpu": 2,
             "timeout": "long",
         },

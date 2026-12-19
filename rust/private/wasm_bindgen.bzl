@@ -6,7 +6,7 @@ load("@rules_rust_wasm_bindgen//:defs.bzl", "RustWasmBindgenInfo", _rust_wasm_bi
 load("//core:no_coverage.bzl", "COVERAGE_SETTINGS", "coverage_settings", "no_coverage_transition")
 load("//core:platform.bzl", "platforms_transition")
 load("//core:platform_key.bzl", "only_on")
-load("//core:resources.bzl", "dx_test_cpu", "dx_test_resource_tags")
+load("//core:resources.bzl", "dx_test_cpu", "dx_without_cpu_tags")
 load("//core:wrapper.bzl", "dx_forwarded_test_kwargs", "dx_quality_sources", "dx_run_env_attrs", "dx_run_environment", "dx_symlink_default_info", "dx_test_cpu_attr", "dx_test_cpu_execution_info", "dx_upstream", "dx_upstream_tags", "dx_without_warnings_attr", "dx_wrap_forward_kwargs", "dx_wrap_upstream_kwargs")
 load("//rust/private/quality:target_lint.bzl", "cross_lint_compile_only", "rust_target_lint")
 load(":defs.bzl", "RUST_SOURCE_EXTS", "RUST_SOURCE_SPECS", "rust_allow_unsafe_code", "rust_crate_name", "rust_libstdcxx_upstream")
@@ -277,7 +277,7 @@ def _rust_browser_test(name, wasm, **kwargs):
         browser_crate = name + "_browser_crate",
         upstream = name + "_upstream",
         browser = select(cells | {"//conditions:default": ""}),
-        tags = dx_test_resource_tags(forward["size"], user_tags),
+        tags = dx_without_cpu_tags(user_tags),
         test_cpu = dx_test_cpu(forward["size"], user_tags),
         target_compatible_with = compatible_with,
         visibility = kwargs.get("visibility"),

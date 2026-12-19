@@ -1,7 +1,8 @@
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
-load("@rules_rust//rust/private:rust.bzl", "rust_binary_without_process_wrapper", "rust_library_without_process_wrapper")
+load("@rules_rust//rust/private:rust.bzl", "rust_library_without_process_wrapper")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust/private:defs.bzl", "MSVC_LINK_FLAGS")
+load("//rust/private:upstream.bzl", "rust_binary_without_process_wrapper")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load(":exec_tool.bzl", "exec_tool", "linker_tool")
 
@@ -32,6 +33,10 @@ rust_binary_without_process_wrapper(
     name = "msvc_link",
     srcs = ["src/msvc_link.rs"],
     edition = "2024",
+    msvc = select({
+        "//core/platforms:msvc": True,
+        "//conditions:default": False,
+    }),
     rustc_flags = select({
         "//core/platforms:msvc": MSVC_LINK_FLAGS + [
             "-Clink-arg=/DEBUG:NONE",

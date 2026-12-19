@@ -1,5 +1,6 @@
 """Perl API reference shards read from POD and package declarations by the pinned perl."""
 
+load("@rules_perl//perl:defs.bzl", "PerlInfo")
 load("//core:rlocation.bzl", "repo_relative_path")
 load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "direct_srcs", "direct_srcs_aspect", "srcs_manifest_line")
 
@@ -8,6 +9,17 @@ visibility(["//..."])
 _PERL_TOOLCHAIN = "@rules_perl//perl:exec_toolchain_type"
 
 _PERL_EXTENSIONS = ["pm", "pl"]
+
+PERL_POD_ATTRS = {
+    "_perl_pod": attr.label(
+        cfg = "exec",
+        default = Label("//perl/private:pod"),
+        providers = [PerlInfo],
+    ),
+}
+
+def _repository_root(file):
+    return file.owner.workspace_root
 
 def perl_shard_action(ctx, own, package, stem, driver, extract_tool):
     """Runs the POD driver on the pinned perl and the extractor for one Perl library."""
@@ -23,13 +35,15 @@ def perl_shard_action(ctx, own, package, stem, driver, extract_tool):
     pod_json = ctx.actions.declare_file(stem + ".pod.json")
     args = ctx.actions.args()
     args.add_all(runtime.perlopt)
+    pod = ctx.attr._perl_pod[PerlInfo].transitive_perl_sources
+    args.add_all(pod, map_each = _repository_root, format_each = "-I%s", uniquify = True)
     args.add(driver)
     args.add("--own", manifest)
     args.add("--out", pod_json)
     ctx.actions.run(
         executable = runtime.interpreter,
         arguments = [args],
-        inputs = depset(own + [manifest, driver]),
+        inputs = depset(own + [manifest, driver], transitive = [pod]),
         tools = runtime.runtime,
         outputs = [pod_json],
         mnemonic = "DxDocsPod",
@@ -89,7 +103,7 @@ docs_perl_shard = rule(
             default = Label("@dx_prebuilt//dx:perl_extract"),
             executable = True,
         ),
-    },
+    } | PERL_POD_ATTRS,
     provides = [DocsShardInfo],
     toolchains = [config_common.toolchain_type(_PERL_TOOLCHAIN, mandatory = False)],
 )

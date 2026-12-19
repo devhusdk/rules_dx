@@ -3,11 +3,13 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@rules_go//go:def.bzl", "GoSDK")
 
+_CGO_PLATFORM = {"//command_line_option:platforms": str(Label("//tools/platforms:linux_x86_64"))}
+
 def _impl(ctx):
     env = analysistest.begin(ctx)
     cases = [
         (analysistest.target_under_test(env), "0"),
-        (ctx.attr.sibling, "1"),
+        (ctx.attr.sibling[0], "1"),
     ]
     for target, cgo_enabled in cases:
         links = [a for a in target.actions if a.mnemonic == "GoLink"]
@@ -20,8 +22,9 @@ _pure_attribute_exec_tools_shared_test = analysistest.make(
     _impl,
     attrs = {
         "sdk": attr.label(mandatory = True, providers = [GoSDK], cfg = "exec"),
-        "sibling": attr.label(mandatory = True),
+        "sibling": attr.label(mandatory = True, cfg = analysis_test_transition(settings = _CGO_PLATFORM)),
     },
+    config_settings = _CGO_PLATFORM,
 )
 
 def pure_attribute_exec_tools_shared_test(name, sdk, sibling, target_under_test):

@@ -78,6 +78,8 @@ py_binary(
         "tool_bootstrap.py",
     ],
     dep_group = "dx-docstrfmt",
+    # Why: rules_py runs Python with -I, which ignores the PYTHONUTF8 the quality runner sets.
+    interpreter_options = ["-Xutf8"],
     main = "docstrfmt_main.py",
     package_collisions = "ignore",
     deps = ["@dx_quality_pypi//docstrfmt"],

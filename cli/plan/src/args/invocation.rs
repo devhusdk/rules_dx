@@ -773,6 +773,7 @@ mod tests {
     use crate::args::COVERAGE_EXCLUDED_TAGS;
     use crate::args::TagFilter;
     use std::fs;
+    use std::path::PathBuf;
 
     #[test]
     fn update_heads_carry_startup_and_the_default_build_mode() {
@@ -908,16 +909,16 @@ mod tests {
             phase
                 .reports
                 .iter()
-                .map(|report| report.destination.clone())
+                .map(|report| PathBuf::from(&report.destination))
                 .collect::<Vec<_>>()
         };
         assert_eq!(
             destinations(&request.test.expect("test phase")),
-            ["out/timings.json"]
+            [Path::new("out/timings.json")]
         );
         assert_eq!(
             destinations(&request.coverage.expect("coverage phase")),
-            ["out/timings.coverage.json"]
+            [Path::new("out/timings.coverage.json")]
         );
     }
 

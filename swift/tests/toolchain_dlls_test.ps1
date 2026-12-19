@@ -9,30 +9,52 @@ $bin = Split-Path -Parent $swiftc
 $root = Split-Path -Parent (Split-Path -Parent $bin)
 $runtimeBin = Join-Path $root 'Runtimes\usr\bin'
 $system32 = Join-Path $env:SystemRoot 'System32'
-$objdump = Join-Path $bin 'llvm-objdump.exe'
+$descriptorSize = 20
+$descriptorNameOffset = 12
+$binaries = @{}
 $failures = [System.Collections.Generic.List[string]]::new()
 
-foreach ($path in @($objdump, $runtimeBin, $system32)) {
+foreach ($path in @($runtimeBin, $system32)) {
     if (-not (Test-Path -LiteralPath $path)) { throw "$path is missing" }
 }
 
 function Get-Import {
-    param([string]$Path)
-    $lines = & $objdump -p $Path
-    if ($LASTEXITCODE -ne 0) { throw "llvm-objdump -p $Path exited $LASTEXITCODE" }
-    $imports = $false
-    foreach ($line in $lines) {
-        if ($line -match '^\S') { $imports = $line -match '^The Import Tables:' }
-        if ($imports -and $line -match '^\s*DLL Name:\s*(\S+)') { $Matches[1] }
+    param([System.Reflection.PortableExecutable.PEReader]$Reader)
+    $table = $Reader.PEHeaders.PEHeader.ImportTableDirectory
+    if ($table.Size -eq 0) { return }
+    $descriptors = $Reader.GetSectionData($table.RelativeVirtualAddress).GetReader()
+    while ($true) {
+        $descriptors.Offset += $descriptorNameOffset
+        $name = $descriptors.ReadInt32()
+        if ($name -eq 0) { return }
+        $descriptors.Offset += $descriptorSize - $descriptorNameOffset - 4
+        $bytes = $Reader.GetSectionData($name).GetReader()
+        $bytes.ReadUTF8($bytes.IndexOf(0))
     }
 }
 
 function Get-Assembly {
-    param([string]$Path)
-    $text = [System.Text.Encoding]::Latin1.GetString([System.IO.File]::ReadAllBytes($Path))
+    param([System.Reflection.PortableExecutable.PEReader]$Reader)
+    $resources = $Reader.GetSectionData('.rsrc').GetReader()
+    $text = [System.Text.Encoding]::Latin1.GetString($resources.ReadBytes($resources.Length))
     foreach ($match in [regex]::Matches($text, '<dependentAssembly>\s*<assemblyIdentity\s([^>]*?)/?>')) {
         if ($match.Groups[1].Value -match '\bname\s*=\s*"([^"]*)"') { $Matches[1] }
     }
+}
+
+function Read-Binary {
+    param([string]$Path)
+    if (-not $binaries.ContainsKey($Path)) {
+        $reader = [System.Reflection.PortableExecutable.PEReader]::new([System.IO.File]::OpenRead($Path))
+        try {
+            $binaries[$Path] = @{
+                Imports = @(Get-Import -Reader $reader)
+                Assemblies = @(Get-Assembly -Reader $reader)
+            }
+        }
+        finally { $reader.Dispose() }
+    }
+    $binaries[$Path]
 }
 
 function Resolve-Dll {
@@ -59,7 +81,7 @@ foreach ($tool in @('swiftc.exe', 'swift-frontend.exe', 'swift-symbolgraph-extra
         $failures.Add("FAIL: $tool is missing from $bin")
         continue
     }
-    $assemblies = @(Get-Assembly -Path $rootExe)
+    $assemblies = (Read-Binary -Path $rootExe).Assemblies
     $seen = @{}
     $queue = [System.Collections.Generic.Queue[string]]::new()
     $queue.Enqueue($rootExe)
@@ -68,7 +90,7 @@ foreach ($tool in @('swiftc.exe', 'swift-frontend.exe', 'swift-symbolgraph-extra
         if ($seen.ContainsKey($consumer)) { continue }
         $seen[$consumer] = $true
         $checked++
-        foreach ($dll in @(Get-Import -Path $consumer)) {
+        foreach ($dll in (Read-Binary -Path $consumer).Imports) {
             $resolved = Resolve-Dll -Dll $dll -Assemblies $assemblies
             if ($null -eq $resolved) {
                 $failures.Add("FAIL: $([System.IO.Path]::GetFileName($consumer)) (from $tool) needs $dll")

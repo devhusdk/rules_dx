@@ -91,7 +91,7 @@ fn dx_in(dir: &Path, base: &Path, words: &[&str]) -> Output {
         .env("PATH", env::var_os("PATH").unwrap_or_default());
     dx_testing::hermetic_env(&mut command, &home)
         .env("GIT_CEILING_DIRECTORIES", base)
-        .env("TMPDIR", base.join("tmp"))
+        .envs(["TMPDIR", "TMP", "TEMP"].map(|name| (name, base.join("tmp"))))
         .stdin(Stdio::null())
         .run_output()
         .expect("dx runs")

@@ -1,6 +1,6 @@
 """Rust upstream rules that pick the C++ runtime and MSVC CRT of their Rust subtree themselves."""
 
-load("@rules_rust//rust/private:rust.bzl", _rust_binary = "rust_binary", _rust_cdylib_library = "rust_cdylib_library", _rust_test = "rust_test")
+load("@rules_rust//rust/private:rust.bzl", _rust_binary = "rust_binary", _rust_binary_without_process_wrapper = "rust_binary_without_process_wrapper", _rust_cdylib_library = "rust_cdylib_library", _rust_test = "rust_test")
 load("//core:msvc_crt.bzl", "MSVC_CRT_FROM_RUST", "msvc_coverage_copts", "msvc_crt_static_settings")
 load("//core:no_coverage.bzl", "COVERAGE_SETTINGS")
 load("//core:platform.bzl", "msvc_crt_static_flag")
@@ -56,6 +56,7 @@ def _linking(parent):
     )
 
 rust_binary = _linking(_rust_binary)
+rust_binary_without_process_wrapper = _linking(_rust_binary_without_process_wrapper)
 rust_test = _linking(_rust_test)
 rust_cdylib_library = _linking(_rust_cdylib_library)
 

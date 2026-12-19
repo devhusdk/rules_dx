@@ -90,7 +90,7 @@ diff --git a/tests/runtime_consumers/runtime_consumers_test.bzl b/tests/runtime_
 new file mode 100644
 --- /dev/null
 +++ b/tests/runtime_consumers/runtime_consumers_test.bzl
-@@ -0,0 +1,96 @@
+@@ -0,0 +1,102 @@
 +"""Tests that the target and the exec consumers of a platform share each runtime, built with the consumer MSVC CRT."""
 +
 +load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
@@ -156,7 +156,13 @@ new file mode 100644
 +    asserts.equals(env, roots.target, roots.exec)
 +    return analysistest.end(env)
 +
-+runtime_consumers_test = analysistest.make(_runtime_consumers_test_impl)
++runtime_consumers_test = analysistest.make(
++    _runtime_consumers_test_impl,
++    config_settings = {
++        "//command_line_option:features": [],
++        "//command_line_option:host_features": [],
++    },
++)
 +
 +def _crt_probe_impl(ctx):
 +    crt = "static_crt" if "static_link_msvcrt" in ctx.features else "dynamic_crt"

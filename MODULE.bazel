@@ -2923,6 +2923,12 @@ single_version_override(
 
 # floor: equals tested
 bazel_dep(name = "aspect_rules_jest", version = "0.26.0")
+single_version_override(
+    module_name = "aspect_rules_jest",
+    patch_strip = 1,
+    patches = ["//patches/aspect_rules_jest:coverage_workspace_paths.patch"],
+    version = "0.26.0",
+)
 
 single_version_override(
     module_name = "aspect_tools_telemetry",

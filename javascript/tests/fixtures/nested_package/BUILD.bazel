@@ -1,0 +1,44 @@
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//javascript:defs.bzl", "javascript_library", "javascript_test")
+load("//tools/testing/conformance:defs.bzl", "dx_coverage_test")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//:__subpackages__"],
+)
+
+javascript_library(
+    name = "greet",
+    srcs = ["greet.js"],
+)
+
+javascript_library(
+    name = "jest_config",
+    srcs = ["jest.config.cjs"],
+)
+
+javascript_test(
+    name = "greet_test",
+    size = "small",
+    srcs = ["greet_test.js"],
+    config = "jest.config.cjs",
+    data = [
+        ":greet",
+        ":jest_config",
+    ],
+    node_modules = "//:node_modules",
+    node_options = ["--experimental-vm-modules"],
+    package_json = "package.json",
+)
+
+dx_coverage_test(
+    name = "coverage_test",
+    covered_source = "tests/fixtures/nested_package/greet.js",
+    subject = ":greet_test",
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

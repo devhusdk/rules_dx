@@ -106,7 +106,6 @@ TOOLS = [
     ),
     tool(
         id = "scalafix",
-        severity = severity(floor = "warning"),
         adapters = {"lint": ["scala"]},
         config = config(suffixes = [".conf"], ships_config = True),
         support = [

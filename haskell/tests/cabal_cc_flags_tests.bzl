@@ -6,10 +6,21 @@ load("//core:platform_analysistest.bzl", "platform_actions_test")
 
 _TRIPLE = "x86_64-linux-musl"
 
-def _extra_args(env, actions):
+def _wrapper_args(env, actions):
     writes = [a for a in actions if a.mnemonic == "FileWrite" and a.outputs.to_list()[0].basename.endswith("_cabal_wrapper_args.json")]
     asserts.equals(env, 1, len(writes))
-    return json.decode(writes[0].content)["extra_args"] if writes else []
+    return json.decode(writes[0].content)
+
+def _extra_args(env, actions):
+    return _wrapper_args(env, actions)["extra_args"]
+
+def _setup_cc_impl(env, actions):
+    cabal = [a for a in actions if a.mnemonic == "HaskellCabalLibrary"][0]
+    asserts.equals(env, cabal.env["CC_WRAPPER_CC_PATH"], _wrapper_args(env, actions)["toolchain_info"]["setup_cc"])
+
+def _setup_deps_cc_impl(env, actions):
+    toolchain_info = _wrapper_args(env, actions)["toolchain_info"]
+    asserts.equals(env, toolchain_info["cc"], toolchain_info["setup_cc"])
 
 def _binary_impl(env, actions):
     args = _extra_args(env, actions)
@@ -29,6 +40,15 @@ _CONFIG = {
 _binary_test = platform_actions_test(_binary_impl, config_settings = _CONFIG, cross_tests = True)
 
 _library_test = platform_actions_test(_library_impl, config_settings = _CONFIG, cross_tests = True)
+
+_setup_cc_test = platform_actions_test(_setup_cc_impl)
+
+_setup_deps_cc_test = platform_actions_test(_setup_deps_cc_impl)
+
+def haskell_cabal_setup_cc_tests(name, library, setup_deps_library, **kwargs):
+    """Declares tests that Setup.hs runs with the C compiler itself, and with the compiler wrapper when it has dependencies."""
+    _setup_cc_test(name = name + "_plain", size = "small", target_under_test = library, **kwargs)
+    _setup_deps_cc_test(name = name + "_setup_deps", size = "small", target_under_test = setup_deps_library, **kwargs)
 
 def haskell_cabal_cc_flags_tests(name, binary, library):
     """Declares tests that a musl Cabal binary and library get the musl compile flags and only the binary gets the link flags."""

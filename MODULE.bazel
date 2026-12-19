@@ -25,6 +25,7 @@ single_version_override(
         "//patches/rules_rs:bootstrap_toolchain_type.patch",
         "//patches/rules_rs:preview_tools_link_rustc_lib.patch",
         "//patches/rules_rs:sync_unwind_apple_aarch64.patch",
+        "//patches/rules_rs:share_registry_spokes.patch",
     ],
     version = "0.2.7",
 )

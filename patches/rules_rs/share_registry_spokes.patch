@@ -1,0 +1,323 @@
+Upstream: held (hermeticbuild/rules_rs)
+diff --git a/rs/extensions.bzl b/rs/extensions.bzl
+--- a/rs/extensions.bzl
++++ b/rs/extensions.bzl
+@@ -221,11 +221,9 @@
+         for file in files:
+             mctx.watch(file)
+ 
+-def _generate_hub_and_spokes(mctx, hub, platforms, cargo_path, suggested_annotation_snippet_paths, git_repos, facts):
++def _resolve_hub(mctx, hub, platforms, cargo_path, facts):
+     cfg = hub.cfg
+     hub_name = cfg.name
+-    platform_triples = platforms.bits.keys()
+-    use_legacy_rules_rust_platforms = cfg.use_legacy_rules_rust_platforms
+     mctx.report_progress("Reading workspace metadata")
+ 
+     # Keep metadata paths under external/<repo> so mctx.watch can track files
+@@ -257,8 +255,6 @@
+ 
+     mctx.report_progress("Computing dependencies and features")
+ 
+-    # All spokes need visibility to the crates they depend on, including Git checkouts.
+-    internal_packages = set(["@%s//:__subpackages__" % hub_name])
+     facts_by_fq_crate = {}
+     package_by_fq = {}
+     for package in packages:
+@@ -286,7 +282,6 @@
+         else:
+             repo_name = spoke_repo_name(hub_name, name, version)
+         package["target_repo_name"] = repo_name
+-        internal_packages.add("@%s//:__subpackages__" % repo_name)
+         fq = _fq_crate(name, version)
+         facts_by_fq_crate[fq] = fact
+         package_by_fq[fq] = package
+@@ -307,27 +302,201 @@
+         dep_label_prefix = "@%s//" % hub_name,
+     )
+ 
+-    mctx.report_progress("Initializing spokes")
++    for package in packages:
++        package["spoke_kwargs"] = _spoke_kwargs(
++            cfg,
++            package,
++            resolved_facts.feature_resolutions_by_fq_crate[_fq_crate(package["name"], package["version"])],
++        )
++
++    return struct(
++        hub = hub,
++        platforms = platforms,
++        cargo_metadata = cargo_metadata,
++        workspace_cargo_toml_json = workspace_cargo_toml_json,
++        packages = packages,
++        package_by_fq = package_by_fq,
++        resolved_facts = resolved_facts,
++        workspace_resolution = workspace_resolution,
++    )
++
++def _spoke_kwargs(cfg, package, feature_resolutions):
++    annotation = package["annotation"]
++    deps_select = dict(feature_resolutions.deps) if annotation.deps_select else feature_resolutions.deps
++    for triple, deps in annotation.deps_select.items():
++        deps_select[triple] = deps_select.get(triple, []) + deps
++
++    return dict(
++        gen_build_script = annotation.gen_build_script,
++        build_script_deps = [],
++        build_script_deps_select = feature_resolutions.build_deps,
++        build_script_compile_data = annotation.build_script_compile_data,
++        build_script_data = annotation.build_script_data,
++        build_script_data_select = annotation.build_script_data_select,
++        build_script_env = annotation.build_script_env,
++        build_script_env_files = annotation.build_script_env_files,
++        allow_build_script_to_detect_nonhermetic_paths = annotation.allow_build_script_to_detect_nonhermetic_paths,
++        build_script_toolchains = annotation.build_script_toolchains,
++        build_script_tools = annotation.build_script_tools,
++        build_script_tags = annotation.build_script_tags,
++        build_script_tools_select = annotation.build_script_tools_select,
++        build_script_env_select = annotation.build_script_env_select,
++        rustc_env = annotation.rustc_env,
++        rustc_flags = annotation.rustc_flags,
++        rustc_flags_select = annotation.rustc_flags_select,
++        data = annotation.data,
++        compile_data = annotation.compile_data,
++        disable_pipelining = annotation.disable_pipelining,
++        deps = annotation.deps,
++        crate_tags = annotation.tags,
++        deps_select = deps_select,
++        link_deps = annotation.link_deps,
++        link_deps_select = annotation.link_deps_select,
++        target_compatible_with = annotation.target_compatible_with,
++        target_compatible_with_select = annotation.target_compatible_with_select,
++        aliases = feature_resolutions.aliases,
++        crate_features = annotation.crate_features,
++        crate_features_select = feature_resolutions.features_enabled,
++        use_legacy_rules_rust_platforms = cfg.use_legacy_rules_rust_platforms,
++    )
++
++def _registry_spoke_identity(resolution, package):
++    hub = resolution.hub
++    annotation = package["annotation"]
++    return [
++        package["name"],
++        package["version"],
++        package["source"],
++        package["checksum"],
++        hub.cfg.platform_triples,
++        str(hub.cargo_config),
++        bool(hub.cargo_credentials),
++        annotation.visibility,
++        annotation.additive_build_file,
++        annotation.additive_build_file_content,
++        annotation.gen_binaries,
++        annotation.patch_args,
++        annotation.patch_tool,
++        annotation.patches,
++    ]
++
++def _share_registry_spokes(resolutions):
++    """Lets hubs share a registry crate's spoke when they would generate the same one.
++
++    Hubs with the same platforms, registry settings and annotations that resolve a crate
++    to the same features and to equally shared dependencies render the same spoke apart
++    from labels that name the hub, so one repository builds the crate for all of them.
++
++    Args:
++        resolutions: The results of _resolve_hub, in hub declaration order.
++    """
++    classes = {}
++    class_by_crate = {}
++    pending = []
++    for resolution in resolutions:
++        hub_name = resolution.hub.cfg.name
++        for package in resolution.packages:
++            fq = _fq_crate(package["name"], package["version"])
++            if package["source"].startswith("sparse+"):
++                pending.append((resolution, package, fq))
++            else:
++                class_by_crate[(hub_name, fq)] = package["target_repo_name"]
++
++    for _ in range(len(pending) + 1):
++        unresolved = []
++        for resolution, package, fq in pending:
++            hub_name = resolution.hub.cfg.name
++            prefix = "@%s//" % hub_name
++            dep_classes = {}
++            for label in _spoke_dep_labels(package["spoke_kwargs"]):
++                dep_fq = label.removeprefix(prefix)
++                if dep_fq != label and dep_fq in resolution.package_by_fq:
++                    dep_classes[label] = class_by_crate.get((hub_name, dep_fq))
++            if None in dep_classes.values():
++                unresolved.append((resolution, package, fq))
++                continue
+ 
+-    internal_packages = list(internal_packages)
++            kwargs = package["spoke_kwargs"]
++            key = repr(_registry_spoke_identity(resolution, package) + [
++                {
++                    name: value
++                    for name, value in kwargs.items()
++                    if name not in ("deps_select", "build_script_deps_select", "aliases")
++                },
++                _map_labels_by_triple(kwargs["deps_select"], dep_classes),
++                _map_labels_by_triple(kwargs["build_script_deps_select"], dep_classes),
++                {dep_classes.get(label, label): alias for label, alias in kwargs["aliases"].items()},
++            ])
++            class_by_crate[(hub_name, fq)] = classes.setdefault(key, package["target_repo_name"])
++        if len(unresolved) == len(pending):
++            break
++        pending = unresolved
++
++    # Crates in a dependency cycle keep a spoke of their own.
++    for resolution, package, fq in pending:
++        class_by_crate[(resolution.hub.cfg.name, fq)] = package["target_repo_name"]
++
++    internal_packages_by_hub = {}
++    hubs_by_spoke = {}
++    for resolution in resolutions:
++        hub_name = resolution.hub.cfg.name
++        internal_packages = set(["@%s//:__subpackages__" % hub_name])
++        for package in resolution.packages:
++            package["spoke_repo_name"] = package["target_repo_name"]
++            spoke = class_by_crate[(hub_name, _fq_crate(package["name"], package["version"]))]
++            package["target_repo_name"] = spoke
++            internal_packages.add("@%s//:__subpackages__" % spoke)
++            hubs_by_spoke.setdefault(spoke, set()).add(hub_name)
++        internal_packages_by_hub[hub_name] = internal_packages
++
++    # A shared spoke must stay visible to the dependents and the aliases of every hub that uses it.
++    for resolution in resolutions:
++        for package in resolution.packages:
++            internal_packages = set()
++            for hub_name in hubs_by_spoke[package["target_repo_name"]]:
++                internal_packages.update(internal_packages_by_hub[hub_name])
++            package["visibility"] = visibility_with_internal_access(package["annotation"].visibility, list(internal_packages))
++
++def _spoke_dep_labels(kwargs):
++    labels = list(kwargs["aliases"])
++    for by_triple in (kwargs["deps_select"], kwargs["build_script_deps_select"]):
++        for deps in by_triple.values():
++            labels.extend(deps)
++    return labels
++
++def _map_labels_by_triple(labels_by_triple, replacements):
++    return {
++        triple: [replacements.get(label, label) for label in labels]
++        for triple, labels in labels_by_triple.items()
++    }
++
++def _generate_hub_and_spokes(mctx, resolution, suggested_annotation_snippet_paths, git_repos):
++    hub = resolution.hub
++    cfg = hub.cfg
++    hub_name = cfg.name
++    platforms = resolution.platforms
++    platform_triples = platforms.bits.keys()
++    use_legacy_rules_rust_platforms = cfg.use_legacy_rules_rust_platforms
++    cargo_metadata = resolution.cargo_metadata
++    workspace_cargo_toml_json = resolution.workspace_cargo_toml_json
++    packages = resolution.packages
++    package_by_fq = resolution.package_by_fq
++    resolved_facts = resolution.resolved_facts
++    workspace_resolution = resolution.workspace_resolution
++
++    mctx.report_progress("Initializing spokes")
+ 
+     for package in packages:
+         crate_name = package["name"]
+         version = package["version"]
+         source = package["source"]
+ 
+-        feature_resolutions = resolved_facts.feature_resolutions_by_fq_crate[_fq_crate(crate_name, version)]
+-
+         annotation = package["annotation"]
+-        package["visibility"] = visibility_with_internal_access(annotation.visibility, internal_packages)
+         suggested_annotation = None
+         if annotation.gen_build_script == "auto":
+             snippet_path = suggested_annotation_snippet_paths.get(crate_name)
+             if snippet_path:
+                 suggested_annotation = mctx.read(snippet_path).strip()
+-        deps_select = dict(feature_resolutions.deps) if annotation.deps_select else feature_resolutions.deps
+-        for triple, deps in annotation.deps_select.items():
+-            deps_select[triple] = deps_select.get(triple, []) + deps
+ 
+         if suggested_annotation:
+             print("""
+@@ -351,39 +520,9 @@
+             ))
+ 
+         kwargs = dict(
++            package["spoke_kwargs"],
+             hub_name = hub_name,
+             crate_visibility = package["visibility"],
+-            gen_build_script = annotation.gen_build_script,
+-            build_script_deps = [],
+-            build_script_deps_select = feature_resolutions.build_deps,
+-            build_script_compile_data = annotation.build_script_compile_data,
+-            build_script_data = annotation.build_script_data,
+-            build_script_data_select = annotation.build_script_data_select,
+-            build_script_env = annotation.build_script_env,
+-            build_script_env_files = annotation.build_script_env_files,
+-            allow_build_script_to_detect_nonhermetic_paths = annotation.allow_build_script_to_detect_nonhermetic_paths,
+-            build_script_toolchains = annotation.build_script_toolchains,
+-            build_script_tools = annotation.build_script_tools,
+-            build_script_tags = annotation.build_script_tags,
+-            build_script_tools_select = annotation.build_script_tools_select,
+-            build_script_env_select = annotation.build_script_env_select,
+-            rustc_env = annotation.rustc_env,
+-            rustc_flags = annotation.rustc_flags,
+-            rustc_flags_select = annotation.rustc_flags_select,
+-            data = annotation.data,
+-            compile_data = annotation.compile_data,
+-            disable_pipelining = annotation.disable_pipelining,
+-            deps = annotation.deps,
+-            crate_tags = annotation.tags,
+-            deps_select = deps_select,
+-            link_deps = annotation.link_deps,
+-            link_deps_select = annotation.link_deps_select,
+-            target_compatible_with = annotation.target_compatible_with,
+-            target_compatible_with_select = annotation.target_compatible_with_select,
+-            aliases = feature_resolutions.aliases,
+-            crate_features = annotation.crate_features,
+-            crate_features_select = feature_resolutions.features_enabled,
+-            use_legacy_rules_rust_platforms = use_legacy_rules_rust_platforms,
+         )
+ 
+         repo_name = package["target_repo_name"]
+@@ -413,6 +552,8 @@
+             patches = annotation.patches,
+         )
+         if source.startswith("sparse+"):
++            if repo_name != package["spoke_repo_name"]:
++                continue
+             checksum = package["checksum"]
+ 
+             qualifiers = {}
+@@ -841,18 +982,26 @@
+     facts = {}
+     git_repos = {}
+     platforms_by_triples = {}
++    resolutions = []
+     for hub in hubs:
+         triples = tuple(hub.cfg.platform_triples)
+         if triples not in platforms_by_triples:
+             platforms_by_triples[triples] = cargo_platforms(triples)
+-        _generate_hub_and_spokes(
++        resolutions.append(_resolve_hub(
+             mctx,
+             hub,
+             platforms_by_triples[triples],
+             cargo_path = cargo_path,
++            facts = facts,
++        ))
++
++    _share_registry_spokes(resolutions)
++    for resolution in resolutions:
++        _generate_hub_and_spokes(
++            mctx,
++            resolution,
+             suggested_annotation_snippet_paths = suggested_annotation_snippet_paths,
+             git_repos = git_repos,
+-            facts = facts,
+         )
+ 
+     archive_downloads = {}

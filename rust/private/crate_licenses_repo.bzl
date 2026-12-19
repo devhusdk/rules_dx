@@ -22,9 +22,10 @@ def lock_crates(text):
         found.append((entry["name"], entry["version"]))
     return found
 
-def crate_env_label(hub_repo, name, version):
-    """Returns the cargo env file label in the rules_rs crate repo of one hub crate."""
-    return Label("@@%s__%s-%s//:%s" % (hub_repo, name, version.replace("+", "-"), CRATE_ENV))
+def crate_env_label(hub_repo, alias_build):
+    """Returns the cargo env file label in the rules_rs crate repo that a hub crate alias package points to."""
+    crate_repo = alias_build.split("actual = \"@", 1)[1].split("//", 1)[0]
+    return Label("@@%s+%s//:%s" % (hub_repo.rpartition("+")[0], crate_repo, CRATE_ENV))
 
 def _crate_licenses_repo_impl(rctx):
     """Writes crates.json and an envs filegroup without fetching any crate repo."""
@@ -32,7 +33,8 @@ def _crate_licenses_repo_impl(rctx):
     for lock, hub in rctx.attr.locks.items():
         hub_repo = Label("@%s//:BUILD.bazel" % hub).repo_name
         for name, version in lock_crates(rctx.read(lock)):
-            envs[(name, version)] = crate_env_label(hub_repo, name, version)
+            alias_build = rctx.read(Label("@%s//%s-%s:BUILD.bazel" % (hub, name, version)))
+            envs[(name, version)] = crate_env_label(hub_repo, alias_build)
     keys = sorted(envs.keys())
     rctx.file("crates.json", json.encode_indent([
         {"env": "%s/%s" % (envs[key].repo_name, envs[key].name), "name": key[0], "version": key[1]}

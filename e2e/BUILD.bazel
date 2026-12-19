@@ -36,6 +36,13 @@ resolved_cc_toolchain(
     expected = APPLE_SUPPORT_TOOLCHAIN_ID,
     platform = "@rules_dx//apple:ios_sim_arm64",
     preset = False,
+    # Why: dx aspects on this target would inherit preset = False and find no Rust toolchain for their tools, so :without_preset builds it.
+    tags = ["manual"],
+)
+
+filegroup(
+    name = "without_preset",
+    srcs = [":ios_sim_arm64_cc_without_preset"],
 )
 
 npm_link_all_packages(name = "node_modules")

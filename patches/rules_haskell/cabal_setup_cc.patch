@@ -1,5 +1,5 @@
 Run Setup.hs with the C compiler itself: GHC's interpreter asks it for about 30 library paths on each of the five Setup.hs steps, and cc_wrapper starts Python for each one.
-Upstream: none (not proposed to tweag/rules_haskell yet)
+Upstream: none (rules_dx only: removes a cost that cabal_rules.patch adds)
 --- a/haskell/cabal.bzl
 +++ b/haskell/cabal.bzl
 @@ -133,7 +133,7 @@

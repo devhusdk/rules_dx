@@ -67,7 +67,6 @@ rust_test(
         "lang.schema.json",
         "//:MODULE.bazel",
         "//cli/ecosystems:ecosystems.json",
-        "//docs:support-matrix.md",
         "//platforms:platforms.json",
         "//tools/quality:family_tools.bzl",
     ],

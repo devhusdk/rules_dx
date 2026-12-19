@@ -4,6 +4,7 @@ mod accounting_tests;
 
 use crate::lang::{LineComment, has_suffix, line_comment_syntax};
 use crate::parse::merge_documents;
+use crate::rust_cfg::compiled_out;
 use crate::{FileHits, Ignores, LcovError, find_ignores, is_covered_language, is_ignored};
 use alloc::borrow::Cow;
 use alloc::collections::{BTreeMap, BTreeSet};
@@ -338,10 +339,20 @@ fn whole_file_excluded(path: &str, source: &str) -> bool {
     })
 }
 
-fn ignore_hygiene_errors(path: &str, hits: &FileHits, ignores: &Ignores) -> Vec<String> {
+fn ignore_hygiene_errors(
+    path: &str,
+    hits: &FileHits,
+    ignores: &Ignores,
+    other_platforms: &[(u32, u32)],
+) -> Vec<String> {
+    let elsewhere = |start: u32, stop: u32| {
+        other_platforms
+            .iter()
+            .any(|&(first, last)| first <= start && stop <= last)
+    };
     let mut errors = Vec::new();
     for line in ignores.singles.keys() {
-        if !hits.lines.contains_key(line) {
+        if !hits.lines.contains_key(line) && !elsewhere(*line, *line) {
             errors.push(format!(
                 "stale coverage ignore at {path}:{line}: no instrumented line; remove it"
             ));
@@ -352,6 +363,7 @@ fn ignore_hygiene_errors(path: &str, hits: &FileHits, ignores: &Ignores) -> Vec<
             .lines
             .keys()
             .any(|line| start <= *line && *line <= stop)
+            && !elsewhere(start, stop)
         {
             errors.push(format!(
                 "stale coverage range at {path}:{start}-{stop}: covers no instrumented lines; remove it"
@@ -503,9 +515,15 @@ fn measure(
     path: &str,
     hits: &FileHits,
 ) -> Disposition {
+    let mut other_platforms = Vec::new();
     let ignores = match load_source(path) {
         Ok(text) => match find_ignores(path, &text) {
-            Ok(valid) => valid,
+            Ok(valid) => {
+                if has_suffix(path, ".rs") && valid != Ignores::default() {
+                    other_platforms = compiled_out(&result.cell, &text);
+                }
+                valid
+            }
             Err(error) => {
                 result.errors.push(error.to_string());
                 Ignores::default()
@@ -516,9 +534,12 @@ fn measure(
             Ignores::default()
         }
     };
-    result
-        .errors
-        .extend(ignore_hygiene_errors(path, hits, &ignores));
+    result.errors.extend(ignore_hygiene_errors(
+        path,
+        hits,
+        &ignores,
+        &other_platforms,
+    ));
     let count = count_lines(hits, &ignores);
     result.raw_lines += count.eligible + count.ignored;
     result.excluded_lines += count.ignored;

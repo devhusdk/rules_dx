@@ -2013,6 +2013,7 @@ name = "dx_lcov"
 version = "0.0.0"
 dependencies = [
  "lcov",
+ "proc-macro2",
  "regex",
  "thiserror 2.0.20",
 ]

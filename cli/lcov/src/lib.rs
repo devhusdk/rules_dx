@@ -10,6 +10,7 @@ pub mod ignores;
 mod keep;
 mod lang;
 pub mod parse;
+mod rust_cfg;
 mod sancov;
 pub mod to_lcov;
 mod xml;

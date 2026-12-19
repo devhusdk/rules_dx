@@ -202,6 +202,13 @@ dx_coverage_test(
     subject = ":sharded_subject_test",
 )
 
+dx_coverage_test(
+    name = "data_binary_coverage_test",
+    size = "small",
+    covered_source = "src/main.rs",
+    subject = "//rust/tests/fixtures/native_call:native_call_bin_test",
+)
+
 rust_binary(
     name = "runfiles_hello",
     srcs = ["runfiles_main.rs"],

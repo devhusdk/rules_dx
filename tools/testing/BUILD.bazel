@@ -240,7 +240,10 @@ testing_rust_test(
     name = "root_corpus_fresh_test",
     size = "small",
     data = ["//:module_srcs"],
-    deps = [":dx_testing"],
+    deps = [
+        ":dx_testing",
+        "//cli/module_bazel:dx_module_bazel",
+    ],
 )
 
 testing_rust_test(

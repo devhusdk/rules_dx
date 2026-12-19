@@ -56,16 +56,34 @@ function Build-TestCertificate {
 }
 
 function Invoke-Sign {
-    param([string[]]$Arguments, [string]$Package = $env:DX_MSIX_PACKAGE, [hashtable]$Environment = @{})
+    param([hashtable]$Arguments, [string]$Package = $env:DX_MSIX_PACKAGE, [hashtable]$Environment = @{})
+    $variables = @{ DX_MSIX_PACKAGE = $Package } + $Environment
+    $saved = @{}
+    foreach ($name in $variables.Keys) {
+        $saved[$name] = [Environment]::GetEnvironmentVariable($name)
+        [Environment]::SetEnvironmentVariable($name, $variables[$name])
+    }
+    $console = [Console]::Error
+    $errors = [System.IO.StringWriter]::new()
+    [Console]::SetError($errors)
+    try {
+        $global:LASTEXITCODE = 0
+        $output = & $sign @Arguments | Out-String
+        $exit = $LASTEXITCODE
+    }
+    finally {
+        [Console]::SetError($console)
+        foreach ($name in $saved.Keys) {
+            [Environment]::SetEnvironmentVariable($name, $saved[$name])
+        }
+    }
+    return [pscustomobject]@{ Exit = $exit; Output = $output; Stderr = $errors.ToString() }
+}
+
+function Invoke-SignProcess {
+    param([string[]]$Arguments)
     $start = [System.Diagnostics.ProcessStartInfo]::new((Get-Process -Id $PID).Path)
-    foreach ($argument in @('-NoLogo', '-NoProfile', '-NonInteractive', '-File', $sign)) {
-        $start.ArgumentList.Add($argument)
-    }
-    $start.Environment['DX_MSIX_PACKAGE'] = $Package
-    foreach ($name in $Environment.Keys) {
-        $start.Environment[$name] = $Environment[$name]
-    }
-    foreach ($argument in $Arguments) {
+    foreach ($argument in @('-NoLogo', '-NoProfile', '-NonInteractive', '-File', $sign) + $Arguments) {
         $start.ArgumentList.Add($argument)
     }
     $start.RedirectStandardOutput = $true
@@ -118,6 +136,7 @@ Export-ModuleMember -Function @(
     'Assert-Equal'
     'Build-TestCertificate'
     'Invoke-Sign'
+    'Invoke-SignProcess'
     'Assert-Refused'
     'Get-StoreCertificate'
     'Test-NoStoreCert'

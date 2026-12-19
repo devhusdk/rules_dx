@@ -53,7 +53,7 @@ function Read-ArgvLog {
 }
 
 function Test-ArgvSign {
-    param([string]$Label, [string]$LogName, [hashtable]$Extra, [int]$ExpectedExit, [int]$ExpectedCalls, [string[]]$SignArguments)
+    param([string]$Label, [string]$LogName, [hashtable]$Extra, [int]$ExpectedExit, [int]$ExpectedCalls, [hashtable]$SignArguments)
     $log = Join-Path $work $LogName
     Remove-Item -LiteralPath $log -ErrorAction SilentlyContinue
     $environment = @{ DX_MSIX_SIGNTOOL = $env:DX_MSIX_ARGV_SIGNTOOL; DX_MSIX_ARGV_FILE = $log } + $Extra
@@ -202,7 +202,7 @@ $env:DX_MSIX_PFX_PASSWORD = 'dx-test-only'
 $good = Join-Path $work 'good.pfx'
 $certificate = Build-TestCertificate -Subject $identity.publisher -Path $good
 $signed = Join-Path $work 'signed.msix'
-$result = Invoke-Sign -Arguments @('-Pfx', $good, '-Out', $signed)
+$result = Invoke-SignProcess -Arguments @('-Pfx', $good, '-Out', $signed)
 Assert-Equal -Expected 0 -Actual $result.Exit -What "sign exit ($($result.Stderr))"
 if ($result.Exit -eq 0) {
     $digest = (Get-FileHash -LiteralPath $signed -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -215,12 +215,12 @@ if ($result.Exit -eq 0) {
 Test-NoStoreCert -Thumbprint $certificate.Thumbprint -Label 'sign'
 
 $script:lastKey = ''
-$case = Test-ArgvSign -Label 'argv' -LogName 'argv1.log' -Extra @{} -ExpectedExit 0 -ExpectedCalls 1 -SignArguments @('-Pfx', $good, '-Out', (Join-Path $work 'argv1.msix'))
+$case = Test-ArgvSign -Label 'argv' -LogName 'argv1.log' -Extra @{} -ExpectedExit 0 -ExpectedCalls 1 -SignArguments @{ Pfx = $good; Out = (Join-Path $work 'argv1.msix') }
 Test-NoStoreCert -Thumbprint $certificate.Thumbprint -Label 'argv'
 Test-KeyGone -KeyLine $script:lastKey -Label 'argv'
 
 $script:lastKey = ''
-$case = Test-ArgvSign -Label 'argv timestamp' -LogName 'argv2.log' -Extra @{} -ExpectedExit 0 -ExpectedCalls 2 -SignArguments @('-Pfx', $good, '-Out', (Join-Path $work 'argv2.msix'), '-Timestamp', 'http://127.0.0.1:1/')
+$case = Test-ArgvSign -Label 'argv timestamp' -LogName 'argv2.log' -Extra @{} -ExpectedExit 0 -ExpectedCalls 2 -SignArguments @{ Pfx = $good; Out = (Join-Path $work 'argv2.msix'); Timestamp = 'http://127.0.0.1:1/' }
 if ($case.Calls.Count -eq 2) {
     Assert-That -Condition ([Array]::IndexOf($case.Calls[1], '/tr') -ge 0) -What 'argv timestamp: second signtool call has no /tr'
 }
@@ -228,7 +228,7 @@ Test-NoStoreCert -Thumbprint $certificate.Thumbprint -Label 'argv timestamp'
 Test-KeyGone -KeyLine $script:lastKey -Label 'argv timestamp'
 
 $script:lastKey = ''
-Test-ArgvSign -Label 'failing signtool' -LogName 'argv3.log' -Extra @{ DX_MSIX_ARGV_EXIT = '1' } -ExpectedExit 1 -ExpectedCalls 1 -SignArguments @('-Pfx', $good, '-Out', (Join-Path $work 'argv3.msix')) | Out-Null
+Test-ArgvSign -Label 'failing signtool' -LogName 'argv3.log' -Extra @{ DX_MSIX_ARGV_EXIT = '1' } -ExpectedExit 1 -ExpectedCalls 1 -SignArguments @{ Pfx = $good; Out = (Join-Path $work 'argv3.msix') } | Out-Null
 Test-NoStoreCert -Thumbprint $certificate.Thumbprint -Label 'failing signtool'
 Test-KeyGone -KeyLine $script:lastKey -Label 'failing signtool'
 
@@ -245,7 +245,7 @@ foreach ($marker in @($false, $true)) {
     $store.Close()
     $script:lastKey = ''
     try {
-        Test-ArgvSign -Label $label -LogName "argv-$($marker).log" -Extra @{} -ExpectedExit 0 -ExpectedCalls 1 -SignArguments @('-Pfx', $good, '-Out', (Join-Path $work "argv-$($marker).msix")) | Out-Null
+        Test-ArgvSign -Label $label -LogName "argv-$($marker).log" -Extra @{} -ExpectedExit 0 -ExpectedCalls 1 -SignArguments @{ Pfx = $good; Out = (Join-Path $work "argv-$($marker).msix") } | Out-Null
         $left = Get-StoreCertificate -Thumbprint $certificate.Thumbprint
         if ($marker) {
             Assert-Equal -Expected 0 -Actual $left.Count -What "$label left the certificate in CurrentUser\My"
@@ -283,7 +283,7 @@ $store.Add($public)
 $store.Close()
 $script:lastKey = ''
 try {
-    Test-ArgvSign -Label 'keyless certificate' -LogName 'argv-keyless.log' -Extra @{} -ExpectedExit 0 -ExpectedCalls 1 -SignArguments @('-Pfx', $good, '-Out', (Join-Path $work 'argv-keyless.msix')) | Out-Null
+    Test-ArgvSign -Label 'keyless certificate' -LogName 'argv-keyless.log' -Extra @{} -ExpectedExit 0 -ExpectedCalls 1 -SignArguments @{ Pfx = $good; Out = (Join-Path $work 'argv-keyless.msix') } | Out-Null
     $left = Get-StoreCertificate -Thumbprint $certificate.Thumbprint
     Assert-Equal -Expected 1 -Actual $left.Count -What 'keyless certificate was not restored to CurrentUser\My'
     Assert-That -Condition ($left.Count -eq 1 -and -not $left[0].HasPrivateKey) -What 'keyless certificate got a private key'
@@ -302,7 +302,7 @@ finally {
 $arm64 = Get-Content -LiteralPath (Find-Runfile -Paths $env:DX_MSIX_ARM64 -Suffix '.msix.identity.json') -Raw | ConvertFrom-Json -AsHashtable
 Assert-Equal -Expected 'arm64' -Actual $arm64.arch -What 'arm64 package arch'
 $signedArm64 = Join-Path $work 'signed-arm64.msix'
-$result = Invoke-Sign -Arguments @('-Pfx', $good, '-Out', $signedArm64) -Package $env:DX_MSIX_ARM64
+$result = Invoke-Sign -Arguments @{ Pfx = $good; Out = $signedArm64 } -Package $env:DX_MSIX_ARM64
 Assert-Equal -Expected 0 -Actual $result.Exit -What "arm64 sign exit ($($result.Stderr))"
 if ($result.Exit -eq 0) {
     Test-SignedPackage -Label 'arm64' -Path $signedArm64 -Identity $arm64 -Certificate $certificate -Timestamped $false
@@ -314,7 +314,7 @@ Assert-Equal -Expected $unsigned -Actual $identity.package_sha256 -What 'unsigne
 $unspaced = Join-Path $work 'unspaced.pfx'
 Build-TestCertificate -Subject ($identity.publisher -replace ', ', ',') -Path $unspaced | Out-Null
 $unspacedOut = Join-Path $work 'unspaced.msix'
-$result = Invoke-Sign -Arguments @('-Pfx', $unspaced, '-Out', $unspacedOut)
+$result = Invoke-Sign -Arguments @{ Pfx = $unspaced; Out = $unspacedOut }
 Assert-Equal -Expected 0 -Actual $result.Exit -What "publisher without spaces exit ($($result.Stderr))"
 
 Complete-SignTest -Name 'sign_test'

@@ -12,7 +12,7 @@ $ErrorActionPreference = 'Stop'
 function Exit-Sign {
     param([int]$Code, [string]$Message)
     [Console]::Error.WriteLine("msix_sign: $Message")
-    [Environment]::Exit($Code)
+    exit $Code
 }
 
 function Resolve-Runfile {

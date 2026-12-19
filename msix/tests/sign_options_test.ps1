@@ -68,23 +68,23 @@ $rejected = Join-Path $work 'rejected.msix'
 
 foreach ($case in @(@{ Label = 'rejected timestamp'; Status = 500 }, @{ Label = 'invalid timestamp response'; Status = 200 })) {
     $timestamp = Open-TimestampServer -Status $case.Status
-    $result = Invoke-Sign -Arguments @('-Pfx', $good, '-Out', $rejected, '-Timestamp', $timestamp.Url)
+    $result = Invoke-Sign -Arguments @{ Pfx = $good; Out = $rejected; Timestamp = $timestamp.Url }
     $served = Close-TimestampServer -Server $timestamp
     Assert-Refused -Label $case.Label -Result $result -Exit 4 -Message "msix_sign: timestamp server $($timestamp.Url) rejected the request, sent an invalid response, or could not be reached" -Out $rejected
     Assert-That -Condition ($served -ge 1) -What "$($case.Label): the server got no request"
 }
 
 $closedUrl = 'http://127.0.0.1:1/'
-Assert-Refused -Label 'unreachable timestamp' -Result (Invoke-Sign -Arguments @('-Pfx', $good, '-Out', $rejected, '-Timestamp', $closedUrl)) -Exit 4 -Message "timestamp server $closedUrl rejected" -Out $rejected
+Assert-Refused -Label 'unreachable timestamp' -Result (Invoke-Sign -Arguments @{ Pfx = $good; Out = $rejected; Timestamp = $closedUrl }) -Exit 4 -Message "timestamp server $closedUrl rejected" -Out $rejected
 $timestamp = Open-TimestampServer -Status 200
-$result = Invoke-Sign -Arguments @('-Pfx', $server, '-Out', $rejected, '-Timestamp', $timestamp.Url)
+$result = Invoke-Sign -Arguments @{ Pfx = $server; Out = $rejected; Timestamp = $timestamp.Url }
 $served = Close-TimestampServer -Server $timestamp
 Assert-Refused -Label 'server certificate with timestamp' -Result $result -Exit 1 -Message 'msix_sign: signtool failed with exit code 1' -Out $rejected
 Assert-Equal -Expected 0 -Actual $served -What 'server certificate with timestamp: the server got a request'
-Assert-Refused -Label 'timestamp scheme' -Result (Invoke-Sign -Arguments @('-Pfx', $good, '-Out', $rejected, '-Timestamp', 'ftp://127.0.0.1/')) -Exit 2 -Message '-Timestamp ftp://127.0.0.1/ is not an http or https URL' -Out $rejected
+Assert-Refused -Label 'timestamp scheme' -Result (Invoke-Sign -Arguments @{ Pfx = $good; Out = $rejected; Timestamp = 'ftp://127.0.0.1/' }) -Exit 2 -Message '-Timestamp ftp://127.0.0.1/ is not an http or https URL' -Out $rejected
 
-Assert-Refused -Label 'missing certificate' -Result (Invoke-Sign -Arguments @('-Out', $rejected)) -Exit 2 -Message 'msix_sign: pass -Pfx' -Out $rejected
-Assert-Refused -Label 'missing output' -Result (Invoke-Sign -Arguments @('-Pfx', $good)) -Exit 2 -Message 'msix_sign: pass -Out' -Out $rejected
-Assert-Refused -Label 'absent certificate' -Result (Invoke-Sign -Arguments @('-Pfx', (Join-Path $work 'absent.pfx'), '-Out', $rejected)) -Exit 2 -Message 'does not exist' -Out $rejected
+Assert-Refused -Label 'missing certificate' -Result (Invoke-Sign -Arguments @{ Out = $rejected }) -Exit 2 -Message 'msix_sign: pass -Pfx' -Out $rejected
+Assert-Refused -Label 'missing output' -Result (Invoke-Sign -Arguments @{ Pfx = $good }) -Exit 2 -Message 'msix_sign: pass -Out' -Out $rejected
+Assert-Refused -Label 'absent certificate' -Result (Invoke-Sign -Arguments @{ Pfx = (Join-Path $work 'absent.pfx'); Out = $rejected }) -Exit 2 -Message 'does not exist' -Out $rejected
 
 Complete-SignTest -Name 'sign_options_test'

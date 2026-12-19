@@ -3,7 +3,7 @@ use core::slice;
 use std::io::Cursor;
 
 fn fake_server(
-    publish: fn(&str) -> Option<Value>,
+    publish: fn(&str) -> Vec<Value>,
     crash_after_initialize: bool,
 ) -> (
     io::PipeWriter,
@@ -38,7 +38,7 @@ fn fake_server(
                 let uri = message["params"]["textDocument"]["uri"]
                     .as_str()
                     .unwrap_or("");
-                if let Some(published) = publish(uri) {
+                for published in publish(uri) {
                     drop(write_message(&mut out, &published));
                 }
             }
@@ -76,11 +76,11 @@ fn collects_diagnostics_and_shuts_down() {
     let (_scratch, file) = temp_file("collect", "x = 1\n");
     let (writer, reader, handle) = fake_server(
         |uri| {
-            Some(note(
+            vec![note(
                 uri,
                 &json!([{"range": {"start": {"line": 2i32, "character": 4i32}},
                     "severity": 2i32, "code": "unused", "message": "unused local"}]),
-            ))
+            )]
         },
         false,
     );
@@ -113,33 +113,55 @@ fn collects_diagnostics_and_shuts_down() {
 #[test]
 fn clean_file_has_no_diagnostics() {
     let (_scratch, file) = temp_file("clean", "x = 1\n");
-    let (writer, reader, _handle) = fake_server(|uri| Some(note(uri, &json!([]))), false);
+    let (writer, reader, _handle) = fake_server(|uri| vec![note(uri, &json!([]))], false);
     assert_eq!(check(reader, writer, &[file], &options()).unwrap(), vec![]);
 }
 
 #[test]
-fn later_publish_replaces_earlier_one() {
-    let (_scratch, file) = temp_file("replace", "x = 1\n");
+fn missing_position_and_severity_default_to_line_one_error() {
+    let (_scratch, file) = temp_file("defaults", "x = 1\n");
     let (writer, reader, _handle) = fake_server(
         |uri| {
-            Some(note(
+            vec![note(
                 uri,
                 &json!([{"range": {"start": {}}, "message": "m"}]),
-            ))
+            )]
         },
         false,
     );
     let found = check(reader, writer, &[file], &options()).unwrap();
     assert_eq!(
-        (found.len(), found[0].line, found[0].severity),
-        (1usize, 1u64, 1u64)
+        (found.len(), found[0].line, found[0].col, found[0].severity),
+        (1usize, 1u64, 1u64, 1u64)
     );
+}
+
+#[test]
+fn later_publish_replaces_earlier_one() {
+    let (scratch, first) = temp_file("replace", "x = 1\n");
+    let second = scratch.path().join("second.pkl");
+    fs::write(&second, "y = 2\n").unwrap();
+    let (writer, reader, _handle) = fake_server(
+        |uri| {
+            let stale = json!([{"range": {"start": {}}, "message": "stale"}]);
+            let fresh = json!([{"range": {"start": {}}, "message": "fresh"}]);
+            if uri.ends_with("second.pkl") {
+                vec![note(uri, &json!([]))]
+            } else {
+                vec![note(uri, &stale), note(uri, &fresh)]
+            }
+        },
+        false,
+    );
+    let found = check(reader, writer, &[first, second], &options()).unwrap();
+    let messages: Vec<&str> = found.iter().map(|item| item.message.as_str()).collect();
+    assert_eq!(messages, ["fresh"]);
 }
 
 #[test]
 fn silent_server_fails_closed_on_timeout() {
     let (_scratch, file) = temp_file("silent", "x = 1\n");
-    let (writer, reader, _handle) = fake_server(|_| None, false);
+    let (writer, reader, _handle) = fake_server(|_| Vec::new(), false);
     let mut short = options();
     short.timeout = Duration::from_millis(300u64);
     let error = check(reader, writer, &[file], &short).unwrap_err();
@@ -149,7 +171,7 @@ fn silent_server_fails_closed_on_timeout() {
 #[test]
 fn crashed_server_fails_closed() {
     let (_scratch, file) = temp_file("crash", "x = 1\n");
-    let (writer, reader, _handle) = fake_server(|_| None, true);
+    let (writer, reader, _handle) = fake_server(|_| Vec::new(), true);
     let error = check(reader, writer, &[file], &options()).unwrap_err();
     assert!(error.contains("closed"), "{error}");
 }

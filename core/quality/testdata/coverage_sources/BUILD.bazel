@@ -3,6 +3,7 @@ load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 load("//core:platform_key.bzl", "on_aarch64")
 load("//core/quality:coverage_sources_tests.bzl", "coverage_fixture")
 load("//d:defs.bzl", "d_test")
+load("//elixir:defs.bzl", "elixir_app", "elixir_test")
 load("//fortran:defs.bzl", "fortran_library", "fortran_test")
 load("//haskell:defs.bzl", "haskell_test")
 load("//perl:defs.bzl", "perl_test")
@@ -124,6 +125,19 @@ fortran_test(
     name = "fcalc_test",
     srcs = ["calc_test.f90"],
     deps = [":fcalc_lib"],
+)
+
+elixir_app(
+    name = "elixir_probe",
+    srcs = ["elixir_probe.ex"],
+    app_name = "elixir_probe",
+    app_version = "1.0.0",
+)
+
+elixir_test(
+    name = "elixir_probe_test",
+    srcs = ["elixir_probe_test.exs"],
+    deps = [":elixir_probe"],
 )
 
 dx_rust_library(

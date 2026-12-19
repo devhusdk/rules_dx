@@ -4,6 +4,7 @@ load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("//core:platform_key.bzl", "only_on")
 load("//core/private/testing:defs.bzl", "target_test")
+load("//elixir/private:defs.bzl", "ELIXIR_COMPATIBLE_WITH")
 load(":coverage_sources.bzl", "DX_COVERAGE_SOURCES_OUTPUT_GROUP", "DxCoverageSourcesInfo", "dx_coverage_sources_aspect")
 
 visibility(["//core/..."])
@@ -110,6 +111,8 @@ def coverage_sources_analysis_tests(name):
         ({}, "header", "header_lib", _owned(["header.cc", "header.h"])),
         ({}, "testonly", "helper_lib", _rows("test", ["helper.cc"])),
         ({}, "dep_test", "dep_test", _owned(["dep.cc"]) + _rows("test", ["helper.cc", "dep_test.cc"])),
+        ({"target_compatible_with": ELIXIR_COMPATIBLE_WITH}, "elixir_app", "elixir_probe", _owned(["elixir_probe.ex"])),
+        ({"target_compatible_with": ELIXIR_COMPATIBLE_WITH}, "elixir_test", "elixir_probe_test", _owned(["elixir_probe.ex"])),
         (tests_on, "perl_test", "perl_probe_test", _rows("test", ["perl_probe.t"])),
         (tests_on, "d_test", "d_probe_test", _rows("test", ["d_probe.d"])),
         (tests_on, "haskell_test", "haskell_probe_test", _rows("test", ["haskell_probe.hs"])),

@@ -1,7 +1,8 @@
 """Wrapper conformance tests for Elixir."""
 
+load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
-load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal")
+load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "target_test")
 load("//elixir:repositories.bzl", "hex_package")
 load("//elixir/private:defs.bzl", "COVER_LOAD", "app_sources", "elixir_escript_headers", "helper_first", "nif_priv")
 load("//elixir/private:hex.bzl", "hex_metadata_entry", "hex_tarball_url", _hex_package = "hex_package")
@@ -12,6 +13,16 @@ _HEX_PACKAGE = {"deps": ["telemetry"], "name": "plug", "version": "1.16.1"}
 
 def _glob(patterns, exclude = [], **_kwargs):
     return [",".join(patterns) + "!" + ",".join(exclude)]
+
+def _cover_sources_impl(env, target):
+    """Checks which sources the test reports coverage for."""
+    asserts.equals(env, env.ctx.attr.expect, target[RunEnvironmentInfo].environment["DX_ELIXIR_COVER_SOURCES"].split(","))
+
+elixir_cover_sources_test = target_test(
+    _cover_sources_impl,
+    attrs = {"expect": attr.string_list(doc = "Expected short paths of the covered sources.")},
+    config_settings = {"//command_line_option:collect_code_coverage": True},
+)
 
 def elixir_wrapper_contract_tests(name):
     """Instantiates Elixir wrapper contract tests."""

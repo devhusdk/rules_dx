@@ -150,7 +150,10 @@ mod tests {
 
     #[test]
     fn a_target_without_files_is_an_error() {
-        assert!(differences(&[], &[]).is_err());
+        assert_eq!(
+            differences(&[], &[]),
+            Err("the target has no output files".to_owned())
+        );
     }
 
     #[test]

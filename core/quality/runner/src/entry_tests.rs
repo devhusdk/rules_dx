@@ -1,5 +1,6 @@
 use super::*;
 use crate::request::{ResolveList, SearchList};
+use quality_result::proto::{Capability, Convergence, Stage};
 
 #[test]
 fn a_missing_input_names_the_role_that_could_not_read_it() {
@@ -711,5 +712,100 @@ fn site_packages_prefers_the_wheel_install_layout() {
     assert_eq!(
         site_packages(bare.path().to_path_buf()),
         bare.path().to_path_buf()
+    );
+    fs::create_dir_all(bare.path().join("lib/python3.12")).expect("layout");
+    assert_eq!(
+        site_packages(bare.path().to_path_buf()),
+        bare.path().to_path_buf()
+    );
+}
+
+#[test]
+fn source_paths_know_the_workspace_names_only() {
+    let sources = [("pkg/a.php".to_owned(), "bin/pkg/a.php".to_owned())];
+    let paths = SourcePaths::of(&sources);
+    for (rel, known) in [("pkg/a.php", true), ("bin/pkg/a.php", false)] {
+        assert_eq!(paths.has_rel(rel), known, "{rel}");
+    }
+}
+
+#[test]
+fn directory_paths_are_listed_file_by_file_in_sorted_order() {
+    let dir = dx_test_scratch::tempdir("dx-quality-");
+    fs::create_dir_all(dir.path().join("sub")).expect("layout");
+    for rel in ["b.beam", "a.app", "sub/c.beam"] {
+        fs::write(dir.path().join(rel), rel).expect("file");
+    }
+    let mut listed = Vec::new();
+    tool_directory_paths("ebin", dir.path(), &mut listed).expect("listing");
+    let read: Vec<(String, String)> = listed
+        .into_iter()
+        .map(|(rel, exec)| (rel, fs::read_to_string(exec).expect("listed file")))
+        .collect();
+    assert_eq!(
+        read,
+        [
+            ("ebin/a.app".to_owned(), "a.app".to_owned()),
+            ("ebin/b.beam".to_owned(), "b.beam".to_owned()),
+            ("ebin/sub/c.beam".to_owned(), "sub/c.beam".to_owned()),
+        ]
+    );
+}
+
+#[test]
+fn a_tool_that_cannot_start_fails_the_pipeline_and_writes_no_result() {
+    let dir = dx_test_scratch::tempdir("dx-quality-");
+    let source = dir.path().join("a.toml");
+    fs::write(&source, b"a = 1\n").expect("source");
+    let request = dir.path().join("request.json");
+    let document = serde_json::json!({
+        "schema_version": 1i32,
+        "producer": "//pkg:a",
+        "capability": "lint",
+        "stages": [{"tool": "taplo", "classes": ["toml"], "sources": ["a.toml"]}],
+        "sources": [{"workspace": "a.toml", "exec": source.display().to_string()}],
+        "tools": {"taplo": {"binary": "external/taplo/taplo", "files": [], "env": [], "upstream": []}},
+    });
+    fs::write(&request, document.to_string()).expect("request");
+    let output = dir.path().join("out.pb");
+    let error = run_request(
+        &request.display().to_string(),
+        &output.display().to_string(),
+        None,
+        |_, _, _| Err(io::Error::from(io::ErrorKind::NotFound)),
+    )
+    .expect_err("a tool that cannot start");
+    assert!(
+        matches!(error, RunnerError::PipelineFailed { ref detail } if detail.contains("taplo")),
+        "{error:?}"
+    );
+    assert!(!output.exists(), "{}", output.display());
+}
+
+#[test]
+fn a_result_that_is_invalid_or_has_nowhere_to_go_is_an_error() {
+    let dir = dx_test_scratch::tempdir("dx-quality-");
+    let output = dir.path().join("out.pb").display().to_string();
+    assert!(matches!(
+        write_result(&QualityResult::default(), &output),
+        Err(RunnerError::InvalidResult { .. })
+    ));
+    let valid = QualityResult {
+        capability: Capability::Lint.into(),
+        convergence: Convergence::Stable.into(),
+        producer: "//pkg:a".to_owned(),
+        stages: vec![Stage {
+            class_ids: vec!["toml".to_owned()],
+            source_paths: vec!["a.toml".to_owned()],
+            tool_id: "taplo".to_owned(),
+        }],
+        ..QualityResult::default()
+    };
+    let blocked = dir.path().join("file/out.pb").display().to_string();
+    fs::write(dir.path().join("file"), b"").expect("file");
+    let error = write_result(&valid, &blocked).expect_err("a file as the parent");
+    assert!(
+        matches!(error, RunnerError::UnwritableOutput { output: ref named, .. } if *named == blocked),
+        "{error:?}"
     );
 }

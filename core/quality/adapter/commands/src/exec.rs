@@ -47,13 +47,7 @@ pub fn materialize(scratch: &Scratch, files: &[MirrorFile]) -> io::Result<Vec<St
     let mut staged = Vec::with_capacity(files.len());
     for file in files {
         let absolute = scratch.resolve(&file.mirror_rel)?;
-        let parent = absolute.parent().ok_or_else(|| {
-            // LCOV_EXCL_LINE - reason: defensive diverge, issue: 1055
-            io::Error::new(
-                io::ErrorKind::InvalidInput,
-                format!("scratch path has no parent: {}", absolute.display()),
-            )
-        })?;
+        let parent = absolute.parent().unwrap_or(root);
         ensure_no_symlink_prefix(root, parent, &file.mirror_rel)?;
         if classify(&absolute)? == EntryKind::Link {
             return Err(io::Error::new(

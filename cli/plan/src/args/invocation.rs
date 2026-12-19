@@ -145,6 +145,13 @@ impl QualityRequest {
     pub fn chatty(&self) -> bool {
         self.common.chatty()
     }
+
+    #[must_use]
+    #[inline]
+    pub fn guards_build_output(&self) -> bool {
+        self.command == Command::Lint && self.origin.is_none() && !self.applies()
+    }
+
     #[must_use]
     #[inline]
     pub const fn operation(&self) -> OperationMode {
@@ -1045,6 +1052,35 @@ mod tests {
 
         let direct = invocation_for(Command::Lint, &["//a/..."]);
         assert_eq!(direct.quality_request().expect("quality").origin, None);
+    }
+
+    #[test]
+    fn only_a_lint_command_of_its_own_guards_build_output() {
+        let direct = invocation_for(Command::Lint, &["//a/..."]);
+        assert!(
+            direct
+                .quality_request()
+                .expect("quality")
+                .guards_build_output()
+        );
+        let mut fix = invocation_for(Command::Lint, &["//a/..."]);
+        fix.apply = true;
+        assert!(
+            !fix.quality_request()
+                .expect("quality")
+                .guards_build_output()
+        );
+        let check = invocation_for(Command::Check, &["//a/..."])
+            .umbrella_request()
+            .expect("umbrella");
+        for phase in [
+            check
+                .phase_quality_request(Command::Lint, Vec::new())
+                .expect("phase"),
+            check.verify_quality_request(Command::Lint).expect("verify"),
+        ] {
+            assert!(!phase.guards_build_output(), "{phase:?}");
+        }
     }
 
     #[test]

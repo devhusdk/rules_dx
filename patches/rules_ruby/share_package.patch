@@ -1,4 +1,4 @@
-Upstream: none (rules_dx only: the share/ documentation of MRI is its own package, so only ri carries its 15,000 files)
+Upstream: held (bazel-contrib/rules_ruby)
 diff --git a/ruby/private/download.bzl b/ruby/private/download.bzl
 index 0e97d10..2d5d09c 100644
 --- a/ruby/private/download.bzl

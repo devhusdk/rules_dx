@@ -51,7 +51,6 @@ filegroup(
 gazelle_generation_test(
     name = "generation_test",
     gazelle_binary = "@dx_gazelle//:gazelle",
-    pure = "on",
     tags = ["no-coverage"],
     test_data = [":generation_testdata"],
 )
@@ -73,7 +72,6 @@ go_test(
         "CUDA_DEFS_BZL": "$(rlocationpath //cuda/private:defs.bzl)",
         "QUALITY_SOURCES_BZL": "$(rlocationpath //core/quality:sources.bzl)",
     },
-    pure = "on",
     deps = [
         "//gazelle/common/fixture",
         "@com_github_bazelbuild_buildtools//build",

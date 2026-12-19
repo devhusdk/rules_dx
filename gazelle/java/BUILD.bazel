@@ -50,7 +50,6 @@ filegroup(
 gazelle_generation_test(
     name = "generation_test",
     gazelle_binary = "@dx_gazelle//:gazelle",
-    pure = "on",
     tags = ["no-coverage"],
     test_data = [":generation_testdata"],
 )
@@ -62,7 +61,6 @@ go_test(
         "parser_test.go",
     ],
     embed = [":java"],
-    pure = "on",
     deps = [
         "//gazelle/common/fixture",
         "@gazelle//config",

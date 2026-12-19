@@ -40,7 +40,6 @@ filegroup(
 gazelle_generation_test(
     name = "generation_test",
     gazelle_binary = "@dx_gazelle//:gazelle",
-    pure = "on",
     tags = ["no-coverage"],
     test_data = [":generation_testdata"],
 )
@@ -115,7 +114,6 @@ go_test(
         "parser_test.go",
     ],
     embed = [":kotlin"],
-    pure = "on",
     deps = [
         "//gazelle/common/fixture",
         "@gazelle//config",
@@ -138,7 +136,6 @@ go_test(
         "KOTLIN_STDLIB_JAR": "$(rlocationpath @com_github_jetbrains_kotlin//:kotlin-stdlib)",
         "KOTLIN_STDLIB_SOURCES_JAR": "$(rlocationpath @com_github_jetbrains_kotlin//:kotlin-stdlib-sources)",
     },
-    pure = "on",
     deps = ["//gazelle/java/stdlibcheck"],
 )
 

@@ -2203,6 +2203,8 @@ name = "dx_shim"
 version = "0.0.0"
 dependencies = [
  "semver",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

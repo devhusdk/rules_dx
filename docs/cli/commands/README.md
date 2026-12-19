@@ -295,8 +295,10 @@ How it picks and runs dx:
    `bazel run @rules_dx//:dx -- ...` when any `module_name = "rules_dx"`
    `local_path_override`, `git_override` or `archive_override` exists, or
    there is no `bazel_dep` line, or the dep spans several lines or is not a
-   literal. In the rules_dx repo itself it
-   runs `bazel build //cli/cli:dx` and then `bazel-bin/cli/cli/dx`. When a
+   literal. In the rules_dx repo itself it reads `dx/launch/shim.json`, which
+   names the target to build, the built binary, and a file where dx records
+   the Bazel flags of its own builds. It runs
+   `bazel <startup flags> build <flags> <target>` and then the binary. When a
    build leaves the binary as it was, the shim stores a stamp of every
    workspace file, the rc files, the environment, the Bazel binary and the shim
    in `.dx/local/dx_build`, next to the binary's size, mtime, inode and ctime.
@@ -304,7 +306,7 @@ How it picks and runs dx:
    match. A file changed in the last two seconds stores no stamp. The one exception
    is `dx worktree ...` in the main checkout, where `.git` is a directory:
    the shim copies the committed `HEAD` tree to `<cache>/source/<id>/src`,
-   runs `bazel --max_idle_secs=600 build //cli/cli:dx` there, and runs
+   runs `bazel --max_idle_secs=600 build <target>` there, and runs
    that binary. It rebuilds whenever `HEAD` changes. The Bazel server stays
    up for 10 idle minutes, so a rebuild soon after a commit takes seconds.
    `dx worktree prune` cleans these builds up. Bazel never runs in the main checkout itself.

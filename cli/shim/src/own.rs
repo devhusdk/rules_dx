@@ -7,29 +7,27 @@ use dx_source_stamp::{SourceStamp, WorkspaceStamp, file_stamp};
 
 use crate::head;
 use crate::protocol::LaunchError;
+use crate::spec::Spec;
 
-pub(crate) fn dx(
-    workspace: &Path,
-    startup: &[String],
-    options: &[String],
-) -> Result<PathBuf, LaunchError> {
-    let bin = workspace
-        .join("bazel-bin/cli/cli")
-        .join(dx_path::host::host_filename("dx"));
+pub(crate) fn dx(workspace: &Path) -> Result<PathBuf, LaunchError> {
+    let spec = Spec::read(workspace)?;
+    let flags = spec.flags(workspace);
+    let args = spec.build_args(&flags);
+    let bin = spec.binary(workspace);
     let stamp = WorkspaceStamp::new(workspace);
     let inputs = SourceStamp::new(
         &stamp,
         DX_BUILD,
-        &head::build_args(startup, options),
-        startup,
-        options,
+        &args,
+        &flags.startup,
+        &flags.options,
         env::vars_os().collect(),
     );
     let before = built(&bin);
     if before.is_some() && inputs.read_local() == before.as_deref() {
         return Ok(bin);
     }
-    head::build(workspace, startup, options, "cannot build dx")?;
+    head::build(workspace, &args, "cannot build dx")?;
     if let Some(seen) = before.filter(|seen| built(&bin).as_ref() == Some(seen)) {
         inputs.write_local(&seen);
     }

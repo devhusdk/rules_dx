@@ -16,6 +16,7 @@ use dx_cli::exec::first_run;
 use dx_cli::exec::preset_sync;
 use dx_cli::exec::remote_cache;
 use dx_cli::portable_git;
+use dx_cli::shim_flags;
 use dx_cli::startup;
 use dx_cli::state_loss_output::StateLossOutput;
 use dx_cli::{ActionTally, Env, execute, print_actions};
@@ -753,6 +754,9 @@ fn run() -> i32 {
     }
     print_actions(invocation.output, &actions, &mut err);
     remote_cache::record_last_run(&workspace, &actions);
+    if let Some(warning) = shim_flags::record(&workspace) {
+        write_stderr(&mut err, format_args!("dx: warning: {warning}\n"));
+    }
     remove_run_dir(temp_dir);
     state_loss::exit_code(code)
 }

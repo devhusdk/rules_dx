@@ -1,0 +1,156 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use crate::protocol::LaunchError;
+
+pub const SPEC_FILE: &str = "dx/launch/shim.json";
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[non_exhaustive]
+pub struct Spec {
+    pub binary: String,
+    pub flags: String,
+    pub target: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct Flags {
+    pub options: Vec<String>,
+    pub startup: Vec<String>,
+}
+
+impl Flags {
+    #[inline]
+    #[must_use]
+    pub const fn new(startup: Vec<String>, options: Vec<String>) -> Self {
+        Self { options, startup }
+    }
+}
+
+impl Spec {
+    #[inline]
+    pub fn read(root: &Path) -> Result<Self, LaunchError> {
+        let path = root.join(SPEC_FILE);
+        let text = fs::read_to_string(&path).map_err(|error| {
+            LaunchError::failure(format!("cannot read {}: {error}", path.display()))
+        })?;
+        serde_json::from_str(&text).map_err(|error| {
+            LaunchError::failure(format!("cannot parse {}: {error}", path.display()))
+        })
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn binary(&self, root: &Path) -> PathBuf {
+        let path = root.join(&self.binary);
+        let name = path
+            .file_name()
+            .map(|name| dx_path::host::host_filename(&name.to_string_lossy()));
+        match name {
+            Some(name) => path.with_file_name(name),
+            None => path,
+        }
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn flags(&self, root: &Path) -> Flags {
+        fs::read_to_string(root.join(&self.flags))
+            .ok()
+            .and_then(|text| serde_json::from_str(&text).ok())
+            .unwrap_or_default()
+    }
+
+    #[inline]
+    pub fn write_flags(&self, root: &Path, flags: &Flags) -> Result<(), String> {
+        let path = root.join(&self.flags);
+        let mut body = serde_json::to_string_pretty(flags).map_err(|error| error.to_string())?;
+        body.push('\n');
+        if fs::read_to_string(&path).is_ok_and(|current| current == body) {
+            return Ok(());
+        }
+        dx_atomic_fs::write_scratch(&path, body.as_bytes())
+            .map_err(|error| format!("cannot write {}: {error}", path.display()))
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn build_args(&self, flags: &Flags) -> Vec<String> {
+        let mut args = flags.startup.clone();
+        args.push("build".to_owned());
+        args.extend(flags.options.iter().cloned());
+        args.push(self.target.clone());
+        args
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn checkout(spec: &str) -> dx_test_scratch::TempDir {
+        let root = dx_test_scratch::tempdir("dx-shim-spec-");
+        let file = root.path().join(SPEC_FILE);
+        fs::create_dir_all(file.parent().expect("spec dir")).expect("spec dir");
+        fs::write(&file, spec).expect("spec");
+        root
+    }
+
+    #[test]
+    fn the_build_runs_the_recorded_flags_around_the_spec_target() {
+        let root = checkout(
+            r#"{"binary": "out/tool", "flags": "state/flags.json", "target": "//app:tool", "later": 1}"#,
+        );
+        let spec = Spec::read(root.path()).expect("spec");
+        assert_eq!(
+            spec.build_args(&spec.flags(root.path())),
+            ["build", "//app:tool"]
+        );
+        let flags = Flags::new(vec!["--nohome_rc".into()], vec!["--config=dev".into()]);
+        spec.write_flags(root.path(), &flags).expect("write");
+        assert_eq!(spec.flags(root.path()), flags);
+        assert_eq!(
+            spec.build_args(&spec.flags(root.path())),
+            ["--nohome_rc", "build", "--config=dev", "//app:tool"]
+        );
+        assert_eq!(
+            spec.binary(root.path()),
+            root.path()
+                .join("out")
+                .join(dx_path::host::host_filename("tool"))
+        );
+    }
+
+    #[test]
+    fn unreadable_flags_build_with_no_flags() {
+        let root = checkout(r#"{"binary": "b", "flags": "flags.json", "target": "//:t"}"#);
+        fs::write(root.path().join("flags.json"), "{").expect("flags");
+        let spec = Spec::read(root.path()).expect("spec");
+        assert_eq!(spec.flags(root.path()), Flags::default());
+    }
+
+    #[test]
+    fn a_missing_or_broken_spec_names_the_file() {
+        let empty = dx_test_scratch::tempdir("dx-shim-spec-");
+        let missing = Spec::read(empty.path()).expect_err("missing");
+        assert!(
+            missing.message.starts_with(&format!(
+                "cannot read {}",
+                empty.path().join(SPEC_FILE).display()
+            )),
+            "{missing}"
+        );
+        let broken = checkout("{}");
+        let error = Spec::read(broken.path()).expect_err("broken");
+        assert!(
+            error.message.starts_with(&format!(
+                "cannot parse {}",
+                broken.path().join(SPEC_FILE).display()
+            )),
+            "{error}"
+        );
+    }
+}

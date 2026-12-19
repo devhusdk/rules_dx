@@ -51,6 +51,9 @@ def _sys_coverage_impl(ctx):
     metadata = [f.short_path for f in target[InstrumentedFilesInfo].metadata_files.to_list()]
     asserts.equals(env, linux, len([m for m in metadata if m.endswith("runtime_objects_list.txt")]) == 1, str(metadata))
     asserts.true(env, "LLVM_PROFDATA" in target[RunEnvironmentInfo].environment)
+    for tool, key in [("llvm-cov", "DX_CC_LLVM_COV"), ("llvm-profdata", "DX_CC_LLVM_PROFDATA")]:
+        shipped = len([m for m in metadata if m.split("/")[-1] == tool])
+        asserts.equals(env, shipped > 1, key in target[RunEnvironmentInfo].environment, str(metadata))
     asserts.false(env, "DX_COVERAGE_CLANG_OBJECTS" in target[RunEnvironmentInfo].environment)
     return analysistest.end(env)
 

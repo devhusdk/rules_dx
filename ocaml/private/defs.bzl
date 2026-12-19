@@ -145,6 +145,12 @@ def launcher_descriptor(ocamlrun, bytecode):
 def _run_environment_info(ctx, upstream):
     return dx_run_environment(ctx, upstream[RunEnvironmentInfo] if RunEnvironmentInfo in upstream else None)
 
+_NATIVE_COVERAGE_ENV = ["CC_CODE_COVERAGE_SCRIPT", "DX_CC_LLVM_COV", "DX_CC_LLVM_PROFDATA", "LLVM_COV", "LLVM_PROFDATA"]
+
+def native_coverage_env(environment):
+    """Returns the native coverage tools in environment; not DX_COVERAGE_CLANG_OBJECTS, because the test executable is a launcher script."""
+    return {key: environment[key] for key in _NATIVE_COVERAGE_ENV if key in environment}
+
 def _native_coverage(ctx, upstream, exe):
     native = dx_native_test_coverage(ctx, upstream)
     metadata = native.instrumented.metadata_files.to_list()
@@ -153,7 +159,7 @@ def _native_coverage(ctx, upstream, exe):
         ctx.actions.write(objects, exe.short_path + "\n")
         metadata.append(objects)
     return struct(
-        env = {key: native.env.environment[key] for key in ["CC_CODE_COVERAGE_SCRIPT", "LLVM_COV", "LLVM_PROFDATA"]},
+        env = native_coverage_env(native.env.environment),
         metadata = metadata,
     )
 

@@ -768,6 +768,13 @@ def qt_rules_tests(name):
         target_under_test = ":plain_app_qt_frameworks",
         target_compatible_with = _LINUX_X86_64,
     )
+    _frameworks_test(
+        name = name + "_macos_frameworks",
+        files = ["qt/tests/plain_app_qt_frameworks/QtCore.framework/Versions/A/" + path for path in ["QtCore", "Resources/Info.plist", "Resources/PrivacyInfo.xcprivacy", "Resources/QtCore.prl", "_CodeSignature/CodeResources"]],
+        flags = ["-Wl,-rpath,@loader_path/plain_app_qt_frameworks"],
+        target_under_test = ":plain_app_qt_frameworks",
+        target_compatible_with = _MACOS_ARM64,
+    )
     _bundle_test(
         name = name + "_bundle",
         target_under_test = "//qt/tests/fixtures/qt_tasks/app:runtime",

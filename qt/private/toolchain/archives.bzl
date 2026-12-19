@@ -285,7 +285,7 @@ def _library(name, spec, layout, closures, prefix):
         deps = [":" + name + "_import"] + deps
     elif layout.link == "framework":
         link = [
-            '    additional_linker_inputs = ["%s"],' % library,
+            '    additional_linker_inputs = glob(["%s/**"]),' % library.rpartition("/")[0],
             '    linkopts = ["$(execpath %s)"],' % library,
         ]
     else:

@@ -405,7 +405,8 @@ fn wire_module(
     applied: &mut Applied,
     notes: &mut Vec<String>,
 ) -> Result<(), DxError> {
-    let hubs = dx_adopt::plan_lock_hubs(root).map_err(|error| from_adopt(prefix, &error))?;
+    let hubs = dx_adopt::plan_lock_hubs(&dx_adopt::SourceTree::changing(root))
+        .map_err(|error| from_adopt(prefix, &error))?;
     notes.extend(hubs.notes.iter().map(|note| format!("{prefix}{note}")));
     if let Some(edit) = hubs.edit {
         dx_adopt::write_module_edit(root, &edit).map_err(|error| from_adopt(prefix, &error))?;

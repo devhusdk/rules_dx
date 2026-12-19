@@ -20,7 +20,7 @@ fn a_hand_written_stanza_is_left_alone() {
     )
     .unwrap();
     assert_eq!(
-        plan_lock_hubs(dir.path()).expect("plan"),
+        plan_lock_hubs(&crate::SourceTree::changing(dir.path())).expect("plan"),
         LockHubs::default()
     );
 }
@@ -54,10 +54,10 @@ fn a_second_run_plans_nothing() {
         "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}",
     )
     .unwrap();
-    let first = plan_lock_hubs(dir.path()).expect("plan");
+    let first = plan_lock_hubs(&crate::SourceTree::changing(dir.path())).expect("plan");
     write(dir.path(), MODULE_FILE, new_text(&first)).unwrap();
     assert_eq!(
-        plan_lock_hubs(dir.path()).expect("plan"),
+        plan_lock_hubs(&crate::SourceTree::changing(dir.path())).expect("plan"),
         LockHubs::default()
     );
 }
@@ -71,7 +71,7 @@ fn a_stanza_for_a_gone_lock_is_reported_and_kept() {
     );
     let dir = tempdir("lock_hubs_gone");
     write(dir.path(), MODULE_FILE, &module).unwrap();
-    let hubs = plan_lock_hubs(dir.path()).expect("plan");
+    let hubs = plan_lock_hubs(&crate::SourceTree::changing(dir.path())).expect("plan");
     assert_eq!(hubs.edit, None);
     assert_eq!(hubs.notes.len(), 1, "{:?}", hubs.notes);
     assert!(
@@ -91,7 +91,12 @@ fn a_wired_lock_tag_ecosystem_is_left_alone() {
     write(dir.path(), MODULE_FILE, &module).unwrap();
     write(dir.path(), lock_of("hex").expect("hub"), "").unwrap();
     write(dir.path(), manifest_of("hex").expect("hub"), "").unwrap();
-    assert_eq!(plan_lock_hubs(dir.path()).expect("plan").edit, None);
+    assert_eq!(
+        plan_lock_hubs(&crate::SourceTree::changing(dir.path()))
+            .expect("plan")
+            .edit,
+        None
+    );
 }
 
 #[test]

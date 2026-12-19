@@ -20,7 +20,7 @@ fn build_file_labels_keep_the_loads_of_other_repos() {
     .unwrap();
     write(root, "lib/BUILD", "load(\"@more//:defs.bzl\", \"z\")\n").unwrap();
     assert_eq!(
-        build_file_labels(root).unwrap(),
+        build_file_labels(&crate::SourceTree::changing(root)).unwrap(),
         BTreeSet::from([
             "@more//:defs.bzl".to_owned(),
             "@other//:defs.bzl".to_owned(),
@@ -34,10 +34,11 @@ fn parse_errors_name_the_file() {
     let root = scratch.path();
     write(root, "MODULE.bazel", "module(name = \"demo\")\n").unwrap();
     write(root, "app/BUILD.bazel", "load(\"//:defs.bzl\"\n").unwrap();
-    let error = build_file_labels(root).expect_err("parse error");
+    let error = build_file_labels(&crate::SourceTree::changing(root)).expect_err("parse error");
     assert!(error.message().starts_with("app/BUILD.bazel: "), "{error}");
     write(root, "MODULE.bazel", "module(name = \n").unwrap();
-    let module_error = build_file_labels(root).expect_err("module parse error");
+    let module_error =
+        build_file_labels(&crate::SourceTree::changing(root)).expect_err("module parse error");
     assert!(
         module_error.message().starts_with("MODULE.bazel: "),
         "{module_error}"

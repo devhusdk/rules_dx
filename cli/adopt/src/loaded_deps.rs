@@ -12,6 +12,7 @@ use crate::lock_hubs::LockHubs;
 use crate::module_deps::{is_rules_dx_root, module_deps};
 use crate::module_pin::ModuleEdit;
 use crate::preflight::RULES_DX_DEPS;
+use crate::source_tree::SourceTree;
 
 const MODULE_FILE: &str = "MODULE.bazel";
 const RULES_DX: &str = "rules_dx";
@@ -31,12 +32,13 @@ fn refuse(detail: impl Display) -> AdoptError {
 }
 
 #[inline]
-pub fn plan_loaded_deps(root: &Path) -> Result<LockHubs, AdoptError> {
+pub fn plan_loaded_deps(tree: &SourceTree) -> Result<LockHubs, AdoptError> {
+    let root = tree.root();
     let Ok(text) = read_to_string(root.join(MODULE_FILE)) else {
         return Ok(LockHubs::default());
     };
     let declared = module_deps(root);
-    let labels = build_file_labels(root).map_err(refuse)?;
+    let labels = build_file_labels(tree).map_err(refuse)?;
     let loaded: BTreeSet<&str> = labels.iter().filter_map(|label| repo_of(label)).collect();
     let modules = included_modules(root, &text)?;
     let links_npm = modules.iter().any(|module| {
@@ -180,7 +182,7 @@ mod tests {
             create_dir_all(path.parent().expect("parent")).expect("mkdir");
             write(path, text).expect("write");
         }
-        plan_loaded_deps(dir.path()).expect("plan")
+        plan_loaded_deps(&SourceTree::changing(dir.path())).expect("plan")
     }
 
     fn version(name: &str) -> &'static str {

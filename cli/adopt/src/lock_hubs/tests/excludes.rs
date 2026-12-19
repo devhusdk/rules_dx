@@ -44,3 +44,16 @@ fn an_excluded_folder_is_not_planned() {
     ]);
     assert_eq!(hubs, LockHubs::default());
 }
+
+#[test]
+fn a_bazelignored_folder_is_not_planned() {
+    let hubs = plan(&[
+        (".bazelignore", "web\n"),
+        (expand("web/<npm:lock>"), ""),
+        (
+            expand("web/<npm:manifest>"),
+            "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}",
+        ),
+    ]);
+    assert_eq!(hubs, LockHubs::default());
+}

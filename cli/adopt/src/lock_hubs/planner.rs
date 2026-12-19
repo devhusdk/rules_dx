@@ -5,11 +5,14 @@ use super::unlocked::declares_dependency;
 use super::{LockHubs, MODULE_FILE};
 use crate::AdoptError;
 use crate::module_pin::ModuleEdit;
+use crate::source_tree::{Listing, SourceTree};
+use alloc::sync::Arc;
+use core::cell::OnceCell;
 use dx_error::DxError;
 use dx_families::Hub;
 use dx_module_bazel::{Arg, ModuleFile, NewTag, Value};
 use dx_platforms::RUST_TRIPLES;
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
 
@@ -23,6 +26,8 @@ struct Planner<'plan> {
     repo: String,
     root: &'plan Path,
     text: String,
+    tree: &'plan SourceTree,
+    tree_files: OnceCell<Arc<Listing>>,
 }
 
 impl Planner<'_> {
@@ -153,45 +158,52 @@ impl Planner<'_> {
     }
 
     fn lock_dirs(&self, lock: &str, manifest: &str) -> Vec<String> {
-        let mut found = Vec::new();
-        let mut excluded: HashSet<String> = HashSet::new();
-        let mut pending = vec![String::new()];
-        while let Some(dir) = pending.pop() {
-            let path = self.root.join(&dir);
-            if !dir.is_empty() && (path.join(MODULE_FILE).is_file() || excluded.contains(&dir)) {
-                continue;
-            }
-            excluded.extend(gazelle_excludes(self.root, &dir));
-            if path.join(lock).is_file() && path.join(manifest).is_file() {
-                found.push(dir.clone());
-            }
-            let Ok(entries) = fs::read_dir(&path) else {
-                continue;
-            };
-            for entry in entries.flatten() {
-                let name = entry.file_name().to_string_lossy().into_owned();
-                let skip = name.starts_with('.')
-                    || name.starts_with("bazel-")
-                    || matches!(
-                        name.as_str(),
-                        "node_modules"
-                            | "target"
-                            | "testdata"
-                            | "fixtures"
-                            | "fixture"
-                            | "examples"
-                    );
-                if !skip && entry.file_type().is_ok_and(|kind| kind.is_dir()) {
-                    pending.push(if dir.is_empty() {
-                        name
-                    } else {
-                        format!("{dir}/{name}")
-                    });
-                }
-            }
-        }
+        let listing = self.tree_files.get_or_init(|| self.tree.listing());
+        let mut candidates: Vec<&str> = listing
+            .files
+            .iter()
+            .filter_map(|file| {
+                let (dir, name) = file.rsplit_once('/')?;
+                (name == lock).then_some(dir)
+            })
+            .filter(|dir| {
+                listing.has(&in_dir(dir, manifest))
+                    && !dir.split('/').any(skipped_dir)
+                    && !listing.in_nested_module(&in_dir(dir, lock))
+            })
+            .collect();
+        candidates.insert(0, "");
+        let mut by_dir: HashMap<String, Vec<String>> = HashMap::new();
+        let mut found: Vec<String> = candidates
+            .into_iter()
+            .filter(|dir| {
+                !self.gazelle_excluded(dir, &mut by_dir)
+                    && self.exists(&in_dir(dir, lock))
+                    && self.exists(&in_dir(dir, manifest))
+            })
+            .map(str::to_owned)
+            .collect();
         found.sort();
         found
+    }
+
+    fn gazelle_excluded(&self, dir: &str, by_dir: &mut HashMap<String, Vec<String>>) -> bool {
+        let mut ancestor = String::new();
+        let mut excluded: Vec<String> = Vec::new();
+        for part in dir.split('/').filter(|part| !part.is_empty()) {
+            excluded.extend(
+                by_dir
+                    .entry(ancestor.clone())
+                    .or_insert_with(|| gazelle_excludes(self.root, &ancestor))
+                    .iter()
+                    .cloned(),
+            );
+            ancestor = in_dir(&ancestor, part);
+            if excluded.contains(&ancestor) {
+                return true;
+            }
+        }
+        false
     }
 
     fn lock_tag(&mut self, ecosystem: &str) -> Result<(), AdoptError> {
@@ -478,6 +490,23 @@ impl Planner<'_> {
     }
 }
 
+fn skipped_dir(name: &str) -> bool {
+    name.starts_with('.')
+        || name.starts_with("bazel-")
+        || matches!(
+            name,
+            "node_modules" | "target" | "testdata" | "fixtures" | "fixture" | "examples"
+        )
+}
+
+fn in_dir(dir: &str, name: &str) -> String {
+    if dir.is_empty() {
+        name.to_owned()
+    } else {
+        format!("{dir}/{name}")
+    }
+}
+
 fn binds_name(file: &ModuleFile, eco: &Hub) -> bool {
     let bindings: Vec<&str> = file
         .hub_bindings(&eco.extension, &eco.ecosystem)
@@ -495,8 +524,8 @@ fn binds_name(file: &ModuleFile, eco: &Hub) -> bool {
 }
 
 #[inline]
-pub fn plan_lock_hubs(root: &Path) -> Result<LockHubs, AdoptError> {
-    plan_with(root, |plan| {
+pub fn plan_lock_hubs(tree: &SourceTree) -> Result<LockHubs, AdoptError> {
+    plan_with(tree, |plan| {
         plan.report_missing_locks();
         plan.cargo()?;
         plan.uv()?;
@@ -512,9 +541,9 @@ pub fn plan_lock_hubs(root: &Path) -> Result<LockHubs, AdoptError> {
 }
 
 #[inline]
-pub fn plan_pnpm_settings(root: &Path) -> Result<Vec<String>, AdoptError> {
+pub fn plan_pnpm_settings(tree: &SourceTree) -> Result<Vec<String>, AdoptError> {
     let mut paths = Vec::new();
-    drop(plan_with(root, |plan| {
+    drop(plan_with(tree, |plan| {
         paths = plan.pnpm_settings();
         Ok(())
     })?);
@@ -522,8 +551,8 @@ pub fn plan_pnpm_settings(root: &Path) -> Result<Vec<String>, AdoptError> {
 }
 
 #[inline]
-pub fn plan_pnpm_tool(root: &Path) -> Result<LockHubs, AdoptError> {
-    plan_with(root, add_pnpm)
+pub fn plan_pnpm_tool(tree: &SourceTree) -> Result<LockHubs, AdoptError> {
+    plan_with(tree, add_pnpm)
 }
 
 fn add_pnpm(plan: &mut Planner<'_>) -> Result<(), AdoptError> {
@@ -535,9 +564,10 @@ fn add_pnpm(plan: &mut Planner<'_>) -> Result<(), AdoptError> {
 }
 
 fn plan_with(
-    root: &Path,
+    tree: &SourceTree,
     run: impl FnOnce(&mut Planner<'_>) -> Result<(), AdoptError>,
 ) -> Result<LockHubs, AdoptError> {
+    let root = tree.root();
     let Ok(text) = fs::read_to_string(root.join(MODULE_FILE)) else {
         return Ok(LockHubs::default());
     };
@@ -556,6 +586,8 @@ fn plan_with(
         repo: dx_module_bazel::rules_dx_repo(root),
         root,
         text: text.clone(),
+        tree,
+        tree_files: OnceCell::new(),
     };
     run(&mut plan)?;
     let edit = (plan.text != text).then(|| ModuleEdit {

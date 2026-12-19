@@ -157,7 +157,7 @@ fn staged_release_consumer_is_a_generate_fixed_point() {
             .is_empty(),
         "generate would seed a lock file"
     );
-    let hubs = crate::plan_lock_hubs(root).expect("lock hubs");
+    let hubs = crate::plan_lock_hubs(&crate::SourceTree::changing(root)).expect("lock hubs");
     assert!(hubs.edit.is_none(), "generate would wire lock labels");
     for entry in &planned {
         let target = root.join(entry.0);

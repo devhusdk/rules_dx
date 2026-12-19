@@ -3,6 +3,7 @@ use super::lookup::refuse;
 use super::paths::root_match;
 use crate::AdoptError;
 use crate::dependency_sets;
+use crate::source_tree::SourceTree;
 use std::fs;
 use std::path::Path;
 
@@ -16,12 +17,13 @@ pub(crate) fn pinned_by_rules_jvm_external(root: &Path, locks: &[String]) -> boo
 }
 
 #[inline]
-pub fn resolver_sets(root: &Path) -> Result<Vec<ResolverSet>, AdoptError> {
-    let Some(registry) = dependency_sets::load(root).map_err(refuse)? else {
+pub fn resolver_sets(tree: &SourceTree) -> Result<Vec<ResolverSet>, AdoptError> {
+    let Some(registry) = tree.dependency_sets().map_err(refuse)? else {
         return Ok(Vec::new());
     };
+    let root = tree.root();
     let mut out = Vec::new();
-    for set in registry.sets {
+    for set in &registry.sets {
         let Some(hub) = dx_families::hub(set.ecosystem.name()) else {
             continue;
         };
@@ -40,7 +42,7 @@ pub fn resolver_sets(root: &Path) -> Result<Vec<ResolverSet>, AdoptError> {
                 dir,
                 ecosystem: &hub.ecosystem,
                 manifest: &hub.manifest,
-                name: set.name,
+                name: set.name.clone(),
                 resolver,
             });
         }

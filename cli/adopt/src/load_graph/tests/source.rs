@@ -76,7 +76,7 @@ fn walk_skips_ignored_dirs_and_symlinks() {
     .unwrap();
     link_dir(outside.path(), &root.join("bazel-out")).expect("symlink");
     assert_eq!(
-        build_file_labels(root).unwrap(),
+        build_file_labels(&crate::SourceTree::changing(root)).unwrap(),
         BTreeSet::from([
             "@nested_dep//:defs.bzl".to_owned(),
             "@real//:defs.bzl".to_owned(),

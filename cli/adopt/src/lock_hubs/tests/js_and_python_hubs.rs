@@ -17,13 +17,13 @@ fn a_nested_lock_beside_an_aspect_npm_binding_gets_its_own_binding() {
         "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}",
     )
     .unwrap();
-    let first = plan_lock_hubs(dir.path()).expect("plan");
+    let first = plan_lock_hubs(&crate::SourceTree::changing(dir.path())).expect("plan");
     let text = new_text(&first);
     assert!(text.contains("dx_npm = use_extension("), "{text}");
     let _file = ModuleFile::parse(text).expect("re-parses");
     write(dir.path(), MODULE_FILE, text).unwrap();
     assert_eq!(
-        plan_lock_hubs(dir.path()).expect("plan"),
+        plan_lock_hubs(&crate::SourceTree::changing(dir.path())).expect("plan"),
         LockHubs::default()
     );
 }
@@ -60,7 +60,7 @@ fn an_aliased_pypi_hub_is_left_alone() {
     write(dir.path(), expand("<uv:lock>"), "").unwrap();
     write(dir.path(), expand("<uv:manifest>"), "").unwrap();
     assert_eq!(
-        plan_lock_hubs(dir.path()).expect("plan"),
+        plan_lock_hubs(&crate::SourceTree::changing(dir.path())).expect("plan"),
         LockHubs::default()
     );
 }

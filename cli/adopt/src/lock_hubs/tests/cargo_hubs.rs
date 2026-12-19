@@ -30,7 +30,7 @@ fn cargo_build_script_toolchain_uses_the_rules_dx_repo_name() {
     .unwrap();
     write(dir.path(), expand("<cargo:lock>"), "").unwrap();
     write(dir.path(), expand("<cargo:manifest>"), "").unwrap();
-    let hubs = plan_lock_hubs(dir.path()).expect("plan");
+    let hubs = plan_lock_hubs(&crate::SourceTree::changing(dir.path())).expect("plan");
     let text = new_text(&hubs);
     assert!(
         text.contains("build_script_toolchains = [\"@dx//rust:build_script_cc_env\"],"),

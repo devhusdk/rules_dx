@@ -37,7 +37,7 @@ fn a_wired_pnpm_lock_without_allow_builds_gets_pnpm_settings() {
 fn the_pnpm_tool_gets_an_extension_once() {
     let dir = tempdir("pnpm_tool");
     write(dir.path(), "MODULE.bazel", MODULE).unwrap();
-    let plan = plan_pnpm_tool(dir.path()).expect("plan");
+    let plan = plan_pnpm_tool(&crate::SourceTree::changing(dir.path())).expect("plan");
     let edit = plan.edit.expect("edit");
     assert!(
         !edit.new.contains("bazel_dep(name = \"aspect_rules_js\""),
@@ -51,7 +51,7 @@ fn the_pnpm_tool_gets_an_extension_once() {
     );
     write(dir.path(), "MODULE.bazel", &edit.new).unwrap();
     assert_eq!(
-        plan_pnpm_tool(dir.path()).expect("again"),
+        plan_pnpm_tool(&crate::SourceTree::changing(dir.path())).expect("again"),
         LockHubs::default()
     );
 }

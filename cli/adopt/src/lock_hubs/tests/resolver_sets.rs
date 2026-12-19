@@ -54,7 +54,7 @@ fn resolver_sets_need_a_resolver_and_the_manifest() {
         "{\n  \"__INPUT_ARTIFACTS_HASH\": 1\n}\n",
     )
     .unwrap();
-    let sets = resolver_sets(dir.path()).expect("sets");
+    let sets = resolver_sets(&crate::SourceTree::changing(dir.path())).expect("sets");
     let set = |name: &str, directory: &str, ecosystem: &str| {
         let hub = dx_families::hub(ecosystem).expect("hub");
         ResolverSet {
@@ -74,5 +74,8 @@ fn resolver_sets_need_a_resolver_and_the_manifest() {
         ]
     );
     let none = tempdir("resolver_sets_none");
-    assert_eq!(resolver_sets(none.path()).expect("sets"), []);
+    assert_eq!(
+        resolver_sets(&crate::SourceTree::changing(none.path())).expect("sets"),
+        []
+    );
 }

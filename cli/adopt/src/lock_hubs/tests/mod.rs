@@ -58,7 +58,7 @@ pub(super) fn plan(files: &[(&str, &str)]) -> LockHubs {
         let (rel, text) = (&entry.0, &entry.1);
         write(dir.path(), rel, text).unwrap();
     }
-    plan_lock_hubs(dir.path()).expect("plan")
+    plan_lock_hubs(&crate::SourceTree::changing(dir.path())).expect("plan")
 }
 
 pub(super) fn pnpm_settings(files: &[(&str, &str)]) -> Vec<String> {
@@ -74,7 +74,7 @@ pub(super) fn pnpm_settings(files: &[(&str, &str)]) -> Vec<String> {
         let (rel, text) = (&entry.0, &entry.1);
         write(dir.path(), rel, text).unwrap();
     }
-    plan_pnpm_settings(dir.path()).expect("plan")
+    plan_pnpm_settings(&crate::SourceTree::changing(dir.path())).expect("plan")
 }
 
 pub(super) fn unlocked(files: &[(&str, &str)]) -> Vec<&'static str> {

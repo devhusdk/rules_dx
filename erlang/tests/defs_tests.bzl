@@ -8,7 +8,7 @@ load("//core:failure_test.bzl", "failure_test")
 load("//core:platform_analysistest.bzl", "platform_target_test")
 load("//core:rlocation.bzl", "runfiles_path")
 load("//core/private/testing:defs.bzl", "actions_test", "expect_contains", "expect_equal")
-load("//erlang/private:defs.bzl", "ERLANG_SOURCE_GLOBS", "LOCAL_NODE_ARGS", "app_sources", "ct_run_args", "ct_suite_source", "escript_nif_message", "lcov_apps_dirs", "native_priv_files", "nif_linkopts", "nif_priv_path", "otp_launch_descriptor")
+load("//erlang/private:defs.bzl", "ERLANG_COMPATIBLE_WITH", "ERLANG_SOURCE_GLOBS", "LOCAL_NODE_ARGS", "app_sources", "ct_run_args", "ct_suite_source", "escript_nif_message", "lcov_apps_dirs", "native_priv_files", "nif_linkopts", "nif_priv_path", "otp_launch_descriptor")
 load("//erlang/private:kwargs.bzl", "erlang_app_forward_kwargs", "erlang_bytecode_kwargs", "erlang_erlc_kwargs", "erlang_kwargs", "nif_library_name", "release_priv_path")
 load("//erlang/private:providers.bzl", "BeamInfo")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic", "launch_descriptor_lines")
@@ -151,8 +151,8 @@ _macos_nif_coverage_test = platform_target_test(
 )
 
 def erlang_macos_nif_coverage_test(name, target):
-    """Asserts a test of a NIF app passes the macOS cc toolchain's llvm tools to the coverage collector."""
-    _macos_nif_coverage_test(name = name, size = "small", target_under_test = target)
+    """Asserts a test of a NIF app passes the macOS cc toolchain's llvm tools to the coverage collector, on hosts that have an Erlang exec toolchain."""
+    _macos_nif_coverage_test(name = name, size = "small", target_under_test = target, target_compatible_with = ERLANG_COMPATIBLE_WITH)
 
 def _release_layout_impl(ctx):
     env = analysistest.begin(ctx)

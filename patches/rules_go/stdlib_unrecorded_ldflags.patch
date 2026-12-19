@@ -1,4 +1,5 @@
-Upstream: none (not reported yet: the cgo packages of the standard library record the C toolchain's output directories)
+Upstream: bazel-contrib/rules_go#4862
+The cgo packages of the standard library record the C toolchain's linker flags, which name its output directories.
 --- a/go/tools/builders/filter_buildid.go
 +++ b/go/tools/builders/filter_buildid.go
 @@ -17,12 +17,20 @@

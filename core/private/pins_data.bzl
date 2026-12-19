@@ -1594,11 +1594,11 @@ ARCHIVES = {
         "version": "24fa272c7b59ad902c5c82e71aae397b63f05467",
     },
     "rules_perl": {
-        "sha256": "ee64c308f69b28668d69f165b4e4d39c445d986b7f173f782d21b166bb6d42ae",
+        "sha256": "290996e890f787ff60a3d0f830b26950b2f04a06d2a4c675ebbd24555ab68c84",
         "urls": [
-            "https://github.com/bazel-contrib/rules_perl/releases/download/2.1.0/rules_perl-2.1.0.tar.gz",
+            "https://github.com/bazel-contrib/rules_perl/releases/download/2.1.1/rules_perl-2.1.1.tar.gz",
         ],
-        "version": "2.1.0",
+        "version": "2.1.1",
     },
     "rules_powershell": {
         "sha256": "b00cdbd34bc8788ab0ada1e596305a7999df604b804cfafbeaf6a5326432a65b",

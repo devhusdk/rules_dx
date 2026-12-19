@@ -1268,9 +1268,7 @@ dx_pins.archive(
         "test",
     ],
     patches = [
-        "//patches/rules_perl:manifest_only_runfiles.patch",
         "//patches/rules_perl:toolchain_type_alias.patch",
-        "//patches/rules_perl:repo_contents_cache.patch",
     ],
     pins = "//perl:pins.json",
     starlark = "BUILD.bazel",

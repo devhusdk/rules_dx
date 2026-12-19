@@ -10,6 +10,9 @@ use std::process::ExitCode;
 
 fn mode() -> Option<String> {
     let me = env::current_exe().ok()?;
+    if me.with_extension("exit").is_file() {
+        return Some("sidecar".to_owned());
+    }
     Some(me.file_stem()?.to_string_lossy().into_owned())
 }
 

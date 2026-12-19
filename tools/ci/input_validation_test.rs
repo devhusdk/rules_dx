@@ -452,6 +452,41 @@ mod tests {
     }
 
     #[test]
+    fn binary_names_what_stops_each_mode() {
+        let scratch = dx_test_scratch::tempdir("input-validation-stopped");
+        let dir = scratch.path().to_str().unwrap();
+        for (args, (key, value), says) in [
+            (
+                &["deployables"][..],
+                ("DX_DEPLOYABLES", "[]"),
+                "DX_DEPLOYABLES is an empty array",
+            ),
+            (
+                &["aggregate"],
+                ("DX_JOBS", "absent.json"),
+                "cannot read the jobs of this run from DX_JOBS=absent.json",
+            ),
+            (&[], ("GITHUB_OUTPUT", ""), "GITHUB_OUTPUT is unset"),
+            (&[], ("GITHUB_OUTPUT", dir), "cannot write"),
+        ] {
+            let mut command = Command::new(binary());
+            for name in INPUTS {
+                let _unused = command.env_remove(name);
+            }
+            let done = command
+                .args(args)
+                .current_dir(scratch.path())
+                .env(key, value)
+                .run_output()
+                .expect("run input_validation_bin");
+            dx_testing::assert_exit_code(&done, 1);
+            let stderr = String::from_utf8_lossy(&done.stderr);
+            assert!(stderr.starts_with("dx-ci: "), "{stderr}");
+            assert!(stderr.contains(says), "{says}: {stderr}");
+        }
+    }
+
+    #[test]
     fn every_input_has_a_rejected_case() {
         let rejected: Vec<&str> = CASES
             .iter()
@@ -714,6 +749,24 @@ mod tests {
             (r#"["//pkg"]"#, "not a Bazel label"),
             (r#"["//pkg:a b"]"#, "not a Bazel label"),
             (r#"["//pkg:a","//pkg:a"]"#, "twice"),
+            ("null", "a JSON null"),
+            ("true", "a JSON boolean"),
+            ("[false]", "holds a JSON boolean"),
+            ("[[1]]", "holds a JSON array"),
+            ("[", "unexpected end of input"),
+            ("[] 1", "extra data"),
+            ("nil", "unexpected value"),
+            ("[-]", "invalid number"),
+            (r#"{"a" 1}"#, "expected ':'"),
+            (r#"{"a":1 2}"#, "expected ',' or '}'"),
+            (r#"["a"#, "unterminated string"),
+            (r#"["\"#, "unterminated string"),
+            (r#"["\x"]"#, "invalid escape"),
+            (r#"["\u12"]"#, "invalid unicode escape"),
+            (
+                r#"["\b\f\n\r\t\"\/\u00e9\ud800"]"#,
+                "holds '\u{8}\u{c}\n\r\t\"/\u{e9}\u{fffd}'",
+            ),
         ] {
             let error = validate_deployables(text).unwrap_err();
             assert!(error.contains(says), "{text}: {error}");
@@ -877,6 +930,17 @@ mod tests {
 
     const NEEDS_CANCELLED_CHECKS: &str = r#"{"validate":{"result":"success","outputs":{"platforms":"[\"linux_x86_64\",\"macos_arm64\"]"}},"checks":{"result":"cancelled","outputs":{}},"security-audit":{"result":"success","outputs":{}}}"#;
 
+    #[test]
+    fn fuzz_time_is_a_duration_above_zero() {
+        use input_validation::validate_fuzz_time;
+        for text in ["", "90", "90s", "5m", "1h"] {
+            validate_fuzz_time(text).unwrap_or_else(|error| panic!("{text}: {error}"));
+        }
+        for text in ["0s", "s", "1d", "-1s", "1234567s"] {
+            assert!(validate_fuzz_time(text).is_err(), "{text} is accepted");
+        }
+    }
+
     const PLATFORMS: &str = r#"["linux_x86_64","macos_arm64"]"#;
 
     fn job_record(id: u64, name: &str, conclusion: &str, started: bool) -> String {
@@ -949,6 +1013,25 @@ mod tests {
                     "dx / checks (macos_arm64) ended {conclusion} after it started"
                 )]
             );
+        }
+    }
+
+    #[test]
+    fn a_host_that_failed_before_it_started_fails_a_default_branch_push() {
+        let jobs = jobs_of_run("failure", false);
+        let errors = aggregate(&run_with(&jobs, NEEDS_CANCELLED_CHECKS, true)).unwrap_err();
+        assert_eq!(errors, ["dx / checks (macos_arm64) ended failure"]);
+    }
+
+    #[test]
+    fn needs_must_map_each_job_to_its_result() {
+        let jobs = jobs_of_run("success", true);
+        for (needs, says) in [
+            ("[]", "DX_NEEDS is a JSON array, not an object"),
+            (r#"{"checks":1}"#, "checks ended missing"),
+        ] {
+            let errors = aggregate(&run_with(&jobs, needs, true)).unwrap_err();
+            assert_eq!(errors, [says]);
         }
     }
 

@@ -112,8 +112,15 @@ pub fn stub_tool(dir: &Path, name: &str) -> PathBuf {
 #[track_caller]
 #[inline]
 pub fn sidecar_tool(dir: &Path, stdout: &str, stderr: &str, exit: i32) -> PathBuf {
+    sidecar_named(dir, "sidecar", stdout, stderr, exit)
+}
+
+#[must_use]
+#[track_caller]
+#[inline]
+pub fn sidecar_named(dir: &Path, name: &str, stdout: &str, stderr: &str, exit: i32) -> PathBuf {
     fs::create_dir_all(dir).unwrap_or_else(|error| panic!("mkdir {}: {error}", dir.display()));
-    let tool = stub_tool(dir, "sidecar");
+    let tool = stub_tool(dir, name);
     write(&tool.with_extension("stdout"), stdout);
     write(&tool.with_extension("stderr"), stderr);
     write(&tool.with_extension("exit"), exit.to_string());

@@ -58,13 +58,19 @@ rust_test(
     srcs = ["tests/fill_pins_test.rs"],
     crate_name = "fill_pins_test",
     crate_root = "tests/fill_pins_test.rs",
-    data = ["//.github:workflows"],
+    data = [
+        ":fill_pins_bin",
+        "//.github:workflows",
+        "//tools/testing/stub_tool",
+    ],
     env = {
+        "DX_FILL_PINS_BIN": "$(rlocationpath :fill_pins_bin)",
         "DX_RUNTIMES_BUILT_ON": " ".join(["{}={}".format(
             host.removeprefix(":"),
             ",".join(platforms),
         ) for host, platforms in _RUNTIMES_BUILT_ON.items()]),
         "DX_RUNTIMES_LAYOUT": " ".join(PREBUILT_RUNTIMES_PLATFORMS),
+        "DX_STUB_TOOL": "$(rlocationpath //tools/testing/stub_tool)",
     },
     deps = [
         ":fill_pins",

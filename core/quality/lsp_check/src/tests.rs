@@ -245,3 +245,44 @@ kotlin.UninitializedPropertyAccessException: lateinit\n";
         Vec::<String>::new()
     );
 }
+
+fn run_with_fake_server(text: &str) -> i32 {
+    let (_scratch, file) = temp_file("process", text);
+    let server = dx_testing::env_file("DX_FAKE_LSP_SERVER");
+    entry::run_process(&[
+        "--language-id".to_owned(),
+        "pkl".to_owned(),
+        "--quiet-ms".to_owned(),
+        "50".to_owned(),
+        "--timeout-ms".to_owned(),
+        "20000".to_owned(),
+        "--".to_owned(),
+        server.display().to_string(),
+        "--".to_owned(),
+        file.display().to_string(),
+    ])
+}
+
+#[test]
+fn the_process_exit_code_says_whether_the_server_found_problems() {
+    assert_eq!(run_with_fake_server("x = 1\n"), 0i32);
+    assert_eq!(run_with_fake_server("x = bad\n"), 1i32);
+}
+
+#[test]
+fn a_bad_command_line_or_server_exits_two() {
+    let absent = dx_test_scratch::tempdir("lsp_check_absent")
+        .path()
+        .join("absent");
+    for args in [
+        vec!["--language-id"],
+        vec!["--quiet-ms", "soon", "--", "server", "--"],
+        vec!["--timeout-ms", "later", "--", "server", "--"],
+        vec!["--", "server"],
+        vec!["--", "--"],
+        vec!["--", absent.to_str().unwrap(), "--"],
+    ] {
+        let owned: Vec<String> = args.iter().map(|arg| (*arg).to_owned()).collect();
+        assert_eq!(entry::run_process(&owned), 2i32, "{args:?}");
+    }
+}

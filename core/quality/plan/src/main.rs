@@ -4,7 +4,6 @@ use quality_runner::split;
 use std::env;
 use std::process;
 
-// LCOV_EXCL_START - reason: thin shim, issue: 15841
 fn main() {
     let args: Vec<String> = env::args_os()
         .skip(1)
@@ -16,4 +15,3 @@ fn main() {
         &args,
     ));
 }
-// LCOV_EXCL_STOP - reason: end thin shim, issue: 15841

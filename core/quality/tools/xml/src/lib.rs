@@ -354,11 +354,12 @@ pub fn run_cli(
     0
 }
 
-// LCOV_EXCL_START - reason: process shim, issue: 2321
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {
-    use std::io::Write as _;
-    let mut out = std::io::stdout().lock();
+    run_writing(args, &mut std::io::stdout().lock())
+}
+
+fn run_writing(args: &[String], out: &mut dyn std::io::Write) -> i32 {
     let mut failed = false;
     let code = run_cli(
         args,
@@ -371,8 +372,6 @@ pub fn run_process(args: &[String]) -> i32 {
     }
     code
 }
-
-// LCOV_EXCL_STOP - reason: end process shim, issue: 2321
 
 fn decode(bytes: &[u8]) -> Result<Cow<'_, str>, String> {
     if let Some(rest) = bytes.strip_prefix(b"\xEF\xBB\xBF") {
@@ -700,5 +699,30 @@ mod tests {
             assert_eq!(status, 2, "{case:?}");
             assert_eq!(stderr.len(), 1, "{stderr:?}");
         }
+    }
+
+    struct Closed;
+
+    impl std::io::Write for Closed {
+        fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+            Err(std::io::ErrorKind::BrokenPipe.into())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Err(std::io::ErrorKind::BrokenPipe.into())
+        }
+    }
+
+    #[test]
+    fn findings_go_to_the_writer_and_a_failed_write_exits_two() {
+        let dir = dx_test_scratch::tempdir("quality-xml-");
+        let bad = dir.path().join("bad.xml");
+        std::fs::write(&bad, "<a>").expect("source");
+        let args = vec![bad.display().to_string()];
+        let mut printed = Vec::new();
+        assert_eq!(run_writing(&args, &mut printed), 0);
+        let finding: XmlFinding = serde_json::from_slice(&printed).expect("one finding as json");
+        assert_eq!(finding.path, args[0]);
+        assert_eq!(run_writing(&args, &mut Closed), 2);
     }
 }

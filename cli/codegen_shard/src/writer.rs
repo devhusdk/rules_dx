@@ -43,7 +43,6 @@ pub fn utf8_args(args: &[OsString]) -> Result<Vec<String>, WriterError> {
         .collect()
 }
 
-// LCOV_EXCL_START - reason: process shim, issue: 9370
 #[inline]
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {
@@ -64,15 +63,16 @@ pub fn run_os_process(args: &[OsString]) -> i32 {
         }
     }
 }
-// LCOV_EXCL_STOP - reason: end process shim, issue: 9370
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::decode_validated;
     use dx_shard_writer::run;
+    use dx_testing::{CommandExt as _, assert_exit_code};
     use std::fs;
     use std::path::PathBuf;
+    use std::process::{Command, Output};
 
     fn args(values: &[&str]) -> Vec<String> {
         values.iter().map(|value| (*value).to_owned()).collect()
@@ -219,5 +219,46 @@ mod tests {
             matches!(&error, WriterError::Io(detail) if detail.starts_with(&named)),
             "want an io error naming the directory, got {error:?}"
         );
+    }
+
+    fn run_binary(argv: &[OsString]) -> Output {
+        Command::new(dx_testing::env_file("DX_CODEGEN_SHARD_WRITER"))
+            .args(argv)
+            .run_output()
+            .expect("run codegen_shard_writer")
+    }
+
+    #[cfg(unix)]
+    fn not_utf8() -> OsString {
+        use std::os::unix::ffi::OsStringExt as _;
+        OsString::from_vec(vec![0xff, 0xfe])
+    }
+
+    #[cfg(windows)]
+    fn not_utf8() -> OsString {
+        use std::os::windows::ffi::OsStringExt as _;
+        OsString::from_wide(&[0xD800])
+    }
+
+    #[test]
+    fn the_binary_writes_the_shard_it_is_given() {
+        let dir = dx_test_scratch::tempdir("dx-codegen-shard-");
+        let argv: Vec<OsString> = minimal(&dir, &[]).into_iter().map(OsString::from).collect();
+        let output = run_binary(&argv);
+        assert_exit_code(&output, 0);
+        assert_eq!(written(&dir).producer, "//gen:alpha");
+    }
+
+    #[test]
+    fn the_binary_exits_with_the_usage_code_on_bad_arguments() {
+        for (argv, wanted) in [
+            (vec![OsString::from("--bogus")], "unknown argument"),
+            (vec![not_utf8()], "is not valid UTF-8"),
+        ] {
+            let output = run_binary(&argv);
+            assert_exit_code(&output, 2);
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            assert!(stderr.contains(wanted), "{stderr}");
+        }
     }
 }

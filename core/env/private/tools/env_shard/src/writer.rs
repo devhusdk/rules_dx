@@ -26,20 +26,20 @@ impl ShardKind for EnvKind {
     }
 }
 
-// LCOV_EXCL_START - reason: process shim, issue: 9370
 #[must_use]
 #[inline]
 pub fn run_process(args: &[String]) -> i32 {
     dx_shard_writer::run_process::<EnvKind>(args)
 }
-// LCOV_EXCL_STOP - reason: end process shim, issue: 9370
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::decode_validated;
     use dx_shard_writer::{WriterError, run};
+    use dx_testing::{CommandExt as _, assert_exit_code};
     use std::fs;
+    use std::process::{Command, Output};
 
     fn args(values: &[&str]) -> Vec<String> {
         values.iter().map(|value| (*value).to_owned()).collect()
@@ -134,5 +134,28 @@ mod tests {
             error,
             WriterError::Codec("duplicate key for //core/env:alpha \"TOKEN\"".to_owned())
         );
+    }
+
+    fn run_binary(argv: &[String]) -> Output {
+        Command::new(dx_testing::env_file("DX_ENV_SHARD_WRITER"))
+            .args(argv)
+            .run_output()
+            .expect("run env_shard_writer")
+    }
+
+    #[test]
+    fn the_binary_writes_the_shard_it_is_given() {
+        let dir = dx_test_scratch::tempdir("dx-env-shard-");
+        let output = run_binary(&minimal(&dir, &[]));
+        assert_exit_code(&output, 0);
+        assert_eq!(written(&dir).producer, "//core/env:alpha");
+    }
+
+    #[test]
+    fn the_binary_exits_with_the_usage_code_on_a_bad_argument() {
+        let output = run_binary(&args(&["--bogus"]));
+        assert_exit_code(&output, 2);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.contains("unknown argument"), "{stderr}");
     }
 }

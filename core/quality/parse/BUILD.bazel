@@ -1,6 +1,7 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality/exec:crate_allowlist_tests.bzl", "QUALITY_PLAN_CRATES", "crate_allowlist_test")
 load("//rust:defs.bzl", "rust_binary")
+load("//tools/testing:binary_exit_test.bzl", "binary_exit_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 rust_binary(
@@ -13,6 +14,16 @@ rust_binary(
         "//core/quality/runner:quality_runner_lib",
         "//core/quality/worker:quality_worker",
     ],
+)
+
+binary_exit_test(
+    name = "quality_parse_exit_test",
+    args = [
+        "--bogus",
+    ],
+    binary = ":quality_parse",
+    exit_code = 1,
+    output = "quality_parse: unknown argument --bogus",
 )
 
 crate_allowlist_test(

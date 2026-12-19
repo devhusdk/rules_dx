@@ -8,7 +8,6 @@ use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-// LCOV_EXCL_START - reason: thin shim, issue: 1055
 #[derive(Parser)]
 #[command(disable_help_flag = true)]
 struct Cli {
@@ -46,7 +45,6 @@ pub fn run_cli(args: &[String]) -> i32 {
         }
     }
 }
-// LCOV_EXCL_STOP - reason: end thin shim, issue: 1055
 
 #[inline]
 pub fn run_request(
@@ -123,6 +121,40 @@ mod tests {
         assert!(scratch.is_empty(), "{scratch:?}");
         assert!(!root.join("out.pb.plan.json").exists());
         assert!(!root.join("out.pb.capture.json").exists());
+    }
+
+    #[test]
+    fn cli_runs_a_request_and_reports_a_missing_one() {
+        let dir = dx_test_scratch::tempdir("live-cli");
+        let root = dir.path();
+        let source = root.join("a.rs");
+        fs::write(&source, "fn main() {}\n").unwrap();
+        let log = root.join("rustc.log");
+        fs::write(&log, "").unwrap();
+        fs::create_dir_all(root.join("scratch")).unwrap();
+        let request = root.join("request.json");
+        let doc = json!({
+            "schema_version": 1i32,
+            "producer": "//pkg:src",
+            "capability": "typecheck",
+            "scratch_parent": root.join("scratch").to_str().unwrap(),
+            "stages": [{"tool": "rustc", "classes": ["rust"], "sources": ["a.rs"]}],
+            "sources": [{"workspace": "a.rs", "exec": source.to_str().unwrap()}],
+            "tools": {"rustc": {"binary": null, "files": [], "env": [], "upstream": [log.to_str().unwrap()]}},
+        });
+        fs::write(&request, serde_json::to_vec(&doc).unwrap()).unwrap();
+        let output = dir.path().join("out.pb");
+        let run = |path: &Path| {
+            run_cli(&owned(&[
+                "--request",
+                path.to_str().unwrap(),
+                "--output",
+                output.to_str().unwrap(),
+            ]))
+        };
+        assert_eq!(run(&request), 0i32);
+        assert!(output.is_file());
+        assert_eq!(run(&dir.path().join("absent.json")), 1i32);
     }
 
     #[test]

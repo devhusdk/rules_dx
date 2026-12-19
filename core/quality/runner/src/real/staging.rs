@@ -36,6 +36,8 @@ pub(super) const BASE_TOOLS: &[&str] = &[
 
 const SHFMT_CONFIG_REL: &str = ".editorconfig";
 
+const SHFMT_EDITORCONFIG: &[u8] = b"root = true\n\n[*]\nsimplify = true\n";
+
 const FANTOMAS_CONFIG_REL: &str = ".editorconfig";
 
 const FANTOMAS_EDITORCONFIG: &[u8] = b"root = true\n\n[*.{fs,fsi,fsx}]\nend_of_line = lf\n";
@@ -368,7 +370,7 @@ pub(super) fn written_config(
 }
 
 fn shfmt_editorconfig(bound: Option<&[u8]>) -> Vec<u8> {
-    let mut out = b"root = true\n".to_vec();
+    let mut out = SHFMT_EDITORCONFIG.to_vec();
     out.extend_from_slice(bound.unwrap_or_default());
     out
 }

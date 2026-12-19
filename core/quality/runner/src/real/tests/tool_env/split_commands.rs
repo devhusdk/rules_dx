@@ -295,9 +295,9 @@ fn a_root_editorconfig_is_planned_for_the_check_and_the_fix() {
         (
             "shfmt",
             Some(bound.clone()),
-            "root = true\n[*]\nindent_size = 2\n",
+            "root = true\n\n[*]\nsimplify = true\n[*]\nindent_size = 2\n",
         ),
-        ("shfmt", None, "root = true\n"),
+        ("shfmt", None, "root = true\n\n[*]\nsimplify = true\n"),
     ] {
         let case = all_cases()
             .find(|case| case.tool_id == tool_id)

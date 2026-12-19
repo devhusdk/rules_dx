@@ -8,6 +8,8 @@ use core::sync::atomic::AtomicUsize;
 use core::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use core::time::Duration;
 #[cfg(unix)]
+use dx_test_scratch::KillOnDrop;
+#[cfg(unix)]
 use dx_testing::wait_armed;
 #[cfg(unix)]
 use std::fs;
@@ -16,30 +18,19 @@ use std::os::unix::process::CommandExt as _;
 #[cfg(unix)]
 use std::path::{Path, PathBuf};
 #[cfg(unix)]
-use std::process::{Child, Command};
+use std::process::Command;
 use std::sync::Mutex;
 use std::time::SystemTime;
 
 #[cfg(unix)]
-struct Probe(Child);
-
-#[cfg(unix)]
-impl Drop for Probe {
-    fn drop(&mut self) {
-        drop(self.0.kill());
-        drop(self.0.wait());
-    }
-}
-
-#[cfg(unix)]
-fn counting_probe(scratch: &Path) -> (Probe, PathBuf) {
+fn counting_probe(scratch: &Path) -> (KillOnDrop, PathBuf) {
     let log = scratch.join("owned.sigint");
     let mut command = Command::new(dx_testing::process_probe());
     let _: &mut Command = command
         .arg(format!("--count-sigint={}", log.display()))
         .arg("--sleep-ms=30000")
         .process_group(0);
-    let child = Probe(command.spawn().expect("probe starts"));
+    let child = KillOnDrop::new(command.spawn().expect("probe starts"));
     wait_armed(&log);
     (child, log)
 }
@@ -58,9 +49,9 @@ fn sigints(log: &Path, expected: usize) -> usize {
 }
 
 #[cfg(unix)]
-fn assert_survived(probe: &mut Probe) {
+fn assert_survived(probe: &mut KillOnDrop) {
     assert_eq!(
-        probe.0.try_wait().expect("probe status"),
+        probe.try_wait().expect("probe status"),
         None,
         "the probe died from a forwarded SIGINT"
     );
@@ -72,7 +63,7 @@ fn owned_child_gets_every_forwarded_sigint() {
     let _fork = dx_testing::forking();
     let scratch = dx_test_scratch::tempdir("dx-forward-owned");
     let (mut child, log) = counting_probe(scratch.path());
-    let target = -child.0.id().cast_signed();
+    let target = -child.id().cast_signed();
     backend::send(target, 2);
     assert_eq!(sigints(&log, 1), 1);
     backend::send(target, 2);
@@ -95,11 +86,11 @@ fn a_stop_reaches_only_the_runs_still_registered() {
     let (mut first_probe, first_log) = counting_probe(scratch.path());
     let other = dx_test_scratch::tempdir("dx-forward-table-b");
     let (second_probe, _) = counting_probe(other.path());
-    let first = Forwarding::register_in(&TABLE, -first_probe.0.id().cast_signed());
-    let mut second = Forwarding::register_in(&TABLE, -second_probe.0.id().cast_signed());
+    let first = Forwarding::register_in(&TABLE, -first_probe.id().cast_signed());
+    let mut second = Forwarding::register_in(&TABLE, -second_probe.id().cast_signed());
     second.clear();
     forward_from(&TABLE, 2, ignore, send);
-    assert_eq!(*SENT.lock().unwrap(), [-first_probe.0.id().cast_signed()]);
+    assert_eq!(*SENT.lock().unwrap(), [-first_probe.id().cast_signed()]);
     assert_eq!(sigints(&first_log, 1), 1);
     assert!(first.claimed());
     assert!(!second.claimed());

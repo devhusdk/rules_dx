@@ -1,10 +1,11 @@
 #[cfg(test)]
 mod tests {
     use core::time::Duration;
+    use dx_test_scratch::KillOnDrop;
     use std::io::{BufRead as _, BufReader};
     use std::net::TcpStream;
     use std::path::{Path, PathBuf};
-    use std::process::{Child, Command, Stdio};
+    use std::process::{Command, Stdio};
     use std::sync::mpsc::channel;
 
     use dx_site_browser::{Browser, wait_for};
@@ -16,7 +17,7 @@ mod tests {
     const SERVE: &str = "DX_WEB_SERVE";
 
     struct Server {
-        child: Child,
+        _child: KillOnDrop,
         port: u16,
     }
 
@@ -43,18 +44,14 @@ mod tests {
                 .expect("server ready");
             let _bytes = outcome.expect("read the ready line");
             let port = ready_port(&line);
-            Self { child, port }
+            Self {
+                _child: KillOnDrop::new(child),
+                port,
+            }
         }
 
         fn url(&self, path: &str) -> String {
             format!("http://127.0.0.1:{}{path}", self.port)
-        }
-    }
-
-    impl Drop for Server {
-        fn drop(&mut self) {
-            drop(self.child.kill());
-            drop(self.child.wait());
         }
     }
 

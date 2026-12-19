@@ -1,12 +1,13 @@
 #[cfg(test)]
 mod tests {
     use core::time::Duration;
+    use dx_test_scratch::KillOnDrop;
     use dx_testing::CommandExt as _;
     use std::env;
     use std::fs;
     use std::io::{BufRead as _, BufReader, Read as _, Write as _};
     use std::net::{TcpListener, TcpStream};
-    use std::process::{Child, Command, Stdio};
+    use std::process::{Command, Stdio};
     use std::sync::mpsc::channel;
     use std::thread;
 
@@ -15,7 +16,7 @@ mod tests {
     const CONSUMER_SERVE: &str = "DX_WEB_CONSUMER_SERVE";
 
     struct Server {
-        child: Child,
+        child: KillOnDrop,
         port: u16,
     }
 
@@ -50,20 +51,15 @@ mod tests {
                 );
             }
             let port = ready_port(&line);
-            Self { child, port }
+            Self {
+                child: KillOnDrop::new(child),
+                port,
+            }
         }
 
         fn stop(self) {
             let mut server = self;
-            server.child.kill().expect("stop the server");
-            let _status = server.child.wait().expect("reap the server");
-        }
-    }
-
-    impl Drop for Server {
-        fn drop(&mut self) {
-            drop(self.child.kill());
-            drop(self.child.wait());
+            server.child.stop().expect("stop the server");
         }
     }
 

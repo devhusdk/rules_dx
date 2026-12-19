@@ -2,13 +2,14 @@
 mod tests {
     use std::collections::BTreeSet;
     use std::io::{BufRead as _, BufReader};
-    use std::process::{Child, Command, Stdio};
+    use std::process::{Command, Stdio};
     use std::thread::{JoinHandle, spawn};
 
+    use dx_test_scratch::KillOnDrop;
     use dx_testing::{assert_success, env_file, read_json, run, sha256_file};
 
     struct Registry {
-        child: Child,
+        child: KillOnDrop,
         host: String,
         log: Option<JoinHandle<Vec<String>>>,
     }
@@ -30,23 +31,16 @@ mod tests {
                 })
                 .expect("registry port");
             Self {
-                child,
+                child: KillOnDrop::new(child),
                 host: format!("localhost:{port}"),
                 log: Some(spawn(move || log.map_while(Result::ok).collect())),
             }
         }
 
         fn requests(mut self) -> Vec<String> {
-            self.child.kill().expect("stop the registry");
+            self.child.stop().expect("stop the registry");
             let log = self.log.take().expect("registry log");
             log.join().expect("registry log")
-        }
-    }
-
-    impl Drop for Registry {
-        fn drop(&mut self) {
-            self.child.kill().expect("stop the registry");
-            let _status = self.child.wait().expect("registry exit");
         }
     }
 

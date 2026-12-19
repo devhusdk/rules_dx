@@ -71,6 +71,7 @@ _erlang_app_forward = dx_library_forward_rule(
         required_providers = [(_ErlangAppInfo, "ErlangAppInfo")],
         upstream_providers = [[_ErlangAppInfo]],
         runtime = "besteffort",
+        instrument_srcs = True,
     ),
 )
 
@@ -81,6 +82,7 @@ _erlang_bytecode_forward = dx_library_forward_rule(
         required_providers = [],
         upstream_providers = None,
         runtime = "besteffort",
+        instrument_srcs = True,
     ),
 )
 

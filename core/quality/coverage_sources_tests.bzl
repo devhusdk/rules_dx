@@ -5,6 +5,7 @@ load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("//core:platform_key.bzl", "only_on")
 load("//core/private/testing:defs.bzl", "target_test")
 load("//elixir/private:defs.bzl", "ELIXIR_COMPATIBLE_WITH")
+load("//erlang/private:defs.bzl", "ERLANG_COMPATIBLE_WITH")
 load(":coverage_sources.bzl", "DX_COVERAGE_SOURCES_OUTPUT_GROUP", "DxCoverageSourcesInfo", "dx_coverage_sources_aspect")
 
 visibility(["//core/..."])
@@ -121,6 +122,8 @@ def coverage_sources_analysis_tests(name):
         ({}, "dep_test", "dep_test", _owned(["dep.cc"]) + _rows("test", ["helper.cc", "dep_test.cc"])),
         ({"target_compatible_with": ELIXIR_COMPATIBLE_WITH}, "elixir_app", "elixir_probe", _owned(["elixir_probe.ex"])),
         ({"target_compatible_with": ELIXIR_COMPATIBLE_WITH}, "elixir_test", "elixir_probe_test", _owned(["elixir_probe.ex"])),
+        ({"target_compatible_with": ERLANG_COMPATIBLE_WITH}, "erlang_app", "erlang_probe", _owned(["erlang_probe.erl"])),
+        ({"target_compatible_with": ERLANG_COMPATIBLE_WITH}, "erlang_bytecode", "erlang_beam_probe", _owned(["erlang_beam_probe.erl"])),
         ({}, "data", "data_test", _rows("test", ["helper.cc"])),
         (tests_on, "subject", "subject_test", _owned(split) + _rows("test", ["perl_probe.t"])),
         ({}, "vue_library", "vue_probe", _rows("test", ["VueProbe.vue"])),

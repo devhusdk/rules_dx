@@ -16,6 +16,8 @@ pub const COVERAGE_COMBINED_REPORT_FLAG: &str = "--combined_report=lcov";
 pub const COVERAGE_SOURCES_GROUP_FLAG: &str = "--output_groups=+dx_coverage_sources";
 pub const COVERAGE_ALL_TARGETS_FLAG: &str = "--build_tests_only=false";
 
+pub const TEST_TARGETS_ONLY_FLAG: &str = "--build_tests_only";
+
 pub const BENCH_FLAGS: [&str; 4] = [
     "--runs_per_test=1",
     "--local_test_jobs=1",
@@ -40,8 +42,8 @@ pub fn coverage_sources_aspect_flag() -> String {
 
 const fn workflow_defaults(verb: WorkflowVerb) -> &'static [&'static str] {
     match verb {
+        WorkflowVerb::Test => &[SKIP_INCOMPATIBLE_FLAG, TEST_TARGETS_ONLY_FLAG],
         WorkflowVerb::Build
-        | WorkflowVerb::Test
         | WorkflowVerb::Coverage
         | WorkflowVerb::Bench
         | WorkflowVerb::Fetch
@@ -193,6 +195,7 @@ mod tests {
                 "test",
                 "--config=dx_build_dev",
                 SKIP_INCOMPATIBLE_FLAG,
+                TEST_TARGETS_ONLY_FLAG,
                 "--@rules_dx//config:clippy_output_diagnostics=true",
                 "--@rules_dx//config:rustc_output_diagnostics=true",
                 "--remote_download_outputs=minimal",
@@ -641,6 +644,47 @@ mod tests {
     }
 
     #[test]
+    fn a_test_plan_builds_only_tests_unless_the_user_says_otherwise() {
+        let position = |plan: &BuildPlan, flag: &str| plan.argv.iter().rposition(|arg| arg == flag);
+        let test = plan_workflow(
+            WorkflowVerb::Test,
+            &resolved(&["//app/..."]),
+            &[],
+            None,
+            None,
+            &[],
+        )
+        .expect("plan");
+        assert!(
+            position(&test, TEST_TARGETS_ONLY_FLAG).is_some(),
+            "{test:?}"
+        );
+        let overridden = plan_workflow(
+            WorkflowVerb::Test,
+            &resolved(&["//app/..."]),
+            &strings(&["--nobuild_tests_only"]),
+            None,
+            None,
+            &[],
+        )
+        .expect("plan");
+        assert!(
+            position(&overridden, "--nobuild_tests_only")
+                > position(&overridden, TEST_TARGETS_ONLY_FLAG),
+            "{overridden:?}"
+        );
+        for verb in [WorkflowVerb::Build, WorkflowVerb::Coverage] {
+            let plan =
+                plan_workflow(verb, &resolved(&["//app/..."]), &[], None, None, &[]).expect("plan");
+            assert_eq!(
+                position(&plan, TEST_TARGETS_ONLY_FLAG),
+                None,
+                "{verb:?}: {plan:?}"
+            );
+        }
+    }
+
+    #[test]
     fn coverage_plan_refuses_build_tests_only() {
         for flag in ["--build_tests_only", "--build_tests_only=true"] {
             let err = plan_workflow(
@@ -721,6 +765,7 @@ mod tests {
                 "test",
                 "--config=dx_build_dev",
                 SKIP_INCOMPATIBLE_FLAG,
+                TEST_TARGETS_ONLY_FLAG,
                 "--config=remote",
                 "--jobs=4",
                 CLIPPY_DIAGNOSTICS_FLAG,

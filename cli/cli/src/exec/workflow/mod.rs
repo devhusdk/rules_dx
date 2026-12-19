@@ -547,7 +547,14 @@ fn resolve_scope(
             query_runner,
             &invocation.bazel_startup_options,
         ),
-        (Command::Test | Command::Coverage, Some(active)) => resolve_for_test_with_selection(
+        (Command::Test, Some(active)) => resolve_for_test_with_selection(
+            &invocation.targets,
+            workspace,
+            query_runner,
+            &invocation.bazel_startup_options,
+            active,
+        ),
+        (Command::Coverage, Some(active)) => resolve_for_test_with_selection(
             &invocation.targets,
             workspace,
             query_runner,

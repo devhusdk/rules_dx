@@ -200,10 +200,11 @@ fn run(args: Vec<String>) -> Result<(), Error> {
         capture::DEFAULT_TIMEOUT,
     )?;
     let bazel_version = runner.bazel(&["version"], &[])?;
-    let banner = match commands.first().and_then(|item| item.arguments.first()) {
-        Some(argv0) => read_banner(&banner_paths, argv0)?,
-        None => String::new(),
-    };
+    let argv0 = commands
+        .first()
+        .and_then(|item| item.arguments.first())
+        .map_or("", String::as_str);
+    let banner = read_banner(&banner_paths, argv0)?;
     let evidence = serde_json::json!({
         "sha": version.trim(),
         "bazel_version": bazel_version,
@@ -212,10 +213,7 @@ fn run(args: Vec<String>) -> Result<(), Error> {
         "commands": runner.log,
         "qualified": qualified,
     });
-    let text =
-        serde_json::to_string_pretty(&evidence).map_err(|err| Error::UnserializableDatabase {
-            reason: err.to_string(),
-        })?;
+    let text = format!("{evidence:#}");
     match output {
         Some(path) => {
             fs::write(&path, format!("{text}\n")).map_err(|err| Error::UnwritableOutput {

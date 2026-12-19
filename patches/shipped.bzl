@@ -313,7 +313,8 @@ SHIPPED = json.decode("""[
     "name": "rules_flutter",
     "patch_strip": 1,
     "patches": [
-      "rules_flutter/registered_toolchains_lazy.patch"
+      "rules_flutter/registered_toolchains_lazy.patch",
+      "rules_flutter/fetch_spokes_in_parallel.patch"
     ],
     "version": "0.4.1"
   },

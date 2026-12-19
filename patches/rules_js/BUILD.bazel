@@ -10,6 +10,7 @@ exports_files([
     "libc_select.patch",
     "manifest_only_runfiles.patch",
     "optional_platform_sources.patch",
+    "share_package_repos.patch",
     "windows_drive_self.patch",
     "windows_extract_in_repo.patch",
     "windows_shell_runfiles.patch",

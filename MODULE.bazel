@@ -2909,6 +2909,7 @@ single_version_override(
         "//patches/rules_js:coverage_report_dat.patch",
         "//patches/rules_js:coverage_source_maps.patch",
         "//patches/rules_js:coverage_runfiles_urls.patch",
+        "//patches/rules_js:share_package_repos.patch",
     ],
     version = "3.6.1",
 )

@@ -351,6 +351,7 @@ single_version_override(
         "//patches/rules_go:tool_nogo_bootstrap.patch",
         "//patches/rules_go:pure_attribute_target_scope.patch",
         "//patches/rules_go:builder_cc_copy_windows.patch",
+        "//patches/rules_go:stdlib_unrecorded_ldflags.patch",
     ],
     version = "0.66.0",
 )

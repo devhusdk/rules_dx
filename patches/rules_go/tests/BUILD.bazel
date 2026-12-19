@@ -3,6 +3,7 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_go//go:def.bzl", "go_binary")
 load("//rust:defs.bzl", "rust_test")
 load(":pure_attribute_tests.bzl", "pure_attribute_exec_tools_shared_test")
+load(":stdlib_archives.bzl", "go_stdlib_archives")
 load(":tool_binary_gomaxprocs_tests.bzl", "tool_binary_gomaxprocs_test")
 
 rust_test(
@@ -29,6 +30,20 @@ rust_test(
         "DX_DEFAULT_SDK_VERSION_PATCH": "$(rootpath //patches/rules_go:default_sdk_version.patch)",
         "DX_RULES_GO_GO_MOD": "$(rootpath @rules_go//:go.mod)",
     },
+    deps = ["//tools/testing:dx_testing"],
+)
+
+go_stdlib_archives(
+    name = "stdlib_archives",
+    testonly = True,
+)
+
+rust_test(
+    name = "stdlib_unrecorded_ldflags_test",
+    size = "small",
+    srcs = ["stdlib_unrecorded_ldflags_test.rs"],
+    data = [":stdlib_archives"],
+    env = {"DX_GO_STDLIB": "$(rootpath :stdlib_archives)"},
     deps = ["//tools/testing:dx_testing"],
 )
 
@@ -64,6 +79,7 @@ real_source_target(
     starlark_srcs = [
         "BUILD.bazel",
         "pure_attribute_tests.bzl",
+        "stdlib_archives.bzl",
         "tool_binary_gomaxprocs_tests.bzl",
     ],
     tags = ["corpus"],

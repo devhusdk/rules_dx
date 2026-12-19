@@ -305,7 +305,8 @@ SHIPPED = json.decode("""[
       "rules_dart/registered_toolchains_lazy.patch",
       "rules_dart/launcher_config_output_group.patch",
       "rules_dart/summary_analyzer_json.patch",
-      "rules_dart/vm_service_snapshot.patch"
+      "rules_dart/vm_service_snapshot.patch",
+      "rules_dart/fetch_library_dependencies_in_parallel.patch"
     ],
     "version": "0.12.0"
   },
@@ -314,7 +315,8 @@ SHIPPED = json.decode("""[
     "patch_strip": 1,
     "patches": [
       "rules_flutter/registered_toolchains_lazy.patch",
-      "rules_flutter/local_machine_toolchain.patch"
+      "rules_flutter/local_machine_toolchain.patch",
+      "rules_flutter/fetch_library_dependencies_in_parallel.patch"
     ],
     "version": "0.4.0"
   },

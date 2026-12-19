@@ -14,7 +14,7 @@ load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS", "write_native_launcher"
 load("//core:entry.bzl", "dx_infer_main", "dx_main_candidates")
 load("//core:fuzz.bzl", "dx_fuzz_runner")
 load("//core:fuzz_bench.bzl", "merge_tags", "split_test_kwargs", "with_default_size")
-load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_toolchains", "dx_native_test_coverage")
+load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_tool_env", "dx_native_coverage_toolchains", "dx_native_test_coverage")
 load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:rlocation.bzl", "runfiles_path")
 load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_forward_attrs", "dx_forward_data_attr", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_quality_sources", "dx_run_env_attrs", "dx_run_environment", "dx_test_cpu_attr", "dx_test_cpu_execution_info", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_upstream", "dx_upstream_tags", "dx_warnings_as_errors", "dx_wrap_forward_kwargs")
@@ -145,12 +145,6 @@ def launcher_descriptor(ocamlrun, bytecode):
 def _run_environment_info(ctx, upstream):
     return dx_run_environment(ctx, upstream[RunEnvironmentInfo] if RunEnvironmentInfo in upstream else None)
 
-_NATIVE_COVERAGE_ENV = ["CC_CODE_COVERAGE_SCRIPT", "DX_CC_LLVM_COV", "DX_CC_LLVM_PROFDATA", "LLVM_COV", "LLVM_PROFDATA"]
-
-def native_coverage_env(environment):
-    """Returns the native coverage tools in environment; not DX_COVERAGE_CLANG_OBJECTS, because the test executable is a launcher script."""
-    return {key: environment[key] for key in _NATIVE_COVERAGE_ENV if key in environment}
-
 def _native_coverage(ctx, upstream, exe):
     native = dx_native_test_coverage(ctx, upstream)
     metadata = native.instrumented.metadata_files.to_list()
@@ -159,7 +153,7 @@ def _native_coverage(ctx, upstream, exe):
         ctx.actions.write(objects, exe.short_path + "\n")
         metadata.append(objects)
     return struct(
-        env = native_coverage_env(native.env.environment),
+        env = dx_native_coverage_tool_env(native.env.environment),
         metadata = metadata,
     )
 

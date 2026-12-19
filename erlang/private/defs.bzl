@@ -6,7 +6,7 @@ load("//cc/private:defs.bzl", "CC_COVERAGE_TRANSITION")
 load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS", "write_native_launcher")
 load("//core:cells.bzl", "cells_compatible_with")
 load("//core:fuzz_bench.bzl", "merge_tags", "with_default_size")
-load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_toolchains", "dx_native_test_coverage")
+load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_tool_env", "dx_native_coverage_toolchains", "dx_native_test_coverage")
 load("//core:platform.bzl", "platforms_transition")
 load("//core:platform_key.bzl", "SHARED_LIBRARY_SUFFIXES", "on_windows", "target_is_windows", "windows_os_attr")
 load("//core:rlocation.bzl", "runfiles_path")
@@ -199,8 +199,7 @@ def _erlang_test_coverage(ctx, upstream):
     if dirs:
         env["COVERDATA_TO_LCOV_APPS_DIRS"] = dirs
     if native != None:
-        for key in ["CC_CODE_COVERAGE_SCRIPT", "LLVM_COV", "LLVM_PROFDATA"]:
-            env[key] = native.env.environment[key]
+        env.update(dx_native_coverage_tool_env(native.env.environment))
     return struct(
         instrumented = instrumented,
         env = dx_forwarded_run_environment(upstream, env),

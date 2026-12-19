@@ -124,3 +124,9 @@ def dx_native_test_coverage(ctx, upstream, gcov = False, llvm_cov = None, llvm_p
         env = dx_forwarded_run_environment(upstream, env),
         runfiles = tool_runfiles,
     )
+
+_TOOL_ENV = ["CC_CODE_COVERAGE_SCRIPT", "DX_CC_LLVM_COV", "DX_CC_LLVM_PROFDATA", "LLVM_COV", "LLVM_PROFDATA"]
+
+def dx_native_coverage_tool_env(environment):
+    """Returns the coverage tools in the environment of dx_native_test_coverage, for a test whose executable is a launcher; DX_COVERAGE_CLANG_OBJECTS would name that launcher as a coverage object."""
+    return {key: environment[key] for key in _TOOL_ENV if key in environment}

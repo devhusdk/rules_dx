@@ -8,7 +8,6 @@ dx_wrapper_contract_tests(
     file_classes = ["mdx"],
     known_gaps = {"test": {
         "upstream_instrumented": "False",
-        "wrapper_instrumented": "False",
     }},
     wrappers = {
         "library": "//mdx/tests/conformance:conformance",

@@ -1,7 +1,5 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-use clap::Parser;
-use core::iter;
 use quality_runner::entry::{self, RunnerError};
 use quality_runner::split;
 use std::env;
@@ -9,44 +7,26 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 // LCOV_EXCL_START - reason: thin shim, issue: 1055
-#[derive(Parser)]
-#[command(disable_help_flag = true)]
-struct Cli {
-    #[arg(long, allow_hyphen_values = true, overrides_with = "output")]
-    output: String,
-    #[arg(long, allow_hyphen_values = true, overrides_with = "request")]
-    request: String,
-    #[arg(long, allow_hyphen_values = true, overrides_with = "shard")]
-    shard: Option<String>,
-}
-
-fn parse_args(args: &[String]) -> Result<Cli, RunnerError> {
-    Cli::try_parse_from(iter::once("quality_runner").chain(args.iter().map(String::as_str)))
-        .map_err(|error| RunnerError::Args {
-            message: dx_output::parse_error(&error, args),
-        })
-}
-
 #[inline]
 #[must_use]
 pub fn run_cli(args: &[String]) -> i32 {
     dx_output::init_diagnostics(false);
-    match parse_args(args).and_then(|cli| {
-        entry::run_request(
-            &cli.request,
-            &cli.output,
-            cli.shard.as_deref(),
-            quality_spawn::spawn,
-        )
-    }) {
-        Ok(()) => 0,
-        Err(error) => {
-            tracing::error!("quality_runner: {error}");
-            1
-        }
-    }
+    quality_worker::main_with("quality_runner", run_args, args)
 }
 // LCOV_EXCL_STOP - reason: end thin shim, issue: 1055
+
+fn run_args(args: &[String]) -> Result<(), String> {
+    for invocation in entry::invocations(args, &["--output", "--shard"])? {
+        entry::run_request(
+            &invocation.request,
+            invocation.flag("--output")?,
+            invocation.flags.get("--shard").map(String::as_str),
+            quality_spawn::spawn,
+        )
+        .map_err(|error| error.to_string())?;
+    }
+    Ok(())
+}
 
 #[inline]
 pub fn run_request(
@@ -126,39 +106,18 @@ mod tests {
     }
 
     #[test]
-    fn cli_takes_request_output_and_shard() {
-        let cli =
-            parse_args(&owned(&["--request", "r.json", "--output", "o.pb"])).expect("valid flags");
-        assert_eq!(cli.request, "r.json");
-        assert_eq!(cli.output, "o.pb");
-        assert_eq!(cli.shard, None);
-        let sharded = parse_args(&owned(&[
-            "--request",
-            "r.json",
-            "--output",
-            "o.pb",
-            "--shard",
-            "py",
-        ]))
-        .expect("valid flags");
-        assert_eq!(sharded.shard.as_deref(), Some("py"));
+    fn run_args_rejects_a_malformed_param_file() {
         for argv in [
-            vec!["--producer", "x"],
-            vec!["--capability", "lint"],
-            vec!["--stage", "a;b;c"],
-            vec!["--source", "a=b"],
-            vec!["--real"],
-            vec!["--nope"],
             vec!["--request", "r.json"],
-            vec!["--output", "o.pb"],
+            vec!["--nope"],
+            vec!["--output"],
+            vec!["--json={}"],
+            vec!["--output", "o.pb", "--line=x"],
+            vec!["--output", "o.pb", "--output", "p.pb"],
+            vec!["--output", "o.pb", "--json={not json"],
         ] {
-            let Err(error) = parse_args(&owned(&argv)) else {
-                panic!("{argv:?} must fail")
-            };
-            let RunnerError::Args { message } = error else {
-                panic!("unexpected error: {error:?}")
-            };
-            assert!(!message.is_empty(), "{message}");
+            let error = run_args(&owned(&argv)).expect_err("a malformed param file fails");
+            assert!(!error.is_empty(), "{argv:?}");
         }
     }
 }

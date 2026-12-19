@@ -5,7 +5,6 @@ use crate::request::{RealRequest, RequestTool};
 use crate::{Convergence, max_rounds_for_capability};
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::cmp::Reverse;
-use core::mem;
 use quality_exec_schema::schema::{self, Capture, EXECROOT, Plan};
 use quality_result::proto::QualityResult;
 use std::env;
@@ -78,7 +77,7 @@ fn split_tool(
             })
             .collect(),
         path_tools: entry.path_tools.clone(),
-        search_paths: entry::listed_search_paths(tool_id, entry)?
+        search_paths: entry::listed_search_paths(entry)
             .into_iter()
             .map(|dir| {
                 if real::plans_search_paths(tool_id) {
@@ -167,11 +166,6 @@ fn unique(pairs: Vec<(String, String)>) -> Result<BTreeMap<String, String>, Runn
         let _unused = out.insert(workspace, exec);
     }
     Ok(out)
-}
-
-#[inline]
-pub fn plan(request_path: &str, output: &str) -> Result<(), RunnerError> {
-    plan_request(&entry::read_request(request_path)?, None, output)
 }
 
 #[inline]
@@ -267,22 +261,6 @@ fn convergence(value: schema::Convergence) -> Result<Convergence, RunnerError> {
 }
 
 #[inline]
-pub fn parse(
-    request_path: &str,
-    capture_path: &str,
-    output: &str,
-    shard: Option<&str>,
-) -> Result<(), RunnerError> {
-    parse_request(
-        &entry::read_request(request_path)?,
-        capture_path,
-        output,
-        shard,
-        None,
-    )
-}
-
-#[inline]
 pub fn parse_request(
     request: &RealRequest,
     capture_path: &str,
@@ -367,56 +345,24 @@ fn without_scratch_roots(text: &str, roots: &[String]) -> String {
     out
 }
 
-fn flag_groups(args: &[String], names: &[&str]) -> Result<Vec<BTreeMap<String, String>>, String> {
-    let mut groups = Vec::new();
-    let mut current = BTreeMap::new();
-    let mut remaining = args.iter();
-    while let Some(arg) = remaining.next() {
-        if !names.contains(&arg.as_str()) {
-            return Err(format!("unknown argument {arg}"));
-        }
-        let value = remaining
-            .next()
-            .ok_or_else(|| format!("{arg} needs a value"))?;
-        if current.contains_key(arg) {
-            groups.push(mem::take(&mut current));
-        }
-        let _unused = current.insert(arg.clone(), value.clone());
-    }
-    groups.push(current);
-    Ok(groups)
-}
-
-fn required<'flags>(
-    flags: &'flags BTreeMap<String, String>,
-    name: &str,
-) -> Result<&'flags str, String> {
-    flags
-        .get(name)
-        .map(String::as_str)
-        .ok_or_else(|| format!("missing {name}"))
-}
-
 #[inline]
 pub fn plan_args(args: &[String]) -> Result<(), String> {
-    for named in flag_groups(args, &["--request", "--output"])? {
-        plan(
-            required(&named, "--request")?,
-            required(&named, "--output")?,
-        )
-        .map_err(|error| error.to_string())?;
+    for invocation in entry::invocations(args, &["--output"])? {
+        plan_request(&invocation.request, None, invocation.flag("--output")?)
+            .map_err(|error| error.to_string())?;
     }
     Ok(())
 }
 
 #[inline]
 pub fn parse_args(args: &[String]) -> Result<(), String> {
-    for named in flag_groups(args, &["--request", "--capture", "--output", "--shard"])? {
-        parse(
-            required(&named, "--request")?,
-            required(&named, "--capture")?,
-            required(&named, "--output")?,
-            named.get("--shard").map(String::as_str),
+    for invocation in entry::invocations(args, &["--output", "--capture", "--shard"])? {
+        parse_request(
+            &invocation.request,
+            invocation.flag("--capture")?,
+            invocation.flag("--output")?,
+            invocation.flags.get("--shard").map(String::as_str),
+            None,
         )
         .map_err(|error| error.to_string())?;
     }

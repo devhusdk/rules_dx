@@ -55,6 +55,8 @@ pub enum RequestError {
     UnknownCapability { capability: String },
     #[error("tool {tool:?} may not be given {name:?} on its PATH")]
     UnknownPathTool { tool: String, name: String },
+    #[error("{role} {list:?} is not among the request's lists")]
+    UnknownList { role: String, list: String },
     #[error("unknown tool {tool:?}: want a real adapter tool")]
     UnknownTool { tool: String },
     #[error("tool entry {tool:?} is used by no stage")]
@@ -126,13 +128,13 @@ struct RequestDoc {
 pub struct RequestTool {
     pub args: Vec<String>,
     pub binary: Option<PathBuf>,
-    pub classpath_lists: Vec<PathBuf>,
+    pub classpath_lists: Vec<Listed>,
     pub config_rel: Option<String>,
-    pub dep_lists: Vec<PathBuf>,
+    pub dep_lists: Vec<Listed>,
     pub dialect: Option<String>,
     pub edition: Option<String>,
     pub env: Vec<(String, String)>,
-    pub file_lists: Vec<PathBuf>,
+    pub file_lists: Vec<Listed>,
     pub files: Vec<(String, String)>,
     pub path_tools: Vec<PathTool>,
     pub search_lists: Vec<SearchList>,
@@ -142,9 +144,17 @@ pub struct RequestTool {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SearchList {
-    pub keys: Option<PathBuf>,
-    pub list: PathBuf,
+    pub keys: Option<Listed>,
+    pub list: Listed,
 }
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Listed {
+    pub name: String,
+    pub text: String,
+}
+
+pub type Lists = BTreeMap<String, String>;
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -157,8 +167,8 @@ struct SearchListDoc {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ResolveList {
     pub extensions: Vec<String>,
-    pub list: PathBuf,
-    pub strip_roots: Option<PathBuf>,
+    pub list: Listed,
+    pub strip_roots: Option<Listed>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -288,7 +298,23 @@ fn check_path_tools(tool_id: &str, doc: &ToolDoc) -> Result<Vec<PathTool>, Reque
     Ok(path_tools)
 }
 
-fn check_resolve_lists(docs: &[ResolveListDoc]) -> Result<Vec<ResolveList>, RequestError> {
+fn listed(role: &str, name: &str, lists: &Lists) -> Result<Listed, RequestError> {
+    lists
+        .get(name)
+        .map(|text| Listed {
+            name: name.to_owned(),
+            text: text.clone(),
+        })
+        .ok_or_else(|| RequestError::UnknownList {
+            list: name.to_owned(),
+            role: role.to_owned(),
+        })
+}
+
+fn check_resolve_lists(
+    docs: &[ResolveListDoc],
+    lists: &Lists,
+) -> Result<Vec<ResolveList>, RequestError> {
     let mut out = Vec::with_capacity(docs.len());
     for doc in docs {
         if doc.list.is_empty() {
@@ -310,9 +336,13 @@ fn check_resolve_lists(docs: &[ResolveListDoc]) -> Result<Vec<ResolveList>, Requ
             });
         }
         out.push(ResolveList {
-            list: PathBuf::from(&doc.list),
+            list: listed("resolve list", &doc.list, lists)?,
             extensions: doc.extensions.clone(),
-            strip_roots: doc.strip_roots.as_ref().map(PathBuf::from),
+            strip_roots: doc
+                .strip_roots
+                .as_ref()
+                .map(|name| listed("resolve list strip roots", name, lists))
+                .transpose()?,
         });
     }
     Ok(out)
@@ -321,6 +351,7 @@ fn check_resolve_lists(docs: &[ResolveListDoc]) -> Result<Vec<ResolveList>, Requ
 fn check_search_lists(
     tool_id: &str,
     docs: &[SearchListDoc],
+    lists: &Lists,
 ) -> Result<Vec<SearchList>, RequestError> {
     let mut out = Vec::with_capacity(docs.len());
     for doc in docs {
@@ -331,8 +362,12 @@ fn check_search_lists(
             });
         }
         out.push(SearchList {
-            keys: doc.keys.as_ref().map(PathBuf::from),
-            list: PathBuf::from(&doc.list),
+            keys: doc
+                .keys
+                .as_ref()
+                .map(|name| listed("tool search keys", name, lists))
+                .transpose()?,
+            list: listed("tool search list", &doc.list, lists)?,
         });
     }
     Ok(out)
@@ -342,6 +377,7 @@ fn check_tool(
     tool_id: &str,
     doc: &ToolDoc,
     staged: &BTreeSet<String>,
+    lists: &Lists,
 ) -> Result<RequestTool, RequestError> {
     if !staged.contains(tool_id) {
         return Err(RequestError::UnreferencedTool {
@@ -398,10 +434,10 @@ fn check_tool(
     }
     let upstream = non_empty_paths("upstream diagnostics", tool_id, &doc.upstream)?;
     let search_paths = non_empty_paths("tool search path", tool_id, &doc.search_paths)?;
-    let search_lists = check_search_lists(tool_id, &doc.search_lists)?;
-    let file_lists = non_empty_paths("tool file list", tool_id, &doc.file_lists)?;
-    let dep_lists = non_empty_paths("tool dependency list", tool_id, &doc.dep_lists)?;
-    let classpath_lists = non_empty_paths("tool classpath list", tool_id, &doc.classpath_lists)?;
+    let search_lists = check_search_lists(tool_id, &doc.search_lists, lists)?;
+    let file_lists = all_listed("tool file list", &doc.file_lists, lists)?;
+    let dep_lists = all_listed("tool dependency list", &doc.dep_lists, lists)?;
+    let classpath_lists = all_listed("tool classpath list", &doc.classpath_lists, lists)?;
     let path_tools = check_path_tools(tool_id, doc)?;
     if binary.is_none() && upstream.is_empty() {
         return Err(RequestError::ToolWithoutBinary {
@@ -437,6 +473,10 @@ fn check_workspace(role: &str, path: &str) -> Result<(), RequestError> {
     Ok(())
 }
 
+fn all_listed(role: &str, names: &[String], lists: &Lists) -> Result<Vec<Listed>, RequestError> {
+    names.iter().map(|name| listed(role, name, lists)).collect()
+}
+
 fn non_empty_paths(
     role: &str,
     tool_id: &str,
@@ -456,7 +496,7 @@ fn non_empty_paths(
 }
 
 #[inline]
-pub fn parse_real_request(bytes: &[u8]) -> Result<RealRequest, RequestError> {
+pub fn parse_real_request(bytes: &[u8], lists: &Lists) -> Result<RealRequest, RequestError> {
     let doc: RequestDoc = serde_json::from_slice(bytes).map_err(|error| RequestError::Json {
         detail: error.to_string(),
     })?;
@@ -522,10 +562,13 @@ pub fn parse_real_request(bytes: &[u8]) -> Result<RealRequest, RequestError> {
     }
     let siblings = check_mappings("sibling", &doc.siblings, &mut seen, true)?;
     let resolves = check_mappings("resolve", &doc.resolves, &mut seen, true)?;
-    let resolve_lists = check_resolve_lists(&doc.resolve_lists)?;
+    let resolve_lists = check_resolve_lists(&doc.resolve_lists, lists)?;
     let mut tools = BTreeMap::new();
     for (tool_id, entry) in &doc.tools {
-        let _unused = tools.insert(tool_id.clone(), check_tool(tool_id, entry, &staged_tools)?);
+        let _unused = tools.insert(
+            tool_id.clone(),
+            check_tool(tool_id, entry, &staged_tools, lists)?,
+        );
     }
     for tool_id in &staged_tools {
         if !tools.contains_key(tool_id) {
@@ -570,7 +613,7 @@ mod tests {
             "tools": {"clippy": {"files": [], "env": [], "upstream": ["out/clippy.diag"]}},
         }))
         .expect("delegated encodes");
-        let request = parse_real_request(&bytes).expect("delegated parses");
+        let request = parse_real_request(&bytes, &Lists::new()).expect("delegated parses");
         let tool = &request.tools["clippy"];
         assert_eq!(tool.binary, None);
         assert_eq!(tool.upstream, [PathBuf::from("out/clippy.diag")]);
@@ -606,7 +649,7 @@ mod tests {
         }))
         .expect("sibling shadow encodes");
         assert_eq!(
-            parse_real_request(&bytes).expect_err("sibling shadow"),
+            parse_real_request(&bytes, &Lists::new()).expect_err("sibling shadow"),
             RequestError::ShadowedMapping {
                 role: "sibling".to_owned(),
                 path: "a.py".to_owned()
@@ -629,7 +672,8 @@ mod tests {
             serde_json::from_slice(&skeleton(stages, sources, tools)).expect("skeleton decodes");
         raw["producer"] = json!("");
         assert_eq!(
-            parse_real_request(&serde_json::to_vec(&raw).expect("encodes")).expect_err("producer"),
+            parse_real_request(&serde_json::to_vec(&raw).expect("encodes"), &Lists::new())
+                .expect_err("producer"),
             RequestError::EmptyProducer
         );
         let (cap_stages, cap_sources, cap_tools) = one_source();
@@ -638,8 +682,11 @@ mod tests {
                 .expect("skeleton decodes");
         cap_raw["capability"] = json!("frobnicate");
         assert_eq!(
-            parse_real_request(&serde_json::to_vec(&cap_raw).expect("encodes"))
-                .expect_err("capability"),
+            parse_real_request(
+                &serde_json::to_vec(&cap_raw).expect("encodes"),
+                &Lists::new()
+            )
+            .expect_err("capability"),
             RequestError::UnknownCapability {
                 capability: "frobnicate".to_owned()
             }
@@ -778,7 +825,7 @@ mod tests {
         sources: serde_json::Value,
         tools: serde_json::Value,
     ) -> Result<RealRequest, RequestError> {
-        parse_real_request(&skeleton(stages, sources, tools))
+        parse_real_request(&skeleton(stages, sources, tools), &Lists::new())
     }
 
     #[test]
@@ -790,30 +837,41 @@ mod tests {
 
         let mut doc: serde_json::Value =
             serde_json::from_slice(&skeleton(stages, sources, tools)).expect("decodes");
-        doc["resolve_lists"] =
-            json!([{"list": "out/ty-resolves.txt", "extensions": ["py", "pyi"]}]);
-        let with_lists =
-            parse_real_request(&serde_json::to_vec(&doc).expect("encodes")).expect("parses");
+        let lists: Lists = [("list-0", "a.py\tx/a.py\n"), ("list-1", "out\n")]
+            .into_iter()
+            .map(|(name, text)| (name.to_owned(), text.to_owned()))
+            .collect();
+        let listed = |name: &str| Listed {
+            name: name.to_owned(),
+            text: lists[name].clone(),
+        };
+        doc["resolve_lists"] = json!([{"list": "list-0", "extensions": ["py", "pyi"]}]);
+        let with_lists = parse_real_request(&serde_json::to_vec(&doc).expect("encodes"), &lists)
+            .expect("parses");
         assert_eq!(
             with_lists.resolve_lists,
             [ResolveList {
-                list: PathBuf::from("out/ty-resolves.txt"),
+                list: listed("list-0"),
                 extensions: vec!["py".to_owned(), "pyi".to_owned()],
                 strip_roots: None,
             }]
         );
-        doc["resolve_lists"] =
-            json!([{"list": "out/buf-resolves.txt", "strip_roots": "out/buf-roots.txt"}]);
-        let with_strip =
-            parse_real_request(&serde_json::to_vec(&doc).expect("encodes")).expect("parses");
+        doc["resolve_lists"] = json!([{"list": "list-0", "strip_roots": "list-1"}]);
+        let with_strip = parse_real_request(&serde_json::to_vec(&doc).expect("encodes"), &lists)
+            .expect("parses");
         assert_eq!(
             with_strip.resolve_lists,
             [ResolveList {
-                list: PathBuf::from("out/buf-resolves.txt"),
+                list: listed("list-0"),
                 extensions: Vec::new(),
-                strip_roots: Some(PathBuf::from("out/buf-roots.txt")),
+                strip_roots: Some(listed("list-1")),
             }]
         );
+        doc["resolve_lists"] = json!([{"list": "list-0", "strip_roots": "list-2"}]);
+        assert!(matches!(
+            parse_real_request(&serde_json::to_vec(&doc).expect("encodes"), &lists),
+            Err(RequestError::UnknownList { .. })
+        ));
         for bad in [
             json!({"list": ""}),
             json!({"list": "a.txt", "extensions": [""]}),
@@ -821,7 +879,7 @@ mod tests {
         ] {
             doc["resolve_lists"] = json!([bad]);
             assert!(matches!(
-                parse_real_request(&serde_json::to_vec(&doc).expect("encodes")),
+                parse_real_request(&serde_json::to_vec(&doc).expect("encodes"), &Lists::new()),
                 Err(RequestError::EmptyExec { .. })
             ));
         }
@@ -835,13 +893,14 @@ mod tests {
                 .expect("skeleton decodes");
         raw["schema_version"] = json!(2i32);
         assert_eq!(
-            parse_real_request(&serde_json::to_vec(&raw).expect("encodes")).expect_err("v2"),
+            parse_real_request(&serde_json::to_vec(&raw).expect("encodes"), &Lists::new())
+                .expect_err("v2"),
             RequestError::UnsupportedSchema { found: 2 }
         );
         raw["schema_version"] = json!("1");
         assert!(
             matches!(
-                parse_real_request(&serde_json::to_vec(&raw).expect("encodes")),
+                parse_real_request(&serde_json::to_vec(&raw).expect("encodes"), &Lists::new()),
                 Err(RequestError::Json { .. })
             ),
             "a string schema version must fail"
@@ -851,14 +910,17 @@ mod tests {
         with_bogus["bogus"] = json!(true);
         assert!(
             matches!(
-                parse_real_request(&serde_json::to_vec(&with_bogus).expect("encodes")),
+                parse_real_request(
+                    &serde_json::to_vec(&with_bogus).expect("encodes"),
+                    &Lists::new()
+                ),
                 Err(RequestError::Json { .. })
             ),
             "an unknown field must fail"
         );
         assert!(
             matches!(
-                parse_real_request(b"{not json"),
+                parse_real_request(b"{not json", &Lists::new()),
                 Err(RequestError::Json { .. })
             ),
             "non-JSON must fail"
@@ -961,12 +1023,12 @@ mod tests {
             }))
             .expect("encodes")
         };
-        let request = parse_real_request(&doc("postgresql")).expect("parses");
+        let request = parse_real_request(&doc("postgresql"), &Lists::new()).expect("parses");
         assert_eq!(
             request.tools["prettier"].dialect.as_deref(),
             Some("postgresql")
         );
-        let _unused1 = parse_real_request(&doc("")).unwrap_err();
+        let _unused1 = parse_real_request(&doc(""), &Lists::new()).unwrap_err();
     }
 
     #[test]
@@ -990,43 +1052,54 @@ mod tests {
             args: args.iter().map(|arg| (*arg).to_owned()).collect(),
         };
         let ok = json!([{"name": "rst2html", "binary": "bin/rst2html"}]);
-        let request = parse_real_request(&doc("vale", ok.clone())).expect("parses");
+        let request = parse_real_request(&doc("vale", ok.clone()), &Lists::new()).expect("parses");
         assert_eq!(
             request.tools["vale"].path_tools,
             [helper("rst2html", "bin/rst2html", &[])]
         );
-        let _unused1 =
-            parse_real_request(&doc("vale", json!([{"name": "ruby", "binary": "x"}]))).unwrap_err();
-        let _unused2 =
-            parse_real_request(&doc("vale", json!([{"name": "rst2html", "binary": ""}])))
-                .unwrap_err();
-        let _unused3 =
-            parse_real_request(&doc("vale", json!([ok[0].clone(), ok[0].clone()]))).unwrap_err();
-        let _unused4 = parse_real_request(&doc("chktex", ok.clone())).unwrap_err();
+        let _unused1 = parse_real_request(
+            &doc("vale", json!([{"name": "ruby", "binary": "x"}])),
+            &Lists::new(),
+        )
+        .unwrap_err();
+        let _unused2 = parse_real_request(
+            &doc("vale", json!([{"name": "rst2html", "binary": ""}])),
+            &Lists::new(),
+        )
+        .unwrap_err();
+        let _unused3 = parse_real_request(
+            &doc("vale", json!([ok[0].clone(), ok[0].clone()])),
+            &Lists::new(),
+        )
+        .unwrap_err();
+        let _unused4 = parse_real_request(&doc("chktex", ok.clone()), &Lists::new()).unwrap_err();
         let diff = json!([{"name": "diff", "binary": "bin/dx", "args": ["buf_diff"]}]);
         assert_eq!(
-            parse_real_request(&doc("buf", diff.clone()))
+            parse_real_request(&doc("buf", diff.clone()), &Lists::new())
                 .expect("parses")
                 .tools["buf"]
                 .path_tools,
             [helper("diff", "bin/dx", &["buf_diff"])]
         );
-        let _unused5 = parse_real_request(&doc("buf", ok)).unwrap_err();
-        let _unused6 = parse_real_request(&doc("vale", diff)).unwrap_err();
+        let _unused5 = parse_real_request(&doc("buf", ok), &Lists::new()).unwrap_err();
+        let _unused6 = parse_real_request(&doc("vale", diff), &Lists::new()).unwrap_err();
         let shellcheck = json!([{"name": "shellcheck", "binary": "bin/shellcheck"}]);
         assert_eq!(
-            parse_real_request(&doc("actionlint", shellcheck.clone()))
+            parse_real_request(&doc("actionlint", shellcheck.clone()), &Lists::new())
                 .expect("parses")
                 .tools["actionlint"]
                 .path_tools,
             [helper("shellcheck", "bin/shellcheck", &[])]
         );
-        let _unused7 = parse_real_request(&doc(
-            "actionlint",
-            json!([{"name": "diff", "binary": "bin/diff"}]),
-        ))
+        let _unused7 = parse_real_request(
+            &doc(
+                "actionlint",
+                json!([{"name": "diff", "binary": "bin/diff"}]),
+            ),
+            &Lists::new(),
+        )
         .unwrap_err();
-        let _unused8 = parse_real_request(&doc("vale", shellcheck)).unwrap_err();
+        let _unused8 = parse_real_request(&doc("vale", shellcheck), &Lists::new()).unwrap_err();
     }
 
     #[test]
@@ -1048,13 +1121,19 @@ mod tests {
             json!({"binary": "bin/clang_tidy", "args": ["warning", "style"], "files": [], "env": [], "upstream": []}),
         );
         assert_eq!(
-            parse_real_request(&with).expect("parses").tools["clang_tidy"].args,
+            parse_real_request(&with, &Lists::new())
+                .expect("parses")
+                .tools["clang_tidy"]
+                .args,
             ["warning", "style"]
         );
         let without =
             doc(json!({"binary": "bin/clang_tidy", "files": [], "env": [], "upstream": []}));
         assert_eq!(
-            parse_real_request(&without).expect("parses").tools["clang_tidy"].args,
+            parse_real_request(&without, &Lists::new())
+                .expect("parses")
+                .tools["clang_tidy"]
+                .args,
             Vec::<String>::new()
         );
     }
@@ -1072,7 +1151,7 @@ mod tests {
             "tools": {"ty": {"binary": "bin/ty", "files": [], "env": [], "upstream": [], "search_paths": ["wheels/click.install"]}},
         }))
         .expect("encodes");
-        let request = parse_real_request(&bytes).expect("parses");
+        let request = parse_real_request(&bytes, &Lists::new()).expect("parses");
         assert_eq!(
             request.tools["ty"].search_paths,
             [PathBuf::from("wheels/click.install")]
@@ -1094,26 +1173,48 @@ mod tests {
             }))
             .expect("encodes")
         };
-        let request = parse_real_request(&ty(json!([
-            {"list": "out/trees.txt"},
-            {"list": "out/roots.txt", "keys": "out/imports.txt"},
-        ])))
+        let lists: Lists = [
+            ("list-0", "a\n"),
+            ("list-1", "ext+\tb\n"),
+            ("list-2", "ext+\n"),
+        ]
+        .into_iter()
+        .map(|(name, text)| (name.to_owned(), text.to_owned()))
+        .collect();
+        let listed = |name: &str| Listed {
+            name: name.to_owned(),
+            text: lists[name].clone(),
+        };
+        let request = parse_real_request(
+            &ty(json!([
+                {"list": "list-0"},
+                {"list": "list-1", "keys": "list-2"},
+            ])),
+            &lists,
+        )
         .expect("parses");
         assert_eq!(
             request.tools["ty"].search_lists,
             [
                 SearchList {
                     keys: None,
-                    list: PathBuf::from("out/trees.txt"),
+                    list: listed("list-0"),
                 },
                 SearchList {
-                    keys: Some(PathBuf::from("out/imports.txt")),
-                    list: PathBuf::from("out/roots.txt"),
+                    keys: Some(listed("list-2")),
+                    list: listed("list-1"),
                 },
             ]
         );
         assert!(matches!(
-            parse_real_request(&ty(json!([{"list": "out/roots.txt", "keys": ""}]))),
+            parse_real_request(&ty(json!([{"list": "list-3"}])), &lists),
+            Err(RequestError::UnknownList { .. })
+        ));
+        assert!(matches!(
+            parse_real_request(
+                &ty(json!([{"list": "out/roots.txt", "keys": ""}])),
+                &Lists::new()
+            ),
             Err(RequestError::EmptyExec { .. })
         ));
     }
@@ -1129,7 +1230,8 @@ mod tests {
             serde_json::from_slice(&skeleton(on_stages, on_sources, on_tools)).expect("decodes");
         doc["unsafe_fixes"] = json!(true);
         let enabled =
-            parse_real_request(&serde_json::to_vec(&doc).expect("encodes")).expect("parses");
+            parse_real_request(&serde_json::to_vec(&doc).expect("encodes"), &Lists::new())
+                .expect("parses");
         assert!(enabled.unsafe_fixes);
     }
 

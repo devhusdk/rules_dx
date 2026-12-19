@@ -1,10 +1,9 @@
 use super::config_tools::argv_pairs;
 use super::fixtures::{
-    Fixture, Tool, capture, check_argv, edited, parsed, planned_from, run, scratch_path,
+    Fixture, Tool, capture, check_argv, edited, parsed, plan, planned_from, run, scratch_path,
     tool_request,
 };
 use super::tools::{BUF, TY, TY_NOTEBOOK};
-use crate::split::plan;
 use quality_exec::schema::{Convergence, EXECROOT, Plan, SCRATCH};
 use serde_json::json;
 use std::fs;
@@ -100,7 +99,7 @@ fn buf_refuses_a_config_the_full_runner_refuses_before_any_spawn() {
     });
     let output = root.join("plan.json");
     let error = plan(request.to_str().unwrap(), output.to_str().unwrap()).unwrap_err();
-    assert!(error.to_string().contains("aliases"), "{error}");
+    assert!(error.contains("aliases"), "{error}");
     assert!(!output.exists());
 }
 
@@ -259,7 +258,7 @@ fn regal_refuses_a_config_the_full_runner_refuses_before_any_spawn() {
         });
         let output = root.join("plan.json");
         let error = plan(request.to_str().unwrap(), output.to_str().unwrap()).unwrap_err();
-        assert!(error.to_string().contains(needle), "{config}: {error}");
+        assert!(error.contains(needle), "{config}: {error}");
         assert!(!output.exists());
     }
 }

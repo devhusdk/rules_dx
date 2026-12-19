@@ -245,7 +245,7 @@ _PATH_MAPPED = {"supports-path-mapping": "1"}
 _REF = "\001"
 
 def _ref(refs, f):
-    """Returns a request placeholder that _write_request swaps for the path mapped path of f."""
+    """Returns a request placeholder that _add_json swaps for the path of f."""
     refs.append(f)
     return _REF + str(len(refs) - 1) + _REF
 
@@ -256,20 +256,48 @@ def _leaf(refs, value):
     """A request value: a File becomes a placeholder for its path, anything else stays."""
     return _ref(refs, value) if type(value) == "File" else value
 
-def _write_request(ctx, output, doc, refs):
-    """Writes doc as JSON with every placeholder replaced by the path mapped path of its File, so the request names no configuration."""
-    text = json.encode(doc)
+def _list(lists, segments):
+    """Records a list the consuming action expands into its own param file and returns its name in the request."""
+    lists.append(segments)
+    return "list-" + str(len(lists) - 1)
+
+def _add_json(args, request, format_each):
+    """Adds request.doc as JSON lines with every placeholder replaced by its File's path, each line formatted by format_each when set."""
+    text = json.encode(request.doc)
     opener = json.encode(_REF)[:-1]
     closer = opener[1:] + "\""
     pieces = text.split(opener)
-    args = ctx.actions.args()
-    args.set_param_file_format("multiline")
-    args.add(pieces[0])
+    args.add_all([pieces[0]], format_each = format_each)
     for piece in pieces[1:]:
         (index, rest) = piece.split(closer, 1)
-        args.add_all([refs[int(index)]], map_each = _json_path, expand_directories = False)
-        args.add(rest)
-    ctx.actions.write(output, args, execution_requirements = _PATH_MAPPED)
+        args.add_all([request.refs[int(index)]], map_each = _json_path, expand_directories = False, format_each = format_each)
+        if rest:
+            args.add_all([rest], format_each = format_each)
+
+def _add_request(args, request):
+    """Adds the request and its lists to the consuming action's own param file, so they name paths under that action's own path mapping.
+
+    Each piece is one `--json=`, `--list=` or `--line=` argument, so an empty line keeps its place.
+    """
+    _add_json(args, request, "--json=%s")
+    for (index, segments) in enumerate(request.lists):
+        args.add("--list=list-" + str(index))
+        for segment in segments:
+            args.add_all(
+                segment.values,
+                map_each = segment.map_each,
+                format_each = "--line=" + (segment.format_each or "%s"),
+                expand_directories = False,
+                uniquify = True,
+                allow_closure = segment.allow_closure,
+            )
+
+def _write_link_request(ctx, output, request):
+    """Writes the request JSON unmapped for dx's link check, which reads it outside any action."""
+    args = ctx.actions.args()
+    args.set_param_file_format("multiline")
+    _add_json(args, request, None)
+    ctx.actions.write(output, args)
 
 def _worker_args(ctx):
     args = ctx.actions.args()
@@ -278,71 +306,73 @@ def _worker_args(ctx):
     return args
 
 def _split_actions(ctx, splits):
-    """Runs split shards as one plan, one exec per toolchain and one parse; a multi-shard batch writes under its shard names."""
+    """Runs split shards as one plan, exec and parse per toolchain; a multi-shard batch writes under its shard names.
+
+    The three actions of a toolchain share one input set and tools, so Bazel's path mapping takes
+    the same decision for each and the paths one writes are the paths the next one sees.
+    """
     capability = splits[0].shard.capability
-    names = ", ".join([split.shard.name for split in splits])
     batch = "" if len(splits) == 1 else "+".join([split.shard.name for split in splits]) + "/"
-    requests = [split.request_file for split in splits]
     plans = [ctx.actions.declare_file(batch + split.shard.prefix + "-plan.json") for split in splits]
     captures = [ctx.actions.declare_file(batch + split.shard.prefix + "-capture.json") for split in splits]
     outs = [ctx.actions.declare_file(batch + split.shard.prefix + ".pb") for split in splits]
-    plan_args = _worker_args(ctx)
-    for (index, split) in enumerate(splits):
-        plan_args.add("--request", split.request_file)
-        plan_args.add("--output", plans[index])
-    ctx.actions.run(
-        executable = ctx.executable._quality_plan,
-        inputs = depset(requests + [f for split in splits for f in split.plan_inputs], transitive = [d for split in splits for d in split.plan_depsets]),
-        outputs = plans,
-        arguments = [plan_args],
-        mnemonic = "DxQualityPlan",
-        execution_requirements = quality_execution_requirements("plan"),
-        resource_set = dx_quality_worker_resources,
-        progress_message = "Dx quality plan " + capability + " (" + names + ") %{label}",
-    )
     by_toolchain = {}
     for (index, split) in enumerate(splits):
         by_toolchain.setdefault(str(split.shard.toolchain), []).append(index)
     for indexes in by_toolchain.values():
         shards = [splits[index].shard for index in indexes]
+        names = ", ".join([shard.name for shard in shards])
+        inputs = depset(transitive = [splits[index].inputs for index in indexes])
+        tools = [tool for shard in shards for tool in shard.tools]
+        plan_args = _worker_args(ctx)
+        for index in indexes:
+            plan_args.add("--output", plans[index])
+            _add_request(plan_args, splits[index].request)
+        ctx.actions.run(
+            executable = ctx.executable._quality_plan,
+            inputs = inputs,
+            tools = tools,
+            outputs = [plans[index] for index in indexes],
+            arguments = [plan_args],
+            mnemonic = "DxQualityPlan",
+            execution_requirements = quality_execution_requirements("plan"),
+            resource_set = dx_quality_worker_resources,
+            progress_message = "Dx quality plan " + capability + " (" + names + ") %{label}",
+        )
         exec_args = _worker_args(ctx)
         for index in indexes:
             exec_args.add("--plan", plans[index])
             exec_args.add("--capture", captures[index])
         ctx.actions.run(
             executable = ctx.executable._quality_exec,
-            inputs = depset([plans[index] for index in indexes], transitive = [splits[index].exec_inputs for index in indexes]),
-            tools = [tool for shard in shards for tool in shard.tools],
+            inputs = depset([plans[index] for index in indexes], transitive = [inputs]),
+            tools = tools,
             outputs = [captures[index] for index in indexes],
             arguments = [exec_args],
             mnemonic = shards[0].mnemonic,
             execution_requirements = quality_execution_requirements("exec"),
             resource_set = dx_quality_resource_set([tier for shard in shards for tier in shard.tiers]),
-            progress_message = "Dx real quality " + capability + " (" + ", ".join([shard.name for shard in shards]) + ") %{label}",
+            progress_message = "Dx real quality " + capability + " (" + names + ") %{label}",
             toolchain = shards[0].toolchain,
         )
-    parse_args = _worker_args(ctx)
-    for (index, split) in enumerate(splits):
-        shard = split.shard
-        parse_args.add("--request", split.request_file)
-        parse_args.add("--capture", captures[index])
-        parse_args.add("--output", outs[index])
-        parse_args.add("--shard", shard.name)
-    ctx.actions.run(
-        executable = ctx.executable._quality_parse,
-        inputs = depset(requests + captures, transitive = [split.parse_inputs for split in splits]),
-        outputs = outs,
-        arguments = [parse_args],
-        mnemonic = "DxQualityParse",
-        execution_requirements = quality_execution_requirements("parse"),
-        resource_set = dx_quality_worker_resources,
-        progress_message = "Dx quality parse " + capability + " (" + names + ") %{label}",
-    )
+        parse_args = _worker_args(ctx)
+        for index in indexes:
+            parse_args.add("--output", outs[index])
+            parse_args.add("--capture", captures[index])
+            parse_args.add("--shard", splits[index].shard.name)
+            _add_request(parse_args, splits[index].request)
+        ctx.actions.run(
+            executable = ctx.executable._quality_parse,
+            inputs = depset([captures[index] for index in indexes], transitive = [inputs]),
+            tools = tools,
+            outputs = [outs[index] for index in indexes],
+            arguments = [parse_args],
+            mnemonic = "DxQualityParse",
+            execution_requirements = quality_execution_requirements("parse"),
+            resource_set = dx_quality_worker_resources,
+            progress_message = "Dx quality parse " + capability + " (" + names + ") %{label}",
+        )
     return [OutputGroupInfo(dx_results = depset([outs[index]]), **split.groups) for (index, split) in enumerate(splits)]
-
-def _parse_inputs(files, resolve_depsets):
-    """The parse reads the sources, siblings, resolves and the lists naming them, so each must be an input beside the capture."""
-    return depset(files, transitive = resolve_depsets)
 
 def _real_attrs_for(table, tools):
     """Builds one shard attr set from the attrs in the tool table."""
@@ -422,20 +452,17 @@ def real_classpath(owned, runtime = [], compile = [], extra = []):
 def _classpath_line(f):
     return "%s\t%s\t%s" % (str(f.owner) if f.owner != None else "", f.short_path, f.path)
 
-def _classpath_list(ctx, name, classpath):
-    """Writes one `role<TAB>owner<TAB>short_path<TAB>exec` line per classpath jar without flattening the depsets."""
-    out = ctx.actions.declare_file(name)
-    args = ctx.actions.args()
-    args.set_param_file_format("multiline")
-    for (role, files) in [
-        ("owned", depset(classpath.owned)),
-        ("runtime", depset(transitive = classpath.runtime)),
-        ("compile", depset(transitive = classpath.compile)),
-        ("extra", depset(transitive = classpath.extra)),
-    ]:
-        args.add_all(files, map_each = _classpath_line, format_each = role + "\t%s", expand_directories = False, uniquify = True)
-    ctx.actions.write(out, args, execution_requirements = _PATH_MAPPED)
-    return out
+def _classpath_list(lists, classpath):
+    """Lists one `role<TAB>owner<TAB>short_path<TAB>exec` line per classpath jar without flattening the depsets."""
+    return _list(lists, [
+        struct(values = files, map_each = _classpath_line, format_each = role + "\t%s", allow_closure = False)
+        for (role, files) in [
+            ("owned", depset(classpath.owned)),
+            ("runtime", depset(transitive = classpath.runtime)),
+            ("compile", depset(transitive = classpath.compile)),
+            ("extra", depset(transitive = classpath.extra)),
+        ]
+    ])
 
 def _staged_line(f):
     rel = native_config_scratch_rel(f.short_path)
@@ -457,14 +484,9 @@ def _root_line(root):
         return None
     return root
 
-def _resolve_list(ctx, name, values, map_each, allow_closure = False):
-    """Writes the lines map_each makes from a depset without flattening it."""
-    out = ctx.actions.declare_file(name)
-    args = ctx.actions.args()
-    args.set_param_file_format("multiline")
-    args.add_all(values, map_each = map_each, expand_directories = False, uniquify = True, allow_closure = allow_closure)
-    ctx.actions.write(out, args, execution_requirements = _PATH_MAPPED)
-    return out
+def _resolve_list(lists, values, map_each, allow_closure = False):
+    """Lists the lines map_each makes from a depset without flattening it."""
+    return _list(lists, [struct(values = values, map_each = map_each, format_each = None, allow_closure = allow_closure)])
 
 def _path_tool(refs, helper):
     """Returns the request entry of a (name, file) or (name, file, leading args) path tool."""
@@ -473,15 +495,9 @@ def _path_tool(refs, helper):
         entry["args"] = [_leaf(refs, arg) for arg in helper[2]]
     return entry
 
-def _staged_file_list(ctx, name, staged):
-    """Writes one `rel<TAB>exec path` line per staged file without flattening the depsets."""
-    out = ctx.actions.declare_file(name)
-    args = ctx.actions.args()
-    args.set_param_file_format("multiline")
-    for files in staged:
-        args.add_all(files, map_each = _staged_line, expand_directories = False, uniquify = True)
-    ctx.actions.write(out, args, execution_requirements = _PATH_MAPPED)
-    return out
+def _staged_file_list(lists, staged):
+    """Lists one `rel<TAB>exec path` line per staged file without flattening the depsets."""
+    return _list(lists, [struct(values = files, map_each = _staged_line, format_each = None, allow_closure = False) for files in staged])
 
 def _shard_tools(tools, shard, capability):
     """Lists wired tools for one shard and capability."""
@@ -789,8 +805,7 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
 
     ordered_paths = ordered_pipeline_paths(resolved)
     inputs = pipeline_inputs_for_paths(ordered_paths, path_to_file)
-    source_inputs = list(inputs)
-    list_files = []
+    lists = []
 
     sibling_pairs = {}
     if ("markdown_check" in stage_tools or "lychee" in stage_tools) and hasattr(ctx.rule.attr, "markdown_siblings"):
@@ -824,7 +839,6 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
     resolve_pairs = {}
     request_resolve_lists = []
     staged_inputs = []
-    resolve_depsets = []
     tool_env_entries = launch.env
     run_tools = launch.run_tools
     for tool in cfg.hook_order:
@@ -839,20 +853,12 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
                     fail(what + ": " + tool + " would stage two different files at " + ws_path + ": " + staged_as.path + " and " + f.path)
                 continue
             resolve_pairs[ws_path] = f
-        for (index, entry) in enumerate(found.resolve_lists):
-            prefix = target.label.name + "-real-" + capability + output_suffix + "-" + tool + "-resolves-" + str(index)
-            listed = _resolve_list(ctx, prefix + ".txt", entry.files, entry.map_each)
-            request_list = {"extensions": entry.extensions, "list": _ref(refs, listed)}
-            inputs.append(listed)
-            list_files.append(listed)
+        for entry in found.resolve_lists:
+            request_list = {"extensions": entry.extensions, "list": _resolve_list(lists, entry.files, entry.map_each)}
             if entry.strip_roots != None:
-                roots = _resolve_list(ctx, prefix + "-roots.txt", entry.strip_roots, _root_line)
-                request_list["strip_roots"] = _ref(refs, roots)
-                inputs.append(roots)
-                list_files.append(roots)
+                request_list["strip_roots"] = _resolve_list(lists, entry.strip_roots, _root_line)
             request_resolve_lists.append(request_list)
             staged_inputs.append(entry.files)
-            resolve_depsets.append(entry.files)
         for (ws_path, error) in found.reserved:
             if _staged([path_to_file, sibling_pairs, resolve_pairs], ws_path) != None:
                 fail(what + ": " + error)
@@ -873,11 +879,8 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
         inputs.append(f)
 
     request_tools = {}
-    search_depsets = {}
     upstream_inputs = []
-    upstream_tool_inputs = []
-    config_inputs = []
-    plan_tool_inputs = []
+    tool_file_inputs = []
     for tool in stage_tools:
         found = contexts.get(tool)
         file_lists = []
@@ -905,7 +908,6 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
             if source_rel == None:
                 fail("native_config (%s): config %s for %s escapes the scratch" % (tool, hint.config.short_path, what))
             config_rel = staged_config_rel(tool, source_rel)
-            config_inputs.append(hint.config)
             for f in sorted(hint.closure.to_list(), key = lambda f: f.short_path):
                 closure_rel = native_config_scratch_rel(f.short_path)
                 if closure_rel == None:
@@ -922,39 +924,23 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
             tool_files.extend(found.late_tool_files)
             inputs.extend(found.late_inputs)
             upstream_inputs.extend(found.upstream)
-            if len(found.upstream) > 0:
-                upstream_tool_inputs.extend([f for (_, f) in tool_files])
             if found.late_staged:
-                file_lists.append(_staged_file_list(ctx, target.label.name + "-real-" + capability + output_suffix + "-" + tool + "-staged.txt", found.late_staged))
-                inputs.append(file_lists[-1])
-                list_files.append(file_lists[-1])
+                file_lists.append(_staged_file_list(lists, found.late_staged))
                 staged_inputs.extend(found.late_staged)
-            for (index, (files, map_each)) in enumerate(found.dep_lists):
-                dep_lists.append(_resolve_list(ctx, target.label.name + "-real-" + capability + output_suffix + "-" + tool + "-deps-" + str(index) + ".txt", files, map_each))
-                inputs.append(dep_lists[-1])
-                list_files.append(dep_lists[-1])
+            for (files, map_each) in found.dep_lists:
+                dep_lists.append(_resolve_list(lists, files, map_each))
                 staged_inputs.append(files)
-            for (index, entry) in enumerate(found.search_lists):
-                prefix = target.label.name + "-real-" + capability + output_suffix + "-" + tool + "-search-" + str(index)
-                listed = _resolve_list(ctx, prefix + ".txt", entry.values, entry.map_each, allow_closure = True)
-                request_list = {"list": _ref(refs, listed)}
-                inputs.append(listed)
-                list_files.append(listed)
+            for entry in found.search_lists:
+                request_list = {"list": _resolve_list(lists, entry.values, entry.map_each, allow_closure = True)}
                 if entry.keys != None:
-                    keys = _resolve_list(ctx, prefix + "-keys.txt", entry.keys, None)
-                    request_list["keys"] = _ref(refs, keys)
-                    inputs.append(keys)
-                    list_files.append(keys)
+                    request_list["keys"] = _resolve_list(lists, entry.keys, None)
                 search_lists.append(request_list)
                 staged_inputs.append(entry.values)
-                search_depsets.setdefault(tool, []).append(entry.values)
             if found.classpath != None:
-                classpath_lists.append(_classpath_list(ctx, target.label.name + "-real-" + capability + output_suffix + "-" + tool + "-classpath.txt", found.classpath))
-                inputs.append(classpath_lists[-1])
+                classpath_lists.append(_classpath_list(lists, found.classpath))
                 inputs.extend(found.classpath.owned)
-                list_files.append(classpath_lists[-1])
                 staged_inputs.extend(found.classpath.runtime + found.classpath.compile + found.classpath.extra)
-        plan_tool_inputs.extend([f for (_, f) in tool_files])
+        tool_file_inputs.extend([f for (_, f) in tool_files])
         request_tools[tool] = real_request_tool(
             binary_path = binary_path,
             config_rel = config_rel,
@@ -962,9 +948,9 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
             dialect = options.get("dialect"),
             args = [_leaf(refs, arg) for arg in options.get("args", [])],
             files = [real_request_tool_file(rel, _ref(refs, f)) for (rel, f) in tool_files],
-            file_lists = [_ref(refs, f) for f in file_lists],
-            dep_lists = [_ref(refs, f) for f in dep_lists],
-            classpath_lists = [_ref(refs, f) for f in classpath_lists],
+            file_lists = file_lists,
+            dep_lists = dep_lists,
+            classpath_lists = classpath_lists,
             env = tool_env_entries.get(tool, []),
             upstream = [_ref(refs, f) for f in (found.upstream if found != None else [])],
             search_paths = options.get("search_paths", []),
@@ -984,8 +970,7 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
         unsafe_fixes = ctx.attr.unsafe_fixes == "true",
     )
     prefix = target.label.name + "-real-" + capability + output_suffix
-    request_file = ctx.actions.declare_file(prefix + "-request.json")
-    _write_request(ctx, request_file, doc, refs)
+    request = struct(doc = doc, refs = refs, lists = lists)
     shard = struct(
         capability = capability,
         mnemonic = "DxRealQuality" + capability.capitalize(),
@@ -997,41 +982,31 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
         tools = [ftr for (_, ftr) in run_tools],
     )
     split = all([_runs_split(cfg.tools[tool], capability) for tool in stage_tools])
-    exec_inputs = depset(inputs, transitive = staged_inputs)
-    inputs.append(request_file)
     groups = dict(skip_groups)
     if "lychee" in stage_tools and capability == "lint":
-        groups["dx_link_requests"] = depset([request_file])
-    groups["dx_inputs"] = depset(inputs, transitive = staged_inputs)
+        link_request = ctx.actions.declare_file(prefix + "-request.json")
+        _write_link_request(ctx, link_request, request)
+        groups["dx_link_requests"] = depset([link_request])
+    all_inputs = depset(tool_file_inputs + upstream_inputs, transitive = [depset(inputs, transitive = staged_inputs)])
+    groups["dx_inputs"] = all_inputs
     if split:
-        plan_sources = source_inputs if any([cfg.tools[tool].get("reads_sources", False) for tool in stage_tools]) else []
-        reads_resolves = any([cfg.tools[tool].get("reads_resolves", False) for tool in stage_tools])
-        plan_resolves = resolve_pairs.values() if reads_resolves else []
-        plan_depsets = resolve_depsets if reads_resolves else []
-        search_inputs = []
-        search_values = []
-        for tool in stage_tools:
-            if (cfg.tools[tool].get("reads_search_paths", False) or cfg.tools[tool].get("reads_staged_names", False)) and contexts.get(tool) != None:
-                search_inputs.extend(contexts[tool].early_inputs)
-                search_values.extend(search_depsets.get(tool, []))
         splits.append(struct(
             shard = shard,
-            request_file = request_file,
-            plan_inputs = list_files + config_inputs + plan_tool_inputs + plan_sources + plan_resolves + search_inputs,
-            plan_depsets = plan_depsets + search_values,
-            exec_inputs = exec_inputs,
-            parse_inputs = _parse_inputs(source_inputs + upstream_inputs + upstream_tool_inputs + plan_tool_inputs + config_inputs + list_files + sibling_pairs.values() + resolve_pairs.values() + search_inputs, resolve_depsets + search_values),
+            request = request,
+            inputs = all_inputs,
             groups = groups,
         ))
         return []
     out = ctx.actions.declare_file(shard.prefix + ".pb")
     args = ctx.actions.args()
-    args.add("--request", request_file)
+    args.use_param_file("@%s", use_always = True)
+    args.set_param_file_format("multiline")
     args.add("--output", out)
     args.add("--shard", shard_name)
+    _add_request(args, request)
     ctx.actions.run(
         executable = ctx.executable._runner,
-        inputs = depset(inputs, transitive = staged_inputs),
+        inputs = all_inputs,
         tools = shard.tools,
         outputs = [out],
         arguments = [args],

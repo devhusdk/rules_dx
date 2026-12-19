@@ -1,9 +1,8 @@
 use super::fixtures::{
-    Fixture, Tool, batched_fixture, capture, check_argv, edited, joined, parsed, planned_from, run,
-    scratch_path, tool_request, tool_staged_args,
+    Fixture, Tool, batched_fixture, capture, check_argv, edited, joined, parsed, plan,
+    planned_from, run, scratch_path, tool_request, tool_staged_args,
 };
 use super::tools::{CUE, FSHARPLINT, FSHARPLINT_CONTEXT, TAPLO};
-use crate::split::plan;
 use quality_exec::schema::{Convergence, EXECROOT, Plan, SCRATCH, SCRATCH_JSON, SCRATCH_URL};
 use serde_json::json;
 use std::fs;

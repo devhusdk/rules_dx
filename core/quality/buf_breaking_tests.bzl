@@ -4,6 +4,7 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:failure_test.bzl", "failure_test")
 load("//core/quality:families/protobuf.bzl", "real_protobuf_lint_aspect")
 load("//core/quality/testdata:config_subject.bzl", "config_attr", "config_transition")
+load("//core/quality/testdata:request_args.bzl", "quality_requests")
 
 visibility(["//core/..."])
 
@@ -38,11 +39,7 @@ def _lint_action(env):
     return runs[0] if len(runs) == 1 else None
 
 def _request(env):
-    return "".join([
-        a.content
-        for a in _actions(env)
-        if a.mnemonic == "FileWrite" and a.outputs.to_list()[0].basename.endswith("-request.json")
-    ])
+    return "".join([json.encode(request.doc) for request in quality_requests(_actions(env))])
 
 def _with_image_impl(ctx):
     env = analysistest.begin(ctx)

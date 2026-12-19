@@ -134,10 +134,10 @@ pub(super) fn assert_made(
             tree.1
         );
         if tree.0.starts_with(SCRATCH) {
-            let bound = case.config.map(|rel| format!("{SCRATCH}/{rel}"));
+            let bound = case.config.map(|rel| Path::new(SCRATCH).join(rel));
             assert_eq!(
-                Some(&tree.0),
-                bound.as_ref(),
+                Some(Path::new(&tree.0)),
+                bound.as_deref(),
                 "{label} copies only the config exec stages"
             );
         } else {

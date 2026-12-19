@@ -567,41 +567,36 @@ sign_env_test(
         name = "install_" + case + "_test",
         size = "medium",
         srcs = ["install_test.ps1"],
-        data = spec["data"],
-        env = {"DX_INSTALL_CASE": case} | spec["env"],
+        data = [
+            spec["package"],
+            "//msix/private:sign.ps1",
+            "//msix/private:signtool",
+        ],
+        env = {
+            "DX_INSTALL_CASE": case,
+            "DX_MSIX_PACKAGE": "$(rlocationpaths {})".format(spec["package"]),
+            "DX_MSIX_SIGN": "$(rlocationpath //msix/private:sign.ps1)",
+            "DX_MSIX_SIGNTOOL": "$(rlocationpaths //msix/private:signtool)",
+        },
         tags = ["audit"] + spec["tags"],
         target_compatible_with = _WINDOWS,
         deps = ["@rules_powershell//powershell/runfiles"],
     )
     for case, spec in {
         "noresource": {
-            "data": [":app_noresource"],
-            "env": {"DX_MSIX_NORESOURCE": "$(rlocationpaths :app_noresource)"},
+            "package": ":app_noresource",
             "tags": [],
         },
         "probe": {
-            "data": [":app_probe"],
-            "env": {"DX_MSIX_PROBE": "$(rlocationpaths :app_probe)"},
+            "package": ":app_probe",
             "tags": ["resources:msix_package_store:1"],
         },
         "untrusted": {
-            "data": [
-                "//msix/private:sign.ps1",
-                "//msix/private:signtool",
-                "//msix/tests/fixtures/msix_app/app",
-                "//msix/tests/fixtures/msix_app/app:app_sign",
-            ],
-            "env": {
-                "DX_MSIX_PACKAGE": "$(rlocationpaths //msix/tests/fixtures/msix_app/app)",
-                "DX_MSIX_SIGN": "$(rlocationpath //msix/private:sign.ps1)",
-                "DX_MSIX_SIGNTOOL": "$(rlocationpaths //msix/private:signtool)",
-                "DX_MSIX_X64": "$(rlocationpaths //msix/tests/fixtures/msix_app/app)",
-            },
+            "package": "//msix/tests/fixtures/msix_app/app",
             "tags": ["resources:msix_package_store:1"],
         },
         "x64": {
-            "data": ["//msix/tests/fixtures/msix_app/app"],
-            "env": {"DX_MSIX_X64": "$(rlocationpaths //msix/tests/fixtures/msix_app/app)"},
+            "package": "//msix/tests/fixtures/msix_app/app",
             "tags": ["resources:msix_package_store:1"],
         },
     }.items()

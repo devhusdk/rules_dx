@@ -23,7 +23,7 @@ fn check_later_clean_phases_never_clear_earlier_findings() {
         events,
         inner: harness.runner(),
     };
-    let inv = umbrella_invocation(&harness, &["check", "--output=json"]);
+    let inv = umbrella_invocation(&harness, &["check", "//test:corpus", "--output=json"]);
     let (code, out, err) = harness.execute_with(&inv, &runner);
     assert_eq!(code, 1i32, "{out}{err}");
     let events_2 = json_events(&out);
@@ -47,7 +47,8 @@ fn check_below_threshold_findings_keep_every_phase_clean() {
         "//test:corpus".to_owned(),
         harness.valid_result(vec![Harness::diagnostic("unused", true)], vec![]),
     ));
-    let (code, out, err) = harness.run(&["check", "--output=text", "--fail-on=error"]);
+    let (code, out, err) =
+        harness.run(&["check", "//test:corpus", "--output=text", "--fail-on=error"]);
     assert_eq!(code, 0i32, "{out}{err}");
     assert!(!err.contains("dx: phases"), "{err}");
     assert_eq!(
@@ -73,7 +74,7 @@ fn check_stops_on_a_rejected_scope_before_any_later_phase() {
 fn check_reports_a_generate_exit_without_changes_as_a_tool_failure() {
     let mut harness = Harness::umbrella_clean("umbrella-generate-tool-failure");
     harness.generate_code = Some(1i32);
-    let (code, out, err) = harness.run(&["check", "--output=text"]);
+    let (code, out, err) = harness.run(&["check", "//test:corpus", "--output=text"]);
     assert_eq!(code, 1i32, "{out}{err}");
     assert!(
         err.contains("generate failed") && !err.contains("generate findings"),
@@ -91,7 +92,7 @@ fn check_reports_a_generate_exit_with_changes_but_no_patch_as_a_tool_failure() {
         &intended_modify("src/BUILD.bazel", b"old\n", b"new\n"),
         "",
     ));
-    let (code, out, err) = harness.run(&["check", "--output=text"]);
+    let (code, out, err) = harness.run(&["check", "//test:corpus", "--output=text"]);
     assert_eq!(code, 1i32, "{out}{err}");
     assert!(
         err.contains("generate failed") && !err.contains("generate findings"),
@@ -110,7 +111,7 @@ fn check_reports_generate_drift_first_and_runs_every_phase() {
         &intended_modify("src/BUILD.bazel", b"old\n", b"new\n"),
         "",
     ));
-    let (code, out, err) = harness.run(&["check", "--output=json"]);
+    let (code, out, err) = harness.run(&["check", "//test:corpus", "--output=json"]);
     assert_eq!(code, 1i32, "{out}{err}");
     let events = json_events(&out);
     let finished: Vec<(String, i64)> = events_of_kind(&events, "phase_finished")

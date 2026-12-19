@@ -77,8 +77,8 @@ Read [Scope defaults](scope-defaults.md) for details.
 - The run stops when the scope is bad, `generate` fails, Bazel cannot run, or you cancel.
 - With `--apply`, the run also stops when a phase fails to compile. The remaining phases are skipped.
 - With `--apply`, dx runs `generate` again after `typecheck` when a phase wrote a file.
-- A check of `//...` ends with a `test` phase that runs every test. A check of a narrower scope has no `test` phase. `--apply` skips it.
-- With `--coverage`, a `coverage` phase runs every test that takes coverage once, under coverage. The `test` phase runs only the tests tagged `no-coverage`, `dx-no-coverage-collector`, `manual` or `resources:nested_bazel:1`. No test runs in both phases.
+- A check of `//...`, named or by default, ends with a `test` phase that runs every test. A check of a narrower scope has no `test` phase. `--apply` skips it.
+- With `--coverage`, a `coverage` phase runs every test that takes coverage once, under coverage. The `test` phase runs only the tests tagged `no-coverage`, `dx-no-coverage-collector`, `manual` or `resources:nested_bazel:1`, and builds only what they need. The `coverage` phase builds every other target. No test runs in both phases.
 - Bazel throws away its analysis cache, the configured targets it keeps between commands, when coverage turns on. The `coverage` phase passes `--allow_analysis_cache_discard`, so this switch does not fail the phase when you pass `--allow_analysis_cache_discard=false`. Any other changed option still fails it with `bazel_analysis_discarded`.
 - The `coverage` phase applies the minimums in `dx.toml [coverage]`, the same gate `dx coverage` applies. The changed-line minimum compares against the merge base of `HEAD` with `[git] base` in `dx.toml`, else the default branch. See [Coverage minimums](build-test-coverage.md#coverage-minimums).
 - A `test` or `coverage` phase with no tests is skipped.

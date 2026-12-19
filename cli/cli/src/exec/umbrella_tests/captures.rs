@@ -54,7 +54,12 @@ fn check_missing_capture_reports_an_incomplete_json_document() {
     let (harness, code, out, err) = umbrella_with_broken_capture(
         Harness::umbrella_clean("umbrella-missing-capture-json"),
         Rewrite::Remove,
-        &["check", "--output=json", "--report=sarif=out.sarif"],
+        &[
+            "check",
+            "//test:corpus",
+            "--output=json",
+            "--report=sarif=out.sarif",
+        ],
     );
     assert_eq!(code, 1i32, "{out}{err}");
     let events = json_events(&out);
@@ -85,7 +90,12 @@ fn check_unreadable_capture_fails_the_run() {
     let (harness, code, out, err) = umbrella_with_broken_capture(
         Harness::umbrella_clean("umbrella-unreadable-capture"),
         Rewrite::Block,
-        &["check", "--output=text", "--report=sarif=out.sarif"],
+        &[
+            "check",
+            "//test:corpus",
+            "--output=text",
+            "--report=sarif=out.sarif",
+        ],
     );
     assert_eq!(code, 1i32, "{out}{err}");
     assert_eq!(
@@ -172,7 +182,12 @@ fn check_malformed_capture_fails_the_run() {
         let (harness, code, out, err) = umbrella_with_broken_capture(
             Harness::umbrella_clean(&format!("umbrella-malformed-{name}")),
             Rewrite::Bytes(payload),
-            &["check", "--output=text", "--report=sarif=out.sarif"],
+            &[
+                "check",
+                "//test:corpus",
+                "--output=text",
+                "--report=sarif=out.sarif",
+            ],
         );
         assert_eq!(code, 1i32, "{name}: {out}{err}");
         assert_eq!(
@@ -189,11 +204,21 @@ fn check_merged_document_is_deterministic() {
     let (harness, code, _, err) = umbrella_with_broken_capture(
         Harness::umbrella_clean("umbrella-deterministic"),
         Rewrite::Bytes(br#"{"version":"2.1.0","runs":[{"nope":1}]}"#),
-        &["check", "--output=text", "--report=sarif=out.sarif"],
+        &[
+            "check",
+            "//test:corpus",
+            "--output=text",
+            "--report=sarif=out.sarif",
+        ],
     );
     assert_eq!(code, 1i32, "{err}");
     let first = fs::read(harness.workspace.join("out.sarif")).expect("first");
-    let (code_4, _, err_4) = harness.run(&["check", "--output=text", "--report=sarif=out.sarif"]);
+    let (code_4, _, err_4) = harness.run(&[
+        "check",
+        "//test:corpus",
+        "--output=text",
+        "--report=sarif=out.sarif",
+    ]);
     assert_eq!(code_4, 0i32, "{err_4}");
     let complete = fs::read(harness.workspace.join("out.sarif")).expect("second");
     assert_eq!(merged_runs(&harness).len(), 2);
@@ -205,7 +230,12 @@ fn umbrella_broken_pipe_stdout_fails_with_141() {
     let harness = Harness::umbrella_clean("umbrella-broken-pipe");
     let inv = umbrella_invocation(
         &harness,
-        &["check", "--output=text", "--report=sarif=out.sarif"],
+        &[
+            "check",
+            "//test:corpus",
+            "--output=text",
+            "--report=sarif=out.sarif",
+        ],
     );
     let runner = harness.runner();
     let mut out = dx_test_scratch::FailingWriter(ErrorKind::BrokenPipe);
@@ -326,7 +356,12 @@ fn check_failure_after_findings_keeps_both_facts() {
     let runner = fail_shared_build_under(&harness, TYPECHECK_ASPECT, 1);
     let inv = umbrella_invocation(
         &harness,
-        &["check", "--output=text", "--report=sarif=out.sarif"],
+        &[
+            "check",
+            "//test:corpus",
+            "--output=text",
+            "--report=sarif=out.sarif",
+        ],
     );
     let (code, out, err) = harness.execute_with(&inv, &runner);
     assert_eq!(code, 1i32, "{out}{err}");

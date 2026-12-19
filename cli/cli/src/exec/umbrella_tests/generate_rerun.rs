@@ -193,8 +193,8 @@ fn fix_apply_without_a_write_runs_generate_once() {
     for (harness, words) in [
         (&clean, &["check", "--apply", "--output=json"][..]),
         (&refused, &["check", "--apply", "--output=json"][..]),
-        (&findings, &["check", "--output=json"][..]),
-        (&checked, &["check", "--output=json"][..]),
+        (&findings, &["check", "//test:corpus", "--output=json"][..]),
+        (&checked, &["check", "//test:corpus", "--output=json"][..]),
     ] {
         let (_, out, err) = harness.run(words);
         let events = json_events(&out);

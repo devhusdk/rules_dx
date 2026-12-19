@@ -85,7 +85,7 @@ fn leftover_events(harness: &Harness) -> Vec<String> {
 fn shared_phases_report_what_their_own_builds_report() {
     let (runs, builds) = both_ways(
         || mixed("shared-same-output", true),
-        &["check", "--output=json"],
+        &["check", "//test:corpus", "--output=json"],
     );
     assert_eq!(builds[0].len(), 3, "one build per phase on its own");
     assert_eq!(builds[1].len(), 1, "one shared build");
@@ -129,7 +129,7 @@ fn shared_phases_report_what_their_own_builds_report() {
 fn a_lint_failure_in_the_shared_build_leaves_format_and_typecheck_clean() {
     let (runs, builds) = both_ways(
         || mixed("shared-lint-fails", false),
-        &["check", "--output=json"],
+        &["check", "//test:corpus", "--output=json"],
     );
     assert_eq!(builds[1].len(), 1);
     assert_eq!(runs[1], runs[0]);
@@ -159,7 +159,7 @@ fn a_lint_failure_in_the_shared_build_leaves_format_and_typecheck_clean() {
 fn check_runs_generate_and_one_quality_build_with_every_command_aspect() {
     let harness = Harness::umbrella_clean("shared-two-builds");
     harness.write_source("MODULE.bazel", "module(name = \"rules_dx\")\n");
-    let (code, out, err) = harness.run(&["check", "--output=json"]);
+    let (code, out, err) = harness.run(&["check", "//test:corpus", "--output=json"]);
     assert_eq!(code, 0i32, "{out}{err}");
     let aspects_of = |argv: &[String]| -> Vec<String> {
         argv.iter()
@@ -221,8 +221,9 @@ fn check_and_lint_leave_inert_pattern_targets_out_of_the_quality_build() {
     .join("\n");
     for verb in ["check", "lint"] {
         let harness = Harness::umbrella_clean(&format!("inert-{verb}"));
+        harness.write_source("pkg/BUILD.bazel", "");
         harness.query.script_inert(&records);
-        let (code, out, err) = harness.run(&[verb, "--output=json"]);
+        let (code, out, err) = harness.run(&[verb, "//pkg/...", "--output=json"]);
         assert_eq!(code, 0i32, "{verb}: {out}{err}");
         let builds = harness.build_argv.borrow();
         let quality = builds
@@ -231,7 +232,7 @@ fn check_and_lint_leave_inert_pattern_targets_out_of_the_quality_build() {
             .expect("quality build");
         let scope = quality
             .iter()
-            .position(|arg| arg == "//...")
+            .position(|arg| arg == "//pkg/...")
             .expect("scope");
         assert_eq!(
             quality[scope + 1..scope + 3],
@@ -258,7 +259,7 @@ fn quality_set(argv: &[String]) -> Option<&str> {
 fn a_check_rerun_carries_the_last_quality_set_on_every_bazel_command() {
     let harness = Harness::umbrella_clean("rerun-quality-set");
     harness.write_source("MODULE.bazel", "module(name = \"rules_dx\")\n");
-    let (code, out, err) = harness.run(&["check", "--output=json"]);
+    let (code, out, err) = harness.run(&["check", "//test:corpus", "--output=json"]);
     assert_eq!(code, 0i32, "{out}{err}");
     let last = harness
         .build_argv
@@ -270,7 +271,8 @@ fn a_check_rerun_carries_the_last_quality_set_on_every_bazel_command() {
     harness.write_source("src/a.py", "x = 2\n");
     harness.build_argv.borrow_mut().clear();
     harness.query.calls.borrow_mut().clear();
-    let mut invocation = umbrella_invocation(&harness, &["check", "--output=json"]);
+    let mut invocation =
+        umbrella_invocation(&harness, &["check", "//test:corpus", "--output=json"]);
     dx_exec_quality::quality_set::carry_remembered(&mut invocation, &harness.workspace);
     let query = RepositoryOptionsQuery::new(&harness.query, invocation.raw_bazel_options());
     let runner = harness.runner();
@@ -301,7 +303,7 @@ fn a_check_rerun_carries_the_last_quality_set_on_every_bazel_command() {
 fn every_command_carries_the_quality_set_the_last_check_built() {
     let harness = Harness::umbrella_clean("remembered-set-commands");
     harness.write_source("MODULE.bazel", "module(name = \"rules_dx\")\n");
-    let (code, out, err) = harness.run(&["check", "--output=json"]);
+    let (code, out, err) = harness.run(&["check", "//test:corpus", "--output=json"]);
     assert_eq!(code, 0i32, "{out}{err}");
     let built = quality_set(harness.build_argv.borrow().last().expect("check build"))
         .expect("check build set")
@@ -331,7 +333,7 @@ fn a_lint_failure_fails_only_lint_in_the_umbrella() {
         events,
         builds: RefCell::new(Vec::new()),
     };
-    let inv = umbrella_invocation(&harness, &["check", "--output=json"]);
+    let inv = umbrella_invocation(&harness, &["check", "//test:corpus", "--output=json"]);
     let (code, out, err) = harness.execute_with(&inv, &runner);
     assert_ne!(code, 0i32, "{out}{err}");
     assert_eq!(runner.builds.borrow().len(), 1);

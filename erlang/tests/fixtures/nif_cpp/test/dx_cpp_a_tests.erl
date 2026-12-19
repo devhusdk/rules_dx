@@ -27,8 +27,8 @@ a_peer_node_writes_a_profile_for_each_nif_test() ->
     ?assertMatch({1, 64, _}, peer:call(Peer, dx_cpp_b, probe, [])),
     Pid = peer:call(Peer, os, getpid, []),
     ok = peer:stop(Peer),
-    case {os:type(), os:getenv("LLVM_PROFILE_FILE")} of
-        {{unix, linux}, [_ | _] = Profile} -> wait_for_profiles(2, "*-" ++ Pid ++ "-*.profraw", filename:dirname(Profile));
+    case os:getenv("LLVM_PROFILE_FILE") of
+        [_ | _] = Profile -> wait_for_profiles(2, "*-" ++ Pid ++ "-*.profraw", filename:dirname(Profile));
         _ -> ok
     end.
 

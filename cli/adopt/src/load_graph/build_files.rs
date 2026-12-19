@@ -2,22 +2,22 @@ use alloc::collections::BTreeSet;
 use dx_error::DxError;
 use dx_module_bazel::load_labels;
 use dx_path::label::repo_of;
-use std::path::Path;
 
 use super::labels::main_repo;
 use super::module_roots::main_repo_names;
-use super::source::{read, walk_workspace};
+use crate::source_tree::SourceTree;
 
 #[inline]
-pub fn build_file_labels(workspace: &Path) -> Result<BTreeSet<String>, DxError> {
-    let names = main_repo_names(workspace)?;
+pub fn build_file_labels(tree: &SourceTree) -> Result<BTreeSet<String>, DxError> {
+    let names = main_repo_names(tree.root())?;
     let mut out = BTreeSet::new();
-    for rel in build_files(workspace)? {
-        let Some(source) = read(workspace, &rel)? else {
-            continue;
-        };
-        let labels =
-            load_labels(&source).map_err(|error| DxError::failure(format!("{rel}: {error}")))?;
+    for build in tree.build_files().iter() {
+        let source = build
+            .text
+            .as_deref()
+            .map_err(|error| DxError::infra(format!("cannot read {}: {error}", build.rel)))?;
+        let labels = load_labels(source)
+            .map_err(|error| DxError::failure(format!("{}: {error}", build.rel)))?;
         for label in labels {
             if repo_of(&label).is_some_and(|repo| !main_repo(repo, &names)) {
                 let _inserted = out.insert(label);
@@ -25,16 +25,4 @@ pub fn build_file_labels(workspace: &Path) -> Result<BTreeSet<String>, DxError> 
         }
     }
     Ok(out)
-}
-
-fn build_files(workspace: &Path) -> Result<Vec<String>, DxError> {
-    let mut found: Vec<String> = Vec::new();
-    walk_workspace(workspace, &[".git"], |name, rel, _| {
-        if matches!(name, "BUILD" | "BUILD.bazel") && workspace.join(rel).is_file() {
-            found.push(rel.to_owned());
-        }
-        false
-    })?;
-    found.sort();
-    Ok(found)
 }

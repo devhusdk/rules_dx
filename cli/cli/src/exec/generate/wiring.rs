@@ -1,3 +1,4 @@
+use dx_adopt::SourceTree;
 use dx_adopt::dependency_sets;
 use dx_adopt::dependency_sets::Ecosystem;
 use dx_exec_core::common;
@@ -86,7 +87,7 @@ pub(super) fn wire_module(
             seed_uv_lock(request, env, &mut wiring);
         }
     }
-    let hubs = dx_adopt::plan_lock_hubs(workspace).map(|hubs| (hubs.notes, hubs.edit));
+    let hubs = dx_adopt::plan_lock_hubs(env.tree).map(|hubs| (hubs.notes, hubs.edit));
     if matches!(hubs, Ok((_, Some(_)))) && !has_root_build(workspace) {
         wiring.pending(
             env.err,
@@ -102,9 +103,9 @@ pub(super) fn wire_module(
         "stanzas for the lock files at the root",
         hubs,
     );
-    seed_cargo_builds(workspace, apply, env.err, &mut wiring);
-    wire_pnpm_settings(workspace, apply, env.err, &mut wiring);
-    wire_avro_cpp(workspace, apply, env.err, &mut wiring);
+    seed_cargo_builds(env.tree, apply, env.err, &mut wiring);
+    wire_pnpm_settings(env.tree, apply, env.err, &mut wiring);
+    wire_avro_cpp(env.tree, apply, env.err, &mut wiring);
     if seeded_cargo {
         fill_cargo_lock(request, env, &mut wiring);
     }
@@ -112,12 +113,13 @@ pub(super) fn wire_module(
 }
 
 pub(super) fn seed_cargo_builds(
-    workspace: &Path,
+    tree: &SourceTree,
     apply: bool,
     err: &mut dyn Write,
     wiring: &mut Wiring,
 ) {
-    for dir in dependency_sets::unbuilt_cargo_packages(workspace) {
+    let workspace = tree.root();
+    for dir in dependency_sets::unbuilt_cargo_packages(tree) {
         if dir == "." {
             continue;
         }
@@ -136,12 +138,13 @@ pub(super) fn seed_cargo_builds(
 }
 
 pub(super) fn wire_pnpm_settings(
-    workspace: &Path,
+    tree: &SourceTree,
     apply: bool,
     err: &mut dyn Write,
     wiring: &mut Wiring,
 ) {
-    let paths = match dx_adopt::plan_pnpm_settings(workspace) {
+    let workspace = tree.root();
+    let paths = match dx_adopt::plan_pnpm_settings(tree) {
         Ok(paths) => paths,
         Err(error) => {
             wiring.failed(err, format!("pnpm settings not planned: {error}"));
@@ -165,12 +168,13 @@ pub(super) fn wire_pnpm_settings(
 }
 
 pub(super) fn wire_avro_cpp(
-    workspace: &Path,
+    tree: &SourceTree,
     apply: bool,
     err: &mut dyn Write,
     wiring: &mut Wiring,
 ) {
-    let plan = match dx_adopt::plan_avro_cpp(workspace) {
+    let workspace = tree.root();
+    let plan = match dx_adopt::plan_avro_cpp(tree) {
         Ok(plan) => plan,
         Err(error) => {
             wiring.failed(err, format!("avro-cpp not wired: {error}"));
@@ -343,7 +347,7 @@ pub(super) fn seed_uv_lock(request: &GenerateRequest, env: &mut Env<'_>, wiring:
 }
 
 pub(super) fn seed_pnpm_lock(request: &GenerateRequest, env: &mut Env<'_>, wiring: &mut Wiring) {
-    let tool = dx_adopt::plan_pnpm_tool(env.workspace).map(|plan| (plan.notes, plan.edit));
+    let tool = dx_adopt::plan_pnpm_tool(env.tree).map(|plan| (plan.notes, plan.edit));
     wire(
         env.workspace,
         true,

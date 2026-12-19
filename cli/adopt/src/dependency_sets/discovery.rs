@@ -7,6 +7,7 @@ use super::types::{DependencySet, DependencySetsError, Registry};
 use super::validation::{beside, check_conflicts, hub_set, manifest_dir};
 use super::{MODULE_BAZEL, REBAR_CONFIG, REBAR_LOCK, STACK_LOCK};
 use crate::lock_hubs::{lock_of, manifest_of};
+use crate::source_tree::SourceTree;
 use core::slice;
 use dx_ecosystems::Ecosystem;
 use globset::GlobBuilder;
@@ -498,10 +499,11 @@ pub(super) fn subdirs(workspace: &Path) -> impl Fn(&str) -> Vec<String> + '_ {
 
 #[inline]
 #[must_use]
-pub fn unbuilt_cargo_packages(workspace: &Path) -> Vec<String> {
-    let Ok(Some(registry)) = load(workspace) else {
+pub fn unbuilt_cargo_packages(tree: &SourceTree) -> Vec<String> {
+    let Ok(Some(registry)) = tree.dependency_sets() else {
         return Vec::new();
     };
+    let workspace = tree.root();
     let mut dirs = Vec::new();
     let manifests = registry
         .sets
@@ -510,14 +512,17 @@ pub fn unbuilt_cargo_packages(workspace: &Path) -> Vec<String> {
         .flat_map(|set| &set.manifests);
     for manifest in manifests {
         let dir = manifest_dir(slice::from_ref(manifest));
+        let built = ["BUILD.bazel", "BUILD"]
+            .iter()
+            .any(|name| workspace.join(in_dir(&dir, name)).exists());
+        if built || dirs.contains(&dir) {
+            continue;
+        }
         let is_package = fs::read_to_string(workspace.join(manifest))
             .ok()
             .and_then(|text| text.parse::<toml::Table>().ok())
             .is_some_and(|table| table.contains_key("package"));
-        let built = ["BUILD.bazel", "BUILD"]
-            .iter()
-            .any(|name| workspace.join(in_dir(&dir, name)).exists());
-        if is_package && !built && !dirs.contains(&dir) {
+        if is_package {
             dirs.push(dir);
         }
     }

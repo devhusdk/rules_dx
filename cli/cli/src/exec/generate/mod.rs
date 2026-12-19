@@ -262,11 +262,11 @@ fn run_generate_request(
             &mut wiring,
             "loaded rule sets",
             "a bazel_dep for each rule set the BUILD files load",
-            dx_adopt::plan_loaded_deps(env.workspace).map(|plan| (plan.notes, plan.edit)),
+            dx_adopt::plan_loaded_deps(env.tree).map(|plan| (plan.notes, plan.edit)),
         );
     }
     let at_root = generate_scope_visits(&resolved, ".");
-    let crate_inputs = at_root || crate_inputs_visited(env.workspace, &resolved);
+    let crate_inputs = at_root || crate_inputs_visited(env.tree, &resolved);
     if apply || ((at_root || crate_inputs) && !unchanged) {
         root_lock(request, &mut env, &mut wiring, at_root);
     }

@@ -1,12 +1,13 @@
 use core::fmt::Display;
 use core::iter::once;
-use std::fs::{read_dir, read_to_string};
+use std::fs::read_to_string;
 use std::path::Path;
 
 use dx_module_bazel::{Call, ModuleFile, Value, include_rel, load_with_includes};
 
 use crate::AdoptError;
 use crate::module_pin::ModuleEdit;
+use crate::source_tree::SourceTree;
 
 const MODULE_FILE: &str = "MODULE.bazel";
 const MODULE_NAME: &str = "avro-cpp";
@@ -35,52 +36,30 @@ fn refuse(detail: impl Display) -> AdoptError {
     }
 }
 
-fn scan(root: &Path) -> Found {
-    let mut found = Found::default();
-    let mut pending = vec![root.to_path_buf()];
-    while let Some(dir) = pending.pop() {
-        if dir != root && dir.join(MODULE_FILE).is_file() {
-            continue;
-        }
-        for name in ["BUILD.bazel", "BUILD"] {
-            let Ok(text) = read_to_string(dir.join(name)) else {
-                continue;
-            };
-            if text.contains("avro_cc_library")
-                && ModuleFile::parse_build(&text)
-                    .is_ok_and(|file| file.calls_named("avro_cc_library").next().is_some())
-            {
-                found.avro_cc = true;
-                return found;
-            }
-        }
-        let Ok(entries) = read_dir(&dir) else {
-            continue;
-        };
-        for entry in entries.flatten() {
-            let name = entry.file_name().to_string_lossy().into_owned();
-            let skip = name.starts_with('.')
+fn scan(tree: &SourceTree) -> Found {
+    let listing = tree.listing();
+    let visible = |rel: &str| {
+        !rel.split('/').any(|name| {
+            name.starts_with('.')
                 || name.starts_with("bazel-")
-                || matches!(name.as_str(), "node_modules" | "target");
-            if skip {
-                continue;
-            }
-            let Ok(kind) = entry.file_type() else {
-                continue;
-            };
-            if kind.is_dir() {
-                pending.push(entry.path());
-            }
-            let is_schema = !kind.is_dir()
-                && Path::new(&name).extension().is_some_and(|ext| {
-                    ext.eq_ignore_ascii_case("avsc") || ext.eq_ignore_ascii_case("avdl")
-                });
-            if is_schema {
-                found.schema = true;
-            }
-        }
-    }
-    found
+                || matches!(name, "node_modules" | "target")
+        }) && !listing.in_nested_module(rel)
+    };
+    let avro_cc = tree.build_files().iter().any(|build| {
+        build.text.as_deref().is_ok_and(|text| {
+            text.contains("avro_cc_library")
+                && visible(&build.rel)
+                && ModuleFile::parse_build(text)
+                    .is_ok_and(|file| file.calls_named("avro_cc_library").next().is_some())
+        })
+    });
+    let schema = !avro_cc
+        && listing.files.iter().any(|rel| {
+            Path::new(rel).extension().is_some_and(|ext| {
+                ext.eq_ignore_ascii_case("avsc") || ext.eq_ignore_ascii_case("avdl")
+            }) && visible(rel)
+        });
+    Found { avro_cc, schema }
 }
 
 fn overrides(file: &ModuleFile, binding: &str) -> bool {
@@ -148,11 +127,12 @@ fn is_rules_dx(file: &ModuleFile) -> bool {
 }
 
 #[inline]
-pub fn plan_avro_cpp(root: &Path) -> Result<AvroCpp, AdoptError> {
+pub fn plan_avro_cpp(tree: &SourceTree) -> Result<AvroCpp, AdoptError> {
+    let root = tree.root();
     let Ok(text) = read_to_string(root.join(MODULE_FILE)) else {
         return Ok(AvroCpp::default());
     };
-    let found = scan(root);
+    let found = scan(tree);
     if !found.avro_cc && !found.schema {
         return Ok(AvroCpp::default());
     }
@@ -250,7 +230,10 @@ mod tests {
         let dir = tempdir("avro_cpp_fires");
         write(dir.path(), MODULE_FILE, MODULE).unwrap();
         write(dir.path(), build_path, build).unwrap();
-        !plan_avro_cpp(dir.path()).expect("plan").edits.is_empty()
+        !plan_avro_cpp(&SourceTree::changing(dir.path()))
+            .expect("plan")
+            .edits
+            .is_empty()
     }
 
     #[test]
@@ -258,7 +241,7 @@ mod tests {
         let dir = tempdir("avro_cpp_first");
         write(dir.path(), MODULE_FILE, MODULE).unwrap();
         write(dir.path(), "svc/BUILD.bazel", BUILD).unwrap();
-        let plan = plan_avro_cpp(dir.path()).expect("plan");
+        let plan = plan_avro_cpp(&SourceTree::changing(dir.path())).expect("plan");
         assert_eq!(paths(&plan), [MODULE_FILE]);
         let want = format!(
             "{MODULE}bazel_dep(name = \"avro-cpp\", version = \"{}\")\n\navro_cc = use_extension(\"@rules_dx//avro:extensions.bzl\", \"avro_cc\")\noverride_repo(avro_cc, dx_avro_cpp = \"avro-cpp\")\n{}",
@@ -273,9 +256,12 @@ mod tests {
         let dir = tempdir("avro_cpp_again");
         write(dir.path(), MODULE_FILE, MODULE).unwrap();
         write(dir.path(), "svc/BUILD.bazel", BUILD).unwrap();
-        let plan = plan_avro_cpp(dir.path()).expect("plan");
+        let plan = plan_avro_cpp(&SourceTree::changing(dir.path())).expect("plan");
         apply(dir.path(), &plan);
-        assert_eq!(plan_avro_cpp(dir.path()).expect("plan"), AvroCpp::default());
+        assert_eq!(
+            plan_avro_cpp(&SourceTree::changing(dir.path())).expect("plan"),
+            AvroCpp::default()
+        );
     }
 
     #[test]
@@ -286,7 +272,7 @@ mod tests {
         );
         write(dir.path(), MODULE_FILE, &module).unwrap();
         write(dir.path(), "BUILD.bazel", BUILD).unwrap();
-        let plan = plan_avro_cpp(dir.path()).expect("plan");
+        let plan = plan_avro_cpp(&SourceTree::changing(dir.path())).expect("plan");
         assert_eq!(
             module_edit(&plan).new,
             format!(
@@ -304,7 +290,7 @@ mod tests {
         );
         write(dir.path(), MODULE_FILE, &module).unwrap();
         write(dir.path(), "BUILD.bazel", BUILD).unwrap();
-        let plan = plan_avro_cpp(dir.path()).expect("plan");
+        let plan = plan_avro_cpp(&SourceTree::changing(dir.path())).expect("plan");
         assert_eq!(paths(&plan), [MODULE_FILE]);
         let new = &module_edit(&plan).new;
         assert_eq!(new.matches("module_name = \"avro-cpp\"").count(), 1);
@@ -316,7 +302,7 @@ mod tests {
         let dir = tempdir("avro_cpp_included");
         write(dir.path(), MODULE_FILE, MODULE).unwrap();
         write(dir.path(), "BUILD.bazel", BUILD).unwrap();
-        let first = plan_avro_cpp(dir.path()).expect("plan");
+        let first = plan_avro_cpp(&SourceTree::changing(dir.path())).expect("plan");
         apply(dir.path(), &first);
         let deps = module_edit(&first)
             .new
@@ -325,7 +311,10 @@ mod tests {
         write(dir.path(), "deps.MODULE.bazel", deps).unwrap();
         let module = format!("{MODULE}include(\"//:deps.MODULE.bazel\")\n");
         write(dir.path(), MODULE_FILE, &module).unwrap();
-        assert_eq!(plan_avro_cpp(dir.path()).expect("plan"), AvroCpp::default());
+        assert_eq!(
+            plan_avro_cpp(&SourceTree::changing(dir.path())).expect("plan"),
+            AvroCpp::default()
+        );
     }
 
     #[test]
@@ -340,7 +329,7 @@ mod tests {
         )
         .unwrap();
         write(dir.path(), "BUILD.bazel", BUILD).unwrap();
-        let plan = plan_avro_cpp(dir.path()).expect("plan");
+        let plan = plan_avro_cpp(&SourceTree::changing(dir.path())).expect("plan");
         let new = &module_edit(&plan).new;
         assert!(!new.contains("bazel_dep(name = \"avro-cpp\""));
         assert!(!new.contains("module_name = \"fmt\""));
@@ -360,7 +349,9 @@ mod tests {
         .unwrap();
         write(dir.path(), "svc/user.avsc", "{\"type\": \"string\"}\n").unwrap();
         assert_ne!(
-            plan_avro_cpp(dir.path()).expect("plan").edits,
+            plan_avro_cpp(&SourceTree::changing(dir.path()))
+                .expect("plan")
+                .edits,
             Vec::<ModuleEdit>::new()
         );
     }
@@ -385,7 +376,10 @@ mod tests {
         write(dir.path(), MODULE_FILE, MODULE).unwrap();
         write(dir.path(), "sub/MODULE.bazel", "module(name = \"sub\")\n").unwrap();
         write(dir.path(), "sub/BUILD.bazel", BUILD).unwrap();
-        assert_eq!(plan_avro_cpp(dir.path()).expect("plan"), AvroCpp::default());
+        assert_eq!(
+            plan_avro_cpp(&SourceTree::changing(dir.path())).expect("plan"),
+            AvroCpp::default()
+        );
     }
 
     #[test]
@@ -394,7 +388,7 @@ mod tests {
         let module = format!("{MODULE}bazel_dep(name = \"rules_cc\", version = \"0.2.0\")\n");
         write(dir.path(), MODULE_FILE, &module).unwrap();
         write(dir.path(), "svc/user.avsc", "{\"type\": \"string\"}\n").unwrap();
-        let plan = plan_avro_cpp(dir.path()).expect("plan");
+        let plan = plan_avro_cpp(&SourceTree::changing(dir.path())).expect("plan");
         assert!(
             module_edit(&plan)
                 .new
@@ -407,7 +401,10 @@ mod tests {
         let dir = tempdir("avro_cpp_schema_no_rules_cc");
         write(dir.path(), MODULE_FILE, MODULE).unwrap();
         write(dir.path(), "svc/user.avsc", "{\"type\": \"string\"}\n").unwrap();
-        assert_eq!(plan_avro_cpp(dir.path()).expect("plan"), AvroCpp::default());
+        assert_eq!(
+            plan_avro_cpp(&SourceTree::changing(dir.path())).expect("plan"),
+            AvroCpp::default()
+        );
     }
 
     #[test]
@@ -417,7 +414,10 @@ mod tests {
         write(dir.path(), MODULE_FILE, &module).unwrap();
         write(dir.path(), "sub/MODULE.bazel", "module(name = \"sub\")\n").unwrap();
         write(dir.path(), "sub/user.avdl", "protocol P {}\n").unwrap();
-        assert_eq!(plan_avro_cpp(dir.path()).expect("plan"), AvroCpp::default());
+        assert_eq!(
+            plan_avro_cpp(&SourceTree::changing(dir.path())).expect("plan"),
+            AvroCpp::default()
+        );
     }
 
     #[test]
@@ -425,7 +425,10 @@ mod tests {
         let dir = tempdir("avro_cpp_rules_dx");
         write(dir.path(), MODULE_FILE, "module(name = \"rules_dx\")\n").unwrap();
         write(dir.path(), "BUILD.bazel", BUILD).unwrap();
-        assert_eq!(plan_avro_cpp(dir.path()).expect("plan"), AvroCpp::default());
+        assert_eq!(
+            plan_avro_cpp(&SourceTree::changing(dir.path())).expect("plan"),
+            AvroCpp::default()
+        );
     }
 
     #[test]
@@ -433,6 +436,9 @@ mod tests {
         let dir = tempdir("avro_cpp_none");
         write(dir.path(), MODULE_FILE, MODULE).unwrap();
         write(dir.path(), "BUILD.bazel", "avro_library(name = \"u\")\n").unwrap();
-        assert_eq!(plan_avro_cpp(dir.path()).expect("plan"), AvroCpp::default());
+        assert_eq!(
+            plan_avro_cpp(&SourceTree::changing(dir.path())).expect("plan"),
+            AvroCpp::default()
+        );
     }
 }

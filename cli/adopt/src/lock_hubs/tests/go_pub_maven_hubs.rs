@@ -24,7 +24,12 @@ fn a_pub_extension_from_this_repository_is_left_alone() {
     ).unwrap();
     write(dir.path(), lock_of("pub").expect("hub"), "").unwrap();
     write(dir.path(), manifest_of("pub").expect("hub"), "").unwrap();
-    assert_eq!(plan_lock_hubs(dir.path()).expect("plan").edit, None);
+    assert_eq!(
+        plan_lock_hubs(&crate::SourceTree::changing(dir.path()))
+            .expect("plan")
+            .edit,
+        None
+    );
 }
 
 #[test]
@@ -60,7 +65,12 @@ fn a_wired_go_mod_is_left_alone() {
         "module example.com/app\n",
     )
     .unwrap();
-    assert_eq!(plan_lock_hubs(dir.path()).expect("plan").edit, None);
+    assert_eq!(
+        plan_lock_hubs(&crate::SourceTree::changing(dir.path()))
+            .expect("plan")
+            .edit,
+        None
+    );
 }
 
 #[test]

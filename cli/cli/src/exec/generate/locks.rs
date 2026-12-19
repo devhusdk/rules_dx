@@ -1,6 +1,6 @@
 use super::wiring::Wiring;
 use dx_adopt::ResolverSet;
-use dx_adopt::dependency_sets;
+use dx_adopt::SourceTree;
 use dx_adopt::dependency_sets::Ecosystem;
 use dx_exec_core::common::Env;
 use dx_plan::args::GenerateRequest;
@@ -8,10 +8,9 @@ use dx_plan::plan::generate_scope_visits;
 use dx_plan::resolve::ResolvedScope;
 use dx_process::root_lock::Tidiness;
 use dx_update::backend;
-use std::path::Path;
 
-pub(super) fn crate_inputs_visited(workspace: &Path, resolved: &ResolvedScope) -> bool {
-    let Ok(Some(registry)) = dependency_sets::load(workspace) else {
+pub(super) fn crate_inputs_visited(tree: &SourceTree, resolved: &ResolvedScope) -> bool {
+    let Ok(Some(registry)) = tree.dependency_sets() else {
         return false;
     };
     registry
@@ -74,7 +73,7 @@ pub(super) fn root_lock(
 }
 
 pub(super) fn resolver_sets(env: &mut Env<'_>, wiring: &mut Wiring) -> Option<Vec<ResolverSet>> {
-    match dx_adopt::resolver_sets(env.workspace) {
+    match dx_adopt::resolver_sets(env.tree) {
         Ok(sets) => Some(sets),
         Err(error) => {
             wiring.failed(env.err, format!("lock sets not read: {error}"));

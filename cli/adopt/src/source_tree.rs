@@ -1,8 +1,10 @@
+use crate::dependency_sets::{self, DependencySetsError, Registry};
 use alloc::sync::Arc;
 use core::fmt;
 use dx_path::state;
 use dx_process_core::capture;
 use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -10,17 +12,53 @@ use std::thread;
 
 type Configure = dyn Fn(&mut Command) + Send + Sync;
 
+const MODULE_FILE: &str = "MODULE.bazel";
+
+type Sets = Result<Option<Arc<Registry>>, DependencySetsError>;
+
 pub struct SourceTree {
     configure: Box<Configure>,
+    held: Mutex<Held>,
     keeps: bool,
-    listing: Mutex<Option<Arc<Listing>>>,
     root: PathBuf,
+}
+
+#[derive(Default)]
+struct Held {
+    builds: Option<Arc<[BuildFile]>>,
+    listing: Option<Arc<Listing>>,
+    sets: Option<Sets>,
 }
 
 #[derive(Debug)]
 pub(crate) struct Listing {
     pub files: Vec<String>,
     pub untracked: Option<Vec<u8>>,
+}
+
+#[derive(Debug)]
+pub(crate) struct BuildFile {
+    pub rel: String,
+    pub text: Result<String, String>,
+}
+
+impl Listing {
+    pub(crate) fn has(&self, rel: &str) -> bool {
+        self.files
+            .binary_search_by(|file| file.as_str().cmp(rel))
+            .is_ok()
+    }
+
+    pub(crate) fn in_nested_module(&self, rel: &str) -> bool {
+        let mut dir = rel;
+        while let Some((parent, _)) = dir.rsplit_once('/') {
+            if self.has(&format!("{parent}/{MODULE_FILE}")) {
+                return true;
+            }
+            dir = parent;
+        }
+        false
+    }
 }
 
 impl fmt::Debug for SourceTree {
@@ -54,8 +92,8 @@ impl SourceTree {
     fn new(root: &Path, keeps: bool, configure: Box<Configure>) -> Self {
         Self {
             configure,
+            held: Mutex::default(),
             keeps,
-            listing: Mutex::new(None),
             root: root.to_path_buf(),
         }
     }
@@ -68,7 +106,20 @@ impl SourceTree {
 
     #[inline]
     pub fn forget(&self) {
-        *self.held() = None;
+        *self.held() = Held::default();
+    }
+
+    #[inline]
+    pub fn dependency_sets(&self) -> Sets {
+        let mut held = self.held();
+        if let Some(sets) = held.sets.as_ref() {
+            return sets.clone();
+        }
+        let sets = dependency_sets::load(&self.root).map(|found| found.map(Arc::new));
+        if self.keeps {
+            held.sets = Some(sets.clone());
+        }
+        sets
     }
 
     pub(crate) fn git(&self) -> Command {
@@ -77,20 +128,54 @@ impl SourceTree {
         git
     }
 
+    pub(crate) fn build_files(&self) -> Arc<[BuildFile]> {
+        if let Some(builds) = self.held().builds.as_ref() {
+            return Arc::clone(builds);
+        }
+        let builds: Arc<[BuildFile]> = self
+            .listing()
+            .files
+            .iter()
+            .filter(|rel| matches!(rel.rsplit('/').next(), Some("BUILD" | "BUILD.bazel")))
+            .filter_map(|rel| {
+                let text = match fs::read_to_string(self.root.join(rel)) {
+                    Ok(text) => Ok(text),
+                    Err(error)
+                        if matches!(
+                            error.kind(),
+                            io::ErrorKind::NotFound | io::ErrorKind::IsADirectory
+                        ) =>
+                    {
+                        return None;
+                    }
+                    Err(error) => Err(error.to_string()),
+                };
+                Some(BuildFile {
+                    rel: rel.clone(),
+                    text,
+                })
+            })
+            .collect();
+        if self.keeps {
+            self.held().builds = Some(Arc::clone(&builds));
+        }
+        builds
+    }
+
     pub(crate) fn listing(&self) -> Arc<Listing> {
         let mut held = self.held();
-        if let Some(listing) = held.as_ref() {
+        if let Some(listing) = held.listing.as_ref() {
             return Arc::clone(listing);
         }
         let listing = Arc::new(self.list());
         if self.keeps {
-            *held = Some(Arc::clone(&listing));
+            held.listing = Some(Arc::clone(&listing));
         }
         listing
     }
 
-    fn held(&self) -> MutexGuard<'_, Option<Arc<Listing>>> {
-        self.listing.lock().unwrap_or_else(PoisonError::into_inner)
+    fn held(&self) -> MutexGuard<'_, Held> {
+        self.held.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn list(&self) -> Listing {
@@ -200,6 +285,49 @@ mod tests {
         let seen =
             thread::scope(|scope| scope.spawn(|| tree.listing().files.clone()).join().unwrap());
         assert_eq!(seen, ["a.py"]);
+    }
+
+    #[test]
+    fn a_settled_tree_reads_the_build_files_and_dependency_sets_once_until_it_forgets() {
+        let root = tempdir("dx-source-tree-facts-");
+        write(root.path(), "app/BUILD.bazel", "# one\n").unwrap();
+        write(
+            root.path(),
+            MODULE_FILE,
+            "crate = use_extension(\"@rules_rs//rs:extensions.bzl\", \"crate\")\ncrate.from_cargo(name = \"crates\", cargo_lock = \"//:Cargo.lock\", cargo_toml = \"//:Cargo.toml\")\n",
+        )
+        .unwrap();
+        let tree = SourceTree::settled(root.path());
+        let texts = |held: &SourceTree| -> Vec<(String, String)> {
+            held.build_files()
+                .iter()
+                .map(|build| (build.rel.clone(), build.text.clone().unwrap()))
+                .collect()
+        };
+        let names = |held: &SourceTree| -> Vec<String> {
+            held.dependency_sets()
+                .unwrap()
+                .map(|registry| registry.sets.iter().map(|set| set.name.clone()).collect())
+                .unwrap_or_default()
+        };
+        assert_eq!(
+            texts(&tree),
+            [("app/BUILD.bazel".to_owned(), "# one\n".to_owned())]
+        );
+        assert_eq!(names(&tree), ["crates"]);
+        write(root.path(), "app/BUILD.bazel", "# two\n").unwrap();
+        write(root.path(), MODULE_FILE, "module(name = \"app\")\n").unwrap();
+        assert_eq!(
+            texts(&tree),
+            [("app/BUILD.bazel".to_owned(), "# one\n".to_owned())]
+        );
+        assert_eq!(names(&tree), ["crates"]);
+        tree.forget();
+        assert_eq!(
+            texts(&tree),
+            [("app/BUILD.bazel".to_owned(), "# two\n".to_owned())]
+        );
+        assert_eq!(names(&tree), Vec::<String>::new());
     }
 
     #[test]

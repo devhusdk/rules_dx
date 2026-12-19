@@ -1,4 +1,5 @@
 use super::{NPM_EXT, UV_EXT, found};
+use crate::SourceTree;
 use crate::dependency_sets::layouts::{check_cabal_layout, check_opam_layout};
 use crate::dependency_sets::validation::validate_package;
 use crate::dependency_sets::{
@@ -81,7 +82,7 @@ fn cargo_member_globs_expand_and_skip_excluded_matches() {
         ]
     );
     assert_eq!(
-        unbuilt_cargo_packages(root),
+        unbuilt_cargo_packages(&SourceTree::changing(root)),
         [
             "rs/crates/a",
             "rs/crates/b",
@@ -161,9 +162,10 @@ fn unbuilt_cargo_packages_lists_member_dirs_without_a_build_file() {
     ] {
         drop(dx_testing::write_at(root, rel, text));
     }
-    assert_eq!(unbuilt_cargo_packages(root), ["new"]);
+    let tree = SourceTree::changing(root);
+    assert_eq!(unbuilt_cargo_packages(&tree), ["new"]);
     fs::remove_file(root.join(MODULE_BAZEL)).expect("rm");
-    assert_eq!(unbuilt_cargo_packages(root), Vec::<String>::new());
+    assert_eq!(unbuilt_cargo_packages(&tree), Vec::<String>::new());
 }
 
 #[test]

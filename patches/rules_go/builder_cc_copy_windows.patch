@@ -1,4 +1,4 @@
-Upstream: none (not posted: the bazel-contrib/rules_go pull request is a draft)
+Upstream: bazel-contrib/rules_go#4861
 --- a/go/tools/builders/cgo2.go
 +++ b/go/tools/builders/cgo2.go
 @@ -23,7 +23,6 @@ package main

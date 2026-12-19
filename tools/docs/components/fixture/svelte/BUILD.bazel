@@ -25,6 +25,7 @@ js_library(
 
 svelte_library(
     name = "ui_library",
+    testonly = True,
     srcs = glob(["src/*.svelte"]),
     deps = [
         ":tsconfig",

@@ -29,6 +29,7 @@ js_library(
 
 mdx_library(
     name = "ui_library",
+    testonly = True,
     srcs = glob(["src/*.mdx"]),
     types = ["node_fs.d.ts"],
     deps = [

@@ -16,6 +16,14 @@ _ZIG_COVERAGE_COMPATIBLE_WITH = only_on([Label("@platforms//os:linux"), Label("@
 
 _KCOV_COVERAGE_COMPATIBLE_WITH = only_on([Label("@platforms//os:linux")])
 
+_VUE_TEST_ROWS = ["test source vue/tests/fixtures/hello/" + name for name in [
+    "Hello.test.js",
+    "HelloGreeting.vue",
+    "OptionsGreeting.vue",
+    "StaticGreeting.vue",
+    "helper.js",
+]]
+
 def _coverage_fixture_impl(ctx):
     """Reports its srcs as instrumented files."""
     return [coverage_common.instrumented_files_info(ctx, source_attributes = ["srcs"], dependency_attributes = ["deps"])]
@@ -115,6 +123,8 @@ def coverage_sources_analysis_tests(name):
         ({"target_compatible_with": ELIXIR_COMPATIBLE_WITH}, "elixir_test", "elixir_probe_test", _owned(["elixir_probe.ex"])),
         ({}, "data", "data_test", _rows("test", ["helper.cc"])),
         (tests_on, "subject", "subject_test", _owned(split) + _rows("test", ["perl_probe.t"])),
+        ({}, "vue_library", "vue_probe", _rows("test", ["VueProbe.vue"])),
+        (tests_on, "vue_test", Label("//vue/tests/fixtures/hello:hello_test"), _VUE_TEST_ROWS),
         (tests_on, "perl_test", "perl_probe_test", _rows("test", ["perl_probe.t"])),
         (tests_on, "d_test", "d_probe_test", _rows("test", ["d_probe.d"])),
         (tests_on, "haskell_test", "haskell_probe_test", _rows("test", ["haskell_probe.hs"])),
@@ -125,7 +135,7 @@ def coverage_sources_analysis_tests(name):
     tests = []
     for options, suffix, fixture, rows in cases:
         case = name + "_" + suffix
-        target = _FIXTURES + fixture
+        target = fixture if type(fixture) == "Label" else _FIXTURES + fixture
         _coverage_manifest(name = case + "_actual", target = target, testonly = True, **options)
         _coverage_manifest(name = case + "_expected", target = target, expect = True, rows = rows, testonly = True, **options)
         diff_test(name = case, size = "small", file1 = case + "_actual", file2 = case + "_expected")

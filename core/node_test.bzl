@@ -72,6 +72,8 @@ def node_test_env(env_inherit):
         env.append("TESTBRIDGE_TEST_ONLY")
     return env
 
+_COMPONENT_EXTENSIONS = ["astro", "mdx", "svelte", "vue"]
+
 def node_test_forward_rule(what, allow_files, quality_specs):
     """Creates the test forwarder rule for one Node test wrapper family."""
 
@@ -80,7 +82,13 @@ def node_test_forward_rule(what, allow_files, quality_specs):
             dx_symlink_default_info(ctx, what),
             dx_run_environment(ctx, ctx.attr.upstream[RunEnvironmentInfo] if RunEnvironmentInfo in ctx.attr.upstream else None),
             dx_quality_sources(ctx.files.srcs, quality_specs, str(ctx.label)),
-        ] + dx_forwarded_quiet(ctx.attr.upstream, [InstrumentedFilesInfo, OutputGroupInfo]) + dx_test_cpu_execution_info(ctx)
+            coverage_common.instrumented_files_info(
+                ctx,
+                source_attributes = ["data"],
+                dependency_attributes = ["upstream"],
+                extensions = _COMPONENT_EXTENSIONS,
+            ),
+        ] + dx_forwarded_quiet(ctx.attr.upstream, [OutputGroupInfo]) + dx_test_cpu_execution_info(ctx)
 
     return rule(
         implementation = _impl,

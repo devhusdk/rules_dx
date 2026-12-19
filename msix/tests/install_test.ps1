@@ -101,7 +101,7 @@ function Build-SignedPackage {
     }
     return [pscustomobject]@{
         Certificate = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new($certificate.RawData)
-        Path = $signed
+        Path        = $signed
     }
 }
 

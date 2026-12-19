@@ -48,6 +48,27 @@ dx_coverage_test(
     subject = ":plain_test",
 )
 
+typescript_test(
+    name = "real_path_test",
+    srcs = ["real_path_test.ts"],
+    declaration = True,
+    env = {"JS_BINARY__PATCH_NODE_FS": "0"},
+    main = "real_path_test.js",
+    package_json = "//:package_json",
+    runner = "node",
+    tsconfig = "tsconfig.json",
+    deps = [
+        ":hello_lib",
+        "//:node_modules/@types/node",
+    ],
+)
+
+dx_coverage_test(
+    name = "real_path_coverage_test",
+    covered_source = "hello/hello.ts",
+    subject = ":real_path_test",
+)
+
 real_source_target(
     name = "corpus_starlark",
     testonly = True,

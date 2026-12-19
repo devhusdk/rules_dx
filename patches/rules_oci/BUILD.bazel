@@ -4,6 +4,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 exports_files([
     "image_index_blob.patch",
     "image_layout.patch",
+    "windows_push.patch",
     "windows_wrappers.patch",
     "windows_shell_runfiles.patch",
 ])

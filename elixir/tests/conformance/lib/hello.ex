@@ -1,7 +1,7 @@
 defmodule Hello do
   @moduledoc false
 
-  def main([path]), do: IO.write(File.read!(rlocation(path)))
+  def main([path]), do: IO.write(File.read!(rlocation(to_string(path))))
   def main(_args), do: IO.puts(Greet.greet("world"))
 
   defp rlocation(path) do

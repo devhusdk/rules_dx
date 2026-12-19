@@ -21,7 +21,10 @@ def _vm_service_test_impl(ctx):
     env = analysistest.begin(ctx)
     target = analysistest.target_under_test(env)
     snapshots = [f.path for f in target[DefaultInfo].default_runfiles.files.to_list() if f.basename == "dart_runtime_service_vm.dart.snapshot"]
-    asserts.equals(env, 1, len(snapshots), "VM service snapshots in the runfiles of {}".format(target.label))
+
+    # Why: the Dart SDK for Windows arm64 has no such snapshot, so its VM runs the built-in service.
+    built_in = [action for action in analysistest.target_actions(env) if "--disable-experimental-vm-service" in (action.content or "")]
+    asserts.equals(env, 1, len(snapshots) + len(built_in), "ways to start the VM service of {}".format(target.label))
     return analysistest.end(env)
 
 vm_service_test = platform_analysistest(

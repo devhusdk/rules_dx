@@ -18,15 +18,17 @@ mod tests {
     #[test]
     fn standard_library_archives_name_no_output_directory() {
         let archives = archives(&dx_testing::env_file("DX_GO_STDLIB"));
-        assert!(
+        assert_eq!(
             archives.iter().any(|path| path.ends_with("runtime/cgo.a")),
-            "the standard library was built without cgo"
+            !cfg!(windows),
+            "the standard library is built with cgo except on Windows: {} archives",
+            archives.len()
         );
         let naming: Vec<_> = archives
             .iter()
             .filter(|path| {
                 let content = dx_testing::must(std::fs::read(path), "read an archive");
-                dx_testing::contains_bytes(&content, b"bazel-out/")
+                dx_testing::contains_bytes(&content, b"bazel-out")
             })
             .collect();
         assert!(

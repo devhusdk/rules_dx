@@ -1,5 +1,5 @@
 load("@rules_py//py:defs.bzl", "py_binary", "py_unittest_test")
-load("//core:platform_key.bzl", "platform_settings")
+load("//core:platform_key.bzl", "except_on", "platform_settings")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:unavailable_tool.bzl", "dx_unavailable_tool")
 load("//python:defs.bzl", "python_library", "python_test")
@@ -102,6 +102,10 @@ py_binary(
     ],
     dep_group = "dx-pypi-attestations",
     main = "pypi_attestations_main.py",
+    target_compatible_with = except_on([
+        ":macos_x86_64",
+        ":windows_arm64",
+    ]),
     deps = ["@dx_quality_pypi//pypi_attestations"],
 )
 
@@ -222,6 +226,10 @@ py_binary(
     ],
     dep_group = "dx-python-tools",
     main = "ansible_lint_main.py",
+    target_compatible_with = except_on([
+        ":macos_x86_64",
+        ":windows_arm64",
+    ]),
     deps = [
         "@dx_quality_pypi//ansible_core",
         "@dx_quality_pypi//ansible_lint",
@@ -239,6 +247,7 @@ platform_settings(
 alias(
     name = "ansible_lint_tool",
     actual = select({
+        ":macos_x86_64": ":ansible_lint_unsupported",
         ":windows_arm64": ":ansible_lint_unsupported",
         "//conditions:default": ":ansible_lint",
     }),

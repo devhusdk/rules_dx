@@ -2740,6 +2740,7 @@ single_version_override(
         "//patches/rules_oci:windows_shell_runfiles.patch",
         "//patches/rules_oci:windows_exec_copy.patch",
         "//patches/rules_oci:windows_wrapper_args.patch",
+        "//patches/rules_oci:windows_push.patch",
     ],
     version = "2.3.5",
 )
@@ -2776,6 +2777,14 @@ oci_regctl_repo = use_repo_rule("@rules_oci//oci:repositories.bzl", "regctl_repo
 
 oci_regctl_repo(
     name = "oci_regctl_windows_amd64",
+    platform = "windows_amd64",
+)
+
+oci_crane_repo = use_repo_rule("@rules_oci//oci:repositories.bzl", "crane_repositories")
+
+oci_crane_repo(
+    name = "oci_crane_windows_amd64",
+    crane_version = "v0.18.0",
     platform = "windows_amd64",
 )
 

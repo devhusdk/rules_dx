@@ -12,6 +12,13 @@ toolchain(
 )
 
 toolchain(
+    name = "crane_windows_arm64",
+    exec_compatible_with = _WINDOWS_ARM64,
+    toolchain = "@oci_crane_windows_amd64//:crane_toolchain",
+    toolchain_type = "@rules_oci//oci:crane_toolchain_type",
+)
+
+toolchain(
     name = "jq_windows_arm64",
     exec_compatible_with = _WINDOWS_ARM64,
     toolchain = "@jq_toolchains_windows_amd64//:jq_toolchain",

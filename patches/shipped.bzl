@@ -323,7 +323,8 @@ SHIPPED = json.decode("""[
       "rules_oci/image_layout.patch",
       "rules_oci/windows_wrappers.patch",
       "rules_oci/windows_shell_runfiles.patch",
-      "rules_oci/windows_exec_copy.patch"
+      "rules_oci/windows_exec_copy.patch",
+      "rules_oci/windows_wrapper_args.patch"
     ],
     "version": "2.3.5"
   },

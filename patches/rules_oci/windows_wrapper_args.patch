@@ -1,0 +1,18 @@
+Upstream: none (not posted yet: rules_oci has no issue or pull request for the quotes its Windows wrapper drops)
+--- a/oci/private/util.bzl
++++ b/oci/private/util.bzl
+@@ -226,13 +226,7 @@
+ set "parent_dir=!parent_dir:\=/!"
+ for %%a in ("{bash_bin}") do set "bash_bin_dir=%%~dpa"
+ set PATH=%bash_bin_dir%;%PATH%
+-set args=%*
+-rem Escape \ and * in args before passing it with double quote
+-if defined args (
+-  set args=!args:\=\\\\!
+-  set args=!args:"=\"!
+-)
+-"{bash_bin}" -c "{launcher} !args!"
++"{bash_bin}" "{launcher}" %*
+ """.format(
+             bash_bin = bash_bin,
+             launcher = launcher,

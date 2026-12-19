@@ -15,8 +15,6 @@ jobs:
       BAZEL_CONFIG: --config=ci --config=ci-pr
       BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
       MSYS2_ARG_CONV_EXCL: "//"
-      DX_PROFILE_DIR: ${{ runner.temp }}/stall/dx-profiles
-      DX_RESULTS_DIR: ${{ runner.temp }}/stall/dx-test-results
       SCOPE: --output=json //...
     steps:
       - run: echo "DX_JOB_STARTED=$(date +%s)" >> "$GITHUB_ENV"
@@ -28,7 +26,11 @@ jobs:
         with:
           distribution: temurin
           java-version: 25
-      - run: DX_JOB_TIMEOUT_MINUTES=110 bash tools/ci/stall/mac.sh
+      - env:
+          DX_JOB_TIMEOUT_MINUTES: 110
+          DX_PROFILE_DIR: ${{ runner.temp }}/stall/dx-profiles
+          DX_RESULTS_DIR: ${{ runner.temp }}/stall/dx-test-results
+        run: bash tools/ci/stall/mac.sh
       - if: always()
         timeout-minutes: 2
         run: bazel shutdown

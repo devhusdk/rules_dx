@@ -380,10 +380,10 @@
     "https://bcr.bazel.build/modules/rules_cc_autoconf/0.32.0/MODULE.bazel": "c1dc853a311d7bce7479c00041dd888c0e83f4435123ffec076bae7fd399e342",
     "https://bcr.bazel.build/modules/rules_cc_autoconf/0.39.0/MODULE.bazel": "a52abad3dcfa34b360c95c7f51c1a6d76b9e07f7dbf03c8c5202220a14c57e3f",
     "https://bcr.bazel.build/modules/rules_cc_autoconf/0.39.0/source.json": "b622a607e60b86ac2e71f91fb02ee2bb747a267a33c17a07559ab905c1bab09b",
-    "https://bcr.bazel.build/modules/rules_dart/0.12.0/MODULE.bazel": "dfb00d78839f8714b3aca3d08515e86760fd1753d089402938e8e940f000c465",
-    "https://bcr.bazel.build/modules/rules_dart/0.12.0/source.json": "cecdcc7e1e9e7d788544d9bc1b7e3cb4809614fd6c9ebc4d9e8abeaef014621d",
-    "https://bcr.bazel.build/modules/rules_flutter/0.4.0/MODULE.bazel": "d97f57b5908bfb4702542aa21e27a62ae6ba965fd051ea775a8256929c68ff4b",
-    "https://bcr.bazel.build/modules/rules_flutter/0.4.0/source.json": "862df39c903a2a1e8484b006c0c551baa3d4087178c6a0a3b18e893d64c895ad",
+    "https://bcr.bazel.build/modules/rules_dart/0.12.1/MODULE.bazel": "e03b5bdbead7806cf99e54d4c04b54a933fc283849a4df1ed2d6c153abbe0ac1",
+    "https://bcr.bazel.build/modules/rules_dart/0.12.1/source.json": "92ede74f24afaf32f21e0d156d4064f006b3f1466256dece92a6f6859236ed35",
+    "https://bcr.bazel.build/modules/rules_flutter/0.4.1/MODULE.bazel": "f53d5372c8cd8979c7f9e60071c2d637fcf9cb6189d4fbf703e80093bf6b625a",
+    "https://bcr.bazel.build/modules/rules_flutter/0.4.1/source.json": "742a3ceb6535f8761d948fae78a0165f0455772c46cff47767b7e9635e515fcf",
     "https://bcr.bazel.build/modules/rules_foreign_cc/0.17.0/MODULE.bazel": "9aac24f07a642f38ccc15131f580a62e2972a649f206d6ce333eef89878558dd",
     "https://bcr.bazel.build/modules/rules_foreign_cc/0.17.0/source.json": "045d9c347ceb45d10b023d3dac39e41214f1a111cf2920de35d6971c3e77cabc",
     "https://bcr.bazel.build/modules/rules_go/0.66.0/MODULE.bazel": "be40ef58cd1a1388a17f07c158ec0454659f641bc1f07d6d56d3bdf5561d883f",
@@ -913,7 +913,7 @@
     "@@rules_flutter+//flutter:extensions.bzl%flutter": {
       "general": {
         "bzlTransitiveDigest": "ADA7EB1JPWzWBMj/Gbw+xURB0PQLGR9CWbrVBbl2Zk4=",
-        "usagesDigest": "GCk8jYj1+2cxcM+Pb3YxYgFQNCHQuzMLfrrfetPXbpw=",
+        "usagesDigest": "anyU3nbOWJPvsK9ePVCFwIwJuQcwVRtX8IzohpJ1I5I=",
         "recordedInputs": [
           "REPO_MAPPING:apple_support+,bazel_features bazel_features+",
           "REPO_MAPPING:apple_support+,bazel_skylib bazel_skylib+",

@@ -38,18 +38,10 @@ fn scratch_materializes_and_cleans_up() {
         .iter()
         .find(|file| file.mirror_rel == *"taplo.toml")
         .expect("staged closure entry");
-    let linked = std::fs::symlink_metadata(root.join("taplo.toml"))
-        .expect("metadata")
-        .file_type()
-        .is_symlink();
     assert_eq!(
         closure.contents,
-        if linked {
-            StagedContents::Linked
-        } else {
-            StagedContents::Copied
-        },
-        "the reported mechanism matches what the scratch tree holds"
+        StagedContents::Linked,
+        "a closure file beside the scratch is never copied"
     );
     assert_eq!(
         staged[0],

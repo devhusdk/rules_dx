@@ -517,7 +517,7 @@ mod tests {
         };
         let base = key(fixture.bin.path().join("dx"));
         assert_eq!(key(other.path().join("dx")), base);
-        write(fixture.bin.path(), "bazel", "bazel 2\n").unwrap();
+        write(fixture.bin.path(), "bazel", "bazel 2.0\n").unwrap();
         assert_ne!(key(other.path().join("dx")), base);
     }
 

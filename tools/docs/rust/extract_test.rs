@@ -236,4 +236,17 @@ mod tests {
         );
         expect_failure(dir, &run, "cannot read missing.json: ");
     }
+
+    #[test]
+    fn another_subcommand_is_a_usage_error() {
+        let output = Command::new(dx_testing::env_file("DX_RUST_EXTRACT"))
+            .arg("other")
+            .run_output()
+            .expect("run rust_extract");
+        dx_testing::assert_exit_code(&output, 2);
+        assert_eq!(
+            String::from_utf8_lossy(&output.stderr),
+            "rust_extract: the first argument must be rust_extract\n"
+        );
+    }
 }

@@ -712,3 +712,16 @@ fn the_converter_rejects_a_new_format_and_truncated_json() {
         fs::read(dx_testing::env_file("DX_FIXTURE_SHARD")).expect("fixture")
     );
 }
+
+#[test]
+fn another_subcommand_is_a_usage_error() {
+    let output = Command::new(dx_testing::env_file("DX_RUBY_EXTRACT"))
+        .arg("other")
+        .run_output()
+        .expect("run ruby_extract");
+    dx_testing::assert_exit_code(&output, 2);
+    assert_eq!(
+        String::from_utf8_lossy(&output.stderr),
+        "ruby_extract: the first argument must be ruby_extract\n"
+    );
+}

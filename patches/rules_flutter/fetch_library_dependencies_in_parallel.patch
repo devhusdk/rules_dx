@@ -1,0 +1,22 @@
+Upstream: none (rules_dx only: needs the parallel `watch` of our Bazel)
+
+diff -ruN a/flutter/private/flutter_pub_library_repo.bzl b/flutter/private/flutter_pub_library_repo.bzl
+--- a/flutter/private/flutter_pub_library_repo.bzl
++++ b/flutter/private/flutter_pub_library_repo.bzl
+@@ -20,7 +20,7 @@
+ with `flutter_info_forwarding_aspect`.
+ """
+ 
+-load("@rules_dart//dart/pub:pub_graph.bzl", "dependency_cycle", "dependency_graph", "read_pubspec_dependencies")
++load("@rules_dart//dart/pub:pub_graph.bzl", "dependency_cycle", "dependency_graph", "fetch_pubspec_dependencies", "read_pubspec_dependencies")
+ load("@rules_dart//dart/pub:pub_lock_package.bzl", "make_pub_library_build_content", "read_pubspec_refusal")
+ load("//flutter/private:failing_targets.bzl", "write_failing_build")
+ load("//flutter/private:flutter_pub_index.bzl", "DECLARE", "FROM_LOCK", "MEMBER_FILE", "MEMBER_FLUTTER", "MEMBER_OVERLAY", "MEMBER_STUB", "library_label", "library_repo", "owner_prefix", "read_index", "source_file", "source_repo")
+@@ -178,6 +178,7 @@
+         # package of the locks (`unsupplied_dependency_error`).
+         lambda p: [d for d in read_pubspec_dependencies(ctx, source(p)) if d != ENGINE_PACKAGE],
+         follow = dict(index.built, **index.served),
++        fetch = lambda ps: fetch_pubspec_dependencies(ctx, [source(p) for p in ps]),
+     )
+ 
+     # A mapped package whose pubspec is missing inside the repository, or

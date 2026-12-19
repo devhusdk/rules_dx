@@ -228,7 +228,8 @@ public static class Program
             {
                 continue;
             }
-            File.Copy(Path.GetFullPath(reference), target);
+            // Why: File.Copy keeps the read-only attribute of the input, and Windows refuses to delete a read-only file.
+            File.WriteAllBytes(target, File.ReadAllBytes(Path.GetFullPath(reference)));
         }
     }
 

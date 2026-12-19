@@ -301,27 +301,23 @@ impl QueryRunner for ScriptQuery {
             }
             return Ok(outputs.remove(0));
         }
-        if let Some(sources) = self.standing_sources.borrow().as_ref() {
-            if expression.contains("kind('source file'") {
-                return Ok(sources.clone());
-            }
-            if argv.iter().any(|arg| arg == "--output=streamed_jsonproto")
-                && expression.starts_with("set(")
-            {
-                let records = String::from_utf8_lossy(&sources.stdout)
-                    .lines()
-                    .map(|name| {
-                        serde_json::json!({"type": "SOURCE_FILE", "sourceFile": {"name": name}})
-                            .to_string()
-                    })
-                    .collect::<Vec<_>>()
-                    .join("\n");
-                return Ok(QueryResult {
-                    code: sources.code,
-                    stderr: Vec::new(),
-                    stdout: records.into_bytes(),
-                });
-            }
+        if let Some(sources) = self.standing_sources.borrow().as_ref()
+            && argv.iter().any(|arg| arg == "--output=streamed_jsonproto")
+            && expression.starts_with("set(")
+        {
+            let records = String::from_utf8_lossy(&sources.stdout)
+                .lines()
+                .map(|name| {
+                    serde_json::json!({"type": "SOURCE_FILE", "sourceFile": {"name": name}})
+                        .to_string()
+                })
+                .collect::<Vec<_>>()
+                .join("\n");
+            return Ok(QueryResult {
+                code: sources.code,
+                stderr: Vec::new(),
+                stdout: records.into_bytes(),
+            });
         }
         let mut outputs = self.outputs.borrow_mut();
         if outputs.is_empty() {

@@ -275,6 +275,10 @@ impl QueryRunner for RuleQueries {
             labels
                 .iter()
                 .map(|label| {
+                    if label.contains('.') {
+                        return serde_json::json!({"type": "SOURCE_FILE", "sourceFile": {"name": label}})
+                            .to_string();
+                    }
                     serde_json::json!({
                         "type": "RULE",
                         "rule": {
@@ -288,8 +292,6 @@ impl QueryRunner for RuleQueries {
                 })
                 .collect::<Vec<_>>()
                 .join("\n")
-        } else if expression.starts_with("kind('source file'") {
-            labels.join("\n")
         } else {
             String::new()
         };

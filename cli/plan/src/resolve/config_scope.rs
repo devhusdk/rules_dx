@@ -5,10 +5,9 @@ use dx_path::label::Label;
 use serde::{Deserialize, Serialize};
 
 use super::classify::normalize_rel;
-use super::memo_query::Answered;
 use super::packages::PackageCache;
 use super::query::remembered_partial_query_file;
-use super::{QueryFailure, QueryRunner, ResolveError, parse_owners, quote_set};
+use super::{QueryFailure, QueryRunner, ResolveError, quote_set};
 
 const EVERYTHING: &str = "//...";
 
@@ -17,8 +16,6 @@ const SOURCES_LABEL: &str = "scoped sources";
 const WILDCARDS: [&str; 3] = ["all", "*", "all-targets"];
 
 const FORWARDING_CLASSES: [&str; 3] = ["alias", "filegroup", "genrule"];
-
-const FORWARDING_KINDS: &str = "^(alias|filegroup|genrule) rule$";
 
 const EXPANDING_CLASSES: [&str; 2] = ["alias", "test_suite"];
 
@@ -246,50 +243,31 @@ fn scoped_sources(
     };
     let in_scope = query(format!("set({})", quote_set(scopes)))?;
     let loaded = in_scope.complete;
-    let (mut graph, mut resolved) = expansions(in_scope.value, &query)?;
-    let mut sources: BTreeSet<String> = graph
+    let mut members = in_scope.value.names.clone();
+    let mut graph = vec![in_scope.value];
+    let mut asked = BTreeSet::new();
+    let mut resolved = true;
+    loop {
+        let expanding = expand(&graph, &mut members);
+        let pending: Vec<String> = expanding
+            .into_iter()
+            .chain(followed_inputs(&graph, &members))
+            .filter(|label| !asked.contains(label))
+            .collect::<BTreeSet<String>>()
+            .into_iter()
+            .collect();
+        if pending.is_empty() {
+            break;
+        }
+        let found = query(format!("set({})", quote_set(&pending)))?;
+        resolved &= found.complete;
+        asked.extend(pending);
+        graph.push(found.value);
+    }
+    let sources: BTreeSet<String> = graph
         .iter()
         .flat_map(|records| records.sources.iter().cloned())
         .collect();
-    let mut pending = unknown_inputs(&graph, graph.iter().flat_map(Records::inputs));
-    let mut probed = BTreeSet::new();
-    let mut classified = BTreeSet::new();
-    while !pending.is_empty() {
-        let found = query(format!(
-            "kind('{FORWARDING_KINDS}', set({}))",
-            quote_set(&pending)
-        ))?;
-        resolved &= found.complete;
-        probed.extend(pending.iter().cloned());
-        graph.push(found.value);
-        let unknown: Vec<String> = unknown_inputs(
-            &graph,
-            pending
-                .iter()
-                .chain(graph.last().into_iter().flat_map(Records::inputs)),
-        )
-        .into_iter()
-        .filter(|label| !classified.contains(label))
-        .collect();
-        classified.extend(unknown.iter().cloned());
-        if !unknown.is_empty() {
-            let classes = remembered_partial_query_file(
-                &format!("kind('source file', set({}))", quote_set(&unknown)),
-                &[],
-                SOURCES_LABEL,
-                workspace,
-                runner,
-                startup_options,
-                |stdout| parse_owners(stdout, SOURCES_LABEL),
-            )?;
-            resolved &= classes.complete;
-            sources.extend(classes.value.into_iter().filter(|label| is_local(label)));
-        }
-        pending = unknown_inputs(&graph, graph.last().into_iter().flat_map(Records::inputs))
-            .into_iter()
-            .filter(|label| !sources.contains(label) && !probed.contains(label))
-            .collect();
-    }
     let known: Vec<&Records> = graph.iter().collect();
     let targets = graph
         .first()
@@ -315,44 +293,38 @@ fn scoped_sources(
     })
 }
 
-fn unknown_inputs<'label>(
-    graph: &[Records],
-    inputs: impl Iterator<Item = &'label String>,
-) -> Vec<String> {
-    inputs
-        .filter(|label| !graph.iter().any(|records| records.contains(label)))
-        .cloned()
-        .collect::<BTreeSet<String>>()
-        .into_iter()
-        .collect()
+fn is_known(graph: &[Records], label: &str) -> bool {
+    graph.iter().any(|records| records.contains(label))
 }
 
-fn expansions(
-    direct: Records,
-    query: &dyn Fn(String) -> Result<Answered<Records>, ResolveError>,
-) -> Result<(Vec<Records>, bool), ResolveError> {
-    let mut graph = vec![direct];
-    let mut asked = BTreeSet::new();
-    let mut complete = true;
+fn expand(graph: &[Records], members: &mut BTreeSet<String>) -> BTreeSet<String> {
     loop {
-        let pending: Vec<String> = graph
+        let (known, unknown): (BTreeSet<String>, BTreeSet<String>) = members
             .iter()
-            .flat_map(|records| records.expanded().chain(records.edges.values().flatten()))
-            .filter(|label| {
-                !asked.contains(*label) && !graph.iter().any(|records| records.contains(label))
-            })
+            .flat_map(|member| graph.iter().flat_map(|records| records.followed(member)))
+            .filter(|label| !members.contains(*label))
             .cloned()
-            .collect::<BTreeSet<String>>()
-            .into_iter()
-            .collect();
-        if pending.is_empty() {
-            return Ok((graph, complete));
+            .partition(|label| is_known(graph, label));
+        if known.is_empty() {
+            return unknown;
         }
-        let found = query(format!("set({})", quote_set(&pending)))?;
-        complete &= found.complete;
-        graph.push(found.value);
-        asked.extend(pending);
+        members.extend(known);
     }
+}
+
+fn followed_inputs(graph: &[Records], members: &BTreeSet<String>) -> BTreeSet<String> {
+    graph
+        .iter()
+        .flat_map(|records| {
+            records
+                .rules
+                .iter()
+                .filter(|(name, _)| members.contains(*name) || records.forwarding.contains(*name))
+                .flat_map(|(_, inputs)| inputs)
+        })
+        .filter(|label| !is_known(graph, label))
+        .cloned()
+        .collect()
 }
 
 fn kinds_of(
@@ -609,16 +581,17 @@ impl Records {
         self.names.contains(label)
     }
 
-    fn expanded(&self) -> impl Iterator<Item = &String> {
-        self.classes
-            .iter()
-            .filter(|(_, class)| EXPANDING_CLASSES.contains(&class.as_str()))
-            .filter_map(|(name, _)| self.rules.get(name))
+    fn followed<'records>(&'records self, name: &str) -> impl Iterator<Item = &'records String> {
+        let expanding = self
+            .classes
+            .get(name)
+            .is_some_and(|class| EXPANDING_CLASSES.contains(&class.as_str()));
+        self.rules
+            .get(name)
+            .filter(|_| expanding)
+            .into_iter()
             .flatten()
-    }
-
-    fn inputs(&self) -> impl Iterator<Item = &String> {
-        self.rules.values().flatten()
+            .chain(self.edges.get(name).into_iter().flatten())
     }
 
     fn passes(&self, label: &str) -> bool {
@@ -759,9 +732,16 @@ mod tests {
         );
         let query = FakeQuery::new(vec![
             FakeQuery::ok(&scoped),
-            FakeQuery::ok(&rule("//app:linux_arm64", "native_binary", &[])),
-            FakeQuery::ok(&forwarding),
-            FakeQuery::ok("//app:gen.in\n//app:lib.rs\n//shared:a.json\n"),
+            FakeQuery::ok(
+                &[
+                    source("//app:gen.in"),
+                    source("//app:lib.rs"),
+                    rule("//app:linux_arm64", "native_binary", &[]),
+                    forwarding,
+                ]
+                .join("\n"),
+            ),
+            FakeQuery::ok(&source("//shared:a.json")),
         ]);
         let widened = ScopedSources::default()
             .widen(&strings(&["//app/..."]), root, &query, &[])
@@ -781,24 +761,17 @@ mod tests {
             expressions,
             strings(&[
                 "set(\"//app/...\")",
-                "set(\"//app:linux_arm64\")",
-                "kind('^(alias|filegroup|genrule) rule$', set(\"//app:gen.in\" \"//app:lib.rs\" \"//shared:files\"))",
-                "kind('source file', set(\"//app:gen.in\" \"//app:lib.rs\" \"//shared:a.json\"))",
+                "set(\"//app:gen.in\" \"//app:lib.rs\" \"//app:linux_arm64\" \"//shared:files\")",
+                "set(\"//shared:a.json\")",
             ])
         );
-        let calls = query.calls();
-        for (argv, _) in &calls[..3] {
+        for (argv, _) in &query.calls() {
             assert!(
                 argv.contains(&"--output=streamed_jsonproto".to_owned()),
                 "{argv:?}"
             );
             assert!(argv.contains(&"--aspect_deps=off".to_owned()), "{argv:?}");
         }
-        assert!(
-            !calls[3].0.iter().any(|arg| arg.starts_with("--output=")),
-            "{:?}",
-            calls[3].0
-        );
     }
 
     #[test]
@@ -827,11 +800,7 @@ mod tests {
             stdout: rule("//pkg:lib", "py_library", &["//pkg:a.py"]).into_bytes(),
             stderr: b"ERROR: no such package 'broken'\n".to_vec(),
         };
-        let query = FakeQuery::new(vec![
-            partial,
-            FakeQuery::ok(""),
-            FakeQuery::ok("//pkg:a.py\n"),
-        ]);
+        let query = FakeQuery::new(vec![partial, FakeQuery::ok(&source("//pkg:a.py"))]);
         assert_eq!(
             ScopedSources::default()
                 .widen(&strings(&["//pkg/..."]), root, &query, &[])
@@ -841,8 +810,7 @@ mod tests {
         );
         let rerun = FakeQuery::new(vec![
             FakeQuery::ok(&rule("//pkg:lib", "py_library", &["//pkg:a.py"])),
-            FakeQuery::ok(""),
-            FakeQuery::ok("//pkg:a.py\n"),
+            FakeQuery::ok(&source("//pkg:a.py")),
         ]);
         assert_eq!(
             ScopedSources::default()
@@ -851,7 +819,7 @@ mod tests {
                 .scopes,
             strings(&["//pkg/...", "//pkg:a.py"])
         );
-        assert_eq!(rerun.calls().len(), 3);
+        assert_eq!(rerun.calls().len(), 2);
     }
 
     #[test]

@@ -120,43 +120,26 @@ impl GraphQuery {
             .step_by(2)
             .flat_map(|scope| expand(&nodes, scope))
             .filter(|(label, _)| !broken.contains(*label));
-        let lines: Vec<String> = if expression.starts_with("kind('source file'") {
-            named
-                .filter(|(_, node)| matches!(node, Node::Source))
-                .map(|(label, _)| label.to_owned())
-                .collect()
-        } else {
-            let forwarding_only = expression.starts_with("kind(");
-            named
-                .filter_map(|(label, node)| match node {
-                    Node::Rule(class, inputs)
-                        if !forwarding_only || FORWARDING_CLASSES.contains(class) =>
-                    {
-                        Some(record(label, class, inputs, &Vec::new()))
-                    }
-                    Node::Attributed(class, attributes)
-                        if !forwarding_only || FORWARDING_CLASSES.contains(class) =>
-                    {
-                        let inputs: BTreeSet<String> = attributes
-                            .iter()
-                            .flat_map(|(_, _, labels)| labels.iter().cloned())
-                            .collect();
-                        let inputs: Vec<String> = inputs.into_iter().collect();
-                        Some(record(label, class, &inputs, attributes))
-                    }
-                    Node::Source if !forwarding_only => Some(
-                        serde_json::json!({"type": "SOURCE_FILE", "sourceFile": {"name": label}}),
-                    ),
-                    Node::Generated if !forwarding_only => Some(
-                        serde_json::json!({"type": "GENERATED_FILE", "generatedFile": {"name": label}}),
-                    ),
-                    Node::Attributed(..) | Node::Rule(..) | Node::Source | Node::Generated => {
-                        None
-                    }
-                })
-                .map(|record| record.to_string())
-                .collect()
-        };
+        let lines: Vec<String> = named
+            .map(|(label, node)| match node {
+                Node::Rule(class, inputs) => record(label, class, inputs, &Vec::new()),
+                Node::Attributed(class, attributes) => {
+                    let inputs: BTreeSet<String> = attributes
+                        .iter()
+                        .flat_map(|(_, _, labels)| labels.iter().cloned())
+                        .collect();
+                    let inputs: Vec<String> = inputs.into_iter().collect();
+                    record(label, class, &inputs, attributes)
+                }
+                Node::Source => {
+                    serde_json::json!({"type": "SOURCE_FILE", "sourceFile": {"name": label}})
+                }
+                Node::Generated => {
+                    serde_json::json!({"type": "GENERATED_FILE", "generatedFile": {"name": label}})
+                }
+            })
+            .map(|record| record.to_string())
+            .collect();
         lines.join("\n")
     }
 

@@ -82,6 +82,7 @@ dx_conformance_suite(
         "stale": "fpm.stale.lock.json",
     },
     not_applicable = {
+        "coverage_test:macos_arm64": "fortran coverage uses kcov, which runs on Linux only",
         "format_error_test": "fortran has no formatter",
         "format_test": "fortran has no formatter",
     },

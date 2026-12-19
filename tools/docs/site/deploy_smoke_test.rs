@@ -134,7 +134,7 @@ mod tests {
         for route in &identity_routes {
             let url = format!("{base}{route}");
             let served = fetch(browser, &url);
-            assert_eq!(served.status, 200, "{url} served status {}", served.status);
+            assert_eq!(served.status, 200, "{}", served.describe(&url));
             let expected = fs::read_to_string(staged.join(route))
                 .unwrap_or_else(|error| panic!("read the staged {route}: {error}"));
             assert_eq!(
@@ -145,7 +145,7 @@ mod tests {
 
         let css_url = format!("{base}{}", asset_route(staged, "css/general.css"));
         let css = fetch(browser, &css_url);
-        assert_eq!(css.status, 200, "{css_url} served status {}", css.status);
+        assert_eq!(css.status, 200, "{}", css.describe(&css_url));
         assert!(
             css.content_type.starts_with("text/css"),
             "{css_url} served content type {:?}",
@@ -155,7 +155,7 @@ mod tests {
         for route in REPRESENTATIVE_ROUTES {
             let url = format!("{base}{route}");
             let served = fetch(browser, &url);
-            assert_eq!(served.status, 200, "{url} served status {}", served.status);
+            assert_eq!(served.status, 200, "{}", served.describe(&url));
             assert!(!served.body.is_empty(), "{url} served an empty document");
             assert!(
                 served.content_type.starts_with("text/html"),

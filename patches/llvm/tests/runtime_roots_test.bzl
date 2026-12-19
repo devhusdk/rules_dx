@@ -1,4 +1,4 @@
-"""Tests that runtimes built for two platforms of one name get an output root each."""
+"""Tests that runtimes built for two platforms of one name get an output root each, and that import libraries share one."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core/private/testing:defs.bzl", "target_test")
@@ -32,3 +32,10 @@ runtime_roots_macos_test = target_test(
     _runtime_roots_test_impl,
     config_settings = {"//command_line_option:macos_minimum_os": "14.0"},
 )
+
+def _shared_roots_test_impl(env, target):
+    roots = target[RuntimeRootsInfo].roots
+    asserts.true(env, all(roots), "a runtime has no outputs: " + repr(roots))
+    asserts.equals(env, [roots[0]] * len(roots), roots, "runtimes are built once per consumer")
+
+shared_roots_test = target_test(_shared_roots_test_impl)

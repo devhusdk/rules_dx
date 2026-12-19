@@ -43,7 +43,7 @@ load(
     "staged_plain_test",
 )
 load(":prebuilt_runtimes_parity.bzl", "prebuilt_runtimes_parity")
-load(":runtime_roots_test.bzl", "runtime_roots", "runtime_roots_macos_test", "runtime_roots_test")
+load(":runtime_roots_test.bzl", "runtime_roots", "runtime_roots_macos_test", "runtime_roots_test", "shared_roots_test")
 
 fuzzer_build(
     name = "msvc_fuzzer_runtimes",
@@ -96,6 +96,35 @@ runtime_roots_macos_test(
     size = "small",
     target_compatible_with = ["@platforms//os:linux"],
     target_under_test = ":same_name_runtimes",
+)
+
+[
+    platform_transition_filegroup(
+        name = "mingw_import_libraries_" + name,
+        srcs = ["@llvm//runtimes/mingw:mingw_import_libraries_windows_x86_64"],
+        target_compatible_with = ["@platforms//os:linux"],
+        target_platform = platform,
+    )
+    for name, platform in {
+        "llvm_platform": "@llvm//platforms:windows_x86_64",
+        "no_msvc_platform": "//tools/platforms:windows_x86_64_no_msvc",
+    }.items()
+]
+
+runtime_roots(
+    name = "mingw_import_libraries",
+    runtimes = [
+        ":mingw_import_libraries_llvm_platform",
+        ":mingw_import_libraries_no_msvc_platform",
+    ],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+shared_roots_test(
+    name = "mingw_import_libraries_shared_test",
+    size = "small",
+    target_compatible_with = ["@platforms//os:linux"],
+    target_under_test = ":mingw_import_libraries",
 )
 
 glibc_include_order_test(

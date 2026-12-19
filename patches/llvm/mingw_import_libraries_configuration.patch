@@ -1,0 +1,129 @@
+Upstream: none (rules_dx only: goes with runtime_exec_configuration.patch and is dropped with it)
+The MinGW import libraries read only the CPU, so every consumer takes them from one stage0 configuration per CPU instead of building all of them in its own.
+
+diff --git a/runtimes/mingw/BUILD.bazel b/runtimes/mingw/BUILD.bazel
+index ff031eb..44d920d 100644
+--- a/runtimes/mingw/BUILD.bazel
++++ b/runtimes/mingw/BUILD.bazel
+@@ -5,6 +5,7 @@ load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
+ load("@llvm//toolchain/runtimes:cc_runtime_library.bzl", "cc_runtime_stage0_library")
+ load("//runtimes:defs.bzl", "stub_library")
+ load(":crt_object.bzl", "crt_object")
++load(":import_libraries_configuration.bzl", "import_libraries_for_platform")
+ 
+ exports_files(["mingw.BUILD.bazel"])
+ 
+@@ -384,17 +385,33 @@ copy_to_directory(
+     visibility = ["//visibility:public"],
+ )
+ 
++import_libraries_for_platform(
++    name = "mingw_import_libraries_windows_x86_64",
++    srcs = [
++        "@mingw//:mingw_import_libraries_common",
++        "@mingw//:mingw_import_libraries_x86_64",
++    ],
++    platform = "//platforms:windows_x86_64",
++    visibility = ["//visibility:public"],
++)
++
++# Aarch64 are fully templatized in .def.in files, x86_64 have not been merged yet.
++import_libraries_for_platform(
++    name = "mingw_import_libraries_windows_aarch64",
++    srcs = ["@mingw//:mingw_import_libraries_common"],
++    platform = "//platforms:windows_aarch64",
++    visibility = ["//visibility:public"],
++)
++
+ copy_to_directory(
+     name = "mingw_import_libraries_directory",
+     srcs = [
+         ":libkernel32.a",
+         ":libsynchronization.a",
+         ":libws2_32.a",
+-        "@mingw//:mingw_import_libraries_common",
+     ] + select({
+-        "@platforms//cpu:x86_64": ["@mingw//:mingw_import_libraries_x86_64"],
+-        # Aarch64 are fully templatized in .def.in files, x86_64 have not been merged yet.
+-        "@platforms//cpu:aarch64": [],
++        "@platforms//cpu:x86_64": [":mingw_import_libraries_windows_x86_64"],
++        "@platforms//cpu:aarch64": [":mingw_import_libraries_windows_aarch64"],
+     }),
+     include_external_repositories = ["**"],
+     root_paths = [
+@@ -487,6 +504,16 @@ bzl_library(
+     ],
+ )
+ 
++bzl_library(
++    name = "import_libraries_configuration",
++    srcs = ["import_libraries_configuration.bzl"],
++    visibility = ["//visibility:public"],
++    deps = [
++        "//toolchain/runtimes:cc_stage0_object",
++        "//toolchain/runtimes:runtime_configuration",
++    ],
++)
++
+ bzl_library(
+     name = "import_libs",
+     srcs = ["import_libs.bzl"],
+diff --git a/runtimes/mingw/import_libraries_configuration.bzl b/runtimes/mingw/import_libraries_configuration.bzl
+new file mode 100644
+index 0000000..95dfde2
+--- /dev/null
++++ b/runtimes/mingw/import_libraries_configuration.bzl
+@@ -0,0 +1,53 @@
++"""Builds the MinGW import libraries once for a platform, whatever else the configuration of their consumer carries."""
++
++load("//toolchain/runtimes:cc_stage0_object.bzl", "bootstrap_transition")
++load("//toolchain/runtimes:runtime_configuration.bzl", "runtime_target")
++
++_PLATFORMS = "//command_line_option:platforms"
++
++def _forward_impl(ctx):
++    return [DefaultInfo(files = depset(transitive = [src.files for src in ctx.attr.srcs]))]
++
++_stage0_files_rule = rule(
++    doc = "Forwards files built in the stage0 configuration.",
++    implementation = _forward_impl,
++    cfg = bootstrap_transition,
++    attrs = {
++        "srcs": attr.label_list(mandatory = True),
++    },
++)
++
++_stage0_files = runtime_target(_stage0_files_rule)
++
++def _platform_transition_impl(_settings, attr):
++    return {_PLATFORMS: [str(attr.platform)]}
++
++_platform_transition = transition(
++    implementation = _platform_transition_impl,
++    inputs = [],
++    outputs = [_PLATFORMS],
++)
++
++_platform_files = rule(
++    doc = "Forwards files built for one platform.",
++    implementation = _forward_impl,
++    cfg = _platform_transition,
++    attrs = {
++        "platform": attr.label(mandatory = True),
++        "srcs": attr.label_list(mandatory = True),
++    },
++)
++
++def import_libraries_for_platform(name, platform, srcs, visibility = None):
++    """Forwards `srcs`, import libraries that read only the CPU, built for `platform`."""
++    _stage0_files(
++        name = name + ".stage0",
++        srcs = srcs,
++        visibility = ["//visibility:private"],
++    )
++    _platform_files(
++        name = name,
++        platform = platform,
++        srcs = [":" + name + ".stage0"],
++        visibility = visibility,
++    )

@@ -24,7 +24,7 @@ def windows_exec_copy_tests(name):
     layer = name + "_layer"
     base = name + "_base"
     image = name + "_image"
-    pkg_tar(name = layer, testonly = True, srcs = ["BUILD.bazel"])
-    oci_image(name = base, testonly = True, architecture = "amd64", os = "linux", tars = [":" + layer])
-    oci_image(name = image, testonly = True, base = ":" + base, tars = [":" + layer])
+    pkg_tar(name = layer, testonly = True, tags = ["manual"], srcs = ["BUILD.bazel"])
+    oci_image(name = base, testonly = True, tags = ["manual"], architecture = "amd64", os = "linux", tars = [":" + layer])
+    oci_image(name = image, testonly = True, tags = ["manual"], base = ":" + base, tars = [":" + layer])
     _windows_exec_copy_test(name = name + "_test", size = "small", target_under_test = ":" + image)

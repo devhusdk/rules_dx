@@ -29,7 +29,7 @@ TOOLS = {
         "config": real_config_flag("//config:config_pmd"),
         "engine": "split",
         "kind": "executable",
-        "resources": "heavy",
+        "resources": "jvm_lint",
         "shard": "jvm",
     },
     "pkl_lsp": {
@@ -44,7 +44,7 @@ TOOLS = {
         "engine": "split",
         "capabilities": ["lint"],
         "kind": "executable",
-        "resources": "heavy",
+        "resources": "jvm_lint",
         "shard": "jvm",
     },
 }

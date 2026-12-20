@@ -263,6 +263,7 @@ fn lists_once(invocation: &Invocation) -> bool {
                 | Command::Coverage
                 | Command::Fetch
                 | Command::Format
+                | Command::Generate
                 | Command::Lint
                 | Command::Test
                 | Command::Typecheck
@@ -427,7 +428,7 @@ fn dispatch_inner(invocation: &Invocation, env: Env<'_>) -> i32 {
 mod tests {
     use super::test_support::{Fault, Sink};
     use super::test_support::{Harness, invocation};
-    use super::{hold_slot, lease_refusal_for};
+    use super::{hold_slot, lease_refusal_for, source_tree};
     use core::time::Duration;
     use dx_atomic_fs::lease;
     use dx_ecosystems::Ecosystem;
@@ -476,6 +477,27 @@ mod tests {
         Command::Config,
         Command::Fuzz,
     ];
+
+    #[test]
+    fn a_generate_check_reads_the_build_files_once_and_an_apply_sees_each_write() {
+        for (words, sees_the_new_file) in
+            [(&["generate"][..], false), (&["generate", "--apply"], true)]
+        {
+            let root = dx_test_scratch::tempdir("dx-generate-tree-");
+            dx_test_scratch::write(root.path(), "MODULE.bazel", "module(name = \"app\")\n")
+                .unwrap();
+            let tree = source_tree(&invocation(words), root.path());
+            let edits = || dx_adopt::plan_avro_cpp(&tree).expect("plan").edits.len();
+            assert_eq!(edits(), 0, "{words:?}");
+            dx_test_scratch::write(
+                root.path(),
+                "svc/BUILD.bazel",
+                "avro_cc_library(\n    name = \"user_cc\",\n)\n",
+            )
+            .unwrap();
+            assert_eq!(edits() > 0, sees_the_new_file, "{words:?}");
+        }
+    }
 
     #[test]
     fn execute_latches_stdout_for_every_command() {

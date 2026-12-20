@@ -18,7 +18,7 @@ mod results;
 mod quality_skip_notes_tests;
 use crate::check_build::{ScopeMemo, SharedChecks, SharedRead};
 use crate::quality_apply::{apply_collected_changes, project_status, terminal_on_disk};
-use crate::quality_emit::{EmitCounts, EmitInputs, emit_findings};
+use crate::quality_emit::{EmitCounts, EmitInputs, emit_findings, not_applied_hint};
 use crate::quality_patch::render_diff_patch;
 use crate::quality_reports::{
     Snapshots, StandardReports, verified_snapshots, write_standard_reports,
@@ -32,9 +32,9 @@ use dx_exec_core::bazel_hint::{recorded, refine};
 use dx_exec_core::common::{
     BuildReadout, CODE_ANALYSIS_FAILED, CODE_BAZEL_FAILED, CODE_DIFF_FAILED,
     CODE_INVALID_ARGUMENTS, CODE_NOT_CONVERGED, CODE_UNREADABLE_BEP, Env, Failure, FileChange,
-    LatchedOut, PhaseEffects, PhaseKind, PhaseRun, REASON_INCOMPLETE_COLLECTION, SourceRead,
-    bazel_exit_event, bazel_failure_code, bep_error_code, check_stdout_write, emit_built,
-    emit_event, findings_summary, operational_output, own_account, pre_exec, preset_rewritten,
+    LatchedOut, PhaseEffects, PhaseKind, PhaseRun, SourceRead, bazel_exit_event,
+    bazel_failure_code, bep_error_code, check_stdout_write, emit_built, emit_event,
+    findings_summary, operational_output, own_account, pre_exec, preset_rewritten,
     read_build_metrics, read_output_events, remove_scratch, report_dx_error, report_failure,
     resolve_failed, run_bazel_output, server_died, temp_path_not_utf8, warn_scope_excluded,
 };
@@ -1282,13 +1282,8 @@ fn emit_results(
             emit_built(out, notice_event(&notice))?;
         }
     }
-    if request.common.output != OutputMode::Json
-        && not_applied
-            .iter()
-            .any(|(_, reason)| *reason != REASON_INCOMPLETE_COLLECTION)
-    {
-        let action = "resolve the Not applied files listed above";
-        dx_output::write_stderr(err, format_args!("{}\n", rerun_hint(request, action)));
+    if let Some(hint) = not_applied_hint(request, not_applied) {
+        dx_output::write_stderr(err, format_args!("{hint}\n"));
     }
     let reports_ok = write_standard_reports(
         &StandardReports {

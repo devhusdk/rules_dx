@@ -41,27 +41,33 @@ fn compile_fail_at_lint(harness: &Harness) -> FailAt<FakeRunner> {
 
 #[test]
 fn fix_apply_fails_when_format_refuses_a_stale_source() {
-    let harness = refused_format("umbrella-fix-refused");
-    let (code, out, err) = harness.run(&["check", "--apply", "--output=text"]);
-    assert_eq!(code, 1i32, "{out}{err}");
-    assert_eq!(
-        fs::read(harness.workspace.join("src/a.py")).expect("source"),
-        b"z = 2\n"
-    );
-    assert!(
-        err.contains("Not applied: src/a.py (stale_source)"),
-        "{err}"
-    );
-    assert_eq!(
-        launched_phases(&harness),
-        REFUSED_FORMAT_LAUNCHES,
-        "generate is re-checked after the apply; the refused format is not"
-    );
-
     let harness_10 = refused_format("umbrella-fix-refused-json");
     let (code_8, out_5, err_6) = harness_10.run(&["check", "--apply", "--output=json"]);
     assert_eq!(code_8, 1i32, "{out_5}{err_6}");
+    assert_eq!(
+        fs::read(harness_10.workspace.join("src/a.py")).expect("source"),
+        b"z = 2\n"
+    );
     let events = json_events(&out_5);
+    let refusals: Vec<(&str, &str, &str)> = events_of_kind(&events, "change")
+        .into_iter()
+        .map(|change| {
+            (
+                change["correlation"].as_str().expect("correlation"),
+                change["path"].as_str().expect("path"),
+                change["reason"].as_str().expect("reason"),
+            )
+        })
+        .collect();
+    assert_eq!(
+        refusals,
+        ["check/format", "check/lint", "check/typecheck"].map(|phase| (
+            phase,
+            "src/a.py",
+            "stale_source"
+        )),
+        "{out_5}"
+    );
     let format_finished = events_of_kind(&events, "phase_finished")
         .into_iter()
         .find(|event| event["phase"] == "format")
@@ -82,7 +88,11 @@ fn fix_apply_fails_when_format_refuses_a_stale_source() {
         events.last().expect("last")["exit_code"],
         serde_json::json!(1i32)
     );
-    assert_eq!(launched_phases(&harness_10), REFUSED_FORMAT_LAUNCHES);
+    assert_eq!(
+        launched_phases(&harness_10),
+        REFUSED_FORMAT_LAUNCHES,
+        "generate is re-checked after the apply; the refused format is not"
+    );
 }
 
 #[test]

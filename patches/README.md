@@ -256,13 +256,13 @@ rules_dx applies these patches in its own repository rules, so consumers get the
 - `rules_cuda`: `coverage_keep.patch`, `toolchain_type_alias.patch`, `bazel_tools_bzl_srcs.patch`, `dlink_external_includes.patch`, `msvc_external_include_paths.patch`, `link_variant_outputs.patch`, `component_closure.patch`, `msvc_action_tmp.patch`
 - `rules_d`: `toolchain_type_alias.patch`, `cc_common_bzl_library.patch`
 - `rules_fortran`: `toolchain_type_alias.patch`, `cc_common_bzl_library.patch`
-- `rules_dotnet`: `bootstrap_module.patch`, `toolchain_aliases.patch`, `toolchain_type_alias.patch`, `target_runtime.patch`, `fsharp_pdb_path.patch`, `exec_compiler_wrapper.patch`, `cc_common_bzl_library.patch`, `host_rid_setting.patch`
+- `rules_dotnet`: `bootstrap_module.patch`, `toolchain_aliases.patch`, `toolchain_type_alias.patch`, `target_runtime.patch`, `fsharp_pdb_path.patch`, `exec_compiler_wrapper.patch`, `cc_common_bzl_library.patch`, `host_rid_setting.patch`, `runfiles_dir_launcher.patch`
 - `rules_haskell`: `coverage_wrapper_no_report.patch`, `prune_dropped_files.patch`, `hermetic_haskell.patch`, `cabal_rules.patch`, `cabal_mingw_transition.patch`, `cc_wrapper_windows_exe.patch`, `cc_toolchain_config_info.patch`, `cabal_llvm_ar.patch`, `cc_wrapper_darwin_ffi.patch`, `cabal_binary_dep_data.patch`, `cabal_static_exe.patch`, `cabal_ghcversion_relpath.patch`, `ghc_xcode_env.patch`, `llvm_backend.patch`, `toolchain_type_alias.patch`, `cabal_windows_relocatable.patch`, `cc_toolchain_inputs.patch`, `cc_wrapper_external_cc.patch`, `toolchain_profiling_libdir.patch`, `cabal_setup_cc.patch`, `merge_objects_target.patch`
 - `rules_julia`: `in_process_resolve_test.patch`, `locate_installed_package.patch`, `julia_1_13.patch`, `artifact_platforms.patch`, `toolchain_type_alias.patch`, `version_alias.patch`, `cc_common_bzl_library.patch`, `deterministic_collector.patch`, `sysimage_memory.patch`
 - `rules_ocaml`: `compile_env.patch`, `empty_glob.patch`, `hermetic_ocaml.patch`, `native_cc_env.patch`, `option_visibility.patch`, `platform_alias.patch`, `platform_names.patch`, `static_cc_deps.patch`, `toolchain_type_alias.patch`, `dx_providers.patch`, `manifest_level.patch`, `keep_host_platform.patch`
 - `rules_perl`: `toolchain_type_alias.patch`
 - `rules_powershell`: `toolchain_type_alias.patch`
-- `rules_ruby`: `coverage.patch`, `reproducible_install.patch`, `root_dev_targets.patch`, `rubyinstaller_archive.patch`, `share_package.patch`, `toolchains_hub.patch`, `toolchain_type_alias.patch`
+- `rules_ruby`: `coverage.patch`, `reproducible_install.patch`, `root_dev_targets.patch`, `rubyinstaller_archive.patch`, `share_package.patch`, `toolchains_hub.patch`, `toolchain_type_alias.patch`, `runfiles_dir_launcher.patch`
 - `rules_scala`: `dependency_analyzer_exec.patch`, `dx_bzl_srcs.patch`, `manifest_only_wrapper.patch`, `protobuf_repo_name.patch`, `reproducible_jvm_import.patch`, `srcjar_sha256.patch`, `toolchain_type_alias.patch`, `windows_coverage_launcher.patch`
 - `rules_zig`: `toolchain_type_alias.patch`, `contents_cache.patch`, `auto_mode.patch`, `test_dsym.patch`, `zig_package_host_attrs.patch`
 

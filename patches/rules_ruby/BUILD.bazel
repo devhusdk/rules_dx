@@ -5,6 +5,7 @@ exports_files([
     "coverage.patch",
     "reproducible_install.patch",
     "root_dev_targets.patch",
+    "runfiles_dir_launcher.patch",
     "rubyinstaller_archive.patch",
     "share_package.patch",
     "toolchain_type_alias.patch",

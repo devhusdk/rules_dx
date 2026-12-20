@@ -6,7 +6,7 @@ mod python_findings;
 mod snapshot_ecosystems;
 
 use crate::audit_live_tests::{AuditRunner, seed_yanked};
-use crate::test_support::{Harness, PYPROJECT, UV_LOCK};
+use crate::test_support::{Harness, PYPROJECT, UV_LOCK, finished_event, json_events};
 use dx_adopt::dependency_sets::Ecosystem;
 use dx_plan::args;
 
@@ -65,6 +65,30 @@ fn run_with(argv: &[&str], runner: &AuditRunner, harness: &Harness) -> (i32, Str
     let words: Vec<String> = argv.iter().map(|word| (*word).to_owned()).collect();
     let invocation = args::parse(&words).expect("parse");
     harness.execute_with(&invocation, runner)
+}
+
+fn diagnostics(out: &str) -> Vec<serde_json::Value> {
+    json_events(out)
+        .into_iter()
+        .filter(|event| event["event"] == "diagnostic")
+        .collect()
+}
+
+fn package_licenses(out: &str) -> Vec<(String, String)> {
+    diagnostics(out)
+        .iter()
+        .map(|diagnostic| {
+            let package = &diagnostic["package"];
+            (
+                package["name"].as_str().unwrap_or_default().to_owned(),
+                package["license"].as_str().unwrap_or_default().to_owned(),
+            )
+        })
+        .collect()
+}
+
+fn results_complete(out: &str) -> bool {
+    finished_event(&json_events(out))["results_complete"] == true
 }
 
 fn clean_runner() -> AuditRunner {

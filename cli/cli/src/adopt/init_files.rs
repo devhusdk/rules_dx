@@ -866,10 +866,15 @@ mod tests {
         let (code, _out, err) = run(&invocation(&["init", "--apply"]), root);
         assert_eq!(code, 0i32, "{err}");
         let module = fs::read_to_string(root.join("MODULE.bazel")).expect("read");
-        assert!(
-            module.contains(&format!("pnpm_lock = \"//:{lock}\"")),
-            "{module}"
-        );
+        let parsed = dx_module_bazel::ModuleFile::parse(&module)
+            .unwrap_or_else(|error| panic!("{error}: {module}"));
+        let wired: Vec<Option<&str>> = parsed
+            .npm_translate_locks()
+            .expect("npm locks")
+            .iter()
+            .map(|translate| translate.pnpm_lock)
+            .collect();
+        assert_eq!(wired, [Some(format!("//:{lock}").as_str())], "{module}");
         let (code_4, _out_3, err_4) = run(&invocation(&["init", "--apply"]), root);
         assert_eq!(code_4, 0i32, "{err_4}");
         let again = fs::read_to_string(root.join("MODULE.bazel")).expect("read");
@@ -982,7 +987,9 @@ mod tests {
         assert!(!out.contains("third_party/rules_dx"), "{out}");
         assert!(!root.join("third_party/rules_dx").exists());
         if let Ok(module) = fs::read_to_string(root.join("MODULE.bazel")) {
-            assert!(!module.contains("include("), "{module}");
+            let parsed = dx_module_bazel::ModuleFile::parse(&module)
+                .unwrap_or_else(|error| panic!("{error}: {module}"));
+            assert_eq!(parsed.calls_named("include").count(), 0, "{module}");
         }
         scratch.close().expect("cleanup");
     }

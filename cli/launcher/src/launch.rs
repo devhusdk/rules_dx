@@ -229,24 +229,48 @@ pub(crate) fn descriptor_path(exe: &Path) -> PathBuf {
         .unwrap_or_default()
 }
 
-fn output_key(path: &Path) -> Option<String> {
-    let parts: Vec<String> = path
-        .components()
-        .map(|component| component.as_os_str().to_string_lossy().into_owned())
-        .collect();
-    let bin = (2..parts.len()).rev().find(|&index| {
+/// The index of `bin` in the last `bazel-out/<config>/bin` of `parts`.
+fn bin_index(parts: &[String]) -> Option<usize> {
+    (2..parts.len()).rev().find(|&index| {
         parts.get(index).is_some_and(|part| part == "bin")
             && index
                 .checked_sub(2)
                 .and_then(|before| parts.get(before))
                 .is_some_and(|part| part == "bazel-out")
-    })?;
+    })
+}
+
+fn output_key(path: &Path) -> Option<String> {
+    let parts: Vec<String> = path
+        .components()
+        .map(|component| component.as_os_str().to_string_lossy().into_owned())
+        .collect();
+    let bin = bin_index(&parts)?;
     let package = parts.get(bin.saturating_add(1)..)?;
     match package.split_first() {
         Some((first, rest)) if first == "external" && !rest.is_empty() => Some(rest.join("/")),
         Some(_) => Some(format!("_main/{}", package.join("/"))),
         None => None,
     }
+}
+
+/// The copy of the runfile `key` at its exec path, if an action staged one, under the exec root
+/// that holds the runfiles `source` at `<exec root>/bazel-out/<config>/bin/...`.
+pub(crate) fn exec_path_copy(source: &Path, key: &str) -> Option<PathBuf> {
+    let components: Vec<Component<'_>> = source.components().collect();
+    let parts: Vec<String> = components
+        .iter()
+        .map(|component| component.as_os_str().to_string_lossy().into_owned())
+        .collect();
+    let bazel_out = bin_index(&parts)?.checked_sub(2)?;
+    let root: PathBuf = components.get(..bazel_out)?.iter().collect();
+    let (repo, rest) = key.split_once('/')?;
+    let path = if repo == "_main" {
+        root.join(rest)
+    } else {
+        root.join("external").join(repo).join(rest)
+    };
+    path.is_file().then_some(path)
 }
 
 pub(crate) fn descriptor_keys(exe: &Path) -> Vec<String> {
@@ -296,6 +320,15 @@ pub(crate) fn plan(
 ) -> io::Result<Plan> {
     let mut program = locate(resolver, &descriptor.program)?;
     if descriptor.real_program {
+        // Windows binds a program to its side-by-side assemblies (swift-format.exe to the Swift
+        // runtime) only through real files on paths shorter than MAX_PATH; through runfiles
+        // symlinks or deep paths it fails to start with os error 14001. A sandbox stages the
+        // runfiles tree as hardlinks or copies deep below its worker directory, and canonicalize
+        // stays there. An action that takes the tool's runfiles as inputs also stages them at
+        // their exec paths, a shorter real location with the assemblies beside the program.
+        if let Some(staged) = exec_path_copy(resolver.source(), &descriptor.program) {
+            program = staged;
+        }
         program = dx_path::without_verbatim(&program.canonicalize()?);
     }
     let mut args: Vec<OsString> = Vec::new();

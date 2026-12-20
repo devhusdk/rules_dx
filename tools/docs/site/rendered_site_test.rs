@@ -3,6 +3,7 @@ extern crate alloc;
 #[cfg(test)]
 mod tests {
     use alloc::collections::{BTreeMap, BTreeSet};
+    use dx_site_check::html::{self, Element, Node};
     use dx_site_check::rendered::{
         Page, asset, is_internal, page_name, pages, resolve, split_target,
     };
@@ -98,17 +99,55 @@ mod tests {
         fs::read_to_string(root.join(route)).unwrap_or_else(|error| panic!("read {route}: {error}"))
     }
 
-    fn main_of(html: &str) -> Option<&str> {
-        let (_, rest) = html.split_once("<main>")?;
-        let (inner, _) = rest.split_once("</main>")?;
-        Some(inner.trim())
+    fn main_of(page: &str) -> Option<(Element, &str)> {
+        let main = html::parse(page).named("main").first().copied()?.clone();
+        let inner = page.get(main.inner.clone())?.trim();
+        Some((main, inner))
     }
 
     fn main_html(root: &Path, route: &str) -> String {
-        let html = read(root, route);
-        main_of(&html)
-            .unwrap_or_else(|| panic!("{route} has no <main>: {html}"))
+        let page = read(root, route);
+        main_of(&page)
+            .unwrap_or_else(|| panic!("{route} has no <main>: {page}"))
+            .1
             .to_owned()
+    }
+
+    fn main_element(root: &Path, route: &str) -> Element {
+        let page = read(root, route);
+        main_of(&page)
+            .unwrap_or_else(|| panic!("{route} has no <main>: {page}"))
+            .0
+    }
+
+    fn child_elements(parent: &Element) -> Vec<&Element> {
+        parent
+            .children
+            .iter()
+            .filter_map(|node| match *node {
+                Node::Element(ref child) => Some(child),
+                Node::Text(_) => None,
+            })
+            .collect()
+    }
+
+    fn prose_with_backticks(parent: &Element, out: &mut Vec<String>) {
+        for node in &parent.children {
+            match *node {
+                Node::Element(ref child) if child.name == "code" || child.name == "pre" => {}
+                Node::Element(ref child) => prose_with_backticks(child, out),
+                Node::Text(ref text) if text.contains('`') => out.push(text.clone()),
+                Node::Text(_) => {}
+            }
+        }
+    }
+
+    fn code_texts(root: &Path, route: &str) -> BTreeSet<String> {
+        html::parse(&read(root, route))
+            .named("code")
+            .into_iter()
+            .map(Element::text)
+            .collect()
     }
 
     struct Css {
@@ -184,10 +223,6 @@ mod tests {
             .filter(|link| is_internal(link))
             .map(|link| page_name(root, &resolve(&page.route, &split_target(link).0)))
             .collect()
-    }
-
-    fn links_under(page: &Page, prefix: &str) -> bool {
-        page.links.iter().any(|link| link.starts_with(prefix))
     }
 
     fn search_routes(root: &Path) -> BTreeSet<String> {
@@ -318,18 +353,15 @@ mod tests {
             page(&pages, "docs/cli/commands/completion.html").list_items > 0,
             "the completion page must render a list"
         );
-        let docs_page = main_html(&root, "docs/cli/commands/docs.html");
-        assert!(
-            !docs_page.contains("```"),
-            "the docs page must not show a raw Markdown fence"
+        let mut raw = Vec::new();
+        prose_with_backticks(
+            &main_element(&root, "docs/cli/commands/docs.html"),
+            &mut raw,
         );
-        assert!(
-            !docs_page.contains("&gt; `dx docs`"),
-            "the docs page must not show escaped Markdown backticks"
-        );
-        assert!(
-            !docs_page.contains("rendered by mdBook 0.4.43 fixture"),
-            "no fixture marker may be published"
+        assert_eq!(
+            raw,
+            Vec::<String>::new(),
+            "Markdown code must render as code elements, not as backticks in prose"
         );
     }
 
@@ -343,19 +375,24 @@ mod tests {
                 "Treat warnings as errors",
                 "--forbid",
                 "docs_fixture",
+                "--forbid",
+                "GENERATED_VERSION",
             ],
         )
         .expect_ok();
-        for route in every_html(&root) {
-            assert!(
-                !route.contains("AGENTS"),
-                "{route} publishes agent instructions"
-            );
-            let html = read(&root, &route);
-            for needle in ["docs_fixture", "GENERATED_VERSION"] {
-                assert!(!html.contains(needle), "{route} publishes {needle:?}");
-            }
-        }
+        let agents: Vec<String> = every_html(&root)
+            .into_iter()
+            .filter(|route| {
+                Path::new(route)
+                    .iter()
+                    .any(|part| Path::new(part).file_stem() == Some("AGENTS".as_ref()))
+            })
+            .collect();
+        assert_eq!(
+            agents,
+            Vec::<String>::new(),
+            "agent instructions are published"
+        );
     }
 
     #[test]
@@ -557,16 +594,13 @@ mod tests {
     #[test]
     fn special_characters_in_page_content_render_escaped() {
         let root = site(USER_SITE);
-        let api = read(&root, "index.html");
-        assert!(
-            api.contains("<code>dx</code>"),
-            "inline code must render as an element: {api}"
-        );
-        let commands = read(&root, "docs/cli/commands/index.html");
-        assert!(
-            commands.contains("<code>dx</code>") || commands.contains("<code>bazel run"),
-            "the command reference must render inline code"
-        );
+        for route in ["index.html", "docs/cli/commands/index.html"] {
+            let code = code_texts(&root, route);
+            assert!(
+                code.contains("dx"),
+                "{route} must render `dx` as a code element: {code:?}"
+            );
+        }
     }
 
     #[test]
@@ -816,14 +850,16 @@ mod tests {
     fn every_user_fn_page_renders_its_signature_and_source() {
         let root = site(USER_SITE);
         let pages = site_pages(&root);
-        let source = "https://github.com/devhusdk/rules_dx/blob/main/tools/docs/site/build/src/";
-        let fn_pages: Vec<(&String, String)> = pages
+        let fn_pages: Vec<(&String, Element)> = pages
             .keys()
             .filter(|route| route.starts_with("api/rust/dx_site_build/"))
-            .map(|route| (route, main_html(&root, route)))
+            .map(|route| (route, main_element(&root, route)))
             .filter(|(_, main)| {
-                main.lines().nth(1).is_some_and(|line| {
-                    line.starts_with("<pre><code class=\"language-rust noplayground\">pub fn ")
+                child_elements(main).get(1).is_some_and(|pre| {
+                    pre.named("code").first().is_some_and(|code| {
+                        code.attribute("class") == Some("language-rust noplayground")
+                            && code.text().starts_with("pub fn ")
+                    })
                 })
             })
             .collect();
@@ -832,14 +868,32 @@ mod tests {
             "no dx_site_build page renders a pub fn"
         );
         for (route, main) in fn_pages {
-            let lines: Vec<&str> = main.lines().collect();
-            assert_eq!(lines.len(), 4, "{route}: {main}");
-            assert_eq!(lines[2], "<p>Undocumented.</p>", "{route}: {main}");
-            assert!(
-                lines[3].starts_with(&format!("<p>Source: <a href=\"{source}")),
-                "{route}: {main}"
+            let children = child_elements(&main);
+            let names: Vec<&str> = children.iter().map(|child| child.name.as_str()).collect();
+            assert_eq!(names, ["h1", "pre", "p", "p"], "{route}");
+            assert_eq!(children[2].text(), "Undocumented.", "{route}");
+            let anchors = children[3].named("a");
+            let [source] = anchors.as_slice() else {
+                panic!("{route}: the source line holds {} links", anchors.len());
+            };
+            let shown = source.text();
+            assert_eq!(children[3].text(), format!("Source: {shown}"), "{route}");
+            let (file, line) = shown
+                .rsplit_once(':')
+                .unwrap_or_else(|| panic!("{route}: source {shown:?} has no line"));
+            assert_eq!(
+                Path::new(file).parent(),
+                Some(Path::new("tools/docs/site/build/src")),
+                "{route}"
             );
-            assert!(links_under(&pages[route], source), "{route}: {main}");
+            assert_eq!(
+                source.attribute("href"),
+                Some(
+                    format!("https://github.com/devhusdk/rules_dx/blob/main/{file}#L{line}")
+                        .as_str()
+                ),
+                "{route}"
+            );
         }
     }
 
@@ -859,7 +913,8 @@ mod tests {
     #[test]
     fn a_consumer_crate_renders_its_own_api_reference() {
         let root = site(CONSUMER_SITE);
-        let _unused8 = check_rendered(&root, &[]).expect_ok();
+        let _unused8 = check_rendered(&root, &["--forbid", "external/", "--forbid", "_repo_rules"])
+            .expect_ok();
         let pages = site_pages(&root);
         assert_eq!(
             main_html(&root, "api/rust/consumer_greeting/greet.html"),
@@ -895,12 +950,6 @@ mod tests {
             !routes.iter().any(|route| route.contains("salutation")),
             "a private fn was published"
         );
-        for route in routes {
-            let html = read(&root, &route);
-            for needle in ["external/", "_repo_rules"] {
-                assert!(!html.contains(needle), "{route} leaks {needle:?}");
-            }
-        }
     }
 
     #[test]
@@ -908,36 +957,45 @@ mod tests {
         let scratch_tmp = dx_test_scratch::tempdir("rendered-missing-route");
         let scratch = scratch_tmp.path().to_path_buf();
         copy_tree(&site(USER_SITE), &scratch);
+        let removed = "docs/cli/commands/docs.html";
+        let pages = site_pages(&scratch);
         assert!(
-            linked_routes(
-                &scratch,
-                page(&site_pages(&scratch), "docs/cli/commands/README.html")
-            )
-            .contains("docs/cli/commands/docs.html"),
+            linked_routes(&scratch, page(&pages, "docs/cli/commands/README.html"))
+                .contains(removed),
             "the command reference must link the page this test removes"
         );
-        fs::remove_file(scratch.join("docs/cli/commands/docs.html"))
-            .expect("remove a command page");
-        let run = check_rendered(&scratch, &["--landing"]);
-        assert_eq!(run.code, 1i32, "{}", run.stderr);
-        let refusals = run.refusals();
-        assert!(
-            refusals.contains(&"docs/cli/commands/README.html links to missing 'docs.html'"),
-            "{refusals:#?}"
-        );
-        let unrelated: Vec<&&str> = refusals
-            .iter()
-            .filter(|line| {
-                let target = line
-                    .split_once(" links to missing '")
-                    .or_else(|| line.split_once(" references missing asset '"))
-                    .and_then(|(_, target)| target.strip_suffix('\''));
-                !target.is_some_and(|target| target.ends_with("docs.html"))
+        let mut expected: Vec<String> = pages
+            .values()
+            .flat_map(|linking| {
+                linking
+                    .links
+                    .iter()
+                    .filter(|link| {
+                        is_internal(link)
+                            && page_name(&scratch, &resolve(&linking.route, &split_target(link).0))
+                                == removed
+                    })
+                    .flat_map(|link| {
+                        [
+                            format!("{} links to missing '{link}'", linking.route),
+                            format!("{} references missing asset '{link}'", linking.route),
+                        ]
+                    })
             })
             .collect();
-        assert!(
-            unrelated.is_empty(),
-            "only the removed page may be missing: {unrelated:#?}"
+        expected.sort();
+        fs::remove_file(scratch.join(removed)).expect("remove a command page");
+        let run = check_rendered(&scratch, &["--landing"]);
+        let mut refusals = run.refusals();
+        refusals.sort_unstable();
+        assert_eq!(
+            (run.code, refusals),
+            (
+                1i32,
+                expected.iter().map(String::as_str).collect::<Vec<_>>()
+            ),
+            "{}",
+            run.stdout
         );
     }
 
@@ -946,12 +1004,13 @@ mod tests {
         let scratch_tmp = dx_test_scratch::tempdir("rendered-missing-anchor");
         let scratch = scratch_tmp.path().to_path_buf();
         copy_tree(&site(USER_SITE), &scratch);
-        let index = fs::read_to_string(scratch.join("index.html")).expect("read index");
-        fs::write(
-            scratch.join("index.html"),
-            index.replace("docs/README.html", "docs/index.html#no-such-anchor"),
-        )
-        .expect("write index");
+        rewrite_start_tags(&scratch.join("index.html"), |attributes| {
+            relink(
+                attributes,
+                "docs/README.html",
+                "docs/index.html#no-such-anchor",
+            );
+        });
         check_rendered(&scratch, &["--landing"]).expect_refusal(&[
             "index.html links to missing anchor 'docs/index.html#no-such-anchor'",
         ]);
@@ -962,14 +1021,14 @@ mod tests {
         let scratch_tmp = dx_test_scratch::tempdir("rendered-missing-widgets");
         let scratch = scratch_tmp.path().to_path_buf();
         copy_tree(&site(USER_SITE), &scratch);
-        let index = fs::read_to_string(scratch.join("index.html")).expect("read index");
-        fs::write(
-            scratch.join("index.html"),
-            index
-                .replace("id=\"mdbook-search-toggle\"", "class=\"gone\"")
-                .replace("id=\"mdbook-sidebar-toggle\"", "class=\"gone\""),
-        )
-        .expect("write index");
+        rewrite_start_tags(&scratch.join("index.html"), |attributes| {
+            if attributes
+                .get("id")
+                .is_some_and(|id| id == "mdbook-search-toggle" || id == "mdbook-sidebar-toggle")
+            {
+                let _unused = attributes.remove("id");
+            }
+        });
         check_rendered(&scratch, &["--landing"]).expect_refusal(&[
             "index.html has no search toggle",
             "index.html has no sidebar toggle",
@@ -992,15 +1051,9 @@ mod tests {
         let scratch_tmp = dx_test_scratch::tempdir("rendered-root-relative");
         let scratch = scratch_tmp.path().to_path_buf();
         copy_tree(&site(USER_SITE), &scratch);
-        let index = fs::read_to_string(scratch.join("index.html")).expect("read index");
-        fs::write(
-            scratch.join("index.html"),
-            index.replace(
-                "href=\"docs/README.html\"",
-                "href=\"/rules_dx/docs/README.html\"",
-            ),
-        )
-        .expect("write index");
+        rewrite_start_tags(&scratch.join("index.html"), |attributes| {
+            relink(attributes, "docs/README.html", "/rules_dx/docs/README.html");
+        });
         check_rendered(&scratch, &["--landing"]).expect_refusal(&[
             "index.html links to missing '/rules_dx/docs/README.html'",
             "index.html references missing asset '/rules_dx/docs/README.html'",
@@ -1017,7 +1070,8 @@ mod tests {
             .iter()
             .filter(|route| {
                 let (before, after) = (read(&demo, route), read(&changed, route));
-                main_of(&before).unwrap_or(&before) != main_of(&after).unwrap_or(&after)
+                main_of(&before).map_or(before.as_str(), |(_, inner)| inner)
+                    != main_of(&after).map_or(after.as_str(), |(_, inner)| inner)
             })
             .map(String::as_str)
             .collect();
@@ -1026,6 +1080,40 @@ mod tests {
             ["api.html", "api/rust/docs_fixture/add.html", "print.html"],
             "changing add alone must change only its page, the index and the print page"
         );
+    }
+
+    fn rewrite_start_tags(path: &Path, edit: impl Fn(&mut BTreeMap<String, String>)) {
+        let page = fs::read_to_string(path)
+            .unwrap_or_else(|error| panic!("read {}: {error}", path.display()));
+        let mut out = page.clone();
+        for element in html::parse(&page).elements().into_iter().rev() {
+            let mut attributes = element.attributes.clone();
+            edit(&mut attributes);
+            if attributes == element.attributes {
+                continue;
+            }
+            let quoted = attributes
+                .iter()
+                .map(|(name, value)| {
+                    format!(
+                        " {name}=\"{}\"",
+                        value.replace('&', "&amp;").replace('"', "&quot;")
+                    )
+                })
+                .collect::<Vec<_>>()
+                .concat();
+            out.replace_range(
+                element.outer.start..element.inner.start,
+                &format!("<{}{quoted}>", element.name),
+            );
+        }
+        fs::write(path, out).unwrap_or_else(|error| panic!("write {}: {error}", path.display()));
+    }
+
+    fn relink(attributes: &mut BTreeMap<String, String>, from: &str, to: &str) {
+        if let Some(href) = attributes.get_mut("href").filter(|href| *href == from) {
+            *href = to.to_owned();
+        }
     }
 
     fn copy_tree(from: &Path, to: &Path) {

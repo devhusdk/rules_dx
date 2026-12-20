@@ -4,7 +4,7 @@ use std::path::Path;
 
 use super::{
     AssetError, Page, Rendered, RenderedFinding, asset, check_rendered, decode_fragment,
-    first_publisher, is_internal, pages, resolve, route_report, split_target, start_tags, usage,
+    first_publisher, is_internal, pages, resolve, route_report, split_target, usage,
 };
 use documentation_ir::tool::PathIoError;
 
@@ -90,25 +90,28 @@ fn site(name: &str) -> dx_test_scratch::TempDir {
 }
 
 #[test]
-fn start_tags_read_quoted_unquoted_and_bare_attributes_of_the_named_tag_only() {
-    let html = "<metadata x=1><meta name='viewport' CONTENT=\"a, b\"><meta charset=utf-8 hidden/>\
-                <meta name=\"x\" name=\"y\">";
-    let tags = start_tags(html, "meta");
-    let found: Vec<Vec<(&str, &str)>> = tags
-        .iter()
-        .map(|tag| {
-            tag.iter()
-                .map(|(name, value)| (name.as_str(), value.as_str()))
-                .collect()
-        })
-        .collect();
+fn a_page_reads_its_elements_not_markup_in_scripts_or_data_attributes() {
+    let guard = dx_test_scratch::tempdir("rendered-elements");
+    let dir = guard.path();
+    write_file(
+        dir,
+        "index.html",
+        "<html><head><title>A &amp; B</title></head><body>\
+         <ul><li class=\"chapter-item\"><a data-href=\"no.html\" href=\"yes.html\" data-id=\"no\" id=\"yes\">A</a></li></ul>\
+         <script>let link = '<a href=\"ghost.html\" id=\"ghost\">';</script></body></html>",
+    );
+    let found = pages(dir).expect("read the pages");
     assert_eq!(
         found,
-        [
-            vec![("content", "a, b"), ("name", "viewport")],
-            vec![("charset", "utf-8"), ("hidden", "")],
-            vec![("name", "x")],
-        ]
+        [Page {
+            assets: vec!["yes.html".to_owned()],
+            ids: vec!["yes".to_owned()],
+            links: vec!["yes.html".to_owned()],
+            list_items: 1,
+            route: "index.html".to_owned(),
+            title: "A & B".to_owned(),
+            ..Page::default()
+        }]
     );
 }
 

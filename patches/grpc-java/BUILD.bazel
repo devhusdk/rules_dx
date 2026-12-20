@@ -1,0 +1,36 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+load(":toolchain_tests.bzl", "grpc_java_toolchain_tests")
+
+exports_files([
+    "prebuilt_plugin.patch",
+    "proto_lang_toolchain.patch",
+])
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = [
+        "BUILD.bazel",
+        "toolchain_tests.bzl",
+    ],
+    tags = ["corpus"],
+)
+
+module_srcs(name = "module_srcs")
+
+filegroup(
+    name = "patches",
+    srcs = glob(
+        ["*.patch"],
+        allow_empty = True,
+    ),
+    visibility = ["//:__subpackages__"],
+)
+
+grpc_java_toolchain_tests(
+    name = "toolchain_test",
+    toolchains = [
+        "@grpc-java//compiler:java_grpc_library_toolchain",
+        "@grpc-java//compiler:java_lite_grpc_library_toolchain",
+    ],
+)

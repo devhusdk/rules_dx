@@ -88,6 +88,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 # gazelle:exclude tools/docs/dart/flutter_fixture
 # gazelle:exclude tools/docs/cc/fixture
 # gazelle:exclude tools/docs/ruby/fixture
+# gazelle:exclude patches/grpc/tests
 # gazelle:exclude tools/docs/julia/fixture
 # gazelle:exclude tools/docs/ocaml/fixture
 # gazelle:exclude tools/docs/fortran/fixture

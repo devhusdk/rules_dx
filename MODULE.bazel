@@ -567,6 +567,7 @@ single_version_override(
         "//patches/grpc:upb_reflection_cc.patch",
         "//patches/grpc:register_toolchains_dev.patch",
         "//patches/grpc:native_proto_plugins.patch",
+        "//patches/grpc:proto_toolchain_protoc.patch",
     ],
     version = "1.85.4",
 )
@@ -599,6 +600,15 @@ single_version_override(
 
 # floor: equals tested
 bazel_dep(name = "grpc-java", version = "1.84.0", dev_dependency = True, repo_name = "grpc-java")
+single_version_override(
+    module_name = "grpc-java",
+    patch_strip = 1,
+    patches = [
+        "//patches/grpc-java:proto_lang_toolchain.patch",
+        "//patches/grpc-java:prebuilt_plugin.patch",
+    ],
+    version = "1.84.0",
+)
 
 # floor: equals tested; patched for key-rotation bundles
 bazel_dep(name = "rules_android", version = "0.8.2")
@@ -1009,6 +1019,10 @@ dx_pins.pin(
 dx_pins.pin(
     name = "dx_php",
     pins = "//php:pins.json",
+)
+dx_pins.pin(
+    name = "dx_grpc_java_plugin",
+    pins = "//java:pins.json",
 )
 dx_pins.data(
     name = "dx_quality_pins",
@@ -4007,6 +4021,9 @@ use_repo(yard, "dx_yard")
 
 doxygen = use_extension("//tools/docs/cc:extensions.bzl", "doxygen")
 use_repo(doxygen, "dx_doxygen")
+
+grpc_java_plugin = use_extension("//java/private/grpc:extensions.bzl", "grpc_java_plugin")
+use_repo(grpc_java_plugin, "dx_grpc_java_plugin")
 
 playwright = use_extension("//typescript:extensions.bzl", "typescript_playwright")
 use_repo(

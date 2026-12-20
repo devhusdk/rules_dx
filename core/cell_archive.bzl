@@ -3,7 +3,7 @@
 load(":fetch.bzl", "fetch_pin", "gem_extract")
 load(":ghcr.bzl", "ghcr_headers")
 
-visibility(["//core/...", "//d/...", "//erlang/...", "//haskell/...", "//ocaml/...", "//tools/..."])
+visibility(["//core/...", "//d/...", "//erlang/...", "//haskell/...", "//java/...", "//ocaml/...", "//tools/..."])
 
 def cell_repo(name, cell):
     """Returns the name of the repository holding one cell of a pin."""

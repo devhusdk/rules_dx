@@ -130,5 +130,43 @@
         "https://repo1.maven.org/maven2/org/slf4j/slf4j-api/2.0.17/slf4j-api-2.0.17.jar"
       ]
     }
-  }
+  },
+  "cells": {
+    "linux_arm64": {
+      "binary": "protoc-gen-grpc-java",
+      "sha256": "d9357761b4e69ddc7abec3d3a80e1096b5eda3e25d6ed6d0b1ead07066600a86",
+      "urls": [
+        "https://repo1.maven.org/maven2/io/grpc/protoc-gen-grpc-java/1.84.0/protoc-gen-grpc-java-1.84.0-linux-aarch_64.exe"
+      ]
+    },
+    "linux_x86_64": {
+      "binary": "protoc-gen-grpc-java",
+      "sha256": "907c2d4efc2bae9b21cada75c31b36f3821e15b7be96311e214a6be65bcd20aa",
+      "urls": [
+        "https://repo1.maven.org/maven2/io/grpc/protoc-gen-grpc-java/1.84.0/protoc-gen-grpc-java-1.84.0-linux-x86_64.exe"
+      ]
+    },
+    "macos_arm64": {
+      "binary": "protoc-gen-grpc-java",
+      "sha256": "49aab9e56a30a8484e9c32d36be12a351d5783e00bdaafe9ec2c2fd8c9029504",
+      "urls": [
+        "https://repo1.maven.org/maven2/io/grpc/protoc-gen-grpc-java/1.84.0/protoc-gen-grpc-java-1.84.0-osx-aarch_64.exe"
+      ]
+    },
+    "macos_x86_64": {
+      "binary": "protoc-gen-grpc-java",
+      "sha256": "49aab9e56a30a8484e9c32d36be12a351d5783e00bdaafe9ec2c2fd8c9029504",
+      "urls": [
+        "https://repo1.maven.org/maven2/io/grpc/protoc-gen-grpc-java/1.84.0/protoc-gen-grpc-java-1.84.0-osx-x86_64.exe"
+      ]
+    },
+    "windows_x86_64": {
+      "binary": "protoc-gen-grpc-java.exe",
+      "sha256": "1d0b584f436c2521542a98914d8e6c42ba0aa5d86b459bc632e4c3884a3b5d4d",
+      "urls": [
+        "https://repo1.maven.org/maven2/io/grpc/protoc-gen-grpc-java/1.84.0/protoc-gen-grpc-java-1.84.0-windows-x86_64.exe"
+      ]
+    }
+  },
+  "version": "1.84.0"
 }

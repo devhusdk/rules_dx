@@ -174,6 +174,15 @@ mod tests {
                 "haskell/private/toolchain/pins.bzl",
             ],
         ),
+        (
+            "java/private/grpc/repo.bzl",
+            &[
+                "core/deb_closure.bzl",
+                "core/fetch.bzl",
+                "core/host.bzl",
+                "core/jammy_runtime.bzl",
+            ],
+        ),
         ("javascript/private/dev_hub.bzl", &[]),
         ("ocaml/private/quality/repos.bzl", &["core/fetch.bzl"]),
         (

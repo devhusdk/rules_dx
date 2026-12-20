@@ -20,6 +20,7 @@ USER_MODULES = {
     "gazelle": "gazelle",
     "gcc_toolchain": "gcc_toolchain",
     "grpc": "grpc",
+    "grpc-java": "grpc-java",
     "llvm": "llvm",
     "protobuf": "protobuf",
     "rules_android": "rules_android",

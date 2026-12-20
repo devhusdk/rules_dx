@@ -1,0 +1,136 @@
+Upstream: held (bazel-contrib/rules_dotnet)
+diff -ruN a/dotnet/private/devserver.bat.tpl b/dotnet/private/devserver.bat.tpl
+--- a/dotnet/private/devserver.bat.tpl
++++ b/dotnet/private/devserver.bat.tpl
+@@ -22,6 +22,7 @@
+ rem Inside blocks, paths are quoted or expanded late, so that a `)` in one
+ rem cannot end the block.
+ if exist "%RUNFILES_DIR%" (
++  if not exist "!RUNFILES_DIR!_manifest" if not exist "!RUNFILES_DIR!\MANIFEST" goto :rlocation_dir
+   set "RUNFILES_MANIFEST_FILE=!RUNFILES_DIR!_manifest"
+ )
+ if "%RUNFILES_MANIFEST_FILE%" equ "" (
+@@ -47,6 +48,15 @@
+   exit 1
+ )
+ set "%~2=!abs_path!"
++exit /b 0
++:rlocation_dir
++set "abs_path=!RUNFILES_DIR!\%~1"
++set "abs_path=!abs_path:/=\!"
++if not exist "!abs_path!" (
++  echo>&2 ERROR: %~1 not found in runfiles directory !RUNFILES_DIR!
++  exit 1
++)
++set "%~2=!abs_path!"
+ exit /b 0
+ :rlocation_end
+ :: End of rlocation
+diff -ruN a/dotnet/private/launcher.bat.tpl b/dotnet/private/launcher.bat.tpl
+--- a/dotnet/private/launcher.bat.tpl
++++ b/dotnet/private/launcher.bat.tpl
+@@ -22,6 +22,7 @@
+ rem Inside blocks, paths are quoted or expanded late, so that a `)` in one
+ rem cannot end the block.
+ if exist "%RUNFILES_DIR%" (
++  if not exist "!RUNFILES_DIR!_manifest" if not exist "!RUNFILES_DIR!\MANIFEST" goto :rlocation_dir
+   set "RUNFILES_MANIFEST_FILE=!RUNFILES_DIR!_manifest"
+ )
+ if "%RUNFILES_MANIFEST_FILE%" equ "" (
+@@ -47,6 +48,15 @@
+   exit 1
+ )
+ set "%~2=!abs_path!"
++exit /b 0
++:rlocation_dir
++set "abs_path=!RUNFILES_DIR!\%~1"
++set "abs_path=!abs_path:/=\!"
++if not exist "!abs_path!" (
++  echo>&2 ERROR: %~1 not found in runfiles directory !RUNFILES_DIR!
++  exit 1
++)
++set "%~2=!abs_path!"
+ exit /b 0
+ :rlocation_end
+ :: End of rlocation
+diff -ruN a/dotnet/private/launcher_netfx.bat.tpl b/dotnet/private/launcher_netfx.bat.tpl
+--- a/dotnet/private/launcher_netfx.bat.tpl
++++ b/dotnet/private/launcher_netfx.bat.tpl
+@@ -22,6 +22,7 @@
+ rem Inside blocks, paths are quoted or expanded late, so that a `)` in one
+ rem cannot end the block.
+ if exist "%RUNFILES_DIR%" (
++  if not exist "!RUNFILES_DIR!_manifest" if not exist "!RUNFILES_DIR!\MANIFEST" goto :rlocation_dir
+   set "RUNFILES_MANIFEST_FILE=!RUNFILES_DIR!_manifest"
+ )
+ if "%RUNFILES_MANIFEST_FILE%" equ "" (
+@@ -47,6 +48,15 @@
+   exit 1
+ )
+ set "%~2=!abs_path!"
++exit /b 0
++:rlocation_dir
++set "abs_path=!RUNFILES_DIR!\%~1"
++set "abs_path=!abs_path:/=\!"
++if not exist "!abs_path!" (
++  echo>&2 ERROR: %~1 not found in runfiles directory !RUNFILES_DIR!
++  exit 1
++)
++set "%~2=!abs_path!"
+ exit /b 0
+ :rlocation_end
+ :: End of rlocation
+diff -ruN a/dotnet/private/nuget_push.bat.tpl b/dotnet/private/nuget_push.bat.tpl
+--- a/dotnet/private/nuget_push.bat.tpl
++++ b/dotnet/private/nuget_push.bat.tpl
+@@ -27,6 +27,7 @@
+ rem Inside blocks, paths are quoted or expanded late, so that a `)` in one
+ rem cannot end the block.
+ if exist "%RUNFILES_DIR%" (
++  if not exist "!RUNFILES_DIR!_manifest" if not exist "!RUNFILES_DIR!\MANIFEST" goto :rlocation_dir
+   set "RUNFILES_MANIFEST_FILE=!RUNFILES_DIR!_manifest"
+ )
+ if "%RUNFILES_MANIFEST_FILE%" equ "" (
+@@ -52,6 +53,15 @@
+   exit 1
+ )
+ set "%~2=!abs_path!"
++exit /b 0
++:rlocation_dir
++set "abs_path=!RUNFILES_DIR!\%~1"
++set "abs_path=!abs_path:/=\!"
++if not exist "!abs_path!" (
++  echo>&2 ERROR: %~1 not found in runfiles directory !RUNFILES_DIR!
++  exit 1
++)
++set "%~2=!abs_path!"
+ exit /b 0
+ :rlocation_end
+ :: End of rlocation
+diff -ruN a/dotnet/private/tool_launcher.bat.tpl b/dotnet/private/tool_launcher.bat.tpl
+--- a/dotnet/private/tool_launcher.bat.tpl
++++ b/dotnet/private/tool_launcher.bat.tpl
+@@ -22,6 +22,7 @@
+ rem Inside blocks, paths are quoted or expanded late, so that a `)` in one
+ rem cannot end the block.
+ if exist "%RUNFILES_DIR%" (
++  if not exist "!RUNFILES_DIR!_manifest" if not exist "!RUNFILES_DIR!\MANIFEST" goto :rlocation_dir
+   set "RUNFILES_MANIFEST_FILE=!RUNFILES_DIR!_manifest"
+ )
+ if "%RUNFILES_MANIFEST_FILE%" equ "" (
+@@ -47,6 +48,15 @@
+   exit 1
+ )
+ set "%~2=!abs_path!"
++exit /b 0
++:rlocation_dir
++set "abs_path=!RUNFILES_DIR!\%~1"
++set "abs_path=!abs_path:/=\!"
++if not exist "!abs_path!" (
++  echo>&2 ERROR: %~1 not found in runfiles directory !RUNFILES_DIR!
++  exit 1
++)
++set "%~2=!abs_path!"
+ exit /b 0
+ :rlocation_end
+ :: End of rlocation

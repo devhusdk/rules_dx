@@ -1,0 +1,28 @@
+Upstream: held (bazel-contrib/rules_ruby)
+diff -ruN a/ruby/private/utils.bzl b/ruby/private/utils.bzl
+--- a/ruby/private/utils.bzl
++++ b/ruby/private/utils.bzl
+@@ -34,6 +34,7 @@
+   exit /b 0
+ )
+ if exist "%RUNFILES_DIR%" (
++  if not exist "%RUNFILES_DIR%_manifest" if not exist "%RUNFILES_DIR%\MANIFEST" goto :rlocation_dir
+   set RUNFILES_MANIFEST_FILE=%RUNFILES_DIR%_manifest
+ )
+ if "%RUNFILES_MANIFEST_FILE%" equ "" (
+@@ -83,6 +84,15 @@
+ )
+ set "rlocation_rest=/!rlocation_rest!"
+ goto :rlocation_parent
++:rlocation_dir
++set "abs_path=%RUNFILES_DIR%\%~1"
++set "abs_path=!abs_path:/=\!"
++if not exist "!abs_path!" (
++  echo>&2 ERROR: %~1 not found in runfiles directory %RUNFILES_DIR%
++  exit 1
++)
++set %~2=!abs_path!
++exit /b 0
+ :rlocation_end
+ :: End of rlocation
+ """.replace("\r\n", "\n").replace("\n", "\r\n")

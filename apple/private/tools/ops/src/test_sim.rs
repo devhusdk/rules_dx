@@ -35,6 +35,84 @@ fn sweep(tools: &Tools<'_>, alive: &dyn Fn(i32) -> bool) {
     }
 }
 
+fn template(
+    tools: &Tools<'_>,
+    device_type: &str,
+    runtime: &str,
+    name: &str,
+    group: i32,
+) -> Option<String> {
+    let listing = list(tools, &["devices", "available"], "simulators").ok()?;
+    let building = format!("{name} pgid ");
+    let mut in_progress = false;
+    for line in listing.lines() {
+        let Some((found, udid)) = device(line) else {
+            continue;
+        };
+        if found == name && line.trim_end().ends_with("(Shutdown)") {
+            return Some(udid.to_owned());
+        }
+        in_progress |= found.starts_with(&building);
+    }
+    if in_progress {
+        return None;
+    }
+    let created = tools.xcrun(&[
+        "simctl",
+        "create",
+        &format!("{building}{group}"),
+        device_type,
+        runtime,
+    ]);
+    if !created.success() {
+        return None;
+    }
+    let udid = created.stdout.trim().to_owned();
+    let booted = tools.xcrun(&["simctl", "bootstatus", &udid, "-b"]);
+    eprint!("{}{}", booted.stdout, booted.stderr);
+    let ready = booted.success()
+        && tools.xcrun(&["simctl", "shutdown", &udid]).success()
+        && tools.xcrun(&["simctl", "rename", &udid, name]).success();
+    if ready {
+        Some(udid)
+    } else {
+        quiet(tools, &["simctl", "shutdown", &udid]);
+        quiet(tools, &["simctl", "delete", &udid]);
+        None
+    }
+}
+
+fn clone(tools: &Tools<'_>, template: &str, name: &str) -> Option<String> {
+    let cloned = tools.xcrun(&["simctl", "clone", template, name]);
+    let udid = cloned.stdout.trim();
+    if cloned.success() && !udid.is_empty() {
+        eprintln!("{PREFIX}: cloned {name} ({udid}) from template {template}");
+        Some(udid.to_owned())
+    } else {
+        eprint!("{}{}", cloned.stdout, cloned.stderr);
+        None
+    }
+}
+
+fn fresh(
+    tools: &Tools<'_>,
+    name: &str,
+    device_type: &str,
+    runtime: &str,
+) -> Result<String, Failure> {
+    let created = tools.xcrun(&["simctl", "create", name, device_type, runtime]);
+    if !created.success() {
+        return Err(Failure {
+            code: exit_code(created.code),
+            message: format!(
+                "xcrun simctl create failed: {}{}",
+                created.stdout, created.stderr
+            ),
+        });
+    }
+    Ok(created.stdout.trim().to_owned())
+}
+
 #[inline]
 pub fn create(
     tools: &Tools<'_>,
@@ -68,17 +146,13 @@ pub fn create(
     }
     sweep(tools, alive);
     let name = format!("dx {device_type} iOS {os} pgid {group}");
-    let created = tools.xcrun(&["simctl", "create", &name, &device_type, &runtime]);
-    if !created.success() {
-        return Err(Failure {
-            code: exit_code(created.code),
-            message: format!(
-                "xcrun simctl create failed: {}{}",
-                created.stdout, created.stderr
-            ),
-        });
-    }
-    let udid = created.stdout.trim().to_owned();
+    let template_name = format!("dx template {device_type} iOS {os}");
+    let udid = match template(tools, &device_type, &runtime, &template_name, group)
+        .and_then(|source| clone(tools, &source, &name))
+    {
+        Some(udid) => udid,
+        None => fresh(tools, &name, &device_type, &runtime)?,
+    };
     let booted = tools.xcrun(&["simctl", "bootstatus", &udid, "-b"]);
     eprint!("{}{}", booted.stdout, booted.stderr);
     if !booted.success() {

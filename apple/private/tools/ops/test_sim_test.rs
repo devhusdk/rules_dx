@@ -5,6 +5,7 @@ use core::cell::Cell;
 use std::path::PathBuf;
 
 use dx_apple_ops::test_sim::{create, delete, owner};
+use dx_apple_ops::util::Output;
 use dx_apple_ops::xcode::Tools;
 use dx_apple_ops_fake::{Fake, env, fail, ok};
 
@@ -20,6 +21,12 @@ const OLD: &str = "0F4B8C2D-1A3E-4F5B-8C7D-9E0F1A2B3C4D";
 
 const KEEP: &str = "7A8B9C0D-1E2F-4A5B-8C6D-7E8F9A0B1C2D";
 
+const TEMPLATE: &str = "5D6E7F80-91A2-4B3C-8D4E-5F60718293A4";
+
+const CLONE: &str = "9E8D7C6B-5A49-4382-8716-05F4E3D2C1B0";
+
+const RUNTIME: &str = "com.apple.CoreSimulator.SimRuntime.iOS-18-5";
+
 fn tools(fake: &Fake) -> Tools<'_> {
     Tools {
         developer_dir: Some(PathBuf::from("/x/Developer")),
@@ -34,25 +41,37 @@ fn request() -> impl Fn(&str) -> Option<String> {
     ])
 }
 
-fn devices() -> String {
+fn devices(extra: &str) -> String {
     format!(
-        "== Devices ==\n-- iOS 18.5 --\n    dx iPhone 16 iOS 18.5 pgid 4242 ({OLD}) (Shutdown)\n    dx iPhone 16 iOS 18.5 pgid 77 ({KEEP}) (Booted)\n    iPhone 16 (6B1E0A62-37C2-4E4D-9E27-0A4C1E2F3B10) (Shutdown)\n"
+        "== Devices ==\n-- iOS 18.5 --\n    dx iPhone 16 iOS 18.5 pgid 4242 ({OLD}) (Shutdown)\n    dx iPhone 16 iOS 18.5 pgid 77 ({KEEP}) (Booted)\n{extra}    iPhone 16 (6B1E0A62-37C2-4E4D-9E27-0A4C1E2F3B10) (Shutdown)\n"
     )
 }
 
-fn simulator() -> Fake {
-    Fake::new(|cmd| {
+fn shut_down_template() -> String {
+    format!("    dx template iPhone 16 iOS 18.5 ({TEMPLATE}) (Shutdown)\n")
+}
+
+fn host(listing: String, cloned: Output) -> Fake {
+    Fake::new(move |cmd| {
         let line = cmd.args.join(" ");
         if line == "simctl list runtimes available" {
             ok(RUNTIMES)
         } else if line == "simctl list devices available" {
-            ok(&devices())
+            ok(&listing)
+        } else if line.starts_with("simctl create dx template") {
+            ok(&format!("{TEMPLATE}\n"))
         } else if line.starts_with("simctl create") {
             ok(&format!("{CREATED}\n"))
+        } else if line.starts_with("simctl clone") {
+            cloned.clone()
         } else {
             ok("")
         }
     })
+}
+
+fn simulator() -> Fake {
+    host(devices(&shut_down_template()), ok(&format!("{CLONE}\n")))
 }
 
 #[test]
@@ -63,21 +82,115 @@ fn owners_are_read_from_dx_names_only() {
     assert_eq!(owner("dx iPhone iOS abc pgid 1"), None);
 }
 
+fn after_listing(log: &[String]) -> Vec<String> {
+    log.iter()
+        .filter(|line| !line.starts_with("simctl list"))
+        .cloned()
+        .collect()
+}
+
 #[test]
-fn a_test_simulator_is_created_and_booted_on_the_exact_runtime() {
+fn a_test_simulator_is_cloned_from_the_shut_down_template_and_booted() {
     let fake = simulator();
     let udid = create(&tools(&fake), &request(), 9, &|_| true).unwrap();
+    assert_eq!(udid, CLONE);
+    assert_eq!(
+        after_listing(&fake.log()),
+        [
+            format!("simctl clone {TEMPLATE} dx iPhone 16 iOS 18.5 pgid 9"),
+            format!("simctl bootstatus {CLONE} -b"),
+        ]
+    );
+}
+
+#[test]
+fn a_missing_template_is_booted_once_shut_down_and_renamed_before_the_clone() {
+    let fake = host(devices(""), ok(&format!("{CLONE}\n")));
+    let udid = create(&tools(&fake), &request(), 9, &|_| true).unwrap();
+    assert_eq!(udid, CLONE);
+    assert_eq!(
+        after_listing(&fake.log()),
+        [
+            format!("simctl create dx template iPhone 16 iOS 18.5 pgid 9 iPhone 16 {RUNTIME}"),
+            format!("simctl bootstatus {TEMPLATE} -b"),
+            format!("simctl shutdown {TEMPLATE}"),
+            format!("simctl rename {TEMPLATE} dx template iPhone 16 iOS 18.5"),
+            format!("simctl clone {TEMPLATE} dx iPhone 16 iOS 18.5 pgid 9"),
+            format!("simctl bootstatus {CLONE} -b"),
+        ]
+    );
+}
+
+#[test]
+fn a_failed_clone_creates_a_fresh_simulator_on_the_exact_runtime() {
+    let fake = host(devices(&shut_down_template()), fail(1, "clone failed"));
+    let udid = create(&tools(&fake), &request(), 9, &|_| true).unwrap();
     assert_eq!(udid, CREATED);
-    let log = fake.log();
-    let created = log
-        .iter()
-        .position(|line| line == "simctl create dx iPhone 16 iOS 18.5 pgid 9 iPhone 16 com.apple.CoreSimulator.SimRuntime.iOS-18-5")
-        .expect("create");
-    let booted = log
-        .iter()
-        .position(|item| item == &format!("simctl bootstatus {CREATED} -b"))
-        .expect("bootstatus");
-    assert!(created < booted, "{log:?}");
+    assert_eq!(
+        after_listing(&fake.log()),
+        [
+            format!("simctl clone {TEMPLATE} dx iPhone 16 iOS 18.5 pgid 9"),
+            format!("simctl create dx iPhone 16 iOS 18.5 pgid 9 iPhone 16 {RUNTIME}"),
+            format!("simctl bootstatus {CREATED} -b"),
+        ]
+    );
+}
+
+#[test]
+fn a_template_another_live_run_is_building_is_not_built_twice() {
+    let building = format!("    dx template iPhone 16 iOS 18.5 pgid 77 ({TEMPLATE}) (Booted)\n");
+    let fake = host(devices(&building), ok(&format!("{CLONE}\n")));
+    let udid = create(&tools(&fake), &request(), 9, &|_| true).unwrap();
+    assert_eq!(udid, CREATED);
+    assert_eq!(
+        after_listing(&fake.log()),
+        [
+            format!("simctl create dx iPhone 16 iOS 18.5 pgid 9 iPhone 16 {RUNTIME}"),
+            format!("simctl bootstatus {CREATED} -b"),
+        ]
+    );
+}
+
+#[test]
+fn a_template_that_cannot_boot_is_deleted_and_a_fresh_simulator_is_used() {
+    let fake = Fake::new(|cmd| {
+        let line = cmd.args.join(" ");
+        if line == "simctl list runtimes available" {
+            ok(RUNTIMES)
+        } else if line == "simctl list devices available" {
+            ok(&devices(""))
+        } else if line.starts_with("simctl create dx template") {
+            ok(TEMPLATE)
+        } else if line.starts_with("simctl create") {
+            ok(CREATED)
+        } else if line == format!("simctl bootstatus {TEMPLATE} -b") {
+            fail(5, "boot failed")
+        } else {
+            ok("")
+        }
+    });
+    let udid = create(&tools(&fake), &request(), 9, &|_| true).unwrap();
+    assert_eq!(udid, CREATED);
+    assert_eq!(
+        after_listing(&fake.log()),
+        [
+            format!("simctl create dx template iPhone 16 iOS 18.5 pgid 9 iPhone 16 {RUNTIME}"),
+            format!("simctl bootstatus {TEMPLATE} -b"),
+            format!("simctl shutdown {TEMPLATE}"),
+            format!("simctl delete {TEMPLATE}"),
+            format!("simctl create dx iPhone 16 iOS 18.5 pgid 9 iPhone 16 {RUNTIME}"),
+            format!("simctl bootstatus {CREATED} -b"),
+        ]
+    );
+}
+
+#[test]
+fn templates_are_never_swept_but_half_built_ones_of_dead_runs_are() {
+    assert_eq!(owner("dx template iPhone 16 iOS 18.5"), None);
+    assert_eq!(
+        owner("dx template iPhone 16 iOS 18.5 pgid 4242"),
+        Some(4_242i32)
+    );
 }
 
 #[test]

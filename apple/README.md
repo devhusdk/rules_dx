@@ -152,10 +152,18 @@ The build writes:
   deployment target, Xcode, and each archive's arch, platform, and
   minimum OS. Linking waits for this check.
 
-`apple_ios_app_test` creates and boots a new simulator of `device_type`
-on the exact iOS `os_version` runtime. It runs the XCTest cases inside
-the app, then deletes the simulator. The next test run on that host
-deletes any simulator that an interrupted or timed-out run left behind.
+`apple_ios_app_test` boots a new simulator of `device_type` on the
+exact iOS `os_version` runtime. It runs the XCTest cases inside the app,
+then deletes the simulator. The next test run on that host deletes any
+simulator that an interrupted or timed-out run left behind.
+
+Each test clones its own simulator from a shut-down template named
+`dx template <device_type> iOS <os_version>`, which skips the data
+migration of a first boot. The first test on a host that has no template
+boots one once, shuts it down and keeps it. Tests never boot the template
+itself, so concurrent tests share no device. When another run is still
+building the template, or the template cannot be built or cloned, the test
+creates a fresh simulator instead.
 
 Install the runtime first. A missing runtime fails the test and creates
 no simulator; the test never falls back to another runtime. An

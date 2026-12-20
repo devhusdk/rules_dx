@@ -1403,22 +1403,6 @@ fn consumer_module_composes_the_snippet_and_escapes_the_checkout() {
 }
 
 #[test]
-fn consumer_module_builds_every_prebuilt_from_source() {
-    let module = consumer_module(SNIPPET, Path::new("/src")).expect("module");
-    for proxy in [
-        "dx_prebuilt_source",
-        "dx_gazelle_source",
-        "php_launcher_source",
-        "qt_launcher_source",
-    ] {
-        assert!(
-            module.contains(&format!("{proxy}.from_source()\n")),
-            "{module}"
-        );
-    }
-}
-
-#[test]
 fn consumer_module_leaves_the_rules_dx_patches_to_dx_generate() {
     let module = consumer_module(SNIPPET, Path::new("/src")).expect("module");
     assert!(!module.contains("single_version_override("), "{module}");

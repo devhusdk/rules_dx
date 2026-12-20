@@ -3,7 +3,7 @@
 load("//core:hub.bzl", "render_config_settings", "render_select")
 load("//core:pins.bzl", "is_sha256")
 load("//core:platform_key.bzl", "exe_name")
-load(":tools.bzl", "DEV_SOURCE_FALLBACK", "DX_ARGV0_TOOLS", "DX_SUBCOMMANDS", "JAR_TOOLS", "NATIVE_TOOLS", "PYTHON_BUNDLE_TOOLS", "TOOLS", "asset_name", "deploy_jar", "release_parts")
+load(":tools.bzl", "DEV_SOURCE_FALLBACK", "DX_ARGV0_TOOLS", "DX_SUBCOMMANDS", "JAR_TOOLS", "NATIVE_TOOLS", "PREBUILT_TOOLS", "PYTHON_BUNDLE_TOOLS", "TOOLS", "asset_name", "deploy_jar", "release_parts")
 
 visibility(["//cli/..."])
 
@@ -12,6 +12,12 @@ KNOWN_OS = ["android", "freebsd", "ios", "linux", "macos", "openbsd", "windows"]
 KNOWN_CPU = ["aarch64", "arm", "i386", "ppc64le", "riscv64", "s390x", "x86_32", "x86_64"]
 
 SOURCE_LABEL = TOOLS["dx"].source
+
+PREBUILT_FLAG = "@rules_dx//config:prebuilt"
+
+FROM_SOURCE = "@rules_dx//config:from_source"
+
+PREBUILT_URL = "https://github.com/devhusdk/rules_dx/releases/download/{version}/{asset}"
 
 SOURCE_TOOLS = {
     "codegen_shard_writer": "@rules_dx//cli/codegen_shard:codegen_shard_writer",
@@ -44,24 +50,16 @@ def _override_key(tag):
     return "any" if tag.name in JAR_TOOLS else "{}_{}".format(tag.os, tag.cpu)
 
 def plan_root(modules, ext = "dx_prebuilt", tools = ["dx"]):
-    """Reads the module tags: returns struct(error, root, source, overrides); source lists the tools that skip the release pins."""
+    """Reads the module tags: returns struct(error, root, overrides)."""
     rules_dx_is_root = False
-    source = {}
     overrides = {}
     for mod in modules:
         if mod.name == "rules_dx" and mod.is_root:
             rules_dx_is_root = True
         if not mod.is_root:
-            if mod.tags.asset or mod.tags.from_source:
-                return struct(error = ext + ": only the root module may set asset or from_source tags; {} sets them".format(mod.name), root = False, source = [], overrides = {})
+            if mod.tags.asset:
+                return struct(error = ext + ": only the root module may set asset tags; {} sets them".format(mod.name), root = False, overrides = {})
             continue
-        for tag in mod.tags.from_source:
-            listed = getattr(tag, "tools", [])
-            unknown = [name for name in listed if name not in tools]
-            if unknown:
-                return struct(error = ext + ".from_source(tools = {}): each tool is one of {}".format(json.encode(unknown), json.encode(tools)), root = False, source = [], overrides = {})
-            for name in listed or tools:
-                source[name] = True
         for tag in mod.tags.asset:
             where = ext + ".asset(name = \"{}\", os = \"{}\", cpu = \"{}\")".format(tag.name, tag.os, tag.cpu)
             error = ""
@@ -76,25 +74,46 @@ def plan_root(modules, ext = "dx_prebuilt", tools = ["dx"]):
             elif _override_key(tag) in overrides.get(tag.name, {}):
                 error = where + ": a second asset for the same os and cpu"
             if error:
-                return struct(error = error, root = False, source = [], overrides = {})
+                return struct(error = error, root = False, overrides = {})
             overrides.setdefault(tag.name, {})[_override_key(tag)] = struct(cpu = tag.cpu, os = tag.os, sha256 = tag.sha256, url = tag.url)
     if rules_dx_is_root:
-        return struct(error = "", root = True, source = sorted(tools), overrides = {})
-    return struct(error = "", root = False, source = sorted(source), overrides = overrides)
+        return struct(error = "", root = True, overrides = {})
+    return struct(error = "", root = False, overrides = overrides)
+
+def read_prebuilt(prebuilt):
+    """Checks decoded prebuilt.json: returns struct(error, pins, releases), the sha256 by tool and platform key and the release by tool."""
+    pins = {}
+    releases = {}
+    for tool, entry in sorted(prebuilt.items()):
+        where = "cli/prebuilt/prebuilt.json: " + tool
+        error = ""
+        if tool not in PREBUILT_TOOLS:
+            error = where + ": not a prebuilt tool of cli/prebuilt/tools.bzl, one of " + json.encode(PREBUILT_TOOLS)
+        elif sorted(entry.keys()) != ["release", "sha256"] or not entry["release"] or not entry["sha256"]:
+            error = where + ": takes a release name and a non-empty sha256 by platform key"
+        elif [key for key in entry["sha256"] if key not in TOOLS[tool].platforms]:
+            error = where + ": platform keys are among " + json.encode(TOOLS[tool].platforms)
+        elif [sha256 for sha256 in entry["sha256"].values() if not is_sha256(sha256)]:
+            error = where + ": each sha256 is 64 lowercase hex digits"
+        if error:
+            return struct(error = error, pins = {}, releases = {})
+        pins[tool] = entry["sha256"]
+        releases[tool] = entry["release"]
+    return struct(error = "", pins = pins, releases = releases)
 
 def release_pins(plan, pins):
-    """Returns the pins plan may use: none when rules_dx is root, else those of tools not in plan.source."""
+    """Returns the version release pins plan may use: none when rules_dx is root, and none of a prebuilt tool."""
     if plan.root:
         return {}
-    return {tool: entry for tool, entry in pins.items() if tool not in plan.source}
+    return {tool: entry for tool, entry in pins.items() if tool not in PREBUILT_TOOLS}
 
-def plan_hub(plan, version, pins, url_template):
-    """Returns struct(downloads, jars, bundles, files): the @dx_prebuilt downloads to declare and the hub files."""
-    pins = release_pins(plan, pins)
+def plan_hub(plan, version, pins, url_template, prebuilt):
+    """Returns struct(downloads, jars, bundles, files): the @dx_prebuilt downloads to declare and the hub files; prebuilt is read_prebuilt of prebuilt.json."""
+    pins = release_pins(plan, pins) | prebuilt.pins
     assets = plan_assets("dx", version, pins, url_template, plan.overrides.get("dx", {}))
     go_assets = plan_assets("go", version, pins, url_template, plan.overrides.get("go", {}), exe = "dx-go", repo_prefix = "dx_go_prebuilt_")
-    jars = plan_jars(version, pins, url_template, plan.overrides)
-    native_tools = plan_native_tools(version, pins, url_template, plan.overrides)
+    jars = plan_jars(version, pins, url_template, plan.overrides, prebuilt.releases)
+    native_tools = plan_native_tools(version, pins, url_template, plan.overrides, prebuilt.releases)
     python_tools = plan_python_tools(version, pins, url_template, plan.overrides)
     build = alias_build(SOURCE_LABEL) if plan.root else consumer_build(assets, go_assets)
     build = with_native_tools(build, native_tools, consumer = not plan.root)
@@ -109,6 +128,11 @@ def plan_hub(plan, version, pins, url_template):
             "dx/BUILD.bazel": dx_subcommand_build(not plan.root, assets),
         },
     )
+
+def _release(tool, version, url_template, releases):
+    if tool in releases:
+        return releases[tool], PREBUILT_URL
+    return version, url_template
 
 def _supported(assets):
     return ", ".join(["{} {}".format(a.os, a.cpu) for a in assets])
@@ -165,13 +189,14 @@ def plan_assets(tool, version, pins, url_template, overrides, exe = "dx", repo_p
             planned[key] = own
     return [planned[key] for key in sorted(planned.keys())]
 
-def plan_jars(version, pins, url_template, overrides = {}):
-    """Returns one struct per jar tool, sorted by tool: its source and, when pinned or overridden, a verified download."""
+def plan_jars(version, pins, url_template, overrides = {}, releases = {}):
+    """Returns one struct per jar tool, sorted by tool: its source and, when pinned or overridden, a verified download; releases names the release of each prebuilt tool."""
     planned = []
     for tool in JAR_TOOLS:
         asset = asset_name(tool, "any")
         sha256 = pins.get(tool, {}).get("any", "")
-        url = url_template.format(version = version, asset = asset)
+        tag, template = _release(tool, version, url_template, releases)
+        url = template.format(version = tag, asset = asset)
         override = overrides.get(tool, {}).get("any")
         if override:
             sha256, url = override.sha256, override.url
@@ -212,6 +237,8 @@ def with_jars(build, jars):
             ]
             continue
         loads = ['load("@rules_java//java:defs.bzl", "java_binary", "java_import")']
+        source = render_select([(FROM_SOURCE, jar.source)], ":{}_jvm".format(jar.tool))
+        deploy = render_select([(FROM_SOURCE, "@rules_dx" + deploy_jar(jar.tool))], "@{}//file:{}".format(jar.repo, jar.asset))
         flags = ["    jvm_flags = {},".format(json.encode(jar.jvm_flags))] if jar.jvm_flags else []
         lines += [
             "",
@@ -229,24 +256,25 @@ def with_jars(build, jars):
             "",
             "alias(",
             '    name = "{}",'.format(jar.tool),
-            '    actual = ":{}_jvm",'.format(jar.tool),
+            "    actual = " + source + ",",
             '    visibility = ["//visibility:public"],',
             ")",
             "",
             "alias(",
             '    name = "{}_deploy.jar",'.format(jar.tool),
-            '    actual = "@{}//file:{}",'.format(jar.repo, jar.asset),
+            "    actual = " + deploy + ",",
             '    visibility = ["//visibility:public"],',
             ")",
         ]
     return "\n".join(loads + [build.rstrip("\n")] + lines + [""])
 
-def plan_native_tools(version, pins, url_template, overrides):
-    """Returns {tool: plan_assets of tool} for every native tool of the registry."""
-    return {
-        tool: plan_assets(tool, version, pins, url_template, overrides.get(tool, {}), exe = tool, repo_prefix = "dx_{}_prebuilt_".format(tool), library = TOOLS[tool].library)
-        for tool in NATIVE_TOOLS
-    }
+def plan_native_tools(version, pins, url_template, overrides, releases = {}):
+    """Returns {tool: plan_assets of tool} for every native tool of the registry; releases names the release of each prebuilt tool."""
+    planned = {}
+    for tool in NATIVE_TOOLS:
+        tag, template = _release(tool, version, url_template, releases)
+        planned[tool] = plan_assets(tool, tag, pins, template, overrides.get(tool, {}), exe = tool, repo_prefix = "dx_{}_prebuilt_".format(tool), library = TOOLS[tool].library)
+    return planned
 
 _NATIVE_BINARY_LOAD = 'load("@bazel_skylib//rules:native_binary.bzl", "native_binary")'
 
@@ -324,7 +352,7 @@ def _dx_actual(source, assets):
     if not pinned:
         return _source_actual(source)
     if len(pinned) == len(assets):
-        return '"//:dx"'
+        return render_select([(FROM_SOURCE, source)], "//:dx")
     return render_select([("//:" + a.key, "//:dx" if a.repo else source) for a in assets], source)
 
 def dx_subcommand_build(consumer, assets):
@@ -355,7 +383,7 @@ _UNAVAILABLE_LOAD = 'load("@rules_dx//core/quality:unavailable_tool.bzl", "dx_un
 def python_tool_select(name, assets):
     """Returns the (condition, label) branches of python_tool_<name> and its default, the unavailable stub."""
     branches = [(":python_" + a.key, ":python_tool_{}_{}".format(name, a.key)) for a in assets if a.repo]
-    return branches, ":python_tool_{}_unavailable".format(name)
+    return [(FROM_SOURCE, PYTHON_BUNDLE_TOOLS[name].source)] + branches, ":python_tool_{}_unavailable".format(name)
 
 def with_python_tools(build, python_tools):
     """Returns the hub BUILD text build plus python_tool_<name> for each Python tool, each from its own archive."""
@@ -403,14 +431,14 @@ def with_python_tools(build, python_tools):
     return "\n".join(loads + [build.rstrip("\n")] + lines + [""])
 
 def _platform_settings(prefix, assets):
-    return render_config_settings({prefix + key: ["@platforms//os:" + a.os, "@platforms//cpu:" + a.cpu] for key, a in sorted(assets.items())})
+    return render_config_settings({prefix + key: ["@platforms//os:" + a.os, "@platforms//cpu:" + a.cpu] for key, a in sorted(assets.items())}, flag_values = {PREBUILT_FLAG: "true"})
 
 def unsupported_message(assets):
     """Returns the failure text for a platform with no dx asset."""
     return (
         "dx: no prebuilt binary for {os} {cpu}. Prebuilt dx exists for: " + _supported(assets) +
         ". In your root MODULE.bazel, add dx_prebuilt.asset(name, url, sha256, os, cpu) for a dx you built," +
-        " or dx_prebuilt.from_source(), which requires Rust and C toolchains."
+        " or build every tool from source with --@rules_dx//config:prebuilt=false, which requires Rust and C toolchains."
     )
 
 def consumer_build(assets, go_assets = []):
@@ -426,7 +454,7 @@ def consumer_build(assets, go_assets = []):
         "",
         "alias(",
         '    name = "dx",',
-        "    actual = " + (render_select([(":" + a.key, ":dx_" + a.key if a.repo else SOURCE_LABEL) for a in assets], ":unsupported") if dx_pinned else json.encode(SOURCE_LABEL)) + ",",
+        "    actual = " + (render_select([(FROM_SOURCE, SOURCE_LABEL)] + [(":" + a.key, ":dx_" + a.key if a.repo else SOURCE_LABEL) for a in assets], ":unsupported") if dx_pinned else json.encode(SOURCE_LABEL)) + ",",
         ")",
     ]
     for tool, label in sorted(SOURCE_TOOLS.items()):
@@ -434,7 +462,7 @@ def consumer_build(assets, go_assets = []):
             "",
             "alias(",
             '    name = "{}",'.format(tool),
-            "    actual = " + (render_select([(":" + a.key, ":{}_{}".format(tool, a.key) if a.repo else label) for a in assets], ":unsupported") if dx_pinned else json.encode(label)) + ",",
+            "    actual = " + (render_select([(FROM_SOURCE, label)] + [(":" + a.key, ":{}_{}".format(tool, a.key) if a.repo else label) for a in assets], ":unsupported") if dx_pinned else json.encode(label)) + ",",
             ")",
         ]
     for tool, label in sorted(GO_TOOLS.items()):

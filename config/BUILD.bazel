@@ -43,6 +43,17 @@ filegroup(
 )
 
 bool_flag(
+    name = "prebuilt",
+    build_setting_default = True,
+    scope = "universal",
+)
+
+config_setting(
+    name = "from_source",
+    flag_values = {":prebuilt": "false"},
+)
+
+bool_flag(
     name = "toolchains",
     build_setting_default = False,
 )
@@ -866,7 +877,10 @@ settings_subject(name = "settings_under_test")
 
 settings_tests(name = "settings")
 
-exec_settings_subject(name = "exec_settings_under_test")
+exec_settings_subject(
+    name = "exec_settings_under_test",
+    prebuilt = False,
+)
 
 exec_settings_tests(name = "exec_settings")
 

@@ -1,6 +1,6 @@
 """The qt module extension."""
 
-load("//cli/prebuilt:launcher.bzl", "FROM_SOURCE", "native_launcher_repos")
+load("//cli/prebuilt:launcher.bzl", "native_launcher_repos")
 load(":archives.bzl", "cell_repository_name", "effective_cells", "is_base_module", "qt_cell_repo")
 load(":hub_repo.bzl", "qt_hub")
 load(":pins.bzl", "MODULES", "QT_VERSION")
@@ -121,14 +121,13 @@ def _qt_impl(module_ctx):
         name = "qt_host",
         files = {"BUILD.bazel": _HOST_BUILD.format(platform_bzl = str(Label("//qt/private:platform.bzl")))},
     )
-    native_launcher_repos(name = "qt_launcher", modules = module_ctx.modules, ext = "qt")
+    native_launcher_repos(name = "qt_launcher", modules = module_ctx.modules)
     return module_ctx.extension_metadata(reproducible = True)
 
 qt = module_extension(
     implementation = _qt_impl,
     doc = "Acquires the pinned Qt SDK, its runtime closure, the native launcher and the Qt cell of the host on first use.",
     tag_classes = {
-        "from_source": FROM_SOURCE,
         "configure": tag_class(
             doc = "Requests optional mirrors.",
             attrs = {

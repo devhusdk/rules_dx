@@ -40,7 +40,6 @@ pub const CONSUMER_FILES: [(&str, &str); 2] = [
 ];
 const CONSUMER_MODULE: &str = "dx_release_consumer";
 const FORMATS: [&str; 2] = ["tar.gz", "zip"];
-const FROM_SOURCE: &str = "dx_prebuilt_source = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx_prebuilt\")\ndx_prebuilt_source.from_source()\ndx_gazelle_source = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx_gazelle\")\ndx_gazelle_source.from_source()\nphp_launcher_source = use_extension(\"@rules_dx//php:extensions.bzl\", \"php\")\nphp_launcher_source.from_source()\nqt_launcher_source = use_extension(\"@rules_dx//qt:extensions.bzl\", \"qt\")\nqt_launcher_source.from_source()\n";
 const INSTALL_DIR: &str = "dx install \u{e9} \u{fc}";
 const MACHINES: [&str; 2] = ["x86_64", "aarch64"];
 const MATRIX_SCHEMA: &str = "release-matrix/v1";
@@ -748,7 +747,7 @@ fn starlark_string(text: &str) -> String {
 
 fn rules_dx_override(checkout: &Path) -> String {
     format!(
-        "local_path_override(\n    module_name = \"rules_dx\",\n    path = {},\n)\n{FROM_SOURCE}",
+        "local_path_override(\n    module_name = \"rules_dx\",\n    path = {},\n)\n",
         starlark_string(&checkout.to_string_lossy()),
     )
 }

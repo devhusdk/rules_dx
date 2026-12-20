@@ -39,6 +39,7 @@ module_srcs(
         "hub_tests.bzl",
         "launcher.bzl",
         "pins.bzl",
+        "prebuilt.json",
         "tools.bzl",
     ],
 )

@@ -20,11 +20,6 @@ _asset = tag_class(
     attrs = ASSET_ATTRS,
 )
 
-_from_source = tag_class(
-    doc = "Builds gazelle from source instead of the release pins; honoured only in the root module.",
-    attrs = {},
-)
-
 def _dx_gazelle_impl(module_ctx):
     plan = plan_root(module_ctx.modules, "dx_gazelle", ["gazelle"])
     if plan.error:
@@ -51,7 +46,6 @@ dx_gazelle = module_extension(
     implementation = _dx_gazelle_impl,
     tag_classes = {
         "asset": _asset,
-        "from_source": _from_source,
         "language": _language,
     },
 )

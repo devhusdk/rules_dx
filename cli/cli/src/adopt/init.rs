@@ -956,7 +956,11 @@ mod tests {
             stderr_diagnostics(&err),
             [(
                 "init_failed",
-                "MODULE.bazel pins rules_dx \"v1\", which is not semver"
+                format!(
+                    "MODULE.bazel pins rules_dx \"v1\", which is not semver; run `dx upgrade --to {}`",
+                    dx_adopt::MODULE_VERSION
+                )
+                .as_str()
             )],
             "{err}"
         );

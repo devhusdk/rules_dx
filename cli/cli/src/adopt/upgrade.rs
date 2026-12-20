@@ -416,7 +416,9 @@ fn upgrade_with(
         apply: invocation.applies(),
         workspace: invocation.workspace.clone(),
     };
-    let Some(pin) = dx_adopt::module_rules_dx_version(workspace) else {
+    let Some(pin) = dx_adopt::module_rules_dx_version(workspace)
+        .or_else(|| dx_adopt::read_version_pin(workspace).ok())
+    else {
         return refuse(
             invocation,
             out,
@@ -1126,6 +1128,19 @@ mod tests {
         let (code, out, err) = run(&upgrade(&["--apply"]), &root);
         assert_eq!(code, 0i32, "{out}{err}");
         assert_eq!(read_pin(&root), module());
+    }
+
+    #[test]
+    fn the_pin_rewrite_hint_moves_an_empty_or_invalid_pin() {
+        let hint = dx_adopt::pin_rewrite_hint();
+        let mut words: Vec<&str> = hint.split(' ').skip(1).collect();
+        words.push("--apply");
+        for pin in ["", "v1"] {
+            let (_scratch, root) = pinned("dx-adopt-upgrade-invalid-", pin);
+            let (code, out, err) = run(&invocation(&words), &root);
+            assert_eq!(code, 0i32, "{pin:?}: {out}{err}");
+            assert_eq!(read_pin(&root), module());
+        }
     }
 
     #[test]

@@ -19,8 +19,8 @@ use dx_versions::{
 
 use super::preflight::preflight;
 use super::{
-    MODULE_VERSION, read_module_dependency, render_consumer_module_setup,
-    version_pin_matches_module,
+    MODULE_VERSION, pin_is_valid, pin_rewrite_hint, read_module_dependency,
+    render_consumer_module_setup, version_pin_matches_module,
 };
 use crate::AdoptError;
 use crate::version::version_move_hint;
@@ -108,6 +108,14 @@ fn pin_check(pinned: Result<String, AdoptError>) -> StatusCheck {
             "ok",
             format!("MODULE.bazel pins rules_dx {version}, matching this dx"),
             "dx status",
+        ),
+        Ok(version) if !pin_is_valid(&version) => check(
+            "pin",
+            "warn",
+            format!(
+                "MODULE.bazel pins rules_dx {version:?}, which is not semver; this dx is {MODULE_VERSION}"
+            ),
+            &pin_rewrite_hint(),
         ),
         Ok(version) => check(
             "pin",
@@ -948,10 +956,18 @@ node.toolchain(node_version = pinned)
     }
 
     #[test]
-    fn pin_check_hints_the_write_for_an_empty_pin() {
-        let check = pin_check(Ok(String::new()));
-        assert_eq!(check.status, "warn");
-        assert_eq!(check.hint, "dx upgrade");
+    fn pin_check_hints_the_rewrite_for_an_empty_or_invalid_pin() {
+        for pin in ["", "v1"] {
+            let check = pin_check(Ok(pin.to_owned()));
+            assert_eq!(check.status, "warn");
+            assert_eq!(
+                check.detail,
+                format!(
+                    "MODULE.bazel pins rules_dx {pin:?}, which is not semver; this dx is {MODULE_VERSION}"
+                )
+            );
+            assert_eq!(check.hint, format!("dx upgrade --to {MODULE_VERSION}"));
+        }
     }
 
     #[test]

@@ -15,8 +15,6 @@ use dx_adopt::scaffold;
 use std::fs;
 use std::io;
 
-const INIT_APPLY: &str = "dx init --apply";
-
 const ESSENTIAL: [&str; 3] = [".gitignore", ".bazelignore", "MODULE.bazel"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -248,7 +246,7 @@ fn check_module_version(root: &Path) -> Result<(), DxError> {
             Err(DxError::failure(format!(
                 "MODULE.bazel pins rules_dx {pinned}, dx is {}; run `{}`",
                 dx_adopt::MODULE_VERSION,
-                INIT_APPLY
+                dx_adopt::version_move_hint(&pinned, dx_adopt::MODULE_VERSION)
             )))
         }
         _ => Ok(()),

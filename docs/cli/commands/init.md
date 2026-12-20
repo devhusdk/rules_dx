@@ -162,7 +162,7 @@ Otherwise it prints the parts that apply of this line to stderr, then the `dx in
 dx: init_failed: init drift: missing <paths>; stale <paths>; absent <paths>; <path> lacks hooks: <hooks>; CLAUDE.md lacks @AGENTS.md; invalid rules_dx version in MODULE.bazel ("<pin>")
 ```
 
-`--apply` adds the missing hooks to an existing hooks file. It does not fix an invalid `rules_dx` version: write a semver version in `MODULE.bazel`.
+`--apply` adds the missing hooks to an existing hooks file. It does not fix an invalid `rules_dx` version: `dx upgrade --to <this dx version> --apply` rewrites the pin.
 
 `--apply` checks every destination before the first write. These fail with `init_failed` and write nothing: a path whose parent is a file, such as a `.vscode` file; an unreadable hooks file; an `AGENTS.md` with a begin marker and no end marker.
 

@@ -1,8 +1,8 @@
 #[cfg(test)]
 mod tests {
     use super::super::test_support::{
-        Harness, ProbeRun, event, event_codes, event_kinds, events_of_kind, expect_args_contain,
-        finished_event, graph_rule, invocation, json_events,
+        Harness, Launch, ProbeRun, event, event_codes, event_kinds, events_of_kind,
+        expect_args_contain, finished_event, graph_rule, invocation, json_events,
     };
     use super::*;
     use dx_plan::args::Command;
@@ -64,11 +64,13 @@ mod tests {
         let inv = invocation(&["run", "//app:bin", "--", "--apply"]);
         let run = harness.probe_with(&inv, &[Some(0i32)]);
         assert_eq!(run.code, 0i32, "{run:?}");
-        assert_eq!(run.argv.len(), 2, "{run:?}");
-        assert!(run.argv[0].contains(&"build".to_owned()), "{run:?}");
-        assert!(!run.argv[0].contains(&"--apply".to_owned()), "{run:?}");
-        assert!(run.argv[1].contains(&"run".to_owned()), "{run:?}");
-        assert!(run.argv[1].contains(&"--apply".to_owned()), "{run:?}");
+        assert_eq!(
+            run.launches(),
+            [
+                Launch::new("build", &["//app:bin"], &[]),
+                Launch::new("run", &["//app:bin"], &["--apply"]),
+            ]
+        );
     }
 
     fn option_slice<'a>(argv: &'a [String], verb: &str) -> &'a [String] {
@@ -94,17 +96,19 @@ mod tests {
         ]);
         let run = harness.probe_with(&inv, &[Some(0i32)]);
         assert_eq!(run.code, 0i32, "{run:?}");
-        assert_eq!(run.argv.len(), 2, "{run:?}");
+        assert_eq!(
+            run.launches(),
+            [
+                Launch::new("build", &["//app:bin"], &[]),
+                Launch::new("run", &["//app:bin"], &["--port=8080"]),
+            ]
+        );
         let build_options = option_slice(&run.argv[0], "build");
         let run_options = option_slice(&run.argv[1], "run");
         assert_eq!(build_options, run_options, "{run:?}");
         let jobs = build_options.iter().position(|word| word == "--jobs=4");
         let config = build_options.iter().position(|word| word == "--config=ci");
         assert!(jobs.is_some() && jobs < config, "{build_options:?}");
-        assert!(!run.argv[0].contains(&"--port=8080".to_owned()), "{run:?}");
-        let separator = run.argv[1].iter().position(|word| word == "--");
-        assert_eq!(separator, Some(run.argv[1].len() - 2), "{run:?}");
-        assert_eq!(run.argv[1].last(), Some(&"--port=8080".to_owned()));
     }
 
     #[test]
@@ -124,13 +128,14 @@ mod tests {
             &[Some(0i32)],
         );
         assert_eq!(run.code, 0i32, "{run:?}");
-        assert_eq!(run.argv.len(), 2, "{run:?}");
+        assert_eq!(
+            run.launches(),
+            [
+                Launch::new("build", &["//app:bin"], &[]),
+                Launch::new("run", &["//app:bin"], &["--port=8080"]),
+            ]
+        );
         let (build, app) = (&run.argv[0], &run.argv[1]);
-        assert!(build.contains(&"build".to_owned()), "{build:?}");
-        assert!(build.contains(&"//app:bin".to_owned()), "{build:?}");
-        assert!(!build.contains(&"--port=8080".to_owned()), "{build:?}");
-        assert!(app.contains(&"run".to_owned()), "{app:?}");
-        assert!(app.contains(&"--port=8080".to_owned()), "{app:?}");
         for setting in BAZEL_SETTINGS {
             assert!(build.contains(&setting.to_owned()), "{build:?}");
             assert!(app.contains(&setting.to_owned()), "{app:?}");
@@ -143,15 +148,14 @@ mod tests {
 
     #[test]
     fn run_build_failure_reports_bazel_failed() {
-        for words in [
-            &["run", "//app:bin", "--output=json"][..],
-            &["run", "//a:bin", "//b:bin", "--output=json"][..],
-        ] {
+        for targets in [&["//app:bin"][..], &["//a:bin", "//b:bin"][..]] {
+            let mut words = vec!["run"];
+            words.extend(targets);
+            words.push("--output=json");
             let harness = Harness::new("run-build-fail");
-            let run = harness.probe_with(&invocation(words), &[Some(1i32)]);
+            let run = harness.probe_with(&invocation(&words), &[Some(1i32)]);
             assert_eq!(run.code, 1i32, "{words:?}: {run:?}");
-            assert_eq!(run.argv.len(), 1, "{words:?}: {run:?}");
-            assert!(run.argv[0].contains(&"build".to_owned()), "{run:?}");
+            assert_eq!(run.launches(), [Launch::new("build", targets, &[])]);
             let events = json_events(&run.out);
             assert_eq!(event_codes(&events), ["bazel_failed"], "{}", run.out);
             assert_eq!(finished_event(&events)["exit_code"], 1i32, "{}", run.out);
@@ -197,12 +201,13 @@ mod tests {
             ],
             "{err}"
         );
-        assert_eq!(run.argv.len(), 2, "{run:?}");
-        for argv in &run.argv {
-            assert!(argv.contains(&"//a:bin".to_owned()), "{run:?}");
-            assert!(!argv.contains(&"//b:bin".to_owned()), "{run:?}");
-            assert!(!argv.contains(&"//c:bin".to_owned()), "{run:?}");
-        }
+        assert_eq!(
+            run.launches(),
+            [
+                Launch::new("build", &["//a:bin"], &[]),
+                Launch::new("run", &["//a:bin"], &[]),
+            ]
+        );
     }
 
     #[test]
@@ -238,14 +243,16 @@ mod tests {
             ],
             "{err}"
         );
-        let windows = [
-            "//rust/tests:lint_not_windows_windows_arm64".to_owned(),
-            "//rust/tests:lint_not_windows_windows_x86_64".to_owned(),
-        ];
-        assert_eq!(run.argv.len(), 3, "{run:?}");
-        for argv in &run.argv {
-            assert!(!windows.iter().any(|label| argv.contains(label)), "{run:?}");
-        }
+        let linux = "//rust/tests:lint_not_windows_linux_x86_64";
+        let macos = "//rust/tests:lint_not_windows_macos_arm64";
+        assert_eq!(
+            run.launches(),
+            [
+                Launch::new("build", &[linux, macos], &[]),
+                Launch::new("run", &[linux], &[]),
+                Launch::new("run", &[macos], &[]),
+            ]
+        );
     }
 
     #[test]
@@ -507,9 +514,9 @@ mod tests {
         };
         let inv = invocation(&["run", "//app:bin", "--output=json"]);
         let run = harness.probe_with(&inv, &[Some(36i32)]);
+        assert_eq!(run.launches(), [Launch::new("build", &["//app:bin"], &[])]);
         let (code, out) = (run.code, run.out);
         assert_eq!(code, 36i32, "{out}");
-        assert_eq!(run.argv.len(), 1, "{:?}", run.argv);
         let events = json_events(&out);
         let errors = events_of_kind(&events, "error");
         assert_eq!(errors.len(), 1, "{out}");
@@ -576,16 +583,14 @@ mod tests {
         let inv = invocation(&["run", "//a:bin", "//b:bin", "--", "--port=8080"]);
         let run = harness_6.probe_with(&inv, &[Some(0i32)]);
         assert_eq!(run.code, 0i32);
-        assert_eq!(run.argv.len(), 3, "{run:?}");
-        assert!(run.argv[0].contains(&"build".to_owned()), "{run:?}");
-        assert!(run.argv[0].contains(&"//a:bin".to_owned()), "{run:?}");
-        assert!(run.argv[0].contains(&"//b:bin".to_owned()), "{run:?}");
-        assert!(!run.argv[0].contains(&"--port=8080".to_owned()), "{run:?}");
-        for argv in &run.argv[1..] {
-            assert!(argv.contains(&"--port=8080".to_owned()), "{argv:?}");
-        }
-        assert!(run.argv[1].contains(&"//a:bin".to_owned()), "{run:?}");
-        assert!(run.argv[2].contains(&"//b:bin".to_owned()), "{run:?}");
+        assert_eq!(
+            run.launches(),
+            [
+                Launch::new("build", &["//a:bin", "//b:bin"], &[]),
+                Launch::new("run", &["//a:bin"], &["--port=8080"]),
+                Launch::new("run", &["//b:bin"], &["--port=8080"]),
+            ]
+        );
     }
 
     #[test]
@@ -597,7 +602,13 @@ mod tests {
         let inv = invocation(&["run", "//a:bin", "//b:bin"]);
         let run = harness.probe_with(&inv, &[Some(0i32), Some(7i32)]);
         assert_eq!(run.code, 7i32);
-        assert_eq!(run.argv.len(), 2, "{run:?}");
+        assert_eq!(
+            run.launches(),
+            [
+                Launch::new("build", &["//a:bin", "//b:bin"], &[]),
+                Launch::new("run", &["//a:bin"], &[]),
+            ]
+        );
     }
 
     #[test]
@@ -613,15 +624,13 @@ mod tests {
         let inv = invocation(&["run", "//demo/..."]);
         let run = harness.probe_with(&inv, &[Some(0i32)]);
         assert_eq!(run.code, 0i32, "{run:?}");
-        assert_eq!(run.argv.len(), 3, "{run:?}");
-        assert!(run.argv[0].contains(&"build".to_owned()), "{run:?}");
-        assert!(
-            run.argv[1].contains(&"//demo:backend".to_owned()),
-            "{run:?}"
-        );
-        assert!(
-            run.argv[2].contains(&"//demo:frontend".to_owned()),
-            "{run:?}"
+        assert_eq!(
+            run.launches(),
+            [
+                Launch::new("build", &["//demo:backend", "//demo:frontend"], &[]),
+                Launch::new("run", &["//demo:backend"], &[]),
+                Launch::new("run", &["//demo:frontend"], &[]),
+            ]
         );
     }
 
@@ -687,7 +696,14 @@ mod tests {
             let inv = invocation(&words);
             let run = harness.probe_with(&inv, &[Some(0i32)]);
             assert_eq!(run.code, 0i32, "{words:?}");
-            assert_eq!(run.argv.len(), 2, "{words:?}");
+            assert_eq!(
+                run.launches(),
+                [
+                    Launch::new("build", &["//app:bin"], &[]),
+                    Launch::new("run", &["//app:bin"], &[]),
+                ],
+                "{words:?}"
+            );
             for argv in &run.argv {
                 assert!(
                     argv.contains(&flag.to_owned()),

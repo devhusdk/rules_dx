@@ -815,6 +815,49 @@ pub struct ProbeRun {
     pub out: String,
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub struct Launch {
+    pub verb: String,
+    pub targets: Vec<String>,
+    pub app_args: Vec<String>,
+}
+
+impl Launch {
+    #[must_use]
+    pub fn new(verb: &str, targets: &[&str], app_args: &[&str]) -> Self {
+        Self {
+            verb: verb.to_owned(),
+            targets: cli::strings(targets),
+            app_args: cli::strings(app_args),
+        }
+    }
+
+    fn of(argv: &[String]) -> Self {
+        let split = argv
+            .iter()
+            .position(|arg| arg == "--")
+            .unwrap_or(argv.len());
+        let (bazel, app) = argv.split_at(split);
+        let mut words = bazel
+            .iter()
+            .skip(1)
+            .filter(|word| !word.starts_with('-'))
+            .cloned();
+        Self {
+            verb: words.next().unwrap_or_default(),
+            targets: words.collect(),
+            app_args: app.iter().skip(1).cloned().collect(),
+        }
+    }
+}
+
+impl ProbeRun {
+    #[must_use]
+    pub fn launches(&self) -> Vec<Launch> {
+        self.argv.iter().map(|argv| Launch::of(argv)).collect()
+    }
+}
+
 struct ArgvProbe {
     codes: Vec<Option<i32>>,
     free_disk_bytes: Option<u64>,

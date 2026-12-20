@@ -267,8 +267,9 @@ fn tar_entries(path: &Path, entries: &[TarEntry<'_>]) {
                 .append_data(&mut header, name, data)
                 .expect("append");
         } else {
+            header.set_link_name_literal(link).expect("link name");
             builder
-                .append_link(&mut header, name, link)
+                .append_data(&mut header, name, io::empty())
                 .expect("append link");
         }
     }

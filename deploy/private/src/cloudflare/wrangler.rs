@@ -5,7 +5,6 @@ use crate::run::pages_redact;
 use crate::stage::copy_verified;
 use dx_process_core::capture;
 use std::ffi::OsString;
-use std::fs;
 use std::path::Path;
 
 const TAIL_LINES: usize = 20;
@@ -98,11 +97,7 @@ pub(super) fn pages_stage(files: &[PagesFile], staged: &Path) -> Result<(), Page
             rel: file.path.clone(),
             source,
         };
-        let dest = staged.join(&file.path);
-        if let Some(parent) = dest.parent() {
-            fs::create_dir_all(parent).map_err(failed)?;
-        }
-        drop(copy_verified(&file.source, &dest).map_err(failed)?);
+        drop(copy_verified(&file.source, &staged.join(&file.path)).map_err(failed)?);
     }
     Ok(())
 }

@@ -5,6 +5,7 @@ use crate::{
     path_io, release_live_records, release_remote_error, release_remote_record, release_run,
     render_bcr_dry_run, render_release_dry_run, render_signing_dry_run, signing_run,
 };
+use std::fs;
 use std::path::Path;
 
 const SHA: &str = "a948904f2f0f479b8f8197694b30184b0d2ed1c1";
@@ -12,17 +13,23 @@ const OTHER: &str = "b948904f2f0f479b8f8197694b30184b0d2ed1c1";
 
 #[test]
 fn bcr_dry_run_matches_shell() {
-    let out = render_bcr_dry_run("rules_dx", "0.0.0", &["/tmp/a.spdx.json".to_owned()]);
-    assert!(out.contains("bcr: dry run (BCR_DRY_RUN=1); would submit, submitting nothing:"));
-    assert!(out.contains("  module: rules_dx"));
-    assert!(out.contains("  version: 0.0.0"));
-    assert!(out.contains("  input: a.spdx.json (/tmp/a.spdx.json)"));
-    assert!(out.contains(
-        "  submit: bcr job in .github/workflows/release-consumer.yml (bazel-contrib/publish-to-bcr)"
-    ));
-    assert!(out.contains("presubmit: bazel test @rules_dx//..."));
-    let ok = bcr_run("rules_dx", "0.0.0", &[], true).expect("dry");
-    assert!(ok.contains("would submit, submitting nothing"));
+    let inputs = ["/tmp/a.spdx.json".to_owned()];
+    assert_eq!(
+        render_bcr_dry_run("rules_dx", "0.0.0", &inputs),
+        [
+            "bcr: dry run (BCR_DRY_RUN=1); would submit, submitting nothing:",
+            "  module: rules_dx",
+            "  version: 0.0.0",
+            "  input: a.spdx.json (/tmp/a.spdx.json)",
+            "  submit: bcr job in .github/workflows/release-consumer.yml (bazel-contrib/publish-to-bcr)",
+            "  presubmit: bazel test @rules_dx//... (seed host) + BCR presubmit.yml\n",
+        ]
+        .join("\n")
+    );
+    assert_eq!(
+        bcr_run("rules_dx", "0.0.0", &inputs, true).expect("dry"),
+        render_bcr_dry_run("rules_dx", "0.0.0", &inputs)
+    );
     let err = bcr_run("other", "0.0.0", &[], true).expect_err("other");
     assert!(matches!(err, BcrError::InvalidModule { .. }), "got {err:?}");
     for version in ["0.0.0", "1.2.3"] {
@@ -32,9 +39,9 @@ fn bcr_dry_run_matches_shell() {
             matches!(err_fifth, BcrError::SubmittedByWorkflow),
             "got {err_fifth:?}"
         );
-        assert!(
-            err_fifth.to_string().contains("release-consumer.yml"),
-            "{err_fifth}"
+        assert_eq!(
+            err_fifth.to_string(),
+            "bcr: this target only checks the shape (BCR_DRY_RUN=1); the bcr job in .github/workflows/release-consumer.yml submits"
         );
     }
 }
@@ -47,9 +54,9 @@ fn bcr_run_rejects_other_names() {
             matches!(err, BcrError::InvalidModule { .. }),
             "{module}: {err:?}"
         );
-        assert!(
-            err.to_string().contains("want 'rules_dx'"),
-            "{module}: {err}"
+        assert_eq!(
+            err.to_string(),
+            format!("bcr: invalid module '{module}': want 'rules_dx'")
         );
     }
 }
@@ -60,27 +67,40 @@ fn bcr_submit_record_needs_success_and_a_bcr_pull_request() {
     let ok = bcr_submit_record("rules_dx@1.2.3", "success", url);
     assert_eq!(ok.state, OpState::Executed);
     assert_eq!(ok.detail, url);
-    for (result, pull) in [
-        ("failure", url),
-        ("cancelled", url),
-        ("success", ""),
-        ("success", "https://example.com/pull/1"),
+    let no_pull = "publish-to-bcr succeeded but reported no BCR pull request";
+    for (result, pull, state, detail) in [
+        (
+            "failure",
+            url,
+            OpState::Failed,
+            "publish-to-bcr result was 'failure'",
+        ),
+        (
+            "cancelled",
+            url,
+            OpState::Failed,
+            "publish-to-bcr result was 'cancelled'",
+        ),
+        ("success", "", OpState::Failed, no_pull),
+        (
+            "success",
+            "https://example.com/pull/1",
+            OpState::Failed,
+            no_pull,
+        ),
+        (
+            "skipped",
+            "",
+            OpState::NotAuthorized,
+            "bcr job skipped: repository variable BCR_REGISTRY_FORK is unset",
+        ),
     ] {
-        let record = bcr_submit_record("rules_dx@1.2.3", result, pull);
-        assert_eq!(record.state, OpState::Failed, "{result} {pull}");
+        assert_eq!(
+            bcr_submit_record("rules_dx@1.2.3", result, pull),
+            OpRecord::new("bcr-submit", "rules_dx@1.2.3", state, detail),
+            "{result} {pull}"
+        );
     }
-    assert!(
-        bcr_submit_record("s", "failure", "")
-            .detail
-            .contains("failure")
-    );
-    let skipped = bcr_submit_record("rules_dx@1.2.3", "skipped", "");
-    assert_eq!(skipped.state, OpState::NotAuthorized);
-    assert!(
-        skipped.detail.contains("BCR_REGISTRY_FORK"),
-        "{}",
-        skipped.detail
-    );
 }
 
 #[test]
@@ -88,21 +108,23 @@ fn signing_dry_run_matches_shell() {
     let assets = ["/tmp/a.bin".to_owned()];
     let pin = CosignPin::new("/nonexistent/cosign", "v9.8.7", "0");
     let outdir = Path::new("/out");
-    let out = render_signing_dry_run("IDENT", "ISSUER", &assets, pin.version, outdir);
-    assert!(
-        out.contains("signing: dry run (RELEASE_SIGN_DRY_RUN=1); would sign, publishing nothing:")
-    );
-    assert!(out.contains(&format!("trust root: {SIGNING_TRUST_ROOT}")));
     let bundle = outdir.join("a.bin.bundle").to_string_lossy().into_owned();
-    assert!(out.contains(&format!(
-        "cosign sign-blob --yes --bundle {bundle} /tmp/a.bin"
-    )));
-    assert!(out.contains(&format!(
-        "gh attestation create /tmp/a.bin --bundle {bundle}"
-    )));
-    assert!(out.contains("cosign verify-blob"));
-    assert!(out.contains("cosign: v9.8.7 "));
-    assert!(out.contains(SIGNING_BUNDLE_MEDIA_TYPE));
+    assert_eq!(
+        render_signing_dry_run("IDENT", "ISSUER", &assets, pin.version, outdir),
+        [
+            "signing: dry run (RELEASE_SIGN_DRY_RUN=1); would sign, publishing nothing:".to_owned(),
+            format!("  trust root: {SIGNING_TRUST_ROOT}"),
+            "  identity: IDENT".to_owned(),
+            "  issuer: ISSUER".to_owned(),
+            "  cosign: v9.8.7 (pinned and sha256-checked per deploy/private/release/pins.json)".to_owned(),
+            format!("  bundle media type: {SIGNING_BUNDLE_MEDIA_TYPE} (Sigstore bundle v0.3)"),
+            "  asset: a.bin (/tmp/a.bin)".to_owned(),
+            format!("  command: cosign sign-blob --yes --bundle {bundle} /tmp/a.bin"),
+            format!("  command: gh attestation create /tmp/a.bin --bundle {bundle}"),
+            "  verify: cosign verify-blob --bundle <bundle> --certificate-identity IDENT --certificate-oidc-issuer ISSUER <binary>\n".to_owned(),
+        ]
+        .join("\n")
+    );
     let err = signing_run("", "ISSUER", &assets, true, &pin, outdir).expect_err("no identity");
     assert!(matches!(err, SigningError::NoIdentity), "got {err:?}");
     assert_eq!(
@@ -124,36 +146,45 @@ fn signing_dry_run_matches_shell() {
         matches!(err_third, SigningError::Pin(_)),
         "got {err_third:?}"
     );
-    assert!(
-        err_third
-            .to_string()
-            .contains("cannot hash cosign at /nonexistent/cosign"),
-        "got {err_third}"
+    assert_eq!(
+        err_third.to_string(),
+        format!(
+            "signing: cannot hash cosign at /nonexistent/cosign: {}",
+            fs::File::open("/nonexistent/cosign").expect_err("absent")
+        )
     );
-    let ok = signing_run("ID", "ISS", &assets, true, &pin, outdir).expect("dry");
-    assert!(ok.contains("would sign, publishing nothing"));
+    assert_eq!(
+        signing_run("ID", "ISS", &assets, true, &pin, outdir).expect("dry"),
+        render_signing_dry_run("ID", "ISS", &assets, pin.version, outdir)
+    );
 }
 
 #[test]
 fn release_dry_run_matches_shell() {
-    let out = render_release_dry_run("v0.0.0-dryrun", "0");
-    assert!(out.contains("release: dry run (RELEASE_DRY_RUN=1)"));
-    assert!(out.contains("never creates or pushes tags"));
-    assert!(out.contains("publishing nothing"));
-    assert!(out.contains("dx_verify"));
-    assert!(out.contains("notice_demo"));
-    assert!(out.contains("release_artifacts"));
-    assert!(out.contains("subject digest equal to artifact sha256"));
-    assert!(out.contains("signed alongside the SBOM pair"));
-    let package = out.find("release_artifacts").expect("packaging step");
-    let notice = out.find("notice_demo").expect("notice step");
-    let sign = out.find("signing_demo").expect("sign step");
-    let draft = out.find("github_draft").expect("draft step");
-    assert!(package < notice);
-    assert!(notice < sign);
-    assert!(sign < draft);
-    let ok = release_run("v0.0.0-dryrun", None, "0", true, git_unread).expect("dry");
-    assert!(ok.contains("would release, publishing nothing"));
+    assert_eq!(
+        render_release_dry_run("v0.0.0-dryrun", "0"),
+        [
+            "release: dry run (RELEASE_DRY_RUN=1); would release, publishing nothing:",
+            "  tag: v0.0.0-dryrun",
+            "  approve: 0 (real release needs RELEASE_APPROVE=1 + owner approval)",
+            "  steps:",
+            "    1. bazel build //deploy/private/release:dx_host_cell //cli/cli:man_pages (this host's release cell)",
+            "    2. bazel build //deploy/private/release:release_artifacts (packaged releasable unit: audit curator plus binary plus man page plus NOTICE plus SBOM/provenance)",
+            "    3. bazel build //deploy/private/release:sbom_demo //deploy/private/release:notice_demo (SPDX-2.3 plus SLSA v1 with subject digest equal to artifact sha256; aggregated NOTICE from the audited inventory, signed alongside the SBOM pair)",
+            "    4. RELEASE_SIGN_DRY_RUN=1 bazel run //deploy/private/release:signing_demo (would-sign cosign + attestation)",
+            "    5. bazel run //cli/cli:github_draft (stages a notes-only draft with --draft --verify-tag, publishes nothing)",
+            "    6. BCR_DRY_RUN=1 bazel run //deploy/private/release:bcr_demo (BCR shape check, submits nothing)",
+            "    7. bazel run //deploy/private/install:dx_verify --binary <dx> --bundle <bundle> --identity <id> --issuer <issuer> --notice <NOTICE> --notice-manifest <manifest> --notice-bundle <NOTICE.bundle> (fail-before-install)",
+            "  tag creation: git tag v0.0.0-dryrun must already exist in the remote (pushed beforehand with owner approval); this program never creates or pushes tags",
+            "  publishing: nothing (dry run never tags, releases, submits, or pushes)",
+            "  ceiling: this program never creates or pushes tags\n",
+        ]
+        .join("\n")
+    );
+    assert_eq!(
+        release_run("v0.0.0-dryrun", None, "0", true, git_unread).expect("dry"),
+        render_release_dry_run("v0.0.0-dryrun", "0")
+    );
     assert!(matches!(
         release_run("v1.2.3", Some(SHA), "0", false, git_unread),
         Err(TagError::NotApproved)
@@ -186,27 +217,22 @@ fn release_dry_run_matches_shell() {
             "release: local tag v1.2.3 missing; push it beforehand with owner approval (this program never creates tags)"
         )]
     );
-    let live = release_run("v1.2.3", Some(SHA), "1", false, || {
-        Ok(git_state(false, SHA, Some(SHA)))
-    })
-    .expect("live");
-    assert!(live.contains("release-ledger/v1"));
 }
 
 #[test]
 fn release_run_needs_a_valid_candidate_before_reading_git() {
     let error = release_run("v1.2.3", None, "1", false, git_unread).expect_err("no commit");
     assert!(matches!(error, TagError::NoCommit { .. }));
-    assert!(
-        error.to_string().contains("needs the candidate commit"),
-        "{error}"
+    assert_eq!(
+        error.to_string(),
+        "release: live release of v1.2.3 needs the candidate commit: release_driver v1.2.3 <commit>"
     );
     let error_second =
         release_run("1.2.3", Some(SHA), "1", false, git_unread).expect_err("no v prefix");
     assert!(matches!(error_second, TagError::NotVPrefixed { .. }));
-    assert!(
-        error_second.to_string().contains("must be v<SemVer>"),
-        "{error_second}"
+    assert_eq!(
+        error_second.to_string(),
+        "release: tag 1.2.3 must be v<SemVer>"
     );
     let error_third =
         release_run("v1.2", Some(SHA), "1", false, git_unread).expect_err("bad version");
@@ -214,17 +240,15 @@ fn release_run_needs_a_valid_candidate_before_reading_git() {
         error_third,
         TagError::Candidate(CandidateError::Bcr(BcrError::InvalidVersion { .. }))
     ));
-    assert!(
-        error_third
-            .to_string()
-            .starts_with("release: bcr: invalid version '1.2'"),
-        "{error_third}"
+    assert_eq!(
+        error_third.to_string(),
+        "release: bcr: invalid version '1.2': want SemVer MAJOR.MINOR.PATCH (for example '1.2.3-rc1')"
     );
     let error_fourth =
         release_run("v1.2.3", Some("a948904"), "1", false, git_unread).expect_err("short");
-    assert!(
-        error_fourth.to_string().contains("invalid commit"),
-        "{error_fourth}"
+    assert_eq!(
+        error_fourth.to_string(),
+        "release: candidate: invalid commit \"a948904\": want a full 40-char lowercase SHA"
     );
     let upper = SHA.to_uppercase();
     let error_fifth =
@@ -233,9 +257,11 @@ fn release_run_needs_a_valid_candidate_before_reading_git() {
         error_fifth,
         TagError::Candidate(CandidateError::InvalidCommit { .. })
     ));
-    assert!(
-        error_fifth.to_string().contains("invalid commit"),
-        "{error_fifth}"
+    assert_eq!(
+        error_fifth.to_string(),
+        format!(
+            "release: candidate: invalid commit \"{upper}\": want a full 40-char lowercase SHA"
+        )
     );
 }
 
@@ -322,25 +348,49 @@ fn release_live_prints_one_ledger() {
     })
     .expect("live");
     let value: serde_json::Value = serde_json::from_str(&live).expect("json");
-    assert_eq!(value["schema"], "release-ledger/v1");
-    assert_eq!(value["records"][0]["operation"], "tag-local");
-    assert_eq!(value["records"][0]["state"], "validated");
-    assert!(live.contains(&format!("clean tree, HEAD and local tag at {SHA}")));
-    assert!(!live.contains("executed no release step"));
+    assert_eq!(
+        value,
+        serde_json::json!({
+            "records": [OpRecord::new(
+                "tag-local",
+                "v1.2.3",
+                OpState::Validated,
+                &format!("clean tree, HEAD and local tag at {SHA}"),
+            )],
+            "schema": "release-ledger/v1",
+        })
+    );
 }
 
 #[test]
 fn release_remote_record_validates_or_fails() {
     let candidate = candidate::Candidate::new("1.2.3", SHA).expect("candidate");
-    let ok = release_remote_record(&candidate, Ok(format!("{SHA}\trefs/tags/v1.2.3\n")));
-    assert_eq!(ok.operation, "tag-remote");
-    assert_eq!(ok.state, OpState::Validated);
-    let bad = release_remote_record(&candidate, Ok(format!("{OTHER}\trefs/tags/v1.2.3\n")));
-    assert_eq!(bad.state, OpState::Failed);
-    assert!(bad.detail.contains("points at"));
-    let err = release_remote_record(&candidate, Err(ls_remote_failed("fatal: offline")));
-    assert_eq!(err.state, OpState::Failed);
-    assert!(err.detail.contains("fatal: offline"));
+    for (ls_remote, state, detail) in [
+        (
+            Ok(format!("{SHA}\trefs/tags/v1.2.3\n")),
+            OpState::Validated,
+            format!("remote tag at {SHA}"),
+        ),
+        (
+            Ok(format!("{OTHER}\trefs/tags/v1.2.3\n")),
+            OpState::Failed,
+            format!(
+                "release: remote tag v1.2.3 points at {OTHER}, candidate is {SHA} (git ls-remote --tags {RELEASE_REMOTE})"
+            ),
+        ),
+        (
+            Err(ls_remote_failed("fatal: offline")),
+            OpState::Failed,
+            format!(
+                "release: cannot verify remote tag v1.2.3 (git ls-remote --tags {RELEASE_REMOTE} failed: git ls-remote failed: fatal: offline); push it beforehand with owner approval (this program never creates or pushes tags)"
+            ),
+        ),
+    ] {
+        assert_eq!(
+            release_remote_record(&candidate, ls_remote),
+            OpRecord::new("tag-remote", "v1.2.3", state, &detail)
+        );
+    }
 }
 
 #[test]
@@ -354,19 +404,11 @@ fn remote_tag_error_fails_closed_without_network_or_tag() {
     let error = release_remote_error(&candidate, Err(ls_remote_failed("fatal: unable to access")))
         .expect_err("no network");
     assert!(matches!(error, TagError::RemoteUnreadable { .. }));
-    let error_second = error.to_string();
-    assert!(
-        error_second.contains("cannot verify remote tag v1.2.3"),
-        "got {error_second}"
-    );
-    assert!(
-        error_second.contains("fatal: unable to access"),
-        "got {error_second}"
-    );
-    assert!(error_second.contains(RELEASE_REMOTE), "got {error_second}");
-    assert!(
-        error_second.contains("never creates or pushes tags"),
-        "got {error_second}"
+    assert_eq!(
+        error.to_string(),
+        format!(
+            "release: cannot verify remote tag v1.2.3 (git ls-remote --tags {RELEASE_REMOTE} failed: git ls-remote failed: fatal: unable to access); push it beforehand with owner approval (this program never creates or pushes tags)"
+        )
     );
     let other = candidate::Candidate::new("9.9.9", SHA).expect("candidate");
     let error_third = release_remote_error(&other, Ok(output)).expect_err("missing tag");
@@ -377,12 +419,12 @@ fn remote_tag_error_fails_closed_without_network_or_tag() {
             remote: _remote
         }
     ));
-    let error_fourth = error_third.to_string();
-    assert!(
-        error_fourth.contains("remote has no tag v9.9.9"),
-        "got {error_fourth}"
+    assert_eq!(
+        error_third.to_string(),
+        format!(
+            "release: remote has no tag v9.9.9 (git ls-remote --tags {RELEASE_REMOTE}); push it beforehand with owner approval (this program never creates or pushes tags)"
+        )
     );
-    assert!(!error_fourth.contains("origin"), "got {error_fourth}");
 }
 
 #[test]
@@ -399,9 +441,11 @@ fn remote_tag_error_rejects_a_tag_pointing_elsewhere() {
     );
     let error_fifth =
         release_remote_error(&candidate, Ok("garbage\n".to_owned())).expect_err("malformed");
-    assert!(
-        error_fifth.to_string().contains("malformed"),
-        "got {error_fifth}"
+    assert_eq!(
+        error_fifth.to_string(),
+        format!(
+            "release: malformed git ls-remote line \"garbage\" (git ls-remote --tags {RELEASE_REMOTE}); push it beforehand with owner approval (this program never creates or pushes tags)"
+        )
     );
 }
 
@@ -442,11 +486,12 @@ fn release_errors_keep_their_sources() {
         tool: "source_archive",
         source: path_io::read(Path::new("/nonexistent/pins.bzl")).expect_err("missing"),
     };
-    assert!(
-        error_second
-            .to_string()
-            .starts_with("source_archive: cannot read /nonexistent/pins.bzl: "),
-        "{error_second}"
+    assert_eq!(
+        error_second.to_string(),
+        format!(
+            "source_archive: cannot read /nonexistent/pins.bzl: {}",
+            fs::read("/nonexistent/pins.bzl").expect_err("missing")
+        )
     );
     assert!(error_second.source().is_some());
 }

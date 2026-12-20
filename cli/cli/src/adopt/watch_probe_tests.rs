@@ -182,6 +182,7 @@ impl Probe {
             .env("PATH", bin.as_os_str())
             .env("FAKE_PROBE", dx_testing::process_probe())
             .env("TMPDIR", &tmp)
+            .env(dx_plan::disk::WARN_BELOW_ENV, "0")
             .env("FAKE_BAZEL_LOG", &log)
             .env("FAKE_BAZEL_GATE", &gate)
             .stdin(Stdio::null())

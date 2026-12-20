@@ -127,7 +127,10 @@ func (*rustLang) DoneGeneratingRules() {}
 
 func (l *rustLang) RegisterFlags(*flag.FlagSet, string, *config.Config) {}
 
-func (l *rustLang) CheckFlags(*flag.FlagSet, *config.Config) error { return nil }
+func (l *rustLang) CheckFlags(_ *flag.FlagSet, c *config.Config) error {
+	common.CacheDirs(c)
+	return nil
+}
 
 func (*rustLang) KnownDirectives() []string {
 	return []string{"dx_ignore_import", corpusDirective, cratesHubDirective}
@@ -286,7 +289,7 @@ func (l *rustLang) generateRules(args language.GenerateArgs) language.GenerateRe
 	if !cargo && args.File == nil && ownedByAncestorCrate(args.Config, args.Rel) {
 		return l.finish(args, nil, language.GenerateResult{})
 	}
-	walked, err := sourceFiles(args.Dir, args.Rel)
+	walked, err := sourceFiles(args.Config, args.Rel)
 	if err != nil {
 		l.fail(common.InPackage(args.Rel), "rust: %s: %v", args.Rel, err)
 		return language.GenerateResult{}

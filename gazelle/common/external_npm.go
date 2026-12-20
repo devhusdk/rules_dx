@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
+	"github.com/bazelbuild/bazel-gazelle/config"
 )
 
 var npmLockFile = LockName("npm")
@@ -15,8 +16,8 @@ type npmManifest struct {
 	dir      string
 }
 
-func npmBelow(root, rel string) bool {
-	return HasFile(root, path.Join(rel, npmLockFile)) || IsPnpmWorkspaceMember(root, rel)
+func npmBelow(c *config.Config, rel string) bool {
+	return IsFile(c, path.Join(rel, npmLockFile)) || IsPnpmWorkspaceMember(c, rel)
 }
 
 func placeNpmManifest(m externalManifest, rel string) externalManifest {

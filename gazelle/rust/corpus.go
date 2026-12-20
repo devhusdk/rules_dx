@@ -15,6 +15,7 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/bazelbuild/bazel-gazelle/rule"
+	"github.com/devhusdk/rules_dx/gazelle/common"
 )
 
 const corpusKind = "real_source_target"
@@ -137,33 +138,28 @@ func planCorpus(args language.GenerateArgs, hasOtherGen bool) *corpusPlan {
 		seen[typ+"\x00"+pkgRel] = true
 		collected[typ] = append(collected[typ], pkgRel)
 	}
-	root := args.Dir
-	_ = filepath.WalkDir(root, func(name string, entry os.DirEntry, err error) error {
+	_ = common.WalkDir(args.Config, rel, func(name string, entry fs.DirEntry, err error) error {
 		if err != nil {
-			plan.errs = append(plan.errs, fmt.Errorf("rust: cannot read corpus directory %s: %w", name, err))
+			plan.errs = append(plan.errs, fmt.Errorf("rust: cannot read corpus directory %s: %w", filepath.Join(args.Config.RepoRoot, filepath.FromSlash(name)), err))
 			return nil
 		}
 		if entry.IsDir() {
-			if name == root {
+			if name == rel {
 				return nil
 			}
 			base := entry.Name()
 			if strings.HasPrefix(base, ".") || base == "bazel-bin" || base == "bazel-out" || base == "bazel-testlogs" || base == "node_modules" {
-				return filepath.SkipDir
+				return fs.SkipDir
 			}
-			if _, statErr := os.Stat(filepath.Join(name, "BUILD.bazel")); statErr == nil {
-				return filepath.SkipDir
-			}
-			if _, statErr := os.Stat(filepath.Join(name, "BUILD")); statErr == nil {
-				return filepath.SkipDir
+			if hasBuildFile(args.Config, name) {
+				return fs.SkipDir
 			}
 			return nil
 		}
-		local, relErr := filepath.Rel(root, name)
-		if relErr != nil {
-			return nil
+		slash := relativeTo(rel, name)
+		if slash == "" {
+			slash = "."
 		}
-		slash := filepath.ToSlash(local)
 		if skipCorpusFile(slash) {
 			return nil
 		}
@@ -289,13 +285,15 @@ func isStarlarkSource(base string) bool {
 	return base == "BUILD.bazel" || strings.HasSuffix(base, ".BUILD.bazel") || base == "MODULE.bazel" || strings.HasSuffix(base, ".bzl")
 }
 
-func hasBuildFile(dir string) bool {
-	for _, name := range []string{"BUILD.bazel", "BUILD"} {
-		if _, err := os.Stat(filepath.Join(dir, name)); err == nil {
-			return true
-		}
+func hasBuildFile(c *config.Config, rel string) bool {
+	return common.Exists(c, path.Join(rel, "BUILD.bazel")) || common.Exists(c, path.Join(rel, "BUILD"))
+}
+
+func relativeTo(base, rel string) string {
+	if base == "" {
+		return rel
 	}
-	return false
+	return strings.TrimPrefix(strings.TrimPrefix(rel, base), "/")
 }
 
 func bazelIgnored(root string) map[string]bool {
@@ -339,7 +337,7 @@ func excludedStarlark(args language.GenerateArgs) []string {
 			return pkg
 		}
 		pkg := dir
-		if !hasBuildFile(filepath.Join(args.Dir, filepath.FromSlash(dir))) {
+		if !hasBuildFile(args.Config, path.Join(args.Rel, dir)) {
 			pkg = packageOf(path.Dir(dir))
 		}
 		packages[dir] = pkg
@@ -350,26 +348,27 @@ func excludedStarlark(args language.GenerateArgs) []string {
 		if directive.Key != "exclude" || strings.ContainsAny(directive.Value, "*?[{") {
 			continue
 		}
-		top := filepath.Join(args.Dir, filepath.FromSlash(directive.Value))
-		if info, err := os.Stat(top); err != nil || !info.IsDir() {
+		topAbs := filepath.Join(args.Dir, filepath.FromSlash(directive.Value))
+		if info, err := os.Stat(topAbs); err != nil || !info.IsDir() {
 			continue
 		}
+		topLocal, err := filepath.Rel(args.Dir, topAbs)
+		if err != nil {
+			continue
+		}
+		top := path.Join(args.Rel, directive.Value)
 		if ignored == nil {
 			ignored = bazelIgnored(args.Config.RepoRoot)
 		}
-		_ = filepath.WalkDir(top, func(name string, entry os.DirEntry, err error) error {
+		_ = common.WalkDir(args.Config, top, func(name string, entry fs.DirEntry, err error) error {
 			if err != nil {
 				return nil
 			}
-			local, relErr := filepath.Rel(args.Dir, name)
-			if relErr != nil {
-				return nil
-			}
-			slash := filepath.ToSlash(local)
+			slash := path.Join(filepath.ToSlash(topLocal), relativeTo(top, name))
 			if entry.IsDir() {
 				base := entry.Name()
 				if strings.HasPrefix(base, ".") || strings.HasPrefix(base, "bazel-") || base == "node_modules" || ignored[path.Join(args.Rel, slash)] {
-					return filepath.SkipDir
+					return fs.SkipDir
 				}
 				return nil
 			}
@@ -411,7 +410,7 @@ func foreignCorpusFiles(c *config.Config, rel string) (map[string]bool, error) {
 	index, ok := foreignCorpusIdx[c.RepoRoot]
 	if !ok {
 		var err error
-		index, err = indexForeignCorpus(c.RepoRoot)
+		index, err = indexForeignCorpus(c)
 		if err != nil {
 			return nil, err
 		}
@@ -420,9 +419,10 @@ func foreignCorpusFiles(c *config.Config, rel string) (map[string]bool, error) {
 	return index[rel], nil
 }
 
-func indexForeignCorpus(root string) (map[string]map[string]bool, error) {
+func indexForeignCorpus(c *config.Config) (map[string]map[string]bool, error) {
 	index := map[string]map[string]bool{}
-	err := filepath.WalkDir(root, func(name string, entry os.DirEntry, err error) error {
+	err := common.WalkDir(c, "", func(rel string, entry fs.DirEntry, err error) error {
+		name := filepath.Join(c.RepoRoot, filepath.FromSlash(rel))
 		if err != nil {
 			if errors.Is(err, fs.ErrNotExist) {
 				return nil
@@ -431,8 +431,8 @@ func indexForeignCorpus(root string) (map[string]map[string]bool, error) {
 		}
 		base := entry.Name()
 		if entry.IsDir() {
-			if name != root && (strings.HasPrefix(base, ".") || strings.HasPrefix(base, "bazel-") || base == "node_modules") {
-				return filepath.SkipDir
+			if rel != "" && (strings.HasPrefix(base, ".") || strings.HasPrefix(base, "bazel-") || base == "node_modules") {
+				return fs.SkipDir
 			}
 			return nil
 		}

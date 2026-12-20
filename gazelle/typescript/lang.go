@@ -233,11 +233,8 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	}
 	sort.Strings(sources)
 	var result language.GenerateResult
-	repoRoot := ""
-	if args.Config != nil {
-		repoRoot = args.Config.RepoRoot
-	}
-	if args.Dir != "" && common.HasFile(args.Dir, "tsconfig.json") {
+	repoRoot := args.Config.RepoRoot
+	if common.IsFile(args.Config, path.Join(args.Rel, "tsconfig.json")) {
 		parents, err := common.TSConfigParents(repoRoot, args.Rel)
 		if err != nil {
 			rep.Fail(common.InPackage(args.Rel), "typescript: %s: read tsconfig.json: %v", args.Rel, err)
@@ -366,7 +363,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, common.WrapRefImportSet(p.refs))
 	}
-	if common.IsPnpmWorkspaceMember(repoRoot, args.Rel) {
+	if common.IsPnpmWorkspaceMember(args.Config, args.Rel) {
 		pkg := rule.NewRule(packageKind, packageName)
 		pkg.SetAttr("srcs", append([]string{npmManifestFile}, libraries...))
 		pkg.SetAttr("visibility", []string{"//visibility:public"})

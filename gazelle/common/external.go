@@ -21,7 +21,7 @@ const ExternalDirective = "dx_external"
 type externalParser struct {
 	Discover    string
 	DefaultRepo string
-	Below       func(root, rel string) bool
+	Below       func(c *config.Config, rel string) bool
 	Place       func(m externalManifest, rel string) externalManifest
 	Parse       func(content []byte, path string) (externalManifest, error)
 }
@@ -144,15 +144,14 @@ func ConfigureExternal(c *config.Config, rel string, f *rule.File) []string {
 	sort.Strings(ecos)
 	for _, eco := range ecos {
 		parser := externalParsers[eco]
-		if rel != "" && parser.Below != nil && !parser.Below(c.RepoRoot, rel) {
+		if rel != "" && parser.Below != nil && !parser.Below(c, rel) {
 			continue
 		}
 		relPath := path.Join(rel, parser.Discover)
-		abs := filepath.Join(c.RepoRoot, filepath.FromSlash(relPath))
-		if info, err := os.Stat(abs); err != nil || info.IsDir() {
+		if !IsFile(c, relPath) {
 			continue
 		}
-		manifest, err := loadExternal(parser, abs, relPath)
+		manifest, err := loadExternal(parser, filepath.Join(c.RepoRoot, filepath.FromSlash(relPath)), relPath)
 		if err != nil {
 			continue
 		}

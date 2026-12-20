@@ -5,12 +5,36 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"github.com/bazelbuild/buildtools/build"
 )
 
+type moduleData struct {
+	text  string
+	calls []*build.CallExpr
+}
+
+var modules sync.Map
+
+func loadModule(repoRoot string) moduleData {
+	if m, ok := modules.Load(repoRoot); ok {
+		return m.(moduleData)
+	}
+	m, _ := modules.LoadOrStore(repoRoot, readModule(repoRoot))
+	return m.(moduleData)
+}
+
 func moduleCalls(repoRoot string) []*build.CallExpr {
-	var calls []*build.CallExpr
+	return loadModule(repoRoot).calls
+}
+
+func ModuleText(repoRoot string) string {
+	return loadModule(repoRoot).text
+}
+
+func readModule(repoRoot string) moduleData {
+	var m moduleData
 	seen := map[string]bool{}
 	var walk func(rel string)
 	walk = func(rel string) {
@@ -21,6 +45,9 @@ func moduleCalls(repoRoot string) []*build.CallExpr {
 		data, err := os.ReadFile(filepath.Join(repoRoot, filepath.FromSlash(rel)))
 		if err != nil {
 			return
+		}
+		if rel == "MODULE.bazel" {
+			m.text = string(data)
 		}
 		file, err := build.ParseModule(rel, data)
 		if err != nil {
@@ -40,11 +67,11 @@ func moduleCalls(repoRoot string) []*build.CallExpr {
 				}
 				continue
 			}
-			calls = append(calls, call)
+			m.calls = append(m.calls, call)
 		}
 	}
 	walk("MODULE.bazel")
-	return calls
+	return m
 }
 
 func includeLabel(call *build.CallExpr) (string, bool) {

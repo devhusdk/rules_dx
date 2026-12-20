@@ -73,6 +73,13 @@ path_mapping_build_script_test = target_test(
     config_settings = _PATH_MAPPING_SETTINGS,
 )
 
+path_mapping_build_script_generated_cc_tool_test = target_test(
+    _path_mapping_build_script_impl,
+    config_settings = _PATH_MAPPING_SETTINGS | {
+        "//command_line_option:extra_toolchains": [str(Label("//cc/tests/fixtures/external_toolchain:generated_tool_toolchain"))],
+    },
+)
+
 def _path_mapping_build_script_unmapped_impl(env, target):
     _assert_unmapped(env, _actions(target, ["CargoBuildScriptRun"]).values(), "CargoBuildScriptRun")
 

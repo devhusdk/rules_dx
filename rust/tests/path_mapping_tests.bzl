@@ -129,10 +129,10 @@ def path_mapping_exec_pair_test(name, crate, size = "small"):
     _exec_pair(name = name + "_pair", crate = crate, exec_crate = crate, testonly = True)
     path_mapping_exec_test(name = name, target_under_test = name + "_pair", size = size)
 
-def path_mapping_build_script_exec_pair_test(name, build_script, size = "small"):
+def path_mapping_build_script_exec_pair_test(name, build_script, size = "small", target_compatible_with = []):
     """Fails when build_script runs differently for an exec tool."""
-    _exec_pair(name = name + "_pair", crate = build_script, exec_crate = build_script, testonly = True)
-    path_mapping_build_script_exec_test(name = name, target_under_test = name + "_pair", size = size)
+    _exec_pair(name = name + "_pair", crate = build_script, exec_crate = build_script, testonly = True, target_compatible_with = target_compatible_with)
+    path_mapping_build_script_exec_test(name = name, target_under_test = name + "_pair", size = size, target_compatible_with = target_compatible_with)
 
 def _build_script_flag_files_impl(ctx):
     info = ctx.attr.build_script[BuildInfo]

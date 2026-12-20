@@ -41,6 +41,7 @@ Each tool and host takes the first rule that applies.
 - The asset name is `dx-<tool>-<os>-<cpu>`. The attested `dx-tool-sha256sums.txt` of the release lists its sha256.
 - The registry `cli/prebuilt/tools.bzl` names the asset, and `@dx_prebuilt` serves the pinned download with the source target as its fallback.
 - A third-party tool is marked `prebuilt` in the registry. It ships in its own release, named by the bytes it ships, and `cli/prebuilt/prebuilt.json` names that release and the sha256 of each platform's binary. Those pins apply whether or not `rules_dx` is the root module, so no normal build compiles the tool.
+- `@dx_prebuilt//:determinism_tests` holds a manual `rebuilt_identical_test` per prebuilt tool, compatible with each platform the registry ships the tool for. It builds the tool's source in two output trees and fails when the bytes differ, so a tool ships prebuilt only while it rebuilds to the same bytes on each of its platforms.
 - The tools `rules_dx` writes ship with each version release and are pinned in `pins.bzl`. When `rules_dx` is the root module, they build from source.
 - `--@rules_dx//config:prebuilt=false` builds every tool from source. The flag reaches the exec configuration, and every platform branch of a hub select matches only while it is `true`.
 - Only the hub chooses between an upstream artifact and a release-built one; tool packages hold no `select()` over hosts.

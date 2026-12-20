@@ -1,0 +1,44 @@
+Build each Cabal package from links to its sources beside the distdir, so the paths GHC records for generated modules hold no output root.
+Upstream: held (tweag/rules_haskell)
+--- a/haskell/private/cabal_wrapper.py
++++ b/haskell/private/cabal_wrapper.py
+@@ -242,11 +242,29 @@
+         distdir_name = name
+     return os.path.join(distdir_root, name)
+ 
++@contextmanager
++def linked_srcdir(distdir):
++    """Yield the directory to build from: srcdir on Windows, else a sibling of distdir that links each entry of srcdir.
++
++    GHC records the path it reads each module from, and Cabal writes its
++    generated modules, such as Paths_<pkg>, into distdir, inside the output
++    root of the configuration. From a sibling of distdir that path reads
++    ../<distdir name>/build/autogen/..., so the outputs do not depend on the
++    output root.
++    """
++    if is_windows:
++        yield srcdir
++        return
++    with mkdtemp(distdir + "_src") as linked:
++        for entry in os.listdir(srcdir):
++            os.symlink(os.path.join(srcdir, entry), os.path.join(linked, entry))
++        yield linked
++
+ # Build into a temporary distdir that will be cleaned up after the build. The
+ # path to this distdir enters into flags that are passed to GHC and thereby
+ # into the 'flag hash' field of generated interface files. We try to use a
+ # reproducible path for the distdir to keep interface files reproducible.
+-with mkdtemp(distdir_prefix()) as distdir, init_deps_db() as deps_package_db:
++with mkdtemp(distdir_prefix()) as distdir, linked_srcdir(distdir) as builddir_cwd, init_deps_db() as deps_package_db:
+     enable_relocatable_flags = ["--enable-relocatable"] \
+             if not is_windows else []
+ 
+@@ -255,7 +273,7 @@
+     # cd into it, but then we have to rewrite all relative references into
+     # absolute ones before doing so (using $execroot).
+     old_cwd = os.getcwd()
+-    os.chdir(srcdir)
++    os.chdir(builddir_cwd)
+     os.putenv("RULES_HASKELL_EXEC_ROOT", old_cwd)
+     os.putenv("HOME", "/var/empty")
+     os.putenv("TMPDIR", os.path.join(distdir, "tmp"))

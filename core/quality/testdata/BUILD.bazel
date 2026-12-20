@@ -335,6 +335,10 @@ dx_cc_library(
 )
 
 real_aspect_subject(
+    target = ":fixture_wrapped_cc_no_format",
+)
+
+real_aspect_subject(
     target = ":fixture_wrapped_cc_no_format_upstream",
 )
 
@@ -1133,6 +1137,7 @@ real_aspect_fixture_tests(
         ":fixture_upstream_cc_sourceless_subject",
         ":fixture_upstream_cc_subject",
         ":fixture_upstream_rust_subject",
+        ":fixture_wrapped_cc_no_format_subject",
         ":fixture_wrapped_cc_no_format_upstream_subject",
         ":real_plain_subject",
     ],

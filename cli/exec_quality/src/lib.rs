@@ -25,7 +25,7 @@ use crate::quality_reports::{
 };
 use crate::results::{Collected, SkipNotes, collect_results, invert_repo_mapping};
 use alloc::collections::{BTreeMap, BTreeSet};
-use core::cell::{OnceCell, RefCell};
+use core::cell::RefCell;
 use dx_adopt::SourceTree;
 use dx_adopt::build_output;
 use dx_exec_core::bazel_hint::{recorded, refine};
@@ -56,7 +56,7 @@ use dx_plan::plan::{
 use dx_plan::reports::{Destination, PlannedReport, plan_reports};
 use dx_plan::resolve::base::base_commit;
 use dx_plan::resolve::{
-    MemoizedGraphQuery, QueryRunner, ResolveError, ResolvedScope, ScopedSources,
+    Inert, MemoizedGraphQuery, QueryRunner, ResolveError, ResolvedScope, ScopedSources,
     bound_config_files, exclude_inert, path_filter,
 };
 use std::io::{self, Write};
@@ -119,7 +119,7 @@ struct Round<'round> {
     bep: &'round Path,
     bep_text: &'round str,
     consumer: Option<Consumer<'round>>,
-    inert_free: OnceCell<ResolvedScope>,
+    inert_free: ResolvedScope,
     printed: RefCell<BTreeSet<String>>,
     resolved: &'round ResolvedScope,
     stdout_report: bool,
@@ -515,14 +515,14 @@ fn run_quality_request(
             checks.mark_notified();
         }
     }
-    let Some((resolved, extensions)) = scoped else {
+    let Some((resolved, marked)) = scoped else {
         return finish_unowned(request, &mut env);
     };
     let consumer = Some(Consumer {
-        extensions: &extensions,
+        extensions: &marked.extensions,
     });
     let round = Round {
-        inert_free: OnceCell::new(),
+        inert_free: exclude_inert(resolved.clone(), &marked.inert),
         resolved: &resolved,
         consumer,
         printed: RefCell::new(BTreeSet::new()),
@@ -700,12 +700,11 @@ fn run_round(
             },
         )
     } else {
-        let inert_free = inert_free_scope(request, env, round)?;
         let build = plan_quality_build(
             request,
             env,
             kind,
-            (inert_free, round.consumer),
+            (&round.inert_free, round.consumer),
             round.bep_text,
         )?;
         let (run, foreign, events) = run_quality_build(
@@ -730,24 +729,6 @@ fn run_round(
         checks.finish_read();
     }
     Ok((collected?, build_run))
-}
-
-fn inert_free_scope<'round>(
-    request: &QualityRequest,
-    env: &mut Env<'_>,
-    round: &'round Round<'_>,
-) -> Result<&'round ResolvedScope, i32> {
-    if let Some(scope) = round.inert_free.get() {
-        return Ok(scope);
-    }
-    let scope = exclude_inert(
-        round.resolved.clone(),
-        env.workspace,
-        env.query_runner,
-        &request.bazel_startup_options,
-    )
-    .map_err(|error| resolve_failed(request.common.output, env.out, env.err, &error))?;
-    Ok(round.inert_free.get_or_init(|| scope))
 }
 
 fn run_quality_build(
@@ -788,13 +769,19 @@ fn run_quality_build(
     Ok((run, foreign, None))
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Marked {
+    pub(crate) extensions: BTreeSet<String>,
+    pub(crate) inert: Inert,
+}
+
 pub(crate) fn quality_marks(
     sources: &mut ScopedSources,
     targets: &[String],
     startup: &[String],
     tree: &SourceTree,
     runner: &dyn QueryRunner,
-) -> Result<BTreeSet<String>, ResolveError> {
+) -> Result<Marked, ResolveError> {
     let widened = sources.widen(targets, tree.root(), runner, startup)?;
     let marks = match &widened.owned_files {
         Some(owned) => dx_adopt::owned_quality_marks(tree, owned),
@@ -804,7 +791,10 @@ pub(crate) fn quality_marks(
         message: error.to_string(),
     })?;
     marks.extend(widened.rule_kind_marks());
-    Ok(marks)
+    Ok(Marked {
+        extensions: marks,
+        inert: widened.inert,
+    })
 }
 
 pub(crate) fn run_build(

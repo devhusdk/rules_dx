@@ -223,7 +223,12 @@ fn a_memo_computes_the_marks_of_a_scope_once() {
     let targets = vec!["//...".to_owned()];
     let mut memo = super::ScopeMemo::default();
     let first = memo
-        .marks(&targets, &[], &SourceTree::changing(root), &NoQueries)
+        .marks(
+            &targets,
+            &[],
+            &SourceTree::changing(root),
+            &RuleQueries::answering(0),
+        )
         .expect("first");
     dx_test_scratch::write(root, "pkg/b.go", "").unwrap();
     assert_eq!(
@@ -232,7 +237,12 @@ fn a_memo_computes_the_marks_of_a_scope_once() {
         first
     );
     let fresh = super::ScopeMemo::default()
-        .marks(&targets, &[], &SourceTree::changing(root), &NoQueries)
+        .marks(
+            &targets,
+            &[],
+            &SourceTree::changing(root),
+            &RuleQueries::answering(0),
+        )
         .expect("fresh");
     assert_ne!(fresh, first);
 }
@@ -354,7 +364,11 @@ fn marks_come_from_the_owned_sources_and_from_the_package_walk_when_the_scope_fa
             &RuleQueries::answering(code),
         )
         .expect("marks");
-        assert!(marks.contains(".rs"), "{code}: {marks:?}");
-        assert_eq!(marks.contains(".go"), walked, "{code}: {marks:?}");
+        assert!(marks.extensions.contains(".rs"), "{code}: {marks:?}");
+        assert_eq!(
+            marks.extensions.contains(".go"),
+            walked,
+            "{code}: {marks:?}"
+        );
     }
 }

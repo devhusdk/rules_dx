@@ -1,13 +1,14 @@
-use alloc::collections::BTreeSet;
+use alloc::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use dx_families::InertRules;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use super::config_scope::names_one_target;
-use super::exclude::query_wildcards_and_named;
+use super::exclude::covered;
 use super::query::remembered_partial_query_file;
-use super::{QueryFailure, QueryRunner, ResolveError, ResolvedScope};
+use super::rule_graph::is_pattern;
+use super::{QueryFailure, QueryRunner, ResolveError, ResolvedScope, quote_set};
 
 const LABEL: &str = "inert targets";
 
@@ -22,6 +23,32 @@ const FLAGS: [&str; 7] = [
     "--noproto:locations",
     "--noproto:instantiation_stack",
 ];
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[non_exhaustive]
+pub struct Inert {
+    rules: BTreeSet<String>,
+    suites: BTreeMap<String, Vec<String>>,
+}
+
+impl Inert {
+    pub(crate) fn note(
+        &mut self,
+        name: &str,
+        (class, class_key): (&str, &str),
+        tests: Vec<String>,
+        rules_dx_root: bool,
+    ) {
+        if !name.starts_with("//") || !names_one_target(name) {
+            return;
+        }
+        if class_key == TEST_SUITE {
+            drop(self.suites.insert(name.to_owned(), tests));
+        } else if is_inert(class, class_key, dx_families::core_inert(), rules_dx_root) {
+            let _inert = self.rules.insert(name.to_owned());
+        }
+    }
+}
 
 #[derive(Deserialize)]
 struct Line {
@@ -47,87 +74,89 @@ struct Attribute {
     labels: Vec<String>,
 }
 
-impl Rule {
-    fn tests(&self) -> &[String] {
-        self.attribute
-            .iter()
-            .find(|attribute| attribute.name == "tests")
-            .map_or(&[], |attribute| attribute.labels.as_slice())
-    }
-}
-
-#[inline]
-pub fn exclude_inert(
-    mut resolved: ResolvedScope,
+pub(crate) fn query_inert(
+    patterns: &[String],
     workspace: &Path,
     runner: &dyn QueryRunner,
     startup_options: &[String],
-) -> Result<ResolvedScope, ResolveError> {
-    let (Some(wildcards), named) = query_wildcards_and_named(&resolved) else {
-        return Ok(resolved);
-    };
-    let mut expression = format!("kind(rule, {wildcards})");
-    if let Some(named) = named {
-        expression = format!("({expression} except {named})");
+) -> Result<Inert, ResolveError> {
+    if patterns.is_empty() {
+        return Ok(Inert::default());
     }
     let rules_dx_root = dx_adopt::is_rules_dx_root(workspace);
-    let inert = remembered_partial_query_file(
-        &expression,
+    let found = remembered_partial_query_file(
+        &format!("kind(rule, set({}))", quote_set(patterns)),
         &FLAGS,
         LABEL,
         workspace,
         runner,
         startup_options,
-        |stdout| inert_rules(stdout, dx_families::core_inert(), rules_dx_root),
+        |stdout| inert_rules(stdout, rules_dx_root),
     )?;
-    resolved.excluded.extend(inert.value);
-    Ok(resolved)
+    Ok(found.value)
 }
 
-fn inert_rules(
-    stdout: &[u8],
-    inert: &InertRules,
-    rules_dx_root: bool,
-) -> Result<Vec<String>, ResolveError> {
+#[must_use]
+#[inline]
+pub fn exclude_inert(mut resolved: ResolvedScope, inert: &Inert) -> ResolvedScope {
+    let (patterns, named): (Vec<String>, Vec<String>) = resolved
+        .targets
+        .iter()
+        .filter(|target| !resolved.kept.contains(target))
+        .cloned()
+        .partition(|target| is_pattern(target));
+    let left_out: Vec<String> = resolved
+        .excluded
+        .iter()
+        .chain(&named)
+        .chain(&resolved.kept)
+        .cloned()
+        .collect();
+    let in_scope = |name: &String| covered(&patterns, name) && !covered(&left_out, name);
+    let rules: BTreeSet<&String> = inert.rules.iter().filter(|name| in_scope(name)).collect();
+    let suites: Vec<String> = inert
+        .suites
+        .iter()
+        .filter(|(name, tests)| {
+            in_scope(name) && !tests.is_empty() && tests.iter().all(|test| rules.contains(test))
+        })
+        .map(|(name, _)| name.clone())
+        .collect();
+    resolved.excluded.extend(rules.into_iter().cloned());
+    resolved.excluded.extend(suites);
+    resolved
+}
+
+fn inert_rules(stdout: &[u8], rules_dx_root: bool) -> Result<Inert, ResolveError> {
     let malformed = |detail: String| ResolveError::query(LABEL, QueryFailure::Output { detail });
     let text = core::str::from_utf8(stdout)
         .map_err(|error| malformed(format!("query output is not UTF-8: {error}")))?;
-    let mut found = Vec::new();
-    let mut suites = Vec::new();
+    let mut inert = Inert::default();
     for line in text.lines().filter(|line| !line.trim().is_empty()) {
         let line: Line = serde_json::from_str(line)
             .map_err(|error| malformed(format!("query output is not a target record: {error}")))?;
         let Some(rule) = line.rule else {
             continue;
         };
-        if !rule.name.starts_with("//") || !names_one_target(&rule.name) {
-            continue;
-        }
-        if rule.class_key == TEST_SUITE {
-            suites.push(rule);
-        } else if is_inert(&rule, inert, rules_dx_root) {
-            found.push(rule.name);
-        }
+        let tests = rule
+            .attribute
+            .into_iter()
+            .find(|attribute| attribute.name == "tests")
+            .map(|attribute| attribute.labels)
+            .unwrap_or_default();
+        inert.note(
+            &rule.name,
+            (&rule.class, &rule.class_key),
+            tests,
+            rules_dx_root,
+        );
     }
-    let inert_tests: BTreeSet<&str> = found.iter().map(String::as_str).collect();
-    let suites: Vec<String> = suites
-        .into_iter()
-        .filter(|suite| {
-            !suite.tests().is_empty()
-                && suite
-                    .tests()
-                    .iter()
-                    .all(|test| inert_tests.contains(test.as_str()))
-        })
-        .map(|suite| suite.name)
-        .collect();
-    found.extend(suites);
-    Ok(found)
+    Ok(inert)
 }
 
-fn is_inert(rule: &Rule, inert: &InertRules, rules_dx_root: bool) -> bool {
-    match rule.class_key.split_once('%') {
-        None => inert.kinds.contains(&rule.class),
+fn is_inert(class: &str, class_key: &str, inert: &InertRules, rules_dx_root: bool) -> bool {
+    match class_key.split_once('%') {
+        None => inert.kinds.contains(class),
         Some((file, _)) => {
             rule_file(file, rules_dx_root).is_some_and(|file| inert.rule_files.contains(&file))
         }

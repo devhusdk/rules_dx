@@ -5,6 +5,7 @@ use dx_path::label::Label;
 use serde::{Deserialize, Serialize};
 
 use super::classify::normalize_rel;
+use super::inert::{Inert, query_inert};
 use super::packages::PackageCache;
 use super::query::remembered_partial_query_file;
 use super::{QueryFailure, QueryRunner, ResolveError, quote_set};
@@ -25,8 +26,9 @@ const DATA_ATTRIBUTES: [&str; 2] = ["compile_data", "data"];
 
 const SELECTABLE_LABEL: &str = "LABEL";
 
-const INPUT_FLAGS: [&str; 5] = [
+const INPUT_FLAGS: [&str; 6] = [
     "--output=streamed_jsonproto",
+    "--proto:rule_classes",
     "--aspect_deps=off",
     "--noproto:default_values",
     "--noproto:locations",
@@ -71,6 +73,7 @@ pub fn bound_config_files(scopes: &[String], workspace: &Path) -> Vec<String> {
 #[derive(Debug, Clone, Default, Eq, PartialEq)]
 #[non_exhaustive]
 pub struct Widened {
+    pub inert: Inert,
     pub owned_files: Option<Vec<String>>,
     pub rule_kinds: Option<BTreeSet<String>>,
     pub scopes: Vec<String>,
@@ -116,7 +119,7 @@ fn merge(known: &mut Option<BTreeSet<String>>, more: Option<&BTreeSet<String>>) 
 
 #[derive(Debug, Default)]
 pub struct ScopedSources {
-    patterns: BTreeMap<String, Scoped>,
+    patterns: BTreeMap<String, (Scoped, Inert)>,
     targets: BTreeMap<String, Scoped>,
 }
 
@@ -130,7 +133,13 @@ impl ScopedSources {
         startup_options: &[String],
     ) -> Result<Widened, ResolveError> {
         if scopes.is_empty() || scopes.iter().any(|scope| scope == EVERYTHING) {
+            let patterns: Vec<String> = scopes
+                .iter()
+                .filter(|scope| !names_one_target(scope))
+                .cloned()
+                .collect();
             return Ok(Widened {
+                inert: query_inert(&patterns, workspace, runner, startup_options)?,
                 owned_files: None,
                 rule_kinds: None,
                 scopes: scopes.to_vec(),
@@ -146,13 +155,16 @@ impl ScopedSources {
             owned: Some(BTreeSet::new()),
             sources: unique,
         };
+        let mut inert = Inert::default();
         if !patterns.is_empty() {
             let group = patterns.join("\n");
-            if let Some(known) = self.patterns.get(&group) {
+            if let Some((known, known_inert)) = self.patterns.get(&group) {
                 widened.add(known);
+                inert.clone_from(known_inert);
             } else {
                 let found = scoped_sources(&patterns, workspace, runner, startup_options)?;
                 widened.add(&found.scoped());
+                inert.clone_from(&found.inert);
                 self.record(Some(group), found);
             }
         }
@@ -172,6 +184,7 @@ impl ScopedSources {
             self.record(None, found);
         }
         Ok(Widened {
+            inert,
             owned_files: widened.owned.map(|owned| {
                 owned
                     .iter()
@@ -189,7 +202,10 @@ impl ScopedSources {
             return;
         }
         if let Some(group) = group.filter(|_| found.loaded) {
-            drop(self.patterns.insert(group, found.scoped()));
+            drop(
+                self.patterns
+                    .insert(group, (found.scoped(), found.inert.clone())),
+            );
         }
         self.targets.extend(found.targets);
     }
@@ -205,6 +221,7 @@ pub(crate) fn names_one_target(scope: &str) -> bool {
 
 #[derive(Debug, Default)]
 struct Found {
+    inert: Inert,
     loaded: bool,
     resolved: bool,
     targets: BTreeMap<String, Scoped>,
@@ -230,6 +247,7 @@ fn scoped_sources(
     runner: &dyn QueryRunner,
     startup_options: &[String],
 ) -> Result<Found, ResolveError> {
+    let rules_dx_root = dx_adopt::is_rules_dx_root(workspace);
     let query = |expression: String| {
         remembered_partial_query_file(
             &expression,
@@ -238,11 +256,12 @@ fn scoped_sources(
             workspace,
             runner,
             startup_options,
-            Records::parse,
+            |stdout| Records::parse(stdout, rules_dx_root),
         )
     };
-    let in_scope = query(format!("set({})", quote_set(scopes)))?;
+    let mut in_scope = query(format!("set({})", quote_set(scopes)))?;
     let loaded = in_scope.complete;
+    let inert = core::mem::take(&mut in_scope.value.inert);
     let mut members = in_scope.value.names.clone();
     let mut graph = vec![in_scope.value];
     let mut asked = BTreeSet::new();
@@ -287,6 +306,7 @@ fn scoped_sources(
         })
         .collect();
     Ok(Found {
+        inert,
         loaded,
         resolved,
         targets,
@@ -441,6 +461,7 @@ struct Records {
     data_only: BTreeMap<String, BTreeSet<String>>,
     edges: BTreeMap<String, BTreeSet<String>>,
     forwarding: BTreeSet<String>,
+    inert: Inert,
     names: BTreeSet<String>,
     opaque: BTreeSet<String>,
     rules: BTreeMap<String, Vec<String>>,
@@ -467,6 +488,8 @@ struct RuleRecord {
     attribute: Vec<Attribute>,
     name: String,
     rule_class: String,
+    #[serde(default)]
+    rule_class_key: String,
     #[serde(default)]
     rule_input: Vec<String>,
 }
@@ -529,8 +552,20 @@ fn followed(attributes: &[Attribute]) -> BTreeSet<String> {
         .collect()
 }
 
+fn suite_tests(attributes: &[Attribute]) -> Vec<String> {
+    attributes
+        .iter()
+        .filter(|attribute| attribute.name == "tests")
+        .filter_map(|attribute| attribute.value.get("stringListValue"))
+        .filter_map(serde_json::Value::as_array)
+        .flatten()
+        .filter_map(serde_json::Value::as_str)
+        .map(str::to_owned)
+        .collect()
+}
+
 impl Records {
-    fn parse(stdout: &[u8]) -> Result<Self, ResolveError> {
+    fn parse(stdout: &[u8], rules_dx_root: bool) -> Result<Self, ResolveError> {
         let malformed =
             |detail: String| ResolveError::query(SOURCES_LABEL, QueryFailure::Output { detail });
         let text = core::str::from_utf8(stdout)
@@ -557,6 +592,12 @@ impl Records {
                 if !edges.is_empty() {
                     drop(records.edges.insert(rule.name.clone(), edges));
                 }
+                records.inert.note(
+                    &rule.name,
+                    (&rule.rule_class, &rule.rule_class_key),
+                    suite_tests(&rule.attribute),
+                    rules_dx_root,
+                );
                 let local = rule
                     .rule_input
                     .into_iter()

@@ -426,6 +426,7 @@ pub const fn kind_name(kind: &build_event_id::Id) -> &'static str {
         Id::BuildMetadata(_) => "buildMetadata",
         Id::ConvenienceSymlinksIdentified(_) => "convenienceSymlinksIdentified",
         Id::ExecRequest(_) => "execRequest",
+        Id::SkyvalueUploaded(_) => "skyvalueUploaded",
     }
 }
 

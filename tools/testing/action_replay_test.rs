@@ -91,16 +91,31 @@ mod tests {
         Ok(answer)
     }
 
+    #[cfg(target_os = "macos")]
+    fn developer_dir_of(version: &str) -> Result<String, String> {
+        use dx_apple_ops::xcode::{APPLICATIONS, developer_dir};
+        let selected = xcode_query(&["/usr/bin/xcode-select", "--print-path"])?;
+        developer_dir(version, Some(&selected), Path::new(APPLICATIONS))
+            .map(|dir| dir.display().to_string())
+            .map_err(|failure| failure.message)
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    fn developer_dir_of(version: &str) -> Result<String, String> {
+        Err(format!("Xcode {version} is requested off macOS"))
+    }
+
     fn xcode_env(
         vars: &Map<String, Value>,
         argv: &[String],
     ) -> Result<Vec<(&'static str, String)>, String> {
         let mut env = Vec::new();
         let xcode_tool = argv.iter().any(|arg| arg.contains("__BAZEL_XCODE_"));
-        if !xcode_tool && !vars.contains_key("XCODE_VERSION_OVERRIDE") {
-            return Ok(env);
-        }
-        let developer_dir = xcode_query(&["/usr/bin/xcode-select", "--print-path"])?;
+        let developer_dir = match vars.get("XCODE_VERSION_OVERRIDE") {
+            Some(version) => developer_dir_of(&text(version))?,
+            None if xcode_tool => xcode_query(&["/usr/bin/xcode-select", "--print-path"])?,
+            None => return Ok(env),
+        };
         let sdk = match (
             vars.get("APPLE_SDK_PLATFORM"),
             vars.get("APPLE_SDK_VERSION_OVERRIDE"),
@@ -113,7 +128,15 @@ mod tests {
             _ => xcode_tool.then(|| "macosx".to_owned()),
         };
         if let Some(sdk) = sdk {
-            let sdkroot = xcode_query(&["/usr/bin/xcrun", "--sdk", &sdk, "--show-sdk-path"])?;
+            let selected = format!("DEVELOPER_DIR={developer_dir}");
+            let sdkroot = xcode_query(&[
+                "/usr/bin/env",
+                &selected,
+                "/usr/bin/xcrun",
+                "--sdk",
+                &sdk,
+                "--show-sdk-path",
+            ])?;
             env.push(("SDKROOT", sdkroot));
         }
         if xcode_tool && !vars.contains_key("ZERO_AR_DATE") {
@@ -175,11 +198,15 @@ mod tests {
             link(&source, &root.join(&path)).map_err(|err| format!("stage {path}: {err}"))?;
         }
         stage_trees(action, tools, root, strip)?;
-        let outputs: Vec<String> = list(&action["outputs"])
+        let outputs: Vec<(String, String)> = list(&action["outputs"])
             .iter()
-            .map(|out| mapped(&text(&out[0]), strip))
+            .map(|out| {
+                let exec_path = text(&out[0]);
+                let path = mapped(&exec_path, strip);
+                (exec_path, path)
+            })
             .collect();
-        for out in &outputs {
+        for (_, out) in &outputs {
             if let Some(parent) = root.join(out).parent() {
                 fs::create_dir_all(parent).map_err(|err| format!("{out}: {err}"))?;
             }
@@ -221,17 +248,49 @@ mod tests {
         let _ran = run_checked(&mut command, DEFAULT_TIMEOUT).map_err(|err| err.to_string())?;
         outputs
             .into_iter()
-            .map(|out| {
+            .map(|(exec_path, out)| {
                 fs::read(root.join(&out))
-                    .map(|bytes| (out.clone(), bytes))
+                    .map(|bytes| (exec_path, bytes))
                     .map_err(|err| format!("{out}: {err}"))
             })
             .collect()
     }
 
-    fn keep_pair(dir: &Path, path: &str, first: &[u8], second: &[u8]) {
+    fn config_stripped(bytes: &[u8]) -> Vec<u8> {
+        const OUT: &[u8] = b"bazel-out/";
+        let mut stripped = Vec::with_capacity(bytes.len());
+        let mut rest = bytes;
+        while let Some(at) = rest.windows(OUT.len()).position(|window| window == OUT) {
+            let (head, tail) = rest.split_at(at + OUT.len());
+            stripped.extend_from_slice(head);
+            rest = tail;
+            if let Some(end) = rest
+                .iter()
+                .position(|&byte| byte == b'/' || byte.is_ascii_whitespace())
+                .filter(|&end| rest[end] == b'/')
+            {
+                stripped.extend_from_slice(b"cfg");
+                rest = &rest[end..];
+            }
+        }
+        stripped.extend_from_slice(rest);
+        stripped
+    }
+
+    fn same_output(bazel: &[u8], replayed: &[u8]) -> bool {
+        bazel == replayed || config_stripped(bazel) == config_stripped(replayed)
+    }
+
+    fn built(manifest: &Value, exec_path: &str) -> Result<Vec<u8>, String> {
+        let staged = text(&manifest["staged"]);
+        let path = dx_testing::rlocation(&format!("{staged}/{exec_path}"))
+            .map_err(|err| err.to_string())?;
+        fs::read(&path).map_err(|err| format!("{}: {err}", path.display()))
+    }
+
+    fn keep_pair(dir: &Path, path: &str, bazel: &[u8], replayed: &[u8]) {
         let name = Path::new(path).file_name().unwrap_or_default();
-        for (side, bytes) in [("a", first), ("b", second)] {
+        for (side, bytes) in [("bazel", bazel), ("replay", replayed)] {
             let dest = dir.join(side);
             fs::create_dir_all(&dest).unwrap();
             fs::write(dest.join(name), bytes).unwrap();
@@ -272,7 +331,7 @@ mod tests {
         let base = short_base(replay_scratch.path(), part);
         let scratch = base.0.as_path();
         let actions = part_of(&manifest, "actions", part);
-        let jobs = actions.len() * 2;
+        let jobs = actions.len();
         let next = AtomicUsize::new(0);
         let results: Mutex<Vec<Option<Replayed>>> =
             Mutex::new(iter::repeat_n(None, jobs).collect());
@@ -285,13 +344,7 @@ mod tests {
                         if job >= jobs {
                             break;
                         }
-                        let (index, side) =
-                            (job / 2, if job.is_multiple_of(2) { "a" } else { "b" });
-                        let done = replay(
-                            &actions[index],
-                            &manifest,
-                            &scratch.join(format!("{index}{side}")),
-                        );
+                        let done = replay(&actions[job], &manifest, &scratch.join(job.to_string()));
                         results.lock().unwrap()[job] = Some(done);
                     }
                 });
@@ -302,28 +355,36 @@ mod tests {
         let mut problems = Vec::new();
         for (index, action) in actions.iter().enumerate() {
             let name = format!("{} {}", text(&action["label"]), text(&action["mnemonic"]));
-            match (
-                done.next().flatten().unwrap(),
-                done.next().flatten().unwrap(),
-            ) {
-                (Ok(one), Ok(two)) => {
-                    for ((path, first), (_, second)) in one.iter().zip(&two) {
-                        if first == second {
-                            continue;
-                        }
-                        problems.push(format!("{name}: {path} differs between the roots"));
-                        if let Some(dir) = &kept {
-                            let number = index * PARTS + part;
-                            keep_pair(&dir.join(number.to_string()), path, first, second);
-                        }
-                    }
+            let outputs = match done.next().flatten().unwrap() {
+                Ok(outputs) => outputs,
+                Err(err) => {
+                    problems.push(format!("{name}: {err}"));
+                    continue;
                 }
-                (Err(err), _) | (_, Err(err)) => problems.push(format!("{name}: {err}")),
+            };
+            for (path, replayed) in &outputs {
+                let bazel = match built(&manifest, path) {
+                    Ok(bytes) => bytes,
+                    Err(err) => {
+                        problems.push(format!("{name}: {err}"));
+                        continue;
+                    }
+                };
+                if same_output(&bazel, replayed) {
+                    continue;
+                }
+                problems.push(format!(
+                    "{name}: {path} differs from the output Bazel wrote"
+                ));
+                if let Some(dir) = &kept {
+                    let number = index * PARTS + part;
+                    keep_pair(&dir.join(number.to_string()), path, &bazel, replayed);
+                }
             }
         }
         writeln!(
             io::stdout(),
-            "replayed {} actions twice, {} not replayed",
+            "replayed {} actions, {} not replayed",
             actions.len(),
             skipped.len()
         )
@@ -332,22 +393,37 @@ mod tests {
     }
 
     #[test]
-    fn the_first_part_writes_the_same_bytes_in_both_roots() {
+    fn a_path_mapped_output_matches_its_unmapped_replay() {
+        let bazel = b"bazel-out/cfg/bin/a.o: \\\n  bazel-out/cfg/bin/x/y.h\n";
+        let replayed = b"bazel-out/k8-fastbuild/bin/a.o: \\\n  bazel-out/k8-opt-ST-1/bin/x/y.h\n";
+        assert!(same_output(bazel, replayed));
+        assert!(!same_output(
+            b"bazel-out/cfg/bin/a.o",
+            b"bazel-out/cfg/bin/b.o"
+        ));
+        assert_eq!(
+            config_stripped(b"bazel-out/ bazel-out/k8"),
+            b"bazel-out/ bazel-out/k8"
+        );
+    }
+
+    #[test]
+    fn the_first_part_writes_the_bytes_bazel_wrote() {
         replay_part(0);
     }
 
     #[test]
-    fn the_second_part_writes_the_same_bytes_in_both_roots() {
+    fn the_second_part_writes_the_bytes_bazel_wrote() {
         replay_part(1);
     }
 
     #[test]
-    fn the_third_part_writes_the_same_bytes_in_both_roots() {
+    fn the_third_part_writes_the_bytes_bazel_wrote() {
         replay_part(2);
     }
 
     #[test]
-    fn the_fourth_part_writes_the_same_bytes_in_both_roots() {
+    fn the_fourth_part_writes_the_bytes_bazel_wrote() {
         replay_part(3);
     }
 }

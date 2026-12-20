@@ -1,4 +1,4 @@
-"""A test that replays the spawn actions of targets in two roots and compares their outputs."""
+"""A test that replays the spawn actions of targets once and compares their outputs with the ones Bazel wrote."""
 
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//core:no_coverage.bzl", "no_coverage_transition")
@@ -9,7 +9,7 @@ _ReplayInfo = provider(
     doc = "Spawn actions an aspect collected.",
     fields = {
         "actions": "Depset of JSON action records.",
-        "inputs": "Depset of the files the actions read.",
+        "files": "Depset of the files the actions read and write.",
     },
 )
 
@@ -20,7 +20,7 @@ _PARAM_FILES = {
 
 _EDGES = ["actual", "deps", "upstream"]
 
-_STAGED = "_replay_inputs"
+_STAGED = "_replay_files"
 
 def _is_runfiles_tree(file):
     """Returns whether file is the runfiles tree of a tool."""
@@ -43,14 +43,15 @@ def _replay_aspect_impl(target, ctx):
         inputs = action_inputs.to_list()
         trees = [runfiles_path(ctx.workspace_name, f.short_path)[:-len(".runfiles")] for f in inputs if _is_runfiles_tree(f)]
         inputs = [f for f in inputs if not _is_runfiles_tree(f)]
-        files.append(depset(inputs))
+        outputs = action.outputs.to_list()
+        files.append(depset(inputs + [f for f in outputs if not f.is_directory]))
         records.append(json.encode({
             "argv": action.argv,
             "env": action.env,
             "inputs": [[f.path, runfiles_path(ctx.workspace_name, f.short_path), f.is_directory] for f in inputs],
             "label": str(target.label),
             "mnemonic": action.mnemonic,
-            "outputs": [[f.path, f.is_directory] for f in action.outputs.to_list()],
+            "outputs": [[f.path, f.is_directory] for f in outputs],
             "param_file": _PARAM_FILES.get(action.mnemonic),
             "runfiles_trees": trees,
         }))
@@ -62,7 +63,7 @@ def _replay_aspect_impl(target, ctx):
                 deps.append(dep[_ReplayInfo])
     return [_ReplayInfo(
         actions = depset(records, transitive = [dep.actions for dep in deps]),
-        inputs = depset(transitive = files + [dep.inputs for dep in deps]),
+        files = depset(transitive = files + [dep.files for dep in deps]),
     )]
 
 _replay_aspect = aspect(
@@ -80,12 +81,12 @@ def _skip_reason(record, tools):
     return ""
 
 def _action_replay_impl(ctx):
-    """Writes the replay manifest and carries every action input."""
+    """Writes the replay manifest and carries every action input and output."""
     records = []
-    inputs = []
+    files = []
     for target in ctx.attr.targets:
         records.append(target[_ReplayInfo].actions)
-        inputs.append(target[_ReplayInfo].inputs)
+        files.append(target[_ReplayInfo].files)
     actions = [json.decode(text) for text in depset(transitive = records).to_list()]
     tools = {}
     tool_runfiles = [ctx.runfiles()]
@@ -113,7 +114,7 @@ def _action_replay_impl(ctx):
         "staged": ctx.workspace_name + "/" + _STAGED,
         "tools": tools,
     }))
-    staged = {_STAGED + "/" + f.path: f for f in depset(transitive = inputs).to_list()}
+    staged = {_STAGED + "/" + f.path: f for f in depset(transitive = files).to_list()}
     return [DefaultInfo(
         files = depset([manifest]),
         runfiles = ctx.runfiles(files = [manifest], symlinks = staged).merge_all(tool_runfiles),
@@ -137,7 +138,7 @@ _action_replay = rule(
 )
 
 def action_replay_test(name, targets, tools = [], size = "small", **kwargs):
-    """Replays the spawn actions of targets in two roots and fails when an output differs."""
+    """Replays the spawn actions of targets once and fails when an output differs from the one Bazel wrote."""
     _action_replay(
         name = name + "_actions",
         testonly = True,
@@ -156,6 +157,9 @@ def action_replay_test(name, targets, tools = [], size = "small", **kwargs):
             Label("//cli/test_scratch:dx_test_scratch"),
             Label("//tools/testing:dx_testing"),
             Label("@dx_crates//serde_json"),
-        ],
+        ] + select({
+            Label("@platforms//os:macos"): [Label("//apple/private/tools/ops")],
+            "//conditions:default": [],
+        }),
         **kwargs
     )

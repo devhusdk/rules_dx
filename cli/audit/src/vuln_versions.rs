@@ -105,6 +105,7 @@ where
         return VersionScope::Affected;
     }
     let exact_only = !scope_trimmed.contains(',') && scope_trimmed.starts_with('=');
+    let mut clauses = Vec::new();
     for part in scope_trimmed.split(',') {
         let Some((op, text)) = split_clause(part) else {
             return VersionScope::Incomplete;
@@ -115,30 +116,34 @@ where
             }
             return VersionScope::Incomplete;
         };
-        let order = locked.cmp(&bound);
-        let holds = match op {
-            ">=" => order != Ordering::Less,
-            "<=" => order != Ordering::Greater,
-            "!=" => order != Ordering::Equal,
-            ">" => order == Ordering::Greater,
-            "<" => order == Ordering::Less,
-            _ => order == Ordering::Equal,
-        };
-        if !holds {
-            return VersionScope::Unaffected;
-        }
+        clauses.push((op, bound));
     }
-    VersionScope::Affected
+    let holds = |op: &str, order: Ordering| match op {
+        ">=" => order != Ordering::Less,
+        "<=" => order != Ordering::Greater,
+        "!=" => order != Ordering::Equal,
+        ">" => order == Ordering::Greater,
+        "<" => order == Ordering::Less,
+        _ => order == Ordering::Equal,
+    };
+    if clauses
+        .iter()
+        .all(|clause| holds(clause.0, locked.cmp(&clause.1)))
+    {
+        VersionScope::Affected
+    } else {
+        VersionScope::Unaffected
+    }
 }
 
-fn split_clause(part: &str) -> Option<(&str, &str)> {
+pub(crate) fn split_clause(part: &str) -> Option<(&str, &str)> {
     let part_trimmed = part.trim();
     [">=", "<=", "!=", "==", ">", "<", "="]
         .into_iter()
         .find_map(|op| part_trimmed.strip_prefix(op).map(|rest| (op, rest.trim())))
         .filter(|entry| {
             let rest = &entry.1;
-            !rest.is_empty()
+            !rest.is_empty() && !rest.starts_with(['=', '<', '>', '!', '~', '^'])
         })
 }
 

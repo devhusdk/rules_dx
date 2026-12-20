@@ -92,6 +92,13 @@ fn maven_interval(
     if lower.len() > MAX_VERSION_LEN || upper.len() > MAX_VERSION_LEN {
         return None;
     }
+    if !lower.is_empty() && !upper.is_empty() {
+        match maven_compare(&lower, &upper) {
+            Ordering::Greater => return None,
+            Ordering::Equal if !(lower_inclusive && upper_inclusive) => return None,
+            Ordering::Less | Ordering::Equal => {}
+        }
+    }
     Some(MavenInterval {
         lower: maven_bound(&lower),
         lower_inclusive,
@@ -172,11 +179,13 @@ pub(crate) fn maven_assess(scope: &str, version: &str) -> VersionScope {
         return VersionScope::Incomplete;
     }
     if !scope_trimmed.contains(['[', '(', ']', ')']) {
+        if scope_trimmed.contains(|ch: char| {
+            ch.is_whitespace() || matches!(ch, '<' | '>' | '=' | ',' | '*' | '|' | '~' | '^' | '!')
+        }) {
+            return VersionScope::Incomplete;
+        }
         if maven_version_eq(scope_trimmed, version_trimmed) {
             return VersionScope::Affected;
-        }
-        if scope_trimmed.contains(['<', '>', '=', ',', '*']) {
-            return VersionScope::Incomplete;
         }
         return VersionScope::Unaffected;
     }

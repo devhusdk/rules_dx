@@ -207,8 +207,11 @@ fn satisfies(op: Op, bound: &GemVersion, version: &GemVersion) -> Option<bool> {
 pub(crate) fn ruby_assess(scope: &str, version: &str, platform: Option<&str>) -> VersionScope {
     let scope_trimmed = scope.trim();
     let version_trimmed = version.trim();
-    if scope_trimmed.is_empty() || version_trimmed.is_empty() {
+    if scope_trimmed.is_empty() {
         return VersionScope::Unaffected;
+    }
+    if version_trimmed.is_empty() {
+        return VersionScope::Incomplete;
     }
     let display = match platform {
         Some(name) => format!("{version_trimmed}-{name}"),

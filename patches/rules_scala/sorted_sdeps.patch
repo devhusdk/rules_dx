@@ -1,0 +1,125 @@
+Upstream: held (bazel-contrib/rules_scala)
+diff -ruN a/src/java/io/bazel/rulesscala/scalac/deps_tracking_reporter/after_2_12_13_and_before_2_13_12/DepsTrackingReporter.java b/src/java/io/bazel/rulesscala/scalac/deps_tracking_reporter/after_2_12_13_and_before_2_13_12/DepsTrackingReporter.java
+--- a/src/java/io/bazel/rulesscala/scalac/deps_tracking_reporter/after_2_12_13_and_before_2_13_12/DepsTrackingReporter.java
++++ b/src/java/io/bazel/rulesscala/scalac/deps_tracking_reporter/after_2_12_13_and_before_2_13_12/DepsTrackingReporter.java
+@@ -11,6 +11,7 @@
+ import java.nio.file.Paths;
+ import java.util.Arrays;
+ import java.util.Collection;
++import java.util.Comparator;
+ import java.util.HashMap;
+ import java.util.HashSet;
+ import java.util.Map;
+@@ -195,14 +196,19 @@
+     return dependecyBuilder.build();
+   }
+ 
++  private static final Comparator<Dependency> SDEPS_ORDER =
++      Comparator.comparing(Dependency::getLabel)
++          .thenComparing(Dependency::getIjarPath)
++          .thenComparing(Dependency::getPath);
++
+   private void writeSdepsFile(Collection<Dependency> usedDeps, Collection<Dependency> unusedDeps)
+       throws IOException {
+ 
+     ScalaDeps.Dependencies.Builder builder = ScalaDeps.Dependencies.newBuilder();
+     builder.setRuleLabel(ops.currentTarget);
+     builder.setDependencyTrackingMethod(ops.dependencyTrackingMethod);
+-    builder.addAllDependency(usedDeps);
+-    builder.addAllDependency(unusedDeps);
++    builder.addAllDependency(usedDeps.stream().sorted(SDEPS_ORDER).collect(Collectors.toList()));
++    builder.addAllDependency(unusedDeps.stream().sorted(SDEPS_ORDER).collect(Collectors.toList()));
+ 
+     try (OutputStream outputStream = new BufferedOutputStream(
+         Files.newOutputStream(Paths.get(ops.scalaDepsFile)))) {
+diff -ruN a/src/java/io/bazel/rulesscala/scalac/deps_tracking_reporter/after_2_13_12/DepsTrackingReporter.java b/src/java/io/bazel/rulesscala/scalac/deps_tracking_reporter/after_2_13_12/DepsTrackingReporter.java
+--- a/src/java/io/bazel/rulesscala/scalac/deps_tracking_reporter/after_2_13_12/DepsTrackingReporter.java
++++ b/src/java/io/bazel/rulesscala/scalac/deps_tracking_reporter/after_2_13_12/DepsTrackingReporter.java
+@@ -11,6 +11,7 @@
+ import java.nio.file.Paths;
+ import java.util.Arrays;
+ import java.util.Collection;
++import java.util.Comparator;
+ import java.util.HashMap;
+ import java.util.HashSet;
+ import java.util.Map;
+@@ -186,14 +187,19 @@
+     return dependecyBuilder.build();
+   }
+ 
++  private static final Comparator<Dependency> SDEPS_ORDER =
++      Comparator.comparing(Dependency::getLabel)
++          .thenComparing(Dependency::getIjarPath)
++          .thenComparing(Dependency::getPath);
++
+   private void writeSdepsFile(Collection<Dependency> usedDeps, Collection<Dependency> unusedDeps)
+       throws IOException {
+ 
+     ScalaDeps.Dependencies.Builder builder = ScalaDeps.Dependencies.newBuilder();
+     builder.setRuleLabel(ops.currentTarget);
+     builder.setDependencyTrackingMethod(ops.dependencyTrackingMethod);
+-    builder.addAllDependency(usedDeps);
+-    builder.addAllDependency(unusedDeps);
++    builder.addAllDependency(usedDeps.stream().sorted(SDEPS_ORDER).collect(Collectors.toList()));
++    builder.addAllDependency(unusedDeps.stream().sorted(SDEPS_ORDER).collect(Collectors.toList()));
+ 
+     try (OutputStream outputStream = new BufferedOutputStream(
+         Files.newOutputStream(Paths.get(ops.scalaDepsFile)))) {
+diff -ruN a/src/java/io/bazel/rulesscala/scalac/deps_tracking_reporter/before_2_12_13/DepsTrackingReporter.java b/src/java/io/bazel/rulesscala/scalac/deps_tracking_reporter/before_2_12_13/DepsTrackingReporter.java
+--- a/src/java/io/bazel/rulesscala/scalac/deps_tracking_reporter/before_2_12_13/DepsTrackingReporter.java
++++ b/src/java/io/bazel/rulesscala/scalac/deps_tracking_reporter/before_2_12_13/DepsTrackingReporter.java
+@@ -11,6 +11,7 @@
+ import java.nio.file.Paths;
+ import java.util.Arrays;
+ import java.util.Collection;
++import java.util.Comparator;
+ import java.util.HashMap;
+ import java.util.HashSet;
+ import java.util.Map;
+@@ -182,14 +183,19 @@
+     return dependecyBuilder.build();
+   }
+ 
++  private static final Comparator<Dependency> SDEPS_ORDER =
++      Comparator.comparing(Dependency::getLabel)
++          .thenComparing(Dependency::getIjarPath)
++          .thenComparing(Dependency::getPath);
++
+   private void writeSdepsFile(Collection<Dependency> usedDeps, Collection<Dependency> unusedDeps)
+       throws IOException {
+ 
+     ScalaDeps.Dependencies.Builder builder = ScalaDeps.Dependencies.newBuilder();
+     builder.setRuleLabel(ops.currentTarget);
+     builder.setDependencyTrackingMethod(ops.dependencyTrackingMethod);
+-    builder.addAllDependency(usedDeps);
+-    builder.addAllDependency(unusedDeps);
++    builder.addAllDependency(usedDeps.stream().sorted(SDEPS_ORDER).collect(Collectors.toList()));
++    builder.addAllDependency(unusedDeps.stream().sorted(SDEPS_ORDER).collect(Collectors.toList()));
+ 
+     try (OutputStream outputStream = new BufferedOutputStream(
+         Files.newOutputStream(Paths.get(ops.scalaDepsFile)))) {
+diff -ruN a/src/java/io/bazel/rulesscala/scalac/deps_tracking_reporter/scala_3/DepsTrackingReporter.java b/src/java/io/bazel/rulesscala/scalac/deps_tracking_reporter/scala_3/DepsTrackingReporter.java
+--- a/src/java/io/bazel/rulesscala/scalac/deps_tracking_reporter/scala_3/DepsTrackingReporter.java
++++ b/src/java/io/bazel/rulesscala/scalac/deps_tracking_reporter/scala_3/DepsTrackingReporter.java
+@@ -179,14 +179,19 @@
+     return dependecyBuilder.build();
+   }
+ 
++  private static final Comparator<Dependency> SDEPS_ORDER =
++      Comparator.comparing(Dependency::getLabel)
++          .thenComparing(Dependency::getIjarPath)
++          .thenComparing(Dependency::getPath);
++
+   private void writeSdepsFile(Collection<Dependency> usedDeps, Collection<Dependency> unusedDeps)
+       throws IOException {
+ 
+     ScalaDeps.Dependencies.Builder builder = ScalaDeps.Dependencies.newBuilder();
+     builder.setRuleLabel(ops.currentTarget);
+     builder.setDependencyTrackingMethod(ops.dependencyTrackingMethod);
+-    builder.addAllDependency(usedDeps);
+-    builder.addAllDependency(unusedDeps);
++    builder.addAllDependency(usedDeps.stream().sorted(SDEPS_ORDER).collect(Collectors.toList()));
++    builder.addAllDependency(unusedDeps.stream().sorted(SDEPS_ORDER).collect(Collectors.toList()));
+ 
+     try (OutputStream outputStream = new BufferedOutputStream(
+         Files.newOutputStream(Paths.get(ops.scalaDepsFile)))) {

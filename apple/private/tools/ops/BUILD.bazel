@@ -36,6 +36,7 @@ rust_library(
         "//cli/cli:__pkg__",
         "//cli/runtime:__pkg__",
         "//flutter/tests/fixtures/flutter_app:__pkg__",
+        "//tools/testing:__pkg__",
     ],
     deps = [
         "//cli/archive:dx_archive",

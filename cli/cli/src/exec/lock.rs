@@ -106,7 +106,7 @@ pub(crate) fn execute_lock(invocation: &Invocation, env: Env<'_>) -> i32 {
 
 #[cfg(test)]
 mod tests {
-    use super::super::test_support::Harness;
+    use super::super::test_support::{Harness, event_codes, json_events};
     use std::fs;
 
     fn lock_workspace(name: &str, recorded: &str) -> Harness {
@@ -131,14 +131,6 @@ mod tests {
         fs::read_to_string(harness.workspace.join("MODULE.bazel.lock")).expect("lock")
     }
 
-    fn codes(out: &str) -> Vec<String> {
-        out.lines()
-            .map(|line| serde_json::from_str::<serde_json::Value>(line).expect("json event"))
-            .filter(|event| matches!(event["event"].as_str(), Some("notice" | "error")))
-            .filter_map(|event| event["code"].as_str().map(str::to_owned))
-            .collect()
-    }
-
     fn runs_in(argvs: &[Vec<String>], mode: &str) -> bool {
         argvs.iter().any(|argv| {
             argv.iter()
@@ -155,7 +147,7 @@ mod tests {
             let harness = lock_workspace(&format!("lock-check-{want_code}"), recorded);
             let (code, out, err) = harness.run(&["lock", "--check", "--output=json"]);
             assert_eq!(code, want_exit, "{out}{err}");
-            assert_eq!(codes(&out), [want_code], "{out}");
+            assert_eq!(event_codes(&json_events(&out)), [want_code], "{out}");
             assert_eq!(lock_text(&harness), "kept\n");
             let argvs = module_argvs(&harness);
             assert!(runs_in(&argvs, "error"), "{argvs:?}");
@@ -178,7 +170,7 @@ mod tests {
         harness.io_error = true;
         let (code, out, err) = harness.run(&["lock", "--check", "--output=json"]);
         assert_eq!(code, 1i32, "{out}{err}");
-        assert_eq!(codes(&out), ["lock_failed"], "{out}");
+        assert_eq!(event_codes(&json_events(&out)), ["lock_failed"], "{out}");
         assert_eq!(lock_text(&harness), "kept\n");
     }
 
@@ -188,7 +180,7 @@ mod tests {
             let harness = lock_workspace(&format!("lock-update-{want_code}"), recorded);
             let (code, out, err) = harness.run(&["lock", "--output=json"]);
             assert_eq!(code, 0i32, "{out}{err}");
-            assert_eq!(codes(&out), [want_code], "{out}");
+            assert_eq!(event_codes(&json_events(&out)), [want_code], "{out}");
             assert_eq!(lock_text(&harness), recorded);
             let argvs = module_argvs(&harness);
             assert!(runs_in(&argvs, "update"), "{argvs:?}");

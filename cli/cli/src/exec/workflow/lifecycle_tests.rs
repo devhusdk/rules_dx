@@ -67,9 +67,9 @@ fn build_server_crash_reports_server_crashed() {
     };
     let (code, out, _) = harness.run(&["build", "--output=json"]);
     assert_eq!(code, 37i32, "{out}");
-    assert!(out.contains("\"code\":\"server_crashed\""), "{out}");
-    assert!(out.contains("\"cause\":\"host\""), "{out}");
-    assert!(!out.contains("bazel_failed"), "{out}");
+    let events = cli::json_events(&out);
+    assert_eq!(cli::event_codes(&events), ["server_crashed"], "{out}");
+    assert_eq!(cli::event(&events, "error")["cause"], "host", "{out}");
 }
 
 #[test]
@@ -161,7 +161,14 @@ fn agent_env_test_run_is_short_quiet_and_complete() {
     let (_, out, err) = failing.execute_with(&inv, &failing.runner());
     assert!(out.lines().count() < 30, "{out}");
     assert!(err.is_empty(), "{err}");
-    assert!(out.contains("\"failing_cases\""), "{out}");
-    assert!(out.contains("boom"), "{out}");
+    let events = cli::json_events(&out);
+    let cases: Vec<&serde_json::Value> = cli::events_of_kind(&events, "test_outcome")
+        .into_iter()
+        .filter_map(|outcome| outcome["failing_cases"].as_array())
+        .flatten()
+        .collect();
+    assert_eq!(cases.len(), 1, "{out}");
+    assert_eq!(cases[0]["name"], "fails", "{out}");
+    assert_eq!(cases[0]["message"], "boom", "{out}");
     assert!(failing.workspace.join(".dx/local/results.json").is_file());
 }

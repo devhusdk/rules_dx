@@ -60,9 +60,7 @@ impl Stream {
 
     #[track_caller]
     fn finished(&self) -> &serde_json::Value {
-        let last = self.0.last().expect("an event");
-        assert_eq!(last["event"], "command_finished", "{:?}", self.0);
-        last
+        finished_event(&self.0)
     }
 
     fn changes(&self) -> Vec<&serde_json::Value> {
@@ -70,10 +68,7 @@ impl Stream {
     }
 
     fn codes(&self) -> Vec<&str> {
-        self.0
-            .iter()
-            .filter_map(|event| event["code"].as_str())
-            .collect()
+        event_codes(&self.0)
     }
 
     #[track_caller]

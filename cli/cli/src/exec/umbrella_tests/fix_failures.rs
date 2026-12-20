@@ -11,6 +11,7 @@ use crate::exec::test_support::FakeRunner;
 use crate::exec::test_support::Harness;
 use crate::exec::test_support::LINT_ASPECT;
 use crate::exec::test_support::RENDERED_E0308;
+use crate::exec::test_support::event_codes;
 use crate::exec::test_support::events_of_kind;
 use crate::exec::test_support::failed_action;
 use crate::exec::test_support::failed_target;
@@ -327,7 +328,7 @@ fn check_runs_every_phase_after_a_lint_compile_error() {
             && event["correlation"] == "check/lint"),
         "{out}"
     );
-    assert!(!out.contains("analysis_failed"), "{out}");
+    assert!(!event_codes(&events).contains(&"analysis_failed"), "{out}");
     let failures = events_of_kind(&events, "build_failure");
     assert_eq!(failures.len(), 1, "{out}");
     assert_eq!(failures[0]["correlation"], "check/lint");

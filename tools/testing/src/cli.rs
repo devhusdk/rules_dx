@@ -100,6 +100,29 @@ pub fn events_of_kind<'a>(
         .collect()
 }
 
+#[must_use]
+#[inline]
+pub fn event_codes(events: &[serde_json::Value]) -> Vec<&str> {
+    events
+        .iter()
+        .filter_map(|event| event["code"].as_str())
+        .collect()
+}
+
+#[must_use]
+#[track_caller]
+#[inline]
+pub fn finished_event(events: &[serde_json::Value]) -> &serde_json::Value {
+    let last = events
+        .last()
+        .unwrap_or_else(|| panic!("no events, so no command_finished"));
+    assert_eq!(
+        last["event"], "command_finished",
+        "the last event is not command_finished: {events:?}"
+    );
+    last
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -191,6 +214,38 @@ mod tests {
             "\n",
         ));
         assert_eq!(event(&events, "notice")["detail"], "first");
+    }
+
+    #[test]
+    fn event_codes_lists_the_code_of_every_coded_event_in_order() {
+        let events = json_events(concat!(
+            r#"{"event":"command_started"}"#,
+            "\n",
+            r#"{"event":"notice","code":"disk_low"}"#,
+            "\n",
+            r#"{"event":"error","code":"bazel_failed"}"#,
+            "\n",
+        ));
+        assert_eq!(event_codes(&events), vec!["disk_low", "bazel_failed"]);
+    }
+
+    #[test]
+    fn finished_event_is_the_last_event() {
+        let events = json_events(STREAM);
+        assert_eq!(finished_event(&events)["exit_code"], 0i32);
+    }
+
+    #[test]
+    #[should_panic(expected = "the last event is not command_finished")]
+    fn finished_event_rejects_a_stream_that_ends_early() {
+        let events = json_events(r#"{"event":"command_started","exit_code":0}"#);
+        assert!(finished_event(&events).is_null());
+    }
+
+    #[test]
+    #[should_panic(expected = "no events")]
+    fn finished_event_rejects_an_empty_stream() {
+        assert!(finished_event(&[]).is_null());
     }
 
     #[test]

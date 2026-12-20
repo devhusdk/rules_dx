@@ -1,8 +1,8 @@
 #[cfg(test)]
 mod tests {
     use super::super::test_support::{
-        Harness, ProbeRun, event, event_kinds, events_of_kind, expect_args_contain, graph_rule,
-        invocation, json_events,
+        Harness, ProbeRun, event, event_codes, event_kinds, events_of_kind, expect_args_contain,
+        finished_event, graph_rule, invocation, json_events,
     };
     use super::*;
     use dx_plan::args::Command;
@@ -153,21 +153,8 @@ mod tests {
             assert_eq!(run.argv.len(), 1, "{words:?}: {run:?}");
             assert!(run.argv[0].contains(&"build".to_owned()), "{run:?}");
             let events = json_events(&run.out);
-            assert_eq!(
-                event(&events, "error")["code"],
-                serde_json::json!("bazel_failed"),
-                "{}",
-                run.out
-            );
-            assert!(!run.out.contains("application_failed"), "{}", run.out);
-            let finished = events.last().expect("finished");
-            assert_eq!(finished["event"], serde_json::json!("command_finished"));
-            assert_eq!(
-                finished["exit_code"],
-                serde_json::json!(1i32),
-                "{}",
-                run.out
-            );
+            assert_eq!(event_codes(&events), ["bazel_failed"], "{}", run.out);
+            assert_eq!(finished_event(&events)["exit_code"], 1i32, "{}", run.out);
         }
     }
 
@@ -426,14 +413,9 @@ mod tests {
         let run = harness.probe_with(&inv, &[Some(0i32), Some(7i32)]);
         let (code, out) = (run.code, run.out);
         assert_eq!(code, 7i32, "{out}");
-        assert!(!out.contains("bazel_failed"), "{out}");
         let events = json_events(&out);
+        assert_eq!(event_codes(&events), ["application_failed"], "{out}");
         let error = event(&events, "error");
-        assert_eq!(
-            error["code"],
-            serde_json::json!("application_failed"),
-            "{out}"
-        );
         assert_eq!(error["cause"], serde_json::json!("application"), "{out}");
         assert_eq!(error["status"], serde_json::json!(7i32), "{out}");
         assert_eq!(
@@ -441,8 +423,7 @@ mod tests {
             serde_json::json!("run://app:bin"),
             "{out}"
         );
-        assert!(out.contains("command_finished"), "{out}");
-        assert!(out.contains("\"exit_code\":7"), "{out}");
+        assert_eq!(finished_event(&events)["exit_code"], 7i32, "{out}");
     }
 
     #[test]
@@ -452,15 +433,9 @@ mod tests {
         let run = harness.probe_with(&inv, &[Some(0i32), Some(7i32)]);
         let (code, out) = (run.code, run.out);
         assert_eq!(code, 7i32, "{out}");
-        assert!(!out.contains("bazel_failed"), "{out}");
         let events = json_events(&out);
+        assert_eq!(event_codes(&events), ["application_failed"], "{out}");
         let errors = events_of_kind(&events, "error");
-        assert_eq!(errors.len(), 1, "{out}");
-        assert_eq!(
-            errors[0]["code"],
-            serde_json::json!("application_failed"),
-            "{out}"
-        );
         assert_eq!(
             errors[0]["cause"],
             serde_json::json!("application"),
@@ -472,13 +447,7 @@ mod tests {
             serde_json::json!("run://a:bin"),
             "{out}"
         );
-        let finished = events.last().expect("finished");
-        assert_eq!(
-            finished["event"],
-            serde_json::json!("command_finished"),
-            "{out}"
-        );
-        assert_eq!(finished["exit_code"], serde_json::json!(7i32), "{out}");
+        assert_eq!(finished_event(&events)["exit_code"], 7i32, "{out}");
     }
 
     #[test]
@@ -497,28 +466,20 @@ mod tests {
             let run = harness.probe_with(&invocation(words), &[Some(0i32), Some(36i32)]);
             let (code, out) = (run.code, run.out);
             assert_eq!(code, 36i32, "{out}");
-            assert!(!out.contains("disk_full"), "{out}");
             let events = json_events(&out);
-            let errors = events_of_kind(&events, "error");
-            assert_eq!(errors.len(), 1, "{out}");
             assert_eq!(
-                errors[0]["code"],
-                serde_json::json!("application_failed"),
+                event_codes(&events),
+                ["disk_low", "application_failed"],
                 "{out}"
             );
+            let errors = events_of_kind(&events, "error");
             assert_eq!(
                 errors[0]["cause"],
                 serde_json::json!("application"),
                 "{out}"
             );
             assert_eq!(errors[0]["status"], serde_json::json!(36i32), "{out}");
-            let notices = events_of_kind(&events, "notice")
-                .into_iter()
-                .filter(|notice| notice["code"] == "disk_low")
-                .count();
-            assert_eq!(notices, 1, "{out}");
-            let finished = events.last().expect("finished");
-            assert_eq!(finished["exit_code"], serde_json::json!(36i32), "{out}");
+            assert_eq!(finished_event(&events)["exit_code"], 36i32, "{out}");
         }
         let harness = Harness {
             free_disk_bytes: Some(1 << 20i32),
@@ -704,8 +665,9 @@ mod tests {
         let inv_2 = run_invocation(Command::Run, OutputMode::Json, Vec::new());
         let (code_5, out, _) = harness_5.execute_with(&inv_2, &harness_5.runner());
         assert_eq!(code_5, 0i32, "{out}");
-        assert!(out.contains("command_started"), "{out}");
-        assert!(out.contains("command_finished"), "{out}");
+        let events = json_events(&out);
+        assert_eq!(event_kinds(&events)[0], "command_started", "{out}");
+        assert_eq!(finished_event(&events)["exit_code"], 0i32, "{out}");
     }
 
     #[test]
@@ -817,19 +779,15 @@ mod tests {
                     _ => 0i32,
                 };
                 assert_eq!(code, expected, "{words:?} {scenario}: {out}{err}");
-                let events: Vec<serde_json::Value> = out
-                    .lines()
-                    .map(|line| serde_json::from_str(line).expect("event"))
-                    .collect();
+                let events = json_events(&out);
                 assert_eq!(events[0]["event"], "command_started");
-                assert_eq!(events.last().expect("finished")["exit_code"], expected);
+                assert_eq!(finished_event(&events)["exit_code"], expected);
                 if expected != 0i32 {
                     assert!(events.iter().any(|event| event["event"] == "error"));
                 }
                 if scenario == "app_signal" {
+                    assert_eq!(event_codes(&events), ["application_failed"], "{out}");
                     let errors = events_of_kind(&events, "error");
-                    assert_eq!(errors.len(), 1, "{out}");
-                    assert_eq!(errors[0]["code"], "application_failed", "{out}");
                     assert_eq!(errors[0]["cause"], "application", "{out}");
                     assert_eq!(errors[0]["status"], 139i32, "{out}");
                     assert_eq!(errors[0]["correlation"], "run://a:one", "{out}");
@@ -837,7 +795,6 @@ mod tests {
                         errors[0]["message"], "bazel run //a:one terminated by signal 11",
                         "{out}"
                     );
-                    assert!(!out.contains("bazel_signalled"), "{out}");
                     assert_eq!(harness.seen_env.borrow().len(), 2, "{words:?}");
                 }
             }

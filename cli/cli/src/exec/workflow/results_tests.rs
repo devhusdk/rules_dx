@@ -1,6 +1,7 @@
 use crate::exec::print_actions;
 use crate::exec::test_support::{
-    Harness, build_metrics_line, finished_actions, test_result_line, write_bep_artifact,
+    Harness, build_metrics_line, event_codes, event_kinds, finished_actions, finished_event,
+    json_events, test_result_line, write_bep_artifact,
 };
 use dx_output::OutputMode;
 use std::fs;
@@ -118,8 +119,9 @@ fn workflow_json_lifecycle_and_build_status() {
     let harness = Harness::new("wf-json");
     let (code, out, _) = harness.run(&["build", "--output=json"]);
     assert_eq!(code, 0i32, "{out}");
-    assert!(out.contains("command_started"), "{out}");
-    assert!(out.contains("command_finished"), "{out}");
+    let events = json_events(&out);
+    assert_eq!(event_kinds(&events)[0], "command_started", "{out}");
+    assert_eq!(finished_event(&events)["exit_code"], 0i32, "{out}");
 }
 
 #[test]
@@ -131,7 +133,7 @@ fn workflow_json_removes_stale_default_results_before_an_early_failure() {
     harness.io_error = true;
     let (code, out, _) = harness.run(&["test", "--output=json"]);
     assert_eq!(code, 1i32, "{out}");
-    assert!(out.contains("launch_failed"), "{out}");
+    assert_eq!(event_codes(&json_events(&out)), ["launch_failed"], "{out}");
     assert!(!stale.exists(), "stale results must not survive: {out}");
 }
 

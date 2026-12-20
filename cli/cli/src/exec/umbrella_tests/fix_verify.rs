@@ -5,6 +5,7 @@ use super::super::forward_phase;
 use super::support::fix_apply_format_edit_then_verify;
 use crate::exec::test_support::Harness;
 use crate::exec::test_support::event;
+use crate::exec::test_support::event_codes;
 use crate::exec::test_support::intended_witness;
 use crate::exec::test_support::json_events;
 use dx_output::OutputMode;
@@ -400,17 +401,11 @@ fn verification_collection_failure_is_shown_without_a_failed_phase() {
     );
     let out_6 = String::from_utf8(out).expect("utf8");
     let events = json_events(&out_6);
-    let failures: Vec<_> = events
-        .iter()
-        .filter(|event| event["event"] == "error")
-        .collect();
-    assert_eq!(failures.len(), 1, "{out_6}");
-    assert_eq!(failures[0]["code"], serde_json::json!("collection_failed"));
+    assert_eq!(event_codes(&events), ["collection_failed"], "{out_6}");
     assert_eq!(
-        failures[0]["correlation"],
+        event(&events, "error")["correlation"],
         serde_json::json!("check/verify/lint")
     );
-    assert!(!out_6.contains("verification_failed"), "{out_6}");
 }
 
 #[test]

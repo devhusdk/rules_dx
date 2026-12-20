@@ -374,8 +374,15 @@ mod tests {
         let out = String::from_utf8(out).expect("stdout");
         let err = String::from_utf8(err).expect("stderr");
         assert_eq!(code, 1i32, "{out}{err}");
-        assert!(out.contains("clean_failed"), "{out}");
-        assert!(out.contains("dx sync (pid 7)"), "{out}");
+        let events = json_events(&out);
+        let error = event(&events, "error");
+        assert_eq!(error["code"], "clean_failed", "{out}");
+        assert!(
+            error["message"]
+                .as_str()
+                .is_some_and(|message| message.contains("dx sync (pid 7)")),
+            "{out}"
+        );
         assert!(
             local(&harness, "bin").exists(),
             "a busy lock deletes nothing"
@@ -470,7 +477,10 @@ mod tests {
         assert!(err.contains("bazel clean"), "{err}");
         let (json_code, json_out, json_err) = harness.run(&["clean", "--bazel", "--output=json"]);
         assert_eq!(json_code, 1i32, "{json_out}{json_err}");
-        assert!(json_out.contains("\"code\":\"bazel_failed\""), "{json_out}");
+        let events = json_events(&json_out);
+        let errors = events_of_kind(&events, "error");
+        assert_eq!(errors.len(), 1, "{json_out}");
+        assert_eq!(errors[0]["code"], "bazel_failed", "{json_out}");
     }
 
     #[test]

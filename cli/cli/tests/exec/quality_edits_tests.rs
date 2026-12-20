@@ -4,6 +4,7 @@ use super::test_support::{
 };
 use dx_digest::blake3 as digest;
 use dx_exec_core::common::CODE_DIFF_FAILED;
+use dx_module_bazel::ModuleFile;
 use quality_result::proto;
 use quality_result::proto::FileSnapshot;
 
@@ -620,19 +621,59 @@ fn write_failure_keeps_the_original_finding_in_sarif() {
         std::fs::read(harness.workspace.join("src/b.py")).expect("source"),
         b"b = 1\n"
     );
+    assert_eq!(
+        sarif_uris(&harness),
+        ["src/a.py"],
+        "the unwritten file keeps its original finding"
+    );
+}
+
+fn rule_deps(harness: &Harness) -> Vec<(String, Vec<String>)> {
+    let text =
+        std::fs::read_to_string(harness.workspace.join("p/BUILD.bazel")).expect("BUILD file");
+    ModuleFile::parse_build(&text)
+        .unwrap_or_else(|error| panic!("{error}: {text}"))
+        .calls()
+        .iter()
+        .map(|call| {
+            (
+                call.str("name").expect("name").to_owned(),
+                call.str_list("deps")
+                    .into_iter()
+                    .map(str::to_owned)
+                    .collect(),
+            )
+        })
+        .collect()
+}
+
+fn rules(expected: &[(&str, &[&str])]) -> Vec<(String, Vec<String>)> {
+    expected
+        .iter()
+        .map(|&(name, deps)| {
+            (
+                name.to_owned(),
+                deps.iter().copied().map(str::to_owned).collect(),
+            )
+        })
+        .collect()
+}
+
+fn sarif_uris(harness: &Harness) -> Vec<String> {
     let document: serde_json::Value =
         serde_json::from_slice(&std::fs::read(harness.workspace.join("out.sarif")).expect("sarif"))
             .expect("JSON");
-    let results = document["runs"][0]["results"].as_array().expect("results");
-    let uris: Vec<&serde_json::Value> = results
+    document["runs"][0]["results"]
+        .as_array()
+        .expect("results")
         .iter()
-        .map(|result| &result["locations"][0]["physicalLocation"]["artifactLocation"]["uri"])
-        .collect();
-    assert_eq!(
-        uris,
-        [&serde_json::json!("src/a.py")],
-        "the unwritten file keeps its original finding: {document}"
-    );
+        .map(|result| {
+            result["locations"][0]["physicalLocation"]["artifactLocation"]["uri"]
+                .as_str()
+                .expect("uri")
+                .to_owned()
+        })
+        .collect()
 }
 
 #[test]
@@ -660,12 +701,7 @@ fn json_apply_removes_unused_build_deps() {
     drop(harness.results.insert("//test:corpus".to_owned(), result));
     let (code, out, _) = harness.run(&["lint", "--apply", "--output=json"]);
     assert_eq!(code, 0i32, "{out}");
-    let after =
-        std::fs::read_to_string(harness.workspace.join("p/BUILD.bazel")).expect("BUILD file");
-    assert!(
-        !after.contains("//a:a") && !after.contains("//b:b"),
-        "{after}"
-    );
+    assert_eq!(rule_deps(&harness), rules(&[("one", &[]), ("two", &[])]));
     let events = json_events(&out);
     assert!(
         !events
@@ -693,12 +729,7 @@ fn unused_dep_is_reported_on_its_build_line_and_apply_removes_it() {
 
     let (code_3, out_3, _) = harness.run(&["lint", "--apply", "--output=json"]);
     assert_eq!(code_3, 0i32, "{out_3}");
-    let after =
-        std::fs::read_to_string(harness.workspace.join("p/BUILD.bazel")).expect("BUILD file");
-    assert!(
-        !after.contains(":clean") && after.contains(":used"),
-        "{after}"
-    );
+    assert_eq!(rule_deps(&harness), rules(&[("unused_dep", &[":used"])]));
 }
 
 fn missing_and_unused_dep(name: &str, missing_label: &str) -> Harness {
@@ -766,12 +797,7 @@ fn external_missing_dep_is_reported_and_left_alone() {
     let harness = missing_and_unused_dep("missing-external", "@@x//:y");
     let (code, out, _) = harness.run(&["lint", "--apply", "--output=json"]);
     assert_eq!(code, 1i32, "{out}");
-    let after =
-        std::fs::read_to_string(harness.workspace.join("p/BUILD.bazel")).expect("BUILD file");
-    assert!(
-        !after.contains("x//:y") && !after.contains(":clean"),
-        "{after}"
-    );
+    assert_eq!(rule_deps(&harness), rules(&[("lib", &[":used"])]));
     let finding = json_events(&out)
         .into_iter()
         .find(|event| {
@@ -820,9 +846,7 @@ fn external_dep_without_a_mapping_stays_unfixable() {
     harness.query.script_stdout("{\"other\": \"+other+other\"}");
     let (code, out, _) = harness.run(&["lint", "--apply", "--output=json"]);
     assert_eq!(code, 1i32, "{out}");
-    let after =
-        std::fs::read_to_string(harness.workspace.join("p/BUILD.bazel")).expect("BUILD file");
-    assert!(!after.contains("guava"), "{after}");
+    assert_eq!(rule_deps(&harness), rules(&[("lib", &[":used"])]));
     let finding = json_events(&out)
         .into_iter()
         .find(|event| {
@@ -865,7 +889,10 @@ fn sarif_reports_a_placed_missing_dep_that_gets_no_edit() {
     drop(harness.results.insert("//test:corpus".to_owned(), result));
     let (code, out, err) = harness.run(&["lint", "--output=text", "--report=sarif=out.sarif"]);
     assert_eq!(code, 1i32, "{out}{err}");
-    assert!(!err.contains("report_failed"), "{err}");
-    let sarif = std::fs::read_to_string(harness.workspace.join("out.sarif")).expect("sarif");
-    assert!(sarif.contains("p/BUILD.bazel"), "{sarif}");
+    assert_eq!(
+        stderr_diagnostics(&err),
+        Vec::<(&str, &str)>::new(),
+        "{err}"
+    );
+    assert_eq!(sarif_uris(&harness), ["p/BUILD.bazel"]);
 }

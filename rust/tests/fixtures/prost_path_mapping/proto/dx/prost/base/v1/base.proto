@@ -1,0 +1,11 @@
+syntax = "proto3";
+
+package dx.prost.base.v1;
+
+// A point on a grid, in a package of its own so the route crate depends on another prost crate.
+message Point {
+  // Column of the point.
+  int64 x = 1;
+  // Row of the point.
+  int64 y = 2;
+}

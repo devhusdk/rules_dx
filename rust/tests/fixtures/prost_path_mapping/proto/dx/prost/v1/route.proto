@@ -1,0 +1,14 @@
+syntax = "proto3";
+
+package dx.prost.v1;
+
+import "dx/prost/base/v1/base.proto";
+import "google/protobuf/timestamp.proto";
+
+// A route that imports a local proto and a well-known type, so its prost action reads both as dependencies.
+message Route {
+  // Points visited in order.
+  repeated dx.prost.base.v1.Point points = 1;
+  // When the route started.
+  google.protobuf.Timestamp started = 2;
+}

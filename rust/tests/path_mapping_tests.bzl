@@ -1,6 +1,7 @@
-"""Analysis tests that Rustc, Clippy and CargoBuildScriptRun actions under --experimental_output_paths=strip are path mapped, with no configuration path left in argv, and the same in the exec configuration."""
+"""Analysis tests that Rustc, Clippy, CargoBuildScriptRun, GenProtoDescriptorSet and ProstGenProto actions under --experimental_output_paths=strip are path mapped, with no configuration path left in argv, and the same in the exec configuration."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
+load("@rules_rust//extensions/prost/private:prost.bzl", "rust_prost_aspect")
 load("@rules_rust//rust:rust_common.bzl", "BuildInfo")
 load("//core/private/testing:defs.bzl", "target_test")
 load("//rust/private/quality:rust_clippy.bzl", "dx_clippy_aspect")
@@ -133,6 +134,33 @@ def path_mapping_build_script_exec_pair_test(name, build_script, size = "small",
     """Fails when build_script runs differently for an exec tool."""
     _exec_pair(name = name + "_pair", crate = build_script, exec_crate = build_script, testonly = True, target_compatible_with = target_compatible_with)
     path_mapping_build_script_exec_test(name = name, target_under_test = name + "_pair", size = size, target_compatible_with = target_compatible_with)
+
+_PROTO = ["GenProtoDescriptorSet", "ProstGenProto"]
+
+_proto_exec_pair = rule(
+    implementation = _exec_pair_impl,
+    doc = "Builds one proto_library and its Prost crate in the target and in the exec configuration.",
+    attrs = {
+        "crate": attr.label(aspects = [rust_prost_aspect], doc = "The proto_library in the target configuration."),
+        "exec_crate": attr.label(cfg = "exec", aspects = [rust_prost_aspect], doc = "The same proto_library in the exec configuration."),
+    },
+)
+
+def _path_mapping_proto_exec_impl(env, subject):
+    pair = subject[_ExecPairInfo]
+    _assert_mapped(env, _actions(pair.target, _PROTO).values(), "GenProtoDescriptorSet or ProstGenProto")
+    asserts.equals(env, sorted(_PROTO), sorted(_actions(pair.target, _PROTO).keys()), "the proto_library lacks a descriptor set or Prost action")
+    _assert_same_in_exec(env, subject, _PROTO)
+
+path_mapping_proto_exec_test = target_test(
+    _path_mapping_proto_exec_impl,
+    config_settings = _PATH_MAPPING_SETTINGS,
+)
+
+def path_mapping_proto_exec_pair_test(name, proto, size = "small"):
+    """Fails when proto writes its descriptor set or generates its Prost crate differently as an exec tool, or without path mapping."""
+    _proto_exec_pair(name = name + "_pair", crate = proto, exec_crate = proto, testonly = True)
+    path_mapping_proto_exec_test(name = name, target_under_test = name + "_pair", size = size)
 
 def _build_script_flag_files_impl(ctx):
     info = ctx.attr.build_script[BuildInfo]

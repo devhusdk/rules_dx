@@ -3,6 +3,7 @@ set -eu
 waiter="$1"
 bin="${TEST_TMPDIR:?}/bin"
 mkdir -p "${bin}"
+bin="$(cd "${bin}" && pwd)"
 cat >"${bin}/timeout" <<'FAKE'
 #!/bin/sh
 printf '%s\n' "$*" > "${TEST_TMPDIR}/timeout.argv"

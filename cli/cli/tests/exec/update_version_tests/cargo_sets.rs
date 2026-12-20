@@ -13,6 +13,10 @@ const CARGO_B: &str =
 const CARGO_MEMBER_C: &str = "[workspace]\nmembers = [\"c\"]\n";
 const CARGO_SET_MODULE: &str = "crate = use_extension(\"@rules_rs//rs:extensions.bzl\", \"crate\")\ncrate.from_cargo(name = \"crates\", cargo_lock = \"//rs/a:Cargo.lock\", cargo_toml = \"//rs/a:Cargo.toml\")\ncrate.from_cargo(name = \"tools\", cargo_lock = \"//rs/b:Cargo.lock\", cargo_toml = \"//rs/b:Cargo.toml\")\nuse_repo(crate, \"crates\", \"tools\")\n";
 
+fn widened_a() -> String {
+    CARGO_A.replace("serde = \"1\"", "serde = \"2.0.0\"")
+}
+
 fn seed_cargo_set(harness: &Harness) {
     harness.write_source("MODULE.bazel", CARGO_SET_MODULE);
     harness.write_source("rs/a/Cargo.toml", CARGO_A);
@@ -35,10 +39,7 @@ fn consumer_cargo_set_widens_its_manifest_only_and_repins_the_workspace() {
         out.contains("refreshed crates via `dx update crates`"),
         "{out}"
     );
-    assert_eq!(
-        read(&harness, "rs/a/Cargo.toml"),
-        CARGO_A.replace("\"1\"", "\"2.0.0\"")
-    );
+    assert_eq!(read(&harness, "rs/a/Cargo.toml"), widened_a());
     assert_eq!(read(&harness, "rs/b/Cargo.toml"), CARGO_B);
     let runs = harness.build_argv.borrow();
     assert_eq!(runs.len(), 1, "{runs:?}");
@@ -102,7 +103,10 @@ fn consumer_cargo_set_missing_requirement_is_added_to_the_first_manifest_and_rep
         out.contains("added crates:anyhow at 2.0.0 to rs/a/Cargo.toml"),
         "{out}"
     );
-    assert!(read(&harness, "rs/a/Cargo.toml").contains("anyhow = \"2.0.0\""));
+    assert_eq!(
+        read(&harness, "rs/a/Cargo.toml"),
+        CARGO_A.replace("[dependencies]\n", "[dependencies]\nanyhow = \"2.0.0\"\n")
+    );
     assert_unchanged(&harness, &[("rs/b/Cargo.toml", CARGO_B)]);
     assert_eq!(harness.build_argv.borrow().len(), 1);
 }
@@ -246,7 +250,7 @@ fn consumer_cargo_set_refresh_failure_keeps_the_widen_and_check_reports_drift() 
     assert!(harness.build_argv.borrow().is_empty());
     let (code_12, _, err_11) = harness.run(&["update", "crates:serde", "2.0.0", "--apply"]);
     assert_eq!(code_12, 1i32, "{err_11}");
-    assert!(read(&harness, "rs/a/Cargo.toml").contains("2.0.0"));
+    assert_eq!(read(&harness, "rs/a/Cargo.toml"), widened_a());
     assert_eq!(read(&harness, "rs/b/Cargo.toml"), CARGO_B);
 }
 
@@ -259,7 +263,7 @@ fn consumer_cargo_set_launch_failure_keeps_the_widen() {
     assert_eq!(code, 1i32, "{err}");
     assert!(err.contains("update_failed"), "{err}");
     assert!(err.contains("widen kept"), "{err}");
-    assert!(read(&harness, "rs/a/Cargo.toml").contains("2.0.0"));
+    assert_eq!(read(&harness, "rs/a/Cargo.toml"), widened_a());
     assert_eq!(read(&harness, "rs/b/Cargo.toml"), CARGO_B);
 }
 
@@ -281,7 +285,7 @@ fn consumer_cargo_set_signalled_refresh_keeps_the_widen() {
         event_codes(&json_events(&out)).contains(&"update_widened"),
         "{out}"
     );
-    assert!(read(&harness, "rs/a/Cargo.toml").contains("2.0.0"));
+    assert_eq!(read(&harness, "rs/a/Cargo.toml"), widened_a());
 }
 
 #[test]

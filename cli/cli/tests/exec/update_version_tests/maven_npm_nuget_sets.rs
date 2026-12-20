@@ -79,7 +79,10 @@ fn consumer_maven_set_refresh_failure_keeps_the_widen() {
     let (code, _, err) = harness.run(&["update", "maven:junit:junit", "4.13.3", "--apply"]);
     assert_eq!(code, 1i32, "{err}");
     assert!(err.contains("update_failed"), "{err}");
-    assert!(read(&harness, "MODULE.bazel").contains("junit:junit:4.13.3"));
+    assert_eq!(
+        read(&harness, "MODULE.bazel"),
+        MAVEN_MODULE.replace("junit:junit:4.13.2", "junit:junit:4.13.3")
+    );
     assert_eq!(read(&harness, "third_party/maven_install.json"), "{}\n");
 }
 
@@ -158,7 +161,10 @@ fn consumer_npm_set_refresh_failure_keeps_the_widen() {
     let (code, _, err) = harness.run(&["update", "web:left-pad", "1.3.0", "--apply"]);
     assert_eq!(code, 1i32, "{err}");
     assert!(err.contains("update_failed"), "{err}");
-    assert!(read(&harness, "web/package.json").contains("1.3.0"));
+    assert_eq!(
+        read(&harness, "web/package.json"),
+        NPM_PACKAGE.replace("\"left-pad\": \"1.0.0\"", "\"left-pad\": \"1.3.0\"")
+    );
     assert_eq!(read(&harness, "web/pnpm-lock.yaml"), NPM_LOCK);
 }
 

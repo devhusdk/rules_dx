@@ -177,7 +177,10 @@ fn configured_cargo_set_adds_to_its_own_manifest_and_repins() {
         out_3.contains("refreshed crates via `dx update crates`"),
         "{out_3}"
     );
-    assert!(read(&harness, "rs/a/Cargo.toml").contains("anyhow = \"1.0.0\""));
+    assert_eq!(
+        read(&harness, "rs/a/Cargo.toml"),
+        CARGO_A.replace("[dependencies]\n", "[dependencies]\nanyhow = \"1.0.0\"\n")
+    );
     assert_unchanged(
         &harness,
         &[
@@ -246,7 +249,10 @@ fn configured_nuget_set_adds_without_claiming_a_refresh() {
         "{out}"
     );
     assert!(!out.contains("refreshed"), "{out}");
-    assert!(read(&harness, "dotnet/paket.dependencies").contains("Serilog"));
+    assert_eq!(
+        read(&harness, "dotnet/paket.dependencies"),
+        format!("{PAKET_DEPS}nuget Serilog 3.0.0\n")
+    );
     assert_unchanged(&harness, &[("dotnet/paket.lock", "NUGET\n")]);
     assert!(harness.build_argv.borrow().is_empty());
 }
@@ -266,7 +272,10 @@ fn configured_npm_set_adds_to_its_own_package_json() {
     assert_unchanged(&harness, &[("web/package.json", PACKAGE_JSON)]);
     let (code_2, out_2, err_2) = harness.run(&["update", "web:left-pad", "1.3.0", "--apply"]);
     assert_eq!(code_2, 0i32, "{out_2}{err_2}");
-    assert!(read(&harness, "web/package.json").contains("\"left-pad\": \"1.3.0\""));
+    assert_eq!(
+        read(&harness, "web/package.json"),
+        "{\n  \"name\": \"app\",\n  \"version\": \"1.0.0\",\n  \"dependencies\": {\n    \"left-pad\": \"1.3.0\"\n  }\n}\n"
+    );
     assert_unchanged(
         &harness,
         &[

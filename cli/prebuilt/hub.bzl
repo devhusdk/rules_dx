@@ -118,6 +118,8 @@ def plan_hub(plan, version, pins, url_template, prebuilt):
     build = alias_build(SOURCE_LABEL) if plan.root else consumer_build(assets, go_assets)
     build = with_native_tools(build, native_tools, consumer = not plan.root)
     build = with_python_tools(build, python_tools)
+    if plan.root:
+        build = with_determinism_tests(build)
     return struct(
         downloads = [a for a in assets + go_assets + [a for tool in sorted(native_tools) for a in native_tools[tool]] if a.repo],
         jars = [jar for jar in jars if jar.repo],
@@ -318,6 +320,12 @@ def with_native_tools(build, native_tools, consumer = False):
         lines += ["", _platform_settings("native_", keys)]
     loads = [_NATIVE_BINARY_LOAD] if binaries and _NATIVE_BINARY_LOAD not in build else []
     return "\n".join(loads + [build.rstrip("\n")] + lines + [""])
+
+_DETERMINISM_LOAD = 'load("@rules_dx//cli/prebuilt:determinism.bzl", "prebuilt_determinism_tests")'
+
+def with_determinism_tests(build):
+    """Returns the hub BUILD text build plus determinism_tests, declared here because the hub may see every tool's source."""
+    return "\n".join([_DETERMINISM_LOAD, build.rstrip("\n"), "", 'prebuilt_determinism_tests(name = "determinism_tests")', ""])
 
 def downloads_bzl(native_tools):
     """Returns the hub downloads.bzl text: DOWNLOADED maps each native tool with a download to its @platforms keys."""

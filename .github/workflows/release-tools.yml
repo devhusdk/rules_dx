@@ -497,7 +497,6 @@ jobs:
             runner: macos-15
             target: "@haskell_hlint_hackage//:hlint-exe-hlint"
             lock: haskell/private/tools/hlint/cabal.lock.json
-            determinism: false
             license: true
           - tool: nixfmt
             host: macos-arm64
@@ -534,7 +533,6 @@ jobs:
           HOST: ${{ matrix.host }}
           TARGET: ${{ matrix.target }}
           LOCK: ${{ matrix.lock }}
-          DETERMINISM: ${{ matrix.determinism }}
           LICENSE: ${{ matrix.license }}
         run: |
           set -euo pipefail
@@ -570,10 +568,8 @@ jobs:
               codesign --verify "$out/$asset" 2>/dev/null || codesign --force -s - "$out/$asset"
               ;;
           esac
-          if test "$DETERMINISM" != false; then
-            bazel test ${flags[@]+"${flags[@]}"} //tools/testing:haskell_action_replay_test
-            bazel run //tools/testing:determinism_check -- relocated --bazel "$(command -v bazel)" --out "$RUNNER_TEMP/determinism" ${flags[@]+"${flags[@]}"} "$TARGET"
-          fi
+          bazel test ${flags[@]+"${flags[@]}"} //tools/testing:haskell_action_replay_test
+          bazel run //tools/testing:determinism_check -- relocated --bazel "$(command -v bazel)" --out "$RUNNER_TEMP/determinism" ${flags[@]+"${flags[@]}"} "$TARGET"
           "$out/$asset" --version
           if test "$LICENSE" = true; then
             package="$(jq -c --arg tool "$TOOL" '.packages[] | select(.name == $tool) | {version, archive: .archives[0]}' "$LOCK")"

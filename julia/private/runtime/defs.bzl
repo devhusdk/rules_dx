@@ -1,7 +1,6 @@
 """Rules over the resolved Julia toolchain for the source-built runtime."""
 
 load("@dx_prebuilt//:downloads.bzl", "DOWNLOADED")
-load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cc_toolchain", "use_cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//core:platform_key.bzl", "platform_constraints")
@@ -103,25 +102,11 @@ def _julia_shipped_libs_impl(ctx):
     missing = [name for name in ctx.attr.libraries if name not in found]
     if missing:
         fail("the Julia toolchain ships no {}".format(", ".join(missing)))
-    cc_toolchain = find_cc_toolchain(ctx)
-    feature_configuration = cc_common.configure_features(
-        ctx = ctx,
-        cc_toolchain = cc_toolchain,
-        requested_features = ctx.features,
-        unsupported_features = ctx.disabled_features,
-    )
-    libraries = [
-        cc_common.create_library_to_link(
-            actions = ctx.actions,
-            cc_toolchain = cc_toolchain,
-            dynamic_library = found[name],
-            feature_configuration = feature_configuration,
-        )
-        for name in ctx.attr.libraries
-    ]
+    libraries = [found[name] for name in ctx.attr.libraries]
     linker_input = cc_common.create_linker_input(
         owner = ctx.label,
-        libraries = depset(libraries),
+        user_link_flags = [f.path for f in libraries],
+        additional_inputs = depset(libraries),
     )
     return [CcInfo(linking_context = cc_common.create_linking_context(
         linker_inputs = depset([linker_input]),
@@ -129,13 +114,12 @@ def _julia_shipped_libs_impl(ctx):
 
 julia_shipped_libs = rule(
     implementation = _julia_shipped_libs_impl,
-    doc = "Links against shared libraries of the runtime's Julia toolchain, found by file name.",
+    doc = "Links against shared libraries of the runtime's Julia toolchain, found by file name, by path rather than as dynamic libraries, so the link adds no runpath into this build's output tree.",
     cfg = _runtime_version,
     attrs = {
         "libraries": attr.string_list(doc = "File names of the shared libraries.", mandatory = True),
     },
-    fragments = ["cpp"],
-    toolchains = use_cc_toolchain() + [_JULIA_TOOLCHAIN],
+    toolchains = [_JULIA_TOOLCHAIN],
 )
 
 def _julia_source_toolchain_impl(ctx):

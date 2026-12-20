@@ -120,7 +120,7 @@ def stub_build(host_name, target_name, llvm_backend):
         library_labels = repr([":" + name for name in libraries]),
         llvm = llvm_toolchain_attrs(llvm_backend),
         locale = host.locale,
-        ghc_flags = ghc_flag_attrs(cell.exe_suffix),
+        ghc_flags = ghc_flag_attrs(cell),
         static_runtime = cell.exe_suffix == ".exe",
         tools = repr(["bin/{}{}".format(tool, host.exe_suffix) for tool in GHC_TOOLS]),
         version = GHC_VERSION,
@@ -213,6 +213,8 @@ BUNDLED_FLAGS = ["C compiler flags", "C++ compiler flags", "C compiler link flag
 MINGW_ROOT = "$topdir/../mingw/"
 
 PE_LINK_FLAG = "-optl-Wl,--no-insert-timestamp"
+
+ELF_CABAL_LINK_FLAG = "-optl-Wl,--strip-debug"
 
 SETTINGS = {
     "C compiler command": NO_HOST_TOOL,
@@ -358,13 +360,20 @@ def llvm_toolchain_attrs(llvm_backend):
         return ""
     return "".join(["\n    {} = \"{}\",".format(name, tool) for name, tool in sorted(LLVM_TOOLS.items())])
 
-def ghc_flag_attrs(exe_suffix, ghcversion_file = ""):
-    """Returns the haskell_toolchain attributes that keep sandbox paths and the link time out of GHC outputs."""
+def ghc_flag_attrs(cell, ghcversion_file = ""):
+    """Returns the haskell_toolchain attributes that keep sandbox paths and the link time out of the GHC outputs of the target cell.
+
+    On ELF GHC links its link options, sandbox paths included, into a .debug-ghc-link-info section. Cabal strips
+    the section from what it installs only after the linker hashed it into the build id, so Cabal links drop
+    debug sections themselves.
+    """
     ghcopts = ["-ghcversion-file=" + ghcversion_file] if ghcversion_file else []
     cabalopts = []
-    if exe_suffix == ".exe":
+    if cell.exe_suffix == ".exe":
         ghcopts.append(PE_LINK_FLAG)
         cabalopts.append("--ghc-option=" + PE_LINK_FLAG)
+    if cell.ghc_libdir_triple.endswith("-linux"):
+        cabalopts.append("--ghc-option=" + ELF_CABAL_LINK_FLAG)
     attrs = ""
     if ghcopts:
         attrs += "\n    ghcopts = {},".format(repr(ghcopts))
@@ -685,7 +694,7 @@ def _ghc_repo_impl(rctx):
         libdir = LIBDIR,
         libraries = imports.build,
         llvm = llvm_toolchain_attrs(rctx.attr.llvm_backend),
-        ghc_flags = ghc_flag_attrs(cell.exe_suffix, _ghcversion_file(rctx, library_dir)),
+        ghc_flags = ghc_flag_attrs(cell, _ghcversion_file(rctx, library_dir)),
         locale = host.locale,
         mingw = " + [\":mingw\"]" if mingw_cc else "",
         musl = _MUSL_BUILD.format(

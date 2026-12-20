@@ -15,6 +15,9 @@ test --test_output=errors
 # Warn when a test runs far under or over its declared size.
 test --test_verbose_timeout_warnings
 
+# Download 32 files at once, not 8; resolving modules without a repository cache fetches hundreds of small registry files.
+common --http_max_parallel_downloads=32
+
 # Fail when MODULE.bazel asks for an older version of a dependency than the build resolves.
 common --check_direct_dependencies=error
 

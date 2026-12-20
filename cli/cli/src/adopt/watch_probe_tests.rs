@@ -260,6 +260,41 @@ impl Drop for Probe {
     }
 }
 
+#[derive(Debug, Eq, PartialEq)]
+enum Shown {
+    Changed,
+    Finished(u32),
+    Planned(u32),
+    Stopped,
+}
+
+fn shown(text: &str) -> Vec<Shown> {
+    text.lines()
+        .filter_map(|line| {
+            if line == "stopped" {
+                return Some(Shown::Stopped);
+            }
+            if line == "changed" || line.starts_with("changed ") {
+                return Some(Shown::Changed);
+            }
+            if let Some(rest) = line.strip_prefix("iteration ") {
+                return rest.split_once(": ")?.0.parse().ok().map(Shown::Finished);
+            }
+            let (_, round) = line.strip_prefix("watch:")?.rsplit_once(" iteration=")?;
+            round.parse().ok().map(Shown::Planned)
+        })
+        .collect()
+}
+
+fn lifecycle(stdout: &str) -> Vec<String> {
+    stdout
+        .lines()
+        .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+        .filter_map(|event| event["event"].as_str().map(str::to_owned))
+        .filter(|kind| kind == "command_started" || kind == "command_finished")
+        .collect()
+}
+
 fn assert_interrupted(status: ExitStatus) {
     assert!(
         status.code() == Some(130i32) || status.signal() == Some(SIGINT),
@@ -337,11 +372,17 @@ fn edits_during_a_slow_command_queue_exactly_one_more_iteration() {
     }
     let stdout = probe.stdout();
     assert_eq!(
-        stdout.matches("changed ").count(),
-        1,
+        shown(&stdout),
+        [
+            Shown::Planned(1),
+            Shown::Finished(1),
+            Shown::Changed,
+            Shown::Planned(2),
+            Shown::Finished(2),
+            Shown::Stopped
+        ],
         "the burst is one trigger: {stdout}"
     );
-    assert!(stdout.ends_with("stopped\n"), "{stdout}");
 }
 
 fn reruns_once_after(prefix: &str, step: impl Fn(&Path)) {
@@ -486,31 +527,41 @@ fn json_watch_keeps_every_stdout_line_an_event() {
         probe.count("end ") == 1 && probe.stderr().contains("watching (Ctrl-C")
     });
     fs::write(probe.workspace.join("src/main.rs"), "edit").expect("edit");
+    let two_runs = ["command_started", "command_finished"].repeat(2);
     probe.until("the second iteration", |probe| {
-        probe.stdout().matches("\"command_finished\"").count() == 2
+        lifecycle(&probe.stdout()) == two_runs
     });
     let status = probe.stop();
     assert_interrupted(status);
     let stdout = probe.stdout();
-    let events: Vec<serde_json::Value> = stdout
-        .lines()
-        .map(|line| serde_json::from_str(line).unwrap_or_else(|_| panic!("not JSON: {line}")))
-        .collect();
-    assert_eq!(
-        events
-            .iter()
-            .filter(|event| event["event"] == "command_started")
-            .count(),
-        2,
-        "{stdout}"
-    );
-    let stderr = probe.stderr();
-    for needle in ["iteration=1", "changed ", "iteration=2"] {
-        assert!(stderr.contains(needle), "{needle}: {stderr}");
+    for line in stdout.lines() {
+        assert!(
+            serde_json::from_str::<serde_json::Value>(line).is_ok(),
+            "not JSON: {line}"
+        );
     }
+    assert_eq!(lifecycle(&stdout), two_runs, "{stdout}");
+    let stderr = probe.stderr();
+    let progress = shown(&stderr);
+    let (before_stop, after) = progress.split_at(progress.len().min(4));
+    assert_eq!(
+        before_stop,
+        [
+            Shown::Planned(1),
+            Shown::Finished(1),
+            Shown::Changed,
+            Shown::Planned(2)
+        ],
+        "{stderr}"
+    );
+    let stopped = status.code() == Some(130i32);
     assert!(
-        status.code() != Some(130i32) || stderr.contains("stopped"),
-        "stopped: {stderr}"
+        match after {
+            [] | [Shown::Finished(2)] => !stopped,
+            [Shown::Stopped] | [Shown::Finished(2), Shown::Stopped] => true,
+            _ => false,
+        },
+        "the interrupt may land before the second verdict prints: {stderr}"
     );
 }
 
@@ -582,8 +633,19 @@ fn watch_run_stops_the_running_app_tree_before_each_relaunch() {
     }
     assert!(probe.child_alive(launches));
     let stdout = probe.stdout();
-    assert_eq!(stdout.matches("changed ").count(), 2, "{stdout}");
-    assert!(stdout.contains("iteration=3"), "{stdout}");
+    assert_eq!(
+        shown(&stdout),
+        [
+            Shown::Planned(1),
+            Shown::Finished(1),
+            Shown::Changed,
+            Shown::Planned(2),
+            Shown::Finished(2),
+            Shown::Changed,
+            Shown::Planned(3)
+        ],
+        "{stdout}"
+    );
     let status = probe.stop();
     assert!(
         status.code() == Some(130i32) || status.signal() == Some(SIGINT),

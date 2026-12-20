@@ -400,19 +400,23 @@ fn presentation_flags_change_neither_findings_nor_exit() {
         let mut words = vec!["lint", "//...", "--output=text"];
         words.extend_from_slice(extra);
         let (code, out, err) = located("x = 1\n", 0, 1).run(&words);
-        let finding: Vec<String> = format!("{out}{err}")
+        let warnings: Vec<(String, String)> = format!("{out}{err}")
             .lines()
-            .filter(|line| line.contains("warning: unused"))
-            .map(str::to_owned)
+            .filter_map(|line| line.split_once(": warning: "))
+            .map(|(location, message)| (location.to_owned(), message.to_owned()))
             .collect();
-        (code, finding)
+        (code, warnings)
     };
     let plain = render(&[]);
-    assert_eq!(plain.0, 1i32);
-    assert_eq!(plain.1.len(), 1, "{plain:?}");
-    assert!(
-        plain.1[0].starts_with("src/a.py:1:1: warning: unused"),
-        "{plain:?}"
+    assert_eq!(
+        plain,
+        (
+            1i32,
+            vec![(
+                "src/a.py:1:1".to_owned(),
+                "unused [lint-tool/rule]".to_owned()
+            )]
+        )
     );
     for extra in [&["--quiet"][..], &["--verbose"][..], &["--color=never"][..]] {
         assert_eq!(render(extra), plain, "{extra:?}");

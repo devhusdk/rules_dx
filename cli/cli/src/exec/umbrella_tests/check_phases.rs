@@ -153,15 +153,16 @@ fn check_clean_runs_every_phase_in_order() {
         ],
         "{out}"
     );
-    let analyses = work
+    let clean_reports: Vec<&str> = work
         .iter()
         .filter(|work| work.ends_with(" analysis"))
-        .count();
+        .map(|_| "no findings in 1 target(s)")
+        .collect();
     assert_eq!(
         err.lines()
             .filter(|line| !line.starts_with("dx: "))
             .collect::<Vec<_>>(),
-        vec!["no findings in 1 target(s)"; analyses],
+        clean_reports,
         "each analysis phase reports its result: {err}"
     );
     assert_eq!(

@@ -1,6 +1,7 @@
 #[cfg(test)]
 mod tests {
     use dx_testing::CommandExt as _;
+    use std::collections::BTreeMap;
     use std::env;
     use std::fs;
     use std::os::unix::fs::symlink;
@@ -126,16 +127,9 @@ mod tests {
         let out = collect(&run);
         dx_testing::assert_success(&out);
         let lcov = fs::read_to_string(run.coverage_dir.join("coverage.dat")).unwrap();
-        assert!(
-            lcov.contains("SF:cc/tests/fixtures/gcc_coverage/lib.c"),
-            "{lcov}"
-        );
-        let counts: Vec<u64> = lcov
-            .lines()
-            .filter_map(|text| text.strip_prefix("DA:")?.split_once(',')?.1.parse().ok())
-            .collect();
-        assert!(counts.iter().any(|&count| count > 0), "{lcov}");
-        assert!(counts.contains(&0), "{lcov}");
+        let hits = line_hits(&lcov, "cc/tests/fixtures/gcc_coverage/lib.c");
+        assert!(hits.values().any(|&count| count > 0), "{lcov}");
+        assert!(hits.values().any(|&count| count == 0), "{lcov}");
     }
 
     #[test]
@@ -144,35 +138,17 @@ mod tests {
         let out = collect(&run);
         dx_testing::assert_success(&out);
         let lcov = fs::read_to_string(run.coverage_dir.join("coverage.dat")).unwrap();
-        let record = lcov
-            .split("end_of_record")
-            .find(|record| record.contains("SF:cc/tests/fixtures/shared/greet.cc"))
-            .unwrap_or_else(|| panic!("{lcov}"));
-        let hit = record
-            .lines()
-            .filter_map(|text| {
-                text.strip_prefix("DA:")?
-                    .split_once(',')?
-                    .1
-                    .parse::<u64>()
-                    .ok()
-            })
-            .any(|count| count > 0);
-        assert!(hit, "{record}");
+        let hits = line_hits(&lcov, "cc/tests/fixtures/shared/greet.cc");
+        assert!(hits.values().any(|&count| count > 0), "{lcov}");
     }
 
-    fn line_counts(lcov: &str, source: &str) -> Vec<(u64, u64)> {
-        let record = lcov
-            .split("end_of_record")
-            .find(|candidate| candidate.contains(&format!("SF:{source}")))
-            .unwrap_or_else(|| panic!("{lcov}"));
-        record
-            .lines()
-            .filter_map(|text| {
-                let (line, count) = text.strip_prefix("DA:")?.split_once(',')?;
-                Some((line.parse().ok()?, count.parse().ok()?))
-            })
-            .collect()
+    fn line_hits(lcov: &str, source: &str) -> BTreeMap<u32, u64> {
+        let mut files =
+            dx_lcov::parse_lcov(lcov).unwrap_or_else(|error| panic!("{error}:\n{lcov}"));
+        files
+            .remove(source)
+            .unwrap_or_else(|| panic!("no record for {source}:\n{lcov}"))
+            .lines
     }
 
     #[test]
@@ -180,17 +156,17 @@ mod tests {
         let source = "cc/tests/fixtures/gcc_coverage/lib.c";
         let merge_scratch = dx_test_scratch::tempdir("merged");
         let merge_dir = merge_scratch.path();
-        let mut single = Vec::new();
+        let mut single = BTreeMap::new();
         for name in ["first", "second"] {
             let run = setup(name);
             let out = collect(&run);
             dx_testing::assert_success(&out);
             let lcov = fs::read_to_string(run.coverage_dir.join("coverage.dat")).unwrap();
             fs::write(merge_dir.join(format!("{name}.dat")), &lcov).unwrap();
-            single = line_counts(&lcov, source);
+            single = line_hits(&lcov, source);
         }
-        assert!(single.iter().any(|&(_, count)| count > 0));
-        assert!(single.iter().any(|&(_, count)| count == 0));
+        assert!(single.values().any(|&count| count > 0));
+        assert!(single.values().any(|&count| count == 0));
         let output = merge_dir.join("merged.out");
         let status = Command::new(absolute(&env::var("LCOV_MERGER_TOOL").unwrap()))
             .arg(format!("--coverage_dir={}", merge_dir.display()))
@@ -198,10 +174,10 @@ mod tests {
             .run_status()
             .unwrap();
         assert!(status.success());
-        let merged = line_counts(&fs::read_to_string(&output).unwrap(), source);
-        let doubled: Vec<(u64, u64)> = single
+        let merged = line_hits(&fs::read_to_string(&output).unwrap(), source);
+        let doubled: BTreeMap<u32, u64> = single
             .iter()
-            .map(|&(line, count)| (line, count * 2))
+            .map(|(&line, &count)| (line, count * 2))
             .collect();
         assert_eq!(merged, doubled);
     }

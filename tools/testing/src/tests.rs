@@ -679,3 +679,26 @@ fn a_seed_replays_the_same_picks_within_bounds() {
     assert_eq!(rng.pick::<u8>(&[]), None);
     assert_eq!(rng.pick(&["only"]), Some(&"only"));
 }
+
+#[test]
+fn js_module_declarations_read_top_level_exports_and_imports() {
+    let module = "import * as wasm from \"./a_bg.wasm\";\n\
+                  import { snippet } from './snippets/s/inline0.js';\n\
+                  export * from \"./a_bg.js\";\n\
+                  // export function commented() {}\n\
+                  export function greet(name) {\n\
+                  \x20   const text = \"import x from 'nope'\";\n\
+                  }\n\
+                  export function add(left, right) {}\n\
+                  export { initSync };\n";
+    assert_eq!(
+        (
+            crate::js::exported_functions(module),
+            crate::js::import_specifiers(module)
+        ),
+        (
+            vec!["greet", "add"],
+            vec!["./a_bg.wasm", "./snippets/s/inline0.js", "./a_bg.js"]
+        )
+    );
+}

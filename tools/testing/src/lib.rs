@@ -17,6 +17,7 @@ mod tests;
 pub mod cli;
 pub mod exit_codes;
 pub mod http;
+pub mod js;
 pub mod package;
 
 pub use checks::{

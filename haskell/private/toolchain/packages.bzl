@@ -7,7 +7,7 @@ _TRANSITION = str(Label("//haskell/private/toolchain:transition.bzl"))
 
 _TOOLCHAINS = "@dx_haskell_toolchains//lib"
 
-_PARALLEL_DETERMINISTIC_MODULES = ["--ghc-option=-j4", "--ghc-option=-fobject-determinism"]
+_DETERMINISTIC_MODULES = ["--ghc-option=-fobject-determinism"]
 
 def cabal_url(package):
     """Returns the URL of the pinned .cabal revision of a lock package."""
@@ -153,7 +153,7 @@ def _target(kind, name, attrs, deps, tools):
         "deps = " + render_deps(deps),
         "target_compatible_with = haskell_compatible_with()",
         "ghc_mingw = ghc_mingw_on_windows()",
-        "cabalopts = " + repr(_PARALLEL_DETERMINISTIC_MODULES),
+        "cabalopts = " + repr(_DETERMINISTIC_MODULES),
         "verbose = False",
     ]
     return "{}(\n    name = \"{}\",\n{}\n)\n".format(kind, name, "".join(["    {},\n".format(attr) for attr in attrs]).rstrip("\n"))

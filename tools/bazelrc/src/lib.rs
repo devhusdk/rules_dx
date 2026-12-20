@@ -264,7 +264,7 @@ const TELEMETRY_FLAGS: [Flag; 1] = [(
     "Opt out of aspect_tools_telemetry usage reports.",
 )];
 
-const RESOURCE_FLAGS: [Flag; 28] = [
+const RESOURCE_FLAGS: [Flag; 30] = [
     (
         "startup --host_jvm_args=-XX:MaxHeapFreeRatio=30",
         "Let the Bazel server return unused heap to the system sooner.",
@@ -272,6 +272,14 @@ const RESOURCE_FLAGS: [Flag; 28] = [
     (
         "startup --host_jvm_args=-XX:MinHeapFreeRatio=10",
         "Keep little spare heap after a garbage collection.",
+    ),
+    (
+        "startup --host_jvm_args=-XX:+UnlockExperimentalVMOptions",
+        "Accept the experimental JVM option below for the Bazel server.",
+    ),
+    (
+        "startup --host_jvm_args=-XX:G1ExpandByPercentOfAvailable=5",
+        "Grow the Bazel server heap in steps of 5% of the room left below its cap, not 20%.",
     ),
     (
         "startup --host_jvm_args=-XX:TrimNativeHeapInterval=10000",

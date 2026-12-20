@@ -1,7 +1,7 @@
 use super::{plan, running, stage, step, temp};
 use crate::engine::execute;
 use crate::host::{Host, Piped};
-use crate::schema::{Capture, FILES};
+use crate::schema::{Capture, FILES, SCRATCH};
 use crate::spawn::Output;
 use core::cell::RefCell;
 use core::time::Duration;
@@ -9,6 +9,7 @@ use dx_testing::fake_tool;
 use std::ffi::OsString;
 use std::fs;
 use std::io::{self, Cursor, Read as _, Write as _};
+use std::path::MAIN_SEPARATOR;
 use std::process::{Command, Stdio};
 
 fn args(items: &[&str]) -> Vec<OsString> {
@@ -112,11 +113,14 @@ fn the_host_runs_what_it_answers_and_the_rest_is_spawned() {
             )
         })
         .collect();
+    let sep = MAIN_SEPARATOR;
+    let file = format!("{SCRATCH}{sep}a.toml");
+    let finding = format!("{file}: lower\n");
     assert_eq!(
         runs,
         [
-            (Some(7i32), &b"${scratch}/a.toml"[..], false),
-            (Some(1i32), &b"${scratch}/a.toml: lower\n"[..], true),
+            (Some(7i32), file.as_bytes(), false),
+            (Some(1i32), finding.as_bytes(), true),
         ]
     );
     assert_eq!(host.calls.borrow().len(), 2usize);

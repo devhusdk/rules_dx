@@ -148,7 +148,6 @@ _LLVM_PATCHES = [
     "//patches/llvm:stage0_linkmode.patch",
     "//patches/llvm:runtime_consumer_reset.patch",
     "//patches/llvm:mingw_sanitizer_ms_extensions.patch",
-    "//patches/llvm:runtime_lcov_reset.patch",
     "//patches/llvm:coverage_instrumentation_filter.patch",
     "//patches/llvm:version_tags.patch",
     "//patches/llvm:runtime_consumer_os_reset.patch",

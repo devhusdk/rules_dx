@@ -84,7 +84,6 @@ SHIPPED = json.decode("""[
       "llvm/stage0_linkmode.patch",
       "llvm/runtime_consumer_reset.patch",
       "llvm/mingw_sanitizer_ms_extensions.patch",
-      "llvm/runtime_lcov_reset.patch",
       "llvm/coverage_instrumentation_filter.patch",
       "llvm/version_tags.patch",
       "llvm/runtime_consumer_os_reset.patch",

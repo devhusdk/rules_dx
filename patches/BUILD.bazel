@@ -10,6 +10,8 @@ load(":users.bzl", "USER_MODULES", "user_patches_data", "user_patches_rs")
 
 _USER_PATCHES = ["//patches/{}:patches".format(package) for package in sorted(USER_MODULES.values())]
 
+_PATCH_DIRS = subpackages(include = ["*"])
+
 exports_files([
     "README.md",
     "users.bzl",
@@ -45,13 +47,10 @@ python_test(
         "users.py",
         "users_test.py",
     ],
-    data = [
-        "//:BUILD.bazel",
-        "//:MODULE.bazel",
-    ] + _USER_PATCHES,
+    data = ["//:MODULE.bazel"] + _USER_PATCHES,
     dep_group = "dx-python-tools-test",
     env = {
-        "ROOT_BUILD": "$(rootpath //:BUILD.bazel)",
+        "PATCH_DIRS": " ".join(_PATCH_DIRS),
         "ROOT_MODULE": "$(rootpath //:MODULE.bazel)",
         "USER_PATCHES": " ".join(["$(rootpaths {})".format(label) for label in _USER_PATCHES]),
     },
@@ -160,7 +159,7 @@ user_patches_rs(name = "user_patches_rs")
 
 filegroup(
     name = "module_srcs",
-    srcs = module_srcs_glob(),
+    srcs = module_srcs_glob() + ["//patches/{}:module_srcs".format(name) for name in _PATCH_DIRS],
     visibility = ["//:__subpackages__"],
 )
 

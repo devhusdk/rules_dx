@@ -179,8 +179,11 @@ mod tests {
         );
         assert_eq!(code, 0i32);
         assert!(out.contains("MODULE.bazel"), "{out}");
-        assert_eq!(err.lines().count(), 1, "{err}");
-        assert!(err.contains("next: run `dx sync`"), "{err}");
+        assert_eq!(
+            err.lines().collect::<Vec<_>>(),
+            ["dx: next: run `dx sync` to fill .dx/local, then `direnv allow`"],
+            "{err}"
+        );
 
         let scratch_2 = dx_test_scratch::tempdir("dx-adopt-run-refused-");
         let (code_2, out_2, err_2) = run(&invocation(&["init", "../escape"]), scratch_2.path());

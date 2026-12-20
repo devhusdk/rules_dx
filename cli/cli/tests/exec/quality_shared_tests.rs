@@ -142,7 +142,13 @@ fn differing_original_digests_conflict_in_check_mode() {
         err.contains("Conflict: src/a.py (conflicting_digests"),
         "{err}"
     );
-    assert!(err.contains("next: resolve the Conflict files"), "{err}");
+    assert_eq!(
+        next_steps(&err),
+        [
+            "resolve the Conflict files listed above by hand or fix one producer, then run the command again."
+        ],
+        "{err}"
+    );
 }
 
 #[test]

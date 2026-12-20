@@ -127,9 +127,9 @@ fn go_deps_files_follow_the_rules_dx_go_extension() {
 }
 
 #[test]
-fn ruby_locks_follow_the_rules_dx_ruby_extension() {
+fn ruby_locks_follow_the_rules_dx_and_own_ruby_extensions() {
     let file = parse(
-        "ruby = use_extension(\"@rules_dx//ruby:extensions.bzl\", \"ruby\")\nruby.toolchain(name = \"ruby\")\nruby.lock(name = \"gems\", lock = \"//g:ruby.lock.json\")\nruby.lock(name = \"tools\", lock = \"//t:ruby.lock.json\")\n",
+        "ruby = use_extension(\"@rules_dx//ruby:extensions.bzl\", \"ruby\")\nruby.toolchain(name = \"ruby\")\nruby.lock(name = \"gems\", lock = \"//g:ruby.lock.json\")\nruby.lock(name = \"tools\", lock = \"//t:ruby.lock.json\")\nown = use_extension(\"//ruby:extensions.bzl\", \"ruby\")\nown.lock(name = \"own\", lock = \"//o:ruby.lock.json\")\nother = use_extension(\"//x:extensions.bzl\", \"ruby\")\nother.lock(name = \"no\", lock = \"//no:ruby.lock.json\")\n",
     );
     let names: Vec<_> = file
         .ruby_locks()
@@ -141,7 +141,8 @@ fn ruby_locks_follow_the_rules_dx_ruby_extension() {
         names,
         [
             ("gems", "//g:ruby.lock.json"),
-            ("tools", "//t:ruby.lock.json")
+            ("tools", "//t:ruby.lock.json"),
+            ("own", "//o:ruby.lock.json")
         ]
     );
 }

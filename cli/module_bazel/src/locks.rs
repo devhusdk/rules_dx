@@ -271,7 +271,7 @@ impl ModuleFile {
     #[inline]
     pub fn ruby_locks(&self) -> Result<Vec<RubyLock<'_>>, ModuleError> {
         const TAG: &str = "ruby.lock";
-        self.tags(RUBY_MODULE, "ruby:extensions.bzl", "ruby", "lock")
+        self.dx_tags("ruby", "ruby", "lock")
             .map(|call| {
                 Ok(RubyLock {
                     line: call.line,

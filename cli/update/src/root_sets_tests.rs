@@ -10,6 +10,7 @@ const REQUIRED_NAMES: &[&str] = &[
     "nuget",
     "dx_quality_pypi-python",
     "dx_perl_cpan",
+    "gems",
     "swiftpkg",
 ];
 

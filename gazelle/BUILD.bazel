@@ -11,7 +11,10 @@ write_file(
     name = "subpackages",
     out = "subpackages.txt",
     content = subpackages(include = ["**"]),
-    visibility = ["//tools/ci:__pkg__"],
+    visibility = [
+        "//gazelle/dispatch:__pkg__",
+        "//tools/ci:__pkg__",
+    ],
 )
 
 real_source_target(

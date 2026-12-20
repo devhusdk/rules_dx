@@ -59,7 +59,7 @@ func pathKind(c *config.Config, rel string) (exists, dir bool) {
 			if !found {
 				return false, false
 			}
-			if entries[i].Type()&fs.ModeSymlink == 0 {
+			if entries[i].Type()&(fs.ModeSymlink|fs.ModeIrregular) == 0 {
 				return true, entries[i].IsDir()
 			}
 		}

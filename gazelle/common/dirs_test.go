@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"github.com/bazelbuild/bazel-gazelle/config"
+
+	"github.com/devhusdk/rules_dx/gazelle/common/linktest"
 )
 
 func dirFixture(t *testing.T) string {
@@ -24,9 +26,7 @@ func dirFixture(t *testing.T) string {
 		}
 	}
 	for link, target := range map[string]string{"pkg/to_file": "a.txt", "pkg/to_dir": "deep", "pkg/broken": "missing", "linked": "pkg"} {
-		if err := os.Symlink(target, filepath.Join(root, filepath.FromSlash(link))); err != nil {
-			t.Fatal(err)
-		}
+		linktest.Link(t, target, filepath.Join(root, filepath.FromSlash(link)))
 	}
 	return root
 }

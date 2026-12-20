@@ -34,11 +34,12 @@ go_test(
         ":all_languages_test_go",
     ],
     data = [
-        "lang.go",
         ":module_srcs",
+        "//gazelle:subpackages",
         "//gazelle/common:module_srcs",
     ] + ["//gazelle/%s:module_srcs" % name for name in GAZELLE_LANGUAGES],
     embed = [":dispatch"],
+    env = {"GAZELLE_SUBPACKAGES": "$(rlocationpath //gazelle:subpackages)"},
     deps = ["//gazelle/%s" % name for name in GAZELLE_LANGUAGES] + [
         "//gazelle/common",
         "@gazelle//config",
@@ -47,6 +48,7 @@ go_test(
         "@gazelle//resolve",
         "@gazelle//rule",
         "@gazelle//v2/label",
+        "@rules_go//go/runfiles",
     ],
 )
 

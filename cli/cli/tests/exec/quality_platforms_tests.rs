@@ -120,7 +120,8 @@ fn lint_for_hosts(name: &str, tool: &str, path: &str, message: &str) -> (Harness
         "--platforms=windows_x86_64,linux_arm64",
         "--output=json",
     ]);
-    (harness, code, format!("{out}{err}"))
+    assert_eq!(err, "", "{out}");
+    (harness, code, out)
 }
 
 #[test]
@@ -143,12 +144,13 @@ fn lint_platforms_builds_once_per_host_and_reports_each_language_once() {
                 "{lang}: {options:?}"
             );
         }
-        let reported: Vec<&str> = text
-            .lines()
-            .filter(|line| line.contains("\"event\":\"diagnostic\"") && line.contains(message))
+        let events = json_events(&text);
+        let reported: Vec<&Value> = events_of_kind(&events, "diagnostic")
+            .into_iter()
+            .filter(|event| event["message"] == message)
             .collect();
         assert_eq!(reported.len(), 1, "{lang}: {text}");
-        assert!(reported[0].contains(tool), "{lang}: {text}");
+        assert_eq!(reported[0]["tool"], tool, "{lang}: {text}");
     }
 }
 

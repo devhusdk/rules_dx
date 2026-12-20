@@ -1,6 +1,7 @@
 use super::test_reports_shared_tests::{MINIMAL_LCOV, MINIMAL_TEST_XML, missing_uri, owning_a};
 use super::test_support::{
-    Harness, coverage_minimums, test_result_identity_line, test_result_line, write_bep_artifact,
+    Harness, coverage_minimums, event_codes, finished_event, json_events,
+    test_result_identity_line, test_result_line, write_bep_artifact,
 };
 use std::fs;
 
@@ -260,9 +261,11 @@ fn coverage_incomplete_json_agrees_with_exit_status() {
     coverage_minimums(&harness_72, "min = 100");
     let (code, out, _) = harness_72.run(&["coverage", "--output=json"]);
     assert_eq!(code, 1i32, "{out}");
-    assert!(out.contains("incomplete_results"), "{out}");
-    assert!(out.contains("\"results_complete\":false"), "{out}");
-    assert!(!out.contains("coverage_below_minimum"), "{out}");
+    let events = json_events(&out);
+    let codes = event_codes(&events);
+    assert!(codes.contains(&"incomplete_results"), "{out}");
+    assert!(!codes.contains(&"coverage_below_minimum"), "{out}");
+    assert_eq!(finished_event(&events)["results_complete"], false, "{out}");
 }
 
 #[test]

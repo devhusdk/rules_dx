@@ -1,7 +1,8 @@
 use super::test_reports_shared_tests::MINIMAL_TEST_XML;
 use super::test_support::{
-    Harness, TestResultArgs, event, events_of_kind, json_events, test_result_full_line,
-    test_result_identity_line, test_result_line, test_summary_line, write_bep_artifact,
+    Harness, TestResultArgs, event, event_codes, events_of_kind, finished_event, json_events,
+    test_result_full_line, test_result_identity_line, test_result_line, test_summary_line,
+    write_bep_artifact,
 };
 use dx_plan::args;
 use dx_plan::args::ArgsError;
@@ -81,8 +82,12 @@ fn incomplete_json_reports_incomplete_event() {
     };
     let (code, out, _) = harness.run(&["test", "--output=json"]);
     assert_eq!(code, 1i32, "{out}");
-    assert!(out.contains("incomplete_results"), "{out}");
-    assert!(out.contains("command_finished"), "{out}");
+    let events = json_events(&out);
+    assert!(
+        event_codes(&events).contains(&"incomplete_results"),
+        "{out}"
+    );
+    assert_eq!(finished_event(&events)["exit_code"], 1i32, "{out}");
 }
 
 #[test]
@@ -116,7 +121,10 @@ fn coverage_render_failure_json_reports_error_event() {
     };
     let (code, out, _) = harness_62.run(&["coverage", "--output=json", "--report=lcov=out.lcov"]);
     assert_eq!(code, 1i32, "{out}");
-    assert!(out.contains("report_failed"), "{out}");
+    assert!(
+        event_codes(&json_events(&out)).contains(&"report_failed"),
+        "{out}"
+    );
 }
 
 #[test]
@@ -136,7 +144,10 @@ fn report_write_failure_json_reports_error_event() {
         "--report=junit=missing-dir/out.xml",
     ]);
     assert_eq!(code, 1i32, "{out}");
-    assert!(out.contains("report_failed"), "{out}");
+    assert!(
+        event_codes(&json_events(&out)).contains(&"report_failed"),
+        "{out}"
+    );
 }
 
 #[test]
@@ -247,7 +258,10 @@ fn bytestream_outputs_resolve_through_configuration_mnemonic() {
     };
     let (code, out_6, err) = harness_58.run(&["test", "--output=json", "--report=junit=out.xml"]);
     assert_eq!(code, 0i32, "{out_6}{err}");
-    assert!(!out_6.contains("incomplete_results"), "{out_6}");
+    assert!(
+        !event_codes(&json_events(&out_6)).contains(&"incomplete_results"),
+        "{out_6}"
+    );
     let document = fs::read(harness_58.workspace.join("out.xml")).expect("junit");
     let text = String::from_utf8(document).expect("utf8");
     assert!(text.contains("tests=\"1\""), "{text}");

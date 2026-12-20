@@ -1,6 +1,7 @@
 use super::harness::assert_unchanged;
 use super::harness::read;
 use crate::test_support::Harness;
+use crate::test_support::event_codes;
 use crate::test_support::event_kinds;
 use crate::test_support::events_of_kind;
 use crate::test_support::json_events;
@@ -276,7 +277,10 @@ fn consumer_cargo_set_signalled_refresh_keeps_the_widen() {
     ]);
     assert_eq!(code, 1i32, "{out}{err}");
     assert!(err.contains("signal"), "{err}");
-    assert!(out.contains("update_widened"), "{out}");
+    assert!(
+        event_codes(&json_events(&out)).contains(&"update_widened"),
+        "{out}"
+    );
     assert!(read(&harness, "rs/a/Cargo.toml").contains("2.0.0"));
 }
 

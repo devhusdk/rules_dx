@@ -9,7 +9,6 @@ use crate::registries::{
     ecosystems_languages_json, families_languages_json, langs_bzl, lock_registry_bzl,
     lock_registry_entries, lock_registry_json,
 };
-use crate::toolchains::toolchains_build;
 use crate::{parse, render};
 use alloc::collections::{BTreeMap, BTreeSet};
 use serde_json::{Map, Value};
@@ -457,100 +456,6 @@ fn load_lines_sort_by_package_then_file() {
     );
 }
 
-fn row_at(text: &str, name: &str) -> Option<usize> {
-    text.find(&format!("_{name}\",\n"))
-}
-
-#[test]
-fn toolchains_build_loads_platform_constraints_and_puts_most_constrained_first() {
-    let manifest = serde_json::json!({"toolchains": {
-        "type": "@rules_dx//x:toolchain_type",
-        "platforms": ["linux_arm64", "web_wasm32"],
-        "target": "@hub//:{cpu}_{gnu}"
-    }});
-    let mut table = sample_platforms();
-    table["os"]["web"] = serde_json::json!(["@platforms//os:none", "@x//:extra"]);
-    let text = toolchains_build("x", &manifest, &table).unwrap();
-    assert!(text.starts_with(
-        "load(\"//core:platform_key.bzl\", \"platform_constraints\")\n\n# gazelle:ignore\n"
-    ));
-    assert!(row_at(&text, "exec_web_wasm32") < row_at(&text, "exec_linux_arm64"));
-    assert!(text.contains("toolchain = \"@hub//:arm64_gnu\""));
-    assert!(text.contains("    exec_compatible_with = platform_constraints(\"linux_arm64\"),\n"));
-    assert!(!text.contains("@platforms//cpu:aarch64"));
-    let boot_manifest = serde_json::json!({"toolchains": {
-        "type": "@l//:a",
-        "platforms": ["linux_arm64", "web_wasm32"],
-        "target": "@h//:{triple}",
-        "extra": [{"name": "boot", "type": "@l//:b", "target": "@b//:{triple}"}]
-    }});
-    let boot_text = toolchains_build("x", &boot_manifest, &sample_platforms()).unwrap();
-    assert!(boot_text.contains("toolchain = \"@h//:aarch64-mac\""));
-    assert!(boot_text.contains("toolchain = \"@h//:arm64-gnu\""));
-    assert!(row_at(&boot_text, "exec_boot_linux_arm64").is_some());
-    assert!(boot_text.contains("toolchain = \"@b//:aarch64-mac\""));
-    assert!(boot_text.contains("toolchain_type = \"@l//:b\""));
-    let side_manifest = serde_json::json!({"toolchains": {
-        "type": "@l//:a",
-        "platforms": ["linux_arm64"],
-        "target": "@h_{platform}//:toolchain",
-        "side": "both"
-    }});
-    let side_text = toolchains_build("x", &side_manifest, &sample_platforms()).unwrap();
-    assert!(side_text.contains("toolchain = \"@h_linux_arm64//:toolchain\""));
-    assert!(
-        side_text.contains("    exec_compatible_with = platform_constraints(\"linux_arm64\"),")
-    );
-    assert!(
-        side_text.contains("    target_compatible_with = platform_constraints(\"linux_arm64\"),")
-    );
-    let run_manifest = serde_json::json!({"toolchains": {
-        "type": "@l//:a",
-        "platforms": ["linux_arm64"],
-        "target": "@h_{platform}//:toolchain",
-        "side": "target",
-        "extra": [{"name": "run", "type": "@l//:b", "target": "@h_{platform}//:toolchain", "side": "exec"}]
-    }});
-    let run_text = toolchains_build("x", &run_manifest, &sample_platforms()).unwrap();
-    assert!(row_at(&run_text, "target_linux_arm64").is_some());
-    assert!(row_at(&run_text, "exec_run_linux_arm64").is_some());
-    assert!(!run_text.contains("target_compatible_with = platform_constraints(\"linux_arm64\"),\n    toolchain = \"@h_linux_arm64//:toolchain\",\n    toolchain_type = \"@l//:b\""));
-    let settings_manifest = serde_json::json!({"toolchains": {
-        "type": "@l//:a",
-        "target": "@l//:one",
-        "target_settings": ["@l//:on"]
-    }});
-    let settings_text = toolchains_build("x", &settings_manifest, &sample_platforms()).unwrap();
-    assert!(row_at(&settings_text, "x").is_some());
-    assert!(!settings_text.contains("_compatible_with"));
-    assert!(settings_text.contains("    target_settings = [\n        \"@l//:on\",\n    ],\n"));
-    let mut libc_table = sample_platforms();
-    libc_table["platforms"]["linux_arm64"]["libc"] =
-        serde_json::json!({"musl": {"rust": "r", "c": "c", "constraints": ["@l//:musl"]}});
-    let libc_manifest = serde_json::json!({"toolchains": {
-        "type": "@l//:a",
-        "platforms": ["linux_arm64"],
-        "target": "@h_{platform}//:t",
-        "side": "both",
-        "target_settings": ["@l//:on"],
-        "libc": ["musl"],
-        "extra": [
-            {"name": "cc", "type": "@l//:c", "target": "@h_{platform}//:cc", "platforms": ["linux_arm64"], "target_settings": ["@l//:on", "@l//:cc"]},
-            {"name": "plain", "type": "@l//:p", "target": "@h_{platform}//:p"}
-        ]
-    }});
-    let libc_text = toolchains_build("x", &libc_manifest, &libc_table).unwrap();
-    assert!(row_at(&libc_text, "linux_arm64_musl") < row_at(&libc_text, "both_linux_arm64"));
-    assert!(libc_text.contains("toolchain = \"@h_linux_arm64_musl//:t\""));
-    assert!(libc_text.contains(" + [\"@l//:musl\"],\n    target_settings"));
-    assert!(libc_text.contains("_exec_cc_linux_arm64\",\n    exec_compatible_with"));
-    assert!(libc_text.contains("        \"@l//:cc\",\n"));
-    assert_eq!(libc_text.matches("        \"@l//:on\",\n").count(), 4);
-    let missing =
-        serde_json::json!({"toolchains": {"type": "t", "platforms": ["beos"], "target": "t"}});
-    let _unused = toolchains_build("x", &missing, &table).unwrap_err();
-}
-
 #[test]
 fn parse_loads_rejects_other_statements() {
     let error = parse_loads("x = 1\n").unwrap_err();
@@ -595,7 +500,7 @@ fn parse_rejects_unknown_kinds() {
     assert_eq!(named.get("langs.bzl"), Some(&PathBuf::from("out")));
     assert_eq!(inputs, vec![PathBuf::from("a/lang.json")]);
 }
-fn sample_platforms() -> Value {
+pub(super) fn sample_platforms() -> Value {
     serde_json::json!({
         "os": {"linux": ["@platforms//os:linux"], "web": ["@platforms//os:none", "@platforms//cpu:wasm32"]},
         "cpu": {"arm64": "@platforms//cpu:aarch64", "wasm32": "@platforms//cpu:wasm32"},
@@ -604,6 +509,17 @@ fn sample_platforms() -> Value {
             "web_wasm32": {"os": "web", "cpu": "wasm32", "owner": "core", "host": false, "supported": false, "rust": "wasm32-unknown-unknown", "c": "wasm32-unknown-unknown", "names": {"gnu": "mac", "triple": "aarch64-mac"}}
         }
     })
+}
+
+pub(super) fn two_platforms() -> Value {
+    let mut table = sample_platforms();
+    table["cpu"]["x86_64"] = serde_json::json!("@platforms//cpu:x86_64");
+    let mut second = table["platforms"]["linux_arm64"].clone();
+    second["cpu"] = serde_json::json!("x86_64");
+    table["platforms"]["linux_x86_64"] = second;
+    table["platforms"]["linux_arm64"]["libc"] =
+        serde_json::json!({"musl": {"rust": "r", "c": "c", "constraints": ["@l//:musl"]}});
+    table
 }
 
 #[test]
@@ -659,7 +575,15 @@ fn platform_outputs_render_from_the_table_parsed_once_by_run() {
     let named = BTreeMap::new();
     let table = sample_platforms();
     assert_eq!(
-        render("platforms.rs", &sample(), &Map::new(), &no_core(), &named, Some(&table)).unwrap(),
+        render(
+            "platforms.rs",
+            &sample(),
+            &Map::new(),
+            &no_core(),
+            &named,
+            Some(&table)
+        )
+        .unwrap(),
         platforms_rs(&table).unwrap()
     );
     assert_eq!(
@@ -675,11 +599,27 @@ fn platform_outputs_render_from_the_table_parsed_once_by_run() {
         platform_keys_bzl(&table).unwrap()
     );
     assert_eq!(
-        render("platforms.bzl", &sample(), &Map::new(), &no_core(), &named, None).unwrap_err(),
+        render(
+            "platforms.bzl",
+            &sample(),
+            &Map::new(),
+            &no_core(),
+            &named,
+            None
+        )
+        .unwrap_err(),
         "platforms outputs need platforms_json=<platforms.json>"
     );
     assert_eq!(
-        render("toolchains/py", &sample(), &Map::new(), &no_core(), &named, None).unwrap_err(),
+        render(
+            "toolchains/py",
+            &sample(),
+            &Map::new(),
+            &no_core(),
+            &named,
+            None
+        )
+        .unwrap_err(),
         "toolchains outputs need platforms_json=<platforms.json>"
     );
 }
@@ -718,222 +658,4 @@ fn platform_table_checks_names_and_emulators() {
     names_table["platforms"]["linux_arm64"]["names"]["gnu"] = serde_json::json!(3i32);
     let names_error = platform_table(&names_table).err().unwrap();
     assert_eq!(names_error, "linux_arm64 names gnu is not a string");
-    let manifest = serde_json::json!({"toolchains": {
-        "type": "@l//:a",
-        "platforms": ["linux_arm64"],
-        "target": "@h//:{missing}"
-    }});
-    let missing_error = toolchains_build("x", &manifest, &sample_platforms())
-        .err()
-        .unwrap();
-    assert!(missing_error.contains("{missing}"), "{missing_error}");
-}
-
-fn two_platforms() -> Value {
-    let mut table = sample_platforms();
-    table["cpu"]["x86_64"] = serde_json::json!("@platforms//cpu:x86_64");
-    let mut second = table["platforms"]["linux_arm64"].clone();
-    second["cpu"] = serde_json::json!("x86_64");
-    table["platforms"]["linux_x86_64"] = second;
-    table["platforms"]["linux_arm64"]["libc"] =
-        serde_json::json!({"musl": {"rust": "r", "c": "c", "constraints": ["@l//:musl"]}});
-    table
-}
-
-fn names_of(text: &str) -> Vec<&str> {
-    text.lines()
-        .filter_map(|line| line.strip_prefix("    name = \""))
-        .filter_map(|rest| rest.strip_suffix("\","))
-        .filter(|name| *name != "module_srcs")
-        .collect()
-}
-
-#[test]
-fn zig_shape_is_platforms_by_an_abi_axis_with_zig_target_labels() {
-    let manifest = serde_json::json!({"toolchains": {
-        "type": "@rules_dx//zig:target_toolchain_type",
-        "platforms": ["linux_arm64", "linux_x86_64"],
-        "target": "@zig_{abi}_{platform}//:toolchain",
-        "side": "target",
-        "variants": {"abi": {
-            "gnu": {"target_settings": ["@rules_dx//zig:abi_gnu"], "constraints": ["@rules_zig//zig/target:gnu"]},
-            "musl": {"target_settings": ["@rules_dx//zig:abi_musl"], "constraints": ["@rules_zig//zig/target:musl"]}
-        }},
-        "constraints": {"platform": {"linux_arm64": ["@rules_zig//zig/target:arm64_only"]}},
-        "extra": [{"name": "run", "type": "@rules_dx//zig:toolchain_type", "target": "@zig_{platform}//:exec"}]
-    }});
-    let text = toolchains_build("zig", &manifest, &two_platforms()).unwrap();
-    assert_eq!(
-        names_of(&text),
-        [
-            "r94_target_linux_arm64_gnu",
-            "r94_target_linux_arm64_musl",
-            "r95_target_linux_x86_64_gnu",
-            "r95_target_linux_x86_64_musl",
-            "r97_exec_run_linux_arm64",
-            "r97_exec_run_linux_x86_64",
-        ]
-    );
-    assert!(text.contains("toolchain = \"@zig_musl_linux_arm64_musl//:toolchain\""));
-    assert!(text.contains("\"@rules_dx//zig:abi_musl\""));
-    assert!(text.contains("\"@rules_zig//zig/target:arm64_only\""));
-    assert_eq!(text.matches("arm64_only").count(), 2);
-}
-
-#[test]
-fn an_extra_with_empty_platforms_is_one_platformless_cell_beside_a_platform_main() {
-    let manifest = serde_json::json!({"toolchains": {
-        "type": "@l//:a",
-        "platforms": ["linux_arm64"],
-        "target": "@h_{platform}//:toolchain",
-        "extra": [{
-            "name": "odd",
-            "type": "@l//:b",
-            "side": "target",
-            "platforms": [],
-            "target": "@t//:{triple}",
-            "variants": {"triple": {"x86_32-linux": {"constraints": ["@platforms//cpu:x86_32"]}}}
-        }]
-    }});
-    let text = toolchains_build("x", &manifest, &two_platforms()).unwrap();
-    assert_eq!(
-        names_of(&text),
-        ["r97_exec_linux_arm64", "r98_target_odd_x86_32-linux"]
-    );
-    assert!(text.contains("toolchain = \"@t//:x86_32-linux\""));
-}
-
-#[test]
-fn swift_shape_is_every_exec_by_target_pair_plus_a_libc_axis() {
-    let manifest = serde_json::json!({"toolchains": {
-        "type": "@rules_dx//swift:toolchain_type",
-        "platforms": ["linux_arm64", "linux_x86_64"],
-        "target": "@swift_{platform}//:toolchain",
-        "side": "both",
-        "pairs": "all",
-        "libc": ["musl"]
-    }});
-    let text = toolchains_build("swift", &manifest, &two_platforms()).unwrap();
-    assert_eq!(
-        names_of(&text),
-        [
-            "r96_linux_arm64_musl",
-            "r97_both_linux_arm64",
-            "r97_both_linux_x86_64",
-            "r97_linux_arm64_to_linux_x86_64",
-            "r97_linux_x86_64_to_linux_arm64",
-        ]
-    );
-    assert!(text.contains("toolchain = \"@swift_linux_x86_64_to_linux_arm64//:toolchain\""));
-}
-
-#[test]
-fn a_target_names_the_exec_platform_of_a_cross_pair_with_exec_placeholders() {
-    let mut table = two_platforms();
-    table["platforms"]["linux_arm64"]["names"]["cpu_name"] = serde_json::json!("aarch64");
-    table["platforms"]["linux_x86_64"]["names"]["cpu_name"] = serde_json::json!("x86_64");
-    let manifest = serde_json::json!({"toolchains": {
-        "type": "@rules_dx//swift:toolchain_type",
-        "platforms": ["linux_arm64", "linux_x86_64"],
-        "target": "@impl//:tc_{exec_cpu_name}_{cpu_name}_{exec_os}",
-        "side": "both",
-        "pairs": "all"
-    }});
-    let text = toolchains_build("swift", &manifest, &table).unwrap();
-    assert!(text.contains("toolchain = \"@impl//:tc_x86_64_aarch64_linux\""));
-    assert!(text.contains("toolchain = \"@impl//:tc_aarch64_aarch64_linux\""));
-    let unknown = serde_json::json!({"toolchains": {
-        "type": "t", "platforms": ["linux_arm64"], "target": "@h//:{exec_nope}"
-    }});
-    assert!(
-        toolchains_build("x", &unknown, &table)
-            .unwrap_err()
-            .contains("{exec_nope}")
-    );
-}
-
-#[test]
-fn constraints_apply_to_the_side_of_the_platform_they_name() {
-    let table = two_platforms();
-    let manifest = serde_json::json!({"toolchains": {
-        "type": "t", "target": "@h_{platform}//:t", "side": "both",
-        "platforms": ["linux_arm64", "linux_x86_64"],
-        "cross": [["linux_arm64", "linux_x86_64"]],
-        "constraints": {"platform": {"linux_arm64": ["@l//:abi"]}}
-    }});
-    let text = toolchains_build("x", &manifest, &table).unwrap();
-    let cross = text
-        .split("toolchain(")
-        .find(|block| block.contains("@h_linux_arm64_to_linux_x86_64//:t"))
-        .unwrap();
-    assert_eq!(cross.matches("@l//:abi").count(), 1);
-    assert!(
-        cross
-            .split("target_compatible_with")
-            .next()
-            .unwrap()
-            .contains("@l//:abi")
-    );
-    let same = text
-        .split("toolchain(")
-        .find(|block| block.contains("@h_linux_arm64//:t"))
-        .unwrap();
-    assert_eq!(same.matches("@l//:abi").count(), 2);
-}
-
-#[test]
-fn a_variant_setting_makes_a_row_more_specific() {
-    let manifest = serde_json::json!({"toolchains": {
-        "type": "t", "target": "@h_{flavor}//:t", "platforms": ["linux_arm64"],
-        "variants": {"flavor": {
-            "plain": {},
-            "gated": {"target_settings": ["@s//:on"]}
-        }}
-    }});
-    let text = toolchains_build("x", &manifest, &sample_platforms()).unwrap();
-    assert!(row_at(&text, "exec_linux_arm64_gated") < row_at(&text, "exec_linux_arm64_plain"));
-}
-
-#[test]
-fn cross_pairs_and_os_constraints_are_checked() {
-    let table = two_platforms();
-    let build = |toolchains: Value| {
-        toolchains_build("x", &serde_json::json!({"toolchains": toolchains}), &table)
-    };
-    let base = serde_json::json!({"type": "t", "target": "@h_{platform}//:t", "platforms": ["linux_arm64"]});
-    let with = |key: &str, value: Value| {
-        let mut spec = base.clone();
-        spec[key] = value;
-        spec
-    };
-    assert!(
-        build(with("pairs", serde_json::json!("all")))
-            .unwrap_err()
-            .contains("side both")
-    );
-    assert!(
-        build(with("pairs", serde_json::json!("some")))
-            .unwrap_err()
-            .contains("same or all")
-    );
-    let mut lone = with("libc", serde_json::json!(["musl"]));
-    let _unused = lone.as_object_mut().unwrap().remove("platforms");
-    assert!(build(lone).unwrap_err().contains("needs platforms"));
-    let text = build(with(
-        "constraints",
-        serde_json::json!({"os": {"linux": ["@l//:os"]}}),
-    ))
-    .unwrap();
-    assert!(
-        text.contains("platform_constraints(\"linux_arm64\") + [\"@l//:os\"],\n    toolchain = ")
-    );
-    let duplicate = serde_json::json!({
-        "type": "t", "target": "@h//:t", "platforms": ["linux_arm64"],
-        "extra": [{"name": "x", "type": "u", "target": "@h//:u", "side": "exec"}, {"name": "x", "type": "v", "target": "@h//:v"}]
-    });
-    assert!(
-        build(duplicate)
-            .unwrap_err()
-            .contains("two toolchains are named")
-    );
 }

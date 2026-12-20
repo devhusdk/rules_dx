@@ -18,6 +18,9 @@ mod registries;
 mod tests;
 #[path = "lang_projections/toolchains.rs"]
 mod toolchains;
+#[cfg(test)]
+#[path = "lang_projections/toolchains_tests.rs"]
+mod toolchains_tests;
 
 use crate::aspects::all_languages_bzl;
 use crate::manifests::{manifests, non_language_platforms, read_manifest, read_text};
@@ -157,7 +160,14 @@ fn run(args: &[OsString]) -> Result<(), String> {
         ) {
             continue;
         }
-        let text = render(kind, &manifests, &non_languages, &core, &named, platforms.as_ref())?;
+        let text = render(
+            kind,
+            &manifests,
+            &non_languages,
+            &core,
+            &named,
+            platforms.as_ref(),
+        )?;
         fs::write(path, text).map_err(|error| format!("{}: {error}", path.display()))?;
     }
     Ok(())

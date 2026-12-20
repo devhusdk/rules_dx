@@ -38,7 +38,10 @@ fn committed() -> Committed {
             (lang, (manifest, rows))
         })
         .collect();
-    assert!(!toolchains.is_empty(), "no lang.json has a toolchains block");
+    assert!(
+        !toolchains.is_empty(),
+        "no lang.json has a toolchains block"
+    );
     Committed {
         platforms,
         table,
@@ -84,7 +87,8 @@ fn every_host_platform_has_a_toolchain() {
                 .is_none_or(|list| list.iter().any(|item| item == name.as_str()));
             let external = strings(&spec["external"]).contains(name);
             if row["host"] == true && offered && !external {
-                let mut wanted: BTreeSet<String> = strings(&row["constraints"]).into_iter().collect();
+                let mut wanted: BTreeSet<String> =
+                    strings(&row["constraints"]).into_iter().collect();
                 wanted.extend(strings(
                     &spec["constraints"]["os"][row["os"].as_str().expect("os")],
                 ));
@@ -181,7 +185,11 @@ fn outside_labels_come_from_the_table_platforms_or_the_language() {
                     row.name
                 );
             }
-            for label in row.settings.iter().chain([&row.toolchain, &row.toolchain_type]) {
+            for label in row
+                .settings
+                .iter()
+                .chain([&row.toolchain, &row.toolchain_type])
+            {
                 assert!(
                     allowed.contains(label)
                         || owns.contains(label)

@@ -76,11 +76,13 @@ python_test(
     data = [
         "//core/modules:toolchain_indexes.bzl",
         "//patches/rules_py:pinned_pbs_index.patch",
+        "@rules_py//py/private/interpreter:extension",
         "@rules_py//py/private/interpreter:extension.bzl",
     ],
     dep_group = "dx-python-tools-test",
     env = {
         "PY_EXTENSION": "$(rootpath @rules_py//py/private/interpreter:extension.bzl)",
+        "PY_EXTENSION_LIBRARY": "$(rootpaths @rules_py//py/private/interpreter:extension)",
         "PY_PATCH": "$(rootpath //patches/rules_py:pinned_pbs_index.patch)",
         "TOOLCHAIN_INDEXES": "$(rootpath //core/modules:toolchain_indexes.bzl)",
     },

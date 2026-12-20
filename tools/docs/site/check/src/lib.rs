@@ -1,5 +1,6 @@
 extern crate alloc;
 
+pub mod html;
 pub mod rendered;
 
 #[cfg(test)]

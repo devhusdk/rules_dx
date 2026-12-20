@@ -2,8 +2,10 @@ extern crate alloc;
 
 #[cfg(test)]
 mod tests {
-    use alloc::collections::BTreeSet;
-    use dx_site_check::rendered::asset;
+    use alloc::collections::{BTreeMap, BTreeSet};
+    use dx_site_check::rendered::{
+        Page, asset, is_internal, page_name, pages, resolve, split_target,
+    };
     use dx_testing::CommandExt as _;
     use std::fs;
     use std::path::{Path, PathBuf};
@@ -94,6 +96,60 @@ mod tests {
         fs::read_to_string(&path).unwrap_or_else(|error| panic!("read {}: {error}", path.display()))
     }
 
+    fn site_pages(root: &Path) -> BTreeMap<String, Page> {
+        pages(root)
+            .unwrap_or_else(|error| panic!("read {}: {error}", root.display()))
+            .into_iter()
+            .map(|page| (page.route.clone(), page))
+            .collect()
+    }
+
+    fn page<'site>(pages: &'site BTreeMap<String, Page>, route: &str) -> &'site Page {
+        pages
+            .get(route)
+            .unwrap_or_else(|| panic!("no rendered page {route}"))
+    }
+
+    fn linked_routes(root: &Path, page: &Page) -> BTreeSet<String> {
+        page.links
+            .iter()
+            .filter(|link| is_internal(link))
+            .map(|link| page_name(root, &resolve(&page.route, &split_target(link).0)))
+            .collect()
+    }
+
+    fn links_to(page: &Page, url: &str) -> bool {
+        page.links.iter().any(|link| link == url)
+    }
+
+    fn links_under(page: &Page, prefix: &str) -> bool {
+        page.links.iter().any(|link| link.starts_with(prefix))
+    }
+
+    fn search_routes(root: &Path) -> BTreeSet<String> {
+        let script = read_asset(root, "searchindex.js");
+        let literal = script
+            .strip_prefix("window.search = Object.assign(window.search, JSON.parse('")
+            .and_then(|rest| rest.trim_end().strip_suffix("'));"))
+            .unwrap_or_else(|| panic!("searchindex.js is not an mdBook search index"));
+        let mut json = String::with_capacity(literal.len());
+        let mut chars = literal.chars();
+        while let Some(ch) = chars.next() {
+            json.push(if ch == '\\' {
+                chars.next().expect("escaped character")
+            } else {
+                ch
+            });
+        }
+        let index: serde_json::Value = serde_json::from_str(&json).expect("search index JSON");
+        index["doc_urls"]
+            .as_array()
+            .expect("doc_urls")
+            .iter()
+            .map(|url| split_target(url.as_str().expect("doc url")).0)
+            .collect()
+    }
+
     fn every_html(root: &Path) -> Vec<String> {
         let mut out = Vec::new();
         let mut stack = vec![root.to_path_buf()];
@@ -181,25 +237,24 @@ mod tests {
     #[test]
     fn markdown_is_rendered_not_dumped() {
         let root = site(USER_SITE);
-        let docs_page = read(&root, "docs/cli/commands/docs.html");
+        let pages = site_pages(&root);
+        let docs = page(&pages, "docs/cli/commands/docs.html");
         assert!(
-            docs_page.contains("<h1 id=\"dx-docs\">"),
-            "the docs page must render a heading: {}",
-            docs_page.len()
+            docs.headings.iter().any(|heading| heading == "dx docs"),
+            "{:?}",
+            docs.headings
         );
+        assert!(docs.ids.iter().any(|id| id == "dx-docs"), "{:?}", docs.ids);
         assert!(
-            docs_page.contains("<pre><code class=\"language-"),
+            docs.code_blocks > 0 && docs.highlighted > 0,
             "the docs page must render a highlighted code block"
         );
+        assert!(docs.tables > 0, "the docs page must render a table");
         assert!(
-            docs_page.contains("<table>"),
-            "the docs page must render a table"
-        );
-        let list_page = read(&root, "docs/cli/commands/completion.html");
-        assert!(
-            list_page.contains("<li>"),
+            page(&pages, "docs/cli/commands/completion.html").list_items > 0,
             "the completion page must render a list"
         );
+        let docs_page = read(&root, "docs/cli/commands/docs.html");
         assert!(
             !docs_page.contains("```"),
             "the docs page must not show a raw Markdown fence"
@@ -273,11 +328,7 @@ mod tests {
     #[test]
     fn the_search_index_names_every_rendered_page() {
         let root = site(USER_SITE);
-        let index = read_asset(&root, "searchindex.js");
-        assert!(
-            index.contains("window.search"),
-            "the search index must define the mdBook search object"
-        );
+        let searched = search_routes(&root);
         for route in [
             "index.html",
             "docs/index.html",
@@ -287,7 +338,7 @@ mod tests {
             "examples/index.html",
         ] {
             assert!(
-                index.contains(route),
+                searched.contains(route),
                 "the search index never names {route}"
             );
         }
@@ -296,48 +347,36 @@ mod tests {
     #[test]
     fn every_page_links_to_every_other_page_it_names() {
         let root = site(USER_SITE);
-        let routes = every_html(&root);
-        let commands = read(&root, "docs/cli/commands/index.html");
-        for page in ["docs.html", "quality.html", "scope-defaults.html"] {
+        let pages = site_pages(&root);
+        let commands = linked_routes(&root, page(&pages, "docs/cli/commands/index.html"));
+        for linked in ["docs.html", "quality.html", "scope-defaults.html"] {
             assert!(
-                commands.contains(page),
-                "the command reference never links {page}"
+                commands.contains(&format!("docs/cli/commands/{linked}")),
+                "the command reference never links {linked}"
             );
         }
-        let index = read(&root, "index.html");
-        for page in [
+        let index = linked_routes(&root, page(&pages, "index.html"));
+        for linked in [
             "docs/README.html",
             "docs/cli/commands/README.html",
             "examples/README.html",
         ] {
-            assert!(index.contains(page), "the landing page never links {page}");
+            assert!(
+                index.contains(linked),
+                "the landing page never links {linked}"
+            );
         }
-        assert!(
-            routes
-                .iter()
-                .any(|route| route == "docs/cli/commands/index.html"),
-            "the command reference needs its own route"
-        );
     }
 
     #[test]
     fn internal_links_stay_relative_so_the_site_serves_from_any_base() {
         let root = site(USER_SITE);
-        for route in every_html(&root) {
-            let html = read(&root, &route);
-            for attribute in ["href", "src"] {
-                for start in html.split(&format!("{attribute}=\"")).skip(1) {
-                    let Some(value) = start.split_once('"').map(|(head, _)| head) else {
-                        continue;
-                    };
-                    if value.is_empty() || value.starts_with('#') || value.contains("://") {
-                        continue;
-                    }
-                    assert!(
-                        !value.starts_with('/'),
-                        "{route} hardcodes a root-relative link {attribute}=\"{value}\""
-                    );
-                }
+        for (route, page) in site_pages(&root) {
+            for value in page.assets.iter().filter(|value| is_internal(value)) {
+                assert!(
+                    !value.starts_with('/'),
+                    "{route} hardcodes a root-relative link {value:?}"
+                );
             }
         }
     }
@@ -359,34 +398,25 @@ mod tests {
     #[test]
     fn command_pages_carry_meaningful_titles_and_headings() {
         let root = site(USER_SITE);
-        for route in every_html(&root)
-            .into_iter()
-            .filter(|route| route != "toc.html")
-        {
-            let html = read(&root, &route);
-            let title = html
-                .split_once("<title>")
-                .and_then(|(_, tail)| tail.split_once("</title>").map(|(head, _)| head))
-                .unwrap_or_default()
-                .trim()
-                .to_owned();
-            assert!(!title.is_empty(), "{route} has an empty title");
+        let pages = site_pages(&root);
+        for (route, page) in pages.iter().filter(|&(route, _)| route != "toc.html") {
             assert!(
-                title.ends_with("rules_dx"),
-                "{route} title must name the book: {title:?}"
+                page.title.ends_with("rules_dx"),
+                "{route} title must name the book: {:?}",
+                page.title
             );
         }
-        let docs_page = read(&root, "docs/cli/commands/docs.html");
-        assert!(
-            docs_page.contains("<title>Docs - rules_dx</title>"),
-            "the docs page title must name its own page"
+        assert_eq!(
+            page(&pages, "docs/cli/commands/docs.html").title,
+            "Docs - rules_dx"
         );
     }
 
     #[test]
     fn the_landing_page_renders_search_and_keyboard_navigation() {
         let root = site(USER_SITE);
-        let index = read(&root, "index.html");
+        let pages = site_pages(&root);
+        let index = page(&pages, "index.html");
         for id in [
             "mdbook-search-toggle",
             "mdbook-sidebar",
@@ -396,7 +426,7 @@ mod tests {
             "mdbook-searchbar",
             "mdbook-theme-toggle",
         ] {
-            assert!(index.contains(&format!("id=\"{id}\"")), "no {id} control");
+            assert!(index.ids.iter().any(|known| known == id), "no {id} control");
         }
         let chrome = read_asset(&root, "css/chrome.css");
         for selector in [
@@ -439,15 +469,18 @@ mod tests {
     #[test]
     fn example_pages_render_their_own_route_and_links() {
         let root = site(USER_SITE);
-        let page = read(&root, "examples/gitlab-ci/index.html");
+        let pages = site_pages(&root);
         assert!(
-            page.contains("<h1 id="),
+            page(&pages, "examples/gitlab-ci/index.html")
+                .headings
+                .iter()
+                .any(|heading| heading == "GitLab CI example"),
             "the example page must render its own heading"
         );
-        let examples = read(&root, "examples/index.html");
-        for target in ["docs-ci/", "gitlab-ci/"] {
+        let examples = linked_routes(&root, page(&pages, "examples/index.html"));
+        for target in ["docs-ci", "gitlab-ci"] {
             assert!(
-                examples.contains(&format!("href=\"{target}")),
+                examples.contains(&format!("examples/{target}/index.html")),
                 "the examples page must link {target}"
             );
         }
@@ -477,7 +510,7 @@ mod tests {
     fn the_demo_api_index_links_one_page_per_symbol() {
         let root = site(DEMO_SITE);
         let routes = every_html(&root);
-        let api = read(&root, "api.html");
+        let api = linked_routes(&root, page(&site_pages(&root), "api.html"));
         for page in [
             "api/rust/docs_fixture/Circle.html",
             "api/rust/docs_fixture/GENERATED_VERSION.html",
@@ -489,10 +522,7 @@ mod tests {
             "api/rust/docs_fixture/shapes.unit_circle.html",
         ] {
             assert!(routes.contains(&page.to_owned()), "no route for {page}");
-            assert!(
-                api.contains(&format!("href=\"{page}\"")),
-                "api.html never links {page}"
-            );
+            assert!(api.contains(page), "api.html never links {page}");
         }
         assert!(
             !routes.iter().any(|route| route.contains("without_extra")),
@@ -503,22 +533,26 @@ mod tests {
     #[test]
     fn a_demo_api_page_renders_its_signature_docs_source_and_relations() {
         let root = site(DEMO_SITE);
+        let pages = site_pages(&root);
+        let circle_page = page(&pages, "api/rust/docs_fixture/shapes.Circle.html");
         let circle = read(&root, "api/rust/docs_fixture/shapes.Circle.html");
         assert!(
             circle.contains("<code class=\"language-rust noplayground\">pub struct Circle { .. }"),
             "the signature must render as a Rust code block"
         );
         assert!(circle.contains("A circle with a radius in meters."));
-        assert!(circle.contains(
-        "href=\"https://github.com/devhusdk/rules_dx/blob/main/tools/docs/rust/fixture/src/shapes.rs#L6\""
-    ));
+        assert!(links_to(
+            circle_page,
+            "https://github.com/devhusdk/rules_dx/blob/main/tools/docs/rust/fixture/src/shapes.rs#L6"
+        ));
+        let members = linked_routes(&root, circle_page);
         for member in [
             "shapes.Circle.area.html",
             "shapes.Circle.radius.html",
             "Circle.html",
         ] {
             assert!(
-                circle.contains(&format!("href=\"{member}\"")),
+                members.contains(&format!("api/rust/docs_fixture/{member}")),
                 "the Circle page never links {member}"
             );
         }
@@ -539,6 +573,7 @@ mod tests {
     fn a_ruby_api_page_renders_its_signature_docs_source_and_relations() {
         let root = site(DEMO_POLYGLOT_SITE);
         let routes = every_html(&root);
+        let pages = site_pages(&root);
         let area = read(&root, "api/ruby/geometry/Geometry.Circle.area.html");
         assert!(
             area.contains("<code class=\"language-ruby\">def area"),
@@ -547,9 +582,10 @@ mod tests {
         assert!(area.contains("Computes the area of the circle."));
         let shapes = "tools/docs/ruby/fixture/lib/geometry/shapes.rb";
         assert!(
-            area.contains(&format!(
-                "href=\"https://github.com/devhusdk/rules_dx/blob/main/{shapes}#L37\""
-            )),
+            links_to(
+                page(&pages, "api/ruby/geometry/Geometry.Circle.area.html"),
+                &format!("https://github.com/devhusdk/rules_dx/blob/main/{shapes}#L37")
+            ),
             "the page must link its source line"
         );
         let empty = read(&root, "api/ruby/geometry/Geometry.Circle.empty~3F.html");
@@ -557,9 +593,12 @@ mod tests {
             empty.contains("<code>Geometry::Circle#empty?</code>"),
             "a Ruby page must be titled by its display name"
         );
-        let square = read(&root, "api/ruby/geometry_ext/GeometryExt.Square.html");
         assert!(
-            square.contains("href=\"../geometry/Geometry.Sized.html\""),
+            linked_routes(
+                &root,
+                page(&pages, "api/ruby/geometry_ext/GeometryExt.Square.html")
+            )
+            .contains("api/ruby/geometry/Geometry.Sized.html"),
             "the Square page never links the Sized page it includes"
         );
         for hidden in ["cache_key", "recompute"] {
@@ -568,20 +607,10 @@ mod tests {
                 "the non-public method {hidden} was published"
             );
         }
-        let index = read_asset(&root, "searchindex.js");
-        let mut urls = BTreeSet::new();
-        for (start, _) in index.match_indices("\"api/ruby/") {
-            let rest = index.get(start + 1..).expect("string slice within bounds");
-            let end = rest.find('"').expect("closed string");
-            let _unused4 = urls.insert(
-                rest.get(..end)
-                    .expect("string slice within bounds")
-                    .split('#')
-                    .next()
-                    .expect("url")
-                    .to_owned(),
-            );
-        }
+        let urls: Vec<String> = search_routes(&root)
+            .into_iter()
+            .filter(|route| route.starts_with("api/ruby/"))
+            .collect();
         assert!(!urls.is_empty(), "the search index names no Ruby page");
         for url in urls {
             assert!(root.join(&url).is_file(), "search names {url}, no page");
@@ -592,6 +621,11 @@ mod tests {
     fn a_java_api_page_renders_its_signature_docs_source_and_relations() {
         let root = site(DEMO_POLYGLOT_SITE);
         let routes = every_html(&root);
+        let pages = site_pages(&root);
+        let scale_page = page(
+            &pages,
+            "api/java/shapes/dx.fixture.shapes.Circle.scale~28double~2Cdouble~29.html",
+        );
         let scale = read(
             &root,
             "api/java/shapes/dx.fixture.shapes.Circle.scale~28double~2Cdouble~29.html",
@@ -604,14 +638,16 @@ mod tests {
     );
         assert!(scale.contains("Scales the radius by two factors"));
         assert!(
-            scale.contains("href=\"dx.fixture.shapes.Circle.scale~28double~29.html\""),
+            linked_routes(&root, scale_page)
+                .contains("api/java/shapes/dx.fixture.shapes.Circle.scale~28double~29.html"),
             "the link to the other overload must resolve to its page"
         );
         let circle_java = "tools/docs/jvm/fixture/java/dx/fixture/shapes/Circle.java";
         assert!(
-            scale.contains(&format!(
-                "href=\"https://github.com/devhusdk/rules_dx/blob/main/{circle_java}#L"
-            )),
+            links_under(
+                scale_page,
+                &format!("https://github.com/devhusdk/rules_dx/blob/main/{circle_java}#L")
+            ),
             "the page must link its source line"
         );
         let area = read(
@@ -622,13 +658,16 @@ mod tests {
             area.contains("Returns the area of this shape."),
             "an override must show the documentation it inherits"
         );
-        let square = read(&root, "api/java/paint/dx.fixture.paint.Square.html");
+        let square = linked_routes(
+            &root,
+            page(&pages, "api/java/paint/dx.fixture.paint.Square.html"),
+        );
         assert!(
-            square.contains("href=\"../shapes/dx.fixture.shapes.Shape.html\""),
+            square.contains("api/java/shapes/dx.fixture.shapes.Shape.html"),
             "the Square page never links the Shape page it implements"
         );
         assert!(
-            square.contains("href=\"../shapes/dx.fixture.shapes.Circle.html\""),
+            square.contains("api/java/shapes/dx.fixture.shapes.Circle.html"),
             "the doc link to Circle must resolve to its page"
         );
         let circle = read(&root, "api/java/shapes/dx.fixture.shapes.Circle.html");
@@ -643,20 +682,10 @@ mod tests {
                 "the non-public member {hidden} was published"
             );
         }
-        let index = read_asset(&root, "searchindex.js");
-        let mut urls = BTreeSet::new();
-        for (start, _) in index.match_indices("\"api/java/") {
-            let rest = index.get(start + 1..).expect("string slice within bounds");
-            let end = rest.find('"').expect("closed string");
-            let _unused5 = urls.insert(
-                rest.get(..end)
-                    .expect("string slice within bounds")
-                    .split('#')
-                    .next()
-                    .expect("url")
-                    .to_owned(),
-            );
-        }
+        let urls: Vec<String> = search_routes(&root)
+            .into_iter()
+            .filter(|route| route.starts_with("api/java/"))
+            .collect();
         assert!(!urls.is_empty(), "the search index names no Java page");
         for url in urls {
             assert!(root.join(&url).is_file(), "search names {url}, no page");
@@ -683,9 +712,8 @@ mod tests {
                 "api.html has no section for {krate}"
             );
         }
-        let index = read(&root, "index.html");
         assert!(
-            index.contains("href=\"api.html\""),
+            linked_routes(&root, page(&site_pages(&root), "index.html")).contains("api.html"),
             "the landing page never links the API reference"
         );
     }
@@ -693,22 +721,24 @@ mod tests {
     #[test]
     fn a_user_api_page_renders_its_signature_docs_and_source() {
         let root = site(USER_SITE);
-        let pages: Vec<String> = every_html(&root)
-            .into_iter()
+        let pages = site_pages(&root);
+        let routes: Vec<&String> = pages
+            .keys()
             .filter(|route| route.starts_with("api/rust/dx_site_build/"))
             .collect();
-        let page = pages
+        let (route, page) = routes
             .iter()
-            .map(|route| read(&root, route))
-            .find(|html| html.contains("pub fn "))
-            .unwrap_or_else(|| panic!("no dx_site_build page renders a pub fn: {pages:?}"));
+            .map(|route| (*route, read(&root, route)))
+            .find(|(_, html)| html.contains("pub fn "))
+            .unwrap_or_else(|| panic!("no dx_site_build page renders a pub fn: {routes:?}"));
         assert!(
             page.contains("<code class=\"language-rust noplayground\">pub fn "),
             "the signature must render as a Rust code block"
         );
         assert!(
-            page.contains(
-                "href=\"https://github.com/devhusdk/rules_dx/blob/main/tools/docs/site/build/src/"
+            links_under(
+                &pages[route],
+                "https://github.com/devhusdk/rules_dx/blob/main/tools/docs/site/build/src/"
             ),
             "the page must link its source on GitHub"
         );
@@ -721,20 +751,10 @@ mod tests {
     #[test]
     fn every_api_url_in_the_search_index_is_a_page() {
         let root = site(USER_SITE);
-        let index = read_asset(&root, "searchindex.js");
-        let mut urls = BTreeSet::new();
-        for (start, _) in index.match_indices("\"api/") {
-            let rest = index.get(start + 1..).expect("string slice within bounds");
-            let end = rest.find('"').expect("closed string");
-            let url = rest
-                .get(..end)
-                .expect("string slice within bounds")
-                .split('#')
-                .next()
-                .expect("url")
-                .to_owned();
-            let _unused7 = urls.insert(url);
-        }
+        let urls: Vec<String> = search_routes(&root)
+            .into_iter()
+            .filter(|route| route.starts_with("api/"))
+            .collect();
         assert!(!urls.is_empty(), "the search index names no API page");
         for url in urls {
             assert!(root.join(&url).is_file(), "search names {url}, no page");
@@ -745,16 +765,25 @@ mod tests {
     fn a_consumer_crate_renders_its_own_api_reference() {
         let root = site(CONSUMER_SITE);
         let _unused8 = check_rendered(&root, &[]).expect_ok();
+        let pages = site_pages(&root);
         let greet = read(&root, "api/rust/consumer_greeting/greet.html");
         assert!(greet.contains("pub fn greet(name: &amp;str) -&gt; String"));
         assert!(greet.contains("Greets one name with a fixed salutation."));
-        assert!(greet.contains("href=\"https://example.invalid/consumer/blob/main/src/lib.rs#L"));
+        assert!(links_under(
+            page(&pages, "api/rust/consumer_greeting/greet.html"),
+            "https://example.invalid/consumer/blob/main/src/lib.rs#L"
+        ));
         let greeter = read(&root, "api/rust/consumer_greeting/words.Greeter.html");
         assert!(greeter.contains("A greeter that remembers its salutation."));
+        let greeter_page = page(&pages, "api/rust/consumer_greeting/words.Greeter.html");
+        assert!(links_under(
+            greeter_page,
+            "https://example.invalid/consumer/blob/main/src/words.rs#L"
+        ));
         assert!(
-            greeter.contains("href=\"https://example.invalid/consumer/blob/main/src/words.rs#L")
+            linked_routes(&root, greeter_page)
+                .contains("api/rust/consumer_greeting/words.Greeter.greet.html")
         );
-        assert!(greeter.contains("href=\"words.Greeter.greet.html\""));
         let alias = read(&root, "api/rust/consumer_greeting/Greeter.html");
         assert!(
             alias.contains("Re-export of <a href=\"words.Greeter.html\">"),
@@ -778,12 +807,13 @@ mod tests {
         let scratch_tmp = dx_test_scratch::tempdir("rendered-missing-route");
         let scratch = scratch_tmp.path().to_path_buf();
         copy_tree(&site(USER_SITE), &scratch);
-        let commands = scratch.join("docs/cli/commands/README.html");
-        let body = fs::read_to_string(&commands).expect("read the command reference");
         assert!(
-            body.contains("docs.html"),
-            "the command reference must link its own pages: {}",
-            body.len()
+            linked_routes(
+                &scratch,
+                page(&site_pages(&scratch), "docs/cli/commands/README.html")
+            )
+            .contains("docs/cli/commands/docs.html"),
+            "the command reference must link the page this test removes"
         );
         fs::remove_file(scratch.join("docs/cli/commands/docs.html"))
             .expect("remove a command page");
@@ -911,12 +941,13 @@ mod tests {
         "the signature must list both parameter sets: {add}"
     );
         assert!(add.contains("Adds one entry to a ledger."), "{add}");
-        assert!(
-        add.contains(
-            "href=\"https://github.com/devhusdk/rules_dx/blob/main/tools/docs/powershell/fixture/Ledger/Public/Add-LedgerEntry.ps1#L1\""
-        ),
-        "{add}"
-    );
+        assert!(links_to(
+            page(
+                &site_pages(&root),
+                "api/powershell/Ledger/Add-LedgerEntry.html"
+            ),
+            "https://github.com/devhusdk/rules_dx/blob/main/tools/docs/powershell/fixture/Ledger/Public/Add-LedgerEntry.ps1#L1"
+        ));
         let mut pages: Vec<String> = fs::read_dir(root.join("api/powershell/Ledger"))
             .unwrap_or_else(|error| panic!("read the PowerShell pages: {error}"))
             .map(|entry| {
@@ -938,9 +969,8 @@ mod tests {
             ],
             "only exported functions get pages"
         );
-        let index = read_asset(&root, "searchindex.js");
         assert!(
-            index.contains("api/powershell/Ledger/Add-LedgerEntry.html"),
+            search_routes(&root).contains("api/powershell/Ledger/Add-LedgerEntry.html"),
             "the search index never names the PowerShell page"
         );
     }

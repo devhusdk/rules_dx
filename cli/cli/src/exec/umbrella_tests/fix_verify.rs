@@ -4,7 +4,10 @@ use super::super::deliver_verification;
 use super::super::forward_phase;
 use super::support::fix_apply_format_edit_then_verify;
 use super::support::launched_phases;
+use super::support::verified_phases;
 use crate::exec::test_support::Harness;
+use crate::exec::test_support::applied_change;
+use crate::exec::test_support::change_effects;
 use crate::exec::test_support::event;
 use crate::exec::test_support::event_codes;
 use crate::exec::test_support::intended_witness;
@@ -52,7 +55,7 @@ fn fix_apply_verifies_quality_apply_with_clean_recheck() {
         verify_files,
         Some(intended_witness("check", true, "", "")),
         5,
-        &["check", "--apply", "--output=text"],
+        &["check", "--apply", "--output=json"],
     );
     assert_eq!(code, 0i32, "{out}{err}");
     assert_eq!(
@@ -60,14 +63,15 @@ fn fix_apply_verifies_quality_apply_with_clean_recheck() {
         b"y = 1\n",
         "the apply pass wrote the validated edit"
     );
-    assert!(out.contains("Applied 1 file(s)."), "{out}");
-    assert!(
-        !err.contains("Not applied"),
-        "later phases see the written file and offer no edit: {err}"
+    let events = json_events(&out);
+    assert_eq!(
+        change_effects(&out),
+        [applied_change("src/a.py")],
+        "later phases see the written file and offer no edit: {out}"
     );
     assert_eq!(
-        out.matches("Running format analysis for //...").count(),
-        1,
+        verified_phases(&events),
+        Vec::<&str>::new(),
         "a clean verification stays silent: {out}"
     );
     assert_eq!(
@@ -149,12 +153,7 @@ fn fix_apply_json_clean_emits_no_verify_events() {
     let (code, out, err) = harness.run(&["check", "--apply", "--output=json"]);
     assert_eq!(code, 0i32, "{out}{err}");
     let events = json_events(&out);
-    assert!(
-        events.iter().all(|event| !event["correlation"]
-            .as_str()
-            .is_some_and(|correlation| correlation.starts_with("verify/"))),
-        "{out}"
-    );
+    assert_eq!(verified_phases(&events), Vec::<&str>::new(), "{out}");
     assert_eq!(
         events.last().expect("last")["exit_code"],
         serde_json::json!(0i32)

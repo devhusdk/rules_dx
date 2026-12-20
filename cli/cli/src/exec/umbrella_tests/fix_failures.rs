@@ -8,6 +8,7 @@ use super::support::partial_failure_harness;
 use super::support::refused_format;
 use super::support::staged_runner;
 use super::support::umbrella_invocation;
+use super::support::verified_phases;
 use crate::exec::test_support::FORMAT_ASPECT;
 use crate::exec::test_support::FakeRunner;
 use crate::exec::test_support::Harness;
@@ -78,12 +79,7 @@ fn fix_apply_fails_when_format_refuses_a_stale_source() {
         serde_json::json!(1i32),
         "{out_5}"
     );
-    assert!(
-        events.iter().all(|event| !event["correlation"]
-            .as_str()
-            .is_some_and(|correlation| correlation.starts_with("verify/"))),
-        "{out_5}"
-    );
+    assert_eq!(verified_phases(&events), ["generate"], "{out_5}");
     assert_eq!(
         events.last().expect("last")["exit_code"],
         serde_json::json!(1i32)
@@ -276,12 +272,7 @@ fn fix_apply_does_not_recheck_the_failed_phase() {
         "the generate and format rechecks follow the apply, never the failed typecheck"
     );
     let events = json_events(&out);
-    assert!(
-        events.iter().all(|event| event["correlation"]
-            .as_str()
-            .is_none_or(|correlation| correlation != "verify/typecheck")),
-        "{out}"
-    );
+    assert!(!verified_phases(&events).contains(&"typecheck"), "{out}");
     assert_eq!(
         events.last().expect("last")["exit_code"],
         serde_json::json!(1i32)

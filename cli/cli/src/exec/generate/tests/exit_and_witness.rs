@@ -318,31 +318,24 @@ fn generate_partial_default_text_lists_written_files() {
 }
 
 #[test]
-fn generate_not_applied_text_reports_refused_on_stderr() {
-    let harness = Harness::generate_witness("stale\n", "generate-not-applied-text");
-    let (code, out, err) = harness.run(&["generate", "--apply", "--output=text"]);
+fn generate_not_applied_fails_and_text_reports_the_json_refusals() {
+    let json = Harness::generate_witness("stale\n", "generate-not-applied");
+    let (code, out, err) = json.run(&["generate", "--apply", "--output=json"]);
     assert_eq!(code, 1i32, "{out}{err}");
-    assert!(!out.contains("Modified"), "{out}");
-    assert!(
-        err.contains("Not applied: rust/tests/fixtures/hello/BUILD.bazel (write_mismatch)"),
-        "{err}"
-    );
-}
-
-#[test]
-fn generate_not_applied_mutation_fails() {
-    let harness = Harness::generate_witness("stale\n", "generate-not-applied");
-    let (code, out, err) = harness.run(&["generate", "--apply", "--output=json"]);
-    assert_eq!(code, 1i32, "{out}{err}");
-    let events = Stream::of(&out);
-    assert!(
-        events
-            .changes()
-            .iter()
-            .any(|change| change["effect"] == "refused" && change["reason"] == "write_mismatch"),
+    let refused = change_effects(&out);
+    assert_eq!(
+        refused,
+        [refused_change(
+            "rust/tests/fixtures/hello/BUILD.bazel",
+            "write_mismatch"
+        )],
         "{out}"
     );
-    assert_eq!(events.finished()["exit_code"], 1i32, "{out}");
+    assert_eq!(Stream::of(&out).finished()["exit_code"], 1i32, "{out}");
+    let text = Harness::generate_witness("stale\n", "generate-not-applied-text");
+    let (text_code, text_out, text_err) = text.run(&["generate", "--apply", "--output=text"]);
+    assert_eq!(text_code, 1i32, "{text_out}{text_err}");
+    assert_eq!(cli::not_applied(&text_err), refused, "{text_err}");
 }
 
 #[test]

@@ -138,6 +138,17 @@ pub fn refused_change(path: &str, reason: &str) -> ChangeEffect {
 
 #[must_use]
 #[inline]
+pub fn not_applied(err: &str) -> Vec<ChangeEffect> {
+    err.lines()
+        .filter_map(|line| {
+            let (path, reason) = line.strip_prefix("Not applied: ")?.rsplit_once(" (")?;
+            Some(refused_change(path, reason.strip_suffix(')')?))
+        })
+        .collect()
+}
+
+#[must_use]
+#[inline]
 pub fn patch_paths(patch: &str) -> Vec<&str> {
     patch
         .lines()
@@ -388,6 +399,18 @@ mod tests {
             vec![
                 ("diff_failed", "no change for \"a\": identical"),
                 ("sync_failed", "exit 1; next: dx sync")
+            ]
+        );
+    }
+
+    #[test]
+    fn not_applied_reads_each_refusal_line_as_a_refused_change() {
+        let err = "Not applied: a b.py (stale_source)\nnext: rerun\nNot applied: c.py (io_error)\n";
+        assert_eq!(
+            not_applied(err),
+            vec![
+                refused_change("a b.py", "stale_source"),
+                refused_change("c.py", "io_error")
             ]
         );
     }

@@ -41,6 +41,12 @@ def index(source: str, name: str) -> object:
     raise AssertionError(msg)
 
 
+def repo_path(label: str, package: str) -> str:
+    """Return the repository-relative path of a load label in the same repository."""
+    path, _, name = label.partition(":")
+    return (path.removeprefix("//") if path else package) + "/" + name
+
+
 class TestShippedIndex:
     """Tests for the pinned index rules_py ships after the patch."""
 
@@ -54,6 +60,25 @@ class TestShippedIndex:
         assert labels, "the extension does not load the pinned index"
         assert not any(label.startswith("@@//") for label in labels), (
             "a consumer resolves @@// to itself"
+        )
+
+    def test_extension_library_carries_every_load(self) -> None:
+        """Check the extension's bzl_library carries each rules_py file the extension loads."""
+        extension = os.environ["PY_EXTENSION"]
+        root = extension.removesuffix("py/private/interpreter/extension.bzl")
+        carried = {
+            path.removeprefix(root)
+            for path in os.environ["PY_EXTENSION_LIBRARY"].split()
+            if path.startswith(root)
+        }
+        loaded = {
+            repo_path(label, "py/private/interpreter")
+            for label in load_labels(read("PY_EXTENSION"))
+            if not label.startswith("@")
+        }
+        assert "py/private/interpreter/pinned_pbs_index.bzl" in loaded
+        assert loaded - carried == set(), (
+            "add the files to the bzl_library deps of @rules_py//py/private/interpreter:extension"
         )
 
     def test_pbs_index_matches_source(self) -> None:

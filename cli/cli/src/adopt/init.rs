@@ -609,11 +609,49 @@ mod tests {
     use dx_adopt::licenses::LICENSE_EXTENSION_LINE;
     use dx_process::pre_exec_code;
     use dx_testing::cli::next_steps as next_lines;
+    use dx_testing::cli::{dx_notes, stderr_diagnostics};
     use dx_worktree::setup;
     use std::fs;
     use std::path::Path;
     use std::path::PathBuf;
     use std::slice;
+
+    fn wrote(out: &str) -> Vec<&str> {
+        out.lines()
+            .filter_map(|line| line.strip_prefix("wrote "))
+            .collect()
+    }
+
+    fn planned(out: &str) -> BTreeSet<&str> {
+        out.lines()
+            .filter_map(|line| line.strip_prefix("    "))
+            .collect()
+    }
+
+    fn advice(err: &str) -> Vec<&str> {
+        dx_notes(err)
+            .into_iter()
+            .filter(|note| !note.ends_with(" (absent-only, left untouched)"))
+            .collect()
+    }
+
+    fn plan_sections(out: &str) -> Vec<(&str, Vec<&str>)> {
+        let mut sections: Vec<(&str, Vec<&str>)> = Vec::new();
+        for line in out.lines() {
+            if let Some(title) = line
+                .strip_suffix(':')
+                .filter(|title| !title.starts_with(' '))
+            {
+                sections.push((title, Vec::new()));
+            } else if let (Some(item), Some(section)) =
+                (line.strip_prefix("  "), sections.last_mut())
+                && !item.starts_with(' ')
+            {
+                section.1.push(item);
+            }
+        }
+        sections
+    }
 
     fn ids(ids: &[&str]) -> BTreeSet<String> {
         ids.iter().map(|id| (*id).to_owned()).collect()
@@ -629,11 +667,11 @@ mod tests {
             license_ids(slice::from_ref(&vs), root, Some("windows_x86_64")),
             Ok(ids(&[&vs]))
         );
-        let err = license_ids(&[], root, Some("windows_x86_64")).expect_err("missing");
-        assert!(
-            err.contains("cc needs license visual-studio-build-tools")
-                && err.contains("--accept-license visual-studio-build-tools"),
-            "{err}"
+        assert_eq!(
+            license_ids(&[], root, Some("windows_x86_64")),
+            Err(format!(
+                "cc needs license {vs}; accept it with --accept-license {vs}"
+            ))
         );
         assert_eq!(license_ids(&[], root, Some("linux_x86_64")), Ok(ids(&[])));
         fs::write(
@@ -702,7 +740,15 @@ mod tests {
             &root,
         );
         assert_eq!(code_3, pre_exec_code(), "{err_3}");
-        assert!(err_3.contains("unknown license id nope"), "{err_3}");
+        let known: Vec<String> = dx_adopt::known_license_ids().into_iter().collect();
+        assert_eq!(
+            dx_notes(&err_3),
+            [format!(
+                "dx init: unknown license id nope; the ids are {}",
+                known.join(", ")
+            )],
+            "{err_3}"
+        );
     }
 
     #[test]
@@ -714,23 +760,46 @@ mod tests {
         assert_eq!(run(&apply, &root).0, 0i32);
         assert_eq!(run(&check, &root).0, 0i32);
         fs::write(root.join(".claude/settings.json"), "{}\n").expect("empty");
+        let lacks = setup::workspace_missing(&root)
+            .into_iter()
+            .find(|entry| entry.0 == setup::SETTINGS)
+            .map(|entry| entry.1.join("; "))
+            .expect("settings lack hooks");
         let (code, _out, err) = run(&check, &root);
         assert_eq!(code, 1i32);
-        assert!(
-            err.contains("stale .claude/settings.json (lacks hooks: "),
+        assert_eq!(
+            stderr_diagnostics(&err),
+            [(
+                "init_failed",
+                format!(
+                    "init drift: stale .claude/settings.json (lacks hooks: {lacks}) (run `dx init --apply`)"
+                )
+                .as_str()
+            )],
             "{err}"
         );
         assert_eq!(run(&apply, &root).0, 0i32);
         fs::write(root.join("AGENTS.md"), "# Mine\n").expect("no block");
         let (code_4, _out_3, err_4) = run(&check, &root);
         assert_eq!(code_4, 1i32);
-        assert!(err_4.contains("stale AGENTS.md"), "{err_4}");
+        assert_eq!(
+            stderr_diagnostics(&err_4),
+            [(
+                "init_failed",
+                "init drift: stale AGENTS.md (run `dx init --apply`)"
+            )],
+            "{err_4}"
+        );
         assert_eq!(run(&apply, &root).0, 0i32);
         fs::write(root.join("CLAUDE.md"), "# Mine\n").expect("no import");
         let (code_5, _out_4, err_5) = run(&check, &root);
         assert_eq!(code_5, 1i32);
-        assert!(
-            err_5.contains("stale CLAUDE.md (lacks @AGENTS.md)"),
+        assert_eq!(
+            stderr_diagnostics(&err_5),
+            [(
+                "init_failed",
+                "init drift: stale CLAUDE.md (lacks @AGENTS.md) (run `dx init --apply`)"
+            )],
             "{err_5}"
         );
         assert_eq!(run(&apply, &root).0, 0i32);
@@ -758,19 +827,11 @@ mod tests {
         let add = invocation(&["init", "--apply", "--agents=claude,claude"]);
         let (code, out, err) = run(&add, &root);
         assert_eq!(code, 0i32, "{err}");
-        let wrote: Vec<&str> = out
-            .lines()
-            .filter(|line| line.starts_with("wrote "))
-            .collect();
-        assert_eq!(
-            wrote,
-            vec!["wrote .claude/settings.json", "wrote CLAUDE.md"],
-            "{out}"
-        );
+        assert_eq!(wrote(&out), [".claude/settings.json", "CLAUDE.md"], "{out}");
         assert!(!root.join(".codex").exists() && !root.join(".gemini").exists());
         let (code_7, out_2, _err) = run(&add, &root);
         assert_eq!(code_7, 0i32);
-        assert!(!out_2.contains("wrote "), "{out_2}");
+        assert!(wrote(&out_2).is_empty(), "{out_2}");
     }
 
     #[test]
@@ -794,28 +855,40 @@ mod tests {
         fs::remove_file(root.join("AGENTS.md")).expect("remove");
         let (code, out, err) = run(&invocation(&["init"]), &root);
         assert_eq!(code, 0i32, "{out}{err}");
-        assert!(
-            err.contains("init absent: AGENTS.md (run `dx init --apply` to recreate)"),
+        assert_eq!(
+            err.lines().collect::<Vec<_>>(),
+            ["init absent: AGENTS.md (run `dx init --apply` to recreate)"],
             "{err}"
         );
-        assert!(!out.contains("init current"), "{out}");
+        assert_eq!(
+            out.lines().last(),
+            Some("next: run `dx init --apply`"),
+            "{out}"
+        );
         let (code_8, out_3, err_6) = run(&invocation(&["init", "--output=json"]), &root);
         assert_eq!(code_8, 0i32, "{out_3}{err_6}");
-        assert!(
-            events(&out_3).iter().any(|error| {
-                error["event"] == "notice"
-                    && error["code"] == "init_absent"
-                    && error["message"]
-                        .as_str()
-                        .is_some_and(|module| module.contains("AGENTS.md"))
-            }),
+        let notices: Vec<serde_json::Value> = events(&out_3)
+            .into_iter()
+            .filter(|event| event["event"] == "notice")
+            .map(|event| serde_json::json!([event["code"], event["message"]]))
+            .collect();
+        assert_eq!(
+            notices,
+            [serde_json::json!([
+                "init_absent",
+                "init absent: AGENTS.md (run `dx init --apply` to recreate)"
+            ])],
             "{out_3}"
         );
         assert_eq!(run(&invocation(&["init", "--apply"]), &root).0, 0i32);
         assert!(root.join("AGENTS.md").exists());
         let (code_9, out_4, _err) = run(&invocation(&["init"]), &root);
         assert_eq!(code_9, 0i32, "{out_4}");
-        assert!(out_4.contains("init current"), "{out_4}");
+        assert_eq!(
+            out_4.lines().last(),
+            Some(format!("init current: {}", dx_adopt::DEFAULT_INIT_MODULE).as_str()),
+            "{out_4}"
+        );
     }
 
     #[test]
@@ -825,8 +898,14 @@ mod tests {
         assert_eq!(run(&invocation(&["init", "--apply"]), &root).0, 0i32);
         let (code, _out, err) = run(&invocation(&["init", "--agents=codex"]), &root);
         assert_eq!(code, 1i32);
-        assert!(err.contains("missing .codex/hooks.json"), "{err}");
-        assert!(err.contains("dx init --apply --agents=codex"), "{err}");
+        assert_eq!(
+            stderr_diagnostics(&err),
+            [(
+                "init_failed",
+                "init drift: missing .codex/hooks.json (run `dx init --apply --agents=codex`)"
+            )],
+            "{err}"
+        );
     }
 
     #[test]
@@ -837,8 +916,11 @@ mod tests {
         let (code, out, err) = run(&invocation(&["init", "--apply"]), &root);
         assert_eq!(code, 1i32);
         assert!(out.is_empty(), "{out}");
-        assert!(err.contains("init_failed"), "{err}");
-        assert!(err.contains(".vscode is not a directory"), "{err}");
+        assert_eq!(
+            stderr_diagnostics(&err),
+            [("init_failed", ".vscode is not a directory")],
+            "{err}"
+        );
         for path in [".dx", "tools", ".claude", "AGENTS.md", "CLAUDE.md"] {
             assert!(!root.join(path).exists(), "{path}");
         }
@@ -870,7 +952,14 @@ mod tests {
         .expect("module");
         let (code, _out, err) = run(&invocation(&["init", "--apply"]), &root);
         assert_eq!(code, 1i32);
-        assert!(err.contains("init_failed"), "{err}");
+        assert_eq!(
+            stderr_diagnostics(&err),
+            [(
+                "init_failed",
+                "MODULE.bazel pins rules_dx \"v1\", which is not semver"
+            )],
+            "{err}"
+        );
         assert!(!root.join(".gitignore").exists());
     }
 
@@ -903,11 +992,18 @@ mod tests {
         fs::write(root.join("MODULE.bazel"), bad).expect("bad");
         let (code_10, _out_5, err) = run(&invocation(&["init"]), &root);
         assert_eq!(code_10, 1i32, "{err}");
-        assert!(
-            err.contains("invalid rules_dx version in MODULE.bazel"),
+        assert_eq!(
+            stderr_diagnostics(&err),
+            [(
+                "init_failed",
+                format!(
+                    "init drift: invalid rules_dx version in MODULE.bazel (\"v1\") ({})",
+                    dx_adopt::pin_rewrite_hint()
+                )
+                .as_str()
+            )],
             "{err}"
         );
-        assert!(err.contains("dx init --apply"), "{err}");
     }
 
     #[test]
@@ -947,14 +1043,14 @@ mod tests {
         let inv = invocation(&["init", "--apply"]);
         let (code, out, _err) = run(&inv, &root);
         assert_eq!(code, 0i32);
-        assert!(out.contains("wrote CLAUDE.md"), "{out}");
+        assert!(wrote(&out).contains(&"CLAUDE.md"), "{out}");
         assert_eq!(
             fs::read_to_string(root.join("CLAUDE.md")).expect("claude"),
             "# Mine\n\n@AGENTS.md\n"
         );
         let (code_11, out_5, _err_2) = run(&inv, &root);
         assert_eq!(code_11, 0i32);
-        assert!(!out_5.contains("CLAUDE.md"), "{out_5}");
+        assert!(wrote(&out_5).is_empty(), "{out_5}");
     }
 
     #[test]
@@ -965,11 +1061,22 @@ mod tests {
         fs::write(root.join(".claude/settings.json"), "{\"hooks\": {}}\n").expect("seed");
         let (code, out, _err) = run(&invocation(&["init", "--apply"]), &root);
         assert_eq!(code, 0i32);
-        assert!(out.contains("wrote .claude/settings.json"), "{out}");
-        let text = fs::read_to_string(root.join(".claude/settings.json")).expect("read");
-        for rule in setup::allow_rules() {
-            assert!(text.contains(&rule), "{rule}: {text}");
-        }
+        assert!(wrote(&out).contains(&".claude/settings.json"), "{out}");
+        let settings: serde_json::Value = serde_json::from_str(
+            &fs::read_to_string(root.join(".claude/settings.json")).expect("read"),
+        )
+        .expect("json");
+        assert_eq!(
+            settings["permissions"]["allow"],
+            serde_json::json!(setup::allow_rules()),
+            "{settings}"
+        );
+        assert!(
+            setup::workspace_missing(&root)
+                .iter()
+                .all(|entry| entry.0 != setup::SETTINGS),
+            "{settings}"
+        );
     }
 
     #[test]
@@ -982,8 +1089,14 @@ mod tests {
         fs::write(root.join(".bazelignore"), "node_modules\n").expect("edit");
         let (code, _out, err) = run(&check, &root);
         assert_eq!(code, 1i32);
-        assert!(err.contains("stale .bazelignore"), "{err}");
-        assert!(err.contains("run `dx init --apply`"), "{err}");
+        assert_eq!(
+            stderr_diagnostics(&err),
+            [(
+                "init_failed",
+                "init drift: stale .bazelignore (run `dx init --apply`)"
+            )],
+            "{err}"
+        );
     }
 
     #[test]
@@ -994,10 +1107,9 @@ mod tests {
         fs::write(root.join(".bazelignore"), "node_modules\n").expect("seed");
         let (code, _out, err) = run(&inv, &root);
         assert_eq!(code, 0i32, "{err}");
-        assert!(
-            err.contains(
-                "dx: .bazelignore lacks .dx/local; add the dx lines so Bazel skips dx state"
-            ),
+        assert_eq!(
+            advice(&err),
+            [".bazelignore lacks .dx/local; add the dx lines so Bazel skips dx state"],
             "{err}"
         );
         assert_eq!(
@@ -1007,7 +1119,7 @@ mod tests {
         fs::write(root.join(".bazelignore"), "node_modules\n.dx/local\n").expect("seed");
         let (code_12, _out_6, err_7) = run(&inv, &root);
         assert_eq!(code_12, 0i32, "{err_7}");
-        assert!(!err_7.contains("lacks .dx"), "{err_7}");
+        assert!(advice(&err_7).is_empty(), "{err_7}");
         assert_eq!(
             fs::read_to_string(root.join(".bazelignore")).expect("read"),
             "node_modules\n.dx/local\n"
@@ -1022,10 +1134,11 @@ mod tests {
         fs::write(root.join(".gitignore"), ".dx/\n").expect("seed");
         let (code, _out, err) = run(&invocation(&["init", "--apply"]), &root);
         assert_eq!(code, 0i32, "{err}");
-        assert!(
-            err.contains(
+        assert_eq!(
+            dx_notes(&err),
+            [
                 ".gitignore hides .dx; ignore /.dx/local/ instead of .dx/ so the generated .dx files are committed"
-            ),
+            ],
             "{err}"
         );
     }
@@ -1038,13 +1151,13 @@ mod tests {
         let inv = invocation(&["init", "--apply"]);
         let (code, out, _err) = run(&inv, &root);
         assert_eq!(code, 0i32);
-        assert!(out.contains("wrote AGENTS.md"), "{out}");
+        assert!(wrote(&out).contains(&"AGENTS.md"), "{out}");
         let agents = fs::read_to_string(root.join("AGENTS.md")).expect("agents");
         assert!(agents.starts_with("# Mine\n\nKeep this.\n"), "{agents}");
         assert!(agents.contains("dx worktree add <branch>"), "{agents}");
         let (code_13, out_6, _err_3) = run(&inv, &root);
         assert_eq!(code_13, 0i32);
-        assert!(!out_6.contains("AGENTS.md"), "{out_6}");
+        assert!(wrote(&out_6).is_empty(), "{out_6}");
         assert_eq!(
             fs::read_to_string(root.join("AGENTS.md")).expect("agents"),
             agents
@@ -1064,7 +1177,18 @@ mod tests {
         fs::write(root.join("MODULE.bazel"), &module).expect("module");
         let (code_14, out, err) = run(&invocation(&["init"]), &root);
         assert_eq!(code_14, 0i32, "{out}{err}");
-        assert!(out.contains("override conflicts:\n  none"), "{out}");
+        let sections = plan_sections(&out);
+        let titles: Vec<&str> = sections.iter().map(|section| section.0).collect();
+        assert_eq!(
+            titles,
+            [
+                "override conflicts",
+                "toolchain conflicts",
+                "bazelrc conflicts"
+            ],
+            "{out}"
+        );
+        assert_eq!(sections[0].1, ["none"], "{out}");
     }
 
     fn adopted_root(name: &str, extra: &str) -> PathBuf {
@@ -1116,12 +1240,12 @@ mod tests {
         );
         let (code, out, err) = run(&invocation(&["init", "--output=json"]), &root);
         assert_eq!(code, 0i32, "{out}{err}");
-        assert!(
-            events(&out)
-                .iter()
-                .any(|error| error["event"] == "init_plan" && error["strength"] == "advisory"),
-            "{out}"
-        );
+        let strengths: Vec<serde_json::Value> = events(&out)
+            .into_iter()
+            .filter(|event| event["event"] == "init_plan")
+            .map(|event| event["strength"].clone())
+            .collect();
+        assert_eq!(strengths, [serde_json::json!("advisory")], "{out}");
     }
 
     #[test]
@@ -1131,19 +1255,28 @@ mod tests {
         let inv = invocation(&["init"]);
         let (code, out, err) = run(&inv, &root);
         assert_eq!(code, 1i32);
-        assert!(!err.contains("init_failed"), "{err}");
-        assert!(out.starts_with("would create "), "{out}");
-        assert!(out.contains("--apply"), "{out}");
+        assert!(err.is_empty(), "{err}");
+        assert_eq!(
+            out.lines().last(),
+            Some("run `dx init --apply` to create them"),
+            "{out}"
+        );
         assert!(!root.join(".gitignore").exists(), "check must not write");
         assert!(!root.join(".devcontainer/devcontainer.json").exists());
         let inv_2 = invocation(&["init", "--apply"]);
-        let (code_16, _out, _err) = run(&inv_2, &root);
+        let (code_16, out_2, _err) = run(&inv_2, &root);
         assert_eq!(code_16, 0i32);
         assert!(root.join(".gitignore").exists());
+        let written: BTreeSet<&str> = wrote(&out_2).into_iter().collect();
+        assert!(planned(&out).is_subset(&written), "{out}{out_2}");
         let inv_3 = invocation(&["init"]);
         let (code_17, out_8, _err_4) = run(&inv_3, &root);
         assert_eq!(code_17, 0i32, "{out_8}");
-        assert!(out_8.contains("current"), "{out_8}");
+        assert_eq!(
+            out_8.lines().last(),
+            Some(format!("init current: {}", dx_adopt::DEFAULT_INIT_MODULE).as_str()),
+            "{out_8}"
+        );
     }
 
     #[test]
@@ -1163,8 +1296,11 @@ mod tests {
             let (code, _out, err) = run(&inv, &root);
             assert_eq!(code, pre_exec_code(), "{module:?}");
             assert!(
-                err.contains("invalid directory for dx init")
-                    || err.contains("invalid module name"),
+                matches!(
+                    dx_notes(&err).as_slice(),
+                    [note] if note.starts_with("invalid directory for dx init")
+                        || note.starts_with("invalid module name")
+                ),
                 "{err}"
             );
             let mut entries: Vec<String> = Vec::new();
@@ -1187,20 +1323,22 @@ mod tests {
         let root = scratch.path().to_path_buf();
         let (code, out, err) = run(&invocation(&["init", "nested/Demo App"]), &root);
         assert_eq!(code, 1i32, "{err}");
-        assert!(out.contains("\n    MODULE.bazel\n"), "{out}");
-        assert!(out.contains("dx init nested/Demo App --apply"), "{out}");
+        assert_eq!(
+            out.lines().last(),
+            Some("run `dx init nested/Demo App --apply` to create them"),
+            "{out}"
+        );
         assert!(!root.join("nested").exists(), "check must not write");
         let (code_18, out_9, err_9) =
             run(&invocation(&["init", "--apply", "nested/Demo App"]), &root);
         assert_eq!(code_18, 0i32, "{err_9}");
-        assert!(
-            out_9.contains("wrote nested/Demo App/MODULE.bazel\n"),
-            "{out_9}"
-        );
-        assert!(
-            out_9.contains("wrote nested/Demo App/.gitignore\n"),
-            "{out_9}"
-        );
+        let written: BTreeSet<&str> = wrote(&out_9)
+            .into_iter()
+            .filter_map(|path| path.strip_prefix("nested/Demo App/"))
+            .collect();
+        let plan = planned(&out);
+        assert!(plan.contains("MODULE.bazel"), "{out}");
+        assert!(plan.is_subset(&written), "{out}{out_9}");
         let dir = root.join("nested/Demo App");
         let module = fs::read_to_string(dir.join("MODULE.bazel")).expect("module");
         let parsed = dx_module_bazel::ModuleFile::parse(&module)
@@ -1215,7 +1353,11 @@ mod tests {
         assert!(!root.join(".dx").exists(), "the parent stays untouched");
         let (code_19, out_10, err_10) = run(&invocation(&["init", "nested/Demo App"]), &root);
         assert_eq!(code_19, 0i32, "{err_10}");
-        assert!(out_10.contains("init current: demo_app"), "{out_10}");
+        assert_eq!(
+            out_10.lines().last(),
+            Some("init current: demo_app"),
+            "{out_10}"
+        );
     }
 
     #[test]
@@ -1248,7 +1390,7 @@ mod tests {
         .expect("module");
         let (code, out, err) = run(&invocation(&["init", "--apply"]), &root);
         assert_eq!(code, 0i32, "{err}");
-        assert!(out.contains("wrote .bazelversion\n"), "{out}");
+        assert!(wrote(&out).contains(&".bazelversion"), "{out}");
         assert!(root.join(".bazelversion").is_file());
     }
 
@@ -1259,10 +1401,10 @@ mod tests {
         fs::create_dir_all(root.join("src")).expect("src");
         let (code, out, err) = run(&invocation(&["init", "--apply"]), &root);
         assert_eq!(code, 0i32, "{err}");
-        assert!(out.contains("wrote MODULE.bazel\n"), "{out}");
+        assert!(wrote(&out).contains(&"MODULE.bazel"), "{out}");
         assert!(root.join("MODULE.bazel").is_file());
         assert!(root.join(".bazelversion").is_file());
-        assert!(!err.contains("existing repo"), "{err}");
+        assert!(err.lines().all(|line| line.starts_with("next: ")), "{err}");
     }
 
     #[test]
@@ -1271,11 +1413,17 @@ mod tests {
         let root = scratch.path().to_path_buf();
         let (code, out, err) = run(&invocation(&["init"]), &root);
         assert_eq!(code, 1i32, "{err}");
-        assert!(!err.contains("init_failed"), "{err}");
-        assert!(out.starts_with("would create "), "{out}");
-        assert!(out.contains("\n    MODULE.bazel\n"), "{out}");
-        assert!(
-            out.ends_with("run `dx init --apply` to create them\n"),
+        assert!(err.is_empty(), "{err}");
+        let files = planned(&out);
+        assert!(files.contains("MODULE.bazel"), "{out}");
+        assert_eq!(
+            out.lines().next(),
+            Some(format!("would create {} files:", files.len()).as_str()),
+            "{out}"
+        );
+        assert_eq!(
+            out.lines().last(),
+            Some("run `dx init --apply` to create them"),
             "{out}"
         );
     }
@@ -1333,10 +1481,10 @@ mod tests {
         fs::write(root.join(".gitignore"), "target/\n").expect("ignore");
         let (code, out, err) = run(&invocation(&["init", "--apply"]), &root);
         assert_eq!(code, 0i32, "{err}");
-        assert!(out.contains("wrote MODULE.bazel\n"), "{out}");
+        assert!(wrote(&out).contains(&"MODULE.bazel"), "{out}");
         assert!(root.join("MODULE.bazel").is_file());
         assert!(root.join(".bazelversion").is_file());
-        assert!(!err.contains("treating this as an existing repo"), "{err}");
+        assert!(err.lines().all(|line| line.starts_with("next: ")), "{err}");
     }
 
     #[test]
@@ -1380,8 +1528,17 @@ mod tests {
             fs::remove_file(root.join(path)).expect("remove");
             let (code_23, _out_8, err_14) = run(&check, &root);
             assert_eq!(code_23, 1i32, "{path}");
-            assert!(
-                err_14.contains(&format!("missing {path}")) || err_14.contains(path),
+            let drift = stderr_diagnostics(&err_14);
+            assert_eq!(drift.len(), 1, "{path}: {err_14}");
+            let clauses: Vec<&str> = drift[0]
+                .1
+                .strip_prefix("init drift: ")
+                .and_then(|message| message.strip_suffix(" (run `dx init --apply`)"))
+                .map(|clauses| clauses.split("; ").collect())
+                .unwrap_or_default();
+            assert_eq!(
+                (drift[0].0, clauses.first().copied()),
+                ("init_failed", Some(format!("missing {path}").as_str())),
                 "{path}: {err_14}"
             );
             fs::write(root.join(path), saved).expect("restore");
@@ -1418,7 +1575,7 @@ mod tests {
         let before = tree(&root);
         let (code, out, err) = run(&inv, &root);
         assert_eq!(code, 0i32, "{err}");
-        assert!(!out.contains("wrote "), "{out}");
+        assert!(wrote(&out).is_empty(), "{out}");
         assert_eq!(tree(&root), before);
     }
 
@@ -1438,7 +1595,7 @@ mod tests {
         let before = tree(&root);
         let (code, out, err) = run(&inv, &root);
         assert_eq!(code, 0i32, "{err}");
-        assert!(!out.contains("wrote "), "{out}");
+        assert!(wrote(&out).is_empty(), "{out}");
         assert_eq!(tree(&root), before);
     }
 

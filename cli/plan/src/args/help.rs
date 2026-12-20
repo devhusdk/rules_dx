@@ -543,10 +543,11 @@ mod tests {
         assert!(build.contains("--debug"), "build flags:\n{build}");
         for command in Command::value_variants() {
             let text = render_command_help(*command);
-            assert_eq!(
-                text.matches(command.describe()).count(),
-                1,
-                "{} describe must appear once:\n{text}",
+            let (about, rest) = text.split_once("\n\n").unwrap_or((&text, ""));
+            assert_eq!(about, command.describe(), "{}:\n{text}", command.name());
+            assert!(
+                !rest.contains(command.describe()),
+                "{} describe must not repeat after the opening paragraph:\n{text}",
                 command.name()
             );
             assert!(

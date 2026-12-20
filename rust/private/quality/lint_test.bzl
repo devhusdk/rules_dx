@@ -4,7 +4,7 @@ load("@rules_rust//rust:defs.bzl", "rust_common")
 load("//core:rlocation.bzl", "rlocation_path")
 load("//core:wrapper.bzl", "dx_symlink_executable_name")
 load(":host.bzl", "CLIPPY_HOSTS")
-load(":rust_clippy.bzl", "DxClippyInfo", "dx_clippy_aspect")
+load(":rust_clippy.bzl", "DxClippyInfo", "dx_lint_clippy_aspect")
 
 _LINTED_ENV = "DX_CLIPPY_LINTED"
 _CROSS_LINT = str(Label("//rust/private/quality:cross_lint"))
@@ -77,7 +77,7 @@ _ATTRS = {
     "targets": attr.label_list(
         doc = "Rust crates and tests to lint.",
         allow_empty = False,
-        aspects = [dx_clippy_aspect],
+        aspects = [dx_lint_clippy_aspect],
         mandatory = True,
         providers = [[rust_common.crate_info], [rust_common.test_crate_info]],
     ),
@@ -92,7 +92,7 @@ _CROSS_ATTRS = _ATTRS | {
     "targets": attr.label_list(
         doc = "Rust crates and tests to lint for lint_host.",
         allow_empty = False,
-        aspects = [dx_clippy_aspect],
+        aspects = [dx_lint_clippy_aspect],
         cfg = _lint_host_transition,
         mandatory = True,
         providers = [[rust_common.crate_info], [rust_common.test_crate_info]],

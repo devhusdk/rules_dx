@@ -677,6 +677,7 @@ real_source_target(
         "//haskell/tests/fixtures/coverage:BUILD.bazel",
         "//java/private/jmh:BUILD.bazel",
         "//rust/tests/fixtures/bench:BUILD.bazel",
+        "//rust/tests/fixtures/clippy_graph:BUILD.bazel",
         "//rust/tests/fixtures/clippy_long_type:BUILD.bazel",
         "//rust/tests/fixtures/consumer_web:BUILD.bazel",
         "//rust/tests/fixtures/dep_srcs:BUILD.bazel",

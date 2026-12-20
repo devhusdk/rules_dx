@@ -257,10 +257,19 @@ upstream_rust_library(
     edition = "2021",
 )
 
+upstream_rust_library(
+    name = "fixture_upstream_rust_noclippy",
+    srcs = ["upstream_clean.rs"],
+    crate_name = "fixture_upstream_rust_noclippy",
+    crate_root = "upstream_clean.rs",
+    edition = "2021",
+    tags = ["no_clippy"],
+)
+
 unpipelined_fixture(
     name = "fixture_upstream_rust_unpipelined",
     srcs = ["upstream_clean.rs"],
-    upstream = ":fixture_upstream_rust",
+    upstream = ":fixture_upstream_rust_noclippy",
 )
 
 upstream_rust_library(

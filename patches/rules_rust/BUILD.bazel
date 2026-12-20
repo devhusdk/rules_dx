@@ -11,6 +11,7 @@ exports_files([
     "cargo_build_script_apple_deployment_target.patch",
     "cc_common_bzl_library.patch",
     "clippy_no_linker_inputs.patch",
+    "clippy_metadata_output.patch",
     "clippy_process_wrapper.patch",
     "crate_hash_short_path.patch",
     "crt_static_msvc_features.patch",

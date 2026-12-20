@@ -164,7 +164,7 @@ fn verify_names_what_each_rejected_evidence_got_wrong() {
     let compiled_by =
         |producers: Value| edited(|evidence| evidence["artifacts"][0]["producers"] = producers);
     let mut cases: Vec<(String, Value, Manifest, String)> = vec![
-        ("stale commit", edited(|ev| ev["rules_dx"]["commit"] = json!("old")), cpp_rust(), "evidence is stale: it records commit \"old\", want abc123"),
+        ("stale commit", edited(|ev| ev["rules_dx"]["commit"] = json!("old")), cpp_rust(), "evidence is stale: it records commit \"old\", want \"abc123\""),
         (
             "dirty tree",
             edited(|ev| {
@@ -177,7 +177,7 @@ fn verify_names_what_each_rejected_evidence_got_wrong() {
             "other qualification",
             edited(|ev| ev["qualification"] = json!("//other:qualification")),
             cpp_rust(),
-            "evidence describes \"//other:qualification\", want //tools/testing/hermetic:cpp_rust",
+            "evidence describes \"//other:qualification\", want \"//tools/testing/hermetic:cpp_rust\"",
         ),
         ("old schema", edited(|ev| ev["schema"] = json!("dx.hermetic.v0")), cpp_rust(), "evidence schema must be dx.hermetic.v1"),
         ("failed result", edited(|ev| ev["result"] = json!("failed")), cpp_rust(), "evidence result is \"failed\""),
@@ -194,8 +194,8 @@ fn verify_names_what_each_rejected_evidence_got_wrong() {
             cpp_rust(),
             "required probe hermetic_test ran with network",
         ),
-        ("other languages", edited(|ev| ev["languages"] = json!(["cpp"])), cpp_rust(), "evidence languages [\"cpp\"] disagree with the required [\"cpp\", \"rust\"]"),
-        ("no languages", edited(|ev| ev["languages"] = json!(null)), cpp_rust(), "evidence languages null disagree with the required [\"cpp\", \"rust\"]"),
+        ("other languages", edited(|ev| ev["languages"] = json!(["cpp"])), cpp_rust(), "evidence languages [\"cpp\"] disagree with the required [\"cpp\",\"rust\"]"),
+        ("no languages", edited(|ev| ev["languages"] = json!(null)), cpp_rust(), "evidence languages null disagree with the required [\"cpp\",\"rust\"]"),
         (
             "manifest with other languages",
             good_evidence(),
@@ -247,7 +247,7 @@ fn verify_names_what_each_rejected_evidence_got_wrong() {
                 evidence
             },
             cpp_rust(),
-            "required probe ambient_tool recorded expect \"fail\" marker \"Operation not permitted\", want fail \"dx-hermetic: undeclared ambient tool\"",
+            "required probe ambient_tool recorded expect \"fail\" marker \"Operation not permitted\", want expect \"fail\" marker \"dx-hermetic: undeclared ambient tool\"",
         ),
         (
             "fetch_fails with a download",
@@ -281,7 +281,7 @@ fn verify_names_what_each_rejected_evidence_got_wrong() {
                 format!("{name} probe with {field} {value}"),
                 with_probe(name, field, value),
                 cpp_rust(),
-                format!("required probe {name} recorded {recorded}, want fail \"{marker}\""),
+                format!("required probe {name} recorded {recorded}, want expect \"fail\" marker \"{marker}\""),
             ));
         }
     }
@@ -302,7 +302,7 @@ fn verify_names_what_each_rejected_evidence_got_wrong() {
         "home_config_control probe with expect fail".to_owned(),
         with_probe("home_config_control", "expect", json!("fail")),
         cpp_rust(),
-        "required probe home_config_control recorded expect \"fail\" marker \"\", want pass \"\""
+        "required probe home_config_control recorded expect \"fail\" marker \"\", want expect \"pass\" marker \"\""
             .to_owned(),
     ));
     let actual: Vec<(&str, String)> = cases

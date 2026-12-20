@@ -361,7 +361,7 @@ fn consumer_dependency_sets_audit_and_reject_edit() {
             (
                 &"offline_required".into(),
                 &format!(
-                    "audit security: failed to assess {set}: offline_required: no advisory data on disk for {set}: no {family} advisories under .dx/local/advisory (run once without --offline to download it)"
+                    "audit security: failed to assess {set}: no advisory data on disk for {set}: no {family} advisories under .dx/local/advisory (run once without --offline to download it)"
                 )
                 .into()
             ),

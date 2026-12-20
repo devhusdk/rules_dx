@@ -12,17 +12,17 @@ mod tests;
 
 #[derive(Debug, thiserror::Error)]
 pub enum AdvisoryLoadError {
-    #[error("advisory_refresh_failed: could not fetch the {family} advisories for {set}: {detail}")]
+    #[error("could not fetch the {family} advisories for {set}: {detail}")]
     Fetch {
         set: String,
         family: String,
         detail: String,
     },
     #[error(
-        "offline_required: no advisory data on disk for {set}: {detail} (run once without --offline to download it)"
+        "no advisory data on disk for {set}: {detail} (run once without --offline to download it)"
     )]
     OfflineRequired { set: String, detail: String },
-    #[error("advisory_refresh_failed: could not obtain current advisory data for {set}: {detail}")]
+    #[error("could not obtain current advisory data for {set}: {detail}")]
     Parse { set: String, detail: String },
     #[error("could not read {rel}: {error}")]
     Read {
@@ -30,13 +30,9 @@ pub enum AdvisoryLoadError {
         #[source]
         error: Error,
     },
-    #[error(
-        "advisory_refresh_failed: could not obtain current advisory data for {set}: unsupported set"
-    )]
+    #[error("could not obtain current advisory data for {set}: unsupported set")]
     Unsupported { set: String },
-    #[error(
-        "advisory_refresh_failed: could not obtain current advisory data for {set}: {rel} is not valid UTF-8"
-    )]
+    #[error("could not obtain current advisory data for {set}: {rel} is not valid UTF-8")]
     Utf8 { set: String, rel: String },
 }
 

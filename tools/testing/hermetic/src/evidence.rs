@@ -255,14 +255,16 @@ fn verify_evidence_header(
     }
     if at(evidence, "/qualification") != label {
         return Err(format!(
-            "evidence describes {}, want {label}",
-            at(evidence, "/qualification")
+            "evidence describes {}, want {}",
+            at(evidence, "/qualification"),
+            json!(label)
         ));
     }
     if at(evidence, "/rules_dx/commit") != commit {
         return Err(format!(
-            "evidence is stale: it records commit {}, want {commit}",
-            at(evidence, "/rules_dx/commit")
+            "evidence is stale: it records commit {}, want {}",
+            at(evidence, "/rules_dx/commit"),
+            json!(commit)
         ));
     }
     if *at(evidence, "/rules_dx/dirty") != false {
@@ -277,8 +279,9 @@ fn verify_evidence_header(
         .unwrap_or_default();
     if languages.is_empty() || recorded != languages {
         return Err(format!(
-            "evidence languages {} disagree with the required {languages:?}",
-            at(evidence, "/languages")
+            "evidence languages {} disagree with the required {}",
+            at(evidence, "/languages"),
+            json!(languages)
         ));
     }
     if at(evidence, "/result") != "qualified" {
@@ -319,9 +322,11 @@ fn verify_probes(evidence: &Value, manifest: &Manifest) -> Result<(), String> {
         }
         if at(probe, "/expect") != expect || at(probe, "/marker") != marker {
             return Err(format!(
-                "required probe {name} recorded expect {} marker {}, want {expect} {marker:?}",
+                "required probe {name} recorded expect {} marker {}, want expect {} marker {}",
                 at(probe, "/expect"),
-                at(probe, "/marker")
+                at(probe, "/marker"),
+                json!(expect),
+                json!(marker)
             ));
         }
         if net == Net::Denied && at(probe, "/network") != "denied" {
@@ -359,14 +364,17 @@ fn check_compiler(name: &str, producer: &str, artifacts: &[Value]) -> Result<(),
         signed += 1;
         if !found.contains(&producer) {
             return Err(format!(
-                "artifact {} was not built by {name} ({producer:?}); its producers are {found:?}",
-                at(artifact, "/path")
+                "artifact {} was not built by {name} ({}); its producers are {}",
+                at(artifact, "/path"),
+                json!(producer),
+                json!(found)
             ));
         }
     }
     if signed == 0 {
         return Err(format!(
-            "no artifact names its producer, so {name} ({producer:?}) is unproven"
+            "no artifact names its producer, so {name} ({}) is unproven",
+            json!(producer)
         ));
     }
     Ok(())

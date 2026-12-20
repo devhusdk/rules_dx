@@ -1,4 +1,6 @@
+use super::support::SHARED_BUILD_LAUNCHES;
 use super::support::fix_apply_with_staged_verify;
+use super::support::launched_phases;
 use crate::exec::test_support::Harness;
 use crate::exec::test_support::build_metrics_line;
 use crate::exec::test_support::events_of_kind;
@@ -151,8 +153,8 @@ fn check_clean_runs_every_phase_in_order() {
         "each analysis phase reports its result: {err}"
     );
     assert_eq!(
-        harness.seen_env.borrow().len(),
-        2,
+        launched_phases(&harness),
+        SHARED_BUILD_LAUNCHES,
         "generate and one quality build shared by the other phases"
     );
 }
@@ -386,7 +388,7 @@ fn check_stops_after_generate_failure() {
         ),
         "{err}"
     );
-    assert_eq!(harness.seen_env.borrow().len(), 1, "only generate launches");
+    assert_eq!(launched_phases(&harness), ["generate"]);
 }
 
 #[test]
@@ -432,8 +434,8 @@ fn check_runs_every_phase_after_ordinary_findings() {
         "check mode never mutates"
     );
     assert_eq!(
-        harness.seen_env.borrow().len(),
-        2,
+        launched_phases(&harness),
+        SHARED_BUILD_LAUNCHES,
         "generate and the shared build"
     );
 }
@@ -509,9 +511,9 @@ fn fix_applies_generate_mutation_after_clean_quality() {
         "only quality writes rerun generate: {out}"
     );
     assert_eq!(
-        harness.seen_env.borrow().len(),
-        5,
-        "four apply launches plus one verification launch of generate"
+        launched_phases(&harness),
+        ["generate", "format", "lint", "typecheck", "generate"],
+        "the apply launches plus one verification launch of generate"
     );
 }
 

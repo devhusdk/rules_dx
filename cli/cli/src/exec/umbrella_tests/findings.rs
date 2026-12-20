@@ -1,3 +1,5 @@
+use super::support::SHARED_BUILD_LAUNCHES;
+use super::support::launched_phases;
 use super::support::umbrella_invocation;
 use crate::exec::test_support::AspectRunner;
 use crate::exec::test_support::FORMAT_ASPECT;
@@ -52,8 +54,8 @@ fn check_below_threshold_findings_keep_every_phase_clean() {
     assert_eq!(code, 0i32, "{out}{err}");
     assert!(!err.contains("dx: phases"), "{err}");
     assert_eq!(
-        harness.seen_env.borrow().len(),
-        2,
+        launched_phases(&harness),
+        SHARED_BUILD_LAUNCHES,
         "generate and the shared build"
     );
 }

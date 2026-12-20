@@ -1,7 +1,9 @@
 use super::super::explain_selection_stop;
 use super::runners::FailAt;
 use super::runners::FailFrom;
+use super::support::SHARED_BUILD_LAUNCHES;
 use super::support::fail_shared_build_under;
+use super::support::launched_phases;
 use super::support::partial_failure_harness;
 use super::support::refused_format;
 use super::support::staged_runner;
@@ -23,6 +25,8 @@ use dx_output::OutputMode;
 use quality_result::proto::Convergence;
 use serde_json::Value;
 use std::fs;
+
+const REFUSED_FORMAT_LAUNCHES: [&str; 5] = ["generate", "format", "lint", "typecheck", "generate"];
 
 fn compile_fail_at_lint(harness: &Harness) -> FailAt<FakeRunner> {
     let uri = stderr_file(harness, "lint-clippy", RENDERED_E0308);
@@ -48,13 +52,10 @@ fn fix_apply_fails_when_format_refuses_a_stale_source() {
         err.contains("Not applied: src/a.py (stale_source)"),
         "{err}"
     );
-    assert!(out.contains("Running lint analysis for //..."), "{out}");
-    assert!(out.contains("Running typecheck analysis"), "{out}");
-    assert!(out.contains("Running generate"), "{out}");
     assert_eq!(
-        harness.seen_env.borrow().len(),
-        5,
-        "every phase launches once, then generate is re-checked; the refused format is not"
+        launched_phases(&harness),
+        REFUSED_FORMAT_LAUNCHES,
+        "generate is re-checked after the apply; the refused format is not"
     );
 
     let harness_10 = refused_format("umbrella-fix-refused-json");
@@ -81,7 +82,7 @@ fn fix_apply_fails_when_format_refuses_a_stale_source() {
         events.last().expect("last")["exit_code"],
         serde_json::json!(1i32)
     );
-    assert_eq!(harness_10.seen_env.borrow().len(), 5);
+    assert_eq!(launched_phases(&harness_10), REFUSED_FORMAT_LAUNCHES);
 }
 
 #[test]
@@ -92,8 +93,8 @@ fn fix_runs_every_phase_after_a_tool_failure() {
     let (code, out, err) = harness.execute_with(&inv, &runner);
     assert_eq!(code, 1i32, "{out}{err}");
     assert_eq!(
-        runner.launches.get(),
-        2,
+        launched_phases(&harness),
+        SHARED_BUILD_LAUNCHES,
         "generate and the build every quality phase reads"
     );
     let events = json_events(&out);
@@ -252,9 +253,17 @@ fn fix_apply_does_not_recheck_the_failed_phase() {
         "format applied before typecheck failed"
     );
     assert_eq!(
-        runner.launches.get(),
-        7,
-        "five phase launches plus the generate and format rechecks, never the failed typecheck"
+        launched_phases(&harness),
+        [
+            "generate",
+            "format",
+            "lint",
+            "typecheck",
+            "generate",
+            "generate",
+            "format"
+        ],
+        "the generate and format rechecks follow the apply, never the failed typecheck"
     );
     let events = json_events(&out);
     assert!(
@@ -290,8 +299,8 @@ fn check_runs_every_phase_after_a_tool_failure() {
         "{err}"
     );
     assert_eq!(
-        runner.launches.get(),
-        2,
+        launched_phases(&harness),
+        SHARED_BUILD_LAUNCHES,
         "generate and the build every quality phase reads"
     );
 }
@@ -310,8 +319,8 @@ fn check_runs_every_phase_after_a_lint_compile_error() {
     let (code, out, err) = harness.execute_with(&inv, &runner);
     assert_eq!(code, 1i32, "{out}{err}");
     assert_eq!(
-        runner.launches.get(),
-        2,
+        launched_phases(&harness),
+        SHARED_BUILD_LAUNCHES,
         "generate and the build every quality phase reads"
     );
     let events = json_events(&out);
@@ -346,7 +355,11 @@ fn fix_stops_after_a_lint_compile_error() {
     let inv = umbrella_invocation(&harness, &["check", "--apply", "--output=json"]);
     let (code, out, err) = harness.execute_with(&inv, &runner);
     assert_eq!(code, 1i32, "{out}{err}");
-    assert_eq!(runner.launches.get(), 3, "typecheck never launches");
+    assert_eq!(
+        launched_phases(&harness),
+        ["generate", "format", "lint"],
+        "typecheck never launches"
+    );
     let events = json_events(&out);
     let skipped: Vec<&str> = events_of_kind(&events, "notice")
         .iter()

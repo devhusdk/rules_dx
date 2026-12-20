@@ -107,10 +107,11 @@ def _unaccepted_directory_impl(env, target):
     action = actions[0]
     asserts.equals(env, files, action.outputs.to_list())
     asserts.true(env, action.argv[0].endswith("/cat") or action.argv[0].endswith("/cat.exe"), action.argv[0])
-    asserts.equals(env, files[0].path, action.argv[-1])
-    asserts.true(env, action.argv[-2].endswith(".txt"), action.argv[-2])
     writes = actions_with_mnemonic(env, "FileWrite")
     asserts.equals(env, [UNACCEPTED + "\n"], [a.content for a in writes])
+    text = writes[0].outputs.to_list()
+    asserts.true(env, text[0] in action.inputs.to_list(), action.inputs)
+    asserts.equals(env, [f.path for f in text + files], action.argv[1:])
 
 _unaccepted_directory_test = target_test(_unaccepted_directory_impl)
 

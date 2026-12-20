@@ -2,7 +2,7 @@ Upstream: held (hermeticbuild/rules_rust)
 
 --- a/extensions/prost/private/prost.bzl
 +++ b/extensions/prost/private/prost.bzl
-@@ -48,6 +48,10 @@
+@@ -48,6 +48,16 @@
  
      return proto_lang_toolchain
  
@@ -10,10 +10,16 @@ Upstream: held (hermeticbuild/rules_rust)
 +    """Returns the path of the root a file is in, mapped when the action is path mapped."""
 +    return file.root.path
 +
++def _dll_dir(file):
++    """Returns the directory of a DLL, which Windows finds only on PATH when it is not beside the program."""
++    if file.extension.lower() != "dll":
++        return None
++    return file.dirname
++
  def _compile_proto(
          *,
          ctx,
-@@ -57,12 +61,7 @@
+@@ -57,12 +67,7 @@
          deps,
          prost_toolchain,
          rustfmt_toolchain = None):
@@ -26,7 +32,7 @@ Upstream: held (hermeticbuild/rules_rust)
  
      package_info_file = ctx.actions.declare_file(ctx.label.name + ".prost_package_info")
      lib_rs = ctx.actions.declare_file("{}.lib.rs".format(ctx.label.name))
-@@ -85,9 +84,10 @@
+@@ -85,9 +90,10 @@
      additional_args = ctx.actions.args()
      additional_args.add(proto_compiler.executable, format = "--protoc=%s")
      additional_args.add(ctx.label, format = "--label=%s")
@@ -39,7 +45,16 @@ Upstream: held (hermeticbuild/rules_rust)
      additional_args.add_joined(direct_crate_names, join_with = ",", format_joined = "--direct_dep_crate_names=%s")
      if prost_toolchain.compile_well_known_types:
          additional_args.add("--compile_well_known_types")
-@@ -109,7 +109,7 @@
+@@ -106,10 +112,16 @@
+ 
+     if rustfmt_toolchain:
+         additional_args.add(rustfmt_toolchain.rustfmt, format = "--rustfmt=%s")
++        additional_args.add_all(
++            rustfmt_toolchain.rustc_lib,
++            map_each = _dll_dir,
++            format_each = "--rustfmt_dll_dir=%s",
++            uniquify = True,
++        )
          tools = depset(tools, transitive = [rustfmt_toolchain.all_files]).to_list()
  
      additional_inputs = depset(
@@ -48,7 +63,7 @@ Upstream: held (hermeticbuild/rules_rust)
          transitive = [all_additional_srcs],
      )
  
-@@ -121,7 +121,7 @@
+@@ -121,7 +133,7 @@
          additional_args = additional_args,
          generated_files = [lib_rs, package_info_file],
          proto_lang_toolchain_info = _create_proto_lang_toolchain(prost_toolchain),
@@ -59,7 +74,25 @@ Upstream: held (hermeticbuild/rules_rust)
      return lib_rs, package_info_file
 --- a/extensions/prost/private/protoc_wrapper.rs
 +++ b/extensions/prost/private/protoc_wrapper.rs
-@@ -543,18 +543,12 @@
+@@ -468,6 +468,9 @@
+     /// The path to the rustfmt binary.
+     rustfmt: Option<PathBuf>,
+ 
++    /// Directories of the DLLs rustfmt loads, which a sandbox does not stage beside it.
++    rustfmt_dll_dirs: Vec<PathBuf>,
++
+     /// Whether to generate tonic code.
+     is_tonic: bool,
+ 
+@@ -488,6 +491,7 @@
+         let mut descriptor_set = None;
+         let mut out_librs: Option<PathBuf> = None;
+         let mut rustfmt: Option<PathBuf> = None;
++        let mut rustfmt_dll_dirs: Vec<PathBuf> = Vec::new();
+         let mut proto_paths = Vec::new();
+         let mut label: Option<String> = None;
+         let mut tonic_or_prost_opts = Vec::new();
+@@ -543,18 +547,12 @@
                      crate_name = Some(key);
                      package_info_file = Some(value);
                  }
@@ -81,3 +114,50 @@ Upstream: held (hermeticbuild/rules_rust)
                      }
                  }
                  ("--additional_srcs", value) => {
+@@ -579,6 +577,9 @@
+                 ("--rustfmt", value) => {
+                     rustfmt = Some(PathBuf::from(value));
+                 }
++                ("--rustfmt_dll_dir", value) => {
++                    rustfmt_dll_dirs.push(PathBuf::from(value));
++                }
+                 ("--proto_path", value) => {
+                     proto_paths.push(value.to_string());
+                 }
+@@ -661,6 +662,7 @@
+             descriptor_set: descriptor_set.unwrap(),
+             out_librs: out_librs.unwrap(),
+             rustfmt,
++            rustfmt_dll_dirs,
+             proto_paths,
+             direct_dep_crate_names,
+             is_tonic,
+@@ -766,6 +768,7 @@
+         descriptor_set,
+         out_librs,
+         rustfmt,
++        rustfmt_dll_dirs,
+         proto_paths,
+         direct_dep_crate_names,
+         is_tonic,
+@@ -962,7 +965,19 @@
+ 
+     // Finally run rustfmt on the output lib.rs file
+     if let Some(rustfmt) = rustfmt {
+-        let fmt_status = process::Command::new(rustfmt)
++        let mut fmt_command = process::Command::new(rustfmt);
++        if !rustfmt_dll_dirs.is_empty() {
++            let cwd = env::current_dir().expect("Failed to get current directory");
++            let path = env::join_paths(
++                rustfmt_dll_dirs
++                    .iter()
++                    .map(|dir| cwd.join(dir))
++                    .chain(env::var_os("PATH").iter().flat_map(env::split_paths)),
++            )
++            .expect("Failed to join PATH");
++            fmt_command.env("PATH", path);
++        }
++        let fmt_status = fmt_command
+             .arg("--edition")
+             .arg("2021")
+             .arg("--quiet")

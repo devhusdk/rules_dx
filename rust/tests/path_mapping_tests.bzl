@@ -1,8 +1,10 @@
-"""Analysis tests that Rustc, Clippy, CargoBuildScriptRun, GenProtoDescriptorSet and ProstGenProto actions under --experimental_output_paths=strip are path mapped, with no configuration path left in argv, and the same in the exec configuration."""
+"""Tests that Rustc, Clippy, CargoBuildScriptRun, GenProtoDescriptorSet and ProstGenProto actions under --experimental_output_paths=strip are path mapped, with no configuration path left in argv, the same in the exec configuration, and that the sandboxed ProstGenProto finds the libraries rustfmt loads."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_rust//extensions/prost/private:prost.bzl", "rust_prost_aspect")
 load("@rules_rust//rust:rust_common.bzl", "BuildInfo")
+load("//core:target_toolchain.bzl", "TARGET_TOOLCHAINS", "target_toolchains")
 load("//core/private/testing:defs.bzl", "target_test")
 load("//rust/private/quality:rust_clippy.bzl", "dx_clippy_aspect")
 
@@ -161,6 +163,29 @@ def path_mapping_proto_exec_pair_test(name, proto, size = "small"):
     """Fails when proto writes its descriptor set or generates its Prost crate differently as an exec tool, or without path mapping."""
     _proto_exec_pair(name = name + "_pair", crate = proto, exec_crate = proto, testonly = True)
     path_mapping_proto_exec_test(name = name, target_under_test = name + "_pair", size = size)
+
+def _rustfmt_separate_libraries_impl(settings, _attr):
+    return {TARGET_TOOLCHAINS: target_toolchains([Label("//core/tests/target_toolchains:rustfmt_separate_libraries")], settings[TARGET_TOOLCHAINS])}
+
+_rustfmt_separate_libraries = transition(
+    implementation = _rustfmt_separate_libraries_impl,
+    inputs = [TARGET_TOOLCHAINS],
+    outputs = [TARGET_TOOLCHAINS],
+)
+
+def _forward_files_impl(ctx):
+    return [DefaultInfo(files = ctx.attr.crate[0][DefaultInfo].files)]
+
+_with_rustfmt_separate_libraries = rule(
+    implementation = _forward_files_impl,
+    doc = "Builds a Prost crate with a rustfmt whose libraries sit in another directory than rustfmt, as rules_rs lays out rustfmt and rustc on Windows.",
+    attrs = {"crate": attr.label(mandatory = True, cfg = _rustfmt_separate_libraries, doc = "The rust_prost_library.")},
+)
+
+def prost_rustfmt_libraries_test(name, crate, size = "small"):
+    """Fails when the Prost action runs rustfmt without the directories of the libraries rustfmt loads on its PATH."""
+    _with_rustfmt_separate_libraries(name = name + "_crate", crate = crate, testonly = True, tags = ["manual"])
+    build_test(name = name, targets = [name + "_crate"], size = size)
 
 def _build_script_flag_files_impl(ctx):
     info = ctx.attr.build_script[BuildInfo]

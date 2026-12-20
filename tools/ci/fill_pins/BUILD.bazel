@@ -14,13 +14,13 @@ rust_library(
     srcs = ["src/lib.rs"],
     compile_data = [
         "//cli/prebuilt:archives",
-        "//cli/prebuilt:registry",
+        "//cli/prebuilt:version_registry",
     ],
     crate_name = "fill_pins",
     crate_root = "src/lib.rs",
     rustc_env = {
         "DX_PREBUILT_ARCHIVES": "$(execpath //cli/prebuilt:archives)",
-        "DX_PREBUILT_REGISTRY": "$(execpath //cli/prebuilt:registry)",
+        "DX_PREBUILT_REGISTRY": "$(execpath //cli/prebuilt:version_registry)",
         "DX_RUNTIMES_KEY": PREBUILT_RUNTIMES_KEY,
     },
     deps = [

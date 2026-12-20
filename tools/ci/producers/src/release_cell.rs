@@ -19,30 +19,7 @@ const GAZELLE: &str = "@dx_gazelle//:gazelle";
 const LAUNCHER: &str = "//cli/launcher:exec_launcher";
 const SHIM: &str = "//cli/shim:dx_shim_bin";
 const LICENSE_CELL: &str = "dx-linux-x86_64";
-const LINUX_X86_64_LIBRARIES: [Tool; 2] = [
-    PCOV_LIBRARY,
-    Tool {
-        label: "//julia/private/runtime:libjulia_internal",
-        licenses: &[
-            "@julia_src//:LICENSE.md",
-            "@julia_src_libuv//:share/licenses/LibUV/LICENSE",
-            "@julia_src_utf8proc//:LICENSE.md",
-            "@julia_src_libllvm//:share/licenses/libLLVM/LICENSE.TXT",
-        ],
-        name: "julia-internal",
-    },
-];
-const NATIVE_TOOLS: [Tool; 5] = [
-    Tool {
-        label: "@dx_capnproto//src/capnp:capnp_tool",
-        licenses: &["@dx_capnproto//:LICENSE.txt"],
-        name: "capnp",
-    },
-    Tool {
-        label: "@dx_flatbuffers//:flatc",
-        licenses: &["@dx_flatbuffers//:LICENSE"],
-        name: "flatc",
-    },
+const NATIVE_TOOLS: [Tool; 2] = [
     Tool {
         label: "//tools/docs/lua:ldoc_main",
         licenses: &[
@@ -56,30 +33,11 @@ const NATIVE_TOOLS: [Tool; 5] = [
         licenses: &[],
         name: "runtime",
     },
-    Tool {
-        label: "@dx_thrift//:thrift_compiler",
-        licenses: &["@dx_thrift//:LICENSE", "@dx_thrift//:NOTICE"],
-        name: "thrift",
-    },
 ];
-const PCOV: [Tool; 1] = [PCOV_LIBRARY];
-const PCOV_LIBRARY: Tool = Tool {
-    label: "@dx_php_pcov//:pcov.so",
-    licenses: &["@dx_php_pcov//:pcov-1.0.12/LICENSE"],
-    name: "pcov",
-};
 const PURE: &str = "--@rules_go//go/config:pure";
 const QUERY_TIMEOUT: Duration = Duration::from_mins(30);
 const RELEASE: &str = "//deploy/private/release";
 const TOOL_TIMEOUT: Duration = Duration::from_mins(5);
-const MACOS_X86_64_LIBRARIES: [Tool; 2] = tree_sitter(
-    "@jvm_tree_sitter//:libtree-sitter.dylib",
-    "@jvm_tree_sitter_pkl//:libtree-sitter-pkl.dylib",
-);
-const WINDOWS_ARM64_LIBRARIES: [Tool; 2] = tree_sitter(
-    "@jvm_tree_sitter//:tree-sitter.dll",
-    "@jvm_tree_sitter_pkl//:tree-sitter-pkl.dll",
-);
 const WINDOWS_TOOLS: [Tool; 1] = [Tool {
     label: "//rust/private/tools/msvc_paths:msvc_link",
     licenses: &[],
@@ -314,42 +272,6 @@ fn cell_tools(cell: &str) -> Vec<&'static Tool> {
     NATIVE_TOOLS.iter().chain(windows).collect()
 }
 
-const fn tree_sitter(runtime: &'static str, pkl: &'static str) -> [Tool; 2] {
-    [
-        Tool {
-            label: runtime,
-            licenses: &["@jvm_tree_sitter//:LICENSE"],
-            name: "tree-sitter",
-        },
-        Tool {
-            label: pkl,
-            licenses: &[
-                "@jvm_tree_sitter_pkl//:LICENSE.txt",
-                "@jvm_tree_sitter_pkl//:NOTICE.txt",
-            ],
-            name: "tree-sitter-pkl",
-        },
-    ]
-}
-
-fn libraries(cell: &str) -> &'static [Tool] {
-    match cell {
-        "dx-macos-x86_64" => &MACOS_X86_64_LIBRARIES,
-        "dx-windows-arm64" => &WINDOWS_ARM64_LIBRARIES,
-        "dx-linux-x86_64" => &LINUX_X86_64_LIBRARIES,
-        "dx-linux-arm64" | "dx-macos-arm64" => &PCOV,
-        _ => &[],
-    }
-}
-
-fn library_licenses(cell: &str) -> &'static [Tool] {
-    match cell {
-        "dx-windows-arm64" => &WINDOWS_ARM64_LIBRARIES,
-        LICENSE_CELL => &LINUX_X86_64_LIBRARIES,
-        _ => &[],
-    }
-}
-
 fn native_licenses(cell: &str) -> Vec<&'static Tool> {
     if cell == LICENSE_CELL {
         NATIVE_TOOLS
@@ -359,15 +281,6 @@ fn native_licenses(cell: &str) -> Vec<&'static Tool> {
     } else {
         Vec::new()
     }
-}
-
-fn library_asset_name(tool: &str, cell: &str) -> String {
-    let ext = if cell.starts_with("dx-windows-") {
-        "dll"
-    } else {
-        "so"
-    };
-    format!("{}.{ext}", tool_asset_name(tool, cell))
 }
 
 fn write_license(
@@ -423,11 +336,6 @@ fn rebuild_cell(
             .iter()
             .map(|tool| tool.label.to_owned()),
     );
-    target_labels.extend(
-        libraries(&env.cell)
-            .iter()
-            .map(|library| library.label.to_owned()),
-    );
     if symbols.is_some() {
         target_labels.push(pdb.to_owned());
     }
@@ -459,17 +367,6 @@ fn rebuild_cell(
             &rebuilt_tool,
         )?;
         if !same_bytes(&out.join(&asset), &rebuilt_tool)? {
-            return Err(format!("{asset} differs between two builds"));
-        }
-    }
-    for library in libraries(&env.cell) {
-        let asset = library_asset_name(library.name, &env.cell);
-        let rebuilt_library = env.temp.join(format!("rebuilt-{asset}"));
-        copy(
-            &rebuild.file(&rebuild_root, &[], library.label)?,
-            &rebuilt_library,
-        )?;
-        if !same_bytes(&out.join(&asset), &rebuilt_library)? {
             return Err(format!("{asset} differs between two builds"));
         }
     }
@@ -515,15 +412,6 @@ fn copy_tools(main: &Bazel, env: &Env, out: &Path, root: &Path) -> Result<(), St
     for tool in native_licenses(&env.cell) {
         write_license(main, &output_base, &workspace, tool, out)?;
     }
-    for library in libraries(&env.cell) {
-        copy(
-            &main.file(root, &[], library.label)?,
-            &out.join(library_asset_name(library.name, &env.cell)),
-        )?;
-    }
-    for library in library_licenses(&env.cell) {
-        write_license(main, &output_base, &workspace, library, out)?;
-    }
     Ok(())
 }
 
@@ -538,7 +426,6 @@ fn build_cell(env: &Env, out: &Path) -> Result<(), String> {
     ];
     let mut targets = vec!["//cli/cli:dx", LAUNCHER, SHIM];
     targets.extend(cell_tools(&env.cell).iter().map(|tool| tool.label));
-    targets.extend(libraries(&env.cell).iter().map(|library| library.label));
     targets.extend(release_targets.iter().map(String::as_str));
     main.build(&[], &targets)?;
     let pdb = format!("{RELEASE}:dx_host_cell_pdb");
@@ -690,9 +577,8 @@ pub(crate) fn cell(args: &[String]) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::{
-        NATIVE_TOOLS, cell_tools, clear_dir, is_macos_arm64, libraries, library_asset_name,
-        library_licenses, native_licenses, shim_asset_name, source_file, symbols_name,
-        tool_asset_name,
+        NATIVE_TOOLS, cell_tools, clear_dir, is_macos_arm64, native_licenses, shim_asset_name,
+        source_file, symbols_name, tool_asset_name,
     };
     use std::fs;
     use std::path::Path;
@@ -730,73 +616,6 @@ mod tests {
         assert_eq!(
             source_file(base, workspace, "bazel-out/x64_windows-opt/bin/a.dll"),
             Err("bazel-out/x64_windows-opt/bin/a.dll is not a source file".to_owned())
-        );
-    }
-
-    fn names(tools: &[super::Tool]) -> Vec<&str> {
-        tools.iter().map(|tool| tool.name).collect()
-    }
-
-    #[test]
-    fn libraries_ship_where_a_consumer_needs_them() {
-        for cell in ["dx-macos-x86_64", "dx-windows-arm64"] {
-            assert_eq!(
-                names(libraries(cell)),
-                ["tree-sitter", "tree-sitter-pkl"],
-                "{cell}"
-            );
-        }
-        assert!(libraries("dx-windows-x86_64").is_empty());
-        assert_eq!(
-            names(libraries("dx-linux-x86_64")),
-            ["pcov", "julia-internal"]
-        );
-        for cell in ["dx-linux-arm64", "dx-macos-arm64"] {
-            assert_eq!(names(libraries(cell)), ["pcov"], "{cell}");
-        }
-    }
-
-    #[test]
-    fn each_library_licence_comes_from_one_cell() {
-        assert_eq!(
-            names(library_licenses("dx-windows-arm64")),
-            ["tree-sitter", "tree-sitter-pkl"]
-        );
-        assert_eq!(
-            names(library_licenses("dx-linux-x86_64")),
-            ["pcov", "julia-internal"]
-        );
-        for cell in [
-            "dx-linux-arm64",
-            "dx-macos-arm64",
-            "dx-macos-x86_64",
-            "dx-windows-x86_64",
-        ] {
-            assert!(library_licenses(cell).is_empty(), "{cell}");
-        }
-    }
-
-    #[test]
-    fn library_assets_end_in_dll_on_windows_and_so_elsewhere() {
-        assert_eq!(
-            library_asset_name("pcov", "dx-linux-x86_64"),
-            "dx-pcov-linux-x86_64.so"
-        );
-        assert_eq!(
-            library_asset_name("pcov", "dx-macos-arm64"),
-            "dx-pcov-macos-arm64.so"
-        );
-        assert_eq!(
-            library_asset_name("julia-internal", "dx-linux-x86_64"),
-            "dx-julia-internal-linux-x86_64.so"
-        );
-        assert_eq!(
-            library_asset_name("tree-sitter", "dx-windows-arm64"),
-            "dx-tree-sitter-windows-arm64.dll"
-        );
-        assert_eq!(
-            library_asset_name("tree-sitter-pkl", "dx-windows-arm64"),
-            "dx-tree-sitter-pkl-windows-arm64.dll"
         );
     }
 
@@ -856,25 +675,10 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         for cell in ["dx-windows-arm64", "dx-windows-x86_64"] {
-            assert_eq!(
-                tools(cell),
-                [
-                    "capnp",
-                    "flatc",
-                    "ldoc-main",
-                    "runtime",
-                    "thrift",
-                    "msvc-link"
-                ],
-                "{cell}"
-            );
+            assert_eq!(tools(cell), ["ldoc-main", "runtime", "msvc-link"], "{cell}");
         }
         for cell in ["dx-linux-arm64", "dx-linux-x86_64", "dx-macos-arm64"] {
-            assert_eq!(
-                tools(cell),
-                ["capnp", "flatc", "ldoc-main", "runtime", "thrift"],
-                "{cell}"
-            );
+            assert_eq!(tools(cell), ["ldoc-main", "runtime"], "{cell}");
         }
     }
 
@@ -886,10 +690,7 @@ mod tests {
                 .map(|tool| tool.name)
                 .collect::<Vec<_>>()
         };
-        assert_eq!(
-            tools("dx-linux-x86_64"),
-            ["capnp", "flatc", "ldoc-main", "thrift"]
-        );
+        assert_eq!(tools("dx-linux-x86_64"), ["ldoc-main"]);
         for cell in [
             "dx-linux-arm64",
             "dx-macos-arm64",

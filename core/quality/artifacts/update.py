@@ -1046,35 +1046,6 @@ def runtime_files(spec: Spec, workdir: pathlib.Path) -> list[Spec]:
     return files
 
 
-RELEASE_BUILD_ORIGIN = "rules_dx"
-RELEASE_BUILD_MANIFEST = "/dx-tool-sha256sums.txt"
-
-
-def release_build_error(spec: Spec) -> str | None:
-    """Return why a rules_dx release-built spec is malformed, or None.
-
-    Parameters
-    ----------
-    spec : Spec
-        The platform spec to validate.
-
-    Returns
-    -------
-    str | None
-        The failure message, or None when the spec is fine or not release built.
-
-    """
-    if spec.get("origin") != RELEASE_BUILD_ORIGIN:
-        return None
-    url = spec.get("checksums_url", "")
-    if not url.endswith(RELEASE_BUILD_MANIFEST):
-        return (
-            f"update: {spec.get('asset')} is release built and needs "
-            f"a checksums_url ending in {RELEASE_BUILD_MANIFEST}"
-        )
-    return None
-
-
 def published_digests(text: str, asset: str) -> dict[str, str]:
     """Map asset names to lowercase digests from a checksums file.
 
@@ -1129,8 +1100,6 @@ def _verify_digest(tool: str, spec: Spec, digest: str, workdir: pathlib.Path) ->
                 f"does not match published {expected}"
             )
         checksum_source = "upstream published checksums file"
-        if spec.get("origin") == RELEASE_BUILD_ORIGIN:
-            checksum_source = "rules_dx release build"
     if "pypi" in spec:
         json_path = workdir / "pypi.json"
         download(
@@ -1220,9 +1189,6 @@ def collect(tool: str, spec: Spec, workdir: pathlib.Path) -> Spec:
         The lock entry for the platform.
 
     """
-    error = release_build_error(spec)
-    if error is not None:
-        sys.exit(error)
     asset_path = workdir / spec["asset"]
     download(spec["url"], asset_path)
     size = asset_path.stat().st_size

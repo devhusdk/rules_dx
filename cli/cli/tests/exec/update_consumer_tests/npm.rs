@@ -1,6 +1,9 @@
+use super::harness::Outcomes;
 use super::harness::consumer_harness;
+use super::harness::outcomes;
 use super::harness::read_bytes;
 use super::harness::run_with;
+use super::harness::set_outcomes;
 use super::harness::uv_call;
 use crate::test_support::Harness;
 use crate::update_live::Launch;
@@ -67,18 +70,17 @@ pub(super) fn npm_check(harness: &Harness, dir: &str) -> Vec<String> {
 fn consumer_mixed_check_runs_uv_hermetic_and_npm_through_bazel() {
     let harness = mixed_harness("mixed-check");
     let runner = ScriptRunner::new(&[]);
-    let (code, out, err) = run_with(&["update"], &runner, &harness);
+    let (code, out, err) = run_with(&["update", "--output=json"], &runner, &harness);
     assert_eq!(code, 0i32, "{out}{err}");
-    assert!(
-        out.contains("jobs lockfile current (consumer-npm/jobs/pnpm-lock.yaml)"),
-        "{out}"
-    );
-    assert!(
-        out.contains("web lockfile current (consumer-npm/web/pnpm-lock.yaml)"),
-        "{out}"
+    assert_eq!(
+        set_outcomes(&out),
+        outcomes(&[
+            ("update_set_current", "deps-frontend"),
+            ("update_set_current", "jobs"),
+            ("update_set_current", "web"),
+        ])
     );
     let launches = runner.launches.borrow();
-    assert_eq!(launches.len(), 3);
     assert_eq!(launches[0].argv, uv_call(true, "apps/frontend"));
     assert!(launches[0].hermetic);
     assert_eq!(
@@ -125,11 +127,15 @@ fn consumer_npm_apply_runs_one_set_and_leaves_the_others() {
     .map(|rel| read_bytes(&harness, rel))
     .collect();
     let runner = ScriptRunner::new(&[]);
-    let (code, out, err) = run_with(&["update", "--apply", "web"], &runner, &harness);
+    let (code, out, err) = run_with(
+        &["update", "--apply", "web", "--output=json"],
+        &runner,
+        &harness,
+    );
     assert_eq!(code, 0i32, "{out}{err}");
-    assert!(
-        out.contains("updated web (consumer-npm/web/pnpm-lock.yaml)"),
-        "{out}"
+    assert_eq!(
+        set_outcomes(&out),
+        outcomes(&[("update_set_success", "web")])
     );
     assert_eq!(
         *runner.launches.borrow(),
@@ -161,14 +167,20 @@ fn consumer_npm_apply_runs_one_set_and_leaves_the_others() {
     );
     let runner_4 = ScriptRunner::new(&[]);
     let (code_20, out_4, err_20) = run_with(
-        &["update", "--apply", "web:@types/node", "web:react"],
+        &[
+            "update",
+            "--apply",
+            "web:@types/node",
+            "web:react",
+            "--output=json",
+        ],
         &runner_4,
         &harness,
     );
     assert_eq!(code_20, 0i32, "{out_4}{err_20}");
-    assert!(
-        out_4.contains("updated web:@types/node, web:react (consumer-npm/web/pnpm-lock.yaml)"),
-        "{out_4}"
+    assert_eq!(
+        set_outcomes(&out_4),
+        outcomes(&[("update_set_success", "web")])
     );
     assert_eq!(
         *runner_4.calls.borrow(),
@@ -218,56 +230,74 @@ fn consumer_npm_startup_options_and_offline_check_reach_the_bazel_run() {
 fn consumer_npm_failures_stay_with_their_own_set() {
     let harness = mixed_harness("npm-fail");
     let runner = ScriptRunner::new(&[("consumer-npm:web", Some(1i32))]);
-    let (code, out, err) = run_with(&["update"], &runner, &harness);
+    let (code, out, err) = run_with(&["update", "--output=json"], &runner, &harness);
     assert_eq!(code, 1i32, "{out}{err}");
-    assert!(
-        err.contains("failed to check web: updater exited 1"),
-        "{err}"
+    assert_eq!(
+        set_outcomes(&out),
+        outcomes(&[
+            ("update_set_current", "deps-frontend"),
+            ("update_set_current", "jobs"),
+            ("update_failed", "web"),
+            ("update_recovery", "web"),
+        ])
     );
-    assert!(!out.contains("web lockfile current"), "{out}");
-    assert!(
-        out.contains("jobs lockfile current (consumer-npm/jobs/pnpm-lock.yaml)"),
-        "{out}"
+    assert_eq!(
+        *runner.calls.borrow(),
+        vec![
+            uv_call(true, "apps/frontend"),
+            npm_check(&harness, "consumer-npm/jobs"),
+            npm_check(&harness, "consumer-npm/web"),
+        ]
     );
-    assert!(
-        out.contains("deps-frontend lockfile current (apps/frontend/uv.lock)"),
-        "{out}"
-    );
-    assert_eq!(runner.calls.borrow().len(), 3);
 }
 
 #[test]
 fn consumer_npm_refusals_never_launch_pnpm() {
     let harness = mixed_harness("npm-refuse");
     let runner = ScriptRunner::new(&[]);
-    let (code, _, err) = run_with(&["update", "--apply", "--frozen", "web"], &runner, &harness);
-    assert_eq!(code, 1i32, "{err}");
-    assert!(err.contains("frozen_locked"), "{err}");
-    let (code_19, _, err_19) = run_with(
-        &["update", "--apply", "--offline", "web"],
-        &runner,
-        &harness,
-    );
-    assert_eq!(code_19, 1i32, "{err_19}");
-    assert!(err_19.contains("offline_required"), "{err_19}");
-    let (code_18, _, err_18) = run_with(&["update", "web:react"], &runner, &harness);
-    assert_eq!(code_18, 1i32, "{err_18}");
-    assert!(err_18.contains("update_set_unsupported"), "{err_18}");
-    let (code_17, _, err_17) = run_with(&["update", "--apply", "web:React"], &runner, &harness);
-    assert_eq!(code_17, 2i32, "{err_17}");
-    assert!(
-        err_17.contains("invalid package \"React\" for set web"),
-        "{err_17}"
-    );
+    let refused = |code: &str| outcomes(&[(code, "web"), ("update_recovery", "web")]);
+    let refusals: [(&[&str], i32, Outcomes); 4] = [
+        (
+            &["update", "--apply", "--frozen", "web"],
+            1i32,
+            refused("frozen_locked"),
+        ),
+        (
+            &["update", "--apply", "--offline", "web"],
+            1i32,
+            refused("offline_required"),
+        ),
+        (
+            &["update", "web:react"],
+            1i32,
+            refused("update_set_unsupported"),
+        ),
+        (
+            &["update", "--apply", "web:React"],
+            2i32,
+            outcomes(&[("invalid_arguments", "")]),
+        ),
+    ];
+    for (argv, want_code, want) in refusals {
+        let mut words = argv.to_vec();
+        words.push("--output=json");
+        let (code, out, err) = run_with(&words, &runner, &harness);
+        assert_eq!(code, want_code, "{argv:?}: {out}{err}");
+        assert_eq!(set_outcomes(&out), want, "{argv:?}");
+    }
     assert!(runner.calls.borrow().is_empty());
     fs::remove_file(harness.workspace.join("consumer-npm/web/pnpm-lock.yaml")).expect("drop lock");
-    let (code_16, out, err_16) = run_with(&["update"], &runner, &harness);
-    assert_eq!(code_16, 1i32, "{out}{err_16}");
-    assert!(
-        err_16.contains("consumer-npm/web/pnpm-lock.yaml"),
-        "{err_16}"
+    let (code, out, err) = run_with(&["update", "--output=json"], &runner, &harness);
+    assert_eq!(code, 1i32, "{out}{err}");
+    assert_eq!(
+        set_outcomes(&out),
+        outcomes(&[
+            ("update_set_current", "deps-frontend"),
+            ("update_set_current", "jobs"),
+            ("update_failed", "web"),
+            ("update_recovery", "web"),
+        ])
     );
-    assert!(err_16.contains("is missing"), "{err_16}");
     assert_eq!(
         *runner.calls.borrow(),
         vec![
@@ -282,12 +312,18 @@ fn consumer_npm_parent_pnpm_workspace_is_unsupported() {
     let harness = mixed_harness("npm-parent");
     harness.write_source("consumer-npm/pnpm-workspace.yaml", "packages: [\"*\"]\n");
     let runner = ScriptRunner::new(&[]);
-    let (code, out, err) = run_with(&["update", "--apply", "web"], &runner, &harness);
+    let (code, out, err) = run_with(
+        &["update", "--apply", "web", "--output=json"],
+        &runner,
+        &harness,
+    );
     assert_eq!(code, 1i32, "{out}{err}");
-    assert!(err.contains("update_set_unsupported"), "{err}");
-    assert!(
-        err.contains("consumer-npm/pnpm-workspace.yaml makes pnpm write the parent workspace lock"),
-        "{err}"
+    assert_eq!(
+        set_outcomes(&out),
+        outcomes(&[
+            ("update_set_unsupported", "web"),
+            ("update_recovery", "web"),
+        ])
     );
     assert!(runner.calls.borrow().is_empty());
 }

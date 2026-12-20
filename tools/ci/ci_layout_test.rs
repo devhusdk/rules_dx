@@ -541,25 +541,16 @@ mod tests {
 
     #[test]
     fn only_a_fork_pull_request_reads_the_cache_without_writing_it() {
-        let document = ci_workflow::document(".github/workflows/ci.yml").expect("ci.yml parses");
-        let config = text_at(&document, "/env/BAZEL_CONFIG");
-        for needle in [
-            "github.ref_name != github.event.repository.default_branch",
-            "github.event_name != 'merge_group'",
-            "github.event.pull_request.head.repo.full_name != github.repository",
-            "'--config=ci --config=ci-pr'",
-        ] {
-            assert!(config.contains(needle), "{needle} in {config}");
-        }
         for path in [
+            ".github/workflows/ci.yml",
             ".github/workflows/reusable-consumer.yml",
             ".github/workflows/reusable-docs.yml",
         ] {
-            let called = ci_workflow::document(path).expect("workflow parses");
-            let called_config = text_at(&called, "/env/BAZEL_CONFIG");
+            let document = ci_workflow::document(path).expect("workflow parses");
+            let config = text_at(&document, "/env/BAZEL_CONFIG");
             assert!(
-                called_config.contains("github.event.pull_request.head.repo.full_name != github.repository && '--config=ci --config=ci-pr'"),
-                "{path}: {called_config}"
+                config.contains("(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && '--config=ci --config=ci-pr' || '--config=ci')"),
+                "{path}: {config}"
             );
         }
     }

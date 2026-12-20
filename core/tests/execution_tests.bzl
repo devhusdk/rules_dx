@@ -8,6 +8,8 @@ def fixture_execution_tests(name):
         mode = "execution",
         checks = [
             expect_equal("record encoding is deterministic", expect_equal("x", 1, 2), "{\"actual\":1,\"expected\":2,\"kind\":\"equal\",\"name\":\"x\"}"),
+            expect_equal("a passing membership record drops the haystack", expect_contains("x", "abc", "b"), "{\"kind\":\"contains\",\"name\":\"x\",\"needle\":\"b\",\"passed\":true}"),
+            expect_equal("a failing membership record keeps the haystack", expect_contains("x", "abc", "z"), "{\"haystack\":\"abc\",\"kind\":\"contains\",\"name\":\"x\",\"needle\":\"z\",\"passed\":false}"),
             expect_equal("multiline value", "first\nsecond", "first\nsecond"),
             expect_equal("quoted value", "say \"hi\" `now` $HOME \\ done", "say \"hi\" `now` $HOME \\ done"),
             expect_equal("name with \"quotes\" and $dollar", 1, 1),

@@ -81,15 +81,18 @@ fn evaluate_bool(name: &str, want: &str, actual: &str, passed: &str, report: &mu
     }
 }
 
-fn evaluate_contains(name: &str, haystack: &str, needle: &str, passed: &str, report: &mut Report) {
-    if passed == "True" {
+fn evaluate_contains(check: &serde_json::Value, name: &str, report: &mut Report) -> Result<()> {
+    let needle = field(check, "check", "needle")?;
+    if field(check, "check", "passed")? == "True" {
         pass(report, format!("PASS: {name}"));
     } else {
+        let haystack = field(check, "check", "haystack")?;
         fail(
             report,
             format!("FAIL: {name}\n  haystack: {haystack}\n  missing:  {needle}"),
         );
     }
+    Ok(())
 }
 
 fn evaluate_match(name: &str, value: &str, want: &str, passed: &str, report: &mut Report) {
@@ -122,12 +125,7 @@ fn evaluate_check(check: &serde_json::Value, report: &mut Report) -> Result<()> 
             let passed = field(check, "check", "passed")?;
             evaluate_bool(&name, "False", &actual, &passed, report);
         }
-        "contains" => {
-            let haystack = field(check, "check", "haystack")?;
-            let needle = field(check, "check", "needle")?;
-            let passed = field(check, "check", "passed")?;
-            evaluate_contains(&name, &haystack, &needle, &passed, report);
-        }
+        "contains" => evaluate_contains(check, &name, report)?,
         "match" => {
             let value = field(check, "check", "value")?;
             let want = field(check, "check", "want")?;
@@ -581,7 +579,7 @@ mod tests {
     fn membership_and_substring_assertions_render_details() {
         let report = evaluated(&manifest(
             serde_json::json!([
-                {"kind": "contains", "name": "hit", "haystack": "abc", "needle": "b", "passed": "True"},
+                {"kind": "contains", "name": "hit", "needle": "b", "passed": "True"},
                 {"kind": "contains", "name": "miss", "haystack": "abc", "needle": "z", "passed": "False"},
                 {"kind": "match", "name": "found", "value": "[1, 2]", "want": "1", "passed": "True"},
                 {"kind": "match", "name": "lost", "value": "[1, 2]", "want": "9", "passed": "False"},
@@ -638,6 +636,16 @@ mod tests {
         ))
         .expect_err("missing field");
         assert!(error.to_string().contains("actual"), "{error}");
+    }
+
+    #[test]
+    fn a_failing_membership_check_without_its_haystack_is_an_error() {
+        let error = evaluate(&manifest(
+            serde_json::json!([{"kind": "contains", "name": "miss", "needle": "z", "passed": "False"}]),
+            serde_json::json!([]),
+        ))
+        .expect_err("missing haystack");
+        assert!(error.to_string().contains("haystack"), "{error}");
     }
 
     #[test]

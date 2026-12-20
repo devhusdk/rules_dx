@@ -85,7 +85,7 @@ def expect_false(name, actual):
     })
 
 def expect_contains(name, haystack, needle):
-    """Builds one membership record (string substring, list/tuple element, dict key)."""
+    """Builds one membership record (string substring, list/tuple element, dict key); only a failing record carries the haystack."""
     haystack_type = type(haystack)
     if haystack_type == "string":
         if type(needle) != "string":
@@ -97,13 +97,15 @@ def expect_contains(name, haystack, needle):
         passed = needle in haystack
     else:
         fail("expect_contains: haystack must be string, list, tuple, or dict, got " + haystack_type)
-    return json.encode({
-        "haystack": haystack,
+    record = {
         "kind": "contains",
         "name": name,
         "needle": needle,
         "passed": passed,
-    })
+    }
+    if not passed:
+        record["haystack"] = haystack
+    return json.encode(record)
 
 def expect_match(name, value, want):
     """Builds one stringified-substring record."""
@@ -145,14 +147,17 @@ def _harness_check_record(raw):
             "passed": str(record["passed"]),
         }
     if kind == "contains":
-        _require_keys(record, ("name", "haystack", "needle", "passed"), raw)
-        return {
-            "haystack": str(record["haystack"]),
+        _require_keys(record, ("name", "needle", "passed"), raw)
+        entry = {
             "kind": "contains",
             "name": str(record["name"]),
             "needle": str(record["needle"]),
             "passed": str(record["passed"]),
         }
+        if record["passed"] != True:
+            _require_keys(record, ("haystack",), raw)
+            entry["haystack"] = str(record["haystack"])
+        return entry
     if kind == "match":
         _require_keys(record, ("name", "value", "want", "passed"), raw)
         return {

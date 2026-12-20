@@ -913,6 +913,21 @@ def real_pipeline_unit_tests(name):
                 "real aspects: table tool 'biome' sets extra or run_tool outside the executable kind",
             ),
             expect_equal(
+                "jvm_entry stays off file tools",
+                _shape_error({"pmd": _FILE_TOOL | {"jvm_entry": "a.B.main"}}),
+                "real aspects: table tool 'pmd' sets jvm_entry outside the split engine's executable kind",
+            ),
+            expect_equal(
+                "jvm_entry needs the split engine",
+                _shape_error({"pmd": _FILE_TOOL | {"jvm_entry": "a.B.main", "kind": "executable"}}),
+                "real aspects: table tool 'pmd' sets jvm_entry outside the split engine's executable kind",
+            ),
+            expect_equal(
+                "a split executable tool may set jvm_entry",
+                _shape_error({"pmd": _FILE_TOOL | {"engine": "split", "jvm_entry": "a.B.main", "kind": "executable"}}),
+                "",
+            ),
+            expect_equal(
                 "an unknown extra is rejected",
                 _shape_error({"eslint": _FILE_TOOL | {"capabilities": ["lint"], "extra": "all", "kind": "executable"}}),
                 "real aspects: table tool 'eslint' names unknown extra 'all'",

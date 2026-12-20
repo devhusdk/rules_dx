@@ -10,7 +10,6 @@ package(default_visibility = ["//:__subpackages__"])
 LINT_JVM_FLAGS = [
     "-Xmx384m",
     "-XX:+UseSerialGC",
-    "-XX:TieredStopAtLevel=1",
 ]
 
 java_import(

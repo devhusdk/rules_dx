@@ -11,14 +11,14 @@ import java.util.Locale;
  * Numbers come back as {@link Double} or {@link Long}, objects as {@link java.util.Map}, arrays as
  * {@link java.util.List}.
  */
-final class JsonText {
+public final class JsonText {
   /** The first printable character. */
   private static final int FIRST_PRINTABLE = 0x20;
 
   private JsonText() {}
 
   /** The next value, or null when the stream ends before one starts. */
-  /* default */ static Object read(final Reader reader) throws IOException {
+  public static Object read(final Reader reader) throws IOException {
     final JsonSource source = new JsonSource(reader);
     if (source.skipSpace() == -1) {
       return null;

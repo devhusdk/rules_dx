@@ -3,12 +3,14 @@
 extern crate alloc;
 
 mod engine;
+mod host;
 mod semanticdb;
 #[cfg(test)]
 mod tests;
 
 pub use engine::ExecError;
 use engine::{TIMEOUT, execute};
+use host::{Host, Piped};
 use quality_exec_schema::{Os, spawn};
 pub use quality_exec_schema::{
     Root, crash_line, detokenized, env_key, expanded, file_url, launcher, oci, quoted_parent_dirs,
@@ -16,16 +18,27 @@ pub use quality_exec_schema::{
 };
 use std::env;
 use std::fs;
+use std::io;
 use std::path::Path;
 
-const USAGE: &str = "usage: quality_exec --plan PLAN.json --capture CAPTURE.json [--plan PLAN.json --capture CAPTURE.json]...";
+const USAGE: &str = "usage: quality_exec [--hosted] --plan PLAN.json --capture CAPTURE.json [--plan PLAN.json --capture CAPTURE.json]...";
 
-fn parse(args: &[String]) -> Result<Vec<(String, String)>, String> {
+struct Args {
+    hosted: bool,
+    pairs: Vec<(String, String)>,
+}
+
+fn parse(args: &[String]) -> Result<Args, String> {
+    let mut hosted = false;
     let mut plans = Vec::new();
     let mut captures = Vec::new();
     let mut remaining = args.iter();
     while let Some(arg) = remaining.next() {
         let paths = match arg.as_str() {
+            "--hosted" => {
+                hosted = true;
+                continue;
+            }
             "--plan" => &mut plans,
             "--capture" => &mut captures,
             other => return Err(format!("unknown argument {other}\n{USAGE}")),
@@ -40,7 +53,10 @@ fn parse(args: &[String]) -> Result<Vec<(String, String)>, String> {
     if plans.is_empty() || plans.len() != captures.len() {
         return Err(USAGE.to_owned());
     }
-    Ok(plans.into_iter().zip(captures).collect())
+    Ok(Args {
+        hosted,
+        pairs: plans.into_iter().zip(captures).collect(),
+    })
 }
 
 #[inline]
@@ -50,24 +66,39 @@ pub fn run_files(
     exec_root: &Path,
     scratch_parent: &Path,
 ) -> Result<(), ExecError> {
+    run_hosted(plan_path, capture_path, exec_root, scratch_parent, None)
+}
+
+fn run_hosted(
+    plan_path: &Path,
+    capture_path: &Path,
+    exec_root: &Path,
+    scratch_parent: &Path,
+    host: Option<&dyn Host>,
+) -> Result<(), ExecError> {
     let bytes = fs::read(plan_path)
         .map_err(|err| ExecError(format!("cannot read {}: {err}", plan_path.display())))?;
     let plan = schema::Plan::from_json(&bytes).map_err(|err| ExecError(err.to_string()))?;
-    let capture = execute(&plan, exec_root, scratch_parent, TIMEOUT)?;
+    let capture = execute(&plan, exec_root, scratch_parent, TIMEOUT, host)?;
     fs::write(capture_path, capture.to_json())
         .map_err(|err| ExecError(format!("cannot write {}: {err}", capture_path.display())))
 }
 
 fn run(args: &[String]) -> Result<(), String> {
-    let pairs = parse(args)?;
+    let parsed = parse(args)?;
     let exec_root = env::current_dir().map_err(|err| format!("current dir: {err}"))?;
     let scratch_parent = env::temp_dir();
-    pairs.iter().try_for_each(|pair| {
-        run_files(
+    let piped = parsed
+        .hosted
+        .then(|| Piped::new(io::stdin().lock(), io::stdout().lock()));
+    let host = piped.as_ref().map(|pipes| -> &dyn Host { pipes });
+    parsed.pairs.iter().try_for_each(|pair| {
+        run_hosted(
             Path::new(&pair.0),
             Path::new(&pair.1),
             &exec_root,
             &scratch_parent,
+            host,
         )
         .map_err(|err| err.to_string())
     })

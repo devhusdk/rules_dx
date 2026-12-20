@@ -22,10 +22,11 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.FutureTask;
 
 /**
- * Entry point of the JVM check drivers, as a one-shot command or a Bazel persistent worker.
+ * Entry point of the JVM check drivers and the JVM tool host, as a one-shot command or a Bazel
+ * persistent worker.
  *
- * <p>Each request is {@code key=value} lines with one {@code output=PATH}; a check failure is a
- * non-zero exit, never a crashed worker.
+ * <p>Each request is {@code key=value} lines, and a check's request has one {@code output=PATH}; a
+ * failure is a non-zero exit, never a crashed worker.
  */
 public final class Worker {
   /** Whether the worker's print streams flush on every line. */
@@ -48,14 +49,26 @@ public final class Worker {
     String run(List<String> request) throws IOException;
   }
 
+  /** One request run for its effects: the request lines, {@code output=} included. */
+  @FunctionalInterface
+  public interface Job {
+    /** Runs the request {@code lines}. */
+    void run(List<String> lines) throws IOException;
+  }
+
   /** Runs one check tool and returns its process exit code. */
   public static int run(final String name, final List<String> args, final Check check) {
+    return runJob(name, args, lines -> handle(lines, check));
+  }
+
+  /** Runs one request driver and returns its process exit code. */
+  public static int runJob(final String name, final List<String> args, final Job job) {
     if (args.size() == 1 && Objects.equals(args.get(0), "--persistent_worker")) {
       return guarded(
           name + ": worker stopped: ",
           STDERR,
           () -> {
-            serve(name, System.in, STDOUT, check);
+            serveJobs(name, System.in, STDOUT, job);
             return null;
           });
     }
@@ -67,8 +80,7 @@ public final class Worker {
         name + ": ",
         STDERR,
         () -> {
-          handle(
-              Files.readAllLines(Path.of(args.get(0).substring(1)), StandardCharsets.UTF_8), check);
+          job.run(Files.readAllLines(Path.of(args.get(0).substring(1)), StandardCharsets.UTF_8));
           return null;
         });
   }
@@ -76,6 +88,12 @@ public final class Worker {
   /** Answers work requests from {@code in} on {@code out} until {@code in} ends. */
   public static void serve(
       final String name, final InputStream input, final OutputStream out, final Check check)
+      throws IOException {
+    serveJobs(name, input, out, lines -> handle(lines, check));
+  }
+
+  private static void serveJobs(
+      final String name, final InputStream input, final OutputStream out, final Job job)
       throws IOException {
     final Reader reader = new BufferedReader(new InputStreamReader(input, StandardCharsets.UTF_8));
     final ByteArrayOutputStream captured = new ByteArrayOutputStream();
@@ -90,7 +108,7 @@ public final class Worker {
           throw new IOException("work request is not a JSON object");
         }
         captured.reset();
-        final int exit = answer(name, request, capture, check);
+        final int exit = answer(name, request, capture, job);
         capture.flush();
         final String response =
             "{\"exitCode\":"
@@ -110,7 +128,7 @@ public final class Worker {
   }
 
   private static int answer(
-      final String name, final Map<?, ?> request, final PrintStream capture, final Check check) {
+      final String name, final Map<?, ?> request, final PrintStream capture, final Job job) {
     final List<String> lines = new ArrayList<>();
     if (request.get("arguments") instanceof List<?> arguments) {
       for (final Object argument : arguments) {
@@ -121,7 +139,7 @@ public final class Worker {
         name + ": ",
         capture,
         () -> {
-          handle(lines, check);
+          job.run(lines);
           return null;
         });
   }

@@ -60,16 +60,17 @@ quality_cache_key_shared_test = target_test(
 _CACHE_SKIPS = ["local", "no-cache", "no-remote", "no-remote-cache"]
 
 def quality_requirements_test(name):
-    """Declares the test that plan, exec, parse and upstream-only runner actions use the remote cache and run as workers pooled by their tools, and plan and parse reserve no resources."""
+    """Declares the test that plan, exec, hosted exec, parse and upstream-only runner actions use the remote cache and run as workers pooled by their tools, a hosted exec is singleplex, and plan and parse reserve no resources."""
     checks = []
-    for kind in ["plan", "exec", "parse", "upstream"]:
+    for kind in ["plan", "exec", "hosted", "parse", "upstream"]:
         requirements = quality_execution_requirements(kind)
         checks.append(expect_equal(kind + " skips the remote cache", [tag for tag in _CACHE_SKIPS if tag in requirements], []))
-    for kind in ["plan", "exec", "parse", "upstream"]:
+    for kind in ["plan", "exec", "hosted", "parse", "upstream"]:
         checks.append(expect_equal(kind + " runs as a worker", quality_execution_requirements(kind).get("supports-workers"), "1"))
+    checks.append(expect_equal("a hosted exec, whose tools share its JVM, is singleplex", quality_execution_requirements("hosted").get("supports-multiplex-workers"), None))
     erlang = ["bin/erlang/erlc", "bin/elixir/elixirc"]
     python = ["bin/python/ruff"]
-    for kind, mnemonic in [("plan", "DxQualityPlan"), ("exec", "DxRealQualityLint"), ("parse", "DxQualityParse")]:
+    for kind, mnemonic in [("plan", "DxQualityPlan"), ("exec", "DxRealQualityLint"), ("hosted", "DxRealQualityLint"), ("parse", "DxQualityParse")]:
         requirements = quality_split_requirements(kind, mnemonic, erlang)
         checks.append(expect_equal(kind + " is a split action of its kind", {key: value for key, value in requirements.items() if key != "worker-key-mnemonic"}, quality_execution_requirements(kind)))
         checks.append(expect_equal(kind + " pools workers by its tools", requirements["worker-key-mnemonic"] == quality_split_requirements(kind, mnemonic, python)["worker-key-mnemonic"], False))

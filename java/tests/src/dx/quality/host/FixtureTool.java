@@ -1,0 +1,51 @@
+package dx.quality.host;
+
+import java.io.PrintStream;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+
+/** Entry methods {@link ToolHostTest} hosts the way it hosts PMD and SpotBugs. */
+public final class FixtureTool {
+  /** The standard error the first run saw, kept the way some loggers keep it. */
+  private static final AtomicReference<PrintStream> FIRST_ERR = new AtomicReference<>();
+
+  /** The root logger, held so that the level a run sets on it is the one the next run sees. */
+  private static final Logger ROOT = Logger.getLogger("");
+
+  private FixtureTool() {}
+
+  /** Prints its arguments and exits with the first one. */
+  static int exit(final String... args) {
+    System.out.print(String.join(" ", args));
+    System.err.print("err");
+    return Integer.parseInt(args[0]);
+  }
+
+  /** Throws when asked to, else prints nothing. */
+  public static void fail(final String... args) {
+    if (args.length > 0) {
+      throw new IllegalStateException(args[0]);
+    }
+  }
+
+  /** Writes its argument to the standard error the first run saw. */
+  public static void kept(final String... args) {
+    FIRST_ERR.compareAndSet(null, System.err);
+    FIRST_ERR.get().print(args[0]);
+  }
+
+  /** Prints its argument and closes standard output, as SpotBugs does. */
+  public static void closing(final String... args) {
+    System.out.print(args[0]);
+    System.out.close();
+  }
+
+  /** Prints the property it then sets, logs a warning, then turns logging off. */
+  public static void leaky(final String... args) {
+    System.out.print(System.getProperty("dx.fixture", "unset"));
+    System.setProperty("dx.fixture", args[0]);
+    ROOT.warning("warned");
+    ROOT.setLevel(Level.OFF);
+  }
+}

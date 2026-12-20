@@ -72,6 +72,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 # gazelle:exclude tools/docs/jvm/record
 # gazelle:exclude java/private/quality/tools/javac_check
 # gazelle:exclude avro/private/tools/avro_union
+# gazelle:exclude java/private/quality/tools/jvm_host
 # gazelle:exclude java/private/quality/tools/kotlinc_check
 # gazelle:exclude java/private/quality/tools/scalac_check
 # gazelle:exclude java/private/quality/tools/worker

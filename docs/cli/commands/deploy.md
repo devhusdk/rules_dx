@@ -98,7 +98,7 @@ Exactly one label in your workspace, such as `//app:deploy`, or one pattern such
 
 Text only. dx prints a summary line, then the build and the launcher output as they run. A dry run also prints:
 
-- `Size of <label>: ...` when the target sets a size budget.
+- `Size of <label>: <checked size> (size_budget <budget>)` when the target sets a size budget. When the build left no size stamp to read, the line starts with `size unknown, <stamp> is missing` instead.
 - `SBOM of <label>: <file> <n> packages` when the target has an SBOM.
 - `Dry run of <label> (nothing published; publish with: <command>)`.
 - `Validated <label> (built, not published; publish with: <command>)` for a plain executable target.

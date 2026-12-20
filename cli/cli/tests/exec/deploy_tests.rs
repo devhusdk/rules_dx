@@ -496,7 +496,7 @@ fn deploy_check_prints_the_sbom_package_count() {
     assert_eq!(
         err_3,
         format!(
-            "Running deploy build for //deploy:prod\nSize of //deploy:prod: size_budget 1MB\n{}",
+            "Running deploy build for //deploy:prod\nSize of //deploy:prod: size unknown, stamp is missing (size_budget 1MB)\n{}",
             dry_run("//deploy:prod", "")
         )
     );

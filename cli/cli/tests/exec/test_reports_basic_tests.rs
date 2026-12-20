@@ -1,5 +1,7 @@
 use super::test_reports_shared_tests::MINIMAL_TEST_XML;
-use super::test_support::{Harness, test_result_line, write_bep_artifact};
+use super::test_support::{
+    Harness, event_codes, json_events, test_result_line, write_bep_artifact,
+};
 use std::fs;
 
 #[test]
@@ -94,6 +96,9 @@ fn of_a_workspace_without_tests_reports_a_notice_in_json() {
     };
     let (code, out, err) = harness.run(&["test", "--output=json", "//..."]);
     assert_eq!(code, 0i32, "{out}{err}");
-    assert!(out.contains("\"workspace_without_tests\""), "{out}");
-    assert!(!out.contains("\"no_tests\""), "{out}");
+    assert_eq!(
+        event_codes(&json_events(&out)),
+        ["workspace_without_tests"],
+        "{out}"
+    );
 }

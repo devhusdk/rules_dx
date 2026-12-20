@@ -1,7 +1,9 @@
 use super::test_reports_shared_tests::{
     HALF_LCOV, MINIMAL_LCOV, PY_SOURCES, owning_a, with_sources,
 };
-use super::test_support::{Harness, coverage_minimums, test_result_line, write_bep_artifact};
+use super::test_support::{
+    Harness, coverage_minimums, event_codes, json_events, test_result_line, write_bep_artifact,
+};
 use std::fs;
 
 #[test]
@@ -186,7 +188,10 @@ fn coverage_min_coverage_failure_reports_json_event() {
     coverage_minimums(&harness_99, "min = 80");
     let (code, out, _) = harness_99.run(&["coverage", "--output=json"]);
     assert_eq!(code, 1i32, "{out}");
-    assert!(out.contains("coverage_below_minimum"), "{out}");
+    assert!(
+        event_codes(&json_events(&out)).contains(&"coverage_below_minimum"),
+        "{out}"
+    );
 }
 
 #[test]

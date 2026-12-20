@@ -1,6 +1,7 @@
 use super::test_reports_shared_tests::{MINIMAL_LCOV, MINIMAL_TEST_XML, missing_uri};
 use super::test_support::{
-    Harness, cut_off_bep, event, events_of_kind, json_events, test_result_line, write_bep_artifact,
+    Harness, cut_off_bep, event, event_codes, events_of_kind, json_events, test_result_line,
+    write_bep_artifact,
 };
 use std::fs;
 
@@ -50,7 +51,7 @@ fn missing_bep_keeps_bazel_code() {
         .collect();
     assert!(errors.contains(&"incomplete_results".to_owned()), "{out}");
     assert!(errors.contains(&"bazel_failed".to_owned()), "{out}");
-    assert!(!out.contains("unreadable_bep"), "{out}");
+    assert!(!event_codes(&events).contains(&"unreadable_bep"), "{out}");
     assert_eq!(
         event(&events, "command_finished")["exit_code"],
         serde_json::json!(2i32)
@@ -88,8 +89,8 @@ fn cut_off_bep_keeps_bazel_code_and_results() {
         "--report=junit=j.xml",
     ]);
     assert_eq!(code, 37i32, "{out}");
-    assert!(!out.contains("invalid_bep"), "{out}");
     let events = json_events(&out);
+    assert!(!event_codes(&events).contains(&"invalid_bep"), "{out}");
     let incomplete = events_of_kind(&events, "error")
         .into_iter()
         .find(|event| event["code"] == "incomplete_results")

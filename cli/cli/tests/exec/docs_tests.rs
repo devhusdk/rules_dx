@@ -1,5 +1,5 @@
 use super::test_support::{
-    Harness, event, event_kinds, events_of_kind, graph_rule, invocation, json_events,
+    Harness, event, event_codes, event_kinds, events_of_kind, graph_rule, invocation, json_events,
 };
 use core::cell::RefCell;
 use dx_exec_docs::{CODE_SERVE_FAILED, PreviewServer, RunningPreview, execute_docs_with};
@@ -478,7 +478,7 @@ fn docs_full_disk_is_disk_full_not_bazel_failed() {
     assert_eq!(errors[0]["code"], serde_json::json!("disk_full"), "{out}");
     assert_eq!(errors[0]["cause"], serde_json::json!("host"), "{out}");
     assert_eq!(errors[0]["status"], serde_json::json!(36i32), "{out}");
-    assert!(!out.contains("bazel_failed"), "{out}");
+    assert!(!event_codes(&events).contains(&"bazel_failed"), "{out}");
     let finished = event(&events, "command_finished");
     assert_eq!(finished["exit_code"], serde_json::json!(36i32), "{out}");
 }
@@ -621,7 +621,11 @@ fn docs_serve_bind_failure_is_serve_failed() {
     assert_eq!(run.code, 1i32, "bind failure is operational");
     assert!(run.err.contains("serve_failed"), "{}", run.err);
     assert!(run.err.contains("port in use"), "{}", run.err);
-    assert!(run.out.contains("serve_failed"), "{}", run.out);
+    assert!(
+        event_codes(&json_events(&run.out)).contains(&CODE_SERVE_FAILED),
+        "{}",
+        run.out
+    );
     assert!(!run.out.contains("Serving"), "{}", run.out);
     assert_eq!(run.argvs.len(), 1, "no browser opens: {:?}", run.argvs);
 }

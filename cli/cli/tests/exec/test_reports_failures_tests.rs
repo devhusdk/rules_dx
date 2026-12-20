@@ -450,7 +450,10 @@ fn signalled_run_emits_no_test_outcome() {
     harness.signalled = true;
     let (code, out, err) = harness.run(&["test", "--output=json"]);
     assert_ne!(code, 0i32, "{out}{err}");
-    assert!(!out.contains("test_outcome"), "{out}");
+    assert!(
+        events_of_kind(&json_events(&out), "test_outcome").is_empty(),
+        "{out}"
+    );
 }
 
 #[test]

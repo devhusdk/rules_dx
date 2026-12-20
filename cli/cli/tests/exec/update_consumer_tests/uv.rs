@@ -6,6 +6,7 @@ use super::harness::uv_call;
 use crate::test_support::Harness;
 use crate::test_support::PYPROJECT;
 use crate::test_support::UV_LOCK;
+use crate::test_support::event_codes;
 use crate::test_support::event_kinds;
 use crate::test_support::json_events;
 use crate::update_live::ScriptRunner;
@@ -198,8 +199,10 @@ fn consumer_backend_unavailable_reports_its_code() {
     runner.pinned = false;
     let (code, out, err, _) = run_consumer(&["update", "--output=json"], &runner);
     assert_eq!(code, 1i32, "{out}{err}");
-    assert!(out.contains("\"code\":\"backend_unavailable\""), "{out}");
-    assert!(!out.contains("\"code\":\"update_failed\""), "{out}");
+    let events = json_events(&out);
+    let codes = event_codes(&events);
+    assert!(codes.contains(&"backend_unavailable"), "{out}");
+    assert!(!codes.contains(&"update_failed"), "{out}");
     for args in [&["update"][..], &["update", "--apply", "deps-worker"][..]] {
         let mut runner_each = ScriptRunner::new(&[]);
         runner_each.pinned = false;
@@ -527,12 +530,11 @@ fn consumer_json_check_reports_per_set_correlations() {
     let kinds = event_kinds(&events);
     assert_eq!(kinds[0], "command_started");
     assert_eq!(kinds[kinds.len() - 1], "command_finished");
-    assert!(
-        out.contains("\"correlation\":\"update:deps-frontend\""),
-        "{out}"
-    );
-    assert!(
-        out.contains("\"correlation\":\"update:deps-worker\""),
-        "{out}"
-    );
+    let correlations: Vec<&str> = events
+        .iter()
+        .filter_map(|event| event["correlation"].as_str())
+        .collect();
+    for set in ["update:deps-frontend", "update:deps-worker"] {
+        assert!(correlations.contains(&set), "{set}: {out}");
+    }
 }

@@ -1,5 +1,6 @@
 use super::test_support::{
-    Harness, RENDERED_E0308, events_of_kind, failed_action, json_events, stderr_file,
+    Harness, RENDERED_E0308, event_codes, events_of_kind, failed_action, finished_event,
+    json_events, stderr_file,
 };
 use dx_plan::resolve::QueryResult;
 use quality_result::proto::Convergence;
@@ -35,8 +36,7 @@ fn first_error(out: &str) -> serde_json::Value {
 }
 
 fn finished_code(out: &str) -> i64 {
-    let events = json_events(out);
-    events_of_kind(&events, "command_finished")[0]["exit_code"]
+    finished_event(&json_events(out))["exit_code"]
         .as_i64()
         .expect("exit_code")
 }
@@ -117,7 +117,10 @@ fn managed_changes_print_the_exact_quoted_apply_command() {
     );
     let (_, json_out, json_err) = harness.run(&["lint", "//...", "--output=json"]);
     assert!(!json_err.contains("Apply them"), "{json_err}");
-    assert!(json_out.contains("changes_proposed"), "{json_out}");
+    assert!(
+        event_codes(&json_events(&json_out)).contains(&"changes_proposed"),
+        "{json_out}"
+    );
 }
 
 #[test]
@@ -214,7 +217,7 @@ fn a_failed_clippy_build_lists_the_rustc_error_in_text_and_json() {
             .any(|event| event["code"] == "bazel_failed" && event["cause"] == "bazel"),
         "{out}"
     );
-    assert!(!out.contains("analysis_failed"), "{out}");
+    assert!(!event_codes(&events).contains(&"analysis_failed"), "{out}");
     assert_eq!(finished_code(&out), 1);
 }
 

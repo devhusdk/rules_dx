@@ -1411,9 +1411,14 @@ fn audit_report_write_failure_json_reports_error_event() {
     .expect("parse");
     let (code, out_text, err_text) = harness.execute_with(&invocation, &runner);
     assert_eq!(code, 1i32, "{out_text}{err_text}");
-    assert!(out_text.contains("report_failed"), "{out_text}");
-    assert!(out_text.contains("command_finished"), "{out_text}");
-    assert!(out_text.contains("results_complete"), "{out_text}");
+    let events = json_events(&out_text);
+    assert!(
+        event_codes(&events).contains(&"report_failed"),
+        "{out_text}"
+    );
+    let finished = finished_event(&events);
+    assert_eq!(finished["exit_code"], 1i32, "{out_text}");
+    assert!(finished["results_complete"].is_boolean(), "{out_text}");
 }
 
 #[test]
@@ -1434,5 +1439,8 @@ fn offline_live_missing_advisory_fails_with_offline_required() {
         },
     );
     assert_eq!(code_2, 1i32, "{out_2}{err_2}");
-    assert!(out_2.contains("\"code\":\"offline_required\""), "{out_2}");
+    assert!(
+        event_codes(&json_events(&out_2)).contains(&"offline_required"),
+        "{out_2}"
+    );
 }

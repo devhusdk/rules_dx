@@ -10,6 +10,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load(":analysis_tests.bzl", "runner_shape_tests", "subject_analysis_tests")
 load(":analysistest_coverage_tests.bzl", "analysistest_coverage_tests")
 load(":aspect_tests.bzl", "aspect_subject_tests")
+load(":build_text_tests.bzl", "build_text_tests")
 load(":cells_tests.bzl", "cells_tests")
 load(":config_tests.bzl", "config_subject_tests")
 load(":entry_tests.bzl", "entry_tests")
@@ -87,6 +88,8 @@ config_group(
 repo_unit_tests(name = "repo_unit")
 
 hub_tests(name = "hub")
+
+build_text_tests(name = "build_text")
 
 ghcr_unit_tests(
     name = "ghcr_unit",
@@ -340,6 +343,7 @@ real_source_target(
         "analysis_tests.bzl",
         "analysistest_coverage_tests.bzl",
         "aspect_tests.bzl",
+        "build_text_tests.bzl",
         "cells_tests.bzl",
         "config_tests.bzl",
         "direct_sources.bzl",

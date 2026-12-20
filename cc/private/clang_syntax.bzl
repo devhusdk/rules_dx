@@ -63,6 +63,9 @@ _MSVC_DEP_FLAGS = ["-MMD", "-MG", "-MP", "/clang:-MD", "/clang:-MMD", "/clang:-M
 _MSVC_DEP_WITH_VALUE = ["-MF", "-MQ", "/clang:-MF", "/clang:-MT", "/clang:-MQ"]
 _MSVC_DEP_VALUE_PREFIXES = ("-MF", "-MQ", "/clang:-MF", "/clang:-MT", "/clang:-MQ")
 
+def _layering(arg):
+    return arg in _LAYERING_FLAGS or arg.startswith(_LAYERING_PREFIXES)
+
 def _msvc_dropped(arg):
     return len(arg) > 1 and arg[0] in "/-" and arg[1:].startswith(tuple(_MSVC_DROP_PREFIXES))
 
@@ -103,20 +106,23 @@ def clang_syntax_argv(argv, src, identity):
     out = []
     compiles = 0
     skip = False
-    for arg in argv:
+    for i in range(len(argv)):
+        arg = argv[i]
         if skip:
             skip = False
             continue
         if arg.startswith("@"):
             return struct(argv = [], error = "response files in copts are not supported (found " + arg + ")")
-        if arg == "-c":
+        if arg == "-Xclang" and i + 1 < len(argv) and _layering(argv[i + 1]):
+            skip = True
+        elif arg == "-c":
             compiles += 1
             out.append("-fsyntax-only")
             if identity.family == "gcc":
                 out.append("-c")
         elif arg in _DROP_WITH_VALUE:
             skip = True
-        elif arg in _DROP or arg in _LAYERING_FLAGS or arg.startswith(_LAYERING_PREFIXES):
+        elif arg in _DROP or _layering(arg):
             continue
         elif arg.startswith("-MF") or arg.startswith("-MT") or arg.startswith("-MQ") or arg.startswith("-Wp,-M") or arg.startswith("--serialize-diagnostics="):
             continue

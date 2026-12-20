@@ -408,16 +408,21 @@ pub struct Qualified {
 #[must_use]
 #[inline]
 pub fn without_layering_check(arguments: Vec<String>) -> Vec<String> {
-    arguments
-        .into_iter()
-        .filter(|argument| {
-            !matches!(
-                argument.as_str(),
-                "-fmodules-strict-decluse" | "-fmodules-decluse"
-            ) && !argument.starts_with("-fmodule-map-file=")
-                && !argument.starts_with("-fmodule-name=")
-        })
-        .collect()
+    let mut kept = Vec::with_capacity(arguments.len());
+    let mut arguments = arguments.into_iter().peekable();
+    while let Some(argument) = arguments.next() {
+        let paired = argument == "-Xclang" && arguments.next_if(|next| layering(next)).is_some();
+        if !paired && !layering(&argument) {
+            kept.push(argument);
+        }
+    }
+    kept
+}
+
+fn layering(argument: &str) -> bool {
+    matches!(argument, "-fmodules-strict-decluse" | "-fmodules-decluse")
+        || argument.starts_with("-fmodule-map-file=")
+        || argument.starts_with("-fmodule-name=")
 }
 
 #[must_use]

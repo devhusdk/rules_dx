@@ -1705,6 +1705,11 @@ func TestCorpusListsStarlarkOfExcludedPackages(t *testing.T) {
 	fixture.Write(t, root, "fixtures/app/sub/data.bzl", "")
 	fixture.Write(t, root, "fixtures/app/node_modules/BUILD.bazel", "")
 	fixture.Write(t, root, "fixtures/app/nested/BUILD.bazel", "")
+	fixture.Write(t, root, "fixtures/globbed/BUILD.bazel", "real_source_target(\n    name = \"corpus_starlark\",\n    starlark_srcs = glob(\n        [\"*.bzl\", \"deep/**/*.bzl\"],\n        exclude = [\"fixture.bzl\"],\n    ) + [\"BUILD.bazel\"],\n)\n")
+	fixture.Write(t, root, "fixtures/globbed/new.bzl", "")
+	fixture.Write(t, root, "fixtures/globbed/fixture.bzl", "")
+	fixture.Write(t, root, "fixtures/globbed/deep/a/b/rule.bzl", "")
+	fixture.Write(t, root, "fixtures/globbed/sub/loose.bzl", "")
 	fixture.Write(t, root, "ignored/BUILD.bazel", "")
 	file, err := rule.LoadData(filepath.Join(root, "BUILD.bazel"), "", []byte("# gazelle:exclude fixtures\n# gazelle:exclude ignored\n# gazelle:exclude *.d\n"))
 	if err != nil {
@@ -1728,6 +1733,8 @@ func TestCorpusListsStarlarkOfExcludedPackages(t *testing.T) {
 		"//fixtures/app:defs.bzl",
 		"//fixtures/app:sub/data.bzl",
 		"//fixtures/app:sub/owned.bzl",
+		"//fixtures/globbed:fixture.bzl",
+		"//fixtures/globbed:sub/loose.bzl",
 		"BUILD.bazel",
 		"fixtures/loose.bzl",
 	}

@@ -15,6 +15,7 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/bazelbuild/bazel-gazelle/rule"
+	bzl "github.com/bazelbuild/buildtools/build"
 	"github.com/devhusdk/rules_dx/gazelle/common"
 )
 
@@ -311,20 +312,85 @@ func bazelIgnored(root string) map[string]bool {
 	return ignored
 }
 
-func starlarkSrcs(pkgDir string) map[string]bool {
-	srcs := map[string]bool{}
+type starlarkOwner struct {
+	files map[string]bool
+	globs []rule.GlobValue
+}
+
+func (o *starlarkOwner) add(expr bzl.Expr) {
+	switch e := expr.(type) {
+	case *bzl.StringExpr:
+		o.files[e.Value] = true
+	case *bzl.ListExpr:
+		for _, item := range e.List {
+			o.add(item)
+		}
+	case *bzl.BinaryExpr:
+		if e.Op == "+" {
+			o.add(e.X)
+			o.add(e.Y)
+		}
+	case *bzl.CallExpr:
+		if glob, ok := rule.ParseGlobExpr(e); ok {
+			o.globs = append(o.globs, glob)
+		}
+	}
+}
+
+func (o *starlarkOwner) owns(target string) bool {
+	if o.files[target] {
+		return true
+	}
+	for _, glob := range o.globs {
+		if globMatchesAny(glob.Patterns, target) && !globMatchesAny(glob.Excludes, target) {
+			return true
+		}
+	}
+	return false
+}
+
+func globMatchesAny(patterns []string, target string) bool {
+	for _, pattern := range patterns {
+		if globSegmentsMatch(strings.Split(pattern, "/"), strings.Split(target, "/")) {
+			return true
+		}
+	}
+	return false
+}
+
+func globSegmentsMatch(pattern, segments []string) bool {
+	if len(pattern) == 0 {
+		return len(segments) == 0
+	}
+	if pattern[0] == "**" {
+		for i := 0; i <= len(segments); i++ {
+			if globSegmentsMatch(pattern[1:], segments[i:]) {
+				return true
+			}
+		}
+		return false
+	}
+	if len(segments) == 0 {
+		return false
+	}
+	ok, err := path.Match(pattern[0], segments[0])
+	return err == nil && ok && globSegmentsMatch(pattern[1:], segments[1:])
+}
+
+func starlarkSrcs(pkgDir string) *starlarkOwner {
+	owner := &starlarkOwner{files: map[string]bool{}}
 	for _, name := range []string{"BUILD.bazel", "BUILD"} {
 		file, err := rule.LoadFile(filepath.Join(pkgDir, name), "")
 		if err != nil {
 			continue
 		}
 		for _, r := range file.Rules {
-			for _, src := range r.AttrStrings("starlark_srcs") {
-				srcs[src] = true
+			if srcs := r.Attr("starlark_srcs"); srcs != nil {
+				owner.add(srcs)
 			}
 		}
 	}
-	return srcs
+	return owner
 }
 
 func excludedStarlark(args language.GenerateArgs) []string {
@@ -343,7 +409,7 @@ func excludedStarlark(args language.GenerateArgs) []string {
 		packages[dir] = pkg
 		return pkg
 	}
-	owned := map[string]map[string]bool{}
+	owned := map[string]*starlarkOwner{}
 	for _, directive := range args.File.Directives {
 		if directive.Key != "exclude" || strings.ContainsAny(directive.Value, "*?[{") {
 			continue
@@ -386,7 +452,7 @@ func excludedStarlark(args language.GenerateArgs) []string {
 			if owned[pkg] == nil {
 				owned[pkg] = starlarkSrcs(filepath.Join(args.Dir, filepath.FromSlash(pkg)))
 			}
-			if owned[pkg][target] {
+			if owned[pkg].owns(target) {
 				return nil
 			}
 			labels = append(labels, "//"+path.Join(args.Rel, pkg)+":"+target)

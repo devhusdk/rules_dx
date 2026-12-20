@@ -230,7 +230,8 @@ SHIPPED = json.decode("""[
       "grpc/no_checked_in_upb_includes.patch",
       "grpc/upb_reflection_cc.patch",
       "grpc/register_toolchains_dev.patch",
-      "grpc/native_proto_plugins.patch"
+      "grpc/native_proto_plugins.patch",
+      "grpc/proto_toolchain_protoc.patch"
     ],
     "version": "1.85.4"
   },
@@ -242,6 +243,16 @@ SHIPPED = json.decode("""[
       "rules_java/cc_common_bzl_library.patch"
     ],
     "version": "10.0.0"
+  },
+  {
+    "name": "grpc-java",
+    "opt_in": true,
+    "patch_strip": 1,
+    "patches": [
+      "grpc-java/proto_lang_toolchain.patch",
+      "grpc-java/prebuilt_plugin.patch"
+    ],
+    "version": "1.84.0"
   },
   {
     "name": "rules_android",

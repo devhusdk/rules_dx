@@ -6,6 +6,7 @@ load(":plugin_tests.bzl", "grpc_plugin_tests")
 exports_files([
     "native_proto_plugins.patch",
     "no_checked_in_upb_includes.patch",
+    "proto_toolchain_protoc.patch",
     "register_toolchains_dev.patch",
     "upb_reflection_cc.patch",
 ])

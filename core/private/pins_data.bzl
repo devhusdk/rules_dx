@@ -128,6 +128,178 @@ PINS = {
         },
         "version": "21.1.8",
     },
+    "dx_grpc_java_plugin": {
+        "archives": {
+            "dx_error_prone": {
+                "sha256": "0b5a5cbf2b0c99137dcd654e9cf38d3abd9a9aaac1e7e58b059d0a5215f5196b",
+                "type": "jar",
+                "urls": [
+                    "https://repo1.maven.org/maven2/com/google/errorprone/error_prone_core/2.49.0/error_prone_core-2.49.0-with-dependencies.jar",
+                ],
+                "version": "2.49.0",
+            },
+            "dx_error_prone_dataflow": {
+                "sha256": "10434fba4e53f55fa9c76904cde414b918932548c9dfc4e2d634ac05ff7a7d10",
+                "type": "jar",
+                "urls": [
+                    "https://repo1.maven.org/maven2/io/github/eisop/dataflow-errorprone/3.41.0-eisop1/dataflow-errorprone-3.41.0-eisop1.jar",
+                ],
+                "version": "3.41.0-eisop1",
+            },
+            "dx_javabuilder_build_request": {
+                "path": "src/java_tools/buildjar/java/com/google/devtools/build/buildjar/JavaLibraryBuildRequest.java",
+                "sha256": "15d495c367c0dc986f044717b5e43088f684747a95db5aaba750cef8dddde595",
+                "type": "file",
+                "urls": [
+                    "https://raw.githubusercontent.com/bazelbuild/bazel/03f98ec855ba2cddafcff3b199b3dc87a89dc98d/src/java_tools/buildjar/java/com/google/devtools/build/buildjar/JavaLibraryBuildRequest.java",
+                ],
+                "version": "v23.0",
+            },
+            "dx_javabuilder_jacoco_processor": {
+                "path": "src/java_tools/buildjar/java/com/google/devtools/build/buildjar/instrumentation/JacocoInstrumentationProcessor.java",
+                "sha256": "965c043753d2c9410fdf475ad8237dcfe47f282d6f3ceb544fb29cc21ba3730b",
+                "type": "file",
+                "urls": [
+                    "https://raw.githubusercontent.com/bazelbuild/bazel/03f98ec855ba2cddafcff3b199b3dc87a89dc98d/src/java_tools/buildjar/java/com/google/devtools/build/buildjar/instrumentation/JacocoInstrumentationProcessor.java",
+                ],
+                "version": "v23.0",
+            },
+            "dx_jazzer": {
+                "sha256": "8bdeac017bcd3d9473c9772fac62111c4df830188571def1d001a1b743a62b2f",
+                "type": "jar",
+                "urls": [
+                    "https://repo1.maven.org/maven2/com/code-intelligence/jazzer/0.30.0/jazzer-0.30.0.jar",
+                ],
+                "version": "0.30.0",
+            },
+            "dx_jazzer_api": {
+                "sha256": "d36a725cfedcb7f3590206866cc2836f84d12afccf7c98912f5c720e4d2208d7",
+                "type": "jar",
+                "urls": [
+                    "https://repo1.maven.org/maven2/com/code-intelligence/jazzer-api/0.30.0/jazzer-api-0.30.0.jar",
+                ],
+                "version": "0.30.0",
+            },
+            "dx_jmh_asm": {
+                "sha256": "0df97574914aee92fd349d0cb4e00f3345d45b2c239e0bb50f0a90ead47888e0",
+                "type": "jar",
+                "urls": [
+                    "https://repo1.maven.org/maven2/org/ow2/asm/asm/9.0/asm-9.0.jar",
+                ],
+                "version": "9.0",
+            },
+            "dx_jmh_commons_math3": {
+                "sha256": "1e56d7b058d28b65abd256b8458e3885b674c1d588fa43cd7d1cbb9c7ef2b308",
+                "type": "jar",
+                "urls": [
+                    "https://repo1.maven.org/maven2/org/apache/commons/commons-math3/3.6.1/commons-math3-3.6.1.jar",
+                ],
+                "version": "3.6.1",
+            },
+            "dx_jmh_core": {
+                "sha256": "dc0eaf2bbf0036a70b60798c785d6e03a9daf06b68b8edb0f1ba9eb3421baeb3",
+                "type": "jar",
+                "urls": [
+                    "https://repo1.maven.org/maven2/org/openjdk/jmh/jmh-core/1.37/jmh-core-1.37.jar",
+                ],
+                "version": "1.37",
+            },
+            "dx_jmh_generator_annprocess": {
+                "sha256": "6a5604b5b804e0daca1145df1077609321687734a8b49387e49f10557c186c77",
+                "type": "jar",
+                "urls": [
+                    "https://repo1.maven.org/maven2/org/openjdk/jmh/jmh-generator-annprocess/1.37/jmh-generator-annprocess-1.37.jar",
+                ],
+                "version": "1.37",
+            },
+            "dx_jmh_generator_asm": {
+                "sha256": "de29bacc5c3a413215800f57de9017fdda1b3cb6e5359ea0c84ebe13c9610222",
+                "type": "jar",
+                "urls": [
+                    "https://repo1.maven.org/maven2/org/openjdk/jmh/jmh-generator-asm/1.37/jmh-generator-asm-1.37.jar",
+                ],
+                "version": "1.37",
+            },
+            "dx_jmh_generator_bytecode": {
+                "sha256": "619b3d15a5e8bfc4ec49d3b7a64dbed053a0ca8625820a49a4f869d1b8c71d09",
+                "type": "jar",
+                "urls": [
+                    "https://repo1.maven.org/maven2/org/openjdk/jmh/jmh-generator-bytecode/1.37/jmh-generator-bytecode-1.37.jar",
+                ],
+                "version": "1.37",
+            },
+            "dx_jmh_generator_reflection": {
+                "sha256": "a0421dbbe5e77690df2dfdef98618b62852d816bbb814c5cbd0b4d464bff32b0",
+                "type": "jar",
+                "urls": [
+                    "https://repo1.maven.org/maven2/org/openjdk/jmh/jmh-generator-reflection/1.37/jmh-generator-reflection-1.37.jar",
+                ],
+                "version": "1.37",
+            },
+            "dx_jmh_jopt_simple": {
+                "sha256": "df26cc58f235f477db07f753ba5a3ab243ebe5789d9f89ecf68dd62ea9a66c28",
+                "type": "jar",
+                "urls": [
+                    "https://repo1.maven.org/maven2/net/sf/jopt-simple/jopt-simple/5.0.4/jopt-simple-5.0.4.jar",
+                ],
+                "version": "5.0.4",
+            },
+            "dx_thrift_commons_lang3": {
+                "sha256": "4eeeae8d20c078abb64b015ec158add383ac581571cddc45c68f0c9ae0230720",
+                "type": "jar",
+                "urls": [
+                    "https://repo1.maven.org/maven2/org/apache/commons/commons-lang3/3.18.0/commons-lang3-3.18.0.jar",
+                ],
+                "version": "3.18.0",
+            },
+            "dx_thrift_slf4j": {
+                "sha256": "7b751d952061954d5abfed7181c1f645d336091b679891591d63329c622eb832",
+                "type": "jar",
+                "urls": [
+                    "https://repo1.maven.org/maven2/org/slf4j/slf4j-api/2.0.17/slf4j-api-2.0.17.jar",
+                ],
+                "version": "2.0.17",
+            },
+        },
+        "cells": {
+            "linux_arm64": {
+                "binary": "protoc-gen-grpc-java",
+                "sha256": "d9357761b4e69ddc7abec3d3a80e1096b5eda3e25d6ed6d0b1ead07066600a86",
+                "urls": [
+                    "https://repo1.maven.org/maven2/io/grpc/protoc-gen-grpc-java/1.84.0/protoc-gen-grpc-java-1.84.0-linux-aarch_64.exe",
+                ],
+            },
+            "linux_x86_64": {
+                "binary": "protoc-gen-grpc-java",
+                "sha256": "907c2d4efc2bae9b21cada75c31b36f3821e15b7be96311e214a6be65bcd20aa",
+                "urls": [
+                    "https://repo1.maven.org/maven2/io/grpc/protoc-gen-grpc-java/1.84.0/protoc-gen-grpc-java-1.84.0-linux-x86_64.exe",
+                ],
+            },
+            "macos_arm64": {
+                "binary": "protoc-gen-grpc-java",
+                "sha256": "49aab9e56a30a8484e9c32d36be12a351d5783e00bdaafe9ec2c2fd8c9029504",
+                "urls": [
+                    "https://repo1.maven.org/maven2/io/grpc/protoc-gen-grpc-java/1.84.0/protoc-gen-grpc-java-1.84.0-osx-aarch_64.exe",
+                ],
+            },
+            "macos_x86_64": {
+                "binary": "protoc-gen-grpc-java",
+                "sha256": "49aab9e56a30a8484e9c32d36be12a351d5783e00bdaafe9ec2c2fd8c9029504",
+                "urls": [
+                    "https://repo1.maven.org/maven2/io/grpc/protoc-gen-grpc-java/1.84.0/protoc-gen-grpc-java-1.84.0-osx-x86_64.exe",
+                ],
+            },
+            "windows_x86_64": {
+                "binary": "protoc-gen-grpc-java.exe",
+                "sha256": "1d0b584f436c2521542a98914d8e6c42ba0aa5d86b459bc632e4c3884a3b5d4d",
+                "urls": [
+                    "https://repo1.maven.org/maven2/io/grpc/protoc-gen-grpc-java/1.84.0/protoc-gen-grpc-java-1.84.0-windows-x86_64.exe",
+                ],
+            },
+        },
+        "version": "1.84.0",
+    },
     "dx_luals": {
         "archives": {
             "dx_ldoc": {

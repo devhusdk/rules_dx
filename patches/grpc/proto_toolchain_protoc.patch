@@ -1,0 +1,41 @@
+Upstream: held (grpc/grpc)
+--- a/bazel/generate_cc.bzl
++++ b/bazel/generate_cc.bzl
+@@ -29,6 +29,8 @@
+     "proto_path_to_generated_filename",
+ )
+ 
++_PROTO_TOOLCHAIN = "@com_google_protobuf//bazel/private:proto_toolchain_type"
++
+ _GRPC_PROTO_HEADER_FMT = "{}.grpc.pb.h"
+ _GRPC_PROTO_SRC_FMT = "{}.grpc.pb.cc"
+ _GRPC_PROTO_MOCK_HEADER_FMT = "{}_mock.grpc.pb.h"
+@@ -168,9 +170,10 @@
+         inputs = protos + includes + well_known_proto_files,
+         tools = tools,
+         outputs = out_files,
+-        executable = ctx.executable._protoc,
++        executable = ctx.toolchains[_PROTO_TOOLCHAIN].proto.proto_compiler,
+         arguments = arguments,
+         use_default_shell_env = True,
++        toolchain = _PROTO_TOOLCHAIN,
+     )
+ 
+     # Create symlinks from _virtual_imports to _virtual_includes for headers.
+@@ -215,15 +218,11 @@
+             default = False,
+             mandatory = False,
+         ),
+-        "_protoc": attr.label(
+-            default = Label("@com_google_protobuf//:protoc"),
+-            executable = True,
+-            cfg = "exec",
+-        ),
+     },
+     # We generate .h files, so we need to output to genfiles.
+     output_to_genfiles = True,
+     implementation = generate_cc_impl,
++    toolchains = [_PROTO_TOOLCHAIN],
+ )
+ 
+ def generate_cc(well_known_protos, **kwargs):

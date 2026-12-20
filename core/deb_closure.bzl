@@ -2,7 +2,7 @@
 
 load("//core:fetch.bzl", "fetch_pinned")
 
-visibility(["//core/...", "//d/...", "//erlang/...", "//haskell/...", "//typescript/..."])
+visibility(["//core/...", "//d/...", "//erlang/...", "//haskell/...", "//java/...", "//typescript/..."])
 
 def deb_closure(rctx, urls, packages, closure):
     """Extracts the libraries and copyright of each pinned .deb."""

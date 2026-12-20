@@ -679,6 +679,7 @@ rust_test(
         "//cli/exec_core:dx_exec_core",
         "//cli/exec_quality:dx_exec_quality",
         "//cli/families:dx_families",
+        "//cli/module_bazel:dx_module_bazel",
         "//cli/path:dx_path",
         "//cli/plan:dx_plan",
         "//cli/process:dx_process",

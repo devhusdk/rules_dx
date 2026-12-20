@@ -161,18 +161,20 @@ fn unsafe_reaches_the_build_argv_and_the_started_event() {
     let harness_3 = clean_harness("build-safe");
     let (code_2, out_3, _) = harness_3.run(&["lint", "--apply", "--output=json"]);
     assert_eq!(code_2, 0i32, "{out_3}");
-    assert!(
-        !out_3
-            .lines()
-            .next()
-            .expect("started line")
-            .contains("unsafe_fixes")
-    );
+    let started_3: serde_json::Value =
+        serde_json::from_str(out_3.lines().next().expect("started line")).expect("json");
+    assert_eq!(started_3.get("unsafe_fixes"), None, "{started_3}");
     assert!(
         !harness_3.build_argv.borrow()[0]
             .iter()
-            .any(|arg| arg.contains("aspects_parameters"))
+            .any(|arg| arg == PARAMETER)
     );
+}
+
+fn unsafe_notices(out: &str) -> Vec<&str> {
+    out.lines()
+        .filter(|line| line.starts_with("--unsafe"))
+        .collect()
 }
 
 #[test]
@@ -181,13 +183,13 @@ fn unsafe_apply_prints_one_text_notice() {
     let (code, out, _) = harness.run(&["lint", "--apply", "--unsafe", "--output=text"]);
     assert_eq!(code, 0i32, "{out}");
     assert_eq!(
-        out.matches("--unsafe: fixes the tools mark unsafe").count(),
-        1,
+        unsafe_notices(&out),
+        ["--unsafe: fixes the tools mark unsafe were included; review them."],
         "{out}"
     );
     let harness_2 = Harness::umbrella_findings("safe-no-notice");
     let (_, out_2, _) = harness_2.run(&["lint", "--apply", "--output=text"]);
-    assert!(!out_2.contains("--unsafe"), "{out_2}");
+    assert_eq!(unsafe_notices(&out_2), Vec::<&str>::new(), "{out_2}");
 }
 
 fn carried_run(harness: &Harness, words: &[&str]) -> Vec<String> {

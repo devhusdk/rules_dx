@@ -2,7 +2,7 @@
 
 _CONSTANTS = {"False": False, "None": None, "True": True}
 
-_PUNCTUATION = "()[]{},:="
+_PUNCTUATION = "()[]{},:=+"
 
 _WORD = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_"
 
@@ -105,7 +105,8 @@ def parse_build(text):
     """Returns struct(calls, error) for BUILD text a hub generates.
 
     calls holds each top-level call as struct(kind, args, kwargs). A value is a string, int, bool, None, list,
-    dict, or a call such as select. error names the first construct outside that subset, and calls is then empty.
+    dict, or a call such as select. A concatenation such as srcs = [...] + glob([...]) is a call of kind "+" whose
+    args are the operands in order. error names the first construct outside that subset, and calls is then empty.
     """
     tokens, error = _tokens(text)
     if error:
@@ -154,6 +155,15 @@ def parse_build(text):
                 return struct(calls = [], error = error)
         else:
             return struct(calls = [], error = "an unexpected {}".format(repr(token)))
+        if stack and following == ("punct", "+"):
+            if stack[-1]["close"] == "+":
+                stack[-1]["items"].append(value)
+            else:
+                stack.append(_frame("+", items = [value]))
+            skip = index + 2
+            continue
+        if stack and stack[-1]["close"] == "+":
+            value = struct(args = stack.pop()["items"] + [value], kind = "+", kwargs = {})
         error = _attach(stack, calls, value)
         if error:
             return struct(calls = [], error = error)

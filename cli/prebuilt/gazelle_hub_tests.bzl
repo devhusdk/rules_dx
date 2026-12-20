@@ -1,5 +1,6 @@
 """Tests for the @dx_gazelle language list, source decision and hub BUILD text."""
 
+load("//core/private/testing:build_text.bzl", "build_strings", "build_targets", "parse_build")
 load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "starlark_test")
 load(":gazelle_hub.bzl", "DISPATCH", "builds_from_source", "hub_languages", "prebuilt_build", "render_hub_build")
 load(":hub.bzl", "plan_assets", "plan_root", "release_pins")
@@ -41,6 +42,8 @@ def _checks():
     all_pinned = _plan({key: _HASH for key in TOOLS["gazelle"].platforms})
     full = prebuilt_build(all_pinned, [python])
     partial = prebuilt_build(_plan(some), [python])
+    full_targets = build_targets(full)
+    partial_targets = build_targets(partial)
     windows = [a for a in all_pinned if a.os == "windows" and a.cpu == "x86_64"][0]
     badsha = plan_root([_mod("app", True, assets = [struct(cpu = "x86_64", name = "gazelle", os = "linux", sha256 = "abc", url = "file:///g")])], "dx_gazelle", ["gazelle"])
     return [
@@ -48,8 +51,7 @@ def _checks():
         expect_equal("duplicates collapse", _names(hub_languages([python, python, astro, python])), ["astro", "python", "dispatch"]),
         expect_equal("order is by name", _names(hub_languages([python, astro])), ["astro", "python", "dispatch"]),
         expect_equal("dispatch stays last when listed", _names(hub_languages([DISPATCH, astro])), ["astro", "dispatch"]),
-        expect_contains("the build lists each language", render_hub_build([python]), '"%s",\n        "%s",\n    ],' % (python, DISPATCH)),
-        expect_contains("the build names the binary", render_hub_build([python]), 'name = "gazelle"'),
+        expect_equal("the build is one gazelle binary of each language", {name: (call.kind, call.kwargs["languages"]) for name, call in build_targets(render_hub_build([python])).items()}, {"gazelle": ("gazelle_binary", [str(python), str(DISPATCH)])}),
         expect_equal("gazelle ships on every dx platform", TOOLS["gazelle"].platforms, TOOLS["dx"].platforms),
         expect_true("rules_dx as root builds from source", _source([_mod("rules_dx", True, [python])])),
         expect_equal("from_source drops the release pins", release_pins(plan_root([_mod("app", True, from_source = True)], "dx_gazelle", ["gazelle"]), {"gazelle": {"linux_x86_64": _HASH}}), {}),
@@ -63,19 +65,19 @@ def _checks():
         expect_equal("repo names drop the asset prefix", windows.repo, "dx_gazelle_windows_x86_64"),
         expect_equal("windows runs gazelle.exe", windows.exe, "gazelle.exe"),
         expect_equal("a pinned asset downloads its release", windows.url, "https://github.com/devhusdk/rules_dx/releases/download/v1.2.3/dx-gazelle-windows-x86_64"),
-        expect_contains("the hub selects a platform", full, '":linux_x86_64": ":gazelle_linux_x86_64",'),
-        expect_contains("the hub runs the download", full, 'src = "@dx_gazelle_linux_x86_64//file:gazelle",'),
-        expect_contains("windows keeps .exe", full, 'out = "windows_x86_64/gazelle.exe",'),
-        expect_contains("other platforms fail", full, '"//conditions:default": ":unsupported",'),
-        expect_contains("the failure names the remedies", full, "dx_gazelle.asset(name, url, sha256, os, cpu)"),
-        expect_contains("the failure names from_source", full, "dx_gazelle.from_source(), which requires a Go toolchain"),
-        expect_contains("the alias keeps its visibility", full, '"@rules_dx//gazelle:__subpackages__",'),
-        expect_false("a fully pinned hub names no @gazelle", "@gazelle//" in full),
-        expect_false("a fully pinned hub names no rules_go", "rules_go" in full),
-        expect_false("a fully pinned hub builds no source gazelle", "gazelle_binary" in full),
-        expect_contains("an unpinned platform builds from source", partial, '":linux_aarch64": ":gazelle_source",'),
-        expect_contains("the source gazelle lists the languages", partial, 'name = "gazelle_source",\n    languages = [\n        "%s",' % python),
-        expect_contains("a partial hub loads gazelle_binary", partial, 'load("@gazelle//:def.bzl", "gazelle_binary")'),
+        expect_equal("the hub selects a platform", full_targets["gazelle"].kwargs["actual"].args[0][":linux_x86_64"], ":gazelle_linux_x86_64"),
+        expect_equal("the hub runs the download", full_targets["gazelle_linux_x86_64"].kwargs["src"], "@dx_gazelle_linux_x86_64//file:gazelle"),
+        expect_equal("windows keeps .exe", full_targets["gazelle_windows_x86_64"].kwargs["out"], "windows_x86_64/gazelle.exe"),
+        expect_equal("other platforms fail", full_targets["gazelle"].kwargs["actual"].args[0]["//conditions:default"], ":unsupported"),
+        expect_equal("the unsupported target is dx_unavailable", full_targets["unsupported"].kind, "dx_unavailable"),
+        expect_contains("the failure names the remedies", full_targets["unsupported"].kwargs["message"], "dx_gazelle.asset(name, url, sha256, os, cpu)"),
+        expect_contains("the failure names from_source", full_targets["unsupported"].kwargs["message"], "dx_gazelle.from_source(), which requires a Go toolchain"),
+        expect_true("the alias keeps its visibility", "@rules_dx//gazelle:__subpackages__" in full_targets["gazelle"].kwargs["visibility"]),
+        expect_equal("a fully pinned hub names no @gazelle or rules_go", [value for value in build_strings(full) if "@gazelle//" in value or "rules_go" in value], []),
+        expect_equal("a fully pinned hub builds no source gazelle", [name for name, call in full_targets.items() if call.kind == "gazelle_binary"], []),
+        expect_equal("an unpinned platform builds from source", partial_targets["gazelle"].kwargs["actual"].args[0][":linux_aarch64"], ":gazelle_source"),
+        expect_equal("the source gazelle lists the languages", (partial_targets["gazelle_source"].kind, partial_targets["gazelle_source"].kwargs["languages"]), ("gazelle_binary", [str(python), str(DISPATCH)])),
+        expect_true("a partial hub loads gazelle_binary", ["@gazelle//:def.bzl", "gazelle_binary"] in [call.args for call in parse_build(partial).calls if call.kind == "load"]),
     ]
 
 def dx_gazelle_hub_tests(name):

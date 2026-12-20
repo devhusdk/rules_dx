@@ -61,6 +61,17 @@ impl AuditRunner {
     }
 }
 
+fn trivy_severity_filter(report: &str, severities: &str) -> String {
+    let kept: Vec<&str> = severities.split(',').collect();
+    let mut value: serde_json::Value = serde_json::from_str(report).expect("fake trivy report");
+    for result in value["Results"].as_array_mut().into_iter().flatten() {
+        if let Some(found) = result["Vulnerabilities"].as_array_mut() {
+            found.retain(|vuln| kept.contains(&vuln["Severity"].as_str().unwrap_or_default()));
+        }
+    }
+    value.to_string()
+}
+
 impl Runner for AuditRunner {
     fn pinned_tool(&self, var: &str) -> dx_process::PinnedVar {
         if var == TOOL_ENV_VAR {
@@ -104,12 +115,16 @@ impl Runner for AuditRunner {
             fs::write(db.join("metadata.json"), "{}").expect("fake trivy metadata");
         }
         if let Some(report) = self.trivy_report.as_ref() {
-            for (index, arg) in argv.iter().enumerate() {
-                if arg == "--output"
-                    && let Some(path) = argv.get(index.saturating_add(1))
-                {
-                    fs::write(path, report.as_bytes()).expect("write the fake report");
-                }
+            let after = |flag: &str| {
+                let at = argv.iter().position(|arg| arg == flag)?;
+                argv.get(at.saturating_add(1))
+            };
+            if let Some(path) = after("--output") {
+                let report = after("--severity").map_or_else(
+                    || report.clone(),
+                    |severities| trivy_severity_filter(report, severities),
+                );
+                fs::write(path, report.as_bytes()).expect("write the fake report");
             }
         }
         Ok(ChildStatus::new(self.code, None))

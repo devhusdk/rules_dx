@@ -79,7 +79,7 @@ fn consumer_security_reports_each_image_finding_with_one_row_and_fails_on_high()
     );
     assert_eq!(
         image_rows(&out),
-        ["image //app:image: 0 critical, 2 high, 0 medium, 0 low"],
+        ["image //app:image: 0 critical, 2 high, 0 medium, 0 low, 0 unscored"],
         "{out}"
     );
     let calls = runner.calls.borrow();
@@ -155,6 +155,47 @@ fn consumer_security_passes_bazel_options_to_the_image_build() {
 }
 
 #[test]
+fn consumer_unscored_image_finding_is_reported_and_fails_at_error() {
+    let report = r#"{"Results":[{"Vulnerabilities":[
+        {"VulnerabilityID":"CVE-2026-0001","PkgName":"zlib1g","InstalledVersion":"1.2.11","Severity":"UNKNOWN"},
+        {"VulnerabilityID":"CVE-2024-0004","PkgName":"zlib1g","InstalledVersion":"1.2.11","Severity":"LOW"}]}]}"#;
+    let (code, out, _, _) = audit_image("image-unscored", report, None, &["--fail-on=error"]);
+    assert_eq!(code, 1i32, "{out}");
+    assert_eq!(
+        image_findings(&out),
+        [
+            ("trivy/CVE-2024-0004".to_owned(), "info".to_owned()),
+            high("CVE-2026-0001")
+        ],
+        "{out}"
+    );
+    assert_eq!(
+        image_rows(&out),
+        ["image //app:image: 0 critical, 0 high, 0 medium, 1 low, 1 unscored"],
+        "{out}"
+    );
+}
+
+#[test]
+fn consumer_an_empty_fail_on_reports_image_findings_without_failing() {
+    let (code, out, _, _) = audit_image(
+        "image-no-fail-on",
+        DEBIAN_REPORT,
+        Some("fail_on = []\n"),
+        &[],
+    );
+    assert_eq!(code, 0i32, "{out}");
+    assert_eq!(
+        image_findings(&out),
+        [
+            ("trivy/CVE-2022-3602".to_owned(), "info".to_owned()),
+            ("trivy/CVE-2023-0286".to_owned(), "info".to_owned())
+        ],
+        "{out}"
+    );
+}
+
+#[test]
 fn consumer_image_findings_below_fail_on_pass() {
     let (code, out, _, _) = audit_image("image-medium", MEDIUM_REPORT, None, &[]);
     assert_eq!(code, 1i32, "{out}");
@@ -168,7 +209,7 @@ fn consumer_image_findings_below_fail_on_pass() {
     );
     assert_eq!(
         image_rows(&out_4),
-        ["image //app:image: 0 critical, 0 high, 1 medium, 0 low"],
+        ["image //app:image: 0 critical, 0 high, 1 medium, 0 low, 0 unscored"],
         "{out_4}"
     );
 }
@@ -186,7 +227,7 @@ fn consumer_a_label_pattern_exception_covers_image_findings() {
     assert_eq!(image_findings(&out), [], "{out}");
     assert_eq!(
         image_rows(&out),
-        ["image //app:image: 0 critical, 0 high, 0 medium, 0 low"],
+        ["image //app:image: 0 critical, 0 high, 0 medium, 0 low, 0 unscored"],
         "{out}"
     );
 }

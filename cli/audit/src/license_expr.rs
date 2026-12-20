@@ -161,7 +161,15 @@ pub fn evaluate_license(
     if approved(text) {
         return TierOutcome::Allow;
     }
-    evaluate(&parse_license(text), tier, lookup, approved)
+    let expr = parse_license(text);
+    let names_blocked = || {
+        text.split(|c: char| c.is_whitespace() || matches!(c, '(' | ')' | ',' | '/'))
+            .any(|token| lookup(token) == IdClass::Blocked)
+    };
+    if expr == LicenseExpr::Unknown && names_blocked() {
+        return TierOutcome::Deny;
+    }
+    evaluate(&expr, tier, lookup, approved)
 }
 
 #[must_use]
@@ -480,6 +488,35 @@ mod tests {
                 &none_approved()
             ),
             TierOutcome::Deny
+        );
+    }
+
+    #[test]
+    fn a_malformed_expression_does_not_hide_a_blocked_license() {
+        let table = contract_table();
+        let lookup = lookup(&table);
+        for text in ["AGPL-3.0-only AND Made-Up-1.0", "(AGPL-3.0-only OR MIT"] {
+            for tier in [Tier::Distributed, Tier::Internal] {
+                assert_eq!(
+                    evaluate_license(text, tier, &lookup, &none_approved()),
+                    TierOutcome::Deny,
+                    "{text} at {tier:?}"
+                );
+            }
+            assert_eq!(
+                evaluate_license(text, Tier::Internal, &lookup, &approved(&[text])),
+                TierOutcome::Allow,
+                "{text}"
+            );
+        }
+        assert_eq!(
+            evaluate_license(
+                "MIT AND Made-Up-1.0",
+                Tier::Internal,
+                &lookup,
+                &none_approved()
+            ),
+            TierOutcome::Allow
         );
     }
 

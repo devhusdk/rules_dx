@@ -616,6 +616,13 @@ fn the_shipped_base_fails_on_every_kind_and_a_root_list_replaces_it() {
     let own = "fail_on = [\"unsound\"]\n";
     let own_2 = load_security(Some(own)).expect("own list");
     assert_eq!(own_2.fail_on, vec![AdvisoryKind::Unsound]);
+    let none = load_security(Some("fail_on = []\n")).expect("empty list");
+    for kind in &base.fail_on {
+        assert!(
+            !none.fails_on(*kind),
+            "an empty fail_on still fails on {kind:?}"
+        );
+    }
 }
 
 #[test]

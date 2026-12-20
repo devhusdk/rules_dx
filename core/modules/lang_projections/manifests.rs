@@ -16,18 +16,37 @@ pub(super) fn read_manifest(path: &Path) -> Result<Value, String> {
     serde_json::from_str(&text).map_err(|error| format!("{}: {error}", path.display()))
 }
 
+fn lang_dir(path: &Path) -> Result<&str, String> {
+    path.parent()
+        .and_then(Path::file_name)
+        .and_then(|name| name.to_str())
+        .ok_or_else(|| format!("{}: no language directory", path.display()))
+}
+
 pub(super) fn manifests(paths: &[PathBuf]) -> Result<BTreeMap<String, Value>, String> {
     let mut found = BTreeMap::new();
     for path in paths {
-        let dir = path
-            .parent()
-            .and_then(Path::file_name)
-            .and_then(|name| name.to_str())
-            .ok_or_else(|| format!("{}: no language directory", path.display()))?;
+        let dir = lang_dir(path)?;
         if NON_LANGUAGE.contains(&dir) {
             continue;
         }
         let _previous = found.insert(dir.to_owned(), read_manifest(path)?);
+    }
+    Ok(found)
+}
+
+pub(super) fn non_language_platforms(paths: &[PathBuf]) -> Result<Map<String, Value>, String> {
+    let mut found = Map::new();
+    for path in paths {
+        let dir = lang_dir(path)?;
+        if !NON_LANGUAGE.contains(&dir) {
+            continue;
+        }
+        let platforms = read_manifest(path)?["platforms"].take();
+        if !platforms.is_array() {
+            return Err(format!("{}: platforms is not a list", path.display()));
+        }
+        let _previous = found.insert(dir.to_owned(), platforms);
     }
     Ok(found)
 }

@@ -4852,3 +4852,10 @@ CORE_FAMILIES = json.decode("""{
     "owner": "core"
   }
 }""")
+
+NON_LANGUAGE_PLATFORMS = json.decode("""{
+  "appimage": [
+    "linux_arm64",
+    "linux_x86_64"
+  ]
+}""")

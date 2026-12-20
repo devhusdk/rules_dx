@@ -8,6 +8,17 @@ mod tests {
     use yaml_serde as _;
 
     #[test]
+    fn the_checked_in_facts_generate_the_matrix() {
+        let source = RunfilesSource::create().expect("runfiles");
+        let facts = source
+            .read("tools/docs/support_matrix/facts.json")
+            .expect("facts");
+        if let Err(error) = generate(&facts, &source) {
+            panic!("{error}");
+        }
+    }
+
+    #[test]
     fn a_row_test_missing_from_every_platform_file_fails() {
         struct Renamed<'input>(&'input RunfilesSource);
         impl Source for Renamed<'_> {

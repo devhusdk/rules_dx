@@ -19,6 +19,7 @@ load(":cell_tests.bzl", "cuda_cell_tests")
 load(":defs.bzl", "LABEL_SRCS", "component_sources_test", "coverage_keep_test", "coverage_linked_compiles_test", "device_link_hermetic_test", "gcc_device_link_hermetic_test", "gcc_hermetic_toolchain_test", "gcc_opt_linked_compiles_test", "gpu_test_declared_test", "hermetic_toolchain_test", "linked_compiles_test", "no_host_temp_test", "strict_flags_test", "with_clang_compiler", "with_gpu_device")
 load(":exec_config_tests.bzl", "cuda_exec_config_tests")
 load(":license_gate_tests.bzl", "cuda_license_gate_tests")
+load(":runtime_tests.bzl", "cuda_runtime_tests")
 
 # gazelle:lang rust,dx_dispatch
 
@@ -596,6 +597,7 @@ real_source_target(
         "defs.bzl",
         "exec_config_tests.bzl",
         "license_gate_tests.bzl",
+        "runtime_tests.bzl",
     ],
     tags = ["corpus"],
     visibility = ["//cuda:__pkg__"],
@@ -604,6 +606,8 @@ real_source_target(
 cuda_cell_tests(name = "cell_tests")
 
 cuda_exec_config_tests(name = "exec_config_test")
+
+cuda_runtime_tests(name = "runtime_test")
 
 cuda_license_gate_tests(
     name = "license_gate",

@@ -369,7 +369,7 @@ fn swift_shape_is_every_exec_by_target_pair_plus_a_libc_axis() {
         "libc": ["musl"]
     }});
     let found = rows(&manifest, &two_platforms());
-    let pairs: Vec<(&str, &Option<Vec<String>>, &Option<Vec<String>>, &str)> = found
+    let pairs: Vec<_> = found
         .iter()
         .map(|entry| {
             (

@@ -45,7 +45,7 @@ load("//powershell/private/quality:powershell.bzl", _POWERSHELL_MEMBER = "MEMBER
 load("//python/private/quality:python.bzl", _PYTHON_MEMBER = "MEMBER", _real_python_format_aspect = "real_python_format_aspect", _real_python_lint_aspect = "real_python_lint_aspect", _real_python_typecheck_aspect = "real_python_typecheck_aspect")
 load("//rego/private/quality:rego.bzl", _REGO_MEMBER = "MEMBER", _real_rego_format_aspect = "real_rego_format_aspect", _real_rego_lint_aspect = "real_rego_lint_aspect", _real_rego_typecheck_aspect = "real_rego_typecheck_aspect")
 load("//ruby/private/quality:ruby.bzl", _RUBY_MEMBER = "MEMBER", _real_ruby_format_aspect = "real_ruby_format_aspect", _real_ruby_lint_aspect = "real_ruby_lint_aspect", _real_ruby_typecheck_aspect = "real_ruby_typecheck_aspect")
-load("//rust/private/quality:rust.bzl", _RUST_HARNESS_SOURCES = "harness_sources", _RUST_MEMBER = "MEMBER", _RUST_RECOGNIZER = "RECOGNIZER", _RUST_TOOLCHAIN = "TOOLCHAIN", _inherits_test_crate_sources = "inherits_test_crate_sources", _merge_inherited_sources = "merge_inherited_sources", _real_rust_format_aspect = "real_rust_format_aspect", _real_rust_lint_aspect = "real_rust_lint_aspect", _real_rust_typecheck_aspect = "real_rust_typecheck_aspect")
+load("//rust/private/quality:rust.bzl", _RUST_HARNESS_SOURCES = "harness_sources", _RUST_MEMBER = "MEMBER", _RUST_RECOGNIZER = "RECOGNIZER", _RUST_TOOLCHAIN = "TOOLCHAIN", _merge_inherited_sources = "merge_inherited_sources", _real_rust_format_aspect = "real_rust_format_aspect", _real_rust_lint_aspect = "real_rust_lint_aspect", _real_rust_typecheck_aspect = "real_rust_typecheck_aspect")
 load("//scala/private/quality:scala.bzl", _SCALA_MEMBER = "MEMBER", _real_scala_format_aspect = "real_scala_format_aspect", _real_scala_lint_aspect = "real_scala_lint_aspect", _real_scala_typecheck_aspect = "real_scala_typecheck_aspect")
 load("//sql/private/quality:sql.bzl", _SQL_MEMBER = "MEMBER", _real_sql_format_aspect = "real_sql_format_aspect", _real_sql_lint_aspect = "real_sql_lint_aspect")
 load("//swift/private/quality:swift.bzl", _SWIFT_MEMBER = "MEMBER", _real_swift_format_aspect = "real_swift_format_aspect", _real_swift_lint_aspect = "real_swift_lint_aspect", _real_swift_typecheck_aspect = "real_swift_typecheck_aspect")
@@ -420,8 +420,6 @@ _CFG = real_merged_config(
     toolchain = _RUST_TOOLCHAIN,
     check_policy = True,
 )
-
-inherits_test_crate_sources = _inherits_test_crate_sources
 
 merge_inherited_sources = _merge_inherited_sources
 

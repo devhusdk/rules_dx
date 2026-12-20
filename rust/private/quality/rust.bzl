@@ -61,9 +61,7 @@ SHARD_SPECS = {
     },
 }
 
-def inherits_test_crate_sources(capability):
-    """Whether a Rust test crate's inherited sources feed this capability's diagnostics."""
-    return capability == "typecheck"
+_HARNESS_TOOLS = {"lint": "clippy", "typecheck": "rustc"}
 
 def merge_inherited_sources(direct_sources, inherited, class_id):
     """Adds inherited in-workspace .rs sources to a copy of direct_sources."""
@@ -148,8 +146,8 @@ def _rust_sources(target, ctx):
     return upstream_files(getattr(ctx.rule.files, "srcs", None), "rust")
 
 def harness_sources(target, capability, direct_sources):
-    """Returns a typecheck's direct sources plus its Rust test crate harness sources, or None when there is no harness."""
-    if not inherits_test_crate_sources(capability):
+    """Returns struct(sources, tool): a lint's or typecheck's direct sources plus its Rust test crate harness sources, and the delegated tool that reads the harness compile; None when there is no harness."""
+    if capability not in _HARNESS_TOOLS:
         return None
     harness = None
     if _rust_common.test_crate_info in target:
@@ -158,7 +156,10 @@ def harness_sources(target, capability, direct_sources):
         harness = target[_rust_common.crate_info]
     if harness == None:
         return None
-    return merge_inherited_sources(direct_sources, harness.srcs.to_list(), "rust")
+    return struct(
+        sources = merge_inherited_sources(direct_sources, harness.srcs.to_list(), "rust"),
+        tool = _HARNESS_TOOLS[capability],
+    )
 
 def _toolchain_file(ctx, name):
     """Returns one tool file from the resolved Rust toolchains."""

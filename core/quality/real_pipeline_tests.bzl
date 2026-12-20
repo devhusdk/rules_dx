@@ -5,7 +5,7 @@ load("//config:cross_tests.bzl", "cross_tests_compatible_with")
 load("//core:platform_analysistest.bzl", "platform_analysistest", "platform_target_test")
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
 load("//core/quality/private:native_config_impl.bzl", "CONFIG_TOOL_ALIASES", "takes_config")
-load("//core/quality/testdata:all_languages.bzl", "inherits_test_crate_sources", "merge_inherited_sources", "real_haskell_lint_aspect", "real_ocaml_lint_aspect", "real_policy_error", "real_quality_resource_set", "real_rust_typecheck_aspect", "real_skip_notes", "real_tool_table_error", "real_tool_table_shape_error", "real_typecheck_aspect", "real_unavailable_tools", "real_wired_tools")
+load("//core/quality/testdata:all_languages.bzl", "merge_inherited_sources", "real_haskell_lint_aspect", "real_ocaml_lint_aspect", "real_policy_error", "real_quality_resource_set", "real_rust_typecheck_aspect", "real_skip_notes", "real_tool_table_error", "real_tool_table_shape_error", "real_typecheck_aspect", "real_unavailable_tools", "real_wired_tools")
 load("//core/quality/testdata:config_subject.bzl", "config_subject_rule")
 load("//core/quality/testdata:platform_subject.bzl", "platform_subject_rule")
 load("//go/private:go_analysis.bzl", "go_lang_version")
@@ -26,17 +26,6 @@ def _f(path, is_source = True, extension = "rs", repo_name = ""):
 def _merged(direct, inherited):
     out = merge_inherited_sources({k: depset(v) for k, v in direct.items()}, inherited, "rust")
     return {k: [f.path for f in v.to_list()] for k, v in out.items()}
-
-def _inherit_guard():
-    wired = real_wired_tools()
-    bad = []
-    for capability in ["format", "lint", "typecheck"]:
-        if not inherits_test_crate_sources(capability):
-            continue
-        for tool in wired[capability]:
-            if "rust" in real_supported_classes(tool, capability) and tool != "rustc":
-                bad.append(capability + ":" + tool)
-    return bad
 
 _LINT_SELECTIONS = {
     "go": ["errcheck", "govet"],
@@ -163,16 +152,6 @@ def real_pipeline_unit_tests(name):
                     {"dx_results": ["crate.pb"], "dx_skips": ["own.txt", "crate.txt"]},
                     {},
                 ],
-            ),
-            expect_equal(
-                "inherits_test_crate_sources is typecheck only",
-                [inherits_test_crate_sources("typecheck"), inherits_test_crate_sources("format"), inherits_test_crate_sources("lint")],
-                [True, False, False],
-            ),
-            expect_equal(
-                "inherited sources only reach the delegated rustc tool",
-                _inherit_guard(),
-                [],
             ),
             expect_equal(
                 "merge_inherited_sources fills an empty dict",

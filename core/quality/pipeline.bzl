@@ -124,6 +124,18 @@ def restrict_pipeline_classes(resolved, tool_classes, direct_paths):
             kept.append({"classes": classes, "sources": sources, "tool": stage["tool"]})
     return kept
 
+def harness_pipeline(resolved, tool, own_paths):
+    """Keeps inherited test crate sources only in the stage of the delegated tool that reads the harness compile; every other stage keeps the target's own sources."""
+    kept = []
+    for stage in resolved:
+        if stage["tool"] == tool:
+            kept.append(stage)
+            continue
+        sources = stage_sources(own_paths, stage["classes"])
+        if len(sources) > 0:
+            kept.append({"classes": stage["classes"], "sources": sources, "tool": stage["tool"]})
+    return kept
+
 def drop_pipeline_tool(resolved, tool):
     """Drops one target-coupled tool from resolved stages."""
     return [stage for stage in resolved if stage["tool"] != tool]

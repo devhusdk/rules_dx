@@ -14,6 +14,7 @@ from typing import cast
 
 import dxlinked
 import dxnative
+from python.runfiles import Runfiles
 
 LINKED_ADD_RESULT = 5
 BEYOND_C_INT = 2**31
@@ -46,10 +47,12 @@ def raised(call: Callable[[], object]) -> type[Exception] | None:
 
 def crt_dlls() -> dict[str, str]:
     """Return the C runtime DLLs from the runfiles, keyed by lowercase name."""
-    runfiles = importlib.import_module("python.runfiles").Runfiles.Create()
+    runfiles = Runfiles.Create()
+    if runfiles is None:
+        raise FileNotFoundError("no runfiles directory or manifest")
     found: dict[str, str] = {}
     for path in os.environ["DX_VC_REDIST"].split():
-        real = cast("str | None", runfiles.Rlocation(path))
+        real = runfiles.Rlocation(path)
         if real is not None and Path(real).name.lower() in CRT_DLLS:
             found[Path(real).name.lower()] = real
     return found

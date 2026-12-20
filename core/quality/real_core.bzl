@@ -4,7 +4,7 @@ load("//config:tool_defaults.bzl", "TOOL_DEFAULTS")
 load("//core:resources.bzl", "DX_QUALITY_TIERS", "dx_quality_resource_set", "dx_quality_worker_resources")
 load("//core/modules:quality_members.bzl", "QUALITY_ATTR_ASPECTS")
 load("//core/quality:adapters.bzl", "REAL_ADAPTERS", "REAL_CLASS_TO_FAMILY")
-load("//core/quality:pipeline.bzl", "aspect_capability_blocked", "aspect_direct_maps", "aspect_direct_maps_or_error", "aspect_family_selections", "filter_pipeline_by_tools", "ordered_pipeline_paths", "pipeline_inputs_for_paths", "pipeline_tool_error", "real_request_doc", "real_request_mapping", "real_request_stage", "real_request_tool", "real_request_tool_env", "real_request_tool_file", "resolve_pipeline", "restrict_pipeline_classes")
+load("//core/quality:pipeline.bzl", "aspect_capability_blocked", "aspect_direct_maps", "aspect_direct_maps_or_error", "aspect_family_selections", "filter_pipeline_by_tools", "harness_pipeline", "ordered_pipeline_paths", "pipeline_inputs_for_paths", "pipeline_tool_error", "real_request_doc", "real_request_mapping", "real_request_stage", "real_request_tool", "real_request_tool_env", "real_request_tool_file", "resolve_pipeline", "restrict_pipeline_classes")
 load("//core/quality:policy.bzl", "CAPABILITIES", "QualityPolicyInfo", "family_section_error")
 load("//core/quality:quality_tool.bzl", "quality_tool_binary", "quality_tool_executable", "quality_tool_single_file")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "QualityToolsInfo", "check_direct_sources", "holds_workspace_source", "quality_admits", "upstream_source_class")
@@ -715,12 +715,15 @@ def real_resolved_stages(cfg, target, ctx, capability, what):
         return ([], None, None)
     if target.label.repo_name != "":
         return ([], None, None)
+    harness = None
+    own_paths = {}
     if QualitySourcesInfo in target:
         direct_sources = target[QualitySourcesInfo].direct_sources
-        harnessed = cfg.harness_sources(target, capability, direct_sources) if cfg.harness_sources != None else None
-        if harnessed == None:
+        harness = cfg.harness_sources(target, capability, direct_sources) if cfg.harness_sources != None else None
+        if harness == None:
             return _shared_stages(target, capability)
-        direct_sources = harnessed
+        own_paths = aspect_direct_maps(direct_sources, what)[2]
+        direct_sources = harness.sources
     else:
         if target.label.name.endswith("_upstream"):
             return ([], None, None)
@@ -734,6 +737,8 @@ def real_resolved_stages(cfg, target, ctx, capability, what):
     if len(target_classes) == 0:
         return ([], None, None)
     resolved = resolve_pipeline(target_classes, direct_paths, capability, aspect_family_selections(policy, capability), REAL_CLASS_TO_FAMILY, REAL_ADAPTERS)
+    if harness != None:
+        resolved = harness_pipeline(resolved, harness.tool, own_paths)
     return (resolved, direct_files, path_to_file)
 
 def _staged(known, ws_path):

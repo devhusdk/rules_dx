@@ -214,7 +214,12 @@ mod tests {
         let doc_path = doc(dir.path(), "doc.binaryproto", b"doc");
         let commit = "a".repeat(40);
         let out = dir.path().join("out");
-        let argv = argv_of(&["docs_archive", "v1.2.3", &commit, out.to_str().expect("utf8")]);
+        let argv = argv_of(&[
+            "docs_archive",
+            "v1.2.3",
+            &commit,
+            out.to_str().expect("utf8"),
+        ]);
         let named = |docs: &Path| Env::from([("DX_STARLARK_DOCS", docs.to_str().expect("utf8"))]);
         assert_eq!(run(&argv, &named(&doc_path)), 0);
         assert!(out.join("rules_dx-1.2.3.docs.tar.gz").is_file());

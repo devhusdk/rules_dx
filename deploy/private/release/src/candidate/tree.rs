@@ -141,7 +141,7 @@ fn consumer_files(files: &[TreeFile]) -> Result<Vec<TreeFile>, CandidateError> {
     let planned = dx_generate::plan(&scratch.0, &mut || {
         dx_adopt::detected_families(&dx_adopt::SourceTree::changing(&scratch.0))
     })
-        .map_err(|error| not_wired(error.to_string()))?;
+    .map_err(|error| not_wired(error.to_string()))?;
     let patches =
         dx_adopt::plan_user_patches(&scratch.0).map_err(|error| not_wired(error.to_string()))?;
     let mut out: Vec<TreeFile> = planned

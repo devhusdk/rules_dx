@@ -66,7 +66,7 @@ fn constraints(row: &ToolchainRow) -> impl Iterator<Item = &String> {
 #[test]
 fn every_host_platform_has_a_toolchain() {
     let committed = committed();
-    for (lang, &(ref manifest, ref rows)) in &committed.toolchains {
+    for (lang, (manifest, rows)) in &committed.toolchains {
         let have: BTreeSet<BTreeSet<String>> = rows
             .iter()
             .map(|row| {
@@ -137,7 +137,7 @@ fn hub_of(target: &str) -> String {
 fn outside_labels_come_from_the_table_platforms_or_the_language() {
     let committed = committed();
     let allowed = table_labels(&committed.table);
-    for (lang, &(ref manifest, ref rows)) in &committed.toolchains {
+    for (lang, (manifest, rows)) in &committed.toolchains {
         let spec = &manifest["toolchains"];
         let kinds: Vec<&Value> = iter::once(spec)
             .chain(spec["extra"].as_array().into_iter().flatten())
@@ -207,7 +207,7 @@ fn outside_labels_come_from_the_table_platforms_or_the_language() {
 #[test]
 fn specific_toolchains_sort_before_general_ones() {
     let committed = committed();
-    for (lang, &(_, ref rows)) in &committed.toolchains {
+    for (lang, (_, rows)) in &committed.toolchains {
         let sided: Vec<(&str, BTreeSet<(&str, &String)>)> = rows
             .iter()
             .map(|row| {
@@ -230,7 +230,7 @@ fn specific_toolchains_sort_before_general_ones() {
 #[test]
 fn packages_load_nothing_but_platform_constraints() {
     let committed = committed();
-    for (lang, &(ref manifest, _)) in &committed.toolchains {
+    for (lang, (manifest, _)) in &committed.toolchains {
         let build = toolchains_build(lang, manifest, &committed.table)
             .unwrap_or_else(|error| panic!("{error}"));
         for line in build.lines().filter(|line| line.starts_with("load(")) {

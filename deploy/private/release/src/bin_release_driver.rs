@@ -241,7 +241,10 @@ fn run(argv: &[String], env: &Env) -> i32 {
         return publish(argv, env, tag, &approve);
         // LCOV_EXCL_STOP - reason: end publishes with the caller's GitHub token, issue: 1055
     }
-    print!("{}", dx_release_tools::render_release_dry_run(tag, &approve));
+    print!(
+        "{}",
+        dx_release_tools::render_release_dry_run(tag, &approve)
+    );
     0
 }
 

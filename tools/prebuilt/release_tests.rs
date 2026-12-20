@@ -1,6 +1,7 @@
 use super::{
     Asset, Built, GitHub, Pin, Pins, Release, Releases, built, built_for, created_for_pull,
-    distdir, parse_pins, parse_registry, prune, publish, push, release_name, render_pins, upload,
+    distdir, parse_pins, parse_registry, pin_texts, prune, publish, push, release_name,
+    render_pins, upload,
 };
 use dx_test_scratch::{tempdir, write_file};
 use std::collections::BTreeMap;
@@ -322,6 +323,15 @@ fn prune_deletes_the_drafts_of_the_closed_pull_request_that_no_open_branch_pins(
     assert_eq!(gh.calls, ["releases", "delete prebuilt-a-1"]);
     gh.open = vec!["[]".to_owned()];
     assert!(prune(&mut gh, 7).is_err());
+}
+
+#[test]
+fn a_ref_without_a_pins_file_pins_nothing() {
+    assert_eq!(
+        pin_texts(r#"{"pins0": {"text": "{}\n"}, "pins1": null}"#),
+        Ok(vec!["{}\n".to_owned()])
+    );
+    assert!(pin_texts(r#"{"pins0": {}}"#).is_err());
 }
 
 #[test]

@@ -108,8 +108,6 @@ fn read(file: &Path) -> Result<Vec<u8>, String> {
     fs::read(file).map_err(|err| format!("{}: {err}", file.display()))
 }
 
-/// Copies both builds of each file whose bytes differ to `<dir>/first/<name>` and `<dir>/second/<name>`, so the test's
-/// undeclared outputs hold what a byte offset alone cannot explain.
 fn keep(dir: &Path, variants: &[Outputs; 2], differences: &[Difference]) -> Result<(), String> {
     for difference in differences {
         let Difference::Bytes { name, .. } = difference else {

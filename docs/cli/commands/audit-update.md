@@ -114,6 +114,7 @@ Reports:
 - npm reads `pnpm-lock.yaml` (`lockfileVersion` 9.0), `package-lock.json` (`lockfileVersion` 3) and `yarn.lock`. Each finding names its lock file.
 - A lock file without a dependency set (`mix.lock`, `pubspec.lock`, `poetry.lock` and others) is a warning finding. An `[[uncovered]]` entry whose `set` is the file path silences it.
 - Each advisory has a kind: `vulnerability`, `unsound`, `unmaintained` or `notice`. Only kinds in `fail_on` of `security.toml` fail the run. By default every kind fails.
+- Critical, high and unscored advisories are errors, medium and moderate ones are warnings and low ones are info. `--fail-on` decides which fail the run.
 
 Yanked versions:
 
@@ -144,7 +145,7 @@ When the scope holds `oci_deploy` targets, `dx security` builds each image and s
 
 - trivy is `DX_TRIVY` when set, else `@rules_dx//core/quality/artifacts:trivy`.
 - Each image adds one line, such as `image //app:image: 0 critical, 2 high, 0 medium, 0 low, 0 unscored`. Each finding has the rule `trivy/<advisory>`.
-- Critical, high and unscored findings are errors, medium findings are warnings and low findings are info. `--fail-on` decides which fail the run.
+- Findings take the severities of [lock file advisories](#vulnerabilities).
 - An `[[exception]]` covers an image finding when its `set` is `oci` or a label pattern that matches the `oci_deploy` target, such as `//app/...`.
 - With no `oci_deploy` in scope, nothing is built and the output is unchanged.
 - Options after `--` go to that image build, such as `dx security -- --config=ci`. They do not combine with `--verify`.

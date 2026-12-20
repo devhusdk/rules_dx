@@ -5,7 +5,7 @@ mod tests {
 
     use dx_release_tools::candidate::{
         Candidate, CandidateError, GitError, PINS_PATH, RUNTIMES_PATH, build_source_archive,
-        candidate_module_file, ls_remote_output, read_git_state, source_archive_error,
+        ls_remote_output, read_git_state, source_archive_error,
         stage_local_registry, write_release_source,
     };
     use dx_release_tools::{
@@ -818,14 +818,7 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
         let source = fs::read_to_string(version_dir.join("source.json")).expect("source");
         bcr_candidate_error(&source, "rules_dx", VERSION, &digest).expect("bcr check");
         let module = fs::read_to_string(version_dir.join("MODULE.bazel")).expect("module");
-        assert_eq!(
-            module,
-            candidate_module_file(MODULE, VERSION).expect("module file")
-        );
-        assert!(module.contains("version = \"1.2.3-rc1\""), "{module}");
-        assert!(module.contains("bazel_dep(name = \"rules_cc\", version = \"0.1.1\")"));
-        assert!(module.contains("patches = [\"//patches:x.patch\"]"));
-        assert!(module.contains("use_extension(\"//lib:defs.bzl\", \"ext\")"));
+        assert_eq!(module, MODULE);
         let mirrored = registry.join(format!(
             "mirror/github.com/devhusdk/rules_dx/releases/download/{TAG}/rules_dx-{VERSION}.tar.gz"
         ));
@@ -833,17 +826,26 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
             fs::read(&mirrored).expect("mirror"),
             fs::read(&archive).expect("archive")
         );
-        let config = fs::read_to_string(registry.join("bazel_registry.json")).expect("config");
+        let config: serde_json::Value = serde_json::from_str(
+            &fs::read_to_string(registry.join("bazel_registry.json")).expect("config"),
+        )
+        .expect("config json");
         let spelled = dx_path::posix(&registry);
         let base = if spelled.starts_with('/') {
             format!("file://{spelled}")
         } else {
             format!("file:///{spelled}")
         };
-        assert!(config.contains(&format!("{base}/mirror/")), "{config}");
-        let metadata =
-            fs::read_to_string(registry.join("modules/rules_dx/metadata.json")).expect("meta");
-        assert!(metadata.contains("\"1.2.3-rc1\""), "{metadata}");
+        assert_eq!(
+            config,
+            serde_json::json!({ "mirrors": [format!("{base}/mirror/")] })
+        );
+        let metadata: serde_json::Value = serde_json::from_str(
+            &fs::read_to_string(registry.join("modules/rules_dx/metadata.json")).expect("meta"),
+        )
+        .expect("meta json");
+        assert_eq!(metadata["versions"], serde_json::json!([VERSION]));
+        assert_eq!(metadata["yanked_versions"], serde_json::json!({}));
         assert_eq!(fixture.refs(), before);
     }
 

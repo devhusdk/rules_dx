@@ -69,7 +69,6 @@ fn candidate_module_file_keeps_deps_patches_and_extensions() {
         text,
         MODULE.replacen("version = \"0.0.0\"", "version = \"1.2.3-rc1\"", 1)
     );
-    assert!(text.contains("bazel_dep(name = \"rules_cc\", version = \"0.1.1\")"));
     let single = candidate_module_file(
         "module(name = \"rules_dx\", version = \"0.0.0\")\nbazel_dep(name = \"x\", version = \"1\")\n",
         "2.0.0",

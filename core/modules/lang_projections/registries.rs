@@ -128,16 +128,17 @@ pub(super) fn ecosystems_languages_json(
         if manifest["depcheck"].is_null() {
             continue;
         }
-        let mut row = serde_json::json!({
-            "name": manifest["name"],
-            "depcheck": manifest["depcheck"],
-            "semver": manifest["semver"],
-            "ecosystems": manifest["ecosystems"],
-        });
-        if let Some(unmanaged) = manifest.get("unmanaged_lockfiles") {
-            row["unmanaged_lockfiles"] = unmanaged.clone();
+        let mut row = Map::new();
+        for key in ["name", "depcheck", "semver", "ecosystems"] {
+            let _previous = row.insert(key.to_owned(), manifest[key].clone());
         }
-        rows.push((str_at(&manifest["name"], "name")?.to_owned(), row));
+        if let Some(unmanaged) = manifest.get("unmanaged_lockfiles") {
+            let _previous = row.insert("unmanaged_lockfiles".to_owned(), unmanaged.clone());
+        }
+        rows.push((
+            str_at(&manifest["name"], "name")?.to_owned(),
+            Value::Object(row),
+        ));
     }
     languages_table(rows)
 }

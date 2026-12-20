@@ -2494,7 +2494,7 @@
     },
     "@@rules_python+//python/extensions:python.bzl%python": {
       "general": {
-        "bzlTransitiveDigest": "kh0BV0RzIlaq8kpcOYt7+vMai35gpfjh9HG5Qe2MPmQ=",
+        "bzlTransitiveDigest": "/qAXj465FjSHP/a8cBfGEj31y7IZVBIEOycPdxvd6vE=",
         "usagesDigest": "rdXgJ/LbH98pUiRjQapxHpO8MLYN1w63nlqCwoFZOGA=",
         "recordedInputs": [
           "ENV:RULES_PYTHON_BZLMOD_DEBUG \\0",

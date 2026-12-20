@@ -59,6 +59,11 @@ const PYTHON_FLAGS: [Flag; 1] = [(
     "Pick Python wheels for the interpreter rules_dx registers, not rules_python's default.",
 )];
 
+const CUDA_FLAGS: [Flag; 1] = [(
+    "common --@rules_dx//config:cuda_runtime=@rules_dx//cuda:runtime",
+    "Link CUDA code against the static CUDA runtime in every configuration, so tools built for the exec configuration below a CUDA target share one build.",
+)];
+
 const MODULE_FLAGS: [Flag; 4] = [
     (
         "common --check_direct_dependencies=error",
@@ -497,6 +502,7 @@ const SECTIONS: [(&str, &[&[Flag]]); 3] = [
             &MODULE_FLAGS,
             &TOOLCHAIN_FLAGS,
             &PYTHON_FLAGS,
+            &CUDA_FLAGS,
             &COVERAGE_FLAGS,
             &LINUX_FLAGS,
             &RUNFILES_FLAGS,

@@ -129,6 +129,7 @@ rust_binary(
         "lang_projections/registries.rs",
         "lang_projections/tests.rs",
         "lang_projections/toolchains.rs",
+        "lang_projections/toolchains_tests.rs",
     ],
     visibility = ["//visibility:private"],
     deps = ["@dx_crates//serde_json"],

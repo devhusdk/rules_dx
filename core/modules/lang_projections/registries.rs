@@ -78,7 +78,15 @@ pub(super) fn lock_registry_bzl(entries: &[Value]) -> Result<String, String> {
     );
     for entry in entries {
         writeln!(text, "    {}: {{", entry["ecosystem"]).map_err(|error| error.to_string())?;
-        for key in ["hub", "imports", "lock", "manifest", "sources", "state", "toolchain_inputs"] {
+        for key in [
+            "hub",
+            "imports",
+            "lock",
+            "manifest",
+            "sources",
+            "state",
+            "toolchain_inputs",
+        ] {
             let value = match &entry[key] {
                 Value::Null => "None".to_owned(),
                 Value::Array(items) => format!(

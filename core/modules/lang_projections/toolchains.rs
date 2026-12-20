@@ -516,6 +516,12 @@ pub(super) fn toolchain_rows(
     Ok(rows)
 }
 
+pub(super) fn build_header(lang: &str) -> String {
+    format!(
+        "# gazelle:ignore\n# Generated from {lang}/lang.json and platforms/platforms.json by //core/modules:lang_projections; refresh with `bazel run //core/modules:update_lang_projections`.\n\nexports_files(\n    [\"BUILD.bazel\"],\n    visibility = [\n        \"//:__pkg__\",\n        \"//core/modules:__pkg__\",\n    ],\n)\n\nfilegroup(\n    name = \"module_srcs\",\n    srcs = [\"BUILD.bazel\"],\n    visibility = [\"//:__pkg__\"],\n)\n"
+    )
+}
+
 pub(super) fn toolchains_build(
     lang: &str,
     manifest: &Value,
@@ -523,9 +529,7 @@ pub(super) fn toolchains_build(
 ) -> Result<String, String> {
     let platform_rows = platform_table(table)?;
     let rows = toolchain_rows(lang, manifest, &platform_rows)?;
-    let mut text = format!(
-        "# gazelle:ignore\n# Generated from {lang}/lang.json and platforms/platforms.json by //core/modules:lang_projections; refresh with `bazel run //core/modules:update_lang_projections`.\n\nexports_files(\n    [\"BUILD.bazel\"],\n    visibility = [\n        \"//:__pkg__\",\n        \"//core/modules:__pkg__\",\n    ],\n)\n\nfilegroup(\n    name = \"module_srcs\",\n    srcs = [\"BUILD.bazel\"],\n    visibility = [\"//:__pkg__\"],\n)\n"
-    );
+    let mut text = build_header(lang);
     let mut uses_platform_constraints = false;
     for row in rows {
         write!(text, "\ntoolchain(\n    name = \"{}\",\n", row.name)

@@ -12,30 +12,44 @@ pub fn parse_snapshot(text: &str) -> Result<Vec<Advisory>, DxError> {
     if let Ok(vulns) = serde_json::from_str::<Vec<schema::Vulnerability>>(text) {
         return Ok(project_osv_snapshot(&vulns));
     }
-    if text.contains("\"opam\"")
-        && let Ok(vulns) = parse_opam_vulnerabilities(text)
-    {
-        return Ok(project_osv_snapshot(&vulns));
+    if let Ok(advisories) = parse_with_opam(text) {
+        return Ok(advisories);
     }
     serde_json::from_str(text)
         .map_err(|error| DxError::failure(format!("invalid advisory snapshot: {error}")))
 }
 
-fn parse_opam_vulnerabilities(text: &str) -> serde_json::Result<Vec<schema::Vulnerability>> {
-    let mut entries: Vec<serde_json::Value> = serde_json::from_str(text)?;
-    for entry in &mut entries {
-        let affected = entry
+fn parse_with_opam(text: &str) -> serde_json::Result<Vec<Advisory>> {
+    let entries: Vec<serde_json::Value> = serde_json::from_str(text)?;
+    let mut out = Vec::new();
+    for mut entry in entries {
+        let opam: Vec<serde_json::Value> = entry
             .get_mut("affected")
-            .and_then(|value| value.as_array_mut());
-        for item in affected.into_iter().flatten() {
-            if let Some(ecosystem) = item.pointer_mut("/package/ecosystem")
-                && ecosystem == "opam"
-            {
+            .and_then(serde_json::Value::as_array_mut)
+            .map(|affected| {
+                let (opam, rest) = std::mem::take(affected).into_iter().partition(|item| {
+                    item.pointer("/package/ecosystem")
+                        .and_then(serde_json::Value::as_str)
+                        == Some(OPAM_SET)
+                });
+                *affected = rest;
+                opam
+            })
+            .unwrap_or_default();
+        let vuln: schema::Vulnerability = serde_json::from_value(entry)?;
+        out.extend(project_osv_snapshot(std::slice::from_ref(&vuln)));
+        if vuln.withdrawn.is_some() {
+            continue;
+        }
+        for mut item in opam {
+            if let Some(ecosystem) = item.pointer_mut("/package/ecosystem") {
                 *ecosystem = serde_json::Value::from("GHC");
             }
+            let affected: schema::Affected = serde_json::from_value(item)?;
+            out.extend(project_osv_affected(&vuln, &affected, OPAM_SET));
         }
     }
-    serde_json::from_value(serde_json::Value::Array(entries))
+    Ok(out)
 }
 
 const fn ecosystem_to_set(ecosystem: &Ecosystem) -> Option<&'static str> {
@@ -54,7 +68,6 @@ const fn ecosystem_to_set(ecosystem: &Ecosystem) -> Option<&'static str> {
         Ecosystem::SwiftURL => Some("swifturl"),
         Ecosystem::Julia => Some("julia"),
         Ecosystem::CRAN => Some("cran"),
-        Ecosystem::GHC => Some(OPAM_SET),
         _ => None,
     }
 }
@@ -224,6 +237,7 @@ pub(crate) fn interval_to_scope(
 fn project_osv_affected(
     vuln: &schema::Vulnerability,
     affected: &schema::Affected,
+    set: &str,
 ) -> Vec<Advisory> {
     let id = vuln.id.trim();
     if id.is_empty() {
@@ -236,9 +250,6 @@ fn project_osv_affected(
     if name.is_empty() {
         return Vec::new();
     }
-    let Some(set) = ecosystem_to_set(&package.ecosystem) else {
-        return Vec::new();
-    };
     let severity = osv_severity_text(vuln, affected);
     let kind = osv_kind(affected);
     let mut fixed: Vec<String> = Vec::new();
@@ -313,7 +324,13 @@ pub(crate) fn project_osv_snapshot(vulns: &[schema::Vulnerability]) -> Vec<Advis
         }
         if let Some(entries) = vuln.affected.as_ref() {
             for affected in entries {
-                out.extend(project_osv_affected(vuln, affected));
+                if let Some(set) = affected
+                    .package
+                    .as_ref()
+                    .and_then(|package| ecosystem_to_set(&package.ecosystem))
+                {
+                    out.extend(project_osv_affected(vuln, affected, set));
+                }
             }
         }
     }

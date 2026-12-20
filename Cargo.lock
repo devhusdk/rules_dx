@@ -1732,6 +1732,7 @@ dependencies = [
  "clap",
  "flate2",
  "predicates",
+ "quick-junit",
  "serde",
  "serde-sarif",
  "serde_json",

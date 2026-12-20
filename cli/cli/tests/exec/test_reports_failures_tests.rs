@@ -1,4 +1,6 @@
-use super::test_reports_shared_tests::{MINIMAL_LCOV, MINIMAL_TEST_XML, missing_uri};
+use super::test_reports_shared_tests::{
+    MINIMAL_LCOV, MINIMAL_TEST_XML, junit_file, missing_uri, suite_names,
+};
 use super::test_support::{
     Harness, TestResultArgs, event, events_of_kind, json_events, test_flaky_summary_line,
     test_result_full_line, test_result_identity_line, test_result_line, write_bep_artifact,
@@ -106,9 +108,7 @@ fn complete_run_passes() {
     let (code, _, err) = harness_37.run(&["test", "--output=text", "--report=junit=out.xml"]);
     assert_eq!(code, 0i32, "{err}");
     assert!(!err.contains("incomplete_results"), "{err}");
-    let document = fs::read(harness_37.workspace.join("out.xml")).expect("junit");
-    let text = String::from_utf8(document).expect("utf8");
-    assert!(text.contains("<testsuite name=\"//a:t\""), "{text}");
+    assert_eq!(suite_names(&junit_file(&harness_37, "out.xml")), ["//a:t"]);
 }
 
 #[test]

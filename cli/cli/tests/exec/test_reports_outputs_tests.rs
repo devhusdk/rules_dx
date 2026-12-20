@@ -1,4 +1,4 @@
-use super::test_reports_shared_tests::MINIMAL_TEST_XML;
+use super::test_reports_shared_tests::{MINIMAL_TEST_XML, case_names, junit_file};
 use super::test_support::{
     Harness, TestResultArgs, event, event_codes, events_of_kind, finished_event, json_events,
     test_result_full_line, test_result_identity_line, test_result_line, test_summary_line,
@@ -163,9 +163,7 @@ fn file_outputs_skip_bazel_info() {
     };
     let (code, out, err) = harness_60.run(&["test", "--output=text", "--report=junit=out.xml"]);
     assert_eq!(code, 0i32, "{out}{err}");
-    let document = fs::read(harness_60.workspace.join("out.xml")).expect("junit");
-    let text = String::from_utf8(document).expect("utf8");
-    assert!(text.contains("tests=\"1\""), "{text}");
+    assert_eq!(junit_file(&harness_60, "out.xml").tests, 1);
     assert!(harness_60.query.info_calls.borrow().is_empty());
 }
 
@@ -194,9 +192,7 @@ fn bytestream_outputs_resolve_through_info_testlogs() {
     };
     let (code, out, err) = harness_59.run(&["test", "--output=text", "--report=junit=out.xml"]);
     assert_eq!(code, 0i32, "{out}{err}");
-    let document = fs::read(harness_59.workspace.join("out.xml")).expect("junit");
-    let text = String::from_utf8(document).expect("utf8");
-    assert!(text.contains("tests=\"1\""), "{text}");
+    assert_eq!(junit_file(&harness_59, "out.xml").tests, 1);
     let calls = harness_59.query.info_calls.borrow();
     assert_eq!(calls.len(), 1, "one bazel info run per report run");
     let argv = &calls[0];
@@ -262,9 +258,7 @@ fn bytestream_outputs_resolve_through_configuration_mnemonic() {
         !event_codes(&json_events(&out_6)).contains(&"incomplete_results"),
         "{out_6}"
     );
-    let document = fs::read(harness_58.workspace.join("out.xml")).expect("junit");
-    let text = String::from_utf8(document).expect("utf8");
-    assert!(text.contains("tests=\"1\""), "{text}");
+    assert_eq!(junit_file(&harness_58, "out.xml").tests, 1);
 }
 
 #[test]
@@ -336,9 +330,7 @@ fn sharded_and_retried_bytestream_outputs_keep_identity() {
     };
     let (code, out, err) = harness_56.run(&["test", "--output=text", "--report=junit=out.xml"]);
     assert_eq!(code, 0i32, "{out}{err}");
-    let document = fs::read(harness_56.workspace.join("out.xml")).expect("junit");
-    let text = String::from_utf8(document).expect("utf8");
-    assert!(text.contains("tests=\"3\""), "{text}");
+    assert_eq!(junit_file(&harness_56, "out.xml").tests, 3);
 }
 
 #[test]
@@ -355,14 +347,9 @@ fn two_runs_of_one_label_render_distinct_case_names() {
     };
     let (code, out, err) = harness_55.run(&["test", "--output=text", "--report=junit=out.xml"]);
     assert_eq!(code, 0i32, "{out}{err}");
-    let text = fs::read_to_string(harness_55.workspace.join("out.xml")).expect("junit");
-    assert!(
-        text.contains(r#"<testcase name="passes [run=0]""#),
-        "{text}"
-    );
-    assert!(
-        text.contains(r#"<testcase name="passes [run=1]""#),
-        "{text}"
+    assert_eq!(
+        case_names(&junit_file(&harness_55, "out.xml")),
+        ["passes [run=0]", "passes [run=1]"]
     );
 }
 
@@ -386,8 +373,7 @@ fn invalid_utf8_test_xml_still_counts() {
         ),
         "{err}"
     );
-    let text = fs::read_to_string(harness_54.workspace.join("out.xml")).expect("junit");
-    assert!(text.contains(r#"<testcase name="raw""#), "{text}");
+    assert_eq!(case_names(&junit_file(&harness_54, "out.xml")), ["raw"]);
 }
 
 #[test]

@@ -1,4 +1,6 @@
-use super::test_reports_shared_tests::{MINIMAL_LCOV, MINIMAL_TEST_XML, MIXED_TEST_XML};
+use super::test_reports_shared_tests::{
+    MINIMAL_LCOV, MINIMAL_TEST_XML, MIXED_TEST_XML, infrastructure_detail, junit_file, suite_names,
+};
 use super::test_support::{
     Harness, TestResultArgs, event, events_of_kind, json_events, test_result_full_line,
     test_result_identity_line, test_result_line, write_bep_artifact,
@@ -27,14 +29,11 @@ fn a_result_without_xml_beside_one_with_xml_is_incomplete() {
             ),
             "{err}"
         );
-    let document = fs::read_to_string(harness_31.workspace.join("out.xml")).expect("junit");
-    assert!(
-        document.contains("<testsuite name=\"//a:ok\""),
-        "{document}"
-    );
-    assert!(
-        document.contains("test.xml for //b:bare (run 1, shard 1, attempt 1) was not reported"),
-        "{document}"
+    let junit = junit_file(&harness_31, "out.xml");
+    assert_eq!(suite_names(&junit), ["//a:ok", "dx.infrastructure"]);
+    assert_eq!(
+        infrastructure_detail(&junit),
+        "test.xml for //b:bare (run 1, shard 1, attempt 1) was not reported"
     );
     let (code_6, out_4, _) = harness_31.run(&["test", "--output=json", "--report=junit=out.xml"]);
     assert_eq!(code_6, 1i32, "{out_4}");

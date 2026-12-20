@@ -367,8 +367,6 @@ fn push(dir: &Path, branch: &str) -> Result<bool, String> {
     Ok(true)
 }
 
-/// Returns a GraphQL query for the pins file at each of refs, one field per ref, so a ref whose tree has no pins file,
-/// such as a pull request based before the file existed, reads as null instead of failing the lookup.
 fn pins_query(refs: &[String]) -> String {
     let fields: Vec<String> = refs
         .iter()
@@ -383,7 +381,6 @@ fn pins_query(refs: &[String]) -> String {
     )
 }
 
-/// Returns the pins texts of a `pins_query` answer's repository object, leaving out the refs without a pins file.
 fn pin_texts(repository: &str) -> Result<Vec<String>, String> {
     let value: Value = serde_json::from_str(repository).map_err(|err| err.to_string())?;
     let fields = value

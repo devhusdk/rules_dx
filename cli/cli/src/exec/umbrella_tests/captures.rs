@@ -4,8 +4,10 @@ use super::super::UMBRELLA_PHASES;
 use super::super::parse_capture;
 use super::super::test_phase_kind;
 use super::runners::Rewrite;
+use super::support::SHARED_BUILD_LAUNCHES;
 use super::support::capture_path;
 use super::support::fail_shared_build_under;
+use super::support::launched_phases;
 use super::support::merged_runs;
 use super::support::staged_runner;
 use super::support::umbrella_invocation;
@@ -222,8 +224,8 @@ fn umbrella_broken_pipe_stdout_fails_with_141() {
         141i32
     );
     assert_eq!(
-        harness.seen_env.borrow().len(),
-        1,
+        launched_phases(&harness),
+        ["generate"],
         "a broken phase stream stops the run after the phase that filled it"
     );
     assert!(
@@ -353,8 +355,8 @@ fn check_failure_after_findings_keeps_both_facts() {
         "{out}"
     );
     assert_eq!(
-        harness.seen_env.borrow().len(),
-        2,
+        launched_phases(&harness),
+        SHARED_BUILD_LAUNCHES,
         "generate and the shared build"
     );
     assert_eq!(

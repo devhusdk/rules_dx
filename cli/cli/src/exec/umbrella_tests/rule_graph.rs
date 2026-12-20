@@ -1,4 +1,6 @@
+use super::support::SHARED_BUILD_LAUNCHES;
 use super::support::fix_apply_with_staged_verify;
+use super::support::launched_phases;
 use crate::exec::test_support::Harness;
 use crate::exec::test_support::graph_rule;
 use crate::exec::test_support::intended_witness;
@@ -35,8 +37,8 @@ fn check_loads_the_rule_graph_once_across_phases() {
     let (code, out, err) = harness.run(&["check", "--output=text", "pkg/a.py"]);
     assert_eq!(code, 0i32, "{out}{err}");
     assert_eq!(
-        harness.seen_env.borrow().len(),
-        2,
+        launched_phases(&harness),
+        SHARED_BUILD_LAUNCHES,
         "generate and the shared build"
     );
     assert_eq!(

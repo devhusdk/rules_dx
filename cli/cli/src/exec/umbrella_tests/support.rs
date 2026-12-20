@@ -10,8 +10,10 @@ use crate::exec::test_support::intended_witness;
 use crate::exec::test_support::invocation;
 use alloc::rc::Rc;
 use core::cell::Cell;
+use core::cell::RefCell;
 use dx_plan::args::Invocation;
 use dx_plan::plan::GENERATE_ENV_INTENDED;
+use dx_plan::plan::bundle_event_key;
 use dx_process::ChildStatus;
 use dx_process::Runner;
 use serde_json::Value;
@@ -47,6 +49,7 @@ pub(super) struct StagedRunner {
     pub(super) apply_files: Vec<(PathBuf, Vec<u8>)>,
     pub(super) apply_intended: Option<Vec<u8>>,
     pub(super) bep_lines: Vec<String>,
+    pub(super) build_argv: Rc<RefCell<Vec<Vec<String>>>>,
     pub(super) clean_files: Vec<(PathBuf, Vec<u8>)>,
     pub(super) clean_from: usize,
     pub(super) code: Option<i32>,
@@ -85,6 +88,7 @@ impl Runner for StagedRunner {
         {
             fs::write(path, witness)?;
         }
+        self.build_argv.borrow_mut().push(argv.to_vec());
         self.seen_env.borrow_mut().push(
             env.iter()
                 .map(|&(key, value)| (key.to_owned(), value.to_owned()))
@@ -180,6 +184,7 @@ pub(super) fn staged_runner(
             .to_string(),
             LAST_EVENT.to_owned(),
         ],
+        build_argv: Rc::clone(&harness.build_argv),
         clean_files: Vec::new(),
         clean_from: verify_from,
         code: Some(0),
@@ -224,6 +229,31 @@ pub(super) fn fix_apply_format_edit_then_verify(
     runner.clean_from = 1;
     let inv = umbrella_invocation(harness, words);
     harness.execute_with(&inv, &runner)
+}
+
+pub(super) const SHARED_BUILD_LAUNCHES: [&str; 2] = ["generate", "format+lint+typecheck"];
+
+pub(super) fn launched_phases(harness: &Harness) -> Vec<String> {
+    let envs = harness.seen_env.borrow();
+    harness
+        .build_argv
+        .borrow()
+        .iter()
+        .zip(envs.iter())
+        .map(|(argv, env)| {
+            if env.iter().any(|entry| entry.0 == GENERATE_ENV_INTENDED) {
+                return "generate".to_owned();
+            }
+            let bundles: Vec<String> = argv
+                .iter()
+                .filter_map(|arg| arg.strip_prefix("--aspects="))
+                .flat_map(|aspects| aspects.split(','))
+                .filter_map(bundle_event_key)
+                .filter_map(|key| key.strip_prefix(":bundles.bzl%").map(str::to_owned))
+                .collect();
+            bundles.join("+")
+        })
+        .collect()
 }
 
 pub(super) fn merged_runs(harness: &Harness) -> Vec<Value> {

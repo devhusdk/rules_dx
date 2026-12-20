@@ -1,6 +1,8 @@
 use super::super::PhaseCollector;
 use super::super::UMBRELLA_PHASES;
 use super::runners::FailFrom;
+use super::support::SHARED_BUILD_LAUNCHES;
+use super::support::launched_phases;
 use super::support::umbrella_invocation;
 use crate::exec::test_support::Harness;
 use crate::exec::test_support::event;
@@ -245,8 +247,8 @@ fn umbrella_diff_renders_every_phase_patch() {
     assert_eq!(code, 1i32, "{out}");
     assert!(out.contains("src/a.py"), "{out}");
     assert_eq!(
-        harness.seen_env.borrow().len(),
-        2,
+        launched_phases(&harness),
+        SHARED_BUILD_LAUNCHES,
         "generate and the shared build"
     );
 }
@@ -351,8 +353,8 @@ fn umbrella_stdout_write_failure_is_operational() {
         "the first event lands, the phase events do not"
     );
     assert_eq!(
-        harness.seen_env.borrow().len(),
-        1,
+        launched_phases(&harness),
+        ["generate"],
         "no later phase launched after stdout failed"
     );
     assert_eq!(out.seen, 2, "nothing is written after the failed write");

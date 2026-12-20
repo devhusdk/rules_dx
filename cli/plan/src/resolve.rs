@@ -36,7 +36,7 @@ pub(crate) use fake_query::FakeQuery;
 pub use git::{git_exit_detail, merge_base, missing_base_shallow_error, shallow_clone};
 pub use graph_memo::MemoizedGraphQuery;
 pub use graph_query::LazyGraphQuery;
-pub use inert::exclude_inert;
+pub use inert::{Inert, exclude_inert};
 pub use info_cache::CachedInfo;
 pub use memo_query::MemoQuery;
 pub(crate) use packages::PackageCache;

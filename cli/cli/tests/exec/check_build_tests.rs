@@ -222,7 +222,8 @@ fn check_and_lint_leave_inert_pattern_targets_out_of_the_quality_build() {
     for verb in ["check", "lint"] {
         let harness = Harness::umbrella_clean(&format!("inert-{verb}"));
         harness.write_source("pkg/BUILD.bazel", "");
-        harness.query.script_inert(&records);
+        *harness.query.standing_sources.borrow_mut() = None;
+        harness.query.script_stdout(&records);
         let (code, out, err) = harness.run(&[verb, "//pkg/...", "--output=json"]);
         assert_eq!(code, 0i32, "{verb}: {out}{err}");
         let builds = harness.build_argv.borrow();
@@ -237,8 +238,8 @@ fn check_and_lint_leave_inert_pattern_targets_out_of_the_quality_build() {
         assert_eq!(
             quality[scope + 1..scope + 3],
             [
-                "-//pkg:srcs".to_owned(),
-                "-//pkg:host_build_test".to_owned()
+                "-//pkg:host_build_test".to_owned(),
+                "-//pkg:srcs".to_owned()
             ],
             "{verb}: {quality:?}"
         );

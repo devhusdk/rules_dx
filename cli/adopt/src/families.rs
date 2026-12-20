@@ -192,9 +192,15 @@ fn language_marks() -> Vec<(&'static str, Vec<&'static str>)> {
 #[must_use]
 #[inline]
 pub fn detected_families(tree: &SourceTree) -> BTreeSet<String> {
+    families_of(tree.listing().files.iter().map(String::as_str))
+}
+
+#[must_use]
+#[inline]
+pub fn families_of<'path>(paths: impl IntoIterator<Item = &'path str>) -> BTreeSet<String> {
     let mut names = BTreeSet::new();
     let mut extensions = BTreeSet::new();
-    for path in &tree.listing().files {
+    for path in paths {
         let name = path.rsplit('/').next().unwrap_or_default();
         if let Some((stem, ext)) = name.rsplit_once('.')
             && !stem.is_empty()

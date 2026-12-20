@@ -32,7 +32,8 @@ pub use avro_cpp::plan_avro_cpp;
 pub use error::AdoptError;
 pub use families::{
     FileSnapshot, SnapshotHandle, consumer_file_extensions, consumer_quality_marks, content_marks,
-    detected_families, file_extensions, owned_quality_marks, project_quality_marks, quality_marks,
+    detected_families, families_of, file_extensions, owned_quality_marks, project_quality_marks,
+    quality_marks,
 };
 pub use git_changes::{
     ChangeKind, GitChange, dedupe_changes, dx_config_git_ignored, is_dx_state,

@@ -344,3 +344,33 @@ fn plan_writes_nothing() {
     assert!(files.contains_key(RUFF_BASE), "{:?}", files.keys());
     assert!(!dir.path().join(".dx").exists());
 }
+
+#[test]
+fn planning_over_unwritten_files_matches_planning_after_writing_them() {
+    let scratch = tempdir("sync-plan-with");
+    let root = scratch.path().join("fresh");
+    let planned: BTreeMap<String, String> = [
+        (
+            "MODULE.bazel",
+            "module(name = \"ws\")\nbazel_dep(name = \"rules_dx\", version = \"1.0.0\", repo_name = \"dx\")\n",
+        ),
+        ("BUILD.bazel", "filegroup(name = \"mine\")\n"),
+        ("ruff.toml", "line-length = 100\n"),
+        ("dx.toml", DX_TOML),
+    ]
+    .into_iter()
+    .map(|(path, text)| (path.to_owned(), text.to_owned()))
+    .collect();
+    let mut detect = || BTreeSet::from(["python".to_owned()]);
+    let before = plan_with(&root, &planned, &mut detect).expect("plan before writing");
+    for (path, text) in &planned {
+        write(&root, path, text).expect("write");
+    }
+    let after = plan(&root, &mut detect).expect("plan after writing");
+    assert_eq!(
+        before.keys().collect::<Vec<_>>(),
+        after.keys().collect::<Vec<_>>()
+    );
+    assert!(before == after, "the planned contents differ");
+    assert!(before.contains_key("BUILD.bazel") && before.contains_key(RUFF_BASE));
+}

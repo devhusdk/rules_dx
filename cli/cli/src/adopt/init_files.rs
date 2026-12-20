@@ -1,4 +1,4 @@
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use dx_adopt::scaffold::ScaffoldFile;
@@ -146,18 +146,10 @@ pub(super) fn plan_for(
         module,
         ci.map(provider),
     )?);
-    let mut entries: Vec<(String, String, Kind)> = generated(root)?
+    let mut entries: Vec<(String, String, Kind)> = scaffold
         .into_iter()
-        .map(|(path, bytes)| {
-            let content = String::from_utf8_lossy(&bytes).into_owned();
-            (path, content, Kind::Generated)
-        })
+        .map(|file| (file.path, file.content, Kind::Scaffold(file.kind)))
         .collect();
-    entries.extend(
-        scaffold
-            .into_iter()
-            .map(|file| (file.path, file.content, Kind::Scaffold(file.kind))),
-    );
     entries.extend(
         dx_adopt::preset_files()
             .into_iter()
@@ -190,8 +182,16 @@ pub(super) fn plan_for(
             Kind::CopilotInstructions,
         ));
     }
+    let mut planned: BTreeMap<String, String> = BTreeMap::new();
+    for (path, content, _) in entries.iter().rev() {
+        let _first = planned.insert(path.clone(), content.clone());
+    }
+    let generated = generated(root, &planned)?.into_iter().map(|(path, bytes)| {
+        let content = String::from_utf8_lossy(&bytes).into_owned();
+        (path, content, Kind::Generated)
+    });
     let mut files: Vec<InitFile> = Vec::new();
-    for (path, content, kind) in entries {
+    for (path, content, kind) in generated.chain(entries) {
         if files.iter().all(|file| file.path != path) {
             let essential = ESSENTIAL.contains(&path.as_str()) || selected.contains(&path.as_str());
             files.push(InitFile {
@@ -205,12 +205,18 @@ pub(super) fn plan_for(
     Ok(files)
 }
 
-fn generated(root: &Path) -> Result<BTreeMap<String, Vec<u8>>, AdoptError> {
-    if !root.is_dir() {
-        return Ok(BTreeMap::new());
-    }
-    dx_generate::plan(root, &mut || {
-        dx_adopt::detected_families(&dx_adopt::SourceTree::changing(root))
+fn generated(
+    root: &Path,
+    planned: &BTreeMap<String, String>,
+) -> Result<BTreeMap<String, Vec<u8>>, AdoptError> {
+    dx_generate::plan_with(root, planned, &mut || {
+        let mut families = if root.is_dir() {
+            dx_adopt::detected_families(&dx_adopt::SourceTree::changing(root))
+        } else {
+            BTreeSet::new()
+        };
+        families.extend(dx_adopt::families_of(planned.keys().map(String::as_str)));
+        families
     })
     .map_err(|error| AdoptError::Generate {
         detail: error.to_string(),

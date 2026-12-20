@@ -18,17 +18,19 @@ pub struct Rendered {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Page {
     pub assets: Vec<String>,
+    pub base: Option<String>,
     pub code_blocks: usize,
     pub has_nav: bool,
-    pub has_viewport: bool,
     pub headings: Vec<String>,
     pub highlighted: usize,
     pub ids: Vec<String>,
+    pub lang: Option<String>,
     pub links: Vec<String>,
     pub list_items: usize,
     pub route: String,
     pub tables: usize,
     pub title: String,
+    pub viewport: Option<String>,
 }
 
 #[derive(Debug)]
@@ -188,18 +190,90 @@ fn page(root: &Path, path: &Path) -> Result<Page, PathIoError> {
     let html = path_io::read_to_string(path)?;
     Ok(Page {
         assets: srcs(&html).into_iter().chain(hrefs(&html)).collect(),
+        base: first_attribute(&html, "base", "href"),
         code_blocks: html.matches("<pre><code").count(),
         has_nav: html.contains("<nav"),
-        has_viewport: html.contains("name=\"viewport\""),
         headings: headings(&html),
         highlighted: html.matches("class=\"language-").count(),
         ids: attributes(&html, "id"),
+        lang: first_attribute(&html, "html", "lang"),
         links: hrefs(&html),
         list_items: html.matches("<li>").count(),
         route,
         tables: html.matches("<table").count(),
         title: first_between(&html, "<title>", "</title>"),
+        viewport: start_tags(&html, "meta")
+            .into_iter()
+            .find(|attributes| {
+                attributes
+                    .get("name")
+                    .is_some_and(|name| name == "viewport")
+            })
+            .map(|mut attributes| attributes.remove("content").unwrap_or_default()),
     })
+}
+
+fn first_attribute(html: &str, tag: &str, name: &str) -> Option<String> {
+    start_tags(html, tag).into_iter().next()?.remove(name)
+}
+
+#[must_use]
+#[inline]
+pub fn start_tags(html: &str, tag: &str) -> Vec<BTreeMap<String, String>> {
+    let open = format!("<{tag}");
+    let mut out = Vec::new();
+    let mut rest = html;
+    while let Some(at) = rest.find(open.as_str()) {
+        let after = rest
+            .get(at.saturating_add(open.len())..)
+            .unwrap_or_default();
+        rest = after;
+        if !after.starts_with(|ch: char| ch.is_ascii_whitespace() || ch == '>' || ch == '/') {
+            continue;
+        }
+        let (attributes, tail) = tag_attributes(after);
+        out.push(attributes);
+        rest = tail;
+    }
+    out
+}
+
+fn tag_attributes(mut rest: &str) -> (BTreeMap<String, String>, &str) {
+    let mut attributes = BTreeMap::new();
+    loop {
+        rest = rest.trim_start_matches(|ch: char| ch.is_ascii_whitespace() || ch == '/');
+        if rest.is_empty() {
+            return (attributes, rest);
+        }
+        if let Some(tail) = rest.strip_prefix('>') {
+            return (attributes, tail);
+        }
+        let name_end = rest
+            .find(|ch: char| ch.is_ascii_whitespace() || matches!(ch, '=' | '>' | '/'))
+            .unwrap_or(rest.len());
+        let (name, after_name) = rest.split_at(name_end);
+        let after_name = after_name.trim_start();
+        let (value, tail) = match after_name.strip_prefix('=') {
+            Some(assigned) => attribute_value(assigned.trim_start()),
+            None => ("", after_name),
+        };
+        let _previous = attributes
+            .entry(name.to_ascii_lowercase())
+            .or_insert_with(|| value.to_owned());
+        rest = tail;
+    }
+}
+
+fn attribute_value(text: &str) -> (&str, &str) {
+    for quote in ['"', '\''] {
+        if let Some(quoted) = text.strip_prefix(quote) {
+            return quoted.split_once(quote).unwrap_or((quoted, ""));
+        }
+    }
+    let end = text
+        .find(|ch: char| ch.is_ascii_whitespace() || ch == '>')
+        .unwrap_or(text.len());
+    text.split_at(end)
 }
 
 fn first_between(html: &str, open: &str, close: &str) -> String {
@@ -420,7 +494,7 @@ fn check_page(
         if page.headings.is_empty() {
             errors.push(RenderedFinding::NoHeading { route: route() });
         }
-        if !page.has_viewport {
+        if page.viewport.is_none() {
             errors.push(RenderedFinding::NoViewport { route: route() });
         }
         if !page.has_nav {

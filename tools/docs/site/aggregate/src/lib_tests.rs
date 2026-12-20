@@ -474,6 +474,14 @@ fn dx_links_resolve_to_relative_pages_and_unknown_ids_become_code() {
         rendered.api,
         "# API Reference\n\n## Java library `demo`\n\n- [`demo.a.Circle`](api/java/demo/a.Circle.md): See [Shape](api/java/demo/a.Shape.md) and `demo.a.Gone`.\n- [`demo.a.Shape`](api/java/demo/a.Shape.md)\n"
     );
+    let records: serde_json::Value = serde_json::from_str(&rendered.records).expect("records");
+    assert_eq!(
+        records,
+        serde_json::json!([
+            {"body": "See Shape and `demo.a.Gone`.", "title": "demo.a.Circle", "url": "api/java/demo/a.Circle.html"},
+            {"body": "", "title": "demo.a.Shape", "url": "api/java/demo/a.Shape.html"},
+        ])
+    );
 }
 
 #[test]

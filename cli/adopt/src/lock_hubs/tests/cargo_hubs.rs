@@ -1,5 +1,5 @@
-use super::{Block, blocks, expand, hub_block, plan, planned};
-use crate::lock_hubs::tags::{string, tag};
+use super::{Block, arg, blocks, expand, hub_block, plan, planned};
+use crate::lock_hubs::tags::{build_script_cc_env_annotation, string, tag};
 use crate::lock_hubs::{MODULE_FILE, plan_lock_hubs};
 use crate::version::repo_text;
 use dx_module_bazel::{Arg, ModuleFile, NewTag};
@@ -140,4 +140,26 @@ fn rules_dx_crate_hub_resolves_every_rust_triple() {
         .find(|call| call.name.ends_with(".from_cargo") && call.str("name") == Some("dx_crates"))
         .expect("dx_crates hub");
     assert_eq!(hub.str_list("platform_triples"), RUST_TRIPLES);
+}
+
+#[test]
+fn rules_dx_build_scripts_get_the_planned_cc_env() {
+    let module = ModuleFile::parse(&repo_text("MODULE.bazel")).expect("MODULE.bazel parses");
+    let every_crate = module
+        .calls()
+        .iter()
+        .find(|call| call.name.ends_with(".annotation") && call.str("crate") == Some("*"))
+        .expect("the annotation of every crate");
+    let planned = build_script_cc_env_annotation("rules_dx");
+    let env = planned
+        .args
+        .iter()
+        .find_map(|entry| (entry.0 == "build_script_env").then_some(&entry.1))
+        .expect("planned build_script_env");
+    assert_eq!(
+        &arg(every_crate
+            .arg("build_script_env")
+            .expect("build_script_env")),
+        env
+    );
 }

@@ -21,6 +21,16 @@ BUILD_SCRIPT_CC_ENV = {
     "TARGET_CXX": "$(DX_BS_TARGET_CXX)",
 }
 
+def _build_script_cc_env_rustc_env_impl(ctx):
+    out = ctx.actions.declare_file(ctx.label.name + ".env")
+    ctx.actions.write(out, "DX_BUILD_SCRIPT_CC_ENV={}\n".format(json.encode(BUILD_SCRIPT_CC_ENV)))
+    return [DefaultInfo(files = depset([out]))]
+
+build_script_cc_env_rustc_env = rule(
+    implementation = _build_script_cc_env_rustc_env_impl,
+    doc = "Writes DX_BUILD_SCRIPT_CC_ENV, the env every cargo build script gets as a JSON object, for rustc_env_files.",
+)
+
 _PATH_PLACEHOLDERS = [
     apple_support.path_placeholders.xcode(),
     apple_support.path_placeholders.sdkroot(),

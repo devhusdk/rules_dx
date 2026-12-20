@@ -2,6 +2,9 @@ extern crate alloc;
 
 #[path = "lang_projections/aspects.rs"]
 mod aspects;
+#[cfg(test)]
+#[path = "lang_projections/committed_toolchains_tests.rs"]
+mod committed_toolchains_tests;
 #[path = "lang_projections/manifests.rs"]
 mod manifests;
 #[path = "lang_projections/platforms.rs"]

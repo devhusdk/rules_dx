@@ -145,13 +145,26 @@ pub(super) fn infrastructure_detail(report: &Report) -> &str {
 
 pub(super) type Verdict = (String, u64, u64, Option<u64>);
 
+pub(super) type Problem = (String, String, String);
+
 pub(super) struct EvidenceRun {
     pub(super) code: i32,
     pub(super) errors: Vec<String>,
     pub(super) gaps: Vec<(String, u64, String)>,
     pub(super) verdicts: Vec<Verdict>,
     pub(super) reports: Vec<String>,
+    pub(super) problems: Vec<Problem>,
     pub(super) out: String,
+}
+
+impl EvidenceRun {
+    pub(super) fn problems_coded(&self, code: &str) -> Vec<(&str, &str)> {
+        self.problems
+            .iter()
+            .filter(|(_, problem_code, _)| problem_code == code)
+            .map(|(kind, _, message)| (kind.as_str(), message.as_str()))
+            .collect()
+    }
 }
 
 pub(super) fn coverage_run(harness: &Harness, extra: &[&str]) -> EvidenceRun {
@@ -202,12 +215,29 @@ pub(super) fn evidence_run(harness: &Harness, words: &[&str]) -> EvidenceRun {
         .into_iter()
         .map(|report| text(&report["format"]))
         .collect();
+    let problems = events
+        .iter()
+        .filter(|event| event["event"] == "error" || event["severity"] == "warning")
+        .map(|event| {
+            let kind = if event["event"] == "error" {
+                "error"
+            } else {
+                "warning"
+            };
+            (
+                kind.to_owned(),
+                text(&event["code"]),
+                text(&event["message"]),
+            )
+        })
+        .collect();
     EvidenceRun {
         code,
         errors,
         gaps,
         verdicts,
         reports,
+        problems,
         out,
     }
 }

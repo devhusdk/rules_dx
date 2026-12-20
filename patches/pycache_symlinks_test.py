@@ -8,6 +8,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import override
 
+from link_directory import link_directory
+
 
 class FakePath:
     """The repository_ctx path API over a real directory."""
@@ -90,8 +92,8 @@ class FakeRctx:
             path.path.unlink()
 
     def symlink(self, target: FakePath, link: FakePath) -> None:
-        """Link link to target."""
-        link.path.symlink_to(target.path)
+        """Link link to target; Bazel links a directory with a junction on Windows."""
+        link_directory(link.path, target.path)
 
 
 class FakeLogger:

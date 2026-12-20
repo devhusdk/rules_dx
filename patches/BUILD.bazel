@@ -6,6 +6,7 @@ load("//rust:defs.bzl", "rust_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":users.bzl", "USER_MODULES", "user_patches_data", "user_patches_rs")
 
+# gazelle:resolve python link_directory //core/quality/tools/python:link_directory
 # gazelle:resolve python pytest @dx_quality_pypi//pytest
 
 _USER_PATCHES = ["//patches/{}:patches".format(package) for package in sorted(USER_MODULES.values())]
@@ -66,7 +67,10 @@ python_test(
     dep_group = "dx-python-tools-test",
     env = {"RULES_PYTHON_BZL": "$(rootpaths @rules_python//python:repositories)"},
     imports = ["."],
-    deps = ["@dx_quality_pypi//pytest"],
+    deps = [
+        "//core/quality/tools/python:link_directory",
+        "@dx_quality_pypi//pytest",
+    ],
 )
 
 python_test(

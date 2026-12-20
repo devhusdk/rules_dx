@@ -6,6 +6,55 @@ use dx_plan::plan::shell_quote;
 pub const EVIDENCE_GAP_NEXT: &str =
     "next: fix the test or coverage problem reported above and run the command again.";
 
+pub const REPORT_WRITABLE_NEXT: &str =
+    "next: make the report destination writable and run the command again.";
+
+pub const DISK_FULL_NEXT: &str =
+    "next: free disk space (try `dx worktree prune --apply`) and run the command again.";
+
+pub const REPORT_BUG_NEXT: &str =
+    "next: dx built an inconsistent report; file a dx bug with the error above.";
+
+pub const REPORT_IS_DIRECTORY_NEXT: &str =
+    "next: name a report file, not a directory, and run the command again.";
+
+pub const REPORT_PARENT_MISSING_NEXT: &str =
+    "next: create the report's parent directory and run the command again.";
+
+pub const REPORT_STDOUT_NEXT: &str = "next: keep stdout open until dx finishes, or write the report to a file, and run the command again.";
+
+#[inline]
+#[must_use]
+pub fn report_write_next(kind: std::io::ErrorKind) -> &'static str {
+    use std::io::ErrorKind;
+    match kind {
+        ErrorKind::PermissionDenied | ErrorKind::ReadOnlyFilesystem => REPORT_WRITABLE_NEXT,
+        ErrorKind::StorageFull | ErrorKind::QuotaExceeded => DISK_FULL_NEXT,
+        ErrorKind::InvalidFilename => {
+            "next: pick a shorter or valid report file name and run the command again."
+        }
+        _ => "next: fix the write error above and run the command again.",
+    }
+}
+
+#[inline]
+#[must_use]
+pub fn sarif_render_next(error: &dx_plan::reports::ReportError) -> &'static str {
+    use dx_plan::reports::ReportError;
+    match error {
+        ReportError::StaleSnapshot { .. } => {
+            "next: a source file changed while dx ran; run the command again."
+        }
+        ReportError::UnreadableSnapshot { .. } => {
+            "next: make the source file readable, or run the command again if it was removed."
+        }
+        ReportError::NonUtf8Snapshot { .. } => {
+            "next: save the source file as UTF-8, or drop the SARIF report, and run the command again."
+        }
+        _ => REPORT_BUG_NEXT,
+    }
+}
+
 fn echoed(options: &[String]) -> (Vec<String>, bool) {
     let mut words = Vec::new();
     let mut changed = false;
@@ -106,10 +155,8 @@ pub fn next_action(code: &str) -> Option<&'static str> {
         "invalid_scope" | "no_owner" | "no_tests" => {
             "next: check the target or path scope and run the command again."
         }
-        "report_failed" => "next: make the report destination writable and run the command again.",
-        "disk_full" => {
-            "next: free disk space (try `dx worktree prune --apply`) and run the command again."
-        }
+        "report_failed" => REPORT_WRITABLE_NEXT,
+        "disk_full" => DISK_FULL_NEXT,
         "server_out_of_memory" => {
             "next: the Bazel server ran out of its heap; narrow the scope (one package instead of `//...`) and run the command again, or free memory."
         }

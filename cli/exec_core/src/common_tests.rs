@@ -883,20 +883,27 @@ fn report_failed_writes_the_line_and_only_json_emits_the_event() {
             &mut err,
             OutputMode::Text { quiet: false },
             "boom",
+            EVIDENCE_GAP_NEXT,
         ),
         Ok(())
     );
     let text = String::from_utf8(err).unwrap();
     assert_eq!(
         text,
-        "dx: report_failed: boom\nnext: make the report destination writable and run the command again.\n"
+        "dx: report_failed: boom\nnext: fix the test or coverage problem reported above and run the command again.\n"
     );
     assert!(out.is_empty(), "{out:?}");
 
     let mut diff_out = Vec::new();
     let mut diff_err = Vec::new();
     assert_eq!(
-        report_failed(&mut diff_out, &mut diff_err, OutputMode::Diff, "boom"),
+        report_failed(
+            &mut diff_out,
+            &mut diff_err,
+            OutputMode::Diff,
+            "boom",
+            EVIDENCE_GAP_NEXT,
+        ),
         Ok(())
     );
     let diff_text = String::from_utf8(diff_err).unwrap();
@@ -906,7 +913,13 @@ fn report_failed_writes_the_line_and_only_json_emits_the_event() {
     let mut json_out = Vec::new();
     let mut json_err = Vec::new();
     assert_eq!(
-        report_failed(&mut json_out, &mut json_err, OutputMode::Json, "boom"),
+        report_failed(
+            &mut json_out,
+            &mut json_err,
+            OutputMode::Json,
+            "boom",
+            EVIDENCE_GAP_NEXT,
+        ),
         Ok(())
     );
     let json_text = String::from_utf8(json_err).unwrap();
@@ -917,30 +930,16 @@ fn report_failed_writes_the_line_and_only_json_emits_the_event() {
 }
 
 #[test]
-fn report_failed_with_next_replaces_the_default_next_step() {
-    let mut err = Vec::new();
-    assert_eq!(
-        report_failed_with_next(
-            &mut Vec::new(),
-            &mut err,
-            OutputMode::Text { quiet: false },
-            "boom",
-            Some(EVIDENCE_GAP_NEXT),
-        ),
-        Ok(())
-    );
-    let text = String::from_utf8(err).unwrap();
-    assert_eq!(
-        text,
-        "dx: report_failed: boom\nnext: fix the test or coverage problem reported above and run the command again.\n"
-    );
-}
-
-#[test]
 fn report_failed_returns_the_stdout_code_when_its_event_cannot_land() {
     let mut err = Vec::new();
     assert_eq!(
-        report_failed(&mut BrokenPipeWriter, &mut err, OutputMode::Json, "boom"),
+        report_failed(
+            &mut BrokenPipeWriter,
+            &mut err,
+            OutputMode::Json,
+            "boom",
+            EVIDENCE_GAP_NEXT,
+        ),
         Err(128i32 + 13i32)
     );
 }
@@ -1036,16 +1035,92 @@ fn write_report_document_honours_the_destination() {
 
     write_report_document(&mut out, dir.path(), &Destination::Stdout, "{}").expect("stdout");
     assert_eq!(String::from_utf8(out).expect("utf8"), "{}\n");
+}
 
-    let err = write_report_document(
-        &mut BrokenPipeWriter,
-        dir.path(),
-        &Destination::Stdout,
-        "{}\n",
-    )
-    .expect_err("broken pipe");
-    assert_eq!(err.destination, "-");
-    assert_eq!(err.reason, "broken pipe");
+#[test]
+fn report_write_failures_name_the_destination_and_one_fix_per_kind() {
+    let dir = dx_test_scratch::tempdir("dx-exec-core-");
+    let root = dir.path();
+    fs::create_dir_all(root.join("taken")).expect("mkdir");
+    let long = format!("{}.sarif", "x".repeat(300));
+    let too_long = File::create(root.join(&long)).expect_err("the name is too long");
+    let mut cases = vec![
+        (
+            Destination::File("nodir/out.sarif".to_owned()),
+            format!(
+                "{}: parent directory {} does not exist",
+                root.join("nodir").join("out.sarif").display(),
+                root.join("nodir").display()
+            ),
+            "next: create the report's parent directory and run the command again.",
+        ),
+        (
+            Destination::File("taken".to_owned()),
+            format!(
+                "{}: destination is a directory",
+                root.join("taken").display()
+            ),
+            "next: name a report file, not a directory, and run the command again.",
+        ),
+        (
+            Destination::File(long.clone()),
+            format!("{}: {too_long}", root.join(&long).display()),
+            "next: pick a shorter or valid report file name and run the command again.",
+        ),
+        (
+            Destination::Stdout,
+            "-: broken pipe".to_owned(),
+            "next: keep stdout open until dx finishes, or write the report to a file, and run the command again.",
+        ),
+    ];
+    #[cfg(unix)]
+    if !dx_test_scratch::running_as_root() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let locked = root.join("locked");
+        fs::create_dir_all(&locked).expect("mkdir");
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o500)).expect("chmod");
+        cases.push((
+            Destination::File("locked/out.sarif".to_owned()),
+            format!(
+                "{}: Permission denied (os error 13)",
+                locked.join("out.sarif").display()
+            ),
+            "next: make the report destination writable and run the command again.",
+        ));
+    }
+    for (destination, message, next) in cases {
+        let error = write_report_document(&mut BrokenPipeWriter, root, &destination, "{}\n")
+            .expect_err("the write fails");
+        let mut err = Vec::new();
+        report_write_failed(
+            &mut Vec::new(),
+            &mut err,
+            OutputMode::Text { quiet: false },
+            "sarif",
+            &error,
+        )
+        .expect("text output");
+        assert_eq!(
+            String::from_utf8(err).expect("utf8"),
+            format!("dx: report_failed: failed to write sarif report to {message}\n{next}\n")
+        );
+    }
+    let mut left: Vec<String> = fs::read_dir(root)
+        .expect("list")
+        .map(|entry| {
+            entry
+                .expect("entry")
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect();
+    left.sort();
+    let mut expected = vec!["taken"];
+    if cfg!(unix) && !dx_test_scratch::running_as_root() {
+        expected.insert(0, "locked");
+    }
+    assert_eq!(left, expected, "no report or staging file is left");
 }
 
 #[test]
@@ -1081,26 +1156,6 @@ fn write_report_file_keeps_stale_content_on_failure() {
     assert_eq!(
         fs::read_to_string(dir.path().join("out.sarif")).expect("stale kept"),
         "stale\n"
-    );
-}
-
-#[test]
-fn write_report_file_reports_unwritable_destinations() {
-    let dir = dx_test_scratch::tempdir("dx-exec-core-");
-    let name = format!("{}.sarif", "x".repeat(300));
-    let err = write_report_file(dir.path(), &name, "{}\n").expect_err("unwritable");
-    let refused = File::create(dir.path().join(&name)).expect_err("the name is too long");
-    assert_eq!(
-        (err.destination, err.reason),
-        (
-            dir.path().join(&name).display().to_string(),
-            refused.to_string()
-        )
-    );
-    assert_eq!(
-        fs::read_dir(dir.path()).expect("list").count(),
-        0,
-        "no report or staging file is left"
     );
 }
 

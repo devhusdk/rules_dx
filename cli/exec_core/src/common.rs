@@ -400,6 +400,7 @@ pub enum SourceRead {
 pub struct ReportWriteError {
     pub destination: String,
     pub reason: String,
+    pub next: &'static str,
 }
 
 impl Display for ReportWriteError {
@@ -1006,28 +1007,34 @@ pub fn bazel_exit_event(
 }
 
 #[inline]
+pub fn report_write_failed(
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    output: OutputMode,
+    name: &str,
+    error: &ReportWriteError,
+) -> Result<(), i32> {
+    report_failed(
+        out,
+        err,
+        output,
+        &format!("failed to write {name} report to {error}"),
+        error.next,
+    )
+}
+
+#[inline]
 pub fn report_failed(
     out: &mut dyn Write,
     err: &mut dyn Write,
     output: OutputMode,
     detail: &str,
+    next: &str,
 ) -> Result<(), i32> {
-    report_failed_with_next(out, err, output, detail, None)
-}
-
-#[inline]
-pub fn report_failed_with_next(
-    out: &mut dyn Write,
-    err: &mut dyn Write,
-    output: OutputMode,
-    detail: &str,
-    next: Option<&str>,
-) -> Result<(), i32> {
-    dx_output::write_stderr(err, format_args!("dx: {CODE_REPORT_FAILED}: {detail}\n"));
-    let default = guidance::next_action(CODE_REPORT_FAILED);
-    if let Some(next) = next.or(default) {
-        dx_output::write_stderr(err, format_args!("{next}\n"));
-    }
+    dx_output::write_stderr(
+        err,
+        format_args!("dx: {CODE_REPORT_FAILED}: {detail}\n{next}\n"),
+    );
     if output != OutputMode::Json {
         return Ok(());
     }
@@ -1055,6 +1062,7 @@ pub fn write_report_file(
         return Err(ReportWriteError {
             destination: display,
             reason: "destination is a directory".to_owned(),
+            next: guidance::REPORT_IS_DIRECTORY_NEXT,
         });
     }
     let parent_missing = target
@@ -1068,11 +1076,13 @@ pub fn write_report_file(
         return Err(ReportWriteError {
             destination: display,
             reason: format!("parent directory {parent} does not exist"),
+            next: guidance::REPORT_PARENT_MISSING_NEXT,
         });
     }
     dx_atomic_fs::write_scratch(&target, document.as_bytes()).map_err(|error| ReportWriteError {
         destination: display,
         reason: error.to_string(),
+        next: guidance::report_write_next(error.kind()),
     })
 }
 
@@ -1090,6 +1100,7 @@ pub fn write_report_document(
             .map_err(|error| ReportWriteError {
                 destination: "-".to_owned(),
                 reason: error.to_string(),
+                next: guidance::REPORT_STDOUT_NEXT,
             }),
         Destination::File(path) => write_report_file(workspace, path, document),
     }

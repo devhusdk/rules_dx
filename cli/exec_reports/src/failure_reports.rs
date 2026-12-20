@@ -1,6 +1,8 @@
 use crate::build_failures::to_event;
 use dx_bep::{BuildFailure, StderrRef, collect_build_failures};
-use dx_exec_core::common::{check_stdout_write, emit_built, report_failed, write_report_document};
+use dx_exec_core::common::{
+    check_stdout_write, emit_built, report_write_failed, write_report_document,
+};
 use dx_output::{OutputMode, build_failure_event, report_event};
 use dx_plan::args::Invocation;
 use dx_plan::reports::Destination;
@@ -170,12 +172,7 @@ pub fn write_failure_reports(
     for planned in reports {
         if let Err(error) = write_report_document(out, workspace, &planned.destination, &text) {
             all_ok = false;
-            report_failed(
-                out,
-                err,
-                invocation.output,
-                &format!("failed to write failures report to {error}"),
-            )?;
+            report_write_failed(out, err, invocation.output, "failures", &error)?;
             continue;
         }
         if invocation.output == OutputMode::Json {

@@ -545,6 +545,26 @@ mod tests {
                 "missing source snapshot for ranged finding in \"src/a.py\"",
             ),
             (
+                ReportError::StaleSnapshot {
+                    path: "src/a.py".to_owned(),
+                },
+                "src/a.py changed after the tools read it",
+            ),
+            (
+                ReportError::UnreadableSnapshot {
+                    path: r"src\a b.py".to_owned(),
+                    reason: "No such file or directory (os error 2)".to_owned(),
+                },
+                r"cannot read src\a b.py: No such file or directory (os error 2)",
+            ),
+            (
+                ReportError::NonUtf8Snapshot {
+                    path: "src/a.py".to_owned(),
+                    offset: 3,
+                },
+                "src/a.py is not UTF-8 (invalid byte at offset 3)",
+            ),
+            (
                 ReportError::UnknownTool {
                     tool: "other".to_owned(),
                 },

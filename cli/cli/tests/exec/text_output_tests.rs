@@ -386,7 +386,7 @@ fn report_write_failure_text_and_json_agree_and_name_the_next_step() {
     );
     assert_eq!(
         next_steps(&err),
-        ["make the report destination writable and run the command again."],
+        ["create the report's parent directory and run the command again."],
         "{err}"
     );
     let error = first_error(&out);

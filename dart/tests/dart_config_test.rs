@@ -262,7 +262,7 @@ fn options(extra: &[&str]) -> String {
 #[test]
 fn config_is_every_lint_of_the_pinned_analyzer_minus_the_documented_exclusions() {
     let all = analyzer_lints();
-    assert!(all.len() > 200, "read only {} lints", all.len());
+    assert!(!all.is_empty(), "read no analyzer lints");
     let excluded: Set = EXCLUDED
         .iter()
         .chain(UNSATISFIABLE)

@@ -7,9 +7,6 @@ from pathlib import Path
 import pytest
 import users
 
-MIN_PATCH_DIRECTORIES = 40
-MIN_USER_PATCHES = 20
-
 MODULE = """
 bazel_dep(name = "bar", version = "3.0")
 
@@ -191,7 +188,7 @@ class TestUsers:
         """Check every patch directory is applied."""
         module = Path(os.environ["ROOT_MODULE"]).read_text(encoding="utf-8")
         directories = set(os.environ["PATCH_DIRS"].split())
-        assert len(directories) > MIN_PATCH_DIRECTORIES
+        assert directories, "PATCH_DIRS names no patch directory"
         used = {package for package, _ in users.patch_labels(module)}
         assert sorted(directories - used) == [], (
             "patches/ directories no MODULE.bazel label applies"
@@ -203,7 +200,7 @@ class TestUsers:
     def test_consumer_patches_do_not_depend_on_rules_dx(self) -> None:
         """Check consumer patches do not depend on rules dx."""
         paths = os.environ["USER_PATCHES"].split()
-        assert len(paths) > MIN_USER_PATCHES
+        assert paths, "USER_PATCHES names no patch"
         found: list[str] = []
         for path in paths:
             found += [

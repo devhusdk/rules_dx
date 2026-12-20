@@ -1,7 +1,7 @@
 load("@dx_crates//qt_rust_bridge:data.bzl", "all_crate_deps")
 load("//qt/private:corpus.bzl", "qt_corpus")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
-load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/testing:subcommand_test.bzl", "subcommand_test")
 
 package(default_visibility = ["//visibility:public"])
@@ -70,11 +70,7 @@ qt_corpus(
     toml_srcs = ["Cargo.toml"],
 )
 
-filegroup(
-    name = "module_srcs",
-    srcs = module_srcs_glob(),
-    visibility = ["//:__subpackages__"],
-)
+module_srcs(name = "module_srcs")
 
 exports_files(
     [

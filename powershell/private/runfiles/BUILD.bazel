@@ -1,5 +1,6 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//powershell/private:defs.bzl", "powershell_library")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 # gazelle:exclude BazelRunfiles
 
@@ -14,3 +15,5 @@ real_source_target(
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )
+
+module_srcs(name = "module_srcs")

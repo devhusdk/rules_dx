@@ -1,5 +1,6 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core:platform_key.bzl", "platform_settings")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":defs.bzl", "LAUNCHER_BINARIES", "launcher_binaries", "venv_launcher_toolchain")
 
 _FINALIZERS = {
@@ -53,13 +54,12 @@ venv_launcher_toolchain(
     visibility = ["//python/private/toolchain:__pkg__"],
 )
 
-filegroup(
+module_srcs(
     name = "module_srcs",
     srcs = [
         "BUILD.bazel",
         "defs.bzl",
     ],
-    visibility = ["//:__pkg__"],
 )
 
 real_source_target(

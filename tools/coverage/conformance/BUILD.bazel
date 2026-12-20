@@ -1,5 +1,6 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/coverage:sh_test.bzl", "sh_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(
     default_testonly = True,
@@ -22,3 +23,5 @@ real_source_target(
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )
+
+module_srcs(name = "module_srcs")

@@ -10,7 +10,7 @@ load("//java/tests:unused_deps_map_test.bzl", "unused_deps_map_test")
 load("//rust:defs.bzl", "rust_test")
 load("//scala/private/quality:scalac_jars.bzl", "runtime_jars_rule", "scalac_toolchain_jars_rule")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
-load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/testing:module_srcs.bzl", "module_srcs", "module_srcs_glob")
 
 exports_files([
     "jmh_tests.bzl",
@@ -232,10 +232,9 @@ real_source_target(
     toml_srcs = ["Cargo.toml"],
 )
 
-filegroup(
+module_srcs(
     name = "module_srcs",
     srcs = module_srcs_glob() + ["Cargo.toml"],
-    visibility = ["//:__subpackages__"],
 )
 
 _ON = {"warnings_as_errors": True}

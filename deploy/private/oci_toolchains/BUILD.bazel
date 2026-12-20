@@ -1,6 +1,6 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core:platform_key.bzl", "platform_constraints")
-load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 _WINDOWS_ARM64 = platform_constraints("windows_arm64")
 
@@ -39,11 +39,7 @@ toolchain(
     toolchain_type = "@aspect_bazel_lib//lib:zstd_toolchain_type",
 )
 
-filegroup(
-    name = "module_srcs",
-    srcs = module_srcs_glob(),
-    visibility = ["//:__subpackages__"],
-)
+module_srcs(name = "module_srcs")
 
 real_source_target(
     name = "corpus_starlark",

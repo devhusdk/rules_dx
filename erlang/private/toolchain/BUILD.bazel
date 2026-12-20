@@ -1,7 +1,7 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("//core:cells.bzl", "cell_settings", "cells_compatible_with")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":pins.bzl", "CELLS")
 
 package(default_visibility = ["//visibility:public"])
@@ -54,8 +54,4 @@ real_source_target(
     tags = ["corpus"],
 )
 
-filegroup(
-    name = "module_srcs",
-    srcs = module_srcs_glob(),
-    visibility = ["//:__subpackages__"],
-)
+module_srcs(name = "module_srcs")

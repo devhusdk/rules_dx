@@ -4,7 +4,7 @@ load("//core:platform_key.bzl", "on_windows", "only_on")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/tests:no_coverage_tests.bzl", "no_coverage_build_scripts_test")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
-load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/testing:nested_bazel.bzl", "CONSUMER_MAVEN_DATA", "NESTED_BAZEL_DATA", "NESTED_BAZEL_ENV")
 load("//tools/testing/hermetic:compilers.bzl", "compiler_fixture", "starter_sources")
 load("//tools/testing/hermetic:defs.bzl", "HERMETIC_COMPATIBLE_WITH", "MSVC_C_PRODUCER", "hermetic_qualification")
@@ -1243,11 +1243,7 @@ diff_test(
     file2 = ":no_dependents",
 )
 
-filegroup(
-    name = "module_srcs",
-    srcs = module_srcs_glob(),
-    visibility = ["//:__subpackages__"],
-)
+module_srcs(name = "module_srcs")
 
 real_source_target(
     name = "corpus_shell",

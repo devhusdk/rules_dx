@@ -1,4 +1,5 @@
 load("//php:defs.bzl", "php_library")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 exports_files([
     "BUILD.bazel",
@@ -25,7 +26,7 @@ php_library(
     visibility = ["//visibility:public"],
 )
 
-filegroup(
+module_srcs(
     name = "module_srcs",
     srcs = glob([
         "*.bzl",
@@ -33,5 +34,4 @@ filegroup(
         "BUILD.bazel",
         "pins.json",
     ],
-    visibility = ["//:__subpackages__"],
 )

@@ -3,6 +3,7 @@ load("//config:cross_tests.bzl", "cross_tests_compatible_with")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//kotlin:defs.bzl", "kotlin_library")
 load("//tools/docs/beam:scope_tests.bzl", "beam_docs_skip_without_beam_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS", "VIS_TOOLS_PUBLIC")
 
 package(default_visibility = VIS_TOOLS_PUBLIC)
@@ -52,8 +53,7 @@ real_source_target(
     tags = ["corpus"],
 )
 
-filegroup(
+module_srcs(
     name = "module_srcs",
     srcs = ["BUILD.bazel"] + glob(["*.bzl"]),
-    visibility = ["//:__subpackages__"],
 )

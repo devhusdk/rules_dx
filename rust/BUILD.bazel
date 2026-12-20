@@ -3,6 +3,7 @@ load("@rules_rust_prost//:defs.bzl", "rust_prost_transform")
 load("//core:platform_key.bzl", "on_windows")
 load("//rust:defs.bzl", "rust_library")
 load("//rust/private:build_script_cc_env.bzl", "build_script_cc_env")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 exports_files([
     "README.md",
@@ -96,7 +97,7 @@ rust_library(
     ],
 )
 
-filegroup(
+module_srcs(
     name = "module_srcs",
     srcs = [
         "BUILD.bazel",
@@ -106,7 +107,6 @@ filegroup(
         "pins.json",
         "wasm_bindgen.bzl",
     ],
-    visibility = ["//:__subpackages__"],
 )
 
 real_source_target(

@@ -1,5 +1,6 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//python:defs.bzl", "python_binary", "python_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 # gazelle:resolve python pytest @dx_pypi_fixtures//pytest
 
@@ -41,3 +42,5 @@ real_source_target(
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )
+
+module_srcs(name = "module_srcs")

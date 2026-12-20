@@ -4,6 +4,7 @@ load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:analysis_srcs.bzl", "analysis_srcs")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/testing/conformance:defs.bzl", "CASE_FILTER")
 load("//tools/testing/hermetic:defs.bzl", "nested_bazel_test")
 load(":fixtures.bzl", "GO_GUARD_LANGS", "JAVA_GUARD_LANGS", "RUST_GUARD_LANGS", "consumer_fixture_tests")
@@ -248,3 +249,5 @@ diff_test(
     file1 = ":prebuilt_guard_crate_deps",
     file2 = ":no_guard_crate_deps",
 )
+
+module_srcs(name = "module_srcs")

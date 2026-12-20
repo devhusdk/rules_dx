@@ -1,4 +1,5 @@
 load("//dart:defs.bzl", "dart_config")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:private"])
 
@@ -29,8 +30,7 @@ dart_config(
     deps = ["@dx_dart_deps//:lints"],
 )
 
-filegroup(
+module_srcs(
     name = "module_srcs",
     srcs = ["BUILD.bazel"],
-    visibility = ["//:__subpackages__"],
 )

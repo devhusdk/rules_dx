@@ -1,6 +1,7 @@
 load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
 load("//cc/private/toolchain:bindings.bzl", "CC_COMPILERS")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 string_flag(
     name = "compiler",
@@ -30,7 +31,7 @@ exports_files([
     "windows_extensions.bzl",
 ])
 
-filegroup(
+module_srcs(
     name = "module_srcs",
     srcs = [
         "BUILD.bazel",
@@ -39,7 +40,6 @@ filegroup(
         "pins.json",
         "windows_extensions.bzl",
     ],
-    visibility = ["//:__subpackages__"],
 )
 
 real_source_target(

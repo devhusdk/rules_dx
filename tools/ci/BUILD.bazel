@@ -4,7 +4,7 @@ load("@rules_dx//python:defs.bzl", "python_binary")
 load("//core:failure_test.bzl", "failure_test")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load("//rust:defs.bzl", "rust_test")
-load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/testing/hermetic:defs.bzl", "nested_bazel_test")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 load(":foreign_repos.bzl", "foreign_repos", "foreign_repos_test", "reached_llvm_repo_message")
@@ -533,11 +533,7 @@ python_binary(
     main = "snapshot.py",
 )
 
-filegroup(
-    name = "module_srcs",
-    srcs = module_srcs_glob(),
-    visibility = ["//:__subpackages__"],
-)
+module_srcs(name = "module_srcs")
 
 rust_test(
     name = "check_forwarding_test",

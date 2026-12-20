@@ -3,6 +3,7 @@ load("//deploy/private:native_runtime.bzl", "native_runtime")
 load("//deploy/private:qt.bzl", "QT_OS_RUNTIME_CELLS")
 load("//qt/private:bundle.bzl", "qt_os_supplied_libraries")
 load("//qt/private/toolchain:pins.bzl", "CELLS", "IDENTITIES")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 [
     native_runtime(
@@ -21,3 +22,5 @@ real_source_target(
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )
+
+module_srcs(name = "module_srcs")

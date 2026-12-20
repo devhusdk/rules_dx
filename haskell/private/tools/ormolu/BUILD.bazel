@@ -3,7 +3,7 @@ load("@rules_dx//core:defs.bzl", "dx_lock_check")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core:platform_key.bzl", "only_on")
 load("//core/exec:exec_tool.bzl", "exec_tool")
-load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//:__subpackages__"])
 
@@ -30,11 +30,7 @@ real_source_target(
     tags = ["corpus"],
 )
 
-filegroup(
-    name = "module_srcs",
-    srcs = module_srcs_glob(),
-    visibility = ["//:__subpackages__"],
-)
+module_srcs(name = "module_srcs")
 
 dx_lock_check(
     name = "haskell_ormolu_hackage_lock_check",

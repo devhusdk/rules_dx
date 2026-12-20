@@ -1,6 +1,7 @@
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":clippy_tests.bzl", "clippy_config_tests")
 
 package(default_visibility = ["//:__subpackages__"])
@@ -50,3 +51,5 @@ real_source_target(
     ],
     tags = ["corpus"],
 )
+
+module_srcs(name = "module_srcs")

@@ -2,6 +2,7 @@ load("@bazel_skylib//rules:common_settings.bzl", "bool_flag", "bool_setting", "s
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//core/private:sdk_not_registered.bzl", "sdk_not_registered")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -451,13 +452,12 @@ toolchain(
 
 exports_files(["local_machine.BUILD.bazel"])
 
-filegroup(
+module_srcs(
     name = "module_srcs",
     srcs = [
         "BUILD.bazel",
         "local_machine.BUILD.bazel",
     ],
-    visibility = ["//:__subpackages__"],
 )
 
 real_source_target(

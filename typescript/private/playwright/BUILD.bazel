@@ -1,6 +1,7 @@
 # gazelle:ignore
 load("@aspect_rules_js//js:defs.bzl", "js_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -19,7 +20,7 @@ js_library(
     srcs = ["chromium_env.cjs"],
 )
 
-filegroup(
+module_srcs(
     name = "module_srcs",
     srcs = glob(["*.bzl"]) + [
         "BUILD.bazel",
@@ -27,7 +28,6 @@ filegroup(
         "pins.cjs",
         "runner.cjs",
     ],
-    visibility = ["//:__subpackages__"],
 )
 
 real_source_target(

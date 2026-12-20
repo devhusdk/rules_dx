@@ -1,6 +1,7 @@
 load("//core:platform_key.bzl", "except_on")
 load("//java:defs.bzl", "java_library", "java_test")
 load("//rust:defs.bzl", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":results.bzl", "spotbugs_results")
 
 exports_files(
@@ -135,11 +136,10 @@ rust_test(
     deps = ["//tools/testing:dx_testing"],
 )
 
-filegroup(
+module_srcs(
     name = "module_srcs",
     srcs = [
         "BUILD.bazel",
         "results.bzl",
     ],
-    visibility = ["//:__subpackages__"],
 )

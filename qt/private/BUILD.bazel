@@ -1,6 +1,6 @@
 load("@rules_cc//cc:defs.bzl", "cc_library")
 load("//core/quality:native_config.bzl", "clang_tidy_profile")
-load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":corpus.bzl", "qt_corpus")
 
 package(default_visibility = [
@@ -44,11 +44,7 @@ qt_corpus(
     tags = ["corpus"],
 )
 
-filegroup(
-    name = "module_srcs",
-    srcs = module_srcs_glob(),
-    visibility = ["//:__subpackages__"],
-)
+module_srcs(name = "module_srcs")
 
 cc_library(
     name = "windows_test_console",

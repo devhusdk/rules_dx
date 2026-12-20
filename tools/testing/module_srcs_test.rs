@@ -2,57 +2,8 @@
 mod closure;
 
 use closure::{Bzl, loads, missing_from_runfiles, resolve};
+use std::env;
 
-const DECLARED: &[&str] = &[
-    "android/private/packaging/ops/BUILD.bazel",
-    "android/private/packaging/ops/src/lib.rs",
-    "config/BUILD.bazel",
-    "deploy/private/archive.bzl",
-    "erlang/private/defs.bzl",
-    "erlang/private/toolchain/extensions.bzl",
-    "core/wrapper.bzl",
-    "qt/private/defs.bzl",
-    "core/quality/pipeline.bzl",
-    "lua/private/coverage/BUILD.bazel",
-    "lua/private/coverage/dx_coverage.lua",
-    "lua/private/runtime/launcher.cc",
-    "lua/private/tools/luals.bzl",
-];
-
-const ENTRY_POINTS: &[&str] = &[
-    "//android:defs.bzl",
-    "//android:extensions.bzl",
-    "//apple:defs.bzl",
-    "//cuda:defs.bzl",
-    "//cuda:extensions.bzl",
-    "//deploy/private:archive.bzl",
-    "//deploy/private:defs.bzl",
-    "//deploy/private:deployment.bzl",
-    "//erlang:defs.bzl",
-    "//erlang:extensions.bzl",
-    "//qt:defs.bzl",
-    "//qt:extensions.bzl",
-    "//java:defs.bzl",
-    "//kotlin:defs.bzl",
-    "//scala:defs.bzl",
-    "//lua:defs.bzl",
-    "//capnproto:defs.bzl",
-    "//flatbuffers:defs.bzl",
-    "//thrift:defs.bzl",
-    "//api_spec:defs.bzl",
-    "//avro:defs.bzl",
-    "//rust:defs.bzl",
-    "//python:defs.bzl",
-    "//cc:defs.bzl",
-];
-
-#[test]
-fn area_module_srcs_carry_the_sources_nested_consumers_read() {
-    for rel in DECLARED {
-        let path = dx_testing::resolve_runfiles(rel);
-        assert!(path.is_file(), "{rel} is not a file at {path:?}");
-    }
-}
 #[test]
 fn rules_dx_source_names_the_checkout() {
     let source = dx_testing::rules_dx_source().unwrap();
@@ -92,22 +43,27 @@ fn load_parser_follows_multi_line_and_repository_forms() {
 }
 
 #[test]
-fn area_module_srcs_carry_the_load_closure_of_their_entry_points() {
-    let entries = ENTRY_POINTS
-        .iter()
+fn module_srcs_carry_the_load_closure_of_every_shipped_bzl_file() {
+    let shipped = dx_testing::read_runfiles(
+        &env::var("DX_MODULE_SRCS_STARLARK").expect("DX_MODULE_SRCS_STARLARK is set"),
+    );
+    let entries: Vec<(Bzl, String)> = shipped
+        .lines()
+        .filter(|line| !line.is_empty())
         .map(|label| {
             (
                 resolve(label, "")
                     .expect("well-formed label")
-                    .expect("entry points stay in rules_dx"),
-                "ENTRY_POINTS".to_owned(),
+                    .expect("the query holds //-labels only"),
+                "//:module_srcs".to_owned(),
             )
         })
         .collect();
+    assert!(!entries.is_empty(), "//:module_srcs ships no .bzl file");
     let report = missing_from_runfiles(entries);
     assert!(
         report.is_empty(),
-        "nested consumers load files no area module_srcs carries; add their package to //:module_srcs or the area aggregate:\n{}",
+        "nested consumers load files //:module_srcs lacks; give their package a module_srcs, or list a test package in _SHIPPED_TEST_PACKAGES in //:BUILD.bazel:\n{}",
         report.join("\n")
     );
 }

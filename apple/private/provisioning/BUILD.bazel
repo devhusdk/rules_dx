@@ -1,6 +1,7 @@
 load("@apple_support//xcode:xcode_config.bzl", "xcode_config")
 load("@apple_support//xcode:xcode_version.bzl", "xcode_version")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -36,10 +37,9 @@ xcode_config(
     versions = [":xcode_16_4"],
 )
 
-filegroup(
+module_srcs(
     name = "module_srcs",
     srcs = glob([
         "*.bzl",
     ]) + ["BUILD.bazel"],
-    visibility = ["//:__subpackages__"],
 )

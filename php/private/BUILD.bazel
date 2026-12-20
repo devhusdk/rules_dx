@@ -1,3 +1,5 @@
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+
 # gazelle:exclude BenchTest.php
 # gazelle:exclude Runfiles.php
 
@@ -18,7 +20,7 @@ exports_files([
     "tool.php",
 ])
 
-filegroup(
+module_srcs(
     name = "module_srcs",
     srcs = glob(["*.bzl"]) + [
         "BUILD.bazel",
@@ -27,5 +29,4 @@ filegroup(
         "pcov.BUILD.bazel",
         "tool.php",
     ],
-    visibility = ["//:__subpackages__"],
 )

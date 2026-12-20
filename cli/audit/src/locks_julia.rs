@@ -29,10 +29,22 @@ pub fn parse_julia_manifest(input: &str) -> Result<Vec<LockedPackage>, DxError> 
                 DxError::failure(format!("invalid lock: deps.{name} is not a list"))
             })?;
             for entry in entries_array {
-                let Some(version) = entry.get("version").and_then(toml::Value::as_str) else {
-                    continue;
-                };
-                out.push(LockedPackage::new(JULIA_SET, name, version));
+                match entry.get("version").and_then(toml::Value::as_str) {
+                    Some(version) => out.push(LockedPackage::new(JULIA_SET, name, version)),
+                    None if entry.get("path").is_some() => out.push(LockedPackage {
+                        is_private: true,
+                        ..LockedPackage::new(JULIA_SET, name, "")
+                    }),
+                    None if entry.get("repo-url").is_some()
+                        || entry.get("git-tree-sha1").is_some() =>
+                    {
+                        out.push(LockedPackage {
+                            is_git: true,
+                            ..LockedPackage::new(JULIA_SET, name, "")
+                        });
+                    }
+                    None => {}
+                }
             }
         }
     }

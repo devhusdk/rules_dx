@@ -156,6 +156,7 @@ rust_test(
         "src/locks_tests/go_mod.rs",
         "src/locks_tests/javascript.rs",
         "src/locks_tests/licenses.rs",
+        "src/locks_tests/malformed.rs",
         "src/locks_tests/mod.rs",
         "src/locks_uv.rs",
         "src/notice_manifest.rs",

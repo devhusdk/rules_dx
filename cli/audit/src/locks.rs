@@ -135,7 +135,9 @@ pub fn parse_maven_install(input: &str) -> Result<Vec<LockedPackage>, DxError> {
             .unwrap_or("")
             .trim();
         if key.trim().is_empty() || version.is_empty() {
-            continue;
+            return Err(DxError::failure(format!(
+                "invalid lock: artifact {key:?} without a version"
+            )));
         }
         out.push(LockedPackage::new("maven", key.as_str(), version));
     }

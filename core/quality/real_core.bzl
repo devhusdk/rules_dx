@@ -235,8 +235,8 @@ _QUALITY_WORKER = {
 }
 
 def quality_execution_requirements(kind):
-    """Returns the execution requirements of a split shard action: plan, exec and parse are cacheable workers."""
-    if kind in ["plan", "exec", "parse"]:
+    """Returns the execution requirements of a quality action: plan, exec, parse and an upstream-only runner are cacheable workers."""
+    if kind in ["plan", "exec", "parse", "upstream"]:
         return dict(_QUALITY_WORKER)
     fail("unknown quality action kind: " + kind)
 
@@ -981,7 +981,8 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
         toolchain = cfg.toolchain.type if has_toolchain else None,
         tools = [ftr for (_, ftr) in run_tools],
     )
-    split = all([_runs_split(cfg.tools[tool], capability) for tool in stage_tools])
+    launches = len(tool_binaries) > 0
+    split = launches and all([_runs_split(cfg.tools[tool], capability) for tool in stage_tools])
     groups = dict(skip_groups)
     if "lychee" in stage_tools and capability == "lint":
         link_request = ctx.actions.declare_file(prefix + "-request.json")
@@ -1011,10 +1012,10 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
         outputs = [out],
         arguments = [args],
         mnemonic = shard.mnemonic,
-        resource_set = shard.resource_set,
+        resource_set = shard.resource_set if launches else dx_quality_worker_resources,
         progress_message = "Dx real quality " + capability + " (" + shard_name + ") %{label}",
-        toolchain = shard.toolchain,
-        execution_requirements = _PATH_MAPPED,
+        toolchain = shard.toolchain if launches else None,
+        execution_requirements = _PATH_MAPPED if launches else quality_execution_requirements("upstream"),
     )
 
     return [OutputGroupInfo(dx_results = depset([out]), **groups)]

@@ -1698,7 +1698,7 @@ quality_exec_key_rust_lint_test(
     name = "quality_exec_key_rust_lint_test",
     size = "small",
     plans = 1,
-    target_under_test = ":fixture_upstream_rust",
+    target_under_test = ":fixture_upstream_rust_bin_noclippy",
 )
 
 quality_exec_key_xml_test(

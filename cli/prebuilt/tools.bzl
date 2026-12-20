@@ -3,7 +3,7 @@
 load("//core/modules:platforms.bzl", "EMULATED_BY", "HOST_PLATFORMS", "PLATFORMS")
 load("//core/modules:versions.bzl", "ERROR_PRONE_JVM_FLAGS", "JVM_CHECK_HEAP_FLAGS")
 
-visibility(["//cli/...", "//core/quality", "//core/quality/tools/python_bundle", "//tools/ci"])
+visibility(["//cli/...", "//core/quality", "//core/quality/tools/python_bundle", "//tools/ci", "//tools/prebuilt"])
 
 RELEASE_HOSTS = sorted([PLATFORMS[name]["names"]["release"] for name in HOST_PLATFORMS])
 

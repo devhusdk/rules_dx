@@ -16,7 +16,7 @@ The guards check the rules of `docs/design/tests.md`.
 - The builds pass `--norun_validations` and `--build_tag_filters=-dx-clippy-lint`, so lint actions are not built. Each build deletes its output base after `shutdown`.
 - Flags precede `--`, patterns follow, so `-//pkg/...` excludes.
 - `action_replay_test` in `//tools/testing:action_replay.bzl` collects the spawn actions of its `targets` and their `deps` with an aspect and runs each one twice, in two scratch roots, comparing the output bytes. It is a cached test keyed on those actions and inputs. It lists the actions it does not replay: a tree artifact output, a param file, a tool runfiles tree input, or two inputs on one runfiles path.
-- `rebuilt_identical_test` in `//tools/testing:rebuilt_identical.bzl` builds its `target` in two configurations that differ only in `TZ`, so each build has its own output tree, and fails when an output file differs. `@dx_prebuilt//:determinism_tests` holds one per prebuilt tool.
+- `rebuilt_identical_test` in `//tools/testing:rebuilt_identical.bzl` builds its `target` in two configurations that differ only in `TZ`, so each build has its own output tree, and fails when an output file differs. With `in_exec`, the exec configuration differs in `TZ` too. `//tools/prebuilt:recipes_rebuilt_identical` holds one per prebuilt recipe.
 - `//tools/testing:action_replay_tests` holds one replay test per release language: C++, Go, Haskell, Java, Kotlin, Python, Rust and Scala.
 
 ## Prebuilt guards

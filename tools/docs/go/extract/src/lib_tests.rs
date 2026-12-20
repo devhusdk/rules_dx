@@ -142,7 +142,7 @@ fn malformed_documents_are_rejected() {
         (document(json!([item("func", "X", "T", "")])), "receiver"),
         (
             document(json!([item("func", "X", "", ""), item("var", "X", "", "")])),
-            "DuplicateSymbolId",
+            "invalid IR: two symbols have the id '",
         ),
         (
             {
@@ -150,7 +150,7 @@ fn malformed_documents_are_rejected() {
                 doc["items"][0]["file"] = json!("/abs/a.go");
                 doc
             },
-            "UnsafeSourcePath",
+            "has an unsafe source path '/abs/a.go'",
         ),
     ];
     for (doc, want) in cases {

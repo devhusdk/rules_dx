@@ -120,7 +120,7 @@ impl fmt::Display for ProtobufExtractError {
                 f,
                 "descriptor set declares no Protobuf API of package '{package}'"
             ),
-            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error:?}"),
+            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error}"),
             Self::Write(ref error) => fmt::Display::fmt(error, f),
         }
     }

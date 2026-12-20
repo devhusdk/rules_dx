@@ -627,13 +627,13 @@ where
     }
     if command == Command::Docs {
         if port.is_some() && !serve {
-            return Err(unsupported(command, "--port"));
+            return Err(unsupported(command, "--port without --serve"));
         }
         if host.is_some() && !serve {
-            return Err(unsupported(command, "--host"));
+            return Err(unsupported(command, "--host without --serve"));
         }
         if open && !serve {
-            return Err(unsupported(command, "--open"));
+            return Err(unsupported(command, "--open without --serve"));
         }
     }
 

@@ -58,7 +58,7 @@ impl fmt::Display for DExtractError {
         match *self {
             Self::InvalidIr(ref error) => {
                 f.write_str("invalid IR: ")?;
-                fmt::Debug::fmt(error, f)
+                fmt::Display::fmt(error, f)
             }
             Self::Malformed(ref error) => write!(f, "bad JSON: {error}"),
             Self::NoModuleName { ref file } => write!(f, "module in '{file}' has no name"),

@@ -40,7 +40,7 @@ impl fmt::Display for GoExtractError {
             Self::InvalidImportpath { ref importpath } => {
                 write!(f, "Go doc JSON has an invalid importpath '{importpath}'")
             }
-            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error:?}"),
+            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error}"),
             Self::Json(ref error) => error.fmt(f),
             Self::Malformed(ref error) => write!(f, "Go doc JSON is malformed: {error}"),
             Self::NoSymbols => f.write_str("Go doc JSON lists no exported symbols"),

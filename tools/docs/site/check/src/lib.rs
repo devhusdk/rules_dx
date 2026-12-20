@@ -94,7 +94,7 @@ impl Display for CheckError {
                 ref path,
                 ref error,
             } => {
-                write!(f, "shard '{path}' is not a valid DocIr shard: {error:?}")
+                write!(f, "shard '{path}' is not a valid DocIr shard: {error}")
             }
             Self::NoSymbols => f.write_str("shard names no symbols"),
             Self::MissingApiPage { ref id } => write!(f, "missing API page for {id}"),

@@ -68,7 +68,7 @@ impl fmt::Display for ComponentExtractError {
                 member,
                 component,
             } => write!(f, "duplicate {what} '{member}' in component '{component}'"),
-            Self::InvalidIr(error) => write!(f, "invalid IR: {error:?}"),
+            Self::InvalidIr(error) => write!(f, "invalid IR: {error}"),
             Self::Write(error) => error.fmt(f),
         }
     }

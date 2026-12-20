@@ -96,7 +96,7 @@ impl fmt::Display for SwiftExtractError {
             }
             Self::EmptyPath => f.write_str("a symbol has an empty path"),
             Self::SourceOutOfRange { index } => write!(f, "source index {index} is out of range"),
-            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error:?}"),
+            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error}"),
             Self::Write(ref error) => error.fmt(f),
         }
     }

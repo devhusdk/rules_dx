@@ -45,7 +45,7 @@ impl fmt::Display for DartExtractError {
     #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match *self {
-            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error:?}"),
+            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error}"),
             Self::InvalidPackage { ref package } => write!(f, "invalid package '{package}'"),
             Self::Io(ref error) => error.fmt(f),
             Self::Json(ref error) => error.fmt(f),

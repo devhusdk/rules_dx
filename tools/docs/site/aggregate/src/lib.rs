@@ -81,7 +81,7 @@ impl fmt::Display for AggregateError {
                 ref path,
             } => {
                 write!(f, "shard '{path}' is not a valid DocIr shard: ")?;
-                fmt::Debug::fmt(error, f)
+                fmt::Display::fmt(error, f)
             }
             Self::NoSymbols => f.write_str("the shards name no symbols"),
             Self::Read(ref error) | Self::Write(ref error) => error.fmt(f),

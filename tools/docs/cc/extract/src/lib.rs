@@ -51,7 +51,7 @@ impl fmt::Display for CcExtractError {
                 write!(f, "bad XML attribute value: {detail}")
             }
             Self::BadText { ref detail } => write!(f, "Doxygen XML text is not valid: {detail}"),
-            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error:?}"),
+            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error}"),
             Self::InvalidPackage { ref package } => write!(f, "invalid package '{package}'"),
             Self::Io(ref error) => error.fmt(f),
             Self::MalformedXml { ref detail } => write!(f, "Doxygen XML is malformed: {detail}"),

@@ -59,7 +59,7 @@ impl fmt::Display for JuliaExtractError {
                 f,
                 "Documenter JSON lists no public Julia API of package '{package}'"
             ),
-            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error:?}"),
+            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error}"),
             Self::Write(ref error) => fmt::Display::fmt(error, f),
         }
     }

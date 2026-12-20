@@ -144,7 +144,7 @@ impl fmt::Display for JvmConvertError {
             Self::BadDepShard {
                 ref path,
                 ref error,
-            } => write!(f, "cannot decode dep shard {path}: {error:?}"),
+            } => write!(f, "cannot decode dep shard {path}: {error}"),
             Self::BadReceiver { ref at } => {
                 write!(f, "{at} 'receiver' is not a non-empty string")
             }
@@ -164,7 +164,7 @@ impl fmt::Display for JvmConvertError {
                 f,
                 "JVM doc JSON language '{found}' does not match '{language}'"
             ),
-            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error:?}"),
+            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error}"),
             Self::InvalidName {
                 ref at,
                 ref qualified,

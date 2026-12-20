@@ -441,13 +441,11 @@ fn prettier_external_config_argv(
 }
 
 fn never_spawned(
-    _argv: &[OsString],
+    argv: &[OsString],
     _cwd: &Path,
     _env: &[(OsString, OsString)],
 ) -> io::Result<ChildOutput> {
-    Err(io::Error::other(
-        "a config that escapes the scratch must fail before the tool starts",
-    ))
+    panic!("a config that escapes the scratch must fail before the tool starts: {argv:?}")
 }
 
 fn prettier_config_argv_ending(
@@ -525,19 +523,24 @@ fn prettier_raw_parent_dir_config_never_reaches_the_tool() {
         tool_files: vec![(rel.to_owned(), b"{}".to_vec())],
         ..plain_tool()
     };
+    let outside = std::env::temp_dir().join("shared_prettier+");
     let backend = backend_for("prettier", make(), never_spawned);
     let err = backend
         .diagnose("prettier", "format", &single("src/a.js", "const x = 1;\n"))
         .expect_err("escaping config must fail");
-    assert!(format!("{err:?}").contains("escapes scratch"), "{err:?}");
+    assert!(
+        matches!(err, RunnerError::ToolExecution { ref tool_id, .. } if tool_id == "prettier"),
+        "{err:?}"
+    );
     let fix_backend = backend_for("prettier", make(), never_spawned);
     let fix_err = fix_backend
         .apply_fix("prettier", "src/a.js", "const x = 1;\n", "format")
         .expect_err("escaping config must fail in fix too");
     assert!(
-        format!("{fix_err:?}").contains("escapes scratch"),
+        matches!(fix_err, RunnerError::ToolExecution { ref tool_id, .. } if tool_id == "prettier"),
         "{fix_err:?}"
     );
+    assert!(!outside.exists(), "{}", outside.display());
 }
 
 #[test]

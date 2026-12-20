@@ -1105,10 +1105,10 @@ end
             .filter(|(name, _)| *name == core)
             .cloned()
             .collect();
-        let runtime = ["msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll"];
+        let runtime = ["vcruntime140.dll", "vcruntime140_1.dll"];
         assert_eq!(
             unresolved_imports(&archiver_imports(&alone, &core, &[]), &core),
-            ["msvcp140.dll", "python312.dll", "vcruntime140.dll", "vcruntime140_1.dll"],
+            ["python312.dll", "vcruntime140.dll", "vcruntime140_1.dll"],
             "{core} alone, nothing provided"
         );
         assert_eq!(

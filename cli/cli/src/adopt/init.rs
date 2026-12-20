@@ -613,7 +613,6 @@ mod tests {
     use dx_worktree::setup;
     use std::fs;
     use std::path::Path;
-    use std::path::PathBuf;
     use std::slice;
 
     fn wrote(out: &str) -> Vec<&str> {
@@ -1191,16 +1190,17 @@ mod tests {
         assert_eq!(sections[0].1, ["none"], "{out}");
     }
 
-    fn adopted_root(name: &str, extra: &str) -> PathBuf {
-        let root = dx_test_scratch::tempdir(name).keep();
-        let (code, _out, _err) = run(&invocation(&["init", "--apply"]), &root);
+    fn adopted_root(name: &str, extra: &str) -> dx_test_scratch::TempDir {
+        let scratch = dx_test_scratch::tempdir(name);
+        let root = scratch.path();
+        let (code, _out, _err) = run(&invocation(&["init", "--apply"]), root);
         assert_eq!(code, 0i32);
         let module = format!(
             "bazel_dep(name = \"rules_dx\", version = \"{}\")\nbazel_dep(name = \"rules_rust\", version = \"0.60.0\")\n{extra}",
             dx_adopt::DX_VERSION
         );
         fs::write(root.join("MODULE.bazel"), module).expect("module");
-        root
+        scratch
     }
 
     fn events(out: &str) -> Vec<serde_json::Value> {
@@ -1215,7 +1215,7 @@ mod tests {
             "dx-adopt-init-plan-json-",
             "single_version_override(module_name = \"rules_cc\", version = \"0.1.0\")\n",
         );
-        let (code, out, err) = run(&invocation(&["init", "--output=json"]), &root);
+        let (code, out, err) = run(&invocation(&["init", "--output=json"]), root.path());
         assert_eq!(code, 0i32, "{out}{err}");
         let all = events(&out);
         let plan: Vec<_> = all
@@ -1238,7 +1238,7 @@ mod tests {
             "dx-adopt-init-plan-hard-",
             "single_version_override(module_name = \"rules_rs\", version = \"0.1.0\")\n",
         );
-        let (code, out, err) = run(&invocation(&["init", "--output=json"]), &root);
+        let (code, out, err) = run(&invocation(&["init", "--output=json"]), root.path());
         assert_eq!(code, 0i32, "{out}{err}");
         let strengths: Vec<serde_json::Value> = events(&out)
             .into_iter()
@@ -1268,7 +1268,7 @@ mod tests {
         assert_eq!(code_16, 0i32);
         assert!(root.join(".gitignore").exists());
         let written: BTreeSet<&str> = wrote(&out_2).into_iter().collect();
-        assert!(planned(&out).is_subset(&written), "{out}{out_2}");
+        assert_eq!(planned(&out), written, "{out}{out_2}");
         let inv_3 = invocation(&["init"]);
         let (code_17, out_8, _err_4) = run(&inv_3, &root);
         assert_eq!(code_17, 0i32, "{out_8}");
@@ -1338,7 +1338,7 @@ mod tests {
             .collect();
         let plan = planned(&out);
         assert!(plan.contains("MODULE.bazel"), "{out}");
-        assert!(plan.is_subset(&written), "{out}{out_9}");
+        assert_eq!(plan, written, "{out}{out_9}");
         let dir = root.join("nested/Demo App");
         let module = fs::read_to_string(dir.join("MODULE.bazel")).expect("module");
         let parsed = dx_module_bazel::ModuleFile::parse(&module)

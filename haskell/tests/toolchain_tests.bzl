@@ -2,6 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts", "unittest")
 load("//core/private/pins:dx_haskell.bzl", "DATA")
+load("//core/private/testing:build_text.bzl", "build_strings", "build_targets")
 load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "starlark_test")
 load("//haskell/private/toolchain:hub.bzl", "alias_repository", "hub_files", "os_libraries")
 load("//haskell/private/toolchain:lock.bzl", "pin_problems")
@@ -189,6 +190,9 @@ executable happy
 def _checks():
     darwin_rts = drop_host_sdk_dirs(_DARWIN_RTS_CONF)
     settings = ghc_settings(_SETTINGS)
+    hub = build_targets(hub_files()["lib/BUILD.bazel"])
+    macos_stub = build_targets(stub_build("macos_arm64", "macos_arm64", False))
+    windows_stub = build_targets(stub_build("windows_x86_64", "windows_x86_64", False))
     windows_settings = ghc_settings(_SETTINGS.replace("\"Merge objects command\", \"/usr/bin/ld.gold\"", "\"Merge objects command\", \"\"").replace("\"ar command\", \"/usr/bin/ar\"", "\"ar command\", \"$topdir/../mingw//bin/llvm-ar.exe\"").replace("\"windres command\", \"/bin/false\"", "\"windres command\", \"$topdir/../mingw//bin/llvm-windres.exe\"").replace("\"C compiler link flags\", \"--target=x86_64-linux-gnu -fuse-ld=gold\"", "\"C compiler link flags\", \"-fuse-ld=lld --rtlib=compiler-rt -D_UCRT\""))
     checks = [
         expect_equal("cells", sorted(CELLS.keys()), ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_x86_64"]),
@@ -211,12 +215,17 @@ def _checks():
         expect_equal("a linux x86_64 host aliases linux arm64 to its cross cell", alias_repository("linux_arm64", "linux", "amd64"), "dx_haskell_toolchains__linux_x86_64_to_linux_arm64"),
         expect_equal("a linux arm64 host aliases linux arm64 to its own cell", alias_repository("linux_arm64", "linux", "aarch64"), "dx_haskell_toolchains__linux_arm64"),
         expect_equal("a linux x86_64 host has no cross cell for macos", alias_repository("macos_arm64", "linux", "amd64"), "dx_haskell_toolchains__macos_arm64"),
-        expect_contains("a macos host aliases linux arm64 to its cross cell", hub_files(host_os = "mac os x", host_arch = "aarch64")["lib/BUILD.bazel"], "\":linux_arm64_platform\": \"@dx_haskell_toolchains__macos_arm64_to_linux_arm64//:gmp\","),
-        expect_contains("a stub on another host declares a real toolchain", stub_build("macos_arm64", "macos_arm64", False), "haskell_toolchain(\n    name = \"toolchain-impl\","),
-        expect_contains("a stub imports every library the hub aliases", stub_build("macos_arm64", "macos_arm64", False), "libraries = {},".format(repr([":" + name for name in toolchain_libraries("macos_arm64")]))),
-        expect_contains("a windows stub declares the mingw cc toolchain", stub_build("windows_x86_64", "windows_x86_64", False), "name = \"cc-compiler-mingw64\","),
-        expect_equal("a stub carries no incompatible targets", "incompatible" in stub_build("windows_x86_64", "windows_x86_64", False), False),
-        expect_contains("a platform without a cell gets the incompatible stub", hub_files()["lib/BUILD.bazel"], "\"//conditions:default\": \":unavailable\","),
+        expect_equal("a macos host aliases linux arm64 to its cross cell", build_targets(hub_files(host_os = "mac os x", host_arch = "aarch64")["lib/BUILD.bazel"])["gmp"].kwargs["actual"].args[0][":linux_arm64_platform"], "@dx_haskell_toolchains__macos_arm64_to_linux_arm64//:gmp"),
+        expect_equal("a stub on another host declares a real toolchain", macos_stub["toolchain-impl"].kind, "haskell_toolchain"),
+        expect_equal("a stub imports every library the hub aliases", macos_stub["toolchain-impl"].kwargs["libraries"], [":" + name for name in toolchain_libraries("macos_arm64")]),
+        expect_equal("a windows stub declares the mingw cc toolchain", windows_stub["cc-compiler-mingw64"].kind, "cc_toolchain"),
+        expect_equal("a stub carries no incompatible targets", [value for value in build_strings(stub_build("windows_x86_64", "windows_x86_64", False)) if "incompatible" in value], []),
+        expect_equal(
+            "a platform without a cell gets the incompatible stub",
+            {name: hub[name].kwargs["actual"].args[0]["//conditions:default"] for name in ["cabal", "ghc_exe", "ghc_files", "gmp", "licenses"]},
+            {name: ":unavailable" for name in ["cabal", "ghc_exe", "ghc_files", "gmp", "licenses"]},
+        ),
+        expect_equal("the unavailable stub is incompatible everywhere", hub["unavailable"].kwargs["target_compatible_with"], [str(Label("@platforms//:incompatible"))]),
         expect_equal(
             "cross cell keeps the host library dir and takes the rest from the target",
             cross_libdir_moves(["settings", "package.conf.d", "x86_64-linux-ghc-%s-fb32" % GHC_VERSION], ["settings", "package.conf.d", "aarch64-linux-ghc-%s-7c1e" % GHC_VERSION], "linux_x86_64"),
@@ -268,8 +277,12 @@ def _checks():
         expect_false("a tooldir path is not a host path", host_path("(\"ar command\", \"$tooldir/ar\")")),
         expect_equal("nested import libraries are dropped", dropped_import_libs(["mingw/lib/libz.dll.a", "mingw/lib/libz.a", "mingw/x/y/libc++.dll.a"]), ["mingw/lib/libz.dll.a", "mingw/x/y/libc++.dll.a"]),
         expect_equal("os libraries", os_libraries(), ["Win32", "unix"]),
-        expect_contains("Win32 is compatible on the windows cell", hub_files()["lib/BUILD.bazel"], "name = \"Win32\",\n    target_compatible_with = select({\n        \":windows_x86_64_platform\": [],\n        \"//conditions:default\": [\"@@platforms//:incompatible\"]"),
-        expect_contains("base is compatible on every qualified cell", hub_files()["lib/BUILD.bazel"], "name = \"base\",\n    target_compatible_with = select({\n" + "".join(["        \":{}_platform\": [],\n".format(cell) for cell in ["linux_arm64_musl", "linux_x86_64_musl", "linux_arm64", "linux_x86_64", "macos_arm64", "windows_x86_64"]]) + "        \"//conditions:default\": [\"@@platforms//:incompatible\"]"),
+        expect_equal("Win32 is compatible on the windows cell", hub["Win32"].kwargs["target_compatible_with"].args[0], {":windows_x86_64_platform": [], "//conditions:default": ["@@platforms//:incompatible"]}),
+        expect_equal(
+            "base is compatible on every qualified cell",
+            hub["base"].kwargs["target_compatible_with"].args[0],
+            {":{}_platform".format(cell): [] for cell in ["linux_arm64_musl", "linux_x86_64_musl", "linux_arm64", "linux_x86_64", "macos_arm64", "windows_x86_64"]} | {"//conditions:default": ["@@platforms//:incompatible"]},
+        ),
         expect_contains("the C compiler comes from the cc toolchain", settings, "(\"C compiler command\", \"" + NO_HOST_TOOL + "\")"),
         expect_contains("merge objects comes from the cc toolchain", settings, "(\"Merge objects command\", \"" + NO_HOST_TOOL + "\")"),
         expect_contains("otool comes from the cc toolchain", settings, "(\"otool command\", \"" + NO_HOST_TOOL + "\")"),

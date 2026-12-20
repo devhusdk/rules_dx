@@ -1,5 +1,7 @@
 use super::{fake_elf, rendered_leaks, typed_leaks};
-use crate::constants::{HOME_MARKER, HOME_RC, MACOS_DENIED_MARKER, MISS_MARKER, NETWORK_MARKER};
+#[cfg(unix)]
+use crate::constants::{HOME_MARKER, HOME_RC};
+use crate::constants::{MACOS_DENIED_MARKER, MISS_MARKER, NETWORK_MARKER};
 use crate::manifest::Expect;
 use crate::probes::{
     ambient_tools, artifacts, built_query, capture, copy_latest_profile, leak_cmd_attr, leak_flags,

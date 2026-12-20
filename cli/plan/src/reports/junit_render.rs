@@ -349,14 +349,28 @@ mod tests {
             ("//single:t".to_owned(), vec![junit_case("c")]),
         ])
         .expect("render junit");
-        assert!(doc.contains(r#"<testcase name="a [run=0]""#), "{doc}");
-        assert!(doc.contains(r#"<testcase name="a [run=1]""#), "{doc}");
-        assert!(doc.contains(r#"<testcase name="b [config=cfg1]""#), "{doc}");
-        assert!(doc.contains(r#"<testcase name="b [config=cfg2]""#), "{doc}");
-        assert!(doc.contains(r#"<testcase name="c""#), "{doc}");
-        assert!(
-            doc.find("a [run=0]") < doc.find("a [run=1]"),
-            "runs sort in order: {doc}"
+        let report = quick_junit::Report::deserialize_from_str(&doc).expect("parse junit");
+        let suites: Vec<(&str, Vec<&str>)> = report
+            .test_suites
+            .iter()
+            .map(|suite| {
+                (
+                    suite.name.as_str(),
+                    suite
+                        .test_cases
+                        .iter()
+                        .map(|case| case.name.as_str())
+                        .collect(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            suites,
+            [
+                ("//configs:t", vec!["b [config=cfg1]", "b [config=cfg2]"]),
+                ("//runs:t", vec!["a [run=0]", "a [run=1]"]),
+                ("//single:t", vec!["c"]),
+            ]
         );
     }
 

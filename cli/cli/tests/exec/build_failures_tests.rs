@@ -206,7 +206,8 @@ fn a_failed_test_build_writes_no_infrastructure_case_to_junit() {
     let (code, _, _) = harness_13.run(&["test", "--report=junit=out.xml"]);
     assert_eq!(code, 1i32);
     let text = fs::read_to_string(harness_13.workspace.join("out.xml")).expect("junit");
-    assert!(!text.contains("<testcase"), "{text}");
+    let report = quick_junit::Report::deserialize_from_str(&text).expect("parse junit");
+    assert!(report.test_suites.is_empty(), "{text}");
 }
 
 #[test]

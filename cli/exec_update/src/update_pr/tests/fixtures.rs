@@ -4,6 +4,8 @@ use crate::github::OpenPr;
 use crate::patch_drop::PatchDrops;
 use crate::update_pr::Rules;
 use crate::update_pr::Tools;
+use alloc::rc::Rc;
+use core::cell::RefCell;
 use dx_adopt::dependency_sets::Ecosystem;
 use dx_error::DxError;
 use dx_update::discover::Candidate;
@@ -14,24 +16,47 @@ use dx_update::pr::Item;
 use dx_update::pr::Scope;
 use dx_update::pr::plan;
 use std::fs;
-use std::fs::OpenOptions;
-use std::io::Write as _;
 use std::path::PathBuf;
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(super) enum ForgeCall {
+    Close {
+        number: u64,
+        head: String,
+        comment: String,
+    },
+    Create {
+        base: String,
+        head: String,
+        title: String,
+        body: String,
+    },
+    Edit {
+        number: u64,
+        title: String,
+        body: String,
+    },
+    ListOpen {
+        base: String,
+    },
+    SetAutoMerge {
+        number: u64,
+        on: bool,
+    },
+    TagListing {
+        repo: String,
+    },
+}
+
 struct Recorder {
+    calls: Rc<RefCell<Vec<ForgeCall>>>,
     fail: Option<(String, String)>,
     listing: serde_json::Value,
-    log: PathBuf,
 }
 
 impl Recorder {
-    fn record(&self, sub: &str, line: &str) -> Result<(), DxError> {
-        let mut log = OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&self.log)
-            .map_err(|error| DxError::from_io("cannot open pr log", &error))?;
-        writeln!(log, "{line}").map_err(|error| DxError::from_io("cannot write pr log", &error))?;
+    fn record(&self, sub: &str, call: ForgeCall) -> Result<(), DxError> {
+        self.calls.borrow_mut().push(call);
         match self.fail {
             Some((ref failing, ref message)) if failing == sub => Err(DxError::failure(message)),
             Some(_) | None => Ok(()),
@@ -43,14 +68,23 @@ impl Forge for Recorder {
     fn close(&self, number: u64, head: &str, comment: &str) -> Result<(), DxError> {
         self.record(
             "close",
-            &format!("pr close {number} --delete-branch {head} --comment {comment}"),
+            ForgeCall::Close {
+                number,
+                head: head.to_owned(),
+                comment: comment.to_owned(),
+            },
         )
     }
 
     fn create(&self, base: &str, head: &str, title: &str, body: &str) -> Result<Created, DxError> {
         self.record(
             "create",
-            &format!("pr create --base {base} --head {head} --title {title} --body {body}"),
+            ForgeCall::Create {
+                base: base.to_owned(),
+                head: head.to_owned(),
+                title: title.to_owned(),
+                body: body.to_owned(),
+            },
         )?;
         Ok(Created {
             number: 9,
@@ -61,12 +95,21 @@ impl Forge for Recorder {
     fn edit(&self, number: u64, title: &str, body: &str) -> Result<(), DxError> {
         self.record(
             "edit",
-            &format!("pr edit {number} --title {title} --body {body}"),
+            ForgeCall::Edit {
+                number,
+                title: title.to_owned(),
+                body: body.to_owned(),
+            },
         )
     }
 
     fn list_open(&self, base: &str) -> Result<Vec<OpenPr>, DxError> {
-        self.record("list", &format!("pr list --state open --base {base}"))?;
+        self.record(
+            "list",
+            ForgeCall::ListOpen {
+                base: base.to_owned(),
+            },
+        )?;
         Ok(self
             .listing
             .as_array()
@@ -86,23 +129,23 @@ impl Forge for Recorder {
     }
 
     fn set_auto_merge(&self, number: u64, on: bool) -> Result<(), DxError> {
-        let flags = if on {
-            "--auto --squash"
-        } else {
-            "--disable-auto"
-        };
-        self.record("merge", &format!("pr merge {number} {flags}"))
+        self.record("merge", ForgeCall::SetAutoMerge { number, on })
     }
 
     fn tag_listing(&self, repo: &str) -> Result<String, DxError> {
-        self.record("tags", &format!("ls-remote --tags {repo}"))
-            .map(|()| String::new())
+        self.record(
+            "tags",
+            ForgeCall::TagListing {
+                repo: repo.to_owned(),
+            },
+        )
+        .map(|()| String::new())
     }
 }
 
 pub(super) struct Fixture {
     _dir: dx_test_scratch::TempDir,
-    pub(super) argv: PathBuf,
+    calls: Rc<RefCell<Vec<ForgeCall>>>,
     pub(super) origin: PathBuf,
     pub(super) tools: Tools,
     pub(super) work: PathBuf,
@@ -174,9 +217,9 @@ pub(super) fn fixture_failing(
             ),
         );
     }
-    let argv = dir.path().join("gh-argv");
+    let calls = Rc::default();
     let forge = Recorder {
-        log: argv.clone(),
+        calls: Rc::clone(&calls),
         listing: serde_json::from_str(list_output).expect("listing"),
         fail: fail.map(|(sub, message)| (sub.to_owned(), message.to_owned())),
     };
@@ -188,7 +231,63 @@ pub(super) fn fixture_failing(
         _dir: dir,
         work,
         origin,
-        argv,
+        calls,
+    }
+}
+
+impl Fixture {
+    pub(super) fn calls(&self) -> Vec<ForgeCall> {
+        self.calls.borrow().clone()
+    }
+
+    pub(super) fn closed(&self) -> Vec<u64> {
+        self.calls()
+            .into_iter()
+            .filter_map(|call| match call {
+                ForgeCall::Close { number, .. } => Some(number),
+                _ => None,
+            })
+            .collect()
+    }
+
+    pub(super) fn created(&self) -> Vec<String> {
+        self.calls()
+            .into_iter()
+            .filter_map(|call| match call {
+                ForgeCall::Create { head, .. } => Some(head),
+                _ => None,
+            })
+            .collect()
+    }
+
+    pub(super) fn edited(&self) -> Vec<(u64, String)> {
+        self.calls()
+            .into_iter()
+            .filter_map(|call| match call {
+                ForgeCall::Edit { number, body, .. } => Some((number, body)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    pub(super) fn listed(&self) -> Vec<String> {
+        self.calls()
+            .into_iter()
+            .filter_map(|call| match call {
+                ForgeCall::ListOpen { base } => Some(base),
+                _ => None,
+            })
+            .collect()
+    }
+
+    pub(super) fn merges(&self) -> Vec<(u64, bool)> {
+        self.calls()
+            .into_iter()
+            .filter_map(|call| match call {
+                ForgeCall::SetAutoMerge { number, on } => Some((number, on)),
+                _ => None,
+            })
+            .collect()
     }
 }
 

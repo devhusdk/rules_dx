@@ -5,7 +5,10 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//cli/bep:__subpackages__"])
 
-exports_files(["repo.bzl"])
+exports_files([
+    "patches/metadata_status_proto3.patch",
+    "repo.bzl",
+])
 
 rust_prost_library(
     name = "build_event_stream_rs",

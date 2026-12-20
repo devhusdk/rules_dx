@@ -44,6 +44,8 @@ proto_library(
 def _build_event_stream_repo_impl(rctx):
     for path, sha256 in rctx.attr.files.items():
         fetch_pinned(rctx, ["{}/{}".format(rctx.attr.base_url, path)], sha256 = sha256, download_as = path)
+    for patch in rctx.attr.patches:
+        rctx.patch(patch, strip = 1)
     rctx.file("BUILD.bazel", _BUILD)
     return rctx.repo_metadata(reproducible = True)
 
@@ -52,6 +54,7 @@ _build_event_stream_repo = repository_rule(
     attrs = {
         "base_url": attr.string(mandatory = True),
         "files": attr.string_dict(mandatory = True),
+        "patches": attr.label_list(allow_files = [".patch"]),
     },
 )
 
@@ -65,7 +68,12 @@ def _build_event_stream_impl(mctx):
             path: mctx.download(url = "{}/{}".format(base_url, path), output = path).sha256
             for path in _PATHS
         }
-    _build_event_stream_repo(name = "bazel_build_event_stream", base_url = base_url, files = files)
+    _build_event_stream_repo(
+        name = "bazel_build_event_stream",
+        base_url = base_url,
+        files = files,
+        patches = [Label("//cli/bep/proto:patches/metadata_status_proto3.patch")],
+    )
     return mctx.extension_metadata(reproducible = True, facts = {pin: files})
 
 build_event_stream = module_extension(

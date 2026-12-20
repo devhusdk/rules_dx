@@ -249,6 +249,15 @@ pub fn module_body(module: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dx_module_bazel::ModuleFile;
+
+    fn module_names(module: &str) -> Vec<Option<String>> {
+        ModuleFile::parse(module)
+            .expect("composed MODULE.bazel parses")
+            .calls_named("module")
+            .map(|call| call.str("name").map(str::to_owned))
+            .collect()
+    }
 
     const SNIPPET: &str = "bazel_dep(name = \"rules_dx\", version = \"0.0.0\")\nbazel_dep(name = \"rules_cc\", version = \"0.2.22\")\nregister_toolchains(\"@llvm//toolchain:all\")\n";
 
@@ -344,7 +353,7 @@ mod tests {
             module.starts_with("module(name = \"m\")\n\nbazel_dep("),
             "{module}"
         );
-        assert_eq!(module.matches("module(name").count(), 1);
+        assert_eq!(module_names(&module), [Some("m".to_owned())], "{module}");
     }
 
     #[test]
@@ -357,7 +366,7 @@ mod tests {
             module.starts_with("module(name = \"m\")\n\nbazel_dep("),
             "{module}"
         );
-        assert_eq!(module.matches("module(name").count(), 1);
+        assert_eq!(module_names(&module), [Some("m".to_owned())], "{module}");
     }
 
     #[test]

@@ -16,6 +16,7 @@ use crate::manifest::{Manifest, parse_manifest};
 use crate::probes::probe_expectation;
 use crate::session::Session;
 use dx_digest::sha256_hex;
+use dx_module_bazel::ModuleFile;
 use dx_path::host::Os;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
@@ -143,6 +144,37 @@ fn fixture_session() -> Session {
         bash: Some(PathBuf::from("/msys/bash.exe")),
         applets: PathBuf::from("/q/applets"),
     }
+}
+
+fn leak_target_tags(build: &str) -> Vec<(String, Vec<String>)> {
+    ModuleFile::parse_build(build)
+        .expect("leak package BUILD parses")
+        .calls()
+        .iter()
+        .map(|call| {
+            let tags = call.str_list("tags").into_iter().map(str::to_owned);
+            (
+                call.str("name").unwrap_or_default().to_owned(),
+                tags.collect(),
+            )
+        })
+        .collect()
+}
+
+fn leak_targets_stay_manual(build: &str) {
+    let manual = || vec!["manual".to_owned()];
+    assert_eq!(
+        leak_target_tags(build),
+        [
+            ("ambient_tool".to_owned(), manual()),
+            ("home_config".to_owned(), manual()),
+            (
+                "network".to_owned(),
+                vec!["manual".to_owned(), "requires-network".to_owned()]
+            ),
+        ],
+        "{build}"
+    );
 }
 
 fn fake_elf() -> Vec<u8> {

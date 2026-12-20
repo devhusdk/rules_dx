@@ -1,6 +1,7 @@
 use super::*;
 use core::cell::RefCell;
 use core::slice;
+use dx_module_bazel::ModuleFile;
 use dx_testing::cli::strings;
 
 const EM_X86_64: u16 = 62;
@@ -1429,12 +1430,27 @@ fn consumer_module_leaves_the_rules_dx_patches_to_dx_generate() {
 fn consumer_module_drops_the_init_header_and_module_call() {
     let init = format!("# dx: yours; dx adds its missing lines\n{SNIPPET}");
     let module = consumer_module(&init, Path::new("/src")).expect("module");
-    assert_eq!(module.matches("module(").count(), 1, "{module}");
+    assert_eq!(
+        module_names(&module),
+        [Some(CONSUMER_MODULE.to_owned())],
+        "{module}"
+    );
     let multi =
         "module(\n    name = \"x\",\n)\nbazel_dep(name = \"rules_dx\", version = \"0.0.0\")\n";
     let module_2 = consumer_module(multi, Path::new("/src")).expect("module");
-    assert_eq!(module_2.matches("module(").count(), 1, "{module_2}");
-    assert!(!module_2.contains("name = \"x\""), "{module_2}");
+    assert_eq!(
+        module_names(&module_2),
+        [Some(CONSUMER_MODULE.to_owned())],
+        "{module_2}"
+    );
+}
+
+fn module_names(module: &str) -> Vec<Option<String>> {
+    ModuleFile::parse(module)
+        .expect("consumer MODULE.bazel parses")
+        .calls_named("module")
+        .map(|call| call.str("name").map(str::to_owned))
+        .collect()
 }
 
 #[test]

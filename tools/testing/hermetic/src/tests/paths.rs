@@ -1,3 +1,4 @@
+use super::leak_targets_stay_manual;
 use crate::constants::{
     AMBIENT_MARKER, HOME_MARKER, MACOS_DENIED_MARKER, MISS_MARKER, NETWORK_MARKER, SDK_DIRS,
     TOOL_DIRS, WINDOWS_DENIED_MARKER, shim, shim_name,
@@ -95,8 +96,7 @@ fn windows_leak_package_uses_powershell_and_keeps_the_markers() {
     assert!(build.contains("TcpClient('1.1.1.1', 443)"));
     assert!(build.contains("os error "));
     assert!(!build.contains("/dev/tcp"));
-    assert_eq!(build.matches("\"manual\"").count(), 3);
-    assert!(build.contains("\"requires-network\""));
+    leak_targets_stay_manual(&build);
 }
 
 #[test]

@@ -1,8 +1,9 @@
 use super::test_support::{
     Harness, applied_change, change_effects, event, events_of_kind, failing_writes, json_events,
-    patch_paths, refused_change,
+    patch_paths, refused_change, stderr_diagnostics,
 };
 use dx_digest::blake3 as digest;
+use dx_exec_core::common::CODE_DIFF_FAILED;
 use quality_result::proto;
 use quality_result::proto::FileSnapshot;
 
@@ -218,118 +219,78 @@ fn apply_writes_each_file_in_path_order() {
 }
 
 #[test]
-fn diff_missing_source_fails() {
-    let mut harness = Harness::new("diff-missing");
-    harness.write_source("src/a.py", "x = 1\n");
-    let change = Harness::replacement_at(
-        "src/missing.py",
-        vec![0u8; 32],
-        vec![proto::Edit {
-            start_byte: 0,
-            end_byte: 1,
-            replacement: b"y".to_vec(),
-        }],
-    );
-    drop(harness.results.insert(
-        "//test:corpus".to_owned(),
-        harness.valid_result(vec![], vec![change]),
-    ));
-    let (code, _, err) = harness.run(&["lint", "--diff"]);
-    assert_eq!(code, 1i32);
-    assert!(err.contains("cannot render patch without verified source for src/missing.py"));
-}
-
-#[test]
-fn diff_non_utf8_source_fails() {
-    let mut harness = Harness::new("diff-nonutf8");
-    harness.write_source("src/a.py", "x = 1\n");
-    std::fs::write(harness.workspace.join("src/a.py"), b"\xff\xfe").expect("bytes");
-    let original = std::fs::read(harness.workspace.join("src/a.py")).expect("source");
-    let change = Harness::replacement_at(
-        "src/a.py",
-        digest(&original).to_vec(),
-        vec![proto::Edit {
-            start_byte: 0,
-            end_byte: 1,
-            replacement: b"y".to_vec(),
-        }],
-    );
-    drop(harness.results.insert(
-        "//test:corpus".to_owned(),
-        harness.valid_result(vec![], vec![change]),
-    ));
-    let (code, _, err) = harness.run(&["lint", "--diff"]);
-    assert_eq!(code, 1i32);
-    assert!(err.contains("source for src/a.py is not UTF-8 text"));
-}
-
-#[test]
-fn diff_unappliable_edit_fails() {
-    let mut harness = Harness::new("diff-oob");
-    harness.write_source("src/a.py", "x = 1\n");
-    let original = std::fs::read(harness.workspace.join("src/a.py")).expect("source");
-    let change = Harness::replacement_at(
-        "src/a.py",
-        digest(&original).to_vec(),
-        vec![proto::Edit {
-            start_byte: 0,
-            end_byte: 100,
-            replacement: b"x".to_vec(),
-        }],
-    );
-    drop(harness.results.insert(
-        "//test:corpus".to_owned(),
-        harness.valid_result(vec![], vec![change]),
-    ));
-    let (code, _, err) = harness.run(&["lint", "--diff"]);
-    assert_eq!(code, 1i32);
-    assert!(err.contains("cannot apply recorded edits for src/a.py"));
-}
-
-#[test]
-fn diff_non_utf8_candidate_fails() {
-    let mut harness = Harness::new("diff-candidate");
-    harness.write_source("src/a.py", "h\u{e9}llo\n");
-    let original = std::fs::read(harness.workspace.join("src/a.py")).expect("source");
-    let change = Harness::replacement_at(
-        "src/a.py",
-        digest(&original).to_vec(),
-        vec![proto::Edit {
-            start_byte: 1,
-            end_byte: 2,
-            replacement: b"X".to_vec(),
-        }],
-    );
-    drop(harness.results.insert(
-        "//test:corpus".to_owned(),
-        harness.valid_result(vec![], vec![change]),
-    ));
-    let (code, _, err) = harness.run(&["lint", "--diff"]);
-    assert_eq!(code, 1i32);
-    assert!(err.contains("cannot apply recorded edits for src/a.py"));
-}
-
-#[test]
-fn diff_identical_candidate_fails_render() {
-    let mut harness = Harness::new("diff-noop");
-    harness.write_source("src/a.py", "x = 1\n");
-    let original = std::fs::read(harness.workspace.join("src/a.py")).expect("source");
-    let change = Harness::replacement_at(
-        "src/a.py",
-        digest(&original).to_vec(),
-        vec![proto::Edit {
-            start_byte: 0,
-            end_byte: 1,
-            replacement: b"x".to_vec(),
-        }],
-    );
-    drop(harness.results.insert(
-        "//test:corpus".to_owned(),
-        harness.valid_result(vec![], vec![change]),
-    ));
-    let (code, _, err) = harness.run(&["lint", "--diff"]);
-    assert_eq!(code, 1i32);
-    assert!(err.contains("dx: diff_failed: failed to render patch"));
+fn diff_mode_fails_on_a_change_it_cannot_render() {
+    struct Case {
+        name: &'static str,
+        source: &'static [u8],
+        path: &'static str,
+        edit: (u64, u64, &'static [u8]),
+        message: &'static str,
+    }
+    let cases = [
+        Case {
+            name: "diff-missing",
+            source: b"x = 1\n",
+            path: "src/missing.py",
+            edit: (0, 1, b"y"),
+            message: "cannot render patch without verified source for src/missing.py",
+        },
+        Case {
+            name: "diff-nonutf8",
+            source: b"\xff\xfe",
+            path: "src/a.py",
+            edit: (0, 1, b"y"),
+            message: "source for src/a.py is not UTF-8 text",
+        },
+        Case {
+            name: "diff-oob",
+            source: b"x = 1\n",
+            path: "src/a.py",
+            edit: (0, 100, b"x"),
+            message: "cannot apply recorded edits for src/a.py",
+        },
+        Case {
+            name: "diff-candidate",
+            source: "h\u{e9}llo\n".as_bytes(),
+            path: "src/a.py",
+            edit: (1, 2, b"X"),
+            message: "cannot apply recorded edits for src/a.py",
+        },
+        Case {
+            name: "diff-noop",
+            source: b"x = 1\n",
+            path: "src/a.py",
+            edit: (0, 1, b"x"),
+            message: "failed to render patch: no change for \"src/a.py\": candidate is identical to original",
+        },
+    ];
+    for case in cases {
+        let mut harness = Harness::new(case.name);
+        harness.write_source("src/a.py", "");
+        std::fs::write(harness.workspace.join("src/a.py"), case.source).expect("source");
+        let change = Harness::replacement_at(
+            case.path,
+            digest(case.source).to_vec(),
+            vec![proto::Edit {
+                start_byte: case.edit.0,
+                end_byte: case.edit.1,
+                replacement: case.edit.2.to_vec(),
+            }],
+        );
+        drop(harness.results.insert(
+            "//test:corpus".to_owned(),
+            harness.valid_result(vec![], vec![change]),
+        ));
+        let (code, out, err) = harness.run(&["lint", "--diff"]);
+        assert_eq!(code, 1i32, "{}", case.name);
+        assert_eq!(
+            stderr_diagnostics(&err),
+            [(CODE_DIFF_FAILED, case.message)],
+            "{}",
+            case.name
+        );
+        assert_eq!(patch_paths(&out), Vec::<&str>::new(), "{}", case.name);
+    }
 }
 
 #[test]
@@ -347,7 +308,13 @@ fn diff_stale_source_fails_render() {
         std::fs::read(harness.workspace.join("src/a.py")).expect("source"),
         b"z = 2\n"
     );
-    assert!(err.contains("cannot render patch without verified source for src/a.py"));
+    assert_eq!(
+        stderr_diagnostics(&err),
+        [(
+            CODE_DIFF_FAILED,
+            "cannot render patch without verified source for src/a.py"
+        )]
+    );
     assert_eq!(patch_paths(&out), Vec::<&str>::new());
 }
 

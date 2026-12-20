@@ -408,10 +408,13 @@ mod tests {
         let got = render_patch(&files).expect("patch");
         let mut sorted: Vec<&String> = paths.iter().collect();
         sorted.sort();
-        let want: String = sorted
-            .iter()
-            .map(|name| format!("--- a/{name}\n+++ b/{name}\n@@ -1,1 +1,1 @@\n-a\n+b\n"))
-            .collect();
+        let mut want = String::new();
+        for name in sorted {
+            let _hunk = write!(
+                want,
+                "--- a/{name}\n+++ b/{name}\n@@ -1,1 +1,1 @@\n-a\n+b\n"
+            );
+        }
         assert!(
             got == want,
             "the patch is not one hunk per path, in path order"

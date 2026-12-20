@@ -18,6 +18,8 @@ use std::io::ErrorKind;
 use std::path::Path;
 use std::path::PathBuf;
 
+const TRUST_WARNING: &str = "using committed config '.gitleaks.toml' without a hash pin; review it before trusting this scan";
+
 const USER_CONFIG: &str = "[extend]\npath = \".dx/config/gitleaks/base.toml\"\n\n[[allowlists]]\ndescription = \"fixtures\"\nregexes = [\"example\"]\n";
 
 #[test]
@@ -58,39 +60,22 @@ fn secrets_launch_or_report_failure_is_incomplete_without_a_clean_result() {
             self.run(argv, cwd, env)
         }
     }
-    for (spawns, details) in [
-        (false, ["failed to launch secrets auditor", ""]),
-        (
-            true,
-            [
-                "cannot read the gitleaks SARIF report",
-                "audit-gitleaks-1-0.sarif",
-            ],
-        ),
-    ] {
+    for spawns in [false, true] {
         let harness = Harness::new(&format!("audit-secrets-broken-{spawns}"));
-        let bazel = dx_exec_reports::pinned_tool::QueryBazel {
-            query_runner: &harness.query,
-            startup: &[],
-            workspace: &harness.workspace,
+        let report = harness.temp.join(SECRETS_REPORT);
+        let (findings, incomplete, diagnostics) = run_secrets_with(&harness, &Broken { spawns });
+        let expected = if spawns {
+            let read_error = fs::read_to_string(&report).expect_err("the report is a directory");
+            format!(
+                "cannot read the gitleaks SARIF report {}: {read_error}",
+                report.display()
+            )
+        } else {
+            "failed to launch secrets auditor: cannot spawn pinned tool".to_owned()
         };
-        let (findings, incomplete, diagnostics) =
-            dx_exec_audit::run_secrets(&dx_exec_audit::SecretsScan {
-                bazel: &bazel,
-                nonce: 0,
-                offline: false,
-                pid: 1,
-                query_runner: &harness.query,
-                runner: &Broken { spawns },
-                temp_dir: &harness.temp,
-                workspace: &harness.workspace,
-            });
         assert!(findings.is_empty(), "{findings:?}");
         assert!(diagnostics.is_empty(), "{diagnostics:?}");
-        let error = incomplete.expect("incomplete");
-        for detail in details {
-            assert!(error.contains(detail), "{spawns}: {error}");
-        }
+        assert_eq!(incomplete, Some(expected), "{spawns}");
     }
 }
 
@@ -473,35 +458,85 @@ fn secrets_process_status_and_report_content_are_both_authoritative() {
     let clean =
         r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"gitleaks"}},"results":[]}]}"#;
     let finding = r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"gitleaks"}},"results":[{"ruleId":"gitleaks/token","message":{"text":"token detected"}}]}]}"#;
-    for (status, sarif, expected, detail) in [
-        (Some(0i32), Some(clean), 0i32, ""),
-        (Some(0i32), Some(finding), 1i32, "1 secret findings"),
-        (Some(0i32), Some("{"), 1i32, "invalid gitleaks SARIF"),
-        (Some(1i32), Some("{"), 1i32, "invalid gitleaks SARIF"),
-        (Some(1i32), Some(clean), 1i32, "no SARIF results"),
-        (Some(0i32), None, 1i32, "exited 0 without a SARIF report"),
-        (Some(1i32), None, 1i32, "without a SARIF report"),
-        (Some(7i32), None, 1i32, "exited 7"),
-        (None, None, 1i32, "terminated by signal"),
+    let harness = Harness::new("audit-secrets-status");
+    let report = harness.temp.join(SECRETS_REPORT);
+    let invalid = format!(
+        "invalid gitleaks SARIF: {}",
+        secrets::triage_sarif("{").expect_err("not SARIF")
+    );
+    let missing = |status: i32| {
+        Some(format!(
+            "secrets auditor exited {status} without a SARIF report at {}",
+            report.display()
+        ))
+    };
+    for (status, sarif, expected, rules, incomplete) in [
+        (Some(0i32), Some(clean), 0i32, vec![], None),
+        (
+            Some(0i32),
+            Some(finding),
+            1i32,
+            vec!["gitleaks/token"],
+            None,
+        ),
+        (Some(0i32), Some("{"), 1i32, vec![], Some(invalid.clone())),
+        (Some(1i32), Some("{"), 1i32, vec![], Some(invalid)),
+        (
+            Some(1i32),
+            Some(clean),
+            1i32,
+            vec![],
+            Some("secrets auditor exited 1 with no SARIF results".to_owned()),
+        ),
+        (Some(0i32), None, 1i32, vec![], missing(0i32)),
+        (Some(1i32), None, 1i32, vec![], missing(1i32)),
+        (
+            Some(7i32),
+            None,
+            1i32,
+            vec![],
+            Some("secrets auditor exited 7".to_owned()),
+        ),
+        (
+            None,
+            None,
+            1i32,
+            vec![],
+            Some("secrets auditor terminated by signal".to_owned()),
+        ),
     ] {
-        let runner = AuditRunner {
+        let runner = || AuditRunner {
             code: status,
             sarif: sarif.map(str::to_owned),
             ..AuditRunner::clean()
         };
-        let (code, out, err) = run_with(&["security", "--output=json"], &runner, &|harness| {
-            clean_workspace_with_advisories(harness);
-        });
+        let _stale = fs::remove_file(&report);
+        let (findings, outcome, _) = run_secrets_with(&harness, &runner());
+        assert_eq!(
+            (
+                findings
+                    .iter()
+                    .map(|found| found.rule.as_str())
+                    .collect::<Vec<_>>(),
+                outcome
+            ),
+            (rules, incomplete),
+            "status={status:?} sarif={sarif:?}"
+        );
+        let (code, out, err) = run_with(
+            &["security", "--output=json"],
+            &runner(),
+            &clean_workspace_with_advisories,
+        );
         assert_eq!(
             code, expected,
             "status={status:?} sarif={sarif:?}: {out}{err}"
         );
-        assert!(err.contains(detail), "{err}");
-        let events: Vec<serde_json::Value> = out
-            .lines()
-            .map(|line| serde_json::from_str(line).expect("event"))
-            .collect();
-        assert_eq!(events.last().expect("finished")["exit_code"], expected);
+        assert_eq!(
+            finished_event(&json_events(&out))["exit_code"],
+            expected,
+            "{out}"
+        );
     }
 }
 
@@ -517,11 +552,19 @@ fn json_rejects_gitleaks_findings_with_unsafe_paths() {
         });
         assert_eq!(code, 1i32, "{uri}: {out}{err}");
         let events = json_events(&out);
-        assert!(
-            events.iter().any(|event| event["code"] == "invalid_result"
-                && event["message"]
-                    .as_str()
-                    .is_some_and(|message| message.contains("invalid gitleaks finding"))),
+        let rejected = dx_output::diagnostic_event(&dx_output::DiagnosticEvent {
+            path: Some(uri.to_owned()),
+            ..dx_output::DiagnosticEvent::new(dx_output::Severity::Error, "gitleaks", "token")
+        })
+        .expect_err("an unsafe path is rejected");
+        let invalid: Vec<&str> = events
+            .iter()
+            .filter(|event| event["code"] == "invalid_result")
+            .filter_map(|event| event["message"].as_str())
+            .collect();
+        assert_eq!(
+            invalid,
+            vec![format!("invalid gitleaks finding: {rejected}").as_str()],
             "{uri}: {out}"
         );
         assert_eq!(
@@ -544,24 +587,36 @@ fn audit_stdout_reports_are_single_machine_documents() {
     }
 }
 
-fn scan_secrets(harness: &Harness) -> (Vec<String>, Vec<dx_output::DiagnosticEvent>) {
-    let runner = AuditRunner::with_sarif(Some(0i32), CLEAN_SARIF);
+const SECRETS_REPORT: &str = "audit-gitleaks-7-3.sarif";
+
+fn run_secrets_with(
+    harness: &Harness,
+    runner: &dyn dx_process::Runner,
+) -> (
+    Vec<secrets::SecretFinding>,
+    Option<String>,
+    Vec<dx_output::DiagnosticEvent>,
+) {
     let bazel = dx_exec_reports::pinned_tool::QueryBazel {
         query_runner: &harness.query,
         startup: &[],
         workspace: &harness.workspace,
     };
-    let (findings, incomplete, diagnostics) =
-        dx_exec_audit::run_secrets(&dx_exec_audit::SecretsScan {
-            bazel: &bazel,
-            nonce: 3,
-            offline: false,
-            pid: 7,
-            query_runner: &harness.query,
-            runner: &runner,
-            temp_dir: &harness.temp,
-            workspace: &harness.workspace,
-        });
+    dx_exec_audit::run_secrets(&dx_exec_audit::SecretsScan {
+        bazel: &bazel,
+        nonce: 3,
+        offline: false,
+        pid: 7,
+        query_runner: &harness.query,
+        runner,
+        temp_dir: &harness.temp,
+        workspace: &harness.workspace,
+    })
+}
+
+fn scan_secrets(harness: &Harness) -> (Vec<String>, Vec<dx_output::DiagnosticEvent>) {
+    let runner = AuditRunner::with_sarif(Some(0i32), CLEAN_SARIF);
+    let (findings, incomplete, diagnostics) = run_secrets_with(harness, &runner);
     assert!(findings.is_empty(), "{findings:?}");
     assert_eq!(incomplete, None);
     let calls = runner.calls.borrow();
@@ -572,6 +627,19 @@ fn scan_secrets(harness: &Harness) -> (Vec<String>, Vec<dx_output::DiagnosticEve
 fn config_arg(argv: &[String]) -> Option<String> {
     let index = argv.iter().position(|arg| arg == "--config")?;
     argv.get(index.saturating_add(1)).cloned()
+}
+
+fn written_config(argv: &[String]) -> serde_json::Value {
+    let config = config_arg(argv).expect("--config");
+    let text = fs::read_to_string(config).expect("config");
+    toml::from_str(&text).expect("the written config is TOML")
+}
+
+fn absolute_base(harness: &Harness) -> String {
+    std::path::absolute(harness.workspace.join(BASE_CONFIG_PATH))
+        .expect("absolute base")
+        .to_string_lossy()
+        .into_owned()
 }
 
 fn ignored_query_argv() -> Vec<String> {
@@ -600,24 +668,38 @@ fn secrets_scan_skips_git_ignored_paths() {
         "{}",
         config_2.display()
     );
-    let written = fs::read_to_string(&config_2).expect("config");
-    let base =
-        std::path::absolute(harness.workspace.join(BASE_CONFIG_PATH)).expect("absolute base");
-    let expected = secrets::scoped_config(
-        Some(USER_CONFIG),
-        &["^ign(?:/|$)".to_owned(), r"^local\.env$".to_owned()],
-        &base.to_string_lossy(),
-    )
-    .expect("expected config");
-    assert_eq!(written, expected);
-    assert!(written.contains("[[allowlists]]"), "{written}");
-    assert!(!written.contains("[allowlist]"), "{written}");
-    assert!(written.contains("fixtures"), "{written}");
-    assert!(
+    let written = written_config(&argv);
+    assert_eq!(
+        written["extend"],
+        serde_json::json!({"path": absolute_base(&harness)})
+    );
+    let allowlists = written["allowlists"].as_array().expect("allowlists");
+    assert_eq!(
+        allowlists.first(),
+        Some(&serde_json::json!({"description": "fixtures", "regexes": ["example"]})),
+        "{written}"
+    );
+    assert_eq!(
+        allowlists.get(1).map(|entry| &entry["paths"]),
+        Some(&serde_json::json!(["^ign(?:/|$)", r"^local\.env$"])),
+        "{written}"
+    );
+    assert_eq!(
         diagnostics
             .iter()
-            .any(|event| event.message.contains("without a hash pin")
-                && event.path.as_deref() == Some(".gitleaks.toml"))
+            .map(|event| (
+                event.severity,
+                event.tool.as_str(),
+                event.path.as_deref(),
+                event.message.as_str()
+            ))
+            .collect::<Vec<_>>(),
+        vec![(
+            dx_output::Severity::Warning,
+            "gitleaks",
+            Some(".gitleaks.toml"),
+            TRUST_WARNING,
+        )]
     );
 }
 
@@ -626,11 +708,11 @@ fn secrets_scan_without_user_config_scopes_the_default_rules() {
     let harness = Harness::new("audit-secrets-ignored-default");
     harness.query.script_git(0, "ign/\0");
     let (argv, diagnostics) = scan_secrets(&harness);
-    let config = config_arg(&argv).expect("--config");
-    let written = fs::read_to_string(config).expect("config");
-    assert!(written.contains("[extend]"), "{written}");
-    assert!(written.contains("base.toml"), "{written}");
-    assert!(!written.contains("useDefault"), "{written}");
+    let written = written_config(&argv);
+    assert_eq!(
+        written["extend"],
+        serde_json::json!({"path": absolute_base(&harness)})
+    );
     assert!(diagnostics.is_empty(), "{diagnostics:?}");
 }
 
@@ -657,23 +739,11 @@ fn secrets_scan_fails_on_an_allowlist_without_a_description() {
         "[extend]\npath = \".dx/config/gitleaks/base.toml\"\n\n[[allowlists]]\npaths = [\"a\"]\n",
     );
     let runner = AuditRunner::with_sarif(Some(0i32), CLEAN_SARIF);
-    let bazel = dx_exec_reports::pinned_tool::QueryBazel {
-        query_runner: &harness.query,
-        startup: &[],
-        workspace: &harness.workspace,
-    };
-    let (_, incomplete, _) = dx_exec_audit::run_secrets(&dx_exec_audit::SecretsScan {
-        bazel: &bazel,
-        nonce: 3,
-        offline: false,
-        pid: 7,
-        query_runner: &harness.query,
-        runner: &runner,
-        temp_dir: &harness.temp,
-        workspace: &harness.workspace,
-    });
-    let error = incomplete.expect("config error");
-    assert!(error.contains(".gitleaks.toml:4:"), "{error}");
+    let (_, incomplete, _) = run_secrets_with(&harness, &runner);
+    assert_eq!(
+        incomplete.as_deref(),
+        Some(".gitleaks.toml:4: every allowlist needs a non-empty description")
+    );
     assert!(runner.calls.borrow().is_empty());
 }
 
@@ -694,13 +764,11 @@ fn secrets_scan_writes_the_base_config_when_git_gives_nothing() {
                 );
             }
             let (argv, _) = scan_secrets(&harness);
-            let config = config_arg(&argv).expect("--config");
-            let written = fs::read_to_string(config).expect("config");
-            assert!(
-                written.contains("base.toml"),
-                "{case} {user_config}: {written}"
+            assert_eq!(
+                written_config(&argv),
+                serde_json::json!({"extend": {"path": absolute_base(&harness)}}),
+                "{case} {user_config}"
             );
-            assert!(!written.contains("allowlists"), "{written}");
         }
     }
 }
@@ -721,8 +789,14 @@ fn committed_gitleaks_config_produces_a_trust_warning() {
             );
         });
         assert_eq!(code, 0i32, "{out}{err}");
-        let value: serde_json::Value = serde_json::from_str(&out).expect("sarif");
-        assert!(value.to_string().contains("without a hash pin"));
+        let typed: Sarif = serde_json::from_str(&out).expect("sarif");
+        let messages: Vec<&str> = typed
+            .runs
+            .iter()
+            .flat_map(|run| run.results.iter().flatten())
+            .filter_map(|result| result.message.text.as_deref())
+            .collect();
+        assert!(messages.contains(&TRUST_WARNING), "{messages:?}");
         assert!(
             runner
                 .calls

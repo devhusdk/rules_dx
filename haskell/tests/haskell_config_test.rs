@@ -318,6 +318,18 @@ mod tests {
         (output.status.success(), text(&output))
     }
 
+    fn fired_flags(report: &str) -> Set {
+        report
+            .lines()
+            .filter(|line| line.contains(": error: [") || line.contains(": warning: ["))
+            .filter_map(|line| line.rsplit_once(" [")?.1.strip_suffix(']'))
+            .flat_map(|tags| tags.split(", "))
+            .map(|tag| tag.split_once(" (in ").map_or(tag, |(flag, _)| flag))
+            .filter(|tag| tag.starts_with("-W"))
+            .map(str::to_owned)
+            .collect()
+    }
+
     fn ghc_options() -> Value {
         let path = env_file("GHCOPTS");
         let body =
@@ -385,27 +397,38 @@ mod tests {
             .collect()
     }
 
-    fn hlint(name: &str, files: &[(&str, &str)]) -> String {
+    fn hlint_hints(dir: &Path, config: &str, files: &[&str]) -> Vec<(String, String)> {
+        let mut args = vec!["-h", config, "--json", "--no-exit-code"];
+        args.extend_from_slice(files);
+        let output = run(&env_file("HLINT"), dir, &args);
+        let ideas: Vec<Value> = serde_json::from_slice(&output.stdout)
+            .unwrap_or_else(|error| panic!("hlint --json: {error}: {}", text(&output)));
+        ideas
+            .iter()
+            .map(|idea| {
+                let field = |name: &str| {
+                    idea[name]
+                        .as_str()
+                        .unwrap_or_else(|| panic!("hlint idea without {name}: {idea}"))
+                        .to_owned()
+                };
+                (field("severity"), field("hint"))
+            })
+            .collect()
+    }
+
+    fn hlint(name: &str, files: &[(&str, &str)]) -> Vec<(String, String)> {
         let (_scratch, dir) = scratch(name);
         write_files(&dir, files);
         let names: Vec<&str> = files.iter().map(|&(file, _)| file).collect();
         let config_path = hlint_config();
-        let config = config_path.to_str().expect("utf-8 path");
-        let mut args = vec!["-h", config, "--no-summary", "--no-exit-code"];
-        args.extend(names);
-        text(&run(&env_file("HLINT"), &dir, &args))
+        hlint_hints(&dir, config_path.to_str().expect("utf-8 path"), &names)
     }
 
-    fn severities(report: &str) -> Vec<String> {
-        report
-            .lines()
-            .filter(|line| !line.starts_with(' '))
-            .filter_map(|line| {
-                ["Error", "Warning", "Suggestion"]
-                    .into_iter()
-                    .find(|severity| line.contains(&format!(": {severity}:")))
-                    .map(str::to_owned)
-            })
+    fn hints(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
+        pairs
+            .iter()
+            .map(|&(severity, hint)| (severity.to_owned(), hint.to_owned()))
             .collect()
     }
 
@@ -471,12 +494,15 @@ mod tests {
             &["-Weverything", "-Werror"],
         );
         assert!(!ok, "-Weverything alone accepts the clean fixture");
-        for name in ["implicit-prelude", "missing-safe-haskell-mode", "unsafe"] {
-            assert!(
-                report.contains(&format!("-W{name}")),
-                "{name} did not fire: {report}"
-            );
-        }
+        assert_eq!(
+            fired_flags(&report),
+            set([
+                "-Wimplicit-prelude",
+                "-Wmissing-safe-haskell-mode",
+                "-Wunsafe"
+            ]),
+            "{report}"
+        );
     }
 
     #[test]
@@ -512,7 +538,7 @@ mod tests {
                             .flag
                             .replace("-Wwarnings-deprecations", "-Wdeprecations");
                         assert!(
-                            loud_report.contains(&flag),
+                            fired_flags(&loud_report).contains(&flag),
                             "{}: {loud_report}",
                             trigger.flag
                         );
@@ -565,18 +591,10 @@ mod tests {
             "- group: {name: monomorphic, enabled: true}\n",
         )
         .expect("config");
-        let hlint_report = text(&run(
-            &env_file("HLINT"),
-            &dir,
-            &[
-                "-h",
-                "mono.yaml",
-                "--no-summary",
-                "--no-exit-code",
-                "Mono.hs",
-            ],
-        ));
-        assert!(hlint_report.contains("Too strict if"), "{hlint_report}");
+        assert_eq!(
+            hlint_hints(&dir, "mono.yaml", &["Mono.hs"]),
+            hints(&[("Warning", "Too strict if")])
+        );
     }
 
     #[test]
@@ -586,19 +604,27 @@ mod tests {
 
     #[test]
     fn hlint_config_reports_bugs_and_style() {
-        for (name, source, hint) in [
+        for (name, source, want) in [
             (
                 "Broken.hs",
                 "module Broken where\nmain = = 1\n",
-                "Error: Parse error",
+                hints(&[("Error", "Parse error: on input `='")]),
             ),
-            ("Bug.hs", BUG_HLINT, "Error: Avoid restricted function"),
-            ("Style.hs", STYLE_HLINT, "Use <>"),
+            (
+                "Bug.hs",
+                BUG_HLINT,
+                hints(&[
+                    ("Error", "Avoid restricted module"),
+                    ("Error", "Missing NOINLINE pragma"),
+                    ("Error", "Avoid restricted function"),
+                    ("Error", "Avoid restricted function"),
+                    ("Error", "Using length on tuple"),
+                ]),
+            ),
+            ("Style.hs", STYLE_HLINT, hints(&[("Warning", "Use <>")])),
         ] {
-            let report = hlint("hint", &[(name, source)]);
-            assert!(report.contains(hint), "{hint}: {report}");
+            assert_eq!(hlint("hint", &[(name, source)]), want, "{name}");
         }
-        let clean = hlint("clean", &[("Clean.hs", CLEAN)]);
-        assert_eq!(severities(&clean), Vec::<String>::new(), "{clean}");
+        assert_eq!(hlint("clean", &[("Clean.hs", CLEAN)]), hints(&[]));
     }
 }

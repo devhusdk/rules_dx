@@ -108,10 +108,7 @@ rust_test(
         "//toolchains/zig:BUILD.bazel",
     ],
     env = {"DX_LANG_PROJECTIONS": "$(rlocationpath :lang_projections)"},
-    deps = all_crate_deps(
-        normal = True,
-        normal_dev = True,
-    ) + [
+    deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
     ],

@@ -198,7 +198,6 @@ rust_test(
         ":depcheck_lib",
         "//cli/ecosystems:dx_ecosystems",
         "//cli/error:dx_error",
-        "//cli/gomod:dx_gomod",
         "//cli/test_scratch:dx_test_scratch",
         "@dx_crates//clap",
     ],

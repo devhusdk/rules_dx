@@ -179,7 +179,10 @@ mod tests {
         let out = dir.path().join("out.tar.gz");
         let params = dir.path().join("args.params");
         fs::write(&params, format!("{}\n{}\n", text(&src), text(&out))).unwrap();
-        assert_eq!(archiver(&argv(&["archiver", &format!("@{}", text(&params))])), 0);
+        assert_eq!(
+            archiver(&argv(&["archiver", &format!("@{}", text(&params))])),
+            0
+        );
         assert!(out.is_file());
         let absent = format!("@{}", text(&dir.path().join("absent.params")));
         assert_eq!(archiver(&argv(&["archiver", &absent])), 1);
@@ -194,11 +197,21 @@ mod tests {
         let archive = dir.path().join("members.tar.gz");
         let stamp = dir.path().join("imports.stamp");
         assert_eq!(
-            archiver(&argv(&["archiver", "--members", &text(&archive), "--executable", "payload.txt", &member])),
+            archiver(&argv(&[
+                "archiver",
+                "--members",
+                &text(&archive),
+                "--executable",
+                "payload.txt",
+                &member
+            ])),
             0
         );
         assert!(archive.is_file());
-        assert_eq!(archiver(&argv(&["archiver", "--imports", &text(&stamp), &member])), 0);
+        assert_eq!(
+            archiver(&argv(&["archiver", "--imports", &text(&stamp), &member])),
+            0
+        );
         assert!(stamp.is_file());
         for args in [
             vec!["archiver", "--members", "out", "no-equals"],
@@ -220,8 +233,22 @@ mod tests {
         for args in [
             vec!["archiver", "--members", &text(&blocked), &member],
             vec!["archiver", "--imports", &text(&blocked), &member],
-            vec!["archiver", "--oci-layout", "out", "linux/amd64", "ref", &absent],
-            vec!["archiver", "--image", "out", "linux/amd64", "entry", &absent],
+            vec![
+                "archiver",
+                "--oci-layout",
+                "out",
+                "linux/amd64",
+                "ref",
+                &absent,
+            ],
+            vec![
+                "archiver",
+                "--image",
+                "out",
+                "linux/amd64",
+                "entry",
+                &absent,
+            ],
             vec!["archiver", &absent, "out"],
         ] {
             assert_eq!(archiver(&argv(&args)), 1, "{args:?}");
@@ -235,12 +262,26 @@ mod tests {
         fs::write(&layer, crate::test_support::oci_test_layer(false)).unwrap();
         let image = dir.path().join("image.tar");
         assert_eq!(
-            archiver(&argv(&["archiver", "--image", &text(&image), "linux/amd64", "/app/hello", &text(&layer)])),
+            archiver(&argv(&[
+                "archiver",
+                "--image",
+                &text(&image),
+                "linux/amd64",
+                "/app/hello",
+                &text(&layer)
+            ])),
             0
         );
         let layout = dir.path().join("layout");
         assert_eq!(
-            archiver(&argv(&["archiver", "--oci-layout", &text(&layout), "linux/amd64", "latest", &text(&image)])),
+            archiver(&argv(&[
+                "archiver",
+                "--oci-layout",
+                &text(&layout),
+                "linux/amd64",
+                "latest",
+                &text(&image)
+            ])),
             0
         );
         assert!(layout.join("index.json").is_file());
@@ -270,13 +311,38 @@ mod tests {
         let digest = dir.path().join("payload.sha256");
         assert_eq!(hasher(&argv(&["hasher", &text(&src), &text(&digest)])), 0);
         assert!(digest.is_file());
-        assert_eq!(hasher(&argv(&["hasher", &text(&dir.path().join("absent")), &text(&digest)])), 1);
+        assert_eq!(
+            hasher(&argv(&[
+                "hasher",
+                &text(&dir.path().join("absent")),
+                &text(&digest)
+            ])),
+            1
+        );
         let stamp = dir.path().join("size.stamp");
-        assert_eq!(size_checker(&argv(&["size_checker", "100", &text(&stamp), &text(&src)])), 0);
-        assert!(fs::read_to_string(&stamp).unwrap().ends_with("of 100 bytes\n"));
-        assert_eq!(size_checker(&argv(&["size_checker", "1", &text(&stamp), &text(&src)])), 1);
+        assert_eq!(
+            size_checker(&argv(&["size_checker", "100", &text(&stamp), &text(&src)])),
+            0
+        );
+        assert!(
+            fs::read_to_string(&stamp)
+                .unwrap()
+                .ends_with("of 100 bytes\n")
+        );
+        assert_eq!(
+            size_checker(&argv(&["size_checker", "1", &text(&stamp), &text(&src)])),
+            1
+        );
         let blocked = dir.path().join("blocked");
         fs::create_dir_all(&blocked).unwrap();
-        assert_eq!(size_checker(&argv(&["size_checker", "100", &text(&blocked), &text(&src)])), 1);
+        assert_eq!(
+            size_checker(&argv(&[
+                "size_checker",
+                "100",
+                &text(&blocked),
+                &text(&src)
+            ])),
+            1
+        );
     }
 }

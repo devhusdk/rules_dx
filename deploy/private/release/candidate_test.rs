@@ -5,8 +5,8 @@ mod tests {
 
     use dx_release_tools::candidate::{
         Candidate, CandidateError, GitError, PINS_PATH, RUNTIMES_PATH, build_source_archive,
-        ls_remote_output, read_git_state, source_archive_error,
-        stage_local_registry, write_release_source,
+        ls_remote_output, read_git_state, source_archive_error, stage_local_registry,
+        write_release_source,
     };
     use dx_release_tools::{
         BcrError, RELEASE_REMOTE, TagError, bcr_candidate_error, bcr_integrity_of_digest,

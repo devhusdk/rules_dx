@@ -89,6 +89,16 @@ pub mod compose {
     #[cfg(test)]
     mod tests {
         use super::*;
+        use dx_module_bazel::ModuleFile;
+
+        fn includes(module: &str) -> Vec<String> {
+            ModuleFile::parse(module)
+                .expect("MODULE.bazel parses")
+                .calls_named("include")
+                .filter_map(|call| call.positional.first()?.as_str_literal())
+                .map(|label| label.value.clone())
+                .collect()
+        }
 
         const CONSUMER: &str =
             "module(name = \"m\")\n\nbazel_dep(name = \"rules_dx\", version = \"0.0.0\")\n";
@@ -166,8 +176,8 @@ pub mod compose {
             let _include = write_user_patches(dir.path()).unwrap();
             let module = fs::read_to_string(dir.path().join("MODULE.bazel")).unwrap();
             assert_eq!(
-                module.matches(RULES_DX_PATCHES_INCLUDE).count(),
-                1,
+                includes(&module),
+                includes(RULES_DX_PATCHES_INCLUDE),
                 "{module}"
             );
         }
@@ -183,8 +193,8 @@ pub mod compose {
             let _include = write_user_patches(dir.path()).unwrap();
             let module = fs::read_to_string(dir.path().join("MODULE.bazel")).unwrap();
             assert_eq!(
-                module.matches(RULES_DX_PATCHES_INCLUDE).count(),
-                1,
+                includes(&module),
+                includes(RULES_DX_PATCHES_INCLUDE),
                 "{module}"
             );
         }

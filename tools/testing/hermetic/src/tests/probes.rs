@@ -1,4 +1,4 @@
-use super::fake_elf;
+use super::{fake_elf, leak_targets_stay_manual};
 use crate::constants::{HOME_MARKER, HOME_RC, MACOS_DENIED_MARKER, MISS_MARKER, NETWORK_MARKER};
 use crate::manifest::Expect;
 use crate::probes::{
@@ -108,8 +108,7 @@ fn leak_package_targets_stay_out_of_wildcards() {
     assert!(!build.contains(HOME_MARKER));
     assert_eq!(HOME_RC, "build --action_env=DX_HOME_CONFIG=present\n");
     assert!(build.contains("/dev/tcp/1.1.1.1/443"));
-    assert_eq!(build.matches("\"manual\"").count(), 3);
-    assert!(build.contains("\"requires-network\""));
+    leak_targets_stay_manual(&build);
 }
 
 #[test]

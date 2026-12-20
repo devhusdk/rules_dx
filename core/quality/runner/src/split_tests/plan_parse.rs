@@ -256,6 +256,10 @@ fn split_flags_name_what_is_missing() {
         crate::split::plan_args(&flags(&["--output", "o", "--bogus"])),
         Err("unknown argument --bogus".to_owned())
     );
+    assert_eq!(
+        crate::split::plan_args(&flags(&["--bogus"])),
+        Err("unknown argument --bogus".to_owned())
+    );
     let unlisted = crate::split::plan_args(&flags(&[
         "--output",
         "o",

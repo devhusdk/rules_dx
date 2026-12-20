@@ -4,12 +4,16 @@ load("//rust:defs.bzl", "rust_test")
 
 _RUNTIME = Label("//cli/runtime:dx_runtime")
 
-def dx_fuzz_run_test(name, commands, data = [], seed = None, **kwargs):
-    """Runs each engine command through fuzz_run, expecting the planted crash to be found and reproduced."""
+def dx_fuzz_run_test(name, commands, data = [], seed = None, options = ["--runs", "100000", "--seed", "1"], **kwargs):
+    """Runs each engine command through fuzz_run, expecting the planted crash to be found and reproduced.
+
+    The default options bound each run by a fixed count from a fixed seed, not by wall time.
+    """
     rootpaths = lambda label: "$(rootpath %s)" % label
     env = {
         "DX_RUNTIME_TOOL": "fuzz_run",
         "FUZZ_COMMANDS": ";".join([" ".join(words) for words in commands]),
+        "FUZZ_OPTIONS": " ".join(options),
         "FUZZ_RUN": rootpaths(_RUNTIME),
     }
     if seed:

@@ -106,6 +106,8 @@ The runner resolves the output directory against `BUILD_WORKSPACE_DIRECTORY` and
 bazel run //pkg:parser_run -- --repro <file>
 ```
 
+The built-in `<name>_run` runners also take `--runs <n>` in place of `--time` to stop after a fixed number of inputs, and `--seed <n>` to fix the fuzzer's random seed. Go fuzzing cannot be seeded, so the Go runner rejects `--seed`.
+
 | Runner exit | Meaning |
 | --- | --- |
 | `0` | No crash. |

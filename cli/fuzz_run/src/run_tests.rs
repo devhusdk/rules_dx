@@ -185,3 +185,116 @@ fn fuzzing_without_out_is_a_usage_error_that_requires_out() {
     assert!(!USAGE.contains("[--out"), "{USAGE}");
     assert!(USAGE.contains("_run -- --repro <file>"), "{USAGE}");
 }
+
+#[test]
+fn libfuzzer_engines_run_a_fixed_count_from_a_fixed_seed() {
+    let options = parse_options(&strings(&["--runs", "1000", "--seed", "7"])).expect("options");
+    let corpus = Path::new("/o/corpus");
+    let artifacts = Path::new("/w/artifacts");
+    assert_eq!(
+        fuzz_args(Engine::Libfuzzer, "", &options, corpus, artifacts),
+        strings(&[
+            "-runs=1000",
+            "-seed=7",
+            "-artifact_prefix=/w/artifacts/",
+            "/o/corpus"
+        ])
+    );
+    assert_eq!(
+        fuzz_args(Engine::Jazzer, "a.B", &options, corpus, artifacts),
+        strings(&[
+            "--target_class=a.B",
+            "-runs=1000",
+            "-seed=7",
+            "-artifact_prefix=/w/artifacts/",
+            "/o/corpus"
+        ])
+    );
+    assert_eq!(
+        fuzz_args(Engine::Dotnet, "/t.dll", &options, corpus, artifacts),
+        strings(&[
+            "--target_path=/t.dll",
+            "-runs=1000",
+            "-seed=7",
+            "-artifact_prefix=/w/artifacts/",
+            "/o/corpus"
+        ])
+    );
+}
+
+#[test]
+fn go_counts_iterations_when_runs_are_given() {
+    let options = parse_options(&strings(&["--runs", "1000"])).expect("options");
+    let args = fuzz_args(
+        Engine::Go,
+        "FuzzX",
+        &options,
+        Path::new("/o/corpus"),
+        Path::new("/c"),
+    );
+    assert_eq!(
+        args,
+        strings(&[
+            "-test.fuzz=^FuzzX$",
+            "-test.run=^$",
+            "-test.fuzztime=1000x",
+            "-test.fuzzcachedir=/o/corpus",
+        ])
+    );
+}
+
+#[test]
+fn time_and_runs_together_are_a_usage_error() {
+    assert_eq!(
+        parse_options(&strings(&["--time", "5", "--runs", "10"])),
+        Err(USAGE.to_owned())
+    );
+}
+
+#[test]
+fn go_rejects_a_seed_before_fuzzing() {
+    let scratch = dx_test_scratch::tempdir("dx-fuzz-go-seed-");
+    let out = scratch.path().join("out");
+    let bin = scratch.path().join("absent");
+    let code = main_code(&strings(&[
+        "go",
+        &bin.display().to_string(),
+        "FuzzX",
+        "--out",
+        &out.display().to_string(),
+        "--seed",
+        "1",
+    ]));
+    assert_eq!(code, 2i32);
+    assert!(!out.exists(), "{}", out.display());
+}
+
+fn crowbar_seeds(options: &Options, crash_at: i64) -> (Result<i32, Failure>, Vec<String>) {
+    let scratch = dx_test_scratch::tempdir("dx-crowbar-rounds-");
+    let seeds = std::cell::RefCell::new(Vec::new());
+    let spawn = |args: Vec<String>, _cwd: Option<&Path>| -> Result<i32, Failure> {
+        let seed = args[1].clone();
+        let status = if seed == crash_at.to_string() { 3 } else { 0 };
+        seeds.borrow_mut().push(seed);
+        Ok(status)
+    };
+    let result = crowbar_rounds(&spawn, options, scratch.path());
+    if result == Ok(3) {
+        let name = format!("{crash_at:016x}");
+        assert_eq!(
+            fs::read_to_string(scratch.path().join(name)).expect("seed file"),
+            crash_at.to_string()
+        );
+    }
+    (result, seeds.into_inner())
+}
+
+#[test]
+fn crowbar_walks_the_seeds_from_the_given_one_for_the_given_runs() {
+    let options = parse_options(&strings(&["--runs", "1001", "--seed", "40"])).expect("options");
+    assert_eq!(
+        crowbar_seeds(&options, -1),
+        (Ok(0), strings(&["40", "41", "42"]))
+    );
+    assert_eq!(crowbar_seeds(&options, 41), (Ok(3), strings(&["40", "41"])));
+}

@@ -29,6 +29,10 @@ dx_fuzz_run_test(
         "FuzzParse",
     ]],
     data = [":parse_fuzz"],
+    options = [
+        "--runs",
+        "100000",
+    ],
 )
 
 dx_runner_attr_test(

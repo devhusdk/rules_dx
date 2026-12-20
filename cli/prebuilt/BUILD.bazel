@@ -10,7 +10,7 @@ load(":fail.bzl", "dx_unavailable")
 load(":gazelle_hub_tests.bzl", "dx_gazelle_hub_tests")
 load(":hub.bzl", "GO_TOOLS", "unsupported_message")
 load(":hub_tests.bzl", "dx_prebuilt_hub_tests")
-load(":tools.bzl", "DX_SUBCOMMANDS", "archive_lines", "python_hub_lines", "registry_lines", "target_tools")
+load(":tools.bzl", "DX_SUBCOMMANDS", "PREBUILT_TOOLS", "archive_lines", "python_hub_lines", "registry_lines", "target_tools")
 
 exports_files(
     [
@@ -56,6 +56,13 @@ write_file(
         "//tools/ci/fill_pins:__pkg__",
         "//tools/testing/consumer:__pkg__",
     ],
+)
+
+write_file(
+    name = "prebuilt_registry",
+    out = "prebuilt_registry.txt",
+    content = registry_lines(PREBUILT_TOOLS) + [""],
+    visibility = ["//tools/prebuilt:__pkg__"],
 )
 
 write_file(

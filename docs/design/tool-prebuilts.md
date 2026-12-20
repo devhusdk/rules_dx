@@ -56,6 +56,17 @@ Each tool and host takes the first rule that applies.
 - Only the hub chooses between an upstream artifact and a release-built one; tool packages hold no `select()` over hosts.
 - A core default is one alias into `@dx_tools`. Its package leaves `PENDING_TOOL_PACKAGES` in the same change.
 
+## Prebuilt releases
+
+`.github/workflows/prebuilt.yml` builds the recipes, uploads their assets and pins them. `//tools/prebuilt:release` does each step.
+
+- The `build` job runs on every CI host. It tests `//tools/prebuilt:recipes_rebuilt_identical` and `recipe_tests`, then stages the host's assets with `//tools/prebuilt:stage`.
+- The `upload` job gathers every host's assets and refuses them when a tool lacks an asset or its `.SOURCE` has an `unlicensed` line. If a tool's sha256s match its pins, it makes no GitHub call. Otherwise it uploads the tool's assets to a draft release named `prebuilt-<tool>-<digest>`, from the sha256 of each asset. The draft is reused if it already exists. The job then pushes the new pins to the branch it built, with the update App token, so the push starts CI.
+- A pull request from a fork cannot upload, and the job fails. The job also fails when the update App is not configured.
+- A draft is not served at its download URL. So `setup-check` downloads each pinned draft into a directory, with a token that has `contents: write`, and every later Bazel command reads it as `--distdir`. That way a pull request tests the bytes it uploaded.
+- A push to `main` publishes the drafts that `main` pins under the same tag, so the pinned URLs become valid. As a backstop, `upload` runs on `main` too and pushes a pin fix there.
+- Closing a pull request deletes the drafts created for it, unless `main` or another open pull request pins them.
+
 ## Release-built archives
 
 - `ARCHIVES` in `cli/prebuilt/tools.bzl` names each release archive built from the patched tree, such as `dx-llvm-runtimes-<platform>.tar.zst`, and its platforms.

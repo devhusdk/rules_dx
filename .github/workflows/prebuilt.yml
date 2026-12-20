@@ -1,0 +1,168 @@
+name: prebuilt
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+env:
+  BAZEL_CONFIG: ${{ secrets.BUILDBUDDY_API_KEY != '' && (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && '--config=ci --config=ci-pr' || '--config=ci') || '' }}
+  BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
+  MSYS2_ARG_CONV_EXCL: "//"
+
+concurrency:
+  group: prebuilt-${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  hosts:
+    name: hosts
+    if: ${{ github.event.action != 'closed' }}
+    uses: ./.github/workflows/hosts.yml
+    permissions:
+      contents: read
+
+  publish:
+    name: publish (the drafts main pins)
+    if: ${{ github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-bazel
+        env:
+          DX_REMOTE_CACHE_ARG: ${{ env.BUILDBUDDY_API_KEY != '' && '--remote_cache=grpcs://remote.buildbuddy.io' || '' }}
+        with:
+          local-repo-contents-cache: false
+      - name: Publish every draft release cli/prebuilt/prebuilt.json pins
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash tools/prebuilt/release.sh publish --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA"
+
+  build:
+    name: build (${{ matrix.platform }})
+    needs: hosts
+    if: ${{ github.event.action != 'closed' }}
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: ${{ fromJSON(needs.hosts.outputs.platforms) }}
+    runs-on: ${{ fromJSON(needs.hosts.outputs.runners)[matrix.platform] }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-bazel
+        env:
+          DX_REMOTE_CACHE_ARG: ${{ env.BUILDBUDDY_API_KEY != '' && '--remote_cache=grpcs://remote.buildbuddy.io' || '' }}
+        with:
+          free-disk: true
+          local-cache: ${{ env.BAZEL_CONFIG == '' }}
+          local-repo-contents-cache: false
+      - name: Build the recipes of this host twice, compare the bytes and stage the assets
+        run: bash tools/prebuilt/build.sh "$RUNNER_TEMP/dx-prebuilt"
+      - name: Report the background disk cleanup without failing the build
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/free-disk-report
+        with:
+          on-failure: warning
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: prebuilt-${{ matrix.platform }}
+          path: ${{ runner.temp }}/dx-prebuilt
+          if-no-files-found: error
+
+  upload:
+    name: upload (draft releases and pins)
+    needs: build
+    if: ${{ github.event.action != 'closed' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    env:
+      HAS_APP: ${{ secrets.DX_UPDATE_APP_ID != '' && secrets.DX_UPDATE_APP_PRIVATE_KEY != '' }}
+      FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+    steps:
+      - name: Refuse a pull request from a fork
+        if: ${{ env.FORK == 'true' }}
+        run: echo "::error::A pull request from a fork cannot upload prebuilt releases or push pins. A maintainer pushes its commits to a branch of this repository, whose run uploads them." && exit 1
+      - name: Require the update App
+        if: ${{ env.HAS_APP != 'true' }}
+        run: echo "::error::DX_UPDATE_APP_ID and DX_UPDATE_APP_PRIVATE_KEY are not set. The pins commit is pushed with the App token, because a commit pushed with the workflow token starts no CI." && exit 1
+      - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        id: app
+        with:
+          app-id: ${{ secrets.DX_UPDATE_APP_ID }}
+          private-key: ${{ secrets.DX_UPDATE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: read
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          token: ${{ steps.app.outputs.token }}
+      - uses: ./.github/actions/setup-bazel
+        env:
+          DX_REMOTE_CACHE_ARG: ${{ env.BUILDBUDDY_API_KEY != '' && '--remote_cache=grpcs://remote.buildbuddy.io' || '' }}
+        with:
+          local-repo-contents-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: prebuilt-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/dx-prebuilt
+      - name: Upload the pull request's assets to draft releases and push the new pins to its branch
+        if: ${{ github.event_name == 'pull_request' }}
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          BUILT_FOR: pull request #${{ github.event.pull_request.number }}
+          BRANCH: ${{ github.head_ref }}
+        run: bash tools/prebuilt/release.sh upload --assets "$RUNNER_TEMP/dx-prebuilt" --repo "$GITHUB_REPOSITORY" --built-for "$BUILT_FOR" --push "$BRANCH"
+      - name: Upload assets main's pins miss, push the pins to main and publish them
+        if: ${{ github.ref == 'refs/heads/main' }}
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: bash tools/prebuilt/release.sh upload --assets "$RUNNER_TEMP/dx-prebuilt" --repo "$GITHUB_REPOSITORY" --built-for main --push main --publish "$GITHUB_SHA"
+      - name: Upload a dispatched branch's assets to draft releases and push the new pins to it
+        if: ${{ github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' }}
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: bash tools/prebuilt/release.sh upload --assets "$RUNNER_TEMP/dx-prebuilt" --repo "$GITHUB_REPOSITORY" --built-for "$GITHUB_REF_NAME" --push "$GITHUB_REF_NAME"
+
+  prune:
+    name: prune (the closed pull request's drafts)
+    if: ${{ github.event.action == 'closed' && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-bazel
+        env:
+          DX_REMOTE_CACHE_ARG: ${{ env.BUILDBUDDY_API_KEY != '' && '--remote_cache=grpcs://remote.buildbuddy.io' || '' }}
+        with:
+          local-repo-contents-cache: false
+      - name: Delete the drafts created for this pull request that no open pull request or main pins
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PULL: ${{ github.event.pull_request.number }}
+        run: bash tools/prebuilt/release.sh prune --repo "$GITHUB_REPOSITORY" --pr "$PULL"

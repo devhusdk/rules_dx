@@ -237,10 +237,10 @@ def archive_lines():
         for platform in entry.platforms
     ])
 
-def registry_lines():
-    """Returns one "<tool> <key> <asset>" line per release asset, sorted, for fill_pins."""
+def registry_lines(tools = TOOLS):
+    """Returns one "<tool> <key> <asset>" line per release asset of tools, sorted, for fill_pins and the prebuilt release tool."""
     return sorted([
         "{} {} {}".format(tool, key, asset_name(tool, key))
-        for tool, entry in TOOLS.items()
-        for key in entry.platforms
+        for tool in tools
+        for key in TOOLS[tool].platforms
     ])

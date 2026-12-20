@@ -724,6 +724,7 @@ rust_test(
         "//cli/output:dx_output",
         "//cli/plan:dx_plan",
         "//tools/testing:dx_testing",
+        "@dx_crates//quick-junit",
         "@dx_crates//serde_json",
     ],
 )

@@ -1,4 +1,6 @@
 use super::test_support::{Harness, write_bep_artifact, write_manifest_sources};
+use quick_junit::{NonSuccessKind, Report, TestCaseStatus};
+use std::fs;
 
 pub(super) const MINIMAL_TEST_XML: &str = r#"<?xml version="1.0" encoding="UTF-8"?><testsuites><testsuite name="s"><testcase name="passes" classname="c" time="0.1"/></testsuite></testsuites>"#;
 
@@ -88,4 +90,53 @@ pub(super) fn summary_line(label: &str, status: &str) -> String {
         "testSummary": {"overallStatus": status},
     })
     .to_string()
+}
+
+pub(super) fn junit_report(text: &str) -> Report {
+    Report::deserialize_from_str(text)
+        .unwrap_or_else(|error| panic!("junit report: {error}\n{text}"))
+}
+
+pub(super) fn junit_file(harness: &Harness, name: &str) -> Report {
+    junit_report(&fs::read_to_string(harness.workspace.join(name)).expect("junit report"))
+}
+
+pub(super) fn suite_names(report: &Report) -> Vec<&str> {
+    report
+        .test_suites
+        .iter()
+        .map(|suite| suite.name.as_str())
+        .collect()
+}
+
+pub(super) fn case_names(report: &Report) -> Vec<&str> {
+    report
+        .test_suites
+        .iter()
+        .flat_map(|suite| &suite.test_cases)
+        .map(|case| case.name.as_str())
+        .collect()
+}
+
+pub(super) fn infrastructure_detail(report: &Report) -> &str {
+    let suite = report
+        .test_suites
+        .iter()
+        .find(|suite| suite.name.as_str() == "dx.infrastructure")
+        .expect("a dx.infrastructure suite");
+    let [case] = suite.test_cases.as_slice() else {
+        panic!("one infrastructure case: {suite:?}");
+    };
+    assert_eq!(case.name.as_str(), "incomplete_results");
+    let TestCaseStatus::NonSuccess {
+        kind: NonSuccessKind::Error,
+        message: Some(message),
+        description: Some(description),
+        ..
+    } = &case.status
+    else {
+        panic!("the infrastructure case is an error: {case:?}");
+    };
+    assert_eq!(message.as_str(), "incomplete_results");
+    description.as_str()
 }

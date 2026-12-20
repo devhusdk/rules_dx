@@ -1,8 +1,7 @@
-use super::test_reports_shared_tests::MINIMAL_TEST_XML;
+use super::test_reports_shared_tests::{MINIMAL_TEST_XML, junit_file, junit_report, suite_names};
 use super::test_support::{
     Harness, event_codes, json_events, test_result_line, write_bep_artifact,
 };
-use std::fs;
 
 #[test]
 fn junit_file_report_succeeds() {
@@ -18,10 +17,12 @@ fn junit_file_report_succeeds() {
     let (code, out, _) = harness_116.run(&["test", "--output=text", "--report=junit=out.xml"]);
     assert_eq!(code, 0i32, "{out}");
     assert!(out.contains("Wrote junit report to out.xml."));
-    let document = fs::read(harness_116.workspace.join("out.xml")).expect("junit");
-    let text = String::from_utf8(document).expect("utf8");
-    assert!(text.contains("<testsuites name=\"dx\""), "{text}");
-    assert!(text.contains("<testsuite name=\"//a:t\""), "{text}");
+    let report = junit_file(&harness_116, "out.xml");
+    assert_eq!(
+        report.name.as_ref().map(quick_junit::XmlString::as_str),
+        Some("dx")
+    );
+    assert_eq!(suite_names(&report), ["//a:t"]);
 }
 
 #[test]
@@ -37,7 +38,7 @@ fn stdout_report_owns_stdout() {
     };
     let (code, out, _) = harness_115.run(&["test", "--output=text", "--report=junit=-"]);
     assert_eq!(code, 0i32);
-    assert!(out.contains("<testsuites name=\"dx\""), "{out}");
+    assert_eq!(suite_names(&junit_report(&out)), ["//a:t"]);
     assert!(!out.contains("Running test"), "{out}");
 }
 

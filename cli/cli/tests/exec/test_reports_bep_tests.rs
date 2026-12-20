@@ -1,4 +1,6 @@
-use super::test_reports_shared_tests::{MINIMAL_LCOV, MINIMAL_TEST_XML, missing_uri};
+use super::test_reports_shared_tests::{
+    MINIMAL_LCOV, MINIMAL_TEST_XML, infrastructure_detail, junit_file, missing_uri, suite_names,
+};
 use super::test_support::{
     Harness, cut_off_bep, event, event_codes, events_of_kind, json_events, test_result_line,
     write_bep_artifact,
@@ -63,9 +65,13 @@ fn missing_bep_keeps_bazel_code() {
     assert_eq!(document["exit_code"], serde_json::json!(2i32));
     assert_eq!(document["complete"], serde_json::json!(false));
     assert_eq!(document["results"], serde_json::json!([]));
-    let junit = fs::read_to_string(harness.workspace.join("j.xml")).expect("junit");
-    assert!(junit.contains("dx.infrastructure"), "{junit}");
-    assert!(junit.contains("build events are unavailable"), "{junit}");
+    let junit = junit_file(&harness, "j.xml");
+    assert_eq!(suite_names(&junit), ["dx.infrastructure"]);
+    let detail = infrastructure_detail(&junit);
+    assert!(
+        detail.starts_with("build events are unavailable: "),
+        "{detail}"
+    );
 }
 
 #[test]
@@ -110,8 +116,8 @@ fn cut_off_bep_keeps_bazel_code_and_results() {
     let results = document["results"].as_array().expect("results");
     assert_eq!(results.len(), 1, "{document}");
     assert_eq!(results[0]["target"], serde_json::json!("//a:t"));
-    let junit = fs::read_to_string(harness_91.workspace.join("j.xml")).expect("junit");
-    assert!(junit.contains("<testsuite name=\"//a:t\""), "{junit}");
+    let junit = junit_file(&harness_91, "j.xml");
+    assert_eq!(suite_names(&junit), ["//a:t", "dx.infrastructure"]);
 }
 
 #[test]

@@ -2,7 +2,6 @@
 
 import json
 import os
-import re
 from pathlib import Path
 
 import pytest
@@ -190,16 +189,15 @@ class TestUsers:
 
     def test_every_patch_directory_is_applied(self) -> None:
         """Check every patch directory is applied."""
-        build = Path(os.environ["ROOT_BUILD"]).read_text(encoding="utf-8")
         module = Path(os.environ["ROOT_MODULE"]).read_text(encoding="utf-8")
-        directories = set(re.findall(r'"//patches/([^:"]+):module_srcs"', build))
+        directories = set(os.environ["PATCH_DIRS"].split())
         assert len(directories) > MIN_PATCH_DIRECTORIES
         used = {package for package, _ in users.patch_labels(module)}
         assert sorted(directories - used) == [], (
             "patches/ directories no MODULE.bazel label applies"
         )
         assert sorted(used - directories) == [], (
-            "labels into patches/ directories the root BUILD.bazel does not list"
+            "labels into patches/ directories without a BUILD.bazel"
         )
 
     def test_consumer_patches_do_not_depend_on_rules_dx(self) -> None:

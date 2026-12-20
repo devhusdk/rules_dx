@@ -396,8 +396,13 @@ fn an_id_collision_fails_validation() {
     let mut objects = base();
     objects.push(obj("constant", "Geo::Circle", "Circle", "Geo"));
     let error = convert(&document(&objects).to_string(), "geo").unwrap_err();
-    assert!(matches!(error, RubyExtractError::InvalidIr(_)), "{error}");
-    assert!(error.to_string().contains("DuplicateSymbolId"), "{error}");
+    assert!(
+        matches!(
+            error,
+            RubyExtractError::InvalidIr(documentation_ir::Error::DuplicateSymbolId { .. })
+        ),
+        "{error}"
+    );
 }
 
 #[test]

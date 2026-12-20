@@ -78,7 +78,7 @@ impl fmt::Display for AvroExtractError {
                 f,
                 "the schemas declare no named Avro type of package '{package}'"
             ),
-            Self::InvalidIr(error) => write!(f, "invalid IR: {error:?}"),
+            Self::InvalidIr(error) => write!(f, "invalid IR: {error}"),
             Self::Write(error) => error.fmt(f),
         }
     }

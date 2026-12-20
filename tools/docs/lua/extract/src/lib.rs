@@ -58,7 +58,7 @@ impl fmt::Display for LuaExtractError {
                 f,
                 "LDoc JSON lists no public Lua API of package '{package}'"
             ),
-            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error:?}"),
+            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error}"),
             Self::Write(ref error) => error.fmt(f),
         }
     }

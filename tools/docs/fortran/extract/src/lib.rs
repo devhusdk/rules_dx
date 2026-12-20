@@ -63,7 +63,7 @@ impl fmt::Display for FortranExtractError {
                 f,
                 "FORD JSON lists no public Fortran API of package '{package}'"
             ),
-            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error:?}"),
+            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error}"),
             Self::Write(ref error) => error.fmt(f),
         }
     }

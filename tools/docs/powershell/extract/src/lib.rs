@@ -86,7 +86,7 @@ impl fmt::Display for PowershellExtractError {
                     "{rel}:{line}: function '{name}' {reason} '{first}' at {first_rel}:{first_line}"
                 )
             }
-            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error:?}"),
+            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error}"),
             Self::Write(ref error) => error.fmt(f),
         }
     }

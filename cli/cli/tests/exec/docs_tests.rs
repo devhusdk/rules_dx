@@ -6,7 +6,7 @@ use dx_exec_docs::{CODE_SERVE_FAILED, PreviewServer, RunningPreview, execute_doc
 use dx_plan::args;
 use dx_plan::plan::BAZEL_SETTINGS;
 use dx_plan::resolve::QueryResult;
-use dx_testing::cli::strings;
+use dx_testing::cli::{plan_summaries, stderr_diagnostics, strings};
 use std::fs;
 use std::io;
 use std::io::Error;
@@ -142,10 +142,14 @@ fn docs_without_a_site_aggregates_every_shard_in_scope() {
     harness.raw_bep = Some(shards_bep(&harness, false));
     let (code, out, err) = harness.run(&["docs", "--output=text"]);
     assert_eq!(code, 1i32, "{out}{err}");
-    assert!(err.contains("docs_index_failed"), "{err}");
     let err_3 = dx_path::posix_str(&err);
-    assert!(
-        err_3.contains("site_aggregate: shard '") && err_3.contains("/a/a.shard"),
+    let message = format!(
+        "site_aggregate: shard '{}' is not a valid DocIr shard: failed to decode Protobuf message: invalid wire type value: 6",
+        dx_path::posix(&harness.workspace.join("bazel-bin/a/a.shard"))
+    );
+    assert_eq!(
+        stderr_diagnostics(&err_3),
+        [("docs_index_failed", message.as_str())],
         "{err_3}"
     );
 }
@@ -193,8 +197,9 @@ fn docs_argv(harness: &Harness, words: &[&str]) -> Vec<String> {
             "{group}: {argv:?}"
         );
     }
-    assert!(
-        !argv.iter().any(|arg| arg.contains("user_site")),
+    assert_eq!(
+        argv.last().map(String::as_str),
+        Some("@rules_dx//tools/docs/site/mdbook:scope_tools"),
         "{argv:?}"
     );
     argv
@@ -211,14 +216,36 @@ fn docs_explicit_scopes_and_process_failures_keep_exit_contract() {
         let harness = Harness::new("docs-scope");
         let (code, out, err) = harness.run(&["docs", "//docs:page", output]);
         assert_eq!(code, 0i32, "{out}{err}");
-        assert!(out.contains("//docs:page"), "{out}");
-        for signalled in [false, true] {
+        if json {
+            let events = json_events(&out);
+            let scopes: Vec<&serde_json::Value> = events_of_kind(&events, "operation")
+                .iter()
+                .map(|operation| &operation["scope"])
+                .collect();
+            assert_eq!(scopes, [&serde_json::json!(["//docs:page"]); 2], "{out}");
+        } else {
+            assert_eq!(
+                plan_summaries(&out),
+                [("docs build", "//docs:page (mdBook render)")],
+                "{out}"
+            );
+        }
+        for (signalled, diagnostic) in [
+            (
+                false,
+                (
+                    "launch_failed",
+                    "failed to launch Bazel: fake launch failure",
+                ),
+            ),
+            (true, ("bazel_signalled", "Bazel terminated by signal")),
+        ] {
             let mut failing = Harness::new("docs-process-failure");
             failing.signalled = signalled;
             failing.io_error = !signalled;
             let (code_4, out_4, err_2) = failing.run(&["docs", output]);
             assert_eq!(code_4, 1i32, "{out_4}{err_2}");
-            assert!(err_2.contains(if signalled { "signal" } else { "launch" }));
+            assert_eq!(stderr_diagnostics(&err_2), [diagnostic], "{err_2}");
         }
     }
     let harness = Harness::new("docs-missing-scope");
@@ -233,8 +260,9 @@ fn docs_builds_and_renders() {
     let harness = Harness::new("docs-build");
     let (code, out, _) = harness.run(&["docs", "--output=text"]);
     assert_eq!(code, 0i32, "{out}");
-    assert!(
-        out.contains("Running docs build for //... (mdBook render)"),
+    assert_eq!(
+        plan_summaries(&out),
+        [("docs build", "//... (mdBook render)")],
         "{out}"
     );
 }
@@ -291,7 +319,11 @@ fn docs_scope_without_docs_targets_exits_zero() {
     harness.raw_bep = Some(Vec::new());
     let (code, out, err) = harness.run(&["docs", "b", "--output=text"]);
     assert_eq!(code, 0i32, "{out}{err}");
-    assert!(out.contains("Running docs build for //b/..."), "{out}");
+    assert_eq!(
+        plan_summaries(&out),
+        [("docs build", "//b/... (mdBook render)")],
+        "{out}"
+    );
 }
 
 #[test]
@@ -319,19 +351,26 @@ fn docs_conflicting_and_startup_options_are_pre_exec() {
 
 #[test]
 fn docs_port_requires_serve() {
-    let err =
-        args::parse(&strings(&["docs", "--port=8080"])).expect_err("port without serve must fail");
-    assert!(err.to_string().contains("--port"), "{err}");
-    for words in [vec!["docs", "--host=example.test"], vec!["docs", "--open"]] {
-        let rejected = args::parse(&strings(&words)).expect_err("docs option without serve");
-        assert!(
-            matches!(rejected, args::ArgsError::UnsupportedOption { .. }),
-            "{words:?}: {rejected:?}"
+    for (word, option) in [
+        ("--port=8080", "--port without --serve"),
+        ("--host=example.test", "--host without --serve"),
+        ("--open", "--open without --serve"),
+    ] {
+        let rejected =
+            args::parse(&strings(&["docs", word])).expect_err("docs option without serve");
+        assert_eq!(
+            rejected.to_string(),
+            format!("option \"{option}\" is not supported by dx docs: run dx docs --help"),
+            "{word}"
         );
     }
     let zero = args::parse(&strings(&["docs", "--port=0", "--serve"])).expect_err("port zero");
     assert!(
-        matches!(&zero, args::ArgsError::Usage { text } if text.contains("invalid value '0' for '--port <PORT>'")),
+        matches!(
+            &zero,
+            args::ArgsError::Usage { text }
+                if text.lines().next() == Some("error: invalid value '0' for '--port <PORT>': 0 is not in 1..=65535")
+        ),
         "{zero:?}"
     );
 }
@@ -340,7 +379,13 @@ fn docs_port_requires_serve() {
 fn docs_rejects_apply() {
     let err =
         args::parse(&strings(&["docs", "--serve", "--apply"])).expect_err("docs takes no --apply");
-    assert!(err.to_string().contains("--apply"), "{err}");
+    assert!(
+        matches!(
+            &err,
+            args::ArgsError::UnsupportedOption { command: "docs", option } if option == "--apply"
+        ),
+        "{err:?}"
+    );
 }
 
 #[test]
@@ -349,10 +394,21 @@ fn docs_json_streams_started_operation_finished() {
     let (code, out, _) = harness.run(&["docs", "--output=json"]);
     assert_eq!(code, 0i32, "{out}");
     let events = json_events(&out);
-    let kinds = event_kinds(&events);
-    assert_eq!(kinds[0], "command_started", "{out}");
-    assert!(kinds.contains(&"operation"), "{kinds:?}");
-    assert_eq!(kinds[kinds.len() - 1], "command_finished", "{out}");
+    assert_eq!(
+        event_kinds(&events),
+        [
+            "command_started",
+            "operation",
+            "operation",
+            "command_finished"
+        ],
+        "{out}"
+    );
+    let phases: Vec<&serde_json::Value> = events_of_kind(&events, "operation")
+        .iter()
+        .map(|operation| &operation["phase"])
+        .collect();
+    assert_eq!(phases, ["summary", "render"], "{out}");
 }
 
 #[test]
@@ -362,16 +418,16 @@ fn docs_json_pre_exec_errors_have_no_command_started() {
     let (code, out, err) = harness.run(argv);
     assert_eq!(code, 2i32, "{argv:?}: {out}{err}");
     let events = json_events(&out);
-    let kinds = event_kinds(&events);
-    assert!(!kinds.contains(&"command_started"), "{argv:?}: {kinds:?}");
-    assert!(!kinds.contains(&"operation"), "{argv:?}: {kinds:?}");
-    assert_eq!(kinds.first(), Some(&"error"), "{argv:?}: {out}");
+    assert_eq!(
+        event_kinds(&events),
+        ["error", "command_finished"],
+        "{argv:?}: {out}"
+    );
     assert_eq!(
         events[0]["code"],
         serde_json::json!("invalid_arguments"),
         "{argv:?}: {out}"
     );
-    assert_eq!(kinds.last(), Some(&"command_finished"), "{argv:?}: {out}");
     assert_eq!(
         events[events.len() - 1]["exit_code"],
         serde_json::json!(2i32),
@@ -390,7 +446,7 @@ fn docs_scope_resolution_failures_use_resolve_codes() {
         serde_json::json!("invalid_scope"),
         "{out}"
     );
-    assert!(!event_kinds(&events).contains(&"command_started"), "{out}");
+    assert_eq!(event_kinds(&events), ["error", "command_finished"], "{out}");
 
     let harness_3 = Harness::new("docs-resolve-launch");
     fs::create_dir_all(harness_3.workspace.join("docs")).expect("docs dir");
@@ -404,8 +460,9 @@ fn docs_scope_resolution_failures_use_resolve_codes() {
         serde_json::json!("query_launch_failed"),
         "{out_3}"
     );
-    assert!(
-        !event_kinds(&events_3).contains(&"command_started"),
+    assert_eq!(
+        event_kinds(&events_3),
+        ["error", "command_finished"],
         "{out_3}"
     );
 
@@ -478,7 +535,7 @@ fn docs_full_disk_is_disk_full_not_bazel_failed() {
     assert_eq!(errors[0]["code"], serde_json::json!("disk_full"), "{out}");
     assert_eq!(errors[0]["cause"], serde_json::json!("host"), "{out}");
     assert_eq!(errors[0]["status"], serde_json::json!(36i32), "{out}");
-    assert!(!event_codes(&events).contains(&"bazel_failed"), "{out}");
+    assert_eq!(event_codes(&events), ["disk_low", "disk_full"], "{out}");
     let finished = event(&events, "command_finished");
     assert_eq!(finished["exit_code"], serde_json::json!(36i32), "{out}");
 }
@@ -495,7 +552,10 @@ fn docs_bazel_failure_names_unit_and_pin() {
     assert_eq!(error["cause"], serde_json::json!("bazel"), "{out}");
     assert_eq!(error["status"], serde_json::json!(3i32), "{out}");
     assert_eq!(error["phase"], serde_json::json!("execute"), "{out}");
-    assert!(out.contains("//..."), "{out}");
+    assert_eq!(
+        error["message"], "Bazel docs build failed with exit 3 for //... (see stderr diagnostics)",
+        "{out}"
+    );
 }
 
 #[test]
@@ -505,8 +565,15 @@ fn docs_serve_needs_exactly_one_site_tree() {
         harness.raw_bep = Some(site_bep(&harness, rels));
         let (code, _, err) = harness.run(&["docs", "--serve", "--output=text"]);
         assert_eq!(code, 1i32, "{err}");
-        assert!(err.contains("serve_failed"), "{err}");
-        assert!(err.contains("exactly one"), "{err}");
+        let message = format!(
+            "//... built {} docs sites; serve needs exactly one (pass a single site target)",
+            rels.len()
+        );
+        assert_eq!(
+            stderr_diagnostics(&err),
+            [("serve_failed", message.as_str())],
+            "{err}"
+        );
     }
 }
 
@@ -516,8 +583,16 @@ fn docs_serve_needs_a_rendered_entry_page() {
     harness.raw_bep = Some(site_bep(&harness, &["bazel-bin/a/site"]));
     let (code, _, err) = harness.run(&["docs", "--serve", "--output=text"]);
     assert_eq!(code, 1i32, "{err}");
-    assert!(err.contains("serve_failed"), "{err}");
-    assert!(err.contains("index.html"), "{err}");
+    let err_3 = dx_path::posix_str(&err);
+    let message = format!(
+        "the built site for //... has no index.html entry page at {}",
+        dx_path::posix(&harness.workspace.join("bazel-bin/a/site"))
+    );
+    assert_eq!(
+        stderr_diagnostics(&err_3),
+        [("serve_failed", message.as_str())],
+        "{err_3}"
+    );
 }
 
 fn serve(harness: &Harness, preview: &FakePreview, words: &[&str]) -> Served {
@@ -544,17 +619,26 @@ fn docs_serve_previews_after_build() {
     let preview = FakePreview::default();
     let run = serve(&harness, &preview, &["docs", "--serve", "--port=8080"]);
     assert_eq!(run.code, 0i32, "{}{}", run.out, run.err);
-    assert!(
-        run.out.contains("Serving docs at http://127.0.0.1:8080/"),
-        "{}",
-        run.out
-    );
     let bound = preview.bound.borrow();
     assert_eq!(bound.len(), 1, "{bound:?}");
     assert_eq!((bound[0].0.as_str(), bound[0].1), ("127.0.0.1", 8080));
-    assert!(
-        bound[0].2.ends_with("bazel-bin/a/site"),
-        "the preview must serve the tree the site manifest names: {bound:?}"
+    assert_eq!(
+        bound[0].2,
+        harness.workspace.join("bazel-bin/a/site"),
+        "the preview must serve the tree the site manifest names"
+    );
+    assert_eq!(
+        run.out.lines().collect::<Vec<_>>(),
+        [
+            "Running docs build for //... (mdBook render)",
+            format!(
+                "Serving docs at http://127.0.0.1:8080/ ({})",
+                bound[0].2.display()
+            )
+            .as_str(),
+        ],
+        "{}",
+        run.out
     );
     assert_eq!(run.argvs.len(), 1, "only bazel runs: {:?}", run.argvs);
 }
@@ -576,19 +660,22 @@ fn docs_serve_binds_host_and_opens_browser() {
         ],
     );
     assert_eq!(run.code, 0i32, "{}{}", run.out, run.err);
-    assert!(
-        run.out
-            .contains("Serving docs at http://example.test:8080/"),
-        "{}",
-        run.out
-    );
-    assert!(
-        run.out.contains("Opening http://example.test:8080/"),
-        "{}",
-        run.out
-    );
     let bound = preview.bound.borrow();
     assert_eq!((bound[0].0.as_str(), bound[0].1), ("example.test", 8080));
+    assert_eq!(
+        run.out.lines().collect::<Vec<_>>(),
+        [
+            "Running docs build for //... (mdBook render)",
+            format!(
+                "Serving docs at http://example.test:8080/ ({})",
+                bound[0].2.display()
+            )
+            .as_str(),
+            "Opening http://example.test:8080/",
+        ],
+        "{}",
+        run.out
+    );
     assert_eq!(run.argvs.len(), 2, "{:?}", run.argvs);
     let build = &run.argvs[0];
     for setting in BAZEL_SETTINGS {
@@ -619,14 +706,27 @@ fn docs_serve_bind_failure_is_serve_failed() {
         &["docs", "--serve", "--port=8080", "--open", "--output=json"],
     );
     assert_eq!(run.code, 1i32, "bind failure is operational");
-    assert!(run.err.contains("serve_failed"), "{}", run.err);
-    assert!(run.err.contains("port in use"), "{}", run.err);
-    assert!(
-        event_codes(&json_events(&run.out)).contains(&CODE_SERVE_FAILED),
+    let message = "failed to bind docs preview at http://127.0.0.1:8080/: address in use (port in use? retry another --port)";
+    assert_eq!(
+        stderr_diagnostics(&run.err),
+        [(CODE_SERVE_FAILED, message)],
+        "{}",
+        run.err
+    );
+    let events = json_events(&run.out);
+    assert_eq!(
+        event_kinds(&events),
+        [
+            "command_started",
+            "operation",
+            "operation",
+            "error",
+            "command_finished"
+        ],
         "{}",
         run.out
     );
-    assert!(!run.out.contains("Serving"), "{}", run.out);
+    assert_eq!(event(&events, "error")["message"], message, "{}", run.out);
     assert_eq!(run.argvs.len(), 1, "no browser opens: {:?}", run.argvs);
 }
 
@@ -664,5 +764,5 @@ fn docs_serve_previews_the_built_site_tree() {
     );
     assert_eq!(run.code, 0i32, "{}{}", run.out, run.err);
     let bound = preview.bound.borrow();
-    assert!(bound[0].2.ends_with("bazel-bin/other/site"), "{bound:?}");
+    assert_eq!(bound[0].2, harness.workspace.join("bazel-bin/other/site"));
 }

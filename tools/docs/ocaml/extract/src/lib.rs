@@ -72,7 +72,7 @@ impl fmt::Display for OcamlExtractError {
                 f,
                 "odoc output lists no public OCaml API of package '{package}'"
             ),
-            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error:?}"),
+            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error}"),
             Self::Write(ref error) => error.fmt(f),
         }
     }

@@ -58,7 +58,7 @@ impl fmt::Display for PythonExtractError {
                 f,
                 "griffe JSON describes package '{found}', expected '{package}'"
             ),
-            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error:?}"),
+            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error}"),
             Self::InvalidPackage { ref package } => write!(f, "invalid package '{package}'"),
             Self::Io(ref error) => error.fmt(f),
             Self::Malformed(ref error) => write!(f, "griffe JSON is malformed: {error}"),

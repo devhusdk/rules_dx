@@ -9,16 +9,18 @@ use crate::{
 };
 
 use crate::prune::Failure;
+use crate::prune::apply::Claims;
 use crate::prune::planning::{GenerationView, PruneInputs, PrunePlan, plan_prune};
 use crate::prune::records::{SetupRecordView, validate_record};
 use dx_atomic_fs::lease::GenerationUse;
 use dx_path::host::Os;
 use dx_path::state;
 
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Default)]
 pub struct CollectedInventory {
     pub active_generation_hexes: Vec<String>,
     pub active_setup_hexes: Vec<String>,
+    pub claims: Claims,
     pub current_hex: Option<String>,
     pub generations: Vec<GenerationView>,
     pub observation_unknown: bool,

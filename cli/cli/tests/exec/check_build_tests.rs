@@ -1,7 +1,7 @@
 use super::test_support::*;
 use core::cell::RefCell;
 use dx_exec_core::common::{PhaseKind, PhaseRun};
-use dx_exec_quality::check_build::SharedChecks;
+use dx_exec_quality::check_build::UmbrellaChecks;
 use dx_exec_quality::execute_quality_phase;
 use dx_plan::args;
 use dx_plan::args::{Command, Invocation};
@@ -40,7 +40,7 @@ fn both_ways(setup: impl Fn() -> (Harness, Events), words: &[&str]) -> BothWays 
         let (harness, events) = setup();
         let inv = umbrella_invocation(&harness, words);
         let request = inv.umbrella_request().expect("umbrella request");
-        let mut shared = shares.then(|| SharedChecks::new(&request));
+        let mut shared = shares.then(|| UmbrellaChecks::new(&request));
         let runner = AspectRunner {
             inner: harness.runner(),
             events,

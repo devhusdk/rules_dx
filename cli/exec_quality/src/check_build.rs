@@ -28,9 +28,39 @@ use std::rc::Rc;
 pub struct SharedChecks {
     build: Option<SharedBuild>,
     memo: ScopeMemo,
-    notified: bool,
     pending: Vec<QualityRequest>,
     timing: Option<BuildTiming>,
+}
+
+#[derive(Debug)]
+pub struct UmbrellaChecks {
+    notified: bool,
+    shared: Option<SharedChecks>,
+}
+
+impl UmbrellaChecks {
+    #[inline]
+    #[must_use]
+    pub fn new(request: &UmbrellaRequest) -> Self {
+        Self {
+            notified: false,
+            shared: (!request.applies()).then(|| SharedChecks::new(request)),
+        }
+    }
+
+    #[inline]
+    pub fn replan(&mut self, request: &UmbrellaRequest) {
+        self.shared = (!request.applies()).then(|| SharedChecks::new(request));
+    }
+
+    #[inline]
+    pub fn take_timing(&mut self) -> Option<BuildTiming> {
+        self.shared.as_mut().and_then(SharedChecks::take_timing)
+    }
+
+    pub(crate) const fn split(&mut self) -> (Option<&mut SharedChecks>, &mut bool) {
+        (self.shared.as_mut(), &mut self.notified)
+    }
 }
 
 const TOP_MNEMONICS: usize = 5;
@@ -159,17 +189,11 @@ impl SharedChecks {
         }
     }
 
-    pub(crate) const fn mark_notified(&mut self) {
-        self.notified = true;
-    }
-
     pub(crate) const fn memo_mut(&mut self) -> &mut ScopeMemo {
         &mut self.memo
     }
 
-    #[inline]
-    #[must_use]
-    pub fn new(request: &UmbrellaRequest) -> Self {
+    fn new(request: &UmbrellaRequest) -> Self {
         let pending: Vec<QualityRequest> = QUALITY_COMMANDS
             .into_iter()
             .filter_map(|phase| request.phase_quality_request(phase, Vec::new()).ok())
@@ -183,19 +207,13 @@ impl SharedChecks {
                     .collect(),
                 ..ScopeMemo::default()
             },
-            notified: false,
             pending,
             timing: None,
         }
     }
 
-    #[inline]
-    pub const fn take_timing(&mut self) -> Option<BuildTiming> {
+    const fn take_timing(&mut self) -> Option<BuildTiming> {
         self.timing.take()
-    }
-
-    pub(crate) const fn notified(&self) -> bool {
-        self.notified
     }
 
     pub(crate) fn read(

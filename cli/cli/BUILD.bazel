@@ -550,6 +550,7 @@ rust_test(
         "//tools/testing:dx_testing",
         "@dx_crates//serde-sarif",
         "@dx_crates//serde_json",
+        "@dx_crates//toml",
     ],
 )
 

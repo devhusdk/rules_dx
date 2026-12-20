@@ -1,5 +1,8 @@
-use super::{QueryBazel, no_dependency_sets, parse_locked_for_configured, uncovered_message};
+use super::{
+    AuditError, QueryBazel, no_dependency_sets, parse_locked_for_configured, uncovered_message,
+};
 use core::cell::RefCell;
+use dx_adopt::dependency_sets;
 use dx_adopt::dependency_sets::{Ecosystem, ResolvedSet};
 use dx_plan::plan;
 use dx_plan::resolve::{QueryResult, QueryRunner};
@@ -25,7 +28,7 @@ impl QueryRunner for Recorder {
     }
 }
 
-fn unreadable_lock_error(ecosystem: Ecosystem, lock: &str) -> String {
+fn unreadable_lock_error(ecosystem: Ecosystem, lock: &str) -> Option<AuditError> {
     let set = ResolvedSet {
         dir: String::new(),
         ecosystem,
@@ -35,48 +38,56 @@ fn unreadable_lock_error(ecosystem: Ecosystem, lock: &str) -> String {
         repository: None,
     };
     let locks = vec![(lock.to_owned(), "{}".to_owned())];
-    parse_locked_for_configured(&set, &locks)
-        .err()
-        .map(|error| error.to_string())
-        .unwrap_or_default()
+    parse_locked_for_configured(&set, &locks).err()
 }
 
 #[test]
-fn uncovered_message_names_the_set_and_ecosystem() {
-    let uv = uncovered_message("tools", "uv");
-    assert!(uv.contains("tools") && uv.contains("(uv)"), "{uv}");
-    assert!(!uv.contains("PowerShell"), "{uv}");
-    let shell = uncovered_message("powershell", "powershell");
-    assert!(
-        shell.contains("failed to assess powershell")
-            && shell.contains("PowerShell Gallery")
-            && shell.contains("[[uncovered]]"),
-        "{shell}"
-    );
-}
-
-#[test]
-fn uncovered_message_names_luarocks() {
-    let rocks = uncovered_message("rocks", "luarocks");
-    assert!(
-        rocks.contains("failed to assess rocks")
-            && rocks.contains("LuaRocks")
-            && rocks.contains("[[uncovered]]"),
-        "{rocks}"
-    );
+fn uncovered_message_names_the_set_and_its_backend() {
+    let cases = [
+        (
+            "tools",
+            "uv",
+            "failed to assess tools: no advisory backend for set tools (uv); accept it with an [[uncovered]] entry in security.toml",
+        ),
+        (
+            "powershell",
+            "powershell",
+            "failed to assess powershell: no advisory backend for PowerShell Gallery modules; NuGet.org advisories do not apply; accept it with an [[uncovered]] entry in security.toml",
+        ),
+        (
+            "rocks",
+            "luarocks",
+            "failed to assess rocks: no advisory backend for LuaRocks rocks; OSV defines no LuaRocks ecosystem (https://ossf.github.io/osv-schema/); accept it with an [[uncovered]] entry in security.toml",
+        ),
+    ];
+    for (label, ecosystem, expected) in cases {
+        assert_eq!(uncovered_message(label, ecosystem), expected, "{ecosystem}");
+    }
 }
 
 #[test]
 fn set_without_a_readable_lock_fails() {
-    let cargo = unreadable_lock_error(Ecosystem::Cargo, "deps.lock");
-    assert!(
-        cargo.contains("deps") && cargo.contains("Cargo.lock"),
-        "{cargo}"
-    );
-    let nuget = unreadable_lock_error(Ecosystem::Nuget, "other.lock");
-    assert!(nuget.contains("paket.lock"), "{nuget}");
-    let maven = unreadable_lock_error(Ecosystem::Maven, "pins.txt");
-    assert!(maven.contains(".json"), "{maven}");
+    let cases = [
+        (
+            Ecosystem::Cargo,
+            "deps.lock",
+            dependency_sets::cargo_lock().expect("cargo lock name"),
+        ),
+        (
+            Ecosystem::Nuget,
+            "other.lock",
+            dependency_sets::paket_lock().expect("paket lock name"),
+        ),
+        (Ecosystem::Maven, "pins.txt", "a maven .json lock"),
+    ];
+    for (ecosystem, lock, want) in cases {
+        match unreadable_lock_error(ecosystem, lock) {
+            Some(AuditError::LockUnsupported { set, expected }) => {
+                assert_eq!((set.as_str(), expected), ("deps", want), "{lock}");
+            }
+            other => panic!("{lock}: {other:?}"),
+        }
+    }
 }
 
 fn locked_names(ecosystem: Ecosystem, lock: &str, text: &str) -> Vec<(String, String)> {

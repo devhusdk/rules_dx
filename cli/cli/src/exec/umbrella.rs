@@ -15,7 +15,7 @@ use dx_exec_core::common::{
     CODE_COMMITS_UNAVAILABLE, CODE_PATCH_UPSTREAM_RELEASED, CODE_UMBRELLA_PHASE_FINDINGS,
     CODE_UMBRELLA_PHASE_SKIPPED, CODE_VERIFICATION_FAILED, Env, LatchedOut, PhaseEffects,
     PhaseKind, PhaseRun, check_stdout_write, emit_built, emit_event, kept_child, pre_exec,
-    print_phase, report_failed, write_report_file,
+    print_phase, report_write_failed, write_report_file,
 };
 use dx_exec_core::failure::CODE_INVALID_SCOPE;
 use dx_exec_quality::check_build::UmbrellaChecks;
@@ -1542,12 +1542,9 @@ fn write_phase_reports(
         {
             if let Err(error) = write_report_file(base.workspace, &report.destination, &document) {
                 run.reports_ok = false;
-                if let Err(exit) = report_failed(
-                    out,
-                    err,
-                    request.common.output,
-                    &format!("failed to write {} report to {error}", report.format),
-                ) {
+                if let Err(exit) =
+                    report_write_failed(out, err, request.common.output, &report.format, &error)
+                {
                     run.stdout_exit = Some(exit);
                     break;
                 }

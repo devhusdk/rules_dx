@@ -44,10 +44,14 @@ pub enum ReportError {
     JunitRender { detail: String },
     #[error("missing source snapshot for ranged finding in {path:?}")]
     MissingSnapshot { path: String },
+    #[error("{path} is not UTF-8 (invalid byte at offset {offset})")]
+    NonUtf8Snapshot { path: String, offset: usize },
     #[error("more than one standard report targets stdout")]
     MultipleStdoutReports,
     #[error("a byte range without a path cannot be located")]
     RangeWithoutPath,
+    #[error("{path} changed after the tools read it")]
+    StaleSnapshot { path: String },
     #[error(
         "a stdout report conflicts with --output {mode}: use --output text or a file destination"
     )]
@@ -56,6 +60,8 @@ pub enum ReportError {
     UnexpectedOutputConflict { detail: String },
     #[error("finding references unknown tool {tool:?}")]
     UnknownTool { tool: String },
+    #[error("cannot read {path}: {reason}")]
+    UnreadableSnapshot { path: String, reason: String },
     #[error(
         "{msg}",
         msg = unsupported_format_message(command, format, supported)

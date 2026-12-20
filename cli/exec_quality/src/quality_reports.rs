@@ -8,9 +8,10 @@ use dx_output::{DiagnosticEvent, OutputMode, Snapshot, report_event};
 
 use crate::results::Collected;
 use dx_exec_core::common::{
-    SourceRead, apply_to_bytes, check_stdout_write, emit_built, report_failed,
+    SourceRead, apply_to_bytes, check_stdout_write, emit_built, report_failed, report_write_failed,
     write_report_document,
 };
+use dx_exec_core::guidance::sarif_render_next;
 use dx_plan::reports::{PlannedReport, ReportError, render_sarif_with_failures};
 
 pub(crate) struct StandardReports<'input> {
@@ -44,9 +45,13 @@ fn snapshot_bytes(
     };
     let expected = digests.get(path).ok_or_else(|| missing(path))?;
     let mut candidates: Vec<Vec<u8>> = Vec::new();
-    if let Ok(bytes) = fs::read(workspace.join(path)) {
-        candidates.push(bytes);
-    }
+    let read_error = match fs::read(workspace.join(path)) {
+        Ok(bytes) => {
+            candidates.push(bytes);
+            None
+        }
+        Err(error) => Some(error),
+    };
     if let Some(SourceRead::Bytes(original)) = sources.get(path) {
         candidates.push(original.clone());
         if snapshot == Snapshot::Terminal
@@ -56,10 +61,20 @@ fn snapshot_bytes(
             candidates.push(bytes);
         }
     }
+    if candidates.is_empty()
+        && let Some(error) = read_error
+    {
+        return Err(ReportError::UnreadableSnapshot {
+            path: path.to_owned(),
+            reason: error.to_string(),
+        });
+    }
     candidates
         .into_iter()
         .find(|bytes| digest(bytes) == *expected)
-        .ok_or_else(|| missing(path))
+        .ok_or_else(|| ReportError::StaleSnapshot {
+            path: path.to_owned(),
+        })
 }
 
 fn load_snapshots(
@@ -78,9 +93,9 @@ fn load_snapshots(
     for (snapshot, path) in needed {
         let text =
             snapshot_bytes(workspace, collected, sources, snapshot, path).and_then(|bytes| {
-                String::from_utf8(bytes).map_err(|error| {
-                    tracing::info!(%error, path, "snapshot is not UTF-8");
-                    missing(path)
+                String::from_utf8(bytes).map_err(|error| ReportError::NonUtf8Snapshot {
+                    path: path.to_owned(),
+                    offset: error.utf8_error().valid_up_to(),
                 })
             });
         match text {
@@ -182,12 +197,7 @@ pub(crate) fn write_standard_reports(
                     write_report_document(out, workspace, &report.destination, &document)
                 {
                     reports_ok = false;
-                    report_failed(
-                        out,
-                        err,
-                        *output,
-                        &format!("failed to write {} report to {error}", report.format.name()),
-                    )?;
+                    report_write_failed(out, err, *output, report.format.name(), &error)?;
                     continue;
                 }
                 if *output == OutputMode::Json {
@@ -224,6 +234,7 @@ pub(crate) fn write_standard_reports(
                     err,
                     *output,
                     &format!("failed to render SARIF report: {error}"),
+                    sarif_render_next(&error),
                 )?;
             }
         }
@@ -319,7 +330,12 @@ mod tests {
         fs::write(workspace.path().join("a.py"), "other\n").expect("write");
         let status = [finding(Snapshot::Terminal, 0)];
         let (_, result) = load_snapshots(workspace.path(), &collected(), &BTreeMap::new(), &status);
-        assert!(matches!(result, Err(ReportError::MissingSnapshot { .. })));
+        assert_eq!(
+            result,
+            Err(ReportError::StaleSnapshot {
+                path: "a.py".to_owned()
+            })
+        );
     }
 
     #[test]
@@ -330,6 +346,11 @@ mod tests {
         collected.original_digests.clear();
         let status = [finding(Snapshot::Initial, 9)];
         let (_, result) = load_snapshots(workspace.path(), &collected, &sources(), &status);
-        assert!(matches!(result, Err(ReportError::MissingSnapshot { .. })));
+        assert_eq!(
+            result,
+            Err(ReportError::MissingSnapshot {
+                path: "a.py".to_owned()
+            })
+        );
     }
 }

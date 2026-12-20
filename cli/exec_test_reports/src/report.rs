@@ -3,7 +3,7 @@ use super::{
     CODE_COVERAGE_SOURCES_INCOMPLETE, CellAccount, Destination, Invocation, JunitCase, NoticeEvent,
     OutputMode, Path, QueryRunner, Sources, StandardFormat, Streamed, TestCounts, TestEvents,
     TestOutcome, WorkflowVerb, Write, collect_test_events, emit_built, filtered_notice, is_failed,
-    notice_event, output_locations, render_junit, report_event, report_failed_with_next,
+    notice_event, output_locations, render_junit, report_event, report_failed, report_write_failed,
     test_outcome_event, write_report_document,
 };
 use core::fmt::Write as _;
@@ -28,8 +28,8 @@ pub(super) struct ReportSink<'a> {
 }
 
 impl ReportSink<'_> {
-    pub(super) fn failed(&mut self, detail: &str, next: Option<&str>) -> Result<(), i32> {
-        report_failed_with_next(self.out, self.err, self.output, detail, next)
+    pub(super) fn failed(&mut self, detail: &str, next: &str) -> Result<(), i32> {
+        report_failed(self.out, self.err, self.output, detail, next)
     }
 
     pub(super) fn write(
@@ -40,7 +40,7 @@ impl ReportSink<'_> {
         complete: bool,
     ) -> Result<bool, i32> {
         if let Err(error) = write_report_document(self.out, self.workspace, destination, document) {
-            self.failed(&format!("failed to write {name} report to {error}"), None)?;
+            report_write_failed(self.out, self.err, self.output, name, &error)?;
             return Ok(false);
         }
         if self.output == OutputMode::Json {

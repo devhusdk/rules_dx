@@ -5,10 +5,12 @@ use alloc::collections::BTreeMap;
 use dx_audit::outcome::AuditReport;
 use dx_audit::outcome::FamilyStatus;
 use dx_error::DxError;
+use dx_exec_core::common;
 use dx_exec_core::common::CODE_AUDIT_ACCEPTED;
 use dx_exec_core::common::CODE_AUDIT_FAILED;
 use dx_exec_core::common::CODE_INVALID_ARGUMENTS;
 use dx_exec_core::common::CODE_INVALID_RESULT;
+use dx_exec_core::common::ReportWriteError;
 use dx_exec_core::common::audit_clean_code;
 use dx_exec_core::common::check_stdout_write;
 use dx_exec_core::common::emit_built;
@@ -19,6 +21,8 @@ use dx_exec_core::common::report_dx_error;
 use dx_exec_core::common::report_failed;
 use dx_exec_core::common::text_finding;
 use dx_exec_core::common::write_report_document;
+use dx_exec_core::guidance::REPORT_BUG_NEXT;
+use dx_exec_core::guidance::sarif_render_next;
 use dx_output::DiagnosticEvent;
 use dx_output::FindingRecord;
 use dx_output::FinishedCounts;
@@ -178,13 +182,25 @@ fn announce_report(
     }
 }
 
-fn fail_report(
+fn fail_render(
     out: &mut dyn Write,
     err: &mut dyn Write,
     ctx: &ReportCtx<'_>,
     message: &str,
+    next: &str,
 ) -> Result<bool, i32> {
-    report_failed(out, err, ctx.invocation.output, message)?;
+    report_failed(out, err, ctx.invocation.output, message, next)?;
+    Ok(false)
+}
+
+fn fail_write(
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    ctx: &ReportCtx<'_>,
+    name: &str,
+    error: &ReportWriteError,
+) -> Result<bool, i32> {
+    common::report_write_failed(out, err, ctx.invocation.output, name, error)?;
     Ok(false)
 }
 
@@ -205,21 +221,17 @@ fn write_inventory_report(
     let document = match rendered {
         Ok(document) => document,
         Err(error) => {
-            return fail_report(
+            return fail_render(
                 out,
                 err,
                 ctx,
                 &format!("failed to render {name} report: {error}"),
+                REPORT_BUG_NEXT,
             );
         }
     };
     if let Err(error) = write_report_document(out, ctx.workspace, &planned.destination, &document) {
-        return fail_report(
-            out,
-            err,
-            ctx,
-            &format!("failed to write {name} report to {error}"),
-        );
+        return fail_write(out, err, ctx, name, &error);
     }
     announce_report(out, ctx, planned, name, !ctx.run.any_incomplete)?;
     Ok(true)
@@ -237,21 +249,17 @@ fn write_sarif_report(
         match reports::render_sarif(&tools, &ctx.run.diagnostics, &snapshots, ctx.sarif_complete) {
             Ok(document) => document,
             Err(error) => {
-                return fail_report(
+                return fail_render(
                     out,
                     err,
                     ctx,
                     &format!("failed to render SARIF report: {error}"),
+                    sarif_render_next(&error),
                 );
             }
         };
     if let Err(error) = write_report_document(out, ctx.workspace, &planned.destination, &document) {
-        return fail_report(
-            out,
-            err,
-            ctx,
-            &format!("failed to write sarif report to {error}"),
-        );
+        return fail_write(out, err, ctx, "sarif", &error);
     }
     announce_report(out, ctx, planned, "sarif", ctx.sarif_complete)?;
     Ok(true)

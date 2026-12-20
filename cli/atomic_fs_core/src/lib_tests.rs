@@ -579,3 +579,55 @@ fn copy_errors_name_the_missing_source() {
     }
     scratch.close().expect("cleanup");
 }
+
+#[test]
+#[cfg(unix)]
+fn staging_errors_carry_the_os_error_without_the_staging_path() {
+    if dx_test_scratch::running_as_root() {
+        return;
+    }
+    let scratch = dx_test_scratch::tempdir("dx-atomic-fs-read-only-dir-");
+    let source = scratch.path().join("source.txt");
+    fs::write(&source, "copy me\n").expect("source");
+    let dir = scratch.path().join("locked");
+    fs::create_dir_all(&dir).expect("mkdir");
+    chmod(&dir, 0o500);
+    let target = dir.join("out.txt");
+    let outcomes = [
+        ("write_atomic", write_atomic(&target, b"x")),
+        ("write_scratch", write_scratch(&target, b"x")),
+        ("copy_atomic", copy_atomic(&source, &target)),
+        ("copy_scratch", copy_scratch(&source, &target)),
+        ("StagedFile::create", StagedFile::create(&target).map(drop)),
+        (
+            "write_atomic_all",
+            write_atomic_all(&[(&target, b"x")]).map_err(|(_, error)| error),
+        ),
+    ];
+    chmod(&dir, 0o755);
+    let messages: Vec<(&str, String, Option<i32>)> = outcomes
+        .into_iter()
+        .map(|(name, outcome)| {
+            let error = outcome.expect_err(name);
+            (name, error.to_string(), error.raw_os_error())
+        })
+        .collect();
+    assert_eq!(
+        messages,
+        [
+            "write_atomic",
+            "write_scratch",
+            "copy_atomic",
+            "copy_scratch",
+            "StagedFile::create",
+            "write_atomic_all",
+        ]
+        .map(|name| (
+            name,
+            "Permission denied (os error 13)".to_owned(),
+            Some(13i32)
+        ))
+    );
+    assert_eq!(dir_entries(&dir), Vec::<String>::new());
+    scratch.close().expect("cleanup");
+}

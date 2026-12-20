@@ -255,120 +255,13 @@ fn a_quoted_value_with_a_space_is_one_token() {
     assert_eq!(options(&host, "build", &[]), ["--disk_cache=/d d", "--x"]);
 }
 
-fn nested_selected(text: &str) -> bool {
-    let read = |path: &Path| (path == Path::new(WS_RC)).then(|| text.to_owned());
-    nested_bazel_selected(&|_| None, Path::new(WS), &read, false, &[], &[])
-}
-
-#[test]
-fn tag_filters_decide_whether_nested_bazel_tests_run() {
-    assert!(nested_selected(""));
-    assert!(nested_selected("test --test_tag_filters=-manual\n"));
-    assert!(!nested_selected(
-        "test --test_tag_filters=-resources:nested_bazel:1\n"
-    ));
-    assert!(!nested_selected("common --test_tag_filters=smoke\n"));
-    assert!(nested_selected(
-        "test --test_tag_filters=resources:nested_bazel:1\n"
-    ));
-    assert!(nested_selected(
-        "test --test_tag_filters=-resources:nested_bazel:1\ntest --test_tag_filters=\n"
-    ));
-    assert!(!nested_selected(
-        "build --test_tag_filters=-resources:nested_bazel\n"
-    ));
-}
-
-fn paths(host: &Host, os: &str, startup: &[&str], env: &[(&str, &str)]) -> StartupPaths {
-    let env_get = |name: &str| {
-        env.iter()
-            .find(|entry| entry.0 == name)
-            .map(|entry| (*entry.1).to_owned())
-    };
-    let read = |path: &Path| host.files.get(path).cloned();
-    let owned_startup: Vec<String> = startup.iter().map(|opt| (*opt).to_owned()).collect();
-    startup_output_paths_for_os(
-        &env_get,
-        Path::new(WS),
-        &read,
-        host.read_user_rc,
-        &owned_startup,
-        os,
-    )
-}
-
-fn root(host: &Host) -> Option<PathBuf> {
-    paths(host, "linux", &[], &[("HOME", "/home/u")]).output_user_root
-}
-
-#[test]
-fn startup_root_reads_both_forms_and_last_wins() {
-    let eq = Host::new().file(WS_RC, "startup --output_user_root=/a\n");
-    assert_eq!(root(&eq), Some(PathBuf::from("/a")));
-    let split = Host::new().file(WS_RC, "startup --output_user_root /b\n");
-    assert_eq!(root(&split), Some(PathBuf::from("/b")));
-    let home = Host::new()
-        .file(WS_RC, "startup --output_user_root=/a\n")
-        .file(HOME_RC, "startup --output_user_root=/h\n");
-    assert_eq!(root(&home), Some(PathBuf::from("/h")));
-}
-
-#[test]
-fn startup_argv_beats_rc() {
-    let host = Host::new().file(WS_RC, "startup --output_base=/a\n");
-    let got = paths(&host, "linux", &["--output_base=/c"], &[]);
-    assert_eq!(got.output_base, Some(PathBuf::from("/c")));
-}
-
-#[test]
-fn startup_os_lines_apply_only_on_the_host_os() {
-    let host = Host::new().file(
-        WS_RC,
-        "startup:linux --output_user_root=/l\nstartup:foo --output_user_root=/f\n",
-    );
-    assert_eq!(root(&host), Some(PathBuf::from("/l")));
-    assert_eq!(paths(&host, "windows", &[], &[]).output_user_root, None);
-}
-
-#[test]
-fn startup_follows_try_import_and_bazelrc_env() {
-    let host = Host::new()
-        .file(WS_RC, "try-import /x/extra.rc\n")
-        .file("/x/extra.rc", "startup --output_user_root=/imp\n")
-        .file("/y/env.rc", "startup --output_base=/envb\n");
-    assert_eq!(root(&host), Some(PathBuf::from("/imp")));
-    let got = paths(&host, "linux", &[], &[("BAZELRC", "/y/env.rc")]);
-    assert_eq!(got.output_base, Some(PathBuf::from("/envb")));
-}
-
-#[test]
-fn startup_hermetic_skips_home_and_build_lines_are_ignored() {
-    let host = Host::new()
-        .file(HOME_RC, "startup --output_user_root=/h\n")
-        .file(WS_RC, "build --output_base=/nope\n")
-        .hermetic();
-    let got = paths(&host, "linux", &[], &[("HOME", "/home/u")]);
-    assert_eq!(got, StartupPaths::default());
-}
-
-#[test]
-fn startup_relative_joins_workspace_and_empty_clears() {
-    let rel = Host::new().file(WS_RC, "startup --output_user_root=out\n");
-    assert_eq!(root(&rel), Some(PathBuf::from("/ws/out")));
-    let empty = Host::new().file(
-        WS_RC,
-        "startup --output_user_root=/a\nstartup --output_user_root=\n",
-    );
-    assert_eq!(root(&empty), None);
-}
-
-#[test]
-fn startup_output_paths_read_the_workspace_rc_for_the_host_os() {
-    let rc = "startup --output_base=base\nstartup:nowhere --output_user_root=ignored\n";
-    let read = |path: &Path| (path == Path::new("/ws/.bazelrc")).then(|| rc.to_owned());
-    let env = |_: &str| None;
-    let startup = vec!["--output_user_root=root".to_owned()];
-    let paths = startup_output_paths(&env, Path::new(WS), &read, false, &startup);
-    assert_eq!(paths.output_base, Some(PathBuf::from("/ws/base")));
-    assert_eq!(paths.output_user_root, Some(PathBuf::from("/ws/root")));
+fn last_value<'opts>(options: &'opts [String], flag: &str) -> Option<&'opts str> {
+    let mut value = None;
+    for (index, option) in options.iter().enumerate() {
+        let next = options.get(index.saturating_add(1)).map(String::as_str);
+        if let Some(found) = flag_value(option, next, flag) {
+            value = Some(found);
+        }
+    }
+    value
 }

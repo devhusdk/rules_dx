@@ -1,5 +1,4 @@
 use super::sets::UpdateSet;
-use core::cmp::Ordering;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum WidenVersion {
@@ -50,18 +49,6 @@ pub enum VersionError {
         "prerelease version {version:?} follows upstream resolver and project config, never a private dx policy"
     )]
     Prerelease { version: String },
-}
-
-#[must_use]
-#[inline]
-pub fn is_stable(version: &semver::Version) -> bool {
-    version.pre.is_empty()
-}
-
-#[must_use]
-#[inline]
-pub fn compare(left: &semver::Version, right: &semver::Version) -> Ordering {
-    left.cmp(right)
 }
 
 #[inline]
@@ -256,25 +243,11 @@ mod tests {
     }
 
     #[test]
-    fn prerelease_parses_but_follows_upstream() {
-        let parsed = parse(UpdateSet::Cargo, "1.2.3-alpha.1").expect("prerelease parses");
-        match parsed {
-            WidenVersion::Semver(version) => {
-                assert!(!is_stable(&version));
-                assert_eq!(
-                    compare(&version, &"1.2.3".parse().expect("stable")),
-                    Ordering::Less
-                );
-            }
-            WidenVersion::GitTag(_)
-            | WidenVersion::GitCommit(_)
-            | WidenVersion::Gem(_)
-            | WidenVersion::Cpan(_)
-            | WidenVersion::Opam(_)
-            | WidenVersion::Release(_)
-            | WidenVersion::Digest(_) => panic!("prerelease is semver"),
-        }
-        assert!(is_stable(&"1.2.3".parse().expect("stable")));
+    fn prerelease_parses_as_semver() {
+        assert_eq!(
+            parse(UpdateSet::Cargo, "1.2.3-alpha.1").expect("prerelease parses"),
+            WidenVersion::Semver("1.2.3-alpha.1".parse().expect("semver"))
+        );
     }
 
     #[test]
@@ -339,15 +312,6 @@ mod tests {
         }
         assert!(is_commit_sha(lower40));
         assert!(is_commit_sha(upper40));
-    }
-
-    #[test]
-    fn ordering_delegates_to_upstream_semver() {
-        let low: semver::Version = "1.2.3".parse().expect("low");
-        let high: semver::Version = "1.10.0".parse().expect("high");
-        assert_eq!(compare(&low, &high), Ordering::Less);
-        assert_eq!(compare(&high, &low), Ordering::Greater);
-        assert_eq!(compare(&low, &low), Ordering::Equal);
     }
 
     #[test]

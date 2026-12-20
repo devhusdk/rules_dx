@@ -39,12 +39,6 @@ impl<'text> Label<'text> {
 
     #[must_use]
     #[inline]
-    pub fn package_label(&self) -> String {
-        format!("//{}", self.package)
-    }
-
-    #[must_use]
-    #[inline]
     pub fn parse(text: &'text str) -> Option<Self> {
         if let Some(name) = text.strip_prefix(':') {
             return (!name.is_empty()).then_some(Label {
@@ -247,11 +241,5 @@ mod tests {
         let path = |text| Label::parse(text).map(|label| label.file_path());
         assert_eq!(path("//:BUILD.bazel").as_deref(), Some("BUILD.bazel"));
         assert_eq!(path("//a/b:c.txt").as_deref(), Some("a/b/c.txt"));
-        assert_eq!(
-            Label::parse("//a/b:c")
-                .map(|label| label.package_label())
-                .as_deref(),
-            Some("//a/b")
-        );
     }
 }

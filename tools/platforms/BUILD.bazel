@@ -2,7 +2,7 @@ load("@platforms//host:constraints.bzl", "HOST_CONSTRAINTS")
 load("//core:platform_key.bzl", "platform_constraints", "platform_name")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS", "PLATFORMS")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS_PUBLIC")
 load(":defs.bzl", "HOST_PLATFORM", "WINDOWS_MSVC_HOST_CONSTRAINTS")
 load(":exec_platform_tests.bzl", "exec_platform_tests")
@@ -84,8 +84,4 @@ real_source_target(
     tags = ["corpus"],
 )
 
-filegroup(
-    name = "module_srcs",
-    srcs = module_srcs_glob(),
-    visibility = ["//:__subpackages__"],
-)
+module_srcs(name = "module_srcs")

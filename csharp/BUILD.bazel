@@ -1,19 +1,16 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//:__subpackages__"])
 
-filegroup(
+module_srcs(
     name = "module_srcs",
     srcs = [
         "BUILD.bazel",
         "defs.bzl",
         "extensions.bzl",
         "proto.bzl",
-        "//csharp/private:module_srcs",
-        "//csharp/private/ide:module_srcs",
-        "//csharp/private/lock:module_srcs",
     ],
-    visibility = ["//:__subpackages__"],
 )
 
 real_source_target(

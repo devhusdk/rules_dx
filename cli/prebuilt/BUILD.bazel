@@ -4,6 +4,7 @@ load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("//core:failure_test.bzl", "failure_test")
 load("//core:platform_key.bzl", "on_windows")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":bundle.bzl", "dx_bundle_tool", "dx_bundle_tree")
 load(":fail.bzl", "dx_unavailable")
 load(":gazelle_hub_tests.bzl", "dx_gazelle_hub_tests")
@@ -24,7 +25,7 @@ exports_files(
     visibility = ["//visibility:public"],
 )
 
-filegroup(
+module_srcs(
     name = "module_srcs",
     srcs = [
         "BUILD.bazel",
@@ -40,7 +41,6 @@ filegroup(
         "pins.bzl",
         "tools.bzl",
     ],
-    visibility = ["//:__subpackages__"],
 )
 
 dx_prebuilt_hub_tests(name = "hub_test")

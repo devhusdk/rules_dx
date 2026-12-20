@@ -6,7 +6,7 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/ci:foreign_repos.bzl", "foreign_repos_tests")
 load("//tools/testing:binary_exit_test.bzl", "binary_exit_test")
-load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/testing:subcommand_test.bzl", "subcommand_test")
 load(":bcr.bzl", "bcr_check")
 load(":bcr_tests.bzl", "bcr_unit_tests")
@@ -892,10 +892,6 @@ binary_exit_test(
     output = "DX_DEPLOY_CONFIG not set",
 )
 
-filegroup(
-    name = "module_srcs",
-    srcs = module_srcs_glob(),
-    visibility = ["//:__subpackages__"],
-)
+module_srcs(name = "module_srcs")
 
 foreign_repos_tests(name = "foreign_repos")

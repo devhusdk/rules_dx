@@ -10,7 +10,7 @@ load("//go:defs.bzl", "go_binary")
 load("//java:defs.bzl", "java_binary")
 load("//python:defs.bzl", "python_binary")
 load("//rust:defs.bzl", "rust_binary")
-load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//zig:defs.bzl", "zig_binary")
 
 rust_binary(
@@ -162,11 +162,7 @@ real_source_target(
     toml_srcs = ["Cargo.toml"],
 )
 
-filegroup(
-    name = "module_srcs",
-    srcs = module_srcs_glob(),
-    visibility = ["//:__subpackages__"],
-)
+module_srcs(name = "module_srcs")
 
 real_source_target(
     name = "corpus_starlark",

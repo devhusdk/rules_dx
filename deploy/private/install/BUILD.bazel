@@ -3,7 +3,7 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//deploy/private/release:signing.bzl", "SIGNING_COSIGN_VERSION")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:binary_exit_test.bzl", "binary_exit_test")
-load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//:__subpackages__"])
 
@@ -122,8 +122,4 @@ real_source_target(
     toml_srcs = ["Cargo.toml"],
 )
 
-filegroup(
-    name = "module_srcs",
-    srcs = module_srcs_glob(),
-    visibility = ["//:__subpackages__"],
-)
+module_srcs(name = "module_srcs")

@@ -4,7 +4,7 @@ load("@rules_cc//cc/toolchains:args.bzl", "cc_args")
 load("@rules_cc//cc/toolchains/impl:documented_api.bzl", "cc_args_list")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/ci:foreign_repos.bzl", "foreign_repos_tests")
-load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":search_path.bzl", "search_path")
 load(":toolchains.bzl", "clang_cl_toolchains")
 
@@ -299,11 +299,7 @@ cc_args_list(
 
 clang_cl_toolchains(name = "clang_cl_toolchains")
 
-filegroup(
-    name = "module_srcs",
-    srcs = module_srcs_glob(),
-    visibility = ["//:__subpackages__"],
-)
+module_srcs(name = "module_srcs")
 
 real_source_target(
     name = "corpus_starlark",

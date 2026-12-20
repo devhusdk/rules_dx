@@ -1,5 +1,6 @@
 load("@rules_dx//core:defs.bzl", "dx_lock_check")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -20,3 +21,5 @@ dx_lock_check(
     ecosystem = "pub",
     set = "dx_dart_deps",
 )
+
+module_srcs(name = "module_srcs")

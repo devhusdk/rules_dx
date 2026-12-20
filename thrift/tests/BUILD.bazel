@@ -10,7 +10,7 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//java:defs.bzl", "java_test")
 load("//rust:defs.bzl", "rust_test")
 load("//thrift:defs.bzl", "thrift_cc_library", "thrift_java_library", "thrift_library", "thrift_rust_library")
-load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/testing:module_srcs.bzl", "module_srcs", "module_srcs_glob")
 load(":defs_tests.bzl", "thrift_library_tests")
 load(":failure_tests.bzl", "thrift_undeclared_rust_test")
 
@@ -131,10 +131,9 @@ real_source_target(
     toml_srcs = ["Cargo.toml"],
 )
 
-filegroup(
+module_srcs(
     name = "module_srcs",
     srcs = module_srcs_glob() + ["Cargo.toml"],
-    visibility = ["//:__subpackages__"],
 )
 
 thrift_library(

@@ -6,7 +6,7 @@ load("//core/private/testing:defs.bzl", "starlark_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/tests/fixtures/starlark_futures:aspect_subjects.bzl", "aspect_group", "aspect_leaf")
 load("//core/tests/fixtures/starlark_futures:config_subjects.bzl", "config_group", "config_leaf")
-load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":analysis_tests.bzl", "runner_shape_tests", "subject_analysis_tests")
 load(":analysistest_coverage_tests.bzl", "analysistest_coverage_tests")
 load(":aspect_tests.bzl", "aspect_subject_tests")
@@ -452,8 +452,4 @@ failure_test(
     target = ":lcov_merger_env",
 )
 
-filegroup(
-    name = "module_srcs",
-    srcs = module_srcs_glob(),
-    visibility = ["//:__subpackages__"],
-)
+module_srcs(name = "module_srcs")

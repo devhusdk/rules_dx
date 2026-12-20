@@ -5,6 +5,7 @@ load("//core:platform_key.bzl", "platform_settings")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//ocaml:defs.bzl", "ocaml_library", "ocaml_module", "ocaml_signature")
 load("//ocaml/private:dune.bzl", "dx_dune_build", "ocaml_dune_library")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_PUBLIC", "VIS_TOOLS")
 load(":marker.bzl", "ocaml_executable_marker")
 
@@ -138,3 +139,5 @@ selects.config_setting_group(
         ":macos_arm64",
     ],
 )
+
+module_srcs(name = "module_srcs")

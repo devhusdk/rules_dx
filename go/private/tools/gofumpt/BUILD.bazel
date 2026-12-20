@@ -1,5 +1,6 @@
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("//go:defs.bzl", "go_library", "go_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 exports_files(
     ["BUILD.bazel"],
@@ -34,3 +35,5 @@ go_test(
     env = {"GOFUMPT": "$(rlocationpath @cc_mvdan_gofumpt//:gofumpt)"},
     deps = ["@rules_go//go/runfiles"],
 )
+
+module_srcs(name = "module_srcs")

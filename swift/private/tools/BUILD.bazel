@@ -3,6 +3,7 @@ load("//core:platform_key.bzl", "on_aarch64", "on_os", "platform_constraints", "
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:unavailable_tool.bzl", "dx_unavailable_tool")
 load("//powershell:defs.bzl", "powershell_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":host_swift.bzl", "swift_host_launcher")
 load(":swift_tool.bzl", "swift_format_tool", "swift_format_windows")
 load(":swift_tool_tests.bzl", "swift_format_link_test")
@@ -144,10 +145,9 @@ real_source_target(
     tags = ["corpus"],
 )
 
-filegroup(
+module_srcs(
     name = "module_srcs",
     srcs = glob([
         "*.bzl",
     ]) + ["BUILD.bazel"] + ["swift_format_windows_test.ps1"],
-    visibility = ["//:__subpackages__"],
 )

@@ -1,4 +1,5 @@
 load("@rules_java//java:defs.bzl", "java_binary")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//:__subpackages__"])
 
@@ -25,3 +26,5 @@ java_binary(
         "@dx_jmh_jopt_simple//jar",
     ],
 )
+
+module_srcs(name = "module_srcs")

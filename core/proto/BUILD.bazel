@@ -1,16 +1,16 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:public"])
 
 exports_files(["proto_info.bzl"])
 
-filegroup(
+module_srcs(
     name = "module_srcs",
     srcs = [
         "BUILD.bazel",
         "proto_info.bzl",
     ],
-    visibility = ["//:__pkg__"],
 )
 
 toolchain_type(name = "proto_toolchain_type")

@@ -3,6 +3,7 @@ load("//core/quality:policy.bzl", "quality_family")
 load("//java:defs.bzl", "java_library")
 load("//rust:defs.bzl", "rust_test")
 load("//scala:defs.bzl", "scala_library", "scala_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":results.bzl", "scalafix_results")
 
 exports_files(
@@ -124,11 +125,10 @@ rust_test(
     deps = ["//tools/testing:dx_testing"],
 )
 
-filegroup(
+module_srcs(
     name = "module_srcs",
     srcs = [
         "BUILD.bazel",
         "results.bzl",
     ],
-    visibility = ["//:__subpackages__"],
 )

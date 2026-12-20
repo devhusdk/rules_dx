@@ -1,5 +1,6 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//python:defs.bzl", "python_binary", "python_library", "python_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_QUALITY")
 
 package(default_visibility = VIS_QUALITY)
@@ -124,7 +125,7 @@ alias(
     visibility = ["//visibility:public"],
 )
 
-filegroup(
+module_srcs(
     name = "module_srcs",
     srcs = glob([
         "*.bzl",
@@ -132,5 +133,4 @@ filegroup(
         "BUILD.bazel",
         "lock.json",
     ],
-    visibility = ["//:__subpackages__"],
 )

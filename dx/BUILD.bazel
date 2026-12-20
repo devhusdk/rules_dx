@@ -1,4 +1,5 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_DX_COMMANDS", "VIS_DX_ROOTS")
 load(":generate.bzl", "dx_generate")
 load(":generate_tests.bzl", "dx_generate_tests")
@@ -33,14 +34,13 @@ filegroup(
     visibility = VIS_DX_ROOTS,
 )
 
-filegroup(
+module_srcs(
     name = "module_srcs",
     srcs = [
         "BUILD.bazel",
         "generate.bzl",
         "generate_tests.bzl",
     ],
-    visibility = ["//:__subpackages__"],
 )
 
 filegroup(

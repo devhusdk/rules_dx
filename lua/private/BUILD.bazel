@@ -1,3 +1,5 @@
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+
 # gazelle:exclude bench
 load(":defs.bzl", "lua_library")
 
@@ -28,7 +30,7 @@ lua_library(
     tags = ["manual"],
 )
 
-filegroup(
+module_srcs(
     name = "module_srcs",
     srcs = glob(["*.bzl"]) + [
         "BUILD.bazel",
@@ -41,5 +43,4 @@ filegroup(
         "luals.BUILD.bazel",
         "penlight.BUILD.bazel",
     ],
-    visibility = ["//:__subpackages__"],
 )

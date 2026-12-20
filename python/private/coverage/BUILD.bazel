@@ -1,5 +1,6 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//python:defs.bzl", "python_library")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 # gazelle:resolve python rules_py_launcher_env @rules_py//py/private/launcher_env
 
@@ -19,11 +20,10 @@ real_source_target(
     tags = ["corpus"],
 )
 
-filegroup(
+module_srcs(
     name = "module_srcs",
     srcs = [
         "BUILD.bazel",
         "sitecustomize.py",
     ],
-    visibility = ["//:__subpackages__"],
 )

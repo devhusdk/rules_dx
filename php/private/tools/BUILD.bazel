@@ -1,6 +1,7 @@
 load("@rules_dx//php:defs.bzl", "php_library")
 load("//php/private:defs.bzl", "PHP_COMPATIBLE_WITH")
 load("//php/private/quality:corpus.bzl", "php_corpus")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":composer.bzl", "composer_tool")
 load(":phpcs.bzl", "phpcs_tool")
 load(":phpstan.bzl", "phpstan_tool")
@@ -44,3 +45,5 @@ php_library(
     name = "tools",
     srcs = ["phpstan_autoload.php"],
 )
+
+module_srcs(name = "module_srcs")

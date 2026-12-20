@@ -1,5 +1,6 @@
 load("@rules_rust//rust:defs.bzl", "rust_lint_config")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":target_lint.bzl", "clippy_all_hosts_settings", "cross_lint_setting")
 
 package(default_visibility = [
@@ -41,8 +42,7 @@ real_source_target(
     tags = ["corpus"],
 )
 
-filegroup(
+module_srcs(
     name = "module_srcs",
     srcs = glob(["*.bzl"]) + ["BUILD.bazel"],
-    visibility = ["//:__subpackages__"],
 )

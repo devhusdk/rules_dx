@@ -2,7 +2,7 @@ load("@dx_crates//dart_tools:data.bzl", "all_crate_deps")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//dart/private:defs.bzl", "DART_COMPATIBLE_WITH")
 load("//rust:defs.bzl", "rust_test")
-load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":dart_tool.bzl", "dart_tool")
 
 package(default_visibility = ["//:__subpackages__"])
@@ -64,8 +64,4 @@ real_source_target(
     toml_srcs = ["Cargo.toml"],
 )
 
-filegroup(
-    name = "module_srcs",
-    srcs = module_srcs_glob(),
-    visibility = ["//:__subpackages__"],
-)
+module_srcs(name = "module_srcs")

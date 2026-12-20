@@ -3,7 +3,7 @@ load("@rules_dx//core:defs.bzl", "dx_lock_check")
 load("//core/exec:exec_tool.bzl", "exec_tool")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//haskell/private:defs.bzl", "HASKELL_COMPATIBLE_WITH")
-load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//:__subpackages__"])
 
@@ -39,11 +39,7 @@ real_source_target(
     tags = ["corpus"],
 )
 
-filegroup(
-    name = "module_srcs",
-    srcs = module_srcs_glob(),
-    visibility = ["//:__subpackages__"],
-)
+module_srcs(name = "module_srcs")
 
 dx_lock_check(
     name = "haskell_weeder_hackage_lock_check",

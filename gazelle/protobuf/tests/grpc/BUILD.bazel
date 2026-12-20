@@ -5,7 +5,7 @@ load("//go:defs.bzl", "go_binary")
 load("//python:defs.bzl", "python_test")
 load("//python:grpc.bzl", "python_grpc_library")
 load("//python/tests:dep_group_tests.bzl", "dep_group_reset_test")
-load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/testing:module_srcs.bzl", "module_srcs", "module_srcs_glob")
 load(":package_tests.bzl", "proto_package_tests")
 
 package(
@@ -126,12 +126,10 @@ dep_group_reset_test(
     target = "@protobuf//:protobuf_python",
 )
 
-filegroup(
+module_srcs(
     name = "module_srcs",
-    testonly = False,
     srcs = module_srcs_glob() + [
         "pyproject.toml",
         "uv.lock",
     ],
-    visibility = ["//:__subpackages__"],
 )

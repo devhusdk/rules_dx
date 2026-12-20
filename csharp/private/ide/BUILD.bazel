@@ -3,7 +3,7 @@ load("//core/modules:versions.bzl", "DOTNET_VERSION")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
 load("//tools/ide:ide_tool.bzl", "ide_dotnet_tool")
-load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//:__subpackages__"])
 
@@ -16,7 +16,4 @@ ide_acquisition_test(
     version_args = ["--info"],
 )
 
-filegroup(
-    name = "module_srcs",
-    srcs = module_srcs_glob(),
-)
+module_srcs(name = "module_srcs")

@@ -1,4 +1,5 @@
 load("//go:defs.bzl", "go_library", "go_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 exports_files(
     ["BUILD.bazel"],
@@ -19,3 +20,5 @@ go_test(
     srcs = ["modfmt_test.go"],
     embed = [":modfmt"],
 )
+
+module_srcs(name = "module_srcs")

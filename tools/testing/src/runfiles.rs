@@ -32,9 +32,7 @@ fn find_runfile(rel: &str) -> IoResult<PathBuf> {
 
 fn module_runfile() -> Result<PathBuf, String> {
     find_runfile("MODULE.bazel").map_err(|error| {
-        format!(
-            "runfile MODULE.bazel: {error}; add //:module_srcs or an area module_srcs to the test's data"
-        )
+        format!("runfile MODULE.bazel: {error}; add //:module_srcs to the test's data")
     })
 }
 

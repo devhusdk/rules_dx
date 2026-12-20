@@ -1,5 +1,6 @@
 load("@rules_powershell//powershell:defs.bzl", "pwsh_binary")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//:__subpackages__"])
 
@@ -31,12 +32,11 @@ real_source_target(
     tags = ["corpus"],
 )
 
-filegroup(
+module_srcs(
     name = "module_srcs",
     srcs = glob([
         "*.bzl",
     ]) + ["BUILD.bazel"] + [
         "Invoke-Analyzer.ps1",
     ],
-    visibility = ["//:__subpackages__"],
 )

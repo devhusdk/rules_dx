@@ -3,6 +3,7 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 load("//core:platform_key.bzl", "only_on")
 load("//python:defs.bzl", "python_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":bundle.bzl", "python_tool_bundle")
 
 package(default_visibility = ["//core/quality:__subpackages__"])
@@ -100,3 +101,5 @@ real_source_target(
         "no-format",
     ],
 )
+
+module_srcs(name = "module_srcs")

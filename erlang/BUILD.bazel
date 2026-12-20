@@ -1,4 +1,5 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//:__subpackages__"])
 
@@ -12,24 +13,13 @@ toolchain_type(
     visibility = ["//visibility:public"],
 )
 
-filegroup(
-    name = "extension_srcs",
+module_srcs(
+    name = "module_srcs",
     srcs = [
         "BUILD.bazel",
         "defs.bzl",
         "extensions.bzl",
         "pins.json",
-        "//erlang/private:module_srcs",
-        "//erlang/private/toolchain:module_srcs",
-        "//erlang/private/tools:module_srcs",
-    ],
-)
-
-filegroup(
-    name = "module_srcs",
-    srcs = [
-        ":extension_srcs",
-        "//:module_srcs",
     ],
 )
 

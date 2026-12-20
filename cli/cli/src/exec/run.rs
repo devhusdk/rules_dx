@@ -2,9 +2,11 @@
 mod tests {
     use super::super::test_support::{
         Harness, Launch, ProbeRun, event, event_codes, event_kinds, events_of_kind,
-        expect_args_contain, finished_event, graph_rule, invocation, json_events,
+        expect_args_contain, finished_event, graph_rule, invocation, json_events, plan_summaries,
+        stderr_diagnostics,
     };
     use super::*;
+    use dx_exec_core::common::CODE_DISK_LOW;
     use dx_plan::args::Command;
     use dx_plan::args::ReportRequest;
     use dx_plan::args::parse;
@@ -505,8 +507,10 @@ mod tests {
         );
         let err_7 = String::from_utf8(err).expect("stderr");
         assert_eq!(run.code, 36i32, "{err_7}");
-        assert!(!err_7.contains("disk_full"), "{err_7}");
-        assert_eq!(err_7.matches("disk_low").count(), 1, "{err_7}");
+        assert!(
+            matches!(stderr_diagnostics(&err_7)[..], [(CODE_DISK_LOW, _)]),
+            "{err_7}"
+        );
     }
 
     #[test]
@@ -824,18 +828,14 @@ mod tests {
     #[test]
     fn run_quiet_suppresses_the_plan_summary() {
         for (words, expected) in [
-            (vec!["run", "//app:bin"], 1),
-            (vec!["run", "//app:bin", "--quiet"], 0),
-            (vec!["run", "//app:bin", "//app:other", "--quiet"], 0),
+            (vec!["run", "//app:bin"], vec![("run", "//app:bin")]),
+            (vec!["run", "//app:bin", "--quiet"], vec![]),
+            (vec!["run", "//app:bin", "//app:other", "--quiet"], vec![]),
         ] {
             let harness = Harness::new("run-quiet-summary");
             let (code, _out, err) = harness.run(&words);
             assert_eq!(code, 0i32, "{words:?}: {err}");
-            assert_eq!(
-                err.matches("Running run for").count(),
-                expected,
-                "{words:?}: {err}"
-            );
+            assert_eq!(plan_summaries(&err), expected, "{words:?}: {err}");
         }
     }
 

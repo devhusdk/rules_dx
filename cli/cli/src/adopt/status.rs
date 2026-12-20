@@ -905,9 +905,20 @@ mod tests {
     #[test]
     fn status_warns_about_an_unknown_family() {
         let files = [("dx.toml", "[families.nosuchfamily]\nlint = []\n")];
-        let out = status_with(&files, &["status"]);
-        assert_eq!(out.matches("dx.toml: warn").count(), 1, "{out}");
-        assert!(out.contains("unknown family `nosuchfamily`"), "{out}");
+        let out = status_with(&files, &["status", "--output=json"]);
+        let events = json_events(&out);
+        let config: Vec<(&str, &str)> = events
+            .iter()
+            .filter(|event| event["event"] == "status" && event["name"] == "dx.toml")
+            .filter_map(|event| Some((event["severity"].as_str()?, event["detail"].as_str()?)))
+            .collect();
+        assert!(
+            matches!(
+                config[..],
+                [("warning", detail)] if detail.contains("unknown family `nosuchfamily`")
+            ),
+            "{out}"
+        );
     }
 
     #[test]

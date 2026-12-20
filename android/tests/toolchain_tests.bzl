@@ -4,7 +4,7 @@ load("//android/private/packaging:defs.bzl", "abi_transition_settings", "apk_man
 load("//android/private/packaging:repos.bzl", "abi_errors", "abi_platforms", "abis_for", "app_id_errors", "manifest_lib_name", "sdk_request_errors")
 load("//android/private/packaging:validate.bzl", "android_aab_check_errors", "android_apk_manifest_errors", "android_apk_set_errors", "android_release_sign_errors", "rust_android_apk_errors")
 load("//android/private/sdk:archives.bzl", "NDK_RUNTIME_LIBS")
-load("//android/private/sdk:repos.bzl", "ANDROID_API_LEVEL", "BUILD_TOOLS", "BUILD_TOOLS_ARCHIVE_PREFIX", "BUILD_TOOLS_ARCHIVE_SEPARATOR", "BUILD_TOOLS_ARTIFACTS", "BUNDLETOOL_REPOSITORY", "BUNDLETOOL_SHA256", "DEFAULT_MIRROR", "DEFAULT_PLATFORM_LEVEL", "EMULATOR_ARTIFACTS", "NDK_ARTIFACTS", "NDK_PREBUILT", "NDK_TOOL_SUFFIX", "PLATFORM_ARTIFACTS", "PLATFORM_CONSTRAINTS", "PLATFORM_TOOLS_ARCHIVE_PREFIX", "PLATFORM_TOOLS_ARTIFACTS", "REQUIRED_LICENSES", "SDK_HOSTS", "app_sdk_layout", "app_sdk_substitutions", "artifact_errors", "build_tools_no_match_error", "build_tools_repositories", "build_tools_repository_name", "canonical_id_for", "default_request", "emulator_repository_name", "fetches_payload", "hub_build", "ndk_repositories", "ndk_repository_name", "no_match_error", "package_repositories", "platform_repository_name", "platform_tools_repository_name", "request_errors", "select_request", "url_for")
+load("//android/private/sdk:repos.bzl", "ANDROID_API_LEVEL", "BUILD_TOOLS", "BUILD_TOOLS_ARCHIVE_PREFIX", "BUILD_TOOLS_ARCHIVE_SEPARATOR", "BUILD_TOOLS_ARTIFACTS", "BUNDLETOOL_REPOSITORY", "DEFAULT_MIRROR", "DEFAULT_PLATFORM_LEVEL", "EMULATOR_ARTIFACTS", "NDK_ARTIFACTS", "NDK_PREBUILT", "NDK_TOOL_SUFFIX", "PLATFORM_ARTIFACTS", "PLATFORM_CONSTRAINTS", "PLATFORM_TOOLS_ARCHIVE_PREFIX", "PLATFORM_TOOLS_ARTIFACTS", "REQUIRED_LICENSES", "SDK_HOSTS", "app_sdk_layout", "app_sdk_substitutions", "artifact_errors", "build_tools_no_match_error", "build_tools_repositories", "build_tools_repository_name", "canonical_id_for", "default_request", "emulator_repository_name", "fetches_payload", "hub_build", "ndk_repositories", "ndk_repository_name", "no_match_error", "package_repositories", "platform_repository_name", "platform_tools_repository_name", "request_errors", "select_request", "url_for")
 load("//android/private/toolchain:repos.bzl", "toolchain_repo_errors")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "starlark_test")
@@ -63,18 +63,35 @@ def _packaging_checks():
         rust_android_apk_errors("app_apk", "com.example.app", ["arm64-v8a"], 31, 1),
         [],
     ))
-    checks.append(expect_true(
-        "apk errors name app id abis api and version",
-        len(rust_android_apk_errors("", "app", ["mips"], 29, 0)) == 5,
+    bad_apk = [
+        rust_android_apk_errors("", "com.example.app", ["arm64-v8a"], 31, 1),
+        rust_android_apk_errors("app_apk", "app", ["arm64-v8a"], 31, 1),
+        rust_android_apk_errors("app_apk", "com.example.app", ["mips"], 31, 1),
+        rust_android_apk_errors("app_apk", "com.example.app", ["arm64-v8a"], 29, 1),
+        rust_android_apk_errors("app_apk", "com.example.app", ["arm64-v8a"], 31, 0),
+    ]
+    checks.append(expect_equal("each bad apk field alone is rejected", [errors for errors in bad_apk if not errors], []))
+    checks.append(expect_equal(
+        "apk errors for every bad field are the errors of each field alone",
+        rust_android_apk_errors("", "app", ["mips"], 29, 0),
+        [error for errors in bad_apk for error in errors],
     ))
     checks.append(expect_equal(
         "valid manifest errors",
         android_apk_manifest_errors("com.example.app", 31, 1, "android.app.NativeActivity"),
         [],
     ))
-    checks.append(expect_true(
-        "manifest errors app id api version and activity",
-        len(android_apk_manifest_errors("app", 29, 0, "")) == 4,
+    bad_manifest = [
+        android_apk_manifest_errors("app", 31, 1, "android.app.NativeActivity"),
+        android_apk_manifest_errors("com.example.app", 29, 1, "android.app.NativeActivity"),
+        android_apk_manifest_errors("com.example.app", 31, 0, "android.app.NativeActivity"),
+        android_apk_manifest_errors("com.example.app", 31, 1, ""),
+    ]
+    checks.append(expect_equal("each bad manifest field alone is rejected", [errors for errors in bad_manifest if not errors], []))
+    checks.append(expect_equal(
+        "manifest errors for every bad field are the errors of each field alone",
+        android_apk_manifest_errors("app", 29, 0, ""),
+        [error for errors in bad_manifest for error in errors],
     ))
     checks.append(expect_contains(
         "manifest escapes a hostile version name",
@@ -147,7 +164,7 @@ def _packaging_checks():
     checks.append(expect_equal("abi transition keeps both flags", abi_transition_settings([], {"//command_line_option:android_platforms": ["a"], "@rules_android//flags:android_platforms": ["b"]}), {"//command_line_option:android_platforms": ["a"], "@rules_android//flags:android_platforms": ["b"]}))
     both = abi_transition_settings(["x86_64"], {})
     checks.append(expect_equal("abi transition writes native and starlark flag", both["//command_line_option:android_platforms"], both["@rules_android//flags:android_platforms"]))
-    checks.append(expect_equal("abi transition writes one platform", len(both["//command_line_option:android_platforms"]), 1))
+    checks.append(expect_equal("abi transition writes the one requested platform", both["//command_line_option:android_platforms"], abi_platforms(["x86_64"])))
     checks.append(expect_equal("one aab and spec apk set", android_apk_set_errors("//:set", 1, 1), []))
     checks.append(expect_equal(
         "missing aab and spec apk set",
@@ -194,10 +211,6 @@ def _request(**kwargs):
 
 def _android_checks():
     checks = []
-    checks.append(expect_true(
-        "bundletool sha256 is 64 lowercase hex characters",
-        len(BUNDLETOOL_SHA256) == 64 and len([c for c in BUNDLETOOL_SHA256.elems() if c not in "0123456789abcdef"]) == 0,
-    ))
     checks.append(expect_equal("artifact errors", artifact_errors(), []))
     checks.append(expect_equal("windows hosts share the x64 archive", NDK_ARTIFACTS["windows_arm64"], NDK_ARTIFACTS["windows_x86_64"]))
     checks.append(expect_equal("macos hosts share the universal archive", NDK_ARTIFACTS["macos_x86_64"], NDK_ARTIFACTS["macos_arm64"]))

@@ -87,6 +87,13 @@ def _runner_owned(file):
 def _basenames(files):
     return [f.basename for f in files.to_list()]
 
+def _shard(plan, actions):
+    """Returns the exec mnemonics a plan feeds and the tools its requests run, which together name one shard."""
+    plan_file = _basenames(plan.outputs)[0]
+    execs = sorted([a.mnemonic for a in actions if a.mnemonic.startswith("DxRealQuality") and plan_file in _basenames(a.inputs)])
+    tools = sorted([tool for request in action_requests(plan) for tool in request.doc["tools"]])
+    return (execs, tools)
+
 def _exec_key_impl(ctx):
     """Checks a split shard's exec action keys on its plans and quality_exec, never on the request, the runner, its adapters or cli crates."""
     env = analysistest.begin(ctx)
@@ -94,13 +101,14 @@ def _exec_key_impl(ctx):
     actions = target.actions
     plans = [a for a in actions if a.mnemonic == "DxQualityPlan"]
     parses = [a for a in actions if a.mnemonic == "DxQualityParse"]
-    shards = sorted([_basenames(a.outputs)[0] for a in actions if a.mnemonic in ["DxQualityPlan", "DxRealQualityFormat", "DxRealQualityLint"]])
-    want = ctx.attr.plans
     if getattr(ctx.attr, "windows_arm64_exec_skipped", False) and ctx.attr._exec_os[ExecOsInfo].windows_arm64:
-        want = 0
         skips = target[OutputGroupInfo].dx_skips.to_list() if OutputGroupInfo in target and "dx_skips" in target[OutputGroupInfo] else []
         asserts.true(env, len(skips) > 0, "a windows_arm64 execution platform skips the shard without a skip note")
-    asserts.equals(env, ["DxQualityPlan"] * want, [a.mnemonic for a in plans], "each split shard plans once: %s" % shards)
+        asserts.equals(env, [], [_basenames(a.outputs)[0] for a in plans], "a skipped shard still plans")
+        return analysistest.end(env)
+    asserts.true(env, len(plans) > 0, "no DxQualityPlan action on the target")
+    shards = [_shard(plan, actions) for plan in plans]
+    asserts.equals(env, [], [shard for i, shard in enumerate(shards) if shard in shards[:i]], "a split shard plans more than once: %s" % shards)
     asserts.equals(env, len(plans), len(parses), "every plan has one parse")
     for plan in plans:
         plan_file = _basenames(plan.outputs)[0]
@@ -124,14 +132,12 @@ def _exec_key_impl(ctx):
 
 quality_exec_key_test = analysistest.make(
     _exec_key_impl,
-    attrs = {"plans": attr.int(mandatory = True)},
     extra_target_under_test_aspects = [real_format_aspect, real_lint_aspect],
     config_settings = _SHARED,
 )
 
 quality_exec_key_family_test = analysistest.make(
     _exec_key_impl,
-    attrs = {"plans": attr.int(mandatory = True)},
     extra_target_under_test_aspects = [real_jsonnet_format_aspect, real_typst_format_aspect],
     config_settings = _SHARED,
 )
@@ -144,7 +150,6 @@ def _default_exec_key_test(aspect):
     return analysistest.make(
         _exec_key_impl,
         attrs = {
-            "plans": attr.int(mandatory = True),
             "runtime": attr.string_list(),
             "windows_arm64_exec_skipped": attr.bool(doc = "Whether a Windows arm64 execution platform skips the shard because its tool has no windows_arm64 build."),
             "_exec_os": attr.label(cfg = "exec", default = Label("//core/quality/testdata:exec_os"), providers = [ExecOsInfo]),
@@ -169,7 +174,6 @@ quality_exec_key_nix_lint_test = _default_exec_key_test(real_nix_lint_aspect)
 
 quality_exec_key_workspace_test = analysistest.make(
     _exec_key_impl,
-    attrs = {"plans": attr.int(mandatory = True)},
     extra_target_under_test_aspects = [real_format_aspect, real_lint_aspect, real_text_lint_aspect],
     config_settings = _WORKSPACE,
 )

@@ -12,9 +12,9 @@ use std::io::{Read as _, Seek as _, SeekFrom};
 
 pub(super) const BAZEL_TESTS_FAILED: i32 = 3;
 
-pub(super) const CASE_EVENT_LIMIT: usize = 1000;
+pub const CASE_EVENT_LIMIT: usize = 1000;
 
-pub(super) const CASE_MESSAGE_LIMIT: usize = 4096;
+pub const CASE_MESSAGE_LIMIT: usize = 4096;
 
 pub(super) const LOG_TAIL_LINES: usize = 40;
 

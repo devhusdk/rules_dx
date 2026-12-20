@@ -1,6 +1,7 @@
 extern crate alloc;
 
 mod account;
+pub use account::{CASE_EVENT_LIMIT, CASE_MESSAGE_LIMIT};
 mod changed_coverage;
 mod collect;
 mod coverage_candidate;

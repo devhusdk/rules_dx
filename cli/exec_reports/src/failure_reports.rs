@@ -10,9 +10,9 @@ use std::fs::File;
 use std::io::{BufReader, Read as _, Write};
 use std::path::Path;
 
-const FAILURE_LIMIT: usize = 200;
-const STDERR_LIMIT: u64 = 64 * 1024;
-const TOTAL_LIMIT: u64 = 1024 * 1024;
+pub const FAILURE_LIMIT: usize = 200;
+pub const STDERR_LIMIT: u64 = 64 * 1024;
+pub const TOTAL_LIMIT: u64 = 1024 * 1024;
 
 struct Capture {
     bytes: u64,

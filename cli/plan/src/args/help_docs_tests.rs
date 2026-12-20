@@ -25,24 +25,6 @@ const UPGRADE: &str = include_str!("../../../../docs/cli/commands/upgrade.md");
 const WATCH: &str = include_str!("../../../../docs/cli/commands/watch.md");
 const WORKTREE: &str = include_str!("../../../../docs/cli/commands/worktree.md");
 
-const README_FLAGS: [&str; 15] = [
-    "workspace",
-    "quiet",
-    "verbose",
-    "color",
-    "bazel-startup-option",
-    "output",
-    "report",
-    "fail-on",
-    "apply",
-    "diff",
-    "here",
-    "offline",
-    "frozen",
-    "debug",
-    "release",
-];
-
 fn page(command: Command) -> &'static str {
     match command {
         Command::Bench => BENCH,
@@ -78,28 +60,39 @@ fn mentions(text: &str, flag: &str) -> bool {
     })
 }
 
+fn long_flags(command: &clap::Command) -> Vec<&str> {
+    command
+        .get_arguments()
+        .filter(|arg| !arg.is_hide_set())
+        .filter_map(clap::Arg::get_long)
+        .filter(|flag| *flag != "help" && *flag != "version")
+        .collect()
+}
+
 #[test]
-fn every_help_long_flag_is_documented_on_its_command_page() {
+fn every_help_long_flag_is_documented_on_its_page_or_shared_in_the_readme() {
     let mut root = cli_command();
     root.build();
+    let subcommands: Vec<(Command, &clap::Command)> = Command::value_variants()
+        .iter()
+        .map(|command| {
+            let sub = root
+                .find_subcommand(command.name())
+                .expect("every command is a subcommand");
+            (*command, sub)
+        })
+        .collect();
+    let mut owners = std::collections::BTreeMap::<&str, usize>::new();
+    for flag in subcommands.iter().flat_map(|(_, sub)| long_flags(sub)) {
+        let count = owners.entry(flag).or_default();
+        *count = count.saturating_add(1);
+    }
     let mut missing = Vec::new();
-    for command in Command::value_variants() {
-        let sub = root
-            .find_subcommand(command.name())
-            .expect("every command is a subcommand");
-        for arg in sub.get_arguments().filter(|arg| !arg.is_hide_set()) {
-            let Some(flag) = arg.get_long() else {
-                continue;
-            };
-            if flag == "help" || flag == "version" {
-                continue;
-            }
-            let home = if README_FLAGS.contains(&flag) && !mentions(page(*command), flag) {
-                README
-            } else {
-                page(*command)
-            };
-            if !mentions(home, flag) {
+    for (command, sub) in &subcommands {
+        for flag in long_flags(sub) {
+            let shared = owners[flag] > 1;
+            let documented = mentions(page(*command), flag) || (shared && mentions(README, flag));
+            if !documented {
                 missing.push(format!("dx {} --{flag}", command.name()));
             }
         }

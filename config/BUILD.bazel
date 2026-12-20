@@ -54,6 +54,11 @@ string_list_setting(
 )
 
 alias(
+    name = "cuda_runtime",
+    actual = "@rules_cuda//cuda:runtime",
+)
+
+alias(
     name = "python_version",
     actual = "@rules_py//py/private/interpreter:python_version",
 )

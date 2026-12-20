@@ -40,6 +40,13 @@ toolchain_type(
     visibility = ["//visibility:public"],
 )
 
+alias(
+    name = "runtime",
+    actual = "//cuda/private/toolchain:runtime",
+    tags = ["manual"],
+    visibility = ["//visibility:public"],
+)
+
 config_setting(
     name = "gpu_undeclared",
     flag_values = {":gpu_compute_capability": ""},

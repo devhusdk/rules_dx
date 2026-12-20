@@ -60,12 +60,12 @@ quality_cache_key_shared_test = target_test(
 _CACHE_SKIPS = ["local", "no-cache", "no-remote", "no-remote-cache"]
 
 def quality_requirements_test(name):
-    """Declares the test that plan, exec and parse use the remote cache and run as workers, and plan and parse reserve no resources."""
+    """Declares the test that plan, exec, parse and upstream-only runner actions use the remote cache and run as workers, and plan and parse reserve no resources."""
     checks = []
-    for kind in ["plan", "exec", "parse"]:
+    for kind in ["plan", "exec", "parse", "upstream"]:
         requirements = quality_execution_requirements(kind)
         checks.append(expect_equal(kind + " skips the remote cache", [tag for tag in _CACHE_SKIPS if tag in requirements], []))
-    for kind in ["plan", "exec", "parse"]:
+    for kind in ["plan", "exec", "parse", "upstream"]:
         checks.append(expect_equal(kind + " runs as a worker", quality_execution_requirements(kind).get("supports-workers"), "1"))
     for os_name in ["linux", "osx", "windows"]:
         checks.append(expect_equal("plan and parse reserve local resources on " + os_name, dx_quality_worker_resources(os_name, 1 << 30), {"cpu": 0, "memory": 0}))

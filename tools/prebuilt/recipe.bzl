@@ -70,6 +70,8 @@ RecipeSourcesInfo = provider(
 
 _PREBUILT_KINDS = ["cc_import", "haskell_import"]
 
+_TOOLCHAIN_ATTRS = ["macos_sdkroot", "toolchains"]
+
 def _is_toolchain(kind):
     return kind.endswith("toolchain") or kind.endswith("_tools")
 
@@ -77,7 +79,8 @@ def _sources_aspect_impl(_target, ctx):
     """Returns the sources and texts of the target and its deps.
 
     A rule dep brings its own RecipeSourcesInfo, which leaves out prebuilt imports; only files and output files
-    count as the target's own. Aspects do not propagate along package_metadata, so its texts come from
+    count as the target's own. Toolchains come in through private attributes, toolchains, and the macOS SDK a Rust
+    rule links against through macos_sdkroot. Aspects do not propagate along package_metadata, so its texts come from
     PackageMetadataInfo: its source files are the texts of the package's licenses, the rest is generated JSON.
     """
     if ctx.rule.kind in _PREBUILT_KINDS or _is_toolchain(ctx.rule.kind):
@@ -86,7 +89,7 @@ def _sources_aspect_impl(_target, ctx):
     transitive = []
     transitive_texts = []
     for name in dir(ctx.rule.attr):
-        if name.startswith("_") or name == "toolchains":
+        if name.startswith("_") or name in _TOOLCHAIN_ATTRS:
             continue
         value = getattr(ctx.rule.attr, name)
         for dep in value if type(value) == "list" else value.keys() if type(value) == "dict" else [value]:

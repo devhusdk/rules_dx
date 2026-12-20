@@ -1,12 +1,15 @@
 use dx_path_resolve::Resolver;
 use std::collections::BTreeMap;
 use std::env;
+use std::fmt;
 use std::fs;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 const FILES_ENV: &str = "DX_REBUILT_IDENTICAL_FILES";
+
+const OUTPUTS_ENV: &str = "TEST_UNDECLARED_OUTPUTS_DIR";
 
 type Outputs = BTreeMap<String, PathBuf>;
 
@@ -45,34 +48,83 @@ fn parse(list: &str) -> Result<[Entries<'_>; 2], String> {
     Ok(variants)
 }
 
-fn compare(first: &Outputs, second: &Outputs) -> Result<Vec<String>, String> {
+enum Difference {
+    OnlyFirst(String),
+    OnlySecond(String),
+    Bytes {
+        name: String,
+        offset: usize,
+        sizes: (usize, usize),
+    },
+}
+
+impl fmt::Display for Difference {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::OnlyFirst(name) => write!(f, "only in the first build: {name}"),
+            Self::OnlySecond(name) => write!(f, "only in the second build: {name}"),
+            Self::Bytes {
+                name,
+                offset,
+                sizes: (left, right),
+            } => write!(
+                f,
+                "differs from byte {offset}: {name} ({left} and {right} bytes)"
+            ),
+        }
+    }
+}
+
+fn compare(first: &Outputs, second: &Outputs) -> Result<Vec<Difference>, String> {
     if first.is_empty() && second.is_empty() {
         return Err("the target has no output files".to_owned());
     }
     let mut differences = Vec::new();
     for (name, path) in first {
         let Some(other) = second.get(name) else {
-            differences.push(format!("only in the first build: {name}"));
+            differences.push(Difference::OnlyFirst(name.clone()));
             continue;
         };
-        let read = |file: &Path| fs::read(file).map_err(|err| format!("{}: {err}", file.display()));
         let (left, right) = (read(path)?, read(other)?);
         if left != right {
             let offset = left.iter().zip(&right).take_while(|(a, b)| a == b).count();
-            differences.push(format!(
-                "differs from byte {offset}: {name} ({} and {} bytes)",
-                left.len(),
-                right.len()
-            ));
+            differences.push(Difference::Bytes {
+                name: name.clone(),
+                offset,
+                sizes: (left.len(), right.len()),
+            });
         }
     }
     differences.extend(
         second
             .keys()
             .filter(|name| !first.contains_key(*name))
-            .map(|name| format!("only in the second build: {name}")),
+            .map(|name| Difference::OnlySecond(name.clone())),
     );
     Ok(differences)
+}
+
+fn read(file: &Path) -> Result<Vec<u8>, String> {
+    fs::read(file).map_err(|err| format!("{}: {err}", file.display()))
+}
+
+/// Copies both builds of each file whose bytes differ to `<dir>/first/<name>` and `<dir>/second/<name>`, so the test's
+/// undeclared outputs hold what a byte offset alone cannot explain.
+fn keep(dir: &Path, variants: &[Outputs; 2], differences: &[Difference]) -> Result<(), String> {
+    for difference in differences {
+        let Difference::Bytes { name, .. } = difference else {
+            continue;
+        };
+        for (variant, outputs) in ["first", "second"].into_iter().zip(variants) {
+            let to = dir.join(variant).join(name);
+            let failed = |err: io::Error| format!("{}: {err}", to.display());
+            if let Some(parent) = to.parent() {
+                fs::create_dir_all(parent).map_err(failed)?;
+            }
+            let _bytes = fs::copy(&outputs[name], &to).map_err(failed)?;
+        }
+    }
+    Ok(())
 }
 
 fn run() -> Result<Vec<String>, String> {
@@ -88,8 +140,12 @@ fn run() -> Result<Vec<String>, String> {
             add(outputs, name, &find(entry)?)?;
         }
     }
-    let [first, second] = variants;
-    compare(&first, &second)
+    let [first, second] = &variants;
+    let differences = compare(first, second)?;
+    if let Some(dir) = env::var_os(OUTPUTS_ENV) {
+        keep(Path::new(&dir), &variants, &differences)?;
+    }
+    Ok(differences.iter().map(ToString::to_string).collect())
 }
 
 fn main() -> ExitCode {
@@ -106,7 +162,7 @@ fn main() -> ExitCode {
 
 #[cfg(test)]
 mod tests {
-    use super::{Outputs, add, compare, parse};
+    use super::{Outputs, add, compare, keep, parse};
     use dx_test_scratch::{tempdir, write_file};
     use std::path::Path;
 
@@ -125,6 +181,7 @@ mod tests {
             &outputs(roots[0].path(), first),
             &outputs(roots[1].path(), second),
         )
+        .map(|found| found.iter().map(ToString::to_string).collect())
     }
 
     #[test]
@@ -146,6 +203,32 @@ mod tests {
                 "only in the second build: out/new".to_owned(),
             ])
         );
+    }
+
+    #[test]
+    fn both_builds_of_each_differing_file_are_kept() {
+        let roots = [tempdir("rebuilt-first"), tempdir("rebuilt-second")];
+        let variants = [
+            outputs(
+                roots[0].path(),
+                &[("same", "x"), ("sub/b", "one 1"), ("old", "")],
+            ),
+            outputs(
+                roots[1].path(),
+                &[("same", "x"), ("sub/b", "one 2"), ("new", "")],
+            ),
+        ];
+        let kept = tempdir("rebuilt-kept");
+        let found = compare(&variants[0], &variants[1]).expect("compare");
+        keep(kept.path(), &variants, &found).expect("keep");
+        let read = |path: &str| std::fs::read_to_string(kept.path().join(path)).expect(path);
+        assert_eq!(
+            (read("first/out/sub/b"), read("second/out/sub/b")),
+            ("one 1".to_owned(), "one 2".to_owned())
+        );
+        for absent in ["first/out/same", "first/out/old", "second/out/new"] {
+            assert!(!kept.path().join(absent).exists(), "{absent}");
+        }
     }
 
     #[test]

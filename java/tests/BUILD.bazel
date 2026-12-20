@@ -71,6 +71,26 @@ java_test(
     deps = ["//java/private/quality/tools/worker"],
 )
 
+java_library(
+    name = "host_fixture_tool",
+    srcs = ["src/dx/quality/host/FixtureTool.java"],
+    javacopts = ["-Xep:SystemOut:OFF"],
+)
+
+java_test(
+    name = "tool_host_test",
+    size = "small",
+    srcs = ["src/dx/quality/host/ToolHostTest.java"],
+    args = ["$(rlocationpath :host_fixture_tool)"],
+    data = [":host_fixture_tool"],
+    main_class = "dx.quality.host.ToolHostTest",
+    use_testrunner = False,
+    deps = [
+        "//java/private/quality/tools/jvm_host:jvm_host_lib",
+        "//java/private/quality/tools/worker",
+    ],
+)
+
 java_test(
     name = "kotlinc_check_test",
     size = "small",

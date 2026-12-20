@@ -71,7 +71,7 @@ fn a_check_fails_on_a_code_outside_its_result_codes_or_a_signal() {
         let planned = plan(&root, &[("a.toml", text)], vec![only]);
         let scratch = root.join("scratch");
         fs::create_dir_all(&scratch).expect("scratch parent");
-        let got = execute(&planned, &root, &scratch, Duration::from_secs(60))
+        let got = execute(&planned, &root, &scratch, Duration::from_secs(60), None)
             .map(|capture| capture.runs.iter().map(|run| run.code).collect::<Vec<_>>())
             .map_err(|err| err.0);
         let wanted = want.map(|code| vec![code]).map_err(str::to_owned);
@@ -169,7 +169,8 @@ fn a_command_makes_its_dirs_and_files_before_every_spawn() {
     let parent = root.join("scratch");
     fs::create_dir_all(&parent).expect("scratch parent");
     let planned = plan(&root, &[("a.toml", "x")], vec![only]);
-    let capture = { execute(&planned, &root, &parent, Duration::from_secs(60)).expect("execute") };
+    let capture =
+        { execute(&planned, &root, &parent, Duration::from_secs(60), None).expect("execute") };
     let [ref run] = *capture.runs.as_slice() else {
         panic!("one run")
     };

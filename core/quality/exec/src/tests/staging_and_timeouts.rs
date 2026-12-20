@@ -48,7 +48,8 @@ fn a_missing_source_is_an_error() {
         "gone.toml".to_owned(),
         root.join("gone").to_str().expect("utf8").to_owned(),
     ));
-    let err = { execute(&planned, &root, &root, Duration::from_secs(60)).expect_err("missing") };
+    let err =
+        { execute(&planned, &root, &root, Duration::from_secs(60), None).expect_err("missing") };
     assert!(err.0.contains("gone.toml"));
 }
 
@@ -58,7 +59,8 @@ fn a_hung_tool_times_out() {
     let mut only = stage(&["a.toml"], None);
     only.checks = vec![step(running(vec![fake_tool(), "sleep".to_owned()]))];
     let planned = plan(&root, &[("a.toml", "A")], vec![only]);
-    let err = { execute(&planned, &root, &root, Duration::from_millis(50)).expect_err("timeout") };
+    let err =
+        { execute(&planned, &root, &root, Duration::from_millis(50), None).expect_err("timeout") };
     assert_eq!(err.0, "fake: spawn: tool timed out after 0s");
 }
 
@@ -70,7 +72,8 @@ fn a_failed_run_leaves_no_scratch_behind() {
     let mut only = stage(&["a.toml"], None);
     only.checks = vec![step(running(vec![fake_tool(), "sleep".to_owned()]))];
     let planned = plan(&root, &[("a.toml", "A")], vec![only]);
-    let _err = execute(&planned, &root, &parent, Duration::from_millis(50)).expect_err("timeout");
+    let _err =
+        execute(&planned, &root, &parent, Duration::from_millis(50), None).expect_err("timeout");
     let left: Vec<_> = fs::read_dir(&parent).expect("read").collect();
     assert!(left.is_empty(), "{left:?}");
 }

@@ -31,7 +31,8 @@ use dx_setup::{
 };
 use dx_testing::cli;
 pub use dx_testing::cli::{
-    event, event_kinds, events_of_kind, graph_rule, graph_rule_of_kind, json_events,
+    event, event_codes, event_kinds, events_of_kind, finished_event, graph_rule,
+    graph_rule_of_kind, json_events,
 };
 use quality_result::proto;
 use quality_result::proto::FileSnapshot;

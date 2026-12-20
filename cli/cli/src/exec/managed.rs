@@ -350,7 +350,7 @@ mod tests {
     use super::super::managed_env::{empty_env_id, stage_env_side};
     use super::super::test_support::{
         Harness, build_metrics_line, commit_clean_pair, event, event_kinds, finished_actions,
-        json_events, quiet_proc,
+        finished_event, json_events, quiet_proc,
     };
     use core::time::Duration;
     use dx_atomic_fs::lease;
@@ -789,8 +789,7 @@ mod tests {
         assert_eq!(error["cause"], serde_json::json!("bazel"), "{out}");
         assert_eq!(error["status"], serde_json::json!(3i32), "{out}");
         assert_eq!(error["phase"], serde_json::json!("collect"), "{out}");
-        assert!(out.contains("command_finished"), "{out}");
-        assert!(out.contains("\"exit_code\":3"), "{out}");
+        assert_eq!(finished_event(&events)["exit_code"], 3i32, "{out}");
     }
 
     #[test]

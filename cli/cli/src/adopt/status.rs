@@ -996,7 +996,7 @@ mod tests {
         assert_eq!(config["file"], "ruff.toml");
     }
 
-    fn assert_pin_warns(words: &[&str], root: &Path, hint: Option<&str>) {
+    fn assert_pin_warns(words: &[&str], root: &Path, hint: &str) {
         let inv = invocation(words);
         let (code, out, err) = run(&inv, root);
         assert_eq!(code, 1i32, "words: {words:?}: {err}");
@@ -1012,15 +1012,11 @@ mod tests {
                 .find(|event| event["name"] == serde_json::json!("pin"))
                 .expect("pin status event");
             assert_eq!(pin["severity"], serde_json::json!("warning"));
-            if let Some(hint) = hint {
-                assert_eq!(pin["hint"], serde_json::json!(hint));
-            }
+            assert_eq!(pin["hint"], serde_json::json!(hint));
         } else {
             let pin = check_line(&out, "pin").expect("pin line");
             assert_eq!(pin.0, "warn", "{out}");
-            if let Some(hint) = hint {
-                assert_eq!(pin.2, hint, "{out}");
-            }
+            assert_eq!(pin.2, hint, "{out}");
         }
     }
 
@@ -1034,7 +1030,7 @@ mod tests {
                 "bazel_dep(name = \"rules_dx\", version = \"9.9.9\")\n",
             )
             .expect("module");
-            assert_pin_warns(&words, &root, Some("dx upgrade"));
+            assert_pin_warns(&words, &root, "dx upgrade");
         }
     }
 
@@ -1044,20 +1040,25 @@ mod tests {
             let scratch = dx_test_scratch::tempdir("dx-adopt-status-missing-");
             let root = scratch.path().to_path_buf();
             fs::write(root.join("MODULE.bazel"), "module(name = \"demo\")\n").expect("module");
-            assert_pin_warns(&words, &root, Some("dx init --apply"));
+            assert_pin_warns(&words, &root, "dx init --apply");
         }
     }
 
     #[test]
-    fn status_empty_pin_warns() {
-        let scratch = dx_test_scratch::tempdir("dx-adopt-status-empty-");
-        let root = scratch.path().to_path_buf();
-        fs::write(
-            root.join("MODULE.bazel"),
-            "bazel_dep(name = \"rules_dx\", version = \"\")\n",
-        )
-        .expect("module");
-        assert_pin_warns(&["status"], &root, None);
+    fn status_empty_or_invalid_pin_points_at_the_upgrade_that_rewrites_it() {
+        let hint = format!("dx upgrade --to {MODULE_VERSION}");
+        for pin in ["", "v1"] {
+            for words in [vec!["status"], vec!["status", "--output=json"]] {
+                let scratch = dx_test_scratch::tempdir("dx-adopt-status-invalid-");
+                let root = scratch.path().to_path_buf();
+                fs::write(
+                    root.join("MODULE.bazel"),
+                    format!("bazel_dep(name = \"rules_dx\", version = \"{pin}\")\n"),
+                )
+                .expect("module");
+                assert_pin_warns(&words, &root, &hint);
+            }
+        }
     }
 
     #[test]

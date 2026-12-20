@@ -42,7 +42,7 @@ pub fn pin_is_valid(pin: &str) -> bool {
 #[must_use]
 #[inline]
 pub fn pin_rewrite_hint() -> String {
-    "dx init --apply".to_owned()
+    format!("dx upgrade --to {MODULE_VERSION}")
 }
 
 #[must_use]

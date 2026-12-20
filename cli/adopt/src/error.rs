@@ -15,7 +15,10 @@ pub enum AdoptError {
     InitInvalidModule { module: String, reason: String },
     #[error("invalid invocation defaults: {detail}")]
     InvalidDefaults { detail: String },
-    #[error("MODULE.bazel pins rules_dx {version:?}, which is not semver")]
+    #[error(
+        "MODULE.bazel pins rules_dx {version:?}, which is not semver; run `{}`",
+        crate::version::pin_rewrite_hint()
+    )]
     InvalidVersionPin { version: String },
     #[error("MODULE.bazel or its includes: {detail}")]
     LoadModuleFile { detail: String },

@@ -3,8 +3,8 @@ use super::{
     map_severity, stage_artifact, stage_result,
 };
 use crate::quality_apply;
-use alloc::collections::{BTreeMap, BTreeSet};
-use dx_exec_core::common::{FileChange, apply_to_bytes, read_output_events};
+use alloc::collections::BTreeSet;
+use dx_exec_core::common::{apply_to_bytes, read_output_events};
 use dx_exec_quality_testing::{LAST_EVENT, QualityWorkspace, diagnostic, result_full};
 use dx_output::{DiagnosticEvent, Origin, Severity, Snapshot};
 use quality_result::decode_validated;
@@ -18,43 +18,6 @@ const TWO_DEPS: &str = "rust_library(\n    name = \"one\",\n    deps = [\"//a:a\
 
 fn here() -> BuildFiles<'static> {
     BuildFiles::new(Path::new("."))
-}
-
-#[test]
-fn keep_paths_drops_other_files() {
-    let mut collected = Collected {
-        tools: Vec::new(),
-        targets: BTreeSet::new(),
-        initial: Vec::new(),
-        terminal: Vec::new(),
-        changes: Vec::new(),
-        terminal_digests: BTreeMap::new(),
-        original_digests: BTreeMap::new(),
-        conflicts: Vec::new(),
-        unstable: Vec::new(),
-        complete: true,
-        problems: Vec::new(),
-        quiet: BTreeSet::new(),
-        skip_notes: BTreeMap::new(),
-    };
-    for path in ["src/a.py", "src/b.py"] {
-        let mut event =
-            map_diagnostic(&diagnostic("m", false), Snapshot::Initial, &mut here()).expect("event");
-        event.path = Some(path.to_owned());
-        collected.initial.push(event);
-        collected.changes.push(FileChange {
-            path: path.to_owned(),
-            original_digest: [0; 32],
-            edits: Vec::new(),
-        });
-        let _unused1 = collected.original_digests.insert(path.to_owned(), [0; 32]);
-    }
-    collected.keep_paths(&["src/a.py".to_owned()]);
-    assert_eq!(collected.initial.len(), 1);
-    assert_eq!(collected.initial[0].path.as_deref(), Some("src/a.py"));
-    assert_eq!(collected.changes.len(), 1);
-    assert_eq!(collected.changes[0].path, "src/a.py");
-    assert_eq!(collected.original_digests.len(), 1);
 }
 
 #[test]
@@ -743,7 +706,6 @@ fn rewritten_build_file_makes_the_unused_dep_change_stale() {
         harness.workspace(),
         true,
         true,
-        None,
         &collected.changes,
     );
     assert_eq!(outcome.applied.get("p/BUILD.bazel"), Some(&false));

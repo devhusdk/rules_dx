@@ -65,8 +65,6 @@ pub const REASON_CONFLICTING_DIGESTS: &str = "conflicting_digests";
 
 pub const REASON_CONFLICTING_CANDIDATES: &str = "conflicting_candidates";
 
-pub const REASON_OUTSIDE_SCOPE: &str = "outside_scope";
-
 pub const REASON_OUTSIDE_WORKSPACE: &str = "outside_workspace";
 
 pub const CODE_LAUNCH_FAILED: &str = "launch_failed";

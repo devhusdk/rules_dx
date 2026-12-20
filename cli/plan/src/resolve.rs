@@ -21,10 +21,10 @@ pub mod selection;
 pub mod test_map;
 pub mod types;
 
+pub use classify::first_line;
 pub(crate) use classify::{
     classify_generate_scopes, classify_scopes, files_graph, owners_in_graph, parse_owners,
 };
-pub use classify::{first_line, path_filter, path_in_filter};
 pub use codegen_expand::expand_codegen_roots;
 pub use config_scope::{ScopedSources, Widened, bound_config_files};
 pub use dx_tree_digest::digest_table::Table;

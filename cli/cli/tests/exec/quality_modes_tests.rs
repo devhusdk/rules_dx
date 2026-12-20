@@ -2,7 +2,7 @@
 use super::test_support::invocation;
 use super::test_support::{
     Harness, RENDERED_E0308, cut_off_bep, event, event_kinds, events_of_kind, failed_action,
-    graph_rule, json_events, stderr_file,
+    graph_rule, intended_witness, json_events, stderr_file,
 };
 use dx_digest::blake3 as digest;
 use dx_exec_core::common::PhaseEffects;
@@ -265,35 +265,73 @@ fn file_scope_resolves_to_owners_before_planning() {
 }
 
 #[test]
-fn clippy_config_scope_reports_its_crate() {
-    let mut harness = Harness::new("clippy-config-scope");
-    harness.write_source("pkg/BUILD.bazel", "");
-    harness.write_source("pkg/clippy.toml", "");
-    harness.write_source("pkg/src/lib.rs", "pub fn a() {}\n");
-    harness.query.script_graph(&[graph_rule(
-        "//pkg:lib",
-        &["//pkg:clippy.toml", "//pkg:src/lib.rs"],
-        &[],
-    )]);
-    harness
-        .query
-        .stand_sources(0, &["//pkg:clippy.toml", "//pkg:src/lib.rs"]);
-    drop(harness.results.insert(
-        "//pkg:lib".to_owned(),
-        harness.valid_result(
-            vec![Harness::diagnostic_with(
-                i32::from(proto::Severity::Warning),
-                "clippy",
-                "pkg/src/lib.rs",
-                "needless",
-                false,
-            )],
-            vec![],
-        ),
-    ));
-    let (code, out, err) = harness.run(&["lint", "pkg/clippy.toml", "--output=text"]);
-    assert_eq!(code, 1i32, "{out}{err}");
-    assert!(out.contains("pkg/src/lib.rs"), "{out}");
+fn a_file_scope_reports_and_fixes_every_file_of_its_owning_target() {
+    let sources = ["//pkg:clippy.toml", "//pkg:src/lib.rs", "//pkg:src/main.rs"];
+    for (row, (command, scope, apply)) in [
+        ("lint", "pkg/src/main.rs", false),
+        ("lint", "pkg/src/main.rs", true),
+        ("lint", "pkg/clippy.toml", false),
+        ("lint", "pkg/clippy.toml", true),
+        ("check", "pkg/src/main.rs", false),
+        ("check", "pkg/src/main.rs", true),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut harness = Harness::new(&format!("owning-target-{row}"));
+        harness.write_source("pkg/BUILD.bazel", "");
+        harness.write_source("pkg/clippy.toml", "");
+        harness.write_source("pkg/src/lib.rs", "pub fn a() {}\n");
+        harness.write_source("pkg/src/main.rs", "fn main() {}\n");
+        harness
+            .query
+            .script_graph(&[graph_rule("//pkg:lib", &sources, &[])]);
+        harness.query.stand_sources(0, &sources);
+        let fix = harness.replacement_in("pkg/src/lib.rs", b"P");
+        let result = harness.paths_result(&["pkg/src/lib.rs"], vec![fix]);
+        drop(harness.results.insert("//pkg:lib".to_owned(), result));
+        let mode = if apply { "default" } else { "check" };
+        harness.intended = Some(intended_witness(mode, true, "", ""));
+        let mut words = vec![command, scope, "--output=json"];
+        if apply {
+            words.push("--apply");
+        }
+        let (_, out, err) = harness.run(&words);
+        let case = format!("{command} {scope} apply={apply}: {out}{err}");
+        let events = json_events(&out);
+        let changes = events_of_kind(&events, "change");
+        assert!(
+            changes
+                .iter()
+                .all(|change| change["path"] == serde_json::json!("pkg/src/lib.rs")),
+            "{case}"
+        );
+        let (effect, lib) = if apply {
+            ("applied", "Pub fn a() {}\n")
+        } else {
+            ("proposed", "pub fn a() {}\n")
+        };
+        assert!(
+            changes
+                .iter()
+                .any(|change| change["effect"] == serde_json::json!(effect)),
+            "{case}"
+        );
+        assert_eq!(
+            fs::read_to_string(harness.workspace.join("pkg/src/lib.rs")).expect("source"),
+            lib,
+            "{case}"
+        );
+        if !apply {
+            let diagnostics = events_of_kind(&events, "diagnostic");
+            assert!(
+                diagnostics
+                    .iter()
+                    .any(|diagnostic| diagnostic["path"] == serde_json::json!("pkg/src/lib.rs")),
+                "{case}"
+            );
+        }
+    }
 }
 
 #[test]

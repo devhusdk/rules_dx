@@ -1,10 +1,8 @@
 use super::support::fix_apply_with_staged_verify;
 use crate::exec::test_support::Harness;
 use crate::exec::test_support::graph_rule;
-use crate::exec::test_support::intended_modify;
 use crate::exec::test_support::intended_witness;
 use dx_plan::resolve::rule_graph::QUERY_FLAGS;
-use std::fs;
 use std::path::PathBuf;
 
 fn graph_calls(harness: &Harness) -> usize {
@@ -25,30 +23,6 @@ fn pkg_harness(name: &str) -> Harness {
     harness.write_source("pkg/BUILD.bazel", "");
     harness.write_source("pkg/a.py", "x = 1\n");
     harness
-}
-
-#[test]
-fn fix_apply_on_a_file_writes_no_other_file() {
-    let mut harness = pkg_harness("umbrella-apply-file-scope");
-    harness.write_source("other/BUILD.bazel", "abc\n");
-    let files = [
-        intended_modify("other/BUILD.bazel", b"abc\n", b"xyz\n"),
-        intended_modify("pkg/BUILD.bazel", b"", b"py_library()\n"),
-    ];
-    harness.intended = Some(intended_witness("check", true, &files.join(","), ""));
-    harness
-        .query
-        .script_graph(&[graph_rule("//pkg:lib", &["//pkg:a.py"], &[])]);
-    let (code, out, err) = harness.run(&["check", "--apply", "--output=text", "pkg/a.py"]);
-    let read = |path: &str| fs::read_to_string(harness.workspace.join(path)).expect("read");
-    assert_eq!(read("other/BUILD.bazel"), "abc\n", "{out}{err}");
-    assert_eq!(read("pkg/BUILD.bazel"), "py_library()\n", "{out}{err}");
-    assert_eq!(read("pkg/a.py"), "x = 1\n", "{out}{err}");
-    assert_ne!(code, 0i32, "the unwritten change is reported: {out}{err}");
-    assert!(
-        format!("{out}{err}").contains("other/BUILD.bazel"),
-        "{out}{err}"
-    );
 }
 
 #[test]

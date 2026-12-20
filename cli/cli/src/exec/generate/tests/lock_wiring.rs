@@ -185,31 +185,6 @@ fn a_piped_check_with_a_remembered_set_replays_the_clean_check_of_a_terminal() {
 }
 
 #[test]
-fn a_clean_scoped_apply_is_not_rerun_until_an_input_changes() {
-    let mut harness = Harness::new("generate-clean-apply-stamp");
-    harness.write_source("BUILD.bazel", "");
-    harness.intended = Some(intended_witness("check", true, "", ""));
-    write_settled(&harness, "pkg/BUILD.bazel", "");
-    write_settled(&harness, "pkg/a.py", "x = 1\n");
-    let generates = || harness.build_argv.borrow().len();
-    let run = || {
-        let (_, out, err) = harness.run(&["check", "--apply", "pkg/a.py"]);
-        assert!(
-            out.contains("Running generate") || err.contains("phase generate"),
-            "{out}{err}"
-        );
-    };
-    run();
-    let first = generates();
-    assert!(first > 0, "the first apply runs generate");
-    run();
-    assert_eq!(generates(), first, "an unchanged workspace skips generate");
-    write_settled(&harness, "pkg/a.py", "x = 22\n");
-    run();
-    assert!(generates() > first, "an edited input reruns generate");
-}
-
-#[test]
 fn a_clean_check_skips_the_wiring_and_probes_no_resolver() {
     let (mut harness, hub) = composer_set("generate-clean-notes");
     write_settled(&harness, &format!("php/{}", hub.manifest), "{}");

@@ -3,13 +3,13 @@ mod tests {
     use core::time::Duration;
     use std::env;
     use std::fs;
-    use std::io::{BufRead as _, BufReader, Read as _, Write as _};
-    use std::net::TcpStream;
+    use std::io::{BufRead as _, BufReader};
     use std::path::PathBuf;
     use std::process::{Command, Stdio};
     use std::sync::mpsc::channel;
     use std::thread;
 
+    const APP: &str = "javascript/tests/fixtures/web_app/app";
     const PACKAGE: &str = "javascript/tests/fixtures/web_app/bundle";
     const SERVE: &str = "DX_WEB_SERVE";
 
@@ -31,35 +31,43 @@ mod tests {
         path
     }
 
-    #[test]
-    fn bundle_keeps_the_entry_name_with_banner() {
-        let js = fs::read_to_string(staged("wasm_hello_web.js")).expect("readable bundle");
-        assert!(js.contains("stub bundle"), "bundle banner is missing");
-        assert!(js.contains("MODE=release"), "custom define is missing");
-        assert!(js.contains("greet"), "bundle lost the entry");
+    fn app(name: &str) -> PathBuf {
+        dx_testing::resolve_runfiles(&format!("{APP}/{name}"))
     }
 
     #[test]
-    fn bundle_records_settings_in_meta() {
-        let meta = fs::read_to_string(staged("meta.json")).expect("readable meta");
-        assert!(meta.contains("\"minify\": true"), "minify flag is missing");
-        assert!(meta.contains("MODE=release"), "define is missing");
-        assert!(meta.contains("{\\\"mode"), "custom config is missing");
-    }
-
-    #[test]
-    fn bundle_serves_its_loader() {
-        let html = fs::read_to_string(staged("index.html")).expect("readable loader");
-        assert!(
-            html.contains("./wasm_hello_web.js"),
-            "loader must name the bundle"
+    fn bundle_is_the_app_entry_under_the_bundler_banner() {
+        let app_entry = fs::read_to_string(app("wasm_hello_web.js")).expect("readable entry");
+        assert_eq!(
+            fs::read_to_string(staged("wasm_hello_web.js")).expect("readable bundle"),
+            format!("/* stub bundle defines=MODE=release minify=true */\n{app_entry}"),
         );
     }
 
     #[test]
-    fn bundle_carries_the_wasm() {
-        let bytes = fs::read(staged("wasm_hello_web_bg.wasm")).expect("readable wasm");
-        assert_eq!(&bytes[0..4], b"\0asm", "bundled wasm lost its magic");
+    fn bundle_records_settings_in_meta() {
+        let meta: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(staged("meta.json")).expect("readable meta"))
+                .expect("meta.json is JSON");
+        assert_eq!(
+            meta,
+            serde_json::json!({
+                "config": "{\"mode\": \"release\"}\n",
+                "defines": ["MODE=release"],
+                "minify": true,
+            })
+        );
+    }
+
+    #[test]
+    fn bundle_carries_the_app_loader_and_wasm_unchanged() {
+        for name in ["index.html", "wasm_hello_web_bg.wasm"] {
+            assert!(
+                fs::read(staged(name)).expect("readable bundle file")
+                    == fs::read(app(name)).expect("readable app file"),
+                "{name} changed in the bundle"
+            );
+        }
     }
 
     #[test]
@@ -97,27 +105,14 @@ mod tests {
             );
         }
         let port = ready_port(&line);
-        let mut stream = TcpStream::connect(("127.0.0.1", port)).expect("connect");
-        stream
-            .set_read_timeout(Some(Duration::from_secs(10)))
-            .expect("read timeout");
-        write!(
-            stream,
-            "GET /wasm_hello_web.js HTTP/1.1\r\nHost: local\r\nConnection: close\r\n\r\n"
-        )
-        .expect("send request");
-        let mut body = String::new();
-        let _read = BufReader::new(stream)
-            .read_to_string(&mut body)
-            .expect("read body");
-        assert!(body.contains(" 200 OK\r\n"), "bundle status: {body}");
-        assert!(
-            body.contains("text/javascript"),
-            "bundle media type: {body}"
-        );
-        assert!(
-            body.contains("stub bundle"),
-            "bundle banner over HTTP: {body}"
+        let response = dx_testing::http::request(port, "GET", "/wasm_hello_web.js");
+        assert_eq!(
+            (
+                response.status,
+                response.header("content-type"),
+                response.body == fs::read(staged("wasm_hello_web.js")).expect("readable bundle"),
+            ),
+            (200, Some("text/javascript; charset=utf-8"), true),
         );
         child.kill().expect("stop the server");
         let _status = child.wait().expect("reap the server");

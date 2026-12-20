@@ -1,16 +1,22 @@
 use dx_testing::CommandExt as _;
+use object::macho::{MachHeader32, MachHeader64};
+use object::read::macho::{
+    FatArch, LoadCommandVariant, MachHeader, MachOFatFile32, MachOFatFile64,
+};
+use object::{Endianness, FileKind};
 use std::collections::BTreeSet;
-use std::io::Read as _;
+use std::fs;
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 
 const REPO: &str = "+python+python_3_12_aarch64_apple_darwin";
-const MACHO_MAGIC: [[u8; 4]; 3] = [
-    [0xcf, 0xfa, 0xed, 0xfe],
-    [0xfe, 0xed, 0xfa, 0xcf],
-    [0xca, 0xfe, 0xba, 0xbe],
-];
 const MODULES: &str = "import ctypes, decimal, hashlib, lzma, readline, sqlite3, ssl, zlib";
+
+#[derive(Default)]
+struct Links {
+    dylibs: BTreeSet<String>,
+    rpaths: Vec<String>,
+}
 
 fn walk(dir: &Path, found: &mut Vec<PathBuf>) {
     for entry in std::fs::read_dir(dir).expect("read runfiles").flatten() {
@@ -23,11 +29,56 @@ fn walk(dir: &Path, found: &mut Vec<PathBuf>) {
     }
 }
 
-fn is_macho(path: &Path) -> bool {
-    let mut magic = [0u8; 4];
-    std::fs::File::open(path)
-        .and_then(|mut file| file.read_exact(&mut magic))
-        .is_ok_and(|()| MACHO_MAGIC.contains(&magic))
+fn read_thin<H>(data: &[u8], links: &mut Links) -> object::Result<()>
+where
+    H: MachHeader<Endian = Endianness>,
+{
+    let header = H::parse(data, 0)?;
+    let endian = header.endian()?;
+    let mut commands = header.load_commands(endian, data, 0)?;
+    while let Some(command) = commands.next()? {
+        let text = |name| {
+            command
+                .string(endian, name)
+                .map(|bytes| String::from_utf8_lossy(bytes).into_owned())
+        };
+        match command.variant()? {
+            LoadCommandVariant::Dylib(dylib) => {
+                let _new = links.dylibs.insert(text(dylib.dylib.name)?);
+            }
+            LoadCommandVariant::Rpath(rpath) => links.rpaths.push(text(rpath.path)?),
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+fn read_fat<A: FatArch>(data: &[u8], arches: &[A], links: &mut Links) -> object::Result<()> {
+    for arch in arches {
+        let slice = arch.data(data)?;
+        match FileKind::parse(slice)? {
+            FileKind::MachO32 => read_thin::<MachHeader32<Endianness>>(slice, links)?,
+            FileKind::MachO64 => read_thin::<MachHeader64<Endianness>>(slice, links)?,
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+fn links(path: &Path) -> Option<Links> {
+    let data = fs::read(path).expect("read runfile");
+    let mut links = Links::default();
+    let read = match FileKind::parse(data.as_slice()).ok()? {
+        FileKind::MachO32 => read_thin::<MachHeader32<Endianness>>(&data, &mut links),
+        FileKind::MachO64 => read_thin::<MachHeader64<Endianness>>(&data, &mut links),
+        FileKind::MachOFat32 => MachOFatFile32::parse(data.as_slice())
+            .and_then(|fat| read_fat(&data, fat.arches(), &mut links)),
+        FileKind::MachOFat64 => MachOFatFile64::parse(data.as_slice())
+            .and_then(|fat| read_fat(&data, fat.arches(), &mut links)),
+        _ => return None,
+    };
+    read.unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+    Some(links)
 }
 
 fn normalize(path: &Path) -> PathBuf {
@@ -42,50 +93,6 @@ fn normalize(path: &Path) -> PathBuf {
         }
     }
     out
-}
-
-fn otool(flag: &str, image: &Path) -> String {
-    let done = Command::new(dx_testing::env_rlocation("LLVM_OTOOL"))
-        .arg(flag)
-        .arg(image)
-        .run_output()
-        .expect("run otool");
-    assert!(done.status.success(), "otool {flag} {}", image.display());
-    String::from_utf8_lossy(&done.stdout).into_owned()
-}
-
-fn rpaths(image: &Path) -> Vec<String> {
-    let text = otool("-l", image);
-    let mut found = Vec::new();
-    let mut want = false;
-    for line in text.lines() {
-        let words: Vec<&str> = line.split_whitespace().collect();
-        match *words.as_slice() {
-            ["cmd", "LC_RPATH"] => want = true,
-            ["path", path, ..] if want => {
-                found.push(path.to_owned());
-                want = false;
-            }
-            _ => {}
-        }
-    }
-    found
-}
-
-fn install_id(image: &Path) -> Option<String> {
-    otool("-D", image)
-        .lines()
-        .find(|line| !line.ends_with(':'))
-        .map(|line| line.trim().to_owned())
-}
-
-fn dependencies(image: &Path) -> BTreeSet<String> {
-    otool("-L", image)
-        .lines()
-        .filter(|line| line.starts_with('\t'))
-        .filter_map(|line| line.split_whitespace().next())
-        .map(str::to_owned)
-        .collect()
 }
 
 fn resolve(image: &Path, dep: &str, rpaths: &[String]) -> Option<PathBuf> {
@@ -111,15 +118,15 @@ fn resolve(image: &Path, dep: &str, rpaths: &[String]) -> Option<PathBuf> {
     candidate.map(|path| normalize(&path))
 }
 
-fn interpreter_images() -> Vec<PathBuf> {
+fn interpreter_images() -> Vec<(PathBuf, Links)> {
     let mut files = Vec::new();
     walk(
         &dx_testing::rlocation(REPO).expect("interpreter repository is in the runfiles"),
         &mut files,
     );
-    let images: Vec<PathBuf> = files
+    let images: Vec<(PathBuf, Links)> = files
         .into_iter()
-        .filter(|path| path.to_string_lossy().contains(REPO) && is_macho(path))
+        .filter_map(|path| links(&path).map(|links| (path, links)))
         .collect();
     assert!(
         !images.is_empty(),
@@ -130,38 +137,38 @@ fn interpreter_images() -> Vec<PathBuf> {
 
 #[test]
 fn interpreter_dylibs_are_runfiles_inputs() {
-    let mut queue = interpreter_images();
+    let mut queue: Vec<PathBuf> = interpreter_images()
+        .into_iter()
+        .map(|(path, _)| path)
+        .collect();
     let mut seen = BTreeSet::new();
-    let mut problems = Vec::new();
+    let mut missing = Vec::new();
     while let Some(image) = queue.pop() {
         if !seen.insert(image.clone()) {
             continue;
         }
-        let id = install_id(&image);
-        let paths = rpaths(&image);
-        for dep in dependencies(&image) {
-            if dep.starts_with("/usr/lib/")
-                || dep.starts_with("/System/")
-                || id.as_ref() == Some(&dep)
-            {
+        let Some(links) = links(&image) else {
+            missing.push(format!("{} is not a Mach-O image", image.display()));
+            continue;
+        };
+        for dep in &links.dylibs {
+            if Path::new(dep).starts_with("/usr/lib") || Path::new(dep).starts_with("/System") {
                 continue;
             }
-            match resolve(&image, &dep, &paths) {
+            match resolve(&image, dep, &links.rpaths) {
                 Some(resolved) => queue.push(resolved),
-                None => problems.push(format!(
-                    "{} loads {dep}, which is not in its runfiles",
-                    image.display()
-                )),
+                None => missing.push(format!("{} loads {dep}", image.display())),
             }
         }
     }
-    assert!(problems.is_empty(), "{}", problems.join("\n"));
+    assert_eq!(missing, Vec::<String>::new());
 }
 
 #[test]
 fn interpreter_imports_native_modules() {
     let python = interpreter_images()
         .into_iter()
+        .map(|(path, _)| path)
         .find(|path| path.ends_with("bin/python3.12"))
         .expect("bin/python3.12 is not in the runfiles");
     let done = Command::new(python)

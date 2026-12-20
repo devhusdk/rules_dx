@@ -1,5 +1,6 @@
 #[cfg(test)]
 mod tests {
+    use dx_testing::js::exported_functions;
     use std::fs;
     use std::path::PathBuf;
 
@@ -12,43 +13,37 @@ mod tests {
     }
 
     #[test]
-    fn index_references_the_entry_module() {
-        let html = fs::read_to_string(staged("index.html")).expect("readable index");
-        assert!(
-            html.contains("./wasm_hello_web.js"),
-            "index must load the entry"
-        );
-        assert!(
-            html.contains("id=\"proof\""),
-            "index must keep the proof node"
-        );
-        assert!(
-            html.contains("id=\"asset\""),
-            "index must keep the asset node"
+    fn index_stages_unchanged() {
+        assert_eq!(
+            fs::read_to_string(staged("index.html")).expect("readable index"),
+            fs::read_to_string(dx_testing::resolve_runfiles(
+                "javascript/tests/fixtures/web_app/index.html"
+            ))
+            .expect("readable source index"),
         );
     }
 
     #[test]
     fn manifest_describes_the_outputs() {
-        let manifest = fs::read_to_string(staged("manifest.json")).expect("readable manifest");
-        assert!(
-            manifest.contains("\"entry\":\"wasm_hello_web.js\""),
-            "unexpected entry"
-        );
-        assert!(
-            manifest.contains("\"wasm\":\"wasm_hello_web_bg.wasm\""),
-            "unexpected wasm"
-        );
-        assert!(
-            manifest.contains("\"threads\":false"),
-            "unexpected threads flag"
+        let manifest: serde_json::Value = serde_json::from_str(
+            &fs::read_to_string(staged("manifest.json")).expect("readable manifest"),
+        )
+        .expect("manifest.json is JSON");
+        assert_eq!(
+            manifest,
+            serde_json::json!({
+                "entry": "wasm_hello_web.js",
+                "threads": false,
+                "version": 1,
+                "wasm": "wasm_hello_web_bg.wasm",
+            })
         );
     }
 
     #[test]
-    fn entry_exposes_greet() {
+    fn entry_exports_the_crate_functions() {
         let js = fs::read_to_string(staged("wasm_hello_web.js")).expect("readable entry");
-        assert!(js.contains("greet"), "entry does not expose greet");
+        assert_eq!(exported_functions(&js), ["greet", "add", "add_via_snippet"]);
     }
 
     #[test]
@@ -75,7 +70,7 @@ mod tests {
         assert_eq!(entries.len(), 1, "unexpected snippet layout: {entries:?}");
         let inline = fs::read_to_string(snippets.join(&entries[0]).join("inline0.js"))
             .expect("readable inline snippet");
-        assert!(inline.contains("snippet_add"), "snippet module is missing");
+        assert_eq!(exported_functions(&inline), ["snippet_add"]);
     }
 
     #[test]

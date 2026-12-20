@@ -1,9 +1,12 @@
 # gazelle:ignore
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//rust:defs.bzl", "rust_binary")
+load("@rules_rust//rust:toolchain.bzl", "rustfmt_toolchain")
 load("@rules_rust_prost//:defs.bzl", "rust_prost_library")
-load("//rust/tests:path_mapping_tests.bzl", "path_mapping_proto_exec_pair_test")
+load("//rust/tests:path_mapping_tests.bzl", "path_mapping_proto_exec_pair_test", "prost_rustfmt_libraries_test")
 
 package(
     default_testonly = True,
@@ -39,6 +42,31 @@ build_test(
 path_mapping_proto_exec_pair_test(
     name = "path_mapping_proto_exec_test",
     proto = ":route_proto",
+)
+
+rust_binary(
+    name = "fake_rustfmt",
+    testonly = False,
+    srcs = ["fake_rustfmt.rs"],
+)
+
+write_file(
+    name = "rustc_driver_dll",
+    testonly = False,
+    out = "rustc/bin/rustc_driver.dll",
+    content = [""],
+)
+
+rustfmt_toolchain(
+    name = "rustfmt_separate_libraries",
+    testonly = False,
+    rustc_lib = ":rustc_driver_dll",
+    rustfmt = ":fake_rustfmt",
+)
+
+prost_rustfmt_libraries_test(
+    name = "prost_rustfmt_libraries_test",
+    crate = ":route_proto_rs",
 )
 
 real_source_target(

@@ -1,5 +1,5 @@
 use super::*;
-use crate::prune::apply::apply_plan;
+use crate::prune::apply::{Claims, apply_plan};
 use crate::prune::fixtures::{digest, setup_pair, workspace_of};
 use crate::prune::inventory::collect_inventory;
 use crate::{GenerationId, setup_hex};
@@ -48,7 +48,7 @@ fn prune(workspace: &Path) -> crate::prune::apply::PruneOutcome {
     let plan = collect_inventory(workspace, &[], &[])
         .expect("collect")
         .plan();
-    apply_plan(workspace, &plan).expect("apply")
+    apply_plan(workspace, &plan, Claims::default()).expect("apply")
 }
 
 #[test]

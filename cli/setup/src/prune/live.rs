@@ -4,9 +4,10 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use crate::{ENVIRONMENTS_DIR_NAME, GENERATED_DIR_NAME, GenerationId, SETUPS_DIR_NAME};
-use dx_atomic_fs::lease::{self, GenerationUse};
+use dx_atomic_fs::lease::GenerationUse;
 
 use crate::prune::Failure;
+use crate::prune::apply::claim;
 use crate::prune::inventory::{CollectedInventory, collect_inventory};
 use crate::prune::planning::GenerationView;
 use dx_path::state;
@@ -265,32 +266,6 @@ fn scan_with(proc: &dyn ProcFs, proc_root: &Path, dx_dir: &Path) -> LiveObservat
     }
 }
 
-fn leased_generation_hexes(
-    workspace_root: &Path,
-    generations: &[GenerationView],
-) -> Result<Vec<String>, Failure> {
-    let dx_dir = state::local_dir(workspace_root);
-    let mut leased = Vec::new();
-    for generation in generations {
-        let held =
-            lease::shared_held(&dx_dir, generation.kind, &generation.hex).map_err(|error| {
-                Failure::Install {
-                    reason: format!(
-                        "cannot probe the lease for .dx/local/{}/{}: {error}",
-                        generation.kind.dir_name(),
-                        generation.hex
-                    ),
-                }
-            })?;
-        if held {
-            leased.push(generation.hex.clone());
-        }
-    }
-    leased.sort();
-    leased.dedup();
-    Ok(leased)
-}
-
 #[inline]
 pub fn collect_inventory_with_scan_from(
     workspace_root: &Path,
@@ -316,29 +291,30 @@ fn collect_inventory_with(
         } => (partial, true, None),
     };
     let mut inventory = collect_inventory(workspace_root, &[], &[])?;
-    let leased = leased_generation_hexes(workspace_root, &inventory.generations)?;
-    let mut generations: Vec<String> = live
-        .generations
-        .iter()
-        .map(|view| view.hex.clone())
-        .collect();
-    generations.extend(leased);
-    generations.sort();
-    generations.dedup();
     inventory.active_setup_hexes = live.setup;
-    inventory.active_generation_hexes = generations;
+    inventory.active_generation_hexes = live.generations.into_iter().map(|view| view.hex).collect();
     inventory.observation_unknown = observation_unknown;
     inventory.previous_hex = kept_previous.map(str::to_owned);
+    for generation in inventory.plan().prune_generations {
+        match claim(&dx_dir, &generation)? {
+            Some(lease) => inventory.claims.push(generation, lease),
+            None => inventory.active_generation_hexes.push(generation.hex),
+        }
+    }
+    inventory.active_generation_hexes.sort();
+    inventory.active_generation_hexes.dedup();
     Ok(inventory)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::prune::apply::apply_plan;
     use crate::prune::fixtures::{
         digest, pair_env_gen, setup_pair, stage_link, two_record_workspace, workspace_of,
     };
     use core::time::Duration;
+    use dx_atomic_fs::lease;
     use std::collections::HashMap;
 
     #[derive(Default)]
@@ -843,6 +819,7 @@ mod tests {
             "a leased generation is never planned for pruning"
         );
         drop(lease);
+        drop(scanned);
         let rescanned =
             collect_inventory_with_scan_from(&workspace, &proc_root, None).expect("rescan");
         assert!(!rescanned.active_generation_hexes.contains(&stale_env));
@@ -854,6 +831,45 @@ mod tests {
                 .any(|generation| generation.hex == stale_env),
             "releasing the lease makes the generation prunable again"
         );
+        dx_atomic_fs::discard_dir(&root);
+    }
+
+    #[test]
+    fn a_scanned_generation_stays_claimed_until_it_is_removed() {
+        let _fork = dx_testing::holding();
+        let scratch = dx_test_scratch::tempdir("dx-prune-test-claimed-");
+        let root = staged_root(&scratch);
+        let (workspace, _, _) = two_record_workspace(&root);
+        let proc_root = root.join("proc");
+        fs::create_dir_all(&proc_root).expect("empty proc root");
+        let dx_dir = state::local_dir(&workspace);
+        let stale = GenerationView {
+            hex: digest('3'),
+            kind: GenerationUse::Environment,
+        };
+        let scanned = collect_inventory_with_scan_from(&workspace, &proc_root, None).expect("scan");
+        let plan = scanned.plan();
+        assert!(plan.prune_generations.contains(&stale));
+        let late_reader = lease::acquire_shared(&dx_dir, stale.kind, &stale.hex, Duration::ZERO);
+        assert_eq!(
+            late_reader.as_ref().err().map(io::Error::kind),
+            Some(io::ErrorKind::WouldBlock),
+            "a reader arriving after the scan cannot lease a generation planned for removal"
+        );
+        let current_reader = lease::acquire_shared(
+            &dx_dir,
+            GenerationUse::Environment,
+            &digest('1'),
+            Duration::ZERO,
+        )
+        .expect("the kept current generation stays leasable while the scan holds its claims");
+        let outcome = apply_plan(&workspace, &plan, scanned.claims).expect("apply");
+        assert!(outcome.removed_generations.contains(&stale));
+        assert_eq!(
+            outcome.skipped_leased_generations,
+            Vec::<GenerationView>::new()
+        );
+        drop(current_reader);
         dx_atomic_fs::discard_dir(&root);
     }
 

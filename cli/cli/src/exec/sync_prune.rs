@@ -12,8 +12,9 @@ use dx_exec_core::notice_codes::CODE_PRUNE_FAILED;
 fn prune(workspace: &Path, proc_root: &Path, previous: Option<&str>) -> Result<(), DxError> {
     let inventory = collect_inventory_with_scan_from(workspace, proc_root, previous)
         .map_err(|error| DxError::infra(error.to_string()))?;
+    let plan = inventory.plan();
     drop(
-        apply_plan(workspace, &inventory.plan())
+        apply_plan(workspace, &plan, inventory.claims)
             .map_err(|error| DxError::infra(error.to_string()))?,
     );
     Ok(())

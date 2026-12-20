@@ -1354,8 +1354,8 @@ mod tests {
         refused(
             &err,
             &format!(
-                "refreshing MODULE.bazel.lock failed ({}/MODULE.bazel.lock locks @@rules_go+//go:extensions.bzl%go_sdk (os:linux,arch:amd64) per host; every module extension must keep one `general` entry, so read the host in a repository rule, not in the extension); MODULE.bazel restored",
-                root.display()
+                "refreshing MODULE.bazel.lock failed ({} locks @@rules_go+//go:extensions.bzl%go_sdk (os:linux,arch:amd64) per host; every module extension must keep one `general` entry, so read the host in a repository rule, not in the extension); MODULE.bazel restored",
+                root.join("MODULE.bazel.lock").display()
             ),
         );
         assert_eq!(snapshot(&root), before);

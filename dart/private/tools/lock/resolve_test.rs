@@ -90,9 +90,13 @@ mod tests {
         );
         let error = lock(&dart(), &request(dir, false)).expect_err("unresolvable");
         let (command, pub_output) = error.split_once('\n').unwrap_or_default();
+        let program = dart();
+        let name = program.file_name().expect("dart name").to_string_lossy();
         assert_eq!(
             command,
-            "dart pub get failed: dart --suppress-analytics pub get failed with exit 66:"
+            format!(
+                "dart pub get failed: {name} --suppress-analytics pub get failed with exit 66:"
+            )
         );
         assert!(
             pub_output

@@ -1,0 +1,52 @@
+Upstream: held (SimonKagstrom/kcov)
+kcov compiled the --replace-src-path regex and ran realpath twice for every source line it parsed; this compiles the regex once and remembers each mangled path.
+--- a/src/filter.cc
++++ b/src/filter.cc
+@@ -7,6 +7,8 @@
+ #include <string>
+ #include <vector>
+ #include <regex>
++#include <unordered_map>
++#include <mutex>
+ 
+ using namespace kcov;
+ 
+@@ -165,6 +167,8 @@
+ 				"orig-path-prefix");
+ 		m_newRoot = IConfiguration::getInstance().keyAsString(
+ 				"new-path-prefix");
++		if (m_origRoot.length() > 0 && m_newRoot.length() > 0)
++			m_rootRegex = std::regex(m_origRoot);
+ 	}
+ 
+ 	~Filter()
+@@ -199,13 +203,14 @@
+ 
+ 	std::string mangleSourcePath(const std::string &path)
+ 	{
++		std::lock_guard<std::mutex> lock(m_mangledLock);
++		std::unordered_map<std::string, std::string>::const_iterator known = m_mangled.find(path);
++		if (known != m_mangled.end())
++			return known->second;
+ 		std::string filename = get_real_path(path);
+ 		if (m_origRoot.length() > 0 && m_newRoot.length() > 0)
+-		{
+-			std::regex regexRoot(m_origRoot);
+-			filename = get_real_path(regex_replace (filename,regexRoot,m_newRoot));
+-			
+-		}
++			filename = get_real_path(regex_replace (filename,m_rootRegex,m_newRoot));
++		m_mangled[path] = filename;
+ 		return filename;
+ 	}
+ 
+@@ -343,6 +348,9 @@
+ 	PathHandler *m_pathHandler;
+ 	std::string m_origRoot;
+ 	std::string m_newRoot;
++	std::regex m_rootRegex;
++	std::unordered_map<std::string, std::string> m_mangled;
++	std::mutex m_mangledLock;
+ };
+ 
+ IFilter &IFilter::create()

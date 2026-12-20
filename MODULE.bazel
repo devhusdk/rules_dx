@@ -2136,7 +2136,10 @@ dx_pins_dev.archive(
 dx_pins_dev.archive(
     name = "kcov",
     build = "//tools/coverage/kcov:kcov.BUILD",
-    patches = ["//patches/kcov:elf_checksum_lock.patch"],
+    patches = [
+        "//patches/kcov:elf_checksum_lock.patch",
+        "//patches/kcov:replace_src_path_once.patch",
+    ],
     pins = "//tools/coverage/kcov:pins.json",
 )
 dx_pins_dev.archive(

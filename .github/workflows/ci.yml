@@ -17,7 +17,7 @@ permissions:
   contents: read
 
 env:
-  BAZEL_CONFIG: ${{ secrets.BUILDBUDDY_API_KEY != '' && (github.ref_name != github.event.repository.default_branch && github.event_name != 'merge_group' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository) && '--config=ci --config=ci-pr' || '--config=ci') || '' }}
+  BAZEL_CONFIG: ${{ secrets.BUILDBUDDY_API_KEY != '' && (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && '--config=ci --config=ci-pr' || '--config=ci') || '' }}
   BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
   MSYS2_ARG_CONV_EXCL: "//"
 

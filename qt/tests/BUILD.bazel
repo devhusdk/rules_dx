@@ -534,9 +534,7 @@ rust_test(
         "@dx_qt//:qmltyperegistrar",
         "@dx_qt//:rcc",
         "@dx_qt//:uic",
-        "@llvm//tools:llvm-otool",
     ],
-    env = {"LLVM_OTOOL": "$(rlocationpath @llvm//tools:llvm-otool)"},
     target_compatible_with = ["@platforms//os:macos"],
     deps = ["//tools/testing:dx_testing"],
 )

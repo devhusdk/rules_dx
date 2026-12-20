@@ -1,4 +1,5 @@
-use super::{MODULE, expand, new_text, plan, unlocked};
+use super::{MODULE, expand, hub_block, plan, planned, unlocked};
+use crate::lock_hubs::tags::{string, tag};
 use crate::lock_hubs::{MODULE_FILE, lock_of, manifest_of, plan_lock_hubs};
 use dx_test_scratch::{tempdir, write};
 
@@ -79,15 +80,20 @@ fn go_mod_gets_a_go_from_file_tag() {
         manifest_of("go").expect("hub"),
         "module example.com/app\n\nrequire github.com/a/b v1.0.0\n",
     )]);
-    let text = new_text(&hubs);
-    assert!(
-        text.contains(&format!(
-            "go = use_extension(\"@rules_dx//go:extensions.bzl\", \"go\")\ngo.from_file(go_mod = \"//:{}\")\n",
-            manifest_of("go").expect("hub")
-        )) || text.contains(&format!("go.from_file(\n    go_mod = \"//:{}\",\n)\n", manifest_of("go").expect("hub"))),
-        "{text}"
+    assert_eq!(
+        planned(&hubs),
+        [hub_block(
+            "go",
+            vec![tag(
+                "from_file",
+                vec![(
+                    "go_mod",
+                    string(&format!("//:{}", manifest_of("go").expect("hub")))
+                )]
+            )],
+            &[]
+        )]
     );
-    assert!(!text.contains("use_repo"), "{text}");
 }
 
 #[test]
@@ -99,16 +105,29 @@ fn maven_manifest_and_lock_get_a_from_toml_hub_with_no_coordinate() {
         ),
         (lock_of("maven").expect("hub"), "{}"),
     ]);
-    let text = new_text(&hubs);
-    assert!(
-        text.contains(&format!(
-            "maven.from_toml(\n    name = \"maven\",\n    libs_versions_toml = \"//:{}\",\n)\nmaven.install(\n    name = \"maven\",\n    lock_file = \"//:{}\",\n)\nuse_repo(maven, \"maven\")\n",
-            manifest_of("maven").expect("hub"),
-            lock_of("maven").expect("hub")
-        )),
-        "{text}"
+    assert_eq!(
+        planned(&hubs),
+        [hub_block(
+            "maven",
+            vec![
+                tag(
+                    "from_toml",
+                    vec![
+                        ("name", string("maven")),
+                        ("libs_versions_toml", string(expand("//:<maven:manifest>"))),
+                    ]
+                ),
+                tag(
+                    "install",
+                    vec![
+                        ("name", string("maven")),
+                        ("lock_file", string(expand("//:<maven:lock>"))),
+                    ]
+                ),
+            ],
+            &["maven"]
+        )]
     );
-    assert!(!text.contains("guava"), "{text}");
 }
 
 #[test]
@@ -117,11 +136,19 @@ fn pubspec_lock_gets_a_pub_deps_hub() {
         (lock_of("pub").expect("hub"), ""),
         (manifest_of("pub").expect("hub"), ""),
     ]);
-    let text = new_text(&hubs);
-    assert!(!text.contains("bazel_dep(name = \"rules_dart\""), "{text}");
-    assert!(
-        text.contains(&format!("pub.from_lock(\n    name = \"pub_deps\",\n    lock = \"//:{}\",\n)\nuse_repo(pub, \"pub_deps\")\n", lock_of("pub").expect("hub"))),
-        "{text}"
+    assert_eq!(
+        planned(&hubs),
+        [hub_block(
+            "pub",
+            vec![tag(
+                "from_lock",
+                vec![
+                    ("name", string("pub_deps")),
+                    ("lock", string(expand("//:<pub:lock>"))),
+                ]
+            )],
+            &["pub_deps"]
+        )]
     );
 }
 

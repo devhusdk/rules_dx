@@ -1,6 +1,7 @@
-use super::{MODULE, expand, new_text, plan};
+use super::{MODULE, expand, hub_block, new_text, plan, planned};
 use crate::lock_hubs::lookup::hub_of;
 use crate::lock_hubs::planner::LOCK_TAG_ECOSYSTEMS;
+use crate::lock_hubs::tags::{string, tag};
 use crate::lock_hubs::{LockHubs, MODULE_FILE, lock_of, manifest_of, plan_lock_hubs};
 use dx_test_scratch::{tempdir, write};
 
@@ -125,14 +126,20 @@ fn lock_tag_ecosystems_get_a_hub_each() {
         let lock = eco.lock.as_deref().expect("lock").replace('*', "app");
         let manifest = eco.manifest.replace('*', "app");
         let hubs = plan(&[(lock.as_str(), ""), (manifest.as_str(), "")]);
-        let text = new_text(&hubs);
-        let tag = eco.tag.as_deref().expect("tag");
-        assert!(
-            text.contains(&format!(
-                "{}.{tag}(\n    name = \"{}\",\n    lock = \"//:{lock}\",\n)\nuse_repo({}, \"{}\")\n",
-                eco.ecosystem, eco.hub, eco.ecosystem, eco.hub
-            )),
-            "{ecosystem}: {text}"
+        assert_eq!(
+            planned(&hubs),
+            [hub_block(
+                ecosystem,
+                vec![tag(
+                    eco.tag.as_deref().expect("tag"),
+                    vec![
+                        ("name", string(&eco.hub)),
+                        ("lock", string(&format!("//:{lock}"))),
+                    ]
+                )],
+                &[eco.hub.as_str()]
+            )],
+            "{ecosystem}"
         );
     }
 }

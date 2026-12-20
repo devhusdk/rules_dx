@@ -1,4 +1,4 @@
-use super::{MODULE, expand, pnpm_settings};
+use super::{MODULE, expand, hub_block, planned, pnpm_settings};
 use crate::lock_hubs::{LockHubs, plan_pnpm_tool};
 use dx_test_scratch::{tempdir, write};
 
@@ -38,17 +38,8 @@ fn the_pnpm_tool_gets_an_extension_once() {
     let dir = tempdir("pnpm_tool");
     write(dir.path(), "MODULE.bazel", MODULE).unwrap();
     let plan = plan_pnpm_tool(&crate::SourceTree::changing(dir.path())).expect("plan");
+    assert_eq!(planned(&plan), [hub_block("pnpm", vec![], &["pnpm"])]);
     let edit = plan.edit.expect("edit");
-    assert!(
-        !edit.new.contains("bazel_dep(name = \"aspect_rules_js\""),
-        "{}",
-        edit.new
-    );
-    assert!(
-        edit.new.contains("pnpm = use_extension(\"@rules_dx//javascript:extensions.bzl\", \"pnpm\")\nuse_repo(pnpm, \"pnpm\")\n"),
-        "{}",
-        edit.new
-    );
     write(dir.path(), "MODULE.bazel", &edit.new).unwrap();
     assert_eq!(
         plan_pnpm_tool(&crate::SourceTree::changing(dir.path())).expect("again"),

@@ -367,6 +367,40 @@ fn push(dir: &Path, branch: &str) -> Result<bool, String> {
     Ok(true)
 }
 
+/// Returns a GraphQL query for the pins file at each of refs, one field per ref, so a ref whose tree has no pins file,
+/// such as a pull request based before the file existed, reads as null instead of failing the lookup.
+fn pins_query(refs: &[String]) -> String {
+    let fields: Vec<String> = refs
+        .iter()
+        .enumerate()
+        .map(|(index, reference)| {
+            format!("pins{index}: object(expression: \"{reference}:{PINS}\") {{ ... on Blob {{ text }} }}")
+        })
+        .collect();
+    format!(
+        "query($owner: String!, $name: String!) {{ repository(owner: $owner, name: $name) {{ {} }} }}",
+        fields.join(" ")
+    )
+}
+
+/// Returns the pins texts of a `pins_query` answer's repository object, leaving out the refs without a pins file.
+fn pin_texts(repository: &str) -> Result<Vec<String>, String> {
+    let value: Value = serde_json::from_str(repository).map_err(|err| err.to_string())?;
+    let fields = value
+        .as_object()
+        .ok_or_else(|| format!("the pins lookup answered {repository}"))?;
+    fields
+        .iter()
+        .filter(|(_, blob)| !blob.is_null())
+        .map(|(field, blob)| {
+            blob.get("text")
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+                .ok_or_else(|| format!("{field} of the pins lookup has no text: {blob}"))
+        })
+        .collect()
+}
+
 struct GhCli {
     repo: String,
 }
@@ -384,13 +418,6 @@ impl GhCli {
             .args(["api", &format!("repos/{}/{path}", self.repo)])
             .args(args);
         checked(command)
-    }
-
-    fn pins_at(&self, reference: &str) -> Result<String, String> {
-        self.api(
-            &format!("contents/{PINS}?ref={reference}"),
-            &["-H", "Accept: application/vnd.github.raw+json"],
-        )
     }
 }
 
@@ -503,11 +530,28 @@ impl GitHub for GhCli {
             "--jq",
             ".[].number",
         ]))?;
-        let mut texts = vec![self.pins_at("HEAD")?];
-        for pull in pulls.lines() {
-            texts.push(self.pins_at(&format!("refs/pull/{pull}/head"))?);
-        }
-        Ok(texts)
+        let refs: Vec<String> = ["HEAD".to_owned()]
+            .into_iter()
+            .chain(pulls.lines().map(|pull| format!("refs/pull/{pull}/head")))
+            .collect();
+        let (owner, name) = self
+            .repo
+            .split_once('/')
+            .ok_or_else(|| format!("--repo {} is not OWNER/NAME", self.repo))?;
+        let mut command = Command::new("gh");
+        let _configured: &mut Command = command.args([
+            "api",
+            "graphql",
+            "-f",
+            &format!("query={}", pins_query(&refs)),
+            "-f",
+            &format!("owner={owner}"),
+            "-f",
+            &format!("name={name}"),
+            "--jq",
+            ".data.repository",
+        ]);
+        pin_texts(&checked(command)?)
     }
 }
 

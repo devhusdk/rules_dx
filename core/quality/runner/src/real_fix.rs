@@ -8,7 +8,7 @@ use quality_commands::launch::ResolvedTool;
 use quality_exec_schema::schema::{CleanReport, FILES};
 use quality_finding::{FixApplicability, Suggestion};
 
-use super::delegated::clippy_key;
+use super::delegated::{Splice, Spliced, clippy_key};
 use super::{
     AppliedClippy, BTreeMap, BTreeSet, Invocation, MirrorFile, Path, PathBuf, RealBackend,
     RealTool, RunnerError, Scratch, cleaned, execution, missing_base, write_all,
@@ -564,8 +564,20 @@ impl<'session> FixSession<'session> {
             let text = text_of(current, path)?;
             let next = match by_path.remove(path) {
                 Some(suggestions) => {
-                    let (next, applied) = splice_suggestions(&text, suggestions, unsafe_fixes);
-                    self.backend.applied_clippy.borrow_mut().extend(applied);
+                    let (next, applied, edits) =
+                        splice_suggestions(&text, suggestions, unsafe_fixes);
+                    let mut record = self.backend.clippy_fixes.borrow_mut();
+                    record.applied.extend(applied);
+                    if !edits.is_empty() {
+                        let _unused = record.spliced.insert(
+                            path.clone(),
+                            Spliced {
+                                after: next.clone(),
+                                before: text,
+                                edits,
+                            },
+                        );
+                    }
                     next
                 }
                 None => text,
@@ -1186,10 +1198,11 @@ fn splice_suggestions(
     text: &str,
     mut suggestions: Vec<(AppliedClippy, Suggestion)>,
     unsafe_fixes: bool,
-) -> (String, BTreeSet<AppliedClippy>) {
+) -> (String, BTreeSet<AppliedClippy>, Vec<Splice>) {
     suggestions.sort_by_key(|(_, item)| (item.start, item.end));
     let mut skipped: BTreeSet<AppliedClippy> = BTreeSet::new();
     let mut spliced: BTreeSet<AppliedClippy> = BTreeSet::new();
+    let mut edits = Vec::new();
     let mut out = String::with_capacity(text.len());
     let mut cursor = 0usize;
     let mut last: Option<Suggestion> = None;
@@ -1216,13 +1229,18 @@ fn splice_suggestions(
         }
         out.push_str(text.get(cursor..start).unwrap_or_default());
         out.push_str(replacement);
+        edits.push(Splice {
+            end,
+            replacement: replacement.len(),
+            start,
+        });
         cursor = end;
         let _unused = spliced.insert(key);
         last = Some(item);
     }
     out.push_str(text.get(cursor..).unwrap_or_default());
     let applied = spliced.difference(&skipped).cloned().collect();
-    (out, applied)
+    (out, applied, edits)
 }
 
 fn fix_spec(tool_id: &str, format: bool) -> Option<&'static FixSpec> {

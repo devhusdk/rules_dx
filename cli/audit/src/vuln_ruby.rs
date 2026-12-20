@@ -236,11 +236,3 @@ pub(crate) fn ruby_assess(scope: &str, version: &str, platform: Option<&str>) ->
     }
     VersionScope::Affected
 }
-
-#[cfg(test)]
-#[must_use]
-#[inline]
-pub(crate) fn ruby_in_scope(scope: &str, version: &str) -> bool {
-    let (bare, platform) = split_gem_lock_version(version.trim());
-    ruby_assess(scope, bare, platform) == VersionScope::Affected
-}

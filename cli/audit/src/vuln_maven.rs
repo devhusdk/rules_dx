@@ -74,7 +74,7 @@ fn maven_interval(
     let (lower, upper) = match *parts.as_slice() {
         [single] => {
             let bound = single.trim();
-            if bound.is_empty() {
+            if bound.is_empty() || !lower_inclusive || !upper_inclusive {
                 return None;
             }
             (bound.to_owned(), bound.to_owned())
@@ -156,13 +156,6 @@ fn interval_matches(interval: &MavenInterval, version: &ComparableVersion) -> bo
         }
     }
     true
-}
-
-#[cfg(test)]
-#[must_use]
-#[inline]
-pub fn maven_in_scope(scope: &str, version: &str) -> bool {
-    maven_assess(scope, version) == VersionScope::Affected
 }
 
 #[must_use]

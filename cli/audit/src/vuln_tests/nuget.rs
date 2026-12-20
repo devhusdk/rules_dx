@@ -1,8 +1,8 @@
 use super::{advisory, exception};
 use crate::exception::{ExceptionProblem, RiskException};
 use crate::vuln::{
-    Advisory, LockedPackage, Unassessed, VulnFinding, apply_exceptions, match_packages,
-    nuget_compare, nuget_in_scope, nuget_version_eq,
+    Advisory, LockedPackage, Unassessed, VersionScope, VulnFinding, apply_exceptions,
+    match_packages, nuget_assess, nuget_compare, nuget_version_eq,
 };
 use core::cmp::Ordering;
 
@@ -42,46 +42,61 @@ fn nuget_version_ordering_follows_upstream_subset() {
 
 #[test]
 fn nuget_ranges_cover_intervals_minimums_and_edges() {
-    assert!(nuget_in_scope("[1.0,2.0]", "1.0"));
-    assert!(nuget_in_scope("[1.0,2.0]", "2.0"));
-    assert!(!nuget_in_scope("(1.0,2.0)", "1.0"));
-    assert!(!nuget_in_scope("(1.0,2.0)", "2.0"));
-    assert!(nuget_in_scope("[1.0,2.0)", "1.0"));
-    assert!(!nuget_in_scope("[1.0,2.0)", "2.0"));
-    assert!(nuget_in_scope("(1.0,2.0]", "2.0"));
-    assert!(!nuget_in_scope("(1.0,2.0]", "1.0"));
-    assert!(nuget_in_scope("[1.0,)", "1.0"));
-    assert!(nuget_in_scope("[1.0,)", "9.9"));
-    assert!(!nuget_in_scope("[1.0,)", "0.9"));
-    assert!(nuget_in_scope("(1.0,)", "1.0.1"));
-    assert!(!nuget_in_scope("(1.0,)", "1.0"));
-    assert!(nuget_in_scope("(,1.0]", "1.0"));
-    assert!(!nuget_in_scope("(,1.0]", "1.0.1"));
-    assert!(nuget_in_scope("(,1.0)", "0.9"));
-    assert!(!nuget_in_scope("(,1.0)", "1.0"));
-    assert!(nuget_in_scope("[1.0]", "1.0.0"));
-    assert!(!nuget_in_scope("[1.0]", "1.0.1"));
-    assert!(!nuget_in_scope("(1.0)", "1.0"));
-    assert!(!nuget_in_scope("[1.0)", "1.0"));
-    assert!(!nuget_in_scope("(1.0]", "1.0"));
-    assert!(nuget_in_scope("1.2.0", "1.2.0"));
-    assert!(nuget_in_scope("1.0", "1.0.0"));
-    assert!(!nuget_in_scope("1.0", "1.0.1"));
-    assert!(!nuget_in_scope("1.0", "0.9"));
-    assert!(!nuget_in_scope(">=1.0.0", "1.2.0"));
-    assert!(nuget_in_scope("[1.0,2.0)", "2.0.0-beta"));
-    assert!(!nuget_in_scope("[1.0,2.0)", "2.0.0"));
-    assert!(!nuget_in_scope("", "1.0"));
-    assert!(!nuget_in_scope("[1.0,2.0)", ""));
-    assert!(!nuget_in_scope("[1.0,2.0", "1.5"));
-    assert!(!nuget_in_scope("[1.0,2.0,3.0]", "1.5"));
-    assert!(!nuget_in_scope("(,)", "1.0"));
-    assert!(!nuget_in_scope("[]", "1.0"));
-    assert!(!nuget_in_scope("1.*", "1.5.0"));
-    assert!(!nuget_in_scope("[1.*,2.0)", "1.5.0"));
-    assert!(!nuget_in_scope("(,1.0],[1.2,)", "1.0"));
-    assert!(!nuget_in_scope("[1.0]", "not-a-version"));
-    assert!(!nuget_in_scope("not-a-version", "1.0.0"));
+    assert_eq!(nuget_assess("[1.0,2.0]", "1.0"), VersionScope::Affected);
+    assert_eq!(nuget_assess("[1.0,2.0]", "2.0"), VersionScope::Affected);
+    assert_eq!(nuget_assess("(1.0,2.0)", "1.0"), VersionScope::Unaffected);
+    assert_eq!(nuget_assess("(1.0,2.0)", "2.0"), VersionScope::Unaffected);
+    assert_eq!(nuget_assess("[1.0,2.0)", "1.0"), VersionScope::Affected);
+    assert_eq!(nuget_assess("[1.0,2.0)", "2.0"), VersionScope::Unaffected);
+    assert_eq!(nuget_assess("(1.0,2.0]", "2.0"), VersionScope::Affected);
+    assert_eq!(nuget_assess("(1.0,2.0]", "1.0"), VersionScope::Unaffected);
+    assert_eq!(nuget_assess("[1.0,)", "1.0"), VersionScope::Affected);
+    assert_eq!(nuget_assess("[1.0,)", "9.9"), VersionScope::Affected);
+    assert_eq!(nuget_assess("[1.0,)", "0.9"), VersionScope::Unaffected);
+    assert_eq!(nuget_assess("(1.0,)", "1.0.1"), VersionScope::Affected);
+    assert_eq!(nuget_assess("(1.0,)", "1.0"), VersionScope::Unaffected);
+    assert_eq!(nuget_assess("(,1.0]", "1.0"), VersionScope::Affected);
+    assert_eq!(nuget_assess("(,1.0]", "1.0.1"), VersionScope::Unaffected);
+    assert_eq!(nuget_assess("(,1.0)", "0.9"), VersionScope::Affected);
+    assert_eq!(nuget_assess("(,1.0)", "1.0"), VersionScope::Unaffected);
+    assert_eq!(nuget_assess("[1.0]", "1.0.0"), VersionScope::Affected);
+    assert_eq!(nuget_assess("[1.0]", "1.0.1"), VersionScope::Unaffected);
+    assert_eq!(nuget_assess("(1.0)", "1.0"), VersionScope::Incomplete);
+    assert_eq!(nuget_assess("[1.0)", "1.0"), VersionScope::Incomplete);
+    assert_eq!(nuget_assess("(1.0]", "1.0"), VersionScope::Incomplete);
+    assert_eq!(nuget_assess("1.2.0", "1.2.0"), VersionScope::Affected);
+    assert_eq!(nuget_assess("1.0", "1.0.0"), VersionScope::Affected);
+    assert_eq!(nuget_assess("1.0", "1.0.1"), VersionScope::Unaffected);
+    assert_eq!(nuget_assess("1.0", "0.9"), VersionScope::Unaffected);
+    assert_eq!(nuget_assess(">=1.0.0", "1.2.0"), VersionScope::Incomplete);
+    assert_eq!(
+        nuget_assess("[1.0,2.0)", "2.0.0-beta"),
+        VersionScope::Affected
+    );
+    assert_eq!(nuget_assess("[1.0,2.0)", "2.0.0"), VersionScope::Unaffected);
+    assert_eq!(nuget_assess("", "1.0"), VersionScope::Unaffected);
+    assert_eq!(nuget_assess("[1.0,2.0)", ""), VersionScope::Incomplete);
+    assert_eq!(nuget_assess("[1.0,2.0", "1.5"), VersionScope::Incomplete);
+    assert_eq!(
+        nuget_assess("[1.0,2.0,3.0]", "1.5"),
+        VersionScope::Incomplete
+    );
+    assert_eq!(nuget_assess("(,)", "1.0"), VersionScope::Incomplete);
+    assert_eq!(nuget_assess("[]", "1.0"), VersionScope::Incomplete);
+    assert_eq!(nuget_assess("1.*", "1.5.0"), VersionScope::Incomplete);
+    assert_eq!(nuget_assess("[1.*,2.0)", "1.5.0"), VersionScope::Incomplete);
+    assert_eq!(
+        nuget_assess("(,1.0],[1.2,)", "1.0"),
+        VersionScope::Incomplete
+    );
+    assert_eq!(
+        nuget_assess("[1.0]", "not-a-version"),
+        VersionScope::Incomplete
+    );
+    assert_eq!(
+        nuget_assess("not-a-version", "1.0.0"),
+        VersionScope::Incomplete
+    );
 }
 
 #[test]
@@ -91,30 +106,55 @@ fn nuget_malformed_versions_and_bounds_fail_closed() {
     assert_eq!(nuget_compare("banana", "1.0"), Ordering::Equal);
     assert!(!nuget_version_eq("", "1.0"));
     assert!(!nuget_version_eq("1.0", &"1".repeat(300)));
-    assert!(!nuget_in_scope("[1.0,2.0)", "1.*"));
-    assert!(!nuget_in_scope("[1.0,2.0)", "+"));
-    assert!(!nuget_in_scope("[1.0,2.0)", "-1.0"));
-    assert!(!nuget_in_scope("[1.0,2.0)", "1.2.3.4.5"));
-    assert!(!nuget_in_scope("[1.0,2.0)", "1.0-"));
-    assert!(!nuget_in_scope("[1.0,2.0)", "1.0-a b"));
-    assert!(!nuget_in_scope("[1.0,2.0)", "1.0-a..b"));
-    assert!(!nuget_in_scope("[1.0,2.0)", "1.0-a_b"));
-    assert!(!nuget_in_scope("[1.0,2.0)", "1.0-00"));
-    assert!(!nuget_in_scope(&"1".repeat(5000), "1.0"));
-    assert!(!nuget_in_scope("[ ]", "1.0"));
-    assert!(!nuget_in_scope("[banana]", "1.0"));
-    assert!(!nuget_in_scope(
-        &format!("[{},2.0)", "1".repeat(300)),
-        "1.0"
-    ));
-    assert!(!nuget_in_scope("[banana,2.0)", "1.0"));
-    assert!(!nuget_in_scope("[1.0,banana)", "1.0"));
+    assert_eq!(nuget_assess("[1.0,2.0)", "1.*"), VersionScope::Incomplete);
+    assert_eq!(nuget_assess("[1.0,2.0)", "+"), VersionScope::Incomplete);
+    assert_eq!(nuget_assess("[1.0,2.0)", "-1.0"), VersionScope::Incomplete);
+    assert_eq!(
+        nuget_assess("[1.0,2.0)", "1.2.3.4.5"),
+        VersionScope::Incomplete
+    );
+    assert_eq!(nuget_assess("[1.0,2.0)", "1.0-"), VersionScope::Incomplete);
+    assert_eq!(
+        nuget_assess("[1.0,2.0)", "1.0-a b"),
+        VersionScope::Incomplete
+    );
+    assert_eq!(
+        nuget_assess("[1.0,2.0)", "1.0-a..b"),
+        VersionScope::Incomplete
+    );
+    assert_eq!(
+        nuget_assess("[1.0,2.0)", "1.0-a_b"),
+        VersionScope::Incomplete
+    );
+    assert_eq!(
+        nuget_assess(&"1".repeat(5000), "1.0"),
+        VersionScope::Incomplete
+    );
+    assert_eq!(nuget_assess("[ ]", "1.0"), VersionScope::Incomplete);
+    assert_eq!(nuget_assess("[banana]", "1.0"), VersionScope::Incomplete);
+    assert_eq!(
+        nuget_assess(&format!("[{},2.0)", "1".repeat(300)), "1.0"),
+        VersionScope::Incomplete
+    );
+    assert_eq!(
+        nuget_assess("[banana,2.0)", "1.0"),
+        VersionScope::Incomplete
+    );
+    assert_eq!(
+        nuget_assess("[1.0,banana)", "1.0"),
+        VersionScope::Incomplete
+    );
 }
 
 #[test]
 fn nuget_prerelease_labels_compare_numeric_then_alpha_upstream() {
     assert_eq!(nuget_compare("1.0-1.beta", "1.0-1.beta"), Ordering::Equal);
     assert_eq!(nuget_compare("1.0-alpha", "1.0-2"), Ordering::Greater);
+    assert_eq!(nuget_compare("1.0-00", "1.0-0"), Ordering::Equal);
+    assert_eq!(
+        nuget_assess("[1.0,2.0)", "1.0-00"),
+        VersionScope::Unaffected
+    );
 }
 
 #[test]

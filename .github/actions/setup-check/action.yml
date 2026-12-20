@@ -17,4 +17,5 @@ runs:
         build-dx-flags: --//config:cross_tests
         local-cache: ${{ env.BAZEL_CONFIG == '' }}
         local-repo-contents-cache: false
+        prebuilt-distdir: true
         windows-symlinks: ${{ inputs.windows-symlinks }}

@@ -4,9 +4,14 @@ mod tests {
 
     use serde_json::Value;
 
-    const EXPECTED: [&str; 2] = [
+    const EXPECTED: &[&str] = &[
         ".github/workflows/ci.yml:check",
         ".github/workflows/docs.yml:docs",
+        ".github/workflows/prebuilt.yml:build",
+        ".github/workflows/prebuilt.yml:hosts",
+        ".github/workflows/prebuilt.yml:prune",
+        ".github/workflows/prebuilt.yml:publish",
+        ".github/workflows/prebuilt.yml:upload",
     ];
 
     fn runs_on_changes(triggers: &Value) -> bool {
@@ -26,7 +31,7 @@ mod tests {
     }
 
     #[test]
-    fn changes_run_one_check_job_and_one_docs_job() {
+    fn changes_run_the_check_the_docs_and_the_prebuilt_jobs() {
         let mut found = Vec::new();
         for (path, document) in ci_workflow::all().expect("workflows parse") {
             let triggers = ci_workflow::triggers(&path).expect("workflow has triggers");

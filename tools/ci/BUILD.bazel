@@ -546,6 +546,8 @@ rust_test(
         "disk_watch.sh",
         "test_timings.sh",
         "//.github:workflows",
+        "//tools/prebuilt:build.sh",
+        "//tools/prebuilt:release.sh",
     ],
     env = {"DX_WORKFLOWS": "$(rootpaths //.github:workflows)"},
     deps = [

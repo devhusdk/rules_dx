@@ -7,13 +7,11 @@ use crate::update_live::ScriptRunner;
 
 const SWIFT_MODULE: &str = "swiftpm = use_extension(\"@rules_dx//swift:extensions.bzl\", \"swiftpm\")\nswiftpm.lock(name = \"swiftpm\", lock = \"//apps/swift:swiftpm.lock.json\")\n";
 const SWIFT_MANIFEST: &str = "apps/swift/Package.swift";
+const SWIFT_PACKAGE: &str = "import PackageDescription\nlet package = Package(name: \"app\", dependencies: [\n    .package(url: \"https://github.com/apple/swift-argument-parser\", exact: \"1.8.2\"),\n    .package(url: \"https://github.com/apple/swift-log.git\", branch: \"main\"),\n], targets: [])\n";
 
 fn swift_harness(name: &str) -> Harness {
     let harness = consumer_harness(name, SWIFT_MODULE, true);
-    harness.write_source(
-        SWIFT_MANIFEST,
-        "import PackageDescription\nlet package = Package(name: \"app\", dependencies: [\n    .package(url: \"https://github.com/apple/swift-argument-parser\", exact: \"1.8.2\"),\n    .package(url: \"https://github.com/apple/swift-log.git\", branch: \"main\"),\n], targets: [])\n",
-    );
+    harness.write_source(SWIFT_MANIFEST, SWIFT_PACKAGE);
     harness.write_source("apps/swift/swiftpm.lock.json", "{}");
     harness.write_source(
         "apps/swift/Package.resolved",
@@ -37,8 +35,10 @@ fn consumer_swiftpm_apply_edits_the_manifest_then_updates_the_pin() {
         &harness,
     );
     assert_eq!(code, 0i32, "{out}{err}");
-    let manifest = String::from_utf8(read_bytes(&harness, SWIFT_MANIFEST)).expect("utf8");
-    assert!(manifest.contains("exact: \"1.9.0\""), "{manifest}");
+    assert_eq!(
+        String::from_utf8(read_bytes(&harness, SWIFT_MANIFEST)).expect("utf8"),
+        SWIFT_PACKAGE.replace("exact: \"1.8.2\"", "exact: \"1.9.0\"")
+    );
     let launches = runner.launches.borrow();
     assert_eq!(launches.len(), 2, "{launches:?}");
     let argv = &launches[0].argv;

@@ -233,6 +233,19 @@ pub(super) fn fix_apply_format_edit_then_verify(
 
 pub(super) const SHARED_BUILD_LAUNCHES: [&str; 2] = ["generate", "format+lint+typecheck"];
 
+pub(super) fn verified_phases(events: &[Value]) -> Vec<&str> {
+    let mut phases: Vec<&str> = Vec::new();
+    for phase in events
+        .iter()
+        .filter_map(|event| event["correlation"].as_str()?.strip_prefix("check/verify/"))
+    {
+        if !phases.contains(&phase) {
+            phases.push(phase);
+        }
+    }
+    phases
+}
+
 pub(super) fn launched_phases(harness: &Harness) -> Vec<String> {
     let envs = harness.seen_env.borrow();
     harness

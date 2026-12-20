@@ -1163,124 +1163,96 @@ fn rust_settings_are_written_only_for_a_rust_workspace() {
     }
 }
 
-#[test]
-fn a_tool_no_family_runs_points_at_the_off_tool() {
-    let off =
-        |tool: &str| format!("common --@rules_dx//config:tool_{tool}=@rules_dx//config:off_tool\n");
-    let rc = |toml: Option<&str>, families: &[&str]| {
-        text(
-            &rendered(&inputs(toml, families, &[])),
-            dx_preset::PRESET_FILE,
-        )
-    };
-    let undetected = rc(None, &["rust"]);
-    for tool in [
-        "actionlint",
-        "biome",
-        "buf",
-        "buildifier",
-        "clang_format",
-        "eslint",
-        "gofumpt",
-        "lychee",
-        "markdown_check",
-        "notebook_outputs",
-        "prettier",
-        "pydoclint",
-        "ruff",
-        "shellcheck",
-        "taplo",
-        "trivy",
-        "ty",
-        "yamlfmt",
-        "zizmor",
-    ] {
-        assert!(undetected.contains(&off(tool)), "{undetected}");
-    }
-    assert!(!undetected.contains(&off("typos")), "{undetected}");
-    let workflows = rc(None, &["core"]);
-    assert!(!workflows.contains(&off("actionlint")), "{workflows}");
-    assert!(!workflows.contains(&off("shellcheck")), "{workflows}");
-    assert!(workflows.contains(&off("buildifier")), "{workflows}");
-    let shell = rc(None, &["shell"]);
-    assert!(!shell.contains(&off("shellcheck")), "{shell}");
-    assert!(shell.contains(&off("actionlint")), "{shell}");
-    assert!(!shell.contains(&off("shfmt")), "{shell}");
-    assert!(!workflows.contains(&off("yamlfmt")), "{workflows}");
-    assert!(workflows.contains(&off("yamllint")), "{workflows}");
-    let image = rc(None, &["oci_image"]);
-    assert!(!image.contains(&off("trivy")), "{image}");
-    assert!(!image.contains(&off("container_structure_test")), "{image}");
-    let helm = rc(None, &["helm"]);
-    assert!(!helm.contains(&off("kubeconform")), "{helm}");
-    let docker = rc(None, &["dockerfile"]);
-    assert!(docker.contains(&off("trivy")), "{docker}");
-    assert!(!docker.contains(&off("hadolint")), "{docker}");
-    let html = rc(None, &["html"]);
-    assert!(!html.contains(&off("prettier")), "{html}");
-    assert!(html.contains(&off("biome")), "{html}");
-    let lua = rc(Some("[families.lua]\nformat = [\"stylua\"]\n"), &[]);
-    assert!(!lua.contains(&off("stylua")), "{lua}");
-    assert!(!lua.contains(&off("selene")), "{lua}");
-    assert!(!lua.contains(&off("luals")), "{lua}");
-    let lua_format_only = rc(
-        Some("[families.lua]\nformat = [\"stylua\"]\nlint = []\ntypecheck = []\n"),
-        &[],
+fn off_tools(toml: Option<&str>, families: &[&str]) -> BTreeSet<String> {
+    let rc = text(
+        &rendered(&inputs(toml, families, &[])),
+        dx_preset::PRESET_FILE,
     );
-    assert!(
-        !lua_format_only.contains(&off("stylua")),
-        "{lua_format_only}"
-    );
-    assert!(
-        lua_format_only.contains(&off("selene")),
-        "{lua_format_only}"
-    );
-    assert!(lua_format_only.contains(&off("luals")), "{lua_format_only}");
-    let detected = rc(None, &["python"]);
-    assert!(detected.contains(&off("pydoclint")), "{detected}");
-    assert!(!detected.contains(&off("ruff")), "{detected}");
-    assert!(!detected.contains(&off("ty")), "{detected}");
-    let opted_in = rc(
-        Some("[families.python]\nlint = [\"pydoclint\", \"ruff\"]\ntypecheck = []\n"),
-        &["python"],
-    );
-    assert!(!opted_in.contains(&off("pydoclint")), "{opted_in}");
-    assert!(!opted_in.contains(&off("ruff")), "{opted_in}");
-    assert!(opted_in.contains(&off("ty")), "{opted_in}");
+    rc.lines()
+        .filter_map(|line| {
+            line.strip_prefix("common --@rules_dx//config:tool_")?
+                .strip_suffix("=@rules_dx//config:off_tool")
+                .map(str::to_owned)
+        })
+        .collect()
 }
 
 #[test]
-fn a_detected_family_never_turns_off_a_tool_it_runs() {
+fn a_flagged_tool_is_off_exactly_when_no_detected_family_runs_it() {
     let selection = dx_config::effective(None).expect("default selection");
-    let flagged: BTreeSet<&str> = crate::FLAGGED_TOOLS
-        .iter()
-        .map(|entry| {
-            let tool = &entry.0;
-            *tool
-        })
-        .collect();
-    for (id, family) in &selection.families {
-        let rc = text(
-            &rendered(&inputs(None, &[id.as_str()], &[])),
-            dx_preset::PRESET_FILE,
-        );
-        let tools = family
-            .lint
+    let workspaces = selection
+        .families
+        .keys()
+        .map(|id| vec![id.as_str()])
+        .chain([vec![], vec!["python", "rust", "go"]]);
+    for detected in workspaces {
+        let runs: BTreeSet<&str> = detected
             .iter()
-            .chain(&family.format)
-            .chain(&family.typecheck)
-            .chain(&family.audit);
-        for tool in tools.filter(|tool| flagged.contains(tool.as_str())) {
-            let off = format!("config:tool_{tool}=@rules_dx//config:off_tool");
-            assert!(
-                !rc.contains(&off),
-                "family {id} runs {tool} but it is off:\n{rc}"
-            );
+            .flat_map(|id| {
+                let family = &selection.families[*id];
+                family
+                    .lint
+                    .iter()
+                    .chain(&family.format)
+                    .chain(&family.typecheck)
+                    .chain(&family.audit)
+                    .map(String::as_str)
+            })
+            .collect();
+        let expected: BTreeSet<String> = crate::FLAGGED_TOOLS
+            .iter()
+            .filter(|entry| {
+                let (tool, runners) = (&entry.0, &entry.1);
+                !runs.contains(tool) && !runners.iter().any(|runner| runs.contains(runner))
+            })
+            .map(|entry| entry.0.to_owned())
+            .collect();
+        assert_eq!(off_tools(None, &detected), expected, "{detected:?}");
+    }
+}
+
+struct OffCase {
+    toml: Option<&'static str>,
+    families: &'static [&'static str],
+    on: &'static [&'static str],
+    off: &'static [&'static str],
+}
+
+#[test]
+fn dx_toml_tool_choices_decide_which_tools_are_off() {
+    let cases = [
+        OffCase {
+            toml: None,
+            families: &["helm"],
+            on: &["kubeconform"],
+            off: &[],
+        },
+        OffCase {
+            toml: Some("[families.lua]\nformat = [\"stylua\"]\n"),
+            families: &[],
+            on: &["stylua", "selene", "luals"],
+            off: &[],
+        },
+        OffCase {
+            toml: Some("[families.lua]\nformat = [\"stylua\"]\nlint = []\ntypecheck = []\n"),
+            families: &[],
+            on: &["stylua"],
+            off: &["selene", "luals"],
+        },
+        OffCase {
+            toml: Some("[families.python]\nlint = [\"pydoclint\", \"ruff\"]\ntypecheck = []\n"),
+            families: &["python"],
+            on: &["pydoclint", "ruff"],
+            off: &["ty"],
+        },
+    ];
+    for case in cases {
+        let found = off_tools(case.toml, case.families);
+        for tool in case.on {
+            assert!(!found.contains(*tool), "{tool} stays on: {found:?}");
+        }
+        for tool in case.off {
+            assert!(found.contains(*tool), "{tool} is off: {found:?}");
         }
     }
-    let kubernetes = text(
-        &rendered(&inputs(None, &["kubernetes"], &[])),
-        dx_preset::PRESET_FILE,
-    );
-    assert!(!kubernetes.contains("tool_kubeconform=@rules_dx//config:off_tool"));
 }

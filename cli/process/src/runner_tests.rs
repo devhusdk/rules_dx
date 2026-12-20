@@ -307,9 +307,9 @@ fn run_app_hands_held_lock_to_detached_descendant() {
     let gate = cwd.join("descendant.gate");
     let held_scratch = dx_test_scratch::tempdir("dx-run-app-held");
     let path = held_scratch.path().join("busy");
-    let held = lease::try_lock_file_shared(&path, true)
-        .expect("lock")
-        .expect("free");
+    let held = lease::acquire_shared_at(&path, Duration::ZERO)
+        .expect("free")
+        .into_file();
     let status = runner()
         .run_app(&detached_descendant_argv(&gate), cwd, &[], None, &[&held])
         .expect("run_app")
@@ -332,9 +332,9 @@ fn holding_run_does_not_inherit_held() {
     let gate = cwd.join("descendant.gate");
     let holding_scratch = dx_test_scratch::tempdir("dx-holding-run");
     let path = holding_scratch.path().join("busy");
-    let held = lease::try_lock_file_shared(&path, true)
-        .expect("lock")
-        .expect("free");
+    let held = lease::acquire_shared_at(&path, Duration::ZERO)
+        .expect("free")
+        .into_file();
     let inner = runner();
     let holding = Holding::new(&inner, vec![&held]);
     let status = holding

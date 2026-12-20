@@ -115,32 +115,6 @@ fn a_locked_path_reports_its_holder() {
 }
 
 #[test]
-fn a_shared_file_lock_blocks_only_exclusive() {
-    let scratch = dx_test_scratch::tempdir("dx-lease-shared-file-");
-    let _holding = dx_testing::holding();
-    let path = scratch.path().join("sub").join("reserve.lock");
-    let first = try_lock_file_shared(&path, true)
-        .expect("lock")
-        .expect("free");
-    let second = try_lock_file_shared(&path, false)
-        .expect("lock")
-        .expect("shared holders coexist");
-    assert!(try_lock_file(&path, false).expect("probe").is_none());
-    drop(first);
-    assert!(try_lock_file(&path, false).expect("probe").is_none());
-    drop(second);
-    let exclusive = dx_test_wait::locked(&path, RELEASE)
-        .unwrap_or_else(|error| panic!("release of both shared holders: {error}"));
-    assert!(try_lock_file_shared(&path, false).expect("probe").is_none());
-    drop(exclusive);
-    drop(
-        dx_test_wait::locked_shared(&path, RELEASE)
-            .unwrap_or_else(|error| panic!("release of the exclusive holder: {error}")),
-    );
-    scratch.close().expect("cleanup");
-}
-
-#[test]
 fn a_shared_lease_at_a_path_blocks_exclusive_and_times_out_behind_it() {
     let scratch = dx_test_scratch::tempdir("dx-lease-shared-at-");
     let _holding = dx_testing::holding();

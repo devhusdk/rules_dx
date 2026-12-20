@@ -1097,11 +1097,6 @@ impl<'req> WorkflowArgv<'req> {
 }
 
 #[inline]
-pub fn build_workflow_argv(request: WorkflowArgv<'_>) -> Result<Vec<String>, DxError> {
-    build_workflow_argv_with(ArgvPolicy { rc: current() }, request)
-}
-
-#[inline]
 pub fn build_workflow_argv_with(
     policy: ArgvPolicy<'_>,
     request: WorkflowArgv<'_>,

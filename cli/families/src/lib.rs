@@ -325,15 +325,6 @@ pub fn command(lang: &str, tool: &str) -> Option<&'static str> {
         .map(String::as_str)
 }
 
-#[inline]
-pub fn command_labels() -> impl Iterator<Item = &'static str> {
-    COMMAND_TARGETS.iter().copied().chain(
-        commands()
-            .values()
-            .flat_map(|table| table.values().map(String::as_str)),
-    )
-}
-
 fn commands() -> &'static BTreeMap<String, BTreeMap<String, String>> {
     static ALL: OnceLock<BTreeMap<String, BTreeMap<String, String>>> = OnceLock::new();
     ALL.get_or_init(|| {

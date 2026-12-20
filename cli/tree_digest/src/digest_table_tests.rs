@@ -1,12 +1,16 @@
 use super::{
-    DigestTableError, MIN_CHUNK, Probe, StatCache, Table, diff, digests_at, digests_of, probe_all,
-    scan, scan_at, scan_with,
+    DigestTableError, MIN_CHUNK, Probe, RawDigest, StatCache, Table, diff, digests_at,
+    digests_cached_in, probe_all, scan, scan_at, scan_with,
 };
 use dx_os_sys_core::fs as os_fs;
 use dx_test_scratch::{tempdir, write};
 use std::fs;
 use std::path::Path;
 use std::time::{Duration, SystemTime};
+
+fn digests_of(root: &Path, rels: &[String]) -> Option<Vec<RawDigest>> {
+    digests_cached_in(&dx_path::state::input_stat_cache_path(root), root, rels)
+}
 
 fn hour() -> Duration {
     Duration::from_secs(3600)

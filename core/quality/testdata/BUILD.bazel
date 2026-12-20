@@ -34,6 +34,7 @@ load(":real_typecheck_tests.bzl", "real_typecheck_fixture_tests")
 load(":request_pair.bzl", "request_pair_test")
 load(":rmeta_typecheck_tests.bzl", "clippy_rmeta_inputs_test", "pipelined_rmeta_paths_test", "rmeta_typecheck_test")
 load(":runner_matrix_cases.bzl", "runner_matrix_cases")
+load(":target_tool_runfiles.bzl", "target_tool_runfiles_test")
 load(":test_configs.bzl", "FOREIGN_EXEC_TOOLS", "QUALITY_TOOL_WRAPPERS")
 load(":test_configs_test.bzl", "test_configs_test")
 load(
@@ -1142,6 +1143,12 @@ dll_dirs_test(
     target_under_test = ":fixture_real_python",
 )
 
+target_tool_runfiles_test(
+    name = "target_tool_runfiles_test",
+    size = "small",
+    target_under_test = "//dart/tests/fixtures/runtime:greet",
+)
+
 genrule(
     name = "alternate_ruff",
     srcs = ["@dx_tools//:ruff"],
@@ -2123,6 +2130,7 @@ test_suite(
         ":real_typecheck_presence",
         ":scalafmt_errors_test",
         ":scalafmt_errors_test_upstream",
+        ":target_tool_runfiles_test",
         ":upstream_android_ownership_presence",
         ":upstream_cc_no_context_test",
         ":upstream_ownership_presence",

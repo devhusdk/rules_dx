@@ -27,12 +27,13 @@ def real_target_tool(rules, defs, tool):
     return struct(rules = rules, defs = defs, tool = tool)
 
 def _tool_files_to_run(target, binary, tool, owner, what):
-    """Returns the flag's tool, else the one the target carries."""
+    """Returns the flag's tool, else the one the target carries, with its runfiles."""
     ftr = binary[DefaultInfo].files_to_run
     if ftr != None and ftr.executable != None:
-        return ftr
+        return struct(files_to_run = ftr, runfiles = binary[DefaultInfo].default_runfiles.files)
     if QualityToolsInfo in target and tool in target[QualityToolsInfo].tools:
-        return target[QualityToolsInfo].tools[tool]
+        info = target[QualityToolsInfo]
+        return struct(files_to_run = info.tools[tool], runfiles = info.runfiles[tool])
     fail(what + ": " + tool + " has no executable; use " + owner.rules + " from " + owner.defs + ", or set --@rules_dx//config:tool_" + tool + "=" + owner.tool)
 
 def real_tool_flag(spec, tool):
@@ -113,9 +114,10 @@ def _real_tool_launch(cfg, target, ctx, stage_tools, delegated, has_toolchain, w
             if spec.get("run_tool", True):
                 run_tools.append((tool, tool_target[DefaultInfo].files_to_run))
         elif "target_tool" in spec:
-            ftr = _tool_files_to_run(target, tool_target, tool, spec["target_tool"], what)
-            binaries[tool] = ftr.executable
-            run_tools.append((tool, ftr))
+            found = _tool_files_to_run(target, tool_target, tool, spec["target_tool"], what)
+            binaries[tool] = found.files_to_run.executable
+            extra[tool] = found.runfiles
+            run_tools.append((tool, found.files_to_run))
         else:
             ftr = tool_target[DefaultInfo].files_to_run
             if ftr == None or ftr.executable == None:

@@ -2,7 +2,7 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_rust_prost//:defs.bzl", "rust_prost_transform")
 load("//core:platform_key.bzl", "on_windows")
 load("//rust:defs.bzl", "rust_library")
-load("//rust/private:build_script_cc_env.bzl", "build_script_cc_env")
+load("//rust/private:build_script_cc_env.bzl", "build_script_cc_env", "build_script_cc_env_rustc_env")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 exports_files([
@@ -19,6 +19,11 @@ build_script_cc_env(
     clang_cl = on_windows("//rust/private/tools/msvc_paths:clang_cl", None),
     msvc_lib = on_windows("@dx_prebuilt//dx:msvc_lib", None),
     visibility = ["//visibility:public"],
+)
+
+build_script_cc_env_rustc_env(
+    name = "build_script_cc_env_rustc_env",
+    visibility = ["//cli/adopt:__pkg__"],
 )
 
 alias(

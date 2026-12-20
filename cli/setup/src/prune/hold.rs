@@ -13,7 +13,7 @@ use dx_path::state;
 
 #[derive(Debug, thiserror::Error)]
 pub enum HoldError {
-    #[error("selected generation {path:?} is not usable: {reason}", path = path.display())]
+    #[error("selected generation {} is not usable: {reason}", path.display())]
     Generation { path: PathBuf, reason: String },
     #[error("cannot lease .dx/local/{kind}/{hex}: {reason}")]
     Lease {

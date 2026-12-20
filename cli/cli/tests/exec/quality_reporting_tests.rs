@@ -2,6 +2,7 @@ use super::test_support::{
     Harness, applied_change, change_effects, event, events_of_kind, json_events, refused_change,
 };
 use dx_digest::blake3 as digest;
+use dx_testing::cli::stderr_diagnostics;
 use quality_result::assert_all_equal;
 use quality_result::proto;
 use quality_result::proto::FileSnapshot;
@@ -93,14 +94,16 @@ fn json_report_write_failure_emits_error() {
     let (code, out, err) =
         harness.run(&["lint", "--output=json", "--report=sarif=nodir/out.sarif"]);
     assert_eq!(code, 1i32);
-    assert!(
-        err.contains("dx: report_failed: failed to write sarif report to "),
-        "{err}"
+    let parent = harness.workspace.join("nodir");
+    let message = format!(
+        "failed to write sarif report to {}: parent directory {} does not exist",
+        parent.join("out.sarif").display(),
+        parent.display()
     );
-    assert!(err.contains("nodir"), "{err}");
-    assert!(err.contains("out.sarif"), "{err}");
-    assert!(err.contains("parent directory"), "{err}");
-    assert!(err.contains("does not exist"), "{err}");
+    assert_eq!(
+        stderr_diagnostics(&err),
+        [("report_failed", message.as_str())]
+    );
     let events = json_events(&out);
     assert_eq!(
         event(&events, "error")["code"],
@@ -522,7 +525,11 @@ fn alias_reports_are_rejected_before_any_write() {
         "--report=sarif=./out.sarif",
     ]);
     assert_eq!(code, 2i32, "{err}");
-    assert!(err.contains("same file"), "{err}");
+    let refusal = format!(
+        "dx: conflicting reports sarif=out.sarif and sarif=./out.sarif resolve to the same file {}: use distinct destinations",
+        harness.workspace.join("out.sarif").display()
+    );
+    assert_eq!(err.lines().next(), Some(refusal.as_str()), "{err}");
     assert!(!harness.workspace.join("out.sarif").exists());
     assert_eq!(
         harness.seen_env.borrow().len(),

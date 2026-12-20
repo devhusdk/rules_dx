@@ -1057,10 +1057,7 @@ fn write_report_file_refuses_a_parent_that_is_not_a_directory() {
         (err.destination, err.reason),
         (
             nested.join("out.sarif").display().to_string(),
-            format!(
-                "parent directory {:?} does not exist",
-                nested.display().to_string()
-            )
+            format!("parent directory {} does not exist", nested.display())
         )
     );
     assert!(!dir.path().join("nested").exists());

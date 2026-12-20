@@ -86,32 +86,10 @@ fn locked_packages_are_bazel_set_members_with_provenance_location() {
     assert_eq!(packages.len(), 1);
     assert_eq!(packages[0].set, "bazel");
     assert!(!packages[0].is_git && !packages[0].is_private);
-    assert!(
-        packages[0]
-            .location
-            .as_deref()
-            .is_some_and(|text| text.starts_with("registry https://bcr.bazel.build"))
+    assert_eq!(
+        packages[0].location.as_deref(),
+        Some(format!("registry {REGISTRY} source.json sha256:{DIGEST_A}").as_str())
     );
-}
-
-#[test]
-fn a_declared_dep_missing_from_the_lock_fails() {
-    let module = "bazel_dep(name = \"rules_go\", version = \"0.50.0\")\n";
-    let error = inputs_of(module, &lock(&[("platforms", "1.0.0")])).expect_err("fails");
-    assert!(
-        error
-            .message()
-            .contains("bazel_dep rules_go is not selected"),
-        "{error}"
-    );
-}
-
-#[test]
-fn a_declared_version_above_the_selected_version_fails() {
-    let module = "bazel_dep(name = \"rules_cc\", version = \"0.3.0\")\n";
-    let error = inputs_of(module, &lock(&[("rules_cc", "0.2.1")])).expect_err("fails");
-    assert!(error.message().contains("declares 0.3.0"), "{error}");
-    assert!(error.message().contains("selects 0.2.1"), "{error}");
 }
 
 #[test]
@@ -140,7 +118,10 @@ archive_override(
     assert_eq!(input.origin, "https://example.com/rules_foo.tar.gz");
     assert_eq!(input.digest.as_deref(), Some("sha256-AAAA"));
     assert!(input.patched);
-    assert!(input.provenance().ends_with(" patched"));
+    assert_eq!(
+        input.provenance(),
+        "archive_override https://example.com/rules_foo.tar.gz sha256-AAAA patched"
+    );
 }
 
 #[test]
@@ -153,24 +134,9 @@ git_override(module_name = "rules_bar", remote = "https://example.com/rules_bar.
     assert_eq!(packages.len(), 1);
     assert!(packages[0].is_git);
     assert_eq!(packages[0].version, "0123456789abcdef");
-    assert!(
-        packages[0]
-            .location
-            .as_deref()
-            .is_some_and(|text| text.contains("https://example.com/rules_bar.git"))
-    );
-}
-
-#[test]
-fn git_override_without_a_commit_fails() {
-    let module = r#"
-bazel_dep(name = "rules_bar", version = "0.1.0")
-git_override(module_name = "rules_bar", remote = "https://example.com/rules_bar.git", branch = "main")
-"#;
-    let error = inputs_of(module, &lock(&[])).expect_err("fails");
-    assert!(
-        error.message().contains("not pinned to a commit"),
-        "{error}"
+    assert_eq!(
+        packages[0].location.as_deref(),
+        Some("git_override https://example.com/rules_bar.git commit:0123456789abcdef")
     );
 }
 
@@ -187,21 +153,6 @@ local_path_override(module_name = "rules_baz", path = "../rules_baz")
 }
 
 #[test]
-fn an_override_that_the_lock_still_resolves_from_a_registry_fails() {
-    let module = r#"
-bazel_dep(name = "rules_foo", version = "1.0.0")
-local_path_override(module_name = "rules_foo", path = "../rules_foo")
-"#;
-    let error = inputs_of(module, &lock(&[("rules_foo", "1.0.0")])).expect_err("fails");
-    assert!(
-        error
-            .message()
-            .contains("overrides it with local_path_override"),
-        "{error}"
-    );
-}
-
-#[test]
 fn single_version_override_marks_the_registry_module_patched() {
     let module = r#"
 bazel_dep(name = "rules_cc", version = "0.2.0")
@@ -211,26 +162,6 @@ single_version_override(module_name = "rules_cc", patches = ["//p:a.patch"], pat
     assert_eq!(inputs.len(), 1);
     assert!(inputs[0].patched);
     assert_eq!(inputs[0].source, BazelSource::Registry);
-}
-
-#[test]
-fn an_archive_override_without_a_digest_fails() {
-    let module = r#"
-bazel_dep(name = "rules_foo", version = "1.0.0")
-archive_override(module_name = "rules_foo", urls = ["https://example.com/a.tar.gz"])
-"#;
-    let error = inputs_of(module, &lock(&[])).expect_err("fails");
-    assert!(
-        error.message().contains("no sha256 or integrity"),
-        "{error}"
-    );
-}
-
-#[test]
-fn a_computed_override_module_name_fails() {
-    let module = "archive_override(module_name = NAME, urls = [\"https://e/a\"], integrity = \"sha256-A\")\n";
-    let error = inputs_of(module, &lock(&[])).expect_err("fails");
-    assert!(error.message().contains("computed module_name"), "{error}");
 }
 
 #[test]
@@ -256,89 +187,6 @@ _custom(name = "not_an_archive")
     assert_eq!(input.source, BazelSource::HttpArchive);
     assert_eq!(input.origin, "https://example.com/tool-1.0.tar.gz");
     assert_eq!(input.version, format!("sha256:{ARCHIVE_SHA}"));
-}
-
-#[test]
-fn an_http_archive_without_a_digest_fails() {
-    let module = r#"
-_http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
-_http_archive(name = "floating", urls = ["https://example.com/a.tar.gz"])
-"#;
-    let error = inputs_of(module, &lock(&[])).expect_err("fails");
-    assert!(
-        error.message().contains("no sha256 or integrity"),
-        "{error}"
-    );
-}
-
-#[test]
-fn a_malformed_sha256_fails() {
-    let module = r#"
-_http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
-_http_archive(name = "short", urls = ["https://example.com/a.tar.gz"], sha256 = "abc")
-"#;
-    let error = inputs_of(module, &lock(&[])).expect_err("fails");
-    assert!(error.message().contains("64 lowercase hex"), "{error}");
-}
-
-#[test]
-fn a_lock_without_registry_hashes_fails() {
-    let error = inputs_of("", "{\"lockFileVersion\": 28}").expect_err("fails");
-    assert!(
-        error.message().contains("missing registryFileHashes"),
-        "{error}"
-    );
-    let error_2 = inputs_of("", "{}").expect_err("fails");
-    assert!(
-        error_2.message().contains("missing lockFileVersion"),
-        "{error_2}"
-    );
-    let error_3 = inputs_of("", "not json").expect_err("fails");
-    assert!(
-        error_3.message().starts_with("invalid MODULE.bazel.lock"),
-        "{error_3}"
-    );
-}
-
-#[test]
-fn a_source_entry_with_a_missing_digest_or_odd_shape_fails() {
-    let text = serde_json::json!({
-        "lockFileVersion": 28u32,
-        "registryFileHashes": {format!("{REGISTRY}/modules/a/1.0/source.json"): null}
-    })
-    .to_string();
-    let error = inputs_of("", &text).expect_err("fails");
-    assert!(error.message().contains("no sha256 digest"), "{error}");
-    let text_2 = serde_json::json!({
-        "lockFileVersion": 28u32,
-        "registryFileHashes": {format!("{REGISTRY}/modules/a/source.json"): DIGEST_A}
-    })
-    .to_string();
-    let error_4 = inputs_of("", &text_2).expect_err("fails");
-    assert!(
-        error_4
-            .message()
-            .contains("<registry>/modules/<name>/<version>/source.json"),
-        "{error_4}"
-    );
-}
-
-#[test]
-fn module_syntax_errors_fail_closed() {
-    let error = inputs_of("bazel_dep(", &lock(&[])).expect_err("fails");
-    assert!(error.message().contains("does not parse"), "{error}");
-}
-
-#[test]
-fn duplicate_deps_and_overrides_fail() {
-    let module =
-        "bazel_dep(name = \"a\", version = \"1\")\nbazel_dep(name = \"a\", version = \"1\")\n";
-    drop(inputs_of(module, &lock(&[("a", "1")])).unwrap_err());
-    let module_2 = r#"
-local_path_override(module_name = "a", path = "x")
-local_path_override(module_name = "a", path = "y")
-"#;
-    drop(inputs_of(module_2, &lock(&[])).unwrap_err());
 }
 
 #[test]
@@ -398,33 +246,6 @@ fn included_segments_are_read() {
     assert_eq!(inputs.len(), 1);
     assert_eq!(inputs[0].name, "rules_bar");
     assert_eq!(inputs[0].source, BazelSource::GitOverride);
-}
-
-#[test]
-fn an_unreadable_or_repeated_include_fails() {
-    let error = inputs_of("include(\"//:deps.MODULE.bazel\")\n", &lock(&[])).expect_err("fails");
-    assert!(
-        error.message().contains("no include //:deps.MODULE.bazel"),
-        "{error}"
-    );
-    let read = |_: &str| -> Result<String, DxError> { Ok(String::new()) };
-    let twice = "include(\"//:a.MODULE.bazel\")\ninclude(\"//:a.MODULE.bazel\")\n";
-    let error_5 = parse_bazel_inputs(twice, &lock(&[]), &read).expect_err("fails");
-    assert!(error_5.message().contains("more than once"), "{error_5}");
-}
-
-#[test]
-fn an_include_of_a_repo_label_is_rejected() {
-    let read = |label: &str| -> Result<String, DxError> { panic!("read {label}") };
-    let error = parse_bazel_inputs("include(\"@//:deps.MODULE.bazel\")\n", &lock(&[]), &read)
-        .expect_err("fails");
-    assert!(
-        error
-            .message()
-            .contains("include @//:deps.MODULE.bazel is not a //package:file label")
-            && error.message().contains("MODULE.bazel line 1"),
-        "{error}"
-    );
 }
 
 #[test]
@@ -518,36 +339,6 @@ fn an_extension_hub_without_a_url_is_skipped() {
 }
 
 #[test]
-fn a_malformed_extension_digest_fails() {
-    for attributes in [
-        serde_json::json!({"url": "https://example.com/a.tgz", "sha256": "ABC"}),
-        serde_json::json!({"url": "https://example.com/a.tgz", "integrity": "md5-abc"}),
-    ] {
-        let error = extension_inputs_of(serde_json::json!({
-            EXT_A: general(&serde_json::json!({"bad": spec(&attributes)})),
-        }))
-        .expect_err("fails");
-        assert!(
-            error.message().contains("invalid MODULE.bazel.lock"),
-            "{error}"
-        );
-        assert!(error.message().contains(&format!("{EXT_A} bad")), "{error}");
-    }
-}
-
-#[test]
-fn an_extension_repo_without_a_rule_fails() {
-    let error = extension_inputs_of(serde_json::json!({
-        EXT_A: general(&serde_json::json!({"norule": {"attributes": {"url": "https://example.com/a"}}})),
-    }))
-    .expect_err("fails");
-    assert!(
-        error.message().contains("norule has no repo rule"),
-        "{error}"
-    );
-}
-
-#[test]
 fn an_extension_repo_without_a_digest_is_unpinned_and_empty_integrity_is_absent() {
     let inputs = extension_inputs_of(serde_json::json!({
         EXT_A: general(&serde_json::json!({
@@ -573,35 +364,6 @@ fn an_old_style_extension_spec_names_its_rule_by_file_and_class() {
     .expect("parses");
     assert_eq!(inputs.len(), 1);
     assert_eq!(inputs[0].origin, "https://example.com/old.tgz");
-}
-
-#[test]
-fn two_extensions_generating_one_repo_from_different_urls_fail() {
-    let error = extension_inputs_of(serde_json::json!({
-        EXT_A: general(&serde_json::json!({"tool": spec(&serde_json::json!({"url": "https://a.example/t.tgz", "sha256": ARCHIVE_SHA}))})),
-        EXT_B: general(&serde_json::json!({"tool": spec(&serde_json::json!({"url": "https://b.example/t.tgz", "sha256": ARCHIVE_SHA}))})),
-    }))
-    .expect_err("fails");
-    assert!(error.message().contains(EXT_A), "{error}");
-    assert!(error.message().contains(EXT_B), "{error}");
-    assert!(error.message().contains("tool"), "{error}");
-}
-
-#[test]
-fn an_extension_repo_matching_a_module_download_fails_as_a_duplicate() {
-    let module = format!(
-        "http_archive = use_repo_rule(\"@bazel_tools//tools/build_defs/repo:http.bzl\", \"http_archive\")\nhttp_archive(name = \"tool\", urls = [\"https://a.example/t.tgz\"], sha256 = \"{ARCHIVE_SHA}\")\n"
-    );
-    let lock_text = lock_with_extensions(serde_json::json!({
-        EXT_A: general(&serde_json::json!({"tool": spec(&serde_json::json!({"url": "https://a.example/t.tgz", "sha256": ARCHIVE_SHA}))})),
-    }));
-    let error = inputs_of(&module, &lock_text).expect_err("fails");
-    assert!(
-        error
-            .message()
-            .contains("declared twice across MODULE.bazel and MODULE.bazel.lock"),
-        "{error}"
-    );
 }
 
 #[test]
@@ -632,15 +394,6 @@ fn patched_and_commit_pinned_extension_repos_keep_those_facts() {
     assert_eq!(inputs[0].version, "commit:abc123");
     assert!(!inputs[0].patched);
     assert!(inputs[1].patched);
-}
-
-#[test]
-fn a_non_object_module_extensions_entry_fails() {
-    let error = extension_inputs_of(serde_json::json!({EXT_A: []})).expect_err("fails");
-    assert!(
-        error.message().contains("invalid MODULE.bazel.lock"),
-        "{error}"
-    );
 }
 
 fn unrecorded_of(module: &str, extensions: serde_json::Value) -> Vec<String> {
@@ -680,4 +433,190 @@ z = use_extension(\"//:local.bzl\", \"local\")\n";
             "@rules_b//p:b.bzl%b"
         ]
     );
+}
+
+fn http_archive_module(call: &str) -> String {
+    format!(
+        "_http_archive = use_repo_rule(\"@bazel_tools//tools/build_defs/repo:http.bzl\", \"http_archive\")\n{call}\n"
+    )
+}
+
+fn one_extension(repos: &serde_json::Value) -> String {
+    lock_with_extensions(serde_json::json!({EXT_A: general(repos)}))
+}
+
+#[test]
+fn bazel_input_failures_name_the_input_and_the_cause() {
+    let read = |label: &str| -> Result<String, DxError> {
+        if label == "//:a.MODULE.bazel" {
+            Ok(String::new())
+        } else {
+            no_includes(label)
+        }
+    };
+    let url = |url: &str, digest: (&str, &str)| {
+        spec(&serde_json::json!({"url": url, digest.0: digest.1}))
+    };
+    let tool = |url_text: &str| {
+        general(&serde_json::json!({"tool": url(url_text, ("sha256", ARCHIVE_SHA))}))
+    };
+    let cases: Vec<(&str, String, String, String)> = vec![
+        (
+            "declared dep missing from the lock",
+            "bazel_dep(name = \"rules_go\", version = \"0.50.0\")\n".to_owned(),
+            lock(&[("platforms", "1.0.0")]),
+            "bazel_dep rules_go is not selected in MODULE.bazel.lock; refresh the lock with `bazel mod deps`".to_owned(),
+        ),
+        (
+            "declared version above the selected one",
+            "bazel_dep(name = \"rules_cc\", version = \"0.3.0\")\n".to_owned(),
+            lock(&[("rules_cc", "0.2.1")]),
+            "bazel_dep rules_cc declares 0.3.0 but MODULE.bazel.lock selects 0.2.1; refresh the lock with `bazel mod deps`".to_owned(),
+        ),
+        (
+            "git_override without a commit",
+            "bazel_dep(name = \"rules_bar\", version = \"0.1.0\")\ngit_override(module_name = \"rules_bar\", remote = \"https://example.com/rules_bar.git\", branch = \"main\")\n".to_owned(),
+            lock(&[]),
+            "git_override for rules_bar at MODULE.bazel line 2 is not pinned to a commit".to_owned(),
+        ),
+        (
+            "override the lock still resolves from a registry",
+            "bazel_dep(name = \"rules_foo\", version = \"1.0.0\")\nlocal_path_override(module_name = \"rules_foo\", path = \"../rules_foo\")\n".to_owned(),
+            lock(&[("rules_foo", "1.0.0")]),
+            "MODULE.bazel.lock selects rules_foo@1.0.0 from a registry but MODULE.bazel overrides it with local_path_override; refresh the lock with `bazel mod deps`".to_owned(),
+        ),
+        (
+            "archive_override without a digest",
+            "bazel_dep(name = \"rules_foo\", version = \"1.0.0\")\narchive_override(module_name = \"rules_foo\", urls = [\"https://example.com/a.tar.gz\"])\n".to_owned(),
+            lock(&[]),
+            "archive_override at MODULE.bazel line 2 has no sha256 or integrity".to_owned(),
+        ),
+        (
+            "computed override module_name",
+            "archive_override(module_name = NAME, urls = [\"https://e/a\"], integrity = \"sha256-A\")\n".to_owned(),
+            lock(&[]),
+            "archive_override at MODULE.bazel line 1 has a computed module_name; write it as a string literal".to_owned(),
+        ),
+        (
+            "http_archive without a digest",
+            http_archive_module("_http_archive(name = \"floating\", urls = [\"https://example.com/a.tar.gz\"])"),
+            lock(&[]),
+            "_http_archive at MODULE.bazel line 2 has no sha256 or integrity".to_owned(),
+        ),
+        (
+            "malformed sha256",
+            http_archive_module("_http_archive(name = \"short\", urls = [\"https://example.com/a.tar.gz\"], sha256 = \"abc\")"),
+            lock(&[]),
+            "_http_archive at MODULE.bazel line 2 has a sha256 that is not 64 lowercase hex digits".to_owned(),
+        ),
+        (
+            "lock without registryFileHashes",
+            String::new(),
+            "{\"lockFileVersion\": 28}".to_owned(),
+            "invalid MODULE.bazel.lock: missing registryFileHashes".to_owned(),
+        ),
+        ("lock without lockFileVersion", String::new(), "{}".to_owned(), "invalid MODULE.bazel.lock: missing lockFileVersion".to_owned()),
+        ("lock that is not json", String::new(), "not json".to_owned(), "invalid MODULE.bazel.lock: expected ident at line 1 column 2".to_owned()),
+        (
+            "source.json entry without a digest",
+            String::new(),
+            serde_json::json!({
+                "lockFileVersion": 28u32,
+                "registryFileHashes": {format!("{REGISTRY}/modules/a/1.0/source.json"): null}
+            })
+            .to_string(),
+            "invalid MODULE.bazel.lock: https://bcr.bazel.build/modules/a/1.0/source.json has no sha256 digest".to_owned(),
+        ),
+        (
+            "source.json entry without a version",
+            String::new(),
+            serde_json::json!({
+                "lockFileVersion": 28u32,
+                "registryFileHashes": {format!("{REGISTRY}/modules/a/source.json"): DIGEST_A}
+            })
+            .to_string(),
+            "invalid MODULE.bazel.lock: https://bcr.bazel.build/modules/a/source.json is not <registry>/modules/<name>/<version>/source.json".to_owned(),
+        ),
+        ("module that does not parse", "bazel_dep(".to_owned(), lock(&[]), "MODULE.bazel does not parse at line 1: Parse error: unexpected new line, expected expression".to_owned()),
+        (
+            "duplicate bazel_dep",
+            "bazel_dep(name = \"a\", version = \"1\")\nbazel_dep(name = \"a\", version = \"1\")\n".to_owned(),
+            lock(&[("a", "1")]),
+            "MODULE.bazel declares bazel_dep a twice".to_owned(),
+        ),
+        (
+            "duplicate override",
+            "local_path_override(module_name = \"a\", path = \"x\")\nlocal_path_override(module_name = \"a\", path = \"y\")\n".to_owned(),
+            lock(&[]),
+            "MODULE.bazel overrides module a more than once".to_owned(),
+        ),
+        (
+            "unreadable include",
+            "include(\"//:deps.MODULE.bazel\")\n".to_owned(),
+            lock(&[]),
+            "no include //:deps.MODULE.bazel".to_owned(),
+        ),
+        (
+            "repeated include",
+            "include(\"//:a.MODULE.bazel\")\ninclude(\"//:a.MODULE.bazel\")\n".to_owned(),
+            lock(&[]),
+            "MODULE.bazel includes //:a.MODULE.bazel more than once".to_owned(),
+        ),
+        (
+            "include of a repo label",
+            "include(\"@//:deps.MODULE.bazel\")\n".to_owned(),
+            lock(&[]),
+            "include @//:deps.MODULE.bazel is not a //package:file label; Bazel accepts only // labels in include at MODULE.bazel line 1".to_owned(),
+        ),
+        (
+            "extension sha256 that is not hex",
+            String::new(),
+            one_extension(&serde_json::json!({"bad": url("https://example.com/a.tgz", ("sha256", "ABC"))})),
+            "invalid MODULE.bazel.lock: @@rules_a+//:ext.bzl%a bad has a sha256 that is not 64 lowercase hex digits".to_owned(),
+        ),
+        (
+            "extension integrity that is not sha256",
+            String::new(),
+            one_extension(&serde_json::json!({"bad": url("https://example.com/a.tgz", ("integrity", "md5-abc"))})),
+            "invalid MODULE.bazel.lock: @@rules_a+//:ext.bzl%a bad has an integrity that is not sha256-, sha384-, or sha512-".to_owned(),
+        ),
+        (
+            "extension repo without a rule",
+            String::new(),
+            one_extension(&serde_json::json!({"norule": {"attributes": {"url": "https://example.com/a"}}})),
+            "invalid MODULE.bazel.lock: @@rules_a+//:ext.bzl%a norule has no repo rule".to_owned(),
+        ),
+        (
+            "two extensions generating one repo from different urls",
+            String::new(),
+            lock_with_extensions(serde_json::json!({
+                EXT_A: tool("https://a.example/t.tgz"),
+                EXT_B: tool("https://b.example/t.tgz"),
+            })),
+            format!("invalid MODULE.bazel.lock: extensions @@rules_a+//:ext.bzl%a and @@rules_b+//:ext.bzl%b both generate repo tool at sha256:{ARCHIVE_SHA} from https://a.example/t.tgz and https://b.example/t.tgz"),
+        ),
+        (
+            "extension repo that the module also downloads",
+            http_archive_module(&format!(
+                "_http_archive(name = \"tool\", urls = [\"https://a.example/t.tgz\"], sha256 = \"{ARCHIVE_SHA}\")"
+            )),
+            lock_with_extensions(serde_json::json!({EXT_A: tool("https://a.example/t.tgz")})),
+            format!("tool@sha256:{ARCHIVE_SHA} is declared twice across MODULE.bazel and MODULE.bazel.lock"),
+        ),
+        (
+            "moduleExtensions entry that is not an object",
+            String::new(),
+            lock_with_extensions(serde_json::json!({EXT_A: []})),
+            "invalid MODULE.bazel.lock: @@rules_a+//:ext.bzl%a is not an object".to_owned(),
+        ),
+    ];
+    let actual: Vec<(&str, String)> = cases
+        .iter()
+        .map(|case| {
+            let error = parse_bazel_inputs(&case.1, &case.2, &read).expect_err(case.0);
+            (case.0, error.message().to_owned())
+        })
+        .collect();
+    let expected: Vec<(&str, String)> = cases.iter().map(|case| (case.0, case.3.clone())).collect();
+    assert_eq!(actual, expected);
 }

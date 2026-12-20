@@ -42,10 +42,11 @@ pub(super) fn non_language_platforms(paths: &[PathBuf]) -> Result<Map<String, Va
         if !NON_LANGUAGE.contains(&dir) {
             continue;
         }
-        let platforms = read_manifest(path)?["platforms"].take();
-        if !platforms.is_array() {
-            return Err(format!("{}: platforms is not a list", path.display()));
-        }
+        let platforms = read_manifest(path)?
+            .get_mut("platforms")
+            .map(Value::take)
+            .filter(Value::is_array)
+            .ok_or_else(|| format!("{}: platforms is not a list", path.display()))?;
         let _previous = found.insert(dir.to_owned(), platforms);
     }
     Ok(found)

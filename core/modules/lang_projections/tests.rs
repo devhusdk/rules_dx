@@ -285,10 +285,9 @@ fn langs_bzl_writes_the_non_language_platforms() {
         serde_json::json!(["linux_arm64", "linux_x86_64"]),
     );
     let text = langs_bzl(&sample(), &others, &no_core()).unwrap();
-    let body = text
+    let (body, _) = text
         .split_once("NON_LANGUAGE_PLATFORMS = json.decode(\"\"\"")
         .and_then(|(_, rest)| rest.split_once("\"\"\")"))
-        .map(|(body, _)| body)
         .unwrap_or_else(|| panic!("no NON_LANGUAGE_PLATFORMS line: {text}"));
     assert_eq!(
         serde_json::from_str::<Value>(body).unwrap(),

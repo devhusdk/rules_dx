@@ -61,6 +61,7 @@ rust_library(
     srcs = [
         "src/checks.rs",
         "src/cli.rs",
+        "src/elf.rs",
         "src/env_inputs.rs",
         "src/exit_codes.rs",
         "src/fakes.rs",
@@ -104,6 +105,7 @@ rust_test(
     srcs = [
         "src/checks.rs",
         "src/cli.rs",
+        "src/elf.rs",
         "src/env_inputs.rs",
         "src/exit_codes.rs",
         "src/fakes.rs",

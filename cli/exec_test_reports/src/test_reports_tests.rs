@@ -319,6 +319,51 @@ fn coverage_threshold_passes_without_minimum_and_fails_on_incomplete_evidence() 
 }
 
 #[test]
+fn coverage_text_prints_the_account_the_unavailable_reason_and_each_coded_gap() {
+    let account = CellAccount {
+        cell: "linux_x86_64".to_owned(),
+        raw_lines: 2,
+        excluded_lines: 1,
+        eligible_lines: 1,
+        covered_lines: 1,
+        eligible_files: 1,
+        support_files: 1,
+        errors: vec!["production source absent from coverage report: src/b.py".to_owned()],
+        ..CellAccount::default()
+    };
+    let sources = Sources {
+        tracked_unavailable: Some("tracked sources unavailable: not a Git work tree".to_owned()),
+        ..Sources::default()
+    };
+    let text = OutputMode::Text { quiet: false };
+    let mut out = Vec::new();
+    let mut err = Vec::new();
+    assert_eq!(
+        super::coverage_sources(&sources, &account, text, true, &mut out, &mut err),
+        Ok(false)
+    );
+    assert_eq!(
+        super::coverage_threshold(
+            Some(100),
+            Some(&account),
+            &sources,
+            text,
+            &mut out,
+            &mut err
+        ),
+        Ok(false)
+    );
+    assert!(out.is_empty(), "{out:?}");
+    assert_eq!(
+        String::from_utf8(err).unwrap(),
+        "dx: coverage sources linux_x86_64: 2 raw, 1 excluded, 1 eligible, 1 covered lines; 1 eligible, 1 support, 0 excluded, 0 unsupported files\n\
+         dx: tracked sources unavailable: not a Git work tree\n\
+         dx: coverage_sources_incomplete: production source absent from coverage report: src/b.py\n\
+         dx: coverage 100.00% (1/1 lines) in package linux_x86_64 has 1 coverage source gap (see coverage_sources_incomplete); minimum 100% (coverage_below_minimum)\n"
+    );
+}
+
+#[test]
 fn announce_incomplete_returns_the_stdout_code_when_stdout_breaks() {
     let mut err = Vec::new();
     assert_eq!(

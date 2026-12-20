@@ -1,7 +1,7 @@
 use super::{
     Asset, Built, GitHub, Pin, Pins, Release, Releases, built, built_for, created_for_pull,
     distdir, parse_pins, parse_registry, pin_texts, prune, publish, push, release_name,
-    render_pins, upload,
+    render_pins, upload, verify,
 };
 use dx_test_scratch::{tempdir, write_file};
 use std::collections::BTreeMap;
@@ -173,6 +173,83 @@ fn built_reports_every_missing_file_and_unlicensed_repo_at_once() {
 fn built_from(dir: &Path) -> Built {
     write_all(dir, "linux");
     built(&registry(), dir).expect("built")
+}
+
+#[test]
+fn verify_lists_the_pinned_binaries_in_sha256sum_format_when_the_rebuild_matches_the_pins() {
+    let dir = tempdir("release-verify");
+    let built = built_from(dir.path());
+    let subjects = verify(&registry(), &built, &built.pins).expect("verify");
+    let sha = |bytes: &[u8]| dx_digest::sha256_hex(bytes);
+    assert_eq!(
+        subjects,
+        format!(
+            "{}  dx-deadnix-linux-x86_64\n{}  dx-deadnix-macos-arm64\n{}  dx-maven-resolver-any.jar\n",
+            sha(b"linux"),
+            sha(b"mac"),
+            sha(b"jar")
+        )
+    );
+}
+
+#[test]
+fn verify_leaves_a_built_tool_without_a_pin_out_of_the_manifest() {
+    let dir = tempdir("release-verify-unpinned");
+    let built = built_from(dir.path());
+    let mut pins = built.pins.clone();
+    drop(pins.remove("deadnix"));
+    let subjects = verify(&registry(), &built, &pins).expect("verify");
+    assert_eq!(
+        subjects,
+        format!(
+            "{}  dx-maven-resolver-any.jar\n",
+            dx_digest::sha256_hex(b"jar")
+        )
+    );
+}
+
+#[test]
+fn verify_names_the_tool_and_both_sha256s_of_every_pin_the_rebuild_does_not_reproduce() {
+    let dir = tempdir("release-verify-mismatch");
+    let built = built_from(dir.path());
+    let mut pins = built.pins.clone();
+    drop(
+        pins.get_mut("deadnix")
+            .expect("deadnix")
+            .sha256
+            .insert("linux_x86_64".to_owned(), "aa".to_owned()),
+    );
+    drop(pins.insert(
+        "selene".to_owned(),
+        pin("prebuilt-selene-1", &[("linux_x86_64", "bb")]),
+    ));
+    let error = verify(&registry(), &built, &pins).expect_err("mismatch");
+    let sha = |bytes: &[u8]| dx_digest::sha256_hex(bytes);
+    assert_eq!(
+        error,
+        format!(
+            "deadnix linux_x86_64: {pins_file} pins sha256 aa, the rebuild built sha256 {}\nselene linux_x86_64: {pins_file} pins sha256 bb, the rebuild built sha256 none",
+            sha(b"linux"),
+            pins_file = super::PINS
+        )
+    );
+}
+
+#[test]
+fn verify_rejects_a_pin_whose_release_name_does_not_match_its_bytes() {
+    let dir = tempdir("release-verify-name");
+    let built = built_from(dir.path());
+    let mut pins = built.pins.clone();
+    "prebuilt-deadnix-0".clone_into(&mut pins.get_mut("deadnix").expect("deadnix").release);
+    let error = verify(&registry(), &built, &pins).expect_err("renamed");
+    assert_eq!(
+        error,
+        format!(
+            "deadnix: {} pins release prebuilt-deadnix-0, the rebuild names it {}",
+            super::PINS,
+            built.pins["deadnix"].release
+        )
+    );
 }
 
 #[test]

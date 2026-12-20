@@ -27,7 +27,8 @@ const TIMEOUT: Duration = Duration::from_secs(1800);
 const USAGE: &str = "usage: release upload --assets DIR --repo OWNER/NAME --built-for SOURCE [--push BRANCH] [--publish SHA]
        release publish --repo OWNER/NAME --target SHA
        release distdir --repo OWNER/NAME --dir DIR --rc FILE
-       release prune --repo OWNER/NAME --pr NUMBER";
+       release prune --repo OWNER/NAME --pr NUMBER
+       release verify --assets DIR --manifest FILE";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Asset {
@@ -200,6 +201,48 @@ fn built(registry: &[Asset], dir: &Path) -> Result<Built, String> {
         drop(result.pins.insert(tool.to_owned(), Pin { release, sha256 }));
     }
     Ok(result)
+}
+
+fn verify(registry: &[Asset], built: &Built, pins: &Pins) -> Result<String, String> {
+    let mut errors = Vec::new();
+    for (tool, pinned) in pins {
+        let rebuilt = built.pins.get(tool);
+        let keys: BTreeSet<&String> = pinned
+            .sha256
+            .keys()
+            .chain(rebuilt.into_iter().flat_map(|pin| pin.sha256.keys()))
+            .collect();
+        for key in keys {
+            let want = pinned.sha256.get(key).map_or("none", String::as_str);
+            let got = rebuilt
+                .and_then(|pin| pin.sha256.get(key))
+                .map_or("none", String::as_str);
+            if want != got {
+                errors.push(format!(
+                    "{tool} {key}: {PINS} pins sha256 {want}, the rebuild built sha256 {got}"
+                ));
+            }
+        }
+        if let Some(rebuilt) = rebuilt
+            && pinned.sha256 == rebuilt.sha256
+            && pinned.release != rebuilt.release
+        {
+            errors.push(format!(
+                "{tool}: {PINS} pins release {}, the rebuild names it {}",
+                pinned.release, rebuilt.release
+            ));
+        }
+    }
+    if !errors.is_empty() {
+        return Err(errors.join("\n"));
+    }
+    Ok(registry
+        .iter()
+        .filter_map(|asset| {
+            let sha = pins.get(&asset.tool)?.sha256.get(&asset.key)?;
+            Some(sha256sum_line(sha, &asset.name))
+        })
+        .collect())
 }
 
 fn built_for(source: &str) -> String {
@@ -577,14 +620,17 @@ fn read_pins() -> Result<Pins, String> {
 fn run(args: &[String]) -> Result<String, String> {
     let (command, rest) = args.split_first().ok_or_else(|| USAGE.to_owned())?;
     let options = options(rest)?;
-    let mut gh = GhCli {
-        repo: required(&options, "repo")?.to_owned(),
+    let github = || {
+        required(&options, "repo").map(|repo| GhCli {
+            repo: repo.to_owned(),
+        })
     };
     let registry = parse_registry(REGISTRY)?;
     match command.as_str() {
         "upload" => {
             let built = built(&registry, Path::new(required(&options, "assets")?))?;
             let notes = built_for(required(&options, "built-for")?);
+            let mut gh = github()?;
             let pins = upload(&mut gh, &built, &read_pins()?, &notes)?;
             fs::write(PINS, render_pins(&pins)).map_err(|err| format!("{PINS}: {err}"))?;
             let pushed = match options.get("push") {
@@ -602,13 +648,13 @@ fn run(args: &[String]) -> Result<String, String> {
             ))
         }
         "publish" => {
-            let published = publish(&mut gh, &read_pins()?, required(&options, "target")?)?;
+            let published = publish(&mut github()?, &read_pins()?, required(&options, "target")?)?;
             Ok(format!("published: {}", published.join(" ")))
         }
         "distdir" => {
             let dir = PathBuf::from(required(&options, "dir")?);
             fs::create_dir_all(&dir).map_err(|err| format!("{}: {err}", dir.display()))?;
-            let downloaded = distdir(&mut gh, &registry, &read_pins()?, &dir)?;
+            let downloaded = distdir(&mut github()?, &registry, &read_pins()?, &dir)?;
             let rc = required(&options, "rc")?;
             let line = format!("common --distdir={}\n", dir.display()).replace('\\', "/");
             fs::OpenOptions::new()
@@ -623,7 +669,19 @@ fn run(args: &[String]) -> Result<String, String> {
             let pull = required(&options, "pr")?
                 .parse()
                 .map_err(|err| format!("--pr: {err}"))?;
-            Ok(format!("deleted: {}", prune(&mut gh, pull)?.join(" ")))
+            Ok(format!(
+                "deleted: {}",
+                prune(&mut github()?, pull)?.join(" ")
+            ))
+        }
+        "verify" => {
+            let built = built(&registry, Path::new(required(&options, "assets")?))?;
+            let manifest = required(&options, "manifest")?;
+            let subjects = verify(&registry, &built, &read_pins()?)?;
+            fs::write(manifest, subjects).map_err(|err| format!("{manifest}: {err}"))?;
+            Ok(format!(
+                "the rebuild matches every pin of {PINS}; wrote {manifest}"
+            ))
         }
         _ => Err(USAGE.to_owned()),
     }

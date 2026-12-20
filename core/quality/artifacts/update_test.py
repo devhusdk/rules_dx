@@ -14,10 +14,6 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import pytest
 import update
 
-RELEASE_URL = (
-    "https://github.com/devhusdk/rules_dx/releases/download/v1.0.0/"
-    "dx-tool-sha256sums.txt"
-)
 PYPI_URL = "https://files.example/a.whl"
 PYPI_SPEC = {"url": PYPI_URL, "pypi": {"filename": "a.whl"}}
 EXE_MODE = 0o755
@@ -149,59 +145,6 @@ class TestChecksumsFilePin:
 
         """
         self._check("jsonnet_lint", "checksums.txt")
-
-
-class TestReleaseBuildPin:
-    """Cover release build pin."""
-
-    def test_other_origins_are_not_checked(self) -> None:
-        """Check that other origins are not checked.
-
-        Returns
-        -------
-        None
-
-        """
-        assert update.release_build_error({"asset": "a"}) is None
-
-    def test_manifest_url_is_accepted(self) -> None:
-        """Check that manifest url is accepted.
-
-        Returns
-        -------
-        None
-
-        """
-        spec = {"asset": "a", "origin": "rules_dx", "checksums_url": RELEASE_URL}
-        assert update.release_build_error(spec) is None
-
-    def test_missing_manifest_url_is_rejected(self) -> None:
-        """Check that missing manifest url is rejected.
-
-        Returns
-        -------
-        None
-
-        """
-        spec = {"asset": "a", "origin": "rules_dx"}
-        error = update.release_build_error(spec)
-        assert error is not None
-        assert "dx-tool-sha256sums.txt" in error
-
-    def test_foreign_manifest_url_is_rejected(self) -> None:
-        """Check that foreign manifest url is rejected.
-
-        Returns
-        -------
-        None
-
-        """
-        spec = {
-            "asset": "a",
-            "origin": "rules_dx",
-            "checksums_url": "https://example.com/checksums.txt",
-        }
-        assert update.release_build_error(spec) is not None
 
 
 class TestHelmPin:

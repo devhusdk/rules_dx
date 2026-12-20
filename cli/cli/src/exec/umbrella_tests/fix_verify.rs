@@ -66,6 +66,11 @@ fn fix_apply_verifies_quality_apply_with_clean_recheck() {
         "later phases see the written file and offer no edit: {err}"
     );
     assert_eq!(
+        out.matches("Running format analysis for //...").count(),
+        1,
+        "a clean verification stays silent: {out}"
+    );
+    assert_eq!(
         launched_phases(&harness),
         VERIFIED_FORMAT_LAUNCHES,
         "format wrote a file, so generate runs again after typecheck, then verification re-runs both: {out}"

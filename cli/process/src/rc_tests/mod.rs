@@ -69,8 +69,8 @@ fn local_cache() -> String {
 
 fn gc_pair() -> [String; 2] {
     [
-        format!("--experimental_disk_cache_gc_max_size={DISK_CACHE_GC_MAX_SIZE}"),
-        format!("--experimental_disk_cache_gc_max_age={DISK_CACHE_GC_MAX_AGE}"),
+        format!("--disk_cache_gc_max_size={DISK_CACHE_GC_MAX_SIZE}"),
+        format!("--disk_cache_gc_max_age={DISK_CACHE_GC_MAX_AGE}"),
     ]
 }
 

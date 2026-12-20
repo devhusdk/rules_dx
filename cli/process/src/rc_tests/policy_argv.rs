@@ -101,8 +101,8 @@ fn shutdown_startup_opts_follow_the_policy() {
 fn the_vendored_preset_carries_the_disk_cache_gc_limits() {
     let preset = dx_preset::render(dx_preset::DEFAULT_REPO);
     for flag in [
-        format!("common --experimental_disk_cache_gc_max_age={DISK_CACHE_GC_MAX_AGE}\n"),
-        format!("common --experimental_disk_cache_gc_max_size={DISK_CACHE_GC_MAX_SIZE}\n"),
+        format!("common --disk_cache_gc_max_age={DISK_CACHE_GC_MAX_AGE}\n"),
+        format!("common --disk_cache_gc_max_size={DISK_CACHE_GC_MAX_SIZE}\n"),
     ] {
         assert!(preset.contains(&flag), "{flag}");
     }

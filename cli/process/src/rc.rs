@@ -27,11 +27,11 @@ pub const DISK_CACHE_GC_MAX_SIZE: &str = "40G";
 
 pub const DISK_CACHE_GC_MAX_AGE: &str = "14d";
 
-const GC_MAX_SIZE_FLAG: &str = "--experimental_disk_cache_gc_max_size";
-const GC_MAX_AGE_FLAG: &str = "--experimental_disk_cache_gc_max_age";
+const GC_MAX_SIZE_FLAG: &str = "--disk_cache_gc_max_size";
+const GC_MAX_AGE_FLAG: &str = "--disk_cache_gc_max_age";
 const UPLOAD_FLAG: &str = "--remote_upload_local_results";
 const DISK_CACHE_FLAGS: &[&str] = &["--disk_cache", "--nodisk_cache"];
-const GC_IDLE_DELAY_FLAG: &str = "--experimental_disk_cache_gc_idle_delay";
+const GC_IDLE_DELAY_FLAG: &str = "--disk_cache_gc_idle_delay";
 const SANDBOX_BASE_FLAG: &str = "--sandbox_base";
 const REPO_CONTENTS_CACHE_FLAG: &str = "--repo_contents_cache";
 const REPOSITORY_CACHE_FLAG: &str = "--repository_cache";

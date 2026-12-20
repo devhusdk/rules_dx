@@ -111,11 +111,11 @@ fn bazel_argv_pins_startup_and_build_flags_before_the_targets() {
         assert!(argv[..10].iter().any(|arg| arg == item), "{item}: {argv:?}");
     }
     let gc_size = format!(
-        "--experimental_disk_cache_gc_max_size={}",
+        "--disk_cache_gc_max_size={}",
         dx_process::rc::DISK_CACHE_GC_MAX_SIZE
     );
     let gc_age = format!(
-        "--experimental_disk_cache_gc_max_age={}",
+        "--disk_cache_gc_max_age={}",
         dx_process::rc::DISK_CACHE_GC_MAX_AGE
     );
     let position = |flag: &str| {

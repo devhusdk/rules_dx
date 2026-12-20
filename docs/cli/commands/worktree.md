@@ -343,13 +343,13 @@ The main checkout and every slot share one Bazel disk cache at
 dx build //... -- --disk_cache=
 ```
 
-dx also adds `--experimental_disk_cache_gc_max_size=40G` and
-`--experimental_disk_cache_gc_max_age=14d` unless an rc file or your arguments
+dx also adds `--disk_cache_gc_max_size=40G` and
+`--disk_cache_gc_max_age=14d` unless an rc file or your arguments
 set either flag. Change them in `~/.bazelrc`:
 
 ```text
-common --experimental_disk_cache_gc_max_size=80G
-common --experimental_disk_cache_gc_max_age=30d
+common --disk_cache_gc_max_size=80G
+common --disk_cache_gc_max_age=30d
 ```
 
 ## Hooks

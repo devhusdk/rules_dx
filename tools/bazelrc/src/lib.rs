@@ -305,11 +305,11 @@ const RESOURCE_FLAGS: [Flag; 28] = [
         "Stop an idle Bazel server when the host runs low on memory.",
     ),
     (
-        "common --experimental_disk_cache_gc_max_age=14d",
+        "common --disk_cache_gc_max_age=14d",
         "Drop disk cache entries unused for 14 days.",
     ),
     (
-        "common --experimental_disk_cache_gc_max_size=40G",
+        "common --disk_cache_gc_max_size=40G",
         "Keep the disk cache under 40 GB.",
     ),
     (
@@ -333,11 +333,11 @@ const RESOURCE_FLAGS: [Flag; 28] = [
         "Collect the repository contents cache once the server has idled for 2 minutes.",
     ),
     (
-        "common --experimental_action_cache_gc_max_age=14d",
+        "common --action_cache_gc_max_age=14d",
         "Drop action cache entries unused for 14 days.",
     ),
     (
-        "common --experimental_install_base_gc_max_age=7d",
+        "common --install_base_gc_max_age=7d",
         "Delete the install bases of Bazel binaries unused for 7 days.",
     ),
     (

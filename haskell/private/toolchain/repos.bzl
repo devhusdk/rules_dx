@@ -250,7 +250,7 @@ haskell_toolchain(
     docdir_path = "doc",
     fully_static_link = {fully_static_link},
     libdir = [":lib"],
-    libraries = toolchain_libraries,{llvm}{ghc_flags}
+    libraries = {toolchain_libraries},{llvm}{ghc_flags}
     locale = "{locale}",
     static_runtime = {static_runtime},
     tools = [":{tools}"],
@@ -670,6 +670,7 @@ def _ghc_repo_impl(rctx):
         fail("Windows bindist ships no mingw/bin/clang.exe")
     rctx.file(VERSION_FILE, GHC_VERSION + "\n")
     rctx.file("REPO.bazel", "")
+    imports = _package_imports(rctx)
     rctx.file("BUILD.bazel", _GHC_BUILD.format(
         cc = _MINGW_CC_BUILD.format(mingw = 'glob(["mingw/**"])') if mingw_cc else "",
         cc_loads = _MINGW_CC_LOADS if mingw_cc else "",
@@ -682,7 +683,7 @@ def _ghc_repo_impl(rctx):
             static = "\n    static_library = \"{}/lib/libgmp.a\",".format(CLOSURE_DIR) if apks else "",
         ),
         libdir = LIBDIR,
-        libraries = _package_imports(rctx),
+        libraries = imports.build,
         llvm = llvm_toolchain_attrs(rctx.attr.llvm_backend),
         ghc_flags = ghc_flag_attrs(cell.exe_suffix, _ghcversion_file(rctx, library_dir)),
         locale = host.locale,
@@ -696,6 +697,7 @@ def _ghc_repo_impl(rctx):
         ) if apks else "",
         musl_loads = _MUSL_LOADS.format(musl_bzl = str(Label("//haskell/private/toolchain:musl.bzl"))) if apks else "",
         tools = "musl_tools" if apks else "bin",
+        toolchain_libraries = repr(imports.libraries),
         fully_static_link = bool(apks),
         static_runtime = cell.exe_suffix == ".exe",
         version = GHC_VERSION,

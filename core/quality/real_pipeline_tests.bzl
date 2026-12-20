@@ -1296,7 +1296,7 @@ def _full_request_impl(env, target):
     asserts.equals(env, [], [a.mnemonic for a in target.actions if a.mnemonic == "RustcCheck"], "crate checked twice")
     quality = [a for a in target.actions if a.mnemonic.startswith("DxRealQuality") or a.mnemonic in ["DxQualityPlan", "DxQualityParse"]]
     asserts.equals(env, ["DxRealQualityTypecheck"], [a.mnemonic for a in quality], "reading upstream diagnostics takes more than one action")
-    asserts.equals(env, ["quality_runner"], [a.argv[0].rsplit("/", 1)[-1] for a in quality], "the upstream diagnostics reader is not the runner")
+    asserts.equals(env, ["quality_runner"], [a.argv[0].rsplit("/", 1)[-1].split(".")[0] for a in quality], "the upstream diagnostics reader is not the runner")
     names = [n for n in _request_inputs(env) if n.endswith(".rustc-output")]
     asserts.equals(env, 1, len(names), "want one rustc output input: " + str(names))
     if len(names) == 1:

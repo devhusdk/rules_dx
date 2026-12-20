@@ -1,4 +1,7 @@
-use super::{NO_ADVISORIES, clean_runner, consumer_harness, manifest_of, run_with};
+use super::{
+    NO_ADVISORIES, assert_unassessed, clean_runner, consumer_harness, findings, manifest_of,
+    package_licenses, results_complete, run_with,
+};
 use crate::audit_live_tests::write_advisory;
 use crate::test_support::Harness;
 use dx_adopt::dependency_sets::Ecosystem;
@@ -41,12 +44,14 @@ fn consumer_npm_set_reads_its_lock_and_the_npm_snapshot() {
         &harness,
     );
     assert_eq!(code, 1i32, "{out}{err}");
-    assert!(out.contains("vuln/GHSA-react-0001"), "{out}");
-    assert!(
-        out.contains(&format!("apps/web/{}", Ecosystem::Npm.lockfile())),
+    assert_eq!(
+        findings(&out),
+        [(
+            "vuln/GHSA-react-0001".to_owned(),
+            format!("apps/web/{}", Ecosystem::Npm.lockfile())
+        )],
         "{out}"
     );
-    assert!(!out.contains("pypi"), "{out}");
     harness.write_source(
         "security.toml",
         "[[exception]]\nadvisory = \"GHSA-react-0001\"\n\
@@ -59,7 +64,7 @@ fn consumer_npm_set_reads_its_lock_and_the_npm_snapshot() {
         &harness,
     );
     assert_eq!(code_13, 0i32, "{out_14}{err_12}");
-    assert!(!out_14.contains("vuln/GHSA"), "{out_14}");
+    assert_eq!(findings(&out_14), [], "{out_14}");
 }
 
 #[test]
@@ -73,10 +78,7 @@ fn consumer_npm_missing_snapshot_fails_and_is_never_clean() {
         &harness,
     );
     assert_ne!(code, 0i32, "{out}{err}");
-    assert!(out.contains("failed to assess frontend"), "{out}{err}");
-    assert!(out.contains("npm advisories"), "{out}{err}");
-    assert!(!out.contains("no advisory coverage"), "{out}");
-    assert!(!out.contains("audit_security_clean"), "{out}");
+    assert_unassessed(&out, "frontend", "npm", true);
 }
 
 #[test]
@@ -85,8 +87,11 @@ fn consumer_npm_license_reports_unknown_until_inventoried() {
     let runner = clean_runner();
     let (code, out, err) = run_with(&["license", "--output=json", "frontend"], &runner, &harness);
     assert_eq!(code, 1i32, "{out}{err}");
-    assert!(out.contains("react"), "{code} {out}{err}");
-    assert!(out.contains("UNKNOWN"), "{out}");
+    assert_eq!(
+        package_licenses(&out),
+        [("react".to_owned(), "UNKNOWN".to_owned())],
+        "{out}"
+    );
     harness.write_source(
         "license.toml",
         "[policy.distributed]\nallow = [\"MIT\", \"Apache-2.0\"]\nreview = []\ndeny = []\n\n\
@@ -96,5 +101,6 @@ fn consumer_npm_license_reports_unknown_until_inventoried() {
     let (code_12, out_13, err_11) =
         run_with(&["license", "--output=json", "frontend"], &runner, &harness);
     assert_eq!(code_12, 0i32, "{out_13}{err_11}");
-    assert!(!out_13.contains("UNKNOWN"), "{out_13}");
+    assert_eq!(package_licenses(&out_13), [], "{out_13}");
+    assert!(results_complete(&out_13), "{out_13}");
 }

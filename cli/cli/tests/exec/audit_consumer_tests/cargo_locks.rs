@@ -1,11 +1,9 @@
 use super::{
-    NO_ADVISORIES, clean_runner, consumer_harness, diagnostics, manifest_of, package_licenses,
-    results_complete, run_with,
+    NO_ADVISORIES, assert_unassessed, clean_runner, consumer_harness, findings, manifest_of,
+    package_licenses, results_complete, run_with,
 };
 use crate::audit_live_tests::{AuditRunner, seed_yanked, write_advisory};
-use crate::test_support::{
-    Harness, LAST_EVENT, encode_bep, event_codes, json_events, write_bep_artifact,
-};
+use crate::test_support::{Harness, LAST_EVENT, encode_bep, write_bep_artifact};
 use dx_adopt::dependency_sets::Ecosystem;
 use std::fs;
 
@@ -50,16 +48,9 @@ fn consumer_cargo_set_reads_only_its_cargo_lock_and_the_cargo_snapshot() {
     let (code, out, err) = run_with(&["security", "--output=json", "crates"], &runner, &harness);
     assert_eq!(code, 1i32, "{out}{err}");
     let lock = format!("apps/rs/{}", Ecosystem::Cargo.lockfile());
-    let found: Vec<(serde_json::Value, serde_json::Value)> = diagnostics(&out)
-        .into_iter()
-        .map(|diagnostic| (diagnostic["rule"].clone(), diagnostic["path"].clone()))
-        .collect();
     assert_eq!(
-        found,
-        [(
-            serde_json::json!("vuln/RUSTSEC-2021-0003"),
-            serde_json::json!(lock)
-        )],
+        findings(&out),
+        [("vuln/RUSTSEC-2021-0003".to_owned(), lock)],
         "{out}"
     );
     harness.write_source(
@@ -71,7 +62,7 @@ fn consumer_cargo_set_reads_only_its_cargo_lock_and_the_cargo_snapshot() {
     let (code_10, out_10, err_8) =
         run_with(&["security", "--output=json", "crates"], &runner, &harness);
     assert_eq!(code_10, 0i32, "{out_10}{err_8}");
-    assert!(diagnostics(&out_10).is_empty(), "{out_10}");
+    assert_eq!(findings(&out_10), [], "{out_10}");
 }
 
 #[test]
@@ -85,25 +76,7 @@ fn consumer_cargo_missing_snapshot_fails_and_is_never_clean() {
         argv.push("crates");
         let (code, out, err) = run_with(&argv, &runner, &harness);
         assert_ne!(code, 0i32, "{extra:?} {out}{err}");
-        let events = json_events(&out);
-        let expected = if extra.is_some() {
-            "offline_required"
-        } else {
-            "advisory_refresh_failed"
-        };
-        assert_eq!(event_codes(&events), [expected], "{out}{err}");
-        let error = events
-            .iter()
-            .find(|event| event["event"] == "error")
-            .expect("error event");
-        assert!(
-            error["message"]
-                .as_str()
-                .is_some_and(|message| message.contains("failed to assess crates")),
-            "{out}"
-        );
-        assert!(diagnostics(&out).is_empty(), "{out}");
-        assert!(!results_complete(&out), "{out}");
+        assert_unassessed(&out, "crates", "cargo", extra.is_some());
     }
 }
 

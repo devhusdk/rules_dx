@@ -1,4 +1,7 @@
-use super::{NO_ADVISORIES, clean_runner, consumer_harness, manifest_of, named, run_with};
+use super::{
+    NO_ADVISORIES, assert_unassessed, clean_runner, consumer_harness, findings, manifest_of, named,
+    package_licenses, results_complete, run_with,
+};
 use crate::audit_live_tests::write_advisory;
 use crate::test_support::Harness;
 use dx_adopt::dependency_sets;
@@ -67,15 +70,17 @@ fn consumer_ruby_set_reads_its_gemfile_lock_and_the_rubygems_snapshot() {
     let runner = clean_runner();
     let (code, out, err) = run_with(&["security", "--output=json", "gems"], &runner, &harness);
     assert_eq!(code, 1i32, "{out}{err}");
-    assert!(out.contains("vuln/GHSA-rack-0001"), "{out}");
-    assert!(
-        out.contains(&format!(
-            "apps/rb/{}",
-            dependency_sets::gemfile_lock().expect("state")
-        )),
+    assert_eq!(
+        findings(&out),
+        [(
+            "vuln/GHSA-rack-0001".to_owned(),
+            format!(
+                "apps/rb/{}",
+                dependency_sets::gemfile_lock().expect("state")
+            )
+        )],
         "{out}"
     );
-    assert!(!out.contains("pypi"), "{out}");
     harness.write_source(
         "security.toml",
         "[[exception]]\nadvisory = \"GHSA-rack-0001\"\n\
@@ -85,7 +90,7 @@ fn consumer_ruby_set_reads_its_gemfile_lock_and_the_rubygems_snapshot() {
     let (code_11, out_12, err_10) =
         run_with(&["security", "--output=json", "gems"], &runner, &harness);
     assert_eq!(code_11, 0i32, "{out_12}{err_10}");
-    assert!(!out_12.contains("vuln/GHSA"), "{out_12}");
+    assert_eq!(findings(&out_12), [], "{out_12}");
 }
 
 #[test]
@@ -103,12 +108,15 @@ fn consumer_composer_set_reads_its_composer_lock_and_the_packagist_snapshot() {
     let runner = clean_runner();
     let (code, out, err) = run_with(&["security", "--output=json", "vendor"], &runner, &harness);
     assert_eq!(code, 1i32, "{out}{err}");
-    assert!(out.contains("vuln/GHSA-psr-0001"), "{out}");
-    assert!(
-        out.contains(&format!(
-            "apps/php/{}",
-            dependency_sets::composer_lock().expect("hub")
-        )),
+    assert_eq!(
+        findings(&out),
+        [(
+            "vuln/GHSA-psr-0001".to_owned(),
+            format!(
+                "apps/php/{}",
+                dependency_sets::composer_lock().expect("hub")
+            )
+        )],
         "{out}"
     );
 }
@@ -140,8 +148,14 @@ fn consumer_opam_set_reads_its_opam_locked_and_the_opam_snapshot() {
         &harness,
     );
     assert_eq!(code, 1i32, "{out}{err}");
-    assert!(out.contains("vuln/OSV-OPAM-0001"), "{out}");
-    assert!(out.contains("apps/ml/ocaml_app.opam.locked"), "{out}");
+    assert_eq!(
+        findings(&out),
+        [(
+            "vuln/OSV-OPAM-0001".to_owned(),
+            "apps/ml/ocaml_app.opam.locked".to_owned()
+        )],
+        "{out}"
+    );
 }
 
 #[test]
@@ -155,13 +169,7 @@ fn consumer_ruby_missing_snapshot_fails_and_is_never_clean() {
         argv.push("gems");
         let (code, out, err) = run_with(&argv, &runner, &harness);
         assert_ne!(code, 0i32, "{extra:?} {out}{err}");
-        assert!(out.contains("failed to assess gems"), "{out}{err}");
-        assert!(out.contains("rubygems advisories"), "{out}{err}");
-        assert!(!out.contains("no advisory coverage"), "{out}");
-        assert!(!out.contains("audit_security_clean"), "{out}");
-        if extra.is_some() {
-            assert!(out.contains("offline_required"), "{out}{err}");
-        }
+        assert_unassessed(&out, "gems", "rubygems", extra.is_some());
     }
 }
 
@@ -170,9 +178,12 @@ fn consumer_pinned_license_uses_the_ecosystem_inventory_keys() {
     let harness = pinned_harness("pinned-license");
     let runner = clean_runner();
     let (_, out, err) = run_with(&["license", "--output=json"], &runner, &harness);
-    assert!(out.contains("rack"), "{out}{err}");
-    assert!(out.contains("UNKNOWN"), "{out}");
-    assert!(!out.contains("failed to assess"), "{out}");
+    assert_eq!(
+        package_licenses(&out),
+        [("rack".to_owned(), "UNKNOWN".to_owned())],
+        "{out}{err}"
+    );
+    assert!(results_complete(&out), "{out}");
     harness.write_source(
         "license.toml",
         "[policy.distributed]\nallow = [\"MIT\", \"Apache-2.0\"]\nreview = []\ndeny = []\n\n\
@@ -181,5 +192,6 @@ fn consumer_pinned_license_uses_the_ecosystem_inventory_keys() {
     );
     let (code, out_11, err_9) = run_with(&["license", "--output=json"], &runner, &harness);
     assert_eq!(code, 0i32, "{out_11}{err_9}");
-    assert!(!out_11.contains("UNKNOWN"), "{out_11}");
+    assert_eq!(package_licenses(&out_11), [], "{out_11}");
+    assert!(results_complete(&out_11), "{out_11}");
 }

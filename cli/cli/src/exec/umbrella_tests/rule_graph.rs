@@ -4,6 +4,7 @@ use super::support::launched_phases;
 use crate::exec::test_support::Harness;
 use crate::exec::test_support::graph_rule;
 use crate::exec::test_support::intended_witness;
+use crate::exec::test_support::plan_summaries;
 use dx_plan::resolve::rule_graph::QUERY_FLAGS;
 use std::path::PathBuf;
 
@@ -42,11 +43,15 @@ fn check_loads_the_rule_graph_once_across_phases() {
         "generate and the shared build"
     );
     assert_eq!(
-        out.matches("for //pkg:extra //pkg:lib").count(),
-        3,
+        plan_summaries(&out),
+        [
+            ("generate", "//pkg:all"),
+            ("format analysis", "//pkg:extra //pkg:lib"),
+            ("lint analysis", "//pkg:extra //pkg:lib"),
+            ("typecheck analysis", "//pkg:extra //pkg:lib"),
+        ],
         "every analysis phase plans the same owners: {out}"
     );
-    assert!(out.contains("Running generate for //pkg:all"), "{out}");
     assert_eq!(graph_calls(&harness), 1, "one graph load for the run");
 }
 

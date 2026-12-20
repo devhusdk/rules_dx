@@ -2,7 +2,8 @@ use super::test_reports_shared_tests::{
     MINIMAL_LCOV, MINIMAL_TEST_XML, completed_line, summary_line,
 };
 use super::test_support::{
-    Harness, event, events_of_kind, json_events, test_result_line, write_bep_artifact,
+    Harness, event, events_of_kind, json_events, stderr_diagnostics, test_result_line,
+    write_bep_artifact,
 };
 
 #[test]
@@ -465,8 +466,13 @@ fn filtered_targets_print_a_stderr_line_in_text_mode() {
     };
     let (code, _, err) = harness_10.run(&["test", "--output=text"]);
     assert_eq!(code, 0i32, "{err}");
-    assert_eq!(err.matches("dx: tests_filtered: ").count(), 1, "{err}");
-    assert!(err.contains("//a:slow"), "{err}");
+    assert!(
+        matches!(
+            stderr_diagnostics(&err)[..],
+            [("tests_filtered", message)] if message.contains("//a:slow")
+        ),
+        "{err}"
+    );
 }
 
 #[test]

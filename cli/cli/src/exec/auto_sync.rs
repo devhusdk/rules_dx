@@ -149,9 +149,14 @@ mod tests {
         assert_eq!(code, 0i32, "{out}{err}");
         assert_eq!(syncs(&harness), 1);
         assert!(err.contains("dx: synced .dx/local"), "{err}");
-        let last = out.lines().last().expect("events");
-        assert!(last.contains("command_finished"), "{out}");
-        assert_eq!(out.matches("command_started").count(), 1, "{out}");
+        let events = json_events(&out);
+        let kinds = event_kinds(&events);
+        assert_eq!(
+            kinds.iter().rposition(|kind| *kind == "command_started"),
+            Some(0),
+            "one command_started, first: {out}"
+        );
+        assert_eq!(kinds.last(), Some(&"command_finished"), "{out}");
     }
 
     #[test]
@@ -162,15 +167,23 @@ mod tests {
         let (code, out, err) = harness.run(&["build"]);
         assert_eq!(code, 0i32, "{out}{err}");
         assert_eq!(syncs(&harness), 1);
-        assert_eq!(err.matches("sync_failed").count(), 1, "{err}");
-        assert!(err.contains("; next: dx sync"), "{err}");
+        assert!(
+            matches!(
+                stderr_diagnostics(&err)[..],
+                [("sync_failed", message)] if message.ends_with("; next: dx sync")
+            ),
+            "{err}"
+        );
 
         harness.build_argv.borrow_mut().clear();
         harness.launch_codes = vec![0i32, 1i32];
         let (code_2, out_2, err_2) = harness.run(&["build"]);
         assert_eq!(code_2, 0i32, "{out_2}{err_2}");
         assert_eq!(syncs(&harness), 1);
-        assert_eq!(err_2.matches("sync_failed").count(), 1, "{err_2}");
+        assert!(
+            matches!(stderr_diagnostics(&err_2)[..], [("sync_failed", _)]),
+            "{err_2}"
+        );
     }
 
     #[test]

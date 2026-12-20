@@ -147,6 +147,14 @@ pub fn patch_paths(patch: &str) -> Vec<&str> {
 
 #[must_use]
 #[inline]
+pub fn plan_summaries(text: &str) -> Vec<(&str, &str)> {
+    text.lines()
+        .filter_map(|line| line.strip_prefix("Running ")?.split_once(" for "))
+        .collect()
+}
+
+#[must_use]
+#[inline]
 pub fn stderr_diagnostics(err: &str) -> Vec<(&str, &str)> {
     err.lines()
         .filter_map(|line| {
@@ -358,6 +366,18 @@ mod tests {
     fn patch_paths_names_each_new_side_file_header() {
         let patch = "--- a/x.py\n+++ b/x.py\n@@ -1 +1 @@\n-+++ b/no.py\n++++ b/no.py\n--- /dev/null\n+++ b/y.py\n";
         assert_eq!(patch_paths(patch), vec!["x.py", "y.py"]);
+    }
+
+    #[test]
+    fn plan_summaries_split_each_running_line_into_work_and_scope() {
+        let text = "Running format analysis for //a //b (offline)\nno findings\nRunning generate for //...\n";
+        assert_eq!(
+            plan_summaries(text),
+            vec![
+                ("format analysis", "//a //b (offline)"),
+                ("generate", "//...")
+            ]
+        );
     }
 
     #[test]

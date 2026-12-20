@@ -9,6 +9,7 @@ use crate::exec::test_support::intended_modify;
 use crate::exec::test_support::intended_witness;
 use crate::exec::test_support::intended_witness_failed;
 use crate::exec::test_support::json_events;
+use crate::exec::test_support::plan_summaries;
 use serde_json::Value;
 use std::fs;
 
@@ -138,18 +139,29 @@ fn check_clean_runs_every_phase_in_order() {
     let harness = Harness::umbrella_clean("umbrella-check-clean");
     let (code, out, err) = harness.run(&["check", "//test:corpus", "--output=text"]);
     assert_eq!(code, 0i32, "{out}{err}");
-    let phases = ["generate", "format", "lint", "typecheck"];
-    let positions: Vec<usize> = phases
-        .iter()
-        .map(|phase| {
-            out.find(&format!("Running {phase} "))
-                .unwrap_or_else(|| panic!("{phase} did not report: {out}"))
-        })
+    let work: Vec<&str> = plan_summaries(&out)
+        .into_iter()
+        .map(|(work, _)| work)
         .collect();
-    assert!(positions.is_sorted(), "{out}");
     assert_eq!(
-        err.matches("no findings").count(),
-        phases.len() - 1,
+        work,
+        [
+            "generate",
+            "format analysis",
+            "lint analysis",
+            "typecheck analysis"
+        ],
+        "{out}"
+    );
+    let analyses = work
+        .iter()
+        .filter(|work| work.ends_with(" analysis"))
+        .count();
+    assert_eq!(
+        err.lines()
+            .filter(|line| !line.starts_with("dx: "))
+            .collect::<Vec<_>>(),
+        vec!["no findings in 1 target(s)"; analyses],
         "each analysis phase reports its result: {err}"
     );
     assert_eq!(
@@ -192,9 +204,10 @@ fn check_text_prints_the_bes_url_once_and_a_line_per_phase() {
     let (code, out, err) = harness.run(&["check", "//test:corpus", "--output=text"]);
     assert_eq!(code, 0i32, "{out}{err}");
     assert_eq!(
-        err.matches("dx: BES results: https://app.example.com/invocation/inv-42\n")
-            .count(),
-        1,
+        err.lines()
+            .filter_map(|line| line.strip_prefix("dx: BES results: "))
+            .collect::<Vec<_>>(),
+        ["https://app.example.com/invocation/inv-42"],
         "{err}"
     );
     assert!(!err.contains("hunter2"), "{err}");
@@ -506,8 +519,11 @@ fn fix_applies_generate_mutation_after_clean_quality() {
         b"x = 1\n"
     );
     assert_eq!(
-        out.matches("Running generate").count(),
-        1,
+        plan_summaries(&out)
+            .into_iter()
+            .filter(|(work, _)| *work == "generate")
+            .collect::<Vec<_>>(),
+        [("generate", "//...")],
         "only quality writes rerun generate: {out}"
     );
     assert_eq!(

@@ -2,7 +2,7 @@ use crate::aspects::{
     EXPORTS_BEGIN, EXPORTS_END, LOADS_BEGIN, LOADS_END, SHARDS_BEGIN, SHARDS_END, TABLES_BEGIN,
     TABLES_END, all_languages_bzl, aspect_names, load_lines, parse_loads, splice, table_symbols,
 };
-use crate::manifests::{core_families, manifests};
+use crate::manifests::{core_families, manifests, non_language_platforms};
 use crate::platforms::{platform_keys_bzl, platform_table, platforms_bzl, platforms_rs};
 use crate::quality::{QualityMember, conformance_quality_bzl, quality_members_bzl, quality_rows};
 use crate::registries::{
@@ -12,7 +12,7 @@ use crate::registries::{
 use crate::toolchains::toolchains_build;
 use crate::{parse, render};
 use alloc::collections::{BTreeMap, BTreeSet};
-use serde_json::Value;
+use serde_json::{Map, Value};
 use std::ffi::OsString;
 use std::path::PathBuf;
 
@@ -52,7 +52,7 @@ fn no_core() -> Value {
 
 #[test]
 fn langs_bzl_drops_the_schema_key() {
-    let text = langs_bzl(&sample(), &no_core()).unwrap();
+    let text = langs_bzl(&sample(), &Map::new(), &no_core()).unwrap();
     assert!(text.contains("\"py\": {"), "{text}");
     assert!(!text.contains("$schema"), "{text}");
     assert!(text.contains("bazel run //core/modules:update_lang_projections"));
@@ -75,7 +75,7 @@ fn langs_bzl_writes_the_core_families() {
             "toml": {"owner": "other", "classes": ["toml"], "defaults": {"lint": ["taplo"]}},
         })
     );
-    let text = langs_bzl(&sample(), &core).unwrap();
+    let text = langs_bzl(&sample(), &Map::new(), &core).unwrap();
     assert!(
         text.contains("\nCORE_FAMILIES = json.decode(\"\"\"{\n  \"core\": {"),
         "{text}"
@@ -260,7 +260,7 @@ fn langs_bzl_rejects_a_name_used_twice() {
     let mut found = sample();
     let _unused = found.insert("py2".to_owned(), found["py"].clone());
     assert_eq!(
-        langs_bzl(&found, &no_core()).unwrap_err(),
+        langs_bzl(&found, &Map::new(), &no_core()).unwrap_err(),
         "lang.json name py is used twice"
     );
 }
@@ -269,6 +269,31 @@ fn langs_bzl_rejects_a_name_used_twice() {
 fn manifests_skip_non_language_dirs() {
     let found = manifests(&[PathBuf::from("appimage/lang.json")]).unwrap();
     assert!(found.is_empty());
+}
+
+#[test]
+fn non_language_platforms_skip_language_dirs() {
+    let found = non_language_platforms(&[PathBuf::from("py/lang.json")]).unwrap();
+    assert!(found.is_empty());
+}
+
+#[test]
+fn langs_bzl_writes_the_non_language_platforms() {
+    let mut others = Map::new();
+    let _previous = others.insert(
+        "appimage".to_owned(),
+        serde_json::json!(["linux_arm64", "linux_x86_64"]),
+    );
+    let text = langs_bzl(&sample(), &others, &no_core()).unwrap();
+    let body = text
+        .split_once("NON_LANGUAGE_PLATFORMS = json.decode(\"\"\"")
+        .and_then(|(_, rest)| rest.split_once("\"\"\")"))
+        .map(|(body, _)| body)
+        .unwrap_or_else(|| panic!("no NON_LANGUAGE_PLATFORMS line: {text}"));
+    assert_eq!(
+        serde_json::from_str::<Value>(body).unwrap(),
+        serde_json::json!({"appimage": ["linux_arm64", "linux_x86_64"]})
+    );
 }
 
 #[test]
@@ -635,13 +660,14 @@ fn platform_outputs_render_from_the_table_parsed_once_by_run() {
     let named = BTreeMap::new();
     let table = sample_platforms();
     assert_eq!(
-        render("platforms.rs", &sample(), &no_core(), &named, Some(&table)).unwrap(),
+        render("platforms.rs", &sample(), &Map::new(), &no_core(), &named, Some(&table)).unwrap(),
         platforms_rs(&table).unwrap()
     );
     assert_eq!(
         render(
             "platform_keys.bzl",
             &sample(),
+            &Map::new(),
             &no_core(),
             &named,
             Some(&table)
@@ -650,11 +676,11 @@ fn platform_outputs_render_from_the_table_parsed_once_by_run() {
         platform_keys_bzl(&table).unwrap()
     );
     assert_eq!(
-        render("platforms.bzl", &sample(), &no_core(), &named, None).unwrap_err(),
+        render("platforms.bzl", &sample(), &Map::new(), &no_core(), &named, None).unwrap_err(),
         "platforms outputs need platforms_json=<platforms.json>"
     );
     assert_eq!(
-        render("toolchains/py", &sample(), &no_core(), &named, None).unwrap_err(),
+        render("toolchains/py", &sample(), &Map::new(), &no_core(), &named, None).unwrap_err(),
         "toolchains outputs need platforms_json=<platforms.json>"
     );
 }

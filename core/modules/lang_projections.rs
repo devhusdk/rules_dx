@@ -17,7 +17,7 @@ mod tests;
 mod toolchains;
 
 use crate::aspects::all_languages_bzl;
-use crate::manifests::{manifests, read_manifest, read_text};
+use crate::manifests::{manifests, non_language_platforms, read_manifest, read_text};
 use crate::platforms::{platform_keys_bzl, platforms_bzl, platforms_rs};
 use crate::quality::{conformance_quality_bzl, quality_members_bzl};
 use crate::registries::{
@@ -26,7 +26,7 @@ use crate::registries::{
 };
 use crate::toolchains::toolchains_build;
 use alloc::collections::BTreeMap;
-use serde_json::Value;
+use serde_json::{Map, Value};
 use std::env;
 use std::ffi::OsString;
 use std::fs;
@@ -88,6 +88,7 @@ fn parse(args: &[OsString]) -> Result<(BTreeMap<&str, PathBuf>, Vec<PathBuf>), S
 fn render(
     kind: &str,
     manifests: &BTreeMap<String, Value>,
+    non_languages: &Map<String, Value>,
     core: &Value,
     named: &BTreeMap<&str, PathBuf>,
     platforms: Option<&Value>,
@@ -103,7 +104,7 @@ fn render(
         "conformance_quality.bzl" => conformance_quality_bzl(manifests),
         "ecosystems_languages.json" => ecosystems_languages_json(manifests),
         "families_languages.json" => families_languages_json(manifests, core),
-        "langs.bzl" => langs_bzl(manifests, core),
+        "langs.bzl" => langs_bzl(manifests, non_languages, core),
         "lock_registry.bzl" => lock_registry_bzl(&lock_registry_entries(manifests)?),
         "lock_registry.json" => lock_registry_json(&lock_registry_entries(manifests)?),
         "quality_members.bzl" => quality_members_bzl(manifests, core),
@@ -136,6 +137,7 @@ fn run(args: &[OsString]) -> Result<(), String> {
         return Err("usage: lang_projections <kind>=<path>... -- <lang.json>...".to_owned());
     }
     let manifests = manifests(&inputs)?;
+    let non_languages = non_language_platforms(&inputs)?;
     let core = read_manifest(
         named
             .get("core_aspects")
@@ -152,7 +154,7 @@ fn run(args: &[OsString]) -> Result<(), String> {
         ) {
             continue;
         }
-        let text = render(kind, &manifests, &core, &named, platforms.as_ref())?;
+        let text = render(kind, &manifests, &non_languages, &core, &named, platforms.as_ref())?;
         fs::write(path, text).map_err(|error| format!("{}: {error}", path.display()))?;
     }
     Ok(())

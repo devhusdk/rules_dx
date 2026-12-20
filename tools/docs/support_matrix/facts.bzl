@@ -2,7 +2,7 @@
 
 load("//cc/private/toolchain:bindings.bzl", "CC_COMPILERS", "cc_compiler_identity")
 load("//cc/private/toolchain:pins.bzl", "CC_COMPILER_VERSIONS")
-load("//core/modules:langs.bzl", "LANGS")
+load("//core/modules:langs.bzl", "LANGS", "NON_LANGUAGE_PLATFORMS")
 load("//core/platforms:unsupported.bzl", "UNSUPPORTED_CONSTRAINTS")
 load("//core/quality:adapters.bzl", "NOT_APPLICABLE", "REAL_ADAPTERS", "REAL_CLASS_TO_FAMILY")
 load("//core/quality:support.bzl", "SUPPORT_RECORDS")
@@ -214,7 +214,7 @@ def _support_matrix_facts_impl(ctx):
     facts = support_matrix_facts_dict()
     facts["conformance"] = {
         "entries": ctx.attr.manifest[ConformanceManifestInfo].entries,
-        "platforms": {lang: LANGS[lang]["platforms"] for lang in LANGS},
+        "platforms": {lang: LANGS[lang]["platforms"] for lang in LANGS} | NON_LANGUAGE_PLATFORMS,
     }
     ctx.actions.write(out, json.encode_indent(facts, indent = "  ") + "\n")
     return [DefaultInfo(files = depset([out]))]

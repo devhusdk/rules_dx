@@ -14,10 +14,21 @@ def _relative(value):
         return value[len("${pwd}/"):]
     return value
 
+def _config_free(path):
+    parts = path.split("/", 2)
+    return "/".join([parts[0], "cfg", parts[2]]) if parts[0] == "bazel-out" and len(parts) == 3 else path
+
+def _input_paths(action):
+    paths = {}
+    for f in action.inputs.to_list():
+        paths[f.path] = True
+        paths[_config_free(f.path)] = True
+    return paths
+
 def _tool_inputs_test_impl(ctx):
     env = analysistest.begin(ctx)
     action = single_action(env, "CargoBuildScriptRun")
-    inputs = {f.path: True for f in action.inputs.to_list()}
+    inputs = _input_paths(action)
     for name in ["CC", "CXX", "AR", "HOST_CC", "HOST_CXX", "HOST_AR", "TARGET_CC", "TARGET_CXX", "TARGET_AR"]:
         value = _relative(build_script_env(action).get(name, ""))
         asserts.true(env, value != "", "{} is not set".format(name))
@@ -26,6 +37,10 @@ def _tool_inputs_test_impl(ctx):
     return analysistest.end(env)
 
 build_script_tool_inputs_test = platform_analysistest(_tool_inputs_test_impl)
+
+build_script_generated_tool_inputs_test = platform_analysistest(_tool_inputs_test_impl, config_settings = {
+    "//command_line_option:extra_toolchains": [str(Label("//cc/tests/fixtures/external_toolchain:generated_tool_toolchain"))],
+})
 
 def _host_env_impl(ctx):
     env = analysistest.begin(ctx)
@@ -48,7 +63,7 @@ def _hub_env_impl(ctx):
     runs = build_script_runs(env)
     asserts.equals(env, 1, len(runs))
     action = runs[0]
-    inputs = {f.path: True for f in action.inputs.to_list()}
+    inputs = _input_paths(action)
     for name in ["HOST_CC", "TARGET_CC"]:
         value = _relative(build_script_env(action).get(name, ""))
         asserts.true(env, value != "", "{} is not set".format(name))
@@ -68,7 +83,7 @@ def _run_action(env):
 def _gcc_impl(ctx):
     env = analysistest.begin(ctx)
     action = _run_action(env)
-    inputs = {f.path: True for f in action.inputs.to_list()}
+    inputs = _input_paths(action)
     for name in ["CC", "CXX", "AR"]:
         value = _relative(build_script_env(action).get(name, ""))
         asserts.true(env, ctx.attr.gcc in value, "{} is not the pinned GCC: {}".format(name, value))
@@ -87,7 +102,7 @@ def _gcc_impl(ctx):
 def _llvm_impl(ctx):
     env = analysistest.begin(ctx)
     action = _run_action(env)
-    inputs = {f.path: True for f in action.inputs.to_list()}
+    inputs = _input_paths(action)
     for name in ["CC", "CXX", "AR"]:
         value = _relative(build_script_env(action).get(name, ""))
         asserts.false(env, "dx_gcc" in value, "{} is GCC under llvm: {}".format(name, value))

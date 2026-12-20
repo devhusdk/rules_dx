@@ -178,22 +178,24 @@ fn the_app_launches_on_the_booted_template() {
 
     let launched = simulators.until_ready(&["launch", &device.udid, &bundle_id], deadline);
     step(start, "launch");
-    assert!(
-        launched.starts_with(&format!("{bundle_id}: ")),
-        "unexpected launch output: {launched}"
-    );
+    let pid = launched
+        .lines()
+        .find_map(|line| line.strip_prefix(&format!("{bundle_id}: ")))
+        .unwrap_or_else(|| panic!("unexpected launch output: {launched}"));
+    let services = simulators.must(&["spawn", &device.udid, "launchctl", "list"]);
+    let jobs: Vec<(&str, &str)> = services
+        .lines()
+        .filter_map(|line| {
+            let mut columns = line.split('\t');
+            let job_pid = columns.next()?;
+            let label = columns.nth(1)?;
+            Some((job_pid, label.split('[').next()?))
+        })
+        .collect();
     let service = format!("UIKitApplication:{bundle_id}");
-    let running = Instant::now() + Duration::from_secs(5);
-    loop {
-        let services = simulators.must(&["spawn", &device.udid, "launchctl", "list"]);
-        if services.contains(&service) {
-            break;
-        }
-        assert!(
-            Instant::now() < running,
-            "{bundle_id} is not running five seconds after launch:\n{services}"
-        );
-        sleep(Duration::from_millis(500));
-    }
+    assert!(
+        jobs.contains(&(pid, service.as_str())),
+        "launch returned pid {pid}, but launchd runs no {service} job with it:\n{services}"
+    );
     step(start, "running");
 }

@@ -1,28 +1,59 @@
 use super::*;
 
 #[test]
-fn errors_keep_the_path_and_the_source() {
+fn errors_name_the_path_and_the_cause() {
     let dir = dx_test_scratch::tempdir("dx-atomic-fs-");
     let missing = dir.path().join("missing.txt");
-    let error = read_to_string(&missing).expect_err("missing file");
-    assert_eq!(error.path(), missing);
-    assert!(
-        matches!(error, PathIoError::Read { ref source, .. } if source.kind() == io::ErrorKind::NotFound)
-    );
-    assert!(error.to_string().starts_with("cannot read "), "{error}");
-    assert!(error.to_string().contains("missing.txt"), "{error}");
-    let list_error = read_dir(&missing).expect_err("missing dir");
-    assert!(
-        list_error.to_string().starts_with("cannot list "),
-        "{list_error}"
-    );
     let file = dir.path().join("file");
     write_scratch(&file, b"x").expect("write file");
-    let create_error = create_dir_all(&file.join("sub")).expect_err("dir under a file");
-    assert_eq!(create_error.path(), file.join("sub"));
-    assert!(
-        create_error.to_string().starts_with("cannot create "),
-        "{create_error}"
+    let under_file = file.join("sub");
+    let os_error = |result: io::Result<()>| result.expect_err("std refuses too").to_string();
+    let failures = [
+        read_to_string(&missing).map(drop),
+        read_dir(&missing).map(drop),
+        create_dir_all(&under_file),
+        write_scratch(&under_file.join("out.txt"), b"x"),
+    ]
+    .map(|outcome| {
+        let error = outcome.expect_err("the call must fail");
+        (error.path().to_owned(), error.to_string())
+    });
+    assert_eq!(
+        failures,
+        [
+            (
+                missing.clone(),
+                format!(
+                    "cannot read {}: {}",
+                    missing.display(),
+                    os_error(fs::read_to_string(&missing).map(drop))
+                ),
+            ),
+            (
+                missing.clone(),
+                format!(
+                    "cannot list {}: {}",
+                    missing.display(),
+                    os_error(fs::read_dir(&missing).map(drop))
+                ),
+            ),
+            (
+                under_file.clone(),
+                format!(
+                    "cannot create {}: {}",
+                    under_file.display(),
+                    os_error(fs::create_dir_all(&under_file))
+                ),
+            ),
+            (
+                under_file.join("out.txt"),
+                format!(
+                    "cannot write {}: {} is not a directory",
+                    under_file.join("out.txt").display(),
+                    file.display()
+                ),
+            ),
+        ]
     );
 }
 

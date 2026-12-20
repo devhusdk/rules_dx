@@ -85,7 +85,7 @@ fn staging_for(path: &Path) -> io::Result<tempfile::NamedTempFile> {
         .parent()
         .filter(|candidate| !candidate.as_os_str().is_empty());
     if let Some(dir) = parent {
-        fs::create_dir_all(long_path(dir)?)?;
+        create_dirs(dir)?;
     }
     tempfile::Builder::new()
         .prefix(&staging_prefix(path))
@@ -94,6 +94,21 @@ fn staging_for(path: &Path) -> io::Result<tempfile::NamedTempFile> {
             long_path(parent.unwrap_or_else(|| Path::new(".")))?,
             open_staging,
         )
+}
+
+pub(crate) fn create_dirs(dir: &Path) -> io::Result<()> {
+    fs::create_dir_all(long_path(dir)?).map_err(|error| {
+        let blocker = dir
+            .ancestors()
+            .find_map(|ancestor| Some((ancestor, fs::metadata(ancestor).ok()?)));
+        match blocker {
+            Some((file, metadata)) if !metadata.is_dir() => io::Error::new(
+                io::ErrorKind::NotADirectory,
+                format!("{} is not a directory", file.display()),
+            ),
+            _ => error,
+        }
+    })
 }
 
 fn open_staging(path: &Path) -> io::Result<File> {

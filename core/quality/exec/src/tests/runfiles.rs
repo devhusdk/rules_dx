@@ -2,6 +2,7 @@ use super::{command, copy_executable, plan, run_plan, stage, step, temp};
 use crate::launcher;
 use crate::schema::{EXECROOT, Runfiles};
 use dx_testing::fake_tool;
+use std::env;
 use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -136,4 +137,32 @@ fn a_manifest_only_program_reads_its_manifest_in_every_mode_that_reads_runfiles(
             "{mode:?}"
         );
     }
+}
+
+#[test]
+fn a_command_finds_the_libraries_it_loads_on_its_program_search_path() {
+    let root = temp("dll_dirs");
+    let mut only = stage(&["a.toml"], None);
+    let mut check = command("env");
+    check.argv = vec![fake_tool(), "env".to_owned(), "PATH".to_owned()];
+    check
+        .env
+        .push(("PATH".to_owned(), format!("{EXECROOT}/system")));
+    check.dll_dirs = vec![
+        format!("{EXECROOT}/rustc/bin"),
+        format!("{EXECROOT}/rustc/lib"),
+    ];
+    only.checks = vec![step(check)];
+    let capture = run_plan(&root, &plan(&root, &[("a.toml", "A")], vec![only]));
+    let [ref run] = *capture.runs.as_slice() else {
+        panic!("one run: {:?}", capture.runs)
+    };
+    let want = env::join_paths(
+        ["rustc/bin", "rustc/lib", "system"].map(|dir| format!("{EXECROOT}/{dir}")),
+    )
+    .expect("join");
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout).trim_end(),
+        want.to_str().expect("utf8")
+    );
 }

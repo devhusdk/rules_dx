@@ -60,6 +60,7 @@ pub(super) fn plain_tool() -> RealTool {
         binary: PathBuf::from("/fake/bin/tool"),
         extra_env: Vec::new(),
         config_rel: None,
+        dll_dirs: Vec::new(),
         edition: None,
         dialect: None,
         args: Vec::new(),

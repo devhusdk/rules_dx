@@ -484,6 +484,11 @@ def _root_line(root):
         return None
     return root
 
+def _dll_dir(f):
+    if f.extension.lower() != "dll":
+        return None
+    return f.dirname
+
 def _resolve_list(lists, values, map_each, allow_closure = False):
     """Lists the lines map_each makes from a depset without flattening it."""
     return _list(lists, [struct(values = values, map_each = map_each, format_each = None, allow_closure = allow_closure)])
@@ -887,6 +892,7 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
         dep_lists = []
         search_lists = []
         classpath_lists = []
+        dll_lists = []
         binary_path = None
         if tool not in delegated and cfg.tools[tool]["kind"] != "upstream":
             binary = tool_binaries[tool]
@@ -894,6 +900,7 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
             inputs.append(binary)
             if tool in tool_extra:
                 staged_inputs.append(tool_extra[tool])
+                dll_lists.append(_resolve_list(lists, tool_extra[tool], _dll_dir))
         tool_files = []
         options = {}
         if found != None:
@@ -955,6 +962,7 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
             upstream = [_ref(refs, f) for f in (found.upstream if found != None else [])],
             search_paths = options.get("search_paths", []),
             search_lists = search_lists,
+            dll_lists = dll_lists,
             path_tools = [_path_tool(refs, helper) for helper in options.get("path_tools", [])],
         )
 

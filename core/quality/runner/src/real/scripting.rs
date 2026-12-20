@@ -500,6 +500,7 @@ pub(super) fn bare_tool(tool: &RealTool) -> RealTool {
         binary: tool.binary.clone(),
         extra_env: tool.extra_env.clone(),
         config_rel: None,
+        dll_dirs: tool.dll_dirs.clone(),
         edition: None,
         dialect: None,
         args: Vec::new(),

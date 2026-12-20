@@ -5,7 +5,7 @@ use super::fixtures::{
 use super::routes::{FIX_ROUTES, UPSTREAM_ONLY};
 use super::tools::{ACTIONLINT, DEADNIX, NOTEBOOK_OUTPUTS, SELENE, SORBET, TAPLO, TYPOS};
 use alloc::collections::BTreeMap;
-use quality_exec::schema::{CleanReport, Convergence, Plan, Runfiles, SCRATCH};
+use quality_exec::schema::{CleanReport, Convergence, EXECROOT, Plan, Runfiles, SCRATCH};
 use quality_result::decode_validated;
 use quality_result::proto::QualityResult;
 use serde_json::json;
@@ -417,6 +417,31 @@ fn upstream_rows_plan_no_command_and_parse_what_the_full_runner_reports() {
             "{}",
             case.id
         );
+    }
+}
+
+#[test]
+fn every_spawn_of_a_tool_searches_the_directories_of_its_staged_libraries() {
+    let (_dir, root, request) = tool_request(&TAPLO, "format", "a = 1\n");
+    edited(&request, |doc| {
+        doc["tools"]["taplo"]["dll_lists"] = json!(["list-0"]);
+        doc["lists"] = json!({"list-0": "external/rustc/bin\nexternal/rustc/lib\n"});
+    });
+    let (_, planned) = planned_from(&root, &request);
+    let stage = &planned.stages[0];
+    let fix = stage.fix.as_ref().expect("taplo formats");
+    let commands = stage
+        .checks
+        .iter()
+        .map(|step| &step.command)
+        .chain([&fix.command])
+        .chain(fix.groups.iter().map(|group| &group.command));
+    let want: Vec<String> = ["external/rustc/bin", "external/rustc/lib"]
+        .iter()
+        .map(|dir| Path::new(EXECROOT).join(dir).to_str().unwrap().to_owned())
+        .collect();
+    for command in commands {
+        assert_eq!(command.dll_dirs, want, "{:?}", command.argv);
     }
 }
 

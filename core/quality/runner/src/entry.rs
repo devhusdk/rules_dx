@@ -218,6 +218,16 @@ pub(crate) fn read_tool_list(
         .collect()
 }
 
+pub(crate) fn listed_dll_dirs(entry: &RequestTool) -> Vec<PathBuf> {
+    entry
+        .dll_lists
+        .iter()
+        .flat_map(|list| list.text.lines())
+        .filter(|line| !line.is_empty())
+        .map(PathBuf::from)
+        .collect()
+}
+
 pub(crate) fn listed_search_paths(entry: &RequestTool) -> Vec<PathBuf> {
     let mut out = entry.search_paths.clone();
     for search in &entry.search_lists {
@@ -428,6 +438,10 @@ fn real_tool(
         binary,
         extra_env: entry.env.clone(),
         config_rel: entry.config_rel.clone(),
+        dll_dirs: listed_dll_dirs(entry)
+            .into_iter()
+            .map(|dir| absolute(cwd, dir))
+            .collect(),
         edition: entry.edition.clone(),
         dialect: entry.dialect.clone(),
         args: entry.args.clone(),

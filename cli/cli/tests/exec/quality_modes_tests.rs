@@ -17,6 +17,8 @@ use quality_result::proto::FileSnapshot;
 use std::ffi::OsString;
 use std::fs;
 
+const CLIPPY_NOTICE: &str = "checked only the owners of tools/workspace/clippy.toml; run `dx check` to re-check everything that reads it";
+
 fn error_codes(out: &str) -> Vec<String> {
     events_of_kind(&json_events(out), "error")
         .into_iter()
@@ -363,18 +365,13 @@ fn workspace_clippy_config_without_an_owner_succeeds_with_the_notice() {
         .query
         .stand_sources(0, &["//tools/workspace:clippy.toml"]);
     let (code, out, err) = harness.run(&["lint", "tools/workspace/clippy.toml", "--output=text"]);
-    assert!(
-        !out.contains("Running lint analysis for //..."),
+    assert_eq!(code, 0i32, "{out}{err}");
+    assert_eq!(
+        cli::plan_summaries(&out),
+        Vec::<(&str, &str)>::new(),
         "an explicit config file no longer stands for the workspace: {out}"
     );
-    assert_eq!(code, 0i32, "{out}{err}");
-    assert!(!out.contains("pkg/src/lib.rs"), "{out}{err}");
-    assert!(
-        err.contains(
-            "next: checked only the owners of tools/workspace/clippy.toml; run `dx check`"
-        ),
-        "{code} {out}{err}"
-    );
+    assert_eq!(cli::next_steps(&err), [CLIPPY_NOTICE], "{out}{err}");
 }
 
 fn bound_clippy_harness(name: &str) -> Harness {
@@ -413,14 +410,12 @@ fn bound_clippy_config_with_an_owner_checks_it_and_prints_the_notice() {
     let harness = bound_clippy_harness("bound-clippy-owned");
     let (code, out, err) = harness.run(&["lint", "tools/workspace/clippy.toml", "--output=text"]);
     assert_eq!(code, 0i32, "{out}{err}");
-    assert!(
-        !out.contains("Running lint analysis for //..."),
+    assert_eq!(
+        cli::plan_summaries(&out),
+        [("lint analysis", "//tools/workspace:lib")],
         "{out}{err}"
     );
-    assert!(
-        err.contains("next: checked only the owners of"),
-        "{out}{err}"
-    );
+    assert_eq!(cli::next_steps(&err), [CLIPPY_NOTICE], "{out}{err}");
 }
 
 #[test]
@@ -428,7 +423,7 @@ fn quiet_hides_the_bound_config_notice() {
     let harness = bound_clippy_harness("bound-clippy-quiet");
     let (code, out, err) = harness.run(&["lint", "tools/workspace/clippy.toml", "--quiet"]);
     assert_eq!(code, 0i32, "{out}{err}");
-    assert!(!err.contains("next: checked only"), "{out}{err}");
+    assert_eq!(cli::next_steps(&err), Vec::<&str>::new(), "{out}{err}");
 }
 
 #[test]

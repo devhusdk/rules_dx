@@ -6,6 +6,14 @@ mod tests {
 
     const TRACE: &str = "dx_prints trace";
 
+    fn prints(stderr: &str) -> Vec<&str> {
+        stderr
+            .lines()
+            .filter_map(|line| line.strip_prefix("DEBUG: ")?.split_once(": "))
+            .map(|(_, message)| message)
+            .collect()
+    }
+
     #[test]
     fn a_piped_dx_build_shows_print_warnings_once_and_drops_other_prints() {
         let case = nested::case("prints");
@@ -32,7 +40,7 @@ mod tests {
         );
         let output = run.combined();
         assert!(run.status.success(), "{output}");
-        assert_eq!(run.stderr.matches(WARNING).count(), 1, "{output}");
-        assert!(!output.contains(TRACE), "{output}");
+        assert_eq!(prints(&run.stderr), [WARNING], "{output}");
+        assert!(!run.stdout.contains(TRACE), "{output}");
     }
 }

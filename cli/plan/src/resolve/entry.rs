@@ -164,7 +164,8 @@ fn expand_for_test(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::resolve::{FakeQuery, MemoQuery, NeverQuery, QueryResult};
+    use crate::resolve::rule_graph::packages_expression;
+    use crate::resolve::{BazelPackages, FakeQuery, MemoQuery, NeverQuery, QueryResult};
     use core::cell::RefCell;
     use dx_source_stamp::QueryMemo;
     use dx_test_scratch::{write, write_settled};
@@ -198,8 +199,11 @@ mod tests {
             let (code, stdout) =
                 if expression.contains("rdeps(//...") || expression.contains("@@android") {
                     (7i32, String::new())
-                } else if ["kind('rule', set(\"//pkg:all\"))", "kind('rule', //...)"]
-                    .contains(&expression.as_str())
+                } else if [
+                    packages_expression(&strings(&["//pkg:a.py"])),
+                    "kind('rule', //...)".to_owned(),
+                ]
+                .contains(&expression)
                 {
                     (
                         0i32,
@@ -308,6 +312,33 @@ mod tests {
         assert_eq!(query.calls().len(), 1);
     }
 
+    #[test]
+    fn a_file_resolves_to_its_owners_in_a_package_with_a_target_named_all() {
+        let scratch = dx_test_scratch::tempdir("dx-resolve-target-named-all-");
+        let workspace = scratch.path().to_path_buf();
+        write(&workspace, "pkg/BUILD.bazel", "").unwrap();
+        write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
+        let rules = [
+            graph_rule_of_kind("//pkg:all", "test_suite", &["//pkg:unit"], &[]),
+            graph_rule("//pkg:lib", &["//pkg:a.py"], &[]),
+            graph_rule_of_kind("//pkg:unit", "py_test", &["//pkg:lib"], &[]),
+        ];
+        let scope = strings(&["pkg/a.py"]);
+        let owners = resolve(&scope, &workspace, &BazelPackages::new(&rules), &[]).expect("owners");
+        assert_eq!(owners.targets, strings(&["//pkg:lib"]));
+        for selection in selections() {
+            let tests = resolve_for_test_with_selection(
+                &scope,
+                &workspace,
+                &BazelPackages::new(&rules),
+                &[],
+                &selection,
+            )
+            .expect("tests");
+            assert_eq!(tests.targets, strings(&["//pkg:unit"]));
+        }
+    }
+
     fn selections() -> [SelectionContext; 2] {
         [
             SelectionContext::unconfigured(&[]),
@@ -336,7 +367,10 @@ mod tests {
                 .expect("resolve"),
             );
             let expressions = query.expressions.borrow();
-            assert_eq!(*expressions, ["kind('rule', set(\"//pkg:all\"))"]);
+            assert_eq!(
+                *expressions,
+                [packages_expression(&strings(&["//pkg:a.py"]))]
+            );
         }
     }
 
@@ -379,7 +413,7 @@ mod tests {
         assert_eq!(got.scope, Scope::ResolvedOwners(strings(&["//pkg:lib"])));
         assert_eq!(
             *query.expressions.borrow(),
-            strings(&["kind('rule', set(\"//pkg:all\"))"])
+            [packages_expression(&strings(&["//pkg:a.py"]))]
         );
     }
 

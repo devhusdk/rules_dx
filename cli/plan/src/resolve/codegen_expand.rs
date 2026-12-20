@@ -18,6 +18,7 @@ pub fn expand_codegen_roots(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::resolve::rule_graph::packages_expression;
     use crate::resolve::{FakeQuery, QueryFailure};
     use dx_testing::cli::{graph_rule_of_kind, graph_stdout};
     use std::path::PathBuf;
@@ -60,8 +61,10 @@ mod tests {
         assert_eq!(calls.len(), 1);
         assert_eq!(calls[0].1, workspace, "expansion runs in the workspace");
         assert_eq!(
-            calls[0].0.last().expect("expression"),
-            "kind('rule', set(\"//core/codegen:all\"))"
+            calls[0].0.last(),
+            Some(&packages_expression(&[
+                "//core/codegen:result_proto".to_owned()
+            ]))
         );
         assert_no_rdeps(&calls);
     }
@@ -248,7 +251,7 @@ mod tests {
         assert_eq!(
             err,
             ResolveError::QueryFailed {
-                label: "kind('rule', set(\"//core/codegen:all\"))".to_owned(),
+                label: packages_expression(&["//core/codegen:result_proto".to_owned()]),
                 failure: QueryFailure::exit_for_test(2, "  query failed: blah\nmore"),
             }
         );

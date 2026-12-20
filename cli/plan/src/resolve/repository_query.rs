@@ -250,7 +250,9 @@ mod tests {
         dx_test_scratch::write(root, "MODULE.bazel", "module(name = \"w\")\n").unwrap();
         let mut argv = dx_process::settingless_argv(dx_process::SettinglessVerb::Query, &[]);
         argv.extend(super::super::rule_graph::QUERY_FLAGS.map(str::to_owned));
-        argv.push("kind('rule', set(\"//pkg:all\"))".to_owned());
+        argv.push(super::super::rule_graph::packages_expression(&strings(&[
+            "//pkg:a.py",
+        ])));
         let fake = FakeQuery::new(vec![
             FakeQuery::ok("one\n"),
             FakeQuery::ok("two\n"),

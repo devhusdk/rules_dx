@@ -8,6 +8,7 @@ use dx_digest::blake3 as digest;
 use dx_exec_core::common::PhaseEffects;
 use dx_exec_core::common::PhaseKind;
 use dx_exec_core::common::PhaseRun;
+use dx_plan::resolve::rule_graph::QUERY_FLAGS;
 use dx_testing::cli;
 use quality_result::proto;
 use quality_result::proto::FileSnapshot;
@@ -255,7 +256,10 @@ fn file_scope_resolves_to_owners_before_planning() {
     let calls = harness.query.calls.borrow();
     let graphs = calls
         .iter()
-        .filter(|argv| argv.last().map(String::as_str) == Some("kind('rule', set(\"//pkg:all\"))"))
+        .filter(|argv| {
+            argv.windows(QUERY_FLAGS.len())
+                .any(|flags| flags.iter().eq(QUERY_FLAGS.iter()))
+        })
         .count();
     assert_eq!(graphs, 1, "one rule graph query: {calls:?}");
 }

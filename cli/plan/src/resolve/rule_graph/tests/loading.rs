@@ -1,6 +1,6 @@
 use super::Answer;
 use crate::resolve::rule_graph::RuleGraph;
-use crate::resolve::{QueryResult, QueryRunner, ResolveError};
+use crate::resolve::{BazelPackages, QueryResult, QueryRunner, ResolveError};
 use alloc::sync::Arc;
 use core::cell::RefCell;
 use dx_testing::cli::{graph_rule as rule, strings};
@@ -26,11 +26,26 @@ fn query_loads_only_the_named_packages_and_keeps_implicit_and_tool_deps() {
         assert!(!argv.contains(&flag.to_owned()), "{flag}: {argv:?}");
     }
     assert!(argv.contains(&"--output_base=/o".to_owned()));
-    assert_eq!(
-        argv.last().map(String::as_str),
-        Some("kind('rule', set(\"//a:all\" \"//b:all\"))")
-    );
     assert!(!argv.iter().any(|arg| arg.contains("rdeps")), "{argv:?}");
+    let packages = BazelPackages::new(&[
+        rule("//a:all", &[], &[]),
+        rule("//a:lib", &[], &[]),
+        rule("//a/sub:z", &[], &[]),
+        rule("//b:x", &[], &[]),
+        rule("//c:y", &[], &[]),
+    ]);
+    let graph = RuleGraph::load_packages(
+        Path::new("/w"),
+        &packages,
+        &[],
+        &strings(&["//b:x.rs", "//a:lib", "//a:sub/y.rs", "//b"]),
+    )
+    .expect("graph");
+    assert_eq!(packages.expressions().len(), 1);
+    assert_eq!(
+        graph.inputs.keys().collect::<Vec<_>>(),
+        ["//a:all", "//a:lib", "//b:x"]
+    );
 }
 
 #[test]

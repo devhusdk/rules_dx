@@ -2,8 +2,9 @@ use super::test_reports_shared_tests::{
     MINIMAL_LCOV, MINIMAL_TEST_XML, junit_file, missing_uri, suite_names,
 };
 use super::test_support::{
-    Harness, TestResultArgs, event, events_of_kind, json_events, test_flaky_summary_line,
-    test_result_full_line, test_result_identity_line, test_result_line, write_bep_artifact,
+    Harness, TestResultArgs, event, events_of_kind, json_events, next_steps,
+    test_flaky_summary_line, test_result_full_line, test_result_identity_line, test_result_line,
+    write_bep_artifact,
 };
 use std::fs;
 
@@ -159,11 +160,14 @@ fn label_pattern_without_tests_reports_no_tests() {
         errors_with_code(&events, "bazel_failed").is_empty(),
         "{out}"
     );
-    let found = errors_with_code(&events, "no_tests");
-    assert_eq!(found.len(), 1, "{out}");
-    assert_eq!(found[0]["status"], serde_json::json!(4i32), "{out}");
-    assert!(
-        err.contains("next: check the target or path scope and run the command again."),
+    let statuses: Vec<&serde_json::Value> = errors_with_code(&events, "no_tests")
+        .into_iter()
+        .map(|error| &error["status"])
+        .collect();
+    assert_eq!(statuses, [&serde_json::json!(4i32)], "{out}");
+    assert_eq!(
+        next_steps(&err),
+        ["check the target or path scope and run the command again."],
         "{err}"
     );
     assert_eq!(

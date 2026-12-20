@@ -289,7 +289,7 @@ mod tests {
         for name in ["fuzz", "bench", "advisory", "launcher"] {
             assert!(local(&harness, name).join("data").exists(), "{name} lost");
         }
-        assert!(out.contains("next: dx sync"), "{out}");
+        assert_eq!(next_steps(&out), ["dx sync"], "{out}");
         assert!(out.contains("removed .dx/local/bin ("), "{out}");
         assert!(harness.build_argv.borrow().is_empty(), "no Bazel launch");
     }

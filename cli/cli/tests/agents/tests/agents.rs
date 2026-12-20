@@ -209,6 +209,21 @@ mod tests {
         ));
     }
 
+    const GUARD_REFUSAL: &str =
+        "dx: use `dx worktree add <branch>` instead of `git worktree add`\n";
+
+    fn rewritten_command(stdout: &str) -> String {
+        let output: Value = serde_json::from_str(stdout).expect("hook output json");
+        assert_eq!(
+            output["hookSpecificOutput"]["hookEventName"], "PreToolUse",
+            "{stdout}"
+        );
+        output["hookSpecificOutput"]["updatedInput"]["command"]
+            .as_str()
+            .unwrap_or_else(|| panic!("no rewritten command: {stdout}"))
+            .to_owned()
+    }
+
     fn assert_guard_hook(root: &Path, env: &Env, guard: &str) {
         let blocked = run_hook(
             guard,
@@ -217,13 +232,13 @@ mod tests {
             "{\"tool_input\":{\"command\":\"git worktree add ../x\"}}",
         );
         assert_eq!(blocked.code, 2, "{}{}", blocked.stdout, blocked.stderr);
-        assert!(
-            blocked.stderr.contains("dx worktree add"),
-            "{}",
-            blocked.stderr
+        assert_eq!(
+            (blocked.stdout.as_str(), blocked.stderr.as_str()),
+            ("", GUARD_REFUSAL)
         );
         let allowed = run_hook(guard, root, env, "{\"tool_input\":{\"command\":\"ls\"}}");
         assert_eq!(allowed.code, 0, "{}{}", allowed.stdout, allowed.stderr);
+        assert_eq!((allowed.stdout.as_str(), allowed.stderr.as_str()), ("", ""));
         let named = run_hook(
             guard,
             root,
@@ -231,12 +246,9 @@ mod tests {
             "{\"agent_id\":\"a1\",\"tool_input\":{\"command\":\"dx worktree release\"}}",
         );
         assert_eq!(named.code, 0, "{}{}", named.stdout, named.stderr);
-        assert!(
-            named
-                .stdout
-                .contains("export DX_WORKTREE_HOLDER='a1'\\ndx worktree release"),
-            "{}",
-            named.stdout
+        assert_eq!(
+            rewritten_command(&named.stdout),
+            "export DX_WORKTREE_HOLDER='a1'\ndx worktree release"
         );
 
         let test = run_hook(
@@ -246,11 +258,9 @@ mod tests {
             "{\"agent_id\":\"a1\",\"tool_input\":{\"command\":\"dx test //x\"}}",
         );
         assert_eq!(test.code, 0, "{}{}", test.stdout, test.stderr);
-        assert!(
-            test.stdout
-                .contains("export DX_WORKTREE_HOLDER='a1'\\ndx test //x"),
-            "{}",
-            test.stdout
+        assert_eq!(
+            rewritten_command(&test.stdout),
+            "export DX_WORKTREE_HOLDER='a1'\ndx test //x"
         );
     }
 
@@ -294,56 +304,63 @@ mod tests {
         slot
     }
 
+    fn slot_rows(list: &str) -> Vec<Vec<&str>> {
+        list.lines()
+            .filter(|line| line.contains('\t'))
+            .map(|line| line.split('\t').collect())
+            .collect()
+    }
+
     fn assert_unknown_hook_keeps_leases(
         launcher: &str,
         root: &Path,
         env: &Env,
-        remove: &str,
         remove_input: &str,
     ) {
-        assert!(remove.contains("hook remove"), "{remove}");
         let before = run_with(launcher, &["worktree", "list"], root, env, "");
         assert_eq!(before.code, 0, "{}{}", before.stdout, before.stderr);
-        let bogus = run_hook(
-            &remove.replace("hook remove", "hook bogus"),
-            root,
-            env,
-            remove_input,
-        );
+        let bogus = run_hook("dx worktree hook bogus", root, env, remove_input);
         assert_eq!(bogus.code, 2, "{}{}", bogus.stdout, bogus.stderr);
-        assert!(
-            bogus
-                .stderr
-                .contains("want one of: create, remove, stop, guard, bazel"),
+        assert_eq!(
+            bogus.stderr.lines().next(),
+            Some(
+                "dx: unknown dx worktree hook \"bogus\": want one of: create, remove, stop, guard, bazel"
+            ),
             "{}",
             bogus.stderr
         );
         let after = run_with(launcher, &["worktree", "list"], root, env, "");
-        let slots = |text: &str| {
-            text.lines()
-                .filter(|line| line.contains('\t'))
-                .collect::<Vec<_>>()
-                .join("\n")
-        };
         assert_eq!(
-            slots(&before.stdout),
-            slots(&after.stdout),
+            slot_rows(&before.stdout),
+            slot_rows(&after.stdout),
             "an unknown hook changed a lease"
         );
-        assert!(
-            slots(&after.stdout).contains("worktree-sub-one"),
+        let branches: Vec<&str> = slot_rows(&after.stdout).iter().map(|row| row[1]).collect();
+        assert_eq!(
+            branches,
+            ["issue-1", "worktree-sub-one"],
             "{}",
             after.stdout
         );
     }
 
     fn assert_status_and_bazel_hook(launcher: &str, root: &Path, env: &Env) {
-        let status = run_with(launcher, &["status"], root, env, "");
-        assert!(
-            status.stdout.contains("init: ok"),
-            "{}{}",
-            status.stdout,
-            status.stderr
+        let status = run_with(launcher, &["status", "--output=json"], root, env, "");
+        assert_eq!(status.code, 0, "{}{}", status.stdout, status.stderr);
+        let events = dx_testing::cli::json_events(&status.stdout);
+        let init: Vec<(&Value, &Value)> = dx_testing::cli::events_of_kind(&events, "status")
+            .into_iter()
+            .filter(|event| event["name"] == "init")
+            .map(|event| (&event["severity"], &event["detail"]))
+            .collect();
+        assert_eq!(
+            init,
+            [(
+                &Value::from("info"),
+                &Value::from("every file dx init writes is current")
+            )],
+            "{}",
+            status.stdout
         );
 
         let bazel_hook = run_with(
@@ -358,10 +375,9 @@ mod tests {
             "{}{}",
             bazel_hook.stdout, bazel_hook.stderr
         );
-        assert!(
-            !bazel_hook.stderr.contains("refused"),
-            "{}",
-            bazel_hook.stderr
+        assert_eq!(
+            (bazel_hook.stdout.as_str(), bazel_hook.stderr.as_str()),
+            ("", "")
         );
     }
 
@@ -382,7 +398,16 @@ mod tests {
         );
 
         let commands = hook_commands(&read(&root.join(".claude/settings.json")));
-        assert_eq!(commands.len(), 4);
+        assert_eq!(
+            commands,
+            [
+                ("PreToolUse", "dx worktree hook guard"),
+                ("SubagentStop", "dx worktree hook stop"),
+                ("WorktreeCreate", "dx worktree hook create"),
+                ("WorktreeRemove", "dx worktree hook remove"),
+            ]
+            .map(|(event, command)| (event.to_owned(), command.to_owned()))
+        );
 
         let guard = hook(&commands, "PreToolUse");
         assert_guard_hook(&root, &env, &guard);
@@ -415,7 +440,7 @@ mod tests {
             "{{\"worktree_path\":{:?}}}",
             sub_path.to_str().expect("utf8")
         );
-        assert_unknown_hook_keeps_leases(launcher, &root, &env, &remove, &remove_input);
+        assert_unknown_hook_keeps_leases(launcher, &root, &env, &remove_input);
 
         let removed = run_hook(&remove, &root, &env, &remove_input);
         assert_eq!(removed.code, 0, "{}{}", removed.stdout, removed.stderr);
@@ -480,22 +505,35 @@ mod tests {
         assert_eq!(allowed.stdout, "");
         let empty = run(&["worktree", "hook", "guard"], "");
         assert_eq!(empty.code, 0, "{}{}", empty.stdout, empty.stderr);
-        assert!(
-            empty.stderr.contains("command not checked"),
-            "{}",
-            empty.stderr
+        assert_eq!(
+            (empty.stdout.as_str(), empty.stderr.as_str()),
+            (
+                "",
+                "dx worktree: hook guard: hook input: EOF while parsing a value at line 1 column 0; pass the agent's hook JSON on stdin; command not checked\n"
+            )
         );
         let blocked = run(
             &["worktree", "hook", "guard"],
             "{\"tool_input\":{\"command\":\"git worktree add ../x\"}}",
         );
         assert_eq!(blocked.code, 2, "{}{}", blocked.stdout, blocked.stderr);
+        assert_eq!(
+            (blocked.stdout.as_str(), blocked.stderr.as_str()),
+            ("", GUARD_REFUSAL)
+        );
 
         let bad_create = run(&["worktree", "hook", "create"], "");
         assert_eq!(
             bad_create.code, 1,
             "{}{}",
             bad_create.stdout, bad_create.stderr
+        );
+        assert_eq!(
+            (bad_create.stdout.as_str(), bad_create.stderr.as_str()),
+            (
+                "",
+                "dx worktree: hook input: EOF while parsing a value at line 1 column 0; pass the agent's hook JSON on stdin\n"
+            )
         );
 
         let created = run(
@@ -520,6 +558,12 @@ mod tests {
 
         let version = run(&["status"], "");
         assert_eq!(version.code, 2, "{}{}", version.stdout, version.stderr);
+        assert_eq!(
+            version.stderr.lines().next(),
+            Some("dx: unknown --output \"yaml\": want text|json"),
+            "{}",
+            version.stderr
+        );
     }
 
     #[test]
@@ -541,9 +585,9 @@ mod tests {
         assert_eq!(created.stdout.lines().count(), 1, "{}", created.stdout);
         let path = PathBuf::from(created.stdout.trim());
         assert!(path.join(".git").exists(), "{path:?}");
-        assert!(
-            path.starts_with(env.home.join(".cache/dx/worktrees/app")),
-            "{path:?}"
+        assert_eq!(
+            path.parent(),
+            Some(env.home.join(".cache/dx/worktrees/app").as_path())
         );
 
         let removed = run(

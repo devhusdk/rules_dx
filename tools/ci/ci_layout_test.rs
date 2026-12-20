@@ -548,8 +548,29 @@ mod tests {
         ] {
             let document = ci_workflow::document(path).expect("workflow parses");
             let config = text_at(&document, "/env/BAZEL_CONFIG");
-            assert!(
-                config.contains("(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && '--config=ci --config=ci-pr' || '--config=ci')"),
+            let evaluated = |key: &str, event: &str, head: &str| {
+                let context = [
+                    ("secrets.BUILDBUDDY_API_KEY", key),
+                    ("inputs.remote_cache", ""),
+                    ("github.event_name", event),
+                    ("github.event.pull_request.head.repo.full_name", head),
+                    ("github.repository", "owner/repo"),
+                ];
+                string_of(&evaluate(config, &context))
+            };
+            let runs = [
+                ("push", ""),
+                ("pull_request", "owner/repo"),
+                ("pull_request", "fork/repo"),
+            ];
+            assert_eq!(
+                runs.map(|(event, head)| evaluated("key", event, head)),
+                ["--config=ci", "--config=ci", "--config=ci --config=ci-pr"],
+                "{path}: {config}"
+            );
+            assert_eq!(
+                runs.map(|(event, head)| evaluated("", event, head)),
+                ["", "", ""],
                 "{path}: {config}"
             );
         }

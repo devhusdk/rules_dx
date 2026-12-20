@@ -255,23 +255,23 @@ pub fn source_tree(invocation: &Invocation, workspace: &Path) -> SourceTree {
 }
 
 fn lists_once(invocation: &Invocation) -> bool {
-    !invocation.applies()
-        && matches!(
-            invocation.command,
-            Command::Build
-                | Command::Check
-                | Command::Coverage
-                | Command::Fetch
-                | Command::Format
-                | Command::Generate
-                | Command::Lint
-                | Command::Test
-                | Command::Typecheck
-        )
+    matches!(
+        invocation.command,
+        Command::Build
+            | Command::Check
+            | Command::Coverage
+            | Command::Fetch
+            | Command::Format
+            | Command::Generate
+            | Command::Lint
+            | Command::Test
+            | Command::Typecheck
+    )
 }
 
 fn dispatch_command(invocation: &Invocation, mut env: Env<'_>) -> i32 {
-    let _files = lists_once(invocation).then(dx_adopt::FileSnapshot::begin);
+    let _files =
+        (lists_once(invocation) && !invocation.applies()).then(dx_adopt::FileSnapshot::begin);
     let code = dispatch_inner(
         invocation,
         Env {
@@ -479,10 +479,8 @@ mod tests {
     ];
 
     #[test]
-    fn a_generate_check_reads_the_build_files_once_and_an_apply_sees_each_write() {
-        for (words, sees_the_new_file) in
-            [(&["generate"][..], false), (&["generate", "--apply"], true)]
-        {
+    fn a_generate_reads_the_build_files_once_whether_or_not_it_applies() {
+        for words in [&["generate"][..], &["generate", "--apply"]] {
             let root = dx_test_scratch::tempdir("dx-generate-tree-");
             dx_test_scratch::write(root.path(), "MODULE.bazel", "module(name = \"app\")\n")
                 .unwrap();
@@ -495,8 +493,39 @@ mod tests {
                 "avro_cc_library(\n    name = \"user_cc\",\n)\n",
             )
             .unwrap();
-            assert_eq!(edits() > 0, sees_the_new_file, "{words:?}");
+            assert_eq!(edits(), 0, "{words:?}");
+            tree.forget();
+            assert!(edits() > 0, "{words:?}");
         }
+    }
+
+    #[test]
+    fn a_lint_apply_leaves_the_settled_tree_reading_what_it_wrote() {
+        let mut harness = Harness::new("lint-apply-settled-tree");
+        harness.write_source("MODULE.bazel", "module(name = \"app\")\n");
+        harness.write_source(
+            "svc/BUILD.bazel",
+            "_vro_cc_library(\n    name = \"user_cc\",\n)\n",
+        );
+        let fix = harness.replacement_in("svc/BUILD.bazel", b"a");
+        let result = harness.paths_result(&["svc/BUILD.bazel"], vec![fix]);
+        drop(harness.results.insert("//test:corpus".to_owned(), result));
+        harness.tree = source_tree(&invocation(&["lint", "--apply"]), &harness.workspace);
+        let edits = |ran: &Harness| {
+            dx_adopt::plan_avro_cpp(&ran.tree)
+                .expect("plan")
+                .edits
+                .len()
+        };
+        assert_eq!(edits(&harness), 0);
+        let (_, out, err) = harness.run(&["lint", "--apply", "--output=text"]);
+        assert!(
+            fs::read_to_string(harness.workspace.join("svc/BUILD.bazel"))
+                .expect("build file")
+                .starts_with("avro_cc_library("),
+            "{out}{err}"
+        );
+        assert!(edits(&harness) > 0, "{out}{err}");
     }
 
     #[test]

@@ -249,6 +249,9 @@ fn run_generate_request(
         Ok(generated) => generated,
         Err(exit) => return exit,
     };
+    if apply && !projected.is_clean() {
+        wiring.wrote();
+    }
     if unchanged {
         projected.notices = notices;
         for note in after {
@@ -311,7 +314,7 @@ fn run_generate_request(
     code
 }
 
-fn clean_body(wiring: &Wiring, locks: Range<usize>, notices: &[NoticeEvent]) -> Vec<u8> {
+fn clean_body(wiring: &Wiring<'_>, locks: Range<usize>, notices: &[NoticeEvent]) -> Vec<u8> {
     let messages = |events: &[NoticeEvent]| -> Vec<String> {
         events.iter().map(|notice| notice.message.clone()).collect()
     };
@@ -329,7 +332,7 @@ fn recorded_run(body: &[u8]) -> Option<Recorded> {
     serde_json::from_slice(body.strip_prefix(CLEAN)?).ok()
 }
 
-fn replay_notes(err: &mut dyn Write, notes: Vec<String>) -> Wiring {
+fn replay_notes(err: &mut dyn Write, notes: Vec<String>) -> Wiring<'static> {
     let mut wiring = Wiring::default();
     for note in notes {
         wiring.info(err, note);
@@ -514,7 +517,7 @@ fn read_generated(
 fn emit_generate_events(
     request: &GenerateRequest,
     env: &mut Env<'_>,
-    wiring: &Wiring,
+    wiring: &Wiring<'_>,
     projected: &ProjectedManifest,
     gazelle: GazelleStatus,
     bazel_code: i32,

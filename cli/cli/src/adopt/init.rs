@@ -41,6 +41,19 @@ struct Target {
 }
 
 impl Target {
+    // Why: an existing MODULE.bazel keeps its own name; self.module only names a new one.
+    fn shown_module(&self) -> String {
+        self.declared_module()
+            .unwrap_or_else(|| self.module.clone())
+    }
+
+    fn declared_module(&self) -> Option<String> {
+        let text = fs::read_to_string(self.root.join("MODULE.bazel")).ok()?;
+        let file = ModuleFile::parse(&text).ok()?;
+        file.calls_named("module")
+            .find_map(|call| call.str("name").map(str::to_owned))
+    }
+
     fn apply_command(&self) -> String {
         let mut command = "dx init".to_owned();
         if !self.dir.is_empty() {
@@ -234,7 +247,11 @@ fn collect_init_notes(
                 err,
                 format_args!(
                     "{}",
-                    dx_adopt::render_plan_text(&target.module, &target.apply_command(), &plan)
+                    dx_adopt::render_plan_text(
+                        &target.shown_module(),
+                        Some(&target.apply_command()),
+                        &plan
+                    )
                 ),
             );
             return Err(operational(
@@ -422,9 +439,9 @@ fn emit_check_plan(
     target: &Target,
     plan: Option<&dx_adopt::Preflight>,
     json: bool,
+    current: bool,
     out: &mut dyn Write,
 ) -> Result<(), i32> {
-    let module = target.module.as_str();
     if let (Some(plan), true) = (plan, json) {
         for file_value in &plan.findings {
             let event = init_plan_event(&PlanFindingEvent {
@@ -447,13 +464,14 @@ fn emit_check_plan(
         }
     } else if let Some(plan) = plan
         && !summaries_suppressed(invocation)
-        && let Err(exit) = check_stdout_write(write!(
+        && !(current && plan.findings.is_empty() && plan.notes.is_empty())
+    {
+        let apply = (!current).then(|| target.apply_command());
+        check_stdout_write(write!(
             out,
             "{}",
-            dx_adopt::render_plan_text(module, &target.apply_command(), plan)
-        ))
-    {
-        return Err(exit);
+            dx_adopt::render_plan_text(&target.shown_module(), apply.as_deref(), plan)
+        ))?;
     }
     Ok(())
 }
@@ -503,7 +521,6 @@ fn check_init(
     err: &mut dyn Write,
 ) -> i32 {
     let workspace = target.root.as_path();
-    let module = target.module.as_str();
     let files = match target.plan() {
         Ok(files) => files,
         Err(error) => return invalid_module_code(invocation, out, err, &error),
@@ -537,19 +554,20 @@ fn check_init(
     {
         return exit;
     }
-    if let Err(exit) = emit_check_plan(invocation, target, plan.as_ref(), json, out) {
-        return exit;
-    }
     let conflicts: Vec<String> = plan
         .iter()
         .flat_map(|preflight| preflight.hard().map(|file| file.subject.clone()))
         .collect();
-    if missing.is_empty()
+    let settled = missing.is_empty()
         && stale.is_empty()
         && other.is_empty()
         && invalid_pin.is_none()
-        && conflicts.is_empty()
-    {
+        && conflicts.is_empty();
+    let current = settled && absent.is_empty();
+    if let Err(exit) = emit_check_plan(invocation, target, plan.as_ref(), json, current, out) {
+        return exit;
+    }
+    if settled {
         let apply = target.apply_command();
         if json {
             if !absent.is_empty() {
@@ -564,7 +582,8 @@ fn check_init(
         } else if !absent.is_empty() {
             write_stderr(err, format_args!("{}\n", absent_message(&absent, &apply)));
         } else if !summaries_suppressed(invocation)
-            && let Err(exit) = check_stdout_write(writeln!(out, "init current: {module}"))
+            && let Err(exit) =
+                check_stdout_write(writeln!(out, "init current: {}", target.shown_module()))
         {
             return exit;
         }
@@ -633,24 +652,6 @@ mod tests {
             .into_iter()
             .filter(|note| !note.ends_with(" (absent-only, left untouched)"))
             .collect()
-    }
-
-    fn plan_sections(out: &str) -> Vec<(&str, Vec<&str>)> {
-        let mut sections: Vec<(&str, Vec<&str>)> = Vec::new();
-        for line in out.lines() {
-            if let Some(title) = line
-                .strip_suffix(':')
-                .filter(|title| !title.starts_with(' '))
-            {
-                sections.push((title, Vec::new()));
-            } else if let (Some(item), Some(section)) =
-                (line.strip_prefix("  "), sections.last_mut())
-                && !item.starts_with(' ')
-            {
-                section.1.push(item);
-            }
-        }
-        sections
     }
 
     fn ids(ids: &[&str]) -> BTreeSet<String> {
@@ -1170,30 +1171,61 @@ mod tests {
     }
 
     #[test]
-    fn init_check_prints_the_plan() {
-        let scratch = dx_test_scratch::tempdir("dx-adopt-init-plan-");
-        let root = scratch.path().to_path_buf();
-        let (code, _out, _err) = run(&invocation(&["init", "--apply"]), &root);
-        assert_eq!(code, 0i32);
-        let module = format!(
-            "bazel_dep(name = \"rules_dx\", version = \"{}\")\nbazel_dep(name = \"rules_rust\", version = \"0.60.0\")\n",
+    fn init_check_on_a_current_tree_prints_findings_and_its_module() {
+        let dep = format!(
+            "bazel_dep(name = \"rules_dx\", version = \"{}\")\n",
             dx_adopt::DX_VERSION
         );
-        fs::write(root.join("MODULE.bazel"), &module).expect("module");
-        let (code_14, out, err) = run(&invocation(&["init"]), &root);
-        assert_eq!(code_14, 0i32, "{out}{err}");
-        let sections = plan_sections(&out);
-        let titles: Vec<&str> = sections.iter().map(|section| section.0).collect();
-        assert_eq!(
-            titles,
-            [
-                "override conflicts",
-                "toolchain conflicts",
-                "bazelrc conflicts"
-            ],
-            "{out}"
-        );
-        assert_eq!(sections[0].1, ["none"], "{out}");
+        let cases = [
+            ("no findings", format!("module(name = \"mine\")\n{dep}")),
+            (
+                "an advisory override",
+                format!(
+                    "module(name = \"mine\")\n{dep}single_version_override(module_name = \"rules_cc\", version = \"0.1.0\")\n"
+                ),
+            ),
+            ("no module name", dep),
+        ];
+        let actual: Vec<(&str, i32, String)> = cases
+            .iter()
+            .map(|(name, module)| {
+                let scratch = dx_test_scratch::tempdir("dx-adopt-init-plan-");
+                let root = scratch.path();
+                assert_eq!(run(&invocation(&["init", "--apply"]), root).0, 0i32);
+                fs::write(root.join("MODULE.bazel"), module).expect("module");
+                let (code, out, _err) = run(&invocation(&["init"]), root);
+                (*name, code, out)
+            })
+            .collect();
+        let rules_cc = dx_adopt::preflight::RULES_DX_DEPS
+            .iter()
+            .find_map(|&(name, version)| (name == "rules_cc").then_some(version))
+            .expect("rules_dx depends on rules_cc");
+        let expected = vec![
+            ("no findings", 0i32, "init current: mine\n".to_owned()),
+            (
+                "an advisory override",
+                0i32,
+                [
+                    "init plan: mine",
+                    "override conflicts:",
+                    format!("  rules_cc single_version_override 0.1.0 -> rules_dx floor {rules_cc} (advisory, MODULE.bazel:3)").as_str(),
+                    "    your override wins in the root module; check it satisfies rules_dx",
+                    "toolchain conflicts:",
+                    "  none",
+                    "bazelrc conflicts:",
+                    "  none",
+                    "init current: mine\n",
+                ]
+                .join("\n"),
+            ),
+            (
+                "no module name",
+                0i32,
+                format!("init current: {}\n", dx_adopt::DEFAULT_INIT_MODULE),
+            ),
+        ];
+        assert_eq!(actual, expected);
     }
 
     fn adopted_root(name: &str, extra: &str) -> dx_test_scratch::TempDir {

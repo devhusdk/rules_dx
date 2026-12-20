@@ -394,7 +394,7 @@ fn assess_target(ctx: &TargetCtx<'_>, target: &AuditTarget<'_>, acc: &mut Securi
     for item in &unassessed {
         if acc.incomplete.is_none() {
             acc.incomplete = Some(format!(
-                "acc.incomplete assessment: {} in {label} ({})",
+                "incomplete assessment: {} in {label} ({})",
                 item.package, item.reason
             ));
         }

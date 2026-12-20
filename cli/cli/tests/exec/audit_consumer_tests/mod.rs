@@ -98,21 +98,47 @@ fn findings(out: &str) -> Vec<(String, String)> {
         .collect()
 }
 
+fn vuln_packages(out: &str) -> Vec<serde_json::Value> {
+    diagnostics(out)
+        .into_iter()
+        .map(|diagnostic| diagnostic["package"].clone())
+        .collect()
+}
+
+fn error_event(out: &str) -> (String, String) {
+    let errors: Vec<serde_json::Value> = json_events(out)
+        .into_iter()
+        .filter(|event| event["event"] == "error")
+        .collect();
+    assert_eq!(errors.len(), 1, "{out}");
+    (text(&errors[0]["code"]), text(&errors[0]["message"]))
+}
+
+fn sarif_results(sarif: &str) -> Vec<(String, String)> {
+    let report: serde_json::Value = serde_json::from_str(sarif).expect("SARIF");
+    report["runs"]
+        .as_array()
+        .expect("SARIF runs")
+        .iter()
+        .flat_map(|run| run["results"].as_array().cloned().unwrap_or_default())
+        .map(|result| {
+            (
+                text(&result["ruleId"]),
+                text(&result["locations"][0]["physicalLocation"]["artifactLocation"]["uri"]),
+            )
+        })
+        .collect()
+}
+
 fn assert_unassessed(out: &str, set: &str, family: &str, offline: bool) {
-    let events = json_events(out);
     let code = if offline {
         "offline_required"
     } else {
         "advisory_refresh_failed"
     };
-    assert_eq!(event_codes(&events), [code], "{out}");
-    let messages: Vec<String> = events
-        .iter()
-        .filter(|event| event["event"] == "error")
-        .map(|event| text(&event["message"]))
-        .collect();
-    assert_eq!(messages.len(), 1, "{out}");
-    let detail = messages[0]
+    assert_eq!(event_codes(&json_events(out)), [code], "{out}");
+    let (_, message) = error_event(out);
+    let detail = message
         .strip_prefix(&format!("audit security: failed to assess {set}: {code}: "))
         .unwrap_or_else(|| panic!("not an assessment failure of {set}: {out}"));
     assert!(detail.contains(&format!("{family} advisories")), "{out}");

@@ -41,12 +41,6 @@ impl Host {
         Self::new(env::vars_os().collect(), env::current_exe().ok())
     }
 
-    #[inline]
-    #[must_use]
-    pub fn without_executable(self) -> Self {
-        Self { exe: None, ..self }
-    }
-
     fn home(&self) -> Option<PathBuf> {
         dx_host_env::home_path_with(|name| self.var(name))
     }
@@ -120,17 +114,6 @@ pub fn environment(workspace: &Path, startup: &[String], host: &Host) -> Option<
     )
     .ok()?;
     Some(dx_digest::sha256_hex(text.as_bytes()))
-}
-
-#[inline]
-#[must_use]
-pub fn startup_of(argv: &[String]) -> &[String] {
-    let rest = argv.get(1..).unwrap_or_default();
-    let verb = rest
-        .iter()
-        .position(|arg| !arg.starts_with('-'))
-        .unwrap_or(rest.len());
-    rest.get(..verb).unwrap_or_default()
 }
 
 fn relative(value: &OsStr, workspace: &Path) -> String {
@@ -500,34 +483,5 @@ mod tests {
             fixture.key_running(workspace, &[], &other.path().join("dx")),
             base
         );
-    }
-
-    #[test]
-    fn a_host_without_its_executable_keys_alike_for_every_dx_build() {
-        let fixture = Fixture::new();
-        let other = dx_test_scratch::tempdir("dx-plan-stamp-key-");
-        write(other.path(), "dx", "dx 2\n").unwrap();
-        let key = |exe: PathBuf| {
-            let vars = vec![(
-                OsString::from("PATH"),
-                fixture.bin.path().as_os_str().to_owned(),
-            )];
-            let host = Host::new(vars, Some(exe)).without_executable();
-            environment(fixture.workspace.path(), &[], &host).unwrap()
-        };
-        let base = key(fixture.bin.path().join("dx"));
-        assert_eq!(key(other.path().join("dx")), base);
-        write(fixture.bin.path(), "bazel", "bazel 2.0\n").unwrap();
-        assert_ne!(key(other.path().join("dx")), base);
-    }
-
-    #[test]
-    fn startup_options_end_at_the_verb() {
-        let argv: Vec<String> = ["bazel", "--output_base=/o", "--nohome_rc", "query", "--a"]
-            .map(str::to_owned)
-            .to_vec();
-        assert_eq!(startup_of(&argv), &argv[1..3]);
-        let none: &[String] = &[];
-        assert_eq!(startup_of(none), none);
     }
 }

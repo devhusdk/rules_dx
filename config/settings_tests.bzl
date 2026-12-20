@@ -14,6 +14,7 @@ visibility("private")
 _CANONICAL_PREFIX = "@@"
 
 EXPECTED_OBSERVATIONS = """subject //config:settings_under_test
+field prebuilt=True
 field python_version=3.12
 field workspace={prefix}//.dx:policy
 aspect_field aspect_seen=True
@@ -31,6 +32,7 @@ def settings_tests(name):
     )
 
 EXEC_EXPECTED_OBSERVATIONS = """subject //config:exec_settings_under_test
+field exec_prebuilt=False
 field exec_python_version=3.12
 field exec_workspace={prefix}//config:default_workspace_policy
 aspect_field aspect_seen=True

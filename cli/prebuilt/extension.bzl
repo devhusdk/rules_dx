@@ -1,8 +1,8 @@
-"""Creates @dx_prebuilt: every tool from source when rules_dx is root, pinned release assets otherwise."""
+"""Creates @dx_prebuilt: the prebuilt.json tools as pinned downloads, and the other tools from source when rules_dx is root and from the version release otherwise."""
 
 load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive", "http_file")
 load("//core:repo.bzl", "hub_repo")
-load(":hub.bzl", "plan_hub", "plan_root")
+load(":hub.bzl", "plan_hub", "plan_root", "read_prebuilt")
 load(":pins.bzl", "DX_VERSION", "PINS", "URL_TEMPLATE")
 load(":tools.bzl", "JAR_TOOLS", "NATIVE_TOOLS", "PYTHON_BUNDLE_TOOLS")
 
@@ -65,18 +65,14 @@ def _declare_bundles(assets):
                 urls = [asset.url],
             )
 
-_from_source = tag_class(
-    doc = "Builds the listed tools, or every tool when tools is empty, from source instead of the release pins; honoured only in the root module.",
-    attrs = {
-        "tools": attr.string_list(doc = "The tools, as named in cli/prebuilt/tools.bzl; empty means every tool."),
-    },
-)
-
 def _dx_prebuilt_impl(module_ctx):
     plan = plan_root(module_ctx.modules, tools = ["dx", "go"] + NATIVE_TOOLS + JAR_TOOLS + sorted(PYTHON_BUNDLE_TOOLS))
     if plan.error:
         fail(plan.error)
-    hub = plan_hub(plan, DX_VERSION, PINS, URL_TEMPLATE)
+    prebuilt = read_prebuilt(json.decode(module_ctx.read(Label(":prebuilt.json"))))
+    if prebuilt.error:
+        fail(prebuilt.error)
+    hub = plan_hub(plan, DX_VERSION, PINS, URL_TEMPLATE, prebuilt)
     declare_downloads(hub.downloads)
     _declare_jars(hub.jars)
     _declare_bundles(hub.bundles)
@@ -92,6 +88,5 @@ dx_prebuilt = module_extension(
     implementation = _dx_prebuilt_impl,
     tag_classes = {
         "asset": _asset,
-        "from_source": _from_source,
     },
 )

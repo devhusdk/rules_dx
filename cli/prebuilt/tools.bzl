@@ -9,10 +9,11 @@ RELEASE_HOSTS = sorted([PLATFORMS[name]["names"]["release"] for name in HOST_PLA
 
 _PYTHON_BUNDLE_HOSTS = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"]
 
-def _tool(name, source, asset = None, role = "exec", platforms = HOST_PLATFORMS, fallbacks = EMULATED_BY, main_class = "", library = "", jvm_flags = []):
-    """One TOOLS entry; the asset defaults to dx-<name>-{os}-{cpu}."""
+def _tool(name, source, asset = None, role = "exec", platforms = HOST_PLATFORMS, fallbacks = EMULATED_BY, main_class = "", library = "", jvm_flags = [], prebuilt = False):
+    """One TOOLS entry; the asset defaults to dx-<name>-{os}-{cpu}; a prebuilt tool takes its pins from prebuilt.json, every other tool from the version release."""
     return struct(
         jvm_flags = jvm_flags,
+        prebuilt = prebuilt,
         asset = asset or "dx-" + name.replace("_", "-") + "-{os}-{cpu}",
         role = role,
         platforms = platforms,
@@ -27,11 +28,11 @@ _EXEC_NATIVE_PLATFORMS = ["linux_arm64", "linux_x86_64", "macos_arm64", "macos_x
 
 _HASKELL = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_x86_64"]
 
-def _jar(name, source, main_class, jvm_flags = []):
-    return _tool(name, source, asset = "dx-" + name.replace("_", "-") + "-any.jar", platforms = ["any"], fallbacks = {}, main_class = main_class, jvm_flags = jvm_flags)
+def _jar(name, source, main_class, jvm_flags = [], prebuilt = False):
+    return _tool(name, source, asset = "dx-" + name.replace("_", "-") + "-any.jar", platforms = ["any"], fallbacks = {}, main_class = main_class, jvm_flags = jvm_flags, prebuilt = prebuilt)
 
 def _library(name, file, source, ext = ".dll", role = "exec", platforms = ["windows_arm64"]):
-    return _tool(name, source, asset = "dx-" + name.replace("_", "-") + "-{os}-{cpu}" + ext, role = role, platforms = platforms, fallbacks = {}, library = file)
+    return _tool(name, source, asset = "dx-" + name.replace("_", "-") + "-{os}-{cpu}" + ext, role = role, platforms = platforms, fallbacks = {}, library = file, prebuilt = True)
 
 _PYTHON_SOURCE = "@rules_dx//core/quality/tools/python:"
 
@@ -137,39 +138,39 @@ TOOLS = {
     "go": _tool("go", "@rules_dx//go/private/tools/analysis/dx_go:dx_go"),
     "launcher": _tool("launcher", "@rules_dx//cli/launcher:exec_launcher", role = "target", fallbacks = {}),
     "runtime": _tool("runtime", "@rules_dx//cli/runtime:dx_runtime", role = "target", fallbacks = {}),
-    "capnp": _tool("capnp", "@dx_capnproto//src/capnp:capnp_tool"),
-    "flatc": _tool("flatc", "@dx_flatbuffers//:flatc"),
-    "thrift": _tool("thrift", "@dx_thrift//:thrift_compiler"),
+    "capnp": _tool("capnp", "@dx_capnproto//src/capnp:capnp_tool", prebuilt = True),
+    "flatc": _tool("flatc", "@dx_flatbuffers//:flatc", prebuilt = True),
+    "thrift": _tool("thrift", "@dx_thrift//:thrift_compiler", prebuilt = True),
     "ldoc_main": _tool("ldoc_main", "@rules_dx//tools/docs/lua:ldoc_main"),
-    "oapi_codegen": _tool("oapi_codegen", "@com_github_oapi_codegen_oapi_codegen_v2//cmd/oapi-codegen"),
-    "gopackagesdriver": _tool("gopackagesdriver", "@rules_go//go/tools/gopackagesdriver"),
+    "oapi_codegen": _tool("oapi_codegen", "@com_github_oapi_codegen_oapi_codegen_v2//cmd/oapi-codegen", prebuilt = True),
+    "gopackagesdriver": _tool("gopackagesdriver", "@rules_go//go/tools/gopackagesdriver", prebuilt = True),
     "msvc_link": _tool("msvc_link", "@rules_dx//rust/private/tools/msvc_paths:msvc_link", platforms = ["windows_arm64", "windows_x86_64"], fallbacks = {}),
-    "deadnix": _tool("deadnix", "@rules_dx//rust/private/quality/tools:deadnix_source", platforms = _EXEC_NATIVE_PLATFORMS),
-    "progenitor": _tool("progenitor", "@rules_dx//rust/private/quality/tools:progenitor_source", platforms = _EXEC_NATIVE_PLATFORMS),
-    "selene": _tool("selene", "@rules_dx//rust/private/quality/tools:selene_source", platforms = _EXEC_NATIVE_PLATFORMS),
-    "topiary": _tool("topiary", "@rules_dx//rust/private/quality/tools:topiary_source", platforms = _EXEC_NATIVE_PLATFORMS),
+    "deadnix": _tool("deadnix", "@rules_dx//rust/private/quality/tools:deadnix_source", platforms = _EXEC_NATIVE_PLATFORMS, prebuilt = True),
+    "progenitor": _tool("progenitor", "@rules_dx//rust/private/quality/tools:progenitor_source", platforms = _EXEC_NATIVE_PLATFORMS, prebuilt = True),
+    "selene": _tool("selene", "@rules_dx//rust/private/quality/tools:selene_source", platforms = _EXEC_NATIVE_PLATFORMS, prebuilt = True),
+    "topiary": _tool("topiary", "@rules_dx//rust/private/quality/tools:topiary_source", platforms = _EXEC_NATIVE_PLATFORMS, prebuilt = True),
     "avro_union": _jar("avro_union", "@rules_dx//avro/private/tools/avro_union", "dx.avro.tools.AvroUnion"),
     "dokka_extract": _jar("dokka_extract", "@rules_dx//tools/docs/jvm/dokka:dokka_extract", "dx.docs.dokka.DokkaExtract"),
     "javac_check": _jar("javac_check", "@rules_dx//java/private/quality/tools/javac_check", "dx.quality.javac.JavacMain", JVM_CHECK_HEAP_FLAGS + ERROR_PRONE_JVM_FLAGS),
     "javadoc_extract": _jar("javadoc_extract", "@rules_dx//tools/docs/jvm/javadoc:javadoc_extract", "dx.docs.javadoc.JavadocExtract"),
     "jvm_host": _jar("jvm_host", "@rules_dx//java/private/quality/tools/jvm_host", "dx.quality.host.HostMain", JVM_CHECK_HEAP_FLAGS),
     "jmh_generate": _jar("jmh_generate", "@rules_dx//java/private/jmh:jmh_generate", "dx.bench.JmhGenerate"),
-    "maven_resolver": _jar("maven_resolver", "@rules_dx//java/private/tools/lock:resolver", "com.github.bazelbuild.rules_jvm_external.resolver.maven.MavenMain"),
+    "maven_resolver": _jar("maven_resolver", "@rules_dx//java/private/tools/lock:resolver", "com.github.bazelbuild.rules_jvm_external.resolver.maven.MavenMain", prebuilt = True),
     "kotlinc_check": _jar("kotlinc_check", "@rules_dx//java/private/quality/tools/kotlinc_check", "dx.quality.kotlinc.KotlincMain", JVM_CHECK_HEAP_FLAGS),
     "scalac_check": _jar("scalac_check", "@rules_dx//java/private/quality/tools/scalac_check", "dx.quality.scalac.ScalacMain", JVM_CHECK_HEAP_FLAGS),
     "scaladoc_extract": _jar("scaladoc_extract", "@rules_dx//tools/docs/jvm/scaladoc:scaladoc_extract", "dx.docs.scaladoc.Main"),
     "hpc_lcov": _tool("hpc_lcov", "@rules_dx//haskell/private/coverage:hpc_lcov_source", role = "target", platforms = _HASKELL),
-    "weeder": _tool("weeder", "@rules_dx//haskell/private/tools/weeder/bin:source", platforms = _HASKELL),
+    "weeder": _tool("weeder", "@rules_dx//haskell/private/tools/weeder/bin:source", platforms = _HASKELL, prebuilt = True),
     "tree_sitter": _library("tree_sitter", "tree-sitter.dll", "@jvm_tree_sitter//:tree-sitter.dll"),
     "tree_sitter_pkl": _library("tree_sitter_pkl", "tree-sitter-pkl.dll", "@jvm_tree_sitter_pkl//:tree-sitter-pkl.dll"),
     "tree_sitter_dylib": _library("tree_sitter", "libtree-sitter.dylib", "@jvm_tree_sitter//:libtree-sitter.dylib", ext = ".so", platforms = ["macos_x86_64"]),
     "tree_sitter_pkl_dylib": _library("tree_sitter_pkl", "libtree-sitter-pkl.dylib", "@jvm_tree_sitter_pkl//:libtree-sitter-pkl.dylib", ext = ".so", platforms = ["macos_x86_64"]),
     "julia_internal": _library("julia_internal", "libjulia-internal.so", "@rules_dx//julia/private/runtime:libjulia_internal", ext = ".so", role = "target", platforms = ["linux_x86_64"]),
     "pcov": _library("pcov", "pcov.so", "@dx_php_pcov//:pcov.so", ext = ".so", role = "target", platforms = ["linux_arm64", "linux_x86_64", "macos_arm64"]),
-    "hlint": _tool("hlint", "@rules_dx//haskell/private/tools/hlint/bin:source", platforms = ["linux_arm64", "macos_arm64"], fallbacks = {}),
-    "ormolu": _tool("ormolu", "@rules_dx//haskell/private/tools/ormolu/bin:source", platforms = ["linux_arm64"], fallbacks = {}),
-    "nixfmt": _tool("nixfmt", "@rules_dx//core/quality/tools/nixfmt/bin:nixfmt_source", platforms = ["linux_arm64", "macos_arm64"], fallbacks = {}),
-    "kcov": _tool("kcov", "@rules_dx//tools/coverage/kcov:kcov", role = "target", platforms = ["linux_arm64", "linux_x86_64"], fallbacks = {}),
+    "hlint": _tool("hlint", "@rules_dx//haskell/private/tools/hlint/bin:source", platforms = ["linux_arm64", "macos_arm64"], fallbacks = {}, prebuilt = True),
+    "ormolu": _tool("ormolu", "@rules_dx//haskell/private/tools/ormolu/bin:source", platforms = ["linux_arm64"], fallbacks = {}, prebuilt = True),
+    "nixfmt": _tool("nixfmt", "@rules_dx//core/quality/tools/nixfmt/bin:nixfmt_source", platforms = ["linux_arm64", "macos_arm64"], fallbacks = {}, prebuilt = True),
+    "kcov": _tool("kcov", "@rules_dx//tools/coverage/kcov:kcov", role = "target", platforms = ["linux_arm64", "linux_x86_64"], fallbacks = {}, prebuilt = True),
 } | {name: _python(name, tool) for name, tool in PYTHON_BUNDLE_TOOLS.items()}
 
 DEV_SOURCE_FALLBACK = {"kcov": "@rules_dx//tools/coverage/kcov:none"}
@@ -177,6 +178,8 @@ DEV_SOURCE_FALLBACK = {"kcov": "@rules_dx//tools/coverage/kcov:none"}
 NATIVE_TOOLS = sorted([name for name, entry in TOOLS.items() if not entry.main_class and name not in PYTHON_BUNDLE_TOOLS and name not in ["dx", "gazelle", "go"]])
 
 JAR_TOOLS = sorted([tool for tool, entry in TOOLS.items() if entry.main_class])
+
+PREBUILT_TOOLS = sorted([tool for tool, entry in TOOLS.items() if entry.prebuilt])
 
 def deploy_jar(tool):
     """Returns the deploy jar label of a jar tool, as the release jars job builds it."""

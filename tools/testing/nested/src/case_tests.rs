@@ -1,5 +1,4 @@
 use crate::case::{case, files_under, shared_case};
-use crate::compose;
 use crate::consumer::consumer_module;
 use crate::session::{configure, release};
 use crate::testkit::{config, recorder};
@@ -129,9 +128,6 @@ fn consumer_module_appends_extra_after_override() {
     let text = consumer_module(Path::new("/src/rules_dx"), "1.2.3", "\nuse_repo(x)\n");
     assert_eq!(
         text,
-        format!(
-            "module(name = \"consumer\")\n\nbazel_dep(name = \"rules_dx\", version = \"1.2.3\")\nlocal_path_override(\n    module_name = \"rules_dx\",\n    path = \"/src/rules_dx\",\n)\n{}\nuse_repo(x)\n",
-            compose::rules_dx_from_source("rules_dx")
-        )
+        "module(name = \"consumer\")\n\nbazel_dep(name = \"rules_dx\", version = \"1.2.3\")\nlocal_path_override(\n    module_name = \"rules_dx\",\n    path = \"/src/rules_dx\",\n)\n\nuse_repo(x)\n"
     );
 }

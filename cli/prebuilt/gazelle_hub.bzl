@@ -1,7 +1,7 @@
 """Plans the language list and renders the BUILD file of @dx_gazelle."""
 
 load("//core:hub.bzl", "render_config_settings", "render_select")
-load(":hub.bzl", "KNOWN_CPU", "KNOWN_OS")
+load(":hub.bzl", "FROM_SOURCE", "KNOWN_CPU", "KNOWN_OS", "PREBUILT_FLAG")
 
 visibility("private")
 
@@ -51,27 +51,25 @@ def unsupported_message(assets):
         "dx: no prebuilt gazelle for {os} {cpu}. Prebuilt gazelle exists for: " +
         ", ".join(["{} {}".format(a.os, a.cpu) for a in assets]) +
         ". In your root MODULE.bazel, add dx_gazelle.asset(name, url, sha256, os, cpu) for a gazelle you built," +
-        " or dx_gazelle.from_source(), which requires a Go toolchain."
+        " or build every tool from source with --@rules_dx//config:prebuilt=false, which requires a Go toolchain."
     )
 
 def prebuilt_build(assets, labels):
-    """Renders the BUILD file that selects a prebuilt gazelle by os and cpu."""
-    source = [a for a in assets if not a.repo]
-    lines = ['load("@bazel_skylib//rules:native_binary.bzl", "native_binary")']
-    if source:
-        lines.append('load("@gazelle//:def.bzl", "gazelle_binary")')
-    lines += [
+    """Renders the BUILD file that selects a prebuilt gazelle by os and cpu, or gazelle_source in source mode."""
+    lines = [
+        'load("@bazel_skylib//rules:native_binary.bzl", "native_binary")',
+        'load("@gazelle//:def.bzl", "gazelle_binary")',
         'load("@rules_dx//cli/prebuilt:fail.bzl", "dx_unavailable")',
         "",
         "alias(",
         '    name = "gazelle",',
-        "    actual = " + render_select([(":" + a.key, ":gazelle_" + a.key if a.repo else ":gazelle_source") for a in assets], ":unsupported") + ",",
+        "    actual = " + render_select([(FROM_SOURCE, ":gazelle_source")] + [(":" + a.key, ":gazelle_" + a.key if a.repo else ":gazelle_source") for a in assets], ":unsupported") + ",",
         _VISIBILITY + ")",
     ]
     for a in assets:
         lines += [
             "",
-            render_config_settings({a.key: ["@platforms//os:" + a.os, "@platforms//cpu:" + a.cpu]}),
+            render_config_settings({a.key: ["@platforms//os:" + a.os, "@platforms//cpu:" + a.cpu]}, flag_values = {PREBUILT_FLAG: "true"}),
         ]
         if a.repo:
             lines += [
@@ -82,8 +80,7 @@ def prebuilt_build(assets, labels):
                 '    out = "{}/{}",'.format(a.key, a.exe),
                 ")",
             ]
-    if source:
-        lines += ["", _gazelle_binary("gazelle_source", labels, "").rstrip("\n")]
+    lines += ["", _gazelle_binary("gazelle_source", labels, "").rstrip("\n")]
     lines += [
         "",
         "dx_unavailable(",

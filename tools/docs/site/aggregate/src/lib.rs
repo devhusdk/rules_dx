@@ -360,8 +360,13 @@ pub fn render(shards: &[DocIr], source_url: &str) -> Result<Rendered, AggregateE
             writeln!(rendered.summary, "    - [{}]({path})", link_text(&name)).unwrap_or_default();
             match summary {
                 Some(line) => {
-                    writeln!(rendered.api, "- [{}]({path}): {line}", code(&name))
-                        .unwrap_or_default();
+                    writeln!(
+                        rendered.api,
+                        "- [{}]({path}): {}",
+                        code(&name),
+                        rewrite_dx_line(line, "api.md", &known, &titles)
+                    )
+                    .unwrap_or_default();
                 }
                 None => {
                     writeln!(rendered.api, "- [{}]({path})", code(&name)).unwrap_or_default();

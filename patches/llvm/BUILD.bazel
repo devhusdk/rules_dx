@@ -33,6 +33,7 @@ exports_files([
     "mingw_import_libraries_configuration.patch",
     "consumer_path_mapping.patch",
     "prebuilt_runtimes_index_root.patch",
+    "runtime_platform.patch",
 ])
 
 real_source_target(

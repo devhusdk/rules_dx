@@ -64,22 +64,48 @@ platform_transition_filegroup(
 )
 
 platform(
-    name = "linux_arm64",
-    constraint_values = platform_constraints("linux_arm64") + ["@llvm//constraints/libc:gnu.2.39"],
+    name = "linux_aarch64",
+    constraint_values = platform_constraints("linux_arm64") + ["@llvm//constraints/pie:off"],
 )
 
-platform_transition_filegroup(
-    name = "aarch64_builtins_gnu_2_39",
-    srcs = ["@llvm-project//compiler-rt:clang_rt.builtins.static"],
-    target_compatible_with = ["@platforms//os:linux"],
-    target_platform = ":linux_arm64",
+constraint_setting(name = "unread_by_runtimes")
+
+constraint_value(
+    name = "unread_by_runtimes_value",
+    constraint_setting = ":unread_by_runtimes",
 )
+
+[
+    platform(
+        name = name,
+        constraint_values = constraint_values,
+        parents = ["//tools/platforms:linux_arm64"],
+    )
+    for name, constraint_values in {
+        "linux_arm64_gnu_2_39": ["@llvm//constraints/libc:gnu.2.39"],
+        "linux_arm64_unread_by_runtimes": [":unread_by_runtimes_value"],
+    }.items()
+]
+
+[
+    platform_transition_filegroup(
+        name = "aarch64_builtins_" + name,
+        srcs = ["@llvm-project//compiler-rt:clang_rt.builtins.static"],
+        target_compatible_with = ["@platforms//os:linux"],
+        target_platform = platform,
+    )
+    for name, platform in {
+        "gnu_2_39": ":linux_arm64_gnu_2_39",
+        "same_name": ":linux_aarch64",
+        "unread_by_runtimes": ":linux_arm64_unread_by_runtimes",
+    }.items()
+]
 
 runtime_roots(
     name = "same_name_runtimes",
     runtimes = [
         ":aarch64_builtins",
-        ":aarch64_builtins_gnu_2_39",
+        ":aarch64_builtins_same_name",
     ],
     target_compatible_with = ["@platforms//os:linux"],
 )
@@ -96,6 +122,38 @@ runtime_roots_macos_test(
     size = "small",
     target_compatible_with = ["@platforms//os:linux"],
     target_under_test = ":same_name_runtimes",
+)
+
+runtime_roots(
+    name = "other_libc_runtimes",
+    runtimes = [
+        ":aarch64_builtins",
+        ":aarch64_builtins_gnu_2_39",
+    ],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+runtime_roots_test(
+    name = "runtime_platform_other_libc_test",
+    size = "small",
+    target_compatible_with = ["@platforms//os:linux"],
+    target_under_test = ":other_libc_runtimes",
+)
+
+runtime_roots(
+    name = "unread_constraint_runtimes",
+    runtimes = [
+        ":aarch64_builtins",
+        ":aarch64_builtins_unread_by_runtimes",
+    ],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+shared_roots_test(
+    name = "runtime_platform_shared_test",
+    size = "small",
+    target_compatible_with = ["@platforms//os:linux"],
+    target_under_test = ":unread_constraint_runtimes",
 )
 
 [

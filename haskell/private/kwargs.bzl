@@ -10,6 +10,10 @@ PLATFORM_SUPPORT = lang_support("haskell", CELLS, HASKELL_CELLS, "//haskell/priv
 
 HASKELL_COMPATIBLE_WITH = compatible_with(PLATFORM_SUPPORT)
 
+def haskell_compatible_with():
+    """Returns HASKELL_COMPATIBLE_WITH for generated BUILD files, which pass calls and literals, never names."""
+    return HASKELL_COMPATIBLE_WITH
+
 _GHCOPTS_OFF = [
     "-Wno-implicit-prelude",
     "-Wno-missing-safe-haskell-mode",

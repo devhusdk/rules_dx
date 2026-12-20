@@ -247,41 +247,69 @@ fn consumer_dependency_sets_audit_and_reject_edit() {
         Some((0.into(), true.into())),
         "{license}"
     );
-    let uv_edit = read("DX_SETS_EDIT").unwrap();
-    assert!(
-        uv_edit.contains("update needs one package, not a whole set"),
-        "edit asks for a package of the configured uv set: {uv_edit}"
-    );
-    let update = read("DX_SETS_UPDATE_RUBY").unwrap();
-    assert!(
-        update.contains("offline_required"),
-        "configured ruby sets check through the lock step: {update}"
-    );
-    let gems_edit = read("DX_SETS_EDIT_PINNED").unwrap();
-    assert!(
-        gems_edit.contains("update pending: gems:rack 1.0 is not declared in apps/rb/Gemfile"),
-        "edit leaves the configured ruby set undeclared: {gems_edit}"
-    );
-    let cargo_edit = read("DX_SETS_EDIT_CARGO").unwrap();
-    assert!(
-        cargo_edit
-            .contains("update pending: crates:serde 2.0.0 is not declared in apps/rs/Cargo.toml"),
-        "edit plans an undeclared cargo package without writing: {cargo_edit}"
-    );
-    assert!(
-        cargo_edit.contains("cannot resolve cargo hub \"crates\""),
-        "update refuses a cargo hub missing from use_repo: {cargo_edit}"
-    );
-    let composer_edit = read("DX_SETS_EDIT_COMPOSER").unwrap();
-    assert!(
-        composer_edit.contains("acme/other"),
-        "update refuses an undeclared composer package: {composer_edit}"
-    );
-    let opam_edit = read("DX_SETS_EDIT_OPAM").unwrap();
-    assert!(
-        opam_edit.contains("lwt"),
-        "update refuses an undeclared opam package: {opam_edit}"
-    );
+    for (key, code, message, exit) in [
+        (
+            "DX_SETS_EDIT",
+            "invalid_arguments",
+            "update needs one package, not a whole set: \"pypi-frontend\" selects the set; use `pypi-frontend:<package> <version>`",
+            2i32,
+        ),
+        (
+            "DX_SETS_UPDATE_RUBY",
+            "offline_required",
+            "failed to check gems: offline_required: cannot update gems without network (re-run without --offline once connected)",
+            1i32,
+        ),
+        (
+            "DX_SETS_EDIT_PINNED",
+            "update_widen_failed",
+            "update pending: gems:rack 1.0 is not declared in apps/rb/Gemfile (run `dx update gems:rack 1.0 --apply`)",
+            1i32,
+        ),
+        (
+            "DX_SETS_EDIT_CARGO",
+            "update_widen_failed",
+            "update pending: crates:serde 2.0.0 is not declared in apps/rs/Cargo.toml (run `dx update crates:serde 2.0.0 --apply`)",
+            1i32,
+        ),
+        (
+            "DX_SETS_EDIT_CARGO_HUB",
+            "update_set_unsupported",
+            "cannot check crates: dependency set \"crates\" cannot resolve cargo hub \"crates\": MODULE.bazel must list \"crates\" in use_repo of the crate extension",
+            1i32,
+        ),
+        (
+            "DX_SETS_EDIT_COMPOSER",
+            "update_widen_failed",
+            "failed to add vendor:acme/other: unsupported manifest shape in apps/php/composer.json: expected exact semver (nothing added)",
+            1i32,
+        ),
+        (
+            "DX_SETS_EDIT_OPAM",
+            "update_widen_failed",
+            "failed to add ocaml_app:lwt: unsupported manifest shape in apps/ml/ocaml_app.opam: expected exact semver (nothing added)",
+            1i32,
+        ),
+        (
+            "DX_SETS_BAD_KIND",
+            "invalid_arguments",
+            "cannot read dependency sets from MODULE.bazel: npm.npm_translate_lock at line 3 needs literal arguments",
+            2i32,
+        ),
+    ] {
+        let output = read(key).unwrap();
+        let error = error_event(&output).unwrap();
+        assert_eq!(
+            (&error["code"], &error["message"]),
+            (&code.into(), &message.into()),
+            "{key}: {output}"
+        );
+        assert_eq!(
+            finished(&output).map(|(exit_code, _)| exit_code),
+            Some(exit.into()),
+            "{key}: {output}"
+        );
+    }
 }
 
 #[test]
@@ -374,11 +402,6 @@ fn consumer_init_applies_and_rechecks_a_foreign_tree() {
 
 #[test]
 fn consumer_dependency_set_fixtures_fail_closed() {
-    let bad = read("DX_SETS_BAD_KIND").unwrap();
-    assert!(
-        bad.contains("needs literal arguments"),
-        "a computed hub fails closed: {bad}"
-    );
     for (key, prefix) in [
         (
             "DX_SETS_NOLOCK",

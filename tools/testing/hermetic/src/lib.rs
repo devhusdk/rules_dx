@@ -32,8 +32,8 @@ pub use crate::paths::{
     windows_tool_dirs,
 };
 pub use crate::probes::{
-    ambient_tools, artifacts, built_query, capture, copy_latest_profile, leak_flags, leaks_build,
-    leaks_build_host, leaks_build_windows, passwd_home, status_id, verdict, wasm_machine,
+    LeakTarget, ambient_tools, artifacts, built_query, capture, copy_latest_profile, leak_cmd_attr,
+    leak_flags, leak_targets, leaks_build_host, passwd_home, status_id, verdict, wasm_machine,
 };
 pub use crate::qualify::{
     isolation_check, lock_differs, preflight, qualify, source_tree, windows_own_run_accounts,

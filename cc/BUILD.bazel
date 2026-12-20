@@ -6,6 +6,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 string_flag(
     name = "compiler",
     build_setting_default = "llvm",
+    scope = "universal",
     values = sorted(CC_COMPILERS.keys()),
     visibility = ["//visibility:public"],
 )

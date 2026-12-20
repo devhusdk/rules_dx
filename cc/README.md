@@ -173,6 +173,10 @@ GCC 16.2.0 builds for Linux x86_64 and Linux arm64, with a glibc 2.26 floor.
 Any other target fails at analysis, the step where Bazel reads BUILD files
 before it runs anything. It never falls back to LLVM.
 
+The flag covers the whole build. Tools that Bazel builds to run during the
+build, such as Rust build scripts, also use GCC, so the build host must be
+Linux x86_64 or Linux arm64 too.
+
 libstdc++ and libgcc link statically, so each shared library carries its own
 copy. Do not pass `std::` types across a `.so` boundary. To link them
 dynamically instead, turn on the `dynamic_libstdcxx` feature:
@@ -227,6 +231,7 @@ dx_licenses.accept(ids = ["visual-studio-build-tools"])
 
 Any other host or target fails with a message that names the supported pair.
 It never falls back to clang-cl.
+Tools that Bazel builds to run during the build also use MSVC.
 
 ### macOS
 

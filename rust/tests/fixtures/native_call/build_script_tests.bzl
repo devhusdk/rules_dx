@@ -287,10 +287,7 @@ def _cross_llvm_impl(ctx):
     return analysistest.end(env)
 
 _CROSS = {"//command_line_option:platforms": str(Label("@rules_dx//tools/platforms:linux_arm64"))}
-_cross_gcc_test = platform_analysistest(_cross_gcc_impl, config_settings = dict(_CROSS, **{
-    _COMPILER: "gcc",
-    "//command_line_option:experimental_propagate_custom_flag": [_COMPILER],
-}))
+_cross_gcc_test = platform_analysistest(_cross_gcc_impl, config_settings = dict(_CROSS, **{_COMPILER: "gcc"}))
 _cross_llvm_test = platform_analysistest(_cross_llvm_impl, config_settings = dict(_CROSS, **{_COMPILER: "llvm"}))
 
 def cross_build_script_identity_tests(name, target):

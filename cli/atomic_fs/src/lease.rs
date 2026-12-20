@@ -179,11 +179,6 @@ pub fn acquire_exclusive_at(path: &Path, timeout: Duration) -> io::Result<Exclus
     }
 }
 
-#[inline]
-pub fn shared_held(root: &Path, kind: GenerationUse, hex: &str) -> io::Result<bool> {
-    Ok(try_acquire_exclusive(root, kind, hex)?.is_none())
-}
-
 #[cfg(test)]
 #[path = "lease_tests.rs"]
 mod tests;

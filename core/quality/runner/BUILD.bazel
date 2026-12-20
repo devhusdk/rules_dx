@@ -149,7 +149,7 @@ binary_exit_test(
     ],
     binary = ":quality_runner",
     exit_code = 1,
-    output = "--bogus comes before --output",
+    output = "quality_runner: unknown argument --bogus",
 )
 
 rust_binary(

@@ -535,6 +535,13 @@ pub fn invocations(args: &[String], names: &[&str]) -> Result<Vec<Invocation>, S
     let mut list: Option<String> = None;
     let mut remaining = args.iter();
     while let Some(arg) = remaining.next() {
+        let known = names.contains(&arg.as_str())
+            || ["--json=", "--list=", "--line="]
+                .iter()
+                .any(|prefix| arg.starts_with(prefix));
+        if !known {
+            return Err(format!("unknown argument {arg}"));
+        }
         if arg == "--output" {
             groups.push(Pending::default());
             list = None;
@@ -556,15 +563,13 @@ pub fn invocations(args: &[String], names: &[&str]) -> Result<Vec<Invocation>, S
             let text = group.lists.entry(name.clone()).or_default();
             text.push_str(line);
             text.push('\n');
-        } else if names.contains(&arg.as_str()) {
+        } else {
             let value = remaining
                 .next()
                 .ok_or_else(|| format!("{arg} needs a value"))?;
             if group.flags.insert(arg.clone(), value.clone()).is_some() {
                 return Err(format!("{arg} given twice"));
             }
-        } else {
-            return Err(format!("unknown argument {arg}"));
         }
     }
     groups

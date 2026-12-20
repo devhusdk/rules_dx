@@ -17,6 +17,7 @@ package(default_visibility = VIS_CLI_DEPLOY_GENERATION_QUALITY + [
     "//haskell/private/tools/lock:__pkg__",
     "//java/private/tools/lock/src:__pkg__",
     "//ocaml/private/tools/lock:__pkg__",
+    "//patches/rules_oci/tests/load:__pkg__",
     "//perl/private/tools/lock:__pkg__",
     "//php/private/tools/lock:__pkg__",
     "//powershell/private/tools/lock:__pkg__",

@@ -217,7 +217,8 @@ SHIPPED = json.decode("""[
       "protobuf/registered_toolchains_lazy.patch",
       "protobuf/no_rules_rust.patch",
       "protobuf/upb_encoder_clang_cl_arm64.patch",
-      "protobuf/edition_defaults_python_reset.patch"
+      "protobuf/edition_defaults_python_reset.patch",
+      "protobuf/descriptor_set_path_mapping.patch"
     ],
     "version": "37.0-rc3"
   },

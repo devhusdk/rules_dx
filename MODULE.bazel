@@ -63,6 +63,7 @@ rules_rust.patch(
         "//patches/rules_rust:rustc_memory.patch",
         "//patches/rules_rust:crate_hash_short_path.patch",
         "//patches/rules_rust:build_script_path_mapping.patch",
+        "//patches/rules_rust:prost_path_mapping.patch",
     ],
     strip = 1,
 )
@@ -550,6 +551,7 @@ single_version_override(
         "//patches/protobuf:no_rules_rust.patch",
         "//patches/protobuf:upb_encoder_clang_cl_arm64.patch",
         "//patches/protobuf:edition_defaults_python_reset.patch",
+        "//patches/protobuf:descriptor_set_path_mapping.patch",
     ],
     version = "37.0-rc3",
 )

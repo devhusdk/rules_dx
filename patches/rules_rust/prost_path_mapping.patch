@@ -1,0 +1,83 @@
+Upstream: held (hermeticbuild/rules_rust)
+
+--- a/extensions/prost/private/prost.bzl
++++ b/extensions/prost/private/prost.bzl
+@@ -48,6 +48,10 @@
+ 
+     return proto_lang_toolchain
+ 
++def _root_path(file):
++    """Returns the path of the root a file is in, mapped when the action is path mapped."""
++    return file.root.path
++
+ def _compile_proto(
+         *,
+         ctx,
+@@ -57,12 +61,7 @@
+         deps,
+         prost_toolchain,
+         rustfmt_toolchain = None):
+-    deps_info_file = ctx.actions.declare_file(ctx.label.name + ".prost_deps_info")
+     dep_package_infos = [dep[ProstProtoInfo].package_info for dep in deps]
+-    ctx.actions.write(
+-        output = deps_info_file,
+-        content = "\n".join([file.path for file in dep_package_infos]),
+-    )
+ 
+     package_info_file = ctx.actions.declare_file(ctx.label.name + ".prost_package_info")
+     lib_rs = ctx.actions.declare_file("{}.lib.rs".format(ctx.label.name))
+@@ -85,9 +84,10 @@
+     additional_args = ctx.actions.args()
+     additional_args.add(proto_compiler.executable, format = "--protoc=%s")
+     additional_args.add(ctx.label, format = "--label=%s")
++    additional_args.add_all([lib_rs], map_each = _root_path, format_each = "--prost_out=%s")
+     additional_args.add(lib_rs, format = "--out_librs=%s")
+-    additional_args.add("--package_info_output={}".format("{}={}".format(crate_name, package_info_file.path)))
+-    additional_args.add(deps_info_file, format = "--deps_info=%s")
++    additional_args.add(package_info_file, format = "--package_info_output={}=%s".format(crate_name))
++    additional_args.add_all(dep_package_infos, format_each = "--dep_package_info=%s")
+     additional_args.add_joined(direct_crate_names, join_with = ",", format_joined = "--direct_dep_crate_names=%s")
+     if prost_toolchain.compile_well_known_types:
+         additional_args.add("--compile_well_known_types")
+@@ -109,7 +109,7 @@
+         tools = depset(tools, transitive = [rustfmt_toolchain.all_files]).to_list()
+ 
+     additional_inputs = depset(
+-        [deps_info_file, proto_info.direct_descriptor_set] + [dep[ProstProtoInfo].package_info for dep in deps],
++        [proto_info.direct_descriptor_set] + dep_package_infos,
+         transitive = [all_additional_srcs],
+     )
+ 
+@@ -121,7 +121,7 @@
+         additional_args = additional_args,
+         generated_files = [lib_rs, package_info_file],
+         proto_lang_toolchain_info = _create_proto_lang_toolchain(prost_toolchain),
+-        plugin_output = ctx.bin_dir.path,
++        execution_requirements = {"supports-path-mapping": "1"},
+     )
+ 
+     return lib_rs, package_info_file
+--- a/extensions/prost/private/protoc_wrapper.rs
++++ b/extensions/prost/private/protoc_wrapper.rs
+@@ -543,18 +543,12 @@
+                     crate_name = Some(key);
+                     package_info_file = Some(value);
+                 }
+-                ("--deps_info", value) => {
+-                    for line in fs::read_to_string(value)
++                ("--dep_package_info", value) => {
++                    for flag in fs::read_to_string(value)
+                         .expect("Failed to read file")
+                         .lines()
+                     {
+-                        let path = PathBuf::from(line.trim());
+-                        for flag in fs::read_to_string(path)
+-                            .expect("Failed to read file")
+-                            .lines()
+-                        {
+-                            tonic_or_prost_opts.push(format!("extern_path={}", flag.trim()));
+-                        }
++                        tonic_or_prost_opts.push(format!("extern_path={}", flag.trim()));
+                     }
+                 }
+                 ("--additional_srcs", value) => {

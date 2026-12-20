@@ -616,7 +616,7 @@ func TestStaleIgnoreFails(t *testing.T) {
 		t.Fatal(err)
 	}
 	l.Configure(cfg, "pkg", file)
-	l.GenerateRules(language.GenerateArgs{Rel: "pkg"})
+	l.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: t.TempDir()}, Rel: "pkg"})
 	l.AfterResolvingDeps(context.Background())
 	if got := strings.Join(common.Messages(common.Errors.Take()), "\n"); !strings.Contains(got, "stale") {
 		t.Errorf("stale ignore result = %q", got)

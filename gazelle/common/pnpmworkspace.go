@@ -5,20 +5,21 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+
+	"github.com/bazelbuild/bazel-gazelle/config"
 )
 
-func IsPnpmWorkspaceMember(repoRoot, rel string) bool {
-	if rel == "" || repoRoot == "" || !HasFile(repoRoot, path.Join(rel, npmManifestFile)) {
+func IsPnpmWorkspaceMember(c *config.Config, rel string) bool {
+	if rel == "" || c == nil || c.RepoRoot == "" || !IsFile(c, path.Join(rel, npmManifestFile)) {
 		return false
 	}
 	for dir := path.Dir(rel); ; dir = path.Dir(dir) {
 		if dir == "." {
 			dir = ""
 		}
-		abs := filepath.Join(repoRoot, filepath.FromSlash(dir))
-		if HasFile(repoRoot, path.Join(dir, npmLockFile)) {
+		if IsFile(c, path.Join(dir, npmLockFile)) {
 			sub := strings.TrimPrefix(strings.TrimPrefix(rel, dir), "/")
-			if matchesWorkspace(workspacePatterns(abs), sub) {
+			if matchesWorkspace(workspacePatterns(filepath.Join(c.RepoRoot, filepath.FromSlash(dir))), sub) {
 				return true
 			}
 		}

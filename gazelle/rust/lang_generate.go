@@ -2,6 +2,7 @@ package rust
 
 import (
 	"fmt"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -1006,29 +1007,22 @@ func (c cargoCallExpr) BzlExpr() bzl.Expr {
 
 func (c cargoCallExpr) Merge(bzl.Expr) bzl.Expr { return c.BzlExpr() }
 
-func sourceFiles(dir, rel string) ([]string, error) {
+func sourceFiles(c *config.Config, rel string) ([]string, error) {
 	var files []string
-	err := filepath.WalkDir(dir, func(name string, entry os.DirEntry, err error) error {
+	err := common.WalkDir(c, rel, func(name string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
-		if entry.IsDir() && name != dir {
+		if entry.IsDir() && name != rel {
 			if strings.HasPrefix(entry.Name(), ".") || entry.Name() == "bazel-bin" || entry.Name() == "bazel-out" {
-				return filepath.SkipDir
+				return fs.SkipDir
 			}
-			if _, statErr := os.Stat(filepath.Join(name, "BUILD.bazel")); statErr == nil {
-				return filepath.SkipDir
-			}
-			if _, statErr := os.Stat(filepath.Join(name, "BUILD")); statErr == nil {
-				return filepath.SkipDir
+			if hasBuildFile(c, name) {
+				return fs.SkipDir
 			}
 		}
 		if !entry.IsDir() && strings.HasSuffix(entry.Name(), ".rs") {
-			local, relErr := filepath.Rel(dir, name)
-			if relErr != nil {
-				return relErr
-			}
-			files = append(files, path.Join(rel, filepath.ToSlash(local)))
+			files = append(files, name)
 		}
 		return nil
 	})

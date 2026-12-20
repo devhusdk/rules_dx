@@ -2,6 +2,7 @@ package python
 
 import (
 	"os"
+	"path"
 	"path/filepath"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
@@ -28,13 +29,17 @@ type ruffState struct {
 
 func (s *ruffState) label() string { return "//" + s.rel + ":" + ruffName }
 
-func ruffFile(dir string) string {
+func ruffFile(c *config.Config, rel string) string {
 	for _, name := range []string{".ruff.toml", "ruff.toml"} {
-		if _, err := os.Stat(filepath.Join(dir, name)); err == nil {
+		if common.Exists(c, path.Join(rel, name)) {
 			return name
 		}
 	}
-	content, err := os.ReadFile(filepath.Join(dir, uvManifestFile))
+	manifest := path.Join(rel, uvManifestFile)
+	if !common.IsFile(c, manifest) {
+		return ""
+	}
+	content, err := os.ReadFile(filepath.Join(c.RepoRoot, filepath.FromSlash(manifest)))
 	if err != nil {
 		return ""
 	}
@@ -52,7 +57,7 @@ func ruffFile(dir string) string {
 
 func configureRuff(c *config.Config, rel string, f *rule.File, rep common.Reporter) {
 	common.ConfigureOwnedConfigs(c, rel)
-	if file := ruffFile(filepath.Join(c.RepoRoot, filepath.FromSlash(rel))); file != "" {
+	if file := ruffFile(c, rel); file != "" {
 		state := &ruffState{rel: rel, file: file}
 		state.initOwned = rel == "" && common.OwnsRootConfig(c, ruffTool, file)
 		c.Exts[ruffExt] = state

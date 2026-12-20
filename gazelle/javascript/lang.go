@@ -119,7 +119,7 @@ const npmHubKey = "javascript:npm_hub"
 
 func configureExt(c *config.Config, rel string, f *rule.File, rep common.Reporter) {
 	common.ConfigureTSPathsExt(c, rel, f, rep)
-	if !common.HasFile(c.RepoRoot, path.Join(rel, npmLockFile)) {
+	if !common.IsFile(c, path.Join(rel, npmLockFile)) {
 		return
 	}
 	ours := c.Exts[npmHubKey] == true
@@ -159,13 +159,13 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	}
 	sort.Strings(sources)
 	var result language.GenerateResult
-	member := args.Config != nil && common.IsPnpmWorkspaceMember(args.Config.RepoRoot, args.Rel)
-	if common.HasFile(args.Dir, npmLockFile) || member {
+	member := common.IsPnpmWorkspaceMember(args.Config, args.Rel)
+	if common.IsFile(args.Config, path.Join(args.Rel, npmLockFile)) || member {
 		link := rule.NewRule(linkKind, "node_modules")
 		result.Gen = append(result.Gen, link)
 		result.Imports = append(result.Imports, common.WrapRefImportSet(nil))
 	}
-	if args.Rel == "" && common.HasFile(args.Dir, npmManifestFile) {
+	if args.Rel == "" && common.IsFile(args.Config, npmManifestFile) {
 		pj := rule.NewRule(libraryKind, packageJSONName)
 		pj.SetAttr("srcs", []string{npmManifestFile})
 		pj.SetAttr("visibility", []string{"//visibility:public"})

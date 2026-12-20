@@ -219,9 +219,14 @@ func TestGenerateStaleRules(t *testing.T) {
 		rule.NewRule(libraryKind, "old"),
 		rule.NewRule("filegroup", "keep"),
 	)
+	root := t.TempDir()
+	dir := filepath.Join(root, "crates", "demo")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	result := NewLanguage().GenerateRules(withSubdirs(language.GenerateArgs{
-		Config: &config.Config{RepoRoot: t.TempDir()},
-		Dir:    t.TempDir(),
+		Config: &config.Config{RepoRoot: root},
+		Dir:    dir,
 		Rel:    "crates/demo",
 		File:   f,
 	}))
@@ -236,9 +241,14 @@ func TestGenerateKeepsLibraryWithGeneratedSrcs(t *testing.T) {
 	gen.SetAttr("srcs", []string{":demo_tools_gen"})
 	gen.SetAttr("crate_root", ":demo_tools_gen")
 	f.Rules = append(f.Rules, gen, rule.NewRule(libraryKind, "old"))
+	root := t.TempDir()
+	dir := filepath.Join(root, "crates", "demo")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	result := NewLanguage().GenerateRules(withSubdirs(language.GenerateArgs{
-		Config: &config.Config{RepoRoot: t.TempDir()},
-		Dir:    t.TempDir(),
+		Config: &config.Config{RepoRoot: root},
+		Dir:    dir,
 		Rel:    "crates/demo",
 		File:   f,
 	}))
@@ -680,7 +690,9 @@ func TestLifecycleWritesNoManifest(t *testing.T) {
 	t.Setenv(common.EnvGenerateMode, "default")
 	l := &rustLang{}
 	l.Before(context.Background())
-	l.GenerateRules(withSubdirs(language.GenerateArgs{Config: config.New(), Dir: t.TempDir(), Rel: ""}))
+	c := config.New()
+	c.RepoRoot = t.TempDir()
+	l.GenerateRules(withSubdirs(language.GenerateArgs{Config: c, Dir: c.RepoRoot, Rel: ""}))
 	l.AfterResolvingDeps(context.Background())
 	if _, err := os.Stat(out); !os.IsNotExist(err) {
 		t.Fatalf("rust wrote the intended manifest (stat err = %v)", err)

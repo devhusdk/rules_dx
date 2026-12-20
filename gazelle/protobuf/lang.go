@@ -282,8 +282,7 @@ func addTypeScriptLibraries(args language.GenerateArgs, result language.Generate
 }
 
 func addCSharpLibraries(args language.GenerateArgs, result language.GenerateResult) language.GenerateResult {
-	data, err := os.ReadFile(filepath.Join(args.Config.RepoRoot, "MODULE.bazel"))
-	if err != nil || !strings.Contains(string(data), `"`+common.HubName("nuget")+`"`) {
+	if !strings.Contains(common.ModuleText(args.Config.RepoRoot), `"`+common.HubName("nuget")+`"`) {
 		return result
 	}
 	return addProtoRefs(args, result, common.ModuleDeps(args.Config.RepoRoot)[csModule], csKind, csSuffix)

@@ -28,7 +28,7 @@ func writeFiles(t *testing.T, root string, files map[string]string) {
 
 func candidatesFor(t *testing.T, root, rel, spec string) string {
 	t.Helper()
-	paths, found, err := LoadTSPaths(root, rel)
+	paths, found, err := LoadTSPaths(&config.Config{RepoRoot: root}, rel)
 	if err != nil || !found {
 		t.Fatalf("LoadTSPaths(%q) = found %v, err %v", rel, found, err)
 	}
@@ -80,13 +80,13 @@ func TestLoadTSPaths(t *testing.T) {
 		}
 	}
 	for _, rel := range []string{"missing", "cycle", "broken"} {
-		if _, found, err := LoadTSPaths(root, rel); err == nil || !found {
+		if _, found, err := LoadTSPaths(&config.Config{RepoRoot: root}, rel); err == nil || !found {
 			t.Errorf("%s: found %v, err %v; want an error", rel, found, err)
 		} else if !strings.HasPrefix(err.Error(), "tsconfig: //"+rel+"/tsconfig.json: ") {
 			t.Errorf("%s: error %q", rel, err)
 		}
 	}
-	if _, found, err := LoadTSPaths(root, "none"); found || err != nil {
+	if _, found, err := LoadTSPaths(&config.Config{RepoRoot: root}, "none"); found || err != nil {
 		t.Errorf("none: found %v, err %v", found, err)
 	}
 }

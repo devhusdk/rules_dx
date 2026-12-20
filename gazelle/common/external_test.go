@@ -403,12 +403,12 @@ func TestPnpmWorkspaceMemberSyntax(t *testing.T) {
 				dotFile(t, root, rel+"/package.json", "{}")
 			}
 			for _, rel := range tc.in {
-				if !IsPnpmWorkspaceMember(root, rel) {
+				if !IsPnpmWorkspaceMember(&config.Config{RepoRoot: root}, rel) {
 					t.Errorf("%s should be a member", rel)
 				}
 			}
 			for _, rel := range tc.out {
-				if IsPnpmWorkspaceMember(root, rel) {
+				if IsPnpmWorkspaceMember(&config.Config{RepoRoot: root}, rel) {
 					t.Errorf("%s should not be a member", rel)
 				}
 			}

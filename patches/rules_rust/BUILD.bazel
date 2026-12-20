@@ -19,6 +19,7 @@ exports_files([
     "exec_scope_universal.patch",
     "metadata_emit_obj.patch",
     "msvc_pdb_output.patch",
+    "package_metadata.patch",
     "private_rustc_out_dir.patch",
     "process_wrapper_stable_deps_dir.patch",
     "proc_macro_exec_forward.patch",

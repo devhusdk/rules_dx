@@ -65,6 +65,7 @@ rules_rust.patch(
         "//patches/rules_rust:build_script_path_mapping.patch",
         "//patches/rules_rust:prost_path_mapping.patch",
         "//patches/rules_rust:clippy_metadata_output.patch",
+        "//patches/rules_rust:package_metadata.patch",
     ],
     strip = 1,
 )
@@ -346,6 +347,7 @@ single_version_override(
     patches = [
         "//patches/elfutils:musl.patch",
         "//patches/elfutils:aarch64_config.patch",
+        "//patches/elfutils:package_metadata.patch",
     ],
     version = "0.195",
 )
@@ -374,6 +376,7 @@ single_version_override(
         "//patches/rules_go:pure_attribute_target_scope.patch",
         "//patches/rules_go:builder_cc_copy_windows.patch",
         "//patches/rules_go:stdlib_unrecorded_ldflags.patch",
+        "//patches/rules_go:package_metadata.patch",
     ],
     version = "0.66.0",
 )
@@ -383,7 +386,10 @@ bazel_dep(name = "gazelle", version = "0.54.0")
 single_version_override(
     module_name = "gazelle",
     patch_strip = 1,
-    patches = ["//patches/gazelle:sdk_path_host_cache_only.patch"],
+    patches = [
+        "//patches/gazelle:sdk_path_host_cache_only.patch",
+        "//patches/gazelle:package_metadata_license.patch",
+    ],
     version = "0.54.0",
 )
 
@@ -1933,6 +1939,7 @@ dx_pins.archive(
 dx_pins.archive(
     name = "dx_selene_src",
     build = "//rust/private:selene.BUILD.bazel",
+    license = "MPL-2.0",
     pins = "//rust:pins.json",
 )
 dx_pins.archive(
@@ -1943,6 +1950,7 @@ dx_pins.archive(
 dx_pins.archive(
     name = "julia_src",
     build = "//julia/private:julia_src.BUILD.bazel",
+    license = "MIT",
     patches = [
         "//patches/julia:deterministic_image_fields.patch",
         "//patches/julia:deterministic_objectid.patch",
@@ -1952,31 +1960,42 @@ dx_pins.archive(
 dx_pins.archive(
     name = "julia_src_libllvm",
     build = "//julia/private:libllvm.BUILD.bazel",
+    license = "Apache-2.0",
+    license_texts = ["share/licenses/libLLVM/LICENSE.TXT"],
     pins = "//julia:pins.json",
 )
 dx_pins.archive(
     name = "julia_src_libunwind",
     build = "//julia/private:libunwind.BUILD.bazel",
+    license = "MIT",
+    license_texts = ["share/licenses/LibUnwind/COPYING"],
     pins = "//julia:pins.json",
 )
 dx_pins.archive(
     name = "julia_src_libuv",
     build = "//julia/private:libuv.BUILD.bazel",
+    license = "MIT",
+    license_texts = ["share/licenses/LibUV/LICENSE"],
     pins = "//julia:pins.json",
 )
 dx_pins.archive(
     name = "julia_src_libuv_aarch64",
     build = "//julia/private:libuv.BUILD.bazel",
+    license = "MIT",
+    license_texts = ["share/licenses/LibUV/LICENSE"],
     pins = "//julia:pins.json",
 )
 dx_pins.archive(
     name = "julia_src_utf8proc",
     build = "//julia/private:utf8proc.BUILD.bazel",
+    license = "MIT",
     pins = "//julia:pins.json",
 )
 dx_pins.archive(
     name = "julia_src_zstd",
     build = "//julia/private:zstd.BUILD.bazel",
+    license = "BSD-3-Clause",
+    license_texts = ["share/licenses/Zstd/LICENSE"],
     pins = "//julia:pins.json",
 )
 dx_pins.archive(
@@ -2140,6 +2159,7 @@ dx_pins_dev.archive(
 dx_pins_dev.archive(
     name = "kcov",
     build = "//tools/coverage/kcov:kcov.BUILD",
+    license = "GPL-2.0-only",
     patches = [
         "//patches/kcov:elf_checksum_lock.patch",
         "//patches/kcov:replace_src_path_once.patch",
@@ -3709,6 +3729,7 @@ _fixture_repo(
 
 dx_pins.archive(
     name = "dx_flatbuffers",
+    license = "Apache-2.0",
     pins = "//flatbuffers:pins.json",
 )
 dx_pins.archive(
@@ -3729,6 +3750,7 @@ dx_pins.archive(
 dx_pins.archive(
     name = "dx_capnproto",
     build = "//capnproto/private:root.BUILD.bazel",
+    license = "MIT",
     patches = [
         "//patches/capnproto:dynamic_cstddef.patch",
         "//patches/capnproto:repo_relative_labels.patch",
@@ -3749,6 +3771,7 @@ dx_pins.archive(
 dx_pins.archive(
     name = "dx_thrift",
     build = "//thrift/private:compiler.BUILD.bazel",
+    license = "Apache-2.0",
     pins = "//thrift:pins.json",
 )
 use_repo(

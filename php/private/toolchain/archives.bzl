@@ -1,6 +1,7 @@
 """The repository rule that fetches one pinned PHP, Composer or PHPUnit archive."""
 
 load("//core:fetch.bzl", "fetch_pin")
+load("//core:license.bzl", "write_package_metadata")
 
 def _archive_impl(rctx):
     fetch_pin(
@@ -21,6 +22,13 @@ def _archive_impl(rctx):
         rctx.file(path, content)
     for patch in rctx.attr.patches:
         rctx.patch(patch, strip = 1)
+    if rctx.attr.license:
+        write_package_metadata(
+            rctx,
+            license = rctx.attr.license,
+            texts = rctx.attr.license_texts,
+            purl = "pkg:generic/{}?checksum=sha256:{}".format(rctx.original_name, rctx.attr.sha256),
+        )
     return rctx.repo_metadata(reproducible = True)
 
 php_archive = repository_rule(
@@ -30,6 +38,8 @@ php_archive = repository_rule(
         "download_as": attr.string(doc = "File name to download to without extracting."),
         "files": attr.string_dict(doc = "Repository path to file content."),
         "inner": attr.string_list(doc = "Archives inside the downloaded one, extracted into the repository and then deleted."),
+        "license": attr.string(doc = "SPDX id of the archive's licence. Set, every target carries package metadata whose licence texts are license_texts, so a prebuilt built from it ships them."),
+        "license_texts": attr.string_list(doc = "Repository paths of the licence texts; empty means the licence-named files at the root."),
         "patches": attr.label_list(doc = "Patches applied last with strip 1."),
         "required": attr.string_list(doc = "Paths the archive must ship."),
         "sha256": attr.string(mandatory = True, doc = "Archive digest."),

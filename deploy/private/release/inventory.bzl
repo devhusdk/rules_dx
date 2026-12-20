@@ -1,6 +1,7 @@
 """Lists the third-party crates one Rust binary ships, with their license texts."""
 
 load("@rules_rust//rust:defs.bzl", "rust_common")
+load("//core:license.bzl", "license_text_name")
 load("//core/modules:lock_registry.bzl", "LOCK_REGISTRY")
 load("//deploy/private:native_runtime.bzl", "NativeRuntimeInfo")
 
@@ -13,19 +14,9 @@ ShippedCratesInfo = provider(
 
 INVENTORY_SCHEMA = "shipped-inventory/v1"
 
-_TEXT_PREFIXES = ["LICENSE", "LICENCE", "COPYING", "NOTICE"]
-
 _BUNDLED_TEXTS = {"libz-sys": ["src/zlib/LICENSE"]}
 
 _WALKED_ATTRS = ["deps", "upstream"]
-
-def license_text_name(basename):
-    """Returns whether a file name is a license or notice text."""
-    upper = basename.upper()
-    for prefix in _TEXT_PREFIXES:
-        if upper.startswith(prefix):
-            return True
-    return False
 
 def license_text_member(name, crate = ""):
     """Returns whether a crate file path is a license text: LICENSE* at the root."""

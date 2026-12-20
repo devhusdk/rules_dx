@@ -139,9 +139,23 @@ fn assert_unassessed(out: &str, set: &str, family: &str, offline: bool) {
     assert_eq!(event_codes(&json_events(out)), [code], "{out}");
     let (_, message) = error_event(out);
     let detail = message
-        .strip_prefix(&format!("audit security: failed to assess {set}: {code}: "))
+        .strip_prefix(&format!("audit security: failed to assess {set}: "))
         .unwrap_or_else(|| panic!("not an assessment failure of {set}: {out}"));
-    assert!(detail.contains(&format!("{family} advisories")), "{out}");
+    if offline {
+        assert_eq!(
+            detail,
+            format!(
+                "no advisory data on disk for {set}: no {family} advisories under .dx/local/advisory (run once without --offline to download it)"
+            )
+        );
+    } else {
+        assert!(
+            detail.starts_with(&format!(
+                "could not fetch the {family} advisories for {set}: could not fetch file:///"
+            )),
+            "{out}"
+        );
+    }
     assert!(diagnostics(out).is_empty(), "{out}");
     assert!(!results_complete(out), "{out}");
 }

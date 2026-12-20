@@ -11,21 +11,17 @@ use std::io::Error;
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum AuditError {
-    #[error("advisory_refresh_failed: could not fetch the {family} advisories for {set}: {detail}")]
+    #[error("could not fetch the {family} advisories for {set}: {detail}")]
     AdvisoryFetch {
         set: String,
         family: String,
         detail: String,
     },
-    #[error("advisory_refresh_failed: could not obtain current advisory data for {set}: {detail}")]
+    #[error("could not obtain current advisory data for {set}: {detail}")]
     AdvisoryParse { set: String, detail: String },
-    #[error(
-        "advisory_refresh_failed: could not obtain current advisory data for {set}: unsupported set"
-    )]
+    #[error("could not obtain current advisory data for {set}: unsupported set")]
     AdvisoryUnsupported { set: String },
-    #[error(
-        "advisory_refresh_failed: could not obtain current advisory data for {set}: {rel} is not valid UTF-8"
-    )]
+    #[error("could not obtain current advisory data for {set}: {rel} is not valid UTF-8")]
     AdvisoryUtf8 { set: String, rel: String },
     #[error(transparent)]
     Hub(#[from] dx_adopt::AdoptError),
@@ -45,7 +41,7 @@ pub enum AuditError {
     #[error("could not read {rel}: not valid UTF-8")]
     NotUtf8 { rel: String },
     #[error(
-        "offline_required: no advisory data on disk for {set}: {detail} (run once without --offline to download it)"
+        "no advisory data on disk for {set}: {detail} (run once without --offline to download it)"
     )]
     OfflineRequired { set: String, detail: String },
     #[error("could not read {rel}: {error}")]

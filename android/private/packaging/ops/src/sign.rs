@@ -6,6 +6,7 @@ use std::process::Command;
 
 use dx_path::host::host_filename;
 
+use crate::check::signature_entry;
 use crate::util::{
     Captured, Failure, Outcome, caller_path, capture, missing, passes, reject, runnable,
     scratch_beside, usage,
@@ -337,6 +338,12 @@ fn aab_tools(args: &[String]) -> Result<(PathBuf, PathBuf, PathBuf), Failure> {
     Ok((bundletool, jarsigner, keytool))
 }
 
+fn carries_signature(bundle: &Path) -> bool {
+    fs::File::open(bundle)
+        .and_then(|file| dx_archive::zip_names(io::BufReader::new(file)))
+        .is_ok_and(|names| names.iter().any(|name| signature_entry(name)))
+}
+
 fn upload_algorithm(keytool: &Path, key: &Key, shown: &str) -> Result<&'static str, Failure> {
     let listed = capture(
         english(keytool)
@@ -383,7 +390,7 @@ pub(crate) fn run_aab(args: &[String]) -> Outcome {
         return Err(usage("DX_SIGN_OUT must not overwrite the input App Bundle"));
     }
     let work = scratch(&out)?;
-    if capture(english(&jarsigner).arg("-verify").arg(&aab_file)).line_starts("jar verified") {
+    if carries_signature(&aab_file) {
         return Err(reject(format!("{shown} is already signed")));
     }
     let validated = capture(

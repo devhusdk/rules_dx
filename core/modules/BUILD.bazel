@@ -114,20 +114,19 @@ rust_test(
     ],
 )
 
+LANG_PROJECTIONS_SRCS = [
+    "lang_projections.rs",
+    "lang_projections/aspects.rs",
+    "lang_projections/manifests.rs",
+    "lang_projections/platforms.rs",
+    "lang_projections/quality.rs",
+    "lang_projections/registries.rs",
+    "lang_projections/toolchains.rs",
+]
+
 rust_binary(
     name = "lang_projections",
-    srcs = [
-        "lang_projections.rs",
-        "lang_projections/aspects.rs",
-        "lang_projections/committed_toolchains_tests.rs",
-        "lang_projections/manifests.rs",
-        "lang_projections/platforms.rs",
-        "lang_projections/quality.rs",
-        "lang_projections/registries.rs",
-        "lang_projections/tests.rs",
-        "lang_projections/toolchains.rs",
-        "lang_projections/toolchains_tests.rs",
-    ],
+    srcs = LANG_PROJECTIONS_SRCS,
     visibility = ["//visibility:private"],
     deps = ["@dx_crates//serde_json"],
 )
@@ -135,7 +134,13 @@ rust_binary(
 rust_test(
     name = "lang_projections_test",
     size = "small",
-    crate = ":lang_projections",
+    srcs = LANG_PROJECTIONS_SRCS + [
+        "lang_projections/committed_toolchains_tests.rs",
+        "lang_projections/tests.rs",
+        "lang_projections/toolchains_tests.rs",
+    ],
+    crate_name = "lang_projections",
+    crate_root = "lang_projections.rs",
     data = [
         "//:lang_json",
         "//platforms:platforms.json",
@@ -144,7 +149,10 @@ rust_test(
         "DX_LANG_JSON": "$(rlocationpaths //:lang_json)",
         "DX_PLATFORMS_JSON": "$(rlocationpath //platforms:platforms.json)",
     },
-    deps = ["//tools/testing:dx_testing"],
+    deps = [
+        "//tools/testing:dx_testing",
+        "@dx_crates//serde_json",
+    ],
 )
 
 genquery(

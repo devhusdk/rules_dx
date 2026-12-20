@@ -3,7 +3,7 @@ Upstream: none (rules_dx only: the prebuilt runtimes index lives in rules_dx, so
 diff --git a/extensions/llvm.bzl b/extensions/llvm.bzl
 --- a/extensions/llvm.bzl
 +++ b/extensions/llvm.bzl
-@@ -288,6 +288,12 @@
+@@ -302,6 +302,12 @@
              return ["llvm-project", "llvm_version", "llvm_prebuilt_runtimes"] if module.name == "llvm" else ["llvm-project"]
      return []
  
@@ -16,7 +16,7 @@ diff --git a/extensions/llvm.bzl b/extensions/llvm.bzl
  def _get_llvm_version(mctx):
      module_selected_version = None
  
-@@ -338,7 +344,7 @@
+@@ -352,7 +358,7 @@
      return mctx.extension_metadata(
          reproducible = True,
          root_module_direct_deps = root_deps if mctx.root_module_has_non_dev_dependency else [],

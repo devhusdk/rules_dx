@@ -122,45 +122,47 @@ single_version_override(
     version = "0.13.0",
 )
 
+_LLVM_PATCHES = [
+    "//patches/llvm:clang_cl_profile_no_mingw.patch",
+    "//patches/llvm:profile_wasi.patch",
+    "//patches/llvm:msvc_source_directories.patch",
+    "//patches/llvm:lse_atomic_sources.patch",
+    "//patches/llvm:stage0_runtime_features.patch",
+    "//patches/llvm:macos_sdk_resolve_symlinks.patch",
+    "//patches/llvm:msvc_fuzzer.patch",
+    "//patches/llvm:msvc_coverage.patch",
+    "//patches/llvm:mingw_coff_no_timestamp.patch",
+    "//patches/llvm:internal_symbolizer_linkmode.patch",
+    "//patches/llvm:runtime_config_reset.patch",
+    "//patches/llvm:runtime_go_race_reset.patch",
+    "//patches/llvm:runtime_exec_configuration.patch",
+    "//patches/llvm:runtime_dx_settings_reset.patch",
+    "//patches/llvm:prebuilt_runtimes.patch",
+    "//patches/llvm:prebuilt_runtimes_toolchain.patch",
+    "//patches/llvm:glibc_crt1_runtime_configuration.patch",
+    "//patches/llvm:stage0_linkmode.patch",
+    "//patches/llvm:runtime_consumer_reset.patch",
+    "//patches/llvm:mingw_sanitizer_ms_extensions.patch",
+    "//patches/llvm:runtime_lcov_reset.patch",
+    "//patches/llvm:coverage_instrumentation_filter.patch",
+    "//patches/llvm:version_tags.patch",
+    "//patches/llvm:runtime_consumer_os_reset.patch",
+    "//patches/llvm:runtime_reset_noop_features.patch",
+    "//patches/llvm:glibc_include_order.patch",
+    "//patches/llvm:path_mapping_tools.patch",
+    "//patches/llvm:toolchain_reset.patch",
+    "//patches/llvm:mingw_import_libraries_configuration.patch",
+    "//patches/llvm:consumer_path_mapping.patch",
+    "//patches/llvm:prebuilt_runtimes_index_root.patch",
+    "//patches/llvm:runtime_platform.patch",
+]
+
 # floor: equals tested
 bazel_dep(name = "llvm", version = "0.8.27")
 single_version_override(
     module_name = "llvm",
     patch_strip = 1,
-    patches = [
-        "//patches/llvm:clang_cl_profile_no_mingw.patch",
-        "//patches/llvm:profile_wasi.patch",
-        "//patches/llvm:msvc_source_directories.patch",
-        "//patches/llvm:lse_atomic_sources.patch",
-        "//patches/llvm:stage0_runtime_features.patch",
-        "//patches/llvm:macos_sdk_resolve_symlinks.patch",
-        "//patches/llvm:msvc_fuzzer.patch",
-        "//patches/llvm:msvc_coverage.patch",
-        "//patches/llvm:mingw_coff_no_timestamp.patch",
-        "//patches/llvm:internal_symbolizer_linkmode.patch",
-        "//patches/llvm:runtime_config_reset.patch",
-        "//patches/llvm:runtime_go_race_reset.patch",
-        "//patches/llvm:runtime_exec_configuration.patch",
-        "//patches/llvm:runtime_dx_settings_reset.patch",
-        "//patches/llvm:prebuilt_runtimes.patch",
-        "//patches/llvm:prebuilt_runtimes_toolchain.patch",
-        "//patches/llvm:glibc_crt1_runtime_configuration.patch",
-        "//patches/llvm:stage0_linkmode.patch",
-        "//patches/llvm:runtime_consumer_reset.patch",
-        "//patches/llvm:mingw_sanitizer_ms_extensions.patch",
-        "//patches/llvm:runtime_lcov_reset.patch",
-        "//patches/llvm:coverage_instrumentation_filter.patch",
-        "//patches/llvm:version_tags.patch",
-        "//patches/llvm:runtime_consumer_os_reset.patch",
-        "//patches/llvm:runtime_reset_noop_features.patch",
-        "//patches/llvm:glibc_include_order.patch",
-        "//patches/llvm:path_mapping_tools.patch",
-        "//patches/llvm:toolchain_reset.patch",
-        "//patches/llvm:mingw_import_libraries_configuration.patch",
-        "//patches/llvm:consumer_path_mapping.patch",
-        "//patches/llvm:prebuilt_runtimes_index_root.patch",
-        "//patches/llvm:runtime_platform.patch",
-    ],
+    patches = _LLVM_PATCHES,
     version = "0.8.27",
 )
 
@@ -178,6 +180,10 @@ llvm_project.configure(targets = ["AArch64"])
 use_repo(llvm_project, "llvm-project")
 
 llvm_project_dev = use_extension("@llvm//extensions:llvm.bzl", "llvm", dev_dependency = True)
+llvm_project_dev.prebuilt_runtimes(
+    index = "//cc/llvm:runtimes_prebuilt.json",
+    patches = _LLVM_PATCHES,
+)
 use_repo(llvm_project_dev, "llvm_prebuilt_runtimes")
 
 llvm_glibc = use_extension("@llvm//runtimes/glibc/extension:glibc.bzl", "glibc", dev_dependency = True)

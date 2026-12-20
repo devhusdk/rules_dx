@@ -41,6 +41,13 @@ class TestRender:
         module = MODULE.replace('"//patches', '"@rules_dx//patches')
         assert render.overrides(module) == {"foo": ("2.0", ["a.patch"])}
 
+    def test_patches_bound_to_a_name(self) -> None:
+        """Check an override reads the patch list its patches name is bound to."""
+        module = '_FOO = [\n    "//patches/foo:a.patch",\n]\n' + MODULE.replace(
+            'patches = ["//patches/foo:a.patch"]', "patches = _FOO"
+        )
+        assert render.overrides(module) == {"foo": ("2.0", ["a.patch"])}
+
     def test_unknown_module(self) -> None:
         """Check unknown module."""
         with pytest.raises(

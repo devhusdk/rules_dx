@@ -25,6 +25,8 @@ pub const REGISTRY: &str = include_str!(env!("DX_PREBUILT_REGISTRY"));
 
 pub const ARCHIVES: &str = include_str!(env!("DX_PREBUILT_ARCHIVES"));
 
+pub const RUNTIMES_KEY: &str = env!("DX_RUNTIMES_KEY");
+
 const TOOL_COMPANIONS: [&str; 3] = ["-LICENSE", "-source.crate", "-source.tar.gz"];
 
 const LIBRARY_COMPANIONS: [&str; 4] = [
@@ -51,6 +53,7 @@ pub struct Pinned {
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Archive {
+    pub key: String,
     pub sha256: String,
     pub url: String,
 }
@@ -128,6 +131,7 @@ pub fn fill_from_manifests(
     let mut index = Index::new();
     for entry in &archives {
         let archive = Archive {
+            key: RUNTIMES_KEY.to_owned(),
             sha256: hash_of(entry)?.to_owned(),
             url: release_url(&pins_for_repo, tag, &entry.asset)?,
         };
@@ -180,15 +184,18 @@ fn manifest_hashes<'a>(
     Ok(hashes)
 }
 
-pub fn check_index(index: &str, built: &BTreeMap<String, String>) -> Result<(), String> {
-    let pinned: Index =
-        serde_json::from_str(index).map_err(|err| format!("runtimes_prebuilt.json: {err}"))?;
+fn parse_index(index: &str) -> Result<Index, String> {
+    serde_json::from_str(index).map_err(|err| format!("runtimes_prebuilt.json: {err}"))
+}
+
+pub fn check_index(index: &str, key: &str, built: &BTreeMap<String, String>) -> Result<(), String> {
+    let pinned = parse_index(index)?;
     let stale: Vec<String> = built
         .iter()
         .filter_map(|(platform, sha256)| {
             pinned
                 .get(platform)
-                .filter(|archive| &archive.sha256 != sha256)
+                .filter(|archive| archive.key == key && &archive.sha256 != sha256)
                 .map(|archive| format!("{platform} pins {} and builds {sha256}", archive.sha256))
         })
         .collect();
@@ -337,6 +344,14 @@ pub fn check<F: FnOnce() -> Result<(), String>, V: Fn(&Path, &Path) -> Result<()
         ));
     }
     if expected.runtimes != current.runtimes {
+        if parse_index(&current.runtimes)?
+            .values()
+            .any(|archive| archive.key != RUNTIMES_KEY)
+        {
+            return Err(format!(
+                "runtimes_prebuilt.json of {tag} pins runtimes built with other llvm patches than this commit applies; release again to pin runtimes for them"
+            ));
+        }
         return Err(format!(
             "runtimes_prebuilt.json differs from the attested {RUNTIMES_MANIFEST} of {tag}"
         ));

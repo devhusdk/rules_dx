@@ -28,10 +28,11 @@ diff --git a/config/defs.bzl b/config/defs.bzl
 diff --git a/extensions/BUILD.bazel b/extensions/BUILD.bazel
 --- a/extensions/BUILD.bazel
 +++ b/extensions/BUILD.bazel
-@@ -12,6 +12,7 @@
+@@ -12,6 +12,8 @@
      srcs = ["llvm.bzl"],
      visibility = ["//visibility:public"],
      deps = [
++        "//prebuilt/runtimes:key",
 +        "//prebuilt/runtimes:layout",
          "//private:llvm_project_archive",
          "//private:llvm_project_from_git",
@@ -39,17 +40,18 @@ diff --git a/extensions/BUILD.bazel b/extensions/BUILD.bazel
 diff --git a/extensions/llvm.bzl b/extensions/llvm.bzl
 --- a/extensions/llvm.bzl
 +++ b/extensions/llvm.bzl
-@@ -1,7 +1,9 @@
+@@ -1,7 +1,10 @@
  load("@bazel_skylib//lib:structs.bzl", "structs")
 +load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
  load("//private:llvm_project_archive.bzl", "llvm_project_archive")
  load("//private:llvm_project_from_git.bzl", "llvm_project_from_git")
  load("//private:llvm_project_from_path.bzl", "llvm_project_from_path")
++load("//prebuilt/runtimes:key.bzl", "prebuilt_runtimes_key")
 +load("//prebuilt/runtimes:layout.bzl", "PREBUILT_RUNTIMES_PLATFORMS", "prebuilt_runtimes_entries", "prebuilt_runtimes_names")
  
  _DEFAULT_LLVM_VERSIONS_INDEX_FILE = "//:llvm_versions.json"
  
-@@ -192,10 +194,98 @@
+@@ -192,10 +195,111 @@
      },
  )
  
@@ -66,7 +68,7 @@ diff --git a/extensions/llvm.bzl b/extensions/llvm.bzl
 +    visibility = ["//visibility:public"],
 +)
 +""")
-+    rctx.file("index.bzl", "PREBUILT_RUNTIMES = {}\n".format(repr(rctx.attr.targets)))
++    rctx.file("index.bzl", "PREBUILT_RUNTIMES = {}\nPREBUILT_RUNTIMES_KEY = {}\n".format(repr(rctx.attr.targets), repr(rctx.attr.key)))
 +    for platform, names in rctx.attr.targets.items():
 +        rctx.file(platform + "/BUILD.bazel", "".join([
 +            "alias(\n    name = \"{name}\",\n    actual = \"@{repo}//:{name}\",\n    visibility = [\"//visibility:public\"],\n)\n".format(
@@ -79,7 +81,10 @@ diff --git a/extensions/llvm.bzl b/extensions/llvm.bzl
 +
 +_prebuilt_runtimes_hub = repository_rule(
 +    implementation = _prebuilt_runtimes_hub_impl,
-+    attrs = {"targets": attr.string_list_dict(mandatory = True)},
++    attrs = {
++        "key": attr.string(mandatory = True),
++        "targets": attr.string_list_dict(mandatory = True),
++    },
 +)
 +
 +def _prebuilt_runtimes_build_file(platform):
@@ -105,28 +110,37 @@ diff --git a/extensions/llvm.bzl b/extensions/llvm.bzl
 +                lines.append("filegroup(name = {}, srcs = [{}])".format(repr(name), repr(entry.path)))
 +    return "\n".join(lines) + "\n"
 +
-+def _get_prebuilt_runtimes_index(mctx):
-+    index_label = None
++def _get_prebuilt_runtimes_tag(mctx):
 +    for module in mctx.modules:
-+        if module.name == "rules_dx":
-+            index_label = Label("@@{}//cc/llvm:runtimes_prebuilt.json".format("" if module.is_root else "rules_dx+"))
-+            break
++        if module.is_root:
++            tags = module.tags.prebuilt_runtimes
++            if len(tags) > 1:
++                fail("Only one llvm.prebuilt_runtimes(...) tag is allowed")
++            return tags[0] if tags else None
++    return None
 +
-+    if index_label == None:
-+        return {}
++def _has_source_override(mctx):
++    return any([module.tags.from_path or module.tags.from_git or module.tags.from_archive for module in mctx.modules])
 +
-+    index = json.decode(mctx.read(mctx.path(index_label)))
++def _get_prebuilt_runtimes_key(mctx, tag, llvm_version):
++    module_version = [module.version for module in mctx.modules if module.name == "llvm"][0]
++    return prebuilt_runtimes_key(module_version, llvm_version, [mctx.read(mctx.path(patch)) for patch in tag.patches])
++
++def _get_prebuilt_runtimes_index(mctx, tag, key):
++    index = json.decode(mctx.read(mctx.path(tag.index)))
 +    if type(index) != "dict":
-+        fail("Invalid prebuilt runtimes index '{}': expected top-level dict".format(index_label))
++        fail("Invalid prebuilt runtimes index '{}': expected top-level dict".format(tag.index))
 +    for platform, archive in index.items():
 +        if platform not in PREBUILT_RUNTIMES_PLATFORMS:
-+            fail("Prebuilt runtimes index '{}' has unknown platform '{}', expected one of {}".format(index_label, platform, PREBUILT_RUNTIMES_PLATFORMS))
-+        if type(archive) != "dict" or archive.get("url") == None or archive.get("sha256") == None:
-+            fail("Invalid prebuilt runtimes index entry for '{}': expected keys 'url' and 'sha256'".format(platform))
-+    return index
++            fail("Prebuilt runtimes index '{}' has unknown platform '{}', expected one of {}".format(tag.index, platform, PREBUILT_RUNTIMES_PLATFORMS))
++        if type(archive) != "dict" or sorted(archive.keys()) != ["key", "sha256", "url"]:
++            fail("Invalid prebuilt runtimes index entry for '{}': expected keys 'key', 'sha256' and 'url'".format(platform))
++    return {platform: archive for platform, archive in index.items() if archive["key"] == key}
 +
-+def _create_prebuilt_runtimes_repositories(mctx):
-+    index = _get_prebuilt_runtimes_index(mctx)
++def _create_prebuilt_runtimes_repositories(mctx, llvm_version):
++    tag = _get_prebuilt_runtimes_tag(mctx)
++    key = "" if tag == None or _has_source_override(mctx) else _get_prebuilt_runtimes_key(mctx, tag, llvm_version)
++    index = _get_prebuilt_runtimes_index(mctx, tag, key) if key else {}
 +    platforms = sorted(index.keys())
 +
 +    for platform in platforms:
@@ -138,6 +152,7 @@ diff --git a/extensions/llvm.bzl b/extensions/llvm.bzl
 +        )
 +    _prebuilt_runtimes_hub(
 +        name = "llvm_prebuilt_runtimes",
++        key = key,
 +        targets = {platform: prebuilt_runtimes_names(platform) for platform in platforms},
 +    )
 +
@@ -149,14 +164,33 @@ diff --git a/extensions/llvm.bzl b/extensions/llvm.bzl
      return []
  
  def _get_llvm_version(mctx):
-@@ -242,6 +332,7 @@
+@@ -242,6 +346,7 @@
          llvm_version = llvm_version,
      )
      _create_llvm_project_repository(mctx, llvm_version, llvm_version_index, _get_llvm_targets(mctx))
-+    _create_prebuilt_runtimes_repositories(mctx)
++    _create_prebuilt_runtimes_repositories(mctx, llvm_version)
  
      root_deps = _root_direct_deps(mctx)
      return mctx.extension_metadata(
+@@ -316,10 +421,18 @@
+     },
+ )
+ 
++_prebuilt_runtimes_tag = tag_class(
++    attrs = {
++        "index": attr.label(mandatory = True),
++        "patches": attr.label_list(mandatory = True),
++    },
++)
++
+ llvm = module_extension(
+     implementation = _llvm_impl,
+     tag_classes = {
+         "configure": _configure_tag,
++        "prebuilt_runtimes": _prebuilt_runtimes_tag,
+         "version": _version_tag,
+         "from_path": _from_path_tag,
+         "from_git": _from_git_tag,
 diff --git a/MODULE.bazel b/MODULE.bazel
 --- a/MODULE.bazel
 +++ b/MODULE.bazel
@@ -309,7 +343,7 @@ diff --git a/prebuilt/runtimes/archive.bzl b/prebuilt/runtimes/archive.bzl
 diff --git a/prebuilt/runtimes/BUILD.bazel b/prebuilt/runtimes/BUILD.bazel
 --- a/prebuilt/runtimes/BUILD.bazel
 +++ b/prebuilt/runtimes/BUILD.bazel
-@@ -0,0 +1,27 @@
+@@ -0,0 +1,33 @@
 +load("@bazel_lib//:bzl_library.bzl", "bzl_library")
 +load(":archive.bzl", "prebuilt_runtimes_archive")
 +load(":layout.bzl", "PREBUILT_RUNTIMES_PLATFORMS")
@@ -333,10 +367,121 @@ diff --git a/prebuilt/runtimes/BUILD.bazel b/prebuilt/runtimes/BUILD.bazel
 +)
 +
 +bzl_library(
++    name = "key",
++    srcs = ["key.bzl"],
++    visibility = ["//visibility:public"],
++)
++
++bzl_library(
 +    name = "layout",
 +    srcs = ["layout.bzl"],
 +    visibility = ["//visibility:public"],
 +)
+diff --git a/prebuilt/runtimes/key.bzl b/prebuilt/runtimes/key.bzl
+--- a/prebuilt/runtimes/key.bzl
++++ b/prebuilt/runtimes/key.bzl
+@@ -0,0 +1,101 @@
++"""The key that binds prebuilt runtimes archives to the llvm module and the patches it was built with."""
++
++_BYTES = (
++    "\000\001\002\003\004\005\006\007\010\011\012\013\014\015\016\017\020\021\022\023\024\025\026\027\030\031\032\033\034\035\036\037" +
++    "\040\041\042\043\044\045\046\047\050\051\052\053\054\055\056\057\060\061\062\063\064\065\066\067\070\071\072\073\074\075\076\077" +
++    "\100\101\102\103\104\105\106\107\110\111\112\113\114\115\116\117\120\121\122\123\124\125\126\127\130\131\132\133\134\135\136\137" +
++    "\140\141\142\143\144\145\146\147\150\151\152\153\154\155\156\157\160\161\162\163\164\165\166\167\170\171\172\173\174\175\176\177" +
++    "\200\201\202\203\204\205\206\207\210\211\212\213\214\215\216\217\220\221\222\223\224\225\226\227\230\231\232\233\234\235\236\237" +
++    "\240\241\242\243\244\245\246\247\250\251\252\253\254\255\256\257\260\261\262\263\264\265\266\267\270\271\272\273\274\275\276\277" +
++    "\300\301\302\303\304\305\306\307\310\311\312\313\314\315\316\317\320\321\322\323\324\325\326\327\330\331\332\333\334\335\336\337" +
++    "\340\341\342\343\344\345\346\347\350\351\352\353\354\355\356\357\360\361\362\363\364\365\366\367\370\371\372\373\374\375\376\377"
++)
++
++_ORD = {char: byte for byte, char in enumerate(_BYTES.elems())}
++
++_HEX = "0123456789abcdef"
++
++_MASK = 0xffffffff
++
++_K = [
++    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
++    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
++    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
++    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
++    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
++    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
++    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
++    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
++]
++
++_INITIAL = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19]
++
++_REPO_NAME_CHARS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._+~-"
++
++def _compress(state, words):
++    for i in range(16, 64):
++        x = words[i - 15]
++        y = words[i - 2]
++        s0 = ((x >> 7) | (x << 25)) ^ ((x >> 18) | (x << 14)) ^ (x >> 3)
++        s1 = ((y >> 17) | (y << 15)) ^ ((y >> 19) | (y << 13)) ^ (y >> 10)
++        words.append((words[i - 16] + (s0 & _MASK) + words[i - 7] + (s1 & _MASK)) & _MASK)
++    a, b, c, d, e, f, g, h = state
++    for i in range(64):
++        s1 = (((e >> 6) | (e << 26)) ^ ((e >> 11) | (e << 21)) ^ ((e >> 25) | (e << 7))) & _MASK
++        t1 = h + s1 + ((e & f) ^ ((e ^ _MASK) & g)) + _K[i] + words[i]
++        s0 = (((a >> 2) | (a << 30)) ^ ((a >> 13) | (a << 19)) ^ ((a >> 22) | (a << 10))) & _MASK
++        t2 = s0 + ((a & b) ^ (a & c) ^ (b & c))
++        h = g
++        g = f
++        f = e
++        e = (d + t1) & _MASK
++        d = c
++        c = b
++        b = a
++        a = (t1 + t2) & _MASK
++    return [(x + y) & _MASK for x, y in zip(state, [a, b, c, d, e, f, g, h])]
++
++def sha256(text):
++    """Returns the lowercase hex SHA-256 of the bytes of a string.
++
++    Args:
++        text: A string whose characters are bytes, as module_ctx.read returns.
++
++    Returns:
++        The 64 character hex digest.
++    """
++    data = [_ORD[char] for char in text.elems()]
++    bits = len(data) * 8
++    data.append(0x80)
++    data.extend([0] * ((55 - bits // 8) % 64))
++    data.extend([(bits >> shift) & 0xff for shift in range(56, -8, -8)])
++    state = _INITIAL
++    for start in range(0, len(data), 64):
++        state = _compress(state, [
++            (data[i] << 24) | (data[i + 1] << 16) | (data[i + 2] << 8) | data[i + 3]
++            for i in range(start, start + 64, 4)
++        ])
++    return "".join([_HEX[(word >> shift) & 15] for word in state for shift in range(28, -4, -4)])
++
++def _main_repo_labels(text):
++    pieces = text.split("@@")
++    out = [pieces[0]]
++    for piece in pieces[1:]:
++        name, separator, rest = piece.partition("//")
++        out.append("//" + rest if separator and not name.lstrip(_REPO_NAME_CHARS) else piece)
++    return "@@".join(out)
++
++def prebuilt_runtimes_key(module_version, llvm_version, patches):
++    """Returns the key of runtimes built by a module version, an LLVM version and patches.
++
++    Args:
++        module_version: Version of the llvm module.
++        llvm_version: Version of LLVM whose sources the runtimes build from.
++        patches: Text of each patch applied to the llvm module, in order.
++
++    Returns:
++        The SHA-256 of all three, with each canonical label of the patches read as
++        a label of the main repository, so a patch keys alike wherever its labels point.
++    """
++    parts = [module_version, llvm_version] + [_main_repo_labels(patch) for patch in patches]
++    return sha256("".join(["%d:%s" % (len(part), part) for part in parts]))
 diff --git a/prebuilt/runtimes/layout.bzl b/prebuilt/runtimes/layout.bzl
 --- a/prebuilt/runtimes/layout.bzl
 +++ b/prebuilt/runtimes/layout.bzl

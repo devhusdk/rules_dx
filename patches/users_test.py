@@ -91,6 +91,16 @@ class TestUsers:
         with pytest.raises(SystemExit, match="patches must be a literal"):
             users.patched_modules(module)
 
+    def test_patches_bound_to_a_name(self) -> None:
+        """Check a list bound once to a name reads as the list it names."""
+        module = 'BAR_PATCHES = ["//patches/bar:c.patch"]\n' + MODULE.replace(
+            'patches = ["//patches/bar:c.patch"]', "patches = BAR_PATCHES"
+        )
+        assert users.patched_modules(module) == users.patched_modules(MODULE)
+        twice = "BAR_PATCHES = []\n" + module
+        with pytest.raises(SystemExit, match="patches must be a literal"):
+            users.patched_modules(twice)
+
     def test_dev_dependency_marks_opt_in(self) -> None:
         """Check dev dependency marks opt in."""
         module = (

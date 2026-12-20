@@ -76,6 +76,12 @@ The warning set passes `-Weverything` and turns off
 `-Wmissing-poly-kind-signatures` stays on. Binaries also turn off
 `-Wmissing-export-lists`.
 
+`-Wmisplaced-pragmas` stays a warning after your `ghcopts`
+(`-Wwarn=misplaced-pragmas`). GHC 9.12 crashes instead of reporting a
+`LANGUAGE` or `OPTIONS_GHC` pragma below the `module` line when that warning
+is an error. The build prints the warning, and the `ghc` typecheck reports
+it as a finding.
+
 `dx lint` runs hlint with every hint
 group the pinned hlint ships except `codeworld`, `testing`, `monomorphic`,
 `partial-strict`, `dollar`, `use-lens` and `generalise-for-conciseness`, and

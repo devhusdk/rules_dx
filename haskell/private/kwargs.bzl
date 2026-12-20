@@ -36,11 +36,15 @@ DEFAULT_GHCOPTS = DEFAULT_LIBRARY_GHCOPTS + ["-Wno-missing-export-lists"]
 
 _WARNINGS_AS_ERRORS_GHCOPTS = ["-Werror"]
 
+# Why: GHC 9.12 panics in its preprocess step when -Werror promotes a misplaced LANGUAGE or OPTIONS_GHC pragma, so that one warning stays a warning; the compile check still reports it as a finding.
+# Upstream: held (ghc/ghc)
+PANIC_FREE_GHCOPTS = ["-Wwarn=misplaced-pragmas"]
+
 def haskell_upstream_kwargs(kwargs, library = False):
-    """Returns the rules_haskell kwargs with the default warnings, the user ghcopts and the warnings-as-errors flag."""
+    """Returns the rules_haskell kwargs with the default warnings, the user ghcopts, the warnings-as-errors flag and the panic-free tail."""
     upstream, warning_flags = dx_warnings_as_errors(kwargs, _WARNINGS_AS_ERRORS_GHCOPTS)
     defaults = DEFAULT_LIBRARY_GHCOPTS if library else DEFAULT_GHCOPTS
-    upstream["ghcopts"] = defaults + (upstream.get("ghcopts") or []) + warning_flags
+    upstream["ghcopts"] = defaults + (upstream.get("ghcopts") or []) + warning_flags + PANIC_FREE_GHCOPTS
     return upstream
 
 def haskell_kwargs(kwargs):

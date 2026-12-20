@@ -214,14 +214,6 @@ mod tests {
             )],
         },
         Trigger {
-            flag: "-Wmisplaced-pragmas",
-            args: &[],
-            files: &[(
-                "T.hs",
-                "module T (x) where\n{-# LANGUAGE LambdaCase #-}\n\nx :: Int\nx = 1\n",
-            )],
-        },
-        Trigger {
             flag: "-Wunbanged-strict-patterns",
             args: &[],
             files: &[(
@@ -311,23 +303,33 @@ mod tests {
         let (_scratch, dir) = scratch(name);
         write_files(&dir, files);
         let names: Vec<&str> = files.iter().rev().map(|&(file, _)| file).collect();
-        let mut args = vec!["-fno-code", "-package-env", "-"];
+        let mut args = vec!["-fno-code", "-fdiagnostics-as-json", "-package-env", "-"];
         args.extend_from_slice(options);
         args.extend(names);
         let output = run(&env_file("GHC"), &dir, &args);
         (output.status.success(), text(&output))
     }
 
-    fn fired_flags(report: &str) -> Set {
+    fn diagnostics(report: &str) -> Vec<Value> {
         report
             .lines()
-            .filter(|line| line.contains(": error: [") || line.contains(": warning: ["))
-            .filter_map(|line| line.rsplit_once(" [")?.1.strip_suffix(']'))
-            .flat_map(|tags| tags.split(", "))
-            .map(|tag| tag.split_once(" (in ").map_or(tag, |(flag, _)| flag))
-            .filter(|tag| tag.starts_with("-W"))
-            .map(str::to_owned)
+            .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+            .filter(|diagnostic| diagnostic.get("severity").is_some())
             .collect()
+    }
+
+    fn reasons(diagnostic: &Value) -> Vec<String> {
+        let reason = &diagnostic["reason"];
+        let flags = reason["flags"].as_array().into_iter().flatten();
+        flags
+            .chain(reason.get("category"))
+            .filter_map(Value::as_str)
+            .map(|name| format!("-W{name}"))
+            .collect()
+    }
+
+    fn fired_flags(report: &str) -> Set {
+        diagnostics(report).iter().flat_map(reasons).collect()
     }
 
     fn ghc_options() -> Value {
@@ -507,8 +509,7 @@ mod tests {
 
     #[test]
     fn ghcopts_accept_clean_code_and_reject_each_trigger() {
-        let mut flags = ghcopts("library");
-        flags.push("-Werror".to_owned());
+        let flags = ghcopts("library_strict");
         let options: Vec<&str> = flags.iter().map(String::as_str).collect();
         for (name, source) in [("Clean.hs", CLEAN), ("Shape.hs", CLEAN_DATA)] {
             let (ok, report) = ghc("clean", &[(name, source)], &options);
@@ -549,6 +550,54 @@ mod tests {
                 check.join().expect("trigger thread");
             }
         });
+    }
+
+    #[test]
+    fn a_misplaced_pragma_is_a_warning_with_its_location_not_a_ghc_panic() {
+        let files = &[(
+            "T.hs",
+            "module T (x) where\n{-# LANGUAGE LambdaCase #-}\n\nx :: Int\nx = 1\n",
+        )];
+        let strict = ghcopts("library_strict");
+        let options: Vec<&str> = strict.iter().map(String::as_str).collect();
+        let (ok, report) = ghc("misplaced", files, &options);
+        assert!(ok, "{report}");
+        let parsed = diagnostics(&report);
+        let found: Vec<(&Value, &Value, &Value, Vec<String>)> = parsed
+            .iter()
+            .map(|diagnostic| {
+                (
+                    &diagnostic["severity"],
+                    &diagnostic["code"],
+                    &diagnostic["span"]["start"],
+                    reasons(diagnostic),
+                )
+            })
+            .collect();
+        assert_eq!(
+            found,
+            [(
+                &Value::from("Warning"),
+                &Value::from(28007),
+                &serde_json::json!({"line": 2, "column": 1}),
+                vec!["-Wmisplaced-pragmas".to_owned()],
+            )],
+            "{report}"
+        );
+
+        let panic_free = ghcopts("panic_free");
+        let without: Vec<&str> = options
+            .iter()
+            .copied()
+            .filter(|flag| !panic_free.iter().any(|kept| kept == flag))
+            .collect();
+        let (panicked_ok, panicked) = ghc("misplaced_werror", files, &without);
+        assert!(!panicked_ok, "{panicked}");
+        assert_eq!(
+            panicked.lines().next(),
+            Some("ghc: panic! (the 'impossible' happened)"),
+            "GHC reports the promoted warning without a panic now, so PANIC_FREE_GHCOPTS can go: {panicked}"
+        );
     }
 
     #[test]

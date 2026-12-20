@@ -157,6 +157,7 @@ pub(crate) fn drift_of(root: &Path) -> Drift {
 mod tests {
     use super::*;
     use dx_process::pre_exec_code;
+    use dx_testing::cli::{dx_notes, next_steps};
 
     fn kind(result: io::Result<usize>) -> Result<usize, ErrorKind> {
         result.map_err(|error| error.kind())
@@ -180,10 +181,11 @@ mod tests {
         assert_eq!(code, 0i32);
         assert!(out.contains("MODULE.bazel"), "{out}");
         assert_eq!(
-            err.lines().collect::<Vec<_>>(),
-            ["dx: next: run `dx sync` to fill .dx/local, then `direnv allow`"],
+            next_steps(&err),
+            ["run `dx sync` to fill .dx/local, then `direnv allow`"],
             "{err}"
         );
+        assert_eq!(dx_notes(&err), Vec::<&str>::new(), "{err}");
 
         let scratch_2 = dx_test_scratch::tempdir("dx-adopt-run-refused-");
         let (code_2, out_2, err_2) = run(&invocation(&["init", "../escape"]), scratch_2.path());

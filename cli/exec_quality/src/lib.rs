@@ -443,7 +443,7 @@ fn notify_bound_configs(
         };
         return emit_built(env.out, notice_event(&notice));
     }
-    dx_output::write_stderr(env.err, format_args!("next: {message}\n"));
+    dx_output::write_next_step(env.err, &message);
     Ok(())
 }
 

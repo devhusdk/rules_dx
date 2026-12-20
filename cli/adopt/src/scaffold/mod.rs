@@ -10,7 +10,7 @@ mod tests;
 pub(crate) use apply::scaffold_dest_within_root;
 pub use apply::{apply_scaffold, owned_file_drift, preflight_destinations, refresh_scaffold};
 pub use plan::{
-    GITHUB_SETTINGS_NOTES, bazelignore_covers_dx, plan_init_files, plan_init_files_at,
+    GITHUB_SETTINGS_STEPS, bazelignore_covers_dx, plan_init_files, plan_init_files_at,
     render_consumer_module_setup,
 };
 pub use workflow::{

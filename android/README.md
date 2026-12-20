@@ -377,7 +377,7 @@ and `:start_custom` install and launch the custom package. `dx build`,
 
 To run the whole scenario, run
 `tests/fixtures/rust_apk/device_run.sh <serial> <dir>` from the
-repository root. It writes logs, `logcat-default.txt`,
+repository root, with `adb` and `jq` on `PATH`. It writes logs, `logcat-default.txt`,
 `dumpsys-custom.txt`, `versions.txt` and `exit-codes.txt` to `<dir>`.
 
 ### Example

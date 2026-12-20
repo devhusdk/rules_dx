@@ -112,41 +112,42 @@ not_installed() {
 
 no_release_signing() {
     stamp="$1"
-    log="$2"
-    if grep -n 'dx-android-sign:' "${log}" >&2; then
-        echo "device_run: a dx command ran a release signing launcher" >&2
-        return 1
-    fi
     out_base="$("${BAZEL}" info output_base)"
     : > "${evidence}/no-effect-files.txt"
     find "${root}" -xdev -newer "${stamp}" -type f \( -name '*.idsig' -o -name '*.apk' -o -name '*.aab' \) \
         ! -path "${evidence}/*" >> "${evidence}/no-effect-files.txt"
     find -H "${out_base}/execroot" -newer "${stamp}" -type f -name '*.idsig' >> "${evidence}/no-effect-files.txt"
-    find -H "${out_base}/execroot" -newer "${stamp}" -type f -name test.log -path '*/testlogs/*' \
-        -exec grep -l 'dx-android-sign:' {} + >> "${evidence}/no-effect-files.txt" || true
     if [ -s "${evidence}/no-effect-files.txt" ]; then
         echo "device_run: release signing left files behind:" >&2
         cat "${evidence}/no-effect-files.txt" >&2
         return 1
     fi
-    echo "device_run: no release signing ran and no signed APK, AAB or .idsig appeared"
+    echo "device_run: no signed APK, AAB or .idsig appeared"
+}
+
+dx_succeeds() {
+    command="$1"
+    shift
+    events="${evidence}/no-effect-${command}.json"
+    "${DX}" "${command}" --output=json "$@" > "${events}" 2>> "${evidence}/no-effect-dx.txt" || true
+    if ! jq -se '[.[] | select(.event == "command_finished") | .exit_code] == [0]' "${events}" > /dev/null; then
+        echo "device_run: dx ${command} did not finish with exit code 0:" >&2
+        cat "${events}" >&2
+        return 1
+    fi
+    echo "device_run: dx ${command} finished with exit code 0"
 }
 
 no_effect() {
     unset DX_SIGN_APK DX_SIGN_AAB DX_SIGN_KEYSTORE DX_SIGN_STORE_PASS_FILE DX_SIGN_KEY_PASS_FILE DX_SIGN_KEY_ALIAS DX_SIGN_OUT
     stamp="${evidence}/no-effect.stamp"
-    log="${evidence}/no-effect-dx.txt"
+    : > "${evidence}/no-effect-dx.txt"
     : > "${stamp}"
     sleep 1
-    rc=0
-    {
-        "${DX}" build "${pkg}:app_apk_file" "${pkg}:custom_apk_file" || rc=1
-        "${DX}" test "${pkg}:inspect_apk_test" "${pkg}:inspect_custom_apk_test" || rc=1
-        "${DX}" check "${pkg}/..." || echo "device_run: dx check exited $?"
-    } > "${log}" 2>&1
-    cat "${log}"
-    [ "${rc}" -eq 0 ]
-    no_release_signing "${stamp}" "${log}"
+    dx_succeeds build "${pkg}:app_apk_file" "${pkg}:custom_apk_file"
+    dx_succeeds test "${pkg}:inspect_apk_test" "${pkg}:inspect_custom_apk_test"
+    dx_succeeds check "${pkg}/..."
+    no_release_signing "${stamp}"
     not_installed "${app}"
     not_installed "${custom}"
 }

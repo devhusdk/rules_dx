@@ -1,8 +1,37 @@
-use super::{NO_ADVISORIES, clean_runner, consumer_harness, run_with, uv_module};
+use super::{
+    NO_ADVISORIES, clean_runner, consumer_harness, diagnostics, run_with, text, uv_module,
+};
 use crate::audit_live_tests::{AuditRunner, hermetic_trivy, write_advisory};
-use crate::test_support::Harness;
+use crate::test_support::{Harness, event_codes, json_events};
 use std::fs;
 use std::path::Path;
+
+fn image_findings(out: &str) -> Vec<(String, String)> {
+    let mut found: Vec<(String, String)> = diagnostics(out)
+        .iter()
+        .map(|diagnostic| (text(&diagnostic["rule"]), text(&diagnostic["severity"])))
+        .collect();
+    found.sort();
+    found
+}
+
+fn image_rows(out: &str) -> Vec<String> {
+    json_events(out)
+        .iter()
+        .filter(|event| event["event"] == "error" || event["code"] == "audit_security_clean")
+        .flat_map(|event| {
+            text(&event["message"])
+                .split("; ")
+                .filter(|part| part.starts_with("image "))
+                .map(str::to_owned)
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+fn high(advisory: &str) -> (String, String) {
+    (format!("trivy/{advisory}"), "error".to_owned())
+}
 
 const DEBIAN_REPORT: &str = r#"{"SchemaVersion":2,"ArtifactType":"container_image","Results":[
         {"Target":"layout (debian 11.6)","Class":"os-pkgs","Type":"debian","Vulnerabilities":[
@@ -33,18 +62,24 @@ fn audit_image(
         trivy_report: Some(report.to_owned()),
         ..clean_runner()
     };
-    let mut argv = vec!["security"];
+    let mut argv = vec!["security", "--output=json"];
     argv.extend_from_slice(extra);
-    let (code, out, err) = run_with(&argv, &runner, &harness);
-    (code, format!("{out}{err}"), runner, harness)
+    let (code, out, _) = run_with(&argv, &runner, &harness);
+    (code, out, runner, harness)
 }
 
 #[test]
-fn consumer_security_prints_one_row_per_image_and_fails_on_high() {
+fn consumer_security_reports_each_image_finding_with_one_row_and_fails_on_high() {
     let (code, out, runner, harness) = audit_image("image-row", DEBIAN_REPORT, None, &[]);
     assert_eq!(code, 1i32, "{out}");
-    assert!(
-        out.contains("image //app:image: 0 critical, 2 high, 0 medium, 0 low"),
+    assert_eq!(
+        image_findings(&out),
+        [high("CVE-2022-3602"), high("CVE-2023-0286")],
+        "{out}"
+    );
+    assert_eq!(
+        image_rows(&out),
+        ["image //app:image: 0 critical, 2 high, 0 medium, 0 low"],
         "{out}"
     );
     let calls = runner.calls.borrow();
@@ -79,8 +114,11 @@ fn consumer_security_prints_one_row_per_image_and_fails_on_high() {
         "{calls:?}"
     );
     let image = trivy.last().expect("image");
-    assert!(
-        image.ends_with("image.tar") && image.contains("execroot"),
+    assert_eq!(
+        Path::new(image),
+        harness
+            .temp
+            .join("execroot/bazel-out/k8-fastbuild/bin/app/image.tar"),
         "{trivy:?}"
     );
     let expressions = harness.query.expressions.borrow();
@@ -123,8 +161,14 @@ fn consumer_image_findings_below_fail_on_pass() {
     let (code_4, out_4, _, _) =
         audit_image("image-fail-on", MEDIUM_REPORT, None, &["--fail-on=error"]);
     assert_eq!(code_4, 0i32, "{out_4}");
-    assert!(
-        out_4.contains("image //app:image: 0 critical, 0 high, 1 medium, 0 low"),
+    assert_eq!(
+        image_findings(&out_4),
+        [("trivy/CVE-2024-0003".to_owned(), "warning".to_owned())],
+        "{out_4}"
+    );
+    assert_eq!(
+        image_rows(&out_4),
+        ["image //app:image: 0 critical, 0 high, 1 medium, 0 low"],
         "{out_4}"
     );
 }
@@ -139,8 +183,10 @@ fn consumer_a_label_pattern_exception_covers_image_findings() {
     let security = format!("{}{}", entry("CVE-2022-3602"), entry("CVE-2023-0286"));
     let (code, out, _, _) = audit_image("image-excepted", DEBIAN_REPORT, Some(&security), &[]);
     assert_eq!(code, 0i32, "{out}");
-    assert!(
-        out.contains("image //app:image: 0 critical, 0 high, 0 medium, 0 low"),
+    assert_eq!(image_findings(&out), [], "{out}");
+    assert_eq!(
+        image_rows(&out),
+        ["image //app:image: 0 critical, 0 high, 0 medium, 0 low"],
         "{out}"
     );
 }
@@ -159,16 +205,29 @@ fn consumer_accept_writes_an_exception_for_an_image_finding() {
     assert_eq!(code, 0i32, "{out}");
     let path = harness.workspace.join("security.toml");
     let written = fs::read_to_string(&path).expect("security.toml");
-    assert!(
-        written.contains("advisory = \"CVE-2022-3602\""),
+    let policy = dx_audit::exception::load_security(Some(&written)).expect("security.toml");
+    let accepted: Vec<(&str, &str, &str, &str)> = policy
+        .exceptions
+        .iter()
+        .map(|exception| {
+            (
+                exception.advisory.as_str(),
+                exception.package.as_str(),
+                exception.set.as_str(),
+                exception.versions.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        accepted,
+        [(
+            "CVE-2022-3602",
+            "libssl1.1",
+            "//app:image",
+            "1.1.1n-0+deb11u3"
+        )],
         "{written}"
     );
-    assert!(written.contains("set = \"//app:image\""), "{written}");
-    assert!(
-        written.contains("versions = \"1.1.1n-0+deb11u3\""),
-        "{written}"
-    );
-    assert!(!written.contains("CVE-2023-0286"), "{written}");
 
     let rescript = || {
         harness.query.script_images("//app:image_config\n");
@@ -177,19 +236,16 @@ fn consumer_accept_writes_an_exception_for_an_image_finding() {
             .script_images("bazel-out/k8-fastbuild/bin/app/image.tar\n");
     };
     rescript();
-    let (code_3, out_3, err) = run_with(&["security"], &runner, &harness);
-    assert!(
-        !format!("{out_3}{err}").contains("CVE-2022-3602"),
-        "{out_3}{err}"
-    );
-    assert!(
-        format!("{out_3}{err}").contains("CVE-2023-0286"),
+    let (code_3, out_3, err) = run_with(&["security", "--output=json"], &runner, &harness);
+    assert_eq!(
+        image_findings(&out_3),
+        [high("CVE-2023-0286")],
         "{out_3}{err}"
     );
     assert_ne!(code_3, 0i32);
 
     rescript();
-    let mut again = vec!["security"];
+    let mut again = vec!["security", "--output=json"];
     again.extend_from_slice(&accept);
     let (code_2, out_2, err_2) = run_with(&again, &runner, &harness);
     assert_eq!(code_2, 0i32, "{out_2}{err_2}");
@@ -201,9 +257,14 @@ fn consumer_without_oci_deploy_builds_nothing() {
     let harness = consumer_harness("no-image", &uv_module(), true);
     write_advisory(&harness, "pypi", NO_ADVISORIES);
     let runner = clean_runner();
-    let (code, out, err) = run_with(&["security"], &runner, &harness);
+    let (code, out, err) = run_with(&["security", "--output=json"], &runner, &harness);
     assert_eq!(code, 0i32, "{out}{err}");
-    assert!(!out.contains("image"), "{out}");
+    assert_eq!(
+        event_codes(&json_events(&out)),
+        ["audit_security_clean"],
+        "{out}"
+    );
+    assert_eq!(image_rows(&out), Vec::<String>::new(), "{out}");
     assert!(
         !runner
             .calls

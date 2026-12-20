@@ -10,6 +10,7 @@ load("//core/quality/testdata:config_subject.bzl", "config_subject_rule")
 load("//core/quality/testdata:platform_subject.bzl", "platform_subject_rule")
 load("//go/private:go_analysis.bzl", "go_lang_version")
 load("//rust/private/quality:rust.bzl", RUST_TOOLCHAIN = "TOOLCHAIN")
+load("//rust/private/quality:rust_clippy.bzl", "DxClippyInfo")
 load("//sql/private:providers.bzl", "sql_dialect_error")
 load(":adapters.bzl", "REAL_ADAPTERS", "REAL_CLASS_TO_FAMILY", "real_supported_classes")
 load(":families/core.bzl", _CORE_SHARD_SPECS = "SHARD_SPECS", _CORE_TOOLS = "TOOLS")
@@ -1262,7 +1263,7 @@ def _request_inputs(env):
     return [f.basename for f in _request_files(env)]
 
 def _rmeta_request_impl(ctx):
-    """Checks the rustc request lists the hollow _meta.rlib.rustc-output file."""
+    """Checks the rustc request of a library without Clippy lists the hollow _meta.rlib.rustc-output file."""
     env = analysistest.begin(ctx)
     names = [n for n in _request_inputs(env) if n.endswith(".rustc-output")]
     asserts.equals(env, 1, len(names), "want one rustc output input: " + str(names))
@@ -1271,7 +1272,7 @@ def _rmeta_request_impl(ctx):
     return analysistest.end(env)
 
 def _full_request_impl(env, target):
-    """Checks a library or proc-macro reads its real compile's diagnostics in one runner action and is not checked twice."""
+    """Checks a library without Clippy reads its real compile's diagnostics in one runner action and is not checked twice."""
     asserts.equals(env, [], [a.mnemonic for a in target.actions if a.mnemonic == "RustcCheck"], "crate checked twice")
     quality = [a for a in target.actions if a.mnemonic.startswith("DxRealQuality") or a.mnemonic in ["DxQualityPlan", "DxQualityParse"]]
     asserts.equals(env, ["DxRealQualityTypecheck"], [a.mnemonic for a in quality], "reading upstream diagnostics takes more than one action")
@@ -1280,6 +1281,15 @@ def _full_request_impl(env, target):
     asserts.equals(env, 1, len(names), "want one rustc output input: " + str(names))
     if len(names) == 1:
         asserts.false(env, names[0].endswith("_meta.rlib.rustc-output"), "unexpected hollow metadata output: " + names[0])
+
+def _clippy_request_impl(env, target):
+    """Checks a library or proc-macro that Clippy checks reads the Clippy diagnostics in one runner action and is not checked twice."""
+    asserts.equals(env, [], [a.mnemonic for a in target.actions if a.mnemonic == "RustcCheck"], "crate checked twice")
+    quality = [a for a in target.actions if a.mnemonic.startswith("DxRealQuality") or a.mnemonic in ["DxQualityPlan", "DxQualityParse"]]
+    asserts.equals(env, ["DxRealQualityTypecheck"], [a.mnemonic for a in quality], "reading upstream diagnostics takes more than one action")
+    requested = _request_files(env)
+    asserts.equals(env, [], [f.basename for f in requested if f.basename.endswith(".rustc-output")], "rustc output requested")
+    asserts.true(env, target[DxClippyInfo].diagnostics[0] in requested, "request does not read the Clippy diagnostics")
 
 def _check_request_impl(env, target):
     """Checks a crate without a pipelined metadata build is typechecked by one metadata-only rustc action."""
@@ -1310,8 +1320,8 @@ _full_request_test = platform_target_test(
     extra_target_under_test_aspects = [real_typecheck_aspect, real_rust_typecheck_aspect],
 )
 
-_proc_macro_request_test = platform_target_test(
-    _full_request_impl,
+_clippy_request_test = platform_target_test(
+    _clippy_request_impl,
     config_settings = _request_settings(True),
     extra_target_under_test_aspects = [real_typecheck_aspect, real_rust_typecheck_aspect],
 )
@@ -1327,6 +1337,11 @@ def rustc_request_analysis_tests(name):
     _rmeta_request_test(
         name = name + "_pipelined",
         size = "small",
+        target_under_test = "//core/quality/testdata:fixture_upstream_rust_noclippy",
+    )
+    _clippy_request_test(
+        name = name + "_clippy",
+        size = "small",
         target_under_test = "//core/quality/testdata:fixture_upstream_rust",
     )
     _full_request_test(
@@ -1339,12 +1354,12 @@ def rustc_request_analysis_tests(name):
         size = "small",
         target_under_test = "//core/quality/testdata:fixture_upstream_rust_bin_noclippy",
     )
-    _proc_macro_request_test(
+    _clippy_request_test(
         name = name + "_proc_macro",
         size = "small",
         target_under_test = "//core/quality/testdata:fixture_upstream_rust_proc_macro",
     )
-    native.test_suite(name = name, tests = [name + "_pipelined", name + "_unpipelined", name + "_binary", name + "_proc_macro"])
+    native.test_suite(name = name, tests = [name + "_pipelined", name + "_unpipelined", name + "_clippy", name + "_binary", name + "_proc_macro"])
 
 def _unsupported_platform_impl(env, target):
     """Checks hlint on an exec platform without a pin analyzes and drops its stage with a note."""

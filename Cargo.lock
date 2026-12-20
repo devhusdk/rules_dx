@@ -1967,7 +1967,6 @@ name = "dx_generate"
 version = "0.0.0"
 dependencies = [
  "ignore",
- "insta",
  "thiserror 2.0.20",
 ]
 

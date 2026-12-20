@@ -199,7 +199,11 @@ fn deploy_without_apply_runs_the_dry_run() {
             launch("build", "//deploy:prod", &[]),
             launch("run", "//deploy:prod", &["--port=8080"]),
         ],
-        "app args reach only the dry run"
+        "build then dry run"
+    );
+    assert!(
+        !run.argv[0].contains(&"--port=8080".to_owned()),
+        "app args stay out of the validation build: {run:?}"
     );
     let seen_env = harness_9.seen_env.borrow();
     assert!(

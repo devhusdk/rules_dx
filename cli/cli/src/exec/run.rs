@@ -71,6 +71,7 @@ mod tests {
                 Launch::new("run", &["//app:bin"], &["--apply"]),
             ]
         );
+        assert!(!run.argv[0].contains(&"--apply".to_owned()), "{run:?}");
     }
 
     fn option_slice<'a>(argv: &'a [String], verb: &str) -> &'a [String] {
@@ -109,6 +110,7 @@ mod tests {
         let jobs = build_options.iter().position(|word| word == "--jobs=4");
         let config = build_options.iter().position(|word| word == "--config=ci");
         assert!(jobs.is_some() && jobs < config, "{build_options:?}");
+        assert!(!run.argv[0].contains(&"--port=8080".to_owned()), "{run:?}");
     }
 
     #[test]
@@ -136,6 +138,7 @@ mod tests {
             ]
         );
         let (build, app) = (&run.argv[0], &run.argv[1]);
+        assert!(!build.contains(&"--port=8080".to_owned()), "{build:?}");
         for setting in BAZEL_SETTINGS {
             assert!(build.contains(&setting.to_owned()), "{build:?}");
             assert!(app.contains(&setting.to_owned()), "{app:?}");
@@ -591,6 +594,7 @@ mod tests {
                 Launch::new("run", &["//b:bin"], &["--port=8080"]),
             ]
         );
+        assert!(!run.argv[0].contains(&"--port=8080".to_owned()), "{run:?}");
     }
 
     #[test]

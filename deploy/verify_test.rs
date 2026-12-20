@@ -1025,6 +1025,25 @@ end
             .collect()
     }
 
+    fn unresolved_imports(refusal: &process::Output, core: &str) -> Vec<String> {
+        let stderr = String::from_utf8_lossy(&refusal.stderr);
+        assert!(!refusal.status.success(), "{stderr}");
+        let prefix = format!("archiver: {core}: not shipped and not a system import: ");
+        let lines: Vec<&str> = stderr.lines().collect();
+        let list = match lines.as_slice() {
+            [line] => line.strip_prefix(prefix.as_str()),
+            _ => None,
+        }
+        .unwrap_or_else(|| panic!("one '{prefix}[...]' refusal expected:\n{stderr}"));
+        let mut names: Vec<String> = serde_json::from_str::<Vec<String>>(list)
+            .unwrap_or_else(|error| panic!("{error}: {stderr}"))
+            .iter()
+            .map(|name| name.to_ascii_lowercase())
+            .collect();
+        names.sort();
+        names
+    }
+
     fn pypi_native_msvc_case() {
         let core = |members: &[(String, PathBuf)]| {
             members
@@ -1051,21 +1070,30 @@ end
         for (name, path) in &members {
             note!("  {name} {}", path.display());
         }
-        for dll in ["vcruntime140.dll", "msvcp140.dll"] {
-            assert!(
-                members
-                    .iter()
-                    .any(|(name, _)| name.eq_ignore_ascii_case(dll)),
-                "{dll} missing from {members:?}"
-            );
-        }
+        let core = core(&members);
+        let mut shipped: Vec<String> = members
+            .iter()
+            .map(|(name, _)| name.to_ascii_lowercase())
+            .collect();
+        shipped.sort();
+        assert_eq!(
+            shipped,
+            [
+                core.to_ascii_lowercase().as_str(),
+                "msvcp140.dll",
+                "msvcp140_1.dll",
+                "msvcp140_2.dll",
+                "vcruntime140.dll",
+                "vcruntime140_1.dll",
+            ],
+            "wheel binaries"
+        );
         let notice = target.join("dx_native_probe-1.4.dist-info/licenses/msvc_vcruntime");
         assert_eq!(
             fs::read(&notice).expect("wheel must ship the runtime notice"),
             fs::read(env_file("DX_MSVC_NOTICE")).expect("declared notice must be readable"),
             "runtime notice contents"
         );
-        let core = core(&members);
         let full = archiver_imports(&members, &core, &["python3*"]);
         assert!(
             full.status.success(),
@@ -1077,22 +1105,16 @@ end
             .filter(|(name, _)| *name == core)
             .cloned()
             .collect();
-        let bare = archiver_imports(&alone, &core, &[]);
-        let bare_stderr = String::from_utf8_lossy(&bare.stderr);
-        note!("{core} alone, nothing provided:\n{bare_stderr}");
-        assert!(
-            bare_stderr.to_ascii_lowercase().contains("python3"),
-            "{bare_stderr}"
+        let runtime = ["vcruntime140.dll", "vcruntime140_1.dll"];
+        assert_eq!(
+            unresolved_imports(&archiver_imports(&alone, &core, &[]), &core),
+            ["python312.dll", "vcruntime140.dll", "vcruntime140_1.dll"],
+            "{core} alone, nothing provided"
         );
-        let runtimeless = archiver_imports(&alone, &core, &["python3*"]);
-        let runtimeless_stderr = String::from_utf8_lossy(&runtimeless.stderr);
-        note!("{core} without the shipped runtime:\n{runtimeless_stderr}");
-        assert!(!runtimeless.status.success(), "{runtimeless_stderr}");
-        assert!(
-            runtimeless_stderr
-                .to_ascii_lowercase()
-                .contains("vcruntime140.dll"),
-            "{runtimeless_stderr}"
+        assert_eq!(
+            unresolved_imports(&archiver_imports(&alone, &core, &["python3*"]), &core),
+            runtime,
+            "{core} without the shipped runtime"
         );
 
         let cwd_dir = dx_test_scratch::tempdir("pypi-native-msvc-cwd");

@@ -3,6 +3,13 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 
 package(default_visibility = ["//:__subpackages__"])
 
+exports_files(
+    [
+        "Main.qml",
+    ],
+    visibility = ["//tools/testing/hermetic:__pkg__"],
+)
+
 _VISIBILITY = ["//qt/tests/fixtures/qt_rust:__subpackages__"]
 
 qt_qml_module(

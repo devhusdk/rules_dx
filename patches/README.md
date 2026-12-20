@@ -276,7 +276,7 @@ rules_dx applies these patches in its own repository rules, so consumers get the
 
 ## kcov
 
-`MODULE.bazel` patches the kcov v44 archive for `//tools/coverage/kcov`: `elf_checksum_lock.patch` loads ELF sections before the checksum so elfutils built with locks does not deadlock (elfutils commit 4dca93a091 fixes it in 0.197, which bazelbuild/bazel-central-registry#12144 adds; drop when the BCR `elfutils` module has 0.197 or later).
+`MODULE.bazel` patches the kcov v44 archive for `//tools/coverage/kcov`: `elf_checksum_lock.patch` loads ELF sections before the checksum so elfutils built with locks does not deadlock (elfutils commit 4dca93a091 fixes it in 0.197, which bazelbuild/bazel-central-registry#12144 adds; drop when the BCR `elfutils` module has 0.197 or later). `replace_src_path_once.patch` compiles the `--replace-src-path` regex once and remembers each rewritten source path. Before, kcov compiled the regex and ran `realpath` twice for every source line in the debug info, so a Zig test under coverage spent about 19 s in path rewriting before the test even started (upstream: held, SimonKagstrom/kcov; drop when a kcov release caches the rewrite).
 
 ## hermetic_launcher
 

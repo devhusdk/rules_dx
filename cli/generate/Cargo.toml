@@ -11,6 +11,3 @@ path = "src/lib.rs"
 [dependencies]
 ignore = "0.4"
 thiserror = "2"
-
-[dev-dependencies]
-insta = "1"

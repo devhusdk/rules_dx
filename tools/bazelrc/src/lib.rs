@@ -64,7 +64,11 @@ const CUDA_FLAGS: [Flag; 1] = [(
     "Link CUDA code against the static CUDA runtime in every configuration, so tools built for the exec configuration below a CUDA target share one build.",
 )];
 
-const MODULE_FLAGS: [Flag; 4] = [
+const MODULE_FLAGS: [Flag; 5] = [
+    (
+        "common --http_max_parallel_downloads=32",
+        "Download 32 files at once, not 8; resolving modules without a repository cache fetches hundreds of small registry files.",
+    ),
     (
         "common --check_direct_dependencies=error",
         "Fail when MODULE.bazel asks for an older version of a dependency than the build resolves.",

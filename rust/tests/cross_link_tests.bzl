@@ -145,3 +145,39 @@ def crt_link_tests(name, targets, size = "small"):
             test(name = test_name, target_under_test = target, size = size)
             tests.append(":" + test_name)
     native.test_suite(name = name, tests = tests)
+
+def _pdb_check(stripped):
+    def check(env, actions):
+        links = [action for action in actions if action.mnemonic == "Rustc"]
+        asserts.true(env, links, "no Rustc action")
+        for link in links:
+            pdbs = [output.basename for output in link.outputs.to_list() if output.extension == "pdb"]
+            asserts.equals(env, stripped, "--codegen=link-arg=/DEBUG:NONE" in link.argv, "/DEBUG:NONE in the Rustc argv")
+            asserts.equals(env, not stripped, bool(pdbs), "a declared PDB, got %s" % pdbs)
+
+    return check
+
+def _make_pdb(platform, compilation_mode):
+    settings = {
+        "//command_line_option:compilation_mode": compilation_mode,
+        "//command_line_option:platforms": str(Label("//tools/platforms:" + platform)),
+    }
+    return platform_actions_test(_pdb_check(compilation_mode == "opt"), config_settings = settings)
+
+_windows_arm64_opt_pdb_test = _make_pdb("windows_arm64", "opt")
+_windows_arm64_fastbuild_pdb_test = _make_pdb("windows_arm64", "fastbuild")
+_windows_x86_64_opt_pdb_test = _make_pdb("windows_x86_64", "opt")
+_windows_x86_64_fastbuild_pdb_test = _make_pdb("windows_x86_64", "fastbuild")
+
+def pdb_link_tests(name, target, size = "small"):
+    """Checks that an MSVC Rust link passes /DEBUG:NONE and declares no PDB exactly when the compilation mode strips debug info."""
+    tests = []
+    for suffix, test in [
+        ("windows_arm64_opt", _windows_arm64_opt_pdb_test),
+        ("windows_arm64_fastbuild", _windows_arm64_fastbuild_pdb_test),
+        ("windows_x86_64_opt", _windows_x86_64_opt_pdb_test),
+        ("windows_x86_64_fastbuild", _windows_x86_64_fastbuild_pdb_test),
+    ]:
+        test(name = "%s_%s" % (name, suffix), target_under_test = target, size = size)
+        tests.append(":%s_%s" % (name, suffix))
+    native.test_suite(name = name, tests = tests)

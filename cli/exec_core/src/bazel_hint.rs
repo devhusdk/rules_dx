@@ -242,56 +242,106 @@ mod tests {
         classify(stderr).map(|hint| hint.code)
     }
 
+    fn hint(code: &'static str, next: &str) -> Option<Hint> {
+        Some(Hint {
+            code,
+            next: next.to_owned(),
+        })
+    }
+
+    fn undeclared(subject: &str) -> Option<Hint> {
+        hint(
+            "stale_generated",
+            &format!(
+                "next: {subject} is not a declared dependency, so the BUILD files are probably stale after a new import or include; run `dx generate --apply` and run the command again."
+            ),
+        )
+    }
+
+    fn untrusted(named: &str) -> Option<Hint> {
+        hint(
+            "fetch_failed",
+            &format!(
+                "next: Bazel does not trust the certificate for {named}; add your company CA to Bazel's Java trust store as docs/proxy-and-ca.md shows, then run the command again."
+            ),
+        )
+    }
+
+    fn unfetched(named: &str) -> Option<Hint> {
+        hint(
+            "fetch_failed",
+            &format!(
+                "next: Bazel could not fetch {named}; check the network and proxy settings (HTTPS_PROXY) and the URL, or point at a populated cache with `--repository_cache`, then run the command again."
+            ),
+        )
+    }
+
     #[test]
     fn lockfile_drift_points_at_dx_update() {
-        let hint = classify(
-            "ERROR: MODULE.bazel.lock is no longer up-to-date because: the root module file changed. Please run `bazel mod deps --lockfile_mode=update`",
-        )
-        .unwrap();
-        assert_eq!(hint.code, "lockfile_drift");
-        assert!(hint.next.contains("dx update --apply"), "{}", hint.next);
+        assert_eq!(
+            classify(
+                "ERROR: MODULE.bazel.lock is no longer up-to-date because: the root module file changed. Please run `bazel mod deps --lockfile_mode=update`",
+            ),
+            hint(
+                "lockfile_drift",
+                "next: MODULE.bazel.lock is out of date; run `dx update --apply` (or `bazel mod deps --lockfile_mode=update`) and run the command again."
+            )
+        );
     }
 
     #[test]
     fn a_missing_package_points_at_dx_generate() {
-        let hint = classify("ERROR: no such package 'gen/app': BUILD file not found in any of the following directories. Add a BUILD file").unwrap();
-        assert_eq!(hint.code, "stale_generated");
-        assert!(hint.next.contains("gen/app"), "{}", hint.next);
-        assert!(hint.next.contains("dx generate --apply"), "{}", hint.next);
+        assert_eq!(
+            classify(
+                "ERROR: no such package 'gen/app': BUILD file not found in any of the following directories. Add a BUILD file"
+            ),
+            hint(
+                "stale_generated",
+                "next: package gen/app has no BUILD file, so generated files are missing or stale; run `dx generate --apply` and run the command again."
+            )
+        );
     }
 
     #[test]
     fn new_imports_without_generated_deps_point_at_dx_generate() {
-        for stderr in [
-            "ERROR: /w/a/BUILD:3:10: no such target '//lib:util': target 'util' not declared in package 'lib'",
-            "ERROR: /w/a/BUILD:3:10: no such target '//lib:util'",
-            "ERROR: a/BUILD:1:10: target 'util' not declared in package 'lib' defined by /w/lib/BUILD",
-            "ERROR: /w/a/BUILD:1:11: undeclared inclusion(s) in rule '//a:a': this rule is missing dependency declarations",
-            "a/Main.java:3: error: [strict] Using type lib.Util from an indirect dependency",
+        for (stderr, subject) in [
+            (
+                "ERROR: /w/a/BUILD:3:10: no such target '//lib:util': target 'util' not declared in package 'lib'",
+                "//lib:util",
+            ),
+            (
+                "ERROR: /w/a/BUILD:3:10: no such target '//lib:util'",
+                "//lib:util",
+            ),
+            (
+                "ERROR: a/BUILD:1:10: target 'util' not declared in package 'lib' defined by /w/lib/BUILD",
+                "util",
+            ),
+            (
+                "ERROR: /w/a/BUILD:1:11: undeclared inclusion(s) in rule '//a:a': this rule is missing dependency declarations",
+                "a dependency",
+            ),
+            (
+                "a/Main.java:3: error: [strict] Using type lib.Util from an indirect dependency",
+                "a dependency",
+            ),
         ] {
-            let hint = classify(stderr).unwrap_or_else(|| panic!("no hint for {stderr}"));
-            assert_eq!(hint.code, "stale_generated", "{stderr}");
-            assert!(hint.next.contains("dx generate --apply"), "{}", hint.next);
+            assert_eq!(classify(stderr), undeclared(subject), "{stderr}");
         }
-        let hint = classify("no such target '//lib:util'").unwrap();
-        assert!(hint.next.contains("//lib:util"), "{}", hint.next);
     }
 
     #[test]
     fn fetch_failures_name_the_url() {
-        let hint = classify(
-            "ERROR: Error downloading [https://example.com/a/b.tar.gz] to /x: Unknown host example.com\njava.net.UnknownHostException",
-        )
-        .unwrap();
-        assert_eq!(hint.code, "fetch_failed");
-        assert!(
-            hint.next.contains("https://example.com/a/b.tar.gz"),
-            "{}",
-            hint.next
+        assert_eq!(
+            classify(
+                "ERROR: Error downloading [https://example.com/a/b.tar.gz] to /x: Unknown host example.com\njava.net.UnknownHostException",
+            ),
+            unfetched("https://example.com/a/b.tar.gz")
         );
-        assert!(hint.next.contains("--repository_cache"), "{}", hint.next);
-        assert_eq!(code("GET returned 403 Forbidden"), Some("fetch_failed"));
-        assert!(!hint.next.contains("proxy-and-ca.md"), "{}", hint.next);
+        assert_eq!(
+            classify("GET returned 403 Forbidden"),
+            unfetched("a download")
+        );
     }
 
     #[test]
@@ -304,54 +354,40 @@ mod tests {
             ),
             None
         );
-        let hint = classify(&format!(
-            "{stderr}\nERROR: Error downloading [https://example.com/c.tar.gz] to /x: GET returned 404 Not Found"
-        ))
-        .unwrap();
-        assert_eq!(hint.code, "fetch_failed");
-        assert!(
-            hint.next.contains("https://example.com/c.tar.gz"),
-            "{}",
-            hint.next
+        assert_eq!(
+            classify(&format!(
+                "{stderr}\nERROR: Error downloading [https://example.com/c.tar.gz] to /x: GET returned 404 Not Found"
+            )),
+            unfetched("https://example.com/c.tar.gz")
         );
     }
 
     #[test]
     fn certificate_failures_point_at_the_ca_guide() {
-        let hint = classify(
-            "ERROR: Error downloading [https://bcr.bazel.build/modules/x/MODULE.bazel] to /x: javax.net.ssl.SSLHandshakeException: PKIX path building failed: sun.security.provider.certpath.SunCertPathBuilderException: unable to find valid certification path to requested target",
-        )
-        .unwrap();
-        assert_eq!(hint.code, "fetch_failed");
-        assert!(hint.next.contains("docs/proxy-and-ca.md"), "{}", hint.next);
-        assert!(
-            hint.next
-                .contains("https://bcr.bazel.build/modules/x/MODULE.bazel"),
-            "{}",
-            hint.next
+        assert_eq!(
+            classify(
+                "ERROR: Error downloading [https://bcr.bazel.build/modules/x/MODULE.bazel] to /x: javax.net.ssl.SSLHandshakeException: PKIX path building failed: sun.security.provider.certpath.SunCertPathBuilderException: unable to find valid certification path to requested target",
+            ),
+            untrusted("https://bcr.bazel.build/modules/x/MODULE.bazel")
         );
-        assert!(!hint.next.contains("HTTPS_PROXY"), "{}", hint.next);
         for stderr in [
             "PKIX path building failed",
             "javax.net.ssl.SSLHandshakeException: Remote host terminated the handshake",
         ] {
-            let found = classify(stderr).unwrap_or_else(|| panic!("no hint for {stderr}"));
-            assert_eq!(found.code, "fetch_failed", "{stderr}");
-            assert!(
-                found.next.contains("docs/proxy-and-ca.md"),
-                "{}",
-                found.next
-            );
+            assert_eq!(classify(stderr), untrusted("a download"), "{stderr}");
         }
     }
 
     #[test]
     fn a_full_dev_shm_says_how_to_move_the_sandbox() {
-        let hint = classify("ERROR: /dev/shm/bazel-sandbox.1/2/execroot: No space left on device")
-            .unwrap();
-        assert_eq!(hint.code, "disk_full");
-        assert!(hint.next.contains("--sandbox_base="), "{}", hint.next);
-        assert!(classify("ERROR: /tmp/x: No space left on device").is_none());
+        assert_eq!(
+            classify("ERROR: /dev/shm/bazel-sandbox.1/2/execroot: No space left on device"),
+            hint(
+                "disk_full",
+                "next: /dev/shm is full; free it or pass `-- --sandbox_base=` to use the output base instead, then run the command again."
+            )
+        );
+        assert_eq!(classify("ERROR: /tmp/x: No space left on device"), None);
     }
 
     #[test]
@@ -362,46 +398,54 @@ mod tests {
             "ERROR: CreateProcessW(\"C:/x/cl.exe\"): The filename or extension is too long.",
             "ERROR: path C:/very/long exceeds MAX_PATH",
         ] {
-            let hint = classify(stderr).unwrap_or_else(|| panic!("no hint for {stderr}"));
-            assert_eq!(hint.code, "path_too_long", "{stderr}");
-            assert!(
-                hint.next.contains("startup --output_user_root=C:/b"),
-                "{}",
-                hint.next
+            assert_eq!(
+                classify(stderr),
+                hint(
+                    "path_too_long",
+                    "next: a Windows path is too long; add `startup --output_user_root=C:/b` to .bazelrc for a short output root (see docs/cli/commands/windows.md), then run the command again."
+                ),
+                "{stderr}"
             );
         }
     }
 
     #[test]
     fn a_missing_toolchain_names_the_type_and_points_at_status() {
-        let hint = classify(
-            "ERROR: While resolving toolchains for target //a:b (abc): No matching toolchains found for types @@rules_cc//cc:toolchain_type. Platform @@platforms//os:windows",
-        )
-        .unwrap();
-        assert_eq!(hint.code, "no_toolchain");
-        assert!(
-            hint.next.contains("@@rules_cc//cc:toolchain_type"),
-            "{}",
-            hint.next
+        assert_eq!(
+            classify(
+                "ERROR: While resolving toolchains for target //a:b (abc): No matching toolchains found for types @@rules_cc//cc:toolchain_type. Platform @@platforms//os:windows",
+            ),
+            hint(
+                "no_toolchain",
+                "next: no matching toolchain for @@rules_cc//cc:toolchain_type on platform @@platforms//os:windows; run `dx status` to see the toolchains and platforms dx pins, then run the command again."
+            )
         );
-        assert!(hint.next.contains("dx status"), "{}", hint.next);
     }
 
     #[test]
     fn an_incompatible_target_names_the_target() {
-        let hint = classify("ERROR: Target //a:b is incompatible and cannot be built, but was explicitly requested.").unwrap();
-        assert_eq!(hint.code, "no_toolchain");
-        assert!(hint.next.contains("//a:b"), "{}", hint.next);
+        assert_eq!(
+            classify(
+                "ERROR: Target //a:b is incompatible and cannot be built, but was explicitly requested."
+            ),
+            hint(
+                "no_toolchain",
+                "next: no matching toolchain for //a:b; run `dx status` to see the toolchains and platforms dx pins, then run the command again."
+            )
+        );
     }
 
     #[test]
     fn a_missing_module_names_the_module_and_version() {
-        let hint = classify(
-            "ERROR: Error computing the main repository mapping: in module dependency chain <root> -> nonexistent_mod@1.0: module nonexistent_mod@1.0 not found in registries:\n* https://raw.githubusercontent.com/x/MODULE.bazel: not found",
-        )
-        .unwrap();
-        assert_eq!(hint.code, "module_not_found");
-        assert!(hint.next.contains("nonexistent_mod 1.0"), "{}", hint.next);
+        assert_eq!(
+            classify(
+                "ERROR: Error computing the main repository mapping: in module dependency chain <root> -> nonexistent_mod@1.0: module nonexistent_mod@1.0 not found in registries:\n* https://raw.githubusercontent.com/x/MODULE.bazel: not found",
+            ),
+            hint(
+                "module_not_found",
+                "next: module nonexistent_mod 1.0 is not in the configured registries; check its name and version in MODULE.bazel and the --registry settings, then run the command again."
+            )
+        );
     }
 
     #[test]

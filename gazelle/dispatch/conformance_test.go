@@ -15,6 +15,7 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/bazelbuild/bazel-gazelle/rule"
+	"github.com/bazelbuild/rules_go/go/runfiles"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
 )
@@ -267,11 +268,11 @@ func TestConformanceRowsMatchComposedLanguages(t *testing.T) {
 }
 
 func TestGazelleLanguagePackagesAreRegistered(t *testing.T) {
-	src, err := filepath.EvalSymlinks("lang.go")
+	listing, err := runfiles.Rlocation(os.Getenv("GAZELLE_SUBPACKAGES"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	entries, err := os.ReadDir(filepath.Dir(filepath.Dir(src)))
+	subpackages, err := os.ReadFile(listing)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -283,13 +284,10 @@ func TestGazelleLanguagePackagesAreRegistered(t *testing.T) {
 		registered[name] = true
 	}
 	found := map[string]bool{}
-	for _, entry := range entries {
-		if !entry.IsDir() {
-			continue
-		}
-		found[entry.Name()] = true
-		if !registered[entry.Name()] {
-			t.Errorf("gazelle/%s is not in GAZELLE_LANGUAGES or GAZELLE_SUPPORT_PACKAGES in gazelle/languages.bzl", entry.Name())
+	for _, name := range strings.Fields(string(subpackages)) {
+		found[name] = true
+		if !registered[name] {
+			t.Errorf("gazelle/%s is not in GAZELLE_LANGUAGES or GAZELLE_SUPPORT_PACKAGES in gazelle/languages.bzl", name)
 		}
 	}
 	for _, name := range registeredPackages {

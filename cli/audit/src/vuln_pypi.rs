@@ -1,20 +1,9 @@
-use crate::vuln::VersionScope;
+use crate::vuln::{VersionScope, split_clause};
 use core::str::FromStr as _;
 use pep440_rs::Version;
 
-fn clause(part: &str) -> Option<(&str, Version)> {
-    let part_trimmed = part.trim();
-    for op in [">=", "<=", "!=", "==", ">", "<", "="] {
-        if let Some(rest) = part_trimmed.strip_prefix(op) {
-            let version = Version::from_str(rest.trim()).ok()?;
-            return Some((op, version));
-        }
-    }
-    None
-}
-
 fn single_exact_clause(scope: &str) -> bool {
-    !scope.contains(',') && (scope.starts_with("==") || scope.starts_with('='))
+    !scope.contains(',') && scope.starts_with('=')
 }
 
 #[must_use]
@@ -31,7 +20,10 @@ pub(crate) fn pypi_assess(scope: &str, version: &str) -> VersionScope {
     }
     let mut affected = true;
     for part in scope_trimmed.split(',') {
-        let Some((op, bound)) = clause(part) else {
+        let Some((op, text)) = split_clause(part) else {
+            return VersionScope::Incomplete;
+        };
+        let Ok(bound) = Version::from_str(text) else {
             if single_exact_clause(scope_trimmed) {
                 return VersionScope::Unaffected;
             }

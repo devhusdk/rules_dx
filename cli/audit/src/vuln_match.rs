@@ -25,13 +25,38 @@ pub(crate) fn version_assess(set: &str, scope: &str, version: &str) -> VersionSc
         "uv" => pypi_assess(scope, version),
         "cpan" => family_assess("cpan", scope, version),
         family if is_version_family(family) => family_assess(family, scope, version),
-        _ => {
-            if !scope.trim().is_empty() && scope.trim() == version.trim() {
-                VersionScope::Affected
-            } else {
-                VersionScope::Unaffected
-            }
-        }
+        _ => literal_assess(scope, version),
+    }
+}
+
+fn literal_assess(scope: &str, version: &str) -> VersionScope {
+    let scope_trimmed = scope.trim();
+    if scope_trimmed.is_empty() {
+        return VersionScope::Unaffected;
+    }
+    if scope_trimmed == "*" {
+        return VersionScope::Affected;
+    }
+    let exact = scope_trimmed
+        .strip_prefix("==")
+        .or_else(|| scope_trimmed.strip_prefix('='))
+        .unwrap_or(scope_trimmed)
+        .trim();
+    if exact.is_empty()
+        || exact.contains(|ch: char| {
+            ch.is_whitespace()
+                || matches!(
+                    ch,
+                    '<' | '>' | '=' | '!' | '~' | '^' | ',' | '|' | '*' | '[' | ']' | '(' | ')'
+                )
+        })
+    {
+        return VersionScope::Incomplete;
+    }
+    if exact == version.trim() {
+        VersionScope::Affected
+    } else {
+        VersionScope::Unaffected
     }
 }
 

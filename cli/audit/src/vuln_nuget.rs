@@ -267,6 +267,13 @@ pub(crate) fn nuget_assess(scope: &str, version: &str) -> VersionScope {
     if !upper_trimmed.is_empty() && parse_nuget_version(&upper_trimmed).is_none() {
         return VersionScope::Incomplete;
     }
+    if !lower_trimmed.is_empty() && !upper_trimmed.is_empty() {
+        match nuget_compare(&lower_trimmed, &upper_trimmed) {
+            Ordering::Greater => return VersionScope::Incomplete,
+            Ordering::Equal if open != '[' || close != ']' => return VersionScope::Incomplete,
+            Ordering::Less | Ordering::Equal => {}
+        }
+    }
     scope_from(nuget_interval_matches(
         &lower_trimmed,
         &upper_trimmed,

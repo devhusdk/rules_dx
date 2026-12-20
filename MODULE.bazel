@@ -1,7 +1,7 @@
 module(
     name = "rules_dx",
     version = "0.0.3",
-    bazel_compatibility = [">=9.4.0"],
+    bazel_compatibility = [">=10.0.0"],
 )
 
 # floor: equals tested; patched
@@ -334,7 +334,6 @@ single_version_override(
         "//patches/rules_python:lock_extension.patch",
         "//patches/rules_python:host_independent.patch",
         "//patches/rules_python:cc_common_bzl_library.patch",
-        "//patches/rules_python:exec_tools_target_settings.patch",
     ],
     version = "2.5.2",
 )

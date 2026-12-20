@@ -273,20 +273,6 @@ mod tests {
     }
 
     #[test]
-    fn repository_options_keep_the_read_only_repo_contents_cache_switch() {
-        for flag in [
-            "--experimental_repo_contents_cache_read_only",
-            "--noexperimental_repo_contents_cache_read_only",
-            "--experimental_repo_contents_cache_read_only=false",
-        ] {
-            assert_eq!(
-                repository_options(&strings(&[flag, "--jobs=2"])),
-                strings(&[flag])
-            );
-        }
-    }
-
-    #[test]
     fn module_head_keeps_the_fetch_options_and_drops_build_options() {
         let options = strings(&[
             "--config=ci",
@@ -394,7 +380,6 @@ const REPOSITORY_OPTIONS: &[&str] = &[
     "distdir",
     "repository_cache",
     "repo_contents_cache",
-    "experimental_repo_contents_cache_read_only",
     "repository_disable_download",
     "downloader_config",
     "check_direct_dependencies",

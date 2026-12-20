@@ -680,7 +680,10 @@ mod tests {
         assert_eq!(super::old_pin_note(&format!("{patched}\n")), None);
         let stock = super::old_pin_note(preset).unwrap_or_default();
         assert!(stock.contains(patched), "{stock}");
-        let rc = format!("{preset}rc1");
+        let release = preset
+            .split_once("rc")
+            .map_or(preset, |(numbers, _)| numbers);
+        let rc = format!("{release}rc0");
         let note = super::old_pin_note(&rc).unwrap_or_default();
         assert!(note.contains("older than"), "{rc}: {note}");
         assert!(super::old_pin_note("0.29").is_some());

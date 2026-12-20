@@ -134,8 +134,7 @@ SHIPPED = json.decode("""[
       "rules_python/install_name_tool.patch",
       "rules_python/lock_extension.patch",
       "rules_python/host_independent.patch",
-      "rules_python/cc_common_bzl_library.patch",
-      "rules_python/exec_tools_target_settings.patch"
+      "rules_python/cc_common_bzl_library.patch"
     ],
     "version": "2.5.2"
   },

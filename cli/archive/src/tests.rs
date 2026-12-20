@@ -142,6 +142,10 @@ fn format_comes_from_suffix() {
     assert_eq!(Format::from_name("dx.tgz"), None);
 }
 
+fn refused_name(name: &str, reason: &str) -> String {
+    format!("archive member name {name:?} {reason}")
+}
+
 fn expect_refused(format: Format, archive: &Path) -> String {
     let dest = archive.with_extension("out");
     extract(archive, format, &dest, Limits::default())
@@ -151,17 +155,30 @@ fn expect_refused(format: Format, archive: &Path) -> String {
 
 #[test]
 fn unsafe_names_are_refused() {
-    for name in ["/etc/passwd", "a/../b", "..", "a\\b", "a//b", "./a", "C:x"] {
+    for (name, reason) in [
+        ("/etc/passwd", "must be relative"),
+        ("a/../b", "must not contain '.' or '..'"),
+        ("..", "must not contain '.' or '..'"),
+        ("a\\b", "must use '/' separators"),
+        ("a//b", "must not contain empty segments"),
+        ("./a", "must not contain '.' or '..'"),
+        ("C:x", "must not contain ':'"),
+    ] {
         let dir = dx_test_scratch::tempdir("dx-archive-");
         let archive = dir.path().join("bad.zip");
         zip_file(&archive, &[(name, b"x", 0o644)]);
-        let error = expect_refused(Format::Zip, &archive);
-        assert!(error.contains("archive member name"), "{name}: {error}");
+        assert_eq!(
+            expect_refused(Format::Zip, &archive),
+            refused_name(name, reason)
+        );
     }
     let dir = dx_test_scratch::tempdir("dx-archive-");
     let archive = dir.path().join("bad.tar.gz");
     tar_gz(&archive, &[("../escape", b"x", 0o644)]);
-    assert!(expect_refused(Format::TarGz, &archive).contains("'..'"));
+    assert_eq!(
+        expect_refused(Format::TarGz, &archive),
+        refused_name("../escape", "must not contain '.' or '..'")
+    );
     assert!(!dir.path().join("escape").exists());
 }
 
@@ -174,12 +191,17 @@ fn windows_reserved_names_are_refused_everywhere() {
         "COM1",
         "lpt9.log",
         "CONOUT$",
-        "tool.",
-        "tool ",
-        "a/b.",
     ] {
-        let detail = member_name_error(name).unwrap_or_else(|| panic!("{name} must be refused"));
-        assert!(detail.contains("archive member name"), "{name}: {detail}");
+        assert_eq!(
+            member_name_error(name),
+            Some(refused_name(name, "uses a Windows device name"))
+        );
+    }
+    for name in ["tool.", "tool ", "a/b."] {
+        assert_eq!(
+            member_name_error(name),
+            Some(refused_name(name, "must not end a segment with '.' or ' '"))
+        );
     }
 }
 
@@ -195,7 +217,10 @@ fn duplicates_are_refused_case_insensitively() {
     let dir = dx_test_scratch::tempdir("dx-archive-");
     let archive = dir.path().join("dup.tar.gz");
     tar_gz(&archive, &[("dx", b"1", 0o755), ("DX", b"2", 0o755)]);
-    assert!(expect_refused(Format::TarGz, &archive).contains("duplicate"));
+    assert_eq!(
+        expect_refused(Format::TarGz, &archive),
+        "archive has duplicate member \"DX\""
+    );
 }
 
 #[test]
@@ -203,10 +228,16 @@ fn absolute_names_are_refused_in_both_formats() {
     let dir = dx_test_scratch::tempdir("dx-archive-");
     let tar = dir.path().join("abs.tar.gz");
     tar_gz(&tar, &[("/dx-archive-abs", b"x", 0o644)]);
-    assert!(expect_refused(Format::TarGz, &tar).contains("must be relative"));
+    assert_eq!(
+        expect_refused(Format::TarGz, &tar),
+        refused_name("/dx-archive-abs", "must be relative")
+    );
     let zip = dir.path().join("abs.zip");
     zip_file(&zip, &[("/dx-archive-abs", b"x", 0o644)]);
-    assert!(expect_refused(Format::Zip, &zip).contains("must be relative"));
+    assert_eq!(
+        expect_refused(Format::Zip, &zip),
+        refused_name("/dx-archive-abs", "must be relative")
+    );
 }
 
 #[test]
@@ -215,13 +246,11 @@ fn dot_dot_names_are_refused_in_both_formats() {
         let dir = dx_test_scratch::tempdir("dx-archive-");
         let tar = dir.path().join("up.tar.gz");
         tar_gz(&tar, &[(name, b"x", 0o644)]);
-        assert!(
-            expect_refused(Format::TarGz, &tar).contains("'..'"),
-            "{name}"
-        );
+        let dot_dot = refused_name(name, "must not contain '.' or '..'");
+        assert_eq!(expect_refused(Format::TarGz, &tar), dot_dot);
         let zip = dir.path().join("up.zip");
         zip_file(&zip, &[(name, b"x", 0o644)]);
-        assert!(expect_refused(Format::Zip, &zip).contains("'..'"), "{name}");
+        assert_eq!(expect_refused(Format::Zip, &zip), dot_dot);
         assert!(!dir.path().join("escape").exists(), "{name}");
     }
 }
@@ -279,8 +308,11 @@ fn hardlinks_and_devices_are_refused() {
     ] {
         let archive = dir.path().join(format!("{kind:?}.tar.gz"));
         tar_entries(&archive, &[("entry", kind, link, b"", 0o644)]);
-        let error = expect_refused(Format::TarGz, &archive);
-        assert!(error.contains("not a regular file"), "{kind:?}: {error}");
+        assert_eq!(
+            expect_refused(Format::TarGz, &archive),
+            "archive member \"entry\" is not a regular file, directory or symlink",
+            "{kind:?}"
+        );
     }
 }
 
@@ -468,10 +500,12 @@ fn escaping_symlinks_are_refused_in_both_formats() {
         let zip = dir.path().join("link.zip");
         zip_entries(&zip, &[ZipEntry::Link(name, target)]);
         for (format, archive) in [(Format::TarGz, &tar), (Format::Zip, &zip)] {
-            let error = expect_refused(format, archive);
-            assert!(
-                error.contains("points outside"),
-                "{format:?} {name} -> {target}: {error}"
+            assert_eq!(
+                expect_refused(format, archive),
+                format!(
+                    "archive symlink {name:?} -> {target:?} points outside the extraction target"
+                ),
+                "{format:?}"
             );
             assert!(
                 fs::symlink_metadata(archive.with_extension("out").join(name)).is_err(),
@@ -503,10 +537,10 @@ fn members_below_a_symlink_are_refused_in_both_formats() {
         ],
     );
     for (format, archive) in [(Format::TarGz, &tar), (Format::Zip, &zip)] {
-        let error = expect_refused(format, archive);
-        assert!(
-            error.contains("below an archive symlink"),
-            "{format:?}: {error}"
+        assert_eq!(
+            expect_refused(format, archive),
+            "archive member \"link/file\" lies below an archive symlink",
+            "{format:?}"
         );
         assert!(!archive.with_extension("out").join("sub/file").exists());
     }
@@ -529,17 +563,23 @@ fn caps_are_enforced() {
         max_entry_bytes: 10,
         ..Limits::default()
     };
-    assert!(small(entry_cap, "o1").contains("size cap"));
+    assert_eq!(
+        small(entry_cap, "o1"),
+        "archive member \"a\" exceeds the extraction size cap"
+    );
     let total_cap = Limits {
         max_total_bytes: 100,
         ..Limits::default()
     };
-    assert!(small(total_cap, "o2").contains("size cap"));
+    assert_eq!(
+        small(total_cap, "o2"),
+        "archive member \"b\" exceeds the extraction size cap"
+    );
     let count_cap = Limits {
         max_entries: 1,
         ..Limits::default()
     };
-    assert!(small(count_cap, "o3").contains("more than 1 entries"));
+    assert_eq!(small(count_cap, "o3"), "archive has more than 1 entries");
 }
 
 #[test]
@@ -547,10 +587,16 @@ fn magic_must_match_the_format() {
     let dir = dx_test_scratch::tempdir("dx-archive-");
     let archive = dir.path().join("dx.zip");
     tar_gz(&archive, MEMBERS);
-    assert!(expect_refused(Format::Zip, &archive).contains("does not look like"));
+    assert_eq!(
+        expect_refused(Format::Zip, &archive),
+        format!("{} does not look like a .zip archive", archive.display())
+    );
     let empty = dir.path().join("empty.tar.gz");
     fs::write(&empty, b"").expect("write");
-    assert!(expect_refused(Format::TarGz, &empty).contains("does not look like"));
+    assert_eq!(
+        expect_refused(Format::TarGz, &empty),
+        format!("{} does not look like a .tar.gz archive", empty.display())
+    );
 }
 
 #[test]
@@ -562,14 +608,20 @@ fn destination_must_be_new_or_empty() {
     fs::create_dir_all(&dest).expect("dest");
     fs::write(dest.join("keep"), b"keep").expect("keep");
     let error = extract(&archive, Format::TarGz, &dest, Limits::default()).expect_err("busy");
-    assert!(error.to_string().contains("not empty"), "{error}");
+    assert_eq!(
+        error.to_string(),
+        format!("extraction target {} is not empty", dest.display())
+    );
     let file_dest = dir.path().join("file");
     fs::write(&file_dest, b"").expect("file");
     let file_error =
         extract(&archive, Format::TarGz, &file_dest, Limits::default()).expect_err("file");
-    assert!(
-        file_error.to_string().contains("not a directory"),
-        "{file_error}"
+    assert_eq!(
+        file_error.to_string(),
+        format!(
+            "extraction target {} is not a directory",
+            file_dest.display()
+        )
     );
     let empty = dir.path().join("empty");
     fs::create_dir_all(&empty).expect("empty");
@@ -876,16 +928,19 @@ fn visit_reads_every_format_and_keeps_repeated_names() {
 fn visit_refuses_unsafe_names_and_oversized_bodies() {
     let tar = plain_tar(&[("../x", b"x", 0o644)]);
     let error = visit_all(Format::Tar, &tar, Limits::default()).expect_err("dot dot");
-    assert!(error.to_string().contains("'..'"), "{error}");
+    assert_eq!(
+        error.to_string(),
+        refused_name("../x", "must not contain '.' or '..'")
+    );
     let big_tar = plain_tar(&[("x", b"12345", 0o644)]);
     let entry_limits = Limits {
         max_entry_bytes: 4,
         ..Limits::default()
     };
     let oversized_error = visit_all(Format::Tar, &big_tar, entry_limits).expect_err("oversized");
-    assert!(
-        oversized_error.to_string().contains("size cap"),
-        "{oversized_error}"
+    assert_eq!(
+        oversized_error.to_string(),
+        "archive member \"x\" exceeds the read size cap"
     );
     let pair_tar = plain_tar(&[("x", b"12", 0o644), ("y", b"34", 0o644)]);
     let total_limits = Limits {
@@ -999,7 +1054,10 @@ fn tar_stream_refuses_a_reader_of_the_wrong_size() {
             .add_file_from("a.txt", size, &mut io::Cursor::new(data), 0o644)
             .expect_err("wrong size");
         assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
-        assert!(error.to_string().contains("exactly"), "{error}");
+        assert_eq!(
+            error.to_string(),
+            format!("tar member \"a.txt\" did not yield exactly {size} bytes")
+        );
     }
 }
 
@@ -1087,7 +1145,10 @@ fn visit_strips_dot_slash_and_skips_the_root_dir() {
     assert_eq!(names, ["blobs", "index.json"]);
     let escaping = raw_tar(&[("./../x", tar::EntryType::Regular, "", b"x")]);
     let error = visit_tar_all(&escaping).expect_err("escaping name");
-    assert!(error.to_string().contains("'..'"), "{error}");
+    assert_eq!(
+        error.to_string(),
+        refused_name("../x", "must not contain '.' or '..'")
+    );
 }
 
 #[test]
@@ -1165,7 +1226,10 @@ fn extract_matching_refuses_a_kept_dot_dot_member() {
         |name| name.starts_with("keep/"),
     )
     .expect_err("refused");
-    assert!(error.to_string().contains("'..'"), "{error}");
+    assert_eq!(
+        error.to_string(),
+        refused_name("keep/../../escape", "must not contain '.' or '..'")
+    );
     assert!(!dir.path().join("escape").exists());
 }
 
@@ -1187,16 +1251,16 @@ fn check_zip_reads_every_member_under_the_caps() {
         ..Limits::default()
     };
     let error = check_zip(open(), entry_cap).expect_err("capped");
-    assert!(error.to_string().contains("size cap"), "{error}");
+    assert_eq!(
+        error.to_string(),
+        "archive member \"pkg/a.txt\" exceeds the read size cap"
+    );
     let count_cap = Limits {
         max_entries: 1,
         ..Limits::default()
     };
     let capped_error = check_zip(open(), count_cap).expect_err("capped");
-    assert!(
-        capped_error.to_string().contains("more than 1 entries"),
-        "{capped_error}"
-    );
+    assert_eq!(capped_error.to_string(), "archive has more than 1 entries");
 }
 
 #[test]
@@ -1221,7 +1285,10 @@ fn check_zip_refuses_a_dot_dot_member() {
     zip_file(&archive, &[("../escape", b"x", 0o644)]);
     let error =
         check_zip(File::open(&archive).expect("open"), Limits::default()).expect_err("refused");
-    assert!(error.to_string().contains("'..'"), "{error}");
+    assert_eq!(
+        error.to_string(),
+        refused_name("../escape", "must not contain '.' or '..'")
+    );
 }
 
 #[test]
@@ -1270,7 +1337,10 @@ fn extract_refuses_a_corrupt_gzip_trailer() {
         Limits::default(),
     )
     .expect_err("corrupt trailer");
-    assert!(error.to_string().contains("checksum"), "{error}");
+    assert_eq!(
+        error.to_string(),
+        "corrupt gzip stream does not have a matching checksum"
+    );
 }
 
 #[test]
@@ -1281,7 +1351,10 @@ fn ustar_writers_refuse_sizes_the_header_cannot_hold() {
         .add_file_from("big", 1 << 33, &mut io::empty(), 0o644)
         .expect_err("too big");
     assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
-    assert!(error.to_string().contains("ustar"), "{error}");
+    assert_eq!(
+        error.to_string(),
+        "tar member \"big\" is 8589934592 bytes; a ustar header holds at most 8589934591"
+    );
     drop(stream);
     assert_eq!(sink, Vec::<u8>::new());
 }
@@ -1293,7 +1366,13 @@ fn tar_writer_names_a_directory_that_does_not_fit() {
         .add_dir(&"d".repeat(100), 0o755)
         .expect_err("too long with the slash");
     assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
-    assert!(error.to_string().contains("tar member name"), "{error}");
+    assert_eq!(
+        error.to_string(),
+        format!(
+            "tar member name {:?} must be at most 100 bytes, or split at a '/' into a prefix of at most 155 bytes and a name of at most 100 bytes",
+            "d".repeat(100)
+        )
+    );
 }
 
 #[test]
@@ -1314,8 +1393,12 @@ fn extract_errors_name_the_member_and_archive() {
         Limits::default(),
     )
     .expect_err("file below a file");
-    assert!(
-        below_file_error.to_string().contains("a/b"),
+    assert_eq!(
+        below_file_error
+            .to_string()
+            .split_once(": ")
+            .map(|(what, _)| what),
+        Some("write \"a/b\""),
         "{below_file_error}"
     );
     let missing = dir.path().join("missing.zip");
@@ -1327,15 +1410,11 @@ fn extract_errors_name_the_member_and_archive() {
     )
     .expect_err("missing");
     assert_eq!(missing_error.kind(), io::ErrorKind::NotFound);
-    assert!(
-        missing_error.to_string().contains("missing.zip"),
-        "{missing_error}"
-    );
+    let not_found = File::open(&missing).expect_err("missing");
+    let named = format!("{}: {not_found}", missing.display());
+    assert_eq!(missing_error.to_string(), named);
     let member_error = read_zip_member(&missing, "a", 10).expect_err("missing");
-    assert!(
-        member_error.to_string().contains("missing.zip"),
-        "{member_error}"
-    );
+    assert_eq!(member_error.to_string(), named);
 }
 
 #[test]

@@ -364,8 +364,10 @@ fn run_bazel_reports_a_spawn_failure_and_asks_the_caller_to_stop() {
     );
     assert_eq!(code, Err(operational_code()));
     let err = String::from_utf8(err).expect("utf8");
-    assert!(err.starts_with("dx: launch_failed: "), "{err}");
-    assert!(err.contains("fake launch failure"), "{err}");
+    assert_eq!(
+        err,
+        "dx: launch_failed: failed to launch Bazel: fake launch failure\nnext: install Bazelisk as `bazel` and put it on PATH.\n"
+    );
 }
 
 #[test]
@@ -392,7 +394,7 @@ fn run_bazel_reports_a_signalled_bazel_and_asks_the_caller_to_stop() {
     );
     assert_eq!(code, Err(operational_code()));
     let err = String::from_utf8(err).expect("utf8");
-    assert!(err.starts_with("dx: bazel_signalled: "), "{err}");
+    assert_eq!(err, "dx: bazel_signalled: Bazel terminated by signal\n");
 }
 
 fn disk_runner(code: i32, free: Option<u64>) -> ProbeRunner {
@@ -454,7 +456,7 @@ fn run_bazel_app_keeps_exit_36_on_a_nearly_full_disk() {
         );
         assert!(out.is_empty(), "{}", String::from_utf8_lossy(&out));
         let err = String::from_utf8(err).expect("utf8");
-        assert!(!err.contains("disk_"), "{err}");
+        assert_eq!(err, "");
         assert!(runner.probed.borrow().is_empty());
     }
 }
@@ -462,8 +464,16 @@ fn run_bazel_app_keeps_exit_36_on_a_nearly_full_disk() {
 #[test]
 fn run_bazel_app_still_reports_spawn_failures_and_signals() {
     for (spawn_error, code, expected) in [
-        (true, Some(0i32), "launch_failed"),
-        (false, None, "bazel_signalled"),
+        (
+            true,
+            Some(0i32),
+            "dx: launch_failed: failed to launch Bazel: fake launch failure\nnext: install Bazelisk as `bazel` and put it on PATH.\n",
+        ),
+        (
+            false,
+            None,
+            "dx: bazel_signalled: Bazel terminated by signal\n",
+        ),
     ] {
         let runner = ProbeRunner {
             code,
@@ -486,7 +496,7 @@ fn run_bazel_app_still_reports_spawn_failures_and_signals() {
         );
         assert_eq!(exit, Err(operational_code()));
         let err = String::from_utf8(err).expect("utf8");
-        assert!(err.starts_with(&format!("dx: {expected}: ")), "{err}");
+        assert_eq!(err, expected);
         assert!(runner.probed.borrow().is_empty());
     }
 }
@@ -546,7 +556,7 @@ fn run_bazel_keeps_bazel_signalled_when_the_signal_is_known() {
     );
     assert_eq!(code, Err(operational_code()));
     let err = String::from_utf8(err).expect("utf8");
-    assert!(err.starts_with("dx: bazel_signalled: "), "{err}");
+    assert_eq!(err, "dx: bazel_signalled: Bazel terminated by signal\n");
 }
 
 #[test]
@@ -554,21 +564,11 @@ fn disk_full_names_exit_36_on_a_nearly_full_disk() {
     let runner = disk_runner(36, Some(1 << 20i32));
     let (code, _, err) = run_on_disk(&runner, OutputMode::Text { quiet: false });
     assert_eq!(code, Err(36i32));
-    assert!(
-        err.contains(
-            "dx: disk_low: 1.0 MiB free at /ws; free disk space with `dx worktree prune --apply`\n"
-        ),
-        "{err}"
-    );
-    assert!(
-        err.contains("dx: disk_full: Bazel exited 36 with 1.0 MiB free at /ws; the disk is full\n"),
-        "{err}"
-    );
-    assert!(
-        err.contains(
-            "next: free disk space (try `dx worktree prune --apply`) and run the command again.\n"
-        ),
-        "{err}"
+    assert_eq!(
+        err,
+        "dx: disk_low: 1.0 MiB free at /ws; free disk space with `dx worktree prune --apply`\n\
+         dx: disk_full: Bazel exited 36 with 1.0 MiB free at /ws; the disk is full\n\
+         next: free disk space (try `dx worktree prune --apply`) and run the command again.\n"
     );
     assert!(runner.probed.borrow().contains(&PathBuf::from("/ob")));
 
@@ -617,8 +617,10 @@ fn other_exits_on_a_nearly_full_disk_only_warn() {
     let runner = disk_runner(1, Some(1 << 20i32));
     let (code, _, err) = run_on_disk(&runner, OutputMode::Text { quiet: false });
     assert_eq!(code, Ok(1i32));
-    assert!(err.starts_with("dx: disk_low: "), "{err}");
-    assert!(!err.contains("disk_full"), "{err}");
+    assert_eq!(
+        err,
+        "dx: disk_low: 1.0 MiB free at /ws; free disk space with `dx worktree prune --apply`\n"
+    );
     assert_eq!(
         runner.probed.borrow().len(),
         disk::disk_paths(Path::new("/ws"), &["--output_base=/ob".to_owned()]).len()
@@ -677,8 +679,16 @@ fn text_finding_prints_the_verified_location_tool_rule_severity_and_message() {
 fn text_finding_colors_severity_only_when_asked() {
     let mut record = finding(Some("src/a.py"), None);
     record.diagnostic.severity = Severity::Error;
-    assert!(text_finding_colored(&record, true).contains("\x1b[31merror\x1b[0m"));
-    assert!(!text_finding_colored(&record, false).contains('\x1b'));
+    assert_eq!(
+        (
+            text_finding_colored(&record, true),
+            text_finding_colored(&record, false)
+        ),
+        (
+            "src/a.py: \x1b[31merror\x1b[0m: mapped [lint-tool/rule] (fixable)".to_owned(),
+            "src/a.py: error: mapped [lint-tool/rule] (fixable)".to_owned()
+        )
+    );
 }
 
 #[test]
@@ -700,7 +710,10 @@ fn text_finding_does_not_repeat_a_tool_prefix_in_the_rule() {
     let mut record = finding(Some("src/a.py"), None);
     record.diagnostic.tool = "vuln".to_owned();
     record.diagnostic.rule = Some("vuln/GHSA-1".to_owned());
-    assert!(text_finding(&record).contains("[vuln/GHSA-1]"));
+    assert_eq!(
+        text_finding(&record),
+        "src/a.py: warning: mapped [vuln/GHSA-1] (fixable)"
+    );
 }
 
 #[test]
@@ -743,7 +756,10 @@ fn text_finding_never_guesses_a_location() {
     );
     let mut stray = finding(Some("src/a.py"), None);
     stray.span = Some((at(9, 9), at(9, 9)));
-    assert!(text_finding(&stray).starts_with("src/a.py: warning"));
+    assert_eq!(
+        text_finding(&stray),
+        "src/a.py: warning: mapped [lint-tool/rule] (fixable)"
+    );
 }
 
 #[test]
@@ -871,8 +887,10 @@ fn report_failed_writes_the_line_and_only_json_emits_the_event() {
         Ok(())
     );
     let text = String::from_utf8(err).unwrap();
-    assert!(text.starts_with("dx: report_failed: boom\n"), "{text}");
-    assert!(text.contains("\nnext: "), "{text}");
+    assert_eq!(
+        text,
+        "dx: report_failed: boom\nnext: make the report destination writable and run the command again.\n"
+    );
     assert!(out.is_empty(), "{out:?}");
 
     let mut diff_out = Vec::new();
@@ -882,11 +900,7 @@ fn report_failed_writes_the_line_and_only_json_emits_the_event() {
         Ok(())
     );
     let diff_text = String::from_utf8(diff_err).unwrap();
-    assert!(
-        diff_text.starts_with("dx: report_failed: boom\n"),
-        "{diff_text}"
-    );
-    assert!(diff_text.contains("\nnext: "), "{diff_text}");
+    assert_eq!(diff_text, text);
     assert!(diff_out.is_empty(), "{diff_out:?}");
 
     let mut json_out = Vec::new();
@@ -896,11 +910,7 @@ fn report_failed_writes_the_line_and_only_json_emits_the_event() {
         Ok(())
     );
     let json_text = String::from_utf8(json_err).unwrap();
-    assert!(
-        json_text.starts_with("dx: report_failed: boom\n"),
-        "{json_text}"
-    );
-    assert!(json_text.contains("\nnext: "), "{json_text}");
+    assert_eq!(json_text, text);
     let event: serde_json::Value = serde_json::from_slice(&json_out).unwrap();
     assert_eq!(event["code"], CODE_REPORT_FAILED);
     assert_eq!(event["message"], "boom");
@@ -920,8 +930,10 @@ fn report_failed_with_next_replaces_the_default_next_step() {
         Ok(())
     );
     let text = String::from_utf8(err).unwrap();
-    assert!(text.contains("fix the test or coverage problem"), "{text}");
-    assert!(!text.contains("writable"), "{text}");
+    assert_eq!(
+        text,
+        "dx: report_failed: boom\nnext: fix the test or coverage problem reported above and run the command again.\n"
+    );
 }
 
 #[test]
@@ -1033,17 +1045,24 @@ fn write_report_document_honours_the_destination() {
     )
     .expect_err("broken pipe");
     assert_eq!(err.destination, "-");
-    assert!(err.reason.contains("broken pipe"), "{err}");
+    assert_eq!(err.reason, "broken pipe");
 }
 
 #[test]
 fn write_report_file_refuses_a_parent_that_is_not_a_directory() {
     let dir = dx_test_scratch::tempdir("dx-exec-core-");
     let err = write_report_file(dir.path(), "nested/out.sarif", "{}\n").expect_err("no parent");
-    assert!(err.destination.contains("nested"), "{err}");
-    assert!(err.destination.contains("out.sarif"), "{err}");
-    assert!(err.reason.contains("parent directory"), "{err}");
-    assert!(err.reason.contains("does not exist"), "{err}");
+    let nested = dir.path().join("nested");
+    assert_eq!(
+        (err.destination, err.reason),
+        (
+            nested.join("out.sarif").display().to_string(),
+            format!(
+                "parent directory {:?} does not exist",
+                nested.display().to_string()
+            )
+        )
+    );
     assert!(!dir.path().join("nested").exists());
     fs::create_dir_all(dir.path().join("nested")).expect("mkdir");
     write_report_file(dir.path(), "nested/out.sarif", "{}\n").expect("write");
@@ -1052,10 +1071,7 @@ fn write_report_file_refuses_a_parent_that_is_not_a_directory() {
         "{}\n"
     );
     let dir_err = write_report_file(dir.path(), "nested", "{}\n").expect_err("is a directory");
-    assert!(
-        dir_err.reason.contains("destination is a directory"),
-        "{dir_err}"
-    );
+    assert_eq!(dir_err.reason, "destination is a directory");
 }
 
 #[test]
@@ -1064,7 +1080,7 @@ fn write_report_file_keeps_stale_content_on_failure() {
     fs::write(dir.path().join("out.sarif"), "stale\n").expect("stale");
     fs::create_dir_all(dir.path().join("blocked")).expect("mkdir");
     let err = write_report_file(dir.path(), "blocked", "{}\n").expect_err("directory");
-    assert!(err.reason.contains("destination is a directory"), "{err}");
+    assert_eq!(err.reason, "destination is a directory");
     assert_eq!(
         fs::read_to_string(dir.path().join("out.sarif")).expect("stale kept"),
         "stale\n"
@@ -1076,8 +1092,14 @@ fn write_report_file_reports_unwritable_destinations() {
     let dir = dx_test_scratch::tempdir("dx-exec-core-");
     let name = format!("{}.sarif", "x".repeat(300));
     let err = write_report_file(dir.path(), &name, "{}\n").expect_err("unwritable");
-    assert!(err.destination.ends_with(&name), "{err}");
-    assert!(!err.reason.is_empty(), "{err}");
+    let refused = File::create(dir.path().join(&name)).expect_err("the name is too long");
+    assert_eq!(
+        (err.destination, err.reason),
+        (
+            dir.path().join(&name).display().to_string(),
+            refused.to_string()
+        )
+    );
     assert_eq!(
         fs::read_dir(dir.path()).expect("list").count(),
         0,
@@ -1104,25 +1126,31 @@ fn collect_targets_names_the_failure_by_stage() {
     let message = error.message();
     assert_eq!(error.exit_code(), 1i32);
     assert_eq!(bep_error_code(&error), CODE_UNREADABLE_BEP);
-    assert!(message.contains("failed to read build events"), "{message}");
+    assert_eq!(
+        message,
+        format!(
+            "failed to read build events: {}",
+            File::open(&bep).expect_err("absent")
+        )
+    );
 
     fs::write(&bep, "").expect("bep");
     let empty_error = collect_targets(&bep, "", dir.path()).expect_err("empty group");
     let empty_message = empty_error.message();
     assert_eq!(empty_error.exit_code(), 1i32);
-    assert!(
-        empty_message.contains("invalid BEP config"),
-        "{empty_message}"
+    assert_eq!(
+        empty_message,
+        "invalid BEP config: empty output group: want a non-empty output group name"
     );
 
     fs::write(&bep, [0x02, 0xff, 0xfe]).expect("bep");
     let bad_error = collect_targets(&bep, "dx_results", dir.path()).expect_err("bad");
     let bad_message = bad_error.message();
     assert_eq!(bad_error.exit_code(), 1i32);
-    assert!(
-        bad_message.contains("invalid build events"),
-        "{bad_message}"
-    );
+    let decoder_reason = bad_message
+        .strip_prefix("invalid build events: event 1: undecodable event: ")
+        .unwrap_or_default();
+    assert!(!decoder_reason.is_empty(), "{bad_message}");
 }
 
 #[test]
@@ -1138,9 +1166,9 @@ fn collect_targets_rejects_a_cut_off_last_event() {
     let error = collect_targets(&bep, "dx_results", dir.path()).expect_err("cut");
     let message = error.message();
     assert_eq!(error.exit_code(), 1i32);
-    assert!(
-        message.starts_with("invalid build events: event 2: cut off"),
-        "{message}"
+    assert_eq!(
+        message,
+        "invalid build events: event 2: cut off after 10 of 11 bytes"
     );
 }
 
@@ -1240,17 +1268,42 @@ fn operational_returns_broken_pipe_on_truncated_stdout() {
 #[test]
 fn report_dx_error_exits_by_kind_and_keeps_the_code() {
     let table = [
-        (dx_error::DxError::usage("bad flag"), 2i32),
-        (dx_error::DxError::failure("refused"), 1i32),
-        (dx_error::DxError::infra("disk gone"), 3i32),
+        (dx_error::DxError::usage("bad flag"), 2i32, "operational"),
+        (dx_error::DxError::failure("refused"), 1i32, "operational"),
+        (dx_error::DxError::infra("disk gone"), 3i32, "operational"),
     ];
-    for (error, exit) in table {
+    for (error, exit, cause) in table {
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let got = report_dx_error(OutputMode::Json, &mut out, &mut err, "update.test", &error);
         assert_eq!(got, exit, "{error}");
-        let text = String::from_utf8(out).unwrap();
-        assert!(text.contains("update.test"), "{text}");
-        assert!(text.contains(error.message()), "{text}");
+        let events: Vec<serde_json::Value> = String::from_utf8(out)
+            .unwrap()
+            .lines()
+            .map(|line| {
+                let mut event: serde_json::Value = serde_json::from_str(line).expect("NDJSON");
+                let _schema = event
+                    .as_object_mut()
+                    .and_then(|fields| fields.remove("schema"));
+                event
+            })
+            .collect();
+        assert_eq!(
+            events,
+            [
+                serde_json::json!({
+                    "cause": cause,
+                    "code": "update.test",
+                    "event": "error",
+                    "message": error.message(),
+                }),
+                serde_json::json!({
+                    "event": "command_finished",
+                    "exit_code": exit,
+                    "results_complete": false,
+                    "status": "failed",
+                }),
+            ]
+        );
     }
 }
 
@@ -1268,8 +1321,10 @@ fn a_git_failure_names_the_fatal_line_not_a_leading_warning() {
         Some(128i32),
         b"warning: LF will be replaced by CRLF in a.txt.\r\nfatal: bad revision 'x'\r\n",
     );
-    assert!(message.contains("fatal: bad revision 'x'"), "{message}");
-    assert!(!message.contains("warning:"), "{message}");
+    assert_eq!(
+        message,
+        "git diff failed: fatal: bad revision 'x' (exit 128)"
+    );
 }
 
 #[test]
@@ -1325,9 +1380,12 @@ fn temp_path_not_utf8_names_the_variable() {
         (Os::Linux, "TMPDIR"),
         (Os::Macos, "TMPDIR"),
     ] {
-        let message = temp_path_not_utf8(os);
-        assert!(message.contains("not UTF-8"), "{message}");
-        assert!(message.contains(var), "{message}");
+        assert_eq!(
+            temp_path_not_utf8(os),
+            format!(
+                "temporary event path is not UTF-8; set {var} to a directory with a UTF-8 path"
+            )
+        );
     }
 }
 

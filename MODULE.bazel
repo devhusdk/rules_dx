@@ -157,6 +157,7 @@ single_version_override(
         "//patches/llvm:toolchain_reset.patch",
         "//patches/llvm:mingw_import_libraries_configuration.patch",
         "//patches/llvm:consumer_path_mapping.patch",
+        "//patches/llvm:prebuilt_runtimes_index_root.patch",
     ],
     version = "0.8.27",
 )
@@ -172,7 +173,7 @@ single_version_override(
 
 llvm_project = use_extension("@llvm//extensions:llvm.bzl", "llvm")
 llvm_project.configure(targets = ["AArch64"])
-use_repo(llvm_project, "llvm-project")
+use_repo(llvm_project, "llvm-project", "llvm_prebuilt_runtimes")
 
 llvm_glibc = use_extension("@llvm//runtimes/glibc/extension:glibc.bzl", "glibc", dev_dependency = True)
 llvm_glibc.versions(versions = [

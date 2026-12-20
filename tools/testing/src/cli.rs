@@ -146,6 +146,23 @@ pub fn patch_paths(patch: &str) -> Vec<&str> {
 }
 
 #[must_use]
+#[inline]
+pub fn stderr_diagnostics(err: &str) -> Vec<(&str, &str)> {
+    err.lines()
+        .filter_map(|line| {
+            let line = line.strip_prefix("dx: ")?;
+            let (code, message) = line
+                .strip_prefix("warning: ")
+                .unwrap_or(line)
+                .split_once(": ")?;
+            code.bytes()
+                .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_')
+                .then_some((code, message))
+        })
+        .collect()
+}
+
+#[must_use]
 #[track_caller]
 #[inline]
 pub fn finished_event(events: &[serde_json::Value]) -> &serde_json::Value {
@@ -341,5 +358,17 @@ mod tests {
     fn patch_paths_names_each_new_side_file_header() {
         let patch = "--- a/x.py\n+++ b/x.py\n@@ -1 +1 @@\n-+++ b/no.py\n++++ b/no.py\n--- /dev/null\n+++ b/y.py\n";
         assert_eq!(patch_paths(patch), vec!["x.py", "y.py"]);
+    }
+
+    #[test]
+    fn stderr_diagnostics_split_each_coded_dx_line_into_code_and_message() {
+        let err = "progress\ndx: diff_failed: no change for \"a\": identical\n  excerpt\ndx: bare\ndx: skipped 1 target: x\ndx: warning: sync_failed: exit 1; next: dx sync\n";
+        assert_eq!(
+            stderr_diagnostics(err),
+            vec![
+                ("diff_failed", "no change for \"a\": identical"),
+                ("sync_failed", "exit 1; next: dx sync")
+            ]
+        );
     }
 }

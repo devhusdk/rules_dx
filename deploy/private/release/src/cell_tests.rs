@@ -840,6 +840,8 @@ pub(crate) fn matrix_json(cells: &[Cell]) -> String {
     serde_json::json!({"schema": MATRIX_SCHEMA, "cells": cells}).to_string()
 }
 
+type CellEdit = fn(&mut Cell);
+
 #[test]
 fn parse_matrix_reads_cells_and_rejects_bad_ones() {
     let cell = synthetic_cell("tar.gz");
@@ -847,52 +849,88 @@ fn parse_matrix_reads_cells_and_rejects_bad_ones() {
         parse_matrix(&matrix_json(slice::from_ref(&cell))).expect("matrix"),
         vec![cell.clone()]
     );
-    let error = |cells: Vec<Cell>| {
-        parse_matrix(&matrix_json(&cells))
-            .expect_err("bad")
-            .to_string()
+    let unknown = |field, value: &str, allowed: &'static [&'static str]| CellProblem::Unknown {
+        field,
+        value: value.to_owned(),
+        allowed,
     };
-    let with = |edit: fn(&mut Cell)| {
+    let not_top_level = |kind, name: &str| CellProblem::NotTopLevel {
+        kind,
+        name: name.to_owned(),
+    };
+    let listed_twice = |kind, name: &str| CellProblem::ListedTwice {
+        kind,
+        name: name.to_owned(),
+    };
+    let bad_name = |name: &str| {
+        CellProblem::BadName(dx_deploy_tools::member_name_error(name).expect("refused"))
+    };
+    let cases: Vec<(CellEdit, CellProblem)> = vec![
+        (
+            |entry| entry.os = "solaris".to_owned(),
+            unknown("os", "solaris", &OSES),
+        ),
+        (
+            |entry| entry.machine = "arm64".to_owned(),
+            unknown("machine", "arm64", &MACHINES),
+        ),
+        (
+            |entry| entry.format = "rar".to_owned(),
+            unknown("format", "rar", &FORMATS),
+        ),
+        (|entry| entry.arch.clear(), CellProblem::EmptyNameOrArch),
+        (|entry| entry.name.clear(), CellProblem::EmptyNameOrArch),
+        (
+            |entry| entry.exe = "bin/dx".to_owned(),
+            not_top_level("member", "bin/dx"),
+        ),
+        (|entry| entry.exe = "a=b".to_owned(), bad_name("a=b")),
+        (
+            |entry| entry.runtime = vec!["NOTICE".to_owned()],
+            listed_twice("member", "NOTICE"),
+        ),
+        (
+            |entry| entry.notices = vec!["a/b".to_owned()],
+            not_top_level("notice", "a/b"),
+        ),
+        (
+            |entry| entry.notices = vec!["x".to_owned(), "x".to_owned()],
+            listed_twice("notice", "x"),
+        ),
+        (
+            |entry| entry.notices = vec!["a=b".to_owned()],
+            bad_name("a=b"),
+        ),
+    ];
+    for (edit, want) in cases {
         let mut bad = cell.clone();
         edit(&mut bad);
-        error(vec![bad])
-    };
+        match parse_matrix(&matrix_json(slice::from_ref(&bad))) {
+            Err(CellError::MatrixCell {
+                cell: name,
+                problem,
+            }) => {
+                assert_eq!((name, problem), (bad.name, want));
+            }
+            other => panic!("{want}: {other:?}"),
+        }
+    }
     assert!(matches!(
         parse_matrix(&matrix_json(&[])),
         Err(CellError::MatrixEmpty)
     ));
-    assert!(error(Vec::new()).contains("no cells"));
-    assert!(error(vec![cell.clone(), cell.clone()]).contains("duplicate cell"));
-    assert!(with(|entry| entry.os = "solaris".to_owned()).contains("os \"solaris\""));
-    assert!(with(|entry| entry.machine = "arm64".to_owned()).contains("machine \"arm64\""));
-    assert!(with(|entry| entry.format = "rar".to_owned()).contains("format \"rar\""));
-    assert!(with(|entry| entry.arch.clear()).contains("must be non-empty"));
-    assert!(with(|entry| entry.name.clear()).contains("must be non-empty"));
-    assert!(with(|entry| entry.exe = "bin/dx".to_owned()).contains("top-level name"));
-    assert!(with(|entry| entry.exe = "a=b".to_owned()).contains("must not contain '='"));
-    assert!(with(|entry| entry.runtime = vec!["NOTICE".to_owned()]).contains("listed twice"));
-    assert!(with(|entry| entry.notices = vec!["a/b".to_owned()]).contains("top-level name"));
-    assert!(
-        with(|entry| entry.notices = vec!["x".to_owned(), "x".to_owned()]).contains("listed twice")
-    );
-    assert!(
-        parse_matrix("{")
-            .expect_err("json")
-            .to_string()
-            .starts_with("release matrix:")
-    );
-    assert!(
-        parse_matrix(r#"{"schema":"release-matrix/v2","cells":[]}"#)
-            .expect_err("schema")
-            .to_string()
-            .contains("want \"release-matrix/v1\"")
-    );
-    assert!(
-        parse_matrix(r#"{"schema":"release-matrix/v1","cells":[],"extra":1}"#)
-            .expect_err("unknown field")
-            .to_string()
-            .contains("unknown field")
-    );
+    assert!(matches!(
+        parse_matrix(&matrix_json(&[cell.clone(), cell.clone()])),
+        Err(CellError::MatrixDuplicate { cell: name }) if name == cell.name
+    ));
+    assert!(matches!(
+        parse_matrix(r#"{"schema":"release-matrix/v2","cells":[]}"#),
+        Err(CellError::MatrixSchema { schema }) if schema == "release-matrix/v2"
+    ));
+    assert!(matches!(
+        parse_matrix(r#"{"schema":"release-matrix/v1","cells":[],"extra":1}"#),
+        Err(CellError::MatrixJson(_))
+    ));
 }
 
 pub(crate) fn release() -> Release {

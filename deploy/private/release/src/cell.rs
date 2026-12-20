@@ -346,7 +346,7 @@ pub enum CellError {
     Io(PathIoError),
     MatrixCell {
         cell: String,
-        reason: String,
+        problem: CellProblem,
     },
     MatrixDuplicate {
         cell: String,
@@ -434,9 +434,9 @@ impl fmt::Display for CellError {
             Self::Io(ref source) => write!(f, "{source}"),
             Self::MatrixCell {
                 ref cell,
-                ref reason,
+                ref problem,
             } => {
-                write!(f, "release matrix: cell {}: {reason}", quoted(cell))
+                write!(f, "release matrix: cell {}: {problem}", quoted(cell))
             }
             Self::MatrixDuplicate { ref cell } => {
                 write!(f, "release matrix: duplicate cell {}", quoted(cell))
@@ -567,17 +567,88 @@ pub fn parse_matrix(text: &str) -> Result<Vec<Cell>, CellError> {
                 cell: cell.name.clone(),
             });
         }
-        if let Some(reason) = cell_error(cell) {
+        if let Some(problem) = cell_problem(cell) {
             return Err(CellError::MatrixCell {
                 cell: cell.name.clone(),
-                reason,
+                problem,
             });
         }
     }
     Ok(matrix.cells)
 }
 
-fn cell_error(cell: &Cell) -> Option<String> {
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum CellProblem {
+    BadName(String),
+    EmptyNameOrArch,
+    ListedTwice {
+        kind: &'static str,
+        name: String,
+    },
+    NotTopLevel {
+        kind: &'static str,
+        name: String,
+    },
+    Unknown {
+        field: &'static str,
+        value: String,
+        allowed: &'static [&'static str],
+    },
+}
+
+impl fmt::Display for CellProblem {
+    #[inline]
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::BadName(ref reason) => f.write_str(reason),
+            Self::EmptyNameOrArch => f.write_str("name and arch must be non-empty"),
+            Self::ListedTwice { kind, ref name } => {
+                write!(f, "{kind} {} is listed twice", quoted(name))
+            }
+            Self::NotTopLevel { kind, ref name } => {
+                write!(f, "{kind} {} must be a top-level name", quoted(name))
+            }
+            Self::Unknown {
+                field,
+                ref value,
+                allowed,
+            } => write!(
+                f,
+                "{field} {}, want one of {}",
+                quoted(value),
+                quoted_list(allowed)
+            ),
+        }
+    }
+}
+
+fn names_problem<'name>(
+    kind: &'static str,
+    names: impl IntoIterator<Item = &'name String>,
+    mut seen: BTreeSet<&'name str>,
+) -> Option<CellProblem> {
+    for name in names {
+        if name.contains('/') {
+            return Some(CellProblem::NotTopLevel {
+                kind,
+                name: name.clone(),
+            });
+        }
+        if let Some(reason) = dx_deploy_tools::member_name_error(name) {
+            return Some(CellProblem::BadName(reason));
+        }
+        if !seen.insert(name) {
+            return Some(CellProblem::ListedTwice {
+                kind,
+                name: name.clone(),
+            });
+        }
+    }
+    None
+}
+
+fn cell_problem(cell: &Cell) -> Option<CellProblem> {
     let words = [
         ("os", &cell.os, &OSES[..]),
         ("machine", &cell.machine, &MACHINES[..]),
@@ -585,47 +656,23 @@ fn cell_error(cell: &Cell) -> Option<String> {
     ];
     for (field, value, allowed) in words {
         if !allowed.contains(&value.as_str()) {
-            return Some(format!(
-                "{field} {}, want one of {}",
-                quoted(value),
-                quoted_list(allowed)
-            ));
+            return Some(CellProblem::Unknown {
+                field,
+                value: value.clone(),
+                allowed,
+            });
         }
     }
     if cell.name.is_empty() || cell.arch.is_empty() {
-        return Some("name and arch must be non-empty".to_owned());
+        return Some(CellProblem::EmptyNameOrArch);
     }
-    let mut members: BTreeSet<&str> = ["LICENSE", "NOTICE", "IDENTITY.txt"].into_iter().collect();
-    for member in iter::once(&cell.exe).chain(&cell.runtime) {
-        if member.contains('/') {
-            return Some(format!(
-                "member {} must be a top-level name",
-                quoted(member)
-            ));
-        }
-        if let Some(reason) = dx_deploy_tools::member_name_error(member) {
-            return Some(reason);
-        }
-        if !members.insert(member) {
-            return Some(format!("member {} is listed twice", quoted(member)));
-        }
-    }
-    let mut notices = BTreeSet::new();
-    for notice in &cell.notices {
-        if notice.contains('/') {
-            return Some(format!(
-                "notice {} must be a top-level name",
-                quoted(notice)
-            ));
-        }
-        if let Some(reason) = dx_deploy_tools::member_name_error(notice) {
-            return Some(reason);
-        }
-        if !notices.insert(notice) {
-            return Some(format!("notice {} is listed twice", quoted(notice)));
-        }
-    }
-    None
+    let packaged = ["LICENSE", "NOTICE", "IDENTITY.txt"].into_iter().collect();
+    names_problem(
+        "member",
+        iter::once(&cell.exe).chain(&cell.runtime),
+        packaged,
+    )
+    .or_else(|| names_problem("notice", &cell.notices, BTreeSet::new()))
 }
 
 fn magic_format(bytes: &[u8]) -> &'static str {

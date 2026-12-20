@@ -601,7 +601,8 @@ fn check_init(
 #[cfg(test)]
 mod tests {
 
-    use super::{DX_RUNNER, license_ids, next_steps, sync_step};
+    use super::{DX_RUNNER, license_ids, next_steps};
+    use crate::adopt::agents;
     use crate::adopt::execute_adoption;
     use crate::adopt::test_support::{Truncated, env, invocation, run};
     use alloc::collections::BTreeSet;
@@ -1021,8 +1022,7 @@ mod tests {
         assert!(root.join(".codex/hooks.json").exists());
         assert!(root.join(".gemini/settings.json").exists());
         let agents = fs::read_to_string(root.join("AGENTS.md")).expect("agents");
-        assert!(agents.contains("dx check --apply <paths>"), "{agents}");
-        assert!(agents.contains("dx test <paths>"), "{agents}");
+        assert_eq!(agents, agents::block());
         assert_eq!(
             fs::read_to_string(root.join("CLAUDE.md")).expect("claude"),
             "@AGENTS.md\n"
@@ -1156,8 +1156,10 @@ mod tests {
         assert_eq!(code, 0i32);
         assert!(wrote(&out).contains(&"AGENTS.md"), "{out}");
         let agents = fs::read_to_string(root.join("AGENTS.md")).expect("agents");
-        assert!(agents.starts_with("# Mine\n\nKeep this.\n"), "{agents}");
-        assert!(agents.contains("dx worktree add <branch>"), "{agents}");
+        assert_eq!(
+            agents,
+            format!("# Mine\n\nKeep this.\n\n{}", agents::block())
+        );
         let (code_13, out_6, _err_3) = run(&inv, &root);
         assert_eq!(code_13, 0i32);
         assert!(wrote(&out_6).is_empty(), "{out_6}");
@@ -1452,12 +1454,12 @@ mod tests {
 
     #[test]
     fn github_settings_steps_only_for_github_workflows() {
-        let sync = sync_step(DX_RUNNER, false);
+        let sync = "run `dx sync` to fill .dx/local, then `direnv allow`";
         let scratch = dx_test_scratch::tempdir("dx-adopt-init-github-notes-");
         let root = scratch.path().to_path_buf();
         let (code, _, err) = run(&invocation(&["init", "--apply", "--ci=github"]), &root);
         assert_eq!(code, 0i32, "{err}");
-        let github: Vec<&str> = core::iter::once(sync.as_str())
+        let github: Vec<&str> = core::iter::once(sync)
             .chain(dx_adopt::GITHUB_SETTINGS_STEPS)
             .collect();
         assert_eq!(next_lines(&err), github, "{err}");
@@ -1465,15 +1467,28 @@ mod tests {
         let root_2 = scratch_2.path().to_path_buf();
         let (code_2, _, err_2) = run(&invocation(&["init", "--apply", "--ci=gitlab"]), &root_2);
         assert_eq!(code_2, 0i32, "{err_2}");
-        assert_eq!(next_lines(&err_2), [sync.as_str()], "{err_2}");
+        assert_eq!(next_lines(&err_2), [sync], "{err_2}");
     }
 
     #[test]
-    fn sync_step_names_the_envrc_lines_when_the_file_was_refused() {
-        let note = sync_step(DX_RUNNER, true);
-        assert!(note.contains("PATH_add .dx/local/bin"), "{note}");
-        assert!(note.contains("watch_file .dx/local/current"), "{note}");
-        assert!(!sync_step(DX_RUNNER, false).contains("PATH_add"));
+    fn init_names_the_envrc_lines_when_an_envrc_already_exists() {
+        let scratch = dx_test_scratch::tempdir("dx-adopt-init-envrc-");
+        let root = scratch.path().to_path_buf();
+        fs::write(root.join(".envrc"), "use nix\n").expect("seed");
+        let (code, out, err) = run(&invocation(&["init", "--apply", "--ci=gitlab"]), &root);
+        assert_eq!(code, 0i32, "{err}");
+        assert!(!wrote(&out).contains(&".envrc"), "{out}");
+        assert_eq!(
+            fs::read_to_string(root.join(".envrc")).expect("envrc"),
+            "use nix\n"
+        );
+        assert_eq!(
+            next_lines(&err),
+            [
+                "run `dx sync` to fill .dx/local; .envrc already exists, so add these lines to it, then `direnv allow`: PATH_add .dx/local/bin and watch_file .dx/local/current"
+            ],
+            "{err}"
+        );
     }
 
     #[test]
@@ -1590,12 +1605,10 @@ mod tests {
         let inv = invocation(&["init", "--apply", "demo"]);
         assert_eq!(run(&inv, &root).0, 0i32);
         let rc = fs::read_to_string(root.join("demo/.bazelrc")).expect("bazelrc");
-        assert!(
-            rc.lines()
-                .any(|line| line == "try-import %workspace%/.dx/bazelrc"),
-            "{rc}"
+        assert_eq!(
+            rc,
+            "# dx: yours; dx adds its missing lines\n# dx Bazel preset; comment out the import to drop it.\ntry-import %workspace%/.dx/bazelrc\n\ntry-import %workspace%/user.bazelrc\n"
         );
-        assert!(!rc.contains("--registry"), "{rc}");
         let before = tree(&root);
         let (code, out, err) = run(&inv, &root);
         assert_eq!(code, 0i32, "{err}");
@@ -1615,7 +1628,7 @@ mod tests {
         fs::write(&ci, &stale).expect("stale");
         let (code, out, err) = run(&inv, &root);
         assert_eq!(code, 0i32, "{err}");
-        assert!(out.contains("wrote .github/workflows/ci.yml"), "{out}");
+        assert_eq!(wrote(&out), [".github/workflows/ci.yml"], "{out}");
         assert_eq!(fs::read_to_string(&ci).expect("read"), fresh);
     }
 }

@@ -295,7 +295,7 @@ pub enum ResolveError {
     )]
     NotAPackage { scope: String },
     #[error(
-        "not_deployable {label}: target provides no DeployInfo and is not executable; pass a deployment target or an executable"
+        "not deployable {label}: target provides no DeployInfo and is not executable; pass a deployment target or an executable"
     )]
     NotDeployable { label: String },
     #[error("unsupported path {scope:?}: scope paths must be regular files or directories")]

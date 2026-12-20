@@ -41,17 +41,15 @@ mod tests {
         let run = launch(Some(dir));
         assert!(run.status.success(), "launcher failed:\n{}", run.combined());
         let report = dx_testing::read(&dir.join("sancov.dat"));
-        assert!(
-            report.starts_with("SF:zig/tests/conformance/greet.zig\n"),
+        let files = dx_lcov::parse_lcov(&report).expect("the report is LCOV");
+        assert_eq!(
+            files.keys().collect::<Vec<_>>(),
+            ["zig/tests/conformance/greet.zig"],
             "{report}"
         );
-        let lines: Vec<&str> = report
-            .lines()
-            .filter(|line| line.starts_with("DA:"))
-            .collect();
+        let lines = &files["zig/tests/conformance/greet.zig"].lines;
         assert!(!lines.is_empty(), "{report}");
-        assert!(lines.iter().all(|line| !line.ends_with(",0")), "{report}");
-        assert_eq!(report.matches("SF:").count(), 1, "{report}");
+        assert!(lines.values().all(|hits| *hits > 0), "{report}");
     }
 
     #[test]

@@ -10,8 +10,10 @@ use crate::exec::test_support::applied_change;
 use crate::exec::test_support::change_effects;
 use crate::exec::test_support::event;
 use crate::exec::test_support::event_codes;
+use crate::exec::test_support::graph_rule;
 use crate::exec::test_support::intended_witness;
 use crate::exec::test_support::json_events;
+use crate::exec::test_support::plan_summaries;
 use dx_output::OutputMode;
 use quality_result::proto::Convergence;
 use std::fs;
@@ -82,7 +84,7 @@ fn fix_apply_verifies_quality_apply_with_clean_recheck() {
 }
 
 #[test]
-fn check_apply_workspace_config_scope_keeps_the_write_limit() {
+fn check_apply_on_a_workspace_config_runs_every_phase_on_its_owners() {
     let mut harness = Harness::new("umbrella-config-scope-apply");
     harness.write_source(
         ".bazelrc",
@@ -90,47 +92,35 @@ fn check_apply_workspace_config_scope_keeps_the_write_limit() {
     );
     harness.write_source("tools/workspace/BUILD.bazel", "");
     harness.write_source("tools/workspace/clippy.toml", "");
-    harness.write_source("src/a.py", "x = 1\n");
-    drop(harness.results.insert(
-        "//test:corpus".to_owned(),
-        harness.valid_result(vec![], vec![harness.replacement(b"y")]),
-    ));
+    let owner = graph_rule(
+        "//tools/workspace:lib",
+        &["//tools/workspace:clippy.toml"],
+        &[],
+    );
+    for _phase in ["format", "lint", "typecheck"] {
+        harness.query.script_graph(core::slice::from_ref(&owner));
+    }
+    harness
+        .query
+        .stand_sources(0, &["//tools/workspace:clippy.toml"]);
     harness.intended = Some(intended_witness("default", true, "", ""));
-    let staged = harness.staged_artifacts();
-    let clean = Harness::result_full(vec![], vec![], vec![], vec![]);
-    let verify_files: Vec<(PathBuf, Vec<u8>)> = staged
-        .iter()
-        .map(|entry| {
-            let path = &entry.0;
-            (path.clone(), clean.clone())
-        })
-        .collect();
-    let (code, out, err) = fix_apply_format_edit_then_verify(
-        &harness,
-        verify_files,
-        Some(intended_witness("check", true, "", "")),
-        5,
-        &[
-            "check",
-            "--apply",
-            "tools/workspace/clippy.toml",
-            "--output=text",
-        ],
-    );
-    assert!(
-        !out.contains("Running format analysis for //..."),
-        "{code} {out}{err}"
-    );
+    let (code, out, err) = harness.run(&[
+        "check",
+        "--apply",
+        "tools/workspace/clippy.toml",
+        "--output=text",
+    ]);
+    assert_eq!(code, 0i32, "{out}{err}");
     assert_eq!(
-        fs::read(harness.workspace.join("src/a.py")).expect("source"),
-        b"x = 1\n",
-        "an unrelated file stays unchanged"
+        plan_summaries(&out),
+        [
+            ("generate", "//tools/workspace:all"),
+            ("format analysis", "//tools/workspace:lib"),
+            ("lint analysis", "//tools/workspace:lib"),
+            ("typecheck analysis", "//tools/workspace:lib"),
+        ],
+        "the config scope stands for its owners, never //...: {out}{err}"
     );
-    assert!(
-        err.matches("next: checked only").count() <= 1,
-        "the notice prints once per command: {err}"
-    );
-    assert!(!out.contains("Applied 1 file(s)."), "{out}");
 }
 
 #[test]

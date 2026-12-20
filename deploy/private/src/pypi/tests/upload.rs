@@ -4,6 +4,31 @@ use crate::pypi::auth::{PypiAuth, pypi_auth, pypi_credentials, pypi_scrub};
 use crate::pypi::upload::{PypiUpload, pypi_duplicate_note, pypi_upload};
 use crate::test_support::{scratch_dir, stub_tool};
 use std::fs;
+use std::path::Path;
+
+fn twine_calls(log: &Path) -> Vec<Vec<String>> {
+    fs::read_to_string(log)
+        .expect("argv")
+        .lines()
+        .map(|line| line.split(' ').map(str::to_owned).collect())
+        .collect()
+}
+
+fn words<'a>(words: &'a [&str]) -> impl Iterator<Item = String> + 'a {
+    words.iter().map(|word| (*word).to_owned())
+}
+
+fn staged_files(stage: &Path, sources: &[&Path]) -> Vec<String> {
+    sources
+        .iter()
+        .map(|source| {
+            stage
+                .join(source.file_name().expect("file name"))
+                .display()
+                .to_string()
+        })
+        .collect()
+}
 
 #[test]
 fn pypi_live_upload_refuses_mismatch_and_uploads_copies() {
@@ -46,23 +71,23 @@ fn pypi_live_upload_refuses_mismatch_and_uploads_copies() {
         ),
         0i32
     );
-    let lines = fs::read_to_string(&argv).expect("argv");
-    let lines_next: Vec<&str> = lines.lines().collect();
-    assert_eq!(lines_next.len(), 2);
-    assert!(
-        lines_next[0].starts_with("check --strict "),
-        "{}",
-        lines_next[0]
+    let staged = staged_files(&stage, &[&wheel, &good]);
+    assert_eq!(
+        twine_calls(&argv),
+        [
+            words(&["check", "--strict"])
+                .chain(staged.clone())
+                .collect(),
+            words(&[
+                "upload",
+                "--non-interactive",
+                "--repository-url",
+                "https://u"
+            ])
+            .chain(staged)
+            .collect::<Vec<_>>(),
+        ]
     );
-    assert!(
-        lines_next[1].starts_with("upload --non-interactive "),
-        "{}",
-        lines_next[1]
-    );
-    for line in &lines_next {
-        assert!(line.contains(&stage.display().to_string()), "{line}");
-        assert!(!line.contains(&wheel.display().to_string()), "{line}");
-    }
     assert!(!stage.exists());
 }
 
@@ -112,11 +137,25 @@ fn pypi_signed_upload_passes_attestations() {
         },
     );
     assert_eq!(code, 0i32);
-    let lines = fs::read_to_string(&argv).expect("argv");
-    let upload = lines.lines().nth(1).expect("upload line");
-    let (files, attestations) = upload.split_once(" --attestations ").expect(upload);
-    assert!(!files.contains(".publish.attestation"), "{upload}");
-    assert_eq!(attestations.matches(".publish.attestation").count(), 2);
+    let staged = staged_files(&stage, &[&wheel, &sdist]);
+    let attestations = staged
+        .iter()
+        .map(|file| format!("{file}.publish.attestation"));
+    assert_eq!(
+        twine_calls(&argv).get(1),
+        Some(
+            &words(&[
+                "upload",
+                "--non-interactive",
+                "--repository-url",
+                "https://u"
+            ])
+            .chain(staged.clone())
+            .chain(words(&["--attestations"]))
+            .chain(attestations)
+            .collect()
+        )
+    );
 }
 
 #[test]

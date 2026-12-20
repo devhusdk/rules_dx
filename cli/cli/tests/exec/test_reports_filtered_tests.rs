@@ -2,7 +2,7 @@ use super::test_reports_shared_tests::{
     MINIMAL_LCOV, MINIMAL_TEST_XML, completed_line, summary_line,
 };
 use super::test_support::{
-    Harness, event, events_of_kind, json_events, stderr_diagnostics, test_result_line,
+    Harness, dx_notes, event, events_of_kind, json_events, stderr_diagnostics, test_result_line,
     write_bep_artifact,
 };
 
@@ -353,7 +353,18 @@ fn skipped_targets_print_a_summary_line_and_keep_the_exit_code() {
     };
     let (code, _, err) = harness_11.run(&["test", "--output=text"]);
     assert_eq!(code, 0i32, "{err}");
-    assert_eq!(err.matches("dx: skipped 1 target ").count(), 1, "{err}");
+    assert_eq!(
+        skipped_lines(&err),
+        ["skipped 1 target incompatible with this platform (docs/support-matrix.md)"],
+        "{err}"
+    );
+}
+
+fn skipped_lines(err: &str) -> Vec<&str> {
+    dx_notes(err)
+        .into_iter()
+        .filter(|note| note.starts_with("skipped "))
+        .collect()
 }
 
 fn skipped_line(label: &str, configuration: &str) -> String {
@@ -406,19 +417,27 @@ fn json_lists_sorted_unique_skipped_labels_for_test_and_build() {
         let harness = skipped_harness("skipped-labels", verb, &skips);
         let (code, out, _) = harness.run(&[verb, "--output=json"]);
         assert_eq!(code, 0i32, "{verb}: {out}");
-        let notices = skipped_notices(&out);
-        assert_eq!(notices.len(), 1, "{verb}: {out}");
+        let notices: Vec<_> = skipped_notices(&out)
+            .iter()
+            .map(|notice| {
+                (
+                    notice["labels"].clone(),
+                    notice["message"].clone(),
+                    notice.get("language").cloned(),
+                )
+            })
+            .collect();
         assert_eq!(
-            notices[0]["labels"],
-            serde_json::json!(["//a:x", "//b:z"]),
+            notices,
+            [(
+                serde_json::json!(["//a:x", "//b:z"]),
+                serde_json::json!(
+                    "skipped 2 targets incompatible with this platform (docs/support-matrix.md)"
+                ),
+                None
+            )],
             "{verb}: {out}"
         );
-        assert_eq!(
-            notices[0]["message"],
-            "skipped 2 targets incompatible with this platform (docs/support-matrix.md)",
-            "{verb}: {out}"
-        );
-        assert!(notices[0].get("language").is_none(), "{verb}: {out}");
     }
 }
 
@@ -429,11 +448,8 @@ fn text_prints_one_skipped_line_for_test_and_build() {
         let (code, _, err) = harness.run(&[verb, "--output=text"]);
         assert_eq!(code, 0i32, "{verb}: {err}");
         assert_eq!(
-            err.matches(
-                "dx: skipped 2 targets incompatible with this platform (docs/support-matrix.md)\n"
-            )
-            .count(),
-            1,
+            skipped_lines(&err),
+            ["skipped 2 targets incompatible with this platform (docs/support-matrix.md)"],
             "{verb}: {err}"
         );
     }
@@ -447,7 +463,7 @@ fn no_skips_print_no_notice_for_test_and_build() {
         assert_eq!(code, 0i32, "{verb}: {out}{err}");
         assert!(skipped_notices(&out).is_empty(), "{verb}: {out}");
         let (_, _, text) = harness.run(&[verb, "--output=text"]);
-        assert!(!text.contains("dx: skipped"), "{verb}: {text}");
+        assert_eq!(skipped_lines(&text), Vec::<&str>::new(), "{verb}: {text}");
     }
 }
 

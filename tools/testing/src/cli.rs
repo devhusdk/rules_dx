@@ -166,6 +166,22 @@ pub fn plan_summaries(text: &str) -> Vec<(&str, &str)> {
 
 #[must_use]
 #[inline]
+pub fn next_steps(text: &str) -> Vec<&str> {
+    text.lines()
+        .filter_map(|line| line.strip_prefix("next: "))
+        .collect()
+}
+
+#[must_use]
+#[inline]
+pub fn dx_notes(err: &str) -> Vec<&str> {
+    err.lines()
+        .filter_map(|line| line.strip_prefix("dx: "))
+        .collect()
+}
+
+#[must_use]
+#[inline]
 pub fn stderr_diagnostics(err: &str) -> Vec<(&str, &str)> {
     err.lines()
         .filter_map(|line| {
@@ -401,6 +417,13 @@ mod tests {
                 ("sync_failed", "exit 1; next: dx sync")
             ]
         );
+    }
+
+    #[test]
+    fn next_steps_and_dx_notes_read_each_line_after_their_prefix() {
+        let err = "progress\nnext: run dx check\ndx: skipped 1 target\n  next: indented\ndx: diff_failed: x\n";
+        assert_eq!(next_steps(err), vec!["run dx check"]);
+        assert_eq!(dx_notes(err), vec!["skipped 1 target", "diff_failed: x"]);
     }
 
     #[test]

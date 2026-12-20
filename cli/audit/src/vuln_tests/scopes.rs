@@ -1,7 +1,7 @@
 use super::advisory;
-use crate::exception::version_in_scope;
+use crate::exception::cargo_assess;
 use crate::vuln::{
-    Advisory, LockedPackage, Unassessed, go_in_scope, match_packages, strip_go_v, version_affected,
+    Advisory, LockedPackage, Unassessed, go_assess, match_packages, strip_go_v, version_affected,
 };
 
 #[test]
@@ -45,71 +45,85 @@ fn go_comparators_respect_partial_versions_and_zero_major_caret() {
 }
 
 #[test]
-fn go_scopes_normalize_v_prefix() {
-    assert!(go_in_scope(">=1.0.0, <2.0.0", "v1.5.0"));
-    assert!(go_in_scope(">=v1.0.0, <v2.0.0", "1.5.0"));
-    assert!(go_in_scope(">=v1.0.0, <v2.0.0", "v1.5.0"));
-    assert!(!go_in_scope(">=v1.0.0, <v2.0.0", "v2.0.0"));
+fn go_scopes_normalize_v_prefix_and_order_pseudo_versions() {
+    use crate::vuln::VersionScope::{Affected, Incomplete, Unaffected};
+    for (scope, version, want) in [
+        (">=1.0.0, <2.0.0", "v1.5.0", Affected),
+        (">=v1.0.0, <v2.0.0", "1.5.0", Affected),
+        (">=v1.0.0, <v2.0.0", "v1.5.0", Affected),
+        (">=v1.0.0, <v2.0.0", "v2.0.0", Unaffected),
+        ("^v1.2.0", "v1.9.0", Affected),
+        ("^v1.2.0", "v2.0.0", Unaffected),
+        ("=v1.2.0", "v1.2.0", Affected),
+        ("=v1.2.0", "v1.2.1", Unaffected),
+        (
+            ">=v0.0.0-20250930140053-2eb4fccefb52, <v99.0.0",
+            "v0.0.0-20250930140053-2eb4fccefb52",
+            Affected,
+        ),
+        (">=v1.0.0, <v3.0.0", "v2.0.0+incompatible", Affected),
+        (
+            ">=v1.0.0, <v2.0.0",
+            "v1.2.4-0.20240101120000-abcdef123456",
+            Affected,
+        ),
+        (
+            ">=v1.0.0, <v1.2.4",
+            "v1.2.4-0.20240101120000-abcdef123456",
+            Affected,
+        ),
+        (
+            ">=v1.2.4, <v2.0.0",
+            "v1.2.4-0.20240101120000-abcdef123456",
+            Unaffected,
+        ),
+        ("*", "v1.2.4-0.20240101120000-abcdef123456", Affected),
+        ("^v1.2.0", "v1.9.0-0.20240101120000-abcdef123456", Affected),
+        ("~v1.2.3", "v1.2.9-0.20240101120000-abcdef123456", Affected),
+        (
+            "~v1.2.3",
+            "v1.3.0-0.20240101120000-abcdef123456",
+            Unaffected,
+        ),
+        (
+            "=v1.2.4",
+            "v1.2.4-0.20240101120000-abcdef123456",
+            Unaffected,
+        ),
+        ("=v2.0.0", "v2.0.0+incompatible", Affected),
+        (
+            ">=v1.0.0, <v3.0.0",
+            "v2.0.0-0.20240101120000-abcdef123456+incompatible",
+            Affected,
+        ),
+        ("not a range", "v1.2.0", Incomplete),
+        (">=v1.0.0", "banana", Incomplete),
+        ("", "v1.0.0", Unaffected),
+        (">=v1.0.0", "", Incomplete),
+    ] {
+        assert_eq!(go_assess(scope, version), want, "{scope} {version}");
+    }
     assert!(version_affected("go", ">=v1.0.0, <v2.0.0", "v1.5.0"));
     assert!(!version_affected("go", ">=v1.0.0, <v2.0.0", "v2.0.0"));
-    assert!(go_in_scope("^v1.2.0", "v1.9.0"));
-    assert!(!go_in_scope("^v1.2.0", "v2.0.0"));
-    assert!(go_in_scope("=v1.2.0", "v1.2.0"));
-    assert!(!go_in_scope("=v1.2.0", "v1.2.1"));
-    assert!(go_in_scope(
-        ">=v0.0.0-20250930140053-2eb4fccefb52, <v99.0.0",
-        "v0.0.0-20250930140053-2eb4fccefb52"
-    ));
-    assert!(go_in_scope(">=v1.0.0, <v3.0.0", "v2.0.0+incompatible"));
-    assert!(!version_in_scope(
-        ">=1.0.0, <2.0.0",
-        "1.2.4-0.20240101120000-abcdef123456"
-    ));
-    assert!(go_in_scope(
-        ">=v1.0.0, <v2.0.0",
-        "v1.2.4-0.20240101120000-abcdef123456"
-    ));
     assert!(version_affected(
         "go",
         ">=v1.0.0, <v2.0.0",
         "v1.2.4-0.20240101120000-abcdef123456"
     ));
-    assert!(go_in_scope(
-        ">=v1.0.0, <v1.2.4",
-        "v1.2.4-0.20240101120000-abcdef123456"
-    ));
-    assert!(!go_in_scope(
-        ">=v1.2.4, <v2.0.0",
-        "v1.2.4-0.20240101120000-abcdef123456"
-    ));
-    assert!(go_in_scope("*", "v1.2.4-0.20240101120000-abcdef123456"));
-    assert!(go_in_scope(
-        "^v1.2.0",
-        "v1.9.0-0.20240101120000-abcdef123456"
-    ));
-    assert!(go_in_scope(
-        "~v1.2.3",
-        "v1.2.9-0.20240101120000-abcdef123456"
-    ));
-    assert!(!go_in_scope(
-        "~v1.2.3",
-        "v1.3.0-0.20240101120000-abcdef123456"
-    ));
-    assert!(!go_in_scope(
-        "=v1.2.4",
-        "v1.2.4-0.20240101120000-abcdef123456"
-    ));
-    assert!(go_in_scope("=v2.0.0", "v2.0.0+incompatible"));
-    assert!(go_in_scope(
-        ">=v1.0.0, <v3.0.0",
-        "v2.0.0-0.20240101120000-abcdef123456+incompatible"
-    ));
+}
+
+#[test]
+fn cargo_scopes_exclude_go_pseudo_versions_as_prereleases() {
+    assert_eq!(
+        cargo_assess(">=1.0.0, <2.0.0", "1.2.4-0.20240101120000-abcdef123456"),
+        crate::vuln::VersionScope::Unaffected
+    );
+}
+
+#[test]
+fn strip_go_v_drops_only_version_prefixes() {
     assert_eq!(strip_go_v("very"), "very");
     assert_eq!(strip_go_v(">=v1.0.0, <v2.0.0"), ">=1.0.0, <2.0.0");
-    assert!(!go_in_scope("not a range", "v1.2.0"));
-    assert!(!go_in_scope(">=v1.0.0", "banana"));
-    assert!(!go_in_scope("", "v1.0.0"));
-    assert!(!go_in_scope(">=v1.0.0", ""));
 }
 
 #[test]

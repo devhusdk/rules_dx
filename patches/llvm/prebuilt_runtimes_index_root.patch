@@ -1,0 +1,18 @@
+Upstream: none (rules_dx only: the prebuilt runtimes index lives in rules_dx, so rules_dx as root imports the hub that lists the pinned platforms)
+
+diff --git a/extensions/llvm.bzl b/extensions/llvm.bzl
+--- a/extensions/llvm.bzl
++++ b/extensions/llvm.bzl
+@@ -285,7 +285,11 @@
+ def _root_direct_deps(mctx):
+     for module in mctx.modules:
+         if module.is_root:
+-            return ["llvm-project", "llvm_version", "llvm_prebuilt_runtimes"] if module.name == "llvm" else ["llvm-project"]
++            if module.name == "llvm":
++                return ["llvm-project", "llvm_version", "llvm_prebuilt_runtimes"]
++            if module.name == "rules_dx":
++                return ["llvm-project", "llvm_prebuilt_runtimes"]
++            return ["llvm-project"]
+     return []
+ 
+ def _get_llvm_version(mctx):

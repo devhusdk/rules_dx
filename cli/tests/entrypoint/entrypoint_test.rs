@@ -184,11 +184,29 @@ fn consumer_status_detects_missing_and_corrupt_tools() {
     }
 }
 
-fn error_event(output: &str) -> Option<Value> {
+fn events(output: &str) -> Vec<Value> {
     output
         .lines()
-        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+        .map(|line| serde_json::from_str::<Value>(line).expect("--output=json prints JSON lines"))
+        .collect()
+}
+
+fn error_event(output: &str) -> Option<Value> {
+    events(output)
+        .into_iter()
         .find(|event| event["event"] == "error")
+}
+
+fn finished(output: &str) -> Option<(Value, Value)> {
+    events(output)
+        .into_iter()
+        .find(|event| event["event"] == "command_finished")
+        .map(|event| {
+            (
+                event["exit_code"].clone(),
+                event["results_complete"].clone(),
+            )
+        })
 }
 
 #[test]
@@ -214,9 +232,20 @@ fn consumer_dependency_sets_audit_and_reject_edit() {
         );
     }
     let license = read("DX_SETS_LICENSE").unwrap();
-    assert!(
-        license.contains("audit_license_clean"),
+    let notices: Vec<Value> = events(&license)
+        .into_iter()
+        .filter(|event| event["event"] == "notice")
+        .map(|event| event["code"].clone())
+        .collect();
+    assert_eq!(
+        notices,
+        ["audit_license_clean"],
         "license passes with no packages: {license}"
+    );
+    assert_eq!(
+        finished(&license),
+        Some((0.into(), true.into())),
+        "{license}"
     );
     let uv_edit = read("DX_SETS_EDIT").unwrap();
     assert!(
@@ -350,13 +379,29 @@ fn consumer_dependency_set_fixtures_fail_closed() {
         bad.contains("needs literal arguments"),
         "a computed hub fails closed: {bad}"
     );
-    let nolock = read("DX_SETS_NOLOCK").unwrap();
-    assert!(
-        nolock.contains("failed to assess pypi-frontend"),
-        "a missing lock fails the license audit: {nolock}"
-    );
-    assert!(
-        nolock.contains("apps/frontend/uv.lock"),
-        "a missing lock names its path: {nolock}"
-    );
+    for (key, prefix) in [
+        (
+            "DX_SETS_NOLOCK",
+            "audit license: failed to assess pypi-frontend: could not read apps/frontend/uv.lock:",
+        ),
+        (
+            "DX_SETS_SECURITY_LUAROCKS",
+            "audit security: failed to assess rocks: no advisory backend for LuaRocks rocks;",
+        ),
+    ] {
+        let output = read(key).unwrap();
+        let error = error_event(&output).unwrap();
+        assert_eq!(error["code"], "audit_failed", "{key}: {error}");
+        assert!(
+            error["message"]
+                .as_str()
+                .is_some_and(|message| message.starts_with(prefix)),
+            "{key}: {error}"
+        );
+        assert_eq!(
+            finished(&output),
+            Some((1.into(), false.into())),
+            "{key}: {output}"
+        );
+    }
 }

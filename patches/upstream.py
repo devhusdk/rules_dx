@@ -57,6 +57,7 @@ class Findings:
     closed: list[str] = field(default_factory=list)
     missing: list[str] = field(default_factory=list)
     bad: list[str] = field(default_factory=list)
+    consumer: list[str] = field(default_factory=list)
 
 
 def header(text: str) -> str | None:
@@ -365,8 +366,8 @@ def _relative(path: str, workspace: str) -> str:
     return os.path.relpath(path, workspace).replace(os.sep, "/")
 
 
-def report(api: Api, root: str) -> str:
-    """Return the Markdown report, or "" when nothing needs a person."""
+def collect(api: Api, root: str) -> Findings:
+    """Return the report lines of every patch, carry and README row under root."""
     findings = Findings()
     workspace = str(Path(root).parent)
     for path in patch_files(root):
@@ -381,6 +382,13 @@ def report(api: Api, root: str) -> str:
         values = carry_headers(Path(path).read_text(encoding="utf-8"))
         for value in values:
             _classify(api, name, value, findings)
+    findings.consumer = closed_consumer_fixes(api, root)
+    return findings
+
+
+def report(api: Api, root: str) -> str:
+    """Return the Markdown report, or "" when nothing needs a person."""
+    findings = collect(api, root)
     sections = [
         (
             "Upstream fix released: bump the module and delete the patch or carry",
@@ -397,7 +405,7 @@ def report(api: Api, root: str) -> str:
                 "Consumer fix issue closed while the patch is applied: "
                 "reclassify as Root only or name an open issue"
             ),
-            closed_consumer_fixes(api, root),
+            findings.consumer,
         ),
     ]
     out = []

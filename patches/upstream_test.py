@@ -278,36 +278,28 @@ class TestReport:
             _write(root, "m/commit.patch", f"Upstream: o/r@{'1' * 40}\n--- a/x\n")
             _write(root, "m/unreleased.patch", f"Upstream: o/r@{'2' * 40}\n--- a/x\n")
             _write(root, "m/unknown.patch", f"Upstream: o/r@{'3' * 40}\n--- a/x\n")
-            text = upstream.report(api, root)
-        assert (
-            "`patches/m/released.patch`: "
-            "[o/r#1](https://github.com/o/r/pull/1) is in v2" in text
+            found = upstream.collect(api, root)
+        assert found == upstream.Findings(
+            released=[
+                (
+                    "- `patches/m/bcr.patch`: [bazelbuild/bazel-central-registry#7]"
+                    "(https://github.com/bazelbuild/bazel-central-registry/pull/7) "
+                    "is in the BCR"
+                ),
+                (
+                    "- `patches/m/commit.patch`: "
+                    f"[o/r@1111111](https://github.com/o/r/commit/{'1' * 40}) is in v2"
+                ),
+                "- `patches/m/fixed.patch`: fixed in v0.9.0",
+                "- `patches/m/landed.patch`: [o/r#5](https://github.com/o/r/pull/5) is in v2",
+                "- `patches/m/released.patch`: [o/r#1](https://github.com/o/r/pull/1) is in v2",
+            ],
+            closed=[
+                "- `patches/m/closed.patch`: [o/r#2](https://github.com/o/r/pull/2)"
+            ],
+            missing=["- `patches/m/missing.patch`"],
+            bad=[f"- `patches/m/unknown.patch`: o/r@{'3' * 40} does not exist"],
         )
-        assert (
-            "`patches/m/landed.patch`: [o/r#5](https://github.com/o/r/pull/5) is in v2"
-            in text
-        )
-        assert "`patches/m/fixed.patch`: fixed in v0.9.0" in text
-        assert (
-            "`patches/m/bcr.patch`: [bazelbuild/bazel-central-registry#7]"
-            "(https://github.com/bazelbuild/bazel-central-registry/pull/7) "
-            "is in the BCR" in text
-        )
-        assert "bcr_open.patch" not in text
-        assert (
-            "`patches/m/commit.patch`: "
-            f"[o/r@1111111](https://github.com/o/r/commit/{'1' * 40}) is in v2" in text
-        )
-        assert "unreleased.patch" not in text
-        assert (
-            "## Unreadable `Upstream:` header\n\n"
-            f"- `patches/m/unknown.patch`: o/r@{'3' * 40} does not exist" in text
-        )
-        assert "## Upstream ref closed without a merge" in text
-        assert "`patches/m/closed.patch`" in text
-        assert "## No `Upstream:` header\n\n- `patches/m/missing.patch`" in text
-        assert "open.patch" not in text
-        assert "local.patch" not in text
 
     def test_released_tags_name_the_release_of_every_ref(self) -> None:
         """Check released tags name the release of every ref."""
@@ -397,16 +389,14 @@ class TestReport:
             found = upstream.released_tags(api, tmp, names)
             text = upstream.report(api, str(Path(tmp) / "patches"))
         assert found == {"patches/m/fixed.patch": ["v2"]}
-        assert (
+        assert text == (
             "## Upstream fix released: "
             "bump the module and delete the patch or carry\n\n"
             "- `patches/m/fixed.patch`: [o/r#1](https://github.com/o/r/pull/1) "
             "is in v2\n\n"
             "## Upstream ref closed without a merge: find where the fix went\n\n"
             "- `patches/m/issue.patch`: [o/r#8](https://github.com/o/r/pull/8)\n"
-            in text
         )
-        assert "o/r#9" not in text
 
     def test_empty_when_nothing_to_do(self) -> None:
         """Check empty when nothing to do."""
@@ -447,22 +437,18 @@ class TestReport:
             _write(tmp, "cc/z/BUILD.bazel", "# Upstream prebuilt on linux\n")
             _write(tmp, ".git/BUILD.bazel", "# Upstream: o/r#1\n")
             _write(tmp, "cc/x/notes.txt", "# Upstream: o/r#1\n")
-            text = upstream.report(api, root)
-        assert (
-            "## Upstream fix released: "
-            "bump the module and delete the patch or carry\n\n"
-            "- `cc/x/BUILD.bazel`: [o/r#1](https://github.com/o/r/pull/1) is in v2\n"
-            in text
+            found = upstream.collect(api, root)
+        assert found == upstream.Findings(
+            released=[
+                "- `cc/x/BUILD.bazel`: [o/r#1](https://github.com/o/r/pull/1) is in v2"
+            ],
+            bad=[
+                (
+                    "- `cc/y/BUILD.bazel`: not an owner/repo#N ref "
+                    "or owner/repo@<40-hex sha>: 'see docs'"
+                )
+            ],
         )
-        assert (
-            "## Unreadable `Upstream:` header\n\n"
-            "- `cc/y/BUILD.bazel`: not an owner/repo#N ref" in text
-        )
-        assert "defs.bzl" not in text
-        assert "cc/z" not in text
-        assert ".git" not in text
-        assert "notes.txt" not in text
-        assert "No `Upstream:` header" not in text
 
     def test_reports_closed_consumer_fix_issues(self) -> None:
         """Check reports closed consumer fix issues."""

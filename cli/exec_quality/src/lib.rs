@@ -57,7 +57,7 @@ use dx_plan::reports::{Destination, PlannedReport, plan_reports};
 use dx_plan::resolve::base::base_commit;
 use dx_plan::resolve::{
     Inert, MemoizedGraphQuery, QueryRunner, ResolveError, ResolvedScope, ScopedSources,
-    bound_config_files, exclude_inert, path_filter,
+    bound_config_files, exclude_inert,
 };
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -1134,23 +1134,14 @@ fn settle_changes(
 ) -> Settled {
     let (workspace, query_runner, audit_today) = (env.workspace, env.query_runner, env.audit_today);
     let apply = request.applies();
-    if let Some(filter) = path_filter(&request.targets, workspace) {
-        collected.keep_paths(&filter);
-    }
     dx_output::sort_diagnostics(&mut collected.initial);
     dx_output::sort_diagnostics(&mut collected.terminal);
     collected
         .changes
         .sort_by(|first, second| first.path.as_bytes().cmp(second.path.as_bytes()));
 
-    let applied_outcome = apply_collected_changes(
-        fs,
-        workspace,
-        apply,
-        collected.complete,
-        request.writable.as_deref(),
-        &collected.changes,
-    );
+    let applied_outcome =
+        apply_collected_changes(fs, workspace, apply, collected.complete, &collected.changes);
     let sources = applied_outcome.sources;
     let mut applied = applied_outcome.applied;
     let mut not_applied = applied_outcome.not_applied;

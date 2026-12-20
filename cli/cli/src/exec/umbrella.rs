@@ -26,12 +26,11 @@ use dx_output::{
     error_event, nest_phase_event, notice_event, quality_started, read_event, report_event,
     with_correlation, write_event,
 };
-use dx_path::posix;
 use dx_plan::args::{Command, Invocation, ReportRequest, UmbrellaRequest};
 use dx_plan::plan::spec;
 use dx_plan::reports::{StandardFormat, plan_reports};
 use dx_plan::resolve::base::{PlanError, base_commit, base_expected};
-use dx_plan::resolve::{MemoizedGraphQuery, QueryRunner, path_filter};
+use dx_plan::resolve::{MemoizedGraphQuery, QueryRunner};
 use dx_process::Runner;
 use dx_process_core::interrupted;
 use relay::{Relay, Tee};
@@ -1046,34 +1045,8 @@ fn umbrella_requests(
     Ok((request, Some(discarding)))
 }
 
-const BUILD_FILE_NAMES: [&str; 2] = ["BUILD.bazel", "BUILD"];
-
-fn writable_paths(workspace: &Path, changed_files: &[String]) -> Vec<String> {
-    let mut paths = changed_files.to_vec();
-    for file in changed_files {
-        if workspace.join(file).is_dir() {
-            continue;
-        }
-        let mut dir = Path::new(file).parent();
-        while let Some(path) = dir {
-            let build = BUILD_FILE_NAMES
-                .iter()
-                .map(|name| path.join(name))
-                .find(|candidate| workspace.join(candidate).is_file());
-            if let Some(found) = build {
-                paths.push(posix(&found));
-                break;
-            }
-            dir = path.parent();
-        }
-    }
-    paths.sort();
-    paths.dedup();
-    paths
-}
-
 pub(crate) fn execute_umbrella(invocation: &Invocation, env: Env<'_>) -> i32 {
-    let (mut request, mut discarding) = match umbrella_requests(invocation) {
+    let (request, discarding) = match umbrella_requests(invocation) {
         Ok(requests) => requests,
         Err(message) => {
             let Env {
@@ -1095,14 +1068,6 @@ pub(crate) fn execute_umbrella(invocation: &Invocation, env: Env<'_>) -> i32 {
             return pre_exec(invocation.output, out, err, message.message());
         }
     };
-    if request.writable.is_none()
-        && let Some(paths) = path_filter(&request.targets, env.workspace)
-    {
-        request.writable = Some(writable_paths(env.workspace, &paths));
-    }
-    if let Some(later) = discarding.as_mut() {
-        later.writable.clone_from(&request.writable);
-    }
     execute_umbrella_request(&request, discarding.as_ref(), env)
 }
 

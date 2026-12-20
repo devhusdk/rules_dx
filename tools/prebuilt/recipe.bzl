@@ -3,9 +3,10 @@
 load("@package_metadata//providers:package_metadata_info.bzl", "PackageMetadataInfo")
 load("//cli/prebuilt:tools.bzl", "PREBUILT_TOOLS", "TOOLS", "asset_name", "deploy_jar")
 load("//config:runtime_reset.bzl", "transition_settings")
+load("//core:license.bzl", "license_text_name")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//core/modules:platforms.bzl", "PLATFORMS")
-load("//deploy/private/release:inventory.bzl", "license_text_name")
+load("//deploy/private/release:inventory.bzl", "crate_name_tag")
 load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
 
 visibility("private")
@@ -64,6 +65,7 @@ RecipeSourcesInfo = provider(
     doc = "Source files a target's build reads, through every attribute but the private ones and toolchains.",
     fields = {
         "files": "Depset of source files.",
+        "packages": "Depset of \"<repo>\\t<lock set>\\t<name>\\t<version>\" lines, one per crate or Cabal package target of an external repo, which license.toml [[inventory]] texts can license.",
         "texts": "Depset of licence texts: the licence-named source files, and the source files of the targets' package metadata.",
     },
 )
@@ -75,8 +77,20 @@ _TOOLCHAIN_ATTRS = ["macos_sdkroot", "toolchains"]
 def _is_toolchain(kind):
     return kind.endswith("toolchain") or kind.endswith("_tools")
 
-def _sources_aspect_impl(_target, ctx):
-    """Returns the sources and texts of the target and its deps.
+def _package(target, ctx):
+    """Returns the lock set, name and version of a third-party crate or Cabal package target, or None."""
+    version = getattr(ctx.rule.attr, "version", "")
+    if not target.label.workspace_name or not version:
+        return None
+    crate = crate_name_tag(getattr(ctx.rule.attr, "tags", []))
+    if crate:
+        return ["cargo", crate, version]
+    if ctx.rule.kind == "haskell_cabal_library":
+        return ["cabal", ctx.rule.attr.package_name, version]
+    return None
+
+def _sources_aspect_impl(target, ctx):
+    """Returns the sources, packages and texts of the target and its deps.
 
     A rule dep brings its own RecipeSourcesInfo, which leaves out prebuilt imports; only files and output files
     count as the target's own. Toolchains come in through private attributes, toolchains, and the macOS SDK a Rust
@@ -84,9 +98,10 @@ def _sources_aspect_impl(_target, ctx):
     PackageMetadataInfo: its source files are the texts of the package's licenses, the rest is generated JSON.
     """
     if ctx.rule.kind in _PREBUILT_KINDS or _is_toolchain(ctx.rule.kind):
-        return [RecipeSourcesInfo(files = depset(), texts = depset())]
+        return [RecipeSourcesInfo(files = depset(), packages = depset(), texts = depset())]
     direct = []
     transitive = []
+    transitive_packages = []
     transitive_texts = []
     for name in dir(ctx.rule.attr):
         if name.startswith("_") or name in _TOOLCHAIN_ATTRS:
@@ -98,6 +113,7 @@ def _sources_aspect_impl(_target, ctx):
 
             if RecipeSourcesInfo in dep:
                 transitive.append(dep[RecipeSourcesInfo].files)
+                transitive_packages.append(dep[RecipeSourcesInfo].packages)
                 transitive_texts.append(dep[RecipeSourcesInfo].texts)
             elif DefaultInfo in dep:
                 direct.append(dep[DefaultInfo].files)
@@ -107,7 +123,12 @@ def _sources_aspect_impl(_target, ctx):
     for metadata in getattr(ctx.rule.attr, "package_metadata", []):
         if PackageMetadataInfo in metadata:
             texts.extend([f for f in metadata[PackageMetadataInfo].files.to_list() if f.is_source])
-    return [RecipeSourcesInfo(files = depset(own, transitive = transitive), texts = depset(texts, transitive = transitive_texts))]
+    package = _package(target, ctx)
+    return [RecipeSourcesInfo(
+        files = depset(own, transitive = transitive),
+        packages = depset(["\t".join([target.label.workspace_name] + package)] if package else [], transitive = transitive_packages),
+        texts = depset(texts, transitive = transitive_texts),
+    )]
 
 sources_aspect = aspect(
     implementation = _sources_aspect_impl,
@@ -142,27 +163,32 @@ def _build_impl(ctx):
     texts = closure.texts.to_list() + ([ctx.file._license] if any([not f.owner.workspace_name for f in sources]) else [])
     repos = sorted({_repo(f): None for f in sources}.keys())
     licensed = {_repo(f): None for f in texts}
-    manifest = ctx.actions.declare_file(asset + ".SOURCE")
-    ctx.actions.write(manifest, "".join(
+    unlicensed = [repo for repo in repos if repo not in licensed]
+    head = ctx.actions.declare_file(asset + ".SOURCE.head")
+    ctx.actions.write(head, "".join(
         ["recipe {}\n".format(ctx.attr.recipe)] +
         ["setting {}={}\n".format(setting, value) for setting, value in sorted(ctx.attr.settings.items())] +
-        ["repo {}\n".format(repo) for repo in repos] +
-        ["unlicensed {}\n".format(repo) for repo in repos if repo not in licensed],
+        ["repo {}\n".format(repo) for repo in repos],
     ))
+    manifest = ctx.actions.declare_file(asset + ".SOURCE")
     bundle = ctx.actions.declare_file(asset + ".source.tar.gz")
     licenses = ctx.actions.declare_file(asset + ".licenses.tar.gz")
     plan = ctx.actions.declare_file(asset + ".bundle")
     ctx.actions.write(plan, "".join(
         ["sources\t{}-source\t{}\n".format(asset, bundle.path), "licenses\t{}-licenses\t{}\n".format(asset, licenses.path)] +
+        ["manifest\t{}\t{}\t{}\n".format(manifest.basename, head.path, manifest.path)] +
         ["source\t{}\t{}\n".format(_member(f), f.path) for f in sources] +
-        ["source\t{}\t{}\n".format(manifest.basename, manifest.path)] +
-        ["text\t{}\t{}\n".format(_member(f), f.path) for f in texts],
+        ["text\t{}\t{}\n".format(_member(f), f.path) for f in texts] +
+        ["unlicensed\t{}\n".format(repo) for repo in unlicensed] +
+        ["package\t{}\n".format(line) for line in closure.packages.to_list() if line.split("\t")[0] in unlicensed] +
+        ["policy\t{}\n".format(ctx.file._policy.path)] +
+        ["fetched\t{}\n".format(f.path) for f in ctx.files._inventory_texts],
     ))
     ctx.actions.run(
         executable = ctx.executable._bundle,
         arguments = [plan.path],
-        inputs = depset([plan, manifest] + texts, transitive = [closure.files]),
-        outputs = [bundle, licenses],
+        inputs = depset([plan, head, ctx.file._policy] + texts + ctx.files._inventory_texts, transitive = [closure.files]),
+        outputs = [bundle, licenses, manifest],
         mnemonic = "PrebuiltBundle",
         progress_message = "Bundling the sources and licence texts of %{label}",
     )
@@ -181,7 +207,9 @@ _build = rule(
         "settings": attr.string_dict(doc = "Settings the recipe fixes, recorded in the SOURCE manifest."),
         "src": attr.label(mandatory = True, allow_files = True, doc = "Target that builds the shipped file."),
         "_bundle": attr.label(default = ":bundle", cfg = "exec", executable = True),
+        "_inventory_texts": attr.label(default = "@dx_inventory_texts//:texts", allow_files = True),
         "_license": attr.label(default = "//:LICENSE", allow_single_file = True),
+        "_policy": attr.label(default = "//:license.toml", allow_single_file = True),
     },
 )
 

@@ -1,0 +1,86 @@
+Upstream: held (bazel-contrib/bazel-gazelle)
+--- a/internal/go_repository.bzl
++++ b/internal/go_repository.bzl
+@@ -427,6 +427,14 @@
+ )
+ """)
+ 
++        texts = sorted([
++            entry.basename
++            for entry in ctx.path(".").readdir()
++            if not entry.is_dir and entry.basename.upper().startswith(("LICENSE", "LICENCE", "COPYING", "NOTICE"))
++        ])
++        for text in texts:
++            ctx.symlink(text, "_gazelle_generated/" + text)
++
+         # Write the generated targets to a dedicated package to avoid name collisions
+         # with targets already defined in the top-level build file.
+         ctx.file(
+@@ -435,6 +443,7 @@
+                 importpath = ctx.attr.importpath,
+                 version = ctx.attr.version,
+                 sum = ctx.attr.sum,
++                texts = texts,
+             ),
+         )
+ 
+@@ -443,7 +452,7 @@
+     else:
+         return None
+ 
+-def _generate_package_info(*, importpath, version, sum):
++def _generate_package_info(*, importpath, version, sum, texts):
+     package_name = importpath
+ 
+     # TODO: Consider adding support for custom remotes.
+@@ -472,18 +481,40 @@
+             namespace_and_name = importpath,
+         )
+ 
++    licenses = "".join([
++        """
++license(
++    name = {name},
++    kind = ":license_kind",
++    text = {text},
++)
++""".format(name = repr("license_" + text), text = repr(text))
++        for text in texts
++    ])
++    if texts:
++        licenses = """
++license_kind(
++    name = "license_kind",
++    full_name = "License text at the module root",
++    identifier = "NOASSERTION",
++)
++""" + licenses
++
+     return """
++load("@package_metadata//licenses/rules:license.bzl", "license")
++load("@package_metadata//licenses/rules:license_kind.bzl", "license_kind")
+ load("@package_metadata//rules:package_metadata.bzl", "package_metadata")
+ load("@rules_license//rules:package_info.bzl", "package_info")
+ 
+ package_metadata(
+     name = "package_metadata",
++    attributes = {attributes},
+     purl = {purl},
+     visibility = [
+         "//:__subpackages__",
+     ],
+ )
+-
++{licenses}
+ package_info(
+     name = "package_info",
+     package_name = {package_name},
+@@ -493,6 +524,8 @@
+     visibility = ["//:__subpackages__"],
+ )
+ """.format(
++        attributes = repr([":license_" + text for text in texts]),
++        licenses = licenses,
+         package_name = repr(package_name),
+         package_url = repr(package_url),
+         package_version = repr(package_version),

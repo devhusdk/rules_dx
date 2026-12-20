@@ -48,8 +48,11 @@ Each tool and host takes the first rule that applies.
 - A recipe writes four assets:
   - `<asset>`: the binary.
   - `<asset>.source.tar.gz`: every source file the recipe's targets list, under its repo name, plus `<asset>.SOURCE`. Prebuilt imports such as GHC's libraries and toolchains, including the macOS SDK a Rust rule links against through `macos_sdkroot`, are left out.
-  - `<asset>.licenses.tar.gz`: each licence text in the closure, under its repo name. A text is a source file named like a licence, or a text of the `package_metadata` of a target in the closure.
-  - `<asset>.SOURCE`: the recipe, each fixed setting, each repo of the closure, and an `unlicensed <repo>` line for each repo without a licence text.
+  - `<asset>.licenses.tar.gz`: each licence text in the closure, under its repo name. A text is a source file named like a licence, or a text of the `package_metadata` of a target in the closure. A crate or Cabal package whose archive ships no text takes the texts of its `license.toml` `[[inventory]]` entry, which `@dx_inventory_texts` fetches and the bundle checks against their sha256.
+  - `<asset>.SOURCE`: the recipe, each fixed setting, each repo of the closure, and an `unlicensed <repo>` line for each repo still without a licence text.
+- Package metadata gives the other repos their texts:
+  - A `dx_pins` archive or `php_archive` with `license` set writes a `package_metadata` and a `license` per text into the fetched repo, and makes it the repo's default. `license_texts` names the texts when they are not the licence-named files at the root.
+  - A Bazel module whose targets carry no metadata, such as `rules_go`, `rules_rust`, `gazelle` and `elfutils`, gets it from a patch in `patches/`, and a `build_file` overlay such as tree-sitter's declares its own.
 - `//tools/prebuilt:recipes_rebuilt_identical` holds a manual `rebuilt_identical_test` per recipe. It builds the recipe in two output trees, varying the exec configuration too, and fails when the bytes differ, keeping both builds of each differing file in the test's undeclared outputs, so a tool ships prebuilt only while it rebuilds to the same bytes on each of its platforms.
 - The tools `rules_dx` writes ship with each version release and are pinned in `pins.bzl`. When `rules_dx` is the root module, they build from source.
 - `--@rules_dx//config:prebuilt=false` builds every tool from source. The flag reaches the exec configuration, and every platform branch of a hub select matches only while it is `true`.

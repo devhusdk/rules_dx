@@ -1,5 +1,7 @@
 """tree-sitter-pkl grammar as the shared library pkl-lsp loads."""
 
+load("@package_metadata//licenses/rules:license.bzl", "license")
+load("@package_metadata//rules:package_metadata.bzl", "package_metadata")
 load("@rules_cc//cc:defs.bzl", "cc_binary")
 
 _SRCS = [
@@ -7,12 +9,31 @@ _SRCS = [
     "src/scanner.c",
 ] + glob(["src/tree_sitter/*.h"])
 
-package(default_visibility = ["//visibility:public"])
+package(
+    default_package_metadata = [":package_metadata"],
+    default_visibility = ["//visibility:public"],
+)
 
-exports_files([
-    "LICENSE.txt",
-    "NOTICE.txt",
-])
+package_metadata(
+    name = "package_metadata",
+    attributes = [
+        ":license",
+        ":notice",
+    ],
+    purl = "pkg:github/apple/tree-sitter-pkl",
+)
+
+license(
+    name = "license",
+    kind = "@package_metadata//licenses/spdx:Apache-2.0",
+    text = "LICENSE.txt",
+)
+
+license(
+    name = "notice",
+    kind = "@package_metadata//licenses/spdx:Apache-2.0",
+    text = "NOTICE.txt",
+)
 
 cc_binary(
     name = "tree-sitter-pkl.dll",

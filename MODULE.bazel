@@ -77,6 +77,9 @@ rules_rust_wasm_bindgen = use_extension("@rules_rs//rs:rules_rust_wasm_bindgen.b
 use_repo(rules_rust_wasm_bindgen, "rules_rust_wasm_bindgen")
 
 # floor: equals tested
+bazel_dep(name = "package_metadata", version = "0.0.15")
+
+# floor: equals tested
 bazel_dep(name = "rules_cc", version = "0.2.30")
 single_version_override(
     module_name = "rules_cc",

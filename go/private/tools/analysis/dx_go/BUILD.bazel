@@ -38,7 +38,7 @@ go_binary(
         platform = "@rules_go//go/toolchain:" + go_platform,
         tags = ["manual"],
         target = target,
-        visibility = ["//visibility:private"],
+        visibility = ["//tools/prebuilt:__pkg__"],
     )
     for name, target in {
         "dx_go": ":dx_go",

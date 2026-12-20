@@ -41,7 +41,16 @@ Each tool and host takes the first rule that applies.
 - The asset name is `dx-<tool>-<os>-<cpu>`. The attested `dx-tool-sha256sums.txt` of the release lists its sha256.
 - The registry `cli/prebuilt/tools.bzl` names the asset, and `@dx_prebuilt` serves the pinned download with the source target as its fallback.
 - A third-party tool is marked `prebuilt` in the registry. It ships in its own release, named by the bytes it ships, and `cli/prebuilt/prebuilt.json` names that release and the sha256 of each platform's binary. Those pins apply whether or not `rules_dx` is the root module, so no normal build compiles the tool.
-- `@dx_prebuilt//:determinism_tests` holds a manual `rebuilt_identical_test` per prebuilt tool, compatible with each platform the registry ships the tool for. It builds the tool's source in two output trees and fails when the bytes differ, so a tool ships prebuilt only while it rebuilds to the same bytes on each of its platforms.
+- `//tools/prebuilt:recipes` builds the host's prebuilt tools, one manual recipe per tool and platform named `<tool>_<key>`.
+- A recipe builds its tool in the exec configuration of `FIXED_SETTINGS` in `tools/prebuilt/recipe.bzl`, so the shipped bytes do not depend on the command line. The rest of the exec configuration, such as the base `host_features`, `host_linkopt`, the Windows static CRT and the linker wrapper, comes from `.dx/bazelrc`, which every host's build reads.
+- A Linux recipe of a static family builds on the `musl` execution platform. A Haskell recipe on Linux adds `fully_static_link` to `features` in the configuration of the tool alone, because `host_features` would also reach the exec tools that build it.
+- `recipe_tests` checks each recipe of the host: the actions of a recipe built under a command line of leaked target and host flags equal those under a plain one.
+- A recipe writes four assets:
+  - `<asset>`: the binary.
+  - `<asset>.source.tar.gz`: every source file the recipe's targets list, under its repo name, plus `<asset>.SOURCE`. Prebuilt imports such as GHC's libraries and toolchains are left out.
+  - `<asset>.licenses.tar.gz`: each licence text in the closure, under its repo name. A text is a source file named like a licence, or a text of the `package_metadata` of a target in the closure.
+  - `<asset>.SOURCE`: the recipe, each fixed setting, each repo of the closure, and an `unlicensed <repo>` line for each repo without a licence text.
+- `//tools/prebuilt:recipes_rebuilt_identical` holds a manual `rebuilt_identical_test` per recipe. It builds the recipe in two output trees, varying the exec configuration too, and fails when the bytes differ, so a tool ships prebuilt only while it rebuilds to the same bytes on each of its platforms.
 - The tools `rules_dx` writes ship with each version release and are pinned in `pins.bzl`. When `rules_dx` is the root module, they build from source.
 - `--@rules_dx//config:prebuilt=false` builds every tool from source. The flag reaches the exec configuration, and every platform branch of a hub select matches only while it is `true`.
 - Only the hub chooses between an upstream artifact and a release-built one; tool packages hold no `select()` over hosts.

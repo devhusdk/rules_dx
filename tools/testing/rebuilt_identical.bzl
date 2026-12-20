@@ -6,18 +6,20 @@ load("//core:rlocation.bzl", "rlocation_path", "runfiles_path")
 
 _ACTION_ENV = "//command_line_option:action_env"
 
-_VARIANTS = ("first", "second")
+_HOST_ACTION_ENV = "//command_line_option:host_action_env"
 
-def _split_impl(_settings, _attr):
+_VARIANTS = {"first": ["TZ=UTC"], "second": ["TZ=America/New_York"]}
+
+def _split_impl(settings, attr):
     return {
-        "first": {_ACTION_ENV: ["TZ=UTC"]},
-        "second": {_ACTION_ENV: ["TZ=America/New_York"]},
+        variant: {_ACTION_ENV: env, _HOST_ACTION_ENV: settings[_HOST_ACTION_ENV] + (env if attr.in_exec else [])}
+        for variant, env in _VARIANTS.items()
     }
 
 _split = transition(
     implementation = _split_impl,
-    inputs = [],
-    outputs = [_ACTION_ENV],
+    inputs = [_HOST_ACTION_ENV],
+    outputs = [_ACTION_ENV, _HOST_ACTION_ENV],
 )
 
 def _root(ctx, variant):
@@ -48,6 +50,7 @@ rebuilt_identical_test = rule(
     doc = "Builds target twice, each time in its own sandbox and output tree, and fails when the outputs differ.",
     test = True,
     attrs = {
+        "in_exec": attr.bool(doc = "Vary the exec configuration too, for a target that builds its outputs in one, like a prebuilt recipe."),
         "target": attr.label(mandatory = True, cfg = _split, doc = "Target whose outputs must not depend on where or when it is built."),
         "_check": attr.label(
             default = "//tools/testing:rebuilt_identical_check",

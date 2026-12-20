@@ -1,0 +1,279 @@
+"""Builds each prebuilt tool's shipped bytes in one fixed configuration, beside its source bundle, licence texts and SOURCE manifest."""
+
+load("@package_metadata//providers:package_metadata_info.bzl", "PackageMetadataInfo")
+load("//cli/prebuilt:tools.bzl", "PREBUILT_TOOLS", "TOOLS", "asset_name", "deploy_jar")
+load("//config:runtime_reset.bzl", "transition_settings")
+load("//core:platform_key.bzl", "platform_constraints")
+load("//core/modules:platforms.bzl", "PLATFORMS")
+load("//deploy/private/release:inventory.bzl", "license_text_name")
+load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
+
+visibility("private")
+
+ANY_HOST = "linux_x86_64"
+
+FIXED_SETTINGS = {
+    "host_compilation_mode": "opt",
+    "host_conlyopt": [],
+    "host_copt": [],
+    "host_cxxopt": [],
+    Label("//config:prebuilt"): False,
+    Label("//ruby/private/quality:rubocop"): str(Label("//ruby/private/quality:rubocop_unconfigured")),
+}
+
+FAMILIES = {
+    "deadnix": "static",
+    "gopackagesdriver": "go",
+    "hlint": "haskell",
+    "kcov": "static",
+    "nixfmt": "haskell",
+    "oapi_codegen": "go",
+    "ormolu": "haskell",
+    "progenitor": "static",
+    "selene": "static",
+    "topiary": "static",
+    "weeder": "haskell",
+}
+
+_EXTRA_EXECUTION_PLATFORMS = "//command_line_option:extra_execution_platforms"
+
+_FEATURES = "//command_line_option:features"
+
+_HOST_PLATFORM = "//command_line_option:host_platform"
+
+def _recipe_transition_impl(settings, attr):
+    return transition_settings(FIXED_SETTINGS) | {
+        _EXTRA_EXECUTION_PLATFORMS: ([str(settings[_HOST_PLATFORM])] + attr.exec_platforms if attr.exec_platforms else []) + settings[_EXTRA_EXECUTION_PLATFORMS],
+    }
+
+_recipe_transition = transition(
+    implementation = _recipe_transition_impl,
+    inputs = [_EXTRA_EXECUTION_PLATFORMS, _HOST_PLATFORM],
+    outputs = transition_settings(FIXED_SETTINGS).keys() + [_EXTRA_EXECUTION_PLATFORMS],
+)
+
+_GHC_MINGW = str(Label("//haskell/private/toolchain:ghc_mingw"))
+
+_build_transition = transition(
+    implementation = lambda settings, attr: {_FEATURES: settings[_FEATURES] + attr.build_features, _GHC_MINGW: attr.ghc_mingw},
+    inputs = [_FEATURES],
+    outputs = [_FEATURES, _GHC_MINGW],
+)
+
+RecipeSourcesInfo = provider(
+    doc = "Source files a target's build reads, through every attribute but the private ones and toolchains.",
+    fields = {
+        "files": "Depset of source files.",
+        "texts": "Depset of licence texts: the licence-named source files, and the source files of the targets' package metadata.",
+    },
+)
+
+_PREBUILT_KINDS = ["cc_import", "haskell_import"]
+
+def _is_toolchain(kind):
+    return kind.endswith("toolchain") or kind.endswith("_tools")
+
+def _sources_aspect_impl(_target, ctx):
+    """Returns the sources and texts of the target and its deps.
+
+    A rule dep brings its own RecipeSourcesInfo, which leaves out prebuilt imports; only files and output files
+    count as the target's own. Aspects do not propagate along package_metadata, so its texts come from
+    PackageMetadataInfo: its source files are the texts of the package's licenses, the rest is generated JSON.
+    """
+    if ctx.rule.kind in _PREBUILT_KINDS or _is_toolchain(ctx.rule.kind):
+        return [RecipeSourcesInfo(files = depset(), texts = depset())]
+    direct = []
+    transitive = []
+    transitive_texts = []
+    for name in dir(ctx.rule.attr):
+        if name.startswith("_") or name == "toolchains":
+            continue
+        value = getattr(ctx.rule.attr, name)
+        for dep in value if type(value) == "list" else value.keys() if type(value) == "dict" else [value]:
+            if type(dep) != "Target":
+                continue
+
+            if RecipeSourcesInfo in dep:
+                transitive.append(dep[RecipeSourcesInfo].files)
+                transitive_texts.append(dep[RecipeSourcesInfo].texts)
+            elif DefaultInfo in dep:
+                direct.append(dep[DefaultInfo].files)
+    own = [f for f in depset(transitive = direct).to_list() if f.is_source]
+    texts = [f for f in own if license_text_name(f.basename)]
+
+    for metadata in getattr(ctx.rule.attr, "package_metadata", []):
+        if PackageMetadataInfo in metadata:
+            texts.extend([f for f in metadata[PackageMetadataInfo].files.to_list() if f.is_source])
+    return [RecipeSourcesInfo(files = depset(own, transitive = transitive), texts = depset(texts, transitive = transitive_texts))]
+
+sources_aspect = aspect(
+    implementation = _sources_aspect_impl,
+    doc = "Collects the source files and licence texts of a build, leaving out prebuilt imports and toolchains, which ship as binaries upstream.",
+    attr_aspects = ["*"],
+)
+
+def _repo(f):
+    return f.owner.workspace_name or "rules_dx"
+
+def _member(f):
+    path = f.short_path
+    if path.startswith("../"):
+        path = path.split("/", 2)[2]
+    return _repo(f) + "/" + path
+
+def _shipped(target):
+    executable = target[DefaultInfo].files_to_run.executable
+    if executable:
+        return executable
+    files = target[DefaultInfo].files.to_list()
+    if len(files) != 1:
+        fail("{} must build one file to ship, not {}".format(target.label, [f.short_path for f in files]))
+    return files[0]
+
+def _build_impl(ctx):
+    asset = ctx.attr.asset
+    binary = ctx.actions.declare_file(asset)
+    ctx.actions.symlink(output = binary, target_file = _shipped(ctx.attr.src))
+    closure = ctx.attr.closure[RecipeSourcesInfo]
+    sources = closure.files.to_list()
+    texts = closure.texts.to_list() + ([ctx.file._license] if any([not f.owner.workspace_name for f in sources]) else [])
+    repos = sorted({_repo(f): None for f in sources}.keys())
+    licensed = {_repo(f): None for f in texts}
+    manifest = ctx.actions.declare_file(asset + ".SOURCE")
+    ctx.actions.write(manifest, "".join(
+        ["recipe {}\n".format(ctx.attr.recipe)] +
+        ["setting {}={}\n".format(setting, value) for setting, value in sorted(ctx.attr.settings.items())] +
+        ["repo {}\n".format(repo) for repo in repos] +
+        ["unlicensed {}\n".format(repo) for repo in repos if repo not in licensed],
+    ))
+    bundle = ctx.actions.declare_file(asset + ".source.tar.gz")
+    licenses = ctx.actions.declare_file(asset + ".licenses.tar.gz")
+    plan = ctx.actions.declare_file(asset + ".bundle")
+    ctx.actions.write(plan, "".join(
+        ["sources\t{}-source\t{}\n".format(asset, bundle.path), "licenses\t{}-licenses\t{}\n".format(asset, licenses.path)] +
+        ["source\t{}\t{}\n".format(_member(f), f.path) for f in sources] +
+        ["source\t{}\t{}\n".format(manifest.basename, manifest.path)] +
+        ["text\t{}\t{}\n".format(_member(f), f.path) for f in texts],
+    ))
+    ctx.actions.run(
+        executable = ctx.executable._bundle,
+        arguments = [plan.path],
+        inputs = depset([plan, manifest] + texts, transitive = [closure.files]),
+        outputs = [bundle, licenses],
+        mnemonic = "PrebuiltBundle",
+        progress_message = "Bundling the sources and licence texts of %{label}",
+    )
+    return [DefaultInfo(files = depset([binary, bundle, licenses, manifest]))]
+
+_build = rule(
+    implementation = _build_impl,
+    doc = "Names a tool's shipped file after its asset and bundles the sources and licence texts its build reads.",
+    cfg = _build_transition,
+    attrs = {
+        "asset": attr.string(mandatory = True, doc = "Release asset name of the shipped file."),
+        "closure": attr.label(mandatory = True, aspects = [sources_aspect], doc = "Rule whose build closure the source bundle holds: src, or the rule src is an output of."),
+        "build_features": attr.string_list(doc = "Features added for the build of src alone, not as host_features, which every exec tool of the build inherits, so fully_static_link would also reach tools that link against glibc."),
+        "ghc_mingw": attr.bool(doc = "Resolve the bundled mingw C toolchain, as Haskell builds for Windows do."),
+        "recipe": attr.string(mandatory = True, doc = "Label of the recipe, recorded in the SOURCE manifest."),
+        "settings": attr.string_dict(doc = "Settings the recipe fixes, recorded in the SOURCE manifest."),
+        "src": attr.label(mandatory = True, allow_files = True, doc = "Target that builds the shipped file."),
+        "_bundle": attr.label(default = ":bundle", cfg = "exec", executable = True),
+        "_license": attr.label(default = "//:LICENSE", allow_single_file = True),
+    },
+)
+
+def _recipe_impl(ctx):
+    return [ctx.attr.build[DefaultInfo]]
+
+_recipe = rule(
+    implementation = _recipe_impl,
+    doc = "Builds build in the exec configuration of FIXED_SETTINGS, so the shipped bytes do not depend on the command line's target flags.",
+    cfg = _recipe_transition,
+    attrs = {
+        "build": attr.label(mandatory = True, cfg = "exec", doc = "The _build target of the recipe."),
+        "exec_platforms": attr.string_list(doc = "Execution platforms registered ahead of the others, after the host."),
+    },
+)
+
+def _src(tool, key):
+    if TOOLS[tool].main_class:
+        return deploy_jar(tool)
+    if FAMILIES.get(tool) == "go":
+        return "//go/private/tools/analysis/dx_go:{}_{}".format(tool, key)
+    return TOOLS[tool].source
+
+def recipe_keys(tool):
+    """Returns the platform keys tool's recipes build on: its own, or ANY_HOST for a platform-independent tool."""
+    return [ANY_HOST if key == "any" else key for key in TOOLS[tool].platforms]
+
+def recipe_name(tool, key):
+    """Returns the name of tool's recipe on the platform key."""
+    return "{}_{}".format(tool, key)
+
+def prebuilt_recipes(name):
+    """Declares one manual recipe per prebuilt tool and platform it ships for, named <tool>_<key>, and name, the recipes of the host.
+
+    Each recipe also gets <recipe>_rebuilt_identical_test, which builds it in two output trees and fails when its bytes
+    differ, and name_rebuilt_identical holds them all.
+
+    Args:
+        name: Name of the filegroup of the host's recipes.
+    """
+    tests = []
+    by_key = {}
+    for tool in PREBUILT_TOOLS:
+        family = FAMILIES.get(tool, "")
+        for platform, key in zip(TOOLS[tool].platforms, recipe_keys(tool)):
+            linux = PLATFORMS[key]["os"] == "linux"
+            static = family in ["static", "haskell"] and linux
+            build_features = ["fully_static_link"] if family == "haskell" and linux else []
+            ghc_mingw = family == "haskell" and PLATFORMS[key]["os"] == "windows"
+            recipe = recipe_name(tool, key)
+            settings = {k: str(v) for k, v in transition_settings(FIXED_SETTINGS).items()}
+            if static:
+                settings["exec_platform"] = str(Label("//tools/platforms:{}_musl".format(key)))
+            if build_features:
+                settings["features"] = "+" + ",".join(build_features)
+            if ghc_mingw:
+                settings[_GHC_MINGW] = "True"
+            _build(
+                name = recipe + "_build",
+                asset = asset_name(tool, platform),
+                build_features = build_features,
+                closure = TOOLS[tool].source if TOOLS[tool].main_class else _src(tool, key),
+                ghc_mingw = ghc_mingw,
+                recipe = str(native.package_relative_label(recipe)),
+                settings = settings,
+                src = _src(tool, key),
+                tags = ["manual"],
+            )
+            _recipe(
+                name = recipe,
+                build = ":" + recipe + "_build",
+                exec_compatible_with = PLATFORMS[key]["libc"]["musl"]["constraints"] if static else [],
+                exec_platforms = [str(Label("//tools/platforms:{}_musl".format(key)))] if static else [],
+                tags = ["manual"],
+                target_compatible_with = platform_constraints(key),
+            )
+            rebuilt_identical_test(
+                name = recipe + "_rebuilt_identical_test",
+                size = "small",
+                in_exec = True,
+                tags = ["manual"],
+                target = ":" + recipe,
+                target_compatible_with = platform_constraints(key),
+            )
+            tests.append(":" + recipe + "_rebuilt_identical_test")
+            by_key.setdefault(key, []).append(":" + recipe)
+    for key in by_key:
+        native.config_setting(name = key, constraint_values = platform_constraints(key))
+    native.filegroup(
+        name = name,
+        srcs = select({":" + key: recipes for key, recipes in sorted(by_key.items())} | {"//conditions:default": []}),
+        tags = ["manual"],
+    )
+    native.test_suite(
+        name = name + "_rebuilt_identical",
+        tags = ["manual"],
+        tests = tests,
+    )

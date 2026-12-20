@@ -466,7 +466,6 @@ def _hub_checks():
         expect_equal("a prebuilt tool downloads from its own release", rooted_downloads["dx_topiary_prebuilt_linux_x86_64"], "https://github.com/devhusdk/rules_dx/releases/download/topiary-1a2b/dx-topiary-linux-x86_64"),
         expect_equal("a prebuilt jar downloads from its own release", rooted_jars["dx_prebuilt_maven_resolver"], "https://github.com/devhusdk/rules_dx/releases/download/maven_resolver-1a2b/dx-maven-resolver-any.jar"),
         expect_equal("rules_dx as root aliases the source dx", _actual(build_targets(rooted.files["BUILD.bazel"]), "dx"), "@rules_dx//cli/cli:dx"),
-        expect_equal("only rules_dx as root declares the prebuilt determinism tests", ["determinism_tests" in build_targets(hub.files["BUILD.bazel"]) for hub in [rooted, consumer]], [True, False]),
         expect_equal("rules_dx as root ignores its own asset tags", rooted_with_asset.overrides, {}),
         expect_equal("rules_dx as root drops every release pin", release_pins(_plan([_mod("rules_dx", True)]), _EVERY_PIN), {}),
     ] + _source_mode_checks(consumer, DEV_SOURCE_FALLBACK["kcov"]) + _source_mode_checks(rooted, TOOLS["kcov"].source) + _prebuilt_file_checks()

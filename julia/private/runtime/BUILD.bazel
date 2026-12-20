@@ -106,6 +106,7 @@ cc_toolchain_files(
     target_compatible_with = _LINUX_X86_64,
     visibility = [
         "//julia:__subpackages__",
+        "//tools/prebuilt:__pkg__",
         "@dx_prebuilt//:__pkg__",
     ],
 )

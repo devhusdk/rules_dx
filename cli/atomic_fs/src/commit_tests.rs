@@ -12,7 +12,7 @@ fn second_acquire_reports_busy_with_the_lock_path() {
     let scratch = dx_test_scratch::tempdir("dx-commit-lock-");
     let _holding = dx_testing::holding();
     let root = root_at(&state::local_dir(scratch.path()));
-    root.ensure_dir().expect("root");
+    fs::create_dir_all(root.dir()).expect("root");
     assert_eq!(root.dir(), state::local_dir(scratch.path()));
     assert_eq!(
         root.lock_path(),
@@ -41,7 +41,7 @@ fn second_acquire_reports_busy_with_the_lock_path() {
 fn busy_without_a_holder_file_names_another_dx_command() {
     let scratch = dx_test_scratch::tempdir("dx-commit-no-holder-");
     let root = root_at(&state::local_dir(scratch.path()));
-    root.ensure_dir().expect("root");
+    fs::create_dir_all(root.dir()).expect("root");
     let _held = acquire_commit_lock(&root, Duration::from_secs(10)).expect("hold");
     fs::remove_file(root.dir().join(COMMIT_HOLDER_FILE_NAME)).expect("remove holder");
     let busy = acquire_commit_lock(&root, Duration::ZERO).expect_err("busy");
@@ -53,7 +53,7 @@ fn busy_without_a_holder_file_names_another_dx_command() {
 fn lock_open_failure_reports_the_path_and_keeps_foreign_state() {
     let scratch = dx_test_scratch::tempdir("dx-commit-lock-open-");
     let root = root_at(&state::local_dir(scratch.path()));
-    root.ensure_dir().expect("root");
+    fs::create_dir_all(root.dir()).expect("root");
     fs::create_dir_all(root.lock_path()).expect("lock is a directory");
     let error = acquire_commit_lock(&root, Duration::from_secs(1)).expect_err("open fails");
     match &error {
@@ -70,25 +70,11 @@ fn lock_open_failure_reports_the_path_and_keeps_foreign_state() {
 }
 
 #[test]
-fn root_ensure_refuses_a_blocking_file() {
-    let scratch = dx_test_scratch::tempdir("dx-commit-root-");
-    let blocking = state::local_dir(scratch.path());
-    fs::create_dir_all(state::dx_dir(scratch.path())).expect("dx dir");
-    fs::write(&blocking, "foreign").expect("blocking file");
-    let error = root_at(&blocking)
-        .ensure_dir()
-        .expect_err("file blocks root");
-    assert!(matches!(error, CommitError::Install { .. }));
-    assert_eq!(fs::read(&blocking).expect("foreign preserved"), b"foreign");
-    scratch.close().expect("cleanup");
-}
-
-#[test]
 fn handed_off_handles_keep_the_lock() {
     let scratch = dx_test_scratch::tempdir("dx-commit-handoff-");
     let _holding = dx_testing::holding();
     let root = root_at(&state::local_dir(scratch.path()));
-    root.ensure_dir().expect("root");
+    fs::create_dir_all(root.dir()).expect("root");
     let lock = acquire_commit_lock(&root, Duration::from_secs(10)).expect("acquire");
     let file = lock.into_file();
     assert!(matches!(
@@ -472,7 +458,7 @@ fn tree_swap_restore_failure_reports_both() {
 fn busy_keeps_a_holder_label_cut_inside_a_character() {
     let scratch = dx_test_scratch::tempdir("dx-commit-holder-cut-");
     let root = root_at(&state::local_dir(scratch.path()));
-    root.ensure_dir().expect("root");
+    fs::create_dir_all(root.dir()).expect("root");
     let _held = acquire_commit_lock(&root, Duration::from_secs(10)).expect("hold");
     let label = format!("{}\u{e9}tail", "a".repeat(199));
     fs::write(root.dir().join(COMMIT_HOLDER_FILE_NAME), label).expect("holder");

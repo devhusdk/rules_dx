@@ -555,23 +555,15 @@ fn target_and_exec_actions_each_get_their_identity_and_expand() {
         assert!(command.identity.is_some());
         assert_eq!(command.arguments.last().map(String::as_str), Some("-DX=1"));
     }
-    assert_eq!(clang_tidy_projection(&commands), Ok(()));
 }
 
 #[test]
-fn the_clang_tidy_projection_fails_without_a_known_driver() {
+fn the_database_keeps_the_arguments_of_a_compiler_without_a_known_driver() {
     let scratch = dx_test_scratch::tempdir("projection");
     let root = scratch.path();
     let graph = rsp_graph(root, "-DX=1", "k8-fastbuild");
-    let known = graph.compile_commands(root, &[gnu()]).expect("commands");
-    assert_eq!(clang_tidy_projection(&known), Ok(()));
     for identities in [vec![identity("k8-fastbuild", Driver::Unknown)], vec![]] {
         let commands = graph.compile_commands(root, &identities).expect("commands");
-        let error = clang_tidy_projection(&commands).expect_err("unsupported");
-        assert!(
-            matches!(error, Error::UnsupportedProjection { .. }),
-            "{error}"
-        );
         let entries = database(&commands, root, "//pkg:a", &[]).expect("database");
         assert_eq!(entries[0].arguments, commands[0].arguments);
     }

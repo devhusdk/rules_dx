@@ -79,6 +79,71 @@ fn generate_apply_declares_the_rule_sets_build_files_load() {
     assert_eq!(module_of(&harness).source(), module.source());
 }
 
+const TS_BUILD: &str = "load(\"@aspect_rules_ts//ts:defs.bzl\", \"ts_project\")\n";
+
+struct GazelleWrites<'a> {
+    inner: FakeRunner,
+    workspace: &'a Path,
+}
+
+impl dx_process::Runner for GazelleWrites<'_> {
+    fn free_disk_bytes(&self, path: &Path) -> Option<u64> {
+        self.inner.free_disk_bytes(path)
+    }
+
+    fn pinned_tool(&self, var: &str) -> dx_process::PinnedVar {
+        self.inner.pinned_tool(var)
+    }
+
+    fn run(
+        &self,
+        argv: &[String],
+        cwd: &Path,
+        env: &[(&str, &str)],
+    ) -> io::Result<dx_process::ChildStatus> {
+        if env.iter().any(|pair| pair.0 == GENERATE_ENV_INTENDED) {
+            dx_testing::write(&self.workspace.join("web/BUILD.bazel"), TS_BUILD);
+        }
+        self.inner.run(argv, cwd, env)
+    }
+}
+
+#[test]
+fn generate_apply_declares_the_rule_sets_of_the_build_files_gazelle_writes() {
+    let mut harness = Harness::new("generate-loaded-written");
+    harness.write_source(
+        "MODULE.bazel",
+        "module(name = \"app\")\nbazel_dep(name = \"rules_dx\", version = \"1.0.0\")\n",
+    );
+    harness.write_source("web/app.ts", "");
+    harness.intended = Some(intended_witness(
+        "default",
+        true,
+        &intended_create("web/BUILD.bazel", TS_BUILD.as_bytes()),
+        "",
+    ));
+    let inv = invocation(&["generate", "--apply"]);
+    harness.tree = crate::exec::source_tree(&inv, &harness.workspace);
+    let runner = GazelleWrites {
+        inner: harness.runner(),
+        workspace: &harness.workspace,
+    };
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let code = harness.run_streams(&inv, &runner, &mut out, &mut err);
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out),
+        String::from_utf8_lossy(&err)
+    );
+    assert_eq!(code, 0i32, "{said}");
+    let module = module_of(&harness);
+    assert!(
+        module.bazel_dep("aspect_rules_ts").is_ok(),
+        "{said}{}",
+        module.source()
+    );
+}
+
 #[test]
 fn generate_apply_refreshes_the_root_lock_after_the_module_is_edited() {
     let harness = loading_workspace("generate-loaded-refresh", "default");

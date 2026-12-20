@@ -1156,6 +1156,9 @@ fn settle_changes(
         applied: applied.values().filter(|written| **written).count() as u64,
         not_applied: not_applied.len() as u64,
     };
+    if effects.applied > 0 {
+        env.tree.forget();
+    }
     let on_disk = terminal_on_disk(
         &applied,
         &collected.original_digests,

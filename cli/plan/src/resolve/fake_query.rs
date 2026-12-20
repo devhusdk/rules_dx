@@ -125,6 +125,105 @@ impl QueryRunner for FakeQuery {
     }
 }
 
+pub(crate) struct BazelPackages {
+    expressions: RefCell<Vec<String>>,
+    rules: Vec<(String, String)>,
+}
+
+impl BazelPackages {
+    pub(crate) fn new(rules: &[String]) -> Self {
+        let named = rules
+            .iter()
+            .map(|line| {
+                let record: serde_json::Value =
+                    serde_json::from_str(line).expect("graph rule line");
+                let name = record["rule"]["name"]
+                    .as_str()
+                    .expect("graph rule name")
+                    .to_owned();
+                (name, line.clone())
+            })
+            .collect();
+        Self {
+            expressions: RefCell::new(Vec::new()),
+            rules: named,
+        }
+    }
+
+    pub(crate) fn expressions(&self) -> Vec<String> {
+        self.expressions.borrow().clone()
+    }
+
+    fn in_package(&self, package: &str) -> Vec<&str> {
+        self.rules
+            .iter()
+            .map(|(name, _)| name.as_str())
+            .filter(|name| {
+                name.rsplit_once(':')
+                    .is_some_and(|(owner, _)| owner == package)
+            })
+            .collect()
+    }
+
+    fn matching(&self, pattern: &str) -> Vec<&str> {
+        if let Some(prefix) = pattern.strip_suffix("...") {
+            let prefix = prefix.trim_end_matches('/');
+            return self
+                .rules
+                .iter()
+                .map(|(name, _)| name.as_str())
+                .filter(|name| {
+                    name.rsplit_once(':').is_some_and(|(package, _)| {
+                        package == prefix
+                            || package
+                                .strip_prefix(prefix)
+                                .is_some_and(|rest| rest.starts_with('/'))
+                    })
+                })
+                .collect();
+        }
+        let Some((package, target)) = pattern.rsplit_once(':') else {
+            return Vec::new();
+        };
+        let mut named = self.in_package(package);
+        named.retain(|name| name.rsplit_once(':').is_some_and(|(_, own)| own == target));
+        if !named.is_empty() || !["all", "all-targets", "*"].contains(&target) {
+            return named;
+        }
+        self.in_package(package)
+    }
+}
+
+impl QueryRunner for BazelPackages {
+    fn fetch_registry_file(&self, _url: &str) -> Option<Vec<u8>> {
+        None
+    }
+    fn free_disk_bytes(&self, _path: &Path) -> Option<u64> {
+        None
+    }
+    fn run_info(&self, _argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
+        Ok(FakeQuery::failed("ERROR: no info in this fake"))
+    }
+    fn run_query(&self, argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
+        let expression = argv.last().cloned().unwrap_or_default();
+        let mut selected: Vec<&str> = expression
+            .split(|ch: char| ch.is_whitespace() || "\"'(),+".contains(ch))
+            .filter(|token| token.starts_with("//"))
+            .flat_map(|pattern| self.matching(pattern))
+            .collect();
+        selected.sort_unstable();
+        selected.dedup();
+        let lines: Vec<String> = self
+            .rules
+            .iter()
+            .filter(|(name, _)| selected.contains(&name.as_str()))
+            .map(|(_, line)| line.clone())
+            .collect();
+        self.expressions.borrow_mut().push(expression);
+        Ok(FakeQuery::graph(&lines))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -214,5 +313,28 @@ mod tests {
         let rule = graph_rule("//a:a", &[], &[]);
         let graph = FakeQuery::graph(slice::from_ref(&rule));
         assert_eq!(graph.stdout, format!("{rule}\n").into_bytes());
+    }
+
+    #[test]
+    fn bazel_packages_expands_patterns_the_way_bazel_does() {
+        let packages = BazelPackages::new(&[
+            graph_rule("//a:all", &[], &[]),
+            graph_rule("//a:lib", &[], &[]),
+            graph_rule("//a/b:lib", &[], &[]),
+            graph_rule("//c:lib", &[], &[]),
+        ]);
+        let cases: [(&str, &[&str]); 6] = [
+            ("//a:all", &["//a:all"]),
+            ("//a:all-targets", &["//a:all", "//a:lib"]),
+            ("//c:all", &["//c:lib"]),
+            ("//c:*", &["//c:lib"]),
+            ("//a/...", &["//a/b:lib", "//a:all", "//a:lib"]),
+            ("//...", &["//a/b:lib", "//a:all", "//a:lib", "//c:lib"]),
+        ];
+        for (pattern, want) in cases {
+            let mut got = packages.matching(pattern);
+            got.sort_unstable();
+            assert_eq!(got, want, "{pattern}");
+        }
     }
 }

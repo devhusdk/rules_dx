@@ -88,8 +88,10 @@ fn startup_options_reach_query_and_build_argv() {
     .map(str::to_owned)
     .into();
     expected.extend(QUERY_FLAGS.map(str::to_owned));
-    expected.push("kind('rule', set(\"//pkg:all\"))".to_owned());
-    assert_eq!(queries[0], expected);
+    assert_eq!(
+        queries[0].split_last().map(|(_, flags)| flags),
+        Some(expected.as_slice())
+    );
     assert_eq!(run.argv.len(), 1, "{run:?}");
     let build = &run.argv[0];
     let verb = build

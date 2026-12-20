@@ -188,6 +188,7 @@ pub(crate) fn remembered_query_file(
 mod tests {
     use super::*;
     use crate::args::BuildMode;
+    use crate::resolve::rule_graph::packages_expression;
     use crate::resolve::types::KEEP_GOING_PARTIAL;
     use crate::resolve::{FakeQuery, first_line, resolve, with_analysis_query};
     use core::cell::RefCell;
@@ -385,7 +386,7 @@ mod tests {
         let workspace = scratch.path().to_path_buf();
         write(&workspace, "pkg/BUILD.bazel", "").unwrap();
         write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
-        let label = "kind('rule', set(\"//pkg:all\"))";
+        let label = packages_expression(&strings(&["//pkg:a.py"]));
         let query = FakeQuery::new(vec![QueryResult {
             code: Some(7i32),
             stdout: b"//pkg:partial\n".to_vec(),
@@ -395,7 +396,7 @@ mod tests {
         assert_eq!(
             err,
             ResolveError::QueryFailed {
-                label: label.to_owned(),
+                label: label.clone(),
                 failure: QueryFailure::exit_for_test(
                     7,
                     "Loading: 0 packages loaded\nERROR: no such package 'pkg'\nERROR: Evaluation of query failed"
@@ -416,7 +417,7 @@ mod tests {
         assert_eq!(
             signal_err,
             ResolveError::QueryFailed {
-                label: label.to_owned(),
+                label: label.clone(),
                 failure: QueryFailure::Exit {
                     status: None,
                     excerpt: None,
@@ -439,7 +440,7 @@ mod tests {
         assert_eq!(
             utf8_err,
             ResolveError::QueryFailed {
-                label: label.to_owned(),
+                label,
                 failure: QueryFailure::Output {
                     detail: "query output is not UTF-8".to_owned(),
                 },

@@ -32,7 +32,7 @@ pub use entry::{
     exclude_test_support, resolve, resolve_for_generate, resolve_for_test_with_selection,
 };
 #[cfg(test)]
-pub(crate) use fake_query::FakeQuery;
+pub(crate) use fake_query::{BazelPackages, FakeQuery};
 pub use git::{git_exit_detail, merge_base, missing_base_shallow_error, shallow_clone};
 pub use graph_memo::MemoizedGraphQuery;
 pub use graph_query::LazyGraphQuery;

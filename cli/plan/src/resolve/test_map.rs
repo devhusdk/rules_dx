@@ -57,7 +57,9 @@ mod tests {
     use crate::resolve::{NeverQuery, QueryFailure};
     use dx_testing::cli::{graph_rule, graph_rule_of_kind as kind, strings};
 
-    const GRAPH: &str = "kind('rule', set(\"//pkg:all\"))";
+    fn graph() -> String {
+        crate::resolve::rule_graph::packages_expression(&strings(&["//pkg:a.py"]))
+    }
 
     fn lib_graph() -> QueryResult {
         FakeQuery::graph(&[
@@ -89,7 +91,7 @@ mod tests {
             let query = FakeQuery::new(vec![lib_graph()]);
             let got = map(&query, &["//pkg:lib"], &selection);
             assert_eq!(got, strings(&["//pkg:e2e", "//pkg:unit"]));
-            assert_eq!(query.expressions(), [GRAPH]);
+            assert_eq!(query.expressions(), [graph()]);
         }
     }
 
@@ -219,7 +221,7 @@ mod tests {
         assert_eq!(
             err,
             ResolveError::QueryFailed {
-                label: GRAPH.to_owned(),
+                label: graph(),
                 failure: QueryFailure::exit_for_test(2, "  query failed: blah\nmore"),
             }
         );
@@ -309,7 +311,7 @@ mod tests {
             )])]);
             let got = map(&query, &["//pkg:manual_test"], &selection);
             assert_eq!(got, strings(&["//pkg:manual_test"]));
-            assert_eq!(query.expressions(), [GRAPH]);
+            assert_eq!(query.expressions(), [graph()]);
         }
     }
 
@@ -338,7 +340,7 @@ mod tests {
                     owners: strings(&["//pkg:gone"]),
                 }
             );
-            assert_eq!(query.expressions(), [GRAPH]);
+            assert_eq!(query.expressions(), [graph()]);
         }
     }
 }

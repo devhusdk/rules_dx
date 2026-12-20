@@ -3,6 +3,7 @@ use crate::exec::test_support::Harness;
 use crate::exec::test_support::graph_rule;
 use crate::exec::test_support::intended_modify;
 use crate::exec::test_support::intended_witness;
+use dx_plan::resolve::rule_graph::QUERY_FLAGS;
 use std::fs;
 use std::path::PathBuf;
 
@@ -13,10 +14,8 @@ fn graph_calls(harness: &Harness) -> usize {
         .borrow()
         .iter()
         .filter(|argv| {
-            matches!(
-                argv.last().map(String::as_str),
-                Some("kind('rule', set(\"//pkg:all\"))" | "kind('rule', //...)")
-            )
+            argv.windows(QUERY_FLAGS.len())
+                .any(|flags| flags.iter().eq(QUERY_FLAGS.iter()))
         })
         .count()
 }

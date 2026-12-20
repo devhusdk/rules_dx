@@ -392,7 +392,7 @@ mod tests {
     use super::*;
     use crate::resolve::query::quote_label;
     use crate::resolve::resolve;
-    use crate::resolve::rule_graph::QUERY_FLAGS;
+    use crate::resolve::rule_graph::{QUERY_FLAGS, packages_expression};
     use dx_process::Scope;
     use dx_test_scratch::write;
 
@@ -512,7 +512,7 @@ mod tests {
         assert_eq!(calls[0].1, workspace, "query runs in the workspace");
         let mut expected = strings(&["bazel", "--nohome_rc", "--nosystem_rc", "query"]);
         expected.extend(strings(&QUERY_FLAGS));
-        expected.push("kind('rule', set(\"//pkg:all\"))".to_owned());
+        expected.push(packages_expression(&strings(&["//pkg:a.py"])));
         assert_eq!(calls[0].0, expected);
     }
 
@@ -614,8 +614,8 @@ mod tests {
         let calls = query.calls();
         assert_eq!(calls.len(), 1);
         assert_eq!(
-            calls[0].0.last().expect("expression"),
-            "kind('rule', set(\"//pkg:all\"))"
+            calls[0].0.last(),
+            Some(&packages_expression(&strings(&["//pkg:my file.py"])))
         );
         assert_eq!(quote_label("//pkg:a\"b\\c"), "\"//pkg:a\\\"b\\\\c\"");
     }
@@ -637,8 +637,11 @@ mod tests {
         let calls = query.calls();
         assert_eq!(calls.len(), 1, "one rule graph query covers every file");
         assert_eq!(
-            calls[0].0.last().expect("expression"),
-            "kind('rule', set(\"//pkg:all\"))"
+            calls[0].0.last(),
+            Some(&packages_expression(&strings(&[
+                "//pkg:a.py",
+                "//pkg:b.py"
+            ])))
         );
     }
 

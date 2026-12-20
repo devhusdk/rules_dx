@@ -3,6 +3,7 @@ mod tests {
     use super::*;
     use crate::resolve::FakeQuery;
     use crate::resolve::NeverQuery;
+    use crate::resolve::rule_graph::packages_expression;
     use dx_test_scratch::write;
     use dx_testing::cli::{graph_rule, graph_stdout, strings};
     use std::fs;
@@ -122,8 +123,8 @@ mod tests {
         let calls = query.calls();
         assert_eq!(calls.len(), 2);
         assert_eq!(
-            calls[0].0.last().expect("expression"),
-            "kind('rule', set(\"//app:all\"))"
+            calls[0].0.last(),
+            Some(&packages_expression(&strings(&["//app:main.py"])))
         );
         assert_eq!(calls[1].0[3], "cquery");
         assert!(calls[1].0.contains(&"--output=starlark".to_owned()));
@@ -379,8 +380,8 @@ mod tests {
         let calls = query.calls();
         assert_eq!(calls.len(), 2);
         assert_eq!(
-            calls[0].0.last().expect("expression"),
-            "kind('rule', set(\"//pkg:all\"))"
+            calls[0].0.last(),
+            Some(&packages_expression(&strings(&["//pkg:a.py"])))
         );
         assert_eq!(calls[1].0[3], "cquery");
     }

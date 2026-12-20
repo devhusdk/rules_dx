@@ -144,7 +144,7 @@ fn cache_key(argv: &[String]) -> Option<Vec<String>> {
 mod tests {
     use super::*;
     use crate::resolve::FakeQuery;
-    use crate::resolve::rule_graph::QUERY_FLAGS;
+    use crate::resolve::rule_graph::{QUERY_FLAGS, packages_expression};
 
     struct Failing;
 
@@ -171,7 +171,7 @@ mod tests {
         argv.extend(startup.iter().map(|item| (*item).to_owned()));
         argv.push("query".to_owned());
         argv.extend(QUERY_FLAGS.map(str::to_owned));
-        argv.push("kind('rule', set(\"//pkg:all\"))".to_owned());
+        argv.push(packages_expression(&["//pkg:a.py".to_owned()]));
         assert!(is_main_graph_query(&argv), "{argv:?}");
         argv
     }

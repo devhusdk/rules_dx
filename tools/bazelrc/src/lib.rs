@@ -26,14 +26,10 @@ const UPSTREAM_FLAGS: [Flag; 3] = [
     ),
 ];
 
-const TOOLCHAIN_FLAGS: [Flag; 4] = [
+const TOOLCHAIN_FLAGS: [Flag; 3] = [
     (
         "common --@rules_dx//config:toolchains=true",
         "Resolve the toolchains rules_dx registers for shared toolchain types.",
-    ),
-    (
-        "common --experimental_propagate_custom_flag=@rules_dx//config:toolchains",
-        "Resolve those toolchains for tools built in the exec configuration.",
     ),
     (
         "build --features=external_include_paths",

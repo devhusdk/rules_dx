@@ -241,11 +241,7 @@ def quality_execution_requirements(kind):
     fail("unknown quality action kind: " + kind)
 
 def quality_split_requirements(kind, mnemonic, tool_paths):
-    """Returns the execution requirements of a split action, whose workers only serve actions of its mnemonic and tools.
-
-    Bazel replaces a worker whose tool files differ from the next spawn's, so toolchains sharing
-    one pool per mnemonic restart each other's workers.
-    """
+    """Returns the execution requirements of a split action, whose workers only serve actions of its mnemonic and tools."""
     return quality_execution_requirements(kind) | {"worker-key-mnemonic": mnemonic + "_" + str(hash(" ".join(tool_paths)))}
 
 _PATH_MAPPED = {"supports-path-mapping": "1"}

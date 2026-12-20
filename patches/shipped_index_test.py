@@ -2,7 +2,6 @@
 
 import ast
 import os
-import re
 from pathlib import Path
 
 
@@ -17,9 +16,18 @@ def added_lines(patch: str, path: str) -> list[str]:
     return [line[1:] for line in section.splitlines() if line.startswith("+")]
 
 
-def load_labels(lines: list[str]) -> list[str]:
-    """Return the label of each single-line load() statement in the lines."""
-    return [m.group(1) for line in lines if (m := re.match(r'load\("([^"]+)"', line))]
+def load_labels(source: str) -> list[str]:
+    """Return the label of each load() statement in the Starlark source."""
+    return [
+        node.value.args[0].value
+        for node in ast.parse(source).body
+        if isinstance(node, ast.Expr)
+        and isinstance(node.value, ast.Call)
+        and isinstance(node.value.func, ast.Name)
+        and node.value.func.id == "load"
+        and isinstance(node.value.args[0], ast.Constant)
+        and isinstance(node.value.args[0].value, str)
+    ]
 
 
 def index(source: str, name: str) -> object:
@@ -34,34 +42,25 @@ def index(source: str, name: str) -> object:
 
 
 class TestShippedIndex:
-    """Tests for shipped index."""
-
-    def setup_method(self) -> None:
-        """Load the toolchain index source."""
-        self.source = read("TOOLCHAIN_INDEXES")
-
-    def check(self, var: str, path: str, name: str) -> None:
-        """Check the patch in var adds the source block name to path."""
-        added = "\n".join(added_lines(read(var), path))
-        assert index(added, name) == index(self.source, name), (
-            "regenerate the patch's new file from core/modules/toolchain_indexes.bzl"
-        )
+    """Tests for the pinned index rules_py ships after the patch."""
 
     def test_patched_loads_stay_inside_the_repo(self) -> None:
         """Check the patched extension loads the index without the main-repo label."""
-        added = added_lines(read("PY_PATCH"), "py/private/interpreter/extension.bzl")
         labels = [
             label
-            for label in load_labels(added)
+            for label in load_labels(read("PY_EXTENSION"))
             if label.endswith(":pinned_pbs_index.bzl")
         ]
-        assert labels, "the patch adds no load of the pinned index"
+        assert labels, "the extension does not load the pinned index"
         assert not any(label.startswith("@@//") for label in labels), (
             "a consumer resolves @@// to itself"
         )
 
     def test_pbs_index_matches_source(self) -> None:
-        """Check pbs index matches source."""
-        self.check(
-            "PY_PATCH", "py/private/interpreter/pinned_pbs_index.bzl", "PBS_INDEX"
+        """Check the shipped PBS_INDEX equals the one in toolchain_indexes.bzl."""
+        shipped = "\n".join(
+            added_lines(read("PY_PATCH"), "py/private/interpreter/pinned_pbs_index.bzl")
         )
+        assert index(shipped, "PBS_INDEX") == index(
+            read("TOOLCHAIN_INDEXES"), "PBS_INDEX"
+        ), "regenerate the patch's new file from core/modules/toolchain_indexes.bzl"

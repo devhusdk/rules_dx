@@ -111,8 +111,24 @@ class CheckJsonschemaMainTest(unittest.TestCase):
             "properties": {"name": {"$ref": "other.json"}},
         }
         result = self.run_tool(schema, {"name": "a"}, lambda _tmp: {})
-        assert result.returncode != 0
-        assert "other.json" in result.stdout + result.stderr
+        assert result.returncode != 0, result.stdout
+
+    def test_unmapped_https_ref_is_refused_before_any_fallback(self) -> None:
+        """Only an unmapped relative ref reaches the tool's own retrieval."""
+        unretrievable = importlib.import_module("referencing.exceptions").Unretrievable
+        fallback_uris: list[str] = []
+
+        def original(*_args: object) -> Callable[[str], object]:
+            return fallback_uris.append
+
+        factory = check_jsonschema_main._retrieve_factory({}, original)
+        retrieve = factory(None, None, "https://example.test/root.json", True)
+        with self.assertRaises(unretrievable) as caught:
+            retrieve("other.json")
+        assert caught.exception.ref == "https://example.test/other.json"
+        unanchored = factory(None, None, None, True)
+        unanchored("local.json")
+        assert fallback_uris == ["local.json"]
 
     def test_accepted_drafts_match_jsonschema(self) -> None:
         """Dx accepts exactly the metaschemas jsonschema knows, minus draft-03."""

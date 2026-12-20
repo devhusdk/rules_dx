@@ -62,9 +62,9 @@ python_test(
     name = "pycache_symlinks_test",
     size = "small",
     srcs = ["pycache_symlinks_test.py"],
-    data = ["//patches/rules_python:install_name_tool.patch"],
+    data = ["@rules_python//python:repositories"],
     dep_group = "dx-python-tools-test",
-    env = {"PATCH": "$(rootpath //patches/rules_python:install_name_tool.patch)"},
+    env = {"RULES_PYTHON_BZL": "$(rootpaths @rules_python//python:repositories)"},
     imports = ["."],
     deps = ["@dx_quality_pypi//pytest"],
 )
@@ -76,9 +76,11 @@ python_test(
     data = [
         "//core/modules:toolchain_indexes.bzl",
         "//patches/rules_py:pinned_pbs_index.patch",
+        "@rules_py//py/private/interpreter:extension.bzl",
     ],
     dep_group = "dx-python-tools-test",
     env = {
+        "PY_EXTENSION": "$(rootpath @rules_py//py/private/interpreter:extension.bzl)",
         "PY_PATCH": "$(rootpath //patches/rules_py:pinned_pbs_index.patch)",
         "TOOLCHAIN_INDEXES": "$(rootpath //core/modules:toolchain_indexes.bzl)",
     },

@@ -249,7 +249,16 @@ mod tests {
             vec!["https://rubygems.org/gems/rainbow-3.0.0.gem".to_owned()]
         );
         let written = fs::read_to_string(&state).expect("state");
-        assert!(written.contains("    rainbow (3.0.0)\n"), "{written}");
+        assert_eq!(
+            written,
+            "GEM\n  remote: https://rubygems.org/\n  specs:\n    rainbow (3.0.0)\n    rspec-core (3.13.7)\n      \
+             rspec-support (~> 3.13.0)\n    rspec-support (3.13.8)\n\nPLATFORMS\n  ruby\n\nDEPENDENCIES\n  \
+             rainbow (~> 3.0)\n  rspec-core\n\nCHECKSUMS\n  \
+             rainbow (3.0.0) sha256=9db31d25a96beb1e5d21b028e3de7b8b26c1fc4e224188fd802f1bd8f2a873c3\n  \
+             rspec-core (3.13.7) sha256=31769a2f651913285f704c0c1bf1e7630dbbe85fee24003f3770a2d8046b03a5\n  \
+             rspec-support (3.13.8) sha256=53232a620ba8981650fadafc57fb110023390ba94e368c351224c065a086715c\n\n\
+             BUNDLED WITH\n   2.6.9\n"
+        );
         assert!(written.ends_with("\nBUNDLED WITH\n   2.6.9\n"), "{written}");
     }
 
@@ -258,19 +267,17 @@ mod tests {
         let dir =
             set("source \"https://rubygems.org\"\ngem \"x\", git: \"https://example.com/x\"\n");
         let error = lock(dir.path(), &Index::new(), false).expect_err("refused");
-        assert!(error.to_string().contains("uses git:"), "{error}");
+        assert_eq!(
+            error.to_string(),
+            "Gemfile: line 2: gem x uses git:, which is not supported; only rubygems.org gems can be locked"
+        );
     }
 
     #[test]
     fn an_unsatisfiable_requirement_fails() {
         let dir = set("source \"https://rubygems.org\"\ngem \"rainbow\", \">= 9\"\n");
         let error = lock(dir.path(), &Index::new(), false).expect_err("refused");
-        assert!(
-            error
-                .to_string()
-                .contains("no version of rainbow satisfies >= 9"),
-            "{error}"
-        );
+        assert_eq!(error.to_string(), "no version of rainbow satisfies >= 9");
     }
 
     #[test]
@@ -278,31 +285,35 @@ mod tests {
         let dir = set("source \"https://rubygems.org\"\ngem \"modern\"\n");
         assert_eq!(lock(dir.path(), &Index::new(), false), Ok(Outcome::Written));
         let state = fs::read_to_string(dir.path().join("Gemfile.lock")).expect("state");
-        assert!(state.contains("    modern (1.0.0)\n"), "{state}");
+        assert_eq!(
+            state,
+            "GEM\n  remote: https://rubygems.org/\n  specs:\n    modern (1.0.0)\n\nPLATFORMS\n  ruby\n\n\
+             DEPENDENCIES\n  modern\n\nCHECKSUMS\n  \
+             modern (1.0.0) sha256=eb0501744eb12a95de3671f9cf6c9f7fdfe9dc842cbf3dc5a4f0dccda15589ab\n"
+        );
     }
 
     #[test]
     fn a_requirement_only_a_newer_ruby_meets_fails() {
         let dir = set("source \"https://rubygems.org\"\ngem \"modern\", \">= 2\"\n");
         let error = lock(dir.path(), &Index::new(), false).expect_err("refused");
-        assert!(
-        error.to_string().contains(&format!(
-            "no version of modern satisfies >= 2 on the pinned Ruby {}; modern 2.0.0 needs ruby >= 9.0",
-            ruby_lock::pinned_ruby()
-        )),
-        "{error}"
-    );
+        assert_eq!(
+            error.to_string(),
+            format!(
+                "no version of modern satisfies >= 2 on the pinned Ruby {}; modern 2.0.0 needs ruby >= 9.0",
+                ruby_lock::pinned_ruby()
+            )
+        );
     }
 
     #[test]
     fn a_gem_with_only_platform_builds_fails() {
         let dir = set("source \"https://rubygems.org\"\ngem \"native\"\n");
         let error = lock(dir.path(), &Index::new(), false).expect_err("refused");
-        assert!(
-            error
-                .to_string()
-                .contains("native 1.0.0 ships only platform builds (arm64-darwin, x86_64-linux)"),
-            "{error}"
+        assert_eq!(
+            error.to_string(),
+            "no version of native satisfies >= 0 on the ruby platform; native 1.0.0 ships only platform builds \
+             (arm64-darwin, x86_64-linux), and the gem hub builds every gem from its ruby platform source"
         );
     }
 
@@ -310,12 +321,12 @@ mod tests {
     fn a_gemfile_ruby_line_the_pinned_ruby_misses_fails() {
         let dir = set("source \"https://rubygems.org\"\nruby \">= 9.0\"\ngem \"rainbow\"\n");
         let error = lock(dir.path(), &Index::new(), false).expect_err("refused");
-        assert!(
-            error.to_string().contains(&format!(
-                "ruby >= 9.0 does not allow the pinned Ruby {}",
+        assert_eq!(
+            error.to_string(),
+            format!(
+                "Gemfile: line 2: ruby >= 9.0 does not allow the pinned Ruby {}",
                 ruby_lock::pinned_ruby()
-            )),
-            "{error}"
+            )
         );
         let relaxed =
             set("source \"https://rubygems.org\"\nruby \">= 3.0\"\ngem \"rainbow\", \"~> 3.0\"\n");
@@ -340,6 +351,10 @@ mod tests {
         }
         let dir = set("source \"https://rubygems.org\"\ngem \"modern\"\n");
         let error = lock(dir.path(), &index, false).expect_err("dot dot");
-        assert!(error.to_string().contains("'..'"), "{error}");
+        assert_eq!(
+            error.to_string(),
+            "gem modern 1.0.0: https://rubygems.org/gems/modern-1.0.0.gem: data.tar.gz: archive member name \
+             \"../lib/modern.rb\" must not contain '.' or '..'"
+        );
     }
 }

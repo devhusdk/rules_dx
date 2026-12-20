@@ -1,8 +1,12 @@
-use super::test_reports_shared_tests::{MINIMAL_LCOV, MINIMAL_TEST_XML, missing_uri, owning_a};
-use super::test_support::{
-    Harness, coverage_minimums, event_codes, finished_event, json_events,
-    test_result_identity_line, test_result_line, write_bep_artifact,
+use super::test_reports_shared_tests::{
+    MINIMAL_LCOV, MINIMAL_TEST_XML, coverage_run, gap, missing_targets, missing_uri, owning_a,
+    verdict,
 };
+use super::test_support::{
+    Harness, coverage_minimums, finished_event, json_events, test_result_identity_line,
+    test_result_line, write_bep_artifact,
+};
+use dx_exec_core::guidance::EVIDENCE_GAP_NEXT;
 use std::fs;
 
 #[test]
@@ -16,9 +20,10 @@ fn coverage_ignores_non_lcov_and_reports_missing() {
         )]),
         ..harness
     };
-    let (code, _, err) = harness_83.run(&["coverage", "--output=text"]);
-    assert_eq!(code, 1i32, "{err}");
-    assert!(err.contains("no coverage.dat"), "{err}");
+    let run = coverage_run(&harness_83, &[]);
+    assert_eq!(run.code, 1i32, "{}", run.out);
+    assert_eq!(run.errors, ["incomplete_results"], "{}", run.out);
+    assert_eq!(run.gaps, [], "no per-target artifact was claimed");
 }
 
 #[test]
@@ -32,12 +37,19 @@ fn coverage_report_without_lcov_names_the_gap_not_the_destination() {
         )]),
         ..harness
     };
-    let (code, _, err) = harness_82.run(&["coverage", "--output=text", "--report=lcov=out.lcov"]);
-    assert_eq!(code, 1i32, "{err}");
-    assert!(err.contains("report_failed"), "{err}");
-    assert!(err.contains("no coverage.dat"), "{err}");
-    assert!(err.contains("fix the test or coverage problem"), "{err}");
-    assert!(!err.contains("writable"), "{err}");
+    let run = coverage_run(&harness_82, &["--report=lcov=out.lcov"]);
+    assert_eq!(run.code, 1i32, "{}", run.out);
+    assert_eq!(
+        run.errors,
+        ["report_failed", "incomplete_results"],
+        "{}",
+        run.out
+    );
+    let (_, _, err) = harness_82.run(&["coverage", "--output=text", "--report=lcov=out.lcov"]);
+    assert!(
+        err.lines().any(|line| line == EVIDENCE_GAP_NEXT),
+        "the next step names the evidence gap, not the destination: {err}"
+    );
 }
 
 #[test]
@@ -49,9 +61,10 @@ fn coverage_unreadable_is_incomplete() {
         )]),
         ..Harness::new("cov-unreadable")
     };
-    let (code, _, err) = harness.run(&["coverage", "--output=text"]);
-    assert_eq!(code, 1i32, "{err}");
-    assert!(err.contains("incomplete_results"), "{err}");
+    let run = coverage_run(&harness, &[]);
+    assert_eq!(run.code, 1i32, "{}", run.out);
+    assert_eq!(run.errors, ["incomplete_results"], "{}", run.out);
+    assert_eq!(run.gaps, [gap("//a:t", 1, "missing")]);
 }
 
 #[test]
@@ -81,13 +94,10 @@ fn coverage_single_missing_dat_fails_when_bazel_passed() {
         raw_bep: Some(lines),
         ..harness
     };
-    let (code, _, err) = harness_81.run(&["coverage", "--output=text"]);
-    assert_eq!(code, 1i32, "{err}");
-    assert!(err.contains("incomplete_results"), "{err}");
-    assert!(
-        err.contains("coverage.dat for //a:missing (run 1, shard 1, attempt 1)"),
-        "{err}"
-    );
+    let run = coverage_run(&harness_81, &[]);
+    assert_eq!(run.code, 1i32, "{}", run.out);
+    assert_eq!(run.errors, ["incomplete_results"], "{}", run.out);
+    assert_eq!(run.gaps, [gap("//a:missing", 1, "missing")]);
 }
 
 #[test]
@@ -118,10 +128,10 @@ fn coverage_missing_artifact_blocks_min_coverage() {
         ..harness
     };
     coverage_minimums(&harness_80, "min = 100");
-    let (code, _, err) = harness_80.run(&["coverage", "--output=text"]);
-    assert_eq!(code, 1i32, "{err}");
-    assert!(err.contains("incomplete_results"), "{err}");
-    assert!(!err.contains("meets minimum"), "{err}");
+    let run = coverage_run(&harness_80, &[]);
+    assert_eq!(run.code, 1i32, "{}", run.out);
+    assert_eq!(run.errors, ["incomplete_results"], "{}", run.out);
+    assert_eq!(run.verdicts, [], "no verdict on incomplete evidence");
 }
 
 #[test]
@@ -137,14 +147,11 @@ fn coverage_invalid_artifact_blocks_min_coverage() {
         ..harness
     };
     coverage_minimums(&harness_79, "min = 100");
-    let (code, _, err) = harness_79.run(&["coverage", "--output=text"]);
-    assert_eq!(code, 1i32, "{err}");
-    assert!(err.contains("incomplete_results"), "{err}");
-    assert!(
-        err.contains("invalid coverage.dat for //a:bad (run 1, shard 1, attempt 1)"),
-        "{err}"
-    );
-    assert!(!err.contains("meets minimum"), "{err}");
+    let run = coverage_run(&harness_79, &[]);
+    assert_eq!(run.code, 1i32, "{}", run.out);
+    assert_eq!(run.errors, ["incomplete_results"], "{}", run.out);
+    assert_eq!(run.gaps, [gap("//a:bad", 1, "invalid")]);
+    assert_eq!(run.verdicts, [], "no verdict on incomplete evidence");
 }
 
 #[test]
@@ -166,10 +173,10 @@ fn coverage_superseded_attempt_is_not_required() {
     };
     let harness_77 = owning_a(harness_78);
     coverage_minimums(&harness_77, "min = 100");
-    let (code, _, err) = harness_77.run(&["coverage", "--output=text"]);
-    assert_eq!(code, 0i32, "{err}");
-    assert!(!err.contains("incomplete_results"), "{err}");
-    assert!(err.contains("meets minimum 100%"), "{err}");
+    let run = coverage_run(&harness_77, &[]);
+    assert_eq!(run.code, 0i32, "{}", run.out);
+    assert_eq!(run.errors, Vec::<String>::new(), "{}", run.out);
+    assert_eq!(run.verdicts, [verdict("pass", 1, 1, Some(100))]);
 }
 
 #[test]
@@ -189,13 +196,10 @@ fn coverage_final_attempt_missing_is_required() {
         ]),
         ..harness
     };
-    let (code, _, err) = harness_76.run(&["coverage", "--output=text"]);
-    assert_eq!(code, 1i32, "{err}");
-    assert!(err.contains("incomplete_results"), "{err}");
-    assert!(
-        err.contains("test.lcov for //a:t (run 1, shard 1, attempt 2)"),
-        "{err}"
-    );
+    let run = coverage_run(&harness_76, &[]);
+    assert_eq!(run.code, 1i32, "{}", run.out);
+    assert_eq!(run.errors, ["incomplete_results"], "{}", run.out);
+    assert_eq!(run.gaps, [gap("//a:t", 2, "missing")]);
 }
 
 #[test]
@@ -212,10 +216,10 @@ fn coverage_uninstrumented_test_does_not_demand_coverage() {
     };
     let harness_74 = owning_a(harness_75);
     coverage_minimums(&harness_74, "min = 100");
-    let (code, _, err) = harness_74.run(&["coverage", "--output=text"]);
-    assert_eq!(code, 0i32, "{err}");
-    assert!(!err.contains("incomplete_results"), "{err}");
-    assert!(err.contains("meets minimum 100%"), "{err}");
+    let run = coverage_run(&harness_74, &[]);
+    assert_eq!(run.code, 0i32, "{}", run.out);
+    assert_eq!(run.errors, Vec::<String>::new(), "{}", run.out);
+    assert_eq!(run.verdicts, [verdict("pass", 1, 1, Some(100))]);
 }
 
 #[test]
@@ -232,13 +236,14 @@ fn coverage_partial_report_is_written_and_marked_incomplete() {
         ]),
         ..harness
     };
-    let (code, out, err) = harness_73.run(&["coverage", "--output=text", "--report=lcov=out.lcov"]);
-    assert_eq!(code, 1i32, "{out}{err}");
-    assert!(out.contains("Wrote lcov report to out.lcov."), "{out}");
-    assert!(err.contains("incomplete_results"), "{err}");
-    assert!(
-        err.contains("coverage.dat for //a:missing"),
-        "the partial report names the missing target artifact: {err}"
+    let run = coverage_run(&harness_73, &["--report=lcov=out.lcov"]);
+    assert_eq!(run.code, 1i32, "{}", run.out);
+    assert_eq!(run.reports, ["results", "lcov"], "{}", run.out);
+    assert_eq!(run.errors, ["incomplete_results"], "{}", run.out);
+    assert_eq!(
+        run.gaps,
+        [gap("//a:missing", 1, "missing")],
+        "the partial report names the missing target artifact"
     );
     let document = fs::read(harness_73.workspace.join("out.lcov")).expect("lcov");
     assert_eq!(document, MINIMAL_LCOV.as_bytes());
@@ -259,13 +264,16 @@ fn coverage_incomplete_json_agrees_with_exit_status() {
         ..harness
     };
     coverage_minimums(&harness_72, "min = 100");
-    let (code, out, _) = harness_72.run(&["coverage", "--output=json"]);
-    assert_eq!(code, 1i32, "{out}");
-    let events = json_events(&out);
-    let codes = event_codes(&events);
-    assert!(codes.contains(&"incomplete_results"), "{out}");
-    assert!(!codes.contains(&"coverage_below_minimum"), "{out}");
-    assert_eq!(finished_event(&events)["results_complete"], false, "{out}");
+    let run = coverage_run(&harness_72, &[]);
+    assert_eq!(run.code, 1i32, "{}", run.out);
+    assert_eq!(run.errors, ["incomplete_results"], "{}", run.out);
+    let events = json_events(&run.out);
+    assert_eq!(
+        finished_event(&events)["results_complete"],
+        false,
+        "{}",
+        run.out
+    );
 }
 
 #[test]
@@ -300,10 +308,10 @@ fn coverage_two_missing_dats_fail_when_bazel_passed() {
         raw_bep: Some(lines),
         ..harness
     };
-    let (code, _, err) = harness_71.run(&["coverage", "--output=text"]);
-    assert_eq!(code, 1i32, "{err}");
-    assert!(err.contains("incomplete_results"), "{err}");
-    assert!(err.contains("2 missing or invalid results"), "{err}");
+    let run = coverage_run(&harness_71, &[]);
+    assert_eq!(run.code, 1i32, "{}", run.out);
+    assert_eq!(run.errors, ["incomplete_results"], "{}", run.out);
+    assert_eq!(run.gaps, missing_targets(2));
 }
 
 #[test]
@@ -340,10 +348,16 @@ fn coverage_one_invalid_and_one_missing_dat_fail_when_bazel_passed() {
         raw_bep: Some(lines),
         ..harness
     };
-    let (code, _, err) = harness_70.run(&["coverage", "--output=text"]);
-    assert_eq!(code, 1i32, "{err}");
-    assert!(err.contains("incomplete_results"), "{err}");
-    assert!(err.contains("2 missing or invalid results"), "{err}");
+    let run = coverage_run(&harness_70, &[]);
+    assert_eq!(run.code, 1i32, "{}", run.out);
+    assert_eq!(run.errors, ["incomplete_results"], "{}", run.out);
+    assert_eq!(
+        run.gaps,
+        [
+            gap("//a:bad", 1, "invalid"),
+            gap("//a:missing", 1, "missing")
+        ]
+    );
 }
 
 #[test]
@@ -378,9 +392,10 @@ fn coverage_large_missing_fraction_fails_when_bazel_passed() {
         raw_bep: Some(lines),
         ..harness
     };
-    let (code, _, err) = harness_69.run(&["coverage", "--output=text"]);
-    assert_eq!(code, 1i32, "{err}");
-    assert!(err.contains("5 missing or invalid results"), "{err}");
+    let run = coverage_run(&harness_69, &[]);
+    assert_eq!(run.code, 1i32, "{}", run.out);
+    assert_eq!(run.errors, ["incomplete_results"], "{}", run.out);
+    assert_eq!(run.gaps, missing_targets(5));
 }
 
 #[test]
@@ -395,9 +410,10 @@ fn coverage_empty_dat_does_not_count_as_missing() {
         ]),
         ..harness
     };
-    let (code, _, err) = harness_68.run(&["coverage", "--output=text"]);
-    assert_eq!(code, 0i32, "{err}");
-    assert!(!err.contains("incomplete_results"), "{err}");
+    let run = coverage_run(&harness_68, &[]);
+    assert_eq!(run.code, 0i32, "{}", run.out);
+    assert_eq!(run.errors, Vec::<String>::new(), "{}", run.out);
+    assert_eq!(run.gaps, [], "an empty coverage.dat is evidence");
 }
 
 #[test]
@@ -415,9 +431,15 @@ fn coverage_single_missing_dat_fails_when_bazel_failed() {
         ]),
         ..harness
     };
-    let (code, _, err) = harness_67.run(&["coverage", "--output=text"]);
-    assert_eq!(code, 1i32, "{err}");
-    assert!(err.contains("incomplete_results"), "{err}");
+    let run = coverage_run(&harness_67, &[]);
+    assert_eq!(run.code, 1i32, "{}", run.out);
+    assert_eq!(
+        run.errors,
+        ["incomplete_results", "bazel_failed"],
+        "{}",
+        run.out
+    );
+    assert_eq!(run.gaps, [gap("//a:missing", 1, "missing")]);
 }
 
 #[test]
@@ -431,7 +453,12 @@ fn coverage_report_failed_when_incomplete() {
         )]),
         ..harness
     };
-    let (code, _, err) = harness_66.run(&["coverage", "--output=text", "--report=lcov=out.lcov"]);
-    assert_eq!(code, 1i32, "{err}");
-    assert!(err.contains("report_failed"), "{err}");
+    let run = coverage_run(&harness_66, &["--report=lcov=out.lcov"]);
+    assert_eq!(run.code, 1i32, "{}", run.out);
+    assert_eq!(
+        run.errors,
+        ["report_failed", "incomplete_results"],
+        "{}",
+        run.out
+    );
 }

@@ -26,6 +26,10 @@ def dx_node_resources(_os_name, _inputs_size):
     """Resource set for a type-aware node linter, measured below 410 MB and 1.7 cores for a short burst."""
     return {"cpu": 1, "memory": 640}
 
+def dx_jvm_lint_resources(_os_name, _inputs_size):
+    """Resource set for actions whose heaviest tool is a JVM linter on serial GC and the C1 compiler alone, measured below 480 MB on about one core with -Xmx384m."""
+    return {"cpu": 1, "memory": 640}
+
 def dx_heavy_resources(_os_name, _inputs_size):
     """Resource set for actions that run a JVM, dotnet, compiler or Xcode tool, measured below 500 MB with the JVM tools capped at -Xmx384m."""
     return {"cpu": 2, "memory": 768}
@@ -42,10 +46,11 @@ def dx_quality_worker_resources(_os_name, _inputs_size):
     """Resource set for a quality plan or parse request."""
     return {"cpu": 0, "memory": 0}
 
-DX_QUALITY_TIERS = ["tiny", "light", "medium", "node", "heavy"]
+DX_QUALITY_TIERS = ["tiny", "light", "medium", "node", "jvm_lint", "heavy"]
 
 _DX_QUALITY_TIER_RESOURCES = {
     "heavy": dx_heavy_resources,
+    "jvm_lint": dx_jvm_lint_resources,
     "light": dx_light_resources,
     "medium": dx_medium_resources,
     "node": dx_node_resources,

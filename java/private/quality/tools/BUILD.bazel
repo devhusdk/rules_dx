@@ -7,6 +7,12 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//:__subpackages__"])
 
+LINT_JVM_FLAGS = [
+    "-Xmx384m",
+    "-XX:+UseSerialGC",
+    "-XX:TieredStopAtLevel=1",
+]
+
 java_import(
     name = "google_java_format_import",
     jars = ["@jvm_google_java_format//file"],
@@ -40,7 +46,7 @@ java_binary(
 
 java_binary(
     name = "pmd",
-    jvm_flags = ["-Xmx384m"],
+    jvm_flags = LINT_JVM_FLAGS,
     main_class = "net.sourceforge.pmd.cli.PmdCli",
     runtime_deps = ["@jvm_pmd_dist//:lib"],
 )
@@ -57,7 +63,7 @@ java_binary(
 
 java_binary(
     name = "spotbugs",
-    jvm_flags = ["-Xmx384m"],
+    jvm_flags = LINT_JVM_FLAGS,
     main_class = "edu.umd.cs.findbugs.LaunchAppropriateUI",
     runtime_deps = ["@jvm_spotbugs_dist//:lib"],
 )

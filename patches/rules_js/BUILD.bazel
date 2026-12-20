@@ -2,6 +2,7 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 exports_files([
+    "coverage_report_cjs.patch",
     "coverage_report_dat.patch",
     "coverage_runfiles_urls.patch",
     "coverage_source_maps.patch",

@@ -16,6 +16,31 @@ use quality_result::proto::FileSnapshot;
 use std::ffi::OsString;
 use std::fs;
 
+fn error_codes(out: &str) -> Vec<String> {
+    events_of_kind(&json_events(out), "error")
+        .into_iter()
+        .filter_map(|error| error["code"].as_str().map(str::to_owned))
+        .collect()
+}
+
+fn change_effects(out: &str) -> Vec<(String, String, String)> {
+    events_of_kind(&json_events(out), "change")
+        .into_iter()
+        .map(|change| {
+            let field = |key: &str| change[key].as_str().unwrap_or_default().to_owned();
+            (field("path"), field("effect"), field("reason"))
+        })
+        .collect()
+}
+
+fn applied(path: &str) -> (String, String, String) {
+    (path.to_owned(), "applied".to_owned(), String::new())
+}
+
+fn refused(path: &str, reason: &str) -> (String, String, String) {
+    (path.to_owned(), "refused".to_owned(), reason.to_owned())
+}
+
 #[test]
 fn check_mode_clean_run_succeeds() {
     let mut harness = Harness::new("check-clean");
@@ -124,12 +149,9 @@ fn a_stream_without_bazels_last_event_never_reads_clean() {
     );
     let finished = event(&events, "command_finished");
     assert_eq!(finished["results_complete"], serde_json::json!(false));
-    let (code_6, _, err) = harness.run(&["lint", "--apply", "--output=text"]);
+    let (code_6, out_6, _) = harness.run(&["lint", "--apply", "--output=json"]);
     assert_eq!(code_6, 1i32);
-    assert!(
-        err.contains("dx: incomplete_results: build events ended before Bazel's last event"),
-        "{err}"
-    );
+    assert_eq!(error_codes(&out_6), ["incomplete_results"], "{out_6}");
     assert_eq!(
         fs::read(harness.workspace.join("src/a.py")).expect("source"),
         b"x = 1\n",
@@ -501,29 +523,21 @@ fn undecodable_sibling_blocks_valid_mutation() {
         "//other:corpus".to_owned(),
         b"not-a-validated-result".to_vec(),
     ));
-    let (code, out, _) = harness.run(&["lint", "--apply", "--output=text"]);
+    let (code, out, _) = harness.run(&["lint", "--apply", "--output=json"]);
     assert_eq!(code, 1i32);
     assert_eq!(
         fs::read(harness.workspace.join("src/a.py")).expect("source"),
         b"x = 1\n"
     );
-    assert!(!out.contains("Applied"));
+    assert_eq!(
+        change_effects(&out),
+        [refused("src/a.py", "incomplete_collection")]
+    );
     assert_eq!(
         harness.seen_env.borrow().len(),
         1,
         "partial undecodable collection must launch Bazel exactly once, no rerun"
     );
-}
-
-#[test]
-fn launch_failure_is_operational() {
-    let harness = Harness {
-        io_error: true,
-        ..Harness::new("launch-fail")
-    };
-    let (code, _, err) = harness.run(&["lint", "--output=text"]);
-    assert_eq!(code, 1i32);
-    assert!(err.contains("dx: launch_failed: failed to launch Bazel"));
 }
 
 #[test]
@@ -537,6 +551,7 @@ fn launch_failure_in_json_mode_emits_error_events() {
     let events = json_events(&out);
     let kinds = event_kinds(&events);
     assert_eq!(kinds, vec!["command_started", "error", "command_finished"]);
+    assert_eq!(error_codes(&out), ["launch_failed"]);
     let finished = events.last().expect("finished");
     assert_eq!(finished["exit_code"], serde_json::json!(1i32));
     assert_eq!(finished["results_complete"], serde_json::json!(false));
@@ -548,9 +563,9 @@ fn signalled_bazel_is_operational() {
         signalled: true,
         ..Harness::new("signalled")
     };
-    let (code, _, err) = harness.run(&["lint", "--output=text"]);
+    let (code, out, _) = harness.run(&["lint", "--output=json"]);
     assert_eq!(code, 1i32);
-    assert!(err.contains("dx: bazel_signalled: Bazel terminated by signal"));
+    assert_eq!(error_codes(&out), ["bazel_signalled"], "{out}");
 }
 
 #[test]
@@ -561,10 +576,9 @@ fn garbled_bep_line_is_incomplete_results() {
         unterminated_bep: true,
         ..Harness::new("bad-bep")
     };
-    let (code, _, err) = harness.run(&["lint", "--output=text"]);
+    let (code, out, _) = harness.run(&["lint", "--output=json"]);
     assert_eq!(code, 1i32);
-    assert!(err.contains("dx: incomplete_results:"), "{err}");
-    assert!(err.contains("build events cut off at event 1"), "{err}");
+    assert_eq!(error_codes(&out), ["incomplete_results"], "{out}");
 }
 
 #[test]
@@ -573,9 +587,9 @@ fn missing_bep_file_is_operational() {
         skip_bep: true,
         ..Harness::new("missing-bep")
     };
-    let (code, _, err) = harness.run(&["lint", "--output=text"]);
+    let (code, out, _) = harness.run(&["lint", "--output=json"]);
     assert_eq!(code, 1i32);
-    assert!(err.contains("dx: unreadable_bep: failed to read build events"));
+    assert_eq!(error_codes(&out), ["unreadable_bep"], "{out}");
 }
 
 #[test]
@@ -588,7 +602,7 @@ fn non_utf8_temp_path_is_operational() {
     let mut raw = harness.temp.join("x").into_os_string().into_vec();
     raw.push(0xff);
     let temp = PathBuf::from(OsString::from_vec(raw));
-    let invocation = invocation(&["lint"]);
+    let invocation = invocation(&["lint", "--output=json"]);
     let runner = harness.runner();
     let mut out = Vec::new();
     let mut err = Vec::new();
@@ -596,11 +610,8 @@ fn non_utf8_temp_path_is_operational() {
     env.temp_dir = &temp;
     let code = execute(&invocation, env);
     assert_eq!(code, 1i32);
-    assert!(
-        String::from_utf8(err)
-            .expect("stderr")
-            .contains("dx: unreadable_bep: temporary event path is not UTF-8")
-    );
+    let out = String::from_utf8(out).expect("stdout");
+    assert_eq!(error_codes(&out), ["unreadable_bep"], "{out}");
 }
 
 #[test]
@@ -617,13 +628,16 @@ fn failed_bazel_with_changes_skips_mutation() {
             vec![harness.replacement(b"y")],
         ),
     ));
-    let (code, _, err) = harness.run(&["lint", "--apply", "--output=text"]);
+    let (code, out, _) = harness.run(&["lint", "--apply", "--output=json"]);
     assert_eq!(code, 1i32);
     assert_eq!(
         fs::read(harness.workspace.join("src/a.py")).expect("source"),
         b"x = 1\n"
     );
-    assert!(err.contains("Not applied: src/a.py (incomplete_collection)"));
+    assert_eq!(
+        change_effects(&out),
+        [refused("src/a.py", "incomplete_collection")]
+    );
 }
 
 #[test]
@@ -705,13 +719,13 @@ fn stale_source_skips_mutation() {
     );
     drop(harness.results.insert("//test:corpus".to_owned(), bytes));
     harness.write_source("src/a.py", "z = 2\n");
-    let (code, _, err) = harness.run(&["lint", "--apply", "--output=text"]);
+    let (code, out, _) = harness.run(&["lint", "--apply", "--output=json"]);
     assert_eq!(code, 1i32);
     assert_eq!(
         fs::read(harness.workspace.join("src/a.py")).expect("source"),
         b"z = 2\n"
     );
-    assert!(err.contains("Not applied: src/a.py (stale_source)"));
+    assert_eq!(change_effects(&out), [refused("src/a.py", "stale_source")]);
 }
 
 #[test]
@@ -765,7 +779,7 @@ fn mixed_applied_and_not_applied_fail_together() {
     );
     drop(harness.results.insert("//test:corpus".to_owned(), bytes));
     harness.write_source("src/b.py", "z = 2\n");
-    let (code, out, err) = harness.run(&["lint", "--apply", "--output=text"]);
+    let (code, out, _) = harness.run(&["lint", "--apply", "--output=json"]);
     assert_eq!(code, 1i32);
     assert_eq!(
         fs::read(harness.workspace.join("src/a.py")).expect("source"),
@@ -775,8 +789,10 @@ fn mixed_applied_and_not_applied_fail_together() {
         fs::read(harness.workspace.join("src/b.py")).expect("source"),
         b"z = 2\n"
     );
-    assert!(out.contains("Applied 1 file(s)."));
-    assert!(err.contains("Not applied: src/b.py (stale_source)"));
+    assert_eq!(
+        change_effects(&out),
+        [applied("src/a.py"), refused("src/b.py", "stale_source")]
+    );
 }
 
 fn replacement_only(name: &str) -> Harness {
@@ -860,7 +876,7 @@ fn mixed_apply_without_diagnostics_fails_and_keeps_the_written_file() {
     );
     drop(harness.results.insert("//test:corpus".to_owned(), bytes));
     harness.write_source("src/b.py", "z = 2\n");
-    let (code, out, err) = harness.run(&["format", "--apply", "--output=text"]);
+    let (code, out, err) = harness.run(&["format", "--apply", "--output=json"]);
     assert_eq!(code, 1i32, "{out}{err}");
     assert_eq!(
         fs::read(harness.workspace.join("src/a.py")).expect("source"),
@@ -870,10 +886,9 @@ fn mixed_apply_without_diagnostics_fails_and_keeps_the_written_file() {
         fs::read(harness.workspace.join("src/b.py")).expect("source"),
         b"z = 2\n"
     );
-    assert!(out.contains("Applied 1 file(s)."), "{out}");
-    assert!(
-        err.contains("Not applied: src/b.py (stale_source)"),
-        "{err}"
+    assert_eq!(
+        change_effects(&out),
+        [applied("src/a.py"), refused("src/b.py", "stale_source")]
     );
 }
 
@@ -922,11 +937,11 @@ fn refusal_fails_even_when_findings_stay_below_the_threshold() {
     ));
     harness.write_source("src/a.py", "z = 2\n");
     let (code_2, out_2, err_2) =
-        harness.run(&["lint", "--apply", "--fail-on=error", "--output=text"]);
+        harness.run(&["lint", "--apply", "--fail-on=error", "--output=json"]);
     assert_eq!(code_2, 1i32, "{out_2}{err_2}");
-    assert!(
-        err_2.contains("Not applied: src/a.py (stale_source)"),
-        "{err_2}"
+    assert_eq!(
+        change_effects(&out_2),
+        [refused("src/a.py", "stale_source")]
     );
 }
 

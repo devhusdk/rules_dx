@@ -46,7 +46,7 @@ Upstream: bazel-contrib/rules_oci#827
              runfiles = runfiles,
 --- a/oci/private/load.sh.tpl
 +++ b/oci/private/load.sh.tpl
-@@ -33,7 +33,14 @@
+@@ -33,7 +33,26 @@
  mtree_contents="${mtree_contents//"$manifest_root"/$manifest_runfiles_prefix}"
  
  
@@ -56,6 +56,18 @@ Upstream: bazel-contrib/rules_oci#827
 +  content="$(rlocation "${line##* content=}")"
 +  mtree+="${line% content=*} content=${content// /\\040}"$'\n'
 +done <<< "$mtree_contents"
++
++tar_bytes() { "$TAR" --create --no-xattr --no-mac-metadata "$@" | wc -c; }
++diag_file="$(mktemp)"
++printf '%s' "$mtree" > "$diag_file"
++echo >&2 "diag: mtree ${#mtree} bytes, $(wc -l <<< "$mtree") lines; mtree_contents ${#mtree_contents} bytes"
++echo >&2 "diag: first line: $(head -1 <<< "$mtree")"
++echo >&2 "diag: TAR=$TAR CONTAINER_CLI=$CONTAINER_CLI uname=$(uname -sm) bash=$BASH_VERSION"
++echo >&2 "diag: herestring $(tar_bytes @- <<< "$mtree") bytes"
++echo >&2 "diag: pipe $(printf '%s' "$mtree" | tar_bytes @-) bytes"
++echo >&2 "diag: redirect $(tar_bytes @- < "$diag_file") bytes"
++echo >&2 "diag: atfile $(tar_bytes "@$(cygpath -m "$diag_file" 2>/dev/null || echo "$diag_file")") bytes"
++rm -f "$diag_file"
 +
  # A pipeline propagates failures from both processes via pipefail. Bash 3.2
  # cannot wait for a process substitution, even when its PID is saved in $!.

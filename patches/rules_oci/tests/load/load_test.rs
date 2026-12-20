@@ -38,12 +38,16 @@ mod tests {
         )
         .expect("oci_load");
         assert_success(&loaded);
+        std::io::Write::write_all(&mut std::io::stderr(), loaded.stderr.as_bytes()).expect("stderr");
 
         let entries = entries(&archive);
         let names: BTreeSet<&str> = entries.keys().map(String::as_str).collect();
         let manifest: Value = match entries.get("manifest.json") {
             Some(bytes) => serde_json::from_slice(bytes).expect("manifest"),
-            None => panic!("no manifest.json in the loaded archive: {names:?}"),
+            None => panic!(
+                "no manifest.json in the loaded archive: {names:?}\nstderr:\n{}",
+                loaded.stderr
+            ),
         };
         let image = &manifest[0];
         assert_eq!(

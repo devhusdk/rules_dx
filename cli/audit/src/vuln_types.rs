@@ -119,9 +119,11 @@ pub(crate) fn any_scope(outcomes: impl IntoIterator<Item = VersionScope>) -> Ver
 }
 
 #[must_use]
-pub(crate) fn normalize_level(severity: &str) -> &'static str {
+#[inline]
+pub fn normalize_level(severity: &str) -> &'static str {
     match severity.trim().to_ascii_lowercase().as_str() {
-        "medium" | "low" | "moderate" | "warning" => "warning",
+        "medium" | "moderate" | "warning" => "warning",
+        "low" => "info",
         _ => "error",
     }
 }

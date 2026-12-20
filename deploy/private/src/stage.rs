@@ -95,14 +95,12 @@ pub(crate) fn copy_verified(src: &Path, dest: &Path) -> io::Result<String> {
 pub(crate) fn stage_mapped(mapped: &[(PathBuf, String)], staging: &Path) -> Result<(), StageError> {
     for src_row in mapped {
         let (ref src, ref rel) = *src_row;
-        let dest = staging.join(rel);
-        dest.parent()
-            .map_or(Ok(()), fs::create_dir_all)
-            .and_then(|()| copy_verified(src, &dest).map(|_| ()))
-            .map_err(|source| StageError {
+        drop(
+            copy_verified(src, &staging.join(rel)).map_err(|source| StageError {
                 path: src.clone(),
                 source,
-            })?;
+            })?,
+        );
     }
     Ok(())
 }

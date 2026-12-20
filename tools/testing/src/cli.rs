@@ -166,6 +166,17 @@ pub fn plan_summaries(text: &str) -> Vec<(&str, &str)> {
 
 #[must_use]
 #[inline]
+pub fn generated_files(text: &str) -> Vec<(&str, &str)> {
+    text.lines()
+        .filter_map(|line| {
+            let (verb, path) = line.split_once(' ')?;
+            matches!(verb, "Created" | "Modified").then_some((verb, path))
+        })
+        .collect()
+}
+
+#[must_use]
+#[inline]
 pub fn next_steps(text: &str) -> Vec<&str> {
     text.lines()
         .filter_map(|line| line.strip_prefix("next: "))
@@ -403,6 +414,18 @@ mod tests {
             vec![
                 ("format analysis", "//a //b (offline)"),
                 ("generate", "//...")
+            ]
+        );
+    }
+
+    #[test]
+    fn generated_files_read_each_created_or_modified_line() {
+        let text = "Running generate for //...\nModified a/BUILD.bazel\nCreated b c/BUILD.bazel\nIgnored import 'x' in a [go]: y\n";
+        assert_eq!(
+            generated_files(text),
+            vec![
+                ("Modified", "a/BUILD.bazel"),
+                ("Created", "b c/BUILD.bazel")
             ]
         );
     }

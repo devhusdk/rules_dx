@@ -1,6 +1,7 @@
 use dx_adopt::defaults::DX_OUTPUT_ENV;
 use dx_adopt::{DX_VERSION, MODULE_VERSION};
 use dx_plan::args::{ArgsError, parse_with};
+use dx_plan::disk::WARN_BELOW_ENV;
 use std::fs;
 use std::path::Path;
 use std::process::ExitStatus;
@@ -56,7 +57,10 @@ fn sample_module() -> String {
 
 fn run_dx(dir: &Path, words: &[&str], envs: &[(&str, &str)]) -> (ExitStatus, String, String) {
     let mut command = assert_cmd::Command::new(dx_testing::dx_binary());
-    let _unused = command.current_dir(dir).env("BAZEL_SH", "bash");
+    let _unused = command
+        .current_dir(dir)
+        .env("BAZEL_SH", "bash")
+        .env(WARN_BELOW_ENV, "0");
     for entry in envs {
         let (name, value) = (&entry.0, &entry.1);
         let _unused_2 = command.env(name, value);

@@ -6,6 +6,7 @@ use super::wrangler::{
 };
 use super::{PagesEnv, PagesFile, PagesLaunch};
 use crate::run::{pages_redact, run_publish};
+use dx_process_core::capture::RunError;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -211,13 +212,14 @@ pub(super) fn pages_deploy_staged(
         .env("XDG_CONFIG_HOME", home.join(".config"));
     let output = match run_publish(&mut command) {
         Ok(output) => output,
-        Err(error) => {
+        Err(RunError::Spawn { source, .. }) => {
             return pages_fail(
                 err,
                 name,
-                &format!("cannot run wrangler {}: {error}", wrangler.display()),
+                &format!("cannot run wrangler {}: {source}", wrangler.display()),
             );
         }
+        Err(error) => return pages_fail(err, name, &error.to_string()),
     };
     if !output.success() {
         let (code, ending) = match output.code {

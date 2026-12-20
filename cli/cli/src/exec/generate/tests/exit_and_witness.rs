@@ -1,5 +1,14 @@
 use super::*;
 
+const HELLO: &str = "rust/tests/fixtures/hello/BUILD.bazel";
+
+fn diagnostic_codes(err: &str) -> Vec<&str> {
+    stderr_diagnostics(err)
+        .into_iter()
+        .map(|(code, _)| code)
+        .collect()
+}
+
 #[test]
 fn generate_apply_leaves_module_alone_while_no_family_has_a_module() {
     let mut harness = Harness::new("generate-family-apply");
@@ -169,7 +178,14 @@ fn generate_check_reports_an_undeclared_loaded_rule_set() {
     let harness = loading_workspace("generate-loaded-check", "check");
     let (code, out, err) = harness.run(&["generate"]);
     assert_eq!(code, 1i32, "{out}{err}");
-    assert!(err.contains("aspect_rules_ts"), "{err}");
+    assert!(
+        dx_notes(&err).ends_with(&[
+            "BUILD files load from aspect_rules_ts; MODULE.bazel needs bazel_dep aspect_rules_ts 3.10.1",
+            "BUILD files load TypeScript rules; MODULE.bazel needs use_repo npm_typescript from the aspect_rules_ts typescript extension",
+            "MODULE.bazel would gain a bazel_dep for each rule set the BUILD files load; run dx generate --apply",
+        ]),
+        "{err}"
+    );
     let module = module_of(&harness);
     assert!(
         module.bazel_dep("aspect_rules_ts").is_err(),
@@ -227,7 +243,7 @@ fn generate_text_with_generation_errors_exits_1() {
     ));
     let (code, out, err) = harness.run(&["generate", "--apply", "--output=text"]);
     assert_eq!(code, 1i32, "{out}{err}");
-    assert!(!out.contains("boom"), "{out}");
+    assert_eq!(out, "Running generate for //...\n");
 }
 
 #[test]
@@ -256,9 +272,15 @@ fn generate_success_without_witness_fails_closed_in_text() {
     let harness = Harness::new("generate-no-witness");
     let (code, out, err) = harness.run(&["generate", "--output=text"]);
     assert_eq!(code, 1i32, "{out}");
-    assert!(err.contains("invalid_result"), "{err}");
-    assert!(err.contains("without a result manifest"), "{err}");
-    assert!(!out.contains("Modified"), "{out}");
+    assert_eq!(
+        stderr_diagnostics(&err),
+        [(
+            "invalid_result",
+            "generate completed without a result manifest"
+        )],
+        "{err}"
+    );
+    assert_eq!(generated_files(&out), [], "{out}");
 }
 
 #[test]
@@ -267,7 +289,7 @@ fn generate_malformed_witness_fails_closed() {
     harness.intended = Some(b"not json".to_vec());
     let (code, out, err) = harness.run(&["generate", "--output=json"]);
     assert_eq!(code, 1i32, "{out}");
-    assert!(err.contains("invalid_result"), "{err}");
+    assert_eq!(diagnostic_codes(&err), ["invalid_result"], "{err}");
     let events = Stream::of(&out);
     assert!(events.codes().contains(&"invalid_result"), "{out}");
     assert!(events.changes().is_empty(), "{out}");
@@ -280,7 +302,7 @@ fn generate_invalid_witness_fails_closed() {
     harness.intended = Some(intended_witness("check", false, "", ""));
     let (code, _, err) = harness.run(&["generate", "--output=text"]);
     assert_eq!(code, 1i32, "{err}");
-    assert!(err.contains("invalid_result"), "{err}");
+    assert_eq!(diagnostic_codes(&err), ["invalid_result"], "{err}");
 }
 
 #[test]
@@ -311,10 +333,7 @@ fn generate_partial_default_text_lists_written_files() {
     harness.bazel_code = 2i32;
     let (code, out, err) = harness.run(&["generate", "--apply", "--output=text"]);
     assert_eq!(code, 2i32, "{out}{err}");
-    assert!(
-        out.contains("Modified rust/tests/fixtures/hello/BUILD.bazel"),
-        "{out}"
-    );
+    assert_eq!(generated_files(&out), [("Modified", HELLO)], "{out}");
 }
 
 #[test]
@@ -489,18 +508,15 @@ fn generate_check_text_lists_changes_and_clean_succeeds() {
     ));
     let (code, out, err) = harness.run(&["generate", "--output=text"]);
     assert_eq!(code, 1i32, "{err}");
-    assert!(out.contains("Running generate for //..."), "{out}");
-    assert!(
-        out.contains("Modified rust/tests/fixtures/hello/BUILD.bazel"),
-        "{out}"
-    );
+    assert_eq!(plan_summaries(&out), [("generate", "//...")], "{out}");
+    assert_eq!(generated_files(&out), [("Modified", HELLO)], "{out}");
 
     let mut clean = Harness::new("generate-check-clean");
     clean.intended = Some(intended_witness("check", true, "", ""));
     let (code_6, out_2, err_5) = clean.run(&["generate", "--output=text"]);
     assert_eq!(code_6, 0i32, "{out_2}{err_5}");
-    assert!(out_2.contains("Running generate for //..."), "{out_2}");
-    assert!(!out_2.contains("Modified"), "{out_2}");
+    assert_eq!(plan_summaries(&out_2), [("generate", "//...")], "{out_2}");
+    assert_eq!(generated_files(&out_2), [], "{out_2}");
 }
 
 #[test]
@@ -527,14 +543,10 @@ fn generate_diff_renders_validated_patch_only() {
     let harness = Harness::generate_witness("xyz\n", "generate-diff");
     let (code, out, err) = harness.run(&["generate", "--apply", "--diff"]);
     assert_eq!(code, 0i32, "{err}");
-    assert!(
-        out.contains("rust/tests/fixtures/hello/BUILD.bazel"),
-        "{out}"
+    assert_eq!(
+        out,
+        format!("--- a/{HELLO}\n+++ b/{HELLO}\n@@ -1,1 +1,1 @@\n-abc\n+xyz\n")
     );
-    assert!(out.contains("-abc"), "{out}");
-    assert!(out.contains("+xyz"), "{out}");
-    assert!(!out.contains("Running generate"), "{out}");
-    assert!(!out.contains("Ignored import"), "{out}");
     assert_eq!(err, "", "{err}");
 }
 
@@ -550,11 +562,14 @@ fn generate_diff_reports_an_empty_create_instead_of_an_unappliable_patch() {
     let (code, out, err) = harness.run(&["generate", "--apply", "--diff"]);
     assert_eq!(code, 1i32, "{out}{err}");
     assert_eq!(out, "", "{out}");
-    assert!(
-        err.contains("cannot create empty \"new/BUILD.bazel\""),
+    assert_eq!(
+        stderr_diagnostics(&err),
+        [(
+            CODE_DIFF_FAILED,
+            "failed to render generate patch: cannot create empty \"new/BUILD.bazel\": a unified diff has no hunk for a file with no content"
+        )],
         "{err}"
     );
-    assert!(err.contains(CODE_DIFF_FAILED), "{err}");
 }
 
 #[test]
@@ -637,7 +652,7 @@ fn generate_scoped_run_resolves_labels_without_queries() {
     let harness = Harness::generate_witness("xyz\n", "generate-scoped");
     let (code, out, err) = harness.run(&["generate", "--apply", "//a:one", "--output=text"]);
     assert_eq!(code, 0i32, "{err}");
-    assert!(out.contains("Running generate for //a:one"), "{out}");
+    assert_eq!(plan_summaries(&out), [("generate", "//a:one")], "{out}");
     assert!(
         harness.query.calls.borrow().is_empty(),
         "label scope issues no ownership queries"
@@ -656,7 +671,13 @@ fn generate_reports_and_conflicts_fail_pre_exec() {
     let harness = Harness::new("generate-report");
     let (code, _, err) = harness.run(&["generate", "--report=sarif=out.sarif"]);
     assert_eq!(code, 2i32, "{err}");
-    assert!(err.contains("is not supported by dx generate"), "{err}");
+    assert_eq!(
+        dx_notes(&err).first(),
+        Some(
+            &"option \"--report=sarif=out.sarif\" is not supported by dx generate: use it with dx build|check|coverage|license|lint|security|test|typecheck|watch"
+        ),
+        "{err}"
+    );
 
     let harness_2 = Harness::new("generate-conflict");
     let (code_4, _, err_3) = harness_2.run(&["generate", "--", "--home_rc"]);
@@ -675,7 +696,7 @@ fn generate_launch_failure_and_signal_are_operational() {
     signalled.signalled = true;
     let (code_3, _, err_2) = signalled.run(&["generate", "--output=text"]);
     assert_eq!(code_3, 1i32, "{err_2}");
-    assert!(err_2.contains("bazel_signalled"), "{err_2}");
+    assert_eq!(diagnostic_codes(&err_2), ["bazel_signalled"], "{err_2}");
 }
 
 #[test]
@@ -690,11 +711,8 @@ fn generate_default_checks_without_writing() {
     ));
     let (code, out, err) = harness.run(&["generate", "--output=text"]);
     assert_eq!(code, 1i32, "{out}{err}");
-    assert!(out.contains("Running generate for //..."), "{out}");
-    assert!(
-        out.contains("Modified rust/tests/fixtures/hello/BUILD.bazel"),
-        "{out}"
-    );
+    assert_eq!(plan_summaries(&out), [("generate", "//...")], "{out}");
+    assert_eq!(generated_files(&out), [("Modified", HELLO)], "{out}");
     assert_eq!(
         fs::read(
             harness
@@ -801,8 +819,5 @@ fn generate_apply_writes_after_default_check_reports_drift() {
     ));
     let (code_2, out, err) = harness.run(&["generate", "--apply", "--output=text"]);
     assert_eq!(code_2, 0i32, "{out}{err}");
-    assert!(
-        out.contains("Modified rust/tests/fixtures/hello/BUILD.bazel"),
-        "{out}"
-    );
+    assert_eq!(generated_files(&out), [("Modified", HELLO)], "{out}");
 }

@@ -1367,9 +1367,9 @@ fn qualify_main_and_verify_main_run_from_flags() {
             .expect_err("unwritable")
             .to_string(),
         format!(
-            "cannot write {}: {}",
+            "cannot write {}: {} is not a directory",
             under_file.display(),
-            fs::create_dir_all(&matrix).expect_err("parent is a file")
+            matrix.display()
         )
     );
     let mut bad_3 = args.clone();
@@ -2014,9 +2014,9 @@ fn cell_errors_keep_their_sources() {
     assert_eq!(
         write.to_string(),
         format!(
-            "cannot write {}: {}",
+            "cannot write {}: {} is not a directory",
             file.join("record.json").display(),
-            fs::create_dir_all(&file).expect_err("parent is a file")
+            file.display()
         )
     );
 }

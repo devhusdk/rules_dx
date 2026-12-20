@@ -58,6 +58,10 @@ fn split_tool(
         binary: entry.binary.clone().unwrap_or_default(),
         config_rel: entry.config_rel.clone(),
         dialect: entry.dialect.clone(),
+        dll_dirs: entry::listed_dll_dirs(entry)
+            .into_iter()
+            .map(|dir| Path::new(EXECROOT).join(dir))
+            .collect(),
         edition: entry.edition.clone(),
         extra_env: entry
             .env

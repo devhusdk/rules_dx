@@ -156,6 +156,34 @@ fn database_entries_resolve_against_the_execroot() {
 }
 
 #[test]
+fn layering_flags_passed_through_xclang_leave_no_xclang_behind() {
+    let apple = strings(&[
+        "clang",
+        "-fmodules-strict-decluse",
+        "-Wprivate-header",
+        "-Xclang",
+        "-fmodule-name=//p:a",
+        "-Xclang",
+        "-fmodule-map-file=bazel-out/k8/bin/p/a.cppmap",
+        "-Xclang",
+        "-fmodule-map-file-home-is-cwd",
+        "-c",
+        "a.cc",
+    ]);
+    assert_eq!(
+        without_layering_check(apple),
+        strings(&[
+            "clang",
+            "-Wprivate-header",
+            "-Xclang",
+            "-fmodule-map-file-home-is-cwd",
+            "-c",
+            "a.cc",
+        ])
+    );
+}
+
+#[test]
 fn a_wrapper_target_owns_its_upstream_action() {
     assert!(owns_label("//pkg:probe_upstream", "//pkg:probe"));
     assert!(!owns_label("//pkg:other_upstream", "//pkg:probe"));

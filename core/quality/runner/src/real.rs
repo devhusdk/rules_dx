@@ -68,6 +68,7 @@ pub(crate) struct RealTool {
     pub binary: PathBuf,
     pub config_rel: Option<String>,
     pub dialect: Option<String>,
+    pub dll_dirs: Vec<PathBuf>,
     pub edition: Option<String>,
     pub extra_env: Vec<(String, String)>,
     pub path_tools: Vec<PathTool>,
@@ -254,6 +255,10 @@ impl RealBackend {
             &mut env,
             Os::host(),
         )?;
+        if !tool.dll_dirs.is_empty() {
+            quality_exec_schema::env_key::prepend_paths(&mut env, "PATH", tool.dll_dirs.clone())
+                .map_err(|err| execution(tool_id, format!("dll search path: {err}")))?;
+        }
         let argv = spawn_argv(tool_id, invocation);
         if let Some(max) = argv.first().and_then(|program| (self.argv_limit)(program)) {
             let units = commands::argv_cost(&argv).1 + 2 * argv.len();

@@ -69,6 +69,7 @@ fn command(mode: &str) -> Command {
         argv: vec![fake_tool(), mode.to_owned(), FILES.to_owned()],
         argv_limit: Some(32_000),
         cwd: String::new(),
+        dll_dirs: Vec::new(),
         env: tool_env(),
         inherit: vec!["SystemRoot".to_owned()],
         make_archives: Vec::new(),

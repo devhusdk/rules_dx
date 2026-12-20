@@ -610,6 +610,14 @@ impl Engine<'_> {
             let dir = self.write_path_tools(tool, command, scratch)?;
             env_key::set(&mut env, "PATH", dir.into_os_string());
         }
+        if !command.dll_dirs.is_empty() {
+            let dirs = command
+                .dll_dirs
+                .iter()
+                .map(|dir| PathBuf::from(expanded(dir, root, &exec_root)));
+            env_key::prepend_paths(&mut env, "PATH", dirs)
+                .map_err(|err| failed(tool, format!("dll search path: {err}")))?;
+        }
         if let Some(program) = argv.first() {
             env.extend(launcher::runfiles_env(command.runfiles, Path::new(program)));
         }

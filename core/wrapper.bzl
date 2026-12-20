@@ -313,13 +313,15 @@ def _dx_tools_providers(ctx, quality_tools):
     if not quality_tools:
         return []
     tools = {}
+    runfiles = {}
     unavailable = []
     for tool_id in quality_tools:
         tool = getattr(ctx.attr, "_dx_tool_" + tool_id)
         tools[tool_id] = tool[DefaultInfo].files_to_run
+        runfiles[tool_id] = tool[DefaultInfo].default_runfiles.files
         if DxUnavailableToolInfo in tool:
             unavailable.append(tool_id)
-    return [QualityToolsInfo(tools = tools, unavailable = unavailable)]
+    return [QualityToolsInfo(tools = tools, runfiles = runfiles, unavailable = unavailable)]
 
 def _dx_quality_files(ctx, extra_quality_attrs):
     files = list(ctx.files.srcs)
@@ -923,10 +925,16 @@ def dx_source_library(language, extensions, noun, tools = {}):
             dx_quality_sources(ctx.files.srcs, [(language, extensions)], str(ctx.label)),
         ]
         if tools:
-            providers.append(QualityToolsInfo(tools = {
-                tool_id: getattr(ctx.attr, "_" + tool_id)[DefaultInfo].files_to_run
-                for tool_id in tools
-            }))
+            providers.append(QualityToolsInfo(
+                tools = {
+                    tool_id: getattr(ctx.attr, "_" + tool_id)[DefaultInfo].files_to_run
+                    for tool_id in tools
+                },
+                runfiles = {
+                    tool_id: getattr(ctx.attr, "_" + tool_id)[DefaultInfo].default_runfiles.files
+                    for tool_id in tools
+                },
+            ))
         return providers
 
     attrs = {

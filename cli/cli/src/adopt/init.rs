@@ -4,7 +4,7 @@ use dx_exec_core::common::{check_stdout_write, emit_built, emit_event, refusal, 
 use dx_exec_core::notice_codes::{CODE_INIT_ABSENT, CODE_INIT_PLAN_PARTIAL};
 use dx_output::{
     FinishedCounts, NoticeEvent, OutputMode, PlanFindingEvent, command_finished, command_started,
-    init_plan_event, notice_event, write_stderr,
+    init_plan_event, notice_event, write_next_step, write_stderr,
 };
 use dx_plan::args::{Agent, Invocation};
 
@@ -317,16 +317,15 @@ pub(crate) fn execute_init(
         Ok(())
     });
     let runner = DX_RUNNER;
+    let mut steps = Vec::new();
     if result.is_ok() {
-        notes.push(sync_note(
+        steps.push(sync_step(
             runner,
             applied
                 .refused
                 .contains(&format!("{}.envrc", target.prefix)),
         ));
-    }
-    if result.is_ok() {
-        notes.extend(github_notes(&planned));
+        steps.extend(github_steps(&planned));
     }
     let code = wiring::report(
         invocation,
@@ -337,6 +336,9 @@ pub(crate) fn execute_init(
         out,
         err,
     );
+    for step in &steps {
+        write_next_step(err, step);
+    }
     if code == 0i32
         && !summaries_suppressed(invocation)
         && let Err(exit) = check_stdout_write(write!(
@@ -350,22 +352,22 @@ pub(crate) fn execute_init(
     code
 }
 
-fn sync_note(runner: &str, envrc_refused: bool) -> String {
+fn sync_step(runner: &str, envrc_refused: bool) -> String {
     if envrc_refused {
         format!(
-            "next: run `{runner} sync` to fill .dx/local; .envrc already exists, so add these lines to it, then `direnv allow`: PATH_add .dx/local/bin and watch_file .dx/local/current"
+            "run `{runner} sync` to fill .dx/local; .envrc already exists, so add these lines to it, then `direnv allow`: PATH_add .dx/local/bin and watch_file .dx/local/current"
         )
     } else {
-        format!("next: run `{runner} sync` to fill .dx/local, then `direnv allow`")
+        format!("run `{runner} sync` to fill .dx/local, then `direnv allow`")
     }
 }
 
-fn github_notes(planned: &[InitFile]) -> Vec<String> {
+fn github_steps(planned: &[InitFile]) -> Vec<String> {
     if planned
         .iter()
         .any(|file| file.path == ".github/workflows/ci.yml")
     {
-        dx_adopt::GITHUB_SETTINGS_NOTES
+        dx_adopt::GITHUB_SETTINGS_STEPS
             .iter()
             .map(|line| (*line).to_owned())
             .collect()
@@ -599,13 +601,14 @@ fn check_init(
 #[cfg(test)]
 mod tests {
 
-    use super::{DX_RUNNER, license_ids, next_steps, sync_note};
+    use super::{DX_RUNNER, license_ids, next_steps, sync_step};
     use crate::adopt::execute_adoption;
     use crate::adopt::test_support::{Truncated, env, invocation, run};
     use alloc::collections::BTreeSet;
     use dx_adopt::licenses;
     use dx_adopt::licenses::LICENSE_EXTENSION_LINE;
     use dx_process::pre_exec_code;
+    use dx_testing::cli::next_steps as next_lines;
     use dx_worktree::setup;
     use std::fs;
     use std::path::Path;
@@ -1296,35 +1299,29 @@ mod tests {
     }
 
     #[test]
-    fn github_settings_notes_only_for_github_workflows() {
+    fn github_settings_steps_only_for_github_workflows() {
+        let sync = sync_step(DX_RUNNER, false);
         let scratch = dx_test_scratch::tempdir("dx-adopt-init-github-notes-");
         let root = scratch.path().to_path_buf();
-        let (code, out, err) = run(&invocation(&["init", "--apply", "--ci=github"]), &root);
+        let (code, _, err) = run(&invocation(&["init", "--apply", "--ci=github"]), &root);
         assert_eq!(code, 0i32, "{err}");
-        let text = format!("{out}{err}");
-        for needle in [
-            "dx-ci (aggregate)",
-            "DX_REMOTE_CACHE",
-            "BUILDBUDDY_API_KEY",
-            "create and approve pull requests",
-            "DX_UPDATE_APP_ID",
-        ] {
-            assert!(text.contains(needle), "{needle}: {text}");
-        }
+        let github: Vec<&str> = core::iter::once(sync.as_str())
+            .chain(dx_adopt::GITHUB_SETTINGS_STEPS)
+            .collect();
+        assert_eq!(next_lines(&err), github, "{err}");
         let scratch_2 = dx_test_scratch::tempdir("dx-adopt-init-no-github-notes-");
         let root_2 = scratch_2.path().to_path_buf();
-        let (code_21, out_11, err_12) =
-            run(&invocation(&["init", "--apply", "--ci=gitlab"]), &root_2);
-        assert_eq!(code_21, 0i32, "{err_12}");
-        assert!(!format!("{out_11}{err_12}").contains("dx-ci (aggregate)"));
+        let (code_2, _, err_2) = run(&invocation(&["init", "--apply", "--ci=gitlab"]), &root_2);
+        assert_eq!(code_2, 0i32, "{err_2}");
+        assert_eq!(next_lines(&err_2), [sync.as_str()], "{err_2}");
     }
 
     #[test]
-    fn sync_note_names_the_envrc_lines_when_the_file_was_refused() {
-        let note = sync_note(DX_RUNNER, true);
+    fn sync_step_names_the_envrc_lines_when_the_file_was_refused() {
+        let note = sync_step(DX_RUNNER, true);
         assert!(note.contains("PATH_add .dx/local/bin"), "{note}");
         assert!(note.contains("watch_file .dx/local/current"), "{note}");
-        assert!(!sync_note(DX_RUNNER, false).contains("PATH_add"));
+        assert!(!sync_step(DX_RUNNER, false).contains("PATH_add"));
     }
 
     #[test]

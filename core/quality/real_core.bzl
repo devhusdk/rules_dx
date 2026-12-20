@@ -240,6 +240,14 @@ def quality_execution_requirements(kind):
         return dict(_QUALITY_WORKER)
     fail("unknown quality action kind: " + kind)
 
+def quality_split_requirements(kind, mnemonic, tool_paths):
+    """Returns the execution requirements of a split action, whose workers only serve actions of its mnemonic and tools.
+
+    Bazel replaces a worker whose tool files differ from the next spawn's, so toolchains sharing
+    one pool per mnemonic restart each other's workers.
+    """
+    return quality_execution_requirements(kind) | {"worker-key-mnemonic": mnemonic + "_" + str(hash(" ".join(tool_paths)))}
+
 _PATH_MAPPED = {"supports-path-mapping": "1"}
 
 _REF = "\001"
@@ -324,6 +332,7 @@ def _split_actions(ctx, splits):
         names = ", ".join([shard.name for shard in shards])
         inputs = depset(transitive = [splits[index].inputs for index in indexes])
         tools = [tool for shard in shards for tool in shard.tools]
+        tool_paths = [tool.executable.path for tool in tools]
         plan_args = _worker_args(ctx)
         for index in indexes:
             plan_args.add("--output", plans[index])
@@ -335,7 +344,7 @@ def _split_actions(ctx, splits):
             outputs = [plans[index] for index in indexes],
             arguments = [plan_args],
             mnemonic = "DxQualityPlan",
-            execution_requirements = quality_execution_requirements("plan"),
+            execution_requirements = quality_split_requirements("plan", "DxQualityPlan", tool_paths),
             resource_set = dx_quality_worker_resources,
             progress_message = "Dx quality plan " + capability + " (" + names + ") %{label}",
         )
@@ -350,7 +359,7 @@ def _split_actions(ctx, splits):
             outputs = [captures[index] for index in indexes],
             arguments = [exec_args],
             mnemonic = shards[0].mnemonic,
-            execution_requirements = quality_execution_requirements("exec"),
+            execution_requirements = quality_split_requirements("exec", shards[0].mnemonic, tool_paths),
             resource_set = dx_quality_resource_set([tier for shard in shards for tier in shard.tiers]),
             progress_message = "Dx real quality " + capability + " (" + names + ") %{label}",
             toolchain = shards[0].toolchain,
@@ -368,7 +377,7 @@ def _split_actions(ctx, splits):
             outputs = [outs[index] for index in indexes],
             arguments = [parse_args],
             mnemonic = "DxQualityParse",
-            execution_requirements = quality_execution_requirements("parse"),
+            execution_requirements = quality_split_requirements("parse", "DxQualityParse", tool_paths),
             resource_set = dx_quality_worker_resources,
             progress_message = "Dx quality parse " + capability + " (" + names + ") %{label}",
         )

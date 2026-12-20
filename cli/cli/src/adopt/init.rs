@@ -647,12 +647,35 @@ mod tests {
         let (code, out, err) = run(&apply, &root);
         assert_eq!(code, 0i32, "{out}{err}");
         let module = fs::read_to_string(root.join("MODULE.bazel")).expect("module");
-        assert!(
-            module.contains(&format!(
-                "{}\ndx_licenses.accept(ids = [\"cuda-eula\"], terms_sha256 = {{\"cuda-eula\": \"{}\"}})\n",
-                LICENSE_EXTENSION_LINE,
+        let parsed = dx_module_bazel::ModuleFile::parse(&module)
+            .unwrap_or_else(|error| panic!("{error}: {module}"));
+        let bindings: Vec<&str> = parsed
+            .extension_bindings("@rules_dx//core:extensions.bzl", "dx_licenses")
+            .into_iter()
+            .map(|(binding, _)| binding)
+            .collect();
+        assert_eq!(bindings, ["dx_licenses"], "{module}");
+        let accepts: Vec<_> = parsed.calls_named("dx_licenses.accept").collect();
+        assert_eq!(accepts.len(), 1, "{module}");
+        assert_eq!(accepts[0].str_list("ids"), ["cuda-eula"], "{module}");
+        let pins: Vec<(&str, &str)> = accepts[0]
+            .arg("terms_sha256")
+            .and_then(dx_module_bazel::Value::as_dict)
+            .expect("terms_sha256 dict")
+            .iter()
+            .filter_map(|(id, hash)| {
+                Some((
+                    id.as_str_literal()?.value.as_str(),
+                    hash.as_str_literal()?.value.as_str(),
+                ))
+            })
+            .collect();
+        assert_eq!(
+            pins,
+            [(
+                "cuda-eula",
                 licenses::terms_sha256("cuda-eula").expect("cuda-eula terms")
-            )),
+            )],
             "{module}"
         );
         assert_eq!(run(&apply, &root).0, 0i32);
@@ -1171,7 +1194,13 @@ mod tests {
         );
         let dir = root.join("nested/Demo App");
         let module = fs::read_to_string(dir.join("MODULE.bazel")).expect("module");
-        assert!(module.contains("name = \"demo_app\""), "{module}");
+        let parsed = dx_module_bazel::ModuleFile::parse(&module)
+            .unwrap_or_else(|error| panic!("{error}: {module}"));
+        let names: Vec<Option<&str>> = parsed
+            .calls_named("module")
+            .map(|call| call.str("name"))
+            .collect();
+        assert_eq!(names, [Some("demo_app")], "{module}");
         assert!(dir.join(".bazelversion").is_file());
         assert!(dir.join(".bazelignore").is_file());
         assert!(!root.join(".dx").exists(), "the parent stays untouched");

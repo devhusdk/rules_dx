@@ -71,13 +71,6 @@ impl ManagedRoot {
         &self.dir
     }
 
-    #[inline]
-    pub fn ensure_dir(&self) -> Result<(), CommitError> {
-        fs::create_dir_all(&self.dir).map_err(|error| CommitError::Install {
-            reason: format!("cannot create {}: {error}", self.dir.display()),
-        })
-    }
-
     #[must_use]
     #[inline]
     pub fn lock_path(&self) -> PathBuf {

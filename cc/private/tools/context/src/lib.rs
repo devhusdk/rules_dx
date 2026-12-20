@@ -56,14 +56,6 @@ pub enum Error {
     UnreadablePolicy { path: String, reason: String },
     #[error("compilation_db: database cannot be serialized: {reason}")]
     UnserializableDatabase { reason: String },
-    #[error(
-        "compilation_db: {tool} cannot run '{target}': compiler '{compiler}' has no known driver"
-    )]
-    UnsupportedProjection {
-        tool: String,
-        target: String,
-        compiler: String,
-    },
     #[error("compilation_db: response file '{path}' ends inside a quoted argument")]
     UnterminatedQuote { path: String },
     #[error("compilation_db: output directory '{path}' cannot be created: {reason}")]
@@ -587,25 +579,6 @@ fn msvc_context_arguments(
     projected.extend(flags);
     projected.extend(tail);
     Ok(projected)
-}
-
-#[inline]
-pub fn clang_tidy_projection(commands: &[CompileCommand]) -> Result<(), Error> {
-    for command in commands {
-        if !matches!(command.identity.as_ref(), Some(i) if i.driver != Driver::Unknown) {
-            return Err(Error::UnsupportedProjection {
-                tool: "clang-tidy".to_owned(),
-                target: command.target.clone(),
-                compiler: command
-                    .identity
-                    .as_ref()
-                    .map(|i| i.compiler.clone())
-                    .or_else(|| command.arguments.first().cloned())
-                    .unwrap_or_default(),
-            });
-        }
-    }
-    Ok(())
 }
 
 #[inline]

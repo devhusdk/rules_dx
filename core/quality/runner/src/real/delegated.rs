@@ -27,6 +27,7 @@ use quality_adapter::parsers::swiftc::parse_swiftc;
 use quality_adapter::parsers::zig_compile::parse_zig_compile;
 use quality_adapter::parsers::{jvm_unused_deps, rust_unused_deps};
 use quality_finding::common::{FileFinding, ParseError};
+use quality_finding::{ColumnEncoding, TextPosition};
 use quality_parsers_markup::djlint::parse_djlint;
 use quality_parsers_markup::tsc::parse_tsc;
 use quality_parsers_markup::yamllint::parse_yamllint;
@@ -38,8 +39,8 @@ use quality_result::proto::{BuildDep, Diagnostic, Severity};
 use super::check::ToolDef;
 use super::split::SplitCheck;
 use super::{
-    AppliedClippy, BTreeSet, PathBuf, RealBackend, RealTool, RunnerError, execution, parsed,
-    reanchor,
+    AppliedClippy, BTreeMap, BTreeSet, PathBuf, RealBackend, RealTool, RunnerError, execution,
+    parsed, reanchor,
 };
 
 pub(super) fn clippy_key(found: &FileFinding) -> AppliedClippy {
@@ -51,6 +52,88 @@ pub(super) fn clippy_key(found: &FileFinding) -> AppliedClippy {
     )
 }
 
+#[derive(Debug, Default)]
+pub(super) struct ClippyFixes {
+    pub applied: BTreeSet<AppliedClippy>,
+    pub spliced: BTreeMap<String, Spliced>,
+}
+
+#[derive(Debug)]
+pub(super) struct Spliced {
+    pub after: String,
+    pub before: String,
+    pub edits: Vec<Splice>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct Splice {
+    pub end: usize,
+    pub replacement: usize,
+    pub start: usize,
+}
+
+#[derive(Clone, Copy)]
+enum Edge {
+    End,
+    Start,
+}
+
+impl Spliced {
+    fn rebase(&self, found: &mut FileFinding) {
+        let FileFinding { file, finding } = found;
+        let encoding = finding.encoding;
+        finding.start = self.moved(finding.start, Edge::Start, encoding);
+        finding.end = finding.end.map(|end| self.moved(end, Edge::End, encoding));
+        let own = dx_path_core::posix_str(file);
+        for location in finding
+            .related
+            .iter_mut()
+            .filter_map(|item| item.location.as_mut())
+            .filter(|location| dx_path_core::posix_str(&location.file) == own)
+        {
+            location.start = self.moved(location.start, Edge::Start, encoding);
+            location.end = location.end.map(|end| self.moved(end, Edge::End, encoding));
+        }
+    }
+
+    fn moved(&self, position: TextPosition, edge: Edge, encoding: ColumnEncoding) -> TextPosition {
+        quality_adapter::line_col_to_byte(&self.before, position.line, position.column, encoding)
+            .and_then(|old| usize::try_from(old).ok())
+            .and_then(|old| position_at(&self.after, self.moved_byte(old, edge), encoding))
+            .unwrap_or(position)
+    }
+
+    fn moved_byte(&self, old: usize, edge: Edge) -> usize {
+        let (mut old_cursor, mut new_cursor) = (0, 0);
+        for edit in &self.edits {
+            let passed = edit.end < old
+                || (edit.end == old && (edit.start < old || matches!(edge, Edge::Start)));
+            if passed {
+                new_cursor += edit.start - old_cursor + edit.replacement;
+                old_cursor = edit.end;
+            } else if edit.start < old {
+                let new = new_cursor + edit.start - old_cursor;
+                return match edge {
+                    Edge::Start => new,
+                    Edge::End => new + edit.replacement,
+                };
+            } else {
+                break;
+            }
+        }
+        new_cursor + old - old_cursor
+    }
+}
+
+fn position_at(text: &str, byte: usize, encoding: ColumnEncoding) -> Option<TextPosition> {
+    let head = text.get(..byte)?;
+    let line_start = head.rfind('\n').map_or(0, |newline| newline + 1);
+    Some(TextPosition {
+        line: head.bytes().filter(|&each| each == b'\n').count() as u64 + 1,
+        column: quality_adapter::column_width(head.get(line_start..)?, encoding) + 1,
+    })
+}
+
 pub(super) const TOOLS: &[ToolDef] = &[
     ToolDef {
         id: "clippy",
@@ -59,7 +142,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 call.tool_id,
                 call.tool,
                 &call.staged.pairs,
-                &backend.applied_clippy.borrow(),
+                &backend.clippy_fixes.borrow(),
             )
         },
     },
@@ -415,12 +498,15 @@ impl RealBackend {
         tool_id: &str,
         tool: &RealTool,
         pairs: &[(String, PathBuf)],
-        applied: &BTreeSet<AppliedClippy>,
+        fixes: &ClippyFixes,
     ) -> Result<Vec<FileFinding>, RunnerError> {
         let workspaces: Vec<&str> = pairs.iter().map(|pair| pair.0.as_str()).collect();
         let mut findings = Self::clippy_upstream_findings(tool_id, tool, &workspaces)?;
-        findings.retain(|found| !applied.contains(&clippy_key(found)));
+        findings.retain(|found| !fixes.applied.contains(&clippy_key(found)));
         for found in &mut findings {
+            if let Some(spliced) = fixes.spliced.get(&found.file) {
+                spliced.rebase(found);
+            }
             let absolute = reanchor(tool_id, pairs, &found.file)?;
             found.file = absolute.to_string_lossy().into_owned();
         }

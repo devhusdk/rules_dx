@@ -1056,6 +1056,52 @@ pub(super) fn clippy_delegated_fix_applies_machine_applicable_suggestions() {
 }
 
 #[test]
+pub(super) fn clippy_delegated_fix_places_remaining_findings_on_the_fixed_text() {
+    let body = [
+        r#"{"$message_type":"diagnostic","message":"this match could be replaced by its body itself","code":{"code":"clippy::match_single_binding","explanation":null},"level":"warning","spans":[{"file_name":"src/main.rs","byte_start":0,"byte_end":23,"line_start":1,"line_end":3,"column_start":1,"column_end":2,"is_primary":true,"text":[],"label":null,"suggested_replacement":null,"suggestion_applicability":null,"expansion":null}],"children":[{"message":"consider using the match body instead","code":null,"level":"help","spans":[{"file_name":"src/main.rs","byte_start":0,"byte_end":23,"line_start":1,"line_end":3,"column_start":1,"column_end":2,"is_primary":true,"text":[],"label":null,"suggested_replacement":"{}","suggestion_applicability":"MachineApplicable","expansion":null}],"children":[],"rendered":null}],"rendered":null}"#,
+        r#"{"$message_type":"diagnostic","message":"length comparison to zero","code":{"code":"clippy::len_zero","explanation":null},"level":"warning","spans":[{"file_name":"src/main.rs","byte_start":32,"byte_end":44,"line_start":4,"line_end":4,"column_start":9,"column_end":21,"is_primary":true,"text":[],"label":null,"suggested_replacement":null,"suggestion_applicability":null,"expansion":null}],"children":[],"rendered":null}"#,
+        r#"{"$message_type":"diagnostic","message":"wildcard match arm","code":{"code":"clippy::wildcard_in_or_patterns","explanation":null},"level":"warning","spans":[{"file_name":"src/main.rs","byte_start":14,"byte_end":21,"line_start":2,"line_end":2,"column_start":5,"column_end":12,"is_primary":true,"text":[],"label":null,"suggested_replacement":null,"suggestion_applicability":null,"expansion":null}],"children":[],"rendered":null}"#,
+    ]
+    .join("\n");
+    let fixture = upstream_file("shift", &body);
+    let path = fixture.path().to_path_buf();
+    let backend = backend_for("clippy", delegated_tool(path.clone()), no_spawn);
+    let stages = vec![stage("clippy", &["rust"], &["src/main.rs"])];
+    let files = vec![file(
+        "src/main.rs",
+        "match x {\n    _ => {}\n}\nlet y = v.len() == 0;\n",
+    )];
+    let result = run_real_pipeline("//core/quality:test", "lint", &stages, &files, &backend)
+        .expect("a fix that removes lines keeps later findings placeable");
+    fs::remove_file(&path).expect("remove upstream fixture");
+    let fixed = "{}\nlet y = v.len() == 0;\n";
+    let start = fixed
+        .find("v.len() == 0")
+        .expect("finding text survives the fix");
+    let placed: BTreeSet<_> = result
+        .terminal_diagnostics
+        .iter()
+        .map(|item| (item.rule_id.as_str(), item.start_byte, item.end_byte))
+        .collect();
+    assert_eq!(
+        placed,
+        BTreeSet::from([
+            (
+                "clippy::len_zero",
+                u64::try_from(start).ok(),
+                u64::try_from(start + "v.len() == 0".len()).ok()
+            ),
+            (
+                "clippy::wildcard_in_or_patterns",
+                Some(0),
+                u64::try_from("{}".len()).ok()
+            ),
+        ]),
+        "a finding after the fix moves with its text; one inside it covers the replacement"
+    );
+}
+
+#[test]
 pub(super) fn clippy_delegated_fix_applies_maybe_incorrect_only_with_unsafe() {
     let body = DELEGATED_CLIPPY_WARN.replace("MachineApplicable", "MaybeIncorrect");
     let fixture = upstream_file("unsafe", &body);

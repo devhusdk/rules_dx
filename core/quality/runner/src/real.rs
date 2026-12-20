@@ -109,8 +109,8 @@ struct StagedScratch {
 type AppliedClippy = (String, String, u64, u64);
 
 pub(crate) struct RealBackend {
-    applied_clippy: RefCell<BTreeSet<AppliedClippy>>,
     argv_limit: fn(&OsStr) -> Option<usize>,
+    clippy_fixes: RefCell<delegated::ClippyFixes>,
     last_stderr: RefCell<Vec<u8>>,
     replay: Option<RefCell<split::Replay>>,
     scratch_parent: PathBuf,
@@ -199,8 +199,8 @@ impl RealBackend {
     #[must_use]
     pub(crate) fn new(tools: BTreeMap<String, RealTool>, scratch_parent: PathBuf) -> Self {
         Self {
-            applied_clippy: RefCell::new(BTreeSet::new()),
             argv_limit: commands::native_argv_limit,
+            clippy_fixes: RefCell::default(),
             last_stderr: RefCell::new(Vec::new()),
             replay: None,
             scratch_parent,

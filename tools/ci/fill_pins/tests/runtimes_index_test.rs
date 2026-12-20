@@ -21,7 +21,7 @@ mod tests {
             .collect();
         assert_ne!(built.len(), 0usize, "this host builds no runtimes archive");
         let index = dx_testing::read(&dx_testing::env_file("DX_RUNTIMES_INDEX"));
-        if let Err(error) = fill_pins::check_index(&index, &built) {
+        if let Err(error) = fill_pins::check_index(&index, fill_pins::RUNTIMES_KEY, &built) {
             panic!("{error}");
         }
     }

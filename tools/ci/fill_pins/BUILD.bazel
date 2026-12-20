@@ -1,6 +1,6 @@
 load("@dx_crates//ci_fill_pins:data.bzl", "all_crate_deps")
 load("@llvm//prebuilt/runtimes:layout.bzl", "PREBUILT_RUNTIMES_PLATFORMS")
-load("@llvm_prebuilt_runtimes//:index.bzl", "PREBUILT_RUNTIMES")
+load("@llvm_prebuilt_runtimes//:index.bzl", "PREBUILT_RUNTIMES", "PREBUILT_RUNTIMES_KEY")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//core:platform_key.bzl", "only_on", "platform_settings")
@@ -21,6 +21,7 @@ rust_library(
     rustc_env = {
         "DX_PREBUILT_ARCHIVES": "$(execpath //cli/prebuilt:archives)",
         "DX_PREBUILT_REGISTRY": "$(execpath //cli/prebuilt:registry)",
+        "DX_RUNTIMES_KEY": PREBUILT_RUNTIMES_KEY,
     },
     deps = [
         "//cli/atomic_fs:dx_atomic_fs",

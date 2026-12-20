@@ -37,6 +37,23 @@ const GO: Module = Module {
     }],
 };
 
+const LLVM: Module = Module {
+    name: "llvm",
+    version: "0.8.27",
+    patch_strip: 1,
+    opt_in: false,
+    patches: &[
+        Patch {
+            file: "first.patch",
+            text: "Upstream: o/llvm#1\n",
+        },
+        Patch {
+            file: "prebuilt_runtimes.patch",
+            text: "Upstream: o/llvm#2\n",
+        },
+    ],
+};
+
 const INCLUDE: &str = "third_party/rules_dx/rules_dx.MODULE.bazel";
 
 const INCLUDING: &str = "module(name = \"app\")\n\nbazel_dep(name = \"rules_dx\", version = \"1.0.0\")\ninclude(\"//third_party/rules_dx:rules_dx.MODULE.bazel\")\n";
@@ -315,4 +332,93 @@ fn a_consumer_on_gcc_toolchain_gets_its_patches() {
         edited(&plan, INCLUDE).contains("module_name = \"gcc_toolchain\""),
         "{plan:?}"
     );
+}
+
+fn llvm_include(module: &str) -> ModuleFile {
+    let (_dir, plan) = plan_for(module, &[LLVM]);
+    ModuleFile::parse(edited(&plan, INCLUDE)).expect("parses")
+}
+
+fn runtimes_tags(include: &ModuleFile) -> Vec<&Call> {
+    include
+        .calls()
+        .iter()
+        .filter(|call| call.name.ends_with(".prebuilt_runtimes"))
+        .collect()
+}
+
+#[test]
+fn keys_the_llvm_runtimes_on_the_patches_the_override_applies() {
+    let include = llvm_include(CONSUMER);
+    let applied = include
+        .single_version_override("llvm")
+        .expect("override")
+        .str_list("patches");
+    assert_eq!(applied, labels(&LLVM));
+    let tags = runtimes_tags(&include);
+    let [tag] = tags.as_slice() else {
+        panic!("want one prebuilt_runtimes tag: {tags:?}");
+    };
+    assert_eq!(tag.str_list("patches"), applied);
+    assert_eq!(
+        tag.str("index"),
+        Some("@rules_dx//cc/llvm:runtimes_prebuilt.json")
+    );
+    let extension = include
+        .calls_named("use_extension")
+        .find(|call| {
+            tag.name
+                .starts_with(&format!("{}.", call.binding.as_deref().unwrap_or_default()))
+        })
+        .expect("the tag's extension");
+    assert_eq!(
+        first_str(extension, 0, "extension_bzl_file"),
+        Some("@llvm//extensions:llvm.bzl")
+    );
+    assert!(
+        include
+            .calls_named("bazel_dep")
+            .any(|call| call.str("name") == Some("llvm")),
+        "the consumer cannot see @llvm without a bazel_dep"
+    );
+}
+
+#[test]
+fn names_the_llvm_and_rules_dx_repositories_the_consumer_chose() {
+    let module = "module(name = \"app\")\n\nbazel_dep(name = \"rules_dx\", version = \"1.0.0\", repo_name = \"dx\")\nbazel_dep(name = \"llvm\", version = \"0.8.27\", repo_name = \"toolchains_llvm\")\n";
+    let include = llvm_include(module);
+    assert_eq!(
+        runtimes_tags(&include)
+            .first()
+            .and_then(|tag| tag.str("index")),
+        Some("@dx//cc/llvm:runtimes_prebuilt.json")
+    );
+    assert!(include.calls_named("use_extension").any(|call| first_str(
+        call,
+        0,
+        "extension_bzl_file"
+    ) == Some(
+        "@toolchains_llvm//extensions:llvm.bzl"
+    )));
+    assert!(include.calls_named("bazel_dep").next().is_none());
+}
+
+#[test]
+fn keeps_a_prebuilt_runtimes_tag_the_consumer_has() {
+    let module = format!(
+        "{CONSUMER}bazel_dep(name = \"llvm\", version = \"0.8.27\")\nllvm = use_extension(\"@llvm//extensions:llvm.bzl\", \"llvm\")\nllvm.prebuilt_runtimes(index = \"//:index.json\", patches = [])\n"
+    );
+    let include = llvm_include(&module);
+    let tags = runtimes_tags(&include);
+    assert!(tags.is_empty(), "{tags:?}");
+}
+
+#[test]
+fn gives_no_runtimes_tag_for_an_override_the_consumer_writes() {
+    let module = format!(
+        "{CONSUMER}single_version_override(\n    module_name = \"llvm\",\n    version = \"0.8.27\",\n)\n"
+    );
+    let (_dir, plan) = plan_for(&module, &[LLVM]);
+    assert!(!paths(&plan).contains(&INCLUDE), "{plan:?}");
+    assert!(module_text(&plan).contains("third_party/rules_dx:llvm.prebuilt_runtimes.patch"));
 }

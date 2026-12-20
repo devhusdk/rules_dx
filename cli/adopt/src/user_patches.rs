@@ -56,6 +56,18 @@ const GO_SDK_TAGS: [&str; 4] = ["download", "from_file", "host", "wrap"];
 
 const GO_SHADOW_TAG: &str = "ignore_shadowed_dependency_sdks";
 
+const LLVM_MODULE: &str = "llvm";
+
+const LLVM_RUNTIMES_PATCH: &str = "prebuilt_runtimes.patch";
+
+const LLVM_PATCHES: &str = "_DX_LLVM_PATCHES";
+
+const LLVM_BINDING: &str = "dx_llvm";
+
+const LLVM_RUNTIMES_TAG: &str = "prebuilt_runtimes";
+
+const LLVM_RUNTIMES_INDEX: &str = "//cc/llvm:runtimes_prebuilt.json";
+
 #[derive(Debug, Default, Eq, PartialEq)]
 pub struct UserPatches {
     pub edits: Vec<ModuleEdit>,
@@ -145,6 +157,7 @@ pub fn plan_with<'src>(
     let mut body = String::new();
     let mut patched: Vec<&Module> = Vec::new();
     let mut go = None;
+    let mut llvm = None;
     for module in modules {
         let in_graph = !module.opt_in
             || user
@@ -166,10 +179,23 @@ pub fn plan_with<'src>(
             }
             Decision::Include => {
                 let args = [("version".to_owned(), version)];
+                let listed = if module.name == LLVM_MODULE
+                    && module
+                        .patches
+                        .iter()
+                        .any(|patch| patch.file == LLVM_RUNTIMES_PATCH)
+                {
+                    llvm = Some(module.version);
+                    writeln!(body, "{LLVM_PATCHES} = {}\n", string_list(&refs(&ours), 0))
+                        .unwrap_or_default();
+                    Some(LLVM_PATCHES.to_owned())
+                } else {
+                    patch_list(&ours)
+                };
                 body.push_str(&override_text(
                     module.name,
                     module.patch_strip,
-                    &ours,
+                    listed.as_deref(),
                     &args,
                 ));
                 body.push_str("\n\n");
@@ -180,7 +206,12 @@ pub fn plan_with<'src>(
                 let merged_patches = [their_patches(call), ours].concat();
                 edits.push((
                     call.span.clone(),
-                    override_text(module.name, module.patch_strip, &merged_patches, &args_next),
+                    override_text(
+                        module.name,
+                        module.patch_strip,
+                        patch_list(&merged_patches).as_deref(),
+                        &args_next,
+                    ),
                 ));
             }
         }
@@ -214,12 +245,24 @@ pub fn plan_with<'src>(
                 .unwrap_or(0);
             edits.push((
                 call.span.clone(),
-                override_text(name, strip, &their_patches(call), &args),
+                override_text(
+                    name,
+                    strip,
+                    patch_list(&their_patches(call)).as_deref(),
+                    &args,
+                ),
             ));
         }
     }
     if let Some(version) = go {
         body.push_str(&go_sdk_text(&user, &included_next, version));
+    }
+    if let Some(version) = llvm {
+        let runtimes = llvm_runtimes_text(&user, &included_next, rules_dx, version);
+        if !runtimes.is_empty() && !body.ends_with("\n\n") {
+            body.push('\n');
+        }
+        body.push_str(&runtimes);
     }
     let present = include_lines(&text, &file);
     if body.is_empty() {
@@ -477,12 +520,24 @@ fn string_list(items: &[&str], indent: usize) -> String {
     }
 }
 
-fn override_text(name: &str, strip: u32, patches: &[String], args: &[(String, String)]) -> String {
+fn refs(items: &[String]) -> Vec<&str> {
+    items.iter().map(String::as_str).collect()
+}
+
+fn patch_list(patches: &[String]) -> Option<String> {
+    (!patches.is_empty()).then(|| string_list(&refs(patches), 4))
+}
+
+fn override_text(
+    name: &str,
+    strip: u32,
+    patches: Option<&str>,
+    args: &[(String, String)],
+) -> String {
     let mut text = format!("single_version_override(\n    module_name = \"{name}\",\n");
-    if !patches.is_empty() {
-        let patches_next: Vec<&str> = patches.iter().map(String::as_str).collect();
+    if let Some(patches_next) = patches {
         writeln!(text, "    patch_strip = {strip},").unwrap_or_default();
-        writeln!(text, "    patches = {},", string_list(&patches_next, 4)).unwrap_or_default();
+        writeln!(text, "    patches = {patches_next},").unwrap_or_default();
     }
     for (key, value) in without(args.to_vec(), &["module_name", "patch_strip", "patches"]) {
         writeln!(text, "    {key} = {value},").unwrap_or_default();
@@ -500,32 +555,72 @@ fn without(args: Vec<(String, String)>, keys: &[&str]) -> Vec<(String, String)> 
         .collect()
 }
 
-fn go_sdk_text(user: &[&Call], included: &[&Call], version: &str) -> String {
-    let all: Vec<&Call> = user.iter().chain(included).copied().collect();
+fn dependency<'src>(all: &[&'src Call], module: &'src str) -> (Option<&'src Call>, &'src str) {
     let dep = all
         .iter()
-        .find(|call| call.name == "bazel_dep" && call.str("name") == Some(GO_MODULE));
+        .copied()
+        .find(|call| call.name == "bazel_dep" && call.str("name") == Some(module));
     let repo = dep
         .and_then(|call| call.str("repo_name").or_else(|| call.str("name")))
-        .unwrap_or(GO_MODULE);
-    let bzl = format!("@{repo}//go:extensions.bzl");
+        .unwrap_or(module);
+    (dep, repo)
+}
+
+fn tagged(all: &[&Call], bzl: &str, extension: &str, ours: &str, tag: &str) -> bool {
     let bindings: Vec<&str> = all
         .iter()
         .filter(|call| call.name == "use_extension")
         .filter(|call| {
-            first_str(call, 0, "extension_bzl_file") == Some(bzl.as_str())
-                && first_str(call, 1, "extension_name") == Some("go_sdk")
+            first_str(call, 0, "extension_bzl_file") == Some(bzl)
+                && first_str(call, 1, "extension_name") == Some(extension)
         })
         .filter_map(|call| call.binding.as_deref())
-        .filter(|binding| *binding != GO_BINDING)
+        .filter(|binding| *binding != ours)
         .collect();
-    let tagged = |tag: &str| {
-        all.iter().any(|call| {
-            bindings
-                .iter()
-                .any(|binding| call.name == format!("{binding}.{tag}"))
-        })
-    };
+    all.iter().any(|call| {
+        bindings
+            .iter()
+            .any(|binding| call.name == format!("{binding}.{tag}"))
+    })
+}
+
+fn llvm_runtimes_text(
+    user: &[&Call],
+    included: &[&Call],
+    rules_dx: &Call,
+    version: &str,
+) -> String {
+    let all: Vec<&Call> = user.iter().chain(included).copied().collect();
+    let (dep, repo) = dependency(&all, LLVM_MODULE);
+    let bzl = format!("@{repo}//extensions:llvm.bzl");
+    if tagged(&all, &bzl, LLVM_MODULE, LLVM_BINDING, LLVM_RUNTIMES_TAG) {
+        return String::new();
+    }
+    let mut text = String::new();
+    if dep.is_none() {
+        writeln!(
+            text,
+            "bazel_dep(name = \"{LLVM_MODULE}\", version = \"{version}\", dev_dependency = True)\n"
+        )
+        .unwrap_or_default();
+    }
+    let index_repo = rules_dx
+        .str("repo_name")
+        .or_else(|| rules_dx.str("name"))
+        .unwrap_or_default();
+    writeln!(
+        text,
+        "{LLVM_BINDING} = use_extension(\"{bzl}\", \"{LLVM_MODULE}\", dev_dependency = True)\n{LLVM_BINDING}.{LLVM_RUNTIMES_TAG}(\n    index = \"@{index_repo}{LLVM_RUNTIMES_INDEX}\",\n    patches = {LLVM_PATCHES},\n)"
+    )
+    .unwrap_or_default();
+    text
+}
+
+fn go_sdk_text(user: &[&Call], included: &[&Call], version: &str) -> String {
+    let all: Vec<&Call> = user.iter().chain(included).copied().collect();
+    let (dep, repo) = dependency(&all, GO_MODULE);
+    let bzl = format!("@{repo}//go:extensions.bzl");
+    let tagged = |tag: &str| tagged(&all, &bzl, "go_sdk", GO_BINDING, tag);
     let has_sdk = GO_SDK_TAGS.iter().any(|tag| tagged(tag));
     let has_shadow = tagged(GO_SHADOW_TAG);
     let mut text = String::new();

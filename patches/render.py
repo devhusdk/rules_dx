@@ -12,14 +12,21 @@ _PATCH = re.compile(r'"(?:@rules_dx)?//patches/[^:"]+:([^"]+\.patch)"')
 _LABEL = re.compile(r'"(?:@rules_dx)?//patches/([^:"]+):([^"]+\.patch)"')
 _EXTENSION = re.compile(r'\n(\w+) = use_extension\("@([\w-]+)//')
 _PATCH_TAG = re.compile(r"\n(\w+)\.patch\((.*?)\n\)", re.DOTALL)
+_LIST = re.compile(r"(?:^|\n)(\w+) = (\[.*?\n?\])(?=\n|$)", re.DOTALL)
+_BOUND_PATCHES = re.compile(r"\bpatches = (\w+)")
 _ROW_CELLS = 4
 
 
 def _patch_blocks(module_text: str) -> list[tuple[str, str | None, str]]:
     """Return (module, pinned version or None, body) for each override and patch tag."""
     deps = dict(_DEP.findall(module_text))
+    lists = dict(_LIST.findall(module_text))
     blocks: list[tuple[str, str | None, str]] = []
-    for body in _OVERRIDE.findall(module_text):
+    for found in _OVERRIDE.findall(module_text):
+        body = _BOUND_PATCHES.sub(
+            lambda bound: f"patches = {lists.get(bound.group(1), bound.group(1))}",
+            found,
+        )
         name = re.search(r'module_name = "([^"]+)"', body)
         version = re.search(r'version = "([^"]+)"', body)
         if name:

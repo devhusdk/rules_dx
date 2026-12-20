@@ -49,9 +49,10 @@ Each tool and host takes the first rule that applies.
 ## Release-built archives
 
 - `ARCHIVES` in `cli/prebuilt/tools.bzl` names each release archive built from the patched tree, such as `dx-llvm-runtimes-<platform>.tar.zst`, and its platforms.
-- `fill_pins` reads the archive's manifest from the release and writes the url and sha256 of each platform to the archive's index, `cc/llvm/runtimes_prebuilt.json`.
-- An index entry is fresh when its sha256 is the sha256 of the archive the commit builds. Nothing else keys it.
-- `//tools/ci/fill_pins:runtimes_index_test` builds each archive on the CI host that builds it in `release-tools.yml`, `linux_x86_64` for the Linux and Windows archives and `macos_arm64` for the macOS ones, and fails on an entry with another sha256. Delete that entry, so the platform builds from source until a release publishes a new archive.
+- `fill_pins` reads the archive's manifest from the release and writes the url, sha256 and key of each platform to the archive's index, `cc/llvm/runtimes_prebuilt.json`.
+- The key is the SHA-256 of the llvm module version, the LLVM version and the applied llvm patches, which the llvm extension computes from the root module's `llvm.prebuilt_runtimes` tag. The extension uses only the entries of its own key, so a commit that changes an llvm patch builds the runtimes from source until a release pins archives for its key.
+- The release check of the tagged index fails when the default branch applies other llvm patches than the tag, so the pin pull request never gives the branch archives of another key.
+- `//tools/ci/fill_pins:runtimes_index_test` builds each archive on the CI host that builds it in `release-tools.yml`, `linux_x86_64` for the Linux and Windows archives and `macos_arm64` for the macOS ones, and fails on an entry of the commit's key with another sha256. Delete that entry, so the platform builds from source until a release publishes a new archive.
 - A published release that an index entry names is never deleted.
 
 ## Rule-set tools

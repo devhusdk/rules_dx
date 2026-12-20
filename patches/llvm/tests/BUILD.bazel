@@ -1,5 +1,6 @@
 load("@bazel_lib//lib:transitions.bzl", "platform_transition_filegroup")
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load("@llvm_prebuilt_runtimes//:index.bzl", "PREBUILT_RUNTIMES_KEY")
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_shared_library")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core:platform_key.bzl", "platform_constraints")
@@ -42,6 +43,7 @@ load(
     "staged_fuzzer_test",
     "staged_plain_test",
 )
+load(":prebuilt_runtimes_key_test.bzl", "key_test", "sha256_test")
 load(":prebuilt_runtimes_parity.bzl", "prebuilt_runtimes_parity")
 load(":runtime_roots_test.bzl", "runtime_roots", "runtime_roots_macos_test", "runtime_roots_test", "shared_roots_test")
 
@@ -348,7 +350,10 @@ nested_bazel_test(
         "//tools/testing/consumer:guard_module_srcs",
         "@llvm//prebuilt/runtimes:linux_x86_64_gnu.2.28",
     ],
-    env = {"DX_RUNTIMES_ARCHIVE": "$(rootpath @llvm//prebuilt/runtimes:linux_x86_64_gnu.2.28)"},
+    env = {
+        "DX_RUNTIMES_ARCHIVE": "$(rootpath @llvm//prebuilt/runtimes:linux_x86_64_gnu.2.28)",
+        "DX_RUNTIMES_KEY": PREBUILT_RUNTIMES_KEY,
+    },
     target_compatible_with = [
         "@platforms//cpu:x86_64",
         "@platforms//os:linux",
@@ -360,9 +365,15 @@ nested_bazel_test(
     ],
 )
 
+sha256_test(name = "prebuilt_runtimes_sha256_test")
+
+key_test(name = "prebuilt_runtimes_key_test")
+
 test_suite(
     name = "prebuilt_runtimes_test",
     tests = [
+        ":prebuilt_runtimes_key_test",
+        ":prebuilt_runtimes_sha256_test",
         "@llvm//tests/prebuilt_runtimes:prebuilt_runtimes_test",
         "@llvm//tests/prebuilt_runtimes/consumer:consumer_test",
     ],
@@ -423,6 +434,7 @@ real_source_target(
         "coverage_instrumentation_test.bzl",
         "crt1_runtime_configuration_test.bzl",
         "fuzzer_build.bzl",
+        "prebuilt_runtimes_key_test.bzl",
         "prebuilt_runtimes_parity.bzl",
         "runtime_roots_test.bzl",
         "msvc_analysis.bzl",

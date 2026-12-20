@@ -10,9 +10,9 @@ use std::path::{self, Path, PathBuf};
 use std::process::{self, Command};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
-pub(crate) const USAGE: &str = "usage: bazel run <name>_run -- --out <dir> [--time <seconds>] [--jobs <n>] [--corpus <dir>]\n       bazel run <name>_run -- --repro <file>";
+pub(crate) const USAGE: &str = "usage: bazel run <name>_run -- --out <dir> [--time <seconds> | --runs <n>] [--seed <n>] [--jobs <n>] [--corpus <dir>]\n       bazel run <name>_run -- --repro <file>";
 const CRASH_EXIT: i32 = 77;
-const CROWBAR_RUNS: &str = "500";
+const CROWBAR_RUNS: u64 = 500;
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub(crate) enum Engine {
@@ -46,6 +46,10 @@ impl Engine {
     const fn keeps_corpus(self) -> bool {
         !matches!(self, Self::Crowbar)
     }
+
+    const fn takes_seed(self) -> bool {
+        !matches!(self, Self::Go)
+    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -54,12 +58,14 @@ pub(crate) struct Options {
     pub(crate) jobs: Option<String>,
     pub(crate) out: Option<String>,
     pub(crate) repro: Option<String>,
+    pub(crate) runs: Option<String>,
     pub(crate) seconds: String,
+    pub(crate) seed: Option<String>,
 }
 
-type Failure = (i32, String);
+pub(crate) type Failure = (i32, String);
 
-type Spawn<'spawn> = dyn Fn(Vec<String>, Option<&Path>) -> Result<i32, Failure> + 'spawn;
+pub(crate) type Spawn<'spawn> = dyn Fn(Vec<String>, Option<&Path>) -> Result<i32, Failure> + 'spawn;
 
 pub(crate) fn parse_options(args: &[String]) -> Result<Options, String> {
     let mut options = Options {
@@ -67,12 +73,20 @@ pub(crate) fn parse_options(args: &[String]) -> Result<Options, String> {
         jobs: None,
         out: None,
         repro: None,
+        runs: None,
         seconds: "60".to_owned(),
+        seed: None,
     };
+    let mut timed = false;
     let mut iter = args.iter();
     while let Some(flag) = iter.next() {
         let slot = match flag.as_str() {
-            "--time" => &mut options.seconds,
+            "--time" => {
+                timed = true;
+                &mut options.seconds
+            }
+            "--runs" => options.runs.get_or_insert_with(String::new),
+            "--seed" => options.seed.get_or_insert_with(String::new),
             "--out" => options.out.get_or_insert_with(String::new),
             "--jobs" => options.jobs.get_or_insert_with(String::new),
             "--corpus" => options.corpus.get_or_insert_with(String::new),
@@ -80,6 +94,9 @@ pub(crate) fn parse_options(args: &[String]) -> Result<Options, String> {
             _ => return Err(USAGE.to_owned()),
         };
         slot.clone_from(iter.next().ok_or_else(|| USAGE.to_owned())?);
+    }
+    if timed && options.runs.is_some() {
+        return Err(USAGE.to_owned());
     }
     Ok(options)
 }
@@ -108,24 +125,32 @@ pub(crate) fn fuzz_args(
     let fork = options.jobs.as_ref().map(|jobs| format!("-fork={jobs}"));
     let corpus = corpus.display().to_string();
     let seconds = &options.seconds;
+    let budget = options.runs.as_ref().map_or_else(
+        || format!("-max_total_time={seconds}"),
+        |runs| format!("-runs={runs}"),
+    );
+    let seed = options.seed.as_ref().map(|seed| format!("-seed={seed}"));
     let mut args = Vec::new();
     match engine {
         Engine::Libfuzzer => {
-            args.push(format!("-max_total_time={seconds}"));
+            args.push(budget);
+            args.extend(seed);
             args.push(artifacts);
             args.extend(fork);
             args.push(corpus);
         }
         Engine::Dotnet => {
             args.push(format!("--target_path={target}"));
-            args.push(format!("-max_total_time={seconds}"));
+            args.push(budget);
+            args.extend(seed);
             args.push(artifacts);
             args.extend(fork);
             args.push(corpus);
         }
         Engine::Jazzer => {
             args.push(format!("--target_class={target}"));
-            args.push(format!("-max_total_time={seconds}"));
+            args.push(budget);
+            args.extend(seed);
             args.push(artifacts);
             args.extend(fork);
             args.push(corpus);
@@ -134,7 +159,10 @@ pub(crate) fn fuzz_args(
         Engine::Go => {
             args.push(format!("-test.fuzz=^{target}$"));
             args.push("-test.run=^$".to_owned());
-            args.push(format!("-test.fuzztime={seconds}s"));
+            args.push(options.runs.as_ref().map_or_else(
+                || format!("-test.fuzztime={seconds}s"),
+                |runs| format!("-test.fuzztime={runs}x"),
+            ));
             args.push(format!("-test.fuzzcachedir={corpus}"));
             args.extend(
                 options
@@ -163,7 +191,7 @@ pub(crate) fn crowbar_args(seed: &str) -> Vec<String> {
         "-s".to_owned(),
         seed.trim().to_owned(),
         "-r".to_owned(),
-        CROWBAR_RUNS.to_owned(),
+        CROWBAR_RUNS.to_string(),
     ]
 }
 
@@ -178,13 +206,32 @@ fn random_seed() -> i64 {
     (hasher.finish() >> 1).cast_signed()
 }
 
-fn crowbar_rounds(spawn: &Spawn<'_>, options: &Options, crashes: &Path) -> Result<i32, Failure> {
+pub(crate) fn crowbar_rounds(
+    spawn: &Spawn<'_>,
+    options: &Options,
+    crashes: &Path,
+) -> Result<i32, Failure> {
     let seconds: u64 = options.seconds.parse().ok().ok_or_else(usage)?;
     let deadline = Instant::now()
         .checked_add(Duration::from_secs(seconds))
         .ok_or_else(usage)?;
+    let rounds: Option<u64> = options
+        .runs
+        .as_deref()
+        .map(|runs| runs.parse::<u64>().map(|runs| runs.div_ceil(CROWBAR_RUNS)))
+        .transpose()
+        .ok()
+        .ok_or_else(usage)?;
+    let first: Option<i64> = options
+        .seed
+        .as_deref()
+        .map(str::parse)
+        .transpose()
+        .ok()
+        .ok_or_else(usage)?;
+    let mut round: u64 = 0;
     loop {
-        let seed = random_seed();
+        let seed = first.map_or_else(random_seed, |first| first.wrapping_add_unsigned(round));
         let status = spawn(crowbar_args(&seed.to_string()), None)?;
         if status != 0 {
             let name = format!("{:016x}", seed.unsigned_abs());
@@ -192,7 +239,9 @@ fn crowbar_rounds(spawn: &Spawn<'_>, options: &Options, crashes: &Path) -> Resul
                 .map_err(|error| (1i32, format!("fuzz runner: seed: {error}")))?;
             return Ok(status);
         }
-        if Instant::now() >= deadline {
+        round = round.saturating_add(1);
+        let done = rounds.map_or_else(|| Instant::now() >= deadline, |rounds| round >= rounds);
+        if done {
             return Ok(0);
         }
     }
@@ -289,6 +338,12 @@ fn run(args: &[String]) -> Result<i32, Failure> {
         target_arg.to_owned()
     };
     let options = parse_options(option_args).map_err(|message| (2i32, message))?;
+    if options.seed.is_some() && !engine.takes_seed() {
+        return Err((
+            2,
+            "fuzz runner: the go engine takes no --seed; bound it with --runs".to_owned(),
+        ));
+    }
 
     let work = tempfile::Builder::new()
         .prefix("dx-fuzz-")

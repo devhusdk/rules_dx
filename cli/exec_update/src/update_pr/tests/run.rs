@@ -7,6 +7,7 @@ use crate::update_pr::Advisories;
 use crate::update_pr::pull_request::apply_updates;
 use crate::update_pr::report::emit;
 use crate::update_pr::run;
+use crate::update_pr::tests::fixtures::Fixture;
 use crate::update_pr::tests::fixtures::fixture;
 use crate::update_pr::tests::fixtures::manifest_of;
 use alloc::collections::BTreeMap;
@@ -21,7 +22,7 @@ use dx_update::pr::Item;
 use dx_update::pr::plan;
 use std::fs;
 
-fn run_crates_with_open_pr(index: Option<&str>, json: bool) -> (i32, String, String, String) {
+fn run_crates_with_open_pr(index: Option<&str>, json: bool) -> (i32, String, String, Fixture) {
     let fx = fixture("[{\"number\":5,\"headRefName\":\"dx-update/crates\"}]");
     let harness = TestEnv::new("update-pr-run");
     let root = &harness.workspace;
@@ -81,49 +82,51 @@ fn run_crates_with_open_pr(index: Option<&str>, json: bool) -> (i32, String, Str
     );
     let out_next = String::from_utf8_lossy(&out).into_owned();
     let err_next = String::from_utf8_lossy(&err).into_owned();
-    let argv = fs::read_to_string(&fx.argv).unwrap_or_default();
-    (code, out_next, err_next, argv)
+    (code, out_next, err_next, fx)
 }
 
 #[test]
 fn run_with_dir_registries_closes_stale_when_current() {
-    let (code, out, err, argv) =
+    let (code, out, err, fx) =
         run_crates_with_open_pr(Some("{\"vers\":\"1.0.0\",\"yanked\":false}\n"), false);
     assert_eq!(code, 0i32, "{out}{err}");
     assert!(out.contains("closed #5"), "{out}");
-    assert!(argv.contains("pr close 5"));
+    assert_eq!(fx.closed(), [5]);
 }
 
 #[test]
 fn a_failed_lookup_keeps_the_open_pull_request() {
-    let (code, out, err, argv) = run_crates_with_open_pr(None, false);
+    let (code, out, err, fx) = run_crates_with_open_pr(None, false);
     assert_eq!(code, 1i32, "{out}{err}");
     assert!(
         err.contains("update_pr_lookup_failed: crates:serde"),
         "{err}"
     );
-    assert!(argv.contains("pr list"), "{argv}");
-    assert!(!argv.contains("pr close"), "{argv}");
+    assert_eq!(fx.listed(), ["main"]);
+    assert!(fx.closed().is_empty(), "{:?}", fx.calls());
 }
 
 #[test]
 fn a_policy_skip_keeps_the_open_pull_request() {
-    let (code, out, err, argv) = run_crates_with_open_pr(
+    let (code, out, err, fx) = run_crates_with_open_pr(
         Some("{\"vers\":\"1.0.0\",\"yanked\":false}\n{\"vers\":\"2.0.0\",\"yanked\":false}\n"),
         false,
     );
     assert_eq!(code, 0i32, "{out}{err}");
     assert!(out.contains("skipped crates:serde"), "{out}");
-    assert!(argv.contains("pr list"), "{argv}");
-    assert!(!argv.contains("pr close"), "{argv}");
+    assert_eq!(fx.listed(), ["main"]);
+    assert!(fx.closed().is_empty(), "{:?}", fx.calls());
+}
+
+fn outcome_branches(out: &str) -> Vec<&str> {
+    out.lines()
+        .filter_map(|line| line.split_once(": "))
+        .map(|(branch, _)| branch)
+        .filter(|branch| branch.starts_with("dx-update/"))
+        .collect()
 }
 
 fn run_pr_with(files: &[(&str, &str)], mirror: &[(&str, &str)]) -> (i32, String, String) {
-    let (code, out, err, argv) = run_pr_full(files, mirror);
-    (code, format!("{out}{err}"), argv)
-}
-
-fn run_pr_full(files: &[(&str, &str)], mirror: &[(&str, &str)]) -> (i32, String, String, String) {
     let fx = fixture("[]");
     let harness = TestEnv::new("update-pr-all");
     let root = &harness.workspace;
@@ -172,14 +175,13 @@ fn run_pr_full(files: &[(&str, &str)], mirror: &[(&str, &str)]) -> (i32, String,
     );
     let out_owned = String::from_utf8_lossy(&out).into_owned();
     let err_owned = String::from_utf8_lossy(&err).into_owned();
-    let argv = fs::read_to_string(&fx.argv).unwrap_or_default();
-    (code, out_owned, err_owned, argv)
+    (code, out_owned, err_owned)
 }
 
 #[test]
 fn run_covers_workflow_pins_and_bazelversion() {
     let release = "{\"tag_name\":\"v4.1.0\"}";
-    let (_, out, argv) = run_pr_with(
+    let (_, out, err) = run_pr_with(
         &[
             (
                 ".github/workflows/ci.yml",
@@ -195,10 +197,11 @@ fn run_covers_workflow_pins_and_bazelversion() {
             ),
         ],
     );
-    let seen = format!("{out}{argv}");
-    assert!(seen.contains("dx-update/github-actions"), "{seen}");
-    assert!(seen.contains("dx-update/bazel"), "{seen}");
-    assert!(!seen.contains("no dependency sets"), "{seen}");
+    assert_eq!(
+        outcome_branches(&out),
+        ["dx-update/bazel", "dx-update/github-actions"],
+        "{out}{err}"
+    );
 }
 
 #[test]
@@ -207,7 +210,7 @@ fn run_groups_go_sets() {
     let module = format!(
         "go_deps = use_extension(\"@gazelle//:extensions.bzl\", \"go_deps\")\ngo_deps.from_file(go_mod = \"//:{go_mod}\")\n"
     );
-    let (code, out, argv) = run_pr_with(
+    let (code, out, err) = run_pr_with(
         &[
             ("MODULE.bazel", module.as_str()),
             (
@@ -218,10 +221,7 @@ fn run_groups_go_sets() {
         &[("proxy.golang.org/example.com/x/@v/list", "v1.0.0\nv1.1.0\n")],
     );
     let _: i32 = code;
-    assert!(
-        format!("{out}{argv}").contains("dx-update/go"),
-        "{out}{argv}"
-    );
+    assert_eq!(outcome_branches(&out), ["dx-update/go"], "{out}{err}");
 }
 
 #[test]
@@ -232,7 +232,7 @@ fn run_plans_ruby_sets() {
     let module = format!(
         "ruby = use_extension(\"@rules_dx//ruby:extensions.bzl\", \"ruby\")\nruby.lock(name = \"gems\", lock = \"//:{hub_lock}\")\n"
     );
-    let (code, out, argv) = run_pr_with(
+    let (code, out, err) = run_pr_with(
         &[
             ("MODULE.bazel", module.as_str()),
             (gemfile, "gem 'rake', '1.0'\n"),
@@ -245,10 +245,7 @@ fn run_plans_ruby_sets() {
     );
     let _: i32 = code;
     assert!(!out.contains("skipped gems:rake"), "{out}");
-    assert!(
-        format!("{out}{argv}").contains("dx-update/gems"),
-        "{out}{argv}"
-    );
+    assert_eq!(outcome_branches(&out), ["dx-update/gems"], "{out}{err}");
 }
 
 #[test]

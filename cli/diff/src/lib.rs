@@ -302,9 +302,14 @@ mod tests {
         new = new.replacen("line 1\n", "LINE 1\n", 1);
         new = new.replacen("line 18\n", "LINE 18\n", 1);
         let got = render_patch(&[modify("a.txt", &old, &new)]).expect("patch");
-        assert_eq!(got.matches("@@ ").count(), 2usize);
-        assert!(got.contains("-line 1\n+LINE 1\n"));
-        assert!(got.contains("-line 18\n+LINE 18\n"));
+        assert_eq!(
+            got,
+            concat!(
+                "--- a/a.txt\n+++ b/a.txt\n",
+                "@@ -1,5 +1,5 @@\n line 0\n-line 1\n+LINE 1\n line 2\n line 3\n line 4\n",
+                "@@ -16,5 +16,5 @@\n line 15\n line 16\n line 17\n-line 18\n+LINE 18\n line 19\n",
+            )
+        );
     }
 
     #[test]
@@ -401,7 +406,16 @@ mod tests {
             .map(|name| modify(name, "a\n", "b\n"))
             .collect();
         let got = render_patch(&files).expect("patch");
-        assert_eq!(got.matches("@@ ").count(), 10_000usize);
+        let mut sorted: Vec<&String> = paths.iter().collect();
+        sorted.sort();
+        let want: String = sorted
+            .iter()
+            .map(|name| format!("--- a/{name}\n+++ b/{name}\n@@ -1,1 +1,1 @@\n-a\n+b\n"))
+            .collect();
+        assert!(
+            got == want,
+            "the patch is not one hunk per path, in path order"
+        );
     }
 
     #[test]

@@ -1,0 +1,15 @@
+Upstream: none (rules_dx only: header parsing checks the code a user owns, so rules_dx parses headers of main-repo targets only and leaves modules such as abseil, protobuf and grpc, whose BUILD files enable parse_headers, to their own CI)
+
+diff --git a/cc/private/compile/compile.bzl b/cc/private/compile/compile.bzl
+--- a/cc/private/compile/compile.bzl
++++ b/cc/private/compile/compile.bzl
+@@ -263,7 +263,8 @@
+     compilation_unit_sources = {}
+     module_interfaces_sources = {}
+     if (feature_configuration.is_enabled(feature_names.PARSE_HEADERS) and
+-        not feature_configuration.is_enabled(feature_names.HEADER_MODULES)):
++        not feature_configuration.is_enabled(feature_names.HEADER_MODULES) and
++        label.repo_name == ""):
+         public_hdrs_with_labels = _to_file_label_tuple_list(public_hdrs, label)
+         _add_suitable_headers_to_compilation_unit_sources(
+             compilation_unit_sources,

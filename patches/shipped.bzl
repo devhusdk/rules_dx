@@ -146,7 +146,8 @@ SHIPPED = json.decode("""[
     "patch_strip": 1,
     "patches": [
       "elfutils/musl.patch",
-      "elfutils/aarch64_config.patch"
+      "elfutils/aarch64_config.patch",
+      "elfutils/package_metadata.patch"
     ],
     "version": "0.195"
   },
@@ -168,7 +169,8 @@ SHIPPED = json.decode("""[
       "rules_go/tool_nogo_bootstrap.patch",
       "rules_go/pure_attribute_target_scope.patch",
       "rules_go/builder_cc_copy_windows.patch",
-      "rules_go/stdlib_unrecorded_ldflags.patch"
+      "rules_go/stdlib_unrecorded_ldflags.patch",
+      "rules_go/package_metadata.patch"
     ],
     "version": "0.66.0"
   },
@@ -176,7 +178,8 @@ SHIPPED = json.decode("""[
     "name": "gazelle",
     "patch_strip": 1,
     "patches": [
-      "gazelle/sdk_path_host_cache_only.patch"
+      "gazelle/sdk_path_host_cache_only.patch",
+      "gazelle/package_metadata_license.patch"
     ],
     "version": "0.54.0"
   },

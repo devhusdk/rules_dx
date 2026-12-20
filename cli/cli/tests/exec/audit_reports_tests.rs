@@ -130,6 +130,19 @@ fn write_demo_license(harness: &Harness, license: &str) {
     harness.write_source("license.toml", &demo_inventory(license));
 }
 
+fn sarif_rules(sarif: &str) -> Vec<String> {
+    let typed: Sarif = serde_json::from_str(sarif).expect("--report=sarif=- prints SARIF");
+    let mut rules: Vec<String> = typed
+        .runs
+        .iter()
+        .flat_map(|run| run.results.iter().flatten())
+        .filter_map(|result| result.rule_id.clone())
+        .collect();
+    rules.sort();
+    rules.dedup();
+    rules
+}
+
 fn demo_inventory(license: &str) -> String {
     format!(
         "[[inventory]]\npackage = \"demo\"\nset = \"cargo\"\nlicense = \"{license}\"\nversions = \"1.0.0\"\n"
@@ -176,10 +189,7 @@ fn the_built_in_license_table_passes_only_its_allow_list() {
             continue;
         }
         assert_eq!(code, 1i32, "{license} is not on it: {out}{err}");
-        assert!(
-            out.contains(rule),
-            "{license} must report {rule}: {out}{err}"
-        );
+        assert_eq!(sarif_rules(&out), [rule], "{license}: {out}{err}");
     }
 }
 
@@ -214,7 +224,7 @@ fn an_inventory_texts_entry_needs_a_pinned_https_url() {
         let case = format!("texts {texts:?}");
         assert_eq!(status, code, "{case}: {out}{err}");
         assert_eq!(
-            out.contains("license/missing-notice-text"),
+            sarif_rules(&out).contains(&"license/missing-notice-text".to_owned()),
             notice_missing,
             "{case}: {out}{err}"
         );
@@ -257,11 +267,11 @@ fn an_internal_license_scope_skips_the_review_and_notice_tables() {
         );
         assert_eq!(code_seen, code, "{license} when internal: {out}{err}");
     }
-    for (license, rule) in [
-        ("Zlib", "license/Zlib"),
-        ("ISC", "license/ISC"),
-        ("MIT", "license/missing-notice-text"),
-        ("AGPL-3.0-only", "license/AGPL-3.0-only"),
+    for (license, rules) in [
+        ("Zlib", &["license/Zlib"][..]),
+        ("ISC", &["license/ISC"]),
+        ("MIT", &["license/MIT", "license/missing-notice-text"]),
+        ("AGPL-3.0-only", &["license/AGPL-3.0-only"]),
     ] {
         let (code, out, err) = run_with(
             &[
@@ -279,10 +289,7 @@ fn an_internal_license_scope_skips_the_review_and_notice_tables() {
             },
         );
         assert_eq!(code, 1i32, "{license} when distributed: {out}{err}");
-        assert!(
-            out.contains(rule),
-            "{license} must report {rule}: {out}{err}"
-        );
+        assert_eq!(sarif_rules(&out), rules, "{license}: {out}{err}");
     }
 }
 
@@ -307,7 +314,7 @@ fn a_repo_wide_internal_policy_covers_sub_scopes_and_affected_labels() {
             );
             assert_eq!(code_seen, code, "{license} under {scope}: {out}{err}");
             assert!(
-                !out.contains("license/missing-notice-text"),
+                !sarif_rules(&out).contains(&"license/missing-notice-text".to_owned()),
                 "{license} under {scope}: {out}{err}"
             );
         }
@@ -368,7 +375,11 @@ fn license_exceptions_only_approve_matching_current_findings() {
         assert_eq!(code, expected, "{license}: {out}{err}");
     }
     let (code, out, err) = run_with(
-        &["license", "//cc/private/tools/context:demo"],
+        &[
+            "license",
+            "//cc/private/tools/context:demo",
+            "--output=json",
+        ],
         &AuditRunner::clean(),
         &|harness| {
             harness.write_source(
@@ -381,12 +392,17 @@ fn license_exceptions_only_approve_matching_current_findings() {
         },
     );
     assert_eq!(code, 1i32, "{out}{err}");
+    let error = event(&json_events(&out), "error").clone();
+    assert_eq!(error["code"], "audit_failed", "{out}");
+    let prefix = format!(
+        "audit license: failed to assess cargo: could not parse cc/private/tools/context/{}: ",
+        dx_ecosystems::Ecosystem::Cargo.lockfiles()[0]
+    );
     assert!(
-        err.contains(&format!(
-            "could not parse cc/private/tools/context/{}",
-            dx_ecosystems::Ecosystem::Cargo.lockfiles()[0]
-        )),
-        "{err}"
+        error["message"]
+            .as_str()
+            .is_some_and(|message| message.starts_with(&prefix)),
+        "{out}"
     );
 }
 
@@ -422,7 +438,30 @@ fn license_accept_writes_an_exception_that_covers_the_finding() {
     assert_eq!(code, 0i32, "{out}{err}");
     let written = fs::read_to_string(harness.workspace.join("license.toml")).expect("file");
     assert!(written.starts_with(policy), "{written}");
-    assert!(written.contains("versions = \"=1.0.0\""), "{written}");
+    let exceptions: Vec<(String, String, String, String)> =
+        license_policy::load_licenses(Some(&written))
+            .expect("the written license.toml loads")
+            .exceptions
+            .into_iter()
+            .map(|exception| {
+                (
+                    exception.package,
+                    exception.set,
+                    exception.license,
+                    exception.versions,
+                )
+            })
+            .collect();
+    assert_eq!(
+        exceptions,
+        [(
+            "demo".to_owned(),
+            "cargo".to_owned(),
+            "GPL-3.0-only".to_owned(),
+            "=1.0.0".to_owned()
+        )],
+        "{written}"
+    );
     assert_eq!(run(&[]).0, 0i32);
     assert_eq!(run(&accept).0, 0i32);
     let again = fs::read_to_string(harness.workspace.join("license.toml")).expect("file");

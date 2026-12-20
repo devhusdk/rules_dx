@@ -301,25 +301,36 @@ def _checks():
         {"name": "sub", "version": "1.0", "archives": [archive], "deps": [], "extra": {"cabal_components": ["lib", "lib:inner"]}},
     ]}
     package = lock["packages"][1]
-    build = package_build("lib", "1.0", components(package), package_deps("hub", lock, package), tool_labels("hub", package), {"": {"deps": [], "empty": False}})
+    build = build_targets(package_build("lib", "1.0", components(package), package_deps("hub", lock, package), tool_labels("hub", package), {"": {"deps": [], "empty": False}}))["lib"].kwargs
     libraries = cabal_libraries(_SUBLIBRARY_CABAL)
-    happy = package_build("happy-lib", "2.1.7", ["lib", "exe:happy"], ["@hub_base//:base"], [], libraries)
+    happy = build_targets(package_build("happy-lib", "2.1.7", ["lib", "exe:happy"], ["@hub_base//:base"], [], libraries))
     checks += [
         expect_equal("cabal libraries name every library stanza with its sibling deps", {name: library["deps"] for name, library in libraries.items()}, {"grammar": [], "frontend": ["grammar"], "tabular": ["grammar"], "": ["frontend", "tabular"]}),
         expect_equal("libraries without modules are empty", sorted([name for name, library in libraries.items() if library["empty"]]), ["", "tabular"]),
-        expect_contains("an empty library builds with empty cabal args", happy, 'haddock = False,\n    cabal_args = ":empty_library",'),
+        expect_equal("the package declares one target per library and executable", {name: target.kind for name, target in happy.items()}, {
+            "empty_library": "haskell_cabal_args",
+            "happy-lib": "haskell_cabal_library",
+            "happy-lib-exe-happy": "haskell_cabal_binary",
+            "happy-lib-lib-frontend": "haskell_cabal_library",
+            "happy-lib-lib-grammar": "haskell_cabal_library",
+            "happy-lib-lib-tabular": "haskell_cabal_library",
+        }),
+        expect_equal("the empty cabal args are empty", happy["empty_library"].kwargs["is_empty"], True),
+        expect_equal("only empty libraries build with the empty cabal args", sorted([name for name, target in happy.items() if target.kwargs.get("cabal_args") == ":empty_library"]), ["happy-lib", "happy-lib-lib-tabular"]),
         expect_equal("a library with only c sources is not empty", cabal_libraries("name: a\nlibrary\n  include-dirs: cbits\n  c-sources:\n    cbits/a.c\n"), {"": {"deps": [], "empty": False}}),
         expect_equal("a cabal file without sublibraries has only the main library", cabal_libraries("name: a\nlibrary\n  build-depends: base\n  exposed-modules: A\n"), {"": {"deps": [], "empty": False}}),
-        expect_contains("a sublibrary builds as its own component", happy, 'name = "happy-lib-lib-frontend",\n    package_name = "happy-lib",\n    version = "2.1.7",\n    haddock = False,\n    sublibrary_name = "frontend",'),
-        expect_contains("a sublibrary depends on its siblings", happy, 'deps = ["@hub_base//:base", ":happy-lib-lib-grammar"],'),
-        expect_contains("the main library depends on its sublibraries", happy, 'deps = ["@hub_base//:base", ":happy-lib-lib-frontend", ":happy-lib-lib-tabular"],'),
-        expect_contains("executables see every library of the package", happy, 'deps = ["@hub_base//:base", ":happy-lib", ":happy-lib-lib-frontend", ":happy-lib-lib-grammar", ":happy-lib-lib-tabular"],'),
-        expect_false("sublibraries are no aliases", "alias(" in happy),
-        expect_contains("package build renders tools", build, 'tools = ["@hub_alex//:alex-exe-alex"]'),
-        expect_contains("package build resolves the mingw C toolchain on windows only", build, "ghc_mingw = ghc_mingw_on_windows(),"),
-        expect_contains("a lock package dep points at its repository", build, '"@hub_alex//:alex"'),
-        expect_contains("a dep outside the lock is a GHC boot package", build, '"@dx_haskell_toolchains//lib:base"'),
-        expect_contains("a sublibrary dep points at its alias", build, '"@hub_sub//:sub-lib-inner"'),
+        expect_equal(
+            "a sublibrary builds as its own component of the package",
+            {key: happy["happy-lib-lib-frontend"].kwargs[key] for key in ["package_name", "version", "haddock", "sublibrary_name"]},
+            {"package_name": "happy-lib", "version": "2.1.7", "haddock": False, "sublibrary_name": "frontend"},
+        ),
+        expect_equal("a sublibrary depends on its siblings", happy["happy-lib-lib-frontend"].kwargs["deps"], ["@hub_base//:base", ":happy-lib-lib-grammar"]),
+        expect_equal("the main library depends on its sublibraries", happy["happy-lib"].kwargs["deps"], ["@hub_base//:base", ":happy-lib-lib-frontend", ":happy-lib-lib-tabular"]),
+        expect_equal("executables see every library of the package", happy["happy-lib-exe-happy"].kwargs["deps"], ["@hub_base//:base", ":happy-lib", ":happy-lib-lib-frontend", ":happy-lib-lib-grammar", ":happy-lib-lib-tabular"]),
+        expect_equal("package build renders tools", build["tools"], ["@hub_alex//:alex-exe-alex"]),
+        expect_equal("package build resolves the mingw C toolchain on windows only", build["ghc_mingw"], struct(args = [], kind = "ghc_mingw_on_windows", kwargs = {})),
+        expect_equal("package build keeps the haskell platform guard", build["target_compatible_with"], struct(args = [], kind = "haskell_compatible_with", kwargs = {})),
+        expect_equal("lock deps point at their repositories and other deps at GHC boot packages", build["deps"], ["@dx_haskell_toolchains//lib:base", "@hub_alex//:alex", "@hub_sub//:sub-lib-inner"]),
         expect_equal("an os library dep is selected on the cells that ship it", render_deps(["@dx_haskell_toolchains//lib:base", "@dx_haskell_toolchains//lib:unix"]), '["@dx_haskell_toolchains//lib:base"] + select({"@dx_haskell_toolchains//lib:linux_arm64_platform": ["@dx_haskell_toolchains//lib:unix"], "@dx_haskell_toolchains//lib:linux_x86_64_platform": ["@dx_haskell_toolchains//lib:unix"], "@dx_haskell_toolchains//lib:macos_arm64_platform": ["@dx_haskell_toolchains//lib:unix"], "//conditions:default": []})'),
         expect_equal("a Win32 dep is selected on windows only", render_deps(["@dx_haskell_toolchains//lib:Win32"]), '[] + select({"@dx_haskell_toolchains//lib:windows_x86_64_platform": ["@dx_haskell_toolchains//lib:Win32"], "//conditions:default": []})'),
         expect_false("lock deps alone do not name boot packages", "@dx_haskell_toolchains//lib:base" in package_deps("hub", lock, lock["packages"][1] | {"extra": {"cabal_components": ["lib"]}})),

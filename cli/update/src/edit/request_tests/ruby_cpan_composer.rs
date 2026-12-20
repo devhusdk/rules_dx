@@ -33,11 +33,7 @@ fn ruby_widen_rewrites_only_the_gem_line_version() {
     let edited_2 = ruby_request("rails", "7.2.1.1")
         .plan_edit(source)
         .expect("rails");
-    assert!(
-        edited_2.contains("gem \"rails\", \"~> 7.2.1.1\", require: false\n"),
-        "{edited_2}"
-    );
-    assert!(edited_2.contains("gem 'rake', '1.0'\n"), "{edited_2}");
+    assert_eq!(edited_2, source.replace("\"~> 7.0\"", "\"~> 7.2.1.1\""));
 }
 
 #[test]

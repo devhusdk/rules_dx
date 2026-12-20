@@ -128,7 +128,13 @@ fn julia_edit_rewrites_the_compat_entry_keeping_its_operator_and_comment() {
 #[test]
 fn julia_edit_adds_a_missing_compat_entry_and_table() {
     let added = julia_edit("JSON", "0.21.4").expect("add");
-    assert!(added.contains("JSON = \"0.21.4\"\n"), "{added}");
+    assert_eq!(
+        added,
+        JULIA_PROJECT.replace(
+            "julia = \"1.10\"\n",
+            "julia = \"1.10\"\nJSON = \"0.21.4\"\n"
+        )
+    );
     let no_compat = "[deps]\nJSON = \"682c06a0\"\n";
     let request = configured(
         ConfiguredKind::Julia,

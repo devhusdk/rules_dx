@@ -267,7 +267,9 @@ fn with_licenses(root: &Path, mut marks: BTreeSet<String>) -> BTreeSet<String> {
 }
 
 fn license_marks(module: &str) -> impl Iterator<Item = String> {
-    licenses::accepted_license_ids(module)
+    dx_module_bazel::ModuleFile::parse(module)
+        .map(|file| licenses::accepted_license_ids(&file))
+        .unwrap_or_default()
         .into_iter()
         .map(|id| dx_families::license_mark(&id))
 }

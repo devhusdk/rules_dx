@@ -2,6 +2,7 @@ use alloc::collections::BTreeSet;
 use std::env::consts::OS;
 use std::sync::LazyLock;
 
+use dx_module_bazel::ModuleFile;
 use dx_process_core::host::host_arch;
 use serde_json::Value;
 
@@ -12,6 +13,10 @@ use crate::status::platform_key;
 pub const LICENSE_EXTENSION_LINE: &str =
     "dx_licenses = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx_licenses\")";
 
+const LICENSE_EXTENSION_BZL: &str = "@rules_dx//core:extensions.bzl";
+
+const LICENSE_EXTENSION: &str = "dx_licenses";
+
 const LICENSE_TERMS: &str = include_str!("../../../core/licenses/pins.json");
 
 static TERMS: LazyLock<Value> =
@@ -21,26 +26,6 @@ static TERMS: LazyLock<Value> =
 pub struct NeededLicense {
     pub id: String,
     pub language: String,
-}
-
-#[derive(Clone, Copy, Default)]
-struct Strings {
-    escaped: bool,
-    open: Option<char>,
-}
-
-impl Strings {
-    const fn code(&mut self, ch: char) -> bool {
-        match self.open {
-            Some(_) if self.escaped => self.escaped = false,
-            Some(_) if ch == '\\' => self.escaped = true,
-            Some(quote) if ch == quote => self.open = None,
-            Some(_) => {}
-            None if ch == '"' || ch == '\'' => self.open = Some(ch),
-            None => return true,
-        }
-        false
-    }
 }
 
 #[must_use]
@@ -90,134 +75,55 @@ pub fn needed_licenses(tree: &SourceTree, platform: &str) -> BTreeSet<NeededLice
         .collect()
 }
 
-fn strip_comment(line: &str) -> &str {
-    let mut strings = Strings::default();
-    for (index, ch) in line.char_indices() {
-        if strings.code(ch) && ch == '#' {
-            return line.get(..index).unwrap_or(line);
-        }
-    }
-    line
+fn license_bindings(module: &ModuleFile) -> Vec<(&str, usize)> {
+    module.hub_bindings(LICENSE_EXTENSION_BZL, LICENSE_EXTENSION)
 }
 
-fn call_body(text: &str) -> &str {
-    let mut depth = 1usize;
-    for (index, ch) in text.char_indices() {
-        match ch {
-            '(' => depth = depth.saturating_add(1),
-            ')' => {
-                depth = depth.saturating_sub(1);
-                if depth == 0 {
-                    return text.get(..index).unwrap_or_default();
-                }
-            }
-            _ => {}
-        }
-    }
-    text
-}
-
-fn quoted(text: &str) -> Vec<String> {
-    let mut found = Vec::new();
-    let mut strings = Strings::default();
-    let mut current: Option<String> = None;
-    for ch in text.chars() {
-        let was_open = strings.open.is_some();
-        let escaping = strings.escaped;
-        let _is_code = strings.code(ch);
-        match (was_open, strings.open.is_some()) {
-            (false, true) => current = Some(String::new()),
-            (true, false) => found.extend(current.take()),
-            (true, true) if escaping || ch != '\\' => {
-                if let Some(value) = current.as_mut() {
-                    value.push(ch);
-                }
-            }
-            _ => {}
-        }
-    }
-    found
-}
-
-fn extension_names(text: &str) -> Vec<String> {
-    let mut names = Vec::new();
-    let mut rest = text;
-    while let Some((before, after)) = rest.split_once("use_extension(") {
-        let body = call_body(after);
-        let start = before.rfind('\n').map_or(0, |line| line.saturating_add(1));
-        if let Some((name, _)) = before.get(start..).unwrap_or_default().split_once('=')
-            && quoted(body).iter().any(|word| word == "dx_licenses")
-        {
-            names.push(name.trim().to_owned());
-        }
-        rest = after;
-    }
-    names
-}
-
+#[must_use]
 #[inline]
-pub fn accepted_license_ids(module: &str) -> BTreeSet<String> {
-    let text: String = module
-        .lines()
-        .map(strip_comment)
-        .collect::<Vec<_>>()
-        .join("\n");
-    let mut ids = BTreeSet::new();
-    for name in extension_names(&text) {
-        let call = format!("{name}.accept(");
-        let mut rest = text.as_str();
-        while let Some((before, after)) = rest.split_once(call.as_str()) {
-            let boundary = before
-                .chars()
-                .next_back()
-                .is_none_or(|ch| !(ch.is_alphanumeric() || ch == '_' || ch == '.'));
-            if boundary {
-                ids.extend(
-                    quoted(call_body(after))
-                        .into_iter()
-                        .filter(|word| !dx_digest::is_sha256_hex_any_case(word)),
-                );
-            }
-            rest = after;
-        }
-    }
-    ids
+pub fn accepted_license_ids(module: &ModuleFile) -> BTreeSet<String> {
+    let accepts: Vec<String> = license_bindings(module)
+        .into_iter()
+        .map(|(binding, _)| format!("{binding}.accept"))
+        .collect();
+    module
+        .calls()
+        .iter()
+        .filter(|call| accepts.contains(&call.name))
+        .flat_map(|call| call.str_list("ids"))
+        .map(str::to_owned)
+        .collect()
 }
 
+#[must_use]
 #[inline]
-pub fn render_license_accept(module: &str, ids: &BTreeSet<String>) -> String {
+pub fn render_license_accept(module: &ModuleFile, ids: &BTreeSet<String>) -> String {
     if ids.is_empty() {
         return String::new();
     }
-    let text: String = module
-        .lines()
-        .map(strip_comment)
-        .collect::<Vec<_>>()
-        .join("\n");
-    let mut lines = String::new();
-    let name = extension_names(&text)
+    let bound = license_bindings(module)
         .into_iter()
-        .next()
-        .unwrap_or_else(|| {
-            lines.push_str(LICENSE_EXTENSION_LINE);
-            lines.push('\n');
-            "dx_licenses".to_owned()
-        });
+        .min_by_key(|&(_, line)| line)
+        .map(|(binding, _)| binding);
     let list: Vec<String> = ids.iter().map(|id| format!("\"{id}\"")).collect();
     let pins: Vec<String> = ids
         .iter()
         .filter_map(|id| terms_sha256(id).map(|hash| format!("\"{id}\": \"{hash}\"")))
         .collect();
-    if pins.is_empty() {
-        lines = format!("{lines}{name}.accept(ids = [{}])\n", list.join(", "));
+    let name = bound.unwrap_or(LICENSE_EXTENSION);
+    let accept = if pins.is_empty() {
+        format!("{name}.accept(ids = [{}])\n", list.join(", "))
     } else {
-        lines = format!(
-            "{lines}{name}.accept(ids = [{}], terms_sha256 = {{{}}})\n",
+        format!(
+            "{name}.accept(ids = [{}], terms_sha256 = {{{}}})\n",
             list.join(", "),
             pins.join(", ")
-        );
+        )
+    };
+    match bound {
+        Some(_) => accept,
+        None => format!("{LICENSE_EXTENSION_LINE}\n{accept}"),
     }
-    lines
 }
 
 #[cfg(test)]
@@ -230,11 +136,15 @@ mod tests {
         ids.iter().map(|id| (*id).to_owned()).collect()
     }
 
+    fn parsed(module: &str) -> ModuleFile {
+        ModuleFile::parse(module).expect("MODULE.bazel parses")
+    }
+
     #[test]
     fn accepted_ids_read_every_tag_of_the_bound_name() {
         let module = "dx_licenses_dev = use_extension(\n    \"//core:extensions.bzl\",\n    \"dx_licenses\",\n    dev_dependency = True,\n)\ndx_licenses_dev.accept(ids = [\n    \"cuda-eula\",  # gpu\n])\ndx_licenses_dev.accept(ids = [\"android-sdk-license\"])\n# dx_licenses_dev.accept(ids = [\"windows-sdk-buildtools\"])\nother.accept(ids = [\"apple-xcode-license\"])\n";
         assert_eq!(
-            accepted_license_ids(module),
+            accepted_license_ids(&parsed(module)),
             set(&["android-sdk-license", "cuda-eula"])
         );
     }
@@ -242,20 +152,17 @@ mod tests {
     #[test]
     fn single_quoted_strings_bind_and_accept() {
         let module = "lic = use_extension('@rules_dx//core:extensions.bzl', 'dx_licenses')\nlic.accept(ids = ['cuda-eula'])  # it's \"gpu\"\n# lic.accept(ids = ['android-sdk-license'])\n";
-        assert_eq!(accepted_license_ids(module), set(&["cuda-eula"]));
+        assert_eq!(accepted_license_ids(&parsed(module)), set(&["cuda-eula"]));
         assert_eq!(
-            render_license_accept(module, &set(&["a"])),
+            render_license_accept(&parsed(module), &set(&["a"])),
             "lic.accept(ids = [\"a\"])\n"
         );
     }
 
     #[test]
-    fn quoted_reads_escapes_and_the_other_quote() {
-        assert_eq!(
-            quoted(r#"'a"b', "c'd", 'e\'f', "g\\""#),
-            ["a\"b", "c'd", "e'f", "g\\"]
-        );
-        assert_eq!(strip_comment("x = 'a#b' # c"), "x = 'a#b' ");
+    fn accepted_ids_ignore_a_dx_licenses_extension_of_another_module() {
+        let module = "lic = use_extension(\"@other//core:extensions.bzl\", \"dx_licenses\")\nlic.accept(ids = [\"cuda-eula\"])\n";
+        assert_eq!(accepted_license_ids(&parsed(module)), set(&[]));
     }
 
     #[test]
@@ -282,13 +189,13 @@ mod tests {
         let module = format!(
             "{LICENSE_EXTENSION_LINE}\ndx_licenses.accept(ids = [\"cuda-eula\"], terms_sha256 = {{\"cuda-eula\": \"{hash}\"}})\n"
         );
-        assert_eq!(accepted_license_ids(&module), set(&["cuda-eula"]));
+        assert_eq!(accepted_license_ids(&parsed(&module)), set(&["cuda-eula"]));
     }
 
     #[test]
     fn render_adds_the_extension_only_when_unbound() {
         assert_eq!(
-            render_license_accept("module(name = \"m\")\n", &set(&["cuda-eula"])),
+            render_license_accept(&parsed("module(name = \"m\")\n"), &set(&["cuda-eula"])),
             format!(
                 "{LICENSE_EXTENSION_LINE}\ndx_licenses.accept(ids = [\"cuda-eula\"], terms_sha256 = {{\"cuda-eula\": \"{}\"}})\n",
                 terms_sha256("cuda-eula").expect("cuda-eula terms")
@@ -296,12 +203,14 @@ mod tests {
         );
         assert_eq!(
             render_license_accept(
-                "lic = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx_licenses\")\n",
+                &parsed(
+                    "lic = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx_licenses\")\n"
+                ),
                 &set(&["a", "b"])
             ),
             "lic.accept(ids = [\"a\", \"b\"])\n"
         );
-        assert_eq!(render_license_accept("", &BTreeSet::new()), "");
+        assert_eq!(render_license_accept(&parsed(""), &BTreeSet::new()), "");
     }
 
     #[test]

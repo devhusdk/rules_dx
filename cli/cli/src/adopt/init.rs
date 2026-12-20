@@ -20,6 +20,7 @@ use alloc::collections::BTreeSet;
 use dx_adopt::AdoptError;
 use dx_adopt::Applied;
 use dx_error::DxError;
+use dx_module_bazel::ModuleFile;
 use dx_plan::args::Ci;
 use std::fs;
 use std::path::Path;
@@ -129,7 +130,8 @@ fn license_ids(
     platform: Option<&str>,
 ) -> Result<BTreeSet<String>, String> {
     let module = fs::read_to_string(root.join("MODULE.bazel")).unwrap_or_default();
-    let accepted = dx_adopt::accepted_license_ids(&module);
+    let parsed = ModuleFile::parse(&module).map_err(|error| format!("MODULE.bazel: {error}"))?;
+    let accepted = dx_adopt::accepted_license_ids(&parsed);
     let given_ids: BTreeSet<String> = given.iter().cloned().collect();
     let missing: Vec<String> = platform
         .map(|platform| dx_adopt::needed_licenses(&dx_adopt::SourceTree::changing(root), platform))
@@ -158,7 +160,11 @@ fn write_license_accept(root: &Path, ids: &BTreeSet<String>) -> Result<bool, Ado
     if !new.is_empty() && !new.ends_with('\n') {
         new.push('\n');
     }
-    new.push_str(&dx_adopt::render_license_accept(&old, ids));
+    let parsed = ModuleFile::parse(&old).map_err(|error| AdoptError::ModulePin {
+        detail: error.to_string(),
+        path: "MODULE.bazel".to_owned(),
+    })?;
+    new.push_str(&dx_adopt::render_license_accept(&parsed, ids));
     dx_adopt::write_edit_or_create(
         root,
         &dx_adopt::ModuleEdit {

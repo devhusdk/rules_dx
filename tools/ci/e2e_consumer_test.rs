@@ -14,7 +14,7 @@ mod tests {
 
     const NOT_VISIBLE: &str = "is not visible for loading";
 
-    const ROOT_ONLY_WARNING: &str = "module 'mid' sets python.toolchain(...), which is ignored";
+    const ROOT_ONLY_WARNING: &str = "python: module 'mid' sets python.toolchain(...)";
 
     const SPAWN_STRATEGY: &str = if cfg!(windows) {
         "--spawn_strategy=local,hardlink-sandbox"
@@ -305,10 +305,14 @@ genrule(
         );
         let output = queried.combined();
         assert!(queried.status.success(), "the query must pass:\n{output}");
-        assert_eq!(
-            output.matches(ROOT_ONLY_WARNING).count(),
-            1,
-            "`{ROOT_ONLY_WARNING}` must appear once:\n{output}"
+        let from_mid: Vec<&str> = output
+            .lines()
+            .filter_map(|line| line.split_once("WARNING: ").map(|(_, warning)| warning))
+            .filter(|warning| warning.starts_with(ROOT_ONLY_WARNING))
+            .collect();
+        assert!(
+            matches!(from_mid.as_slice(), [_]),
+            "`{ROOT_ONLY_WARNING}` must be warned once:\n{output}"
         );
         consumer.assert_reads_only_analysis_inputs("root_only_tag");
     }

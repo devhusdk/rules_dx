@@ -13,7 +13,11 @@ fn writer_rejects_prose() {
     let event = command_started("lint", "default").expect("started");
     write_event(&mut buf, &event).expect("write");
     assert!(buf.ends_with(b"\n"));
-    assert_eq!(String::from_utf8_lossy(&buf).matches('\n').count(), 1);
+    let lines: Vec<Value> = String::from_utf8_lossy(&buf)
+        .lines()
+        .map(|line| serde_json::from_str(line).expect("each line is one JSON event"))
+        .collect();
+    assert_eq!(lines, [event]);
     let prose = Value::String("Running lint".to_owned());
     assert_eq!(
         write_event(&mut Vec::new(), &prose).expect_err("prose rejected"),

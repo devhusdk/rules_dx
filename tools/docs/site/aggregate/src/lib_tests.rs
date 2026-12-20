@@ -1,4 +1,5 @@
 use super::{AggregateError, FlagError, Options, api_path, code, parse, relative, render, title};
+use alloc::collections::BTreeSet;
 use documentation_ir::proto::{DocIr, Relations, SourceRef, Symbol, SymbolKind};
 
 fn args(list: &[&str]) -> Vec<String> {
@@ -582,11 +583,24 @@ fn vue_components_group_their_members_by_kind() {
             && prop.contains("Member of: [`Button.vue`](Button.md)"),
         "{prop}"
     );
-    let records: serde_json::Value = serde_json::from_str(&rendered.records).expect("records");
-    assert_eq!(
-        records.as_array().expect("records").len(),
-        rendered.summary.matches("    - [").count()
-    );
+    let records: Vec<serde_json::Value> = serde_json::from_str(&rendered.records).expect("records");
+    let searched: BTreeSet<String> = records
+        .iter()
+        .filter_map(|record| record["url"].as_str()?.strip_suffix(".html"))
+        .map(|stem| format!("{stem}.md"))
+        .collect();
+    let listed: BTreeSet<String> = rendered
+        .summary
+        .lines()
+        .filter_map(|line| {
+            line.strip_prefix("    - [")?
+                .rsplit_once("](")?
+                .1
+                .strip_suffix(')')
+        })
+        .map(str::to_owned)
+        .collect();
+    assert_eq!(searched, listed, "{}", rendered.summary);
 }
 
 #[test]

@@ -33,6 +33,14 @@ fn fake_firefox(dir: &Path, stderr: &[&str], code: u8) -> PathBuf {
     dx_testing::sidecar_tool(dir, "", &lines, i32::from(code))
 }
 
+fn named_libraries(report: &str) -> Vec<&str> {
+    report
+        .lines()
+        .filter_map(|line| line.strip_prefix("browser: missing shared library "))
+        .filter_map(|rest| rest.split_once(' ').map(|(name, _)| name))
+        .collect()
+}
+
 #[test]
 fn a_frame_reports_completion_once_the_declared_length_arrives() {
     let mut frame = Frame::default();
@@ -159,14 +167,17 @@ fn a_browser_that_exits_at_launch_fails_with_its_log() {
     let Err(error) = Browser::start(&firefox, &profile) else {
         panic!("a browser that exits must not start");
     };
-    assert!(matches!(error, BrowserError::Exited { .. }), "{error:?}");
     let message = error.to_string();
     assert!(message.contains("exited"), "{message}");
-    assert!(
-        message.contains("browser: missing shared library libfake.so.2 "),
-        "{message}"
+    let BrowserError::Exited { report, .. } = error else {
+        panic!("a browser that exits fails as exited: {message}");
+    };
+    assert_eq!(named_libraries(&report), ["libfake.so.2"], "{report}");
+    assert_eq!(
+        report.lines().last(),
+        Some("libfake.so.2: cannot open shared object file"),
+        "the report ends with the browser log: {report}"
     );
-    assert_eq!(message.matches("libfake.so.2").count(), 2, "{message}");
     assert!(profile.join("attempt-0").is_dir());
     assert!(!profile.join("attempt-1").exists(), "{message}");
 }
@@ -188,19 +199,13 @@ fn a_browser_missing_system_libraries_names_each_one_once() {
     let Err(error) = Browser::start(&firefox, &profile) else {
         panic!("a browser that exits must not start");
     };
-    let message = error.to_string();
-    assert!(
-        message.contains("browser: missing shared library libasound.so.2 "),
-        "{message}"
-    );
-    assert!(
-        message.contains("browser: missing shared library libgtk-3.so.0 "),
-        "{message}"
-    );
+    let BrowserError::Exited { report, .. } = error else {
+        panic!("a browser that exits fails as exited: {error}");
+    };
     assert_eq!(
-        message.matches("browser: missing shared library").count(),
-        2,
-        "{message}"
+        named_libraries(&report),
+        ["libasound.so.2", "libgtk-3.so.0"],
+        "{report}"
     );
 }
 

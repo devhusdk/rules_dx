@@ -1,6 +1,7 @@
 #[cfg(test)]
 mod tests {
     use core::fmt::Write as _;
+    use dx_bootstrap::usage;
     use dx_testing::CommandExt as _;
     use dx_testing::env_file;
     use dx_testing::{read, write};
@@ -42,6 +43,12 @@ mod tests {
                 self.stderr
             );
         }
+    }
+
+    fn usage_lines(text: &str) -> Vec<&str> {
+        text.lines()
+            .filter(|line| line.starts_with("usage:"))
+            .collect()
     }
 
     struct Bundle {
@@ -268,12 +275,7 @@ mod tests {
         let result = bootstrap_offline(&["--nope".to_owned()], bundle.path());
         result.expect_refusal("unknown argument '--nope'");
         assert_eq!(result.stdout, "", "a refusal prints nothing on stdout");
-        assert_eq!(
-            result.stderr.matches("usage:").count(),
-            1,
-            "{}",
-            result.stderr
-        );
+        assert_eq!(usage_lines(&result.stderr), [usage()], "{}", result.stderr);
     }
 
     #[test]
@@ -281,12 +283,7 @@ mod tests {
         let bundle = bundle("bundle");
         let result = bootstrap_offline(&["--help".to_owned()], bundle.path());
         result.expect_ok();
-        assert_eq!(
-            result.stdout.matches("usage:").count(),
-            1,
-            "{}",
-            result.stdout
-        );
+        assert_eq!(usage_lines(&result.stdout), [usage()], "{}", result.stdout);
         assert_eq!(result.stderr, "");
     }
 

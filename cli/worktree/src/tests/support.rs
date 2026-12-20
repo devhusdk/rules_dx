@@ -558,16 +558,11 @@ impl Fixture {
         let template = template();
         dx_testing::copy_tree(&template.join("origin.git"), &origin);
         dx_testing::copy_tree(&template.join("repo"), &main);
-        let config = main.join(".git").join("config");
-        let text = fs::read_to_string(&config).expect("template config");
-        let template_url = config_value(&template.join("origin.git"));
-        assert_eq!(
-            text.matches(&template_url).count(),
-            1,
-            "the template config names its origin once: {text}"
-        );
-        fs::write(&config, text.replace(&template_url, &config_value(&origin)))
-            .expect("point the copy at its own origin");
+        drop(dx_test_git::git_ok(
+            &main,
+            &main,
+            &["remote", "set-url", "origin", &origin.to_string_lossy()],
+        ));
         Self {
             _scratch: scratch,
             main,
@@ -752,12 +747,6 @@ pub(crate) fn build_template(root: &Path) {
         &main,
         &["remote", "set-head", "origin", "main"],
     ));
-}
-
-pub(crate) fn config_value(path: &Path) -> String {
-    path.to_string_lossy()
-        .replace('\\', "\\\\")
-        .replace('"', "\\\"")
 }
 
 pub(crate) fn who(session: &str, pid: u32) -> Who {

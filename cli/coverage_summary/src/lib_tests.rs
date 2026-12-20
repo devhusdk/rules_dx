@@ -206,5 +206,6 @@ fn the_marker_cannot_close_its_comment_early() {
         first.starts_with("<!-- ") && first.ends_with(" -->"),
         "{body}"
     );
-    assert_eq!(first.matches("-->").count(), 1, "{body}");
+    let closes_at = first.find("-->").map(|at| at + "-->".len());
+    assert_eq!(closes_at, Some(first.len()), "{body}");
 }

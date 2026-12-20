@@ -21,14 +21,14 @@ pub enum ReportError {
     #[error("byte offset {offset} is not a character boundary in {path:?}")]
     BadOffset { path: String, offset: u64 },
     #[error(
-        "conflicting reports {first:?} and {second:?} resolve to the same file {destination:?}: use distinct destinations"
+        "conflicting reports {first} and {second} resolve to the same file {destination}: use distinct destinations"
     )]
     ConflictingReports {
         first: String,
         second: String,
         destination: String,
     },
-    #[error("duplicate report {format:?} for destination {destination:?}")]
+    #[error("duplicate report {format} for destination {destination}")]
     DuplicateReport { format: String, destination: String },
     #[error("{0}")]
     Fingerprint(#[from] dx_fingerprint::FingerprintError),

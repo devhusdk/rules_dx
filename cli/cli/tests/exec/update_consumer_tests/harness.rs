@@ -1,6 +1,7 @@
 use crate::test_support::Harness;
 use crate::test_support::PYPROJECT;
 use crate::test_support::UV_LOCK;
+use crate::test_support::json_events;
 use crate::update_live::ScriptRunner;
 use crate::update_live::fake_pinned;
 use std::fs;
@@ -71,4 +72,38 @@ pub(super) fn stage(runner: &ScriptRunner, files: &[(&str, &str)]) {
 
 pub(super) fn strings_of(words: &[&str]) -> Vec<String> {
     words.iter().map(|word| (*word).to_owned()).collect()
+}
+
+pub(super) type Outcomes = Vec<(String, String)>;
+
+pub(super) fn set_outcomes(out: &str) -> Outcomes {
+    json_events(out)
+        .iter()
+        .filter_map(|event| {
+            let code = event["code"].as_str()?;
+            let subject = event["correlation"].as_str().map_or_else(
+                || {
+                    event["scope"]
+                        .as_array()
+                        .map(|scope| {
+                            scope
+                                .iter()
+                                .filter_map(serde_json::Value::as_str)
+                                .collect::<Vec<_>>()
+                                .join(",")
+                        })
+                        .unwrap_or_default()
+                },
+                |correlation| correlation.trim_start_matches("update:").to_owned(),
+            );
+            Some((code.to_owned(), subject))
+        })
+        .collect()
+}
+
+pub(super) fn outcomes(pairs: &[(&str, &str)]) -> Outcomes {
+    pairs
+        .iter()
+        .map(|&(code, subject)| (code.to_owned(), subject.to_owned()))
+        .collect()
 }

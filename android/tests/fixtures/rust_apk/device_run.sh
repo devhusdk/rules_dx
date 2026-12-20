@@ -110,19 +110,22 @@ not_installed() {
     echo "device_run: $1 is not installed"
 }
 
+signing_files() {
+    {
+        find "${root}" -xdev -type f \( -name '*.idsig' -o -name '*.apk' -o -name '*.aab' \) \
+            ! -path "${evidence}/*" -exec sha256sum {} +
+        find -H "${out_base}/execroot" -type f -name '*.idsig' -exec sha256sum {} +
+    } | LC_ALL=C sort
+}
+
 no_release_signing() {
-    stamp="$1"
-    out_base="$("${BAZEL}" info output_base)"
-    : > "${evidence}/no-effect-files.txt"
-    find "${root}" -xdev -newer "${stamp}" -type f \( -name '*.idsig' -o -name '*.apk' -o -name '*.aab' \) \
-        ! -path "${evidence}/*" >> "${evidence}/no-effect-files.txt"
-    find -H "${out_base}/execroot" -newer "${stamp}" -type f -name '*.idsig' >> "${evidence}/no-effect-files.txt"
+    LC_ALL=C comm -13 "$1" "$2" > "${evidence}/no-effect-files.txt"
     if [ -s "${evidence}/no-effect-files.txt" ]; then
         echo "device_run: release signing left files behind:" >&2
         cat "${evidence}/no-effect-files.txt" >&2
         return 1
     fi
-    echo "device_run: no signed APK, AAB or .idsig appeared"
+    echo "device_run: no signed APK, AAB or .idsig appeared or changed"
 }
 
 dx_succeeds() {
@@ -140,14 +143,14 @@ dx_succeeds() {
 
 no_effect() {
     unset DX_SIGN_APK DX_SIGN_AAB DX_SIGN_KEYSTORE DX_SIGN_STORE_PASS_FILE DX_SIGN_KEY_PASS_FILE DX_SIGN_KEY_ALIAS DX_SIGN_OUT
-    stamp="${evidence}/no-effect.stamp"
+    out_base="$("${BAZEL}" info output_base)"
     : > "${evidence}/no-effect-dx.txt"
-    : > "${stamp}"
-    sleep 1
+    signing_files > "${evidence}/no-effect-before.txt"
     dx_succeeds build "${pkg}:app_apk_file" "${pkg}:custom_apk_file"
     dx_succeeds test "${pkg}:inspect_apk_test" "${pkg}:inspect_custom_apk_test"
     dx_succeeds check "${pkg}/..."
-    no_release_signing "${stamp}"
+    signing_files > "${evidence}/no-effect-after.txt"
+    no_release_signing "${evidence}/no-effect-before.txt" "${evidence}/no-effect-after.txt"
     not_installed "${app}"
     not_installed "${custom}"
 }

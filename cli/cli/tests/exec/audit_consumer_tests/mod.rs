@@ -6,7 +6,7 @@ mod python_findings;
 mod snapshot_ecosystems;
 
 use crate::audit_live_tests::{AuditRunner, seed_yanked};
-use crate::test_support::{Harness, PYPROJECT, UV_LOCK, finished_event, json_events};
+use crate::test_support::{Harness, PYPROJECT, UV_LOCK, event_codes, finished_event, json_events};
 use dx_adopt::dependency_sets::Ecosystem;
 use dx_plan::args;
 
@@ -85,6 +85,39 @@ fn package_licenses(out: &str) -> Vec<(String, String)> {
             )
         })
         .collect()
+}
+
+fn text(value: &serde_json::Value) -> String {
+    value.as_str().unwrap_or_default().to_owned()
+}
+
+fn findings(out: &str) -> Vec<(String, String)> {
+    diagnostics(out)
+        .iter()
+        .map(|diagnostic| (text(&diagnostic["rule"]), text(&diagnostic["path"])))
+        .collect()
+}
+
+fn assert_unassessed(out: &str, set: &str, family: &str, offline: bool) {
+    let events = json_events(out);
+    let code = if offline {
+        "offline_required"
+    } else {
+        "advisory_refresh_failed"
+    };
+    assert_eq!(event_codes(&events), [code], "{out}");
+    let messages: Vec<String> = events
+        .iter()
+        .filter(|event| event["event"] == "error")
+        .map(|event| text(&event["message"]))
+        .collect();
+    assert_eq!(messages.len(), 1, "{out}");
+    let detail = messages[0]
+        .strip_prefix(&format!("audit security: failed to assess {set}: {code}: "))
+        .unwrap_or_else(|| panic!("not an assessment failure of {set}: {out}"));
+    assert!(detail.contains(&format!("{family} advisories")), "{out}");
+    assert!(diagnostics(out).is_empty(), "{out}");
+    assert!(!results_complete(out), "{out}");
 }
 
 fn results_complete(out: &str) -> bool {

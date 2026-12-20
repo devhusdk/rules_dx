@@ -56,18 +56,13 @@ cc_test(
 
 codegen_shard_argv_test(
     name = "shapes_cc_shard_argv_test",
-    expected = [
-        "--producer",
-        "//flatbuffers/tests:shapes_cc",
-        "--language",
-        "cpp",
-        "--entry",
+    entries = [
         "gen/flatbuffers/tests/fixtures/api/shape_generated.h|gen||flatbuffers/tests/fixtures/api/_fbs/flatbuffers/tests/fixtures/api/shape_generated.h",
-        "--entry",
         "gen/flatbuffers/tests/fixtures/base/common_generated.h|gen||flatbuffers/tests/fixtures/base/_fbs/flatbuffers/tests/fixtures/base/common_generated.h",
-        "--output",
     ],
+    language = "cpp",
     output = "flatbuffers/tests/shapes_cc.dxcodegen.pb",
+    producer = "//flatbuffers/tests:shapes_cc",
     target_under_test = ":shapes_cc",
 )
 
@@ -78,16 +73,12 @@ flatbuffers_rust_library(
 
 codegen_shard_argv_test(
     name = "shapes_rs_shard_argv_test",
-    expected = [
-        "--producer",
-        "//flatbuffers/tests:shapes_rs_generated",
-        "--language",
-        "rust",
-        "--entry",
+    entries = [
         "gen/shape_generated.rs|gen||flatbuffers/tests/shapes_rs_generated_fbs_rs/shape_generated.rs",
-        "--output",
     ],
+    language = "rust",
     output = "flatbuffers/tests/shapes_rs_generated.dxcodegen.pb",
+    producer = "//flatbuffers/tests:shapes_rs_generated",
     target_under_test = ":shapes_rs_generated",
 )
 
@@ -111,18 +102,13 @@ java_test(
 
 codegen_shard_argv_test(
     name = "shapes_java_shard_argv_test",
-    expected = [
-        "--producer",
-        "//flatbuffers/tests:shapes_java",
-        "--language",
-        "java",
-        "--entry",
+    entries = [
         "gen/flatbuffers/tests/fixtures/api/api.srcjar|gen||flatbuffers/tests/fixtures/api/_fbs_java/api.srcjar",
-        "--entry",
         "gen/flatbuffers/tests/fixtures/base/base.srcjar|gen||flatbuffers/tests/fixtures/base/_fbs_java/base.srcjar",
-        "--output",
     ],
+    language = "java",
     output = "flatbuffers/tests/shapes_java.dxcodegen.pb",
+    producer = "//flatbuffers/tests:shapes_java",
     target_under_test = ":shapes_java",
 )
 

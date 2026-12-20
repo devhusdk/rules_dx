@@ -16,24 +16,29 @@ def _check_action(env, target):
 def _basenames(files):
     return sorted([f.basename for f in files if "/fixtures/lock_check/" in f.short_path])
 
-def _argv_tail(action):
-    return [arg for arg in action.argv if arg.startswith("--set=") or arg.startswith("--ecosystem=")]
+def _options(action):
+    pairs = [arg[2:].split("=", 1) for arg in action.argv if arg.startswith("--") and "=" in arg]
+    return {key: value for key, value in pairs}
 
 def _fresh_impl(env, target):
     action = _check_action(env, target)
     asserts.equals(env, ["nuget.lock.json", "paket.dependencies", "paket.lock"], _basenames(action.inputs.to_list()))
-    asserts.equals(env, ["--set=fresh", "--ecosystem=nuget"], _argv_tail(action))
-    asserts.true(env, [a for a in action.argv if a.startswith("--lock=") and a.endswith("/fresh/nuget.lock.json")] != [])
+    options = _options(action)
+    asserts.equals(env, "fresh", options.get("set"), "--set")
+    asserts.equals(env, "nuget", options.get("ecosystem"), "--ecosystem")
+    asserts.true(env, options.get("lock", "").endswith("/fresh/nuget.lock.json"), "--lock=%s" % options.get("lock"))
 
 def _stale_impl(env, target):
     action = _check_action(env, target)
     asserts.equals(env, ["nuget.lock.json", "paket.dependencies"], _basenames(action.inputs.to_list()))
-    asserts.equals(env, ["--set=stale", "--ecosystem=nuget"], _argv_tail(action))
+    options = _options(action)
+    asserts.equals(env, "stale", options.get("set"), "--set")
+    asserts.equals(env, "nuget", options.get("ecosystem"), "--ecosystem")
 
 def _missing_impl(env, target):
     action = _check_action(env, target)
     asserts.equals(env, ["paket.dependencies"], _basenames(action.inputs.to_list()))
-    asserts.equals(env, [], [a for a in action.argv if a.startswith("--lock=")])
+    asserts.false(env, "lock" in _options(action), "a missing lock passes no --lock")
 
 _fresh_test = target_test(_fresh_impl)
 _stale_test = target_test(_stale_impl)

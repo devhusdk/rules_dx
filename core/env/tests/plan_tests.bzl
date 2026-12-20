@@ -1,7 +1,5 @@
 """Unit tests for the normalized environment plans."""
 
-load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
-load("//core:platform_key.bzl", "strip_exe")
 load(
     "//core/env/private:plan.bzl",
     "DX_ENV_ADMITTED_INTEGRATIONS",
@@ -19,7 +17,7 @@ load(
     "env_plan_value_error",
 )
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
-load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
+load("//tools/testing:analysis_actions.bzl", "shard_argv_test")
 
 def _record_a():
     return env_plan_record(
@@ -308,20 +306,4 @@ def env_plan_analysis_tests(name):
         expected_observations = EXPECTED_ENV_PLAN_OBSERVATIONS,
     )
 
-def _shard_argv_impl(ctx):
-    env = analysistest.begin(ctx)
-    actions = actions_with_mnemonic(env, "DxEnvShard")
-    asserts.equals(env, 1, len(actions))
-    argv = actions[0].argv
-    asserts.true(env, strip_exe(argv[0]).endswith("/env_shard_writer"), "action runs " + argv[0])
-    asserts.equals(env, ctx.attr.expected, argv[1:-1])
-    asserts.true(env, argv[-1].endswith("/" + ctx.attr.output), "output " + argv[-1])
-    return analysistest.end(env)
-
-env_shard_argv_test = analysistest.make(
-    _shard_argv_impl,
-    attrs = {
-        "expected": attr.string_list(mandatory = True),
-        "output": attr.string(mandatory = True),
-    },
-)
+env_shard_argv_test = shard_argv_test("DxEnvShard", "env_shard_writer", "integration")

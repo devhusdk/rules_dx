@@ -1,6 +1,7 @@
 """Action lookups shared by Starlark analysis tests."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("//core:platform_key.bzl", "strip_exe")
 
 def actions_with_mnemonic(env, mnemonic):
     """Returns the actions of the target under test with the given mnemonic."""
@@ -28,3 +29,44 @@ def sole_file_write(env):
     """Returns the content of the single FileWrite action, or an empty string."""
     action = single_action(env, "FileWrite")
     return action.content if action else ""
+
+def flag_values(argv):
+    """Maps each `--flag` in a `--flag value` argv to the list of its values, in argv order."""
+    values = {}
+    for i in range(0, len(argv) - 1, 2):
+        values.setdefault(argv[i], []).append(argv[i + 1])
+    return values
+
+def _shard_argv_impl(ctx):
+    env = analysistest.begin(ctx)
+    action = single_action(env, ctx.attr._mnemonic)
+    if action == None:
+        return analysistest.end(env)
+    argv = action.argv
+    asserts.true(env, strip_exe(argv[0]).endswith("/" + ctx.attr._writer), "action runs " + argv[0])
+    flags = flag_values(argv[1:])
+    group_flag = "--" + ctx.attr._group
+    asserts.equals(env, [ctx.attr.producer], flags.get("--producer"), "--producer")
+    asserts.equals(env, [getattr(ctx.attr, ctx.attr._group)], flags.get(group_flag), group_flag)
+    asserts.equals(env, sorted(ctx.attr.entries), sorted(flags.get("--entry", [])), "--entry set")
+    outputs = flags.get("--output", [])
+    asserts.true(env, len(outputs) == 1 and outputs[0].endswith("/" + ctx.attr.output), "--output %s" % outputs)
+    return analysistest.end(env)
+
+def shard_argv_test(mnemonic, writer, group):
+    """Makes an analysis test of the one shard-writer action a plan target runs.
+
+    Entries are compared as a multiset: the writer validates them by logical path, so their order is not part of the contract.
+    """
+    return analysistest.make(
+        _shard_argv_impl,
+        attrs = {
+            group: attr.string(mandatory = True),
+            "entries": attr.string_list(mandatory = True),
+            "output": attr.string(mandatory = True),
+            "producer": attr.string(mandatory = True),
+            "_group": attr.string(default = group),
+            "_mnemonic": attr.string(default = mnemonic),
+            "_writer": attr.string(default = writer),
+        },
+    )

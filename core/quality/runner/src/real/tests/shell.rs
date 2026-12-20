@@ -64,12 +64,12 @@ fn batch_fix_failure_falls_back_to_single_files() {
         "the failed batch is retried one file per spawn"
     );
     for (path, text) in &fixed {
-        let want = if *path == broken {
+        let expected = if *path == broken {
             "BROKEN  \n"
         } else {
             "echo\n"
         };
-        assert_eq!(text, want, "{path}");
+        assert_eq!(text, expected, "{path}");
     }
     assert_eq!(fixed.len(), 4);
 }

@@ -1,6 +1,7 @@
 """A fake rules_cc toolchain that never compiles."""
 
-load("@rules_cc//cc:cc_toolchain_config_lib.bzl", "tool_path")
+load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
+load("@rules_cc//cc:cc_toolchain_config_lib.bzl", "action_config", "tool", "tool_path")
 load("@rules_cc//cc:defs.bzl", "cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 
@@ -16,6 +17,10 @@ def _impl(ctx):
         abi_version = "fake",
         abi_libc_version = "fake",
         tool_paths = [tool_path(name = name, path = ctx.attr.tool) for name in ["gcc", "ld", "ar", "cpp", "gcov", "nm", "objdump", "strip"]],
+        action_configs = [
+            action_config(action_name = action_name, enabled = True, tools = [tool(tool = ctx.file.tool_file)])
+            for action_name in [ACTION_NAMES.c_compile, ACTION_NAMES.cpp_compile, ACTION_NAMES.cpp_link_static_library]
+        ] if ctx.file.tool_file else [],
     )
 
 _fake_cc_toolchain_config = rule(
@@ -25,16 +30,18 @@ _fake_cc_toolchain_config = rule(
         "compiler": attr.string(doc = "Compiler string to report.", mandatory = True),
         "target": attr.string(doc = "Target system name to report.", mandatory = True),
         "tool": attr.string(doc = "Path reported for every tool.", mandatory = True),
+        "tool_file": attr.label(doc = "A built file reported as the C, C++ and archiver tool instead.", allow_single_file = True, cfg = "exec"),
     },
 )
 
-def fake_cc_toolchain(name, compiler, target, tool = "/bin/false"):
-    """Declares a cc_toolchain reporting the given compiler and target, with tool as the path of every tool."""
+def fake_cc_toolchain(name, compiler, target, tool = "/bin/false", tool_file = None):
+    """Declares a cc_toolchain reporting the given compiler and target, with tool as the path of every tool, or tool_file as the C, C++ and archiver tool."""
     _fake_cc_toolchain_config(
         name = name + "_config",
         compiler = compiler,
         target = target,
         tool = tool,
+        tool_file = tool_file,
     )
     native.filegroup(name = name + "_empty")
     cc_toolchain(

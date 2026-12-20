@@ -101,22 +101,32 @@ def _configure(ctx, cc_toolchain):
         unsupported_features = ctx.disabled_features,
     )
 
+_TOOL_ACTIONS = {
+    "AR": ACTION_NAMES.cpp_link_static_library,
+    "CC": ACTION_NAMES.c_compile,
+    "CXX": ACTION_NAMES.cpp_compile,
+}
+
 def _tools(cc_toolchain, feature_configuration):
-    tools = {
-        "AR": cc_common.get_tool_for_action(
+    tools = {}
+    for name, action_name in _TOOL_ACTIONS.items():
+        path = cc_common.get_tool_for_action(
             feature_configuration = feature_configuration,
-            action_name = ACTION_NAMES.cpp_link_static_library,
-        ) or cc_toolchain.ar_executable or "",
-        "CC": cc_common.get_tool_for_action(
-            feature_configuration = feature_configuration,
-            action_name = ACTION_NAMES.c_compile,
-        ),
-        "CXX": cc_common.get_tool_for_action(
-            feature_configuration = feature_configuration,
-            action_name = ACTION_NAMES.cpp_compile,
-        ),
-    }
-    return {k: _pwd_tool(v) if v else v for k, v in tools.items()}
+            action_name = action_name,
+        )
+        if path:
+            tools[name] = struct(
+                path = _pwd_tool(path),
+                cc_tool = struct(
+                    action_name = action_name,
+                    feature_configuration = feature_configuration,
+                    prefix = "${pwd}/" if _should_prefix_pwd(path) else "",
+                ),
+            )
+        else:
+            ar = cc_toolchain.ar_executable if name == "AR" else None
+            tools[name] = struct(path = _pwd_tool(ar) if ar else "", cc_tool = None)
+    return tools
 
 def _compile_flags(cc_toolchain, feature_configuration, action_name):
     return _pwd_flags(cc_common.get_memory_inefficient_command_line(
@@ -147,7 +157,7 @@ def _build_script_cc_env_impl(ctx):
         host_cflags = ""
         host_cxxflags = ""
     msvc = rust.target_triple.str.endswith("-windows-msvc")
-    clang_cl = msvc and paths.basename(target_tools["CC"]).startswith("clang-cl")
+    clang_cl = msvc and paths.basename(target_tools["CC"].path).startswith("clang-cl")
     msvc_tools = [ctx.attr.clang_cl[DefaultInfo]] if msvc else []
     msvc_lib = ctx.actions.declare_file(ctx.label.name + "/msvc_lib.exe") if msvc else None
     if msvc:
@@ -161,17 +171,20 @@ def _build_script_cc_env_impl(ctx):
         "DX_BS_HOST_CXXFLAGS": host_cxxflags,
         "DX_BS_MSVC_LIB": _pwd_tool(msvc_lib.path) if msvc else "",
     }
-    for name in ["AR", "CC", "CXX"]:
-        variables["DX_BS_HOST_" + name] = host_tools[name]
-        variables["DX_BS_TARGET_" + name] = target_tools[name]
+    cc_tools = {}
+    for name in _TOOL_ACTIONS:
+        for prefix, tools in [("DX_BS_HOST_", host_tools), ("DX_BS_TARGET_", target_tools)]:
+            variables[prefix + name] = tools[name].path
+            if tools[name].cc_tool:
+                cc_tools[prefix + name] = tools[name].cc_tool
     return [
         platform_common.TemplateVariableInfo({k: v.replace("$", "$$") for k, v in variables.items()}),
-        platform_common.ToolchainInfo(all_files = depset(([msvc_lib, ctx.executable.msvc_lib] if msvc else []), transitive = ([exec_cc_toolchain.all_files] if cross else []) + [depset(transitive = [tool.files, tool.default_runfiles.files]) for tool in msvc_tools])),
+        platform_common.ToolchainInfo(build_script_cc_tools = cc_tools, all_files = depset(([msvc_lib, ctx.executable.msvc_lib] if msvc else []), transitive = ([exec_cc_toolchain.all_files] if cross else []) + [depset(transitive = [tool.files, tool.default_runfiles.files]) for tool in msvc_tools])),
     ]
 
 build_script_cc_env = rule(
     implementation = _build_script_cc_env_impl,
-    doc = "Publishes `DX_BS_*` make variables with the target and exec cc tools and flags, and the exec MSVC archiver and clang-cl, for `rust_build_script`.",
+    doc = "Publishes `DX_BS_*` make variables with the target and exec cc tools and flags, and the exec MSVC archiver and clang-cl, for `rust_build_script`. Its `ToolchainInfo.build_script_cc_tools` lets the patched `cargo_build_script` pass a `build_script_env` value that is exactly one of the cc tool variables as a path mapped runner argument.",
     attrs = {
         "clang_cl": attr.label(
             doc = "The exec clang-cl, set when the target is Windows.",

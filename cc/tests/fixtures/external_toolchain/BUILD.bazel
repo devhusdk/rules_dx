@@ -34,6 +34,26 @@ _TOOLCHAINS = {
     for name in _TOOLCHAINS
 ]
 
+genrule(
+    name = "generated_cc_tool",
+    outs = ["generated_cc_tool.sh"],
+    cmd = "touch $@",
+    executable = True,
+)
+
+fake_cc_toolchain(
+    name = "generated_tool_cc_toolchain",
+    compiler = "clang",
+    target = "x86_64-unknown-linux-gnu",
+    tool_file = ":generated_cc_tool",
+)
+
+toolchain(
+    name = "generated_tool_toolchain",
+    toolchain = ":generated_tool_cc_toolchain",
+    toolchain_type = "@bazel_tools//tools/cpp:toolchain_type",
+)
+
 cc_toolchain_identity_subject(
     name = "gcc_subject",
     target_toolchains = ["//core/tests/target_toolchains:external_gcc"],

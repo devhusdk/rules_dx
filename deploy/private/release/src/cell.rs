@@ -401,7 +401,10 @@ impl fmt::Display for CellError {
                 ref stderr,
                 ref stdout,
             } => {
-                write!(f, "{command} failed: {stderr}")?;
+                write!(f, "{command} failed")?;
+                if !stderr.is_empty() {
+                    write!(f, ": {stderr}")?;
+                }
                 if !stdout.is_empty() {
                     write!(f, "\nstdout: {stdout}")?;
                 }
@@ -473,7 +476,8 @@ impl fmt::Display for CellError {
             }
             Self::SnippetRulesDx { ref snippet } => write!(
                 f,
-                "dx init snippet must declare rules_dx exactly once: {snippet}"
+                "dx init snippet must declare rules_dx exactly once: {}",
+                quoted(snippet)
             ),
             Self::Stage(ref source) => write!(f, "stage: {source}"),
             Self::UnknownArgument { ref flag } => {

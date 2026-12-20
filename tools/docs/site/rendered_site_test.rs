@@ -91,6 +91,19 @@ mod tests {
         fs::read_to_string(root.join(route)).unwrap_or_else(|error| panic!("read {route}: {error}"))
     }
 
+    fn main_of(html: &str) -> Option<&str> {
+        let (_, rest) = html.split_once("<main>")?;
+        let (inner, _) = rest.split_once("</main>")?;
+        Some(inner.trim())
+    }
+
+    fn main_html(root: &Path, route: &str) -> String {
+        let html = read(root, route);
+        main_of(&html)
+            .unwrap_or_else(|| panic!("{route} has no <main>: {html}"))
+            .to_owned()
+    }
+
     fn read_asset(root: &Path, logical: &str) -> String {
         let path = asset(root, logical).unwrap_or_else(|error| panic!("{error}"));
         fs::read_to_string(&path).unwrap_or_else(|error| panic!("read {}: {error}", path.display()))
@@ -116,10 +129,6 @@ mod tests {
             .filter(|link| is_internal(link))
             .map(|link| page_name(root, &resolve(&page.route, &split_target(link).0)))
             .collect()
-    }
-
-    fn links_to(page: &Page, url: &str) -> bool {
-        page.links.iter().any(|link| link == url)
     }
 
     fn links_under(page: &Page, prefix: &str) -> bool {
@@ -499,31 +508,40 @@ mod tests {
             commands.contains("<code>dx</code>") || commands.contains("<code>bazel run"),
             "the command reference must render inline code"
         );
-        let demo = read(&site(DEMO_SITE), "api.html");
-        assert!(
-            demo.contains("<code>docs_fixture::shapes::Circle::area</code>"),
-            "the demo API page must render its symbol names"
-        );
     }
 
     #[test]
     fn the_demo_api_index_links_one_page_per_symbol() {
         let root = site(DEMO_SITE);
         let routes = every_html(&root);
-        let api = linked_routes(&root, page(&site_pages(&root), "api.html"));
-        for page in [
-            "api/rust/docs_fixture/Circle.html",
-            "api/rust/docs_fixture/GENERATED_VERSION.html",
-            "api/rust/docs_fixture/add.html",
-            "api/rust/docs_fixture/shapes.html",
-            "api/rust/docs_fixture/shapes.Circle.html",
-            "api/rust/docs_fixture/shapes.Circle.area.html",
-            "api/rust/docs_fixture/shapes.Circle.radius.html",
-            "api/rust/docs_fixture/shapes.unit_circle.html",
-        ] {
-            assert!(routes.contains(&page.to_owned()), "no route for {page}");
-            assert!(api.contains(page), "api.html never links {page}");
-        }
+        assert_eq!(
+            main_html(&root, "api.html"),
+            "<h1 id=\"api-reference\"><a class=\"header\" href=\"#api-reference\">API Reference</a></h1>\n\
+             <h2 id=\"rust-crate-docs_fixture\"><a class=\"header\" href=\"#rust-crate-docs_fixture\">Rust crate <code>docs_fixture</code></a></h2>\n\
+             <ul>\n\
+             <li><a href=\"api/rust/docs_fixture/Circle.html\"><code>docs_fixture::Circle</code></a>: A circle with a radius in meters.</li>\n\
+             <li><a href=\"api/rust/docs_fixture/GENERATED_VERSION.html\"><code>docs_fixture::GENERATED_VERSION</code></a>: Version written by the build script.</li>\n\
+             <li><a href=\"api/rust/docs_fixture/add.html\"><code>docs_fixture::add</code></a>: Adds two lengths in meters.</li>\n\
+             <li><a href=\"api/rust/docs_fixture/shapes.html\"><code>docs_fixture::shapes</code></a>: Plane shapes measured in meters.</li>\n\
+             <li><a href=\"api/rust/docs_fixture/shapes.Circle.html\"><code>docs_fixture::shapes::Circle</code></a>: A circle with a radius in meters.</li>\n\
+             <li><a href=\"api/rust/docs_fixture/shapes.Circle.area.html\"><code>docs_fixture::shapes::Circle::area</code></a>: Returns the area in square meters.</li>\n\
+             <li><a href=\"api/rust/docs_fixture/shapes.Circle.radius.html\"><code>docs_fixture::shapes::Circle::radius</code></a>: Radius in meters.</li>\n\
+             <li><a href=\"api/rust/docs_fixture/shapes.unit_circle.html\"><code>docs_fixture::shapes::unit_circle</code></a>: Returns the circle with radius one.</li>\n\
+             </ul>"
+        );
+        let api_routes: BTreeSet<String> = routes
+            .iter()
+            .filter(|route| route.starts_with("api/"))
+            .cloned()
+            .collect();
+        assert_eq!(
+            api_routes,
+            linked_routes(&root, page(&site_pages(&root), "api.html"))
+                .into_iter()
+                .filter(|route| route.starts_with("api/"))
+                .collect::<BTreeSet<String>>(),
+            "every API page must be listed once on api.html and exist"
+        );
         assert!(
             !routes.iter().any(|route| route.contains("without_extra")),
             "a feature-gated item off in the crate's features was published"
@@ -535,16 +553,16 @@ mod tests {
         let root = site(DEMO_SITE);
         let pages = site_pages(&root);
         let circle_page = page(&pages, "api/rust/docs_fixture/shapes.Circle.html");
-        let circle = read(&root, "api/rust/docs_fixture/shapes.Circle.html");
-        assert!(
-            circle.contains("<code class=\"language-rust noplayground\">pub struct Circle { .. }"),
-            "the signature must render as a Rust code block"
+        assert_eq!(
+            main_html(&root, "api/rust/docs_fixture/shapes.Circle.html"),
+            "<h1 id=\"docs_fixtureshapescircle\"><a class=\"header\" href=\"#docs_fixtureshapescircle\"><code>docs_fixture::shapes::Circle</code></a></h1>\n\
+             <pre><code class=\"language-rust noplayground\">pub struct Circle { .. }</code></pre>\n\
+             <p>A circle with a radius in meters.</p>\n\
+             <p>Source: <a href=\"https://github.com/devhusdk/rules_dx/blob/main/tools/docs/rust/fixture/src/shapes.rs#L6\">tools/docs/rust/fixture/src/shapes.rs:6</a></p>\n\
+             <p>Implements: <code>core::clone::Clone</code>, <code>core::fmt::Debug</code>, <code>core::marker::Copy</code></p>\n\
+             <p>Also exported as: <a href=\"Circle.html\"><code>docs_fixture::Circle</code></a></p>\n\
+             <p>Members: <a href=\"shapes.Circle.area.html\"><code>docs_fixture::shapes::Circle::area</code></a>, <a href=\"shapes.Circle.radius.html\"><code>docs_fixture::shapes::Circle::radius</code></a></p>"
         );
-        assert!(circle.contains("A circle with a radius in meters."));
-        assert!(links_to(
-            circle_page,
-            "https://github.com/devhusdk/rules_dx/blob/main/tools/docs/rust/fixture/src/shapes.rs#L6"
-        ));
         let members = linked_routes(&root, circle_page);
         for member in [
             "shapes.Circle.area.html",
@@ -556,16 +574,21 @@ mod tests {
                 "the Circle page never links {member}"
             );
         }
-        let alias = read(&root, "api/rust/docs_fixture/Circle.html");
-        assert!(
-            alias.contains("Re-export of <a href=\"shapes.Circle.html\">"),
-            "a re-export page must link its canonical page"
+        assert_eq!(
+            main_html(&root, "api/rust/docs_fixture/Circle.html"),
+            "<h1 id=\"docs_fixturecircle\"><a class=\"header\" href=\"#docs_fixturecircle\"><code>docs_fixture::Circle</code></a></h1>\n\
+             <p>Re-export of <a href=\"shapes.Circle.html\"><code>docs_fixture::shapes::Circle</code></a>.</p>\n\
+             <pre><code class=\"language-rust noplayground\">pub struct Circle { .. }</code></pre>\n\
+             <p>A circle with a radius in meters.</p>\n\
+             <p>Source: <a href=\"https://github.com/devhusdk/rules_dx/blob/main/tools/docs/rust/fixture/src/shapes.rs#L6\">tools/docs/rust/fixture/src/shapes.rs:6</a></p>\n\
+             <p>Implements: <code>core::clone::Clone</code>, <code>core::fmt::Debug</code>, <code>core::marker::Copy</code></p>"
         );
-        let generated = read(&root, "api/rust/docs_fixture/GENERATED_VERSION.html");
-        assert!(
-            generated
-                .contains("docs_fixture_build_script.out_dir/generated.rs:2</code> (generated)"),
-            "build script output must be marked generated, not linked"
+        assert_eq!(
+            main_html(&root, "api/rust/docs_fixture/GENERATED_VERSION.html"),
+            "<h1 id=\"docs_fixturegenerated_version\"><a class=\"header\" href=\"#docs_fixturegenerated_version\"><code>docs_fixture::GENERATED_VERSION</code></a></h1>\n\
+             <pre><code class=\"language-rust noplayground\">pub const GENERATED_VERSION: &amp;str = \"1.0.0\";</code></pre>\n\
+             <p>Version written by the build script.</p>\n\
+             <p>Source: <code>tools/docs/rust/fixture/docs_fixture_build_script.out_dir/generated.rs:2</code> (generated)</p>"
         );
     }
 
@@ -574,24 +597,21 @@ mod tests {
         let root = site(DEMO_POLYGLOT_SITE);
         let routes = every_html(&root);
         let pages = site_pages(&root);
-        let area = read(&root, "api/ruby/geometry/Geometry.Circle.area.html");
-        assert!(
-            area.contains("<code class=\"language-ruby\">def area"),
-            "the signature must render as a Ruby code block"
+        assert_eq!(
+            main_html(&root, "api/ruby/geometry/Geometry.Circle.area.html"),
+            "<h1 id=\"geometrycirclearea\"><a class=\"header\" href=\"#geometrycirclearea\"><code>Geometry::Circle#area</code></a></h1>\n\
+             <pre><code class=\"language-ruby\">def area\n</code></pre>\n\
+             <p>Computes the area of the circle.</p>\n\
+             <p>Source: <a href=\"https://github.com/devhusdk/rules_dx/blob/main/tools/docs/ruby/fixture/lib/geometry/shapes.rb#L37\">tools/docs/ruby/fixture/lib/geometry/shapes.rb:37</a></p>\n\
+             <p>Member of: <a href=\"Geometry.Circle.html\"><code>Geometry::Circle</code></a></p>"
         );
-        assert!(area.contains("Computes the area of the circle."));
-        let shapes = "tools/docs/ruby/fixture/lib/geometry/shapes.rb";
-        assert!(
-            links_to(
-                page(&pages, "api/ruby/geometry/Geometry.Circle.area.html"),
-                &format!("https://github.com/devhusdk/rules_dx/blob/main/{shapes}#L37")
-            ),
-            "the page must link its source line"
-        );
-        let empty = read(&root, "api/ruby/geometry/Geometry.Circle.empty~3F.html");
-        assert!(
-            empty.contains("<code>Geometry::Circle#empty?</code>"),
-            "a Ruby page must be titled by its display name"
+        assert_eq!(
+            main_html(&root, "api/ruby/geometry/Geometry.Circle.empty~3F.html"),
+            "<h1 id=\"geometrycircleempty\"><a class=\"header\" href=\"#geometrycircleempty\"><code>Geometry::Circle#empty?</code></a></h1>\n\
+             <pre><code class=\"language-ruby\">def empty?\n</code></pre>\n\
+             <p>Reports whether the circle has no area.</p>\n\
+             <p>Source: <a href=\"https://github.com/devhusdk/rules_dx/blob/main/tools/docs/ruby/fixture/lib/geometry/shapes.rb#L51\">tools/docs/ruby/fixture/lib/geometry/shapes.rb:51</a></p>\n\
+             <p>Member of: <a href=\"Geometry.Circle.html\"><code>Geometry::Circle</code></a></p>"
         );
         assert!(
             linked_routes(
@@ -626,37 +646,32 @@ mod tests {
             &pages,
             "api/java/shapes/dx.fixture.shapes.Circle.scale~28double~2Cdouble~29.html",
         );
-        let scale = read(
-            &root,
-            "api/java/shapes/dx.fixture.shapes.Circle.scale~28double~2Cdouble~29.html",
+        assert_eq!(
+            main_html(
+                &root,
+                "api/java/shapes/dx.fixture.shapes.Circle.scale~28double~2Cdouble~29.html"
+            ),
+            "<h1 id=\"dxfixtureshapescirclescaledouble-double\"><a class=\"header\" href=\"#dxfixtureshapescirclescaledouble-double\"><code>dx.fixture.shapes.Circle.scale(double, double)</code></a></h1>\n\
+             <pre><code class=\"language-java\">public Circle scale(double horizontal, double vertical)\n</code></pre>\n\
+             <p>Scales the radius by two factors, like <a href=\"dx.fixture.shapes.Circle.scale~28double~29.html\">scale(double)</a>.</p>\n\
+             <p>Source: <a href=\"https://github.com/devhusdk/rules_dx/blob/main/tools/docs/jvm/fixture/java/dx/fixture/shapes/Circle.java#L67\">tools/docs/jvm/fixture/java/dx/fixture/shapes/Circle.java:67</a></p>\n\
+             <p>Member of: <a href=\"dx.fixture.shapes.Circle.html\"><code>dx.fixture.shapes.Circle</code></a></p>"
         );
-        assert!(
-        scale.contains(
-            "<code class=\"language-java\">public Circle scale(double horizontal, double vertical)"
-        ),
-        "the signature must render as a Java code block"
-    );
-        assert!(scale.contains("Scales the radius by two factors"));
         assert!(
             linked_routes(&root, scale_page)
                 .contains("api/java/shapes/dx.fixture.shapes.Circle.scale~28double~29.html"),
             "the link to the other overload must resolve to its page"
         );
-        let circle_java = "tools/docs/jvm/fixture/java/dx/fixture/shapes/Circle.java";
-        assert!(
-            links_under(
-                scale_page,
-                &format!("https://github.com/devhusdk/rules_dx/blob/main/{circle_java}#L")
+        assert_eq!(
+            main_html(
+                &root,
+                "api/java/shapes/dx.fixture.shapes.Circle.area~28~29.html"
             ),
-            "the page must link its source line"
-        );
-        let area = read(
-            &root,
-            "api/java/shapes/dx.fixture.shapes.Circle.area~28~29.html",
-        );
-        assert!(
-            area.contains("Returns the area of this shape."),
-            "an override must show the documentation it inherits"
+            "<h1 id=\"dxfixtureshapescirclearea\"><a class=\"header\" href=\"#dxfixtureshapescirclearea\"><code>dx.fixture.shapes.Circle.area()</code></a></h1>\n\
+             <pre><code class=\"language-java\">public double area()\n</code></pre>\n\
+             <p>Returns the area of this shape.</p>\n\
+             <p>Source: <a href=\"https://github.com/devhusdk/rules_dx/blob/main/tools/docs/jvm/fixture/java/dx/fixture/shapes/Circle.java#L41\">tools/docs/jvm/fixture/java/dx/fixture/shapes/Circle.java:41</a></p>\n\
+             <p>Member of: <a href=\"dx.fixture.shapes.Circle.html\"><code>dx.fixture.shapes.Circle</code></a></p>"
         );
         let square = linked_routes(
             &root,
@@ -670,12 +685,18 @@ mod tests {
             square.contains("api/java/shapes/dx.fixture.shapes.Circle.html"),
             "the doc link to Circle must resolve to its page"
         );
-        let circle = read(&root, "api/java/shapes/dx.fixture.shapes.Circle.html");
-        assert!(
-            !circle.contains("<script>alert"),
-            "raw HTML from a doc comment leaked"
+        assert_eq!(
+            main_html(&root, "api/java/shapes/dx.fixture.shapes.Circle.html"),
+            "<h1 id=\"dxfixtureshapescircle\"><a class=\"header\" href=\"#dxfixtureshapescircle\"><code>dx.fixture.shapes.Circle</code></a></h1>\n\
+             <pre><code class=\"language-java\">public class Circle implements Shape\n</code></pre>\n\
+             <p>A circle given by its radius, drawn with <code>radius</code> as <code>double</code>.</p>\n\
+             <p>Use <a href=\"dx.fixture.shapes.Circle.scale~28double~2Cdouble~29.html\">Circle.scale(double, double)</a> to stretch it.&lt;script&gt;alert(1)&lt;/script&gt;</p>\n\
+             <p><strong>Since:</strong> 1.0</p>\n\
+             <p>Source: <a href=\"https://github.com/devhusdk/rules_dx/blob/main/tools/docs/jvm/fixture/java/dx/fixture/shapes/Circle.java#L10\">tools/docs/jvm/fixture/java/dx/fixture/shapes/Circle.java:10</a></p>\n\
+             <p>Member of: <a href=\"dx.fixture.shapes.html\"><code>dx.fixture.shapes</code></a></p>\n\
+             <p>Implements: <a href=\"dx.fixture.shapes.Shape.html\"><code>dx.fixture.shapes.Shape</code></a></p>\n\
+             <p>Members: <a href=\"dx.fixture.shapes.Circle.Circle~28double~29.html\"><code>dx.fixture.shapes.Circle.Circle(double)</code></a>, <a href=\"dx.fixture.shapes.Circle.MAX_RADIUS.html\"><code>dx.fixture.shapes.Circle.MAX_RADIUS</code></a>, <a href=\"dx.fixture.shapes.Circle.Size.html\"><code>dx.fixture.shapes.Circle.Size</code></a>, <a href=\"dx.fixture.shapes.Circle.area~28~29.html\"><code>dx.fixture.shapes.Circle.area()</code></a>, <a href=\"dx.fixture.shapes.Circle.scale~28double~29.html\"><code>dx.fixture.shapes.Circle.scale(double)</code></a>, <a href=\"dx.fixture.shapes.Circle.scale~28double~2Cdouble~29.html\"><code>dx.fixture.shapes.Circle.scale(double, double)</code></a>, <a href=\"dx.fixture.shapes.Circle.size~28~29.html\"><code>dx.fixture.shapes.Circle.size()</code></a></p>"
         );
-        assert!(!circle.contains("Undocumented."));
         for hidden in ["hidden", "secret", "Internal"] {
             assert!(
                 !routes.iter().any(|route| route.contains(hidden)),
@@ -694,58 +715,73 @@ mod tests {
 
     #[test]
     fn a_changed_signature_changes_the_rendered_page() {
-        let before = read(&site(DEMO_SITE), "api/rust/docs_fixture/add.html");
-        let after = read(&site(DEMO_CHANGED_SITE), "api/rust/docs_fixture/add.html");
-        assert!(before.contains("pub fn add(left: u64, right: u64) -&gt; u64"));
-        assert!(after.contains("pub fn add(left: u64, right: u64, carry: u32) -&gt; u64"));
-        assert!(after.contains("Adds two lengths and a carry, wrapping on overflow."));
+        let heading = "<h1 id=\"docs_fixtureadd\"><a class=\"header\" href=\"#docs_fixtureadd\"><code>docs_fixture::add</code></a></h1>";
+        assert_eq!(
+            main_html(&site(DEMO_SITE), "api/rust/docs_fixture/add.html"),
+            format!(
+                "{heading}\n\
+                 <pre><code class=\"language-rust noplayground\">pub fn add(left: u64, right: u64) -&gt; u64</code></pre>\n\
+                 <p>Adds two lengths in meters.</p>\n\
+                 <p>Source: <a href=\"https://github.com/devhusdk/rules_dx/blob/main/tools/docs/rust/fixture/src/lib.rs#L12\">tools/docs/rust/fixture/src/lib.rs:12</a></p>"
+            )
+        );
+        assert_eq!(
+            main_html(&site(DEMO_CHANGED_SITE), "api/rust/docs_fixture/add.html"),
+            format!(
+                "{heading}\n\
+                 <pre><code class=\"language-rust noplayground\">pub fn add(left: u64, right: u64, carry: u32) -&gt; u64</code></pre>\n\
+                 <p>Adds two lengths and a carry, wrapping on overflow.</p>\n\
+                 <p>Source: <a href=\"https://github.com/devhusdk/rules_dx/blob/main/tools/docs/rust/fixture/src/lib_changed.rs#L12\">tools/docs/rust/fixture/src/lib_changed.rs:12</a></p>"
+            )
+        );
         let _unused6 = check_rendered(&site(DEMO_CHANGED_SITE), &[]).expect_ok();
     }
 
     #[test]
     fn the_user_site_publishes_one_api_section_per_public_crate() {
         let root = site(USER_SITE);
-        let api = read(&root, "api.html");
-        for krate in PUBLIC_RUST_CRATES {
-            assert!(
-                api.contains(&format!("Rust crate <code>{krate}</code>")),
-                "api.html has no section for {krate}"
-            );
-        }
+        let pages = site_pages(&root);
+        let sections: BTreeSet<&str> = page(&pages, "api.html")
+            .headings
+            .iter()
+            .filter_map(|heading| heading.strip_prefix("Rust crate "))
+            .collect();
+        assert_eq!(sections, BTreeSet::from(PUBLIC_RUST_CRATES));
         assert!(
-            linked_routes(&root, page(&site_pages(&root), "index.html")).contains("api.html"),
+            linked_routes(&root, page(&pages, "index.html")).contains("api.html"),
             "the landing page never links the API reference"
         );
     }
 
     #[test]
-    fn a_user_api_page_renders_its_signature_docs_and_source() {
+    fn every_user_fn_page_renders_its_signature_and_source() {
         let root = site(USER_SITE);
         let pages = site_pages(&root);
-        let routes: Vec<&String> = pages
+        let source = "https://github.com/devhusdk/rules_dx/blob/main/tools/docs/site/build/src/";
+        let fn_pages: Vec<(&String, String)> = pages
             .keys()
             .filter(|route| route.starts_with("api/rust/dx_site_build/"))
+            .map(|route| (route, main_html(&root, route)))
+            .filter(|(_, main)| {
+                main.lines().nth(1).is_some_and(|line| {
+                    line.starts_with("<pre><code class=\"language-rust noplayground\">pub fn ")
+                })
+            })
             .collect();
-        let (route, page) = routes
-            .iter()
-            .map(|route| (*route, read(&root, route)))
-            .find(|(_, html)| html.contains("pub fn "))
-            .unwrap_or_else(|| panic!("no dx_site_build page renders a pub fn: {routes:?}"));
         assert!(
-            page.contains("<code class=\"language-rust noplayground\">pub fn "),
-            "the signature must render as a Rust code block"
+            !fn_pages.is_empty(),
+            "no dx_site_build page renders a pub fn"
         );
-        assert!(
-            links_under(
-                &pages[route],
-                "https://github.com/devhusdk/rules_dx/blob/main/tools/docs/site/build/src/"
-            ),
-            "the page must link its source on GitHub"
-        );
-        assert!(
-            page.contains("<p>"),
-            "the page must render the item's doc text"
-        );
+        for (route, main) in fn_pages {
+            let lines: Vec<&str> = main.lines().collect();
+            assert_eq!(lines.len(), 4, "{route}: {main}");
+            assert_eq!(lines[2], "<p>Undocumented.</p>", "{route}: {main}");
+            assert!(
+                lines[3].starts_with(&format!("<p>Source: <a href=\"{source}")),
+                "{route}: {main}"
+            );
+            assert!(links_under(&pages[route], source), "{route}: {main}");
+        }
     }
 
     #[test]
@@ -766,28 +802,34 @@ mod tests {
         let root = site(CONSUMER_SITE);
         let _unused8 = check_rendered(&root, &[]).expect_ok();
         let pages = site_pages(&root);
-        let greet = read(&root, "api/rust/consumer_greeting/greet.html");
-        assert!(greet.contains("pub fn greet(name: &amp;str) -&gt; String"));
-        assert!(greet.contains("Greets one name with a fixed salutation."));
-        assert!(links_under(
-            page(&pages, "api/rust/consumer_greeting/greet.html"),
-            "https://example.invalid/consumer/blob/main/src/lib.rs#L"
-        ));
-        let greeter = read(&root, "api/rust/consumer_greeting/words.Greeter.html");
-        assert!(greeter.contains("A greeter that remembers its salutation."));
+        assert_eq!(
+            main_html(&root, "api/rust/consumer_greeting/greet.html"),
+            "<h1 id=\"consumer_greetinggreet\"><a class=\"header\" href=\"#consumer_greetinggreet\"><code>consumer_greeting::greet</code></a></h1>\n\
+             <pre><code class=\"language-rust noplayground\">pub fn greet(name: &amp;str) -&gt; String</code></pre>\n\
+             <p>Greets one name with a fixed salutation.</p>\n\
+             <p>Source: <a href=\"https://example.invalid/consumer/blob/main/src/lib.rs#L8\">src/lib.rs:8</a></p>"
+        );
+        assert_eq!(
+            main_html(&root, "api/rust/consumer_greeting/words.Greeter.html"),
+            "<h1 id=\"consumer_greetingwordsgreeter\"><a class=\"header\" href=\"#consumer_greetingwordsgreeter\"><code>consumer_greeting::words::Greeter</code></a></h1>\n\
+             <pre><code class=\"language-rust noplayground\">pub struct Greeter { .. }</code></pre>\n\
+             <p>A greeter that remembers its salutation.</p>\n\
+             <p>Source: <a href=\"https://example.invalid/consumer/blob/main/src/words.rs#L4\">src/words.rs:4</a></p>\n\
+             <p>Also exported as: <a href=\"Greeter.html\"><code>consumer_greeting::Greeter</code></a></p>\n\
+             <p>Members: <a href=\"words.Greeter.greet.html\"><code>consumer_greeting::words::Greeter::greet</code></a></p>"
+        );
         let greeter_page = page(&pages, "api/rust/consumer_greeting/words.Greeter.html");
-        assert!(links_under(
-            greeter_page,
-            "https://example.invalid/consumer/blob/main/src/words.rs#L"
-        ));
         assert!(
             linked_routes(&root, greeter_page)
                 .contains("api/rust/consumer_greeting/words.Greeter.greet.html")
         );
-        let alias = read(&root, "api/rust/consumer_greeting/Greeter.html");
-        assert!(
-            alias.contains("Re-export of <a href=\"words.Greeter.html\">"),
-            "a re-export page must link its canonical page"
+        assert_eq!(
+            main_html(&root, "api/rust/consumer_greeting/Greeter.html"),
+            "<h1 id=\"consumer_greetinggreeter\"><a class=\"header\" href=\"#consumer_greetinggreeter\"><code>consumer_greeting::Greeter</code></a></h1>\n\
+             <p>Re-export of <a href=\"words.Greeter.html\"><code>consumer_greeting::words::Greeter</code></a>.</p>\n\
+             <pre><code class=\"language-rust noplayground\">pub struct Greeter { .. }</code></pre>\n\
+             <p>A greeter that remembers its salutation.</p>\n\
+             <p>Source: <a href=\"https://example.invalid/consumer/blob/main/src/words.rs#L4\">src/words.rs:4</a></p>"
         );
         let routes = every_html(&root);
         assert!(
@@ -883,23 +925,22 @@ mod tests {
 
     #[test]
     fn the_rendered_output_is_a_function_of_its_sources() {
-        let user = site(USER_SITE);
         let demo = site(DEMO_SITE);
-        let mut digests: BTreeSet<u64> = BTreeSet::new();
-        for root in [&user, &demo] {
-            for route in every_html(root) {
-                let _unused14 = digests.insert(read(root, &route).len() as u64);
-            }
-        }
-        assert!(
-            digests.len() > 5,
-            "the rendered sites are suspiciously small"
-        );
-        let repeat = fs::read_to_string(user.join("index.html")).expect("read index");
+        let changed = site(DEMO_CHANGED_SITE);
+        let routes = every_html(&demo);
+        assert_eq!(routes, every_html(&changed));
+        let differ: Vec<&str> = routes
+            .iter()
+            .filter(|route| {
+                let (before, after) = (read(&demo, route), read(&changed, route));
+                main_of(&before).unwrap_or(&before) != main_of(&after).unwrap_or(&after)
+            })
+            .map(String::as_str)
+            .collect();
         assert_eq!(
-            repeat,
-            read(&user, "index.html"),
-            "the render is not stable"
+            differ,
+            ["api.html", "api/rust/docs_fixture/add.html", "print.html"],
+            "changing add alone must change only its page, the index and the print page"
         );
     }
 
@@ -932,22 +973,17 @@ mod tests {
     #[test]
     fn a_powershell_api_page_renders_every_parameter_set_docs_and_source() {
         let root = site(DEMO_POLYGLOT_SITE);
-        let add = read(&root, "api/powershell/Ledger/Add-LedgerEntry.html");
-        assert!(
-        add.contains(
-            "<code class=\"language-text\">Add-LedgerEntry [-Ledger] &lt;object&gt; [-Amount] &lt;int&gt; [-Memo &lt;string&gt;] [&lt;CommonParameters&gt;]\n\
-             Add-LedgerEntry [-Ledger] &lt;object&gt; [-Amount] &lt;int&gt; -Transfer -Account &lt;string&gt; [&lt;CommonParameters&gt;]\n"
-        ),
-        "the signature must list both parameter sets: {add}"
-    );
-        assert!(add.contains("Adds one entry to a ledger."), "{add}");
-        assert!(links_to(
-            page(
-                &site_pages(&root),
-                "api/powershell/Ledger/Add-LedgerEntry.html"
-            ),
-            "https://github.com/devhusdk/rules_dx/blob/main/tools/docs/powershell/fixture/Ledger/Public/Add-LedgerEntry.ps1#L1"
-        ));
+        assert_eq!(
+            main_html(&root, "api/powershell/Ledger/Add-LedgerEntry.html"),
+            "<h1 id=\"ledgeradd-ledgerentry\"><a class=\"header\" href=\"#ledgeradd-ledgerentry\"><code>Ledger.Add-LedgerEntry</code></a></h1>\n\
+             <pre><code class=\"language-text\">Add-LedgerEntry [-Ledger] &lt;object&gt; [-Amount] &lt;int&gt; [-Memo &lt;string&gt;] [&lt;CommonParameters&gt;]\n\
+             Add-LedgerEntry [-Ledger] &lt;object&gt; [-Amount] &lt;int&gt; -Transfer -Account &lt;string&gt; [&lt;CommonParameters&gt;]\n\
+             </code></pre>\n\
+             <p>Adds one entry to a ledger.</p>\n\
+             <p>Appends the entry at the end of the ledger and returns it.\n\
+             Amounts are in the smallest currency unit.</p>\n\
+             <p>Source: <a href=\"https://github.com/devhusdk/rules_dx/blob/main/tools/docs/powershell/fixture/Ledger/Public/Add-LedgerEntry.ps1#L1\">tools/docs/powershell/fixture/Ledger/Public/Add-LedgerEntry.ps1:1</a></p>"
+        );
         let mut pages: Vec<String> = fs::read_dir(root.join("api/powershell/Ledger"))
             .unwrap_or_else(|error| panic!("read the PowerShell pages: {error}"))
             .map(|entry| {

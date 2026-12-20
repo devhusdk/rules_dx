@@ -26,13 +26,6 @@ pub(crate) fn strip_go_v(text: &str) -> String {
     out
 }
 
-#[cfg(test)]
-#[must_use]
-#[inline]
-pub(crate) fn go_in_scope(scope: &str, version: &str) -> bool {
-    go_assess(scope, version) == VersionScope::Affected
-}
-
 pub(crate) fn go_assess(scope: &str, version: &str) -> VersionScope {
     if scope.trim().is_empty() {
         return VersionScope::Unaffected;

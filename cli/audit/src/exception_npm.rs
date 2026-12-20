@@ -1,13 +1,6 @@
 use crate::vuln::{VersionScope, any_scope};
 use nodejs_semver::{Range, Version};
 
-#[cfg(test)]
-#[must_use]
-#[inline]
-pub(crate) fn npm_in_scope(scope: &str, version: &str) -> bool {
-    npm_assess(scope, version) == VersionScope::Affected
-}
-
 #[must_use]
 pub(crate) fn npm_assess(scope: &str, version: &str) -> VersionScope {
     let scope_trimmed = scope.trim();
@@ -65,7 +58,10 @@ fn npm_branch_assess(branch: &str, locked: &Version) -> VersionScope {
     let tokens: Vec<&str> = normalized.split_whitespace().collect();
     let hyphen = matches!(tokens.as_slice(), &[_, "-", _]);
     for bound in npm_bounds(&tokens, hyphen) {
-        if !npm_wildcard_is_trailing(bound) || npm_has_leading_zero(bound) {
+        if !npm_wildcard_is_trailing(bound)
+            || npm_has_leading_zero(bound)
+            || Range::parse(bound).is_err()
+        {
             return VersionScope::Incomplete;
         }
     }

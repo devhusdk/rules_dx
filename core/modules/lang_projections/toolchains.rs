@@ -5,15 +5,15 @@ use core::fmt::Write as _;
 use core::iter;
 use serde_json::Value;
 
-struct ToolchainRow {
-    exec: Option<Vec<String>>,
+pub(super) struct ToolchainRow {
+    pub(super) exec: Option<Vec<String>>,
     exec_key: Option<String>,
-    name: String,
-    settings: Vec<String>,
-    target: Option<Vec<String>>,
+    pub(super) name: String,
+    pub(super) settings: Vec<String>,
+    pub(super) target: Option<Vec<String>>,
     target_key: Option<String>,
-    toolchain: String,
-    toolchain_type: String,
+    pub(super) toolchain: String,
+    pub(super) toolchain_type: String,
     variant_settings: usize,
 }
 
@@ -477,15 +477,14 @@ fn kind_rows(
     Ok(rows)
 }
 
-pub(super) fn toolchains_build(
+pub(super) fn toolchain_rows(
     lang: &str,
     manifest: &Value,
-    table: &Value,
-) -> Result<String, String> {
+    platform_rows: &PlatformTable,
+) -> Result<Vec<ToolchainRow>, String> {
     let spec = manifest
         .get("toolchains")
         .ok_or_else(|| format!("{lang} has no toolchains block"))?;
-    let platform_rows = platform_table(table)?;
     let mut kinds = vec![toolchain_kind(lang, spec, None, None)?];
     for extra in spec["extra"].as_array().into_iter().flatten() {
         let name = str_at(&extra["name"], "toolchains extra name")?;
@@ -493,7 +492,7 @@ pub(super) fn toolchains_build(
     }
     let mut rows = Vec::new();
     for kind in &kinds {
-        rows.extend(kind_rows(lang, kind, &platform_rows)?);
+        rows.extend(kind_rows(lang, kind, platform_rows)?);
     }
     let depth = |row: &ToolchainRow| {
         row.exec
@@ -514,6 +513,16 @@ pub(super) fn toolchains_build(
     }) {
         return Err(format!("{lang}: two toolchains are named {name}"));
     }
+    Ok(rows)
+}
+
+pub(super) fn toolchains_build(
+    lang: &str,
+    manifest: &Value,
+    table: &Value,
+) -> Result<String, String> {
+    let platform_rows = platform_table(table)?;
+    let rows = toolchain_rows(lang, manifest, &platform_rows)?;
     let mut text = format!(
         "# gazelle:ignore\n# Generated from {lang}/lang.json and platforms/platforms.json by //core/modules:lang_projections; refresh with `bazel run //core/modules:update_lang_projections`.\n\nexports_files(\n    [\"BUILD.bazel\"],\n    visibility = [\n        \"//:__pkg__\",\n        \"//core/modules:__pkg__\",\n    ],\n)\n\nfilegroup(\n    name = \"module_srcs\",\n    srcs = [\"BUILD.bazel\"],\n    visibility = [\"//:__pkg__\"],\n)\n"
     );

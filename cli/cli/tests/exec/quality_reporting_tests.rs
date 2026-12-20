@@ -8,6 +8,9 @@ use quality_result::proto;
 use quality_result::proto::FileSnapshot;
 use std::fs;
 
+const MISSING_SNAPSHOT: &str =
+    "failed to render SARIF report: missing source snapshot for ranged finding in \"src/a.py\"";
+
 #[test]
 fn json_clean_check_succeeds() {
     let mut harness = Harness::new("json-clean");
@@ -36,7 +39,11 @@ fn sarif_unreadable_snapshot_fails_report() {
     fs::remove_file(harness.workspace.join("src/a.py")).expect("remove");
     let (code, _, err) = harness.run(&["lint", "--output=text", "--report=sarif=out.sarif"]);
     assert_eq!(code, 1i32);
-    assert!(err.contains("dx: report_failed: failed to render SARIF report"));
+    assert_eq!(
+        stderr_diagnostics(&err),
+        [("report_failed", MISSING_SNAPSHOT)],
+        "{err}"
+    );
 }
 
 #[test]
@@ -50,7 +57,11 @@ fn sarif_stale_snapshot_fails_report() {
     harness.write_source("src/a.py", "changed = true\n");
     let (code, _, err) = harness.run(&["lint", "--output=text", "--report=sarif=out.sarif"]);
     assert_eq!(code, 1i32);
-    assert!(err.contains("dx: report_failed: failed to render SARIF report"));
+    assert_eq!(
+        stderr_diagnostics(&err),
+        [("report_failed", MISSING_SNAPSHOT)],
+        "{err}"
+    );
 }
 
 #[test]
@@ -64,7 +75,11 @@ fn sarif_non_utf8_snapshot_fails_report() {
     ));
     let (code, _, err) = harness.run(&["lint", "--output=text", "--report=sarif=out.sarif"]);
     assert_eq!(code, 1i32);
-    assert!(err.contains("dx: report_failed: failed to render SARIF report"));
+    assert_eq!(
+        stderr_diagnostics(&err),
+        [("report_failed", MISSING_SNAPSHOT)],
+        "{err}"
+    );
 }
 
 #[test]
@@ -77,10 +92,16 @@ fn sarif_stdout_report_owns_stdout() {
     ));
     let (code, out, err) = harness.run(&["lint", "--output=text", "--report=sarif=-"]);
     assert_eq!(code, 1i32);
-    assert!(out.contains("2.1.0"));
-    assert!(!out.contains("Running lint"));
-    assert!(!err.contains("Running lint"));
-    assert!(err.contains("unused"));
+    let sarif: serde_json::Value =
+        serde_json::from_str(&out).expect("stdout is one SARIF document");
+    assert_eq!(sarif["version"], "2.1.0");
+    let results = sarif["runs"][0]["results"].as_array().expect("results");
+    let messages: Vec<&serde_json::Value> = results
+        .iter()
+        .map(|result| &result["message"]["text"])
+        .collect();
+    assert_eq!(messages, [&serde_json::json!("unused")]);
+    assert_eq!(err, "src/a.py:1:1: warning: unused [lint-tool/rule]\n");
 }
 
 #[test]
@@ -137,7 +158,7 @@ fn diff_file_report_notes_to_stderr() {
     ));
     let (code, _, err) = harness.run(&["lint", "--diff", "--report=sarif=out.sarif"]);
     assert_eq!(code, 0i32);
-    assert!(err.contains("Wrote sarif report to out.sarif."));
+    assert_eq!(err, "Wrote sarif report to out.sarif.\n");
     assert!(harness.workspace.join("out.sarif").exists());
 }
 
@@ -160,7 +181,14 @@ fn unknown_tool_finding_fails_sarif_render() {
     ));
     let (code, out, err) = harness.run(&["lint", "--output=json", "--report=sarif=out.sarif"]);
     assert_eq!(code, 1i32);
-    assert!(err.contains("dx: report_failed: failed to render SARIF report"));
+    assert_eq!(
+        stderr_diagnostics(&err),
+        [(
+            "report_failed",
+            "failed to render SARIF report: finding references unknown tool \"other-tool\""
+        )],
+        "{err}"
+    );
     let events = json_events(&out);
     assert_eq!(
         event(&events, "error")["code"],
@@ -224,7 +252,12 @@ fn json_check_and_default_emit_identical_change_with_byte_equality() {
     assert_eq!(compact[0]["edit_count"], serde_json::json!(1i32));
     assert!(compact[0].get("edits").is_none());
     assert!(compact[0].get("source_digest").is_none());
-    assert!(!compact_out.contains("replacement"), "{compact_out}");
+    assert!(
+        json_events(&compact_out)
+            .iter()
+            .all(|event| event.get("edits").is_none()),
+        "{compact_out}"
+    );
 }
 
 #[test]
@@ -549,11 +582,19 @@ fn unwritable_report_destination_fails_with_cause() {
     let name = format!("{}.sarif", "x".repeat(300));
     let (code, _, err) = harness.run(&["lint", "--output=text", &format!("--report=sarif={name}")]);
     assert_eq!(code, 1i32, "{err}");
-    assert!(
-        err.contains("dx: report_failed: failed to write sarif report to "),
+    let destination = harness.workspace.join(&name);
+    assert_eq!(
+        stderr_diagnostics(&err),
+        [(
+            "report_failed",
+            format!(
+                "failed to write sarif report to {}: File name too long (os error 36)",
+                destination.display()
+            )
+            .as_str()
+        )],
         "{err}"
     );
-    assert!(err.contains(&name), "{err}");
 }
 
 #[test]
@@ -580,9 +621,13 @@ fn failed_report_write_keeps_stale_report_bytes() {
         return;
     }
     assert_eq!(code, 1i32, "{err}");
-    assert!(
-        err.contains("dx: report_failed: failed to write sarif report to "),
-        "{err}"
+    let diagnostics = stderr_diagnostics(&err);
+    let cause = format!(
+        "failed to write sarif report to {}: Permission denied (os error 13)",
+        harness.workspace.join("reports/out.sarif").display()
     );
+    assert_eq!(diagnostics.len(), 1, "{err}");
+    assert_eq!(diagnostics[0].0, "report_failed", "{err}");
+    assert!(diagnostics[0].1.starts_with(&cause), "{err}");
     assert_eq!(report, "stale\n");
 }

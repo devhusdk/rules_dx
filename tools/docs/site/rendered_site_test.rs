@@ -47,14 +47,21 @@ mod tests {
             self
         }
 
-        fn expect_refusal(&self, detail: &str) -> &Self {
-            assert_eq!(self.code, 1i32, "expected a refusal naming {detail:?}");
-            assert!(
-                self.stderr.contains(detail),
-                "stderr must name {detail:?}, got {}",
-                self.stderr
+        fn expect_refusal(&self, findings: &[&str]) {
+            assert_eq!(
+                (self.code, self.refusals()),
+                (1i32, findings.to_vec()),
+                "stdout {}",
+                self.stdout
             );
-            self
+        }
+
+        fn refusals(&self) -> Vec<&str> {
+            self.stderr
+                .strip_prefix("docs_site: ")
+                .unwrap_or(&self.stderr)
+                .lines()
+                .collect()
         }
     }
 
@@ -102,6 +109,54 @@ mod tests {
         main_of(&html)
             .unwrap_or_else(|| panic!("{route} has no <main>: {html}"))
             .to_owned()
+    }
+
+    struct Css {
+        at_rules: Vec<String>,
+        selectors: BTreeSet<String>,
+    }
+
+    fn css(text: &str) -> Css {
+        let mut uncommented = String::new();
+        let mut rest = text;
+        while let Some((kept, comment)) = rest.split_once("/*") {
+            uncommented.push_str(kept);
+            rest = comment.split_once("*/").map_or("", |(_, tail)| tail);
+        }
+        uncommented.push_str(rest);
+        let mut parsed = Css {
+            at_rules: Vec::new(),
+            selectors: BTreeSet::new(),
+        };
+        let mut prelude = String::new();
+        let mut chars = uncommented.chars();
+        while let Some(ch) = chars.next() {
+            match ch {
+                '{' => {
+                    let head = prelude.split_whitespace().collect::<Vec<_>>().join(" ");
+                    prelude.clear();
+                    if head.starts_with("@media") || head.starts_with("@supports") {
+                        parsed.at_rules.push(head);
+                        continue;
+                    }
+                    if head.starts_with('@') {
+                        parsed.at_rules.push(head);
+                    } else {
+                        parsed
+                            .selectors
+                            .extend(head.split(',').map(|selector| selector.trim().to_owned()));
+                    }
+                    for skipped in chars.by_ref() {
+                        if skipped == '}' {
+                            break;
+                        }
+                    }
+                }
+                '}' | ';' => prelude.clear(),
+                _ => prelude.push(ch),
+            }
+        }
+        parsed
     }
 
     fn read_asset(root: &Path, logical: &str) -> String {
@@ -263,7 +318,7 @@ mod tests {
             page(&pages, "docs/cli/commands/completion.html").list_items > 0,
             "the completion page must render a list"
         );
-        let docs_page = read(&root, "docs/cli/commands/docs.html");
+        let docs_page = main_html(&root, "docs/cli/commands/docs.html");
         assert!(
             !docs_page.contains("```"),
             "the docs page must not show a raw Markdown fence"
@@ -393,14 +448,22 @@ mod tests {
     #[test]
     fn the_404_page_resolves_its_assets_from_any_base_url() {
         let root = site(USER_SITE);
-        let not_found = read(&root, "404.html");
-        assert!(
-            not_found.contains("<base href=\"./\">"),
+        let pages = site_pages(&root);
+        let not_found = page(&pages, "404.html");
+        assert_eq!(
+            not_found.base.as_deref(),
+            Some("./"),
             "the 404 page must use a base URL that works at / and /rules_dx/"
         );
+        let hosts: BTreeSet<&str> = not_found
+            .assets
+            .iter()
+            .filter_map(|value| value.split_once("//"))
+            .filter_map(|(_, rest)| rest.split('/').next())
+            .collect();
         assert!(
-            !not_found.contains("devhusdk.github.io"),
-            "the 404 page must not hardcode a production URL"
+            !hosts.contains("devhusdk.github.io"),
+            "the 404 page must not hardcode a production URL: {hosts:?}"
         );
     }
 
@@ -437,40 +500,36 @@ mod tests {
         ] {
             assert!(index.ids.iter().any(|known| known == id), "no {id} control");
         }
-        let chrome = read_asset(&root, "css/chrome.css");
+        let chrome = css(&read_asset(&root, "css/chrome.css"));
         for selector in [
             "#mdbook-searchbar:focus",
             "#mdbook-sidebar-toggle-anchor:checked ~ .page-wrapper",
             "#mdbook-sidebar-toggle-anchor:not(:checked) ~ .sidebar",
-            "sidebar-visible",
+            "html.sidebar-visible #mdbook-menu-bar",
         ] {
             assert!(
-                chrome.contains(selector),
+                chrome.selectors.contains(selector),
                 "the stylesheet has no {selector} rule, so focus and toggles are invisible"
             );
         }
         assert!(
-            chrome.contains("@media"),
-            "the stylesheet has no media query, so the layout is not responsive"
+            chrome
+                .at_rules
+                .iter()
+                .any(|rule| rule.starts_with("@media") && rule.contains("max-width")),
+            "the stylesheet has no width media query, so the layout is not responsive: {:?}",
+            chrome.at_rules
         );
     }
 
     #[test]
     fn every_page_declares_a_mobile_viewport_and_a_language() {
         let root = site(USER_SITE);
-        for route in every_html(&root) {
-            let html = read(&root, &route);
-            assert!(
-                html.contains("name=\"viewport\""),
-                "{route} has no viewport meta tag"
-            );
-            assert!(
-                html.contains("width=device-width"),
-                "{route} does not adapt to the viewport width"
-            );
-            assert!(
-                html.contains("<html lang=\"en\""),
-                "{route} declares no language"
+        for (route, page) in site_pages(&root) {
+            assert_eq!(
+                (page.viewport.as_deref(), page.lang.as_deref()),
+                (Some("width=device-width, initial-scale=1"), Some("en")),
+                "{route} must adapt to the viewport width and declare its language"
             );
         }
     }
@@ -859,7 +918,27 @@ mod tests {
         );
         fs::remove_file(scratch.join("docs/cli/commands/docs.html"))
             .expect("remove a command page");
-        let _unused9 = check_rendered(&scratch, &["--landing"]).expect_refusal("links to missing");
+        let run = check_rendered(&scratch, &["--landing"]);
+        assert_eq!(run.code, 1i32, "{}", run.stderr);
+        let refusals = run.refusals();
+        assert!(
+            refusals.contains(&"docs/cli/commands/README.html links to missing 'docs.html'"),
+            "{refusals:#?}"
+        );
+        let unrelated: Vec<&&str> = refusals
+            .iter()
+            .filter(|line| {
+                let target = line
+                    .split_once(" links to missing '")
+                    .or_else(|| line.split_once(" references missing asset '"))
+                    .and_then(|(_, target)| target.strip_suffix('\''));
+                !target.is_some_and(|target| target.ends_with("docs.html"))
+            })
+            .collect();
+        assert!(
+            unrelated.is_empty(),
+            "only the removed page may be missing: {unrelated:#?}"
+        );
     }
 
     #[test]
@@ -873,8 +952,9 @@ mod tests {
             index.replace("docs/README.html", "docs/index.html#no-such-anchor"),
         )
         .expect("write index");
-        let _unused10 =
-            check_rendered(&scratch, &["--landing"]).expect_refusal("links to missing anchor");
+        check_rendered(&scratch, &["--landing"]).expect_refusal(&[
+            "index.html links to missing anchor 'docs/index.html#no-such-anchor'",
+        ]);
     }
 
     #[test]
@@ -890,8 +970,10 @@ mod tests {
                 .replace("id=\"mdbook-sidebar-toggle\"", "class=\"gone\""),
         )
         .expect("write index");
-        let _unused11 =
-            check_rendered(&scratch, &["--landing"]).expect_refusal("has no search toggle");
+        check_rendered(&scratch, &["--landing"]).expect_refusal(&[
+            "index.html has no search toggle",
+            "index.html has no sidebar toggle",
+        ]);
     }
 
     #[test]
@@ -901,8 +983,8 @@ mod tests {
         copy_tree(&site(USER_SITE), &scratch);
         fs::remove_file(asset(&scratch, "css/general.css").expect("find the stylesheet"))
             .expect("remove the stylesheet");
-        let _unused12 =
-            check_rendered(&scratch, &["--landing"]).expect_refusal("has no css/general.css");
+        check_rendered(&scratch, &["--landing"])
+            .expect_refusal(&["rendered site has no css/general.css"]);
     }
 
     #[test]
@@ -919,8 +1001,10 @@ mod tests {
             ),
         )
         .expect("write index");
-        let _unused13 = check_rendered(&scratch, &["--landing"])
-            .expect_refusal("references missing asset '/rules_dx/docs/README.html'");
+        check_rendered(&scratch, &["--landing"]).expect_refusal(&[
+            "index.html links to missing '/rules_dx/docs/README.html'",
+            "index.html references missing asset '/rules_dx/docs/README.html'",
+        ]);
     }
 
     #[test]

@@ -4,7 +4,7 @@ use std::path::Path;
 
 use super::{
     AssetError, Page, Rendered, RenderedFinding, asset, check_rendered, decode_fragment,
-    first_publisher, is_internal, pages, resolve, route_report, split_target, usage,
+    first_publisher, is_internal, pages, resolve, route_report, split_target, start_tags, usage,
 };
 use documentation_ir::tool::PathIoError;
 
@@ -89,6 +89,29 @@ fn site(name: &str) -> dx_test_scratch::TempDir {
     guard
 }
 
+#[test]
+fn start_tags_read_quoted_unquoted_and_bare_attributes_of_the_named_tag_only() {
+    let html = "<metadata x=1><meta name='viewport' CONTENT=\"a, b\"><meta charset=utf-8 hidden/>\
+                <meta name=\"x\" name=\"y\">";
+    let tags = start_tags(html, "meta");
+    let found: Vec<Vec<(&str, &str)>> = tags
+        .iter()
+        .map(|tag| {
+            tag.iter()
+                .map(|(name, value)| (name.as_str(), value.as_str()))
+                .collect()
+        })
+        .collect();
+    assert_eq!(
+        found,
+        [
+            vec![("content", "a, b"), ("name", "viewport")],
+            vec![("charset", "utf-8"), ("hidden", "")],
+            vec![("name", "x")],
+        ]
+    );
+}
+
 fn joined(findings: &[RenderedFinding]) -> String {
     let lines: Vec<String> = findings.iter().map(ToString::to_string).collect();
     lines.join("\n")
@@ -127,7 +150,13 @@ fn every_page_is_found_and_parsed() {
     );
     let page = found.iter().find(|page| page.route == "page.html").unwrap();
     assert_eq!(page.title, "Page - rules_dx", "{page:?}");
-    assert!(page.has_viewport, "{page:?}");
+    assert_eq!(
+        page.viewport.as_deref(),
+        Some("width=device-width, initial-scale=1"),
+        "{page:?}"
+    );
+    assert_eq!(page.lang.as_deref(), Some("en"), "{page:?}");
+    assert_eq!(page.base, None, "{page:?}");
     assert!(page.has_nav, "{page:?}");
     assert_eq!(page.list_items, 1, "{page:?}");
     assert_eq!(page.tables, 1, "{page:?}");

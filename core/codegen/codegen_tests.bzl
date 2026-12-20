@@ -1,9 +1,7 @@
 """Unit and analysis tests for the normalized codegen plans."""
 
-load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
-load("//core:platform_key.bzl", "strip_exe")
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
-load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
+load("//tools/testing:analysis_actions.bzl", "shard_argv_test")
 load(
     ":codegen.bzl",
     "DX_CODEGEN_PLAN_OUTPUT_GROUP",
@@ -427,20 +425,4 @@ def codegen_plan_analysis_tests(name):
         expected_observations = EXPECTED_CODEGEN_PLAN_OBSERVATIONS,
     )
 
-def _shard_argv_impl(ctx):
-    env = analysistest.begin(ctx)
-    actions = actions_with_mnemonic(env, "DxCodegenShard")
-    asserts.equals(env, 1, len(actions))
-    argv = actions[0].argv
-    asserts.true(env, strip_exe(argv[0]).endswith("/codegen_shard_writer"), "action runs " + argv[0])
-    asserts.equals(env, ctx.attr.expected, argv[1:-1])
-    asserts.true(env, argv[-1].endswith("/" + ctx.attr.output), "output " + argv[-1])
-    return analysistest.end(env)
-
-codegen_shard_argv_test = analysistest.make(
-    _shard_argv_impl,
-    attrs = {
-        "expected": attr.string_list(mandatory = True),
-        "output": attr.string(mandatory = True),
-    },
-)
+codegen_shard_argv_test = shard_argv_test("DxCodegenShard", "codegen_shard_writer", "language")

@@ -31,16 +31,12 @@ api_spec_typescript_client(
 
 codegen_shard_argv_test(
     name = "client_shard_argv_test",
-    expected = [
-        "--producer",
-        "//api_spec/tests:client",
-        "--language",
-        "typescript",
-        "--entry",
+    entries = [
         "gen/client.ts|gen||api_spec/tests/client.ts",
-        "--output",
     ],
+    language = "typescript",
     output = "api_spec/tests/client.dxcodegen.pb",
+    producer = "//api_spec/tests:client",
     target_under_test = ":client",
 )
 
@@ -103,16 +99,12 @@ go_client_action_test(
 
 codegen_shard_argv_test(
     name = "petstore_go_shard_argv_test",
-    expected = [
-        "--producer",
-        "//api_spec/tests:petstore_go",
-        "--language",
-        "go",
-        "--entry",
+    entries = [
         "gen/petstore.go|gen|petstore|api_spec/tests/petstore.go",
-        "--output",
     ],
+    language = "go",
     output = "api_spec/tests/petstore_go.dxcodegen.pb",
+    producer = "//api_spec/tests:petstore_go",
     target_under_test = ":petstore_go",
 )
 
@@ -131,16 +123,12 @@ api_spec_python_client(
 
 codegen_shard_argv_test(
     name = "petstore_py_shard_argv_test",
-    expected = [
-        "--producer",
-        "//api_spec/tests:petstore_py",
-        "--language",
-        "python",
-        "--entry",
+    entries = [
         "gen/petstore_py|gen||api_spec/tests/petstore_py",
-        "--output",
     ],
+    language = "python",
     output = "api_spec/tests/petstore_py.dxcodegen.pb",
+    producer = "//api_spec/tests:petstore_py",
     target_under_test = ":petstore_py",
 )
 
@@ -173,16 +161,12 @@ api_spec_rust_client(
 
 codegen_shard_argv_test(
     name = "petstore_rs_shard_argv_test",
-    expected = [
-        "--producer",
-        "//api_spec/tests:petstore_rs",
-        "--language",
-        "rust",
-        "--entry",
+    entries = [
         "gen/petstore.rs|gen||api_spec/tests/petstore.rs",
-        "--output",
     ],
+    language = "rust",
     output = "api_spec/tests/petstore_rs.dxcodegen.pb",
+    producer = "//api_spec/tests:petstore_rs",
     target_compatible_with = _NEEDS_PROGENITOR,
     target_under_test = ":petstore_rs",
 )

@@ -149,31 +149,23 @@ env_plan_analysis_tests(name = "env_plan_analysis")
 
 env_shard_argv_test(
     name = "env_shard_alpha_argv_test",
-    expected = [
-        "--producer",
-        "//core/env:env_shard_alpha",
-        "--integration",
-        "rust",
-        "--entry",
+    entries = [
         "runtime|stable-x86_64",
-        "--output",
     ],
+    integration = "rust",
     output = "env/env_shard_alpha.dxenv.pb",
+    producer = "//core/env:env_shard_alpha",
     target_under_test = ":env_shard_alpha",
 )
 
 env_shard_argv_test(
     name = "env_rust_fixture_argv_test",
-    expected = [
-        "--producer",
-        "//core/env:env_rust_fixture",
-        "--integration",
-        "rust",
-        "--entry",
+    entries = [
         "runtime|stable-x86_64|env/private/tools/env_shard/src/lib.rs",
-        "--output",
     ],
+    integration = "rust",
     output = "env/env_rust_fixture.dxenv.pb",
+    producer = "//core/env:env_rust_fixture",
     target_under_test = ":env_rust_fixture",
 )
 

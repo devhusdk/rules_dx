@@ -39,18 +39,13 @@ cc_test(
 
 codegen_shard_argv_test(
     name = "shapes_cc_shard_argv_test",
-    expected = [
-        "--producer",
-        "//thrift/tests:shapes_cc",
-        "--language",
-        "cpp",
-        "--entry",
+    entries = [
         "gen/thrift/tests/fixtures/api/api|gen||thrift/tests/fixtures/api/_thrift_cc/api",
-        "--entry",
         "gen/thrift/tests/fixtures/base/base|gen||thrift/tests/fixtures/base/_thrift_cc/base",
-        "--output",
     ],
+    language = "cpp",
     output = "thrift/tests/shapes_cc.dxcodegen.pb",
+    producer = "//thrift/tests:shapes_cc",
     target_under_test = ":shapes_cc",
 )
 
@@ -74,18 +69,13 @@ java_test(
 
 codegen_shard_argv_test(
     name = "shapes_java_shard_argv_test",
-    expected = [
-        "--producer",
-        "//thrift/tests:shapes_java",
-        "--language",
-        "java",
-        "--entry",
+    entries = [
         "gen/thrift/tests/fixtures/api/api.srcjar|gen||thrift/tests/fixtures/api/_thrift_java/api.srcjar",
-        "--entry",
         "gen/thrift/tests/fixtures/base/base.srcjar|gen||thrift/tests/fixtures/base/_thrift_java/base.srcjar",
-        "--output",
     ],
+    language = "java",
     output = "thrift/tests/shapes_java.dxcodegen.pb",
+    producer = "//thrift/tests:shapes_java",
     target_under_test = ":shapes_java",
 )
 
@@ -96,20 +86,14 @@ thrift_rust_library(
 
 codegen_shard_argv_test(
     name = "shapes_rs_shard_argv_test",
-    expected = [
-        "--producer",
-        "//thrift/tests:shapes_rs_generated",
-        "--language",
-        "rust",
-        "--entry",
+    entries = [
         "gen/lib.rs|gen||thrift/tests/shapes_rs_generated_thrift_rs/lib.rs",
-        "--entry",
         "gen/common.rs|gen||thrift/tests/shapes_rs_generated_thrift_rs/common.rs",
-        "--entry",
         "gen/shape.rs|gen||thrift/tests/shapes_rs_generated_thrift_rs/shape.rs",
-        "--output",
     ],
+    language = "rust",
     output = "thrift/tests/shapes_rs_generated.dxcodegen.pb",
+    producer = "//thrift/tests:shapes_rs_generated",
     target_under_test = ":shapes_rs_generated",
 )
 

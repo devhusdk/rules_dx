@@ -58,31 +58,23 @@ avro_cc_library(
 
 codegen_shard_argv_test(
     name = "point_cc_shard_argv_test",
-    expected = [
-        "--producer",
-        "//avro/tests:point_cc",
-        "--language",
-        "cpp",
-        "--entry",
+    entries = [
         "gen/point_cc.hh|gen|dx_avro|avro/tests/_avro_cc/point_cc/avro/tests/point_cc.hh",
-        "--output",
     ],
+    language = "cpp",
     output = "avro/tests/point_cc.dxcodegen.pb",
+    producer = "//avro/tests:point_cc",
     target_under_test = ":point_cc",
 )
 
 codegen_shard_argv_test(
     name = "shapes_cc_shard_argv_test",
-    expected = [
-        "--producer",
-        "//avro/tests:shapes_cc",
-        "--language",
-        "cpp",
-        "--entry",
+    entries = [
         "gen/shapes_cc.hh|gen|dx_avro|avro/tests/_avro_cc/shapes_cc/avro/tests/shapes_cc.hh",
-        "--output",
     ],
+    language = "cpp",
     output = "avro/tests/shapes_cc.dxcodegen.pb",
+    producer = "//avro/tests:shapes_cc",
     target_under_test = ":shapes_cc",
 )
 
@@ -142,16 +134,12 @@ java_test(
 codegen_shard_argv_test(
     name = "shapes_java_shard_argv_test",
     size = "small",
-    expected = [
-        "--producer",
-        "//avro/tests:shapes_java",
-        "--language",
-        "java",
-        "--entry",
+    entries = [
         "gen/shapes_java.srcjar|gen||avro/tests/shapes_java.srcjar",
-        "--output",
     ],
+    language = "java",
     output = "avro/tests/shapes_java.dxcodegen.pb",
+    producer = "//avro/tests:shapes_java",
     target_under_test = ":shapes_java",
 )
 

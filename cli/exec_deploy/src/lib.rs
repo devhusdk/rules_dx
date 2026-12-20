@@ -13,7 +13,7 @@ use dx_plan::resolve::{
     resolve_deploy,
 };
 use std::fs;
-use std::io::Write;
+use std::io::{self, Write};
 use std::path::Path;
 
 const DEPLOY_LIVE_ENV: &str = "DX_DEPLOY_LIVE";
@@ -324,13 +324,18 @@ fn sbom_line(workspace: &Path, sbom: &str) -> String {
 }
 
 fn size_line(workspace: &Path, stamp: &str, budget: &str) -> String {
-    let checked = (!stamp.is_empty())
-        .then(|| fs::read_to_string(workspace.join(stamp)).ok())
-        .flatten();
-    checked.map_or_else(
-        || format!("size_budget {budget}"),
-        |text| format!("{} (size_budget {budget})", text.trim()),
-    )
+    let checked = if stamp.is_empty() {
+        "size unknown, the target names no size stamp".to_owned()
+    } else {
+        match fs::read_to_string(workspace.join(stamp)) {
+            Ok(text) => text.trim().to_owned(),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                format!("size unknown, {stamp} is missing")
+            }
+            Err(error) => format!("size unknown, cannot read {stamp}: {error}"),
+        }
+    };
+    format!("{checked} (size_budget {budget})")
 }
 
 #[cfg(test)]
@@ -353,9 +358,15 @@ mod tests {
     }
 
     #[test]
-    fn size_line_without_a_readable_stamp_names_only_the_budget() {
+    fn size_line_without_a_readable_stamp_says_the_size_is_unknown_and_why() {
         let dir = Path::new("/nonexistent-dx-deploy");
-        assert_eq!(size_line(dir, "", "1MB"), "size_budget 1MB");
-        assert_eq!(size_line(dir, "missing.stamp", "1MB"), "size_budget 1MB");
+        assert_eq!(
+            size_line(dir, "", "1MB"),
+            "size unknown, the target names no size stamp (size_budget 1MB)"
+        );
+        assert_eq!(
+            size_line(dir, "missing.stamp", "1MB"),
+            "size unknown, missing.stamp is missing (size_budget 1MB)"
+        );
     }
 }

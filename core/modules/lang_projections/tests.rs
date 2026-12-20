@@ -577,8 +577,16 @@ fn conformance_quality_bzl_lists_format_and_lint_subjects() {
 #[test]
 fn parse_rejects_unknown_kinds() {
     let args: Vec<OsString> = ["nope=x", "--", "a/lang.json"].map(OsString::from).to_vec();
-    let error = parse(&args).unwrap_err();
-    assert!(error.ends_with(" or toolchains/<lang>"), "{error}");
+    assert_eq!(
+        parse(&args).unwrap_err(),
+        "nope=x: expected <kind>=<path>, kind one of all_languages.bzl, all_languages_src, \
+         conformance_quality.bzl, core_aspects, ecosystems_languages.json, \
+         families_languages.json, langs.bzl, lock_registry.bzl, lock_registry.json, \
+         quality_members.bzl, platform_keys.bzl, platforms.bzl, platforms.rs, platforms_json \
+         or toolchains/<lang>"
+    );
+    let twice: Vec<OsString> = ["langs.bzl=a", "langs.bzl=b"].map(OsString::from).to_vec();
+    assert_eq!(parse(&twice).unwrap_err(), "langs.bzl given twice");
     let langs_args: Vec<OsString> = ["langs.bzl=out", "--", "a/lang.json"]
         .map(OsString::from)
         .to_vec();

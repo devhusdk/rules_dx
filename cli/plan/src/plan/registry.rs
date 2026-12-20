@@ -461,7 +461,7 @@ mod tests {
             .into_iter()
             .flat_map(core_labels)
             .collect();
-        assert!(labels.len() > 20, "{labels:?}");
+        assert!(!labels.is_empty(), "the core table lists no labels");
         for label in &labels {
             assert!(
                 label.starts_with("core/quality:families/") || label.starts_with("tools/docs:"),

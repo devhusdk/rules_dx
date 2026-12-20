@@ -1,0 +1,8 @@
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+
+cc_library(
+    name = "bad_header",
+    hdrs = ["bad.h"],
+    features = ["parse_headers"],
+    visibility = ["//visibility:public"],
+)

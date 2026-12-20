@@ -739,7 +739,7 @@
     },
     "@@bazel_jar_jar+//internal:non_module_deps.bzl%non_module_deps": {
       "general": {
-        "bzlTransitiveDigest": "Y6zUUN+Lg8V1YX8Y7j6RBWfltcywP/mSvBbGtwj8K+A=",
+        "bzlTransitiveDigest": "nx2IBqPjpjOE17T5aYu02MH3mw7sZEoA6y2/mLlqGn8=",
         "usagesDigest": "yPUJRbCRF7ZBu5lCj2Y0tKOlweQexKh04B+dgm99R3U=",
         "recordedInputs": [
           "REPO_MAPPING:bazel_features+,bazel_features_globals bazel_features++version_extension+bazel_features_globals",
@@ -908,7 +908,7 @@
     },
     "@@rules_flutter+//flutter:extensions.bzl%flutter": {
       "general": {
-        "bzlTransitiveDigest": "Nmmf5Oul0LCvbeliBpRPO2ViNt5gGaQSY2sNN4wuChQ=",
+        "bzlTransitiveDigest": "z6b7+r4hQ8g3AARizDxEFMg0CTGv9rYx4CMwEN0Ua1g=",
         "usagesDigest": "anyU3nbOWJPvsK9ePVCFwIwJuQcwVRtX8IzohpJ1I5I=",
         "recordedInputs": [
           "REPO_MAPPING:apple_support+,bazel_features bazel_features+",

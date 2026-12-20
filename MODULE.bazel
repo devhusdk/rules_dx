@@ -86,6 +86,7 @@ single_version_override(
         "//patches/rules_cc:proto_info_rules_dx.patch",
         "//patches/rules_cc:module_map_path_mapping.patch",
         "//patches/rules_cc:toolchain_runtime_rpath.patch",
+        "//patches/rules_cc:parse_headers_main_repo.patch",
     ],
     version = "0.2.30",
 )
@@ -3568,6 +3569,12 @@ _fixture_repo(
     name = "consumer_cc",
     dev_dependency = True,
     path = "cc/tests/fixtures/consumer_cc/repo",
+)
+
+_fixture_repo(
+    name = "cc_parse_headers_external",
+    dev_dependency = True,
+    path = "cc/tests/fixtures/parse_headers/repo",
 )
 
 _fixture_repo(

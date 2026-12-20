@@ -33,6 +33,7 @@ cli/tests/entrypoint/consumer_sets/repo
 cli/tests/entrypoint/consumer_scaffold/repo
 cli/tests/entrypoint/consumer_completion/repo
 cc/tests/fixtures/consumer_cc/repo
+cc/tests/fixtures/parse_headers/repo
 go/tests/fixtures/samepkg/repo
 deploy/tests/fixtures/consumer_resources/repo
 deploy/tests/fixtures/consumer_archive/repo

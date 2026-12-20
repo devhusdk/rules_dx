@@ -3,7 +3,7 @@
 load("//cc/private/toolchain:pins.bzl", "GCC_VERSION", "LLVM_CLANG_VERSION", "MSVC_CL_BUILD")
 load("//core:platform_support.bzl", "compatible_with", "platform_support")
 load("//rust:defs.bzl", "rust_test")
-load("//tools/testing:nested_bazel.bzl", "NESTED_BAZEL_DATA", "NESTED_BAZEL_ENV", "NESTED_BAZEL_NETWORK_TAGS", "nested_bazel_size")
+load("//tools/testing:nested_bazel.bzl", "NESTED_BAZEL_DATA", "NESTED_BAZEL_ENV", "NESTED_BAZEL_HEAP_MB", "NESTED_BAZEL_NETWORK_TAGS", "nested_bazel_memory_tag", "nested_bazel_size")
 
 COMPILER_PRODUCERS = {
     "gcc": "GCC: (GNU) " + GCC_VERSION,
@@ -155,15 +155,20 @@ def hermetic_qualification(
         ],
     )
 
-def nested_bazel_test(name, *, data = None, env = None, env_inherit = None, size = None, tags = None, target_compatible_with = None, **kwargs):
-    """Declares a rust_test that runs a nested Bazel with the shared tags and env; the nested Bazel reaches the network."""
+def nested_bazel_test(name, *, data = None, env = None, env_inherit = None, heap_mb = NESTED_BAZEL_HEAP_MB, size = None, tags = None, target_compatible_with = None, **kwargs):
+    """Declares a rust_test that runs a nested Bazel with the shared tags and env; the nested Bazel reaches the network and its server gets a `heap_mb` heap."""
+    network_tags = NESTED_BAZEL_NETWORK_TAGS
+    heap_env = {}
+    if heap_mb != NESTED_BAZEL_HEAP_MB:
+        network_tags = [nested_bazel_memory_tag(heap_mb) if tag == nested_bazel_memory_tag() else tag for tag in network_tags]
+        heap_env = {"DX_NESTED_BAZEL_HEAP": "%dm" % heap_mb}
     rust_test(
         name = name,
         size = nested_bazel_size(name, size),
         data = (data or []) + NESTED_BAZEL_DATA,
-        env = {"RUST_TEST_THREADS": "1"} | NESTED_BAZEL_ENV | (env or {}),
+        env = {"RUST_TEST_THREADS": "1"} | NESTED_BAZEL_ENV | heap_env | (env or {}),
         env_inherit = ["DX_NESTED_BAZEL_FLAGS"] + (env_inherit or []),
-        tags = NESTED_BAZEL_NETWORK_TAGS + (tags or []),
+        tags = network_tags + (tags or []),
         target_compatible_with = target_compatible_with or [],
         **kwargs
     )

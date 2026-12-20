@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "dx_lock_check")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -16,3 +17,9 @@ real_source_target(
 )
 
 module_srcs(name = "module_srcs")
+
+dx_lock_check(
+    name = "gems_lock_check",
+    ecosystem = "ruby",
+    set = "gems",
+)

@@ -1,4 +1,6 @@
-use super::test_reports_shared_tests::{MINIMAL_TEST_XML, junit_file, junit_report, suite_names};
+use super::test_reports_shared_tests::{
+    MINIMAL_TEST_XML, evidence_run, gap, junit_file, junit_report, suite_names,
+};
 use super::test_support::{
     Harness, event_codes, json_events, test_result_line, write_bep_artifact,
 };
@@ -50,9 +52,10 @@ fn missing_artifacts_are_incomplete() {
         )]),
         ..Harness::new("test-empty")
     };
-    let (code, _, err) = harness.run(&["test", "--output=text"]);
-    assert_eq!(code, 1i32);
-    assert!(err.contains("incomplete_results"), "{err}");
+    let run = evidence_run(&harness, &["test"]);
+    assert_eq!(run.code, 1i32, "{}", run.out);
+    assert_eq!(run.errors, ["incomplete_results"], "{}", run.out);
+    assert_eq!(run.gaps, [gap("//a:t", 1, "missing")]);
 }
 
 #[test]

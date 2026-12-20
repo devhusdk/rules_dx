@@ -590,9 +590,11 @@ mod tests {
     use crate::adopt::test_support::{event, event_kinds, invocation, json_events, run};
     use dx_adopt::MODULE_VERSION;
     use dx_plan::args::Agent;
+    use dx_testing::cli::stderr_diagnostics;
     use dx_worktree::setup;
     use dx_worktree::setup::CLAUDE;
     use dx_worktree::setup::CODEX;
+    use std::collections::BTreeMap;
     use std::io::ErrorKind;
 
     #[test]
@@ -609,6 +611,25 @@ mod tests {
         for path in dx_adopt::preset_paths() {
             assert!(owned.contains(&path), "{path}");
         }
+    }
+
+    fn text_lines(out: &str) -> BTreeMap<&str, &str> {
+        out.lines()
+            .filter_map(|line| line.split_once(": "))
+            .collect()
+    }
+
+    fn check_line<'out>(out: &'out str, name: &str) -> Option<(&'out str, &'out str, &'out str)> {
+        let (status, rest) = text_lines(out).get(name)?.split_once(" (")?;
+        let (detail, hint) = rest.rsplit_once(") hint: ")?;
+        Some((status, detail, hint))
+    }
+
+    fn error_codes(err: &str) -> Vec<&str> {
+        stderr_diagnostics(err)
+            .into_iter()
+            .map(|found| found.0)
+            .collect()
     }
 
     fn write_module(root: &Path) {
@@ -650,13 +671,14 @@ mod tests {
         )
         .expect("record");
         let check = lease_check(&slot).expect("lease check");
-        assert_eq!(check.name, "lease");
-        assert!(
-            check.detail.contains("session s1 pid 7"),
-            "{}",
-            check.detail
+        assert_eq!(
+            (check.name.as_str(), check.status.as_str(), check.detail),
+            (
+                "lease",
+                "ok",
+                format!("{} held by session s1 pid 7 on feature/a", slot.display())
+            )
         );
-        assert!(check.detail.contains("feature/a"), "{}", check.detail);
         assert!(lease_check(scratch.path()).is_none());
     }
 
@@ -669,7 +691,7 @@ mod tests {
             (none.name.as_str(), none.status.as_str()),
             ("remote_cache", "ok")
         );
-        assert!(none.detail.contains("no remote cache"), "{}", none.detail);
+        assert_eq!(none.detail, "dx.toml names no remote cache");
         fs::write(
             root.join("dx.toml"),
             "[cache]\nremote = \"grpcs://remote.buildbuddy.io\"\nheader = \"x-buildbuddy-api-key\"\n",
@@ -682,30 +704,31 @@ mod tests {
             .join("remote-cache")
             .join("remote.buildbuddy.io");
         let missing = remote_cache_check(root, &env, &|_| true);
-        assert_eq!(missing.status, "warn");
-        assert!(
-            missing.detail.contains("no key found"),
-            "{}",
-            missing.detail
-        );
-        assert!(
-            missing.hint.contains("DX_REMOTE_CACHE_KEY"),
-            "{}",
-            missing.hint
-        );
-        assert!(
-            missing.hint.contains(&key.display().to_string()),
-            "{}",
-            missing.hint
+        assert_eq!(
+            (
+                missing.status.as_str(),
+                missing.detail.as_str(),
+                missing.hint.clone()
+            ),
+            (
+                "warn",
+                "remote cache grpcs://remote.buildbuddy.io is off: no key found",
+                format!(
+                    "set DX_REMOTE_CACHE_KEY or write the key to {}",
+                    key.display()
+                )
+            )
         );
         fs::create_dir_all(key.parent().expect("parent")).expect("mkdir");
         fs::write(&key, "s3cr3t-value\n").expect("key");
         let fresh = remote_cache_check(root, &env, &|_| true);
-        assert_eq!(fresh.status, "ok");
-        assert!(
-            fresh.detail.contains("no run recorded yet"),
-            "{}",
-            fresh.detail
+        let reached = format!(
+            "grpcs://remote.buildbuddy.io reachable; key from {}",
+            key.display()
+        );
+        assert_eq!(
+            (fresh.status.as_str(), fresh.detail.clone()),
+            ("ok", format!("{reached}; no run recorded yet"))
         );
         let tally = crate::ActionTally::default();
         tally.record(&dx_output::lifecycle::ActionCounts {
@@ -716,21 +739,26 @@ mod tests {
         });
         remote_cache::record_last_run(root, &tally);
         let ok = remote_cache_check(root, &env, &|_| true);
-        assert_eq!(ok.status, "ok");
-        for part in [
-            "grpcs://remote.buildbuddy.io reachable",
-            &format!("key from {}", key.display()),
-            "3 of 10 actions from the remote cache (30%)",
-        ] {
-            assert!(ok.detail.contains(part), "{part}: {}", ok.detail);
-        }
+        let last_run = "last run: 3 of 10 actions from the remote cache (30%)";
+        assert_eq!(
+            (ok.status.as_str(), ok.detail.clone()),
+            ("ok", format!("{reached}; {last_run}"))
+        );
         let down = remote_cache_check(root, &env, &|_| false);
-        assert_eq!(down.status, "warn");
-        assert!(down.detail.contains("unreachable"), "{}", down.detail);
-        assert!(
-            down.hint.contains("remote.buildbuddy.io:443"),
-            "{}",
-            down.hint
+        assert_eq!(
+            (
+                down.status.as_str(),
+                down.detail.clone(),
+                down.hint.as_str()
+            ),
+            (
+                "warn",
+                format!(
+                    "grpcs://remote.buildbuddy.io unreachable; key from {}; {last_run}",
+                    key.display()
+                ),
+                "check the network path to remote.buildbuddy.io:443; builds run locally until it answers"
+            )
         );
         for check in [missing, fresh, ok, down] {
             assert!(!check.detail.contains("s3cr3t") && !check.hint.contains("s3cr3t"));
@@ -746,11 +774,13 @@ mod tests {
             (first.name.as_str(), first.status.as_str()),
             ("init", "warn")
         );
-        assert!(
-            first.detail.contains("missing MODULE.bazel"),
-            "{}",
-            first.detail
-        );
+        let missing: Vec<&str> = first
+            .detail
+            .split("; ")
+            .find_map(|clause| clause.strip_prefix("missing "))
+            .map(|paths| paths.split(", ").collect())
+            .unwrap_or_default();
+        assert!(missing.contains(&"MODULE.bazel"), "{}", first.detail);
         let (code, _out, err) = run(
             &invocation(&["init", "--apply", "--agents=claude,codex,gemini,copilot"]),
             root,
@@ -763,8 +793,10 @@ mod tests {
         )
         .expect("stale");
         let stale = init_check(root);
-        assert_eq!(stale.status, "warn");
-        assert!(stale.detail.contains("stale AGENTS.md"), "{}", stale.detail);
+        assert_eq!(
+            (stale.status.as_str(), stale.detail.as_str()),
+            ("warn", "stale AGENTS.md")
+        );
         fs::write(root.join("AGENTS.md"), super::super::agents::block()).expect("current");
         fs::remove_file(root.join(".claude/settings.json")).expect("rm");
         assert_eq!(init_check(root).status, "ok");
@@ -775,7 +807,10 @@ mod tests {
         .expect("settings");
         fs::write(root.join("CLAUDE.md"), "# Mine\n").expect("claude");
         let claude = init_check(root);
-        assert!(claude.detail.contains("CLAUDE.md"), "{}", claude.detail);
+        assert_eq!(
+            (claude.status.as_str(), claude.detail.as_str()),
+            ("warn", "stale CLAUDE.md (lacks @AGENTS.md)")
+        );
         fs::write(root.join("CLAUDE.md"), "@AGENTS.md\n").expect("claude");
         assert_eq!(init_check(root).status, "ok");
         #[cfg(unix)]
@@ -786,16 +821,19 @@ mod tests {
         }
         fs::create_dir_all(root.join(".codex")).expect("dir");
         fs::write(root.join(".codex/hooks.json"), "{}\n").expect("codex");
+        let lacks = setup::workspace_missing(root)
+            .into_iter()
+            .find(|entry| entry.0 == CODEX.path)
+            .map(|entry| entry.1.join("; "))
+            .expect("codex hooks lack entries");
         let codex = init_check(root);
-        assert_eq!(codex.status, "warn");
-        assert!(
-            codex
-                .detail
-                .contains(".codex/hooks.json (lacks hooks: PreToolUse (Bash)"),
-            "{}",
-            codex.detail
+        assert_eq!(
+            (codex.status.as_str(), codex.detail.clone()),
+            (
+                "warn",
+                format!("stale {} (lacks hooks: {lacks})", CODEX.path)
+            )
         );
-        assert!(!codex.detail.contains(".claude"), "{}", codex.detail);
         fs::write(root.join(".codex/hooks.json"), setup::settings_text(&CODEX)).expect("codex");
         assert_eq!(init_check(root).status, "ok");
     }
@@ -808,7 +846,11 @@ mod tests {
         write_module(&root);
         let (code, out, _err) = run(&inv, &root);
         assert_eq!(code, 0i32);
-        assert!(out.contains("pin: ok"));
+        assert_eq!(
+            check_line(&out, "pin").map(|line| line.0),
+            Some("ok"),
+            "{out}"
+        );
     }
 
     #[test]
@@ -859,7 +901,12 @@ mod tests {
     #[test]
     fn status_without_dx_toml_lists_no_config() {
         let out = status_with(&[], &["status"]);
-        assert!(!out.contains("\nconfig "), "{out}");
+        assert!(
+            text_lines(&out)
+                .keys()
+                .all(|key| !key.starts_with("config ")),
+            "{out}"
+        );
     }
 
     #[test]
@@ -872,9 +919,18 @@ mod tests {
             ),
         ];
         let out = status_with(&files, &["status"]);
-        assert!(out.contains("tools python lint: ruff\n"), "{out}");
-        assert!(out.contains("tools python typecheck: ty\n"), "{out}");
-        assert!(!out.contains("tools python format"), "{out}");
+        let python: Vec<(&str, &str)> = text_lines(&out)
+            .into_iter()
+            .filter(|line| line.0.starts_with("tools python "))
+            .collect();
+        assert_eq!(
+            python,
+            [
+                ("tools python lint", "ruff"),
+                ("tools python typecheck", "ty")
+            ],
+            "{out}"
+        );
         let json = json_events(&status_with(&files, &["status", "--output=json"]));
         let lint = json
             .iter()
@@ -892,7 +948,11 @@ mod tests {
         for text in ["skip_tools = [\n", "nosuchkey = 1\n"] {
             let files = [("dx.toml", text)];
             let out = status_with(&files, &["status"]);
-            assert!(out.contains("dx.toml: warn"), "{text}: {out}");
+            assert_eq!(
+                check_line(&out, "dx.toml").map(|line| line.0),
+                Some("warn"),
+                "{text}: {out}"
+            );
             let json = json_events(&status_with(&files, &["status", "--output=json"]));
             let check = json
                 .iter()
@@ -925,18 +985,26 @@ mod tests {
     fn status_lists_the_root_config_of_a_detected_tool() {
         let files = [("a.py", "x = 1\n"), ("ruff.toml", "")];
         let out = status_with(&files, &["status"]);
-        assert!(out.contains("config ruff: ruff.toml\n"), "{out}");
+        assert_eq!(
+            text_lines(&out).get("config ruff"),
+            Some(&"ruff.toml"),
+            "{out}"
+        );
         let json = json_events(&status_with(&files, &["status", "--output=json"]));
         let config = event(&json, "config_file");
         assert_eq!(config["tool"], "ruff");
         assert_eq!(config["file"], "ruff.toml");
     }
 
-    fn assert_pin_warns(words: &[&str], root: &Path, hint: &str) {
+    fn assert_pin_warns(words: &[&str], root: &Path, hint: Option<&str>) {
         let inv = invocation(words);
         let (code, out, err) = run(&inv, root);
         assert_eq!(code, 1i32, "words: {words:?}: {err}");
-        assert!(err.contains("failed checks: module"), "{err}");
+        assert_eq!(
+            stderr_diagnostics(&err),
+            [(CODE_STATUS_CHECK_FAILED, "failed checks: module (see hint)")],
+            "{err}"
+        );
         if words.contains(&"--output=json") {
             let events = json_events(&out);
             let pin = events
@@ -944,9 +1012,15 @@ mod tests {
                 .find(|event| event["name"] == serde_json::json!("pin"))
                 .expect("pin status event");
             assert_eq!(pin["severity"], serde_json::json!("warning"));
-            assert_eq!(pin["hint"], serde_json::json!(hint));
+            if let Some(hint) = hint {
+                assert_eq!(pin["hint"], serde_json::json!(hint));
+            }
         } else {
-            assert!(out.contains("pin: warn"), "{out}");
+            let pin = check_line(&out, "pin").expect("pin line");
+            assert_eq!(pin.0, "warn", "{out}");
+            if let Some(hint) = hint {
+                assert_eq!(pin.2, hint, "{out}");
+            }
         }
     }
 
@@ -960,7 +1034,7 @@ mod tests {
                 "bazel_dep(name = \"rules_dx\", version = \"9.9.9\")\n",
             )
             .expect("module");
-            assert_pin_warns(&words, &root, "dx upgrade");
+            assert_pin_warns(&words, &root, Some("dx upgrade"));
         }
     }
 
@@ -970,7 +1044,7 @@ mod tests {
             let scratch = dx_test_scratch::tempdir("dx-adopt-status-missing-");
             let root = scratch.path().to_path_buf();
             fs::write(root.join("MODULE.bazel"), "module(name = \"demo\")\n").expect("module");
-            assert_pin_warns(&words, &root, "dx init --apply");
+            assert_pin_warns(&words, &root, Some("dx init --apply"));
         }
     }
 
@@ -983,7 +1057,7 @@ mod tests {
             "bazel_dep(name = \"rules_dx\", version = \"\")\n",
         )
         .expect("module");
-        assert_pin_warns(&["status"], &root, "dx init --apply");
+        assert_pin_warns(&["status"], &root, None);
     }
 
     #[test]
@@ -994,17 +1068,23 @@ mod tests {
         write_module(&root);
         let (code, out, err) = run(&inv, &root);
         assert_eq!(code, 0i32, "{err}");
-        for command in Command::value_variants() {
-            assert!(
-                out.contains(&format!("capability {}:", command.name())),
-                "{out}"
-            );
-        }
-        assert!(!out.contains("capability capabilities:"), "{out}");
-        assert!(
-            out.contains("capability workspace:tools:") && out.contains("availability: unknown"),
-            "{out}"
-        );
+        let lines = text_lines(&out);
+        let capabilities: BTreeSet<&str> = lines
+            .keys()
+            .filter_map(|key| key.strip_prefix("capability "))
+            .collect();
+        let expected: BTreeSet<&str> = Command::value_variants()
+            .iter()
+            .map(|command| command.name())
+            .chain(["workspace:tools"])
+            .collect();
+        assert_eq!(capabilities, expected, "{out}");
+        let fields: Vec<&str> = lines
+            .get("capability workspace:tools")
+            .and_then(|value| value.split_once(" [")?.1.strip_suffix(']'))
+            .map(|fields| fields.split("; ").collect())
+            .unwrap_or_default();
+        assert!(fields.contains(&"availability: unknown"), "{out}");
     }
 
     fn state_of(out: &str, path: &str) -> String {
@@ -1066,7 +1146,7 @@ mod tests {
         let (code, _out, err) = run(&invocation(&["init", "--apply"]), &root);
         assert_eq!(code, 0i32, "{err}");
         let (_code, out, _err) = run(&invocation(&["status"]), &root);
-        assert!(!out.contains("\nfile "), "{out}");
+        assert!(out.lines().all(|line| !line.starts_with("file ")), "{out}");
     }
 
     #[test]
@@ -1086,7 +1166,12 @@ mod tests {
         let text = invocation(&["status"]);
         let (plain_code, plain_out, plain_err) = run(&text, &root);
         assert_eq!(plain_code, 0i32, "{plain_err}");
-        assert!(!plain_out.contains("capability "), "{plain_out}");
+        assert!(
+            text_lines(&plain_out)
+                .keys()
+                .all(|key| !key.starts_with("capability ")),
+            "{plain_out}"
+        );
     }
 
     #[test]
@@ -1190,8 +1275,16 @@ mod tests {
             fs::write(root.join("MODULE.bazel"), "module(name = \"app\")\n").expect("module");
             let (code, out, err) = run(&inv, &root);
             assert_eq!(code, 1i32, "words: {words:?}");
-            assert!(err.contains(CODE_STATUS_CHECK_FAILED), "{err}");
-            assert!(out.contains("dx init"), "{out}");
+            assert_eq!(error_codes(&err), [CODE_STATUS_CHECK_FAILED], "{err}");
+            let pin_hint = if words.contains(&"--output=json") {
+                json_events(&out)
+                    .into_iter()
+                    .find(|event| event["name"] == "pin")
+                    .and_then(|event| event["hint"].as_str().map(str::to_owned))
+            } else {
+                check_line(&out, "pin").map(|line| line.2.to_owned())
+            };
+            assert_eq!(pin_hint.as_deref(), Some("dx init --apply"), "{out}");
         }
     }
 
@@ -1203,7 +1296,7 @@ mod tests {
         fs::write(root.join("dx.toml"), "skip_tools = [\n").expect("config");
         let (code, _out, err) = run(&invocation(&["status", "--files"]), &root);
         assert_eq!(code, 1i32, "{err}");
-        assert!(err.contains("init_failed"), "{err}");
+        assert_eq!(error_codes(&err), ["init_failed"], "{err}");
     }
 
     #[test]
@@ -1218,8 +1311,12 @@ mod tests {
         .expect("module");
         let (code, out, err) = run(&inv, &root);
         assert_eq!(code, 1i32);
-        assert!(err.contains(CODE_STATUS_CHECK_FAILED), "{err}");
-        assert!(out.contains("pin: warn"), "{out}");
+        assert_eq!(error_codes(&err), [CODE_STATUS_CHECK_FAILED], "{err}");
+        assert_eq!(
+            check_line(&out, "pin").map(|line| line.0),
+            Some("warn"),
+            "{out}"
+        );
     }
 
     #[test]
@@ -1232,7 +1329,7 @@ mod tests {
         fs::write(root.join(".dx/local/setups/current"), "foreign").expect("foreign");
         let (code, out, err) = run(&inv, &root);
         assert_eq!(code, 1i32);
-        assert!(err.contains(CODE_STATUS_CHECK_FAILED), "{err}");
+        assert_eq!(error_codes(&err), [CODE_STATUS_CHECK_FAILED], "{err}");
         let events = json_events(&out);
         let tools = events
             .iter()

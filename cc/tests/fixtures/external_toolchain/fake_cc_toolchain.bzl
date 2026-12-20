@@ -44,11 +44,12 @@ def fake_cc_toolchain(name, compiler, target, tool = "/bin/false", tool_file = N
         tool_file = tool_file,
     )
     native.filegroup(name = name + "_empty")
+    tool_files = tool_file or name + "_empty"
     cc_toolchain(
         name = name,
-        all_files = name + "_empty",
-        ar_files = name + "_empty",
-        compiler_files = name + "_empty",
+        all_files = tool_files,
+        ar_files = tool_files,
+        compiler_files = tool_files,
         dwp_files = name + "_empty",
         linker_files = name + "_empty",
         objcopy_files = name + "_empty",

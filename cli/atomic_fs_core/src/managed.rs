@@ -187,7 +187,7 @@ pub fn replace_pointer(target: &Path, pointer: &Path, kind: PointerKind) -> io::
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
-    fs::create_dir_all(crate::long_path(parent)?)?;
+    crate::create_dirs(parent)?;
     let ((), stage) = tempfile::Builder::new()
         .prefix(&crate::staging_prefix(pointer))
         .suffix(crate::STAGING_SUFFIX)

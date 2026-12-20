@@ -55,33 +55,9 @@ device() {
 }
 
 wait_log() {
-    want="$1"
-    count="$2"
-    waited=0
-    while [ "${waited}" -lt 60 ]; do
-        seen="$("${ADB}" -s "${serial}" logcat -d -s DxRustApk:I 2>/dev/null | grep -c -- "${want}" || true)"
-        if [ "${seen:-0}" -ge "${count}" ]; then
-            echo "device_run: saw ${want} x${seen}"
-            return 0
-        fi
-        sleep 1
-        waited=$((waited + 1))
-    done
-    echo "device_run: logcat shows '${want}' fewer than ${count} times after 60 s" >&2
-    return 1
-}
-
-wait_focus() {
-    waited=0
-    while [ "${waited}" -lt 60 ]; do
-        if "${ADB}" -s "${serial}" shell dumpsys window 2>/dev/null | grep mCurrentFocus | grep -q -- "$1"; then
-            echo "device_run: $1 has window focus"
-            return 0
-        fi
-        sleep 1
-        waited=$((waited + 1))
-    done
-    echo "device_run: $1 has no window focus after 60 s" >&2
+    if sh ./android/tests/fixtures/rust_apk/device_wait.sh "${serial}" "$1" "$2"; then
+        return 0
+    fi
     device shell dumpsys window windows > "${evidence}/window-$$.txt" 2>&1
     return 1
 }
@@ -97,7 +73,6 @@ send_once() {
     if [ "${wait_rc}" -eq 0 ]; then
         return 0
     fi
-    device shell dumpsys window windows > "${evidence}/window-$$.txt" 2>&1
     device shell dumpsys input > "${evidence}/input-$$.txt" 2>&1
     return 1
 }
@@ -158,7 +133,7 @@ no_effect() {
 drive_app() {
     out="$1"
     wait_log "lifecycle=resume" 1
-    wait_focus "${app}"
+    wait_log "focus=1" 1
     send_once "input=touch" shell 'input touchscreen tap 200 400; input touchscreen swipe 200 400 210 410 150'
     send_once "input=key" shell input keyevent KEYCODE_ENTER
     device shell input keyevent KEYCODE_HOME

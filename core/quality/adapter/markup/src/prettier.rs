@@ -17,15 +17,6 @@ struct SvelteFrame {
 }
 
 #[inline]
-pub fn parse_prettier_check(
-    stderr: &[u8],
-    code: Option<i32>,
-    files: &[&str],
-) -> Result<Vec<FileFinding>, ParseError> {
-    parse_prettier_check_with_sources(stderr, code, files, |_| None)
-}
-
-#[inline]
 pub fn parse_prettier_check_with_sources(
     stderr: &[u8],
     code: Option<i32>,
@@ -336,6 +327,14 @@ fn error_position(message: &str) -> Option<(u64, u64)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn parse_prettier_check(
+        stderr: &[u8],
+        code: Option<i32>,
+        files: &[&str],
+    ) -> Result<Vec<FileFinding>, ParseError> {
+        parse_prettier_check_with_sources(stderr, code, files, |_| None)
+    }
 
     #[test]
     fn prettier_check_reports_warn_lines() {

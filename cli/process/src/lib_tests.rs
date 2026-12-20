@@ -341,8 +341,8 @@ fn build_workflow_argv(
     labels: &[String],
     startup_options: &[String],
 ) -> Result<Vec<String>, DxError> {
-    let _guard = dx_testing::serial();
-    super::build_workflow_argv(
+    build_workflow_argv_with(
+        ArgvPolicy::new(&BazelRcPolicy::hermetic()),
         WorkflowArgv::new(
             bazel_command,
             SharedSettingGuards::new("rules_dx", bazel_command, false)?,

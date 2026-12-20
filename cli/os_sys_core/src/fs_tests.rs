@@ -1,6 +1,5 @@
 use crate::fs::{
-    is_link, is_remote, link_dir, link_entry, make_writable, read_dir_link, remove_install_base,
-    space,
+    is_link, is_remote, link_dir, link_entry, make_writable, remove_install_base, space,
 };
 #[cfg(unix)]
 use crate::process;
@@ -158,7 +157,7 @@ fn link_dir_creates_a_link_that_reads_back_and_resolves() {
     assert!(!is_link(&target));
     assert!(!is_link(&scratch.path().join("missing")));
     assert_eq!(
-        fs::canonicalize(read_dir_link(&link).expect("read")).expect("canonical"),
+        fs::canonicalize(fs::read_link(&link).expect("read")).expect("canonical"),
         fs::canonicalize(&target).expect("canonical")
     );
     assert_eq!(

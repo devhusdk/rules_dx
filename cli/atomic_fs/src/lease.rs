@@ -160,16 +160,6 @@ pub fn try_lock_file(path: &Path, create: bool) -> io::Result<Option<File>> {
 }
 
 #[inline]
-pub fn try_lock_file_shared(path: &Path, create: bool) -> io::Result<Option<File>> {
-    let file = open_lock_file(path, create)?;
-    match file.try_lock_shared() {
-        Ok(()) => Ok(Some(file)),
-        Err(fs::TryLockError::WouldBlock) => Ok(None),
-        Err(fs::TryLockError::Error(other)) => Err(other), // LCOV_EXCL_LINE - reason: non-contention lock error, issue: 1381
-    }
-}
-
-#[inline]
 pub fn acquire_exclusive_at(path: &Path, timeout: Duration) -> io::Result<ExclusiveLease> {
     let file = open_lease_file(path)?;
     match super::lock_exclusive(&file, timeout) {

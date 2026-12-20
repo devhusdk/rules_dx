@@ -265,12 +265,6 @@ fn scan_at(root: &Path, now: SystemTime) -> Result<Table, DigestTableError> {
 
 #[must_use]
 #[inline]
-pub fn digests_of(root: &Path, rels: &[String]) -> Option<Vec<RawDigest>> {
-    digests_cached_in(&dx_path::state::input_stat_cache_path(root), root, rels)
-}
-
-#[must_use]
-#[inline]
 pub fn digests_cached_in(path: &Path, root: &Path, rels: &[String]) -> Option<Vec<RawDigest>> {
     digests_at(path, root, rels, SystemTime::now())
 }

@@ -16,7 +16,7 @@ mod results;
 #[cfg(test)]
 #[path = "quality_skip_notes_tests.rs"]
 mod quality_skip_notes_tests;
-use crate::check_build::{ScopeMemo, SharedChecks, SharedRead};
+use crate::check_build::{ScopeMemo, SharedChecks, SharedRead, UmbrellaChecks};
 use crate::quality_apply::{apply_collected_changes, project_status, terminal_on_disk};
 use crate::quality_emit::{EmitCounts, EmitInputs, emit_findings, not_applied_hint};
 use crate::quality_patch::render_diff_patch;
@@ -194,9 +194,9 @@ pub fn execute_quality_request(request: &QualityRequest, env: Env<'_>) -> i32 {
 pub fn execute_quality_phase(
     request: &QualityRequest,
     env: Env<'_>,
-    shared: Option<&mut SharedChecks>,
+    umbrella: Option<&mut UmbrellaChecks>,
 ) -> PhaseRun {
-    execute_quality_phase_with_fs(request, env, &dx_atomic_fs::write_atomic, shared)
+    execute_quality_phase_with_fs(request, env, &dx_atomic_fs::write_atomic, umbrella)
 }
 
 #[inline]
@@ -204,11 +204,11 @@ pub fn execute_quality_phase_with_fs(
     request: &QualityRequest,
     env: Env<'_>,
     fs: &WriteAtomic,
-    shared: Option<&mut SharedChecks>,
+    umbrella: Option<&mut UmbrellaChecks>,
 ) -> PhaseRun {
     let mut kind = PhaseKind::Selection;
     let mut effects = PhaseEffects::default();
-    let code = run_quality(request, env, fs, &mut kind, &mut effects, shared);
+    let code = run_quality(request, env, fs, &mut kind, &mut effects, umbrella);
     PhaseRun {
         code,
         kind,
@@ -222,7 +222,7 @@ fn run_quality(
     fs: &WriteAtomic,
     kind: &mut PhaseKind,
     effects: &mut PhaseEffects,
-    shared: Option<&mut SharedChecks>,
+    umbrella: Option<&mut UmbrellaChecks>,
 ) -> i32 {
     let Env {
         workspace,
@@ -263,7 +263,7 @@ fn run_quality(
         fs,
         kind,
         effects,
-        shared,
+        umbrella,
     );
     latched.exit_code(code)
 }
@@ -428,9 +428,6 @@ fn notify_bound_configs(
     env: &mut Env<'_>,
     bound: &[String],
 ) -> Result<(), i32> {
-    if bound.is_empty() {
-        return Ok(());
-    }
     let message = format!(
         "checked only the owners of {}; run `dx check` to re-check everything that reads it",
         bound.join(" ")
@@ -456,8 +453,10 @@ fn run_quality_request(
     fs: &WriteAtomic,
     kind: &mut PhaseKind,
     effects: &mut PhaseEffects,
-    mut shared: Option<&mut SharedChecks>,
+    umbrella: Option<&mut UmbrellaChecks>,
 ) -> i32 {
+    let mut alone = false;
+    let (mut shared, notified) = umbrella.map_or((None, &mut alone), UmbrellaChecks::split);
     let planned_reports = match plan_quality_reports(request, &mut env) {
         Ok(planned) => planned,
         Err(exit) => return exit,
@@ -506,14 +505,11 @@ fn run_quality_request(
             return resolve_failed(request.common.output, env.out, env.err, &error);
         }
     };
-    if !bound.is_empty() {
-        let notified = shared.as_ref().is_some_and(|checks| checks.notified());
-        if !notified && let Err(exit) = notify_bound_configs(request, &mut env, &bound) {
+    if !bound.is_empty() && !*notified {
+        if let Err(exit) = notify_bound_configs(request, &mut env, &bound) {
             return exit;
         }
-        if let Some(checks) = shared.as_deref_mut() {
-            checks.mark_notified();
-        }
+        *notified = true;
     }
     let Some((resolved, marked)) = scoped else {
         return finish_unowned(request, &mut env);

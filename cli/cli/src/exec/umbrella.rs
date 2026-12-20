@@ -18,7 +18,7 @@ use dx_exec_core::common::{
     print_phase, report_failed, write_report_file,
 };
 use dx_exec_core::failure::CODE_INVALID_SCOPE;
-use dx_exec_quality::check_build::SharedChecks;
+use dx_exec_quality::check_build::UmbrellaChecks;
 use dx_exec_quality::execute_quality_request;
 use dx_exec_quality::{execute_quality_phase, guard_build_output};
 use dx_output::{
@@ -386,15 +386,11 @@ struct Run {
     quality_applied: bool,
     reports_ok: bool,
     rerun_planned: bool,
-    shared: Option<SharedChecks>,
+    shared: UmbrellaChecks,
     skip_cause: String,
     stdout_exit: Option<i32>,
     stop_code: Option<i32>,
     walls: Vec<PhaseWall>,
-}
-
-fn shared_checks(request: &UmbrellaRequest) -> Option<SharedChecks> {
-    (!request.applies()).then(|| SharedChecks::new(request))
 }
 
 enum Step {
@@ -429,7 +425,7 @@ impl Run {
             quality_applied: false,
             reports_ok: true,
             rerun_planned: false,
-            shared: shared_checks(request),
+            shared: UmbrellaChecks::new(request),
             skip_cause: String::from("an earlier phase failed"),
             stdout_exit: None,
             stop_code: None,
@@ -1196,7 +1192,7 @@ fn execute_phase(
     phase_reports: Vec<ReportRequest>,
     phase_out: &mut dyn Write,
     phase_err: &mut dyn Write,
-    shared: Option<&mut SharedChecks>,
+    shared: &mut UmbrellaChecks,
 ) -> PhaseRun {
     let request = base.request;
     let phase_env = base.env(phase_nonce, phase_out, phase_err);
@@ -1210,7 +1206,7 @@ fn execute_phase(
         execute_test_phase(test, phase_env)
     } else {
         match request.phase_quality_request(phase, phase_reports) {
-            Ok(phase_request) => execute_quality_phase(&phase_request, phase_env, shared),
+            Ok(phase_request) => execute_quality_phase(&phase_request, phase_env, Some(shared)),
             Err(message) if request.common.output == OutputMode::Json => PhaseRun {
                 code: pre_exec(
                     request.common.output,
@@ -1295,7 +1291,7 @@ fn run_step(
         )
     };
     let mut elapsed = started.elapsed();
-    if let Some(build) = run.shared.as_mut().and_then(SharedChecks::take_timing) {
+    if let Some(build) = run.shared.take_timing() {
         elapsed = elapsed.saturating_sub(build.wall);
         let counts = print_phase(
             output,
@@ -1386,7 +1382,7 @@ fn buffer_phase(
         phase_reports,
         &mut phase_out,
         &mut phase_err,
-        run.shared.as_mut(),
+        &mut run.shared,
     );
     ran.kind = settled_kind(ran.code, ran.kind);
     if ran.kind == PhaseKind::Selection && ran.code != 0i32 {
@@ -1423,7 +1419,7 @@ fn relay_phase(
         phase_reports,
         &mut relay,
         &mut tee,
-        run.shared.as_mut(),
+        &mut run.shared,
     );
     ran.kind = settled_kind(ran.code, ran.kind);
     let phase_err = tee.into_copy();
@@ -1487,7 +1483,7 @@ fn run_umbrella(
             && !heap_keeps_analysis(query_runner, workspace, &request.bazel_startup_options)
         {
             base.request = later;
-            run.shared = shared_checks(later);
+            run.shared.replan(later);
         }
         match run_step(&base, &graph_memo, &mut run, current, out, err) {
             Step::Next => {}

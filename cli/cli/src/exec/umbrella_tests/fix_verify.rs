@@ -13,6 +13,7 @@ use crate::exec::test_support::event_codes;
 use crate::exec::test_support::graph_rule;
 use crate::exec::test_support::intended_witness;
 use crate::exec::test_support::json_events;
+use crate::exec::test_support::next_steps;
 use crate::exec::test_support::plan_summaries;
 use dx_output::OutputMode;
 use quality_result::proto::Convergence;
@@ -120,6 +121,12 @@ fn check_apply_on_a_workspace_config_runs_every_phase_on_its_owners() {
             ("typecheck analysis", "//tools/workspace:lib"),
         ],
         "the config scope stands for its owners, never //...: {out}{err}"
+    );
+    assert_eq!(
+        next_steps(&err),
+        ["checked only the owners of tools/workspace/clippy.toml; \
+             run `dx check` to re-check everything that reads it"],
+        "every phase checks the same owners, so the notice prints once: {err}"
     );
 }
 

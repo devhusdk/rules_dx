@@ -607,7 +607,12 @@ pub(super) fn audit_live_missing_yanked_data_is_never_clean() {
         set: "cargo".to_owned(),
         detail: format!(
             "{} has no yanked-version data for serde",
-            workspace.borrow().join(yanked_rel("cargo")).display()
+            advisory::day_dir(&workspace.borrow(), TEST_AUDIT_TODAY)
+                .join(format!(
+                    "{}.json",
+                    advisory::yanked_family("cargo").expect("a set with yanked versions")
+                ))
+                .display()
         ),
     };
     assert_eq!(

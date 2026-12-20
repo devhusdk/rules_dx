@@ -645,9 +645,11 @@ fn unused_deps_in_one_build_file_become_one_change() {
     assert_eq!(change.path, "p/BUILD.bazel");
     let after = apply_to_bytes(TWO_DEPS.as_bytes(), &change.edits).expect("applied");
     let after_text = String::from_utf8(after).expect("utf8");
-    assert!(
-        !after_text.contains("//a:a") && !after_text.contains("//b:b"),
-        "{after_text}"
+    assert_eq!(
+        after_text,
+        TWO_DEPS
+            .replace("[\"//a:a\"]", "[]")
+            .replace("[\"//b:b\"]", "[]")
     );
     assert!(
         collected
@@ -683,14 +685,7 @@ fn missing_dep_is_added_while_the_only_entry_is_removed() {
     let change = &collected.changes[0];
     let after = apply_to_bytes(TWO_DEPS.as_bytes(), &change.edits).expect("applied");
     let after_text = String::from_utf8(after).expect("utf8");
-    assert!(
-        after_text.contains("deps = [\"//q:needed\"]"),
-        "{after_text}"
-    );
-    assert!(
-        !after_text.contains("//a:a") && after_text.contains("//b:b"),
-        "{after_text}"
-    );
+    assert_eq!(after_text, TWO_DEPS.replace("//a:a", "//q:needed"));
     let on_list = |event: &DiagnosticEvent| event.message.contains("@@x//:y");
     let external = collected
         .initial
@@ -728,9 +723,11 @@ fn unused_dep_edit_composes_with_another_editor() {
     assert_eq!(collected.changes.len(), 1);
     let after = apply_to_bytes(TWO_DEPS.as_bytes(), &collected.changes[0].edits).expect("applied");
     let after_text = String::from_utf8(after).expect("utf8");
-    assert!(
-        after_text.starts_with('X') && !after_text.contains("//a:a"),
-        "{after_text}"
+    assert_eq!(
+        after_text,
+        TWO_DEPS
+            .replacen("rust_library", "Xust_library", 1)
+            .replace("[\"//a:a\"]", "[]")
     );
 }
 

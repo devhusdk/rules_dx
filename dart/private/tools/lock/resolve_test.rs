@@ -92,7 +92,7 @@ mod tests {
         let (command, pub_output) = error.split_once('\n').unwrap_or_default();
         assert_eq!(
             command,
-            "dart pub get failed: dart --suppress-analytics pub get --no-precompile failed with exit 66:"
+            "dart pub get failed: dart --suppress-analytics pub get failed with exit 66:"
         );
         assert!(
             pub_output
@@ -133,25 +133,15 @@ mod tests {
 
     #[test]
     fn pub_args_run_get_or_upgrade() {
-        assert_eq!(
-            pub_args(None),
-            ["--suppress-analytics", "pub", "get", "--no-precompile"]
-        );
+        assert_eq!(pub_args(None), ["--suppress-analytics", "pub", "get"]);
         assert_eq!(
             pub_args(Some(&[])),
-            ["--suppress-analytics", "pub", "upgrade", "--no-precompile"]
+            ["--suppress-analytics", "pub", "upgrade"]
         );
         let names = ["http".to_owned(), "path".to_owned()];
         assert_eq!(
             pub_args(Some(&names)),
-            [
-                "--suppress-analytics",
-                "pub",
-                "upgrade",
-                "http",
-                "path",
-                "--no-precompile"
-            ]
+            ["--suppress-analytics", "pub", "upgrade", "http", "path"]
         );
     }
 

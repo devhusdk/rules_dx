@@ -47,7 +47,6 @@ pub fn pub_args(upgrade: Option<&[String]>) -> Vec<&str> {
             args.extend(names.iter().map(String::as_str));
         }
     }
-    args.push("--no-precompile");
     args
 }
 

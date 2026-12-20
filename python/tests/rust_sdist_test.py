@@ -7,6 +7,7 @@ import pathlib
 import struct
 import sys
 import sysconfig
+import tomllib
 import unittest
 from importlib import metadata
 
@@ -116,11 +117,14 @@ class CargoConfigTest(unittest.TestCase):
 
     def test_vendored_and_offline(self) -> None:
         """The cargo config replaces crates.io with vendored sources offline."""
-        text = pathlib.Path(
-            os.environ["TEST_SRCDIR"], os.environ["CARGO_CONFIG"]
-        ).read_text(encoding="utf-8")
-        assert "offline = true" in text
-        assert "replace-with" in text
+        config = tomllib.loads(
+            pathlib.Path(
+                os.environ["TEST_SRCDIR"], os.environ["CARGO_CONFIG"]
+            ).read_text(encoding="utf-8")
+        )
+        assert config["net"]["offline"] is True
+        replacement = config["source"]["crates-io"]["replace-with"]
+        assert "directory" in config["source"][replacement], config["source"]
 
 
 if __name__ == "__main__":

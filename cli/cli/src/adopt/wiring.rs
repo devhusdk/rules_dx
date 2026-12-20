@@ -64,7 +64,17 @@ mod tests {
     use crate::adopt::init::CODE_INIT_FAILED;
     use dx_error::{DxError, ErrorKind};
 
+    use crate::adopt::agents;
     use crate::adopt::test_support::{Truncated, invocation};
+    use dx_testing::cli::{dx_notes, stderr_diagnostics};
+    use dx_worktree::setup;
+
+    fn error_codes(err: &str) -> Vec<&str> {
+        stderr_diagnostics(err)
+            .into_iter()
+            .map(|found| found.0)
+            .collect()
+    }
     fn plan(root: &Path) -> Vec<InitFile> {
         init_files::plan(root, "my_project", true, &Agent::ALL).expect("plan")
     }
@@ -128,7 +138,7 @@ mod tests {
         drop(init_files::preflight(root, "", &plan(root)).expect_err("expected an error"));
         let (code, _out, err) = init(root);
         assert_eq!(code, 1i32);
-        assert!(err.contains("init_failed"));
+        assert_eq!(error_codes(&err), [CODE_INIT_FAILED], "{err}");
         assert!(!root.join("tools").exists());
         assert!(!root.join(".dx/pins").exists());
     }
@@ -143,7 +153,7 @@ mod tests {
         assert_eq!(error.message(), "demo/.dx is not a directory");
         let (code, _out, err) = full_init(root);
         assert_eq!(code, 1i32);
-        assert!(err.contains("init_failed"), "{err}");
+        assert_eq!(error_codes(&err), [CODE_INIT_FAILED], "{err}");
         let file = scratch.path().join("file");
         fs::write(&file, "x").expect("file");
         let file_error =
@@ -214,9 +224,9 @@ mod tests {
             "--agents=claude,codex,gemini,copilot",
             "demo",
         ];
-        let (code, _out, err) = applied(root, "demo/", CODE_INIT_FAILED, &words);
+        let (code, _out, err) = applied(root, "demo/", "custom_failed", &words);
         assert_eq!(code, 1i32);
-        assert!(err.contains("init_failed"));
+        assert_eq!(error_codes(&err), ["custom_failed"], "{err}");
     }
 
     #[test]
@@ -243,13 +253,13 @@ mod tests {
             "wrote MODULE.bazel\nwrote AGENTS.md\n"
         );
         let err_text = String::from_utf8_lossy(&err);
-        assert!(
-            err_text.contains("dx: .envrc (absent-only, left untouched)"),
-            "{err_text}"
-        );
-        assert!(err_text.contains("dx: a note"), "{err_text}");
-        assert!(
-            err_text.contains("init_failed") && err_text.contains("disk full"),
+        assert_eq!(
+            dx_notes(&err_text),
+            [
+                ".envrc (absent-only, left untouched)",
+                "a note",
+                "init_failed: disk full"
+            ],
             "{err_text}"
         );
     }
@@ -297,28 +307,26 @@ mod tests {
         fs::write(root.join(".claude/settings.json"), "{}\n").expect("settings");
         fs::write(root.join("AGENTS.md"), "# Mine\n").expect("agents");
         fs::write(root.join("CLAUDE.md"), "# Mine\n").expect("claude");
+        let lacks = setup::workspace_missing(root)
+            .into_iter()
+            .find(|entry| entry.0 == setup::SETTINGS)
+            .map(|entry| entry.1.join("; "))
+            .expect("settings lack hooks");
         let drift = test_support::drift_of(root);
-        assert_eq!(drift.stale.len(), 3, "{drift:?}");
-        assert!(drift.stale.contains(&"AGENTS.md".to_owned()), "{drift:?}");
-        assert!(
-            drift
-                .stale
-                .iter()
-                .any(|other| other.starts_with(".claude/settings.json (lacks hooks: ")),
+        assert_eq!(
+            drift.stale,
+            [
+                format!("{} (lacks hooks: {lacks})", setup::SETTINGS),
+                agents::FILE.to_owned(),
+                format!("CLAUDE.md (lacks @{})", agents::FILE),
+            ],
             "{drift:?}"
         );
-        assert!(
-            drift
-                .stale
-                .contains(&"CLAUDE.md (lacks @AGENTS.md)".to_owned()),
-            "{drift:?}"
-        );
-        fs::write(root.join("AGENTS.md"), "<!-- dx:begin -->\n").expect("orphan");
-        assert!(
-            test_support::drift_of(root)
-                .other
-                .iter()
-                .any(|other| other.starts_with("AGENTS.md: "))
+        fs::write(root.join(agents::FILE), "<!-- dx:begin -->\n").expect("orphan");
+        let orphan = agents::planned(root, true).expect_err("orphan marker");
+        assert_eq!(
+            test_support::drift_of(root).other,
+            [format!("{}: {orphan}", agents::FILE)]
         );
     }
 }

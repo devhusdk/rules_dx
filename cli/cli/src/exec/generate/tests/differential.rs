@@ -88,7 +88,9 @@ struct World {
 
 impl World {
     fn new(seed: u64) -> Self {
-        let harness = Harness::new(&format!("generate-differential-{seed}"));
+        let mut harness = Harness::new(&format!("generate-differential-{seed}"));
+        let generate = harness.parse_words(&["generate"], false).expect("parse");
+        harness.tree = crate::exec::source_tree(&generate, &harness.workspace);
         let outside = dx_test_scratch::tempdir("dx-generate-differential-outside-");
         let root = outside.path();
         put(root, "shared/deep/a.ex", "defmodule Shared.A do\nend\n");
@@ -158,6 +160,7 @@ impl World {
 
     fn generate(&self, words: &[&str]) -> (i32, String, String) {
         let inv = self.harness.parse_words(words, false).expect("parse");
+        self.harness.tree.forget();
         self.harness.execute_with(&inv, &self.runner)
     }
 

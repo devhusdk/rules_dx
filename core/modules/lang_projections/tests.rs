@@ -3,10 +3,12 @@ use crate::aspects::{
     TABLES_END, all_languages_bzl, aspect_names, load_lines, parse_loads, splice, table_symbols,
 };
 use crate::manifests::{core_families, manifests, non_language_platforms};
-use crate::platforms::{platform_keys_bzl, platform_table, platforms_bzl, platforms_rs};
+use crate::platforms::{
+    PLATFORMS_REFRESH, platform_keys_bzl, platform_table, platforms_bzl, platforms_rs,
+};
 use crate::quality::{QualityMember, conformance_quality_bzl, quality_members_bzl, quality_rows};
 use crate::registries::{
-    ecosystems_languages_json, families_languages_json, langs_bzl, lock_registry_bzl,
+    REFRESH, ecosystems_languages_json, families_languages_json, langs_bzl, lock_registry_bzl,
     lock_registry_entries, lock_registry_json,
 };
 use crate::{parse, render};
@@ -49,12 +51,58 @@ fn no_core() -> Value {
     serde_json::json!({"attr_aspects": {}, "inert": {"kinds": [], "rule_files": []}, "quality": [], "docs": []})
 }
 
+fn without(mut value: Value, keys: &[&str]) -> Value {
+    if let Some(object) = value.as_object_mut() {
+        for key in keys {
+            let _removed = object.remove(*key);
+        }
+    }
+    value
+}
+
+fn json_decodes(text: &str) -> (String, BTreeMap<String, Value>) {
+    let mut skeleton = String::new();
+    let mut decoded = BTreeMap::new();
+    let mut rest = text;
+    while let Some((before, after)) = rest.split_once(" = json.decode(\"\"\"") {
+        let name = before.rsplit('\n').next().unwrap_or(before);
+        let (body, tail) = after
+            .split_once("\"\"\")")
+            .unwrap_or_else(|| panic!("{name} has no closing quotes: {text}"));
+        let value = serde_json::from_str(body)
+            .unwrap_or_else(|error| panic!("{name} is not JSON ({error}): {text}"));
+        let _previous = decoded.insert(name.to_owned(), value);
+        skeleton.push_str(before);
+        skeleton.push_str(" = json.decode(...)");
+        rest = tail;
+    }
+    skeleton.push_str(rest);
+    (skeleton, decoded)
+}
+
 #[test]
 fn langs_bzl_drops_the_schema_key() {
-    let text = langs_bzl(&sample(), &Map::new(), &no_core()).unwrap();
-    assert!(text.contains("\"py\": {"), "{text}");
-    assert!(!text.contains("$schema"), "{text}");
-    assert!(text.contains("bazel run //core/modules:update_lang_projections"));
+    let (skeleton, decoded) = json_decodes(&langs_bzl(&sample(), &Map::new(), &no_core()).unwrap());
+    assert_eq!(
+        skeleton,
+        format!(
+            "\"\"\"{REFRESH}\"\"\"\n\n\
+             visibility([\"//core/...\", \"//haskell/...\", \"//ruby/...\", \"//tools/...\"])\n\n\
+             LANGS = json.decode(...)\n\n\
+             CORE_FAMILIES = json.decode(...)\n\n\
+             NON_LANGUAGE_PLATFORMS = json.decode(...)\n"
+        )
+    );
+    let mut langs = sample();
+    let _py = langs.insert("py".to_owned(), without(langs["py"].clone(), &["$schema"]));
+    assert_eq!(
+        decoded,
+        BTreeMap::from([
+            ("CORE_FAMILIES".to_owned(), serde_json::json!({})),
+            ("LANGS".to_owned(), serde_json::to_value(langs).unwrap()),
+            ("NON_LANGUAGE_PLATFORMS".to_owned(), serde_json::json!({})),
+        ])
+    );
 }
 
 #[test]
@@ -66,20 +114,13 @@ fn langs_bzl_writes_the_core_families() {
         {"bzl": "core/quality:families/core.bzl", "family": "toml", "owner": "other",
          "classes": ["toml"], "defaults": {"lint": ["taplo"]}},
     ], "docs": []});
-    let families = core_families(&core).unwrap();
-    assert_eq!(
-        Value::Object(families),
-        serde_json::json!({
-            "core": {"owner": "other", "classes": ["github_workflow"]},
-            "toml": {"owner": "other", "classes": ["toml"], "defaults": {"lint": ["taplo"]}},
-        })
-    );
+    let expected = serde_json::json!({
+        "core": {"owner": "other", "classes": ["github_workflow"]},
+        "toml": {"owner": "other", "classes": ["toml"], "defaults": {"lint": ["taplo"]}},
+    });
+    assert_eq!(Value::Object(core_families(&core).unwrap()), expected);
     let text = langs_bzl(&sample(), &Map::new(), &core).unwrap();
-    assert!(
-        text.contains("\nCORE_FAMILIES = json.decode(\"\"\"{\n  \"core\": {"),
-        "{text}"
-    );
-    assert!(!text.contains("file_extensions"), "{text}");
+    assert_eq!(json_decodes(&text).1["CORE_FAMILIES"], expected);
 }
 
 #[test]
@@ -126,30 +167,30 @@ fn quality_members_name_each_family_with_its_bzl_and_capabilities() {
          "aspects": {"typecheck": ["real_x_typecheck_aspect"]}},
     ], "docs": [], "attr_aspects": {"bundle": ["aspect_hints"], "follows_crate": ["crate"]},
         "inert": {"kinds": ["filegroup"], "rule_files": ["@bazel_lib//lib:transitions.bzl"]}});
-    let text = quality_members_bzl(&sample(), &core).unwrap();
-    assert!(text.contains("QUALITY_MEMBERS = {\n"), "{text}");
-    assert!(
-        text.contains("QUALITY_ATTR_ASPECTS = {\n    \"bundle\": [\"aspect_hints\"],\n    \"follows_crate\": [\"crate\"],\n}\n"),
-        "{text}"
+    assert_eq!(
+        quality_members_bzl(&sample(), &core).unwrap(),
+        format!(
+            "\"\"\"{REFRESH}\"\"\"\n\n\
+             visibility([\"//core/...\"])\n\n\
+             QUALITY_MEMBERS = {{\n    \
+             \"core\": {{\"bzl\": \"@rules_dx//core/quality:families/core.bzl\", \"capabilities\": [\"format\", \"lint\", \"typecheck\"]}},\n    \
+             \"py\": {{\"bzl\": \"@rules_dx//py/private/quality:py.bzl\", \"capabilities\": [\"format\", \"lint\"]}},\n    \
+             \"toml\": {{\"bzl\": \"@rules_dx//core/quality:families/core.bzl\", \"capabilities\": [\"format\", \"lint\", \"typecheck\"]}},\n\
+             }}\n\n\
+             QUALITY_ATTR_ASPECTS = {{\n    \
+             \"bundle\": [\"aspect_hints\"],\n    \
+             \"follows_crate\": [\"crate\"],\n\
+             }}\n\n\
+             QUALITY_INERT = {{\n    \
+             \"kinds\": [\n        \
+             \"filegroup\",\n    \
+             ],\n    \
+             \"rule_files\": [\n        \
+             \"@bazel_lib//lib:transitions.bzl\",\n    \
+             ],\n\
+             }}\n"
+        )
     );
-    assert!(
-        text.contains("QUALITY_INERT = {\n    \"kinds\": [\n        \"filegroup\",\n    ],\n    \"rule_files\": [\n        \"@bazel_lib//lib:transitions.bzl\",\n    ],\n}\n"),
-        "{text}"
-    );
-    assert!(
-        text.contains("    \"core\": {\"bzl\": \"@rules_dx//core/quality:families/core.bzl\", \"capabilities\": [\"format\", \"lint\", \"typecheck\"]},\n"),
-        "{text}"
-    );
-    assert!(
-        text.contains("    \"toml\": {\"bzl\": \"@rules_dx//core/quality:families/core.bzl\", \"capabilities\": [\"format\", \"lint\", \"typecheck\"]},\n"),
-        "{text}"
-    );
-    assert!(
-        text.contains("    \"py\": {\"bzl\": \"@rules_dx//py/private/quality:py.bzl\", \"capabilities\": [\"format\", \"lint\"]},\n"),
-        "{text}"
-    );
-    assert!(!text.contains("\"bzl\": \"//"), "{text}");
-    assert!(!text.contains("bare"), "{text}");
 }
 
 #[test]
@@ -190,9 +231,19 @@ fn quality_members_list_a_family_override_beside_the_language_name() {
             "bzl": "cc/private/quality:cc.bzl", "family": "qml",
             "aspects": {"lint": ["real_cc_lint_aspect"]}}}),
     );
-    let text = quality_members_bzl(&manifests, &no_core()).unwrap();
-    assert!(text.contains("    \"qml\": {"), "{text}");
-    assert!(text.contains("    \"qt\": {"), "{text}");
+    assert_eq!(
+        quality_members_bzl(&manifests, &no_core()).unwrap(),
+        format!(
+            "\"\"\"{REFRESH}\"\"\"\n\n\
+             visibility([\"//core/...\"])\n\n\
+             QUALITY_MEMBERS = {{\n    \
+             \"qml\": {{\"bzl\": \"@rules_dx//cc/private/quality:cc.bzl\", \"capabilities\": [\"lint\"]}},\n    \
+             \"qt\": {{\"bzl\": \"@rules_dx//cc/private/quality:cc.bzl\", \"capabilities\": [\"lint\"]}},\n\
+             }}\n\n\
+             QUALITY_ATTR_ASPECTS = {{\n}}\n\n\
+             QUALITY_INERT = {{\n    \"kinds\": [\n    ],\n    \"rule_files\": [\n    ],\n}}\n"
+        )
+    );
 }
 
 #[test]
@@ -204,8 +255,18 @@ fn quality_members_count_only_shard_aspects_as_capabilities() {
             "bzl": "sdk/private/quality:sdk.bzl",
             "aspects": {"lint": ["sdk_aspect", "real_sdk_lint_aspect"], "typecheck": ["sdk_aspect"]}}}),
     );
-    let text = quality_members_bzl(&manifests, &no_core()).unwrap();
-    assert!(text.contains("\"capabilities\": [\"lint\"]"), "{text}");
+    assert_eq!(
+        quality_members_bzl(&manifests, &no_core()).unwrap(),
+        format!(
+            "\"\"\"{REFRESH}\"\"\"\n\n\
+             visibility([\"//core/...\"])\n\n\
+             QUALITY_MEMBERS = {{\n    \
+             \"sdk\": {{\"bzl\": \"@rules_dx//sdk/private/quality:sdk.bzl\", \"capabilities\": [\"lint\"]}},\n\
+             }}\n\n\
+             QUALITY_ATTR_ASPECTS = {{\n}}\n\n\
+             QUALITY_INERT = {{\n    \"kinds\": [\n    ],\n    \"rule_files\": [\n    ],\n}}\n"
+        )
+    );
 }
 
 #[test]
@@ -222,26 +283,29 @@ fn quality_members_reject_a_family_in_two_bzl_files() {
 #[test]
 fn lock_registry_skips_hubs_without_a_lock() {
     let entries = lock_registry_entries(&sample()).unwrap();
-    assert_eq!(entries.len(), 1);
-    let bzl = lock_registry_bzl(&entries).unwrap();
-    assert!(
-        bzl.contains("    \"pip\": {\n        \"hub\": \"pypi\","),
-        "{bzl}"
+    assert_eq!(
+        lock_registry_bzl(&entries).unwrap(),
+        format!(
+            "\"\"\"{REFRESH}\"\"\"\n\n\
+             visibility([\"//core/...\", \"//deploy/...\", \"//elixir/...\", \"//julia/...\", \"//python/...\", \"//tools/...\"])\n\n\
+             LOCK_REGISTRY = {{\n    \
+             \"pip\": {{\n        \
+             \"hub\": \"pypi\",\n        \
+             \"imports\": \"provides\",\n        \
+             \"lock\": \"req.txt\",\n        \
+             \"manifest\": \"req.in\",\n        \
+             \"sources\": [\"*.cfg\", \"*.ini\"],\n        \
+             \"state\": None,\n        \
+             \"toolchain_inputs\": [\"@rules_dx//py:interpreter_version\"],\n    \
+             }},\n\
+             }}\n"
+        )
     );
-    assert!(bzl.contains("\"state\": None,"), "{bzl}");
-    assert!(
-        bzl.contains("\"sources\": [\"*.cfg\", \"*.ini\"],"),
-        "{bzl}"
+    let json: Value = serde_json::from_str(&lock_registry_json(&entries).unwrap()).unwrap();
+    assert_eq!(
+        json,
+        serde_json::json!([{"ecosystem": "pip", "hub": "pypi", "imports": "provides", "lock": "req.txt", "manifest": "req.in"}])
     );
-    assert!(
-        bzl.contains("\"toolchain_inputs\": [\"@rules_dx//py:interpreter_version\"],"),
-        "{bzl}"
-    );
-    let json = lock_registry_json(&entries).unwrap();
-    assert!(!json.contains("state"), "{json}");
-    assert!(!json.contains("sources"), "{json}");
-    assert!(!json.contains("toolchain_inputs"), "{json}");
-    assert!(!json.contains("nolock"), "{json}");
 }
 
 #[test]
@@ -284,40 +348,31 @@ fn langs_bzl_writes_the_non_language_platforms() {
         serde_json::json!(["linux_arm64", "linux_x86_64"]),
     );
     let text = langs_bzl(&sample(), &others, &no_core()).unwrap();
-    let (body, _) = text
-        .split_once("NON_LANGUAGE_PLATFORMS = json.decode(\"\"\"")
-        .and_then(|(_, rest)| rest.split_once("\"\"\")"))
-        .unwrap_or_else(|| panic!("no NON_LANGUAGE_PLATFORMS line: {text}"));
     assert_eq!(
-        serde_json::from_str::<Value>(body).unwrap(),
+        json_decodes(&text).1["NON_LANGUAGE_PLATFORMS"],
         serde_json::json!({"appimage": ["linux_arm64", "linux_x86_64"]})
     );
 }
 
 #[test]
 fn languages_tables_keep_only_languages_with_entries() {
-    let ecosystems = ecosystems_languages_json(&sample()).unwrap();
-    assert!(
-        ecosystems.contains("\"depcheck\": \"python\""),
-        "{ecosystems}"
-    );
-    assert!(!ecosystems.contains("bare"), "{ecosystems}");
-    let families = families_languages_json(&sample(), &no_core()).unwrap();
-    assert!(families.contains("\"quality\": {"), "{families}");
-    let table: Value = serde_json::from_str(&families).unwrap();
+    let ecosystems: Value =
+        serde_json::from_str(&ecosystems_languages_json(&sample()).unwrap()).unwrap();
     assert_eq!(
-        table["languages"][0]["platforms"],
-        serde_json::json!(["linux_x86_64"])
+        ecosystems,
+        serde_json::json!({"languages": [
+            {"depcheck": "python", "ecosystems": ["pip"], "name": "py", "semver": "pep440"},
+        ]})
     );
-    assert!(
-        families.contains("\"python_interpreter\": \"@rules_dx//py:python\""),
-        "{families}"
+    let families: Value =
+        serde_json::from_str(&families_languages_json(&sample(), &no_core()).unwrap()).unwrap();
+    assert_eq!(
+        families,
+        serde_json::json!({
+            "core": no_core(),
+            "languages": [without(sample()["py"].clone(), &["$schema", "depcheck", "ecosystems", "semver"])],
+        })
     );
-    for key in ["manifests", "lockfiles", "pins"] {
-        assert!(table["languages"][0][key].is_array(), "{key}: {families}");
-    }
-    assert!(!families.contains("bare"), "{families}");
-    assert!(!families.contains("depcheck"), "{families}");
 }
 
 #[test]
@@ -329,26 +384,26 @@ fn all_languages_bzl_rewrites_only_the_generated_blocks() {
          load(\"//core/quality:real_core.bzl\", _real_skip = \"real_skip\", \"real_config\")\n\
          {LOADS_END}\nkeep = 1\n\n{EXPORTS_BEGIN}{EXPORTS_END}\n{TABLES_BEGIN}{TABLES_END}\n{SHARDS_BEGIN}{SHARDS_END}"
     );
-    let text = all_languages_bzl(&sample(), &no_core(), &current).unwrap();
-    assert!(text.starts_with("\"\"\"Hand header.\"\"\""), "{text}");
-    assert!(text.contains("keep = 1"), "{text}");
-    assert!(
-        text.contains(&format!(
-            "{LOADS_BEGIN}\
+    assert_eq!(
+        all_languages_bzl(&sample(), &no_core(), &current).unwrap(),
+        format!(
+            "\"\"\"Hand header.\"\"\"\n\n{LOADS_BEGIN}\
              load(\"//core/quality:real_core.bzl\", \"real_config\", _real_skip = \"real_skip\")\n\
              load(\"//py/private/docs:docs.bzl\", _real_py_docs_aspect = \"real_py_docs_aspect\")\n\
              load(\"//py/private/quality:py.bzl\", _PY_MEMBER = \"MEMBER\", _PY_RECOGNIZER = \"RECOGNIZER\", _real_py_format_aspect = \"real_py_format_aspect\", _real_py_lint_aspect = \"real_py_lint_aspect\")\n\
-             {LOADS_END}"
-        )),
-        "{text}"
-    );
-    assert!(
-        text.contains("real_py_docs_aspect = _real_py_docs_aspect"),
-        "{text}"
-    );
-    assert!(
-        text.contains("    \"real_py_lint\": _real_py_lint_aspect,"),
-        "{text}"
+             {LOADS_END}\nkeep = 1\n\n{EXPORTS_BEGIN}\
+             real_py_docs_aspect = _real_py_docs_aspect\n\n\
+             real_py_format_aspect = _real_py_format_aspect\n\n\
+             real_py_lint_aspect = _real_py_lint_aspect\n\
+             {EXPORTS_END}\n{TABLES_BEGIN}\
+             _FAMILY_MEMBERS = [_PY_MEMBER]\n\
+             {TABLES_END}\n{SHARDS_BEGIN}\
+             _SHARD_ASPECTS = {{\n    \
+             \"real_py_format\": _real_py_format_aspect,\n    \
+             \"real_py_lint\": _real_py_lint_aspect,\n\
+             }}\n\
+             {SHARDS_END}"
+        )
     );
 }
 
@@ -370,11 +425,28 @@ fn helper_aspects_get_no_shard_and_no_conformance_subject() {
     let current = format!(
         "{LOADS_BEGIN}{LOADS_END}{EXPORTS_BEGIN}{EXPORTS_END}{TABLES_BEGIN}{TABLES_END}{SHARDS_BEGIN}{SHARDS_END}"
     );
-    let text = all_languages_bzl(&manifests, &no_core(), &current).unwrap();
-    assert!(text.contains("sdk_aspect = _sdk_aspect"), "{text}");
-    assert!(!text.contains("\"sdk\": _sdk_aspect"), "{text}");
-    let conformance = conformance_quality_bzl(&manifests).unwrap();
-    assert!(!conformance.contains("sdk"), "{conformance}");
+    assert_eq!(
+        all_languages_bzl(&manifests, &no_core(), &current).unwrap(),
+        format!(
+            "{LOADS_BEGIN}\
+             load(\"//sdk/private/quality:sdk.bzl\", _SDK_MEMBER = \"MEMBER\", _sdk_aspect = \"sdk_aspect\")\n\
+             {LOADS_END}{EXPORTS_BEGIN}\
+             sdk_aspect = _sdk_aspect\n\
+             {EXPORTS_END}{TABLES_BEGIN}\
+             _FAMILY_MEMBERS = [_SDK_MEMBER]\n\
+             {TABLES_END}{SHARDS_BEGIN}\
+             _SHARD_ASPECTS = {{\n}}\n\
+             {SHARDS_END}"
+        )
+    );
+    assert_eq!(
+        conformance_quality_bzl(&manifests).unwrap(),
+        format!(
+            "\"\"\"{REFRESH}\"\"\"\n\n\
+             load(\"//core/quality/testdata:config_subject.bzl\", \"config_subject_rule\")\n\n\
+             QUALITY_SUBJECTS = {{\n}}\n"
+        )
+    );
 }
 
 #[test]
@@ -413,18 +485,31 @@ fn core_rows_join_the_generated_blocks() {
     let current = format!(
         "{LOADS_BEGIN}{LOADS_END}{EXPORTS_BEGIN}{EXPORTS_END}{TABLES_BEGIN}{TABLES_END}{SHARDS_BEGIN}{SHARDS_END}"
     );
-    let text = all_languages_bzl(&sample(), &core, &current).unwrap();
-    for expected in [
-        "load(\"//core/quality:families/core.bzl\", _CORE_MEMBER = \"MEMBER\", _real_lint_aspect = \"real_lint_aspect\")",
-        "_FAMILY_MEMBERS = [_CORE_MEMBER, _PY_MEMBER]\n",
-        "load(\"//tools/docs:aspect.bzl\", _real_docs_aspect = \"real_docs_aspect\")",
-        "real_docs_aspect = _real_docs_aspect",
-        "_SHARD_ASPECTS = {\n",
-        "    \"real_lint\": _real_lint_aspect,",
-        "    \"real_py_lint\": _real_py_lint_aspect,",
-    ] {
-        assert!(text.contains(expected), "{expected} not in {text}");
-    }
+    assert_eq!(
+        all_languages_bzl(&sample(), &core, &current).unwrap(),
+        format!(
+            "{LOADS_BEGIN}\
+             load(\"//core/quality:families/core.bzl\", _CORE_MEMBER = \"MEMBER\", _real_lint_aspect = \"real_lint_aspect\")\n\
+             load(\"//py/private/docs:docs.bzl\", _real_py_docs_aspect = \"real_py_docs_aspect\")\n\
+             load(\"//py/private/quality:py.bzl\", _PY_MEMBER = \"MEMBER\", _real_py_format_aspect = \"real_py_format_aspect\", _real_py_lint_aspect = \"real_py_lint_aspect\")\n\
+             load(\"//tools/docs:aspect.bzl\", _real_docs_aspect = \"real_docs_aspect\")\n\
+             {LOADS_END}{EXPORTS_BEGIN}\
+             real_lint_aspect = _real_lint_aspect\n\n\
+             real_py_docs_aspect = _real_py_docs_aspect\n\n\
+             real_py_format_aspect = _real_py_format_aspect\n\n\
+             real_py_lint_aspect = _real_py_lint_aspect\n\n\
+             real_docs_aspect = _real_docs_aspect\n\
+             {EXPORTS_END}{TABLES_BEGIN}\
+             _FAMILY_MEMBERS = [_CORE_MEMBER, _PY_MEMBER]\n\
+             {TABLES_END}{SHARDS_BEGIN}\
+             _SHARD_ASPECTS = {{\n    \
+             \"real_lint\": _real_lint_aspect,\n    \
+             \"real_py_format\": _real_py_format_aspect,\n    \
+             \"real_py_lint\": _real_py_lint_aspect,\n\
+             }}\n\
+             {SHARDS_END}"
+        )
+    );
     let families = families_languages_json(&sample(), &core).unwrap();
     let families: Value = serde_json::from_str(&families).unwrap();
     assert_eq!(families["core"], core);
@@ -436,8 +521,10 @@ fn table_files_with_one_stem_fail() {
     let files: BTreeSet<String> = ["a/private/quality:x.bzl", "b/private/quality:x.bzl"]
         .map(str::to_owned)
         .into();
-    let error = table_symbols(&files).unwrap_err();
-    assert!(error.contains("share the table prefix _X_"), "{error}");
+    assert_eq!(
+        table_symbols(&files).unwrap_err(),
+        "a/private/quality:x.bzl and b/private/quality:x.bzl share the table prefix _X_"
+    );
 }
 
 #[test]
@@ -469,23 +556,22 @@ fn splice_fails_without_markers() {
 
 #[test]
 fn conformance_quality_bzl_lists_format_and_lint_subjects() {
-    let text = conformance_quality_bzl(&sample()).unwrap();
-    assert!(
-        text.contains("bazel run //core/modules:update_lang_projections"),
-        "{text}"
+    assert_eq!(
+        conformance_quality_bzl(&sample()).unwrap(),
+        format!(
+            "\"\"\"{REFRESH}\"\"\"\n\n\
+             load(\"//core/quality/testdata:config_subject.bzl\", \"config_subject_rule\")\n\
+             load(\"//py/private/quality:py.bzl\", \"real_py_format_aspect\", \"real_py_lint_aspect\")\n\n\
+             py_format_subject = config_subject_rule([real_py_format_aspect])\n\n\
+             py_lint_subject = config_subject_rule([real_py_lint_aspect])\n\n\
+             QUALITY_SUBJECTS = {{\n    \
+             \"py\": {{\n        \
+             \"format\": py_format_subject,\n        \
+             \"lint\": py_lint_subject,\n    \
+             }},\n\
+             }}\n"
+        )
     );
-    assert!(
-        text.contains("py_lint_subject = config_subject_rule([real_py_lint_aspect])"),
-        "{text}"
-    );
-    assert!(
-        text.contains(
-            "load(\"//core/quality/testdata:config_subject.bzl\", \"config_subject_rule\")"
-        ),
-        "{text}"
-    );
-    assert!(text.contains("    \"py\": {\n        \"format\": py_format_subject,\n        \"lint\": py_lint_subject,\n    },"), "{text}");
-    assert!(!text.contains("bare"), "{text}");
 }
 
 #[test]
@@ -524,7 +610,7 @@ pub(super) fn two_platforms() -> Value {
 
 #[test]
 fn platforms_bzl_resolves_constraints_once_and_lists_hosts() {
-    let text = platforms_bzl(&sample_platforms()).unwrap();
+    let (skeleton, decoded) = json_decodes(&platforms_bzl(&sample_platforms()).unwrap());
     let table = platform_table(&sample_platforms()).unwrap();
     assert_eq!(
         table.platforms["linux_arm64"]["constraints"],
@@ -534,11 +620,48 @@ fn platforms_bzl_resolves_constraints_once_and_lists_hosts() {
         table.platforms["web_wasm32"]["constraints"],
         serde_json::json!(["@platforms//os:none", "@platforms//cpu:wasm32"])
     );
-    assert!(
-        text.contains("HOST_PLATFORMS = [\"linux_arm64\"]\n"),
-        "{text}"
+    assert_eq!(
+        skeleton,
+        format!(
+            "\"\"\"{PLATFORMS_REFRESH}\"\"\"\n\n\
+             visibility(\"public\")\n\n\
+             PLATFORMS = json.decode(...)\n\n\
+             OS_CONSTRAINTS = json.decode(...)\n\n\
+             CPU_CONSTRAINTS = json.decode(...)\n\n\
+             EMULATED_BY = json.decode(...)\n\n\
+             HOST_PLATFORMS = [\"linux_arm64\"]\n\n\
+             SUPPORTED_PLATFORMS = [\"linux_arm64\"]\n"
+        )
     );
-    assert!(text.contains("visibility(\"public\")"), "{text}");
+    let mut platforms = sample_platforms()["platforms"].clone();
+    for (name, constraints) in [
+        (
+            "linux_arm64",
+            ["@platforms//os:linux", "@platforms//cpu:aarch64"],
+        ),
+        (
+            "web_wasm32",
+            ["@platforms//os:none", "@platforms//cpu:wasm32"],
+        ),
+    ] {
+        platforms[name]["constraints"] = serde_json::json!(constraints);
+        platforms[name]["libc"] = serde_json::json!({});
+    }
+    assert_eq!(
+        decoded,
+        BTreeMap::from([
+            (
+                "CPU_CONSTRAINTS".to_owned(),
+                sample_platforms()["cpu"].clone()
+            ),
+            ("EMULATED_BY".to_owned(), serde_json::json!({})),
+            (
+                "OS_CONSTRAINTS".to_owned(),
+                sample_platforms()["os"].clone()
+            ),
+            ("PLATFORMS".to_owned(), platforms),
+        ])
+    );
     assert_eq!(
         platforms_rs(&sample_platforms()).unwrap(),
         "//! Platforms the rules support and the ones that can host the toolchain.\n\n/// Platforms that can host the toolchain.\npub const HOST_PLATFORMS: [&str; 1] = [\"linux_arm64\"];\n/// Platforms the rules support.\npub const SUPPORTED_PLATFORMS: [&str; 1] = [\"linux_arm64\"];\n/// Rust target triples of every platform and libc variant, sorted.\npub const RUST_TRIPLES: [&str; 2] = [\"aarch64-unknown-linux-gnu\", \"wasm32-unknown-unknown\"];\n"
@@ -550,23 +673,22 @@ fn platform_keys_bzl_keeps_only_the_fields_repository_rules_read() {
     let mut table = sample_platforms();
     table["platforms"]["linux_arm64"]["libc"] =
         serde_json::json!({"musl": {"rust": "aarch64-unknown-linux-musl"}});
-    let text = platform_keys_bzl(&table).unwrap();
-    let body = text
-        .split("PLATFORMS = json.decode(\"\"\"")
-        .nth(1)
-        .and_then(|rest| rest.split("\"\"\")").next())
-        .unwrap();
-    let decoded: Value = serde_json::from_str(body).unwrap();
+    let (skeleton, decoded) = json_decodes(&platform_keys_bzl(&table).unwrap());
     assert_eq!(
-        decoded,
+        skeleton,
+        format!(
+            "\"\"\"{PLATFORMS_REFRESH}\"\"\"\n\n\
+             visibility(\"public\")\n\n\
+             PLATFORMS = json.decode(...)\n\n\
+             HOST_PLATFORMS = [\"linux_arm64\"]\n"
+        )
+    );
+    assert_eq!(
+        decoded["PLATFORMS"],
         serde_json::json!({
             "linux_arm64": {"os": "linux", "cpu": "arm64", "constraints": ["@platforms//os:linux", "@platforms//cpu:aarch64"], "names": {"gnu": "gnu", "triple": "arm64-gnu"}},
             "web_wasm32": {"os": "web", "cpu": "wasm32", "constraints": ["@platforms//os:none", "@platforms//cpu:wasm32"], "names": {"gnu": "mac", "triple": "aarch64-mac"}}
         })
-    );
-    assert!(
-        text.ends_with("\nHOST_PLATFORMS = [\"linux_arm64\"]\n"),
-        "{text}"
     );
 }
 
@@ -626,10 +748,15 @@ fn platform_outputs_render_from_the_table_parsed_once_by_run() {
 
 #[test]
 fn rust_triples_include_libc_variants() {
-    let text = platforms_rs(&two_platforms()).unwrap();
-    assert!(
-        text.contains("pub const RUST_TRIPLES: [&str; 3] = [\"aarch64-unknown-linux-gnu\", \"r\", \"wasm32-unknown-unknown\"];\n"),
-        "{text}"
+    assert_eq!(
+        platforms_rs(&two_platforms()).unwrap(),
+        "//! Platforms the rules support and the ones that can host the toolchain.\n\n\
+         /// Platforms that can host the toolchain.\n\
+         pub const HOST_PLATFORMS: [&str; 2] = [\"linux_arm64\", \"linux_x86_64\"];\n\
+         /// Platforms the rules support.\n\
+         pub const SUPPORTED_PLATFORMS: [&str; 2] = [\"linux_arm64\", \"linux_x86_64\"];\n\
+         /// Rust target triples of every platform and libc variant, sorted.\n\
+         pub const RUST_TRIPLES: [&str; 3] = [\"aarch64-unknown-linux-gnu\", \"r\", \"wasm32-unknown-unknown\"];\n"
     );
 }
 

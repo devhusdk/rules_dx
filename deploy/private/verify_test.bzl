@@ -33,7 +33,7 @@ deploy_verify_test = rule(
 )
 
 def deploy_demo_verify_test(name, demo, want, harness = ":helm_demo_verify"):
-    """Runs the shared demo verify mode on a deploy target and its config, expecting want in the output."""
+    """Runs the shared demo verify mode on a deploy target and its config, expecting want as a whole line of its output."""
     deploy_verify_test(
         name = name,
         size = "small",

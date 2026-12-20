@@ -1,4 +1,4 @@
-"""Tests that runtimes built for two platforms of one name get an output root each, and that import libraries share one."""
+"""Tests that runtimes built for two platforms of one name or of other runtime constraints get an output root each, and that runtimes of one runtime platform and import libraries share one."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core/private/testing:defs.bzl", "target_test")

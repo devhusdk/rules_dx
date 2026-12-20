@@ -1,0 +1,300 @@
+Upstream: held (hermeticbuild/hermetic-llvm)
+A runtime is built for a runtime platform that names only the constraints runtimes read, so consumers of platforms that differ only in other constraints, such as the rules_ocaml platforms, share each runtime.
+
+diff --git a/platforms/declare_platforms.bzl b/platforms/declare_platforms.bzl
+index 257d53c..6e1680a 100644
+--- a/platforms/declare_platforms.bzl
++++ b/platforms/declare_platforms.bzl
+@@ -5,6 +5,16 @@ load("//constraints/windows/abi:abis.bzl", "WINDOWS_GENERIC_PLATFORM_ABI")
+ load("//platforms:common.bzl", "ARCH_ALIASES", "LIBC_SUPPORTED_TARGETS", "SUPPORTED_TARGETS")
+ 
+ def declare_platforms():
++    for name, constraints in platform_constraints().items():
++        native.platform(
++            name = name,
++            constraint_values = constraints,
++            visibility = ["//visibility:public"],
++        )
++
++def platform_constraints():
++    """Returns the constraint values of each platform this repository declares, by platform name."""
++    platforms = {}
+     for (target_os, target_cpu) in SUPPORTED_TARGETS:
+         constraints = [
+             "@platforms//cpu:{}".format(target_cpu),
+@@ -32,73 +42,46 @@ def declare_platforms():
+             # this toolchain-specific dimension.
+             constraints.append("//constraints/windows/abi:" + WINDOWS_GENERIC_PLATFORM_ABI)
+ 
+-        native.platform(
+-            name = "{}_{}".format(target_os, target_cpu),
+-            constraint_values = constraints,
+-            visibility = ["//visibility:public"],
+-        )
+-
++        platforms["{}_{}".format(target_os, target_cpu)] = constraints
+         for alias in ARCH_ALIASES.get(target_cpu, []):
+-            native.platform(
+-                name = "{}_{}".format(target_os, alias),
+-                constraint_values = constraints,
+-                visibility = ["//visibility:public"],
+-            )
++            platforms["{}_{}".format(target_os, alias)] = constraints
+ 
+-    declare_platforms_libc_aware()
+-    declare_windows_msvc_platforms()
+-    declare_wasi_platforms()
++    return platforms | _libc_aware_platform_constraints() | _windows_msvc_platform_constraints() | _wasi_platform_constraints()
+ 
+-def declare_wasi_platforms():
+-    for variant in WASI_TARGET_TRIPLES:
+-        native.platform(
+-            name = "wasi_wasm32_" + variant,
+-            constraint_values = [
+-                "@platforms//cpu:wasm32",
+-                "@platforms//os:wasi",
+-                "//constraints/wasi:" + variant,
+-            ],
+-            visibility = ["//visibility:public"],
+-        )
++def _wasi_platform_constraints():
++    return {
++        "wasi_wasm32_" + variant: [
++            "@platforms//cpu:wasm32",
++            "@platforms//os:wasi",
++            "//constraints/wasi:" + variant,
++        ]
++        for variant in WASI_TARGET_TRIPLES
++    }
+ 
+-def declare_windows_msvc_platforms():
+-    for target_cpu in ["x86_64", "aarch64"]:
+-        native.platform(
+-            name = "windows_{}_msvc".format(target_cpu),
+-            constraint_values = [
+-                "@platforms//cpu:{}".format(target_cpu),
+-                "@platforms//os:windows",
+-                "//constraints/cxxstdlib:libcxx",
+-                "//constraints/windows/abi:msvc",
+-                "//constraints/windows/crt:ucrt",
+-            ],
+-            visibility = ["//visibility:public"],
+-        )
++def _windows_msvc_platform_constraints():
++    return {
++        "windows_{}_msvc".format(target_cpu): [
++            "@platforms//cpu:{}".format(target_cpu),
++            "@platforms//os:windows",
++            "//constraints/cxxstdlib:libcxx",
++            "//constraints/windows/abi:msvc",
++            "//constraints/windows/crt:ucrt",
++        ]
++        for target_cpu in ["x86_64", "aarch64"]
++    }
+ 
+-def declare_platforms_libc_aware():
++def _libc_aware_platform_constraints():
++    platforms = {}
+     for target_os, target_cpu in LIBC_SUPPORTED_TARGETS:
+         for libc in LIBCS:
+             if libc.startswith("gnu.") and not glibc_supported(target_cpu, libc[4:]):
+                 continue
+-            native.platform(
+-                name = "{}_{}_{}".format(target_os, target_cpu, libc),
+-                constraint_values = [
+-                    "@platforms//cpu:{}".format(target_cpu),
+-                    "@platforms//os:{}".format(target_os),
+-                    "//constraints/libc:{}".format(libc),
+-                    "//constraints/cxxstdlib:{}".format(DEFAULT_CXXSTDLIB),
+-                ],
+-                visibility = ["//visibility:public"],
+-            )
+-
+-            for alias in ARCH_ALIASES.get(target_cpu, []):
+-                native.platform(
+-                    name = "{}_{}_{}".format(target_os, alias, libc),
+-                    constraint_values = [
+-                        "@platforms//cpu:{}".format(target_cpu),
+-                        "@platforms//os:{}".format(target_os),
+-                        "//constraints/libc:{}".format(libc),
+-                        "//constraints/cxxstdlib:{}".format(DEFAULT_CXXSTDLIB),
+-                    ],
+-                    visibility = ["//visibility:public"],
+-                )
++            constraints = [
++                "@platforms//cpu:{}".format(target_cpu),
++                "@platforms//os:{}".format(target_os),
++                "//constraints/libc:{}".format(libc),
++                "//constraints/cxxstdlib:{}".format(DEFAULT_CXXSTDLIB),
++            ]
++            for cpu in [target_cpu] + ARCH_ALIASES.get(target_cpu, []):
++                platforms["{}_{}_{}".format(target_os, cpu, libc)] = constraints
++    return platforms
+diff --git a/toolchain/runtimes/BUILD.bazel b/toolchain/runtimes/BUILD.bazel
+index 4c5a1e2..d94d441 100644
+--- a/toolchain/runtimes/BUILD.bazel
++++ b/toolchain/runtimes/BUILD.bazel
+@@ -401,8 +401,21 @@ bzl_library(
+     srcs = ["runtime_configuration.bzl"],
+     visibility = ["//visibility:public"],
+     deps = [
++        ":runtime_platforms",
+         "//config:defs",
+         "@rules_cc//cc/common:cc_info",
+         "@rules_cc//cc/common:cc_shared_library_info",
+     ],
+ )
++
++bzl_library(
++    name = "runtime_platforms",
++    srcs = ["runtime_platforms.bzl"],
++    visibility = ["//visibility:public"],
++    deps = [
++        "//constraints/cxxstdlib:cxxstdlib_versions",
++        "//constraints/windows/abi:abis",
++        "//platforms:common",
++        "//platforms:declare_platforms",
++    ],
++)
+diff --git a/toolchain/runtimes/platforms/BUILD.bazel b/toolchain/runtimes/platforms/BUILD.bazel
+new file mode 100644
+index 0000000..d73b754
+--- /dev/null
++++ b/toolchain/runtimes/platforms/BUILD.bazel
+@@ -0,0 +1,3 @@
++load("//toolchain/runtimes:runtime_platforms.bzl", "declare_runtime_platforms")
++
++declare_runtime_platforms()
+diff --git a/toolchain/runtimes/runtime_configuration.bzl b/toolchain/runtimes/runtime_configuration.bzl
+index cf2110e..17c5de2 100644
+--- a/toolchain/runtimes/runtime_configuration.bzl
++++ b/toolchain/runtimes/runtime_configuration.bzl
+@@ -3,6 +3,7 @@
+ load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
+ load("@rules_cc//cc/common:cc_shared_library_info.bzl", "CcSharedLibraryInfo")
+ load("//config:defs.bzl", "SANITIZERS")
++load("//toolchain/runtimes:runtime_platforms.bzl", "consumer_constraints", "runtime_platform")
+ load("//toolchain/runtimes:with_cfg_runtimes_common.bzl", "runtime_reset_transition_settings")
+ 
+ _CONSUMER = "//toolchain/runtimes:consumer"
+@@ -36,11 +37,14 @@ def _platform(platform, host_platform):
+ 
+ def _record_consumer_impl(settings, attr):
+     host_platform = settings[_HOST_PLATFORM]
++    # Consumers of platforms that differ only in constraints no runtime reads
++    # share the runtime platform, and with it each runtime.
++    shared = runtime_platform(attr.consumer_constraints)
+     # The runtime resets these anyway, so its wrappers need not split on them.
+     result = runtime_reset_transition_settings() | {_CONSUMER: json.encode({
+         "macos_minimum_os": str(settings[_MACOS_MINIMUM_OS]) if attr.consumer_os == "macos" and settings[_MACOS_MINIMUM_OS] != None else None,
+         "msvc_crt": [feature for feature in settings[_FEATURES] if feature in _MSVC_CRT_FEATURES] if attr.consumer_os == "windows" else [],
+-        "platforms": [_platform(platform, host_platform) for platform in settings[_PLATFORMS]],
++        "platforms": [shared] if shared else [_platform(platform, host_platform) for platform in settings[_PLATFORMS]],
+     })}
+ 
+     selected = _HOST_SANITIZER_SETTINGS if settings[_IS_EXEC] else _SANITIZER_SETTINGS
+@@ -104,6 +108,7 @@ _runtime_exec = rule(
+     cfg = _record_consumer,
+     attrs = {
+         "actual": attr.label(cfg = "exec", mandatory = True),
++        "consumer_constraints": attr.string_list(doc = "The values the consumer platform has of the constraint settings a runtime reads."),
+         "consumer_os": attr.string(doc = "The consumer OS when it reads the macOS minimum or the MSVC CRT, else empty."),
+     },
+ )
+@@ -146,6 +151,7 @@ def _runtime_target(*, rule, name, visibility, tags, testonly, kwargs):
+     _runtime_exec(
+         name = name,
+         actual = ":" + name + ".restore",
++        consumer_constraints = consumer_constraints(),
+         # Resolved in the consumer configuration, so that consumers of other
+         # OSes share a runtime whatever macOS minimum or MSVC CRT they carry.
+         consumer_os = select({
+diff --git a/toolchain/runtimes/runtime_platforms.bzl b/toolchain/runtimes/runtime_platforms.bzl
+new file mode 100644
+index 0000000..3cca282
+--- /dev/null
++++ b/toolchain/runtimes/runtime_platforms.bzl
+@@ -0,0 +1,83 @@
++"""Declares one runtime platform per set of the constraints a runtime reads, so that consumer platforms that differ only in other constraints share each runtime."""
++
++load("//constraints/cxxstdlib:cxxstdlib_versions.bzl", "DEFAULT_CXXSTDLIB")
++load("//constraints/windows/abi:abis.bzl", "WINDOWS_DEFAULT_ABI")
++load("//platforms:common.bzl", "SUPPORTED_TARGETS")
++load("//platforms:declare_platforms.bzl", "platform_constraints")
++
++_CPU = "@platforms//cpu"
++_OS = "@platforms//os"
++
++# Every constraint setting that the runtimes and the toolchains that build
++# them read, with its default value, or None when it has none. A runtime
++# platform names a value for each of them, so it only stands in for a consumer
++# platform with the same value of each; a wrong default here only stops some
++# consumers from sharing a runtime.
++_SETTINGS = {
++    _CPU: None,
++    _OS: None,
++    "//constraints/cxxstdlib": DEFAULT_CXXSTDLIB,
++    "//constraints/fpu": "neon",
++    "//constraints/kernel/linux": "unconstrained",
++    "//constraints/libc": "unconstrained",
++    "//constraints/pie": "unset",
++    "//constraints/wasi": "p1",
++    "//constraints/windows/abi": WINDOWS_DEFAULT_ABI,
++    "//constraints/windows/crt": "ucrt",
++}
++
++def _settings_values(constraints):
++    values = dict(_SETTINGS)
++    for constraint in constraints:
++        setting, _, value = constraint.rpartition(":")
++        if setting not in values:
++            fail("{} is a constraint of a setting the runtime platforms do not know".format(constraint))
++        values[setting] = value
++    return values
++
++def _runtime_platforms():
++    platforms = {}
++    bare = [["{}:{}".format(_CPU, cpu), "{}:{}".format(_OS, os)] for os, cpu in SUPPORTED_TARGETS]
++    for constraints in bare + platform_constraints().values():
++        values = _settings_values(constraints)
++        # Bazel 9 cannot map dotted platform names: https://github.com/bazelbuild/bazel/issues/29314
++        name = "_".join([values[_OS], values[_CPU]] + [
++            value.replace(".", "_")
++            for setting, value in values.items()
++            if setting not in [_CPU, _OS] and value != _SETTINGS[setting]
++        ])
++        settings = {setting: str(Label("{}:{}".format(setting, value))) for setting, value in values.items()}
++        if platforms.setdefault(name, settings) != settings:
++            fail("runtime platforms {} and {} have one name".format(platforms[name], settings))
++    return platforms
++
++_RUNTIME_PLATFORMS = _runtime_platforms()
++
++_RUNTIME_PLATFORM_LABELS = {
++    ",".join(sorted(settings.values())): str(Label("//toolchain/runtimes/platforms:" + name))
++    for name, settings in _RUNTIME_PLATFORMS.items()
++}
++
++def declare_runtime_platforms():
++    """Declares the runtime platforms."""
++    for name, settings in _RUNTIME_PLATFORMS.items():
++        native.platform(
++            name = name,
++            constraint_values = sorted(settings.values()),
++            visibility = ["//visibility:public"],
++        )
++
++def consumer_constraints():
++    """Returns a select of the constraint values a consumer platform has of those a runtime platform names."""
++    values = {}
++    for settings in _RUNTIME_PLATFORMS.values():
++        for setting, value in settings.items():
++            values.setdefault(setting, {})[value] = None
++    result = []
++    for setting in _SETTINGS:
++        result = result + select({Label(value): [value] for value in values[setting]} | {"//conditions:default": []})
++    return result
++
++def runtime_platform(constraints):
++    """Returns the runtime platform with exactly the given constraint values, or None."""
++    return _RUNTIME_PLATFORM_LABELS.get(",".join(sorted(constraints)))

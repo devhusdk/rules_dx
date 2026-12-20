@@ -1,4 +1,6 @@
-use super::test_support::{Harness, event, events_of_kind, json_events};
+use super::test_support::{
+    Harness, applied_change, change_effects, event, events_of_kind, json_events, refused_change,
+};
 use dx_digest::blake3 as digest;
 use quality_result::assert_all_equal;
 use quality_result::proto;
@@ -252,10 +254,14 @@ fn diff_check_and_default_emit_identical_patch_with_byte_equality() {
         default_out, check_out,
         "diff check and default must emit byte-identical patches"
     );
-    assert!(check_out.contains("--- a/src/a.py"));
-    assert!(check_out.contains("+++ b/src/a.py"));
-    assert!(check_out.contains("-x = 1"));
-    assert!(check_out.contains("+y = 1"));
+    let patch = dx_diff::render_patch(&[dx_diff::FilePatch {
+        candidate: "y = 1\n",
+        kind: dx_diff::PatchKind::Modify,
+        original: "x = 1\n",
+        path: "src/a.py",
+    }])
+    .expect("patch");
+    assert_eq!(check_out, patch);
 }
 
 #[test]
@@ -415,9 +421,12 @@ fn apply_depends_on_bytes_not_git_status() {
     );
     drop(stale.results.insert("//test:corpus".to_owned(), bytes));
     stale.write_source("src/a.py", "z = 2\n");
-    let (code, _, err) = stale.run(&["lint", "--apply", "--output=text"]);
+    let (code, out, _) = stale.run(&["lint", "--apply", "--output=json"]);
     assert_eq!(code, 1i32);
-    assert!(err.contains("Not applied: src/a.py (stale_source)"));
+    assert_eq!(
+        change_effects(&out),
+        [refused_change("src/a.py", "stale_source")]
+    );
     assert_eq!(
         fs::read(stale.workspace.join("src/a.py")).expect("source"),
         b"z = 2\n"
@@ -474,7 +483,7 @@ fn invalid_edits_in_one_file_do_not_block_valid_sibling() {
         ],
     );
     drop(harness.results.insert("//test:corpus".to_owned(), bytes));
-    let (code, out, err) = harness.run(&["lint", "--apply", "--output=text"]);
+    let (code, out, _) = harness.run(&["lint", "--apply", "--output=json"]);
     assert_eq!(code, 1i32);
     assert_eq!(
         fs::read(harness.workspace.join("src/a.py")).expect("source"),
@@ -484,8 +493,13 @@ fn invalid_edits_in_one_file_do_not_block_valid_sibling() {
         fs::read(harness.workspace.join("src/b.py")).expect("source"),
         original_b
     );
-    assert!(out.contains("Applied 1 file(s)."));
-    assert!(err.contains("Not applied: src/b.py (invalid_edits)"));
+    assert_eq!(
+        change_effects(&out),
+        [
+            applied_change("src/a.py"),
+            refused_change("src/b.py", "invalid_edits")
+        ]
+    );
     assert_eq!(
         harness.seen_env.borrow().len(),
         1,

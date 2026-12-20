@@ -674,6 +674,7 @@ rust_test(
     deps = [
         ":dx_cli",
         ":dx_cli_testing",
+        "//cli/diff:dx_diff",
         "//cli/digest:dx_digest",
         "//cli/exec_core:dx_exec_core",
         "//cli/exec_quality:dx_exec_quality",

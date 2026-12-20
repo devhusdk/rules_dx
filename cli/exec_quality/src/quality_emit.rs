@@ -12,6 +12,7 @@ use dx_exec_core::common::{
     FileChange, REASON_INCOMPLETE_COLLECTION, change_event_for, check_stdout_write, emit_built,
     emit_event, text_finding,
 };
+use dx_exec_core::guidance::rerun_hint;
 use dx_plan::args::QualityRequest;
 use dx_plan::reports::sarif::SnapshotLines;
 
@@ -362,6 +363,17 @@ fn emit_text_findings(
     })
 }
 
+pub(crate) fn not_applied_hint(
+    request: &QualityRequest,
+    not_applied: &[(String, &'static str)],
+) -> Option<String> {
+    let needs_action = request.common.output != OutputMode::Json
+        && not_applied
+            .iter()
+            .any(|(_, reason)| *reason != REASON_INCOMPLETE_COLLECTION);
+    needs_action.then(|| rerun_hint(request, "resolve the Not applied files listed above"))
+}
+
 fn human_line(human: &mut dyn Write, required: bool, line: &str) -> Result<(), i32> {
     let result = writeln!(human, "{line}");
     if required {
@@ -375,6 +387,99 @@ fn human_line(human: &mut dyn Write, required: bool, line: &str) -> Result<(), i
 mod tests {
     use super::*;
     use dx_output::Severity;
+
+    fn emitted(words: &[&str]) -> (String, String) {
+        let request = dx_plan::args::parse(&dx_testing::cli::strings(words))
+            .expect("parse")
+            .quality_request()
+            .expect("quality");
+        let applied = BTreeMap::from([
+            ("src/a.py".to_owned(), true),
+            ("src/b.py".to_owned(), false),
+        ]);
+        let not_applied = [("src/b.py".to_owned(), "stale_source")];
+        let conflicts = [Conflict {
+            path: "src/c.py".to_owned(),
+            producers: vec!["//x:ruff".to_owned(), "//x:black".to_owned()],
+            reason: "conflicting_edits",
+        }];
+        let digests = BTreeMap::new();
+        let inputs = EmitInputs {
+            applied: &applied,
+            changes: &[],
+            conflicts: &conflicts,
+            not_applied: &not_applied,
+            original_digests: &digests,
+            patch: "--- a/src/a.py\n+++ b/src/a.py\n",
+            request: &request,
+            snapshots: &Snapshots::new(),
+            status: &[],
+            stdout_report: false,
+            terminal_digests: &digests,
+        };
+        let mut out = Vec::new();
+        let mut err = Vec::new();
+        let _counts = emit_findings(&inputs, &mut out, &mut err).expect("emit");
+        (
+            String::from_utf8(out).expect("UTF-8 stdout"),
+            String::from_utf8(err).expect("UTF-8 stderr"),
+        )
+    }
+
+    #[test]
+    fn a_refused_file_asks_for_a_rerun_in_text_and_diff_output_only() {
+        let request = |words: &[&str]| {
+            dx_plan::args::parse(&dx_testing::cli::strings(words))
+                .expect("parse")
+                .quality_request()
+                .expect("quality")
+        };
+        let stale = [("src/a.py".to_owned(), "stale_source")];
+        let incomplete = [("src/a.py".to_owned(), REASON_INCOMPLETE_COLLECTION)];
+        let rerun = "next: resolve the Not applied files listed above, then run: dx format";
+        for (words, not_applied, hint) in [
+            (&["format", "--apply"][..], &stale[..], Some(rerun)),
+            (
+                &["format", "--apply", "--diff"][..],
+                &stale[..],
+                Some(rerun),
+            ),
+            (
+                &["format", "--apply", "--output=json"][..],
+                &stale[..],
+                None,
+            ),
+            (&["format", "--apply"][..], &incomplete[..], None),
+            (&["format", "--apply"][..], &[][..], None),
+        ] {
+            assert_eq!(
+                not_applied_hint(&request(words), not_applied).as_deref(),
+                hint,
+                "{words:?} {not_applied:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn text_and_diff_output_name_applied_refused_and_conflicting_files() {
+        let refused = "Not applied: src/b.py (stale_source)\n\
+            Conflict: src/c.py (conflicting_edits; producers: //x:ruff, //x:black)\n\
+            next: resolve the Conflict files listed above by hand or fix one producer, then run the command again.\n";
+        assert_eq!(
+            emitted(&["lint", "--apply", "--output=text"]),
+            (
+                "Applied: src/a.py\nApplied 1 file(s).\n".to_owned(),
+                refused.to_owned()
+            )
+        );
+        assert_eq!(
+            emitted(&["lint", "--apply", "--diff"]),
+            (
+                "--- a/src/a.py\n+++ b/src/a.py\n".to_owned(),
+                refused.to_owned()
+            )
+        );
+    }
 
     fn record(tool: &str, n: u64) -> FindingRecord {
         FindingRecord {

@@ -109,6 +109,42 @@ pub fn event_codes(events: &[serde_json::Value]) -> Vec<&str> {
         .collect()
 }
 
+pub type ChangeEffect = (String, String, String);
+
+#[must_use]
+#[track_caller]
+#[inline]
+pub fn change_effects(out: &str) -> Vec<ChangeEffect> {
+    events_of_kind(&json_events(out), "change")
+        .into_iter()
+        .map(|change| {
+            let field = |key: &str| change[key].as_str().unwrap_or_default().to_owned();
+            (field("path"), field("effect"), field("reason"))
+        })
+        .collect()
+}
+
+#[must_use]
+#[inline]
+pub fn applied_change(path: &str) -> ChangeEffect {
+    (path.to_owned(), "applied".to_owned(), String::new())
+}
+
+#[must_use]
+#[inline]
+pub fn refused_change(path: &str, reason: &str) -> ChangeEffect {
+    (path.to_owned(), "refused".to_owned(), reason.to_owned())
+}
+
+#[must_use]
+#[inline]
+pub fn patch_paths(patch: &str) -> Vec<&str> {
+    patch
+        .lines()
+        .filter_map(|line| line.strip_prefix("+++ b/"))
+        .collect()
+}
+
 #[must_use]
 #[track_caller]
 #[inline]
@@ -283,5 +319,27 @@ mod tests {
         let plain: serde_json::Value =
             serde_json::from_str(&graph_rule("//a:lib", &[], &[])).expect("json");
         assert!(plain["rule"].get("ruleClass").is_none());
+    }
+
+    #[test]
+    fn change_effects_reads_path_effect_and_reason_of_each_change() {
+        let out = concat!(
+            r#"{"event":"change","path":"a","effect":"applied"}"#,
+            "\n",
+            r#"{"event":"notice","path":"x"}"#,
+            "\n",
+            r#"{"event":"change","path":"b","effect":"refused","reason":"stale_source"}"#,
+            "\n",
+        );
+        assert_eq!(
+            change_effects(out),
+            vec![applied_change("a"), refused_change("b", "stale_source")]
+        );
+    }
+
+    #[test]
+    fn patch_paths_names_each_new_side_file_header() {
+        let patch = "--- a/x.py\n+++ b/x.py\n@@ -1 +1 @@\n-+++ b/no.py\n++++ b/no.py\n--- /dev/null\n+++ b/y.py\n";
+        assert_eq!(patch_paths(patch), vec!["x.py", "y.py"]);
     }
 }

@@ -1,8 +1,9 @@
 #[cfg(unix)]
 use super::test_support::invocation;
 use super::test_support::{
-    Harness, RENDERED_E0308, cut_off_bep, event, event_kinds, events_of_kind, failed_action,
-    graph_rule, intended_witness, json_events, stderr_file,
+    Harness, RENDERED_E0308, applied_change, change_effects, cut_off_bep, event, event_kinds,
+    events_of_kind, failed_action, graph_rule, intended_witness, json_events, patch_paths,
+    refused_change, stderr_file,
 };
 use dx_digest::blake3 as digest;
 use dx_exec_core::common::PhaseEffects;
@@ -21,24 +22,6 @@ fn error_codes(out: &str) -> Vec<String> {
         .into_iter()
         .filter_map(|error| error["code"].as_str().map(str::to_owned))
         .collect()
-}
-
-fn change_effects(out: &str) -> Vec<(String, String, String)> {
-    events_of_kind(&json_events(out), "change")
-        .into_iter()
-        .map(|change| {
-            let field = |key: &str| change[key].as_str().unwrap_or_default().to_owned();
-            (field("path"), field("effect"), field("reason"))
-        })
-        .collect()
-}
-
-fn applied(path: &str) -> (String, String, String) {
-    (path.to_owned(), "applied".to_owned(), String::new())
-}
-
-fn refused(path: &str, reason: &str) -> (String, String, String) {
-    (path.to_owned(), "refused".to_owned(), reason.to_owned())
 }
 
 #[test]
@@ -209,9 +192,17 @@ fn diff_mode_emits_patch_only() {
     let harness = Harness::umbrella_findings("diff");
     let (code, out, _) = harness.run(&["lint", "--diff"]);
     assert_eq!(code, 1i32);
-    assert!(out.contains("--- a/src/a.py"));
-    assert!(out.contains("+++ b/src/a.py"));
-    assert!(!out.contains("Running lint"));
+    assert_eq!(out, a_to_y_patch());
+}
+
+fn a_to_y_patch() -> String {
+    dx_diff::render_patch(&[dx_diff::FilePatch {
+        candidate: "y = 1\n",
+        kind: dx_diff::PatchKind::Modify,
+        original: "x = 1\n",
+        path: "src/a.py",
+    }])
+    .expect("patch")
 }
 
 #[test]
@@ -220,9 +211,7 @@ fn diff_mode_with_unsafe_prints_patch_and_writes_nothing() {
         let harness = Harness::umbrella_findings("diff-unsafe");
         let (code, out, _) = harness.run(flags);
         assert_eq!(code, 1i32, "{flags:?}");
-        assert!(out.contains("--- a/src/a.py"), "{flags:?}: {out}");
-        assert!(out.contains("+++ b/src/a.py"), "{flags:?}: {out}");
-        assert!(!out.contains("Applied"), "{flags:?}: {out}");
+        assert_eq!(out, a_to_y_patch(), "{flags:?}");
         assert_eq!(
             fs::read(harness.workspace.join("src/a.py")).expect("source"),
             b"x = 1\n",
@@ -531,7 +520,7 @@ fn undecodable_sibling_blocks_valid_mutation() {
     );
     assert_eq!(
         change_effects(&out),
-        [refused("src/a.py", "incomplete_collection")]
+        [refused_change("src/a.py", "incomplete_collection")]
     );
     assert_eq!(
         harness.seen_env.borrow().len(),
@@ -636,7 +625,7 @@ fn failed_bazel_with_changes_skips_mutation() {
     );
     assert_eq!(
         change_effects(&out),
-        [refused("src/a.py", "incomplete_collection")]
+        [refused_change("src/a.py", "incomplete_collection")]
     );
 }
 
@@ -679,10 +668,9 @@ fn diff_mode_lists_unapplied_changes_after_failed_bazel() {
             vec![harness.replacement(b"y")],
         ),
     ));
-    let (code, out, err) = harness.run(&["lint", "--apply", "--diff"]);
+    let (code, out, _) = harness.run(&["lint", "--apply", "--diff"]);
     assert_eq!(code, 1i32);
-    assert!(out.contains("--- a/src/a.py"));
-    assert!(err.contains("Not applied: src/a.py (incomplete_collection)"));
+    assert_eq!(patch_paths(&out), ["src/a.py"], "{out}");
 }
 
 #[test]
@@ -725,7 +713,10 @@ fn stale_source_skips_mutation() {
         fs::read(harness.workspace.join("src/a.py")).expect("source"),
         b"z = 2\n"
     );
-    assert_eq!(change_effects(&out), [refused("src/a.py", "stale_source")]);
+    assert_eq!(
+        change_effects(&out),
+        [refused_change("src/a.py", "stale_source")]
+    );
 }
 
 #[test]
@@ -791,7 +782,10 @@ fn mixed_applied_and_not_applied_fail_together() {
     );
     assert_eq!(
         change_effects(&out),
-        [applied("src/a.py"), refused("src/b.py", "stale_source")]
+        [
+            applied_change("src/a.py"),
+            refused_change("src/b.py", "stale_source")
+        ]
     );
 }
 
@@ -808,21 +802,6 @@ fn replacement_only(name: &str) -> Harness {
 #[test]
 fn stale_source_without_diagnostics_fails_every_quality_command() {
     for command in ["lint", "format", "typecheck"] {
-        let harness = replacement_only(&format!("refused-text-{command}"));
-        harness.write_source("src/a.py", "z = 2\n");
-        let (code, out, err) = harness.run(&[command, "--apply", "--output=text"]);
-        assert_eq!(code, 1i32, "{command}: {out}{err}");
-        assert_eq!(
-            fs::read(harness.workspace.join("src/a.py")).expect("source"),
-            b"z = 2\n",
-            "{command}"
-        );
-        assert!(
-            err.contains("Not applied: src/a.py (stale_source)"),
-            "{command}: {err}"
-        );
-        assert!(err.contains("next: "), "{command}: {err}");
-
         let harness_3 = replacement_only(&format!("refused-json-{command}"));
         harness_3.write_source("src/a.py", "z = 2\n");
         let (code_4, out_4, err_4) = harness_3.run(&[command, "--apply", "--output=json"]);
@@ -888,7 +867,10 @@ fn mixed_apply_without_diagnostics_fails_and_keeps_the_written_file() {
     );
     assert_eq!(
         change_effects(&out),
-        [applied("src/a.py"), refused("src/b.py", "stale_source")]
+        [
+            applied_change("src/a.py"),
+            refused_change("src/b.py", "stale_source")
+        ]
     );
 }
 
@@ -941,7 +923,7 @@ fn refusal_fails_even_when_findings_stay_below_the_threshold() {
     assert_eq!(code_2, 1i32, "{out_2}{err_2}");
     assert_eq!(
         change_effects(&out_2),
-        [refused("src/a.py", "stale_source")]
+        [refused_change("src/a.py", "stale_source")]
     );
 }
 

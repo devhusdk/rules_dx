@@ -3,7 +3,7 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts", "unittest")
 load("//core/private/pins:dx_haskell.bzl", "DATA")
 load("//core/private/testing:build_text.bzl", "build_strings", "build_targets")
-load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "starlark_test")
+load("//core/private/testing:defs.bzl", "expect_equal", "expect_false", "expect_true", "starlark_test")
 load("//haskell/private/toolchain:hub.bzl", "alias_repository", "hub_files", "os_libraries")
 load("//haskell/private/toolchain:lock.bzl", "pin_problems")
 load("//haskell/private/toolchain:package_db.bzl", "bindist_path", "glob_matches", "hs_library_patterns", "package_conf", "package_dirs", "package_imports")
@@ -53,6 +53,17 @@ dynamic-library-dirs:
     /Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/usr/lib
 extra-libraries: m dl ffi"""
 
+_DARWIN_RTS_CONF_WITHOUT_SDK = """name: rts
+include-dirs:
+    ${pkgroot}/../lib/aarch64-osx-ghc-9.10.3/rts-1.0.2/include
+library-dirs:
+    ${pkgroot}/../lib/aarch64-osx-ghc-9.10.3/rts-1.0.2
+library-dirs-static:
+    ${pkgroot}/../lib/aarch64-osx-ghc-9.10.3/rts-1.0.2
+dynamic-library-dirs:
+    ${pkgroot}/../lib/aarch64-osx-ghc-9.10.3
+extra-libraries: m dl ffi"""
+
 _RTS_CONF = """name: rts
 library-dirs: ${pkgroot}/../lib/aarch64-linux-ghc-9.10.3/rts-1.0.2
 dynamic-library-dirs: ${pkgroot}/../lib/aarch64-linux-ghc-9.10.3
@@ -92,7 +103,9 @@ _DB_FILES = {
 def _package_db_checks():
     rts = package_conf(_DB_RTS_CONF)
     base = package_conf(_DB_BASE_CONF)
-    build = package_imports("r", [base, rts], "lib", {"lib/x86_64-linux-ghc-9.10.3/rts-1.0.2/include": ["Rts.h", "rts/Flags.h"]}, _DB_FILES)
+    imports = package_imports("r", [base, rts], "lib", {"lib/x86_64-linux-ghc-9.10.3/rts-1.0.2/include": ["Rts.h", "rts/Flags.h"]}, _DB_FILES)
+    targets = build_targets(imports.build)
+    rts_import = targets["rts"].kwargs
     return [
         expect_equal("a conf folds continuation lines and unquotes ld options", rts.ld_options, ["-Wl,-u,a", "-Wl,-u,b", "-Wl,-u,c"]),
         expect_equal("a conf splits list fields on whitespace", (rts.hs_libraries, base.depends), (["HSrts-1.0.2", "Cffi"], ["rts-1.0.2", "ghc-prim-0.12.0"])),
@@ -119,16 +132,26 @@ def _package_db_checks():
         expect_equal("rts libraries cover every runtime flavour", hs_library_patterns("rts", "HSrts-1.0.2", profiling = True), ["libHSrts-1.0.2_p.a", "libHSrts-1.0.2_thr_p.a", "libHSrts-1.0.2_debug_p.a", "libHSrts-1.0.2_thr_debug_p.a"]),
         expect_equal("shared C libraries drop the C prefix", hs_library_patterns("x", "Cffi", dynamic = True), ["libffi.so", "libffi.so.*", "libffi.dylib", "libffi.dll"]),
         expect_equal("package dirs resolve inside the bindist", package_dirs([rts], "lib"), (["lib/x86_64-linux-ghc-9.10.3/rts-1.0.2/include"], ["lib/x86_64-linux-ghc-9.10.3", "lib/x86_64-linux-ghc-9.10.3/rts-1.0.2"])),
-        expect_contains("an import lists the headers under its include dirs", build, "hdrs = [\"lib/x86_64-linux-ghc-9.10.3/rts-1.0.2/include/Rts.h\", \"lib/x86_64-linux-ghc-9.10.3/rts-1.0.2/include/rts/Flags.h\"],"),
-        expect_contains("an import names its include dirs by exec path", build, "includes = [\"external/r/lib/x86_64-linux-ghc-9.10.3/rts-1.0.2/include\"],"),
-        expect_contains("an import links its ld options and extra libraries", build, "linkopts = [\"-Wl,-u,a\", \"-Wl,-u,b\", \"-Wl,-u,c\", \"-lm\", \"-ldl\"],"),
-        expect_contains("an import takes the shared libraries of its flavours", build, "shared_libraries = [\"lib/x86_64-linux-ghc-9.10.3/libHSrts-1.0.2-ghc9.10.3.so\", \"lib/x86_64-linux-ghc-9.10.3/libHSrts-1.0.2_thr-ghc9.10.3.so\", \"lib/x86_64-linux-ghc-9.10.3/libffi.so\", \"lib/x86_64-linux-ghc-9.10.3/libffi.so.8\"],"),
-        expect_contains("an import takes the static libraries of its flavours", build, "static_libraries = [\"lib/x86_64-linux-ghc-9.10.3/rts-1.0.2/libHSrts-1.0.2.a\", \"lib/x86_64-linux-ghc-9.10.3/rts-1.0.2/libHSrts-1.0.2_thr.a\", \"lib/x86_64-linux-ghc-9.10.3/rts-1.0.2/libCffi.a\"],"),
-        expect_contains("an import takes the profiling libraries", build, "static_profiling_libraries = [\"lib/x86_64-linux-ghc-9.10.3/rts-1.0.2/libHSrts-1.0.2_p.a\"],"),
-        expect_contains("a windows import takes its dll", build, "shared_libraries = [\"lib/x86_64-windows-ghc-9.10.3/base-4.20.2.0-f6da/libHSbase-4.20.2.0-f6da-ghc9.10.3.dll\"],"),
-        expect_contains("a package id other than its name gets an alias", build, "alias(name = \"base-4.20.2.0-f6da\", actual = \"base\")"),
-        expect_true("toolchain libraries follow the database order", build.endswith("toolchain_libraries = [\"base\", \"rts\"]")),
+        expect_equal("an import lists the headers under its include dirs", rts_import["hdrs"], ["lib/x86_64-linux-ghc-9.10.3/rts-1.0.2/include/Rts.h", "lib/x86_64-linux-ghc-9.10.3/rts-1.0.2/include/rts/Flags.h"]),
+        expect_equal("an import names its include dirs by exec path", rts_import["includes"], ["external/r/lib/x86_64-linux-ghc-9.10.3/rts-1.0.2/include"]),
+        expect_equal("an import links its ld options and extra libraries", rts_import["linkopts"], ["-Wl,-u,a", "-Wl,-u,b", "-Wl,-u,c", "-lm", "-ldl"]),
+        expect_equal("an import takes the shared libraries of its flavours", rts_import["shared_libraries"], ["lib/x86_64-linux-ghc-9.10.3/libHSrts-1.0.2-ghc9.10.3.so", "lib/x86_64-linux-ghc-9.10.3/libHSrts-1.0.2_thr-ghc9.10.3.so", "lib/x86_64-linux-ghc-9.10.3/libffi.so", "lib/x86_64-linux-ghc-9.10.3/libffi.so.8"]),
+        expect_equal("an import takes the static libraries of its flavours", rts_import["static_libraries"], ["lib/x86_64-linux-ghc-9.10.3/rts-1.0.2/libHSrts-1.0.2.a", "lib/x86_64-linux-ghc-9.10.3/rts-1.0.2/libHSrts-1.0.2_thr.a", "lib/x86_64-linux-ghc-9.10.3/rts-1.0.2/libCffi.a"]),
+        expect_equal("an import takes the profiling libraries", rts_import["static_profiling_libraries"], ["lib/x86_64-linux-ghc-9.10.3/rts-1.0.2/libHSrts-1.0.2_p.a"]),
+        expect_equal("a windows import takes its dll", targets["base"].kwargs["shared_libraries"], ["lib/x86_64-windows-ghc-9.10.3/base-4.20.2.0-f6da/libHSbase-4.20.2.0-f6da-ghc9.10.3.dll"]),
+        expect_equal("an import carries its id, version and deps", (targets["base"].kind, targets["base"].kwargs["id"], targets["base"].kwargs["version"], targets["base"].kwargs["deps"]), ("haskell_import", "base-4.20.2.0-f6da", "4.20.2.0", ["rts-1.0.2", "ghc-prim-0.12.0"])),
+        expect_equal("each package id other than its name gets an alias", {name: (call.kind, call.kwargs.get("actual")) for name, call in targets.items() if call.kind == "alias"}, {"base-4.20.2.0-f6da": ("alias", "base"), "rts-1.0.2": ("alias", "rts")}),
+        expect_equal("toolchain libraries follow the database order", imports.libraries, ["base", "rts"]),
     ]
+
+def _setting_values(text):
+    values = {}
+    for line in text.split("\n"):
+        entry = line.lstrip("[,").strip()
+        if entry.startswith("("):
+            key, value = json.decode("[" + entry[1:-1] + "]")
+            values[key] = value
+    return values
 
 def _version_at_least(version, floor):
     return [int(part) for part in version.split(".")] >= [int(part) for part in floor.split(".")]
@@ -137,7 +160,7 @@ def _cell_checks(name):
     cell = CELLS[name]
     triple = cell.ghc_libdir_triple
     has_runtime = len(cell.runtime) > 0
-    conf = closure_library_dirs(_CONF.replace("{triple}", triple), CLOSURE_DIR)
+    conf = package_conf(closure_library_dirs(_CONF.replace("{triple}", triple), CLOSURE_DIR))
     arch_dir = {"linux_x86_64": "x86_64-linux-gnu", "linux_arm64": "aarch64-linux-gnu", "macos_arm64": "", "windows_x86_64": ""}[name]
     return [
         expect_true(name + " names a locale", len(cell.locale) > 0),
@@ -147,9 +170,9 @@ def _cell_checks(name):
         expect_equal(name + " debs come from its own architecture", [package.deb for package in cell.runtime if not package.deb.endswith("_" + cell.deb_arch + ".deb")], []),
         expect_true(name + " ships the common libraries", "base" in toolchain_libraries(name)),
         expect_true(name + " without a runtime closure ships the gmp license", has_runtime or getattr(cell, "gmp_license", False)),
-        expect_contains(name + " gmp resolves in the closure", conf, "library-dirs: ${pkgroot}/../dx_closure/lib ${pkgroot}/../lib/" + triple + "-ghc-9.10.3/ghc-bignum-1.3-0000"),
-        expect_contains(name + " shared gmp resolves in the closure", conf, "dynamic-library-dirs: ${pkgroot}/../dx_closure/lib ${pkgroot}/../lib/" + triple + "-ghc-9.10.3"),
-        expect_contains(name + " gmp stays an extra library", conf, "extra-libraries: gmp"),
+        expect_equal(name + " gmp resolves in the closure", conf.library_dirs, ["${pkgroot}/../dx_closure/lib", "${pkgroot}/../lib/" + triple + "-ghc-9.10.3/ghc-bignum-1.3-0000"]),
+        expect_equal(name + " shared gmp resolves in the closure", conf.dynamic_library_dirs, ["${pkgroot}/../dx_closure/lib", "${pkgroot}/../lib/" + triple + "-ghc-9.10.3"]),
+        expect_equal(name + " gmp stays an extra library", conf.extra_libraries, ["gmp"]),
     ]
 
 _SUBLIBRARY_CABAL = """cabal-version: 3.0
@@ -188,22 +211,22 @@ executable happy
 """
 
 def _checks():
-    darwin_rts = drop_host_sdk_dirs(_DARWIN_RTS_CONF)
     settings = ghc_settings(_SETTINGS)
+    setting_values = _setting_values(settings)
+    cross_settings = _setting_values(ghc_settings(_SETTINGS, "aarch64-linux-gnu"))
     hub = build_targets(hub_files()["lib/BUILD.bazel"])
     macos_stub = build_targets(stub_build("macos_arm64", "macos_arm64", False))
     windows_stub = build_targets(stub_build("windows_x86_64", "windows_x86_64", False))
-    windows_settings = ghc_settings(_SETTINGS.replace("\"Merge objects command\", \"/usr/bin/ld.gold\"", "\"Merge objects command\", \"\"").replace("\"ar command\", \"/usr/bin/ar\"", "\"ar command\", \"$topdir/../mingw//bin/llvm-ar.exe\"").replace("\"windres command\", \"/bin/false\"", "\"windres command\", \"$topdir/../mingw//bin/llvm-windres.exe\"").replace("\"C compiler link flags\", \"--target=x86_64-linux-gnu -fuse-ld=gold\"", "\"C compiler link flags\", \"-fuse-ld=lld --rtlib=compiler-rt -D_UCRT\""))
+    windows_settings_text = ghc_settings(_SETTINGS.replace("\"Merge objects command\", \"/usr/bin/ld.gold\"", "\"Merge objects command\", \"\"").replace("\"ar command\", \"/usr/bin/ar\"", "\"ar command\", \"$topdir/../mingw//bin/llvm-ar.exe\"").replace("\"windres command\", \"/bin/false\"", "\"windres command\", \"$topdir/../mingw//bin/llvm-windres.exe\"").replace("\"C compiler link flags\", \"--target=x86_64-linux-gnu -fuse-ld=gold\"", "\"C compiler link flags\", \"-fuse-ld=lld --rtlib=compiler-rt -D_UCRT\""))
+    windows_settings = _setting_values(windows_settings_text)
     checks = [
-        expect_equal("cells", sorted(CELLS.keys()), ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_x86_64"]),
-        expect_equal("qualified cells", qualified_cells(), ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_x86_64"]),
+        expect_equal("every cell is qualified", qualified_cells(), sorted(CELLS.keys())),
         expect_equal("windows is unblocked", CELLS["windows_x86_64"].blocker, ""),
         expect_true("windows host runs the windows cell", cell_matches_host("windows_x86_64", "windows server 2022", "amd64")),
         expect_false("linux never runs the windows cell", cell_matches_host("windows_x86_64", "linux", "amd64")),
         expect_equal("hub files", sorted(hub_files().keys()), ["BUILD.bazel", "lib/BUILD.bazel"]),
         expect_equal("the hub holds no toolchain", hub_files()["BUILD.bazel"], ""),
-        expect_contains("a cross cell sets the C compiler target", ghc_settings(_SETTINGS, "aarch64-linux-gnu"), "(\"C compiler flags\", \"--target=aarch64-linux-gnu\")"),
-        expect_contains("a cross cell sets the C++ compiler target", ghc_settings(_SETTINGS, "aarch64-linux-gnu"), "(\"C++ compiler flags\", \"--target=aarch64-linux-gnu\")"),
+        expect_equal("a cross cell sets the C and C++ compiler targets", (cross_settings["C compiler flags"], cross_settings["C++ compiler flags"]), ("--target=aarch64-linux-gnu", "--target=aarch64-linux-gnu")),
         expect_equal("cross cells", sorted([(cross.host, cross.target) for cross in CROSS_CELLS.values()]), [("linux_arm64", "linux_x86_64"), ("linux_x86_64", "linux_arm64"), ("macos_arm64", "linux_arm64")]),
         expect_equal("only the macos host compiles its cross cell through llvm", sorted([name for name, cross in CROSS_CELLS.items() if cross.llvm_backend]), ["macos_arm64_to_linux_arm64"]),
         expect_equal("the native code generator needs no llvm tools", llvm_toolchain_attrs(False), ""),
@@ -249,7 +272,7 @@ def _checks():
         expect_equal("musl apks match the cell arch", [(cell, package.package) for cell, arch in [("linux_arm64_musl", "aarch64"), ("linux_x86_64_musl", "x86_64")] for package in MUSL_CELLS[cell].apks if "/main/%s/" % arch not in package.url], []),
         expect_equal("host gcc library dirs move into the closure", host_cxx_library_dirs("library-dirs:         /usr/lib/gcc/aarch64-alpine-linux-musl/12.2.1/../../../../lib\nname: x", "dx_closure"), "library-dirs: ${pkgroot}/../dx_closure/lib\nname: x"),
         expect_equal("closure library dir is added once", closure_library_dirs(closure_library_dirs(_RTS_CONF, CLOSURE_DIR), CLOSURE_DIR), closure_library_dirs(_RTS_CONF, CLOSURE_DIR)),
-        expect_contains("musl rts finds libm in the closure", closure_library_dirs(_RTS_CONF, CLOSURE_DIR), "dynamic-library-dirs: ${pkgroot}/../dx_closure/lib ${pkgroot}/../lib/aarch64-linux-ghc-9.10.3"),
+        expect_equal("musl rts finds libm in the closure", package_conf(closure_library_dirs(_RTS_CONF, CLOSURE_DIR)).dynamic_library_dirs, ["${pkgroot}/../dx_closure/lib", "${pkgroot}/../lib/aarch64-linux-ghc-9.10.3"]),
         expect_true("rts links extra libraries", links_extra_libraries(_RTS_CONF)),
         expect_false("a conf without extra libraries is left alone", links_extra_libraries("name: x\nlibrary-dirs: y")),
         expect_true("glibc floor covers the bindist", _version_at_least(GLIBC_FLOOR, "2.28")),
@@ -267,11 +290,17 @@ def _checks():
         expect_false("arm64 host never runs the amd64 cell", cell_matches_host("linux_x86_64", "linux", "aarch64")),
         expect_false("other systems run no linux cell", cell_matches_host("linux_x86_64", "mac os x", "x86_64")),
         expect_false("settings name no host path", host_path(settings)),
-        expect_false("windows settings keep bundled mingw paths", host_path(windows_settings)),
-        expect_contains("windows settings keep the bundled windres", windows_settings, "(\"windres command\", \"$topdir/../mingw//bin/llvm-windres.exe\")"),
-        expect_contains("windows settings keep the bundled merge objects tool", windows_settings, "(\"Merge objects command\", \"\")"),
-        expect_contains("windows settings keep the bundled link flags", windows_settings, "(\"C compiler link flags\", \"-fuse-ld=lld --rtlib=compiler-rt -D_UCRT\")"),
-        expect_contains("windows settings keep the bundled ar", windows_settings, "(\"ar command\", \"$topdir/../mingw//bin/llvm-ar.exe\")"),
+        expect_false("windows settings keep bundled mingw paths", host_path(windows_settings_text)),
+        expect_equal(
+            "windows settings keep the bundled tools and link flags",
+            {key: windows_settings[key] for key in ["windres command", "Merge objects command", "C compiler link flags", "ar command"]},
+            {
+                "C compiler link flags": "-fuse-ld=lld --rtlib=compiler-rt -D_UCRT",
+                "Merge objects command": "",
+                "ar command": "$topdir/../mingw//bin/llvm-ar.exe",
+                "windres command": "$topdir/../mingw//bin/llvm-windres.exe",
+            },
+        ),
         expect_true("a drive path is a host path", host_path("(\"ar command\", \"C:\\\\tools\\\\ar.exe\")")),
         expect_true("an absolute path is a host path", host_path("(\"ar command\", \"/usr/bin/ar\")")),
         expect_false("a tooldir path is not a host path", host_path("(\"ar command\", \"$tooldir/ar\")")),
@@ -283,16 +312,20 @@ def _checks():
             hub["base"].kwargs["target_compatible_with"].args[0],
             {":{}_platform".format(cell): [] for cell in ["linux_arm64_musl", "linux_x86_64_musl", "linux_arm64", "linux_x86_64", "macos_arm64", "windows_x86_64"]} | {"//conditions:default": ["@@platforms//:incompatible"]},
         ),
-        expect_contains("the C compiler comes from the cc toolchain", settings, "(\"C compiler command\", \"" + NO_HOST_TOOL + "\")"),
-        expect_contains("merge objects comes from the cc toolchain", settings, "(\"Merge objects command\", \"" + NO_HOST_TOOL + "\")"),
-        expect_contains("otool comes from the cc toolchain", settings, "(\"otool command\", \"" + NO_HOST_TOOL + "\")"),
-        expect_contains("install_name_tool comes from the cc toolchain", settings, "(\"install_name_tool command\", \"" + NO_HOST_TOOL + "\")"),
-        expect_contains("host link flags are dropped", settings, "(\"C compiler link flags\", \"\")"),
-        expect_false("darwin rts conf drops the host sdk", "MacOSX.sdk" in darwin_rts),
-        expect_equal("darwin rts conf keeps the bindist dirs", darwin_rts.count("${pkgroot}/../lib/aarch64-osx-ghc-9.10.3/rts-1.0.2"), 3),
-        expect_contains("darwin rts conf keeps ffi", darwin_rts, "extra-libraries: m dl ffi"),
+        expect_equal(
+            "host programs come from the cc toolchain and host link flags are dropped",
+            {key: setting_values[key] for key in ["C compiler command", "Merge objects command", "otool command", "install_name_tool command", "C compiler link flags"]},
+            {
+                "C compiler command": NO_HOST_TOOL,
+                "C compiler link flags": "",
+                "Merge objects command": NO_HOST_TOOL,
+                "install_name_tool command": NO_HOST_TOOL,
+                "otool command": NO_HOST_TOOL,
+            },
+        ),
+        expect_equal("darwin rts conf drops only the host sdk lines", drop_host_sdk_dirs(_DARWIN_RTS_CONF), _DARWIN_RTS_CONF_WITHOUT_SDK),
         expect_equal("linux conf is unchanged", drop_host_sdk_dirs(_CONF), _CONF),
-        expect_contains("bundled programs stay relative", settings, "(\"unlit command\", \"$topdir/../bin/unlit\")"),
+        expect_equal("bundled programs stay relative", setting_values["unlit command"], "$topdir/../bin/unlit"),
     ]
     archive = {"sha256": "a" * 64, "strip_prefix": "x-1.0", "urls": ["https://hackage.haskell.org/package/x-1.0/x-1.0.tar.gz"]}
     lock = {"schema": 1, "packages": [

@@ -6,6 +6,7 @@ load("//tools/bazelisk:release.bzl", "bazel_release")
 _PATHS = [
     "src/main/java/com/google/devtools/build/lib/buildeventstream/proto/build_event_stream.proto",
     "src/main/java/com/google/devtools/build/lib/packages/metrics/package_load_metrics.proto",
+    "src/main/java/com/google/devtools/build/lib/skyframe/serialization/analysis/proto/analysis_cache_service_metadata_status.proto",
 ]
 
 _BUILD = """load("@protobuf//bazel:proto_library.bzl", "proto_library")
@@ -19,9 +20,15 @@ proto_library(
 )
 
 proto_library(
+    name = "analysis_cache_service_metadata_status_proto",
+    srcs = ["src/main/java/com/google/devtools/build/lib/skyframe/serialization/analysis/proto/analysis_cache_service_metadata_status.proto"],
+)
+
+proto_library(
     name = "build_event_stream_proto",
     srcs = ["src/main/java/com/google/devtools/build/lib/buildeventstream/proto/build_event_stream.proto"],
     deps = [
+        ":analysis_cache_service_metadata_status_proto",
         ":package_load_metrics_proto",
         "@bazel_tools//src/main/protobuf:action_cache_proto",
         "@bazel_tools//src/main/protobuf:command_line_proto",
@@ -53,7 +60,7 @@ def _build_event_stream_impl(mctx):
     release = bazel_release(pin)
     base_url = "https://raw.githubusercontent.com/{}/bazel/{}".format(release.fork, release.version)
     files = mctx.facts.get(pin)
-    if not files:
+    if not files or sorted(files) != sorted(_PATHS):
         files = {
             path: mctx.download(url = "{}/{}".format(base_url, path), output = path).sha256
             for path in _PATHS

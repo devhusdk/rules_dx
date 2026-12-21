@@ -32,15 +32,15 @@ fn the_wrapper_pins_the_startup_options_and_the_rc_names_the_repository_cache() 
 #[test]
 fn the_remote_flags_reach_the_rc_without_uploads_and_the_server_reads_remote_repo_contents() {
     let flags = remote_flags(
-        "--remote_cache=grpcs://r.example --credential_helper=r.example=/t/helper.sh --experimental_remote_downloader=grpcs://r.example --experimental_remote_downloader_local_fallback --jobs=3",
+        "--remote_cache=grpcs://r.example --credential_helper=r.example=/t/helper.sh --remote_downloader=grpcs://r.example --remote_downloader_local_fallback --jobs=3",
     );
     assert_eq!(
         flags,
         [
             "--remote_cache=grpcs://r.example",
             "--credential_helper=r.example=/t/helper.sh",
-            "--experimental_remote_downloader=grpcs://r.example",
-            "--experimental_remote_downloader_local_fallback"
+            "--remote_downloader=grpcs://r.example",
+            "--remote_downloader_local_fallback"
         ]
     );
     let config = Config {
@@ -50,7 +50,7 @@ fn the_remote_flags_reach_the_rc_without_uploads_and_the_server_reads_remote_rep
     let rc = bazelrc(&config, Path::new("/b/repository-cache"));
     assert!(
         rc.contains(
-            "common --remote_cache=grpcs://r.example\ncommon --credential_helper=r.example=/t/helper.sh\ncommon --experimental_remote_downloader=grpcs://r.example\ncommon --experimental_remote_downloader_local_fallback\ncommon --noremote_upload_local_results\n"
+            "common --remote_cache=grpcs://r.example\ncommon --credential_helper=r.example=/t/helper.sh\ncommon --remote_downloader=grpcs://r.example\ncommon --remote_downloader_local_fallback\ncommon --noremote_upload_local_results\n"
         ),
         "{rc}"
     );
@@ -125,7 +125,7 @@ fn the_remote_report_names_flags_and_never_their_values() {
     let none = remote_report(&[]);
     assert_eq!(
         none,
-        "nested bazel remote cache: --remote_cache=<unset> --credential_helper=<unset> --experimental_remote_downloader<unset>"
+        "nested bazel remote cache: --remote_cache=<unset> --credential_helper=<unset> --remote_downloader<unset>"
     );
     let flags = [
         "--remote_cache=grpcs://secret.example".to_owned(),
@@ -134,7 +134,7 @@ fn the_remote_report_names_flags_and_never_their_values() {
     let report = remote_report(&flags);
     assert_eq!(
         report,
-        "nested bazel remote cache: --remote_cache=<set> --credential_helper=<set> --experimental_remote_downloader<unset>; credential helper exits 0"
+        "nested bazel remote cache: --remote_cache=<set> --credential_helper=<set> --remote_downloader<unset>; credential helper exits 0"
     );
     assert!(!report.contains("secret.example"), "{report}");
 }

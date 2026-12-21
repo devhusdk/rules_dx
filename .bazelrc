@@ -52,8 +52,8 @@ common:bb-ro --remote_local_fallback
 common:bb-ro --incompatible_remote_local_fallback_for_remote_cache
 startup --experimental_remote_repo_contents_cache
 common:ci --remote_cache=grpcs://remote.buildbuddy.io
-common:ci --experimental_remote_downloader=grpcs://remote.buildbuddy.io
-common:ci --experimental_remote_downloader_local_fallback
+common:ci --remote_downloader=grpcs://remote.buildbuddy.io
+common:ci --remote_downloader_local_fallback
 common:ci --bes_backend=grpcs://remote.buildbuddy.io
 common:ci --bes_upload_mode=fully_async
 common:ci --bes_timeout=60s

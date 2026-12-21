@@ -32,7 +32,7 @@ mod tests {
         }
         let root = root_rc();
         assert!(
-            lines(&root).contains(&"common:ci --experimental_remote_downloader_local_fallback"),
+            lines(&root).contains(&"common:ci --remote_downloader_local_fallback"),
             "the root bazelrc lacks the downloader fallback of --config=ci"
         );
     }

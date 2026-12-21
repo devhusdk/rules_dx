@@ -6,6 +6,7 @@ load("//cc/private:clang_syntax.bzl", "ClangSyntaxInfo", "clang_syntax_aspect")
 load("//core:failure_test.bzl", "failure_test")
 load("//core:msvc_crt.bzl", "DxMsvcCrtInfo", "dx_msvc_crt_aspect")
 load("//core:platform_key.bzl", "platform_constraints")
+load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load("//core/quality:native_config.bzl", "DxClangTidyProfileInfo")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
@@ -14,6 +15,7 @@ load("//qt/private:platform.bzl", "QT_PLATFORMS", "qt_host_cell", "qt_platform_s
 load("//qt/private:providers.bzl", "QtInfo")
 load("//qt/private:validate.bzl", "qt_uri_error")
 load("//qt/private/toolchain:pins.bzl", "CELLS")
+load("//tools/platforms:defs.bzl", "HOST_PLATFORM")
 
 _LINUX = select({
     "@platforms//cpu:aarch64": ["@platforms//os:linux"],
@@ -31,17 +33,24 @@ _COMPILER = str(Label("//cc:compiler"))
 
 _FEATURES = "//command_line_option:features"
 
+def _shared_target_names(labels):
+    owners = {}
+    for label in labels:
+        owners.setdefault(label.name, {})[str(label)] = True
+    return sorted([name for name, labels_of_name in owners.items() if len(labels_of_name) > 1])
+
 def _unit_checks():
     return [
         expect_equal("host cell linux x86_64", qt_host_cell(platform_constraints("linux_x86_64")), "linux_x86_64"),
         expect_equal("host cell macos aarch64", qt_host_cell(["@platforms//cpu:aarch64", "@platforms//os:osx"]), "macos_arm64"),
         expect_equal("host cell unqualified os", qt_host_cell(["@platforms//os:freebsd", "@platforms//cpu:x86_64"]), ""),
         expect_equal("platforms attribute wins", qt_platforms(struct(platforms = [Label("//tools/platforms:macos_arm64")]), [Label("@bazel_tools//tools:host_platform")], "linux_x86_64"), [str(Label("//tools/platforms:macos_arm64"))]),
-        expect_equal("chosen platform keeps", qt_platforms(struct(platforms = []), [Label("//qt:linux_arm64")], "linux_x86_64"), []),
-        expect_equal("host build takes the host cell", qt_platforms(struct(platforms = []), [Label("@platforms//host")], "windows_x86_64"), [QT_PLATFORMS["windows_x86_64"]]),
-        expect_equal("rules_dx host platform build takes the host cell", qt_platforms(struct(platforms = []), [Label("//tools/platforms:host_platform")], "linux_x86_64"), [QT_PLATFORMS["linux_x86_64"]]),
-        expect_equal("host without a cell keeps", qt_platforms(struct(platforms = []), [Label("@platforms//host")], ""), []),
-        expect_equal("macos host build takes the shared platform", qt_platforms(struct(platforms = []), [Label("@platforms//host")], "macos_arm64"), [str(Label("//tools/platforms:macos_arm64"))]),
+        expect_equal("chosen platform keeps", qt_platforms(struct(platforms = []), [Label(QT_PLATFORMS["linux_arm64"])], "linux_x86_64"), []),
+        expect_equal("host build takes the host cell", qt_platforms(struct(platforms = []), [HOST_PLATFORM], "windows_x86_64"), [QT_PLATFORMS["windows_x86_64"]]),
+        expect_equal("another host label keeps", qt_platforms(struct(platforms = []), [Label("@platforms//host")], "linux_x86_64"), []),
+        expect_equal("host without a cell keeps", qt_platforms(struct(platforms = []), [HOST_PLATFORM], ""), []),
+        expect_equal("macos host build takes the shared platform", qt_platforms(struct(platforms = []), [HOST_PLATFORM], "macos_arm64"), [str(Label("//tools/platforms:macos_arm64"))]),
+        expect_equal("platforms a build reaches have distinct target names", _shared_target_names([Label(p) for p in QT_PLATFORMS.values()] + [Label("//tools/platforms:" + name) for name in HOST_PLATFORMS] + [HOST_PLATFORM]), []),
         expect_equal("windows qt platform builds with msvc", qt_platform_settings({_COMPILER: "", _FEATURES: []}, [QT_PLATFORMS["windows_x86_64"]]), {_COMPILER: "msvc", _FEATURES: []}),
         expect_equal("linux qt platform keeps compiler", qt_platform_settings({_COMPILER: "gcc", _FEATURES: []}, [QT_PLATFORMS["linux_x86_64"]]), {_COMPILER: "gcc", _FEATURES: []}),
         expect_equal("current platform keeps compiler", qt_platform_settings({_COMPILER: "clang", _FEATURES: []}, []), {_COMPILER: "clang", _FEATURES: []}),

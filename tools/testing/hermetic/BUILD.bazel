@@ -603,7 +603,6 @@ hermetic_qualification(
     consumer_rows = ["qt"],
     files = {
         "consumers/qt_tasks/consumer.bazelrc": ".bazelrc",
-        "consumers/qt_tasks/root.BUILD.bazel": "BUILD.bazel",
         "//cc/tests/fixtures/cpp_app:fmt.BUILD.bazel": "qt/tests/fixtures/qt_tasks/app/fmt.build",
         "//qt/tests/fixtures/qt_tasks/app:BOARD_NOTICE": "qt/tests/fixtures/qt_tasks/app/BOARD_NOTICE",
         "//qt/tests/fixtures/qt_tasks/app:BUILD.bazel": "qt/tests/fixtures/qt_tasks/app/BUILD.bazel",
@@ -638,10 +637,10 @@ hermetic_qualification(
     module_fragment = "consumers/qt_tasks/module_fragment.bazel",
     patterns = ["//..."],
     platform = select({
-        "//qt/private/platforms:cell_linux_arm64": "//:qt_linux_arm64",
-        "//qt/private/platforms:cell_macos_arm64": "//:qt_macos_arm64",
-        "//qt/private/platforms:os_cpu_windows_x86_64": "//:qt_windows_x86_64",
-        "//conditions:default": "//:qt_linux_x86_64",
+        "//qt/private/platforms:cell_linux_arm64": "@rules_dx//qt:qt_linux_arm64",
+        "//qt/private/platforms:cell_macos_arm64": "@rules_dx//tools/platforms:macos_arm64",
+        "//qt/private/platforms:os_cpu_windows_x86_64": "@rules_dx//qt:qt_windows_x86_64",
+        "//conditions:default": "@rules_dx//qt:qt_linux_x86_64",
     }),
 )
 
@@ -866,7 +865,6 @@ hermetic_qualification(
     consumer_rows = ["qt"],
     files = {
         "consumers/qt_rust/consumer.bazelrc": ".bazelrc",
-        "consumers/qt_rust/root.BUILD.bazel": "BUILD.bazel",
         "//examples/shared-rust:adler2.BUILD.bazel": "qt/tests/fixtures/qt_rust/ledger/adler2.build",
         "//qt/tests/fixtures/qt_rust/app:BUILD.bazel": "qt/tests/fixtures/qt_rust/app/BUILD.bazel",
         "//qt/tests/fixtures/qt_rust/app:NOTICE": "qt/tests/fixtures/qt_rust/app/NOTICE",
@@ -891,10 +889,10 @@ hermetic_qualification(
     module_fragment = "consumers/qt_rust/module_fragment.bazel",
     patterns = ["//..."],
     platform = select({
-        "//qt/private/platforms:cell_linux_arm64": "//:qt_linux_arm64",
-        "//qt/private/platforms:cell_macos_arm64": "//:qt_macos_arm64",
-        "//qt/private/platforms:os_cpu_windows_x86_64": "//:qt_windows_x86_64",
-        "//conditions:default": "//:qt_linux_x86_64",
+        "//qt/private/platforms:cell_linux_arm64": "@rules_dx//qt:qt_linux_arm64",
+        "//qt/private/platforms:cell_macos_arm64": "@rules_dx//tools/platforms:macos_arm64",
+        "//qt/private/platforms:os_cpu_windows_x86_64": "@rules_dx//qt:qt_windows_x86_64",
+        "//conditions:default": "@rules_dx//qt:qt_linux_x86_64",
     }),
 )
 
@@ -1171,8 +1169,6 @@ real_source_target(
         "consumers/msix/apps/app.BUILD.bazel",
         "consumers/msix/apps/greet.BUILD.bazel",
         "consumers/prose/root.BUILD.bazel",
-        "consumers/qt_rust/root.BUILD.bazel",
-        "consumers/qt_tasks/root.BUILD.bazel",
         "consumers/rust_wasi/app.BUILD.bazel",
         "consumers/rust_wasi/root.BUILD.bazel",
         "consumers/rust_wasm/root.BUILD.bazel",

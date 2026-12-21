@@ -353,8 +353,8 @@ constraints:
 
 | Platform | `@llvm` constraints |
 | --- | --- |
-| `@rules_dx//qt:linux_x86_64` | `libstdcxx.11.5.0`, `gnu.2.34` |
-| `@rules_dx//qt:linux_arm64` | `libstdcxx.14.3.0`, `gnu.2.39` |
+| `@rules_dx//qt:qt_linux_x86_64` | `libstdcxx.11.5.0`, `gnu.2.34` |
+| `@rules_dx//qt:qt_linux_arm64` | `libstdcxx.14.3.0`, `gnu.2.39` |
 
 To use plain `cc_binary` instead of the `qt_` rules, compile with
 `-fPIC` and link dynamically:

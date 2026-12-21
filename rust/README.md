@@ -276,7 +276,7 @@ Build the native binary as usual:
 bazel build //pkg:tool
 ```
 
-On a libstdc++ platform, such as `@rules_dx//qt:linux_x86_64`, crates build
+On a libstdc++ platform, such as `@rules_dx//qt:qt_linux_x86_64`, crates build
 without the static C++ runtime, and binaries and tests link LLVM libunwind.
 Build `<name>` there; the `<name>_upstream` targets are incompatible.
 

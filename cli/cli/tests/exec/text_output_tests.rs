@@ -45,9 +45,14 @@ fn finished_code(out: &str) -> i64 {
 fn unicode_locations_count_scalar_values_in_text_and_json() {
     let source = "\u{fc}=\u{1f496}x\n";
     let (code, out, err) = located(source, 7, 8).run(&["lint", "//...", "--output=text"]);
-    assert_eq!(code, 1i32, "{err}");
-    let text = format!("{out}{err}");
-    assert!(text.contains("src/a.py:1:4: warning: unused"), "{text}");
+    assert_eq!(
+        (code, out.as_str(), err.as_str()),
+        (
+            1i32,
+            "Running lint analysis for //...\nsrc/a.py:1:4: warning: unused [lint-tool/rule]\n",
+            ""
+        )
+    );
     let (code_3, out_2, _) = located(source, 7, 8).run(&["lint", "//...", "--output=json"]);
     assert_eq!(code_3, 1i32);
     let events = json_events(&out_2);
@@ -60,11 +65,13 @@ fn unicode_locations_count_scalar_values_in_text_and_json() {
 fn crlf_sources_locate_the_second_line() {
     let source = "a = 1\r\nb = 2\r\n";
     let (code, out, err) = located(source, 7, 8).run(&["lint", "//...", "--output=text"]);
-    assert_eq!(code, 1i32, "{err}");
-    let text = format!("{out}{err}");
-    assert!(
-        text.contains("src/a.py:2:1: warning: unused [lint-tool/rule]"),
-        "{text}"
+    assert_eq!(
+        (code, out.as_str(), err.as_str()),
+        (
+            1i32,
+            "Running lint analysis for //...\nsrc/a.py:2:1: warning: unused [lint-tool/rule]\n",
+            ""
+        )
     );
     let (_, json, _) = located(source, 7, 8).run(&["lint", "//...", "--output=json"]);
     let events = json_events(&json);
@@ -86,13 +93,14 @@ fn unlocated_diagnostics_say_so_and_never_invent_a_position() {
         harness.valid_result(vec![diagnostic], vec![]),
     ));
     let (code, out, err) = harness.run(&["lint", "//...", "--output=text"]);
-    assert_eq!(code, 1i32, "{err}");
-    let text = format!("{out}{err}");
-    assert!(
-        text.contains("(no file): warning: config is stale [lint-tool/rule]"),
-        "{text}"
+    assert_eq!(
+        (code, out.as_str(), err.as_str()),
+        (
+            1i32,
+            "Running lint analysis for //...\n(no file): warning: config is stale [lint-tool/rule]\n",
+            ""
+        )
     );
-    assert!(!text.contains(":1:1"), "{text}");
 }
 
 #[test]
@@ -105,18 +113,16 @@ fn managed_changes_print_the_exact_quoted_apply_command() {
     ));
     let (code, _, err) = harness.run(&["lint", "//...", "--output=text", "--", "--config=ci"]);
     assert_eq!(code, 1i32);
-    assert!(
-        err.contains(
-            "1 file(s) need changes. Apply them with: dx lint --apply //... -- --config=ci\n"
-        ),
-        "{err}"
+    assert_eq!(
+        err,
+        "1 file(s) need changes. Apply them with: dx lint --apply //... -- --config=ci\n"
     );
     assert_eq!(
         fs::read(harness.workspace.join("src/a.py")).expect("source"),
         b"x = 1\n"
     );
     let (_, json_out, json_err) = harness.run(&["lint", "//...", "--output=json"]);
-    assert!(!json_err.contains("Apply them"), "{json_err}");
+    assert_eq!(json_err, "");
     assert!(
         event_codes(&json_events(&json_out)).contains(&"changes_proposed"),
         "{json_out}"
@@ -141,19 +147,10 @@ fn tool_failure_text_and_json_agree_on_cause_and_status() {
     let (json_code, out, _) = build().run(&["lint", "//...", "--output=json"]);
     assert_eq!(text_code, json_code);
     assert_eq!(
-        stderr_diagnostics(&err),
-        [(
-            "analysis_failed",
-            "lint analysis failed with Bazel exit 1; results are incomplete"
-        )],
-        "{err}"
+        err,
+        "dx: analysis_failed: lint analysis failed with Bazel exit 1; results are incomplete\n\
+         next: fix the Bazel error above, then run: dx lint //...\n"
     );
-    assert_eq!(
-        next_steps(&err),
-        ["fix the Bazel error above, then run: dx lint //..."],
-        "{err}"
-    );
-    assert!(!err.contains("--apply"), "{err}");
     let events = json_events(&out);
     let codes: Vec<&str> = events_of_kind(&events, "error")
         .iter()
@@ -186,13 +183,13 @@ fn a_failed_clippy_build_lists_the_rustc_error_in_text_and_json() {
     let (json_code, out, _) = build().run(&["lint", "//...", "--output=json"]);
     assert_eq!(text_code, 1i32, "{err}");
     assert_eq!(json_code, 1i32, "{out}");
-    assert!(
-        err.contains("dx: build failure: //app:bin (compilation/compile_failed, Clippy)"),
-        "{err}"
-    );
-    assert!(
-        err.contains("error[E0308]: mismatched types (app/src/main.rs:4:26)"),
-        "{err}"
+    assert_eq!(
+        err,
+        "dx: build failure: //app:bin (compilation/compile_failed, Clippy)\n  \
+         error[E0308]: mismatched types (app/src/main.rs:4:26)\n    \
+         label: expected `u32`, found `&str` (app/src/main.rs:4)\n\
+         dx: bazel_failed: lint build failed with Bazel exit 1; results are incomplete\n\
+         next: fix the compile errors above, then run: dx lint //...\n"
     );
     let events = json_events(&out);
     let failures = events_of_kind(&events, "build_failure");
@@ -204,19 +201,6 @@ fn a_failed_clippy_build_lists_the_rustc_error_in_text_and_json() {
     assert_eq!(item["message"], "mismatched types");
     assert_eq!(item["path"], "app/src/main.rs");
     assert_eq!(item["line"], 4i32);
-    assert_eq!(
-        stderr_diagnostics(&err),
-        [(
-            "bazel_failed",
-            "lint build failed with Bazel exit 1; results are incomplete"
-        )],
-        "{err}"
-    );
-    assert_eq!(
-        next_steps(&err),
-        ["fix the compile errors above, then run: dx lint //..."],
-        "{err}"
-    );
     let errors = events_of_kind(&events, "error");
     assert!(
         errors
@@ -293,12 +277,21 @@ fn disk_full_from_a_query_text_and_json_agree_on_host_cause_and_exit_36() {
         });
         harness
     };
-    let (text_code, _, err) = build().run(&["lint", "src/a.py", "--output=text"]);
+    let text_harness = build();
+    let (text_code, _, err) = text_harness.run(&["lint", "src/a.py", "--output=text"]);
     let (json_code, out, _) = build().run(&["lint", "src/a.py", "--output=json"]);
     assert_eq!(text_code, 36i32, "{err}");
     assert_eq!(json_code, 36i32);
-    assert!(err.contains("dx: disk_full: query "), "{err}");
-    assert!(err.contains("dx worktree prune --apply"), "{err}");
+    assert_eq!(
+        err,
+        format!(
+            "dx: disk_full: query kind('rule', set(\"//src:all-targets\")) failed: \
+             Bazel exited 36 with 1.0 MiB free at {}; the disk is full\n  \
+             ERROR: no space left\n\
+             next: free disk space (try `dx worktree prune --apply`) and run the command again.\n",
+            text_harness.workspace.display()
+        )
+    );
     let events = json_events(&out);
     let errors = events_of_kind(&events, "error");
     assert_eq!(errors.len(), 1, "{out}");
@@ -435,23 +428,15 @@ fn suggested_commands_never_name_unsupported_or_destructive_actions() {
         harness.valid_result(vec![], vec![harness.replacement(b"y")]),
     ));
     let (_, out, err) = harness.run(&["lint", "//...", "--output=text"]);
-    let text = format!("{out}{err}");
-    for banned in [
-        "dry-run",
-        "dx bazel",
-        "dx verify",
-        "dx rerun",
-        "dx hooks",
-        "dx setup",
-        "--bazel",
-        "--cwd",
-        "--log-level",
-        "rm -",
-        "reset --hard",
-        "clean --expunge",
-    ] {
-        assert!(!text.contains(banned), "{banned}: {text}");
-    }
+    assert_eq!(
+        (out.as_str(), err.as_str()),
+        (
+            "Running lint analysis for //...\n",
+            "dx: analysis_failed: lint analysis failed with Bazel exit 1; results are incomplete\n\
+             next: fix the Bazel error above, then run: dx lint //...\n\
+             1 file(s) need changes. Apply them with: dx lint --apply //...\n"
+        )
+    );
 }
 
 #[test]
@@ -473,39 +458,34 @@ fn check_prints_one_text_line_per_diagnostic_and_keeps_json_events() {
     };
     let (code, out, err) = two().run(&["check", "//...", "--output=text"]);
     assert_eq!(code, 1i32, "{out}{err}");
-    let text = format!("{out}{err}");
-    let lines: Vec<&str> = text
-        .lines()
-        .filter(|line| line.starts_with("src/a.py:"))
-        .collect();
-    assert!(!lines.is_empty(), "{text}");
-    for line in &lines {
-        assert!(
-            *line == "src/a.py:1:1: warning: unused a [lint-tool/rule]"
-                || *line == "src/a.py:2:1: warning: unused b [lint-tool/rule]",
-            "{line}"
-        );
-    }
-    let first = lines
-        .iter()
-        .filter(|line| line.contains("unused a"))
-        .count();
-    let second = lines
-        .iter()
-        .filter(|line| line.contains("unused b"))
-        .count();
-    assert_eq!(first, second, "{text}");
-    assert!(!text.contains("\"event\""), "{text}");
+    let printed = "src/a.py:1:1: warning: unused a [lint-tool/rule]\n\
+                   src/a.py:2:1: warning: unused b [lint-tool/rule]\n";
+    assert_eq!(
+        out,
+        format!(
+            "Running generate for //...\n\
+             Running format analysis for //...\n{printed}\
+             Running lint analysis for //...\n{printed}\
+             Running typecheck analysis for //...\n{printed}\
+             Running test for //...\n"
+        )
+    );
+    assert!(!err.lines().any(|line| line.starts_with('{')), "{err}");
 
     let (code_2, json, _) = two().run(&["check", "//...", "--output=json"]);
     assert_eq!(code_2, 1i32, "{json}");
     assert!(json.lines().all(|line| line.starts_with('{')), "{json}");
     let events = json_events(&json);
     let diagnostics = events_of_kind(&events, "diagnostic");
-    assert_eq!(diagnostics.len(), first + second, "{json}");
+    assert_eq!(
+        diagnostics.len(),
+        out.lines()
+            .filter(|line| line.starts_with("src/a.py:"))
+            .count(),
+        "{json}"
+    );
     for diagnostic in &diagnostics {
         assert_eq!(diagnostic["path"], serde_json::json!("src/a.py"));
         assert_eq!(diagnostic["rule"], serde_json::json!("lint-tool/rule"));
     }
-    assert!(!json.contains("src/a.py:1:1:"), "{json}");
 }

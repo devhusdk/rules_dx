@@ -82,9 +82,16 @@ fn main_refuses_arguments() {
         tools.path(),
         tools.path(),
     );
-    assert_eq!(code, 1i32);
-    assert!(err.contains("takes no arguments"), "{err}");
+    assert_eq!(
+        (code, err.as_str()),
+        (
+            1i32,
+            "cloudflare_pages_deploy: pages_demo: this deploy target takes no arguments; the site, project and branch are pinned at analysis time\n"
+        )
+    );
 }
+
+type Pairs<'a> = &'a [(&'a str, &'a str)];
 
 fn run_gated(vars: &[(&str, &str)], files: &[(&str, &str)]) -> (i32, String, String, bool) {
     let tools = dx_test_scratch::tempdir("dx-deploy-");
@@ -92,123 +99,95 @@ fn run_gated(vars: &[(&str, &str)], files: &[(&str, &str)]) -> (i32, String, Str
     let wrangler = stub_tool(tools.path(), "pages-preview");
     let site = site(files);
     let (code, out, err) = run_main(&["prog"], vars, site.path(), &wrangler);
-    (code, out, err, record.exists())
+    let err_named = err.replace(&site.path().display().to_string(), "<site>");
+    (code, out, err_named, record.exists())
 }
 
 #[test]
-fn main_without_live_checks_and_uploads_nothing() {
-    let (code, out, err, uploaded) = run_gated(
-        &[
-            ("CLOUDFLARE_API_TOKEN", TOKEN),
-            ("DX_BUILD_MODE", "release"),
-        ],
-        &SITE,
-    );
-    assert_eq!(code, 0i32, "{err}");
-    assert!(
-        out.contains("checked my-site (branch feature/x, preview, build_mode: release)"),
-        "{out}"
-    );
-    assert!(out.contains("nothing uploaded"), "{out}");
-    assert!(out.contains(&format!("  account: {ACCOUNT}\n")), "{out}");
-    assert!(out.contains("  intent: preview\n"), "{out}");
-    assert!(out.contains("  files: 3 ("), "{out}");
-    assert!(out.contains("CLOUDFLARE_PUBLISH_APPROVED=1"), "{out}");
-    assert!(!out.contains("deployment:"), "{out}");
-    assert!(!out.contains(TOKEN) && !err.contains(TOKEN));
-    assert!(!uploaded, "wrangler must not run");
-}
-
-#[test]
-fn main_approval_alone_only_checks() {
-    let (code, out, err, uploaded) = run_gated(
-        &[
-            ("CLOUDFLARE_PUBLISH_APPROVED", "1"),
-            ("CLOUDFLARE_API_TOKEN", TOKEN),
-        ],
-        &SITE,
-    );
-    assert_eq!(code, 0i32, "{err}");
-    assert!(out.contains("nothing uploaded"), "{out}");
-    assert!(!uploaded, "wrangler must not run");
-}
-
-#[test]
-fn main_live_without_approval_refuses() {
-    let (code, out, err, uploaded) = run_gated(
-        &[("DX_DEPLOY_LIVE", "1"), ("CLOUDFLARE_API_TOKEN", TOKEN)],
-        &SITE,
-    );
-    assert_eq!(code, 1i32);
-    assert!(err.contains("CLOUDFLARE_PUBLISH_APPROVED=1"), "{err}");
-    assert!(out.is_empty(), "{out}");
-    assert!(!uploaded, "wrangler must not run");
-}
-
-#[test]
-fn main_live_without_token_refuses() {
-    let (code, out, err, uploaded) = run_gated(
-        &[
-            ("DX_DEPLOY_LIVE", "1"),
-            ("CLOUDFLARE_PUBLISH_APPROVED", "1"),
-        ],
-        &SITE,
-    );
-    assert_eq!(code, 1i32);
-    assert!(
-        err.contains("live upload needs CLOUDFLARE_API_TOKEN"),
-        "{err}"
-    );
-    assert!(out.is_empty(), "{out}");
-    assert!(!uploaded, "wrangler must not run");
-}
-
-#[test]
-fn main_live_needs_exactly_one() {
-    let (code, out, err, uploaded) = run_gated(
-        &[
-            ("DX_DEPLOY_LIVE", "true"),
-            ("CLOUDFLARE_PUBLISH_APPROVED", "1"),
-            ("CLOUDFLARE_API_TOKEN", TOKEN),
-        ],
-        &SITE,
-    );
-    assert_eq!(code, 0i32, "{err}");
-    assert!(out.contains("nothing uploaded"), "{out}");
-    assert!(!uploaded, "wrangler must not run");
-}
-
-#[test]
-fn main_check_runs_without_a_token() {
-    let (code, out, err, uploaded) = run_gated(&[], &SITE);
-    assert_eq!(code, 0i32, "{err}");
-    assert!(
-        out.contains("build_mode: <unset>); nothing uploaded"),
-        "{out}"
-    );
-    assert!(!uploaded);
-}
-
-#[test]
-fn main_check_rejects_a_bad_site() {
-    let (code, out, err, uploaded) = run_gated(&[], &[("about.html", "x")]);
-    assert_eq!(code, 1i32);
-    assert!(out.is_empty(), "{out}");
-    assert!(err.contains("index.html"), "{err}");
-    assert!(!uploaded);
-}
-
-#[test]
-fn main_check_rejects_a_mismatched_account() {
+fn main_gates_the_upload_on_live_approval_and_token() {
     let other = "f".repeat(32);
-    let (code, out, err, uploaded) = run_gated(&[("CLOUDFLARE_ACCOUNT_ID", other.as_str())], &SITE);
-    assert_eq!(code, 1i32);
-    assert!(out.is_empty(), "{out}");
-    assert!(
-        err.contains("CLOUDFLARE_ACCOUNT_ID does not match"),
-        "{err}"
-    );
-    assert!(!uploaded);
+    let checked = |mode: &str| {
+        format!(
+            "cloudflare_pages_deploy: checked my-site (branch feature/x, preview, build_mode: {mode}); nothing uploaded\n  \
+             account: {ACCOUNT}\n  project: my-site\n  branch: feature/x\n  intent: preview\n  files: 3 (21 bytes)\n  \
+             publish: CLOUDFLARE_PUBLISH_APPROVED=1 with CLOUDFLARE_API_TOKEN, then dx deploy --apply\n"
+        )
+    };
+    let cases: [(Pairs<'_>, Pairs<'_>, i32, String, &str); 8] = [
+        (
+            &[
+                ("CLOUDFLARE_API_TOKEN", TOKEN),
+                ("DX_BUILD_MODE", "release"),
+            ],
+            &SITE,
+            0,
+            checked("release"),
+            "",
+        ),
+        (
+            &[
+                ("CLOUDFLARE_PUBLISH_APPROVED", "1"),
+                ("CLOUDFLARE_API_TOKEN", TOKEN),
+            ],
+            &SITE,
+            0,
+            checked("<unset>"),
+            "",
+        ),
+        (
+            &[("DX_DEPLOY_LIVE", "1"), ("CLOUDFLARE_API_TOKEN", TOKEN)],
+            &SITE,
+            1,
+            String::new(),
+            "cloudflare_pages_deploy: live upload needs CLOUDFLARE_PUBLISH_APPROVED=1 (owner approval); refusing\n",
+        ),
+        (
+            &[
+                ("DX_DEPLOY_LIVE", "1"),
+                ("CLOUDFLARE_PUBLISH_APPROVED", "1"),
+            ],
+            &SITE,
+            1,
+            String::new(),
+            concat!(
+                "cloudflare_pages_deploy: live upload needs CLOUDFLARE_API_TOKEN ",
+                "plus explicit owner approval (CLOUDFLARE_PUBLISH_APPROVED=1); refusing\n",
+            ),
+        ),
+        (
+            &[
+                ("DX_DEPLOY_LIVE", "true"),
+                ("CLOUDFLARE_PUBLISH_APPROVED", "1"),
+                ("CLOUDFLARE_API_TOKEN", TOKEN),
+            ],
+            &SITE,
+            0,
+            checked("<unset>"),
+            "",
+        ),
+        (&[], &SITE, 0, checked("<unset>"), ""),
+        (
+            &[],
+            &[("about.html", "x")],
+            1,
+            String::new(),
+            "cloudflare_pages_deploy: pages_demo: site <site> has no index.html at its root\n",
+        ),
+        (
+            &[("CLOUDFLARE_ACCOUNT_ID", other.as_str())],
+            &SITE,
+            1,
+            String::new(),
+            "cloudflare_pages_deploy: pages_demo: CLOUDFLARE_ACCOUNT_ID does not match the account_id of this target; publishing nothing\n",
+        ),
+    ];
+    for (vars, files, code, out, err) in cases {
+        assert_eq!(
+            run_gated(vars, files),
+            (code, out, err.to_owned(), false),
+            "{vars:?} {files:?}"
+        );
+    }
 }
 
 #[test]
@@ -225,8 +204,10 @@ fn main_reports_unresolved_runfiles() {
         &mut out,
         &mut err,
     );
-    assert_eq!(code, 1i32);
-    assert!(String::from_utf8_lossy(&err).ends_with(": gone\n"));
+    assert_eq!(
+        (code, String::from_utf8_lossy(&err)),
+        (1i32, "cloudflare_pages_deploy: pages_demo: gone\n".into())
+    );
 }
 
 #[test]
@@ -250,9 +231,21 @@ fn main_deploys_with_the_process_environment() {
         &wrangler,
     );
     assert_eq!(code, 0i32, "{err}");
-    assert!(out.contains("build_mode: debug)"), "{out}");
+    assert_eq!(
+        out,
+        concat!(
+            "cloudflare_pages_deploy: deployed my-site (branch feature/x, preview, build_mode: debug)\n",
+            "  account: 0123456789abcdef0123456789abcdef\n  project: my-site\n  branch: feature/x\n",
+            "  intent: preview\n  files: 3 (21 bytes)\n",
+            "  deployment: dep-123\n  url: https://abc.my-site.pages.dev\n",
+        )
+    );
     let record_checked = fs::read_to_string(&record).expect("record");
-    assert!(record_checked.contains("leak: unset"), "{record_checked}");
+    let leak = record_checked
+        .lines()
+        .filter_map(|line| line.strip_prefix("leak: "))
+        .collect::<Vec<_>>();
+    assert_eq!(leak, ["unset"]);
 }
 
 #[test]
@@ -272,5 +265,13 @@ fn main_defaults_the_build_mode_label() {
         &wrangler,
     );
     assert_eq!(code, 0i32, "{err}");
-    assert!(out.contains("build_mode: <unset>)"), "{out}");
+    assert_eq!(
+        out,
+        concat!(
+            "cloudflare_pages_deploy: deployed my-site (branch feature/x, preview, build_mode: <unset>)\n",
+            "  account: 0123456789abcdef0123456789abcdef\n  project: my-site\n  branch: feature/x\n",
+            "  intent: preview\n  files: 3 (21 bytes)\n",
+            "  deployment: dep-123\n  url: https://abc.my-site.pages.dev\n",
+        )
+    );
 }

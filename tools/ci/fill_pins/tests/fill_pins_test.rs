@@ -296,10 +296,21 @@ mod tests {
         let dir = release_dir(&manifest(), true);
         fs::remove_file(dir.path().join(fill_pins::GAZELLE_MANIFEST)).unwrap();
         let error = fill_pins::fill("v1.2.3", dir.path(), PINS, REPO, ok).unwrap_err();
-        assert!(error.contains(fill_pins::GAZELLE_MANIFEST), "{error}");
         let no_bundle = release_dir(&manifest(), false);
         let bundle_error = fill_pins::fill("v1.2.3", no_bundle.path(), PINS, REPO, ok).unwrap_err();
-        assert!(bundle_error.contains(fill_pins::BUNDLE), "{bundle_error}");
+        assert_eq!(
+            [error, bundle_error],
+            [
+                format!(
+                    "{} is missing",
+                    dir.path().join(fill_pins::GAZELLE_MANIFEST).display()
+                ),
+                format!(
+                    "{} is missing",
+                    no_bundle.path().join(fill_pins::BUNDLE).display()
+                ),
+            ],
+        );
     }
 
     #[test]
@@ -310,34 +321,6 @@ mod tests {
         })
         .unwrap_err();
         assert_eq!(error, "not attested");
-    }
-
-    #[test]
-    fn refuses_an_asset_the_registry_does_not_know() {
-        let dx = format!("{}{}  dx-nope-linux-x86_64\n", manifest(), hash(3));
-        let error = fill_pins::fill_from_manifests(
-            "v1.2.3",
-            &manifests(&dx, &gazelle_manifest()),
-            PINS,
-            REPO,
-        )
-        .unwrap_err();
-        assert!(
-            error.contains("\"dx-nope-linux-x86_64\" is not in cli/prebuilt/tools.bzl"),
-            "{error}"
-        );
-        let weed = format!("{}{}  dx-weed-LICENSE\n", manifest(), hash(3));
-        let weed_error = fill_pins::fill_from_manifests(
-            "v1.2.3",
-            &manifests(&weed, &gazelle_manifest()),
-            PINS,
-            REPO,
-        )
-        .unwrap_err();
-        assert!(
-            weed_error.contains("\"dx-weed-LICENSE\" is not in cli/prebuilt/tools.bzl"),
-            "{weed_error}"
-        );
     }
 
     #[test]
@@ -360,26 +343,33 @@ mod tests {
 
     #[test]
     fn refuses_a_source_of_an_unknown_tool() {
-        for asset in [
+        let assets = [
+            "dx-nope-linux-x86_64",
+            "dx-weed-LICENSE",
             "dx-nope-source.crate",
             "dx-python-LICENSE",
             "dx-haskell-zlib-LICENSE",
             "dx-haskell-gmp-source.tar.gz",
             "dx-haskell-gmp-ghc-source.tar.gz",
-        ] {
-            let dx = format!("{}{}  {asset}\n", manifest(), hash(3));
-            let error = fill_pins::fill_from_manifests(
-                "v1.2.3",
-                &manifests(&dx, &gazelle_manifest()),
-                PINS,
-                REPO,
-            )
-            .unwrap_err();
-            assert!(
-                error.contains(&format!("\"{asset}\" is not in cli/prebuilt/tools.bzl")),
-                "{error}"
-            );
-        }
+        ];
+        let errors: Vec<String> = assets
+            .iter()
+            .map(|asset| {
+                let dx = format!("{}{}  {asset}\n", manifest(), hash(3));
+                fill_pins::fill_from_manifests(
+                    "v1.2.3",
+                    &manifests(&dx, &gazelle_manifest()),
+                    PINS,
+                    REPO,
+                )
+                .unwrap_err()
+            })
+            .collect();
+        let expected: Vec<String> = assets
+            .iter()
+            .map(|asset| format!("dx-sha256sums.txt: {asset:?} is not in cli/prebuilt/tools.bzl"))
+            .collect();
+        assert_eq!(errors, expected);
     }
 
     #[test]
@@ -407,7 +397,10 @@ mod tests {
         let error =
             fill_pins::fill_from_manifests("v1.2.3", &manifests(&manifest(), &gazelle), PINS, REPO)
                 .unwrap_err();
-        assert!(error.contains("is listed twice"), "{error}");
+        assert_eq!(
+            error,
+            "dx-gazelle-sha256sums.txt: dx-yamllint-windows-x86_64.tar.gz is listed twice"
+        );
     }
 
     #[test]
@@ -492,7 +485,10 @@ mod tests {
     fn the_binary_refuses_a_bad_command_line() {
         let dir = tempdir("fill_pins_usage");
         for (args, says) in [
-            (&[][..], "usage: fill_pins_bin <tag>"),
+            (
+                &[][..],
+                "usage: fill_pins_bin <tag> [--check [--filled]] [--dir DIR] [--pins PATH] [--runtimes PATH] [--repo OWNER/NAME] [--manifest FILE]...",
+            ),
             (&["v1.2.3", "--repo"], "--repo needs a value"),
             (&["v1.2.3", "--bogus", "x"], "unknown flag --bogus"),
             (&["v1.2.3", "--filled"], "--filled only works with --check"),
@@ -503,8 +499,10 @@ mod tests {
         ] {
             let (output, _) = run_bin(dir.path(), 0, args);
             dx_testing::assert_exit_code(&output, 1);
-            let stderr = String::from_utf8_lossy(&output.stderr);
-            assert!(stderr.starts_with(&format!("dx-ci: {says}")), "{stderr}");
+            assert_eq!(
+                String::from_utf8_lossy(&output.stderr),
+                format!("dx-ci: {says}\n")
+            );
         }
     }
 
@@ -512,9 +510,22 @@ mod tests {
     fn the_binary_works_in_the_directory_bazel_run_started_in() {
         let dir = tempdir("fill_pins_cwd");
         write_pins(dir.path(), &empty());
+        let absent = dir.path().join("absent");
         for (cwd, code, says) in [
-            (dir.path().to_path_buf(), 0, "match v1.2.3"),
-            (dir.path().join("absent"), 1, "cannot enter"),
+            (
+                dir.path().to_path_buf(),
+                0,
+                "dx-ci: pins.bzl and runtimes.json match v1.2.3\n".to_owned(),
+            ),
+            (
+                absent.clone(),
+                1,
+                format!(
+                    "dx-ci: cannot enter {}: {}\n",
+                    absent.display(),
+                    fs::metadata(&absent).unwrap_err()
+                ),
+            ),
         ] {
             let output = Command::new(dx_testing::env_file("DX_FILL_PINS_BIN"))
                 .args(PIN_FILES)
@@ -524,8 +535,7 @@ mod tests {
                 .expect("run fill_pins_bin");
             dx_testing::assert_exit_code(&output, code);
             let said = [output.stdout, output.stderr].concat();
-            let said = String::from_utf8_lossy(&said);
-            assert!(said.contains(says), "{said}");
+            assert_eq!(String::from_utf8_lossy(&said), says);
         }
     }
 
@@ -551,7 +561,12 @@ mod tests {
         write_pins(dir.path(), &empty());
         let (refused, _) = run_bin(dir.path(), 1, &fill);
         dx_testing::assert_exit_code(&refused, 1);
-        assert!(String::from_utf8_lossy(&refused.stderr).contains("gh refused"));
+        assert_eq!(
+            String::from_utf8_lossy(&refused.stderr),
+            format!(
+                "dx-ci: gh attestation verify ./dx-sha256sums.txt --bundle ./dx-sha256sums.txt.sigstore.json --repo {REPO} --cert-identity https://github.com/devhusdk/rules_dx/.github/workflows/release.yml@refs/tags/v1.2.3 --cert-oidc-issuer https://token.actions.githubusercontent.com --source-ref refs/tags/v1.2.3 --deny-self-hosted-runners failed: gh refused\n"
+            )
+        );
         assert_eq!(read_pins(dir.path()), empty());
         let (filled, asked) = run_bin(dir.path(), 0, &fill);
         dx_testing::assert_success(&filled);
@@ -579,7 +594,14 @@ mod tests {
         let (output, asked) = run_bin(dir.path(), 0, &args);
         dx_testing::assert_exit_code(&output, 1);
         let stderr = String::from_utf8_lossy(&output.stderr);
-        assert!(stderr.contains("dx-sha256sums.txt is missing"), "{stderr}");
+        assert_eq!(
+            stderr
+                .strip_prefix("dx-ci: ")
+                .and_then(|rest| rest.rsplit_once(['/', '\\']))
+                .map(|(_, file)| file),
+            Some("dx-sha256sums.txt is missing\n"),
+            "{stderr}"
+        );
         let words: Vec<&str> = asked.lines().collect();
         assert_eq!(
             words.get(..5),
@@ -605,7 +627,7 @@ mod tests {
     ));
         let slash_error =
             fill_pins::fill_from_manifests("v1.2.3", &all, PINS, "no-slash").unwrap_err();
-        assert!(slash_error.contains("must be OWNER/NAME"), "{slash_error}");
+        assert_eq!(slash_error, "repo \"no-slash\" must be OWNER/NAME");
     }
 
     fn empty() -> fill_pins::Pinned {
@@ -686,10 +708,6 @@ mod tests {
             ok,
         )
         .unwrap_err();
-        assert!(
-            error.contains("pins.bzl differs from the attested"),
-            "{error}"
-        );
         let mut runtime_pins = pinned();
         runtime_pins.runtimes = "{}\n".to_owned();
         let runtimes_error = fill_pins::check(
@@ -704,9 +722,18 @@ mod tests {
             ok,
         )
         .unwrap_err();
-        assert!(
-            runtimes_error.contains("runtimes_prebuilt.json differs from the attested"),
-            "{runtimes_error}"
+        assert_eq!(
+            [error, runtimes_error],
+            [
+                format!(
+                    "pins.bzl differs from the attested {} of v1.2.3",
+                    fill_pins::MANIFESTS.join(" and ")
+                ),
+                format!(
+                    "runtimes_prebuilt.json differs from the attested {} of v1.2.3",
+                    fill_pins::RUNTIMES_MANIFEST
+                ),
+            ],
         );
     }
 
@@ -729,9 +756,9 @@ mod tests {
             ok,
         )
         .unwrap_err();
-        assert!(
-            error.contains("pins runtimes built with other llvm patches"),
-            "{error}"
+        assert_eq!(
+            error,
+            "runtimes_prebuilt.json of v1.2.3 pins runtimes built with other llvm patches than this commit applies; release again to pin runtimes for them"
         );
     }
 
@@ -768,7 +795,13 @@ mod tests {
             ok,
         )
         .unwrap_err();
-        assert!(error.contains("differs from the attested"), "{error}");
+        assert_eq!(
+            error,
+            format!(
+                "pins.bzl differs from the attested {} of v1.2.3",
+                fill_pins::MANIFESTS.join(" and ")
+            )
+        );
     }
 
     #[test]
@@ -800,14 +833,20 @@ mod tests {
             hash(3)
         );
         let missing = without_first_line(&runtimes_manifest());
-        for (runtimes, want) in [
-            (unknown, "is not in cli/prebuilt/tools.bzl"),
-            (missing, "has no line in the manifests"),
-        ] {
-            let all = manifests_with(&manifest(), &gazelle_manifest(), &runtimes);
-            let error = fill_pins::fill_from_manifests("v1.2.3", &all, PINS, REPO).unwrap_err();
-            assert!(error.contains(want), "{error}");
-        }
+        let errors: Vec<String> = [unknown, missing]
+            .iter()
+            .map(|runtimes| {
+                let all = manifests_with(&manifest(), &gazelle_manifest(), runtimes);
+                fill_pins::fill_from_manifests("v1.2.3", &all, PINS, REPO).unwrap_err()
+            })
+            .collect();
+        assert_eq!(
+            errors,
+            [
+                "dx-runtimes-sha256sums.txt: \"dx-llvm-runtimes-linux_riscv64_musl.tar.zst\" is not in cli/prebuilt/tools.bzl",
+                "dx-llvm-runtimes-linux_aarch64_gnu.2.28.tar.zst has no line in the manifests",
+            ]
+        );
     }
 
     #[test]

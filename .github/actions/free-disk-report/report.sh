@@ -17,7 +17,7 @@ if [[ "${level}" == error ]]; then
   while kill -0 "${pid}" 2>/dev/null; do sleep 1; done
 elif kill -0 "${pid}" 2>/dev/null; then
   cat "${state}/log"
-  echo "::warning::the background disk cleanup is still running"
+  echo "the background disk cleanup is still running"
   exit 0
 fi
 cat "${state}/log"

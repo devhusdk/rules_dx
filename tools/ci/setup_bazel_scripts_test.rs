@@ -531,7 +531,7 @@ mod tests {
         dx_testing::assert_success(&done);
         assert_eq!(
             lines.last().map(String::as_str),
-            Some("::warning::the background disk cleanup is still running")
+            Some("the background disk cleanup is still running")
         );
     }
 

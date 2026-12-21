@@ -142,16 +142,16 @@ def real_pipeline_unit_tests(name):
                 [True, False, False],
             ),
             expect_equal(
-                "merged output groups keep the results and skip notes of every target",
+                "merged output groups keep the results and skip notes of every target and declare every group",
                 [
                     _merged_groups([{"dx_results": ["own.pb"], "dx_skips": ["own.txt"]}, {"dx_results": ["crate.pb"]}]),
                     _merged_groups([{"dx_skips": ["own.txt"]}, {"dx_results": ["crate.pb"], "dx_skips": ["crate.txt"]}]),
                     _merged_groups([{"other": ["x"]}]),
                 ],
                 [
-                    {"dx_results": ["own.pb", "crate.pb"], "dx_skips": ["own.txt"]},
-                    {"dx_results": ["crate.pb"], "dx_skips": ["own.txt", "crate.txt"]},
-                    {},
+                    {"dx_inputs": [], "dx_link_requests": [], "dx_results": ["own.pb", "crate.pb"], "dx_skips": ["own.txt"]},
+                    {"dx_inputs": [], "dx_link_requests": [], "dx_results": ["crate.pb"], "dx_skips": ["own.txt", "crate.txt"]},
+                    {"dx_inputs": [], "dx_link_requests": [], "dx_results": [], "dx_skips": []},
                 ],
             ),
             expect_equal(

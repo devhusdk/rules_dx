@@ -1122,14 +1122,11 @@ def real_tool_table_error(cfg):
             return "real aspects: table tool '" + tool + "' has a capability no shard runs"
     return ""
 
+_OUTPUT_GROUPS = ["dx_results", "dx_skips", "dx_link_requests", "dx_inputs"]
+
 def real_merged_output_groups(groups):
-    """Merges the dx_results, dx_skips, dx_link_requests and dx_inputs output groups of several targets."""
-    merged = {}
-    for name in ["dx_results", "dx_skips", "dx_link_requests", "dx_inputs"]:
-        parts = [group[name] for group in groups if name in group]
-        if len(parts) > 0:
-            merged[name] = depset(transitive = parts)
-    return merged
+    """Merges the dx output groups of several targets, declaring each one even when empty so requesting it never warns."""
+    return {name: depset(transitive = [group[name] for group in groups if name in group]) for name in _OUTPUT_GROUPS}
 
 def _workspace_crate(ctx):
     """Returns the in-workspace crate a test rule points at, or None."""
@@ -1148,10 +1145,7 @@ def _follow_crate(found, ctx):
     crate = _workspace_crate(ctx)
     if crate == None:
         return found
-    merged = real_merged_output_groups(found + [crate[OutputGroupInfo]])
-    if len(merged) == 0:
-        return found
-    return [OutputGroupInfo(**merged)]
+    return [OutputGroupInfo(**real_merged_output_groups(found + [crate[OutputGroupInfo]]))]
 
 def _shard_impl(cfg, shard_name, target, ctx, splits, what):
     """Runs one shard's pipeline on the target, adding a split shard to splits."""
@@ -1267,9 +1261,7 @@ def real_make_bundle_aspect(capability, members):
             found += _shard_impl(cfg, shard_name, target, ctx, splits, what)
         if len(splits) > 0:
             found += _split_actions(ctx, splits)
-        if len(pairs) > 1:
-            merged = real_merged_output_groups(found)
-            found = [OutputGroupInfo(**merged)] if len(merged) > 0 else []
+        found = [OutputGroupInfo(**real_merged_output_groups(found))]
         return _follow_crate(found, ctx) if follows_crate else found
 
     return aspect(

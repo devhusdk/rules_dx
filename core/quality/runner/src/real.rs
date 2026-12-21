@@ -537,6 +537,47 @@ fn parse_staged(
     )
 }
 
+/// Parses a run that was given `resolved`, the canonical path of each staged file in pair order,
+/// then names each finding by the staged path it resolved from.
+fn parse_resolved(
+    call: &check::CheckCall<'_>,
+    parser: &str,
+    out: ChildOutput,
+    root: &Path,
+    resolved: &[PathBuf],
+) -> Result<Vec<FileFinding>, RunnerError> {
+    let pairs = &call.staged.pairs;
+    let owned: Vec<String> = resolved
+        .iter()
+        .map(|path| path.to_string_lossy().into_owned())
+        .collect();
+    let names: Vec<&str> = owned.iter().map(String::as_str).collect();
+    let rels: Vec<&str> = pairs.iter().map(|pair| pair.0.as_str()).collect();
+    let mut found = parse_child_in(
+        call.tool_id,
+        parser,
+        out,
+        &quality_parse::Batch {
+            config: call.config.and_then(Path::to_str),
+            cwd: root,
+            names: &names,
+            rels: &rels,
+            staged: &names,
+            texts: &[],
+        },
+    )?;
+    for each in &mut found {
+        if let Some(pair) = names
+            .iter()
+            .position(|name| *name == each.file)
+            .and_then(|at| pairs.get(at))
+        {
+            each.file = pair.1.to_string_lossy().into_owned();
+        }
+    }
+    Ok(found)
+}
+
 /// Runs a tool that checks one file per spawn and parses each run with that file's input text.
 fn each_file(
     backend: &RealBackend,
@@ -585,21 +626,27 @@ fn each_file_as(
     Ok(found)
 }
 
-pub(crate) fn step_parsers(tool_id: &str, capability: &str, steps: &[Step]) -> Vec<String> {
+pub(crate) fn step_parsers(
+    backend: &RealBackend,
+    tool_id: &str,
+    capability: &str,
+    steps: &[Step],
+) -> Result<Vec<String>, RunnerError> {
+    let tool = backend.tool(tool_id)?;
     let parser = if explicit_steps::is_explicit(tool_id, capability) {
         None
     } else {
         single_run::parser(tool_id)
             .or_else(|| config_tools::parser(tool_id, capability))
             .or_else(|| jvm::parser(tool_id))
-            .or_else(|| native::parser(tool_id, capability))
+            .or_else(|| native::parser(tool_id, tool, capability))
             .or_else(|| python::parser(tool_id))
             .or_else(|| scripting::parser(tool_id))
             .or_else(|| web::parser(tool_id, capability))
     };
-    parser.map_or_else(Vec::new, |parser| {
+    Ok(parser.map_or_else(Vec::new, |parser| {
         steps.iter().map(|_| parser.to_owned()).collect()
-    })
+    }))
 }
 
 fn failed(failure: quality_parse::Failure) -> RunnerError {

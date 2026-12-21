@@ -1,4 +1,3 @@
-use quality_adapter::parsers::dart_analyze::{DartAnalyzeView, parse_dart_analyze};
 use quality_adapter::parsers::fortitude::parse_fortitude;
 use quality_adapter::parsers::qmllint::{QmllintView, parse_qmllint};
 use quality_finding::common::FileFinding;
@@ -9,16 +8,13 @@ use super::check::{CheckCall, ToolDef};
 use super::split::{SplitCheck, required_config};
 use super::{
     Invocation, Path, PathBuf, RealBackend, RealTool, RunnerError, commands, each_file, execution,
-    fortran_free_form, parse_child, parse_child_in, parse_staged, parsed,
+    fortran_free_form, parse_child, parse_child_in, parse_resolved, parse_staged, parsed,
 };
-
-const DART_OPTIONS_REL: &str = "analysis_options.yaml";
+use quality_parse::{DART_OPTIONS_REL, DART_REPORT_REL};
 
 const DART_CACHE_REL: &str = ".dx-dart-analysis";
 
 const DART_SUMMARIES_REL: &str = ".dx-dart-summaries";
-
-const DART_REPORT_REL: &str = ".dx-dart-report.json";
 
 pub(super) struct DartSummaries<'tool> {
     pub analyzer: &'tool Path,
@@ -32,7 +28,11 @@ pub(super) fn dart_summaries<'tool>(
     capability: &str,
     scratch_root: &Path,
 ) -> Result<Option<DartSummaries<'tool>>, RunnerError> {
-    let Some(analyzer) = tool.args.first().filter(|_| capability != "format") else {
+    let Some(analyzer) = tool
+        .args
+        .first()
+        .filter(|_| dart_reads_summaries(tool, capability))
+    else {
         return Ok(None);
     };
     let Some((sdk, libraries)) = tool.search_paths.split_first() else {
@@ -102,13 +102,36 @@ const PARSED: &[&str] = &[
     "zig_fmt",
 ];
 
-pub(super) fn parser(tool_id: &str, capability: &str) -> Option<&'static str> {
+pub(super) fn parser(tool_id: &str, tool: &RealTool, capability: &str) -> Option<&'static str> {
     match (tool_id, capability) {
-        ("buildifier", "format") => Some("buildifier_format"),
-        ("buildifier", _) => Some("buildifier"),
+        ("buildifier", _) => Some(buildifier_parser(capability)),
         ("dart", "format") => Some("dart_format"),
+        ("dart", _) => Some(dart_parser(tool, capability)),
         _ => PARSED.iter().copied().find(|id| *id == tool_id),
     }
+}
+
+// Buildifier reports both capabilities in one run; each keeps its half.
+fn buildifier_parser(capability: &str) -> &'static str {
+    if capability == "format" {
+        "buildifier_format"
+    } else {
+        "buildifier"
+    }
+}
+
+fn dart_parser(tool: &RealTool, capability: &str) -> &'static str {
+    match (dart_reads_summaries(tool, capability), capability) {
+        (true, "typecheck") => "dart_summaries_typecheck",
+        (true, _) => "dart_summaries_lint",
+        (false, "typecheck") => "dart_typecheck",
+        (false, _) => "dart_lint",
+    }
+}
+
+// The summary analyzer is the tool's first arg; formatting never uses it.
+fn dart_reads_summaries(tool: &RealTool, capability: &str) -> bool {
+    !tool.args.is_empty() && capability != "format"
 }
 
 pub(super) const TOOLS: &[ToolDef] = &[
@@ -680,7 +703,7 @@ fn buildifier(
     call: &CheckCall<'_>,
 ) -> Result<Vec<FileFinding>, RunnerError> {
     let tool = call.tool;
-    let parser = parser("buildifier", call.capability).unwrap_or("buildifier");
+    let parser = buildifier_parser(call.capability);
     backend.check_files(
         call.tool_id,
         tool,
@@ -741,10 +764,9 @@ fn qmllint(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFindin
 
 fn dart(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>, RunnerError> {
     use std::fs;
-    use std::path;
     let tool_id = call.tool_id;
-    let (refs, names) = paths(call);
     if call.capability == "format" {
+        let (refs, _) = paths(call);
         let out = run(
             backend,
             call,
@@ -755,22 +777,15 @@ fn dart(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>,
     let root = fs::canonicalize(call.staged.scratch.root())
         .map(|real| dx_path_core::without_verbatim(&real))
         .map_err(|err| execution(tool_id, format!("canonicalize scratch root: {err}")))?;
-    let mut files: Vec<(String, PathBuf)> = Vec::with_capacity(call.staged.pairs.len());
+    let mut files: Vec<PathBuf> = Vec::with_capacity(call.staged.pairs.len());
     for pair in &call.staged.pairs {
         let workspace = &pair.0;
-        let absolute = &pair.1;
-        let file = fs::canonicalize(absolute)
+        let file = fs::canonicalize(&pair.1)
             .map(|real| dx_path_core::without_verbatim(&real))
             .map_err(|err| execution(tool_id, format!("resolve {workspace}: {err}")))?;
-        files.push((workspace.clone(), file));
+        files.push(file);
     }
-    let file_refs: Vec<&Path> = files.iter().map(|pair| pair.1.as_path()).collect();
-    let file_names: Vec<String> = files
-        .iter()
-        .map(|pair| pair.1.to_string_lossy().into_owned())
-        .collect();
-    let file_strs: Vec<&str> = file_names.iter().map(String::as_str).collect();
-    let options = root.join(DART_OPTIONS_REL);
+    let file_refs: Vec<&Path> = files.iter().map(PathBuf::as_path).collect();
     let summaries = dart_summaries(call.tool, call.capability, &root)?;
     if let Some(summaries) = summaries.as_ref() {
         fs::write(&summaries.list_file, &summaries.listed)
@@ -778,46 +793,11 @@ fn dart(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>,
     }
     let invocation = dart_analysis(call.tool, summaries.as_ref(), &root, &file_refs);
     let out = run(backend, call, &invocation)?;
-    let report = match summaries.as_ref() {
-        Some(summaries) => fs::read(&summaries.report).map_err(|err| {
-            execution(
-                tool_id,
-                format!(
-                    "no diagnostics file (exit {:?}): {err}: {}",
-                    out.code,
-                    String::from_utf8_lossy(&out.stderr).trim()
-                ),
-            )
-        })?,
-        None => out.stdout,
-    };
-    let view = if call.capability == "typecheck" {
-        DartAnalyzeView::Typecheck
-    } else {
-        DartAnalyzeView::Lint
-    };
-    let found = parsed(
-        tool_id,
-        parse_dart_analyze(
-            &report,
-            out.code,
-            &file_strs,
-            &options.to_string_lossy(),
-            view,
-        ),
-    )?;
-    let scratch_prefix = format!("{}{}", root.display(), path::MAIN_SEPARATOR);
-    let mut owned = Vec::with_capacity(found.len());
-    for mut item in found {
-        if let Some(name) = file_names
-            .iter()
-            .position(|name| *name == item.file)
-            .and_then(|at| names.get(at))
-        {
-            item.file.clone_from(name);
-        }
-        item.finding.message = item.finding.message.replace(&scratch_prefix, "");
-        owned.push(item);
-    }
-    Ok(owned)
+    parse_resolved(
+        call,
+        dart_parser(call.tool, call.capability),
+        out,
+        &root,
+        &files,
+    )
 }

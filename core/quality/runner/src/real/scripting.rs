@@ -9,16 +9,14 @@ use quality_finding::common::FileFinding;
 use quality_parsers_scripting::jet::parse_jet;
 use quality_parsers_scripting::julialint::parse_julialint;
 use quality_parsers_scripting::luals::parse_luals;
-use quality_parsers_scripting::phpcs::parse_phpcs;
-use quality_parsers_scripting::phpstan::parse_phpstan;
 
 use super::check::{CheckCall, ToolDef, real_launcher};
 use super::single_run::paths;
 use super::split::{SplitCheck, required_config};
 use super::{
     Invocation, JULIALINT_SHIPPED, PKL_LSP_HOME_REL, Path, PathBuf, RealBackend, RealTool,
-    RunnerError, each_file, execution, missing_base, parse_child, parse_staged, parsed, tool_env,
-    with_stderr,
+    RunnerError, each_file, execution, missing_base, parse_child, parse_resolved, parse_staged,
+    parsed, tool_env, with_stderr,
 };
 use std::ffi::OsString;
 use std::fs;
@@ -34,6 +32,8 @@ const PARSED: &[&str] = &[
     "mix_format",
     "ormolu",
     "perltidy",
+    "phpcs",
+    "phpstan",
     "rubocop",
     "selene",
     "shellcheck",
@@ -388,42 +388,36 @@ fn dialyzer(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFindi
     Ok(findings)
 }
 
+// The staged files as the PHP launchers see them once they resolve symlinks, in pair order.
+fn launched_files(call: &CheckCall<'_>) -> Result<Vec<PathBuf>, RunnerError> {
+    let mut resolved = Vec::with_capacity(call.staged.pairs.len());
+    for (workspace, absolute) in call.staged.pairs.iter().map(|pair| (&pair.0, &pair.1)) {
+        let real = real_launcher(absolute);
+        if !real.exists() {
+            return Err(execution(
+                call.tool_id,
+                format!("resolve {workspace}: missing"),
+            ));
+        }
+        resolved.push(real);
+    }
+    Ok(resolved)
+}
+
 fn phpcs(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>, RunnerError> {
     let tool_id = call.tool_id;
     let tool = call.tool;
     let scratch = &call.staged.scratch;
-    let pairs = &call.staged.pairs;
     let config = call.config;
-    let mut owned: Vec<(PathBuf, &PathBuf)> = Vec::with_capacity(pairs.len());
-    for (workspace, absolute) in pairs.iter().map(|pair| (&pair.0, &pair.1)) {
-        let real = real_launcher(absolute);
-        if !real.exists() {
-            return Err(execution(tool_id, format!("resolve {workspace}: missing")));
-        }
-        owned.push((real, absolute));
-    }
+    let resolved = launched_files(call)?;
     let standard: OsString = match config {
         Some(path) => real_launcher(path).into_os_string(),
         None => PHPCS_STANDARD.into(),
     };
-    let path_refs: Vec<&Path> = owned.iter().map(|pair| pair.0.as_path()).collect();
+    let path_refs: Vec<&Path> = resolved.iter().map(PathBuf::as_path).collect();
     let invocation = commands::phpcs_check(&tool.binary, &standard, &path_refs);
     let out = backend.run(tool_id, tool, &invocation, scratch)?;
-    let real_names: Vec<String> = owned
-        .iter()
-        .map(|pair| pair.0.to_string_lossy().into_owned())
-        .collect();
-    let real_strs: Vec<&str> = real_names.iter().map(String::as_str).collect();
-    let mut findings = parsed(tool_id, parse_phpcs(&out.stdout, out.code, &real_strs))?;
-    for found in &mut findings {
-        if let Some(hit) = owned
-            .iter()
-            .find(|pair| pair.0.to_string_lossy() == found.file.as_str())
-        {
-            found.file = hit.1.to_string_lossy().into_owned();
-        }
-    }
-    Ok(findings)
+    parse_resolved(call, "phpcs", out, scratch.root(), &resolved)
 }
 
 fn jet(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>, RunnerError> {
@@ -694,22 +688,14 @@ fn phpstan(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFindin
     let tool_id = call.tool_id;
     let tool = call.tool;
     let scratch = &call.staged.scratch;
-    let pairs = &call.staged.pairs;
     let root = real_launcher(scratch.root());
-    let mut owned: Vec<(PathBuf, &PathBuf)> = Vec::with_capacity(pairs.len());
-    for (workspace, absolute) in pairs.iter().map(|pair| (&pair.0, &pair.1)) {
-        let real = real_launcher(absolute);
-        if !real.exists() {
-            return Err(execution(tool_id, format!("resolve {workspace}: missing")));
-        }
-        owned.push((real, absolute));
-    }
+    let resolved = launched_files(call)?;
     let staged: Vec<&str> = tool
         .tool_files
         .iter()
         .map(|entry| entry.0.as_str())
         .collect();
-    let path_refs: Vec<&Path> = owned.iter().map(|pair| pair.0.as_path()).collect();
+    let path_refs: Vec<&Path> = resolved.iter().map(PathBuf::as_path).collect();
     let consumer = call.config.map(real_launcher);
     let setup = phpstan_setup(
         &tool.binary,
@@ -723,21 +709,7 @@ fn phpstan(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFindin
     fs::write(&setup.neon, &setup.neon_text)
         .map_err(|err| execution(tool_id, format!("write phpstan config: {err}")))?;
     let out = backend.run(tool_id, tool, &setup.invocation, scratch)?;
-    let real_names: Vec<String> = owned
-        .iter()
-        .map(|pair| pair.0.to_string_lossy().into_owned())
-        .collect();
-    let real_strs: Vec<&str> = real_names.iter().map(String::as_str).collect();
-    let mut findings = parsed(tool_id, parse_phpstan(&out.stdout, out.code, &real_strs))?;
-    for found in &mut findings {
-        if let Some(hit) = owned
-            .iter()
-            .find(|pair| pair.0.to_string_lossy() == found.file.as_str())
-        {
-            found.file = hit.1.to_string_lossy().into_owned();
-        }
-    }
-    Ok(findings)
+    parse_resolved(call, "phpstan", out, &root, &resolved)
 }
 
 pub(super) fn sorbet_deps(staged: &[&str], root: &Path) -> Vec<PathBuf> {

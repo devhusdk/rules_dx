@@ -3,15 +3,13 @@ use quality_commands::commands;
 use quality_commands::launch::{LaunchError, ResolvedTool};
 use quality_exec_schema::file_url;
 use quality_finding::common::FileFinding;
-use quality_parsers_markup::gplint::parse_gplint;
-use quality_parsers_markup::markdown::parse_markdown_findings;
 use quality_parsers_markup::taplo::{parse_taplo_lint, taplo_schema_offline};
 
 use super::check::{CheckCall, ToolDef};
 use super::split::{CheckInput, SplitCheck, required_config};
 use super::{
     Invocation, Path, PathBuf, RealBackend, RealTool, RunnerError, each_file_as, execution,
-    missing_base, parse_child, parse_staged, parsed, reanchor,
+    missing_base, parse_child, parse_resolved, parse_staged, parsed,
 };
 use core::slice;
 use std::fs;
@@ -25,6 +23,7 @@ const PARSED: &[&str] = &[
     "biome",
     "djlint",
     "eslint",
+    "gplint",
     "graphql_eslint",
     "prettier",
     "remark",
@@ -66,21 +65,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 .collect();
             let invocation = commands::markdown_check(&tool.binary, &specs, &kinds);
             let out = backend.run(tool_id, tool, &invocation, scratch)?;
-            let workspaces: Vec<&str> = pairs.iter().map(|pair| pair.0.as_str()).collect();
-            let reported = parsed(
-                tool_id,
-                parse_markdown_findings(&out.stdout, out.code, &workspaces),
-            )?;
-            let mut rerooted = Vec::with_capacity(reported.len());
-            for found in reported {
-                rerooted.push(FileFinding {
-                    file: reanchor(tool_id, pairs, &found.file)?
-                        .to_string_lossy()
-                        .into_owned(),
-                    finding: found.finding,
-                });
-            }
-            Ok(rerooted)
+            parse_staged(call, "markdown_check", out, false)
         },
     },
     ToolDef {
@@ -218,50 +203,18 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let Some(cfg) = config else {
                 return Err(missing_base(tool_id));
             };
-            let mut owned: Vec<(PathBuf, &PathBuf)> = Vec::with_capacity(pairs.len());
+            let mut resolved: Vec<PathBuf> = Vec::with_capacity(pairs.len());
             for pair in pairs {
                 let workspace = &pair.0;
-                let absolute = &pair.1;
-                let real = fs::canonicalize(absolute)
+                let real = fs::canonicalize(&pair.1)
                     .map_err(|err| execution(tool_id, format!("resolve {workspace}: {err}")))?;
-                owned.push((dx_path_core::without_verbatim(&real), absolute));
+                resolved.push(dx_path_core::without_verbatim(&real));
             }
-            let path_refs: Vec<&Path> = owned.iter().map(|pair| pair.0.as_path()).collect();
+            let path_refs: Vec<&Path> = resolved.iter().map(PathBuf::as_path).collect();
             let invocation = commands::gplint_check(&launch, &path_refs, cfg)
                 .map_err(|err| execution(tool_id, err.to_string()))?;
             let out = backend.run(tool_id, tool, &invocation, scratch)?;
-            if out.stdout.is_empty() {
-                return Err(execution(
-                    tool_id,
-                    format!(
-                        "gplint printed no report (exit {:?}): {}",
-                        out.code,
-                        String::from_utf8_lossy(&out.stderr).trim()
-                    ),
-                ));
-            }
-            let real_names: Vec<String> = owned
-                .iter()
-                .map(|pair| pair.0.to_string_lossy().into_owned())
-                .collect();
-            let real_strs: Vec<&str> = real_names.iter().map(String::as_str).collect();
-            let mut findings = parsed(tool_id, parse_gplint(&out.stdout, out.code, &real_strs))?;
-            for found in &mut findings {
-                for (real_pair, workspace_pair) in owned.iter().zip(pairs.iter()) {
-                    found.finding.message = found
-                        .finding
-                        .message
-                        .replace(real_pair.0.to_string_lossy().as_ref(), &workspace_pair.0);
-                }
-                if let Some(absolute) = owned
-                    .iter()
-                    .find(|pair| pair.0.to_string_lossy() == found.file.as_str())
-                    .map(|pair| &pair.1)
-                {
-                    found.file = absolute.to_string_lossy().into_owned();
-                }
-            }
-            Ok(findings)
+            parse_resolved(call, "gplint", out, scratch.root(), &resolved)
         },
     },
     ToolDef {

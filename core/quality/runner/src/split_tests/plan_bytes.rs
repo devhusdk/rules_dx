@@ -487,6 +487,66 @@ fn tools_parsed_from_plan_instructions_keep_their_exec_plan_bytes() {
             None,
             r#"{"context":{},"max_rounds":10,"schema_version":27,"sources":{},"stages":[{"check_budget":null,"checks":[{"command":{"argv":["external/dart/dart","--suppress-analytics","format","--output=none","--set-exit-if-changed","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":["in #.# seconds"],"short_tmp":false,"sort_json":false},"if_ok":false,"optional":false,"rendered":null,"result_codes":[],"stdout_to":null}],"files":["a.dart"],"fix":{"accept":[0],"batch_budget":24000,"cell_sources":false,"clean_report":"none","command":{"argv":["external/dart/dart","--suppress-analytics","format","--output=write","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":["in #.# seconds"],"short_tmp":false,"sort_json":false},"crash":[],"groups":[],"match_newlines":false,"outputs_only":false,"quiet_stderr":false},"per_file_on_failure":false,"placeholders":[],"tool":"dart","tool_files":[]}]}"#,
         ),
+        (
+            Tool {
+                class: "gherkin",
+                file: "f/a.feature",
+                id: "gplint",
+            },
+            "lint",
+            Some(".gplintrc"),
+            r#"{"context":{},"max_rounds":10,"schema_version":27,"sources":{},"stages":[{"check_budget":null,"checks":[{"command":{"argv":["external/gplint/gplint","-f","json","-i","dx-gplint-no-ignore","-c","${scratch}/.gplintrc","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"own_if_present","scrub":[],"short_tmp":false,"sort_json":false},"if_ok":false,"optional":false,"rendered":null,"result_codes":[],"stdout_to":null}],"files":["f/a.feature"],"fix":null,"per_file_on_failure":false,"placeholders":[],"tool":"gplint","tool_files":[[".gplintrc","bound.cfg"]]}]}"#,
+        ),
+        (
+            Tool {
+                class: "markdown",
+                file: "d/a.md",
+                id: "markdown_check",
+            },
+            "lint",
+            None,
+            r#"{"context":{},"max_rounds":10,"schema_version":27,"sources":{},"stages":[{"check_budget":null,"checks":[{"command":{"argv":["external/markdown_check/markdown_check","--kind","unclosed-code-fence","--kind","heading-hierarchy","--kind","missing-code-fence-language","--source","d/a.md=${scratch}/d/a.md"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"if_ok":false,"optional":false,"rendered":null,"result_codes":[],"stdout_to":null}],"files":["d/a.md"],"fix":null,"per_file_on_failure":false,"placeholders":[],"tool":"markdown_check","tool_files":[]}]}"#,
+        ),
+        (
+            Tool {
+                class: "php",
+                file: "p/a.php",
+                id: "phpcs",
+            },
+            "lint",
+            None,
+            r#"{"context":{},"max_rounds":10,"schema_version":27,"sources":{},"stages":[{"check_budget":null,"checks":[{"command":{"argv":["external/phpcs/phpcs","--report=json","-q","--no-colors","--no-cache","--standard=PSR12","--","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"if_ok":false,"optional":false,"rendered":null,"result_codes":[],"stdout_to":null}],"files":["p/a.php"],"fix":null,"per_file_on_failure":false,"placeholders":[],"tool":"phpcs","tool_files":[]}]}"#,
+        ),
+        (
+            Tool {
+                class: "php",
+                file: "p/a.php",
+                id: "phpstan",
+            },
+            "lint",
+            None,
+            r#"{"context":{},"max_rounds":10,"schema_version":27,"sources":{},"stages":[{"check_budget":null,"checks":[{"command":{"argv":["external/phpstan/phpstan","analyse","--no-progress","--no-interaction","--error-format=json","-c","${scratch}/.dx-phpstan/dx.neon","--","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":["${scratch}/.dx-phpstan/tmp"],"make_extracts":[],"make_files":[["${scratch}/.dx-phpstan/dx.neon","parameters:\n    level: 5\n    tmpDir: '${scratch}/.dx-phpstan/tmp'\n    parallel:\n        maximumNumberOfProcesses: 1\n"]],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"if_ok":false,"optional":false,"rendered":null,"result_codes":[],"stdout_to":null}],"files":["p/a.php"],"fix":null,"per_file_on_failure":false,"placeholders":[],"tool":"phpstan","tool_files":[]}]}"#,
+        ),
+        (
+            Tool {
+                class: "dart",
+                file: "dart/a.dart",
+                id: "dart",
+            },
+            "lint",
+            None,
+            r#"{"context":{},"max_rounds":10,"schema_version":27,"sources":{},"stages":[{"check_budget":null,"checks":[{"command":{"argv":["external/dart/dart","--suppress-analytics","analyze","--format=json","--cache=${scratch}/.dx-dart-analysis","${scratch}/analysis_options.yaml","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":["in #.# seconds"],"short_tmp":false,"sort_json":false},"if_ok":false,"optional":false,"rendered":null,"result_codes":[],"stdout_to":null}],"files":["dart/a.dart"],"fix":null,"per_file_on_failure":false,"placeholders":[],"tool":"dart","tool_files":[]}]}"#,
+        ),
+        (
+            Tool {
+                class: "dart",
+                file: "dart/a.dart",
+                id: "dart",
+            },
+            "typecheck",
+            None,
+            r#"{"context":{},"max_rounds":1,"schema_version":27,"sources":{},"stages":[{"check_budget":null,"checks":[{"command":{"argv":["external/dart/dart","--suppress-analytics","analyze","--format=json","--cache=${scratch}/.dx-dart-analysis","${scratch}/analysis_options.yaml","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":["in #.# seconds"],"short_tmp":false,"sort_json":false},"if_ok":false,"optional":false,"rendered":null,"result_codes":[],"stdout_to":null}],"files":["dart/a.dart"],"fix":null,"per_file_on_failure":false,"placeholders":[],"tool":"dart","tool_files":[]}]}"#,
+        ),
     ] {
         let (_dir, root, request) = tool_request(&tool, capability, "{}\n");
         if let Some(config) = config {

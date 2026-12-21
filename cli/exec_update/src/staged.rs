@@ -111,13 +111,13 @@ pub(super) fn run_staged_core(
     };
     let argv = match run.argv(&scratch.0) {
         Ok(argv) => argv,
-        Err(error) => fail!("{error}"),
+        Err(error) => fail!("{}", error.coded()),
     };
     let ran = launch(&argv, &run.env(&scratch.0));
     if let Some(wrote) = ran.wrote {
         return Err(StagedError {
             message: format!(
-                "failed to {verb} {name}: check_wrote: {} (restored); {} must only write into its scratch output folder",
+                "failed to {verb} {name}: {} (restored); {} must only write into its scratch output folder",
                 wrote.join(", "),
                 run.tool_name()
             ),

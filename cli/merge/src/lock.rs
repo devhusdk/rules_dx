@@ -1,4 +1,5 @@
 use dx_error::stdio;
+use dx_error::stdio::counted;
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
@@ -271,7 +272,8 @@ fn merge_files(args: &[String]) -> Result<(), String> {
     fs::write(ours, text).map_err(|error| format!("cannot write {ours}: {error}"))?;
     if dropped > 0 {
         stdio::eprint_line(format_args!(
-            "{name}: dropped {dropped} conflicting entries; run {REFRESH}"
+            "{name}: dropped {}; run {REFRESH}",
+            counted(dropped, "conflicting entry", "conflicting entries")
         ));
     }
     Ok(())

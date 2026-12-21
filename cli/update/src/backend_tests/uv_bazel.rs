@@ -1,7 +1,7 @@
 use super::{abs, no_head, ws};
 use crate::backend::{
-    BackendError, BackendPlan, CheckPlan, UV_BIN_VAR, UV_HOST_ENV, UV_HOST_ENV_REASON,
-    UV_PYTHON_VAR, UvClosure, check_configured, host_env_refusal, plan_configured,
+    BackendError, BackendPlan, CheckPlan, UV_BIN_VAR, UV_BIN_WHAT, UV_HOST_ENV, UV_HOST_ENV_REASON,
+    UV_PYTHON_VAR, UV_PYTHON_WHAT, UvClosure, check_configured, host_env_refusal, plan_configured,
     plan_configured_bazel_lock,
 };
 use dx_adopt::dependency_sets::{Ecosystem, ResolvedSet, Selection};
@@ -87,7 +87,7 @@ fn configured_uv_plans_run_the_pinned_closure_in_the_set_directory() {
 fn configured_uv_without_a_pinned_closure_is_unavailable() {
     let set = configured_set("apps/frontend");
     let cases = [
-        (UvClosure::default(), UV_BIN_VAR),
+        (UvClosure::default(), UV_BIN_VAR, UV_BIN_WHAT),
         (
             UvClosure {
                 uv: Some("uv".to_owned()),
@@ -95,6 +95,7 @@ fn configured_uv_without_a_pinned_closure_is_unavailable() {
                 ..UvClosure::default()
             },
             UV_BIN_VAR,
+            UV_BIN_WHAT,
         ),
         (
             UvClosure {
@@ -103,6 +104,7 @@ fn configured_uv_without_a_pinned_closure_is_unavailable() {
                 ..UvClosure::default()
             },
             UV_PYTHON_VAR,
+            UV_PYTHON_WHAT,
         ),
         (
             UvClosure {
@@ -111,9 +113,13 @@ fn configured_uv_without_a_pinned_closure_is_unavailable() {
                 ..UvClosure::default()
             },
             UV_PYTHON_VAR,
+            UV_PYTHON_WHAT,
         ),
     ];
-    for (closure, var) in cases {
+    for (closure, var, what) in cases {
+        let want = format!(
+            "backend_unavailable: cannot run uv for frontend: set {var} to the absolute path of {what}; PATH is never searched"
+        );
         let error = plan_configured(
             ws(),
             &set,
@@ -128,12 +134,7 @@ fn configured_uv_without_a_pinned_closure_is_unavailable() {
             matches!(error, BackendError::BackendUnavailable { var: got, .. } if got == var),
             "{error:?}"
         );
-        let message = error.to_string();
-        assert!(message.starts_with("backend_unavailable:"), "{message}");
-        assert!(message.contains("cannot run uv for frontend"), "{message}");
-        assert!(message.contains("frontend"), "{message}");
-        assert!(message.contains(var), "{message}");
-        assert!(message.contains("PATH is never searched"), "{message}");
+        assert_eq!(error.coded(), want);
         let error_2 = check_configured(
             ws(),
             &set,
@@ -148,6 +149,7 @@ fn configured_uv_without_a_pinned_closure_is_unavailable() {
             matches!(error_2, BackendError::BackendUnavailable { var: got, .. } if got == var),
             "{error_2:?}"
         );
+        assert_eq!(error_2.coded(), want);
     }
 }
 
@@ -285,7 +287,10 @@ fn configured_uv_selective_and_offline_update_fail_closed() {
         matches!(error_3, BackendError::OfflineRequired { .. }),
         "{error_3:?}"
     );
-    assert!(error_3.to_string().contains("offline_required"));
+    assert_eq!(
+        error_3.coded(),
+        "offline_required: cannot update frontend without network (re-run without --offline once connected)"
+    );
 }
 
 #[test]
@@ -305,8 +310,10 @@ fn frozen_configured_update_is_locked_while_check_passes_through() {
         matches!(error, BackendError::FrozenLocked { .. }),
         "{error:?}"
     );
-    assert!(error.to_string().contains("frozen_locked"), "{error}");
-    assert!(error.to_string().contains("frontend"), "{error}");
+    assert_eq!(
+        error.coded(),
+        "frozen_locked: cannot change frontend resolution while frozen (re-run without --frozen to allow resolver changes)"
+    );
     let checked = check_configured(
         ws(),
         &set,

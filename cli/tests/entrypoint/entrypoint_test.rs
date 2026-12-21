@@ -394,7 +394,7 @@ fn consumer_dependency_sets_audit_and_reject_edit() {
         (
             "DX_SETS_UPDATE_RUBY",
             "offline_required",
-            "failed to check gems: offline_required: cannot update gems without network (re-run without --offline once connected)",
+            "failed to check gems: cannot update gems without network (re-run without --offline once connected)",
             1i32,
         ),
         (

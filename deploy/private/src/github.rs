@@ -15,6 +15,7 @@ use core::fmt::Write as _;
 use core::num;
 use dx_atomic_fs::path_io::{self, PathIoError};
 use dx_conventional as conventional;
+use dx_error::stdio::counted;
 use dx_process_core::capture;
 use dx_process_core::capture::RunError;
 use std::collections::HashMap;
@@ -557,7 +558,10 @@ fn sbom_lines(sorted: &[&PathBuf], bases: &[String]) -> Vec<String> {
         }
         let count = dx_sbom::spdx_package_count(src);
         match count {
-            Some(count_owned) => lines.push(format!("  sbom: {base} {count_owned} packages")),
+            Some(count_owned) => lines.push(format!(
+                "  sbom: {base} {}",
+                counted(count_owned, "package", "packages")
+            )),
             None => lines.push(format!("  sbom: {base} is not a readable SPDX document")),
         }
     }

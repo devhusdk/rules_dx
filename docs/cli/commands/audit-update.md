@@ -342,7 +342,7 @@ A check validates the selected sets and writes nothing. `--apply` refreshes the 
 - `ansible`, `bicep`, `dub`, `fpm`, `luarocks`, `nuget`, `powershell` and `zig` sets run the resolver their `setup.hubs` entry names: a check passes `--check` and fails the set when the lock is stale; `--apply` rewrites the lock. `--offline` fails with `offline_required`, and a `set:package` selector is refused.
 - `go` sets compare a freshly generated `go.sum` with the committed one.
 - Sets dx cannot check report `unsupported` and fail the run. Refresh them with `dx update --apply <set>`. A bare `dx update` exits `1` when any set is unsupported.
-- Checks that run Bazel (`npm`, `cargo`, `maven`) restore any manifest or lock they changed and fail the set with `check_wrote: <paths>`.
+- Checks that run Bazel (`npm`, `cargo`, `maven`) restore any manifest or lock they changed and fail the set with `check_wrote`, naming the restored paths.
 - A check with `--offline` adds `--repository_disable_download` for Bazel sets, or the tool's offline flag.
 - For every set, `--apply --offline` fails with `offline_required` and `--apply --frozen` fails with `frozen_locked`, unless [Dependency Sets](#dependency-sets) says otherwise.
 - In a rules_dx checkout, `dx update --apply dx_crates` repins the lock when `//dx/launch:dx` fails to build against it.
@@ -687,10 +687,10 @@ nuget.lock(
 
 ### uv
 
-dx runs the pinned uv `0.13.7` and the pinned Python interpreter.
+dx runs the uv version that rules_dx pins for `@dx_tools//:uv` and the pinned Python interpreter.
 
 - `DX_UV_BIN` and `DX_UV_PYTHON` take absolute paths to override them. Otherwise dx resolves `@dx_tools//:uv` and `@rules_dx//cli/update:python_interpreter` through Bazel.
-- A relative path is rejected, `PATH` is never searched, and a uv that does not report `0.13.7` is rejected. With no usable tool, the set fails with `backend_unavailable` and the run exits `1`.
+- A relative path is rejected, `PATH` is never searched, and a uv whose `uv --version` does not report the pinned version is rejected. With no usable tool, the set fails with `backend_unavailable` and the run exits `1`.
 
 ```sh
 export "$(dx tool_resolve --label @dx_tools//:uv --var DX_UV_BIN --print)"

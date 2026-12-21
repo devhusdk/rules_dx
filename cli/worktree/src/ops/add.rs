@@ -9,6 +9,7 @@ use core::cmp::Reverse;
 use core::mem;
 use core::time::Duration;
 use dx_atomic_fs::lease::ExclusiveLease;
+use dx_error::stdio::counted;
 use std::ffi::OsStr;
 use std::fs;
 use std::fs::File;
@@ -428,7 +429,8 @@ pub(super) fn pool_room(
     }
     let held = records.iter().filter(|record| record.held).count();
     let full = format!(
-        "{total} slots exist, {held} of them held, and {MAX_SLOTS_ENV} is {max}; the others are in use, broken or keep work a new lease would discard"
+        "{}, {held} of them held, and {MAX_SLOTS_ENV} is {max}; the others are in use, broken or keep work a new lease would discard",
+        counted(total, "slot exists", "slots exist")
     );
     if who.bypass {
         return Ok(Some(Warning {

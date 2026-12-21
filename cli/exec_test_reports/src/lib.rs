@@ -17,6 +17,7 @@ use dx_bep::{
     ArtifactReader, OutputLocations, TestEvents, TestResultFile, TestResultRecord,
     collect_test_events,
 };
+use dx_error::stdio::counted;
 use dx_exec_core::common;
 use dx_exec_core::common::{
     BAZEL_NO_TESTS, CODE_COVERAGE_BELOW_MINIMUM, CODE_COVERAGE_EMPTY, CODE_COVERAGE_SOURCES,
@@ -644,14 +645,10 @@ fn emit_exit_events(
     no_tests: bool,
 ) -> Result<(), i32> {
     if bazel_code == BAZEL_TESTS_FAILED && counts.failed > 0 {
-        let message = if counts.failed == 1 {
-            "1 test failed; read the test_outcome events".to_owned()
-        } else {
-            format!(
-                "{} tests failed; read the test_outcome events",
-                counts.failed
-            )
-        };
+        let message = format!(
+            "{} failed; read the test_outcome events",
+            counted(counts.failed, "test", "tests")
+        );
         emit_built(
             out,
             bazel_exit_event(CODE_TESTS_FAILED, &message, bazel_code, "execute"),

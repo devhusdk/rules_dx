@@ -1,5 +1,6 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
+use dx_error::stdio::counted;
 use std::ffi::OsString;
 use std::path::PathBuf;
 
@@ -78,8 +79,8 @@ fn write_with(inputs: &DocsArchiveInputs<'_>, docs: &[PathBuf]) -> Result<String
         })
     })?;
     Ok(format!(
-        "docs_archive: wrote {name} with {} files to {}\n",
-        members.len(),
+        "docs_archive: wrote {name} with {} to {}\n",
+        counted(members.len(), "file", "files"),
         inputs.out_dir.display()
     ))
 }

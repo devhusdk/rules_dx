@@ -32,6 +32,7 @@ use dx_audit::vuln::Unassessed;
 use dx_audit::vuln::VULN_RULE_PREFIX;
 use dx_audit::vuln::VulnFinding;
 use dx_error::DxError;
+use dx_error::stdio::counted;
 use dx_exec_core::audit_policy;
 use dx_exec_core::common::CODE_AUDIT_FAILED;
 use dx_exec_reports::pinned_tool::QueryBazel;
@@ -421,8 +422,10 @@ fn status_and_detail(
         return (
             FamilyStatus::Findings,
             format!(
-                "{secrets} secret findings, {vulns} vulnerability findings, {} lock files without a dependency set",
-                unowned.unwrap_or(0)
+                "{}, {}, {} without a dependency set",
+                counted(secrets, "secret finding", "secret findings"),
+                counted(vulns, "vulnerability finding", "vulnerability findings"),
+                counted(unowned.unwrap_or(0), "lock file", "lock files")
             ),
         );
     }

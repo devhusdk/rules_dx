@@ -45,8 +45,18 @@ fn consumer_check_that_writes_through_an_inside_link_is_restored() {
         .push((at.clone(), b"rewritten\n".to_vec()));
     let (code, out, err) = run_with(&["update", "crates"], &runner, &harness);
     assert_eq!(code, 1i32, "{out}{err}");
-    assert!(
-        err.contains("check_wrote: consumer-rs/crates/Cargo.lock (restored)"),
+    assert_eq!(
+        dx_testing::cli::stderr_diagnostics(&err),
+        [
+            (
+                "check_wrote",
+                "failed to check crates: consumer-rs/crates/Cargo.lock (restored); refresh Cargo.lock with `dx update <set> --apply` instead"
+            ),
+            (
+                "update_recovery",
+                "recovery: rerun `dx update crates` for 1 not-updated set(s) (0 succeeded, 1 failed); retry is idempotent; nothing to roll back"
+            )
+        ],
         "{err}"
     );
     assert!(

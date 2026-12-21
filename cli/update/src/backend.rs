@@ -70,9 +70,13 @@ const CARGO_BIN_WHAT: &str = "the hermetic cargo from the rules_dx toolchain";
 
 const RUSTC_BIN_WHAT: &str = "the hermetic rustc from the rules_dx toolchain";
 
-pub const UV_VERSION_LINE: &str = "uv 0.13.7";
+pub const UV_VERSION_LINE: &str = concat!("uv ", env!("DX_UV_VERSION"));
 
-const UV_BIN_WHAT: &str = "the pinned uv 0.13.7 from @dx_tools//:uv";
+const UV_BIN_WHAT: &str = concat!(
+    "the pinned uv ",
+    env!("DX_UV_VERSION"),
+    " from @dx_tools//:uv"
+);
 
 const UV_PYTHON_WHAT: &str = "a pinned Python interpreter";
 
@@ -215,7 +219,7 @@ impl StagedRun {
 
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
 pub enum BackendError {
-    #[error("backend_unavailable: cannot run {tool} for {set}: set {var} to the absolute path of {what}; PATH is never searched{}", resolution_suffix(.detail.as_ref()))]
+    #[error("cannot run {tool} for {set}: set {var} to the absolute path of {what}; PATH is never searched{}", resolution_suffix(.detail.as_ref()))]
     BackendUnavailable {
         set: String,
         tool: &'static str,
@@ -224,20 +228,18 @@ pub enum BackendError {
         detail: Option<String>,
     },
     #[error(
-        "frozen_locked: cannot change {set} resolution while frozen (re-run without --frozen to allow resolver changes)"
+        "cannot change {set} resolution while frozen (re-run without --frozen to allow resolver changes)"
     )]
     FrozenLocked { set: String },
     #[error("{detail}")]
     Hubs { detail: String },
     #[error(
-        "no_cache_dir: cannot run {tool} for {set}: set XDG_CACHE_HOME, HOME or LOCALAPPDATA to give it a cache directory"
+        "cannot run {tool} for {set}: set XDG_CACHE_HOME, HOME or LOCALAPPDATA to give it a cache directory"
     )]
     NoCacheDir { set: String, tool: &'static str },
-    #[error("invalid_path: cannot update {set}: {path} is not valid UTF-8")]
+    #[error("cannot update {set}: {path} is not valid UTF-8")]
     NonUtf8Path { set: String, path: String },
-    #[error(
-        "offline_required: cannot update {set} without network (re-run without --offline once connected)"
-    )]
+    #[error("cannot update {set} without network (re-run without --offline once connected)")]
     OfflineRequired { set: String },
     #[error("unsupported selective update for {set}: {reason}")]
     Unsupported { set: String, reason: &'static str },
@@ -257,6 +259,20 @@ impl BackendError {
             Self::Hubs { .. } => "setup_hubs",
         }
     }
+
+    #[must_use]
+    #[inline]
+    pub fn coded(&self) -> String {
+        match *self {
+            // Why: their messages already name the failure, so a code prefix would only repeat it.
+            Self::Hubs { .. } | Self::Unsupported { .. } => self.to_string(),
+            Self::OfflineRequired { .. }
+            | Self::FrozenLocked { .. }
+            | Self::NonUtf8Path { .. }
+            | Self::BackendUnavailable { .. }
+            | Self::NoCacheDir { .. } => format!("{}: {self}", self.code()),
+        }
+    }
 }
 
 impl From<BackendError> for DxError {
@@ -264,13 +280,13 @@ impl From<BackendError> for DxError {
     fn from(error: BackendError) -> Self {
         match error {
             BackendError::BackendUnavailable { .. } | BackendError::NoCacheDir { .. } => {
-                Self::infra(error.to_string())
+                Self::infra(error.coded())
             }
             BackendError::Hubs { .. }
             | BackendError::Unsupported { .. }
             | BackendError::OfflineRequired { .. }
             | BackendError::FrozenLocked { .. }
-            | BackendError::NonUtf8Path { .. } => Self::failure(error.to_string()),
+            | BackendError::NonUtf8Path { .. } => Self::failure(error.coded()),
         }
     }
 }

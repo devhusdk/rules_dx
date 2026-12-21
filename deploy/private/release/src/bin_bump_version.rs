@@ -4,6 +4,7 @@ use core::fmt;
 use core::fmt::Write as _;
 use dx_atomic_fs::path_io::{self, PathIoError};
 use dx_deploy_tools::Env;
+use dx_error::stdio::counted;
 use dx_process_core::capture::{DEFAULT_TIMEOUT, RunError, run_checked};
 use std::path::{Path, PathBuf};
 
@@ -402,7 +403,8 @@ fn run(args: &[String], workspace: Option<PathBuf>) -> Result<String, BumpError>
     let commit = resolve_commit(&root, &reference)?;
     let count = bump(&root, version, &commit)?;
     Ok(format!(
-        "bump_version: {count} files changed, version {version}, workflow pin {commit}"
+        "bump_version: {} changed, version {version}, workflow pin {commit}",
+        counted(count, "file", "files")
     ))
 }
 

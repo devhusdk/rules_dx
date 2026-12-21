@@ -318,8 +318,18 @@ fn consumer_bazel_check_that_writes_fails_and_is_restored() {
     ));
     let (code, out, err) = run_with(&["update", "crates"], &runner, &harness);
     assert_eq!(code, 1i32, "{out}{err}");
-    assert!(
-        err.contains("failed to check crates: check_wrote: consumer-rs/crates/Cargo.lock (restored); refresh Cargo.lock with `dx update <set> --apply`"),
+    assert_eq!(
+        dx_testing::cli::stderr_diagnostics(&err),
+        [
+            (
+                "check_wrote",
+                "failed to check crates: consumer-rs/crates/Cargo.lock (restored); refresh Cargo.lock with `dx update <set> --apply` instead"
+            ),
+            (
+                "update_recovery",
+                "recovery: rerun `dx update crates` for 1 not-updated set(s) (0 succeeded, 1 failed); retry is idempotent; nothing to roll back"
+            )
+        ],
         "{err}"
     );
     assert!(!out.contains("crates lockfile current"), "{out}");
@@ -331,10 +341,18 @@ fn consumer_bazel_check_that_writes_fails_and_is_restored() {
     ));
     let (code_8, out_3, err_8) = run_with(&["update", "web"], &runner_3, &harness);
     assert_eq!(code_8, 1i32, "{out_3}{err_8}");
-    assert!(
-        err_8.contains(
-            "failed to check web: check_wrote: consumer-npm/web/pnpm-lock.yaml (restored)"
-        ),
+    assert_eq!(
+        dx_testing::cli::stderr_diagnostics(&err_8),
+        [
+            (
+                "check_wrote",
+                "failed to check web: consumer-npm/web/pnpm-lock.yaml (restored)"
+            ),
+            (
+                "update_recovery",
+                "recovery: rerun `dx update web` for 1 not-updated set(s) (0 succeeded, 1 failed); retry is idempotent; nothing to roll back"
+            )
+        ],
         "{err_8}"
     );
     assert!(!err_8.contains("crate.from_cargo"), "{err_8}");

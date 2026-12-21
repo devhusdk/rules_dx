@@ -352,7 +352,11 @@ pub(super) fn seed_uv_lock(request: &GenerateRequest, env: &mut Env<'_>, wiring:
         Err(error) => {
             wiring.failed(
                 env.err,
-                format!("{} not created: {error}", Ecosystem::Uv.lockfile()),
+                format!(
+                    "{} not created: {}",
+                    Ecosystem::Uv.lockfile(),
+                    error.coded()
+                ),
             );
             return;
         }

@@ -1,10 +1,13 @@
 load("@dx_crates//dx_update:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//core/private:quality_pins_data.bzl", "QUALITY_DATA")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI")
 
 package(default_visibility = VIS_CLI + ["//deploy/private:__pkg__"])
+
+UV_RUSTC_ENV = {"DX_UV_VERSION": QUALITY_DATA["dx_quality_pins"]["tools"]["uv"]["version"]}
 
 exports_files([
     "src/lib.rs",
@@ -83,6 +86,7 @@ rust_library(
     ],
     crate_name = "dx_update",
     crate_root = "src/lib.rs",
+    rustc_env = UV_RUSTC_ENV,
     deps = all_crate_deps(normal = True) + [
         "//cli/adopt:dx_adopt",
         "//cli/digest:dx_digest",
@@ -198,6 +202,7 @@ rust_test(
     coverage_lib = ":dx_update",
     crate_name = "dx_update",
     crate_root = "src/lib.rs",
+    rustc_env = UV_RUSTC_ENV,
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,

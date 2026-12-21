@@ -1,4 +1,5 @@
 use alloc::collections::BTreeSet;
+use dx_error::stdio::counted;
 
 use crate::audit_accept::LicenseCandidate;
 use crate::audit_families::LicenseResult;
@@ -535,7 +536,7 @@ pub(super) fn run_license(
     };
     let base_detail = collected.incomplete.take().unwrap_or_else(|| {
         if finding_count > 0 {
-            format!("{finding_count} license findings")
+            counted(finding_count, "license finding", "license findings")
         } else {
             "clean".to_owned()
         }

@@ -1,3 +1,4 @@
+use dx_error::stdio::counted;
 use generation_result::proto::{
     AncestorOwned, Edit, FileResult, Fix, GenerationError, GenerationManifest, IgnoredImport, Mode,
     Modification, Scope, WriteOutcome, file_result,
@@ -214,15 +215,15 @@ pub fn finalize(input: &FinalizeInput<'_>) -> Result<Finalized, FinalizeError> {
         }
         (IntendedResult::Failed, false) => {
             return Err(FinalizeError::Malformed(format!(
-                "result failed lists {} files",
-                payload.files.len(),
+                "result failed lists {}",
+                counted(payload.files.len(), "file", "files"),
             )));
         }
         (IntendedResult::Clean | IntendedResult::DiffFound, _) if !payload.errors.is_empty() => {
             return Err(FinalizeError::Malformed(format!(
-                "result {:?} lists {} errors",
+                "result {:?} lists {}",
                 payload.result,
-                payload.errors.len(),
+                counted(payload.errors.len(), "error", "errors"),
             )));
         }
         (IntendedResult::DiffFound, true) => {
@@ -232,8 +233,8 @@ pub fn finalize(input: &FinalizeInput<'_>) -> Result<Finalized, FinalizeError> {
         }
         (IntendedResult::Clean, false) => {
             return Err(FinalizeError::Malformed(format!(
-                "result clean lists {} files",
-                payload.files.len(),
+                "result clean lists {}",
+                counted(payload.files.len(), "file", "files"),
             )));
         }
         _ => {}
@@ -1041,7 +1042,7 @@ mod tests {
         let clean_err = run(&witness("check", "clean", true)).unwrap_err();
         assert_eq!(
             format!("{clean_err}"),
-            "malformed intended manifest: result clean lists 1 files"
+            "malformed intended manifest: result clean lists 1 file"
         );
         drop(run(&witness("check", "clean", false)).unwrap());
         drop(run(&witness("check", "diff_found", true)).unwrap());

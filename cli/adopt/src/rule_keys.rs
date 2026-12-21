@@ -1,5 +1,6 @@
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::iter;
+use dx_error::stdio::counted;
 
 use serde_json::Value;
 
@@ -184,7 +185,10 @@ pub(crate) fn rule_report(
     }
     lines.insert(
         0,
-        format!("{tool}: {enabled} rules enabled, {off} disabled, {changed} changed"),
+        format!(
+            "{tool}: {} enabled, {off} disabled, {changed} changed",
+            counted(enabled, "rule", "rules")
+        ),
     );
     lines
 }
@@ -250,7 +254,7 @@ mod tests {
         assert_eq!(
             rule_report("biome", &old, &new),
             [
-                "biome: 1 rules enabled, 2 disabled, 1 changed",
+                "biome: 1 rule enabled, 2 disabled, 1 changed",
                 "  - a (off)",
                 "  - b (removed)",
                 "  ~ c: warn -> error",

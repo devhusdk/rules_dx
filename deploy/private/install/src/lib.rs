@@ -851,6 +851,7 @@ mod tests {
 }
 
 use core::fmt;
+use dx_error::stdio::counted;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -1459,7 +1460,10 @@ fn verify_notice_files(
             .read_text(&manifest_path)
             .map_err(unreadable("notice manifest", &request.notice_manifest))?;
         let count = verify_notice(&notice_text, &manifest_text)?;
-        out.extend([format!("dx_verify: NOTICE OK ({count} entries bundled)\n")]);
+        out.extend([format!(
+            "dx_verify: NOTICE OK ({} bundled)\n",
+            counted(count, "entry", "entries")
+        )]);
     }
     Ok(())
 }

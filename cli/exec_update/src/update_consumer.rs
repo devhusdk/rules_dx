@@ -289,7 +289,7 @@ fn record_check_wrote(
         &set.name,
         SetStatus::Failed,
         format!(
-            "failed to {verb} {}: check_wrote: {} (restored){hint}",
+            "failed to {verb} {}: {} (restored){hint}",
             set.name,
             wrote.join(", ")
         ),

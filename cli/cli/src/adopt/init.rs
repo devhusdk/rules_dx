@@ -1,3 +1,4 @@
+use dx_error::stdio::counted;
 use std::io::Write;
 
 use dx_exec_core::common::{check_stdout_write, emit_built, emit_event, refusal, report_dx_error};
@@ -410,7 +411,7 @@ fn render_creation_plan(prefix: &str, paths: &[&String], apply: &str) -> String 
         let group = relative.split_once('/').map_or("(root)", |(top, _)| top);
         groups.entry(group).or_default().push(relative);
     }
-    let mut text = format!("would create {} files:\n", paths.len());
+    let mut text = format!("would create {}:\n", counted(paths.len(), "file", "files"));
     for (group, files) in &groups {
         text.push_str("  ");
         text.push_str(group);
@@ -1456,7 +1457,13 @@ mod tests {
         assert!(files.contains("MODULE.bazel"), "{out}");
         assert_eq!(
             out.lines().next(),
-            Some(format!("would create {} files:", files.len()).as_str()),
+            Some(
+                format!(
+                    "would create {}:",
+                    dx_error::stdio::counted(files.len(), "file", "files")
+                )
+                .as_str()
+            ),
             "{out}"
         );
         assert_eq!(

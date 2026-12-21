@@ -1,5 +1,6 @@
 use super::*;
 use dx_plan::plan::PROBE_EXPR;
+use dx_update::backend::UV_VERSION_LINE;
 
 fn cargo_workspace(name: &str, mode: &str) -> Harness {
     let mut harness = Harness::new(name);
@@ -609,7 +610,7 @@ fn generate_reports_a_uv_lock_it_cannot_create() {
     assert_eq!(
         dx_notes(&err),
         [format!(
-            "{lock} not created: backend_unavailable: cannot run uv for {lock}: set DX_UV_BIN to the absolute path of the pinned uv 0.13.7 from @dx_tools//:uv; PATH is never searched; Bazel resolution failed: cquery for @dx_tools//:uv failed: could not run bazel: unscripted query",
+            "{lock} not created: backend_unavailable: cannot run uv for {lock}: set DX_UV_BIN to the absolute path of the pinned {UV_VERSION_LINE} from @dx_tools//:uv; PATH is never searched; Bazel resolution failed: cquery for @dx_tools//:uv failed: could not run bazel: unscripted query",
             lock = Ecosystem::Uv.lockfile()
         )]
     );

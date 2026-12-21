@@ -2,29 +2,71 @@ use crate::backend::{BackendError, UV_BIN_VAR};
 use dx_error::DxError;
 
 #[test]
-fn backend_error_message_starts_with_code() {
-    let set = "go".to_owned();
-    for error in [
-        BackendError::Unsupported {
-            set: set.clone(),
-            reason: "why",
-        },
-        BackendError::OfflineRequired { set: set.clone() },
-        BackendError::FrozenLocked { set: set.clone() },
-        BackendError::NoCacheDir {
-            set: set.clone(),
-            tool: "opam",
-        },
-        BackendError::BackendUnavailable {
-            set,
-            tool: "uv",
-            var: UV_BIN_VAR,
-            what: "uv",
-            detail: None,
-        },
-    ] {
-        assert!(error.to_string().starts_with(error.code()), "{error}");
-    }
+fn backend_error_names_its_code_once() {
+    let set = || "go".to_owned();
+    let cases = [
+        (
+            BackendError::Unsupported {
+                set: set(),
+                reason: "why",
+            },
+            "unsupported",
+            "unsupported selective update for go: why",
+        ),
+        (
+            BackendError::OfflineRequired { set: set() },
+            "offline_required",
+            "offline_required: cannot update go without network (re-run without --offline once connected)",
+        ),
+        (
+            BackendError::FrozenLocked { set: set() },
+            "frozen_locked",
+            "frozen_locked: cannot change go resolution while frozen (re-run without --frozen to allow resolver changes)",
+        ),
+        (
+            BackendError::NonUtf8Path {
+                set: set(),
+                path: "p".to_owned(),
+            },
+            "invalid_path",
+            "invalid_path: cannot update go: p is not valid UTF-8",
+        ),
+        (
+            BackendError::NoCacheDir {
+                set: set(),
+                tool: "opam",
+            },
+            "no_cache_dir",
+            "no_cache_dir: cannot run opam for go: set XDG_CACHE_HOME, HOME or LOCALAPPDATA to give it a cache directory",
+        ),
+        (
+            BackendError::BackendUnavailable {
+                set: set(),
+                tool: "uv",
+                var: UV_BIN_VAR,
+                what: "uv",
+                detail: None,
+            },
+            "backend_unavailable",
+            "backend_unavailable: cannot run uv for go: set DX_UV_BIN to the absolute path of uv; PATH is never searched",
+        ),
+        (
+            BackendError::Hubs {
+                detail: "dx.toml: bad".to_owned(),
+            },
+            "setup_hubs",
+            "dx.toml: bad",
+        ),
+    ];
+    let got: Vec<(&str, String)> = cases
+        .iter()
+        .map(|(error, _, _)| (error.code(), error.coded()))
+        .collect();
+    let want: Vec<(&str, String)> = cases
+        .iter()
+        .map(|&(_, code, coded)| (code, coded.to_owned()))
+        .collect();
+    assert_eq!(got, want);
 }
 
 #[test]
@@ -73,7 +115,7 @@ fn backend_error_maps_to_a_dx_error_kind() {
         ),
     ];
     for (error, kind) in cases {
-        let text = error.to_string();
+        let text = error.coded();
         let mapped = DxError::from(error);
         assert_eq!(mapped.kind(), kind, "{text}");
         assert_eq!(mapped.message(), text);

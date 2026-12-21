@@ -235,7 +235,7 @@ fn an_inventory_texts_entry_needs_a_pinned_https_url() {
             vec!["license/missing-notice-text".to_owned()],
             vec![(
                 "audit_failed".to_owned(),
-                "audit license: 1 license findings".to_owned(),
+                "audit license: 1 license finding".to_owned(),
             )],
         ),
         ("a pinned https url", 0, vec![], vec![]),
@@ -998,7 +998,7 @@ fn audit_live_json_failure_emits_error_and_finished_one() {
         stderr_diagnostics(&err),
         [(
             "audit_failed",
-            "audit security: 1 secret findings, 0 vulnerability findings, 0 lock files without a dependency set"
+            "audit security: 1 secret finding, 0 vulnerability findings, 0 lock files without a dependency set"
         )]
     );
     let events = json_events(&out);
@@ -1127,7 +1127,7 @@ fn audit_text_prints_one_line_per_vulnerability_and_license_finding() {
                 "dx security/license: 0 clean, 1 failed".to_owned()
             ],
             vec![
-                "dx: audit_failed: audit security: 0 secret findings, 1 vulnerability findings, 0 lock files without a dependency set"
+                "dx: audit_failed: audit security: 0 secret findings, 1 vulnerability finding, 0 lock files without a dependency set"
             ]
         )
     );
@@ -1150,7 +1150,7 @@ fn audit_text_prints_one_line_per_vulnerability_and_license_finding() {
                 "cc/private/tools/context/{}: error: demo@1.0.0 license AGPL-3.0-only denied in distributed [license/AGPL-3.0-only]",
                 dx_ecosystems::Ecosystem::Cargo.lockfiles()[0]
             ),
-            "dx: audit_failed: audit license: 1 license findings".to_owned()
+            "dx: audit_failed: audit license: 1 license finding".to_owned()
         ]
     );
 }

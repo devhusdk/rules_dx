@@ -5,9 +5,7 @@ use quality_exec_schema::file_url;
 use quality_finding::common::FileFinding;
 use quality_parsers_markup::gplint::parse_gplint;
 use quality_parsers_markup::markdown::parse_markdown_findings;
-use quality_parsers_markup::taplo::{
-    parse_taplo_format_check, parse_taplo_lint, taplo_schema_offline,
-};
+use quality_parsers_markup::taplo::{parse_taplo_lint, taplo_schema_offline};
 
 use super::check::{CheckCall, ToolDef};
 use super::split::{CheckInput, SplitCheck, required_config};
@@ -31,6 +29,7 @@ const PARSED: &[&str] = &[
     "prettier",
     "remark",
     "stylelint",
+    "taplo",
     "tombi",
     "vale",
 ];
@@ -39,6 +38,7 @@ pub(super) fn parser(tool_id: &str, capability: &str) -> Option<&'static str> {
     match (tool_id, capability) {
         ("biome", "format") => Some("biome_format"),
         ("djlint", "format") => Some("djlint_format"),
+        ("taplo", "format") => Some("taplo_format"),
         _ => PARSED.iter().copied().find(|id| *id == tool_id),
     }
 }
@@ -94,11 +94,6 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let scratch = &call.staged.scratch;
             let pairs = &call.staged.pairs;
             let refs: Vec<&Path> = pairs.iter().map(|pair| pair.1.as_path()).collect();
-            let names: Vec<String> = pairs
-                .iter()
-                .map(|pair| pair.1.to_string_lossy().into_owned())
-                .collect();
-            let strs: Vec<&str> = names.iter().map(String::as_str).collect();
             let config = call.config;
             let invocation = taplo_check_invocation(
                 &tool.binary,
@@ -108,28 +103,16 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 scratch.root(),
             );
             let out = backend.run(tool_id, tool, &invocation, scratch)?;
-            if call.capability == "format" {
-                let batch = parsed(
-                    tool_id,
-                    parse_taplo_format_check(&out.stderr, out.code, &strs),
-                );
-                if batch.is_ok() || refs.len() < 2 {
-                    return batch;
-                }
-                let mut merged = Vec::new();
-                for (name, path) in strs.iter().zip(refs.iter()) {
-                    let single =
-                        commands::taplo_format(&tool.binary, slice::from_ref(path), config, true);
-                    let single_out = backend.run(tool_id, tool, &single, scratch)?;
-                    merged.extend(parsed(
-                        tool_id,
-                        parse_taplo_format_check(&single_out.stderr, single_out.code, &[*name]),
-                    )?);
-                }
-                Ok(merged)
-            } else {
-                parsed(tool_id, parse_taplo_lint(&out.stderr, out.code, &strs))
+            if call.capability != "format" {
+                return parse_staged(call, "taplo", out, false);
             }
+            let batch = parse_staged(call, "taplo_format", out, false);
+            if batch.is_ok() || refs.len() < 2 {
+                return batch;
+            }
+            each_file_as(backend, call, "taplo_format", |path| {
+                commands::taplo_format(&tool.binary, slice::from_ref(&path), config, true)
+            })
         },
     },
     ToolDef {

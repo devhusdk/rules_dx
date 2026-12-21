@@ -175,6 +175,14 @@ pub(super) fn staged_args(fixture: &Fixture) -> Vec<String> {
     tool_staged_args(fixture, &TAPLO)
 }
 
+/// A check of the taplo fixture's one file, recorded with the batch exec ran it over.
+pub(super) fn staged_run(fixture: &Fixture, code: i32, stderr: Vec<u8>) -> Run {
+    Run {
+        batch: vec![TAPLO.file.to_owned()],
+        ..run(staged_args(fixture), code, stderr)
+    }
+}
+
 pub(super) fn tool_staged_args(fixture: &Fixture, tool: &Tool) -> Vec<String> {
     let planned = Plan::from_json(&fs::read(&fixture.plan).unwrap()).unwrap();
     let file = scratch_path(SCRATCH, tool.file);

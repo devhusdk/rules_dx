@@ -1,4 +1,3 @@
-use quality_adapter::parsers::fantomas::parse_fantomas;
 use quality_adapter::parsers::fsharplint::parse_fsharplint;
 use quality_adapter::parsers::pmd::parse_pmd;
 use quality_adapter::parsers::scalafix::parse_scalafix;
@@ -9,7 +8,7 @@ use super::check::ToolDef;
 use super::split::{SplitCheck, required_config};
 use super::{
     Invocation, Path, PathBuf, RealBackend, RealTool, RunnerError, execution, missing_base,
-    parse_child, parse_staged, parsed, reanchor,
+    parse_child, parse_staged, parsed,
 };
 use quality_exec_schema::schema::FILES_COMMA_JOINED;
 use std::fs;
@@ -17,6 +16,7 @@ use std::fs;
 const PARSED: &[&str] = &[
     "csharpier",
     "detekt",
+    "fantomas",
     "google_java_format",
     "ktfmt",
     "scalafmt",
@@ -124,25 +124,15 @@ pub(super) const TOOLS: &[ToolDef] = &[
     ToolDef {
         id: "fantomas",
         run: |backend, call| {
-            let tool_id = call.tool_id;
-            let tool = call.tool;
-            let scratch = &call.staged.scratch;
-            let pairs = &call.staged.pairs;
-            let refs: Vec<&Path> = pairs.iter().map(|pair| pair.1.as_path()).collect();
-            {
-                let invocation = commands::fantomas_check(&tool.binary, &refs);
-                let out = backend.run(tool_id, tool, &invocation, scratch)?;
-                let workspaces: Vec<&str> = pairs.iter().map(|pair| pair.0.as_str()).collect();
-                let mut findings = parsed(
-                    tool_id,
-                    parse_fantomas(&out.stdout, out.code, &workspaces, scratch.root()),
-                )?;
-                for found in &mut findings {
-                    let absolute = reanchor(tool_id, pairs, &found.file)?;
-                    found.file = absolute.to_string_lossy().into_owned();
-                }
-                Ok(findings)
-            }
+            let refs: Vec<&Path> = call
+                .staged
+                .pairs
+                .iter()
+                .map(|pair| pair.1.as_path())
+                .collect();
+            let invocation = commands::fantomas_check(&call.tool.binary, &refs);
+            let out = backend.run(call.tool_id, call.tool, &invocation, &call.staged.scratch)?;
+            parse_staged(call, "fantomas", out, false)
         },
     },
     ToolDef {

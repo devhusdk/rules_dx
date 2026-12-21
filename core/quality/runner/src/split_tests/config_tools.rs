@@ -1,6 +1,6 @@
 use super::fixtures::{
     Fixture, Tool, batched_fixture, capture, check_argv, edited, joined, parsed, plan,
-    planned_from, run, scratch_path, tool_request, tool_staged_args,
+    planned_from, run, scratch_path, staged_run, tool_request,
 };
 use super::tools::{CUE, FSHARPLINT, FSHARPLINT_CONTEXT, TAPLO};
 use quality_exec::schema::{Convergence, EXECROOT, Plan, SCRATCH, SCRATCH_JSON, SCRATCH_URL};
@@ -76,11 +76,7 @@ fn taplo_pins_the_local_stand_in_for_a_remote_schema_in_plan_and_parse() {
         request,
         root,
     };
-    let mut clean = capture(vec![run(
-        tool_staged_args(&fixture, &TAPLO),
-        0i32,
-        Vec::new(),
-    )]);
+    let mut clean = capture(vec![staged_run(&fixture, 0i32, Vec::new())]);
     clean.convergence = Convergence::Stable;
     clean.rounds = 1;
     assert_eq!(

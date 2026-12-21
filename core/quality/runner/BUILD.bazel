@@ -211,7 +211,6 @@ rust_test(
         "src/real/jvm.rs",
         "src/real/kubeconform.rs",
         "src/real/native.rs",
-        "src/real/native_clamp_tests.rs",
         "src/real/pipeline.rs",
         "src/real/python.rs",
         "src/real/read_sources.rs",

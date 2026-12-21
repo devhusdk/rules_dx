@@ -1,7 +1,8 @@
 use super::fixtures::{
-    Fixture, Tool, capture, edited, parse_plan_of, parsed, planned_from, run, tool_fixture,
-    tool_request, tool_staged_args,
+    Fixture, Tool, batch_args, batched_fixture, capture, edited, parse_plan_of, parsed,
+    planned_from, run, tool_fixture, tool_request, tool_staged_args,
 };
+use super::tools::TAPLO;
 use quality_exec::schema::{Capture, Convergence, ParsePlan, Run, SCRATCH};
 use serde_json::json;
 use std::env;
@@ -213,6 +214,52 @@ fn the_parse_plan_names_the_parser_each_capability_reads() {
     };
     assert_eq!(parsers(&djlint, "format"), ["djlint_format"]);
     assert_eq!(parsers(&djlint, "lint"), ["djlint"]);
+    let buildifier = Tool {
+        class: "starlark",
+        file: "BUILD.bazel",
+        id: "buildifier",
+    };
+    assert_eq!(parsers(&buildifier, "format"), ["buildifier_format"]);
+    assert_eq!(parsers(&buildifier, "lint"), ["buildifier"]);
+    assert_eq!(parsers(&TAPLO, "format"), ["taplo_format"]);
+    assert_eq!(parsers(&TAPLO, "lint"), ["taplo"]);
+    assert_eq!(parsers(&TAPLO, "typecheck"), Vec::<String>::new());
+    let dart = Tool {
+        class: "dart",
+        file: "a.dart",
+        id: "dart",
+    };
+    assert_eq!(parsers(&dart, "format"), ["dart_format"]);
+    assert_eq!(parsers(&dart, "lint"), Vec::<String>::new());
+}
+
+#[test]
+fn a_taplo_batch_that_names_no_file_is_read_from_its_per_file_reruns() {
+    let files = [("a.toml", "a = 1\n"), ("b/b.toml", "b=1\n")];
+    let fixture = batched_fixture(&TAPLO, "format", &files);
+    let parse_plan =
+        ParsePlan::from_json(&fs::read(parse_plan_of(fixture.plan.to_str().unwrap())).unwrap())
+            .unwrap();
+    assert!(parse_plan.stages[0].per_file_on_failure);
+    let checked = |rels: &[&str], code: i32, optional: bool| Run {
+        batch: rels.iter().map(|&rel| rel.to_owned()).collect(),
+        optional,
+        ..run(batch_args(&fixture, rels), code, Vec::new())
+    };
+    let mut reran = capture(vec![
+        checked(&["a.toml", "b/b.toml"], 1i32, false),
+        checked(&["a.toml"], 0i32, true),
+        checked(&["b/b.toml"], 1i32, true),
+    ]);
+    reran.convergence = Convergence::Stable;
+    reran.rounds = 1;
+    let result = parsed(&fixture, &reran).unwrap();
+    let found: Vec<(&str, &str)> = result
+        .initial_diagnostics
+        .iter()
+        .map(|diagnostic| (diagnostic.path.as_str(), diagnostic.message.as_str()))
+        .collect();
+    assert_eq!(found, [("b/b.toml", "file is not formatted")]);
 }
 
 #[test]

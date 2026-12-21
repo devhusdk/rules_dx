@@ -91,6 +91,7 @@ fn unchecked() -> Batch<'static> {
         cwd: Path::new(""),
         names: &[],
         rels: &[],
+        staged: &[],
         texts: &[],
     }
 }
@@ -447,5 +448,137 @@ fn biome_findings_named_from_its_config_directory_land_on_the_files_the_run_chec
     assert_eq!(
         paths(staged.diagnosed_in(&stage, &[run], &files)),
         Ok(vec!["web/a.js".to_owned()])
+    );
+}
+
+#[test]
+fn a_batch_that_does_not_parse_is_read_from_the_per_file_reruns_that_follow_it() {
+    let staged = staged();
+    let files = texts(&[("a.toml", "a = 1\n"), ("b.toml", "b=1\n")]);
+    let stage = ParseStage {
+        parsers: vec!["taplo_format".to_owned()],
+        per_file_on_failure: true,
+        tool: "taplo".to_owned(),
+        ..ParseStage::default()
+    };
+    let unnamed = Run {
+        batch: batch(&["a.toml", "b.toml"]),
+        code: Some(1),
+        ..Run::default()
+    };
+    let rerun = |rel: &str, code: i32| Run {
+        batch: batch(&[rel]),
+        code: Some(code),
+        optional: true,
+        ..Run::default()
+    };
+    let reruns = [unnamed.clone(), rerun("a.toml", 0), rerun("b.toml", 1)];
+    assert_eq!(
+        paths(staged.diagnosed_in(&stage, &reruns, &files)),
+        Ok(vec!["b.toml".to_owned()])
+    );
+    let clean = Run {
+        code: Some(0),
+        ..unnamed.clone()
+    };
+    assert_eq!(
+        paths(staged.diagnosed_in(&stage, &[clean, rerun("b.toml", 1)], &files)),
+        Ok(Vec::new())
+    );
+    assert!(matches!(
+        staged.diagnosed_in(&stage, &[unnamed], &files),
+        Err(Failed { failure: Failure::Output { detail, .. }, .. })
+            if detail.contains("names no file for every input")
+    ));
+}
+
+#[test]
+fn tinymist_checking_one_file_reports_on_every_file_of_the_stage() {
+    let staged = staged();
+    let files = texts(&[("a.typ", "#import \"b.typ\"\n"), ("b.typ", "#x\n")]);
+    let imported = staged.scratch.resolve(Path::new("b.typ")).unwrap();
+    let run = Run {
+        batch: batch(&["a.typ"]),
+        code: Some(1),
+        stdout: staged.recorded(
+            format!("{}:1:2: error: unknown variable: x\n", imported.display()).as_bytes(),
+        ),
+        ..Run::default()
+    };
+    assert_eq!(
+        paths(staged.diagnosed(&["tinymist"], &[run], &files)),
+        Ok(vec!["b.typ".to_owned()])
+    );
+}
+
+#[test]
+fn buildifier_keeps_its_capability_half_and_a_syntax_error_at_the_end_of_the_text() {
+    let staged = staged();
+    let text = "x = 1\ny = \"\u{1F600}\u{e9}\"";
+    let files = texts(&[("BUILD.bazel", text)]);
+    let checked = staged.scratch.resolve(Path::new("BUILD.bazel")).unwrap();
+    let report = |valid: bool, warnings: serde_json::Value| Run {
+        batch: batch(&["BUILD.bazel"]),
+        code: Some(if valid { 4 } else { 1 }),
+        stdout: staged.recorded(
+            serde_json::json!({"files": [{
+                "filename": checked.to_str().unwrap(),
+                "formatted": false,
+                "valid": valid,
+                "warnings": warnings,
+            }]})
+            .to_string()
+            .as_bytes(),
+        ),
+        stderr: if valid {
+            Vec::new()
+        } else {
+            staged
+                .recorded(format!("{}:99:1: syntax error near EOF\n", checked.display()).as_bytes())
+        },
+        ..Run::default()
+    };
+    let warned = serde_json::json!([{
+        "category": "load",
+        "end": {"column": 2, "line": 1},
+        "message": "Loaded symbol is unused.",
+        "start": {"column": 1, "line": 1},
+    }]);
+    let kinds = |parser: &str, run: Run| {
+        staged
+            .diagnosed(&[parser], &[run], &files)
+            .map(|found| found.into_iter().map(|each| each.2).collect::<Vec<_>>())
+    };
+    let lint = kinds("buildifier", report(true, warned.clone())).unwrap();
+    let format = kinds("buildifier_format", report(true, warned)).unwrap();
+    assert_eq!(lint.len(), 1, "{lint:?}");
+    assert!(lint[0].contains("unused"), "{lint:?}");
+    assert_eq!(format.len(), 1, "{format:?}");
+    assert!(!format[0].contains("unused"), "{format:?}");
+    for parser in ["buildifier", "buildifier_format"] {
+        let found = staged
+            .diagnosed(&[parser], &[report(false, serde_json::json!([]))], &files)
+            .unwrap();
+        assert_eq!(
+            found.iter().map(|each| each.1).collect::<Vec<_>>(),
+            vec![Some(u64::try_from(text.len()).unwrap())],
+            "{parser}: {found:?}"
+        );
+    }
+}
+
+#[test]
+fn fantomas_findings_by_workspace_rel_land_on_the_files_the_run_checked() {
+    let staged = staged();
+    let files = texts(&[("fs/A.fs", "let a = 1\n"), ("fs/B.fs", "let  b = 1\n")]);
+    let run = Run {
+        batch: batch(&["fs/A.fs", "fs/B.fs"]),
+        code: Some(99),
+        stdout: br#"{"files": [{"path": "fs/A.fs", "status": "unchanged"}, {"path": "fs/B.fs", "status": "needs-formatting"}]}"#.to_vec(),
+        ..Run::default()
+    };
+    assert_eq!(
+        paths(staged.diagnosed(&["fantomas"], &[run], &files)),
+        Ok(vec!["fs/B.fs".to_owned()])
     );
 }

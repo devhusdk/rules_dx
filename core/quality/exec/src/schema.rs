@@ -2,7 +2,7 @@ use alloc::collections::BTreeMap;
 use core::fmt;
 use serde_json::{Map, Value};
 
-pub const SCHEMA_VERSION: u64 = 26;
+pub const SCHEMA_VERSION: u64 = 27;
 pub const SCRATCH: &str = "${scratch}";
 pub const EXECROOT: &str = "${execroot}";
 pub const SCRATCH_JSON: &str = "${scratch_json}";
@@ -240,6 +240,9 @@ pub struct ParseStage {
     pub config: Option<String>,
     pub files: Vec<String>,
     pub parsers: Vec<String>,
+    /// The stage reruns a failed batch one file at a time; those optional runs follow the batch
+    /// run they stand in for when its output does not parse.
+    pub per_file_on_failure: bool,
     pub tool: String,
 }
 
@@ -579,6 +582,7 @@ impl ParseStage {
             },
             files: texts(field(doc, "files")?, "files")?,
             parsers: texts(field(doc, "parsers")?, "parsers")?,
+            per_file_on_failure: flag(field(doc, "per_file_on_failure")?, "per_file_on_failure")?,
             tool: text(field(doc, "tool")?, "tool")?,
         })
     }
@@ -592,6 +596,7 @@ impl ParseStage {
             ),
             ("files", string_array(&self.files)),
             ("parsers", string_array(&self.parsers)),
+            ("per_file_on_failure", Value::Bool(self.per_file_on_failure)),
             ("tool", Value::String(self.tool.clone())),
         ])
     }

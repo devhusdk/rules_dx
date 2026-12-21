@@ -1311,6 +1311,7 @@ dx_pins.archive(
         "test",
     ],
     patches = [
+        "//patches/rules_perl:manifest_runfiles_tree.patch",
         "//patches/rules_perl:toolchain_type_alias.patch",
     ],
     pins = "//perl:pins.json",

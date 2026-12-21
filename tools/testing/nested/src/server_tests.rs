@@ -34,7 +34,7 @@ fn the_server_lives_in_its_root_and_commands_go_through_the_wrapper() {
     assert_eq!(
         calls,
         format!(
-            "{}|unset|--output_user_root={} --max_idle_secs=60 --host_jvm_args=-Xmx1g --bazelrc={} --nohome_rc --nosystem_rc info release\n",
+            "{}|unset|--output_user_root={} --max_idle_secs=60 --host_jvm_args=-Xmx1g --host_jvm_args=-XX:+PrintClassHistogram --bazelrc={} --nohome_rc --nosystem_rc info release\n",
             root.canonicalize().expect("canonical root").display(),
             user_root.display(),
             first.home().join("bazelrc").display()
@@ -65,7 +65,7 @@ fn the_shim_runs_the_pinned_bazel_with_the_startup_options() {
     assert_eq!(
         fs::read_to_string(&log).expect("log"),
         format!(
-            "{}|unset|--output_user_root={} --max_idle_secs=60 --host_jvm_args=-Xmx1g --bazelrc={} --nohome_rc --nosystem_rc info release\n",
+            "{}|unset|--output_user_root={} --max_idle_secs=60 --host_jvm_args=-Xmx1g --host_jvm_args=-XX:+PrintClassHistogram --bazelrc={} --nohome_rc --nosystem_rc info release\n",
             root.canonicalize().expect("canonical root").display(),
             server.user_root().display(),
             server.home().join("bazelrc").display()

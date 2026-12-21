@@ -121,7 +121,7 @@ nested_bazel_test(
     crate_root = "e2e_consumer_test.rs",
     data = E2E_CONSUMER_DATA,
     env = E2E_CONSUMER_ENV,
-    heap_mb = 2048,
+    heap_mb = 4096,
     deps = E2E_CONSUMER_DEPS,
 )
 

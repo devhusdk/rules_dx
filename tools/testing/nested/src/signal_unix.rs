@@ -1,5 +1,5 @@
 use dx_os_sys::process::{SIGCONT, SIGSTOP};
-pub(crate) use dx_os_sys::process::{SIGKILL, SIGTERM};
+pub(crate) use dx_os_sys::process::{SIGKILL, SIGQUIT, SIGTERM};
 
 pub(crate) fn send(pid: u32, sig: i32) -> bool {
     let Ok(target) = i32::try_from(pid) else {

@@ -891,10 +891,13 @@ fn scratch_relative(
         .names
         .iter()
         .map(|name| {
-            let rel = Path::new(name).strip_prefix(batch.cwd).map_err(|err| Failure::Execution {
-                detail: format!("{name} is outside {}: {err}", batch.cwd.display()),
-                tool_id: tool_id.to_owned(),
-            })?;
+            let rel =
+                Path::new(name)
+                    .strip_prefix(batch.cwd)
+                    .map_err(|err| Failure::Execution {
+                        detail: format!("{name} is outside {}: {err}", batch.cwd.display()),
+                        tool_id: tool_id.to_owned(),
+                    })?;
             let text = rel.to_string_lossy();
             Ok(if forward_slashes {
                 text.replace('\\', "/")

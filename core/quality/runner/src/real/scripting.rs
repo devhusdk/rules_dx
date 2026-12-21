@@ -12,8 +12,8 @@ use super::single_run::paths;
 use super::split::{SplitCheck, required_config};
 use super::{
     Invocation, JULIALINT_SHIPPED, PKL_LSP_HOME_REL, Path, PathBuf, RealBackend, RealTool,
-    RunnerError, each_file, execution, missing_base, parse_child, parse_child_in, parse_resolved, parse_staged,
-    parsed, tool_env, with_stderr,
+    RunnerError, each_file, execution, missing_base, parse_child, parse_child_in, parse_resolved,
+    parse_staged, parsed, tool_env, with_stderr,
 };
 use std::ffi::OsString;
 use std::fs;
@@ -376,7 +376,12 @@ fn dialyzer(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFindi
     let out = backend.run(tool_id, tool, &setup.invocation, scratch)?;
     let (_, names) = paths(call);
     let strs: Vec<&str> = names.iter().map(String::as_str).collect();
-    let rels: Vec<&str> = call.staged.pairs.iter().map(|pair| pair.0.as_str()).collect();
+    let rels: Vec<&str> = call
+        .staged
+        .pairs
+        .iter()
+        .map(|pair| pair.0.as_str())
+        .collect();
     parse_child_in(
         tool_id,
         tool_id,
@@ -779,7 +784,11 @@ fn scratch_relative<'call>(
             absolute.strip_prefix(root).map_err(|error| {
                 execution(
                     tool_id,
-                    format!("{} is outside {}: {error}", absolute.display(), root.display()),
+                    format!(
+                        "{} is outside {}: {error}",
+                        absolute.display(),
+                        root.display()
+                    ),
                 )
             })
         })

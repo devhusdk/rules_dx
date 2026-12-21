@@ -178,6 +178,36 @@ fn license_packages(plan: &mut Plan, policy: &LicensePolicy) -> Result<BTreeSet<
     Ok(plan.unlicensed.difference(&licensed).cloned().collect())
 }
 
+/// Adds the file at path as entry, or, for a source directory such as a fetched
+/// repo's `include`, each file under it in name order.
+fn add_path(
+    tar: &mut dx_archive::TarStream<Vec<u8>>,
+    entry: &str,
+    path: &Path,
+) -> Result<(), String> {
+    let failed = |err: io::Error| format!("{}: {err}", path.display());
+    if fs::metadata(path).map_err(failed)?.is_dir() {
+        let mut names = fs::read_dir(path)
+            .map_err(failed)?
+            .map(|child| child.map(|child| child.file_name()))
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(failed)?;
+        names.sort();
+        for name in names {
+            add_path(
+                tar,
+                &format!("{entry}/{}", name.to_string_lossy()),
+                &path.join(&name),
+            )?;
+        }
+        return Ok(());
+    }
+    let mut file = fs::File::open(path).map_err(failed)?;
+    let size = file.metadata().map_err(failed)?.len();
+    tar.add_file_from(entry, size, &mut file, 0o644)
+        .map_err(failed)
+}
+
 fn tar_gz(members: &Members, root: &str) -> Result<Vec<u8>, String> {
     let mut tar = dx_archive::TarStream::new(Vec::new());
     for (name, member) in members {
@@ -188,13 +218,7 @@ fn tar_gz(members: &Members, root: &str) -> Result<Vec<u8>, String> {
                 tar.add_file_from(&entry, size, &mut bytes.as_slice(), 0o644)
                     .map_err(|err| format!("{entry}: {err}"))?;
             }
-            Member::File(path) => {
-                let failed = |err: io::Error| format!("{}: {err}", path.display());
-                let mut file = fs::File::open(path).map_err(failed)?;
-                let size = file.metadata().map_err(failed)?.len();
-                tar.add_file_from(&entry, size, &mut file, 0o644)
-                    .map_err(failed)?;
-            }
+            Member::File(path) => add_path(&mut tar, &entry, path)?,
         }
     }
     let image = tar.finish().map_err(|err| err.to_string())?;
@@ -310,6 +334,23 @@ mod tests {
             [
                 ("x-source/r/a.c".to_owned(), "a".to_owned()),
                 ("x-source/r/b.c".to_owned(), "b".to_owned())
+            ]
+        );
+    }
+
+    #[test]
+    fn a_source_directory_is_bundled_file_by_file_in_name_order() {
+        let root = tempdir("bundle-directory");
+        write_file(root.path(), "include/sys/b.h", "b");
+        write_file(root.path(), "include/a.h", "a");
+        write_file(root.path(), "include/sys/a.h", "c");
+        let listed = sources(root.path(), "source\tr/include\tROOT/include\n");
+        assert_eq!(
+            members(&tar_gz(&listed, "x-source").expect("bundle")),
+            [
+                ("x-source/r/include/a.h".to_owned(), "a".to_owned()),
+                ("x-source/r/include/sys/a.h".to_owned(), "c".to_owned()),
+                ("x-source/r/include/sys/b.h".to_owned(), "b".to_owned())
             ]
         );
     }

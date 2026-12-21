@@ -65,15 +65,8 @@ write_file(
 write_file(
     name = "prebuilt_registry",
     out = "prebuilt_registry.txt",
-    content = registry_lines(PREBUILT_TOOLS) + [""],
+    content = sorted(registry_lines(PREBUILT_TOOLS) + archive_lines()) + [""],
     visibility = ["//tools/prebuilt:__pkg__"],
-)
-
-write_file(
-    name = "archives",
-    out = "archives.txt",
-    content = archive_lines() + [""],
-    visibility = ["//tools/ci/fill_pins:__pkg__"],
 )
 
 write_file(

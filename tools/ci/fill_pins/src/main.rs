@@ -9,7 +9,7 @@ use dx_process_core::capture::run_checked;
 
 const GH_TIMEOUT: Duration = Duration::from_secs(600);
 
-const USAGE: &str = "usage: fill_pins_bin <tag> [--check [--filled]] [--dir DIR] [--pins PATH] [--runtimes PATH] [--repo OWNER/NAME] [--manifest FILE]...";
+const USAGE: &str = "usage: fill_pins_bin <tag> [--check [--filled]] [--dir DIR] [--pins PATH] [--repo OWNER/NAME] [--manifest FILE]...";
 
 struct Options {
     check: bool,
@@ -18,7 +18,6 @@ struct Options {
     manifests: Vec<PathBuf>,
     pins: PathBuf,
     repo: String,
-    runtimes: PathBuf,
     tag: String,
 }
 
@@ -47,18 +46,12 @@ fn run() -> Result<String, String> {
         manifests,
         pins,
         repo,
-        runtimes,
         tag,
     } = parse_args(env::args().skip(1))?;
     let text = fill_pins::read(&pins)?;
-    let write = |pinned: fill_pins::Pinned| {
-        write_file(&pins, &pinned.pins_bzl)?;
-        write_file(&runtimes, &pinned.runtimes)?;
-        Ok(format!(
-            "wrote {} and {}",
-            pins.display(),
-            runtimes.display()
-        ))
+    let write = |pinned: String| {
+        write_file(&pins, &pinned)?;
+        Ok(format!("wrote {}", pins.display()))
     };
     if !manifests.is_empty() {
         let texts = read_manifests(&manifests)?;
@@ -78,22 +71,18 @@ fn run() -> Result<String, String> {
     };
     let verify = |manifest: &Path, bundle: &Path| verify(&tag, &repo, manifest, bundle);
     if check {
-        let current = fill_pins::Pinned {
-            pins_bzl: text,
-            runtimes: fill_pins::read(&runtimes)?,
-        };
         fill_pins::check(
             fill_pins::Check {
                 tag: &tag,
                 dir: &work_dir,
-                current: &current,
+                current: &text,
                 repo: &repo,
                 filled,
             },
             || fetch(&work_dir),
             verify,
         )
-        .map(|()| format!("{} and {} match {tag}", pins.display(), runtimes.display()))
+        .map(|()| format!("{} matches {tag}", pins.display()))
     } else {
         fetch(&work_dir)?;
         write(fill_pins::fill(&tag, &work_dir, &text, &repo, verify)?)
@@ -109,7 +98,6 @@ fn parse_args<I: Iterator<Item = String>>(mut args: I) -> Result<Options, String
         manifests: Vec::new(),
         pins: PathBuf::from("cli/prebuilt/pins.bzl"),
         repo: "devhusdk/rules_dx".to_owned(),
-        runtimes: PathBuf::from("cc/llvm/runtimes_prebuilt.json"),
         tag,
     };
     while let Some(flag) = args.next() {
@@ -125,7 +113,6 @@ fn parse_args<I: Iterator<Item = String>>(mut args: I) -> Result<Options, String
         match flag.as_str() {
             "--dir" => options.dir = Some(PathBuf::from(value)),
             "--pins" => options.pins = PathBuf::from(value),
-            "--runtimes" => options.runtimes = PathBuf::from(value),
             "--repo" => options.repo = value,
             "--manifest" => options.manifests.push(PathBuf::from(value)),
             _ => return Err(format!("unknown flag {flag}")),

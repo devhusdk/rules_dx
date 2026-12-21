@@ -94,7 +94,9 @@ SHIPPED = json.decode("""[
       "llvm/mingw_import_libraries_configuration.patch",
       "llvm/consumer_path_mapping.patch",
       "llvm/prebuilt_runtimes_index_root.patch",
-      "llvm/runtime_platform.patch"
+      "llvm/runtime_platform.patch",
+      "llvm/prebuilt_runtimes_pins.patch",
+      "llvm/package_metadata.patch"
     ],
     "version": "0.8.27"
   },
@@ -337,6 +339,14 @@ SHIPPED = json.decode("""[
       "rules_flutter/fetch_library_dependencies_in_parallel.patch"
     ],
     "version": "0.4.1"
+  },
+  {
+    "name": "tar.bzl",
+    "patch_strip": 1,
+    "patches": [
+      "tar/package_metadata.patch"
+    ],
+    "version": "0.10.9"
   },
   {
     "name": "rules_oci",

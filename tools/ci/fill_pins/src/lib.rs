@@ -9,23 +9,17 @@ pub const GAZELLE_MANIFEST: &str = "dx-gazelle-sha256sums.txt";
 pub const JAR_MANIFEST: &str = "dx-jar-sha256sums.txt";
 pub const HASKELL_MANIFEST: &str = "dx-haskell-sha256sums.txt";
 pub const TOOL_MANIFEST: &str = "dx-tool-sha256sums.txt";
-pub const RUNTIMES_MANIFEST: &str = "dx-runtimes-sha256sums.txt";
 pub const BUNDLE: &str = "dx-sha256sums.txt.sigstore.json";
 
-pub const MANIFESTS: [&str; 6] = [
+pub const MANIFESTS: [&str; 5] = [
     MANIFEST,
     GAZELLE_MANIFEST,
     JAR_MANIFEST,
     HASKELL_MANIFEST,
     TOOL_MANIFEST,
-    RUNTIMES_MANIFEST,
 ];
 
 pub const REGISTRY: &str = include_str!(env!("DX_PREBUILT_REGISTRY"));
-
-pub const ARCHIVES: &str = include_str!(env!("DX_PREBUILT_ARCHIVES"));
-
-pub const RUNTIMES_KEY: &str = env!("DX_RUNTIMES_KEY");
 
 const TOOL_COMPANIONS: [&str; 3] = ["-LICENSE", "-source.crate", "-source.tar.gz"];
 
@@ -44,21 +38,6 @@ pub struct Entry {
     pub key: String,
     pub tool: String,
 }
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Pinned {
-    pub pins_bzl: String,
-    pub runtimes: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub struct Archive {
-    pub key: String,
-    pub sha256: String,
-    pub url: String,
-}
-
-pub type Index = BTreeMap<String, Archive>;
 
 pub fn parse_registry(text: &str) -> Result<Vec<Entry>, String> {
     text.lines()
@@ -82,7 +61,7 @@ pub fn fill<V: Fn(&Path, &Path) -> Result<(), String>>(
     pins_bzl: &str,
     repo: &str,
     verify: V,
-) -> Result<Pinned, String> {
+) -> Result<String, String> {
     check_tag(tag, pins_bzl)?;
     let bundle = dir.join(BUNDLE);
     let manifests: Vec<_> = MANIFESTS.iter().map(|name| dir.join(name)).collect();
@@ -108,12 +87,11 @@ pub fn fill_from_manifests(
     manifests: &[(String, String)],
     pins_bzl: &str,
     repo: &str,
-) -> Result<Pinned, String> {
+) -> Result<String, String> {
     check_tag(tag, pins_bzl)?;
     check_repo(repo)?;
     let tools = parse_registry(REGISTRY)?;
-    let archives = parse_registry(ARCHIVES)?;
-    let hashes = manifest_hashes(&tools, &archives, manifests)?;
+    let hashes = manifest_hashes(&tools, manifests)?;
     let hash_of = |entry: &Entry| {
         hashes
             .get(entry.asset.as_str())
@@ -127,30 +105,15 @@ pub fn fill_from_manifests(
             .or_default()
             .insert(entry.key.as_str(), hash_of(entry)?);
     }
-    let pins_for_repo = rewrite_repo(pins_bzl, repo)?;
-    let mut index = Index::new();
-    for entry in &archives {
-        let archive = Archive {
-            key: RUNTIMES_KEY.to_owned(),
-            sha256: hash_of(entry)?.to_owned(),
-            url: release_url(&pins_for_repo, tag, &entry.asset)?,
-        };
-        let _previous = index.insert(entry.key.clone(), archive);
-    }
-    Ok(Pinned {
-        pins_bzl: replace_pins(&pins_for_repo, &render_pins(&pins))?,
-        runtimes: dx_atomic_fs::json::render_json(&index).map_err(|err| err.to_string())?,
-    })
+    replace_pins(&rewrite_repo(pins_bzl, repo)?, &render_pins(&pins))
 }
 
 fn manifest_hashes<'a>(
     tools: &'a [Entry],
-    archives: &'a [Entry],
     manifests: &'a [(String, String)],
 ) -> Result<BTreeMap<&'a str, &'a str>, String> {
     let known: BTreeMap<&str, &Entry> = tools
         .iter()
-        .chain(archives)
         .map(|entry| (entry.asset.as_str(), entry))
         .collect();
     let mut hashes: BTreeMap<&str, &str> = BTreeMap::new();
@@ -182,44 +145,6 @@ fn manifest_hashes<'a>(
         }
     }
     Ok(hashes)
-}
-
-fn parse_index(index: &str) -> Result<Index, String> {
-    serde_json::from_str(index).map_err(|err| format!("runtimes_prebuilt.json: {err}"))
-}
-
-pub fn check_index(index: &str, key: &str, built: &BTreeMap<String, String>) -> Result<(), String> {
-    let pinned = parse_index(index)?;
-    let stale: Vec<String> = built
-        .iter()
-        .filter_map(|(platform, sha256)| {
-            pinned
-                .get(platform)
-                .filter(|archive| archive.key == key && &archive.sha256 != sha256)
-                .map(|archive| format!("{platform} pins {} and builds {sha256}", archive.sha256))
-        })
-        .collect();
-    if stale.is_empty() {
-        return Ok(());
-    }
-    Err(format!(
-        "runtimes_prebuilt.json pins archives that this commit does not build; delete their entries so these platforms build from source until a release pins new archives: {}",
-        stale.join(", ")
-    ))
-}
-
-fn release_url(pins_bzl: &str, tag: &str, asset: &str) -> Result<String, String> {
-    let template = pins_bzl
-        .lines()
-        .find_map(|line| line.strip_prefix("URL_TEMPLATE = \""))
-        .and_then(|rest| rest.strip_suffix('"'))
-        .ok_or_else(|| "pins.bzl has no URL_TEMPLATE".to_owned())?;
-    let version = tag
-        .strip_prefix('v')
-        .ok_or_else(|| format!("tag {tag} has no v prefix"))?;
-    Ok(template
-        .replace("{version}", version)
-        .replace("{asset}", asset))
 }
 
 fn companion_of(asset: &str, known: &BTreeMap<&str, &Entry>) -> bool {
@@ -312,7 +237,7 @@ fn rewrite_repo(pins_bzl: &str, repo: &str) -> Result<String, String> {
 pub struct Check<'a> {
     pub tag: &'a str,
     pub dir: &'a Path,
-    pub current: &'a Pinned,
+    pub current: &'a str,
     pub repo: &'a str,
     pub filled: bool,
 }
@@ -329,31 +254,17 @@ pub fn check<F: FnOnce() -> Result<(), String>, V: Fn(&Path, &Path) -> Result<()
         repo,
         filled,
     } = check;
-    if current.pins_bzl.lines().any(|line| line == "PINS = {}") {
+    if current.lines().any(|line| line == "PINS = {}") {
         if filled {
             return Err("pins.bzl has empty pins".to_owned());
         }
         return Ok(());
     }
     fetch()?;
-    let expected = fill(tag, dir, &current.pins_bzl, repo, verify)?;
-    if expected.pins_bzl != current.pins_bzl {
+    if fill(tag, dir, current, repo, verify)? != current {
         return Err(format!(
             "pins.bzl differs from the attested {} of {tag}",
             MANIFESTS.join(" and ")
-        ));
-    }
-    if expected.runtimes != current.runtimes {
-        if parse_index(&current.runtimes)?
-            .values()
-            .any(|archive| archive.key != RUNTIMES_KEY)
-        {
-            return Err(format!(
-                "runtimes_prebuilt.json of {tag} pins runtimes built with other llvm patches than this commit applies; release again to pin runtimes for them"
-            ));
-        }
-        return Err(format!(
-            "runtimes_prebuilt.json differs from the attested {RUNTIMES_MANIFEST} of {tag}"
         ));
     }
     Ok(())

@@ -3,7 +3,7 @@
 load("//core:hub.bzl", "render_config_settings", "render_select")
 load("//core:pins.bzl", "is_sha256")
 load("//core:platform_key.bzl", "exe_name")
-load(":tools.bzl", "DEV_SOURCE_FALLBACK", "DX_ARGV0_TOOLS", "DX_SUBCOMMANDS", "JAR_TOOLS", "NATIVE_TOOLS", "PREBUILT_TOOLS", "PYTHON_BUNDLE_TOOLS", "TOOLS", "asset_name", "deploy_jar", "release_parts")
+load(":tools.bzl", "ARCHIVES", "DEV_SOURCE_FALLBACK", "DX_ARGV0_TOOLS", "DX_SUBCOMMANDS", "JAR_TOOLS", "NATIVE_TOOLS", "PREBUILT_TOOLS", "PYTHON_BUNDLE_TOOLS", "TOOLS", "asset_name", "deploy_jar", "release_parts")
 
 visibility(["//cli/..."])
 
@@ -81,24 +81,32 @@ def plan_root(modules, ext = "dx_prebuilt", tools = ["dx"]):
     return struct(error = "", root = False, overrides = overrides)
 
 def read_prebuilt(prebuilt):
-    """Checks decoded prebuilt.json: returns struct(error, pins, releases), the sha256 by tool and platform key and the release by tool."""
+    """Checks decoded prebuilt.json: returns struct(error, pins, releases), the sha256 by tool and platform key and the release by tool.
+
+    An ARCHIVES entry also names the key of the build it was made by, and its consumer reads it, so it is checked but
+    left out of pins and releases.
+    """
     pins = {}
     releases = {}
     for tool, entry in sorted(prebuilt.items()):
         where = "cli/prebuilt/prebuilt.json: " + tool
+        archive = ARCHIVES.get(tool)
+        fields = ["key", "release", "sha256"] if archive else ["release", "sha256"]
+        platforms = archive.platforms if archive else TOOLS[tool].platforms if tool in PREBUILT_TOOLS else []
         error = ""
-        if tool not in PREBUILT_TOOLS:
-            error = where + ": not a prebuilt tool of cli/prebuilt/tools.bzl, one of " + json.encode(PREBUILT_TOOLS)
-        elif sorted(entry.keys()) != ["release", "sha256"] or not entry["release"] or not entry["sha256"]:
-            error = where + ": takes a release name and a non-empty sha256 by platform key"
-        elif [key for key in entry["sha256"] if key not in TOOLS[tool].platforms]:
-            error = where + ": platform keys are among " + json.encode(TOOLS[tool].platforms)
+        if tool not in PREBUILT_TOOLS and not archive:
+            error = where + ": not a prebuilt tool or archive of cli/prebuilt/tools.bzl, one of " + json.encode(PREBUILT_TOOLS + sorted(ARCHIVES))
+        elif sorted(entry.keys()) != fields or [field for field in fields if not entry[field]]:
+            error = where + ": takes " + ("a key, " if archive else "") + "a release name and a non-empty sha256 by platform key"
+        elif [key for key in entry["sha256"] if key not in platforms]:
+            error = where + ": platform keys are among " + json.encode(platforms)
         elif [sha256 for sha256 in entry["sha256"].values() if not is_sha256(sha256)]:
             error = where + ": each sha256 is 64 lowercase hex digits"
         if error:
             return struct(error = error, pins = {}, releases = {})
-        pins[tool] = entry["sha256"]
-        releases[tool] = entry["release"]
+        if not archive:
+            pins[tool] = entry["sha256"]
+            releases[tool] = entry["release"]
     return struct(error = "", pins = pins, releases = releases)
 
 def release_pins(plan, pins):

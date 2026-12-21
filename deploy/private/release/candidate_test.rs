@@ -4,9 +4,8 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     use dx_release_tools::candidate::{
-        Candidate, CandidateError, GitError, PINS_PATH, RUNTIMES_PATH, build_source_archive,
-        ls_remote_output, read_git_state, source_archive_error, stage_local_registry,
-        write_release_source,
+        Candidate, CandidateError, GitError, PINS_PATH, build_source_archive, ls_remote_output,
+        read_git_state, source_archive_error, stage_local_registry, write_release_source,
     };
     use dx_release_tools::{
         BcrError, RELEASE_REMOTE, TagError, bcr_candidate_error, bcr_integrity_of_digest,
@@ -48,7 +47,9 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
 
     const FILLED_PINS: &[u8] = b"SHA256 = {\"dx\": \"abc\"}\n";
 
-    const FILLED_RUNTIMES: &[u8] = b"{\"macos_aarch64\": {}}\n";
+    const DEFS_PATH: &str = "lib/defs.bzl";
+
+    const FILLED_DEFS: &[u8] = b"def hello():\n    return \"filled\"\n";
 
     struct Fixture {
         canonical: PathBuf,
@@ -88,7 +89,6 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
             dx_testing::write(&repo.join(unshipped), "consumers never load this\n");
         }
         dx_testing::write(&repo.join(PINS_PATH), "SHA256 = {\"dx\": \"\"}\n");
-        dx_testing::write(&repo.join(RUNTIMES_PATH), "{}\n");
         drop(dx_test_git::git_ok(&repo, &repo, &["add", "-A"]));
         drop(dx_test_git::git_ok(
             &repo,
@@ -611,8 +611,7 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
         let fixture = Fixture::new();
         let candidate = fixture.candidate();
         let out = fixture.path("out");
-        let overrides: &[(&str, &[u8])] =
-            &[(PINS_PATH, FILLED_PINS), (RUNTIMES_PATH, FILLED_RUNTIMES)];
+        let overrides: &[(&str, &[u8])] = &[(PINS_PATH, FILLED_PINS), (DEFS_PATH, FILLED_DEFS)];
         let _unused22 =
             write_release_source(&fixture.repo, &candidate, &out, overrides).expect("release");
         let archive = out.join(format!("rules_dx-{VERSION}.tar.gz"));
@@ -634,7 +633,7 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
             )
             .map_err(|error| error.to_string()),
             Err(format!(
-                "candidate: archive member rules_dx-{VERSION}/{RUNTIMES_PATH} differs from commit {}",
+                "candidate: archive member rules_dx-{VERSION}/{DEFS_PATH} differs from commit {}",
                 fixture.head
             ))
         );

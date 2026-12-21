@@ -250,34 +250,25 @@ jobs:
             done
           done
           files="$files dx-tool-sha256sums.txt"
-          : > out/dx-runtimes-sha256sums.txt
-          for path in out/dx-llvm-runtimes-*.tar.zst; do
-            runtimes="${path#out/}"
-            test -s "out/$runtimes" || { echo "want a non-empty out/$runtimes" >&2; exit 1; }
-            printf '%s  %s\n' "$(sha256sum "out/$runtimes" | cut -d' ' -f1)" "$runtimes" >> out/dx-runtimes-sha256sums.txt
-            files="$files $runtimes"
-          done
-          files="$files dx-runtimes-sha256sums.txt"
           printf '%s\n' "$files" > out/files.list
           LC_ALL=C sort -k2 sums.tmp > out/dx-sha256sums.txt
-          (cd out && sha256sum -c dx-sha256sums.txt && sha256sum -c dx-gazelle-sha256sums.txt && sha256sum -c dx-jar-sha256sums.txt && sha256sum -c dx-haskell-sha256sums.txt && sha256sum -c dx-tool-sha256sums.txt && sha256sum -c dx-runtimes-sha256sums.txt)
+          (cd out && sha256sum -c dx-sha256sums.txt && sha256sum -c dx-gazelle-sha256sums.txt && sha256sum -c dx-jar-sha256sums.txt && sha256sum -c dx-haskell-sha256sums.txt && sha256sum -c dx-tool-sha256sums.txt)
       - name: Build and verify the source archive
         env:
           SOURCE_DIR: ${{ runner.temp }}/source
         run: |
           set -euo pipefail
           pins="$RUNNER_TEMP/pins.bzl"
-          runtimes="$RUNNER_TEMP/runtimes_prebuilt.json"
           cp cli/prebuilt/pins.bzl "$pins"
-          bazel run //tools/ci/fill_pins:fill_pins_bin -- "$RELEASE_TAG" --manifest "$PWD/out/dx-sha256sums.txt" --manifest "$PWD/out/dx-gazelle-sha256sums.txt" --manifest "$PWD/out/dx-jar-sha256sums.txt" --manifest "$PWD/out/dx-haskell-sha256sums.txt" --manifest "$PWD/out/dx-tool-sha256sums.txt" --manifest "$PWD/out/dx-runtimes-sha256sums.txt" --pins "$pins" --runtimes "$runtimes" --repo "$GITHUB_REPOSITORY"
-          bazel run //deploy/private/release:source_archive -- "$RELEASE_TAG" "$CANDIDATE_COMMIT" "$SOURCE_DIR" --pins "$pins" --runtimes "$runtimes"
+          bazel run //tools/ci/fill_pins:fill_pins_bin -- "$RELEASE_TAG" --manifest "$PWD/out/dx-sha256sums.txt" --manifest "$PWD/out/dx-gazelle-sha256sums.txt" --manifest "$PWD/out/dx-jar-sha256sums.txt" --manifest "$PWD/out/dx-haskell-sha256sums.txt" --manifest "$PWD/out/dx-tool-sha256sums.txt" --pins "$pins" --repo "$GITHUB_REPOSITORY"
+          bazel run //deploy/private/release:source_archive -- "$RELEASE_TAG" "$CANDIDATE_COMMIT" "$SOURCE_DIR" --pins "$pins"
           cells=()
           for platform in $(jq -r '.[]' <<<"$PLATFORMS"); do
             cells+=("dx-${platform/_/-}" "dx-gazelle-${platform/_/-}" "dx-launcher-${platform/_/-}")
           done
           (
             cd out
-            for file in dx-sha256sums.txt dx-gazelle-sha256sums.txt dx-jar-sha256sums.txt dx-haskell-sha256sums.txt dx-tool-sha256sums.txt dx-runtimes-sha256sums.txt files.list dx-*.sha256 "${cells[@]}" dx-runtime-* dx-shim-* dx-go-* dx-ldoc-main-* dx-msvc-link-* dx-*-any.jar dx-hpc-lcov-* dx-haskell-gmp-* dx-ansible-lint-* dx-cfn-lint-* dx-cmakelint-* dx-djlint-* dx-docstrfmt-* dx-mbake-* dx-sqlfluff-* dx-yamllint-* dx-llvm-runtimes-*; do
+            for file in dx-sha256sums.txt dx-gazelle-sha256sums.txt dx-jar-sha256sums.txt dx-haskell-sha256sums.txt dx-tool-sha256sums.txt files.list dx-*.sha256 "${cells[@]}" dx-runtime-* dx-shim-* dx-go-* dx-ldoc-main-* dx-msvc-link-* dx-*-any.jar dx-hpc-lcov-* dx-haskell-gmp-* dx-ansible-lint-* dx-cfn-lint-* dx-cmakelint-* dx-djlint-* dx-docstrfmt-* dx-mbake-* dx-sqlfluff-* dx-yamllint-*; do
               case "$file" in *.tar.gz.sha256|*.zip.sha256) continue ;; esac
               cp "$file" "$SOURCE_DIR/"
             done
@@ -436,7 +427,7 @@ jobs:
       - name: Check the release inputs
         run: |
           set -euo pipefail
-          (cd out && sha256sum -c dx-sha256sums.txt && sha256sum -c dx-gazelle-sha256sums.txt && sha256sum -c dx-jar-sha256sums.txt && sha256sum -c dx-haskell-sha256sums.txt && sha256sum -c dx-tool-sha256sums.txt && sha256sum -c dx-runtimes-sha256sums.txt)
+          (cd out && sha256sum -c dx-sha256sums.txt && sha256sum -c dx-gazelle-sha256sums.txt && sha256sum -c dx-jar-sha256sums.txt && sha256sum -c dx-haskell-sha256sums.txt && sha256sum -c dx-tool-sha256sums.txt)
           src="rules_dx-${RELEASE_TAG#v}.tar.gz"
           test -s "out/$src"
           test -s "out/$src.sha256"
@@ -479,7 +470,7 @@ jobs:
         if: ${{ !inputs.dry_run && steps.plan.outputs.attest == 'true' && github.ref == format('refs/tags/{0}', env.RELEASE_TAG) }}
         run: |
           set -euo pipefail
-          { cat out/dx-sha256sums.txt out/dx-gazelle-sha256sums.txt out/dx-jar-sha256sums.txt out/dx-haskell-sha256sums.txt out/dx-tool-sha256sums.txt out/dx-runtimes-sha256sums.txt out/dx-prebuilt-sha256sums.txt; (cd out && sha256sum dx-sha256sums.txt dx-gazelle-sha256sums.txt dx-jar-sha256sums.txt dx-haskell-sha256sums.txt dx-tool-sha256sums.txt dx-runtimes-sha256sums.txt dx-prebuilt-sha256sums.txt); } > "$RUNNER_TEMP/subjects.txt"
+          { cat out/dx-sha256sums.txt out/dx-gazelle-sha256sums.txt out/dx-jar-sha256sums.txt out/dx-haskell-sha256sums.txt out/dx-tool-sha256sums.txt out/dx-prebuilt-sha256sums.txt; (cd out && sha256sum dx-sha256sums.txt dx-gazelle-sha256sums.txt dx-jar-sha256sums.txt dx-haskell-sha256sums.txt dx-tool-sha256sums.txt dx-prebuilt-sha256sums.txt); } > "$RUNNER_TEMP/subjects.txt"
       - name: Attest the checksum manifest
         id: attest
         if: ${{ !inputs.dry_run && steps.plan.outputs.attest == 'true' && github.ref == format('refs/tags/{0}', env.RELEASE_TAG) }}
@@ -519,7 +510,7 @@ jobs:
           PLATFORMS: ${{ needs.hosts.outputs.platforms }}
         run: |
           set -euo pipefail
-          for manifest in dx-sha256sums.txt dx-gazelle-sha256sums.txt dx-jar-sha256sums.txt dx-haskell-sha256sums.txt dx-tool-sha256sums.txt dx-runtimes-sha256sums.txt dx-prebuilt-sha256sums.txt; do
+          for manifest in dx-sha256sums.txt dx-gazelle-sha256sums.txt dx-jar-sha256sums.txt dx-haskell-sha256sums.txt dx-tool-sha256sums.txt dx-prebuilt-sha256sums.txt; do
             gh attestation verify "out/$manifest" \
               --bundle out/dx-sha256sums.txt.sigstore.json \
               --repo "$GITHUB_REPOSITORY" \
@@ -616,7 +607,7 @@ jobs:
           src="rules_dx-${RELEASE_TAG#v}.tar.gz"
           mkdir -p verify
           gh release download "$RELEASE_TAG" --pattern "$src" --pattern "$src.sha256" --pattern "$src.intoto.jsonl" --pattern 'dx-*' --dir verify
-          (cd verify && sha256sum -c "$src.sha256" && sha256sum -c dx-sha256sums.txt && sha256sum -c dx-gazelle-sha256sums.txt && sha256sum -c dx-jar-sha256sums.txt && sha256sum -c dx-haskell-sha256sums.txt && sha256sum -c dx-tool-sha256sums.txt && sha256sum -c dx-runtimes-sha256sums.txt)
+          (cd verify && sha256sum -c "$src.sha256" && sha256sum -c dx-sha256sums.txt && sha256sum -c dx-gazelle-sha256sums.txt && sha256sum -c dx-jar-sha256sums.txt && sha256sum -c dx-haskell-sha256sums.txt && sha256sum -c dx-tool-sha256sums.txt)
           tar -xzf verify/dx-linux-x86_64.tar.gz -C verify dx
           verify/dx --version
       - name: Verify the published assets with dx security --verify
@@ -674,8 +665,8 @@ jobs:
           mkdir -p "$RUNNER_TEMP/archive"
           gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern "rules_dx-$version.tar.gz" --dir "$RUNNER_TEMP/archive"
           tagged="$RUNNER_TEMP/archive/rules_dx-$version"
-          tar -xzf "$RUNNER_TEMP/archive/rules_dx-$version.tar.gz" -C "$RUNNER_TEMP/archive" "rules_dx-$version/cli/prebuilt/pins.bzl" "rules_dx-$version/cc/llvm/runtimes_prebuilt.json"
-          bazel run //tools/ci/fill_pins:fill_pins_bin -- "$RELEASE_TAG" --check --filled --pins "$tagged/cli/prebuilt/pins.bzl" --runtimes "$tagged/cc/llvm/runtimes_prebuilt.json" --repo "$GITHUB_REPOSITORY"
+          tar -xzf "$RUNNER_TEMP/archive/rules_dx-$version.tar.gz" -C "$RUNNER_TEMP/archive" "rules_dx-$version/cli/prebuilt/pins.bzl"
+          bazel run //tools/ci/fill_pins:fill_pins_bin -- "$RELEASE_TAG" --check --filled --pins "$tagged/cli/prebuilt/pins.bzl" --repo "$GITHUB_REPOSITORY"
       - name: Open the pull request that pins main to the release
         env:
           GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
@@ -689,7 +680,7 @@ jobs:
             exit 0
           fi
           bazel run //tools/ci/fill_pins:fill_pins_bin -- "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY"
-          if git diff --quiet -- cli/prebuilt/pins.bzl cc/llvm/runtimes_prebuilt.json; then
+          if git diff --quiet -- cli/prebuilt/pins.bzl; then
             echo "$DEFAULT_BRANCH already pins $RELEASE_TAG."
             exit 0
           fi
@@ -699,13 +690,13 @@ jobs:
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git switch -c "$branch"
-            git commit -m "prebuilt: pin $DEFAULT_BRANCH to the $RELEASE_TAG release assets" -- cli/prebuilt/pins.bzl cc/llvm/runtimes_prebuilt.json
+            git commit -m "prebuilt: pin $DEFAULT_BRANCH to the $RELEASE_TAG release assets" -- cli/prebuilt/pins.bzl
             git push origin "HEAD:refs/heads/$branch"
           fi
           if [ -n "$(gh pr list --head "$branch" --state open --json number --jq '.[].number')" ]; then
             exit 0
           fi
-          body="Fills cli/prebuilt/pins.bzl and cc/llvm/runtimes_prebuilt.json from the attested manifests of $RELEASE_TAG, so consumers of $DEFAULT_BRANCH download its prebuilts."
+          body="Fills cli/prebuilt/pins.bzl from the attested manifests of $RELEASE_TAG, so consumers of $DEFAULT_BRANCH download its prebuilts."
           if [ "$HAS_APP" != true ] || ! gh pr create --base "$DEFAULT_BRANCH" --head "$branch" --title "prebuilt: pin $DEFAULT_BRANCH to $RELEASE_TAG" --body "$body"; then
             echo "::warning::Without the DX_UPDATE_APP_ID App, CI runs only on a pull request a person opens. Open it with: gh pr create --base $DEFAULT_BRANCH --head $branch --fill"
             echo "- pins: pushed \`$branch\`; open its pull request with \`gh pr create --base $DEFAULT_BRANCH --head $branch --fill\`" >> "$GITHUB_STEP_SUMMARY"

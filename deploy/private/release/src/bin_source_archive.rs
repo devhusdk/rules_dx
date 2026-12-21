@@ -6,11 +6,11 @@ use std::path::PathBuf;
 use dx_atomic_fs::path_io;
 use dx_deploy_tools::Env;
 use dx_release_tools::ReleaseError;
-use dx_release_tools::candidate::{PINS_PATH, RUNTIMES_PATH};
+use dx_release_tools::candidate::PINS_PATH;
 
 const TOOL: &str = "source_archive";
 
-const FLAGS: [(&str, &str); 2] = [("--pins", PINS_PATH), ("--runtimes", RUNTIMES_PATH)];
+const FLAGS: [(&str, &str); 1] = [("--pins", PINS_PATH)];
 
 struct SourceArchiveInputs<'a> {
     commit: &'a str,
@@ -85,7 +85,7 @@ fn run(argv: &[String], env: &Env) -> i32 {
     let Some(inputs) = parse_source_archive_args(argv) else {
         return dx_release_tools::bin_usage(
             "source_archive",
-            "<tag> <commit> <out-dir> [--pins FILE] [--runtimes FILE]",
+            "<tag> <commit> <out-dir> [--pins FILE]",
         );
     };
     let repo = workspace_dir_of(env.var_os("BUILD_WORKSPACE_DIRECTORY").map(OsString::from));
@@ -152,19 +152,11 @@ mod tests {
             "v1.0.0",
             "abc",
             "/out",
-            "--runtimes",
-            "/r.json",
             "--pins",
             "/p.bzl",
         ]);
         let parsed = parse_source_archive_args(&argv).expect("parsed");
-        assert_eq!(
-            parsed.overrides,
-            [
-                (RUNTIMES_PATH, PathBuf::from("/r.json")),
-                (PINS_PATH, PathBuf::from("/p.bzl"))
-            ]
-        );
+        assert_eq!(parsed.overrides, [(PINS_PATH, PathBuf::from("/p.bzl"))]);
     }
 
     #[test]

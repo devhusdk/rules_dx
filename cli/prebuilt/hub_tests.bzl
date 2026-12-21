@@ -475,6 +475,7 @@ def _prebuilt_error(prebuilt):
 
 def _prebuilt_file_checks():
     good = {"release": "topiary-1a2b", "sha256": {"linux_x86_64": _HASH}}
+    archive = {"key": "k", "release": "llvm_runtimes-1a2b", "sha256": {"macos_aarch64": _HASH}}
     return [
         expect_equal("a prebuilt.json entry pins its tool", read_prebuilt({"topiary": good}).pins, {"topiary": {"linux_x86_64": _HASH}}),
         expect_equal("a prebuilt.json entry names its release", read_prebuilt({"topiary": good}).releases, {"topiary": "topiary-1a2b"}),
@@ -483,6 +484,10 @@ def _prebuilt_file_checks():
         expect_contains("prebuilt.json pins at least one platform", _prebuilt_error({"topiary": {"release": "r", "sha256": {}}}), "topiary: takes a release name"),
         expect_contains("prebuilt.json keys are the tool's platforms", _prebuilt_error({"kcov": {"release": "r", "sha256": {"macos_arm64": _HASH}}}), "kcov: platform keys are among"),
         expect_contains("prebuilt.json holds sha256 digests", _prebuilt_error({"topiary": {"release": "r", "sha256": {"linux_x86_64": "abc"}}}), "topiary: each sha256 is 64 lowercase hex digits"),
+        expect_equal("an archive entry is checked but pins no hub tool", read_prebuilt({"llvm_runtimes": archive, "topiary": good}).pins, {"topiary": {"linux_x86_64": _HASH}}),
+        expect_equal("an archive entry names no hub release", read_prebuilt({"llvm_runtimes": archive}).releases, {}),
+        expect_contains("an archive entry names its key", _prebuilt_error({"llvm_runtimes": {"release": "r", "sha256": archive["sha256"]}}), "llvm_runtimes: takes a key, a release name"),
+        expect_contains("an archive entry keys are its platforms", _prebuilt_error({"llvm_runtimes": archive | {"sha256": {"linux_x86_64": _HASH}}}), "llvm_runtimes: platform keys are among"),
     ]
 
 def _source_mode_checks(hub, kcov):

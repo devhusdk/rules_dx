@@ -90,6 +90,7 @@ fn release(draft: bool, body: &str, assets: &[&str]) -> Release {
 
 fn pin(release: &str, shas: &[(&str, &str)]) -> Pin {
     Pin {
+        key: None,
         release: release.to_owned(),
         sha256: shas
             .iter()
@@ -167,6 +168,35 @@ fn built_reports_every_missing_file_and_unlicensed_repo_at_once() {
             path("dx-deadnix-macos-arm64.SOURCE"),
             path("dx-maven-resolver-any.jar.licenses.tar.gz")
         )
+    );
+}
+
+#[test]
+fn built_pins_the_key_the_source_manifests_name_and_rejects_keys_that_differ() {
+    let dir = tempdir("release-key");
+    write_all(dir.path(), "linux");
+    write_file(
+        dir.path(),
+        "dx-deadnix-linux-x86_64.SOURCE",
+        "key k1\nrepo rules_dx\n",
+    );
+    write_file(
+        dir.path(),
+        "dx-deadnix-macos-arm64.SOURCE",
+        "key k1\nrepo rules_dx\n",
+    );
+    let keyed = built(&registry(), dir.path()).expect("built");
+    write_file(
+        dir.path(),
+        "dx-deadnix-macos-arm64.SOURCE",
+        "key k2\nrepo rules_dx\n",
+    );
+    let error = built(&registry(), dir.path()).expect_err("keys differ");
+    assert_eq!(keyed.pins["deadnix"].key.as_deref(), Some("k1"));
+    assert_eq!(keyed.pins["maven_resolver"].key, None);
+    assert_eq!(
+        error,
+        "deadnix: the SOURCE manifests of its binaries name different keys"
     );
 }
 
@@ -248,6 +278,22 @@ fn verify_rejects_a_pin_whose_release_name_does_not_match_its_bytes() {
             "deadnix: {} pins release prebuilt-deadnix-0, the rebuild names it {}",
             super::PINS,
             built.pins["deadnix"].release
+        )
+    );
+}
+
+#[test]
+fn verify_rejects_a_pin_whose_key_the_rebuild_does_not_build() {
+    let dir = tempdir("release-verify-key");
+    let built = built_from(dir.path());
+    let mut pins = built.pins.clone();
+    pins.get_mut("deadnix").expect("deadnix").key = Some("k0".to_owned());
+    let error = verify(&registry(), &built, &pins).expect_err("key");
+    assert_eq!(
+        error,
+        format!(
+            "deadnix: {} pins key k0, the rebuild built key none",
+            super::PINS
         )
     );
 }
@@ -419,13 +465,20 @@ fn notes_name_the_pull_request_they_were_built_for() {
 
 #[test]
 fn pins_round_trip_and_reject_a_bad_entry() {
-    let pins: Pins = [(
-        "deadnix".to_owned(),
-        pin(
-            "prebuilt-deadnix-1",
-            &[("linux_x86_64", "s1"), ("macos_arm64", "s2")],
+    let keyed = Pin {
+        key: Some("k1".to_owned()),
+        ..pin("prebuilt-llvm_runtimes-1", &[("macos_aarch64", "s3")])
+    };
+    let pins: Pins = [
+        (
+            "deadnix".to_owned(),
+            pin(
+                "prebuilt-deadnix-1",
+                &[("linux_x86_64", "s1"), ("macos_arm64", "s2")],
+            ),
         ),
-    )]
+        ("llvm_runtimes".to_owned(), keyed),
+    ]
     .into();
     let text = render_pins(&pins);
     assert_eq!(parse_pins(&text).expect("parse"), pins);
@@ -435,6 +488,7 @@ fn pins_round_trip_and_reject_a_bad_entry() {
         "[]",
         "{\"a\": {\"release\": 1, \"sha256\": {}}}",
         "{\"a\": {\"release\": \"r\", \"sha256\": {\"k\": 1}}}",
+        "{\"a\": {\"key\": 1, \"release\": \"r\", \"sha256\": {}}}",
     ] {
         assert!(parse_pins(bad).is_err(), "{bad}");
     }

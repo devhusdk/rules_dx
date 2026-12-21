@@ -1,0 +1,89 @@
+Upstream: held (bazel-contrib/tar.bzl)
+
+diff -ruN a/BUILD b/BUILD
+--- a/BUILD
++++ b/BUILD
+@@ -3,6 +3,8 @@
+ load("@bazel_skylib//rules:write_file.bzl", "write_file")
+ load("//tar:mtree.bzl", "mtree_spec")
+ 
++exports_files(["LICENSE"])
++
+ # Test case for mtree_spec: Ensure that multiple entries at the root directory are handled correctly (bug #851)
+ # See lib/tests/tar/BUILD.bazel for why this is here.
+ write_file(
+diff -ruN a/_dx_package_metadata/BUILD.bazel b/_dx_package_metadata/BUILD.bazel
+--- /dev/null
++++ b/_dx_package_metadata/BUILD.bazel
+@@ -0,0 +1,15 @@
++load("@package_metadata//licenses/rules:license.bzl", "license")
++load("@package_metadata//rules:package_metadata.bzl", "package_metadata")
++
++package_metadata(
++    name = "package_metadata",
++    attributes = [":license"],
++    purl = "pkg:bazel/tar.bzl@0.10.9",
++    visibility = ["//visibility:public"],
++)
++
++license(
++    name = "license",
++    kind = "@package_metadata//licenses/spdx:Apache-2.0",
++    text = "//:LICENSE",
++)
+diff -ruN a/MODULE.bazel b/MODULE.bazel
+--- a/MODULE.bazel
++++ b/MODULE.bazel
+@@ -10,6 +10,7 @@
+ bazel_dep(name = "bazel_lib", version = "3.0.0")
+ bazel_dep(name = "bazel_skylib", version = "1.4.1")
+ bazel_dep(name = "gawk", version = "5.3.2.bcr.3")
++bazel_dep(name = "package_metadata", version = "0.0.15")
+ bazel_dep(name = "platforms", version = "0.0.11")
+ 
+ bazel_dep(name = "bazelrc-preset.bzl", version = "1.2.0", dev_dependency = True)
+diff -ruN a/REPO.bazel b/REPO.bazel
+--- /dev/null
++++ b/REPO.bazel
+@@ -0,0 +1 @@
++repo(default_package_metadata = ["//_dx_package_metadata:package_metadata"])
+diff -ruN a/tar/mtree.bzl b/tar/mtree.bzl
+--- a/tar/mtree.bzl
++++ b/tar/mtree.bzl
+@@ -50,7 +50,7 @@
+         mtime = None,
+         owner = None,
+         ownername = None,
+-        awk_script = Label("@tar.bzl//tar/private:default.awk"),
++        awk_script = Label("@tar.bzl//tar/private:default_awk"),
+         script_args = {},
+         includes = None,
+         **kwargs):
+diff -ruN a/tar/private/BUILD b/tar/private/BUILD
+--- a/tar/private/BUILD
++++ b/tar/private/BUILD
+@@ -10,6 +10,12 @@
+     visibility = ["//visibility:public"],
+ )
+ 
++filegroup(
++    name = "default_awk",
++    srcs = ["default.awk"],
++    visibility = ["//visibility:public"],
++)
++
+ bzl_library(
+     name = "tar",
+     srcs = ["tar.bzl"],
+diff -ruN a/tar/private/tar.bzl b/tar/private/tar.bzl
+--- a/tar/private/tar.bzl
++++ b/tar/private/tar.bzl
+@@ -171,7 +171,7 @@
+     ),
+     "awk_script": attr.label(
+         allow_single_file = True,
+-        default = "@tar.bzl//tar/private:default.awk",
++        default = "@tar.bzl//tar/private:default_awk",
+         doc = "Awk script for mtree mutation. Override to provide a custom script; use @include \"default\" to compose with the built-in pipeline.",
+     ),
+     "script_args": attr.string_dict(

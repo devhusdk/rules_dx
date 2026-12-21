@@ -176,6 +176,43 @@ fn the_parse_plan_names_the_parser_each_capability_reads() {
         id: "remark",
     };
     assert_eq!(parsers(&remark, "lint"), ["remark"]);
+    let clang_format = Tool {
+        class: "c",
+        file: "a.c",
+        id: "clang_format",
+    };
+    assert_eq!(parsers(&clang_format, "format"), ["clang_format"]);
+    let pydoclint = Tool {
+        class: "python",
+        file: "a.py",
+        id: "pydoclint",
+    };
+    assert_eq!(parsers(&pydoclint, "lint"), ["pydoclint"]);
+}
+
+#[test]
+fn a_jvm_formatter_reads_its_listing_from_plan_instructions() {
+    let tool = Tool {
+        class: "java",
+        file: "a.java",
+        id: "google_java_format",
+    };
+    let fixture = tool_fixture(&tool, "format", "class A {}\n");
+    let dirty = Run {
+        batch: vec![tool.file.to_owned()],
+        stdout: format!("{SCRATCH}/a.java\n").into_bytes(),
+        ..run(tool_staged_args(&fixture, &tool), 1i32, Vec::new())
+    };
+    let mut checked = capture(vec![dirty]);
+    checked.convergence = Convergence::Stable;
+    checked.rounds = 1;
+    let result = parsed(&fixture, &checked).unwrap();
+    let found: Vec<(&str, &str)> = result
+        .initial_diagnostics
+        .iter()
+        .map(|diagnostic| (diagnostic.path.as_str(), diagnostic.tool_id.as_str()))
+        .collect();
+    assert_eq!(found, [("a.java", "google_java_format")]);
 }
 
 #[test]

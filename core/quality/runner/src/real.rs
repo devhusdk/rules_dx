@@ -482,6 +482,9 @@ pub(crate) fn step_parsers(tool_id: &str, capability: &str, steps: &[Step]) -> V
     } else {
         single_run::parser(tool_id)
             .or_else(|| config_tools::parser(tool_id, capability))
+            .or_else(|| jvm::parser(tool_id))
+            .or_else(|| native::parser(tool_id))
+            .or_else(|| python::parser(tool_id))
             .or_else(|| scripting::parser(tool_id))
             .or_else(|| web::parser(tool_id))
     };

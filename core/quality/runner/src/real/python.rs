@@ -1,7 +1,6 @@
 use quality_commands::commands;
 use quality_finding::common::FileFinding;
 use quality_parsers_markup::notebook_outputs::parse_notebook_outputs;
-use quality_parsers_scripting::pydoclint::parse_pydoclint;
 use quality_parsers_scripting::ruff::{parse_ruff, parse_ruff_format};
 use quality_parsers_scripting::ty::parse_ty;
 
@@ -9,8 +8,15 @@ use super::check::{CheckCall, ToolDef};
 use super::explicit_steps::ty_search_dirs;
 use super::split::SplitCheck;
 use super::{
-    Invocation, Path, PathBuf, RealBackend, RealTool, RunnerError, execution, parsed, reanchor,
+    Invocation, Path, PathBuf, RealBackend, RealTool, RunnerError, execution, parse_child, parsed,
+    reanchor,
 };
+
+const PARSED: &[&str] = &["pydoclint"];
+
+pub(super) fn parser(tool_id: &str) -> Option<&'static str> {
+    PARSED.iter().copied().find(|id| *id == tool_id)
+}
 
 pub(super) const TOOLS: &[ToolDef] = &[
     ToolDef {
@@ -94,7 +100,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 scratch,
                 pairs,
                 |files| Ok(commands::pydoclint_check(&tool.binary, files, call.config)),
-                |out, names| parsed(tool_id, parse_pydoclint(&out.stderr, out.code, names)),
+                |out, names| parse_child(tool_id, "pydoclint", out.clone(), names, scratch.root()),
             )
         },
     },

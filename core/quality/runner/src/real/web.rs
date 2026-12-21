@@ -5,23 +5,19 @@ use quality_exec_schema::file_url;
 use quality_finding::common::FileFinding;
 use quality_parsers_markup::biome::{parse_biome_format, parse_biome_lint};
 use quality_parsers_markup::djlint::{djlint_ran, parse_djlint, parse_djlint_format};
-use quality_parsers_markup::eslint::{parse_eslint, parse_graphql_eslint};
 use quality_parsers_markup::gplint::parse_gplint;
 use quality_parsers_markup::markdown::parse_markdown_findings;
 use quality_parsers_markup::prettier::parse_prettier_check_with_sources;
-use quality_parsers_markup::remark::parse_remark;
-use quality_parsers_markup::stylelint::parse_stylelint;
 use quality_parsers_markup::taplo::{
     parse_taplo_format_check, parse_taplo_lint, taplo_schema_offline,
 };
 use quality_parsers_markup::tombi::parse_tombi;
-use quality_parsers_markup::vale::parse_vale;
 
 use super::check::{CheckCall, ToolDef};
 use super::split::{CheckInput, SplitCheck, required_config};
 use super::{
     Invocation, Path, PathBuf, RealBackend, RealTool, RunnerError, TOMBI_REPORT_REL, execution,
-    missing_base, parsed, reanchor,
+    missing_base, parse_child, parsed, reanchor,
 };
 use core::slice;
 use std::fs;
@@ -30,6 +26,12 @@ const TAPLO_SCHEMAS_REL: &str = "dx-taplo-schemas/schemas.json";
 
 pub(super) const MARKDOWN_CHECK_DEFAULT_KINDS: &str =
     include_str!("../../../configs/markdown_check/config.txt");
+
+const PARSED: &[&str] = &["eslint", "graphql_eslint", "remark", "stylelint", "vale"];
+
+pub(super) fn parser(tool_id: &str) -> Option<&'static str> {
+    PARSED.iter().copied().find(|id| *id == tool_id)
+}
 
 pub(super) const TOOLS: &[ToolDef] = &[
     ToolDef {
@@ -178,15 +180,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let strs: Vec<&str> = names.iter().map(String::as_str).collect();
             let invocation = vale_check_invocation(tool, &refs, call.config)?;
             let out = backend.run(tool_id, tool, &invocation, scratch)?;
-            let stdout_empty = out.stdout.iter().all(u8::is_ascii_whitespace)
-                || (out.stdout.trim_ascii() == b"{}"
-                    && !out.stderr.iter().all(u8::is_ascii_whitespace));
-            let report = if stdout_empty {
-                &out.stderr
-            } else {
-                &out.stdout
-            };
-            parsed(tool_id, parse_vale(report, out.code, &strs))
+            parse_child(tool_id, "vale", out, &strs, scratch.root())
         },
     },
     ToolDef {
@@ -261,7 +255,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 }
             };
             let out = backend.run(tool_id, tool, &invocation, scratch)?;
-            parsed(tool_id, parse_eslint(&out.stdout, out.code, &strs))
+            parse_child(tool_id, "eslint", out, &strs, scratch.root())
         },
     },
     ToolDef {
@@ -343,12 +337,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let invocation = commands::stylelint_check(&launch, &refs, cfg)
                 .map_err(|err| execution(tool_id, err.to_string()))?;
             let out = backend.run(tool_id, tool, &invocation, scratch)?;
-            let report = if out.stdout.is_empty() {
-                &out.stderr
-            } else {
-                &out.stdout
-            };
-            parsed(tool_id, parse_stylelint(report, out.code, &strs))
+            parse_child(tool_id, "stylelint", out, &strs, scratch.root())
         },
     },
     ToolDef {
@@ -376,17 +365,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             }
             .map_err(|err| execution(tool_id, err.to_string()))?;
             let out = backend.run(tool_id, tool, &invocation, scratch)?;
-            if !matches!(out.code, Some(0i32 | 1i32)) {
-                let code = out
-                    .code
-                    .map_or_else(|| "signal".to_owned(), |code| code.to_string());
-                let stderr = String::from_utf8_lossy(&out.stderr);
-                return Err(execution(
-                    tool_id,
-                    format!("exit {code}: {}", stderr.trim()),
-                ));
-            }
-            parsed(tool_id, parse_graphql_eslint(&out.stdout, out.code, &strs))
+            parse_child(tool_id, "graphql_eslint", out, &strs, scratch.root())
         },
     },
     ToolDef {
@@ -438,10 +417,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let invocation = commands::remark_check(&launch, &refs, config)
                 .map_err(|err| execution(tool_id, err.to_string()))?;
             let out = backend.run(tool_id, tool, &invocation, scratch)?;
-            parsed(
-                tool_id,
-                parse_remark(&out.stdout, &out.stderr, out.code, &strs),
-            )
+            parse_child(tool_id, "remark", out, &strs, scratch.root())
         },
     },
     ToolDef {

@@ -157,4 +157,56 @@ fn the_parse_plan_names_the_parser_each_capability_reads() {
     };
     assert_eq!(parsers(&cue, "lint"), ["cue"]);
     assert_eq!(parsers(&cue, "typecheck"), Vec::<String>::new());
+    let rubocop = Tool {
+        class: "ruby",
+        file: "a.rb",
+        id: "rubocop",
+    };
+    assert_eq!(parsers(&rubocop, "format"), ["rubocop"]);
+    assert_eq!(parsers(&rubocop, "lint"), ["rubocop"]);
+    let sorbet = Tool {
+        class: "ruby",
+        file: "a.rb",
+        id: "sorbet",
+    };
+    assert_eq!(parsers(&sorbet, "typecheck"), ["sorbet"]);
+    let remark = Tool {
+        class: "markdown",
+        file: "a.md",
+        id: "remark",
+    };
+    assert_eq!(parsers(&remark, "lint"), ["remark"]);
+}
+
+#[test]
+fn a_scripting_tool_reads_its_report_from_plan_instructions() {
+    let tool = Tool {
+        class: "shell",
+        file: "a.sh",
+        id: "shellcheck",
+    };
+    let fixture = tool_fixture(&tool, "lint", "echo $x\n");
+    let report =
+        format!("{SCRATCH}/a.sh:1:6: warning: Double quote to prevent globbing. [SC2086]\n");
+    let dirty = Run {
+        batch: vec![tool.file.to_owned()],
+        stdout: report.into_bytes(),
+        ..run(tool_staged_args(&fixture, &tool), 1i32, Vec::new())
+    };
+    let mut checked = capture(vec![dirty]);
+    checked.convergence = Convergence::Stable;
+    checked.rounds = 1;
+    let result = parsed(&fixture, &checked).unwrap();
+    let found: Vec<(&str, &str, &str)> = result
+        .initial_diagnostics
+        .iter()
+        .map(|diagnostic| {
+            (
+                diagnostic.path.as_str(),
+                diagnostic.tool_id.as_str(),
+                diagnostic.rule_id.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(found, [("a.sh", "shellcheck", "SC2086")]);
 }

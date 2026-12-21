@@ -86,6 +86,78 @@ fn tools_parsed_from_plan_instructions_keep_their_exec_plan_bytes() {
             "format",
             r#"{"context":{},"max_rounds":10,"schema_version":25,"sources":{},"stages":[{"check_budget":null,"checks":[{"command":{"argv":["external/yamlfmt/yamlfmt","-lint","-q","-formatter","line_ending=lf","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"if_ok":false,"optional":false,"rendered":null,"result_codes":[],"stdout_to":null}],"files":["a.yaml"],"fix":{"accept":[0],"batch_budget":24000,"cell_sources":false,"clean_report":"none","command":{"argv":["external/yamlfmt/yamlfmt","-formatter","line_ending=lf","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"crash":[],"groups":[],"match_newlines":false,"outputs_only":false,"quiet_stderr":false},"per_file_on_failure":false,"placeholders":[],"tool":"yamlfmt","tool_files":[]}]}"#,
         ),
+        (
+            Tool {
+                class: "lua",
+                file: "a.lua",
+                id: "stylua",
+            },
+            "format",
+            r#"{"context":{},"max_rounds":10,"schema_version":25,"sources":{},"stages":[{"check_budget":null,"checks":[{"command":{"argv":["external/stylua/stylua","--no-editorconfig","--check","--output-format=json","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"if_ok":false,"optional":false,"rendered":null,"result_codes":[],"stdout_to":null}],"files":["a.lua"],"fix":{"accept":[0],"batch_budget":24000,"cell_sources":false,"clean_report":"none","command":{"argv":["external/stylua/stylua","--no-editorconfig","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"crash":[],"groups":[],"match_newlines":false,"outputs_only":false,"quiet_stderr":false},"per_file_on_failure":false,"placeholders":[],"tool":"stylua","tool_files":[]}]}"#,
+        ),
+        (
+            Tool {
+                class: "erlang",
+                file: "a.erl",
+                id: "erlfmt",
+            },
+            "format",
+            r#"{"context":{},"max_rounds":10,"schema_version":25,"sources":{},"stages":[{"check_budget":null,"checks":[{"command":{"argv":["external/erlfmt/erlfmt","--check","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"if_ok":false,"optional":false,"rendered":null,"result_codes":[],"stdout_to":null}],"files":["a.erl"],"fix":{"accept":[0],"batch_budget":24000,"cell_sources":false,"clean_report":"none","command":{"argv":["external/erlfmt/erlfmt","--write","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"crash":[],"groups":[],"match_newlines":false,"outputs_only":false,"quiet_stderr":true},"per_file_on_failure":false,"placeholders":[],"tool":"erlfmt","tool_files":[]}]}"#,
+        ),
+        (
+            Tool {
+                class: "shell",
+                file: "a.sh",
+                id: "shellcheck",
+            },
+            "lint",
+            r#"{"context":{},"max_rounds":10,"schema_version":25,"sources":{},"stages":[{"check_budget":null,"checks":[{"command":{"argv":["external/shellcheck/shellcheck","--format=gcc","--norc","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"if_ok":false,"optional":false,"rendered":null,"result_codes":[],"stdout_to":null}],"files":["a.sh"],"fix":null,"per_file_on_failure":false,"placeholders":[],"tool":"shellcheck","tool_files":[]}]}"#,
+        ),
+        (
+            Tool {
+                class: "yaml",
+                file: "a.yaml",
+                id: "yamllint",
+            },
+            "lint",
+            r#"{"context":{},"max_rounds":10,"schema_version":25,"sources":{},"stages":[{"check_budget":null,"checks":[{"command":{"argv":["external/yamllint/yamllint","-f","parsable","-d","default","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"own","scrub":[],"short_tmp":false,"sort_json":false},"if_ok":false,"optional":false,"rendered":null,"result_codes":[],"stdout_to":null}],"files":["a.yaml"],"fix":null,"per_file_on_failure":false,"placeholders":[],"tool":"yamllint","tool_files":[]}]}"#,
+        ),
+        (
+            Tool {
+                class: "markdown",
+                file: "a.md",
+                id: "remark",
+            },
+            "lint",
+            r#"{"context":{},"max_rounds":10,"schema_version":25,"sources":{},"stages":[{"check_budget":null,"checks":[{"command":{"argv":["external/remark/remark","--check","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"own_if_present","scrub":[],"short_tmp":false,"sort_json":false},"if_ok":false,"optional":false,"rendered":null,"result_codes":[],"stdout_to":null}],"files":["a.md"],"fix":null,"per_file_on_failure":false,"placeholders":[],"tool":"remark","tool_files":[]}]}"#,
+        ),
+        (
+            Tool {
+                class: "ruby",
+                file: "a.rb",
+                id: "rubocop",
+            },
+            "lint",
+            r##"{"context":{},"max_rounds":10,"schema_version":25,"sources":{},"stages":[{"check_budget":null,"checks":[{"command":{"argv":["external/rubocop/rubocop","--format","json","--cache","false","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"own","scrub":[],"short_tmp":false,"sort_json":false},"if_ok":false,"optional":false,"rendered":null,"result_codes":[],"stdout_to":null}],"files":["a.rb"],"fix":{"accept":[0,1],"batch_budget":24000,"cell_sources":false,"clean_report":"none","command":{"argv":["external/rubocop/rubocop","--autocorrect","--cache","false","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"own","scrub":[],"short_tmp":false,"sort_json":false},"crash":["*An error occurred while * cop was inspecting *","# error occurred:","# errors occurred:"],"groups":[],"match_newlines":false,"outputs_only":false,"quiet_stderr":false},"per_file_on_failure":false,"placeholders":[],"tool":"rubocop","tool_files":[]}]}"##,
+        ),
+        (
+            Tool {
+                class: "elixir",
+                file: "a.ex",
+                id: "mix_format",
+            },
+            "format",
+            r#"{"context":{},"max_rounds":10,"schema_version":25,"sources":{},"stages":[{"check_budget":null,"checks":[{"command":{"argv":["external/mix_format/mix_format","--check-formatted","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"if_ok":false,"optional":false,"rendered":null,"result_codes":[],"stdout_to":null}],"files":["a.ex"],"fix":{"accept":[0],"batch_budget":24000,"cell_sources":false,"clean_report":"none","command":{"argv":["external/mix_format/mix_format","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"crash":[],"groups":[],"match_newlines":false,"outputs_only":false,"quiet_stderr":true},"per_file_on_failure":false,"placeholders":[],"tool":"mix_format","tool_files":[]}]}"#,
+        ),
+        (
+            Tool {
+                class: "ruby",
+                file: "a.rb",
+                id: "sorbet",
+            },
+            "typecheck",
+            r#"{"context":{},"max_rounds":1,"schema_version":25,"sources":{},"stages":[{"check_budget":null,"checks":[{"command":{"argv":["external/sorbet/sorbet","--no-config","--color=never","--no-error-sections","--silence-dev-message","--","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"if_ok":false,"optional":false,"rendered":null,"result_codes":[],"stdout_to":null}],"files":["a.rb"],"fix":null,"per_file_on_failure":false,"placeholders":[],"tool":"sorbet","tool_files":[]}]}"#,
+        ),
     ] {
         let (_dir, root, request) = tool_request(&tool, capability, "{}\n");
         let output = root.join("plan.json");

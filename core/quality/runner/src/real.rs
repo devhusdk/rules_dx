@@ -480,7 +480,10 @@ pub(crate) fn step_parsers(tool_id: &str, capability: &str, steps: &[Step]) -> V
     let parser = if explicit_steps::is_explicit(tool_id, capability) {
         None
     } else {
-        single_run::parser(tool_id).or_else(|| config_tools::parser(tool_id, capability))
+        single_run::parser(tool_id)
+            .or_else(|| config_tools::parser(tool_id, capability))
+            .or_else(|| scripting::parser(tool_id))
+            .or_else(|| web::parser(tool_id))
     };
     parser.map_or_else(Vec::new, |parser| {
         steps.iter().map(|_| parser.to_owned()).collect()

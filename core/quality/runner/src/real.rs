@@ -476,6 +476,7 @@ fn parse_child(
             cwd,
             names,
             rels: &[],
+            staged: names,
             texts: &[],
         },
     )
@@ -530,6 +531,7 @@ fn parse_staged(
             cwd: call.staged.scratch.root(),
             names: &names,
             rels: &rels,
+            staged: &names,
             texts: &texts,
         },
     )
@@ -551,6 +553,13 @@ fn each_file_as(
     build: impl Fn(&Path) -> Invocation,
 ) -> Result<Vec<FileFinding>, RunnerError> {
     let scratch = &call.staged.scratch;
+    let owned: Vec<String> = call
+        .staged
+        .pairs
+        .iter()
+        .map(|pair| pair.1.to_string_lossy().into_owned())
+        .collect();
+    let staged: Vec<&str> = owned.iter().map(String::as_str).collect();
     let mut found = Vec::new();
     for pair in &call.staged.pairs {
         let workspace = &pair.0;
@@ -568,6 +577,7 @@ fn each_file_as(
                 cwd: scratch.root(),
                 names: &[name.as_ref()],
                 rels: &[workspace.as_str()],
+                staged: &staged,
                 texts: &[&input],
             },
         )?);
@@ -582,7 +592,7 @@ pub(crate) fn step_parsers(tool_id: &str, capability: &str, steps: &[Step]) -> V
         single_run::parser(tool_id)
             .or_else(|| config_tools::parser(tool_id, capability))
             .or_else(|| jvm::parser(tool_id))
-            .or_else(|| native::parser(tool_id))
+            .or_else(|| native::parser(tool_id, capability))
             .or_else(|| python::parser(tool_id))
             .or_else(|| scripting::parser(tool_id))
             .or_else(|| web::parser(tool_id, capability))

@@ -1,6 +1,6 @@
 use super::fixtures::{
     Fixture, Tool, batch_args, batched_fixture, capture, check_argv, edited, fixture, parse,
-    parse_plan_of, parsed, plan, planned_from, request_flags, run, scratch_path, staged_args,
+    parse_plan_of, parsed, plan, planned_from, request_flags, run, scratch_path, staged_run,
     tool_fixture, tool_request, tool_staged_args,
 };
 use super::tools::{MISSPELLING, RUFF, TYPOS};
@@ -71,8 +71,11 @@ fn parse_reports_the_captured_check() {
         staged.display()
     );
     let mut capture = capture(vec![
-        run(staged_args(&fixture), 1i32, stderr.into_bytes()),
-        run(staged_args(&fixture), 0i32, Vec::new()),
+        staged_run(&fixture, 1i32, stderr.into_bytes()),
+        Run {
+            recheck: true,
+            ..staged_run(&fixture, 0i32, Vec::new())
+        },
     ]);
     capture.changed = [("a.toml".to_owned(), "a = 1\n".to_owned())].into();
     capture.convergence = Convergence::Stable;
@@ -101,13 +104,14 @@ fn plan_writes_the_stages_and_inputs_parse_reads() {
                 classes: vec!["toml".to_owned()],
                 config: None,
                 files: vec!["a.toml".to_owned()],
-                parsers: Vec::new(),
+                parsers: vec!["taplo".to_owned()],
+                per_file_on_failure: false,
                 tool: "taplo".to_owned(),
             }],
             ..ParsePlan::default()
         }
     );
-    let mut clean = capture(vec![run(staged_args(&fixture), 0i32, Vec::new())]);
+    let mut clean = capture(vec![staged_run(&fixture, 0i32, Vec::new())]);
     clean.convergence = Convergence::Stable;
     assert_eq!(
         parsed(&fixture, &clean).unwrap().initial_diagnostics,
@@ -127,7 +131,7 @@ fn parse_writes_the_same_result_whatever_the_scratch_root() {
     let stderr = format!(
         "error: cannot resolve {SCRATCH}/a.toml and {SCRATCH}\n  \u{250c}\u{2500} {SCRATCH}/a.toml:1:1\n"
     );
-    let mut capture = capture(vec![run(staged_args(&fixture), 1i32, stderr.into_bytes())]);
+    let mut capture = capture(vec![staged_run(&fixture, 1i32, stderr.into_bytes())]);
     capture.convergence = Convergence::Stable;
     let first = parsed(&fixture, &capture).unwrap();
     let again = parsed(&fixture, &capture).unwrap();
@@ -145,7 +149,7 @@ fn parse_keeps_a_scratch_looking_path_that_is_not_a_recorded_root() {
     let stderr = format!(
         "error: {SCRATCH}/a.toml clashes with {foreign}/a.toml\n  \u{250c}\u{2500} {SCRATCH}/a.toml:1:1\n"
     );
-    let mut capture = capture(vec![run(staged_args(&fixture), 1i32, stderr.into_bytes())]);
+    let mut capture = capture(vec![staged_run(&fixture, 1i32, stderr.into_bytes())]);
     capture.convergence = Convergence::Stable;
     let result = parsed(&fixture, &capture).unwrap();
     assert_eq!(
@@ -260,20 +264,24 @@ fn each_file_tools_spawn_once_per_file() {
 
 #[test]
 fn parse_rejects_a_capture_for_other_arguments() {
-    let fixture = fixture("lint", "a = 1\n");
-    let capture = capture(vec![run(vec!["lint".to_owned()], 0i32, Vec::new())]);
+    let fixture = tool_fixture(&RUFF, "lint", "a = 1\n");
+    let capture = capture(vec![run(vec!["check".to_owned()], 0i32, Vec::new())]);
     let error = parsed(&fixture, &capture).unwrap_err();
     assert_eq!(
         error,
-        r#"pipeline failed: tool execution failed for taplo: capture ran ["lint"] where the parser expects ["lint", "--colors=never", "--no-auto-config", "--schema", "${scratch_url}/dx-taplo-lint/schema.json", "${scratch}/a.toml"] (shard core)"#
+        r#"pipeline failed: tool execution failed for ruff: capture run ["check"] checks none of the next files (shard core)"#
     );
 }
 
 #[test]
 fn parse_rejects_an_unparsed_run() {
     let fixture = fixture("lint", "a = 1\n");
-    let clean = run(staged_args(&fixture), 0i32, Vec::new());
-    let capture = capture(vec![clean.clone(), clean]);
+    let clean = staged_run(&fixture, 0i32, Vec::new());
+    let stray = Run {
+        stage: 1,
+        ..clean.clone()
+    };
+    let capture = capture(vec![clean, stray]);
     let error = parsed(&fixture, &capture).unwrap_err();
     assert_eq!(
         error,
@@ -342,7 +350,7 @@ fn grouped_flags_plan_and_parse_each_shard_as_alone() {
         let capture_path = shard.root.join("capture.json");
         fs::write(
             &capture_path,
-            capture(vec![run(staged_args(shard), 0i32, Vec::new())]).to_json(),
+            capture(vec![staged_run(shard, 0i32, Vec::new())]).to_json(),
         )
         .unwrap();
         let request = request_flags(&path(&shard.request));

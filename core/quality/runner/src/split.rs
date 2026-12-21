@@ -291,6 +291,7 @@ pub fn plan_request(
                     .and_then(|tool| tool.config_rel.clone()),
                 files: stage.source_paths.clone(),
                 parsers: real::step_parsers(&stage.tool_id, &request.capability, &planned.checks),
+                per_file_on_failure: planned.per_file_on_failure,
                 tool: stage.tool_id.clone(),
             })
             .collect(),

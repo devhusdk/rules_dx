@@ -10,14 +10,17 @@ use core::str;
 use quality_adapter::dockerfile_guard::dockerfile_guard;
 use quality_adapter::parsers::actionlint::parse_actionlint;
 use quality_adapter::parsers::ansible_lint::parse_ansible_lint;
+use quality_adapter::parsers::buildifier::parse_buildifier;
 use quality_adapter::parsers::checkmake::parse_checkmake;
 use quality_adapter::parsers::clang_format::parse_clang_format;
 use quality_adapter::parsers::csharpier::parse_csharpier;
 use quality_adapter::parsers::cue::parse_cue;
+use quality_adapter::parsers::dart_format::parse_dart_format;
 use quality_adapter::parsers::deadnix::parse_deadnix;
 use quality_adapter::parsers::detekt::parse_detekt;
 use quality_adapter::parsers::dscanner::parse_dscanner;
 use quality_adapter::parsers::erlfmt::parse_erlfmt;
+use quality_adapter::parsers::fantomas::parse_fantomas;
 use quality_adapter::parsers::gersemi::parse_gersemi;
 use quality_adapter::parsers::gofumpt::parse_gofumpt;
 use quality_adapter::parsers::google_java_format::parse_google_java_format;
@@ -43,10 +46,11 @@ use quality_adapter::parsers::zig_ast_check::parse_zig_ast_check;
 use quality_adapter::parsers::zig_fmt::parse_zig_fmt;
 use quality_adapter::parsers::zizmor::parse_zizmor;
 use quality_adapter::zig_guard::zig_guard;
-use quality_adapter::{PlacementText, place_finding_with};
+use quality_adapter::{PlacementText, column_width, line_col_to_byte, place_finding_with};
 use quality_exec_schema::schema::{ParseStage, Run};
 use quality_exec_schema::scratch::Scratch;
 use quality_exec_schema::{Root, detokenized};
+use quality_finding::ToolSeverity;
 use quality_finding::common::{FileFinding, ParseError};
 use quality_parsers_markup::biome::{parse_biome_format, parse_biome_lint};
 use quality_parsers_markup::chktex::parse_chktex;
@@ -57,6 +61,8 @@ use quality_parsers_markup::latexindent::parse_latexindent;
 use quality_parsers_markup::prettier::parse_prettier_check_with_sources;
 use quality_parsers_markup::remark::parse_remark;
 use quality_parsers_markup::stylelint::parse_stylelint;
+use quality_parsers_markup::taplo::{parse_taplo_format_check, parse_taplo_lint};
+use quality_parsers_markup::tinymist::parse_tinymist;
 use quality_parsers_markup::tombi::parse_tombi;
 use quality_parsers_markup::typos::parse_typos;
 use quality_parsers_markup::typstyle::parse_typstyle;
@@ -96,13 +102,15 @@ pub const TOMBI_REPORT_REL: &str = "dx-tombi/report.json";
 
 /// The files one tool run checked, as the parser needs them: absolute names in the scratch the
 /// tool ran in, their workspace rels, and the input text of each name in the same order when the
-/// parser reads it.
+/// parser reads it. `staged` names every file of the stage, for a tool whose report on one file
+/// can name another the stage staged beside it.
 #[derive(Debug, Clone, Copy)]
 pub struct Batch<'a> {
     pub config: Option<&'a str>,
     pub cwd: &'a Path,
     pub names: &'a [&'a str],
     pub rels: &'a [&'a str],
+    pub staged: &'a [&'a str],
     pub texts: &'a [&'a [u8]],
 }
 
@@ -151,6 +159,7 @@ pub fn parse_output(
         "actionlint" => parse_actionlint(&out.stdout, &out.stderr, out.code, names, cwd),
         "ansible_lint" => parse_ansible_lint(&out.stdout, &out.stderr, out.code, names),
         "biome" | "biome_format" => return biome(tool_id, parser, out, batch),
+        "buildifier" | "buildifier_format" => return buildifier(tool_id, parser, out, batch),
         "checkmake" => parse_checkmake(&out.stdout, &out.stderr, out.code, names, batch.config),
         "chktex" => {
             return each_file(tool_id, batch, |name| {
@@ -160,6 +169,7 @@ pub fn parse_output(
         "clang_format" => parse_clang_format(&out.stderr, out.code, names),
         "csharpier" => parse_csharpier(&out.stderr, out.code, names),
         "cue" => parse_cue(&out.stdout, &out.stderr, out.code, names, cwd),
+        "dart_format" => parse_dart_format(&out.stdout, &out.stderr, out.code, names),
         "deadnix" => parse_deadnix(&out.stdout, &out.stderr, out.code, names),
         "detekt" => {
             let report = written(tool_id, batch, DETEKT_REPORT_REL, |err| {
@@ -188,6 +198,7 @@ pub fn parse_output(
         "dscanner" => parse_dscanner(&out.stdout, out.code, names),
         "erlfmt" => parse_erlfmt(&out.stdout, &out.stderr, out.code, names),
         "eslint" => parse_eslint(&out.stdout, out.code, names),
+        "fantomas" => return fantomas(tool_id, out, batch),
         "gersemi" => parse_gersemi(&out.stdout, &out.stderr, out.code, names),
         "gofumpt" => parse_gofumpt(&out.stdout, out.code, names),
         "google_java_format" => parse_google_java_format(&out.stdout, out.code, names),
@@ -275,7 +286,10 @@ pub fn parse_output(
             parse_swift_format(&out.stdout, &out.stderr, out.code, text, name)
         }
         "swift_lint" => parse_swift_lint(&out.stdout, &out.stderr, out.code, names),
+        "taplo" => parse_taplo_lint(&out.stderr, out.code, names),
+        "taplo_format" => parse_taplo_format_check(&out.stderr, out.code, names),
         "terraform" => parse_terraform(&out.stdout, &out.stderr, out.code, names, cwd),
+        "tinymist" => parse_tinymist(&out.stdout, &out.stderr, out.code, batch.staged),
         "tombi" => {
             let report = written(tool_id, batch, TOMBI_REPORT_REL, |err| {
                 format!(
@@ -344,6 +358,56 @@ fn biome(
     let mut found = report.map_err(|err| failure(tool_id, err))?;
     for each in &mut found {
         each.file = renamed(tool_id, &shown_strs, batch.names, &each.file)?.to_owned();
+    }
+    Ok(found)
+}
+
+// Buildifier reports lint warnings and unformatted files in one run; the capability keeps its
+// half, and a syntax error stays in both.
+fn buildifier(
+    tool_id: &str,
+    parser: &str,
+    out: &Output,
+    batch: &Batch<'_>,
+) -> Result<Vec<FileFinding>, Failure> {
+    let texts = inputs(tool_id, batch)?;
+    let reported = parse_buildifier(&out.stdout, &out.stderr, batch.names)
+        .map_err(|err| failure(tool_id, err))?;
+    let mut kept = Vec::with_capacity(reported.len());
+    for mut found in reported {
+        if found.finding.severity == ToolSeverity::Error {
+            if let Some((_, text)) = texts.iter().find(|(name, _)| *name == found.file) {
+                clamp_to_text(&mut found, &String::from_utf8_lossy(text));
+            }
+            kept.push(found);
+        } else if (parser == "buildifier_format") == found.finding.rule_id.is_empty() {
+            kept.push(found);
+        }
+    }
+    Ok(kept)
+}
+
+// Buildifier places an unexpected end of file past the last line; the finding lands at the end
+// of the text instead.
+fn clamp_to_text(found: &mut FileFinding, text: &str) {
+    let start = found.finding.start;
+    let encoding = found.finding.encoding;
+    if line_col_to_byte(text, start.line, start.column, encoding).is_some() {
+        return;
+    }
+    let lines = u64::try_from(text.split_inclusive('\n').count().max(1)).unwrap_or(u64::MAX);
+    let last = text.split_inclusive('\n').next_back().unwrap_or("");
+    let body = last.strip_suffix('\n').unwrap_or(last);
+    found.finding.start.line = lines;
+    found.finding.start.column = column_width(body, encoding) + 1;
+}
+
+// Fantomas names files by workspace rel against the scratch root it runs in.
+fn fantomas(tool_id: &str, out: &Output, batch: &Batch<'_>) -> Result<Vec<FileFinding>, Failure> {
+    let mut found = parse_fantomas(&out.stdout, out.code, batch.rels, batch.cwd)
+        .map_err(|err| failure(tool_id, err))?;
+    for each in &mut found {
+        each.file = renamed(tool_id, batch.rels, batch.names, &each.file)?.to_owned();
     }
     Ok(found)
 }
@@ -602,8 +666,12 @@ pub fn diagnose(
         ),
         None => None,
     };
-    let mut found = Vec::new();
-    for run in runs {
+    let staged_names: Vec<String> = pairs
+        .iter()
+        .map(|pair| pair.1.to_string_lossy().into_owned())
+        .collect();
+    let staged: Vec<&str> = staged_names.iter().map(String::as_str).collect();
+    let parse_run = |run: &Run| -> Result<Vec<FileFinding>, Failed> {
         let out = replayed(tool_id, run, root_text, execroot).map_err(quiet)?;
         let parser = usize::try_from(run.step)
             .ok()
@@ -623,15 +691,10 @@ pub fn diagnose(
             .map(|rel| {
                 pairs
                     .iter()
-                    .find(|pair| pair.0 == *rel)
+                    .zip(&staged)
+                    .find(|(pair, _)| pair.0 == *rel)
                     .zip(files.get(rel))
-                    .map(|(pair, text)| {
-                        (
-                            pair.1.to_string_lossy().into_owned(),
-                            rel.as_str(),
-                            text.as_bytes(),
-                        )
-                    })
+                    .map(|((_, name), text)| (*name, rel.as_str(), text.as_bytes()))
                     .ok_or_else(|| {
                         execution(format!(
                             "capture run {:?} checks {rel}, which is not a file of the stage",
@@ -640,7 +703,7 @@ pub fn diagnose(
                     })
             })
             .collect::<Result<Vec<_>, _>>()?;
-        let names: Vec<&str> = checked.iter().map(|file| file.0.as_str()).collect();
+        let names: Vec<&str> = checked.iter().map(|file| file.0).collect();
         let rels: Vec<&str> = checked.iter().map(|file| file.1).collect();
         let texts: Vec<&[u8]> = checked.iter().map(|file| file.2).collect();
         let batch = Batch {
@@ -648,14 +711,43 @@ pub fn diagnose(
             cwd: root,
             names: &names,
             rels: &rels,
+            staged: &staged,
             texts: &texts,
         };
-        found.extend(
-            parse_output(tool_id, parser, &out, &batch).map_err(|failure| Failed {
-                failure,
-                stderr: out.stderr.clone(),
-            })?,
-        );
+        parse_output(tool_id, parser, &out, &batch).map_err(|failure| Failed {
+            failure,
+            stderr: out.stderr.clone(),
+        })
+    };
+    let mut batches: Vec<(&Run, Vec<&Run>)> = Vec::new();
+    for run in runs {
+        if stage.per_file_on_failure && run.optional {
+            let (_, reruns) = batches
+                .iter_mut()
+                .rev()
+                .find(|(batch, _)| batch.step == run.step)
+                .ok_or_else(|| {
+                    execution(format!(
+                        "capture rerun {:?} follows no batch run of its step",
+                        run.args
+                    ))
+                })?;
+            reruns.push(run);
+        } else {
+            batches.push((run, Vec::new()));
+        }
+    }
+    let mut found = Vec::new();
+    for (run, reruns) in batches {
+        match parse_run(run) {
+            Ok(batch) => found.extend(batch),
+            Err(failed) if reruns.is_empty() => return Err(failed),
+            Err(_) => {
+                for rerun in reruns {
+                    found.extend(parse_run(rerun)?);
+                }
+            }
+        }
     }
     place(tool_id, &found, &pairs, files).map_err(quiet)
 }

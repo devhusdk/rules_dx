@@ -1,10 +1,7 @@
-use quality_adapter::parsers::buildifier::parse_buildifier;
 use quality_adapter::parsers::dart_analyze::{DartAnalyzeView, parse_dart_analyze};
-use quality_adapter::parsers::dart_format::parse_dart_format;
 use quality_adapter::parsers::fortitude::parse_fortitude;
 use quality_adapter::parsers::qmllint::{QmllintView, parse_qmllint};
 use quality_finding::common::FileFinding;
-use quality_parsers_markup::tinymist::parse_tinymist;
 
 use core::iter;
 
@@ -12,7 +9,7 @@ use super::check::{CheckCall, ToolDef};
 use super::split::{SplitCheck, required_config};
 use super::{
     Invocation, Path, PathBuf, RealBackend, RealTool, RunnerError, commands, each_file, execution,
-    fortran_free_form, parse_child, parsed,
+    fortran_free_form, parse_child, parse_child_in, parse_staged, parsed,
 };
 
 const DART_OPTIONS_REL: &str = "analysis_options.yaml";
@@ -100,12 +97,18 @@ const PARSED: &[&str] = &[
     "staticcheck",
     "swift_format",
     "swift_lint",
+    "tinymist",
     "zig_ast_check",
     "zig_fmt",
 ];
 
-pub(super) fn parser(tool_id: &str) -> Option<&'static str> {
-    PARSED.iter().copied().find(|id| *id == tool_id)
+pub(super) fn parser(tool_id: &str, capability: &str) -> Option<&'static str> {
+    match (tool_id, capability) {
+        ("buildifier", "format") => Some("buildifier_format"),
+        ("buildifier", _) => Some("buildifier"),
+        ("dart", "format") => Some("dart_format"),
+        _ => PARSED.iter().copied().find(|id| *id == tool_id),
+    }
 }
 
 pub(super) const TOOLS: &[ToolDef] = &[
@@ -251,22 +254,9 @@ pub(super) const TOOLS: &[ToolDef] = &[
     ToolDef {
         id: "tinymist",
         run: |backend, call| {
-            let (refs, names) = paths(call);
-            let strs: Vec<&str> = names.iter().map(String::as_str).collect();
-            let mut findings = Vec::new();
-            for absolute in &refs {
-                let invocation = commands::tinymist_lint(
-                    &call.tool.binary,
-                    call.staged.scratch.root(),
-                    absolute,
-                );
-                let out = run(backend, call, &invocation)?;
-                findings.extend(parsed(
-                    call.tool_id,
-                    parse_tinymist(&out.stdout, &out.stderr, out.code, &strs),
-                )?);
-            }
-            Ok(findings)
+            each_file(backend, call, |path| {
+                commands::tinymist_lint(&call.tool.binary, call.staged.scratch.root(), path)
+            })
         },
     },
     ToolDef {
@@ -690,30 +680,37 @@ fn buildifier(
     call: &CheckCall<'_>,
 ) -> Result<Vec<FileFinding>, RunnerError> {
     let tool = call.tool;
-    let reported = backend.check_files(
+    let parser = parser("buildifier", call.capability).unwrap_or("buildifier");
+    backend.check_files(
         call.tool_id,
         tool,
         &call.staged.scratch,
         &call.staged.pairs,
         |files| Ok(buildifier_check_invocation(tool, files)),
         |out, names| {
-            parsed(
+            let inputs = names
+                .iter()
+                .map(|name| {
+                    std::fs::read(name)
+                        .map_err(|err| execution(call.tool_id, format!("read {name}: {err}")))
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            let texts: Vec<&[u8]> = inputs.iter().map(Vec::as_slice).collect();
+            parse_child_in(
                 call.tool_id,
-                parse_buildifier(&out.stdout, &out.stderr, names),
+                parser,
+                out.clone(),
+                &quality_parse::Batch {
+                    config: None,
+                    cwd: call.staged.scratch.root(),
+                    names,
+                    rels: &[],
+                    staged: names,
+                    texts: &texts,
+                },
             )
         },
-    )?;
-    let mut kept = Vec::with_capacity(reported.len());
-    for mut found in reported {
-        let syntax = found.finding.severity == quality_finding::ToolSeverity::Error;
-        if syntax {
-            clamp_to_text(&mut found);
-            kept.push(found);
-        } else if (call.capability == "format") == found.finding.rule_id.is_empty() {
-            kept.push(found);
-        }
-    }
-    Ok(kept)
+    )
 }
 
 fn qmllint(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>, RunnerError> {
@@ -747,17 +744,13 @@ fn dart(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>,
     use std::path;
     let tool_id = call.tool_id;
     let (refs, names) = paths(call);
-    let strs: Vec<&str> = names.iter().map(String::as_str).collect();
     if call.capability == "format" {
         let out = run(
             backend,
             call,
             &commands::dart_format_check(&call.tool.binary, &refs),
         )?;
-        return parsed(
-            tool_id,
-            parse_dart_format(&out.stdout, &out.stderr, out.code, &strs),
-        );
+        return parse_staged(call, "dart_format", out, false);
     }
     let root = fs::canonicalize(call.staged.scratch.root())
         .map(|real| dx_path_core::without_verbatim(&real))
@@ -828,26 +821,3 @@ fn dart(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>,
     }
     Ok(owned)
 }
-
-fn clamp_to_text(found: &mut FileFinding) {
-    use std::fs;
-    let Ok(text) = fs::read_to_string(&found.file) else {
-        return;
-    };
-    let start = found.finding.start;
-    let encoding = found.finding.encoding;
-    if quality_adapter::line_col_to_byte(&text, start.line, start.column, encoding).is_some() {
-        return;
-    }
-    let lines = u64::try_from(text.split_inclusive('\n').count().max(1)).unwrap_or(u64::MAX);
-    let last = text.split_inclusive('\n').next_back().unwrap_or("");
-    let body = last.strip_suffix('\n').unwrap_or(last);
-    found.finding.start = quality_finding::TextPosition {
-        line: lines,
-        column: quality_adapter::column_width(body, encoding) + 1,
-    };
-}
-
-#[cfg(test)]
-#[path = "native_clamp_tests.rs"]
-mod clamp_tests;

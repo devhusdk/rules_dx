@@ -570,7 +570,6 @@ NOT_LANGUAGES = [
     "gazelle",
     "patches",
     "platforms",
-    "third_party",
     "tools",
 ]
 

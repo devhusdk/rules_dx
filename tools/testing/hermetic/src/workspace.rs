@@ -15,7 +15,10 @@ pub(crate) fn git(source: &Path, args: &[&str]) -> Result<String, String> {
     let _unused25 = command.arg("-C").arg(source).args(args);
     let outcome = capture(command)?;
     if outcome.exit != 0i32 {
-        return Err(format!("git {args:?} failed: {}", outcome.stderr));
+        return Err(format!(
+            "git {args:?} failed: {}",
+            outcome.stderr.trim_end()
+        ));
     }
     Ok(outcome.stdout.trim().to_owned())
 }
@@ -229,7 +232,11 @@ fn run_init(manifest: &Manifest, workspace: &Path) -> Result<(), String> {
     let init = dx_testing::run(&manifest.dx, &arg_refs, &[])
         .map_err(|err| format!("cannot run dx init: {err}"))?;
     if !init.status.success() {
-        return Err(format!("dx init failed: {}", init.combined()));
+        let output = init.combined();
+        return Err(match output.trim_end() {
+            "" => format!("dx init failed ({})", init.status),
+            detail => format!("dx init failed ({}): {detail}", init.status),
+        });
     }
     Ok(())
 }

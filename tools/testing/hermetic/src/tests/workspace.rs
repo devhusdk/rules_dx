@@ -106,29 +106,44 @@ fn materialize_reports_each_missing_input() {
     let blocked = dir.path().join("file");
     fs::write(&blocked, "").unwrap();
     let blocked_err = materialize(&real, &blocked.join("ws"), source, "cc").unwrap_err();
-    assert!(blocked_err.starts_with("cannot create "), "{blocked_err}");
     let mut missing = real.clone();
     missing.dx = dir.path().join("no-dx");
     let missing_err = materialize(&missing, &dir.path().join("a"), source, "cc").unwrap_err();
-    assert!(
-        missing_err.starts_with("cannot run dx init: "),
-        "{missing_err}"
-    );
     let mut failing = real.clone();
     failing.dx = dx_testing::sidecar_tool(&dir.path().join("failing-dx"), "", "", 1);
     let failing_err = materialize(&failing, &dir.path().join("b"), source, "cc").unwrap_err();
-    assert!(failing_err.starts_with("dx init failed: "), "{failing_err}");
     let mut silent = real.clone();
     silent.dx = dx_testing::sidecar_tool(&dir.path().join("silent-dx"), "", "", 0);
     let silent_err = materialize(&silent, &dir.path().join("c"), source, "cc").unwrap_err();
-    assert!(
-        silent_err.starts_with("dx init wrote no MODULE.bazel: "),
-        "{silent_err}"
-    );
     let mut no_fragment = real;
     no_fragment.module_fragment = Some(dir.path().join("no-fragment"));
     let fragment_err = materialize(&no_fragment, &dir.path().join("d"), source, "cc").unwrap_err();
-    assert!(fragment_err.starts_with("cannot read "), "{fragment_err}");
+    let not_found = fs::read(dir.path().join("no-fragment")).unwrap_err();
+    let not_a_dir = fs::create_dir_all(blocked.join("ws")).unwrap_err();
+    let no_program = dx_testing::run(&missing.dx, &[], &[]).unwrap_err();
+    let exit_1 = dx_testing::run(&failing.dx, &[], &[]).unwrap().status;
+    assert_eq!(
+        [
+            blocked_err,
+            missing_err,
+            failing_err,
+            silent_err,
+            fragment_err
+        ],
+        [
+            format!(
+                "cannot create {}: {not_a_dir}",
+                blocked.join("ws").display()
+            ),
+            format!("cannot run dx init: {no_program}"),
+            format!("dx init failed ({exit_1})"),
+            format!("dx init wrote no MODULE.bazel: {not_found}"),
+            format!(
+                "cannot read {}: {not_found}",
+                dir.path().join("no-fragment").display()
+            ),
+        ]
+    );
 }
 
 #[test]
@@ -179,10 +194,13 @@ fn read_head_reads_at_most_a_page() {
     fs::write(&file, vec![0u8; 5000]).unwrap();
     assert_eq!(read_head(&file).unwrap().len(), 4096);
     let missing = dir.path().join("missing.exe");
-    assert!(
-        read_head(&missing)
-            .unwrap_err()
-            .starts_with(&format!("cannot read {}: ", missing.display()))
+    assert_eq!(
+        read_head(&missing).unwrap_err(),
+        format!(
+            "cannot read {}: {}",
+            missing.display(),
+            fs::read(&missing).unwrap_err()
+        )
     );
 }
 
@@ -197,9 +215,9 @@ fn git_reports_clean_dirty_and_failing_trees() {
         "?? new"
     );
     let err = git(dir.path(), &["rev-parse", "--verify", "HEAD"]).unwrap_err();
-    assert!(
-        err.starts_with("git [\"rev-parse\", \"--verify\", \"HEAD\"] failed: "),
-        "{err}"
+    assert_eq!(
+        err,
+        "git [\"rev-parse\", \"--verify\", \"HEAD\"] failed: fatal: Needed a single revision"
     );
 }
 
@@ -313,32 +331,39 @@ fn file_helpers_create_parents_and_name_the_failing_path() {
         target.metadata().unwrap().permissions().mode() & 0o777,
         0o755
     );
-    let under_file_err = write(&target.join("x"), "").unwrap_err();
-    assert!(
-        under_file_err.starts_with("cannot create "),
-        "{under_file_err}"
+    let failures = [
+        write(&target.join("x"), "").unwrap_err(),
+        write(&dir.path().join("a"), "").unwrap_err(),
+        copy(&dir.path().join("none"), &dir.path().join("f")).unwrap_err(),
+        copy(&target, &target.join("x")).unwrap_err(),
+        write(Path::new("/"), "").unwrap_err(),
+        copy(&target, Path::new("/")).unwrap_err(),
+        executable(&dir.path().join("none")).unwrap_err(),
+    ];
+    let not_found = fs::read(dir.path().join("none")).unwrap_err();
+    let file_in_the_way = fs::create_dir_all(&target).unwrap_err();
+    let is_dir = fs::write(dir.path().join("a"), "").unwrap_err();
+    let (none, root) = (dir.path().join("none"), Path::new("/"));
+    assert_eq!(
+        failures,
+        [
+            format!("cannot create {}: {file_in_the_way}", target.display()),
+            format!("cannot write {}: {is_dir}", dir.path().join("a").display()),
+            format!(
+                "cannot copy {} to {}: {not_found}",
+                none.display(),
+                dir.path().join("f").display()
+            ),
+            format!("cannot create {}: {file_in_the_way}", target.display()),
+            format!("cannot write /: {}", fs::write(root, "").unwrap_err()),
+            format!(
+                "cannot copy {} to /: {}",
+                target.display(),
+                fs::copy(&target, root).unwrap_err()
+            ),
+            format!("cannot mark {} executable: {not_found}", none.display()),
+        ]
     );
-    let dir_err = write(&dir.path().join("a"), "").unwrap_err();
-    assert!(dir_err.starts_with("cannot write "), "{dir_err}");
-    let missing_src_err = copy(&dir.path().join("none"), &dir.path().join("f")).unwrap_err();
-    assert!(
-        missing_src_err.starts_with("cannot copy "),
-        "{missing_src_err}"
-    );
-    let copy_under_file_err = copy(&target, &target.join("x")).unwrap_err();
-    assert!(
-        copy_under_file_err.starts_with("cannot create "),
-        "{copy_under_file_err}"
-    );
-    let root_write_err = write(Path::new("/"), "").unwrap_err();
-    assert!(
-        root_write_err.starts_with("cannot write /: "),
-        "{root_write_err}"
-    );
-    let root_copy_err = copy(&target, Path::new("/")).unwrap_err();
-    assert!(root_copy_err.starts_with("cannot copy "), "{root_copy_err}");
-    let mark_err = executable(&dir.path().join("none")).unwrap_err();
-    assert!(mark_err.starts_with("cannot mark "), "{mark_err}");
 }
 
 #[cfg(unix)]
@@ -415,6 +440,14 @@ fn bazel_bin_links_an_exe_on_windows_and_writes_a_script_elsewhere() {
     for os in [Os::Linux, Os::Macos] {
         let bin = session.bazel_bin(os, &output_root).unwrap();
         let script = fs::read_to_string(bin.join("bazel")).unwrap();
-        assert!(script.starts_with("#!/bin/sh\nexec "), "{os:?}: {script}");
+        assert_eq!(
+            script,
+            format!(
+                "#!/bin/sh\nexec '{}' '--nosystem_rc' '--output_user_root={}' \"$@\"\n",
+                session.bazel.display(),
+                output_root.display()
+            ),
+            "{os:?}"
+        );
     }
 }

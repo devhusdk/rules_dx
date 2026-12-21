@@ -34,33 +34,35 @@ struct SignedPush {
 #[test]
 fn oci_sign_plan_lines_name_the_two_cosign_commands() {
     let reference = "ghcr.io/o/app@sha256:ab";
-    let key = oci_sign_plan_lines(
-        "auto",
-        Some(&SignIdentity::Key),
-        reference,
-        Some("s.spdx.json"),
-        "",
-    )
-    .join("\n");
-    assert!(key.contains("COSIGN_KEY"), "{key}");
-    let sign = key
-        .lines()
-        .find(|line| line.contains("cosign sign "))
-        .expect("sign line");
-    assert!(sign.ends_with(reference), "{sign}");
-    let attest = key
-        .lines()
-        .find(|line| line.contains("cosign attest "))
-        .expect("attest line");
-    assert!(attest.contains("--predicate s.spdx.json"), "{attest}");
-    assert!(attest.ends_with(reference), "{attest}");
-    let none = oci_sign_plan_lines("auto", None, reference, None, "ghcr.io/o/sigs").join("\n");
-    assert!(none.contains("cosign sign"), "{none}");
-    assert!(!none.contains("cosign attest"), "{none}");
-    assert!(none.contains("ghcr.io/o/sigs"), "{none}");
-    let off = oci_sign_plan_lines("off", None, reference, None, "").join("\n");
-    assert!(off.contains("sign: off"), "{off}");
-    assert!(!off.contains("cosign"), "{off}");
+    let plans = [
+        oci_sign_plan_lines(
+            "auto",
+            Some(&SignIdentity::Key),
+            reference,
+            Some("s.spdx.json"),
+            "",
+        ),
+        oci_sign_plan_lines("auto", None, reference, None, "ghcr.io/o/sigs"),
+        oci_sign_plan_lines("off", None, reference, None, ""),
+    ];
+    assert_eq!(
+        plans,
+        [
+            vec![
+                "  sign: key from COSIGN_KEY".to_owned(),
+                format!("  cosign sign --key env://COSIGN_KEY --yes {reference}"),
+                format!(
+                    "  cosign attest --key env://COSIGN_KEY --yes --type spdxjson --predicate s.spdx.json {reference}"
+                ),
+            ],
+            vec![
+                "  sign: none (auto); a live run with an identity runs:".to_owned(),
+                format!("  cosign sign --yes {reference}"),
+                "  signatures: ghcr.io/o/sigs (COSIGN_REPOSITORY)".to_owned(),
+            ],
+            vec!["  sign: off".to_owned()],
+        ]
+    );
 }
 
 fn oci_signed_push(scratch: &Path, sign_exit: u8) -> SignedPush {
@@ -170,16 +172,13 @@ fn oci_live_push_signs_and_attests_the_pushed_digest() {
     let push = oci_signed_push(scratch.path(), 0u8);
     assert_eq!(push.code, 0i32);
     let reference = format!("registry.invalid/demo/app@{}", push.digest);
-    let lines: Vec<&str> = push.log.lines().collect();
-    assert_eq!(lines.len(), 2, "{lines:?}");
-    assert!(lines[0].starts_with("sign "), "{lines:?}");
-    assert!(lines[0].ends_with(&reference), "{lines:?}");
-    assert!(lines[1].starts_with("attest "), "{lines:?}");
-    assert!(
-        lines[1].contains(&format!("--predicate {}", push.sbom.display())),
-        "{lines:?}"
+    assert_eq!(
+        push.log,
+        format!(
+            "sign --key env://COSIGN_KEY --yes {reference}\nattest --key env://COSIGN_KEY --yes --type spdxjson --predicate {} {reference}\n",
+            push.sbom.display()
+        )
     );
-    assert!(lines[1].ends_with(&reference), "{lines:?}");
     assert_login_cleaned_up(&push);
 }
 
@@ -189,10 +188,10 @@ fn oci_live_push_removes_the_login_when_signing_fails() {
     let push = oci_signed_push(scratch.path(), 1u8);
     assert_eq!(push.code, 1i32);
     let reference = format!("registry.invalid/demo/app@{}", push.digest);
-    let lines: Vec<&str> = push.log.lines().collect();
-    assert_eq!(lines.len(), 1, "{lines:?}");
-    assert!(lines[0].starts_with("sign "), "{lines:?}");
-    assert!(lines[0].ends_with(&reference), "{lines:?}");
+    assert_eq!(
+        push.log,
+        format!("sign --key env://COSIGN_KEY --yes {reference}\n")
+    );
     assert_login_cleaned_up(&push);
 }
 
@@ -225,7 +224,7 @@ fn verify_pushed_signatures(
     let digest = fake
         .requests()
         .into_iter()
-        .find(|request| request.method == "PUT" && request.path.contains("/manifests/1.2.3"))
+        .find(|request| request.method == "PUT" && request.path == "/v2/demo/app/manifests/1.2.3")
         .expect("tag push")
         .body_digest;
     let reference = format!("{host}/demo/app@{digest}");

@@ -1,4 +1,8 @@
 use super::test_support::*;
+use dx_exec_core::common::{
+    CODE_CHANGED_LINE_BELOW_MINIMUM, CODE_CHANGED_LINE_INCOMPLETE, CODE_CHANGED_LINE_UNAVAILABLE,
+    CODE_COVERAGE_BELOW_MINIMUM,
+};
 use dx_exec_test_reports::changed_lines;
 use dx_plan::resolve::base;
 use dx_plan::resolve::{QueryResult, QueryRunner};
@@ -71,14 +75,6 @@ fn gate_harness(name: &str, manifest: &str, lcov: &str) -> Harness {
     }
 }
 
-fn script_changes(harness: &Harness, diff: &str, untracked: &str) {
-    harness.query.script_git(0, "origin/main\n");
-    harness.query.script_git(0, "def456\n");
-    harness.query.script_git(0, "abc123\n");
-    harness.query.script_git(0, diff);
-    harness.query.script_git(0, untracked);
-}
-
 fn diff_adding(path: &str, start: u32, count: u32) -> String {
     let body = "+x\n".repeat(usize::try_from(count).expect("count fits usize"));
     format!(
@@ -86,35 +82,376 @@ fn diff_adding(path: &str, start: u32, count: u32) -> String {
     )
 }
 
-fn gate_event(out: &str) -> serde_json::Value {
-    let events = json_events(out);
-    let gates: Vec<&serde_json::Value> = events
-        .iter()
-        .filter(|event| event["event"] == "changed_line_coverage")
-        .collect();
-    assert_eq!(gates.len(), 1, "{out}");
-    gates[0].clone()
+const OWNS_AB: &str = "v2 cell linux_x86_64\nprod source src/a.py\nprod source src/b.py\n";
+const OWNS_AN: &str = "v2 cell linux_x86_64\nprod source src/a.py\nprod source src/n.py\n";
+const HALF_N_LCOV: &str =
+    "SF:src/a.py\nDA:1,1\nend_of_record\nSF:src/n.py\nDA:1,1\nDA:2,0\nend_of_record\n";
+
+struct GateCase {
+    name: &'static str,
+    manifest: &'static str,
+    lcov: &'static str,
+    sources: &'static [(&'static str, &'static [u8])],
+    shallow: bool,
+    git: Vec<(i32, String)>,
+    minimum: u32,
+    code: i32,
+    gate: serde_json::Value,
+    error: Option<(&'static str, &'static str)>,
+    lines: &'static [&'static str],
 }
 
-fn has_error(out: &str, code: &str) -> bool {
-    json_events(out)
+fn changes(diff: &str, untracked: &str) -> Vec<(i32, String)> {
+    [
+        (0i32, "origin/main\n"),
+        (0i32, "def456\n"),
+        (0i32, "abc123\n"),
+        (0i32, diff),
+        (0i32, untracked),
+    ]
+    .into_iter()
+    .map(|(code, stdout)| (code, stdout.to_owned()))
+    .collect()
+}
+
+fn gate(
+    result: &str,
+    (base, merge_base): (&str, &str),
+    minimum: u32,
+    (covered, eligible): (u32, u32),
+) -> serde_json::Value {
+    serde_json::json!({
+        "event": "changed_line_coverage",
+        "base": base,
+        "merge_base": merge_base,
+        "minimum": minimum,
+        "covered_lines": covered,
+        "eligible_lines": eligible,
+        "uncovered": [],
+        "uninstrumented": [],
+        "result": result,
+        "dx_version": dx_adopt::DX_VERSION,
+    })
+}
+
+fn with(mut event: serde_json::Value, key: &str, value: serde_json::Value) -> serde_json::Value {
+    event[key] = value;
+    event
+}
+
+const AGAINST: (&str, &str) = ("origin/main", "abc123");
+
+fn gate_cases() -> Vec<GateCase> {
+    let unresolved = ("", "");
+    vec![
+        GateCase {
+            name: "changed-pass",
+            manifest: OWNS_A,
+            lcov: HALF_LCOV,
+            sources: &[],
+            shallow: false,
+            git: changes(&diff_adding("src/a.py", 1, 1), ""),
+            minimum: 80,
+            code: 0,
+            gate: gate("pass", AGAINST, 80, (1, 1)),
+            error: None,
+            lines: &[
+                "changed-line coverage 100.00% (1/1 lines) meets minimum 80% against merge-base abc123",
+            ],
+        },
+        GateCase {
+            name: "changed-fail",
+            manifest: OWNS_A,
+            lcov: HALF_LCOV,
+            sources: &[],
+            shallow: false,
+            git: changes(&diff_adding("src/a.py", 1, 2), ""),
+            minimum: 80,
+            code: 1,
+            gate: with(
+                gate("fail", AGAINST, 80, (1, 2)),
+                "uncovered",
+                serde_json::json!([{"path": "src/a.py", "line": 2}]),
+            ),
+            error: Some((
+                CODE_CHANGED_LINE_BELOW_MINIMUM,
+                "changed-line coverage 50.00% (1/2 lines) below minimum 80% against merge-base abc123",
+            )),
+            lines: &["changed_line_uncovered: src/a.py:2"],
+        },
+        GateCase {
+            name: "changed-config",
+            manifest: OWNS_A,
+            lcov: HALF_LCOV,
+            sources: &[],
+            shallow: false,
+            git: changes(&diff_adding("src/a.py", 2, 1), ""),
+            minimum: 100,
+            code: 1,
+            gate: with(
+                gate("fail", AGAINST, 100, (0, 1)),
+                "uncovered",
+                serde_json::json!([{"path": "src/a.py", "line": 2}]),
+            ),
+            error: Some((
+                CODE_CHANGED_LINE_BELOW_MINIMUM,
+                "changed-line coverage 0.00% (0/1 lines) below minimum 100% against merge-base abc123",
+            )),
+            lines: &["changed_line_uncovered: src/a.py:2"],
+        },
+        GateCase {
+            name: "changed-readme",
+            manifest: OWNS_A,
+            lcov: HALF_LCOV,
+            sources: &[],
+            shallow: false,
+            git: changes(&diff_adding("README.md", 1, 3), ""),
+            minimum: 100,
+            code: 0,
+            gate: gate("not-applicable", AGAINST, 100, (0, 0)),
+            error: None,
+            lines: &[
+                "changed-line coverage not applicable: no changed executable lines against merge-base abc123",
+            ],
+        },
+        GateCase {
+            name: "changed-none",
+            manifest: OWNS_A,
+            lcov: HALF_LCOV,
+            sources: &[],
+            shallow: false,
+            git: changes("", ""),
+            minimum: 100,
+            code: 0,
+            gate: gate("not-applicable", AGAINST, 100, (0, 0)),
+            error: None,
+            lines: &[
+                "changed-line coverage not applicable: no changed executable lines against merge-base abc123",
+            ],
+        },
+        GateCase {
+            name: "changed-missing",
+            manifest: OWNS_AB,
+            lcov: HALF_LCOV,
+            sources: &[("src/b.py", b"b = 1\n")],
+            shallow: false,
+            git: changes(&diff_adding("src/b.py", 1, 1), ""),
+            minimum: 0,
+            code: 1,
+            gate: with(
+                gate("incomplete", AGAINST, 0, (0, 0)),
+                "uninstrumented",
+                serde_json::json!(["src/b.py"]),
+            ),
+            error: Some((
+                CODE_CHANGED_LINE_INCOMPLETE,
+                "changed sources absent from the coverage report against merge-base abc123: src/b.py",
+            )),
+            lines: &[],
+        },
+        GateCase {
+            name: "changed-missing-untracked",
+            manifest: OWNS_AB,
+            lcov: HALF_LCOV,
+            sources: &[("src/b.py", b"b = 1\n")],
+            shallow: false,
+            git: changes("", "src/b.py\0.dx/state\0"),
+            minimum: 0,
+            code: 1,
+            gate: with(
+                gate("incomplete", AGAINST, 0, (0, 0)),
+                "uninstrumented",
+                serde_json::json!(["src/b.py"]),
+            ),
+            error: Some((
+                CODE_CHANGED_LINE_INCOMPLETE,
+                "changed sources absent from the coverage report against merge-base abc123: src/b.py",
+            )),
+            lines: &[],
+        },
+        GateCase {
+            name: "changed-untracked",
+            manifest: OWNS_AN,
+            lcov: HALF_N_LCOV,
+            sources: &[("src/n.py", b"a = 1\nb = 2\n")],
+            shallow: false,
+            git: changes("", "src/n.py\0"),
+            minimum: 60,
+            code: 1,
+            gate: with(
+                gate("fail", AGAINST, 60, (1, 2)),
+                "uncovered",
+                serde_json::json!([{"path": "src/n.py", "line": 2}]),
+            ),
+            error: Some((
+                CODE_CHANGED_LINE_BELOW_MINIMUM,
+                "changed-line coverage 50.00% (1/2 lines) below minimum 60% against merge-base abc123",
+            )),
+            lines: &["changed_line_uncovered: src/n.py:2"],
+        },
+        GateCase {
+            name: "changed-latin1",
+            manifest: OWNS_AN,
+            lcov: HALF_N_LCOV,
+            sources: &[("src/n.py", b"a = 1\nb = '\xe9'\n")],
+            shallow: false,
+            git: changes("", "src/n.py\0"),
+            minimum: 60,
+            code: 1,
+            gate: with(
+                gate("fail", AGAINST, 60, (1, 2)),
+                "uncovered",
+                serde_json::json!([{"path": "src/n.py", "line": 2}]),
+            ),
+            error: Some((
+                CODE_CHANGED_LINE_BELOW_MINIMUM,
+                "changed-line coverage 50.00% (1/2 lines) below minimum 60% against merge-base abc123",
+            )),
+            lines: &["changed_line_uncovered: src/n.py:2"],
+        },
+        GateCase {
+            name: "changed-no-branch",
+            manifest: OWNS_A,
+            lcov: HALF_LCOV,
+            sources: &[],
+            shallow: false,
+            git: Vec::new(),
+            minimum: 80,
+            code: 1,
+            gate: gate("unavailable", unresolved, 80, (0, 0)),
+            error: Some((
+                CODE_CHANGED_LINE_UNAVAILABLE,
+                "cannot find the default branch: tried origin/HEAD, origin/main, main, origin/master, master",
+            )),
+            lines: &[],
+        },
+        GateCase {
+            name: "changed-shallow",
+            manifest: OWNS_A,
+            lcov: HALF_LCOV,
+            sources: &[],
+            shallow: true,
+            git: vec![
+                (0, "origin/main\n".to_owned()),
+                (0, "def456\n".to_owned()),
+                (128, String::new()),
+            ],
+            minimum: 80,
+            code: 1,
+            gate: gate("unavailable", unresolved, 80, (0, 0)),
+            error: Some((
+                CODE_CHANGED_LINE_UNAVAILABLE,
+                "git history is shallow: fetch full history with `git fetch --unshallow` or pass explicit scopes",
+            )),
+            lines: &[],
+        },
+        GateCase {
+            name: "changed-diff-fails",
+            manifest: OWNS_A,
+            lcov: HALF_LCOV,
+            sources: &[],
+            shallow: false,
+            git: vec![
+                (0, "origin/main\n".to_owned()),
+                (0, "def456\n".to_owned()),
+                (0, "abc123\n".to_owned()),
+                (1, String::new()),
+            ],
+            minimum: 80,
+            code: 1,
+            gate: gate("unavailable", AGAINST, 80, (0, 0)),
+            error: Some((
+                CODE_CHANGED_LINE_UNAVAILABLE,
+                "git diff failed: no Git diagnostic (exit 1)",
+            )),
+            lines: &[],
+        },
+    ]
+}
+
+fn script(harness: &Harness, git: &[(i32, String)]) {
+    for (code, stdout) in git {
+        harness.query.script_git(*code, stdout);
+    }
+}
+
+fn seeded(case: &GateCase, mode: &str, gated: bool) -> Harness {
+    let harness = gate_harness(&format!("{}-{mode}", case.name), case.manifest, case.lcov);
+    for &(path, bytes) in case.sources {
+        drop(dx_testing::write_at(&harness.workspace, path, bytes));
+    }
+    if case.shallow {
+        harness.write_source(".git/shallow", "abc\n");
+    }
+    if gated {
+        script(&harness, &case.git);
+        coverage_minimums(&harness, &format!("min_changed_lines = {}", case.minimum));
+    }
+    harness
+}
+
+fn gate_event(out: &str) -> serde_json::Value {
+    let events = json_events(out);
+    let gates = events_of_kind(&events, "changed_line_coverage");
+    assert_eq!(gates.len(), 1, "{out}");
+    let mut gate = gates[0].clone();
+    drop(gate.as_object_mut().expect("object").remove("schema"));
+    gate
+}
+
+fn errors(out: &str) -> Vec<(String, String)> {
+    events_of_kind(&json_events(out), "error")
         .iter()
-        .any(|event| event["event"] == "error" && event["code"] == code)
+        .map(|event| {
+            (
+                event["code"].as_str().expect("code").to_owned(),
+                event["message"].as_str().expect("message").to_owned(),
+            )
+        })
+        .collect()
+}
+
+fn owned(error: Option<(&str, &str)>) -> Vec<(String, String)> {
+    error
+        .iter()
+        .map(|&(code, message)| (code.to_owned(), message.to_owned()))
+        .collect()
 }
 
 #[test]
-fn covered_changed_lines_pass() {
-    let harness = gate_harness("changed-pass", OWNS_A, HALF_LCOV);
-    script_changes(&harness, &diff_adding("src/a.py", 1, 1), "");
-    coverage_minimums(&harness, "min_changed_lines = 80");
+fn the_changed_line_gate_reports_each_outcome_in_text_and_json() {
+    for case in gate_cases() {
+        let (base_code, _, base_err) =
+            seeded(&case, "base", false).run(&["coverage", "--output=text"]);
+        assert_eq!(base_code, 0i32, "{}: {base_err}", case.name);
+        let (code, _, err) = seeded(&case, "text", true).run(&["coverage", "--output=text"]);
+        assert_eq!(code, case.code, "{}: {err}", case.name);
+        let gate_text = err.strip_prefix(&base_err).unwrap_or_else(|| {
+            panic!(
+                "{}: the gate does not follow the coverage report:\n{base_err}---\n{err}",
+                case.name
+            )
+        });
+        let expected: String = case
+            .error
+            .iter()
+            .map(|(error_code, message)| format!("dx: {message} ({error_code})\n"))
+            .chain(case.lines.iter().map(|line| format!("dx: {line}\n")))
+            .collect();
+        assert_eq!(gate_text, expected, "{}", case.name);
+        let (json_code, out, _) = seeded(&case, "json", true).run(&["coverage", "--output=json"]);
+        assert_eq!(json_code, case.code, "{}: {out}", case.name);
+        assert_eq!(gate_event(&out), case.gate, "{}", case.name);
+        assert_eq!(errors(&out), owned(case.error), "{}", case.name);
+    }
+}
+
+#[test]
+fn the_changed_lines_come_from_a_relative_diff_against_the_merge_base() {
+    let case = gate_cases().swap_remove(0);
+    let harness = seeded(&case, "diff", true);
     let (code, _, err) = harness.run(&["coverage", "--output=text"]);
     assert_eq!(code, 0i32, "{err}");
-    assert!(
-        err.contains(
-            "dx: changed-line coverage 100.00% (1/1 lines) meets minimum 80% against merge-base abc123"
-        ),
-        "{err}"
-    );
     let calls = harness.query.git_calls.borrow();
     let diff = calls
         .iter()
@@ -125,195 +462,11 @@ fn covered_changed_lines_pass() {
 }
 
 #[test]
-fn covered_changed_lines_pass_in_json() {
-    let harness = gate_harness("changed-pass-json", OWNS_A, HALF_LCOV);
-    script_changes(&harness, &diff_adding("src/a.py", 1, 1), "");
-    coverage_minimums(&harness, "min_changed_lines = 80");
-    let (code, out, _) = harness.run(&["coverage", "--output=json"]);
-    assert_eq!(code, 0i32, "{out}");
-    let event = gate_event(&out);
-    assert_eq!(event["result"], "pass", "{event}");
-    assert_eq!(event["base"], "origin/main", "{event}");
-    assert_eq!(event["merge_base"], "abc123", "{event}");
-    assert_eq!(event["minimum"], 80i32, "{event}");
-    assert_eq!(event["covered_lines"], 1i32, "{event}");
-    assert_eq!(event["eligible_lines"], 1i32, "{event}");
-    assert_eq!(event["dx_version"], dx_adopt::DX_VERSION, "{event}");
-}
-
-#[test]
-fn uncovered_changed_lines_fail_with_locations() {
-    let harness = gate_harness("changed-fail", OWNS_A, HALF_LCOV);
-    script_changes(&harness, &diff_adding("src/a.py", 1, 2), "");
-    coverage_minimums(&harness, "min_changed_lines = 80");
-    let (code, _, err) = harness.run(&["coverage", "--output=text"]);
-    assert_eq!(code, 1i32, "{err}");
-    assert!(
-        err.contains("dx: changed-line coverage 50.00% (1/2 lines) below minimum 80% against merge-base abc123 (changed_line_coverage_below_minimum)"),
-        "{err}"
-    );
-    assert!(
-        err.contains("dx: changed_line_uncovered: src/a.py:2"),
-        "{err}"
-    );
-}
-
-#[test]
-fn uncovered_changed_lines_fail_in_json() {
-    let harness = gate_harness("changed-fail-json", OWNS_A, HALF_LCOV);
-    script_changes(&harness, &diff_adding("src/a.py", 1, 2), "");
-    coverage_minimums(&harness, "min_changed_lines = 80");
-    let (code, out, _) = harness.run(&["coverage", "--output=json"]);
-    assert_eq!(code, 1i32, "{out}");
-    let event = gate_event(&out);
-    assert_eq!(event["result"], "fail", "{event}");
-    assert_eq!(
-        event["uncovered"],
-        serde_json::json!([{"path": "src/a.py", "line": 2i32}])
-    );
-    assert!(
-        has_error(&out, "changed_line_coverage_below_minimum"),
-        "{out}"
-    );
-}
-
-#[test]
-fn no_changed_executable_lines_is_not_applicable() {
-    let harness = gate_harness("changed-none", OWNS_A, HALF_LCOV);
-    script_changes(&harness, &diff_adding("README.md", 1, 3), "");
-    coverage_minimums(&harness, "min_changed_lines = 100");
-    let (code, _, err) = harness.run(&["coverage", "--output=text"]);
-    assert_eq!(code, 0i32, "{err}");
-    assert!(
-        err.contains("dx: changed-line coverage not applicable: no changed executable lines against merge-base abc123"),
-        "{err}"
-    );
-}
-
-#[test]
-fn no_changed_executable_lines_is_not_applicable_in_json() {
-    let harness = gate_harness("changed-none-json", OWNS_A, HALF_LCOV);
-    script_changes(&harness, "", "");
-    coverage_minimums(&harness, "min_changed_lines = 100");
-    let (code, out, _) = harness.run(&["coverage", "--output=json"]);
-    assert_eq!(code, 0i32, "{out}");
-    assert_eq!(gate_event(&out)["result"], "not-applicable");
-    assert!(
-        !event_codes(&json_events(&out))
-            .iter()
-            .any(|found| found.starts_with("changed_line_coverage")),
-        "{out}"
-    );
-}
-
-#[test]
-fn changed_file_missing_from_report_is_incomplete() {
-    let harness = gate_harness(
-        "changed-missing",
-        "v2 cell linux_x86_64\nprod source src/a.py\nprod source src/b.py\n",
-        HALF_LCOV,
-    );
-    harness.write_source("src/b.py", "b = 1\n");
-    script_changes(&harness, &diff_adding("src/b.py", 1, 1), "");
-    coverage_minimums(&harness, "min_changed_lines = 0");
-    let (code, _, err) = harness.run(&["coverage", "--output=text"]);
-    assert_eq!(code, 1i32, "{err}");
-    assert!(
-        err.contains("dx: changed sources absent from the coverage report against merge-base abc123: src/b.py (changed_line_coverage_incomplete)"),
-        "{err}"
-    );
-}
-
-#[test]
-fn changed_file_missing_from_report_is_incomplete_in_json() {
-    let harness = gate_harness(
-        "changed-missing-json",
-        "v2 cell linux_x86_64\nprod source src/a.py\nprod source src/b.py\n",
-        HALF_LCOV,
-    );
-    harness.write_source("src/b.py", "b = 1\n");
-    script_changes(&harness, "", "src/b.py\0.dx/state\0");
-    coverage_minimums(&harness, "min_changed_lines = 0");
-    let (code, out, _) = harness.run(&["coverage", "--output=json"]);
-    assert_eq!(code, 1i32, "{out}");
-    let event = gate_event(&out);
-    assert_eq!(event["result"], "incomplete", "{event}");
-    assert_eq!(event["uninstrumented"], serde_json::json!(["src/b.py"]));
-    assert!(has_error(&out, "changed_line_coverage_incomplete"), "{out}");
-}
-
-#[test]
-fn untracked_source_counts_every_line() {
-    let harness = gate_harness(
-        "changed-untracked",
-        "v2 cell linux_x86_64\nprod source src/a.py\nprod source src/n.py\n",
-        "SF:src/a.py\nDA:1,1\nend_of_record\nSF:src/n.py\nDA:1,1\nDA:2,0\nend_of_record\n",
-    );
-    harness.write_source("src/n.py", "a = 1\nb = 2\n");
-    script_changes(&harness, "", "src/n.py\0");
-    coverage_minimums(&harness, "min_changed_lines = 60");
-    let (code, _, err) = harness.run(&["coverage", "--output=text"]);
-    assert_eq!(code, 1i32, "{err}");
-    assert!(err.contains("(1/2 lines) below minimum 60%"), "{err}");
-    assert!(err.contains("changed_line_uncovered: src/n.py:2"), "{err}");
-}
-
-#[test]
-fn missing_default_branch_is_unavailable() {
-    let harness = gate_harness("changed-no-branch", OWNS_A, HALF_LCOV);
-    coverage_minimums(&harness, "min_changed_lines = 80");
-    let (code, out, _) = harness.run(&["coverage", "--output=json"]);
-    assert_eq!(code, 1i32, "{out}");
-    assert_eq!(gate_event(&out)["result"], "unavailable");
-    assert!(
-        has_error(&out, "changed_line_coverage_unavailable"),
-        "{out}"
-    );
-    assert!(out.contains("cannot find the default branch"), "{out}");
-}
-
-#[test]
-fn shallow_clone_merge_base_failure_is_unavailable() {
-    let harness = gate_harness("changed-shallow", OWNS_A, HALF_LCOV);
-    harness.write_source(".git/shallow", "abc\n");
-    harness.query.script_git(0, "origin/main\n");
-    harness.query.script_git(0, "def456\n");
-    harness.query.script_git(128, "");
-    coverage_minimums(&harness, "min_changed_lines = 80");
-    let (code, _, err) = harness.run(&["coverage", "--output=text"]);
-    assert_eq!(code, 1i32, "{err}");
-    assert!(err.contains("dx: git history is shallow"), "{err}");
-}
-
-#[test]
-fn diff_failure_is_unavailable() {
-    let harness = gate_harness("changed-diff-fails", OWNS_A, HALF_LCOV);
-    harness.query.script_git(0, "origin/main\n");
-    harness.query.script_git(0, "def456\n");
-    harness.query.script_git(0, "abc123\n");
-    harness.query.script_git(1, "");
-    coverage_minimums(&harness, "min_changed_lines = 80");
-    let (code, _, err) = harness.run(&["coverage", "--output=text"]);
-    assert_eq!(code, 1i32, "{err}");
-    assert!(err.contains("dx: git diff failed"), "{err}");
-}
-
-#[test]
-fn changed_line_minimum_comes_from_dx_toml() {
-    let harness = gate_harness("changed-config", OWNS_A, HALF_LCOV);
-    harness.write_source("dx.toml", "[coverage]\nmin_changed_lines = 100\n");
-    script_changes(&harness, &diff_adding("src/a.py", 2, 1), "");
-    let (code, out, _) = harness.run(&["coverage", "--output=json"]);
-    assert_eq!(code, 1i32, "{out}");
-    assert_eq!(gate_event(&out)["result"], "fail");
-}
-
-#[test]
 fn check_coverage_phase_applies_the_dx_toml_minimum() {
     let harness_101 = gate_harness("cov-threshold-config-check", OWNS_A, HALF_LCOV);
     harness_101.write_source("dx.toml", "[coverage]\nmin = 80\n");
     let check = dx_plan::args::apply_here(
-        &invocation(&["check", "--coverage", "--output=text", "//..."]),
+        &invocation(&["check", "--coverage", "--output=json", "//..."]),
         &harness_101.workspace,
         &harness_101.cwd,
     )
@@ -329,9 +482,16 @@ fn check_coverage_phase_applies_the_dx_toml_minimum() {
         &phase,
         harness_101.env(&runner, &mut out, &mut err),
     );
-    let err_2 = String::from_utf8(err).expect("stderr");
-    assert_eq!(code, 1i32, "{err_2}");
-    assert!(err_2.contains("coverage_below_minimum"), "{err_2}");
+    let out_2 = String::from_utf8(out).expect("stdout");
+    assert_eq!(code, 1i32, "{out_2}");
+    assert_eq!(
+        errors(&out_2)
+            .iter()
+            .map(|(error_code, _)| error_code.as_str())
+            .collect::<Vec<_>>(),
+        vec![CODE_COVERAGE_BELOW_MINIMUM],
+        "{out_2}"
+    );
 }
 
 #[test]
@@ -345,10 +505,15 @@ fn without_the_flag_dx_runs_no_git() {
         events_of_kind(&events, "changed_line_coverage").is_empty(),
         "{out}"
     );
+    let gate_codes = [
+        CODE_CHANGED_LINE_BELOW_MINIMUM,
+        CODE_CHANGED_LINE_INCOMPLETE,
+        CODE_CHANGED_LINE_UNAVAILABLE,
+    ];
     assert!(
         !event_codes(&events)
             .iter()
-            .any(|found| found.starts_with("changed_line_coverage")),
+            .any(|found| gate_codes.contains(found)),
         "{out}"
     );
 }
@@ -410,28 +575,7 @@ fn bare_test_runs_everything_without_git() {
     let words = cli::strings(&["test", "--output=text"]);
     let inv = dx_plan::args::parse(&words).expect("parse");
     let (_, _, err) = harness.execute_with(&inv, &harness.runner());
-    assert!(harness.query.git_calls.borrow().is_empty());
-    assert!(!err.contains("dx: scope:"), "{err}");
-}
-
-#[test]
-fn untracked_non_utf8_source_counts_every_line() {
-    let harness = gate_harness(
-        "changed-latin1",
-        "v2 cell linux_x86_64\nprod source src/a.py\nprod source src/n.py\n",
-        "SF:src/a.py\nDA:1,1\nend_of_record\nSF:src/n.py\nDA:1,1\nDA:2,0\nend_of_record\n",
-    );
-    drop(dx_testing::write_at(
-        &harness.workspace,
-        "src/n.py",
-        b"a = 1\nb = '\xe9'\n",
-    ));
-    script_changes(&harness, "", "src/n.py\0");
-    coverage_minimums(&harness, "min_changed_lines = 60");
-    let (code, _, err) = harness.run(&["coverage", "--output=text"]);
-    assert_eq!(code, 1i32, "{err}");
-    assert!(err.contains("(1/2 lines) below minimum 60%"), "{err}");
-    assert!(err.contains("changed_line_uncovered: src/n.py:2"), "{err}");
+    assert!(harness.query.git_calls.borrow().is_empty(), "{err}");
 }
 
 #[cfg(unix)]
@@ -446,17 +590,24 @@ fn unreadable_untracked_source_is_unavailable() {
     harness.write_source("src/n.py", "a = 1\n");
     let full = harness.workspace.join("src/n.py");
     fs::set_permissions(&full, Permissions::from_mode(0o000)).expect("chmod");
-    if fs::read(&full).is_ok() {
+    let Err(unreadable) = fs::read(&full) else {
         return;
-    }
-    script_changes(&harness, "", "src/n.py\0");
+    };
+    script(&harness, &changes("", "src/n.py\0"));
     coverage_minimums(&harness, "min_changed_lines = 60");
     let (code, out, _) = harness.run(&["coverage", "--output=json"]);
     assert_eq!(code, 1i32, "{out}");
-    assert_eq!(gate_event(&out)["result"], "unavailable", "{out}");
-    assert!(
-        has_error(&out, "changed_line_coverage_unavailable"),
+    assert_eq!(
+        gate_event(&out),
+        gate("unavailable", AGAINST, 60, (0, 0)),
         "{out}"
     );
-    assert!(out.contains("src/n.py: "), "{out}");
+    assert_eq!(
+        errors(&out),
+        vec![(
+            CODE_CHANGED_LINE_UNAVAILABLE.to_owned(),
+            format!("src/n.py: {unreadable}")
+        )],
+        "{out}"
+    );
 }

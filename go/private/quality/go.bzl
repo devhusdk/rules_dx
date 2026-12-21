@@ -5,6 +5,8 @@ load("//core/quality:family_hooks.bzl", "without")
 load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_context", "real_make_aspect", "real_member")
 load("//go/private:go_analysis.bzl", "GO_TOOLCHAIN_TYPE", "GoAnalysisInfo", "go_analysis_aspect", "go_lang_version")
 
+visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quality//..."])
+
 TOOLS = {
     "errcheck": {
         "config": real_config_flag("//config:config_errcheck"),

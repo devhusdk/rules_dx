@@ -3,6 +3,8 @@
 load("//android/private/platforms:defs.bzl", "api_floor")
 load(":repos.bzl", "abi_errors", "app_id_errors")
 
+visibility(["//android/tests"])
+
 def rust_android_apk_errors(apk_name, app_id, abis, api_level, version_code):
     """Returns one error string per rejected application package selection."""
     errors = []

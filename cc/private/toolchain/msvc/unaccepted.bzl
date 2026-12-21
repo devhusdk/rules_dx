@@ -3,6 +3,8 @@
 load("@bazel_skylib//rules/directory:providers.bzl", "create_directory_info")
 load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE", "applet_file_name", "coreutils")
 
+visibility("public")
+
 def _msvc_unaccepted_directory_impl(ctx):
     text = ctx.actions.declare_file(ctx.label.name + ".txt")
     ctx.actions.write(text, ctx.attr.error + "\n")

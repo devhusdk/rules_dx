@@ -6,6 +6,8 @@ load("//qt/private/toolchain:pins.bzl", "CELLS")
 load("//qt/private/toolchain:repos.bzl", "qualified_cells")
 load("//tools/platforms:defs.bzl", "HOST_PLATFORM")
 
+visibility("public")
+
 _COMPILER = str(Label("//cc:compiler"))
 
 _FEATURES = "//command_line_option:features"

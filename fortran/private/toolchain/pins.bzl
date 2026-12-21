@@ -3,6 +3,8 @@
 load("//core/pins:dx_fortran.bzl", "DATA")
 load("//core/private:platform_constraints.bzl", "cell_constraints")
 
+visibility(["//core/tests", "//fortran/private", "//fortran/tests"])
+
 _PINS = DATA
 
 FLANG_VERSION = _PINS["version"]

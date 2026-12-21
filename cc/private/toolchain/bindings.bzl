@@ -1,5 +1,7 @@
 """Authoritative C++ toolchain binding and compiler identity."""
 
+visibility(["//cc", "//cc/private", "//cc/private/toolchain/msvc", "//cc/private/tools/context", "//cc/tests", "//go/private", "//tools/docs/support_matrix"])
+
 CC_TOOLCHAIN_TYPE = "@bazel_tools//tools/cpp:toolchain_type"
 
 def cc_toolchain_info(ctx):

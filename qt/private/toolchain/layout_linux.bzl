@@ -1,5 +1,7 @@
 """File layout of the Qt SDK and its runtime closure on Linux cells."""
 
+visibility(["//qt/tests"])
+
 def _library(name):
     return "libQt6" + name + ".so.6"
 

@@ -1,5 +1,7 @@
 """Validation of the Apple bundle attributes."""
 
+visibility(["//apple/private/ios", "//apple/private/macos", "//apple/private/signing", "//apple/tests"])
+
 _ID_CHARS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_"
 
 _DIGITS = "0123456789"

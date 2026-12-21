@@ -5,6 +5,8 @@ load("@rules_dx//core:platform_support.bzl", "compatible_with", "platform_suppor
 load("@rules_dx//core/exec:defs.bzl", "exec_only")
 load("//apple/private/xcode:license.bzl", "XCODE_LICENSE_ATTR")
 
+visibility(["//apple/tests", "//apple/tests/fixtures/rules_apple_covmap", "//apple/tests/fixtures/shared_core", "//apple/tests/fixtures/swift_app", "//apple/tests/fixtures/swift_app/main", "//apple/tests/fixtures/xcframework_share", "//flutter/private"])
+
 MULTI_CPUS = {
     "device/arm64": "arm64",
     "simulator/arm64": "sim_arm64",

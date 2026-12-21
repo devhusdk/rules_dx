@@ -4,6 +4,8 @@ load("//apple/private/bundle:validate.bzl", "bundle_id_errors", "bundle_version_
 load("//apple/private/provisioning:validate.bzl", "provisioning_version_below")
 load(":validate.bzl", "IOS_PLATFORMS", "ios_arch_errors", "ios_deployment_errors", "ios_environment_errors", "ios_xcode_errors")
 
+visibility(["//apple/tests"])
+
 def ios_test_coverage_kwargs(env):
     """Returns the test attributes that export coverage through the pinned LLVM."""
     return {

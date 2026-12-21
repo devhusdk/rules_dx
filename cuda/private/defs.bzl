@@ -16,6 +16,8 @@ load("//cuda/private/toolchain:settings.bzl", "PLATFORM_SUPPORT")
 load("//cuda/private/toolchain:toolkit_check.bzl", "NEEDS_TOOLCHAIN_ON_WINDOWS")
 load("//cuda/private/toolchain:transition.bzl", "cuda_host_transition")
 
+visibility(["//cuda", "//cuda/private/gpu", "//cuda/tests", "//cuda/tests/conformance", "//cuda/tests/fixtures/cuda_app/checks"])
+
 cuda_component_library = _cuda_component_library
 
 CUDA_COMPATIBLE_WITH = compatible_with(PLATFORM_SUPPORT) + NEEDS_TOOLCHAIN_ON_WINDOWS

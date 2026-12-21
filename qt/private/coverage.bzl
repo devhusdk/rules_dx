@@ -1,5 +1,7 @@
 """LLVM coverage for qt_cc_test."""
 
+visibility("private")
+
 _OTHER_COMPILERS = ["gcc", "mingw-gcc", "msvc-cl"]
 
 def qt_coverage_failure(compiler, llvm_maps):

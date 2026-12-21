@@ -4,6 +4,8 @@ load("//core:platform_support.bzl", "compatible_with", "lang_cells", "lang_suppo
 load("//core:wrapper.bzl", "dx_language_kwargs", "dx_warnings_as_errors")
 load("//fortran/private/toolchain:pins.bzl", "FORTRAN_CELLS")
 
+visibility(["//fortran/tests"])
+
 PLATFORM_SUPPORT = lang_support("fortran", FORTRAN_CELLS, lang_cells("fortran"), "//fortran/private/toolchain", "constraints")
 
 FORTRAN_COMPATIBLE_WITH = compatible_with(PLATFORM_SUPPORT)

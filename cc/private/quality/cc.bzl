@@ -8,6 +8,8 @@ load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_co
 load("//core/quality:sources.bzl", "language_helper_admits")
 load("//core/quality/private:native_config_impl.bzl", "native_config_scratch_rel")
 
+visibility(["//core/quality", "//core/quality/testdata", "//erlang/tests/fixtures/negative", "//ocaml/tests", "//qt/tests/conformance", "//tools/testing/conformance", "@dx_quality//..."])
+
 _QML_CONTEXT_EXTENSIONS = ["qml", "qmltypes", "js", "mjs"]
 
 _QML_CONTEXT_ATTRS = ["srcs", "data", "qml_srcs", "generated"]

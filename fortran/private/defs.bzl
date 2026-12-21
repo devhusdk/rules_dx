@@ -9,6 +9,8 @@ load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//tools/coverage/kcov:kcov.bzl", "dx_kcov_attrs", "dx_kcov_test_coverage")
 load(":kwargs.bzl", "fortran_library_kwargs", "fortran_link_kwargs", "fortran_with_defaults", _FORTRAN_COMPATIBLE_WITH = "FORTRAN_COMPATIBLE_WITH")
 
+visibility("public")
+
 FORTRAN_COMPATIBLE_WITH = _FORTRAN_COMPATIBLE_WITH
 
 FORTRAN_EXTENSIONS = ["f", "f90", "f95", "f03", "f08", "F", "F90", "F95", "F03", "F08"]

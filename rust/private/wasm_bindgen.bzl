@@ -13,6 +13,8 @@ load(":defs.bzl", "RUST_SOURCE_EXTS", "RUST_SOURCE_SPECS", "rust_allow_unsafe_co
 load(":edition.bzl", "RUST_EDITION")
 load(":upstream.bzl", "rust_upstream", _rust_binary_rule = "rust_binary")
 
+visibility(["//rust", "//rust/tests/fixtures/wasm_bindgen"])
+
 _rust_binary = rust_upstream(_rust_binary_rule)
 
 _WASM32_PLATFORM = Label("@rules_rust//rust/platform:wasm32")

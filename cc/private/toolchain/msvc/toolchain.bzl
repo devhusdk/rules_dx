@@ -5,6 +5,8 @@ load("@rules_cc//cc/toolchains:cc_toolchain.bzl", "cc_toolchain")
 load("//core:platform_key.bzl", "path_list_separator")
 load(":layout.bzl", "SUPPORTED_CELLS", "msvc_layout")
 
+visibility("public")
+
 MSVC_CXX_CONFORMANCE_FLAGS = ["/Zc:__cplusplus", "/permissive-"]
 
 _SYSTEM_NAMES = {"x64": "x86_64-pc-windows-msvc", "arm64": "aarch64-pc-windows-msvc"}

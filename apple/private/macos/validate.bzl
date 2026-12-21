@@ -6,6 +6,8 @@ load("//apple/private/provisioning:validate.bzl", "provisioning_version_below")
 load("//core:platform_key.bzl", "except_on", "platform_constraints")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS", "PLATFORMS")
 
+visibility(["//apple/tests"])
+
 MACOS_ARCHES = ["arm64"]
 
 MACOS_COMPATIBLE_WITH = [Label(constraint) for constraint in platform_constraints("macos_arm64")]

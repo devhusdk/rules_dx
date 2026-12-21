@@ -2,6 +2,8 @@
 
 load(":repos.bzl", "FLANG_RT_NAME", "flang_rt_repo")
 
+visibility(["//fortran"])
+
 def _fortran_impl(mctx):
     flang_rt_repo(name = FLANG_RT_NAME, build_file = Label("//fortran/private:flang_rt.BUILD.bazel"))
     return mctx.extension_metadata(reproducible = True)

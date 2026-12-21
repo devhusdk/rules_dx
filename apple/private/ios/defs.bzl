@@ -12,6 +12,8 @@ load("//rust/private/quality:rust_clippy.bzl", "UNSAFE_CODE_ALLOWED")
 load(":cell.bzl", "APPLE_HOSTS", "CELL_ATTRS", "MACH_O_PLATFORMS", "ios_platform", "target_cell")
 load(":validate.bzl", "IOS_PLATFORMS", "ios_config_errors", "ios_sdk_for", "ios_triple_for", _DEVICE_ENV = "DEVICE_ENV")
 
+visibility(["//apple", "//apple/tests"])
+
 DEVICE_ENV = _DEVICE_ENV
 
 SIMULATOR_ENV = "simulator"

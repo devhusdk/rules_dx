@@ -2,6 +2,8 @@
 
 load("//core/pins:dx_cc_gcc.bzl", "DATA")
 
+visibility(["//cc/private/toolchain/msvc", "//cc/tests", "//cc/tests/gcc_linux_x86_64", "//cc/tests/msvc_x86_64", "//qt/private/toolchain", "//qt/tests", "//tools/docs/support_matrix", "//tools/testing/hermetic"])
+
 LLVM_CLANG_VERSION = "23.1.2"
 
 _GCC = DATA

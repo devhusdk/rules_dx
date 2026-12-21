@@ -3,6 +3,8 @@
 load("//android/private/sdk:repos.bzl", "ANDROID_API_LEVEL")
 load(":validate.bzl", "TUPLES")
 
+visibility(["//android/private/library", "//android/private/packaging", "//android/private/toolchain", "//android/tests"])
+
 _ANDROID_OS = str(Label("@platforms//os:android"))
 
 _NDK_PREBUILT = "toolchains/llvm/prebuilt/linux-x86_64"

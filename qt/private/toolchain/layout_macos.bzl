@@ -1,5 +1,7 @@
 """File layout of the Qt SDK on macOS cells."""
 
+visibility(["//qt/tests"])
+
 def _library(name):
     return "Qt" + name + ".framework/Versions/A/Qt" + name
 

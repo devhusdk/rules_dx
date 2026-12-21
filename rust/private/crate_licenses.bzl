@@ -1,5 +1,7 @@
 """Exposes the resolved CARGO_PKG_LICENSE of rules_rs crates."""
 
+visibility("private")
+
 CRATE_ENV = "cargo_toml_env_vars.env"
 
 def _crate_license_aspect_impl(target, ctx):

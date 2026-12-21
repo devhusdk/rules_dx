@@ -12,6 +12,8 @@ load("//tools/coverage/kcov:kcov.bzl", "dx_kcov_attrs", "dx_kcov_test_coverage")
 load("//tools/coverage/sancov:sancov.bzl", "dx_sancov_attrs", "dx_sancov_test_coverage")
 load(":mode.bzl", "ZigOptsInfo", "ZigReleaseFastInfo", "zig_opts_aspect")
 
+visibility(["//zig", "//zig/tests"])
+
 ZIG_COVERAGE_COLLECTOR = True
 
 _DX_ZIG_LIBRARY_PROVIDES = [

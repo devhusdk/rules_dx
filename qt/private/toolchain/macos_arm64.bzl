@@ -2,6 +2,8 @@
 
 load(":layout_macos.bzl", "LAYOUT")
 
+visibility("private")
+
 _RELEASE = "6.12.0-0-202609280346"
 
 _SUFFIX = "-MacOS-MacOS_26-Clang-MacOS-MacOS_26-X86_64-ARM64.7z"

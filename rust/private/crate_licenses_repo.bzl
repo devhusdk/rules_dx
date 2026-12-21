@@ -1,5 +1,7 @@
 """Lists the cargo env file of every registry crate in rules_rs hub Cargo.lock files."""
 
+visibility("private")
+
 CRATE_ENV = "cargo_toml_env_vars.env"
 
 def lock_crates(text):

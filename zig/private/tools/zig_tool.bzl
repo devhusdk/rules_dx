@@ -1,5 +1,7 @@
 """Exposes the resolved Zig compiler as an executable target."""
 
+visibility("private")
+
 def _zig_tool_impl(ctx):
     info = ctx.toolchains["@rules_zig//zig:toolchain_type"].zigtoolchaininfo
     zig = info.zig_exe.file

@@ -3,6 +3,8 @@
 load("//core:license.bzl", "APPLE_XCODE", "accepted", "unaccepted")
 load("//core:repo.bzl", "hub_repo")
 
+visibility(["//apple", "//apple/tests"])
+
 HUB_NAME = "dx_apple_xcode"
 
 LICENSE_URL = "https://www.apple.com/legal/sla/docs/xcode.pdf"

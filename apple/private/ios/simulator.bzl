@@ -7,6 +7,8 @@ load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS", "write_native_launcher"
 load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:rlocation.bzl", "rlocation_path")
 
+visibility(["//apple", "//apple/tests"])
+
 def simulator_errors(simulator):
     """Returns one error string when the simulator is missing or spans lines."""
     if simulator == "":

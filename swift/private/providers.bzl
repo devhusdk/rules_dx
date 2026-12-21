@@ -1,5 +1,7 @@
 """Providers the Swift wrappers export for documentation tools. No external loads."""
 
+visibility(["//swift/tests", "//tools/docs/swift"])
+
 SwiftDocsInfo = provider(
     doc = "The symbol graphs and sources of one Swift library, for documentation tools.",
     fields = {

@@ -1,5 +1,7 @@
 """Paths of an MSVC toolset and Windows SDK in the windows_support layout."""
 
+visibility(["//cc/private/toolchain", "//cc/tests"])
+
 SUPPORTED_CELLS = [("x64", "x64"), ("x64", "arm64"), ("arm64", "arm64"), ("arm64", "x64")]
 
 def msvc_layout(msvc_version, sdk_version, host = "x64", target = "x64", vc_root = "", sdk_root = ""):

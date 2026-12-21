@@ -1,5 +1,7 @@
 """Whether a Zig target builds in ReleaseFast, from the mode or from the zigopts on its compile command line."""
 
+visibility("private")
+
 ZigReleaseFastInfo = provider(doc = "Whether the Zig mode is ReleaseFast.", fields = {"value": "bool"})
 
 def _zig_release_fast_impl(ctx):

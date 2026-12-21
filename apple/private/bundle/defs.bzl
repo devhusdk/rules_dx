@@ -3,6 +3,8 @@
 load("//apple/private/provisioning:defs.bzl", "version_matches")
 load("//core:resources.bzl", "dx_heavy_resources")
 
+visibility(["//apple/private/ios", "//apple/private/macos", "//apple/private/signing", "//apple/tests", "//flutter/private"])
+
 NO_PATH = "/dx_no_path"
 
 _COMPILED_RESOURCES = ["metal", "mlmodel", "mlpackage", "storyboard", "xcstrings", "xib"]

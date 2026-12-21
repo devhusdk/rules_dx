@@ -6,6 +6,8 @@ load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:rlocation.bzl", "rlocation_path")
 load(":app.bzl", "AppleIosDeviceAppInfo")
 
+visibility(["//apple", "//apple/tests"])
+
 _ExportInfo = provider(
     doc = "The bundle id, IPA and profile of one device app.",
     fields = {"bundle_id": "Bundle identifier.", "ipa": "The built IPA.", "profile": "The provisioning profile."},

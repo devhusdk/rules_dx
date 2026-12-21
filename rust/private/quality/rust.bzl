@@ -10,6 +10,8 @@ load("//rust/private/quality:rust_clippy.bzl", "DxClippyInfo", "dx_clippy_aspect
 load("//rust/private/quality:rust_rustc.bzl", "DxRustcInfo", "dx_rustc_aspect")
 load("//rust/private/toolchain:bindings.bzl", "RUST_TOOLCHAIN_TYPE", "rust_toolchain_runtime_files", "rust_toolchain_rustc", "rust_toolchain_toolchains", "rust_toolchain_tools")
 
+visibility(["//core/quality", "//core/quality/testdata", "//rust/tests", "//tools/testing/conformance", "@dx_quality//..."])
+
 TOOLS = {
     "clippy": {
         "engine": "split",

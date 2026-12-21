@@ -1,5 +1,7 @@
 """Shared Qt rule constants."""
 
+visibility(["//deploy/private"])
+
 QT_REPOSITORY = "@@" + Label("@dx_qt").repo_name
 
 QT_CC_HDRS = [".h", ".hh", ".hpp", ".hxx"]

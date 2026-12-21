@@ -3,6 +3,8 @@
 load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS", "write_native_launcher")
 load("//core:rlocation.bzl", "rlocation_path")
 
+visibility("private")
+
 def _swift_format_impl(ctx):
     exe = None
     libs = []

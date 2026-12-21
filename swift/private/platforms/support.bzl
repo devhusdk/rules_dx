@@ -3,6 +3,8 @@
 load("//core:platform_key.bzl", "platform_constraints")
 load("//core:platform_support.bzl", "compatible_with", "lang_platforms", "platform_support")
 
+visibility(["//swift/private"])
+
 _CPUS = {"arm64": "aarch64", "x86_64": "x86_64"}
 
 SWIFT_PLATFORMS = {id: (os, _CPUS[cpu]) for id, (os, cpu) in lang_platforms("swift").items()}

@@ -2,6 +2,8 @@
 
 load("//core:pins.bzl", "list_literal", "lock_extension")
 
+visibility(["//zig", "//zig/tests"])
+
 _ZIG_DEFS = str(Label("//zig:defs.bzl"))
 
 def build_file(package):

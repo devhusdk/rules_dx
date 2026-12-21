@@ -2,6 +2,8 @@
 
 load("@rules_rust//rust:clippy_toolchain.bzl", "find_clippy")
 
+visibility(["//core/quality/testdata", "//rust/private", "//rust/private/quality", "//rust/tests", "//rust/tests/fixtures/consumer_wasm"])
+
 RUST_TOOLCHAIN_TYPE = "@rules_rust//rust:toolchain_type"
 CLIPPY_TOOLCHAIN_TYPE = "@rules_rust//rust/clippy:toolchain_type"
 RUSTFMT_TOOLCHAIN_TYPE = "@rules_rust//rust/rustfmt:toolchain_type"

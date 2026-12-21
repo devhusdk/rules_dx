@@ -8,6 +8,8 @@ load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:rlocation.bzl", "rlocation_path")
 load(":validate.bzl", "macos_bundle_errors")
 
+visibility(["//apple", "//apple/tests"])
+
 _SigningInfo = provider(
     doc = "The bundle id, archive and entitlements of one macOS app.",
     fields = {"bundle_id": "Bundle identifier.", "archive": "The built archive.", "entitlements": "The entitlements file or None."},

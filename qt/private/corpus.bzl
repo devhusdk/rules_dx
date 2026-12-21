@@ -2,6 +2,8 @@
 
 load("//core/quality:sources.bzl", "quality_sources_info")
 
+visibility(["//qt", "//qt/private/platforms", "//qt/private/toolchain", "//qt/private/tools/rust"])
+
 _CLASSES = {
     "markdown": [".md"],
     "starlark": [".bzl", ".bazel"],

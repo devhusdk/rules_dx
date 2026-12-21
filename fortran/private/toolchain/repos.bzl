@@ -3,6 +3,8 @@
 load("//core:fetch.bzl", "fetch_pin")
 load(":pins.bzl", "FLANG_RT")
 
+visibility(["//fortran/tests"])
+
 HUB_NAME = "dx_fortran_toolchains"
 
 FLANG_RT_NAME = "dx_fortran_flang_rt"

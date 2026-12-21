@@ -5,6 +5,8 @@ load("//core:license.bzl", "accepted")
 load("//core:repo.bzl", "hub_repo")
 load(":repos.bzl", "HUB_NAME", "LICENSE", "LICENSE_URL", "RUNTIME_NAME", "SDK_NAME", "VCRUNTIME_NOTICE_FILE", "hub_build", "vcruntime_notice")
 
+visibility(["//cc/private/toolchain"])
+
 def _windows_repo(name):
     return Label("//:BUILD.bazel").repo_name + "+cc_windows+" + name
 

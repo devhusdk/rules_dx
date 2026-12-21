@@ -1,5 +1,7 @@
 """Validation of the Apple provisioning attributes."""
 
+visibility(["//apple/private/ios", "//apple/private/macos"])
+
 XCODE_LINEAGE = "16."
 
 SDK_FLOORS = {

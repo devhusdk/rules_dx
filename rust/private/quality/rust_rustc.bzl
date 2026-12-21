@@ -11,6 +11,8 @@ load("//core/quality:sources.bzl", "language_helper_admits")
 load("//rust/private/quality:rust_clippy.bzl", "DxClippyInfo", "dx_clippy_aspect", "forwarded_info")
 load("//rust/private/toolchain:bindings.bzl", "RUST_TOOLCHAIN_TYPE")
 
+visibility(["//rust/tests"])
+
 DxRustcInfo = provider(
     doc = "The rustc diagnostics dx typecheck reads for a crate.",
     fields = {

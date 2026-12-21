@@ -2,6 +2,8 @@
 
 load("//core:pins.bzl", "list_literal", "lock_extension")
 
+visibility(["//d", "//d/tests"])
+
 _D_DEFS = str(Label("//d:defs.bzl"))
 
 def build_file(package):

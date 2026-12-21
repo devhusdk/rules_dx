@@ -20,6 +20,8 @@ load("//core:wrapper.bzl", "dx_quality_sources")
 load("//core/quality:sources.bzl", "UPSTREAM_CC_CLASS_EXTENSIONS")
 load(":validate.bzl", "MACOS_COMPATIBLE_WITH", "MACOS_SELECTION_COMPATIBLE_WITH", "macos_app_errors")
 
+visibility(["//apple", "//apple/tests"])
+
 _CELL = "macos/arm64"
 
 _QUALITY_SPECS = [(k, UPSTREAM_CC_CLASS_EXTENSIONS[k]) for k in ("c", "cpp", "objc", "objcpp")]

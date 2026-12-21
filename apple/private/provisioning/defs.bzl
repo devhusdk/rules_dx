@@ -2,6 +2,8 @@
 
 load(":validate.bzl", "SDK_FLOORS", _XCODE_LINEAGE = "XCODE_LINEAGE")
 
+visibility(["//apple/private/bundle", "//apple/private/ios", "//apple/private/macos"])
+
 XCODE_LINEAGE = _XCODE_LINEAGE
 
 _SDK_CEILINGS = {

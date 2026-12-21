@@ -1,5 +1,7 @@
 """The Xcode license gate every Apple rule depends on."""
 
+visibility("public")
+
 def _xcode_license_impl(ctx):
     if ctx.attr.error:
         fail(ctx.attr.error)

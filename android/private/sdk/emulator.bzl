@@ -2,6 +2,8 @@
 
 load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 
+visibility(["//android"])
+
 def _declared_emulator_impl(ctx):
     serial = ctx.attr._serial[BuildSettingInfo].value
     out = ctx.actions.declare_file(ctx.label.name + ".serial")

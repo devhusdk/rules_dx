@@ -23,6 +23,8 @@ load("@bazel_skylib//lib:paths.bzl", "paths")
 load("@bazel_tools//tools/build_defs/repo:utils.bzl", "read_user_netrc", "use_netrc")
 load("//core:fetch.bzl", "fetch_pinned")
 
+visibility("private")
+
 AUTO_BINARY_PREFIX = "auto"
 
 TRIPLE_BINARY_PREFIXES = {

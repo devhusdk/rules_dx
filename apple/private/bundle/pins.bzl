@@ -2,6 +2,8 @@
 
 load("//core/pins:dx_apple.bzl", "DATA")
 
+visibility(["//apple/private/ios", "//apple/private/macos", "//apple/tests", "//apple/tests/fixtures/rules_apple_covmap"])
+
 _PINS = DATA
 
 XCODE_VERSION = _PINS["xcode_version"]

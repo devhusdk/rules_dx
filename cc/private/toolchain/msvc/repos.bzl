@@ -6,6 +6,8 @@ load("//core:license.bzl", "accepted", "unaccepted")
 load("//core:platform_key.bzl", "platform_constraints")
 load(":layout.bzl", "SUPPORTED_CELLS")
 
+visibility(["//cc/private/toolchain", "//cc/tests", "//tools/ci"])
+
 HUB_NAME = "dx_msvc"
 RUNTIME_NAME = "dx_msvc_runtime"
 ASAN_NAME = "dx_msvc_asan"

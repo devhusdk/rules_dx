@@ -2,6 +2,8 @@
 
 load("//android/private/sdk:repos.bzl", "REQUIRED_LICENSES")
 
+visibility(["//android/tests"])
+
 KNOWN_ABIS = ["arm64-v8a", "x86_64"]
 
 TUPLE_ABIS = {

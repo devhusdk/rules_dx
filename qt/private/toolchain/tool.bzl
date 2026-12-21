@@ -2,6 +2,8 @@
 
 load(":launcher.bzl", "NATIVE_LAUNCHER_ATTRS", "rlocation_path", "write_native_launcher")
 
+visibility("public")
+
 QT_TOOL_UNSET = [
     "DYLD_FALLBACK_FRAMEWORK_PATH",
     "DYLD_FALLBACK_LIBRARY_PATH",

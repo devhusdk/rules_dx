@@ -142,20 +142,20 @@ pub struct Scope {
 
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
 pub enum LoadProblem {
-    #[error("{0}")]
+    #[error("dx.toml: {0}")]
     Convention(#[from] ConventionProblem),
-    #[error("{message}")]
-    Invalid { message: String },
-    #[error("invalid TOML: {message}")]
-    InvalidToml { message: String },
-    #[error("`paths` is not supported yet")]
+    #[error("{at}: {message}")]
+    Invalid { at: String, message: String },
+    #[error("{at}: invalid TOML: {message}")]
+    InvalidToml { at: String, message: String },
+    #[error("dx.toml: `paths` is not supported yet")]
     PathsNotSupported,
     #[error("cannot read {path}: {message}")]
     Read { message: String, path: String },
 }
 
 pub fn load(workspace: &Path) -> Result<Option<DxConfig>, LoadProblem> {
-    let path = workspace.join("dx.toml");
+    let path = workspace.join(FILE);
     let text = match std::fs::read_to_string(&path) {
         Ok(text) => text,
         Err(error)
@@ -174,9 +174,11 @@ pub fn load(workspace: &Path) -> Result<Option<DxConfig>, LoadProblem> {
     parse(&text).map(Some)
 }
 
-fn located(text: &str, error: &toml::de::Error, message: String) -> String {
+const FILE: &str = "dx.toml";
+
+fn location(text: &str, error: &toml::de::Error) -> String {
     let Some(span) = error.span() else {
-        return message;
+        return FILE.to_owned();
     };
     let before = text.get(..span.start).unwrap_or(text);
     let line = before.matches('\n').count() + 1;
@@ -185,21 +187,23 @@ fn located(text: &str, error: &toml::de::Error, message: String) -> String {
         .next()
         .map_or(0, |last| last.chars().count())
         + 1;
-    format!("dx.toml:{line}:{column}: {message}")
+    format!("{FILE}:{line}:{column}")
 }
 
 pub fn parse(text: &str) -> Result<DxConfig, LoadProblem> {
     let table: toml::Table =
         text.parse()
             .map_err(|error: toml::de::Error| LoadProblem::InvalidToml {
-                message: located(text, &error, error.message().to_owned()),
+                at: location(text, &error),
+                message: error.message().to_owned(),
             })?;
     if table.contains_key("paths") {
         return Err(LoadProblem::PathsNotSupported);
     }
     let config: DxConfig =
         toml::from_str(text).map_err(|error: toml::de::Error| LoadProblem::Invalid {
-            message: located(text, &error, error.message().to_owned()),
+            at: location(text, &error),
+            message: error.message().to_owned(),
         })?;
     for (key, percent) in [
         ("min", config.coverage.min),
@@ -207,12 +211,16 @@ pub fn parse(text: &str) -> Result<DxConfig, LoadProblem> {
     ] {
         if let Some(over) = percent.filter(|value| *value > 100) {
             return Err(LoadProblem::Invalid {
+                at: FILE.to_owned(),
                 message: format!("[coverage] {key} = {over} is not a whole percent from 0 to 100"),
             });
         }
     }
     if let Some(message) = cache_problem(&config.cache) {
-        return Err(LoadProblem::Invalid { message });
+        return Err(LoadProblem::Invalid {
+            at: FILE.to_owned(),
+            message,
+        });
     }
     for pattern in &config.scope.exclude {
         if !conventions::is_valid_pattern(pattern) {

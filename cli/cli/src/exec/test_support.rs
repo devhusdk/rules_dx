@@ -61,7 +61,10 @@ mod scope_exclude_tests {
         harness.write_source("dx.toml", "[scope]\nexclude = [\"oops\"]\n");
         let (code, _, err) = harness.run(&["build", "--output=text"]);
         assert_eq!(code, 2i32, "{err}");
-        assert!(err.contains("invalid dx.toml"), "{err}");
+        assert_eq!(
+            err,
+            "dx: invalid_config: dx.toml: invalid label pattern \"oops\"\n"
+        );
         assert!(harness.build_argv.borrow().is_empty());
     }
 }

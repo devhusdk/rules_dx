@@ -591,7 +591,10 @@ mod tests {
         let root = temp();
         fs::write(root.join("dx.toml"), "[large_files\n").expect("toml");
         let error = classify(&root, &[("big.bin".to_owned(), true)]).expect_err("broken");
-        assert!(error.to_string().starts_with("dx.toml: "), "{error}");
+        assert_eq!(
+            error.to_string(),
+            "dx.toml:1:13: invalid TOML: unclosed table, expected `]`"
+        );
     }
 
     fn big() -> Vec<u8> {

@@ -494,8 +494,8 @@ fn gplint(tool_id: &str, out: &Output, batch: &Batch<'_>) -> Result<Vec<FileFind
     Ok(found)
 }
 
-// ruff reports a notebook finding by its offset in the cells' joined source, so the parse maps it
-// back through the notebook text.
+// ruff reports a notebook finding by cell and a position inside that cell, so the parse locates it
+// in the notebook text.
 fn ruff(
     tool_id: &str,
     parser: &str,

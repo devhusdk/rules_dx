@@ -1,10 +1,16 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
+extern crate alloc;
+
 #[cfg(test)]
 mod tests;
 
+use alloc::borrow::Cow;
+use core::str;
+use quality_adapter::dockerfile_guard::dockerfile_guard;
 use quality_adapter::parsers::actionlint::parse_actionlint;
 use quality_adapter::parsers::ansible_lint::parse_ansible_lint;
+use quality_adapter::parsers::checkmake::parse_checkmake;
 use quality_adapter::parsers::clang_format::parse_clang_format;
 use quality_adapter::parsers::csharpier::parse_csharpier;
 use quality_adapter::parsers::cue::parse_cue;
@@ -14,6 +20,7 @@ use quality_adapter::parsers::erlfmt::parse_erlfmt;
 use quality_adapter::parsers::gersemi::parse_gersemi;
 use quality_adapter::parsers::gofumpt::parse_gofumpt;
 use quality_adapter::parsers::google_java_format::parse_google_java_format;
+use quality_adapter::parsers::hadolint::parse_hadolint;
 use quality_adapter::parsers::hlint::parse_hlint;
 use quality_adapter::parsers::jsonnet_lint::parse_jsonnet_lint;
 use quality_adapter::parsers::jsonnetfmt::parse_jsonnetfmt;
@@ -22,21 +29,28 @@ use quality_adapter::parsers::mbake::parse_mbake;
 use quality_adapter::parsers::mix_format::parse_mix_format;
 use quality_adapter::parsers::modfmt::parse_modfmt;
 use quality_adapter::parsers::nixfmt::parse_nixfmt;
+use quality_adapter::parsers::ormolu::parse_ormolu;
 use quality_adapter::parsers::pkl::parse_pkl;
+use quality_adapter::parsers::qmlformat::parse_qmlformat;
 use quality_adapter::parsers::scalafmt::parse_scalafmt;
 use quality_adapter::parsers::staticcheck::parse_staticcheck;
+use quality_adapter::parsers::swift_format::parse_swift_format;
 use quality_adapter::parsers::swift_lint::parse_swift_lint;
 use quality_adapter::parsers::terraform::parse_terraform;
 use quality_adapter::parsers::topiary::parse_topiary;
+use quality_adapter::parsers::zig_ast_check::parse_zig_ast_check;
 use quality_adapter::parsers::zig_fmt::parse_zig_fmt;
 use quality_adapter::parsers::zizmor::parse_zizmor;
+use quality_adapter::zig_guard::zig_guard;
 use quality_adapter::{PlacementText, place_finding_with};
-use quality_exec_schema::schema::Run;
+use quality_exec_schema::schema::{ParseStage, Run};
 use quality_exec_schema::scratch::Scratch;
 use quality_exec_schema::{Root, detokenized};
 use quality_finding::common::{FileFinding, ParseError};
+use quality_parsers_markup::chktex::parse_chktex;
 use quality_parsers_markup::docstrfmt::parse_docstrfmt;
 use quality_parsers_markup::eslint::{parse_eslint, parse_graphql_eslint};
+use quality_parsers_markup::latexindent::parse_latexindent;
 use quality_parsers_markup::remark::parse_remark;
 use quality_parsers_markup::stylelint::parse_stylelint;
 use quality_parsers_markup::typos::parse_typos;
@@ -47,6 +61,7 @@ use quality_parsers_markup::yamlfmt::parse_yamlfmt;
 use quality_parsers_markup::yamllint::parse_yamllint;
 use quality_parsers_scripting::julia_format::parse_julia_format;
 use quality_parsers_scripting::perlcritic::parse_perlcritic;
+use quality_parsers_scripting::perltidy::parse_perltidy;
 use quality_parsers_scripting::psscriptanalyzer::{
     parse_psscriptanalyzer, parse_psscriptanalyzer_format,
 };
@@ -67,6 +82,16 @@ pub struct Output {
     pub code: Option<i32>,
     pub stderr: Vec<u8>,
     pub stdout: Vec<u8>,
+}
+
+/// The files one tool run checked, as the parser needs them: absolute names in the scratch the
+/// tool ran in, and the input text of each name in the same order when the parser reads it.
+#[derive(Debug, Clone, Copy)]
+pub struct Batch<'a> {
+    pub config: Option<&'a str>,
+    pub cwd: &'a Path,
+    pub names: &'a [&'a str],
+    pub texts: &'a [&'a [u8]],
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -106,12 +131,19 @@ pub fn parse_output(
     tool_id: &str,
     parser: &str,
     out: &Output,
-    names: &[&str],
-    cwd: &Path,
+    batch: &Batch<'_>,
 ) -> Result<Vec<FileFinding>, Failure> {
+    let names = batch.names;
+    let cwd = batch.cwd;
     let found = match parser {
         "actionlint" => parse_actionlint(&out.stdout, &out.stderr, out.code, names, cwd),
         "ansible_lint" => parse_ansible_lint(&out.stdout, &out.stderr, out.code, names),
+        "checkmake" => parse_checkmake(&out.stdout, &out.stderr, out.code, names, batch.config),
+        "chktex" => {
+            return each_file(tool_id, batch, |name| {
+                parse_chktex(&out.stdout, &out.stderr, out.code, &[name])
+            });
+        }
         "clang_format" => parse_clang_format(&out.stderr, out.code, names),
         "csharpier" => parse_csharpier(&out.stderr, out.code, names),
         "cue" => parse_cue(&out.stdout, &out.stderr, out.code, names, cwd),
@@ -138,20 +170,52 @@ pub fn parse_output(
             }
             parse_graphql_eslint(&out.stdout, out.code, names)
         }
+        "hadolint" => {
+            let inputs = inputs(tool_id, batch)?;
+            parse_hadolint(&out.stdout, &out.stderr, out.code, names).map(|mut found| {
+                for (name, text) in inputs {
+                    found.extend(dockerfile_guard(name, &String::from_utf8_lossy(text)));
+                }
+                found
+            })
+        }
         "hlint" => parse_hlint(&out.stdout, &out.stderr, out.code, names),
         "jsonnet_lint" => parse_jsonnet_lint(&out.stdout, &out.stderr, out.code, names),
         "jsonnetfmt" => parse_jsonnetfmt(&out.stdout, &out.stderr, out.code, names),
         "julia_format" => parse_julia_format(&out.stdout, &out.stderr, out.code, names),
         "ktfmt" => parse_ktfmt(&out.stdout, out.code, names),
+        "latexindent" => {
+            return each_file(tool_id, batch, |name| {
+                parse_latexindent(&out.stdout, &out.stderr, out.code, &[name])
+            });
+        }
         "mbake" => parse_mbake(&out.stdout, &out.stderr, out.code, names),
         "mix_format" => parse_mix_format(&out.stdout, &out.stderr, out.code, names, cwd),
         "modfmt" => parse_modfmt(&out.stdout, out.code, names),
         "nixfmt" => parse_nixfmt(&out.stdout, &out.stderr, out.code, names),
+        "ormolu" => {
+            return each_file(tool_id, batch, |name| {
+                parse_ormolu(&out.stdout, &out.stderr, out.code, &[name])
+            });
+        }
         "perlcritic" => parse_perlcritic(&out.stdout, out.code, names),
         "pkl" => parse_pkl(&out.stdout, &out.stderr, out.code, names),
+        "perltidy" => {
+            let (name, text) = sole_input(tool_id, batch)?;
+            parse_perltidy(&out.stdout, &out.stderr, out.code, text, name)
+        }
         "psscriptanalyzer" => parse_psscriptanalyzer(&out.stdout, out.code, names),
         "psscriptanalyzer_format" => parse_psscriptanalyzer_format(&out.stdout, out.code, names),
         "pydoclint" => parse_pydoclint(&out.stderr, out.code, names),
+        "qmlformat" => {
+            let (name, text) = sole_input(tool_id, batch)?;
+            let stdout = if text.contains(&b'\r') {
+                Cow::Borrowed(out.stdout.as_slice())
+            } else {
+                Cow::Owned(lf_only(&out.stdout))
+            };
+            parse_qmlformat(&stdout, out.code, text, name)
+        }
         "remark" => parse_remark(&out.stdout, &out.stderr, out.code, names),
         "rubocop" => parse_rubocop(&out.stdout, &out.stderr, out.code, names, cwd),
         "scalafmt" => parse_scalafmt(&out.stdout, &out.stderr, out.code, names, cwd),
@@ -169,6 +233,10 @@ pub fn parse_output(
             parse_stylelint(report, out.code, names)
         }
         "stylua" => parse_stylua(&out.stdout, &out.stderr, out.code, names),
+        "swift_format" => {
+            let (name, text) = sole_input(tool_id, batch)?;
+            parse_swift_format(&out.stdout, &out.stderr, out.code, text, name)
+        }
         "swift_lint" => parse_swift_lint(&out.stdout, &out.stderr, out.code, names),
         "terraform" => parse_terraform(&out.stdout, &out.stderr, out.code, names, cwd),
         "topiary" => parse_topiary(&out.stdout, out.code, names),
@@ -178,6 +246,16 @@ pub fn parse_output(
         "xml_check" => parse_xml_check(&out.stdout, out.code, names),
         "yamlfmt" => parse_yamlfmt(&out.stderr, out.code, names),
         "yamllint" => parse_yamllint(&out.stdout, out.code, names),
+        "zig_ast_check" => {
+            let (name, text) = sole_input(tool_id, batch)?;
+            let mut found = each_file(tool_id, batch, |only| {
+                parse_zig_ast_check(&out.stdout, &out.stderr, out.code, &[only])
+            })?;
+            if let Ok(source) = str::from_utf8(text) {
+                found.extend(zig_guard(name, source));
+            }
+            return Ok(found);
+        }
         "zig_fmt" => parse_zig_fmt(&out.stdout, &out.stderr, out.code, names),
         "zizmor" => parse_zizmor(&out.stdout, &out.stderr, out.code, names),
         other => {
@@ -188,6 +266,81 @@ pub fn parse_output(
         }
     };
     found.map_err(|err| failure(tool_id, err))
+}
+
+fn sole_name<'a>(tool_id: &str, batch: &Batch<'a>) -> Result<&'a str, Failure> {
+    match *batch.names {
+        [name] => Ok(name),
+        _ => Err(Failure::Execution {
+            detail: format!(
+                "{tool_id} checks one file per run, not {}",
+                batch.names.len()
+            ),
+            tool_id: tool_id.to_owned(),
+        }),
+    }
+}
+
+fn inputs<'a>(tool_id: &str, batch: &Batch<'a>) -> Result<Vec<(&'a str, &'a [u8])>, Failure> {
+    if batch.texts.len() != batch.names.len() {
+        return Err(Failure::Execution {
+            detail: format!(
+                "{} input texts for {} checked files",
+                batch.texts.len(),
+                batch.names.len()
+            ),
+            tool_id: tool_id.to_owned(),
+        });
+    }
+    Ok(batch
+        .names
+        .iter()
+        .copied()
+        .zip(batch.texts.iter().copied())
+        .collect())
+}
+
+fn sole_input<'a>(tool_id: &str, batch: &Batch<'a>) -> Result<(&'a str, &'a [u8]), Failure> {
+    let name = sole_name(tool_id, batch)?;
+    match *batch.texts {
+        [text] => Ok((name, text)),
+        _ => Err(Failure::Execution {
+            detail: format!("{} input texts for 1 checked file", batch.texts.len()),
+            tool_id: tool_id.to_owned(),
+        }),
+    }
+}
+
+// A per-file tool's failure names the file, since its run checked only that one.
+fn each_file(
+    tool_id: &str,
+    batch: &Batch<'_>,
+    parse: impl FnOnce(&str) -> Result<Vec<FileFinding>, ParseError>,
+) -> Result<Vec<FileFinding>, Failure> {
+    let name = sole_name(tool_id, batch)?;
+    parse(name).map_err(|err| match failure(tool_id, err) {
+        Failure::Execution { detail, tool_id } => Failure::Execution {
+            detail: format!("{name}: {detail}"),
+            tool_id,
+        },
+        Failure::Output { detail, tool_id } => Failure::Output {
+            detail: format!("{name}: {detail}"),
+            tool_id,
+        },
+        other @ (Failure::MissingFile { .. } | Failure::Unplaceable { .. }) => other,
+    })
+}
+
+// Windows qmlformat writes CRLF to a pipe, so a source without CR is compared against LF output.
+fn lf_only(bytes: &[u8]) -> Vec<u8> {
+    let mut kept = Vec::with_capacity(bytes.len());
+    for (index, byte) in bytes.iter().enumerate() {
+        if *byte == b'\r' && bytes.get(index + 1) == Some(&b'\n') {
+            continue;
+        }
+        kept.push(*byte);
+    }
+    kept
 }
 
 // Vale 3.26 reports a failed run (such as a missing asciidoc converter) on stderr and can leave
@@ -283,13 +436,13 @@ pub fn place(
 
 #[inline]
 pub fn diagnose(
-    tool_id: &str,
-    parsers: &[String],
+    stage: &ParseStage,
     runs: &[Run],
     files: &BTreeMap<String, String>,
     scratch: &Scratch,
     execroot: &str,
 ) -> Result<Vec<Diagnostic>, Failed> {
+    let tool_id = stage.tool.as_str();
     let quiet = |failure: Failure| Failed {
         failure,
         stderr: Vec::new(),
@@ -311,12 +464,27 @@ pub fn diagnose(
             .map_err(|err| execution(format!("scratch file: {err}")))
     };
     let pairs = files.keys().map(resolved).collect::<Result<Vec<_>, _>>()?;
+    let config = match &stage.config {
+        Some(rel) => Some(
+            resolved(rel)?
+                .1
+                .into_os_string()
+                .into_string()
+                .map_err(|path| {
+                    execution(format!(
+                        "config path is not UTF-8: {}",
+                        path.to_string_lossy()
+                    ))
+                })?,
+        ),
+        None => None,
+    };
     let mut found = Vec::new();
     for run in runs {
         let out = replayed(tool_id, run, root_text, execroot).map_err(quiet)?;
         let parser = usize::try_from(run.step)
             .ok()
-            .and_then(|step| parsers.get(step))
+            .and_then(|step| stage.parsers.get(step))
             .ok_or_else(|| {
                 quiet(Failure::Output {
                     detail: format!(
@@ -326,14 +494,15 @@ pub fn diagnose(
                     tool_id: tool_id.to_owned(),
                 })
             })?;
-        let names = run
+        let checked = run
             .batch
             .iter()
             .map(|rel| {
                 pairs
                     .iter()
                     .find(|pair| pair.0 == *rel)
-                    .map(|pair| pair.1.to_string_lossy().into_owned())
+                    .zip(files.get(rel))
+                    .map(|(pair, text)| (pair.1.to_string_lossy().into_owned(), text.as_bytes()))
                     .ok_or_else(|| {
                         execution(format!(
                             "capture run {:?} checks {rel}, which is not a file of the stage",
@@ -342,9 +511,16 @@ pub fn diagnose(
                     })
             })
             .collect::<Result<Vec<_>, _>>()?;
-        let strs: Vec<&str> = names.iter().map(String::as_str).collect();
+        let names: Vec<&str> = checked.iter().map(|file| file.0.as_str()).collect();
+        let texts: Vec<&[u8]> = checked.iter().map(|file| file.1).collect();
+        let batch = Batch {
+            config: config.as_deref(),
+            cwd: root,
+            names: &names,
+            texts: &texts,
+        };
         found.extend(
-            parse_output(tool_id, parser, &out, &strs, root).map_err(|failure| Failed {
+            parse_output(tool_id, parser, &out, &batch).map_err(|failure| Failed {
                 failure,
                 stderr: out.stderr.clone(),
             })?,

@@ -285,6 +285,10 @@ pub fn plan_request(
             .zip(&stages)
             .map(|(stage, planned)| ParseStage {
                 classes: stage.class_ids.clone(),
+                config: request
+                    .tools
+                    .get(&stage.tool_id)
+                    .and_then(|tool| tool.config_rel.clone()),
                 files: stage.source_paths.clone(),
                 parsers: real::step_parsers(&stage.tool_id, &request.capability, &planned.checks),
                 tool: stage.tool_id.clone(),
@@ -346,16 +350,11 @@ pub fn parse_request(
             tool_id: stage.tool.clone(),
         })
         .collect();
-    let parsers: Vec<Vec<String>> = parse_plan
-        .stages
-        .iter()
-        .map(|stage| stage.parsers.clone())
-        .collect();
     let (parsed, replayed): (Vec<Run>, Vec<Run>) = capture.runs.into_iter().partition(|run| {
         usize::try_from(run.stage)
             .ok()
-            .and_then(|stage| parsers.get(stage))
-            .is_some_and(|stage| !stage.is_empty())
+            .and_then(|stage| parse_plan.stages.get(stage))
+            .is_some_and(|stage| !stage.parsers.is_empty())
     });
     let backend = split_backend(request, true)?
         .with_shard(shard.unwrap_or_default())
@@ -372,7 +371,7 @@ pub fn parse_request(
             convergence(capture.convergence)?,
         ),
         real::ParsedRuns {
-            parsers: &parsers,
+            stages: &parse_plan.stages,
             runs: parsed,
         },
     )

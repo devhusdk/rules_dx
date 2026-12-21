@@ -7,7 +7,7 @@ use crate::{
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::cell::RefCell;
 use core::{mem, str};
-use quality_exec_schema::schema::Run;
+use quality_exec_schema::schema::{ParseStage, Run};
 use quality_result::proto::Diagnostic;
 use std::env;
 
@@ -66,11 +66,11 @@ impl RealBackend {
 
     fn parse_runs(
         &self,
-        tool_id: &str,
-        parsers: &[String],
+        stage: &ParseStage,
         runs: &[Run],
         files: &BTreeMap<String, String>,
     ) -> Result<Vec<Diagnostic>, RunnerError> {
+        let tool_id = stage.tool.as_str();
         self.last_stderr.borrow_mut().clear();
         let tool = self.tool(tool_id)?;
         let cwd =
@@ -82,13 +82,11 @@ impl RealBackend {
             )
         })?;
         let scratch = self.fresh_scratch(tool_id)?;
-        let mut diagnostics = quality_parse::diagnose(
-            tool_id, parsers, runs, files, &scratch, execroot,
-        )
-        .map_err(|parse_failed| {
-            *self.last_stderr.borrow_mut() = parse_failed.stderr;
-            failed(parse_failed.failure)
-        })?;
+        let mut diagnostics = quality_parse::diagnose(stage, runs, files, &scratch, execroot)
+            .map_err(|parse_failed| {
+                *self.last_stderr.borrow_mut() = parse_failed.stderr;
+                failed(parse_failed.failure)
+            })?;
         diagnostics.extend(delegated::build_dep_diagnostics(tool_id, tool)?);
         cleaned(tool_id, scratch, diagnostics)
     }
@@ -148,7 +146,7 @@ pub(crate) fn run_real_pipeline_with_siblings(
 }
 
 pub(crate) struct ParsedRuns<'plan> {
-    pub(crate) parsers: &'plan [Vec<String>],
+    pub(crate) stages: &'plan [ParseStage],
     pub(crate) runs: Vec<Run>,
 }
 
@@ -190,10 +188,10 @@ pub(crate) fn run_replayed_pipeline(
             Ok((terminal, rounds, convergence))
         },
         |call| {
-            let Some(parsers) = parsed
-                .parsers
+            let Some(parse_stage) = parsed
+                .stages
                 .get(call.index)
-                .filter(|parsers| !parsers.is_empty())
+                .filter(|planned| !planned.parsers.is_empty())
             else {
                 return backend.diagnose_call(capability, call);
             };
@@ -204,7 +202,7 @@ pub(crate) fn run_replayed_pipeline(
                         && usize::try_from(run.stage).is_ok_and(|stage| stage == call.index)
                 });
             *pending.borrow_mut() = rest;
-            backend.parse_runs(&call.stage.tool_id, parsers, &runs, call.files)
+            backend.parse_runs(parse_stage, &runs, call.files)
         },
     )
     .and_then(|result| backend.finish_replay(producer).map(|()| result))

@@ -101,7 +101,8 @@ needs_ipv6 = pytest.mark.skipif(
 )
 
 
-def _launch(root: str, host: str) -> subprocess.Popen[str]:
+# Why: a piped stderr that nobody reads stalls the server once it fills, so serving tests pass None and pytest captures it.
+def _launch(root: str, host: str, stderr: int | None) -> subprocess.Popen[str]:
     """Start the server as a subprocess on an ephemeral port."""
     return subprocess.Popen(
         [
@@ -115,7 +116,7 @@ def _launch(root: str, host: str) -> subprocess.Popen[str]:
             "0",
         ],
         stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
+        stderr=stderr,
         text=True,
     )
 
@@ -287,7 +288,7 @@ class TestWebServer:
     @needs_ipv6
     def test_launch_serves_on_ipv6_loopback(self) -> None:
         """Check launch serves on ipv6 loopback."""
-        process = _launch(self.root, "::1")
+        process = _launch(self.root, "::1", None)
         try:
             ready = _ready_line(process)
             match = re.match(r"dx-web-serve ready url=http://\[::1\]:(\d+)/ ", ready)
@@ -305,7 +306,7 @@ class TestWebServer:
 
     def test_launch_serves_on_ipv4_loopback(self) -> None:
         """Check launch serves on ipv4 loopback."""
-        process = _launch(self.root, "127.0.0.1")
+        process = _launch(self.root, "127.0.0.1", None)
         try:
             ready = _ready_line(process)
             match = re.match(
@@ -329,7 +330,7 @@ class TestWebServer:
     def test_launch_refuses_non_loopback(self) -> None:
         """Check launch refuses non loopback."""
         for host in NON_LOOPBACK_HOSTS:
-            process = _launch(self.root, host)
+            process = _launch(self.root, host, subprocess.PIPE)
             try:
                 _, error = process.communicate(timeout=20)
             finally:

@@ -1,10 +1,12 @@
 #[cfg(unix)]
+use crate::WebServer;
+#[cfg(unix)]
 use crate::copy_test_logs;
 use crate::process::CommandExt as _;
 #[cfg(unix)]
 use crate::shell_script;
 use crate::{
-    Finished, Seeded, alive_lock_held, assert_alive_lock_released, assert_exit_code,
+    Drain, Finished, Seeded, alive_lock_held, assert_alive_lock_released, assert_exit_code,
     assert_success, assert_valid_json, copy_tree, expect_absent, expect_contains,
     fake_generate_bazel_path, for_each_parallel, forking, holding, process_probe, read, read_json,
     resolve_runfiles, rlocation, rlocation_key, rules_dx_source, rules_dx_version, run, run_within,
@@ -18,9 +20,10 @@ use std::env;
 use std::fs;
 use std::fs::File;
 use std::io::ErrorKind;
+use std::io::Read as _;
 use std::panic;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::sync::Mutex;
 use std::sync::PoisonError;
 use std::sync::mpsc;
@@ -573,6 +576,73 @@ fn scratch_json_and_run_helpers() {
     .expect("run");
     assert_success(&echo);
     assert!(echo.combined().contains("hello"));
+}
+
+#[test]
+fn a_drained_stderr_lets_a_child_finish_while_its_stdout_is_read() {
+    let mut child = Command::new(process_probe())
+        .args(["--stdout-text=hi", "--stderr-bytes=1048576"])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("spawn the probe");
+    let stderr = Drain::start(child.stderr.take().expect("piped stderr"));
+    let mut stdout = String::new();
+    let _read = child
+        .stdout
+        .take()
+        .expect("piped stdout")
+        .read_to_string(&mut stdout)
+        .expect("read stdout");
+    let status = child.wait().expect("reap the probe");
+    assert_eq!(
+        (status.code(), stdout.as_str(), stderr.text().len()),
+        (Some(0i32), "hi", 1_048_576),
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_web_server_reports_its_port_or_its_stderr() {
+    let dir = dx_test_scratch::tempdir("dx-web-serve-");
+    let cases = [
+        (
+            "noisy",
+            "head -c 1048576 /dev/zero >&2\n\
+             echo 'dx-web-serve ready url=http://127.0.0.1:4321/ root=/app'\n\
+             exec tail -f /dev/null\n",
+        ),
+        ("failing", "echo 'bad root' >&2\nexit 2\n"),
+    ];
+    let outcomes: Vec<(&str, Result<u16, String>)> = cases
+        .iter()
+        .map(|&(name, body)| {
+            let serve = dir.path().join(name);
+            shell_script(&serve, body);
+            let outcome =
+                panic::catch_unwind(|| WebServer::start(&serve, &[]).port).map_err(|payload| {
+                    payload
+                        .downcast_ref::<String>()
+                        .cloned()
+                        .unwrap_or_default()
+                });
+            (name, outcome)
+        })
+        .collect();
+    let failing = dir.path().join("failing");
+    assert_eq!(
+        outcomes,
+        vec![
+            ("noisy", Ok(4321)),
+            (
+                "failing",
+                Err(format!(
+                    "{} gave no ready line, only \"\"; stderr:\nbad root\n",
+                    failing.display()
+                )),
+            ),
+        ],
+    );
 }
 
 #[cfg(unix)]

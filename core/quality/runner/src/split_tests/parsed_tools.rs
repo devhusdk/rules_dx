@@ -1,6 +1,6 @@
 use super::fixtures::{
     Fixture, Tool, batch_args, batched_fixture, capture, edited, parse_plan_of, parsed, plan,
-    planned_from, run, tool_fixture, tool_request, tool_staged_args,
+    planned_from, run, scratch_path, tool_fixture, tool_request, tool_staged_args,
 };
 use super::plan_parse::bind_config;
 use super::tools::{NOTEBOOK_OUTPUTS, TAPLO};
@@ -630,4 +630,44 @@ fn a_schema_tool_reads_the_run_of_each_file_from_the_plan() {
             .collect();
         assert_eq!(found, wanted, "{capability}");
     }
+}
+
+#[test]
+fn fortitude_reads_its_run_over_the_free_form_files_it_checked() {
+    let files = [
+        ("src/a.f90", "program a\nend program a\n"),
+        ("src/b.f", "      program b\n      end\n"),
+    ];
+    let tool = Tool {
+        class: "fortran",
+        file: "src/a.f90",
+        id: "fortitude",
+    };
+    let fixture = batched_fixture(&tool, "lint", &files);
+    let planned = Plan::from_json(&fs::read(&fixture.plan).unwrap()).unwrap();
+    let checked: Vec<Option<Vec<String>>> = planned.stages[0]
+        .checks
+        .iter()
+        .map(|step| step.files.clone())
+        .collect();
+    assert_eq!(checked, [Some(vec!["src/a.f90".to_owned()])]);
+    let stdout = format!(
+        r#"[{{"code":"C001","name":"implicit-typing","severity":"error","end_location":{{"column":1,"row":2}},"filename":"{}","fix":null,"location":{{"column":1,"row":1}},"message":"program uses implicit typing","url":null}}]"#,
+        scratch_path(SCRATCH, "src/a.f90")
+    );
+    let mut clean = capture(vec![Run {
+        batch: vec!["src/a.f90".to_owned()],
+        code: Some(1),
+        stdout: stdout.into_bytes(),
+        ..Run::default()
+    }]);
+    clean.convergence = Convergence::Stable;
+    clean.rounds = 1;
+    let result = parsed(&fixture, &clean).unwrap();
+    let found: Vec<(&str, &str)> = result
+        .initial_diagnostics
+        .iter()
+        .map(|diagnostic| (diagnostic.path.as_str(), diagnostic.message.as_str()))
+        .collect();
+    assert_eq!(found, [("src/a.f90", "program uses implicit typing")]);
 }

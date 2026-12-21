@@ -346,7 +346,7 @@ pub(super) fn plan(
             )]
         }
         "buf" => buf_steps(input, files, around, root, &mut made)?,
-        "fortitude" => fortitude_steps(input, files),
+        "fortitude" => return Ok(fortitude(input, files)),
         "fsharplint" => fsharplint_steps(input, files, around)?,
         "pkl_lsp" => pkl_lsp_steps(input, files, root, &mut made)?,
         "qmllint" => qmllint_steps(input, files, around.sources, root, &mut made)?,
@@ -465,21 +465,28 @@ fn regal_steps(
     )])
 }
 
-fn fortitude_steps(input: &CheckInput<'_>, files: &[String]) -> Vec<Invocation> {
-    let free_form: Vec<PathBuf> = files
+fn fortitude(input: &CheckInput<'_>, files: &[String]) -> Explicit {
+    let free_form: Vec<&String> = files
         .iter()
-        .map(|name| staged_path(input.scratch_root, name))
-        .filter(|path| super::fortran_free_form(path))
+        .filter(|name| super::fortran_free_form(Path::new(name)))
         .collect();
     if free_form.is_empty() {
-        return Vec::new();
+        return Explicit::default();
     }
-    let refs: Vec<&Path> = free_form.iter().map(PathBuf::as_path).collect();
-    vec![commands::fortitude_check(
-        &input.tool.binary,
-        &refs,
-        input.config,
-    )]
+    let staged: Vec<PathBuf> = free_form
+        .iter()
+        .map(|name| staged_path(input.scratch_root, name))
+        .collect();
+    let refs: Vec<&Path> = staged.iter().map(PathBuf::as_path).collect();
+    Explicit {
+        checked: vec![Some(free_form.into_iter().cloned().collect())],
+        invocations: vec![commands::fortitude_check(
+            &input.tool.binary,
+            &refs,
+            input.config,
+        )],
+        ..Explicit::default()
+    }
 }
 
 fn ty_steps(

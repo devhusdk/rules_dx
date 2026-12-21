@@ -1313,3 +1313,69 @@ fn a_schema_tool_exiting_past_its_finding_codes_is_an_execution_failure() {
         })
     );
 }
+
+#[test]
+fn credo_findings_by_scratch_relative_name_land_on_the_staged_file() {
+    let root = Path::new("/s/scratch");
+    let names = ["/s/scratch/lib/a.ex", "/s/scratch/lib/b.ex"];
+    let stdout = br#"{"issues":[{"category":"readability","check":"Credo.Check.Readability.ModuleDoc","column":11,"filename":"lib/b.ex","line_no":1,"message":"Modules should have a @moduledoc tag.","priority":1,"trigger":"B"}]}"#;
+    let found = parse_output(
+        "credo",
+        "credo",
+        &Output {
+            code: Some(1),
+            stderr: b"dx-credo: {\"invalid\":[]}\n".to_vec(),
+            stdout: stdout.to_vec(),
+        },
+        &Batch {
+            around: &[],
+            config: None,
+            cwd: root,
+            names: &names,
+            rels: &["lib/a.ex", "lib/b.ex"],
+            staged: &names,
+            texts: &[],
+        },
+    )
+    .unwrap();
+    let placed: Vec<(&str, &str)> = found
+        .iter()
+        .map(|each| (each.file.as_str(), each.finding.rule_id.as_str()))
+        .collect();
+    assert_eq!(
+        placed,
+        [("/s/scratch/lib/b.ex", "credo/Readability.ModuleDoc")]
+    );
+}
+
+#[test]
+fn dialyzer_findings_by_workspace_name_land_on_the_staged_file() {
+    let names = ["/s/scratch/src/a.erl"];
+    let found = parse_output(
+        "dialyzer",
+        "dialyzer",
+        &Output {
+            code: Some(2),
+            stderr: Vec::new(),
+            stdout: b"src/a.erl:3:1: Function f/0 has no local return\n".to_vec(),
+        },
+        &Batch {
+            around: &[],
+            config: None,
+            cwd: Path::new("/s/scratch"),
+            names: &names,
+            rels: &["src/a.erl"],
+            staged: &names,
+            texts: &[],
+        },
+    )
+    .unwrap();
+    let placed: Vec<(&str, &str)> = found
+        .iter()
+        .map(|each| (each.file.as_str(), each.finding.message.as_str()))
+        .collect();
+    assert_eq!(
+        placed,
+        [("/s/scratch/src/a.erl", "Function f/0 has no local return")]
+    );
+}

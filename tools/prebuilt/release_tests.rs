@@ -1,7 +1,7 @@
 use super::{
-    Asset, Built, GitHub, Pin, Pins, Release, Releases, built, built_for, created_for_pull,
-    distdir, parse_pins, parse_registry, pin_texts, prune, publish, push, release_name,
-    render_pins, upload, verify,
+    Asset, Built, GitHub, Pin, Pins, Release, Releases, built, built_for, checked,
+    created_for_pull, distdir, parse_pins, parse_registry, pin_texts, prune, publish, push,
+    release_name, render_pins, upload, verify,
 };
 use dx_test_scratch::{tempdir, write_file};
 use std::collections::BTreeMap;
@@ -368,12 +368,11 @@ fn distdir_downloads_the_pinned_binaries_of_drafts_only() {
         "{error}"
     );
     let mut idle = Fake::default();
-    assert!(
-        distdir(&mut idle, &registry(), &Pins::new(), Path::new("d"))
-            .expect("empty")
-            .is_empty()
+    assert_eq!(
+        distdir(&mut idle, &registry(), &Pins::new(), Path::new("d")).expect("empty"),
+        Vec::<String>::new()
     );
-    assert!(idle.calls.is_empty());
+    assert_eq!(idle.calls, Vec::<String>::new());
 }
 
 #[test]
@@ -399,7 +398,7 @@ fn prune_deletes_the_drafts_of_the_closed_pull_request_that_no_open_branch_pins(
     assert_eq!(prune(&mut gh, 7).expect("prune"), ["prebuilt-a-1"]);
     assert_eq!(gh.calls, ["releases", "delete prebuilt-a-1"]);
     gh.open = vec!["[]".to_owned()];
-    assert!(prune(&mut gh, 7).is_err());
+    drop(prune(&mut gh, 7).expect_err("a pins file that is not an object"));
 }
 
 #[test]
@@ -408,7 +407,7 @@ fn a_ref_without_a_pins_file_pins_nothing() {
         pin_texts(r#"{"pins0": {"text": "{}\n"}, "pins1": null}"#),
         Ok(vec!["{}\n".to_owned()])
     );
-    assert!(pin_texts(r#"{"pins0": {}}"#).is_err());
+    drop(pin_texts(r#"{"pins0": {}}"#).expect_err("a ref without its text"));
 }
 
 #[test]
@@ -448,25 +447,20 @@ fn the_registry_names_each_prebuilt_asset_once() {
         .iter()
         .map(|asset| (asset.name.as_str(), asset))
         .collect();
-    assert!(!assets.is_empty());
+    assert_ne!(assets, []);
     assert_eq!(unique.len(), assets.len());
-    assert!(parse_registry("deadnix linux_x86_64\n").is_err());
+    assert_eq!(
+        parse_registry("deadnix linux_x86_64\n"),
+        Err("registry: bad line \"deadnix linux_x86_64\"".to_owned())
+    );
 }
 
 fn git(dir: &Path, args: &[&str]) -> String {
-    let output = Command::new("git")
-        .args(args)
-        .current_dir(dir)
+    let mut command = super::git(dir, args);
+    let _configured: &mut Command = command
         .env("GIT_CONFIG_NOSYSTEM", "1")
-        .env("GIT_CONFIG_GLOBAL", dir.join("none"))
-        .output()
-        .expect("git");
-    assert!(
-        output.status.success(),
-        "git {args:?}: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    String::from_utf8_lossy(&output.stdout).into_owned()
+        .env("GIT_CONFIG_GLOBAL", dir.join("none"));
+    checked(command).unwrap_or_else(|err| panic!("git {args:?}: {err}"))
 }
 
 #[test]

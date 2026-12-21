@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::env;
 use std::fs;
 use std::io::{self, Write as _};
+use std::iter;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
@@ -22,7 +23,7 @@ const PULL_REQUEST: &str = "pull request #";
 
 const COMMIT_MESSAGE: &str = "prebuilt: pin the tool releases this commit builds";
 
-const TIMEOUT: Duration = Duration::from_secs(1800);
+const TIMEOUT: Duration = Duration::from_mins(30);
 
 const USAGE: &str = "usage: release upload --assets DIR --repo OWNER/NAME --built-for SOURCE [--push BRANCH] [--publish SHA]
        release publish --repo OWNER/NAME --target SHA
@@ -53,6 +54,12 @@ struct Release {
 }
 
 type Releases = BTreeMap<String, Release>;
+
+#[derive(Debug, Default)]
+struct ToolBuilds {
+    binaries: Vec<(String, String)>,
+    sha256: BTreeMap<String, String>,
+}
 
 #[derive(Debug, Default)]
 struct Built {
@@ -154,13 +161,11 @@ fn unlicensed(manifest: &str) -> Vec<&str> {
 
 fn built(registry: &[Asset], dir: &Path) -> Result<Built, String> {
     let mut errors = Vec::new();
-    let mut found: BTreeMap<&str, (Vec<(String, String)>, BTreeMap<String, String>)> =
-        BTreeMap::new();
+    let mut found: BTreeMap<&str, ToolBuilds> = BTreeMap::new();
     let mut result = Built::default();
     for asset in registry {
         let binary = dir.join(&asset.name);
-        let files: Vec<PathBuf> = [binary.clone()]
-            .into_iter()
+        let files: Vec<PathBuf> = iter::once(binary.clone())
             .chain(SIDECARS.map(|suffix| dir.join(format!("{}{suffix}", asset.name))))
             .collect();
         let missing: Vec<String> = files
@@ -184,9 +189,9 @@ fn built(registry: &[Asset], dir: &Path) -> Result<Built, String> {
             ));
         }
         let sha = sha256_file_hex(&binary).map_err(|err| format!("{}: {err}", binary.display()))?;
-        let (binaries, shas) = found.entry(&asset.tool).or_default();
-        binaries.push((sha.clone(), asset.name.clone()));
-        drop(shas.insert(asset.key.clone(), sha));
+        let builds = found.entry(&asset.tool).or_default();
+        builds.binaries.push((sha.clone(), asset.name.clone()));
+        drop(builds.sha256.insert(asset.key.clone(), sha));
         result
             .files
             .entry(asset.tool.clone())
@@ -196,7 +201,7 @@ fn built(registry: &[Asset], dir: &Path) -> Result<Built, String> {
     if !errors.is_empty() {
         return Err(errors.join("\n"));
     }
-    for (tool, (binaries, sha256)) in found {
+    for (tool, ToolBuilds { binaries, sha256 }) in found {
         let release = release_name(tool, &binaries);
         drop(result.pins.insert(tool.to_owned(), Pin { release, sha256 }));
     }
@@ -570,8 +575,7 @@ impl GitHub for GhCli {
             "--jq",
             ".[].number",
         ]))?;
-        let refs: Vec<String> = ["HEAD".to_owned()]
-            .into_iter()
+        let refs: Vec<String> = iter::once("HEAD".to_owned())
             .chain(pulls.lines().map(|pull| format!("refs/pull/{pull}/head")))
             .collect();
         let (owner, name) = self

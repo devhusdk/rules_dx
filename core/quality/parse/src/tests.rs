@@ -1,7 +1,8 @@
-use crate::{Failed, Failure, Output, diagnose, parse_output, replayed};
-use quality_exec_schema::schema::Run;
+use crate::{Batch, Failed, Failure, Output, diagnose, parse_output, replayed};
+use quality_exec_schema::schema::{ParseStage, Run};
 use quality_exec_schema::scratch::Scratch;
 use quality_exec_schema::{Root, tokenized};
+use quality_finding::common::ParseError;
 use std::collections::BTreeMap;
 use std::env;
 use std::fs;
@@ -51,15 +52,21 @@ impl Staged {
         files: &BTreeMap<String, String>,
     ) -> Result<Vec<(String, Option<u64>, String)>, Failed> {
         let parsers: Vec<String> = parsers.iter().map(|&id| id.to_owned()).collect();
-        let tool_id = parsers.first().map_or("", String::as_str);
-        let found = diagnose(
-            tool_id,
-            &parsers,
-            runs,
-            files,
-            &self.scratch,
-            &self.execroot,
-        )?;
+        let stage = ParseStage {
+            tool: parsers.first().cloned().unwrap_or_default(),
+            parsers,
+            ..ParseStage::default()
+        };
+        self.diagnosed_in(&stage, runs, files)
+    }
+
+    fn diagnosed_in(
+        &self,
+        stage: &ParseStage,
+        runs: &[Run],
+        files: &BTreeMap<String, String>,
+    ) -> Result<Vec<(String, Option<u64>, String)>, Failed> {
+        let found = diagnose(stage, runs, files, &self.scratch, &self.execroot)?;
         Ok(found
             .into_iter()
             .map(|diagnostic| (diagnostic.path, diagnostic.start_byte, diagnostic.message))
@@ -72,6 +79,15 @@ fn texts(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
         .iter()
         .map(|&(rel, text)| (rel.to_owned(), text.to_owned()))
         .collect()
+}
+
+fn unchecked() -> Batch<'static> {
+    Batch {
+        config: None,
+        cwd: Path::new(""),
+        names: &[],
+        texts: &[],
+    }
 }
 
 fn batch(rels: &[&str]) -> Vec<String> {
@@ -220,7 +236,7 @@ fn graphql_eslint_exiting_past_its_finding_codes_is_an_execution_failure() {
         stdout: Vec::new(),
     };
     assert_eq!(
-        parse_output("graphql_eslint", "graphql_eslint", &out, &[], Path::new("")),
+        parse_output("graphql_eslint", "graphql_eslint", &out, &unchecked()),
         Err(Failure::Execution {
             detail: "exit 2: config not found".to_owned(),
             tool_id: "graphql_eslint".to_owned(),
@@ -236,7 +252,104 @@ fn vale_reads_its_failure_from_stderr_when_stdout_is_an_empty_report() {
         stdout: b"{}\n".to_vec(),
     };
     assert!(matches!(
-        parse_output("vale", "vale", &out, &[], Path::new("")),
+        parse_output("vale", "vale", &out, &unchecked()),
         Err(Failure::Execution { detail, .. }) if detail.contains("asciidoctor not found")
     ));
+}
+
+#[test]
+fn a_hadolint_run_also_guards_the_input_text_of_each_file_it_checked() {
+    let staged = staged();
+    let files = texts(&[("Dockerfile", "FROM busybox:1.36\n")]);
+    let run = Run {
+        batch: batch(&["Dockerfile"]),
+        code: Some(0),
+        stdout: b"[]".to_vec(),
+        ..Run::default()
+    };
+    assert_eq!(
+        staged.diagnosed(&["hadolint"], &[run], &files),
+        Ok(vec![(
+            "Dockerfile".to_owned(),
+            Some(0),
+            "`FROM busybox:1.36` has no `@sha256:` digest; pin the base image by digest".to_owned(),
+        )])
+    );
+}
+
+#[test]
+fn checkmake_must_confirm_loading_the_config_the_plan_names() {
+    let staged = staged();
+    let files = texts(&[("Makefile", "all:\n")]);
+    let stage = ParseStage {
+        config: Some("conf/checkmake.ini".to_owned()),
+        parsers: vec!["checkmake".to_owned()],
+        tool: "checkmake".to_owned(),
+        ..ParseStage::default()
+    };
+    let config = staged
+        .scratch
+        .resolve(Path::new("conf/checkmake.ini"))
+        .unwrap();
+    let loading = |path: &Path| Run {
+        batch: batch(&["Makefile"]),
+        code: Some(0),
+        stderr: staged.recorded(
+            format!("Using configuration file: {:?}\n", path.to_str().unwrap()).as_bytes(),
+        ),
+        ..Run::default()
+    };
+    assert_eq!(
+        staged.diagnosed_in(&stage, &[loading(&config)], &files),
+        Ok(Vec::new())
+    );
+    let defaults = staged.scratch.resolve(Path::new("checkmake.ini")).unwrap();
+    assert!(matches!(
+        staged.diagnosed_in(&stage, &[loading(&defaults)], &files),
+        Err(Failed { failure: Failure::Output { detail, .. }, .. })
+            if detail.contains("did not confirm loading the config")
+    ));
+}
+
+#[test]
+fn a_per_file_tool_names_the_file_its_failed_run_checked() {
+    let staged = staged();
+    let files = texts(&[("a.hs", "main = pure ()\n")]);
+    let run = Run {
+        batch: batch(&["a.hs"]),
+        code: Some(0),
+        stderr: b"Loaded config\n".to_vec(),
+        ..Run::default()
+    };
+    let path = staged.scratch.resolve(Path::new("a.hs")).unwrap();
+    assert_eq!(
+        staged.diagnosed(&["ormolu"], &[run], &files),
+        Err(Failed {
+            failure: Failure::Output {
+                detail: format!(
+                    "{}: {}",
+                    path.to_str().unwrap(),
+                    ParseError::shape("ormolu", "exit 0 with output")
+                ),
+                tool_id: "ormolu".to_owned(),
+            },
+            stderr: b"Loaded config\n".to_vec(),
+        })
+    );
+    let batched = Run {
+        batch: batch(&["a.hs", "b.hs"]),
+        code: Some(0),
+        ..Run::default()
+    };
+    let both = texts(&[("a.hs", "main = pure ()\n"), ("b.hs", "main = pure ()\n")]);
+    assert_eq!(
+        staged.diagnosed(&["ormolu"], &[batched], &both),
+        Err(Failed {
+            failure: Failure::Execution {
+                detail: "ormolu checks one file per run, not 2".to_owned(),
+                tool_id: "ormolu".to_owned(),
+            },
+            stderr: Vec::new(),
+        })
+    );
 }

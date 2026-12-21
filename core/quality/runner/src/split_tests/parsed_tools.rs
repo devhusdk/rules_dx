@@ -188,6 +188,54 @@ fn the_parse_plan_names_the_parser_each_capability_reads() {
         id: "pydoclint",
     };
     assert_eq!(parsers(&pydoclint, "lint"), ["pydoclint"]);
+    let perltidy = Tool {
+        class: "perl",
+        file: "a.pl",
+        id: "perltidy",
+    };
+    assert_eq!(parsers(&perltidy, "format"), ["perltidy"]);
+    let chktex = Tool {
+        class: "latex",
+        file: "a.tex",
+        id: "chktex",
+    };
+    assert_eq!(parsers(&chktex, "lint"), ["chktex"]);
+    let zig_ast_check = Tool {
+        class: "zig",
+        file: "a.zig",
+        id: "zig_ast_check",
+    };
+    assert_eq!(parsers(&zig_ast_check, "lint"), ["zig_ast_check"]);
+}
+
+#[test]
+fn a_formatter_compares_its_output_with_the_input_text_the_plan_reads() {
+    let tool = Tool {
+        class: "qml",
+        file: "a.qml",
+        id: "qmlformat",
+    };
+    let fixture = tool_fixture(&tool, "format", "Item {}\n");
+    let formatted = |stdout: &str| Run {
+        batch: vec![tool.file.to_owned()],
+        stdout: stdout.as_bytes().to_vec(),
+        ..run(tool_staged_args(&fixture, &tool), 0i32, Vec::new())
+    };
+    let diagnosed = |stdout: &str| {
+        let mut checked = capture(vec![formatted(stdout)]);
+        checked.convergence = Convergence::Stable;
+        parsed(&fixture, &checked)
+            .unwrap()
+            .initial_diagnostics
+            .into_iter()
+            .map(|diagnostic| (diagnostic.path, diagnostic.tool_id))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(diagnosed("Item {}\n"), []);
+    assert_eq!(
+        diagnosed("Item {\n}\n"),
+        [("a.qml".to_owned(), "qmlformat".to_owned())]
+    );
 }
 
 #[test]

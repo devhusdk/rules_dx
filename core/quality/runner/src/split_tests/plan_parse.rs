@@ -99,6 +99,7 @@ fn plan_writes_the_stages_and_inputs_parse_reads() {
                 .sources,
             stages: vec![ParseStage {
                 classes: vec!["toml".to_owned()],
+                config: None,
                 files: vec!["a.toml".to_owned()],
                 parsers: Vec::new(),
                 tool: "taplo".to_owned(),
@@ -244,7 +245,10 @@ fn each_file_tools_spawn_once_per_file() {
         assert_eq!(planned.stages[0].check_budget, Some(0), "{id}");
         let runs: Vec<Run> = [file, "b/B.hs"]
             .iter()
-            .map(|rel| run(batch_args(&fixture, &[rel]), 0i32, Vec::new()))
+            .map(|rel| Run {
+                batch: vec![(*rel).to_owned()],
+                ..run(batch_args(&fixture, &[rel]), 0i32, Vec::new())
+            })
             .collect();
         let mut clean = capture(runs);
         clean.convergence = Convergence::Stable;

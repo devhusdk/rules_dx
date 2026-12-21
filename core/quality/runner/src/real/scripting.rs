@@ -1,10 +1,7 @@
 use quality_adapter::dockerfile_guard;
-use quality_adapter::parsers::checkmake::parse_checkmake;
 use quality_adapter::parsers::credo::parse_credo;
 use quality_adapter::parsers::dialyzer::parse_dialyzer;
 use quality_adapter::parsers::elvis::parse_elvis;
-use quality_adapter::parsers::hadolint::parse_hadolint;
-use quality_adapter::parsers::ormolu::parse_ormolu;
 use quality_adapter::parsers::pkl_lsp::parse_pkl_lsp;
 use quality_commands::commands;
 use quality_exec_schema::schema::EXECROOT;
@@ -12,18 +9,17 @@ use quality_finding::common::FileFinding;
 use quality_parsers_scripting::jet::parse_jet;
 use quality_parsers_scripting::julialint::parse_julialint;
 use quality_parsers_scripting::luals::parse_luals;
-use quality_parsers_scripting::perltidy::parse_perltidy;
 use quality_parsers_scripting::phpcs::parse_phpcs;
 use quality_parsers_scripting::phpstan::parse_phpstan;
 
-use super::check::{CheckCall, ToolDef, in_file, real_launcher};
+use super::check::{CheckCall, ToolDef, real_launcher};
 use super::single_run::paths;
 use super::split::{SplitCheck, required_config};
 use super::{
     Invocation, JULIALINT_SHIPPED, PKL_LSP_HOME_REL, Path, PathBuf, RealBackend, RealTool,
-    RunnerError, execution, missing_base, parse_child, parsed, tool_env, with_stderr,
+    RunnerError, each_file, execution, missing_base, parse_child, parse_child_in, parsed, tool_env,
+    with_stderr,
 };
-use core::slice;
 use std::ffi::OsString;
 use std::fs;
 
@@ -32,8 +28,12 @@ const PHPCS_STANDARD: &str = "PSR12";
 const PHPSTAN_LEVEL: u8 = 5;
 
 const PARSED: &[&str] = &[
+    "checkmake",
     "erlfmt",
+    "hadolint",
     "mix_format",
+    "ormolu",
+    "perltidy",
     "rubocop",
     "selene",
     "shellcheck",
@@ -81,7 +81,11 @@ pub(super) const TOOLS: &[ToolDef] = &[
     },
     ToolDef {
         id: "perltidy",
-        run: perltidy,
+        run: |backend, call| {
+            each_file(backend, call, |path| {
+                commands::perltidy_check(&call.tool.binary, path, call.config)
+            })
+        },
     },
     ToolDef {
         id: "elvis",
@@ -109,7 +113,11 @@ pub(super) const TOOLS: &[ToolDef] = &[
     },
     ToolDef {
         id: "ormolu",
-        run: ormolu,
+        run: |backend, call| {
+            each_file(backend, call, |path| {
+                commands::ormolu_check(&call.tool.binary, &[path])
+            })
+        },
     },
     ToolDef {
         id: "rubocop",
@@ -761,27 +769,6 @@ fn sorbet(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding
     parse_child(tool_id, "sorbet", out, &strs, scratch.root())
 }
 
-fn perltidy(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>, RunnerError> {
-    let tool_id = call.tool_id;
-    let tool = call.tool;
-    let scratch = &call.staged.scratch;
-    let pairs = &call.staged.pairs;
-    let mut findings = Vec::new();
-    for (workspace, absolute) in pairs.iter().map(|pair| (&pair.0, &pair.1)) {
-        let invocation = commands::perltidy_check(&tool.binary, absolute.as_path(), call.config);
-        let out = backend.run(tool_id, tool, &invocation, scratch)?;
-        let input = fs::read(absolute)
-            .map_err(|err| execution(tool_id, format!("read {workspace}: {err}")))?;
-        let name = absolute.to_string_lossy();
-        let found = parsed(
-            tool_id,
-            parse_perltidy(&out.stdout, &out.stderr, out.code, &input, &name),
-        )?;
-        findings.extend(found);
-    }
-    Ok(findings)
-}
-
 fn elvis(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>, RunnerError> {
     let tool_id = call.tool_id;
     let tool = call.tool;
@@ -933,26 +920,6 @@ fn stylua(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding
     parse_child(tool_id, "stylua", out, &strs, scratch.root())
 }
 
-fn ormolu(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>, RunnerError> {
-    let tool_id = call.tool_id;
-    let tool = call.tool;
-    let scratch = &call.staged.scratch;
-    let (refs, names) = paths(call);
-    let strs: Vec<&str> = names.iter().map(String::as_str).collect();
-    let mut merged = Vec::new();
-    for (name, path) in strs.iter().zip(refs.iter()) {
-        let invocation = commands::ormolu_check(&tool.binary, slice::from_ref(path));
-        let out = backend.run(tool_id, tool, &invocation, scratch)?;
-        let found = parsed(
-            tool_id,
-            parse_ormolu(&out.stdout, &out.stderr, out.code, &[*name]),
-        )
-        .map_err(|err| in_file(err, name))?;
-        merged.extend(found);
-    }
-    Ok(merged)
-}
-
 fn rubocop(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>, RunnerError> {
     if call.capability != "format" {
         return lint_family(backend, call);
@@ -969,6 +936,10 @@ fn rubocop(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFindin
 
 fn hadolint(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>, RunnerError> {
     let mut findings = lint_family(backend, call)?;
+    // The hadolint parser guards the files it reads; upstream reports never reach it.
+    if call.tool.upstream_diagnostics.is_empty() {
+        return Ok(findings);
+    }
     let (refs, names) = paths(call);
     for (name, path) in names.iter().zip(refs) {
         let bytes =
@@ -1015,23 +986,28 @@ fn lint_family(
             _ => commands::shellcheck_check(&tool.binary, &refs, config),
         };
         let out = backend.run(tool_id, tool, &invocation, scratch)?;
-        match tool_id {
-            "checkmake" => parsed(
-                tool_id,
-                parse_checkmake(
-                    &out.stdout,
-                    &out.stderr,
-                    out.code,
-                    &strs,
-                    config.and_then(Path::to_str),
-                ),
-            ),
-            "hadolint" => parsed(
-                tool_id,
-                parse_hadolint(&out.stdout, &out.stderr, out.code, &strs),
-            ),
-            _ => parse_child(tool_id, tool_id, out, &strs, scratch.root()),
-        }
+        let inputs = if tool_id == "hadolint" {
+            refs.iter()
+                .zip(&strs)
+                .map(|(path, name)| {
+                    fs::read(path).map_err(|err| execution(tool_id, format!("read {name}: {err}")))
+                })
+                .collect::<Result<Vec<_>, _>>()?
+        } else {
+            Vec::new()
+        };
+        let texts: Vec<&[u8]> = inputs.iter().map(Vec::as_slice).collect();
+        parse_child_in(
+            tool_id,
+            tool_id,
+            out,
+            &quality_parse::Batch {
+                config: config.and_then(Path::to_str),
+                cwd: scratch.root(),
+                names: &strs,
+                texts: &texts,
+            },
+        )
     } else {
         RealBackend::check_file_family_delegated(tool_id, tool, pairs)
     }

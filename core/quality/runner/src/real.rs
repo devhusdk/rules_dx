@@ -468,12 +468,61 @@ fn parse_child(
     names: &[&str],
     cwd: &Path,
 ) -> Result<Vec<FileFinding>, RunnerError> {
+    parse_child_in(
+        tool_id,
+        parser,
+        out,
+        &quality_parse::Batch {
+            config: None,
+            cwd,
+            names,
+            texts: &[],
+        },
+    )
+}
+
+fn parse_child_in(
+    tool_id: &str,
+    parser: &str,
+    out: ChildOutput,
+    batch: &quality_parse::Batch<'_>,
+) -> Result<Vec<FileFinding>, RunnerError> {
     let output = quality_parse::Output {
         code: out.code,
         stderr: out.stderr,
         stdout: out.stdout,
     };
-    quality_parse::parse_output(tool_id, parser, &output, names, cwd).map_err(failed)
+    quality_parse::parse_output(tool_id, parser, &output, batch).map_err(failed)
+}
+
+/// Runs a tool that checks one file per spawn and parses each run with that file's input text.
+fn each_file(
+    backend: &RealBackend,
+    call: &check::CheckCall<'_>,
+    build: impl Fn(&Path) -> Invocation,
+) -> Result<Vec<FileFinding>, RunnerError> {
+    let scratch = &call.staged.scratch;
+    let mut found = Vec::new();
+    for pair in &call.staged.pairs {
+        let workspace = &pair.0;
+        let absolute = &pair.1;
+        let out = backend.run(call.tool_id, call.tool, &build(absolute), scratch)?;
+        let input = std::fs::read(absolute)
+            .map_err(|err| execution(call.tool_id, format!("read {workspace}: {err}")))?;
+        let name = absolute.to_string_lossy();
+        found.extend(parse_child_in(
+            call.tool_id,
+            call.tool_id,
+            out,
+            &quality_parse::Batch {
+                config: call.config.and_then(Path::to_str),
+                cwd: scratch.root(),
+                names: &[name.as_ref()],
+                texts: &[&input],
+            },
+        )?);
+    }
+    Ok(found)
 }
 
 pub(crate) fn step_parsers(tool_id: &str, capability: &str, steps: &[Step]) -> Vec<String> {

@@ -2,22 +2,16 @@ use quality_adapter::parsers::buildifier::parse_buildifier;
 use quality_adapter::parsers::dart_analyze::{DartAnalyzeView, parse_dart_analyze};
 use quality_adapter::parsers::dart_format::parse_dart_format;
 use quality_adapter::parsers::fortitude::parse_fortitude;
-use quality_adapter::parsers::qmlformat::parse_qmlformat;
 use quality_adapter::parsers::qmllint::{QmllintView, parse_qmllint};
-use quality_adapter::parsers::swift_format::parse_swift_format;
-use quality_adapter::parsers::zig_ast_check::parse_zig_ast_check;
-use quality_adapter::zig_guard;
 use quality_finding::common::FileFinding;
-use quality_parsers_markup::chktex::parse_chktex;
-use quality_parsers_markup::latexindent::parse_latexindent;
 use quality_parsers_markup::tinymist::parse_tinymist;
 
 use core::iter;
 
-use super::check::{CheckCall, ToolDef, in_file};
+use super::check::{CheckCall, ToolDef};
 use super::split::{SplitCheck, required_config};
 use super::{
-    Invocation, Path, PathBuf, RealBackend, RealTool, RunnerError, commands, execution,
+    Invocation, Path, PathBuf, RealBackend, RealTool, RunnerError, commands, each_file, execution,
     fortran_free_form, parse_child, parsed,
 };
 
@@ -93,15 +87,20 @@ fn dart_analysis(
 }
 
 const PARSED: &[&str] = &[
+    "chktex",
     "clang_format",
     "docstrfmt",
     "dscanner",
     "gersemi",
     "gofumpt",
     "julia_format",
+    "latexindent",
     "mbake",
+    "qmlformat",
     "staticcheck",
+    "swift_format",
     "swift_lint",
+    "zig_ast_check",
     "zig_fmt",
 ];
 
@@ -192,7 +191,11 @@ pub(super) const TOOLS: &[ToolDef] = &[
     },
     ToolDef {
         id: "qmlformat",
-        run: qmlformat,
+        run: |backend, call| {
+            each_file(backend, call, |path| {
+                commands::qmlformat_check(&call.tool.binary, &[path], call.config)
+            })
+        },
     },
     ToolDef {
         id: "qmllint",
@@ -269,26 +272,9 @@ pub(super) const TOOLS: &[ToolDef] = &[
     ToolDef {
         id: "swift_format",
         run: |backend, call| {
-            let config = RealBackend::config_abs(call.tool_id, call.tool, &call.staged.scratch)?;
-            let mut findings = Vec::new();
-            for pair in &call.staged.pairs {
-                let workspace = &pair.0;
-                let absolute = &pair.1;
-                let invocation = commands::swift_format_check(
-                    &call.tool.binary,
-                    absolute.as_path(),
-                    config.as_deref(),
-                );
-                let out = run(backend, call, &invocation)?;
-                let input = std::fs::read(absolute)
-                    .map_err(|err| execution(call.tool_id, format!("read {workspace}: {err}")))?;
-                let name = absolute.to_string_lossy();
-                findings.extend(parsed(
-                    call.tool_id,
-                    parse_swift_format(&out.stdout, &out.stderr, out.code, &input, &name),
-                )?);
-            }
-            Ok(findings)
+            each_file(backend, call, |path| {
+                commands::swift_format_check(&call.tool.binary, path, call.config)
+            })
         },
     },
     ToolDef {
@@ -333,7 +319,11 @@ pub(super) const TOOLS: &[ToolDef] = &[
     },
     ToolDef {
         id: "zig_ast_check",
-        run: zig_ast_check,
+        run: |backend, call| {
+            each_file(backend, call, |path| {
+                commands::zig_ast_check(&call.tool.binary, path)
+            })
+        },
     },
     ToolDef {
         id: "zig_fmt",
@@ -357,34 +347,18 @@ pub(super) const TOOLS: &[ToolDef] = &[
     ToolDef {
         id: "chktex",
         run: |backend, call| {
-            per_file(
-                backend,
-                call,
-                |path| commands::chktex_check(&call.tool.binary, path),
-                |out, name| {
-                    parsed(
-                        call.tool_id,
-                        parse_chktex(&out.stdout, &out.stderr, out.code, &[name]),
-                    )
-                },
-            )
+            each_file(backend, call, |path| {
+                commands::chktex_check(&call.tool.binary, path)
+            })
         },
     },
     ToolDef {
         id: "latexindent",
         run: |backend, call| {
             let cruft = RealBackend::latexindent_cruft(call.staged.scratch.root());
-            per_file(
-                backend,
-                call,
-                |path| commands::latexindent_check(&call.tool.binary, path, &cruft, call.config),
-                |out, name| {
-                    parsed(
-                        call.tool_id,
-                        parse_latexindent(&out.stdout, &out.stderr, out.code, &[name]),
-                    )
-                },
-            )
+            each_file(backend, call, |path| {
+                commands::latexindent_check(&call.tool.binary, path, &cruft, call.config)
+            })
         },
     },
     ToolDef {
@@ -702,53 +676,6 @@ fn need_config<'a>(call: &CheckCall<'a>) -> Result<&'a Path, RunnerError> {
     })
 }
 
-fn per_file<B, P>(
-    backend: &RealBackend,
-    call: &CheckCall<'_>,
-    build: B,
-    parse: P,
-) -> Result<Vec<FileFinding>, RunnerError>
-where
-    B: Fn(&Path) -> Invocation,
-    P: Fn(&quality_commands::exec::ChildOutput, &str) -> Result<Vec<FileFinding>, RunnerError>,
-{
-    let (refs, names) = paths(call);
-    let mut merged = Vec::new();
-    for (name, path) in names.iter().zip(refs.iter()) {
-        let out = run(backend, call, &build(path))?;
-        merged.extend(parse(&out, name).map_err(|err| in_file(err, name))?);
-    }
-    Ok(merged)
-}
-
-fn zig_ast_check(
-    backend: &RealBackend,
-    call: &CheckCall<'_>,
-) -> Result<Vec<FileFinding>, RunnerError> {
-    use core::str;
-    use std::fs;
-    let mut findings = per_file(
-        backend,
-        call,
-        |path| commands::zig_ast_check(&call.tool.binary, path),
-        |out, name| {
-            parsed(
-                call.tool_id,
-                parse_zig_ast_check(&out.stdout, &out.stderr, out.code, &[name]),
-            )
-        },
-    )?;
-    let (refs, names) = paths(call);
-    for (name, path) in names.iter().zip(refs) {
-        let bytes =
-            fs::read(path).map_err(|err| execution(call.tool_id, format!("read {name}: {err}")))?;
-        if let Ok(source) = str::from_utf8(&bytes) {
-            findings.extend(zig_guard::zig_guard(name, source));
-        }
-    }
-    Ok(findings)
-}
-
 pub(super) fn buildifier_check_invocation(tool: &RealTool, files: &[&Path]) -> Invocation {
     let cwd_rel = RealBackend::cwd_rel("buildifier", tool.config_rel.as_deref());
     commands::buildifier_check(
@@ -787,44 +714,6 @@ fn buildifier(
         }
     }
     Ok(kept)
-}
-fn qmlformat(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>, RunnerError> {
-    use std::fs;
-    let mut findings = Vec::new();
-    for pair in &call.staged.pairs {
-        let workspace = &pair.0;
-        let absolute = &pair.1;
-        let invocation =
-            commands::qmlformat_check(&call.tool.binary, &[absolute.as_path()], call.config);
-        let out = run(backend, call, &invocation)?;
-        let input = fs::read(absolute)
-            .map_err(|err| execution(call.tool_id, format!("read {workspace}: {err}")))?;
-        let stdout = if input.contains(&b'\r') {
-            out.stdout.clone()
-        } else {
-            lf_only(&out.stdout)
-        };
-        let found = parsed(
-            call.tool_id,
-            parse_qmlformat(&stdout, out.code, &input, workspace),
-        )?;
-        for mut item in found {
-            item.file = absolute.to_string_lossy().into_owned();
-            findings.push(item);
-        }
-    }
-    Ok(findings)
-}
-
-fn lf_only(bytes: &[u8]) -> Vec<u8> {
-    let mut kept = Vec::with_capacity(bytes.len());
-    for (index, byte) in bytes.iter().enumerate() {
-        if *byte == b'\r' && bytes.get(index + 1) == Some(&b'\n') {
-            continue;
-        }
-        kept.push(*byte);
-    }
-    kept
 }
 
 fn qmllint(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>, RunnerError> {

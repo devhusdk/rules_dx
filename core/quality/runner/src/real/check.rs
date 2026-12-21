@@ -472,30 +472,6 @@ pub(super) fn without_scratch_root(message: &str, root: &Path) -> String {
     message.replace(&native, "").replace(&forward, "")
 }
 
-pub(super) fn in_file(err: RunnerError, name: &str) -> RunnerError {
-    match err {
-        RunnerError::ToolExecution { tool_id, detail } => RunnerError::ToolExecution {
-            tool_id,
-            detail: format!("{name}: {detail}"),
-        },
-        RunnerError::ToolOutput { tool_id, detail } => RunnerError::ToolOutput {
-            tool_id,
-            detail: format!("{name}: {detail}"),
-        },
-        other @ (RunnerError::EmptyProducer
-        | RunnerError::UnknownCapability { .. }
-        | RunnerError::EmptyStages
-        | RunnerError::EmptyToolId { .. }
-        | RunnerError::UnknownTool { .. }
-        | RunnerError::EmptyClassIds { .. }
-        | RunnerError::EmptyStageSources { .. }
-        | RunnerError::DuplicateFile { .. }
-        | RunnerError::InvalidUtf8 { .. }
-        | RunnerError::MissingFile { .. }
-        | RunnerError::UnplaceableFinding { .. }) => other,
-    }
-}
-
 fn in_batch(err: RunnerError, index: usize, total: usize) -> RunnerError {
     if total <= 1 {
         return err;

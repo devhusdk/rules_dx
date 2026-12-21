@@ -101,6 +101,7 @@ fn a_parse_plan_round_trips_and_refuses_another_schema() {
         stages: vec![
             ParseStage {
                 classes: vec!["toml".to_owned()],
+                config: Some("taplo.toml".to_owned()),
                 files: vec!["a.toml".to_owned()],
                 parsers: vec!["taplo".to_owned()],
                 tool: "taplo".to_owned(),

@@ -2,7 +2,7 @@ use alloc::collections::BTreeMap;
 use core::fmt;
 use serde_json::{Map, Value};
 
-pub const SCHEMA_VERSION: u64 = 25;
+pub const SCHEMA_VERSION: u64 = 26;
 pub const SCRATCH: &str = "${scratch}";
 pub const EXECROOT: &str = "${execroot}";
 pub const SCRATCH_JSON: &str = "${scratch_json}";
@@ -237,6 +237,7 @@ pub struct Plan {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct ParseStage {
     pub classes: Vec<String>,
+    pub config: Option<String>,
     pub files: Vec<String>,
     pub parsers: Vec<String>,
     pub tool: String,
@@ -568,8 +569,14 @@ impl Plan {
 impl ParseStage {
     fn from_value(value: &Value) -> Result<Self, Malformed> {
         let doc = object(value, "parse stage")?;
+        let config = field(doc, "config")?;
         Ok(Self {
             classes: texts(field(doc, "classes")?, "classes")?,
+            config: if config.is_null() {
+                None
+            } else {
+                Some(text(config, "config")?)
+            },
             files: texts(field(doc, "files")?, "files")?,
             parsers: texts(field(doc, "parsers")?, "parsers")?,
             tool: text(field(doc, "tool")?, "tool")?,
@@ -579,6 +586,10 @@ impl ParseStage {
     fn to_value(&self) -> Value {
         document(vec![
             ("classes", string_array(&self.classes)),
+            (
+                "config",
+                self.config.clone().map_or(Value::Null, Value::String),
+            ),
             ("files", string_array(&self.files)),
             ("parsers", string_array(&self.parsers)),
             ("tool", Value::String(self.tool.clone())),

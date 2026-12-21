@@ -22,7 +22,6 @@ TOOLS = {
         "engine": "split",
         "fallback": "@rules_dx//config:tool_dialyzer_default",
         "kind": "setting",
-        "reads_staged_names": True,
         "resources": "heavy",
         "shard": "erlang",
         "split_typecheck": True,

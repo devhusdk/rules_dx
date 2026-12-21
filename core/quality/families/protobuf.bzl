@@ -11,7 +11,6 @@ TOOLS = {
         "config": real_config_flag("//config:config_buf"),
         "engine": "split",
         "kind": "file",
-        "reads_resolves": True,
         "resources": "light",
         "shard": "protobuf",
         "split_typecheck": True,

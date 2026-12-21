@@ -808,36 +808,6 @@ def real_pipeline_unit_tests(name):
                 "real aspects: table tool 'opa' runs typecheck without split_typecheck",
             ),
             expect_equal(
-                "reads_resolves needs the split engine",
-                _shape_error({"biome": _FILE_TOOL | {"reads_resolves": True}}),
-                "real aspects: table tool 'biome' sets reads_resolves without the split engine",
-            ),
-            expect_equal(
-                "a split tool may read its resolves in the plan",
-                _shape_error({"biome": _FILE_TOOL | {"engine": "split", "reads_resolves": True}}),
-                "",
-            ),
-            expect_equal(
-                "reads_search_paths needs the split engine",
-                _shape_error({"biome": _FILE_TOOL | {"reads_search_paths": True}}),
-                "real aspects: table tool 'biome' sets reads_search_paths without the split engine",
-            ),
-            expect_equal(
-                "a split tool may read its search paths in the plan",
-                _shape_error({"biome": _FILE_TOOL | {"engine": "split", "reads_search_paths": True}}),
-                "",
-            ),
-            expect_equal(
-                "reads_staged_names needs the split engine",
-                _shape_error({"biome": _FILE_TOOL | {"reads_staged_names": True}}),
-                "real aspects: table tool 'biome' sets reads_staged_names without the split engine",
-            ),
-            expect_equal(
-                "a split tool may read staged names in the plan",
-                _shape_error({"biome": _FILE_TOOL | {"engine": "split", "reads_staged_names": True}}),
-                "",
-            ),
-            expect_equal(
                 "a setting tool with a fallback may run the split engine",
                 _shape_error({"qmlformat": _SETTING_TOOL | {"engine": "split", "fallback": "x"}}),
                 "",

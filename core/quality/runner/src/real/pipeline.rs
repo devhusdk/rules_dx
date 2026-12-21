@@ -1,15 +1,15 @@
 use super::real_fix::FixSession;
-use super::{RealBackend, StagedScratch, cleaned, delegated};
+use super::{RealBackend, StagedScratch, cleaned, delegated, execution, failed};
 use crate::{
     Convergence, FileInput, QualityResult, RunnerError, StageSpec, assemble, full_selection,
     max_rounds_for_capability, run_convergence, stage_subset, validate_request,
 };
 use alloc::collections::{BTreeMap, BTreeSet};
-use core::str;
-use quality_adapter::{PlacementText, place_finding_with};
+use core::cell::RefCell;
+use core::{mem, str};
+use quality_exec_schema::schema::Run;
 use quality_result::proto::Diagnostic;
-use std::collections::HashMap;
-use std::ffi::OsStr;
+use std::env;
 
 type Converged = (BTreeMap<String, String>, u32, Convergence);
 
@@ -44,50 +44,51 @@ impl RealBackend {
             resolve_pairs: _resolve_pairs,
             sibling_pairs: _sibling_pairs,
         } = staged;
-        let mut by_absolute: HashMap<&OsStr, &str> = HashMap::new();
-        let mut by_workspace: HashMap<&str, &str> = HashMap::new();
-        let mut texts: HashMap<&str, PlacementText<'_>> = HashMap::new();
-        for pair in &pairs {
-            let workspace = &pair.0;
-            let absolute = &pair.1;
-            let _unused_absolute = by_absolute.insert(absolute.as_os_str(), workspace);
-            let _unused_workspace = by_workspace.insert(workspace, workspace);
-            if let Some(text) = files.get(workspace) {
-                let placement =
-                    PlacementText::new(text).map_err(|err| RunnerError::UnplaceableFinding {
-                        tool_id: tool_id.to_owned(),
-                        detail: format!("{workspace}: {err}"),
-                    })?;
-                let _unused_text = texts.insert(workspace, placement);
-            }
-        }
-        let mut diagnostics = Vec::with_capacity(collected.len());
-        for found in &collected {
-            let workspace = by_absolute
-                .get(OsStr::new(&found.file))
-                .map(|name| (*name).to_owned())
-                .ok_or_else(|| RunnerError::UnplaceableFinding {
-                    tool_id: tool_id.to_owned(),
-                    detail: format!("finding names unstaged file: {}", found.file),
-                })?;
-            let text = texts
-                .get(workspace.as_str())
-                .ok_or_else(|| RunnerError::MissingFile {
-                    path: workspace.clone(),
-                })?;
-            diagnostics.push(
-                place_finding_with(&found.finding, &workspace, text, |file| {
-                    let name = by_workspace
-                        .get(file)
-                        .or_else(|| by_absolute.get(OsStr::new(file)))?;
-                    Some(((*name).to_owned(), texts.get(name)?))
-                })
-                .map_err(|err| RunnerError::UnplaceableFinding {
-                    tool_id: tool_id.to_owned(),
-                    detail: err.to_string(),
-                })?,
-            );
-        }
+        let mut diagnostics =
+            quality_parse::place(tool_id, &collected, &pairs, files).map_err(failed)?;
+        diagnostics.extend(delegated::build_dep_diagnostics(tool_id, tool)?);
+        cleaned(tool_id, scratch, diagnostics)
+    }
+
+    fn diagnose_call(
+        &self,
+        capability: &str,
+        call: &StageCall<'_>,
+    ) -> Result<Vec<Diagnostic>, RunnerError> {
+        self.diagnose_with_resolve(
+            &call.stage.tool_id,
+            capability,
+            call.files,
+            call.siblings,
+            call.resolve,
+        )
+    }
+
+    fn parse_runs(
+        &self,
+        tool_id: &str,
+        parsers: &[String],
+        runs: &[Run],
+        files: &BTreeMap<String, String>,
+    ) -> Result<Vec<Diagnostic>, RunnerError> {
+        self.last_stderr.borrow_mut().clear();
+        let tool = self.tool(tool_id)?;
+        let cwd =
+            env::current_dir().map_err(|err| execution(tool_id, format!("exec root: {err}")))?;
+        let execroot = cwd.to_str().ok_or_else(|| {
+            execution(
+                tool_id,
+                format!("exec root is not UTF-8: {}", cwd.display()),
+            )
+        })?;
+        let scratch = self.fresh_scratch(tool_id)?;
+        let mut diagnostics = quality_parse::diagnose(
+            tool_id, parsers, runs, files, &scratch, execroot,
+        )
+        .map_err(|parse_failed| {
+            *self.last_stderr.borrow_mut() = parse_failed.stderr;
+            failed(parse_failed.failure)
+        })?;
         diagnostics.extend(delegated::build_dep_diagnostics(tool_id, tool)?);
         cleaned(tool_id, scratch, diagnostics)
     }
@@ -146,6 +147,20 @@ pub(crate) fn run_real_pipeline_with_siblings(
     run_real_pipeline_with_resolve(producer, capability, stages, files, siblings, &[], backend)
 }
 
+pub(crate) struct ParsedRuns<'plan> {
+    pub(crate) parsers: &'plan [Vec<String>],
+    pub(crate) runs: Vec<Run>,
+}
+
+struct StageCall<'call> {
+    files: &'call BTreeMap<String, String>,
+    index: usize,
+    recheck: bool,
+    resolve: &'call BTreeMap<String, String>,
+    siblings: &'call BTreeMap<String, String>,
+    stage: &'call StageSpec,
+}
+
 #[inline]
 pub(crate) fn run_replayed_pipeline(
     producer: &str,
@@ -154,8 +169,10 @@ pub(crate) fn run_replayed_pipeline(
     inputs: (&[FileInput], &[FileInput], &[FileInput]),
     backend: &RealBackend,
     capture: Converged,
+    parsed: ParsedRuns<'_>,
 ) -> Result<QualityResult, RunnerError> {
     let (changed, rounds, convergence) = capture;
+    let pending = RefCell::new(parsed.runs);
     run_stages_with(
         producer,
         capability,
@@ -172,8 +189,37 @@ pub(crate) fn run_replayed_pipeline(
             }
             Ok((terminal, rounds, convergence))
         },
+        |call| {
+            let Some(parsers) = parsed
+                .parsers
+                .get(call.index)
+                .filter(|parsers| !parsers.is_empty())
+            else {
+                return backend.diagnose_call(capability, call);
+            };
+            let (runs, rest): (Vec<Run>, Vec<Run>) = mem::take(&mut *pending.borrow_mut())
+                .into_iter()
+                .partition(|run| {
+                    run.recheck == call.recheck
+                        && usize::try_from(run.stage).is_ok_and(|stage| stage == call.index)
+                });
+            *pending.borrow_mut() = rest;
+            backend.parse_runs(&call.stage.tool_id, parsers, &runs, call.files)
+        },
     )
     .and_then(|result| backend.finish_replay(producer).map(|()| result))
+    .and_then(|result| {
+        pending
+            .borrow()
+            .iter()
+            .find(|run| !run.optional)
+            .map_or(Ok(result), |run| {
+                Err(RunnerError::ToolOutput {
+                    detail: format!("capture run {:?} was never parsed", run.args),
+                    tool_id: producer.to_owned(),
+                })
+            })
+    })
     .map_err(|err| backend.located(err))
 }
 
@@ -204,6 +250,7 @@ fn run_stages(
             session.close()?;
             Ok(converged)
         },
+        |call| backend.diagnose_call(capability, call),
     )
 }
 
@@ -217,6 +264,7 @@ fn run_stages_with(
         &BTreeMap<String, String>,
         &BTreeSet<String>,
     ) -> Result<Converged, RunnerError>,
+    diagnose: impl Fn(&StageCall<'_>) -> Result<Vec<Diagnostic>, RunnerError>,
 ) -> Result<QualityResult, RunnerError> {
     let (files, siblings, resolve) = inputs;
     let (capability_value, initial) =
@@ -252,17 +300,21 @@ fn run_stages_with(
         })?;
         let _unused = resolve_texts.insert(item.path.clone(), text.to_owned());
     }
-    let mut initial_diagnostics = Vec::new();
-    for stage in stages {
-        let subset = stage_subset(stage, &initial)?;
-        initial_diagnostics.extend(backend.diagnose_with_resolve(
-            &stage.tool_id,
-            capability,
-            &subset,
-            &sibling_texts,
-            &resolve_texts,
-        )?);
-    }
+    let diagnosed = |texts: &BTreeMap<String, String>, recheck: bool| {
+        let mut diagnostics = Vec::new();
+        for (index, stage) in stages.iter().enumerate() {
+            diagnostics.extend(diagnose(&StageCall {
+                files: &stage_subset(stage, texts)?,
+                index,
+                recheck,
+                resolve: &resolve_texts,
+                siblings: &sibling_texts,
+                stage,
+            })?);
+        }
+        Ok::<_, RunnerError>(diagnostics)
+    };
+    let initial_diagnostics = diagnosed(&initial, false)?;
     let known: BTreeSet<String> = resolve_texts
         .keys()
         .chain(sibling_texts.keys())
@@ -270,21 +322,11 @@ fn run_stages_with(
         .cloned()
         .collect();
     let (terminal, completed_rounds, convergence) = converge(&initial, &known)?;
-    let mut terminal_diagnostics = Vec::new();
-    if terminal == initial {
-        terminal_diagnostics.clone_from(&initial_diagnostics);
+    let terminal_diagnostics = if terminal == initial {
+        initial_diagnostics.clone()
     } else {
-        for stage in stages {
-            let subset = stage_subset(stage, &terminal)?;
-            terminal_diagnostics.extend(backend.diagnose_with_resolve(
-                &stage.tool_id,
-                capability,
-                &subset,
-                &sibling_texts,
-                &resolve_texts,
-            )?);
-        }
-    }
+        diagnosed(&terminal, true)?
+    };
     assemble(
         producer,
         capability_value,

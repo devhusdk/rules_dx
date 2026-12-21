@@ -49,6 +49,13 @@ struct Engine<'plan> {
     tool_files: Vec<Vec<(String, Vec<u8>)>>,
 }
 
+#[derive(Clone, Copy)]
+struct Origin<'batch> {
+    batch: &'batch [String],
+    recheck: bool,
+    stage: usize,
+}
+
 struct Session {
     live: Vec<String>,
     scratch: Scratch,
@@ -131,6 +138,7 @@ impl Engine<'_> {
         index: usize,
         stage: &Stage,
         texts: &Texts,
+        recheck: bool,
         runs: &mut Vec<Run>,
     ) -> Result<(), ExecError> {
         let Some(first) = stage.checks.first() else {
@@ -146,8 +154,10 @@ impl Engine<'_> {
         }
         let scratch = self.scratch(tool)?;
         let mut files = Vec::with_capacity(subset.len());
+        let mut rels = Vec::with_capacity(subset.len());
         for (path, text) in subset {
             files.push(Self::write(&scratch, tool, path, text.as_bytes())?);
+            rels.push(path.to_owned());
         }
         for (path, text) in &self.context {
             let _staged = Self::write(&scratch, tool, path, text.as_bytes())?;
@@ -162,19 +172,28 @@ impl Engine<'_> {
         };
         for batch in layout {
             let mut batch_files = Vec::with_capacity(batch.len());
+            let mut batch_rels = Vec::with_capacity(batch.len());
             for at in batch {
-                batch_files.push(
-                    files
-                        .get(at)
-                        .cloned()
-                        .ok_or_else(|| failed(tool, "check batch out of range"))?,
-                );
+                let (Some(file), Some(rel)) = (files.get(at), rels.get(at)) else {
+                    return Err(failed(tool, "check batch out of range"));
+                };
+                batch_files.push(file.clone());
+                batch_rels.push(rel.clone());
             }
-            let failing = self.steps(stage, &scratch, &batch_files, false, runs)?;
+            let origin = Origin {
+                batch: &batch_rels,
+                recheck,
+                stage: index,
+            };
+            let failing = self.steps(stage, &scratch, origin, &batch_files, false, runs)?;
             if stage.per_file_on_failure && batch_files.len() >= 2 && failing {
-                for file in &batch_files {
+                for (file, rel) in batch_files.iter().zip(&batch_rels) {
+                    let single = Origin {
+                        batch: slice::from_ref(rel),
+                        ..origin
+                    };
                     let _failing =
-                        self.steps(stage, &scratch, slice::from_ref(file), true, runs)?;
+                        self.steps(stage, &scratch, single, slice::from_ref(file), true, runs)?;
                 }
             }
         }
@@ -183,11 +202,16 @@ impl Engine<'_> {
             .map_err(|err| failed(tool, format!("scratch cleanup: {err}")))
     }
 
-    fn check_all(&self, texts: &Texts, runs: &mut Vec<Run>) -> Result<Vec<bool>, ExecError> {
+    fn check_all(
+        &self,
+        texts: &Texts,
+        recheck: bool,
+        runs: &mut Vec<Run>,
+    ) -> Result<Vec<bool>, ExecError> {
         let mut clean = Vec::with_capacity(self.plan.stages.len());
         for (index, stage) in self.plan.stages.iter().enumerate() {
             let before = runs.len();
-            self.check(index, stage, texts, runs)?;
+            self.check(index, stage, texts, recheck, runs)?;
             let report = stage
                 .fix
                 .as_ref()
@@ -435,19 +459,24 @@ impl Engine<'_> {
         root: &str,
         exec_root: &str,
         optional: bool,
+        (origin, step): (Origin<'_>, usize),
     ) -> Result<Run, ExecError> {
         let roots = spawned.roots(root, exec_root);
         let files = Self::captured(tool, command, root, exec_root, &roots)?;
         let fixed = |bytes: &[u8]| scrubbed(&tokenized(bytes, &roots), &command.scrub);
         let stdout = fixed(&spawned.out.stdout);
         Ok(Run {
+            batch: origin.batch.to_vec(),
             code: spawned.out.code,
             files: files
                 .into_iter()
                 .map(|(path, bytes)| (path, fixed(&bytes)))
                 .collect(),
             optional,
+            recheck: origin.recheck,
+            stage: u64::try_from(origin.stage).unwrap_or(u64::MAX),
             stderr: fixed(&spawned.out.stderr),
+            step: u64::try_from(step).unwrap_or(u64::MAX),
             stdout: if command.sort_json {
                 sorted_json(&stdout)
             } else {
@@ -460,10 +489,10 @@ impl Engine<'_> {
     fn rendered(
         &self,
         stage: &Stage,
-        step: &Step,
+        (step_at, step): (usize, &Step),
         rendered: &Rendered,
         scratch: &Scratch,
-        optional: bool,
+        (origin, optional): (Origin<'_>, bool),
         runs: &mut Vec<Run>,
     ) -> Result<bool, ExecError> {
         let tool = stage.tool.as_str();
@@ -495,6 +524,7 @@ impl Engine<'_> {
                 root,
                 &exec_root,
                 optional || step.optional,
+                (origin, step_at),
             )?);
         }
         Ok(passed)
@@ -769,6 +799,7 @@ impl Engine<'_> {
         &self,
         stage: &Stage,
         scratch: &Scratch,
+        origin: Origin<'_>,
         files: &[String],
         optional: bool,
         runs: &mut Vec<Run>,
@@ -778,12 +809,19 @@ impl Engine<'_> {
         let exec_root = path_text(&self.exec_root)?;
         let mut failing = false;
         let mut passed = true;
-        for step in &stage.checks {
+        for (at, step) in stage.checks.iter().enumerate() {
             if step.if_ok && !passed {
                 continue;
             }
             if let Some(rendered) = step.rendered.as_ref() {
-                passed = self.rendered(stage, step, rendered, scratch, optional, runs)?;
+                passed = self.rendered(
+                    stage,
+                    (at, step),
+                    rendered,
+                    scratch,
+                    (origin, optional),
+                    runs,
+                )?;
                 failing |= !passed;
                 continue;
             }
@@ -805,6 +843,7 @@ impl Engine<'_> {
                 root,
                 &exec_root,
                 optional || step.optional,
+                (origin, at),
             )?);
         }
         Ok(failing)
@@ -1093,10 +1132,10 @@ pub(crate) fn execute(
             .collect::<Result<_, _>>()?,
     };
     let mut runs = Vec::new();
-    let clean = engine.check_all(&initial, &mut runs)?;
+    let clean = engine.check_all(&initial, false, &mut runs)?;
     let (terminal, rounds, convergence) = engine.converge(&initial, &clean)?;
     if terminal != initial {
-        let _rechecked = engine.check_all(&terminal, &mut runs)?;
+        let _rechecked = engine.check_all(&terminal, true, &mut runs)?;
     }
     let changed = terminal
         .into_iter()

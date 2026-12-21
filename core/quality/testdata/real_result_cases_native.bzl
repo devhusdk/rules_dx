@@ -117,7 +117,9 @@ NATIVE_CASES = [
     _cc_case("clang_tidy", "lint", "clean", "clean", ["core/quality/testdata/clang_syntax/clean.c"], ["readability-else-after-return", "Error"], "cc_tidy"),
     _cc_case("clang_tidy", "lint", "dirty", "tidy_dirty", ["readability-else-after-return"], [], "cc_tidy"),
     _gcc_case("clang_syntax", "typecheck", "clean", "clean", ["core/quality/testdata/clang_syntax/clean.c"], ["undeclared_name", "Fatal error"]),
-    _gcc_case("clang_syntax", "typecheck", "dirty", "dirty", ["'undeclared_name' undeclared"], []),
+    _gcc_case("clang_syntax", "typecheck", "dirty", "dirty", [], []) | {
+        "diagnostics": [{"path": "core/quality/testdata/clang_syntax/dirty.c", "start_byte": 98, "tool": "clang_syntax"}],
+    },
     _msvc_case("clean", "clean", ["clean.c"], ["undeclared_name", "C2065"]),
     _msvc_case("dirty", "dirty", ["C2065", "undeclared_name"], []),
     _msvc_case("crt", "tidy_crt", ["tidy_crt.c"], ["C1083", "Cannot open include file"]),

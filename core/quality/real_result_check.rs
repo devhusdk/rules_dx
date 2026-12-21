@@ -1,15 +1,18 @@
 use std::process::ExitCode;
 
 use dx_testing::{contains_bytes, resolve_runfiles};
+use quality_result::decode_validated;
 use std::env;
+use std::ffi::OsStr;
 use std::fs;
 use std::io::{self, Write as _};
+use std::path::Path;
 
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
     let split = args
         .iter()
-        .position(|arg| arg.starts_with('+') || arg.starts_with('-'))
+        .position(|arg| arg.starts_with(['+', '-', '=']))
         .unwrap_or(args.len());
     let (names, wants) = args.split_at(split);
     let mut files: Vec<(String, Vec<u8>)> = Vec::with_capacity(names.len());
@@ -29,6 +32,14 @@ fn main() -> ExitCode {
         let mut chars = want.chars();
         let sign = chars.next();
         let text = chars.as_str();
+        if sign == Some('=') {
+            match has_diagnostic(&files, text) {
+                Ok(true) => continue,
+                Ok(false) => writeln!(out, "missing diagnostic: {text}").unwrap_or_default(),
+                Err(error) => writeln!(out, "{error}").unwrap_or_default(),
+            }
+            return ExitCode::FAILURE;
+        }
         let found = files
             .iter()
             .any(|entry| contains_bytes(&entry.1, text.as_bytes()));
@@ -60,4 +71,32 @@ fn main() -> ExitCode {
         }
     }
     ExitCode::SUCCESS
+}
+
+fn has_diagnostic(files: &[(String, Vec<u8>)], want: &str) -> Result<bool, String> {
+    let (tool_id, path, start) = want
+        .split_once(':')
+        .and_then(|(tool_id, rest)| {
+            rest.rsplit_once(':')
+                .map(|(path, start)| (tool_id, path, start))
+        })
+        .ok_or_else(|| format!("want {want} is not tool:path:start_byte"))?;
+    let start_byte: u64 = start
+        .parse()
+        .map_err(|error| format!("want {want}: start byte {start}: {error}"))?;
+    for entry in files
+        .iter()
+        .filter(|entry| Path::new(&entry.0).extension() == Some(OsStr::new("pb")))
+    {
+        let result =
+            decode_validated(&entry.1).map_err(|error| format!("decode {}: {error}", entry.0))?;
+        if result.terminal_diagnostics.iter().any(|diagnostic| {
+            diagnostic.tool_id == tool_id
+                && diagnostic.path == path
+                && diagnostic.start_byte == Some(start_byte)
+        }) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }

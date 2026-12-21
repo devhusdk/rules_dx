@@ -7,13 +7,25 @@ use super::test_support::{
 };
 use std::fs;
 
+fn not_found(harness: &Harness) -> String {
+    fs::read(harness.temp.join("absent"))
+        .expect_err("an absent file")
+        .to_string()
+}
+
 #[test]
 fn unreadable_bep_is_operational() {
     let mut harness = Harness::new("test-nobep");
     harness.skip_bep = true;
     let (code, _, err) = harness.run(&["test", "--output=text"]);
     assert_eq!(code, 1i32, "{err}");
-    assert!(err.contains("unreadable_bep"), "{err}");
+    assert_eq!(
+        err,
+        format!(
+            "dx: unreadable_bep: failed to read build events: {}\nnext: results are incomplete; run the command again.\n",
+            not_found(&harness)
+        )
+    );
 }
 
 #[test]
@@ -25,7 +37,10 @@ fn invalid_bep_is_operational() {
     };
     let (code, _, err) = harness.run(&["test", "--output=text"]);
     assert_eq!(code, 1i32, "{err}");
-    assert!(err.contains("invalid_bep"), "{err}");
+    assert_eq!(
+        err,
+        "dx: invalid_bep: invalid build events: event 1: undecodable event: failed to decode Protobuf message: invalid varint\nnext: results are incomplete; run the command again.\n"
+    );
 }
 
 #[test]
@@ -51,9 +66,16 @@ fn missing_bep_keeps_bazel_code() {
         .into_iter()
         .map(|event| event["code"].as_str().unwrap_or_default().to_owned())
         .collect();
-    assert!(errors.contains(&"incomplete_results".to_owned()), "{out}");
-    assert!(errors.contains(&"bazel_failed".to_owned()), "{out}");
-    assert!(!event_codes(&events).contains(&"unreadable_bep"), "{out}");
+    assert_eq!(errors, ["incomplete_results", "bazel_failed"], "{out}");
+    assert_eq!(
+        event_codes(&events),
+        [
+            "build_events_incomplete",
+            "incomplete_results",
+            "bazel_failed"
+        ],
+        "{out}"
+    );
     assert_eq!(
         event(&events, "command_finished")["exit_code"],
         serde_json::json!(2i32)
@@ -67,10 +89,9 @@ fn missing_bep_keeps_bazel_code() {
     assert_eq!(document["results"], serde_json::json!([]));
     let junit = junit_file(&harness, "j.xml");
     assert_eq!(suite_names(&junit), ["dx.infrastructure"]);
-    let detail = infrastructure_detail(&junit);
-    assert!(
-        detail.starts_with("build events are unavailable: "),
-        "{detail}"
+    assert_eq!(
+        infrastructure_detail(&junit),
+        format!("build events are unavailable: {}", not_found(&harness))
     );
 }
 
@@ -96,15 +117,22 @@ fn cut_off_bep_keeps_bazel_code_and_results() {
     ]);
     assert_eq!(code, 37i32, "{out}");
     let events = json_events(&out);
-    assert!(!event_codes(&events).contains(&"invalid_bep"), "{out}");
+    assert_eq!(
+        event_codes(&events),
+        [
+            "build_events_incomplete",
+            "incomplete_results",
+            "server_crashed"
+        ],
+        "{out}"
+    );
     let incomplete = events_of_kind(&events, "error")
         .into_iter()
         .find(|event| event["code"] == "incomplete_results")
         .expect("incomplete_results");
-    assert!(
-        incomplete["message"]
-            .as_str()
-            .is_some_and(|message| message.contains("build events end early: event 2")),
+    assert_eq!(
+        incomplete["message"],
+        "2 missing or invalid results: build events end early: event 2: cut off after 20 of 21 bytes",
         "{out}"
     );
     let document: serde_json::Value = serde_json::from_slice(
@@ -135,7 +163,10 @@ fn cut_off_bep_with_bazel_success_is_operational() {
     };
     let (code, _, err) = harness_90.run(&["test", "--output=text"]);
     assert_eq!(code, 1i32, "{err}");
-    assert!(err.contains("invalid_bep"), "{err}");
+    assert_eq!(
+        err,
+        "dx: invalid_bep: invalid build events: event 2: cut off after 20 of 21 bytes\nnext: results are incomplete; run the command again.\n"
+    );
 }
 
 #[test]
@@ -145,8 +176,13 @@ fn coverage_missing_bep_keeps_bazel_code() {
     harness.bazel_code = 2i32;
     let (code, _, err) = harness.run(&["coverage", "--output=text"]);
     assert_eq!(code, 2i32, "{err}");
-    assert!(!err.contains("unreadable_bep"), "{err}");
-    assert!(err.contains("build events are unavailable"), "{err}");
+    assert_eq!(
+        err,
+        format!(
+            "dx: build_events_incomplete: build failures are unknown: {0}\ndx: incomplete_results: build events are unavailable: {0}\n",
+            not_found(&harness)
+        )
+    );
 }
 
 #[test]
@@ -180,7 +216,13 @@ fn unreadable_artifact_is_incomplete() {
     };
     let (code, _, err) = harness.run(&["test", "--output=text"]);
     assert_eq!(code, 1i32, "{err}");
-    assert!(err.contains("incomplete_results"), "{err}");
+    assert_eq!(
+        err,
+        format!(
+            "dx: incomplete_results: unreadable test.xml for //a:t (run 1, shard 1, attempt 1) at a.xml: {}\n",
+            not_found(&harness)
+        )
+    );
 }
 
 #[test]
@@ -217,9 +259,12 @@ fn small_missing_fraction_fails_when_bazel_passed() {
     };
     let (code, _, err) = harness_88.run(&["test", "--output=text"]);
     assert_eq!(code, 1i32, "{err}");
-    assert!(
-        err.contains("incomplete_results: 2 missing or invalid results"),
-        "{err}"
+    assert_eq!(
+        err,
+        format!(
+            "dx: incomplete_results: 2 missing or invalid results: unreadable test.xml for //a:missing0 (run 1, shard 1, attempt 1) at fraction0.xml: {}\n",
+            not_found(&harness_88)
+        )
     );
 }
 
@@ -257,7 +302,13 @@ fn large_missing_fraction_fails_when_bazel_passed() {
     };
     let (code, _, err) = harness_87.run(&["test", "--output=text"]);
     assert_eq!(code, 1i32, "{err}");
-    assert!(err.contains("5 missing or invalid results"), "{err}");
+    assert_eq!(
+        err,
+        format!(
+            "dx: incomplete_results: 5 missing or invalid results: unreadable test.xml for //a:missing0 (run 1, shard 1, attempt 1) at majority0.xml: {}\n",
+            not_found(&harness_87)
+        )
+    );
 }
 
 #[test]
@@ -296,9 +347,9 @@ fn one_missing_and_one_invalid_xml_fails_when_bazel_passed() {
     };
     let (code, _, err) = harness_86.run(&["test", "--output=text"]);
     assert_eq!(code, 1i32, "{err}");
-    assert!(
-        err.contains("incomplete_results: 2 missing or invalid results"),
-        "{err}"
+    assert_eq!(
+        err,
+        "dx: incomplete_results: 2 missing or invalid results: invalid test.xml for //a:bad (run 1, shard 1, attempt 1) at bad2.xml: invalid Bazel test XML artifact: test XML has no elements\n"
     );
 }
 
@@ -319,7 +370,13 @@ fn single_missing_xml_fails_when_bazel_failed() {
     };
     let (code, _, err) = harness_85.run(&["test", "--output=text"]);
     assert_eq!(code, 1i32, "{err}");
-    assert!(err.contains("incomplete_results"), "{err}");
+    assert_eq!(
+        err,
+        format!(
+            "dx: incomplete_results: unreadable test.xml for //a:missing (run 1, shard 1, attempt 1) at missing2.xml: {}\n",
+            not_found(&harness_85)
+        )
+    );
 }
 
 #[test]
@@ -335,5 +392,8 @@ fn invalid_xml_is_incomplete() {
     };
     let (code, _, err) = harness_84.run(&["test", "--output=text"]);
     assert_eq!(code, 1i32, "{err}");
-    assert!(err.contains("incomplete_results"), "{err}");
+    assert_eq!(
+        err,
+        "dx: incomplete_results: invalid test.xml for //a:t (run 1, shard 1, attempt 1) at bad.xml: invalid Bazel test XML artifact: test XML has no elements\n"
+    );
 }

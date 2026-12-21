@@ -193,7 +193,10 @@ fn release_of_a_slot_leased_to_another_live_session_is_a_usage_error() {
         ops::release(&pool, &host, &who("s2", 20), &added.path, false).expect_err("not yours");
     assert!(refused.usage);
     assert_eq!(refused.code, "slot_leased");
-    assert!(refused.message.contains("s1"), "{}", refused.message);
+    assert_eq!(
+        refused.message,
+        "slot 1 is leased to session s1 pid 10; only that holder can release it unless it is reclaimable, or pass --force"
+    );
     let _unused47 =
         ops::release(&pool, &host, &who("s2", 20), &added.path, true).expect("force overrides");
 }
@@ -215,10 +218,9 @@ fn a_stale_lease_does_not_release_the_slot_leased_again_after_it() {
     let refused = ops::release_lease(&pool, &host, &me, &snapshot).expect_err("stale");
     assert_eq!(refused.code, "lease_changed");
     assert!(!refused.usage);
-    assert!(
-        refused.message.contains("dx worktree list"),
-        "{}",
-        refused.message
+    assert_eq!(
+        refused.message,
+        "slot 1 was leased again; run dx worktree list to see its holder"
     );
     let record = pool.record(first.slot).expect("record");
     assert!(record.held);
@@ -248,10 +250,19 @@ fn another_live_agent_in_the_same_session_cannot_release_or_reuse_the_slot_witho
     assert!(mine.reused);
     let refused = ops::release(&pool, &host, &second, &added.path, false).expect_err("not yours");
     assert_eq!(refused.code, "slot_leased");
-    assert!(refused.message.contains("agent a1"), "{}", refused.message);
+    assert_eq!(
+        refused.message,
+        "slot 1 is leased to session s1 agent a1 pid 10; only that holder can release it unless it is reclaimable, or pass --force"
+    );
     let taken = ops::add(&pool, &host, &second, &existing("feature/a")).expect_err("not yours");
     assert_eq!(taken.code, "branch_held");
-    assert!(taken.message.contains("--force"), "{}", taken.message);
+    assert_eq!(
+        taken.message,
+        format!(
+            "branch feature/a is held by slot 1 at {}, leased to session s1 agent a1 pid 10; pick another branch or pass --force to take it over",
+            added.path.display()
+        )
+    );
     let main_thread = who("s1", 10);
     assert_eq!(
         ops::release(&pool, &host, &main_thread, &added.path, false)
@@ -267,16 +278,12 @@ fn another_live_agent_in_the_same_session_cannot_release_or_reuse_the_slot_witho
         .into_iter()
         .map(|row| row.holder)
         .collect();
-    assert_eq!(holders.len(), 2);
-    assert!(
-        holders[0]
-            .as_deref()
-            .is_some_and(|handle_value| handle_value.contains("a1"))
-    );
-    assert!(
-        holders[1]
-            .as_deref()
-            .is_some_and(|handle_value| handle_value.contains("a2"))
+    assert_eq!(
+        holders,
+        [
+            Some("session s1 agent a1 pid 10".to_owned()),
+            Some("session s1 agent a2 pid 10".to_owned())
+        ]
     );
     let adopted = ops::add(&pool, &host, &second, &forced("feature/a")).expect("forced");
     assert!(adopted.reused);
@@ -390,10 +397,9 @@ fn release_of_a_slot_waits_for_the_pool_lock() {
     let _held = pool.lock().expect("lock");
     let refused = ops::release(&pool, &host, &me, &added.path, true).expect_err("busy");
     assert_eq!(refused.code, "pool_busy");
-    assert!(
-        refused.message.contains("run the command again"),
-        "{}",
-        refused.message
+    assert_eq!(
+        refused.message,
+        "another dx worktree command holds the pool lock; run the command again"
     );
     let record = pool.record(added.slot).expect("record");
     assert!(record.held);
@@ -411,10 +417,12 @@ fn release_rejects_paths_that_are_not_worktrees() {
     let refused =
         ops::release(&pool, &host, &who("s1", 10), &fixture.main, true).expect_err("main checkout");
     assert_eq!(refused.code, "not_a_slot");
-    assert!(
-        refused.message.contains("dx worktree list"),
-        "{}",
-        refused.message
+    assert_eq!(
+        refused.message,
+        format!(
+            "{} is not a dx worktree slot or a worktree of this repository; pass a path from dx worktree list",
+            fixture.main.display()
+        )
     );
     assert!(fixture.main.exists());
 }
@@ -427,10 +435,9 @@ fn refusals_name_the_next_step() {
     let me = who("s1", 10);
     let invalid = ops::add(&pool, &host, &me, &existing("x y")).expect_err("invalid");
     assert_eq!(invalid.code, "invalid_branch");
-    assert!(
-        invalid.message.contains("check-ref-format"),
-        "{}",
-        invalid.message
+    assert_eq!(
+        invalid.message,
+        "\"x y\" is not a branch name; pick a name that git check-ref-format --branch accepts"
     );
     let unknown_request = AddRequest {
         create: Some("nope".to_owned()),
@@ -438,27 +445,23 @@ fn refusals_name_the_next_step() {
     };
     let unknown = ops::add(&pool, &host, &me, &unknown_request).expect_err("unknown");
     assert_eq!(unknown.code, "unknown_ref");
-    assert!(
-        unknown.message.contains("--create=origin/"),
-        "{}",
-        unknown.message
+    assert_eq!(
+        unknown.message,
+        "--create base nope does not name a commit; pass --create=origin/<branch> or a commit"
     );
     let empty = pool.slot_path(9);
     fs::create_dir_all(&empty).expect("slot dir");
     let missing = ops::release(&pool, &host, &me, &empty, false).expect_err("no lease");
     assert_eq!(missing.code, "not_a_slot");
-    assert!(missing.message.contains("slot 9"), "{}", missing.message);
-    assert!(
-        missing.message.contains("dx worktree list"),
-        "{}",
-        missing.message
+    assert_eq!(
+        missing.message,
+        "slot 9 has no lease record; pass a path from dx worktree list"
     );
     let unheld = ops::path_of(&pool, "feature/none").expect_err("unheld");
     assert_eq!(unheld.code, "branch_not_held");
-    assert!(
-        unheld.message.contains("dx worktree add feature/none"),
-        "{}",
-        unheld.message
+    assert_eq!(
+        unheld.message,
+        "no checkout holds branch feature/none; run dx worktree add feature/none"
     );
     drop(dx_test_git::git_ok(
         &fixture.main,
@@ -467,10 +470,9 @@ fn refusals_name_the_next_step() {
     ));
     let no_default = ops::add(&pool, &host, &me, &existing("feature/fresh")).expect_err("no base");
     assert_eq!(no_default.code, "no_default_branch");
-    assert!(
-        no_default.message.contains("--create=<ref>"),
-        "{}",
-        no_default.message
+    assert_eq!(
+        no_default.message,
+        "cannot find the default branch: origin/HEAD, origin/main and origin/master are all missing; pass --create=<ref>"
     );
 }
 
@@ -603,14 +605,13 @@ fn a_release_counts_only_the_output_bases_it_deletes() {
     let fixture = Fixture::new();
     let pool = fixture.pool();
     let host = FakeHost::new();
-    let (path, base) = held_slot_with_base(&fixture, &host, &pool, "feature/a", "s1", 10);
+    let (_, base) = held_slot_with_base(&fixture, &host, &pool, "feature/a", "s1", 10);
     host.kill(10);
     host.advance(ops::RELEASE_IDLE_SECS);
     let plan = ops::prune_plan(&pool, &host, ops::Trigger::OnDemand).expect("plan");
     assert_eq!(plan.releases.len(), 1);
     assert_eq!(plan.releases[0].bytes, 4096);
-    assert!(host.disk_paths().contains(&base));
-    assert!(!host.disk_paths().contains(&path));
+    assert_eq!(host.disk_paths(), vec![base]);
 }
 
 #[cfg(target_os = "linux")]
@@ -721,11 +722,8 @@ fn release_names_the_process_that_stays_in_the_slot() {
     host.occupy(&path);
     let refused = ops::release(&pool, &host, &who("s2", 20), &path, false).expect_err("occupied");
     assert_eq!(refused.code, "slot_leased");
-    assert!(
-        refused
-            .message
-            .contains("a process is still running inside"),
-        "{}",
-        refused.message
+    assert_eq!(
+        refused.message,
+        "slot 1 is leased to session s1 pid 10 (gone); only that holder can release it unless it is reclaimable, or pass --force (a process is still running inside the slot)"
     );
 }

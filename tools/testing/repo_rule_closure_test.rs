@@ -1,19 +1,20 @@
 #[cfg(test)]
 mod tests {
 
+    use starlark_syntax::syntax::ast::{
+        ArgumentP, AssignTargetP, AstArgument, AstExpr, AstLiteral, AstStmt, ExprP, StmtP,
+    };
+    use starlark_syntax::syntax::uniplate::Visit;
+    use starlark_syntax::syntax::{AstModule, Dialect};
     use std::collections::{BTreeMap, BTreeSet};
     use std::fs;
     use std::path::Path;
 
-    const AGGREGATE_HEADER: &str = "\"\"\"Generated from every ";
-
-    const CACHED: &str = "repo_metadata(reproducible = True)";
+    const AGGREGATE_DOC: &str = "Generated from every ";
 
     const PINS_DATA: &str = "core/private/pins_data.bzl";
 
     const PIN_ENTRIES: &str = "core/private/pins";
-
-    const TRIPLE_QUOTES: [&str; 2] = ["\"\"\"", "'''"];
 
     const CLOSURES: &[(&str, &[&str])] = &[
         (
@@ -392,7 +393,182 @@ mod tests {
 
     const CACHED_RULE: &str = "lang_repo = repository_rule(implementation = _impl)\n\ndef _impl(rctx):\n    return rctx.repo_metadata(reproducible = True)\n";
 
-    fn bzl_files(root: &Path, rel: &str, out: &mut BTreeMap<String, String>) {
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    enum Reproducible {
+        True,
+        False,
+        Computed,
+    }
+
+    #[derive(Default)]
+    struct Function {
+        sets_reproducible: bool,
+        calls: BTreeSet<String>,
+    }
+
+    #[derive(Default)]
+    struct Bzl {
+        aggregate: bool,
+        loads: Vec<String>,
+        rules: Vec<(String, String)>,
+        functions: BTreeMap<String, Function>,
+        metadata: Vec<Reproducible>,
+        strings: Vec<String>,
+        executed: Vec<String>,
+    }
+
+    type Files = BTreeMap<String, Bzl>;
+
+    fn dialect() -> Dialect {
+        Dialect {
+            enable_keyword_only_arguments: true,
+            ..Dialect::Standard
+        }
+    }
+
+    fn statements(stmt: &AstStmt) -> Vec<&AstStmt> {
+        if let StmtP::Statements(ref items) = stmt.node {
+            return items.iter().collect();
+        }
+        vec![stmt]
+    }
+
+    fn each_expr<'ast>(expr: &'ast AstExpr, visit: &mut impl FnMut(&'ast AstExpr)) {
+        visit(expr);
+        expr.visit_expr(|child| each_expr(child, visit));
+    }
+
+    fn stmt_exprs<'ast>(stmt: &'ast AstStmt, visit: &mut impl FnMut(&'ast AstExpr)) {
+        stmt.visit_children(|child| match child {
+            Visit::Stmt(inner) => stmt_exprs(inner, visit),
+            Visit::Expr(expr) => each_expr(expr, visit),
+        });
+    }
+
+    fn string_literal(expr: &AstExpr) -> Option<&str> {
+        let ExprP::Literal(AstLiteral::String(ref value)) = expr.node else {
+            return None;
+        };
+        Some(value.node.as_str())
+    }
+
+    fn identifier(expr: &AstExpr) -> Option<&str> {
+        let ExprP::Identifier(ref ident) = expr.node else {
+            return None;
+        };
+        Some(ident.node.ident.as_str())
+    }
+
+    fn callee_name(callee: &AstExpr) -> Option<&str> {
+        match callee.node {
+            ExprP::Dot(_, ref name) => Some(name.node.as_str()),
+            _ => identifier(callee),
+        }
+    }
+
+    fn named<'ast>(args: &'ast [AstArgument], name: &str) -> Option<&'ast AstExpr> {
+        args.iter().find_map(|arg| match arg.node {
+            ArgumentP::Named(ref key, ref value) if key.node == name => Some(value),
+            _ => None,
+        })
+    }
+
+    fn first_positional(args: &[AstArgument]) -> Option<&AstExpr> {
+        args.iter().find_map(|arg| match arg.node {
+            ArgumentP::Positional(ref value) => Some(value),
+            _ => None,
+        })
+    }
+
+    fn reproducible(value: &AstExpr) -> Reproducible {
+        match identifier(value) {
+            Some("True") => Reproducible::True,
+            Some("False") => Reproducible::False,
+            _ => Reproducible::Computed,
+        }
+    }
+
+    impl Bzl {
+        fn parse(path: &str, text: &str) -> Self {
+            Self::read(path, text).unwrap_or_else(|error| panic!("{error}"))
+        }
+
+        fn read(path: &str, text: &str) -> starlark_syntax::Result<Self> {
+            let module = AstModule::parse(path, text.to_owned(), &dialect())?;
+            let top = statements(module.statement());
+            let mut bzl = Self {
+                aggregate: top.first().is_some_and(|first| {
+                    matches!(first.node, StmtP::Expression(ref doc)
+                        if string_literal(doc).is_some_and(|value| value.starts_with(AGGREGATE_DOC)))
+                }),
+                ..Self::default()
+            };
+            for stmt in top {
+                match stmt.node {
+                    StmtP::Load(ref load) => bzl.loads.push(load.module.node.clone()),
+                    StmtP::Def(ref def) => {
+                        let mut function = Function::default();
+                        stmt_exprs(&def.body, &mut |expr| {
+                            let ExprP::Call(ref callee, ref args) = expr.node else {
+                                return;
+                            };
+                            if let Some(name) = identifier(callee) {
+                                let _new = function.calls.insert(name.to_owned());
+                            }
+                            if named(&args.args, "reproducible")
+                                .is_some_and(|value| reproducible(value) == Reproducible::True)
+                            {
+                                function.sets_reproducible = true;
+                            }
+                        });
+                        let _previous = bzl.functions.insert(def.name.node.ident.clone(), function);
+                    }
+                    StmtP::Assign(ref assign) => {
+                        if let AssignTargetP::Identifier(ref name) = assign.lhs.node
+                            && let ExprP::Call(ref callee, ref args) = assign.rhs.node
+                            && identifier(callee) == Some("repository_rule")
+                        {
+                            let implementation = named(&args.args, "implementation")
+                                .or_else(|| first_positional(&args.args))
+                                .and_then(identifier)
+                                .unwrap_or_default();
+                            bzl.rules
+                                .push((name.node.ident.clone(), implementation.to_owned()));
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            stmt_exprs(module.statement(), &mut |expr| {
+                if let Some(value) = string_literal(expr) {
+                    bzl.strings.push(value.to_owned());
+                }
+                let ExprP::Call(ref callee, ref args) = expr.node else {
+                    return;
+                };
+                match callee_name(callee) {
+                    Some("repo_metadata") => {
+                        if let Some(value) = named(&args.args, "reproducible") {
+                            bzl.metadata.push(reproducible(value));
+                        }
+                    }
+                    Some("execute") => {
+                        if let Some(argv) = first_positional(&args.args) {
+                            each_expr(argv, &mut |item| {
+                                if let Some(word) = string_literal(item) {
+                                    bzl.executed.push(word.to_owned());
+                                }
+                            });
+                        }
+                    }
+                    _ => {}
+                }
+            });
+            Ok(bzl)
+        }
+    }
+
+    fn bzl_files(root: &Path, rel: &str, out: &mut Files) {
         let dir = root.join(rel);
         let entries =
             fs::read_dir(&dir).unwrap_or_else(|error| panic!("{}: {error}", dir.display()));
@@ -417,79 +593,10 @@ mod tests {
             {
                 let text = fs::read_to_string(entry.path())
                     .unwrap_or_else(|error| panic!("{path}: {error}"));
-                let _previous = out.insert(path, text);
+                let bzl = Bzl::parse(&path, &text);
+                let _previous = out.insert(path, bzl);
             }
         }
-    }
-
-    fn after_first_char(text: &str) -> &str {
-        let mut chars = text.chars();
-        let _first = chars.next();
-        chars.as_str()
-    }
-
-    fn after_string(mut rest: &str, quote: char) -> &str {
-        while let Some(first) = rest.chars().next() {
-            rest = after_first_char(rest);
-            if first == quote {
-                break;
-            }
-            if first == '\\' {
-                rest = after_first_char(rest);
-            }
-        }
-        rest
-    }
-
-    fn open_triple(line: &str, mut open: Option<&'static str>) -> Option<&'static str> {
-        let mut rest = line;
-        while let Some(first) = rest.chars().next() {
-            if let Some(quotes) = open {
-                if let Some(after) = rest.strip_prefix(quotes) {
-                    open = None;
-                    rest = after;
-                } else if first == '\\' {
-                    rest = after_first_char(after_first_char(rest));
-                } else {
-                    rest = after_first_char(rest);
-                }
-            } else if let Some((quotes, after)) = TRIPLE_QUOTES
-                .into_iter()
-                .find_map(|quotes| rest.strip_prefix(quotes).map(|after| (quotes, after)))
-            {
-                open = Some(quotes);
-                rest = after;
-            } else if first == '#' {
-                break;
-            } else if first == '"' || first == '\'' {
-                rest = after_string(after_first_char(rest), first);
-            } else {
-                rest = after_first_char(rest);
-            }
-        }
-        open
-    }
-
-    fn loads(text: &str) -> Vec<&str> {
-        let mut open = None;
-        let mut offset: usize = 0;
-        let mut found = Vec::new();
-        for line in text.split_inclusive('\n') {
-            if open.is_none()
-                && let Some(rest) = text
-                    .get(offset.saturating_add("load(".len())..)
-                    .filter(|_| line.starts_with("load("))
-                && let Some(label) = rest
-                    .trim_start()
-                    .strip_prefix('"')
-                    .and_then(|quoted| quoted.split('"').next())
-            {
-                found.push(label);
-            }
-            open = open_triple(line, open);
-            offset = offset.saturating_add(line.len());
-        }
-        found
     }
 
     fn resolve(label: &str, file: &str) -> Option<String> {
@@ -509,14 +616,14 @@ mod tests {
         })
     }
 
-    fn closure(start: &str, texts: &BTreeMap<String, String>) -> BTreeSet<String> {
+    fn closure(start: &str, files: &Files) -> BTreeSet<String> {
         let mut seen = BTreeSet::from([start.to_owned()]);
         let mut stack = vec![start.to_owned()];
         while let Some(file) = stack.pop() {
-            let Some(text) = texts.get(&file) else {
+            let Some(bzl) = files.get(&file) else {
                 continue;
             };
-            for label in loads(text) {
+            for label in &bzl.loads {
                 if let Some(loaded) = resolve(label, &file)
                     && seen.insert(loaded.clone())
                 {
@@ -527,27 +634,24 @@ mod tests {
         seen
     }
 
-    fn defines_cached_repository_rule(text: &str) -> bool {
-        text.contains(CACHED)
-            && text.lines().any(|line| {
-                !line.starts_with(char::is_whitespace) && line.contains("= repository_rule(")
-            })
+    fn defines_cached_repository_rule(bzl: &Bzl) -> bool {
+        !bzl.rules.is_empty() && bzl.metadata.contains(&Reproducible::True)
     }
 
-    fn offenders(texts: &BTreeMap<String, String>) -> (usize, Vec<String>) {
-        let aggregates: BTreeSet<&String> = texts
+    fn offenders(files: &Files) -> (usize, Vec<String>) {
+        let aggregates: BTreeSet<&String> = files
             .iter()
-            .filter(|(_, text)| text.starts_with(AGGREGATE_HEADER))
+            .filter(|(_, bzl)| bzl.aggregate)
             .map(|(file, _)| file)
             .collect();
         let mut rules = 0_usize;
         let mut found = Vec::new();
-        for (file, text) in texts {
-            if !defines_cached_repository_rule(text) {
+        for (file, bzl) in files {
+            if !defines_cached_repository_rule(bzl) {
                 continue;
             }
             rules = rules.saturating_add(1);
-            for reached in closure(file, texts) {
+            for reached in closure(file, files) {
                 if aggregates.contains(&reached) {
                     found.push(format!("{file} loads {reached}"));
                 }
@@ -564,28 +668,25 @@ mod tests {
             .flatten()
     }
 
-    fn cached_rule_files(texts: &BTreeMap<String, String>) -> Vec<&String> {
-        texts
+    fn cached_rule_files(files: &Files) -> Vec<&String> {
+        files
             .iter()
             .filter(|entry| defines_cached_repository_rule(entry.1))
             .map(|entry| entry.0)
             .collect()
     }
 
-    fn load_set(file: &str, texts: &BTreeMap<String, String>) -> BTreeSet<String> {
-        closure(file, texts)
+    fn load_set(file: &str, files: &Files) -> BTreeSet<String> {
+        closure(file, files)
             .into_iter()
-            .filter(|reached| reached != file && texts.contains_key(reached))
+            .filter(|reached| reached != file && files.contains_key(reached))
             .collect()
     }
 
-    fn closure_drift(
-        texts: &BTreeMap<String, String>,
-        expected: &[(&str, &[&str])],
-    ) -> Vec<String> {
+    fn closure_drift(files: &Files, expected: &[(&str, &[&str])]) -> Vec<String> {
         let mut found = Vec::new();
-        for file in cached_rule_files(texts) {
-            let actual = load_set(file, texts);
+        for file in cached_rule_files(files) {
+            let actual = load_set(file, files);
             let Some(pair) = expected.iter().find(|pair| pair.0 == file.as_str()) else {
                 found.push(format!(
                     "{file} is a cached repository rule missing from CLOSURES: {actual:?}"
@@ -604,10 +705,7 @@ mod tests {
         }
         for pair in expected {
             let rule = pair.0;
-            if !texts
-                .get(rule)
-                .is_some_and(|text| defines_cached_repository_rule(text))
-            {
+            if !files.get(rule).is_some_and(defines_cached_repository_rule) {
                 found.push(format!(
                     "{rule} in CLOSURES is not a cached repository rule file; remove it"
                 ));
@@ -616,7 +714,7 @@ mod tests {
         found
     }
 
-    type Repos = BTreeMap<String, BTreeMap<String, String>>;
+    type Repos = BTreeMap<String, Files>;
 
     fn archive_texts() -> Repos {
         let keys = dx_testing::env_text("DX_ARCHIVE_BZLS");
@@ -629,10 +727,10 @@ mod tests {
             else {
                 panic!("{key} is no <copy repository>/<archive>/<path>");
             };
-            let _previous = repos
-                .entry(repo.to_owned())
-                .or_default()
-                .insert(rel.to_owned(), dx_testing::read(&path));
+            let _previous = repos.entry(repo.to_owned()).or_default().insert(
+                rel.to_owned(),
+                Bzl::read(key, &dx_testing::read(&path)).unwrap_or_default(),
+            );
         }
         repos
     }
@@ -655,18 +753,12 @@ mod tests {
             .collect()
     }
 
-    fn may_return_reproducible(text: &str) -> bool {
-        !repository_rules(text).is_empty()
-            && text
-                .split("repo_metadata(reproducible")
-                .skip(1)
-                .any(|rest| {
-                    !rest
-                        .trim_start()
-                        .trim_start_matches('=')
-                        .trim_start()
-                        .starts_with("False")
-                })
+    fn may_return_reproducible(bzl: &Bzl) -> bool {
+        !bzl.rules.is_empty()
+            && bzl
+                .metadata
+                .iter()
+                .any(|value| *value != Reproducible::False)
     }
 
     fn own_label<'label>(label: &'label str, repo: &str) -> Option<&'label str> {
@@ -678,22 +770,18 @@ mod tests {
         }
     }
 
-    fn archive_walk(
-        repo: &str,
-        rule: &str,
-        files: &BTreeMap<String, String>,
-    ) -> (BTreeSet<String>, Vec<String>) {
+    fn archive_walk(repo: &str, rule: &str, files: &Files) -> (BTreeSet<String>, Vec<String>) {
         let mut foreign = BTreeSet::new();
         let mut missing = Vec::new();
         let mut seen = BTreeSet::from([rule.to_owned()]);
         let mut stack = vec![rule.to_owned()];
         while let Some(file) = stack.pop() {
-            let Some(text) = files.get(&file) else {
+            let Some(bzl) = files.get(&file) else {
                 continue;
             };
-            for label in loads(text) {
+            for label in &bzl.loads {
                 let Some(local) = own_label(label, repo) else {
-                    let _new = foreign.insert(label.to_owned());
+                    let _new = foreign.insert(label.clone());
                     continue;
                 };
                 match resolve(local, &file) {
@@ -715,8 +803,8 @@ mod tests {
         let mut rules = 0_usize;
         let mut found = Vec::new();
         for (repo, files) in repos {
-            for (rule, text) in files {
-                if !may_return_reproducible(text) {
+            for (rule, bzl) in files {
+                if !may_return_reproducible(bzl) {
                     continue;
                 }
                 rules = rules.saturating_add(1);
@@ -741,7 +829,7 @@ mod tests {
             if !repos
                 .get(entry.repo)
                 .and_then(|files| files.get(entry.rule))
-                .is_some_and(|text| may_return_reproducible(text))
+                .is_some_and(may_return_reproducible)
             {
                 found.push(format!(
                     "@{}//{} in ARCHIVE_FOREIGN_LOADS defines no cached repository rule; remove it",
@@ -753,14 +841,14 @@ mod tests {
     }
 
     fn uncovered_archive_loads(
-        rules_dx: &[(String, Vec<&str>)],
+        rules_dx: &[(String, Vec<String>)],
         repos: &Repos,
         archives: &BTreeSet<String>,
     ) -> Vec<String> {
         let archive_loads = repos.iter().flat_map(|(repo, files)| {
             files
                 .iter()
-                .map(move |(file, text)| (format!("@{repo}//{file}"), loads(text)))
+                .map(move |(file, bzl)| (format!("@{repo}//{file}"), bzl.loads.clone()))
         });
         let mut found = Vec::new();
         for (file, labels) in rules_dx.iter().cloned().chain(archive_loads) {
@@ -782,10 +870,9 @@ mod tests {
         found
     }
 
-    fn json_labels(text: &str, file: &str) -> Vec<String> {
-        text.split('"')
-            .skip(1)
-            .step_by(2)
+    fn json_labels(bzl: &Bzl, file: &str) -> Vec<String> {
+        bzl.strings
+            .iter()
             .filter(|quoted| {
                 Path::new(quoted)
                     .extension()
@@ -795,17 +882,17 @@ mod tests {
             .collect()
     }
 
-    fn foreign_json_reads(texts: &BTreeMap<String, String>) -> Vec<String> {
+    fn foreign_json_reads(files: &Files) -> Vec<String> {
         let mut found = Vec::new();
-        for rule in cached_rule_files(texts) {
+        for rule in cached_rule_files(files) {
             let own = family(rule);
-            let mut files = load_set(rule, texts);
-            let _new = files.insert(rule.clone());
-            for file in files {
-                let Some(text) = texts.get(&file) else {
+            let mut reached = load_set(rule, files);
+            let _new = reached.insert(rule.clone());
+            for file in reached {
+                let Some(bzl) = files.get(&file) else {
                     continue;
                 };
-                for json in json_labels(text, &file) {
+                for json in json_labels(bzl, &file) {
                     if family(&json) != own {
                         found.push(format!("{rule} reads {json} through {file}"));
                     }
@@ -815,17 +902,17 @@ mod tests {
         found
     }
 
-    fn stale_pin_entries(texts: &BTreeMap<String, String>) -> Vec<String> {
-        let loaded: BTreeSet<String> = texts
+    fn stale_pin_entries(files: &Files) -> Vec<String> {
+        let loaded: BTreeSet<String> = files
             .get(PINS_DATA)
-            .map(|text| {
-                loads(text)
-                    .into_iter()
+            .map(|bzl| {
+                bzl.loads
+                    .iter()
                     .filter_map(|label| resolve(label, PINS_DATA))
                     .collect()
             })
             .unwrap_or_default();
-        texts
+        files
             .keys()
             .filter(|file| {
                 file.rsplit_once('/')
@@ -836,160 +923,73 @@ mod tests {
             .collect()
     }
 
-    fn identifier_prefix(text: &str) -> String {
-        text.chars()
-            .take_while(|ch| ch.is_alphanumeric() || *ch == '_')
-            .collect()
-    }
-
-    fn leading_identifier(text: &str) -> String {
-        let trimmed = text.trim_start();
-        let name = identifier_prefix(trimmed);
-        let after = trimmed.get(name.len()..).unwrap_or_default();
-        if after.starts_with([',', ')']) {
-            name
-        } else {
-            String::new()
-        }
-    }
-
-    fn repository_rules(text: &str) -> Vec<(String, String)> {
-        let mut found = Vec::new();
-        let mut lines = text.lines().peekable();
-        while let Some(line) = lines.next() {
-            let Some((name, after)) = line.split_once(" = repository_rule(") else {
-                continue;
-            };
-            if line.starts_with(char::is_whitespace) {
-                continue;
-            }
-            let mut implementation = if after.trim().is_empty() {
-                lines
-                    .peek()
-                    .map(|next| leading_identifier(next))
-                    .unwrap_or_default()
-            } else {
-                leading_identifier(after)
-            };
-            let mut body = after.to_owned();
-            while let Some(next) = lines.peek() {
-                if !next.starts_with(char::is_whitespace) && !next.is_empty() {
-                    break;
-                }
-                body.push_str(next);
-                body.push('\n');
-                let _consumed = lines.next();
-            }
-            if let Some((_, named)) = body.split_once("implementation = ") {
-                implementation = identifier_prefix(named);
-            }
-            found.push((name.to_owned(), implementation));
-        }
-        found
-    }
-
-    fn function_body(text: &str, name: &str) -> Option<String> {
-        let header = format!("def {name}(");
-        let mut lines = text.lines().skip_while(|line| !line.starts_with(&header));
-        let first = lines.next()?;
-        let mut in_string = first.matches(r#"""""#).count() % 2 == 1;
-        let mut body = first.to_owned();
-        for line in lines {
-            let continues = in_string
-                || line.trim().is_empty()
-                || line.starts_with(char::is_whitespace)
-                || line.starts_with(')');
-            if !continues {
-                break;
-            }
-            if line.matches(r#"""""#).count() % 2 == 1 {
-                in_string = !in_string;
-            }
-            body.push('\n');
-            body.push_str(line);
-        }
-        Some(body)
-    }
-
-    fn returns_reproducible(text: &str, function: &str, seen: &mut BTreeSet<String>) -> bool {
+    fn returns_reproducible(bzl: &Bzl, function: &str, seen: &mut BTreeSet<String>) -> bool {
         if !seen.insert(function.to_owned()) {
             return false;
         }
-        let Some(body) = function_body(text, function) else {
+        let Some(found) = bzl.functions.get(function) else {
             return false;
         };
-        if body.contains("reproducible = True") {
-            return true;
-        }
-        text.lines()
-            .filter_map(|line| line.strip_prefix("def "))
-            .filter_map(|rest| rest.split_once('(').map(|header| header.0))
-            .filter(|name| body.contains(&format!("{name}(")))
-            .any(|name| returns_reproducible(text, name, seen))
+        found.sets_reproducible
+            || found
+                .calls
+                .iter()
+                .any(|name| returns_reproducible(bzl, name, seen))
     }
 
-    fn banned_executes(text: &str) -> Vec<&'static str> {
+    fn banned_executes(bzl: &Bzl) -> Vec<&'static str> {
         let mut found = Vec::new();
-        for (at, _) in text.match_indices("execute(") {
-            let args = text.get(at..).unwrap_or_default();
-            let call = args.split_once(']').map_or(args, |split| split.0);
-            let words = call
-                .split(|ch: char| !(ch.is_alphanumeric() || matches!(ch, '_' | '-' | '/' | '.')));
-            for word in words {
-                let command = word.rsplit('/').next().unwrap_or_default();
-                if let Some(banned) = BANNED_COMMANDS.iter().find(|name| **name == command)
-                    && !found.contains(banned)
-                {
-                    found.push(*banned);
-                }
+        let words = bzl.executed.iter().flat_map(|text| {
+            text.split(|ch: char| !(ch.is_alphanumeric() || matches!(ch, '_' | '-' | '/' | '.')))
+        });
+        for word in words {
+            let command = word.rsplit('/').next().unwrap_or_default();
+            if let Some(banned) = BANNED_COMMANDS.iter().find(|name| **name == command)
+                && !found.contains(banned)
+            {
+                found.push(*banned);
             }
         }
         found
     }
 
-    fn cache_misses(
-        texts: &BTreeMap<String, String>,
-        allowed: &[(&str, &str, &str)],
-    ) -> Vec<String> {
+    fn cache_misses(files: &Files, allowed: &[(&str, &str, &str)]) -> Vec<String> {
         let mut found = Vec::new();
-        for (file, text) in texts {
-            let rules = repository_rules(text);
-            if rules.is_empty() {
+        for (file, bzl) in files {
+            if bzl.rules.is_empty() {
                 continue;
             }
-            for (rule, implementation) in rules {
+            for (rule, implementation) in &bzl.rules {
                 let listed = allowed
                     .iter()
                     .any(|entry| entry.0 == file && entry.1 == rule);
-                if !listed && !returns_reproducible(text, &implementation, &mut BTreeSet::new()) {
+                if !listed && !returns_reproducible(bzl, implementation, &mut BTreeSet::new()) {
                     found.push(format!("{file} {rule} does not return reproducible = True"));
                 }
             }
-            for command in banned_executes(text) {
+            for command in banned_executes(bzl) {
                 found.push(format!("{file} executes {command}"));
             }
         }
         found
     }
 
-    fn source_texts() -> (std::path::PathBuf, BTreeMap<String, String>) {
+    fn source_texts() -> (std::path::PathBuf, Files) {
         let root = dx_testing::rules_dx_source().unwrap();
-        let mut texts = BTreeMap::new();
-        bzl_files(&root, "", &mut texts);
-        (root, texts)
+        let mut files = Files::new();
+        bzl_files(&root, "", &mut files);
+        (root, files)
     }
 
     #[test]
     fn cached_repository_rules_load_no_aggregate() {
-        let (root, texts) = source_texts();
+        let (root, files) = source_texts();
         assert!(
-            texts
-                .values()
-                .any(|text| text.starts_with(AGGREGATE_HEADER)),
-            "no .bzl file under {} starts with {AGGREGATE_HEADER}",
+            files.values().any(|bzl| bzl.aggregate),
+            "no .bzl file under {} has a docstring starting with {AGGREGATE_DOC}",
             root.display()
         );
-        let (rules, found) = offenders(&texts);
+        let (rules, found) = offenders(&files);
         assert!(
             rules > 0,
             "no .bzl file under {} defines a cached repository_rule",
@@ -1004,8 +1004,8 @@ mod tests {
 
     #[test]
     fn cached_repository_rule_load_sets_match_the_allowlist() {
-        let (_, texts) = source_texts();
-        let found = closure_drift(&texts, CLOSURES);
+        let (_, files) = source_texts();
+        let found = closure_drift(&files, CLOSURES);
         assert!(
             found.is_empty(),
             "a cached repository rule's key covers every .bzl file it loads, so each change below re-fetches the download whenever one of them changes; load less, or pass the value the rule needs as an attribute, then update CLOSURES to the exact set:\n{}",
@@ -1015,8 +1015,8 @@ mod tests {
 
     #[test]
     fn no_cached_repository_rule_reads_another_families_json() {
-        let (_, texts) = source_texts();
-        let found = foreign_json_reads(&texts);
+        let (_, files) = source_texts();
+        let found = foreign_json_reads(&files);
         assert!(
             found.is_empty(),
             "a cached repository rule's key covers every file it reads, so reading another family's JSON re-fetches it on every edit there; move the entry into a core/<name>/pins.json loaded as //core/private/pins:dx_<name>.bzl:\n{}",
@@ -1026,8 +1026,8 @@ mod tests {
 
     #[test]
     fn every_repository_rule_is_reproducible_or_allowlisted() {
-        let (_, texts) = source_texts();
-        let found = cache_misses(&texts, NOT_REPRODUCIBLE);
+        let (_, files) = source_texts();
+        let found = cache_misses(&files, NOT_REPRODUCIBLE);
         assert!(
             found.is_empty(),
             "a repository rule that is not reproducible misses the repository contents cache, and ln, rm and cp are not reproducible; return rctx.repo_metadata(reproducible = True) from pinned inputs, or list the rule in NOT_REPRODUCIBLE with its reason:\n{}",
@@ -1070,10 +1070,10 @@ mod tests {
 
     #[test]
     fn every_pinned_archive_rules_dx_loads_lists_its_starlark_files() {
-        let (_, texts) = source_texts();
-        let rules_dx: Vec<(String, Vec<&str>)> = texts
+        let (_, files) = source_texts();
+        let rules_dx: Vec<(String, Vec<String>)> = files
             .iter()
-            .map(|(file, text)| (file.clone(), loads(text)))
+            .map(|(file, bzl)| (file.clone(), bzl.loads.clone()))
             .collect();
         let found = uncovered_archive_loads(&rules_dx, &archive_texts(), &archive_names());
         assert!(
@@ -1164,12 +1164,14 @@ mod tests {
     fn a_load_from_an_archive_not_marked_starlark_is_found() {
         let rules_dx = vec![(
             "lang/extensions.bzl".to_owned(),
-            vec![
+            [
                 "@covered//:defs.bzl",
                 "@bare//lang:repos.bzl",
                 "@not_pinned//:x.bzl",
                 "//lang:own.bzl",
-            ],
+            ]
+            .map(str::to_owned)
+            .to_vec(),
         )];
         let repos = Repos::from([(
             "covered".to_owned(),
@@ -1187,9 +1189,9 @@ mod tests {
 
     #[test]
     fn every_pin_entry_file_is_a_pins_data_entry() {
-        let (_, texts) = source_texts();
-        assert!(texts.contains_key(PINS_DATA), "{PINS_DATA} is missing");
-        let stale = stale_pin_entries(&texts);
+        let (_, files) = source_texts();
+        assert!(files.contains_key(PINS_DATA), "{PINS_DATA} is missing");
+        let stale = stale_pin_entries(&files);
         assert!(
             stale.is_empty(),
             "these files are no dx_pins.data entry of {PINS_DATA}; delete them:\n{}",
@@ -1197,11 +1199,15 @@ mod tests {
         );
     }
 
-    fn texts(files: &[(&str, &str)]) -> BTreeMap<String, String> {
+    fn texts(files: &[(&str, &str)]) -> Files {
         files
             .iter()
-            .map(|(file, text)| ((*file).to_owned(), (*text).to_owned()))
+            .map(|(file, text)| ((*file).to_owned(), Bzl::parse(file, text)))
             .collect()
+    }
+
+    fn loads(text: &str) -> Vec<String> {
+        Bzl::parse("a.bzl", text).loads
     }
 
     #[test]

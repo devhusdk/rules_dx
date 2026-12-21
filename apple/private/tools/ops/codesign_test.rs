@@ -366,7 +366,18 @@ fn bad_flags_are_refused_before_any_tool_runs() {
             vec!["--keychain", "k.keychain", "--out", &set.out],
             format!("--keychain only goes with --identity; {HELP}"),
         ),
-        (vec!["--nope"], format!("unexpected argument; {HELP}")),
+        (
+            vec!["--nope"],
+            format!("unexpected argument '--nope'; {HELP}"),
+        ),
+        (
+            vec!["--nope=hunter2"],
+            format!("unexpected argument '--nope'; {HELP}"),
+        ),
+        (
+            vec!["--out", &set.out, "extra"],
+            format!("unexpected argument 'extra'; {HELP}"),
+        ),
     ] {
         assert_eq!(call(&set, &fake, &flags), Err(usage(message)), "{flags:?}");
     }

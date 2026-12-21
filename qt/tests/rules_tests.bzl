@@ -33,6 +33,12 @@ _COMPILER = str(Label("//cc:compiler"))
 
 _FEATURES = "//command_line_option:features"
 
+_DEFAULT_HOST_PLATFORM = Label("@bazel_tools//tools:host_platform")
+
+_PRESET_HOST_PLATFORM = Label("//tools/platforms:host_platform")
+
+_WINDOWS_MSVC_HOST = Label("//tools/platforms:windows_msvc_host")
+
 def _shared_target_names(labels):
     owners = {}
     for label in labels:
@@ -44,14 +50,16 @@ def _unit_checks():
         expect_equal("host cell linux x86_64", qt_host_cell(platform_constraints("linux_x86_64")), "linux_x86_64"),
         expect_equal("host cell macos aarch64", qt_host_cell(["@platforms//cpu:aarch64", "@platforms//os:osx"]), "macos_arm64"),
         expect_equal("host cell unqualified os", qt_host_cell(["@platforms//os:freebsd", "@platforms//cpu:x86_64"]), ""),
-        expect_equal("platforms attribute wins", qt_platforms(struct(platforms = [Label("//tools/platforms:macos_arm64")]), [Label("@bazel_tools//tools:host_platform")], "linux_x86_64"), [str(Label("//tools/platforms:macos_arm64"))]),
-        expect_equal("chosen platform keeps", qt_platforms(struct(platforms = []), [Label(QT_PLATFORMS["linux_arm64"])], "linux_x86_64"), []),
-        expect_equal("host build takes the host cell", qt_platforms(struct(platforms = []), [HOST_PLATFORM], "windows_x86_64"), [QT_PLATFORMS["windows_x86_64"]]),
-        expect_equal("host build through the preset host_platform alias takes the host cell", qt_platforms(struct(platforms = []), [Label("//tools/platforms:host_platform")], "linux_x86_64"), [QT_PLATFORMS["linux_x86_64"]]),
-        expect_equal("host build through the bazel_tools host_platform takes the host cell", qt_platforms(struct(platforms = []), [Label("@bazel_tools//tools:host_platform")], "linux_x86_64"), [QT_PLATFORMS["linux_x86_64"]]),
-        expect_equal("another host label keeps", qt_platforms(struct(platforms = []), [Label("@platforms//host")], "linux_x86_64"), []),
-        expect_equal("host without a cell keeps", qt_platforms(struct(platforms = []), [HOST_PLATFORM], ""), []),
-        expect_equal("macos host build takes the shared platform", qt_platforms(struct(platforms = []), [HOST_PLATFORM], "macos_arm64"), [str(Label("//tools/platforms:macos_arm64"))]),
+        expect_equal("platforms attribute wins", qt_platforms(struct(platforms = [Label("//tools/platforms:macos_arm64")]), [Label("@bazel_tools//tools:host_platform")], _DEFAULT_HOST_PLATFORM, "linux_x86_64"), [str(Label("//tools/platforms:macos_arm64"))]),
+        expect_equal("chosen platform keeps", qt_platforms(struct(platforms = []), [Label(QT_PLATFORMS["linux_arm64"])], _DEFAULT_HOST_PLATFORM, "linux_x86_64"), []),
+        expect_equal("host build takes the host cell", qt_platforms(struct(platforms = []), [HOST_PLATFORM], _DEFAULT_HOST_PLATFORM, "windows_x86_64"), [QT_PLATFORMS["windows_x86_64"]]),
+        expect_equal("host build through the preset host_platform alias takes the host cell", qt_platforms(struct(platforms = []), [_PRESET_HOST_PLATFORM], _PRESET_HOST_PLATFORM, "linux_x86_64"), [QT_PLATFORMS["linux_x86_64"]]),
+        expect_equal("host build through the preset windows msvc host takes the host cell", qt_platforms(struct(platforms = []), [_WINDOWS_MSVC_HOST], _WINDOWS_MSVC_HOST, "windows_x86_64"), [QT_PLATFORMS["windows_x86_64"]]),
+        expect_equal("windows msvc host under another host_platform keeps", qt_platforms(struct(platforms = []), [_WINDOWS_MSVC_HOST], _DEFAULT_HOST_PLATFORM, "windows_x86_64"), []),
+        expect_equal("host build through the bazel_tools host_platform takes the host cell", qt_platforms(struct(platforms = []), [_DEFAULT_HOST_PLATFORM], _PRESET_HOST_PLATFORM, "linux_x86_64"), [QT_PLATFORMS["linux_x86_64"]]),
+        expect_equal("another host label keeps", qt_platforms(struct(platforms = []), [Label("@platforms//host")], _PRESET_HOST_PLATFORM, "linux_x86_64"), []),
+        expect_equal("host without a cell keeps", qt_platforms(struct(platforms = []), [HOST_PLATFORM], HOST_PLATFORM, ""), []),
+        expect_equal("macos host build takes the shared platform", qt_platforms(struct(platforms = []), [HOST_PLATFORM], _PRESET_HOST_PLATFORM, "macos_arm64"), [str(Label("//tools/platforms:macos_arm64"))]),
         expect_equal("platforms a build reaches have distinct target names", _shared_target_names([Label(p) for p in QT_PLATFORMS.values()] + [Label("//tools/platforms:" + name) for name in HOST_PLATFORMS] + [HOST_PLATFORM]), []),
         expect_equal("windows qt platform builds with msvc", qt_platform_settings({_COMPILER: "", _FEATURES: []}, [QT_PLATFORMS["windows_x86_64"]]), {_COMPILER: "msvc", _FEATURES: []}),
         expect_equal("linux qt platform keeps compiler", qt_platform_settings({_COMPILER: "gcc", _FEATURES: []}, [QT_PLATFORMS["linux_x86_64"]]), {_COMPILER: "gcc", _FEATURES: []}),

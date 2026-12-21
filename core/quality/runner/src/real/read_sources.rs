@@ -77,7 +77,6 @@ pub(super) fn facts(
                 files,
             })
         }
-        // A notebook the tool cannot read fails the plan, before any tool runs.
         "notebook_outputs" | "ruff" => {
             for file in files.iter().filter(|file| is_notebook(Path::new(file))) {
                 let _unused = notebook_text(tool_id, file, bytes_of(file)?.to_vec())?;

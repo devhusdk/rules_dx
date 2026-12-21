@@ -137,8 +137,6 @@ pub(super) fn is_notebook(path: &Path) -> bool {
     path.extension().and_then(|ext| ext.to_str()) == Some("ipynb")
 }
 
-/// The text of a notebook the tool can read: notebook_outputs reads any kernel's notebook, the
-/// others only a Python one.
 pub(super) fn notebook_text(
     tool_id: &str,
     workspace: &str,
@@ -162,7 +160,6 @@ pub(super) fn notebook_text(
 }
 
 impl RealBackend {
-    /// Fails on a staged notebook the tool cannot read, before the tool runs on it.
     pub(super) fn check_notebooks(
         tool_id: &str,
         pairs: &[(String, PathBuf)],

@@ -102,7 +102,7 @@ use quality_parsers_scripting::sorbet::parse_sorbet;
 use quality_parsers_scripting::stylua::parse_stylua;
 use quality_preflight::cloudformation_preflight;
 use quality_result::proto::Diagnostic;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
 use std::path::{MAIN_SEPARATOR, Path, PathBuf};
 
@@ -113,21 +113,12 @@ pub struct Output {
     pub stdout: Vec<u8>,
 }
 
-/// The analysis options dart analyze reads, relative to the scratch root.
 pub const DART_OPTIONS_REL: &str = "analysis_options.yaml";
-/// Where the dart summary analyzer writes its JSON report, relative to the scratch root.
 pub const DART_REPORT_REL: &str = ".dx-dart-report.json";
-/// Where detekt writes its XML report, relative to the scratch root.
 pub const DETEKT_REPORT_REL: &str = ".dx-detekt/report.xml";
 pub const KUBECONFORM_DOCS_REL: &str = "dx-kubeconform/docs";
-/// Where tombi writes its JSON diagnostics, relative to the scratch root.
 pub const TOMBI_REPORT_REL: &str = "dx-tombi/report.json";
 
-/// The files one tool run checked, as the parser needs them: absolute names in the scratch the
-/// tool ran in, their workspace rels, and the input text of each name in the same order when the
-/// parser reads it. `staged` names every file of the stage, for a tool whose report on one file
-/// can name another the stage staged beside it. `around` names each sibling and resolve the stage
-/// staged too, with its workspace rel.
 #[derive(Debug, Clone, Copy)]
 pub struct Batch<'a> {
     pub around: &'a [(&'a str, &'a str)],
@@ -379,7 +370,6 @@ pub fn parse_output(
     found.map_err(|err| failure(tool_id, err))
 }
 
-// Biome names files relative to the directory of its config, where it runs.
 fn biome(
     tool_id: &str,
     parser: &str,
@@ -412,8 +402,6 @@ fn biome(
     Ok(found)
 }
 
-// Buildifier reports lint warnings and unformatted files in one run; the capability keeps its
-// half, and a syntax error stays in both.
 fn buildifier(
     tool_id: &str,
     parser: &str,
@@ -437,8 +425,6 @@ fn buildifier(
     Ok(kept)
 }
 
-// Buildifier places an unexpected end of file past the last line; the finding lands at the end
-// of the text instead.
 fn clamp_to_text(found: &mut FileFinding, text: &str) {
     let start = found.finding.start;
     let encoding = found.finding.encoding;
@@ -452,7 +438,6 @@ fn clamp_to_text(found: &mut FileFinding, text: &str) {
     found.finding.start.column = column_width(body, encoding) + 1;
 }
 
-// Fantomas names files by workspace rel against the scratch root it runs in.
 fn fantomas(tool_id: &str, out: &Output, batch: &Batch<'_>) -> Result<Vec<FileFinding>, Failure> {
     let mut found = parse_fantomas(&out.stdout, out.code, batch.rels, batch.cwd)
         .map_err(|err| failure(tool_id, err))?;
@@ -462,8 +447,6 @@ fn fantomas(tool_id: &str, out: &Output, batch: &Batch<'_>) -> Result<Vec<FileFi
     Ok(found)
 }
 
-// Dart analyze reports on the paths it was given and names the scratch in its messages, which
-// the finding drops; the summary analyzer writes that report to a file instead of stdout.
 fn dart(
     tool_id: &str,
     parser: &str,
@@ -502,7 +485,6 @@ fn dart(
     Ok(found)
 }
 
-// gplint names the checked files in its messages too; those read as workspace rels.
 fn gplint(tool_id: &str, out: &Output, batch: &Batch<'_>) -> Result<Vec<FileFinding>, Failure> {
     if out.stdout.is_empty() {
         return Err(Failure::Execution {
@@ -524,8 +506,6 @@ fn gplint(tool_id: &str, out: &Output, batch: &Batch<'_>) -> Result<Vec<FileFind
     Ok(found)
 }
 
-// ruff reports a notebook finding by cell and a position inside that cell, so the parse locates it
-// in the notebook text.
 fn ruff(
     tool_id: &str,
     parser: &str,
@@ -693,7 +673,6 @@ pub fn preflight_finding(tool_id: &str, file: &str, problem: Problem) -> FileFin
     }
 }
 
-// lychee names a broken local link by its file URL under the scratch it ran in.
 fn lychee(tool_id: &str, out: &Output, batch: &Batch<'_>) -> Result<Vec<FileFinding>, Failure> {
     let mut found = parse_lychee(&out.stdout, &out.stderr, out.code, batch.names)
         .map_err(|err| failure(tool_id, err))?;
@@ -705,8 +684,6 @@ fn lychee(tool_id: &str, out: &Output, batch: &Batch<'_>) -> Result<Vec<FileFind
     Ok(found)
 }
 
-// rustfmt follows out-of-line modules into the siblings and resolves staged beside the checked
-// files; it keeps findings on files of the stage and fails on a supporting file it cannot parse.
 fn rustfmt(tool_id: &str, out: &Output, batch: &Batch<'_>) -> Result<Vec<FileFinding>, Failure> {
     let known: Vec<&str> = batch
         .staged
@@ -769,7 +746,6 @@ pub fn rustfmt_failure(tool_id: &str, cwd: &Path, out: &Output, detail: Option<S
     }
 }
 
-// markdown_check names files by workspace rel.
 fn markdown_check(
     tool_id: &str,
     out: &Output,
@@ -783,7 +759,6 @@ fn markdown_check(
     Ok(found)
 }
 
-// Prettier names files by workspace rel and reads each input text to place its finding.
 fn prettier(tool_id: &str, out: &Output, batch: &Batch<'_>) -> Result<Vec<FileFinding>, Failure> {
     let texts = inputs(tool_id, batch)?;
     let report = parse_prettier_check_with_sources(&out.stderr, out.code, batch.rels, |rel| {
@@ -813,7 +788,6 @@ fn renamed<'a>(
         })
 }
 
-// A report file the tool wrote under the scratch it ran in.
 fn written(
     tool_id: &str,
     batch: &Batch<'_>,
@@ -879,7 +853,6 @@ fn sole_input<'a>(tool_id: &str, batch: &Batch<'a>) -> Result<(&'a str, &'a [u8]
     }
 }
 
-// A per-file tool's failure names the file, since its run checked only that one.
 fn each_file(
     tool_id: &str,
     batch: &Batch<'_>,
@@ -899,7 +872,6 @@ fn each_file(
     })
 }
 
-// Windows qmlformat writes CRLF to a pipe, so a source without CR is compared against LF output.
 fn lf_only(bytes: &[u8]) -> Vec<u8> {
     let mut kept = Vec::with_capacity(bytes.len());
     for (index, byte) in bytes.iter().enumerate() {
@@ -911,8 +883,6 @@ fn lf_only(bytes: &[u8]) -> Vec<u8> {
     kept
 }
 
-// Vale 3.26 reports a failed run (such as a missing asciidoc converter) on stderr and can leave
-// an empty `{}` on stdout.
 fn vale_report(out: &Output) -> &[u8] {
     let stdout_empty = out.stdout.iter().all(u8::is_ascii_whitespace)
         || (out.stdout.trim_ascii() == b"{}" && !out.stderr.iter().all(u8::is_ascii_whitespace));
@@ -1112,7 +1082,21 @@ pub fn diagnose(
         })
     };
     let mut batches: Vec<(&Run, Vec<&Run>)> = Vec::new();
+    let mut checked: BTreeSet<(u64, Option<&str>)> = BTreeSet::new();
     for run in runs {
+        if !run.optional {
+            let rels: Vec<Option<&str>> = if run.batch.is_empty() {
+                vec![None]
+            } else {
+                run.batch.iter().map(|rel| Some(rel.as_str())).collect()
+            };
+            if rels.into_iter().any(|rel| !checked.insert((run.step, rel))) {
+                return Err(execution(format!(
+                    "capture run {:?} repeats a check of step {}",
+                    run.args, run.step
+                )));
+            }
+        }
         if stage.per_file_on_failure && run.optional {
             let (_, reruns) = batches
                 .iter_mut()

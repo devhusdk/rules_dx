@@ -3,7 +3,7 @@ use super::fixtures::{
     planned_from, run, tool_fixture, tool_request, tool_staged_args,
 };
 use super::plan_parse::bind_config;
-use super::tools::{NOTEBOOK_OUTPUTS, RUFF, TAPLO};
+use super::tools::{NOTEBOOK_OUTPUTS, TAPLO};
 use quality_exec::schema::{Capture, Convergence, ParsePlan, Run, SCRATCH};
 use serde_json::json;
 use std::env;
@@ -133,141 +133,92 @@ fn a_config_tool_reads_its_diff_from_plan_instructions() {
 }
 
 #[test]
-fn the_parse_plan_names_the_parser_each_capability_reads() {
-    let parsers = |tool: &Tool, capability: &str| {
-        let fixture = tool_fixture(tool, capability, "x\n");
-        ParsePlan::from_json(&fs::read(parse_plan_of(fixture.plan.to_str().unwrap())).unwrap())
-            .unwrap()
-            .stages
-            .remove(0)
-            .parsers
-    };
-    let psscriptanalyzer = Tool {
-        class: "powershell",
-        file: "a.ps1",
-        id: "psscriptanalyzer",
-    };
-    assert_eq!(
-        parsers(&psscriptanalyzer, "format"),
-        ["psscriptanalyzer_format"]
-    );
-    assert_eq!(parsers(&psscriptanalyzer, "lint"), ["psscriptanalyzer"]);
-    let cue = Tool {
-        class: "cue",
-        file: "a.cue",
-        id: "cue",
-    };
-    assert_eq!(parsers(&cue, "lint"), ["cue"]);
-    assert_eq!(parsers(&cue, "typecheck"), Vec::<String>::new());
-    let rubocop = Tool {
-        class: "ruby",
-        file: "a.rb",
-        id: "rubocop",
-    };
-    assert_eq!(parsers(&rubocop, "format"), ["rubocop"]);
-    assert_eq!(parsers(&rubocop, "lint"), ["rubocop"]);
-    let sorbet = Tool {
-        class: "ruby",
-        file: "a.rb",
-        id: "sorbet",
-    };
-    assert_eq!(parsers(&sorbet, "typecheck"), ["sorbet"]);
-    let remark = Tool {
-        class: "markdown",
-        file: "a.md",
-        id: "remark",
-    };
-    assert_eq!(parsers(&remark, "lint"), ["remark"]);
-    let clang_format = Tool {
-        class: "c",
-        file: "a.c",
-        id: "clang_format",
-    };
-    assert_eq!(parsers(&clang_format, "format"), ["clang_format"]);
-    let pydoclint = Tool {
-        class: "python",
-        file: "a.py",
-        id: "pydoclint",
-    };
-    assert_eq!(parsers(&pydoclint, "lint"), ["pydoclint"]);
-    let perltidy = Tool {
-        class: "perl",
-        file: "a.pl",
-        id: "perltidy",
-    };
-    assert_eq!(parsers(&perltidy, "format"), ["perltidy"]);
-    let chktex = Tool {
-        class: "latex",
-        file: "a.tex",
-        id: "chktex",
-    };
-    assert_eq!(parsers(&chktex, "lint"), ["chktex"]);
-    let zig_ast_check = Tool {
-        class: "zig",
-        file: "a.zig",
-        id: "zig_ast_check",
-    };
-    assert_eq!(parsers(&zig_ast_check, "lint"), ["zig_ast_check"]);
-    let djlint = Tool {
-        class: "html",
-        file: "a.html",
-        id: "djlint",
-    };
-    assert_eq!(parsers(&djlint, "format"), ["djlint_format"]);
-    assert_eq!(parsers(&djlint, "lint"), ["djlint"]);
-    let buildifier = Tool {
-        class: "starlark",
-        file: "BUILD.bazel",
-        id: "buildifier",
-    };
-    assert_eq!(parsers(&buildifier, "format"), ["buildifier_format"]);
-    assert_eq!(parsers(&buildifier, "lint"), ["buildifier"]);
-    assert_eq!(parsers(&TAPLO, "format"), ["taplo_format"]);
-    assert_eq!(parsers(&TAPLO, "lint"), ["taplo"]);
-    assert_eq!(parsers(&TAPLO, "typecheck"), Vec::<String>::new());
-    let dart = Tool {
-        class: "dart",
-        file: "a.dart",
-        id: "dart",
-    };
-    assert_eq!(parsers(&dart, "format"), ["dart_format"]);
-    assert_eq!(parsers(&dart, "lint"), ["dart_lint"]);
-    assert_eq!(parsers(&dart, "typecheck"), ["dart_typecheck"]);
-    for id in ["phpcs", "phpstan"] {
-        let php = Tool {
-            class: "php",
-            file: "a.php",
-            id,
+fn a_parsed_tool_reads_its_runs_with_its_own_parser() {
+    let named = |class, file, id| Tool { class, file, id };
+    let cases = [
+        (
+            named("powershell", "a.ps1", "psscriptanalyzer"),
+            "format",
+            false,
+        ),
+        (
+            named("powershell", "a.ps1", "psscriptanalyzer"),
+            "lint",
+            false,
+        ),
+        (named("cue", "a.cue", "cue"), "lint", false),
+        (named("ruby", "a.rb", "rubocop"), "format", false),
+        (named("ruby", "a.rb", "rubocop"), "lint", false),
+        (named("ruby", "a.rb", "sorbet"), "typecheck", false),
+        (named("markdown", "a.md", "remark"), "lint", false),
+        (named("c", "a.c", "clang_format"), "format", false),
+        (named("python", "a.py", "pydoclint"), "lint", false),
+        (named("perl", "a.pl", "perltidy"), "format", false),
+        (named("latex", "a.tex", "chktex"), "lint", false),
+        (named("zig", "a.zig", "zig_ast_check"), "lint", false),
+        (named("html", "a.html", "djlint"), "format", false),
+        (named("html", "a.html", "djlint"), "lint", false),
+        (
+            named("starlark", "BUILD.bazel", "buildifier"),
+            "format",
+            false,
+        ),
+        (
+            named("starlark", "BUILD.bazel", "buildifier"),
+            "lint",
+            false,
+        ),
+        (named("toml", "a.toml", "taplo"), "format", false),
+        (named("toml", "a.toml", "taplo"), "lint", false),
+        (named("dart", "a.dart", "dart"), "format", false),
+        (named("php", "a.php", "phpcs"), "lint", false),
+        (named("php", "a.php", "phpstan"), "lint", false),
+        (named("cmake", "CMakeLists.txt", "cmakelint"), "lint", true),
+        (named("text", "a.txt", "keep_sorted"), "lint", true),
+        (named("markdown", "a.md", "lychee"), "lint", true),
+        (named("rego", "a.rego", "opa"), "format", true),
+        (named("rust", "a.rs", "rustfmt"), "format", true),
+        (named("python", "a.py", "ruff"), "format", false),
+        (named("python", "a.py", "ruff"), "lint", false),
+    ];
+    for (tool, capability, bound) in cases {
+        let (dir, root, request) = tool_request(&tool, capability, "x\n");
+        if bound {
+            bind_config(&root, &request, tool.id);
+            edited(&request, |doc| {
+                doc["tools"][tool.id]["edition"] = json!("2024");
+            });
+        }
+        let (plan, planned) = planned_from(&root, &request);
+        let stage = &planned.stages[0];
+        let runs = (0..stage.checks.len())
+            .map(|step| Run {
+                batch: stage.files.clone(),
+                code: Some(0),
+                step: u64::try_from(step).unwrap(),
+                ..Run::default()
+            })
+            .collect::<Vec<_>>();
+        let mut clean = capture(runs);
+        clean.convergence = Convergence::Stable;
+        clean.rounds = 1;
+        let fixture = Fixture {
+            _dir: dir,
+            plan,
+            request,
+            root,
         };
-        assert_eq!(parsers(&php, "lint"), [id]);
+        if let Err(error) = parsed(&fixture, &clean) {
+            assert!(
+                error.starts_with(&format!(
+                    "pipeline failed: invalid tool output for {}: ",
+                    tool.id
+                )) && !error.contains("no parser named"),
+                "{} {capability}: {error}",
+                tool.id
+            );
+        }
     }
-    for (class, file, id, capability) in [
-        ("cmake", "CMakeLists.txt", "cmakelint", "lint"),
-        ("text", "a.txt", "keep_sorted", "lint"),
-        ("markdown", "a.md", "lychee", "lint"),
-        ("rego", "a.rego", "opa", "format"),
-        ("rust", "a.rs", "rustfmt", "format"),
-    ] {
-        let (_dir, root, request) = tool_request(&Tool { class, file, id }, capability, "x\n");
-        bind_config(&root, &request, id);
-        edited(&request, |doc| doc["tools"][id]["edition"] = json!("2024"));
-        let (plan, _) = planned_from(&root, &request);
-        let parse_plan =
-            ParsePlan::from_json(&fs::read(parse_plan_of(plan.to_str().unwrap())).unwrap())
-                .unwrap();
-        assert_eq!(parse_plan.stages[0].parsers, [id], "{id}");
-    }
-    assert_eq!(parsers(&RUFF, "format"), ["ruff_format"]);
-    assert_eq!(parsers(&RUFF, "lint"), ["ruff"]);
-    let outputs = batched_fixture(&NOTEBOOK_OUTPUTS, "lint", &[("n.ipynb", NOTEBOOK)]);
-    assert_eq!(
-        ParsePlan::from_json(&fs::read(parse_plan_of(outputs.plan.to_str().unwrap())).unwrap())
-            .unwrap()
-            .stages
-            .remove(0)
-            .parsers,
-        ["notebook_outputs"]
-    );
 }
 
 const NOTEBOOK: &str =

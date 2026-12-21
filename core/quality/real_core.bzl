@@ -189,8 +189,6 @@ def real_tool_table_shape_error(table, toolchain_files = []):
             return prefix + "sets split_typecheck without the split engine"
         if "typecheck" in spec["capabilities"] and not spec.get("split_typecheck", False):
             return prefix + "runs typecheck without split_typecheck"
-        if spec.get("reads_sources", False) and spec.get("engine") != "split":
-            return prefix + "sets reads_sources without the split engine"
         if spec.get("reads_resolves", False) and spec.get("engine") != "split":
             return prefix + "sets reads_resolves without the split engine"
         if spec.get("reads_search_paths", False) and spec.get("engine") != "split":

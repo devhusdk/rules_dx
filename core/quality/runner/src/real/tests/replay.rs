@@ -46,3 +46,27 @@ fn replay_restores_every_root_a_capture_names_by_token() {
     );
     replay.finish("//pkg:lint").expect("every run parsed");
 }
+
+#[test]
+fn replay_batches_refuse_a_run_that_checks_none_of_the_next_files() {
+    let scratch = dx_test_scratch::tempdir("replay-batches");
+    let first = scratch.path().join("a.txt");
+    let second = scratch.path().join("b.txt");
+    let replay = Replay::new(vec![
+        Run {
+            args: vec![format!("{SCRATCH}/a.txt")],
+            ..Run::default()
+        },
+        Run {
+            args: vec![format!("{SCRATCH}/c.txt")],
+            ..Run::default()
+        },
+    ]);
+    let error = replay
+        .batches("tool", scratch.path(), &[first.as_path(), second.as_path()])
+        .unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        r#"tool execution failed for tool: capture run ["${scratch}/c.txt"] checks none of the next files"#
+    );
+}

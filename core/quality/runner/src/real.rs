@@ -472,7 +472,6 @@ fn parse_child_in(
     quality_parse::parse_output(tool_id, parser, &output, batch).map_err(failed)
 }
 
-/// Parses one batch run over `names`, staged files of the call, with their texts.
 fn parse_read(
     call: &check::CheckCall<'_>,
     parser: &str,
@@ -503,7 +502,6 @@ fn parse_read(
     )
 }
 
-/// Parses one run over every staged file of the call, with the context the parse action has.
 fn parse_staged(
     call: &check::CheckCall<'_>,
     parser: &str,
@@ -545,8 +543,6 @@ fn parse_staged(
     )
 }
 
-/// Parses a run that was given `resolved`, the canonical path of each staged file in pair order,
-/// then names each finding by the staged path it resolved from.
 fn parse_resolved(
     call: &check::CheckCall<'_>,
     parser: &str,
@@ -587,7 +583,6 @@ fn parse_resolved(
     Ok(found)
 }
 
-/// Runs a tool that checks one file per spawn and parses each run with that file's input text.
 fn each_file(
     backend: &RealBackend,
     call: &check::CheckCall<'_>,

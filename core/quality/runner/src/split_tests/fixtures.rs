@@ -175,7 +175,6 @@ pub(super) fn staged_args(fixture: &Fixture) -> Vec<String> {
     tool_staged_args(fixture, &TAPLO)
 }
 
-/// A check of the taplo fixture's one file, recorded with the batch exec ran it over.
 pub(super) fn staged_run(fixture: &Fixture, code: i32, stderr: Vec<u8>) -> Run {
     Run {
         batch: vec![TAPLO.file.to_owned()],

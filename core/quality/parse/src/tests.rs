@@ -1,9 +1,14 @@
-use crate::{Batch, Failed, Failure, Output, TOMBI_REPORT_REL, diagnose, parse_output, replayed};
+use crate::{
+    Batch, Failed, Failure, Output, TOMBI_REPORT_REL, clamp_to_text, diagnose, parse_output,
+    replayed,
+};
 use core::slice;
+use quality_adapter::line_col_to_byte;
 use quality_exec_schema::schema::{ParseStage, Run};
 use quality_exec_schema::scratch::Scratch;
 use quality_exec_schema::{Root, tokenized};
-use quality_finding::common::ParseError;
+use quality_finding::common::{FileFinding, ParseError};
+use quality_finding::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 use std::collections::BTreeMap;
 use std::env;
 use std::fs;
@@ -565,6 +570,43 @@ fn buildifier_keeps_its_capability_half_and_a_syntax_error_at_the_end_of_the_tex
             found.iter().map(|each| each.1).collect::<Vec<_>>(),
             vec![Some(u64::try_from(text.len()).unwrap())],
             "{parser}: {found:?}"
+        );
+    }
+}
+
+#[test]
+fn clamp_lands_past_a_non_ascii_last_line_in_every_column_encoding() {
+    let text = "x = 1\ny = \"\u{1F600}\u{e9}\"\t\r";
+    for (encoding, column) in [
+        (ColumnEncoding::Utf16, 12),
+        (ColumnEncoding::Scalars, 11),
+        (ColumnEncoding::Utf8, 15),
+        (ColumnEncoding::ScalarsTabs { width: 4 }, 14),
+    ] {
+        let mut found = FileFinding {
+            file: "BUILD.bazel".to_owned(),
+            finding: Finding {
+                tool_id: "buildifier".to_owned(),
+                rule_id: String::new(),
+                message: "unexpected end of file".to_owned(),
+                severity: ToolSeverity::Error,
+                start: TextPosition {
+                    line: 99,
+                    column: 1,
+                },
+                end: None,
+                suggestions: Vec::new(),
+                encoding,
+                related: Vec::new(),
+            },
+        };
+        clamp_to_text(&mut found, text);
+        let start = found.finding.start;
+        assert_eq!((start.line, start.column), (2, column), "{encoding:?}");
+        assert_eq!(
+            line_col_to_byte(text, start.line, start.column, encoding),
+            Some(u64::try_from(text.len()).unwrap()),
+            "{encoding:?}"
         );
     }
 }

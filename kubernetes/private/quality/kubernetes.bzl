@@ -19,7 +19,6 @@ TOOLS = {
         "config": real_config_flag("//config:config_kubeconform"),
         "engine": "split",
         "kind": "file",
-        "reads_sources": True,
         "resources": "light",
         "shard": "kubernetes",
     },

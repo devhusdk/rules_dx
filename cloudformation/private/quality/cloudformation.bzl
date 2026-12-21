@@ -9,7 +9,6 @@ TOOLS = {
         "config": real_config_flag("//config:config_cfn_lint"),
         "engine": "split",
         "kind": "executable",
-        "reads_sources": True,
         "resources": "medium",
         "shard": "cloudformation",
     },

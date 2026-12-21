@@ -281,7 +281,7 @@ fn git_failure_is_an_error_not_clean() {
     };
     let error_2 = git_output_of(&["tag"], Err(spawn)).expect_err("spawn failure");
     assert!(matches!(error_2, GitError::Run { .. }));
-    assert!(error_2.to_string().starts_with("git tag failed: "));
+    assert_eq!(error_2.to_string(), "cannot run git tag: no git");
     let binary = captured(Some(0i32), vec![0xffu8], b"");
     let error_3 = git_output_of(&["status"], Ok(binary)).expect_err("binary");
     assert!(matches!(error_3, GitError::NotUtf8 { .. }));

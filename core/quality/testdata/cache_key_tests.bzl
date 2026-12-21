@@ -1,8 +1,8 @@
 """Tests that real quality actions carry no workspace path or volatile env in their cache key and stay remote-cacheable."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
-load("//avro/private:providers.bzl", "AvroInfo")
-load("//capnproto/private:providers.bzl", "CapnprotoInfo")
+load("//avro:defs.bzl", "AvroInfo")
+load("//capnproto:defs.bzl", "CapnprotoInfo")
 load("//core:resources.bzl", "dx_quality_worker_resources")
 load("//core/quality:bundles.bzl", "format", "lint")
 load("//core/quality:native_config.bzl", "DxNativeConfigInfo")

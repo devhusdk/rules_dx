@@ -106,6 +106,7 @@ mod tests {
                 lines.extend(
                     [
                         "common --notrack_incremental_state",
+                        "common --nokeep_state_after_build",
                         "cquery --track_incremental_state",
                         "aquery --track_incremental_state",
                     ]

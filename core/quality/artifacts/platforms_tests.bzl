@@ -1,6 +1,6 @@
 """Unit tests for canonical platform identities."""
 
-load("//core/private:quality_pins_data.bzl", "QUALITY_DATA")
+load("//core:quality_pins_data.bzl", "QUALITY_DATA")
 load("//core/testing:defs.bzl", "expect_equal", "expect_false", "expect_true", "starlark_test")
 load(":hub.bzl", "ARTIFACT_PLATFORMS", "TOOL_PLATFORMS")
 load(

@@ -1,6 +1,6 @@
 """Pinned 7-Zip extractors that unpack .7z archives."""
 
-load("//core/private/pins:dx_seven_zip.bzl", "DATA")
+load("//core/pins:dx_seven_zip.bzl", "DATA")
 load(":fetch.bzl", "fetch_pinned")
 load(":host.bzl", "host_cell", "host_cell_of")
 

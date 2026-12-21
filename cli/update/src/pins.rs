@@ -10,7 +10,7 @@ pub const SET: &str = "pins";
 
 pub const DATA_TARGET: &str = "//core/modules:update_pins_data";
 
-pub const DATA_FILE: &str = "core/private/pins_data.bzl";
+pub const DATA_FILE: &str = "core/pins_data.bzl";
 
 struct FollowedArchive<'input> {
     repo: String,

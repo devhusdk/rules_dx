@@ -5,18 +5,11 @@ package(default_visibility = [
     "//:__subpackages__",
 ])
 
-exports_files([
-    "pins_data.bzl",
-    "quality_pins_data.bzl",
-])
-
 real_source_target(
     name = "corpus_starlark",
     starlark_srcs = [
         "BUILD.bazel",
         "toolchains_hub.bzl",
-        "pins_data.bzl",
-        "quality_pins_data.bzl",
         "sdk_not_registered.bzl",
         "platform_constraints.bzl",
         "toolchain_target.bzl",

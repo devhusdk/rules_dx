@@ -1,6 +1,6 @@
 """The pinned cosign binary of the host."""
 
-load("//core/private/pins:dx_cosign.bzl", "DATA")
+load("//core/pins:dx_cosign.bzl", "DATA")
 
 COSIGN_PLATFORMS = {name[len("cosign_"):]: pin for name, pin in DATA["archives"].items()}
 

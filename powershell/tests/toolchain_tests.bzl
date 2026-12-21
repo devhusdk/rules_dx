@@ -1,7 +1,7 @@
 """PowerShell toolchain hub tests."""
 
+load("//core:pins_data.bzl", "PINS")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
-load("//core/private:pins_data.bzl", "PINS")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 
 def _checks():

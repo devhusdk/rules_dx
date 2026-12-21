@@ -364,10 +364,10 @@ write_source_files(
     name = "update_pins_data",
     check_that_out_file_exists = False,
     files = {
-        "//core/private:pins_data.bzl": "generated/pins_data.bzl",
-        "//core/private:quality_pins_data.bzl": "generated/quality_pins_data.bzl",
+        "//core:pins_data.bzl": "generated/pins_data.bzl",
+        "//core:quality_pins_data.bzl": "generated/quality_pins_data.bzl",
     } | {
-        "//core/private/pins:%s.bzl" % name: "generated/pins/%s.bzl" % name
+        "//core/pins:%s.bzl" % name: "generated/pins/%s.bzl" % name
         for name in PINS_DATA_NAMES
     },
     visibility = ["//visibility:private"],

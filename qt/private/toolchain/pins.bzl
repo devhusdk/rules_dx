@@ -1,6 +1,6 @@
 """Pinned Qt SDK, runtime closure and extractor identities."""
 
-load("//core/private/pins:dx_qt.bzl", "DATA")
+load("//core/pins:dx_qt.bzl", "DATA")
 load(":layout_linux.bzl", LINUX_LAYOUT = "LAYOUT")
 load(":layout_macos.bzl", MACOS_LAYOUT = "LAYOUT")
 load(":layout_windows.bzl", WINDOWS_LAYOUT = "LAYOUT")

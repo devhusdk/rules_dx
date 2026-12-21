@@ -3,8 +3,8 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@rules_ruby//ruby/private:download.bzl", "install_via_rubyinstaller", "is_reproducible")
 load("@rules_ruby//ruby/private:providers.bzl", "BundlerInfo")
+load("//core:pins_data.bzl", "DATA", "PINS")
 load("//core:platform_key.bzl", "on_windows")
-load("//core/private:pins_data.bzl", "DATA", "PINS")
 load("//core/testing:defs.bzl", "expect_equal", "expect_true", "starlark_test", "target_test")
 
 _TOOLCHAIN_TYPE = "@rules_ruby//ruby:toolchain_type"

@@ -1,6 +1,6 @@
 """SimpleCov and benchmark-ips gem pins read from pins.json."""
 
-load("//core/private/pins:dx_ruby.bzl", "DATA")
+load("//core/pins:dx_ruby.bzl", "DATA")
 
 _ARCHIVES = DATA["archives"]
 

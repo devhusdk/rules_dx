@@ -1,7 +1,7 @@
 """Load tests pinning standalone-artifact metadata."""
 
 load("//core:pins.bzl", "is_sha256")
-load("//core/private:quality_pins_data.bzl", "QUALITY_DATA")
+load("//core:quality_pins_data.bzl", "QUALITY_DATA")
 load("//core/testing:defs.bzl", "expect_equal", "expect_match", "expect_true", "starlark_test")
 load(":hub_render.bzl", "artifact_metadata_errors")
 load(":ocaml_duniverse.bzl", "PACKAGES", "PATCHES", "REPO")

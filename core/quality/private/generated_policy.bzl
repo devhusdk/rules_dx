@@ -2,6 +2,8 @@
 
 load("//core/quality:policy.bzl", "CAPABILITIES", "quality_family", "workspace_policy")
 
+visibility(["//core", "//core/quality/..."])
+
 _SPEC_KEYS = CAPABILITIES + ["disabled"]
 
 def generated_families_error(name, families):

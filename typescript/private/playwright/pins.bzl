@@ -1,7 +1,7 @@
 """Playwright and Chromium pins of typescript_playwright_test; the data is in typescript/pins.json."""
 
 load("//core:platform_key.bzl", "only_on", "platform_constraints")
-load("//core/private/pins:dx_playwright.bzl", "DATA")
+load("//core/pins:dx_playwright.bzl", "DATA")
 
 visibility(["//..."])
 

@@ -1,7 +1,7 @@
 """Selection tests for standalone tool artifact repositories."""
 
+load("//core:quality_pins_data.bzl", "QUALITY_DATA")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
-load("//core/private:quality_pins_data.bzl", "QUALITY_DATA")
 load("//core/quality/artifacts:hub.bzl", "ARTIFACT_PLATFORMS", "EMULATED_TOOLS", "PARTIAL_TOOL_PLATFORMS", "PLATFORM_CONSTRAINTS", "PLATFORM_FALLBACKS", "TOOL_PLATFORMS", "UNAVAILABLE_TARGET", "UNSUPPORTED_TOOLS")
 load("//core/quality/artifacts:hub_render.bzl", "artifact_map_errors", "artifact_metadata_errors", "branch_labels", "hub_build", "no_match_error", "ordered_platforms", "resolved_entries", "unsupported_platforms")
 load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "starlark_test")

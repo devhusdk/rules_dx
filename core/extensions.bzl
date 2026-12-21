@@ -2,9 +2,9 @@
 
 load("//cli/prebuilt:extension.bzl", _dx_prebuilt = "dx_prebuilt")
 load("//cli/prebuilt:gazelle.bzl", _dx_gazelle = "dx_gazelle")
+load("//core:pins_data.bzl", "ARCHIVES", "DATA", "PINS", "TOOLCHAINS")
+load("//core:quality_pins_data.bzl", "QUALITY_DATA")
 load("//core/modules:quality_members.bzl", "QUALITY_MEMBERS")
-load("//core/private:pins_data.bzl", "ARCHIVES", "DATA", "PINS", "TOOLCHAINS")
-load("//core/private:quality_pins_data.bzl", "QUALITY_DATA")
 load("//core/quality:bundle_repo.bzl", _dx_quality_repo = "dx_quality_repo")
 load(":archive_starlark.bzl", "archive_starlark")
 load(":cell_archive.bzl", "cell_archive_rule", "cell_repo")
@@ -33,11 +33,11 @@ java_import(
 )
 """
 
-_REFRESH = "run `dx run //core/modules:update_pins_data` to regenerate core/private/pins_data.bzl"
+_REFRESH = "run `dx run //core/modules:update_pins_data` to regenerate core/pins_data.bzl"
 
 def _entry(table, tag, kind):
     if tag.name not in table:
-        fail("dx_pins.{} {} is not in core/private/pins_data.bzl or quality_pins_data.bzl; {}".format(kind, tag.name, _REFRESH))
+        fail("dx_pins.{} {} is not in core/pins_data.bzl or quality_pins_data.bzl; {}".format(kind, tag.name, _REFRESH))
     return table[tag.name]
 
 def _dx_pins_impl(mctx):
@@ -107,7 +107,7 @@ dx_pins = module_extension(
     doc = "Creates the repositories of every pins.json: one per cell with an exec alias hub or toolchains, or one patched source archive.",
     tag_classes = {
         "archive": tag_class(
-            doc = "One source archive from an archives entry of a pins.json, pruned and patched. The entry is exported as ARCHIVES[name] from //core/private:pins_data.bzl.",
+            doc = "One source archive from an archives entry of a pins.json, pruned and patched. The entry is exported as ARCHIVES[name] from //core:pins_data.bzl.",
             attrs = {
                 "build": attr.label(allow_single_file = True, doc = "BUILD file written at the repository root; {version} is replaced by the entry's version."),
                 "bzl_srcs": attr.bool(doc = "Adds @<name>//:dx_bzl_srcs, a public filegroup of every Starlark file, for starlark_doc_extract deps."),
@@ -124,7 +124,7 @@ dx_pins = module_extension(
             },
         ),
         "data": tag_class(
-            doc = "One pins.json read at load time only: no repository is made and the content is exported as DATA[name] from //core/private:pins_data.bzl, or as QUALITY_DATA[name] from quality_pins_data.bzl for dx_quality_* tags.",
+            doc = "One pins.json read at load time only: no repository is made and the content is exported as DATA[name] from //core:pins_data.bzl, or as QUALITY_DATA[name] from quality_pins_data.bzl for dx_quality_* tags.",
             attrs = {
                 "name": attr.string(mandatory = True, doc = "Key of the content in DATA."),
                 "pins": attr.label(mandatory = True, allow_single_file = True, doc = "JSON file of version, cells and archives."),

@@ -56,6 +56,7 @@ TOOLS = {
     "notebook_outputs": {
         "engine": "split",
         "kind": "file",
+        "reads_sources": True,
         "resources": "light",
         "shard": "core",
     },

@@ -61,6 +61,7 @@ use quality_parsers_markup::eslint::{parse_eslint, parse_graphql_eslint};
 use quality_parsers_markup::gplint::parse_gplint;
 use quality_parsers_markup::latexindent::parse_latexindent;
 use quality_parsers_markup::markdown::parse_markdown_findings;
+use quality_parsers_markup::notebook_outputs::parse_notebook_outputs;
 use quality_parsers_markup::prettier::parse_prettier_check_with_sources;
 use quality_parsers_markup::remark::parse_remark;
 use quality_parsers_markup::stylelint::parse_stylelint;
@@ -83,6 +84,7 @@ use quality_parsers_scripting::psscriptanalyzer::{
 };
 use quality_parsers_scripting::pydoclint::parse_pydoclint;
 use quality_parsers_scripting::rubocop::parse_rubocop;
+use quality_parsers_scripting::ruff::{parse_ruff, parse_ruff_format};
 use quality_parsers_scripting::selene::parse_selene;
 use quality_parsers_scripting::shellcheck::parse_shellcheck;
 use quality_parsers_scripting::shfmt::parse_shfmt;
@@ -254,6 +256,7 @@ pub fn parse_output(
         "mix_format" => parse_mix_format(&out.stdout, &out.stderr, out.code, names, cwd),
         "modfmt" => parse_modfmt(&out.stdout, out.code, names),
         "nixfmt" => parse_nixfmt(&out.stdout, &out.stderr, out.code, names),
+        "notebook_outputs" => parse_notebook_outputs(&out.stdout, out.code, names),
         "ormolu" => {
             return each_file(tool_id, batch, |name| {
                 parse_ormolu(&out.stdout, &out.stderr, out.code, &[name])
@@ -282,6 +285,7 @@ pub fn parse_output(
         }
         "remark" => parse_remark(&out.stdout, &out.stderr, out.code, names),
         "rubocop" => parse_rubocop(&out.stdout, &out.stderr, out.code, names, cwd),
+        "ruff" | "ruff_format" => return ruff(tool_id, parser, out, batch),
         "scalafmt" => parse_scalafmt(&out.stdout, &out.stderr, out.code, names, cwd),
         "selene" => parse_selene(&out.stdout, out.code, names),
         "shellcheck" => parse_shellcheck(&out.stdout, out.code, names),
@@ -488,6 +492,32 @@ fn gplint(tool_id: &str, out: &Output, batch: &Batch<'_>) -> Result<Vec<FileFind
         }
     }
     Ok(found)
+}
+
+// ruff reports a notebook finding by its offset in the cells' joined source, so the parse maps it
+// back through the notebook text.
+fn ruff(
+    tool_id: &str,
+    parser: &str,
+    out: &Output,
+    batch: &Batch<'_>,
+) -> Result<Vec<FileFinding>, Failure> {
+    let mut notebooks = Vec::new();
+    for (name, text) in inputs(tool_id, batch)? {
+        if Path::new(name).extension().and_then(|ext| ext.to_str()) == Some("ipynb") {
+            let text = str::from_utf8(text).map_err(|err| Failure::Execution {
+                detail: format!("{name}: notebook is not UTF-8: {err}"),
+                tool_id: tool_id.to_owned(),
+            })?;
+            notebooks.push((name, text));
+        }
+    }
+    let found = if parser == "ruff_format" {
+        parse_ruff_format(&out.stdout, out.code, batch.names, &notebooks)
+    } else {
+        parse_ruff(&out.stdout, out.code, batch.names, &notebooks)
+    };
+    found.map_err(|err| failure(tool_id, err))
 }
 
 // markdown_check names files by workspace rel.

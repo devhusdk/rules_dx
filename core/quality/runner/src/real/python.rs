@@ -1,61 +1,48 @@
 use quality_commands::commands;
 use quality_finding::common::FileFinding;
-use quality_parsers_markup::notebook_outputs::parse_notebook_outputs;
-use quality_parsers_scripting::ruff::{parse_ruff, parse_ruff_format};
 use quality_parsers_scripting::ty::parse_ty;
 
 use super::check::{CheckCall, ToolDef};
 use super::explicit_steps::ty_search_dirs;
 use super::split::SplitCheck;
 use super::{
-    Invocation, Path, PathBuf, RealBackend, RealTool, RunnerError, execution, parse_child, parsed,
-    reanchor,
+    Invocation, Path, PathBuf, RealBackend, RealTool, RunnerError, execution, parse_child,
+    parse_read, parsed, reanchor,
 };
 
-const PARSED: &[&str] = &["pydoclint"];
+const PARSED: &[&str] = &["notebook_outputs", "pydoclint", "ruff"];
 
-pub(super) fn parser(tool_id: &str) -> Option<&'static str> {
-    PARSED.iter().copied().find(|id| *id == tool_id)
+pub(super) fn parser(tool_id: &str, capability: &str) -> Option<&'static str> {
+    match (tool_id, capability) {
+        ("ruff", "format") => Some("ruff_format"),
+        _ => PARSED.iter().copied().find(|id| *id == tool_id),
+    }
 }
 
 pub(super) const TOOLS: &[ToolDef] = &[
     ToolDef {
         id: "ruff",
         run: |backend, call| {
-            let tool_id = call.tool_id;
             let tool = call.tool;
-            let capability = call.capability;
-            let scratch = &call.staged.scratch;
-            let pairs = &call.staged.pairs;
-            {
-                let config_ref = call.config;
-                let format = capability == "format";
-                let notebooks = RealBackend::read_notebooks(tool_id, pairs)?;
-                let notebook_refs: Vec<(&str, &str)> = notebooks
-                    .iter()
-                    .map(|known| (known.0.as_str(), known.1.as_str()))
-                    .collect();
-                backend.check_files(
-                    tool_id,
-                    tool,
-                    scratch,
-                    pairs,
-                    |files| Ok(ruff_check_invocation(tool, format, files, config_ref, None)),
-                    |out, names| {
-                        if format {
-                            parsed(
-                                tool_id,
-                                parse_ruff_format(&out.stdout, out.code, names, &notebook_refs),
-                            )
-                        } else {
-                            parsed(
-                                tool_id,
-                                parse_ruff(&out.stdout, out.code, names, &notebook_refs),
-                            )
-                        }
-                    },
-                )
-            }
+            let format = call.capability == "format";
+            let parser = if format { "ruff_format" } else { "ruff" };
+            RealBackend::check_notebooks(call.tool_id, &call.staged.pairs)?;
+            backend.check_files(
+                call.tool_id,
+                tool,
+                &call.staged.scratch,
+                &call.staged.pairs,
+                |files| {
+                    Ok(ruff_check_invocation(
+                        tool,
+                        format,
+                        files,
+                        call.config,
+                        None,
+                    ))
+                },
+                |out, names| parse_read(call, parser, out, names),
+            )
         },
     },
     ToolDef {
@@ -64,23 +51,23 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let tool_id = call.tool_id;
             let tool = call.tool;
             let scratch = &call.staged.scratch;
-            let pairs = &call.staged.pairs;
-            {
-                let _unused = RealBackend::read_notebooks_any(tool_id, pairs)?;
-                backend.check_files(
-                    tool_id,
-                    tool,
-                    scratch,
-                    pairs,
-                    |files| Ok(commands::notebook_outputs_check(&tool.binary, files)),
-                    |out, names| {
-                        parsed(
-                            tool_id,
-                            parse_notebook_outputs(&out.stdout, out.code, names),
-                        )
-                    },
-                )
-            }
+            RealBackend::check_notebooks(tool_id, &call.staged.pairs)?;
+            backend.check_files(
+                tool_id,
+                tool,
+                scratch,
+                &call.staged.pairs,
+                |files| Ok(commands::notebook_outputs_check(&tool.binary, files)),
+                |out, names| {
+                    parse_child(
+                        tool_id,
+                        "notebook_outputs",
+                        out.clone(),
+                        names,
+                        scratch.root(),
+                    )
+                },
+            )
         },
     },
     ToolDef {
@@ -146,43 +133,56 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
     },
 ];
 
+pub(super) fn is_notebook(path: &Path) -> bool {
+    path.extension().and_then(|ext| ext.to_str()) == Some("ipynb")
+}
+
+/// The text of a notebook the tool can read: notebook_outputs reads any kernel's notebook, the
+/// others only a Python one.
+pub(super) fn notebook_text(
+    tool_id: &str,
+    workspace: &str,
+    bytes: Vec<u8>,
+) -> Result<String, RunnerError> {
+    let text = String::from_utf8(bytes).map_err(|err| {
+        execution(
+            tool_id,
+            format!("{workspace}: notebook is not UTF-8: {err}"),
+        )
+    })?;
+    let readable = if tool_id == "notebook_outputs" {
+        quality_notebook::validate(&text)
+    } else {
+        quality_notebook::preflight(&text)
+    };
+    match readable {
+        Ok(_) => Ok(text),
+        Err(err) => Err(execution(tool_id, format!("{workspace}: {err}"))),
+    }
+}
+
 impl RealBackend {
+    /// Fails on a staged notebook the tool cannot read, before the tool runs on it.
+    pub(super) fn check_notebooks(
+        tool_id: &str,
+        pairs: &[(String, PathBuf)],
+    ) -> Result<(), RunnerError> {
+        Self::read_notebooks(tool_id, pairs).map(drop)
+    }
+
     pub(super) fn read_notebooks(
         tool_id: &str,
         pairs: &[(String, PathBuf)],
     ) -> Result<Vec<(String, String)>, RunnerError> {
-        Self::read_notebooks_with(tool_id, pairs, quality_notebook::preflight)
-    }
-
-    pub(super) fn read_notebooks_any(
-        tool_id: &str,
-        pairs: &[(String, PathBuf)],
-    ) -> Result<Vec<(String, String)>, RunnerError> {
-        Self::read_notebooks_with(tool_id, pairs, quality_notebook::validate)
-    }
-
-    fn read_notebooks_with(
-        tool_id: &str,
-        pairs: &[(String, PathBuf)],
-        validate: fn(&str) -> Result<quality_notebook::Info, quality_notebook::NotebookError>,
-    ) -> Result<Vec<(String, String)>, RunnerError> {
-        use std::fs;
         let mut notebooks = Vec::new();
         for pair in pairs {
             let (workspace, absolute) = (&pair.0, &pair.1);
-            if absolute.extension().and_then(|ext| ext.to_str()) != Some("ipynb") {
+            if !is_notebook(absolute) {
                 continue;
             }
-            let bytes = fs::read(absolute)
+            let bytes = std::fs::read(absolute)
                 .map_err(|err| execution(tool_id, format!("{workspace}: read notebook: {err}")))?;
-            let text = String::from_utf8(bytes).map_err(|err| {
-                execution(
-                    tool_id,
-                    format!("{workspace}: notebook is not UTF-8: {err}"),
-                )
-            })?;
-            let _unused =
-                validate(&text).map_err(|err| execution(tool_id, format!("{workspace}: {err}")))?;
+            let text = notebook_text(tool_id, workspace, bytes)?;
             notebooks.push((absolute.to_string_lossy().into_owned(), text));
         }
         Ok(notebooks)
@@ -216,7 +216,7 @@ fn run_ty(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding
     let mut checked_pairs: Vec<(String, PathBuf)> = Vec::new();
     for pair in pairs {
         let (workspace, absolute) = (&pair.0, &pair.1);
-        if absolute.extension().and_then(|ext| ext.to_str()) != Some("ipynb") {
+        if !is_notebook(absolute) {
             checked_pairs.push((workspace.clone(), absolute.clone()));
             continue;
         }

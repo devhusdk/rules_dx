@@ -264,12 +264,17 @@ fn each_file_tools_spawn_once_per_file() {
 
 #[test]
 fn parse_rejects_a_capture_for_other_arguments() {
-    let fixture = tool_fixture(&RUFF, "lint", "a = 1\n");
+    let keep_sorted = Tool {
+        class: "text",
+        file: "a.txt",
+        id: "keep_sorted",
+    };
+    let fixture = tool_fixture(&keep_sorted, "lint", "a\n");
     let capture = capture(vec![run(vec!["check".to_owned()], 0i32, Vec::new())]);
     let error = parsed(&fixture, &capture).unwrap_err();
     assert_eq!(
         error,
-        r#"pipeline failed: tool execution failed for ruff: capture run ["check"] checks none of the next files (shard core)"#
+        r#"pipeline failed: tool execution failed for keep_sorted: capture run ["check"] checks none of the next files (shard core)"#
     );
 }
 

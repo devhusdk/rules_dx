@@ -718,6 +718,92 @@ fn gplint_findings_and_messages_name_the_files_the_run_checked() {
 }
 
 #[test]
+fn ruff_places_a_notebook_cell_finding_in_the_notebook_text() {
+    let staged = staged();
+    let notebook = r#"{"cells": [{"cell_type": "code", "execution_count": null, "metadata": {}, "outputs": [], "source": ["import os\n"]}], "metadata": {"language_info": {"name": "python"}}, "nbformat": 4, "nbformat_minor": 5}"#;
+    let files = texts(&[("n.ipynb", notebook), ("x.py", "import sys\n")]);
+    let name = |rel: &str| {
+        staged
+            .scratch
+            .resolve(Path::new(rel))
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .to_owned()
+    };
+    let unused = |code: &str, file: String, cell: Option<u64>, module: &str| {
+        serde_json::json!({
+            "cell": cell,
+            "code": code,
+            "end_location": {"column": 8 + module.len(), "row": 1},
+            "filename": file,
+            "location": {"column": 8, "row": 1},
+            "message": format!("`{module}` imported but unused"),
+            "severity": "error",
+        })
+    };
+    for (parser, code) in [("ruff", "F401"), ("ruff_format", "unformatted")] {
+        let report = serde_json::json!([
+            unused(code, name("n.ipynb"), Some(1), "os"),
+            unused(code, name("x.py"), None, "sys"),
+        ]);
+        let run = Run {
+            batch: batch(&["n.ipynb", "x.py"]),
+            code: Some(1),
+            stdout: staged.recorded(report.to_string().as_bytes()),
+            ..Run::default()
+        };
+        let found = staged
+            .diagnosed(&[parser], slice::from_ref(&run), &files)
+            .unwrap();
+        let in_cell = notebook.find("import os").unwrap() + "import ".len();
+        assert_eq!(
+            found,
+            [
+                (
+                    "n.ipynb".to_owned(),
+                    Some(u64::try_from(in_cell).unwrap()),
+                    "cell 1, line 1: `os` imported but unused".to_owned()
+                ),
+                (
+                    "x.py".to_owned(),
+                    Some(7),
+                    "`sys` imported but unused".to_owned()
+                ),
+            ],
+            "{parser}"
+        );
+    }
+}
+
+#[test]
+fn notebook_outputs_findings_land_on_the_notebooks_the_run_checked() {
+    let staged = staged();
+    let notebook = r#"{"cells": [], "metadata": {}, "nbformat": 4, "nbformat_minor": 5}"#;
+    let files = texts(&[("n.ipynb", notebook)]);
+    let checked = staged.scratch.resolve(Path::new("n.ipynb")).unwrap();
+    let line = serde_json::json!({
+        "cell": 1,
+        "column": 1,
+        "line": 1,
+        "message": "cell 1 has outputs",
+        "path": checked.to_str().unwrap(),
+        "rule": "cell-outputs",
+    });
+    let run = Run {
+        batch: batch(&["n.ipynb"]),
+        code: Some(1),
+        stdout: staged.recorded(format!("{line}\n").as_bytes()),
+        ..Run::default()
+    };
+    let found = staged
+        .diagnosed(&["notebook_outputs"], &[run], &files)
+        .unwrap();
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].0, "n.ipynb");
+}
+
+#[test]
 fn markdown_check_findings_by_workspace_rel_land_on_the_files_the_run_checked() {
     let staged = staged();
     let files = texts(&[

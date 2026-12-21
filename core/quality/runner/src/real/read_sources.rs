@@ -1,14 +1,18 @@
+use super::python::{is_notebook, notebook_text};
 use super::{RunnerError, execution};
 use crate::FileInput;
 use quality_manifest::kubernetes_preflight;
 use quality_preflight::cloudformation_preflight;
+use std::path::Path;
 
 const READERS: &[&str] = &[
     "buf",
     "cfn_lint",
     "cue",
     "kubeconform",
+    "notebook_outputs",
     "pkl",
+    "ruff",
     "taplo",
     "ty",
 ];
@@ -69,6 +73,17 @@ pub(super) fn facts(
                 spawns: !documents.is_empty(),
                 documents,
                 files,
+            })
+        }
+        // A notebook the tool cannot read fails the plan, before any tool runs.
+        "notebook_outputs" | "ruff" => {
+            for file in files.iter().filter(|file| is_notebook(Path::new(file))) {
+                let _unused = notebook_text(tool_id, file, bytes_of(file)?.to_vec())?;
+            }
+            Ok(Facts {
+                documents: Vec::new(),
+                files,
+                spawns: true,
             })
         }
         _ => Ok(Facts {

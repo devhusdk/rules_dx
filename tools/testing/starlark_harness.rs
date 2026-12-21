@@ -619,49 +619,67 @@ mod tests {
     }
 
     #[test]
-    fn an_unknown_check_kind_is_an_error() {
-        let error = evaluate(&manifest(
-            serde_json::json!([{"kind": "bogus", "name": "x"}]),
-            serde_json::json!([]),
-        ))
-        .expect_err("unknown kind");
-        assert!(error.to_string().contains("unknown kind"), "{error}");
-    }
-
-    #[test]
-    fn a_missing_check_field_is_an_error() {
-        let error = evaluate(&manifest(
-            serde_json::json!([{"kind": "equal", "name": "x", "expected": "1"}]),
-            serde_json::json!([]),
-        ))
-        .expect_err("missing field");
-        assert!(error.to_string().contains("actual"), "{error}");
-    }
-
-    #[test]
-    fn a_failing_membership_check_without_its_haystack_is_an_error() {
-        let error = evaluate(&manifest(
-            serde_json::json!([{"kind": "contains", "name": "miss", "needle": "z", "passed": "False"}]),
-            serde_json::json!([]),
-        ))
-        .expect_err("missing haystack");
-        assert!(error.to_string().contains("haystack"), "{error}");
-    }
-
-    #[test]
-    fn a_wrong_manifest_version_is_an_error() {
-        let mut value = bare();
-        value["version"] = serde_json::json!(3i32);
-        let error = evaluate(&value).expect_err("version");
-        assert!(error.to_string().contains("version 3"), "{error}");
-    }
-
-    #[test]
-    fn a_version_one_manifest_is_rejected() {
-        let mut value = bare();
-        value["version"] = serde_json::json!(1i32);
-        let error = evaluate(&value).expect_err("version");
-        assert!(error.to_string().contains("version 1"), "{error}");
+    fn malformed_manifests_are_invalid_input_errors() {
+        let versioned = |version: i32| {
+            let mut value = bare();
+            value["version"] = serde_json::json!(version);
+            value
+        };
+        let with_sum = || {
+            manifest(
+                serde_json::json!([
+                    {"kind": "equal", "name": "sum", "expected": "3", "actual": "3"},
+                ]),
+                serde_json::json!([]),
+            )
+        };
+        let mut without_observations = with_sum();
+        if let Some(object) = without_observations.as_object_mut() {
+            let _unused = object.remove("observations");
+        }
+        let mut scalar_observations = with_sum();
+        scalar_observations["observations"] = serde_json::json!("subject //pkg:a");
+        let cases = [
+            (
+                manifest(
+                    serde_json::json!([{"kind": "bogus", "name": "x"}]),
+                    serde_json::json!([]),
+                ),
+                "check x has unknown kind bogus",
+            ),
+            (
+                manifest(
+                    serde_json::json!([{"kind": "equal", "name": "x", "expected": "1"}]),
+                    serde_json::json!([]),
+                ),
+                "check has no string field actual",
+            ),
+            (
+                manifest(
+                    serde_json::json!([{"kind": "contains", "name": "miss", "needle": "z", "passed": "False"}]),
+                    serde_json::json!([]),
+                ),
+                "check has no string field haystack",
+            ),
+            (versioned(3i32), "unsupported manifest version 3: want 2"),
+            (versioned(1i32), "unsupported manifest version 1: want 2"),
+            (
+                without_observations,
+                "manifest has no string array field observations",
+            ),
+            (
+                scalar_observations,
+                "manifest has no string array field observations",
+            ),
+            (bare(), "manifest for //pkg:probe carries no evidence"),
+        ];
+        for (value, message) in cases {
+            let error = evaluate(&value).expect_err(message);
+            assert_eq!(
+                (error.kind(), error.to_string().as_str()),
+                (ErrorKind::InvalidInput, message)
+            );
+        }
     }
 
     #[test]
@@ -707,40 +725,6 @@ mod tests {
     }
 
     #[test]
-    fn a_missing_observations_field_is_an_error() {
-        let mut value = manifest(
-            serde_json::json!([
-                {"kind": "equal", "name": "sum", "expected": "3", "actual": "3"},
-            ]),
-            serde_json::json!([]),
-        );
-        if let Some(object) = value.as_object_mut() {
-            let _unused = object.remove("observations");
-        }
-        let error = evaluate(&value).expect_err("observations");
-        assert!(error.to_string().contains("observations"), "{error}");
-    }
-
-    #[test]
-    fn a_non_array_observations_field_is_an_error() {
-        let mut value = manifest(
-            serde_json::json!([
-                {"kind": "equal", "name": "sum", "expected": "3", "actual": "3"},
-            ]),
-            serde_json::json!([]),
-        );
-        value["observations"] = serde_json::json!("subject //pkg:a");
-        let error = evaluate(&value).expect_err("observations");
-        assert!(error.to_string().contains("observations"), "{error}");
-    }
-
-    #[test]
-    fn a_manifest_without_evidence_is_an_error() {
-        let error = evaluate(&bare()).expect_err("evidence");
-        assert!(error.to_string().contains("no evidence"), "{error}");
-    }
-
-    #[test]
     fn file_entries_check_every_needle_against_raw_bytes() {
         let scratch = dx_test_scratch::tempdir("starlark-harness");
         let dir = scratch.path();
@@ -771,87 +755,100 @@ mod tests {
         assert!(report.ok());
     }
 
-    #[test]
-    fn a_missing_substring_reports_needle_and_path() {
+    fn file_report(bytes: &[u8], entry: serde_json::Value) -> (Result<Report>, String) {
         let scratch = dx_test_scratch::tempdir("starlark-harness");
         let dir = scratch.path();
-        let _unused = dx_testing::write_at(dir, "_main/pkg/present.txt", b"here\n");
-        let value = manifest(
-            serde_json::json!([]),
-            serde_json::json!([
-                {"label": "//pkg:present", "key": "_main/pkg/present.txt", "needles": ["absent"]},
-            ]),
-        );
+        let file = dx_testing::write_at(dir, "_main/pkg/t.txt", bytes);
+        let mut entry = entry;
+        entry["label"] = serde_json::json!("//pkg:t");
+        entry["key"] = serde_json::json!("_main/pkg/t.txt");
+        let value = manifest(serde_json::json!([]), serde_json::json!([entry]));
         let resolver = Resolver::for_tree(dir).expect("tree resolver");
         let mut report = empty_report();
-        evaluate_files(&value, &resolver, &mut report).expect("files evaluate");
-        assert_eq!(report.failed, 1);
-        assert!(report.lines[0].contains("FAIL: file //pkg:present is missing substring 1/1"));
-        assert!(report.lines[0].contains("substring: absent"));
-        assert!(report.lines[0].contains("present.txt"));
+        let result = evaluate_files(&value, &resolver, &mut report).map(|()| report);
+        (result, file.display().to_string())
     }
 
     #[test]
-    fn a_multiline_needle_matches_only_contiguous_lines() {
-        let scratch = dx_test_scratch::tempdir("starlark-harness");
-        let dir = scratch.path();
-        let _unused = dx_testing::write_at(dir, "_main/pkg/joined.txt", b"a\nb\n");
-        let _split = dx_testing::write_at(dir, "_main/pkg/split.txt", b"a\nx\nb\n");
-        let value = manifest(
-            serde_json::json!([]),
-            serde_json::json!([
-                {"label": "//pkg:joined", "key": "_main/pkg/joined.txt", "needles": ["a\nb"]},
-                {"label": "//pkg:split", "key": "_main/pkg/split.txt", "needles": ["a\nb"]},
-            ]),
-        );
-        let resolver = Resolver::for_tree(dir).expect("tree resolver");
-        let mut report = empty_report();
-        evaluate_files(&value, &resolver, &mut report).expect("files evaluate");
-        assert_eq!(report.failed, 1);
-        assert_eq!(
-            report.lines[0],
-            "PASS: file //pkg:joined contains substring 1/1"
-        );
-        assert!(report.lines[1].contains("FAIL: file //pkg:split is missing substring 1/1"));
+    fn a_needle_reports_its_first_missing_line_and_the_file() {
+        let cases: [(&[u8], &str, Option<&str>); 4] = [
+            (b"here\n", "absent", Some("substring: absent")),
+            (b"a\nb\n", "a\nb", None),
+            (
+                b"a\nx\nb\n",
+                "a\nb",
+                Some("substring: b\n  needle line: 2 of 2"),
+            ),
+            (
+                b"a\nb\nc\n",
+                "a\nb\nX\nc",
+                Some("substring: X\n  needle line: 3 of 4"),
+            ),
+        ];
+        for (bytes, needle, missing) in cases {
+            let (result, file) = file_report(bytes, serde_json::json!({"needles": [needle]}));
+            let report = result.expect("files evaluate");
+            let line = missing.map_or_else(
+                || "PASS: file //pkg:t contains substring 1/1".to_owned(),
+                |detail| {
+                    format!(
+                        "FAIL: file //pkg:t is missing substring 1/1\n  {detail}\n  file: {file}"
+                    )
+                },
+            );
+            assert_eq!(
+                (report.lines, report.failed),
+                (vec![line], usize::from(missing.is_some())),
+                "{needle:?}"
+            );
+        }
     }
 
     #[test]
-    fn a_missing_multiline_needle_reports_only_the_missing_line() {
-        let scratch = dx_test_scratch::tempdir("starlark-harness");
-        let dir = scratch.path();
-        let _unused = dx_testing::write_at(dir, "_main/pkg/block.txt", b"a\nb\nc\n");
-        let value = manifest(
-            serde_json::json!([]),
-            serde_json::json!([
-                {"label": "//pkg:block", "key": "_main/pkg/block.txt", "needles": ["a\nb\nX\nc"]},
-            ]),
-        );
-        let resolver = Resolver::for_tree(dir).expect("tree resolver");
-        let mut report = empty_report();
-        evaluate_files(&value, &resolver, &mut report).expect("files evaluate");
-        assert_eq!(report.failed, 1);
-        assert!(report.lines[0].contains("substring: X\n"));
-        assert!(report.lines[0].contains("needle line: 3 of 4"));
-        assert!(!report.lines[0].contains("a\nb"));
+    fn line_ending_checks_report_the_first_wrong_line() {
+        let cases: [(&[u8], &str, Option<usize>); 4] = [
+            (b"a\r\nb\r\n", "crlf", None),
+            (b"a\r\nb\r\nc\nd\r\n", "crlf", Some(3)),
+            (b"a\nb\n", "lf", None),
+            (b"a\nb\r\n", "lf", Some(2)),
+        ];
+        for (bytes, kind, bad_line) in cases {
+            let (result, file) = file_report(
+                bytes,
+                serde_json::json!({"needles": [], "line_endings": kind}),
+            );
+            let report = result.expect("files evaluate");
+            let line = bad_line.map_or_else(
+                || format!("PASS: file //pkg:t uses only {kind} line endings"),
+                |at| format!("FAIL: file //pkg:t has a non-{kind} line ending\n  line: {at}\n  file: {file}"),
+            );
+            assert_eq!(
+                (report.lines, report.failed),
+                (vec![line], usize::from(bad_line.is_some())),
+                "{kind} {bytes:?}"
+            );
+        }
     }
 
     #[test]
-    fn an_out_of_order_needle_line_is_reported() {
-        let scratch = dx_test_scratch::tempdir("starlark-harness");
-        let dir = scratch.path();
-        let _split = dx_testing::write_at(dir, "_main/pkg/split.txt", b"a\nx\nb\n");
-        let value = manifest(
-            serde_json::json!([]),
-            serde_json::json!([
-                {"label": "//pkg:split", "key": "_main/pkg/split.txt", "needles": ["a\nb"]},
-            ]),
-        );
-        let resolver = Resolver::for_tree(dir).expect("tree resolver");
-        let mut report = empty_report();
-        evaluate_files(&value, &resolver, &mut report).expect("files evaluate");
-        assert_eq!(report.failed, 1);
-        assert!(report.lines[0].contains("substring: b\n"));
-        assert!(report.lines[0].contains("needle line: 2 of 2"));
+    fn malformed_file_entries_are_invalid_input_errors() {
+        let cases = [
+            (
+                serde_json::json!({"needles": [], "line_endings": "cr"}),
+                "file //pkg:t line_endings must be crlf or lf",
+            ),
+            (
+                serde_json::json!({"needles": []}),
+                "file //pkg:t names no substrings",
+            ),
+        ];
+        for (entry, message) in cases {
+            let error = file_report(b"a\n", entry).0.expect_err(message);
+            assert_eq!(
+                (error.kind(), error.to_string().as_str()),
+                (ErrorKind::InvalidInput, message)
+            );
+        }
     }
 
     #[test]
@@ -875,82 +872,13 @@ mod tests {
         let mut report = empty_report();
         let error =
             evaluate_file(&value["files"][0], &resolver, &mut report).expect_err("missing runfile");
-        assert!(error.to_string().contains("_main/pkg/ghost.txt"), "{error}");
-    }
-
-    fn endings_report(bytes: &[u8], kind: &str) -> Report {
-        let scratch = dx_test_scratch::tempdir("starlark-harness");
-        let dir = scratch.path();
-        let _unused = dx_testing::write_at(dir, "_main/pkg/t.txt", bytes);
-        let value = manifest(
-            serde_json::json!([]),
-            serde_json::json!([
-                {"label": "//pkg:t", "key": "_main/pkg/t.txt", "needles": [], "line_endings": kind},
-            ]),
-        );
-        let resolver = Resolver::for_tree(dir).expect("tree resolver");
-        let mut report = empty_report();
-        evaluate_files(&value, &resolver, &mut report).expect("files evaluate");
-        report
-    }
-
-    #[test]
-    fn crlf_endings_pass_the_crlf_check() {
-        let report = endings_report(b"a\r\nb\r\n", "crlf");
         assert_eq!(
-            report.lines,
-            ["PASS: file //pkg:t uses only crlf line endings"]
+            error.to_string(),
+            format!(
+                "cannot resolve runfile _main/pkg/ghost.txt: _main/pkg/ghost.txt is not in {}",
+                dir.display()
+            )
         );
-        assert!(report.ok());
-    }
-
-    #[test]
-    fn a_bare_lf_fails_the_crlf_check_with_its_line() {
-        let report = endings_report(b"a\r\nb\r\nc\nd\r\n", "crlf");
-        assert!(!report.ok());
-        assert!(report.lines[0].contains("line: 3"), "{:?}", report.lines);
-    }
-
-    #[test]
-    fn lf_endings_pass_the_lf_check_and_crlf_fails_it() {
-        assert!(endings_report(b"a\nb\n", "lf").ok());
-        let report = endings_report(b"a\nb\r\n", "lf");
-        assert!(!report.ok());
-        assert!(report.lines[0].contains("line: 2"), "{:?}", report.lines);
-    }
-
-    #[test]
-    fn an_unknown_line_ending_kind_is_an_error() {
-        let scratch = dx_test_scratch::tempdir("starlark-harness");
-        let dir = scratch.path();
-        let _unused = dx_testing::write_at(dir, "_main/pkg/t.txt", b"a\n");
-        let value = manifest(
-            serde_json::json!([]),
-            serde_json::json!([
-                {"label": "//pkg:t", "key": "_main/pkg/t.txt", "needles": [], "line_endings": "cr"},
-            ]),
-        );
-        let resolver = Resolver::for_tree(dir).expect("tree resolver");
-        let mut report = empty_report();
-        let error = evaluate_files(&value, &resolver, &mut report).expect_err("kind");
-        assert!(error.to_string().contains("line_endings"), "{error}");
-    }
-
-    #[test]
-    fn a_file_entry_without_needles_is_an_error() {
-        let scratch = dx_test_scratch::tempdir("starlark-harness");
-        let dir = scratch.path();
-        let _unused = dx_testing::write_at(dir, "_main/pkg/empty.txt", b"x\n");
-        let value = manifest(
-            serde_json::json!([]),
-            serde_json::json!([
-                {"label": "//pkg:empty", "key": "_main/pkg/empty.txt", "needles": []},
-            ]),
-        );
-        let resolver = Resolver::for_tree(dir).expect("tree resolver");
-        let mut report = empty_report();
-        let error = evaluate_files(&value, &resolver, &mut report).expect_err("needles");
-        assert!(error.to_string().contains("no substrings"), "{error}");
     }
 
     #[test]
@@ -974,24 +902,6 @@ mod tests {
             ]
         );
         assert!(report.ok());
-    }
-
-    #[test]
-    fn run_with_reports_failures_instead_of_passing() {
-        let value = manifest(
-            serde_json::json!([
-                {"kind": "equal", "name": "off", "expected": "3", "actual": "2"},
-            ]),
-            serde_json::json!([
-                {"label": "//pkg:answer", "key": "_main/pkg/answer.txt", "needles": ["absent"]},
-            ]),
-        );
-        let report = files_on_tree(&[("_main/pkg/answer.txt", b"answer=42\n")], &value)
-            .expect("run with tree");
-        assert!(!report.ok());
-        assert_eq!(report.passed, 0);
-        assert_eq!(report.failed, 2);
-        assert_eq!(report.lines[2], "starlark_test: 0 passed, 2 failed");
     }
 
     fn finish_text(result: &Result<Report>) -> (i32, String, String) {
@@ -1029,26 +939,30 @@ mod tests {
                 {"kind": "equal", "name": "off", "expected": "3", "actual": "2"},
             ]),
             serde_json::json!([
-                {"label": "//pkg:answer", "key": "_main/pkg/answer.txt", "needles": ["absent"]},
+                {"label": "//pkg:answer", "key": "_main/pkg/answer.txt", "needles": ["answer=42"]},
             ]),
         );
         let result = files_on_tree(&[("_main/pkg/answer.txt", b"answer=42\n")], &value);
-        let (code, out, err) = finish_text(&result);
-        assert_eq!(code, 1i32);
-        assert!(out.contains("FAIL: off"), "{out}");
-        assert!(out.contains("starlark_test: 0 passed, 2 failed"), "{out}");
-        assert!(err.is_empty(), "{err}");
+        assert_eq!(
+            finish_text(&result),
+            (
+                1i32,
+                "FAIL: off\n  expected: 3\n  actual:   2\nPASS: file //pkg:answer contains substring 1/1\nstarlark_test: 1 passed, 1 failed\n".to_owned(),
+                String::new()
+            )
+        );
     }
 
     #[test]
     fn finish_exits_one_on_an_evaluation_error() {
         let result = Err(bad("missing environment STARLARK_HARNESS_MANIFEST"));
-        let (code, out, err) = finish_text(&result);
-        assert_eq!(code, 1i32);
-        assert!(out.is_empty(), "{out}");
-        assert!(
-            err.starts_with("starlark_harness: missing environment"),
-            "{err}"
+        assert_eq!(
+            finish_text(&result),
+            (
+                1i32,
+                String::new(),
+                "starlark_harness: missing environment STARLARK_HARNESS_MANIFEST\n".to_owned()
+            )
         );
     }
 
@@ -1070,9 +984,12 @@ mod tests {
         let exe = dx_testing::write_at(dir, "probe_test", b"stand-in");
         fs::create_dir_all(dir.join("probe_test.runfiles/_main/pkg")).expect("empty tree");
         let error = run_with(&exe, "_main/pkg/absent.json").expect_err("unknown key");
-        assert!(
-            error.to_string().contains("_main/pkg/absent.json"),
-            "{error}"
+        assert_eq!(
+            error.to_string(),
+            format!(
+                "missing runfile _main/pkg/absent.json: _main/pkg/absent.json is not in {}",
+                dir.join("probe_test.runfiles").display()
+            )
         );
     }
 }

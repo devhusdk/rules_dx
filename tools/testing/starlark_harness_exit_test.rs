@@ -48,29 +48,33 @@ fn run_case(name: &str, expected: &str, actual: &str) -> Result<Output, String> 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dx_testing::exit_codes;
 
     #[test]
-    fn a_failing_check_exits_one_and_prints_the_fail_line() {
-        let output = run_case("off", "3", "2").expect("run case");
-        let stdout = String::from_utf8_lossy(&output.stdout);
-        dx_testing::assert_exit_code(&output, 1);
-        assert!(stdout.contains("FAIL: off"), "{stdout}");
-        assert!(
-            stdout.contains("starlark_test: 0 passed, 1 failed"),
-            "{stdout}"
-        );
-    }
-
-    #[test]
-    fn passing_checks_exit_zero() {
-        let output = run_case("sum", "3", "3").expect("run case");
-        let stdout = String::from_utf8_lossy(&output.stdout);
-        dx_testing::assert_exit_code(&output, 0);
-        assert!(stdout.contains("PASS: sum"), "{stdout}");
-        assert!(
-            stdout.contains("starlark_test: 1 passed, 0 failed"),
-            "{stdout}"
-        );
+    fn the_exit_code_is_one_exactly_when_a_check_fails() {
+        let cases = [
+            (
+                "off",
+                "2",
+                1i32,
+                "FAIL: off\n  expected: 3\n  actual:   2\nstarlark_test: 0 passed, 1 failed\n",
+            ),
+            (
+                "sum",
+                "3",
+                0i32,
+                "PASS: sum\nstarlark_test: 1 passed, 0 failed\n",
+            ),
+        ];
+        for (name, actual, code, stdout) in cases {
+            let output = run_case(name, "3", actual).expect("run case");
+            dx_testing::assert_exit_code(&output, code);
+            assert_eq!(
+                (exit_codes::stdout(&output), exit_codes::stderr(&output)),
+                (stdout.to_owned(), String::new()),
+                "{name}"
+            );
+        }
     }
 
     #[test]
@@ -84,12 +88,13 @@ mod tests {
         let output = child
             .wait_with_output()
             .unwrap_or_else(|err| panic!("cannot wait for {}: {err}", exe.display()));
-        let stderr = String::from_utf8_lossy(&output.stderr);
         dx_testing::assert_exit_code(&output, 1);
-        assert_eq!(output.stdout, Vec::<u8>::new());
-        assert!(
-            stderr.starts_with("starlark_harness: missing environment"),
-            "{stderr}"
+        assert_eq!(
+            (exit_codes::stdout(&output), exit_codes::stderr(&output)),
+            (
+                String::new(),
+                "starlark_harness: missing environment STARLARK_HARNESS_MANIFEST: environment variable not found\n".to_owned()
+            )
         );
     }
 }

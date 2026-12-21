@@ -10,7 +10,9 @@ use core::str;
 use quality_adapter::dockerfile_guard::dockerfile_guard;
 use quality_adapter::parsers::actionlint::parse_actionlint;
 use quality_adapter::parsers::ansible_lint::parse_ansible_lint;
+use quality_adapter::parsers::bicep::{bicep_syntax_error, parse_bicep_format, parse_bicep_lint};
 use quality_adapter::parsers::buildifier::parse_buildifier;
+use quality_adapter::parsers::cfn_lint::parse_cfn_lint;
 use quality_adapter::parsers::checkmake::parse_checkmake;
 use quality_adapter::parsers::clang_format::parse_clang_format;
 use quality_adapter::parsers::cmakelint::parse_cmakelint;
@@ -32,6 +34,7 @@ use quality_adapter::parsers::jsonnet_lint::parse_jsonnet_lint;
 use quality_adapter::parsers::jsonnetfmt::parse_jsonnetfmt;
 use quality_adapter::parsers::keep_sorted::parse_keep_sorted_lint;
 use quality_adapter::parsers::ktfmt::parse_ktfmt;
+use quality_adapter::parsers::kubeconform::{KubeconformTarget, parse_kubeconform};
 use quality_adapter::parsers::mbake::parse_mbake;
 use quality_adapter::parsers::mix_format::parse_mix_format;
 use quality_adapter::parsers::modfmt::parse_modfmt;
@@ -55,8 +58,10 @@ use quality_adapter::{PlacementText, column_width, line_col_to_byte, place_findi
 use quality_exec_schema::schema::{ParseStage, Run};
 use quality_exec_schema::scratch::Scratch;
 use quality_exec_schema::{Root, detokenized};
-use quality_finding::ToolSeverity;
 use quality_finding::common::{FileFinding, ParseError};
+use quality_finding::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
+use quality_manifest::kubernetes_preflight::{self, Document};
+use quality_manifest::problem::Problem;
 use quality_parsers_markup::biome::{parse_biome_format, parse_biome_lint};
 use quality_parsers_markup::chktex::parse_chktex;
 use quality_parsers_markup::djlint::{djlint_ran, parse_djlint, parse_djlint_format};
@@ -95,6 +100,7 @@ use quality_parsers_scripting::shellcheck::parse_shellcheck;
 use quality_parsers_scripting::shfmt::parse_shfmt;
 use quality_parsers_scripting::sorbet::parse_sorbet;
 use quality_parsers_scripting::stylua::parse_stylua;
+use quality_preflight::cloudformation_preflight;
 use quality_result::proto::Diagnostic;
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
@@ -113,6 +119,7 @@ pub const DART_OPTIONS_REL: &str = "analysis_options.yaml";
 pub const DART_REPORT_REL: &str = ".dx-dart-report.json";
 /// Where detekt writes its XML report, relative to the scratch root.
 pub const DETEKT_REPORT_REL: &str = ".dx-detekt/report.xml";
+pub const KUBECONFORM_DOCS_REL: &str = "dx-kubeconform/docs";
 /// Where tombi writes its JSON diagnostics, relative to the scratch root.
 pub const TOMBI_REPORT_REL: &str = "dx-tombi/report.json";
 
@@ -176,8 +183,15 @@ pub fn parse_output(
     let found = match parser {
         "actionlint" => parse_actionlint(&out.stdout, &out.stderr, out.code, names, cwd),
         "ansible_lint" => parse_ansible_lint(&out.stdout, &out.stderr, out.code, names),
+        "bicep" => return bicep_lint(tool_id, out, batch),
+        "bicep_format" => {
+            let (name, text) = sole_input(tool_id, batch)?;
+            parse_bicep_format(&out.stdout, &out.stderr, out.code, text, name)
+        }
+        "bicep_syntax" => return bicep_syntax(tool_id, out, batch),
         "biome" | "biome_format" => return biome(tool_id, parser, out, batch),
         "buildifier" | "buildifier_format" => return buildifier(tool_id, parser, out, batch),
+        "cfn_lint" => parse_cfn_lint(&out.stdout, &out.stderr, out.code, names),
         "checkmake" => parse_checkmake(&out.stdout, &out.stderr, out.code, names, batch.config),
         "chktex" => {
             return each_file(tool_id, batch, |name| {
@@ -255,6 +269,7 @@ pub fn parse_output(
         "julia_format" => parse_julia_format(&out.stdout, &out.stderr, out.code, names),
         "keep_sorted" => parse_keep_sorted_lint(&out.stdout, out.code, names),
         "ktfmt" => parse_ktfmt(&out.stdout, out.code, names),
+        "kubeconform" => return kubeconform(tool_id, out, batch),
         "latexindent" => {
             return each_file(tool_id, batch, |name| {
                 parse_latexindent(&out.stdout, &out.stderr, out.code, &[name])
@@ -535,6 +550,149 @@ fn ruff(
     found.map_err(|err| failure(tool_id, err))
 }
 
+fn bicep_lint(tool_id: &str, out: &Output, batch: &Batch<'_>) -> Result<Vec<FileFinding>, Failure> {
+    let name = sole_name(tool_id, batch)?;
+    let rel = sole_rel(tool_id, batch)?;
+    let known = bicep_known(batch);
+    let reported =
+        parse_bicep_lint(&out.stdout, out.code, &known).map_err(|err| failure(tool_id, err))?;
+    let had_results = !reported.is_empty();
+    let mut mine: Vec<FileFinding> = reported
+        .into_iter()
+        .filter(|found| found.file == name)
+        .collect();
+    if mine.is_empty() && had_results && out.code != Some(0i32) {
+        return Err(Failure::Execution {
+            detail: format!("bicep lint failed in a module that {rel} references"),
+            tool_id: tool_id.to_owned(),
+        });
+    }
+    for found in &mut mine {
+        if found.finding.message.contains("has not been restored") {
+            found.finding.message.push_str(BICEP_UNRESTORED_HINT);
+        }
+    }
+    Ok(mine)
+}
+
+const BICEP_UNRESTORED_HINT: &str =
+    " (declare the module with bicep.registry_module in MODULE.bazel and add it to deps)";
+
+fn bicep_syntax(
+    tool_id: &str,
+    out: &Output,
+    batch: &Batch<'_>,
+) -> Result<Vec<FileFinding>, Failure> {
+    let name = sole_name(tool_id, batch)?;
+    let rel = sole_rel(tool_id, batch)?;
+    let known = bicep_known(batch);
+    let linted =
+        parse_bicep_lint(&out.stdout, out.code, &known).map_err(|err| failure(tool_id, err))?;
+    match bicep_syntax_error(&linted, name) {
+        Some(error) => {
+            let start = error.finding.start;
+            Err(Failure::Execution {
+                detail: format!(
+                    "{rel}:{}:{} does not parse: {} {}",
+                    start.line, start.column, error.finding.rule_id, error.finding.message
+                ),
+                tool_id: tool_id.to_owned(),
+            })
+        }
+        None => Ok(Vec::new()),
+    }
+}
+
+fn bicep_known<'a>(batch: &Batch<'a>) -> Vec<&'a str> {
+    let mut known: Vec<&str> = batch
+        .staged
+        .iter()
+        .copied()
+        .chain(batch.around.iter().map(|pair| pair.0))
+        .collect();
+    known.dedup();
+    known
+}
+
+fn kubeconform(
+    tool_id: &str,
+    out: &Output,
+    batch: &Batch<'_>,
+) -> Result<Vec<FileFinding>, Failure> {
+    let mut docs = batch.cwd.to_path_buf();
+    docs.extend(Path::new(KUBECONFORM_DOCS_REL).components());
+    if batch.rels.len() != batch.names.len() {
+        return Err(Failure::Execution {
+            detail: format!(
+                "{} workspace rels for {} checked files",
+                batch.rels.len(),
+                batch.names.len()
+            ),
+            tool_id: tool_id.to_owned(),
+        });
+    }
+    let checked: Vec<(&str, Vec<Document>)> = inputs(tool_id, batch)?
+        .into_iter()
+        .zip(batch.rels)
+        .map(|((name, text), rel)| (name, kubernetes_preflight::check_file(rel, text).documents))
+        .collect();
+    let mut written: Vec<(String, &str, &Document)> = Vec::new();
+    for (name, documents) in &checked {
+        for document in documents {
+            let path = docs.join(format!("{}.yaml", written.len()));
+            written.push((path.to_string_lossy().into_owned(), name, document));
+        }
+    }
+    let targets: Vec<KubeconformTarget<'_>> = written
+        .iter()
+        .map(|entry| KubeconformTarget {
+            reported: &entry.0,
+            file: entry.1,
+            documents: core::slice::from_ref(entry.2),
+        })
+        .collect();
+    parse_kubeconform(&out.stdout, &out.stderr, out.code, &targets)
+        .map_err(|err| failure(tool_id, err))
+}
+
+#[inline]
+#[must_use]
+pub fn preflight(tool_id: &str, rel: &str, name: &str, text: &[u8]) -> Vec<FileFinding> {
+    let problems = match tool_id {
+        "cfn_lint" => cloudformation_preflight::check_template(rel, text)
+            .into_iter()
+            .collect(),
+        "kubeconform" => kubernetes_preflight::check_file(rel, text).problems,
+        _ => Vec::new(),
+    };
+    problems
+        .into_iter()
+        .map(|problem| preflight_finding(tool_id, name, problem))
+        .collect()
+}
+
+#[inline]
+#[must_use]
+pub fn preflight_finding(tool_id: &str, file: &str, problem: Problem) -> FileFinding {
+    FileFinding {
+        file: file.to_owned(),
+        finding: Finding {
+            tool_id: tool_id.to_owned(),
+            rule_id: problem.rule.to_owned(),
+            message: problem.message,
+            severity: ToolSeverity::Error,
+            start: TextPosition {
+                line: problem.line,
+                column: problem.column,
+            },
+            end: None,
+            suggestions: Vec::new(),
+            encoding: ColumnEncoding::Scalars,
+            related: Vec::new(),
+        },
+    }
+}
+
 // lychee names a broken local link by its file URL under the scratch it ran in.
 fn lychee(tool_id: &str, out: &Output, batch: &Batch<'_>) -> Result<Vec<FileFinding>, Failure> {
     let mut found = parse_lychee(&out.stdout, &out.stderr, out.code, batch.names)
@@ -698,6 +856,16 @@ fn inputs<'a>(tool_id: &str, batch: &Batch<'a>) -> Result<Vec<(&'a str, &'a [u8]
         .copied()
         .zip(batch.texts.iter().copied())
         .collect())
+}
+
+fn sole_rel<'a>(tool_id: &str, batch: &Batch<'a>) -> Result<&'a str, Failure> {
+    match *batch.rels {
+        [rel] => Ok(rel),
+        _ => Err(Failure::Execution {
+            detail: format!("{} workspace rels for 1 checked file", batch.rels.len()),
+            tool_id: tool_id.to_owned(),
+        }),
+    }
 }
 
 fn sole_input<'a>(tool_id: &str, batch: &Batch<'a>) -> Result<(&'a str, &'a [u8]), Failure> {
@@ -961,7 +1129,11 @@ pub fn diagnose(
             batches.push((run, Vec::new()));
         }
     }
-    let mut found = Vec::new();
+    let mut found: Vec<FileFinding> = files
+        .iter()
+        .zip(&staged)
+        .flat_map(|((rel, text), name)| preflight(tool_id, rel, name, text.as_bytes()))
+        .collect();
     for (run, reruns) in batches {
         match parse_run(run) {
             Ok(batch) => found.extend(batch),

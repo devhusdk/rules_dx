@@ -8,10 +8,7 @@ use quality_commands::launch::ResolvedTool;
 use quality_preflight::api_spec_preflight;
 
 use super::check::ToolDef;
-use super::{
-    RealBackend, RealTool, RunnerError, StagedPair, StagedScratch, execution, parsed,
-    preflight_finding,
-};
+use super::{RealBackend, RealTool, RunnerError, StagedPair, StagedScratch, execution, parsed};
 
 pub(super) const TOOL: ToolDef = ToolDef {
     id: "redocly",
@@ -63,11 +60,13 @@ impl RealBackend {
             let absolute = &pair.1;
             let problems = api_spec_preflight::check_root(workspace, &docs);
             if !problems.is_empty() {
-                findings.extend(
-                    problems
-                        .into_iter()
-                        .map(|problem| preflight_finding("redocly", absolute, problem)),
-                );
+                findings.extend(problems.into_iter().map(|problem| {
+                    quality_parse::preflight_finding(
+                        "redocly",
+                        &absolute.to_string_lossy(),
+                        problem,
+                    )
+                }));
                 continue;
             }
             let invocation = commands::redocly_check(&launch, Path::new(workspace), cfg)

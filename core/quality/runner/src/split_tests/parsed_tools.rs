@@ -476,3 +476,144 @@ fn a_scripting_tool_reads_its_report_from_plan_instructions() {
         .collect();
     assert_eq!(found, [("a.sh", "shellcheck", "SC2086")]);
 }
+
+struct PreflightCase<'case> {
+    capability: &'case str,
+    config: (&'case str, &'case str),
+    files: &'case [(&'case str, &'case str)],
+    flagged: &'case [&'case str],
+    outputs: Vec<&'case [u8]>,
+    tool: Tool,
+}
+
+#[test]
+fn preflight_tools_read_their_runs_and_preflight_from_the_plan() {
+    let sarif =
+        br#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"bicep"}},"results":[]}]}"#;
+    let bicep = || Tool {
+        class: "bicep",
+        file: "a.bicep",
+        id: "bicep",
+    };
+    let bicepconfig = ("cfg/bicepconfig.json", "{}");
+    let cases = [
+        PreflightCase {
+            capability: "lint",
+            config: bicepconfig,
+            files: &[("a.bicep", "param a string\n")],
+            flagged: &[],
+            outputs: vec![sarif],
+            tool: bicep(),
+        },
+        PreflightCase {
+            capability: "format",
+            config: bicepconfig,
+            files: &[("a.bicep", "param a string\n")],
+            flagged: &[],
+            outputs: vec![b"param a string\n", sarif],
+            tool: bicep(),
+        },
+        PreflightCase {
+            capability: "lint",
+            config: ("cfg/.cfnlintrc.yaml", ""),
+            files: &[
+                (
+                    "a.yaml",
+                    "AWSTemplateFormatVersion: \"2010-09-09\"\nResources: {}\n",
+                ),
+                ("b.yaml", "plain: 1\n"),
+            ],
+            flagged: &["b.yaml"],
+            outputs: vec![b"[]"],
+            tool: Tool {
+                class: "cloudformation",
+                file: "a.yaml",
+                id: "cfn_lint",
+            },
+        },
+        PreflightCase {
+            capability: "lint",
+            config: (
+                "cfg/bound.kubeconform.json",
+                r#"{"kubernetes_version":"1.31.0","skip_kinds":[],"core_dir":"schemas.kubeconform/core","crd_dir":"schemas.kubeconform/crd"}"#,
+            ),
+            files: &[
+                (
+                    "a.yaml",
+                    "apiVersion: v1\nkind: Pod\nmetadata:\n  name: a\n",
+                ),
+                ("b.yaml", "plain: 1\n"),
+            ],
+            flagged: &["b.yaml"],
+            outputs: vec![b""],
+            tool: Tool {
+                class: "kubernetes",
+                file: "a.yaml",
+                id: "kubeconform",
+            },
+        },
+    ];
+    for case in cases {
+        let PreflightCase {
+            capability,
+            config: (mirror, config),
+            files,
+            flagged,
+            outputs,
+            tool,
+        } = case;
+        let (dir, root, request) = tool_request(&tool, capability, "");
+        let bound = root.join("bound.cfg");
+        fs::write(&bound, config).unwrap();
+        edited(&request, |doc| {
+            let mut sources = Vec::new();
+            for &(rel, text) in files {
+                let source = root.join(rel);
+                fs::write(&source, text).unwrap();
+                sources.push(json!({"workspace": rel, "exec": source.to_str().unwrap()}));
+            }
+            doc["sources"] = json!(sources);
+            doc["stages"][0]["sources"] =
+                json!(files.iter().map(|pair| pair.0).collect::<Vec<_>>());
+            let entry = &mut doc["tools"][tool.id];
+            entry["config"] = json!(mirror);
+            entry["files"] = json!([{"mirror_rel": mirror, "exec": bound.to_str().unwrap()}]);
+        });
+        let (plan, planned) = planned_from(&root, &request);
+        let fixture = Fixture {
+            _dir: dir,
+            plan,
+            request,
+            root,
+        };
+        let parse_plan =
+            ParsePlan::from_json(&fs::read(parse_plan_of(fixture.plan.to_str().unwrap())).unwrap())
+                .unwrap();
+        let checked = planned.stages[0].files.clone();
+        let runs = parse_plan.stages[0]
+            .parsers
+            .iter()
+            .zip(&outputs)
+            .enumerate()
+            .map(|(step, (_, stdout))| Run {
+                batch: checked.clone(),
+                code: Some(0),
+                step: u64::try_from(step).unwrap(),
+                stdout: stdout.to_vec(),
+                ..Run::default()
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(runs.len(), outputs.len(), "{} {capability}", tool.id);
+        let mut clean = capture(runs);
+        clean.convergence = Convergence::Stable;
+        clean.rounds = 1;
+        let result = parsed(&fixture, &clean)
+            .unwrap_or_else(|error| panic!("{} {capability}: {error}", tool.id));
+        let paths: Vec<&str> = result
+            .initial_diagnostics
+            .iter()
+            .map(|diagnostic| diagnostic.path.as_str())
+            .collect();
+        assert_eq!(paths, flagged, "{} {capability}", tool.id);
+    }
+}

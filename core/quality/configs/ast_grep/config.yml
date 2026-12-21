@@ -1,0 +1,88 @@
+---
+id: biome_suppression
+language: css
+message: biome-ignore suppresses biome. Fix the cause instead.
+rule:
+  kind: comment
+  regex: biome-ignore
+severity: error
+---
+id: biome_suppression
+language: javascript
+message: biome-ignore suppresses biome. Fix the cause instead.
+rule:
+  kind: comment
+  regex: biome-ignore
+severity: error
+---
+id: biome_suppression
+language: json
+message: biome-ignore suppresses biome. Fix the cause instead.
+rule:
+  kind: comment
+  regex: biome-ignore
+severity: error
+---
+id: biome_suppression
+language: tsx
+message: biome-ignore suppresses biome. Fix the cause instead.
+rule:
+  kind: comment
+  regex: biome-ignore
+severity: error
+---
+id: biome_suppression
+language: typescript
+message: biome-ignore suppresses biome. Fix the cause instead.
+rule:
+  kind: comment
+  regex: biome-ignore
+severity: error
+---
+id: eslint_suppression
+language: javascript
+message: eslint-disable suppresses eslint. Fix the cause instead.
+rule:
+  kind: comment
+  regex: eslint-disable
+severity: error
+---
+id: eslint_suppression
+language: tsx
+message: eslint-disable suppresses eslint. Fix the cause instead.
+rule:
+  kind: comment
+  regex: eslint-disable
+severity: error
+---
+id: eslint_suppression
+language: typescript
+message: eslint-disable suppresses eslint. Fix the cause instead.
+rule:
+  kind: comment
+  regex: eslint-disable
+severity: error
+---
+id: rubocop_suppression
+language: ruby
+message: rubocop:disable suppresses rubocop. Fix the cause instead.
+rule:
+  kind: comment
+  regex: rubocop:disable
+severity: error
+---
+id: ruff_suppression
+language: python
+message: noqa suppresses ruff. Fix the cause instead.
+rule:
+  kind: comment
+  regex: noqa
+severity: error
+---
+id: stylelint_suppression
+language: css
+message: stylelint-disable suppresses stylelint. Fix the cause instead.
+rule:
+  kind: comment
+  regex: stylelint-disable
+severity: error

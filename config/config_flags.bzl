@@ -2,6 +2,7 @@
 
 CONFIG_FLAG_DEFAULTS = {
     "config_ansible_lint": "//core/quality/configs/ansible_lint:config",
+    "config_ast_grep": "//core/quality/configs/ast_grep:config",
     "config_bicep": "//core/quality/configs/bicep:config",
     "config_biome": "//core/quality/configs/biome:config",
     "config_buf": "//core/quality/configs/buf:config",

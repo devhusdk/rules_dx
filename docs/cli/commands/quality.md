@@ -445,6 +445,7 @@ With warnings as errors on, `erlc` compiles with `-Werror`, `+warn_untyped_recor
 | `redocly` | Lint OpenAPI and AsyncAPI | |
 | `gplint` | Lint Gherkin | |
 | `notebook_outputs` | Lint Jupyter notebooks for stored outputs | |
+| `ast_grep` | Flag lint suppression comments such as `# noqa` and `eslint-disable` in CSS, JavaScript, JSON, Python, Ruby and TypeScript. Off by default; see [Block lint suppression comments](../../ast-grep.md) | |
 | `keep_sorted` | Lint `keep-sorted` blocks in text | |
 | `typos` | Spell check source, docs and text, and fix with `--apply`. File name typos are reported but `--apply` does not rename files. Add words to `typos.toml` at the repo root | |
 

@@ -15,9 +15,24 @@ const TYPOS_FIX_ARGS: &[&str] = &[
     "--",
 ];
 
+const AST_GREP_CHECK_ARGS: &[&str] = &["--format", "sarif", "--"];
+
 pub(super) const NOTEBOOK_OUTPUTS_CHECK_ARGS: &[&str] = &["outputs"];
 
 pub(super) const NOTEBOOK_OUTPUTS_FIX_ARGS: &[&str] = &["outputs", "--fix"];
+
+#[must_use]
+pub fn ast_grep_check(binary: &Path, files: &[&Path], rules: &Path) -> Invocation {
+    optional_flag(
+        binary,
+        &["scan"],
+        "--rule",
+        Some(rules),
+        AST_GREP_CHECK_ARGS,
+        files,
+        "",
+    )
+}
 
 #[must_use]
 pub fn keep_sorted_check(binary: &Path, files: &[&Path]) -> Invocation {

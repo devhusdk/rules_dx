@@ -48,6 +48,7 @@ CONFIG_TOML = [
 
 CONFIG_YAML = [
     "ansible_lint/config.yaml",
+    "ast_grep/config.yml",
     "cfn_lint/config.yaml",
     "buf/config.yaml",
     "dart/config.yaml",

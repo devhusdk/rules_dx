@@ -296,6 +296,66 @@ QUALITY_DATA = json.decode(r"""
         "release_page": "https://github.com/rhysd/actionlint/releases/tag/v{version}",
         "version": "1.7.12"
       },
+      "ast_grep": {
+        "cells": {
+          "linux_arm64": {
+            "asset": "app-aarch64-unknown-linux-gnu.zip",
+            "cpu": "arm64",
+            "executable": "ast-grep",
+            "kind": "zip",
+            "os": "linux",
+            "url": "https://github.com/ast-grep/ast-grep/releases/download/{version}/app-aarch64-unknown-linux-gnu.zip"
+          },
+          "linux_x86_64": {
+            "asset": "app-x86_64-unknown-linux-gnu.zip",
+            "cpu": "x86_64",
+            "executable": "ast-grep",
+            "kind": "zip",
+            "os": "linux",
+            "url": "https://github.com/ast-grep/ast-grep/releases/download/{version}/app-x86_64-unknown-linux-gnu.zip"
+          },
+          "macos_arm64": {
+            "asset": "app-aarch64-apple-darwin.zip",
+            "cpu": "arm64",
+            "executable": "ast-grep",
+            "kind": "zip",
+            "os": "macos",
+            "url": "https://github.com/ast-grep/ast-grep/releases/download/{version}/app-aarch64-apple-darwin.zip"
+          },
+          "macos_x86_64": {
+            "asset": "app-x86_64-apple-darwin.zip",
+            "cpu": "x86_64",
+            "executable": "ast-grep",
+            "kind": "zip",
+            "os": "macos",
+            "url": "https://github.com/ast-grep/ast-grep/releases/download/{version}/app-x86_64-apple-darwin.zip"
+          },
+          "windows_arm64": {
+            "asset": "app-aarch64-pc-windows-msvc.zip",
+            "cpu": "arm64",
+            "executable": "ast-grep.exe",
+            "kind": "zip",
+            "os": "windows",
+            "url": "https://github.com/ast-grep/ast-grep/releases/download/{version}/app-aarch64-pc-windows-msvc.zip"
+          },
+          "windows_x86_64": {
+            "asset": "app-x86_64-pc-windows-msvc.zip",
+            "cpu": "x86_64",
+            "executable": "ast-grep.exe",
+            "kind": "zip",
+            "os": "windows",
+            "url": "https://github.com/ast-grep/ast-grep/releases/download/{version}/app-x86_64-pc-windows-msvc.zip"
+          }
+        },
+        "licenses": [
+          {
+            "name": "MIT",
+            "source": "https://github.com/ast-grep/ast-grep/blob/{version}/LICENSE"
+          }
+        ],
+        "release_page": "https://github.com/ast-grep/ast-grep/releases/tag/{version}",
+        "version": "0.51.4"
+      },
       "bicep": {
         "cells": {
           "linux_arm64": {
@@ -3803,6 +3863,289 @@ QUALITY_DATA = json.decode(r"""
         "tool": "actionlint",
         "upstream_version": "1.7.12",
         "url": "https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_windows_amd64.zip"
+      }
+    },
+    "ast_grep": {
+      "linux_arm64": {
+        "abi_floor": {
+          "kernel": "3.7.0",
+          "libc": "2.18",
+          "libstdcxx": null
+        },
+        "archive": {
+          "format": "zip",
+          "members": [
+            {
+              "is_executable": true,
+              "mode": "0o755",
+              "name": "sg",
+              "size": 433792
+            },
+            {
+              "is_executable": true,
+              "mode": "0o755",
+              "name": "ast-grep",
+              "size": 57353312
+            }
+          ]
+        },
+        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "cpu": "arm64",
+        "delivery_class": "standalone",
+        "executable": "ast-grep",
+        "executable_sha256": "8c9b759bc9256a90f3a1447f07520f44d05d7add9982223bc49f6247f1a90e57",
+        "interpreter": "/lib/ld-linux-aarch64.so.1",
+        "licenses": [
+          {
+            "name": "MIT",
+            "source": "https://github.com/ast-grep/ast-grep/blob/0.51.4/LICENSE"
+          }
+        ],
+        "linkage": "dynamic",
+        "needed_shared_libraries": [
+          "ld-linux-aarch64.so.1",
+          "libc.so.6",
+          "libdl.so.2",
+          "libgcc_s.so.1",
+          "libm.so.6",
+          "libpthread.so.0"
+        ],
+        "os": "linux",
+        "runtime_files": [],
+        "sha256": "f69f77886e2facaf1ef953566f2dc50cbdc8a6ee0f491d77bbb213443fc7113b",
+        "size": 8790763,
+        "tool": "ast_grep",
+        "upstream_version": "0.51.4",
+        "url": "https://github.com/ast-grep/ast-grep/releases/download/0.51.4/app-aarch64-unknown-linux-gnu.zip"
+      },
+      "linux_x86_64": {
+        "abi_floor": {
+          "kernel": "3.2.0",
+          "libc": "2.34",
+          "libstdcxx": null
+        },
+        "archive": {
+          "format": "zip",
+          "members": [
+            {
+              "is_executable": true,
+              "mode": "0o755",
+              "name": "sg",
+              "size": 422624
+            },
+            {
+              "is_executable": true,
+              "mode": "0o755",
+              "name": "ast-grep",
+              "size": 58187544
+            }
+          ]
+        },
+        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "cpu": "x86_64",
+        "delivery_class": "standalone",
+        "executable": "ast-grep",
+        "executable_sha256": "5ceda19837666c23f196d802402e17d13ce5b1bc9af3a9fb0d6e5cb8f96568b4",
+        "interpreter": "/lib64/ld-linux-x86-64.so.2",
+        "licenses": [
+          {
+            "name": "MIT",
+            "source": "https://github.com/ast-grep/ast-grep/blob/0.51.4/LICENSE"
+          }
+        ],
+        "linkage": "dynamic",
+        "needed_shared_libraries": [
+          "libc.so.6",
+          "libgcc_s.so.1",
+          "libm.so.6"
+        ],
+        "os": "linux",
+        "runtime_files": [],
+        "sha256": "d45e3e09868fe7feda84a8d3ea507529c651b5a251e4a39b628a4030180b02e1",
+        "size": 9141194,
+        "tool": "ast_grep",
+        "upstream_version": "0.51.4",
+        "url": "https://github.com/ast-grep/ast-grep/releases/download/0.51.4/app-x86_64-unknown-linux-gnu.zip"
+      },
+      "macos_arm64": {
+        "abi_floor": {
+          "kernel": null,
+          "libc": null,
+          "libstdcxx": null
+        },
+        "archive": {
+          "format": "zip",
+          "members": [
+            {
+              "is_executable": true,
+              "mode": "0o755",
+              "name": "sg",
+              "size": 416160
+            },
+            {
+              "is_executable": true,
+              "mode": "0o755",
+              "name": "ast-grep",
+              "size": 56497776
+            }
+          ]
+        },
+        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "cpu": "arm64",
+        "delivery_class": "standalone",
+        "executable": "ast-grep",
+        "executable_sha256": "273448fb8a2e3d1df8c41e91be5906ae3613b57fb4eaf010cd387c2c7935cf56",
+        "interpreter": null,
+        "licenses": [
+          {
+            "name": "MIT",
+            "source": "https://github.com/ast-grep/ast-grep/blob/0.51.4/LICENSE"
+          }
+        ],
+        "linkage": "dynamic",
+        "needed_shared_libraries": [],
+        "os": "macos",
+        "runtime_files": [],
+        "sha256": "84f40ecf1732d4c3adf62a1a5e4b4d02f825f05cf82acdfcd71a85e7100fea2c",
+        "size": 8911538,
+        "tool": "ast_grep",
+        "upstream_version": "0.51.4",
+        "url": "https://github.com/ast-grep/ast-grep/releases/download/0.51.4/app-aarch64-apple-darwin.zip"
+      },
+      "macos_x86_64": {
+        "abi_floor": {
+          "kernel": null,
+          "libc": null,
+          "libstdcxx": null
+        },
+        "archive": {
+          "format": "zip",
+          "members": [
+            {
+              "is_executable": true,
+              "mode": "0o755",
+              "name": "sg",
+              "size": 405192
+            },
+            {
+              "is_executable": true,
+              "mode": "0o755",
+              "name": "ast-grep",
+              "size": 56962784
+            }
+          ]
+        },
+        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "cpu": "x86_64",
+        "delivery_class": "standalone",
+        "executable": "ast-grep",
+        "executable_sha256": "8920d836c6c74eea4bce53d36c4242e10d49582f1d337376a54bebbb3b1042d2",
+        "interpreter": null,
+        "licenses": [
+          {
+            "name": "MIT",
+            "source": "https://github.com/ast-grep/ast-grep/blob/0.51.4/LICENSE"
+          }
+        ],
+        "linkage": "dynamic",
+        "needed_shared_libraries": [],
+        "os": "macos",
+        "runtime_files": [],
+        "sha256": "ac58607739258f84bcfa3ca1dac5cfff91f264135a9ade70893f4d2bae826ff3",
+        "size": 8983344,
+        "tool": "ast_grep",
+        "upstream_version": "0.51.4",
+        "url": "https://github.com/ast-grep/ast-grep/releases/download/0.51.4/app-x86_64-apple-darwin.zip"
+      },
+      "windows_arm64": {
+        "abi_floor": {
+          "kernel": null,
+          "libc": null,
+          "libstdcxx": null
+        },
+        "archive": {
+          "format": "zip",
+          "members": [
+            {
+              "is_executable": true,
+              "mode": "0o0",
+              "name": "ast-grep.exe",
+              "size": 55747584
+            },
+            {
+              "is_executable": true,
+              "mode": "0o0",
+              "name": "sg.exe",
+              "size": 55748096
+            }
+          ]
+        },
+        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "cpu": "arm64",
+        "delivery_class": "standalone",
+        "executable": "ast-grep.exe",
+        "executable_sha256": "05f40f014a6bc4e931fab9ebb9bd2ca8eef447af6110cbf4403b877cd4ee424b",
+        "interpreter": null,
+        "licenses": [
+          {
+            "name": "MIT",
+            "source": "https://github.com/ast-grep/ast-grep/blob/0.51.4/LICENSE"
+          }
+        ],
+        "linkage": "dynamic",
+        "needed_shared_libraries": [],
+        "os": "windows",
+        "runtime_files": [],
+        "sha256": "6b7802e86c7a954222471320ddcceea1937d8f1932667bec2e0a0dbd815d9de5",
+        "size": 16150015,
+        "tool": "ast_grep",
+        "upstream_version": "0.51.4",
+        "url": "https://github.com/ast-grep/ast-grep/releases/download/0.51.4/app-aarch64-pc-windows-msvc.zip"
+      },
+      "windows_x86_64": {
+        "abi_floor": {
+          "kernel": null,
+          "libc": null,
+          "libstdcxx": null
+        },
+        "archive": {
+          "format": "zip",
+          "members": [
+            {
+              "is_executable": true,
+              "mode": "0o0",
+              "name": "ast-grep.exe",
+              "size": 57635840
+            },
+            {
+              "is_executable": true,
+              "mode": "0o0",
+              "name": "sg.exe",
+              "size": 57636864
+            }
+          ]
+        },
+        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "cpu": "x86_64",
+        "delivery_class": "standalone",
+        "executable": "ast-grep.exe",
+        "executable_sha256": "1c77cb560e75d738160303c9c6fbc66332cc763d8b2e789428edecb2237fc44e",
+        "interpreter": null,
+        "licenses": [
+          {
+            "name": "MIT",
+            "source": "https://github.com/ast-grep/ast-grep/blob/0.51.4/LICENSE"
+          }
+        ],
+        "linkage": "dynamic",
+        "needed_shared_libraries": [],
+        "os": "windows",
+        "runtime_files": [],
+        "sha256": "815abb95d923b4468dc5cae419b8e5af337de2622711cff51545539294114295",
+        "size": 16909217,
+        "tool": "ast_grep",
+        "upstream_version": "0.51.4",
+        "url": "https://github.com/ast-grep/ast-grep/releases/download/0.51.4/app-x86_64-pc-windows-msvc.zip"
       }
     },
     "bicep": {

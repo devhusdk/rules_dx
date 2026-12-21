@@ -39,6 +39,7 @@ Read these in order:
 - [GitHub CI](github-ci.md)
 - [Support matrix](support-matrix.md)
 - [Quality configs](quality-configs.md)
+- [Block lint suppression comments](ast-grep.md)
 - [Bazel preset](bazel-preset.md)
 - [Command reference](cli/commands/README.md)
 - [Scope defaults](cli/commands/scope-defaults.md)

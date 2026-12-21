@@ -9,6 +9,8 @@ _TYPOS_EXCLUDED_FAMILIES = ["core", "cue", "json", "jupyter", "oci_image"]
 
 _TYPOS_EXCLUDED_CLASSES = ["api_spec_ref"]
 
+_AST_GREP_FAMILIES = ["css", "javascript", "json", "python", "ruby", "typescript"]
+
 _TYPOS_FAMILY_CLASSES = {
     family: [class_id for class_id in entry.classes if class_id not in _TYPOS_EXCLUDED_CLASSES]
     for family, entry in TAXONOMY.items()
@@ -27,6 +29,26 @@ TOOLS = [
                 family = "core",
                 fix = "check_only",
             ),
+        ],
+    ),
+    tool(
+        id = "ast_grep",
+        adapters = {"lint": sorted([c for family in _AST_GREP_FAMILIES for c in TAXONOMY[family].classes])},
+        concerns = {"lint": "suppression"},
+        config = config(
+            suffixes = [".yml"],
+            ext = "yml",
+            comment = "#",
+            ships_config = True,
+        ),
+        support = [
+            row(
+                capability = "lint",
+                classes = TAXONOMY[family].classes,
+                family = family,
+                fix = "check_only",
+            )
+            for family in _AST_GREP_FAMILIES
         ],
     ),
     tool(

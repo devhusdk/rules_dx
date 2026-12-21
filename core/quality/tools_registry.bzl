@@ -1129,6 +1129,146 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
     {
       "adapters": {
         "lint": [
+          "css",
+          "javascript",
+          "json",
+          "json5",
+          "jsonc",
+          "jsx",
+          "less",
+          "python",
+          "python_stub",
+          "ruby",
+          "scss",
+          "tsx",
+          "typescript"
+        ]
+      },
+      "concerns": {
+        "lint": "suppression"
+      },
+      "config": {
+        "binds_base": true,
+        "comment": "#",
+        "config_dir": "",
+        "config_source": "dx",
+        "ext": "yml",
+        "extends_syntax": "",
+        "extensions": [],
+        "extras": [],
+        "family": "",
+        "files": [],
+        "init_order": 0,
+        "kind": "file",
+        "pyproject_table": "",
+        "references": [],
+        "rule_keys": [],
+        "shared": false,
+        "ships_config": true,
+        "stage_native": false,
+        "suffixes": [
+          ".yml"
+        ],
+        "suppression_extensions": [],
+        "suppressions": []
+      },
+      "id": "ast_grep",
+      "severity": {
+        "categories": {},
+        "default": null,
+        "floor": null
+      },
+      "support": [
+        {
+          "capability": "lint",
+          "classes": [
+            "css",
+            "less",
+            "scss"
+          ],
+          "context": "owned",
+          "family": "css",
+          "fix": "check_only",
+          "platforms": ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
+          "state": "supported",
+          "tool": "ast_grep",
+          "transport": "batched"
+        },
+        {
+          "capability": "lint",
+          "classes": [
+            "javascript",
+            "jsx"
+          ],
+          "context": "owned",
+          "family": "javascript",
+          "fix": "check_only",
+          "platforms": ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
+          "state": "supported",
+          "tool": "ast_grep",
+          "transport": "batched"
+        },
+        {
+          "capability": "lint",
+          "classes": [
+            "json",
+            "json5",
+            "jsonc"
+          ],
+          "context": "owned",
+          "family": "json",
+          "fix": "check_only",
+          "platforms": ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
+          "state": "supported",
+          "tool": "ast_grep",
+          "transport": "batched"
+        },
+        {
+          "capability": "lint",
+          "classes": [
+            "python",
+            "python_stub"
+          ],
+          "context": "owned",
+          "family": "python",
+          "fix": "check_only",
+          "platforms": ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
+          "state": "supported",
+          "tool": "ast_grep",
+          "transport": "batched"
+        },
+        {
+          "capability": "lint",
+          "classes": [
+            "ruby"
+          ],
+          "context": "owned",
+          "family": "ruby",
+          "fix": "check_only",
+          "platforms": ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
+          "state": "supported",
+          "tool": "ast_grep",
+          "transport": "batched"
+        },
+        {
+          "capability": "lint",
+          "classes": [
+            "tsx",
+            "typescript"
+          ],
+          "context": "owned",
+          "family": "typescript",
+          "fix": "check_only",
+          "platforms": ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
+          "state": "supported",
+          "tool": "ast_grep",
+          "transport": "batched"
+        }
+      ]
+    },
+    {
+      "adapters": {
+        "lint": [
           "avro"
         ],
         "typecheck": [

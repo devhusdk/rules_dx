@@ -108,6 +108,12 @@ label_flag(
 )
 
 label_flag(
+    name = "config_ast_grep",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_ast_grep"],
+    scope = "target",
+)
+
+label_flag(
     name = "config_bicep",
     build_setting_default = CONFIG_FLAG_DEFAULTS["config_bicep"],
     scope = "target",
@@ -714,6 +720,8 @@ quality_tool_flag(name = "tool_julia_format")
 filegroup(name = "no_julia_format")
 
 quality_tool_flag(name = "tool_ansible_lint")
+
+quality_tool_flag(name = "tool_ast_grep")
 
 quality_tool_flag(name = "tool_bicep")
 

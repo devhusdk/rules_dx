@@ -447,7 +447,7 @@ fn notice_verify_rejects_drift_after_first_line() {
     write_notice(&manifest, &notice, "//demo:root", &texts, None).expect("write");
     assert_eq!(
         notice_verify_files(&notice, &manifest, &texts).expect("verify"),
-        "notice OK: 1 entries bundled\n"
+        "notice OK: 1 entry bundled\n"
     );
     let text = fs::read_to_string(&notice).expect("read notice");
     let drifted = text.replace("Second line of the words.", "Other second line.");

@@ -8,6 +8,7 @@ use dx_audit::image_scan::{
     ImageFinding, covers, parse_report, severity_list, trivy_args, trivy_cache, trivy_download_args,
 };
 use dx_error::DxError;
+use dx_error::stdio::counted;
 use dx_process_core::capture::RunError;
 use std::ffi::{OsStr, OsString};
 use std::fs;
@@ -123,8 +124,8 @@ pub(crate) fn apply_exceptions(
 
 pub(crate) fn summary(findings: &[ImageFinding], floor: &str) -> Vec<String> {
     let mut lines = vec![format!(
-        "image scan: {} vulnerabilities at or above {floor}",
-        findings.len()
+        "image scan: {} at or above {floor}",
+        counted(findings.len(), "vulnerability", "vulnerabilities")
     )];
     for found in findings.iter().take(5) {
         let fixed = if found.fixed.is_empty() {

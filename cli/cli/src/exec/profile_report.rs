@@ -1,3 +1,4 @@
+use dx_error::stdio::counted;
 use dx_path::state;
 use dx_path::state::TIMINGS;
 use flate2::read::GzDecoder;
@@ -159,12 +160,12 @@ impl Report {
         }
         match self.cache.as_ref() {
             Some(cache) => lines.push(format!(
-                "dx: cache hits {}% ({}% disk, {}% remote, {}% local action cache) of {} actions",
+                "dx: cache hits {}% ({}% disk, {}% remote, {}% local action cache) of {}",
                 cache.hit_percent(),
                 percent(cache.disk, cache.total()),
                 percent(cache.remote, cache.total()),
                 percent(cache.local, cache.total()),
-                cache.total()
+                counted(cache.total(), "action", "actions")
             )),
             None => lines.push("dx: cache hits unknown (no action summary)".to_owned()),
         }

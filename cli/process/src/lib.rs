@@ -85,6 +85,7 @@ pub mod stderr_tail;
 extern crate alloc;
 
 use dx_error::DxError;
+use dx_error::stdio::counted;
 use dx_os_sys::fs::{is_remote, make_writable, space as disk_usage};
 use std::ffi::{OsStr, OsString};
 use std::io;
@@ -166,9 +167,8 @@ pub enum DiscoverError {
     #[error("--workspace {path} has no MODULE.bazel (workspace_not_found)", path = path.display())]
     InvalidOverride { path: PathBuf },
     #[error(
-        "no MODULE.bazel in {searched_len} {directories}; run inside a workspace, pass --workspace <path>, or run dx init here to start one (workspace_not_found)",
-        searched_len = searched.len(),
-        directories = if searched.len() == 1 { "directory" } else { "directories" }
+        "no MODULE.bazel in {directories}; run inside a workspace, pass --workspace <path>, or run dx init here to start one (workspace_not_found)",
+        directories = counted(searched.len(), "directory", "directories")
     )]
     NotFound { searched: Vec<PathBuf> },
     #[error("{path}/MODULE.bazel is unreadable ({reason}); check the symlink target or permissions (workspace_unreadable)", path = path.display())]
@@ -850,13 +850,7 @@ pub fn describe_scope(scope: &Scope) -> String {
         Scope::Pattern(ref pattern) => pattern.clone(),
         Scope::Labels(ref labels) => labels.join(" "),
         Scope::ResolvedOwners(ref owners) => owners.join(" "),
-        Scope::Count(count) => {
-            if count == 1 {
-                "1 target".to_owned()
-            } else {
-                format!("{count} targets")
-            }
-        }
+        Scope::Count(count) => counted(count, "target", "targets"),
     }
 }
 

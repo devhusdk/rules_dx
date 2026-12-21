@@ -1,4 +1,5 @@
 use core::fmt;
+use dx_error::stdio::counted;
 use std::ffi::OsString;
 use std::io;
 use std::path::PathBuf;
@@ -407,7 +408,12 @@ fn oci_sbom_line(env: &Env, rloc: &str) -> String {
         .and_then(|path| dx_sbom::spdx_package_count(&path));
     count.map_or_else(
         || format!("  sbom: {base} is not a readable SPDX document"),
-        |packages| format!("  sbom: {base} {packages} packages"),
+        |packages| {
+            format!(
+                "  sbom: {base} {}",
+                counted(packages, "package", "packages")
+            )
+        },
     )
 }
 

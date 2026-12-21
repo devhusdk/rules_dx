@@ -6,6 +6,7 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use core::fmt::Write;
 use dx_ecosystems::{Ecosystem, Language};
 use dx_error::DxError;
+use dx_error::stdio::counted;
 use std::fs;
 use std::fs::DirEntry;
 use std::io::ErrorKind;
@@ -136,8 +137,8 @@ pub fn cmd_usage(
     }
     writeln!(
         stdout,
-        "depcheck: OK: usage: {} declarations used in owning scope ({})",
-        deps.len(),
+        "depcheck: OK: usage: {} used in owning scope ({})",
+        counted(deps.len(), "declaration", "declarations"),
         eco.name()
     )
     .unwrap_or_default();

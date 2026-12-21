@@ -16,6 +16,19 @@ pub fn eprint_line(args: fmt::Arguments<'_>) {
     }
 }
 
+#[must_use]
+#[inline]
+pub fn counted<N>(count: N, one: &str, many: &str) -> String
+where
+    N: Copy + fmt::Display + PartialEq + From<u8>,
+{
+    if count == N::from(1u8) {
+        format!("{count} {one}")
+    } else {
+        format!("{count} {many}")
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -57,5 +70,30 @@ mod tests {
         )
         .expect_err("permission denied");
         assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
+    }
+
+    #[test]
+    fn counted_names_one_in_the_singular_and_any_other_count_in_the_plural() {
+        let got = [
+            counted(0usize, "entry", "entries"),
+            counted(1usize, "entry", "entries"),
+            counted(2usize, "entry", "entries"),
+            counted(1usize, "process is", "processes are"),
+            counted(12usize, "secret finding", "secret findings"),
+            counted(1u64, "action", "actions"),
+            counted(10u64, "action", "actions"),
+        ];
+        assert_eq!(
+            got,
+            [
+                "0 entries",
+                "1 entry",
+                "2 entries",
+                "1 process is",
+                "12 secret findings",
+                "1 action",
+                "10 actions",
+            ]
+        );
     }
 }

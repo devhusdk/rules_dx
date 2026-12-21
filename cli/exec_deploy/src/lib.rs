@@ -1,3 +1,4 @@
+use dx_error::stdio::counted;
 use dx_exec_core::common::{
     AppExit, Env, Failure, app_signalled_line, pre_exec, report_failure, resolve_failed, run_bazel,
     run_bazel_app,
@@ -319,7 +320,7 @@ fn sbom_line(workspace: &Path, sbom: &str) -> String {
     let base = sbom.rsplit('/').next().unwrap_or(sbom);
     dx_sbom::spdx_package_count(&workspace.join(sbom)).map_or_else(
         || format!("{base} is not a readable SPDX document"),
-        |count| format!("{base} {count} packages"),
+        |count| format!("{base} {}", counted(count, "package", "packages")),
     )
 }
 

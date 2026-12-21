@@ -8,6 +8,7 @@ use alloc::collections::BTreeMap;
 use core::fmt::Write;
 use dx_ecosystems::Language;
 use dx_error::DxError;
+use dx_error::stdio::counted;
 use std::path::Path;
 
 type DepLoader = fn(Language, &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError>;
@@ -335,7 +336,8 @@ fn report(
     }
     writeln!(
         stdout,
-        "depcheck: OK: consistency: {declared} declarations match lock ({})",
+        "depcheck: OK: consistency: {} lock ({})",
+        counted(declared, "declaration matches", "declarations match"),
         eco.name()
     )
     .unwrap_or_default();

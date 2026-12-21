@@ -1,3 +1,4 @@
+use dx_error::stdio::counted;
 use std::io::Write;
 use std::path::Path;
 
@@ -91,8 +92,8 @@ pub(crate) fn prune_lines(plan: &PrunePlan) -> Vec<String> {
     }
     for downloads in &plan.downloads {
         lines.push(format!(
-            "repository cache downloads unused for 30 days, {} entries, {}: {}",
-            downloads.entries.len(),
+            "repository cache downloads unused for 30 days, {}, {}: {}",
+            counted(downloads.entries.len(), "entry", "entries"),
             size(downloads.bytes),
             downloads.cache.display()
         ));

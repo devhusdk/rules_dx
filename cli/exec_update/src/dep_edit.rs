@@ -214,7 +214,7 @@ pub(crate) fn preflight(
             err,
             CODE_FROZEN_LOCKED,
             &format!(
-                "frozen_locked: cannot {} {selector} while frozen: frozen forbids manifest and lock resolution changes (no manifest changes performed)",
+                "cannot {} {selector} while frozen: frozen forbids manifest and lock resolution changes (no manifest changes performed)",
                 verb.noun,
             ),
         ));
@@ -301,7 +301,7 @@ fn hub_gate_refusal(workspace: &Path, target: &DepTarget) -> Option<String> {
         return Some(error.to_string());
     }
     backend::host_env_refusal(&set_next, false, &|key| env::var_os(key).is_some())
-        .map(|error| error.to_string())
+        .map(|error| error.coded())
 }
 
 fn write_failure(
@@ -510,6 +510,7 @@ fn report_plan_failure(
             out,
             err,
             manifest,
+            CODE_UPDATE_FAILED,
             &DxError::failure(format!("unsupported refresh: {reason}")),
         ),
         BackendError::OfflineRequired { .. } => backend_failed(
@@ -541,7 +542,8 @@ fn report_plan_failure(
             out,
             err,
             manifest,
-            &DxError::failure(unavailable.to_string()),
+            CODE_UPDATE_FAILED,
+            &DxError::failure(unavailable.coded()),
         ),
     }
 }
@@ -585,7 +587,15 @@ fn run_refresh(
         )
         .err()
         .unwrap_or(0i32),
-        Err(failure) => refresh_failed(edit, invocation, out, err, manifest, &failure),
+        Err(failure) => refresh_failed(
+            edit,
+            invocation,
+            out,
+            err,
+            manifest,
+            CODE_UPDATE_FAILED,
+            &failure,
+        ),
     };
     match plan {
         RefreshPlan::Backend(BackendPlan::Noop) => finish(Ok(()), refreshed(verb.noop_note)),
@@ -807,16 +817,10 @@ fn refresh_failed(
     out: &mut dyn Write,
     err: &mut dyn Write,
     manifest: &str,
+    code: &str,
     error: &DxError,
 ) -> i32 {
     let message = error.message();
-    let code = if message.contains(CODE_OFFLINE_REQUIRED) {
-        CODE_OFFLINE_REQUIRED
-    } else if message.contains(CODE_FROZEN_LOCKED) {
-        CODE_FROZEN_LOCKED
-    } else {
-        CODE_UPDATE_FAILED
-    };
     dx_output::write_stderr(err, format_args!("dx: {code}: {message}\n"));
     if invocation.output == OutputMode::Json {
         if let Err(exit) = emit_built(
@@ -857,6 +861,7 @@ fn backend_failed(
         out,
         err,
         manifest,
+        error.code(),
         &DxError::failure(format!(
             "failed to refresh {}: {error} ({})",
             edit.selector, edit.kept
@@ -1167,6 +1172,7 @@ mod tests {
             &mut out,
             &mut err,
             "manifest",
+            CODE_UPDATE_FAILED,
             &DxError::failure(""),
         );
         assert_eq!(code, dx_process::operational_code());
@@ -1193,6 +1199,7 @@ mod tests {
             &mut dx_test_scratch::FailingWriter(ErrorKind::BrokenPipe),
             &mut err,
             "manifest",
+            CODE_UPDATE_FAILED,
             &DxError::failure("failed to refresh cargo:anyhow"),
         );
         assert_eq!(code, dx_process::broken_pipe_code());

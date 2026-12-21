@@ -1,4 +1,5 @@
 use alloc::collections::BTreeMap;
+use dx_error::stdio::counted;
 use std::path::Path;
 
 use dx_adopt::StatusCheck;
@@ -110,12 +111,11 @@ pub(crate) fn managed_tools_check(workspace: &Path) -> StatusCheck {
             REFRESH,
         );
     }
-    let noun = if keys.len() == 1 { "tool" } else { "tools" };
     tools(
         "ok",
         format!(
-            "available: {} managed {noun} in environment {short}",
-            keys.len()
+            "available: {} in environment {short}",
+            counted(keys.len(), "managed tool", "managed tools")
         ),
         "dx sync",
     )

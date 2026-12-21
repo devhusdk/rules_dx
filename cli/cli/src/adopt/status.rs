@@ -1,3 +1,4 @@
+use dx_error::stdio::counted;
 use std::io::Write;
 
 use clap::ValueEnum as _;
@@ -387,9 +388,9 @@ fn remote_cache_check(
                 .checked_div(run.actions())
                 .unwrap_or(0);
             format!(
-                "last run: {} of {} actions from the remote cache ({percent}%)",
+                "last run: {} of {} from the remote cache ({percent}%)",
                 run.remote,
-                run.actions()
+                counted(run.actions(), "action", "actions")
             )
         },
     );

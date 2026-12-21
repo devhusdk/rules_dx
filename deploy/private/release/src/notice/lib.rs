@@ -8,6 +8,7 @@ mod tool;
 
 use core::fmt;
 use core::fmt::Write as _;
+use dx_error::stdio::counted;
 use std::path::{Path, PathBuf};
 
 use dx_atomic_fs::path_io::{self, PathIoError};
@@ -459,7 +460,10 @@ pub fn notice_verify_files(
     }
     let _unused = join_notice_entries(&manifest_text, text_files)?;
     let _unused2 = verify_notice_text(&notice_text, &entries).map_err(NoticeError::Text)?;
-    Ok(format!("notice OK: {} entries bundled\n", entries.len()))
+    Ok(format!(
+        "notice OK: {} bundled\n",
+        counted(entries.len(), "entry", "entries")
+    ))
 }
 
 #[cfg(test)]

@@ -152,8 +152,18 @@ fn consumer_maven_check_that_writes_is_restored_and_failed() {
     ));
     let (code, out, err) = run_with(&["update", "maven"], &runner, &harness);
     assert_eq!(code, 1i32, "{out}{err}");
-    assert!(
-        err.contains("check_wrote: third_party/maven_install.json (restored)"),
+    assert_eq!(
+        dx_testing::cli::stderr_diagnostics(&err),
+        [
+            (
+                "check_wrote",
+                "failed to check maven: third_party/maven_install.json (restored); the maven.install lock_file must be listed in the set's locks and MODULE.bazel must not change"
+            ),
+            (
+                "update_recovery",
+                "recovery: rerun `dx update maven` for 1 not-updated set(s) (0 succeeded, 1 failed); retry is idempotent; nothing to roll back"
+            )
+        ],
         "{err}"
     );
     assert_eq!(maven_bytes(&harness), before);

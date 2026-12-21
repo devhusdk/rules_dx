@@ -172,7 +172,7 @@ mod tests {
         assert_eq!(
             base_changes(&old, &new),
             [
-                "ruff: 1 rules enabled, 0 disabled, 0 changed",
+                "ruff: 1 rule enabled, 0 disabled, 0 changed",
                 "  + F401 (select)",
             ]
         );

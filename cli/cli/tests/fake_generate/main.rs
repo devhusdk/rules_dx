@@ -92,7 +92,7 @@ fn bazel(args: &[String]) -> Result<Option<i32>, String> {
 fn uv(args: &[String]) -> Result<(), String> {
     match args.first().map(String::as_str) {
         Some("--version") => {
-            writeln!(io::stdout(), "uv 0.13.7")
+            writeln!(io::stdout(), concat!("uv ", env!("DX_UV_VERSION")))
                 .map_err(|error| format!("write stdout: {error}"))?;
         }
         Some("lock") => {

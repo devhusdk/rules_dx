@@ -59,6 +59,9 @@ env:
   DX_DOCS_FORBID: ${{ inputs.forbid }}
   DX_DOCS_LANDING: ${{ inputs.landing }}
   DX_DOCS_SMOKE_TEST: ${{ inputs.smoke_test }}
+  GIT_CONFIG_COUNT: "1"
+  GIT_CONFIG_KEY_0: init.defaultBranch
+  GIT_CONFIG_VALUE_0: main
 
 concurrency:
   group: dx-docs-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}

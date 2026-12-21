@@ -71,6 +71,9 @@ env:
   REMOTE_CACHE_HEADER: ${{ secrets.REMOTE_CACHE_HEADER }}
   MSYS2_ARG_CONV_EXCL: "//"
   BAZELISK_VERSION: "1.29.0"
+  GIT_CONFIG_COUNT: "1"
+  GIT_CONFIG_KEY_0: init.defaultBranch
+  GIT_CONFIG_VALUE_0: main
 
 concurrency:
   group: dx-ci-${{ github.workflow }}-${{ github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && format('run-{0}', github.run_id) || github.event.pull_request.number || github.ref }}-${{ inputs.invocation_id }}
@@ -147,7 +150,7 @@ jobs:
         run: |
           auth="$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 | tr -d '\n')"
           echo "::add-mask::$auth"
-          git init "$GITHUB_WORKSPACE"
+          git init --initial-branch=main "$GITHUB_WORKSPACE"
           git -C "$GITHUB_WORKSPACE" remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
           git -C "$GITHUB_WORKSPACE" -c checkout.workers=0 -c http.extraheader="AUTHORIZATION: basic $auth" fetch --depth="$FETCH_DEPTH" --no-tags origin "$GITHUB_SHA"
           git -C "$GITHUB_WORKSPACE" -c checkout.workers=0 checkout --force FETCH_HEAD
@@ -513,7 +516,7 @@ jobs:
         run: |
           auth="$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 | tr -d '\n')"
           echo "::add-mask::$auth"
-          git init "$GITHUB_WORKSPACE"
+          git init --initial-branch=main "$GITHUB_WORKSPACE"
           git -C "$GITHUB_WORKSPACE" remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
           git -C "$GITHUB_WORKSPACE" -c checkout.workers=0 -c http.extraheader="AUTHORIZATION: basic $auth" fetch --depth=1 --no-tags origin "$GITHUB_SHA"
           git -C "$GITHUB_WORKSPACE" -c checkout.workers=0 checkout --force FETCH_HEAD

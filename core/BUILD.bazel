@@ -120,6 +120,7 @@ real_source_target(
         "seven_zip.bzl",
         "ghcr.bzl",
         "deploy_pins.bzl",
+        "quality_pins.bzl",
         "target_toolchain.bzl",
     ],
     tags = ["corpus"],

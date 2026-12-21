@@ -1,13 +1,13 @@
 """OCaml API reference shards read from typed trees by the pinned odoc."""
 
-load("//core/private:quality_pins_data.bzl", "QUALITY_DATA")
+load("//core:quality_pins.bzl", "ODOC_VERSION")
 load("//core/quality:unavailable_tool.bzl", "DxUnavailableToolInfo")
 load("//ocaml/private:providers.bzl", "OCamlCmtInfo")
 load("//tools/docs/ir:shard.bzl", "DocsShardInfo")
 
 visibility(["//..."])
 
-ODOC_CONFIG = "odoc=" + QUALITY_DATA["dx_quality_pins"]["sources"]["odoc"]["version"]
+ODOC_CONFIG = "odoc=" + ODOC_VERSION
 
 def ocaml_typed_trees(info):
     """Returns the typed tree odoc reads for each module of an OCamlCmtInfo: the .cmti, else the .cmt, once per module name."""

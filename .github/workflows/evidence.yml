@@ -133,7 +133,7 @@ jobs:
           df -h /
       - name: Check out files in parallel
         run: |
-          git init "$GITHUB_WORKSPACE"
+          git init --initial-branch=main "$GITHUB_WORKSPACE"
           git -C "$GITHUB_WORKSPACE" remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
           git -C "$GITHUB_WORKSPACE" -c checkout.workers=0 fetch --depth=1 --no-tags origin "$GITHUB_SHA"
           git -C "$GITHUB_WORKSPACE" -c checkout.workers=0 checkout --force FETCH_HEAD

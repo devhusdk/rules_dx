@@ -33,6 +33,9 @@ env:
   RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
   CANDIDATE_COMMIT: ${{ inputs.commit || github.sha }}
   MSYS2_ARG_CONV_EXCL: "//"
+  GIT_CONFIG_COUNT: "1"
+  GIT_CONFIG_KEY_0: init.defaultBranch
+  GIT_CONFIG_VALUE_0: main
 
 jobs:
   hosts:

@@ -1,7 +1,6 @@
 use quality_adapter::parsers::bicep::bicep_build_compile_error;
 use quality_adapter::parsers::container_structure_test::parse_container_structure_test;
-use quality_adapter::parsers::keep_sorted::parse_keep_sorted_lint;
-use quality_adapter::parsers::opa::{parse_opa_check, parse_opa_fmt};
+use quality_adapter::parsers::opa::parse_opa_check;
 use quality_adapter::parsers::regal::parse_regal;
 use quality_adapter::parsers::tflint::parse_tflint;
 use quality_adapter::parsers::trivy_config::parse_trivy_config;
@@ -9,15 +8,14 @@ use quality_adapter::parsers::trivy_image_config::parse_trivy_image_config;
 use quality_commands::commands;
 use quality_finding::common::FileFinding;
 use quality_finding::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
-use quality_parsers_markup::lychee::parse_lychee;
 use quality_preflight::{regal_preflight, terraform_preflight};
 
-use super::check::{ToolDef, group_by_parent, without_scratch_url};
+use super::check::{ToolDef, group_by_parent};
 use super::split::SplitCheck;
 use super::{
     Path, PathBuf, RealBackend, RealTool, RunnerError, Scratch, config_lines, deadnix_reports,
-    dependency_failure, execution, lines_of, lychee_online, parse_child, parsed, reanchor,
-    yamlfmt_document_start,
+    dependency_failure, execution, lines_of, lychee_online, parse_child, parse_child_in, parsed,
+    reanchor, yamlfmt_document_start,
 };
 
 pub(super) const TOOLS: &[ToolDef] = &[
@@ -93,9 +91,19 @@ pub(super) const TOOLS: &[ToolDef] = &[
                     let input = std::fs::read(absolute)
                         .map_err(|err| execution(tool_id, format!("read {workspace}: {err}")))?;
                     let file = absolute.to_string_lossy();
-                    findings.extend(parsed(
+                    findings.extend(parse_child_in(
                         tool_id,
-                        parse_opa_fmt(&out.stdout, &out.stderr, out.code, &input, &file),
+                        "opa",
+                        out,
+                        &quality_parse::Batch {
+                            around: &[],
+                            config: None,
+                            cwd: scratch.root(),
+                            names: &[file.as_ref()],
+                            rels: &[workspace.as_str()],
+                            staged: &[file.as_ref()],
+                            texts: &[&input],
+                        },
                     )?);
                 }
                 Ok(findings)
@@ -540,7 +548,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let scratch = &call.staged.scratch;
             let root = scratch.root();
             let online = lychee_online(tool);
-            let reported = backend.check_files(
+            backend.check_files(
                 tool_id,
                 tool,
                 scratch,
@@ -554,20 +562,8 @@ pub(super) const TOOLS: &[ToolDef] = &[
                         call.config,
                     ))
                 },
-                |out, names| {
-                    parsed(
-                        tool_id,
-                        parse_lychee(&out.stdout, &out.stderr, out.code, names),
-                    )
-                },
-            )?;
-            Ok(reported
-                .into_iter()
-                .map(|mut found| {
-                    found.finding.message = without_scratch_url(&found.finding.message, root);
-                    found
-                })
-                .collect())
+                |out, names| parse_child(tool_id, "lychee", out.clone(), names, root),
+            )
         },
     },
     ToolDef {
@@ -585,10 +581,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                     pairs,
                     |files| Ok(commands::keep_sorted_check(&tool.binary, files)),
                     |out, names| {
-                        parsed(
-                            tool_id,
-                            parse_keep_sorted_lint(&out.stdout, out.code, names),
-                        )
+                        parse_child(tool_id, "keep_sorted", out.clone(), names, scratch.root())
                     },
                 )
             } else {
@@ -610,8 +603,11 @@ const PARSED: &[&str] = &[
     "ansible_lint",
     "cue",
     "deadnix",
+    "keep_sorted",
+    "lychee",
     "modfmt",
     "nixfmt",
+    "opa",
     "pkl",
     "psscriptanalyzer",
     "shfmt",

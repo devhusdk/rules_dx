@@ -472,6 +472,7 @@ fn parse_child(
         parser,
         out,
         &quality_parse::Batch {
+            around: &[],
             config: None,
             cwd,
             names,
@@ -516,6 +517,7 @@ fn parse_read(
         parser,
         out.clone(),
         &quality_parse::Batch {
+            around: &[],
             config: None,
             cwd: call.staged.scratch.root(),
             names,
@@ -557,6 +559,7 @@ fn parse_staged(
         parser,
         out,
         &quality_parse::Batch {
+            around: &[],
             config: call.config.and_then(Path::to_str),
             cwd: call.staged.scratch.root(),
             names: &names,
@@ -588,6 +591,7 @@ fn parse_resolved(
         parser,
         out,
         &quality_parse::Batch {
+            around: &[],
             config: call.config.and_then(Path::to_str),
             cwd: root,
             names: &names,
@@ -644,6 +648,7 @@ fn each_file_as(
             parser,
             out,
             &quality_parse::Batch {
+                around: &[],
                 config: call.config.and_then(Path::to_str),
                 cwd: scratch.root(),
                 names: &[name.as_ref()],
@@ -673,6 +678,11 @@ pub(crate) fn step_parsers(
             .or_else(|| python::parser(tool_id, capability))
             .or_else(|| scripting::parser(tool_id))
             .or_else(|| web::parser(tool_id, capability))
+            .or_else(|| {
+                [cmakelint::TOOL.id, rustfmt::TOOL.id]
+                    .into_iter()
+                    .find(|id| *id == tool_id)
+            })
     };
     Ok(parser.map_or_else(Vec::new, |parser| {
         steps.iter().map(|_| parser.to_owned()).collect()

@@ -25,8 +25,6 @@ TOOLS = {
         "config": real_config_flag("//config:config_ty"),
         "engine": "split",
         "kind": "file",
-        "reads_resolves": True,
-        "reads_search_paths": True,
         "resources": "tiny",
         "shard": "py",
         "split_typecheck": True,

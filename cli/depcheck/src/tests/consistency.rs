@@ -4,9 +4,9 @@ use dx_ecosystems::Language;
 use dx_error::ErrorKind;
 use std::path::{Path, PathBuf};
 
-pub(super) const MODULE_EMPTY: &str = "maven.install(\n    artifacts = [],\n    lock_file = \"//third_party/jvm:maven_install.json\",\n)\n";
+pub(super) const MODULE_EMPTY: &str = "maven.install(\n    artifacts = [],\n    lock_file = \"//java/private/deps:maven_install.json\",\n)\n";
 
-const MODULE_JUNIT: &str = "maven.install(\n    artifacts = [\n        \"junit:junit:4.13.2\",\n    ],\n    lock_file = \"//third_party/jvm:maven_install.json\",\n)\n";
+const MODULE_JUNIT: &str = "maven.install(\n    artifacts = [\n        \"junit:junit:4.13.2\",\n    ],\n    lock_file = \"//java/private/deps:maven_install.json\",\n)\n";
 
 pub(super) const RENAMED_MANIFEST: &str =
     "[dependencies]\njson = { package = \"serde_json\", version = \"1\" }\n";

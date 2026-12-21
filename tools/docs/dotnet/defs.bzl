@@ -1,6 +1,6 @@
 """C# and F# API reference shards built by pinned drivers over the compiled library."""
 
-load("//third_party/dotnet:framework.bzl", "dotnet_tool_pin")
+load("//dotnet/private/deps:framework.bzl", "dotnet_tool_pin")
 load("//tools/docs/dotnet:shard.bzl", "DotnetDocsInfo", "dotnet_docs_collect_aspect", "dotnet_docs_problem", "dotnet_shard_action")
 load("//tools/docs/ir:shard.bzl", "DocsShardInfo")
 

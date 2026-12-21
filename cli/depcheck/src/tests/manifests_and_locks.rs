@@ -303,7 +303,7 @@ fn maven_artifacts_list_parses_coordinates() {
     let dir = dx_test_scratch::tempdir("dx-depcheck-");
     dx_testing::write(
         &dir.path().join("MODULE.bazel"),
-        "bazel_dep(name = \"a:b:c\")\nmaven.install(\n    name = \"other\",\n    artifacts = [\"x:y:1\"],\n    lock_file = \"//other:lock.json\",\n)\nmaven.install(\n    artifacts = [\n        \"junit:junit:4.13.2\",\n        \"org.junit.jupiter:junit-jupiter-api:6.1.3\",\n    ],\n    lock_file = \"//third_party/jvm:maven_install.json\",\n    repositories = [\"https://r.example/maven2\"],\n)\n",
+        "bazel_dep(name = \"a:b:c\")\nmaven.install(\n    name = \"other\",\n    artifacts = [\"x:y:1\"],\n    lock_file = \"//other:lock.json\",\n)\nmaven.install(\n    artifacts = [\n        \"junit:junit:4.13.2\",\n        \"org.junit.jupiter:junit-jupiter-api:6.1.3\",\n    ],\n    lock_file = \"//java/private/deps:maven_install.json\",\n    repositories = [\"https://r.example/maven2\"],\n)\n",
     );
     let deps = parse_maven_artifacts_list(&dir.path().join("MODULE.bazel")).expect("coords");
     assert_eq!(deps.len(), 2);

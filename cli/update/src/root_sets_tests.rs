@@ -51,26 +51,26 @@ fn dx_crates_starts_with_the_manifest_beside_its_cargo_lock() {
 #[test]
 fn nuget_set_pairs_the_manifest_with_both_locks() {
     let nuget = set("nuget");
-    assert_eq!(nuget.manifests, ["third_party/dotnet/paket.dependencies"]);
+    assert_eq!(nuget.manifests, ["dotnet/private/deps/paket.dependencies"]);
     let mut got = nuget.locks;
     got.sort();
     assert_eq!(
         got,
         [
-            "third_party/dotnet/nuget.lock.json",
-            "third_party/dotnet/paket.lock"
+            "dotnet/private/deps/nuget.lock.json",
+            "dotnet/private/deps/paket.lock"
         ]
     );
 }
 
 #[test]
 fn go_maven_and_uv_have_their_declared_shape() {
-    assert_eq!(set("go").locks, ["third_party/go/go.sum"]);
-    assert_eq!(set("go").manifests, ["third_party/go/go.mod"]);
+    assert_eq!(set("go").locks, ["go/private/deps/go.sum"]);
+    assert_eq!(set("go").manifests, ["go/private/deps/go.mod"]);
     let maven = set("maven");
     assert_eq!(maven.repository.as_deref(), Some("maven"));
-    assert_eq!(maven.manifests, ["third_party/jvm/libs.versions.toml"]);
-    assert_eq!(maven.locks, ["third_party/jvm/maven_install.json"]);
+    assert_eq!(maven.manifests, ["java/private/deps/libs.versions.toml"]);
+    assert_eq!(maven.locks, ["java/private/deps/maven_install.json"]);
     let tools = set("dx_quality_pypi-python");
     assert_eq!(
         tools.manifests,

@@ -1,4 +1,4 @@
-module rules_dx/third_party/go
+module rules_dx/go/private/deps
 
 go 1.26.0
 

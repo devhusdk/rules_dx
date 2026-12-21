@@ -89,7 +89,7 @@ dx_conformance_suite(
         "binary": ":lock_hello",
         "ecosystem": "powershell",
         "expected": "hello lock",
-        "lockfile": "//third_party/powershell:powershell.lock.json",
+        "lockfile": "//powershell/private/deps:powershell.lock.json",
         "manifest": "lock.psd1",
         "package": "Pester",
         "stale": "powershell.stale.lock.json",

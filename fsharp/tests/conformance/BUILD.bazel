@@ -95,7 +95,7 @@ dx_conformance_suite(
         "binary": ":lock_hello",
         "ecosystem": "fsharp",
         "expected": "hello lock",
-        "lockfile": "//third_party/dotnet:paket.lock",
+        "lockfile": "//dotnet/private/deps:paket.lock",
         "manifest": "paket.dependencies",
         "package": "Google.Protobuf",
         "stale": "paket.stale.lock",

@@ -196,8 +196,8 @@ rust_test(
     ],
     compile_data = [
         "//:MODULE.bazel",
-        "//third_party/dotnet:extension.bzl",
-        "//third_party/dotnet:paket.dependencies",
+        "//dotnet/private/deps:extension.bzl",
+        "//dotnet/private/deps:paket.dependencies",
     ],
     coverage_lib = ":dx_update",
     crate_name = "dx_update",

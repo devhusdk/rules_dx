@@ -98,6 +98,33 @@ where
     })
 }
 
+// Why: a child blocks once a pipe nobody reads fills, so a test that waits on one stream or on exit drains the others.
+#[derive(Debug)]
+pub struct Drain {
+    captured: Captured,
+    reader: JoinHandle<()>,
+}
+
+impl Drain {
+    #[must_use]
+    #[inline]
+    pub fn start<R>(pipe: R) -> Self
+    where
+        R: Read + Send + 'static,
+    {
+        let captured = Captured::default();
+        let reader = drain(pipe, Arc::clone(&captured));
+        Self { captured, reader }
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn text(self) -> String {
+        drop(self.reader.join());
+        captured_text(&self.captured)
+    }
+}
+
 #[inline]
 pub fn run(bin: &Path, args: &[&str], envs: &[(&str, &str)]) -> IoResult<Run> {
     run_within(bin, args, envs, child_timeout())

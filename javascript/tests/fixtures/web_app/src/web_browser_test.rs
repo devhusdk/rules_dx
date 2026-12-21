@@ -1,70 +1,20 @@
 #[cfg(test)]
 mod tests {
-    use core::time::Duration;
-    use dx_test_scratch::KillOnDrop;
-    use std::io::{BufRead as _, BufReader};
     use std::net::TcpStream;
     use std::path::{Path, PathBuf};
-    use std::process::{Command, Stdio};
-    use std::sync::mpsc::channel;
 
     use dx_site_browser::{Browser, wait_for};
+    use dx_testing::WebServer;
     use std::env;
-    use std::thread;
 
     const APP: &str = "javascript/tests/fixtures/web_app/app";
     const FIREFOX: &str = "DX_FIREFOX";
     const SERVE: &str = "DX_WEB_SERVE";
 
-    struct Server {
-        _child: KillOnDrop,
-        port: u16,
-    }
-
-    impl Server {
-        fn start(root: &Path) -> Self {
-            let rel = env::var(SERVE).expect("serve env is set");
-            let path = dx_testing::resolve_runfiles(&rel);
-            let arg = format!("--root={}", root.to_string_lossy());
-            let mut child = Command::new(&path)
-                .args(["--port=0", &arg])
-                .stdout(Stdio::piped())
-                .stderr(Stdio::piped())
-                .spawn()
-                .expect("spawn the server");
-            let stdout = child.stdout.take().expect("piped stdout");
-            let (done, ready) = channel();
-            drop(thread::spawn(move || {
-                let mut line = String::new();
-                let outcome = BufReader::new(stdout).read_line(&mut line);
-                drop(done.send((outcome, line)));
-            }));
-            let (outcome, line) = ready
-                .recv_timeout(Duration::from_secs(30))
-                .expect("server ready");
-            let _bytes = outcome.expect("read the ready line");
-            let port = ready_port(&line);
-            Self {
-                _child: KillOnDrop::new(child),
-                port,
-            }
-        }
-
-        fn url(&self, path: &str) -> String {
-            format!("http://127.0.0.1:{}{path}", self.port)
-        }
-    }
-
-    fn ready_port(line: &str) -> u16 {
-        let url = line.split("url=").nth(1).expect("ready url");
-        url.split(':')
-            .nth(2)
-            .expect("url port")
-            .split('/')
-            .next()
-            .expect("port value")
-            .parse()
-            .expect("numeric port")
+    fn serve(root: &Path) -> WebServer {
+        let rel = env::var(SERVE).expect("serve env is set");
+        let arg = format!("--root={}", root.to_string_lossy());
+        WebServer::start(&dx_testing::resolve_runfiles(&rel), &[&arg])
     }
 
     fn firefox_binary() -> PathBuf {
@@ -91,7 +41,7 @@ mod tests {
         let scratch = dx_test_scratch::tempdir("web-relocated");
         let relocated = scratch.path();
         dx_testing::copy_tree(&root, relocated);
-        let server = Server::start(relocated);
+        let server = serve(relocated);
         let profile_scratch = dx_test_scratch::tempdir("firefox-profile");
         let profile = profile_scratch.path();
         let mut browser =

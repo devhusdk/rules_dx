@@ -2,7 +2,7 @@
 
 load("//core:stage.bzl", "fail_if_external", "stage_own")
 load("//core:wrapper.bzl", "dx_quality_sources")
-load("//core/private/testing:providers.bzl", "display_label")
+load("//core/testing:providers.bzl", "display_label")
 
 FlatBuffersInfo = provider(
     doc = "FlatBuffers schemas of one library and its transitive dependencies.",

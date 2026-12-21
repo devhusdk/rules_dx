@@ -1,7 +1,7 @@
 """A test that the JVM dependency map does not depend on the output configuration."""
 
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
-load("//core/private/testing:defs.bzl", "starlark_test")
+load("//core/testing:defs.bzl", "starlark_test")
 load("//java/private/quality:jvm_check.bzl", "JvmCheckInfo", "jvm_check_aspect")
 
 _COMPILATION_MODE = "//command_line_option:compilation_mode"

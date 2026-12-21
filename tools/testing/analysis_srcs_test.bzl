@@ -1,7 +1,7 @@
 """Analysis test for analysis_srcs."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
-load("//core/private/testing:defs.bzl", "target_test")
+load("//core/testing:defs.bzl", "target_test")
 load(":analysis_srcs.bzl", "analysis_srcs")
 
 def _placeholders_impl(env, target):

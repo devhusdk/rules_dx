@@ -1,7 +1,7 @@
 """Analysis test that the resolved Kotlin toolchain does not report unused deps."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
-load("//core/private/testing:defs.bzl", "target_test")
+load("//core/testing:defs.bzl", "target_test")
 
 _KT_TOOLCHAIN_TYPE = "@rules_kotlin//kotlin:kt_toolchain_type"
 

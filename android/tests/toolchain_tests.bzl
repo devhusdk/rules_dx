@@ -7,7 +7,7 @@ load("//android/private/sdk:archives.bzl", "NDK_RUNTIME_LIBS")
 load("//android/private/sdk:repos.bzl", "ANDROID_API_LEVEL", "BUILD_TOOLS", "BUILD_TOOLS_ARCHIVE_PREFIX", "BUILD_TOOLS_ARCHIVE_SEPARATOR", "BUILD_TOOLS_ARTIFACTS", "BUNDLETOOL_REPOSITORY", "DEFAULT_MIRROR", "DEFAULT_PLATFORM_LEVEL", "EMULATOR_ARTIFACTS", "NDK_ARTIFACTS", "NDK_PREBUILT", "NDK_TOOL_SUFFIX", "PLATFORM_ARTIFACTS", "PLATFORM_CONSTRAINTS", "PLATFORM_TOOLS_ARCHIVE_PREFIX", "PLATFORM_TOOLS_ARTIFACTS", "REQUIRED_LICENSES", "SDK_HOSTS", "app_sdk_layout", "app_sdk_substitutions", "artifact_errors", "build_tools_no_match_error", "build_tools_repositories", "build_tools_repository_name", "canonical_id_for", "default_request", "emulator_repository_name", "fetches_payload", "hub_build", "ndk_repositories", "ndk_repository_name", "no_match_error", "package_repositories", "platform_repository_name", "platform_tools_repository_name", "request_errors", "select_request", "url_for")
 load("//android/private/toolchain:repos.bzl", "toolchain_repo_errors")
 load("//core:platform_key.bzl", "platform_constraints")
-load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "starlark_test")
+load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "starlark_test")
 
 def _packaging_checks():
     checks = []

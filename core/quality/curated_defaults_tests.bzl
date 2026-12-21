@@ -1,6 +1,6 @@
 """Unit tests for the curated defaults."""
 
-load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":adapters.bzl", "REAL_CLASS_TO_FAMILY")
 load(":curated_defaults.bzl", "CORE_DEFAULTS", "CURATED_DEFAULTS", "LANG_JSON_DEFAULTS", "curated_schema_error")
 load(":tool_config_docs.bzl", "default_tools_table")

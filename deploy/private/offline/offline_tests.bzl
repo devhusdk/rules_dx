@@ -1,6 +1,6 @@
 """Unit tests for vendored offline bundle manifests."""
 
-load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":offline.bzl", "offline_basenames_error", "offline_bundle_layout", "offline_launcher_error", "offline_srcs_error")
 
 def offline_unit_tests(name):

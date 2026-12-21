@@ -1,7 +1,7 @@
 """Unit and analysis tests for the NuGet publisher."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
-load("//core/private/testing:defs.bzl", "actions_test", "expect_equal", "starlark_test")
+load("//core/testing:defs.bzl", "actions_test", "expect_equal", "starlark_test")
 load("//tools/testing:analysis_actions.bzl", "sole_file_write")
 load(":validate_nuget.bzl", "NUGET_DEFAULT_REGISTRY_URL", "nuget_id_error", "nuget_nupkg_error", "nuget_registry_url_error", "nuget_version_error")
 

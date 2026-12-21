@@ -1,6 +1,6 @@
 """Real aspect evidence tests."""
 
-load("//core/private/testing:defs.bzl", "starlark_test")
+load("//core/testing:defs.bzl", "starlark_test")
 
 visibility("private")
 

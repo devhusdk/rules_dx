@@ -4,7 +4,6 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//cc/private:clang_syntax.bzl", "ClangSyntaxInfo", "clang_syntax_aspect")
 load("//core:failure_test.bzl", "failure_test_rule")
 load("//core:platform_key.bzl", "target_is_windows", "windows_os_attr")
-load("//core/private/testing:defs.bzl", "target_test")
 load("//core/quality:sources.bzl", "single_target")
 load(
     "//core/quality/testdata:all_languages.bzl",
@@ -14,6 +13,7 @@ load(
 )
 load("//core/quality/testdata:config_subject.bzl", "config_attr", "config_subject_rule", "config_transition")
 load("//core/quality/testdata:exec_os.bzl", "ExecOsInfo", _exec_os = "exec_os")
+load("//core/testing:defs.bzl", "target_test")
 
 visibility(["//core/..."])
 

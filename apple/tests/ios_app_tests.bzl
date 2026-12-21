@@ -20,7 +20,7 @@ load(
     "ios_xcframework_resource_errors",
 )
 load("//apple/private/ios:simulator.bzl", "simulator_errors")
-load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "starlark_test")
+load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "starlark_test")
 
 def _app(**kwargs):
     base = ios_default_app(kwargs.get("environment", "simulator"))

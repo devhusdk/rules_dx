@@ -5,7 +5,7 @@ load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_swift//swift:providers.bzl", "SwiftInfo")
 load("//core:msvc_crt.bzl", "MSVC_CRT_FROM_RUST", "MSVC_STATIC_CRT")
 load("//core:platform_key.bzl", "on_os", "strip_exe")
-load("//core/private/testing:defs.bzl", "target_test")
+load("//core/testing:defs.bzl", "target_test")
 load("//swift/private:providers.bzl", "SwiftDocsInfo")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 

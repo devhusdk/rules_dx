@@ -1,7 +1,7 @@
 """Unit and analysis tests for workspace policy."""
 
-load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//core/quality/private:generated_policy.bzl", "generated_families_error")
+load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":policy.bzl", "merge_configs", "merge_policy")
 
 visibility(["//core/quality/tests"])

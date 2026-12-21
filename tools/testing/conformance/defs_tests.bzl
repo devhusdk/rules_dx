@@ -1,6 +1,6 @@
 """Tests for the coverage subject settings and quality configs."""
 
-load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":defs.bzl", "coverage_subject_settings", "quality_config")
 
 def _checks():

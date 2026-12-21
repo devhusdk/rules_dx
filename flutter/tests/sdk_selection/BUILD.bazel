@@ -1,5 +1,5 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//core/private/testing:sdk_selection.bzl", "other_sdk_toolchain")
+load("//core/testing:sdk_selection.bzl", "other_sdk_toolchain")
 load(":defs.bzl", "probe", "resolves_test", "unregistered_test")
 
 package(default_testonly = True)

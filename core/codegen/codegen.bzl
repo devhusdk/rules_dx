@@ -13,7 +13,7 @@ load(
     "plan_shard_subject_files",
     "plan_shard_subject_records",
 )
-load("//core/private/testing:providers.bzl", "DxSubjectInfo", "display_label")
+load("//core/testing:providers.bzl", "DxSubjectInfo", "display_label")
 
 visibility("public")
 

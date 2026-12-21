@@ -1,7 +1,7 @@
 """Unit and analysis tests for the GitHub Release publisher."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
-load("//core/private/testing:defs.bzl", "actions_test", "expect_equal", "starlark_test")
+load("//core/testing:defs.bzl", "actions_test", "expect_equal", "starlark_test")
 load("//tools/testing:analysis_actions.bzl", "sole_file_write")
 load(":validate_github.bzl", "github_asset_collision_error", "github_notes_error", "github_tag_error")
 

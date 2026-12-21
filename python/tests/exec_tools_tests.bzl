@@ -1,7 +1,7 @@
 """Analysis test that rules_python's exec tools toolchain resolves to the rules_dx hub, not to a rules_python interpreter repo."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
-load("//core/private/testing:defs.bzl", "target_test")
+load("//core/testing:defs.bzl", "target_test")
 
 _EXEC_TOOLS_TOOLCHAIN_TYPE = "@rules_python//python:exec_tools_toolchain_type"
 

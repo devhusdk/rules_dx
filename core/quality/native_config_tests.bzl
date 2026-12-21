@@ -1,6 +1,5 @@
 """Unit tests for typed native-config validation."""
 
-load("//core/private/testing:defs.bzl", "expect_equal", "expect_match", "starlark_test")
 load(
     "//core/quality/private:native_config_impl.bzl",
     "CONFIG_REQUIRED_TOOLS",
@@ -15,6 +14,7 @@ load(
     "native_config_extensions",
     "native_config_scratch_rel",
 )
+load("//core/testing:defs.bzl", "expect_equal", "expect_match", "starlark_test")
 
 visibility(["//core/quality/tests"])
 

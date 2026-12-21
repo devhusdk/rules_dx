@@ -3,7 +3,7 @@
 load("//core:host.bzl", "host_cell_of")
 load("//core:platform_key.bzl", "exe_name", "strip_exe")
 load("//core:seven_zip.bzl", "seven_zip_extractors", "seven_zip_host_error", "seven_zip_reads_rpm")
-load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 
 _SHA256 = "0" * 64
 

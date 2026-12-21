@@ -4,7 +4,7 @@ load("@rules_julia//julia/private:versions.bzl", _RULES_JULIA_DEFAULT_VERSION = 
 load("@rules_py//py/private/interpreter:versions.bzl", _RULES_PY_RELEASE_BASE_URL = "DEFAULT_RELEASE_BASE_URL", _RULES_PY_RELEASE_DATES = "DEFAULT_RELEASE_DATES")
 load("@rules_zig//zig/private:versions.bzl", _RULES_ZIG_TOOL_VERSIONS = "TOOL_VERSIONS")
 load("//core/private:pins_data.bzl", _ARCHIVES = "ARCHIVES", _DATA = "DATA", _PINS = "PINS")
-load("//core/private/testing:defs.bzl", "expect_equal", "expect_true", "starlark_test")
+load("//core/testing:defs.bzl", "expect_equal", "expect_true", "starlark_test")
 load(":cuda.bzl", _CUDA_CELLS = "CUDA_CELLS", _CUDA_MAX_HOST_CLANG_MAJOR = "CUDA_MAX_HOST_CLANG_MAJOR", _CUDA_REDIST_SHA256 = "CUDA_REDIST_SHA256", _CUDA_REDIST_URL = "CUDA_REDIST_URL", _CUDA_REDIST_VERSION = "CUDA_REDIST_VERSION", _MOD_CUDA_VERSION = "CUDA_VERSION", _MOD_RULES_CUDA_VERSION = "RULES_CUDA_VERSION")
 load(":python.bzl", _MOD_PYTHON_VERSION = "PYTHON_VERSION")
 load(":rust.bzl", _CRATE_CARGO_LOCK = "CRATE_CARGO_LOCK", _MOD_RUST_VERSION = "RUST_VERSION")

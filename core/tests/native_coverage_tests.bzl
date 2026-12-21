@@ -1,7 +1,7 @@
 """Unit tests for the cc toolchain tool lookup of native coverage."""
 
 load("//core:native_coverage.bzl", "dx_profile_tools_conflict", "dx_toolchain_tool", "dx_toolchain_tools")
-load("//core/private/testing:defs.bzl", "expect_equal", "fake_file", "starlark_test")
+load("//core/testing:defs.bzl", "expect_equal", "fake_file", "starlark_test")
 
 def _toolchain(*paths):
     return struct(all_files = depset([fake_file(basename = path.rpartition("/")[2], path = path) for path in paths]))

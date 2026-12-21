@@ -4,7 +4,7 @@ load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core:node_test.bzl", "node_jest_upstream_attrs", "node_test_env", "node_test_upstream_data", "node_test_wrap_args")
 load("//core:wrapper.bzl", "dx_args_label_error", "dx_args_label_references")
-load("//core/private/testing:defs.bzl", "expect_equal", "target_test")
+load("//core/testing:defs.bzl", "expect_equal", "target_test")
 load("//javascript/private:defs.bzl", "javascript_binary_upstream_data", "javascript_test_rejection")
 
 visibility(["//..."])

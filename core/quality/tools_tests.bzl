@@ -1,6 +1,6 @@
 """Gate: the combined tool list is ordered by id, each family file owns distinct tools, and checkers ship a config."""
 
-load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":tools.bzl", "FAMILY_TOOLS", "TOOLS")
 
 visibility(["//core/quality/tests"])

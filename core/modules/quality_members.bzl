@@ -111,7 +111,7 @@ QUALITY_INERT = {
         "//cc/tests:identity_subject.bzl",
         "//core:failure_test.bzl",
         "//core:native_test.bzl",
-        "//core/private/testing:defs.bzl",
+        "//core/testing:defs.bzl",
         "//core/quality:policy.bzl",
         "//core/quality:policy_subject.bzl",
         "//core/quality:quality_tool.bzl",

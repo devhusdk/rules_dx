@@ -1,7 +1,7 @@
 """sql_library ownership and dialect proofs."""
 
 load("//core:owns_class_test.bzl", "owns_class_test")
-load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//sql/private:providers.bzl", "sql_dialect_error")
 
 owns_sql_class_test = owns_class_test("sql", ["schema.sql"])

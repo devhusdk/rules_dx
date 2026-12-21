@@ -1,7 +1,7 @@
 """The checks on the rocks hub BUILD file."""
 
 load("//core:pins.bzl", "lock_problems")
-load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "starlark_test")
+load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "starlark_test")
 load("//lua/private/lock:hub.bzl", "build_file", "luarocks_problems")
 
 _NESTED = build_file({

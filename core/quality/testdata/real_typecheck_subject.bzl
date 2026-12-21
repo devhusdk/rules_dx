@@ -1,7 +1,6 @@
 """Analysis subjects observing the real typecheck and Rust lint dx_results."""
 
 load("//core:canonical.bzl", "strip_canonical")
-load("//core/private/testing:providers.bzl", "DxSubjectInfo")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load(
     "//core/quality/testdata:all_languages.bzl",
@@ -16,6 +15,7 @@ load(
     "real_rust_typecheck_aspect",
     "real_typecheck_aspect",
 )
+load("//core/testing:providers.bzl", "DxSubjectInfo")
 
 visibility("private")
 

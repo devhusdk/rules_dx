@@ -3,9 +3,9 @@
 load("//core:canonical.bzl", "strip_canonical")
 load("//core:conformance.bzl", "dx_render_run_env", "dx_render_run_inherited")
 load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_library_forward_rule")
-load("//core/private/testing:defs.bzl", "starlark_test")
-load("//core/private/testing:providers.bzl", "DxSubjectInfo")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
+load("//core/testing:defs.bzl", "starlark_test")
+load("//core/testing:providers.bzl", "DxSubjectInfo")
 
 def _render_direct_sources(info):
     """Renders direct sources as sorted class to basename text."""

@@ -1,7 +1,7 @@
 load("//core:platform_key.bzl", "except_on")
 load("//core/modules:versions.bzl", "RUBY_VERSION")
-load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//ruby/private:gems_repo.bzl", "executable_names")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")

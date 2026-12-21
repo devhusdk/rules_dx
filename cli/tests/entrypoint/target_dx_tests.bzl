@@ -1,7 +1,7 @@
 """Analysis tests that targets running or bundling dx read the target configuration binary, so dx never compiles a second time as an exec tool."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
-load("//core/private/testing:defs.bzl", "target_test")
+load("//core/testing:defs.bzl", "target_test")
 
 _DX = ["cli/cli/dx", "cli/cli/dx.exe", "cli/cli/dx_man", "cli/cli/dx_man.exe"]
 

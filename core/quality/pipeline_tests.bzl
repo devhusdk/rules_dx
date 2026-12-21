@@ -1,6 +1,6 @@
 """Unit tests for pipeline construction."""
 
-load("//core/private/testing:defs.bzl", "expect_equal", "expect_false", "expect_true", "starlark_test")
+load("//core/testing:defs.bzl", "expect_equal", "expect_false", "expect_true", "starlark_test")
 load(":adapters.bzl", "SYNTHETIC_ADAPTERS", "SYNTHETIC_CLASS_TO_FAMILY", "adapter_supported_classes")
 load(":pipeline.bzl", "aspect_capability_blocked", "aspect_direct_maps_or_error", "drop_pipeline_tool", "filter_pipeline_by_tools", "harness_pipeline", "ordered_pipeline_paths", "pipeline_stages", "pipeline_tool_error", "prune_tool_generated_sources", "resolve_pipeline", "restrict_pipeline_classes", "stage_sources", "upstream_tags")
 

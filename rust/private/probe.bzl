@@ -3,8 +3,8 @@
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_rust//rust:defs.bzl", _rust_common = "rust_common")
 load("//core:canonical.bzl", "strip_canonical")
-load("//core/private/testing:providers.bzl", "DxSubjectInfo")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
+load("//core/testing:providers.bzl", "DxSubjectInfo")
 load("//rust/private/toolchain:bindings.bzl", "RUSTFMT_TOOLCHAIN_TYPE", "RUST_TOOLCHAIN_TYPE")
 
 _CARGO_TOOLCHAIN_TYPE = "@rules_rust//cargo:toolchain_type"

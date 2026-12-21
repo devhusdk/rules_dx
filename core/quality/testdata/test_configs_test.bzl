@@ -1,11 +1,11 @@
 """Unit test for the quality test configuration table."""
 
-load("//core/private/testing:defs.bzl", "expect_equal", "expect_true", "starlark_test")
 load("//core/quality:buf_breaking_tests.bzl", "BUF_BREAKING_CONFIGS")
 load("//core/quality:consumer_policy_tests.bzl", "CONSUMER_POLICY_CONFIGS", "POLICY_CONFIG_TEST_CONFIGS")
 load("//core/quality:real_pipeline_tests.bzl", "UNSUPPORTED_PLATFORM_CONFIG")
 load("//core/quality/tests/testdata/scalafix_aux:results.bzl", "SCALAFIX_CONFIG")
 load("//core/quality/tests/testdata/spotbugs_owned:results.bzl", "SPOTBUGS_CONFIG")
+load("//core/testing:defs.bzl", "expect_equal", "expect_true", "starlark_test")
 load(":real_result_cases.bzl", "REAL_RESULT_CASES")
 load(":test_configs.bzl", "MAX_TEST_CONFIGS", "TEST_CONFIGS", "TEST_CONFIG_SETTINGS")
 load(":tool_override_tests.bzl", "TOOL_OVERRIDE_CONFIGS")

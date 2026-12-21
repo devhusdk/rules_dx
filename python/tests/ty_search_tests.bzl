@@ -1,6 +1,6 @@
 """Unit checks for the search lines the ty context hook writes from a target's transitive sources."""
 
-load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//python/private/quality:python.bzl", "ty_search_lines")
 
 _BIN = "bazel-out/k8-fastbuild/bin"

@@ -2,7 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("@rules_go//go/private/rules:transition.bzl", "go_transition")
-load("//core/private/testing:defs.bzl", "target_test")
+load("//core/testing:defs.bzl", "target_test")
 load(":quality_tool.bzl", "DxQualityToolInfo", "quality_tool_single_file")
 
 visibility(["//core/quality/tests"])

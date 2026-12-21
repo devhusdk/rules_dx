@@ -1,7 +1,7 @@
 """The checks on the composer hub BUILD file."""
 
 load("//core:pins.bzl", "lock_problems")
-load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "starlark_test")
+load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "starlark_test")
 load("//php/private/lock:hub.bzl", "build_file")
 load("//php/private/lock:repo.bzl", "composer_problems")
 

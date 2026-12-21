@@ -6,7 +6,7 @@ load("//capnproto/private:codegen.bzl", "capnproto_cc_library")
 load("//capnproto/private:defs.bzl", "capnproto_library", "std_import_path")
 load("//capnproto/private:providers.bzl", "CapnprotoInfo")
 load("//core:failure_test.bzl", "failure_test")
-load("//core/private/testing:defs.bzl", "target_test")
+load("//core/testing:defs.bzl", "target_test")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 
 def _closure_impl(env, target):

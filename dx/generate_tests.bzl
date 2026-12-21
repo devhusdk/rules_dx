@@ -1,7 +1,7 @@
 """Tests for the mode argument and runfiles of //dx:generate."""
 
-load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
-load("//core/private/testing:providers.bzl", "DxSubjectInfo")
+load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//core/testing:providers.bzl", "DxSubjectInfo")
 load(":generate.bzl", "gazelle_args")
 
 visibility("private")

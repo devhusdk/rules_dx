@@ -1,7 +1,7 @@
 """Unit tests that native sdist toolchain flags keep Bazel placeholders."""
 
 load("@rules_py//uv/private/pep517_whl:cc_layer.bzl", "cc_layer_test_util")
-load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 
 _MARKER = cc_layer_test_util.execroot_marker
 _SDKROOT = "__BAZEL_XCODE_SDKROOT__"

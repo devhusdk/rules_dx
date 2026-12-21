@@ -2,7 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:platform_key.bzl", "strip_exe")
-load("//core/private/testing:defs.bzl", "actions_test")
+load("//core/testing:defs.bzl", "actions_test")
 load("//tools/testing:analysis_actions.bzl", "launch_descriptor_lines")
 
 visibility("private")

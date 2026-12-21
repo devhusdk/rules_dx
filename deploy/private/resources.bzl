@@ -1,6 +1,6 @@
 """Logical-path resource collections with optional declared processing."""
 
-load("//core/private/testing:providers.bzl", "DxSubjectInfo", "display_label")
+load("//core/testing:providers.bzl", "DxSubjectInfo", "display_label")
 load(":validate_resources.bzl", "resource_mapping_error", "resource_path_error")
 
 DxResourcesInfo = provider(

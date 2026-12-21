@@ -1,7 +1,7 @@
 """Identity test for the consumer-declared GCC distribution."""
 
 load("//core:platform_key.bzl", "platform_constraints")
-load("//core/private/testing:defs.bzl", "starlark_test")
+load("//core/testing:defs.bzl", "starlark_test")
 
 EXPECTED_OBSERVATIONS = """subject //cc/tests/fixtures/custom_gcc:custom_gcc_subject
 field cc.abi=itanium

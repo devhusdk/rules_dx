@@ -1,6 +1,6 @@
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
-load("//core/private/testing:defs.bzl", "expect_equal")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core/testing:defs.bzl", "expect_equal")
 load("//fortran/private:defs.bzl", "FORTRAN_COMPATIBLE_WITH", "FORTRAN_EXTENSIONS", "library_name")
 load("//fortran/private:kwargs.bzl", "STRICT_COPTS", "fortran_library_kwargs", "fortran_link_kwargs", "fortran_strict_copts", "fortran_with_defaults")
 load(":toolchain_tests.bzl", "fortran_metadata_tests")

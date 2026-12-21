@@ -2,8 +2,8 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core:owns_class_test.bzl", "owns_class_test")
-load("//core/private/testing:defs.bzl", "target_test")
 load("//core/quality:native_config.bzl", "DxNativeConfigInfo")
+load("//core/testing:defs.bzl", "target_test")
 
 owns_kubernetes_class_test = owns_class_test("kubernetes", ["app.yaml"])
 

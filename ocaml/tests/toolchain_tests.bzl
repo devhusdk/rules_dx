@@ -1,8 +1,8 @@
 """OCaml toolchain pin and acquisition tests."""
 
 load("//core:toolchain.bzl", "hub_checks")
-load("//core/private/testing:build_text.bzl", "build_targets")
-load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "starlark_test")
+load("//core/testing:build_text.bzl", "build_targets")
+load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "starlark_test")
 load("//ocaml/private/toolchain:archives.bzl", "conda_stem", "placeholder_files", "relative_prefix", "softlink_paths")
 load("//ocaml/private/toolchain:ocaml.bzl", "native_cc_env", "toolchain_fields")
 load("//ocaml/private/toolchain:opam.bzl", "pick_annotation")

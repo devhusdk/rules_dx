@@ -1,7 +1,7 @@
 """Analysis tests that Ruby targets report their sources and their deps' sources as instrumented files."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
-load("@rules_dx//core/private/testing:defs.bzl", "target_test")
+load("@rules_dx//core/testing:defs.bzl", "target_test")
 
 def _instrumented_impl(env, target):
     files = [f.short_path for f in target[InstrumentedFilesInfo].instrumented_files.to_list()]

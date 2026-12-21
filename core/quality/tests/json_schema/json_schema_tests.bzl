@@ -1,8 +1,8 @@
 """json_schema and json_schemas proofs."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
-load("//core/private/testing:defs.bzl", "target_test")
 load("//core/quality:native_config.bzl", "DxNativeConfigInfo")
+load("//core/testing:defs.bzl", "target_test")
 load("//tools/testing:analysis_actions.bzl", "sole_file_write")
 
 def _schemas_config_impl(env, target):

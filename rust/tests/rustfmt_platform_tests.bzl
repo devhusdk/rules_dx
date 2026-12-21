@@ -2,7 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:platform_analysistest.bzl", "platform_analysistest", "platform_target_test")
-load("//core/private/testing:source_free_subject.bzl", "source_free_subject")
+load("//core/testing:source_free_subject.bzl", "source_free_subject")
 load("//rust/private/quality:rust.bzl", "real_rust_format_aspect")
 load("//rust/private/toolchain:bindings.bzl", "rust_toolchain_toolchains", "rust_toolchain_tools")
 

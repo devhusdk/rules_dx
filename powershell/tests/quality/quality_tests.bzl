@@ -1,8 +1,8 @@
 """Tests that the PowerShell quality hook stages modules from depsets, data-only modules included."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
-load("//core/private/testing:defs.bzl", "target_test")
 load("//core/quality/testdata:request_args.bzl", "quality_requests")
+load("//core/testing:defs.bzl", "target_test")
 load("//powershell/private/quality:powershell.bzl", "real_powershell_lint_aspect")
 
 _PKG = "powershell/tests/quality"

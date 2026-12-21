@@ -1,7 +1,7 @@
 """Analysis test that go_tool_binary builds the rules_go builder with GOMAXPROCS=4."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
-load("//core/private/testing:defs.bzl", "actions_test")
+load("//core/testing:defs.bzl", "actions_test")
 
 def _gomaxprocs(actions):
     for action in actions:

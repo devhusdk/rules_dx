@@ -2,7 +2,6 @@
 
 load("//android/private/quality:android_sdk.bzl", "android_sdk_aspect")
 load("//core:canonical.bzl", "strip_canonical")
-load("//core/private/testing:providers.bzl", "DxSubjectInfo")
 load(
     "//core/quality/testdata:all_languages.bzl",
     "real_ansible_lint_aspect",
@@ -139,6 +138,7 @@ load(
     "real_zig_typecheck_aspect",
 )
 load("//core/quality/testdata:subject_rule.bzl", "real_subject_rule")
+load("//core/testing:providers.bzl", "DxSubjectInfo")
 
 visibility(["//core/..."])
 

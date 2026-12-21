@@ -1,8 +1,8 @@
 """Analysis test that a rule's platform transition changes the configuration of its dependency."""
 
 load("//core:platform_key.bzl", "target_has")
-load("//core/private/testing:defs.bzl", "starlark_test")
-load("//core/private/testing:providers.bzl", "DxSubjectInfo")
+load("//core/testing:defs.bzl", "starlark_test")
+load("//core/testing:providers.bzl", "DxSubjectInfo")
 
 _ConstraintsSeenInfo = provider(
     doc = "Constraint values the target platform of one configuration holds.",

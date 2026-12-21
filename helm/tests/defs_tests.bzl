@@ -2,7 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:owns_class_test.bzl", "owns_class_test")
-load("//core/private/testing:defs.bzl", "target_test")
+load("//core/testing:defs.bzl", "target_test")
 load("//helm/private:providers.bzl", "HelmChartInfo")
 
 owns_helm_class_test = owns_class_test(

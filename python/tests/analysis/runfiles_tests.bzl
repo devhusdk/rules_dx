@@ -1,7 +1,7 @@
 """Analysis tests for what a python target carries in its runfiles."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
-load("//core/private/testing:defs.bzl", "target_test")
+load("//core/testing:defs.bzl", "target_test")
 
 def _runfiles_names(env):
     target = analysistest.target_under_test(env)

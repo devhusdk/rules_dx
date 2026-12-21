@@ -1,6 +1,6 @@
 """Checks that attributes set on a fuzz or bench macro land on the target dx runs."""
 
-load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 
 visibility("public")
 

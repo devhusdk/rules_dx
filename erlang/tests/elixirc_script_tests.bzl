@@ -1,6 +1,6 @@
 """Unit tests of the elixirc replay command."""
 
-load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//erlang/private/quality:elixirc.bzl", "elixirc_command")
 
 visibility("private")

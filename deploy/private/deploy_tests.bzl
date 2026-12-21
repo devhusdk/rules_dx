@@ -2,7 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:platform_key.bzl", "strip_exe")
-load("//core/private/testing:defs.bzl", "starlark_test", "target_test")
+load("//core/testing:defs.bzl", "starlark_test", "target_test")
 
 def deploy_observations(label, app = "", artifacts = [], build_mode = "release", file = "deploy_tool"):
     """Renders the expected analysis observations for one deployment subject."""

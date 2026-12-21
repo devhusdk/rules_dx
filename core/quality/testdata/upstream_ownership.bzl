@@ -2,9 +2,9 @@
 
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
-load("//core/private/testing:defs.bzl", "starlark_test")
-load("//core/private/testing:providers.bzl", "DxSubjectInfo")
 load("//core/quality/testdata:all_languages.bzl", "upstream_direct_sources")
+load("//core/testing:defs.bzl", "starlark_test")
+load("//core/testing:providers.bzl", "DxSubjectInfo")
 
 visibility("private")
 

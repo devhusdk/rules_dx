@@ -1,7 +1,7 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_main_candidates")
-load("//core/private/testing:defs.bzl", "expect_equal")
+load("//core/testing:defs.bzl", "expect_equal")
 load("//dart/private:defs.bzl", "DART_COMPATIBLE_WITH", "DART_SOURCE_SPECS")
 load("//dart/private:platforms.bzl", "DART_PLATFORMS")
 load("//rust:defs.bzl", "rust_test")

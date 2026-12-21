@@ -6,7 +6,7 @@ load("//cc/private/toolchain:hub.bzl", "cc_hub_entries")
 load("//cc/private/toolchain:pins.bzl", "MSVC_TOOLSET_VERSION", "VC_REDIST_VERSION", "WINDOWS_SDK_INCLUDE_VERSION")
 load("//cc/private/toolchain/msvc:layout.bzl", "msvc_layout")
 load("//cc/private/toolchain/msvc:subject.bzl", "msvc_toolchain_subject")
-load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 
 _ROOT = "cc\\tests\\fixtures\\msvc_layout\\"
 _VC = "sysroot\\Contents\\VC\\Tools\\MSVC\\14.44.35207\\"

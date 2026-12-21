@@ -1,6 +1,6 @@
 """Load-time checks for php benchmark targets."""
 
-load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 
 def php_runner_attr_test(name, runner, expected):
     """Compares attributes of `runner`, declared earlier in this package, with `expected`."""

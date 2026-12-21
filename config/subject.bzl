@@ -1,7 +1,7 @@
 """Analysis subject exposing the canonical quality settings."""
 
 load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
-load("//core/private/testing:providers.bzl", "DxSubjectInfo")
+load("//core/testing:providers.bzl", "DxSubjectInfo")
 
 visibility("private")
 

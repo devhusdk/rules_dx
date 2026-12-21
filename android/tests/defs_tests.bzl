@@ -4,7 +4,7 @@ load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//android/private/library:kwargs.bzl", "android_split_native_kwargs")
 load("//android/private/toolchain:cc_toolchain_config.bzl", "NdkToolchainLevelInfo")
 load("//core:platform_key.bzl", "platform_constraints", "strip_exe")
-load("//core/private/testing:defs.bzl", "actions_test", "expect_equal", "starlark_test", "target_test")
+load("//core/testing:defs.bzl", "actions_test", "expect_equal", "starlark_test", "target_test")
 load("//tools/testing:analysis_actions.bzl", "single_action")
 
 def _split_checks():

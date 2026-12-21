@@ -66,6 +66,11 @@ exports_files(
 )
 
 exports_files(
+    ["extension.bzl"],
+    visibility = ["//core/quality/artifacts/acquire_test:__pkg__"],
+)
+
+exports_files(
     ["update.py"],
     visibility = [
         "//core/quality:__pkg__",

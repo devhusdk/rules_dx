@@ -1,4 +1,3 @@
-use quality_adapter::parsers::cmakelint::parse_cmakelint;
 use quality_finding::common::FileFinding;
 use std::path::{Path, PathBuf};
 
@@ -6,7 +5,7 @@ use quality_commands::commands;
 
 use super::check::ToolDef;
 use super::split::{CheckInput, SplitCheck};
-use super::{RealBackend, RealTool, RunnerError, StagedScratch, execution, parsed};
+use super::{RealBackend, RealTool, RunnerError, StagedScratch, execution, parse_child};
 
 const DEFAULT_CONFIG_REL: &str = "dx-cmakelint-default/.cmakelintrc";
 const DEFAULT_CONFIG_TEXT: &str = include_str!("../../../configs/cmakelint/config.cmakelintrc");
@@ -85,10 +84,7 @@ impl RealBackend {
             .map(|path| path.to_string_lossy().into_owned())
             .collect();
         let strs: Vec<&str> = names.iter().map(String::as_str).collect();
-        parsed(
-            tool_id,
-            parse_cmakelint(&out.stdout, &out.stderr, out.code, &strs),
-        )
+        parse_child(tool_id, "cmakelint", out, &strs, scratch.root())
     }
 }
 

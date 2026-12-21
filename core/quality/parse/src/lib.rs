@@ -13,6 +13,7 @@ use quality_adapter::parsers::ansible_lint::parse_ansible_lint;
 use quality_adapter::parsers::buildifier::parse_buildifier;
 use quality_adapter::parsers::checkmake::parse_checkmake;
 use quality_adapter::parsers::clang_format::parse_clang_format;
+use quality_adapter::parsers::cmakelint::parse_cmakelint;
 use quality_adapter::parsers::csharpier::parse_csharpier;
 use quality_adapter::parsers::cue::parse_cue;
 use quality_adapter::parsers::dart_analyze::{DartAnalyzeView, parse_dart_analyze};
@@ -29,14 +30,17 @@ use quality_adapter::parsers::hadolint::parse_hadolint;
 use quality_adapter::parsers::hlint::parse_hlint;
 use quality_adapter::parsers::jsonnet_lint::parse_jsonnet_lint;
 use quality_adapter::parsers::jsonnetfmt::parse_jsonnetfmt;
+use quality_adapter::parsers::keep_sorted::parse_keep_sorted_lint;
 use quality_adapter::parsers::ktfmt::parse_ktfmt;
 use quality_adapter::parsers::mbake::parse_mbake;
 use quality_adapter::parsers::mix_format::parse_mix_format;
 use quality_adapter::parsers::modfmt::parse_modfmt;
 use quality_adapter::parsers::nixfmt::parse_nixfmt;
+use quality_adapter::parsers::opa::parse_opa_fmt;
 use quality_adapter::parsers::ormolu::parse_ormolu;
 use quality_adapter::parsers::pkl::parse_pkl;
 use quality_adapter::parsers::qmlformat::parse_qmlformat;
+use quality_adapter::parsers::rustfmt::parse_rustfmt;
 use quality_adapter::parsers::scalafmt::parse_scalafmt;
 use quality_adapter::parsers::staticcheck::parse_staticcheck;
 use quality_adapter::parsers::swift_format::parse_swift_format;
@@ -60,6 +64,7 @@ use quality_parsers_markup::docstrfmt::parse_docstrfmt;
 use quality_parsers_markup::eslint::{parse_eslint, parse_graphql_eslint};
 use quality_parsers_markup::gplint::parse_gplint;
 use quality_parsers_markup::latexindent::parse_latexindent;
+use quality_parsers_markup::lychee::parse_lychee;
 use quality_parsers_markup::markdown::parse_markdown_findings;
 use quality_parsers_markup::notebook_outputs::parse_notebook_outputs;
 use quality_parsers_markup::prettier::parse_prettier_check_with_sources;
@@ -114,9 +119,11 @@ pub const TOMBI_REPORT_REL: &str = "dx-tombi/report.json";
 /// The files one tool run checked, as the parser needs them: absolute names in the scratch the
 /// tool ran in, their workspace rels, and the input text of each name in the same order when the
 /// parser reads it. `staged` names every file of the stage, for a tool whose report on one file
-/// can name another the stage staged beside it.
+/// can name another the stage staged beside it. `around` names each sibling and resolve the stage
+/// staged too, with its workspace rel.
 #[derive(Debug, Clone, Copy)]
 pub struct Batch<'a> {
+    pub around: &'a [(&'a str, &'a str)],
     pub config: Option<&'a str>,
     pub cwd: &'a Path,
     pub names: &'a [&'a str],
@@ -178,6 +185,7 @@ pub fn parse_output(
             });
         }
         "clang_format" => parse_clang_format(&out.stderr, out.code, names),
+        "cmakelint" => parse_cmakelint(&out.stdout, &out.stderr, out.code, names),
         "csharpier" => parse_csharpier(&out.stderr, out.code, names),
         "cue" => parse_cue(&out.stdout, &out.stderr, out.code, names, cwd),
         "dart_format" => parse_dart_format(&out.stdout, &out.stderr, out.code, names),
@@ -245,18 +253,24 @@ pub fn parse_output(
         "jsonnet_lint" => parse_jsonnet_lint(&out.stdout, &out.stderr, out.code, names),
         "jsonnetfmt" => parse_jsonnetfmt(&out.stdout, &out.stderr, out.code, names),
         "julia_format" => parse_julia_format(&out.stdout, &out.stderr, out.code, names),
+        "keep_sorted" => parse_keep_sorted_lint(&out.stdout, out.code, names),
         "ktfmt" => parse_ktfmt(&out.stdout, out.code, names),
         "latexindent" => {
             return each_file(tool_id, batch, |name| {
                 parse_latexindent(&out.stdout, &out.stderr, out.code, &[name])
             });
         }
+        "lychee" => return lychee(tool_id, out, batch),
         "markdown_check" => return markdown_check(tool_id, out, batch),
         "mbake" => parse_mbake(&out.stdout, &out.stderr, out.code, names),
         "mix_format" => parse_mix_format(&out.stdout, &out.stderr, out.code, names, cwd),
         "modfmt" => parse_modfmt(&out.stdout, out.code, names),
         "nixfmt" => parse_nixfmt(&out.stdout, &out.stderr, out.code, names),
         "notebook_outputs" => parse_notebook_outputs(&out.stdout, out.code, names),
+        "opa" => {
+            let (name, text) = sole_input(tool_id, batch)?;
+            parse_opa_fmt(&out.stdout, &out.stderr, out.code, text, name)
+        }
         "ormolu" => {
             return each_file(tool_id, batch, |name| {
                 parse_ormolu(&out.stdout, &out.stderr, out.code, &[name])
@@ -286,6 +300,7 @@ pub fn parse_output(
         "remark" => parse_remark(&out.stdout, &out.stderr, out.code, names),
         "rubocop" => parse_rubocop(&out.stdout, &out.stderr, out.code, names, cwd),
         "ruff" | "ruff_format" => return ruff(tool_id, parser, out, batch),
+        "rustfmt" => return rustfmt(tool_id, out, batch),
         "scalafmt" => parse_scalafmt(&out.stdout, &out.stderr, out.code, names, cwd),
         "selene" => parse_selene(&out.stdout, out.code, names),
         "shellcheck" => parse_shellcheck(&out.stdout, out.code, names),
@@ -520,6 +535,82 @@ fn ruff(
     found.map_err(|err| failure(tool_id, err))
 }
 
+// lychee names a broken local link by its file URL under the scratch it ran in.
+fn lychee(tool_id: &str, out: &Output, batch: &Batch<'_>) -> Result<Vec<FileFinding>, Failure> {
+    let mut found = parse_lychee(&out.stdout, &out.stderr, out.code, batch.names)
+        .map_err(|err| failure(tool_id, err))?;
+    let root = batch.cwd.to_string_lossy().replace('\\', "/");
+    let prefix = format!("file:///{}/", root.trim_start_matches('/'));
+    for each in &mut found {
+        each.finding.message = each.finding.message.replace(&prefix, "");
+    }
+    Ok(found)
+}
+
+// rustfmt follows out-of-line modules into the siblings and resolves staged beside the checked
+// files; it keeps findings on files of the stage and fails on a supporting file it cannot parse.
+fn rustfmt(tool_id: &str, out: &Output, batch: &Batch<'_>) -> Result<Vec<FileFinding>, Failure> {
+    let known: Vec<&str> = batch
+        .staged
+        .iter()
+        .copied()
+        .chain(batch.around.iter().map(|pair| pair.0))
+        .collect();
+    let reported = match parse_rustfmt(&out.stdout, &out.stderr, out.code, &known) {
+        Ok(found) => found,
+        Err(err) if out.code != Some(0i32) => {
+            let detail = (matches!(err, ParseError::UnknownFile { .. })
+                || !out.stdout.trim_ascii().is_empty())
+            .then(|| err.to_string());
+            return Err(rustfmt_failure(tool_id, batch.cwd, out, detail));
+        }
+        Err(err) => return Err(failure(tool_id, err)),
+    };
+    let mut kept = Vec::new();
+    for found in reported {
+        if batch.staged.contains(&found.file.as_str()) {
+            if !kept.contains(&found) {
+                kept.push(found);
+            }
+        } else if found.finding.severity == ToolSeverity::Error {
+            let rel = batch
+                .around
+                .iter()
+                .find(|pair| pair.0 == found.file)
+                .map_or(found.file.as_str(), |pair| pair.1);
+            return Err(Failure::Execution {
+                detail: format!(
+                    "rustfmt cannot parse supporting file {rel}: {}",
+                    found.finding.message
+                ),
+                tool_id: tool_id.to_owned(),
+            });
+        }
+    }
+    Ok(kept)
+}
+
+#[inline]
+#[must_use]
+pub fn rustfmt_failure(tool_id: &str, cwd: &Path, out: &Output, detail: Option<String>) -> Failure {
+    let root = cwd.to_string_lossy();
+    let stderr = String::from_utf8_lossy(&out.stderr).trim().to_owned();
+    let message = detail
+        .into_iter()
+        .chain(Some(stderr).filter(|text| !text.is_empty()))
+        .collect::<Vec<_>>()
+        .join("; ")
+        .replace(&format!("{root}/"), "")
+        .replace(&format!("{root}\\"), "");
+    let status = out
+        .code
+        .map_or_else(|| "a signal".to_owned(), |code| format!("exit {code}"));
+    Failure::Execution {
+        detail: format!("rustfmt failed with {status}: {message}"),
+        tool_id: tool_id.to_owned(),
+    }
+}
+
 // markdown_check names files by workspace rel.
 fn markdown_check(
     tool_id: &str,
@@ -748,6 +839,7 @@ pub fn diagnose(
     stage: &ParseStage,
     runs: &[Run],
     files: &BTreeMap<String, String>,
+    around: &[&String],
     scratch: &Scratch,
     execroot: &str,
 ) -> Result<Vec<Diagnostic>, Failed> {
@@ -793,6 +885,15 @@ pub fn diagnose(
         .map(|pair| pair.1.to_string_lossy().into_owned())
         .collect();
     let staged: Vec<&str> = staged_names.iter().map(String::as_str).collect();
+    let around_names = around
+        .iter()
+        .map(|rel| resolved(rel).map(|pair| pair.1.to_string_lossy().into_owned()))
+        .collect::<Result<Vec<_>, _>>()?;
+    let around: Vec<(&str, &str)> = around_names
+        .iter()
+        .zip(around)
+        .map(|(name, rel)| (name.as_str(), rel.as_str()))
+        .collect();
     let parse_run = |run: &Run| -> Result<Vec<FileFinding>, Failed> {
         let out = replayed(tool_id, run, root_text, execroot).map_err(quiet)?;
         let parser = usize::try_from(run.step)
@@ -829,6 +930,7 @@ pub fn diagnose(
         let rels: Vec<&str> = checked.iter().map(|file| file.1).collect();
         let texts: Vec<&[u8]> = checked.iter().map(|file| file.2).collect();
         let batch = Batch {
+            around: &around,
             config: config.as_deref(),
             cwd: root,
             names: &names,

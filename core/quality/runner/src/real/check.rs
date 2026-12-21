@@ -460,12 +460,6 @@ pub(super) fn all_tool_defs() -> impl Iterator<Item = &'static ToolDef> {
         .chain(super::web::TOOLS.iter())
 }
 
-pub(super) fn without_scratch_url(message: &str, root: &Path) -> String {
-    let normalized = root.to_string_lossy().replace('\\', "/");
-    let trimmed = normalized.trim_start_matches('/');
-    message.replace(&format!("file:///{trimmed}/"), "")
-}
-
 pub(super) fn without_scratch_root(message: &str, root: &Path) -> String {
     let native = format!("{}{}", root.display(), std::path::MAIN_SEPARATOR);
     let forward = native.replace('\\', "/");

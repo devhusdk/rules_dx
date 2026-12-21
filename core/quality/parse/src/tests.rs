@@ -67,7 +67,7 @@ impl Staged {
         runs: &[Run],
         files: &BTreeMap<String, String>,
     ) -> Result<Vec<(String, Option<u64>, String)>, Failed> {
-        let found = diagnose(stage, runs, files, &self.scratch, &self.execroot)?;
+        let found = diagnose(stage, runs, files, &[], &self.scratch, &self.execroot)?;
         Ok(found
             .into_iter()
             .map(|diagnostic| (diagnostic.path, diagnostic.start_byte, diagnostic.message))
@@ -88,6 +88,7 @@ fn texts(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
 
 fn unchecked() -> Batch<'static> {
     Batch {
+        around: &[],
         config: None,
         cwd: Path::new(""),
         names: &[],
@@ -867,4 +868,102 @@ fn php_reports_keep_the_findings_on_the_files_the_run_checked() {
             "{parser}"
         );
     }
+}
+
+#[test]
+fn rustfmt_keeps_stage_findings_once_and_fails_on_a_supporting_file_it_cannot_parse() {
+    let staged = staged();
+    let files = texts(&[("src/lib.rs", "mod m;\nfn  a(){}\n")]);
+    let sibling = "src/m.rs".to_owned();
+    let lib = staged.scratch.resolve(Path::new("src/lib.rs")).unwrap();
+    let m = staged.scratch.resolve(Path::new(&sibling)).unwrap();
+    let stage = ParseStage {
+        parsers: vec!["rustfmt".to_owned()],
+        tool: "rustfmt".to_owned(),
+        ..ParseStage::default()
+    };
+    let diagnosed = |stdout: String, stderr: String| {
+        let run = Run {
+            batch: batch(&["src/lib.rs"]),
+            code: Some(1),
+            stderr: staged.recorded(stderr.as_bytes()),
+            stdout: staged.recorded(stdout.as_bytes()),
+            ..Run::default()
+        };
+        diagnose(
+            &stage,
+            &[run],
+            &files,
+            &[&sibling],
+            &staged.scratch,
+            &staged.execroot,
+        )
+        .map(|found| found.into_iter().map(|each| each.path).collect::<Vec<_>>())
+        .map_err(|failed| failed.failure)
+    };
+    let diff = format!("Diff in {}:2:\n-fn  a(){{}}\n+fn a() {{}}\n", lib.display());
+    assert_eq!(
+        diagnosed(diff.repeat(2), String::new()),
+        Ok(vec!["src/lib.rs".to_owned()])
+    );
+    assert_eq!(
+        diagnosed(
+            String::new(),
+            format!("error: unclosed delimiter\n --> {}:1:3\n", m.display())
+        ),
+        Err(Failure::Execution {
+            detail: "rustfmt cannot parse supporting file src/m.rs: error: unclosed delimiter"
+                .to_owned(),
+            tool_id: "rustfmt".to_owned(),
+        })
+    );
+    let stray = staged.scratch.resolve(Path::new("src/other.rs")).unwrap();
+    assert_eq!(
+        diagnosed(
+            format!("Diff in {}:1:\n", stray.display()),
+            "warning: done\n".to_owned()
+        ),
+        Err(Failure::Execution {
+            detail: format!(
+                "rustfmt failed with exit 1: rustfmt reported an unchecked file: {}; warning: done",
+                Path::new("src").join("other.rs").display()
+            ),
+            tool_id: "rustfmt".to_owned(),
+        })
+    );
+}
+
+#[test]
+fn lychee_messages_drop_the_scratch_file_url() {
+    let staged = staged();
+    let files = texts(&[("docs/a.md", "[x](b.md)\n")]);
+    let checked = staged.scratch.resolve(Path::new("docs/a.md")).unwrap();
+    let root = staged.scratch.root().to_str().unwrap().replace('\\', "/");
+    let url = format!("file:///{}/docs/b.md", root.trim_start_matches('/'));
+    let report = serde_json::json!({
+        "error_map": {
+            checked.to_str().unwrap(): [{
+                "url": url,
+                "status": {"text": "Cannot find file"},
+                "span": {"line": 1, "column": 1},
+            }],
+        },
+    });
+    let run = Run {
+        batch: batch(&["docs/a.md"]),
+        code: Some(2),
+        stdout: report.to_string().into_bytes(),
+        ..Run::default()
+    };
+    let found = staged.diagnosed(&["lychee"], &[run], &files).unwrap();
+    assert_eq!(
+        found
+            .into_iter()
+            .map(|each| (each.0, each.2))
+            .collect::<Vec<_>>(),
+        [(
+            "docs/a.md".to_owned(),
+            "docs/b.md: Cannot find file".to_owned()
+        )]
+    );
 }

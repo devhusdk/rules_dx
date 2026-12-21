@@ -68,7 +68,7 @@ impl RealBackend {
         &self,
         stage: &ParseStage,
         runs: &[Run],
-        files: &BTreeMap<String, String>,
+        call: &StageCall<'_>,
     ) -> Result<Vec<Diagnostic>, RunnerError> {
         let tool_id = stage.tool.as_str();
         self.last_stderr.borrow_mut().clear();
@@ -82,11 +82,14 @@ impl RealBackend {
             )
         })?;
         let scratch = self.fresh_scratch(tool_id)?;
-        let mut diagnostics = quality_parse::diagnose(stage, runs, files, &scratch, execroot)
-            .map_err(|parse_failed| {
-                *self.last_stderr.borrow_mut() = parse_failed.stderr;
-                failed(parse_failed.failure)
-            })?;
+        let around: Vec<&String> = call.siblings.keys().chain(call.resolve.keys()).collect();
+        let mut diagnostics = quality_parse::diagnose(
+            stage, runs, call.files, &around, &scratch, execroot,
+        )
+        .map_err(|parse_failed| {
+            *self.last_stderr.borrow_mut() = parse_failed.stderr;
+            failed(parse_failed.failure)
+        })?;
         diagnostics.extend(delegated::build_dep_diagnostics(tool_id, tool)?);
         cleaned(tool_id, scratch, diagnostics)
     }
@@ -202,7 +205,7 @@ pub(crate) fn run_replayed_pipeline(
                         && usize::try_from(run.stage).is_ok_and(|stage| stage == call.index)
                 });
             *pending.borrow_mut() = rest;
-            backend.parse_runs(parse_stage, &runs, call.files)
+            backend.parse_runs(parse_stage, &runs, call)
         },
     )
     .and_then(|result| backend.finish_replay(producer).map(|()| result))

@@ -2,6 +2,7 @@ use super::fixtures::{
     Fixture, Tool, batch_args, batched_fixture, capture, edited, parse_plan_of, parsed, plan,
     planned_from, run, tool_fixture, tool_request, tool_staged_args,
 };
+use super::plan_parse::bind_config;
 use super::tools::{NOTEBOOK_OUTPUTS, RUFF, TAPLO};
 use quality_exec::schema::{Capture, Convergence, ParsePlan, Run, SCRATCH};
 use serde_json::json;
@@ -239,6 +240,22 @@ fn the_parse_plan_names_the_parser_each_capability_reads() {
             id,
         };
         assert_eq!(parsers(&php, "lint"), [id]);
+    }
+    for (class, file, id, capability) in [
+        ("cmake", "CMakeLists.txt", "cmakelint", "lint"),
+        ("text", "a.txt", "keep_sorted", "lint"),
+        ("markdown", "a.md", "lychee", "lint"),
+        ("rego", "a.rego", "opa", "format"),
+        ("rust", "a.rs", "rustfmt", "format"),
+    ] {
+        let (_dir, root, request) = tool_request(&Tool { class, file, id }, capability, "x\n");
+        bind_config(&root, &request, id);
+        edited(&request, |doc| doc["tools"][id]["edition"] = json!("2024"));
+        let (plan, _) = planned_from(&root, &request);
+        let parse_plan =
+            ParsePlan::from_json(&fs::read(parse_plan_of(plan.to_str().unwrap())).unwrap())
+                .unwrap();
+        assert_eq!(parse_plan.stages[0].parsers, [id], "{id}");
     }
     assert_eq!(parsers(&RUFF, "format"), ["ruff_format"]);
     assert_eq!(parsers(&RUFF, "lint"), ["ruff"]);

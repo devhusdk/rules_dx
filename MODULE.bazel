@@ -159,6 +159,8 @@ _LLVM_PATCHES = [
     "//patches/llvm:consumer_path_mapping.patch",
     "//patches/llvm:prebuilt_runtimes_index_root.patch",
     "//patches/llvm:runtime_platform.patch",
+    "//patches/llvm:prebuilt_runtimes_pins.patch",
+    "//patches/llvm:package_metadata.patch",
 ]
 
 # floor: equals tested
@@ -185,7 +187,7 @@ use_repo(llvm_project, "llvm-project")
 
 llvm_project_dev = use_extension("@llvm//extensions:llvm.bzl", "llvm", dev_dependency = True)
 llvm_project_dev.prebuilt_runtimes(
-    index = "//cc/llvm:runtimes_prebuilt.json",
+    index = "//cli/prebuilt:prebuilt.json",
     patches = _LLVM_PATCHES,
 )
 use_repo(llvm_project_dev, "llvm_prebuilt_runtimes")
@@ -2340,6 +2342,12 @@ use_repo(flutter_pub, "dx_flutter_app_deps", "dx_flutter_deps", "dx_flutter_padd
 
 # floor: equals tested
 bazel_dep(name = "tar.bzl", version = "0.10.9")
+single_version_override(
+    module_name = "tar.bzl",
+    patch_strip = 1,
+    patches = ["//patches/tar:package_metadata.patch"],
+    version = "0.10.9",
+)
 
 bsd_tar_toolchains = use_extension("@tar.bzl//tar:extensions.bzl", "toolchains")
 use_repo(

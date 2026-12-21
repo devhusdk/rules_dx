@@ -40,6 +40,7 @@ struct Asset {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Pin {
+    key: Option<String>,
     release: String,
     sha256: BTreeMap<String, String>,
 }
@@ -58,6 +59,7 @@ type Releases = BTreeMap<String, Release>;
 #[derive(Debug, Default)]
 struct ToolBuilds {
     binaries: Vec<(String, String)>,
+    keys: BTreeSet<Option<String>>,
     sha256: BTreeMap<String, String>,
 }
 
@@ -101,8 +103,11 @@ fn parse_pins(text: &str) -> Result<Pins, String> {
         .map(|(tool, entry)| {
             let release = entry.get("release").and_then(Value::as_str);
             let sha256 = entry.get("sha256").and_then(Value::as_object);
-            let (Some(release), Some(sha256)) = (release, sha256) else {
-                return Err(bad(&format!("{tool} takes a release and a sha256 object")));
+            let key = entry.get("key").map(Value::as_str);
+            let (Some(release), Some(sha256), None | Some(Some(_))) = (release, sha256, key) else {
+                return Err(bad(&format!(
+                    "{tool} takes a release, a sha256 object and an optional key string"
+                )));
             };
             let sha256 = sha256
                 .iter()
@@ -115,6 +120,7 @@ fn parse_pins(text: &str) -> Result<Pins, String> {
             Ok((
                 tool.clone(),
                 Pin {
+                    key: key.flatten().map(str::to_owned),
                     release: release.to_owned(),
                     sha256,
                 },
@@ -133,6 +139,9 @@ fn render_pins(pins: &Pins) -> String {
                 .map(|(key, sha)| (key.clone(), Value::from(sha.as_str())))
                 .collect();
             let mut entry = Map::new();
+            if let Some(key) = &pin.key {
+                drop(entry.insert("key".to_owned(), Value::from(key.as_str())));
+            }
             drop(entry.insert("release".to_owned(), Value::from(pin.release.as_str())));
             drop(entry.insert("sha256".to_owned(), Value::Object(sha256)));
             (tool.clone(), Value::Object(entry))
@@ -157,6 +166,13 @@ fn unlicensed(manifest: &str) -> Vec<&str> {
         .lines()
         .filter_map(|line| line.strip_prefix("unlicensed "))
         .collect()
+}
+
+fn manifest_key(manifest: &str) -> Option<String> {
+    manifest
+        .lines()
+        .find_map(|line| line.strip_prefix("key "))
+        .map(str::to_owned)
 }
 
 fn built(registry: &[Asset], dir: &Path) -> Result<Built, String> {
@@ -191,6 +207,7 @@ fn built(registry: &[Asset], dir: &Path) -> Result<Built, String> {
         let sha = sha256_file_hex(&binary).map_err(|err| format!("{}: {err}", binary.display()))?;
         let builds = found.entry(&asset.tool).or_default();
         builds.binaries.push((sha.clone(), asset.name.clone()));
+        let _new = builds.keys.insert(manifest_key(&text));
         drop(builds.sha256.insert(asset.key.clone(), sha));
         result
             .files
@@ -198,12 +215,35 @@ fn built(registry: &[Asset], dir: &Path) -> Result<Built, String> {
             .or_default()
             .extend(files);
     }
+    for (tool, builds) in &found {
+        if builds.keys.len() > 1 {
+            errors.push(format!(
+                "{tool}: the SOURCE manifests of its binaries name different keys"
+            ));
+        }
+    }
     if !errors.is_empty() {
         return Err(errors.join("\n"));
     }
-    for (tool, ToolBuilds { binaries, sha256 }) in found {
+    for (
+        tool,
+        ToolBuilds {
+            binaries,
+            keys,
+            sha256,
+        },
+    ) in found
+    {
         let release = release_name(tool, &binaries);
-        drop(result.pins.insert(tool.to_owned(), Pin { release, sha256 }));
+        let key = keys.into_iter().next().flatten();
+        drop(result.pins.insert(
+            tool.to_owned(),
+            Pin {
+                key,
+                release,
+                sha256,
+            },
+        ));
     }
     Ok(result)
 }
@@ -227,6 +267,15 @@ fn verify(registry: &[Asset], built: &Built, pins: &Pins) -> Result<String, Stri
                     "{tool} {key}: {PINS} pins sha256 {want}, the rebuild built sha256 {got}"
                 ));
             }
+        }
+        if let Some(rebuilt) = rebuilt
+            && pinned.key != rebuilt.key
+        {
+            errors.push(format!(
+                "{tool}: {PINS} pins key {}, the rebuild built key {}",
+                pinned.key.as_deref().unwrap_or("none"),
+                rebuilt.key.as_deref().unwrap_or("none")
+            ));
         }
         if let Some(rebuilt) = rebuilt
             && pinned.sha256 == rebuilt.sha256

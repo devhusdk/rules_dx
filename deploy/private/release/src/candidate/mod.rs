@@ -21,8 +21,6 @@ use crate::{
 
 pub const PINS_PATH: &str = "cli/prebuilt/pins.bzl";
 
-pub const RUNTIMES_PATH: &str = "cc/llvm/runtimes_prebuilt.json";
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Candidate {
     commit: String,

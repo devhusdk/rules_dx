@@ -73,14 +73,12 @@ Each tool and host takes the first rule that applies.
 - The `prebuilt-verify` job gathers every host's assets and runs `release verify`. It fails when an asset is not built, or when a tool's rebuilt sha256 differs from its pin in `cli/prebuilt/prebuilt.json`, naming the tool and both sha256s. Otherwise it writes `dx-prebuilt-sha256sums.txt`, the sha256 of each pinned binary.
 - The `attest` job signs `dx-prebuilt-sha256sums.txt` with the release's other manifests, so `gh attestation verify` accepts each prebuilt binary the release pins, though the release does not ship it. `fill_pins` verifies only the version release's own assets.
 
-## Release-built archives
+## Prebuilt archives
 
-- `ARCHIVES` in `cli/prebuilt/tools.bzl` names each release archive built from the patched tree, such as `dx-llvm-runtimes-<platform>.tar.zst`, and its platforms.
-- `fill_pins` reads the archive's manifest from the release and writes the url, sha256 and key of each platform to the archive's index, `cc/llvm/runtimes_prebuilt.json`.
-- The key is the SHA-256 of the llvm module version, the LLVM version and the applied llvm patches, which the llvm extension computes from the root module's `llvm.prebuilt_runtimes` tag. The extension uses only the entries of its own key, so a commit that changes an llvm patch builds the runtimes from source until a release pins archives for its key.
-- The release check of the tagged index fails when the default branch applies other llvm patches than the tag, so the pin pull request never gives the branch archives of another key.
-- `//tools/ci/fill_pins:runtimes_index_test` builds each archive on the CI host that builds it in `release-tools.yml`, `linux_x86_64` for the Linux and Windows archives and `macos_arm64` for the macOS ones, and fails on an entry of the commit's key with another sha256. Delete that entry, so the platform builds from source until a release publishes a new archive.
-- A published release that an index entry names is never deleted.
+- `ARCHIVES` in `cli/prebuilt/tools.bzl` names each archive built from the patched tree, such as `dx-llvm-runtimes-<platform>.tar.zst`, and its platforms.
+- `//tools/prebuilt:recipes` holds a recipe per archive platform, `llvm_runtimes_<platform>`, which builds `@llvm//prebuilt/runtimes:<platform>`. The Linux and Windows archives build on `linux_x86_64` and the macOS ones on `macos_arm64`. Each ships with its source bundle and licence texts and passes its `rebuilt_identical_test` like a tool.
+- `prebuilt.yml` uploads and pins an archive like a tool. Its entry in `cli/prebuilt/prebuilt.json` also names the key that the recipe's `.SOURCE` records.
+- The key is the SHA-256 of the llvm module version, the LLVM version and the applied llvm patches, which the llvm extension computes from the root module's `llvm.prebuilt_runtimes` tag. The extension takes the archives only when the pinned key is its own, so a commit that changes an llvm patch builds the runtimes from source, and its `prebuilt.yml` run pins archives of the new key.
 
 ## Rule-set tools
 

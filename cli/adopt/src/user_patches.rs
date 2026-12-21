@@ -66,7 +66,7 @@ const LLVM_BINDING: &str = "dx_llvm";
 
 const LLVM_RUNTIMES_TAG: &str = "prebuilt_runtimes";
 
-const LLVM_RUNTIMES_INDEX: &str = "//cc/llvm:runtimes_prebuilt.json";
+const LLVM_RUNTIMES_INDEX: &str = "//cli/prebuilt:prebuilt.json";
 
 #[derive(Debug, Default, Eq, PartialEq)]
 pub struct UserPatches {

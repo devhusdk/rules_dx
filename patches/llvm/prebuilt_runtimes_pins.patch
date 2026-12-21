@@ -1,0 +1,57 @@
+Upstream: none (rules_dx only: the runtimes pins live in rules_dx's cli/prebuilt/prebuilt.json with the prebuilt tools, and --@rules_dx//config:prebuilt=false builds the runtimes from source too)
+
+diff --git a/extensions/llvm.bzl b/extensions/llvm.bzl
+--- a/extensions/llvm.bzl
++++ b/extensions/llvm.bzl
+@@ -266,16 +266,28 @@ def _get_prebuilt_runtimes_key(mctx, tag, llvm_version):
+     module_version = [module.version for module in mctx.modules if module.name == "llvm"][0]
+     return prebuilt_runtimes_key(module_version, llvm_version, [mctx.read(mctx.path(patch)) for patch in tag.patches])
+ 
++_PINNED_RUNTIMES = "llvm_runtimes"
++
++_PINNED_RUNTIMES_URL = "https://github.com/devhusdk/rules_dx/releases/download/{release}/dx-llvm-runtimes-{platform}.tar.zst"
++
+ def _get_prebuilt_runtimes_index(mctx, tag, key):
+-    index = json.decode(mctx.read(mctx.path(tag.index)))
+-    if type(index) != "dict":
+-        fail("Invalid prebuilt runtimes index '{}': expected top-level dict".format(tag.index))
+-    for platform, archive in index.items():
++    pins = json.decode(mctx.read(mctx.path(tag.index)))
++    if type(pins) != "dict":
++        fail("Invalid prebuilt pins '{}': expected top-level dict".format(tag.index))
++    entry = pins.get(_PINNED_RUNTIMES)
++    if entry == None:
++        return {}
++    if type(entry) != "dict" or sorted(entry.keys()) != ["key", "release", "sha256"] or type(entry["sha256"]) != "dict":
++        fail("Invalid '{}' entry of '{}': expected keys 'key', 'release' and 'sha256', a sha256 by platform".format(_PINNED_RUNTIMES, tag.index))
++    for platform in entry["sha256"]:
+         if platform not in PREBUILT_RUNTIMES_PLATFORMS:
+-            fail("Prebuilt runtimes index '{}' has unknown platform '{}', expected one of {}".format(tag.index, platform, PREBUILT_RUNTIMES_PLATFORMS))
+-        if type(archive) != "dict" or sorted(archive.keys()) != ["key", "sha256", "url"]:
+-            fail("Invalid prebuilt runtimes index entry for '{}': expected keys 'key', 'sha256' and 'url'".format(platform))
+-    return {platform: archive for platform, archive in index.items() if archive["key"] == key}
++            fail("Prebuilt pins '{}' have unknown runtimes platform '{}', expected one of {}".format(tag.index, platform, PREBUILT_RUNTIMES_PLATFORMS))
++    if entry["key"] != key:
++        return {}
++    return {
++        platform: {"sha256": sha256, "url": _PINNED_RUNTIMES_URL.format(release = entry["release"], platform = platform)}
++        for platform, sha256 in entry["sha256"].items()
++    }
+ 
+ def _create_prebuilt_runtimes_repositories(mctx, llvm_version):
+     tag = _get_prebuilt_runtimes_tag(mctx)
+diff --git a/runtimes/BUILD.bazel b/runtimes/BUILD.bazel
+--- a/runtimes/BUILD.bazel
++++ b/runtimes/BUILD.bazel
+@@ -66,7 +66,10 @@ bool_flag(
+ 
+ config_setting(
+     name = "_prefer_prebuilt_enabled",
+-    flag_values = {":prefer_prebuilt": "true"},
++    flag_values = {
++        ":prefer_prebuilt": "true",
++        "@@//config:prebuilt": "true",
++    },
+ )
+ 
+ [

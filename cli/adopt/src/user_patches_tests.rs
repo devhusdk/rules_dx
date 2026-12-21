@@ -412,7 +412,7 @@ fn keys_the_llvm_runtimes_on_the_patches_the_override_applies() {
     assert_eq!(tag.str_list("patches"), applied);
     assert_eq!(
         tag.str("index"),
-        Some("@rules_dx//cc/llvm:runtimes_prebuilt.json")
+        Some("@rules_dx//cli/prebuilt:prebuilt.json")
     );
     let extension = include
         .calls_named("use_extension")
@@ -440,7 +440,7 @@ fn names_the_llvm_and_rules_dx_repositories_the_consumer_chose() {
         runtimes_tags(&include)
             .first()
             .and_then(|tag| tag.str("index")),
-        Some("@dx//cc/llvm:runtimes_prebuilt.json")
+        Some("@dx//cli/prebuilt:prebuilt.json")
     );
     assert!(include.calls_named("use_extension").any(|call| first_str(
         call,

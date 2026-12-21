@@ -33,21 +33,8 @@ mod tests {
         format!("{hash}  {asset}\n")
     }
 
-    fn without_first_line(text: &str) -> String {
-        let mut out = String::new();
-        for kept in text.lines().skip(1) {
-            out.push_str(kept);
-            out.push('\n');
-        }
-        out
-    }
-
     fn registry() -> Vec<fill_pins::Entry> {
         fill_pins::parse_registry(fill_pins::REGISTRY).unwrap()
-    }
-
-    fn archives() -> Vec<fill_pins::Entry> {
-        fill_pins::parse_registry(fill_pins::ARCHIVES).unwrap()
     }
 
     fn of_tool<T>(tool: &str, field: fn(fill_pins::Entry) -> T) -> Vec<T> {
@@ -132,26 +119,13 @@ mod tests {
             .collect()
     }
 
-    fn runtimes_manifest() -> String {
-        archives()
-            .iter()
-            .enumerate()
-            .map(|(n, entry)| line(&pin(n), &entry.asset))
-            .collect()
-    }
-
     fn manifests(dx: &str, gazelle: &str) -> Vec<(String, String)> {
-        manifests_with(dx, gazelle, &runtimes_manifest())
-    }
-
-    fn manifests_with(dx: &str, gazelle: &str, runtimes: &str) -> Vec<(String, String)> {
         vec![
             (fill_pins::MANIFEST.to_owned(), dx.to_owned()),
             (fill_pins::GAZELLE_MANIFEST.to_owned(), gazelle.to_owned()),
             (fill_pins::JAR_MANIFEST.to_owned(), jar_manifest()),
             (fill_pins::HASKELL_MANIFEST.to_owned(), haskell_manifest()),
             (fill_pins::TOOL_MANIFEST.to_owned(), tool_manifest()),
-            (fill_pins::RUNTIMES_MANIFEST.to_owned(), runtimes.to_owned()),
         ]
     }
 
@@ -174,41 +148,29 @@ mod tests {
         Ok(())
     }
 
-    fn pinned() -> fill_pins::Pinned {
+    fn filled() -> String {
         let dir = release_dir(&manifest(), true);
         fill_pins::fill("v1.2.3", dir.path(), PINS, REPO, ok).unwrap()
     }
 
-    fn filled() -> String {
-        pinned().pins_bzl
-    }
-
     #[test]
-    fn the_registries_name_each_tool_platform_and_asset_once() {
-        for (name, entries) in [("registry", registry()), ("archives", archives())] {
-            assert_ne!(entries.len(), 0usize, "the {name} is empty");
-            let pairs: BTreeSet<(&str, &str)> = entries
-                .iter()
-                .map(|entry| (entry.tool.as_str(), entry.key.as_str()))
-                .collect();
-            assert_eq!(
-                pairs.len(),
-                entries.len(),
-                "a {name} tool claims a platform twice"
-            );
-            let assets: BTreeSet<&str> = entries.iter().map(|entry| entry.asset.as_str()).collect();
-            assert_eq!(
-                assets.len(),
-                entries.len(),
-                "two {name} entries share an asset"
-            );
-        }
-        let indexed = archives();
-        let platforms: BTreeSet<&str> = indexed.iter().map(|entry| entry.key.as_str()).collect();
+    fn the_registry_names_each_tool_platform_and_asset_once() {
+        let entries = registry();
+        assert_ne!(entries.len(), 0usize, "the registry is empty");
+        let pairs: BTreeSet<(&str, &str)> = entries
+            .iter()
+            .map(|entry| (entry.tool.as_str(), entry.key.as_str()))
+            .collect();
         assert_eq!(
-            platforms.len(),
-            indexed.len(),
-            "two archives name one platform of the index"
+            pairs.len(),
+            entries.len(),
+            "a registry tool claims a platform twice"
+        );
+        let assets: BTreeSet<&str> = entries.iter().map(|entry| entry.asset.as_str()).collect();
+        assert_eq!(
+            assets.len(),
+            entries.len(),
+            "two registry entries share an asset"
         );
     }
 
@@ -272,7 +234,7 @@ mod tests {
             REPO,
         )
         .unwrap();
-        assert_eq!(once, twice.pins_bzl);
+        assert_eq!(once, twice);
     }
 
     #[test]
@@ -338,7 +300,7 @@ mod tests {
             REPO,
         )
         .unwrap();
-        assert_eq!(out.pins_bzl, filled());
+        assert_eq!(out, filled());
     }
 
     #[test]
@@ -432,14 +394,6 @@ mod tests {
         let old = PINS.replace("SCHEMA = 1\n", "");
         let schema_error = fill_pins::fill_from_manifests("v1.2.3", &all, &old, REPO).unwrap_err();
         assert_eq!(schema_error, "pins.bzl is not SCHEMA = 1");
-        for broken in [
-            PINS.replace("URL_TEMPLATE = \"", "URL_TEMPLATE = "),
-            PINS.replace("URL_TEMPLATE", "TEMPLATE"),
-        ] {
-            let url_error =
-                fill_pins::fill_from_manifests("v1.2.3", &all, &broken, REPO).unwrap_err();
-            assert_eq!(url_error, "pins.bzl has no URL_TEMPLATE");
-        }
     }
 
     #[test]
@@ -461,25 +415,15 @@ mod tests {
         (output, asked)
     }
 
-    fn write_pins(dir: &Path, pins: &fill_pins::Pinned) {
-        fs::write(dir.join("pins.bzl"), &pins.pins_bzl).unwrap();
-        fs::write(dir.join("runtimes.json"), &pins.runtimes).unwrap();
+    fn write_pins(dir: &Path, pins: &str) {
+        fs::write(dir.join("pins.bzl"), pins).unwrap();
     }
 
-    fn read_pins(dir: &Path) -> fill_pins::Pinned {
-        fill_pins::Pinned {
-            pins_bzl: dx_testing::read(&dir.join("pins.bzl")),
-            runtimes: dx_testing::read(&dir.join("runtimes.json")),
-        }
+    fn read_pins(dir: &Path) -> String {
+        dx_testing::read(&dir.join("pins.bzl"))
     }
 
-    const PIN_FILES: [&str; 5] = [
-        "v1.2.3",
-        "--pins",
-        "pins.bzl",
-        "--runtimes",
-        "runtimes.json",
-    ];
+    const PIN_FILES: [&str; 3] = ["v1.2.3", "--pins", "pins.bzl"];
 
     #[test]
     fn the_binary_refuses_a_bad_command_line() {
@@ -487,7 +431,7 @@ mod tests {
         for (args, says) in [
             (
                 &[][..],
-                "usage: fill_pins_bin <tag> [--check [--filled]] [--dir DIR] [--pins PATH] [--runtimes PATH] [--repo OWNER/NAME] [--manifest FILE]...",
+                "usage: fill_pins_bin <tag> [--check [--filled]] [--dir DIR] [--pins PATH] [--repo OWNER/NAME] [--manifest FILE]...",
             ),
             (&["v1.2.3", "--repo"], "--repo needs a value"),
             (&["v1.2.3", "--bogus", "x"], "unknown flag --bogus"),
@@ -515,7 +459,7 @@ mod tests {
             (
                 dir.path().to_path_buf(),
                 0,
-                "dx-ci: pins.bzl and runtimes.json match v1.2.3\n".to_owned(),
+                "dx-ci: pins.bzl matches v1.2.3\n".to_owned(),
             ),
             (
                 absent.clone(),
@@ -549,7 +493,7 @@ mod tests {
         }
         let (output, asked) = run_bin(dir.path(), 1, &args);
         dx_testing::assert_success(&output);
-        assert_eq!(read_pins(dir.path()), pinned());
+        assert_eq!(read_pins(dir.path()), filled());
         assert_eq!(asked, "");
     }
 
@@ -568,9 +512,9 @@ mod tests {
             )
         );
         assert_eq!(read_pins(dir.path()), empty());
-        let (filled, asked) = run_bin(dir.path(), 0, &fill);
-        dx_testing::assert_success(&filled);
-        assert_eq!(read_pins(dir.path()), pinned());
+        let (wrote, asked) = run_bin(dir.path(), 0, &fill);
+        dx_testing::assert_success(&wrote);
+        assert_eq!(read_pins(dir.path()), filled());
         assert!(asked.starts_with("attestation\nverify\n"), "{asked}");
         assert!(
             asked.contains("--cert-identity\nhttps://github.com/devhusdk/rules_dx/.github/workflows/release.yml@refs/tags/v1.2.3\n"),
@@ -581,14 +525,14 @@ mod tests {
         dx_testing::assert_success(&checked);
         assert_eq!(
             String::from_utf8_lossy(&checked.stdout),
-            "dx-ci: pins.bzl and runtimes.json match v1.2.3\n"
+            "dx-ci: pins.bzl matches v1.2.3\n"
         );
     }
 
     #[test]
     fn the_binary_downloads_the_release_and_refuses_an_incomplete_one() {
         let dir = tempdir("fill_pins_download");
-        write_pins(dir.path(), &pinned());
+        write_pins(dir.path(), &filled());
         let mut args = PIN_FILES.to_vec();
         args.push("--check");
         let (output, asked) = run_bin(dir.path(), 0, &args);
@@ -622,7 +566,7 @@ mod tests {
     fn manifest_mode_points_the_url_at_the_repo() {
         let all = manifests(&manifest(), &gazelle_manifest());
         let out = fill_pins::fill_from_manifests("v1.2.3", &all, PINS, "someone/fork").unwrap();
-        assert!(out.pins_bzl.contains(
+        assert!(out.contains(
         "URL_TEMPLATE = \"https://github.com/someone/fork/releases/download/v{version}/{asset}\""
     ));
         let slash_error =
@@ -630,11 +574,8 @@ mod tests {
         assert_eq!(slash_error, "repo \"no-slash\" must be OWNER/NAME");
     }
 
-    fn empty() -> fill_pins::Pinned {
-        fill_pins::Pinned {
-            pins_bzl: PINS.to_owned(),
-            runtimes: "{}\n".to_owned(),
-        }
+    fn empty() -> String {
+        PINS.to_owned()
     }
 
     #[test]
@@ -681,7 +622,7 @@ mod tests {
             fill_pins::Check {
                 tag: "v1.2.3",
                 dir: dir.path(),
-                current: &pinned(),
+                current: &filled(),
                 repo: REPO,
                 filled: true,
             },
@@ -692,10 +633,9 @@ mod tests {
     }
 
     #[test]
-    fn check_fails_on_a_differing_pin_or_runtimes_index() {
+    fn check_fails_on_a_differing_pin() {
         let dir = release_dir(&manifest(), true);
-        let mut pins = pinned();
-        pins.pins_bzl = pins.pins_bzl.replace(&pin(0), &hash(0));
+        let pins = filled().replace(&pin(0), &hash(0));
         let error = fill_pins::check(
             fill_pins::Check {
                 tag: "v1.2.3",
@@ -703,54 +643,6 @@ mod tests {
                 current: &pins,
                 repo: REPO,
                 filled: false,
-            },
-            nothing,
-            ok,
-        )
-        .unwrap_err();
-        let mut runtime_pins = pinned();
-        runtime_pins.runtimes = "{}\n".to_owned();
-        let runtimes_error = fill_pins::check(
-            fill_pins::Check {
-                tag: "v1.2.3",
-                dir: dir.path(),
-                current: &runtime_pins,
-                repo: REPO,
-                filled: false,
-            },
-            nothing,
-            ok,
-        )
-        .unwrap_err();
-        assert_eq!(
-            [error, runtimes_error],
-            [
-                format!(
-                    "pins.bzl differs from the attested {} of v1.2.3",
-                    fill_pins::MANIFESTS.join(" and ")
-                ),
-                format!(
-                    "runtimes_prebuilt.json differs from the attested {} of v1.2.3",
-                    fill_pins::RUNTIMES_MANIFEST
-                ),
-            ],
-        );
-    }
-
-    #[test]
-    fn check_names_runtimes_pinned_for_other_llvm_patches() {
-        let dir = release_dir(&manifest(), true);
-        let mut pins = pinned();
-        let key = format!("\"{}\"", fill_pins::RUNTIMES_KEY);
-        pins.runtimes = pins.runtimes.replace(&key, "\"other\"");
-        assert_ne!(pins.runtimes, pinned().runtimes);
-        let error = fill_pins::check(
-            fill_pins::Check {
-                tag: "v1.2.3",
-                dir: dir.path(),
-                current: &pins,
-                repo: REPO,
-                filled: true,
             },
             nothing,
             ok,
@@ -758,7 +650,10 @@ mod tests {
         .unwrap_err();
         assert_eq!(
             error,
-            "runtimes_prebuilt.json of v1.2.3 pins runtimes built with other llvm patches than this commit applies; release again to pin runtimes for them"
+            format!(
+                "pins.bzl differs from the attested {} of v1.2.3",
+                fill_pins::MANIFESTS.join(" and ")
+            )
         );
     }
 
@@ -769,7 +664,7 @@ mod tests {
             fill_pins::Check {
                 tag: "v1.2.3",
                 dir: dir.path(),
-                current: &pinned(),
+                current: &filled(),
                 repo: REPO,
                 filled: false,
             },
@@ -787,7 +682,7 @@ mod tests {
             fill_pins::Check {
                 tag: "v1.2.3",
                 dir: dir.path(),
-                current: &pinned(),
+                current: &filled(),
                 repo: "someone/fork",
                 filled: false,
             },
@@ -802,163 +697,5 @@ mod tests {
                 fill_pins::MANIFESTS.join(" and ")
             )
         );
-    }
-
-    #[test]
-    fn the_runtimes_manifest_fills_the_runtimes_index_with_release_urls() {
-        let document: serde_json::Value = serde_json::from_str(&pinned().runtimes).unwrap();
-        let index = document.as_object().unwrap();
-        let entries = archives();
-        assert_ne!(entries.len(), 0usize, "the archive registry is empty");
-        assert_eq!(index.len(), entries.len());
-        for (n, entry) in entries.iter().enumerate() {
-            let archive = &index[&entry.key];
-            assert_eq!(archive["key"], fill_pins::RUNTIMES_KEY);
-            assert_eq!(archive["sha256"], pin(n));
-            assert_eq!(
-                archive["url"],
-                format!(
-                    "https://github.com/devhusdk/rules_dx/releases/download/v1.2.3/{}",
-                    entry.asset
-                )
-            );
-        }
-    }
-
-    #[test]
-    fn refuses_a_runtimes_manifest_with_an_unknown_or_missing_platform() {
-        let unknown = format!(
-            "{}{}  dx-llvm-runtimes-linux_riscv64_musl.tar.zst\n",
-            runtimes_manifest(),
-            hash(3)
-        );
-        let missing = without_first_line(&runtimes_manifest());
-        let errors: Vec<String> = [unknown, missing]
-            .iter()
-            .map(|runtimes| {
-                let all = manifests_with(&manifest(), &gazelle_manifest(), runtimes);
-                fill_pins::fill_from_manifests("v1.2.3", &all, PINS, REPO).unwrap_err()
-            })
-            .collect();
-        assert_eq!(
-            errors,
-            [
-                "dx-runtimes-sha256sums.txt: \"dx-llvm-runtimes-linux_riscv64_musl.tar.zst\" is not in cli/prebuilt/tools.bzl",
-                "dx-llvm-runtimes-linux_aarch64_gnu.2.28.tar.zst has no line in the manifests",
-            ]
-        );
-    }
-
-    #[test]
-    fn the_release_builds_every_runtimes_platform_of_the_registry() {
-        let workflow: yaml_serde::Value = yaml_serde::from_str(&dx_testing::read_runfiles(
-            ".github/workflows/release-tools.yml",
-        ))
-        .unwrap();
-        let rows = workflow["jobs"]["llvm-runtimes"]["strategy"]["matrix"]["include"]
-            .as_sequence()
-            .unwrap();
-        let mut built: Vec<&str> = rows
-            .iter()
-            .flat_map(|row| row["platforms"].as_str().unwrap().split_whitespace())
-            .collect();
-        built.sort_unstable();
-        let entries = archives();
-        let registered: Vec<&str> = entries
-            .iter()
-            .filter(|entry| entry.tool == "llvm_runtimes")
-            .map(|entry| entry.key.as_str())
-            .collect();
-        assert_ne!(
-            registered.len(),
-            0usize,
-            "no runtimes platform is registered"
-        );
-        assert_eq!(built, registered);
-        let mut layout: Vec<String> = dx_testing::env_text("DX_RUNTIMES_LAYOUT")
-            .split_whitespace()
-            .map(str::to_owned)
-            .collect();
-        layout.sort_unstable();
-        assert_eq!(layout, registered);
-    }
-
-    #[test]
-    fn the_index_test_checks_each_archive_on_the_ci_host_that_builds_it_in_the_release() {
-        let release: yaml_serde::Value = yaml_serde::from_str(&dx_testing::read_runfiles(
-            ".github/workflows/release-tools.yml",
-        ))
-        .unwrap();
-        let ci: yaml_serde::Value =
-            yaml_serde::from_str(&dx_testing::read_runfiles(".github/workflows/ci.yml")).unwrap();
-        let runs_on = ci["jobs"]["check"]["runs-on"].as_str().unwrap();
-        let (_, runners) = runs_on.split_once("fromJSON('").unwrap();
-        let (runners, _) = runners.split_once("')").unwrap();
-        let ci_runners: BTreeMap<String, String> = serde_json::from_str(runners).unwrap();
-        let checked_on: BTreeMap<String, String> = dx_testing::env_text("DX_RUNTIMES_BUILT_ON")
-            .split_whitespace()
-            .flat_map(|group| {
-                let (host, platforms) = group.split_once('=').unwrap();
-                platforms
-                    .split(',')
-                    .map(move |platform| (platform.to_owned(), host.to_owned()))
-            })
-            .collect();
-        let built_on: BTreeMap<String, String> =
-            release["jobs"]["llvm-runtimes"]["strategy"]["matrix"]["include"]
-                .as_sequence()
-                .unwrap()
-                .iter()
-                .flat_map(|row| {
-                    let runner = row["runner"].as_str().unwrap();
-                    let hosts: Vec<&String> = ci_runners
-                        .iter()
-                        .filter(|(_, ci_runner)| ci_runner.as_str() == runner)
-                        .map(|(host, _)| host)
-                        .collect();
-                    let [host] = hosts.as_slice() else {
-                        panic!(
-                            "the release builds runtimes on {runner}, which CI runs as {hosts:?}"
-                        );
-                    };
-                    let host = (*host).clone();
-                    row["platforms"]
-                        .as_str()
-                        .unwrap()
-                        .split_whitespace()
-                        .map(move |platform| (platform.to_owned(), host.clone()))
-                })
-                .collect();
-        assert_ne!(
-            built_on.len(),
-            0usize,
-            "the release builds no runtimes archive"
-        );
-        assert_eq!(checked_on, built_on);
-    }
-
-    #[test]
-    fn the_index_holds_while_each_pinned_archive_is_what_this_commit_builds() {
-        let runtimes = pinned().runtimes;
-        let built: BTreeMap<String, String> = archives()
-            .into_iter()
-            .enumerate()
-            .map(|(n, entry)| (entry.key, pin(n)))
-            .collect();
-        let key = fill_pins::RUNTIMES_KEY;
-        fill_pins::check_index(&runtimes, key, &built).unwrap();
-        fill_pins::check_index("{}", key, &built).unwrap();
-        let mut partial = built.clone();
-        let (first, _) = partial.pop_first().unwrap();
-        fill_pins::check_index(&runtimes, key, &partial).unwrap();
-        let mut changed = built.clone();
-        let _previous = changed.insert(first.clone(), hash(0));
-        let error = fill_pins::check_index(&runtimes, key, &changed).unwrap_err();
-        assert!(
-            error.ends_with(&format!("{first} pins {} and builds {}", pin(0), hash(0))),
-            "{error}"
-        );
-        fill_pins::check_index(&runtimes, &format!("{key}-other"), &changed).unwrap();
-        assert!(fill_pins::check_index("[]", key, &built).is_err());
     }
 }

@@ -1,7 +1,8 @@
 """Builds each prebuilt tool's shipped bytes in one fixed configuration, beside its source bundle, licence texts and SOURCE manifest."""
 
+load("@llvm_prebuilt_runtimes//:index.bzl", "PREBUILT_RUNTIMES_KEY")
 load("@package_metadata//providers:package_metadata_info.bzl", "PackageMetadataInfo")
-load("//cli/prebuilt:tools.bzl", "PREBUILT_TOOLS", "TOOLS", "asset_name", "deploy_jar")
+load("//cli/prebuilt:tools.bzl", "ARCHIVES", "PREBUILT_TOOLS", "TOOLS", "asset_name", "deploy_jar")
 load("//config:runtime_reset.bzl", "transition_settings")
 load("//core:package_metadata.bzl", "license_text_name")
 load("//core:platform_key.bzl", "platform_constraints")
@@ -34,6 +35,13 @@ FAMILIES = {
     "selene": "static",
     "topiary": "static",
     "weeder": "haskell",
+}
+
+ARCHIVE_BUILDS = {
+    "llvm_runtimes": struct(
+        key = PREBUILT_RUNTIMES_KEY,
+        src = "@llvm//prebuilt/runtimes:{platform}",
+    ),
 }
 
 _EXTRA_EXECUTION_PLATFORMS = "//command_line_option:extra_execution_platforms"
@@ -167,6 +175,7 @@ def _build_impl(ctx):
     head = ctx.actions.declare_file(asset + ".SOURCE.head")
     ctx.actions.write(head, "".join(
         ["recipe {}\n".format(ctx.attr.recipe)] +
+        (["key {}\n".format(ctx.attr.key)] if ctx.attr.key else []) +
         ["setting {}={}\n".format(setting, value) for setting, value in sorted(ctx.attr.settings.items())] +
         ["repo {}\n".format(repo) for repo in repos],
     ))
@@ -203,6 +212,7 @@ _build = rule(
         "closure": attr.label(mandatory = True, aspects = [sources_aspect], doc = "Rule whose build closure the source bundle holds: src, or the rule src is an output of."),
         "build_features": attr.string_list(doc = "Features added for the build of src alone, not as host_features, which every exec tool of the build inherits, so fully_static_link would also reach tools that link against glibc."),
         "ghc_mingw": attr.bool(doc = "Resolve the bundled mingw C toolchain, as Haskell builds for Windows do."),
+        "key": attr.string(doc = "Key of the inputs the consumer of an archive builds it from, recorded in the SOURCE manifest, so a consumer with other inputs builds from source."),
         "recipe": attr.string(mandatory = True, doc = "Label of the recipe, recorded in the SOURCE manifest."),
         "settings": attr.string_dict(doc = "Settings the recipe fixes, recorded in the SOURCE manifest."),
         "src": attr.label(mandatory = True, allow_files = True, doc = "Target that builds the shipped file."),
@@ -241,8 +251,12 @@ def recipe_name(tool, key):
     """Returns the name of tool's recipe on the platform key."""
     return "{}_{}".format(tool, key)
 
+def archive_host(platform):
+    """Returns the platform key an archive for platform builds on: a Mac for the Apple SDK, ANY_HOST otherwise."""
+    return "macos_arm64" if platform.startswith("macos_") else ANY_HOST
+
 def prebuilt_recipes(name):
-    """Declares one manual recipe per prebuilt tool and platform it ships for, named <tool>_<key>, and name, the recipes of the host.
+    """Declares one manual recipe per prebuilt tool or archive and platform it ships for, named <tool>_<key>, and name, the recipes of the host.
 
     Each recipe also gets <recipe>_rebuilt_identical_test, which builds it in two output trees and fails when its bytes
     differ, and name_rebuilt_identical holds them all.
@@ -296,6 +310,37 @@ def prebuilt_recipes(name):
             )
             tests.append(":" + recipe + "_rebuilt_identical_test")
             by_key.setdefault(key, []).append(":" + recipe)
+    for archive, entry in ARCHIVES.items():
+        for platform in entry.platforms:
+            host = archive_host(platform)
+            recipe = recipe_name(archive, platform.replace(".", "_"))
+            src = ARCHIVE_BUILDS[archive].src.format(platform = platform)
+            _build(
+                name = recipe + "_build",
+                asset = entry.asset.format(platform = platform),
+                closure = src,
+                key = ARCHIVE_BUILDS[archive].key,
+                recipe = str(native.package_relative_label(recipe)),
+                settings = {k: str(v) for k, v in transition_settings(FIXED_SETTINGS).items()},
+                src = src,
+                tags = ["manual"],
+            )
+            _recipe(
+                name = recipe,
+                build = ":" + recipe + "_build",
+                tags = ["manual"],
+                target_compatible_with = platform_constraints(host),
+            )
+            rebuilt_identical_test(
+                name = recipe + "_rebuilt_identical_test",
+                size = "small",
+                in_exec = True,
+                tags = ["manual"],
+                target = ":" + recipe,
+                target_compatible_with = platform_constraints(host),
+            )
+            tests.append(":" + recipe + "_rebuilt_identical_test")
+            by_key.setdefault(host, []).append(":" + recipe)
     for key in by_key:
         native.config_setting(name = key, constraint_values = platform_constraints(key))
     native.filegroup(

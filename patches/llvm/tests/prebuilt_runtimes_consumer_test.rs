@@ -5,7 +5,9 @@ mod tests {
     use std::fs;
     use std::path::Path;
 
-    const INDEX: &str = "cc/llvm/runtimes_prebuilt.json";
+    const PINS: &str = "cli/prebuilt/prebuilt.json";
+
+    const PLATFORM: &str = "linux_x86_64_gnu.2.28";
 
     const USER_PATCHES: &str = "bazel_dep(name = \"rules_cc\", version = \"0.2.30\")\ninclude(\"//third_party/rules_dx:rules_dx.MODULE.bazel\")\n";
 
@@ -69,17 +71,27 @@ cc_static_library(
         );
         let sha256 = dx_testing::must(dx_testing::sha256_file(&archive), "hash the archive");
         let key = dx_testing::env_text("DX_RUNTIMES_KEY");
-        let index = format!(
-            "{{\"linux_x86_64_gnu.2.28\": {{\"key\": \"{key}\", \"url\": \"file://{}\", \"sha256\": \"{sha256}\"}}}}\n",
-            archive.display()
+        let pins = format!(
+            "{{\"llvm_runtimes\": {{\"key\": \"{key}\", \"release\": \"prebuilt-llvm_runtimes-test\", \"sha256\": {{\"{PLATFORM}\": \"{sha256}\"}}}}}}\n"
         );
+        let distdir = dx_test_scratch::tempdir("distdir");
+        let _copied = dx_testing::must(
+            fs::copy(
+                &archive,
+                distdir
+                    .path()
+                    .join(format!("dx-llvm-runtimes-{PLATFORM}.tar.zst")),
+            ),
+            "copy the archive into the distdir",
+        );
+        let distdir_flag = format!("--distdir={}", distdir.path().display());
         let rules_scratch = dx_test_scratch::tempdir("rules_dx");
         let rules = rules_scratch.path();
         let source = dx_testing::must(
             dx_testing::rules_dx_runfiles(),
             "find the rules_dx runfiles",
         );
-        dx_testing::shadow_tree(&source, rules, Path::new(INDEX), &index);
+        dx_testing::shadow_tree(&source, rules, Path::new(PINS), &pins);
 
         let case = Case::consumer_at("prebuilt_runtimes_consumer", rules, USER_PATCHES);
         let _include = dx_testing::must(
@@ -100,6 +112,7 @@ cc_static_library(
                 "--color=no",
                 "--curses=no",
                 "--experimental_output_paths=off",
+                &distdir_flag,
                 &override_flag,
             ];
             args.extend(targets);

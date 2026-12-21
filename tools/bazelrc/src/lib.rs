@@ -273,7 +273,7 @@ const TELEMETRY_FLAGS: [Flag; 1] = [(
     "Opt out of aspect_tools_telemetry usage reports.",
 )];
 
-const RESOURCE_FLAGS: [Flag; 30] = [
+const RESOURCE_FLAGS: [Flag; 32] = [
     (
         "startup --host_jvm_args=-XX:MaxHeapFreeRatio=30",
         "Let the Bazel server return unused heap to the system sooner.",
@@ -389,6 +389,14 @@ const RESOURCE_FLAGS: [Flag; 30] = [
     (
         "build --worker_max_instances=ScalacCheck=2",
         "Run at most two scalac check workers.",
+    ),
+    (
+        "build --worker_max_instances=DxQualityPlan=HOST_CPUS*4",
+        "Run four quality plan workers per CPU, since a plan request reserves no local resources and four workers in all left CI runners idle with thousands of plans queued.",
+    ),
+    (
+        "build --worker_max_instances=DxQualityParse=HOST_CPUS*4",
+        "Run four quality parse workers per CPU, as for plans.",
     ),
     (
         "common --modify_execution_info=(Clippy|ClangTidy|CompileCheck|JavacCheck|KotlincCheck|RustcCheck|ScalacCheck|DxRealQuality.*)=+low-local-priority",
@@ -904,6 +912,18 @@ mod tests {
             rendered_flag_lines(&render("my_dx"))
                 .contains("build:linux --experimental_worker_multiplex_sandboxing")
         );
+    }
+
+    #[test]
+    fn quality_plan_and_parse_pools_scale_with_the_cpus() {
+        let flags = rendered_flag_lines(&render("my_dx"));
+        for mnemonic in ["DxQualityPlan", "DxQualityParse"] {
+            assert!(
+                flags.contains(
+                    format!("build --worker_max_instances={mnemonic}=HOST_CPUS*4").as_str()
+                )
+            );
+        }
     }
 
     #[test]

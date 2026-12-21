@@ -118,10 +118,12 @@ fn a_manifest_resolves_escaped_keys() {
         assert_eq!(read(&resolve_runfiles("pkg/c\nd")), "escaped\n");
         assert_eq!(read(&resolve_runfiles("_main/pkg/plain.txt")), "plain\n");
         let raw = rlocation("_main/pkg/a\\sb.txt").expect_err("an escape is not a key");
-        assert!(
-            raw.to_string()
-                .contains(&dir.join("MANIFEST").display().to_string()),
-            "{raw}"
+        assert_eq!(
+            raw.to_string(),
+            format!(
+                "_main/pkg/a\\sb.txt is not in RUNFILES_MANIFEST_FILE={}",
+                dir.join("MANIFEST").display()
+            )
         );
         return;
     }
@@ -150,19 +152,21 @@ fn a_manifest_resolves_escaped_keys() {
 fn a_missing_key_names_the_input_the_key_and_the_manifest() {
     if let Some(dir) = child_dir() {
         let manifest = dir.join("MANIFEST").display().to_string();
+        let absent = format!("_main/pkg/absent.txt is not in RUNFILES_MANIFEST_FILE={manifest}");
         let error = rlocation("_main/pkg/absent.txt").expect_err("absent");
-        assert_eq!(error.kind(), ErrorKind::NotFound);
-        assert!(
-            error.to_string().contains("_main/pkg/absent.txt"),
-            "{error}"
+        assert_eq!(
+            (error.kind(), error.to_string()),
+            (ErrorKind::NotFound, absent.clone())
         );
-        assert!(error.to_string().contains(&manifest), "{error}");
         let stale = rlocation("_main/pkg/stale.txt").expect_err("stale target");
-        assert!(stale.to_string().contains("_main/pkg/stale.txt"), "{stale}");
-        let text = panic_text("pkg/absent.txt");
-        assert!(text.contains("runfile pkg/absent.txt"), "{text}");
-        assert!(text.contains("_main/pkg/absent.txt"), "{text}");
-        assert!(text.contains(&manifest), "{text}");
+        assert_eq!(
+            stale.to_string(),
+            format!("_main/pkg/stale.txt is not in RUNFILES_MANIFEST_FILE={manifest}")
+        );
+        assert_eq!(
+            panic_text("pkg/absent.txt"),
+            format!("runfile pkg/absent.txt: {absent}")
+        );
         return;
     }
     let dir = dx_test_scratch::tempdir("dx-testing-missing-");
@@ -256,8 +260,13 @@ fn an_update_without_a_checkout_fails_and_names_the_staged_file() {
         let err = snapshot_diff(&golden, &actual, Some("pkg/golden.txt"))
             .expect_err("a staged-only refresh must fail");
         let staged = dir.join("out").join("golden.txt.expected.update");
-        assert!(err.contains(&staged.display().to_string()), "{err}");
-        assert!(err.contains("pkg/golden.txt"), "{err}");
+        assert_eq!(
+            err,
+            format!(
+                "snapshot UPDATE_EXPECT: staged refreshed golden at {}; copy it to pkg/golden.txt in the checkout, then re-run",
+                staged.display()
+            )
+        );
         assert_eq!(read(&staged), "new\n");
         assert_eq!(read(&golden), "old\n");
         return;
@@ -318,8 +327,14 @@ fn copy_test_logs_keeps_layout_and_returns_heads() {
             .join("javascript/cli/exit_codes_test/test.xml")
             .exists()
     );
-    assert!(text.contains("javascript/cli/exit_codes_test/test.log"));
-    assert!(text.contains("line 40") && !text.contains("line 41"));
+    let head: Vec<String> = (1i32..=40i32).map(|n| format!("line {n}")).collect();
+    assert_eq!(
+        text,
+        format!(
+            "\nconsumer test log javascript/cli/exit_codes_test/test.log:\n{}",
+            head.join("\n")
+        )
+    );
     assert_eq!(copy_test_logs(&dir.path().join("missing"), &dest), "");
 }
 
@@ -351,10 +366,21 @@ fn copy_tree_copies_nested_files_and_makes_read_only_ones_writable() {
 fn expect_helpers_report_missing_and_present() {
     let dir = dx_test_scratch::tempdir("dx-testing-");
     let path = write_at(dir.path(), "f.txt", "alpha\nbeta\n");
-    expect_contains(&path, &["alpha", "beta"]).unwrap();
-    assert!(expect_contains(&path, &["alpha", "nope"]).is_err());
-    expect_absent(&path, &["forbidden"]).unwrap();
-    assert!(expect_absent(&path, &["alpha"]).is_err());
+    let shown = path.display();
+    assert_eq!(
+        [
+            expect_contains(&path, &["alpha", "beta"]),
+            expect_contains(&path, &["alpha", "nope", "gamma"]),
+            expect_absent(&path, &["forbidden"]),
+            expect_absent(&path, &["alpha", "forbidden", "beta"]),
+        ],
+        [
+            Ok(()),
+            Err(format!("{shown} missing literals:[nope] [gamma]")),
+            Ok(()),
+            Err(format!("{shown} must not contain:[alpha] [beta]")),
+        ]
+    );
 }
 
 #[test]
@@ -412,7 +438,12 @@ fn in_child(name: &str, dir: &Path, envs: &[(&str, &Path)]) {
         "{name} failed in its child: {stdout}{}",
         String::from_utf8_lossy(&output.stderr)
     );
-    assert!(stdout.contains("1 passed"), "{name} did not run: {stdout}");
+    let ran = format!("test {name} ... ok");
+    let lines: Vec<&str> = stdout
+        .lines()
+        .filter(|line| line.starts_with("running ") || line.starts_with("test tests::"))
+        .collect();
+    assert_eq!(lines, ["running 1 test", ran.as_str()], "{stdout}");
 }
 
 fn panic_text(rel: &str) -> String {
@@ -432,7 +463,8 @@ fn read_panics_naming_the_missing_path() {
         .downcast_ref::<String>()
         .cloned()
         .expect("panic message");
-    assert!(text.contains("missing.txt"), "{text}");
+    let error = fs::read_to_string(&path).expect_err("missing");
+    assert_eq!(text, format!("read {}: {error}", path.display()));
 }
 
 #[test]
@@ -459,8 +491,9 @@ fn rules_dx_source_holds_the_module_and_its_bazel_version() {
 fn run_within_kills_a_child_past_its_deadline_and_reports_its_output() {
     let dir = dx_test_scratch::tempdir("dx-testing-run-within");
     let lock = dir.path().join("sleeper.alive");
+    let probe = process_probe();
     let error = run_within(
-        &process_probe(),
+        &probe,
         &[
             "--stdout-text=partial",
             "--sleep-ms=60000",
@@ -471,7 +504,13 @@ fn run_within_kills_a_child_past_its_deadline_and_reports_its_output() {
     )
     .expect_err("a sleeping child must time out");
     assert_eq!(error.kind(), ErrorKind::TimedOut);
-    assert!(error.to_string().contains("partial"), "{error}");
+    assert_eq!(
+        error.to_string(),
+        format!(
+            "{} outlived 500ms and was killed\nstdout:\npartial\nstderr:\n",
+            probe.display()
+        )
+    );
     assert_alive_lock_released(&lock);
 }
 
@@ -533,18 +572,16 @@ fn assertion_failures_report_status_stdout_and_stderr() {
         .downcast_ref::<String>()
         .cloned()
         .expect("panic message");
-    assert!(
-        text.contains("seen-out") && text.contains("seen-err"),
-        "{text}"
-    );
+    let described = format!("{}\nstdout:\nseen-out\nstderr:\nseen-err", captured.status);
+    assert_eq!(text, described);
     let wrong = panic::catch_unwind(|| assert_exit_code(&captured, 4))
         .expect_err("a different code panics")
         .downcast_ref::<String>()
         .cloned()
         .expect("panic message");
-    assert!(
-        wrong.contains("seen-out") && wrong.contains("seen-err"),
-        "{wrong}"
+    assert_eq!(
+        wrong,
+        format!("assertion `left == right` failed: {described}\n  left: Some(3)\n right: Some(4)")
     );
 }
 
@@ -575,7 +612,7 @@ fn scratch_json_and_run_helpers() {
     )
     .expect("run");
     assert_success(&echo);
-    assert!(echo.combined().contains("hello"));
+    assert_eq!(echo.combined(), "hello");
 }
 
 #[test]
@@ -731,7 +768,8 @@ fn write_panics_when_the_parent_is_a_file() {
         .downcast_ref::<String>()
         .cloned()
         .expect("panic message");
-    assert!(text.starts_with("mkdir "), "{text}");
+    let error = fs::create_dir_all(&blocker).expect_err("a file blocks mkdir");
+    assert_eq!(text, format!("mkdir {}: {error}", blocker.display()));
 }
 
 #[test]

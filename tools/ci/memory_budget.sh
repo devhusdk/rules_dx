@@ -21,6 +21,7 @@ echo "${RUNNER_OS} ${RUNNER_ARCH:-}: ${total_mb} MB RAM, ${spawn_mb} MB for loca
 {
   if [[ "${RUNNER_OS}/${RUNNER_ARCH:-}" == macOS/ARM64 ]]; then
     echo "common --notrack_incremental_state"
+    echo "common --nokeep_state_after_build"
     echo "cquery --track_incremental_state"
     echo "aquery --track_incremental_state"
   fi

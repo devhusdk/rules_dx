@@ -37,7 +37,7 @@ _LIBCXX_MSVC = Label("//rust/private:libcxx_msvc")
 _BUILD_SCRIPT_CC_ENV = Label("//rust:build_script_cc_env")
 _NO_COVERAGE_FEATURES = ["-coverage", "-gcc_coverage_map_format", "-llvm_coverage_map_format"]
 _MSVC = Label("//core/platforms:msvc")
-MSVC_LINK_FLAGS = ["-Clink-arg=kernel32.lib", "-Clink-arg=ntdll.lib", "-Clink-arg=/ignore:4099"]
+MSVC_LINK_FLAGS = ["-Clink-arg=kernel32.lib", "-Clink-arg=ntdll.lib"]
 _CLANG_CL = Label("//core/platforms:clang_cl")
 _CLANG_CL_MSVCSTL = Label("//core/platforms:clang_cl_msvcstl")
 CLANG_CL_LINK_FLAGS = ["-Clink-arg=-DEFAULTLIB:libc++.lib"]

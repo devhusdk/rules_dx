@@ -1,10 +1,12 @@
 load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@dx_crates//cc_tests:data.bzl", "all_crate_deps")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_dx//rust:defs.bzl", "rust_test")
 load("//cc/private:defs.bzl", "CC_STRICT_WARNINGS")
 load("//cc/private/toolchain:select.bzl", "cc_toolchain_test")
 load("//cc/tests:identity_subject.bzl", "cc_toolchain_identity_subject")
+load("//config:cross_tests.bzl", "cross_tests_compatible_with")
 load("//core:platform_key.bzl", "only_on", "platform_constraints")
 load("//core/exec:defs.bzl", "exec_only")
 load("//core/quality:fixtures.bzl", "real_source_target")
@@ -139,6 +141,28 @@ rust_test(
     tags = ["no-coverage"],
     target_compatible_with = platform_constraints("linux_x86_64"),
     deps = ["//tools/testing:dx_testing"],
+)
+
+_MSVC_CRT_LIBRARIES = [
+    "@dx_msvc_runtime//:msvc_{}_libraries_{}".format(subset, arch)
+    for subset in ("com", "common", "dynamic", "static")
+    for arch in ("x64", "arm64")
+]
+
+rust_test(
+    name = "msvc_crt_pdb_test",
+    size = "small",
+    testonly = True,
+    srcs = ["msvc_crt_pdb.rs"],
+    crate_name = "msvc_crt_pdb_test",
+    crate_root = "msvc_crt_pdb.rs",
+    data = _MSVC_CRT_LIBRARIES,
+    env = {"DX_MSVC_CRT_LIBRARIES": " ".join(["$(rootpaths {})".format(label) for label in _MSVC_CRT_LIBRARIES])},
+    target_compatible_with = cross_tests_compatible_with(host = "windows_x86_64"),
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ) + ["//tools/testing:dx_testing"],
 )
 
 clang_syntax_unit_tests(

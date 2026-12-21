@@ -79,7 +79,7 @@ diff --git a/windows/private/extensions/msvc_runtime.BUILD.bazel b/windows/priva
 diff --git a/windows/private/extensions/msvc_runtime.bzl b/windows/private/extensions/msvc_runtime.bzl
 --- a/windows/private/extensions/msvc_runtime.bzl
 +++ b/windows/private/extensions/msvc_runtime.bzl
-@@ -328,6 +328,79 @@
+@@ -328,6 +328,86 @@
              redist_architectures,
          )
  
@@ -140,6 +140,11 @@ diff --git a/windows/private/extensions/msvc_runtime.bzl b/windows/private/exten
 +    ],
 +}
 +
++_DX_SUBSET_PDB_ARCH = {
++    "arm64": "arm64",
++    "x64": "amd64",
++}
++
 +def _write_dx_subsets(repository_ctx, sysroot_dir, msvc_version, architectures):
 +    msvc_dir = "{}/Contents/VC/Tools/MSVC/{}".format(sysroot_dir, msvc_version)
 +    copies = {}
@@ -151,7 +156,9 @@ diff --git a/windows/private/extensions/msvc_runtime.bzl b/windows/private/exten
 +            continue
 +        for subset, libraries in _DX_SUBSET_LIBRARIES.items():
 +            for library in libraries:
-+                copies["dx_subsets/lib/{}/{}/{}".format(arch, subset, library)] = "{}/lib/{}/{}".format(msvc_dir, arch, library)
++                pdb = "{}.{}.pdb".format(library.removesuffix(".lib"), _DX_SUBSET_PDB_ARCH[arch])
++                for name in [library, pdb]:
++                    copies["dx_subsets/lib/{}/{}/{}".format(arch, subset, name)] = "{}/lib/{}/{}".format(msvc_dir, arch, name)
 +    for dst, src in copies.items():
 +        if repository_ctx.path(src).exists:
 +            repository_ctx.file(dst, repository_ctx.read(src), executable = False, legacy_utf8 = False)
@@ -159,7 +166,7 @@ diff --git a/windows/private/extensions/msvc_runtime.bzl b/windows/private/exten
  def _msvc_runtime_repository_impl(repository_ctx):
      _check_msvc_license_requirements(repository_ctx)
  
-@@ -389,6 +462,13 @@
+@@ -389,6 +469,13 @@
      if redist_architectures and not redist_version:
          fail("failed to find Contents/VC/Redist/MSVC/<version> in extracted MSVC payloads for architectures {}".format(redist_architectures))
      _keep_exposed_runtime_files(repository_ctx, sysroot_dir, msvc_version, architectures, redist_version, repository_ctx.attr.host_tools)

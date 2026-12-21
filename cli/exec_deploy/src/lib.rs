@@ -1,7 +1,7 @@
 use dx_error::stdio::counted;
 use dx_exec_core::common::{
-    AppExit, Env, Failure, app_signalled_line, pre_exec, report_failure, resolve_failed, run_bazel,
-    run_bazel_app,
+    AppExit, Env, Failure, app_exited_line, app_signalled_line, pre_exec, report_failure,
+    resolve_failed, run_bazel, run_bazel_app,
 };
 use dx_plan::args::{BuildMode, Command, DX_BUILD_MODE_ENV, Invocation, resolve_build_mode};
 use dx_plan::plan::quality;
@@ -106,12 +106,13 @@ fn run_deploy_app(
             (DEPLOY_LIVE_ENV, live),
         ],
     )?;
-    if let AppExit {
-        signal: Some(signo),
-        ..
-    } = app
-    {
-        app_signalled_line(err, label, signo);
+    match app {
+        AppExit {
+            signal: Some(signo),
+            ..
+        } => app_signalled_line(err, label, signo),
+        AppExit { code: 0i32, .. } => {}
+        AppExit { code, .. } => app_exited_line(err, label, code),
     }
     Ok(app.code)
 }

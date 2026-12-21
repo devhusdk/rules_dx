@@ -1,6 +1,7 @@
 use crate::bazel_hint;
 use crate::common::{CODE_INVALID_RESULT, emit_event, flush_out, stdout_output_code};
 use crate::guidance;
+use dx_adopt::dependency_sets::DependencySetsError;
 use dx_output::{
     Excerpt, FailureFacts, FinishedCounts, OutputMode, command_finished, failure_event,
 };
@@ -17,6 +18,7 @@ use std::sync::OnceLock;
 use std::thread;
 
 pub const CODE_INVALID_ARGUMENTS: &str = "invalid_arguments";
+pub const CODE_INVALID_CONFIG: &str = "invalid_config";
 pub const CODE_INVALID_SCOPE: &str = "invalid_scope";
 pub const CODE_NO_OWNER: &str = "no_owner";
 pub const CODE_NO_TESTS: &str = "no_tests";
@@ -148,6 +150,45 @@ impl Failure {
 
     #[inline]
     #[must_use]
+    pub fn dependency_sets(error: &DependencySetsError) -> Self {
+        let code = match *error {
+            DependencySetsError::InvalidPackage { .. }
+            | DependencySetsError::NoOwningSet { .. }
+            | DependencySetsError::UnknownSelector { .. } => CODE_INVALID_ARGUMENTS,
+            DependencySetsError::ConflictingOwnership { .. }
+            | DependencySetsError::DuplicateName { .. }
+            | DependencySetsError::EscapingPath { .. }
+            | DependencySetsError::Hubs { .. }
+            | DependencySetsError::InvalidManifest { .. }
+            | DependencySetsError::InvalidName { .. }
+            | DependencySetsError::InvalidRepository { .. }
+            | DependencySetsError::InvalidToml { .. }
+            | DependencySetsError::MissingFile { .. }
+            | DependencySetsError::MissingPinnedLock { .. }
+            | DependencySetsError::Module { .. }
+            | DependencySetsError::NotUtf8 { .. }
+            | DependencySetsError::OutsideWorkspace { .. }
+            | DependencySetsError::Read { .. }
+            | DependencySetsError::StaleCabalLock { .. }
+            | DependencySetsError::StaleCpanLock { .. }
+            | DependencySetsError::StaleJuliaLock { .. }
+            | DependencySetsError::UnsupportedCargoHub { .. }
+            | DependencySetsError::UnsupportedGoLayout { .. }
+            | DependencySetsError::UnsupportedMavenHub { .. }
+            | DependencySetsError::UnsupportedNpmLayout { .. }
+            | DependencySetsError::UnsupportedSettings { .. } => CODE_INVALID_CONFIG,
+        };
+        Self::new(code, &error.to_string(), pre_exec_code())
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn invalid_arguments(message: &str) -> Self {
+        Self::new(CODE_INVALID_ARGUMENTS, message, pre_exec_code())
+    }
+
+    #[inline]
+    #[must_use]
     pub fn resolve(error: &ResolveError) -> Self {
         let (code, exit) = match error {
             ResolveError::QueryFailed {
@@ -181,7 +222,7 @@ impl Failure {
             ResolveError::NoRunnable { .. } => ("no_runnable", operational_code()),
             ResolveError::AmbiguousRunnable { .. } => ("ambiguous_runnable", operational_code()),
             ResolveError::NotDeployable { .. } => (CODE_NOT_DEPLOYABLE, pre_exec_code()),
-            ResolveError::Config { .. } => ("invalid_config", pre_exec_code()),
+            ResolveError::Config { .. } => (CODE_INVALID_CONFIG, pre_exec_code()),
         };
         let mut failure = Self::new(code, &error.to_string(), exit);
         failure.phase = Some("resolve");

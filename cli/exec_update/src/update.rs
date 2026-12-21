@@ -6,8 +6,8 @@ use dx_adopt::dependency_sets;
 use dx_adopt::dependency_sets::Registry;
 use dx_exec_core::common::{
     CODE_UPDATE_FAILED, CODE_UPDATE_SET_BLOCKED, CODE_UPDATE_SET_CURRENT, CODE_UPDATE_SET_PINNED,
-    CODE_UPDATE_SET_SUCCESS, Env, check_stdout_write, emit_built, emit_event, pre_exec,
-    report_dx_error,
+    CODE_UPDATE_SET_SUCCESS, Env, check_stdout_write, dependency_sets_failed, emit_built,
+    emit_event, pre_exec, report_dx_error,
 };
 use dx_output::{
     FinishedCounts, NoticeEvent, OutputMode, command_finished, error_event, notice_event,
@@ -116,7 +116,9 @@ pub(crate) fn execute_update(invocation: &Invocation, env: Env<'_>) -> i32 {
     let mode = RunMode::of(invocation);
     if let Some(registry) = match dependency_sets::load(env.workspace) {
         Ok(registry) => registry,
-        Err(error) => return pre_exec(invocation.output, env.out, env.err, &error.to_string()),
+        Err(error) => {
+            return dependency_sets_failed(invocation.output, env.out, env.err, &error);
+        }
     } {
         if invocation.prune
             && let Err(code) = prune_unused(
@@ -189,7 +191,7 @@ fn prune_unused(
 ) -> Result<(), i32> {
     let resolved = match dependency_sets::resolve(registry, &invocation.targets) {
         Ok(resolved) => resolved,
-        Err(error) => return Err(pre_exec(invocation.output, out, err, &error.to_string())),
+        Err(error) => return Err(dependency_sets_failed(invocation.output, out, err, &error)),
     };
     let unused = match update_unused::find(
         workspace,
@@ -234,7 +236,7 @@ fn add_missing(
 ) -> Result<(), i32> {
     let resolved = match dependency_sets::resolve(registry, &invocation.targets) {
         Ok(resolved) => resolved,
-        Err(error) => return Err(pre_exec(invocation.output, out, err, &error.to_string())),
+        Err(error) => return Err(dependency_sets_failed(invocation.output, out, err, &error)),
     };
     report_added(
         invocation,
@@ -260,7 +262,7 @@ fn add_named(
 ) -> Result<(), i32> {
     let resolved = match dependency_sets::resolve(registry, &invocation.targets) {
         Ok(resolved) => resolved,
-        Err(error) => return Err(pre_exec(invocation.output, out, err, &error.to_string())),
+        Err(error) => return Err(dependency_sets_failed(invocation.output, out, err, &error)),
     };
     report_added(
         invocation,

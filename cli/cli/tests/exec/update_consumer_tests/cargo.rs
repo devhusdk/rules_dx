@@ -1,3 +1,4 @@
+use super::harness::UV_MODULE;
 use super::harness::consumer_harness;
 use super::harness::read_bytes;
 use super::harness::run_with;
@@ -243,7 +244,7 @@ fn consumer_cargo_failure_stays_with_its_own_set() {
         (
             1i32,
             "Running update --check for crates, deps-frontend, jobs, tool_crates, web\ncrates lockfile current (consumer-rs/crates/Cargo.lock)\ndeps-frontend lockfile current (apps/frontend/uv.lock)\njobs lockfile current (consumer-npm/jobs/pnpm-lock.yaml)\nweb lockfile current (consumer-npm/web/pnpm-lock.yaml)\ndx update: 4 current, 1 failed\n",
-            "dx: update_failed: failed to check tool_crates: updater exited 1\ndx: update_recovery: recovery: rerun `dx update tool_crates` for 1 not-updated set(s) (4 succeeded, 1 failed); retry is idempotent; nothing to roll back\n"
+            "dx: update_failed: failed to check tool_crates: updater exited 1; if the lock is stale, refresh it with `dx update --apply tool_crates`\ndx: update_recovery: recovery: rerun `dx update tool_crates` for 1 not-updated set(s) (4 succeeded, 1 failed); retry is idempotent; nothing to roll back\n"
         )
     );
     assert_eq!(runner.calls.borrow().len(), 5);
@@ -361,23 +362,39 @@ fn consumer_bazel_check_that_writes_fails_and_is_restored() {
 }
 
 #[test]
-fn consumer_cargo_wrong_manifest_name_exits_two() {
-    let harness = consumer_harness(
-        "cargo-manifest",
-        "crate = use_extension(\"@rules_rs//rs:extensions.bzl\", \"crate\")\ncrate.from_cargo(name = \"crates\", cargo_lock = \"//rs:Cargo.lock\", cargo_toml = \"//rs:cargo.toml\")\n",
-        true,
-    );
-    let runner = ScriptRunner::new(&[]);
-    let (code, out, err) = run_with(&["update"], &runner, &harness);
-    assert_eq!((code, out.as_str(), err.as_str()), (
-            2i32,
-            "",
+fn module_config_errors_skip_the_usage_banner_that_selector_errors_print() {
+    let wrong_manifest = "crate = use_extension(\"@rules_rs//rs:extensions.bzl\", \"crate\")\ncrate.from_cargo(name = \"crates\", cargo_lock = \"//rs:Cargo.lock\", cargo_toml = \"//rs:cargo.toml\")\n";
+    let cases = [
+        (
+            "cargo-manifest",
+            wrong_manifest,
+            "update",
+            "dx: invalid_config: invalid MODULE.bazel: dependency set \"crates\" manifest \"rs/cargo.toml\" must be named Cargo.toml for ecosystem cargo\n".to_owned(),
+        ),
+        (
+            "unknown-selector",
+            UV_MODULE,
+            "nope",
             format!(
-                "dx: invalid MODULE.bazel: dependency set \"crates\" manifest \"rs/cargo.toml\" must be named Cargo.toml for ecosystem cargo\n{}\n",
+                "dx: unknown dependency set or scope \"nope\"; expected deps-frontend, deps-worker, set:package, or a workspace path\n{}\n",
                 usage_banner()
-            )
-            .as_str()
-        )
-    );
-    assert!(runner.calls.borrow().is_empty());
+            ),
+        ),
+    ];
+    for (name, module, selector, stderr) in cases {
+        let harness = consumer_harness(name, module, true);
+        let runner = ScriptRunner::new(&[]);
+        let args: &[&str] = if selector == "update" {
+            &["update"]
+        } else {
+            &["update", selector]
+        };
+        let (code, out, err) = run_with(args, &runner, &harness);
+        assert_eq!(
+            (code, out.as_str(), err.as_str()),
+            (2i32, "", stderr.as_str()),
+            "{name}"
+        );
+        assert!(runner.calls.borrow().is_empty(), "{name}");
+    }
 }

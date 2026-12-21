@@ -6,7 +6,8 @@ use dx_adopt::dependency_sets::{self, Ecosystem, Selection};
 use dx_audit::locks;
 use dx_error::DxError;
 use dx_exec_core::common::{
-    CODE_OFFLINE_REQUIRED, Env, check_stdout_write, emit_built, operational, pre_exec,
+    CODE_OFFLINE_REQUIRED, Env, check_stdout_write, dependency_sets_failed, emit_built,
+    operational, pre_exec,
 };
 use dx_output::{
     FinishedCounts, NoticeEvent, OutputMode, command_finished, command_started, error_event,
@@ -265,14 +266,14 @@ fn run(invocation: &Invocation, env: Env<'_>, fetch: &(dyn Fetch + Sync)) -> i32
         match dependency_sets::load(workspace) {
             Ok(Some(registry)) => match dependency_sets::resolve(&registry, &selectors) {
                 Ok(resolved) => resolved,
-                Err(error) => return pre_exec(invocation.output, out, err, &error.to_string()),
+                Err(error) => return dependency_sets_failed(invocation.output, out, err, &error),
             },
             Ok(None) if selectors.is_empty() => Vec::new(),
             Ok(None) => {
                 let message = super::update::no_sets_message(workspace);
                 return pre_exec(invocation.output, out, err, &message);
             }
-            Err(error) => return pre_exec(invocation.output, out, err, &error.to_string()),
+            Err(error) => return dependency_sets_failed(invocation.output, out, err, &error),
         }
     };
     let json = invocation.output == OutputMode::Json;

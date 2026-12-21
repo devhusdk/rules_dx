@@ -295,6 +295,18 @@ fn parse_rejects_an_unparsed_run() {
 }
 
 #[test]
+fn parse_rejects_a_run_captured_twice() {
+    let fixture = fixture("lint", "a = 1\n");
+    let clean = staged_run(&fixture, 0i32, Vec::new());
+    let capture = capture(vec![clean.clone(), clean]);
+    let error = parsed(&fixture, &capture).unwrap_err();
+    assert_eq!(
+        error,
+        r#"pipeline failed: tool execution failed for taplo: capture run ["lint", "--colors=never", "--no-auto-config", "--schema", "${scratch_url}/dx-taplo-lint/schema.json", "${scratch}/a.toml"] repeats a check of step 0 (shard core)"#
+    );
+}
+
+#[test]
 fn plan_refuses_a_typecheck_shard() {
     let (_dir, root, request) = tool_request(&RUFF, "typecheck", "a = 1\n");
     let output = root.join("plan.json");

@@ -240,8 +240,6 @@ pub struct ParseStage {
     pub config: Option<String>,
     pub files: Vec<String>,
     pub parsers: Vec<String>,
-    /// The stage reruns a failed batch one file at a time; those optional runs follow the batch
-    /// run they stand in for when its output does not parse.
     pub per_file_on_failure: bool,
     pub tool: String,
 }

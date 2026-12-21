@@ -808,16 +808,6 @@ def real_pipeline_unit_tests(name):
                 "real aspects: table tool 'opa' runs typecheck without split_typecheck",
             ),
             expect_equal(
-                "reads_sources needs the split engine",
-                _shape_error({"biome": _FILE_TOOL | {"reads_sources": True}}),
-                "real aspects: table tool 'biome' sets reads_sources without the split engine",
-            ),
-            expect_equal(
-                "a split tool may read its sources in the plan",
-                _shape_error({"biome": _FILE_TOOL | {"engine": "split", "reads_sources": True}}),
-                "",
-            ),
-            expect_equal(
                 "reads_resolves needs the split engine",
                 _shape_error({"biome": _FILE_TOOL | {"reads_resolves": True}}),
                 "real aspects: table tool 'biome' sets reads_resolves without the split engine",

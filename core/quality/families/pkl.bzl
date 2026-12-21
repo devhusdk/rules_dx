@@ -10,7 +10,6 @@ TOOLS = {
         "engine": "split",
         "fallback": "a pkl executable",
         "kind": "file",
-        "reads_sources": True,
         "resources": "medium",
         "shard": "pkl",
         "split_typecheck": True,

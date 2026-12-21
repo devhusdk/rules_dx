@@ -388,7 +388,6 @@ fn dialyzer(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFindi
     Ok(findings)
 }
 
-// The staged files as the PHP launchers see them once they resolve symlinks, in pair order.
 fn launched_files(call: &CheckCall<'_>) -> Result<Vec<PathBuf>, RunnerError> {
     let mut resolved = Vec::with_capacity(call.staged.pairs.len());
     for (workspace, absolute) in call.staged.pairs.iter().map(|pair| (&pair.0, &pair.1)) {
@@ -908,7 +907,6 @@ fn rubocop(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFindin
 
 fn hadolint(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>, RunnerError> {
     let mut findings = lint_family(backend, call)?;
-    // The hadolint parser guards the files it reads; upstream reports never reach it.
     if call.tool.upstream_diagnostics.is_empty() {
         return Ok(findings);
     }

@@ -111,7 +111,6 @@ pub(super) fn parser(tool_id: &str, tool: &RealTool, capability: &str) -> Option
     }
 }
 
-// Buildifier reports both capabilities in one run; each keeps its half.
 fn buildifier_parser(capability: &str) -> &'static str {
     if capability == "format" {
         "buildifier_format"
@@ -129,7 +128,6 @@ fn dart_parser(tool: &RealTool, capability: &str) -> &'static str {
     }
 }
 
-// The summary analyzer is the tool's first arg; formatting never uses it.
 fn dart_reads_summaries(tool: &RealTool, capability: &str) -> bool {
     !tool.args.is_empty() && capability != "format"
 }

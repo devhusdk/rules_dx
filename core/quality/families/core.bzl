@@ -56,7 +56,6 @@ TOOLS = {
     "notebook_outputs": {
         "engine": "split",
         "kind": "file",
-        "reads_sources": True,
         "resources": "light",
         "shard": "core",
     },
@@ -64,7 +63,6 @@ TOOLS = {
         "config": real_config_flag("//config:config_taplo"),
         "engine": "split",
         "kind": "file",
-        "reads_sources": True,
         "resources": "tiny",
         "shard": "core",
         "split_typecheck": True,

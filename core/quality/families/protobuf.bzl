@@ -12,7 +12,6 @@ TOOLS = {
         "engine": "split",
         "kind": "file",
         "reads_resolves": True,
-        "reads_sources": True,
         "resources": "light",
         "shard": "protobuf",
         "split_typecheck": True,

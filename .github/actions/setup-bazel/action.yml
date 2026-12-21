@@ -2,7 +2,7 @@ name: setup-bazel
 description: Install Bazelisk and point Bazel at its caches.
 inputs:
   local-cache:
-    description: Restore and save the disk cache in the GitHub cache, for jobs that have no remote cache. The repository cache never goes to the GitHub cache.
+    description: Keep Bazel's repository cache on the runner, for jobs that have no remote cache. No Bazel cache goes to the GitHub cache.
     required: false
     default: "false"
   free-disk:
@@ -158,7 +158,7 @@ runs:
         # run fetched (680-800 MB a host), takes 6-13 s to restore and 2-27 s
         # to save, while bazelisk downloads the one pinned binary in ~2 s.
         bazelisk-cache: false
-        disk-cache: ${{ inputs.local-cache }}
+        disk-cache: false
         repository-cache: false
         external-cache: false
     - name: Give every workspace the same startup options and its own output base

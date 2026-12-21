@@ -59,7 +59,7 @@ def _compile_log_aspect_impl(target, ctx):
         arguments = [args],
         inputs = compile.inputs,
         outputs = [log],
-        env = compile.env,
+        env = compile.env | {"LC_ALL": "C"},
         mnemonic = "CompileLog",
     )
     return [_CompileLogInfo(log = log)]

@@ -34,7 +34,8 @@ pub use env_inputs::{
 };
 pub use fakes::{
     closed_port_url, fake_generate_bazel_path, hermetic_env, hermetic_tool, hermetic_vars,
-    path_prepended, path_value, preset_rc, sidecar_named, sidecar_reply, sidecar_tool, stub_tool,
+    path_prepended, path_value, pinned_vars, preset_rc, sidecar_named, sidecar_reply, sidecar_tool,
+    stub_tool,
 };
 #[cfg(unix)]
 pub use files::shell_script;

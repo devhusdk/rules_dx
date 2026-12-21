@@ -58,6 +58,11 @@ pub(crate) fn apply_env_at(
             let _removed = command.env_remove(&key);
         }
     }
+    for (key, value) in dx_testing::pinned_vars() {
+        if !explicit.iter().any(|name| name == key) {
+            let _pinned = command.env(key, value);
+        }
+    }
     let user_home = home.join(HOME_DIR);
     let _home = command.env("HOME", &user_home);
     let _profile = command.env("USERPROFILE", &user_home);

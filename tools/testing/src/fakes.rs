@@ -74,6 +74,22 @@ pub fn hermetic_env<'a>(command: &'a mut Command, scratch: &Path) -> &'a mut Com
     command.envs(hermetic_vars(scratch))
 }
 
+#[cfg(target_os = "macos")]
+const HOST_LOCALE: &str = "en_US.UTF-8";
+
+#[cfg(not(target_os = "macos"))]
+const HOST_LOCALE: &str = "C.UTF-8";
+
+#[must_use]
+#[inline]
+pub const fn pinned_vars() -> [(&'static str, &'static str); 3] {
+    [
+        ("LC_ALL", HOST_LOCALE),
+        ("TZ", "UTC"),
+        ("DX_DISK_WARN_BELOW_BYTES", "0"),
+    ]
+}
+
 #[must_use]
 #[inline]
 pub fn hermetic_vars(scratch: &Path) -> Vec<(&'static str, PathBuf)> {
@@ -86,6 +102,11 @@ pub fn hermetic_vars(scratch: &Path) -> Vec<(&'static str, PathBuf)> {
         ("GIT_CONFIG_NOSYSTEM", PathBuf::from("1")),
         ("GIT_CONFIG_GLOBAL", scratch.join(".gitconfig-none")),
     ];
+    vars.extend(
+        pinned_vars()
+            .into_iter()
+            .map(|(key, value)| (key, PathBuf::from(value))),
+    );
     // Why: without it an instrumented program writes its profile into its working directory.
     if let Some(profile) = env::var_os("LLVM_PROFILE_FILE") {
         vars.push(("LLVM_PROFILE_FILE", PathBuf::from(profile)));

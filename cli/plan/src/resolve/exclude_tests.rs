@@ -157,11 +157,11 @@ fn load_reads_dx_toml_and_rejects_a_bad_pattern() {
     assert_eq!(load(root).expect("load"), strings(&["//third_party/..."]));
     write(root, "dx.toml", "[scope]\nexclude = [\"third_party\"]\n").unwrap();
     let err = load(root).expect_err("bad pattern");
-    assert!(
-        matches!(&err, ResolveError::Config { message } if message.contains("third_party")),
-        "{err}"
+    assert!(matches!(&err, ResolveError::Config { .. }), "{err}");
+    assert_eq!(
+        err.to_string(),
+        "dx.toml: invalid label pattern \"third_party\""
     );
-    assert!(err.to_string().starts_with("invalid dx.toml: "), "{err}");
 }
 
 #[test]

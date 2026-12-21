@@ -34,7 +34,17 @@ fn plan_holds_no_workspace_scratch_or_version() {
             assert!(!Path::new(arg).is_absolute(), "{arg} is absolute");
         }
     }
-    assert!(check_argv(&planned).contains(&FILES.to_owned()));
+    assert_eq!(
+        check_argv(&planned),
+        [
+            "external/taplo/taplo",
+            "format",
+            "--colors=never",
+            "--no-auto-config",
+            "--check",
+            FILES
+        ]
+    );
     let mut keyless = planned;
     keyless.sources = BTreeMap::new();
     let keyed = keyless.to_json();
@@ -208,7 +218,10 @@ fn parse_rejects_a_capture_for_other_arguments() {
     let fixture = fixture("lint", "a = 1\n");
     let capture = capture(vec![run(vec!["lint".to_owned()], 0i32, Vec::new())]);
     let error = parsed(&fixture, &capture).unwrap_err();
-    assert!(error.contains("where the parser expects"), "{error}");
+    assert_eq!(
+        error,
+        r#"pipeline failed: tool execution failed for taplo: capture ran ["lint"] where the parser expects ["lint", "--colors=never", "--no-auto-config", "--schema", "${scratch_url}/dx-taplo-lint/schema.json", "${scratch}/a.toml"] (shard core)"#
+    );
 }
 
 #[test]
@@ -217,11 +230,10 @@ fn parse_rejects_an_unparsed_run() {
     let clean = run(staged_args(&fixture), 0i32, Vec::new());
     let capture = capture(vec![clean.clone(), clean]);
     let error = parsed(&fixture, &capture).unwrap_err();
-    assert!(
-        error.contains("invalid tool output for //pkg:src: capture run"),
-        "{error}"
+    assert_eq!(
+        error,
+        r#"pipeline failed: invalid tool output for //pkg:src: capture run ["lint", "--colors=never", "--no-auto-config", "--schema", "${scratch_url}/dx-taplo-lint/schema.json", "${scratch}/a.toml"] was never parsed (shard core)"#
     );
-    assert!(error.contains("was never parsed"), "{error}");
 }
 
 #[test]
@@ -229,7 +241,10 @@ fn plan_refuses_a_typecheck_shard() {
     let (_dir, root, request) = tool_request(&RUFF, "typecheck", "a = 1\n");
     let output = root.join("plan.json");
     let error = plan(request.to_str().unwrap(), output.to_str().unwrap()).unwrap_err();
-    assert!(error.contains("ruff has no split plan"), "{error}");
+    assert_eq!(
+        error,
+        "pipeline failed: tool execution failed for ruff: ruff has no split plan"
+    );
     assert!(!output.exists());
 }
 
@@ -266,8 +281,10 @@ fn split_flags_name_what_is_missing() {
         r#"--json={"schema_version":1,"producer":"//p:p","capability":"lint","stages":[{"tool":"taplo","classes":["toml"],"sources":["a"]}],"sources":[{"workspace":"a","exec":"a"}],"tools":{"taplo":{"binary":"t","files":[],"env":[],"upstream":[],"file_lists":["list-0"]}}}"#,
     ]))
     .expect_err("a list the param file does not carry");
-    assert!(unlisted.starts_with("invalid request: "), "{unlisted}");
-    assert!(unlisted.contains("list-0"), "{unlisted}");
+    assert_eq!(
+        unlisted,
+        r#"invalid request: tool file list "list-0" is not among the request's lists"#
+    );
 }
 
 #[test]
@@ -317,6 +334,7 @@ fn grouped_flags_plan_and_parse_each_shard_as_alone() {
 #[test]
 fn batched_tools_plan_a_check_budget() {
     let budget = u64::try_from(quality_commands::commands::ARGV_BATCH_BUDGET).unwrap();
+    let mut argvs = Vec::new();
     for (id, class, file, capability) in [
         ("buildifier", "starlark", "BUILD.bazel", "format"),
         ("buildifier", "starlark", "BUILD.bazel", "lint"),
@@ -327,8 +345,32 @@ fn batched_tools_plan_a_check_budget() {
         let fixture = tool_fixture(&tool, capability, "x = 1\n");
         let planned = Plan::from_json(&fs::read(&fixture.plan).unwrap()).unwrap();
         assert_eq!(planned.stages[0].check_budget, Some(budget), "{id}");
-        assert!(check_argv(&planned).contains(&FILES.to_owned()), "{id}");
+        argvs.push(check_argv(&planned));
     }
+    let buildifier = [
+        "external/buildifier/buildifier",
+        "--mode=check",
+        "--format=json",
+        "--lint=warn",
+        "--config=off",
+        FILES,
+    ];
+    assert_eq!(
+        argvs,
+        [
+            buildifier.as_slice(),
+            buildifier.as_slice(),
+            &["external/keep_sorted/keep_sorted", "--mode", "lint", FILES],
+            &[
+                "external/typos/typos",
+                "--isolated",
+                "--format",
+                "json",
+                "--",
+                FILES
+            ],
+        ]
+    );
     let single = fixture("format", "a = 1\n");
     let planned = Plan::from_json(&fs::read(&single.plan).unwrap()).unwrap();
     assert_eq!(planned.stages[0].check_budget, None);
@@ -388,11 +430,15 @@ fn parse_rejects_a_batch_that_checks_none_of_the_files() {
     stray.convergence = Convergence::Stable;
     stray.rounds = 1;
     let error = parsed(&fixture, &stray).unwrap_err();
-    assert!(error.contains("checks none of the next files"), "{error}");
+    assert_eq!(
+        error,
+        r#"pipeline failed: tool execution failed for typos: capture run ["--isolated", "--format", "json", "--", "${scratch}/c.txt"] checks none of the next files (shard core)"#
+    );
 }
 
 #[test]
 fn ruff_plans_first_party_roots_per_spawn_and_parses_a_clean_check() {
+    let mut argvs = Vec::new();
     for capability in ["format", "lint"] {
         let fixture = batched_fixture(
             &RUFF,
@@ -400,11 +446,9 @@ fn ruff_plans_first_party_roots_per_spawn_and_parses_a_clean_check() {
             &[("a/x.py", "x = 1\n"), ("b/y.py", "y = 1\n")],
         );
         let planned = Plan::from_json(&fs::read(&fixture.plan).unwrap()).unwrap();
-        let roots = format!("src = [{FILE_DIRS}]");
         let stage = &planned.stages[0];
-        assert!(check_argv(&planned).contains(&roots), "{capability}");
         let fix = stage.fix.as_ref().unwrap();
-        assert!(fix.command.argv.contains(&roots), "{capability}");
+        argvs.push([check_argv(&planned), fix.command.argv.clone()]);
         assert!(fix.cell_sources, "{capability}");
         assert_eq!(
             fix.accept,
@@ -428,6 +472,39 @@ fn ruff_plans_first_party_roots_per_spawn_and_parses_a_clean_check() {
         let result = parsed(&fixture, &clean).unwrap();
         assert_eq!(result.initial_diagnostics, Vec::new(), "{capability}");
     }
+    let roots = format!("src = [{FILE_DIRS}]");
+    let ruff = |verb: &str, flags: &[&str]| {
+        let head = [
+            "external/ruff/ruff",
+            verb,
+            "--isolated",
+            "--config",
+            roots.as_str(),
+        ];
+        [
+            head.as_slice(),
+            &["--no-cache", "--no-respect-gitignore"],
+            flags,
+            &[FILES],
+        ]
+        .concat()
+        .into_iter()
+        .map(str::to_owned)
+        .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        argvs,
+        [
+            [
+                ruff("format", &["--check", "--output-format", "json"]),
+                ruff("format", &[])
+            ],
+            [
+                ruff("check", &["--output-format", "json"]),
+                ruff("check", &["--fix"])
+            ],
+        ]
+    );
 }
 
 #[test]
@@ -474,13 +551,28 @@ fn rustfmt_plans_one_spawn_with_its_base_and_placeholders() {
     let (_plan, planned) = planned_from(&root, &request);
     let stage = &planned.stages[0];
     assert_eq!(stage.check_budget, None);
-    assert!(check_argv(&planned).contains(&"--check".to_owned()));
-    assert!(check_argv(&planned).contains(&"2024".to_owned()));
     let fix = stage.fix.as_ref().unwrap();
+    let staged_config = format!("{SCRATCH}/rustfmt.toml");
+    let base = [
+        "external/rustfmt/rustfmt",
+        "--edition",
+        "2024",
+        "--color=never",
+        "--config",
+        "skip_children=true",
+        "--config-path",
+        staged_config.as_str(),
+    ];
+    assert_eq!(
+        [check_argv(&planned), fix.command.argv.clone()],
+        [
+            [base.as_slice(), &["--check", FILES]].concat(),
+            [base.as_slice(), &[FILES]].concat()
+        ]
+    );
     assert_eq!(fix.accept, vec![0i32]);
     assert!(!fix.cell_sources);
     assert_eq!(fix.clean_report, CleanReport::Blank);
-    assert!(!fix.command.argv.contains(&"--check".to_owned()));
     assert_eq!(stage.placeholders, vec!["src/lib.rs"]);
 }
 
@@ -493,6 +585,9 @@ fn rustfmt_without_its_base_has_no_plan() {
     };
     let (_dir, root, request) = tool_request(&tool, "format", "");
     let output = root.join("plan.json");
-    assert!(plan(request.to_str().unwrap(), output.to_str().unwrap()).is_err());
+    assert_eq!(
+        plan(request.to_str().unwrap(), output.to_str().unwrap()),
+        Err("pipeline failed: tool execution failed for rustfmt: invariant: rustfmt reached the runner with no bound config; the shipped config should be bound (dx bug)".to_owned())
+    );
     assert!(!output.exists());
 }

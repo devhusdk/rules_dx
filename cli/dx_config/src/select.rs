@@ -49,12 +49,12 @@ pub struct Selection {
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
 pub enum SelectionProblem {
     #[error(
-        "family `{family}` mixes `+`/`-` entries with plain tool names in `{tool}`; \
+        "family `{family}` in dx.toml mixes `+`/`-` entries with plain tool names in `{tool}`; \
          use either a full list or only `+tool` and `-tool` entries"
     )]
     MixedEdit { family: String, tool: String },
     #[error(
-        "family `{family}` gives class `{class}` two owners for `{concern}`: `{first}` and `{second}`; \
+        "family `{family}` in dx.toml gives class `{class}` two owners for `{concern}`: `{first}` and `{second}`; \
          select one of them"
     )]
     OverlappingTools {

@@ -32,7 +32,7 @@ pub enum SyncError {
     Generate(#[from] GenerateError),
     #[error("{}: {source}", path.display())]
     Io { path: PathBuf, source: io::Error },
-    #[error("dx.toml: {0}")]
+    #[error("{0}")]
     Load(#[from] LoadProblem),
 }
 

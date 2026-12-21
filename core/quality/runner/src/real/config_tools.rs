@@ -1,38 +1,22 @@
-use quality_adapter::parsers::actionlint::parse_actionlint;
-use quality_adapter::parsers::ansible_lint::parse_ansible_lint;
 use quality_adapter::parsers::bicep::bicep_build_compile_error;
 use quality_adapter::parsers::container_structure_test::parse_container_structure_test;
-use quality_adapter::parsers::cue::parse_cue;
-use quality_adapter::parsers::deadnix::parse_deadnix;
 use quality_adapter::parsers::keep_sorted::parse_keep_sorted_lint;
-use quality_adapter::parsers::modfmt::parse_modfmt;
-use quality_adapter::parsers::nixfmt::parse_nixfmt;
 use quality_adapter::parsers::opa::{parse_opa_check, parse_opa_fmt};
-use quality_adapter::parsers::pkl::parse_pkl;
 use quality_adapter::parsers::regal::parse_regal;
-use quality_adapter::parsers::terraform::parse_terraform;
 use quality_adapter::parsers::tflint::parse_tflint;
-use quality_adapter::parsers::topiary::parse_topiary;
 use quality_adapter::parsers::trivy_config::parse_trivy_config;
 use quality_adapter::parsers::trivy_image_config::parse_trivy_image_config;
-use quality_adapter::parsers::zizmor::parse_zizmor;
 use quality_commands::commands;
 use quality_finding::common::FileFinding;
 use quality_finding::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 use quality_parsers_markup::lychee::parse_lychee;
-use quality_parsers_markup::typos::parse_typos;
-use quality_parsers_markup::yamlfmt::parse_yamlfmt;
-use quality_parsers_scripting::psscriptanalyzer::{
-    parse_psscriptanalyzer, parse_psscriptanalyzer_format,
-};
-use quality_parsers_scripting::shfmt::parse_shfmt;
 use quality_preflight::{regal_preflight, terraform_preflight};
 
 use super::check::{ToolDef, group_by_parent, without_scratch_url};
 use super::split::SplitCheck;
 use super::{
     Path, PathBuf, RealBackend, RealTool, RunnerError, Scratch, config_lines, deadnix_reports,
-    dependency_failure, execution, lines_of, lychee_online, parsed, reanchor,
+    dependency_failure, execution, lines_of, lychee_online, parse_child, parsed, reanchor,
     yamlfmt_document_start,
 };
 
@@ -52,10 +36,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let invocation = commands::cue_check(&tool.binary, &refs);
             let out = backend.run(tool_id, tool, &invocation, scratch)?;
             let cwd = scratch.root().join(&cwd_rel);
-            parsed(
-                tool_id,
-                parse_cue(&out.stdout, &out.stderr, out.code, &strs, &cwd),
-            )
+            parse_child(tool_id, "cue", out, &strs, &cwd)
         },
     },
     ToolDef {
@@ -164,10 +145,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             }
             let invocation = commands::pkl_check(&tool.binary, &refs);
             let out = backend.run(tool_id, tool, &invocation, scratch)?;
-            parsed(
-                tool_id,
-                parse_pkl(&out.stdout, &out.stderr, out.code, &strs),
-            )
+            parse_child(tool_id, "pkl", out, &strs, scratch.root())
         },
     },
     ToolDef {
@@ -180,7 +158,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let strs: Vec<&str> = names.iter().map(String::as_str).collect();
             let invocation = commands::modfmt_check(&tool.binary, &refs);
             let out = backend.run(tool_id, tool, &invocation, scratch)?;
-            parsed(tool_id, parse_modfmt(&out.stdout, out.code, &strs))
+            parse_child(tool_id, "modfmt", out, &strs, scratch.root())
         },
     },
     ToolDef {
@@ -228,10 +206,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let invocation = commands::terraform_check(&tool.binary, &refs);
             let out = backend.run(tool_id, tool, &invocation, scratch)?;
             let cwd = scratch.root().join(&cwd_rel);
-            parsed(
-                tool_id,
-                parse_terraform(&out.stdout, &out.stderr, out.code, &strs, &cwd),
-            )
+            parse_child(tool_id, "terraform", out, &strs, &cwd)
         },
     },
     ToolDef {
@@ -244,7 +219,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let strs: Vec<&str> = names.iter().map(String::as_str).collect();
             let invocation = yamlfmt_check_invocation(tool, &refs, call.config);
             let out = backend.run(tool_id, tool, &invocation, scratch)?;
-            parsed(tool_id, parse_yamlfmt(&out.stderr, out.code, &strs))
+            parse_child(tool_id, "yamlfmt", out, &strs, scratch.root())
         },
     },
     ToolDef {
@@ -257,7 +232,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let strs: Vec<&str> = names.iter().map(String::as_str).collect();
             let invocation = commands::shfmt_check(&tool.binary, &refs);
             let out = backend.run(tool_id, tool, &invocation, scratch)?;
-            parsed(tool_id, parse_shfmt(&out.stdout, out.code, &strs))
+            parse_child(tool_id, "shfmt", out, &strs, scratch.root())
         },
     },
     ToolDef {
@@ -270,21 +245,19 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let config = call.config;
             let (refs, names) = super::single_run::paths(call);
             let strs: Vec<&str> = names.iter().map(String::as_str).collect();
-            if capability == "format" {
-                let invocation =
-                    commands::psscriptanalyzer_format_check(&tool.binary, &refs, config);
-                let out = backend.run(tool_id, tool, &invocation, scratch)?;
-                return parsed(
-                    tool_id,
-                    parse_psscriptanalyzer_format(&out.stdout, out.code, &strs),
-                );
-            }
-            let invocation = commands::psscriptanalyzer_check(&tool.binary, &refs, config);
+            let (invocation, reads) = if capability == "format" {
+                (
+                    commands::psscriptanalyzer_format_check(&tool.binary, &refs, config),
+                    "psscriptanalyzer_format",
+                )
+            } else {
+                (
+                    commands::psscriptanalyzer_check(&tool.binary, &refs, config),
+                    "psscriptanalyzer",
+                )
+            };
             let out = backend.run(tool_id, tool, &invocation, scratch)?;
-            parsed(
-                tool_id,
-                parse_psscriptanalyzer(&out.stdout, out.code, &strs),
-            )
+            parse_child(tool_id, reads, out, &strs, scratch.root())
         },
     },
     ToolDef {
@@ -452,12 +425,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                         lambda_pattern_names,
                     ))
                 },
-                |out, names| {
-                    parsed(
-                        tool_id,
-                        parse_deadnix(&out.stdout, &out.stderr, out.code, names),
-                    )
-                },
+                |out, names| parse_child(tool_id, "deadnix", out.clone(), names, scratch.root()),
             )
         },
     },
@@ -474,12 +442,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 scratch,
                 pairs,
                 |files| Ok(commands::nixfmt_check(&tool.binary, files)),
-                |out, names| {
-                    parsed(
-                        tool_id,
-                        parse_nixfmt(&out.stdout, &out.stderr, out.code, names),
-                    )
-                },
+                |out, names| parse_child(tool_id, "nixfmt", out.clone(), names, scratch.root()),
             )
         },
     },
@@ -496,7 +459,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 scratch,
                 pairs,
                 |files| Ok(commands::topiary_check(&tool.binary, files)),
-                |out, names| parsed(tool_id, parse_topiary(&out.stdout, out.code, names)),
+                |out, names| parse_child(tool_id, "topiary", out.clone(), names, scratch.root()),
             )
         },
     },
@@ -518,10 +481,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             };
             let invocation = commands::ansible_lint_check(&tool.binary, &refs, &context);
             let out = backend.run(tool_id, tool, &invocation, scratch)?;
-            parsed(
-                tool_id,
-                parse_ansible_lint(&out.stdout, &out.stderr, out.code, &strs),
-            )
+            parse_child(tool_id, "ansible_lint", out, &strs, scratch.root())
         },
     },
     ToolDef {
@@ -537,7 +497,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 scratch,
                 pairs,
                 |files| Ok(commands::typos_check(&tool.binary, files, call.config)),
-                |out, names| parsed(tool_id, parse_typos(&out.stdout, out.code, names)),
+                |out, names| parse_child(tool_id, "typos", out.clone(), names, scratch.root()),
             )
         },
     },
@@ -551,10 +511,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let strs: Vec<&str> = names.iter().map(String::as_str).collect();
             let invocation = zizmor_check_invocation(tool, &refs, call.config)?;
             let out = backend.run(tool_id, tool, &invocation, scratch)?;
-            parsed(
-                tool_id,
-                parse_zizmor(&out.stdout, &out.stderr, out.code, &strs),
-            )
+            parse_child(tool_id, "zizmor", out, &strs, scratch.root())
         },
     },
     ToolDef {
@@ -570,12 +527,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 scratch,
                 pairs,
                 |files| Ok(commands::actionlint_check(&tool.binary, files)),
-                |out, names| {
-                    parsed(
-                        tool_id,
-                        parse_actionlint(&out.stdout, &out.stderr, out.code, names, scratch.root()),
-                    )
-                },
+                |out, names| parse_child(tool_id, "actionlint", out.clone(), names, scratch.root()),
             )
         },
     },
@@ -652,6 +604,30 @@ const TRIVY_DEFAULT_SEVERITIES: &str = include_str!("../../../configs/trivy_conf
 pub(super) const ARM_DIR_REL: &str = "dx-bicep-arm";
 
 pub(super) const DOCKER_ARCHIVE_REL: &str = "dx-oci-image.tar";
+
+const PARSED: &[&str] = &[
+    "actionlint",
+    "ansible_lint",
+    "cue",
+    "deadnix",
+    "modfmt",
+    "nixfmt",
+    "pkl",
+    "psscriptanalyzer",
+    "shfmt",
+    "terraform",
+    "topiary",
+    "typos",
+    "yamlfmt",
+    "zizmor",
+];
+
+pub(super) fn parser(tool_id: &str, capability: &str) -> Option<&'static str> {
+    match (tool_id, capability) {
+        ("psscriptanalyzer", "format") => Some("psscriptanalyzer_format"),
+        _ => PARSED.iter().copied().find(|id| *id == tool_id),
+    }
+}
 
 pub(super) const OCI_LAYOUT_DIR_REL: &str = "dx-oci-layout";
 

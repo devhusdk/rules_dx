@@ -1,7 +1,6 @@
 use super::check::{CheckCall, ToolDef};
 use super::split::{SplitCheck, required_config};
-use super::{Invocation, Path, RealBackend, RunnerError, commands, execution, failed};
-use quality_exec_schema::schema::Step;
+use super::{Invocation, Path, RealBackend, RunnerError, commands, execution, parse_child};
 use quality_finding::common::FileFinding;
 
 pub(super) const TOOLS: &[ToolDef] = &[
@@ -140,12 +139,8 @@ pub(super) fn paths<'a>(call: &'a CheckCall<'a>) -> (Vec<&'a Path>, Vec<String>)
     (refs, names)
 }
 
-pub(crate) fn step_parsers(tool_id: &str, steps: &[Step]) -> Vec<String> {
-    if TOOLS.iter().any(|tool| tool.id == tool_id) {
-        steps.iter().map(|_| tool_id.to_owned()).collect()
-    } else {
-        Vec::new()
-    }
+pub(super) fn parser(tool_id: &str) -> Option<&'static str> {
+    TOOLS.iter().map(|tool| tool.id).find(|id| *id == tool_id)
 }
 
 fn parse(
@@ -156,17 +151,11 @@ fn parse(
     let (_, names) = paths(call);
     let strs: Vec<&str> = names.iter().map(String::as_str).collect();
     let out = backend.run(call.tool_id, call.tool, invocation, &call.staged.scratch)?;
-    let output = quality_parse::Output {
-        code: out.code,
-        stderr: out.stderr,
-        stdout: out.stdout,
-    };
-    quality_parse::parse_output(
+    parse_child(
         call.tool_id,
         call.tool_id,
-        &output,
+        out,
         &strs,
         call.staged.scratch.root(),
     )
-    .map_err(failed)
 }

@@ -3,17 +3,33 @@
 #[cfg(test)]
 mod tests;
 
+use quality_adapter::parsers::actionlint::parse_actionlint;
+use quality_adapter::parsers::ansible_lint::parse_ansible_lint;
+use quality_adapter::parsers::cue::parse_cue;
+use quality_adapter::parsers::deadnix::parse_deadnix;
 use quality_adapter::parsers::hlint::parse_hlint;
 use quality_adapter::parsers::jsonnet_lint::parse_jsonnet_lint;
 use quality_adapter::parsers::jsonnetfmt::parse_jsonnetfmt;
+use quality_adapter::parsers::modfmt::parse_modfmt;
+use quality_adapter::parsers::nixfmt::parse_nixfmt;
+use quality_adapter::parsers::pkl::parse_pkl;
+use quality_adapter::parsers::terraform::parse_terraform;
+use quality_adapter::parsers::topiary::parse_topiary;
+use quality_adapter::parsers::zizmor::parse_zizmor;
 use quality_adapter::{PlacementText, place_finding_with};
 use quality_exec_schema::schema::Run;
 use quality_exec_schema::scratch::Scratch;
 use quality_exec_schema::{Root, detokenized};
 use quality_finding::common::{FileFinding, ParseError};
+use quality_parsers_markup::typos::parse_typos;
 use quality_parsers_markup::typstyle::parse_typstyle;
 use quality_parsers_markup::xml_check::parse_xml_check;
+use quality_parsers_markup::yamlfmt::parse_yamlfmt;
 use quality_parsers_scripting::perlcritic::parse_perlcritic;
+use quality_parsers_scripting::psscriptanalyzer::{
+    parse_psscriptanalyzer, parse_psscriptanalyzer_format,
+};
+use quality_parsers_scripting::shfmt::parse_shfmt;
 use quality_result::proto::Diagnostic;
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
@@ -67,12 +83,27 @@ pub fn parse_output(
     cwd: &Path,
 ) -> Result<Vec<FileFinding>, Failure> {
     let found = match parser {
+        "actionlint" => parse_actionlint(&out.stdout, &out.stderr, out.code, names, cwd),
+        "ansible_lint" => parse_ansible_lint(&out.stdout, &out.stderr, out.code, names),
+        "cue" => parse_cue(&out.stdout, &out.stderr, out.code, names, cwd),
+        "deadnix" => parse_deadnix(&out.stdout, &out.stderr, out.code, names),
         "hlint" => parse_hlint(&out.stdout, &out.stderr, out.code, names),
         "jsonnet_lint" => parse_jsonnet_lint(&out.stdout, &out.stderr, out.code, names),
         "jsonnetfmt" => parse_jsonnetfmt(&out.stdout, &out.stderr, out.code, names),
+        "modfmt" => parse_modfmt(&out.stdout, out.code, names),
+        "nixfmt" => parse_nixfmt(&out.stdout, &out.stderr, out.code, names),
         "perlcritic" => parse_perlcritic(&out.stdout, out.code, names),
+        "pkl" => parse_pkl(&out.stdout, &out.stderr, out.code, names),
+        "psscriptanalyzer" => parse_psscriptanalyzer(&out.stdout, out.code, names),
+        "psscriptanalyzer_format" => parse_psscriptanalyzer_format(&out.stdout, out.code, names),
+        "shfmt" => parse_shfmt(&out.stdout, out.code, names),
+        "terraform" => parse_terraform(&out.stdout, &out.stderr, out.code, names, cwd),
+        "topiary" => parse_topiary(&out.stdout, out.code, names),
+        "typos" => parse_typos(&out.stdout, out.code, names),
         "typstyle" => parse_typstyle(&out.stdout, &out.stderr, out.code, names, cwd),
         "xml_check" => parse_xml_check(&out.stdout, out.code, names),
+        "yamlfmt" => parse_yamlfmt(&out.stderr, out.code, names),
+        "zizmor" => parse_zizmor(&out.stdout, &out.stderr, out.code, names),
         other => {
             return Err(Failure::Output {
                 detail: format!("no parser named {other}"),
@@ -207,15 +238,22 @@ pub fn diagnose(
                     tool_id: tool_id.to_owned(),
                 })
             })?;
-        let batch = run
+        let names = run
             .batch
             .iter()
-            .map(resolved)
+            .map(|rel| {
+                pairs
+                    .iter()
+                    .find(|pair| pair.0 == *rel)
+                    .map(|pair| pair.1.to_string_lossy().into_owned())
+                    .ok_or_else(|| {
+                        execution(format!(
+                            "capture run {:?} checks {rel}, which is not a file of the stage",
+                            run.args
+                        ))
+                    })
+            })
             .collect::<Result<Vec<_>, _>>()?;
-        let names: Vec<String> = batch
-            .iter()
-            .map(|pair| pair.1.to_string_lossy().into_owned())
-            .collect();
         let strs: Vec<&str> = names.iter().map(String::as_str).collect();
         found.extend(
             parse_output(tool_id, parser, &out, &strs, root).map_err(|failure| Failed {

@@ -172,11 +172,12 @@ fn without_a_key_the_cache_stays_off_and_the_gap_names_the_fix() {
     let policy = Machine::local().remote_policy("/ws", true);
     assert_eq!(remote_flags(&policy, "build", &[]), Vec::<String>::new());
     let gap = policy.remote_cache_gap("build", &[]).expect("gap");
-    assert!(gap.contains(BUILDBUDDY), "{gap}");
-    assert!(gap.contains("DX_REMOTE_CACHE_KEY"), "{gap}");
-    assert!(
-        gap.contains(&buildbuddy_key_file().display().to_string()),
-        "{gap}"
+    assert_eq!(
+        gap,
+        format!(
+            "remote cache {BUILDBUDDY} is off: no key found; set DX_REMOTE_CACHE_KEY or write the key to {}",
+            buildbuddy_key_file().display()
+        )
     );
     let off = Machine::local()
         .env("DX_REMOTE_CACHE", "off")

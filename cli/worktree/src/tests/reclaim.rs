@@ -21,7 +21,13 @@ fn a_gone_holder_does_not_let_another_session_release_before_it_is_reclaimable()
     let refused =
         ops::release(&pool, &host, &who("s2", 20), &added.path, false).expect_err("not yours");
     assert_eq!(refused.code, "slot_leased");
-    assert!(refused.message.contains("(gone)"), "{}", refused.message);
+    assert_eq!(
+        refused.message,
+        format!(
+            "slot {} is leased to session s1 pid 10 (gone); only that holder can release it unless it is reclaimable, or pass --force",
+            added.slot
+        )
+    );
     drop(dx_test_git::git_ok(
         &added.path,
         &added.path,
@@ -67,11 +73,9 @@ fn a_dead_holder_with_a_clean_pushed_tree_is_reclaimed_after_the_quiet_period() 
     let listing = ops::list(&pool, &host, false).expect("list");
     assert_eq!(slot_one(&listing).state, State::Reclaimable);
     assert_eq!(slot_one(&listing).reason, None);
-    assert!(
-        slot_one(&listing)
-            .holder
-            .as_deref()
-            .is_some_and(|holder| holder.contains("(gone)"))
+    assert_eq!(
+        slot_one(&listing).holder.as_deref(),
+        Some("session s1 pid 10 (gone)")
     );
     host.serve(70, &first.path);
     let second = ops::add(&pool, &host, &who("s2", 20), &existing("feature/a")).expect("second");
@@ -85,11 +89,9 @@ fn a_dead_holder_with_a_clean_pushed_tree_is_reclaimed_after_the_quiet_period() 
     assert_eq!(host.shutdown_paths(), vec![first.path]);
     let after = ops::list(&pool, &host, false).expect("list");
     assert_eq!(slot_one(&after).state, State::Held);
-    assert!(
-        slot_one(&after)
-            .holder
-            .as_deref()
-            .is_some_and(|holder| holder.contains("s2"))
+    assert_eq!(
+        slot_one(&after).holder.as_deref(),
+        Some("session s2 pid 20")
     );
 }
 
@@ -146,10 +148,13 @@ fn a_slot_with_a_running_dx_command_is_not_reclaimed_or_released() {
         let release_refusal =
             ops::release(&pool, &host, &who("s2", 20), &first.path, force).expect_err("busy");
         assert_eq!(release_refusal.code, "slot_busy");
-        assert!(
-            release_refusal.message.contains("running a dx command"),
-            "{}",
-            release_refusal.message
+        assert_eq!(
+            release_refusal.message,
+            format!(
+                "slot {} at {} is running a dx command; wait for it to finish",
+                first.slot,
+                first.path.display()
+            )
         );
     }
     assert_eq!(
@@ -225,13 +230,14 @@ fn low_disk_add_leases_the_warmest_slot_and_drops_other_free_bases_oldest_first(
         .filter(|warning| warning.code == "disk_low")
         .collect();
     assert_eq!(warnings.len(), 1);
-    assert!(
-        warnings[0].message.contains(&format!(
-            "removed 1 orphaned output base(s) and the output bases of free slot(s) {}, {}",
-            slots[0].slot, slots[1].slot
-        )),
-        "{}",
-        warnings[0].message
+    assert_eq!(
+        warnings[0].message,
+        format!(
+            "low disk at {}: 5.0 GiB free; removed 1 orphaned output base(s) and the output bases of free slot(s) {}, {}; 50.0 GiB free now",
+            pool.base.display(),
+            slots[0].slot,
+            slots[1].slot
+        )
     );
 }
 
@@ -251,15 +257,12 @@ fn add_refuses_disk_full_after_reclaim() {
     host.script_disk(&fixture.cache, FULL);
     let error = ops::add(&pool, &host, &me, &create("feature/b")).expect_err("full");
     assert_eq!(error.code, "disk_full");
-    assert!(
-        error.message.contains("512.0 MiB free"),
-        "{}",
-        error.message
-    );
-    assert!(
-        error.message.contains("prune --apply --bases"),
-        "{}",
-        error.message
+    assert_eq!(
+        error.message,
+        format!(
+            "disk full: 512.0 MiB free at {}; cannot check out feature/b; free disk space with `dx worktree prune --apply --bases`",
+            pool.base.display()
+        )
     );
     assert!(!base.exists(), "reclaim ran before the refusal");
     assert_eq!(pool.records().len(), records, "no slot record is left");
@@ -294,10 +297,12 @@ fn low_disk_add_keeps_the_base_of_the_slot_it_leases() {
         .filter(|warning| warning.code == "disk_low")
         .collect();
     assert_eq!(warnings.len(), 1, "{:?}", right_value.warnings);
-    assert!(
-        warnings[0].message.contains("nothing to reclaim"),
-        "{}",
-        warnings[0].message
+    assert_eq!(
+        warnings[0].message,
+        format!(
+            "low disk at {}: 5.0 GiB free; nothing to reclaim; run dx worktree prune --apply",
+            pool.base.display()
+        )
     );
 }
 
@@ -323,13 +328,13 @@ fn full_disk_add_drops_the_leased_slot_base_as_a_last_resort() {
         .filter(|warning| warning.code == "disk_low")
         .collect();
     assert_eq!(warnings.len(), 1, "{:?}", right_value.warnings);
-    assert!(
-        warnings[0].message.contains(&format!(
-            "removed the output bases of slot {}, which this lease reuses",
+    assert_eq!(
+        warnings[0].message,
+        format!(
+            "low disk at {}: 512.0 MiB free; nothing to reclaim; disk full: 512.0 MiB free; removed the output bases of slot {}, which this lease reuses; 50.0 GiB free now",
+            pool.base.display(),
             left_value.slot
-        )),
-        "{}",
-        warnings[0].message
+        )
     );
 }
 
@@ -354,10 +359,13 @@ fn low_disk_reclaim_keeps_a_free_slot_base_whose_server_will_not_stop() {
     assert_eq!(host.shutdown_paths(), vec![left_value.path]);
     assert!(base.exists(), "a base with a running server stays");
     assert!(reclaimed.skipped, "the skip is reported");
-    assert!(
-        reclaimed.warning.message.contains("server would not stop"),
-        "{}",
-        reclaimed.warning.message
+    assert_eq!(
+        reclaimed.warning.message,
+        format!(
+            "low disk at {}: 5.0 GiB free; nothing to reclaim; kept the output bases of free slot(s) {} (server would not stop); run dx worktree prune --apply",
+            pool.base.display(),
+            left_value.slot
+        )
     );
 }
 
@@ -505,12 +513,13 @@ fn reclaim_keeps_the_workspace_slot() {
         .expect("a reclaim message");
     assert!(base_a.exists(), "the workspace being built keeps its base");
     assert!(!base_b.exists());
-    assert!(
-        message.contains(&format!(
-            "removed the output bases of free slot(s) {}",
+    assert_eq!(
+        message,
+        format!(
+            "low disk at {}: 5.0 GiB free; removed the output bases of free slot(s) {}; 50.0 GiB free now",
+            pool.base.display(),
             right_value.slot
-        )),
-        "{message}"
+        )
     );
 }
 
@@ -550,9 +559,12 @@ fn reclaim_for_build_without_a_pool_drops_orphans_and_creates_no_pool() {
     host.script_space(&[LOW, LOW, OK]);
     let message = crate::reclaim_for_build_with(&fixture.main, &fixture.cache, &host)
         .expect("a reclaim message");
-    assert!(
-        message.contains("removed 1 orphaned output base(s)"),
-        "{message}"
+    assert_eq!(
+        message,
+        format!(
+            "low disk at {}: 5.0 GiB free; removed 1 orphaned output base(s); 50.0 GiB free now",
+            fixture.cache.display()
+        )
     );
     assert!(!orphan.exists());
     assert!(!fixture.cache.exists());
@@ -585,9 +597,12 @@ fn low_disk_reclaim_drops_install_bases_no_server_uses() {
     host.script_space(&[LOW, LOW, OK]);
     let message = crate::reclaim_for_build_with(&fixture.main, &fixture.cache, &host)
         .expect("a reclaim message");
-    assert!(
-        message.contains("removed 1 unused install base(s)"),
-        "{message}"
+    assert_eq!(
+        message,
+        format!(
+            "low disk at {}: 5.0 GiB free; removed 1 unused install base(s); 50.0 GiB free now",
+            fixture.cache.display()
+        )
     );
     assert!(!stale.exists());
     assert!(used.exists());
@@ -701,12 +716,13 @@ fn reclaim_for_build_reports_a_removed_free_base() {
     host.script_space(&[LOW, LOW, LOW, OK]);
     let message = crate::reclaim_for_build_with(&fixture.main, &fixture.cache, &host)
         .expect("a reclaim message");
-    assert!(
-        message.contains(&format!(
-            "removed the output bases of free slot(s) {}",
+    assert_eq!(
+        message,
+        format!(
+            "low disk at {}: 5.0 GiB free; removed the output bases of free slot(s) {}; 50.0 GiB free now",
+            pool.base.display(),
             left_value.slot
-        )),
-        "{message}"
+        )
     );
     assert!(!base.exists());
 }
@@ -765,10 +781,12 @@ fn low_disk_keeps_orphan_bases_a_server_still_uses() {
         .expect("warning");
     assert!(orphan.exists());
     assert!(!reclaimed.removed);
-    assert!(
-        reclaimed.warning.message.contains("nothing to reclaim"),
-        "{}",
-        reclaimed.warning.message
+    assert_eq!(
+        reclaimed.warning.message,
+        format!(
+            "low disk at {}: 5.0 GiB free; nothing to reclaim; run dx worktree prune --apply",
+            pool.base.display()
+        )
     );
 }
 
@@ -804,13 +822,13 @@ fn release_on_low_disk_drops_the_least_recently_used_free_base_first() {
     );
     assert_eq!(released.warnings.len(), 1);
     assert_eq!(released.warnings[0].code, "disk_low");
-    assert!(
-        released.warnings[0].message.contains(&format!(
-            "removed the output bases of free slot(s) {}",
+    assert_eq!(
+        released.warnings[0].message,
+        format!(
+            "low disk at {}: 5.0 GiB free; removed the output bases of free slot(s) {}; 50.0 GiB free now",
+            pool.base.display(),
             right_value.slot
-        )),
-        "{}",
-        released.warnings[0].message
+        )
     );
 }
 
@@ -835,13 +853,13 @@ fn low_disk_on_another_output_root_reclaims_bases_on_that_root() {
     assert!(!orphan.exists());
     assert!(!base.exists());
     assert!(reclaimed.removed);
-    assert!(
-        reclaimed.warning.message.contains(&format!(
-            "removed 1 orphaned output base(s) and the output bases of free slot(s) {}",
+    assert_eq!(
+        reclaimed.warning.message,
+        format!(
+            "low disk at {}: 3.0 GiB free; removed 1 orphaned output base(s) and the output bases of free slot(s) {}; 3.0 GiB free now; run dx worktree prune --apply",
+            roots.display(),
             left_value.slot
-        )),
-        "{}",
-        reclaimed.warning.message
+        )
     );
 }
 
@@ -878,13 +896,13 @@ fn low_disk_on_another_output_root_keeps_bases_on_a_root_with_room() {
     assert!(!base_b.exists());
     assert!(base_a.exists(), "a base on a disk with room stays");
     assert_eq!(host.shutdown_count(), shutdowns + 1);
-    assert!(
-        reclaimed.warning.message.contains(&format!(
-            "removed 1 orphaned output base(s) and the output bases of free slot(s) {}",
+    assert_eq!(
+        reclaimed.warning.message,
+        format!(
+            "low disk at {}: 3.0 GiB free; removed 1 orphaned output base(s) and the output bases of free slot(s) {}; 3.0 GiB free now; run dx worktree prune --apply",
+            low.display(),
             right_value.slot
-        )),
-        "{}",
-        reclaimed.warning.message
+        )
     );
 }
 
@@ -930,12 +948,13 @@ fn low_disk_on_another_output_root_reclaims_before_a_build() {
     host.script_disk(&roots, ROOT_LOW);
     let message = crate::reclaim_for_build_with(&fixture.main, &fixture.cache, &host)
         .expect("a reclaim message");
-    assert!(
-        message.contains(&format!(
-            "removed the output bases of free slot(s) {}",
+    assert_eq!(
+        message,
+        format!(
+            "low disk at {}: 3.0 GiB free; removed the output bases of free slot(s) {}; 3.0 GiB free now; run dx worktree prune --apply",
+            roots.display(),
             left_value.slot
-        )),
-        "{message}"
+        )
     );
     assert!(!base.exists());
 }
@@ -1219,13 +1238,12 @@ fn reclaim_drops_stale_downloads_before_free_slot_bases() {
     assert!(older.exists(), "reclaim stops once disk recovers");
     assert!(recent.exists());
     assert!(base.exists(), "the free slot keeps its output base");
-    assert!(
-        reclaimed
-            .warning
-            .message
-            .contains("removed 1 repository cache download(s)"),
-        "{}",
-        reclaimed.warning.message
+    assert_eq!(
+        reclaimed.warning.message,
+        format!(
+            "low disk at {}: 5.0 GiB free; removed 1 repository cache download(s); 50.0 GiB free now",
+            pool.base.display()
+        )
     );
 }
 

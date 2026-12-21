@@ -594,8 +594,12 @@ mod tests {
         let (panicked_ok, panicked) = ghc("misplaced_werror", files, &without);
         assert!(!panicked_ok, "{panicked}");
         assert_eq!(
-            panicked.lines().next(),
-            Some("ghc: panic! (the 'impossible' happened)"),
+            panicked
+                .lines()
+                .next()
+                .and_then(|line| line.split_once(": "))
+                .map(|(_program, message)| message),
+            Some("panic! (the 'impossible' happened)"),
             "GHC reports the promoted warning without a panic now, so PANIC_FREE_GHCOPTS can go: {panicked}"
         );
     }

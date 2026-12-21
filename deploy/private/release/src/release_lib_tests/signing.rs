@@ -7,17 +7,12 @@ use core::error::Error;
 use std::path::Path;
 use std::path::PathBuf;
 
+const IDENTITY: &str =
+    "https://github.com/devhusdk/rules_dx/.github/workflows/release.yml@refs/tags/v0.0.0-dryrun";
+
 #[test]
 fn signing_argv_pins_bundle_and_version() {
-    fn after<'argv>(argv: &'argv [String], flag: &str) -> Option<&'argv str> {
-        let at = argv.iter().position(|arg| arg == flag)?;
-        argv.get(at + 1).map(String::as_str)
-    }
     let sign = signing_sign_argv("/pin/cosign", "/tmp/a.bin", "a.bin.bundle");
-    assert_eq!(sign.first().map(String::as_str), Some("/pin/cosign"));
-    assert!(sign.contains(&"sign-blob".to_owned()));
-    assert_eq!(after(&sign, "--bundle"), Some("a.bin.bundle"));
-    assert!(sign.contains(&"/tmp/a.bin".to_owned()));
     let verify = signing_verify_argv(
         "/pin/cosign",
         "/tmp/a.bin",
@@ -25,12 +20,31 @@ fn signing_argv_pins_bundle_and_version() {
         "IDENT",
         "ISSUER",
     );
-    assert_eq!(verify.first().map(String::as_str), Some("/pin/cosign"));
-    assert!(verify.contains(&"verify-blob".to_owned()));
-    assert_eq!(after(&verify, "--bundle"), Some("a.bin.bundle"));
-    assert_eq!(after(&verify, "--certificate-identity"), Some("IDENT"));
-    assert_eq!(after(&verify, "--certificate-oidc-issuer"), Some("ISSUER"));
-    assert!(verify.contains(&"/tmp/a.bin".to_owned()));
+    assert_eq!(
+        sign,
+        [
+            "/pin/cosign",
+            "sign-blob",
+            "--yes",
+            "--bundle",
+            "a.bin.bundle",
+            "/tmp/a.bin"
+        ]
+    );
+    assert_eq!(
+        verify,
+        [
+            "/pin/cosign",
+            "verify-blob",
+            "--bundle",
+            "a.bin.bundle",
+            "--certificate-identity",
+            "IDENT",
+            "--certificate-oidc-issuer",
+            "ISSUER",
+            "/tmp/a.bin",
+        ]
+    );
     let real =
         "  ______   ______\nGitVersion:    v9.8.7\nGitCommit:     abc\nGoVersion:     go1.25\n";
     assert_eq!(cosign_git_version(real), Some("v9.8.7"));
@@ -76,7 +90,7 @@ fn signing_scenario(
         .map_err(|error| SigningError::Sign(format!("hash fake cosign: {error}")))?;
     let path = script.to_string_lossy().into_owned();
     signing_run(
-        "https://github.com/devhusdk/rules_dx/.github/workflows/release.yml@refs/tags/v0.0.0-dryrun",
+        IDENTITY,
         SIGNING_ISSUER_DEFAULT,
         assets,
         false,
@@ -85,11 +99,16 @@ fn signing_scenario(
     )
 }
 
-fn stub_cosign(dir: &Path, version_line: &str, sign_exit: i32, verify_exit: i32) -> PathBuf {
+fn stub_cosign(
+    dir: &Path,
+    version_line: &str,
+    (sign_exit, verify_exit): (i32, i32),
+    stderr: &str,
+) -> PathBuf {
     let tool = dx_testing::sidecar_tool(dir, "", "", 0);
     dx_testing::sidecar_reply(&tool, "version", &format!("{version_line}\n"), "", 0);
-    dx_testing::sidecar_reply(&tool, "sign-blob", "", "", sign_exit);
-    dx_testing::sidecar_reply(&tool, "verify-blob", "", "", verify_exit);
+    dx_testing::sidecar_reply(&tool, "sign-blob", "", stderr, sign_exit);
+    dx_testing::sidecar_reply(&tool, "verify-blob", "", stderr, verify_exit);
     tool
 }
 
@@ -103,7 +122,7 @@ fn stub_signing_scenario(
         .map_err(|error| SigningError::Sign(format!("hash fake cosign: {error}")))?;
     let path = tool.to_string_lossy().into_owned();
     signing_run(
-        "https://github.com/devhusdk/rules_dx/.github/workflows/release.yml@refs/tags/v0.0.0-dryrun",
+        IDENTITY,
         SIGNING_ISSUER_DEFAULT,
         assets,
         false,
@@ -119,65 +138,81 @@ fn signing_live_enforces_pinned_cosign() {
     let assets = [asset.to_string_lossy().into_owned()];
     let good = "GitVersion:    v9.8.7";
     let outdir = scratch.path().join("out");
-    let scenario = |name: &str, version: &str, sign: i32, verify: i32, sha: Option<&str>| {
-        let tool = stub_cosign(&scratch.path().join(name), version, sign, verify);
-        stub_signing_scenario(&assets, &outdir, &tool, sha)
-    };
-    let err = scenario("wrong-sha", good, 0, 0, Some(&"0".repeat(64))).expect_err("wrong sha");
-    assert!(matches!(err, SigningError::Pin(_)), "got {err:?}");
-    assert!(err.to_string().contains("has sha256"), "got {err}");
-    assert!(err.to_string().contains("refusing to sign"), "got {err}");
-    let err_second =
-        scenario("longer-version", "GitVersion:    v9.8.70", 0, 0, None).expect_err("v9.8.70");
-    assert!(
-        matches!(err_second, SigningError::Pin(_)),
-        "got {err_second:?}"
-    );
-    assert!(
-        err_second.to_string().contains("GitVersion must be v9.8.7"),
-        "got {err_second}"
-    );
-    assert!(
-        err_second.to_string().contains("got: v9.8.70"),
-        "got {err_second}"
-    );
-    let err_third = scenario(
-        "version-elsewhere",
-        "cosign version v9.8.7 (go1.25)",
-        0,
-        0,
-        None,
-    )
-    .expect_err("no GitVersion line");
-    assert!(
-        matches!(err_third, SigningError::Pin(_)),
-        "got {err_third:?}"
-    );
-    assert!(
-        err_third.to_string().contains("got: none"),
-        "got {err_third}"
-    );
-    let err_fourth = scenario("sign-fails", good, 1, 0, None).expect_err("sign fails");
-    assert!(
-        matches!(err_fourth, SigningError::Sign(_)),
-        "got {err_fourth:?}"
-    );
-    assert!(
-        err_fourth.to_string().contains("failed for"),
-        "got {err_fourth}"
-    );
-    assert!(
-        err_fourth.to_string().contains("publishing nothing"),
-        "got {err_fourth}"
-    );
-    let err_fifth = scenario("verify-fails", good, 0, 1, None).expect_err("verify fails");
-    assert!(
-        matches!(err_fifth, SigningError::Sign(_)),
-        "got {err_fifth:?}"
-    );
-    assert!(
-        err_fifth.to_string().contains("bundle rejected"),
-        "got {err_fifth}"
+    let scenario =
+        |name: &str, version: &str, exits: (i32, i32), stderr: &str, sha: Option<&str>| {
+            let tool = stub_cosign(&scratch.path().join(name), version, exits, stderr);
+            stub_signing_scenario(&assets, &outdir, &tool, sha)
+        };
+    let rejected = [
+        scenario("wrong-sha", good, (0, 0), "", Some(&"0".repeat(64))),
+        scenario("longer-version", "GitVersion:    v9.8.70", (0, 0), "", None),
+        scenario(
+            "version-elsewhere",
+            "cosign version v9.8.7 (go1.25)",
+            (0, 0),
+            "",
+            None,
+        ),
+        scenario("sign-fails", good, (1, 0), "", None),
+        scenario(
+            "verify-fails",
+            good,
+            (0, 1),
+            "error: none of the expected identities matched\n",
+            None,
+        ),
+    ]
+    .map(|run| {
+        let err = run.expect_err("rejected");
+        let kind = match err {
+            SigningError::Pin(_) => "pin",
+            SigningError::Sign(_) => "sign",
+            _ => "other",
+        };
+        (kind, err.to_string())
+    });
+    let tool = |name: &str| scratch.path().join(name).join("sidecar");
+    let stub_sha = dx_digest::sha256_file_hex(&tool("wrong-sha")).expect("hash stub");
+    let (shown, bundle) = (&assets[0], outdir.join("artifact.bin.bundle"));
+    let bundle = bundle.display();
+    let pinned = "(pinned per deploy/private/release/pins.json)";
+    assert_eq!(
+        rejected,
+        [
+            (
+                "pin",
+                format!(
+                    "signing: cosign at {} has sha256 {stub_sha}, want {} {pinned}; refusing to sign",
+                    tool("wrong-sha").display(),
+                    "0".repeat(64)
+                )
+            ),
+            (
+                "pin",
+                format!("signing: cosign GitVersion must be v9.8.7 {pinned}; got: v9.8.70")
+            ),
+            (
+                "pin",
+                format!("signing: cosign GitVersion must be v9.8.7 {pinned}; got: none")
+            ),
+            (
+                "sign",
+                format!(
+                    "signing: '{} sign-blob --yes --bundle {bundle} {shown}' failed for {shown}: \
+                     exit status: 1; publishing nothing",
+                    tool("sign-fails").display()
+                )
+            ),
+            (
+                "sign",
+                format!(
+                    "signing: '{} verify-blob --bundle {bundle} --certificate-identity {IDENTITY} \
+                     --certificate-oidc-issuer {SIGNING_ISSUER_DEFAULT} {shown}' failed for {shown}: \
+                     error: none of the expected identities matched; bundle rejected, publishing nothing",
+                    tool("verify-fails").display()
+                )
+            ),
+        ]
     );
     scratch.close().expect("cleanup");
 }
@@ -201,47 +236,50 @@ fn signing_live_signs_and_reports_spawn_failures() {
     )
     .expect("live sign");
     assert!(bundle.is_file(), "missing {}", bundle.display());
-    assert!(ok.contains("live sign with cosign v9.8.7"), "got {ok}");
-    assert!(
-        ok.contains(&format!("signed: {} -> {}", assets[0], bundle.display())),
-        "got {ok}"
+    assert_eq!(
+        ok,
+        format!(
+            "signing: live sign with cosign v9.8.7 on https://tuf-repo-cdn.sigstore.dev:\n  \
+             signed: {} -> {} (verified)\n",
+            assets[0],
+            bundle.display()
+        )
     );
-    assert!(ok.contains("(verified)"), "got {ok}");
-    let err_sixth = scenario(
-        "gone-at-sign",
-        &format!("#!/bin/sh\necho \"{good}\"\n/bin/rm -f \"$0\"\nexit 0\n"),
-        None,
-    )
-    .expect_err("sign spawn fails");
-    assert!(
-        matches!(err_sixth, SigningError::Sign(_)),
-        "got {err_sixth:?}"
-    );
-    assert!(
-        err_sixth.to_string().contains("cosign sign-blob"),
-        "got {err_sixth}"
-    );
-    assert!(
-        err_sixth.to_string().starts_with("signing: cannot run '"),
-        "got {err_sixth}"
-    );
-    let err_seventh = scenario(
-        "gone-at-verify",
-        &fake_cosign(good, "/bin/rm -f \"$0\"; exit 0", "exit 0"),
-        None,
-    )
-    .expect_err("verify spawn fails");
-    assert!(
-        matches!(err_seventh, SigningError::Sign(_)),
-        "got {err_seventh:?}"
-    );
-    assert!(
-        err_seventh.to_string().contains("cannot run '"),
-        "got {err_seventh}"
-    );
-    assert!(
-        err_seventh.to_string().contains("cosign verify-blob"),
-        "got {err_seventh}"
+    let spawn_failed = [
+        scenario(
+            "gone-at-sign",
+            &format!("#!/bin/sh\necho \"{good}\"\n/bin/rm -f \"$0\"\nexit 0\n"),
+            None,
+        ),
+        scenario(
+            "gone-at-verify",
+            &fake_cosign(good, "/bin/rm -f \"$0\"; exit 0", "exit 0"),
+            None,
+        ),
+    ]
+    .map(|run| {
+        let err = run.expect_err("spawn fails");
+        (matches!(err, SigningError::Sign(_)), err.to_string())
+    });
+    let (shown, bundle) = (&assets[0], bundle.display());
+    let gone = std::fs::metadata(scratch.path().join("gone-at-sign/cosign")).unwrap_err();
+    assert_eq!(
+        spawn_failed,
+        [
+            (
+                true,
+                format!(
+                    "signing: cannot run cosign sign-blob --yes --bundle {bundle} {shown}: {gone}"
+                )
+            ),
+            (
+                true,
+                format!(
+                    "signing: cannot run cosign verify-blob --bundle {bundle} --certificate-identity {IDENTITY} \
+                     --certificate-oidc-issuer {SIGNING_ISSUER_DEFAULT} {shown}: {gone}"
+                )
+            ),
+        ]
     );
     scratch.close().expect("cleanup");
 }
@@ -251,7 +289,12 @@ fn signing_outdir_error_keeps_source() {
     let scratch = scratch_dir();
     let asset = write_artifact(scratch.path(), "artifact.bin", b"artifact bytes\n");
     let assets = [asset.to_string_lossy().into_owned()];
-    let script = stub_cosign(&scratch.path().join("bin"), "GitVersion:    v9.8.7", 0, 0);
+    let script = stub_cosign(
+        &scratch.path().join("bin"),
+        "GitVersion:    v9.8.7",
+        (0, 0),
+        "",
+    );
     let sha256 = dx_digest::sha256_file_hex(&script).expect("hash fake cosign");
     let path = script.to_string_lossy().into_owned();
     let blocker = write_artifact(scratch.path(), "blocker", b"file\n");
@@ -265,9 +308,13 @@ fn signing_outdir_error_keeps_source() {
     )
     .expect_err("outdir under a file");
     assert!(matches!(err, SigningError::Outdir(_)), "got {err:?}");
-    assert!(
-        err.to_string().starts_with("signing: cannot create "),
-        "got {err}"
+    assert_eq!(
+        err.to_string(),
+        format!(
+            "signing: cannot create {}: {}",
+            blocker.join("out").display(),
+            std::fs::create_dir_all(blocker.join("out")).unwrap_err()
+        )
     );
     assert!(Error::source(&err).is_some());
     scratch.close().expect("cleanup");
@@ -284,7 +331,7 @@ fn signing_records_track_failure_and_partial() {
     ];
     let good = "GitVersion:    v9.8.7";
     let run = |name: &str, verify: &[(&str, i32)]| -> Vec<OpRecord> {
-        let script = stub_cosign(&scratch.path().join(name), good, 0, 0);
+        let script = stub_cosign(&scratch.path().join(name), good, (0, 0), "");
         for &(key, exit) in verify {
             dx_testing::sidecar_reply(&script, key, "", "", exit);
         }
@@ -308,10 +355,15 @@ fn signing_records_track_failure_and_partial() {
     );
     let partial = run("bad-second", &[("verify-blob.1", 1)]);
     assert_eq!(states(&partial), [OpState::Executed, OpState::Partial]);
-    assert!(
-        partial[1].detail.contains("bundle rejected"),
-        "got {}",
-        partial[1].detail
+    let (out, second_shown) = (scratch.path().join("out"), &assets[1]);
+    assert_eq!(
+        partial[1].detail,
+        format!(
+            "signing: '{} verify-blob --bundle {} --certificate-identity ID --certificate-oidc-issuer ISS {second_shown}' \
+             failed for {second_shown}: exit status: 1; bundle rejected, publishing nothing",
+            scratch.path().join("bad-second/sidecar").display(),
+            out.join("second.bin.bundle").display()
+        )
     );
     scratch.close().expect("cleanup");
 }

@@ -31,8 +31,8 @@ use dx_exec_core::audit_policy;
 use dx_exec_core::common::Dispatch;
 use dx_exec_core::common::Env;
 use dx_exec_core::common::emit_built;
-use dx_exec_core::common::pre_exec;
 use dx_exec_core::common::report_dx_error;
+use dx_exec_core::common::{Failure, report_failure};
 use dx_output::OutputMode;
 use dx_output::command_started;
 use dx_plan::args;
@@ -198,7 +198,7 @@ fn run(
     let only_builtins = !invocation.targets.is_empty() && selectors.is_empty();
     let resolved = match load_resolved(workspace, &selectors, only_builtins) {
         Ok(resolved) => resolved,
-        Err(message) => return pre_exec(invocation.output, out, err, &message),
+        Err(failure) => return report_failure(invocation.output, out, err, &failure),
     };
     let json = invocation.output == OutputMode::Json;
     if json && let Err(exit) = emit_built(out, command_started("update", "default")) {
@@ -354,17 +354,18 @@ fn load_resolved(
     workspace: &Path,
     selectors: &[String],
     only_builtins: bool,
-) -> Result<Vec<dependency_sets::ResolvedTarget>, String> {
+) -> Result<Vec<dependency_sets::ResolvedTarget>, Failure> {
     if only_builtins {
         return Ok(Vec::new());
     }
     match dependency_sets::load(workspace) {
-        Ok(Some(registry)) => {
-            dependency_sets::resolve(&registry, selectors).map_err(|error| error.to_string())
-        }
+        Ok(Some(registry)) => dependency_sets::resolve(&registry, selectors)
+            .map_err(|error| Failure::dependency_sets(&error)),
         Ok(None) if selectors.is_empty() => Ok(Vec::new()),
-        Ok(None) => Err(super::update::no_sets_message(workspace)),
-        Err(error) => Err(error.to_string()),
+        Ok(None) => Err(Failure::invalid_arguments(&super::update::no_sets_message(
+            workspace,
+        ))),
+        Err(error) => Err(Failure::dependency_sets(&error)),
     }
 }
 

@@ -103,7 +103,7 @@ Text only. dx prints a summary line, then the build and the launcher output as t
 - `Dry run of <label> (nothing published; publish with: <command>)`.
 - `Validated <label> (built, not published; publish with: <command>)` for a plain executable target.
 
-`--quiet` hides these lines. Reports: none.
+`--quiet` hides these lines. A launcher that exits nonzero prints `dx: <label> exited <code>`, even with `--quiet`, so a pattern run names each deployment that failed. Reports: none.
 
 ## Exit codes
 

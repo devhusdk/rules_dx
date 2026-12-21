@@ -59,6 +59,7 @@ use dx_exec_core::common::Env;
 use dx_exec_core::common::check_stdout_write;
 use dx_exec_core::common::emit_built;
 use dx_exec_core::common::pre_exec;
+use dx_exec_core::common::{Failure, report_failure};
 use dx_output::OutputMode;
 use dx_output::command_started;
 use dx_plan::args::Command;
@@ -86,14 +87,15 @@ fn load_audit(
     invocation: &Invocation,
     workspace: &Path,
     effective: &[String],
-) -> Result<LoadedAudit, String> {
-    let maybe_registry = dependency_sets::load(workspace).map_err(|error| error.to_string())?;
+) -> Result<LoadedAudit, Failure> {
+    let maybe_registry =
+        dependency_sets::load(workspace).map_err(|error| Failure::dependency_sets(&error))?;
     let Some(registry) = maybe_registry else {
-        return Err(no_dependency_sets());
+        return Err(Failure::invalid_arguments(&no_dependency_sets()));
     };
-    let excludes = exclude::load(workspace).map_err(|error| error.to_string())?;
+    let excludes = exclude::load(workspace).map_err(|error| Failure::resolve(&error))?;
     let configured_sets = resolve_configured_audit_sets(&registry, effective, &excludes)
-        .map_err(|error| error.to_string())?;
+        .map_err(|error| Failure::invalid_arguments(&error.to_string()))?;
     let owned: Vec<&str> = registry
         .sets
         .iter()
@@ -101,7 +103,8 @@ fn load_audit(
         .map(String::as_str)
         .collect();
     let unowned = if invocation.command == Command::Security {
-        audit_uncovered::find_unowned(workspace, &owned).map_err(|error| error.to_string())?
+        audit_uncovered::find_unowned(workspace, &owned)
+            .map_err(|error| Failure::invalid_arguments(&error.to_string()))?
     } else {
         Vec::new()
     };
@@ -153,7 +156,7 @@ pub fn execute_audit(invocation: &Invocation, env: Env<'_>) -> i32 {
     let verbose = invocation.chatty() && !stdout_report;
     let loaded = match load_audit(invocation, workspace, &effective) {
         Ok(loaded) => loaded,
-        Err(message) => return pre_exec(invocation.output, out, err, &message),
+        Err(failure) => return report_failure(invocation.output, out, err, &failure),
     };
     let sets: Vec<AuditTarget<'_>> = loaded
         .configured_sets

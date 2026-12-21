@@ -613,6 +613,6 @@ fn consumer_invalid_config_fails_before_any_backend() {
     let runner = ScriptRunner::new(&[]);
     let (code, out, err) = run_with(&["update", "--output=json"], &runner, &harness);
     assert_eq!(code, 2i32, "{out}{err}");
-    assert_eq!(set_outcomes(&out), outcomes(&[("invalid_arguments", "")]));
+    assert_eq!(set_outcomes(&out), outcomes(&[("invalid_config", "")]));
     assert!(runner.calls.borrow().is_empty());
 }

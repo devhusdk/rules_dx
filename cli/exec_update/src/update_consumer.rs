@@ -5,8 +5,8 @@ use crate::staged::{StagedError, ToolRun, run_staged_core, write_outputs};
 use alloc::collections::BTreeMap;
 use dx_adopt::dependency_sets::{self, Ecosystem, ResolvedSet, ResolvedTarget, Selection};
 use dx_exec_core::common::{
-    Env, check_stdout_write, emit_built, frozen_summary, network_env, offline_summary, pre_exec,
-    windows_env,
+    Env, check_stdout_write, dependency_sets_failed, emit_built, frozen_summary, network_env,
+    offline_summary, windows_env,
 };
 use dx_exec_reports::pinned_tool::QueryBazel;
 use dx_exec_reports::uv_tools::UvTools;
@@ -114,7 +114,7 @@ pub(super) fn execute_configured(
     } = env;
     let resolved = match dependency_sets::resolve(registry, &invocation.targets) {
         Ok(resolved) => resolved,
-        Err(error) => return pre_exec(invocation.output, out, err, &error.to_string()),
+        Err(error) => return dependency_sets_failed(invocation.output, out, err, &error),
     };
     let summary = frozen_summary(
         offline_summary(display_summary(&resolved, mode), invocation.offline),
@@ -258,16 +258,37 @@ fn run_configured_target(
     let bazel = runs.iter().any(|run| backend::runs_bazel(&run.argv));
     let guarded = (mode == RunMode::Check && bazel).then(|| CheckGuard::take(workspace, set));
     let launched = launch_all(runner, workspace, &runs);
+    let check_exited_nonzero = mode == RunMode::Check
+        && matches!(&launched, Ok(status) if status.code.is_some_and(|code| code != 0i32));
     let ok = match mode {
         RunMode::Update => (SetStatus::Updated, success_line(set, &target.request)),
         RunMode::Check => (SetStatus::Current, current_line(set)),
     };
-    let (status, message) = runner_status(launched, verb, &set.name, ok);
+    let (status, mut message) = runner_status(launched, verb, &set.name, ok);
     if let Some(wrote) = guarded.and_then(|guard| guard.restore(workspace)) {
         record_check_wrote(attempted, details, set, verb, &wrote);
         return;
     }
+    if check_exited_nonzero {
+        message.push_str(&check_failed_hint(set, invocation.offline));
+    }
     record_named(attempted, details, &set.name, status, message);
+}
+
+fn apply_command(set: &ResolvedSet) -> String {
+    recovery::retry_command(core::slice::from_ref(&set.name), RetryMode::Apply)
+}
+
+fn check_failed_hint(set: &ResolvedSet, offline: bool) -> String {
+    let stale = format!(
+        "; if the lock is stale, refresh it with `{}`",
+        apply_command(set)
+    );
+    if offline {
+        format!("{stale}; if --offline left its inputs uncached, rerun the check without --offline")
+    } else {
+        stale
+    }
 }
 
 fn launch_all(
@@ -348,9 +369,17 @@ fn plan_target(
 fn precheck(workspace: &Path, set: &ResolvedSet, mode: RunMode) -> Option<(SetStatus, String)> {
     let verb = mode.verb();
     if let Err(error) = dependency_sets::check_files(workspace, set, mode == RunMode::Check) {
+        let create = if let dependency_sets::DependencySetsError::MissingFile { ref path, .. } =
+            error
+            && set.locks.contains(path)
+        {
+            format!("; create it with `{}`", apply_command(set))
+        } else {
+            String::new()
+        };
         return Some((
             SetStatus::Failed,
-            format!("failed to {verb} {}: {error}", set.name),
+            format!("failed to {verb} {}: {error}{create}", set.name),
         ));
     }
     if let Err(error) = dependency_sets::check_backend_settings(workspace, set) {
@@ -448,7 +477,7 @@ fn check_wrote_hint(set: &ResolvedSet) -> String {
     match set.ecosystem {
         Ecosystem::Cargo => format!(
             "; refresh Cargo.lock with `{}` instead",
-            recovery::retry_command(core::slice::from_ref(&set.name), RetryMode::Apply)
+            apply_command(set)
         ),
         Ecosystem::Maven => {
             "; the maven.install lock_file must be listed in the set's locks and MODULE.bazel must not change".to_owned()
@@ -568,10 +597,10 @@ fn run_staged(
                 &set.name,
                 SetStatus::Failed,
                 format!(
-                    "failed to {verb} {}: stale generated locks: {}; run `dx update {}`",
+                    "failed to {verb} {}: stale generated locks: {}; run `{}`",
                     set.name,
                     paths.join(", "),
-                    set.name
+                    apply_command(set)
                 ),
             );
             return;

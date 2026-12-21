@@ -122,10 +122,13 @@ def _exec_key_impl(ctx):
     asserts.equals(env, len(plans), len(parses), "every plan has one parse")
     for plan in plans:
         plan_file = _basenames(plan.outputs)[0]
+        parse_plan_file = plan_file.replace("-plan.json", "-parse-plan.json")
+        asserts.true(env, parse_plan_file in _basenames(plan.outputs), "%s writes no parse plan beside %s" % (plan.mnemonic, plan_file))
         execs = [a for a in actions if a.mnemonic.startswith("DxRealQuality") and plan_file in _basenames(a.inputs)]
         asserts.equals(env, 1, len(execs), "%s feeds one exec action" % plan_file)
         for action in execs:
             names = _basenames(action.inputs)
+            asserts.equals(env, [], [n for n in names if n.endswith("-parse-plan.json")], "%s reads a parse plan" % action.mnemonic)
             asserts.equals(env, [], [n for n in names if n.endswith("-request.json")], "%s reads the request" % action.mnemonic)
             asserts.equals(env, [], [n for n in names if n.split(".")[0] in _PIPELINE_BINARIES], "%s keys on a plan or parse binary" % action.mnemonic)
             inputs = action.inputs.to_list()
@@ -135,7 +138,12 @@ def _exec_key_impl(ctx):
             asserts.true(env, plan_file.replace("-plan.json", "-capture.json") in captures, "%s writes the capture of %s" % (action.mnemonic, plan_file))
             asserts.equals(env, [], [c for c in captures if not c.endswith("-capture.json")], "%s writes only captures" % action.mnemonic)
             for capture in captures:
-                asserts.equals(env, 1, len([p for p in parses if capture in _basenames(p.inputs)]), "%s feeds one parse" % capture)
+                readers = [p for p in parses if capture in _basenames(p.inputs)]
+                asserts.equals(env, 1, len(readers), "%s feeds one parse" % capture)
+                for reader in readers:
+                    names_read = _basenames(reader.inputs)
+                    asserts.true(env, capture.replace("-capture.json", "-parse-plan.json") in names_read, "the parse of %s reads no parse plan" % capture)
+                    asserts.equals(env, [], [n for n in names_read if n.endswith("-plan.json") and not n.endswith("-parse-plan.json")], "the parse of %s reads an exec plan" % capture)
             for marker in getattr(ctx.attr, "runtime", []):
                 asserts.true(env, len([n for n in names if marker in n]) > 0, "%s does not stage the tool runtime file %s" % (action.mnemonic, marker))
     return analysistest.end(env)

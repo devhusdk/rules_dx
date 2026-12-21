@@ -41,8 +41,17 @@ pub fn run_request(
     let exec_root = env::current_dir()
         .map_err(|error| RunnerError::ExecFailed(format!("current dir: {error}")))?;
     let plan_path = format!("{output}.plan.json");
+    let parse_plan_path = format!("{output}.parse-plan.json");
     let capture_path = format!("{output}.capture.json");
-    let ran = split::plan_request(&request, Some(&files), &plan_path)
+    let outputs = split::PlanOutputs {
+        parse_plan: &parse_plan_path,
+        plan: &plan_path,
+    };
+    let inputs = split::ParseInputs {
+        capture: &capture_path,
+        parse_plan: &parse_plan_path,
+    };
+    let ran = split::plan_request(&request, Some(&files), &outputs)
         .and_then(|()| {
             quality_exec::run_files(
                 Path::new(&plan_path),
@@ -52,8 +61,9 @@ pub fn run_request(
             )
             .map_err(|error| RunnerError::ExecFailed(error.0))
         })
-        .and_then(|()| split::parse_request(&request, &capture_path, output, shard, Some(&files)));
+        .and_then(|()| split::parse_request(&request, &inputs, output, shard, Some(&files)));
     drop(fs::remove_file(&plan_path));
+    drop(fs::remove_file(&parse_plan_path));
     drop(fs::remove_file(&capture_path));
     ran
 }
@@ -100,6 +110,7 @@ mod tests {
         let scratch: Vec<_> = fs::read_dir(root.join("scratch")).unwrap().collect();
         assert!(scratch.is_empty(), "{scratch:?}");
         assert!(!root.join("out.pb.plan.json").exists());
+        assert!(!root.join("out.pb.parse-plan.json").exists());
         assert!(!root.join("out.pb.capture.json").exists());
     }
 

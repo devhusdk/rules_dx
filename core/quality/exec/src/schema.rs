@@ -235,6 +235,23 @@ pub struct Plan {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ParseStage {
+    pub classes: Vec<String>,
+    pub files: Vec<String>,
+    pub tool: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ParsePlan {
+    pub capability: String,
+    pub producer: String,
+    pub resolves: BTreeMap<String, String>,
+    pub siblings: BTreeMap<String, String>,
+    pub sources: BTreeMap<String, String>,
+    pub stages: Vec<ParseStage>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Run {
     pub args: Vec<String>,
     pub code: Option<i32>,
@@ -537,6 +554,66 @@ impl Plan {
             (
                 "stages",
                 Value::Array(self.stages.iter().map(Stage::to_value).collect()),
+            ),
+        ])
+        .to_string()
+    }
+}
+
+impl ParseStage {
+    fn from_value(value: &Value) -> Result<Self, Malformed> {
+        let doc = object(value, "parse stage")?;
+        Ok(Self {
+            classes: texts(field(doc, "classes")?, "classes")?,
+            files: texts(field(doc, "files")?, "files")?,
+            tool: text(field(doc, "tool")?, "tool")?,
+        })
+    }
+
+    fn to_value(&self) -> Value {
+        document(vec![
+            ("classes", string_array(&self.classes)),
+            ("files", string_array(&self.files)),
+            ("tool", Value::String(self.tool.clone())),
+        ])
+    }
+}
+
+impl ParsePlan {
+    #[inline]
+    pub fn from_json(bytes: &[u8]) -> Result<Self, Malformed> {
+        let value: Value =
+            serde_json::from_slice(bytes).map_err(|err| bad(format!("parse plan: {err}")))?;
+        let doc = object(&value, "parse plan")?;
+        version(doc)?;
+        Ok(Self {
+            capability: text(field(doc, "capability")?, "capability")?,
+            producer: text(field(doc, "producer")?, "producer")?,
+            resolves: text_map(field(doc, "resolves")?, "resolves")?,
+            siblings: text_map(field(doc, "siblings")?, "siblings")?,
+            sources: text_map(field(doc, "sources")?, "sources")?,
+            stages: field(doc, "stages")?
+                .as_array()
+                .ok_or_else(|| bad("stages is not an array"))?
+                .iter()
+                .map(ParseStage::from_value)
+                .collect::<Result<_, _>>()?,
+        })
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn to_json(&self) -> String {
+        document(vec![
+            ("capability", Value::String(self.capability.clone())),
+            ("producer", Value::String(self.producer.clone())),
+            ("resolves", map_object(&self.resolves)),
+            ("schema_version", Value::from(SCHEMA_VERSION)),
+            ("siblings", map_object(&self.siblings)),
+            ("sources", map_object(&self.sources)),
+            (
+                "stages",
+                Value::Array(self.stages.iter().map(ParseStage::to_value).collect()),
             ),
         ])
         .to_string()

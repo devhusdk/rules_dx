@@ -2,7 +2,7 @@ name: free-disk-report
 description: Print the log of the background disk cleanup that setup-bazel free-disk started and annotate a failed one.
 inputs:
   on-failure:
-    description: error waits for the cleanup and fails the step if its deletes failed. warning annotates without waiting or failing.
+    description: error waits for the cleanup and fails the step if its deletes failed. warning annotates a failed cleanup without waiting for a running one or failing.
     default: error
 runs:
   using: composite

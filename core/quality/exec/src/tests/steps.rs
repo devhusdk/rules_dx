@@ -115,6 +115,7 @@ fn a_failed_step_skips_the_later_steps_that_need_it_to_pass() {
     let mut only = stage(&["a.toml", "b.toml"], None);
     only.check_budget = Some(0);
     let needing = |mode: &str| Step {
+        files: None,
         command: command(mode),
         result_codes: Vec::new(),
         if_ok: true,
@@ -210,6 +211,7 @@ fn staged_stdout(mode: &str, content: &str) -> (Capture, String) {
     let mut only = stage(&["a.toml"], None);
     only.checks = vec![
         Step {
+            files: None,
             command: running(vec![
                 fake_tool(),
                 mode.to_owned(),
@@ -268,6 +270,7 @@ fn rendered_step(manifests: &str) -> Capture {
     let mut only = stage(&["chart/templates/a.yaml", "manifests.yaml"], None);
     only.checks = vec![
         Step {
+            files: None,
             command: running(vec![
                 fake_tool(),
                 "stat".to_owned(),
@@ -280,6 +283,7 @@ fn rendered_step(manifests: &str) -> Capture {
             stdout_to: Some(listing.clone()),
         },
         Step {
+            files: None,
             command: running(vec![fake_tool(), "stat".to_owned(), FILES.to_owned()]),
             result_codes: Vec::new(),
             if_ok: true,
@@ -347,6 +351,7 @@ fn a_rendered_step_is_skipped_without_rendered_output() {
     let sep = MAIN_SEPARATOR;
     let mut only = stage(&["a.toml"], None);
     only.checks = vec![Step {
+        files: None,
         command: running(vec![fake_tool(), "stat".to_owned(), FILES.to_owned()]),
         result_codes: Vec::new(),
         if_ok: false,
@@ -394,4 +399,33 @@ fn every_run_names_its_stage_step_pass_and_batch() {
         ]
     };
     assert_eq!(origins, [pass(false), pass(true)].concat());
+}
+
+#[test]
+fn a_step_that_names_its_files_records_them_as_its_batch() {
+    let root = temp("step_files");
+    let mut only = stage(&["a.toml", "b.toml"], None);
+    only.checks = ["a.toml", "b.toml"]
+        .into_iter()
+        .map(|rel| Step {
+            files: Some(vec![rel.to_owned()]),
+            ..step(command("check"))
+        })
+        .collect();
+    let capture = run_plan(
+        &root,
+        &plan(&root, &[("a.toml", "a"), ("b.toml", "b")], vec![only]),
+    );
+    let batches: Vec<(u64, Vec<String>)> = capture
+        .runs
+        .iter()
+        .map(|run| (run.step, run.batch.clone()))
+        .collect();
+    assert_eq!(
+        batches,
+        [
+            (0, vec!["a.toml".to_owned()]),
+            (1, vec!["b.toml".to_owned()])
+        ]
+    );
 }

@@ -2,7 +2,7 @@ use alloc::collections::BTreeMap;
 use core::fmt;
 use serde_json::{Map, Value};
 
-pub const SCHEMA_VERSION: u64 = 27;
+pub const SCHEMA_VERSION: u64 = 28;
 pub const SCRATCH: &str = "${scratch}";
 pub const EXECROOT: &str = "${execroot}";
 pub const SCRATCH_JSON: &str = "${scratch_json}";
@@ -181,6 +181,7 @@ pub struct FixGroup {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Step {
     pub command: Command,
+    pub files: Option<Vec<String>>,
     pub if_ok: bool,
     pub optional: bool,
     pub rendered: Option<Rendered>,
@@ -442,8 +443,14 @@ impl Step {
         let doc = object(value, "step")?;
         let stdout_to = field(doc, "stdout_to")?;
         let rendered = field(doc, "rendered")?;
+        let files = field(doc, "files")?;
         Ok(Self {
             command: Command::from_value(field(doc, "command")?)?,
+            files: if files.is_null() {
+                None
+            } else {
+                Some(texts(files, "files")?)
+            },
             if_ok: flag(field(doc, "if_ok")?, "if_ok")?,
             optional: flag(field(doc, "optional")?, "optional")?,
             rendered: if rendered.is_null() {
@@ -463,6 +470,10 @@ impl Step {
     fn to_value(&self) -> Value {
         document(vec![
             ("command", self.command.to_value()),
+            (
+                "files",
+                self.files.as_deref().map_or(Value::Null, string_array),
+            ),
             ("if_ok", Value::Bool(self.if_ok)),
             ("optional", Value::Bool(self.optional)),
             (

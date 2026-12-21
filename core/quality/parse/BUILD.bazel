@@ -34,6 +34,7 @@ rust_test(
     crate_name = "quality_parse",
     crate_root = "src/lib.rs",
     deps = [
+        "//cli/path_core:dx_path_core",
         "//cli/test_scratch:dx_test_scratch",
         "//core/quality/adapter:quality_adapter",
         "//core/quality/adapter/common:quality_finding",

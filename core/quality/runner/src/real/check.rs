@@ -460,12 +460,6 @@ pub(super) fn all_tool_defs() -> impl Iterator<Item = &'static ToolDef> {
         .chain(super::web::TOOLS.iter())
 }
 
-pub(super) fn without_scratch_root(message: &str, root: &Path) -> String {
-    let native = format!("{}{}", root.display(), std::path::MAIN_SEPARATOR);
-    let forward = native.replace('\\', "/");
-    message.replace(&native, "").replace(&forward, "")
-}
-
 fn in_batch(err: RunnerError, index: usize, total: usize) -> RunnerError {
     if total <= 1 {
         return err;
@@ -597,10 +591,6 @@ pub(super) fn real_launcher(path: &Path) -> PathBuf {
 #[cfg(test)]
 #[path = "check_cue_package_clause_tests.rs"]
 mod cue_package_clause_tests;
-
-#[cfg(test)]
-#[path = "check_scratch_root_tests.rs"]
-mod scratch_root_tests;
 
 pub(super) fn terraform_mirrors(
     tool: &RealTool,

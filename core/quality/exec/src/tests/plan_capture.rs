@@ -41,6 +41,7 @@ fn plan_and_capture_round_trip() {
     let mut budgeted = planned;
     budgeted.stages[0].check_budget = Some(24_000);
     budgeted.stages[0].checks.push(Step {
+        files: None,
         command: command("stat"),
         if_ok: true,
         optional: false,

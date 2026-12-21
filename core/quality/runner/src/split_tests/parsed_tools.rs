@@ -4,7 +4,7 @@ use super::fixtures::{
 };
 use super::plan_parse::bind_config;
 use super::tools::{NOTEBOOK_OUTPUTS, TAPLO};
-use quality_exec::schema::{Capture, Convergence, ParsePlan, Run, SCRATCH};
+use quality_exec::schema::{Capture, Convergence, ParsePlan, Plan, Run, SCRATCH};
 use serde_json::json;
 use std::env;
 use std::fs;
@@ -566,5 +566,68 @@ fn preflight_tools_read_their_runs_and_preflight_from_the_plan() {
             .map(|diagnostic| diagnostic.path.as_str())
             .collect();
         assert_eq!(paths, flagged, "{} {capability}", tool.id);
+    }
+}
+
+#[test]
+fn a_schema_tool_reads_the_run_of_each_file_from_the_plan() {
+    let files = [
+        ("pkg/a.capnp", "@0x1;\nstruct A { b @0 :Nope; }\n"),
+        ("pkg/b.capnp", "@0x2;\n"),
+    ];
+    let tool = Tool {
+        class: "capnp",
+        file: "pkg/a.capnp",
+        id: "capnp",
+    };
+    for (capability, kept) in [
+        ("lint", vec!["unused import", "Not defined: Nope"]),
+        ("typecheck", vec!["Not defined: Nope"]),
+    ] {
+        let fixture = batched_fixture(&tool, capability, &files);
+        let planned = Plan::from_json(&fs::read(&fixture.plan).unwrap()).unwrap();
+        let checked: Vec<Option<Vec<String>>> = planned.stages[0]
+            .checks
+            .iter()
+            .map(|step| step.files.clone())
+            .collect();
+        assert_eq!(
+            checked,
+            [
+                Some(vec!["pkg/a.capnp".to_owned()]),
+                Some(vec!["pkg/b.capnp".to_owned()])
+            ],
+            "{capability}"
+        );
+        let stderr = [
+            b"pkg/a.capnp:2:18-22: error: Not defined: Nope\npkg/a.capnp:1:1: warning: unused import\n".as_slice(),
+            b"",
+        ];
+        let runs = checked
+            .into_iter()
+            .zip(stderr)
+            .enumerate()
+            .map(|(step, (batch, stderr))| Run {
+                batch: batch.unwrap(),
+                code: Some(i32::from(!stderr.is_empty())),
+                step: u64::try_from(step).unwrap(),
+                stderr: stderr.to_vec(),
+                ..Run::default()
+            })
+            .collect();
+        let mut clean = capture(runs);
+        clean.convergence = Convergence::Stable;
+        clean.rounds = 1;
+        let result = parsed(&fixture, &clean).unwrap();
+        let found: Vec<(&str, &str)> = result
+            .initial_diagnostics
+            .iter()
+            .map(|diagnostic| (diagnostic.path.as_str(), diagnostic.message.as_str()))
+            .collect();
+        let wanted: Vec<(&str, &str)> = kept
+            .into_iter()
+            .map(|message| ("pkg/a.capnp", message))
+            .collect();
+        assert_eq!(found, wanted, "{capability}");
     }
 }

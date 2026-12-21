@@ -543,14 +543,14 @@ def dx_conformance_suite(name, lang, binary, expected, passing_test, failing_tes
         fail("%s: runfiles_test needs runfiles, or a pending or not_applicable entry" % lang)
     prefix = name + "_" if name else ""
     quality_labels = _quality_tests(prefix, lang, quality, not_applicable, size, kwargs)
-    dx_conformance_subject(
+    _coverage_off_subject(
         name = prefix + "pass_subject",
         subject = passing_test,
         testonly = True,
         target_compatible_with = _compatible_with(lang, "pass_test", not_applicable),
         visibility = ["//visibility:private"],
     )
-    dx_conformance_subject(
+    _coverage_off_subject(
         name = prefix + "fail_subject",
         subject = failing_test,
         testonly = True,

@@ -431,31 +431,6 @@ fn missing_base(tool_id: &str) -> RunnerError {
     )
 }
 
-fn preflight_finding(
-    tool_id: &str,
-    file: &Path,
-    problem: quality_manifest::problem::Problem,
-) -> FileFinding {
-    use quality_finding::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
-    FileFinding {
-        file: file.to_string_lossy().into_owned(),
-        finding: Finding {
-            tool_id: tool_id.to_owned(),
-            rule_id: problem.rule.to_owned(),
-            message: problem.message,
-            severity: ToolSeverity::Error,
-            start: TextPosition {
-                line: problem.line,
-                column: problem.column,
-            },
-            end: None,
-            suggestions: Vec::new(),
-            encoding: ColumnEncoding::Scalars,
-            related: Vec::new(),
-        },
-    }
-}
-
 fn parsed<T>(tool_id: &str, result: Result<T, ParseError>) -> Result<T, RunnerError> {
     result.map_err(|err| failed(quality_parse::failure(tool_id, err)))
 }
@@ -668,6 +643,13 @@ pub(crate) fn step_parsers(
     steps: &[Step],
 ) -> Result<Vec<String>, RunnerError> {
     let tool = backend.tool(tool_id)?;
+    if tool_id == bicep::TOOL.id {
+        return Ok(bicep::parsers(capability)
+            .iter()
+            .zip(steps)
+            .map(|(parser, _)| (*parser).to_owned())
+            .collect());
+    }
     let parser = if explicit_steps::is_explicit(tool_id, capability) {
         None
     } else {
@@ -679,9 +661,14 @@ pub(crate) fn step_parsers(
             .or_else(|| scripting::parser(tool_id))
             .or_else(|| web::parser(tool_id, capability))
             .or_else(|| {
-                [cmakelint::TOOL.id, rustfmt::TOOL.id]
-                    .into_iter()
-                    .find(|id| *id == tool_id)
+                [
+                    cfn_lint::TOOL.id,
+                    cmakelint::TOOL.id,
+                    kubeconform::TOOL.id,
+                    rustfmt::TOOL.id,
+                ]
+                .into_iter()
+                .find(|id| *id == tool_id)
             })
     };
     Ok(parser.map_or_else(Vec::new, |parser| {

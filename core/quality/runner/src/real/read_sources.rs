@@ -65,7 +65,9 @@ pub(super) fn facts(
         }
         "kubeconform" => {
             let mut documents = Vec::new();
-            for file in &files {
+            let mut ordered: Vec<&String> = files.iter().collect();
+            ordered.sort();
+            for file in ordered {
                 let checked = kubernetes_preflight::check_file(file, bytes_of(file)?);
                 documents.extend(checked.documents.into_iter().map(|document| document.text));
             }

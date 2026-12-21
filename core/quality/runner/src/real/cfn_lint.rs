@@ -1,4 +1,3 @@
-use quality_adapter::parsers::cfn_lint::parse_cfn_lint;
 use quality_finding::common::FileFinding;
 use std::path::{Path, PathBuf};
 
@@ -7,9 +6,7 @@ use quality_preflight::cloudformation_preflight;
 
 use super::check::ToolDef;
 use super::split::SplitCheck;
-use super::{
-    RealBackend, RealTool, RunnerError, StagedScratch, execution, parsed, preflight_finding,
-};
+use super::{RealBackend, RealTool, RunnerError, StagedScratch, execution, parse_child};
 
 const EMPTY_CONFIG_REL: &str = "dx-cfn-lint/empty.yaml";
 
@@ -93,10 +90,12 @@ impl RealBackend {
             let absolute = &pair.1;
             let bytes = fs::read(absolute)
                 .map_err(|err| execution(tool_id, format!("read {workspace}: {err}")))?;
-            match cloudformation_preflight::check_template(workspace, &bytes) {
-                Some(problem) => findings.push(preflight_finding("cfn_lint", absolute, problem)),
-                None => linted.push(absolute.as_path()),
+            let found =
+                quality_parse::preflight(TOOL.id, workspace, &absolute.to_string_lossy(), &bytes);
+            if found.is_empty() {
+                linted.push(absolute.as_path());
             }
+            findings.extend(found);
         }
         if linted.is_empty() {
             return Ok(findings);
@@ -119,9 +118,12 @@ impl RealBackend {
             .map(|path| path.to_string_lossy().into_owned())
             .collect();
         let strs: Vec<&str> = names.iter().map(String::as_str).collect();
-        findings.extend(parsed(
+        findings.extend(parse_child(
             tool_id,
-            parse_cfn_lint(&out.stdout, &out.stderr, out.code, &strs),
+            "cfn_lint",
+            out,
+            &strs,
+            scratch.root(),
         )?);
         Ok(findings)
     }

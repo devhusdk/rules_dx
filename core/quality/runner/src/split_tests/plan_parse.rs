@@ -264,25 +264,17 @@ fn each_file_tools_spawn_once_per_file() {
 
 #[test]
 fn parse_rejects_a_capture_for_other_arguments() {
-    let bicep = Tool {
-        class: "bicep",
-        file: "a.bicep",
-        id: "bicep",
+    let fortitude = Tool {
+        class: "fortran",
+        file: "a.f90",
+        id: "fortitude",
     };
-    let (dir, root, request) = tool_request(&bicep, "lint", "a\n");
-    bind_config(&root, &request, bicep.id);
-    let (plan, _) = planned_from(&root, &request);
-    let fixture = Fixture {
-        _dir: dir,
-        plan,
-        request,
-        root,
-    };
+    let fixture = tool_fixture(&fortitude, "lint", "end\n");
     let capture = capture(vec![run(vec!["check".to_owned()], 0i32, Vec::new())]);
     let error = parsed(&fixture, &capture).unwrap_err();
     assert_eq!(
         error,
-        r#"pipeline failed: tool execution failed for bicep: capture ran ["check"] where the parser expects ["lint", "--no-restore", "--diagnostics-format", "sarif", "${scratch}/a.bicep"] (shard core, config cfg/bound.cfg)"#
+        r#"pipeline failed: tool execution failed for fortitude: capture ran ["check"] where the parser expects ["check", "--isolated", "--no-respect-gitignore", "--progress-bar", "off", "--output-format", "json", "${scratch}/a.f90"] (shard core)"#
     );
 }
 

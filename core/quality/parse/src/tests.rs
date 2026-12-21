@@ -967,3 +967,159 @@ fn lychee_messages_drop_the_scratch_file_url() {
         )]
     );
 }
+
+#[test]
+fn preflight_findings_land_beside_the_findings_of_the_runs_over_the_rest() {
+    let staged = staged();
+    let template = "AWSTemplateFormatVersion: \"2010-09-09\"\nResources:\n  Bucket:\n    Type: AWS::S3::Bucket\n    Properties:\n      Bogus: x\n";
+    let files = texts(&[("a.yaml", template), ("b.yaml", "plain: 1\n")]);
+    let linted = staged.scratch.resolve(Path::new("a.yaml")).unwrap();
+    let report = serde_json::json!([{
+        "Filename": linted.to_str().unwrap(),
+        "Level": "Error",
+        "Location": {"End": {"ColumnNumber": 12, "LineNumber": 6}, "Path": null, "Start": {"ColumnNumber": 7, "LineNumber": 6}},
+        "Message": "Bogus was unexpected",
+        "Rule": {"Id": "E3002"},
+    }]);
+    let run = Run {
+        batch: batch(&["a.yaml"]),
+        code: Some(2),
+        stdout: staged.recorded(report.to_string().as_bytes()),
+        ..Run::default()
+    };
+    let found = staged.diagnosed(&["cfn_lint"], &[run], &files).unwrap();
+    let paths: Vec<&str> = found.iter().map(|each| each.0.as_str()).collect();
+    assert_eq!(paths, ["b.yaml", "a.yaml"], "{found:?}");
+    assert!(
+        found[0].2.starts_with("not a CloudFormation template"),
+        "{found:?}"
+    );
+}
+
+#[test]
+fn kubeconform_findings_land_on_the_file_whose_document_the_report_names() {
+    let staged = staged();
+    let files = texts(&[
+        (
+            "a.yaml",
+            "apiVersion: v1\nkind: Pod\nmetadata:\n  name: a\n",
+        ),
+        (
+            "b.yaml",
+            "plain: 1\n---\napiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: web\n",
+        ),
+    ]);
+    let second = staged
+        .scratch
+        .resolve(Path::new("dx-kubeconform/docs/1.yaml"))
+        .unwrap();
+    let report = serde_json::json!({"resources": [{
+        "filename": second.to_str().unwrap(),
+        "kind": "Deployment",
+        "name": "web",
+        "version": "apps/v1",
+        "status": "statusInvalid",
+        "msg": "",
+        "validationErrors": [{"path": "/spec", "msg": "missing properties: 'selector'"}],
+    }]});
+    let run = Run {
+        batch: batch(&["a.yaml", "b.yaml"]),
+        code: Some(1),
+        stdout: staged.recorded(report.to_string().as_bytes()),
+        ..Run::default()
+    };
+    let found = staged.diagnosed(&["kubeconform"], &[run], &files).unwrap();
+    let placed: Vec<(&str, &str)> = found
+        .iter()
+        .map(|each| (each.0.as_str(), each.2.as_str()))
+        .collect();
+    assert_eq!(
+        placed,
+        [
+            (
+                "b.yaml",
+                "not a Kubernetes manifest: the document has neither apiVersion nor kind"
+            ),
+            ("b.yaml", "/spec: missing properties: 'selector'"),
+        ]
+    );
+}
+
+fn bicep_report(results: &[(&Path, &str)]) -> Vec<u8> {
+    let results: Vec<serde_json::Value> = results
+        .iter()
+        .map(|&(file, rule)| {
+            serde_json::json!({
+                "ruleId": rule,
+                "level": "error",
+                "message": {"text": format!("message {rule}")},
+                "locations": [{"physicalLocation": {
+                    "artifactLocation": {"uri": format!("file://{}", file.to_str().unwrap())},
+                    "region": {"startLine": 1, "charOffset": 1},
+                }}],
+            })
+        })
+        .collect();
+    serde_json::json!({"version": "2.1.0", "runs": [{"tool": {"driver": {"name": "bicep"}}, "results": results}]})
+        .to_string()
+        .into_bytes()
+}
+
+#[test]
+fn bicep_keeps_the_findings_on_the_checked_file_and_fails_on_a_referenced_module() {
+    let staged = staged();
+    let files = texts(&[("a.bicep", "param a string\n")]);
+    let own = staged.scratch.resolve(Path::new("a.bicep")).unwrap();
+    let module = staged.scratch.resolve(Path::new("m.bicep")).unwrap();
+    let module_rel = "m.bicep".to_owned();
+    let report = |results: &[(&Path, &str)]| Run {
+        batch: batch(&["a.bicep"]),
+        code: Some(1),
+        stdout: staged.recorded(&bicep_report(results)),
+        ..Run::default()
+    };
+    let stage = |parser: &str| ParseStage {
+        parsers: vec![parser.to_owned()],
+        tool: "bicep".to_owned(),
+        ..ParseStage::default()
+    };
+    let diagnosed = |parser: &str, checked: Run| {
+        diagnose(
+            &stage(parser),
+            &[checked],
+            &files,
+            &[&module_rel],
+            &staged.scratch,
+            &staged.execroot,
+        )
+        .map(|found| {
+            found
+                .into_iter()
+                .map(|each| (each.path, each.message))
+                .collect::<Vec<_>>()
+        })
+        .map_err(|failed| failed.failure)
+    };
+    assert_eq!(
+        diagnosed("bicep", report(&[(&own, "BCP062"), (&module, "BCP035")])),
+        Ok(vec![("a.bicep".to_owned(), "message BCP062".to_owned())])
+    );
+    assert_eq!(
+        diagnosed("bicep", report(&[(&module, "BCP035")])),
+        Err(Failure::Execution {
+            detail: "bicep lint failed in a module that a.bicep references".to_owned(),
+            tool_id: "bicep".to_owned(),
+        })
+    );
+    assert_eq!(
+        diagnosed("bicep_syntax", report(&[(&own, "BCP018")])),
+        Err(Failure::Execution {
+            detail: "a.bicep:1:1 does not parse: BCP018 message BCP018".to_owned(),
+            tool_id: "bicep".to_owned(),
+        })
+    );
+    assert_eq!(
+        diagnosed("bicep_syntax", report(&[(&own, "BCP062")])),
+        Ok(Vec::new())
+    );
+}

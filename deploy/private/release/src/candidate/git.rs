@@ -92,7 +92,7 @@ pub(super) fn git_output_of(
             };
             Err(GitError::Exit { command, detail })
         }
-        Err(source) => Err(GitError::Run { command, source }),
+        Err(source) => Err(GitError::Run { source }),
     }
 }
 
@@ -129,7 +129,7 @@ pub(super) fn git_run<T>(
     let command = format!("git {}", args.join(" "));
     let output = match run_captured_with_input(cmd, Some(input), DEFAULT_TIMEOUT) {
         Ok(output) => output,
-        Err(source) => return Err(CandidateError::Git(GitError::Run { command, source })),
+        Err(source) => return Err(CandidateError::Git(GitError::Run { source })),
     };
     if !output.success() {
         return Err(CandidateError::Git(GitError::Exit {

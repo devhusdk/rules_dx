@@ -757,27 +757,30 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
             .expect_err("foreign sha")
             .to_string();
         assert!(!dst.exists());
-        let non_repo_error =
-            build_source_archive(&fixture.path("missing"), &fixture.candidate(), &dst, &[])
-                .expect_err("non-repo")
-                .to_string();
         let missing = fixture.path("missing");
+        let non_repo_error = build_source_archive(&missing, &fixture.candidate(), &dst, &[])
+            .expect_err("non-repo")
+            .to_string();
+        let verify = |commit: &str| {
+            format!(
+                "git -c core.autocrlf=false -c core.eol=lf rev-parse --verify --quiet {commit}^{{commit}}"
+            )
+        };
         assert_eq!(
-            [&error, &non_repo_error].map(|text| text.split_once(": git ").map(|(head, _)| head)),
+            [error, non_repo_error],
             [
-                Some(format!(
-                    "candidate: commit {foreign} is not in {}",
-                    fixture.repo.display()
-                )),
-                Some(format!(
-                    "candidate: commit {} is not in {}",
-                    fixture.head,
-                    missing.display()
-                )),
+                format!(
+                    "candidate: commit {foreign} is not in {}: {} failed: exit status: 1",
+                    fixture.repo.display(),
+                    verify(&foreign)
+                ),
+                format!(
+                    "candidate: commit {head} is not in {dir}: cannot run {}: working directory {dir} does not exist",
+                    verify(&fixture.head),
+                    head = fixture.head,
+                    dir = missing.display()
+                ),
             ]
-            .each_ref()
-            .map(Option::as_deref),
-            "{error}\n{non_repo_error}"
         );
     }
 

@@ -22,7 +22,6 @@ pub enum GitError {
         source: FromUtf8Error,
     },
     Run {
-        command: String,
         source: RunError,
     },
 }
@@ -36,10 +35,7 @@ impl fmt::Display for GitError {
                 ref detail,
             } => write!(f, "{command} failed: {detail}"),
             Self::NotUtf8 { ref command, .. } => write!(f, "{command} printed non-UTF-8 output"),
-            Self::Run {
-                ref command,
-                ref source,
-            } => write!(f, "{command} failed: {source}"),
+            Self::Run { ref source } => write!(f, "{source}"),
         }
     }
 }
@@ -48,7 +44,7 @@ impl Error for GitError {
     #[inline]
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match *self {
-            Self::Run { ref source, .. } => Some(source),
+            Self::Run { ref source } => Some(source),
             Self::NotUtf8 { ref source, .. } => Some(source),
             Self::Exit { .. } => None,
         }

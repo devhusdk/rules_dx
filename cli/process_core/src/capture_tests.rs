@@ -66,24 +66,40 @@ fn a_sleeping_child_times_out_and_is_stopped() {
 }
 
 #[test]
-fn a_missing_program_is_a_spawn_error() {
+fn a_spawn_error_names_what_is_missing() {
     let _fork = dx_testing::forking();
-    let error = run_captured(
-        &mut Command::new("/nonexistent-dx-program"),
-        Duration::from_secs(5),
-    )
-    .expect_err("cannot spawn");
-    assert!(
-        matches!(error, RunError::Spawn { command: ref _command, source: ref _source }),
-        "{error}"
-    );
-    assert!(
-        error
-            .to_string()
-            .starts_with("cannot run nonexistent-dx-program: "),
-        "{error}"
-    );
-    assert!(Error::source(&error).is_some());
+    let scratch = dx_test_scratch::tempdir("dx-capture-spawn-");
+    let missing_dir = scratch.path().join("missing");
+    let program = "/nonexistent-dx-program";
+    let not_found = Command::new(program).spawn().expect_err("no such program");
+    let mut in_missing_dir = probe(&["--exit-code=0"]);
+    let _: &mut Command = in_missing_dir.current_dir(&missing_dir);
+    let probe_name = dx_testing::process_probe()
+        .file_name()
+        .expect("probe file name")
+        .to_string_lossy()
+        .into_owned();
+    for (mut command, expected) in [
+        (
+            Command::new(program),
+            format!("cannot run nonexistent-dx-program: {not_found}"),
+        ),
+        (
+            in_missing_dir,
+            format!(
+                "cannot run {probe_name} --exit-code=0: working directory {} does not exist",
+                missing_dir.display()
+            ),
+        ),
+    ] {
+        let error = run_captured(&mut command, Duration::from_secs(5)).expect_err("cannot spawn");
+        assert!(
+            matches!(error, RunError::Spawn { command: ref _command, source: ref _source }),
+            "{error}"
+        );
+        assert_eq!(error.to_string(), expected);
+        assert!(Error::source(&error).is_some());
+    }
 }
 
 #[test]

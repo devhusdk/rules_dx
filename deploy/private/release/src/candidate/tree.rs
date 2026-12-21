@@ -265,13 +265,13 @@ pub(super) fn read_batch(
             &[_, "blob", size] => {
                 size.parse::<usize>()
                     .map_err(|source| CandidateError::BadSize {
-                        header: header.clone(),
+                        header: line.to_owned(),
                         source,
                     })?
             }
             _ => {
                 return Err(CandidateError::BadHeader {
-                    header: header.clone(),
+                    header: line.to_owned(),
                     path: path.clone(),
                 });
             }

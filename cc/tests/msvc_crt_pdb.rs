@@ -2,6 +2,8 @@
 mod tests {
     use std::collections::BTreeSet;
 
+    use dx_testing::RootPath;
+
     use object::read::archive::ArchiveFile;
     use object::{Object as _, ObjectSection as _};
 
@@ -58,18 +60,18 @@ mod tests {
 
     #[test]
     fn every_pdb_a_crt_library_names_sits_next_to_it() {
-        let files = dx_testing::env_text("DX_MSVC_CRT_LIBRARIES");
-        let staged: BTreeSet<&str> = files.split_whitespace().collect();
+        let staged: BTreeSet<RootPath> = dx_testing::env_rootpaths("DX_MSVC_CRT_LIBRARIES")
+            .into_iter()
+            .collect();
         let mut named = 0;
-        for library in staged.iter().filter(|path| path.ends_with(".lib")) {
-            let (dir, _) = library.rsplit_once('/').expect("a library directory");
-            let bytes = dx_testing::read_bytes(&dx_testing::resolve_runfiles(library));
+        for library in staged.iter().filter(|path| path.extension() == Some("lib")) {
+            let dir = library.parent().expect("a library directory");
+            let bytes = dx_testing::read_bytes(&library.resolve());
             for server in archive_type_servers(&bytes) {
                 named += 1;
-                let name = server.rsplit(['\\', '/']).next().unwrap_or_default();
-                let beside = format!("{dir}/{name}");
+                let beside = dir.join(RootPath::new(&server).file_name());
                 assert!(
-                    staged.contains(beside.as_str()),
+                    staged.contains(&beside),
                     "{library} names {server}, but {beside} is not staged next to it, so lld-link warns LNK4099",
                 );
             }

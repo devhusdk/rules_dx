@@ -12,14 +12,14 @@ mod tests {
     }
 
     fn stage(var: &str, package: &str, root: &Path) {
-        let list = env::var(var).unwrap_or_else(|_| panic!("{var} must list runfiles"));
-        for rel in list.split_whitespace() {
+        for rel in dx_testing::env_rootpaths(var) {
             let (_, inner) = rel
+                .as_str()
                 .split_once(package)
                 .unwrap_or_else(|| panic!("{rel} outside {package}"));
             let target = root.join(inner.trim_start_matches('/'));
             fs::create_dir_all(target.parent().expect("parent")).expect("mkdir");
-            dx_testing::copy_executable(&runfile(rel), &target);
+            dx_testing::copy_executable(&rel.resolve(), &target);
         }
     }
 

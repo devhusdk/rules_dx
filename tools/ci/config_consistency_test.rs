@@ -643,9 +643,9 @@ mod tests {
     fn ci_documents() -> Vec<(String, serde_json::Value)> {
         let mut names = dx_testing::workflow_files();
         names.extend(
-            dx_testing::env_text("DX_ACTIONS")
-                .split_whitespace()
-                .map(str::to_owned),
+            dx_testing::env_rootpaths("DX_ACTIONS")
+                .iter()
+                .map(ToString::to_string),
         );
         names
             .into_iter()

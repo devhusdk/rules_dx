@@ -2,19 +2,13 @@
 mod tests {
     use dx_testing::env_file;
     use serde_json::Value;
-    use std::env;
     use std::fs;
     use std::path::PathBuf;
 
     const ELF_MACHINE_AARCH64: u16 = 183;
 
     fn built(suffix: &str) -> PathBuf {
-        let files = env::var("DX_APPIMAGE_ARM64").expect("DX_APPIMAGE_ARM64 must be set");
-        let rel = files
-            .split_whitespace()
-            .find(|path| path.ends_with(suffix))
-            .unwrap_or_else(|| panic!("no built file ending {suffix}"));
-        dx_testing::resolve_runfiles(rel)
+        dx_testing::env_file_ending("DX_APPIMAGE_ARM64", suffix)
     }
 
     fn identity() -> Value {

@@ -3,7 +3,6 @@ mod tests {
     use core::slice;
     use dx_testing::assert_exit_code;
     use dx_testing::assert_success;
-    use std::env;
     use std::fs;
     use std::path::{Path, PathBuf};
 
@@ -94,14 +93,9 @@ mod tests {
 
     #[test]
     fn example_sources_are_formatted() {
-        let srcs = env::var("DX_FORMAT_SRCS").expect("DX_FORMAT_SRCS is set");
-        let paths: Vec<String> = srcs
-            .split_whitespace()
-            .map(|rel| {
-                dx_testing::resolve_runfiles(rel)
-                    .to_string_lossy()
-                    .into_owned()
-            })
+        let paths: Vec<String> = dx_testing::env_files("DX_FORMAT_SRCS")
+            .iter()
+            .map(|path| path.to_string_lossy().into_owned())
             .collect();
         assert!(paths.len() > 5);
         let run = format_check(&paths);

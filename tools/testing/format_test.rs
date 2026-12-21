@@ -1,4 +1,4 @@
-use dx_testing::{env_file, env_text, path_text};
+use dx_testing::{env_file, env_rootpaths, path_text};
 use std::env;
 
 #[cfg(test)]
@@ -12,11 +12,11 @@ mod tests {
             .map(|rel| path_text(&dx_testing::resolve_runfiles(&rel)))
             .unwrap_or_default();
         let template = env::var("DX_FORMAT_ARGS").unwrap_or_default();
-        let sources = env_text("DX_FORMAT_SRCS");
+        let sources = env_rootpaths("DX_FORMAT_SRCS");
         let mut checked = 0usize;
         let mut failures = Vec::new();
-        for rel in sources.split_whitespace() {
-            let file = path_text(&dx_testing::resolve_runfiles(rel));
+        for rel in &sources {
+            let file = path_text(&rel.resolve());
             let args: Vec<String> = template
                 .split_whitespace()
                 .map(|word| word.replace("{config}", &config).replace("{src}", &file))

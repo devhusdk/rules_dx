@@ -494,13 +494,13 @@ pub fn library_search_paths(bytes: &[u8]) -> Result<Vec<String>, String> {
 #[track_caller]
 #[inline]
 pub fn assert_archives_hold(expected: &[Entry], suffixes: &[&str]) {
-    let archives = env::var("DX_CUDA_ARCHIVES").unwrap();
+    let archives = dx_testing::env_rootpaths("DX_CUDA_ARCHIVES");
     let mut checked: usize = 0;
     for path in archives
-        .split_whitespace()
+        .iter()
         .filter(|path| suffixes.iter().any(|suffix| path.ends_with(suffix)))
     {
-        let bytes = dx_testing::read_runfile(path);
+        let bytes = dx_testing::read_bytes(&path.resolve());
         let entries = sorted(device_code(&bytes).unwrap());
         if entries != sorted(expected.to_vec()) {
             let members: Vec<_> = archive_members(&bytes)
@@ -515,7 +515,7 @@ pub fn assert_archives_hold(expected: &[Entry], suffixes: &[&str]) {
         }
         checked += 1;
     }
-    assert!(checked > 0, "no static archive in {archives}");
+    assert!(checked > 0, "no static archive in {archives:?}");
 }
 
 #[must_use]

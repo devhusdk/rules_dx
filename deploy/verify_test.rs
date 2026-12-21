@@ -275,24 +275,15 @@ end
     }
 
     fn resources_case() {
-        let plain = env::var("DX_RESOURCES_PLAIN").expect("DX_RESOURCES_PLAIN must list files");
-        let processed =
-            env::var("DX_RESOURCES_PROCESSED").expect("DX_RESOURCES_PROCESSED must list files");
-        let by_base = |paths: &str| {
+        let by_base = |var: &str| {
             let mut found = collections::BTreeMap::new();
-            for rel in paths.split_whitespace() {
-                let path = dx_testing::resolve_runfiles(rel);
-                let base = path
-                    .file_name()
-                    .expect("staged file must have a name")
-                    .to_string_lossy()
-                    .into_owned();
-                let _unused = found.insert(base, path);
+            for rel in dx_testing::env_rootpaths(var) {
+                let _unused = found.insert(rel.file_name().to_owned(), rel.resolve());
             }
             found
         };
-        let plain_files = by_base(&plain);
-        let processed_files = by_base(&processed);
+        let plain_files = by_base("DX_RESOURCES_PLAIN");
+        let processed_files = by_base("DX_RESOURCES_PROCESSED");
         let logo = fs::read_to_string(&plain_files["logo.txt"]).expect("read staged logo");
         assert_eq!(logo, "dx resources demo logo v1\n", "logo contents");
         let sprite = fs::read_to_string(&plain_files["sprite.bin"]).expect("read staged sprite");

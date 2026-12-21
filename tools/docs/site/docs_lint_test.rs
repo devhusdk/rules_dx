@@ -40,11 +40,9 @@ mod tests {
 
     #[test]
     fn the_docs_prose_has_no_lint_finding() {
-        let paths = dx_testing::env_text(RESULTS);
         let mut results = 0usize;
         let mut found = Vec::new();
-        for rel in paths.split_whitespace() {
-            let path = dx_testing::resolve_runfiles(rel);
+        for path in dx_testing::env_files(RESULTS) {
             let bytes =
                 fs::read(&path).unwrap_or_else(|error| panic!("read {}: {error}", path.display()));
             let result = quality_result::decode_validated(&bytes)

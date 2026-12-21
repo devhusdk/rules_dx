@@ -19,12 +19,7 @@ mod tests {
     }
 
     fn from(variable: &str, suffix: &str) -> PathBuf {
-        let files = env::var(variable).unwrap_or_else(|_| panic!("{variable} must be set"));
-        let rel = files
-            .split_whitespace()
-            .find(|path| path.ends_with(suffix))
-            .unwrap_or_else(|| panic!("no built file ending {suffix}"));
-        dx_testing::resolve_runfiles(rel)
+        dx_testing::env_file_ending(variable, suffix)
     }
 
     fn relocate(source: &Path, dir: &str) -> (impl Drop + use<>, PathBuf) {

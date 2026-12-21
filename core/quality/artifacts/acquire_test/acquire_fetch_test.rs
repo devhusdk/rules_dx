@@ -54,13 +54,11 @@ mod tests {
                 &dx_testing::must(dx_path::uri(fixtures), "spell the fixtures as a URL"),
             ),
         );
-        for source in dx_testing::env_text("DX_ACQUIRE_SOURCES").split_whitespace() {
-            let text = dx_testing::must(
-                fs::read_to_string(dx_testing::resolve_runfiles(source)),
-                source,
-            );
-            case.write(source, &text);
-            case.write(Path::new(source).with_file_name("BUILD.bazel"), "");
+        for source in dx_testing::env_rootpaths("DX_ACQUIRE_SOURCES") {
+            let text = dx_testing::must(fs::read_to_string(source.resolve()), source.as_str());
+            case.write(source.as_str(), &text);
+            let package = source.parent().expect("a source inside a package");
+            case.write(package.join("BUILD.bazel").as_str(), "");
         }
         let targets: Vec<String> = PUBLISHED
             .iter()

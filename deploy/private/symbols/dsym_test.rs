@@ -1,17 +1,10 @@
 mod known_source;
 
-use dx_testing::{env_file, must};
+use dx_testing::env_file;
 use std::path::PathBuf;
 
 fn entry(var: &str, suffix: &str) -> PathBuf {
-    let list = must(std::env::var(var), &format!("{var} must list the symbols"));
-    let rel = must(
-        list.split_whitespace()
-            .find(|item| item.ends_with(suffix))
-            .ok_or(suffix),
-        &format!("{var} has no {suffix}"),
-    );
-    dx_testing::resolve_runfiles(rel)
+    dx_testing::env_file_ending(var, suffix)
 }
 
 fn known_bundle() -> PathBuf {

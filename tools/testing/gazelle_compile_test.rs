@@ -129,10 +129,7 @@ mod tests {
     }
 
     fn files(name: &str) -> Vec<PathBuf> {
-        var(name)
-            .split_whitespace()
-            .map(dx_testing::resolve_runfiles)
-            .collect()
+        dx_testing::env_files(name)
     }
 
     fn fixture_dir() -> PathBuf {
@@ -239,7 +236,10 @@ mod tests {
                 let (label, jars) = pair
                     .split_once('=')
                     .expect("DX_DEPS pairs are label=jar,jar");
-                let resolved = jars.split(',').map(dx_testing::resolve_runfiles).collect();
+                let resolved = jars
+                    .split(',')
+                    .map(|jar| dx_testing::RootPath::new(jar).resolve())
+                    .collect();
                 (label.to_owned(), resolved)
             })
             .collect()

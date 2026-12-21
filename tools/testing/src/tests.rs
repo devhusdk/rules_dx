@@ -6,11 +6,11 @@ use crate::process::CommandExt as _;
 #[cfg(unix)]
 use crate::shell_script;
 use crate::{
-    Drain, Finished, Seeded, alive_lock_held, assert_alive_lock_released, assert_exit_code,
-    assert_success, assert_valid_json, copy_tree, expect_absent, expect_contains,
-    fake_generate_bazel_path, for_each_parallel, forking, holding, process_probe, read, read_json,
-    resolve_runfiles, rlocation, rlocation_key, rules_dx_source, rules_dx_version, run, run_within,
-    snapshot_diff, starlark_const, workflow_paths, write, write_at, write_json,
+    Drain, Finished, RootPath, Seeded, alive_lock_held, assert_alive_lock_released,
+    assert_exit_code, assert_success, assert_valid_json, copy_tree, expect_absent, expect_contains,
+    fake_generate_bazel_path, for_each_parallel, forking, holding, parse_rootpaths, process_probe,
+    read, read_json, resolve_runfiles, rlocation, rlocation_key, rules_dx_source, rules_dx_version,
+    run, run_within, snapshot_diff, starlark_const, workflow_paths, write, write_at, write_json,
 };
 #[cfg(unix)]
 use core::fmt::Write as _;
@@ -809,4 +809,34 @@ fn js_module_declarations_read_top_level_exports_and_imports() {
             vec!["./a_bg.wasm", "./snippets/s/inline0.js", "./a_bg.js"]
         )
     );
+}
+
+#[test]
+fn rootpaths_keep_forward_slashes_for_windows_style_input() {
+    let paths = parse_rootpaths(
+        "external\\msvc\\lib\\x64\\libcmt.lib\n external/msvc/lib/x64/libcmt.pdb  cc/hello.exe",
+    );
+    assert_eq!(
+        paths,
+        [
+            "external/msvc/lib/x64/libcmt.lib",
+            "external/msvc/lib/x64/libcmt.pdb",
+            "cc/hello.exe",
+        ]
+    );
+    let library = paths.first().expect("a library");
+    let parent = library.parent().expect("a library directory");
+    assert_eq!(parent.as_str(), "external/msvc/lib/x64");
+    assert_eq!(parent.join("libcmt.pdb"), paths[1]);
+    assert_eq!(
+        parent.join("sub\\vc140.pdb").as_str(),
+        "external/msvc/lib/x64/sub/vc140.pdb"
+    );
+    assert_eq!(library.file_name(), "libcmt.lib");
+    assert_eq!(library.file_stem(), "libcmt");
+    assert_eq!(library.extension(), Some("lib"));
+    assert!(library.ends_with("x64\\libcmt.lib"));
+    assert_eq!(*library, "external\\msvc/lib\\x64/libcmt.lib");
+    assert_eq!(RootPath::new(".bazelrc").extension(), None);
+    assert_eq!(RootPath::new("top").parent(), None);
 }

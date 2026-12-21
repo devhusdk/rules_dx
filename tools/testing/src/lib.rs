@@ -8,6 +8,7 @@ mod fork;
 mod jvm;
 mod probe;
 mod process;
+mod rootpath;
 mod runfiles;
 mod seeded;
 mod snapshot;
@@ -49,6 +50,7 @@ pub use process::{
     CommandExt, Drain, Finished, Run, assert_exit_code, assert_success, child_timeout, command_for,
     run, run_command, run_within,
 };
+pub use rootpath::{RootPath, env_rootpath_ending, env_rootpaths, parse_rootpaths};
 pub use runfiles::{
     dx_binary, read_runfile, read_runfiles, resolve_runfiles, rlocation, rlocation_key,
     rules_dx_runfiles, rules_dx_source, rules_dx_version, runfile_is_link, runfiles_root,

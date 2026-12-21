@@ -17,7 +17,10 @@ load("//rust:defs.bzl", "rust_test")
         },
         tags = ["block-network"],
         target_compatible_with = platform_constraints("linux_x86_64"),
-        deps = ["//cli/archive:dx_archive"],
+        deps = [
+            "//cli/archive:dx_archive",
+            "//tools/testing:dx_testing",
+        ],
     )
     for name, apk, abi in [
         ("inspect_apk_test", "//flutter/tests/fixtures/flutter_app/android:apk", "x86_64"),

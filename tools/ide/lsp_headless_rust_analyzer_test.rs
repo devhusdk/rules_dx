@@ -24,15 +24,10 @@ mod tests {
     }
 
     fn toolchain_pick(variable: &str, suffix: &str) -> PathBuf {
-        let rels = env::var(variable)
-            .unwrap_or_else(|_| panic!("{variable} must list managed toolchain files"));
-        let mut found = Vec::new();
-        for rel in rels.split_whitespace() {
-            let path = dx_testing::resolve_runfiles(rel);
-            if path.ends_with(suffix) {
-                found.push(path);
-            }
-        }
+        let mut found: Vec<PathBuf> = dx_testing::env_files(variable)
+            .into_iter()
+            .filter(|path| path.ends_with(suffix))
+            .collect();
         assert!(
             found.len() == 1,
             "{variable} must carry exactly one {suffix}, saw {}",

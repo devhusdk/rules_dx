@@ -1,6 +1,5 @@
 #[cfg(test)]
 mod tests {
-    use dx_testing::resolve_runfiles;
     use std::{env, fs};
 
     fn required(name: &str) -> String {
@@ -26,11 +25,11 @@ mod tests {
     fn executables_name_the_selected_compiler() {
         let want = required("DX_PRODUCER");
         let mut executables = 0usize;
-        for rel in required("DX_ARTIFACTS").split_whitespace() {
-            let path = resolve_runfiles(rel);
+        for rel in dx_testing::env_rootpaths("DX_ARTIFACTS") {
+            let path = rel.resolve();
             let bytes = fs::read(&path).unwrap_or_else(|error| panic!("read {path:?}: {error}"));
             let found = dx_binfmt::producers(&bytes);
-            let stem = rel.strip_suffix(".exe").unwrap_or(rel);
+            let stem = rel.as_str().strip_suffix(".exe").unwrap_or(rel.as_str());
             if stem.ends_with("_bin") || stem.ends_with("_test") {
                 executables = executables.saturating_add(1);
                 assert!(!found.is_empty(), "{rel} names no producer");
@@ -49,9 +48,7 @@ mod tests {
     #[test]
     fn rejected_source_fails_with_the_compiler_message() {
         let want = required("DX_REJECTED");
-        let log = plain(&dx_testing::read(&resolve_runfiles(&required(
-            "DX_REJECTED_LOG",
-        ))));
+        let log = plain(&dx_testing::read(&dx_testing::env_file("DX_REJECTED_LOG")));
         let (first, output) = log.split_once('\n').expect("the log has an exit line");
         let code: i32 = first
             .strip_prefix("exit: ")

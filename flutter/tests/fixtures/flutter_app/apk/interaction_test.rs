@@ -1,5 +1,6 @@
 use std::process::{Command, Output};
 use dx_testing::CommandExt as _;
+use dx_testing::RootPath;
 use std::thread::sleep;
 use std::time::Duration;
 
@@ -7,13 +8,12 @@ fn env(name: &str) -> String {
     std::env::var(name).unwrap_or_else(|_| panic!("{name} is not set"))
 }
 
-fn pick(name: &str, keep: impl Fn(&str) -> bool) -> String {
-    let paths = env(name);
-    paths
-        .split_whitespace()
+fn pick(name: &str, keep: impl Fn(&RootPath) -> bool) -> String {
+    dx_testing::env_rootpaths(name)
+        .into_iter()
         .find(|path| keep(path))
-        .unwrap_or_else(|| panic!("{name} has no match in: {paths}"))
-        .to_owned()
+        .unwrap_or_else(|| panic!("{name} has no match in: {}", env(name)))
+        .to_string()
 }
 
 struct Device {
@@ -122,10 +122,9 @@ fn tap_on_add_item_changes_the_count() {
     );
 
     let apk = pick("DX_APK", |path| {
-        let is_apk = std::path::Path::new(path)
-            .extension()
-            .is_some_and(|extension| extension.eq_ignore_ascii_case("apk"));
-        is_apk && !path.ends_with("_unsigned.apk")
+        path.extension()
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("apk"))
+            && !path.ends_with("_unsigned.apk")
     });
     let app_id = env("DX_APK_APP_ID");
     let activity = env("DX_APK_ACTIVITY");

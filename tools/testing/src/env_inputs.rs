@@ -1,4 +1,5 @@
 use crate::files::read;
+use crate::rootpath::{RootPath, env_rootpath_ending, env_rootpaths, parse_rootpaths};
 use crate::runfiles::{resolve_runfiles, rlocation};
 use std::env;
 use std::fs;
@@ -21,21 +22,12 @@ pub fn fake_tool() -> String {
 #[track_caller]
 #[inline]
 pub fn env_file_ending(var: &str, suffix: &str) -> PathBuf {
-    env_text(var)
-        .split_whitespace()
-        .find(|rel| rel.ends_with(suffix))
-        .map_or_else(
-            || panic!("{var} lists no file ending in {suffix}"),
-            resolve_runfiles,
-        )
+    env_rootpath_ending(var, suffix).resolve()
 }
 
 #[inline]
 pub fn env_files(var: &str) -> Vec<PathBuf> {
-    env_text(var)
-        .split_whitespace()
-        .map(resolve_runfiles)
-        .collect()
+    env_rootpaths(var).iter().map(RootPath::resolve).collect()
 }
 
 #[must_use]
@@ -90,7 +82,10 @@ pub fn workflow_files() -> Vec<String> {
 
 #[inline]
 pub fn workflow_paths(list: &str, source: &str) -> Vec<String> {
-    let mut paths: Vec<String> = list.split_whitespace().map(str::to_owned).collect();
+    let mut paths: Vec<String> = parse_rootpaths(list)
+        .iter()
+        .map(ToString::to_string)
+        .collect();
     paths.sort();
     paths.dedup();
     assert!(!paths.is_empty(), "{source} names no workflow");

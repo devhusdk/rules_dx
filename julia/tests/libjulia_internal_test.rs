@@ -33,16 +33,11 @@ mod tests {
     }
 
     fn built() -> PathBuf {
-        let files = env::var("DX_LIBJULIA_INTERNAL").expect("DX_LIBJULIA_INTERNAL must be set");
-        let rel = files
-            .split_whitespace()
-            .find(|path| {
-                Path::new(path)
-                    .file_name()
-                    .is_some_and(|name| name.to_string_lossy().starts_with(PREFIX))
-            })
-            .expect("built library in DX_LIBJULIA_INTERNAL");
-        dx_testing::resolve_runfiles(rel)
+        dx_testing::env_rootpaths("DX_LIBJULIA_INTERNAL")
+            .into_iter()
+            .find(|path| path.file_name().starts_with(PREFIX))
+            .expect("built library in DX_LIBJULIA_INTERNAL")
+            .resolve()
     }
 
     fn library() -> String {

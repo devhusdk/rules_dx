@@ -5,7 +5,6 @@ mod known_source;
 mod tests {
     use crate::known_source;
     use dx_testing::env_file;
-    use std::env;
     use std::fs;
     use std::path::PathBuf;
 
@@ -16,12 +15,7 @@ mod tests {
     }
 
     fn symbols(var: &str, suffix: &str) -> PathBuf {
-        let list = env::var(var).unwrap_or_else(|_| panic!("{var} must list the symbols"));
-        let rel = list
-            .split_whitespace()
-            .find(|path| path.ends_with(suffix))
-            .unwrap_or_else(|| panic!("{var} has no {suffix}"));
-        dx_testing::resolve_runfiles(rel)
+        dx_testing::env_file_ending(var, suffix)
     }
 
     fn known_split() -> (PathBuf, PathBuf, PathBuf) {

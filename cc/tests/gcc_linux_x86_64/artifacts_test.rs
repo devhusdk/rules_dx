@@ -3,9 +3,8 @@ mod tests {
 
     use std::env;
     use std::fs;
-    use std::path::Path;
 
-    use dx_testing::{contains_bytes, read_runfiles, resolve_runfiles, starlark_const};
+    use dx_testing::{contains_bytes, read_runfiles, starlark_const};
     use dx_testing_image::machine;
 
     #[test]
@@ -19,11 +18,10 @@ mod tests {
         );
         let stamp = format!("GCC: (GNU) {version}");
 
-        let listed = env::var("GCC_X86_64").expect("GCC_X86_64");
-        let paths: Vec<&str> = listed.split_whitespace().collect();
+        let paths = dx_testing::env_rootpaths("GCC_X86_64");
         assert!(!paths.is_empty(), "no artifacts to check");
         for rel in paths {
-            let path = resolve_runfiles(rel);
+            let path = rel.resolve();
             let bytes = fs::read(&path).unwrap_or_else(|error| panic!("read {path:?}: {error}"));
             assert_eq!(machine(&bytes).as_deref(), Some("x86_64"), "{rel}: machine");
             assert!(
@@ -38,7 +36,7 @@ mod tests {
                 !contains_bytes(&bytes, b"libstdc++.so"),
                 "{rel}: links libstdc++ dynamically"
             );
-            if !Path::new(rel)
+            if !rel
                 .extension()
                 .is_some_and(|ext| ext.eq_ignore_ascii_case("so"))
             {

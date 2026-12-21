@@ -217,12 +217,9 @@ mod tests {
     }
 
     fn shipped_actions() -> Vec<(String, PathBuf)> {
-        let names = dx_testing::env_text("DX_ACTIONS");
-        let paths = dx_testing::env_files("DX_ACTIONS");
-        let actions: Vec<(String, PathBuf)> = names
-            .split_whitespace()
-            .map(str::to_owned)
-            .zip(paths)
+        let actions: Vec<(String, PathBuf)> = dx_testing::env_rootpaths("DX_ACTIONS")
+            .into_iter()
+            .map(|rel| (rel.to_string(), rel.resolve()))
             .collect();
         assert!(!actions.is_empty(), "DX_ACTIONS names no action");
         for entry in &actions {

@@ -198,6 +198,13 @@ fn page(root: &Path, path: &Path) -> Result<Page, PathIoError> {
             .filter_map(move |element| element.attribute(attribute))
             .map(str::to_owned)
     };
+    let hrefs = |on_link: bool| {
+        elements
+            .iter()
+            .filter(move |element| (element.name == "link") == on_link)
+            .filter_map(|element| element.attribute("href"))
+            .map(str::to_owned)
+    };
     let first = |name: &'static str, attribute: &str| {
         named(name)
             .next()
@@ -216,7 +223,7 @@ fn page(root: &Path, path: &Path) -> Result<Page, PathIoError> {
         .filter(|text| !text.is_empty())
         .collect();
     Ok(Page {
-        assets: values("src").chain(values("href")).collect(),
+        assets: values("src").chain(hrefs(true)).collect(),
         base: first("base", "href"),
         code_blocks: named("pre")
             .filter(|pre| {
@@ -237,7 +244,7 @@ fn page(root: &Path, path: &Path) -> Result<Page, PathIoError> {
             .count(),
         ids: values("id").collect(),
         lang: first("html", "lang"),
-        links: values("href").collect(),
+        links: hrefs(false).collect(),
         list_items: named("li").count(),
         route,
         tables: named("table").count(),

@@ -975,12 +975,7 @@ mod tests {
                             && page_name(&scratch, &resolve(&linking.route, &split_target(link).0))
                                 == removed
                     })
-                    .flat_map(|link| {
-                        [
-                            format!("{} links to missing '{link}'", linking.route),
-                            format!("{} references missing asset '{link}'", linking.route),
-                        ]
-                    })
+                    .map(|link| format!("{} links to missing '{link}'", linking.route))
             })
             .collect();
         expected.sort();
@@ -1054,10 +1049,8 @@ mod tests {
         rewrite_start_tags(&scratch.join("index.html"), |attributes| {
             relink(attributes, "docs/README.html", "/rules_dx/docs/README.html");
         });
-        check_rendered(&scratch, &["--landing"]).expect_refusal(&[
-            "index.html links to missing '/rules_dx/docs/README.html'",
-            "index.html references missing asset '/rules_dx/docs/README.html'",
-        ]);
+        check_rendered(&scratch, &["--landing"])
+            .expect_refusal(&["index.html links to missing '/rules_dx/docs/README.html'"]);
     }
 
     #[test]

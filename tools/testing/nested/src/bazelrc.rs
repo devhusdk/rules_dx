@@ -17,6 +17,8 @@ const REMOTE_FLAGS: &[&str] = &[
 
 const REMOTE_REPO_CONTENTS_CACHE: &str = "--experimental_remote_repo_contents_cache";
 
+const PRINT_CLASS_HISTOGRAM: &str = "--host_jvm_args=-XX:+PrintClassHistogram";
+
 const DISK_CACHE: &str = "disk-cache";
 
 #[must_use]
@@ -35,6 +37,7 @@ pub fn wrapper_argv(config: &Config, user_root: &Path, rc: &Path) -> Vec<String>
     argv.extend([
         format!("--max_idle_secs={MAX_IDLE_SECS}"),
         format!("--host_jvm_args=-Xmx{}", config.heap),
+        PRINT_CLASS_HISTOGRAM.to_owned(),
     ]);
     if !config.remote.is_empty() {
         argv.push(REMOTE_REPO_CONTENTS_CACHE.to_owned());

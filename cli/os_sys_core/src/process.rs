@@ -13,6 +13,7 @@ pub const SIGCONT: i32 = libc::SIGCONT;
 pub const SIGHUP: i32 = libc::SIGHUP;
 pub const SIGINT: i32 = libc::SIGINT;
 pub const SIGKILL: i32 = libc::SIGKILL;
+pub const SIGQUIT: i32 = libc::SIGQUIT;
 pub const SIGSTOP: i32 = libc::SIGSTOP;
 pub const SIGTERM: i32 = libc::SIGTERM;
 pub const SIGTSTP: i32 = libc::SIGTSTP;

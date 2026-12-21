@@ -1,7 +1,7 @@
 #[cfg(test)]
 mod tests {
     use consumer_network::prebuilt_guard_test::placeholder_inputs;
-    use dx_nested::{Case, bazel_in, capture, compose, shared_case};
+    use dx_nested::{Case, bazel_in, compose, shared_case};
     use dx_testing::Run;
     use std::collections::BTreeMap;
     use std::env;
@@ -137,7 +137,7 @@ genrule(
                 .case
                 .command(&dx_testing::dx_binary(), &[("PATH", &host)]);
             let _configured = command.current_dir(&dir).args(&args).stdin(Stdio::null());
-            capture(command, "dx")
+            self.case.capture(command, "dx")
         }
 
         fn bazel(&self, workspace: &str, verb: &str, rest: &[&str]) -> Run {
@@ -161,7 +161,7 @@ genrule(
                 .current_dir(self.case.join(workspace))
                 .env("PATH", path)
                 .stdin(Stdio::null());
-            capture(command, "nested bazel")
+            self.case.capture(command, "nested bazel")
         }
 
         fn assert_reads_only_analysis_inputs(&self, workspace: &str) {

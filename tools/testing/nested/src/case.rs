@@ -1,8 +1,9 @@
-use crate::capture::capture;
+use crate::capture::{capture, watched};
 use crate::command::bazel_command_at;
 use crate::compose;
 use crate::config::Config;
 use crate::consumer::{consumer_module, seed_rules_dx_lock};
+use crate::heap::HeapWatch;
 use crate::record;
 use crate::server::Server;
 use crate::session::{CONFIG, HOME, RELEASE, SERVER, release_at_exit};
@@ -48,6 +49,17 @@ impl Case {
         self.server()
             .command(bin, envs)
             .unwrap_or_else(|error| panic!("nested bazel: {error}"))
+    }
+
+    #[must_use]
+    #[track_caller]
+    #[inline]
+    pub fn capture(&self, command: Command, what: &str) -> Run {
+        let watch = {
+            let server = self.server();
+            HeapWatch::new(server.user_root.clone(), &server.config.heap)
+        };
+        watched(command, what, watch.as_ref())
     }
 
     #[inline]

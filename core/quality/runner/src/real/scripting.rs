@@ -1,7 +1,4 @@
 use quality_adapter::dockerfile_guard;
-use quality_adapter::parsers::credo::parse_credo;
-use quality_adapter::parsers::dialyzer::parse_dialyzer;
-use quality_adapter::parsers::elvis::parse_elvis;
 use quality_adapter::parsers::pkl_lsp::parse_pkl_lsp;
 use quality_commands::commands;
 use quality_exec_schema::schema::EXECROOT;
@@ -15,7 +12,7 @@ use super::single_run::paths;
 use super::split::{SplitCheck, required_config};
 use super::{
     Invocation, JULIALINT_SHIPPED, PKL_LSP_HOME_REL, Path, PathBuf, RealBackend, RealTool,
-    RunnerError, each_file, execution, missing_base, parse_child, parse_resolved, parse_staged,
+    RunnerError, each_file, execution, missing_base, parse_child, parse_child_in, parse_resolved, parse_staged,
     parsed, tool_env, with_stderr,
 };
 use std::ffi::OsString;
@@ -366,7 +363,6 @@ fn dialyzer(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFindi
     let tool_id = call.tool_id;
     let tool = call.tool;
     let scratch = &call.staged.scratch;
-    let pairs = &call.staged.pairs;
     let staged: Vec<&str> = tool
         .tool_files
         .iter()
@@ -375,17 +371,26 @@ fn dialyzer(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFindi
     let Some(setup) = dialyzer_setup(&tool.binary, &staged, scratch.root()) else {
         return Ok(Vec::new());
     };
-    let name_refs: Vec<&str> = pairs.iter().map(|pair| pair.0.as_str()).collect();
     fs::write(&setup.input_list, &setup.input_text)
         .map_err(|err| execution(tool_id, format!("write dialyzer input list: {err}")))?;
     let out = backend.run(tool_id, tool, &setup.invocation, scratch)?;
-    let mut findings = parsed(tool_id, parse_dialyzer(&out.stdout, out.code, &name_refs))?;
-    for found in &mut findings {
-        if let Some(hit) = pairs.iter().find(|pair| pair.0 == found.file) {
-            found.file = hit.1.to_string_lossy().into_owned();
-        }
-    }
-    Ok(findings)
+    let (_, names) = paths(call);
+    let strs: Vec<&str> = names.iter().map(String::as_str).collect();
+    let rels: Vec<&str> = call.staged.pairs.iter().map(|pair| pair.0.as_str()).collect();
+    parse_child_in(
+        tool_id,
+        tool_id,
+        out,
+        &quality_parse::Batch {
+            around: &[],
+            config: None,
+            cwd: scratch.root(),
+            names: &strs,
+            rels: &rels,
+            staged: &strs,
+            texts: &[],
+        },
+    )
 }
 
 fn launched_files(call: &CheckCall<'_>) -> Result<Vec<PathBuf>, RunnerError> {
@@ -744,46 +749,41 @@ fn elvis(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>
     let tool_id = call.tool_id;
     let tool = call.tool;
     let scratch = &call.staged.scratch;
-    let pairs = &call.staged.pairs;
     let (_, names) = paths(call);
+    let strs: Vec<&str> = names.iter().map(String::as_str).collect();
     let Some(config) = call.config else {
         return Err(execution(tool_id, "elvis needs a config path".to_owned()));
     };
     let root = scratch.root();
-    let relative = pairs
+    let relative = scratch_relative(tool_id, call, root)?;
+    let relative_names: Vec<String> = relative
+        .iter()
+        .map(|path| path.to_string_lossy().replace('\\', "/"))
+        .collect();
+    let relative_args: Vec<&Path> = relative_names.iter().map(Path::new).collect();
+    let invocation = commands::elvis_check(&tool.binary, &relative_args, config);
+    let out = backend.run(tool_id, tool, &invocation, scratch)?;
+    parse_child(tool_id, tool_id, out, &strs, root)
+}
+
+fn scratch_relative<'call>(
+    tool_id: &str,
+    call: &'call CheckCall<'_>,
+    root: &Path,
+) -> Result<Vec<&'call Path>, RunnerError> {
+    call.staged
+        .pairs
         .iter()
         .map(|pair| {
             let absolute = pair.1.as_path();
             absolute.strip_prefix(root).map_err(|error| {
                 execution(
                     tool_id,
-                    format!("{} is outside the scratch: {error}", absolute.display()),
+                    format!("{} is outside {}: {error}", absolute.display(), root.display()),
                 )
             })
         })
-        .collect::<Result<Vec<&Path>, RunnerError>>()?;
-    let relative_names: Vec<String> = relative
-        .iter()
-        .map(|path| path.to_string_lossy().replace('\\', "/"))
-        .collect();
-    let relative_strs: Vec<&str> = relative_names.iter().map(String::as_str).collect();
-    let relative_args: Vec<&Path> = relative_strs.iter().map(Path::new).collect();
-    let invocation = commands::elvis_check(&tool.binary, &relative_args, config);
-    let out = backend.run(tool_id, tool, &invocation, scratch)?;
-    let mut findings = parsed(
-        tool_id,
-        parse_elvis(&out.stdout, &out.stderr, out.code, &relative_strs),
-    )?;
-    for found in &mut findings {
-        if let Some(name) = relative_names
-            .iter()
-            .position(|name| *name == found.file)
-            .and_then(|at| names.get(at))
-        {
-            found.file.clone_from(name);
-        }
-    }
-    Ok(findings)
+        .collect()
 }
 
 fn erlfmt(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>, RunnerError> {
@@ -801,48 +801,16 @@ fn credo(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>
     let tool_id = call.tool_id;
     let tool = call.tool;
     let scratch = &call.staged.scratch;
-    let (refs, names) = paths(call);
-    let cwd_rel = RealBackend::cwd_rel(tool_id, tool.config_rel.as_deref());
+    let (_, names) = paths(call);
+    let strs: Vec<&str> = names.iter().map(String::as_str).collect();
     let Some(config) = call.config else {
         return Err(execution(tool_id, "credo needs a config path".to_owned()));
     };
-    let cwd = scratch.root().join(&cwd_rel);
-    let relative = refs
-        .iter()
-        .map(|absolute| {
-            absolute.strip_prefix(&cwd).map_err(|error| {
-                execution(
-                    tool_id,
-                    format!(
-                        "{} is outside {}: {error}",
-                        absolute.display(),
-                        cwd.display()
-                    ),
-                )
-            })
-        })
-        .collect::<Result<Vec<&Path>, RunnerError>>()?;
-    let relative_names: Vec<String> = relative
-        .iter()
-        .map(|path| path.to_string_lossy().into_owned())
-        .collect();
-    let relative_strs: Vec<&str> = relative_names.iter().map(String::as_str).collect();
+    let root = scratch.root();
+    let relative = scratch_relative(tool_id, call, root)?;
     let invocation = commands::credo_check(&tool.binary, &relative, config);
     let out = backend.run(tool_id, tool, &invocation, scratch)?;
-    let mut findings = parsed(
-        tool_id,
-        parse_credo(&out.stdout, &out.stderr, out.code, &relative_strs),
-    )?;
-    for found in &mut findings {
-        if let Some(name) = relative_names
-            .iter()
-            .position(|name| *name == found.file)
-            .and_then(|at| names.get(at))
-        {
-            found.file.clone_from(name);
-        }
-    }
-    Ok(findings)
+    parse_child(tool_id, tool_id, out, &strs, root)
 }
 
 fn mix_format(

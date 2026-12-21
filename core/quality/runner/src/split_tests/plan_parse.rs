@@ -264,17 +264,17 @@ fn each_file_tools_spawn_once_per_file() {
 
 #[test]
 fn parse_rejects_a_capture_for_other_arguments() {
-    let fortitude = Tool {
-        class: "fortran",
-        file: "a.f90",
-        id: "fortitude",
+    let qmllint = Tool {
+        class: "qml",
+        file: "app/Main.qml",
+        id: "qmllint",
     };
-    let fixture = tool_fixture(&fortitude, "lint", "end\n");
+    let fixture = tool_fixture(&qmllint, "lint", "import QtQuick\nItem {}\n");
     let capture = capture(vec![run(vec!["check".to_owned()], 0i32, Vec::new())]);
     let error = parsed(&fixture, &capture).unwrap_err();
     assert_eq!(
         error,
-        r#"pipeline failed: tool execution failed for fortitude: capture ran ["check"] where the parser expects ["check", "--isolated", "--no-respect-gitignore", "--progress-bar", "off", "--output-format", "json", "${scratch}/a.f90"] (shard core)"#
+        r#"pipeline failed: tool execution failed for qmllint: capture ran ["check"] where the parser expects ["-W", "0", "--json", "-", "--ignore-settings", "${scratch}/app/Main.qml"] (shard core)"#
     );
 }
 

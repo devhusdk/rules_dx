@@ -1,4 +1,3 @@
-use quality_adapter::parsers::fortitude::parse_fortitude;
 use quality_adapter::parsers::qmllint::{QmllintView, parse_qmllint};
 use quality_finding::common::FileFinding;
 
@@ -242,9 +241,12 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 commands::fortitude_check(&call.tool.binary, &free_form, config.as_deref());
             let out = run(backend, call, &invocation)?;
             let free_strs: Vec<&str> = free_form.iter().filter_map(|item| item.to_str()).collect();
-            parsed(
+            parse_child(
                 call.tool_id,
-                parse_fortitude(&out.stdout, out.code, &free_strs),
+                call.tool_id,
+                out,
+                &free_strs,
+                call.staged.scratch.root(),
             )
         },
     },

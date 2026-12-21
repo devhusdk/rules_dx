@@ -1,14 +1,10 @@
-use quality_adapter::parsers::fsharplint::parse_fsharplint;
-use quality_adapter::parsers::pmd::parse_pmd;
-use quality_adapter::parsers::scalafix::parse_scalafix;
-use quality_adapter::parsers::spotbugs::parse_spotbugs;
 use quality_commands::commands;
 
 use super::check::ToolDef;
 use super::split::{SplitCheck, required_config};
 use super::{
     Invocation, Path, PathBuf, RealBackend, RealTool, RunnerError, execution, missing_base,
-    parse_child, parse_staged, parsed,
+    parse_child, parse_staged,
 };
 use quality_exec_schema::schema::FILES_COMMA_JOINED;
 use std::fs;
@@ -92,10 +88,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 let invocation = commands::scalafix_check(&tool.binary, &refs, &context)
                     .map_err(|err| execution(tool_id, err.to_string()))?;
                 let out = backend.run(tool_id, tool, &invocation, scratch)?;
-                parsed(
-                    tool_id,
-                    parse_scalafix(&out.stdout, &out.stderr, out.code, &strs),
-                )
+                parse_child(tool_id, tool_id, out, &strs, scratch.root())
             }
         },
     },
@@ -164,7 +157,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                     let invocation =
                         commands::fsharplint_check(&tool.binary, &refs, &context, call.config);
                     let out = backend.run(tool_id, tool, &invocation, scratch)?;
-                    parsed(tool_id, parse_fsharplint(&out.stdout, out.code, &strs))
+                    parse_child(tool_id, tool_id, out, &strs, scratch.root())
                 } else {
                     RealBackend::check_fsharplint_delegated(tool_id, tool, pairs)
                 }
@@ -236,7 +229,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 };
                 let invocation = commands::pmd_check(&tool.binary, &refs, ruleset);
                 let out = backend.run(tool_id, tool, &invocation, scratch)?;
-                parsed(tool_id, parse_pmd(&out.stdout, out.code, &strs))
+                parse_child(tool_id, tool_id, out, &strs, scratch.root())
             }
         },
     },
@@ -259,7 +252,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 let invocation =
                     spotbugs_invocation(tool_id, tool, &staged, scratch.root(), call.config)?;
                 let out = backend.run(tool_id, tool, &invocation, scratch)?;
-                parsed(tool_id, parse_spotbugs(&out.stdout, out.code, &strs))
+                parse_child(tool_id, tool_id, out, &strs, scratch.root())
             }
         },
     },

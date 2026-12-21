@@ -17,16 +17,21 @@ use quality_adapter::parsers::cfn_lint::parse_cfn_lint;
 use quality_adapter::parsers::checkmake::parse_checkmake;
 use quality_adapter::parsers::clang_format::parse_clang_format;
 use quality_adapter::parsers::cmakelint::parse_cmakelint;
+use quality_adapter::parsers::credo::parse_credo;
 use quality_adapter::parsers::csharpier::parse_csharpier;
 use quality_adapter::parsers::cue::parse_cue;
 use quality_adapter::parsers::dart_analyze::{DartAnalyzeView, parse_dart_analyze};
 use quality_adapter::parsers::dart_format::parse_dart_format;
 use quality_adapter::parsers::deadnix::parse_deadnix;
 use quality_adapter::parsers::detekt::parse_detekt;
+use quality_adapter::parsers::dialyzer::parse_dialyzer;
 use quality_adapter::parsers::dscanner::parse_dscanner;
+use quality_adapter::parsers::elvis::parse_elvis;
 use quality_adapter::parsers::erlfmt::parse_erlfmt;
 use quality_adapter::parsers::fantomas::parse_fantomas;
 use quality_adapter::parsers::flatc::parse_flatc;
+use quality_adapter::parsers::fortitude::parse_fortitude;
+use quality_adapter::parsers::fsharplint::parse_fsharplint;
 use quality_adapter::parsers::gersemi::parse_gersemi;
 use quality_adapter::parsers::gofumpt::parse_gofumpt;
 use quality_adapter::parsers::google_java_format::parse_google_java_format;
@@ -44,9 +49,12 @@ use quality_adapter::parsers::nixfmt::parse_nixfmt;
 use quality_adapter::parsers::opa::parse_opa_fmt;
 use quality_adapter::parsers::ormolu::parse_ormolu;
 use quality_adapter::parsers::pkl::parse_pkl;
+use quality_adapter::parsers::pmd::parse_pmd;
 use quality_adapter::parsers::qmlformat::parse_qmlformat;
 use quality_adapter::parsers::rustfmt::parse_rustfmt;
+use quality_adapter::parsers::scalafix::parse_scalafix;
 use quality_adapter::parsers::scalafmt::parse_scalafmt;
+use quality_adapter::parsers::spotbugs::parse_spotbugs;
 use quality_adapter::parsers::staticcheck::parse_staticcheck;
 use quality_adapter::parsers::swift_format::parse_swift_format;
 use quality_adapter::parsers::swift_lint::parse_swift_lint;
@@ -197,6 +205,11 @@ pub fn parse_output(
         }
         "clang_format" => parse_clang_format(&out.stderr, out.code, names),
         "cmakelint" => parse_cmakelint(&out.stdout, &out.stderr, out.code, names),
+        "credo" => {
+            return scratch_relative(tool_id, batch, false, |shown| {
+                parse_credo(&out.stdout, &out.stderr, out.code, shown)
+            });
+        }
         "csharpier" => parse_csharpier(&out.stderr, out.code, names),
         "cue" => parse_cue(&out.stdout, &out.stderr, out.code, names, cwd),
         "dart_format" => parse_dart_format(&out.stdout, &out.stderr, out.code, names),
@@ -215,6 +228,14 @@ pub fn parse_output(
             })?;
             parse_detekt(&report, out.code, names)
         }
+        "dialyzer" => {
+            let mut found = parse_dialyzer(&out.stdout, out.code, batch.rels)
+                .map_err(|err| failure(tool_id, err))?;
+            for each in &mut found {
+                each.file = renamed(tool_id, batch.rels, batch.names, &each.file)?.to_owned();
+            }
+            return Ok(found);
+        }
         "djlint" => {
             return each_file(tool_id, batch, |name| {
                 djlint_ran(&out.stderr)?;
@@ -229,9 +250,16 @@ pub fn parse_output(
         }
         "docstrfmt" => parse_docstrfmt(&out.stdout, &out.stderr, out.code, names),
         "dscanner" => parse_dscanner(&out.stdout, out.code, names),
+        "elvis" => {
+            return scratch_relative(tool_id, batch, true, |shown| {
+                parse_elvis(&out.stdout, &out.stderr, out.code, shown)
+            });
+        }
         "erlfmt" => parse_erlfmt(&out.stdout, &out.stderr, out.code, names),
         "eslint" => parse_eslint(&out.stdout, out.code, names),
         "fantomas" => return fantomas(tool_id, out, batch),
+        "fortitude" => parse_fortitude(&out.stdout, out.code, names),
+        "fsharplint" => parse_fsharplint(&out.stdout, out.code, names),
         "gplint" => return gplint(tool_id, out, batch),
         "gersemi" => parse_gersemi(&out.stdout, &out.stderr, out.code, names),
         "gofumpt" => parse_gofumpt(&out.stdout, out.code, names),
@@ -279,6 +307,7 @@ pub fn parse_output(
         }
         "perlcritic" => parse_perlcritic(&out.stdout, out.code, names),
         "pkl" => parse_pkl(&out.stdout, &out.stderr, out.code, names),
+        "pmd" => parse_pmd(&out.stdout, out.code, names),
         "prettier" => return prettier(tool_id, out, batch),
         "phpcs" => parse_phpcs(&out.stdout, out.code, names),
         "phpstan" => parse_phpstan(&out.stdout, out.code, names),
@@ -302,11 +331,13 @@ pub fn parse_output(
         "rubocop" => parse_rubocop(&out.stdout, &out.stderr, out.code, names, cwd),
         "ruff" | "ruff_format" => return ruff(tool_id, parser, out, batch),
         "rustfmt" => return rustfmt(tool_id, out, batch),
+        "scalafix" => parse_scalafix(&out.stdout, &out.stderr, out.code, names),
         "scalafmt" => parse_scalafmt(&out.stdout, &out.stderr, out.code, names, cwd),
         "selene" => parse_selene(&out.stdout, out.code, names),
         "shellcheck" => parse_shellcheck(&out.stdout, out.code, names),
         "shfmt" => parse_shfmt(&out.stdout, out.code, names),
         "sorbet" => parse_sorbet(&out.stderr, out.code, names),
+        "spotbugs" => parse_spotbugs(&out.stdout, out.code, names),
         "staticcheck" => parse_staticcheck(&out.stdout, out.code, names),
         "stylelint" => {
             let report = if out.stdout.is_empty() {
@@ -846,6 +877,36 @@ fn prettier(tool_id: &str, out: &Output, batch: &Batch<'_>) -> Result<Vec<FileFi
     let mut found = report.map_err(|err| failure(tool_id, err))?;
     for each in &mut found {
         each.file = renamed(tool_id, batch.rels, batch.names, &each.file)?.to_owned();
+    }
+    Ok(found)
+}
+
+fn scratch_relative(
+    tool_id: &str,
+    batch: &Batch<'_>,
+    forward_slashes: bool,
+    parse: impl FnOnce(&[&str]) -> Result<Vec<FileFinding>, ParseError>,
+) -> Result<Vec<FileFinding>, Failure> {
+    let shown = batch
+        .names
+        .iter()
+        .map(|name| {
+            let rel = Path::new(name).strip_prefix(batch.cwd).map_err(|err| Failure::Execution {
+                detail: format!("{name} is outside {}: {err}", batch.cwd.display()),
+                tool_id: tool_id.to_owned(),
+            })?;
+            let text = rel.to_string_lossy();
+            Ok(if forward_slashes {
+                text.replace('\\', "/")
+            } else {
+                text.into_owned()
+            })
+        })
+        .collect::<Result<Vec<String>, Failure>>()?;
+    let shown_strs: Vec<&str> = shown.iter().map(String::as_str).collect();
+    let mut found = parse(&shown_strs).map_err(|err| failure(tool_id, err))?;
+    for each in &mut found {
+        each.file = renamed(tool_id, &shown_strs, batch.names, &each.file)?.to_owned();
     }
     Ok(found)
 }

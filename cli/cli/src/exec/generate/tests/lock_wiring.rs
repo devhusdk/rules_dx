@@ -401,7 +401,7 @@ fn module_lock_commands_fetch_with_the_run_remote_downloader_and_configs() {
         "generate",
         "--",
         "--config=ci",
-        "--experimental_remote_downloader=grpcs://cache.example",
+        "--remote_downloader=grpcs://cache.example",
         "--credential_helper=cache.example=/helper.sh",
         "--allow_analysis_cache_discard=false",
     ]);
@@ -415,7 +415,7 @@ fn module_lock_commands_fetch_with_the_run_remote_downloader_and_configs() {
     for argv in &mods {
         for kept in [
             "--config=ci",
-            "--experimental_remote_downloader=grpcs://cache.example",
+            "--remote_downloader=grpcs://cache.example",
             "--credential_helper=cache.example=/helper.sh",
         ] {
             assert!(argv.iter().any(|arg| arg == kept), "{kept}: {argv:?}");

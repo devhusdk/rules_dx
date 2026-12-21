@@ -12,7 +12,7 @@ pub const CPUS: u32 = 2;
 const REMOTE_FLAGS: &[&str] = &[
     "--remote_cache=",
     "--credential_helper=",
-    "--experimental_remote_downloader",
+    "--remote_downloader",
 ];
 
 const REMOTE_REPO_CONTENTS_CACHE: &str = "--experimental_remote_repo_contents_cache";

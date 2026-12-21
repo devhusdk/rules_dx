@@ -96,6 +96,21 @@ nested_bazel_test(
 )
 
 nested_bazel_test(
+    name = "bazel_flags_test",
+    srcs = ["bazel_flags_test.rs"],
+    crate_name = "bazel_flags_test",
+    crate_root = "bazel_flags_test.rs",
+    data = ["//:.bazelrc"],
+    env = {"DX_ROOT_BAZELRC": "$(rootpath //:.bazelrc)"},
+    deps = [
+        ":dx_preset",
+        "//tools/testing:dx_testing",
+        "//tools/testing/nested:dx_nested",
+        "@dx_crates//base64",
+    ],
+)
+
+nested_bazel_test(
     name = "host_platform_config_test",
     srcs = ["host_platform_config_test.rs"],
     crate_name = "host_platform_config_test",
@@ -124,6 +139,7 @@ exports_files(
 test_suite(
     name = "all",
     tests = [
+        ":bazel_flags_test",
         ":committed_preset_test",
         ":contributor_remote_cache_test",
         ":dx_preset_test",

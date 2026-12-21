@@ -167,8 +167,8 @@ The workflows write a credential helper that reads the key from the environment 
 
    ```ini
    common:ci --remote_cache=grpcs://remote.buildbuddy.io
-   common:ci --experimental_remote_downloader=grpcs://remote.buildbuddy.io
-   common:ci --experimental_remote_downloader_local_fallback
+   common:ci --remote_downloader=grpcs://remote.buildbuddy.io
+   common:ci --remote_downloader_local_fallback
    ```
 
 `dx init --apply` writes the rest of the `ci` and `ci-pr` configs to `.dx/bazelrc`:

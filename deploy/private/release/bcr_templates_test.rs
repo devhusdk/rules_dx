@@ -98,9 +98,12 @@ mod tests {
     fn presubmit_qt_builds_once_per_linux_platform_for_its_architecture() {
         let presubmit = yaml("presubmit.yml");
         for (platform, qt_platform) in [
-            ("debian11", "--platforms=@rules_dx//qt:linux_x86_64"),
-            ("ubuntu2204", "--platforms=@rules_dx//qt:linux_x86_64"),
-            ("ubuntu2204_arm64", "--platforms=@rules_dx//qt:linux_arm64"),
+            ("debian11", "--platforms=@rules_dx//qt:qt_linux_x86_64"),
+            ("ubuntu2204", "--platforms=@rules_dx//qt:qt_linux_x86_64"),
+            (
+                "ubuntu2204_arm64",
+                "--platforms=@rules_dx//qt:qt_linux_arm64",
+            ),
         ] {
             let names = tasks_on(&presubmit, platform);
             assert_eq!(names.len(), 1, "{platform}: {names:?}");

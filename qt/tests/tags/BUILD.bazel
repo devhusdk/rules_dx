@@ -4,6 +4,7 @@ load("//core:tag_probe.bzl", "tag_subject")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:defs.bzl", "starlark_test")
 load("//qt:defs.bzl", "qt_cc_binary", "qt_cc_library", "qt_cc_test")
+load("//qt/private:platform.bzl", "QT_PLATFORMS")
 load(":platform_subject.bzl", "platform_subject")
 
 _LINUX = select({
@@ -62,7 +63,7 @@ tag_subject(
     platform_subject(
         name = "tags_subject_" + cell,
         testonly = True,
-        platform = "//qt:" + cell,
+        platform = QT_PLATFORMS[cell],
         subject = ":tags_probe",
         target_compatible_with = [
             "@platforms//os:linux",

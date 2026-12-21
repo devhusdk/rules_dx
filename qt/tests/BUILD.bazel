@@ -9,6 +9,7 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//qt:defs.bzl", "qt_bundle", "qt_cc_binary", "qt_cc_library", "qt_cc_test", "qt_frameworks", "qt_qml_module", "qt_rust_library")
 load("//qt/private:defs.bzl", "QT_SOURCE_SPECS", "qt_os_supplied_libraries")
+load("//qt/private:platform.bzl", "QT_PLATFORMS")
 load("//qt/private/toolchain:pins.bzl", "QT_VERSION")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:child_runfiles.bzl", "child_runfiles")
@@ -56,7 +57,7 @@ platform_transition_binary(
     binary = ":probe",
     tags = ["manual"],
     target_compatible_with = _LINUX_X86_64,
-    target_platform = "//qt:linux_x86_64",
+    target_platform = "//qt:qt_linux_x86_64",
 )
 
 platform_transition_binary(
@@ -64,7 +65,7 @@ platform_transition_binary(
     binary = ":probe",
     tags = ["manual"],
     target_compatible_with = _LINUX_ARM64,
-    target_platform = "//qt:linux_arm64",
+    target_platform = "//qt:qt_linux_arm64",
 )
 
 platform_transition_binary(
@@ -79,7 +80,7 @@ cc_toolchain_binary(
     name = "probe_windows_x86_64",
     binary = ":probe",
     compiler = "msvc",
-    platforms = ["//qt:windows_x86_64"],
+    platforms = ["//qt:qt_windows_x86_64"],
     tags = ["manual"],
     target_compatible_with = _WINDOWS_X86_64,
 )
@@ -88,7 +89,7 @@ cc_toolchain_binary(
     name = "probe_windows_arm64",
     binary = ":probe",
     compiler = "msvc",
-    platforms = ["//qt:windows_arm64"],
+    platforms = ["//qt:qt_windows_arm64"],
     tags = ["manual"],
     target_compatible_with = _WINDOWS_ARM64,
 )
@@ -323,7 +324,7 @@ platform_transition_binary(
     binary = ":gui_check",
     tags = ["manual"],
     target_compatible_with = _LINUX_X86_64,
-    target_platform = "//qt:linux_x86_64",
+    target_platform = "//qt:qt_linux_x86_64",
 )
 
 platform_transition_binary(
@@ -332,7 +333,7 @@ platform_transition_binary(
     binary = ":gui_check",
     tags = ["manual"],
     target_compatible_with = _LINUX_ARM64,
-    target_platform = "//qt:linux_arm64",
+    target_platform = "//qt:qt_linux_arm64",
 )
 
 platform_transition_binary(
@@ -349,7 +350,7 @@ cc_toolchain_binary(
     testonly = True,
     binary = ":gui_check",
     compiler = "msvc",
-    platforms = ["//qt:windows_x86_64"],
+    platforms = ["//qt:qt_windows_x86_64"],
     tags = ["manual"],
     target_compatible_with = _WINDOWS_X86_64,
 )
@@ -359,7 +360,7 @@ cc_toolchain_binary(
     testonly = True,
     binary = ":gui_check",
     compiler = "msvc",
-    platforms = ["//qt:windows_arm64"],
+    platforms = ["//qt:qt_windows_arm64"],
     tags = ["manual"],
     target_compatible_with = _WINDOWS_ARM64,
 )
@@ -393,7 +394,7 @@ cc_toolchain_binary(
     testonly = True,
     binary = ":console_fixture",
     compiler = "msvc",
-    platforms = ["//qt:windows_x86_64"],
+    platforms = ["//qt:qt_windows_x86_64"],
     tags = ["manual"],
     target_compatible_with = _WINDOWS_X86_64,
 )
@@ -579,7 +580,7 @@ qt_cc_test(
             "//qt/tests/fixtures/qt_tasks/app:tasks_release_archive",
         ],
         tags = ["manual"],
-        target_platform = "//tools/platforms:macos_arm64" if cell == "macos_arm64" else "//qt:" + cell,
+        target_platform = QT_PLATFORMS[cell],
     )
     for cell in [
         "linux_x86_64",

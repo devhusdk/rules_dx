@@ -16,17 +16,10 @@ _PLATFORMS = "//command_line_option:platforms"
 
 _HOST_CELL = str(Label("@qt_host//:cell"))
 
-_HOST_PLATFORMS = [
-    str(Label("@bazel_tools//tools:host_platform")),
-    str(Label("@platforms//host")),
-    str(Label("//tools/platforms:host_platform")),
-    str(HOST_PLATFORM),
-]
-
 _SHARED_PLATFORM_CELLS = ["macos_arm64"]
 
 QT_PLATFORMS = {
-    cell: str(Label(("//tools/platforms:" if cell in _SHARED_PLATFORM_CELLS else "//qt:") + cell))
+    cell: str(Label("//tools/platforms:" + cell if cell in _SHARED_PLATFORM_CELLS else "//qt:qt_" + cell))
     for cell in qualified_cells()
 }
 
@@ -45,7 +38,7 @@ def qt_platforms(attr, current, host_cell):
     chosen = [str(p) for p in (getattr(attr, "platforms", None) or [])]
     if chosen:
         return chosen
-    if host_cell and [str(p) for p in current] in [[host] for host in _HOST_PLATFORMS]:
+    if host_cell and [str(p) for p in current] == [str(HOST_PLATFORM)]:
         return [QT_PLATFORMS[host_cell]]
     return []
 

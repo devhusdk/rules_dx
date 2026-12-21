@@ -12,7 +12,7 @@ exports_files([
 ])
 
 platform(
-    name = "linux_arm64",
+    name = "qt_linux_arm64",
     constraint_values = platform_constraints("linux_arm64") + [
         "@llvm//constraints/cxxstdlib:libstdcxx.14.3.0",
         "@llvm//constraints/libc:gnu.2.39",
@@ -21,7 +21,7 @@ platform(
 )
 
 platform(
-    name = "linux_x86_64",
+    name = "qt_linux_x86_64",
     constraint_values = platform_constraints("linux_x86_64") + [
         "@llvm//constraints/cxxstdlib:libstdcxx.11.5.0",
         "@llvm//constraints/libc:gnu.2.34",
@@ -30,14 +30,14 @@ platform(
 )
 
 platform(
-    name = "windows_arm64",
+    name = "qt_windows_arm64",
     constraint_values = platform_constraints("windows_arm64") + ["@llvm//constraints/windows/abi:msvc"],
     flags = QT_MSVC_PLATFORM_FLAGS,
     visibility = ["//visibility:public"],
 )
 
 platform(
-    name = "windows_x86_64",
+    name = "qt_windows_x86_64",
     constraint_values = platform_constraints("windows_x86_64") + ["@llvm//constraints/windows/abi:msvc"],
     flags = QT_MSVC_PLATFORM_FLAGS,
     visibility = ["//visibility:public"],

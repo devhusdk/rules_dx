@@ -1,0 +1,186 @@
+Upstream: held (hermeticbuild/hermetic-llvm)
+
+diff --git a/prebuilt/runtimes/archive.bzl b/prebuilt/runtimes/archive.bzl
+--- a/prebuilt/runtimes/archive.bzl
++++ b/prebuilt/runtimes/archive.bzl
+@@ -50,16 +50,23 @@
+     },
+ )
+ 
+-def _from_source_for_platform_impl(_settings, attr):
++_FEATURES = "//command_line_option:features"
++
++_CRT_FEATURES = ["dynamic_link_msvcrt", "static_link_msvcrt"]
++
++def _from_source_for_platform_impl(settings, attr):
++    features = [feature for feature in settings[_FEATURES] if feature.removeprefix("-") not in _CRT_FEATURES]
+     return {
++        _FEATURES: features + (["-dynamic_link_msvcrt", "static_link_msvcrt"] if attr.static_crt else []),
+         "//command_line_option:platforms": str(attr.platform),
+         "//runtimes:prefer_prebuilt": False,
+     }
+ 
+ _from_source_for_platform = transition(
+     implementation = _from_source_for_platform_impl,
+-    inputs = [],
++    inputs = [_FEATURES],
+     outputs = [
++        _FEATURES,
+         "//command_line_option:platforms",
+         "//runtimes:prefer_prebuilt",
+     ],
+@@ -74,6 +81,7 @@
+     attrs = {
+         "archive": attr.label(cfg = _from_source_for_platform, mandatory = True),
+         "platform": attr.label(mandatory = True),
++        "static_crt": attr.bool(doc = "Whether the runtimes link the static MSVC CRT rather than the dynamic one."),
+     },
+ )
+ 
+@@ -82,7 +90,8 @@
+ 
+     Args:
+         name: Name of the target, whose output is `[name].tar.zst`.
+-        platform: Name of a platform in `//platforms`, one of `PREBUILT_RUNTIMES_PLATFORMS`.
++        platform: One of `PREBUILT_RUNTIMES_PLATFORMS`, the name of a platform in `//platforms`, with a `_static_crt` suffix
++            for its runtimes that link the static MSVC CRT.
+     """
+     _staged_runtimes(
+         name = name + "_tree",
+@@ -119,6 +128,7 @@
+     _archive_for_platform(
+         name = name,
+         archive = name + "_tar",
+-        platform = "//platforms:" + platform,
++        platform = "//platforms:" + platform.removesuffix("_static_crt"),
++        static_crt = platform.endswith("_static_crt"),
+         visibility = ["//visibility:public"],
+     )
+diff --git a/prebuilt/runtimes/layout.bzl b/prebuilt/runtimes/layout.bzl
+--- a/prebuilt/runtimes/layout.bzl
++++ b/prebuilt/runtimes/layout.bzl
+@@ -9,6 +9,8 @@
+     "macos_aarch64",
+     "windows_x86_64_msvc",
+     "windows_aarch64_msvc",
++    "windows_x86_64_msvc_static_crt",
++    "windows_aarch64_msvc_static_crt",
+ ]
+ 
+ def _entry(path, source, names, directory = False, subdirectory = False, executable = False):
+diff --git a/runtimes/prebuilt.bzl b/runtimes/prebuilt.bzl
+--- a/runtimes/prebuilt.bzl
++++ b/runtimes/prebuilt.bzl
+@@ -13,7 +13,7 @@
+     return configs
+ 
+ def _windows_constraints(platform):
+-    target, _, abi = platform.rpartition("_")
++    target, _, abi = platform.removesuffix("_static_crt").rpartition("_")
+     os, _, cpu = target.partition("_")
+     return [
+         "@platforms//cpu:" + cpu,
+@@ -36,11 +36,12 @@
+                 name = "prebuilt_" + platform + "_constraints",
+                 constraint_values = _windows_constraints(platform),
+             )
++            static_crt = platform.endswith("_static_crt")
+             native.alias(
+                 name = "prebuilt_" + platform + "_target",
+                 actual = select({
+-                    "//toolchain/features/msvc:static_crt_config": ":prebuilt_never",
+-                    "//conditions:default": ":prebuilt_" + platform + "_constraints",
++                    "//toolchain/features/msvc:static_crt_config": ":prebuilt_" + platform + "_constraints" if static_crt else ":prebuilt_never",
++                    "//conditions:default": ":prebuilt_never" if static_crt else ":prebuilt_" + platform + "_constraints",
+                 }),
+                 visibility = ["//visibility:public"],
+             )
+diff --git a/tests/prebuilt_runtimes/BUILD.bazel b/tests/prebuilt_runtimes/BUILD.bazel
+--- a/tests/prebuilt_runtimes/BUILD.bazel
++++ b/tests/prebuilt_runtimes/BUILD.bazel
+@@ -25,7 +25,11 @@
+     ],
+ )
+ 
+-prebuilt_runtimes_settings(_INDEX)
++_STATIC_CRT_INDEX = {
++    "windows_x86_64_msvc_static_crt": ["probe"],
++}
++
++prebuilt_runtimes_settings(_INDEX | _STATIC_CRT_INDEX)
+ 
+ write_file(
+     name = "source_probe",
+@@ -54,6 +58,18 @@
+ )
+ 
+ alias(
++    name = "probe_with_static_crt_index",
++    actual = prebuilt_select(
++        "probe",
++        ":source_probe",
++        platforms = _STATIC_CRT_INDEX,
++        prebuilt = "//tests/prebuilt_runtimes:prebuilt_{name}",
++        settings = ":prebuilt_",
++    ),
++    tags = ["manual"],
++)
++
++alias(
+     name = "probe_with_empty_index",
+     actual = prebuilt_select(
+         "probe",
+@@ -67,4 +83,5 @@
+     name = "prebuilt_runtimes_test",
+     with_index = ":probe_with_index",
+     with_empty_index = ":probe_with_empty_index",
++    with_static_crt_index = ":probe_with_static_crt_index",
+ )
+diff --git a/tests/prebuilt_runtimes/prebuilt_runtimes_test.bzl b/tests/prebuilt_runtimes/prebuilt_runtimes_test.bzl
+--- a/tests/prebuilt_runtimes/prebuilt_runtimes_test.bzl
++++ b/tests/prebuilt_runtimes/prebuilt_runtimes_test.bzl
+@@ -89,6 +89,16 @@
+     config_settings = {_PLATFORM: _WINDOWS_PLATFORM, "//command_line_option:features": ["-dynamic_link_msvcrt", "static_link_msvcrt"]},
+ )
+ 
++_windows_static_crt_source_mode_test = analysistest.make(
++    _file_test_impl,
++    attrs = _file_test_attrs,
++    config_settings = {
++        _PLATFORM: _WINDOWS_PLATFORM,
++        "//command_line_option:features": ["-dynamic_link_msvcrt", "static_link_msvcrt"],
++        "@@//config:prebuilt": False,
++    },
++)
++
+ _windows_msvcstl_test = analysistest.make(
+     _file_test_impl,
+     attrs = _file_test_attrs,
+@@ -122,13 +132,15 @@
+     config_settings = {_PLATFORM: str(Label("//platforms:linux_aarch64_gnu.2.28"))},
+ )
+ 
+-def prebuilt_runtimes_tests(name, with_index, with_empty_index):
++def prebuilt_runtimes_tests(name, with_index, with_empty_index, with_static_crt_index = None):
+     """Declares the tests of a runtime that has a prebuilt archive on one platform.
+ 
+     Args:
+         name: Name of the test suite.
+         with_index: Runtime that switches between the source and the archive of an index with the platform.
+         with_empty_index: Runtime that switches between the source and the archives of an empty index.
++        with_static_crt_index: Runtime that switches between the source and the archive of an index with only the
++            static CRT runtimes of the Windows platform, if any.
+     """
+     tests = {
+         "prebuilt": (_prebuilt_test, with_index, "prebuilt.txt"),
+@@ -149,6 +161,10 @@
+         "exec_indexed": (_exec_indexed_test, ":" + name + "_exec_probe", "prebuilt.txt"),
+         "exec_other": (_exec_other_test, ":" + name + "_exec_probe", "source.txt"),
+     }
++    if with_static_crt_index:
++        tests["static_crt_index_static_crt"] = (_windows_static_crt_test, with_static_crt_index, "prebuilt.txt")
++        tests["static_crt_index_dynamic_crt"] = (_windows_test, with_static_crt_index, "source.txt")
++        tests["static_crt_index_source_mode"] = (_windows_static_crt_source_mode_test, with_static_crt_index, "source.txt")
+     _exec_probe(
+         name = name + "_exec_probe",
+         tool = with_index,

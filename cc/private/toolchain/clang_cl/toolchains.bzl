@@ -44,6 +44,7 @@ def _tool_map(prefix, exec_os, exec_cpu):
         target_compatible_with = _compatible(exec_os, exec_cpu),
         src = binary("llvm-lib"),
         env = {"LIB": "__hermetic_llvm_empty_lib__"},
+        tags = ["supports-path-mapping"],
     )
 
     cc_tool(

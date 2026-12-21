@@ -77,8 +77,8 @@ Nested | A test that runs a second Bazel in a consumer workspace. | No other kin
 Test | Passes when
 --- | ---
 `build_test` | The fixture binary prints the expected line and exits 0.
-`pass_test` | The passing subject test exits 0.
-`fail_test` | The failing subject test exits non-zero and names its failing case.
+`pass_test` | The passing subject test, built without `collect_code_coverage` so that it runs the same under `bazel coverage`, exits 0.
+`fail_test` | The failing subject test, built the same way, exits non-zero and names its failing case.
 `coverage_test` | The passing subject test, built with `collect_code_coverage`, writes LCOV with a hit on the fixture library.
 `coverage_off_test` | The passing subject test, built without `collect_code_coverage` under the coverage environment, reports no fixture library hit. It follows `coverage_test`'s pending and `not_applicable` entries.
 `lint_test` | The lint aspect reports nothing on the clean fixture.

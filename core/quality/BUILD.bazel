@@ -73,7 +73,10 @@ rust_binary(
     testonly = True,
     srcs = ["real_result_check.rs"],
     visibility = ["//core/quality/testdata:__pkg__"],
-    deps = ["//tools/testing:dx_testing"],
+    deps = [
+        "//core/quality/result:quality_result",
+        "//tools/testing:dx_testing",
+    ],
 )
 
 rust_binary(

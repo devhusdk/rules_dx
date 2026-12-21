@@ -1,10 +1,12 @@
-use super::fixtures::{Tool, plan, tool_request};
+use super::fixtures::{Tool, edited, plan, tool_request};
 use quality_exec::schema::Plan;
+use serde_json::json;
 use std::fs;
+use std::path::Path;
 
 #[test]
 fn tools_parsed_from_plan_instructions_keep_their_exec_plan_bytes() {
-    for (tool, capability, golden) in [
+    for (tool, capability, config, golden) in [
         (
             Tool {
                 class: "jsonnet",
@@ -12,6 +14,7 @@ fn tools_parsed_from_plan_instructions_keep_their_exec_plan_bytes() {
                 id: "jsonnetfmt",
             },
             "format",
+            None,
             r#"{"context":{},"max_rounds":10,"schema_version":26,"sources":{},"stages":[{"check_budget":null,"checks":[{"command":{"argv":["external/jsonnetfmt/jsonnetfmt","--test","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"if_ok":false,"optional":false,"rendered":null,"result_codes":[],"stdout_to":null}],"files":["a.jsonnet"],"fix":{"accept":[0],"batch_budget":24000,"cell_sources":false,"clean_report":"none","command":{"argv":["external/jsonnetfmt/jsonnetfmt","-i","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"crash":[],"groups":[],"match_newlines":false,"outputs_only":false,"quiet_stderr":false},"per_file_on_failure":false,"placeholders":[],"tool":"jsonnetfmt","tool_files":[]}]}"#,
         ),
         (
@@ -21,6 +24,7 @@ fn tools_parsed_from_plan_instructions_keep_their_exec_plan_bytes() {
                 id: "jsonnet_lint",
             },
             "lint",
+            None,
             r#"{"context":{},"max_rounds":10,"schema_version":26,"sources":{},"stages":[{"check_budget":null,"checks":[{"command":{"argv":["external/jsonnet_lint/jsonnet_lint","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"if_ok":false,"optional":false,"rendered":null,"result_codes":[],"stdout_to":null}],"files":["a.jsonnet"],"fix":null,"per_file_on_failure":false,"placeholders":[],"tool":"jsonnet_lint","tool_files":[]}]}"#,
         ),
         (
@@ -30,6 +34,7 @@ fn tools_parsed_from_plan_instructions_keep_their_exec_plan_bytes() {
                 id: "typstyle",
             },
             "format",
+            None,
             r#"{"context":{},"max_rounds":10,"schema_version":26,"sources":{},"stages":[{"check_budget":null,"checks":[{"command":{"argv":["external/typstyle/typstyle","--check","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"if_ok":false,"optional":false,"rendered":null,"result_codes":[],"stdout_to":null}],"files":["a.typ"],"fix":{"accept":[0],"batch_budget":24000,"cell_sources":false,"clean_report":"none","command":{"argv":["external/typstyle/typstyle","-i","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"crash":[],"groups":[],"match_newlines":false,"outputs_only":false,"quiet_stderr":false},"per_file_on_failure":false,"placeholders":[],"tool":"typstyle","tool_files":[]}]}"#,
         ),
         (
@@ -39,6 +44,7 @@ fn tools_parsed_from_plan_instructions_keep_their_exec_plan_bytes() {
                 id: "xml_check",
             },
             "lint",
+            None,
             r#"{"context":{},"max_rounds":10,"schema_version":26,"sources":{},"stages":[{"check_budget":24000,"checks":[{"command":{"argv":["external/xml_check/xml_check","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"if_ok":false,"optional":false,"rendered":null,"result_codes":[],"stdout_to":null}],"files":["a.xml"],"fix":null,"per_file_on_failure":false,"placeholders":[],"tool":"xml_check","tool_files":[]}]}"#,
         ),
         (
@@ -48,6 +54,7 @@ fn tools_parsed_from_plan_instructions_keep_their_exec_plan_bytes() {
                 id: "cue",
             },
             "lint",
+            None,
             r#"{"context":{},"max_rounds":10,"schema_version":26,"sources":{},"stages":[{"check_budget":null,"checks":[{"command":{"argv":["external/cue/cue","fmt","--check","--diff","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"if_ok":false,"optional":false,"rendered":null,"result_codes":[],"stdout_to":null}],"files":["a.cue"],"fix":{"accept":[0],"batch_budget":24000,"cell_sources":false,"clean_report":"none","command":{"argv":["external/cue/cue","fmt","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"crash":[],"groups":[],"match_newlines":false,"outputs_only":false,"quiet_stderr":false},"per_file_on_failure":false,"placeholders":[],"tool":"cue","tool_files":[]}]}"#,
         ),
         (
@@ -57,6 +64,7 @@ fn tools_parsed_from_plan_instructions_keep_their_exec_plan_bytes() {
                 id: "nixfmt",
             },
             "format",
+            None,
             r#"{"context":{},"max_rounds":10,"schema_version":26,"sources":{},"stages":[{"check_budget":null,"checks":[{"command":{"argv":["external/nixfmt/nixfmt","--check","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"if_ok":false,"optional":false,"rendered":null,"result_codes":[],"stdout_to":null}],"files":["a.nix"],"fix":{"accept":[0],"batch_budget":24000,"cell_sources":false,"clean_report":"none","command":{"argv":["external/nixfmt/nixfmt","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"crash":[],"groups":[],"match_newlines":false,"outputs_only":false,"quiet_stderr":false},"per_file_on_failure":false,"placeholders":[],"tool":"nixfmt","tool_files":[]}]}"#,
         ),
         (
@@ -66,6 +74,7 @@ fn tools_parsed_from_plan_instructions_keep_their_exec_plan_bytes() {
                 id: "shfmt",
             },
             "format",
+            None,
             r#"{"context":{},"max_rounds":10,"schema_version":26,"sources":{},"stages":[{"check_budget":null,"checks":[{"command":{"argv":["external/shfmt/shfmt","-d","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[["${scratch}/.editorconfig","root = true\n\n[*]\nsimplify = true\n"]],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"if_ok":false,"optional":false,"rendered":null,"result_codes":[],"stdout_to":null}],"files":["a.sh"],"fix":{"accept":[0],"batch_budget":24000,"cell_sources":false,"clean_report":"none","command":{"argv":["external/shfmt/shfmt","-w","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[["${scratch}/.editorconfig","root = true\n\n[*]\nsimplify = true\n"]],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"crash":[],"groups":[],"match_newlines":false,"outputs_only":false,"quiet_stderr":false},"per_file_on_failure":false,"placeholders":[],"tool":"shfmt","tool_files":[]}]}"#,
         ),
         (
@@ -75,6 +84,7 @@ fn tools_parsed_from_plan_instructions_keep_their_exec_plan_bytes() {
                 id: "typos",
             },
             "lint",
+            None,
             r#"{"context":{},"max_rounds":10,"schema_version":26,"sources":{},"stages":[{"check_budget":24000,"checks":[{"command":{"argv":["external/typos/typos","--isolated","--format","json","--","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"if_ok":false,"optional":false,"rendered":null,"result_codes":[],"stdout_to":null}],"files":["a.md"],"fix":{"accept":[0],"batch_budget":24000,"cell_sources":false,"clean_report":"blank","command":{"argv":["external/typos/typos","--isolated","--write-changes","--no-check-filenames","--format","silent","--","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"crash":[],"groups":[],"match_newlines":false,"outputs_only":false,"quiet_stderr":false},"per_file_on_failure":false,"placeholders":[],"tool":"typos","tool_files":[]}]}"#,
         ),
         (
@@ -84,6 +94,7 @@ fn tools_parsed_from_plan_instructions_keep_their_exec_plan_bytes() {
                 id: "yamlfmt",
             },
             "format",
+            None,
             r#"{"context":{},"max_rounds":10,"schema_version":26,"sources":{},"stages":[{"check_budget":null,"checks":[{"command":{"argv":["external/yamlfmt/yamlfmt","-lint","-q","-formatter","line_ending=lf","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"if_ok":false,"optional":false,"rendered":null,"result_codes":[],"stdout_to":null}],"files":["a.yaml"],"fix":{"accept":[0],"batch_budget":24000,"cell_sources":false,"clean_report":"none","command":{"argv":["external/yamlfmt/yamlfmt","-formatter","line_ending=lf","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"crash":[],"groups":[],"match_newlines":false,"outputs_only":false,"quiet_stderr":false},"per_file_on_failure":false,"placeholders":[],"tool":"yamlfmt","tool_files":[]}]}"#,
         ),
         (
@@ -93,6 +104,7 @@ fn tools_parsed_from_plan_instructions_keep_their_exec_plan_bytes() {
                 id: "stylua",
             },
             "format",
+            None,
             r#"{"context":{},"max_rounds":10,"schema_version":26,"sources":{},"stages":[{"check_budget":null,"checks":[{"command":{"argv":["external/stylua/stylua","--no-editorconfig","--check","--output-format=json","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"if_ok":false,"optional":false,"rendered":null,"result_codes":[],"stdout_to":null}],"files":["a.lua"],"fix":{"accept":[0],"batch_budget":24000,"cell_sources":false,"clean_report":"none","command":{"argv":["external/stylua/stylua","--no-editorconfig","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"crash":[],"groups":[],"match_newlines":false,"outputs_only":false,"quiet_stderr":false},"per_file_on_failure":false,"placeholders":[],"tool":"stylua","tool_files":[]}]}"#,
         ),
         (
@@ -102,6 +114,7 @@ fn tools_parsed_from_plan_instructions_keep_their_exec_plan_bytes() {
                 id: "erlfmt",
             },
             "format",
+            None,
             r#"{"context":{},"max_rounds":10,"schema_version":26,"sources":{},"stages":[{"check_budget":null,"checks":[{"command":{"argv":["external/erlfmt/erlfmt","--check","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"if_ok":false,"optional":false,"rendered":null,"result_codes":[],"stdout_to":null}],"files":["a.erl"],"fix":{"accept":[0],"batch_budget":24000,"cell_sources":false,"clean_report":"none","command":{"argv":["external/erlfmt/erlfmt","--write","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"crash":[],"groups":[],"match_newlines":false,"outputs_only":false,"quiet_stderr":true},"per_file_on_failure":false,"placeholders":[],"tool":"erlfmt","tool_files":[]}]}"#,
         ),
         (
@@ -111,6 +124,7 @@ fn tools_parsed_from_plan_instructions_keep_their_exec_plan_bytes() {
                 id: "shellcheck",
             },
             "lint",
+            None,
             r#"{"context":{},"max_rounds":10,"schema_version":26,"sources":{},"stages":[{"check_budget":null,"checks":[{"command":{"argv":["external/shellcheck/shellcheck","--format=gcc","--norc","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"if_ok":false,"optional":false,"rendered":null,"result_codes":[],"stdout_to":null}],"files":["a.sh"],"fix":null,"per_file_on_failure":false,"placeholders":[],"tool":"shellcheck","tool_files":[]}]}"#,
         ),
         (
@@ -120,6 +134,7 @@ fn tools_parsed_from_plan_instructions_keep_their_exec_plan_bytes() {
                 id: "yamllint",
             },
             "lint",
+            None,
             r#"{"context":{},"max_rounds":10,"schema_version":26,"sources":{},"stages":[{"check_budget":null,"checks":[{"command":{"argv":["external/yamllint/yamllint","-f","parsable","-d","default","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"own","scrub":[],"short_tmp":false,"sort_json":false},"if_ok":false,"optional":false,"rendered":null,"result_codes":[],"stdout_to":null}],"files":["a.yaml"],"fix":null,"per_file_on_failure":false,"placeholders":[],"tool":"yamllint","tool_files":[]}]}"#,
         ),
         (
@@ -129,6 +144,7 @@ fn tools_parsed_from_plan_instructions_keep_their_exec_plan_bytes() {
                 id: "remark",
             },
             "lint",
+            None,
             r#"{"context":{},"max_rounds":10,"schema_version":26,"sources":{},"stages":[{"check_budget":null,"checks":[{"command":{"argv":["external/remark/remark","--check","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"own_if_present","scrub":[],"short_tmp":false,"sort_json":false},"if_ok":false,"optional":false,"rendered":null,"result_codes":[],"stdout_to":null}],"files":["a.md"],"fix":null,"per_file_on_failure":false,"placeholders":[],"tool":"remark","tool_files":[]}]}"#,
         ),
         (
@@ -138,6 +154,7 @@ fn tools_parsed_from_plan_instructions_keep_their_exec_plan_bytes() {
                 id: "rubocop",
             },
             "lint",
+            None,
             r##"{"context":{},"max_rounds":10,"schema_version":26,"sources":{},"stages":[{"check_budget":null,"checks":[{"command":{"argv":["external/rubocop/rubocop","--format","json","--cache","false","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"own","scrub":[],"short_tmp":false,"sort_json":false},"if_ok":false,"optional":false,"rendered":null,"result_codes":[],"stdout_to":null}],"files":["a.rb"],"fix":{"accept":[0,1],"batch_budget":24000,"cell_sources":false,"clean_report":"none","command":{"argv":["external/rubocop/rubocop","--autocorrect","--cache","false","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"own","scrub":[],"short_tmp":false,"sort_json":false},"crash":["*An error occurred while * cop was inspecting *","# error occurred:","# errors occurred:"],"groups":[],"match_newlines":false,"outputs_only":false,"quiet_stderr":false},"per_file_on_failure":false,"placeholders":[],"tool":"rubocop","tool_files":[]}]}"##,
         ),
         (
@@ -147,6 +164,7 @@ fn tools_parsed_from_plan_instructions_keep_their_exec_plan_bytes() {
                 id: "mix_format",
             },
             "format",
+            None,
             r#"{"context":{},"max_rounds":10,"schema_version":26,"sources":{},"stages":[{"check_budget":null,"checks":[{"command":{"argv":["external/mix_format/mix_format","--check-formatted","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"if_ok":false,"optional":false,"rendered":null,"result_codes":[],"stdout_to":null}],"files":["a.ex"],"fix":{"accept":[0],"batch_budget":24000,"cell_sources":false,"clean_report":"none","command":{"argv":["external/mix_format/mix_format","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"crash":[],"groups":[],"match_newlines":false,"outputs_only":false,"quiet_stderr":true},"per_file_on_failure":false,"placeholders":[],"tool":"mix_format","tool_files":[]}]}"#,
         ),
         (
@@ -156,6 +174,7 @@ fn tools_parsed_from_plan_instructions_keep_their_exec_plan_bytes() {
                 id: "sorbet",
             },
             "typecheck",
+            None,
             r#"{"context":{},"max_rounds":1,"schema_version":26,"sources":{},"stages":[{"check_budget":null,"checks":[{"command":{"argv":["external/sorbet/sorbet","--no-config","--color=never","--no-error-sections","--silence-dev-message","--","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"if_ok":false,"optional":false,"rendered":null,"result_codes":[],"stdout_to":null}],"files":["a.rb"],"fix":null,"per_file_on_failure":false,"placeholders":[],"tool":"sorbet","tool_files":[]}]}"#,
         ),
         (
@@ -165,6 +184,7 @@ fn tools_parsed_from_plan_instructions_keep_their_exec_plan_bytes() {
                 id: "clang_format",
             },
             "format",
+            None,
             r#"{"context":{},"max_rounds":10,"schema_version":26,"sources":{},"stages":[{"check_budget":null,"checks":[{"command":{"argv":["external/clang_format/clang_format","--dry-run","--Werror","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"if_ok":false,"optional":false,"rendered":null,"result_codes":[],"stdout_to":null}],"files":["a.c"],"fix":{"accept":[0],"batch_budget":24000,"cell_sources":false,"clean_report":"blank","command":{"argv":["external/clang_format/clang_format","-i","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"crash":[],"groups":[],"match_newlines":false,"outputs_only":false,"quiet_stderr":false},"per_file_on_failure":false,"placeholders":[],"tool":"clang_format","tool_files":[]}]}"#,
         ),
         (
@@ -174,6 +194,7 @@ fn tools_parsed_from_plan_instructions_keep_their_exec_plan_bytes() {
                 id: "staticcheck",
             },
             "lint",
+            None,
             r#"{"context":{},"max_rounds":10,"schema_version":26,"sources":{},"stages":[{"check_budget":null,"checks":[],"files":["a.go"],"fix":null,"per_file_on_failure":false,"placeholders":[],"tool":"staticcheck","tool_files":[]}]}"#,
         ),
         (
@@ -183,6 +204,7 @@ fn tools_parsed_from_plan_instructions_keep_their_exec_plan_bytes() {
                 id: "google_java_format",
             },
             "format",
+            None,
             r#"{"context":{},"max_rounds":10,"schema_version":26,"sources":{},"stages":[{"check_budget":null,"checks":[{"command":{"argv":["external/google_java_format/google_java_format","--dry-run","--set-exit-if-changed","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"if_ok":false,"optional":false,"rendered":null,"result_codes":[],"stdout_to":null}],"files":["a.java"],"fix":{"accept":[0],"batch_budget":24000,"cell_sources":false,"clean_report":"none","command":{"argv":["external/google_java_format/google_java_format","--replace","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"crash":[],"groups":[],"match_newlines":false,"outputs_only":false,"quiet_stderr":false},"per_file_on_failure":false,"placeholders":[],"tool":"google_java_format","tool_files":[]}]}"#,
         ),
         (
@@ -192,6 +214,7 @@ fn tools_parsed_from_plan_instructions_keep_their_exec_plan_bytes() {
                 id: "ktfmt",
             },
             "format",
+            None,
             r#"{"context":{},"max_rounds":10,"schema_version":26,"sources":{},"stages":[{"check_budget":null,"checks":[{"command":{"argv":["external/ktfmt/ktfmt","--kotlinlang-style","--dry-run","--set-exit-if-changed","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"if_ok":false,"optional":false,"rendered":null,"result_codes":[],"stdout_to":null}],"files":["a.kt"],"fix":{"accept":[0],"batch_budget":24000,"cell_sources":false,"clean_report":"none","command":{"argv":["external/ktfmt/ktfmt","--kotlinlang-style","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"crash":[],"groups":[],"match_newlines":false,"outputs_only":false,"quiet_stderr":false},"per_file_on_failure":false,"placeholders":[],"tool":"ktfmt","tool_files":[]}]}"#,
         ),
         (
@@ -201,6 +224,7 @@ fn tools_parsed_from_plan_instructions_keep_their_exec_plan_bytes() {
                 id: "csharpier",
             },
             "format",
+            None,
             r#"{"context":{},"max_rounds":10,"schema_version":26,"sources":{},"stages":[{"check_budget":null,"checks":[{"command":{"argv":["external/csharpier/csharpier","check","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"own","scrub":[],"short_tmp":false,"sort_json":false},"if_ok":false,"optional":false,"rendered":null,"result_codes":[],"stdout_to":null}],"files":["a.cs"],"fix":{"accept":[0],"batch_budget":24000,"cell_sources":false,"clean_report":"none","command":{"argv":["external/csharpier/csharpier","format","--no-cache","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"own","scrub":[],"short_tmp":false,"sort_json":false},"crash":[],"groups":[],"match_newlines":false,"outputs_only":false,"quiet_stderr":false},"per_file_on_failure":false,"placeholders":[],"tool":"csharpier","tool_files":[]}]}"#,
         ),
         (
@@ -210,6 +234,7 @@ fn tools_parsed_from_plan_instructions_keep_their_exec_plan_bytes() {
                 id: "zig_fmt",
             },
             "format",
+            None,
             r#"{"context":{},"max_rounds":10,"schema_version":26,"sources":{},"stages":[{"check_budget":null,"checks":[{"command":{"argv":["external/zig_fmt/zig_fmt","fmt","--check","--color","off","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"if_ok":false,"optional":false,"rendered":null,"result_codes":[],"stdout_to":null}],"files":["a.zig"],"fix":{"accept":[0],"batch_budget":24000,"cell_sources":false,"clean_report":"none","command":{"argv":["external/zig_fmt/zig_fmt","fmt","--color","off","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"crash":[],"groups":[],"match_newlines":false,"outputs_only":false,"quiet_stderr":false},"per_file_on_failure":false,"placeholders":[],"tool":"zig_fmt","tool_files":[]}]}"#,
         ),
         (
@@ -219,6 +244,7 @@ fn tools_parsed_from_plan_instructions_keep_their_exec_plan_bytes() {
                 id: "julia_format",
             },
             "format",
+            None,
             r#"{"context":{},"max_rounds":10,"schema_version":26,"sources":{},"stages":[{"check_budget":null,"checks":[{"command":{"argv":["external/julia_format/julia_format","--check","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"if_ok":false,"optional":false,"rendered":null,"result_codes":[],"stdout_to":null}],"files":["a.jl"],"fix":{"accept":[0],"batch_budget":24000,"cell_sources":false,"clean_report":"none","command":{"argv":["external/julia_format/julia_format","--apply","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"crash":[],"groups":[],"match_newlines":false,"outputs_only":false,"quiet_stderr":false},"per_file_on_failure":false,"placeholders":[],"tool":"julia_format","tool_files":[]}]}"#,
         ),
         (
@@ -228,6 +254,7 @@ fn tools_parsed_from_plan_instructions_keep_their_exec_plan_bytes() {
                 id: "pydoclint",
             },
             "lint",
+            None,
             r#"{"context":{},"max_rounds":10,"schema_version":26,"sources":{},"stages":[{"check_budget":24000,"checks":[{"command":{"argv":["external/pydoclint/pydoclint","--quiet","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"own","scrub":[],"short_tmp":false,"sort_json":false},"if_ok":false,"optional":false,"rendered":null,"result_codes":[],"stdout_to":null}],"files":["a.py"],"fix":null,"per_file_on_failure":false,"placeholders":[],"tool":"pydoclint","tool_files":[]}]}"#,
         ),
         (
@@ -237,6 +264,7 @@ fn tools_parsed_from_plan_instructions_keep_their_exec_plan_bytes() {
                 id: "swift_lint",
             },
             "lint",
+            None,
             r#"{"context":{},"max_rounds":10,"schema_version":26,"sources":{},"stages":[{"check_budget":null,"checks":[{"command":{"argv":["external/swift_lint/swift_lint","lint","--strict","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"if_ok":false,"optional":false,"rendered":null,"result_codes":[],"stdout_to":null}],"files":["a.swift"],"fix":null,"per_file_on_failure":false,"placeholders":[],"tool":"swift_lint","tool_files":[]}]}"#,
         ),
         (
@@ -246,6 +274,7 @@ fn tools_parsed_from_plan_instructions_keep_their_exec_plan_bytes() {
                 id: "chktex",
             },
             "lint",
+            None,
             r#"{"context":{},"max_rounds":10,"schema_version":26,"sources":{},"stages":[{"check_budget":0,"checks":[{"command":{"argv":["external/chktex/chktex","-q","-I0","-f","%f:%l:%c:%d:%k:%n:%m\n","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"if_ok":false,"optional":false,"rendered":null,"result_codes":[],"stdout_to":null}],"files":["a.tex"],"fix":null,"per_file_on_failure":false,"placeholders":[],"tool":"chktex","tool_files":[]}]}"#,
         ),
         (
@@ -255,6 +284,7 @@ fn tools_parsed_from_plan_instructions_keep_their_exec_plan_bytes() {
                 id: "latexindent",
             },
             "format",
+            None,
             r#"{"context":{},"max_rounds":10,"schema_version":26,"sources":{},"stages":[{"check_budget":0,"checks":[{"command":{"argv":["external/latexindent/latexindent","-k","-g=${scratch}/.dx-latexindent/indent.log","-c=${scratch}/.dx-latexindent/","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":["${scratch}/dx-latexindent/home","${scratch}/dx-latexindent/home","${scratch}/.dx-latexindent"],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"if_ok":false,"optional":false,"rendered":null,"result_codes":[],"stdout_to":null}],"files":["a.tex"],"fix":{"accept":[0],"batch_budget":0,"cell_sources":false,"clean_report":"none","command":{"argv":["external/latexindent/latexindent","-w","-g=${scratch}/.dx-latexindent/indent.log","-c=${scratch}/.dx-latexindent/","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":["${scratch}/dx-latexindent/home","${scratch}/dx-latexindent/home","${scratch}/.dx-latexindent"],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"crash":[],"groups":[],"match_newlines":true,"outputs_only":false,"quiet_stderr":false},"per_file_on_failure":false,"placeholders":[],"tool":"latexindent","tool_files":[]}]}"#,
         ),
         (
@@ -264,6 +294,7 @@ fn tools_parsed_from_plan_instructions_keep_their_exec_plan_bytes() {
                 id: "ormolu",
             },
             "format",
+            None,
             r#"{"context":{},"max_rounds":10,"schema_version":26,"sources":{},"stages":[{"check_budget":0,"checks":[{"command":{"argv":["external/ormolu/ormolu","--mode","check","--no-cabal","--no-dot-ormolu","--color","never","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"if_ok":false,"optional":false,"rendered":null,"result_codes":[],"stdout_to":null}],"files":["a.hs"],"fix":{"accept":[0],"batch_budget":24000,"cell_sources":false,"clean_report":"none","command":{"argv":["external/ormolu/ormolu","--mode","inplace","--no-cabal","--no-dot-ormolu","--color","never","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"crash":[],"groups":[],"match_newlines":false,"outputs_only":false,"quiet_stderr":false},"per_file_on_failure":false,"placeholders":[],"tool":"ormolu","tool_files":[]}]}"#,
         ),
         (
@@ -273,6 +304,7 @@ fn tools_parsed_from_plan_instructions_keep_their_exec_plan_bytes() {
                 id: "perltidy",
             },
             "format",
+            None,
             r#"{"context":{},"max_rounds":10,"schema_version":26,"sources":{},"stages":[{"check_budget":0,"checks":[{"command":{"argv":["external/perltidy/perltidy","--noprofile","--standard-output","--standard-error-output","--output-line-ending=unix","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"if_ok":false,"optional":false,"rendered":null,"result_codes":[],"stdout_to":null}],"files":["a.pl"],"fix":{"accept":[0],"batch_budget":24000,"cell_sources":false,"clean_report":"none","command":{"argv":["external/perltidy/perltidy","--noprofile","-b","-bext=/","--standard-error-output","--output-line-ending=unix","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"crash":[],"groups":[],"match_newlines":false,"outputs_only":false,"quiet_stderr":false},"per_file_on_failure":false,"placeholders":[],"tool":"perltidy","tool_files":[]}]}"#,
         ),
         (
@@ -282,6 +314,7 @@ fn tools_parsed_from_plan_instructions_keep_their_exec_plan_bytes() {
                 id: "swift_format",
             },
             "format",
+            None,
             r#"{"context":{},"max_rounds":10,"schema_version":26,"sources":{},"stages":[{"check_budget":0,"checks":[{"command":{"argv":["external/swift_format/swift_format","format","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"if_ok":false,"optional":false,"rendered":null,"result_codes":[],"stdout_to":null}],"files":["a.swift"],"fix":{"accept":[0],"batch_budget":24000,"cell_sources":false,"clean_report":"none","command":{"argv":["external/swift_format/swift_format","format","--in-place","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"crash":[],"groups":[],"match_newlines":false,"outputs_only":false,"quiet_stderr":false},"per_file_on_failure":false,"placeholders":[],"tool":"swift_format","tool_files":[]}]}"#,
         ),
         (
@@ -291,6 +324,7 @@ fn tools_parsed_from_plan_instructions_keep_their_exec_plan_bytes() {
                 id: "qmlformat",
             },
             "format",
+            None,
             r#"{"context":{},"max_rounds":10,"schema_version":26,"sources":{},"stages":[{"check_budget":0,"checks":[{"command":{"argv":["external/qmlformat/qmlformat","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"if_ok":false,"optional":false,"rendered":null,"result_codes":[],"stdout_to":null}],"files":["a.qml"],"fix":{"accept":[0],"batch_budget":24000,"cell_sources":false,"clean_report":"none","command":{"argv":["external/qmlformat/qmlformat","-i","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"crash":[],"groups":[],"match_newlines":false,"outputs_only":false,"quiet_stderr":false},"per_file_on_failure":false,"placeholders":[],"tool":"qmlformat","tool_files":[]}]}"#,
         ),
         (
@@ -300,16 +334,114 @@ fn tools_parsed_from_plan_instructions_keep_their_exec_plan_bytes() {
                 id: "zig_ast_check",
             },
             "lint",
+            None,
             r#"{"context":{},"max_rounds":10,"schema_version":26,"sources":{},"stages":[{"check_budget":0,"checks":[{"command":{"argv":["external/zig_ast_check/zig_ast_check","ast-check","--color","off","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"if_ok":false,"optional":false,"rendered":null,"result_codes":[],"stdout_to":null}],"files":["a.zig"],"fix":null,"per_file_on_failure":false,"placeholders":[],"tool":"zig_ast_check","tool_files":[]}]}"#,
+        ),
+        (
+            Tool {
+                class: "toml",
+                file: "a.toml",
+                id: "tombi",
+            },
+            "lint",
+            Some("tombi.toml"),
+            r#"{"context":{},"max_rounds":10,"schema_version":26,"sources":{},"stages":[{"check_budget":null,"checks":[{"command":{"argv":["external/tombi/tombi","lint","--offline","--diagnostics-format","json","--diagnostics-file","${scratch}/dx-tombi/report.json","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":["${scratch}/dx-tombi"],"make_extracts":[],"make_files":[],"outputs":["${scratch}/dx-tombi/report.json"],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"if_ok":false,"optional":false,"rendered":null,"result_codes":[],"stdout_to":null}],"files":["a.toml"],"fix":{"accept":[0],"batch_budget":24000,"cell_sources":false,"clean_report":"none","command":{"argv":["external/tombi/tombi","format","--offline","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"crash":[],"groups":[],"match_newlines":false,"outputs_only":false,"quiet_stderr":false},"per_file_on_failure":false,"placeholders":[],"tool":"tombi","tool_files":[["tombi.toml","bound.cfg"]]}]}"#,
+        ),
+        (
+            Tool {
+                class: "toml",
+                file: "a.toml",
+                id: "tombi",
+            },
+            "format",
+            Some("tombi.toml"),
+            r#"{"context":{},"max_rounds":10,"schema_version":26,"sources":{},"stages":[{"check_budget":null,"checks":[{"command":{"argv":["external/tombi/tombi","format","--check","--offline","--diagnostics-format","json","--diagnostics-file","${scratch}/dx-tombi/report.json","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":["${scratch}/dx-tombi"],"make_extracts":[],"make_files":[],"outputs":["${scratch}/dx-tombi/report.json"],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"if_ok":false,"optional":false,"rendered":null,"result_codes":[],"stdout_to":null}],"files":["a.toml"],"fix":{"accept":[0],"batch_budget":24000,"cell_sources":false,"clean_report":"none","command":{"argv":["external/tombi/tombi","format","--offline","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"crash":[],"groups":[],"match_newlines":false,"outputs_only":false,"quiet_stderr":false},"per_file_on_failure":false,"placeholders":[],"tool":"tombi","tool_files":[["tombi.toml","bound.cfg"]]}]}"#,
+        ),
+        (
+            Tool {
+                class: "typescript",
+                file: "a.ts",
+                id: "biome",
+            },
+            "lint",
+            Some("biome.json"),
+            r#"{"context":{},"max_rounds":10,"schema_version":26,"sources":{},"stages":[{"check_budget":null,"checks":[{"command":{"argv":["external/biome/biome","lint","--reporter=json","--colors=off","--config-path","${scratch}","--error-on-warnings","--vcs-enabled=false","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":["\"duration\":#","\"scannerDuration\":#"],"short_tmp":false,"sort_json":false},"if_ok":false,"optional":false,"rendered":null,"result_codes":[],"stdout_to":null}],"files":["a.ts"],"fix":{"accept":[0],"batch_budget":24000,"cell_sources":false,"clean_report":"none","command":{"argv":["external/biome/biome","lint","--reporter=json","--colors=off","--config-path","${scratch}","--write","--vcs-enabled=false","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":["\"duration\":#","\"scannerDuration\":#"],"short_tmp":false,"sort_json":false},"crash":[],"groups":[],"match_newlines":false,"outputs_only":false,"quiet_stderr":false},"per_file_on_failure":false,"placeholders":[],"tool":"biome","tool_files":[["biome.json","bound.cfg"]]}]}"#,
+        ),
+        (
+            Tool {
+                class: "typescript",
+                file: "a.ts",
+                id: "biome",
+            },
+            "format",
+            Some("biome.json"),
+            r#"{"context":{},"max_rounds":10,"schema_version":26,"sources":{},"stages":[{"check_budget":null,"checks":[{"command":{"argv":["external/biome/biome","format","--reporter=json","--colors=off","--config-path","${scratch}","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":["\"duration\":#","\"scannerDuration\":#"],"short_tmp":false,"sort_json":false},"if_ok":false,"optional":false,"rendered":null,"result_codes":[],"stdout_to":null}],"files":["a.ts"],"fix":{"accept":[0],"batch_budget":24000,"cell_sources":false,"clean_report":"none","command":{"argv":["external/biome/biome","format","--reporter=json","--colors=off","--config-path","${scratch}","--write","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":["\"duration\":#","\"scannerDuration\":#"],"short_tmp":false,"sort_json":false},"crash":[],"groups":[],"match_newlines":false,"outputs_only":false,"quiet_stderr":false},"per_file_on_failure":false,"placeholders":[],"tool":"biome","tool_files":[["biome.json","bound.cfg"]]}]}"#,
+        ),
+        (
+            Tool {
+                class: "typescript",
+                file: "a.ts",
+                id: "prettier",
+            },
+            "format",
+            None,
+            r#"{"context":{},"max_rounds":10,"schema_version":26,"sources":{},"stages":[{"check_budget":null,"checks":[{"command":{"argv":["external/prettier/prettier","--no-editorconfig","--check","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"own_if_present","scrub":[],"short_tmp":false,"sort_json":false},"if_ok":false,"optional":false,"rendered":null,"result_codes":[],"stdout_to":null}],"files":["a.ts"],"fix":{"accept":[0],"batch_budget":24000,"cell_sources":false,"clean_report":"none","command":{"argv":["external/prettier/prettier","--no-editorconfig","--write","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"own_if_present","scrub":[],"short_tmp":false,"sort_json":false},"crash":[],"groups":[],"match_newlines":false,"outputs_only":false,"quiet_stderr":false},"per_file_on_failure":false,"placeholders":[],"tool":"prettier","tool_files":[]}]}"#,
+        ),
+        (
+            Tool {
+                class: "html",
+                file: "a.html",
+                id: "djlint",
+            },
+            "lint",
+            None,
+            r#"{"context":{},"max_rounds":10,"schema_version":26,"sources":{},"stages":[{"check_budget":0,"checks":[{"command":{"argv":["external/djlint/djlint","--lint","--quiet","--linter-output-format","{filename}:{line}: {code} {message}","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"own","scrub":[],"short_tmp":false,"sort_json":false},"if_ok":false,"optional":false,"rendered":null,"result_codes":[],"stdout_to":null}],"files":["a.html"],"fix":null,"per_file_on_failure":false,"placeholders":[],"tool":"djlint","tool_files":[]}]}"#,
+        ),
+        (
+            Tool {
+                class: "html",
+                file: "a.html",
+                id: "djlint",
+            },
+            "format",
+            None,
+            r#"{"context":{},"max_rounds":10,"schema_version":26,"sources":{},"stages":[{"check_budget":0,"checks":[{"command":{"argv":["external/djlint/djlint","--check","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"own","scrub":[],"short_tmp":false,"sort_json":false},"if_ok":false,"optional":false,"rendered":null,"result_codes":[],"stdout_to":null}],"files":["a.html"],"fix":{"accept":[0,1],"batch_budget":24000,"cell_sources":false,"clean_report":"none","command":{"argv":["external/djlint/djlint","--reformat","--quiet","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"own","scrub":[],"short_tmp":false,"sort_json":false},"crash":[],"groups":[],"match_newlines":false,"outputs_only":false,"quiet_stderr":false},"per_file_on_failure":false,"placeholders":[],"tool":"djlint","tool_files":[]}]}"#,
+        ),
+        (
+            Tool {
+                class: "kotlin",
+                file: "a.kt",
+                id: "detekt",
+            },
+            "lint",
+            Some("detekt.yml"),
+            r#"{"context":{},"max_rounds":10,"schema_version":26,"sources":{},"stages":[{"check_budget":null,"checks":[{"command":{"argv":["external/detekt/detekt","--config","${scratch}/detekt.yml","--report","xml:${scratch}/.dx-detekt/report.xml","--input","${files_joined:,}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":["${scratch}/.dx-detekt"],"make_extracts":[],"make_files":[],"outputs":["${scratch}/.dx-detekt/report.xml"],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"if_ok":false,"optional":false,"rendered":null,"result_codes":[],"stdout_to":null}],"files":["a.kt"],"fix":null,"per_file_on_failure":false,"placeholders":[],"tool":"detekt","tool_files":[["detekt.yml","bound.cfg"]]}]}"#,
         ),
     ] {
         let (_dir, root, request) = tool_request(&tool, capability, "{}\n");
+        if let Some(config) = config {
+            let bound = root.join("bound.cfg");
+            fs::write(&bound, "{}\n").unwrap();
+            edited(&request, |doc| {
+                let entry = &mut doc["tools"][tool.id];
+                entry["config"] = json!(config);
+                entry["files"] = json!([{"mirror_rel": config, "exec": bound.to_str().unwrap()}]);
+            });
+        }
         let output = root.join("plan.json");
         plan(request.to_str().unwrap(), output.to_str().unwrap()).unwrap();
         let bytes = fs::read(&output).unwrap();
         let mut planned = Plan::from_json(&bytes).unwrap();
         assert_eq!(planned.to_json().as_bytes(), bytes, "{}", tool.id);
         planned.sources.clear();
+        for file in &mut planned.stages[0].tool_files {
+            file.1 = Path::new(&file.1)
+                .strip_prefix(&root)
+                .unwrap()
+                .to_str()
+                .unwrap()
+                .to_owned();
+        }
         for step in &mut planned.stages[0].checks {
             step.command.env.clear();
         }

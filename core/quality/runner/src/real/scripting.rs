@@ -17,7 +17,7 @@ use super::single_run::paths;
 use super::split::{SplitCheck, required_config};
 use super::{
     Invocation, JULIALINT_SHIPPED, PKL_LSP_HOME_REL, Path, PathBuf, RealBackend, RealTool,
-    RunnerError, each_file, execution, missing_base, parse_child, parse_child_in, parsed, tool_env,
+    RunnerError, each_file, execution, missing_base, parse_child, parse_staged, parsed, tool_env,
     with_stderr,
 };
 use std::ffi::OsString;
@@ -959,8 +959,7 @@ fn lint_family(
     let scratch = &call.staged.scratch;
     let pairs = &call.staged.pairs;
     let config = call.config;
-    let (refs, names) = paths(call);
-    let strs: Vec<&str> = names.iter().map(String::as_str).collect();
+    let (refs, _) = paths(call);
     if tool.upstream_diagnostics.is_empty() {
         let invocation = match tool_id {
             "rubocop" => commands::rubocop_check(&tool.binary, &refs, config),
@@ -986,28 +985,7 @@ fn lint_family(
             _ => commands::shellcheck_check(&tool.binary, &refs, config),
         };
         let out = backend.run(tool_id, tool, &invocation, scratch)?;
-        let inputs = if tool_id == "hadolint" {
-            refs.iter()
-                .zip(&strs)
-                .map(|(path, name)| {
-                    fs::read(path).map_err(|err| execution(tool_id, format!("read {name}: {err}")))
-                })
-                .collect::<Result<Vec<_>, _>>()?
-        } else {
-            Vec::new()
-        };
-        let texts: Vec<&[u8]> = inputs.iter().map(Vec::as_slice).collect();
-        parse_child_in(
-            tool_id,
-            tool_id,
-            out,
-            &quality_parse::Batch {
-                config: config.and_then(Path::to_str),
-                cwd: scratch.root(),
-                names: &strs,
-                texts: &texts,
-            },
-        )
+        parse_staged(call, tool_id, out, tool_id == "hadolint")
     } else {
         RealBackend::check_file_family_delegated(tool_id, tool, pairs)
     }

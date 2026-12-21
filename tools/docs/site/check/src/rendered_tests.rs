@@ -104,7 +104,6 @@ fn a_page_reads_its_elements_not_markup_in_scripts_or_data_attributes() {
     assert_eq!(
         found,
         [Page {
-            assets: vec!["yes.html".to_owned()],
             ids: vec!["yes".to_owned()],
             links: vec!["yes.html".to_owned()],
             list_items: 1,
@@ -166,62 +165,132 @@ fn every_page_is_found_and_parsed() {
     assert_eq!(page.code_blocks, 1, "{page:?}");
     assert_eq!(page.highlighted, 1, "{page:?}");
     assert_eq!(page.headings, vec!["Page", "Usage"], "{page:?}");
-    assert!(page.ids.contains(&"usage".to_owned()), "{page:?}");
+    assert_eq!(page.ids, ["sidebar", "page", "usage"], "{page:?}");
     fs::remove_dir_all(dir).expect("remove the rendered site");
 }
 
-#[test]
-fn a_missing_asset_fails() {
-    let guard = site("rendered-asset");
-    let dir = guard.path();
-    fs::remove_file(dir.join("book.js")).expect("remove the navigation script");
-    let report = joined(&check_rendered(&rendered(dir), &[]));
-    assert!(report.contains("has no book.js"), "{report}");
-    fs::remove_dir_all(dir).expect("remove the rendered site");
-}
+type BreakSite = Box<dyn Fn(&Path)>;
 
 #[test]
-fn a_missing_search_index_fails() {
-    let guard = site("rendered-search");
-    let dir = guard.path();
-    fs::remove_file(dir.join("searchindex.js")).expect("remove the search index");
-    let report = joined(&check_rendered(&rendered(dir), &[]));
-    assert!(report.contains("has no searchindex.js"), "{report}");
-    fs::remove_dir_all(dir).expect("remove the rendered site");
-}
-
-#[test]
-fn a_dangling_link_fails_with_its_target() {
-    let guard = site("rendered-link");
-    let dir = guard.path();
-    write_file(
-        dir,
-        "page.html",
-        &PAGE.replace("href=\"index.html\"", "href=\"gone.html\""),
-    );
-    let report = joined(&check_rendered(&rendered(dir), &[]));
-    assert!(report.contains("links to missing 'gone.html'"), "{report}");
-    fs::remove_dir_all(dir).expect("remove the rendered site");
-}
-
-#[test]
-fn a_dangling_anchor_fails_with_its_target() {
-    let guard = site("rendered-anchor");
-    let dir = guard.path();
-    write_file(
-        dir,
-        "page.html",
-        &PAGE.replace(
-            "href=\"nested/deep.html#usage\"",
-            "href=\"nested/deep.html#nope\"",
+fn each_broken_site_reports_exactly_its_findings() {
+    let remove =
+        |file: &'static str| move |dir: &Path| fs::remove_file(dir.join(file)).expect(file);
+    let page = |from: &'static str, to: &'static str| {
+        move |dir: &Path| write_file(dir, "page.html", &PAGE.replace(from, to))
+    };
+    let landing =
+        |edit: fn(&str) -> String| move |dir: &Path| write_file(dir, "index.html", &edit(HOME));
+    let cases: Vec<(&str, BreakSite, &[&str])> = vec![
+        ("rendered-asset", Box::new(remove("book.js")), &[]),
+        ("rendered-search", Box::new(remove("searchindex.js")), &[]),
+        ("rendered-index", Box::new(remove("index.html")), &[]),
+        (
+            "rendered-link",
+            Box::new(page("href=\"index.html\"", "href=\"gone.html\"")),
+            &[],
         ),
-    );
-    let report = joined(&check_rendered(&rendered(dir), &[]));
-    assert!(
-        report.contains("links to missing anchor 'nested/deep.html#nope'"),
-        "{report}"
-    );
-    fs::remove_dir_all(dir).expect("remove the rendered site");
+        (
+            "rendered-anchor",
+            Box::new(page(
+                "href=\"nested/deep.html#usage\"",
+                "href=\"nested/deep.html#nope\"",
+            )),
+            &[],
+        ),
+        (
+            "rendered-css",
+            Box::new(page(
+                "href=\"../css/general.css\"",
+                "href=\"../css/absent.css\"",
+            )),
+            &[],
+        ),
+        (
+            "rendered-title",
+            Box::new(|dir: &Path| {
+                write_file(
+                    dir,
+                    "page.html",
+                    r#"<!DOCTYPE html><html lang="en"><head></head><body><nav></nav><main><p>x</p></main></body></html>"#,
+                );
+            }),
+            &[],
+        ),
+        (
+            "rendered-forbid",
+            Box::new(|_: &Path| {}),
+            &["sidebar-toggle-anchor"],
+        ),
+        (
+            "rendered-widgets",
+            Box::new(landing(|home| {
+                home.replace("id=\"sidebar-toggle-anchor\"", "class=\"gone\"")
+                    .replace("id=\"mdbook-sidebar-toggle\"", "class=\"gone\"")
+                    .replace("id=\"mdbook-search-toggle\"", "class=\"gone\"")
+            })),
+            &[],
+        ),
+        (
+            "rendered-code",
+            Box::new(landing(|home| {
+                home.replace(
+                    "<pre><code class=\"language-sh\">dx --help\n</code></pre>",
+                    "",
+                )
+            })),
+            &[],
+        ),
+    ];
+    let actual: Vec<(&str, String)> = cases
+        .iter()
+        .map(|&(name, ref break_site, forbid)| {
+            let guard = site(name);
+            let dir = guard.path();
+            break_site(dir);
+            let forbid: Vec<String> = forbid.iter().map(|&needle| needle.to_owned()).collect();
+            let report = joined(&check_rendered(&rendered(dir), &forbid));
+            fs::remove_dir_all(dir).expect("remove the rendered site");
+            (name, report)
+        })
+        .collect();
+    let expected = [
+        ("rendered-asset", "rendered site has no book.js"),
+        ("rendered-search", "rendered site has no searchindex.js"),
+        (
+            "rendered-index",
+            "rendered site has no index.html at its root",
+        ),
+        ("rendered-link", "page.html links to missing 'gone.html'"),
+        (
+            "rendered-anchor",
+            "page.html links to missing anchor 'nested/deep.html#nope'",
+        ),
+        (
+            "rendered-css",
+            "page.html references missing asset '../css/absent.css'",
+        ),
+        (
+            "rendered-title",
+            "page.html has no <title>\npage.html has no heading\npage.html has no viewport meta tag",
+        ),
+        (
+            "rendered-forbid",
+            "index.html publishes \"sidebar-toggle-anchor\"",
+        ),
+        (
+            "rendered-widgets",
+            "index.html has no search toggle\nindex.html has no sidebar toggle",
+        ),
+        (
+            "rendered-code",
+            "index.html renders no code block\nindex.html renders no highlighted code block",
+        ),
+    ];
+    let expected: Vec<(&str, String)> = expected
+        .into_iter()
+        .map(|(name, report)| (name, report.to_owned()))
+        .collect();
+    assert_eq!(actual, expected);
 }
 
 fn with_link(link: &str) -> String {
@@ -252,16 +321,17 @@ fn a_dangling_same_page_anchor_fails_like_a_cross_page_one() {
         ),
         "{findings:?}"
     );
-    let bare = joined(&findings);
-    assert!(
-        bare.contains("page.html links to missing anchor '#missing-heading'"),
-        "{bare}"
-    );
     let full = report_for(
         "rendered-same-full",
         &with_link("page.html#missing-heading"),
     );
-    assert!(full.contains("links to missing anchor"), "{full}");
+    assert_eq!(
+        [joined(&findings), full],
+        [
+            "page.html links to missing anchor '#missing-heading'",
+            "page.html links to missing anchor 'page.html#missing-heading'",
+        ]
+    );
 }
 
 #[test]
@@ -278,7 +348,10 @@ fn present_empty_and_query_fragments_hold() {
         assert!(findings.is_empty(), "{link}: {}", joined(&findings));
     }
     let bad = report_for("rendered-query-bad", &with_link("page.html?x=1#nope"));
-    assert!(bad.contains("links to missing anchor"), "{bad}");
+    assert_eq!(
+        bad,
+        "page.html links to missing anchor 'page.html?x=1#nope'"
+    );
 }
 
 #[test]
@@ -291,9 +364,14 @@ fn encoded_fragments_match_decoded_ids() {
     let plus = with_link("#a+b")
         .replace("id=\"usage\"", "id=\"a b\"")
         .replace("\"#usage\"", "\"#a b\"");
-    assert!(report_for("rendered-plus", &plus).contains("missing anchor"));
     let bad = report_for("rendered-malformed", &with_link("#bad%zz"));
-    assert!(bad.contains("malformed anchor encoding '#bad%zz'"), "{bad}");
+    assert_eq!(
+        [report_for("rendered-plus", &plus), bad],
+        [
+            "page.html links to missing anchor '#a+b'",
+            "page.html links to malformed anchor encoding '#bad%zz'",
+        ]
+    );
 }
 
 #[test]
@@ -301,42 +379,6 @@ fn fragments_percent_decode_without_plus_conversion() {
     assert_eq!(decode_fragment("a%20b+c").as_deref(), Some("a b+c"));
     assert_eq!(decode_fragment("%"), None);
     assert_eq!(decode_fragment("%FF"), None);
-}
-
-#[test]
-fn a_missing_reference_asset_fails() {
-    let guard = site("rendered-css");
-    let dir = guard.path();
-    write_file(
-        dir,
-        "page.html",
-        &PAGE.replace("href=\"../css/general.css\"", "href=\"../css/absent.css\""),
-    );
-    let report = joined(&check_rendered(&rendered(dir), &[]));
-    assert!(
-        report.contains("references missing asset '../css/absent.css'"),
-        "{report}"
-    );
-    fs::remove_dir_all(dir).expect("remove the rendered site");
-}
-
-#[test]
-fn a_page_without_a_title_or_heading_fails() {
-    let guard = site("rendered-title");
-    let dir = guard.path();
-    write_file(
-        dir,
-        "page.html",
-        r#"<!DOCTYPE html><html lang="en"><head></head><body><nav></nav><main><p>x</p></main></body></html>"#,
-    );
-    let report = joined(&check_rendered(&rendered(dir), &[]));
-    assert!(report.contains("page.html has no <title>"), "{report}");
-    assert!(report.contains("page.html has no heading"), "{report}");
-    assert!(
-        report.contains("page.html has no viewport meta tag"),
-        "{report}"
-    );
-    fs::remove_dir_all(dir).expect("remove the rendered site");
 }
 
 #[test]
@@ -349,84 +391,6 @@ fn an_empty_site_fails() {
         "{findings:?}"
     );
     assert_eq!(joined(&findings), "rendered site has no HTML page");
-    fs::remove_dir_all(dir).expect("remove the rendered site");
-}
-
-#[test]
-fn a_site_without_an_index_page_fails() {
-    let guard = site("rendered-index");
-    let dir = guard.path();
-    fs::remove_file(dir.join("index.html")).expect("remove the index page");
-    let report = joined(&check_rendered(&rendered(dir), &[]));
-    assert!(report.contains("has no index.html at its root"), "{report}");
-    fs::remove_dir_all(dir).expect("remove the rendered site");
-}
-
-#[test]
-fn a_forbidden_needle_is_reported_with_its_page() {
-    let guard = site("rendered-forbid");
-    let dir = guard.path();
-    let findings = check_rendered(&rendered(dir), &["sidebar-toggle-anchor".to_owned()]);
-    assert!(
-        findings.iter().any(|finding| matches!(
-            finding,
-            RenderedFinding::Publishes { route, needle: _needle } if route == "index.html"
-        )),
-        "{findings:?}"
-    );
-    let report = joined(&findings);
-    assert!(
-        report.contains("publishes \"sidebar-toggle-anchor\""),
-        "{report}"
-    );
-    fs::remove_dir_all(dir).expect("remove the rendered site");
-}
-
-#[test]
-fn a_landing_page_without_navigation_widgets_fails() {
-    let guard = site("rendered-widgets");
-    let dir = guard.path();
-    write_file(
-        dir,
-        "index.html",
-        &HOME
-            .replace("id=\"sidebar-toggle-anchor\"", "class=\"gone\"")
-            .replace("id=\"mdbook-sidebar-toggle\"", "class=\"gone\"")
-            .replace("id=\"mdbook-search-toggle\"", "class=\"gone\""),
-    );
-    let report = joined(&check_rendered(&rendered(dir), &[]));
-    assert!(
-        report.contains("index.html has no search toggle"),
-        "{report}"
-    );
-    assert!(
-        report.contains("index.html has no sidebar toggle"),
-        "{report}"
-    );
-    fs::remove_dir_all(dir).expect("remove the rendered site");
-}
-
-#[test]
-fn a_landing_page_without_a_code_block_fails() {
-    let guard = site("rendered-code");
-    let dir = guard.path();
-    write_file(
-        dir,
-        "index.html",
-        &HOME.replace(
-            "<pre><code class=\"language-sh\">dx --help\n</code></pre>",
-            "",
-        ),
-    );
-    let report = joined(&check_rendered(&rendered(dir), &[]));
-    assert!(
-        report.contains("index.html renders no code block"),
-        "{report}"
-    );
-    assert!(
-        report.contains("index.html renders no highlighted code block"),
-        "{report}"
-    );
     fs::remove_dir_all(dir).expect("remove the rendered site");
 }
 
@@ -446,9 +410,10 @@ fn an_empty_search_object_fails() {
 
 #[test]
 fn the_usage_line_names_every_rendered_flag() {
-    for flag in ["--rendered", "--landing", "--forbid"] {
-        assert!(usage().contains(flag), "{flag}: {}", usage());
-    }
+    assert_eq!(
+        usage(),
+        "usage: site_check --rendered DIR [--landing] [--forbid TEXT]..."
+    );
 }
 
 #[test]
@@ -539,10 +504,12 @@ fn an_unreadable_page_is_reported_with_its_path() {
         Some(dir.join("page.html").as_path()),
         "{findings:?}"
     );
-    assert!(
-        route_report(&rendered(dir)).starts_with("cannot read"),
-        "{}",
-        route_report(&rendered(dir))
+    assert_eq!(
+        route_report(&rendered(dir)),
+        format!(
+            "cannot read {}: stream did not contain valid UTF-8",
+            dir.join("page.html").display()
+        )
     );
     fs::remove_dir_all(dir).expect("remove the rendered site");
 }
@@ -625,10 +592,12 @@ fn an_asset_that_is_missing_or_repeated_is_refused() {
         matches!(unlisted, AssetError::List { ref source, .. } if source.path() == dir.join("fonts")),
         "{unlisted:?}"
     );
-    assert!(
-        unlisted
-            .to_string()
-            .starts_with("rendered site has no fonts/fonts.css: cannot list "),
-        "{unlisted}"
+    assert_eq!(
+        unlisted.to_string(),
+        format!(
+            "rendered site has no fonts/fonts.css: cannot list {}: {}",
+            dir.join("fonts").display(),
+            fs::read_dir(dir.join("fonts")).expect_err("no fonts directory")
+        )
     );
 }

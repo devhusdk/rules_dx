@@ -426,7 +426,7 @@ fn batched_tools_plan_a_check_budget() {
 }
 
 #[test]
-fn parse_replays_the_batches_exec_ran() {
+fn parse_reads_the_batches_exec_ran() {
     let fixture = batched_fixture(
         &TYPOS,
         "lint",
@@ -440,12 +440,13 @@ fn parse_replays_the_batches_exec_ran() {
         "typo": MISSPELLING,
         "corrections": ["the"],
     });
-    let mut second = run(batch_args(&fixture, &["b.txt"]), 2i32, Vec::new());
+    let ran = |rels: &[&str], code: i32| Run {
+        batch: rels.iter().map(|&rel| rel.to_owned()).collect(),
+        ..run(batch_args(&fixture, rels), code, Vec::new())
+    };
+    let mut second = ran(&["b.txt"], 2i32);
     second.stdout = format!("{typo}\n").into_bytes();
-    let mut split = capture(vec![
-        run(batch_args(&fixture, &["a.txt"]), 0i32, Vec::new()),
-        second,
-    ]);
+    let mut split = capture(vec![ran(&["a.txt"], 0i32), second]);
     split.convergence = Convergence::Stable;
     split.rounds = 1;
     let result = parsed(&fixture, &split).unwrap();
@@ -455,11 +456,7 @@ fn parse_replays_the_batches_exec_ran() {
         .map(|found| found.path.as_str())
         .collect();
     assert_eq!(paths, vec!["b.txt"]);
-    let mut whole = capture(vec![run(
-        batch_args(&fixture, &["a.txt", "b.txt"]),
-        0i32,
-        Vec::new(),
-    )]);
+    let mut whole = capture(vec![ran(&["a.txt", "b.txt"], 0i32)]);
     whole.convergence = Convergence::Stable;
     whole.rounds = 1;
     assert_eq!(
@@ -471,17 +468,16 @@ fn parse_replays_the_batches_exec_ran() {
 #[test]
 fn parse_rejects_a_batch_that_checks_none_of_the_files() {
     let fixture = batched_fixture(&TYPOS, "lint", &[("a.txt", "the\n"), ("b.txt", "the\n")]);
-    let mut stray = capture(vec![run(
-        batch_args(&fixture, &["c.txt"]),
-        0i32,
-        Vec::new(),
-    )]);
+    let mut stray = capture(vec![Run {
+        batch: vec!["c.txt".to_owned()],
+        ..run(batch_args(&fixture, &["c.txt"]), 0i32, Vec::new())
+    }]);
     stray.convergence = Convergence::Stable;
     stray.rounds = 1;
     let error = parsed(&fixture, &stray).unwrap_err();
     assert_eq!(
         error,
-        r#"pipeline failed: tool execution failed for typos: capture run ["--isolated", "--format", "json", "--", "${scratch}/c.txt"] checks none of the next files (shard core)"#
+        r#"pipeline failed: tool execution failed for typos: capture run ["--isolated", "--format", "json", "--", "${scratch}/c.txt"] checks c.txt, which is not a file of the stage (shard core)"#
     );
 }
 

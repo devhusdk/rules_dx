@@ -286,7 +286,7 @@ pub fn plan_request(
             .map(|(stage, planned)| ParseStage {
                 classes: stage.class_ids.clone(),
                 files: stage.source_paths.clone(),
-                parsers: real::step_parsers(&stage.tool_id, &planned.checks),
+                parsers: real::step_parsers(&stage.tool_id, &request.capability, &planned.checks),
                 tool: stage.tool_id.clone(),
             })
             .collect(),

@@ -29,7 +29,7 @@ mod real_fix;
 
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::cell::RefCell;
-use quality_finding::common::ParseError;
+use quality_finding::common::{FileFinding, ParseError};
 use std::ffi::{OsStr, OsString};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -37,7 +37,7 @@ use std::path::{Path, PathBuf};
 use dx_path_core::host::Os;
 use quality_commands::commands::{self, Invocation};
 use quality_commands::exec::{self, ChildOutput, MirrorFile};
-use quality_exec_schema::schema::Run;
+use quality_exec_schema::schema::{Run, Step};
 use quality_exec_schema::scratch::Scratch;
 use quality_exec_schema::{launcher, wrapper};
 
@@ -50,7 +50,6 @@ pub(crate) use explicit_steps::{
 };
 pub(crate) use pipeline::{ParsedRuns, run_real_pipeline_with_resolve, run_replayed_pipeline};
 pub(crate) use read_sources::{plans_search_paths, reads_resolves, reads_sources};
-pub(crate) use single_run::step_parsers;
 pub(crate) use split::split_stage;
 
 const BICEP_CONFIG_REL: &str = "bicepconfig.json";
@@ -437,9 +436,9 @@ fn preflight_finding(
     tool_id: &str,
     file: &Path,
     problem: quality_manifest::problem::Problem,
-) -> quality_finding::common::FileFinding {
+) -> FileFinding {
     use quality_finding::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
-    quality_finding::common::FileFinding {
+    FileFinding {
         file: file.to_string_lossy().into_owned(),
         finding: Finding {
             tool_id: tool_id.to_owned(),
@@ -460,6 +459,32 @@ fn preflight_finding(
 
 fn parsed<T>(tool_id: &str, result: Result<T, ParseError>) -> Result<T, RunnerError> {
     result.map_err(|err| failed(quality_parse::failure(tool_id, err)))
+}
+
+fn parse_child(
+    tool_id: &str,
+    parser: &str,
+    out: ChildOutput,
+    names: &[&str],
+    cwd: &Path,
+) -> Result<Vec<FileFinding>, RunnerError> {
+    let output = quality_parse::Output {
+        code: out.code,
+        stderr: out.stderr,
+        stdout: out.stdout,
+    };
+    quality_parse::parse_output(tool_id, parser, &output, names, cwd).map_err(failed)
+}
+
+pub(crate) fn step_parsers(tool_id: &str, capability: &str, steps: &[Step]) -> Vec<String> {
+    let parser = if explicit_steps::is_explicit(tool_id, capability) {
+        None
+    } else {
+        single_run::parser(tool_id).or_else(|| config_tools::parser(tool_id, capability))
+    };
+    parser.map_or_else(Vec::new, |parser| {
+        steps.iter().map(|_| parser.to_owned()).collect()
+    })
 }
 
 fn failed(failure: quality_parse::Failure) -> RunnerError {

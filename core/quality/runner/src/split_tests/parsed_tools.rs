@@ -2,7 +2,7 @@ use super::fixtures::{
     Fixture, Tool, capture, edited, parse_plan_of, parsed, planned_from, run, tool_fixture,
     tool_request, tool_staged_args,
 };
-use quality_exec::schema::{Capture, Convergence, ParsePlan, Run};
+use quality_exec::schema::{Capture, Convergence, ParsePlan, Run, SCRATCH};
 use serde_json::json;
 use std::env;
 use std::fs;
@@ -102,4 +102,59 @@ fn a_parsed_tool_refuses_a_run_no_pass_reads() {
             checked.args
         )
     );
+}
+
+#[test]
+fn a_config_tool_reads_its_diff_from_plan_instructions() {
+    let tool = Tool {
+        class: "shell",
+        file: "a.sh",
+        id: "shfmt",
+    };
+    let fixture = tool_fixture(&tool, "format", "x\n");
+    let diff = format!("--- {SCRATCH}/a.sh.orig\n+++ {SCRATCH}/a.sh\n@@ -1 +1 @@\n-x\n+y\n");
+    let dirty = Run {
+        batch: vec![tool.file.to_owned()],
+        stdout: diff.into_bytes(),
+        ..run(tool_staged_args(&fixture, &tool), 1i32, Vec::new())
+    };
+    let mut checked = capture(vec![dirty]);
+    checked.convergence = Convergence::Stable;
+    checked.rounds = 1;
+    let result = parsed(&fixture, &checked).unwrap();
+    let found: Vec<(&str, &str)> = result
+        .initial_diagnostics
+        .iter()
+        .map(|diagnostic| (diagnostic.path.as_str(), diagnostic.tool_id.as_str()))
+        .collect();
+    assert_eq!(found, [("a.sh", "shfmt")]);
+}
+
+#[test]
+fn the_parse_plan_names_the_parser_each_capability_reads() {
+    let parsers = |tool: &Tool, capability: &str| {
+        let fixture = tool_fixture(tool, capability, "x\n");
+        ParsePlan::from_json(&fs::read(parse_plan_of(fixture.plan.to_str().unwrap())).unwrap())
+            .unwrap()
+            .stages
+            .remove(0)
+            .parsers
+    };
+    let psscriptanalyzer = Tool {
+        class: "powershell",
+        file: "a.ps1",
+        id: "psscriptanalyzer",
+    };
+    assert_eq!(
+        parsers(&psscriptanalyzer, "format"),
+        ["psscriptanalyzer_format"]
+    );
+    assert_eq!(parsers(&psscriptanalyzer, "lint"), ["psscriptanalyzer"]);
+    let cue = Tool {
+        class: "cue",
+        file: "a.cue",
+        id: "cue",
+    };
+    assert_eq!(parsers(&cue, "lint"), ["cue"]);
+    assert_eq!(parsers(&cue, "typecheck"), Vec::<String>::new());
 }

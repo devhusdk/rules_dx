@@ -15,6 +15,7 @@ use quality_adapter::parsers::checkmake::parse_checkmake;
 use quality_adapter::parsers::clang_format::parse_clang_format;
 use quality_adapter::parsers::csharpier::parse_csharpier;
 use quality_adapter::parsers::cue::parse_cue;
+use quality_adapter::parsers::dart_analyze::{DartAnalyzeView, parse_dart_analyze};
 use quality_adapter::parsers::dart_format::parse_dart_format;
 use quality_adapter::parsers::deadnix::parse_deadnix;
 use quality_adapter::parsers::detekt::parse_detekt;
@@ -57,7 +58,9 @@ use quality_parsers_markup::chktex::parse_chktex;
 use quality_parsers_markup::djlint::{djlint_ran, parse_djlint, parse_djlint_format};
 use quality_parsers_markup::docstrfmt::parse_docstrfmt;
 use quality_parsers_markup::eslint::{parse_eslint, parse_graphql_eslint};
+use quality_parsers_markup::gplint::parse_gplint;
 use quality_parsers_markup::latexindent::parse_latexindent;
+use quality_parsers_markup::markdown::parse_markdown_findings;
 use quality_parsers_markup::prettier::parse_prettier_check_with_sources;
 use quality_parsers_markup::remark::parse_remark;
 use quality_parsers_markup::stylelint::parse_stylelint;
@@ -73,6 +76,8 @@ use quality_parsers_markup::yamllint::parse_yamllint;
 use quality_parsers_scripting::julia_format::parse_julia_format;
 use quality_parsers_scripting::perlcritic::parse_perlcritic;
 use quality_parsers_scripting::perltidy::parse_perltidy;
+use quality_parsers_scripting::phpcs::parse_phpcs;
+use quality_parsers_scripting::phpstan::parse_phpstan;
 use quality_parsers_scripting::psscriptanalyzer::{
     parse_psscriptanalyzer, parse_psscriptanalyzer_format,
 };
@@ -86,7 +91,7 @@ use quality_parsers_scripting::stylua::parse_stylua;
 use quality_result::proto::Diagnostic;
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::{MAIN_SEPARATOR, Path, PathBuf};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Output {
@@ -95,6 +100,10 @@ pub struct Output {
     pub stdout: Vec<u8>,
 }
 
+/// The analysis options dart analyze reads, relative to the scratch root.
+pub const DART_OPTIONS_REL: &str = "analysis_options.yaml";
+/// Where the dart summary analyzer writes its JSON report, relative to the scratch root.
+pub const DART_REPORT_REL: &str = ".dx-dart-report.json";
 /// Where detekt writes its XML report, relative to the scratch root.
 pub const DETEKT_REPORT_REL: &str = ".dx-detekt/report.xml";
 /// Where tombi writes its JSON diagnostics, relative to the scratch root.
@@ -170,6 +179,9 @@ pub fn parse_output(
         "csharpier" => parse_csharpier(&out.stderr, out.code, names),
         "cue" => parse_cue(&out.stdout, &out.stderr, out.code, names, cwd),
         "dart_format" => parse_dart_format(&out.stdout, &out.stderr, out.code, names),
+        "dart_lint" | "dart_summaries_lint" | "dart_summaries_typecheck" | "dart_typecheck" => {
+            return dart(tool_id, parser, out, batch);
+        }
         "deadnix" => parse_deadnix(&out.stdout, &out.stderr, out.code, names),
         "detekt" => {
             let report = written(tool_id, batch, DETEKT_REPORT_REL, |err| {
@@ -199,6 +211,7 @@ pub fn parse_output(
         "erlfmt" => parse_erlfmt(&out.stdout, &out.stderr, out.code, names),
         "eslint" => parse_eslint(&out.stdout, out.code, names),
         "fantomas" => return fantomas(tool_id, out, batch),
+        "gplint" => return gplint(tool_id, out, batch),
         "gersemi" => parse_gersemi(&out.stdout, &out.stderr, out.code, names),
         "gofumpt" => parse_gofumpt(&out.stdout, out.code, names),
         "google_java_format" => parse_google_java_format(&out.stdout, out.code, names),
@@ -236,6 +249,7 @@ pub fn parse_output(
                 parse_latexindent(&out.stdout, &out.stderr, out.code, &[name])
             });
         }
+        "markdown_check" => return markdown_check(tool_id, out, batch),
         "mbake" => parse_mbake(&out.stdout, &out.stderr, out.code, names),
         "mix_format" => parse_mix_format(&out.stdout, &out.stderr, out.code, names, cwd),
         "modfmt" => parse_modfmt(&out.stdout, out.code, names),
@@ -248,6 +262,8 @@ pub fn parse_output(
         "perlcritic" => parse_perlcritic(&out.stdout, out.code, names),
         "pkl" => parse_pkl(&out.stdout, &out.stderr, out.code, names),
         "prettier" => return prettier(tool_id, out, batch),
+        "phpcs" => parse_phpcs(&out.stdout, out.code, names),
+        "phpstan" => parse_phpstan(&out.stdout, out.code, names),
         "perltidy" => {
             let (name, text) = sole_input(tool_id, batch)?;
             parse_perltidy(&out.stdout, &out.stderr, out.code, text, name)
@@ -405,6 +421,82 @@ fn clamp_to_text(found: &mut FileFinding, text: &str) {
 // Fantomas names files by workspace rel against the scratch root it runs in.
 fn fantomas(tool_id: &str, out: &Output, batch: &Batch<'_>) -> Result<Vec<FileFinding>, Failure> {
     let mut found = parse_fantomas(&out.stdout, out.code, batch.rels, batch.cwd)
+        .map_err(|err| failure(tool_id, err))?;
+    for each in &mut found {
+        each.file = renamed(tool_id, batch.rels, batch.names, &each.file)?.to_owned();
+    }
+    Ok(found)
+}
+
+// Dart analyze reports on the paths it was given and names the scratch in its messages, which
+// the finding drops; the summary analyzer writes that report to a file instead of stdout.
+fn dart(
+    tool_id: &str,
+    parser: &str,
+    out: &Output,
+    batch: &Batch<'_>,
+) -> Result<Vec<FileFinding>, Failure> {
+    let report = if parser.starts_with("dart_summaries_") {
+        written(tool_id, batch, DART_REPORT_REL, |err| {
+            format!(
+                "no diagnostics file (exit {:?}): {err}: {}",
+                out.code,
+                String::from_utf8_lossy(&out.stderr).trim()
+            )
+        })?
+    } else {
+        out.stdout.clone()
+    };
+    let view = if parser.ends_with("_typecheck") {
+        DartAnalyzeView::Typecheck
+    } else {
+        DartAnalyzeView::Lint
+    };
+    let options = batch.cwd.join(DART_OPTIONS_REL);
+    let mut found = parse_dart_analyze(
+        &report,
+        out.code,
+        batch.names,
+        &options.to_string_lossy(),
+        view,
+    )
+    .map_err(|err| failure(tool_id, err))?;
+    let scratch_prefix = format!("{}{MAIN_SEPARATOR}", batch.cwd.display());
+    for each in &mut found {
+        each.finding.message = each.finding.message.replace(&scratch_prefix, "");
+    }
+    Ok(found)
+}
+
+// gplint names the checked files in its messages too; those read as workspace rels.
+fn gplint(tool_id: &str, out: &Output, batch: &Batch<'_>) -> Result<Vec<FileFinding>, Failure> {
+    if out.stdout.is_empty() {
+        return Err(Failure::Execution {
+            detail: format!(
+                "gplint printed no report (exit {:?}): {}",
+                out.code,
+                String::from_utf8_lossy(&out.stderr).trim()
+            ),
+            tool_id: tool_id.to_owned(),
+        });
+    }
+    let mut found =
+        parse_gplint(&out.stdout, out.code, batch.names).map_err(|err| failure(tool_id, err))?;
+    for each in &mut found {
+        for (name, rel) in batch.names.iter().zip(batch.rels) {
+            each.finding.message = each.finding.message.replace(name, rel);
+        }
+    }
+    Ok(found)
+}
+
+// markdown_check names files by workspace rel.
+fn markdown_check(
+    tool_id: &str,
+    out: &Output,
+    batch: &Batch<'_>,
+) -> Result<Vec<FileFinding>, Failure> {
+    let mut found = parse_markdown_findings(&out.stdout, out.code, batch.rels)
         .map_err(|err| failure(tool_id, err))?;
     for each in &mut found {
         each.file = renamed(tool_id, batch.rels, batch.names, &each.file)?.to_owned();

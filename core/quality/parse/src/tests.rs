@@ -1,4 +1,5 @@
 use crate::{Batch, Failed, Failure, Output, TOMBI_REPORT_REL, diagnose, parse_output, replayed};
+use core::slice;
 use quality_exec_schema::schema::{ParseStage, Run};
 use quality_exec_schema::scratch::Scratch;
 use quality_exec_schema::{Root, tokenized};
@@ -581,4 +582,203 @@ fn fantomas_findings_by_workspace_rel_land_on_the_files_the_run_checked() {
         paths(staged.diagnosed(&["fantomas"], &[run], &files)),
         Ok(vec!["fs/B.fs".to_owned()])
     );
+}
+
+#[test]
+fn dart_reads_its_view_of_the_report_from_stdout_or_the_summary_file() {
+    let staged = staged();
+    let files = texts(&[("dart/a.dart", "import 'b.dart';\n")]);
+    let checked = staged.scratch.resolve(Path::new("dart/a.dart")).unwrap();
+    let scratch_file = |rel: &str| staged.scratch.resolve(Path::new(rel)).unwrap();
+    let diagnostic = |code: &str, severity: &str, kind: &str, message: String| {
+        serde_json::json!({
+            "code": code,
+            "severity": severity,
+            "type": kind,
+            "location": {"file": checked.to_str().unwrap(), "range": {
+                "start": {"offset": 0, "line": 1, "column": 1},
+                "end": {"offset": 1, "line": 1, "column": 2},
+            }},
+            "problemMessage": message,
+        })
+    };
+    let report = staged.recorded(
+        serde_json::json!({"version": 1, "diagnostics": [
+            diagnostic(
+                "unused_import",
+                "WARNING",
+                "HINT",
+                format!("Unused import: '{}'.", scratch_file("dart/b.dart").display()),
+            ),
+            diagnostic(
+                "invalid_assignment",
+                "ERROR",
+                "COMPILE_TIME_ERROR",
+                "A value can't be assigned.".to_owned(),
+            ),
+        ]})
+        .to_string()
+        .as_bytes(),
+    );
+    let printed = Run {
+        batch: batch(&["dart/a.dart"]),
+        code: Some(3),
+        stdout: report.clone(),
+        ..Run::default()
+    };
+    let written = Run {
+        files: BTreeMap::from([(
+            String::from_utf8(
+                staged.recorded(
+                    scratch_file(crate::DART_REPORT_REL)
+                        .to_str()
+                        .unwrap()
+                        .as_bytes(),
+                ),
+            )
+            .unwrap(),
+            report,
+        )]),
+        stdout: Vec::new(),
+        ..printed.clone()
+    };
+    let messages = |parser: &str, run: &Run| {
+        staged
+            .diagnosed(&[parser], slice::from_ref(run), &files)
+            .map(|found| found.into_iter().map(|each| each.2).collect::<Vec<_>>())
+    };
+    for (lint, typecheck, run) in [
+        ("dart_lint", "dart_typecheck", &printed),
+        ("dart_summaries_lint", "dart_summaries_typecheck", &written),
+    ] {
+        let linted = messages(lint, run).unwrap();
+        assert_eq!(linted.len(), 1, "{lint}: {linted:?}");
+        let separator = std::path::MAIN_SEPARATOR;
+        assert!(
+            linted[0].contains(&format!("'dart{separator}b.dart'")),
+            "{lint}: {linted:?}"
+        );
+        let typed = messages(typecheck, run).unwrap();
+        assert_eq!(typed.len(), 1, "{typecheck}: {typed:?}");
+        assert!(
+            typed[0].contains("can't be assigned"),
+            "{typecheck}: {typed:?}"
+        );
+    }
+    fs::remove_file(scratch_file(crate::DART_REPORT_REL)).unwrap();
+    assert!(matches!(
+        messages("dart_summaries_lint", &printed),
+        Err(Failed { failure: Failure::Execution { detail, .. }, .. }) if detail.contains("no diagnostics file")
+    ));
+}
+
+#[test]
+fn gplint_findings_and_messages_name_the_files_the_run_checked() {
+    let staged = staged();
+    let files = texts(&[
+        ("f/a.feature", "Feature:\n"),
+        ("f/b.feature", "Feature: b\n"),
+    ]);
+    let checked = staged.scratch.resolve(Path::new("f/a.feature")).unwrap();
+    let clean = staged.scratch.resolve(Path::new("f/b.feature")).unwrap();
+    let report = serde_json::json!([{
+        "filePath": clean.to_str().unwrap(),
+        "errors": [],
+    }, {
+        "filePath": checked.to_str().unwrap(),
+        "errors": [{
+            "level": 2,
+            "message": format!("Missing Feature name in {}", checked.display()),
+            "rule": "no-unnamed-features",
+            "line": 1,
+            "column": 1,
+        }],
+    }]);
+    let run = Run {
+        batch: batch(&["f/a.feature", "f/b.feature"]),
+        code: Some(1),
+        stdout: staged.recorded(report.to_string().as_bytes()),
+        ..Run::default()
+    };
+    let found = staged
+        .diagnosed(&["gplint"], slice::from_ref(&run), &files)
+        .unwrap();
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].0, "f/a.feature");
+    assert!(found[0].2.contains("in f/a.feature"), "{found:?}");
+    let silent = Run {
+        stdout: Vec::new(),
+        stderr: b"Error running gplint\n".to_vec(),
+        ..run
+    };
+    assert!(matches!(
+        staged.diagnosed(&["gplint"], &[silent], &files),
+        Err(Failed { failure: Failure::Execution { detail, .. }, .. }) if detail.contains("printed no report")
+    ));
+}
+
+#[test]
+fn markdown_check_findings_by_workspace_rel_land_on_the_files_the_run_checked() {
+    let staged = staged();
+    let files = texts(&[
+        ("README.md", "# Readme\n"),
+        ("doc/guide.md", "# Guide\n\n### Deep\n"),
+    ]);
+    let run = Run {
+        batch: batch(&["README.md", "doc/guide.md"]),
+        code: Some(0),
+        stdout: br#"{"path":"doc/guide.md","line":3,"kind":"heading-hierarchy","message":"heading skips a level"}"#
+            .to_vec(),
+        ..Run::default()
+    };
+    assert_eq!(
+        paths(staged.diagnosed(&["markdown_check"], &[run], &files)),
+        Ok(vec!["doc/guide.md".to_owned()])
+    );
+}
+
+#[test]
+fn php_reports_keep_the_findings_on_the_files_the_run_checked() {
+    let staged = staged();
+    let files = texts(&[("p/a.php", "<?php\nf();\n"), ("p/clean.php", "<?php\n")]);
+    let checked = staged.scratch.resolve(Path::new("p/a.php")).unwrap();
+    let name = checked.to_str().unwrap();
+    let phpcs = serde_json::json!({
+        "totals": {"errors": 1, "warnings": 0, "fixable": 1},
+        "files": {name: {"errors": 1, "warnings": 0, "messages": [{
+            "message": "Header blocks must be separated by a single blank line",
+            "source": "PSR12.Files.FileHeader.SpacingAfterTagBlock",
+            "severity": 5,
+            "fixable": true,
+            "type": "ERROR",
+            "line": 2,
+            "column": 1,
+        }]}},
+    });
+    let phpstan = serde_json::json!({
+        "totals": {"errors": 0, "file_errors": 2},
+        "files": {
+            name: {"errors": 1, "messages": [{
+                "message": "Method f() should return int.",
+                "line": 2,
+                "ignorable": true,
+                "identifier": "return.type",
+            }]},
+            "/elsewhere/dep.php": {"errors": 1, "messages": [{"message": "x", "line": 1, "ignorable": true}]},
+        },
+        "errors": [],
+    });
+    for (parser, report) in [("phpcs", phpcs), ("phpstan", phpstan)] {
+        let run = Run {
+            batch: batch(&["p/a.php", "p/clean.php"]),
+            code: Some(1),
+            stdout: staged.recorded(report.to_string().as_bytes()),
+            ..Run::default()
+        };
+        assert_eq!(
+            paths(staged.diagnosed(&[parser], &[run], &files)),
+            Ok(vec!["p/a.php".to_owned()]),
+            "{parser}"
+        );
+    }
 }

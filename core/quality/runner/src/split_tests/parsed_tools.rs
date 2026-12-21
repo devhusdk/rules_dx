@@ -230,7 +230,41 @@ fn the_parse_plan_names_the_parser_each_capability_reads() {
         id: "dart",
     };
     assert_eq!(parsers(&dart, "format"), ["dart_format"]);
-    assert_eq!(parsers(&dart, "lint"), Vec::<String>::new());
+    assert_eq!(parsers(&dart, "lint"), ["dart_lint"]);
+    assert_eq!(parsers(&dart, "typecheck"), ["dart_typecheck"]);
+    for id in ["phpcs", "phpstan"] {
+        let php = Tool {
+            class: "php",
+            file: "a.php",
+            id,
+        };
+        assert_eq!(parsers(&php, "lint"), [id]);
+    }
+}
+
+#[test]
+fn dart_with_a_summary_analyzer_reads_the_report_file_it_writes() {
+    let dart = Tool {
+        class: "dart",
+        file: "a.dart",
+        id: "dart",
+    };
+    for (capability, parser) in [
+        ("lint", "dart_summaries_lint"),
+        ("typecheck", "dart_summaries_typecheck"),
+    ] {
+        let (_dir, root, request) = tool_request(&dart, capability, "void main() {}\n");
+        edited(&request, |doc| {
+            let entry = &mut doc["tools"]["dart"];
+            entry["args"] = json!(["bin/analyzer"]);
+            entry["search_paths"] = json!(["sums/sdk.sum"]);
+        });
+        let (plan_path, _) = planned_from(&root, &request);
+        let parse_plan =
+            ParsePlan::from_json(&fs::read(parse_plan_of(plan_path.to_str().unwrap())).unwrap())
+                .unwrap();
+        assert_eq!(parse_plan.stages[0].parsers, [parser], "{capability}");
+    }
 }
 
 #[test]

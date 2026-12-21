@@ -273,6 +273,22 @@ pub fn plan_request(
         );
     }
     let source_map = unique(request.sources.clone())?;
+    let parsers = request
+        .stages
+        .iter()
+        .zip(&stages)
+        .map(|(stage, planned)| {
+            real::step_parsers(
+                &backend,
+                &stage.tool_id,
+                &request.capability,
+                &planned.checks,
+            )
+            .map_err(|error| RunnerError::PipelineFailed {
+                detail: error.to_string(),
+            })
+        })
+        .collect::<Result<Vec<_>, _>>()?;
     let parse_plan = ParsePlan {
         capability: request.capability.clone(),
         producer: request.producer.clone(),
@@ -283,14 +299,15 @@ pub fn plan_request(
             .stages
             .iter()
             .zip(&stages)
-            .map(|(stage, planned)| ParseStage {
+            .zip(parsers)
+            .map(|((stage, planned), parsers)| ParseStage {
                 classes: stage.class_ids.clone(),
                 config: request
                     .tools
                     .get(&stage.tool_id)
                     .and_then(|tool| tool.config_rel.clone()),
                 files: stage.source_paths.clone(),
-                parsers: real::step_parsers(&stage.tool_id, &request.capability, &planned.checks),
+                parsers,
                 per_file_on_failure: planned.per_file_on_failure,
                 tool: stage.tool_id.clone(),
             })

@@ -53,7 +53,7 @@ Each tool and host takes the first rule that applies.
 - Package metadata gives the other repos their texts:
   - A `dx_pins` archive or `php_archive` with `license` set writes a `package_metadata` and a `license` per text into the fetched repo, and makes it the repo's default. `license_texts` names the texts when they are not the licence-named files at the root.
   - A Bazel module whose targets carry no metadata, such as `rules_go`, `rules_rust`, `gazelle` and `elfutils`, gets it from a patch in `patches/`, and a `build_file` overlay such as tree-sitter's declares its own.
-- `//tools/prebuilt:recipes_rebuilt_identical` holds a manual `rebuilt_identical_test` per recipe. It builds the recipe in two output trees, varying the exec configuration too, and fails when the bytes differ, keeping both builds of each differing file in the test's undeclared outputs, so a tool ships prebuilt only while it rebuilds to the same bytes on each of its platforms.
+- Each recipe has a `prebuilt_reproducible_test`, `<recipe>_reproducible_test`, from `//tools/prebuilt:reproducible.bzl`; `//tools/prebuilt:recipes_reproducible` holds them all. It builds the recipe a second time in another output tree and exec configuration, so every action has its own key and runs again, and fails when the bytes differ. The failure names each differing file and the offset of its first differing byte, and keeps both builds of the file in the test's undeclared outputs. The tests are not manual, so the check job runs them on each host with the rest of `//tools/prebuilt`. Bazel caches them like any test, so one reruns only when its recipe's inputs change, and a tool ships prebuilt only while it rebuilds to the same bytes on each of its platforms. `//tools/prebuilt:reproducible_test` shows the test failing on a toy recipe that writes its output path and passing on one that writes fixed bytes.
 - The tools `rules_dx` writes ship with each version release and are pinned in `pins.bzl`. When `rules_dx` is the root module, they build from source.
 - `--@rules_dx//config:prebuilt=false` builds every tool from source. The flag reaches the exec configuration, and every platform branch of a hub select matches only while it is `true`.
 - Only the hub chooses between an upstream artifact and a release-built one; tool packages hold no `select()` over hosts.
@@ -63,7 +63,7 @@ Each tool and host takes the first rule that applies.
 
 `.github/workflows/prebuilt.yml` builds the recipes, uploads their assets and pins them. `//tools/prebuilt:release` does each step.
 
-- The `build` job runs on every CI host. It tests `//tools/prebuilt:recipes_rebuilt_identical` and `recipe_tests`, then stages the host's assets with `//tools/prebuilt:stage`.
+- The `build` job runs on every CI host. It tests `//tools/prebuilt:recipes_reproducible` and `recipe_tests`, then stages the host's assets with `//tools/prebuilt:stage`.
 - The `upload` job gathers every host's assets and refuses them when a tool lacks an asset or its `.SOURCE` has an `unlicensed` line. If a tool's sha256s match its pins, it makes no GitHub call. Otherwise it uploads the tool's assets to a draft release named `prebuilt-<tool>-<digest>`, from the sha256 of each asset. The draft is reused if it already exists. The job then pushes the new pins to the branch it built, with the update App token, so the push starts CI.
 - A pull request from a fork cannot upload, and the job fails. The job also fails when the update App is not configured.
 - A draft is not served at its download URL. So `setup-check` downloads each pinned draft into a directory, with a token that has `contents: write`, and every later Bazel command reads it as `--distdir`. That way a pull request tests the bytes it uploaded.
@@ -76,7 +76,7 @@ Each tool and host takes the first rule that applies.
 ## Prebuilt archives
 
 - `ARCHIVES` in `cli/prebuilt/tools.bzl` names each archive built from the patched tree, such as `dx-llvm-runtimes-<platform>.tar.zst`, and its platforms.
-- `//tools/prebuilt:recipes` holds a recipe per archive platform, `llvm_runtimes_<platform>`, which builds `@llvm//prebuilt/runtimes:<platform>`. The Linux and Windows archives build on `linux_x86_64` and the macOS ones on `macos_arm64`. Each ships with its source bundle and licence texts and passes its `rebuilt_identical_test` like a tool.
+- `//tools/prebuilt:recipes` holds a recipe per archive platform, `llvm_runtimes_<platform>`, which builds `@llvm//prebuilt/runtimes:<platform>`. The Linux and Windows archives build on `linux_x86_64` and the macOS ones on `macos_arm64`. Each ships with its source bundle and licence texts and passes its `prebuilt_reproducible_test` like a tool.
 - `prebuilt.yml` uploads and pins an archive like a tool. Its entry in `cli/prebuilt/prebuilt.json` also names the key that the recipe's `.SOURCE` records.
 - The key is the SHA-256 of the llvm module version, the LLVM version and the applied llvm patches, which the llvm extension computes from the root module's `llvm.prebuilt_runtimes` tag. The extension takes the archives only when the pinned key is its own, so a commit that changes an llvm patch builds the runtimes from source, and its `prebuilt.yml` run pins archives of the new key.
 

@@ -8,7 +8,7 @@ load("//core:package_metadata.bzl", "license_text_name")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//core/modules:platforms.bzl", "PLATFORMS")
 load("//deploy/private/release:inventory.bzl", "crate_name_tag")
-load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
+load(":reproducible.bzl", "prebuilt_reproducible_test")
 
 visibility("private")
 
@@ -258,8 +258,7 @@ def archive_host(platform):
 def prebuilt_recipes(name):
     """Declares one manual recipe per prebuilt tool or archive and platform it ships for, named <tool>_<key>, and name, the recipes of the host.
 
-    Each recipe also gets <recipe>_rebuilt_identical_test, which builds it in two output trees and fails when its bytes
-    differ, and name_rebuilt_identical holds them all.
+    Each recipe also gets <recipe>_reproducible_test, a prebuilt_reproducible_test, and name_reproducible holds them all.
 
     Args:
         name: Name of the filegroup of the host's recipes.
@@ -300,15 +299,12 @@ def prebuilt_recipes(name):
                 tags = ["manual"],
                 target_compatible_with = platform_constraints(key),
             )
-            rebuilt_identical_test(
-                name = recipe + "_rebuilt_identical_test",
-                size = "small",
-                in_exec = True,
-                tags = ["manual"],
-                target = ":" + recipe,
+            prebuilt_reproducible_test(
+                name = recipe + "_reproducible_test",
+                recipe = ":" + recipe,
                 target_compatible_with = platform_constraints(key),
             )
-            tests.append(":" + recipe + "_rebuilt_identical_test")
+            tests.append(":" + recipe + "_reproducible_test")
             by_key.setdefault(key, []).append(":" + recipe)
     for archive, entry in ARCHIVES.items():
         for platform in entry.platforms:
@@ -331,15 +327,12 @@ def prebuilt_recipes(name):
                 tags = ["manual"],
                 target_compatible_with = platform_constraints(host),
             )
-            rebuilt_identical_test(
-                name = recipe + "_rebuilt_identical_test",
-                size = "small",
-                in_exec = True,
-                tags = ["manual"],
-                target = ":" + recipe,
+            prebuilt_reproducible_test(
+                name = recipe + "_reproducible_test",
+                recipe = ":" + recipe,
                 target_compatible_with = platform_constraints(host),
             )
-            tests.append(":" + recipe + "_rebuilt_identical_test")
+            tests.append(":" + recipe + "_reproducible_test")
             by_key.setdefault(host, []).append(":" + recipe)
     for key in by_key:
         native.config_setting(name = key, constraint_values = platform_constraints(key))
@@ -349,7 +342,7 @@ def prebuilt_recipes(name):
         tags = ["manual"],
     )
     native.test_suite(
-        name = name + "_rebuilt_identical",
+        name = name + "_reproducible",
         tags = ["manual"],
         tests = tests,
     )

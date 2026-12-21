@@ -3,6 +3,7 @@ load("//rust:defs.bzl", "rust_binary", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":recipe.bzl", "prebuilt_recipes")
 load(":recipe_tests.bzl", "recipe_config_tests")
+load(":reproducible_tests.bzl", "prebuilt_reproducible_behaviour_test")
 
 exports_files(
     [
@@ -77,6 +78,8 @@ rust_test(
 
 prebuilt_recipes(name = "recipes")
 
+prebuilt_reproducible_behaviour_test(name = "reproducible_test")
+
 recipe_config_tests(
     name = "recipe_tests",
     tools = [
@@ -91,6 +94,8 @@ real_source_target(
         "BUILD.bazel",
         "recipe.bzl",
         "recipe_tests.bzl",
+        "reproducible.bzl",
+        "reproducible_tests.bzl",
     ],
     tags = ["corpus"],
 )

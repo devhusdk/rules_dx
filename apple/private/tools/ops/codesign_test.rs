@@ -2,13 +2,15 @@ use std::path::{Path, PathBuf};
 
 use dx_apple_ops::codesign::run;
 use dx_apple_ops::signing::Identity;
-use dx_apple_ops::util::{Cmd, Output};
+use dx_apple_ops::util::{Cmd, Output, usage};
 use dx_apple_ops::xcode::{CODESIGN, DITTO, OPENSSL, PLUTIL, SECURITY, Tools};
 use dx_apple_ops_fake::{Fake, args, env, fail, ok};
 use dx_test_scratch::{tempdir, write};
 
 const MACHO: &[u8] = &[0xcf, 0xfa, 0xed, 0xfe, 0, 0, 0, 0];
 const DETAILS: &str = "CodeDirectory v=20500 size=1 flags=0x10000(runtime) hashes=1\nAuthority=Developer ID Application: Ledger (TEAM123456)\nTeamIdentifier=TEAM123456\nTimestamp=Jan 1, 2027 at 10:00:00\n";
+const SHA1: &str = "0A1B2C3D4E5F60718293A4B5C6D7E8F901234567";
+const HELP: &str = "usage: bazel run <sign> -- (--certificate <identity.p12> --password-file <file> | --identity <SHA-1 or name> [--keychain <keychain>]) --out <App.app>";
 const IDENTITIES: &str = "  1) 0A1B2C3D4E5F60718293A4B5C6D7E8F901234567 \"Developer ID Application: Ledger (TEAM123456)\"\n     1 valid identities found\n";
 
 struct Setup {
@@ -113,6 +115,36 @@ fn call(set: &Setup, fake: &Fake, flags: &[&str]) -> dx_apple_ops::util::Outcome
     )
 }
 
+fn program_calls(fake: &Fake, program: &str) -> Vec<Vec<String>> {
+    fake.calls
+        .borrow()
+        .iter()
+        .filter(|item| item.program == program)
+        .map(|item| item.args.clone())
+        .collect()
+}
+
+fn work(fake: &Fake) -> PathBuf {
+    let unpack = program_calls(fake, DITTO)
+        .into_iter()
+        .find(|args| args[0] == "-x")
+        .expect("the archive is unpacked");
+    Path::new(&unpack[3])
+        .parent()
+        .expect("work dir")
+        .to_path_buf()
+}
+
+fn sign(keychain: &[&str], tail: &[&str], target: &Path) -> Vec<String> {
+    let mut args = vec!["--force", "--options", "runtime", "--timestamp"];
+    args.extend(keychain);
+    args.extend(["--sign", SHA1]);
+    args.extend(tail);
+    let mut owned: Vec<String> = args.into_iter().map(str::to_owned).collect();
+    owned.push(target.to_string_lossy().into_owned());
+    owned
+}
+
 fn signs(fake: &Fake) -> Vec<Vec<String>> {
     fake.calls
         .borrow()
@@ -128,30 +160,17 @@ fn an_identity_signs_the_app_with_the_hardened_runtime_and_writes_the_report() {
     let fake = tools_fake(|_| {}, "");
     let outcome = call(&set, &fake, &["--identity", "Ledger", "--out", &set.out]);
     assert_eq!(outcome, Ok(0));
-    let steps = signs(&fake);
-    assert_eq!(steps.len(), 1);
-    for flag in [
-        "--force",
-        "--timestamp",
-        "0A1B2C3D4E5F60718293A4B5C6D7E8F901234567",
-    ] {
-        assert!(
-            steps[0].contains(&flag.to_owned()),
-            "{flag} in {:?}",
-            steps[0]
-        );
-    }
-    let runtime = steps[0].iter().position(|arg| arg == "--options").unwrap();
-    assert_eq!(steps[0][runtime + 1], "runtime");
-    let report = std::fs::read_to_string(format!("{}.txt", set.out)).unwrap();
-    assert!(report.contains("bundle_id=com.example.ledger\nteam=TEAM123456\n"));
-    assert!(report.contains("certificate_sha1=0A1B2C3D4E5F60718293A4B5C6D7E8F901234567\n"));
-    assert!(report.ends_with("archs=arm64\nruntime=yes\n"));
-    assert!(
-        !fake
-            .log()
-            .iter()
-            .any(|line| line.starts_with("create-keychain"))
+    let app = work(&fake).join("unpacked/Ledger.app");
+    assert_eq!(signs(&fake), [sign(&[], &[], &app)]);
+    assert_eq!(
+        std::fs::read_to_string(format!("{}.txt", set.out)).unwrap(),
+        format!(
+            "bundle_id=com.example.ledger\nteam=TEAM123456\nauthority=Developer ID Application: Ledger (TEAM123456)\ncertificate_sha1={SHA1}\ntimestamp=Jan 1, 2027 at 10:00:00\nentitlements=\narchs=arm64\nruntime=yes\n"
+        )
+    );
+    assert_eq!(
+        program_calls(&fake, SECURITY),
+        [["find-identity", "-v", "-p", "codesigning"]]
     );
 }
 
@@ -174,14 +193,45 @@ fn a_certificate_signs_from_a_throwaway_keychain_that_is_removed() {
         ],
     );
     assert_eq!(outcome, Ok(0));
-    let log = fake.log();
-    assert!(
-        log.iter()
-            .any(|line| line.starts_with("create-keychain -p"))
+    let work = work(&fake);
+    let keychain = work
+        .join("signing.keychain-db")
+        .to_string_lossy()
+        .into_owned();
+    let p12 = work.join("identity.p12").to_string_lossy().into_owned();
+    let k = keychain.as_str();
+    let secret = "aabbcc";
+    let expected: [&[&str]; 10] = [
+        &["list-keychains", "-d", "user"],
+        &["create-keychain", "-p", secret, k],
+        &["set-keychain-settings", k],
+        &["unlock-keychain", "-p", secret, k],
+        &[
+            "import", &p12, "-k", k, "-f", "pkcs12", "-P", secret, "-T", CODESIGN,
+        ],
+        &[
+            "set-key-partition-list",
+            "-S",
+            "apple-tool:,apple:",
+            "-s",
+            "-k",
+            secret,
+            k,
+        ],
+        &["list-keychains", "-d", "user", "-s", k],
+        &["find-identity", "-v", "-p", "codesigning", k],
+        &["list-keychains", "-d", "user", "-s"],
+        &["delete-keychain", k],
+    ];
+    assert_eq!(program_calls(&fake, SECURITY), expected);
+    assert_eq!(
+        signs(&fake),
+        [sign(
+            &["--keychain", k],
+            &[],
+            &work.join("unpacked/Ledger.app")
+        )]
     );
-    let steps = signs(&fake);
-    assert!(steps[0].contains(&"--keychain".to_owned()));
-    assert!(log.iter().any(|line| line.starts_with("delete-keychain")));
     assert!(
         !PathBuf::from(&set.tmp)
             .read_dir()
@@ -204,16 +254,19 @@ fn nested_code_is_signed_before_the_app_and_keeps_its_entitlements() {
     );
     let outcome = call(&set, &fake, &["--identity", "Ledger", "--out", &set.out]);
     assert_eq!(outcome, Ok(0));
-    let steps = signs(&fake);
-    assert_eq!(steps.len(), 3);
-    assert!(
-        steps[0]
-            .last()
-            .unwrap()
-            .ends_with("Frameworks/Kit.framework")
+    let app = work(&fake).join("unpacked/Ledger.app");
+    assert_eq!(
+        signs(&fake),
+        [
+            sign(&[], &[], &app.join("Contents/Frameworks/Kit.framework")),
+            sign(
+                &[],
+                &["--preserve-metadata=entitlements"],
+                &app.join("Contents/Helpers/tool")
+            ),
+            sign(&[], &[], &app),
+        ]
     );
-    assert!(steps[1].contains(&"--preserve-metadata=entitlements".to_owned()));
-    assert!(steps[2].last().unwrap().ends_with("Ledger.app"));
 }
 
 #[test]
@@ -227,12 +280,11 @@ fn code_outside_the_signed_places_is_refused() {
         "",
     );
     let outcome = call(&set, &fake, &["--identity", "Ledger", "--out", &set.out]);
-    let failure = outcome.unwrap_err();
-    assert_eq!(failure.code, 2);
-    assert!(
-        failure
-            .message
-            .contains("Contents/Resources/stray outside the places this launcher signs")
+    assert_eq!(
+        outcome,
+        Err(usage(
+            "Ledger.app carries code at Contents/Resources/stray outside the places this launcher signs; move it into Contents/Frameworks, PlugIns, XPCServices, Helpers, MacOS, or Library/LoginItems, SystemExtensions, QuickLook or Spotlight"
+        ))
     );
     assert_eq!(signs(&fake), Vec::<Vec<String>>::new());
 }
@@ -241,7 +293,10 @@ fn code_outside_the_signed_places_is_refused() {
 fn a_debuggable_helper_is_refused() {
     let set = setup("sign-debuggable");
     let fake = Fake::new(|cmd: &Cmd| match cmd.program.as_str() {
-        CODESIGN if cmd.args[0] == "-d" && cmd.args.last().unwrap().ends_with("tool") => {
+        CODESIGN
+            if cmd.args[0] == "-d"
+                && Path::new(cmd.args.last().unwrap()).file_name() == Some("tool".as_ref()) =>
+        {
             ok("<key>com.apple.security.get-task-allow</key>\n<true/>")
         }
         DITTO => {
@@ -254,11 +309,11 @@ fn a_debuggable_helper_is_refused() {
         PLUTIL => ok("Ledger\n"),
         _ => ok(""),
     });
-    let failure = call(&set, &fake, &["--identity", "Ledger", "--out", &set.out]).unwrap_err();
-    assert!(
-        failure
-            .message
-            .contains("Contents/Helpers/tool sets entitlement 'com.apple.security.get-task-allow'")
+    assert_eq!(
+        call(&set, &fake, &["--identity", "Ledger", "--out", &set.out]),
+        Err(usage(
+            "Contents/Helpers/tool sets entitlement 'com.apple.security.get-task-allow'; notarization rejects debuggable code"
+        ))
     );
 }
 
@@ -277,10 +332,11 @@ fn an_ambiguous_identity_asks_for_the_sha1() {
         PLUTIL => ok("Ledger\n"),
         _ => ok(""),
     });
-    let failure = call(&set, &fake, &["--identity", "Ledger", "--out", &set.out]).unwrap_err();
     assert_eq!(
-        failure.message,
-        "--identity Ledger matches more than one code signing identity; pass its SHA-1"
+        call(&set, &fake, &["--identity", "Ledger", "--out", &set.out]),
+        Err(usage(
+            "--identity Ledger matches more than one code signing identity; pass its SHA-1"
+        ))
     );
 }
 
@@ -296,31 +352,24 @@ fn a_missing_timestamp_service_exits_with_code_three() {
 fn bad_flags_are_refused_before_any_tool_runs() {
     let set = setup("sign-flags");
     let fake = tools_fake(|_| {}, "");
-    let both = call(
-        &set,
-        &fake,
-        &["--identity", "x", "--certificate", "c", "--out", &set.out],
-    )
-    .unwrap_err();
-    assert!(
-        both.message
-            .starts_with("pass --identity or --certificate with --password-file, not both")
-    );
-    let suffix = call(&set, &fake, &["--identity", "x", "--out", "out/Ledger"]).unwrap_err();
-    assert!(suffix.message.contains("must name an .app bundle"));
-    let keychain = call(
-        &set,
-        &fake,
-        &["--keychain", "k.keychain", "--out", &set.out],
-    )
-    .unwrap_err();
-    assert!(
-        keychain
-            .message
-            .starts_with("--keychain only goes with --identity")
-    );
-    let unknown = call(&set, &fake, &["--nope"]).unwrap_err();
-    assert!(unknown.message.starts_with("unexpected argument"));
+    let unsuffixed = set.root.path().join("out/Ledger");
+    for (flags, message) in [
+        (
+            vec!["--identity", "x", "--certificate", "c", "--out", &set.out],
+            format!("pass --identity or --certificate with --password-file, not both; {HELP}"),
+        ),
+        (
+            vec!["--identity", "x", "--out", "out/Ledger"],
+            format!("--out {} must name an .app bundle", unsuffixed.display()),
+        ),
+        (
+            vec!["--keychain", "k.keychain", "--out", &set.out],
+            format!("--keychain only goes with --identity; {HELP}"),
+        ),
+        (vec!["--nope"], format!("unexpected argument; {HELP}")),
+    ] {
+        assert_eq!(call(&set, &fake, &flags), Err(usage(message)), "{flags:?}");
+    }
     assert!(fake.calls.borrow().is_empty());
 }
 

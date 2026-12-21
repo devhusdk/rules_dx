@@ -55,7 +55,6 @@ pub(crate) use split::split_stage;
 const BICEP_CONFIG_REL: &str = "bicepconfig.json";
 const BICEP_HOME_REL: &str = "dx-bicep/home";
 const PKL_LSP_HOME_REL: &str = ".dx-pkl-lsp/home";
-const TOMBI_REPORT_REL: &str = "dx-tombi/report.json";
 const TERRAFORM_PLUGIN_DIRS_ENV: &str = "DX_TERRAFORM_PLUGIN_DIRS";
 const TERRAFORM_EMPTY_MIRROR_REL: &str = "dx-terraform/empty-mirror";
 const DEADNIX_SHIPPED: &str = include_str!("../../configs/deadnix/config.txt");
@@ -476,6 +475,7 @@ fn parse_child(
             config: None,
             cwd,
             names,
+            rels: &[],
             texts: &[],
         },
     )
@@ -495,10 +495,59 @@ fn parse_child_in(
     quality_parse::parse_output(tool_id, parser, &output, batch).map_err(failed)
 }
 
+/// Parses one run over every staged file of the call, with the context the parse action has.
+fn parse_staged(
+    call: &check::CheckCall<'_>,
+    parser: &str,
+    out: ChildOutput,
+    with_texts: bool,
+) -> Result<Vec<FileFinding>, RunnerError> {
+    let pairs = &call.staged.pairs;
+    let owned: Vec<String> = pairs
+        .iter()
+        .map(|pair| pair.1.to_string_lossy().into_owned())
+        .collect();
+    let names: Vec<&str> = owned.iter().map(String::as_str).collect();
+    let rels: Vec<&str> = pairs.iter().map(|pair| pair.0.as_str()).collect();
+    let inputs = if with_texts {
+        pairs
+            .iter()
+            .map(|pair| {
+                std::fs::read(&pair.1)
+                    .map_err(|err| execution(call.tool_id, format!("read {}: {err}", pair.0)))
+            })
+            .collect::<Result<Vec<_>, _>>()?
+    } else {
+        Vec::new()
+    };
+    let texts: Vec<&[u8]> = inputs.iter().map(Vec::as_slice).collect();
+    parse_child_in(
+        call.tool_id,
+        parser,
+        out,
+        &quality_parse::Batch {
+            config: call.config.and_then(Path::to_str),
+            cwd: call.staged.scratch.root(),
+            names: &names,
+            rels: &rels,
+            texts: &texts,
+        },
+    )
+}
+
 /// Runs a tool that checks one file per spawn and parses each run with that file's input text.
 fn each_file(
     backend: &RealBackend,
     call: &check::CheckCall<'_>,
+    build: impl Fn(&Path) -> Invocation,
+) -> Result<Vec<FileFinding>, RunnerError> {
+    each_file_as(backend, call, call.tool_id, build)
+}
+
+fn each_file_as(
+    backend: &RealBackend,
+    call: &check::CheckCall<'_>,
+    parser: &str,
     build: impl Fn(&Path) -> Invocation,
 ) -> Result<Vec<FileFinding>, RunnerError> {
     let scratch = &call.staged.scratch;
@@ -512,12 +561,13 @@ fn each_file(
         let name = absolute.to_string_lossy();
         found.extend(parse_child_in(
             call.tool_id,
-            call.tool_id,
+            parser,
             out,
             &quality_parse::Batch {
                 config: call.config.and_then(Path::to_str),
                 cwd: scratch.root(),
                 names: &[name.as_ref()],
+                rels: &[workspace.as_str()],
                 texts: &[&input],
             },
         )?);
@@ -535,7 +585,7 @@ pub(crate) fn step_parsers(tool_id: &str, capability: &str, steps: &[Step]) -> V
             .or_else(|| native::parser(tool_id))
             .or_else(|| python::parser(tool_id))
             .or_else(|| scripting::parser(tool_id))
-            .or_else(|| web::parser(tool_id))
+            .or_else(|| web::parser(tool_id, capability))
     };
     parser.map_or_else(Vec::new, |parser| {
         steps.iter().map(|_| parser.to_owned()).collect()

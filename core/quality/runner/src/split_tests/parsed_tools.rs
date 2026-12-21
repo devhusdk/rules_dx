@@ -206,6 +206,38 @@ fn the_parse_plan_names_the_parser_each_capability_reads() {
         id: "zig_ast_check",
     };
     assert_eq!(parsers(&zig_ast_check, "lint"), ["zig_ast_check"]);
+    let djlint = Tool {
+        class: "html",
+        file: "a.html",
+        id: "djlint",
+    };
+    assert_eq!(parsers(&djlint, "format"), ["djlint_format"]);
+    assert_eq!(parsers(&djlint, "lint"), ["djlint"]);
+}
+
+#[test]
+fn prettier_findings_by_workspace_rel_land_on_the_checked_files() {
+    let tool = Tool {
+        class: "typescript",
+        file: "web/a.ts",
+        id: "prettier",
+    };
+    let fixture = tool_fixture(&tool, "format", "let a\n");
+    let dirty = Run {
+        batch: vec![tool.file.to_owned()],
+        stderr: b"[warn] web/a.ts\n[warn] Code style issues found in the above file. Run Prettier with --write to fix.\n".to_vec(),
+        ..run(tool_staged_args(&fixture, &tool), 1i32, Vec::new())
+    };
+    let mut checked = capture(vec![dirty]);
+    checked.convergence = Convergence::Stable;
+    checked.rounds = 1;
+    let result = parsed(&fixture, &checked).unwrap();
+    let found: Vec<(&str, &str)> = result
+        .initial_diagnostics
+        .iter()
+        .map(|diagnostic| (diagnostic.path.as_str(), diagnostic.tool_id.as_str()))
+        .collect();
+    assert_eq!(found, [("web/a.ts", "prettier")]);
 }
 
 #[test]

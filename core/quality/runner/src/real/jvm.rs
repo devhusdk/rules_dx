@@ -1,4 +1,3 @@
-use quality_adapter::parsers::detekt::parse_detekt;
 use quality_adapter::parsers::fantomas::parse_fantomas;
 use quality_adapter::parsers::fsharplint::parse_fsharplint;
 use quality_adapter::parsers::pmd::parse_pmd;
@@ -10,12 +9,18 @@ use super::check::ToolDef;
 use super::split::{SplitCheck, required_config};
 use super::{
     Invocation, Path, PathBuf, RealBackend, RealTool, RunnerError, execution, missing_base,
-    parse_child, parsed, reanchor,
+    parse_child, parse_staged, parsed, reanchor,
 };
 use quality_exec_schema::schema::FILES_COMMA_JOINED;
 use std::fs;
 
-const PARSED: &[&str] = &["csharpier", "google_java_format", "ktfmt", "scalafmt"];
+const PARSED: &[&str] = &[
+    "csharpier",
+    "detekt",
+    "google_java_format",
+    "ktfmt",
+    "scalafmt",
+];
 
 pub(super) fn parser(tool_id: &str) -> Option<&'static str> {
     PARSED.iter().copied().find(|id| *id == tool_id)
@@ -271,50 +276,29 @@ pub(super) const TOOLS: &[ToolDef] = &[
     ToolDef {
         id: "detekt",
         run: |backend, call| {
-            let names: Vec<String> = call
-                .staged
-                .pairs
-                .iter()
-                .map(|pair| pair.1.to_string_lossy().into_owned())
-                .collect();
-            let strs: Vec<&str> = names.iter().map(String::as_str).collect();
             let tool_id = call.tool_id;
             let tool = call.tool;
             let scratch = &call.staged.scratch;
-            let pairs = &call.staged.pairs;
-            let refs: Vec<&Path> = pairs.iter().map(|pair| pair.1.as_path()).collect();
-            {
-                let Some(cfg) = call.config else {
-                    return Err(execution(tool_id, "detekt needs a config path".to_owned()));
-                };
-                let report = detekt_report(scratch.root());
-                if let Some(work) = report.parent() {
-                    fs::create_dir_all(work).map_err(|err| {
-                        execution(tool_id, format!("stage detekt work dir: {err}"))
-                    })?;
-                }
-                let invocation = commands::detekt_check(&tool.binary, &refs, cfg, &report);
-                let out = backend.run(tool_id, tool, &invocation, scratch)?;
-                let body = fs::read(report).map_err(|err| {
-                    execution(
-                        tool_id,
-                        format!(
-                            "no report (exit {:?}): {err}: {}",
-                            out.code,
-                            String::from_utf8_lossy(&out.stderr)
-                                .lines()
-                                .next()
-                                .unwrap_or("")
-                        ),
-                    )
-                })?;
-                parsed(tool_id, parse_detekt(&body, out.code, &strs))
+            let refs: Vec<&Path> = call
+                .staged
+                .pairs
+                .iter()
+                .map(|pair| pair.1.as_path())
+                .collect();
+            let Some(cfg) = call.config else {
+                return Err(execution(tool_id, "detekt needs a config path".to_owned()));
+            };
+            let report = detekt_report(scratch.root());
+            if let Some(work) = report.parent() {
+                fs::create_dir_all(work)
+                    .map_err(|err| execution(tool_id, format!("stage detekt work dir: {err}")))?;
             }
+            let invocation = commands::detekt_check(&tool.binary, &refs, cfg, &report);
+            let out = backend.run(tool_id, tool, &invocation, scratch)?;
+            parse_staged(call, tool_id, out, false)
         },
     },
 ];
-
-const DETEKT_REPORT_REL: &str = ".dx-detekt/report.xml";
 
 pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
     SplitCheck {
@@ -408,5 +392,5 @@ pub(super) fn spotbugs_invocation(
 }
 
 pub(super) fn detekt_report(scratch_root: &Path) -> PathBuf {
-    scratch_root.join(DETEKT_REPORT_REL)
+    scratch_root.join(quality_parse::DETEKT_REPORT_REL)
 }

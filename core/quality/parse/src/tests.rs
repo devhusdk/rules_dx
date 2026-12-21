@@ -1,4 +1,4 @@
-use crate::{Batch, Failed, Failure, Output, diagnose, parse_output, replayed};
+use crate::{Batch, Failed, Failure, Output, TOMBI_REPORT_REL, diagnose, parse_output, replayed};
 use quality_exec_schema::schema::{ParseStage, Run};
 use quality_exec_schema::scratch::Scratch;
 use quality_exec_schema::{Root, tokenized};
@@ -74,6 +74,10 @@ impl Staged {
     }
 }
 
+fn paths(found: Result<Vec<(String, Option<u64>, String)>, Failed>) -> Result<Vec<String>, Failed> {
+    found.map(|found| found.into_iter().map(|each| each.0).collect())
+}
+
 fn texts(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
     pairs
         .iter()
@@ -86,6 +90,7 @@ fn unchecked() -> Batch<'static> {
         config: None,
         cwd: Path::new(""),
         names: &[],
+        rels: &[],
         texts: &[],
     }
 }
@@ -351,5 +356,96 @@ fn a_per_file_tool_names_the_file_its_failed_run_checked() {
             },
             stderr: Vec::new(),
         })
+    );
+}
+
+#[test]
+fn tombi_reads_the_report_its_run_wrote_under_the_scratch() {
+    let staged = staged();
+    let files = texts(&[("a.toml", "a=1\n")]);
+    let checked = staged.scratch.resolve(Path::new("a.toml")).unwrap();
+    let report = staged.scratch.resolve(Path::new(TOMBI_REPORT_REL)).unwrap();
+    let entries = serde_json::json!([{
+        "code": "not-formatted",
+        "message": "not formatted",
+        "path": checked.to_str().unwrap(),
+        "range": null,
+    }]);
+    let wrote = Run {
+        batch: batch(&["a.toml"]),
+        code: Some(1),
+        files: BTreeMap::from([(
+            String::from_utf8(staged.recorded(report.to_str().unwrap().as_bytes())).unwrap(),
+            staged.recorded(entries.to_string().as_bytes()),
+        )]),
+        ..Run::default()
+    };
+    assert_eq!(
+        paths(staged.diagnosed(&["tombi"], &[wrote], &files)),
+        Ok(vec!["a.toml".to_owned()])
+    );
+    let fresh = self::staged();
+    let silent = Run {
+        batch: batch(&["a.toml"]),
+        code: Some(2),
+        stderr: b"panicked\n".to_vec(),
+        ..Run::default()
+    };
+    assert!(matches!(
+        fresh.diagnosed(&["tombi"], &[silent], &files),
+        Err(Failed { failure: Failure::Execution { detail, .. }, .. })
+            if detail.starts_with("no diagnostics file (exit Some(2)): ")
+                && detail.ends_with(": panicked")
+    ));
+}
+
+#[test]
+fn prettier_findings_by_workspace_rel_land_on_the_files_the_run_checked() {
+    let staged = staged();
+    let files = texts(&[("a.js", "a;\n"), ("d/b.js", "b ;\n")]);
+    let run = Run {
+        batch: batch(&["a.js", "d/b.js"]),
+        code: Some(1),
+        stderr: b"[warn] d/b.js\n[warn] Code style issues found in the above file. Run Prettier with --write to fix.\n".to_vec(),
+        ..Run::default()
+    };
+    assert_eq!(
+        paths(staged.diagnosed(&["prettier"], &[run], &files)),
+        Ok(vec!["d/b.js".to_owned()])
+    );
+}
+
+#[test]
+fn biome_findings_named_from_its_config_directory_land_on_the_files_the_run_checked() {
+    let staged = staged();
+    let files = texts(&[("web/a.js", "debugger;\n")]);
+    let stage = ParseStage {
+        config: Some("web/biome.json".to_owned()),
+        parsers: vec!["biome".to_owned()],
+        tool: "biome".to_owned(),
+        ..ParseStage::default()
+    };
+    let report = serde_json::json!({
+        "command": "lint",
+        "diagnostics": [{
+            "category": "lint/suspicious/noDebugger",
+            "location": {
+                "end": {"column": 10, "line": 1},
+                "path": Path::new("a.js").to_str().unwrap(),
+                "start": {"column": 1, "line": 1},
+            },
+            "message": "This is an unexpected use of the debugger statement.",
+            "severity": "error",
+        }],
+    });
+    let run = Run {
+        batch: batch(&["web/a.js"]),
+        code: Some(1),
+        stdout: report.to_string().into_bytes(),
+        ..Run::default()
+    };
+    assert_eq!(
+        paths(staged.diagnosed_in(&stage, &[run], &files)),
+        Ok(vec!["web/a.js".to_owned()])
     );
 }

@@ -15,6 +15,7 @@ use quality_adapter::parsers::clang_format::parse_clang_format;
 use quality_adapter::parsers::csharpier::parse_csharpier;
 use quality_adapter::parsers::cue::parse_cue;
 use quality_adapter::parsers::deadnix::parse_deadnix;
+use quality_adapter::parsers::detekt::parse_detekt;
 use quality_adapter::parsers::dscanner::parse_dscanner;
 use quality_adapter::parsers::erlfmt::parse_erlfmt;
 use quality_adapter::parsers::gersemi::parse_gersemi;
@@ -47,12 +48,16 @@ use quality_exec_schema::schema::{ParseStage, Run};
 use quality_exec_schema::scratch::Scratch;
 use quality_exec_schema::{Root, detokenized};
 use quality_finding::common::{FileFinding, ParseError};
+use quality_parsers_markup::biome::{parse_biome_format, parse_biome_lint};
 use quality_parsers_markup::chktex::parse_chktex;
+use quality_parsers_markup::djlint::{djlint_ran, parse_djlint, parse_djlint_format};
 use quality_parsers_markup::docstrfmt::parse_docstrfmt;
 use quality_parsers_markup::eslint::{parse_eslint, parse_graphql_eslint};
 use quality_parsers_markup::latexindent::parse_latexindent;
+use quality_parsers_markup::prettier::parse_prettier_check_with_sources;
 use quality_parsers_markup::remark::parse_remark;
 use quality_parsers_markup::stylelint::parse_stylelint;
+use quality_parsers_markup::tombi::parse_tombi;
 use quality_parsers_markup::typos::parse_typos;
 use quality_parsers_markup::typstyle::parse_typstyle;
 use quality_parsers_markup::vale::parse_vale;
@@ -84,13 +89,20 @@ pub struct Output {
     pub stdout: Vec<u8>,
 }
 
+/// Where detekt writes its XML report, relative to the scratch root.
+pub const DETEKT_REPORT_REL: &str = ".dx-detekt/report.xml";
+/// Where tombi writes its JSON diagnostics, relative to the scratch root.
+pub const TOMBI_REPORT_REL: &str = "dx-tombi/report.json";
+
 /// The files one tool run checked, as the parser needs them: absolute names in the scratch the
-/// tool ran in, and the input text of each name in the same order when the parser reads it.
+/// tool ran in, their workspace rels, and the input text of each name in the same order when the
+/// parser reads it.
 #[derive(Debug, Clone, Copy)]
 pub struct Batch<'a> {
     pub config: Option<&'a str>,
     pub cwd: &'a Path,
     pub names: &'a [&'a str],
+    pub rels: &'a [&'a str],
     pub texts: &'a [&'a [u8]],
 }
 
@@ -138,6 +150,7 @@ pub fn parse_output(
     let found = match parser {
         "actionlint" => parse_actionlint(&out.stdout, &out.stderr, out.code, names, cwd),
         "ansible_lint" => parse_ansible_lint(&out.stdout, &out.stderr, out.code, names),
+        "biome" | "biome_format" => return biome(tool_id, parser, out, batch),
         "checkmake" => parse_checkmake(&out.stdout, &out.stderr, out.code, names, batch.config),
         "chktex" => {
             return each_file(tool_id, batch, |name| {
@@ -148,6 +161,29 @@ pub fn parse_output(
         "csharpier" => parse_csharpier(&out.stderr, out.code, names),
         "cue" => parse_cue(&out.stdout, &out.stderr, out.code, names, cwd),
         "deadnix" => parse_deadnix(&out.stdout, &out.stderr, out.code, names),
+        "detekt" => {
+            let report = written(tool_id, batch, DETEKT_REPORT_REL, |err| {
+                let first = String::from_utf8_lossy(&out.stderr);
+                format!(
+                    "no report (exit {:?}): {err}: {}",
+                    out.code,
+                    first.lines().next().unwrap_or("")
+                )
+            })?;
+            parse_detekt(&report, out.code, names)
+        }
+        "djlint" => {
+            return each_file(tool_id, batch, |name| {
+                djlint_ran(&out.stderr)?;
+                parse_djlint(&out.stdout, out.code, &[name])
+            });
+        }
+        "djlint_format" => {
+            return each_file(tool_id, batch, |name| {
+                djlint_ran(&out.stderr)?;
+                parse_djlint_format(&out.stdout, out.code, &[name])
+            });
+        }
         "docstrfmt" => parse_docstrfmt(&out.stdout, &out.stderr, out.code, names),
         "dscanner" => parse_dscanner(&out.stdout, out.code, names),
         "erlfmt" => parse_erlfmt(&out.stdout, &out.stderr, out.code, names),
@@ -200,6 +236,7 @@ pub fn parse_output(
         }
         "perlcritic" => parse_perlcritic(&out.stdout, out.code, names),
         "pkl" => parse_pkl(&out.stdout, &out.stderr, out.code, names),
+        "prettier" => return prettier(tool_id, out, batch),
         "perltidy" => {
             let (name, text) = sole_input(tool_id, batch)?;
             parse_perltidy(&out.stdout, &out.stderr, out.code, text, name)
@@ -239,6 +276,16 @@ pub fn parse_output(
         }
         "swift_lint" => parse_swift_lint(&out.stdout, &out.stderr, out.code, names),
         "terraform" => parse_terraform(&out.stdout, &out.stderr, out.code, names, cwd),
+        "tombi" => {
+            let report = written(tool_id, batch, TOMBI_REPORT_REL, |err| {
+                format!(
+                    "no diagnostics file (exit {:?}): {err}: {}",
+                    out.code,
+                    String::from_utf8_lossy(&out.stderr).trim()
+                )
+            })?;
+            parse_tombi(&report, &out.stderr, out.code, names)
+        }
         "topiary" => parse_topiary(&out.stdout, out.code, names),
         "typos" => parse_typos(&out.stdout, out.code, names),
         "typstyle" => parse_typstyle(&out.stdout, &out.stderr, out.code, names, cwd),
@@ -266,6 +313,82 @@ pub fn parse_output(
         }
     };
     found.map_err(|err| failure(tool_id, err))
+}
+
+// Biome names files relative to the directory of its config, where it runs.
+fn biome(
+    tool_id: &str,
+    parser: &str,
+    out: &Output,
+    batch: &Batch<'_>,
+) -> Result<Vec<FileFinding>, Failure> {
+    let cwd = batch
+        .config
+        .and_then(|config| Path::new(config).parent())
+        .unwrap_or(batch.cwd);
+    let shown: Vec<Cow<'_, str>> = batch
+        .names
+        .iter()
+        .map(|name| {
+            Path::new(name)
+                .strip_prefix(cwd)
+                .map_or(Cow::Borrowed(*name), |rel| rel.to_string_lossy())
+        })
+        .collect();
+    let shown_strs: Vec<&str> = shown.iter().map(AsRef::as_ref).collect();
+    let report = if parser == "biome_format" {
+        parse_biome_format(&out.stdout, out.code, &shown_strs)
+    } else {
+        parse_biome_lint(&out.stdout, out.code, &shown_strs)
+    };
+    let mut found = report.map_err(|err| failure(tool_id, err))?;
+    for each in &mut found {
+        each.file = renamed(tool_id, &shown_strs, batch.names, &each.file)?.to_owned();
+    }
+    Ok(found)
+}
+
+// Prettier names files by workspace rel and reads each input text to place its finding.
+fn prettier(tool_id: &str, out: &Output, batch: &Batch<'_>) -> Result<Vec<FileFinding>, Failure> {
+    let texts = inputs(tool_id, batch)?;
+    let report = parse_prettier_check_with_sources(&out.stderr, out.code, batch.rels, |rel| {
+        let at = batch.rels.iter().position(|known| *known == rel)?;
+        let (_, text) = texts.get(at)?;
+        Some(String::from_utf8_lossy(text).into_owned())
+    });
+    let mut found = report.map_err(|err| failure(tool_id, err))?;
+    for each in &mut found {
+        each.file = renamed(tool_id, batch.rels, batch.names, &each.file)?.to_owned();
+    }
+    Ok(found)
+}
+
+fn renamed<'a>(
+    tool_id: &str,
+    from: &[&str],
+    to: &[&'a str],
+    file: &str,
+) -> Result<&'a str, Failure> {
+    from.iter()
+        .position(|known| *known == file)
+        .and_then(|at| to.get(at).copied())
+        .ok_or_else(|| Failure::Unplaceable {
+            detail: format!("finding names unstaged file: {file}"),
+            tool_id: tool_id.to_owned(),
+        })
+}
+
+// A report file the tool wrote under the scratch it ran in.
+fn written(
+    tool_id: &str,
+    batch: &Batch<'_>,
+    rel: &str,
+    missing: impl FnOnce(std::io::Error) -> String,
+) -> Result<Vec<u8>, Failure> {
+    fs::read(batch.cwd.join(rel)).map_err(|err| Failure::Execution {
+        detail: missing(err),
+        tool_id: tool_id.to_owned(),
+    })
 }
 
 fn sole_name<'a>(tool_id: &str, batch: &Batch<'a>) -> Result<&'a str, Failure> {
@@ -502,7 +625,13 @@ pub fn diagnose(
                     .iter()
                     .find(|pair| pair.0 == *rel)
                     .zip(files.get(rel))
-                    .map(|(pair, text)| (pair.1.to_string_lossy().into_owned(), text.as_bytes()))
+                    .map(|(pair, text)| {
+                        (
+                            pair.1.to_string_lossy().into_owned(),
+                            rel.as_str(),
+                            text.as_bytes(),
+                        )
+                    })
                     .ok_or_else(|| {
                         execution(format!(
                             "capture run {:?} checks {rel}, which is not a file of the stage",
@@ -512,11 +641,13 @@ pub fn diagnose(
             })
             .collect::<Result<Vec<_>, _>>()?;
         let names: Vec<&str> = checked.iter().map(|file| file.0.as_str()).collect();
-        let texts: Vec<&[u8]> = checked.iter().map(|file| file.1).collect();
+        let rels: Vec<&str> = checked.iter().map(|file| file.1).collect();
+        let texts: Vec<&[u8]> = checked.iter().map(|file| file.2).collect();
         let batch = Batch {
             config: config.as_deref(),
             cwd: root,
             names: &names,
+            rels: &rels,
             texts: &texts,
         };
         found.extend(

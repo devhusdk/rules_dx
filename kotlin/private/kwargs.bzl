@@ -2,6 +2,8 @@
 
 load("//core:wrapper.bzl", "dx_src_path", "dx_without_warnings_attr")
 
+visibility(["//kotlin/tests"])
+
 _KOTLIN_TEST_ROOTS = [
     "src/test/java/",
     "src/test/kotlin/",

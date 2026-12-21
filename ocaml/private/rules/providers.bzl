@@ -1,5 +1,7 @@
 """Providers the OCaml rules pass between targets. No external loads."""
 
+visibility("public")
+
 def _defaults(fields):
     def init(**kwargs):
         unknown = [key for key in kwargs if key not in fields]

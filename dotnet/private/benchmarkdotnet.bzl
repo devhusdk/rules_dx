@@ -1,5 +1,7 @@
 """The BenchmarkDotNet closure the bench macros add to deps."""
 
+visibility(["//csharp/private", "//fsharp/private"])
+
 BENCHMARKDOTNET = [
     Label("@nuget//azure.core"),
     Label("@nuget//azure.identity"),

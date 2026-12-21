@@ -4,6 +4,8 @@ load("//core:platform_support.bzl", "compatible_with", "lang_cells", "lang_suppo
 load("//core:wrapper.bzl", "dx_language_kwargs", "dx_warnings_as_errors", "dx_without_warnings_attr")
 load("//erlang/private/toolchain:pins.bzl", "CELLS")
 
+visibility(["//erlang/private/tools", "//erlang/tests"])
+
 ERLANG_CELLS = lang_cells("erlang")
 
 PLATFORM_SUPPORT = lang_support("erlang", CELLS, ERLANG_CELLS, "//erlang/private/toolchain")

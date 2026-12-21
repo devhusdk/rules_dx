@@ -3,6 +3,8 @@
 load("//core:fetch.bzl", "fetch_pinned")
 load(":pins.bzl", "OCAML_CELLS", "OCAML_VERSION")
 
+visibility(["//ocaml/tests"])
+
 VERSION_FILE = "DX_OCAML_VERSION"
 
 _DIST_BUILD = """load("@rules_dx//ocaml/private/toolchain:ocaml.bzl", "dx_ocaml_dist")

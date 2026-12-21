@@ -7,6 +7,8 @@ load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load(":adapter.bzl", "ocaml_toolchain_adapter", "ocaml_toolchain_profile")
 load(":pins.bzl", "OCAML_VERSION")
 
+visibility("public")
+
 STDLIB = "lib/ocaml"
 
 STUBLIBS = STDLIB + "/stublibs"

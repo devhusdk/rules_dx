@@ -1,5 +1,7 @@
 """Providers of the Elixir rules and the Elixir toolchain."""
 
+visibility(["//elixir/private/toolchain"])
+
 ElixirInfo = provider(
     doc = "One relocatable Elixir installation.",
     fields = {

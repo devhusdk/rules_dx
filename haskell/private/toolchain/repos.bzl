@@ -6,6 +6,8 @@ load("//core:host.bzl", "host_cell_of")
 load(":package_db.bzl", "package_conf", "package_dirs", "package_imports")
 load(":pins.bzl", "ALL_CELLS", "CELLS", "GHC_VERSION", "runtime_urls")
 
+visibility(["//haskell/tests"])
+
 CLOSURE_DIR = "dx_closure"
 
 HOST_CLOSURE_DIR = "dx_host_closure"

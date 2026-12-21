@@ -1,5 +1,7 @@
 """Links dx under the musl GHC tool names so the tools run under the bindist's own musl loader."""
 
+visibility("public")
+
 def _musl_tools_impl(ctx):
     links = []
     for name in ctx.attr.tools:

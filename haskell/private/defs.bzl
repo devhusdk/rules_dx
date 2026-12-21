@@ -11,6 +11,8 @@ load("//haskell/private/coverage:coverage.bzl", "dx_haskell_coverage_attrs", "dx
 load("//haskell/private/toolchain:transition.bzl", "GHC_MINGW_ATTRS", "ghc_mingw_on_windows", "ghc_mingw_transition")
 load(":kwargs.bzl", "haskell_kwargs", "haskell_upstream_kwargs", _DEFAULT_GHCOPTS = "DEFAULT_GHCOPTS", _DEFAULT_LIBRARY_GHCOPTS = "DEFAULT_LIBRARY_GHCOPTS", _HASKELL_CELLS = "HASKELL_CELLS", _HASKELL_COMPATIBLE_WITH = "HASKELL_COMPATIBLE_WITH")
 
+visibility(["//haskell", "//haskell/private/coverage", "//haskell/private/tools/weeder", "//haskell/tests", "//haskell/tests/conformance", "//haskell/tests/conformance/lock", "//haskell/tests/fixtures/bench", "//haskell/tests/fixtures/coverage", "//haskell/tests/fixtures/hackage_exe", "//haskell/tests/fixtures/runtime", "//haskell/tests/fixtures/stack", "//tools/docs/haskell/fixture"])
+
 DEFAULT_GHCOPTS = _DEFAULT_GHCOPTS
 DEFAULT_LIBRARY_GHCOPTS = _DEFAULT_LIBRARY_GHCOPTS
 HASKELL_CELLS = _HASKELL_CELLS

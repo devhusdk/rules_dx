@@ -8,6 +8,8 @@ load(":opam.bzl", "pick_annotation")
 load(":pins.bzl", "OCAML_CELLS")
 load(":repos.bzl", "HUB_NAME", "dist_repository_name", "dune_package_build", "hub_build")
 
+visibility(["//ocaml"])
+
 def _package_build(mctx, tag, package, annotation):
     name = package["name"]
     if annotation and annotation.build_file:

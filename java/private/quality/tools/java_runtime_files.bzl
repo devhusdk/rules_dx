@@ -2,6 +2,8 @@
 
 load("@rules_java//java/common:java_common.bzl", "java_common")
 
+visibility("private")
+
 def java_launcher(ctx, runtime):
     """Returns the java executable File among a JavaRuntimeInfo's files, or fails naming the missing path."""
     for f in runtime.files.to_list():

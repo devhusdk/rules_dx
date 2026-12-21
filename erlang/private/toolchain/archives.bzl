@@ -15,6 +15,8 @@ load(
     "runtime_urls",
 )
 
+visibility(["//erlang/tests"])
+
 CLOSURE_DIR = "dx_closure"
 
 VERSION_FILE = "DX_OTP_VERSION"

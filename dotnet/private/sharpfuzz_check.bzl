@@ -3,6 +3,8 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@rules_dotnet//dotnet/private:providers.bzl", "DotnetAssemblyRuntimeInfo")
 
+visibility(["//csharp/tests/fixtures/fuzz", "//fsharp/tests/fixtures/fuzz"])
+
 def _instrumented(runtime):
     return [lib.short_path for lib in runtime.libs if not lib.is_source and lib.dirname.endswith("_sharpfuzz")]
 

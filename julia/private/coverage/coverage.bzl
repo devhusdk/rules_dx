@@ -3,6 +3,8 @@
 load("//core:rlocation.bzl", "rlocation_path")
 load("//core:wrapper.bzl", "dx_forwarded_run_environment")
 
+visibility(["//julia/private"])
+
 DxJuliaCoverageInfo = provider(
     doc = "Instrumented first-party Julia sources under one target.",
     fields = {"files": "Depset of instrumented source files."},

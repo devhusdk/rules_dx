@@ -6,6 +6,8 @@ load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE", "coreutils")
 load(":defs.bzl", "otp_tool_binary_impl")
 load(":providers.bzl", "DialyzerToolInfo", "OtpToolInfo", _DialyzerPltInfo = "DialyzerPltInfo")
 
+visibility(["//elixir/private/tools", "//erlang/private/tools", "//erlang/tests"])
+
 DialyzerPltInfo = _DialyzerPltInfo
 
 otp_tool_binary = rule(

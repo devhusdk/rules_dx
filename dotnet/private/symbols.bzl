@@ -2,6 +2,8 @@
 
 load("@rules_dotnet//dotnet/private:common.bzl", "framework_preprocessor_symbols", "get_newest_target_framework")
 
+visibility(["//dotnet/private/quality", "//fsharp/tests", "//tools/docs/dotnet"])
+
 def fsharp_compile_defines(incoming_tfm, target_frameworks, defines):
     """Returns the framework symbols of the compiled TFM plus the user defines."""
     if not target_frameworks:

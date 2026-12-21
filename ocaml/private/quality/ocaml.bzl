@@ -6,6 +6,8 @@ load("//core/quality:pipeline.bzl", "real_request_tool_env")
 load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_context", "real_make_aspect", "real_member")
 load("//ocaml/private:providers.bzl", "OCamlCmtInfo")
 
+visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quality//..."])
+
 TOOLS = {
     "ocaml": {
         "engine": "split",

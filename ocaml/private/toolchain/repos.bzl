@@ -4,6 +4,8 @@ load("//core:cell_archive.bzl", "cell_repo")
 load("//core:toolchain_hub.bzl", "exec_alias_hub", "pins_hub")
 load(":pins.bzl", "OCAML_CELLS")
 
+visibility(["//core/private", "//ocaml/private", "//ocaml/tests"])
+
 HUB_NAME = "dx_ocaml_toolchains"
 
 EXEC_TOOLCHAIN_TYPE = str(Label("//ocaml:exec_toolchain_type"))

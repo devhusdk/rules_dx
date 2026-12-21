@@ -6,6 +6,8 @@ load(":lock.bzl", "declare_packages")
 load(":pins.bzl", "ALL_CELLS", "CROSS_CELLS")
 load(":repos.bzl", "ghc_repo")
 
+visibility(["//haskell"])
+
 def _haskell_impl(mctx):
     for cell in sorted(ALL_CELLS):
         ghc_repo(

@@ -2,6 +2,8 @@
 
 load("//core:pins.bzl", "lock_problems")
 
+visibility(["//csharp", "//csharp/tests"])
+
 SOURCE = "https://api.nuget.org/v3/index.json"
 
 MAIN = "main"

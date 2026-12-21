@@ -3,6 +3,8 @@
 load("@rules_java//java/common:java_common.bzl", "java_common")
 load("//java/private/quality/tools:java_runtime_files.bzl", "java_launcher")
 
+visibility(["//java/private/quality"])
+
 PklLspToolInfo = provider(
     doc = "The java launcher and the server jar of a bundled JVM language server.",
     fields = {

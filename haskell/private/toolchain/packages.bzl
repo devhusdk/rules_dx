@@ -2,6 +2,8 @@
 
 load(":pins.bzl", "CELLS", "qualified_cells")
 
+visibility(["//haskell/tests"])
+
 _KWARGS = str(Label("//haskell/private:kwargs.bzl"))
 _TRANSITION = str(Label("//haskell/private/toolchain:transition.bzl"))
 

@@ -13,6 +13,8 @@ load(":compile.bzl", _elixir_app = "elixir_app")
 load(":ex_unit.bzl", _ex_unit_test = "ex_unit_test")
 load(":kwargs.bzl", "elixir_app_kwargs", "elixir_cover_opts", "elixir_kwargs", _COVER_LOAD = "COVER_LOAD", _ELIXIR_CELLS = "ELIXIR_CELLS", _ELIXIR_COMPATIBLE_WITH = "ELIXIR_COMPATIBLE_WITH")
 
+visibility("public")
+
 COVER_LOAD = _COVER_LOAD
 ELIXIR_CELLS = _ELIXIR_CELLS
 ELIXIR_COMPATIBLE_WITH = _ELIXIR_COMPATIBLE_WITH

@@ -4,6 +4,8 @@ load("//core:fetch.bzl", "fetch_pin")
 load("//elixir/private:hex.bzl", "hex_extract")
 load(":pins.bzl", "CREDO_PACKAGES", "DIALYZER_PLT_ELIXIR", "ELIXIR", "ELIXIR_APPLICATIONS", "ELIXIR_VERSION")
 
+visibility(["//elixir/tests"])
+
 DIST_NAME = "dx_elixir"
 
 CREDO_NAME = "dx_credo"

@@ -6,6 +6,8 @@ load("//erlang/private:app.bzl", "app_file")
 load("//erlang/private:erl_libs.bzl", "app_lib", "erl_libs_root_path", "erl_libs_roots")
 load("//erlang/private:providers.bzl", "ErlangAppInfo", "flat_deps")
 
+visibility(["//elixir/private/tools"])
+
 _ELIXIR_TOOLCHAIN_TYPE = Label("//elixir:toolchain_type")
 
 _STDLIB = Label("//elixir/private/tools:elixir_stdlib")

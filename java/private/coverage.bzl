@@ -2,6 +2,8 @@
 
 load("//core:wrapper.bzl", "dx_forwarded_run_environment")
 
+visibility(["//kotlin/private", "//scala/private"])
+
 DX_JVM_TEST_RUNNER = "com.google.testing.junit.runner.BazelTestRunner"
 
 def dx_jvm_test_coverage(_ctx, upstream):

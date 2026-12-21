@@ -1,5 +1,7 @@
 """Exposes the resolved Dart SDK's `dart` binary as an executable target."""
 
+visibility("private")
+
 def _dart_tool_impl(ctx):
     sdk = ctx.toolchains["@rules_dart//dart:toolchain_type"].dart_sdk_info
     root = sdk.dart.path.rsplit("/", 2)[0] + "/"

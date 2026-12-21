@@ -3,6 +3,8 @@
 load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load(":scalac_check.bzl", "SCALA_TOOLCHAIN_TYPE", "scalac_toolchain_jars")
 
+visibility(["//java/tests"])
+
 def _scalac_toolchain_jars_impl(ctx):
     jars = scalac_toolchain_jars(ctx.toolchains[SCALA_TOOLCHAIN_TYPE])
     if jars == None:

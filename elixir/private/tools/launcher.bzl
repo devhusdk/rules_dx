@@ -3,6 +3,8 @@
 load("//core:platform_key.bzl", "exe_name")
 load("//core:rlocation.bzl", "runfiles_path")
 
+visibility(["//elixir/private", "//elixir/tests", "//tools/docs/elixir"])
+
 MIX_HOME = "/nonexistent/dx_mix_format"
 
 WINDOWS_MIX_HOME = "C:/dx_nonexistent/dx_mix_format"

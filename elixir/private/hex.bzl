@@ -2,6 +2,8 @@
 
 load("//core:fetch.bzl", "fetch_pinned")
 
+visibility(["//elixir", "//elixir/private/toolchain", "//elixir/tests", "//erlang/private/toolchain"])
+
 HEX_REPO = "https://repo.hex.pm/tarballs/"
 
 def hex_tarball_url(package, version):

@@ -2,6 +2,8 @@
 
 load(":repos.bzl", "CREDO_NAME", "DIST_NAME", "credo_repo", "dist_repo")
 
+visibility(["//elixir"])
+
 def _elixir_impl(mctx):
     dist_repo(name = DIST_NAME)
     credo_repo(name = CREDO_NAME)

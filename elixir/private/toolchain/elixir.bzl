@@ -4,6 +4,8 @@ load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE", "applet_file_name"
 load("//elixir/private:providers.bzl", "ElixirInfo")
 load("//erlang/private:providers.bzl", "OtpInfo")
 
+visibility("public")
+
 _ERLANG_EXEC_TOOLCHAIN_TYPE = Label("//erlang:exec_toolchain_type")
 
 def _launch_root(ctx):

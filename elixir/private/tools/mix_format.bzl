@@ -4,6 +4,8 @@ load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS", "write_native_launcher"
 load("//core:platform_key.bzl", "target_is_windows")
 load(":launcher.bzl", "elixir_descriptor", "elixir_root_key", "launcher_key")
 
+visibility("private")
+
 def _mix_format_impl(ctx):
     otp = ctx.toolchains[Label("//erlang:exec_toolchain_type")].otpinfo
     elixir = ctx.toolchains[Label("//elixir:toolchain_type")].elixirinfo

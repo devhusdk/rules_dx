@@ -1,5 +1,7 @@
 """The ocaml_lex rule: generates an OCaml lexer from an ocamllex source."""
 
+visibility(["//ocaml/private"])
+
 def _ocaml_lex_impl(ctx):
     ocamllex = ctx.toolchains[Label("//ocaml:toolchain_type")].ocamllex
     args = ctx.actions.args()

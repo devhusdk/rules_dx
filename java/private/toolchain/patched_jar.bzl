@@ -2,6 +2,8 @@
 
 load("@rules_java//java/common:java_common.bzl", "java_common")
 
+visibility("private")
+
 def _patched_jar_impl(ctx):
     runtime = ctx.attr.runtime[java_common.JavaRuntimeInfo]
     out = ctx.actions.declare_file(ctx.label.name + ".jar")

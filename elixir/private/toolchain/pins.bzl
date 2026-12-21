@@ -2,6 +2,8 @@
 
 load("//core/pins:dx_elixir.bzl", "DATA")
 
+visibility(["//core/quality", "//elixir/private", "//elixir/tests", "//elixir/tests/fixtures/runtime"])
+
 _PINS = DATA
 
 ELIXIR_VERSION = _PINS["version"]

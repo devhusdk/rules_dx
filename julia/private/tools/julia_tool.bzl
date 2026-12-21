@@ -3,6 +3,8 @@
 load("@rules_julia//julia:julia_info.bzl", "JuliaInfo")
 load("//core/modules:versions.bzl", "JULIA_VERSION")
 
+visibility(["//julia/private/coverage", "//julia/private/tools/jet", "//julia/private/tools/lint", "//tools/docs/julia"])
+
 _VERSION_SETTING = str(Label("//julia/private/runtime:version"))
 
 def _pin_version_impl(_settings, _attr):

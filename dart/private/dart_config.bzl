@@ -3,6 +3,8 @@
 load("//core/quality:native_config.bzl", "NATIVE_CONFIG_ATTRS", "native_config_impl")
 load("//dart/private:providers.bzl", "DartInfo")
 
+visibility(["//core/quality/testdata", "//dart/private/quality"])
+
 DartConfigInfo = provider(
     doc = "Dart packages a dart_config pulls in for the analyzer.",
     fields = {

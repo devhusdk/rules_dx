@@ -3,6 +3,8 @@
 load("//core:rlocation.bzl", "runfiles_path")
 load(":providers.bzl", "ErlangAppInfo")
 
+visibility(["//elixir/private", "//erlang/private/quality"])
+
 def path_join(*parts):
     """Joins the non-empty parts with `/`."""
     return "/".join([part for part in parts if part != ""])

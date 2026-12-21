@@ -2,6 +2,8 @@
 
 load("//core:platform_key.bzl", "on_windows")
 
+visibility("public")
+
 _FLAG = str(Label("//haskell/private/toolchain:ghc_mingw"))
 
 def ghc_mingw_on_windows():

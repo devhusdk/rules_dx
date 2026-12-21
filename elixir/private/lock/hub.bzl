@@ -4,6 +4,8 @@ load("//core:pins.bzl", "lock_problems", "lock_tag")
 load("//core/modules:lock_registry.bzl", "LOCK_REGISTRY")
 load(":hex_repo.bzl", "hex_repo")
 
+visibility(["//elixir"])
+
 def _hex_impl(mctx):
     for module in mctx.modules:
         for tag in module.tags.lock:

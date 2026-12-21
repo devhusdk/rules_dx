@@ -2,6 +2,8 @@
 
 load("//core:wrapper.bzl", "dx_setdefaults", "dx_warnings_as_errors")
 
+visibility(["//csharp/tests"])
+
 def csharp_tfm_with_defaults(kwargs):
     """Returns kwargs defaulting target_frameworks."""
     rest, warning_flags = dx_warnings_as_errors(kwargs, True, False)

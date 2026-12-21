@@ -1,5 +1,7 @@
 """Providers of the Erlang rules, the OTP toolchain and the quality tools. No external loads."""
 
+visibility(["//elixir/private", "//elixir/private/toolchain", "//erlang/private/quality", "//erlang/private/toolchain", "//erlang/tests", "//tools/docs/beam", "//tools/docs/elixir", "//tools/docs/erlang"])
+
 BeamInfo = provider(
     doc = "The compiled beams of one erlang_app and of everything it depends on.",
     fields = {

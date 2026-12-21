@@ -2,6 +2,8 @@
 
 load("//core:wrapper.bzl", "dx_setdefaults", "dx_warnings_as_errors")
 
+visibility(["//fsharp/tests"])
+
 FSHARP_CORE = Label("@nuget//fsharp.core")
 
 def fsharp_tfm_with_defaults(kwargs):

@@ -1,5 +1,4 @@
 use super::test_support::{SAMPLE_MODULE, install_fake_bazel};
-use dx_plan::disk::WARN_BELOW_ENV;
 use dx_testing::CommandExt as _;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -48,7 +47,6 @@ fn run(name: &str, words: &[&str], probe_args: &str) -> Finished {
         .env("PATH", bin.as_os_str())
         .envs(dx_testing::hermetic_vars(&base))
         .env("TMPDIR", &tmp)
-        .env(WARN_BELOW_ENV, "0")
         .env("FAKE_BEPS", &base)
         .env("FAKE_BAZEL_LOG", base.join("bazel.log"))
         .env("FAKE_PROBE", dx_testing::process_probe())

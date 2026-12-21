@@ -8,7 +8,6 @@ use dx_os_sys::process::{SIGCONT, SIGSTOP, await_stop, queue_unattributed};
 use dx_os_sys::spawn;
 #[cfg(target_os = "linux")]
 use dx_os_sys::tty::foreground_group;
-use dx_plan::disk::WARN_BELOW_ENV;
 use dx_test_scratch::KillOnDrop;
 use dx_testing::CommandExt as _;
 use std::fs;
@@ -231,7 +230,6 @@ fn dx_session(base: &Path, words: &[&str], probe_args: &str, query_args: &str) -
         .env("PATH", bin.as_os_str())
         .envs(dx_testing::hermetic_vars(base))
         .env("TMPDIR", &tmp)
-        .env(WARN_BELOW_ENV, "0")
         .env("FAKE_BAZEL_LOG", &log)
         .env("FAKE_PROBE", dx_testing::process_probe())
         .env("FAKE_PROBE_ARGS", probe_args)

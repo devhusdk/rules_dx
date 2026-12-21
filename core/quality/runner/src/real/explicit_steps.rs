@@ -350,7 +350,7 @@ pub(super) fn plan(
         "fsharplint" => fsharplint_steps(input, files, around)?,
         "pkl_lsp" => pkl_lsp_steps(input, files, root, &mut made)?,
         "qmllint" => qmllint_steps(input, files, around.sources, root, &mut made)?,
-        "tflint" => tflint_steps(input, files)?,
+        "tflint" => return tflint(input, files),
         "ty" => ty_steps(input, files, around, root, &mut made)?,
         "redocly" => redocly_steps(input, files)?,
         "markdown_check" => vec![markdown_step(input, files)?],
@@ -379,10 +379,10 @@ pub(super) fn plan(
             ));
         }
     };
-    let checked = if matches!(tool_id, "capnp" | "flatc" | "thrift") {
-        files.iter().map(|name| Some(vec![name.clone()])).collect()
-    } else {
-        Vec::new()
+    let checked = match tool_id {
+        "capnp" | "flatc" | "thrift" => files.iter().map(|name| Some(vec![name.clone()])).collect(),
+        "regal" => vec![Some(files.to_vec())],
+        _ => Vec::new(),
     };
     Ok(Explicit {
         checked,
@@ -805,22 +805,30 @@ fn qmllint_steps(
     )])
 }
 
-fn tflint_steps(input: &CheckInput<'_>, files: &[String]) -> Result<Vec<Invocation>, RunnerError> {
+fn tflint(input: &CheckInput<'_>, files: &[String]) -> Result<Explicit, RunnerError> {
     let config = required("tflint", input)?;
     let staged: Vec<(String, PathBuf)> = files
         .iter()
         .map(|name| (name.clone(), staged_path(input.scratch_root, name)))
         .collect();
-    Ok(group_by_parent(input.scratch_root, &staged)
-        .iter()
-        .map(|(dir, members)| {
-            let names: Vec<&Path> = members
-                .iter()
-                .map(|member| Path::new(member.0.as_str()))
-                .collect();
-            commands::tflint_check(&input.tool.binary, dir, &names, config)
-        })
-        .collect())
+    let groups = group_by_parent(input.scratch_root, &staged);
+    Ok(Explicit {
+        checked: groups
+            .values()
+            .map(|members| Some(members.iter().map(|member| member.1.clone()).collect()))
+            .collect(),
+        invocations: groups
+            .iter()
+            .map(|(dir, members)| {
+                let names: Vec<&Path> = members
+                    .iter()
+                    .map(|member| Path::new(member.0.as_str()))
+                    .collect();
+                commands::tflint_check(&input.tool.binary, dir, &names, config)
+            })
+            .collect(),
+        ..Explicit::default()
+    })
 }
 
 fn redocly_steps(input: &CheckInput<'_>, files: &[String]) -> Result<Vec<Invocation>, RunnerError> {

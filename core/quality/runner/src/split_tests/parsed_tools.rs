@@ -671,3 +671,74 @@ fn fortitude_reads_its_run_over_the_free_form_files_it_checked() {
         .collect();
     assert_eq!(found, [("src/a.f90", "program uses implicit typing")]);
 }
+
+#[test]
+fn tflint_reads_the_run_of_each_directory_over_the_files_it_checked() {
+    let tool = Tool {
+        class: "terraform",
+        file: "infra/a/main.tf",
+        id: "tflint",
+    };
+    let (dir, root, request) = tool_request(&tool, "lint", "");
+    bind_config(&root, &request, tool.id);
+    let files = ["infra/a/main.tf", "infra/b/main.tf"];
+    for rel in files {
+        let source = root.join(rel);
+        fs::create_dir_all(source.parent().unwrap()).unwrap();
+        fs::write(&source, "variable \"z\" {}\n").unwrap();
+    }
+    edited(&request, |doc| {
+        doc["sources"] = json!(
+            files
+                .iter()
+                .map(|rel| json!({"workspace": rel, "exec": root.join(rel).to_str().unwrap()}))
+                .collect::<Vec<_>>()
+        );
+        doc["stages"][0]["sources"] = json!(files);
+    });
+    let (plan, planned) = planned_from(&root, &request);
+    let checked: Vec<Option<Vec<String>>> = planned.stages[0]
+        .checks
+        .iter()
+        .map(|step| step.files.clone())
+        .collect();
+    assert_eq!(
+        checked,
+        [
+            Some(vec!["infra/a/main.tf".to_owned()]),
+            Some(vec!["infra/b/main.tf".to_owned()])
+        ]
+    );
+    let clean = br#"{"issues":[],"errors":[]}"#.to_vec();
+    let dirty = br#"{"issues":[{"rule":{"name":"terraform_typed_variables","severity":"warning","link":"x"},"message":"`z` variable has no type","range":{"filename":"infra/b/main.tf","start":{"line":1,"column":1},"end":{"line":1,"column":13}},"callers":[],"fixable":false,"fixed":false}],"errors":[]}"#.to_vec();
+    let mut capture = capture(vec![
+        Run {
+            batch: vec!["infra/a/main.tf".to_owned()],
+            code: Some(0),
+            stdout: clean,
+            ..Run::default()
+        },
+        Run {
+            batch: vec!["infra/b/main.tf".to_owned()],
+            code: Some(2),
+            step: 1,
+            stdout: dirty,
+            ..Run::default()
+        },
+    ]);
+    capture.convergence = Convergence::Stable;
+    capture.rounds = 1;
+    let fixture = Fixture {
+        _dir: dir,
+        plan,
+        request,
+        root,
+    };
+    let result = parsed(&fixture, &capture).unwrap();
+    let found: Vec<(&str, &str)> = result
+        .initial_diagnostics
+        .iter()
+        .map(|diagnostic| (diagnostic.path.as_str(), diagnostic.rule_id.as_str()))
+        .collect();
+    assert_eq!(found, [("infra/b/main.tf", "terraform_typed_variables")]);
+}

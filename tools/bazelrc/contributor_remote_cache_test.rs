@@ -90,7 +90,7 @@ mod tests {
             "build",
             &remote,
             "--disk_cache=",
-            "--experimental_remote_downloader=",
+            "--remote_downloader=",
             "--color=no",
             "--curses=no",
             "//:all",

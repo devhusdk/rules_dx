@@ -178,8 +178,6 @@ fn license_packages(plan: &mut Plan, policy: &LicensePolicy) -> Result<BTreeSet<
     Ok(plan.unlicensed.difference(&licensed).cloned().collect())
 }
 
-/// Adds the file at path as entry, or, for a source directory such as a fetched
-/// repo's `include`, each file under it in name order.
 fn add_path(
     tar: &mut dx_archive::TarStream<Vec<u8>>,
     entry: &str,

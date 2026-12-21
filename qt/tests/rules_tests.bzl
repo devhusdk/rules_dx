@@ -47,6 +47,8 @@ def _unit_checks():
         expect_equal("platforms attribute wins", qt_platforms(struct(platforms = [Label("//tools/platforms:macos_arm64")]), [Label("@bazel_tools//tools:host_platform")], "linux_x86_64"), [str(Label("//tools/platforms:macos_arm64"))]),
         expect_equal("chosen platform keeps", qt_platforms(struct(platforms = []), [Label(QT_PLATFORMS["linux_arm64"])], "linux_x86_64"), []),
         expect_equal("host build takes the host cell", qt_platforms(struct(platforms = []), [HOST_PLATFORM], "windows_x86_64"), [QT_PLATFORMS["windows_x86_64"]]),
+        expect_equal("host build through the preset host_platform alias takes the host cell", qt_platforms(struct(platforms = []), [Label("//tools/platforms:host_platform")], "linux_x86_64"), [QT_PLATFORMS["linux_x86_64"]]),
+        expect_equal("host build through the bazel_tools host_platform takes the host cell", qt_platforms(struct(platforms = []), [Label("@bazel_tools//tools:host_platform")], "linux_x86_64"), [QT_PLATFORMS["linux_x86_64"]]),
         expect_equal("another host label keeps", qt_platforms(struct(platforms = []), [Label("@platforms//host")], "linux_x86_64"), []),
         expect_equal("host without a cell keeps", qt_platforms(struct(platforms = []), [HOST_PLATFORM], ""), []),
         expect_equal("macos host build takes the shared platform", qt_platforms(struct(platforms = []), [HOST_PLATFORM], "macos_arm64"), [str(Label("//tools/platforms:macos_arm64"))]),

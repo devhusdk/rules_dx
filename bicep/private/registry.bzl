@@ -2,6 +2,8 @@
 
 load("//core:fetch.bzl", "fetch_pinned")
 
+visibility(["//bicep", "//bicep/tests"])
+
 _HEX = "0123456789abcdef"
 
 _MANIFEST = "application/vnd.oci.image.manifest.v1+json"

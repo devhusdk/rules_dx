@@ -1,5 +1,7 @@
 """Providers for Rego rules."""
 
+visibility(["//rego/private/quality", "//rego/tests"])
+
 RegoInfo = provider(
     doc = "Transitive Rego sources and data of a rego_library.",
     fields = {

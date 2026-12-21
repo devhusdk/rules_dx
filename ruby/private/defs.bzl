@@ -9,6 +9,8 @@ load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//ruby/private/coverage:pins.bzl", "RUBY_BENCH_GEMS", "RUBY_BENCH_REPOSITORY", "RUBY_COVERAGE_GEMS", "gem_dir")
 
+visibility(["//ruby", "//ruby/tests"])
+
 _DX_RUBY_LIBRARY_PROVIDES = [
     RubyFilesInfo,
     DefaultInfo,

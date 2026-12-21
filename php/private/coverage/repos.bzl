@@ -2,6 +2,8 @@
 
 load("//core:fetch.bzl", "fetch_pin")
 
+visibility(["//php/tests"])
+
 COVERAGE_PREFIX = "dx_php_coverage_"
 
 COVERAGE_RUNTIME_FILES = ["php.exe", "php8.dll", "ext/php_mbstring.dll", "php_pcov.dll"]

@@ -5,6 +5,8 @@ load(":archives.bzl", "php_archive")
 load(":cells.bzl", "PHP_CELLS")
 load(":repos.bzl", "SOURCES_BUILD", "VERSION_FILE", "phar_build", "runtime_build", "runtime_repository_name")
 
+visibility(["//php"])
+
 def _php_impl(mctx):
     pins = json.decode(mctx.read(Label("//php:pins.json")))
     php_version = pins["version"]

@@ -2,6 +2,8 @@
 
 load("//core/quality:sources.bzl", "dockerfile_name_error", "named_source_library")
 
+visibility(["//dockerfile"])
+
 dockerfile_library = named_source_library(
     "dockerfile",
     doc = "Owns the Dockerfiles of one package for dx lint (hadolint).",

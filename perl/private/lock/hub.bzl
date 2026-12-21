@@ -2,6 +2,8 @@
 
 load("//core:pins.bzl", "lock_extension")
 
+visibility(["//perl"])
+
 _PACKAGE_BZL = str(Label("//perl/private/lock:package.bzl"))
 
 def build_file(package):

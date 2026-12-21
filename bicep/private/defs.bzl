@@ -3,6 +3,8 @@
 load("//core:wrapper.bzl", "dx_quality_sources")
 load(":providers.bzl", "BicepInfo", "BicepRegistryInfo")
 
+visibility(["//bicep"])
+
 def _bicep_library_impl(ctx):
     for f in ctx.files.data:
         if f.basename == "bicepconfig.json":

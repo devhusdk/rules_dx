@@ -1,5 +1,7 @@
 """SQL dialects, their sqlfluff names, the dialect provider and the suffix check for dx quality."""
 
+visibility(["//core/quality", "//sql/private/quality", "//sql/tests"])
+
 SQLFLUFF_DIALECTS = {
     "bigquery": "bigquery",
     "clickhouse": "clickhouse",

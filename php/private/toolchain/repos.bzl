@@ -1,5 +1,7 @@
 """PHP runtime repository names and the BUILD files of the PHP, Composer and PHPUnit repositories."""
 
+visibility(["//php/tests"])
+
 HUB_NAME = "dx_php_toolchains"
 
 VERSION_FILE = "DX_PHP_VERSION"

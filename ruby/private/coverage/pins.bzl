@@ -2,6 +2,8 @@
 
 load("//core/pins:dx_ruby.bzl", "DATA")
 
+visibility(["//ruby/private", "//ruby/tests"])
+
 _ARCHIVES = DATA["archives"]
 
 def _gem(name, entry):

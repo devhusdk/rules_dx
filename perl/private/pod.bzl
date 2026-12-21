@@ -3,6 +3,8 @@
 load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
 load("@rules_perl//perl/private:perl_version.bzl", "PERL_BUILD", "PERL_INTEGRITY", "PERL_RELEASES_URL", "PERL_VERSION")
 
+visibility(["//perl"])
+
 _PLATFORM = "x86_64-linux-gnu"
 
 _ARCHIVE = "perl-{}-{}".format(PERL_VERSION, _PLATFORM)

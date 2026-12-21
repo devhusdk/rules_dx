@@ -2,6 +2,8 @@
 
 load("//core:wrapper.bzl", "dx_quality_sources")
 
+visibility(["//api_spec"])
+
 ApiSpecInfo = provider(
     doc = "The root documents and the full document closure of an api_spec_library.",
     fields = {

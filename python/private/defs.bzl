@@ -10,6 +10,8 @@ load("//core:platform_key.bzl", "platform_constraints")
 load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream_tags", "dx_warnings_flags", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 
+visibility(["//python", "//python/tests"])
+
 _DX_PY_LIBRARY_PROVIDES = [
     _PyInfo,
     _PyWheelsInfo,

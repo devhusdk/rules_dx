@@ -2,6 +2,8 @@
 
 load("//core:pins.bzl", "list_literal", "lock_extension")
 
+visibility(["//lua", "//lua/tests"])
+
 _LUA_DEFS = str(Label("//lua:defs.bzl"))
 
 def _root(modules):

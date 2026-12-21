@@ -3,6 +3,8 @@
 load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_context", "real_make_aspect", "real_member", "real_resolve_list")
 load("//rego/private:providers.bzl", "RegoInfo")
 
+visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quality//..."])
+
 TOOLS = {
     "opa": {
         "engine": "split",

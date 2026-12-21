@@ -5,6 +5,8 @@ load("//core/quality:pipeline.bzl", "real_request_tool_env")
 load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_context", "real_make_aspect", "real_member")
 load("//terraform/private:providers.bzl", "TerraformModuleInfo")
 
+visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quality//..."])
+
 TOOLS = {
     "terraform": {
         "engine": "split",

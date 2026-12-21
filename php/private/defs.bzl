@@ -13,6 +13,8 @@ load("//php/private/toolchain:cells.bzl", "PHP_CELLS")
 load(":php.bzl", "NATIVE_LAUNCHER_ATTRS", "PHP_SOURCE_EXTS", _php_binary = "php_binary", _php_library = "php_library", _php_test = "php_test")
 load(":providers.bzl", "PhpTestInfo", _PhpInfo = "PhpInfo")
 
+visibility(["//php", "//php/private/coverage", "//php/private/tools", "//php/tests", "//php/tests/fixtures/composer", "//php/tests/fixtures/hello", "//tools/docs/php/fixture"])
+
 PhpInfo = _PhpInfo
 
 PHP_SOURCE_SPECS = [("php", ["php"])]

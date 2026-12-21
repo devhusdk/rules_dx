@@ -11,6 +11,8 @@ load("//core/quality:quality_tool.bzl", "quality_tool_executable")
 load("//core/testing:providers.bzl", "display_label")
 load(":providers.bzl", "AvroInfo")
 
+visibility(["//avro"])
+
 def _union(ctx, schemas, union):
     args = ctx.actions.args()
     args.add(union)

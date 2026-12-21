@@ -2,6 +2,8 @@
 
 load("@rules_python//python/cc:py_cc_toolchain_info.bzl", "PyCcToolchainInfo")
 
+visibility("public")
+
 def _dx_py_cc_toolchain_impl(ctx):
     base = ctx.attr.base[platform_common.ToolchainInfo].py_cc_toolchain
     major, minor = base.python_version.split(".")[:2]

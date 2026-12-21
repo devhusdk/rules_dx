@@ -5,6 +5,8 @@ load("//core/testing:defs.bzl", "starlark_test")
 load("//javascript:defs.bzl", "javascript_library")
 load("//typescript/private/quality:tsc.bzl", "TscInfo", "tsc_aspect")
 
+visibility(["//astro/tests/fixtures/typecheck", "//javascript/tests/typecheck", "//mdx/tests/fixtures/typecheck", "//svelte/tests/fixtures/typecheck", "//typescript/tests/typecheck_config", "//vue/tests/fixtures/typecheck"])
+
 def _tsc_report_impl(ctx):
     info = ctx.attr.target[TscInfo]
     if ctx.attr.kind == "exit":

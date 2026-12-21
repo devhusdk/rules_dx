@@ -9,6 +9,8 @@ load(":pins.bzl", "MAX_VERSION_TESTED", "MIN_VERSION")
 load(":toolchain.bzl", "NEEDS_TOOLS_ON_WINDOWS")
 load(":validate.bzl", "msix_alias_errors", "msix_application_errors", "msix_identity_errors", "msix_named_version_errors", "msix_publisher_errors", "msix_version_errors")
 
+visibility(["//msix", "//msix/tests"])
+
 MsixInfo = provider(
     doc = "Identity of one MSIX package.",
     fields = {

@@ -1,5 +1,7 @@
 """Providers for Bicep rules."""
 
+visibility(["//bicep/private/quality", "//bicep/tests"])
+
 BicepInfo = provider(
     doc = "Transitive Bicep sources and data of a bicep_library.",
     fields = {

@@ -4,6 +4,8 @@ load("@bazel_lib//lib:directory_path.bzl", "DirectoryPathInfo")
 load("//core:platform_key.bzl", "exe_name", "on_windows", "target_is_windows", "windows_os_attr")
 load("//core:rlocation.bzl", "runfiles_path")
 
+visibility(["//core/quality/testdata", "//javascript/private/quality/bin"])
+
 _NODE_OPTIONS = ["--preserve-symlinks-main"]
 
 def _generated_script(executable):

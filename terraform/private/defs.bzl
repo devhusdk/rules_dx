@@ -3,6 +3,8 @@
 load("//core:wrapper.bzl", "dx_quality_sources")
 load(":providers.bzl", "TerraformModuleInfo", "TerraformProviderInfo")
 
+visibility(["//terraform"])
+
 def _merge(label, merged, provider):
     kept = merged.get(provider.source)
     if kept == None:

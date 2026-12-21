@@ -5,6 +5,8 @@ load("//core:packaging.bzl", "claim_dest", "data_path")
 load("//core:platform.bzl", "platform_identity", "platforms_transition", "single_platform_attrs")
 load(":validate.bzl", "appimage_name_errors")
 
+visibility(["//appimage"])
+
 AppImageInfo = provider(
     doc = "Identity of one packaged AppImage.",
     fields = {

@@ -3,6 +3,8 @@
 load("//core:wrapper.bzl", "dx_quality_sources")
 load(":providers.bzl", "SQL_DIALECTS", "SqlDialectInfo", "sql_dialect_error")
 
+visibility(["//sql"])
+
 _EXTENSIONS = ["sql"]
 
 def _sql_library_impl(ctx):

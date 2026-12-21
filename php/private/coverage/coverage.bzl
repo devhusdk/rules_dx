@@ -5,6 +5,8 @@ load("//core:platform_key.bzl", "except_on", "only_on")
 load("//php/private:php.bzl", "descriptor_line", "ini_flags", "rf_prefixed")
 load("//php/private/toolchain:php.bzl", "TOOLCHAIN_TYPE")
 
+visibility(["//php/private", "//php/tests"])
+
 PhpPcovInfo = provider(
     doc = "A PHP that can load PCOV.",
     fields = {

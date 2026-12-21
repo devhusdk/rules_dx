@@ -4,6 +4,8 @@ load("//core:fetch.bzl", "fetch_pinned")
 load("//core:host.bzl", "host_cell_of")
 load(":pins.bzl", "ARCHES", "RUNTIMES", "TOOLS", "TOOL_BINARIES")
 
+visibility(["//appimage", "//appimage/tests"])
+
 HUB_NAME = "dx_appimage_tools"
 
 _BUILD = """package(default_visibility = ["//visibility:public"])

@@ -2,6 +2,8 @@
 
 load("//core/private:platform_constraints.bzl", "cell_constraints")
 
+visibility(["//core/tests", "//php/private", "//php/tests"])
+
 def _cell(key, interpreter = "php"):
     return struct(
         exec_compatible_with = cell_constraints(key),

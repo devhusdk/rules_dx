@@ -3,6 +3,8 @@
 load("//core:pins.bzl", "lock_problems", "lock_tag")
 load(":collections_repo.bzl", "collections_repo")
 
+visibility(["//ansible"])
+
 def _fail(message):
     fail("ansible collections: " + message)
 

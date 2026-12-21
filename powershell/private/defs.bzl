@@ -5,6 +5,8 @@ load("//core:rlocation.bzl", "rlocation_path")
 load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_forwarded_run_environment", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 
+visibility(["//powershell", "//powershell/private/coverage", "//powershell/private/ide", "//powershell/private/runfiles"])
+
 _DX_POWERSHELL_LIBRARY_PROVIDES = [
     _PwshInfo,
     DefaultInfo,

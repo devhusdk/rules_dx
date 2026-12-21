@@ -5,6 +5,8 @@ load("//core:root_only.bzl", "warn_dropped_tags")
 load("//core:toolchain_hub.bzl", "toolchain_target")
 load(":pbs_stripped.bzl", "PBS_STRIPPED")
 
+visibility(["//python", "//python/tests"])
+
 _TOOLCHAINS_ON = str(Label("//config:toolchains_on"))
 
 PLATFORMS = {

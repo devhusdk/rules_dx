@@ -4,6 +4,8 @@ load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("//core:wrapper.bzl", "dx_quality_sources")
 load(":defs.bzl", "FlatBuffersInfo", "resolve_root")
 
+visibility(["//flatbuffers", "//flatbuffers/tests"])
+
 def _conform_impl(ctx):
     lib = ctx.attr.library[FlatBuffersInfo]
     base = ctx.attr.baseline[FlatBuffersInfo]

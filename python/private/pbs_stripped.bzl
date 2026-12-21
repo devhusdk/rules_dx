@@ -1,5 +1,7 @@
 """Stripped python-build-standalone archives the pinned interpreters download."""
 
+visibility(["//python/tests"])
+
 PBS_STRIPPED = {
     "20260303": {
         "3.12/aarch64-apple-darwin": ("cpython-3.12.13+20260303-aarch64-apple-darwin-install_only_stripped.tar.gz", "377234f346fce41b6d3112b5ead89cb6af2d5596244f9edc1a739065770dde1f"),

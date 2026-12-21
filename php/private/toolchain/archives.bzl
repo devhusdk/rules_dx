@@ -3,6 +3,8 @@
 load("//core:fetch.bzl", "fetch_pin")
 load("//core:package_metadata.bzl", "write_package_metadata")
 
+visibility(["//php/private/coverage"])
+
 def _archive_impl(rctx):
     fetch_pin(
         rctx,

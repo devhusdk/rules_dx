@@ -10,6 +10,8 @@ load("//core/codegen:codegen.bzl", "CODEGEN_LIBRARY_ATTRS", "codegen_library_pro
 load("//core/codegen:schema.bzl", "SCHEMA_JAVA_TOOLCHAIN", "schema_java_aspect_outputs", "schema_java_library_providers")
 load(":defs.bzl", "FlatBuffersInfo", "resolve_root")
 
+visibility(["//flatbuffers", "//flatbuffers/tests"])
+
 _PRIVATE_ATTRS = {
     "_flatc": attr.label(
         default = Label("@dx_prebuilt//:flatc"),

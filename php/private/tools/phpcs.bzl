@@ -4,6 +4,8 @@ load("//core:rlocation.bzl", "runfiles_path")
 load("//php/private:php.bzl", "NATIVE_LAUNCHER_ATTRS", "rf", "write_launcher")
 load("//php/private/toolchain:php.bzl", "TOOLCHAIN_TYPE")
 
+visibility("private")
+
 PHPCS_INI = {
     "memory_limit": "512M",
 }

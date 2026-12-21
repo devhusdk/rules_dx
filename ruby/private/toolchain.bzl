@@ -7,6 +7,8 @@ load("//core/pins:dx_ruby.bzl", "DATA")
 load(":gems.bzl", "ruby_gems_repos")
 load(":seven_zip.bzl", "ruby_seven_zip")
 
+visibility(["//ruby"])
+
 _PORTABLE_RUBY = DATA["portable_ruby"]
 
 RUBY_VERSION = _PORTABLE_RUBY["version"]

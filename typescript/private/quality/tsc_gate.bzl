@@ -3,6 +3,8 @@
 load("@aspect_rules_js//js:libs.bzl", "js_binary_lib")
 load(":tsc.bzl", "TscInfo", "bin_relative", "tsc_aspect")
 
+visibility(["//typescript/private"])
+
 def _tsc_gate_impl(ctx):
     info = ctx.attr.project[TscInfo]
     marker = ctx.actions.declare_file(ctx.label.name + ".ok")

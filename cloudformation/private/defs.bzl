@@ -2,6 +2,8 @@
 
 load("//core:wrapper.bzl", "dx_quality_sources")
 
+visibility(["//cloudformation"])
+
 def _cloudformation_library_impl(ctx):
     return [
         DefaultInfo(files = depset(

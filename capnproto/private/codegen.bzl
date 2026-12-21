@@ -13,6 +13,8 @@ load("//core/codegen:schema.bzl", "SCHEMA_JAVA_TOOLCHAIN", "schema_cc_compile", 
 load("//core/testing:providers.bzl", "display_label")
 load(":providers.bzl", "CapnprotoInfo")
 
+visibility(["//capnproto", "//capnproto/tests"])
+
 _PRIVATE_ATTRS = {
     "_capnp": attr.label(
         default = Label("@dx_prebuilt//:capnp"),

@@ -3,6 +3,8 @@
 load("//core/quality:sources.bzl", "quality_sources_info")
 load(":layout.bzl", "ansible_layout_class")
 
+visibility(["//ansible"])
+
 def _ansible_library_impl(ctx):
     forced = {f.short_path: True for f in ctx.files.playbooks}
     srcs = {f: True for f in ctx.files.srcs}

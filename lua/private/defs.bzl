@@ -7,6 +7,8 @@ load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//lua/private:lua.bzl", "write_entry", _core_lua_binary = "lua_binary", _core_lua_library = "lua_library", _core_lua_test = "lua_test")
 load("//lua/private:providers.bzl", "LUA_COVERAGE_MODULE", _LUA_ENTRY_FORMAT = "LUA_ENTRY_FORMAT", _LUA_ENTRY_SUFFIX = "LUA_ENTRY_SUFFIX", _LuaEntryInfo = "LuaEntryInfo", _LuaInfo = "LuaInfo")
 
+visibility(["//lua", "//lua/tests"])
+
 LuaInfo = _LuaInfo
 LuaEntryInfo = _LuaEntryInfo
 LUA_ENTRY_FORMAT = _LUA_ENTRY_FORMAT

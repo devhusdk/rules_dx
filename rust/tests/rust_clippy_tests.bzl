@@ -171,3 +171,17 @@ clippy_graph_test = analysistest.make(
     },
     extra_target_under_test_aspects = [dx_clippy_aspect],
 )
+
+def _lint_shares_clippy_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    target = analysistest.target_under_test(env)
+    linked = target[OutputGroupInfo].clippy_diagnostics.to_list()
+    read = [f.path for a in target.actions if a.mnemonic == "Symlink" and a.outputs.to_list()[0] in linked for f in a.inputs.to_list()]
+    want = [f.path for f in ctx.attr.crate[DxClippyInfo].diagnostics]
+    asserts.equals(env, want, read, "the lint test does not read the diagnostics of the Clippy that dx lint runs")
+    return analysistest.end(env)
+
+lint_shares_clippy_test = analysistest.make(
+    _lint_shares_clippy_test_impl,
+    attrs = {"crate": attr.label(doc = "The crate the lint test under test lints.", aspects = [dx_clippy_aspect])},
+)

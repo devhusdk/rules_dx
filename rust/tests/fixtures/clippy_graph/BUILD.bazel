@@ -1,6 +1,7 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
-load("//rust/tests:rust_clippy_tests.bzl", "clippy_diagnostics", "clippy_graph_test")
+load("//rust/private/quality:lint_test.bzl", "lint_binary")
+load("//rust/tests:rust_clippy_tests.bzl", "clippy_diagnostics", "clippy_graph_test", "lint_shares_clippy_test")
 
 package(
     default_testonly = True,
@@ -78,6 +79,18 @@ clippy_graph_test(
     name = "mixed_clippy_graph_test",
     size = "small",
     target_under_test = ":mixed",
+)
+
+lint_binary(
+    name = "linted_test_lint",
+    targets = [":linted_test"],
+)
+
+lint_shares_clippy_test(
+    name = "linted_test_lint_shares_clippy_test",
+    size = "small",
+    crate = ":linted_test",
+    target_under_test = ":linted_test_lint",
 )
 
 clippy_diagnostics(

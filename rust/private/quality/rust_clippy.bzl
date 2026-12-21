@@ -74,10 +74,8 @@ def forwarded_info(target, attrs, provider):
             return wasm[provider]
     return None
 
-def _library_infos(ctx, graph):
+def _library_infos(ctx):
     """Returns the DxClippyInfo of each library dependency the aspect reaches, by crate owner, with those of a test's crate."""
-    if not graph:
-        return {}
     infos = {}
     crate = single_target(getattr(ctx.rule.attr, "crate", None))
     if crate != None and DxClippyInfo in crate:
@@ -117,12 +115,12 @@ def _variant(target, crate_info, deps, metadata):
         dep_info = dep_info,
     )
 
-def _clippy(target, ctx, graph):
-    """Runs Clippy on the crate, against the Clippy metadata of its libraries when graph is set, else against their rustc metadata."""
+def _dx_clippy_aspect_impl(target, ctx):
+    """Runs Clippy on the crate against the Clippy metadata of its libraries, and the rustc metadata of those that write none."""
     forwarded = forwarded_info(target, ctx.rule.attr, DxClippyInfo)
     if forwarded != None:
         return [forwarded]
-    infos = _library_infos(ctx, graph)
+    infos = _library_infos(ctx)
     unlinted = DxClippyInfo(deps = infos, diagnostics = [], plain_only = _reaches_variant(infos), variant = None)
     if OutputGroupInfo in target and hasattr(target[OutputGroupInfo], "clippy_checks"):
         return [unlinted]
@@ -131,10 +129,10 @@ def _clippy(target, ctx, graph):
         return [unlinted]
 
     plain_only = any([info.plain_only for info in infos.values()])
-    out_dir = ctx.label.name + (".dx_clippy" if graph else ".dx_lint_clippy")
+    out_dir = ctx.label.name + ".dx_clippy"
     deps = crate_info.deps
     metadata = None
-    if graph and not plain_only and crate_info.type != "proc-macro":
+    if not plain_only and crate_info.type != "proc-macro":
         deps = _variant_deps(crate_info, infos)
         if crate_info.type in ("lib", "rlib") and not crate_info.is_test:
             metadata = ctx.actions.declare_file(
@@ -173,46 +171,27 @@ def _clippy(target, ctx, graph):
         variant = _variant(target, crate_info, deps, metadata) if metadata else None,
     )]
 
-def _dx_clippy_aspect_impl(target, ctx):
-    return _clippy(target, ctx, True)
-
-def _dx_lint_clippy_aspect_impl(target, ctx):
-    return _clippy(target, ctx, False)
-
-def _clippy_aspect(implementation, attr_aspects, doc):
-    return aspect(
-        implementation = implementation,
-        attr_aspects = ["actual", "upstream", "wasm_file"] + attr_aspects,
-        propagation_predicate = language_helper_admits("rust"),
-        doc = doc,
-        fragments = ["cpp"],
-        attrs = {
-            "_clippy_error_format": attr.label(default = "@rules_rust//rust/settings:clippy_error_format"),
-            "_clippy_flag": attr.label(default = "@rules_rust//rust/settings:clippy_flag"),
-            "_clippy_flags": attr.label(default = "@rules_rust//rust/settings:clippy_flags"),
-            "_config": attr.label(allow_single_file = True, default = "@rules_rust//rust/settings:clippy.toml"),
-            "_error_format": attr.label(default = "@rules_rust//rust/settings:error_format"),
-            "_extra_rustc_flag": attr.label(default = "@rules_rust//rust/settings:extra_rustc_flag"),
-            "_incompatible_change_clippy_error_format": attr.label(default = "@rules_rust//rust/settings:incompatible_change_clippy_error_format"),
-            "_per_crate_rustc_flag": attr.label(default = "@rules_rust//rust/settings:per_crate_rustc_flag"),
-            "_process_wrapper": attr.label(default = "@rules_rust//util/process_wrapper", executable = True, cfg = "exec"),
-        },
-        provides = [DxClippyInfo],
-        required_providers = [
-            [rust_common.crate_info],
-            [rust_common.test_crate_info],
-        ],
-        toolchains = [RUST_TOOLCHAIN_TYPE, config_common.toolchain_type(CLIPPY_TOOLCHAIN_TYPE, mandatory = False)] + use_cc_toolchain(mandatory = False),
-    )
-
-dx_clippy_aspect = _clippy_aspect(
-    _dx_clippy_aspect_impl,
-    ["crate", "deps"],
-    "Runs clippy with unused_crate_dependencies forced to a warning and keeps its JSON diagnostics. Each library's Clippy also writes the .rmeta its dependents' Clippy reads, as cargo clippy does, so dx check type-checks a library once.",
-)
-
-dx_lint_clippy_aspect = _clippy_aspect(
-    _dx_lint_clippy_aspect_impl,
-    [],
-    "Runs clippy with unused_crate_dependencies forced to a warning and keeps its JSON diagnostics. Clippy reads the rustc metadata of the crate's dependencies, which the build of a test shares.",
+dx_clippy_aspect = aspect(
+    implementation = _dx_clippy_aspect_impl,
+    attr_aspects = ["actual", "crate", "deps", "upstream", "wasm_file"],
+    propagation_predicate = language_helper_admits("rust"),
+    doc = "Runs clippy with unused_crate_dependencies forced to a warning and keeps its JSON diagnostics, which dx lint and the lint tests both read. Each library's Clippy also writes the .rmeta its dependents' Clippy reads, as cargo clippy does, so dx check type-checks a library once.",
+    fragments = ["cpp"],
+    attrs = {
+        "_clippy_error_format": attr.label(default = "@rules_rust//rust/settings:clippy_error_format"),
+        "_clippy_flag": attr.label(default = "@rules_rust//rust/settings:clippy_flag"),
+        "_clippy_flags": attr.label(default = "@rules_rust//rust/settings:clippy_flags"),
+        "_config": attr.label(allow_single_file = True, default = "@rules_rust//rust/settings:clippy.toml"),
+        "_error_format": attr.label(default = "@rules_rust//rust/settings:error_format"),
+        "_extra_rustc_flag": attr.label(default = "@rules_rust//rust/settings:extra_rustc_flag"),
+        "_incompatible_change_clippy_error_format": attr.label(default = "@rules_rust//rust/settings:incompatible_change_clippy_error_format"),
+        "_per_crate_rustc_flag": attr.label(default = "@rules_rust//rust/settings:per_crate_rustc_flag"),
+        "_process_wrapper": attr.label(default = "@rules_rust//util/process_wrapper", executable = True, cfg = "exec"),
+    },
+    provides = [DxClippyInfo],
+    required_providers = [
+        [rust_common.crate_info],
+        [rust_common.test_crate_info],
+    ],
+    toolchains = [RUST_TOOLCHAIN_TYPE, config_common.toolchain_type(CLIPPY_TOOLCHAIN_TYPE, mandatory = False)] + use_cc_toolchain(mandatory = False),
 )

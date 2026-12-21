@@ -42,6 +42,7 @@ def _impl(ctx):
     runfiles = ctx.runfiles(files = [files], symlinks = symlinks).merge(ctx.attr._check[0][DefaultInfo].default_runfiles)
     return [
         DefaultInfo(executable = executable, runfiles = runfiles),
+        OutputGroupInfo(rebuilt_identical_files = depset([files])),
         RunEnvironmentInfo({"DX_REBUILT_IDENTICAL_FILES": rlocation_path(ctx, files)}),
     ]
 

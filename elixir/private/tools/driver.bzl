@@ -3,7 +3,7 @@
 load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS", "write_native_launcher")
 load("//core:platform_key.bzl", "target_is_windows")
 load("//core:rlocation.bzl", "runfiles_path")
-load("//erlang/private:providers.bzl", "ErlangAppInfo")
+load("//erlang:defs.bzl", "ErlangAppInfo")
 load(":launcher.bzl", "elixir_descriptor", "elixir_root_key", "launcher_key")
 
 def _elixir_driver_impl(ctx):

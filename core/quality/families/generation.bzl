@@ -1,11 +1,11 @@
 """Schema and code generation real quality aspects (Cap'n Proto, FlatBuffers, Avro, Thrift)."""
 
-load("//avro/private:providers.bzl", "AvroInfo")
-load("//capnproto/private:providers.bzl", "CapnprotoInfo")
+load("//avro:defs.bzl", "AvroInfo")
+load("//capnproto:defs.bzl", "CapnprotoInfo")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_exec_line", "real_make_aspect", "real_member", "real_resolve_list")
 load("//core/quality/private:native_config_impl.bzl", "native_config_scratch_rel")
-load("//flatbuffers/private:defs.bzl", "FlatBuffersInfo")
-load("//thrift/private:defs.bzl", "ThriftInfo")
+load("//flatbuffers:defs.bzl", "FlatBuffersInfo")
+load("//thrift:defs.bzl", "ThriftInfo")
 
 visibility("public")
 

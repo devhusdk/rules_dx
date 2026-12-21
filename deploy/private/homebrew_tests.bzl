@@ -3,6 +3,8 @@
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":validate_homebrew.bzl", "homebrew_formula_error", "homebrew_repo_error", "homebrew_text_error")
 
+visibility("private")
+
 def homebrew_unit_tests(name):
     starlark_test(
         name = name,

@@ -2,6 +2,8 @@
 
 load(":validate.bzl", "NAME_CHARS", "only_chars")
 
+visibility("private")
+
 _VALID_TAG_CHARS = NAME_CHARS
 
 def github_notes_error(notes, notes_file = None, notes_diff = []):

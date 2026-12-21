@@ -8,6 +8,8 @@ load(":config.bzl", "DEPLOY_TOOL", "deploy_attrs", "deploy_config", "deploy_iden
 load(":deployment.bzl", "deployment")
 load(":validate_pub.bzl", "PUB_DEFAULT_REGISTRY_URL", "pub_name_error", "pub_registry_url_error", "pub_version_error")
 
+visibility(["//deploy/tests/fixtures/pub_package"])
+
 _MANIFEST = LOCK_REGISTRY["pub"]["manifest"]
 
 FLUTTER_TOOLCHAIN = "@rules_flutter//flutter:toolchain_type"

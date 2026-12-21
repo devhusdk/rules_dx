@@ -3,6 +3,8 @@
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":validate_luarocks.bzl", "luarocks_name_error", "luarocks_rockspec_error", "luarocks_version_error")
 
+visibility("private")
+
 def luarocks_unit_tests(name):
     starlark_test(
         name = name,

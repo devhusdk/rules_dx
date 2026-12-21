@@ -2,6 +2,8 @@
 
 load(":validate.bzl", "VERSION_CHARS", "charset_error")
 
+visibility("private")
+
 def helm_version_error(version):
     """Validates one chart release version value."""
     return charset_error(

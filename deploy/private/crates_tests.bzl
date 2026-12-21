@@ -5,6 +5,8 @@ load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//tools/testing:analysis_actions.bzl", "sole_file_write")
 load(":validate_crates.bzl", "crates_name_error", "crates_version_error")
 
+visibility("private")
+
 def crates_unit_tests(name):
     starlark_test(
         name = name,

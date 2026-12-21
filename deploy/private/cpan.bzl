@@ -5,6 +5,8 @@ load(":config.bzl", "DEPLOY_TOOL", "deploy_attrs", "deploy_config", "deploy_iden
 load(":deployment.bzl", "deployment")
 load(":validate_cpan.bzl", "cpan_dist_error", "cpan_name_error", "cpan_version_error")
 
+visibility("private")
+
 def _cpan_config_impl(ctx):
     """Writes the deploy config for one CPAN deployment."""
     dist_files = ctx.attr.dist[DefaultInfo].files.to_list()

@@ -5,6 +5,8 @@ load("//core/testing:defs.bzl", "actions_test", "expect_equal", "starlark_test")
 load("//tools/testing:analysis_actions.bzl", "sole_file_write")
 load(":validate_github.bzl", "github_asset_collision_error", "github_notes_error", "github_tag_error")
 
+visibility("private")
+
 def github_unit_tests(name):
     starlark_test(
         name = name,

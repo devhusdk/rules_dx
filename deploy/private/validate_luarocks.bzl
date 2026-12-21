@@ -2,6 +2,8 @@
 
 load(":validate.bzl", "NAME_CHARS", "VERSION_CHARS", "charset_error", "suffix_error")
 
+visibility("private")
+
 def luarocks_name_error(package):
     """Validates one rock package name value."""
     return charset_error(

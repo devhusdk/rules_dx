@@ -1,5 +1,7 @@
 """Validators for the native_runtime deploy rule."""
 
+visibility("private")
+
 REDISTRIBUTIONS = ["app_local", "os_supplied", "build_only"]
 
 def native_runtime_error(version, source, redistribution, file_count, has_notice, provides_count = 0):

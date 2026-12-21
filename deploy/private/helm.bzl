@@ -8,6 +8,8 @@ load(":deployment.bzl", "deployment")
 load(":validate_helm.bzl", "helm_version_error")
 load(":validate_oci.bzl", "oci_registry_error", "oci_repository_error")
 
+visibility(["//deploy/tests/fixtures/helm_chart"])
+
 def _helm_config_impl(ctx):
     """Writes the deploy config for one Helm chart deployment."""
     info = ctx.attr.chart[HelmChartInfo]

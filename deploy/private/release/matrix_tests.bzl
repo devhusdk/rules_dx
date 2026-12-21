@@ -3,6 +3,8 @@
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":matrix.bzl", "release_cell_archive", "release_cell_symbols", "release_matrix_cell", "release_matrix_error", "release_matrix_json", "release_matrix_names")
 
+visibility("private")
+
 def _field(field):
     """Returns one field of every cell in matrix order."""
     return [release_matrix_cell(name)[field] for name in release_matrix_names()]

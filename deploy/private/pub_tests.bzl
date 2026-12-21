@@ -6,6 +6,8 @@ load("//tools/testing:analysis_actions.bzl", "sole_file_write")
 load(":pub.bzl", "FLUTTER_TOOLCHAIN")
 load(":validate_pub.bzl", "PUB_DEFAULT_REGISTRY_URL", "pub_name_error", "pub_registry_url_error", "pub_version_error")
 
+visibility("private")
+
 def pub_unit_tests(name):
     starlark_test(
         name = name,

@@ -2,6 +2,8 @@
 
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 
+visibility(["//deploy"])
+
 _LAUNCHERS = [
     "bazelisk-darwin-amd64",
     "bazelisk-darwin-arm64",

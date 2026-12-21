@@ -7,6 +7,8 @@ load(":config.bzl", "DxDeployConfigInfo", "DxRegistryArtifactsInfo")
 load(":sbom.bzl", "DxSbomFileInfo")
 load(":validate.bzl", "parse_size_budget", "size_budget_error")
 
+visibility(["//deploy/private/release", "//deploy/private/sbom_demo"])
+
 DeployInfo = provider(
     doc = "Deploy entrypoint identity and default build mode for dx deploy dispatch.",
     fields = {

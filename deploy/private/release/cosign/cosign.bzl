@@ -2,6 +2,8 @@
 
 load("//core/pins:dx_cosign.bzl", "DATA")
 
+visibility(["//deploy/private", "//deploy/private/release", "//tools/ci"])
+
 COSIGN_PLATFORMS = {name[len("cosign_"):]: pin for name, pin in DATA["archives"].items()}
 
 CosignInfo = provider(

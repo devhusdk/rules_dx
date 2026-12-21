@@ -2,6 +2,8 @@
 
 load(":validate.bzl", "LOWER_ALNUM", "NAME_CHARS", "only_chars")
 
+visibility("private")
+
 def homebrew_formula_error(formula):
     """Validates one formula name value."""
     if type(formula) != "string" or formula == "":

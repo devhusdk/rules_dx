@@ -3,6 +3,8 @@
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":validate_packagist.bzl", "packagist_composer_error", "packagist_name_error", "packagist_repository_error")
 
+visibility("private")
+
 def packagist_unit_tests(name):
     starlark_test(
         name = name,

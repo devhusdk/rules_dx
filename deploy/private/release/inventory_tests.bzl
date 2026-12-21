@@ -6,6 +6,8 @@ load("//deploy/private:native_runtime.bzl", "native_runtime")
 load(":inventory.bzl", "ShippedCratesInfo", "crate_name_tag", "inventory_text_path", "license_text_member", "shipped_crates_aspect", "shipped_inventory")
 load(":inventory_texts.bzl", "inventory_text_pins")
 
+visibility("private")
+
 _SHA_A = "a" * 64
 
 _SHA_B = "b" * 64

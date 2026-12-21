@@ -2,6 +2,8 @@
 
 load("//core/modules:versions.bzl", "DOTNET_VERSION")
 
+visibility("private")
+
 IMAGE_BASES = {
     "cc": {
         "linux/amd64": "@distroless_cc_linux_amd64",

@@ -5,6 +5,8 @@ load(":config.bzl", "DEPLOY_TOOL", "DxDeployConfigInfo", "deploy_attrs", "deploy
 load(":deployment.bzl", "deployment")
 load(":validate_homebrew.bzl", "homebrew_formula_error", "homebrew_repo_error", "homebrew_text_error")
 
+visibility("private")
+
 def _homebrew_config_impl(ctx):
     """Writes the deploy config for one Homebrew tap deployment."""
     release = ctx.attr.release[DxDeployConfigInfo]

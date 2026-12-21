@@ -4,6 +4,8 @@ load("//core:platform_key.bzl", "on_windows", "only_on")
 load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE", "coreutils_copy")
 load(":native_runtime.bzl", "NativeRuntimeInfo")
 
+visibility(["//deploy/private/native_probe/dx_native_probe"])
+
 NATIVE_PROBE_COMPATIBLE = only_on([Label("//core/env:linux_x86_64"), Label("//core/env:windows_x86_64")])
 
 NATIVE_PROBE_PLATFORM = on_windows("win_amd64", "linux_x86_64")

@@ -4,6 +4,8 @@ load("@rules_cc//cc:find_cc_toolchain.bzl", "CC_TOOLCHAIN_TYPE", "find_cc_toolch
 load("//core:native_coverage.bzl", "dx_toolchain_tool")
 load("//core:platform_key.bzl", "exe_name")
 
+visibility(["//deploy/private/symbols/fixture"])
+
 def _split_impl(ctx):
     cc_toolchain = find_cc_toolchain(ctx, mandatory = False)
     toolchain_objcopy = dx_toolchain_tool(cc_toolchain, "llvm-objcopy")

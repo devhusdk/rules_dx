@@ -5,6 +5,8 @@ load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//deploy/private/release/cosign:cosign.bzl", "COSIGN_PLATFORMS")
 load(":signing.bzl", "SIGNING_BUNDLE_MEDIA_TYPE", "SIGNING_COSIGN_VERSION", "SIGNING_ISSUER", "signing_bundle_media_error", "signing_bundle_names", "signing_cosign_error", "signing_identity_error")
 
+visibility("private")
+
 def signing_unit_tests(name):
     starlark_test(
         name = name,

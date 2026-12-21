@@ -2,6 +2,8 @@
 
 load(":validate.bzl", "NAME_CHARS", "charset_error", "https_url_error", "suffix_error")
 
+visibility("private")
+
 _VALID_NAME_CHARS = NAME_CHARS
 
 PYPI_DEFAULT_REGISTRY_URL = "https://upload.pypi.org/legacy/"

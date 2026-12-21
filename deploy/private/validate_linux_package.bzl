@@ -3,6 +3,8 @@
 load("//core:platform_key.bzl", "arch_name")
 load(":validate.bzl", "NAME_CHARS", "VERSION_CHARS", "charset_error", "only_chars")
 
+visibility("private")
+
 LINUX_PACKAGE_FORMATS = ["deb", "rpm", "apk"]
 
 def linux_package_arch_error(os, cpu):

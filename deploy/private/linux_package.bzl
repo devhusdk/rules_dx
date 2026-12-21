@@ -6,6 +6,8 @@ load(":config.bzl", "deploy_attrs", "deploy_identity")
 load(":github.bzl", "github_deploy")
 load(":validate_linux_package.bzl", "LINUX_PACKAGE_FORMATS", "linux_package_arch_error", "linux_package_dst_error", "linux_package_formats_error", "linux_package_name_error", "linux_package_version_error")
 
+visibility(["//deploy/tests/fixtures/linux_package"])
+
 def linux_package_filename(package, version, arch, fmt):
     """Returns the file name of one built package."""
     return package + "_" + version + "_" + arch + "." + fmt

@@ -6,6 +6,8 @@ load(":config.bzl", "DEPLOY_TOOL", "deploy_attrs", "deploy_config", "deploy_iden
 load(":deployment.bzl", "deployment")
 load(":validate_nuget.bzl", "NUGET_DEFAULT_REGISTRY_URL", "nuget_id_error", "nuget_nupkg_error", "nuget_registry_url_error", "nuget_version_error")
 
+visibility("private")
+
 def _nuget_config_impl(ctx):
     """Writes the deploy config for one NuGet deployment."""
     nupkg_files = ctx.attr.nupkg[DefaultInfo].files.to_list()

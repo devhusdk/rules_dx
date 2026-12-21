@@ -4,6 +4,8 @@ load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":archive.bzl", "archive_filenames", "consumer_identity_text", "consumer_resource_member", "native_library_name")
 load(":validate_archive.bzl", "consumer_identity_error")
 
+visibility("private")
+
 def archive_unit_tests(name):
     starlark_test(
         name = name,

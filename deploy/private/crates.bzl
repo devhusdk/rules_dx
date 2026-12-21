@@ -7,6 +7,8 @@ load(":config.bzl", "DEPLOY_TOOL", "DxRegistryArtifactsInfo", "deploy_attrs", "d
 load(":deployment.bzl", "deployment")
 load(":validate_crates.bzl", "crates_name_error", "crates_version_error")
 
+visibility("private")
+
 _MANIFEST = LOCK_REGISTRY["cargo"]["manifest"]
 
 def _crates_config_impl(ctx):

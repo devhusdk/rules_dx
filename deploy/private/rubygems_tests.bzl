@@ -3,6 +3,8 @@
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":validate_rubygems.bzl", "rubygems_name_error", "rubygems_version_error")
 
+visibility("private")
+
 def rubygems_unit_tests(name):
     starlark_test(
         name = name,

@@ -8,6 +8,8 @@ load(":config.bzl", "DEPLOY_TOOL", "deploy_attrs", "deploy_config", "deployment_
 load(":deployment.bzl", "deployment")
 load(":validate_pypi.bzl", "PYPI_DEFAULT_REGISTRY_URL", "pypi_name_error", "pypi_registry_url_error", "pypi_wheel_error")
 
+visibility(["//deploy/private/sbom_demo"])
+
 def _pypi_config_impl(ctx):
     """Writes the deploy config for one PyPI deployment."""
     wheel = ctx.attr.wheel[0]

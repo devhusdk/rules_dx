@@ -6,6 +6,8 @@ load("//tools/testing:analysis_actions.bzl", "sole_file_write")
 load(":cloudflare.bzl", "cloudflare_pages_intent")
 load(":validate_cloudflare.bzl", "cloudflare_pages_error")
 
+visibility("private")
+
 _ACCOUNT = "0123456789abcdef0123456789abcdef"
 
 def _site_dir_impl(ctx):

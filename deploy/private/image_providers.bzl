@@ -1,5 +1,7 @@
 """Providers of the OCI image quality wrapper."""
 
+visibility(["//core/quality"])
+
 OciImageQualityInfo = provider(
     doc = "The OCI layout directory and name of an image that dx lint scans.",
     fields = {

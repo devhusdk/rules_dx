@@ -1,5 +1,7 @@
 """The Go toolchain's go binary, for apidiff."""
 
+visibility(["//deploy/private/pins"])
+
 def _go_binary_impl(ctx):
     sdk = ctx.toolchains["@rules_go//go:toolchain"].sdk
     runfiles = ctx.runfiles(transitive_files = depset([sdk.go], transitive = [sdk.srcs, sdk.libs, sdk.tools, sdk.headers]))

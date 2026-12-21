@@ -3,6 +3,8 @@
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":bcr.bzl", "bcr_source_error")
 
+visibility("private")
+
 def bcr_unit_tests(name):
     starlark_test(
         name = name,

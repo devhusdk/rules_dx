@@ -4,6 +4,8 @@ load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":npm.bzl", "npm_effective_provenance", "npm_filenames")
 load(":validate_npm.bzl", "npm_access_error", "npm_package_error", "npm_provenance_error", "npm_registry_url_error", "npm_tag_error")
 
+visibility("private")
+
 def npm_unit_tests(name):
     starlark_test(
         name = name,

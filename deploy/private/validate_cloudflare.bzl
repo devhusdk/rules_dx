@@ -2,6 +2,8 @@
 
 load(":validate.bzl", "NAME_CHARS", "only_chars")
 
+visibility("private")
+
 _HEX = "0123456789abcdef"
 
 _PROJECT_CHARS = "abcdefghijklmnopqrstuvwxyz0123456789-"

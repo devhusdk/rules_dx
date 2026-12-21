@@ -3,6 +3,8 @@
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":api_compat.bzl", "API_COMPAT_ATTRS", "api_compat_error")
 
+visibility("private")
+
 def api_compat_unit_tests(name):
     starlark_test(
         name = name,

@@ -2,6 +2,8 @@
 
 load(":validate.bzl", "size_budget_error")
 
+visibility(["//deploy/private/release", "//deploy/private/sbom_demo"])
+
 DxDeployConfigInfo = provider(
     doc = "One deploy config JSON file that the shared deploy_tool reads through DX_DEPLOY_CONFIG.",
     fields = {

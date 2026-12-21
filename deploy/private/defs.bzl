@@ -30,6 +30,8 @@ load(":resources.bzl", _resources = "resources")
 load(":rubygems.bzl", _rubygems_deploy = "rubygems_deploy")
 load(":sbom.bzl", _sbom = "sbom")
 
+visibility(["//deploy"])
+
 DeployInfo = _DeployInfo
 NativeRuntimeInfo = _NativeRuntimeInfo
 VALID_DEPLOY_BUILD_MODES = _VALID_DEPLOY_BUILD_MODES

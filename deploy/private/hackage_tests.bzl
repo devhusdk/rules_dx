@@ -3,6 +3,8 @@
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":validate_hackage.bzl", "hackage_name_error", "hackage_sdist_error", "hackage_version_error")
 
+visibility("private")
+
 def hackage_unit_tests(name):
     starlark_test(
         name = name,

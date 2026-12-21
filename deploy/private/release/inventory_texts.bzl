@@ -2,6 +2,8 @@
 
 load("//core:fetch.bzl", "fetch_pinned")
 
+visibility("private")
+
 _TEXT_KEYS = ["sha256", "url"]
 
 _BUILD = """filegroup(

@@ -1,5 +1,6 @@
 #[cfg(test)]
 mod tests {
+    use dx_module_bazel::{ModuleFile, Value};
     use std::fs;
     use std::io;
     use std::path::Path;
@@ -18,17 +19,33 @@ mod tests {
         Ok(())
     }
 
-    fn exports_build_to_root(build: &str) -> bool {
-        build.split("exports_files(").skip(1).any(|chunk| {
-            let call = chunk.split(")\n").next().unwrap_or("");
-            call.contains("\"BUILD.bazel\"") && call.contains("\"//:__pkg__\"")
+    fn parse(path: &Path) -> ModuleFile {
+        let text = fs::read_to_string(path)
+            .unwrap_or_else(|error| panic!("read {}: {error}", path.display()));
+        ModuleFile::parse_build(&text)
+            .unwrap_or_else(|error| panic!("parse {}: {error}", path.display()))
+    }
+
+    fn exports_build_to_root(build: &ModuleFile) -> bool {
+        build.calls_named("exports_files").any(|call| {
+            let files = call.positional.first().and_then(Value::as_list);
+            files.is_some_and(|files| {
+                files
+                    .iter()
+                    .filter_map(Value::as_str_literal)
+                    .any(|file| file.value == "BUILD.bazel")
+            }) && call.str_list("visibility").contains(&"//:__pkg__")
         })
     }
 
     #[test]
     fn root_build_lists_every_package_build_it_can_see() {
         let root = dx_testing::runfiles_root();
-        let root_build = fs::read_to_string(root.join("BUILD.bazel")).expect("read BUILD.bazel");
+        let root_build = parse(&root.join("BUILD.bazel"));
+        let listed: Vec<&str> = root_build
+            .calls_named("real_source_target")
+            .flat_map(|call| call.str_list("starlark_srcs"))
+            .collect();
         let mut packages = Vec::new();
         build_files(&root, "", &mut packages).expect("walk the runfiles");
         assert!(
@@ -38,11 +55,10 @@ mod tests {
         let missing: Vec<String> = packages
             .iter()
             .filter(|package| {
-                let build = fs::read_to_string(root.join(package).join("BUILD.bazel"))
-                    .expect("read package BUILD.bazel");
+                let build = parse(&root.join(package).join("BUILD.bazel"));
                 exports_build_to_root(&build)
-                    && !build.contains("real_source_target(")
-                    && !root_build.contains(&format!("\"//{package}:BUILD.bazel\""))
+                    && build.calls_named("real_source_target").next().is_none()
+                    && !listed.contains(&format!("//{package}:BUILD.bazel").as_str())
             })
             .map(|package| format!("//{package}:BUILD.bazel"))
             .collect();

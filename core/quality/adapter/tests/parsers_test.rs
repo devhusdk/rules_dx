@@ -808,7 +808,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        prettier::parse_prettier_check(input, code, files)
+        prettier::parse_prettier_check_with_sources(input, code, files, |_| None)
     }
 
     fn fuzz_psscriptanalyzer(

@@ -277,7 +277,8 @@
       "archives/dx_jmh_generator_reflection",
       "archives/dx_jmh_jopt_simple",
       "archives/dx_thrift_commons_lang3",
-      "archives/dx_thrift_slf4j"
+      "archives/dx_thrift_slf4j",
+      "cells"
     ],
     "julia/pins.json": [
       "archives/julia_src",

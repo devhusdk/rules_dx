@@ -4,7 +4,31 @@ use std::thread::{self, ThreadId};
 
 pub(super) const NOTEBOOK_DIRTY: &str = "{\n  \"cells\": [\n    {\n      \"cell_type\": \"markdown\",\n      \"metadata\": {},\n      \"source\": [\"# Title\"]\n    },\n    {\n      \"cell_type\": \"code\",\n      \"execution_count\": 7,\n      \"metadata\": {\"tags\": [\"keep\"]},\n      \"outputs\": [{\"name\": \"stdout\", \"output_type\": \"stream\", \"text\": [\"hi\\n\"]}],\n      \"source\": [\n        \"import os\\n\",\n        \"print('hi')\"\n      ]\n    },\n    {\n      \"cell_type\": \"code\",\n      \"execution_count\": null,\n      \"metadata\": {},\n      \"outputs\": [],\n      \"source\": [\"x   =   1\"]\n    }\n  ],\n  \"metadata\": {\"language_info\": {\"name\": \"python\"}},\n  \"nbformat\": 4,\n  \"nbformat_minor\": 5\n}\n";
 
-pub(super) struct SpawnCount(Mutex<Vec<(ThreadId, usize)>>);
+pub(super) struct PerThread<T>(Mutex<Vec<(ThreadId, T)>>);
+
+pub(super) type SpawnCount = PerThread<usize>;
+
+pub(super) type SpawnLog = PerThread<Vec<Vec<String>>>;
+
+impl<T: Default> PerThread<T> {
+    pub(super) const fn new() -> Self {
+        Self(Mutex::new(Vec::new()))
+    }
+
+    pub(super) fn reset(&self) {
+        self.with(|value| *value = T::default());
+    }
+
+    fn with<R>(&self, act: impl FnOnce(&mut T) -> R) -> R {
+        let me = thread::current().id();
+        let mut all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let at = all.iter().position(|(id, _)| *id == me).unwrap_or_else(|| {
+            all.push((me, T::default()));
+            all.len().saturating_sub(1)
+        });
+        act(&mut all[at].1)
+    }
+}
 
 impl SpawnCount {
     pub(super) fn bump(&self) -> usize {
@@ -18,23 +42,24 @@ impl SpawnCount {
     pub(super) fn get(&self) -> usize {
         self.with(|count| *count)
     }
+}
 
-    pub(super) const fn new() -> Self {
-        Self(Mutex::new(Vec::new()))
+impl SpawnLog {
+    pub(super) fn record(&self, files: &[PathBuf]) {
+        let names = files
+            .iter()
+            .map(|file| {
+                file.file_name()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .collect();
+        self.with(|spawns| spawns.push(names));
     }
 
-    pub(super) fn reset(&self) {
-        self.with(|count| *count = 0);
-    }
-
-    fn with<T>(&self, act: impl FnOnce(&mut usize) -> T) -> T {
-        let me = thread::current().id();
-        let mut all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        let at = all.iter().position(|&(id, _)| id == me).unwrap_or_else(|| {
-            all.push((me, 0));
-            all.len().saturating_sub(1)
-        });
-        act(&mut all[at].1)
+    pub(super) fn spawns(&self) -> Vec<Vec<String>> {
+        self.with(|spawns| spawns.clone())
     }
 }
 

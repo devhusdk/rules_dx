@@ -1,5 +1,4 @@
 use crate::locks;
-use crate::locks::split_paren_spec;
 use crate::vuln;
 use crate::vuln::LockedPackage;
 use dx_error::DxError;
@@ -8,45 +7,34 @@ use dx_error::DxError;
 pub fn parse_paket_lock(input: &str) -> Result<Vec<LockedPackage>, DxError> {
     let text = locks::strip_bom(input);
     let mut out = Vec::new();
-    let mut in_nuget = false;
-    let mut in_git = false;
+    let mut git_section = None;
     for line in text.lines() {
         let trimmed = line.trim();
-        if trimmed == "NUGET" {
-            in_nuget = true;
-            in_git = false;
+        if trimmed.is_empty() {
             continue;
         }
-        if trimmed == "GIT" {
-            in_nuget = false;
-            in_git = true;
+        let indent = locks::indent_of(line);
+        if indent == 0 {
+            git_section = match trimmed {
+                "NUGET" => Some(false),
+                "GIT" => Some(true),
+                _ => None,
+            };
             continue;
         }
-        if trimmed == "HTTP" || trimmed == "GITHUB" {
-            in_nuget = false;
-            in_git = false;
+        let Some(is_git) = git_section else {
+            continue;
+        };
+        if indent != 4 {
             continue;
         }
-        if !in_nuget && !in_git {
-            continue;
-        }
-        if trimmed.is_empty()
-            || trimmed.starts_with("remote:")
-            || trimmed.starts_with("GROUP")
-            || trimmed.starts_with("RESTRICTION:")
-        {
-            continue;
-        }
-        let indent = line.len().saturating_sub(line.trim_start().len());
-        if indent > 4 {
-            continue;
-        }
-        if let Some((name, version)) = split_paket_line(trimmed) {
-            out.push(LockedPackage {
-                is_git: in_git,
-                ..LockedPackage::new("nuget", name, version)
-            });
-        }
+        let (name, version) = split_paket_line(trimmed).ok_or_else(|| {
+            DxError::failure(format!("invalid lock: unreadable package line {trimmed:?}"))
+        })?;
+        out.push(LockedPackage {
+            is_git,
+            ..LockedPackage::new("nuget", name, version)
+        });
     }
     out.sort_by_cached_key(|package| {
         (
@@ -65,8 +53,14 @@ pub fn parse_paket_lock(input: &str) -> Result<Vec<LockedPackage>, DxError> {
 }
 
 pub(crate) fn split_paket_line(trimmed: &str) -> Option<(String, String)> {
-    let (name, version) = split_paren_spec(trimmed)?;
-    if name.contains("remote") {
+    let package = trimmed
+        .split_once(" - ")
+        .map_or(trimmed, |(package, _)| package);
+    let (name, version) = package.strip_suffix(')')?.split_once(" (")?;
+    let malformed = |part: &str| {
+        part.is_empty() || part.contains(|c: char| c.is_whitespace() || "():".contains(c))
+    };
+    if malformed(name) || malformed(version) {
         return None;
     }
     Some((name.to_owned(), version.to_owned()))

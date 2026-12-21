@@ -1,6 +1,8 @@
 use super::runners::FailFrom;
 use super::runners::Rewrite;
+use super::support::SHARED_BUILD_LAUNCHES;
 use super::support::capture_path;
+use super::support::launched_phases;
 use super::support::merged_runs;
 use super::support::umbrella_invocation;
 use super::support::umbrella_with_broken_capture;
@@ -112,8 +114,8 @@ fn check_json_names_every_skipped_phase() {
     assert_eq!(finished["exit_code"], serde_json::json!(36i32));
     assert_eq!(finished["results_complete"], serde_json::json!(false));
     assert_eq!(
-        harness.seen_env.borrow().len(),
-        2,
+        launched_phases(&harness),
+        SHARED_BUILD_LAUNCHES,
         "unsafe work never starts"
     );
 }

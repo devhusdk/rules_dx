@@ -1,6 +1,6 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/ide:ide_tool.bzl", "ide_go_tool")
-load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//:__subpackages__"])
 
@@ -17,8 +17,4 @@ real_source_target(
     tags = ["corpus"],
 )
 
-filegroup(
-    name = "module_srcs",
-    srcs = module_srcs_glob(),
-    visibility = ["//:__subpackages__"],
-)
+module_srcs(name = "module_srcs")

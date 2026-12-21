@@ -8,7 +8,7 @@ load("//core/codegen:codegen_tests.bzl", "codegen_shard_argv_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//java:defs.bzl", "java_test")
 load("//rust:defs.bzl", "rust_test")
-load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/testing:module_srcs.bzl", "module_srcs", "module_srcs_glob")
 load(":defs_tests.bzl", "capnp_library_tests")
 load(":failure_tests.bzl", "capnp_undeclared_rust_test")
 
@@ -57,26 +57,17 @@ cc_test(
 
 codegen_shard_argv_test(
     name = "shapes_cc_shard_argv_test",
-    expected = [
-        "--producer",
-        "//capnproto/tests:shapes_cc",
-        "--language",
-        "cpp",
-        "--entry",
+    entries = [
         "gen/capnproto/tests/fixtures/api/kind.capnp.h|gen||capnproto/tests/fixtures/api/_capnp_cc/capnproto/tests/fixtures/api/kind.capnp.h",
-        "--entry",
         "gen/capnproto/tests/fixtures/api/shape.capnp.h|gen||capnproto/tests/fixtures/api/_capnp_cc/capnproto/tests/fixtures/api/shape.capnp.h",
-        "--entry",
         "gen/capnproto/tests/fixtures/api/kind.capnp.c++|gen||capnproto/tests/fixtures/api/_capnp_cc/capnproto/tests/fixtures/api/kind.capnp.c++",
-        "--entry",
         "gen/capnproto/tests/fixtures/api/shape.capnp.c++|gen||capnproto/tests/fixtures/api/_capnp_cc/capnproto/tests/fixtures/api/shape.capnp.c++",
-        "--entry",
         "gen/capnproto/tests/fixtures/base/common.capnp.h|gen||capnproto/tests/fixtures/base/_capnp_cc/capnproto/tests/fixtures/base/common.capnp.h",
-        "--entry",
         "gen/capnproto/tests/fixtures/base/common.capnp.c++|gen||capnproto/tests/fixtures/base/_capnp_cc/capnproto/tests/fixtures/base/common.capnp.c++",
-        "--output",
     ],
+    language = "cpp",
     output = "capnproto/tests/shapes_cc.dxcodegen.pb",
+    producer = "//capnproto/tests:shapes_cc",
     target_under_test = ":shapes_cc",
 )
 
@@ -93,33 +84,24 @@ capnproto_rust_library(
 
 codegen_shard_argv_test(
     name = "base_rs_shard_argv_test",
-    expected = [
-        "--producer",
-        "//capnproto/tests:base_rs_generated",
-        "--language",
-        "rust",
-        "--entry",
+    entries = [
         "gen/capnproto/tests/fixtures/base/common_capnp.rs|gen||capnproto/tests/base_rs_generated_capnp_rs/capnproto/tests/fixtures/base/common_capnp.rs",
-        "--output",
     ],
+    language = "rust",
     output = "capnproto/tests/base_rs_generated.dxcodegen.pb",
+    producer = "//capnproto/tests:base_rs_generated",
     target_under_test = ":base_rs_generated",
 )
 
 codegen_shard_argv_test(
     name = "api_rs_shard_argv_test",
-    expected = [
-        "--producer",
-        "//capnproto/tests:api_rs_generated",
-        "--language",
-        "rust",
-        "--entry",
+    entries = [
         "gen/capnproto/tests/fixtures/api/kind_capnp.rs|gen||capnproto/tests/api_rs_generated_capnp_rs/capnproto/tests/fixtures/api/kind_capnp.rs",
-        "--entry",
         "gen/capnproto/tests/fixtures/api/shape_capnp.rs|gen||capnproto/tests/api_rs_generated_capnp_rs/capnproto/tests/fixtures/api/shape_capnp.rs",
-        "--output",
     ],
+    language = "rust",
     output = "capnproto/tests/api_rs_generated.dxcodegen.pb",
+    producer = "//capnproto/tests:api_rs_generated",
     target_under_test = ":api_rs_generated",
 )
 
@@ -143,18 +125,13 @@ java_test(
 
 codegen_shard_argv_test(
     name = "shapes_java_shard_argv_test",
-    expected = [
-        "--producer",
-        "//capnproto/tests:shapes_java",
-        "--language",
-        "java",
-        "--entry",
+    entries = [
         "gen/capnproto/tests/fixtures/api/api.srcjar|gen||capnproto/tests/fixtures/api/_capnp_java/api.srcjar",
-        "--entry",
         "gen/capnproto/tests/fixtures/base/base.srcjar|gen||capnproto/tests/fixtures/base/_capnp_java/base.srcjar",
-        "--output",
     ],
+    language = "java",
     output = "capnproto/tests/shapes_java.dxcodegen.pb",
+    producer = "//capnproto/tests:shapes_java",
     target_under_test = ":shapes_java",
 )
 
@@ -211,10 +188,9 @@ real_source_target(
     toml_srcs = ["Cargo.toml"],
 )
 
-filegroup(
+module_srcs(
     name = "module_srcs",
     srcs = module_srcs_glob() + ["Cargo.toml"],
-    visibility = ["//:__subpackages__"],
 )
 
 capnproto_library(

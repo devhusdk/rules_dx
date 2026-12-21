@@ -1,5 +1,6 @@
 load("@bazel_skylib//rules:common_settings.bzl", "bool_flag", "string_flag")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 exports_files([
     "README.md",
@@ -78,7 +79,7 @@ real_source_target(
     tags = ["corpus"],
 )
 
-filegroup(
+module_srcs(
     name = "module_srcs",
     srcs = glob([
         "*.bzl",
@@ -86,5 +87,4 @@ filegroup(
         "BUILD.bazel",
         "pins.json",
     ],
-    visibility = ["//:__subpackages__"],
 )

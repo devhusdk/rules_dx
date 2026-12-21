@@ -43,13 +43,13 @@ pub enum CommitError {
     CurrentInvalid { reason: String },
     #[error("install failed: {reason}")]
     Install { reason: String },
-    #[error("cannot lock {path:?}: {reason}", path = path.display())]
+    #[error("cannot lock {}: {reason}", path.display())]
     LockFailed { path: PathBuf, reason: String },
     #[error("no capability: selected scope prepared neither environment nor codegen")]
     NoCapability,
     #[error("record mismatch: {reason}")]
     RecordMismatch { reason: String },
-    #[error("invalid workspace root {path:?}: missing or not a directory", path = path.display())]
+    #[error("invalid workspace root {}: missing or not a directory", path.display())]
     WorkspaceRoot { path: PathBuf },
 }
 

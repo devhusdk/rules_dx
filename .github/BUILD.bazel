@@ -1,6 +1,7 @@
 """Repository GitHub metadata corpus."""
 
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//:__subpackages__"])
 
@@ -66,13 +67,12 @@ real_source_target(
     tags = ["corpus"],
 )
 
-filegroup(
+module_srcs(
     name = "module_srcs",
     srcs = [
         "BUILD.bazel",
         "workflows/dx-update.yml",
     ],
-    visibility = ["//:__subpackages__"],
 )
 
 real_source_target(

@@ -1,6 +1,7 @@
 """Pinned-toolchain factory: one repository per cell, plus the checks every pin table shares."""
 
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
+load("//core/private/testing:build_text.bzl", "build_strings", "parse_build")
 load("//core/private/testing:defs.bzl", "expect_equal", "expect_true")
 load(":pins.bzl", "is_sha256")
 
@@ -40,9 +41,13 @@ def digest_problems(name, value):
     fail("{}: more than {} nested values".format(name, _WALK_LIMIT))
 
 def hub_checks(hub, toolchain_type, count, forbidden = []):
-    """Returns the checks every toolchain hub BUILD file shares."""
+    """Returns the checks every toolchain hub BUILD file shares: it parses, loads nothing, declares count toolchains, one of the type, and names no forbidden repository."""
+    parsed = parse_build(hub)
+    toolchains = [call for call in parsed.calls if call.kind == "toolchain"]
+    strings = build_strings(hub) if not parsed.error else []
     return [
-        expect_true("hub loads nothing", "load(" not in hub),
-        expect_true("hub names the toolchain type", toolchain_type in hub),
-        expect_equal("hub toolchain count", hub.count("toolchain("), count),
-    ] + [expect_true("hub does not name " + repo, repo not in hub) for repo in forbidden]
+        expect_equal("hub parses", parsed.error, ""),
+        expect_equal("hub loads nothing", [call.args for call in parsed.calls if call.kind == "load"], []),
+        expect_true("hub declares a toolchain of the toolchain type", toolchain_type in [call.kwargs.get("toolchain_type") for call in toolchains]),
+        expect_equal("hub toolchain count", len(toolchains), count),
+    ] + [expect_equal("hub does not name " + repo, [value for value in strings if repo in value], []) for repo in forbidden]

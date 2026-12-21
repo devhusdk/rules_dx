@@ -1,6 +1,6 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
-load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI")
 
 package(default_visibility = VIS_CLI)
@@ -72,6 +72,7 @@ rust_library(
     ],
     crate_name = "dx_adopt",
     crate_root = "src/lib.rs",
+    rustc_env_files = ["//rust:build_script_cc_env_rustc_env"],
     visibility = VIS_CLI + [
         "//core/modules:__pkg__",
         "//core/quality:__pkg__",
@@ -88,7 +89,6 @@ rust_library(
     deps = [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/depcheck:depcheck_lib",
-        "//cli/digest:dx_digest",
         "//cli/dx_config",
         "//cli/ecosystems:dx_ecosystems",
         "//cli/error:dx_error",
@@ -250,6 +250,7 @@ rust_test(
         "DX_PYTHON": "$(rootpath //cli/update:python_interpreter)",
         "DX_SHELLCHECK": "$(rootpath @dx_tools//:shellcheck)",
     },
+    rustc_env_files = ["//rust:build_script_cc_env_rustc_env"],
     visibility = VIS_CLI + [
         "//core/modules:__pkg__",
         "//tools/ci:__pkg__",
@@ -322,8 +323,4 @@ exports_files(
     visibility = ["//visibility:public"],
 )
 
-filegroup(
-    name = "module_srcs",
-    srcs = module_srcs_glob(),
-    visibility = ["//:__subpackages__"],
-)
+module_srcs(name = "module_srcs")

@@ -27,6 +27,11 @@ pub enum SupportMatrixError {
     FilteredConsumer {
         label: String,
     },
+    LangPlatforms {
+        row: String,
+        lang_json: Vec<String>,
+        matrix: Vec<String>,
+    },
     Json {
         path: String,
         source: serde_json::Error,
@@ -111,6 +116,14 @@ impl fmt::Display for SupportMatrixError {
                 f,
                 "{label} of row {row} is in no row_tests/<platform>.json; run `{ROW_TESTS_COMMAND}` on each platform"
             ),
+            Self::LangPlatforms {
+                ref row,
+                ref lang_json,
+                ref matrix,
+            } => write!(
+                f,
+                "{row}/lang.json lists platforms {lang_json:?}, but the support matrix row supports {matrix:?}; make lang.json platforms match the row, or give the reason in lang.json unsupported or tools/docs/support_matrix/languages.bzl not_applicable"
+            ),
             Self::FilteredConsumer { ref label } => write!(
                 f,
                 "{label} is filtered out of tag-selected CI jobs, so it cannot be a consumer test"
@@ -149,6 +162,7 @@ impl error::Error for SupportMatrixError {
             | Self::UnknownWorkflow { .. }
             | Self::UnqueriedLabel { .. }
             | Self::FilteredConsumer { .. }
+            | Self::LangPlatforms { .. }
             | Self::UndeclaredSuiteTest { .. }
             | Self::ManifestEntries { .. } => None,
         }
@@ -531,9 +545,50 @@ pub fn check_conformance(facts: &Facts) -> Result<(), SupportMatrixError> {
 }
 
 #[inline]
+pub fn check_lang_platforms(
+    facts: &Facts,
+    platforms: &BTreeMap<String, RowPlatforms>,
+) -> Result<(), SupportMatrixError> {
+    for row in facts
+        .rows
+        .iter()
+        .filter(|row| matches!(row.section.as_str(), "languages" | "targets"))
+    {
+        let Some(claimed) = facts.conformance.platforms.get(&row.name) else {
+            continue;
+        };
+        let not_on: BTreeSet<String> = render::not_supported_on(facts, platforms, row)
+            .into_iter()
+            .flat_map(|(_, ids)| ids)
+            .collect();
+        let matrix: Vec<String> = facts
+            .platforms
+            .iter()
+            .map(|platform| platform.id.clone())
+            .filter(|id| !not_on.contains(id))
+            .collect();
+        let lang_json: Vec<String> = facts
+            .platforms
+            .iter()
+            .map(|platform| platform.id.clone())
+            .filter(|id| claimed.contains(id))
+            .collect();
+        if matrix != lang_json {
+            return Err(SupportMatrixError::LangPlatforms {
+                row: row.name.clone(),
+                lang_json,
+                matrix,
+            });
+        }
+    }
+    Ok(())
+}
+
+#[inline]
 pub fn generate(facts_json: &str, source: &dyn Source) -> Result<String, SupportMatrixError> {
     let facts = parse_facts(facts_json)?;
     check_conformance(&facts)?;
     let platforms = row_platforms(&facts, source)?;
+    check_lang_platforms(&facts, &platforms)?;
     Ok(render::render(&facts, &platforms))
 }

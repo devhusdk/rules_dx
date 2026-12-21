@@ -12,7 +12,7 @@ load("//qt/private:defs.bzl", "QT_SOURCE_SPECS", "qt_os_supplied_libraries")
 load("//qt/private/toolchain:pins.bzl", "QT_VERSION")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:child_runfiles.bzl", "child_runfiles")
-load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/testing:module_srcs.bzl", "module_srcs", "module_srcs_glob")
 load(":rules_tests.bzl", "qt_rules_tests")
 load(":toolchain_tests.bzl", "qt_metadata_tests")
 
@@ -534,9 +534,7 @@ rust_test(
         "@dx_qt//:qmltyperegistrar",
         "@dx_qt//:rcc",
         "@dx_qt//:uic",
-        "@llvm//tools:llvm-otool",
     ],
-    env = {"LLVM_OTOOL": "$(rlocationpath @llvm//tools:llvm-otool)"},
     target_compatible_with = ["@platforms//os:macos"],
     deps = ["//tools/testing:dx_testing"],
 )
@@ -630,10 +628,9 @@ real_source_target(
     toml_srcs = ["Cargo.toml"],
 )
 
-filegroup(
+module_srcs(
     name = "module_srcs",
     srcs = module_srcs_glob() + ["Cargo.toml"],
-    visibility = ["//:__subpackages__"],
 )
 
 dx_wrapper_contract_tests(

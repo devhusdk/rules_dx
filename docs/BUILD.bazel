@@ -2,6 +2,7 @@ load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/docs/languages:pages.bzl", "LANGUAGES")
 load("//tools/docs/quality_configs:quality_configs.bzl", "quality_configs_docs")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//:__subpackages__"])
 
@@ -150,7 +151,7 @@ genrule(
     tools = ["//tools/docs/languages:languages_bin"],
 )
 
-filegroup(
+module_srcs(
     name = "module_srcs",
     srcs = [
         "BUILD.bazel",
@@ -158,5 +159,4 @@ filegroup(
         "cli/commands/config.md",
         "tutorial.md",
     ],
-    visibility = ["//:__subpackages__"],
 )

@@ -12,7 +12,10 @@ use quality_commands::commands;
 
 use super::check::ToolDef;
 use super::split::{SplitCheck, required_config};
-use super::{Path, PathBuf, RealBackend, execution, missing_base, parsed, reanchor};
+use super::{
+    Invocation, Path, PathBuf, RealBackend, RealTool, RunnerError, execution, missing_base, parsed,
+    reanchor,
+};
 use quality_exec_schema::schema::FILES_COMMA_JOINED;
 use std::fs;
 
@@ -255,27 +258,10 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let tool = call.tool;
             let scratch = &call.staged.scratch;
             {
-                let staged = |prefix: &str| -> Vec<PathBuf> {
-                    tool.tool_files
-                        .iter()
-                        .filter(|pair| {
-                            pair.0.starts_with(prefix) && super::has_extension(&pair.0, "jar")
-                        })
-                        .map(|pair| scratch.root().join(&pair.0))
-                        .collect()
-                };
-                let owned = staged("dx-spotbugs/owned/");
-                let auxiliary = staged("dx-spotbugs/aux/");
-                let targets: Vec<&Path> = owned.iter().map(PathBuf::as_path).collect();
-                let aux_refs: Vec<&Path> = auxiliary.iter().map(PathBuf::as_path).collect();
-                let invocation = commands::spotbugs_check(
-                    &tool.binary,
-                    &targets,
-                    &aux_refs,
-                    tool.args.first().map_or("default", String::as_str),
-                    call.config,
-                )
-                .map_err(|err| execution(tool_id, err.to_string()))?;
+                let staged: Vec<&str> =
+                    tool.tool_files.iter().map(|pair| pair.0.as_str()).collect();
+                let invocation =
+                    spotbugs_invocation(tool_id, tool, &staged, scratch.root(), call.config)?;
                 let out = backend.run(tool_id, tool, &invocation, scratch)?;
                 parsed(tool_id, parse_spotbugs(&out.stdout, out.code, &strs))
             }
@@ -391,6 +377,34 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
         per_file_on_failure: |_| false,
     },
 ];
+
+pub(super) fn spotbugs_invocation(
+    tool_id: &str,
+    tool: &RealTool,
+    staged: &[&str],
+    scratch_root: &Path,
+    config: Option<&Path>,
+) -> Result<Invocation, RunnerError> {
+    let jars = |prefix: &str| -> Vec<PathBuf> {
+        staged
+            .iter()
+            .filter(|name| name.starts_with(prefix) && super::has_extension(name, "jar"))
+            .map(|name| scratch_root.join(name))
+            .collect()
+    };
+    let owned = jars("dx-spotbugs/owned/");
+    let auxiliary = jars("dx-spotbugs/aux/");
+    let targets: Vec<&Path> = owned.iter().map(PathBuf::as_path).collect();
+    let aux_refs: Vec<&Path> = auxiliary.iter().map(PathBuf::as_path).collect();
+    commands::spotbugs_check(
+        &tool.binary,
+        &targets,
+        &aux_refs,
+        tool.args.first().map_or("default", String::as_str),
+        config,
+    )
+    .map_err(|err| execution(tool_id, err.to_string()))
+}
 
 pub(super) fn detekt_report(scratch_root: &Path) -> PathBuf {
     scratch_root.join(DETEKT_REPORT_REL)

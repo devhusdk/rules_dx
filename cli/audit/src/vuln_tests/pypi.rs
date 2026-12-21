@@ -1,6 +1,6 @@
 use crate::vuln::{
     Advisory, LockedPackage, VersionScope, match_packages, parse_snapshot, pypi_assess,
-    pypi_in_scope, same_package,
+    same_package,
 };
 
 fn pypi_osv(events: &str) -> Vec<Advisory> {
@@ -69,8 +69,8 @@ fn pypi_exact_versions_and_wildcard_scopes() {
         VersionScope::Incomplete
     );
     assert_eq!(pypi_assess("", "1.0"), VersionScope::Unaffected);
-    assert!(pypi_in_scope(">=1.0, <2.0", "1.5"));
-    assert!(!pypi_in_scope(">=1.0, <2.0", "2.0"));
+    assert_eq!(pypi_assess(">=1.0, <2.0", "1.5"), VersionScope::Affected);
+    assert_eq!(pypi_assess(">=1.0, <2.0", "2.0"), VersionScope::Unaffected);
 }
 
 #[test]

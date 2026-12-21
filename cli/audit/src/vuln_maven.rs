@@ -74,7 +74,7 @@ fn maven_interval(
     let (lower, upper) = match *parts.as_slice() {
         [single] => {
             let bound = single.trim();
-            if bound.is_empty() {
+            if bound.is_empty() || !lower_inclusive || !upper_inclusive {
                 return None;
             }
             (bound.to_owned(), bound.to_owned())
@@ -91,6 +91,13 @@ fn maven_interval(
     };
     if lower.len() > MAX_VERSION_LEN || upper.len() > MAX_VERSION_LEN {
         return None;
+    }
+    if !lower.is_empty() && !upper.is_empty() {
+        match maven_compare(&lower, &upper) {
+            Ordering::Greater => return None,
+            Ordering::Equal if !(lower_inclusive && upper_inclusive) => return None,
+            Ordering::Less | Ordering::Equal => {}
+        }
     }
     Some(MavenInterval {
         lower: maven_bound(&lower),
@@ -158,13 +165,6 @@ fn interval_matches(interval: &MavenInterval, version: &ComparableVersion) -> bo
     true
 }
 
-#[cfg(test)]
-#[must_use]
-#[inline]
-pub fn maven_in_scope(scope: &str, version: &str) -> bool {
-    maven_assess(scope, version) == VersionScope::Affected
-}
-
 #[must_use]
 pub(crate) fn maven_assess(scope: &str, version: &str) -> VersionScope {
     let scope_trimmed = scope.trim();
@@ -179,11 +179,13 @@ pub(crate) fn maven_assess(scope: &str, version: &str) -> VersionScope {
         return VersionScope::Incomplete;
     }
     if !scope_trimmed.contains(['[', '(', ']', ')']) {
+        if scope_trimmed.contains(|ch: char| {
+            ch.is_whitespace() || matches!(ch, '<' | '>' | '=' | ',' | '*' | '|' | '~' | '^' | '!')
+        }) {
+            return VersionScope::Incomplete;
+        }
         if maven_version_eq(scope_trimmed, version_trimmed) {
             return VersionScope::Affected;
-        }
-        if scope_trimmed.contains(['<', '>', '=', ',', '*']) {
-            return VersionScope::Incomplete;
         }
         return VersionScope::Unaffected;
     }

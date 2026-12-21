@@ -1,0 +1,36 @@
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load(":parse_headers_tests.bzl", "parse_headers_external_test", "parse_headers_main_repo_test")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//:__subpackages__"],
+)
+
+cc_library(
+    name = "bad_header",
+    hdrs = ["bad.h"],
+    features = ["parse_headers"],
+    tags = ["manual"],
+)
+
+parse_headers_main_repo_test(
+    name = "main_repo_test",
+    size = "small",
+    target_under_test = ":bad_header",
+)
+
+parse_headers_external_test(
+    name = "external_test",
+    size = "small",
+    target_under_test = "@cc_parse_headers_external//:bad_header",
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = [
+        "BUILD.bazel",
+        "parse_headers_tests.bzl",
+    ],
+    tags = ["corpus"],
+)

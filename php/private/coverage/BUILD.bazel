@@ -2,7 +2,7 @@ load("//core/private:pins_data.bzl", "PINS")
 load("//php/private:defs.bzl", "PHP_COMPATIBLE_WITH")
 load("//php/private/quality:corpus.bzl", "php_corpus")
 load("//rust:defs.bzl", "rust_library", "rust_test")
-load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":coverage.bzl", "php_pcov_runtimes")
 
 package(default_visibility = ["//:__subpackages__"])
@@ -50,8 +50,4 @@ rust_test(
     deps = ["//cli/test_scratch:dx_test_scratch"],
 )
 
-filegroup(
-    name = "module_srcs",
-    srcs = module_srcs_glob(),
-    visibility = ["//:__subpackages__"],
-)
+module_srcs(name = "module_srcs")

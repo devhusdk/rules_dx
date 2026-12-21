@@ -1,13 +1,12 @@
 use crate::WriteAtomic;
 use alloc::collections::BTreeMap;
 use dx_exec_core::common::{
-    FileChange, REASON_INCOMPLETE_COLLECTION, REASON_INVALID_EDITS, REASON_OUTSIDE_SCOPE,
-    REASON_OUTSIDE_WORKSPACE, REASON_STALE_SOURCE, REASON_UNREADABLE_SOURCE, REASON_WRITE_FAILED,
-    SourceRead, apply_to_bytes, read_verified,
+    FileChange, REASON_INCOMPLETE_COLLECTION, REASON_INVALID_EDITS, REASON_OUTSIDE_WORKSPACE,
+    REASON_STALE_SOURCE, REASON_UNREADABLE_SOURCE, REASON_WRITE_FAILED, SourceRead, apply_to_bytes,
+    read_verified,
 };
 use dx_output::{DiagnosticEvent, Threshold, meets_threshold};
 use dx_path_resolve::workspace;
-use dx_plan::resolve::path_in_filter;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
@@ -30,7 +29,6 @@ pub(crate) fn apply_collected_changes(
     workspace: &Path,
     apply: bool,
     complete: bool,
-    writable: Option<&[String]>,
     changes: &[FileChange],
 ) -> ApplyOutcome {
     let mut targets: BTreeMap<String, Result<PathBuf, &'static str>> = BTreeMap::new();
@@ -57,11 +55,6 @@ pub(crate) fn apply_collected_changes(
         }
     } else {
         for change in changes {
-            if writable.is_some_and(|paths| !path_in_filter(&change.path, paths)) {
-                let _unused3 = applied.insert(change.path.clone(), false);
-                not_applied.push((change.path.clone(), REASON_OUTSIDE_SCOPE));
-                continue;
-            }
             let reason = match (targets.get(&change.path), sources.get(&change.path)) {
                 (Some(Err(reason)), _) => Some(*reason),
                 (Some(Ok(file)), Some(SourceRead::Bytes(original))) => {

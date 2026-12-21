@@ -5,6 +5,7 @@ load("//core:fetch.bzl", "fetch_pinned")
 load("//core:host.bzl", "host_cell_of")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
+load("//core/private/testing:build_text.bzl", "build_strings", "build_targets", "parse_build")
 load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "starlark_test")
 load("//qt/private/platforms:libc.bzl", "glibc_at_least")
 load(
@@ -449,11 +450,15 @@ def _build_checks():
     macos_full = cell_build("macos_arm64", "qtdeclarative", "@rules_cc//cc:defs.bzl", "//qt/private/toolchain:unsupported.bzl", "//qt/private/toolchain:needs.bzl", "//qt/private/toolchain:tool.bzl")
     blocked_cells = dict(CELLS, windows_arm64 = struct(**dict({field: getattr(CELLS["windows_arm64"], field) for field in dir(CELLS["windows_arm64"])}, blocker = "pending")))
     windows = cell_build("windows_x86_64", "qtbase", "@rules_cc//cc:defs.bzl", "//qt/private/toolchain:unsupported.bzl", "//qt/private/toolchain:needs.bzl", "//qt/private/toolchain:tool.bzl")
-    hub = hub_build({cell: cell_repository_name(cell) for cell in qualified_cells()}, "//qt/private:defs.bzl")
+    hub = build_targets(hub_build({cell: cell_repository_name(cell) for cell in qualified_cells()}, "//qt/private:defs.bzl"))
+    qmllint_routes = hub["qmllint_tool"].kwargs["actual"].args[0]
+    cells = {"base": base, "full": full, "macos": macos, "macos_full": macos_full, "tools": tools, "windows": windows}
+    strings = {cell: build_strings(text) for cell, text in cells.items()}
+    calls = {cell: parse_build(text).calls for cell, text in cells.items()}
     return [
-        expect_contains("a host with no cell gets an unavailable qmllint", hub, '        ":macos_x86_64": ":qmllint_unavailable",'),
-        expect_contains("the unavailable qmllint names its tool", hub, 'dx_unavailable_tool(\n    name = "qmllint_unavailable",\n    tool = "qmllint",\n)'),
-        expect_contains("a cell routes qmllint_tool to its qmllint", hub, '        ":linux_x86_64": "@dx_qt_linux_x86_64_qtdeclarative//:qmllint",'),
+        expect_equal("a host with no cell gets an unavailable qmllint", qmllint_routes[":macos_x86_64"], ":qmllint_unavailable"),
+        expect_equal("the unavailable qmllint names its tool", hub["qmllint_unavailable"], struct(args = [], kind = "dx_unavailable_tool", kwargs = {"name": "qmllint_unavailable", "tool": "qmllint"})),
+        expect_equal("a cell routes qmllint_tool to its qmllint", qmllint_routes[":linux_x86_64"], "@dx_qt_linux_x86_64_qtdeclarative//:qmllint"),
         expect_equal("a consumer cell serving a host keeps it out of the unsupported set", unsupported_hosts({"intel": platform_constraints("macos_x86_64")}), [host for host in HOST_PLATFORMS if host != "macos_x86_64"]),
         expect_equal("hub name", HUB_NAME, "dx_qt"),
         expect_equal("cell repository", cell_repository_name("linux_x86_64"), "dx_qt_linux_x86_64"),
@@ -504,19 +509,16 @@ def _build_checks():
         expect_equal("windows arm64 cell passes the pin checks", cell_errors("windows_arm64", CELLS["windows_arm64"]), []),
         expect_equal("a blocked cell leaves the qualified list", qualified_cells(blocked_cells), ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_x86_64"]),
         expect_contains("no-match names the qualified cells", no_match_error(), "qualified: linux_arm64, linux_x86_64, macos_arm64, windows_arm64, windows_x86_64;"),
-        expect_equal("no cell writes c launchers", [build for build in [windows, base, full, tools, macos, macos_full] if "launcher/" in build], []),
-        expect_false("windows cell passes no library", '    library = "' in windows),
-        expect_false("base cell builds no qml", 'name = "qml",' in base),
-        expect_false("base cell builds no qmllint", 'name = "qmllint",' in base),
-        expect_false("linux cell loads no cc_binary", "cc_binary" in base),
-        expect_false("macos cells pass no library", ('    library = "' in macos) or ('    library = "' in macos_full)),
-        expect_false("base cell builds no qmltyperegistrar", 'name = "qmltyperegistrar",' in base),
-        expect_false("full cell builds no lrelease", 'name = "lrelease",' in full),
-        expect_false("gui closure leaves display libraries unlinked", '"lib/libxcb-cursor.so.0"' in base),
-        expect_false("base cell builds no quick", '"lib/libQt6Quick.so.6"' in base),
-        expect_false("full cell refuses nothing", "qt_unsupported(" in full),
-        expect_false("closure leaves libstdc++ to the toolchain", '"lib/libstdc++.so.6"' in base),
-        expect_true("closure links libgcc_s", '"lib/libgcc_s.so.1"' in base),
+        expect_equal("no cell writes c launchers", {cell: [path for path in paths if "launcher/" in path] for cell, paths in strings.items()}, {cell: [] for cell in cells}),
+        expect_equal("only linux tools pass a library", sorted([cell for cell in cells if [call for call in calls[cell] if call.kind == "qt_tool" and "library" in call.kwargs]]), ["base", "full", "tools"]),
+        expect_equal("base cell builds no qml tools", [name for name in ["qml", "qmllint", "qmltyperegistrar"] if name in build_targets(base)], []),
+        expect_equal("linux cell loads no cc_binary", [call for call in calls["base"] if call.kind == "cc_binary" or (call.kind == "load" and "cc_binary" in call.args)], []),
+        expect_false("full cell builds no lrelease", "lrelease" in build_targets(full)),
+        expect_false("gui closure leaves display libraries unlinked", "lib/libxcb-cursor.so.0" in strings["base"]),
+        expect_false("base cell builds no quick", "lib/libQt6Quick.so.6" in strings["base"]),
+        expect_equal("full cell refuses nothing", [call for call in calls["full"] if call.kind == "qt_unsupported"], []),
+        expect_false("closure leaves libstdc++ to the toolchain", "lib/libstdc++.so.6" in strings["base"]),
+        expect_true("closure links libgcc_s", "lib/libgcc_s.so.1" in build_targets(base)["closure"].kwargs["srcs"]),
     ]
 
 def qt_metadata_tests(name, size):

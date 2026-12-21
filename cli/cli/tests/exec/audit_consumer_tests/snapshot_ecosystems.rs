@@ -1,4 +1,7 @@
-use super::{NO_ADVISORIES, clean_runner, consumer_harness, manifest_of, named, run_with};
+use super::{
+    NO_ADVISORIES, assert_unassessed, clean_runner, consumer_harness, findings, manifest_of, named,
+    run_with,
+};
 use crate::audit_live_tests::{write_advisory, write_cached};
 use crate::test_support::Harness;
 use dx_adopt::dependency_sets::Ecosystem;
@@ -97,9 +100,12 @@ fn consumer_pub_set_reports_a_vulnerable_lock_and_passes_the_fixed_one() {
         &harness,
     );
     assert_eq!(code, 1i32, "{out}{err}");
-    assert!(out.contains("vuln/GHSA-pub-0001"), "{out}");
-    assert!(
-        out.contains(&format!("apps/dart/{}", Ecosystem::Pub.lockfile())),
+    assert_eq!(
+        findings(&out),
+        [(
+            "vuln/GHSA-pub-0001".to_owned(),
+            format!("apps/dart/{}", Ecosystem::Pub.lockfile())
+        )],
         "{out}"
     );
     let fixed = pub_harness("pub-fixed", "0.13.3");
@@ -107,7 +113,7 @@ fn consumer_pub_set_reports_a_vulnerable_lock_and_passes_the_fixed_one() {
     let (code_9, out_9, err_7) =
         run_with(&["security", "--output=json", "dart_deps"], &runner, &fixed);
     assert_eq!(code_9, 0i32, "{out_9}{err_7}");
-    assert!(!out_9.contains("vuln/GHSA"), "{out_9}");
+    assert_eq!(findings(&out_9), [], "{out_9}");
 }
 
 fn swift_harness(name: &str, version: &str) -> Harness {
@@ -155,9 +161,12 @@ fn consumer_swiftpm_set_reports_a_vulnerable_pin_and_passes_the_fixed_one() {
     let runner = clean_runner();
     let (code, out, err) = run_with(&["security", "--output=json", "swiftpm"], &runner, &harness);
     assert_eq!(code, 1i32, "{out}{err}");
-    assert!(out.contains("vuln/GHSA-swift-0001"), "{out}");
-    assert!(
-        out.contains(&format!("apps/swift/{}", Ecosystem::SwiftPm.lockfile())),
+    assert_eq!(
+        findings(&out),
+        [(
+            "vuln/GHSA-swift-0001".to_owned(),
+            format!("apps/swift/{}", Ecosystem::SwiftPm.lockfile())
+        )],
         "{out}"
     );
     let fixed = swift_harness("swift-fixed", "1.8.3");
@@ -165,7 +174,7 @@ fn consumer_swiftpm_set_reports_a_vulnerable_pin_and_passes_the_fixed_one() {
     let (code_8, out_8, err_6) =
         run_with(&["security", "--output=json", "swiftpm"], &runner, &fixed);
     assert_eq!(code_8, 0i32, "{out_8}{err_6}");
-    assert!(!out_8.contains("vuln/GHSA"), "{out_8}");
+    assert_eq!(findings(&out_8), [], "{out_8}");
 }
 
 #[test]
@@ -175,16 +184,19 @@ fn consumer_hex_set_reports_a_vulnerable_lock_and_passes_the_fixed_one() {
     let runner = clean_runner();
     let (code, out, err) = run_with(&["security", "--output=json", "deps"], &runner, &harness);
     assert_eq!(code, 1i32, "{out}{err}");
-    assert!(out.contains("vuln/GHSA-hex-0001"), "{out}");
-    assert!(
-        out.contains(&format!("third_party/elixir/{}", Ecosystem::Hex.lockfile())),
+    assert_eq!(
+        findings(&out),
+        [(
+            "vuln/GHSA-hex-0001".to_owned(),
+            format!("third_party/elixir/{}", Ecosystem::Hex.lockfile())
+        )],
         "{out}"
     );
     let fixed = hex_harness("hex-fixed", "1.15.1");
     write_advisory(&fixed, "hex", HEX_ADVISORY);
     let (code_7, out_7, err_5) = run_with(&["security", "--output=json", "deps"], &runner, &fixed);
     assert_eq!(code_7, 0i32, "{out_7}{err_5}");
-    assert!(!out_7.contains("GHSA-hex"), "{out_7}");
+    assert_eq!(findings(&out_7), [], "{out_7}");
 }
 
 fn maven_module() -> String {
@@ -210,9 +222,12 @@ fn consumer_maven_set_reads_its_declared_lock_and_the_maven_snapshot() {
     let runner = clean_runner();
     let (code, out, err) = run_with(&["security", "--output=json", "maven"], &runner, &harness);
     assert_eq!(code, 1i32, "{out}{err}");
-    assert!(out.contains("GHSA-maven-0001"), "{out}");
-    assert!(
-        out.contains(&format!("third_party/{}", Ecosystem::Maven.lockfile())),
+    assert_eq!(
+        findings(&out),
+        [(
+            "vuln/GHSA-maven-0001".to_owned(),
+            format!("third_party/{}", Ecosystem::Maven.lockfile())
+        )],
         "{out}"
     );
     harness.write_source(
@@ -224,7 +239,7 @@ fn consumer_maven_set_reads_its_declared_lock_and_the_maven_snapshot() {
     let (code_6, out_6, err_4) =
         run_with(&["security", "--output=json", "maven"], &runner, &harness);
     assert_eq!(code_6, 0i32, "{out_6}{err_4}");
-    assert!(!out_6.contains("vuln/GHSA"), "{out_6}");
+    assert_eq!(findings(&out_6), [], "{out_6}");
 }
 
 #[test]
@@ -238,12 +253,7 @@ fn consumer_maven_missing_snapshot_fails_and_is_never_clean() {
         argv.push("maven");
         let (code, out, err) = run_with(&argv, &runner, &harness);
         assert_ne!(code, 0i32, "{extra:?} {out}{err}");
-        assert!(out.contains("failed to assess maven"), "{out}{err}");
-        assert!(out.contains("maven advisories"), "{out}{err}");
-        assert!(!out.contains("audit_security_clean"), "{out}");
-        if extra.is_some() {
-            assert!(out.contains("offline_required"), "{out}{err}");
-        }
+        assert_unassessed(&out, "maven", "maven", extra.is_some());
     }
 }
 
@@ -275,12 +285,12 @@ fn consumer_nuget_set_reads_its_paket_lock_and_the_nuget_snapshot() {
     let runner = clean_runner();
     let (code, out, err) = run_with(&["security", "--output=json", "nuget"], &runner, &harness);
     assert_eq!(code, 1i32, "{out}{err}");
-    assert!(out.contains("GHSA-nuget-0001"), "{out}");
-    assert!(
-        out.contains(&format!(
-            "dn/{}",
-            lock_hubs::state_of("nuget").expect("hub")
-        )),
+    assert_eq!(
+        findings(&out),
+        [(
+            "vuln/GHSA-nuget-0001".to_owned(),
+            format!("dn/{}", lock_hubs::state_of("nuget").expect("hub"))
+        )],
         "{out}"
     );
 }
@@ -292,9 +302,7 @@ fn consumer_nuget_missing_snapshot_fails_and_is_never_clean() {
     let runner = clean_runner();
     let (code, out, err) = run_with(&["security", "--output=json", "nuget"], &runner, &harness);
     assert_ne!(code, 0i32, "{out}{err}");
-    assert!(out.contains("failed to assess nuget"), "{out}{err}");
-    assert!(out.contains("nuget advisories"), "{out}{err}");
-    assert!(!out.contains("audit_security_clean"), "{out}");
+    assert_unassessed(&out, "nuget", "nuget", false);
 }
 
 fn go_module() -> String {
@@ -324,9 +332,12 @@ fn consumer_go_set_reads_its_go_mod_and_the_go_snapshot() {
     let runner = clean_runner();
     let (code, out, err) = run_with(&["security", "--output=json", "go"], &runner, &harness);
     assert_eq!(code, 1i32, "{out}{err}");
-    assert!(out.contains("GHSA-go-0001"), "{out}");
-    assert!(
-        out.contains(&format!("g/{}", manifest_of(Ecosystem::Go))),
+    assert_eq!(
+        findings(&out),
+        [(
+            "vuln/GHSA-go-0001".to_owned(),
+            format!("g/{}", manifest_of(Ecosystem::Go))
+        )],
         "{out}"
     );
     harness.write_source(
@@ -337,7 +348,7 @@ fn consumer_go_set_reads_its_go_mod_and_the_go_snapshot() {
     );
     let (code_5, out_5, err_3) = run_with(&["security", "--output=json", "go"], &runner, &harness);
     assert_eq!(code_5, 0i32, "{out_5}{err_3}");
-    assert!(!out_5.contains("vuln/GHSA"), "{out_5}");
+    assert_eq!(findings(&out_5), [], "{out_5}");
 }
 
 #[test]
@@ -351,12 +362,7 @@ fn consumer_go_missing_snapshot_fails_and_is_never_clean() {
         argv.push("go");
         let (code, out, err) = run_with(&argv, &runner, &harness);
         assert_ne!(code, 0i32, "{extra:?} {out}{err}");
-        assert!(out.contains("failed to assess go"), "{out}{err}");
-        assert!(out.contains("go advisories"), "{out}{err}");
-        assert!(!out.contains("audit_security_clean"), "{out}");
-        if extra.is_some() {
-            assert!(out.contains("offline_required"), "{out}{err}");
-        }
+        assert_unassessed(&out, "go", "go", extra.is_some());
     }
 }
 
@@ -411,12 +417,14 @@ fn consumer_cpan_set_reads_its_snapshot_and_the_cpansa_advisories() {
         &harness,
     );
     assert_eq!(code, 1i32, "{out}{err}");
-    assert!(out.contains("vuln/CPANSA-Mojolicious-2018-03"), "{out}");
-    assert!(
-        out.contains(&format!("perl/third_party/{}", Ecosystem::Cpan.lockfile())),
+    assert_eq!(
+        findings(&out),
+        [(
+            "vuln/CPANSA-Mojolicious-2018-03".to_owned(),
+            format!("perl/third_party/{}", Ecosystem::Cpan.lockfile())
+        )],
         "{out}"
     );
-    assert!(!out.contains("no advisory coverage"), "{out}");
 }
 
 #[test]
@@ -429,7 +437,7 @@ fn consumer_cpan_set_with_the_patched_release_is_clean() {
         &harness,
     );
     assert_eq!(code, 0i32, "{out}{err}");
-    assert!(!out.contains("vuln/CPANSA"), "{out}");
+    assert_eq!(findings(&out), [], "{out}");
 }
 
 fn cabal_module() -> String {
@@ -458,9 +466,12 @@ fn consumer_cabal_set_reads_its_freeze_and_the_hackage_snapshot() {
     let runner = clean_runner();
     let (code, out, err) = run_with(&["security", "--output=json", "hackage"], &runner, &harness);
     assert_eq!(code, 1i32, "{out}{err}");
-    assert!(out.contains("vuln/HSEC-2026-0001"), "{out}");
-    assert!(
-        out.contains(&format!("hs/{}", Ecosystem::Cabal.lockfile())),
+    assert_eq!(
+        findings(&out),
+        [(
+            "vuln/HSEC-2026-0001".to_owned(),
+            format!("hs/{}", Ecosystem::Cabal.lockfile())
+        )],
         "{out}"
     );
 }

@@ -29,6 +29,10 @@ java_import(
 java_binary(
     name = "kotlinc",
     testonly = True,
+    jvm_flags = [
+        "-XX:TieredStopAtLevel=1",
+        "-XX:+UseSerialGC",
+    ],
     main_class = "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
     runtime_deps = [":kotlinc_jars"],
 )

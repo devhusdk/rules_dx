@@ -5,6 +5,7 @@ use crate::test_support::Harness;
 use crate::update_live::ScriptRunner;
 
 const CABAL_MODULE: &str = "cabal = use_extension(\"//haskell:extensions.bzl\", \"cabal\")\ncabal.lock(name = \"hackage\", lock = \"//hs:cabal.lock.json\")\n";
+const APP_CABAL: &str = "cabal-version: 3.0\nname: app\nversion: 0.1.0.0\nbuild-type: Simple\n\nlibrary\n  build-depends: base, safe ==0.3.21\n";
 const CABAL_FILES: [&str; 4] = [
     "hs/cabal.project",
     "hs/cabal.project.freeze",
@@ -23,10 +24,7 @@ fn cabal_harness(name: &str) -> Harness {
         "hs/cabal.lock.json",
         "{\"packages\":[{\"name\":\"base\",\"version\":\"4.20.2.0\"},{\"name\":\"safe\",\"version\":\"0.3.21\"}]}\n",
     );
-    harness.write_source(
-        "hs/app.cabal",
-        "cabal-version: 3.0\nname: app\nversion: 0.1.0.0\nbuild-type: Simple\n\nlibrary\n  build-depends: base, safe ==0.3.21\n",
-    );
+    harness.write_source("hs/app.cabal", APP_CABAL);
     harness
 }
 
@@ -74,8 +72,10 @@ fn consumer_cabal_apply_package_rewrites_the_bound_then_resolves() {
         &harness,
     );
     assert_eq!(code, 0i32, "{out}{err}");
-    let cabal = String::from_utf8(read_bytes(&harness, "hs/app.cabal")).expect("utf8");
-    assert!(cabal.contains("safe ==0.3.22"), "{cabal}");
+    assert_eq!(
+        String::from_utf8(read_bytes(&harness, "hs/app.cabal")).expect("utf8"),
+        APP_CABAL.replace("safe ==0.3.21", "safe ==0.3.22")
+    );
     let launches = runner.launches.borrow();
     assert_eq!(launches.len(), 1, "{launches:?}");
     assert_eq!(

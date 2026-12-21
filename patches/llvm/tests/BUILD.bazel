@@ -1,5 +1,6 @@
 load("@bazel_lib//lib:transitions.bzl", "platform_transition_filegroup")
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load("@llvm_prebuilt_runtimes//:index.bzl", "PREBUILT_RUNTIMES_KEY")
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_shared_library")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core:platform_key.bzl", "platform_constraints")
@@ -42,6 +43,7 @@ load(
     "staged_fuzzer_test",
     "staged_plain_test",
 )
+load(":prebuilt_runtimes_key_test.bzl", "key_test", "sha256_test")
 load(":prebuilt_runtimes_parity.bzl", "prebuilt_runtimes_parity")
 load(":runtime_roots_test.bzl", "runtime_roots", "runtime_roots_macos_test", "runtime_roots_test", "shared_roots_test")
 
@@ -64,22 +66,48 @@ platform_transition_filegroup(
 )
 
 platform(
-    name = "linux_arm64",
-    constraint_values = platform_constraints("linux_arm64") + ["@llvm//constraints/libc:gnu.2.39"],
+    name = "linux_aarch64",
+    constraint_values = platform_constraints("linux_arm64") + ["@llvm//constraints/pie:off"],
 )
 
-platform_transition_filegroup(
-    name = "aarch64_builtins_gnu_2_39",
-    srcs = ["@llvm-project//compiler-rt:clang_rt.builtins.static"],
-    target_compatible_with = ["@platforms//os:linux"],
-    target_platform = ":linux_arm64",
+constraint_setting(name = "unread_by_runtimes")
+
+constraint_value(
+    name = "unread_by_runtimes_value",
+    constraint_setting = ":unread_by_runtimes",
 )
+
+[
+    platform(
+        name = name,
+        constraint_values = constraint_values,
+        parents = ["//tools/platforms:linux_arm64"],
+    )
+    for name, constraint_values in {
+        "linux_arm64_gnu_2_39": ["@llvm//constraints/libc:gnu.2.39"],
+        "linux_arm64_unread_by_runtimes": [":unread_by_runtimes_value"],
+    }.items()
+]
+
+[
+    platform_transition_filegroup(
+        name = "aarch64_builtins_" + name,
+        srcs = ["@llvm-project//compiler-rt:clang_rt.builtins.static"],
+        target_compatible_with = ["@platforms//os:linux"],
+        target_platform = platform,
+    )
+    for name, platform in {
+        "gnu_2_39": ":linux_arm64_gnu_2_39",
+        "same_name": ":linux_aarch64",
+        "unread_by_runtimes": ":linux_arm64_unread_by_runtimes",
+    }.items()
+]
 
 runtime_roots(
     name = "same_name_runtimes",
     runtimes = [
         ":aarch64_builtins",
-        ":aarch64_builtins_gnu_2_39",
+        ":aarch64_builtins_same_name",
     ],
     target_compatible_with = ["@platforms//os:linux"],
 )
@@ -96,6 +124,38 @@ runtime_roots_macos_test(
     size = "small",
     target_compatible_with = ["@platforms//os:linux"],
     target_under_test = ":same_name_runtimes",
+)
+
+runtime_roots(
+    name = "other_libc_runtimes",
+    runtimes = [
+        ":aarch64_builtins",
+        ":aarch64_builtins_gnu_2_39",
+    ],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+runtime_roots_test(
+    name = "runtime_platform_other_libc_test",
+    size = "small",
+    target_compatible_with = ["@platforms//os:linux"],
+    target_under_test = ":other_libc_runtimes",
+)
+
+runtime_roots(
+    name = "unread_constraint_runtimes",
+    runtimes = [
+        ":aarch64_builtins",
+        ":aarch64_builtins_unread_by_runtimes",
+    ],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+shared_roots_test(
+    name = "runtime_platform_shared_test",
+    size = "small",
+    target_compatible_with = ["@platforms//os:linux"],
+    target_under_test = ":unread_constraint_runtimes",
 )
 
 [
@@ -290,7 +350,10 @@ nested_bazel_test(
         "//tools/testing/consumer:guard_module_srcs",
         "@llvm//prebuilt/runtimes:linux_x86_64_gnu.2.28",
     ],
-    env = {"DX_RUNTIMES_ARCHIVE": "$(rootpath @llvm//prebuilt/runtimes:linux_x86_64_gnu.2.28)"},
+    env = {
+        "DX_RUNTIMES_ARCHIVE": "$(rootpath @llvm//prebuilt/runtimes:linux_x86_64_gnu.2.28)",
+        "DX_RUNTIMES_KEY": PREBUILT_RUNTIMES_KEY,
+    },
     target_compatible_with = [
         "@platforms//cpu:x86_64",
         "@platforms//os:linux",
@@ -302,9 +365,15 @@ nested_bazel_test(
     ],
 )
 
+sha256_test(name = "prebuilt_runtimes_sha256_test")
+
+key_test(name = "prebuilt_runtimes_key_test")
+
 test_suite(
     name = "prebuilt_runtimes_test",
     tests = [
+        ":prebuilt_runtimes_key_test",
+        ":prebuilt_runtimes_sha256_test",
         "@llvm//tests/prebuilt_runtimes:prebuilt_runtimes_test",
         "@llvm//tests/prebuilt_runtimes/consumer:consumer_test",
     ],
@@ -365,6 +434,7 @@ real_source_target(
         "coverage_instrumentation_test.bzl",
         "crt1_runtime_configuration_test.bzl",
         "fuzzer_build.bzl",
+        "prebuilt_runtimes_key_test.bzl",
         "prebuilt_runtimes_parity.bzl",
         "runtime_roots_test.bzl",
         "msvc_analysis.bzl",

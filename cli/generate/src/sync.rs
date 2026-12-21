@@ -51,28 +51,92 @@ struct Snapshot {
     config: Option<Vec<u8>>,
     dx_refs: BTreeMap<String, Vec<String>>,
     files: BTreeSet<String>,
+    repo: String,
     root_build: Option<RootBuild>,
     root_files: BTreeSet<String>,
     root_texts: BTreeMap<String, String>,
 }
 
+struct Tree<'input> {
+    planned: &'input BTreeMap<String, String>,
+    root: &'input Path,
+}
+
+impl Tree<'_> {
+    fn read(&self, name: &str) -> Result<Option<Vec<u8>>, SyncError> {
+        let path = self.root.join(name);
+        match fs::read(&path) {
+            Ok(bytes) => Ok(Some(bytes)),
+            Err(error) if is_absent(&error) => {
+                Ok(self.planned.get(name).map(|text| text.clone().into_bytes()))
+            }
+            Err(error) => Err(io_error(&path)(error)),
+        }
+    }
+
+    fn text(&self, name: &str) -> io::Result<Option<String>> {
+        match fs::read_to_string(self.root.join(name)) {
+            Ok(text) => Ok(Some(text)),
+            Err(error) if is_absent(&error) => Ok(self.planned.get(name).cloned()),
+            Err(error) => Err(error),
+        }
+    }
+
+    fn read_text(&self, name: &str) -> Result<Option<String>, SyncError> {
+        match self.text(name) {
+            Err(error) if error.kind() == io::ErrorKind::InvalidData => Ok(None),
+            read => read.map_err(io_error(&self.root.join(name))),
+        }
+    }
+
+    fn repo(&self) -> String {
+        match self.planned.get("MODULE.bazel") {
+            Some(text) if !self.root.join("MODULE.bazel").exists() => {
+                dx_module_bazel::rules_dx_repo_of(text)
+            }
+            _ => dx_module_bazel::rules_dx_repo(self.root),
+        }
+    }
+
+    fn names(&self) -> Result<BTreeSet<String>, SyncError> {
+        let mut names = match root_names(self.root) {
+            Err(SyncError::Io { source, .. }) if is_absent(&source) => BTreeSet::new(),
+            listed => listed?,
+        };
+        names.extend(
+            self.planned
+                .keys()
+                .filter_map(|path| path.split('/').next())
+                .map(str::to_owned),
+        );
+        Ok(names)
+    }
+}
+
 impl Snapshot {
     fn take(root: &Path) -> Result<Self, SyncError> {
-        let config = read_optional(&root.join("dx.toml"))?;
-        let root_files = root_names(root)?;
-        let root_build = ["BUILD.bazel", "BUILD"]
-            .into_iter()
-            .find(|name| root_files.contains(*name))
-            .map(|name| {
-                let path = root.join(name);
-                fs::read_to_string(&path)
-                    .map(|text| RootBuild {
-                        name: name.to_owned(),
-                        text,
-                    })
-                    .map_err(io_error(&path))
-            })
-            .transpose()?;
+        Self::take_with(&Tree {
+            planned: &BTreeMap::new(),
+            root,
+        })
+    }
+
+    fn take_with(tree: &Tree<'_>) -> Result<Self, SyncError> {
+        let root = tree.root;
+        let config = tree.read("dx.toml")?;
+        let root_files = tree.names()?;
+        let mut root_build = None;
+        for name in ["BUILD.bazel", "BUILD"] {
+            if root_files.contains(name)
+                && let Some(text) = tree.text(name).map_err(io_error(&root.join(name)))?
+            {
+                root_build = Some(RootBuild {
+                    name: name.to_owned(),
+                    text,
+                });
+                break;
+            }
+        }
         let mut root_texts = BTreeMap::new();
         let mut targets = BTreeSet::new();
         for tool in TOOL_CONFIGS.iter().filter(|ch| !ch.references.is_empty()) {
@@ -84,14 +148,9 @@ impl Snapshot {
             else {
                 continue;
             };
-            let path = root.join(name);
-            match fs::read_to_string(&path) {
-                Ok(text) => {
-                    targets.extend(references::targets(tool, &text));
-                    let _unused3 = root_texts.insert((*name).to_owned(), text);
-                }
-                Err(error) if error.kind() == io::ErrorKind::InvalidData => {}
-                Err(error) => return Err(io_error(&path)(error)),
+            if let Some(text) = tree.read_text(name)? {
+                targets.extend(references::targets(tool, &text));
+                let _unused3 = root_texts.insert((*name).to_owned(), text);
             }
         }
         let mut dx_refs = BTreeMap::new();
@@ -100,16 +159,14 @@ impl Snapshot {
             .flat_map(|tool| tool.files.iter())
             .filter(|name| !name.contains('*'))
         {
-            let path = root.join(name);
-            if dx_refs.contains_key(*name) || !path.is_file() {
+            if dx_refs.contains_key(*name) || !root.join(name).is_file() {
                 continue;
             }
             let paths = match root_texts.get(*name) {
                 Some(text) => references::dx_paths(text),
-                None => match fs::read_to_string(&path) {
-                    Ok(text) => references::dx_paths(&text),
-                    Err(error) if error.kind() == io::ErrorKind::InvalidData => continue,
-                    Err(error) => return Err(io_error(&path)(error)),
+                None => match tree.read_text(name)? {
+                    Some(text) => references::dx_paths(&text),
+                    None => continue,
                 },
             };
             if !paths.is_empty() {
@@ -120,6 +177,7 @@ impl Snapshot {
             config,
             dx_refs,
             files: reference_files(root, &targets),
+            repo: tree.repo(),
             root_files,
             root_build,
             root_texts,
@@ -151,6 +209,16 @@ pub fn plan(
     plan_from(root, &Snapshot::take(root)?, detect)
 }
 
+#[inline]
+pub fn plan_with(
+    root: &Path,
+    planned: &BTreeMap<String, String>,
+    detect: &mut dyn FnMut() -> BTreeSet<String>,
+) -> Result<BTreeMap<String, Vec<u8>>, SyncError> {
+    let tree = Tree { planned, root };
+    plan_from(root, &Snapshot::take_with(&tree)?, detect)
+}
+
 fn plan_from(
     root: &Path,
     snapshot: &Snapshot,
@@ -168,7 +236,7 @@ fn plan_from(
     };
     let inputs = Inputs {
         config,
-        repo: dx_module_bazel::rules_dx_repo(root),
+        repo: snapshot.repo.clone(),
         families: detect(),
         root_texts: snapshot.root_texts.clone(),
         files: snapshot.files.clone(),
@@ -262,6 +330,13 @@ fn is_not_found(error: &io::Error) -> bool {
     error.kind() == io::ErrorKind::NotFound
 }
 
+fn is_absent(error: &io::Error) -> bool {
+    matches!(
+        error.kind(),
+        io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+    )
+}
+
 fn remove_stale(
     dir: &Path,
     rel: &str,
@@ -320,14 +395,6 @@ fn remove_stale(
         };
     }
     Ok(false)
-}
-
-fn read_optional(path: &Path) -> Result<Option<Vec<u8>>, SyncError> {
-    match fs::read(path) {
-        Ok(bytes) => Ok(Some(bytes)),
-        Err(error) if is_not_found(&error) => Ok(None),
-        Err(error) => Err(io_error(path)(error)),
-    }
 }
 
 fn root_names(root: &Path) -> Result<BTreeSet<String>, SyncError> {

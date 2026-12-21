@@ -1,0 +1,92 @@
+Upstream: none (rules_dx only: needs the parallel `watch` of our Bazel)
+
+diff -ruN a/dart/private/sdk_source_repo.bzl b/dart/private/sdk_source_repo.bzl
+--- a/dart/private/sdk_source_repo.bzl
++++ b/dart/private/sdk_source_repo.bzl
+@@ -10,7 +10,7 @@
+ 
+ load("//dart/private:toolchain_selection.bzl", "edge_commit")
+ load("//dart/private:toolchains_repo.bzl", "SDK_ERROR_LOAD", "sdk_tool_error_target")
+-load("//dart/pub:pub_graph.bzl", "dependency_graph", "read_pubspec_dependencies")
++load("//dart/pub:pub_graph.bzl", "dependency_graph", "fetch_pubspec_dependencies", "read_pubspec_dependencies")
+ load("//dart/pub:pubspec.bzl", "read_pubspec")
+ 
+ visibility("//dart/...")
+@@ -124,6 +124,7 @@
+         dep,
+         lambda package: read_pubspec_dependencies(rctx, Label(sources[package])),
+         follow = sources,
++        fetch = lambda packages: fetch_pubspec_dependencies(rctx, [Label(sources[p]) for p in packages]),
+     )
+     reached = {name: True for package, deps in graph.items() for name in [package] + deps}
+     clashes = [package for package in tool.packages if package in reached]
+diff -ruN a/dart/pub/private/pub_lock_library.bzl b/dart/pub/private/pub_lock_library.bzl
+--- a/dart/pub/private/pub_lock_library.bzl
++++ b/dart/pub/private/pub_lock_library.bzl
+@@ -18,7 +18,7 @@
+ asks a repository to wait on itself.
+ """
+ 
+-load("//dart/pub:pub_graph.bzl", "cycle_error", "dependency_cycle", "dependency_graph", "read_pubspec_dependencies")
++load("//dart/pub:pub_graph.bzl", "cycle_error", "dependency_cycle", "dependency_graph", "fetch_pubspec_dependencies", "read_pubspec_dependencies")
+ load("//dart/pub/private:build_content.bzl", "make_pub_library_build_content")
+ load("//dart/pub/private:pub_refusal.bzl", "failing_target", "read_pubspec_refusal")
+ 
+@@ -118,6 +118,7 @@
+         ctx.attr.package_name,
+         lambda p: read_pubspec_dependencies(ctx, sources[p]),
+         follow = fetched | served,
++        fetch = lambda ps: fetch_pubspec_dependencies(ctx, [sources[p] for p in ps]),
+     )
+ 
+     # A refused package stops every build reaching it, and no other.
+diff -ruN a/dart/pub/pub_graph.bzl b/dart/pub/pub_graph.bzl
+--- a/dart/pub/pub_graph.bzl
++++ b/dart/pub/pub_graph.bzl
+@@ -13,6 +13,7 @@
+             ctx.attr.package_name,
+             lambda p: read_pubspec_dependencies(ctx, source_labels[p]),
+             follow = known,
++            fetch = lambda ps: fetch_pubspec_dependencies(ctx, [source_labels[p] for p in ps]),
+         )
+         cycle = dependency_cycle(
+             graph,
+@@ -68,7 +69,19 @@
+     """
+     return ctx.read(source.same_package_label(PUBSPEC_DEPENDENCIES)).splitlines()
+ 
+-def dependency_graph(package, dependencies, follow):
++def fetch_pubspec_dependencies(ctx, sources):
++    """Fetches source repositories `read_pubspec_dependencies()` is about to read, in parallel.
++
++    Args:
++      ctx: The reading repository's `repository_ctx`.
++      sources: A `Label` in the root package of each source repository.
++    """
++
++    # Reading a single one fetches it just as fast.
++    if len(sources) > 1:
++        ctx.watch(*[source.same_package_label(PUBSPEC_DEPENDENCIES) for source in sources])
++
++def dependency_graph(package, dependencies, follow, fetch = None):
+     """The packages `package` reaches, each with the names it depends on.
+ 
+     Args:
+@@ -77,6 +90,8 @@
+       follow: The packages whose own dependencies are read when reached, as a
+         dict or list. The others are leaves: a package declared on its own,
+         whose own repository plans its dependencies from its pubspec.
++      fetch: Function of a list of package names, called before `dependencies`
++        is called with each of them, or None.
+ 
+     Returns:
+       Dict of package name to the names it depends on, for `package` and every
+@@ -89,6 +104,8 @@
+     for _ in range(len(follow) + 1):
+         if not queue:
+             break
++        if fetch:
++            fetch(queue)
+         next_queue = []
+         for node in queue:
+             graph[node] = list(dependencies(node))

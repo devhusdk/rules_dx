@@ -2,6 +2,7 @@ load("//core:platform_key.bzl", "platform_settings")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load("//core/modules:versions.bzl", "DOTNET_VERSION")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 _SDK = "@dotnet_sdk." + DOTNET_VERSION + "_"
 
@@ -31,7 +32,7 @@ exports_files([
     "symbols.bzl",
 ])
 
-filegroup(
+module_srcs(
     name = "module_srcs",
     srcs = glob([
         "*.bzl",
@@ -41,7 +42,6 @@ filegroup(
         "fantomas.BUILD.bazel",
         "libfuzzer_dotnet.BUILD.bazel",
     ],
-    visibility = ["//:__subpackages__"],
 )
 
 platform_settings(

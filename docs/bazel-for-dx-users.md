@@ -90,6 +90,8 @@ cd "$BUILD_WORKING_DIRECTORY"
 ## Outputs and logs
 
 - Build outputs: `bazel-bin/<package>/<target>`.
+  Bazel writes no `<target>.runfiles` directory next to them. Start a program
+  that reads its runfiles with `dx run` or `bazel run`.
 - Test logs: `bazel-testlogs/<package>/<test>/test.log`. Failures print the
   path at the end of the run.
 - The `bazel-*` entries in the repo root are symlinks into Bazel's output

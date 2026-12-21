@@ -9,6 +9,8 @@ use std::path::{Path, PathBuf};
 
 use documentation_ir::tool::{PathIoError, path_io};
 
+use crate::html;
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Rendered {
     pub landing: bool,
@@ -18,17 +20,19 @@ pub struct Rendered {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Page {
     pub assets: Vec<String>,
+    pub base: Option<String>,
     pub code_blocks: usize,
     pub has_nav: bool,
-    pub has_viewport: bool,
     pub headings: Vec<String>,
     pub highlighted: usize,
     pub ids: Vec<String>,
+    pub lang: Option<String>,
     pub links: Vec<String>,
     pub list_items: usize,
     pub route: String,
     pub tables: usize,
     pub title: String,
+    pub viewport: Option<String>,
 }
 
 #[derive(Debug)]
@@ -185,105 +189,66 @@ fn page(root: &Path, path: &Path) -> Result<Page, PathIoError> {
         .unwrap_or(path)
         .to_string_lossy()
         .replace('\\', "/");
-    let html = path_io::read_to_string(path)?;
+    let document = html::parse(&path_io::read_to_string(path)?);
+    let elements = document.elements();
+    let named = |name: &'static str| elements.iter().filter(move |element| element.name == name);
+    let values = |attribute: &'static str| {
+        elements
+            .iter()
+            .filter_map(move |element| element.attribute(attribute))
+            .map(str::to_owned)
+    };
+    let first = |name: &'static str, attribute: &str| {
+        named(name)
+            .next()
+            .and_then(|element| element.attribute(attribute))
+            .map(str::to_owned)
+    };
+    let headings = named("h1")
+        .chain(named("h2"))
+        .map(|heading| {
+            heading
+                .text()
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
+        .filter(|text| !text.is_empty())
+        .collect();
     Ok(Page {
-        assets: srcs(&html).into_iter().chain(hrefs(&html)).collect(),
-        code_blocks: html.matches("<pre><code").count(),
-        has_nav: html.contains("<nav"),
-        has_viewport: html.contains("name=\"viewport\""),
-        headings: headings(&html),
-        highlighted: html.matches("class=\"language-").count(),
-        ids: attributes(&html, "id"),
-        links: hrefs(&html),
-        list_items: html.matches("<li>").count(),
+        assets: values("src").chain(values("href")).collect(),
+        base: first("base", "href"),
+        code_blocks: named("pre")
+            .filter(|pre| {
+                matches!(pre.children.first(), Some(html::Node::Element(code)) if code.name == "code")
+            })
+            .count(),
+        has_nav: named("nav").next().is_some(),
+        headings,
+        highlighted: elements
+            .iter()
+            .filter(|element| {
+                element.attribute("class").is_some_and(|class| {
+                    class
+                        .split_ascii_whitespace()
+                        .any(|name| name.starts_with("language-"))
+                })
+            })
+            .count(),
+        ids: values("id").collect(),
+        lang: first("html", "lang"),
+        links: values("href").collect(),
+        list_items: named("li").count(),
         route,
-        tables: html.matches("<table").count(),
-        title: first_between(&html, "<title>", "</title>"),
+        tables: named("table").count(),
+        title: named("title")
+            .next()
+            .map(|title| title.text().trim().to_owned())
+            .unwrap_or_default(),
+        viewport: named("meta")
+            .find(|meta| meta.attribute("name") == Some("viewport"))
+            .map(|meta| meta.attribute("content").unwrap_or_default().to_owned()),
     })
-}
-
-fn first_between(html: &str, open: &str, close: &str) -> String {
-    let Some(rest) = html.split_once(open).map(|(_, tail)| tail) else {
-        return String::new();
-    };
-    rest.split_once(close)
-        .map(|(head, _)| head.trim().to_owned())
-        .unwrap_or_default()
-}
-
-fn headings(html: &str) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut rest = html;
-    while let Some((_, tail)) = rest.split_once("<h1") {
-        out.push(heading_text(tail));
-        rest = tail;
-    }
-    rest = html;
-    while let Some((_, tail)) = rest.split_once("<h2") {
-        out.push(heading_text(tail));
-        rest = tail;
-    }
-    out.retain(|text| !text.is_empty());
-    out
-}
-
-fn heading_text(tail: &str) -> String {
-    let Some((_, rest)) = tail.split_once('>') else {
-        return String::new();
-    };
-    let Some((inner, _)) = rest.split_once("</h") else {
-        return String::new();
-    };
-    let mut text = String::new();
-    let mut open = false;
-    for ch in inner.chars() {
-        match ch {
-            '<' => open = true,
-            '>' => open = false,
-            _ if !open => text.push(ch),
-            _ => {}
-        }
-    }
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
-}
-
-fn hrefs(html: &str) -> Vec<String> {
-    attribute_values(html, "href")
-}
-
-fn srcs(html: &str) -> Vec<String> {
-    attribute_values(html, "src")
-}
-
-fn attributes(html: &str, name: &str) -> Vec<String> {
-    let needle = format!("{name}=\"");
-    let mut out = Vec::new();
-    let mut rest = html;
-    while let Some((_, tail)) = rest.split_once(needle.as_str()) {
-        let Some((value, remainder)) = tail.split_once('"') else {
-            break;
-        };
-        out.push(value.to_owned());
-        rest = remainder;
-    }
-    out
-}
-
-fn attribute_values(html: &str, name: &str) -> Vec<String> {
-    let needle = format!("{name}=\"");
-    let mut out = Vec::new();
-    let mut rest = html;
-    while let Some((head, tail)) = rest.split_once(needle.as_str()) {
-        let before = head.rsplit('<').next().unwrap_or("");
-        let Some((value, remainder)) = tail.split_once('"') else {
-            break;
-        };
-        if !before.contains("data-") {
-            out.push(value.to_owned());
-        }
-        rest = remainder;
-    }
-    out
 }
 
 #[must_use]
@@ -420,7 +385,7 @@ fn check_page(
         if page.headings.is_empty() {
             errors.push(RenderedFinding::NoHeading { route: route() });
         }
-        if !page.has_viewport {
+        if page.viewport.is_none() {
             errors.push(RenderedFinding::NoViewport { route: route() });
         }
         if !page.has_nav {

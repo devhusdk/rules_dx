@@ -1,7 +1,7 @@
 use std::io;
 use std::path::Path;
 
-use sha2::{Digest as _, Sha256, Sha384, Sha512};
+use sha2::{Digest as _, Sha256, Sha512};
 use std::fs::File;
 
 const FILE_CHUNK: usize = 64 << 10;
@@ -123,12 +123,6 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
     let mut hasher = Sha256::new();
     hasher.update(bytes);
     hex::encode(hasher.finalize())
-}
-
-#[must_use]
-#[inline]
-pub fn sha384_hex(bytes: &[u8]) -> String {
-    hex::encode(Sha384::digest(bytes))
 }
 
 #[must_use]
@@ -383,11 +377,7 @@ mod tests {
     }
 
     #[test]
-    fn sha384_and_sha512_known_vectors() {
-        assert_eq!(
-            sha384_hex(b"abc"),
-            "cb00753f45a35e8bb5a03d699ac65007272c32ab0eded1631a8b605a43ff5bed8086072ba1e7cc2358baeca134c825a7"
-        );
+    fn sha512_known_vector() {
         assert_eq!(
             sha512_hex(b"abc"),
             "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f"

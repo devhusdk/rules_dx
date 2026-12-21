@@ -1,0 +1,112 @@
+Upstream: held (hermeticbuild/rules_zig)
+
+`zig translate-c` compiles its translator from the Zig library sources into
+the global Zig cache the first time it runs, which takes 40 to 90 seconds.
+A sandboxed action starts with an empty `/tmp/zig-cache`, so every
+ZigTranslateC action paid that compile. The Zig toolchain now builds the
+translator once per execution platform into a cache directory, and each
+builtin translate-c action copies that directory into a cache of its own,
+since Zig writes to its cache even on a hit.
+
+diff --git a/zig/private/common/translate_c.bzl b/zig/private/common/translate_c.bzl
+--- a/zig/private/common/translate_c.bzl
++++ b/zig/private/common/translate_c.bzl
+@@ -135,8 +135,23 @@ def _builtin_translate_c(*, ctx, zigtoolchaininfo, global_args, compilation_cont
+     if zigtoolchaininfo.zig_lib.file != None:
+         inputs.append(zigtoolchaininfo.zig_lib.file)
+ 
++    command = "${{@}} > {}".format(zig_out.path)
++    translate_c_cache = zigtoolchaininfo.translate_c_cache
++    if translate_c_cache != None:
++        inputs.append(translate_c_cache)
++        command = "\n".join([
++            'cache="{}.zig-cache"'.format(zig_out.path),
++            'rm -rf "$cache"',
++            'cp -RL "{}" "$cache"'.format(translate_c_cache.path),
++            'chmod -R u+w "$cache"',
++            'ZIG_GLOBAL_CACHE_DIR="$cache" ZIG_LOCAL_CACHE_DIR="$cache" "${{@}}" > "{}"'.format(zig_out.path),
++            "status=$?",
++            'rm -rf "$cache"',
++            "exit $status",
++        ])
++
+     ctx.actions.run_shell(
+-        command = "${{@}} > {}".format(zig_out.path),
++        command = command,
+         inputs = depset(
+             direct = inputs,
+             transitive = transitive_inputs,
+diff --git a/zig/private/providers/zig_toolchain_info.bzl b/zig/private/providers/zig_toolchain_info.bzl
+--- a/zig/private/providers/zig_toolchain_info.bzl
++++ b/zig/private/providers/zig_toolchain_info.bzl
+@@ -11,6 +11,7 @@ FIELDS = {
+     "zig_version": "String, The Zig toolchain's version.",
+     "zig_cache": "String, The Zig cache directory prefix used for the global and local cache.",
+     "validation": "File, Validation output ensuring that the configured Zig version matches.",
++    "translate_c_cache": "File or None, A Zig cache directory that already holds the translate-c tool built for the execution platform.",
+ }
+ 
+ ZigToolchainInfo = provider(
+@@ -18,7 +19,7 @@ ZigToolchainInfo = provider(
+     fields = FIELDS,
+ )
+ 
+-def zig_file_toolchain_info(*, zig_exe, zig_h, zig_lib, zig_version, zig_cache, validation):
++def zig_file_toolchain_info(*, zig_exe, zig_h, zig_lib, zig_version, zig_cache, validation, translate_c_cache):
+     return ZigToolchainInfo(
+         mode = "file",
+         zig_exe = struct(
+@@ -33,6 +34,7 @@ def zig_file_toolchain_info(*, zig_exe, zig_h, zig_lib, zig_version, zig_cache,
+         zig_version = zig_version,
+         zig_cache = zig_cache,
+         validation = validation,
++        translate_c_cache = translate_c_cache,
+     )
+ 
+ def zig_path_toolchain_info(*, zig_exe_path, zig_lib_path, zig_version, zig_cache, validation):
+@@ -50,6 +52,7 @@ def zig_path_toolchain_info(*, zig_exe_path, zig_lib_path, zig_version, zig_cach
+         zig_version = zig_version,
+         zig_cache = zig_cache,
+         validation = validation,
++        translate_c_cache = None,
+     )
+ 
+ def zig_toolchain_executable(zigtoolchaininfo):
+diff --git a/zig/private/zig_toolchain.bzl b/zig/private/zig_toolchain.bzl
+--- a/zig/private/zig_toolchain.bzl
++++ b/zig/private/zig_toolchain.bzl
+@@ -159,6 +159,26 @@ def _validate_zig_version(ctx, *, zig_exe, tools, zig_version):
+     )
+     return output
+ 
++def _translate_c_cache(ctx, *, zig_exe, zig_lib):
++    exec_platform = ctx.attr._validation_exec_platform[_ExecPlatformInfo].label
++    prefix = "{}/{}".format(ctx.label.name, escape_label(label = exec_platform))
++    header = ctx.actions.declare_file(prefix + ".translate_c_cache.h")
++    ctx.actions.write(header, "")
++    cache = ctx.actions.declare_directory(prefix + ".translate_c_cache")
++    args = ctx.actions.args()
++    args.add_all([zig_exe, zig_lib, header])
++    args.add(cache.path)
++    ctx.actions.run_shell(
++        outputs = [cache],
++        inputs = [header, zig_lib],
++        tools = [zig_exe],
++        arguments = [args],
++        command = 'ZIG_GLOBAL_CACHE_DIR="$4" ZIG_LOCAL_CACHE_DIR="$4" "$1" translate-c --zig-lib-dir "$2" -target x86_64-freestanding-none "$3" > /dev/null',
++        mnemonic = "ZigTranslateCCache",
++        progress_message = "build the Zig translate-c tool for toolchain %{label}",
++    )
++    return cache
++
+ def _zig_toolchain_impl(ctx):
+     zig_exe = ctx.executable.zig_exe
+     zig_h = ctx.file.zig_h
+@@ -184,6 +204,7 @@ def _zig_toolchain_impl(ctx):
+         zig_version = zig_version,
+         zig_cache = zig_cache,
+         validation = validation,
++        translate_c_cache = _translate_c_cache(ctx, zig_exe = zig_exe, zig_lib = zig_lib),
+     )
+ 
+     # Make the $(tool_BIN) variable available in places like genrules.

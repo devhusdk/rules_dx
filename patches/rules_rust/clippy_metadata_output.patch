@@ -1,0 +1,39 @@
+Upstream: held (hermeticbuild/rules_rust)
+--- a/rust/private/clippy.bzl
++++ b/rust/private/clippy.bzl
+@@ -125,7 +125,8 @@
+         captured_exit_code_file = None,
+         rust_toolchain = None,
+         clippy_toolchain = None,
+-        process_wrapper = None):
++        process_wrapper = None,
++        metadata_output = None):
+     """Run clippy with the specified parameters.
+ 
+     Clippy comes from `clippy_executable` when set, run from the `rust_toolchain`'s
+@@ -150,6 +151,7 @@
+         rust_toolchain (ToolchainInfo, optional): The compiler toolchain for the crate.
+         clippy_toolchain (ToolchainInfo, optional): The Clippy driver, sysroot and flags.
+         process_wrapper (File, optional): Overrides the `rust_toolchain`'s process wrapper, which is the bootstrap wrapper on a bootstrapping toolchain and cannot capture output.
++        metadata_output (File, optional): File to write the crate's `.rmeta` to, so crates checked after this one can read it. If None, the metadata is discarded.
+ 
+     Returns:
+         None
+@@ -232,7 +234,7 @@
+         out_dir = out_dir,
+         build_env_files = build_env_files,
+         build_flags_files = build_flags_files,
+-        emit = ["metadata"],
++        emit = [("metadata", metadata_output)] if metadata_output else ["metadata"],
+         skip_expanding_rustc_env = True,
+         use_json_output = bool(clippy_diagnostics_file),
+         error_format = error_format,
+@@ -285,7 +287,7 @@
+     ctx.actions.run(
+         executable = process_wrapper or rust_toolchain.process_wrapper,
+         inputs = compile_inputs,
+-        outputs = outputs + [x for x in [clippy_diagnostics_file] if x],
++        outputs = outputs + [x for x in [clippy_diagnostics_file, metadata_output] if x],
+         env = env,
+         tools = [clippy_toolchain.clippy_driver],
+         arguments = args.all,

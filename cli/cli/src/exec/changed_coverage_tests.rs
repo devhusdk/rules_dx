@@ -198,7 +198,12 @@ fn no_changed_executable_lines_is_not_applicable_in_json() {
     let (code, out, _) = harness.run(&["coverage", "--output=json"]);
     assert_eq!(code, 0i32, "{out}");
     assert_eq!(gate_event(&out)["result"], "not-applicable");
-    assert!(!out.contains("changed_line_coverage_"), "{out}");
+    assert!(
+        !event_codes(&json_events(&out))
+            .iter()
+            .any(|found| found.starts_with("changed_line_coverage")),
+        "{out}"
+    );
 }
 
 #[test]
@@ -335,7 +340,17 @@ fn without_the_flag_dx_runs_no_git() {
     let (code, out, _) = harness.run(&["coverage", "--output=json"]);
     assert_eq!(code, 0i32, "{out}");
     assert!(harness.query.git_calls.borrow().is_empty());
-    assert!(!out.contains("changed_line_coverage"), "{out}");
+    let events = json_events(&out);
+    assert!(
+        events_of_kind(&events, "changed_line_coverage").is_empty(),
+        "{out}"
+    );
+    assert!(
+        !event_codes(&events)
+            .iter()
+            .any(|found| found.starts_with("changed_line_coverage")),
+        "{out}"
+    );
 }
 
 #[test]

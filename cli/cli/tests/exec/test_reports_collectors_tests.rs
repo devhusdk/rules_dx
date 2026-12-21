@@ -1,6 +1,7 @@
 use super::test_reports_shared_tests::{MINIMAL_LCOV, MINIMAL_TEST_XML};
 use super::test_support::{
-    Harness, event, events_of_kind, json_events, test_result_line, write_bep_artifact,
+    Harness, event, events_of_kind, json_events, stderr_diagnostics, test_result_line,
+    write_bep_artifact,
 };
 use std::fs;
 
@@ -69,7 +70,15 @@ fn coverage_fails_when_collectorless_tests_mix_with_lcov() {
         "--report=lcov=out.lcov",
     ]);
     assert_eq!(code, 1i32, "{err}");
-    assert_eq!(err.matches("no_coverage_collector").count(), 1, "{err}");
+    let collectorless: Vec<(&str, &str)> = stderr_diagnostics(&err)
+        .into_iter()
+        .filter(|(diagnostic, _)| *diagnostic == "no_coverage_collector")
+        .collect();
+    assert_eq!(
+        collectorless,
+        [("no_coverage_collector", "no coverage collector for //z:t")],
+        "{err}"
+    );
     let document = fs::read(harness_8.workspace.join("out.lcov")).expect("lcov");
     assert_eq!(document, MINIMAL_LCOV.as_bytes());
 }

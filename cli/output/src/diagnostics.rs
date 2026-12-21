@@ -236,6 +236,11 @@ pub fn write_stderr(err: &mut dyn Write, text: Arguments<'_>) {
     }
 }
 
+#[inline]
+pub fn write_next_step(err: &mut dyn Write, step: &str) {
+    write_stderr(err, format_args!("next: {step}\n"));
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -1,0 +1,71 @@
+Upstream: held (bazelbuild/bazel-central-registry)
+diff -ruN a/BUILD.bazel b/BUILD.bazel
+--- a/BUILD.bazel
++++ b/BUILD.bazel
+@@ -2,6 +2,15 @@
+ load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
+ load("@rules_m4//m4:m4.bzl", "m4")
+ 
++exports_files(
++    [
++        "COPYING",
++        "COPYING-GPLV2",
++        "COPYING-LGPLV3",
++    ],
++    visibility = ["//_dx_package_metadata:__pkg__"],
++)
++
+ _COMMON_COPTS = [
+     "-std=gnu11",
+     "-fPIC",
+diff -ruN a/_dx_package_metadata/BUILD.bazel b/_dx_package_metadata/BUILD.bazel
+--- /dev/null
++++ b/_dx_package_metadata/BUILD.bazel
+@@ -0,0 +1,31 @@
++load("@package_metadata//licenses/rules:license.bzl", "license")
++load("@package_metadata//rules:package_metadata.bzl", "package_metadata")
++
++package_metadata(
++    name = "package_metadata",
++    attributes = [
++        ":gpl",
++        ":lgpl",
++        ":tools",
++    ],
++    purl = "pkg:bazel/elfutils@0.195",
++    visibility = ["//visibility:public"],
++)
++
++license(
++    name = "gpl",
++    kind = "@package_metadata//licenses/spdx:GPL-2.0-or-later",
++    text = "//:COPYING-GPLV2",
++)
++
++license(
++    name = "lgpl",
++    kind = "@package_metadata//licenses/spdx:LGPL-3.0-or-later",
++    text = "//:COPYING-LGPLV3",
++)
++
++license(
++    name = "tools",
++    kind = "@package_metadata//licenses/spdx:GPL-3.0-or-later",
++    text = "//:COPYING",
++)
+diff -ruN a/MODULE.bazel b/MODULE.bazel
+--- a/MODULE.bazel
++++ b/MODULE.bazel
+@@ -6,6 +6,7 @@
+ )
+ 
+ bazel_dep(name = "bazel_skylib", version = "1.9.0")
++bazel_dep(name = "package_metadata", version = "0.0.15")
+ bazel_dep(name = "rules_cc", version = "0.2.16")
+ bazel_dep(name = "rules_m4", version = "0.3.1")
+ bazel_dep(name = "zlib", version = "1.3.2")
+diff -ruN a/REPO.bazel b/REPO.bazel
+--- /dev/null
++++ b/REPO.bazel
+@@ -0,0 +1 @@
++repo(default_package_metadata = ["//_dx_package_metadata:package_metadata"])

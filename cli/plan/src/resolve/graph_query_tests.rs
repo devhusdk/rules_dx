@@ -1,6 +1,6 @@
 use super::*;
 use crate::resolve::FakeQuery;
-use crate::resolve::rule_graph::QUERY_FLAGS;
+use crate::resolve::rule_graph::{QUERY_FLAGS, packages_expression};
 use dx_testing::cli::{graph_rule, graph_stdout};
 
 fn graph_argv(expression: &str) -> Vec<String> {
@@ -18,9 +18,12 @@ fn asked(fake: &FakeQuery) -> Vec<Vec<String>> {
 fn every_graph_query_asks_bazel_and_may_fetch() {
     let scratch = dx_test_scratch::tempdir("dx-resolve-graph-query-");
     let lines = [graph_rule("//pkg:lib", &["//pkg:a.py"], &[])];
-    for expression in ["kind('rule', //...)", "kind('rule', set(\"//pkg:all\"))"] {
+    for expression in [
+        "kind('rule', //...)".to_owned(),
+        packages_expression(&["//pkg:a.py".to_owned()]),
+    ] {
         let fake = FakeQuery::new(vec![FakeQuery::graph(&lines), FakeQuery::graph(&lines)]);
-        let argv = graph_argv(expression);
+        let argv = graph_argv(&expression);
         let run = || {
             LazyGraphQuery::new(&fake)
                 .run_query(&argv, scratch.path())

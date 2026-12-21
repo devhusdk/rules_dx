@@ -16,7 +16,7 @@ use dx_output::{
 use dx_path::state::GENERATE_CLEAN;
 use dx_plan::args::Command;
 use dx_plan::args::{GenerateRequest, Invocation, stamp_options};
-use dx_plan::finalize::{FinalizeError, FinalizeInput, GazelleStatus, apply_within, finalize};
+use dx_plan::finalize::{FinalizeError, FinalizeInput, GazelleStatus, finalize};
 use dx_plan::generate::{ProjectedManifest, project, refused_lines, render_diff, text_lines};
 use dx_plan::plan::{
     GENERATE_ENV_INTENDED, GENERATE_ENV_LOCK_SETS, GENERATE_ENV_MODE, GENERATE_ENV_SCOPE,
@@ -201,7 +201,7 @@ fn run_generate_request(
         Err(error) => return resolve_failed(request.common.output, env.out, env.err, &error),
     };
     let apply = request.applies();
-    let workspace_stamp = (!gazelle_writes(request)).then(|| {
+    let workspace_stamp = (!apply).then(|| {
         env.query_runner.query_memo().map_or_else(
             || Arc::new(WorkspaceStamp::new(env.workspace)),
             QueryMemo::stamp,
@@ -249,6 +249,9 @@ fn run_generate_request(
         Ok(generated) => generated,
         Err(exit) => return exit,
     };
+    if apply && !projected.is_clean() {
+        wiring.wrote();
+    }
     if unchanged {
         projected.notices = notices;
         for note in after {
@@ -311,7 +314,7 @@ fn run_generate_request(
     code
 }
 
-fn clean_body(wiring: &Wiring, locks: Range<usize>, notices: &[NoticeEvent]) -> Vec<u8> {
+fn clean_body(wiring: &Wiring<'_>, locks: Range<usize>, notices: &[NoticeEvent]) -> Vec<u8> {
     let messages = |events: &[NoticeEvent]| -> Vec<String> {
         events.iter().map(|notice| notice.message.clone()).collect()
     };
@@ -329,7 +332,7 @@ fn recorded_run(body: &[u8]) -> Option<Recorded> {
     serde_json::from_slice(body.strip_prefix(CLEAN)?).ok()
 }
 
-fn replay_notes(err: &mut dyn Write, notes: Vec<String>) -> Wiring {
+fn replay_notes(err: &mut dyn Write, notes: Vec<String>) -> Wiring<'static> {
     let mut wiring = Wiring::default();
     for note in notes {
         wiring.info(err, note);
@@ -359,10 +362,6 @@ fn clean_stamp<'stamp>(
     )
 }
 
-fn gazelle_writes(request: &GenerateRequest) -> bool {
-    request.applies() && request.writable.is_none()
-}
-
 fn launch_generate(
     request: &GenerateRequest,
     env: &mut Env<'_>,
@@ -371,7 +370,7 @@ fn launch_generate(
     unchanged: bool,
     lock_check_sets: Option<&str>,
 ) -> Result<Generated, i32> {
-    let apply = gazelle_writes(request);
+    let apply = request.applies();
     let patch = patch_path(env.temp_dir, env.pid, env.nonce);
     let patch_arg = (!apply).then(|| patch.display().to_string());
     dx_atomic_fs::discard_file(&patch);
@@ -450,7 +449,7 @@ fn read_generated(
     bazel_code: i32,
     patch_written: bool,
 ) -> Result<Generated, i32> {
-    let apply = gazelle_writes(request);
+    let apply = request.applies();
     let Some(witness) = fs::read(intended).ok() else {
         if bazel_code != 0i32 {
             *kind = PhaseKind::from_bazel_exit(bazel_code, false);
@@ -476,12 +475,6 @@ fn read_generated(
         intended_json: &witness,
         patch_written,
         workspace: env.workspace,
-    })
-    .map(|mut finalized| {
-        if let (true, Some(writable)) = (request.applies(), request.writable.as_ref()) {
-            apply_within(&mut finalized.manifest, env.workspace, writable);
-        }
-        finalized
     })
     .and_then(|finalized| {
         project(&finalized.manifest)
@@ -524,7 +517,7 @@ fn read_generated(
 fn emit_generate_events(
     request: &GenerateRequest,
     env: &mut Env<'_>,
-    wiring: &Wiring,
+    wiring: &Wiring<'_>,
     projected: &ProjectedManifest,
     gazelle: GazelleStatus,
     bazel_code: i32,

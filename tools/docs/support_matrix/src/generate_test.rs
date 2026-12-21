@@ -8,6 +8,17 @@ mod tests {
     use yaml_serde as _;
 
     #[test]
+    fn the_checked_in_facts_generate_the_matrix() {
+        let source = RunfilesSource::create().expect("runfiles");
+        let facts = source
+            .read("tools/docs/support_matrix/facts.json")
+            .expect("facts");
+        if let Err(error) = generate(&facts, &source) {
+            panic!("{error}");
+        }
+    }
+
+    #[test]
     fn a_row_test_missing_from_every_platform_file_fails() {
         struct Renamed<'input>(&'input RunfilesSource);
         impl Source for Renamed<'_> {
@@ -99,5 +110,48 @@ mod tests {
         entries.retain(|err| !(err["lang"] == removed && err["capability"] == "build_test"));
         let error = generate(&value.to_string(), &source).expect_err("a removed suite test");
         assert!(error.to_string().contains("pending.bzl"), "{error}");
+    }
+
+    #[test]
+    fn a_lang_json_platform_the_row_does_not_test_fails() {
+        let source = RunfilesSource::create().expect("runfiles");
+        let facts = source
+            .read("tools/docs/support_matrix/facts.json")
+            .expect("facts");
+        let mut value: serde_json::Value = serde_json::from_str(&facts).expect("facts parse");
+        let ids: Vec<serde_json::Value> = value["platforms"]
+            .as_array()
+            .expect("platforms")
+            .iter()
+            .map(|platform| platform["id"].clone())
+            .collect();
+        let targets: Vec<serde_json::Value> = value["rows"]
+            .as_array()
+            .expect("rows")
+            .iter()
+            .filter(|row| row["section"] == "targets")
+            .map(|row| row["name"].clone())
+            .collect();
+        let claimed = value["conformance"]["platforms"]
+            .as_object_mut()
+            .expect("lang.json platforms");
+        let (row, platform) = targets
+            .iter()
+            .find_map(|name| {
+                let list = claimed.get(name.as_str()?)?.as_array()?;
+                let missing = ids.iter().find(|id| !list.contains(id))?;
+                Some((name.as_str()?.to_owned(), missing.clone()))
+            })
+            .expect("a target row that leaves out a platform");
+        claimed[&row]
+            .as_array_mut()
+            .expect("row platforms")
+            .push(platform);
+        let error =
+            generate(&value.to_string(), &source).expect_err("an untested lang.json platform");
+        assert!(
+            matches!(&error, SupportMatrixError::LangPlatforms { row: got, .. } if *got == row),
+            "{error}"
+        );
     }
 }

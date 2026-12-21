@@ -124,6 +124,18 @@ def restrict_pipeline_classes(resolved, tool_classes, direct_paths):
             kept.append({"classes": classes, "sources": sources, "tool": stage["tool"]})
     return kept
 
+def harness_pipeline(resolved, tool, own_paths):
+    """Keeps inherited test crate sources only in the stage of the delegated tool that reads the harness compile; every other stage keeps the target's own sources."""
+    kept = []
+    for stage in resolved:
+        if stage["tool"] == tool:
+            kept.append(stage)
+            continue
+        sources = stage_sources(own_paths, stage["classes"])
+        if len(sources) > 0:
+            kept.append({"classes": stage["classes"], "sources": sources, "tool": stage["tool"]})
+    return kept
+
 def drop_pipeline_tool(resolved, tool):
     """Drops one target-coupled tool from resolved stages."""
     return [stage for stage in resolved if stage["tool"] != tool]
@@ -156,13 +168,15 @@ def real_request_tool_env(key, value):
     """Builds one tool env entry of the request document."""
     return {"key": key, "value": value}
 
-def real_request_tool(binary_path = None, config_rel = None, edition = None, files = [], file_lists = [], dep_lists = [], env = [], upstream = [], search_paths = [], dialect = None, path_tools = [], args = [], classpath_lists = [], search_lists = []):
+def real_request_tool(binary_path = None, config_rel = None, edition = None, files = [], file_lists = [], dep_lists = [], env = [], upstream = [], search_paths = [], dialect = None, path_tools = [], args = [], classpath_lists = [], search_lists = [], dll_lists = []):
     """Builds one tool entry of the versioned runner request document."""
     entry = {"env": env, "files": files, "upstream": upstream}
     if file_lists:
         entry["file_lists"] = file_lists
     if dep_lists:
         entry["dep_lists"] = dep_lists
+    if dll_lists:
+        entry["dll_lists"] = dll_lists
     if classpath_lists:
         entry["classpath_lists"] = classpath_lists
     if search_paths:

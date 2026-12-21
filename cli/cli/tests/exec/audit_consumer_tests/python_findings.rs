@@ -1,9 +1,23 @@
-use super::{NO_ADVISORIES, clean_runner, consumer_harness, run_with, uv_module};
+use super::{
+    NO_ADVISORIES, assert_unassessed, clean_runner, consumer_harness, error_event, findings,
+    results_complete, run_with, sarif_results, uv_module, vuln_packages,
+};
 use crate::audit_live_tests::{write_advisory, write_cached};
-use crate::test_support::{event_kinds, json_events};
+use crate::test_support::{event_codes, event_kinds, json_events};
 use dx_adopt::dependency_sets;
 use dx_adopt::dependency_sets::Ecosystem;
 use std::fs;
+
+fn frontend_lock() -> String {
+    format!("apps/frontend/{}", Ecosystem::Uv.lockfile())
+}
+
+fn codes(out: &str) -> Vec<String> {
+    event_codes(&json_events(out))
+        .into_iter()
+        .map(str::to_owned)
+        .collect()
+}
 
 const DJANGO_ADVISORY: &str = r#"[{
         "id": "PYSEC-2021-0001",
@@ -42,7 +56,7 @@ fn audited(
     lock: &str,
     advisories: Option<&str>,
     extra: &[&str],
-) -> (i32, String, String) {
+) -> (i32, String, String, String) {
     let harness = consumer_harness(name, &uv_module(), true);
     harness.write_source(&format!("apps/frontend/{}", Ecosystem::Uv.lockfile()), lock);
     if let Some(json) = advisories {
@@ -54,7 +68,7 @@ fn audited(
     argv.extend_from_slice(&["--report", "sarif=audit.sarif"]);
     let (code, out, err) = run_with(&argv, &runner, &harness);
     let sarif = fs::read_to_string(harness.workspace.join("audit.sarif")).unwrap_or_default();
-    (code, format!("{out}{sarif}"), err)
+    (code, out, sarif, err)
 }
 
 #[test]
@@ -64,37 +78,31 @@ fn consumer_security_with_current_advisories_is_clean_with_no_coverage_gap() {
     let runner = clean_runner();
     let (code, out, err) = run_with(&["security", "--output=json"], &runner, &harness);
     assert_eq!(code, 0i32, "{out}{err}");
-    assert!(out.contains("audit_security_clean"), "{out}");
-    assert!(!out.contains("no advisory coverage"), "{out}");
-    for phantom in [
-        "cargo",
-        "pnpm",
-        "maven",
-        "nuget",
-        "examples/",
-        "third_party/",
-    ] {
-        assert!(!out.contains(phantom), "phantom {phantom} in {out}");
-    }
+    let events = json_events(&out);
+    assert_eq!(
+        event_kinds(&events),
+        ["command_started", "notice", "command_finished"],
+        "{out}"
+    );
+    assert_eq!(events[1]["code"], "audit_security_clean", "{out}");
+    assert_eq!(events[1]["message"], "clean", "{out}");
     assert_eq!(err, "", "{err}");
 }
 
 #[test]
 fn consumer_detects_a_vulnerable_direct_package() {
     let lock = lock_with(&registry_package("django", "3.2.0"));
-    let (code, out, err) = audited("direct", &lock, Some(DJANGO_ADVISORY), &[]);
+    let (code, out, sarif, err) = audited("direct", &lock, Some(DJANGO_ADVISORY), &[]);
     assert_eq!(code, 1i32, "{out}{err}");
-    assert!(out.contains("1 vulnerability findings"), "{out}");
-    assert!(out.contains("vuln/PYSEC-2021-0001"), "{out}");
-    assert!(
-        out.contains("django@3.2.0 vulnerable to PYSEC-2021-0001"),
+    let found = [("vuln/PYSEC-2021-0001".to_owned(), frontend_lock())];
+    assert_eq!(findings(&out), found, "{out}");
+    assert_eq!(sarif_results(&sarif), found, "{sarif}");
+    assert_eq!(
+        vuln_packages(&out),
+        [serde_json::json!({"name": "django", "version": "3.2.0", "fixed": ["3.2.5"]})],
         "{out}"
     );
-    assert!(out.contains("fixed in 3.2.5"), "{out}");
-    assert!(
-        out.contains(&format!("apps/frontend/{}", Ecosystem::Uv.lockfile())),
-        "{out}"
-    );
+    assert_eq!(codes(&out), ["audit_failed"], "{out}");
 }
 
 #[test]
@@ -104,15 +112,21 @@ fn consumer_detects_a_vulnerable_transitive_package() {
         registry_package("django", "3.2.5"),
         registry_package("sqlparse", "0.4.1")
     );
-    let (code, out, err) = audited(
+    let (code, out, _, err) = audited(
         "transitive",
         &lock_with(&packages),
         Some(SQLPARSE_ADVISORY),
         &[],
     );
     assert_eq!(code, 1i32, "{out}{err}");
-    assert!(
-        out.contains("sqlparse@0.4.1 vulnerable to PYSEC-2021-0002"),
+    assert_eq!(
+        findings(&out),
+        [("vuln/PYSEC-2021-0002".to_owned(), frontend_lock())],
+        "{out}"
+    );
+    assert_eq!(
+        vuln_packages(&out),
+        [serde_json::json!({"name": "sqlparse", "version": "0.4.1", "fixed": ["0.4.4"]})],
         "{out}"
     );
 }
@@ -129,10 +143,11 @@ fn consumer_accepts_the_patched_version() {
         DJANGO_ADVISORY.trim_end_matches(']'),
         SQLPARSE_ADVISORY.trim_start_matches('[')
     );
-    let (code, out, err) = audited("patched", &lock_with(&packages), Some(&combined), &[]);
+    let (code, out, sarif, err) = audited("patched", &lock_with(&packages), Some(&combined), &[]);
     assert_eq!(code, 0i32, "{out}{err}");
-    assert!(out.contains("audit_security_clean"), "{out}");
-    assert!(!out.contains("vuln/"), "{out}");
+    assert_eq!(codes(&out), ["audit_security_clean"], "{out}");
+    assert_eq!(findings(&out), [], "{out}");
+    assert_eq!(sarif_results(&sarif), [], "{sarif}");
 }
 
 #[test]
@@ -150,28 +165,37 @@ fn consumer_offline_reports_findings_from_older_cached_advisories() {
         &runner,
         &harness,
     );
-    let all = format!("{out}{err}");
-    assert_ne!(code, 0i32, "{all}");
-    assert!(all.contains("vuln/PYSEC-2021-0001"), "{all}");
-    assert!(!all.contains("audit_security_clean"), "{all}");
+    assert_ne!(code, 0i32, "{out}{err}");
+    assert_eq!(
+        findings(&out),
+        [("vuln/PYSEC-2021-0001".to_owned(), frontend_lock())],
+        "{out}"
+    );
+    assert_eq!(codes(&out), ["audit_failed"], "{out}");
 }
 
 #[test]
 fn consumer_missing_advisories_fail_and_name_the_offline_requirement() {
     let lock = lock_with(&registry_package("django", "3.2.5"));
-    let (code, out, err) = audited("missing", &lock, None, &["--offline"]);
+    let (code, out, _, err) = audited("missing", &lock, None, &["--offline"]);
     assert_ne!(code, 0i32, "{out}{err}");
-    assert!(out.contains("failed to assess pypi-frontend"), "{out}{err}");
-    assert!(out.contains("offline_required"), "{out}{err}");
-    assert!(out.contains("pypi advisories"), "{out}{err}");
+    assert_unassessed(&out, "pypi-frontend", "pypi", true);
 }
 
 #[test]
 fn consumer_malformed_lock_is_incomplete() {
-    let (code, out, err) = audited("malformed", "version = [", Some(NO_ADVISORIES), &[]);
+    let (code, out, _, err) = audited("malformed", "version = [", Some(NO_ADVISORIES), &[]);
     assert_ne!(code, 0i32, "{out}{err}");
-    assert!(out.contains(Ecosystem::Uv.lockfile()), "{out}{err}");
-    assert!(!out.contains("audit_security_clean"), "{out}");
+    let (error_code, message) = error_event(&out);
+    assert_eq!(error_code, "audit_failed", "{out}");
+    assert!(
+        message.starts_with(&format!(
+            "audit security: could not parse {}: ",
+            frontend_lock()
+        )),
+        "{out}"
+    );
+    assert!(!results_complete(&out), "{out}");
 }
 
 #[test]
@@ -197,19 +221,35 @@ fn consumer_unassessed_sources_are_incomplete_not_clean() {
             "[[package]]\nname = \"x\"\nversion = \"1.0\"\nsource = {source}\n\n{}",
             registry_package("django", "3.2.5")
         );
-        let (code, out, err) = audited(case, &lock_with(&packages), Some(NO_ADVISORIES), &[]);
+        let (code, out, _, err) = audited(case, &lock_with(&packages), Some(NO_ADVISORIES), &[]);
         assert_ne!(code, 0i32, "{case}: {out}{err}");
-        assert!(out.contains(reason), "{case}: {out}{err}");
-        assert!(!out.contains("audit_security_clean"), "{case}: {out}");
+        assert_eq!(
+            error_event(&out),
+            (
+                "audit_failed".to_owned(),
+                format!("audit security: incomplete assessment: x in pypi-frontend ({reason})")
+            ),
+            "{case}: {out}"
+        );
+        assert!(!results_complete(&out), "{case}: {out}");
     }
 }
 
 #[test]
 fn consumer_unparseable_locked_version_is_incomplete() {
     let lock = lock_with(&registry_package("django", "banana"));
-    let (code, out, err) = audited("version", &lock, Some(DJANGO_ADVISORY), &[]);
+    let (code, out, _, err) = audited("version", &lock, Some(DJANGO_ADVISORY), &[]);
     assert_ne!(code, 0i32, "{out}{err}");
-    assert!(out.contains("unsupported version syntax"), "{out}{err}");
+    assert_eq!(
+        error_event(&out),
+        (
+            "audit_failed".to_owned(),
+            "audit security: incomplete assessment: django in pypi-frontend (unsupported version syntax)"
+                .to_owned()
+        ),
+        "{out}"
+    );
+    assert!(!results_complete(&out), "{out}");
 }
 
 #[test]
@@ -233,7 +273,7 @@ fn consumer_security_toml_exception_exempts_a_configured_set_finding() {
         &harness,
     );
     assert_eq!(code, 0i32, "{out}{err}");
-    assert!(!out.contains("vuln/PYSEC"), "{out}");
+    assert_eq!(findings(&out), [], "{out}");
 }
 
 #[test]
@@ -263,14 +303,31 @@ fn accept_writes_an_exception_that_covers_the_finding_and_is_a_no_op_twice() {
     let written =
         fs::read_to_string(harness.workspace.join("security.toml")).expect("security.toml");
     assert!(written.starts_with(before), "{written}");
-    assert!(written.contains("versions = \"=3.2.0\""), "{written}");
+    let policy = dx_audit::exception::load_security(Some(&written)).expect("security.toml");
+    let accepted: Vec<(&str, &str, &str, &str)> = policy
+        .exceptions
+        .iter()
+        .map(|exception| {
+            (
+                exception.advisory.as_str(),
+                exception.package.as_str(),
+                exception.set.as_str(),
+                exception.versions.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        accepted,
+        [("PYSEC-2021-0001", "django", "pypi-frontend", "=3.2.0")],
+        "{written}"
+    );
     let (code_19, out_18, err_18) = run_with(
         &["security", "--output=json", "pypi-frontend"],
         &runner,
         &harness,
     );
     assert_eq!(code_19, 0i32, "{out_18}{err_18}");
-    assert!(!out_18.contains("vuln/PYSEC"), "{out_18}");
+    assert_eq!(findings(&out_18), [], "{out_18}");
     let (code_18, out_17, err_17) = run_with(&accept, &runner, &harness);
     assert_eq!(code_18, 0i32, "{out_17}{err_17}");
     let again = fs::read_to_string(harness.workspace.join("security.toml")).expect("security.toml");
@@ -317,7 +374,7 @@ fn consumer_name_and_scope_select_the_same_set() {
         &harness,
     );
     assert_eq!(code, 0i32, "{out}{err}");
-    assert!(!out.contains("PYSEC"), "{out}");
+    assert_eq!(findings(&out), [], "{out}");
     let runner_5 = clean_runner();
     let (code_17, out_16, err_16) = run_with(
         &[
@@ -332,45 +389,59 @@ fn consumer_name_and_scope_select_the_same_set() {
     );
     assert_eq!(code_17, 1i32, "{out_16}{err_16}");
     let sarif = fs::read_to_string(harness.workspace.join("select.sarif")).expect("sarif");
-    assert!(
-        sarif.contains(&format!("services/worker/{}", Ecosystem::Uv.lockfile())),
+    assert_eq!(
+        sarif_results(&sarif),
+        [(
+            "vuln/PYSEC-2021-0001".to_owned(),
+            format!("services/worker/{}", Ecosystem::Uv.lockfile())
+        )],
         "{sarif}"
     );
-    assert!(!sarif.contains("apps/frontend"), "{sarif}");
 }
 
 #[test]
 fn consumer_unknown_and_unowned_scopes_fail_closed() {
     let harness = consumer_harness("unknown", &uv_module(), true);
     let runner = clean_runner();
-    let (code, _, err) = run_with(&["security", "cargo"], &runner, &harness);
-    assert_eq!(code, 2i32, "{err}");
-    assert!(err.contains("no owning dependency set"), "{err}");
-    let runner_4 = clean_runner();
-    let (code_16, _, err_15) = run_with(&["security", "docs/cli/README.md"], &runner_4, &harness);
-    assert_eq!(code_16, 2i32, "{err_15}");
-    assert!(err_15.contains("no owning dependency set"), "{err_15}");
+    for scope in ["cargo", "docs/cli/README.md"] {
+        let (code, out, err) = run_with(&["security", "--output=json", scope], &runner, &harness);
+        assert_eq!(code, 2i32, "{out}{err}");
+        let (error_code, message) = error_event(&out);
+        assert_eq!(error_code, "invalid_arguments", "{out}");
+        assert!(
+            message.starts_with(&format!("no owning dependency set for \"{scope}\";")),
+            "{out}"
+        );
+        assert!(
+            runner.calls.borrow().is_empty(),
+            "{:?}",
+            runner.calls.borrow()
+        );
+    }
 }
 
 #[test]
 fn consumer_missing_lock_is_incomplete_in_both_families() {
     let harness = consumer_harness("missing-lock", &uv_module(), false);
     let runner = clean_runner();
-    let (code, out, err) = run_with(&["security", "--output=json"], &runner, &harness);
-    assert_ne!(code, 0i32, "{out}{err}");
-    assert!(err.contains("failed to assess pypi-frontend"), "{err}");
-    assert!(
-        err.contains(&format!("apps/frontend/{}", Ecosystem::Uv.lockfile())),
-        "{err}"
-    );
-    let runner_3 = clean_runner();
-    let (code_15, _, err_14) = run_with(&["license", "pypi-worker"], &runner_3, &harness);
-    assert_ne!(code_15, 0i32, "{err_14}");
-    assert!(err_14.contains("failed to assess pypi-worker"), "{err_14}");
-    assert!(
-        err_14.contains(&format!("services/worker/{}", Ecosystem::Uv.lockfile())),
-        "{err_14}"
-    );
+    for (family, set, dir) in [
+        ("security", "pypi-frontend", "apps/frontend"),
+        ("license", "pypi-worker", "services/worker"),
+    ] {
+        let (code, out, err) = run_with(&[family, "--output=json", set], &runner, &harness);
+        assert_ne!(code, 0i32, "{out}{err}");
+        assert_eq!(
+            error_event(&out),
+            (
+                "audit_failed".to_owned(),
+                format!(
+                    "audit {family}: failed to assess {set}: could not read {dir}/{}: no such file",
+                    Ecosystem::Uv.lockfile()
+                )
+            ),
+            "{out}"
+        );
+    }
 }
 
 #[cfg(unix)]
@@ -386,23 +457,23 @@ fn consumer_symlinked_lock_leaving_the_workspace_fails_in_both_families() {
         std::os::unix::fs::symlink(&outside, harness.workspace.join(rel)).unwrap();
     }
     let runner = clean_runner();
-    let (code, out, err) = run_with(&["security", "pypi-frontend"], &runner, &harness);
-    assert_eq!(code, 1i32, "{out}{err}");
-    assert!(err.contains("failed to assess pypi-frontend"), "{err}");
-    assert!(
-        err.contains(&format!("apps/frontend/{}", Ecosystem::Uv.lockfile())),
-        "{err}"
-    );
-    assert!(err.contains("leaves the workspace"), "{err}");
-    let runner_2 = clean_runner();
-    let (code_14, out_15, err_13) = run_with(&["license", "pypi-worker"], &runner_2, &harness);
-    assert_eq!(code_14, 1i32, "{out_15}{err_13}");
-    assert!(err_13.contains("failed to assess pypi-worker"), "{err_13}");
-    assert!(
-        err_13.contains(&format!("services/worker/{}", Ecosystem::Uv.lockfile())),
-        "{err_13}"
-    );
-    assert!(err_13.contains("leaves the workspace"), "{err_13}");
+    for (family, set, dir) in [
+        ("security", "pypi-frontend", "apps/frontend"),
+        ("license", "pypi-worker", "services/worker"),
+    ] {
+        let (code, out, err) = run_with(&[family, "--output=json", set], &runner, &harness);
+        assert_eq!(code, 1i32, "{out}{err}");
+        let (error_code, message) = error_event(&out);
+        assert_eq!(error_code, "audit_failed", "{out}");
+        assert!(
+            message.starts_with(&format!(
+                "audit {family}: failed to assess {set}: could not read {dir}/{}: ",
+                Ecosystem::Uv.lockfile()
+            )),
+            "{out}"
+        );
+        assert!(message.ends_with("leaves the workspace"), "{out}");
+    }
 }
 
 #[cfg(unix)]
@@ -437,9 +508,7 @@ fn consumer_license_reports_no_packages_and_exits_zero() {
     let runner = clean_runner();
     let (code, out, err) = run_with(&["license", "--output=json"], &runner, &harness);
     assert_eq!(code, 0i32, "{out}{err}");
-    let events = json_events(&out);
-    let kinds = event_kinds(&events);
-    assert!(kinds.contains(&"notice"), "{out}");
+    assert_eq!(codes(&out), ["audit_license_clean"], "{out}");
     assert_eq!(err, "", "{err}");
 }
 

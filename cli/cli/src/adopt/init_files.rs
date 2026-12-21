@@ -1,4 +1,4 @@
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use dx_adopt::scaffold::ScaffoldFile;
@@ -14,8 +14,6 @@ use dx_adopt::CiProvider;
 use dx_adopt::scaffold;
 use std::fs;
 use std::io;
-
-const INIT_APPLY: &str = "dx init --apply";
 
 const ESSENTIAL: [&str; 3] = [".gitignore", ".bazelignore", "MODULE.bazel"];
 
@@ -146,18 +144,10 @@ pub(super) fn plan_for(
         module,
         ci.map(provider),
     )?);
-    let mut entries: Vec<(String, String, Kind)> = generated(root)?
+    let mut entries: Vec<(String, String, Kind)> = scaffold
         .into_iter()
-        .map(|(path, bytes)| {
-            let content = String::from_utf8_lossy(&bytes).into_owned();
-            (path, content, Kind::Generated)
-        })
+        .map(|file| (file.path, file.content, Kind::Scaffold(file.kind)))
         .collect();
-    entries.extend(
-        scaffold
-            .into_iter()
-            .map(|file| (file.path, file.content, Kind::Scaffold(file.kind))),
-    );
     entries.extend(
         dx_adopt::preset_files()
             .into_iter()
@@ -190,8 +180,16 @@ pub(super) fn plan_for(
             Kind::CopilotInstructions,
         ));
     }
+    let mut planned: BTreeMap<String, String> = BTreeMap::new();
+    for (path, content, _) in entries.iter().rev() {
+        let _first = planned.insert(path.clone(), content.clone());
+    }
+    let generated = generated(root, &planned)?.into_iter().map(|(path, bytes)| {
+        let content = String::from_utf8_lossy(&bytes).into_owned();
+        (path, content, Kind::Generated)
+    });
     let mut files: Vec<InitFile> = Vec::new();
-    for (path, content, kind) in entries {
+    for (path, content, kind) in generated.chain(entries) {
         if files.iter().all(|file| file.path != path) {
             let essential = ESSENTIAL.contains(&path.as_str()) || selected.contains(&path.as_str());
             files.push(InitFile {
@@ -205,12 +203,18 @@ pub(super) fn plan_for(
     Ok(files)
 }
 
-fn generated(root: &Path) -> Result<BTreeMap<String, Vec<u8>>, AdoptError> {
-    if !root.is_dir() {
-        return Ok(BTreeMap::new());
-    }
-    dx_generate::plan(root, &mut || {
-        dx_adopt::detected_families(&dx_adopt::SourceTree::changing(root))
+fn generated(
+    root: &Path,
+    planned: &BTreeMap<String, String>,
+) -> Result<BTreeMap<String, Vec<u8>>, AdoptError> {
+    dx_generate::plan_with(root, planned, &mut || {
+        let mut families = if root.is_dir() {
+            dx_adopt::detected_families(&dx_adopt::SourceTree::changing(root))
+        } else {
+            BTreeSet::new()
+        };
+        families.extend(dx_adopt::families_of(planned.keys().map(String::as_str)));
+        families
     })
     .map_err(|error| AdoptError::Generate {
         detail: error.to_string(),
@@ -248,7 +252,7 @@ fn check_module_version(root: &Path) -> Result<(), DxError> {
             Err(DxError::failure(format!(
                 "MODULE.bazel pins rules_dx {pinned}, dx is {}; run `{}`",
                 dx_adopt::MODULE_VERSION,
-                INIT_APPLY
+                dx_adopt::version_move_hint(&pinned, dx_adopt::MODULE_VERSION)
             )))
         }
         _ => Ok(()),
@@ -866,10 +870,15 @@ mod tests {
         let (code, _out, err) = run(&invocation(&["init", "--apply"]), root);
         assert_eq!(code, 0i32, "{err}");
         let module = fs::read_to_string(root.join("MODULE.bazel")).expect("read");
-        assert!(
-            module.contains(&format!("pnpm_lock = \"//:{lock}\"")),
-            "{module}"
-        );
+        let parsed = dx_module_bazel::ModuleFile::parse(&module)
+            .unwrap_or_else(|error| panic!("{error}: {module}"));
+        let wired: Vec<Option<&str>> = parsed
+            .npm_translate_locks()
+            .expect("npm locks")
+            .iter()
+            .map(|translate| translate.pnpm_lock)
+            .collect();
+        assert_eq!(wired, [Some(format!("//:{lock}").as_str())], "{module}");
         let (code_4, _out_3, err_4) = run(&invocation(&["init", "--apply"]), root);
         assert_eq!(code_4, 0i32, "{err_4}");
         let again = fs::read_to_string(root.join("MODULE.bazel")).expect("read");
@@ -982,7 +991,9 @@ mod tests {
         assert!(!out.contains("third_party/rules_dx"), "{out}");
         assert!(!root.join("third_party/rules_dx").exists());
         if let Ok(module) = fs::read_to_string(root.join("MODULE.bazel")) {
-            assert!(!module.contains("include("), "{module}");
+            let parsed = dx_module_bazel::ModuleFile::parse(&module)
+                .unwrap_or_else(|error| panic!("{error}: {module}"));
+            assert_eq!(parsed.calls_named("include").count(), 0, "{module}");
         }
         scratch.close().expect("cleanup");
     }

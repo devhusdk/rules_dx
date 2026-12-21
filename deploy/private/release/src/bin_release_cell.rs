@@ -138,7 +138,11 @@ mod tests {
         let absent = scratch.path().join("absent");
         for (exe, code) in [(&dx, 0), (&broken, 1), (&absent, 1)] {
             let exe = exe.to_str().expect("utf8");
-            assert_eq!(run(&argv(&["release_cell", "version", "--exe", exe])), code, "{exe}");
+            assert_eq!(
+                run(&argv(&["release_cell", "version", "--exe", exe])),
+                code,
+                "{exe}"
+            );
         }
     }
 
@@ -152,18 +156,50 @@ mod tests {
         let path = |name: &str| scratch.path().join(name).to_string_lossy().into_owned();
         let sha = "a".repeat(40);
         let qualify = argv(&[
-            "release_cell", "qualify", "--matrix", &matrix, "--cell", cell,
-            "--archive", &path("absent.tar.gz"), "--rebuild", &path("rebuild.tar.gz"),
-            "--work", &path("work"), "--sha", &sha, "--version", "1.2.3",
-            "--workflow-ref", "ref", "--workflow-sha", &sha, "--run-id", "1",
-            "--job", "cell", "--out", &path("record.json"),
+            "release_cell",
+            "qualify",
+            "--matrix",
+            &matrix,
+            "--cell",
+            cell,
+            "--archive",
+            &path("absent.tar.gz"),
+            "--rebuild",
+            &path("rebuild.tar.gz"),
+            "--work",
+            &path("work"),
+            "--sha",
+            &sha,
+            "--version",
+            "1.2.3",
+            "--workflow-ref",
+            "ref",
+            "--workflow-sha",
+            &sha,
+            "--run-id",
+            "1",
+            "--job",
+            "cell",
+            "--out",
+            &path("record.json"),
         ]);
         assert_eq!(run(&qualify), 1);
         assert!(scratch.path().join("record.json").is_file());
         let verify = argv(&[
-            "release_cell", "verify", "--matrix", &matrix, "--records", &path("records"),
-            "--archives", &path("archives"), "--sha", &sha, "--version", "1.2.3",
-            "--workflow-ref", "ref",
+            "release_cell",
+            "verify",
+            "--matrix",
+            &matrix,
+            "--records",
+            &path("records"),
+            "--archives",
+            &path("archives"),
+            "--sha",
+            &sha,
+            "--version",
+            "1.2.3",
+            "--workflow-ref",
+            "ref",
         ]);
         assert_eq!(run(&verify), 1);
         for subcommand in ["qualify", "verify", "version"] {

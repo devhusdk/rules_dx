@@ -1,7 +1,7 @@
 load("@rules_dx//core:defs.bzl", "dx_lock_check")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//dart:defs.bzl", "dart_library", "dart_package_metadata")
-load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//:__subpackages__"])
 
@@ -30,11 +30,7 @@ real_source_target(
     tags = ["corpus"],
 )
 
-filegroup(
-    name = "module_srcs",
-    srcs = module_srcs_glob(),
-    visibility = ["//:__subpackages__"],
-)
+module_srcs(name = "module_srcs")
 
 dx_lock_check(
     name = "dx_dart_bench_deps_lock_check",

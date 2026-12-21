@@ -1,5 +1,5 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 exports_files([
     "clang_cl_profile_no_mingw.patch",
@@ -32,6 +32,8 @@ exports_files([
     "toolchain_reset.patch",
     "mingw_import_libraries_configuration.patch",
     "consumer_path_mapping.patch",
+    "prebuilt_runtimes_index_root.patch",
+    "runtime_platform.patch",
 ])
 
 real_source_target(
@@ -40,11 +42,7 @@ real_source_target(
     tags = ["corpus"],
 )
 
-filegroup(
-    name = "module_srcs",
-    srcs = module_srcs_glob(),
-    visibility = ["//:__subpackages__"],
-)
+module_srcs(name = "module_srcs")
 
 filegroup(
     name = "patches",

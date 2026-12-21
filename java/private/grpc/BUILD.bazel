@@ -1,0 +1,21 @@
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+alias(
+    name = "protoc_gen_grpc_java",
+    actual = "@dx_grpc_java_plugin//:plugin",
+    visibility = ["//visibility:public"],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = [
+        "BUILD.bazel",
+        "extensions.bzl",
+        "plugin.bzl",
+        "repo.bzl",
+    ],
+    tags = ["corpus"],
+)
+
+module_srcs(name = "module_srcs")

@@ -103,41 +103,24 @@ runs on. A jar tool such as `javac_check` takes `os = "any"` and
 
 ### Build the tools from source
 
-To download no prebuilt at all, add this to your root `MODULE.bazel`:
+To download no prebuilt at all, add this to your `.bazelrc`:
 
-```starlark
-dx_prebuilt = use_extension("@rules_dx//core:extensions.bzl", "dx_prebuilt")
-dx_prebuilt.from_source()
-
-dx_gazelle = use_extension("@rules_dx//core:extensions.bzl", "dx_gazelle")
-dx_gazelle.from_source()
-
-php = use_extension("@rules_dx//php:extensions.bzl", "php")
-php.from_source()
-
-qt = use_extension("@rules_dx//qt:extensions.bzl", "qt")
-qt.from_source()
+```text
+common --@rules_dx//config:prebuilt=false
 ```
 
-To build only some tools from source and download the rest, name them:
+- Every tool then builds from source, in every configuration and despite any
+  `asset` tag, so it needs its language's toolchain, such as Rust and C for
+  `dx`, a JDK for a jar tool, or Go for `go`.
+- When `rules_dx` itself is the root module, the tools `rules_dx` writes
+  build from source and the third-party tools download as usual.
 
-```starlark
-dx_prebuilt = use_extension("@rules_dx//core:extensions.bzl", "dx_prebuilt")
-dx_prebuilt.from_source(tools = ["dx", "topiary"])
-```
-
-- The tool names are the keys of `TOOLS` and `PYTHON_BUNDLE_TOOLS` in
-  `cli/prebuilt/tools.bzl`, except `gazelle`, which `dx_gazelle.from_source()`
-  builds. An unknown name fails the build and lists the valid names.
-- `from_source()` without `tools` builds every tool from source.
-- An `asset` tag still picks that tool's binary.
-- A tool built from source needs its language's toolchain, such as Rust and C
-  for `dx`, a JDK for a jar tool, or Go for `go`.
-- When `rules_dx` itself is the root module, every tool builds from source.
-
-`cli/prebuilt/tools.bzl` lists every tool a release ships prebuilt, and
-`pins.bzl` holds their sha256s under `PINS`, keyed by tool and then by
-`<os>_<cpu>`.
+`cli/prebuilt/tools.bzl` lists every tool shipped prebuilt. The tools
+`rules_dx` writes are released with each version, and `pins.bzl` holds their
+sha256s under `PINS`, keyed by tool and then by `<os>_<cpu>`. A third-party
+tool marked `prebuilt` ships in its own release instead, which
+`cli/prebuilt/prebuilt.json` names together with the sha256 of each
+`<os>_<cpu>` binary.
 
 The Gazelle binary behind `dx generate` works the same way. Each release
 ships a pure-Go `dx-gazelle-<os>-<cpu>` per platform, pinned under
@@ -156,7 +139,7 @@ dx_gazelle = use_extension("@rules_dx//core:extensions.bzl", "dx_gazelle")
 dx_gazelle.asset(name = "gazelle", os = "linux", cpu = "x86_64", url = "https://...", sha256 = "...")
 ```
 
-or build it from source with `dx_gazelle.from_source()`.
+or build it from source with `--@rules_dx//config:prebuilt=false`.
 
 A global `dx` shim for your `PATH` is built from `//cli/shim`. It runs the
 `rules_dx` version that `MODULE.bazel` names. See

@@ -1,21 +1,17 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//python:defs.bzl", "python_library")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+# gazelle:resolve python rules_py_launcher_env @rules_py//py/private/launcher_env
 
 package(default_visibility = ["//python:__subpackages__"])
 
-config_setting(
-    name = "coverage_on",
-    values = {"collect_code_coverage": "true"},
-)
-
 python_library(
     name = "sitecustomize",
-    srcs = select({
-        ":coverage_on": ["sitecustomize.py"],
-        "//conditions:default": [],
-    }),
+    srcs = ["sitecustomize.py"],
     imports = ["."],
     visibility = ["//:__subpackages__"],
+    deps = ["@rules_py//py/private/launcher_env"],
 )
 
 real_source_target(
@@ -24,11 +20,10 @@ real_source_target(
     tags = ["corpus"],
 )
 
-filegroup(
+module_srcs(
     name = "module_srcs",
     srcs = [
         "BUILD.bazel",
         "sitecustomize.py",
     ],
-    visibility = ["//:__subpackages__"],
 )

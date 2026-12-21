@@ -1,5 +1,6 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = [
     "//:__pkg__",
@@ -24,7 +25,7 @@ real_source_target(
     tags = ["corpus"],
 )
 
-filegroup(
+module_srcs(
     name = "module_srcs",
     srcs = glob([
         "*.bzl",
@@ -32,7 +33,6 @@ filegroup(
         "BUILD.bazel",
         "bench_run.rs",
     ],
-    visibility = ["//:__subpackages__"],
 )
 
 rust_binary(

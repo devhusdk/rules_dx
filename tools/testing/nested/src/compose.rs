@@ -71,34 +71,6 @@ pub fn local_rules_dx(rules_dx: &Path) -> String {
 
 #[must_use]
 #[inline]
-pub fn rules_dx_from_source(repo: &str) -> String {
-    [
-        ("dx_prebuilt_source", "core", "dx_prebuilt"),
-        ("dx_gazelle_source", "core", "dx_gazelle"),
-        ("php_launcher_source", "php", "php"),
-        ("qt_launcher_source", "qt", "qt"),
-    ]
-    .iter()
-    .fold(String::new(), |mut out, &(proxy, package, extension)| {
-        out.extend([format!(
-            "{proxy} = use_extension(\"@{repo}//{package}:extensions.bzl\", \"{extension}\")\n{proxy}.from_source()\n"
-        )]);
-        out
-    })
-}
-
-#[must_use]
-#[inline]
-pub fn rules_dx_override(rules_dx: &Path) -> String {
-    format!(
-        "{}{}",
-        local_rules_dx(rules_dx),
-        rules_dx_from_source("rules_dx")
-    )
-}
-
-#[must_use]
-#[inline]
 pub fn local_override_repos(module: &str) -> Vec<String> {
     module
         .split("local_path_override(")
@@ -164,11 +136,10 @@ pub fn compose_module(
     };
     let body = format!("{}\n{}", setup.trim_end(), fragment.trim_end());
     Ok(format!(
-        "module(name = {})\n\n{}\n{}{}",
+        "module(name = {})\n\n{}\n{}",
         starlark_string(module),
         body,
         local_rules_dx(rules_dx),
-        rules_dx_from_source(repo_name),
     ))
 }
 
@@ -249,6 +220,15 @@ pub fn module_body(module: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dx_module_bazel::ModuleFile;
+
+    fn module_names(module: &str) -> Vec<Option<String>> {
+        ModuleFile::parse(module)
+            .expect("composed MODULE.bazel parses")
+            .calls_named("module")
+            .map(|call| call.str("name").map(str::to_owned))
+            .collect()
+    }
 
     const SNIPPET: &str = "bazel_dep(name = \"rules_dx\", version = \"0.0.0\")\nbazel_dep(name = \"rules_cc\", version = \"0.2.22\")\nregister_toolchains(\"@llvm//toolchain:all\")\n";
 
@@ -267,7 +247,7 @@ mod tests {
     fn local_override_repos_names_one_override() {
         let module = format!(
             "bazel_dep(name = \"rules_dx\")\n{}",
-            rules_dx_override(Path::new("/src"))
+            local_rules_dx(Path::new("/src"))
         );
         assert_eq!(local_override_repos(&module), ["repository @@rules_dx+"]);
     }
@@ -293,19 +273,6 @@ mod tests {
     }
 
     #[test]
-    fn rules_dx_override_builds_every_prebuilt_from_source() {
-        let module = rules_dx_override(Path::new("/src"));
-        for extension in [
-            "dx_prebuilt_source = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx_prebuilt\")\ndx_prebuilt_source.from_source()\n",
-            "dx_gazelle_source = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx_gazelle\")\ndx_gazelle_source.from_source()\n",
-            "php_launcher_source = use_extension(\"@rules_dx//php:extensions.bzl\", \"php\")\nphp_launcher_source.from_source()\n",
-            "qt_launcher_source = use_extension(\"@rules_dx//qt:extensions.bzl\", \"qt\")\nqt_launcher_source.from_source()\n",
-        ] {
-            assert!(module.contains(extension), "{module}");
-        }
-    }
-
-    #[test]
     fn module_renames_rules_dx_and_overrides_it_locally() {
         let module = compose_module(
             SNIPPET,
@@ -317,10 +284,7 @@ mod tests {
         .unwrap();
         assert_eq!(
             module,
-            format!(
-                "module(name = \"hermetic_consumer\")\n\nbazel_dep(name = \"rules_dx\", repo_name = \"my_dx\", version = \"0.0.0\")\nbazel_dep(name = \"rules_cc\", version = \"0.2.22\")\nregister_toolchains(\"@llvm//toolchain:all\")\nbazel_dep(name = \"googletest\", version = \"1.18.0\")\nlocal_path_override(\n    module_name = \"rules_dx\",\n    path = \"/src/rules dx\",\n)\n{}",
-                rules_dx_from_source("my_dx"),
-            )
+            "module(name = \"hermetic_consumer\")\n\nbazel_dep(name = \"rules_dx\", repo_name = \"my_dx\", version = \"0.0.0\")\nbazel_dep(name = \"rules_cc\", version = \"0.2.22\")\nregister_toolchains(\"@llvm//toolchain:all\")\nbazel_dep(name = \"googletest\", version = \"1.18.0\")\nlocal_path_override(\n    module_name = \"rules_dx\",\n    path = \"/src/rules dx\",\n)\n"
         );
     }
 
@@ -344,7 +308,7 @@ mod tests {
             module.starts_with("module(name = \"m\")\n\nbazel_dep("),
             "{module}"
         );
-        assert_eq!(module.matches("module(name").count(), 1);
+        assert_eq!(module_names(&module), [Some("m".to_owned())], "{module}");
     }
 
     #[test]
@@ -357,7 +321,7 @@ mod tests {
             module.starts_with("module(name = \"m\")\n\nbazel_dep("),
             "{module}"
         );
-        assert_eq!(module.matches("module(name").count(), 1);
+        assert_eq!(module_names(&module), [Some("m".to_owned())], "{module}");
     }
 
     #[test]

@@ -33,6 +33,14 @@ sources and the package path. Set them to override. Without `srcs`, or with
 package path has no Java root, the build fails and asks you to set
 `main_class` or `test_class`.
 
+### gRPC
+
+`java_grpc_library` from grpc-java runs the `protoc-gen-grpc-java` release
+binary pinned in `java/pins.json` and the downloaded protoc, so a build
+compiles neither of them from source. On Linux the plugin loads libstdc++ and
+libgcc_s from pinned Ubuntu 22.04 packages; only glibc 2.34 or newer comes
+from the host. Windows on Arm runs the x86_64 plugin.
+
 ## Quality
 
 | Check | Default tools |

@@ -1,11 +1,21 @@
 """The checks on the shared lock hub."""
 
 load("//core:pins.bzl", "hub_name", "lock_problems")
-load("//core/private/testing:defs.bzl", "expect_equal", "expect_true", "starlark_test")
+load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 
 _DIGEST = "a" * 64
 
 _PINNED = {"sha256": _DIGEST, "urls": ["https://registry.example/alpha.pkg"]}
+
+_BAD_DIGESTS = {
+    "an empty digest": {"sha256": ""},
+    "a list digest": {"sha256": ["a"] * 64},
+    "a missing digest": {},
+    "a non hex digest": {"sha256": "z" * 64},
+    "a number digest": {"sha256": 64},
+    "a short digest": {"sha256": "abc"},
+    "an upper case digest": {"sha256": "A" * 64},
+}
 
 def _package(name, deps = [], archive = _PINNED):
     return {"archives": [archive], "deps": deps, "name": name, "version": "1.0.0"}
@@ -23,15 +33,13 @@ def _checks():
     pinned = _PINNED
     return [
         expect_equal("a pinned lock has no problem", lock_problems(_lock(pinned)), []),
-        expect_true("an archive without a digest fails", len(lock_problems(_lock({"urls": pinned["urls"]}))) == 1),
-        expect_true("a short digest fails", len(lock_problems(_lock({"sha256": "abc", "urls": pinned["urls"]}))) == 1),
-        expect_true("an empty digest fails", len(lock_problems(_lock({"sha256": "", "urls": pinned["urls"]}))) == 1),
-        expect_true("a non hex digest fails", len(lock_problems(_lock({"sha256": "z" * 64, "urls": pinned["urls"]}))) == 1),
-        expect_true("a number digest fails", len(lock_problems(_lock({"sha256": 64, "urls": pinned["urls"]}))) == 1),
-        expect_true("a list digest fails", len(lock_problems(_lock({"sha256": ["a"] * 64, "urls": pinned["urls"]}))) == 1),
-        expect_true("an upper case digest fails", len(lock_problems(_lock({"sha256": "A" * 64, "urls": pinned["urls"]}))) == 1),
-        expect_true("a plain http url fails", len(lock_problems(_lock({"sha256": _DIGEST, "urls": ["http://registry.example/a"]}))) == 1),
-        expect_true("another schema fails", len(lock_problems(dict(_lock(pinned), schema = 2))) == 1),
+        expect_equal(
+            "each malformed digest is the one problem, naming the package",
+            {case: lock_problems(_lock(dict(archive, urls = pinned["urls"]))) for case, archive in _BAD_DIGESTS.items()},
+            {case: ["package alpha has an archive without a 64 hex character sha256"] for case in _BAD_DIGESTS},
+        ),
+        expect_equal("a plain http url fails", lock_problems(_lock({"sha256": _DIGEST, "urls": ["http://registry.example/a"]})), ["package alpha has an archive without https urls"]),
+        expect_equal("another schema fails", lock_problems(dict(_lock(pinned), schema = 2)), ["has schema 2, not 1"]),
         expect_equal("a dep inside the lock resolves", lock_problems(_lock(pinned, _package("beta", deps = ["alpha"]))), []),
         expect_equal("a duplicate name fails", lock_problems(_lock(pinned, _package("alpha"))), ["package alpha appears 2 times"]),
         expect_equal("a dangling dep fails", lock_problems(_lock(pinned, _package("beta", deps = ["gamma"]))), ["package beta depends on gamma, which is not in the lock"]),

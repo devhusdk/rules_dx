@@ -2,8 +2,11 @@ extern crate alloc;
 
 #[cfg(test)]
 mod tests {
-    use alloc::collections::BTreeSet;
-    use dx_site_check::rendered::asset;
+    use alloc::collections::{BTreeMap, BTreeSet};
+    use dx_site_check::html::{self, Element, Node};
+    use dx_site_check::rendered::{
+        Page, asset, is_internal, page_name, pages, resolve, split_target,
+    };
     use dx_testing::CommandExt as _;
     use std::fs;
     use std::path::{Path, PathBuf};
@@ -45,14 +48,21 @@ mod tests {
             self
         }
 
-        fn expect_refusal(&self, detail: &str) -> &Self {
-            assert_eq!(self.code, 1i32, "expected a refusal naming {detail:?}");
-            assert!(
-                self.stderr.contains(detail),
-                "stderr must name {detail:?}, got {}",
-                self.stderr
+        fn expect_refusal(&self, findings: &[&str]) {
+            assert_eq!(
+                (self.code, self.refusals()),
+                (1i32, findings.to_vec()),
+                "stdout {}",
+                self.stdout
             );
-            self
+        }
+
+        fn refusals(&self) -> Vec<&str> {
+            self.stderr
+                .strip_prefix("docs_site: ")
+                .unwrap_or(&self.stderr)
+                .lines()
+                .collect()
         }
     }
 
@@ -89,9 +99,154 @@ mod tests {
         fs::read_to_string(root.join(route)).unwrap_or_else(|error| panic!("read {route}: {error}"))
     }
 
+    fn main_of(page: &str) -> Option<(Element, &str)> {
+        let main = html::parse(page).named("main").first().copied()?.clone();
+        let inner = page.get(main.inner.clone())?.trim();
+        Some((main, inner))
+    }
+
+    fn main_html(root: &Path, route: &str) -> String {
+        let page = read(root, route);
+        main_of(&page)
+            .unwrap_or_else(|| panic!("{route} has no <main>: {page}"))
+            .1
+            .to_owned()
+    }
+
+    fn main_element(root: &Path, route: &str) -> Element {
+        let page = read(root, route);
+        main_of(&page)
+            .unwrap_or_else(|| panic!("{route} has no <main>: {page}"))
+            .0
+    }
+
+    fn child_elements(parent: &Element) -> Vec<&Element> {
+        parent
+            .children
+            .iter()
+            .filter_map(|node| match *node {
+                Node::Element(ref child) => Some(child),
+                Node::Text(_) => None,
+            })
+            .collect()
+    }
+
+    fn prose_with_backticks(parent: &Element, out: &mut Vec<String>) {
+        for node in &parent.children {
+            match *node {
+                Node::Element(ref child) if child.name == "code" || child.name == "pre" => {}
+                Node::Element(ref child) => prose_with_backticks(child, out),
+                Node::Text(ref text) if text.contains('`') => out.push(text.clone()),
+                Node::Text(_) => {}
+            }
+        }
+    }
+
+    fn code_texts(root: &Path, route: &str) -> BTreeSet<String> {
+        html::parse(&read(root, route))
+            .named("code")
+            .into_iter()
+            .map(Element::text)
+            .collect()
+    }
+
+    struct Css {
+        at_rules: Vec<String>,
+        selectors: BTreeSet<String>,
+    }
+
+    fn css(text: &str) -> Css {
+        let mut uncommented = String::new();
+        let mut rest = text;
+        while let Some((kept, comment)) = rest.split_once("/*") {
+            uncommented.push_str(kept);
+            rest = comment.split_once("*/").map_or("", |(_, tail)| tail);
+        }
+        uncommented.push_str(rest);
+        let mut parsed = Css {
+            at_rules: Vec::new(),
+            selectors: BTreeSet::new(),
+        };
+        let mut prelude = String::new();
+        let mut chars = uncommented.chars();
+        while let Some(ch) = chars.next() {
+            match ch {
+                '{' => {
+                    let head = prelude.split_whitespace().collect::<Vec<_>>().join(" ");
+                    prelude.clear();
+                    if head.starts_with("@media") || head.starts_with("@supports") {
+                        parsed.at_rules.push(head);
+                        continue;
+                    }
+                    if head.starts_with('@') {
+                        parsed.at_rules.push(head);
+                    } else {
+                        parsed
+                            .selectors
+                            .extend(head.split(',').map(|selector| selector.trim().to_owned()));
+                    }
+                    for skipped in chars.by_ref() {
+                        if skipped == '}' {
+                            break;
+                        }
+                    }
+                }
+                '}' | ';' => prelude.clear(),
+                _ => prelude.push(ch),
+            }
+        }
+        parsed
+    }
+
     fn read_asset(root: &Path, logical: &str) -> String {
         let path = asset(root, logical).unwrap_or_else(|error| panic!("{error}"));
         fs::read_to_string(&path).unwrap_or_else(|error| panic!("read {}: {error}", path.display()))
+    }
+
+    fn site_pages(root: &Path) -> BTreeMap<String, Page> {
+        pages(root)
+            .unwrap_or_else(|error| panic!("read {}: {error}", root.display()))
+            .into_iter()
+            .map(|page| (page.route.clone(), page))
+            .collect()
+    }
+
+    fn page<'site>(pages: &'site BTreeMap<String, Page>, route: &str) -> &'site Page {
+        pages
+            .get(route)
+            .unwrap_or_else(|| panic!("no rendered page {route}"))
+    }
+
+    fn linked_routes(root: &Path, page: &Page) -> BTreeSet<String> {
+        page.links
+            .iter()
+            .filter(|link| is_internal(link))
+            .map(|link| page_name(root, &resolve(&page.route, &split_target(link).0)))
+            .collect()
+    }
+
+    fn search_routes(root: &Path) -> BTreeSet<String> {
+        let script = read_asset(root, "searchindex.js");
+        let literal = script
+            .strip_prefix("window.search = Object.assign(window.search, JSON.parse('")
+            .and_then(|rest| rest.trim_end().strip_suffix("'));"))
+            .unwrap_or_else(|| panic!("searchindex.js is not an mdBook search index"));
+        let mut json = String::with_capacity(literal.len());
+        let mut chars = literal.chars();
+        while let Some(ch) = chars.next() {
+            json.push(if ch == '\\' {
+                chars.next().expect("escaped character")
+            } else {
+                ch
+            });
+        }
+        let index: serde_json::Value = serde_json::from_str(&json).expect("search index JSON");
+        index["doc_urls"]
+            .as_array()
+            .expect("doc_urls")
+            .iter()
+            .map(|url| split_target(url.as_str().expect("doc url")).0)
+            .collect()
     }
 
     fn every_html(root: &Path) -> Vec<String> {
@@ -181,36 +336,32 @@ mod tests {
     #[test]
     fn markdown_is_rendered_not_dumped() {
         let root = site(USER_SITE);
-        let docs_page = read(&root, "docs/cli/commands/docs.html");
+        let pages = site_pages(&root);
+        let docs = page(&pages, "docs/cli/commands/docs.html");
         assert!(
-            docs_page.contains("<h1 id=\"dx-docs\">"),
-            "the docs page must render a heading: {}",
-            docs_page.len()
+            docs.headings.iter().any(|heading| heading == "dx docs"),
+            "{:?}",
+            docs.headings
         );
+        assert!(docs.ids.iter().any(|id| id == "dx-docs"), "{:?}", docs.ids);
         assert!(
-            docs_page.contains("<pre><code class=\"language-"),
+            docs.code_blocks > 0 && docs.highlighted > 0,
             "the docs page must render a highlighted code block"
         );
+        assert!(docs.tables > 0, "the docs page must render a table");
         assert!(
-            docs_page.contains("<table>"),
-            "the docs page must render a table"
-        );
-        let list_page = read(&root, "docs/cli/commands/completion.html");
-        assert!(
-            list_page.contains("<li>"),
+            page(&pages, "docs/cli/commands/completion.html").list_items > 0,
             "the completion page must render a list"
         );
-        assert!(
-            !docs_page.contains("```"),
-            "the docs page must not show a raw Markdown fence"
+        let mut raw = Vec::new();
+        prose_with_backticks(
+            &main_element(&root, "docs/cli/commands/docs.html"),
+            &mut raw,
         );
-        assert!(
-            !docs_page.contains("&gt; `dx docs`"),
-            "the docs page must not show escaped Markdown backticks"
-        );
-        assert!(
-            !docs_page.contains("rendered by mdBook 0.4.43 fixture"),
-            "no fixture marker may be published"
+        assert_eq!(
+            raw,
+            Vec::<String>::new(),
+            "Markdown code must render as code elements, not as backticks in prose"
         );
     }
 
@@ -224,19 +375,24 @@ mod tests {
                 "Treat warnings as errors",
                 "--forbid",
                 "docs_fixture",
+                "--forbid",
+                "GENERATED_VERSION",
             ],
         )
         .expect_ok();
-        for route in every_html(&root) {
-            assert!(
-                !route.contains("AGENTS"),
-                "{route} publishes agent instructions"
-            );
-            let html = read(&root, &route);
-            for needle in ["docs_fixture", "GENERATED_VERSION"] {
-                assert!(!html.contains(needle), "{route} publishes {needle:?}");
-            }
-        }
+        let agents: Vec<String> = every_html(&root)
+            .into_iter()
+            .filter(|route| {
+                Path::new(route)
+                    .iter()
+                    .any(|part| Path::new(part).file_stem() == Some("AGENTS".as_ref()))
+            })
+            .collect();
+        assert_eq!(
+            agents,
+            Vec::<String>::new(),
+            "agent instructions are published"
+        );
     }
 
     #[test]
@@ -273,11 +429,7 @@ mod tests {
     #[test]
     fn the_search_index_names_every_rendered_page() {
         let root = site(USER_SITE);
-        let index = read_asset(&root, "searchindex.js");
-        assert!(
-            index.contains("window.search"),
-            "the search index must define the mdBook search object"
-        );
+        let searched = search_routes(&root);
         for route in [
             "index.html",
             "docs/index.html",
@@ -287,7 +439,7 @@ mod tests {
             "examples/index.html",
         ] {
             assert!(
-                index.contains(route),
+                searched.contains(route),
                 "the search index never names {route}"
             );
         }
@@ -296,48 +448,36 @@ mod tests {
     #[test]
     fn every_page_links_to_every_other_page_it_names() {
         let root = site(USER_SITE);
-        let routes = every_html(&root);
-        let commands = read(&root, "docs/cli/commands/index.html");
-        for page in ["docs.html", "quality.html", "scope-defaults.html"] {
+        let pages = site_pages(&root);
+        let commands = linked_routes(&root, page(&pages, "docs/cli/commands/index.html"));
+        for linked in ["docs.html", "quality.html", "scope-defaults.html"] {
             assert!(
-                commands.contains(page),
-                "the command reference never links {page}"
+                commands.contains(&format!("docs/cli/commands/{linked}")),
+                "the command reference never links {linked}"
             );
         }
-        let index = read(&root, "index.html");
-        for page in [
+        let index = linked_routes(&root, page(&pages, "index.html"));
+        for linked in [
             "docs/README.html",
             "docs/cli/commands/README.html",
             "examples/README.html",
         ] {
-            assert!(index.contains(page), "the landing page never links {page}");
+            assert!(
+                index.contains(linked),
+                "the landing page never links {linked}"
+            );
         }
-        assert!(
-            routes
-                .iter()
-                .any(|route| route == "docs/cli/commands/index.html"),
-            "the command reference needs its own route"
-        );
     }
 
     #[test]
     fn internal_links_stay_relative_so_the_site_serves_from_any_base() {
         let root = site(USER_SITE);
-        for route in every_html(&root) {
-            let html = read(&root, &route);
-            for attribute in ["href", "src"] {
-                for start in html.split(&format!("{attribute}=\"")).skip(1) {
-                    let Some(value) = start.split_once('"').map(|(head, _)| head) else {
-                        continue;
-                    };
-                    if value.is_empty() || value.starts_with('#') || value.contains("://") {
-                        continue;
-                    }
-                    assert!(
-                        !value.starts_with('/'),
-                        "{route} hardcodes a root-relative link {attribute}=\"{value}\""
-                    );
-                }
+        for (route, page) in site_pages(&root) {
+            for value in page.assets.iter().filter(|value| is_internal(value)) {
+                assert!(
+                    !value.starts_with('/'),
+                    "{route} hardcodes a root-relative link {value:?}"
+                );
             }
         }
     }
@@ -345,48 +485,47 @@ mod tests {
     #[test]
     fn the_404_page_resolves_its_assets_from_any_base_url() {
         let root = site(USER_SITE);
-        let not_found = read(&root, "404.html");
-        assert!(
-            not_found.contains("<base href=\"./\">"),
+        let pages = site_pages(&root);
+        let not_found = page(&pages, "404.html");
+        assert_eq!(
+            not_found.base.as_deref(),
+            Some("./"),
             "the 404 page must use a base URL that works at / and /rules_dx/"
         );
+        let hosts: BTreeSet<&str> = not_found
+            .assets
+            .iter()
+            .filter_map(|value| value.split_once("//"))
+            .filter_map(|(_, rest)| rest.split('/').next())
+            .collect();
         assert!(
-            !not_found.contains("devhusdk.github.io"),
-            "the 404 page must not hardcode a production URL"
+            !hosts.contains("devhusdk.github.io"),
+            "the 404 page must not hardcode a production URL: {hosts:?}"
         );
     }
 
     #[test]
     fn command_pages_carry_meaningful_titles_and_headings() {
         let root = site(USER_SITE);
-        for route in every_html(&root)
-            .into_iter()
-            .filter(|route| route != "toc.html")
-        {
-            let html = read(&root, &route);
-            let title = html
-                .split_once("<title>")
-                .and_then(|(_, tail)| tail.split_once("</title>").map(|(head, _)| head))
-                .unwrap_or_default()
-                .trim()
-                .to_owned();
-            assert!(!title.is_empty(), "{route} has an empty title");
+        let pages = site_pages(&root);
+        for (route, page) in pages.iter().filter(|&(route, _)| route != "toc.html") {
             assert!(
-                title.ends_with("rules_dx"),
-                "{route} title must name the book: {title:?}"
+                page.title.ends_with("rules_dx"),
+                "{route} title must name the book: {:?}",
+                page.title
             );
         }
-        let docs_page = read(&root, "docs/cli/commands/docs.html");
-        assert!(
-            docs_page.contains("<title>Docs - rules_dx</title>"),
-            "the docs page title must name its own page"
+        assert_eq!(
+            page(&pages, "docs/cli/commands/docs.html").title,
+            "Docs - rules_dx"
         );
     }
 
     #[test]
     fn the_landing_page_renders_search_and_keyboard_navigation() {
         let root = site(USER_SITE);
-        let index = read(&root, "index.html");
+        let pages = site_pages(&root);
+        let index = page(&pages, "index.html");
         for id in [
             "mdbook-search-toggle",
             "mdbook-sidebar",
@@ -396,42 +535,38 @@ mod tests {
             "mdbook-searchbar",
             "mdbook-theme-toggle",
         ] {
-            assert!(index.contains(&format!("id=\"{id}\"")), "no {id} control");
+            assert!(index.ids.iter().any(|known| known == id), "no {id} control");
         }
-        let chrome = read_asset(&root, "css/chrome.css");
+        let chrome = css(&read_asset(&root, "css/chrome.css"));
         for selector in [
             "#mdbook-searchbar:focus",
             "#mdbook-sidebar-toggle-anchor:checked ~ .page-wrapper",
             "#mdbook-sidebar-toggle-anchor:not(:checked) ~ .sidebar",
-            "sidebar-visible",
+            "html.sidebar-visible #mdbook-menu-bar",
         ] {
             assert!(
-                chrome.contains(selector),
+                chrome.selectors.contains(selector),
                 "the stylesheet has no {selector} rule, so focus and toggles are invisible"
             );
         }
         assert!(
-            chrome.contains("@media"),
-            "the stylesheet has no media query, so the layout is not responsive"
+            chrome
+                .at_rules
+                .iter()
+                .any(|rule| rule.starts_with("@media") && rule.contains("max-width")),
+            "the stylesheet has no width media query, so the layout is not responsive: {:?}",
+            chrome.at_rules
         );
     }
 
     #[test]
     fn every_page_declares_a_mobile_viewport_and_a_language() {
         let root = site(USER_SITE);
-        for route in every_html(&root) {
-            let html = read(&root, &route);
-            assert!(
-                html.contains("name=\"viewport\""),
-                "{route} has no viewport meta tag"
-            );
-            assert!(
-                html.contains("width=device-width"),
-                "{route} does not adapt to the viewport width"
-            );
-            assert!(
-                html.contains("<html lang=\"en\""),
-                "{route} declares no language"
+        for (route, page) in site_pages(&root) {
+            assert_eq!(
+                (page.viewport.as_deref(), page.lang.as_deref()),
+                (Some("width=device-width, initial-scale=1"), Some("en")),
+                "{route} must adapt to the viewport width and declare its language"
             );
         }
     }
@@ -439,15 +574,18 @@ mod tests {
     #[test]
     fn example_pages_render_their_own_route_and_links() {
         let root = site(USER_SITE);
-        let page = read(&root, "examples/gitlab-ci/index.html");
+        let pages = site_pages(&root);
         assert!(
-            page.contains("<h1 id="),
+            page(&pages, "examples/gitlab-ci/index.html")
+                .headings
+                .iter()
+                .any(|heading| heading == "GitLab CI example"),
             "the example page must render its own heading"
         );
-        let examples = read(&root, "examples/index.html");
-        for target in ["docs-ci/", "gitlab-ci/"] {
+        let examples = linked_routes(&root, page(&pages, "examples/index.html"));
+        for target in ["docs-ci", "gitlab-ci"] {
             assert!(
-                examples.contains(&format!("href=\"{target}")),
+                examples.contains(&format!("examples/{target}/index.html")),
                 "the examples page must link {target}"
             );
         }
@@ -456,44 +594,47 @@ mod tests {
     #[test]
     fn special_characters_in_page_content_render_escaped() {
         let root = site(USER_SITE);
-        let api = read(&root, "index.html");
-        assert!(
-            api.contains("<code>dx</code>"),
-            "inline code must render as an element: {api}"
-        );
-        let commands = read(&root, "docs/cli/commands/index.html");
-        assert!(
-            commands.contains("<code>dx</code>") || commands.contains("<code>bazel run"),
-            "the command reference must render inline code"
-        );
-        let demo = read(&site(DEMO_SITE), "api.html");
-        assert!(
-            demo.contains("<code>docs_fixture::shapes::Circle::area</code>"),
-            "the demo API page must render its symbol names"
-        );
+        for route in ["index.html", "docs/cli/commands/index.html"] {
+            let code = code_texts(&root, route);
+            assert!(
+                code.contains("dx"),
+                "{route} must render `dx` as a code element: {code:?}"
+            );
+        }
     }
 
     #[test]
     fn the_demo_api_index_links_one_page_per_symbol() {
         let root = site(DEMO_SITE);
         let routes = every_html(&root);
-        let api = read(&root, "api.html");
-        for page in [
-            "api/rust/docs_fixture/Circle.html",
-            "api/rust/docs_fixture/GENERATED_VERSION.html",
-            "api/rust/docs_fixture/add.html",
-            "api/rust/docs_fixture/shapes.html",
-            "api/rust/docs_fixture/shapes.Circle.html",
-            "api/rust/docs_fixture/shapes.Circle.area.html",
-            "api/rust/docs_fixture/shapes.Circle.radius.html",
-            "api/rust/docs_fixture/shapes.unit_circle.html",
-        ] {
-            assert!(routes.contains(&page.to_owned()), "no route for {page}");
-            assert!(
-                api.contains(&format!("href=\"{page}\"")),
-                "api.html never links {page}"
-            );
-        }
+        assert_eq!(
+            main_html(&root, "api.html"),
+            "<h1 id=\"api-reference\"><a class=\"header\" href=\"#api-reference\">API Reference</a></h1>\n\
+             <h2 id=\"rust-crate-docs_fixture\"><a class=\"header\" href=\"#rust-crate-docs_fixture\">Rust crate <code>docs_fixture</code></a></h2>\n\
+             <ul>\n\
+             <li><a href=\"api/rust/docs_fixture/Circle.html\"><code>docs_fixture::Circle</code></a>: A circle with a radius in meters.</li>\n\
+             <li><a href=\"api/rust/docs_fixture/GENERATED_VERSION.html\"><code>docs_fixture::GENERATED_VERSION</code></a>: Version written by the build script.</li>\n\
+             <li><a href=\"api/rust/docs_fixture/add.html\"><code>docs_fixture::add</code></a>: Adds two lengths in meters.</li>\n\
+             <li><a href=\"api/rust/docs_fixture/shapes.html\"><code>docs_fixture::shapes</code></a>: Plane shapes measured in meters.</li>\n\
+             <li><a href=\"api/rust/docs_fixture/shapes.Circle.html\"><code>docs_fixture::shapes::Circle</code></a>: A circle with a radius in meters.</li>\n\
+             <li><a href=\"api/rust/docs_fixture/shapes.Circle.area.html\"><code>docs_fixture::shapes::Circle::area</code></a>: Returns the area in square meters.</li>\n\
+             <li><a href=\"api/rust/docs_fixture/shapes.Circle.radius.html\"><code>docs_fixture::shapes::Circle::radius</code></a>: Radius in meters.</li>\n\
+             <li><a href=\"api/rust/docs_fixture/shapes.unit_circle.html\"><code>docs_fixture::shapes::unit_circle</code></a>: Returns the circle with radius one.</li>\n\
+             </ul>"
+        );
+        let api_routes: BTreeSet<String> = routes
+            .iter()
+            .filter(|route| route.starts_with("api/"))
+            .cloned()
+            .collect();
+        assert_eq!(
+            api_routes,
+            linked_routes(&root, page(&site_pages(&root), "api.html"))
+                .into_iter()
+                .filter(|route| route.starts_with("api/"))
+                .collect::<BTreeSet<String>>(),
+            "every API page must be listed once on api.html and exist"
+        );
         assert!(
             !routes.iter().any(|route| route.contains("without_extra")),
             "a feature-gated item off in the crate's features was published"
@@ -503,35 +644,44 @@ mod tests {
     #[test]
     fn a_demo_api_page_renders_its_signature_docs_source_and_relations() {
         let root = site(DEMO_SITE);
-        let circle = read(&root, "api/rust/docs_fixture/shapes.Circle.html");
-        assert!(
-            circle.contains("<code class=\"language-rust noplayground\">pub struct Circle { .. }"),
-            "the signature must render as a Rust code block"
+        let pages = site_pages(&root);
+        let circle_page = page(&pages, "api/rust/docs_fixture/shapes.Circle.html");
+        assert_eq!(
+            main_html(&root, "api/rust/docs_fixture/shapes.Circle.html"),
+            "<h1 id=\"docs_fixtureshapescircle\"><a class=\"header\" href=\"#docs_fixtureshapescircle\"><code>docs_fixture::shapes::Circle</code></a></h1>\n\
+             <pre><code class=\"language-rust noplayground\">pub struct Circle { .. }</code></pre>\n\
+             <p>A circle with a radius in meters.</p>\n\
+             <p>Source: <a href=\"https://github.com/devhusdk/rules_dx/blob/main/tools/docs/rust/fixture/src/shapes.rs#L6\">tools/docs/rust/fixture/src/shapes.rs:6</a></p>\n\
+             <p>Implements: <code>core::clone::Clone</code>, <code>core::fmt::Debug</code>, <code>core::marker::Copy</code></p>\n\
+             <p>Also exported as: <a href=\"Circle.html\"><code>docs_fixture::Circle</code></a></p>\n\
+             <p>Members: <a href=\"shapes.Circle.area.html\"><code>docs_fixture::shapes::Circle::area</code></a>, <a href=\"shapes.Circle.radius.html\"><code>docs_fixture::shapes::Circle::radius</code></a></p>"
         );
-        assert!(circle.contains("A circle with a radius in meters."));
-        assert!(circle.contains(
-        "href=\"https://github.com/devhusdk/rules_dx/blob/main/tools/docs/rust/fixture/src/shapes.rs#L6\""
-    ));
+        let members = linked_routes(&root, circle_page);
         for member in [
             "shapes.Circle.area.html",
             "shapes.Circle.radius.html",
             "Circle.html",
         ] {
             assert!(
-                circle.contains(&format!("href=\"{member}\"")),
+                members.contains(&format!("api/rust/docs_fixture/{member}")),
                 "the Circle page never links {member}"
             );
         }
-        let alias = read(&root, "api/rust/docs_fixture/Circle.html");
-        assert!(
-            alias.contains("Re-export of <a href=\"shapes.Circle.html\">"),
-            "a re-export page must link its canonical page"
+        assert_eq!(
+            main_html(&root, "api/rust/docs_fixture/Circle.html"),
+            "<h1 id=\"docs_fixturecircle\"><a class=\"header\" href=\"#docs_fixturecircle\"><code>docs_fixture::Circle</code></a></h1>\n\
+             <p>Re-export of <a href=\"shapes.Circle.html\"><code>docs_fixture::shapes::Circle</code></a>.</p>\n\
+             <pre><code class=\"language-rust noplayground\">pub struct Circle { .. }</code></pre>\n\
+             <p>A circle with a radius in meters.</p>\n\
+             <p>Source: <a href=\"https://github.com/devhusdk/rules_dx/blob/main/tools/docs/rust/fixture/src/shapes.rs#L6\">tools/docs/rust/fixture/src/shapes.rs:6</a></p>\n\
+             <p>Implements: <code>core::clone::Clone</code>, <code>core::fmt::Debug</code>, <code>core::marker::Copy</code></p>"
         );
-        let generated = read(&root, "api/rust/docs_fixture/GENERATED_VERSION.html");
-        assert!(
-            generated
-                .contains("docs_fixture_build_script.out_dir/generated.rs:2</code> (generated)"),
-            "build script output must be marked generated, not linked"
+        assert_eq!(
+            main_html(&root, "api/rust/docs_fixture/GENERATED_VERSION.html"),
+            "<h1 id=\"docs_fixturegenerated_version\"><a class=\"header\" href=\"#docs_fixturegenerated_version\"><code>docs_fixture::GENERATED_VERSION</code></a></h1>\n\
+             <pre><code class=\"language-rust noplayground\">pub const GENERATED_VERSION: &amp;str = \"1.0.0\";</code></pre>\n\
+             <p>Version written by the build script.</p>\n\
+             <p>Source: <code>tools/docs/rust/fixture/docs_fixture_build_script.out_dir/generated.rs:2</code> (generated)</p>"
         );
     }
 
@@ -539,27 +689,29 @@ mod tests {
     fn a_ruby_api_page_renders_its_signature_docs_source_and_relations() {
         let root = site(DEMO_POLYGLOT_SITE);
         let routes = every_html(&root);
-        let area = read(&root, "api/ruby/geometry/Geometry.Circle.area.html");
-        assert!(
-            area.contains("<code class=\"language-ruby\">def area"),
-            "the signature must render as a Ruby code block"
+        let pages = site_pages(&root);
+        assert_eq!(
+            main_html(&root, "api/ruby/geometry/Geometry.Circle.area.html"),
+            "<h1 id=\"geometrycirclearea\"><a class=\"header\" href=\"#geometrycirclearea\"><code>Geometry::Circle#area</code></a></h1>\n\
+             <pre><code class=\"language-ruby\">def area\n</code></pre>\n\
+             <p>Computes the area of the circle.</p>\n\
+             <p>Source: <a href=\"https://github.com/devhusdk/rules_dx/blob/main/tools/docs/ruby/fixture/lib/geometry/shapes.rb#L37\">tools/docs/ruby/fixture/lib/geometry/shapes.rb:37</a></p>\n\
+             <p>Member of: <a href=\"Geometry.Circle.html\"><code>Geometry::Circle</code></a></p>"
         );
-        assert!(area.contains("Computes the area of the circle."));
-        let shapes = "tools/docs/ruby/fixture/lib/geometry/shapes.rb";
-        assert!(
-            area.contains(&format!(
-                "href=\"https://github.com/devhusdk/rules_dx/blob/main/{shapes}#L37\""
-            )),
-            "the page must link its source line"
+        assert_eq!(
+            main_html(&root, "api/ruby/geometry/Geometry.Circle.empty~3F.html"),
+            "<h1 id=\"geometrycircleempty\"><a class=\"header\" href=\"#geometrycircleempty\"><code>Geometry::Circle#empty?</code></a></h1>\n\
+             <pre><code class=\"language-ruby\">def empty?\n</code></pre>\n\
+             <p>Reports whether the circle has no area.</p>\n\
+             <p>Source: <a href=\"https://github.com/devhusdk/rules_dx/blob/main/tools/docs/ruby/fixture/lib/geometry/shapes.rb#L51\">tools/docs/ruby/fixture/lib/geometry/shapes.rb:51</a></p>\n\
+             <p>Member of: <a href=\"Geometry.Circle.html\"><code>Geometry::Circle</code></a></p>"
         );
-        let empty = read(&root, "api/ruby/geometry/Geometry.Circle.empty~3F.html");
         assert!(
-            empty.contains("<code>Geometry::Circle#empty?</code>"),
-            "a Ruby page must be titled by its display name"
-        );
-        let square = read(&root, "api/ruby/geometry_ext/GeometryExt.Square.html");
-        assert!(
-            square.contains("href=\"../geometry/Geometry.Sized.html\""),
+            linked_routes(
+                &root,
+                page(&pages, "api/ruby/geometry_ext/GeometryExt.Square.html")
+            )
+            .contains("api/ruby/geometry/Geometry.Sized.html"),
             "the Square page never links the Sized page it includes"
         );
         for hidden in ["cache_key", "recompute"] {
@@ -568,20 +720,10 @@ mod tests {
                 "the non-public method {hidden} was published"
             );
         }
-        let index = read_asset(&root, "searchindex.js");
-        let mut urls = BTreeSet::new();
-        for (start, _) in index.match_indices("\"api/ruby/") {
-            let rest = index.get(start + 1..).expect("string slice within bounds");
-            let end = rest.find('"').expect("closed string");
-            let _unused4 = urls.insert(
-                rest.get(..end)
-                    .expect("string slice within bounds")
-                    .split('#')
-                    .next()
-                    .expect("url")
-                    .to_owned(),
-            );
-        }
+        let urls: Vec<String> = search_routes(&root)
+            .into_iter()
+            .filter(|route| route.starts_with("api/ruby/"))
+            .collect();
         assert!(!urls.is_empty(), "the search index names no Ruby page");
         for url in urls {
             assert!(root.join(&url).is_file(), "search names {url}, no page");
@@ -592,71 +734,72 @@ mod tests {
     fn a_java_api_page_renders_its_signature_docs_source_and_relations() {
         let root = site(DEMO_POLYGLOT_SITE);
         let routes = every_html(&root);
-        let scale = read(
-            &root,
+        let pages = site_pages(&root);
+        let scale_page = page(
+            &pages,
             "api/java/shapes/dx.fixture.shapes.Circle.scale~28double~2Cdouble~29.html",
         );
+        assert_eq!(
+            main_html(
+                &root,
+                "api/java/shapes/dx.fixture.shapes.Circle.scale~28double~2Cdouble~29.html"
+            ),
+            "<h1 id=\"dxfixtureshapescirclescaledouble-double\"><a class=\"header\" href=\"#dxfixtureshapescirclescaledouble-double\"><code>dx.fixture.shapes.Circle.scale(double, double)</code></a></h1>\n\
+             <pre><code class=\"language-java\">public Circle scale(double horizontal, double vertical)\n</code></pre>\n\
+             <p>Scales the radius by two factors, like <a href=\"dx.fixture.shapes.Circle.scale~28double~29.html\">scale(double)</a>.</p>\n\
+             <p>Source: <a href=\"https://github.com/devhusdk/rules_dx/blob/main/tools/docs/jvm/fixture/java/dx/fixture/shapes/Circle.java#L67\">tools/docs/jvm/fixture/java/dx/fixture/shapes/Circle.java:67</a></p>\n\
+             <p>Member of: <a href=\"dx.fixture.shapes.Circle.html\"><code>dx.fixture.shapes.Circle</code></a></p>"
+        );
         assert!(
-        scale.contains(
-            "<code class=\"language-java\">public Circle scale(double horizontal, double vertical)"
-        ),
-        "the signature must render as a Java code block"
-    );
-        assert!(scale.contains("Scales the radius by two factors"));
-        assert!(
-            scale.contains("href=\"dx.fixture.shapes.Circle.scale~28double~29.html\""),
+            linked_routes(&root, scale_page)
+                .contains("api/java/shapes/dx.fixture.shapes.Circle.scale~28double~29.html"),
             "the link to the other overload must resolve to its page"
         );
-        let circle_java = "tools/docs/jvm/fixture/java/dx/fixture/shapes/Circle.java";
-        assert!(
-            scale.contains(&format!(
-                "href=\"https://github.com/devhusdk/rules_dx/blob/main/{circle_java}#L"
-            )),
-            "the page must link its source line"
+        assert_eq!(
+            main_html(
+                &root,
+                "api/java/shapes/dx.fixture.shapes.Circle.area~28~29.html"
+            ),
+            "<h1 id=\"dxfixtureshapescirclearea\"><a class=\"header\" href=\"#dxfixtureshapescirclearea\"><code>dx.fixture.shapes.Circle.area()</code></a></h1>\n\
+             <pre><code class=\"language-java\">public double area()\n</code></pre>\n\
+             <p>Returns the area of this shape.</p>\n\
+             <p>Source: <a href=\"https://github.com/devhusdk/rules_dx/blob/main/tools/docs/jvm/fixture/java/dx/fixture/shapes/Circle.java#L41\">tools/docs/jvm/fixture/java/dx/fixture/shapes/Circle.java:41</a></p>\n\
+             <p>Member of: <a href=\"dx.fixture.shapes.Circle.html\"><code>dx.fixture.shapes.Circle</code></a></p>"
         );
-        let area = read(
+        let square = linked_routes(
             &root,
-            "api/java/shapes/dx.fixture.shapes.Circle.area~28~29.html",
+            page(&pages, "api/java/paint/dx.fixture.paint.Square.html"),
         );
         assert!(
-            area.contains("Returns the area of this shape."),
-            "an override must show the documentation it inherits"
-        );
-        let square = read(&root, "api/java/paint/dx.fixture.paint.Square.html");
-        assert!(
-            square.contains("href=\"../shapes/dx.fixture.shapes.Shape.html\""),
+            square.contains("api/java/shapes/dx.fixture.shapes.Shape.html"),
             "the Square page never links the Shape page it implements"
         );
         assert!(
-            square.contains("href=\"../shapes/dx.fixture.shapes.Circle.html\""),
+            square.contains("api/java/shapes/dx.fixture.shapes.Circle.html"),
             "the doc link to Circle must resolve to its page"
         );
-        let circle = read(&root, "api/java/shapes/dx.fixture.shapes.Circle.html");
-        assert!(
-            !circle.contains("<script>alert"),
-            "raw HTML from a doc comment leaked"
+        assert_eq!(
+            main_html(&root, "api/java/shapes/dx.fixture.shapes.Circle.html"),
+            "<h1 id=\"dxfixtureshapescircle\"><a class=\"header\" href=\"#dxfixtureshapescircle\"><code>dx.fixture.shapes.Circle</code></a></h1>\n\
+             <pre><code class=\"language-java\">public class Circle implements Shape\n</code></pre>\n\
+             <p>A circle given by its radius, drawn with <code>radius</code> as <code>double</code>.</p>\n\
+             <p>Use <a href=\"dx.fixture.shapes.Circle.scale~28double~2Cdouble~29.html\">Circle.scale(double, double)</a> to stretch it.&lt;script&gt;alert(1)&lt;/script&gt;</p>\n\
+             <p><strong>Since:</strong> 1.0</p>\n\
+             <p>Source: <a href=\"https://github.com/devhusdk/rules_dx/blob/main/tools/docs/jvm/fixture/java/dx/fixture/shapes/Circle.java#L10\">tools/docs/jvm/fixture/java/dx/fixture/shapes/Circle.java:10</a></p>\n\
+             <p>Member of: <a href=\"dx.fixture.shapes.html\"><code>dx.fixture.shapes</code></a></p>\n\
+             <p>Implements: <a href=\"dx.fixture.shapes.Shape.html\"><code>dx.fixture.shapes.Shape</code></a></p>\n\
+             <p>Members: <a href=\"dx.fixture.shapes.Circle.Circle~28double~29.html\"><code>dx.fixture.shapes.Circle.Circle(double)</code></a>, <a href=\"dx.fixture.shapes.Circle.MAX_RADIUS.html\"><code>dx.fixture.shapes.Circle.MAX_RADIUS</code></a>, <a href=\"dx.fixture.shapes.Circle.Size.html\"><code>dx.fixture.shapes.Circle.Size</code></a>, <a href=\"dx.fixture.shapes.Circle.area~28~29.html\"><code>dx.fixture.shapes.Circle.area()</code></a>, <a href=\"dx.fixture.shapes.Circle.scale~28double~29.html\"><code>dx.fixture.shapes.Circle.scale(double)</code></a>, <a href=\"dx.fixture.shapes.Circle.scale~28double~2Cdouble~29.html\"><code>dx.fixture.shapes.Circle.scale(double, double)</code></a>, <a href=\"dx.fixture.shapes.Circle.size~28~29.html\"><code>dx.fixture.shapes.Circle.size()</code></a></p>"
         );
-        assert!(!circle.contains("Undocumented."));
         for hidden in ["hidden", "secret", "Internal"] {
             assert!(
                 !routes.iter().any(|route| route.contains(hidden)),
                 "the non-public member {hidden} was published"
             );
         }
-        let index = read_asset(&root, "searchindex.js");
-        let mut urls = BTreeSet::new();
-        for (start, _) in index.match_indices("\"api/java/") {
-            let rest = index.get(start + 1..).expect("string slice within bounds");
-            let end = rest.find('"').expect("closed string");
-            let _unused5 = urls.insert(
-                rest.get(..end)
-                    .expect("string slice within bounds")
-                    .split('#')
-                    .next()
-                    .expect("url")
-                    .to_owned(),
-            );
-        }
+        let urls: Vec<String> = search_routes(&root)
+            .into_iter()
+            .filter(|route| route.starts_with("api/java/"))
+            .collect();
         assert!(!urls.is_empty(), "the search index names no Java page");
         for url in urls {
             assert!(root.join(&url).is_file(), "search names {url}, no page");
@@ -665,76 +808,102 @@ mod tests {
 
     #[test]
     fn a_changed_signature_changes_the_rendered_page() {
-        let before = read(&site(DEMO_SITE), "api/rust/docs_fixture/add.html");
-        let after = read(&site(DEMO_CHANGED_SITE), "api/rust/docs_fixture/add.html");
-        assert!(before.contains("pub fn add(left: u64, right: u64) -&gt; u64"));
-        assert!(after.contains("pub fn add(left: u64, right: u64, carry: u32) -&gt; u64"));
-        assert!(after.contains("Adds two lengths and a carry, wrapping on overflow."));
+        let heading = "<h1 id=\"docs_fixtureadd\"><a class=\"header\" href=\"#docs_fixtureadd\"><code>docs_fixture::add</code></a></h1>";
+        assert_eq!(
+            main_html(&site(DEMO_SITE), "api/rust/docs_fixture/add.html"),
+            format!(
+                "{heading}\n\
+                 <pre><code class=\"language-rust noplayground\">pub fn add(left: u64, right: u64) -&gt; u64</code></pre>\n\
+                 <p>Adds two lengths in meters.</p>\n\
+                 <p>Source: <a href=\"https://github.com/devhusdk/rules_dx/blob/main/tools/docs/rust/fixture/src/lib.rs#L12\">tools/docs/rust/fixture/src/lib.rs:12</a></p>"
+            )
+        );
+        assert_eq!(
+            main_html(&site(DEMO_CHANGED_SITE), "api/rust/docs_fixture/add.html"),
+            format!(
+                "{heading}\n\
+                 <pre><code class=\"language-rust noplayground\">pub fn add(left: u64, right: u64, carry: u32) -&gt; u64</code></pre>\n\
+                 <p>Adds two lengths and a carry, wrapping on overflow.</p>\n\
+                 <p>Source: <a href=\"https://github.com/devhusdk/rules_dx/blob/main/tools/docs/rust/fixture/src/lib_changed.rs#L12\">tools/docs/rust/fixture/src/lib_changed.rs:12</a></p>"
+            )
+        );
         let _unused6 = check_rendered(&site(DEMO_CHANGED_SITE), &[]).expect_ok();
     }
 
     #[test]
     fn the_user_site_publishes_one_api_section_per_public_crate() {
         let root = site(USER_SITE);
-        let api = read(&root, "api.html");
-        for krate in PUBLIC_RUST_CRATES {
-            assert!(
-                api.contains(&format!("Rust crate <code>{krate}</code>")),
-                "api.html has no section for {krate}"
-            );
-        }
-        let index = read(&root, "index.html");
+        let pages = site_pages(&root);
+        let sections: BTreeSet<&str> = page(&pages, "api.html")
+            .headings
+            .iter()
+            .filter_map(|heading| heading.strip_prefix("Rust crate "))
+            .collect();
+        assert_eq!(sections, BTreeSet::from(PUBLIC_RUST_CRATES));
         assert!(
-            index.contains("href=\"api.html\""),
+            linked_routes(&root, page(&pages, "index.html")).contains("api.html"),
             "the landing page never links the API reference"
         );
     }
 
     #[test]
-    fn a_user_api_page_renders_its_signature_docs_and_source() {
+    fn every_user_fn_page_renders_its_signature_and_source() {
         let root = site(USER_SITE);
-        let pages: Vec<String> = every_html(&root)
-            .into_iter()
+        let pages = site_pages(&root);
+        let fn_pages: Vec<(&String, Element)> = pages
+            .keys()
             .filter(|route| route.starts_with("api/rust/dx_site_build/"))
+            .map(|route| (route, main_element(&root, route)))
+            .filter(|(_, main)| {
+                child_elements(main).get(1).is_some_and(|pre| {
+                    pre.named("code").first().is_some_and(|code| {
+                        code.attribute("class") == Some("language-rust noplayground")
+                            && code.text().starts_with("pub fn ")
+                    })
+                })
+            })
             .collect();
-        let page = pages
-            .iter()
-            .map(|route| read(&root, route))
-            .find(|html| html.contains("pub fn "))
-            .unwrap_or_else(|| panic!("no dx_site_build page renders a pub fn: {pages:?}"));
         assert!(
-            page.contains("<code class=\"language-rust noplayground\">pub fn "),
-            "the signature must render as a Rust code block"
+            !fn_pages.is_empty(),
+            "no dx_site_build page renders a pub fn"
         );
-        assert!(
-            page.contains(
-                "href=\"https://github.com/devhusdk/rules_dx/blob/main/tools/docs/site/build/src/"
-            ),
-            "the page must link its source on GitHub"
-        );
-        assert!(
-            page.contains("<p>"),
-            "the page must render the item's doc text"
-        );
+        for (route, main) in fn_pages {
+            let children = child_elements(&main);
+            let names: Vec<&str> = children.iter().map(|child| child.name.as_str()).collect();
+            assert_eq!(names, ["h1", "pre", "p", "p"], "{route}");
+            assert_eq!(children[2].text(), "Undocumented.", "{route}");
+            let anchors = children[3].named("a");
+            let [source] = anchors.as_slice() else {
+                panic!("{route}: the source line holds {} links", anchors.len());
+            };
+            let shown = source.text();
+            assert_eq!(children[3].text(), format!("Source: {shown}"), "{route}");
+            let (file, line) = shown
+                .rsplit_once(':')
+                .unwrap_or_else(|| panic!("{route}: source {shown:?} has no line"));
+            assert_eq!(
+                Path::new(file).parent(),
+                Some(Path::new("tools/docs/site/build/src")),
+                "{route}"
+            );
+            assert_eq!(
+                source.attribute("href"),
+                Some(
+                    format!("https://github.com/devhusdk/rules_dx/blob/main/{file}#L{line}")
+                        .as_str()
+                ),
+                "{route}"
+            );
+        }
     }
 
     #[test]
     fn every_api_url_in_the_search_index_is_a_page() {
         let root = site(USER_SITE);
-        let index = read_asset(&root, "searchindex.js");
-        let mut urls = BTreeSet::new();
-        for (start, _) in index.match_indices("\"api/") {
-            let rest = index.get(start + 1..).expect("string slice within bounds");
-            let end = rest.find('"').expect("closed string");
-            let url = rest
-                .get(..end)
-                .expect("string slice within bounds")
-                .split('#')
-                .next()
-                .expect("url")
-                .to_owned();
-            let _unused7 = urls.insert(url);
-        }
+        let urls: Vec<String> = search_routes(&root)
+            .into_iter()
+            .filter(|route| route.starts_with("api/"))
+            .collect();
         assert!(!urls.is_empty(), "the search index names no API page");
         for url in urls {
             assert!(root.join(&url).is_file(), "search names {url}, no page");
@@ -744,33 +913,43 @@ mod tests {
     #[test]
     fn a_consumer_crate_renders_its_own_api_reference() {
         let root = site(CONSUMER_SITE);
-        let _unused8 = check_rendered(&root, &[]).expect_ok();
-        let greet = read(&root, "api/rust/consumer_greeting/greet.html");
-        assert!(greet.contains("pub fn greet(name: &amp;str) -&gt; String"));
-        assert!(greet.contains("Greets one name with a fixed salutation."));
-        assert!(greet.contains("href=\"https://example.invalid/consumer/blob/main/src/lib.rs#L"));
-        let greeter = read(&root, "api/rust/consumer_greeting/words.Greeter.html");
-        assert!(greeter.contains("A greeter that remembers its salutation."));
-        assert!(
-            greeter.contains("href=\"https://example.invalid/consumer/blob/main/src/words.rs#L")
+        let _unused8 = check_rendered(&root, &["--forbid", "external/", "--forbid", "_repo_rules"])
+            .expect_ok();
+        let pages = site_pages(&root);
+        assert_eq!(
+            main_html(&root, "api/rust/consumer_greeting/greet.html"),
+            "<h1 id=\"consumer_greetinggreet\"><a class=\"header\" href=\"#consumer_greetinggreet\"><code>consumer_greeting::greet</code></a></h1>\n\
+             <pre><code class=\"language-rust noplayground\">pub fn greet(name: &amp;str) -&gt; String</code></pre>\n\
+             <p>Greets one name with a fixed salutation.</p>\n\
+             <p>Source: <a href=\"https://example.invalid/consumer/blob/main/src/lib.rs#L8\">src/lib.rs:8</a></p>"
         );
-        assert!(greeter.contains("href=\"words.Greeter.greet.html\""));
-        let alias = read(&root, "api/rust/consumer_greeting/Greeter.html");
+        assert_eq!(
+            main_html(&root, "api/rust/consumer_greeting/words.Greeter.html"),
+            "<h1 id=\"consumer_greetingwordsgreeter\"><a class=\"header\" href=\"#consumer_greetingwordsgreeter\"><code>consumer_greeting::words::Greeter</code></a></h1>\n\
+             <pre><code class=\"language-rust noplayground\">pub struct Greeter { .. }</code></pre>\n\
+             <p>A greeter that remembers its salutation.</p>\n\
+             <p>Source: <a href=\"https://example.invalid/consumer/blob/main/src/words.rs#L4\">src/words.rs:4</a></p>\n\
+             <p>Also exported as: <a href=\"Greeter.html\"><code>consumer_greeting::Greeter</code></a></p>\n\
+             <p>Members: <a href=\"words.Greeter.greet.html\"><code>consumer_greeting::words::Greeter::greet</code></a></p>"
+        );
+        let greeter_page = page(&pages, "api/rust/consumer_greeting/words.Greeter.html");
         assert!(
-            alias.contains("Re-export of <a href=\"words.Greeter.html\">"),
-            "a re-export page must link its canonical page"
+            linked_routes(&root, greeter_page)
+                .contains("api/rust/consumer_greeting/words.Greeter.greet.html")
+        );
+        assert_eq!(
+            main_html(&root, "api/rust/consumer_greeting/Greeter.html"),
+            "<h1 id=\"consumer_greetinggreeter\"><a class=\"header\" href=\"#consumer_greetinggreeter\"><code>consumer_greeting::Greeter</code></a></h1>\n\
+             <p>Re-export of <a href=\"words.Greeter.html\"><code>consumer_greeting::words::Greeter</code></a>.</p>\n\
+             <pre><code class=\"language-rust noplayground\">pub struct Greeter { .. }</code></pre>\n\
+             <p>A greeter that remembers its salutation.</p>\n\
+             <p>Source: <a href=\"https://example.invalid/consumer/blob/main/src/words.rs#L4\">src/words.rs:4</a></p>"
         );
         let routes = every_html(&root);
         assert!(
             !routes.iter().any(|route| route.contains("salutation")),
             "a private fn was published"
         );
-        for route in routes {
-            let html = read(&root, &route);
-            for needle in ["external/", "_repo_rules"] {
-                assert!(!html.contains(needle), "{route} leaks {needle:?}");
-            }
-        }
     }
 
     #[test]
@@ -778,16 +957,46 @@ mod tests {
         let scratch_tmp = dx_test_scratch::tempdir("rendered-missing-route");
         let scratch = scratch_tmp.path().to_path_buf();
         copy_tree(&site(USER_SITE), &scratch);
-        let commands = scratch.join("docs/cli/commands/README.html");
-        let body = fs::read_to_string(&commands).expect("read the command reference");
+        let removed = "docs/cli/commands/docs.html";
+        let pages = site_pages(&scratch);
         assert!(
-            body.contains("docs.html"),
-            "the command reference must link its own pages: {}",
-            body.len()
+            linked_routes(&scratch, page(&pages, "docs/cli/commands/README.html"))
+                .contains(removed),
+            "the command reference must link the page this test removes"
         );
-        fs::remove_file(scratch.join("docs/cli/commands/docs.html"))
-            .expect("remove a command page");
-        let _unused9 = check_rendered(&scratch, &["--landing"]).expect_refusal("links to missing");
+        let mut expected: Vec<String> = pages
+            .values()
+            .flat_map(|linking| {
+                linking
+                    .links
+                    .iter()
+                    .filter(|link| {
+                        is_internal(link)
+                            && page_name(&scratch, &resolve(&linking.route, &split_target(link).0))
+                                == removed
+                    })
+                    .flat_map(|link| {
+                        [
+                            format!("{} links to missing '{link}'", linking.route),
+                            format!("{} references missing asset '{link}'", linking.route),
+                        ]
+                    })
+            })
+            .collect();
+        expected.sort();
+        fs::remove_file(scratch.join(removed)).expect("remove a command page");
+        let run = check_rendered(&scratch, &["--landing"]);
+        let mut refusals = run.refusals();
+        refusals.sort_unstable();
+        assert_eq!(
+            (run.code, refusals),
+            (
+                1i32,
+                expected.iter().map(String::as_str).collect::<Vec<_>>()
+            ),
+            "{}",
+            run.stdout
+        );
     }
 
     #[test]
@@ -795,14 +1004,16 @@ mod tests {
         let scratch_tmp = dx_test_scratch::tempdir("rendered-missing-anchor");
         let scratch = scratch_tmp.path().to_path_buf();
         copy_tree(&site(USER_SITE), &scratch);
-        let index = fs::read_to_string(scratch.join("index.html")).expect("read index");
-        fs::write(
-            scratch.join("index.html"),
-            index.replace("docs/README.html", "docs/index.html#no-such-anchor"),
-        )
-        .expect("write index");
-        let _unused10 =
-            check_rendered(&scratch, &["--landing"]).expect_refusal("links to missing anchor");
+        rewrite_start_tags(&scratch.join("index.html"), |attributes| {
+            relink(
+                attributes,
+                "docs/README.html",
+                "docs/index.html#no-such-anchor",
+            );
+        });
+        check_rendered(&scratch, &["--landing"]).expect_refusal(&[
+            "index.html links to missing anchor 'docs/index.html#no-such-anchor'",
+        ]);
     }
 
     #[test]
@@ -810,16 +1021,18 @@ mod tests {
         let scratch_tmp = dx_test_scratch::tempdir("rendered-missing-widgets");
         let scratch = scratch_tmp.path().to_path_buf();
         copy_tree(&site(USER_SITE), &scratch);
-        let index = fs::read_to_string(scratch.join("index.html")).expect("read index");
-        fs::write(
-            scratch.join("index.html"),
-            index
-                .replace("id=\"mdbook-search-toggle\"", "class=\"gone\"")
-                .replace("id=\"mdbook-sidebar-toggle\"", "class=\"gone\""),
-        )
-        .expect("write index");
-        let _unused11 =
-            check_rendered(&scratch, &["--landing"]).expect_refusal("has no search toggle");
+        rewrite_start_tags(&scratch.join("index.html"), |attributes| {
+            if attributes
+                .get("id")
+                .is_some_and(|id| id == "mdbook-search-toggle" || id == "mdbook-sidebar-toggle")
+            {
+                let _unused = attributes.remove("id");
+            }
+        });
+        check_rendered(&scratch, &["--landing"]).expect_refusal(&[
+            "index.html has no search toggle",
+            "index.html has no sidebar toggle",
+        ]);
     }
 
     #[test]
@@ -829,8 +1042,8 @@ mod tests {
         copy_tree(&site(USER_SITE), &scratch);
         fs::remove_file(asset(&scratch, "css/general.css").expect("find the stylesheet"))
             .expect("remove the stylesheet");
-        let _unused12 =
-            check_rendered(&scratch, &["--landing"]).expect_refusal("has no css/general.css");
+        check_rendered(&scratch, &["--landing"])
+            .expect_refusal(&["rendered site has no css/general.css"]);
     }
 
     #[test]
@@ -838,39 +1051,69 @@ mod tests {
         let scratch_tmp = dx_test_scratch::tempdir("rendered-root-relative");
         let scratch = scratch_tmp.path().to_path_buf();
         copy_tree(&site(USER_SITE), &scratch);
-        let index = fs::read_to_string(scratch.join("index.html")).expect("read index");
-        fs::write(
-            scratch.join("index.html"),
-            index.replace(
-                "href=\"docs/README.html\"",
-                "href=\"/rules_dx/docs/README.html\"",
-            ),
-        )
-        .expect("write index");
-        let _unused13 = check_rendered(&scratch, &["--landing"])
-            .expect_refusal("references missing asset '/rules_dx/docs/README.html'");
+        rewrite_start_tags(&scratch.join("index.html"), |attributes| {
+            relink(attributes, "docs/README.html", "/rules_dx/docs/README.html");
+        });
+        check_rendered(&scratch, &["--landing"]).expect_refusal(&[
+            "index.html links to missing '/rules_dx/docs/README.html'",
+            "index.html references missing asset '/rules_dx/docs/README.html'",
+        ]);
     }
 
     #[test]
     fn the_rendered_output_is_a_function_of_its_sources() {
-        let user = site(USER_SITE);
         let demo = site(DEMO_SITE);
-        let mut digests: BTreeSet<u64> = BTreeSet::new();
-        for root in [&user, &demo] {
-            for route in every_html(root) {
-                let _unused14 = digests.insert(read(root, &route).len() as u64);
-            }
-        }
-        assert!(
-            digests.len() > 5,
-            "the rendered sites are suspiciously small"
-        );
-        let repeat = fs::read_to_string(user.join("index.html")).expect("read index");
+        let changed = site(DEMO_CHANGED_SITE);
+        let routes = every_html(&demo);
+        assert_eq!(routes, every_html(&changed));
+        let differ: Vec<&str> = routes
+            .iter()
+            .filter(|route| {
+                let (before, after) = (read(&demo, route), read(&changed, route));
+                main_of(&before).map_or(before.as_str(), |(_, inner)| inner)
+                    != main_of(&after).map_or(after.as_str(), |(_, inner)| inner)
+            })
+            .map(String::as_str)
+            .collect();
         assert_eq!(
-            repeat,
-            read(&user, "index.html"),
-            "the render is not stable"
+            differ,
+            ["api.html", "api/rust/docs_fixture/add.html", "print.html"],
+            "changing add alone must change only its page, the index and the print page"
         );
+    }
+
+    fn rewrite_start_tags(path: &Path, edit: impl Fn(&mut BTreeMap<String, String>)) {
+        let page = fs::read_to_string(path)
+            .unwrap_or_else(|error| panic!("read {}: {error}", path.display()));
+        let mut out = page.clone();
+        for element in html::parse(&page).elements().into_iter().rev() {
+            let mut attributes = element.attributes.clone();
+            edit(&mut attributes);
+            if attributes == element.attributes {
+                continue;
+            }
+            let quoted = attributes
+                .iter()
+                .map(|(name, value)| {
+                    format!(
+                        " {name}=\"{}\"",
+                        value.replace('&', "&amp;").replace('"', "&quot;")
+                    )
+                })
+                .collect::<Vec<_>>()
+                .concat();
+            out.replace_range(
+                element.outer.start..element.inner.start,
+                &format!("<{}{quoted}>", element.name),
+            );
+        }
+        fs::write(path, out).unwrap_or_else(|error| panic!("write {}: {error}", path.display()));
+    }
+
+    fn relink(attributes: &mut BTreeMap<String, String>, from: &str, to: &str) {
+        if let Some(href) = attributes.get_mut("href").filter(|href| *href == from) {
+            *href = to.to_owned();
+        }
     }
 
     fn copy_tree(from: &Path, to: &Path) {
@@ -902,21 +1145,17 @@ mod tests {
     #[test]
     fn a_powershell_api_page_renders_every_parameter_set_docs_and_source() {
         let root = site(DEMO_POLYGLOT_SITE);
-        let add = read(&root, "api/powershell/Ledger/Add-LedgerEntry.html");
-        assert!(
-        add.contains(
-            "<code class=\"language-text\">Add-LedgerEntry [-Ledger] &lt;object&gt; [-Amount] &lt;int&gt; [-Memo &lt;string&gt;] [&lt;CommonParameters&gt;]\n\
-             Add-LedgerEntry [-Ledger] &lt;object&gt; [-Amount] &lt;int&gt; -Transfer -Account &lt;string&gt; [&lt;CommonParameters&gt;]\n"
-        ),
-        "the signature must list both parameter sets: {add}"
-    );
-        assert!(add.contains("Adds one entry to a ledger."), "{add}");
-        assert!(
-        add.contains(
-            "href=\"https://github.com/devhusdk/rules_dx/blob/main/tools/docs/powershell/fixture/Ledger/Public/Add-LedgerEntry.ps1#L1\""
-        ),
-        "{add}"
-    );
+        assert_eq!(
+            main_html(&root, "api/powershell/Ledger/Add-LedgerEntry.html"),
+            "<h1 id=\"ledgeradd-ledgerentry\"><a class=\"header\" href=\"#ledgeradd-ledgerentry\"><code>Ledger.Add-LedgerEntry</code></a></h1>\n\
+             <pre><code class=\"language-text\">Add-LedgerEntry [-Ledger] &lt;object&gt; [-Amount] &lt;int&gt; [-Memo &lt;string&gt;] [&lt;CommonParameters&gt;]\n\
+             Add-LedgerEntry [-Ledger] &lt;object&gt; [-Amount] &lt;int&gt; -Transfer -Account &lt;string&gt; [&lt;CommonParameters&gt;]\n\
+             </code></pre>\n\
+             <p>Adds one entry to a ledger.</p>\n\
+             <p>Appends the entry at the end of the ledger and returns it.\n\
+             Amounts are in the smallest currency unit.</p>\n\
+             <p>Source: <a href=\"https://github.com/devhusdk/rules_dx/blob/main/tools/docs/powershell/fixture/Ledger/Public/Add-LedgerEntry.ps1#L1\">tools/docs/powershell/fixture/Ledger/Public/Add-LedgerEntry.ps1:1</a></p>"
+        );
         let mut pages: Vec<String> = fs::read_dir(root.join("api/powershell/Ledger"))
             .unwrap_or_else(|error| panic!("read the PowerShell pages: {error}"))
             .map(|entry| {
@@ -938,9 +1177,8 @@ mod tests {
             ],
             "only exported functions get pages"
         );
-        let index = read_asset(&root, "searchindex.js");
         assert!(
-            index.contains("api/powershell/Ledger/Add-LedgerEntry.html"),
+            search_routes(&root).contains("api/powershell/Ledger/Add-LedgerEntry.html"),
             "the search index never names the PowerShell page"
         );
     }

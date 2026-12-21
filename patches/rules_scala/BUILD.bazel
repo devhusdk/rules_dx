@@ -1,5 +1,5 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 exports_files([
     "dependency_analyzer_exec.patch",
@@ -7,6 +7,7 @@ exports_files([
     "manifest_only_wrapper.patch",
     "protobuf_repo_name.patch",
     "reproducible_jvm_import.patch",
+    "sorted_sdeps.patch",
     "srcjar_sha256.patch",
     "toolchain_type_alias.patch",
     "windows_coverage_launcher.patch",
@@ -18,11 +19,7 @@ real_source_target(
     tags = ["corpus"],
 )
 
-filegroup(
-    name = "module_srcs",
-    srcs = module_srcs_glob(),
-    visibility = ["//:__subpackages__"],
-)
+module_srcs(name = "module_srcs")
 
 filegroup(
     name = "patches",

@@ -36,7 +36,7 @@ impl fmt::Display for HaskellExtractError {
             }
             Self::InvalidIr(ref error) => {
                 f.write_str("invalid IR: ")?;
-                fmt::Debug::fmt(error, f)
+                fmt::Display::fmt(error, f)
             }
             Self::Write(ref error) => error.fmt(f),
         }

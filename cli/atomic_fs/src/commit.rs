@@ -27,13 +27,13 @@ pub enum LockError {
         holder: Option<String>,
         path: PathBuf,
     },
-    #[error("cannot lock {path:?}: {reason}", path = path.display())]
+    #[error("cannot lock {}: {reason}", path.display())]
     LockFailed { path: PathBuf, reason: String },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum CommitError {
-    #[error("refusing foreign state at {path:?}: {reason}", path = path.display())]
+    #[error("refusing foreign state at {}: {reason}", path.display())]
     Foreign { path: PathBuf, reason: String },
     #[error("commit failed: {reason}")]
     Install { reason: String },
@@ -69,13 +69,6 @@ impl ManagedRoot {
     #[inline]
     pub fn dir(&self) -> &Path {
         &self.dir
-    }
-
-    #[inline]
-    pub fn ensure_dir(&self) -> Result<(), CommitError> {
-        fs::create_dir_all(&self.dir).map_err(|error| CommitError::Install {
-            reason: format!("cannot create {}: {error}", self.dir.display()),
-        })
     }
 
     #[must_use]

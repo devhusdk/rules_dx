@@ -42,7 +42,7 @@ func ConfigureTSPaths(c *config.Config, rel string) error {
 		}
 		inherited = st.paths
 	}
-	paths, found, err := LoadTSPaths(c.RepoRoot, rel)
+	paths, found, err := LoadTSPaths(c, rel)
 	if err != nil || !found {
 		c.Exts[tsPathsKey] = &tsState{rel: rel, paths: inherited}
 		return err
@@ -79,13 +79,12 @@ func (o *tsRawOptions) merge(from tsRawOptions) {
 	}
 }
 
-func LoadTSPaths(repoRoot, rel string) (*TSPaths, bool, error) {
-	dir := filepath.Join(repoRoot, filepath.FromSlash(rel))
+func LoadTSPaths(c *config.Config, rel string) (*TSPaths, bool, error) {
+	dir := filepath.Join(c.RepoRoot, filepath.FromSlash(rel))
 	var file string
 	for _, name := range []string{"tsconfig.json", "jsconfig.json"} {
-		candidate := filepath.Join(dir, name)
-		if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
-			file = candidate
+		if IsFile(c, path.Join(rel, name)) {
+			file = filepath.Join(dir, name)
 			break
 		}
 	}
@@ -93,11 +92,11 @@ func LoadTSPaths(repoRoot, rel string) (*TSPaths, bool, error) {
 		return nil, false, nil
 	}
 	display := "//" + path.Join(rel, filepath.Base(file))
-	raw, err := loadTSConfig(repoRoot, file, map[string]bool{})
+	raw, err := loadTSConfig(c.RepoRoot, file, map[string]bool{})
 	if err != nil {
 		return nil, true, fmt.Errorf("tsconfig: %s: %w", display, err)
 	}
-	return buildTSPaths(repoRoot, dir, raw, display), true, nil
+	return buildTSPaths(c.RepoRoot, dir, raw, display), true, nil
 }
 
 func loadTSConfig(repoRoot, file string, stack map[string]bool) (tsRawOptions, error) {

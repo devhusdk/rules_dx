@@ -9,4 +9,4 @@ pub use request::{
     ConfiguredKind, ConfiguredSet, DepTarget, EditError, EditPlanOutcome, UpdateRequest,
 };
 pub use sets::UpdateSet;
-pub use version::{VersionError, WidenVersion, compare};
+pub use version::{VersionError, WidenVersion};

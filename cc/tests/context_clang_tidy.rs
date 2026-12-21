@@ -2,7 +2,7 @@
 mod tests {
     use dx_testing::CommandExt as _;
     use std::fs;
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf};
     use std::process::Command;
 
     struct Env {
@@ -106,6 +106,42 @@ mod tests {
         );
     }
 
+    type Finding = (String, u32, u32, &'static str, String);
+
+    fn findings(text: &str) -> Vec<Finding> {
+        text.lines()
+            .filter_map(|line| {
+                let (head, check) = line.strip_suffix(']')?.rsplit_once(" [")?;
+                let (location, severity) =
+                    ["warning", "error", "note"]
+                        .into_iter()
+                        .find_map(|severity| {
+                            let (location, _) = head.split_once(&format!(": {severity}: "))?;
+                            Some((location, severity))
+                        })?;
+                let (rest, column) = location.rsplit_once(':')?;
+                let (path, row) = rest.rsplit_once(':')?;
+                Some((
+                    Path::new(path).file_name()?.to_str()?.to_owned(),
+                    row.parse().ok()?,
+                    column.parse().ok()?,
+                    severity,
+                    check.to_owned(),
+                ))
+            })
+            .collect()
+    }
+
+    fn else_after_return(file: &str, row: u32, column: u32) -> Vec<Finding> {
+        vec![(
+            file.to_owned(),
+            row,
+            column,
+            "error",
+            "readability-else-after-return,-warnings-as-errors".to_owned(),
+        )]
+    }
+
     fn tidy(env: &Env, bundle: &str) -> (Option<i32>, String) {
         let output = Command::new(&env.tidy)
             .arg("-p")
@@ -150,31 +186,16 @@ mod tests {
             "{:?}",
             commands[0].inputs
         );
-        assert!(
-            entries[0]
-                .file
-                .ends_with("cc/tests/fixtures/compilation_db/probe.c")
-        );
-        assert!(
-            entries[0]
-                .file
-                .starts_with(&env.tree.to_string_lossy().to_string()),
-            "{}",
-            entries[0].file
+        assert_eq!(
+            Path::new(&entries[0].file),
+            env.tree.join("cc/tests/fixtures/compilation_db/probe.c")
         );
         let (code, text) = tidy(&env, "legacy");
         assert_eq!(code, Some(1i32), "{text}");
-        assert!(
-            text.contains("readability-else-after-return"),
-            "the checked-in policy check must run: {text}"
-        );
-        assert!(
-            text.contains("probe.c:9:3"),
-            "the finding must land on the macro-guarded line: {text}"
-        );
-        assert!(
-            !text.contains("file not found"),
-            "the generated header must resolve: {text}"
+        assert_eq!(
+            findings(&text),
+            else_after_return("probe.c", 9, 3),
+            "the policy check fires on the macro-guarded line and the generated header resolves: {text}"
         );
     }
 
@@ -196,8 +217,7 @@ mod tests {
         );
         let (code, text) = tidy(&env, "plain");
         assert_eq!(code, Some(0i32), "{text}");
-        assert!(!text.contains("readability-else-after-return"), "{text}");
-        assert!(!text.contains("file not found"), "{text}");
+        assert_eq!(findings(&text), [], "{text}");
     }
 
     #[test]
@@ -219,8 +239,11 @@ mod tests {
         );
         let (code, text) = tidy(&env, "consumer");
         assert_eq!(code, Some(1i32), "{text}");
-        assert!(text.contains("readability-else-after-return"), "{text}");
-        assert!(!text.contains("redefined"), "{text}");
+        assert_eq!(
+            findings(&text),
+            else_after_return("probe.c", 9, 3),
+            "{text}"
+        );
     }
 
     #[test]
@@ -366,8 +389,11 @@ mod tests {
         cc_context::write_bundle(&dir, &entries, &policy).expect("bundle");
         let (code, output) = tidy(&env, "response");
         assert_eq!(code, Some(1i32), "{output}");
-        assert!(output.contains("readability-else-after-return"), "{output}");
-        assert!(!output.contains("file not found"), "{output}");
+        assert_eq!(
+            findings(&output),
+            else_after_return("probe.c", 9, 3),
+            "{output}"
+        );
     }
 
     fn msvc_tidy(name: &str, extra: &str) -> (Option<i32>, String) {
@@ -412,8 +438,17 @@ mod tests {
     #[test]
     fn an_msvc_entry_finds_its_include_and_reports_in_the_adapter_format() {
         let (_, text) = msvc_tidy("msvc_ok", "");
-        assert!(!text.contains("file not found"), "{text}");
-        assert!(text.contains("a.c:5:5: warning:"), "{text}");
+        assert_eq!(
+            findings(&text),
+            [(
+                "a.c".to_owned(),
+                5,
+                5,
+                "warning",
+                "readability-else-after-return".to_owned()
+            )],
+            "{text}"
+        );
     }
 
     #[test]

@@ -1,28 +1,16 @@
+use std::collections::BTreeMap;
+
 use dx_module_bazel::{Arg, NewTag};
 
-const BUILD_SCRIPT_CC_ENV: [&str; 11] = [
-    "CC_PREFER_CLANG_CL_OVER_MSVC",
-    "CFLAGS",
-    "CXXFLAGS",
-    "HOST_AR",
-    "HOST_CC",
-    "HOST_CFLAGS",
-    "HOST_CXX",
-    "HOST_CXXFLAGS",
-    "TARGET_AR",
-    "TARGET_CC",
-    "TARGET_CXX",
-];
+const BUILD_SCRIPT_CC_ENV: &str = env!("DX_BUILD_SCRIPT_CC_ENV");
 
 pub(super) fn build_script_cc_env_annotation(repo: &str) -> NewTag {
-    let env = BUILD_SCRIPT_CC_ENV
-        .iter()
-        .map(|var| (var.to_string(), format!("$(DX_BS_{var})")))
-        .collect();
+    let env: BTreeMap<String, String> =
+        serde_json::from_str(BUILD_SCRIPT_CC_ENV).unwrap_or_default();
     tag(
         "annotation",
         vec![
-            ("build_script_env", Arg::Dict(env)),
+            ("build_script_env", Arg::Dict(env.into_iter().collect())),
             (
                 "build_script_toolchains",
                 Arg::List(vec![format!("@{repo}//rust:build_script_cc_env")]),

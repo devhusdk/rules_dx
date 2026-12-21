@@ -132,6 +132,7 @@ pub struct RequestTool {
     pub config_rel: Option<String>,
     pub dep_lists: Vec<Listed>,
     pub dialect: Option<String>,
+    pub dll_lists: Vec<Listed>,
     pub edition: Option<String>,
     pub env: Vec<(String, String)>,
     pub file_lists: Vec<Listed>,
@@ -204,6 +205,8 @@ struct ToolDoc {
     dep_lists: Vec<String>,
     #[serde(default)]
     dialect: Option<String>,
+    #[serde(default)]
+    dll_lists: Vec<String>,
     #[serde(default)]
     edition: Option<String>,
     #[serde(default)]
@@ -438,6 +441,7 @@ fn check_tool(
     let file_lists = all_listed("tool file list", &doc.file_lists, lists)?;
     let dep_lists = all_listed("tool dependency list", &doc.dep_lists, lists)?;
     let classpath_lists = all_listed("tool classpath list", &doc.classpath_lists, lists)?;
+    let dll_lists = all_listed("tool dll list", &doc.dll_lists, lists)?;
     let path_tools = check_path_tools(tool_id, doc)?;
     if binary.is_none() && upstream.is_empty() {
         return Err(RequestError::ToolWithoutBinary {
@@ -447,6 +451,7 @@ fn check_tool(
     Ok(RequestTool {
         binary,
         config_rel: doc.config.clone(),
+        dll_lists,
         edition: doc.edition.clone(),
         dialect: doc.dialect.clone(),
         args: doc.args.clone(),

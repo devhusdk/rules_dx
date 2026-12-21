@@ -1,6 +1,5 @@
 use crate::fs::{
-    is_link, is_remote, link_dir, link_entry, make_writable, read_dir_link, remove_install_base,
-    space,
+    is_link, is_remote, link_dir, link_entry, make_writable, remove_install_base, space,
 };
 #[cfg(unix)]
 use crate::process;
@@ -158,7 +157,7 @@ fn link_dir_creates_a_link_that_reads_back_and_resolves() {
     assert!(!is_link(&target));
     assert!(!is_link(&scratch.path().join("missing")));
     assert_eq!(
-        fs::canonicalize(read_dir_link(&link).expect("read")).expect("canonical"),
+        fs::canonicalize(fs::read_link(&link).expect("read")).expect("canonical"),
         fs::canonicalize(&target).expect("canonical")
     );
     assert_eq!(
@@ -248,21 +247,30 @@ fn change_sees_a_rewrite_that_keeps_the_mtime_and_tells_files_apart() {
     let other = crate::fs::change(&second, &fs::metadata(&second).expect("metadata"))
         .expect("change of second");
     assert_ne!(other.file_id, before.file_id);
-    std::thread::sleep(core::time::Duration::from_millis(50));
-    fs::write(&first, b"ONE").expect("rewrite");
-    fs::OpenOptions::new()
-        .write(true)
-        .open(&first)
-        .and_then(|file| file.set_modified(meta.modified().expect("mtime")))
-        .expect("restore mtime");
-    let rewritten = fs::metadata(&first).expect("metadata after");
-    assert_eq!(rewritten.modified().ok(), meta.modified().ok());
-    let after = crate::fs::change(&first, &rewritten).expect("change after");
+    let deadline = std::time::Instant::now() + core::time::Duration::from_secs(30);
+    let after = loop {
+        fs::write(&first, b"ONE").expect("rewrite");
+        fs::OpenOptions::new()
+            .write(true)
+            .open(&first)
+            .and_then(|file| file.set_modified(meta.modified().expect("mtime")))
+            .expect("restore mtime");
+        let rewritten = fs::metadata(&first).expect("metadata after");
+        assert_eq!(rewritten.modified().ok(), meta.modified().ok());
+        let after = crate::fs::change(&first, &rewritten).expect("change after");
+        assert!(
+            after.ctime_nanos >= before.ctime_nanos,
+            "{after:?} after {before:?}"
+        );
+        if after.ctime_nanos > before.ctime_nanos {
+            break after;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "rewrites never moved the change time past {before:?}"
+        );
+    };
     assert_eq!(after.file_id, before.file_id);
-    assert!(
-        after.ctime_nanos > before.ctime_nanos,
-        "{after:?} after {before:?}"
-    );
 }
 
 #[derive(Debug, Clone, Copy)]

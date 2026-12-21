@@ -1,4 +1,5 @@
 use crate::env_key;
+use crate::host::Host;
 use crate::oci;
 use crate::schema::{
     Capture, CleanReport, Command, Convergence, EXECROOT, FILE_DIRS, FILES, FILES_JOINED, Fix,
@@ -41,6 +42,7 @@ type Texts = BTreeMap<String, String>;
 struct Engine<'plan> {
     context: Texts,
     exec_root: PathBuf,
+    host: Option<&'plan dyn Host>,
     plan: &'plan Plan,
     scratch_parent: PathBuf,
     timeout: Duration,
@@ -610,6 +612,14 @@ impl Engine<'_> {
             let dir = self.write_path_tools(tool, command, scratch)?;
             env_key::set(&mut env, "PATH", dir.into_os_string());
         }
+        if !command.dll_dirs.is_empty() {
+            let dirs = command
+                .dll_dirs
+                .iter()
+                .map(|dir| PathBuf::from(expanded(dir, root, &exec_root)));
+            env_key::prepend_paths(&mut env, "PATH", dirs)
+                .map_err(|err| failed(tool, format!("dll search path: {err}")))?;
+        }
         if let Some(program) = argv.first() {
             env.extend(launcher::runfiles_env(command.runfiles, Path::new(program)));
         }
@@ -642,8 +652,17 @@ impl Engine<'_> {
                 }
             }
         }
-        let out = spawn::run(&os_argv, &cwd, &env, self.timeout)
-            .map_err(|err| failed(tool, format!("spawn: {err}")))?;
+        let hosted = self
+            .host
+            .map(|host| host.call(&os_argv))
+            .transpose()
+            .map_err(|err| failed(tool, format!("host: {err}")))?
+            .flatten();
+        let out = match hosted {
+            Some(out) => out,
+            None => spawn::run(&os_argv, &cwd, &env, self.timeout)
+                .map_err(|err| failed(tool, format!("spawn: {err}")))?,
+        };
         let tmp_dir = short_tmp.map(|dir| path_text(dir.path())).transpose()?;
         let real_dirs = real_roots(&self.exec_root, command, &argv, root, &exec_root);
         let recorded = argv
@@ -1057,11 +1076,13 @@ pub(crate) fn execute(
     exec_root: &Path,
     scratch_parent: &Path,
     timeout: Duration,
+    host: Option<&dyn Host>,
 ) -> Result<Capture, ExecError> {
     let initial = read_texts(&plan.sources, "")?;
     let engine = Engine {
         context: read_texts(&plan.context, "context ")?,
         exec_root: exec_root.to_path_buf(),
+        host,
         plan,
         scratch_parent: scratch_parent.to_path_buf(),
         timeout,

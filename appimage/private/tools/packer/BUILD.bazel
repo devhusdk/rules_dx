@@ -3,7 +3,7 @@ load("@dx_crates//appimage_packer:data.bzl", "all_crate_deps")
 load("//core:platform_key.bzl", "except_on")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
-load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/testing:subcommand_test.bzl", "subcommand_test")
 
 package(default_visibility = ["//appimage:__subpackages__"])
@@ -96,8 +96,4 @@ exports_files(
     ],
 )
 
-filegroup(
-    name = "module_srcs",
-    srcs = module_srcs_glob(),
-    visibility = ["//:__subpackages__"],
-)
+module_srcs(name = "module_srcs")

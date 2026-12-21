@@ -1,6 +1,8 @@
 package linktest
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -19,10 +21,10 @@ func Link(t testing.TB, target, link string) {
 	}
 	abs := filepath.Join(filepath.Dir(link), filepath.FromSlash(target))
 	info, statErr := os.Stat(abs)
-	if statErr != nil {
+	if statErr != nil && !errors.Is(statErr, fs.ErrNotExist) {
 		t.Fatal(statErr)
 	}
-	if info.IsDir() {
+	if statErr != nil || info.IsDir() {
 		if out, err := exec.Command("cmd", "/c", "mklink", "/J", link, abs).CombinedOutput(); err != nil {
 			t.Fatalf("mklink /J %s %s: %v: %s", link, abs, err, out)
 		}

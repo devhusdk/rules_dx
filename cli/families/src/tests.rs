@@ -22,7 +22,6 @@ fn quality_entries_merge_by_aspect_file() {
             platforms: vec!["linux_x86_64".to_owned(), "macos_arm64".to_owned()],
         }]
     );
-    let _err = parse_quality(&["{"]).unwrap_err();
 }
 
 #[test]
@@ -233,7 +232,6 @@ fn docs_entries_merge_by_aspect_file() {
             aspects: vec!["a_docs".to_owned()],
         }]
     );
-    let _err = parse_docs(&["{"]).unwrap_err();
 }
 
 #[test]
@@ -403,7 +401,15 @@ fn quality_languages_by_name() -> usize {
 
 #[test]
 fn every_command_is_a_rules_dx_label() {
-    let all: Vec<&str> = command_labels().collect();
+    let all: Vec<&str> = COMMAND_TARGETS
+        .iter()
+        .copied()
+        .chain(
+            commands()
+                .values()
+                .flat_map(|table| table.values().map(String::as_str)),
+        )
+        .collect();
     assert!(all.len() > COMMAND_TARGETS.len(), "{all:?}");
     for label in all {
         assert!(label.starts_with("@rules_dx//"), "{label}");
@@ -469,13 +475,17 @@ fn a_core_tool_runs_only_with_one_of_its_aspects() {
     assert!(!biome.contains(&"vale".to_owned()), "{biome:?}");
 }
 
-#[test]
-fn source_extensions_hold_code_and_leave_out_manifest_formats() {
-    let sources = source_extensions();
-    for extension in ["rs", "py", "go", "md", "kt"] {
-        assert!(sources.contains(extension), "{extension}: {sources:?}");
-    }
-    for extension in ["toml", "json", "yaml", "lock", "bzl"] {
-        assert!(!sources.contains(extension), "{extension}: {sources:?}");
-    }
+fn parse_docs(texts: &[&str]) -> Result<Vec<DocsFiles>, serde_json::Error> {
+    Ok(merge_docs(parse_manifests(texts)?))
+}
+
+fn parse_manifests(texts: &[&str]) -> Result<Vec<Manifest>, serde_json::Error> {
+    texts
+        .iter()
+        .map(|text| serde_json::from_str(text))
+        .collect()
+}
+
+fn parse_quality(texts: &[&str]) -> Result<Vec<QualityFiles>, serde_json::Error> {
+    Ok(merge_quality(parse_manifests(texts)?))
 }

@@ -1,5 +1,6 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//msix/private:toolchain.bzl", "NEEDS_TOOLS_ON_WINDOWS", "msix_signtool", "msix_tools_flag")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = [
     "//:__pkg__",
@@ -44,7 +45,7 @@ real_source_target(
     tags = ["corpus"],
 )
 
-filegroup(
+module_srcs(
     name = "module_srcs",
     srcs = glob([
         "*.bzl",
@@ -52,5 +53,4 @@ filegroup(
         "pack.ps1",
         "sign.ps1",
     ],
-    visibility = ["//:__subpackages__"],
 )

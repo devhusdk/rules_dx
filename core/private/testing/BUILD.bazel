@@ -1,9 +1,11 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 real_source_target(
     name = "corpus_starlark",
     starlark_srcs = [
         "BUILD.bazel",
+        "build_text.bzl",
         "defs.bzl",
         "host_placeholder.bzl",
         "providers.bzl",
@@ -14,10 +16,9 @@ real_source_target(
     visibility = ["//tools/ci:__pkg__"],
 )
 
-filegroup(
+module_srcs(
     name = "module_srcs",
     srcs = glob([
         "*.bzl",
     ]) + ["BUILD.bazel"],
-    visibility = ["//:__subpackages__"],
 )

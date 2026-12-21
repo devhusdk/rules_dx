@@ -483,141 +483,125 @@ mod tests {
             stdout_conflict(OutputError::SecondStdoutReport),
             ReportError::MultipleStdoutReports
         );
-        assert!(
-            format!(
-                "{}",
+        let boom = || "boom".to_owned();
+        for (err, want) in [
+            (
                 ReportError::UnsupportedFormat {
                     command: "lint",
                     format: "junit".to_owned(),
                     supported: vec![],
-                }
-            )
-            .contains("no standard report exists")
-        );
-        assert!(
-            format!(
-                "{}",
+                },
+                "unsupported report format \"junit\" for lint: no standard report exists",
+            ),
+            (
                 ReportError::UnsupportedFormat {
                     command: "lint",
                     format: "junit".to_owned(),
-                    supported: vec!["sarif"],
-                }
-            )
-            .contains("sarif")
-        );
-        assert!(
-            format!(
-                "{}",
+                    supported: vec!["sarif", "failures"],
+                },
+                "unsupported report format \"junit\" for lint: want sarif|failures",
+            ),
+            (
                 ReportError::DuplicateReport {
                     format: "sarif".to_owned(),
                     destination: "out.sarif".to_owned(),
-                }
-            )
-            .contains("duplicate")
-        );
-        assert!(
-            format!(
-                "{}",
+                },
+                "duplicate report sarif for destination out.sarif",
+            ),
+            (
                 ReportError::ConflictingReports {
-                    first: "failures=out.json".to_owned(),
-                    second: "junit=out.json".to_owned(),
-                    destination: "out.json".to_owned(),
-                }
-            )
-            .contains("same file")
-        );
-        assert!(format!("{}", ReportError::MultipleStdoutReports).contains("stdout"));
-        assert!(
-            format!(
-                "{}",
-                ReportError::StdoutReportConflictsMode { mode: "diff" }
-            )
-            .contains("diff")
-        );
-        assert!(
-            format!(
-                "{}",
+                    first: r"failures=C:\w\out.json".to_owned(),
+                    second: r"junit=C:\w\.\out.json".to_owned(),
+                    destination: r"C:\w\out.json".to_owned(),
+                },
+                r"conflicting reports failures=C:\w\out.json and junit=C:\w\.\out.json resolve to the same file C:\w\out.json: use distinct destinations",
+            ),
+            (
+                ReportError::MultipleStdoutReports,
+                "more than one standard report targets stdout",
+            ),
+            (
+                ReportError::StdoutReportConflictsMode { mode: "diff" },
+                "a stdout report conflicts with --output diff: use --output text or a file destination",
+            ),
+            (
                 ReportError::InvalidFinding {
                     detail: "empty tool",
-                }
-            )
-            .contains("empty tool")
-        );
-        assert!(format!("{}", ReportError::RangeWithoutPath).contains("byte range"));
-        assert!(format!("{}", ReportError::InvertedRange).contains("starts after"));
-        assert!(
-            format!(
-                "{}",
+                },
+                "invalid finding for SARIF export: empty tool",
+            ),
+            (
+                ReportError::RangeWithoutPath,
+                "a byte range without a path cannot be located",
+            ),
+            (
+                ReportError::InvertedRange,
+                "a byte range starts after its end",
+            ),
+            (
                 ReportError::MissingSnapshot {
                     path: "src/a.py".to_owned(),
-                }
-            )
-            .contains("src/a.py")
-        );
-        assert!(
-            format!(
-                "{}",
+                },
+                "missing source snapshot for ranged finding in \"src/a.py\"",
+            ),
+            (
+                ReportError::StaleSnapshot {
+                    path: "src/a.py".to_owned(),
+                },
+                "src/a.py changed after the tools read it",
+            ),
+            (
+                ReportError::UnreadableSnapshot {
+                    path: r"src\a b.py".to_owned(),
+                    reason: "No such file or directory (os error 2)".to_owned(),
+                },
+                r"cannot read src\a b.py: No such file or directory (os error 2)",
+            ),
+            (
+                ReportError::NonUtf8Snapshot {
+                    path: "src/a.py".to_owned(),
+                    offset: 3,
+                },
+                "src/a.py is not UTF-8 (invalid byte at offset 3)",
+            ),
+            (
                 ReportError::UnknownTool {
                     tool: "other".to_owned(),
-                }
-            )
-            .contains("other")
-        );
-        assert!(
-            format!(
-                "{}",
+                },
+                "finding references unknown tool \"other\"",
+            ),
+            (
                 ReportError::BadOffset {
                     path: "src/a.py".to_owned(),
                     offset: 1,
-                }
-            )
-            .contains("character boundary")
-        );
-        assert!(
-            format!(
-                "{}",
-                ReportError::InvalidJunit {
-                    detail: "boom".to_owned(),
-                }
-            )
-            .contains("boom")
-        );
-        assert!(
-            format!(
-                "{}",
-                ReportError::InvalidLcov {
-                    detail: "boom".to_owned(),
-                }
-            )
-            .contains("boom")
-        );
-        assert!(
-            format!(
-                "{}",
+                },
+                "byte offset 1 is not a character boundary in \"src/a.py\"",
+            ),
+            (
+                ReportError::InvalidJunit { detail: boom() },
+                "invalid Bazel test XML artifact: boom",
+            ),
+            (
+                ReportError::InvalidLcov { detail: boom() },
+                "invalid Bazel combined LCOV tracefile: boom",
+            ),
+            (
                 ReportError::UnexpectedOutputConflict {
                     detail: "unknown output mode \"xml\"".to_owned(),
-                }
-            )
-            .contains("unexpected output conflict")
-        );
-        assert!(
-            format!(
-                "{}",
-                ReportError::JunitRender {
-                    detail: "boom".to_owned(),
-                }
-            )
-            .contains("junit report serialization failed")
-        );
-        assert!(
-            format!(
-                "{}",
-                ReportError::Fingerprint(dx_fingerprint::FingerprintError::Json {
-                    detail: "boom".to_owned(),
-                })
-            )
-            .contains("fingerprint JSON serializes")
-        );
+                },
+                "unexpected output conflict: unknown output mode \"xml\"",
+            ),
+            (
+                ReportError::JunitRender { detail: boom() },
+                "junit report serialization failed: boom",
+            ),
+            (
+                ReportError::Fingerprint(dx_fingerprint::FingerprintError::Json { detail: boom() }),
+                "fingerprint JSON serializes: boom",
+            ),
+        ] {
+            assert_eq!(err.to_string(), want);
+        }
     }
 
     #[test]

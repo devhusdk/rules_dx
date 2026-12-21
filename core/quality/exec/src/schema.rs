@@ -2,7 +2,7 @@ use alloc::collections::BTreeMap;
 use core::fmt;
 use serde_json::{Map, Value};
 
-pub const SCHEMA_VERSION: u64 = 23;
+pub const SCHEMA_VERSION: u64 = 24;
 pub const SCRATCH: &str = "${scratch}";
 pub const EXECROOT: &str = "${execroot}";
 pub const SCRATCH_JSON: &str = "${scratch_json}";
@@ -36,6 +36,7 @@ pub struct Command {
     pub argv: Vec<String>,
     pub argv_limit: Option<u64>,
     pub cwd: String,
+    pub dll_dirs: Vec<String>,
     pub env: Vec<(String, String)>,
     pub inherit: Vec<String>,
     pub make_archives: Vec<(String, String)>,
@@ -272,6 +273,7 @@ impl Command {
                 Some(unsigned(limit, "argv_limit")?)
             },
             cwd: text(field(doc, "cwd")?, "cwd")?,
+            dll_dirs: texts(field(doc, "dll_dirs")?, "dll_dirs")?,
             env: pairs(field(doc, "env")?, "env")?,
             inherit: texts(field(doc, "inherit")?, "inherit")?,
             make_archives: pairs(field(doc, "make_archives")?, "make_archives")?,
@@ -303,6 +305,7 @@ impl Command {
                 self.argv_limit.map_or(Value::Null, Value::from),
             ),
             ("cwd", Value::String(self.cwd.clone())),
+            ("dll_dirs", string_array(&self.dll_dirs)),
             ("env", pair_array(&self.env)),
             ("inherit", string_array(&self.inherit)),
             ("make_archives", pair_array(&self.make_archives)),

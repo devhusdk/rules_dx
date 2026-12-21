@@ -51,10 +51,29 @@ def _calls(module_text: str, names: Iterable[str]) -> Iterator[ast.Call]:
             yield statement.value
 
 
-def _keywords(call: ast.Call) -> dict[str, ast.expr]:
-    """Return the keyword arguments of a call by name, unevaluated."""
+def _lists(module_text: str) -> dict[str, ast.expr]:
+    """Return each list bound once to a name at the top level of MODULE.bazel."""
+    bound: dict[str, ast.expr | None] = {}
+    for statement in ast.parse(module_text).body:
+        if (
+            isinstance(statement, ast.Assign)
+            and len(statement.targets) == 1
+            and isinstance(statement.targets[0], ast.Name)
+        ):
+            name = statement.targets[0].id
+            once = name not in bound and isinstance(statement.value, ast.List)
+            bound[name] = statement.value if once else None
+    return {name: value for name, value in bound.items() if value is not None}
+
+
+def _keywords(call: ast.Call, lists: dict[str, ast.expr]) -> dict[str, ast.expr]:
+    """Return the keyword arguments of a call by name, a bound list read through its name."""
     return {
-        keyword.arg: keyword.value
+        keyword.arg: (
+            lists.get(keyword.value.id, keyword.value)
+            if isinstance(keyword.value, ast.Name)
+            else keyword.value
+        )
         for keyword in call.keywords
         if keyword.arg is not None
     }
@@ -93,9 +112,10 @@ def patch_labels(module_text: str) -> list[Label]:
 
 def patched_modules(module_text: str) -> list[PatchedModule]:
     """Return [(module, version, strip, [(package, file)], cmds, dev_only)]; dev_only is also true without a bazel_dep."""
+    lists = _lists(module_text)
     deps: dict[str, tuple[str, bool]] = {}
     for call in _calls(module_text, (_DEP,)):
-        keywords = _keywords(call)
+        keywords = _keywords(call, lists)
         deps[_literal(keywords, "name", "")] = (
             _literal(keywords, "version", ""),
             _literal(keywords, "dev_dependency", default=False) is True,
@@ -104,7 +124,7 @@ def patched_modules(module_text: str) -> list[PatchedModule]:
     # Every single_version_override before every archive_override, the order
     # dx generate writes them to consumers in.
     for call in (c for kind in _OVERRIDES for c in _calls(module_text, (kind,))):
-        keywords = _keywords(call)
+        keywords = _keywords(call, lists)
         name = _literal(keywords, "module_name", "")
         labels: list[Label] = []
         for patch in _literal(keywords, "patches", []):

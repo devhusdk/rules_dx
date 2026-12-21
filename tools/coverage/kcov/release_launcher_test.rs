@@ -74,14 +74,14 @@ mod tests {
             String::from_utf8_lossy(&output.stdout),
             String::from_utf8_lossy(&output.stderr)
         );
+        let files = dx_lcov::parse_lcov(&lcov).unwrap_or_else(|error| panic!("{error}:\n{lcov}"));
+        let hits = &files
+            .get(SOURCE)
+            .unwrap_or_else(|| panic!("no {SOURCE} in\n{lcov}"))
+            .lines;
         assert!(
-            lcov.contains(&format!("SF:{SOURCE}\n")),
-            "no {SOURCE} in\n{lcov}"
+            hits.values().any(|&count| count > 0),
+            "no covered line in\n{lcov}"
         );
-        let hit = lcov
-            .lines()
-            .filter_map(|line| line.strip_prefix("DA:"))
-            .any(|da| da.split(',').nth(1).is_some_and(|n| n != "0"));
-        assert!(hit, "no covered line in\n{lcov}");
     }
 }

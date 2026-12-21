@@ -206,7 +206,8 @@ fn a_failed_test_build_writes_no_infrastructure_case_to_junit() {
     let (code, _, _) = harness_13.run(&["test", "--report=junit=out.xml"]);
     assert_eq!(code, 1i32);
     let text = fs::read_to_string(harness_13.workspace.join("out.xml")).expect("junit");
-    assert!(!text.contains("<testcase"), "{text}");
+    let report = quick_junit::Report::deserialize_from_str(&text).expect("parse junit");
+    assert!(report.test_suites.is_empty(), "{text}");
 }
 
 #[test]
@@ -517,22 +518,34 @@ fn the_event_file_reaches_bazel_for_every_workflow_verb() {
 }
 
 #[test]
-fn and_coverage_leave_testonly_support_targets_out_of_the_top_level() {
-    for verb in ["test", "coverage"] {
-        let harness = Harness::new("bf-support");
-        harness.query.script_test_support("//fixture:dirty_bin\n");
-        let run = harness.probe_with(&invocation(&[verb]), &[Some(0i32)]);
-        let argv = &run.argv[0];
-        let scope = argv.iter().position(|arg| arg == "//...").expect("scope");
-        assert_eq!(argv[scope + 1], "-//fixture:dirty_bin", "{verb}: {argv:?}");
-        let expressions = harness.query.test_support_expressions.borrow();
-        assert!(
-            expressions
-                .iter()
-                .any(|expression| expression.starts_with("let s = set(\"//...\") in ")),
-            "{verb}: {expressions:?}"
-        );
-    }
+fn coverage_leaves_testonly_support_targets_out_of_the_top_level() {
+    let harness = Harness::new("bf-support");
+    harness.query.script_test_support("//fixture:dirty_bin\n");
+    let run = harness.probe_with(&invocation(&["coverage"]), &[Some(0i32)]);
+    let argv = &run.argv[0];
+    let scope = argv.iter().position(|arg| arg == "//...").expect("scope");
+    assert_eq!(argv[scope + 1], "-//fixture:dirty_bin", "{argv:?}");
+    let expressions = harness.query.test_support_expressions.borrow();
+    assert!(
+        expressions
+            .iter()
+            .any(|expression| expression.starts_with("let s = set(\"//...\") in ")),
+        "{expressions:?}"
+    );
+}
+
+#[test]
+fn a_test_leaves_non_test_targets_to_bazel_without_a_query() {
+    let harness = Harness::new("bf-tests-only");
+    harness.query.script_test_support("//fixture:dirty_bin\n");
+    let run = harness.probe_with(&invocation(&["test"]), &[Some(0i32)]);
+    let argv = &run.argv[0];
+    assert!(
+        argv.iter().any(|arg| arg == "--build_tests_only"),
+        "{argv:?}"
+    );
+    assert!(!argv.iter().any(|arg| arg.starts_with("-//")), "{argv:?}");
+    assert!(harness.query.test_support_expressions.borrow().is_empty());
 }
 
 fn summary_of(harness: &Harness, lines: &[String]) -> ReportedFailures {

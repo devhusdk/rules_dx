@@ -1,9 +1,10 @@
 #[cfg(test)]
 mod tests {
     use core::time::Duration;
+    use dx_test_scratch::KillOnDrop;
     use std::io::{BufRead as _, BufReader};
     use std::path::PathBuf;
-    use std::process::{Child, Command, Stdio};
+    use std::process::{Command, Stdio};
     use std::sync::mpsc::channel;
 
     use dx_site_browser::{Browser, wait_for};
@@ -14,7 +15,7 @@ mod tests {
     const FIREFOX: &str = "DX_FIREFOX";
 
     struct Server {
-        child: Child,
+        _child: KillOnDrop,
         port: u16,
     }
 
@@ -40,18 +41,14 @@ mod tests {
                 .expect("consumer server ready");
             let _bytes = outcome.expect("read the ready line");
             let port = ready_port(&line);
-            Self { child, port }
+            Self {
+                _child: KillOnDrop::new(child),
+                port,
+            }
         }
 
         fn url(&self, path: &str) -> String {
             format!("http://127.0.0.1:{}{path}", self.port)
-        }
-    }
-
-    impl Drop for Server {
-        fn drop(&mut self) {
-            drop(self.child.kill());
-            drop(self.child.wait());
         }
     }
 

@@ -1,4 +1,5 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 exports_files([
     "pins.bzl",
@@ -34,10 +35,9 @@ real_source_target(
     tags = ["corpus"],
 )
 
-filegroup(
+module_srcs(
     name = "module_srcs",
     srcs = glob([
         "*.bzl",
     ]) + ["BUILD.bazel"],
-    visibility = ["//:__subpackages__"],
 )

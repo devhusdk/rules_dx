@@ -217,15 +217,13 @@ mod tests {
         ])
         .err()
         .expect("unknown ecosystem must be rejected");
-        let text = err.to_string();
+        assert_eq!(err.kind(), clap::error::ErrorKind::ValueValidation, "{err}");
         assert_eq!(
-            text.matches("invalid value").count(),
-            1,
-            "clap already prefixes the flag, so the parser must not repeat it: {text}"
-        );
-        assert!(
-            text.contains("unknown ecosystem: bogus"),
-            "the parser must name the offender: {text}"
+            core::error::Error::source(&err)
+                .map(ToString::to_string)
+                .as_deref(),
+            Some("unknown ecosystem: bogus"),
+            "clap already prefixes the flag, so the parser names only the offender: {err}"
         );
     }
 

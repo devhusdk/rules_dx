@@ -2,7 +2,7 @@ load("//cli/launcher:defs.bzl", "dx_subcommand")
 load("//core:platform_key.bzl", "except_on")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
-load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/testing:subcommand_test.bzl", "subcommand_test")
 
 # gazelle:resolve rust libc @dx_crates//libc
@@ -36,6 +36,7 @@ rust_library(
         "//cli/cli:__pkg__",
         "//cli/runtime:__pkg__",
         "//flutter/tests/fixtures/flutter_app:__pkg__",
+        "//tools/testing:__pkg__",
     ],
     deps = [
         "//cli/archive:dx_archive",
@@ -240,8 +241,4 @@ rust_test(
     ],
 )
 
-filegroup(
-    name = "module_srcs",
-    srcs = module_srcs_glob(),
-    visibility = ["//:__subpackages__"],
-)
+module_srcs(name = "module_srcs")

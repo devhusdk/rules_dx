@@ -58,7 +58,7 @@ impl fmt::Display for PhpExtractError {
                 f,
                 "php_dump JSON lists no public PHP API of package '{package}'"
             ),
-            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error:?}"),
+            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error}"),
             Self::Write(ref error) => error.fmt(f),
         }
     }

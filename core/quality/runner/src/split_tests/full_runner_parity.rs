@@ -273,6 +273,7 @@ fn only_tools_that_read_staged_names_have_directories_expanded() {
         config_rel: None,
         dep_lists: Vec::new(),
         dialect: None,
+        dll_lists: Vec::new(),
         edition: None,
         env: Vec::new(),
         file_lists: Vec::new(),

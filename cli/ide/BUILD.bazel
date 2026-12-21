@@ -1,7 +1,7 @@
 load("@dx_crates//dx_ide:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
-load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI")
 
 package(default_visibility = VIS_CLI)
@@ -50,7 +50,6 @@ rust_test(
         "//cli/families:dx_families",
         "//cli/os_sys:dx_os_sys",
         "//cli/path:dx_path",
-        "//cli/process:dx_process",
         "//cli/process_core:dx_process_core",
         "//cli/test_scratch:dx_test_scratch",
     ],
@@ -85,8 +84,4 @@ exports_files(
     visibility = ["//tools/ci:__pkg__"],
 )
 
-filegroup(
-    name = "module_srcs",
-    srcs = module_srcs_glob(),
-    visibility = ["//:__subpackages__"],
-)
+module_srcs(name = "module_srcs")

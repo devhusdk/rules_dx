@@ -1,3 +1,4 @@
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":corpus.bzl", "php_corpus")
 
 package(default_visibility = [
@@ -43,8 +44,7 @@ php_corpus(
     tags = ["corpus"],
 )
 
-filegroup(
+module_srcs(
     name = "module_srcs",
     srcs = glob(["*.bzl"]) + ["BUILD.bazel"],
-    visibility = ["//:__subpackages__"],
 )

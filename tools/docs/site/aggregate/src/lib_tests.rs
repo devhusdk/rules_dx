@@ -1,4 +1,5 @@
 use super::{AggregateError, FlagError, Options, api_path, code, parse, relative, render, title};
+use alloc::collections::BTreeSet;
 use documentation_ir::proto::{DocIr, Relations, SourceRef, Symbol, SymbolKind};
 
 fn args(list: &[&str]) -> Vec<String> {
@@ -183,58 +184,30 @@ fn every_symbol_and_alias_gets_a_page_index_entry_summary_line_and_record() {
         add,
         "# `demo::add`\n\n```rust,noplayground\npub fn add(a: u64) -> u64\n```\n\nAdds.\n\nMore.\n\nSource: [pkg/src/lib.rs:7](https://example.com/blob/main/pkg/src/lib.rs#L7)\n"
     );
-    let circle = &rendered.pages["rust/demo/shapes.Circle.md"];
-    assert!(circle.contains("\n### Examples\n"), "{circle}");
-    assert!(circle.contains("```\n# let x = 1;\n```"), "{circle}");
-    assert!(
-        circle.contains("Implements: `core::clone::Clone`"),
-        "{circle}"
+    assert_eq!(
+        rendered.pages["rust/demo/shapes.Circle.md"],
+        "# `demo::shapes::Circle`\n\n```rust,noplayground\npub struct Circle { .. }\n```\n\nA circle.\n\n### Examples\n\n```\n# let x = 1;\n```\n\nSource: [pkg/src/lib.rs:4](https://example.com/blob/main/pkg/src/lib.rs#L4)\n\nImplements: `core::clone::Clone`\n\nAlso exported as: [`demo::Circle`](Circle.md)\n\nMembers: [`demo::shapes::Circle::area`](shapes.Circle.area.md)\n"
     );
-    assert!(
-        circle.contains("Also exported as: [`demo::Circle`](Circle.md)"),
-        "{circle}"
+    assert_eq!(
+        rendered.pages["rust/demo/Circle.md"],
+        "# `demo::Circle`\n\nRe-export of [`demo::shapes::Circle`](shapes.Circle.md).\n\n```rust,noplayground\npub struct Circle { .. }\n```\n\nA circle.\n\n### Examples\n\n```\n# let x = 1;\n```\n\nSource: [pkg/src/lib.rs:4](https://example.com/blob/main/pkg/src/lib.rs#L4)\n\nImplements: `core::clone::Clone`\n"
     );
-    assert!(
-        circle.contains("Members: [`demo::shapes::Circle::area`](shapes.Circle.area.md)"),
-        "{circle}"
+    assert_eq!(
+        rendered.pages["rust/demo/shapes.Circle.area.md"],
+        "# `demo::shapes::Circle::area`\n\n```rust,noplayground\npub fn area(&self) -> f64\n```\n\nArea.\n\nSource: [pkg/src/lib.rs:9](https://example.com/blob/main/pkg/src/lib.rs#L9)\n\nMember of: [`demo::shapes::Circle`](shapes.Circle.md)\n"
     );
-    let alias = &rendered.pages["rust/demo/Circle.md"];
-    assert!(
-        alias.contains("Re-export of [`demo::shapes::Circle`](shapes.Circle.md)."),
-        "{alias}"
+    assert_eq!(
+        rendered.pages["rust/demo/VERSION.md"],
+        "# `demo::VERSION`\n\n```rust,noplayground\npub const VERSION: &str = \"1\";\n```\n\nUndocumented.\n\nSource: `pkg/build.out_dir/gen.rs:2` (generated)\n"
     );
-    let area = &rendered.pages["rust/demo/shapes.Circle.area.md"];
-    assert!(
-        area.contains("Member of: [`demo::shapes::Circle`](shapes.Circle.md)"),
-        "{area}"
+    assert_eq!(
+        rendered.api,
+        "# API Reference\n\n## Rust crate `demo`\n\n- [`demo::Circle`](api/rust/demo/Circle.md): A circle.\n- [`demo::VERSION`](api/rust/demo/VERSION.md)\n- [`demo::add`](api/rust/demo/add.md): Adds.\n- [`demo::shapes::Circle`](api/rust/demo/shapes.Circle.md): A circle.\n- [`demo::shapes::Circle::area`](api/rust/demo/shapes.Circle.area.md): Area.\n"
     );
-    let generated = &rendered.pages["rust/demo/VERSION.md"];
-    assert!(
-        generated.contains("Source: `pkg/build.out_dir/gen.rs:2` (generated)"),
-        "{generated}"
+    assert_eq!(
+        rendered.summary,
+        "- [API](api.md)\n    - [demo::Circle](api/rust/demo/Circle.md)\n    - [demo::VERSION](api/rust/demo/VERSION.md)\n    - [demo::add](api/rust/demo/add.md)\n    - [demo::shapes::Circle](api/rust/demo/shapes.Circle.md)\n    - [demo::shapes::Circle::area](api/rust/demo/shapes.Circle.area.md)\n"
     );
-
-    assert!(
-        rendered
-            .api
-            .starts_with("# API Reference\n\n## Rust crate `demo`\n\n")
-    );
-    assert!(
-        rendered
-            .api
-            .contains("- [`demo::add`](api/rust/demo/add.md): Adds.\n")
-    );
-    assert!(
-        rendered
-            .api
-            .contains("- [`demo::Circle`](api/rust/demo/Circle.md): A circle.\n")
-    );
-    assert!(
-        rendered
-            .summary
-            .starts_with("- [API](api.md)\n    - [demo::Circle](api/rust/demo/Circle.md)\n")
-    );
-    assert_eq!(rendered.summary.lines().count(), 6);
 
     let records: serde_json::Value = serde_json::from_str(&rendered.records).expect("records");
     let urls: Vec<&str> = records
@@ -273,22 +246,35 @@ fn a_symbol_without_docs_says_undocumented() {
         bare_page,
         "# `demo::bare`\n\n```rust,noplayground\npub fn bare()\n```\n\nUndocumented.\n\nSource: `pkg/src/lib.rs:3`\n\nAlso exported as: [`demo::alias`](alias.md)\n"
     );
-    assert!(
-        rendered.pages["rust/demo/blank.md"].contains("\n\nUndocumented.\n\nSource:"),
-        "{}",
-        rendered.pages["rust/demo/blank.md"]
+    assert_eq!(
+        rendered.pages["rust/demo/blank.md"],
+        "# `demo::blank`\n\n```rust,noplayground\npub fn blank()\n```\n\nUndocumented.\n\nSource: `pkg/src/lib.rs:5`\n"
     );
-    let alias = &rendered.pages["rust/demo/alias.md"];
-    assert!(alias.contains("Re-export of"), "{alias}");
-    assert!(alias.contains("\n\nUndocumented.\n\n"), "{alias}");
-    assert!(!rendered.api.contains("Undocumented"), "{}", rendered.api);
-    assert!(!rendered.records.contains("Undocumented"));
+    assert_eq!(
+        rendered.pages["rust/demo/alias.md"],
+        "# `demo::alias`\n\nRe-export of [`demo::bare`](bare.md).\n\n```rust,noplayground\npub fn bare()\n```\n\nUndocumented.\n\nSource: `pkg/src/lib.rs:3`\n"
+    );
+    assert_eq!(
+        rendered.api,
+        "# API Reference\n\n## Rust crate `demo`\n\n- [`demo::alias`](api/rust/demo/alias.md)\n- [`demo::bare`](api/rust/demo/bare.md)\n- [`demo::blank`](api/rust/demo/blank.md)\n"
+    );
+    let records: serde_json::Value = serde_json::from_str(&rendered.records).expect("records");
+    let bodies: Vec<&str> = records
+        .as_array()
+        .expect("array")
+        .iter()
+        .map(|record| record["body"].as_str().expect("body"))
+        .collect();
+    assert_eq!(bodies, ["", "", ""]);
 }
 
 #[test]
 fn without_a_source_url_the_source_is_plain_text() {
     let rendered = render(&[shard()], "").expect("render");
-    assert!(rendered.pages["rust/demo/add.md"].contains("Source: `pkg/src/lib.rs:7`\n"));
+    assert_eq!(
+        rendered.pages["rust/demo/add.md"],
+        "# `demo::add`\n\n```rust,noplayground\npub fn add(a: u64) -> u64\n```\n\nAdds.\n\nMore.\n\nSource: `pkg/src/lib.rs:7`\n"
+    );
 }
 
 #[test]
@@ -331,28 +317,27 @@ fn go_symbols_render_with_a_go_fence_under_their_import_path() {
         symbols: vec![account, deposit],
     };
     let rendered = render(&[shard], "https://example.com/blob/main/").expect("render");
-    let page = &rendered.pages["go/example.com/ledger/money/Account.Deposit.md"];
-    assert!(
-        page.starts_with("# `example.com/ledger/money.Account.Deposit`\n\n```go\nfunc (a *Account) Deposit(amount Amount)\n```\n"),
-        "{page}"
+    assert_eq!(
+        rendered.pages["go/example.com/ledger/money/Account.Deposit.md"],
+        "# `example.com/ledger/money.Account.Deposit`\n\n```go\nfunc (a *Account) Deposit(amount Amount)\n```\n\nDeposit adds money.\n\nSource: [pkg/src/lib.rs:47](https://example.com/blob/main/pkg/src/lib.rs#L47)\n\nMember of: [`example.com/ledger/money.Account`](Account.md)\n"
     );
-    assert!(
-        page.contains("Member of: [`example.com/ledger/money.Account`](Account.md)"),
-        "{page}"
+    assert_eq!(
+        rendered.api,
+        "# API Reference\n\n## Go package `example.com/ledger/money`\n\n- [`example.com/ledger/money.Account`](api/go/example.com/ledger/money/Account.md): Account holds money.\n- [`example.com/ledger/money.Account.Deposit`](api/go/example.com/ledger/money/Account.Deposit.md): Deposit adds money.\n"
     );
-    assert!(
-        rendered
-            .api
-            .contains("## Go package `example.com/ledger/money`"),
-        "{}",
-        rendered.api
-    );
-    assert!(
-        rendered
-            .records
-            .contains("api/go/example.com/ledger/money/Account.html"),
-        "{}",
-        rendered.records
+    let records: serde_json::Value = serde_json::from_str(&rendered.records).expect("records");
+    let urls: Vec<&str> = records
+        .as_array()
+        .expect("array")
+        .iter()
+        .map(|record| record["url"].as_str().expect("url"))
+        .collect();
+    assert_eq!(
+        urls,
+        [
+            "api/go/example.com/ledger/money/Account.Deposit.html",
+            "api/go/example.com/ledger/money/Account.html",
+        ]
     );
 }
 
@@ -404,42 +389,21 @@ fn ruby_shard() -> DocIr {
 #[test]
 fn display_names_title_ruby_pages_links_and_records() {
     let rendered = render(&[ruby_shard()], "https://example.com/blob/main/").expect("render");
-    let page = &rendered.pages["ruby/geometry/Geometry.Circle.empty~3F.md"];
-    assert!(
-        page.starts_with("# `Geometry::Circle#empty?`\n\n```ruby\ndef empty?\n```\n"),
-        "{page}"
+    assert_eq!(
+        rendered.pages["ruby/geometry/Geometry.Circle.empty~3F.md"],
+        "# `Geometry::Circle#empty?`\n\n```ruby\ndef empty?\n```\n\nReports whether the circle has no area.\n\nSource: [pkg/src/lib.rs:51](https://example.com/blob/main/pkg/src/lib.rs#L51)\n\nMember of: [`Geometry::Circle`](Geometry.Circle.md)\n"
     );
-    assert!(
-        page.contains("Member of: [`Geometry::Circle`](Geometry.Circle.md)"),
-        "{page}"
+    assert_eq!(
+        rendered.pages["ruby/geometry/Geometry.Circle.md"],
+        "# `Geometry::Circle`\n\n```ruby\nclass Geometry::Circle < Geometry::Shape\n```\n\nA circle.\n\nSource: [pkg/src/lib.rs:16](https://example.com/blob/main/pkg/src/lib.rs#L16)\n\nImplements: [`Geometry::Sized`](Geometry.Sized.md)\n\nAlso exported as: [`geometry.Circle`](Circle.md)\n\nMembers: [`Geometry::Circle#empty?`](Geometry.Circle.empty~3F.md), [`` Geometry::Circle#` ``](Geometry.Circle.~60.md)\n"
     );
-    let circle = &rendered.pages["ruby/geometry/Geometry.Circle.md"];
-    assert!(
-        circle.contains("Implements: [`Geometry::Sized`](Geometry.Sized.md)"),
-        "{circle}"
+    assert_eq!(
+        rendered.api,
+        "# API Reference\n\n## Ruby library `geometry`\n\n- [`geometry.Circle`](api/ruby/geometry/Circle.md): A circle.\n- [`Geometry::Circle`](api/ruby/geometry/Geometry.Circle.md): A circle.\n- [`Geometry::Circle#empty?`](api/ruby/geometry/Geometry.Circle.empty~3F.md): Reports whether the circle has no area.\n- [`` Geometry::Circle#` ``](api/ruby/geometry/Geometry.Circle.~60.md): Runs.\n- [`Geometry::Sized`](api/ruby/geometry/Geometry.Sized.md): Sized.\n"
     );
-    assert!(
-        circle.contains("[`Geometry::Circle#empty?`](Geometry.Circle.empty~3F.md)"),
-        "{circle}"
-    );
-    assert!(
-        rendered.api.contains("## Ruby library `geometry`"),
-        "{}",
-        rendered.api
-    );
-    assert!(
-        rendered.api.contains(
-            "- [`Geometry::Circle#empty?`](api/ruby/geometry/Geometry.Circle.empty~3F.md): Reports"
-        ),
-        "{}",
-        rendered.api
-    );
-    assert!(
-        rendered.summary.contains(
-            "    - [Geometry::Circle#empty?](api/ruby/geometry/Geometry.Circle.empty~3F.md)\n"
-        ),
-        "{}",
-        rendered.summary
+    assert_eq!(
+        rendered.summary,
+        "- [API](api.md)\n    - [geometry.Circle](api/ruby/geometry/Circle.md)\n    - [Geometry::Circle](api/ruby/geometry/Geometry.Circle.md)\n    - [Geometry::Circle#empty?](api/ruby/geometry/Geometry.Circle.empty~3F.md)\n    - [Geometry::Circle#\\`](api/ruby/geometry/Geometry.Circle.~60.md)\n    - [Geometry::Sized](api/ruby/geometry/Geometry.Sized.md)\n"
     );
     let records: serde_json::Value = serde_json::from_str(&rendered.records).expect("records");
     let titles: Vec<&str> = records
@@ -448,17 +412,24 @@ fn display_names_title_ruby_pages_links_and_records() {
         .iter()
         .map(|record| record["title"].as_str().expect("title"))
         .collect();
-    assert!(titles.contains(&"Geometry::Circle#empty?"), "{titles:?}");
+    assert_eq!(
+        titles,
+        [
+            "geometry.Circle",
+            "Geometry::Circle#empty?",
+            "Geometry::Circle",
+            "Geometry::Circle#`",
+            "Geometry::Sized",
+        ]
+    );
 }
 
 #[test]
 fn alias_pages_fall_back_to_the_id_title() {
     let rendered = render(&[ruby_shard()], "").expect("render");
-    let alias = &rendered.pages["ruby/geometry/Circle.md"];
-    assert!(alias.starts_with("# `geometry.Circle`\n"), "{alias}");
-    assert!(
-        alias.contains("Re-export of [`Geometry::Circle`](Geometry.Circle.md)."),
-        "{alias}"
+    assert_eq!(
+        rendered.pages["ruby/geometry/Circle.md"],
+        "# `geometry.Circle`\n\nRe-export of [`Geometry::Circle`](Geometry.Circle.md).\n\n```ruby\nclass Geometry::Circle < Geometry::Shape\n```\n\nA circle.\n\nSource: `pkg/src/lib.rs:16`\n\nImplements: [`Geometry::Sized`](Geometry.Sized.md)\n"
     );
 }
 
@@ -469,14 +440,13 @@ fn a_title_with_a_backtick_gets_a_longer_code_fence() {
     assert_eq!(code("Foo#`"), "`` Foo#` ``");
     assert_eq!(code("``x"), "``` ``x ```");
     let rendered = render(&[ruby_shard()], "").expect("render");
-    let page = &rendered.pages["ruby/geometry/Geometry.Circle.~60.md"];
-    assert!(page.starts_with("# `` Geometry::Circle#` ``\n"), "{page}");
-    assert!(
-        rendered
-            .summary
-            .contains("- [Geometry::Circle#\\`](api/ruby/geometry/Geometry.Circle.~60.md)"),
-        "{}",
-        rendered.summary
+    assert_eq!(
+        rendered.pages["ruby/geometry/Geometry.Circle.~60.md"],
+        "# `` Geometry::Circle#` ``\n\n```ruby\ndef `(command)\n```\n\nRuns.\n\nSource: `pkg/src/lib.rs:70`\n"
+    );
+    assert_eq!(
+        rendered.summary.lines().nth(4),
+        Some("    - [Geometry::Circle#\\`](api/ruby/geometry/Geometry.Circle.~60.md)")
     );
 }
 
@@ -496,16 +466,21 @@ fn dx_links_resolve_to_relative_pages_and_unknown_ids_become_code() {
     let doc = "See [Shape](dx:java:demo:a.Shape) and [Gone](dx:java:demo:a.Gone).\n\n\
                `[x](dx:java:demo:a.Shape)`\n\n```\n[y](dx:java:demo:a.Shape)\n```";
     let rendered = render(&[java_shard(doc)], "").expect("renders");
-    let page = &rendered.pages["java/demo/a.Circle.md"];
-    assert!(page.contains("[Shape](a.Shape.md)"), "{page}");
-    assert!(page.contains("`demo.a.Gone`"), "{page}");
-    assert!(page.contains("`[x](dx:java:demo:a.Shape)`"), "{page}");
-    assert!(page.contains("\n[y](dx:java:demo:a.Shape)\n"), "{page}");
-    assert!(page.contains("```java\npublic class Circle\n```"), "{page}");
-    assert!(
-        rendered.api.contains("## Java library `demo`"),
-        "{}",
-        rendered.api
+    assert_eq!(
+        rendered.pages["java/demo/a.Circle.md"],
+        "# `demo.a.Circle`\n\n```java\npublic class Circle\n```\n\nSee [Shape](a.Shape.md) and `demo.a.Gone`.\n\n`[x](dx:java:demo:a.Shape)`\n\n```\n[y](dx:java:demo:a.Shape)\n```\n\nSource: `pkg/src/lib.rs:3`\n"
+    );
+    assert_eq!(
+        rendered.api,
+        "# API Reference\n\n## Java library `demo`\n\n- [`demo.a.Circle`](api/java/demo/a.Circle.md): See [Shape](api/java/demo/a.Shape.md) and `demo.a.Gone`.\n- [`demo.a.Shape`](api/java/demo/a.Shape.md)\n"
+    );
+    let records: serde_json::Value = serde_json::from_str(&rendered.records).expect("records");
+    assert_eq!(
+        records,
+        serde_json::json!([
+            {"body": "See Shape and `demo.a.Gone`.", "title": "demo.a.Circle", "url": "api/java/demo/a.Circle.html"},
+            {"body": "", "title": "demo.a.Shape", "url": "api/java/demo/a.Shape.html"},
+        ])
     );
 }
 
@@ -515,11 +490,9 @@ fn pages_that_differ_only_in_case_fail() {
     shard.symbols[1].id = "java:demo:a.circle".to_owned();
     let error = render(&[shard], "").expect_err("collision");
     assert!(matches!(error, AggregateError::CaseCollision { .. }));
-    let message = error.to_string();
-    assert!(message.contains("differ only in case"), "{message}");
-    assert!(
-        message.contains("a.Circle") && message.contains("a.circle"),
-        "{message}"
+    assert_eq!(
+        error.to_string(),
+        "API pages for 'java:demo:a.Circle' and 'java:demo:a.circle' differ only in case and would collide on case-insensitive file systems"
     );
 }
 
@@ -531,7 +504,12 @@ fn dotnet_pages_that_differ_only_in_case_fail() {
         shard.symbols[1].id = format!("{language}:demo:a.circle");
         let error = render(&[shard], "").expect_err("collision");
         assert!(matches!(error, AggregateError::CaseCollision { .. }));
-        assert!(error.to_string().contains("differ only in case"));
+        assert_eq!(
+            error.to_string(),
+            format!(
+                "API pages for '{language}:demo:a.Circle' and '{language}:demo:a.circle' differ only in case and would collide on case-insensitive file systems"
+            )
+        );
     }
 }
 
@@ -566,27 +544,37 @@ fn vue_shard() -> DocIr {
 #[test]
 fn vue_components_group_their_members_by_kind() {
     let rendered = render(&[vue_shard()], "").expect("render");
-    assert!(
-        rendered.api.contains("## Vue components `ui`"),
-        "{}",
-        rendered.api
+    assert_eq!(
+        rendered.api,
+        "# API Reference\n\n## Vue components `ui`\n\n- [`Button.vue`](api/vue/ui/Button.md): A button.\n- [`Button.vue event_click`](api/vue/ui/Button.event_click.md)\n- [`Button.vue exposed_focus`](api/vue/ui/Button.exposed_focus.md)\n- [`Button.vue prop_label`](api/vue/ui/Button.prop_label.md)\n- [`Button.vue prop_size`](api/vue/ui/Button.prop_size.md)\n- [`Button.vue slot_default`](api/vue/ui/Button.slot_default.md)\n"
     );
     let page = &rendered.pages["vue/ui/Button.md"];
     assert_eq!(
         page,
         "# `Button.vue`\n\n```ts\ncomponent Button\n```\n\nA button.\n\nSource: `pkg/src/lib.rs:1`\n\nProps: [`Button.vue prop_label`](Button.prop_label.md), [`Button.vue prop_size`](Button.prop_size.md)\n\nEvents: [`Button.vue event_click`](Button.event_click.md)\n\nSlots: [`Button.vue slot_default`](Button.slot_default.md)\n\nExposed: [`Button.vue exposed_focus`](Button.exposed_focus.md)\n"
     );
-    let prop = &rendered.pages["vue/ui/Button.prop_label.md"];
-    assert!(
-        prop.contains("```ts\nlabel: string\n```")
-            && prop.contains("Member of: [`Button.vue`](Button.md)"),
-        "{prop}"
-    );
-    let records: serde_json::Value = serde_json::from_str(&rendered.records).expect("records");
     assert_eq!(
-        records.as_array().expect("records").len(),
-        rendered.summary.matches("    - [").count()
+        rendered.pages["vue/ui/Button.prop_label.md"],
+        "# `Button.vue prop_label`\n\n```ts\nlabel: string\n```\n\nUndocumented.\n\nSource: `pkg/src/lib.rs:5`\n\nMember of: [`Button.vue`](Button.md)\n"
     );
+    let records: Vec<serde_json::Value> = serde_json::from_str(&rendered.records).expect("records");
+    let searched: BTreeSet<String> = records
+        .iter()
+        .filter_map(|record| record["url"].as_str()?.strip_suffix(".html"))
+        .map(|stem| format!("{stem}.md"))
+        .collect();
+    let listed: BTreeSet<String> = rendered
+        .summary
+        .lines()
+        .filter_map(|line| {
+            line.strip_prefix("    - [")?
+                .rsplit_once("](")?
+                .1
+                .strip_suffix(')')
+        })
+        .map(str::to_owned)
+        .collect();
+    assert_eq!(searched, listed, "{}", rendered.summary);
 }
 
 #[test]
@@ -602,14 +590,12 @@ fn python_symbols_render_with_a_python_fence_and_title() {
         )],
     };
     let rendered = render(&[shard], "https://example.com/blob/main/").expect("render");
-    let page = &rendered.pages["python/mylib/greet.md"];
-    assert!(
-        page.contains("```python\ndef greet(name: str) -> str\n```\n"),
-        "{page}"
+    assert_eq!(
+        rendered.pages["python/mylib/greet.md"],
+        "# `mylib.greet`\n\n```python\ndef greet(name: str) -> str\n```\n\nGreets.\n\nSource: [pkg/src/lib.rs:3](https://example.com/blob/main/pkg/src/lib.rs#L3)\n"
     );
-    assert!(
-        rendered.api.contains("## Python package `mylib`"),
-        "{}",
-        rendered.api
+    assert_eq!(
+        rendered.api,
+        "# API Reference\n\n## Python package `mylib`\n\n- [`mylib.greet`](api/python/mylib/greet.md): Greets.\n"
     );
 }

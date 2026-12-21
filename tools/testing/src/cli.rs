@@ -100,6 +100,128 @@ pub fn events_of_kind<'a>(
         .collect()
 }
 
+#[must_use]
+#[inline]
+pub fn event_codes(events: &[serde_json::Value]) -> Vec<&str> {
+    events
+        .iter()
+        .filter_map(|event| event["code"].as_str())
+        .collect()
+}
+
+pub type ChangeEffect = (String, String, String);
+
+#[must_use]
+#[track_caller]
+#[inline]
+pub fn change_effects(out: &str) -> Vec<ChangeEffect> {
+    events_of_kind(&json_events(out), "change")
+        .into_iter()
+        .map(|change| {
+            let field = |key: &str| change[key].as_str().unwrap_or_default().to_owned();
+            (field("path"), field("effect"), field("reason"))
+        })
+        .collect()
+}
+
+#[must_use]
+#[inline]
+pub fn applied_change(path: &str) -> ChangeEffect {
+    (path.to_owned(), "applied".to_owned(), String::new())
+}
+
+#[must_use]
+#[inline]
+pub fn refused_change(path: &str, reason: &str) -> ChangeEffect {
+    (path.to_owned(), "refused".to_owned(), reason.to_owned())
+}
+
+#[must_use]
+#[inline]
+pub fn not_applied(err: &str) -> Vec<ChangeEffect> {
+    err.lines()
+        .filter_map(|line| {
+            let (path, reason) = line.strip_prefix("Not applied: ")?.rsplit_once(" (")?;
+            Some(refused_change(path, reason.strip_suffix(')')?))
+        })
+        .collect()
+}
+
+#[must_use]
+#[inline]
+pub fn patch_paths(patch: &str) -> Vec<&str> {
+    patch
+        .lines()
+        .filter_map(|line| line.strip_prefix("+++ b/"))
+        .collect()
+}
+
+#[must_use]
+#[inline]
+pub fn plan_summaries(text: &str) -> Vec<(&str, &str)> {
+    text.lines()
+        .filter_map(|line| line.strip_prefix("Running ")?.split_once(" for "))
+        .collect()
+}
+
+#[must_use]
+#[inline]
+pub fn generated_files(text: &str) -> Vec<(&str, &str)> {
+    text.lines()
+        .filter_map(|line| {
+            let (verb, path) = line.split_once(' ')?;
+            matches!(verb, "Created" | "Modified").then_some((verb, path))
+        })
+        .collect()
+}
+
+#[must_use]
+#[inline]
+pub fn next_steps(text: &str) -> Vec<&str> {
+    text.lines()
+        .filter_map(|line| line.strip_prefix("next: "))
+        .collect()
+}
+
+#[must_use]
+#[inline]
+pub fn dx_notes(err: &str) -> Vec<&str> {
+    err.lines()
+        .filter_map(|line| line.strip_prefix("dx: "))
+        .collect()
+}
+
+#[must_use]
+#[inline]
+pub fn stderr_diagnostics(err: &str) -> Vec<(&str, &str)> {
+    err.lines()
+        .filter_map(|line| {
+            let line = line.strip_prefix("dx: ")?;
+            let (code, message) = line
+                .strip_prefix("warning: ")
+                .unwrap_or(line)
+                .split_once(": ")?;
+            code.bytes()
+                .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_')
+                .then_some((code, message))
+        })
+        .collect()
+}
+
+#[must_use]
+#[track_caller]
+#[inline]
+pub fn finished_event(events: &[serde_json::Value]) -> &serde_json::Value {
+    let last = events
+        .last()
+        .unwrap_or_else(|| panic!("no events, so no command_finished"));
+    assert_eq!(
+        last["event"], "command_finished",
+        "the last event is not command_finished: {events:?}"
+    );
+    last
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -194,6 +316,38 @@ mod tests {
     }
 
     #[test]
+    fn event_codes_lists_the_code_of_every_coded_event_in_order() {
+        let events = json_events(concat!(
+            r#"{"event":"command_started"}"#,
+            "\n",
+            r#"{"event":"notice","code":"disk_low"}"#,
+            "\n",
+            r#"{"event":"error","code":"bazel_failed"}"#,
+            "\n",
+        ));
+        assert_eq!(event_codes(&events), vec!["disk_low", "bazel_failed"]);
+    }
+
+    #[test]
+    fn finished_event_is_the_last_event() {
+        let events = json_events(STREAM);
+        assert_eq!(finished_event(&events)["exit_code"], 0i32);
+    }
+
+    #[test]
+    #[should_panic(expected = "the last event is not command_finished")]
+    fn finished_event_rejects_a_stream_that_ends_early() {
+        let events = json_events(r#"{"event":"command_started","exit_code":0}"#);
+        assert!(finished_event(&events).is_null());
+    }
+
+    #[test]
+    #[should_panic(expected = "no events")]
+    fn finished_event_rejects_an_empty_stream() {
+        assert!(finished_event(&[]).is_null());
+    }
+
+    #[test]
     #[should_panic(expected = "missing error event")]
     fn event_panics_when_the_kind_is_absent() {
         assert!(event(&json_events(STREAM), "error").is_null());
@@ -228,5 +382,82 @@ mod tests {
         let plain: serde_json::Value =
             serde_json::from_str(&graph_rule("//a:lib", &[], &[])).expect("json");
         assert!(plain["rule"].get("ruleClass").is_none());
+    }
+
+    #[test]
+    fn change_effects_reads_path_effect_and_reason_of_each_change() {
+        let out = concat!(
+            r#"{"event":"change","path":"a","effect":"applied"}"#,
+            "\n",
+            r#"{"event":"notice","path":"x"}"#,
+            "\n",
+            r#"{"event":"change","path":"b","effect":"refused","reason":"stale_source"}"#,
+            "\n",
+        );
+        assert_eq!(
+            change_effects(out),
+            vec![applied_change("a"), refused_change("b", "stale_source")]
+        );
+    }
+
+    #[test]
+    fn patch_paths_names_each_new_side_file_header() {
+        let patch = "--- a/x.py\n+++ b/x.py\n@@ -1 +1 @@\n-+++ b/no.py\n++++ b/no.py\n--- /dev/null\n+++ b/y.py\n";
+        assert_eq!(patch_paths(patch), vec!["x.py", "y.py"]);
+    }
+
+    #[test]
+    fn plan_summaries_split_each_running_line_into_work_and_scope() {
+        let text = "Running format analysis for //a //b (offline)\nno findings\nRunning generate for //...\n";
+        assert_eq!(
+            plan_summaries(text),
+            vec![
+                ("format analysis", "//a //b (offline)"),
+                ("generate", "//...")
+            ]
+        );
+    }
+
+    #[test]
+    fn generated_files_read_each_created_or_modified_line() {
+        let text = "Running generate for //...\nModified a/BUILD.bazel\nCreated b c/BUILD.bazel\nIgnored import 'x' in a [go]: y\n";
+        assert_eq!(
+            generated_files(text),
+            vec![
+                ("Modified", "a/BUILD.bazel"),
+                ("Created", "b c/BUILD.bazel")
+            ]
+        );
+    }
+
+    #[test]
+    fn stderr_diagnostics_split_each_coded_dx_line_into_code_and_message() {
+        let err = "progress\ndx: diff_failed: no change for \"a\": identical\n  excerpt\ndx: bare\ndx: skipped 1 target: x\ndx: warning: sync_failed: exit 1; next: dx sync\n";
+        assert_eq!(
+            stderr_diagnostics(err),
+            vec![
+                ("diff_failed", "no change for \"a\": identical"),
+                ("sync_failed", "exit 1; next: dx sync")
+            ]
+        );
+    }
+
+    #[test]
+    fn next_steps_and_dx_notes_read_each_line_after_their_prefix() {
+        let err = "progress\nnext: run dx check\ndx: skipped 1 target\n  next: indented\ndx: diff_failed: x\n";
+        assert_eq!(next_steps(err), vec!["run dx check"]);
+        assert_eq!(dx_notes(err), vec!["skipped 1 target", "diff_failed: x"]);
+    }
+
+    #[test]
+    fn not_applied_reads_each_refusal_line_as_a_refused_change() {
+        let err = "Not applied: a b.py (stale_source)\nnext: rerun\nNot applied: c.py (io_error)\n";
+        assert_eq!(
+            not_applied(err),
+            vec![
+                refused_change("a b.py", "stale_source"),
+                refused_change("c.py", "io_error")
+            ]
+        );
     }
 }

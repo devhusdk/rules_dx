@@ -11,7 +11,7 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//java:defs.bzl", "java_library")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:binary_exit_test.bzl", "binary_exit_test")
-load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/testing:subcommand_test.bzl", "subcommand_test")
 load(":api_compat_tests.bzl", "api_compat_unit_tests")
 load(":archive.bzl", "archive_deploy")
@@ -2634,11 +2634,7 @@ real_source_target(
     toml_srcs = ["Cargo.toml"],
 )
 
-filegroup(
-    name = "module_srcs",
-    srcs = module_srcs_glob() + ["//helm/private:module_srcs"],
-    visibility = ["//:__subpackages__"],
-)
+module_srcs(name = "module_srcs")
 
 archive_deploy(
     name = "attrs_archive",
@@ -2685,73 +2681,73 @@ standard_attrs_unit_tests(
 deploy_demo_verify_test(
     name = "crates_demo_verify",
     demo = "crates_demo",
-    want = "crates_deploy: staged crates_demo 0.0.0",
+    want = "crates_deploy: staged crates_demo 0.0.0 (build_mode: <unset>)",
 )
 
 deploy_demo_verify_test(
     name = "hex_demo_verify",
     demo = "hex_demo",
-    want = "hex_deploy: staged hex_demo ",
+    want = "hex_deploy: staged hex_demo 0.0.0 (build_mode: <unset>)",
 )
 
 deploy_demo_verify_test(
     name = "maven_demo_verify",
     demo = "maven_demo",
-    want = "maven_deploy: staged com.example:maven_demo:0.0.0",
+    want = "maven_deploy: staged com.example:maven_demo:0.0.0 (build_mode: <unset>)",
 )
 
 deploy_demo_verify_test(
     name = "npm_demo_verify",
     demo = "npm_demo",
-    want = "npm_deploy: released npm-demo ",
+    want = "npm_deploy: released npm-demo (tag latest, access public, build_mode: <unset>)",
 )
 
 deploy_demo_verify_test(
     name = "nuget_demo_verify",
     demo = "nuget_demo",
-    want = "nuget_deploy: staged ",
+    want = "nuget_deploy: staged nuget_demo 0.0.0 (build_mode: <unset>)",
 )
 
 deploy_demo_verify_test(
     name = "octopus_demo_verify",
     demo = "octopus_demo",
-    want = "octopus_deploy: staged octopus_demo 0.0.0",
+    want = "octopus_deploy: staged octopus_demo 0.0.0 (build_mode: <unset>)",
 )
 
 deploy_demo_verify_test(
     name = "conan_demo_verify",
     demo = "conan_demo",
-    want = "conan_deploy: staged conan_demo/0.0.0",
+    want = "conan_deploy: staged conan_demo/0.0.0 (build_mode: <unset>)",
 )
 
 deploy_demo_verify_test(
     name = "cpan_demo_verify",
     demo = "cpan-demo",
-    want = "cpan_deploy: staged Cpan-Demo 0.01",
+    want = "cpan_deploy: staged Cpan-Demo 0.01 (build_mode: <unset>)",
 )
 
 deploy_demo_verify_test(
     name = "hackage_demo_verify",
     demo = "hackage-demo",
-    want = "hackage_deploy: staged hackage-demo 0.0.0",
+    want = "hackage_deploy: staged hackage-demo 0.0.0 (build_mode: <unset>)",
 )
 
 deploy_demo_verify_test(
     name = "luarocks_demo_verify",
     demo = "luarocks_demo",
-    want = "luarocks_deploy: staged ",
+    want = "luarocks_deploy: staged luarocks_demo 0.0.0-1 (build_mode: <unset>)",
 )
 
 deploy_demo_verify_test(
     name = "opam_demo_verify",
     demo = "opam-demo",
-    want = "opam_deploy: would open a pull request",
+    want = "opam_deploy: would open a pull request to ocaml/opam-repository adding packages/demo/demo.1.0.0/opam (build_mode: <unset>)",
 )
 
 deploy_demo_verify_test(
     name = "packagist_demo_verify",
     demo = "packagist-demo",
-    want = "packagist_deploy: would request an update of acme/demo",
+    want = "packagist_deploy: would request an update of acme/demo from https://github.com/acme/demo (build_mode: <unset>)",
 )
 
 real_source_target(

@@ -3,6 +3,7 @@ use super::support::merged_runs;
 use super::support::staged_runner;
 use super::support::umbrella_invocation;
 use crate::exec::test_support::Harness;
+use crate::exec::test_support::event_codes;
 use crate::exec::test_support::events_of_kind;
 use crate::exec::test_support::json_events;
 use alloc::collections::BTreeMap;
@@ -195,7 +196,7 @@ fn check_flags_a_patch_whose_fix_is_in_the_bumped_version() {
     let (code_3, out_3, err_3) = harness_3.execute_with(&inv_3, &runner_3);
     assert_eq!(code_3, 1i32, "{out_3}{err_3}");
     assert!(
-        out_3.contains("\"code\":\"patch_upstream_released\""),
+        event_codes(&json_events(&out_3)).contains(&"patch_upstream_released"),
         "{out_3}"
     );
     let (harness_2, inv_2) = patches_harness("umbrella-patch-kept", "1.0.5", "--output=text");

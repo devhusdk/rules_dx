@@ -1,6 +1,7 @@
 extern crate alloc;
 
 mod account;
+pub use account::{CASE_EVENT_LIMIT, CASE_MESSAGE_LIMIT};
 mod changed_coverage;
 mod collect;
 mod coverage_candidate;
@@ -22,11 +23,11 @@ use dx_exec_core::common::{
     CODE_COVERAGE_SOURCES_INCOMPLETE, CODE_NO_COVERAGE_COLLECTOR, CODE_TESTS_FAILED,
     CODE_TESTS_FILTERED, CODE_WORKSPACE_WITHOUT_TESTS, bazel_exit_event, bazel_failure_code,
     bep_error_code, collect_output_account, emit_built, emit_event, kept_child, report_dx_error,
-    report_failed_with_next, write_report_document,
+    report_failed, report_write_failed, write_report_document,
 };
 use dx_exec_core::failure::CODE_NO_TESTS;
 use dx_exec_core::guidance;
-use dx_exec_core::guidance::EVIDENCE_GAP_NEXT;
+use dx_exec_core::guidance::{EVIDENCE_GAP_NEXT, REPORT_BUG_NEXT};
 use dx_exec_reports::build_failures::report_build_failures;
 use dx_exec_reports::failure_reports::write_failure_reports;
 use dx_exec_reports::skipped_targets::skipped_notice;
@@ -493,7 +494,10 @@ fn write_results_reports(
         let document = match results_document(reported, complete, bazel_code, run_id) {
             Ok(document) => document,
             Err(error) => {
-                sink.failed(&format!("cannot build the results report: {error}"), None)?;
+                sink.failed(
+                    &format!("cannot build the results report: {error}"),
+                    REPORT_BUG_NEXT,
+                )?;
                 return Ok(false);
             }
         };
@@ -550,8 +554,11 @@ fn write_planned_reports(
             Err(reason) => {
                 reports_ok = false;
                 let message = format!("failed to render {name} report: {reason}");
-                let next = (!run.detail.is_empty() && reason.message() == run.detail)
-                    .then_some(EVIDENCE_GAP_NEXT);
+                let next = if !run.detail.is_empty() && reason.message() == run.detail {
+                    EVIDENCE_GAP_NEXT
+                } else {
+                    REPORT_BUG_NEXT
+                };
                 sink.failed(&message, next)?;
                 continue;
             }

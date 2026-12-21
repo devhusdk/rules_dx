@@ -105,7 +105,10 @@ func (l *SingleLang) DoneGeneratingRules() {}
 
 func (l *SingleLang) RegisterFlags(*flag.FlagSet, string, *config.Config) {}
 
-func (l *SingleLang) CheckFlags(*flag.FlagSet, *config.Config) error { return nil }
+func (l *SingleLang) CheckFlags(_ *flag.FlagSet, c *config.Config) error {
+	CacheDirs(c)
+	return nil
+}
 
 func (l *SingleLang) KnownDirectives() []string {
 	known := []string{"dx_ignore_import"}

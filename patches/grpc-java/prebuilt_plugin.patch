@@ -1,0 +1,34 @@
+Upstream: none (rules_dx only: java_grpc_library runs the prebuilt protoc-gen-grpc-java from Maven Central instead of compiling it and libprotoc from source)
+diff --git a/compiler/BUILD.bazel b/compiler/BUILD.bazel
+--- a/compiler/BUILD.bazel
++++ b/compiler/BUILD.bazel
+@@ -47,7 +47,7 @@ proto_lang_toolchain(
+     name = "java_grpc_library_toolchain",
+     command_line = "--rpc-plugin_out=$(OUT)",
+     output_files = "single",
+-    plugin = "//compiler:grpc_java_plugin",
++    plugin = "@@//java/private/grpc:protoc_gen_grpc_java",
+     plugin_format_flag = "--plugin=protoc-gen-rpc-plugin=%s",
+     runtime = ":java_grpc_library_deps__do_not_reference",
+     visibility = ["//visibility:public"],
+@@ -57,7 +57,7 @@ proto_lang_toolchain(
+     name = "java_lite_grpc_library_toolchain",
+     command_line = "--rpc-plugin_out=lite:$(OUT)",
+     output_files = "single",
+-    plugin = "//compiler:grpc_java_plugin",
++    plugin = "@@//java/private/grpc:protoc_gen_grpc_java",
+     plugin_format_flag = "--plugin=protoc-gen-rpc-plugin=%s",
+     runtime = ":java_lite_grpc_library_deps__do_not_reference",
+     visibility = ["//visibility:public"],
+diff --git a/xds/BUILD.bazel b/xds/BUILD.bazel
+--- a/xds/BUILD.bazel
++++ b/xds/BUILD.bazel
+@@ -324,7 +324,7 @@ proto_lang_toolchain(
+     name = "java_grpc_library_toolchain",
+     command_line = "--rpc-plugin_out=$(OUT)",
+     output_files = "single",
+-    plugin = "//compiler:grpc_java_plugin",
++    plugin = "@@//java/private/grpc:protoc_gen_grpc_java",
+     plugin_format_flag = "--plugin=protoc-gen-rpc-plugin=%s",
+     runtime = ":java_grpc_library_deps",
+ )

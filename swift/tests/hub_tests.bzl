@@ -1,6 +1,7 @@
 """The checks on the swiftpm hub BUILD file."""
 
-load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "starlark_test")
+load("//core/private/testing:build_text.bzl", "build_targets", "parse_build")
+load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//swift/private/lock:hub.bzl", "build_file")
 
 _PACKAGE = {
@@ -77,23 +78,53 @@ _C_PACKAGE = {
     "version": "1.0.0",
 }
 
+def _call(kind, *args, **kwargs):
+    return struct(args = list(args), kind = kind, kwargs = kwargs)
+
+def _attrs(call, keys):
+    return struct(kind = call.kind, **{key: call.kwargs.get(key) for key in keys})
+
 def _checks():
-    c_text = build_file(_C_PACKAGE)
-    text = build_file(_PACKAGE)
+    c_targets = build_targets(build_file(_C_PACKAGE))
+    targets = build_targets(build_file(_PACKAGE))
+    headers = ["Sources/CCore/include/**/*" + ext for ext in [".h", ".hh", ".hpp", ".hxx", ".inc"]]
     return [
-        expect_equal("a product named like its target has only the package alias", _SAME_NAME.count("alias("), 1),
-        expect_equal("a product named like the package has no second alias", _PACKAGE_NAMED.count("alias("), 1),
-        expect_equal("several products have no package label", 'name = "many"' in _MANY, False),
-        expect_equal("no product leaves only the load", _NONE, 'load("%s", "swift_interop_hint", "swift_library", "swift_library_group")\nload("%s", "cc_library")\n' % (str(Label("//swift:defs.bzl")), str(Label("//cc:defs.bzl")))),
-        expect_contains("a target is a swift_library", text, 'name = "LibCore",\n    module_name = "LibCore",\n    srcs = ["Sources/LibCore/a.swift"],'),
-        expect_contains("a target and a product dependency are labels", text, 'deps = [":Helper", "//other:Other"],'),
-        expect_contains("a target does not fail on upstream warnings", text, "    warnings_as_errors = False,"),
-        expect_contains("a product with another name is an alias", text, 'name = "Lib",\n    actual = ":LibCore",'),
-        expect_contains("a C target is a cc_library with its include directory", c_text, 'name = "CCore",\n    srcs = ["Sources/CCore/ccore.c"] + glob(["Sources/CCore/private/**/*.h"]),\n    hdrs = glob(["Sources/CCore/include/**/*.h", "Sources/CCore/include/**/*.hh", "Sources/CCore/include/**/*.hpp", "Sources/CCore/include/**/*.hxx", "Sources/CCore/include/**/*.inc"]),\n    defines = [],\n    includes = ["Sources/CCore/include", "Sources/CCore/private"],'),
-        expect_contains("a C target has an interop hint", c_text, 'aspect_hints = [":CCore_hint"],'),
-        expect_contains("a Swift target has its defines", c_text, 'srcs = ["Sources/Wrap/Wrap.swift"],\n    defines = ["WRAP"],\n    deps = [":CCore"],'),
-        expect_contains("a product with several targets is a group", c_text, 'swift_library_group(\n    name = "Multi",\n    deps = [":Wrap", ":Extra"],'),
-        expect_contains("the only product is the package label", text, 'name = "lib-pkg",\n    actual = ":Lib",'),
+        expect_equal("a product named like its target has only the package alias", {name: call.kwargs["actual"] for name, call in build_targets(_SAME_NAME).items() if call.kind == "alias"}, {"same": ":Same"}),
+        expect_equal("a product named like the package has no second alias", {name: call.kwargs["actual"] for name, call in build_targets(_PACKAGE_NAMED).items() if call.kind == "alias"}, {"A": ":Core"}),
+        expect_equal("several products have no package label", sorted(build_targets(_MANY).keys()), ["A", "B"]),
+        expect_equal(
+            "no product leaves only the load",
+            parse_build(_NONE),
+            struct(
+                calls = [
+                    _call("load", str(Label("//swift:defs.bzl")), "swift_interop_hint", "swift_library", "swift_library_group"),
+                    _call("load", str(Label("//cc:defs.bzl")), "cc_library"),
+                ],
+                error = "",
+            ),
+        ),
+        expect_equal(
+            "a target is a swift_library with its dependency labels that does not fail on upstream warnings",
+            _attrs(targets["LibCore"], ["module_name", "srcs", "deps", "warnings_as_errors"]),
+            struct(kind = "swift_library", module_name = "LibCore", srcs = ["Sources/LibCore/a.swift"], deps = [":Helper", "//other:Other"], warnings_as_errors = False),
+        ),
+        expect_equal("a product with another name is an alias", _attrs(targets["Lib"], ["actual"]), struct(kind = "alias", actual = ":LibCore")),
+        expect_equal("the only product is the package label", _attrs(targets["lib-pkg"], ["actual"]), struct(kind = "alias", actual = ":Lib")),
+        expect_equal(
+            "a C target is a cc_library with its include directory and interop hint",
+            _attrs(c_targets["CCore"], ["srcs", "hdrs", "defines", "includes", "aspect_hints"]),
+            struct(
+                kind = "cc_library",
+                srcs = _call("+", ["Sources/CCore/ccore.c"], _call("glob", ["Sources/CCore/private/**/*.h"])),
+                hdrs = _call("glob", headers),
+                defines = [],
+                includes = ["Sources/CCore/include", "Sources/CCore/private"],
+                aspect_hints = [":CCore_hint"],
+            ),
+        ),
+        expect_equal("the interop hint names the C module", _attrs(c_targets["CCore_hint"], ["module_name"]), struct(kind = "swift_interop_hint", module_name = "CCore")),
+        expect_equal("a Swift target has its defines", _attrs(c_targets["Wrap"], ["srcs", "defines", "deps"]), struct(kind = "swift_library", srcs = ["Sources/Wrap/Wrap.swift"], defines = ["WRAP"], deps = [":CCore"])),
+        expect_equal("a product with several targets is a group", _attrs(c_targets["Multi"], ["deps"]), struct(kind = "swift_library_group", deps = [":Wrap", ":Extra"])),
     ]
 
 def swift_hub_tests(name, size):

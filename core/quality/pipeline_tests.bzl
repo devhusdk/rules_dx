@@ -2,7 +2,7 @@
 
 load("//core/private/testing:defs.bzl", "expect_equal", "expect_false", "expect_true", "starlark_test")
 load(":adapters.bzl", "SYNTHETIC_ADAPTERS", "SYNTHETIC_CLASS_TO_FAMILY", "adapter_supported_classes")
-load(":pipeline.bzl", "aspect_capability_blocked", "aspect_direct_maps_or_error", "drop_pipeline_tool", "filter_pipeline_by_tools", "ordered_pipeline_paths", "pipeline_stages", "pipeline_tool_error", "prune_tool_generated_sources", "resolve_pipeline", "restrict_pipeline_classes", "stage_sources", "upstream_tags")
+load(":pipeline.bzl", "aspect_capability_blocked", "aspect_direct_maps_or_error", "drop_pipeline_tool", "filter_pipeline_by_tools", "harness_pipeline", "ordered_pipeline_paths", "pipeline_stages", "pipeline_tool_error", "prune_tool_generated_sources", "resolve_pipeline", "restrict_pipeline_classes", "stage_sources", "upstream_tags")
 
 visibility(["//core/quality/tests"])
 
@@ -251,6 +251,37 @@ def pipeline_unit_tests(name):
                 [
                     {"classes": ["rust"], "sources": ["src/lib.rs"], "tool": "lint-a"},
                     {"classes": ["python"], "sources": ["src/main.py"], "tool": "lint-c"},
+                ],
+            ),
+            expect_equal(
+                "harness_pipeline gives inherited sources only to the harness tool",
+                harness_pipeline(
+                    [
+                        {"classes": ["rust"], "sources": ["src/lib.rs", "tests/own.rs"], "tool": "lint-a"},
+                        {"classes": ["rust"], "sources": ["src/lib.rs", "tests/own.rs"], "tool": "lint-b"},
+                        {"classes": ["python", "rust"], "sources": ["src/lib.rs"], "tool": "lint-c"},
+                    ],
+                    "lint-b",
+                    {"rust": ["tests/own.rs"]},
+                ),
+                [
+                    {"classes": ["rust"], "sources": ["tests/own.rs"], "tool": "lint-a"},
+                    {"classes": ["rust"], "sources": ["src/lib.rs", "tests/own.rs"], "tool": "lint-b"},
+                    {"classes": ["python", "rust"], "sources": ["tests/own.rs"], "tool": "lint-c"},
+                ],
+            ),
+            expect_equal(
+                "harness_pipeline drops a stage left with no own sources",
+                harness_pipeline(
+                    [
+                        {"classes": ["rust"], "sources": ["src/lib.rs"], "tool": "lint-a"},
+                        {"classes": ["rust"], "sources": ["src/lib.rs"], "tool": "lint-b"},
+                    ],
+                    "lint-b",
+                    {},
+                ),
+                [
+                    {"classes": ["rust"], "sources": ["src/lib.rs"], "tool": "lint-b"},
                 ],
             ),
             expect_equal(

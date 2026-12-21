@@ -7,7 +7,6 @@ use std::fs;
 
 use dx_output::{DiagnosticEvent, Origin, RelatedEvent, Severity, Snapshot};
 use dx_plan::plan::OUTPUT_GROUP;
-use dx_plan::resolve::path_in_filter;
 use std::path::{Path, PathBuf};
 
 use crate::quality_emit::equivalent;
@@ -177,17 +176,6 @@ impl Collected {
         for (path, digest) in staged.originals {
             let _unused4 = self.original_digests.entry(path).or_insert(digest);
         }
-    }
-
-    pub(crate) fn keep_paths(&mut self, filter: &[String]) {
-        let wanted = |path: &str| path_in_filter(path, filter);
-        let wanted_event = |event: &DiagnosticEvent| event.path.as_deref().is_none_or(wanted);
-        self.initial.retain(wanted_event);
-        self.terminal.retain(wanted_event);
-        self.changes.retain(|change| wanted(&change.path));
-        self.conflicts.retain(|conflict| wanted(&conflict.path));
-        self.original_digests.retain(|path, _| wanted(path));
-        self.terminal_digests.retain(|path, _| wanted(path));
     }
 
     pub(crate) fn problem_detail(&self) -> Option<String> {

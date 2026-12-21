@@ -1,4 +1,3 @@
-use crate::resolve;
 use generation_result::proto::{
     AncestorOwned, Edit, FileResult, Fix, GenerationError, GenerationManifest, IgnoredImport, Mode,
     Modification, Scope, WriteOutcome, file_result,
@@ -11,11 +10,7 @@ use std::path::Path;
 
 pub(crate) const FAILURE_MISSING_FILE: &str = "missing_file";
 
-pub(crate) const FAILURE_OUTSIDE_SCOPE: &str = "outside_scope";
-
 pub(crate) const FAILURE_UNREADABLE_FILE: &str = "unreadable_file";
-
-pub(crate) const FAILURE_WRITE_FAILED: &str = "write_failed";
 
 pub(crate) const FAILURE_WRITE_MISMATCH: &str = "write_mismatch";
 
@@ -146,20 +141,6 @@ struct IntendedScope {
     #[serde(default)]
     results_complete: bool,
     value: String,
-}
-
-#[inline]
-pub fn apply_within(manifest: &mut GenerationManifest, workspace: &Path, writable: &[String]) {
-    for file in &mut manifest.files {
-        let (outcome, failure_code) = if resolve::path_in_filter(&file.path, writable) {
-            write_checked(workspace, file)
-        } else {
-            (WriteOutcome::NotApplied, FAILURE_OUTSIDE_SCOPE)
-        };
-        file.outcome = i32::from(outcome);
-        failure_code.clone_into(&mut file.failure_code);
-    }
-    manifest.mode = i32::from(Mode::Default);
 }
 
 fn check_joinable(path: &str) -> Result<(), FinalizeError> {
@@ -421,125 +402,11 @@ fn gazelle_status(
     }
 }
 
-fn write_checked(workspace: &Path, file: &FileResult) -> (WriteOutcome, &'static str) {
-    let Ok(candidate) = generation_result::candidate(file) else {
-        return (WriteOutcome::NotApplied, FAILURE_WRITE_MISMATCH);
-    };
-    let target = match dx_path_resolve::resolve_target_in_workspace(workspace, &file.path) {
-        Ok(target) => target,
-        Err(err) if err.kind() == ErrorKind::InvalidInput => {
-            return (WriteOutcome::NotApplied, FAILURE_OUTSIDE_SCOPE);
-        }
-        Err(_) => return (WriteOutcome::NotApplied, FAILURE_UNREADABLE_FILE),
-    };
-    let current = match fs::read(&target) {
-        Ok(bytes) => Some(bytes),
-        Err(err) if err.kind() == ErrorKind::NotFound => None,
-        Err(_) => return (WriteOutcome::NotApplied, FAILURE_UNREADABLE_FILE),
-    };
-    let unchanged = match file.change {
-        Some(file_result::Change::CreateContent(_)) => current.is_none(),
-        Some(file_result::Change::Modification(ref modification)) => current
-            .as_ref()
-            .is_some_and(|bytes| *bytes == modification.original_content),
-        None => false,
-    };
-    if !unchanged {
-        return (WriteOutcome::NotApplied, FAILURE_WRITE_MISMATCH);
-    }
-    let written = match target.parent() {
-        Some(parent) => fs::create_dir_all(parent),
-        None => Ok(()),
-    }
-    .and_then(|()| dx_atomic_fs::write_atomic(&target, &candidate));
-    match written {
-        Ok(()) => (WriteOutcome::Applied, ""),
-        Err(_) => (WriteOutcome::NotApplied, FAILURE_WRITE_FAILED),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use core::error::Error;
     use core::fmt::Write as _;
-    use dx_os_sys_core::fs::link_dir;
-    #[cfg(unix)]
-    use dx_os_sys_core::fs::link_file;
-
-    #[test]
-    fn apply_within_refuses_a_directory_link_out_of_the_workspace() {
-        let dir = dx_test_scratch::tempdir("dx-finalize-test-");
-        let outside = dx_test_scratch::tempdir("dx-finalize-outside-");
-        fs::write(outside.path().join("BUILD.bazel"), b"abc\n").unwrap();
-        let parent = dir.path().join("rust/tests/fixtures");
-        fs::create_dir_all(&parent).unwrap();
-        link_dir(outside.path(), &parent.join("hello")).unwrap();
-        let mut manifest = checked(dir.path());
-        apply_within(&mut manifest, dir.path(), &["rust".to_owned()]);
-        let file = &manifest.files[0];
-        assert_eq!(file.outcome, i32::from(WriteOutcome::NotApplied));
-        assert_eq!(file.failure_code, FAILURE_OUTSIDE_SCOPE);
-        assert_eq!(
-            fs::read(outside.path().join("BUILD.bazel")).unwrap(),
-            b"abc\n"
-        );
-    }
-
-    #[test]
-    fn apply_within_writes_only_writable_paths() {
-        let path = "rust/tests/fixtures/hello/BUILD.bazel";
-        for (writable, contents, outcome, failure, after) in [
-            (
-                path,
-                &b"abc\n"[..],
-                WriteOutcome::Applied,
-                "",
-                &b"xyz\n"[..],
-            ),
-            ("rust/tests", b"abc\n", WriteOutcome::Applied, "", b"xyz\n"),
-            (
-                "rust/tests/fixtures/hello/lib.rs",
-                b"abc\n",
-                WriteOutcome::NotApplied,
-                FAILURE_OUTSIDE_SCOPE,
-                b"abc\n",
-            ),
-            (
-                path,
-                b"moved\n",
-                WriteOutcome::NotApplied,
-                FAILURE_WRITE_MISMATCH,
-                b"moved\n",
-            ),
-        ] {
-            let dir = workspace_with(b"abc\n");
-            let mut manifest = checked(dir.path());
-            fs::write(dir.path().join(path), contents).unwrap();
-            apply_within(&mut manifest, dir.path(), &[writable.to_owned()]);
-            assert_eq!(manifest.mode, i32::from(Mode::Default), "{writable}");
-            let file = &manifest.files[0];
-            assert_eq!(file.outcome, i32::from(outcome), "{writable}");
-            assert_eq!(file.failure_code, failure, "{writable}");
-            assert_eq!(fs::read(dir.path().join(path)).unwrap(), after);
-        }
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn apply_within_writes_through_a_file_link_inside_the_workspace() {
-        let dir = workspace_with(b"");
-        let hello = dir.path().join("rust/tests/fixtures/hello");
-        fs::write(hello.join("real.bazel"), b"abc\n").unwrap();
-        fs::remove_file(hello.join("BUILD.bazel")).unwrap();
-        link_file(Path::new("real.bazel"), &hello.join("BUILD.bazel")).unwrap();
-        let mut manifest = checked(dir.path());
-        apply_within(&mut manifest, dir.path(), &["rust".to_owned()]);
-        assert_eq!(manifest.files[0].outcome, i32::from(WriteOutcome::Applied));
-        let link = fs::symlink_metadata(hello.join("BUILD.bazel")).unwrap();
-        assert!(link.file_type().is_symlink());
-        assert_eq!(fs::read(hello.join("real.bazel")).unwrap(), b"xyz\n");
-    }
 
     #[test]
     fn base64_vectors() {
@@ -609,18 +476,6 @@ mod tests {
         })
         .unwrap_err();
         assert!(matches!(err, FinalizeError::Invalid(_)), "{err}");
-    }
-
-    fn checked(dir: &Path) -> GenerationManifest {
-        finalize(&FinalizeInput {
-            intended_json: &payload("check", true),
-            workspace: dir,
-            check: true,
-            bazel_code: 0,
-            patch_written: false,
-        })
-        .unwrap()
-        .manifest
     }
 
     #[test]

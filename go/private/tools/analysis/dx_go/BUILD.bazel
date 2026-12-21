@@ -3,6 +3,7 @@ load("@rules_go//go:def.bzl", "go_cross_binary")
 load("//core:platform_key.bzl", "exe_name", "on_windows", "platform_name")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load("//go:defs.bzl", "go_binary", "go_library", "go_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 exports_files(
     ["BUILD.bazel"],
@@ -37,7 +38,7 @@ go_binary(
         platform = "@rules_go//go/toolchain:" + go_platform,
         tags = ["manual"],
         target = target,
-        visibility = ["//visibility:private"],
+        visibility = ["//tools/prebuilt:__pkg__"],
     )
     for name, target in {
         "dx_go": ":dx_go",
@@ -78,3 +79,5 @@ go_test(
         "dx_staticcheck",
     ]
 ]
+
+module_srcs(name = "module_srcs")

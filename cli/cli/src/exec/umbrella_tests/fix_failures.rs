@@ -1,16 +1,20 @@
 use super::super::explain_selection_stop;
 use super::runners::FailAt;
 use super::runners::FailFrom;
+use super::support::SHARED_BUILD_LAUNCHES;
 use super::support::fail_shared_build_under;
+use super::support::launched_phases;
 use super::support::partial_failure_harness;
 use super::support::refused_format;
 use super::support::staged_runner;
 use super::support::umbrella_invocation;
+use super::support::verified_phases;
 use crate::exec::test_support::FORMAT_ASPECT;
 use crate::exec::test_support::FakeRunner;
 use crate::exec::test_support::Harness;
 use crate::exec::test_support::LINT_ASPECT;
 use crate::exec::test_support::RENDERED_E0308;
+use crate::exec::test_support::event_codes;
 use crate::exec::test_support::events_of_kind;
 use crate::exec::test_support::failed_action;
 use crate::exec::test_support::failed_target;
@@ -22,6 +26,8 @@ use dx_output::OutputMode;
 use quality_result::proto::Convergence;
 use serde_json::Value;
 use std::fs;
+
+const REFUSED_FORMAT_LAUNCHES: [&str; 5] = ["generate", "format", "lint", "typecheck", "generate"];
 
 fn compile_fail_at_lint(harness: &Harness) -> FailAt<FakeRunner> {
     let uri = stderr_file(harness, "lint-clippy", RENDERED_E0308);
@@ -36,30 +42,33 @@ fn compile_fail_at_lint(harness: &Harness) -> FailAt<FakeRunner> {
 
 #[test]
 fn fix_apply_fails_when_format_refuses_a_stale_source() {
-    let harness = refused_format("umbrella-fix-refused");
-    let (code, out, err) = harness.run(&["check", "--apply", "--output=text"]);
-    assert_eq!(code, 1i32, "{out}{err}");
-    assert_eq!(
-        fs::read(harness.workspace.join("src/a.py")).expect("source"),
-        b"z = 2\n"
-    );
-    assert!(
-        err.contains("Not applied: src/a.py (stale_source)"),
-        "{err}"
-    );
-    assert!(out.contains("Running lint analysis for //..."), "{out}");
-    assert!(out.contains("Running typecheck analysis"), "{out}");
-    assert!(out.contains("Running generate"), "{out}");
-    assert_eq!(
-        harness.seen_env.borrow().len(),
-        5,
-        "every phase launches once, then generate is re-checked; the refused format is not"
-    );
-
     let harness_10 = refused_format("umbrella-fix-refused-json");
     let (code_8, out_5, err_6) = harness_10.run(&["check", "--apply", "--output=json"]);
     assert_eq!(code_8, 1i32, "{out_5}{err_6}");
+    assert_eq!(
+        fs::read(harness_10.workspace.join("src/a.py")).expect("source"),
+        b"z = 2\n"
+    );
     let events = json_events(&out_5);
+    let refusals: Vec<(&str, &str, &str)> = events_of_kind(&events, "change")
+        .into_iter()
+        .map(|change| {
+            (
+                change["correlation"].as_str().expect("correlation"),
+                change["path"].as_str().expect("path"),
+                change["reason"].as_str().expect("reason"),
+            )
+        })
+        .collect();
+    assert_eq!(
+        refusals,
+        ["check/format", "check/lint", "check/typecheck"].map(|phase| (
+            phase,
+            "src/a.py",
+            "stale_source"
+        )),
+        "{out_5}"
+    );
     let format_finished = events_of_kind(&events, "phase_finished")
         .into_iter()
         .find(|event| event["phase"] == "format")
@@ -70,17 +79,16 @@ fn fix_apply_fails_when_format_refuses_a_stale_source() {
         serde_json::json!(1i32),
         "{out_5}"
     );
-    assert!(
-        events.iter().all(|event| !event["correlation"]
-            .as_str()
-            .is_some_and(|correlation| correlation.starts_with("verify/"))),
-        "{out_5}"
-    );
+    assert_eq!(verified_phases(&events), ["generate"], "{out_5}");
     assert_eq!(
         events.last().expect("last")["exit_code"],
         serde_json::json!(1i32)
     );
-    assert_eq!(harness_10.seen_env.borrow().len(), 5);
+    assert_eq!(
+        launched_phases(&harness_10),
+        REFUSED_FORMAT_LAUNCHES,
+        "generate is re-checked after the apply; the refused format is not"
+    );
 }
 
 #[test]
@@ -91,8 +99,8 @@ fn fix_runs_every_phase_after_a_tool_failure() {
     let (code, out, err) = harness.execute_with(&inv, &runner);
     assert_eq!(code, 1i32, "{out}{err}");
     assert_eq!(
-        runner.launches.get(),
-        2,
+        launched_phases(&harness),
+        SHARED_BUILD_LAUNCHES,
         "generate and the build every quality phase reads"
     );
     let events = json_events(&out);
@@ -251,17 +259,20 @@ fn fix_apply_does_not_recheck_the_failed_phase() {
         "format applied before typecheck failed"
     );
     assert_eq!(
-        runner.launches.get(),
-        7,
-        "five phase launches plus the generate and format rechecks, never the failed typecheck"
+        launched_phases(&harness),
+        [
+            "generate",
+            "format",
+            "lint",
+            "typecheck",
+            "generate",
+            "generate",
+            "format"
+        ],
+        "the generate and format rechecks follow the apply, never the failed typecheck"
     );
     let events = json_events(&out);
-    assert!(
-        events.iter().all(|event| event["correlation"]
-            .as_str()
-            .is_none_or(|correlation| correlation != "verify/typecheck")),
-        "{out}"
-    );
+    assert!(!verified_phases(&events).contains(&"typecheck"), "{out}");
     assert_eq!(
         events.last().expect("last")["exit_code"],
         serde_json::json!(1i32)
@@ -289,8 +300,8 @@ fn check_runs_every_phase_after_a_tool_failure() {
         "{err}"
     );
     assert_eq!(
-        runner.launches.get(),
-        2,
+        launched_phases(&harness),
+        SHARED_BUILD_LAUNCHES,
         "generate and the build every quality phase reads"
     );
 }
@@ -309,8 +320,8 @@ fn check_runs_every_phase_after_a_lint_compile_error() {
     let (code, out, err) = harness.execute_with(&inv, &runner);
     assert_eq!(code, 1i32, "{out}{err}");
     assert_eq!(
-        runner.launches.get(),
-        2,
+        launched_phases(&harness),
+        SHARED_BUILD_LAUNCHES,
         "generate and the build every quality phase reads"
     );
     let events = json_events(&out);
@@ -327,7 +338,7 @@ fn check_runs_every_phase_after_a_lint_compile_error() {
             && event["correlation"] == "check/lint"),
         "{out}"
     );
-    assert!(!out.contains("analysis_failed"), "{out}");
+    assert!(!event_codes(&events).contains(&"analysis_failed"), "{out}");
     let failures = events_of_kind(&events, "build_failure");
     assert_eq!(failures.len(), 1, "{out}");
     assert_eq!(failures[0]["correlation"], "check/lint");
@@ -345,7 +356,11 @@ fn fix_stops_after_a_lint_compile_error() {
     let inv = umbrella_invocation(&harness, &["check", "--apply", "--output=json"]);
     let (code, out, err) = harness.execute_with(&inv, &runner);
     assert_eq!(code, 1i32, "{out}{err}");
-    assert_eq!(runner.launches.get(), 3, "typecheck never launches");
+    assert_eq!(
+        launched_phases(&harness),
+        ["generate", "format", "lint"],
+        "typecheck never launches"
+    );
     let events = json_events(&out);
     let skipped: Vec<&str> = events_of_kind(&events, "notice")
         .iter()

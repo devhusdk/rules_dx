@@ -15,10 +15,10 @@ use dx_exec_core::common::{
     CODE_COMMITS_UNAVAILABLE, CODE_PATCH_UPSTREAM_RELEASED, CODE_UMBRELLA_PHASE_FINDINGS,
     CODE_UMBRELLA_PHASE_SKIPPED, CODE_VERIFICATION_FAILED, Env, LatchedOut, PhaseEffects,
     PhaseKind, PhaseRun, check_stdout_write, emit_built, emit_event, kept_child, pre_exec,
-    print_phase, report_failed, write_report_file,
+    print_phase, report_write_failed, write_report_file,
 };
 use dx_exec_core::failure::CODE_INVALID_SCOPE;
-use dx_exec_quality::check_build::SharedChecks;
+use dx_exec_quality::check_build::UmbrellaChecks;
 use dx_exec_quality::execute_quality_request;
 use dx_exec_quality::{execute_quality_phase, guard_build_output};
 use dx_output::{
@@ -26,12 +26,11 @@ use dx_output::{
     error_event, nest_phase_event, notice_event, quality_started, read_event, report_event,
     with_correlation, write_event,
 };
-use dx_path::posix;
 use dx_plan::args::{Command, Invocation, ReportRequest, UmbrellaRequest};
 use dx_plan::plan::spec;
 use dx_plan::reports::{StandardFormat, plan_reports};
 use dx_plan::resolve::base::{PlanError, base_commit, base_expected};
-use dx_plan::resolve::{MemoizedGraphQuery, QueryRunner, path_filter};
+use dx_plan::resolve::{MemoizedGraphQuery, QueryRunner};
 use dx_process::Runner;
 use dx_process_core::interrupted;
 use relay::{Relay, Tee};
@@ -387,15 +386,11 @@ struct Run {
     quality_applied: bool,
     reports_ok: bool,
     rerun_planned: bool,
-    shared: Option<SharedChecks>,
+    shared: UmbrellaChecks,
     skip_cause: String,
     stdout_exit: Option<i32>,
     stop_code: Option<i32>,
     walls: Vec<PhaseWall>,
-}
-
-fn shared_checks(request: &UmbrellaRequest) -> Option<SharedChecks> {
-    (!request.applies()).then(|| SharedChecks::new(request))
 }
 
 enum Step {
@@ -430,7 +425,7 @@ impl Run {
             quality_applied: false,
             reports_ok: true,
             rerun_planned: false,
-            shared: shared_checks(request),
+            shared: UmbrellaChecks::new(request),
             skip_cause: String::from("an earlier phase failed"),
             stdout_exit: None,
             stop_code: None,
@@ -1046,34 +1041,8 @@ fn umbrella_requests(
     Ok((request, Some(discarding)))
 }
 
-const BUILD_FILE_NAMES: [&str; 2] = ["BUILD.bazel", "BUILD"];
-
-fn writable_paths(workspace: &Path, changed_files: &[String]) -> Vec<String> {
-    let mut paths = changed_files.to_vec();
-    for file in changed_files {
-        if workspace.join(file).is_dir() {
-            continue;
-        }
-        let mut dir = Path::new(file).parent();
-        while let Some(path) = dir {
-            let build = BUILD_FILE_NAMES
-                .iter()
-                .map(|name| path.join(name))
-                .find(|candidate| workspace.join(candidate).is_file());
-            if let Some(found) = build {
-                paths.push(posix(&found));
-                break;
-            }
-            dir = path.parent();
-        }
-    }
-    paths.sort();
-    paths.dedup();
-    paths
-}
-
 pub(crate) fn execute_umbrella(invocation: &Invocation, env: Env<'_>) -> i32 {
-    let (mut request, mut discarding) = match umbrella_requests(invocation) {
+    let (request, discarding) = match umbrella_requests(invocation) {
         Ok(requests) => requests,
         Err(message) => {
             let Env {
@@ -1095,14 +1064,6 @@ pub(crate) fn execute_umbrella(invocation: &Invocation, env: Env<'_>) -> i32 {
             return pre_exec(invocation.output, out, err, message.message());
         }
     };
-    if request.writable.is_none()
-        && let Some(paths) = path_filter(&request.targets, env.workspace)
-    {
-        request.writable = Some(writable_paths(env.workspace, &paths));
-    }
-    if let Some(later) = discarding.as_mut() {
-        later.writable.clone_from(&request.writable);
-    }
     execute_umbrella_request(&request, discarding.as_ref(), env)
 }
 
@@ -1231,7 +1192,7 @@ fn execute_phase(
     phase_reports: Vec<ReportRequest>,
     phase_out: &mut dyn Write,
     phase_err: &mut dyn Write,
-    shared: Option<&mut SharedChecks>,
+    shared: &mut UmbrellaChecks,
 ) -> PhaseRun {
     let request = base.request;
     let phase_env = base.env(phase_nonce, phase_out, phase_err);
@@ -1245,7 +1206,7 @@ fn execute_phase(
         execute_test_phase(test, phase_env)
     } else {
         match request.phase_quality_request(phase, phase_reports) {
-            Ok(phase_request) => execute_quality_phase(&phase_request, phase_env, shared),
+            Ok(phase_request) => execute_quality_phase(&phase_request, phase_env, Some(shared)),
             Err(message) if request.common.output == OutputMode::Json => PhaseRun {
                 code: pre_exec(
                     request.common.output,
@@ -1330,7 +1291,7 @@ fn run_step(
         )
     };
     let mut elapsed = started.elapsed();
-    if let Some(build) = run.shared.as_mut().and_then(SharedChecks::take_timing) {
+    if let Some(build) = run.shared.take_timing() {
         elapsed = elapsed.saturating_sub(build.wall);
         let counts = print_phase(
             output,
@@ -1421,7 +1382,7 @@ fn buffer_phase(
         phase_reports,
         &mut phase_out,
         &mut phase_err,
-        run.shared.as_mut(),
+        &mut run.shared,
     );
     ran.kind = settled_kind(ran.code, ran.kind);
     if ran.kind == PhaseKind::Selection && ran.code != 0i32 {
@@ -1458,7 +1419,7 @@ fn relay_phase(
         phase_reports,
         &mut relay,
         &mut tee,
-        run.shared.as_mut(),
+        &mut run.shared,
     );
     ran.kind = settled_kind(ran.code, ran.kind);
     let phase_err = tee.into_copy();
@@ -1522,7 +1483,7 @@ fn run_umbrella(
             && !heap_keeps_analysis(query_runner, workspace, &request.bazel_startup_options)
         {
             base.request = later;
-            run.shared = shared_checks(later);
+            run.shared.replan(later);
         }
         match run_step(&base, &graph_memo, &mut run, current, out, err) {
             Step::Next => {}
@@ -1581,12 +1542,9 @@ fn write_phase_reports(
         {
             if let Err(error) = write_report_file(base.workspace, &report.destination, &document) {
                 run.reports_ok = false;
-                if let Err(exit) = report_failed(
-                    out,
-                    err,
-                    request.common.output,
-                    &format!("failed to write {} report to {error}", report.format),
-                ) {
+                if let Err(exit) =
+                    report_write_failed(out, err, request.common.output, &report.format, &error)
+                {
                     run.stdout_exit = Some(exit);
                     break;
                 }

@@ -1,6 +1,6 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
-load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI")
 
 package(default_visibility = VIS_CLI)
@@ -73,6 +73,7 @@ rust_library(
     visibility = VIS_CLI + [
         "//deploy/private:__pkg__",
         "//deploy/private/release:__pkg__",
+        "//tools/prebuilt:__pkg__",
     ],
     deps = [
         "//cli/archive:dx_archive",
@@ -156,6 +157,7 @@ rust_test(
         "src/locks_tests/go_mod.rs",
         "src/locks_tests/javascript.rs",
         "src/locks_tests/licenses.rs",
+        "src/locks_tests/malformed.rs",
         "src/locks_tests/mod.rs",
         "src/locks_uv.rs",
         "src/notice_manifest.rs",
@@ -281,8 +283,4 @@ exports_files(
     visibility = ["//tools/ci:__pkg__"],
 )
 
-filegroup(
-    name = "module_srcs",
-    srcs = module_srcs_glob(),
-    visibility = ["//:__subpackages__"],
-)
+module_srcs(name = "module_srcs")

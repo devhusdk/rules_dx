@@ -42,39 +42,6 @@ pub(crate) fn normalize_rel(raw: &str) -> Result<String, ResolveError> {
     Ok(parts.join("/"))
 }
 
-#[must_use]
-#[inline]
-pub fn path_filter(scopes: &[String], workspace: &Path) -> Option<Vec<String>> {
-    use std::fs;
-    let mut cache = PackageCache::default();
-    let mut paths = Vec::new();
-    for raw in scopes {
-        if raw.starts_with('@') || raw.starts_with(':') || raw.starts_with("//") {
-            return None;
-        }
-        let rel = normalize_rel(raw).ok()?;
-        let _unused = fs::symlink_metadata(workspace.join(&rel)).ok()?;
-        let is_clippy_config = rel.rsplit('/').next() == Some("clippy.toml");
-        match cache.enclosing(workspace, &rel) {
-            Some((package, _)) if is_clippy_config => paths.push(package),
-            _ => paths.push(rel),
-        }
-    }
-    (!paths.is_empty()).then_some(paths)
-}
-
-#[must_use]
-#[inline]
-pub fn path_in_filter(path: &str, filter: &[String]) -> bool {
-    filter.iter().any(|entry| {
-        entry.is_empty()
-            || path == entry
-            || path
-                .strip_prefix(entry.as_str())
-                .is_some_and(|rest| rest.starts_with('/'))
-    })
-}
-
 fn dir_pattern(rel: &str) -> String {
     if rel.is_empty() {
         "//...".to_owned()
@@ -392,7 +359,7 @@ mod tests {
     use super::*;
     use crate::resolve::query::quote_label;
     use crate::resolve::resolve;
-    use crate::resolve::rule_graph::QUERY_FLAGS;
+    use crate::resolve::rule_graph::{QUERY_FLAGS, packages_expression};
     use dx_process::Scope;
     use dx_test_scratch::write;
 
@@ -512,7 +479,7 @@ mod tests {
         assert_eq!(calls[0].1, workspace, "query runs in the workspace");
         let mut expected = strings(&["bazel", "--nohome_rc", "--nosystem_rc", "query"]);
         expected.extend(strings(&QUERY_FLAGS));
-        expected.push("kind('rule', set(\"//pkg:all\"))".to_owned());
+        expected.push(packages_expression(&strings(&["//pkg:a.py"])));
         assert_eq!(calls[0].0, expected);
     }
 
@@ -614,8 +581,8 @@ mod tests {
         let calls = query.calls();
         assert_eq!(calls.len(), 1);
         assert_eq!(
-            calls[0].0.last().expect("expression"),
-            "kind('rule', set(\"//pkg:all\"))"
+            calls[0].0.last(),
+            Some(&packages_expression(&strings(&["//pkg:my file.py"])))
         );
         assert_eq!(quote_label("//pkg:a\"b\\c"), "\"//pkg:a\\\"b\\\\c\"");
     }
@@ -637,8 +604,11 @@ mod tests {
         let calls = query.calls();
         assert_eq!(calls.len(), 1, "one rule graph query covers every file");
         assert_eq!(
-            calls[0].0.last().expect("expression"),
-            "kind('rule', set(\"//pkg:all\"))"
+            calls[0].0.last(),
+            Some(&packages_expression(&strings(&[
+                "//pkg:a.py",
+                "//pkg:b.py"
+            ])))
         );
     }
 
@@ -1074,34 +1044,6 @@ mod tests {
             }
         );
         assert!(err.to_string().contains("not a package"), "{err}");
-    }
-
-    #[test]
-    fn path_filter_needs_every_scope_to_be_a_path() {
-        let scratch = dx_test_scratch::tempdir("dx-resolve-test-path-filter-");
-        let workspace = scratch.path();
-        write(workspace, "src/a.py", "x\n").unwrap();
-        let filter = path_filter(&strings(&["./src/a.py", "src"]), workspace).expect("paths");
-        assert_eq!(filter, strings(&["src/a.py", "src"]));
-        assert!(path_filter(&strings(&["src/a.py", "//src:lib"]), workspace).is_none());
-        assert!(path_filter(&strings(&["missing.py"]), workspace).is_none());
-        assert!(path_in_filter("src/a.py", &strings(&["src/a.py"])));
-        assert!(path_in_filter("src/a.py", &strings(&["src"])));
-        assert!(!path_in_filter("src/b.py", &strings(&["src/a.py"])));
-        assert!(!path_in_filter("src2/a.py", &strings(&["src"])));
-    }
-
-    #[test]
-    fn path_filter_widens_a_clippy_config_to_its_package() {
-        let scratch = dx_test_scratch::tempdir("dx-resolve-test-path-filter-clippy-");
-        let workspace = scratch.path();
-        write(workspace, "crate/BUILD.bazel", "").unwrap();
-        write(workspace, "crate/clippy.toml", "").unwrap();
-        write(workspace, "crate/src/lib.rs", "").unwrap();
-        let filter = path_filter(&strings(&["crate/clippy.toml"]), workspace).expect("paths");
-        assert_eq!(filter, strings(&["crate"]));
-        let lib_filter = path_filter(&strings(&["crate/src/lib.rs"]), workspace).expect("paths");
-        assert_eq!(lib_filter, strings(&["crate/src/lib.rs"]));
     }
 
     #[cfg(unix)]

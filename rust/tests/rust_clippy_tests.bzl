@@ -1,8 +1,10 @@
 """Tests of the dx clippy aspect."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("@rules_rust//rust:defs.bzl", "rust_common")
 load("//core:msvc_crt.bzl", "MSVC_STATIC_CRT_CONFIG")
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
+load("//rust/private/quality:rust.bzl", "real_rust_lint_aspect")
 load("//rust/private/quality:rust_clippy.bzl", "ALLOW_UNSAFE_CODE", "DxClippyInfo", "dx_clippy_aspect", "test_crate_flags")
 
 def _clippy_out_dir_test_impl(env, target):
@@ -23,6 +25,22 @@ clippy_out_dir_test = target_test(
         str(Label("@rules_rust//rust/settings:pipelined_compilation")): True,
     },
     extra_target_under_test_aspects = [dx_clippy_aspect],
+)
+
+def _delegated_clippy_lint_test_impl(env, target):
+    actions = target.actions
+    quality = [a for a in actions if a.mnemonic.startswith("DxRealQuality") or a.mnemonic.startswith("DxQuality")]
+    asserts.equals(env, ["DxRealQualityLint"], [a.mnemonic for a in quality], "a delegated Clippy lint shard is one action, not a split plan, exec and parse")
+    diagnostics = target[DxClippyInfo].diagnostics
+    asserts.true(env, len(diagnostics) > 0, "Clippy reports no diagnostics, so the shard is not delegated")
+    if len(quality) == 1:
+        inputs = quality[0].inputs.to_list()
+        unread = [f.path for f in diagnostics if f not in inputs]
+        asserts.equals(env, [], unread, "the lint shard does not read the Clippy diagnostics")
+
+delegated_clippy_lint_test = target_test(
+    _delegated_clippy_lint_test_impl,
+    extra_target_under_test_aspects = [real_rust_lint_aspect],
 )
 
 def _clippy_unsafe_code_test_impl(ctx):
@@ -96,5 +114,60 @@ clippy_linker_inputs_test = analysistest.make(
     _clippy_linker_inputs_test_impl,
     attrs = {"native": attr.label(doc = "A native library the crate under test links.")},
     config_settings = MSVC_STATIC_CRT_CONFIG,
+    extra_target_under_test_aspects = [dx_clippy_aspect],
+)
+
+def _variant_metadata(infos):
+    """Returns the .rmeta of every library Clippy writes one for in infos and their dependencies, by crate owner."""
+    found = {}
+    seen = {}
+    pending = list(infos.items())
+    for _ in range(1000):
+        if not pending:
+            break
+        owner, info = pending.pop()
+        if owner in seen:
+            continue
+        seen[owner] = True
+        pending.extend(info.deps.items())
+        if info.variant:
+            found[owner] = info.variant.crate_info.metadata
+    return found
+
+def _clippy_graph_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    target = analysistest.target_under_test(env)
+    clippy = [a for a in target.actions if a.mnemonic == "Clippy"]
+    asserts.equals(env, 1, len(clippy), "want one Clippy action")
+    if len(clippy) != 1:
+        return analysistest.end(env)
+    inputs = clippy[0].inputs.to_list()
+    info = target[DxClippyInfo]
+    variants = _variant_metadata(info.deps)
+    want = [dep.label for dep in ctx.attr.clippy_metadata]
+    for dep in target[rust_common.crate_info].deps.to_list():
+        if not dep.crate_info or dep.crate_info.owner.workspace_name:
+            continue
+        plain = dep.crate_info.metadata or dep.crate_info.output
+        if dep.crate_info.owner in want:
+            asserts.true(env, dep.crate_info.owner in variants, "%s writes no Clippy metadata" % dep.crate_info.owner)
+            asserts.true(env, variants.get(dep.crate_info.owner) in inputs, "Clippy does not read the Clippy metadata of %s" % dep.crate_info.owner)
+            asserts.false(env, plain in inputs, "Clippy reads the rustc metadata of %s" % dep.crate_info.owner)
+        else:
+            asserts.true(env, plain in inputs, "Clippy does not read the rustc metadata of %s" % dep.crate_info.owner)
+    if not want:
+        read = [f.path for f in variants.values() if f in inputs]
+        asserts.equals(env, [], read, "Clippy mixes Clippy metadata with rustc metadata built against other copies of it")
+    asserts.equals(env, ctx.attr.writes_metadata, info.variant != None, "whether Clippy writes metadata")
+    if info.variant:
+        asserts.true(env, info.variant.crate_info.metadata in clippy[0].outputs.to_list(), "Clippy does not write the metadata it provides")
+    return analysistest.end(env)
+
+clippy_graph_test = analysistest.make(
+    _clippy_graph_test_impl,
+    attrs = {
+        "clippy_metadata": attr.label_list(doc = "The workspace libraries whose Clippy metadata the Clippy of the crate under test reads; it reads the rustc metadata of the others."),
+        "writes_metadata": attr.bool(doc = "Whether the Clippy of the crate under test writes metadata for its dependents."),
+    },
     extra_target_under_test_aspects = [dx_clippy_aspect],
 )

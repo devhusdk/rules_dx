@@ -9,7 +9,7 @@ use crate::paths::{
     tool_dirs, windows_bash, windows_host_dirs, windows_msvc_denies, windows_passthrough,
     windows_tool_dirs,
 };
-use crate::probes::{leaks_build_windows, probe_expectation};
+use crate::probes::probe_expectation;
 use dx_path::host::Os;
 use std::env;
 use std::fs;
@@ -85,18 +85,6 @@ fn canonical_paths_have_no_verbatim_prefix() {
     let real = canonical(&dir).unwrap();
     assert_eq!(dx_path::without_verbatim(&real), real);
     assert!(canonical(&dir.join("dx-hermetic-missing-path")).is_none());
-}
-
-#[test]
-fn windows_leak_package_uses_powershell_and_keeps_the_markers() {
-    let build = leaks_build_windows("python");
-    assert!(build.contains("cmd_ps = \"python --version | Out-File"));
-    assert!(build.contains("dx-hermetic: home config absent"));
-    assert!(build.contains("TcpClient('1.1.1.1', 443)"));
-    assert!(build.contains("os error "));
-    assert!(!build.contains("/dev/tcp"));
-    assert_eq!(build.matches("\"manual\"").count(), 3);
-    assert!(build.contains("\"requires-network\""));
 }
 
 #[test]

@@ -23,6 +23,15 @@ def tools_gen(name, out):
         content = tools_rust().splitlines() + [""],
     )
 
+def tools_support_gen(name, out):
+    """Declares the support entries of every tool, keyed by tool id, as JSON."""
+    write_file(
+        name = name,
+        out = out,
+        content = [json.encode({tool.id: tool.support for tool in TOOLS}), ""],
+        testonly = True,
+    )
+
 _CONFIG_HEADER = """// Generated from core/quality/tools.bzl.
 
 pub const TOOL_CONFIGS: &[ToolConfig] = &[

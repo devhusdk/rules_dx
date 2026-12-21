@@ -530,7 +530,7 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
       "severity": {
         "categories": {},
         "default": null,
-        "floor": null
+        "floor": "info"
       },
       "support": [
         {
@@ -932,7 +932,7 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
       "severity": {
         "categories": {},
         "default": null,
-        "floor": "warning"
+        "floor": null
       },
       "support": [
         {
@@ -2077,7 +2077,7 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
       "severity": {
         "categories": {},
         "default": null,
-        "floor": "warning"
+        "floor": null
       },
       "support": [
         {
@@ -2445,7 +2445,7 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
       "severity": {
         "categories": {},
         "default": null,
-        "floor": "warning"
+        "floor": null
       },
       "support": [
         {
@@ -3591,7 +3591,7 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
       "severity": {
         "categories": {},
         "default": null,
-        "floor": "warning"
+        "floor": null
       },
       "support": [
         {
@@ -3832,7 +3832,7 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
       "severity": {
         "categories": {},
         "default": null,
-        "floor": "warning"
+        "floor": null
       },
       "support": [
         {
@@ -4809,7 +4809,7 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
           "Avoid restricted": "error"
         },
         "default": null,
-        "floor": null
+        "floor": "info"
       },
       "support": [
         {
@@ -4917,7 +4917,7 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
       "severity": {
         "categories": {},
         "default": null,
-        "floor": "warning"
+        "floor": null
       },
       "support": [
         {
@@ -5094,7 +5094,7 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
           "lint/suspicious": "warning"
         },
         "default": null,
-        "floor": null
+        "floor": "info"
       },
       "support": [
         {
@@ -5760,7 +5760,7 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
       "severity": {
         "categories": {},
         "default": null,
-        "floor": "warning"
+        "floor": null
       },
       "support": [
         {
@@ -6207,7 +6207,7 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
       "severity": {
         "categories": {},
         "default": null,
-        "floor": "warning"
+        "floor": null
       },
       "support": [
         {
@@ -7227,7 +7227,7 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
       "severity": {
         "categories": {},
         "default": null,
-        "floor": "warning"
+        "floor": null
       },
       "support": [
         {
@@ -7658,7 +7658,7 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
       "severity": {
         "categories": {},
         "default": null,
-        "floor": "warning"
+        "floor": null
       },
       "support": [
         {
@@ -9176,7 +9176,7 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
           "Dx.": "error"
         },
         "default": null,
-        "floor": "warning"
+        "floor": null
       },
       "support": [
         {

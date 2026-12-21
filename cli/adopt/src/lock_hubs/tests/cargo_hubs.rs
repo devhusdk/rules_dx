@@ -1,8 +1,30 @@
-use super::{MODULE, expand, new_text, plan};
+use super::{Block, arg, blocks, expand, hub_block, plan, planned};
+use crate::lock_hubs::tags::{build_script_cc_env_annotation, string, tag};
 use crate::lock_hubs::{MODULE_FILE, plan_lock_hubs};
 use crate::version::repo_text;
+use dx_module_bazel::{Arg, ModuleFile, NewTag};
 use dx_platforms::RUST_TRIPLES;
 use dx_test_scratch::{tempdir, write};
+
+fn annotation(blocks: &[Block]) -> (Vec<String>, &NewTag) {
+    let [ref cargo] = *blocks else {
+        panic!("one cargo block: {blocks:?}");
+    };
+    let [ref from_cargo, ref annotation] = *cargo.tags.as_slice() else {
+        panic!("from_cargo and an annotation: {cargo:?}");
+    };
+    assert_eq!(from_cargo.name, "from_cargo", "{cargo:?}");
+    assert_eq!(annotation.name, "annotation", "{cargo:?}");
+    let toolchains = annotation
+        .args
+        .iter()
+        .find_map(|entry| match entry {
+            (key, Arg::List(labels)) if key == "build_script_toolchains" => Some(labels.clone()),
+            _ => None,
+        })
+        .expect("build_script_toolchains");
+    (toolchains, annotation)
+}
 
 #[test]
 fn an_extra_cargo_lock_is_reported_not_wired() {
@@ -31,12 +53,9 @@ fn cargo_build_script_toolchain_uses_the_rules_dx_repo_name() {
     write(dir.path(), expand("<cargo:lock>"), "").unwrap();
     write(dir.path(), expand("<cargo:manifest>"), "").unwrap();
     let hubs = plan_lock_hubs(&crate::SourceTree::changing(dir.path())).expect("plan");
-    let text = new_text(&hubs);
-    assert!(
-        text.contains("build_script_toolchains = [\"@dx//rust:build_script_cc_env\"],"),
-        "{text}"
-    );
-    assert!(!text.contains("@rules_dx//"), "{text}");
+    let blocks = planned(&hubs);
+    assert_eq!(blocks[0].extension, "@dx//rust:extensions.bzl");
+    assert_eq!(annotation(&blocks).0, ["@dx//rust:build_script_cc_env"]);
 }
 
 #[test]
@@ -45,14 +64,21 @@ fn cargo_hub_matches_the_rust_readme_example() {
         (expand("<cargo:lock>"), ""),
         (expand("<cargo:manifest>"), "[package]\nname = \"app\"\n"),
     ]);
-    let text = new_text(&hubs);
+    let mut planned = planned(&hubs);
+    let _annotation = planned[0].tags.pop();
     let readme = repo_text("rust/README.md");
     let example = readme
-        .split_once("cargo.from_cargo(\n")
-        .and_then(|(_, rest)| rest.split_once("\n)\n"))
-        .expect("README hub example")
-        .0;
-    assert!(text.contains(example), "{text}\n---\n{example}");
+        .split("```starlark\n")
+        .filter_map(|fenced| fenced.split_once("```").map(|block| block.0))
+        .find(|block| {
+            ModuleFile::parse(block).is_ok_and(|file| {
+                file.calls()
+                    .iter()
+                    .any(|call| call.name.ends_with(".from_cargo"))
+            })
+        })
+        .expect("README hub example");
+    assert_eq!(planned, blocks(example));
 }
 
 #[test]
@@ -65,38 +91,75 @@ fn cargo_lock_gets_a_crates_hub_on_the_workspace_manifest() {
         ),
         (expand("app/<cargo:manifest>"), ""),
     ]);
-    let text = new_text(&hubs);
-    assert!(text.starts_with(MODULE), "{text}");
-    assert!(!text.contains("bazel_dep(name = \"rules_rust\""), "{text}");
-    assert!(
-        text.contains(
-            expand("cargo.from_cargo(\n    name = \"crates\",\n    cargo_lock = \"//:<cargo:lock>\",\n    cargo_toml = \"//:<cargo:manifest>\",\n    incompatible_no_root_alias_targets = True,\n    incompatible_no_root_crate_data = True,\n    platform_triples = [\n        \"aarch64-apple-darwin\",\n")
-        ),
-        "{text}"
+    let blocks = planned(&hubs);
+    let (toolchains, annotation) = annotation(&blocks);
+    assert_eq!(toolchains, ["@rules_dx//rust:build_script_cc_env"]);
+    let Some(&(_, Arg::Dict(ref env))) = annotation
+        .args
+        .iter()
+        .find(|entry| entry.0 == "build_script_env")
+    else {
+        panic!("build_script_env: {annotation:?}");
+    };
+    assert_ne!(env.as_slice(), []);
+    for (var, value) in env {
+        assert_eq!(*value, format!("$(DX_BS_{var})"));
+    }
+    assert!(annotation.args.contains(&("crate".to_owned(), string("*"))));
+    let from_cargo = tag(
+        "from_cargo",
+        vec![
+            ("name", string("crates")),
+            ("cargo_lock", string(expand("//:<cargo:lock>"))),
+            ("cargo_toml", string(expand("//:<cargo:manifest>"))),
+            ("incompatible_no_root_alias_targets", Arg::Bool(true)),
+            ("incompatible_no_root_crate_data", Arg::Bool(true)),
+            (
+                "platform_triples",
+                Arg::List(RUST_TRIPLES.map(str::to_owned).to_vec()),
+            ),
+        ],
     );
-    assert!(
-        text.contains("cargo.annotation(\n    build_script_env = {\n        \"CC_PREFER_CLANG_CL_OVER_MSVC\": \"$(DX_BS_CC_PREFER_CLANG_CL_OVER_MSVC)\",\n        \"CFLAGS\": \"$(DX_BS_CFLAGS)\",\n        \"CXXFLAGS\": \"$(DX_BS_CXXFLAGS)\",\n        \"HOST_AR\""),
-        "{text}"
+    assert_eq!(
+        blocks,
+        [hub_block(
+            "cargo",
+            vec![from_cargo, annotation.clone()],
+            &["crates"]
+        )]
     );
-    assert!(
-        text.contains("        \"TARGET_CXX\": \"$(DX_BS_TARGET_CXX)\",\n    },\n    build_script_toolchains = [\"@rules_dx//rust:build_script_cc_env\"],\n    crate = \"*\",\n)\nuse_repo(cargo, \"crates\")\n"),
-        "{text}"
-    );
-    assert!(!text.contains("//app:"), "{text}");
     assert!(hubs.notes.is_empty(), "{:?}", hubs.notes);
 }
 
 #[test]
 fn rules_dx_crate_hub_resolves_every_rust_triple() {
-    let module = repo_text("MODULE.bazel");
-    let triples = module
-        .split_once("    name = \"dx_crates\",\n")
-        .and_then(|(_, rest)| rest.split_once("platform_triples = [\n"))
-        .and_then(|(_, rest)| rest.split_once("    ],\n"))
-        .expect("dx_crates platform_triples")
-        .0
-        .lines()
-        .map(|line| line.trim().trim_end_matches(',').trim_matches('"'))
-        .collect::<Vec<_>>();
-    assert_eq!(triples, RUST_TRIPLES);
+    let module = ModuleFile::parse(&repo_text("MODULE.bazel")).expect("MODULE.bazel parses");
+    let hub = module
+        .calls()
+        .iter()
+        .find(|call| call.name.ends_with(".from_cargo") && call.str("name") == Some("dx_crates"))
+        .expect("dx_crates hub");
+    assert_eq!(hub.str_list("platform_triples"), RUST_TRIPLES);
+}
+
+#[test]
+fn rules_dx_build_scripts_get_the_planned_cc_env() {
+    let module = ModuleFile::parse(&repo_text("MODULE.bazel")).expect("MODULE.bazel parses");
+    let every_crate = module
+        .calls()
+        .iter()
+        .find(|call| call.name.ends_with(".annotation") && call.str("crate") == Some("*"))
+        .expect("the annotation of every crate");
+    let planned = build_script_cc_env_annotation("rules_dx");
+    let env = planned
+        .args
+        .iter()
+        .find_map(|entry| (entry.0 == "build_script_env").then_some(&entry.1))
+        .expect("planned build_script_env");
+    assert_eq!(
+        &arg(every_crate
+            .arg("build_script_env")
+            .expect("build_script_env")),
+        env
+    );
 }

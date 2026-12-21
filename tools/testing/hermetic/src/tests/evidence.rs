@@ -13,53 +13,6 @@ fn verify_accepts_complete_current_evidence() {
     verify(&good_evidence()).unwrap();
 }
 
-#[test]
-fn verify_rejects_stale_dirty_or_foreign_evidence() {
-    let mut stale = good_evidence();
-    stale["rules_dx"]["commit"] = json!("old");
-    assert!(verify(&stale).unwrap_err().contains("stale"));
-    let mut dirty = good_evidence();
-    dirty["rules_dx"]["dirty"] = json!(true);
-    assert!(verify(&dirty).unwrap_err().contains("uncommitted"));
-    let mut foreign = good_evidence();
-    foreign["qualification"] = json!("//other:qualification");
-    assert!(
-        verify(&foreign)
-            .unwrap_err()
-            .contains("want //tools/testing/hermetic:cpp_rust")
-    );
-    let mut schema = good_evidence();
-    schema["schema"] = json!("dx.hermetic.v0");
-    assert!(verify(&schema).unwrap_err().contains("schema"));
-    let mut failed = good_evidence();
-    failed["result"] = json!("failed");
-    assert!(verify(&failed).unwrap_err().contains("result"));
-    let mut hostless = good_evidence();
-    hostless["host"]["kernel"] = json!("");
-    assert!(verify(&hostless).unwrap_err().contains("host kernel"));
-}
-
-#[test]
-fn verify_rejects_missing_or_broken_probes() {
-    for name in REQUIRED_PROBES {
-        let mut missing = good_evidence();
-        missing["probes"]
-            .as_array_mut()
-            .unwrap()
-            .retain(|probe| probe["name"] != *name);
-        assert_eq!(
-            verify(&missing).unwrap_err(),
-            format!("evidence is missing required probe {name}")
-        );
-    }
-    let mut wrong = good_evidence();
-    wrong["probes"][4]["verdict"] = json!("wrong");
-    assert!(verify(&wrong).unwrap_err().contains("did not hold"));
-    let mut online = good_evidence();
-    online["probes"][1]["network"] = json!("allowed");
-    assert!(verify(&online).unwrap_err().contains("ran with network"));
-}
-
 fn with_probe(name: &str, field: &str, value: Value) -> Value {
     let mut evidence = good_evidence();
     let probe = evidence["probes"]
@@ -70,57 +23,6 @@ fn with_probe(name: &str, field: &str, value: Value) -> Value {
         .unwrap();
     probe[field] = value;
     evidence
-}
-
-#[test]
-fn verify_rejects_probes_that_recorded_the_wrong_expectation() {
-    for name in ["ambient_tool", "network", "home_config", "cache_miss"] {
-        for (field, value) in [("expect", json!("pass")), ("marker", json!(""))] {
-            let flipped = with_probe(name, field, value);
-            assert!(verify(&flipped).unwrap_err().contains("recorded expect"));
-        }
-    }
-    let control = with_probe("home_config_control", "expect", json!("fail"));
-    assert!(verify(&control).unwrap_err().contains("recorded expect"));
-}
-
-#[test]
-fn verify_rejects_evidence_for_other_languages() {
-    let mut other = good_evidence();
-    other["languages"] = json!(["cpp"]);
-    assert!(verify(&other).unwrap_err().contains("languages"));
-    let mut none = good_evidence();
-    none["languages"] = json!(null);
-    assert!(verify(&none).unwrap_err().contains("languages"));
-    assert!(
-        verify_evidence(
-            &good_evidence(),
-            "abc123",
-            &manifest_for("//tools/testing/hermetic:cpp_rust", &[])
-        )
-        .is_err()
-    );
-}
-
-#[test]
-fn verify_rejects_missing_or_inconsistent_artifacts() {
-    let mut none = good_evidence();
-    none["artifacts"] = json!([]);
-    assert!(verify(&none).unwrap_err().contains("no built artifacts"));
-    let mut undigested = good_evidence();
-    undigested["artifacts"][0]["sha256"] = json!("abc");
-    assert!(verify(&undigested).unwrap_err().contains("no sha256"));
-    let mut mismatch = good_evidence();
-    mismatch["target"]["machines"] = json!(["aarch64"]);
-    assert!(verify(&mismatch).unwrap_err().contains("disagree"));
-    let mut foreign = good_evidence();
-    foreign["artifacts"][0]["machine"] = json!(null);
-    foreign["target"]["machines"] = json!([]);
-    assert!(
-        verify(&foreign)
-            .unwrap_err()
-            .contains("no native artifact machine")
-    );
 }
 
 #[test]
@@ -164,22 +66,6 @@ fn compiler_manifest() -> Manifest {
     }
 }
 
-#[test]
-fn verify_checks_the_compiler_that_built_each_artifact() {
-    let mut ev = good_evidence();
-    ev["artifacts"][0]["producers"] = json!(["GCC: (GNU) 15.1.0", "GCC: (GNU) 16.2.0"]);
-    verify_evidence(&ev, "abc123", &compiler_manifest()).unwrap();
-
-    ev["artifacts"][0]["producers"] = json!(["clang version 23.1.2"]);
-    let err = verify_evidence(&ev, "abc123", &compiler_manifest()).unwrap_err();
-    assert!(err.contains("not built by gcc"), "{err}");
-    assert!(err.contains("clang version 23.1.2"), "{err}");
-
-    ev["artifacts"][0]["producers"] = json!([]);
-    let unproven_err = verify_evidence(&ev, "abc123", &compiler_manifest()).unwrap_err();
-    assert!(unproven_err.contains("unproven"), "{unproven_err}");
-}
-
 fn appimage_evidence() -> Value {
     let mut ev = good_evidence();
     ev["qualification"] = json!("//tools/testing/hermetic:appimage");
@@ -189,17 +75,6 @@ fn appimage_evidence() -> Value {
     ]);
     ev["target"]["machines"] = json!([]);
     ev
-}
-
-#[test]
-fn verify_requires_a_native_machine_for_appimage() {
-    let err = verify_evidence(
-        &appimage_evidence(),
-        "abc123",
-        &manifest_for("//tools/testing/hermetic:appimage", &["appimage"]),
-    )
-    .unwrap_err();
-    assert!(err.contains("no native artifact machine"), "{err}");
 }
 
 #[test]
@@ -225,38 +100,6 @@ fn c_fixture_evidence() -> Value {
     evidence["qualification"] = json!(manifest.label);
     evidence["languages"] = json!(["c"]);
     evidence
-}
-
-#[test]
-fn c_evidence_needs_a_native_artifact_machine() {
-    let manifest = c_fixture();
-    verify_evidence(&c_fixture_evidence(), "abc123", &manifest).unwrap();
-    let mut foreign = c_fixture_evidence();
-    foreign["artifacts"][0]["machine"] = json!(null);
-    foreign["target"]["machines"] = json!([]);
-    assert!(
-        verify_evidence(&foreign, "abc123", &manifest)
-            .unwrap_err()
-            .contains("no native artifact machine")
-    );
-}
-
-#[test]
-fn macos_evidence_is_checked_against_macos_markers() {
-    let manifest = cpp_rust();
-    let mut evidence = good_evidence();
-    evidence["exec"]["os"] = json!("macos");
-    evidence["host"]["os"] = json!("macos");
-    for probe in evidence["probes"].as_array_mut().unwrap() {
-        let name = probe["name"].as_str().unwrap().to_owned();
-        probe["marker"] = json!(probe_expectation(&name, Os::Macos).1);
-    }
-    verify_evidence(&evidence, "abc123", &manifest).unwrap();
-    let mut stale = evidence.clone();
-    stale["exec"]["os"] = json!("linux");
-    assert!(verify_evidence(&stale, "abc123", &manifest).is_err());
-    let linux = good_evidence();
-    verify_evidence(&linux, "abc123", &manifest).expect("expected success");
 }
 
 fn fetch_fails_fixture() -> (Manifest, Value) {
@@ -294,10 +137,189 @@ fn fetch_fails_needs_only_the_failure_probes() {
     verify_evidence(&evidence, "abc123", &manifest).unwrap();
 }
 
+fn edited(edit: impl FnOnce(&mut Value)) -> Value {
+    let mut evidence = good_evidence();
+    edit(&mut evidence);
+    evidence
+}
+
+fn macos_evidence() -> Value {
+    edited(|evidence| {
+        evidence["exec"]["os"] = json!("macos");
+        evidence["host"]["os"] = json!("macos");
+        for probe in evidence["probes"].as_array_mut().unwrap() {
+            let name = probe["name"].as_str().unwrap().to_owned();
+            probe["marker"] = json!(probe_expectation(&name, Os::Macos).1);
+        }
+    })
+}
+
+fn without_machine(evidence: &mut Value) {
+    evidence["artifacts"][0]["machine"] = json!(null);
+    evidence["target"]["machines"] = json!([]);
+}
+
 #[test]
-fn fetch_fails_rejects_a_download() {
-    let (manifest, mut evidence) = fetch_fails_fixture();
-    evidence["downloads"] = json!([["https://example.com/a.tar.xz", "00"]]);
-    let err = verify_evidence(&evidence, "abc123", &manifest).unwrap_err();
-    assert!(err.contains("downloaded"), "{err}");
+fn verify_names_what_each_rejected_evidence_got_wrong() {
+    let compiled_by =
+        |producers: Value| edited(|evidence| evidence["artifacts"][0]["producers"] = producers);
+    let mut cases: Vec<(String, Value, Manifest, String)> = vec![
+        ("stale commit", edited(|ev| ev["rules_dx"]["commit"] = json!("old")), cpp_rust(), "evidence is stale: it records commit \"old\", want \"abc123\""),
+        (
+            "dirty tree",
+            edited(|ev| {
+                ev["rules_dx"]["dirty"] = json!(true);
+                ev["rules_dx"]["changes"] = json!(" M cli/cli/src/main.rs\n");
+            }),
+            cpp_rust(),
+            "evidence came from a tree with uncommitted changes: \" M cli/cli/src/main.rs\\n\""),
+        (
+            "other qualification",
+            edited(|ev| ev["qualification"] = json!("//other:qualification")),
+            cpp_rust(),
+            "evidence describes \"//other:qualification\", want \"//tools/testing/hermetic:cpp_rust\"",
+        ),
+        ("old schema", edited(|ev| ev["schema"] = json!("dx.hermetic.v0")), cpp_rust(), "evidence schema must be dx.hermetic.v1"),
+        ("failed result", edited(|ev| ev["result"] = json!("failed")), cpp_rust(), "evidence result is \"failed\""),
+        ("no host kernel", edited(|ev| ev["host"]["kernel"] = json!("")), cpp_rust(), "evidence names no host kernel"),
+        (
+            "probe verdict that did not hold",
+            edited(|ev| ev["probes"][4]["verdict"] = json!("wrong")),
+            cpp_rust(),
+            "required probe network did not hold",
+        ),
+        (
+            "probe that ran with network",
+            edited(|ev| ev["probes"][1]["network"] = json!("allowed")),
+            cpp_rust(),
+            "required probe hermetic_test ran with network",
+        ),
+        ("other languages", edited(|ev| ev["languages"] = json!(["cpp"])), cpp_rust(), "evidence languages [\"cpp\"] disagree with the required [\"cpp\",\"rust\"]"),
+        ("no languages", edited(|ev| ev["languages"] = json!(null)), cpp_rust(), "evidence languages null disagree with the required [\"cpp\",\"rust\"]"),
+        (
+            "manifest with other languages",
+            good_evidence(),
+            manifest_for("//tools/testing/hermetic:cpp_rust", &[]),
+            "evidence languages [\"cpp\",\"rust\"] disagree with the required []",
+        ),
+        ("no artifacts", edited(|ev| ev["artifacts"] = json!([])), cpp_rust(), "evidence names no built artifacts"),
+        (
+            "artifact without a sha256",
+            edited(|ev| ev["artifacts"][0]["sha256"] = json!("abc")),
+            cpp_rust(),
+            "artifact \"bazel-out/k8-fastbuild/bin/app\" has no sha256",
+        ),
+        (
+            "target machines that disagree",
+            edited(|ev| ev["target"]["machines"] = json!(["aarch64"])),
+            cpp_rust(),
+            "evidence target machines disagree with its artifacts",
+        ),
+        ("no native machine", edited(without_machine), cpp_rust(), "evidence names no native artifact machine"),
+        (
+            "c without a native machine",
+            {
+                let mut evidence = c_fixture_evidence();
+                without_machine(&mut evidence);
+                evidence
+            },
+            c_fixture(),
+            "evidence names no native artifact machine",
+        ),
+        (
+            "appimage without a native machine",
+            appimage_evidence(),
+            manifest_for("//tools/testing/hermetic:appimage", &["appimage"]),
+            "evidence names no native artifact machine",
+        ),
+        (
+            "artifact built by another compiler",
+            compiled_by(json!(["clang version 23.1.2"])),
+            compiler_manifest(),
+            "artifact \"bazel-out/k8-fastbuild/bin/app\" was not built by gcc (\"GCC: (GNU) 16.2.0\"); its producers are [\"clang version 23.1.2\"]",
+        ),
+        ("artifact with no producer", compiled_by(json!([])), compiler_manifest(), "no artifact names its producer, so gcc (\"GCC: (GNU) 16.2.0\") is unproven"),
+        (
+            "macos markers on a linux exec",
+            {
+                let mut evidence = macos_evidence();
+                evidence["exec"]["os"] = json!("linux");
+                evidence
+            },
+            cpp_rust(),
+            "required probe ambient_tool recorded expect \"fail\" marker \"Operation not permitted\", want expect \"fail\" marker \"dx-hermetic: undeclared ambient tool\"",
+        ),
+        (
+            "fetch_fails with a download",
+            {
+                let (_, mut evidence) = fetch_fails_fixture();
+                evidence["downloads"] = json!([["https://example.com/a.tar.xz", "00"]]);
+                evidence
+            },
+            fetch_fails_fixture().0,
+            "a consumer that fails at fetch downloaded [[\"https://example.com/a.tar.xz\",\"00\"]]",
+        ),
+    ]
+    .into_iter()
+    .map(|case| (case.0.to_owned(), case.1, case.2, case.3.to_owned()))
+    .collect();
+    for name in ["ambient_tool", "network", "home_config", "cache_miss"] {
+        let marker = probe_expectation(name, Os::Linux).1;
+        for (field, value, recorded) in [
+            (
+                "expect",
+                json!("pass"),
+                format!("expect \"pass\" marker \"{marker}\""),
+            ),
+            (
+                "marker",
+                json!(""),
+                "expect \"fail\" marker \"\"".to_owned(),
+            ),
+        ] {
+            cases.push((
+                format!("{name} probe with {field} {value}"),
+                with_probe(name, field, value),
+                cpp_rust(),
+                format!("required probe {name} recorded {recorded}, want expect \"fail\" marker \"{marker}\""),
+            ));
+        }
+    }
+    for name in REQUIRED_PROBES {
+        cases.push((
+            format!("no {name} probe"),
+            edited(|ev| {
+                ev["probes"]
+                    .as_array_mut()
+                    .unwrap()
+                    .retain(|probe| probe["name"] != *name);
+            }),
+            cpp_rust(),
+            format!("evidence is missing required probe {name}"),
+        ));
+    }
+    cases.push((
+        "home_config_control probe with expect fail".to_owned(),
+        with_probe("home_config_control", "expect", json!("fail")),
+        cpp_rust(),
+        "required probe home_config_control recorded expect \"fail\" marker \"\", want expect \"pass\" marker \"\""
+            .to_owned(),
+    ));
+    let actual: Vec<(&str, String)> = cases
+        .iter()
+        .map(|case| {
+            let error = verify_evidence(&case.1, "abc123", &case.2).expect_err(&case.0);
+            (case.0.as_str(), error)
+        })
+        .collect();
+    let expected: Vec<(&str, String)> = cases
+        .iter()
+        .map(|case| (case.0.as_str(), case.3.clone()))
+        .collect();
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn macos_evidence_is_checked_against_macos_markers() {
+    verify_evidence(&macos_evidence(), "abc123", &cpp_rust()).unwrap();
 }

@@ -97,7 +97,10 @@ func (*dispatchLang) DoneGeneratingRules() {}
 
 func (l *dispatchLang) RegisterFlags(*flag.FlagSet, string, *config.Config) {}
 
-func (l *dispatchLang) CheckFlags(*flag.FlagSet, *config.Config) error { return nil }
+func (l *dispatchLang) CheckFlags(_ *flag.FlagSet, c *config.Config) error {
+	common.CacheDirs(c)
+	return nil
+}
 
 func (*dispatchLang) KnownDirectives() []string { return []string{common.FixtureTestonlyDirective} }
 

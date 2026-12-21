@@ -43,6 +43,7 @@ fn scalafix_classpath_is_repeatable_on_one_scratch() {
         binary: std::path::PathBuf::new(),
         extra_env: Vec::new(),
         config_rel: None,
+        dll_dirs: Vec::new(),
         edition: None,
         dialect: None,
         args: Vec::new(),

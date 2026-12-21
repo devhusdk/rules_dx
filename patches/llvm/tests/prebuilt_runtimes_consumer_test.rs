@@ -68,8 +68,9 @@ cc_static_library(
             "resolve the archive",
         );
         let sha256 = dx_testing::must(dx_testing::sha256_file(&archive), "hash the archive");
+        let key = dx_testing::env_text("DX_RUNTIMES_KEY");
         let index = format!(
-            "{{\"linux_x86_64_gnu.2.28\": {{\"url\": \"file://{}\", \"sha256\": \"{sha256}\"}}}}\n",
+            "{{\"linux_x86_64_gnu.2.28\": {{\"key\": \"{key}\", \"url\": \"file://{}\", \"sha256\": \"{sha256}\"}}}}\n",
             archive.display()
         );
         let rules_scratch = dx_test_scratch::tempdir("rules_dx");

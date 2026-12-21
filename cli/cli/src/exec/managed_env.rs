@@ -160,12 +160,13 @@ mod tests {
         let lease =
             stage_env_generation(&workspace, &id, &[env_entry("k", "v", &first)]).expect("stage");
         assert!(
-            dx_atomic_fs::lease::shared_held(
+            dx_atomic_fs::lease::try_acquire_exclusive(
                 &state::local_dir(&workspace),
                 GenerationUse::Environment,
                 id.as_str(),
             )
-            .expect("probe"),
+            .expect("probe")
+            .is_none(),
             "staging holds the generation lease so cleanup cannot prune mid-stage"
         );
         drop(lease);

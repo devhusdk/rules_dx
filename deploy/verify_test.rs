@@ -77,38 +77,66 @@ mod tests {
         .expect("homebrew launcher must execute");
         let out = run.combined();
         assert_eq!(run.status.code(), Some(0i32), "{out}");
-        assert!(
-            out.contains("homebrew_tap_deploy: staged formula, pushing nothing:"),
-            "{out}"
+        let mac = dx_testing::sha256_file(&env_file("DX_HOMEBREW_MAC")).expect("hash mac asset");
+        let linux =
+            dx_testing::sha256_file(&env_file("DX_HOMEBREW_LINUX")).expect("hash linux asset");
+        let formula_path = outdir
+            .join("homebrew_demo-tap")
+            .join("Formula")
+            .join("homebrew-demo.rb");
+        assert_eq!(
+            out.lines().collect::<Vec<_>>(),
+            [
+                "homebrew_tap_deploy: staged formula, pushing nothing:".to_owned(),
+                "  tap: example/homebrew-tap".to_owned(),
+                "  tag: v1.2.3".to_owned(),
+                format!("  asset: homebrew_demo-darwin-arm64.tar.gz sha256:{mac}"),
+                format!("  asset: homebrew_demo-linux-x86_64.tar.gz sha256:{linux}"),
+                "  command: gh api -X PUT repos/example/homebrew-tap/contents/Formula/homebrew-demo.rb -f message=... -f content=<base64 formula>".to_owned(),
+                format!("  formula: {}", formula_path.display()),
+                "  syntax: ruby -c ok".to_owned(),
+            ],
+            "homebrew report"
         );
-        assert!(out.contains("syntax: ruby -c ok"), "{out}");
-        let formula = fs::read_to_string(
-            outdir
-                .join("homebrew_demo-tap")
-                .join("Formula")
-                .join("homebrew-demo.rb"),
-        )
-        .expect("staged formula");
-        assert!(
-            formula.starts_with("class HomebrewDemo < Formula\n"),
-            "{formula}"
+        let formula = fs::read_to_string(&formula_path).expect("staged formula");
+        let release = "https://github.com/example/homebrew-demo/releases/download/v1.2.3";
+        assert_eq!(
+            formula,
+            format!(
+                r#"class HomebrewDemo < Formula
+  desc "homebrew-demo"
+  homepage "https://github.com/example/homebrew-demo"
+  version "1.2.3"
+
+  on_macos do
+    on_arm do
+      url "{release}/homebrew_demo-darwin-arm64.tar.gz"
+      sha256 "{mac}"
+    end
+  end
+
+  on_linux do
+    on_intel do
+      url "{release}/homebrew_demo-linux-x86_64.tar.gz"
+      sha256 "{linux}"
+    end
+  end
+
+  def install
+    bin.install "homebrew-demo"
+  end
+end
+"#
+            ),
+            "staged formula"
         );
-        for want in [
-            "version \"1.2.3\"",
-            "on_macos do",
-            "on_linux do",
-            "releases/download/v1.2.3/homebrew_demo-darwin-arm64.tar.gz",
-            "releases/download/v1.2.3/homebrew_demo-linux-x86_64.tar.gz",
-        ] {
-            assert!(formula.contains(want), "formula missing {want}\n{formula}");
-        }
-        for var in ["DX_HOMEBREW_MAC", "DX_HOMEBREW_LINUX"] {
-            let digest = dx_testing::sha256_file(&env_file(var)).expect("hash asset");
-            assert!(
-                formula.contains(&format!("sha256 \"{digest}\"")),
-                "{var} digest {digest} missing\n{formula}"
-            );
-        }
+    }
+
+    fn report_values<'a>(out: &'a str, key: &str) -> Vec<&'a str> {
+        let prefix = format!("  {key}: ");
+        out.lines()
+            .filter_map(|line| line.strip_prefix(prefix.as_str()))
+            .collect()
     }
 
     fn github_case() {
@@ -119,47 +147,38 @@ mod tests {
         let run =
             run_deploy(&prog, "DX_GITHUB_CONFIG", &[], &[]).expect("github launcher must execute");
         let out = run.combined();
-        assert!(
-            out.lines()
-                .any(|line| line.trim()
-                    == "github_deploy: staged draft release, publishing nothing:"),
-            "github staged header not found\n{out}"
+        assert_eq!(
+            out.lines().next(),
+            Some("github_deploy: staged draft release, publishing nothing:"),
+            "{out}"
         );
-        assert!(
-            out.lines()
-                .any(|line| line.trim() == format!("tag: {want_tag}")),
-            "github tag line 'tag: {want_tag}' not found\n{out}"
-        );
-        for base in assets.split_whitespace() {
-            assert!(
-                out.contains(&format!("asset: {base} ")),
-                "github asset '{base}' not reported\n{out}"
-            );
-        }
-        if let Ok(want) = env::var("DX_GITHUB_SBOM_PACKAGES") {
-            assert!(
-                out.lines()
-                    .any(|line| line.trim() == format!("sbom: app.spdx.json {want} packages")),
-                "github sbom package count {want} not reported\n{out}"
-            );
-        }
-        assert!(
-            out.contains(&format!("gh release create {want_tag} ")),
-            "github would-run command missing 'gh release create {want_tag}'\n{out}"
-        );
-        assert!(
-            out.lines()
-                .any(|line| line.ends_with("--draft --verify-tag")),
-            "github would-run command missing draft-only flags '--draft --verify-tag'\n{out}"
+        assert_eq!(report_values(&out, "tag"), [want_tag.as_str()], "{out}");
+        let staged: Vec<&str> = report_values(&out, "asset")
+            .into_iter()
+            .map(|asset| asset.split_once(" (").map_or(asset, |(name, _path)| name))
+            .collect();
+        let mut want_assets: Vec<&str> = assets.split_whitespace().collect();
+        want_assets.sort_unstable();
+        assert_eq!(staged, want_assets, "{out}");
+        let want_sbom: Vec<String> = env::var("DX_GITHUB_SBOM_PACKAGES")
+            .map(|count| vec![format!("app.spdx.json {count} packages")])
+            .unwrap_or_default();
+        assert_eq!(report_values(&out, "sbom"), want_sbom, "{out}");
+        assert_eq!(
+            report_values(&out, "command"),
+            [format!(
+                "gh release create {want_tag} {} --draft --verify-tag",
+                want_assets.join(" ")
+            )],
+            "{out}"
         );
 
         let bare = dx_testing::run(&prog, &[], &[]).expect("unconfigured run must execute");
         assert_exit_code(&bare, 2);
-        assert!(
-            bare.stderr
-                .contains("DX_DEPLOY_CONFIG not set: run with bazel run or dx deploy"),
-            "{}",
-            bare.stderr
+        assert_eq!(
+            bare.stderr.lines().collect::<Vec<_>>(),
+            ["deploy_tool: DX_DEPLOY_CONFIG not set: run with bazel run or dx deploy"],
+            "unconfigured run"
         );
     }
 
@@ -182,22 +201,20 @@ mod tests {
             preview.status.success(),
             "preview deploy failed\n{preview_out}"
         );
-        for want in [
-            "deployed dx-demo (branch feature/demo, preview, build_mode: release)",
-            "  account: 0123456789abcdef0123456789abcdef",
-            "  project: dx-demo",
-            "  branch: feature/demo",
-            "  intent: preview",
-            "  files: 3 (",
-            "  deployment: dep-clean",
-            "  url: https://feature-demo.dx-demo.pages.dev",
-        ] {
-            assert!(
-                preview_out.contains(want),
-                "missing '{want}'\n{preview_out}"
-            );
-        }
-        assert!(!preview_out.contains(token), "token leaked\n{preview_out}");
+        assert_eq!(
+            preview_out.lines().collect::<Vec<_>>(),
+            [
+                "cloudflare_pages_deploy: deployed dx-demo (branch feature/demo, preview, build_mode: release)",
+                "  account: 0123456789abcdef0123456789abcdef",
+                "  project: dx-demo",
+                "  branch: feature/demo",
+                "  intent: preview",
+                "  files: 3 (140 bytes)",
+                "  deployment: dep-clean",
+                "  url: https://feature-demo.dx-demo.pages.dev",
+            ],
+            "preview report"
+        );
 
         let live = run_deploy(
             &production,
@@ -215,10 +232,19 @@ mod tests {
             live.status.success(),
             "production deploy failed\n{live_out}"
         );
-        assert!(live_out.contains("  intent: production"), "{live_out}");
-        assert!(
-            live_out.contains("url: https://main.dx-demo.pages.dev"),
-            "{live_out}"
+        assert_eq!(
+            live_out.lines().collect::<Vec<_>>(),
+            [
+                "cloudflare_pages_deploy: deployed dx-demo (branch main, production, build_mode: <unset>)",
+                "  account: 0123456789abcdef0123456789abcdef",
+                "  project: dx-demo",
+                "  branch: main",
+                "  intent: production",
+                "  files: 3 (140 bytes)",
+                "  deployment: dep-clean",
+                "  url: https://main.dx-demo.pages.dev",
+            ],
+            "production report"
         );
 
         let pinned = env_file("DX_CLOUDFLARE_DEFAULT_PROG");
@@ -235,11 +261,13 @@ mod tests {
         .expect("pinned wrangler run must execute");
         let real_out = real.combined();
         assert!(!real.status.success(), "{real_out}");
-        assert!(
-            !real_out.contains("FATAL"),
-            "pinned wrangler did not start\n{real_out}"
+        assert_eq!(
+            real_out.lines().next(),
+            Some(
+                "cloudflare_pages_deploy: cloudflare_default_wrangler: wrangler failed with exit 1; nothing is confirmed published"
+            ),
+            "the pinned wrangler must start and fail on the bogus token\n{real_out}"
         );
-        assert!(real_out.contains("wrangler failed with exit"), "{real_out}");
         assert!(
             !real_out.contains("bogus-token"),
             "token leaked\n{real_out}"
@@ -299,7 +327,16 @@ mod tests {
             .join("helm_demo-package")
             .join("dx-helm-demo-1.2.3.tgz");
         assert!(package.is_file(), "{out}");
-        assert!(out.contains("staged dx-helm-demo-1.2.3.tgz"), "{out}");
+        assert_eq!(
+            out.lines()
+                .skip_while(|line| !line.starts_with("helm_chart_deploy: "))
+                .collect::<Vec<_>>(),
+            [
+                "helm_chart_deploy: staged dx-helm-demo-1.2.3.tgz (build_mode: <unset>)".to_owned(),
+                format!("  package: {}", package.display()),
+            ],
+            "helm report"
+        );
     }
 
     fn rubygems_case() {
@@ -316,13 +353,20 @@ mod tests {
         assert!(run.status.success(), "rubygems_deploy failed\n{out}");
         let gem = outdir.join("rubygems_demo-0.0.0.gem");
         assert!(gem.is_file(), "{out}");
-        assert!(out.contains("staged rubygems_demo 0.0.0"), "{out}");
+        assert_eq!(
+            out.lines().collect::<Vec<_>>(),
+            [
+                "rubygems_deploy: staged rubygems_demo 0.0.0 (build_mode: <unset>)".to_owned(),
+                format!("  gem: {}", gem.display()),
+            ],
+            "rubygems report"
+        );
     }
 
     fn demo_case() {
         let outdir_dir = dx_test_scratch::tempdir("demo-dry-run");
         let outdir = outdir_dir.path();
-        let want = env::var("DX_DEMO_WANT").expect("DX_DEMO_WANT must name the output line");
+        let want = env::var("DX_DEMO_WANT").expect("DX_DEMO_WANT must name the report header");
         let run = run_deploy(
             &env_file("DX_DEMO_PROG"),
             "DX_DEMO_CONFIG",
@@ -332,7 +376,10 @@ mod tests {
         .expect("deploy launcher must execute");
         let out = run.combined();
         assert!(run.status.success(), "dry run failed\n{out}");
-        assert!(out.contains(&want), "output missing '{want}'\n{out}");
+        assert!(
+            out.lines().any(|line| line == want),
+            "no report header '{want}'\n{out}"
+        );
     }
 
     fn oci_stage(prog: &Path, config_var: &str, name: &str) -> (dx_test_scratch::TempDir, PathBuf) {
@@ -610,7 +657,11 @@ mod tests {
             seen.iter().any(|path| path.ends_with(&format!("/{wheel}"))),
             "{seen:?}"
         );
-        let digest = dx_testing::sha256_file(&house.join(wheel)).expect("hash wheel");
+        let sdist = "dx_pypi_probe-1.0.tar.gz";
+        let link = |file: &str| {
+            let digest = dx_testing::sha256_file(&house.join(file)).expect("hash release file");
+            format!("<a href=\"../../{file}#sha256={digest}\">{file}</a><br/>")
+        };
         let index = fs::read_to_string(
             house
                 .join("simple-index")
@@ -618,7 +669,17 @@ mod tests {
                 .join("index.html"),
         )
         .expect("read index");
-        assert!(index.contains(&format!("#sha256={digest}")), "{index}");
+        assert_eq!(
+            index.lines().collect::<Vec<_>>(),
+            [
+                "<!DOCTYPE html>".to_owned(),
+                "<html><body>".to_owned(),
+                link(wheel),
+                link(sdist),
+                "</body></html>".to_owned(),
+            ],
+            "simple index"
+        );
 
         let legacy = "Dx_Pypi.Probe-1.0-py3-none-any.whl";
         let (_legacy_guard, legacy_house) = stage(
@@ -656,13 +717,13 @@ mod tests {
         )
         .expect("pypi_deploy program must execute");
         assert!(!run.status.success(), "{}", run.combined());
-        assert!(
-        run.stderr.contains(
-            "pypi_deploy: wheel dx_pypi_probe-1.0-py3-none-any.whl is dx-pypi-probe 1.0 but sdist dx_other-1.0.tar.gz is dx-other 1.0"
-        ),
-        "{}",
-        run.stderr
-    );
+        assert_eq!(
+            run.stderr.lines().collect::<Vec<_>>(),
+            [
+                "pypi_deploy: wheel dx_pypi_probe-1.0-py3-none-any.whl is dx-pypi-probe 1.0 but sdist dx_other-1.0.tar.gz is dx-other 1.0"
+            ],
+            "mismatched sdist"
+        );
 
         typed_case();
     }
@@ -705,11 +766,12 @@ mod tests {
         let nodata_target = nodata_dir.path();
         let output = run_module(nodata_target, "dx_ns.typed_probe");
         assert!(!output.status.success(), "probe import must fail");
-        assert!(
+        assert_eq!(
             String::from_utf8_lossy(&output.stderr)
-                .contains("dx-typed-probe: missing data/greeting.txt"),
-            "{}",
-            String::from_utf8_lossy(&output.stderr)
+                .lines()
+                .collect::<Vec<_>>(),
+            ["dx-typed-probe: missing data/greeting.txt"],
+            "probe without its data file"
         );
     }
 
@@ -757,17 +819,32 @@ mod tests {
         }
     }
 
+    fn elf_dynamic(library: &Path) -> dx_testing::elf::Dynamic {
+        let dynamic = dx_testing::elf::dynamic(library)
+            .unwrap_or_else(|| panic!("{} is not ELF", library.display()));
+        note!("{}: {dynamic:?}", library.display());
+        dynamic
+    }
+
+    fn not_relative(dynamic: &dx_testing::elf::Dynamic) -> Vec<&str> {
+        dynamic
+            .rpath
+            .iter()
+            .chain(&dynamic.runpath)
+            .map(String::as_str)
+            .filter(|path| !path.starts_with("$ORIGIN"))
+            .collect()
+    }
+
     fn assert_native_links(core: &Path) {
-        let dynamic = readelf_dynamic(core);
-        note!("readelf -d {}\n{dynamic}", core.display());
-        note!("readelf -V\n{}", readelf_output("-V", core));
-        assert!(!dynamic.contains("libpython"), "{dynamic}");
-        for line in dynamic.lines().filter(|line| line.contains("RUNPATH")) {
-            assert!(
-                !line.contains("bazel-out") && !line.contains("[/"),
-                "{line}"
-            );
-        }
+        let dynamic = elf_dynamic(core);
+        let libpython: Vec<&String> = dynamic
+            .needed
+            .iter()
+            .filter(|name| name.starts_with("libpython"))
+            .collect();
+        assert_eq!(libpython, Vec::<&String>::new(), "{dynamic:?}");
+        assert_eq!(not_relative(&dynamic), Vec::<&str>::new(), "{dynamic:?}");
     }
 
     fn pypi_native_case() {
@@ -863,10 +940,10 @@ mod tests {
         let digest = dx_testing::sha256_file(&house.join(&wheel)).expect("hash wheel");
         note!("python {version} wheel {wheel} sha256 {digest}");
 
-        pypi_wrong_abi();
+        pypi_wrong_abi(platform, &suffix);
     }
 
-    fn pypi_wrong_abi() {
+    fn pypi_wrong_abi(platform: &str, suffix: &str) {
         let outdir_dir = dx_test_scratch::tempdir("pypi-wrongabi");
         let outdir = outdir_dir.path();
         let run = run_deploy(
@@ -877,13 +954,13 @@ mod tests {
         )
         .expect("pypi_deploy program must execute");
         assert!(!run.status.success(), "{}", run.combined());
-        assert!(
-            run.stderr
-                .contains("is tagged cp311 but contains dx_native_probe/ext_core"),
-            "{}",
-            run.stderr
+        assert_eq!(
+            run.stderr.lines().collect::<Vec<_>>(),
+            [format!(
+                "pypi_deploy: wheel dx_native_probe-1.0-cp311-cp311-{platform}.whl is tagged cp311 but contains dx_native_probe/ext_core{suffix} built for cp312"
+            )],
+            "wrong-abi wheel"
         );
-        assert!(run.stderr.contains("built for cp312"), "{}", run.stderr);
 
         let (_house_guard, house) = stage(
             "DX_NATIVE_NOCORE_PROG",
@@ -903,8 +980,11 @@ mod tests {
         let cwd_dir = dx_test_scratch::tempdir("pypi-native-nocore-cwd");
         let nocore_output = import_from(target, cwd_dir.path());
         assert!(!nocore_output.status.success(), "import must fail");
-        assert!(
-            String::from_utf8_lossy(&nocore_output.stderr).contains("ext_core"),
+        assert_eq!(
+            String::from_utf8_lossy(&nocore_output.stderr)
+                .lines()
+                .last(),
+            Some("ModuleNotFoundError: No module named 'dx_native_probe.ext_core'"),
             "{}",
             String::from_utf8_lossy(&nocore_output.stderr)
         );
@@ -945,6 +1025,25 @@ mod tests {
             .collect()
     }
 
+    fn unresolved_imports(refusal: &process::Output, core: &str) -> Vec<String> {
+        let stderr = String::from_utf8_lossy(&refusal.stderr);
+        assert!(!refusal.status.success(), "{stderr}");
+        let prefix = format!("archiver: {core}: not shipped and not a system import: ");
+        let lines: Vec<&str> = stderr.lines().collect();
+        let list = match lines.as_slice() {
+            [line] => line.strip_prefix(prefix.as_str()),
+            _ => None,
+        }
+        .unwrap_or_else(|| panic!("one '{prefix}[...]' refusal expected:\n{stderr}"));
+        let mut names: Vec<String> = serde_json::from_str::<Vec<String>>(list)
+            .unwrap_or_else(|error| panic!("{error}: {stderr}"))
+            .iter()
+            .map(|name| name.to_ascii_lowercase())
+            .collect();
+        names.sort();
+        names
+    }
+
     fn pypi_native_msvc_case() {
         let core = |members: &[(String, PathBuf)]| {
             members
@@ -971,21 +1070,30 @@ mod tests {
         for (name, path) in &members {
             note!("  {name} {}", path.display());
         }
-        for dll in ["vcruntime140.dll", "msvcp140.dll"] {
-            assert!(
-                members
-                    .iter()
-                    .any(|(name, _)| name.eq_ignore_ascii_case(dll)),
-                "{dll} missing from {members:?}"
-            );
-        }
+        let core = core(&members);
+        let mut shipped: Vec<String> = members
+            .iter()
+            .map(|(name, _)| name.to_ascii_lowercase())
+            .collect();
+        shipped.sort();
+        assert_eq!(
+            shipped,
+            [
+                core.to_ascii_lowercase().as_str(),
+                "msvcp140.dll",
+                "msvcp140_1.dll",
+                "msvcp140_2.dll",
+                "vcruntime140.dll",
+                "vcruntime140_1.dll",
+            ],
+            "wheel binaries"
+        );
         let notice = target.join("dx_native_probe-1.4.dist-info/licenses/msvc_vcruntime");
         assert_eq!(
             fs::read(&notice).expect("wheel must ship the runtime notice"),
             fs::read(env_file("DX_MSVC_NOTICE")).expect("declared notice must be readable"),
             "runtime notice contents"
         );
-        let core = core(&members);
         let full = archiver_imports(&members, &core, &["python3*"]);
         assert!(
             full.status.success(),
@@ -997,22 +1105,16 @@ mod tests {
             .filter(|(name, _)| *name == core)
             .cloned()
             .collect();
-        let bare = archiver_imports(&alone, &core, &[]);
-        let bare_stderr = String::from_utf8_lossy(&bare.stderr);
-        note!("{core} alone, nothing provided:\n{bare_stderr}");
-        assert!(
-            bare_stderr.to_ascii_lowercase().contains("python3"),
-            "{bare_stderr}"
+        let runtime = ["vcruntime140.dll", "vcruntime140_1.dll"];
+        assert_eq!(
+            unresolved_imports(&archiver_imports(&alone, &core, &[]), &core),
+            ["python312.dll", "vcruntime140.dll", "vcruntime140_1.dll"],
+            "{core} alone, nothing provided"
         );
-        let runtimeless = archiver_imports(&alone, &core, &["python3*"]);
-        let runtimeless_stderr = String::from_utf8_lossy(&runtimeless.stderr);
-        note!("{core} without the shipped runtime:\n{runtimeless_stderr}");
-        assert!(!runtimeless.status.success(), "{runtimeless_stderr}");
-        assert!(
-            runtimeless_stderr
-                .to_ascii_lowercase()
-                .contains("vcruntime140.dll"),
-            "{runtimeless_stderr}"
+        assert_eq!(
+            unresolved_imports(&archiver_imports(&alone, &core, &["python3*"]), &core),
+            runtime,
+            "{core} without the shipped runtime"
         );
 
         let cwd_dir = dx_test_scratch::tempdir("pypi-native-msvc-cwd");
@@ -1043,20 +1145,6 @@ mod tests {
             String::from_utf8_lossy(&moved_output.stderr)
         );
         check_module(&moved, "dx_native_probe", "dx-native-probe native");
-    }
-
-    fn readelf_dynamic(library: &Path) -> String {
-        readelf_output("-d", library)
-    }
-
-    fn readelf_output(flag: &str, library: &Path) -> String {
-        let output = process::Command::new("readelf")
-            .arg(flag)
-            .arg(library)
-            .run_output()
-            .expect("readelf must execute");
-        assert!(output.status.success(), "import must succeed");
-        String::from_utf8_lossy(&output.stdout).into_owned()
     }
 
     fn linked_import(target: &Path, code: &str) -> process::Output {
@@ -1107,21 +1195,19 @@ mod tests {
             fs::read(env_file("DX_LINKED_NOTICE")).expect("declared notice must be readable"),
             "helper notice contents"
         );
-        let dynamic = readelf_dynamic(libs[0]);
-        note!("{dynamic}");
-        assert!(dynamic.contains("libdx_probe_helper.so"), "{dynamic}");
-        let runpath: Vec<&str> = dynamic
-            .lines()
-            .filter(|line| line.contains("RUNPATH") || line.contains("RPATH"))
-            .collect();
-        assert!(!runpath.is_empty(), "{dynamic}");
-        for line in &runpath {
-            assert!(line.contains("$ORIGIN"), "{line}");
-            assert!(
-                !line.contains("bazel-out") && !line.contains("[/"),
-                "{line}"
-            );
-        }
+        let dynamic = elf_dynamic(libs[0]);
+        assert!(
+            dynamic
+                .needed
+                .iter()
+                .any(|name| name == "libdx_probe_helper.so"),
+            "{dynamic:?}"
+        );
+        assert!(
+            dynamic.runpath.iter().any(|path| path == "$ORIGIN"),
+            "{dynamic:?}"
+        );
+        assert_eq!(not_relative(&dynamic), Vec::<&str>::new(), "{dynamic:?}");
 
         let moved = target.with_file_name("moved-linked-target");
         fs::rename(target, &moved).expect("move install dir");
@@ -1155,8 +1241,11 @@ mod tests {
         );
         let nolib_output = linked_import(nolib_target, call);
         assert!(!nolib_output.status.success(), "import must fail");
-        assert!(
-            String::from_utf8_lossy(&nolib_output.stderr).contains("libdx_probe_helper.so"),
+        assert_eq!(
+            String::from_utf8_lossy(&nolib_output.stderr).lines().last(),
+            Some(
+                "ImportError: libdx_probe_helper.so: cannot open shared object file: No such file or directory"
+            ),
             "{}",
             String::from_utf8_lossy(&nolib_output.stderr)
         );
@@ -1210,6 +1299,86 @@ mod tests {
         panic!("deb has no data.tar member");
     }
 
+    const RPM_DIRINDEXES: u32 = 1116;
+    const RPM_BASENAMES: u32 = 1117;
+    const RPM_DIRNAMES: u32 = 1118;
+
+    fn be32(bytes: &[u8], at: usize) -> usize {
+        let field = bytes
+            .get(at..at.saturating_add(4))
+            .and_then(|field| <[u8; 4]>::try_from(field).ok())
+            .expect("rpm field within the file");
+        usize::try_from(u32::from_be_bytes(field)).expect("rpm field fits in usize")
+    }
+
+    fn rpm_header(
+        rpm: &[u8],
+        start: usize,
+    ) -> (usize, collections::BTreeMap<u32, (usize, usize)>, &[u8]) {
+        assert_eq!(
+            rpm.get(start..start.saturating_add(4)),
+            Some(&[0x8e, 0xad, 0xe8, 0x01][..]),
+            "rpm header magic at {start}"
+        );
+        let count = be32(rpm, start.saturating_add(8));
+        let size = be32(rpm, start.saturating_add(12));
+        let index = start.saturating_add(16);
+        let store = index.saturating_add(count.saturating_mul(16));
+        let end = store.saturating_add(size);
+        let tags = (0..count)
+            .map(|entry| {
+                let at = index.saturating_add(entry.saturating_mul(16));
+                let tag = u32::try_from(be32(rpm, at)).expect("rpm tag");
+                (
+                    tag,
+                    (
+                        be32(rpm, at.saturating_add(8)),
+                        be32(rpm, at.saturating_add(12)),
+                    ),
+                )
+            })
+            .collect();
+        (end, tags, rpm.get(store..end).expect("rpm header store"))
+    }
+
+    fn rpm_strings(store: &[u8], (offset, count): (usize, usize)) -> Vec<String> {
+        store
+            .get(offset..)
+            .expect("rpm string array")
+            .split(|byte| *byte == 0)
+            .take(count)
+            .map(|name| String::from_utf8_lossy(name).into_owned())
+            .collect()
+    }
+
+    fn rpm_files(rpm: &[u8]) -> Vec<String> {
+        assert_eq!(
+            rpm.get(..4),
+            Some(&[0xed, 0xab, 0xee, 0xdb][..]),
+            "rpm lead magic"
+        );
+        let (signature_end, _, _) = rpm_header(rpm, 96);
+        let (_, tags, store) = rpm_header(rpm, signature_end.next_multiple_of(8));
+        let tag = |id: u32| {
+            *tags
+                .get(&id)
+                .unwrap_or_else(|| panic!("rpm header has no tag {id}"))
+        };
+        let basenames = rpm_strings(store, tag(RPM_BASENAMES));
+        let dirnames = rpm_strings(store, tag(RPM_DIRNAMES));
+        let (indexes, count) = tag(RPM_DIRINDEXES);
+        let mut files: Vec<String> = (0..count)
+            .map(|entry| {
+                let dir = &dirnames[be32(store, indexes.saturating_add(entry.saturating_mul(4)))];
+                format!("{dir}{}", basenames[entry])
+                    .trim_start_matches('/')
+                    .to_owned()
+            })
+            .collect();
+        files.sort();
+        files
+    }
+
     fn linux_package_case() {
         github_case();
         let want: Vec<String> = {
@@ -1228,15 +1397,7 @@ mod tests {
         assert_eq!(tar_listing(&apk), want, "apk contents");
 
         let rpm = fs::read(env_file("DX_PKG_RPM")).expect("read rpm");
-        assert!(rpm.starts_with(&[0xed, 0xab, 0xee, 0xdb]), "rpm lead magic");
-        for path in &want {
-            let base = path.rsplit('/').next().unwrap_or(path);
-            assert!(
-                rpm.windows(base.len())
-                    .any(|window| window == base.as_bytes()),
-                "rpm does not list {base}"
-            );
-        }
+        assert_eq!(rpm_files(&rpm), want, "rpm contents");
     }
 
     #[test]

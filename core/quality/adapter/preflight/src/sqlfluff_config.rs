@@ -200,10 +200,9 @@ mod tests {
     fn dotted_key_collides_with_section_path() {
         let merged = merge(&["[sqlfluff:a:b]\nc = 1\n", "[sqlfluff:a]\nb.c = 2\n"]).unwrap();
         assert_eq!(
-            merged.matches("c = ").count() + merged.matches("b.c = ").count(),
-            1
+            parse(&merged).unwrap(),
+            parse("[sqlfluff:a:b]\nc = 2\n").unwrap()
         );
-        assert!(merged.contains("= 2"));
     }
 
     #[test]

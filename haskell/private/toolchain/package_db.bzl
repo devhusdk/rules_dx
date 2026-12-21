@@ -126,7 +126,7 @@ def _libraries(package, dirs, libdir, files, dynamic = False, profiling = False)
     ]
 
 def package_imports(repo, packages, libdir, headers, files):
-    """Returns the haskell_import targets and toolchain_libraries of packages whose header and library dirs map to their sorted files."""
+    """Returns the haskell_import BUILD text and library names of packages whose header and library dirs map to their sorted files."""
     imports = []
     for package in packages:
         dynamic_dirs = {path: True for path in package.dynamic_library_dirs + package.library_dirs}.keys()
@@ -144,4 +144,4 @@ def package_imports(repo, packages, libdir, headers, files):
             version = package.version,
         ))
     aliases = ["alias(name = \"{}\", actual = \"{}\")".format(package.id, package.name) for package in packages if package.id != package.name]
-    return "\n".join(imports + aliases + ["toolchain_libraries = " + repr([package.name for package in packages])])
+    return struct(build = "\n".join(imports + aliases), libraries = [package.name for package in packages])

@@ -1,11 +1,10 @@
 use super::audit_accept::VulnCandidate;
+use super::audit_thresholds::severity_for_level;
 use dx_audit::advisory::CODE_ADVISORY_REFRESH_FAILED;
 use dx_audit::exception::{RiskException, SecurityPolicy};
 use dx_audit::image_scan;
-use dx_audit::image_scan::{
-    IMAGE_SET, ImageFinding, covers, parse_report, severity_list, trivy_args,
-};
-use dx_audit::vuln::AdvisoryKind;
+use dx_audit::image_scan::{IMAGE_SET, ImageFinding, SEVERITIES, covers, parse_report, trivy_args};
+use dx_audit::vuln::{AdvisoryKind, normalize_level};
 use dx_config::conventions;
 use dx_error::DxError;
 use dx_exec_reports::pinned_tool::{PinnedTool, PinnedToolError, QueryBazel, resolve_pinned};
@@ -161,6 +160,8 @@ fn build_images(inputs: &ImagesInputs<'_>, configs: &[String]) -> Result<(), DxE
     }
 }
 
+const UNSCORED: &str = "UNKNOWN";
+
 struct Scanner<'trivy> {
     cache: Option<PathBuf>,
     root: PathBuf,
@@ -203,7 +204,10 @@ impl<'trivy> Scanner<'trivy> {
         Ok(Self {
             cache,
             root: PathBuf::from(root),
-            severities: severity_list("LOW")?,
+            severities: std::iter::once(UNSCORED)
+                .chain(SEVERITIES)
+                .collect::<Vec<_>>()
+                .join(","),
             trivy,
         })
     }
@@ -258,11 +262,7 @@ fn image_severity(trivy: &str, policy: &SecurityPolicy) -> Severity {
     if !policy.fails_on(AdvisoryKind::Vulnerability) {
         return Severity::Info;
     }
-    match trivy {
-        "CRITICAL" | "HIGH" => Severity::Error,
-        "MEDIUM" => Severity::Warning,
-        _ => Severity::Info,
-    }
+    severity_for_level(normalize_level(trivy))
 }
 
 fn report_image(
@@ -271,7 +271,7 @@ fn report_image(
     findings: Vec<ImageFinding>,
     result: &mut ImagesResult,
 ) {
-    let mut counts = [0usize; 4];
+    let mut counts = [0usize; 5];
     for found in findings {
         result.candidates.push(VulnCandidate {
             advisory: found.id.clone(),
@@ -287,7 +287,7 @@ fn report_image(
         {
             continue;
         }
-        if let Some(count) = ["CRITICAL", "HIGH", "MEDIUM", "LOW"]
+        if let Some(count) = ["CRITICAL", "HIGH", "MEDIUM", "LOW", UNSCORED]
             .iter()
             .position(|name| *name == found.severity)
             .and_then(|at| counts.get_mut(at))
@@ -330,8 +330,8 @@ fn report_image(
             )
         });
     }
-    let [critical, high, medium, low] = counts;
+    let [critical, high, medium, low, unscored] = counts;
     result.rows.push(format!(
-        "image {label}: {critical} critical, {high} high, {medium} medium, {low} low"
+        "image {label}: {critical} critical, {high} high, {medium} medium, {low} low, {unscored} unscored"
     ));
 }

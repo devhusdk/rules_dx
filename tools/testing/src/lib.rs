@@ -15,8 +15,11 @@ mod snapshot;
 mod tests;
 
 pub mod cli;
+pub mod elf;
 pub mod exit_codes;
 pub mod http;
+pub mod js;
+pub mod macho;
 pub mod package;
 
 pub use checks::{

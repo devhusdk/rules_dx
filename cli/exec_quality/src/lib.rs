@@ -16,25 +16,25 @@ mod results;
 #[cfg(test)]
 #[path = "quality_skip_notes_tests.rs"]
 mod quality_skip_notes_tests;
-use crate::check_build::{ScopeMemo, SharedChecks, SharedRead};
+use crate::check_build::{ScopeMemo, SharedChecks, SharedRead, UmbrellaChecks};
 use crate::quality_apply::{apply_collected_changes, project_status, terminal_on_disk};
-use crate::quality_emit::{EmitCounts, EmitInputs, emit_findings};
+use crate::quality_emit::{EmitCounts, EmitInputs, emit_findings, not_applied_hint};
 use crate::quality_patch::render_diff_patch;
 use crate::quality_reports::{
     Snapshots, StandardReports, verified_snapshots, write_standard_reports,
 };
 use crate::results::{Collected, SkipNotes, collect_results, invert_repo_mapping};
 use alloc::collections::{BTreeMap, BTreeSet};
-use core::cell::{OnceCell, RefCell};
+use core::cell::RefCell;
 use dx_adopt::SourceTree;
 use dx_adopt::build_output;
 use dx_exec_core::bazel_hint::{recorded, refine};
 use dx_exec_core::common::{
     BuildReadout, CODE_ANALYSIS_FAILED, CODE_BAZEL_FAILED, CODE_DIFF_FAILED,
     CODE_INVALID_ARGUMENTS, CODE_NOT_CONVERGED, CODE_UNREADABLE_BEP, Env, Failure, FileChange,
-    LatchedOut, PhaseEffects, PhaseKind, PhaseRun, REASON_INCOMPLETE_COLLECTION, SourceRead,
-    bazel_exit_event, bazel_failure_code, bep_error_code, check_stdout_write, emit_built,
-    emit_event, findings_summary, operational_output, own_account, pre_exec, preset_rewritten,
+    LatchedOut, PhaseEffects, PhaseKind, PhaseRun, SourceRead, bazel_exit_event,
+    bazel_failure_code, bep_error_code, check_stdout_write, emit_built, emit_event,
+    findings_summary, operational_output, own_account, pre_exec, preset_rewritten,
     read_build_metrics, read_output_events, remove_scratch, report_dx_error, report_failure,
     resolve_failed, run_bazel_output, server_died, temp_path_not_utf8, warn_scope_excluded,
 };
@@ -56,8 +56,8 @@ use dx_plan::plan::{
 use dx_plan::reports::{Destination, PlannedReport, plan_reports};
 use dx_plan::resolve::base::base_commit;
 use dx_plan::resolve::{
-    MemoizedGraphQuery, QueryRunner, ResolveError, ResolvedScope, ScopedSources,
-    bound_config_files, exclude_inert, path_filter,
+    Inert, MemoizedGraphQuery, QueryRunner, ResolveError, ResolvedScope, ScopedSources,
+    bound_config_files, exclude_inert,
 };
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -119,7 +119,7 @@ struct Round<'round> {
     bep: &'round Path,
     bep_text: &'round str,
     consumer: Option<Consumer<'round>>,
-    inert_free: OnceCell<ResolvedScope>,
+    inert_free: ResolvedScope,
     printed: RefCell<BTreeSet<String>>,
     resolved: &'round ResolvedScope,
     stdout_report: bool,
@@ -194,9 +194,9 @@ pub fn execute_quality_request(request: &QualityRequest, env: Env<'_>) -> i32 {
 pub fn execute_quality_phase(
     request: &QualityRequest,
     env: Env<'_>,
-    shared: Option<&mut SharedChecks>,
+    umbrella: Option<&mut UmbrellaChecks>,
 ) -> PhaseRun {
-    execute_quality_phase_with_fs(request, env, &dx_atomic_fs::write_atomic, shared)
+    execute_quality_phase_with_fs(request, env, &dx_atomic_fs::write_atomic, umbrella)
 }
 
 #[inline]
@@ -204,11 +204,11 @@ pub fn execute_quality_phase_with_fs(
     request: &QualityRequest,
     env: Env<'_>,
     fs: &WriteAtomic,
-    shared: Option<&mut SharedChecks>,
+    umbrella: Option<&mut UmbrellaChecks>,
 ) -> PhaseRun {
     let mut kind = PhaseKind::Selection;
     let mut effects = PhaseEffects::default();
-    let code = run_quality(request, env, fs, &mut kind, &mut effects, shared);
+    let code = run_quality(request, env, fs, &mut kind, &mut effects, umbrella);
     PhaseRun {
         code,
         kind,
@@ -222,7 +222,7 @@ fn run_quality(
     fs: &WriteAtomic,
     kind: &mut PhaseKind,
     effects: &mut PhaseEffects,
-    shared: Option<&mut SharedChecks>,
+    umbrella: Option<&mut UmbrellaChecks>,
 ) -> i32 {
     let Env {
         workspace,
@@ -263,7 +263,7 @@ fn run_quality(
         fs,
         kind,
         effects,
-        shared,
+        umbrella,
     );
     latched.exit_code(code)
 }
@@ -428,9 +428,6 @@ fn notify_bound_configs(
     env: &mut Env<'_>,
     bound: &[String],
 ) -> Result<(), i32> {
-    if bound.is_empty() {
-        return Ok(());
-    }
     let message = format!(
         "checked only the owners of {}; run `dx check` to re-check everything that reads it",
         bound.join(" ")
@@ -446,7 +443,7 @@ fn notify_bound_configs(
         };
         return emit_built(env.out, notice_event(&notice));
     }
-    dx_output::write_stderr(env.err, format_args!("next: {message}\n"));
+    dx_output::write_next_step(env.err, &message);
     Ok(())
 }
 
@@ -456,8 +453,10 @@ fn run_quality_request(
     fs: &WriteAtomic,
     kind: &mut PhaseKind,
     effects: &mut PhaseEffects,
-    mut shared: Option<&mut SharedChecks>,
+    umbrella: Option<&mut UmbrellaChecks>,
 ) -> i32 {
+    let mut alone = false;
+    let (mut shared, notified) = umbrella.map_or((None, &mut alone), UmbrellaChecks::split);
     let planned_reports = match plan_quality_reports(request, &mut env) {
         Ok(planned) => planned,
         Err(exit) => return exit,
@@ -506,23 +505,20 @@ fn run_quality_request(
             return resolve_failed(request.common.output, env.out, env.err, &error);
         }
     };
-    if !bound.is_empty() {
-        let notified = shared.as_ref().is_some_and(|checks| checks.notified());
-        if !notified && let Err(exit) = notify_bound_configs(request, &mut env, &bound) {
+    if !bound.is_empty() && !*notified {
+        if let Err(exit) = notify_bound_configs(request, &mut env, &bound) {
             return exit;
         }
-        if let Some(checks) = shared.as_deref_mut() {
-            checks.mark_notified();
-        }
+        *notified = true;
     }
-    let Some((resolved, extensions)) = scoped else {
+    let Some((resolved, marked)) = scoped else {
         return finish_unowned(request, &mut env);
     };
     let consumer = Some(Consumer {
-        extensions: &extensions,
+        extensions: &marked.extensions,
     });
     let round = Round {
-        inert_free: OnceCell::new(),
+        inert_free: exclude_inert(resolved.clone(), &marked.inert),
         resolved: &resolved,
         consumer,
         printed: RefCell::new(BTreeSet::new()),
@@ -700,12 +696,11 @@ fn run_round(
             },
         )
     } else {
-        let inert_free = inert_free_scope(request, env, round)?;
         let build = plan_quality_build(
             request,
             env,
             kind,
-            (inert_free, round.consumer),
+            (&round.inert_free, round.consumer),
             round.bep_text,
         )?;
         let (run, foreign, events) = run_quality_build(
@@ -730,24 +725,6 @@ fn run_round(
         checks.finish_read();
     }
     Ok((collected?, build_run))
-}
-
-fn inert_free_scope<'round>(
-    request: &QualityRequest,
-    env: &mut Env<'_>,
-    round: &'round Round<'_>,
-) -> Result<&'round ResolvedScope, i32> {
-    if let Some(scope) = round.inert_free.get() {
-        return Ok(scope);
-    }
-    let scope = exclude_inert(
-        round.resolved.clone(),
-        env.workspace,
-        env.query_runner,
-        &request.bazel_startup_options,
-    )
-    .map_err(|error| resolve_failed(request.common.output, env.out, env.err, &error))?;
-    Ok(round.inert_free.get_or_init(|| scope))
 }
 
 fn run_quality_build(
@@ -788,13 +765,19 @@ fn run_quality_build(
     Ok((run, foreign, None))
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Marked {
+    pub(crate) extensions: BTreeSet<String>,
+    pub(crate) inert: Inert,
+}
+
 pub(crate) fn quality_marks(
     sources: &mut ScopedSources,
     targets: &[String],
     startup: &[String],
     tree: &SourceTree,
     runner: &dyn QueryRunner,
-) -> Result<BTreeSet<String>, ResolveError> {
+) -> Result<Marked, ResolveError> {
     let widened = sources.widen(targets, tree.root(), runner, startup)?;
     let marks = match &widened.owned_files {
         Some(owned) => dx_adopt::owned_quality_marks(tree, owned),
@@ -804,7 +787,10 @@ pub(crate) fn quality_marks(
         message: error.to_string(),
     })?;
     marks.extend(widened.rule_kind_marks());
-    Ok(marks)
+    Ok(Marked {
+        extensions: marks,
+        inert: widened.inert,
+    })
 }
 
 pub(crate) fn run_build(
@@ -1144,23 +1130,14 @@ fn settle_changes(
 ) -> Settled {
     let (workspace, query_runner, audit_today) = (env.workspace, env.query_runner, env.audit_today);
     let apply = request.applies();
-    if let Some(filter) = path_filter(&request.targets, workspace) {
-        collected.keep_paths(&filter);
-    }
     dx_output::sort_diagnostics(&mut collected.initial);
     dx_output::sort_diagnostics(&mut collected.terminal);
     collected
         .changes
         .sort_by(|first, second| first.path.as_bytes().cmp(second.path.as_bytes()));
 
-    let applied_outcome = apply_collected_changes(
-        fs,
-        workspace,
-        apply,
-        collected.complete,
-        request.writable.as_deref(),
-        &collected.changes,
-    );
+    let applied_outcome =
+        apply_collected_changes(fs, workspace, apply, collected.complete, &collected.changes);
     let sources = applied_outcome.sources;
     let mut applied = applied_outcome.applied;
     let mut not_applied = applied_outcome.not_applied;
@@ -1175,6 +1152,9 @@ fn settle_changes(
         applied: applied.values().filter(|written| **written).count() as u64,
         not_applied: not_applied.len() as u64,
     };
+    if effects.applied > 0 {
+        env.tree.forget();
+    }
     let on_disk = terminal_on_disk(
         &applied,
         &collected.original_digests,
@@ -1298,13 +1278,8 @@ fn emit_results(
             emit_built(out, notice_event(&notice))?;
         }
     }
-    if request.common.output != OutputMode::Json
-        && not_applied
-            .iter()
-            .any(|(_, reason)| *reason != REASON_INCOMPLETE_COLLECTION)
-    {
-        let action = "resolve the Not applied files listed above";
-        dx_output::write_stderr(err, format_args!("{}\n", rerun_hint(request, action)));
+    if let Some(hint) = not_applied_hint(request, not_applied) {
+        dx_output::write_stderr(err, format_args!("{hint}\n"));
     }
     let reports_ok = write_standard_reports(
         &StandardReports {

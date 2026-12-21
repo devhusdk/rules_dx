@@ -1,6 +1,7 @@
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//haskell/private/toolchain:pins.bzl", "GHC_VERSION")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -23,26 +24,14 @@ toolchain_type(
     visibility = ["//visibility:public"],
 )
 
-filegroup(
-    name = "extension_srcs",
+module_srcs(
+    name = "module_srcs",
     srcs = [
         "BUILD.bazel",
         "defs.bzl",
         "extensions.bzl",
         "pins.json",
-        "//haskell/private:module_srcs",
-        "//haskell/private/toolchain:module_srcs",
     ],
-    visibility = ["//:__subpackages__"],
-)
-
-filegroup(
-    name = "module_srcs",
-    srcs = [
-        ":extension_srcs",
-        "//:module_srcs",
-    ],
-    visibility = ["//:__subpackages__"],
 )
 
 alias(

@@ -65,6 +65,66 @@ pub enum Error {
     },
 }
 
+impl core::fmt::Display for Error {
+    #[inline]
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match *self {
+            Self::AliasCollision {
+                ref id,
+                ref alias,
+                ref other,
+            } => write!(
+                f,
+                "symbol '{id}' re-exports as '{alias}', which '{other}' already names"
+            ),
+            Self::Decode(ref error) => f.write_str(error),
+            Self::DuplicateAlias { ref id, ref alias } => {
+                write!(f, "symbol '{id}' lists the alias '{alias}' twice")
+            }
+            Self::DuplicateExtension { ref id, ref key } => {
+                write!(f, "symbol '{id}' lists the extension '{key}' twice")
+            }
+            Self::DuplicateSymbolId { ref id } => write!(f, "two symbols have the id '{id}'"),
+            Self::EmptyLanguage => f.write_str("the shard names no language"),
+            Self::EmptyPackage => f.write_str("the shard names no package"),
+            Self::EmptySymbolId { index } => write!(f, "symbol {index} has an empty id"),
+            Self::ForeignAlias { ref id, ref alias } => write!(
+                f,
+                "symbol '{id}' re-exports as '{alias}', outside its own language and package"
+            ),
+            Self::OrphanMember { ref id, ref parent } => write!(
+                f,
+                "symbol '{id}' is a member of '{parent}', which is not exactly one component"
+            ),
+            Self::UnsafeDisplayName { ref id } => {
+                write!(
+                    f,
+                    "symbol '{id}' has a control character in its display name"
+                )
+            }
+            Self::UnsafeSourcePath {
+                ref id,
+                ref path,
+                reason,
+            } => write!(
+                f,
+                "symbol '{id}' has an unsafe source path '{path}': {reason}"
+            ),
+            Self::UnsortedAliases { ref id } => {
+                write!(f, "the aliases of symbol '{id}' are not sorted")
+            }
+            Self::UnsortedExtensions { ref id } => {
+                write!(f, "the extensions of symbol '{id}' are not sorted")
+            }
+            Self::UnsortedSymbols { ref id } => {
+                write!(f, "the symbols are not sorted by id at '{id}'")
+            }
+        }
+    }
+}
+
+impl core::error::Error for Error {}
+
 #[inline]
 #[must_use]
 pub fn escape_segment(segment: &str) -> String {

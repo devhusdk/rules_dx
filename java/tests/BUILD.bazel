@@ -10,7 +10,7 @@ load("//java/tests:unused_deps_map_test.bzl", "unused_deps_map_test")
 load("//rust:defs.bzl", "rust_test")
 load("//scala/private/quality:scalac_jars.bzl", "runtime_jars_rule", "scalac_toolchain_jars_rule")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
-load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/testing:module_srcs.bzl", "module_srcs", "module_srcs_glob")
 
 exports_files([
     "jmh_tests.bzl",
@@ -69,6 +69,26 @@ java_test(
     main_class = "dx.quality.worker.WorkerTest",
     use_testrunner = False,
     deps = ["//java/private/quality/tools/worker"],
+)
+
+java_library(
+    name = "host_fixture_tool",
+    srcs = ["src/dx/quality/host/FixtureTool.java"],
+    javacopts = ["-Xep:SystemOut:OFF"],
+)
+
+java_test(
+    name = "tool_host_test",
+    size = "small",
+    srcs = ["src/dx/quality/host/ToolHostTest.java"],
+    args = ["$(rlocationpath :host_fixture_tool)"],
+    data = [":host_fixture_tool"],
+    main_class = "dx.quality.host.ToolHostTest",
+    use_testrunner = False,
+    deps = [
+        "//java/private/quality/tools/jvm_host:jvm_host_lib",
+        "//java/private/quality/tools/worker",
+    ],
 )
 
 java_test(
@@ -232,10 +252,9 @@ real_source_target(
     toml_srcs = ["Cargo.toml"],
 )
 
-filegroup(
+module_srcs(
     name = "module_srcs",
     srcs = module_srcs_glob() + ["Cargo.toml"],
-    visibility = ["//:__subpackages__"],
 )
 
 _ON = {"warnings_as_errors": True}

@@ -57,7 +57,7 @@ const dubExt = "d.dub"
 
 func configureDub(c *config.Config, rel string, f *rule.File, rep common.Reporter) {
 	cfg := dubOf(c)
-	if project := readDubProject(filepath.Join(c.RepoRoot, filepath.FromSlash(rel))); project != nil {
+	if project := readDubProject(c, rel); project != nil {
 		next := &dubConfig{rel: rel, project: project}
 		for _, root := range project.Roots(filepath.Join(c.RepoRoot, filepath.FromSlash(rel))) {
 			next.roots = append(next.roots, path.Join(rel, root))

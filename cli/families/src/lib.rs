@@ -179,13 +179,7 @@ struct Manifest {
     commands: BTreeMap<String, String>,
     docs: Option<DocsFiles>,
     #[serde(default)]
-    lockfiles: Vec<String>,
-    #[serde(default)]
-    manifests: Vec<String>,
-    #[serde(default)]
     name: String,
-    #[serde(default)]
-    pins: Vec<String>,
     #[serde(default)]
     platforms: Vec<String>,
     quality: Option<ManifestQuality>,
@@ -329,15 +323,6 @@ pub fn command(lang: &str, tool: &str) -> Option<&'static str> {
         .get(lang)
         .and_then(|table| table.get(tool))
         .map(String::as_str)
-}
-
-#[inline]
-pub fn command_labels() -> impl Iterator<Item = &'static str> {
-    COMMAND_TARGETS.iter().copied().chain(
-        commands()
-            .values()
-            .flat_map(|table| table.values().map(String::as_str)),
-    )
 }
 
 fn commands() -> &'static BTreeMap<String, BTreeMap<String, String>> {
@@ -569,53 +554,9 @@ fn merge_quality(manifests: Vec<Manifest>) -> Vec<QualityFiles> {
 }
 
 #[inline]
-pub fn parse_docs(texts: &[&str]) -> Result<Vec<DocsFiles>, serde_json::Error> {
-    Ok(merge_docs(parse_manifests(texts)?))
-}
-
-fn parse_manifests(texts: &[&str]) -> Result<Vec<Manifest>, serde_json::Error> {
-    texts
-        .iter()
-        .map(|text| serde_json::from_str(text))
-        .collect()
-}
-
-#[inline]
-pub fn parse_quality(texts: &[&str]) -> Result<Vec<QualityFiles>, serde_json::Error> {
-    Ok(merge_quality(parse_manifests(texts)?))
-}
-
-#[inline]
 pub fn quality_languages() -> &'static [QualityFiles] {
     static ALL: OnceLock<Vec<QualityFiles>> = OnceLock::new();
     ALL.get_or_init(|| merge_quality(shipped()))
-}
-
-#[inline]
-pub fn source_extensions() -> &'static BTreeSet<String> {
-    static ALL: OnceLock<BTreeSet<String>> = OnceLock::new();
-    ALL.get_or_init(|| {
-        let languages = shipped();
-        let data: BTreeSet<&str> = languages
-            .iter()
-            .flat_map(|manifest| manifest.manifests.iter().chain(&manifest.lockfiles))
-            .chain(languages.iter().flat_map(|manifest| &manifest.pins))
-            .filter_map(|name| name.rsplit_once('.').map(|(_, extension)| extension))
-            .collect();
-        let markdown = core_families()
-            .iter()
-            .filter(|family| family.family == "markdown")
-            .flat_map(|family| &family.marks);
-        languages
-            .iter()
-            .filter_map(|manifest| manifest.quality.as_ref())
-            .flat_map(|quality| &quality.files.file_extensions)
-            .chain(markdown)
-            .filter_map(|mark| mark.strip_prefix('.'))
-            .filter(|extension| !data.contains(extension))
-            .map(str::to_owned)
-            .collect()
-    })
 }
 
 #[inline]

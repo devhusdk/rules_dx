@@ -6,80 +6,86 @@ use crate::edit::request::UpdateRequest;
 
 #[test]
 fn edits_rewrite_exactly_one_requirement() {
-    let update = UpdateRequest::parse("bazel:.bazelversion", "9.3.0").expect("bazelversion");
-    assert_eq!(update.plan_edit("9.2.0\n").expect("edit"), "9.3.0\n");
-    assert_eq!(update.plan_edit("9.2.0").expect("edit"), "9.3.0");
-    assert!(matches!(
-        update.plan_edit("9.2.0\n9.3.0\n"),
-        Err(EditError::UnsupportedManifest { .. })
-    ));
-
-    let module = "bazel_dep(name = \"rules_rust\", version = \"0.74.0\")\n\
-                  bazel_dep(name = \"gazelle\", version = \"0.54.0\")\n";
-    let update_2 = UpdateRequest::parse("bazel:rules_rust", "0.75.0").expect("module");
-    let widened = update_2.plan_edit(module).expect("edit");
-    assert!(
-        widened.contains("name = \"rules_rust\", version = \"0.75.0\""),
-        "{widened}"
-    );
-    assert!(
-        widened.contains("name = \"gazelle\", version = \"0.54.0\""),
-        "{widened}"
-    );
-    assert!(matches!(
-        update_2.plan_edit("bazel_dep(name = \"other\", version = \"1.0.0\")\n"),
-        Err(EditError::NotFound { .. })
-    ));
-
-    let cargo = "[dependencies]\nanyhow = \"1\"\nserde = \"1\"\n";
-    let update_3 = UpdateRequest::parse_grammar("cargo:anyhow", "1.2.3").expect("cargo");
-    let widened_2 = update_3.plan_edit(cargo).expect("edit");
-    assert!(widened_2.contains("anyhow = \"1.2.3\""), "{widened_2}");
-    assert!(widened_2.contains("serde = \"1\""), "{widened_2}");
-
-    let npm =
-        "{\n  \"devDependencies\": {\n    \"jest\": \"30.2.0\",\n    \"vue\": \"3.5.42\"\n  }\n}\n";
-    let update_4 = UpdateRequest::parse_grammar("npm:jest", "30.3.0").expect("npm");
-    let widened_3 = update_4.plan_edit(npm).expect("edit");
-    assert!(widened_3.contains("\"jest\": \"30.3.0\""), "{widened_3}");
-    assert!(widened_3.contains("\"vue\": \"3.5.42\""), "{widened_3}");
-    assert!(matches!(
-        update_4.plan_edit("{\n}\n"),
-        Err(EditError::NotFound { .. })
-    ));
-
-    let gomod = "module example.com/root\n\nrequire example.com/mod v1.2.3\n";
-    let update_5 = UpdateRequest::parse_grammar("go:example.com/mod", "1.3.0").expect("go");
-    let widened_4 = update_5.plan_edit(gomod).expect("edit");
-    assert!(widened_4.contains("example.com/mod v1.3.0"), "{widened_4}");
-
-    let module_2 = maven_module(
+    let maven_before = maven_module(
         "        \"junit:junit:4.13.2\",\n        \"org.junit.jupiter:junit-jupiter-api:6.1.3\",\n",
     );
-    let update_6 = UpdateRequest::parse_grammar("maven:junit:junit", "4.13.3").expect("maven");
-    let widened_5 = update_6.plan_edit(&module_2).expect("edit");
-    assert!(widened_5.contains("\"junit:junit:4.13.3\""), "{widened_5}");
-    assert!(
-        widened_5.contains("\"org.junit.jupiter:junit-jupiter-api:6.1.3\""),
-        "{widened_5}"
+    let maven_after = maven_module(
+        "        \"junit:junit:4.13.3\",\n        \"org.junit.jupiter:junit-jupiter-api:6.1.3\",\n",
     );
-    assert!(matches!(
-        update_6.plan_edit(&maven_module("")),
-        Err(EditError::NotFound { .. })
-    ));
+    let cases = [
+        ("bazel:.bazelversion", "9.3.0", "9.2.0\n", "9.3.0\n"),
+        ("bazel:.bazelversion", "9.3.0", "9.2.0", "9.3.0"),
+        (
+            "bazel:rules_rust",
+            "0.75.0",
+            "bazel_dep(name = \"rules_rust\", version = \"0.74.0\")\nbazel_dep(name = \"gazelle\", version = \"0.54.0\")\n",
+            "bazel_dep(name = \"rules_rust\", version = \"0.75.0\")\nbazel_dep(name = \"gazelle\", version = \"0.54.0\")\n",
+        ),
+        (
+            "cargo:anyhow",
+            "1.2.3",
+            "[dependencies]\nanyhow = \"1\"\nserde = \"1\"\n",
+            "[dependencies]\nanyhow = \"1.2.3\"\nserde = \"1\"\n",
+        ),
+        (
+            "npm:jest",
+            "30.3.0",
+            "{\n  \"devDependencies\": {\n    \"jest\": \"30.2.0\",\n    \"vue\": \"3.5.42\"\n  }\n}\n",
+            "{\n  \"devDependencies\": {\n    \"jest\": \"30.3.0\",\n    \"vue\": \"3.5.42\"\n  }\n}\n",
+        ),
+        (
+            "go:example.com/mod",
+            "1.3.0",
+            "module example.com/root\n\nrequire example.com/mod v1.2.3\n",
+            "module example.com/root\n\nrequire example.com/mod v1.3.0\n",
+        ),
+        ("maven:junit:junit", "4.13.3", &maven_before, &maven_after),
+        (
+            "nuget:FSharp.Core",
+            "10.1.202",
+            "source https://api.nuget.org/v3/index.json\nframework: net10.0\n\nnuget FSharp.Core 10.1.201\nnuget xunit.v3 4.0.0\n",
+            "source https://api.nuget.org/v3/index.json\nframework: net10.0\n\nnuget FSharp.Core 10.1.202\nnuget xunit.v3 4.0.0\n",
+        ),
+    ];
+    for (selector, version, before, after) in cases {
+        let update = UpdateRequest::parse_grammar(selector, version).expect(selector);
+        assert_eq!(
+            update.plan_edit(before).expect(selector),
+            after,
+            "{selector}"
+        );
+    }
+}
 
-    let paket = "source https://api.nuget.org/v3/index.json\nframework: net10.0\n\nnuget FSharp.Core 10.1.201\nnuget xunit.v3 4.0.0\n";
-    let update_7 = UpdateRequest::parse_grammar("nuget:FSharp.Core", "10.1.202").expect("nuget");
-    let widened_6 = update_7.plan_edit(paket).expect("edit");
-    assert!(
-        widened_6.contains("nuget FSharp.Core 10.1.202"),
-        "{widened_6}"
-    );
-    assert!(widened_6.contains("nuget xunit.v3 4.0.0"), "{widened_6}");
+#[test]
+fn edits_fail_when_the_requirement_is_missing() {
+    let bazelversion = UpdateRequest::parse("bazel:.bazelversion", "9.3.0").expect("bazelversion");
     assert!(matches!(
-        update_7.plan_edit("source https://api.nuget.org/v3/index.json\n"),
-        Err(EditError::NotFound { .. })
+        bazelversion.plan_edit("9.2.0\n9.3.0\n"),
+        Err(EditError::UnsupportedManifest { .. })
     ));
+    let missing = maven_module("");
+    let cases = [
+        (
+            "bazel:rules_rust",
+            "0.75.0",
+            "bazel_dep(name = \"other\", version = \"1.0.0\")\n",
+        ),
+        ("npm:jest", "30.3.0", "{\n}\n"),
+        ("maven:junit:junit", "4.13.3", &missing),
+        (
+            "nuget:FSharp.Core",
+            "10.1.202",
+            "source https://api.nuget.org/v3/index.json\n",
+        ),
+    ];
+    for (selector, version, before) in cases {
+        let update = UpdateRequest::parse_grammar(selector, version).expect(selector);
+        assert!(
+            matches!(update.plan_edit(before), Err(EditError::NotFound { .. })),
+            "{selector}"
+        );
+    }
 }
 
 fn paket_edit(line: &str) -> Result<String, EditError> {
@@ -199,24 +205,22 @@ fn maven_and_nuget_edits_fail_closed_on_ambiguous_and_prefixes() {
 fn cargo_toml_preserves_format_and_fails_closed() {
     let update = UpdateRequest::parse_grammar("cargo:anyhow", "1.2.3").expect("cargo");
 
-    let cargo = "[dependencies]\nanyhow = { version = \"1\", features = [\"derive\"] } # keep\nserde = \"1\"\n";
-    let widened = update.plan_edit(cargo).expect("inline");
-    assert!(
-        widened.contains("anyhow = { version = \"1.2.3\""),
-        "{widened}"
-    );
-    assert!(widened.contains("features = [\"derive\"]"), "{widened}");
-    assert!(widened.contains("# keep"), "{widened}");
-    assert!(widened.contains("serde = \"1\""), "{widened}");
-
-    let cargo_2 = "[dependencies.anyhow]\nversion = \"1\"\nfeatures = [\"derive\"]\n";
-    let widened_2 = update.plan_edit(cargo_2).expect("table");
-    assert!(widened_2.contains("version = \"1.2.3\""), "{widened_2}");
-    assert!(widened_2.contains("features ="), "{widened_2}");
-
-    let cargo_3 = "[dev-dependencies]\nanyhow = \"1\"\n";
-    let widened_3 = update.plan_edit(cargo_3).expect("dev");
-    assert!(widened_3.contains("anyhow = \"1.2.3\""), "{widened_3}");
+    for (before, after) in [
+        (
+            "[dependencies]\nanyhow = { version = \"1\", features = [\"derive\"] } # keep\nserde = \"1\"\n",
+            "[dependencies]\nanyhow = { version = \"1.2.3\", features = [\"derive\"] } # keep\nserde = \"1\"\n",
+        ),
+        (
+            "[dependencies.anyhow]\nversion = \"1\"\nfeatures = [\"derive\"]\n",
+            "[dependencies.anyhow]\nversion = \"1.2.3\"\nfeatures = [\"derive\"]\n",
+        ),
+        (
+            "[dev-dependencies]\nanyhow = \"1\"\n",
+            "[dev-dependencies]\nanyhow = \"1.2.3\"\n",
+        ),
+    ] {
+        assert_eq!(update.plan_edit(before).expect(before), after);
+    }
 
     let cargo_4 = "[dependencies]\nanyhow = \"1\"\n[dev-dependencies]\nanyhow = \"1\"\n";
     assert!(matches!(
@@ -265,9 +269,10 @@ fn cargo_boundary_prefers_exact_table_key() {
         Err(EditError::NotFound { .. })
     ));
     let cargo_2 = "[dependencies]\nmy-anyhow = \"1\"\nanyhow = \"1\"\n";
-    let widened = update.plan_edit(cargo_2).expect("exact");
-    assert!(widened.contains("anyhow = \"1.2.3\""), "{widened}");
-    assert!(widened.contains("my-anyhow = \"1\""), "{widened}");
+    assert_eq!(
+        update.plan_edit(cargo_2).expect("exact"),
+        "[dependencies]\nmy-anyhow = \"1\"\nanyhow = \"1.2.3\"\n"
+    );
 }
 
 #[test]

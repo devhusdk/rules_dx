@@ -89,6 +89,32 @@ fn site(name: &str) -> dx_test_scratch::TempDir {
     guard
 }
 
+#[test]
+fn a_page_reads_its_elements_not_markup_in_scripts_or_data_attributes() {
+    let guard = dx_test_scratch::tempdir("rendered-elements");
+    let dir = guard.path();
+    write_file(
+        dir,
+        "index.html",
+        "<html><head><title>A &amp; B</title></head><body>\
+         <ul><li class=\"chapter-item\"><a data-href=\"no.html\" href=\"yes.html\" data-id=\"no\" id=\"yes\">A</a></li></ul>\
+         <script>let link = '<a href=\"ghost.html\" id=\"ghost\">';</script></body></html>",
+    );
+    let found = pages(dir).expect("read the pages");
+    assert_eq!(
+        found,
+        [Page {
+            assets: vec!["yes.html".to_owned()],
+            ids: vec!["yes".to_owned()],
+            links: vec!["yes.html".to_owned()],
+            list_items: 1,
+            route: "index.html".to_owned(),
+            title: "A & B".to_owned(),
+            ..Page::default()
+        }]
+    );
+}
+
 fn joined(findings: &[RenderedFinding]) -> String {
     let lines: Vec<String> = findings.iter().map(ToString::to_string).collect();
     lines.join("\n")
@@ -127,7 +153,13 @@ fn every_page_is_found_and_parsed() {
     );
     let page = found.iter().find(|page| page.route == "page.html").unwrap();
     assert_eq!(page.title, "Page - rules_dx", "{page:?}");
-    assert!(page.has_viewport, "{page:?}");
+    assert_eq!(
+        page.viewport.as_deref(),
+        Some("width=device-width, initial-scale=1"),
+        "{page:?}"
+    );
+    assert_eq!(page.lang.as_deref(), Some("en"), "{page:?}");
+    assert_eq!(page.base, None, "{page:?}");
     assert!(page.has_nav, "{page:?}");
     assert_eq!(page.list_items, 1, "{page:?}");
     assert_eq!(page.tables, 1, "{page:?}");

@@ -1,6 +1,6 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
-load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_QUALITY")
 load(":crate_allowlist_tests.bzl", "QUALITY_EXEC_CRATES", "crate_allowlist_test")
 
@@ -57,6 +57,7 @@ rust_library(
     name = "quality_exec_lib",
     srcs = [
         "src/engine.rs",
+        "src/host.rs",
         "src/lib.rs",
         "src/semanticdb.rs",
     ],
@@ -67,6 +68,7 @@ rust_library(
         "//core/quality/manifest:quality_manifest_lib",
         "//core/quality/notebook:quality_notebook_lib",
         "//core/quality/worker:quality_worker",
+        "@dx_crates//serde_json",
         "@dx_crates//zip",
     ],
 )
@@ -92,11 +94,13 @@ rust_test(
     size = "small",
     srcs = [
         "src/engine.rs",
+        "src/host.rs",
         "src/lib.rs",
         "src/semanticdb.rs",
         "src/tests/batching.rs",
         "src/tests/command_templates.rs",
         "src/tests/fixes.rs",
+        "src/tests/hosted.rs",
         "src/tests/mod.rs",
         "src/tests/notebook.rs",
         "src/tests/plan_capture.rs",
@@ -129,6 +133,7 @@ rust_test(
         "//core/quality/notebook:quality_notebook_lib",
         "//core/quality/worker:quality_worker",
         "//tools/testing:dx_testing",
+        "@dx_crates//serde_json",
         "@dx_crates//zip",
     ],
 )
@@ -149,8 +154,4 @@ real_source_target(
     tags = ["corpus"],
 )
 
-filegroup(
-    name = "module_srcs",
-    srcs = module_srcs_glob(),
-    visibility = ["//:__subpackages__"],
-)
+module_srcs(name = "module_srcs")

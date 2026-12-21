@@ -189,18 +189,24 @@ lint = ["ruff>=0.1"]
     #[test]
     fn matches_normalized_names_and_keeps_extras_and_markers() {
         let out = widen(PYPROJECT, "typing-extensions", "4.9.0").expect("widen");
-        assert!(
-            out.contains(r#""Typing_Extensions[extra]>=4.9.0 ; python_version < '3.12'""#),
-            "{out}"
+        assert_eq!(
+            out,
+            PYPROJECT.replace(
+                "Typing_Extensions[extra] >=4.0, <5 ;",
+                "Typing_Extensions[extra]>=4.9.0 ;"
+            )
         );
     }
 
     #[test]
     fn widens_optional_and_group_requirements() {
         let out = widen(PYPROJECT, "pytest", "8.1.0").expect("widen");
-        assert!(out.contains(r#"dev = ["pytest>=8.1.0"]"#), "{out}");
+        assert_eq!(
+            out,
+            PYPROJECT.replace(r#"["pytest==8.0.0"]"#, r#"["pytest>=8.1.0"]"#)
+        );
         let lint_out = widen(PYPROJECT, "ruff", "0.2.0").expect("widen");
-        assert!(lint_out.contains(r#"lint = ["ruff>=0.2.0"]"#), "{lint_out}");
+        assert_eq!(lint_out, PYPROJECT.replace("ruff>=0.1", "ruff>=0.2.0"));
     }
 
     #[test]

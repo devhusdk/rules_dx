@@ -1,0 +1,28 @@
+"""The module extension of the prebuilt grpc-java protoc plugin that java_grpc_library runs."""
+
+load("//core:cell_archive.bzl", "cell_repo")
+load("//core:repo.bzl", "hub_repo")
+load("//core:toolchain_hub.bzl", "exec_alias_hub")
+load("//core/private:pins_data.bzl", "DATA", "PINS")
+load(":repo.bzl", "grpc_java_plugin_repo")
+
+visibility("private")
+
+NAME = "dx_grpc_java_plugin"
+
+def _grpc_java_plugin_impl(mctx):
+    cells = PINS[NAME]["cells"]
+    for cell, pin in cells.items():
+        grpc_java_plugin_repo(
+            name = cell_repo(NAME, cell),
+            cell = cell,
+            patchelf = json.encode(DATA["dx_patchelf"]["cells"]),
+            pin = json.encode(pin),
+        )
+    hub_repo(name = NAME, files = {"BUILD.bazel": exec_alias_hub(NAME, cells.keys(), ["plugin"], served_by = {"windows_arm64": "windows_x86_64"})})
+    return mctx.extension_metadata(reproducible = True)
+
+grpc_java_plugin = module_extension(
+    implementation = _grpc_java_plugin_impl,
+    doc = "Creates @dx_grpc_java_plugin, whose :plugin selects the exec platform's prebuilt protoc-gen-grpc-java; Windows on Arm runs the x86_64 build.",
+)

@@ -1,6 +1,7 @@
 mod batching;
 mod command_templates;
 mod fixes;
+mod hosted;
 mod notebook;
 mod plan_capture;
 mod runfiles;
@@ -69,6 +70,7 @@ fn command(mode: &str) -> Command {
         argv: vec![fake_tool(), mode.to_owned(), FILES.to_owned()],
         argv_limit: Some(32_000),
         cwd: String::new(),
+        dll_dirs: Vec::new(),
         env: tool_env(),
         inherit: vec!["SystemRoot".to_owned()],
         make_archives: Vec::new(),
@@ -152,7 +154,8 @@ fn plan(root: &Path, texts: &[(&str, &str)], stages: Vec<Stage>) -> Plan {
 fn run_plan(root: &Path, plan: &Plan) -> Capture {
     let scratch = root.join("scratch");
     fs::create_dir_all(&scratch).expect("scratch parent");
-    let capture = { execute(plan, root, &scratch, Duration::from_secs(60)).expect("execute") };
+    let capture =
+        { execute(plan, root, &scratch, Duration::from_secs(60), None).expect("execute") };
     assert_eq!(
         fs::read_dir(&scratch).expect("scratch parent").count(),
         0,

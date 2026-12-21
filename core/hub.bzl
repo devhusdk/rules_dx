@@ -17,13 +17,15 @@ def render_select(branches, default = None, no_match_error = None):
         lines.append("    })")
     return "\n".join(lines)
 
-def render_config_settings(settings, visibility = None):
-    """Returns one config_setting per name in settings, a dict of name to constraint values, separated by blank lines."""
+def render_config_settings(settings, visibility = None, flag_values = {}):
+    """Returns one config_setting per name in settings, a dict of name to constraint values, each also matching flag_values, separated by blank lines."""
     blocks = []
     for name, constraint_values in settings.items():
         lines = ["config_setting(", "    name = {},".format(repr(name)), "    constraint_values = ["]
         lines += ["        {},".format(repr(value)) for value in constraint_values]
         lines.append("    ],")
+        if flag_values:
+            lines.append("    flag_values = {},".format(repr(flag_values)))
         if visibility != None:
             lines.append("    visibility = {},".format(repr(visibility)))
         lines.append(")")

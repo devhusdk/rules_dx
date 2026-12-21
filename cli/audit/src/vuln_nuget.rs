@@ -190,13 +190,6 @@ pub fn nuget_version_eq(left: &str, right: &str) -> bool {
     nuget_compare(left_trimmed, right_trimmed) == Ordering::Equal
 }
 
-#[cfg(test)]
-#[must_use]
-#[inline]
-pub fn nuget_in_scope(scope: &str, version: &str) -> bool {
-    nuget_assess(scope, version) == VersionScope::Affected
-}
-
 #[must_use]
 pub(crate) fn nuget_assess(scope: &str, version: &str) -> VersionScope {
     let scope_trimmed = scope.trim();
@@ -273,6 +266,13 @@ pub(crate) fn nuget_assess(scope: &str, version: &str) -> VersionScope {
     }
     if !upper_trimmed.is_empty() && parse_nuget_version(&upper_trimmed).is_none() {
         return VersionScope::Incomplete;
+    }
+    if !lower_trimmed.is_empty() && !upper_trimmed.is_empty() {
+        match nuget_compare(&lower_trimmed, &upper_trimmed) {
+            Ordering::Greater => return VersionScope::Incomplete,
+            Ordering::Equal if open != '[' || close != ']' => return VersionScope::Incomplete,
+            Ordering::Less | Ordering::Equal => {}
+        }
     }
     scope_from(nuget_interval_matches(
         &lower_trimmed,

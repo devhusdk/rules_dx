@@ -1,4 +1,7 @@
-use super::{NO_ADVISORIES, clean_runner, consumer_harness, manifest_of, run_with};
+use super::{
+    NO_ADVISORIES, assert_unassessed, clean_runner, consumer_harness, findings, manifest_of,
+    package_licenses, results_complete, run_with,
+};
 use crate::audit_live_tests::{AuditRunner, seed_yanked, write_advisory};
 use crate::test_support::{Harness, LAST_EVENT, encode_bep, write_bep_artifact};
 use dx_adopt::dependency_sets::Ecosystem;
@@ -44,12 +47,12 @@ fn consumer_cargo_set_reads_only_its_cargo_lock_and_the_cargo_snapshot() {
     let runner = clean_runner();
     let (code, out, err) = run_with(&["security", "--output=json", "crates"], &runner, &harness);
     assert_eq!(code, 1i32, "{out}{err}");
-    assert!(out.contains("vuln/RUSTSEC-2021-0003"), "{out}");
-    assert!(
-        out.contains(&format!("apps/rs/{}", Ecosystem::Cargo.lockfile())),
+    let lock = format!("apps/rs/{}", Ecosystem::Cargo.lockfile());
+    assert_eq!(
+        findings(&out),
+        [("vuln/RUSTSEC-2021-0003".to_owned(), lock)],
         "{out}"
     );
-    assert!(!out.contains("pypi"), "{out}");
     harness.write_source(
         "security.toml",
         "[[exception]]\nadvisory = \"RUSTSEC-2021-0003\"\n\
@@ -59,7 +62,7 @@ fn consumer_cargo_set_reads_only_its_cargo_lock_and_the_cargo_snapshot() {
     let (code_10, out_10, err_8) =
         run_with(&["security", "--output=json", "crates"], &runner, &harness);
     assert_eq!(code_10, 0i32, "{out_10}{err_8}");
-    assert!(!out_10.contains("vuln/RUSTSEC"), "{out_10}");
+    assert_eq!(findings(&out_10), [], "{out_10}");
 }
 
 #[test]
@@ -73,13 +76,7 @@ fn consumer_cargo_missing_snapshot_fails_and_is_never_clean() {
         argv.push("crates");
         let (code, out, err) = run_with(&argv, &runner, &harness);
         assert_ne!(code, 0i32, "{extra:?} {out}{err}");
-        assert!(out.contains("failed to assess crates"), "{out}{err}");
-        assert!(out.contains("cargo advisories"), "{out}{err}");
-        assert!(!out.contains("no advisory coverage"), "{out}");
-        assert!(!out.contains("audit_security_clean"), "{out}");
-        if extra.is_some() {
-            assert!(out.contains("offline_required"), "{out}{err}");
-        }
+        assert_unassessed(&out, "crates", "cargo", extra.is_some());
     }
 }
 
@@ -88,16 +85,22 @@ fn consumer_cargo_license_comes_from_the_inventory() {
     let harness = cargo_harness("cargo-license");
     let runner = clean_runner();
     let (_, unknown, _) = run_with(&["license", "--output=json", "crates"], &runner, &harness);
-    assert!(unknown.contains("UNKNOWN"), "{unknown}");
+    assert_eq!(
+        package_licenses(&unknown),
+        [("smallvec".to_owned(), "UNKNOWN".to_owned())],
+        "{unknown}"
+    );
     harness.write_source(
         "license.toml",
         "[[inventory]]\npackage = \"smallvec\"\nset = \"cargo\"\nlicense = \"MIT OR Apache-2.0\"\nversions = \"1.6.0\"\n",
     );
     let (_, out, err) = run_with(&["license", "--output=json", "crates"], &runner, &harness);
-    assert!(out.contains("smallvec"), "{out}{err}");
-    assert!(out.contains("MIT OR Apache-2.0"), "{out}{err}");
-    assert!(!out.contains("UNKNOWN"), "{out}");
-    assert!(!out.contains("failed to assess"), "{out}");
+    assert_eq!(
+        package_licenses(&out),
+        [("smallvec".to_owned(), "MIT OR Apache-2.0".to_owned())],
+        "{out}{err}"
+    );
+    assert!(results_complete(&out), "{out}");
 }
 
 #[test]
@@ -121,8 +124,12 @@ fn consumer_cargo_license_comes_from_the_cached_crate_manifest() {
     );
     let runner = clean_runner();
     let (_, out, err) = run_with(&["license", "--output=json", "crates"], &runner, &harness);
-    assert!(out.contains("MIT OR Apache-2.0"), "{out}{err}");
-    assert!(!out.contains("UNKNOWN"), "{out}");
+    assert_eq!(
+        package_licenses(&out),
+        [("smallvec".to_owned(), "MIT OR Apache-2.0".to_owned())],
+        "{out}{err}"
+    );
+    assert!(results_complete(&out), "{out}");
 }
 
 #[test]
@@ -151,9 +158,12 @@ fn consumer_cargo_license_is_built_through_bazel_without_a_cached_crate() {
         ..clean_runner()
     };
     let (_, out, err) = run_with(&["license", "--output=json", "crates"], &runner, &harness);
-    assert!(out.contains("MIT OR Apache-2.0"), "{out}{err}");
-    assert!(!out.contains("UNKNOWN"), "{out}");
-    assert!(!out.contains("failed to read crate licenses"), "{out}");
+    assert_eq!(
+        package_licenses(&out),
+        [("smallvec".to_owned(), "MIT OR Apache-2.0".to_owned())],
+        "{out}{err}"
+    );
+    assert!(results_complete(&out), "{out}");
     let builds = runner.calls.borrow();
     let build = builds
         .iter()

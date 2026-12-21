@@ -1,6 +1,7 @@
 load("//core:platform_key.bzl", "on_windows")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":offline.bzl", "offline_bundle")
 load(":offline_tests.bzl", "offline_file_tests", "offline_unit_tests")
 
@@ -61,6 +62,7 @@ rust_test(
     deps = [
         "//cli/digest:dx_digest",
         "//cli/test_scratch:dx_test_scratch",
+        "//deploy/private/offline/bootstrap:dx_bootstrap",
         "//tools/testing:dx_testing",
     ] + on_windows(
         [],
@@ -84,7 +86,7 @@ real_source_target(
     toml_srcs = ["Cargo.toml"],
 )
 
-filegroup(
+module_srcs(
     name = "module_srcs",
     srcs = glob(["*.bzl"]) + [
         "BUILD.bazel",
@@ -97,5 +99,4 @@ filegroup(
         "demo/bazelisk-windows-amd64.exe",
         "demo/bazelisk-windows-arm64.exe",
     ],
-    visibility = ["//:__subpackages__"],
 )

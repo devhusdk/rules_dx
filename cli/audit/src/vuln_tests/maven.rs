@@ -1,7 +1,7 @@
 use super::advisory;
 use crate::vuln::{
     Advisory, LockedPackage, Unassessed, VersionScope, match_packages, maven_assess, maven_compare,
-    maven_in_scope, maven_version_eq,
+    maven_version_eq,
 };
 use core::cmp::Ordering;
 
@@ -51,54 +51,93 @@ fn maven_ordering_matches_comparable_version() {
 
 #[test]
 fn maven_ranges_cover_intervals_unions_and_edges() {
-    assert!(maven_in_scope("[1.0,2.0]", "1.0"));
-    assert!(maven_in_scope("[1.0,2.0]", "2.0"));
-    assert!(!maven_in_scope("(1.0,2.0)", "1.0"));
-    assert!(!maven_in_scope("(1.0,2.0)", "2.0"));
-    assert!(maven_in_scope("[1.0,2.0)", "1.0"));
-    assert!(!maven_in_scope("[1.0,2.0)", "2.0"));
-    assert!(maven_in_scope("[1.0,2.0)", "2.0-rc1"));
-    assert!(maven_in_scope("[1.5,)", "1.5"));
-    assert!(maven_in_scope("[1.5,)", "9.9"));
-    assert!(!maven_in_scope("[1.5,)", "1.4"));
-    assert!(maven_in_scope("(,1.0]", "1.0"));
-    assert!(!maven_in_scope("(,1.0]", "1.0.1"));
-    assert!(maven_in_scope("(,1.0)", "0.9"));
-    assert!(!maven_in_scope("(,1.0)", "1.0"));
-    assert!(maven_in_scope("[1.0]", "1.0.0"));
-    assert!(!maven_in_scope("[1.0]", "1.0.1"));
-    assert!(!maven_in_scope("(1.0)", "1.0"));
-    assert!(maven_in_scope("(,1.0],[1.2,)", "1.0"));
-    assert!(maven_in_scope("(,1.0],[1.2,)", "1.2"));
-    assert!(!maven_in_scope("(,1.0],[1.2,)", "1.1"));
-    assert!(maven_in_scope("(,1.1),(1.1,)", "1.0"));
-    assert!(maven_in_scope("(,1.1),(1.1,)", "1.2"));
-    assert!(!maven_in_scope("(,1.1),(1.1,)", "1.1"));
-    assert!(maven_in_scope("1.2.0", "1.2.0"));
-    assert!(maven_in_scope("1.0", "1.0.0"));
-    assert!(!maven_in_scope("1.2.0", "1.2.1"));
-    assert!(!maven_in_scope(">=1.0.0", "1.2.0"));
-    assert!(!maven_in_scope("", "1.0"));
-    assert!(!maven_in_scope("[1.0,2.0)", ""));
-    assert!(!maven_in_scope("[1.0,2.0", "1.5"));
-    assert!(!maven_in_scope("[1.0,2.0,3.0]", "1.5"));
-    assert!(!maven_in_scope("(,)", "1.0"));
-    assert!(!maven_in_scope("[]", "1.0"));
+    assert_eq!(maven_assess("[1.0,2.0]", "1.0"), VersionScope::Affected);
+    assert_eq!(maven_assess("[1.0,2.0]", "2.0"), VersionScope::Affected);
+    assert_eq!(maven_assess("(1.0,2.0)", "1.0"), VersionScope::Unaffected);
+    assert_eq!(maven_assess("(1.0,2.0)", "2.0"), VersionScope::Unaffected);
+    assert_eq!(maven_assess("[1.0,2.0)", "1.0"), VersionScope::Affected);
+    assert_eq!(maven_assess("[1.0,2.0)", "2.0"), VersionScope::Unaffected);
+    assert_eq!(maven_assess("[1.0,2.0)", "2.0-rc1"), VersionScope::Affected);
+    assert_eq!(maven_assess("[1.5,)", "1.5"), VersionScope::Affected);
+    assert_eq!(maven_assess("[1.5,)", "9.9"), VersionScope::Affected);
+    assert_eq!(maven_assess("[1.5,)", "1.4"), VersionScope::Unaffected);
+    assert_eq!(maven_assess("(,1.0]", "1.0"), VersionScope::Affected);
+    assert_eq!(maven_assess("(,1.0]", "1.0.1"), VersionScope::Unaffected);
+    assert_eq!(maven_assess("(,1.0)", "0.9"), VersionScope::Affected);
+    assert_eq!(maven_assess("(,1.0)", "1.0"), VersionScope::Unaffected);
+    assert_eq!(maven_assess("[1.0]", "1.0.0"), VersionScope::Affected);
+    assert_eq!(maven_assess("[1.0]", "1.0.1"), VersionScope::Unaffected);
+    assert_eq!(maven_assess("(1.0)", "1.0"), VersionScope::Incomplete);
+    assert_eq!(maven_assess("(,1.0],[1.2,)", "1.0"), VersionScope::Affected);
+    assert_eq!(maven_assess("(,1.0],[1.2,)", "1.2"), VersionScope::Affected);
+    assert_eq!(
+        maven_assess("(,1.0],[1.2,)", "1.1"),
+        VersionScope::Unaffected
+    );
+    assert_eq!(maven_assess("(,1.1),(1.1,)", "1.0"), VersionScope::Affected);
+    assert_eq!(maven_assess("(,1.1),(1.1,)", "1.2"), VersionScope::Affected);
+    assert_eq!(
+        maven_assess("(,1.1),(1.1,)", "1.1"),
+        VersionScope::Unaffected
+    );
+    assert_eq!(maven_assess("1.2.0", "1.2.0"), VersionScope::Affected);
+    assert_eq!(maven_assess("1.0", "1.0.0"), VersionScope::Affected);
+    assert_eq!(maven_assess("1.2.0", "1.2.1"), VersionScope::Unaffected);
+    assert_eq!(maven_assess(">=1.0.0", "1.2.0"), VersionScope::Incomplete);
+    assert_eq!(maven_assess("", "1.0"), VersionScope::Unaffected);
+    assert_eq!(maven_assess("[1.0,2.0)", ""), VersionScope::Incomplete);
+    assert_eq!(maven_assess("[1.0,2.0", "1.5"), VersionScope::Incomplete);
+    assert_eq!(
+        maven_assess("[1.0,2.0,3.0]", "1.5"),
+        VersionScope::Incomplete
+    );
+    assert_eq!(maven_assess("(,)", "1.0"), VersionScope::Incomplete);
+    assert_eq!(maven_assess("[]", "1.0"), VersionScope::Incomplete);
 }
 
 #[test]
 fn maven_range_bounds_follow_comparable_version() {
-    assert!(maven_in_scope("[1.0.0.Final,2.0.0)", "1.0.0"));
-    assert!(maven_in_scope("[1.0.0.RELEASE,2.0)", "1.0.0"));
-    assert!(maven_in_scope("[1.0.0.Final,)", "1.0"));
-    assert!(!maven_in_scope("[1.0.0.Final,)", "0.9"));
-    assert!(maven_in_scope("[1.0-cr1,2.0)", "1.0-rc1"));
-    assert!(maven_in_scope("[1.0-ga,2.0)", "1.0"));
-    assert!(maven_in_scope("(,2.0.0.RELEASE]", "2.0.0"));
-    assert!(!maven_in_scope("(,2.0.0.RELEASE]", "2.0.1"));
-    assert!(maven_in_scope("[1.0.0.M1,2.0)", "1.0.0-milestone-1"));
-    assert!(maven_in_scope("(,1.1),(1.1,)", "1.0.0.0"));
-    assert!(!maven_in_scope("(,1.1),(1.1,)", "1.1.0.Final"));
+    assert_eq!(
+        maven_assess("[1.0.0.Final,2.0.0)", "1.0.0"),
+        VersionScope::Affected
+    );
+    assert_eq!(
+        maven_assess("[1.0.0.RELEASE,2.0)", "1.0.0"),
+        VersionScope::Affected
+    );
+    assert_eq!(
+        maven_assess("[1.0.0.Final,)", "1.0"),
+        VersionScope::Affected
+    );
+    assert_eq!(
+        maven_assess("[1.0.0.Final,)", "0.9"),
+        VersionScope::Unaffected
+    );
+    assert_eq!(
+        maven_assess("[1.0-cr1,2.0)", "1.0-rc1"),
+        VersionScope::Affected
+    );
+    assert_eq!(maven_assess("[1.0-ga,2.0)", "1.0"), VersionScope::Affected);
+    assert_eq!(
+        maven_assess("(,2.0.0.RELEASE]", "2.0.0"),
+        VersionScope::Affected
+    );
+    assert_eq!(
+        maven_assess("(,2.0.0.RELEASE]", "2.0.1"),
+        VersionScope::Unaffected
+    );
+    assert_eq!(
+        maven_assess("[1.0.0.M1,2.0)", "1.0.0-milestone-1"),
+        VersionScope::Affected
+    );
+    assert_eq!(
+        maven_assess("(,1.1),(1.1,)", "1.0.0.0"),
+        VersionScope::Affected
+    );
+    assert_eq!(
+        maven_assess("(,1.1),(1.1,)", "1.1.0.Final"),
+        VersionScope::Unaffected
+    );
 }
 
 #[test]

@@ -292,9 +292,20 @@ mod tests {
         write(dir.path(), "BUILD.bazel", BUILD).unwrap();
         let plan = plan_avro_cpp(&SourceTree::changing(dir.path())).expect("plan");
         assert_eq!(paths(&plan), [MODULE_FILE]);
-        let new = &module_edit(&plan).new;
-        assert_eq!(new.matches("module_name = \"avro-cpp\"").count(), 1);
-        assert!(new.contains("module_name = \"fmt\""));
+        let new = ModuleFile::parse(&module_edit(&plan).new).expect("MODULE.bazel parses");
+        let overrides: Vec<(&str, Option<&str>)> = new
+            .calls()
+            .iter()
+            .filter(|call| call.name.ends_with("_override"))
+            .map(|call| (call.name.as_str(), call.str("module_name")))
+            .collect();
+        assert_eq!(
+            overrides,
+            [
+                ("archive_override", Some("avro-cpp")),
+                ("single_version_override", Some("fmt"))
+            ]
+        );
     }
 
     #[test]

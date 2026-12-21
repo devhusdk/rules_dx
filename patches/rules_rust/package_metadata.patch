@@ -1,0 +1,37 @@
+Upstream: held (hermeticbuild/rules_rust)
+diff -ruN a/BUILD.bazel b/BUILD.bazel
+--- a/BUILD.bazel
++++ b/BUILD.bazel
+@@ -1,7 +1,7 @@
+ exports_files([
+     ".clippy.toml",
+     ".rustfmt.toml",
+-    "LICENSE",
++    "LICENSE.txt",
+     "MODULE.bazel",
+     "version.bzl",
+ ])
+diff -ruN a/_dx_package_metadata/BUILD.bazel b/_dx_package_metadata/BUILD.bazel
+--- /dev/null
++++ b/_dx_package_metadata/BUILD.bazel
+@@ -0,0 +1,15 @@
++load("@package_metadata//licenses/rules:license.bzl", "license")
++load("@package_metadata//rules:package_metadata.bzl", "package_metadata")
++
++package_metadata(
++    name = "package_metadata",
++    attributes = [":license"],
++    purl = "pkg:github/hermeticbuild/rules_rust@2ea8d0ade7437669b56f41d407a8598669447ffe",
++    visibility = ["//visibility:public"],
++)
++
++license(
++    name = "license",
++    kind = "@package_metadata//licenses/spdx:Apache-2.0",
++    text = "//:LICENSE.txt",
++)
+diff -ruN a/REPO.bazel b/REPO.bazel
+--- /dev/null
++++ b/REPO.bazel
+@@ -0,0 +1 @@
++repo(default_package_metadata = ["//_dx_package_metadata:package_metadata"])

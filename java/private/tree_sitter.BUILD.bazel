@@ -1,5 +1,7 @@
 """tree-sitter runtime as the shared library pkl-lsp loads."""
 
+load("@package_metadata//licenses/rules:license.bzl", "license")
+load("@package_metadata//rules:package_metadata.bzl", "package_metadata")
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
 
 _DEFINES = [
@@ -8,9 +10,22 @@ _DEFINES = [
     "_DARWIN_C_SOURCE",
 ]
 
-package(default_visibility = ["//visibility:public"])
+package(
+    default_package_metadata = [":package_metadata"],
+    default_visibility = ["//visibility:public"],
+)
 
-exports_files(["LICENSE"])
+package_metadata(
+    name = "package_metadata",
+    attributes = [":license"],
+    purl = "pkg:github/tree-sitter/tree-sitter",
+)
+
+license(
+    name = "license",
+    kind = "@package_metadata//licenses/spdx:MIT",
+    text = "LICENSE",
+)
 
 cc_library(
     name = "unity",

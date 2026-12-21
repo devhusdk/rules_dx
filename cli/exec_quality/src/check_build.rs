@@ -1,7 +1,7 @@
 #[cfg(test)]
 #[path = "check_build_tests.rs"]
 mod tests;
-use crate::run_build;
+use crate::{Marked, run_build};
 use alloc::collections::{BTreeMap, BTreeSet};
 use dx_adopt::SourceTree;
 use dx_bep::{Foreign, aspect_key, target_key};
@@ -28,9 +28,39 @@ use std::rc::Rc;
 pub struct SharedChecks {
     build: Option<SharedBuild>,
     memo: ScopeMemo,
-    notified: bool,
     pending: Vec<QualityRequest>,
     timing: Option<BuildTiming>,
+}
+
+#[derive(Debug)]
+pub struct UmbrellaChecks {
+    notified: bool,
+    shared: Option<SharedChecks>,
+}
+
+impl UmbrellaChecks {
+    #[inline]
+    #[must_use]
+    pub fn new(request: &UmbrellaRequest) -> Self {
+        Self {
+            notified: false,
+            shared: (!request.applies()).then(|| SharedChecks::new(request)),
+        }
+    }
+
+    #[inline]
+    pub fn replan(&mut self, request: &UmbrellaRequest) {
+        self.shared = (!request.applies()).then(|| SharedChecks::new(request));
+    }
+
+    #[inline]
+    pub fn take_timing(&mut self) -> Option<BuildTiming> {
+        self.shared.as_mut().and_then(SharedChecks::take_timing)
+    }
+
+    pub(crate) const fn split(&mut self) -> (Option<&mut SharedChecks>, &mut bool) {
+        (self.shared.as_mut(), &mut self.notified)
+    }
 }
 
 const TOP_MNEMONICS: usize = 5;
@@ -48,7 +78,7 @@ type ScopeKey = (Vec<String>, Vec<String>);
 #[derive(Debug, Default)]
 pub(crate) struct ScopeMemo {
     ahead: Vec<Vec<String>>,
-    marks: BTreeMap<ScopeKey, BTreeSet<String>>,
+    marks: BTreeMap<ScopeKey, Marked>,
     resolved: BTreeMap<ScopeKey, ResolvedScope>,
     sources: BTreeMap<Vec<String>, ScopedSources>,
 }
@@ -60,7 +90,7 @@ impl ScopeMemo {
         startup: &[String],
         tree: &SourceTree,
         runner: &dyn QueryRunner,
-    ) -> Result<BTreeSet<String>, ResolveError> {
+    ) -> Result<Marked, ResolveError> {
         let key = (targets.to_vec(), startup.to_vec());
         if let Some(known) = self.marks.get(&key) {
             return Ok(known.clone());
@@ -159,17 +189,11 @@ impl SharedChecks {
         }
     }
 
-    pub(crate) const fn mark_notified(&mut self) {
-        self.notified = true;
-    }
-
     pub(crate) const fn memo_mut(&mut self) -> &mut ScopeMemo {
         &mut self.memo
     }
 
-    #[inline]
-    #[must_use]
-    pub fn new(request: &UmbrellaRequest) -> Self {
+    fn new(request: &UmbrellaRequest) -> Self {
         let pending: Vec<QualityRequest> = QUALITY_COMMANDS
             .into_iter()
             .filter_map(|phase| request.phase_quality_request(phase, Vec::new()).ok())
@@ -183,19 +207,13 @@ impl SharedChecks {
                     .collect(),
                 ..ScopeMemo::default()
             },
-            notified: false,
             pending,
             timing: None,
         }
     }
 
-    #[inline]
-    pub const fn take_timing(&mut self) -> Option<BuildTiming> {
+    const fn take_timing(&mut self) -> Option<BuildTiming> {
         self.timing.take()
-    }
-
-    pub(crate) const fn notified(&self) -> bool {
-        self.notified
     }
 
     pub(crate) fn read(
@@ -332,13 +350,13 @@ impl SharedBuild {
         let Some(scope) = union_scope(members) else {
             return Ok(None);
         };
-        let extensions = match memo.marks(
+        let marked = match memo.marks(
             &scope.targets,
             &request.bazel_startup_options,
             env.tree,
             env.query_runner,
         ) {
-            Ok(extensions) => extensions,
+            Ok(marked) => marked,
             Err(error) => {
                 return Err(resolve_failed(
                     request.common.output,
@@ -348,24 +366,9 @@ impl SharedBuild {
                 ));
             }
         };
-        let inert_free = match exclude_inert(
-            scope,
-            env.workspace,
-            env.query_runner,
-            &request.bazel_startup_options,
-        ) {
-            Ok(inert_free) => inert_free,
-            Err(error) => {
-                return Err(resolve_failed(
-                    request.common.output,
-                    env.out,
-                    env.err,
-                    &error,
-                ));
-            }
-        };
+        let inert_free = exclude_inert(scope, &marked.inert);
         let consumer = Some(Consumer {
-            extensions: &extensions,
+            extensions: &marked.extensions,
         });
         let bep = env
             .temp_dir

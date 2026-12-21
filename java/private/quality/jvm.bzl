@@ -28,8 +28,9 @@ TOOLS = {
         "capabilities": ["lint"],
         "config": real_config_flag("//config:config_pmd"),
         "engine": "split",
+        "jvm_entry": "net.sourceforge.pmd.cli.PmdCli.mainWithoutExit",
         "kind": "executable",
-        "resources": "heavy",
+        "resources": "jvm_lint",
         "shard": "jvm",
     },
     "pkl_lsp": {
@@ -43,8 +44,9 @@ TOOLS = {
         "config": real_config_flag("//config:config_spotbugs"),
         "engine": "split",
         "capabilities": ["lint"],
+        "jvm_entry": "edu.umd.cs.findbugs.LaunchAppropriateUI.main",
         "kind": "executable",
-        "resources": "heavy",
+        "resources": "jvm_lint",
         "shard": "jvm",
     },
 }

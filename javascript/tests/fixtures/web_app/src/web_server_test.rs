@@ -1,21 +1,24 @@
 #[cfg(test)]
 mod tests {
     use core::time::Duration;
+    use dx_test_scratch::KillOnDrop;
     use dx_testing::CommandExt as _;
+    use dx_testing::http::request;
     use std::env;
     use std::fs;
-    use std::io::{BufRead as _, BufReader, Read as _, Write as _};
-    use std::net::{TcpListener, TcpStream};
-    use std::process::{Child, Command, Stdio};
+    use std::io::{BufRead as _, BufReader};
+    use std::net::TcpListener;
+    use std::process::{Command, Stdio};
     use std::sync::mpsc::channel;
     use std::thread;
 
+    const APP: &str = "javascript/tests/fixtures/web_app/app";
     const SERVE: &str = "DX_WEB_SERVE";
     const SERVE_ISOLATED: &str = "DX_WEB_SERVE_ISOLATED";
     const CONSUMER_SERVE: &str = "DX_WEB_CONSUMER_SERVE";
 
     struct Server {
-        child: Child,
+        child: KillOnDrop,
         port: u16,
     }
 
@@ -50,40 +53,24 @@ mod tests {
                 );
             }
             let port = ready_port(&line);
-            Self { child, port }
+            Self {
+                child: KillOnDrop::new(child),
+                port,
+            }
         }
 
         fn stop(self) {
             let mut server = self;
-            server.child.kill().expect("stop the server");
-            let _status = server.child.wait().expect("reap the server");
+            server.child.stop().expect("stop the server");
         }
     }
 
-    impl Drop for Server {
-        fn drop(&mut self) {
-            drop(self.child.kill());
-            drop(self.child.wait());
-        }
+    fn app_file(name: &str) -> Vec<u8> {
+        fs::read(dx_testing::resolve_runfiles(&format!("{APP}/{name}"))).expect("readable app file")
     }
 
-    struct Response {
-        body: Vec<u8>,
-        headers: Vec<(String, String)>,
-        status: u16,
-    }
-
-    impl Response {
-        fn header(&self, name: &str) -> Option<&str> {
-            self.headers
-                .iter()
-                .find(|pair| pair.0 == name)
-                .map(|pair| pair.1.as_str())
-        }
-
-        fn text(&self) -> String {
-            String::from_utf8_lossy(&self.body).into_owned()
-        }
+    fn error(message: &str) -> Vec<String> {
+        vec![format!("dx-web-serve: error: {message}")]
     }
 
     fn ready_port(line: &str) -> u16 {
@@ -98,46 +85,7 @@ mod tests {
             .expect("numeric port")
     }
 
-    fn request(port: u16, method: &str, path: &str) -> Response {
-        let mut stream = TcpStream::connect(("127.0.0.1", port)).expect("connect");
-        stream
-            .set_read_timeout(Some(Duration::from_secs(10)))
-            .expect("read timeout");
-        write!(
-            stream,
-            "{method} {path} HTTP/1.1\r\nHost: local\r\nConnection: close\r\n\r\n"
-        )
-        .expect("send request");
-        let mut reader = BufReader::new(stream);
-        let mut status_line = String::new();
-        let _status_bytes = reader.read_line(&mut status_line).expect("status line");
-        let status: u16 = status_line
-            .split_whitespace()
-            .nth(1)
-            .expect("status code")
-            .parse()
-            .expect("numeric status");
-        let mut headers = Vec::new();
-        loop {
-            let mut line = String::new();
-            let _header_bytes = reader.read_line(&mut line).expect("header line");
-            let trimmed = line.trim().to_owned();
-            if trimmed.is_empty() {
-                break;
-            }
-            let (name, value) = trimmed.split_once(':').expect("header pair");
-            headers.push((name.trim().to_lowercase(), value.trim().to_owned()));
-        }
-        let mut body = Vec::new();
-        let _body_bytes = reader.read_to_end(&mut body).expect("response body");
-        Response {
-            body,
-            headers,
-            status,
-        }
-    }
-
-    fn run_once(env: &str, extra: &[&str]) -> (Option<i32>, String) {
+    fn run_once(env: &str, extra: &[&str]) -> (Option<i32>, Vec<String>) {
         let rel = env::var(env).expect("serve env is set");
         let path = dx_testing::resolve_runfiles(&rel);
         let output = Command::new(&path)
@@ -146,7 +94,10 @@ mod tests {
             .expect("run the server");
         (
             output.status.code(),
-            String::from_utf8_lossy(&output.stderr).into_owned(),
+            String::from_utf8_lossy(&output.stderr)
+                .lines()
+                .map(str::to_owned)
+                .collect(),
         )
     }
 
@@ -161,7 +112,7 @@ mod tests {
             "index media type",
         );
         assert_eq!(response.header("x-app"), Some("web"), "custom header");
-        assert!(response.text().contains("wasm_hello_web.js"), "index body");
+        assert!(response.body == app_file("index.html"), "index body");
     }
 
     #[test]
@@ -174,7 +125,7 @@ mod tests {
             Some("text/javascript; charset=utf-8"),
             "entry media type",
         );
-        assert!(response.text().contains("greet"), "entry body");
+        assert!(response.body == app_file("wasm_hello_web.js"), "entry body");
     }
 
     #[test]
@@ -187,7 +138,10 @@ mod tests {
             Some("application/wasm"),
             "wasm media type"
         );
-        assert_eq!(&response.body[0..4], b"\0asm", "wasm magic");
+        assert!(
+            response.body == app_file("wasm_hello_web_bg.wasm"),
+            "wasm body"
+        );
     }
 
     #[test]
@@ -200,7 +154,7 @@ mod tests {
             Some("text/plain; charset=utf-8"),
             "asset media type",
         );
-        assert_eq!(response.text(), "dx web asset\n", "asset body");
+        assert_eq!(response.body, b"dx web asset\n", "asset body");
     }
 
     #[test]
@@ -242,9 +196,10 @@ mod tests {
         let server = Server::start(SERVE, &[]);
         let response = request(server.port, "POST", "/");
         assert_eq!(response.status, 405, "post status");
-        assert!(
-            response.header("allow").unwrap_or_default().contains("GET"),
-            "allow names reads",
+        assert_eq!(
+            response.header("allow"),
+            Some("GET, HEAD"),
+            "allow names reads"
         );
     }
 
@@ -286,35 +241,40 @@ mod tests {
         let held = TcpListener::bind(("127.0.0.1", 0)).expect("hold a port");
         let port = held.local_addr().expect("held port").port();
         let (code, stderr) = run_once(SERVE, &[&format!("--port={port}")]);
-        assert_ne!(code, Some(0i32), "a colliding port must fail");
-        assert!(
-            stderr.contains("cannot bind"),
-            "names the bind failure: {stderr}"
+        let bind_failure = format!("dx-web-serve: error: cannot bind 127.0.0.1: {port}: ");
+        let failures = stderr
+            .iter()
+            .filter_map(|line| line.strip_prefix(&bind_failure))
+            .count();
+        assert_eq!(
+            (code, failures, stderr.len()),
+            (Some(1i32), 1, 1),
+            "{stderr:?}"
         );
     }
 
     #[test]
     fn non_loopback_host_is_refused() {
         let (code, stderr) = run_once(SERVE, &["--host=0.0.0.0"]);
-        assert_eq!(code, Some(2i32), "a public host must fail");
-        assert!(
-            stderr.contains("refuses non-loopback"),
-            "names the refusal: {stderr}"
+        assert_eq!(
+            (code, stderr),
+            (Some(2i32), error("refuses non-loopback host 0.0.0.0"))
         );
     }
 
     #[test]
     fn bad_port_fails() {
         let (code, stderr) = run_once(SERVE, &["--port=99999"]);
-        assert_eq!(code, Some(2i32), "a bad port must fail");
-        assert!(stderr.contains("bad port"), "names the port: {stderr}");
+        assert_eq!((code, stderr), (Some(2i32), error("bad port 99999")));
     }
 
     #[test]
     fn missing_root_fails() {
         let (code, stderr) = run_once(SERVE, &["--root=/nonexistent-dx-web-root"]);
-        assert_eq!(code, Some(2i32), "a missing root must fail");
-        assert!(stderr.contains("no directory"), "names the root: {stderr}");
+        assert_eq!(
+            (code, stderr),
+            (Some(2i32), error("no directory /nonexistent-dx-web-root"))
+        );
     }
 
     #[test]
@@ -322,10 +282,9 @@ mod tests {
         let empty = dx_test_scratch::tempdir("web-empty");
         let root = empty.path().to_string_lossy().into_owned();
         let (code, stderr) = run_once(SERVE, &[&format!("--root={root}")]);
-        assert_eq!(code, Some(2i32), "a missing index must fail");
-        assert!(
-            stderr.contains("no index.html"),
-            "names the index: {stderr}"
+        assert_eq!(
+            (code, stderr),
+            (Some(2i32), error(&format!("no index.html in {root}")))
         );
     }
 
@@ -341,11 +300,7 @@ mod tests {
         .expect("write manifest");
         let root = broken.to_string_lossy().into_owned();
         let (code, stderr) = run_once(SERVE, &[&format!("--root={root}")]);
-        assert_eq!(code, Some(2i32), "missing staged outputs must fail");
-        assert!(
-            stderr.contains("missing nope.js"),
-            "names the missing file: {stderr}"
-        );
+        assert_eq!((code, stderr), (Some(2i32), error("missing nope.js")));
     }
 
     #[test]
@@ -396,6 +351,14 @@ mod tests {
             None,
             "consumer keeps its own headers"
         );
-        assert!(response.text().contains("consumer-proof"), "consumer body");
+        assert!(
+            response.body
+                == fs::read(
+                    dx_testing::rlocation("web_consumer/consumer_app/index.html")
+                        .expect("consumer index in the runfiles")
+                )
+                .expect("readable consumer index"),
+            "consumer body"
+        );
     }
 }

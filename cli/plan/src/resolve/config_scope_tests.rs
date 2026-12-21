@@ -1,6 +1,6 @@
 use super::*;
 use crate::resolve::types::KEEP_GOING_PARTIAL;
-use crate::resolve::{NeverQuery, QueryResult};
+use crate::resolve::{FakeQuery, NeverQuery, QueryResult};
 use core::cell::RefCell;
 use dx_test_scratch::write_settled as write;
 use dx_testing::cli::strings;
@@ -452,7 +452,11 @@ fn a_scope_wants_the_rule_kind_marks_of_what_it_builds_or_all_when_unknown() {
     let scratch = workspace();
     let root = scratch.path();
     let graph = GraphQuery::new();
-    let everything = widened(&strings(&["//..."]), root, &NeverQuery);
+    let everything = widened(
+        &strings(&["//..."]),
+        root,
+        &FakeQuery::new(vec![FakeQuery::ok("")]),
+    );
     assert_eq!(everything.rule_kinds, None);
     assert_eq!(everything.rule_kind_marks(), dx_families::rule_kind_marks());
     drop(graph.nodes.borrow_mut().insert(

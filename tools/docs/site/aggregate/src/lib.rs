@@ -81,7 +81,7 @@ impl fmt::Display for AggregateError {
                 ref path,
             } => {
                 write!(f, "shard '{path}' is not a valid DocIr shard: ")?;
-                fmt::Debug::fmt(error, f)
+                fmt::Display::fmt(error, f)
             }
             Self::NoSymbols => f.write_str("the shards name no symbols"),
             Self::Read(ref error) | Self::Write(ref error) => error.fmt(f),
@@ -360,8 +360,13 @@ pub fn render(shards: &[DocIr], source_url: &str) -> Result<Rendered, AggregateE
             writeln!(rendered.summary, "    - [{}]({path})", link_text(&name)).unwrap_or_default();
             match summary {
                 Some(line) => {
-                    writeln!(rendered.api, "- [{}]({path}): {line}", code(&name))
-                        .unwrap_or_default();
+                    writeln!(
+                        rendered.api,
+                        "- [{}]({path}): {}",
+                        code(&name),
+                        rewrite_dx_line(line, Some("api.md"), &known, &titles)
+                    )
+                    .unwrap_or_default();
                 }
                 None => {
                     writeln!(rendered.api, "- [{}]({path})", code(&name)).unwrap_or_default();
@@ -372,7 +377,9 @@ pub fn render(shards: &[DocIr], source_url: &str) -> Result<Rendered, AggregateE
                 .pages
                 .insert(rel, page_text(page, &known, &titles, source_url));
             records.push(serde_json::json!({
-                "body": summary.unwrap_or_default(),
+                "body": summary
+                    .map(|line| rewrite_dx_line(line, None, &known, &titles))
+                    .unwrap_or_default(),
                 "title": name,
                 "url": format!("{}.html", path.strip_suffix(".md").unwrap_or(&path)),
             }));
@@ -592,13 +599,18 @@ fn rewrite_dx_links(doc: &str, from: &str, known: &BTreeSet<&str>, titles: &Titl
             if fenced || !line.contains("](dx:") {
                 return line.to_owned();
             }
-            rewrite_dx_line(line, from, known, titles)
+            rewrite_dx_line(line, Some(from), known, titles)
         })
         .collect();
     lines.join("\n")
 }
 
-fn rewrite_dx_line(line: &str, from: &str, known: &BTreeSet<&str>, titles: &Titles<'_>) -> String {
+fn rewrite_dx_line(
+    line: &str,
+    from: Option<&str>,
+    known: &BTreeSet<&str>,
+    titles: &Titles<'_>,
+) -> String {
     let mut out = String::with_capacity(line.len());
     let mut rest = line;
     while !rest.is_empty() {
@@ -625,10 +637,12 @@ fn rewrite_dx_line(line: &str, from: &str, known: &BTreeSet<&str>, titles: &Titl
             && !label.contains('`')
             && let Some((id, tail)) = target.split_once(')')
         {
-            if known.contains(id) {
-                write!(out, "[{label}]({})", relative(from, &api_path(id))).unwrap_or_default();
-            } else {
+            if !known.contains(id) {
                 out.push_str(&code(&titles.of(id)));
+            } else if let Some(page) = from {
+                write!(out, "[{label}]({})", relative(page, &api_path(id))).unwrap_or_default();
+            } else {
+                out.push_str(label);
             }
             rest = tail;
             continue;

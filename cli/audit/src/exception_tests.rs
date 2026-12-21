@@ -130,108 +130,147 @@ fn exception_without_finding_is_obsolete() {
 
 #[test]
 fn version_scopes_match_cargo_flavor_ranges() {
-    let scope = ">=1.2.0, <2.0.0";
-    assert!(version_in_scope(scope, "1.2.0"));
-    assert!(version_in_scope(scope, "1.9.0"));
-    assert!(!version_in_scope(scope, "1.1.9"));
-    assert!(!version_in_scope(scope, "2.0.0"));
-    assert!(version_in_scope("^1.2.0", "1.9.0"));
-    assert!(!version_in_scope("^1.2.0", "2.0.0"));
-    assert!(version_in_scope("~1.2.0", "1.2.9"));
-    assert!(!version_in_scope("~1.2.0", "1.3.0"));
-    assert!(version_in_scope("1.2.0", "1.2.0"));
-    assert!(version_in_scope("1.2.0", "1.2.1"));
-    assert!(version_in_scope("=1.2.0", "1.2.0"));
-    assert!(!version_in_scope("=1.2.0", "1.2.1"));
-    assert!(version_in_scope("*", "9.9.9"));
+    use crate::vuln::VersionScope::{Affected, Unaffected};
+    for (scope, version, want) in [
+        (">=1.2.0, <2.0.0", "1.2.0", Affected),
+        (">=1.2.0, <2.0.0", "1.9.0", Affected),
+        (">=1.2.0, <2.0.0", "1.1.9", Unaffected),
+        (">=1.2.0, <2.0.0", "2.0.0", Unaffected),
+        ("^1.2.0", "1.9.0", Affected),
+        ("^1.2.0", "2.0.0", Unaffected),
+        ("~1.2.0", "1.2.9", Affected),
+        ("~1.2.0", "1.3.0", Unaffected),
+        ("1.2.0", "1.2.0", Affected),
+        ("1.2.0", "1.2.1", Affected),
+        ("=1.2.0", "1.2.0", Affected),
+        ("=1.2.0", "1.2.1", Unaffected),
+        ("*", "9.9.9", Affected),
+    ] {
+        assert_eq!(cargo_assess(scope, version), want, "{scope} {version}");
+    }
 }
 
 #[test]
 fn version_scopes_fail_closed_on_unparseable_input() {
-    assert!(!version_in_scope("not a range", "1.2.0"));
-    assert!(!version_in_scope(">=1.2.0, <2.0.0", "1.2"));
-    assert!(!version_in_scope(">=1.2.0, <2.0.0", "banana"));
-    assert!(!version_in_scope("", "1.2.0"));
+    use crate::vuln::VersionScope::{Incomplete, Unaffected};
+    for (scope, version, want) in [
+        ("not a range", "1.2.0", Incomplete),
+        (">=1.2.0, <2.0.0", "1.2", Incomplete),
+        (">=1.2.0, <2.0.0", "banana", Incomplete),
+        ("", "1.2.0", Unaffected),
+    ] {
+        assert_eq!(cargo_assess(scope, version), want, "{scope} {version}");
+    }
 }
 
 #[test]
 fn version_scopes_exclude_prereleases_from_bare_ranges() {
-    assert!(!version_in_scope(">=1.0.0", "2.0.0-alpha"));
-    assert!(version_in_scope(">=1.0.0-alpha, <2.0.0", "1.0.0-alpha"));
+    use crate::vuln::VersionScope::{Affected, Unaffected};
+    for (scope, version, want) in [
+        (">=1.0.0", "2.0.0-alpha", Unaffected),
+        (">=1.0.0-alpha, <2.0.0", "1.0.0-alpha", Affected),
+    ] {
+        assert_eq!(cargo_assess(scope, version), want, "{scope} {version}");
+    }
 }
 
 #[test]
 fn cargo_edges_pin_star_and_fail_closed_or_hyphen() {
-    assert!(version_in_scope("*", "1.2.3"));
-    assert!(!version_in_scope("1.0.0 || 2.0.0", "1.0.0"));
-    assert!(!version_in_scope("1.2.3 - 2.3.4", "1.5.0"));
-    assert!(!version_in_scope(">=1.0.0 || <0.5.0", "0.4.0"));
+    use crate::vuln::VersionScope::{Affected, Incomplete};
+    for (scope, version, want) in [
+        ("*", "1.2.3", Affected),
+        ("1.0.0 || 2.0.0", "1.0.0", Incomplete),
+        ("1.2.3 - 2.3.4", "1.5.0", Incomplete),
+        (">=1.0.0 || <0.5.0", "0.4.0", Incomplete),
+    ] {
+        assert_eq!(cargo_assess(scope, version), want, "{scope} {version}");
+    }
 }
 
 #[test]
 fn npm_ranges_cover_star_or_hyphen_and_prerelease_edges() {
-    assert!(npm_in_scope("*", "9.9.9"));
-    assert!(npm_in_scope("x", "1.2.3"));
-    assert!(npm_in_scope("1.2.x", "1.2.9"));
-    assert!(!npm_in_scope("1.2.x", "1.3.0"));
-    assert!(npm_in_scope("1.2", "1.2.5"));
-    assert!(!npm_in_scope("1.2", "1.3.0"));
-    assert!(npm_in_scope("1.2.7 || >=1.2.9 <2.0.0", "1.2.7"));
-    assert!(npm_in_scope("1.2.7 || >=1.2.9 <2.0.0", "1.2.9"));
-    assert!(npm_in_scope("1.2.7 || >=1.2.9 <2.0.0", "1.5.0"));
-    assert!(!npm_in_scope("1.2.7 || >=1.2.9 <2.0.0", "1.2.8"));
-    assert!(!npm_in_scope("1.2.7 || >=1.2.9 <2.0.0", "2.0.0"));
-    assert!(npm_in_scope("1.2.3 - 2.3.4", "1.2.3"));
-    assert!(npm_in_scope("1.2.3 - 2.3.4", "2.0.0"));
-    assert!(npm_in_scope("1.2.3 - 2.3.4", "2.3.4"));
-    assert!(!npm_in_scope("1.2.3 - 2.3.4", "1.2.2"));
-    assert!(!npm_in_scope("1.2.3 - 2.3.4", "2.3.5"));
-    assert!(npm_in_scope("1.2 - 2.3", "2.3.9"));
-    assert!(!npm_in_scope("1.2 - 2.3", "2.4.0"));
-    assert!(npm_in_scope(">=1.2.7 <1.3.0", "1.2.9"));
-    assert!(!npm_in_scope(">=1.2.7 <1.3.0", "1.3.0"));
-    assert!(npm_in_scope(">=1.2.7, <1.3.0", "1.2.9"));
-    assert!(npm_in_scope("^1.2.3", "1.9.0"));
-    assert!(!npm_in_scope("^1.2.3", "2.0.0"));
-    assert!(npm_in_scope("~1.2.3", "1.2.9"));
-    assert!(!npm_in_scope("~1.2.3", "1.3.0"));
-    assert!(npm_in_scope("1.2.3", "1.2.3"));
-    assert!(!npm_in_scope("1.2.3", "1.2.4"));
-    assert!(npm_in_scope("v1.2.3", "1.2.3"));
-    assert!(!npm_in_scope(">=1.0.0", "2.0.0-alpha"));
-    assert!(npm_in_scope(">=1.0.0-alpha, <2.0.0", "1.0.0-alpha"));
-    assert!(!npm_in_scope("", "1.2.3"));
-    assert!(!npm_in_scope("not a range", "1.2.3"));
-    assert!(!npm_in_scope("1.x.3", "1.2.3"));
-    assert!(!npm_in_scope("01.2.3", "1.2.3"));
-    assert!(!npm_in_scope(">=", "1.2.3"));
-    assert!(!npm_in_scope("1.2.3", ""));
-    assert!(!npm_in_scope("1.2.3", "banana"));
+    use crate::vuln::VersionScope::{Affected, Incomplete, Unaffected};
+    for (scope, version, want) in [
+        ("*", "9.9.9", Affected),
+        ("x", "1.2.3", Affected),
+        ("1.2.x", "1.2.9", Affected),
+        ("1.2.x", "1.3.0", Unaffected),
+        ("1.2", "1.2.5", Affected),
+        ("1.2", "1.3.0", Unaffected),
+        ("1.2.7 || >=1.2.9 <2.0.0", "1.2.7", Affected),
+        ("1.2.7 || >=1.2.9 <2.0.0", "1.2.9", Affected),
+        ("1.2.7 || >=1.2.9 <2.0.0", "1.5.0", Affected),
+        ("1.2.7 || >=1.2.9 <2.0.0", "1.2.8", Unaffected),
+        ("1.2.7 || >=1.2.9 <2.0.0", "2.0.0", Unaffected),
+        ("1.2.3 - 2.3.4", "1.2.3", Affected),
+        ("1.2.3 - 2.3.4", "2.0.0", Affected),
+        ("1.2.3 - 2.3.4", "2.3.4", Affected),
+        ("1.2.3 - 2.3.4", "1.2.2", Unaffected),
+        ("1.2.3 - 2.3.4", "2.3.5", Unaffected),
+        ("1.2 - 2.3", "2.3.9", Affected),
+        ("1.2 - 2.3", "2.4.0", Unaffected),
+        (">=1.2.7 <1.3.0", "1.2.9", Affected),
+        (">=1.2.7 <1.3.0", "1.3.0", Unaffected),
+        (">=1.2.7, <1.3.0", "1.2.9", Affected),
+        ("^1.2.3", "1.9.0", Affected),
+        ("^1.2.3", "2.0.0", Unaffected),
+        ("~1.2.3", "1.2.9", Affected),
+        ("~1.2.3", "1.3.0", Unaffected),
+        ("1.2.3", "1.2.3", Affected),
+        ("1.2.3", "1.2.4", Unaffected),
+        ("v1.2.3", "1.2.3", Affected),
+        (">=1.0.0", "2.0.0-alpha", Unaffected),
+        (">=1.0.0-alpha, <2.0.0", "1.0.0-alpha", Affected),
+        ("", "1.2.3", Unaffected),
+        ("not a range", "1.2.3", Incomplete),
+        ("1.x.3", "1.2.3", Incomplete),
+        ("01.2.3", "1.2.3", Incomplete),
+        (">=", "1.2.3", Incomplete),
+        ("1.2.3", "", Incomplete),
+        ("1.2.3", "banana", Incomplete),
+    ] {
+        assert_eq!(npm_assess(scope, version), want, "{scope} {version}");
+    }
 }
 
 #[test]
 fn npm_scope_gates_overlong_and_absurd_inputs() {
-    assert!(!npm_in_scope(&"1".repeat(5000), "1.0.0"));
-    assert!(!npm_in_scope("1.0.0", &"1".repeat(300)));
-    assert!(!npm_in_scope(&["1.0.0"; 65].join("||"), "1.0.0"));
-    assert!(!npm_in_scope(&"1".repeat(300), "1.0.0"));
-    assert!(!npm_in_scope(
-        &format!("{} - 2.0.0", "1".repeat(300)),
-        "1.5.0"
-    ));
+    let long_scope = "1".repeat(5000);
+    let long_version = "1".repeat(300);
+    let many = ["1.0.0"; 65].join("||");
+    let huge_major = "1".repeat(300);
+    let huge_hyphen = format!("{huge_major} - 2.0.0");
+    for (scope, version) in [
+        (long_scope.as_str(), "1.0.0"),
+        ("1.0.0", long_version.as_str()),
+        (many.as_str(), "1.0.0"),
+        (huge_major.as_str(), "1.0.0"),
+        (huge_hyphen.as_str(), "1.5.0"),
+    ] {
+        assert_eq!(
+            npm_assess(scope, version),
+            VersionScope::Incomplete,
+            "{scope} {version}"
+        );
+    }
 }
 
 #[test]
 fn npm_locked_markers_branch_shapes_and_merged_operators() {
-    assert!(npm_in_scope("1.2.3", "v1.2.3"));
-    assert!(npm_in_scope("1.2.3", "=1.2.3"));
-    assert!(!npm_in_scope("1.2.3", "v"));
-    assert!(!npm_in_scope("9.9.9 || ", "1.0.0"));
-    assert!(!npm_in_scope(",", "1.0.0"));
-    assert!(npm_in_scope(">= 1.2.3", "1.5.0"));
-    assert!(!npm_in_scope("1 *", "1.5.0"));
-    assert!(npm_in_scope("1.2.3+b", "1.2.3+b"));
-    assert!(!npm_in_scope("+", "1.0.0"));
+    use crate::vuln::VersionScope::{Affected, Incomplete};
+    for (scope, version, want) in [
+        ("1.2.3", "v1.2.3", Affected),
+        ("1.2.3", "=1.2.3", Affected),
+        ("1.2.3", "v", Incomplete),
+        ("9.9.9 || ", "1.0.0", Incomplete),
+        (",", "1.0.0", Incomplete),
+        (">= 1.2.3", "1.5.0", Affected),
+        ("1 *", "1.5.0", Incomplete),
+        ("1.2.3+b", "1.2.3+b", Affected),
+        ("+", "1.0.0", Incomplete),
+    ] {
+        assert_eq!(npm_assess(scope, version), want, "{scope} {version}");
+    }
 }
 
 #[test]
@@ -247,6 +286,10 @@ fn npm_unparseable_scopes_are_incomplete_and_branches_use_three_valued_or() {
         (oversized.as_str(), "1.0.0"),
         (many.as_str(), "1.0.0"),
         ("2.0.0 || banana", "1.0.0"),
+        ("banana - 2.0.0", "2.0.0"),
+        ("1.0.0 - banana", "1.0.0"),
+        ("1.0.0 banana", "1.0.0"),
+        ("1.0.0 - 2.0.0 - 3.0.0", "3.0.0"),
         ("1.2.3", ""),
     ] {
         assert_eq!(npm_assess(scope, version), Incomplete, "{scope} {version}");
@@ -258,68 +301,98 @@ fn npm_unparseable_scopes_are_incomplete_and_branches_use_three_valued_or() {
 
 #[test]
 fn npm_malformed_partials_fail_closed() {
-    assert!(!npm_in_scope("1.2.3.4", "1.2.3"));
-    assert!(!npm_in_scope("1..2", "1.2.0"));
-    assert!(!npm_in_scope("1.x-rc", "1.2.0"));
-    assert!(!npm_in_scope("1.2.3-rc_1", "1.2.3"));
+    use crate::vuln::VersionScope::Incomplete;
+    for (scope, version, want) in [
+        ("1.2.3.4", "1.2.3", Incomplete),
+        ("1..2", "1.2.0", Incomplete),
+        ("1.x-rc", "1.2.0", Incomplete),
+        ("1.2.3-rc_1", "1.2.3", Incomplete),
+    ] {
+        assert_eq!(npm_assess(scope, version), want, "{scope} {version}");
+    }
 }
 
 #[test]
 fn npm_hyphen_ranges_cover_wildcard_and_partial_ends() {
-    assert!(npm_in_scope("* - 2.0.0", "1.5.0"));
-    assert!(npm_in_scope("1.0.0 - *", "1.5.0"));
-    assert!(!npm_in_scope("* - *", "1.5.0"));
-    assert!(!npm_in_scope("banana - 2.0.0", "1.5.0"));
-    assert!(!npm_in_scope("1.0.0 - banana", "1.5.0"));
-    assert!(npm_in_scope("1.0.0 - 2.3.4-beta", "2.3.4-beta"));
-    assert!(npm_in_scope("1.2.3-rc.1 - 2.0.0", "1.2.3-rc.1"));
-    assert!(npm_in_scope("1.0.0 - 1", "1.0.5"));
+    use crate::vuln::VersionScope::{Affected, Incomplete};
+    for (scope, version, want) in [
+        ("* - 2.0.0", "1.5.0", Affected),
+        ("1.0.0 - *", "1.5.0", Affected),
+        ("* - *", "1.5.0", Incomplete),
+        ("banana - 2.0.0", "1.5.0", Incomplete),
+        ("1.0.0 - banana", "1.5.0", Incomplete),
+        ("1.0.0 - 2.3.4-beta", "2.3.4-beta", Affected),
+        ("1.2.3-rc.1 - 2.0.0", "1.2.3-rc.1", Affected),
+        ("1.0.0 - 1", "1.0.5", Affected),
+    ] {
+        assert_eq!(npm_assess(scope, version), want, "{scope} {version}");
+    }
 }
 
 #[test]
 fn npm_comparator_operators_expand_upstream() {
-    assert!(npm_in_scope("<=2.0.0", "1.5.0"));
-    assert!(npm_in_scope(">1.2.3", "1.5.0"));
-    assert!(npm_in_scope("=1.2.3", "1.2.3"));
-    assert!(npm_in_scope("1.2.3-rc.1", "1.2.3-rc.1"));
-    assert!(npm_in_scope(">=1.2", "1.2.5"));
-    assert!(npm_in_scope("<=1.2", "1.2.5"));
-    assert!(npm_in_scope("<=1", "1.5.0"));
-    assert!(npm_in_scope("<1.2", "1.1.0"));
-    assert!(npm_in_scope(">1.2", "1.3.0"));
-    assert!(npm_in_scope(">1", "2.0.0"));
-    assert!(!npm_in_scope(">=^1.0", "1.0.0"));
-    assert!(!npm_in_scope("=v", "1.0.0"));
-    assert!(!npm_in_scope(">*", "1.0.0"));
-    assert!(npm_in_scope("9", "9.0.0"));
+    use crate::vuln::VersionScope::{Affected, Incomplete};
+    for (scope, version, want) in [
+        ("<=2.0.0", "1.5.0", Affected),
+        (">1.2.3", "1.5.0", Affected),
+        ("=1.2.3", "1.2.3", Affected),
+        ("1.2.3-rc.1", "1.2.3-rc.1", Affected),
+        (">=1.2", "1.2.5", Affected),
+        ("<=1.2", "1.2.5", Affected),
+        ("<=1", "1.5.0", Affected),
+        ("<1.2", "1.1.0", Affected),
+        (">1.2", "1.3.0", Affected),
+        (">1", "2.0.0", Affected),
+        (">=^1.0", "1.0.0", Incomplete),
+        ("=v", "1.0.0", Incomplete),
+        (">*", "1.0.0", Incomplete),
+        ("9", "9.0.0", Affected),
+    ] {
+        assert_eq!(npm_assess(scope, version), want, "{scope} {version}");
+    }
 }
 
 #[test]
 fn npm_caret_and_tilde_expand_each_upstream_branch() {
-    assert!(npm_in_scope("^1.2.3-rc.1", "1.2.3-rc.1"));
-    assert!(npm_in_scope("^0.2.3", "0.2.5"));
-    assert!(npm_in_scope("^0.0.3", "0.0.3"));
-    assert!(npm_in_scope("^0.0", "0.0.5"));
-    assert!(npm_in_scope("^0", "0.9.0"));
-    assert!(npm_in_scope("~1.2.3-rc.1", "1.2.3-rc.1"));
-    assert!(npm_in_scope("~1", "1.9.0"));
+    use crate::vuln::VersionScope::Affected;
+    for (scope, version, want) in [
+        ("^1.2.3-rc.1", "1.2.3-rc.1", Affected),
+        ("^0.2.3", "0.2.5", Affected),
+        ("^0.0.3", "0.0.3", Affected),
+        ("^0.0", "0.0.5", Affected),
+        ("^0", "0.9.0", Affected),
+        ("~1.2.3-rc.1", "1.2.3-rc.1", Affected),
+        ("~1", "1.9.0", Affected),
+    ] {
+        assert_eq!(npm_assess(scope, version), want, "{scope} {version}");
+    }
 }
 
 #[test]
 fn npm_prerelease_comparators_only_allow_prereleases_on_the_same_tuple() {
-    assert!(npm_in_scope(">=1.0.0-alpha <2.0.0", "1.0.0-alpha"));
-    assert!(npm_in_scope(">=1.0.0-alpha <2.0.0", "1.0.0"));
-    assert!(!npm_in_scope(">=1.0.0-alpha <2.0.0", "1.5.0-beta"));
-    assert!(!npm_in_scope(">=1.0.0 <2.0.0", "1.5.0-beta"));
-    assert!(!npm_in_scope(">1.2", "1.3.0-beta"));
+    use crate::vuln::VersionScope::{Affected, Unaffected};
+    for (scope, version, want) in [
+        (">=1.0.0-alpha <2.0.0", "1.0.0-alpha", Affected),
+        (">=1.0.0-alpha <2.0.0", "1.0.0", Affected),
+        (">=1.0.0-alpha <2.0.0", "1.5.0-beta", Unaffected),
+        (">=1.0.0 <2.0.0", "1.5.0-beta", Unaffected),
+        (">1.2", "1.3.0-beta", Unaffected),
+    ] {
+        assert_eq!(npm_assess(scope, version), want, "{scope} {version}");
+    }
 }
 
 #[test]
 fn npm_partial_upper_bounds_are_inclusive_of_everything_below_them() {
-    assert!(npm_in_scope(">1.2", "1.3.0"));
-    assert!(!npm_in_scope(">1.2", "1.2.9"));
-    assert!(npm_in_scope("<=1.2", "1.2.9"));
-    assert!(!npm_in_scope("<=1.2", "1.3.0"));
+    use crate::vuln::VersionScope::{Affected, Unaffected};
+    for (scope, version, want) in [
+        (">1.2", "1.3.0", Affected),
+        (">1.2", "1.2.9", Unaffected),
+        ("<=1.2", "1.2.9", Affected),
+        ("<=1.2", "1.3.0", Unaffected),
+    ] {
+        assert_eq!(npm_assess(scope, version), want, "{scope} {version}");
+    }
 }
 
 fn load(text: &str) -> Result<SecurityPolicy, SecurityProblem> {
@@ -543,6 +616,13 @@ fn the_shipped_base_fails_on_every_kind_and_a_root_list_replaces_it() {
     let own = "fail_on = [\"unsound\"]\n";
     let own_2 = load_security(Some(own)).expect("own list");
     assert_eq!(own_2.fail_on, vec![AdvisoryKind::Unsound]);
+    let none = load_security(Some("fail_on = []\n")).expect("empty list");
+    for kind in &base.fail_on {
+        assert!(
+            !none.fails_on(*kind),
+            "an empty fail_on still fails on {kind:?}"
+        );
+    }
 }
 
 #[test]

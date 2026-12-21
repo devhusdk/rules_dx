@@ -1,0 +1,15 @@
+syntax = "proto3";
+
+package patches.grpc.tests.v1;
+
+// Asks the server to answer.
+message CallRequest {}
+
+// The server's answer.
+message CallResponse {}
+
+// The service whose C++ code generation the protoc test analyzes.
+service EchoService {
+  // Answers one request.
+  rpc Call(CallRequest) returns (CallResponse);
+}

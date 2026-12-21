@@ -44,7 +44,7 @@ impl fmt::Display for TypescriptExtractError {
             Self::IndexKeyWithoutType => f.write_str("TypeDoc index signature key has no type"),
             Self::IndexSignatureWithoutKey => f.write_str("TypeDoc index signature has no key"),
             Self::IndexSignatureWithoutType => f.write_str("TypeDoc index signature has no type"),
-            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error:?}"),
+            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error}"),
             Self::Malformed(ref error) => write!(f, "TypeDoc JSON is malformed: {error}"),
             Self::NoFileName => f.write_str("TypeDoc source has no fileName"),
             Self::NoPublicApi => f.write_str("TypeDoc found no public symbols"),

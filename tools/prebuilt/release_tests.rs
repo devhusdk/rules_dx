@@ -1,0 +1,505 @@
+use super::{
+    Asset, Built, GitHub, Pin, Pins, Release, Releases, built, built_for, checked,
+    created_for_pull, distdir, parse_pins, parse_registry, pin_texts, prune, publish, push,
+    release_name, render_pins, upload, verify,
+};
+use dx_test_scratch::{tempdir, write_file};
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+#[derive(Default)]
+struct Fake {
+    calls: Vec<String>,
+    open: Vec<String>,
+    releases: Releases,
+}
+
+fn names(files: &[PathBuf]) -> String {
+    files
+        .iter()
+        .map(|file| super::file_name(file))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+impl GitHub for Fake {
+    fn releases(&mut self) -> Result<Releases, String> {
+        self.calls.push("releases".to_owned());
+        Ok(self.releases.clone())
+    }
+
+    fn create(&mut self, tag: &str, notes: &str, files: &[PathBuf]) -> Result<(), String> {
+        self.calls
+            .push(format!("create {tag} [{notes}] {}", names(files)));
+        Ok(())
+    }
+
+    fn upload(&mut self, tag: &str, files: &[PathBuf]) -> Result<(), String> {
+        self.calls.push(format!("upload {tag} {}", names(files)));
+        Ok(())
+    }
+
+    fn publish(&mut self, tag: &str, target: &str) -> Result<(), String> {
+        self.calls.push(format!("publish {tag} {target}"));
+        Ok(())
+    }
+
+    fn download(&mut self, tag: &str, names: &[String], _dir: &Path) -> Result<(), String> {
+        self.calls
+            .push(format!("download {tag} {}", names.join(" ")));
+        Ok(())
+    }
+
+    fn delete(&mut self, tag: &str) -> Result<(), String> {
+        self.calls.push(format!("delete {tag}"));
+        Ok(())
+    }
+
+    fn open_pins(&mut self) -> Result<Vec<String>, String> {
+        Ok(self.open.clone())
+    }
+}
+
+const REGISTRY: &str = "deadnix linux_x86_64 dx-deadnix-linux-x86_64\ndeadnix macos_arm64 dx-deadnix-macos-arm64\nmaven_resolver any dx-maven-resolver-any.jar\n";
+
+fn registry() -> Vec<Asset> {
+    parse_registry(REGISTRY).expect("registry")
+}
+
+fn write_asset(dir: &Path, name: &str, bytes: &str, manifest: &str) {
+    write_file(dir, name, bytes);
+    write_file(dir, &format!("{name}.SOURCE"), manifest);
+    write_file(dir, &format!("{name}.source.tar.gz"), "sources");
+    write_file(dir, &format!("{name}.licenses.tar.gz"), "texts");
+}
+
+fn write_all(dir: &Path, deadnix: &str) {
+    write_asset(dir, "dx-deadnix-linux-x86_64", deadnix, "repo rules_dx\n");
+    write_asset(dir, "dx-deadnix-macos-arm64", "mac", "repo rules_dx\n");
+    write_asset(dir, "dx-maven-resolver-any.jar", "jar", "repo rules_dx\n");
+}
+
+fn release(draft: bool, body: &str, assets: &[&str]) -> Release {
+    Release {
+        assets: assets.iter().map(|name| (*name).to_owned()).collect(),
+        body: body.to_owned(),
+        draft,
+    }
+}
+
+fn pin(release: &str, shas: &[(&str, &str)]) -> Pin {
+    Pin {
+        release: release.to_owned(),
+        sha256: shas
+            .iter()
+            .map(|(key, sha)| ((*key).to_owned(), (*sha).to_owned()))
+            .collect(),
+    }
+}
+
+#[test]
+fn a_release_is_named_by_its_tool_and_the_bytes_and_names_of_its_binaries_in_any_order() {
+    let one = [
+        ("aa".to_owned(), "x".to_owned()),
+        ("bb".to_owned(), "y".to_owned()),
+    ];
+    let swapped = [one[1].clone(), one[0].clone()];
+    let renamed = [one[0].clone(), ("bb".to_owned(), "z".to_owned())];
+    let name = release_name("deadnix", &one);
+    assert_eq!(name, release_name("deadnix", &swapped));
+    assert_ne!(name, release_name("deadnix", &renamed));
+    assert_ne!(name, release_name("deadnix", &one[..1]));
+    let digest = dx_digest::sha256_hex(b"aa  x\nbb  y\n");
+    assert_eq!(name, format!("prebuilt-deadnix-{}", &digest[..12]));
+}
+
+#[test]
+fn built_pins_each_tool_to_its_binaries_and_ignores_the_sidecars_for_the_name() {
+    let dir = tempdir("release-built");
+    write_all(dir.path(), "linux");
+    let first = built(&registry(), dir.path()).expect("built");
+    write_file(
+        dir.path(),
+        "dx-deadnix-linux-x86_64.source.tar.gz",
+        "other sources",
+    );
+    let same = built(&registry(), dir.path()).expect("built");
+    write_file(dir.path(), "dx-deadnix-linux-x86_64", "other bytes");
+    let changed = built(&registry(), dir.path()).expect("built");
+    assert_eq!(first.pins, same.pins);
+    assert_eq!(first.pins["maven_resolver"], changed.pins["maven_resolver"]);
+    assert_ne!(
+        first.pins["deadnix"].release,
+        changed.pins["deadnix"].release
+    );
+    assert_eq!(
+        first.pins["deadnix"].sha256.keys().collect::<Vec<_>>(),
+        ["linux_x86_64", "macos_arm64"]
+    );
+    assert_eq!(
+        first.pins["deadnix"].sha256["linux_x86_64"],
+        dx_digest::sha256_hex(b"linux")
+    );
+    assert_eq!(
+        names(&first.files["deadnix"]),
+        "dx-deadnix-linux-x86_64 dx-deadnix-linux-x86_64.SOURCE dx-deadnix-linux-x86_64.source.tar.gz dx-deadnix-linux-x86_64.licenses.tar.gz dx-deadnix-macos-arm64 dx-deadnix-macos-arm64.SOURCE dx-deadnix-macos-arm64.source.tar.gz dx-deadnix-macos-arm64.licenses.tar.gz"
+    );
+}
+
+#[test]
+fn built_reports_every_missing_file_and_unlicensed_repo_at_once() {
+    let dir = tempdir("release-gaps");
+    write_all(dir.path(), "linux");
+    write_file(
+        dir.path(),
+        "dx-deadnix-macos-arm64.SOURCE",
+        "repo a\nrepo b\nunlicensed a\nunlicensed b\n",
+    );
+    std::fs::remove_file(dir.path().join("dx-maven-resolver-any.jar.licenses.tar.gz"))
+        .expect("remove");
+    let error = built(&registry(), dir.path()).expect_err("gaps");
+    let path = |name: &str| dir.path().join(name).display().to_string();
+    assert_eq!(
+        error,
+        format!(
+            "{}: no licence text for a, b\nnot built: {}",
+            path("dx-deadnix-macos-arm64.SOURCE"),
+            path("dx-maven-resolver-any.jar.licenses.tar.gz")
+        )
+    );
+}
+
+fn built_from(dir: &Path) -> Built {
+    write_all(dir, "linux");
+    built(&registry(), dir).expect("built")
+}
+
+#[test]
+fn verify_lists_the_pinned_binaries_in_sha256sum_format_when_the_rebuild_matches_the_pins() {
+    let dir = tempdir("release-verify");
+    let built = built_from(dir.path());
+    let subjects = verify(&registry(), &built, &built.pins).expect("verify");
+    let sha = |bytes: &[u8]| dx_digest::sha256_hex(bytes);
+    assert_eq!(
+        subjects,
+        format!(
+            "{}  dx-deadnix-linux-x86_64\n{}  dx-deadnix-macos-arm64\n{}  dx-maven-resolver-any.jar\n",
+            sha(b"linux"),
+            sha(b"mac"),
+            sha(b"jar")
+        )
+    );
+}
+
+#[test]
+fn verify_leaves_a_built_tool_without_a_pin_out_of_the_manifest() {
+    let dir = tempdir("release-verify-unpinned");
+    let built = built_from(dir.path());
+    let mut pins = built.pins.clone();
+    drop(pins.remove("deadnix"));
+    let subjects = verify(&registry(), &built, &pins).expect("verify");
+    assert_eq!(
+        subjects,
+        format!(
+            "{}  dx-maven-resolver-any.jar\n",
+            dx_digest::sha256_hex(b"jar")
+        )
+    );
+}
+
+#[test]
+fn verify_names_the_tool_and_both_sha256s_of_every_pin_the_rebuild_does_not_reproduce() {
+    let dir = tempdir("release-verify-mismatch");
+    let built = built_from(dir.path());
+    let mut pins = built.pins.clone();
+    drop(
+        pins.get_mut("deadnix")
+            .expect("deadnix")
+            .sha256
+            .insert("linux_x86_64".to_owned(), "aa".to_owned()),
+    );
+    drop(pins.insert(
+        "selene".to_owned(),
+        pin("prebuilt-selene-1", &[("linux_x86_64", "bb")]),
+    ));
+    let error = verify(&registry(), &built, &pins).expect_err("mismatch");
+    let sha = |bytes: &[u8]| dx_digest::sha256_hex(bytes);
+    assert_eq!(
+        error,
+        format!(
+            "deadnix linux_x86_64: {pins_file} pins sha256 aa, the rebuild built sha256 {}\nselene linux_x86_64: {pins_file} pins sha256 bb, the rebuild built sha256 none",
+            sha(b"linux"),
+            pins_file = super::PINS
+        )
+    );
+}
+
+#[test]
+fn verify_rejects_a_pin_whose_release_name_does_not_match_its_bytes() {
+    let dir = tempdir("release-verify-name");
+    let built = built_from(dir.path());
+    let mut pins = built.pins.clone();
+    "prebuilt-deadnix-0".clone_into(&mut pins.get_mut("deadnix").expect("deadnix").release);
+    let error = verify(&registry(), &built, &pins).expect_err("renamed");
+    assert_eq!(
+        error,
+        format!(
+            "deadnix: {} pins release prebuilt-deadnix-0, the rebuild names it {}",
+            super::PINS,
+            built.pins["deadnix"].release
+        )
+    );
+}
+
+#[test]
+fn upload_touches_no_release_when_the_pins_already_name_the_built_bytes() {
+    let dir = tempdir("release-same");
+    let built = built_from(dir.path());
+    let mut gh = Fake::default();
+    let pins = upload(&mut gh, &built, &built.pins, "notes").expect("upload");
+    assert_eq!(pins, built.pins);
+    assert!(gh.calls.is_empty(), "{:?}", gh.calls);
+}
+
+#[test]
+fn upload_creates_a_missing_release_and_fills_one_that_lacks_assets() {
+    let dir = tempdir("release-new");
+    let built = built_from(dir.path());
+    let deadnix = built.pins["deadnix"].release.clone();
+    let maven = built.pins["maven_resolver"].release.clone();
+    let mut gh = Fake::default();
+    drop(gh.releases.insert(
+        maven.clone(),
+        release(
+            true,
+            "",
+            &[
+                "dx-maven-resolver-any.jar",
+                "dx-maven-resolver-any.jar.SOURCE",
+            ],
+        ),
+    ));
+    let pins =
+        upload(&mut gh, &built, &Pins::new(), &built_for("pull request #7")).expect("upload");
+    assert_eq!(pins, built.pins);
+    assert_eq!(
+        gh.calls,
+        [
+            "releases".to_owned(),
+            format!(
+                "create {deadnix} [{}] dx-deadnix-linux-x86_64 dx-deadnix-linux-x86_64.SOURCE dx-deadnix-linux-x86_64.source.tar.gz dx-deadnix-linux-x86_64.licenses.tar.gz dx-deadnix-macos-arm64 dx-deadnix-macos-arm64.SOURCE dx-deadnix-macos-arm64.source.tar.gz dx-deadnix-macos-arm64.licenses.tar.gz",
+                built_for("pull request #7")
+            ),
+            format!(
+                "upload {maven} dx-maven-resolver-any.jar.source.tar.gz dx-maven-resolver-any.jar.licenses.tar.gz"
+            ),
+        ]
+    );
+}
+
+#[test]
+fn publish_publishes_the_pinned_drafts_and_fails_on_a_missing_release() {
+    let pins: Pins = [
+        ("a".to_owned(), pin("prebuilt-a-1", &[])),
+        ("b".to_owned(), pin("prebuilt-b-1", &[])),
+    ]
+    .into();
+    let mut gh = Fake::default();
+    drop(
+        gh.releases
+            .insert("prebuilt-a-1".to_owned(), release(true, "", &[])),
+    );
+    drop(
+        gh.releases
+            .insert("prebuilt-b-1".to_owned(), release(false, "", &[])),
+    );
+    assert_eq!(
+        publish(&mut gh, &pins, "abc").expect("publish"),
+        ["prebuilt-a-1"]
+    );
+    assert_eq!(gh.calls, ["releases", "publish prebuilt-a-1 abc"]);
+    drop(gh.releases.remove("prebuilt-b-1"));
+    let error = publish(&mut gh, &pins, "abc").expect_err("missing");
+    assert!(
+        error.contains("prebuilt-b-1, which does not exist"),
+        "{error}"
+    );
+}
+
+#[test]
+fn distdir_downloads_the_pinned_binaries_of_drafts_only() {
+    let pins: Pins = [
+        (
+            "deadnix".to_owned(),
+            pin(
+                "prebuilt-deadnix-1",
+                &[("linux_x86_64", "s"), ("macos_arm64", "s")],
+            ),
+        ),
+        (
+            "maven_resolver".to_owned(),
+            pin("prebuilt-maven_resolver-1", &[("any", "s")]),
+        ),
+    ]
+    .into();
+    let mut gh = Fake::default();
+    drop(
+        gh.releases
+            .insert("prebuilt-deadnix-1".to_owned(), release(true, "", &[])),
+    );
+    drop(gh.releases.insert(
+        "prebuilt-maven_resolver-1".to_owned(),
+        release(false, "", &[]),
+    ));
+    let downloaded = distdir(&mut gh, &registry(), &pins, Path::new("d")).expect("distdir");
+    assert_eq!(downloaded, ["prebuilt-deadnix-1"]);
+    assert_eq!(
+        gh.calls,
+        [
+            "releases",
+            "download prebuilt-deadnix-1 dx-deadnix-linux-x86_64 dx-deadnix-macos-arm64"
+        ]
+    );
+    drop(gh.releases.remove("prebuilt-deadnix-1"));
+    let error = distdir(&mut gh, &registry(), &pins, Path::new("d")).expect_err("unseen");
+    assert!(
+        error.contains("prebuilt-deadnix-1, which this token cannot see"),
+        "{error}"
+    );
+    let mut idle = Fake::default();
+    assert_eq!(
+        distdir(&mut idle, &registry(), &Pins::new(), Path::new("d")).expect("empty"),
+        Vec::<String>::new()
+    );
+    assert_eq!(idle.calls, Vec::<String>::new());
+}
+
+#[test]
+fn prune_deletes_the_drafts_of_the_closed_pull_request_that_no_open_branch_pins() {
+    let mut gh = Fake::default();
+    let mine = built_for("pull request #7");
+    for (tag, draft, body) in [
+        ("prebuilt-a-1", true, mine.as_str()),
+        ("prebuilt-a-2", true, mine.as_str()),
+        ("prebuilt-a-3", false, mine.as_str()),
+        ("prebuilt-a-4", true, &built_for("pull request #8")),
+        ("prebuilt-a-5", true, &built_for("main")),
+    ] {
+        drop(
+            gh.releases
+                .insert(tag.to_owned(), release(draft, body, &[])),
+        );
+    }
+    gh.open = vec![
+        render_pins(&[("a".to_owned(), pin("prebuilt-a-2", &[]))].into()),
+        "{}".to_owned(),
+    ];
+    assert_eq!(prune(&mut gh, 7).expect("prune"), ["prebuilt-a-1"]);
+    assert_eq!(gh.calls, ["releases", "delete prebuilt-a-1"]);
+    gh.open = vec!["[]".to_owned()];
+    drop(prune(&mut gh, 7).expect_err("a pins file that is not an object"));
+}
+
+#[test]
+fn a_ref_without_a_pins_file_pins_nothing() {
+    assert_eq!(
+        pin_texts(r#"{"pins0": {"text": "{}\n"}, "pins1": null}"#),
+        Ok(vec!["{}\n".to_owned()])
+    );
+    drop(pin_texts(r#"{"pins0": {}}"#).expect_err("a ref without its text"));
+}
+
+#[test]
+fn notes_name_the_pull_request_they_were_built_for() {
+    assert_eq!(created_for_pull(&built_for("pull request #42")), Some(42));
+    assert_eq!(created_for_pull(&built_for("main")), None);
+    assert_eq!(created_for_pull("pull request #42"), None);
+}
+
+#[test]
+fn pins_round_trip_and_reject_a_bad_entry() {
+    let pins: Pins = [(
+        "deadnix".to_owned(),
+        pin(
+            "prebuilt-deadnix-1",
+            &[("linux_x86_64", "s1"), ("macos_arm64", "s2")],
+        ),
+    )]
+    .into();
+    let text = render_pins(&pins);
+    assert_eq!(parse_pins(&text).expect("parse"), pins);
+    assert_eq!(render_pins(&Pins::new()), "{}\n");
+    assert!(text.ends_with("}\n"));
+    for bad in [
+        "[]",
+        "{\"a\": {\"release\": 1, \"sha256\": {}}}",
+        "{\"a\": {\"release\": \"r\", \"sha256\": {\"k\": 1}}}",
+    ] {
+        assert!(parse_pins(bad).is_err(), "{bad}");
+    }
+}
+
+#[test]
+fn the_registry_names_each_prebuilt_asset_once() {
+    let assets = parse_registry(super::REGISTRY).expect("registry");
+    let unique: BTreeMap<&str, &Asset> = assets
+        .iter()
+        .map(|asset| (asset.name.as_str(), asset))
+        .collect();
+    assert_ne!(assets, []);
+    assert_eq!(unique.len(), assets.len());
+    assert_eq!(
+        parse_registry("deadnix linux_x86_64\n"),
+        Err("registry: bad line \"deadnix linux_x86_64\"".to_owned())
+    );
+}
+
+fn git(dir: &Path, args: &[&str]) -> String {
+    let mut command = super::git(dir, args);
+    let _configured: &mut Command = command
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", dir.join("none"));
+    checked(command).unwrap_or_else(|err| panic!("git {args:?}: {err}"))
+}
+
+#[test]
+fn push_commits_changed_pins_to_the_branch_and_nothing_otherwise() {
+    let scratch = tempdir("release-push");
+    let origin = scratch.path().join("origin.git");
+    let work = scratch.path().join("work");
+    std::fs::create_dir_all(&work).expect("mkdir");
+    drop(git(
+        scratch.path(),
+        &["init", "--quiet", "--bare", "origin.git"],
+    ));
+    drop(git(&work, &["init", "--quiet"]));
+    write_file(&work, super::PINS, "{}\n");
+    drop(git(&work, &["add", "."]));
+    drop(git(
+        &work,
+        &[
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+            "commit",
+            "--quiet",
+            "-m",
+            "base",
+        ],
+    ));
+    drop(git(
+        &work,
+        &["remote", "add", "origin", &origin.display().to_string()],
+    ));
+    let unchanged = push(&work, "topic");
+    write_file(&work, super::PINS, "{\"a\": {}}\n");
+    let changed = push(&work, "topic");
+    assert_eq!(unchanged, Ok(false));
+    assert_eq!(changed, Ok(true));
+    let pushed = git(&origin, &["show", &format!("topic:{}", super::PINS)]);
+    assert_eq!(pushed, "{\"a\": {}}\n");
+    let subject = git(&origin, &["log", "-1", "--format=%s", "topic"]);
+    assert_eq!(subject.trim(), super::COMMIT_MESSAGE);
+}

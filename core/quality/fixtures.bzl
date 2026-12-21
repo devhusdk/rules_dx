@@ -142,11 +142,14 @@ def _real_source_target_impl(ctx):
     ]
     converters = {}
     if len(ctx.files.rst_srcs) > 0 and ctx.attr.rst2html:
-        converters["rst2html"] = ctx.attr.rst2html[DefaultInfo].files_to_run
+        converters["rst2html"] = ctx.attr.rst2html[DefaultInfo]
     if len(ctx.files.asciidoc_srcs) > 0 and ctx.attr.asciidoctor:
-        converters["asciidoctor"] = ctx.attr.asciidoctor[DefaultInfo].files_to_run
+        converters["asciidoctor"] = ctx.attr.asciidoctor[DefaultInfo]
     if len(converters) > 0:
-        providers.append(QualityToolsInfo(tools = converters))
+        providers.append(QualityToolsInfo(
+            tools = {name: info.files_to_run for name, info in converters.items()},
+            runfiles = {name: info.default_runfiles.files for name, info in converters.items()},
+        ))
     return providers
 
 _real_source_target = rule(

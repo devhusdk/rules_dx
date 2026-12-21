@@ -199,17 +199,17 @@ fn only_yaml_and_yml_are_workflow_files() {
 #[test]
 fn github_actions_needs_sha_for_tags() {
     let sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    let cache = "      - uses: actions/cache@bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb # v6\n";
     let workflow = steps(&format!(
-        "      - uses: actions/checkout@{old} # v7\n      - uses: actions/cache@bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb # v6\n",
-        old = "3d3c42e5aac5ba805825da76410c181273ba90b1"
+        "      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7\n{cache}"
     ));
     let update = UpdateRequest::parse("github-actions:actions/checkout", sha).expect("sha");
-    let widened = update.plan_edit(&workflow).expect("edit");
-    assert!(
-        widened.contains(&format!("actions/checkout@{sha}")),
-        "{widened}"
+    assert_eq!(
+        update.plan_edit(&workflow).expect("edit"),
+        steps(&format!(
+            "      - uses: actions/checkout@{sha} # v7\n{cache}"
+        ))
     );
-    assert!(widened.contains("actions/cache@bbbb"), "{widened}");
 
     let tag = UpdateRequest::parse("github-actions:actions/checkout", "v5").expect("tag");
     assert!(matches!(
@@ -314,7 +314,7 @@ fn plan_outcome_distinguishes_changed_from_unchanged() {
     let update = UpdateRequest::parse("github-actions:actions/checkout", &sha).expect("request");
     assert!(matches!(
         update.plan_edit_outcome(update.target_manifest(), &steps("      - uses: actions/checkout@v1\n")).expect("changed"),
-        EditPlanOutcome::Changed(widened) if widened.contains(&sha)
+        EditPlanOutcome::Changed(widened) if widened == steps(&format!("      - uses: actions/checkout@{sha}\n"))
     ));
     assert!(matches!(
         update

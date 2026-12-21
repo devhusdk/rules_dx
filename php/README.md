@@ -183,12 +183,13 @@ the `.exe`.
 
 The native launcher is the pinned rules_dx launcher for the host. To build
 it from source instead, which needs Rust and C toolchains, add this to the
-root `MODULE.bazel`:
+`.bazelrc`:
 
-```starlark
-php = use_extension("@rules_dx//php:extensions.bzl", "php")
-php.from_source()
+```text
+common --@rules_dx//config:prebuilt=false
 ```
+
+That builds every prebuilt rules_dx tool from source.
 
 ### Refresh the PHP pins
 

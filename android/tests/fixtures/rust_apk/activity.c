@@ -66,6 +66,11 @@ static void on_destroy(ANativeActivity *activity) {
   report("destroy", kDestroyed);
 }
 
+static void on_window_focus_changed(ANativeActivity *activity, int has_focus) {
+  (void)activity;
+  LOG("focus=%d", has_focus);
+}
+
 static int drain_input(int fd, int events, void *data) {
   (void)fd;
   (void)events;
@@ -142,6 +147,7 @@ ANativeActivity_onCreate(ANativeActivity *activity, void *saved_state,
   activity->callbacks->onStop = on_stop;
   activity->callbacks->onDestroy = on_destroy;
   activity->callbacks->onNativeWindowCreated = on_window_created;
+  activity->callbacks->onWindowFocusChanged = on_window_focus_changed;
   activity->callbacks->onInputQueueCreated = on_input_queue_created;
   activity->callbacks->onInputQueueDestroyed = on_input_queue_destroyed;
   load_asset(activity);

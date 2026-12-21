@@ -1,14 +1,30 @@
 #[cfg(test)]
 mod tests {
+    use std::collections::{BTreeMap, BTreeSet};
     use std::fs::File;
+    use std::io::Read as _;
     use std::path::Path;
 
-    use dx_testing::{assert_success, env_file, read_json, run, sha256_file};
-    use serde_json::json;
+    use dx_digest::sha256_hex;
+    use dx_testing::{assert_success, env_file, run};
+    use serde_json::{Value, json};
 
-    fn blob_digest(root: &Path, entry: &str) -> String {
-        let digest = sha256_file(&root.join(entry)).expect("blob");
-        format!("blobs/sha256/{digest}")
+    fn entries(archive: &Path) -> BTreeMap<String, Vec<u8>> {
+        let mut tar = tar::Archive::new(File::open(archive).expect("archive"));
+        tar.entries()
+            .expect("archive entries")
+            .map(|entry| {
+                let mut entry = entry.expect("archive entry");
+                let name = String::from_utf8_lossy(&entry.path_bytes()).into_owned();
+                let mut bytes = Vec::new();
+                let _size = entry.read_to_end(&mut bytes).expect("entry bytes");
+                (name, bytes)
+            })
+            .collect()
+    }
+
+    fn blob(entries: &BTreeMap<String, Vec<u8>>, name: &str) -> String {
+        format!("blobs/sha256/{}", sha256_hex(&entries[name]))
     }
 
     #[test]
@@ -23,22 +39,33 @@ mod tests {
         .expect("oci_load");
         assert_success(&loaded);
 
-        let root = scratch.path().join("image");
-        tar::Archive::new(File::open(&archive).expect("archive"))
-            .unpack(&root)
-            .expect("unpack the image");
-        let manifest = read_json(&root.join("manifest.json")).expect("manifest");
+        let entries = entries(&archive);
+        let names: BTreeSet<&str> = entries.keys().map(String::as_str).collect();
+        let manifest: Value = match entries.get("manifest.json") {
+            Some(bytes) => serde_json::from_slice(bytes).expect("manifest"),
+            None => panic!("no manifest.json in the loaded archive: {names:?}"),
+        };
         let image = &manifest[0];
         assert_eq!(
             image["RepoTags"],
             json!(["loaded:latest", "loaded:nightly"])
         );
         let config = image["Config"].as_str().expect("config");
-        assert_eq!(config, blob_digest(&root, config));
-        let layers = image["Layers"].as_array().expect("layers");
+        let layers: Vec<&str> = image["Layers"]
+            .as_array()
+            .expect("layers")
+            .iter()
+            .map(|layer| layer.as_str().expect("layer"))
+            .collect();
         assert!(!layers.is_empty(), "{manifest}");
-        for layer in layers.iter().map(|name| name.as_str().expect("layer")) {
-            assert_eq!(layer, format!("{}.tar.gz", blob_digest(&root, layer)));
+        let listed: BTreeSet<&str> = [config, "manifest.json"]
+            .into_iter()
+            .chain(layers.iter().copied())
+            .collect();
+        assert_eq!(names, listed);
+        assert_eq!(config, blob(&entries, config));
+        for layer in layers {
+            assert_eq!(layer, format!("{}.tar.gz", blob(&entries, layer)));
         }
     }
 }

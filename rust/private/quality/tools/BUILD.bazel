@@ -3,7 +3,7 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 # gazelle:ignore
 
 load("//core/quality:unavailable_tool.bzl", "dx_unavailable_tool")
-load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -112,11 +112,7 @@ dx_unavailable_tool(
     tool = "topiary",
 )
 
-filegroup(
-    name = "module_srcs",
-    srcs = module_srcs_glob(),
-    visibility = ["//:__subpackages__"],
-)
+module_srcs(name = "module_srcs")
 
 real_source_target(
     name = "corpus_starlark",

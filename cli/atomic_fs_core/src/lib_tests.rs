@@ -579,3 +579,105 @@ fn copy_errors_name_the_missing_source() {
     }
     scratch.close().expect("cleanup");
 }
+
+const WRITERS: [&str; 6] = [
+    "write_atomic",
+    "write_scratch",
+    "copy_atomic",
+    "copy_scratch",
+    "StagedFile::create",
+    "write_atomic_all",
+];
+
+fn write_failures(source: &Path, target: &Path) -> [io::Error; 6] {
+    [
+        write_atomic(target, b"x"),
+        write_scratch(target, b"x"),
+        copy_atomic(source, target),
+        copy_scratch(source, target),
+        StagedFile::create(target).map(drop),
+        write_atomic_all(&[(target, b"x")]).map_err(|(_, error)| error),
+    ]
+    .map(|outcome| outcome.expect_err("the write must fail"))
+}
+
+type WriteFailure = (&'static str, PathBuf, (io::ErrorKind, String));
+
+#[cfg(unix)]
+fn read_only_case(dir: &Path) -> Option<WriteFailure> {
+    if dx_test_scratch::running_as_root() {
+        return None;
+    }
+    fs::create_dir_all(dir).expect("mkdir");
+    chmod(dir, 0o500);
+    Some((
+        "read-only parent",
+        dir.join("out.txt"),
+        (
+            io::ErrorKind::PermissionDenied,
+            "Permission denied (os error 13)".to_owned(),
+        ),
+    ))
+}
+
+#[cfg(not(unix))]
+fn read_only_case(_dir: &Path) -> Option<WriteFailure> {
+    None
+}
+
+#[test]
+fn write_failures_name_their_cause_without_the_staging_path() {
+    let scratch = dx_test_scratch::tempdir("dx-atomic-fs-write-failures-");
+    let source = scratch.path().join("source.txt");
+    fs::write(&source, "copy me\n").expect("source");
+    let blocker = scratch.path().join("blocker");
+    fs::write(&blocker, "a file, not a directory\n").expect("blocker");
+    let not_a_dir = (
+        io::ErrorKind::NotADirectory,
+        format!("{} is not a directory", blocker.display()),
+    );
+    let locked = scratch.path().join("locked");
+    let cases: Vec<_> = [
+        (
+            "parent is a file",
+            blocker.join("out.txt"),
+            not_a_dir.clone(),
+        ),
+        (
+            "ancestor is a file",
+            blocker.join("sub").join("out.txt"),
+            not_a_dir,
+        ),
+    ]
+    .into_iter()
+    .chain(read_only_case(&locked))
+    .collect();
+    let actual: Vec<(&str, &str, io::ErrorKind, String)> = cases
+        .iter()
+        .flat_map(|(case, target, _)| {
+            WRITERS
+                .into_iter()
+                .zip(write_failures(&source, target))
+                .map(|(writer, error)| (*case, writer, error.kind(), error.to_string()))
+        })
+        .collect();
+    #[cfg(unix)]
+    {
+        if locked.exists() {
+            chmod(&locked, 0o755);
+            assert_eq!(dir_entries(&locked), Vec::<String>::new());
+        }
+    }
+    let expected: Vec<(&str, &str, io::ErrorKind, String)> = cases
+        .iter()
+        .flat_map(|(case, _, (kind, message))| {
+            WRITERS.map(|writer| (*case, writer, *kind, message.clone()))
+        })
+        .collect();
+    assert_eq!(actual, expected);
+    assert_eq!(
+        fs::read_to_string(&blocker).expect("blocker"),
+        "a file, not a directory\n"
+    );
+    scratch.close().expect("cleanup");
+}

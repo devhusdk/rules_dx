@@ -5,6 +5,7 @@ use crate::update_pr::WORKFLOW_SKIP;
 use crate::update_pr::command::program;
 use crate::update_pr::pull_request::publish;
 use crate::update_pr::report::emit;
+use crate::update_pr::tests::fixtures::ForgeCall;
 use crate::update_pr::tests::fixtures::editing;
 use crate::update_pr::tests::fixtures::editing_version;
 use crate::update_pr::tests::fixtures::fixture;
@@ -21,6 +22,7 @@ use dx_update::discover::Registry;
 use dx_update::pr::GroupPlan;
 use dx_update::pr::Item;
 use dx_update::pr::Scope;
+use dx_update::pr::body;
 use dx_update::pr::plan;
 use std::fs;
 
@@ -39,10 +41,21 @@ fn creates_a_pull_request() {
     )
     .expect("publish");
     assert_eq!(got[0].result, Ok("opened https://example.com/pr/9".into()));
-    let argv = fs::read_to_string(&fx.argv).expect("argv");
-    assert!(argv.contains("pr create --base main --head dx-update/cargo"));
-    assert!(argv.contains("cargo:serde 1.0.0 -> 2.0.0"));
-    assert!(argv.contains(&format!("| {} | 1 | 0 |", Ecosystem::Cargo.lockfile())));
+    let group = &plans()[0];
+    let created: Vec<ForgeCall> = fx
+        .calls()
+        .into_iter()
+        .filter(|call| matches!(*call, ForgeCall::Create { .. }))
+        .collect();
+    assert_eq!(
+        created,
+        [ForgeCall::Create {
+            base: "main".to_owned(),
+            head: "dx-update/cargo".to_owned(),
+            title: group.title.clone(),
+            body: body(group, &[(Ecosystem::Cargo.lockfile().to_owned(), 1, 0)]),
+        }]
+    );
     let pushed = dx_test_git::git_ok(
         &fx.origin,
         &fx.origin,
@@ -70,9 +83,20 @@ fn edits_an_open_pull_request() {
     )
     .expect("publish");
     assert_eq!(got[0].result, Ok("updated #7".into()));
-    let argv = fs::read_to_string(&fx.argv).expect("argv");
-    assert!(argv.contains("pr edit 7 --title Update cargo dependencies"));
-    assert!(!argv.contains("pr create"));
+    let group = &plans()[0];
+    let writes: Vec<ForgeCall> = fx
+        .calls()
+        .into_iter()
+        .filter(|call| matches!(*call, ForgeCall::Create { .. } | ForgeCall::Edit { .. }))
+        .collect();
+    assert_eq!(
+        writes,
+        [ForgeCall::Edit {
+            number: 7,
+            title: group.title.clone(),
+            body: body(group, &[]),
+        }]
+    );
 }
 
 #[test]
@@ -90,8 +114,7 @@ fn a_patch_group_turns_on_auto_merge() {
         &mut step,
     )
     .expect("publish");
-    let argv = fs::read_to_string(&fx.argv).expect("argv");
-    assert!(argv.contains("pr merge 9 --auto --squash"));
+    assert_eq!(fx.merges(), [(9, true)]);
 }
 
 #[test]
@@ -167,8 +190,7 @@ fn a_prerelease_group_is_not_merged() {
         &mut step,
     )
     .expect("publish");
-    let argv = fs::read_to_string(&fx.argv).expect("argv");
-    assert!(!argv.contains("pr merge"));
+    assert!(fx.merges().is_empty(), "{:?}", fx.calls());
 }
 
 #[test]
@@ -185,8 +207,7 @@ fn a_major_group_is_not_merged() {
         &mut step,
     )
     .expect("publish");
-    let argv = fs::read_to_string(&fx.argv).expect("argv");
-    assert!(!argv.contains("pr merge"));
+    assert!(fx.merges().is_empty(), "{:?}", fx.calls());
 }
 
 #[test]
@@ -203,8 +224,7 @@ fn a_refreshed_major_group_turns_auto_merge_off() {
         &mut step,
     )
     .expect("publish");
-    let argv = fs::read_to_string(&fx.argv).expect("argv");
-    assert!(argv.contains("pr merge 7 --disable-auto"));
+    assert_eq!(fx.merges(), [(7, false)]);
 }
 
 #[test]
@@ -227,8 +247,7 @@ fn the_cap_skips_new_groups_only() {
     )
     .expect("publish");
     assert_eq!(got[1].result, Ok("skipped: --max-prs=1 reached".into()));
-    let argv = fs::read_to_string(&fx.argv).expect("argv");
-    assert!(!argv.contains("pr create"));
+    assert!(fx.created().is_empty(), "{:?}", fx.calls());
 }
 
 #[test]
@@ -310,8 +329,8 @@ fn a_failed_verify_pushes_nothing() {
     )
     .expect("publish");
     let _failure = got[0].result.as_ref().expect_err("expected an error");
-    let argv = fs::read_to_string(&fx.argv).unwrap_or_default();
-    assert!(!argv.contains("pr create") && !argv.contains("pr edit"));
+    assert!(fx.created().is_empty(), "{:?}", fx.calls());
+    assert!(fx.edited().is_empty(), "{:?}", fx.calls());
     let remote = dx_test_git::git_ok(&fx.origin, &fx.origin, &["branch", "--list", "dx-update/*"]);
     assert!(remote.trim().is_empty(), "{:?}", remote.trim());
     assert_eq!(
@@ -360,10 +379,8 @@ fn closes_a_stale_pull_request() {
     )
     .expect("publish");
     assert_eq!(got[1].result, Ok("closed #5".into()));
-    let argv = fs::read_to_string(&fx.argv).expect("argv");
-    assert!(argv.contains("pr close 5 --delete-branch"));
-    assert!(!argv.contains("pr close 8") && !argv.contains("pr close 6"));
-    assert!(argv.contains("--base main"));
+    assert_eq!(fx.closed(), [5]);
+    assert_eq!(fx.listed(), ["main"]);
 }
 
 #[test]
@@ -401,8 +418,7 @@ fn an_unchanged_branch_is_not_pushed_again() {
     )
     .expect("publish");
     assert_eq!(second[0].result, Ok("unchanged #7".into()));
-    let argv = fs::read_to_string(&fx.argv).expect("argv");
-    assert_eq!(argv.matches("pr edit").count(), 1);
+    assert_eq!(fx.edited(), [(7, body(&plans()[0], &[]))]);
 }
 
 #[test]
@@ -437,8 +453,8 @@ fn a_moved_base_rewrites_the_branch() {
     let main = dx_test_git::git_ok(&fx.work, &fx.work, &["rev-parse", "main"]);
     let parent = dx_test_git::git_ok(&fx.origin, &fx.origin, &["rev-parse", "dx-update/cargo^"]);
     assert_eq!(parent.trim(), main.trim());
-    let argv = fs::read_to_string(&fx.argv).expect("argv");
-    assert_eq!(argv.matches("pr edit").count(), 2);
+    let edit = (7, body(&plans()[0], &[]));
+    assert_eq!(fx.edited(), [edit.clone(), edit]);
 }
 
 #[test]
@@ -499,9 +515,13 @@ fn a_newer_version_rewrites_the_branch() {
     )
     .expect("publish");
     assert_eq!(second[0].result, Ok("updated #7".into()));
-    let argv = fs::read_to_string(&fx.argv).expect("argv");
-    assert!(argv.contains("cargo:serde 1.0.0 -> 2.1.0"));
-    assert_eq!(argv.matches("pr edit").count(), 2);
+    assert_eq!(
+        fx.edited(),
+        [
+            (7, body(&plans_to("2.0.0")[0], &[])),
+            (7, body(&plans_to("2.1.0")[0], &[]))
+        ]
+    );
 }
 
 fn two_plans() -> Vec<GroupPlan> {
@@ -575,9 +595,8 @@ fn a_rule_set_minor_and_a_bcr_bump_open_two_pull_requests() {
     .expect("publish");
     assert_eq!(got[0].branch, "dx-update/bazel--rules_php");
     assert_eq!(got[0].result, Ok("opened https://example.com/pr/9".into()));
-    let argv = fs::read_to_string(&fx.argv).expect("argv");
-    assert!(argv.contains("--head dx-update/bazel--rules_php --title Update bazel:rules_php"));
-    assert!(!argv.contains("pr merge"), "{argv}");
+    assert_eq!(fx.created(), ["dx-update/bazel--rules_php"]);
+    assert!(fx.merges().is_empty(), "{:?}", fx.calls());
 
     let fx_next = fixture(
         "[{\"number\":4,\"headRefName\":\"dx-update/bazel--rules_php\"},{\"number\":8,\"headRefName\":\"dx-update/bazel\"}]",
@@ -596,13 +615,11 @@ fn a_rule_set_minor_and_a_bcr_bump_open_two_pull_requests() {
     .expect("publish");
     assert_eq!(got_next.len(), 1);
     assert_eq!(got_next[0].result, Ok("updated #8".into()));
-    let argv_checked = fs::read_to_string(&fx_next.argv).expect("argv");
-    assert!(
-        argv_checked.contains("bazel:rules_go 1.0.0 -> 1.1.0"),
-        "{argv_checked}"
+    assert_eq!(
+        fx_next.edited(),
+        [(8, body(&plan(&bazel_items()[1..], &[])[0], &[]))]
     );
-    assert!(!argv_checked.contains("rules_php"), "{argv_checked}");
-    assert!(!argv_checked.contains("pr close"), "{argv_checked}");
+    assert!(fx_next.closed().is_empty(), "{:?}", fx_next.calls());
 }
 
 #[test]
@@ -624,8 +641,7 @@ fn a_full_set_with_only_a_package_pull_request_left_is_closed() {
     .expect("publish");
     assert_eq!(got.len(), 1);
     assert_eq!(got[0].result, Ok("closed #8".into()));
-    let argv = fs::read_to_string(&fx.argv).expect("argv");
-    assert!(!argv.contains("pr close 4"), "{argv}");
+    assert_eq!(fx.closed(), [8]);
 }
 
 #[test]
@@ -662,8 +678,7 @@ fn a_workflow_push_refusal_skips_the_group() {
             .as_ref()
             .is_ok_and(|item_value| item_value.starts_with("opened"))
     );
-    let argv = fs::read_to_string(&fx.argv).expect("argv");
-    assert!(!argv.contains("--head dx-update/github-actions"));
+    assert_eq!(fx.created(), ["dx-update/cargo"]);
     let remote = dx_test_git::git_ok(&fx.origin, &fx.origin, &["branch", "--list"]);
     assert!(!remote.contains("github-actions"));
     assert_eq!(

@@ -114,7 +114,7 @@ impl fmt::Display for DotnetExtractError {
             Self::NoId { ref doc_id } => write!(f, "no id for '{doc_id}'"),
             Self::InvalidIr(ref error) => {
                 f.write_str("invalid IR: ")?;
-                fmt::Debug::fmt(error, f)
+                fmt::Display::fmt(error, f)
             }
             Self::Write(ref error) => error.fmt(f),
         }

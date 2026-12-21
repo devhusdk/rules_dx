@@ -79,6 +79,7 @@ def _js_tool_binary_impl(ctx):
     ctx.actions.symlink(output = link, target_file = launcher, is_executable = True)
     return [DefaultInfo(
         executable = link,
+        files = depset([link, descriptor]),
         runfiles = target.default_runfiles.merge(ctx.runfiles(files = [descriptor])),
     )]
 

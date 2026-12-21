@@ -1,11 +1,15 @@
-use super::fake_elf;
-use crate::constants::{HOME_MARKER, HOME_RC, MACOS_DENIED_MARKER, MISS_MARKER, NETWORK_MARKER};
+use super::{fake_elf, rendered_leaks, typed_leaks};
+#[cfg(unix)]
+use crate::constants::{HOME_MARKER, HOME_RC};
+use crate::constants::{MACOS_DENIED_MARKER, MISS_MARKER, NETWORK_MARKER};
 use crate::manifest::Expect;
 use crate::probes::{
-    ambient_tools, artifacts, built_query, capture, copy_latest_profile, leak_flags, leaks_build,
-    leaks_build_host, leaks_build_windows, passwd_home, probe_expectation, real_ids, status_id,
-    unique_machines, verdict, wasm_machine,
+    ambient_tools, artifacts, built_query, capture, copy_latest_profile, leak_cmd_attr, leak_flags,
+    leak_targets, passwd_home, probe_expectation, real_ids, status_id, unique_machines, verdict,
+    wasm_machine,
 };
+#[cfg(unix)]
+use crate::session::Outcome;
 use core::time::Duration;
 use dx_digest::sha256_hex;
 use dx_path::host::Os;
@@ -98,18 +102,119 @@ fn ambient_tools_resolve_links_once() {
     assert_eq!(found, vec![("cc".to_owned(), real)]);
 }
 
+const ALL_OS: [Os; 3] = [Os::Linux, Os::Macos, Os::Windows];
+
+#[test]
+fn the_leak_package_renders_every_typed_target() {
+    for os in ALL_OS {
+        assert_eq!(rendered_leaks(os, "cc"), typed_leaks(os, "cc"), "{os:?}");
+    }
+}
+
 #[test]
 fn leak_package_targets_stay_out_of_wildcards() {
-    let build = leaks_build("cc");
-    assert!(build.contains("cmd = \"cc --version > $@\""));
-    assert!(build.contains(
-        "cmd = \"test \\\"$${DX_HOME_CONFIG:-absent}\\\" = present || { echo dx-hermetic: home config $${DX_HOME_CONFIG:-absent} >&2; exit 1; }; echo present > $@\","
-    ));
-    assert!(!build.contains(HOME_MARKER));
-    assert_eq!(HOME_RC, "build --action_env=DX_HOME_CONFIG=present\n");
-    assert!(build.contains("/dev/tcp/1.1.1.1/443"));
-    assert_eq!(build.matches("\"manual\"").count(), 3);
-    assert!(build.contains("\"requires-network\""));
+    let manual: &[&str] = &["manual"];
+    for os in ALL_OS {
+        let tags: Vec<(&str, &[&str])> = leak_targets(os, "cc")
+            .iter()
+            .map(|target| (target.name, target.tags))
+            .collect();
+        assert_eq!(
+            tags,
+            [
+                ("ambient_tool", manual),
+                ("home_config", manual),
+                ("network", &["manual", "requires-network"][..]),
+            ],
+            "{os:?}"
+        );
+    }
+}
+
+#[test]
+fn the_ambient_probe_runs_the_tool_with_version() {
+    for os in ALL_OS {
+        let targets = leak_targets(os, "python");
+        let words: Vec<Vec<&str>> = targets
+            .iter()
+            .filter(|target| target.name == "ambient_tool")
+            .map(|target| target.cmd.split_whitespace().take(2).collect())
+            .collect();
+        assert_eq!(words, [["python", "--version"]], "{os:?}");
+    }
+}
+
+#[test]
+fn windows_leak_targets_run_under_powershell() {
+    assert_eq!(leak_cmd_attr(Os::Windows), "cmd_ps");
+    for os in [Os::Linux, Os::Macos] {
+        assert_eq!(leak_cmd_attr(os), "cmd", "{os:?}");
+    }
+}
+
+#[cfg(unix)]
+fn run_genrule(cmd: &str, out: &std::path::Path, env: Option<(&str, &str)>) -> Outcome {
+    let script = cmd
+        .replace("$$", "\0")
+        .replace("$@", out.to_str().expect("utf-8 scratch path"))
+        .replace('\0', "$");
+    let mut command = Command::new("bash");
+    let _configured = command
+        .arg("-c")
+        .arg(script)
+        .env_remove("DX_HOME_CONFIG")
+        .envs(env);
+    capture(command).expect("bash runs")
+}
+
+#[cfg(unix)]
+#[test]
+fn the_home_probe_fails_with_the_marker_unless_the_home_rc_sets_it() {
+    let targets = leak_targets(Os::host(), "cc");
+    let home: Vec<&str> = targets
+        .iter()
+        .filter(|target| target.name == "home_config")
+        .map(|target| target.cmd.as_str())
+        .collect();
+    let [cmd] = home.as_slice() else {
+        panic!("one home probe: {targets:?}");
+    };
+    assert!(
+        !cmd.contains(HOME_MARKER),
+        "the marker comes from the action's env, not the echoed command line: {cmd}"
+    );
+    let scratch = dx_test_scratch::tempdir("dx-hermetic-home-");
+    let out = scratch.path().join("home_config.txt");
+    let absent = run_genrule(cmd, &out, None);
+    assert_eq!(
+        (absent.exit, absent.stderr.lines().collect::<Vec<_>>()),
+        (1, vec![HOME_MARKER]),
+        "{absent:?}"
+    );
+    assert!(!out.exists());
+    let set = HOME_RC
+        .trim_end()
+        .strip_prefix("build --action_env=")
+        .and_then(|pair| pair.split_once('='));
+    let present = run_genrule(cmd, &out, set);
+    assert_eq!(present.exit, 0, "{present:?}");
+    assert_eq!(fs::read_to_string(&out).unwrap(), "present\n");
+}
+
+#[cfg(unix)]
+#[test]
+fn the_ambient_probe_writes_the_tool_output() {
+    let targets = leak_targets(Os::host(), "echo");
+    let scratch = dx_test_scratch::tempdir("dx-hermetic-ambient-");
+    let out = scratch.path().join("ambient_tool.txt");
+    for target in targets
+        .iter()
+        .filter(|target| target.name == "ambient_tool")
+    {
+        let run = run_genrule(&target.cmd, &out, None);
+        assert_eq!(run.exit, 0, "{run:?}");
+    }
+    assert_eq!(fs::read_to_string(&out).unwrap(), "--version\n");
 }
 
 #[test]
@@ -209,17 +314,6 @@ fn cache_miss_expectation_follows_the_host_os() {
         probe_expectation("cache_miss", Os::Macos).1,
         MACOS_DENIED_MARKER
     );
-}
-
-#[test]
-fn leaks_build_host_picks_the_package_for_the_os() {
-    assert_eq!(
-        leaks_build_host(Os::Windows, "cc"),
-        leaks_build_windows("cc")
-    );
-    for os in [Os::Linux, Os::Macos] {
-        assert_eq!(leaks_build_host(os, "cc"), leaks_build("cc"));
-    }
 }
 
 #[test]

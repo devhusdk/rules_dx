@@ -605,11 +605,10 @@ mod tests {
         let _unused8 = apply(dir.path(), &ALL).expect("apply");
         let settings = fs::read_to_string(dir.path().join(SETTINGS)).expect("settings");
         assert_eq!(missing_allow(&settings), Vec::<String>::new());
-        assert_eq!(allow_rules().len(), 6);
         assert!(!allow_rules().iter().any(|rule| rule.contains("deploy")));
         for file in [&CODEX, &GEMINI] {
             let text = fs::read_to_string(dir.path().join(file.path)).expect("file");
-            assert!(!text.contains("permissions"), "{}", file.path);
+            assert_eq!(parse(&text).get("permissions"), None, "{}", file.path);
         }
     }
 

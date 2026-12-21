@@ -1,4 +1,5 @@
 use super::test_support::{Harness, cut_off_bep, invocation};
+use dx_exec_reports::failure_reports::{FAILURE_LIMIT, STDERR_LIMIT, TOTAL_LIMIT};
 use serde_json::{Value, json};
 use std::fs;
 use std::io::ErrorKind;
@@ -85,7 +86,7 @@ fn other_tools_keep_bounded_raw_text_without_positions() {
 #[test]
 fn large_stderr_is_cut_and_marked() {
     let harness = Harness::new("fr-trunc");
-    let big = "x".repeat(200 * 1024);
+    let big = "x".repeat(usize::try_from(STDERR_LIMIT * 3).expect("size"));
     let uri = stderr_uri(&harness, "e1", &big);
     let harness_4 = with_bep(
         "fr-trunc",
@@ -97,17 +98,21 @@ fn large_stderr_is_cut_and_marked() {
     let stderr = &report["failures"][0]["stderr"];
     assert_eq!(stderr["status"], "truncated");
     assert_eq!(stderr["truncated"], true);
-    assert_eq!(stderr["bytes"], 200i32 * 1024i32);
-    assert_eq!(stderr["text"].as_str().expect("text").len(), 64 * 1024);
+    assert_eq!(stderr["bytes"], big.len());
+    assert_eq!(
+        stderr["text"].as_str().expect("text").len(),
+        usize::try_from(STDERR_LIMIT).expect("limit")
+    );
     assert_eq!(report["truncated"], true);
 }
 
 #[test]
 fn the_total_budget_marks_later_failures_omitted() {
     let harness = Harness::new("fr-budget");
-    let big = "x".repeat(60 * 1024);
+    let big = "x".repeat(usize::try_from(STDERR_LIMIT).expect("limit"));
+    let count = TOTAL_LIMIT.div_ceil(STDERR_LIMIT) + 1;
     let mut lines = Vec::new();
-    for index in 0i32..20i32 {
+    for index in 0..count {
         let uri = stderr_uri(&harness, &format!("e{index}"), &big);
         lines.push(action(&format!("//c:t{index}"), "CppLink", Some(&uri)));
     }
@@ -115,20 +120,27 @@ fn the_total_budget_marks_later_failures_omitted() {
     drop(harness_3.run(&["build", "--report=failures=f.json"]));
     let report = read_report(&harness_3, "f.json");
     let failures = report["failures"].as_array().expect("failures");
-    assert_eq!(failures.len(), 20);
-    assert_eq!(failures[19]["stderr"]["status"], "omitted_limit");
+    assert_eq!(failures.len(), usize::try_from(count).expect("count"));
+    assert_eq!(failures[0]["stderr"]["status"], "captured");
+    assert_eq!(
+        failures.last().expect("last")["stderr"]["status"],
+        "omitted_limit"
+    );
     assert_eq!(report["truncated"], true);
 }
 
 #[test]
-fn failures_past_two_hundred_are_counted_not_listed() {
-    let lines = (0i32..201i32)
+fn failures_past_the_limit_are_counted_not_listed() {
+    let lines = (0..=FAILURE_LIMIT)
         .map(|index| action(&format!("//c:t{index}"), "CppLink", None))
         .collect();
     let harness = with_bep("fr-limit", 1, lines);
     drop(harness.run(&["build", "--report=failures=f.json"]));
     let report = read_report(&harness, "f.json");
-    assert_eq!(report["failures"].as_array().expect("failures").len(), 200);
+    assert_eq!(
+        report["failures"].as_array().expect("failures").len(),
+        FAILURE_LIMIT
+    );
     assert_eq!(report["failures_omitted"], 1i32);
     assert_eq!(report["truncated"], true);
     assert_eq!(report["complete"], false);

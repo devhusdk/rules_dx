@@ -59,6 +59,12 @@ target_toolchain(
     toolchain_type = "@bazel_tools//tools/cpp:toolchain_type",
 )
 
+target_toolchain(
+    name = "rustfmt_separate_libraries",
+    toolchain = "//rust/tests/fixtures/prost_path_mapping:rustfmt_separate_libraries",
+    toolchain_type = "@rules_rust//rust/rustfmt:toolchain_type",
+)
+
 real_source_target(
     name = "corpus_starlark",
     testonly = True,

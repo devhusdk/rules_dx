@@ -46,26 +46,63 @@ fn each_invocation_has_its_own_coverage_marker() {
     }
 }
 
+const CLEAN_BODY: &str = "<!-- dx-coverage-summary: coverage linux_x86_64 -->
+## Coverage summary \u{2014} coverage linux_x86_64 \u{2014} PASS
+
+Analyzed revision: `abc123` | Run: https://github.example/devhusdk/rules_dx/actions/runs/1 | Cell: `coverage linux_x86_64`.
+
+Gate exit: 0 (comment never changes this outcome).
+
+Changed-line gate: not run (dx.toml sets no [coverage] min_changed_lines, or coverage stopped first)
+
+LCOV: Bazel-owned combined report for this cell (see workflow run 1).
+
+Scope: per-cell exact counts only; no cross-cell union, no averaged percentages, no rounding up. Codecov stays opt-in only, never required.
+
+Findings outside the diff stay in counts only; no invented review locations.
+";
+
+fn paragraphs(body: &str) -> Vec<&str> {
+    body.split("\n\n").collect()
+}
+
+fn beside_clean_run(body: &str) -> (Vec<&str>, Vec<&str>) {
+    let (clean, ours) = (paragraphs(CLEAN_BODY), paragraphs(body));
+    (
+        clean
+            .iter()
+            .filter(|paragraph| !ours.contains(paragraph))
+            .copied()
+            .collect(),
+        ours.iter()
+            .filter(|paragraph| !clean.contains(paragraph))
+            .copied()
+            .collect(),
+    )
+}
+
 #[test]
 fn a_clean_run_renders_a_passing_body() {
-    let body = render(&inputs(""));
-    assert!(body.contains("\u{2014} PASS\n"), "{body}");
-    assert!(body.contains("Gate exit: 0"), "{body}");
-    assert!(body.contains("`abc123`"), "{body}");
-    assert!(
-        body.contains("https://github.example/devhusdk/rules_dx/actions/runs/1"),
-        "{body}"
-    );
-    assert!(body.contains("Changed-line gate: not run"), "{body}");
+    assert_eq!(render(&inputs("")), CLEAN_BODY);
 }
 
 #[test]
 fn a_missing_coverage_exit_fails_as_unknown() {
     let mut cell = inputs("");
     cell.dx_rc = None;
-    let body = render(&cell);
-    assert!(body.contains("\u{2014} FAIL\n"), "{body}");
-    assert!(body.contains("Gate exit: unknown "), "{body}");
+    assert_eq!(
+        beside_clean_run(&render(&cell)),
+        (
+            vec![
+                "<!-- dx-coverage-summary: coverage linux_x86_64 -->\n## Coverage summary \u{2014} coverage linux_x86_64 \u{2014} PASS",
+                "Gate exit: 0 (comment never changes this outcome).",
+            ],
+            vec![
+                "<!-- dx-coverage-summary: coverage linux_x86_64 -->\n## Coverage summary \u{2014} coverage linux_x86_64 \u{2014} FAIL",
+                "Gate exit: unknown (comment never changes this outcome).",
+            ],
+        )
+    );
 }
 
 #[test]
@@ -78,9 +115,14 @@ fn the_below_minimum_error_wins_over_a_pass_event() {
         r#"{"event":"error","code":"coverage_below_minimum","message":"coverage 50% below 80%"}"#,
     ]
     .join("\n");
-    let body = render(&cell);
-    assert!(body.contains("\n\ncoverage 50% below 80%\n\n"), "{body}");
-    assert!(!body.contains("meets minimum"), "{body}");
+    assert_eq!(
+        beside_clean_run(&render(&cell)).1,
+        [
+            "<!-- dx-coverage-summary: coverage linux_x86_64 -->\n## Coverage summary \u{2014} coverage linux_x86_64 \u{2014} FAIL",
+            "coverage 50% below 80%",
+            "Gate exit: 1 (comment never changes this outcome).",
+        ]
+    );
 }
 
 #[test]
@@ -91,10 +133,12 @@ fn a_pass_with_a_minimum_names_the_counts() {
         r#"{"event":"coverage","result":"pass","minimum":80,"covered_lines":9,"eligible_lines":10,"cell":"x"}"#,
     ]
     .join("\n");
-    let body = render(&cell);
-    assert!(
-        body.contains("\n\ncoverage 9/10 lines meets minimum 80% in cell x\n\n"),
-        "{body}"
+    assert_eq!(
+        beside_clean_run(&render(&cell)),
+        (
+            Vec::new(),
+            vec!["coverage 9/10 lines meets minimum 80% in cell x"]
+        )
     );
 }
 
@@ -106,13 +150,15 @@ fn source_events_are_fenced_and_capped() {
         (0..MAX_SOURCE_LINES).map(|n| format!(r#"{{"code":"coverage_sources","message":"s{n}"}}"#)),
     );
     cell.events = lines.join("\n");
-    let body = render(&cell);
-    assert!(
-        body.contains("```text\ncoverage_sources_incomplete: m\ncoverage_sources: s0\n"),
-        "{body}"
+    let mut fence = String::from("```text\ncoverage_sources_incomplete: m\n");
+    for n in 0..MAX_SOURCE_LINES - 1 {
+        writeln!(fence, "coverage_sources: s{n}").unwrap();
+    }
+    fence.push_str("```");
+    assert_eq!(
+        beside_clean_run(&render(&cell)),
+        (Vec::new(), vec![fence.as_str()])
     );
-    assert!(body.contains(&format!("coverage_sources: s{}\n", MAX_SOURCE_LINES - 2)));
-    assert!(!body.contains(&format!("coverage_sources: s{}\n", MAX_SOURCE_LINES - 1)));
 }
 
 #[test]
@@ -128,14 +174,15 @@ fn profiles_with_cached_actions_render_one_line_each() {
             r#"{"cache":{"actions":0,"hit_percent":0,"remote_hits":0,"disk_hits":0},"wall_micros":1,"critical_path_micros":1}"#.to_owned(),
         ),
     ];
-    let body = render(&cell);
-    assert!(
-        body.contains(
-            "```text\nbuild: 66.7% cache hits (remote 33%, disk 33%), 2m05s, critical path 0m05s\n```\n\n"
-        ),
-        "{body}"
+    assert_eq!(
+        beside_clean_run(&render(&cell)),
+        (
+            Vec::new(),
+            vec![
+                "```text\nbuild: 66.7% cache hits (remote 33%, disk 33%), 2m05s, critical path 0m05s\n```"
+            ]
+        )
     );
-    assert!(!body.contains("test:"), "{body}");
 }
 
 #[test]
@@ -144,21 +191,29 @@ fn the_changed_line_result_explains_the_coverage_exit() {
     cell.dx_rc = Some("1\n".to_owned());
     cell.changed_lines =
         "\n  \nchanged-line coverage fail: 1/2 lines\nchanged_line_uncovered: a:1\n".to_owned();
-    let body = render(&cell);
-    assert!(body.contains("\u{2014} FAIL\n"), "{body}");
-    assert!(
-        body.contains("Changed-line gate: changed-line coverage fail: 1/2 lines\n\n"),
-        "{body}"
+    assert_eq!(
+        beside_clean_run(&render(&cell)).1,
+        [
+            "<!-- dx-coverage-summary: coverage linux_x86_64 -->\n## Coverage summary \u{2014} coverage linux_x86_64 \u{2014} FAIL",
+            "Gate exit: 1 (comment never changes this outcome).",
+            "Changed-line gate: changed-line coverage fail: 1/2 lines",
+        ]
     );
-    assert!(!body.contains("changed_line_uncovered"), "{body}");
 }
 
 #[test]
 fn a_changed_line_line_never_changes_a_passing_exit() {
     let mut cell = inputs("");
     cell.changed_lines = "changed-line coverage fail: 1/2 lines\n".to_owned();
-    let body = render(&cell);
-    assert!(body.contains("\u{2014} PASS\n"), "{body}");
+    assert_eq!(
+        beside_clean_run(&render(&cell)),
+        (
+            vec![
+                "Changed-line gate: not run (dx.toml sets no [coverage] min_changed_lines, or coverage stopped first)"
+            ],
+            vec!["Changed-line gate: changed-line coverage fail: 1/2 lines"]
+        )
+    );
 }
 
 #[test]
@@ -181,18 +236,19 @@ fn cache_percentages_stay_between_zero_and_one_hundred() {
         "build".to_owned(),
         r#"{"cache":{"actions":2,"hit_percent":100,"remote_hits":9,"disk_hits":-4},"wall_micros":0,"critical_path_micros":0}"#.to_owned(),
     )];
-    let body = render(&cell);
-    assert!(body.contains("(remote 100%, disk 0%)"), "{body}");
+    assert_eq!(
+        beside_clean_run(&render(&cell)).1,
+        ["```text\nbuild: 100% cache hits (remote 100%, disk 0%), 0m00s, critical path 0m00s\n```"]
+    );
 }
 
 #[test]
 fn a_source_message_cannot_close_the_fence_or_span_lines() {
     let mut cell = inputs("");
     cell.events = r#"{"code":"coverage_sources","message":"a\n```\n# injected\r\nb"}"#.to_owned();
-    let body = render(&cell);
-    assert!(
-        body.contains("```text\ncoverage_sources: a ''' # injected  b\n```\n\n"),
-        "{body}"
+    assert_eq!(
+        beside_clean_run(&render(&cell)).1,
+        ["```text\ncoverage_sources: a ''' # injected  b\n```"]
     );
 }
 
@@ -206,5 +262,6 @@ fn the_marker_cannot_close_its_comment_early() {
         first.starts_with("<!-- ") && first.ends_with(" -->"),
         "{body}"
     );
-    assert_eq!(first.matches("-->").count(), 1, "{body}");
+    let closes_at = first.find("-->").map(|at| at + "-->".len());
+    assert_eq!(closes_at, Some(first.len()), "{body}");
 }

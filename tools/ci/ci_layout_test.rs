@@ -4,9 +4,14 @@ mod tests {
 
     use serde_json::Value;
 
-    const EXPECTED: [&str; 2] = [
+    const EXPECTED: &[&str] = &[
         ".github/workflows/ci.yml:check",
         ".github/workflows/docs.yml:docs",
+        ".github/workflows/prebuilt.yml:build",
+        ".github/workflows/prebuilt.yml:hosts",
+        ".github/workflows/prebuilt.yml:prune",
+        ".github/workflows/prebuilt.yml:publish",
+        ".github/workflows/prebuilt.yml:upload",
     ];
 
     fn runs_on_changes(triggers: &Value) -> bool {
@@ -26,7 +31,7 @@ mod tests {
     }
 
     #[test]
-    fn changes_run_one_check_job_and_one_docs_job() {
+    fn changes_run_the_check_the_docs_and_the_prebuilt_jobs() {
         let mut found = Vec::new();
         for (path, document) in ci_workflow::all().expect("workflows parse") {
             let triggers = ci_workflow::triggers(&path).expect("workflow has triggers");
@@ -541,25 +546,37 @@ mod tests {
 
     #[test]
     fn only_a_fork_pull_request_reads_the_cache_without_writing_it() {
-        let document = ci_workflow::document(".github/workflows/ci.yml").expect("ci.yml parses");
-        let config = text_at(&document, "/env/BAZEL_CONFIG");
-        for needle in [
-            "github.ref_name != github.event.repository.default_branch",
-            "github.event_name != 'merge_group'",
-            "github.event.pull_request.head.repo.full_name != github.repository",
-            "'--config=ci --config=ci-pr'",
-        ] {
-            assert!(config.contains(needle), "{needle} in {config}");
-        }
         for path in [
+            ".github/workflows/ci.yml",
             ".github/workflows/reusable-consumer.yml",
             ".github/workflows/reusable-docs.yml",
         ] {
-            let called = ci_workflow::document(path).expect("workflow parses");
-            let called_config = text_at(&called, "/env/BAZEL_CONFIG");
-            assert!(
-                called_config.contains("github.event.pull_request.head.repo.full_name != github.repository && '--config=ci --config=ci-pr'"),
-                "{path}: {called_config}"
+            let document = ci_workflow::document(path).expect("workflow parses");
+            let config = text_at(&document, "/env/BAZEL_CONFIG");
+            let evaluated = |key: &str, event: &str, head: &str| {
+                let context = [
+                    ("secrets.BUILDBUDDY_API_KEY", key),
+                    ("inputs.remote_cache", ""),
+                    ("github.event_name", event),
+                    ("github.event.pull_request.head.repo.full_name", head),
+                    ("github.repository", "owner/repo"),
+                ];
+                string_of(&evaluate(config, &context))
+            };
+            let runs = [
+                ("push", ""),
+                ("pull_request", "owner/repo"),
+                ("pull_request", "fork/repo"),
+            ];
+            assert_eq!(
+                runs.map(|(event, head)| evaluated("key", event, head)),
+                ["--config=ci", "--config=ci", "--config=ci --config=ci-pr"],
+                "{path}: {config}"
+            );
+            assert_eq!(
+                runs.map(|(event, head)| evaluated("", event, head)),
+                ["", "", ""],
+                "{path}: {config}"
             );
         }
     }

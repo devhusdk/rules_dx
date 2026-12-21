@@ -1,4 +1,4 @@
-"""Analysis subject observing the real typecheck dx_results."""
+"""Analysis subjects observing the real typecheck and Rust lint dx_results."""
 
 load("//core:canonical.bzl", "strip_canonical")
 load("//core/private/testing:providers.bzl", "DxSubjectInfo")
@@ -12,6 +12,7 @@ load(
     "real_php_typecheck_aspect",
     "real_python_typecheck_aspect",
     "real_ruby_typecheck_aspect",
+    "real_rust_lint_aspect",
     "real_rust_typecheck_aspect",
     "real_typecheck_aspect",
 )
@@ -43,12 +44,17 @@ def _real_typecheck_subject_impl(ctx):
         }),
     ]
 
-real_typecheck_subject = rule(
-    implementation = _real_typecheck_subject_impl,
-    attrs = {
-        "target": attr.label(
-            aspects = [real_typecheck_aspect, real_rust_typecheck_aspect, real_erlang_typecheck_aspect, real_go_typecheck_aspect, real_php_typecheck_aspect, real_python_typecheck_aspect, real_julia_typecheck_aspect, real_lua_typecheck_aspect, real_ruby_typecheck_aspect],
-            mandatory = True,
-        ),
-    },
-)
+def _subject_rule(aspects):
+    return rule(
+        implementation = _real_typecheck_subject_impl,
+        attrs = {
+            "target": attr.label(
+                aspects = aspects,
+                mandatory = True,
+            ),
+        },
+    )
+
+real_typecheck_subject = _subject_rule([real_typecheck_aspect, real_rust_typecheck_aspect, real_erlang_typecheck_aspect, real_go_typecheck_aspect, real_php_typecheck_aspect, real_python_typecheck_aspect, real_julia_typecheck_aspect, real_lua_typecheck_aspect, real_ruby_typecheck_aspect])
+
+real_rust_lint_subject = _subject_rule([real_rust_lint_aspect])

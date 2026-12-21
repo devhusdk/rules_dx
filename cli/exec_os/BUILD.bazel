@@ -1,5 +1,6 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core:platform_key.bzl", "platform_constraints")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":defs.bzl", "exec_os")
 load(":exec_os_tests.bzl", "exec_os_tests")
 
@@ -33,10 +34,9 @@ real_source_target(
     visibility = ["//tools/ci:__pkg__"],
 )
 
-filegroup(
+module_srcs(
     name = "module_srcs",
     srcs = glob([
         "*.bzl",
     ]) + ["BUILD.bazel"],
-    visibility = ["//:__subpackages__"],
 )

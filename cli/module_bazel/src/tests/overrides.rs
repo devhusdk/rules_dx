@@ -234,3 +234,35 @@ fn dropping_an_exported_file_keeps_the_rest_of_the_build() {
         "{text}"
     );
 }
+
+#[test]
+fn a_patch_list_bound_to_a_name_reads_and_drops_like_a_literal() {
+    let source = "_PATCHES = [\n    \"//patches/m:a.patch\",\n    \"//patches/m:b.patch\",\n]\n\nsingle_version_override(\n    module_name = \"m\",\n    patches = _PATCHES,\n    version = \"1.0.0\",\n)\n\next.tag(patches = _PATCHES)\n";
+    let module = parse(source);
+    assert_eq!(
+        module
+            .single_version_override("m")
+            .expect("found")
+            .str_list("patches"),
+        ["//patches/m:a.patch", "//patches/m:b.patch"]
+    );
+    assert_eq!(
+        module
+            .without_override_patch("m", "//patches/m:a.patch")
+            .expect("drops"),
+        source.replace("    \"//patches/m:a.patch\",\n", ""),
+    );
+}
+
+#[test]
+fn a_name_bound_twice_or_to_a_non_list_stays_an_identifier() {
+    for source in [
+        "_P = [\"//patches/m:a.patch\"]\n_P = []\nsingle_version_override(module_name = \"m\", patches = _P)\n",
+        "_P = \"//patches/m:a.patch\"\nsingle_version_override(module_name = \"m\", patches = _P)\n",
+        "_P = [_P]\nsingle_version_override(module_name = \"m\", patches = _P)\n",
+    ] {
+        let module = parse(source);
+        let call = module.single_version_override("m").expect("found");
+        assert!(call.str_list("patches").is_empty(), "{source}");
+    }
+}

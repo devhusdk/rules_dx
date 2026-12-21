@@ -1,50 +1,80 @@
 use super::advisory;
-use crate::exception::cargo_assess;
 use crate::vuln::{
-    LockedPackage, REASON_VERSION_SYNTAX, VersionScope, VulnFinding, go_assess, interval_to_scope,
-    match_packages, maven_assess, nuget_assess, version_assess,
+    LockedPackage, REASON_VERSION_SYNTAX, VersionScope, VulnFinding, interval_to_scope,
+    match_packages, version_assess,
 };
 
 #[test]
-fn unparseable_scopes_and_versions_are_incomplete_per_ecosystem() {
-    for (scope, version) in [(">=1.0, <banana", "1.0.0"), ("<2", "banana")] {
-        assert_eq!(
-            cargo_assess(scope, version),
-            VersionScope::Incomplete,
-            "{scope} {version}"
-        );
-    }
-    for (scope, version) in [("not a range", "1.0.0"), ("<2", "banana")] {
-        assert_eq!(
-            go_assess(scope, version),
-            VersionScope::Incomplete,
-            "{scope} {version}"
-        );
-    }
-    for (scope, version) in [
-        ("[1.0,2.0", "1.5"),
-        ("[1.0,2.0,3.0]", "1.5"),
-        (">=1.0", "1.5"),
+fn malformed_scopes_and_versions_are_incomplete_in_every_ecosystem() {
+    for (set, scope, version) in [
+        ("cargo", ">=1.0, <banana", "1.0.0"),
+        ("cargo", "<2", "banana"),
+        ("go", "not a range", "1.0.0"),
+        ("go", "<2", "banana"),
+        ("maven", "[1.0,2.0", "1.5"),
+        ("maven", "[1.0,2.0,3.0]", "1.5"),
+        ("maven", ">=1.0", "1.5"),
+        ("maven", "[2.0,1.0]", "1.5"),
+        ("maven", "(1.0,1.0]", "1.0"),
+        ("maven", "1.0 || 2.0", "2.0"),
+        ("maven", "1.0 2.0", "3.0"),
+        ("nuget", "1.*", "1.0"),
+        ("nuget", "[1.0,2.0)", "1.0-a..b"),
+        ("nuget", "[1.0]x", "1.0"),
+        ("nuget", "[2.0,1.0]", "1.5"),
+        ("nuget", "[1.0,1.0)", "1.0"),
+        ("ruby", ">= 1.0", ""),
+        ("ruby", ">= 1.0, banana", "1.0"),
+        ("uv", "===1.0", "1.0"),
+        ("uv", "=<2.0", "1.0"),
+        ("uv", "=", "1.0"),
+        ("uv", ">=1.0, <", "1.5"),
+        ("hex", "===1.0.0", "1.0.0"),
+        ("hex", "=>1.0.0", "2.0.0"),
+        ("hex", ">=2.0.0, <banana", "1.0.0"),
+        ("packagist", "=", "1.0.0"),
+        ("cpan", "=<1.0", "0.5"),
+        ("dub", "<2.0.0", "1.0.0"),
+        ("dub", "=1.0.0 || =2.0.0", "2.0.0"),
+        ("luarocks", ">=1.0-1", "1.0-1"),
+        ("bazel", "=", "1.0"),
     ] {
         assert_eq!(
-            maven_assess(scope, version),
+            version_assess(set, scope, version),
             VersionScope::Incomplete,
-            "{scope} {version}"
+            "{set} {scope:?} {version:?}"
         );
     }
-    for (scope, version) in [("1.*", "1.0"), ("[1.0,2.0)", "1.0-a..b"), ("[1.0]x", "1.0")] {
+}
+
+#[test]
+fn well_formed_scopes_are_decided_in_every_ecosystem() {
+    use VersionScope::{Affected, Unaffected};
+    for (set, scope, version, want) in [
+        ("maven", "[1.0,1.0]", "1.0", Affected),
+        ("maven", "1.0", "1.0.0", Affected),
+        ("maven", "1.0", "2.0", Unaffected),
+        ("nuget", "[1.0,1.0]", "1.0", Affected),
+        ("nuget", "[1.0,2.0)", "2.0", Unaffected),
+        ("uv", "=v0.1.1d", "4.2.0", Unaffected),
+        ("uv", "==1.0", "1.0.0", Affected),
+        ("hex", "=main", "1.0.0", Unaffected),
+        ("hex", ">=2.0.0, <3.0.0", "1.0.0", Unaffected),
+        ("dub", "1.0.0", "1.0.0", Affected),
+        ("dub", "=1.0.0", "1.0.0", Affected),
+        ("dub", "==1.0.0", "1.0.0", Affected),
+        ("dub", "=1.0.1", "1.0.0", Unaffected),
+        ("dub", "*", "1.0.0", Affected),
+        ("dub", "", "1.0.0", Unaffected),
+    ] {
         assert_eq!(
-            nuget_assess(scope, version),
-            VersionScope::Incomplete,
-            "{scope} {version}"
+            version_assess(set, scope, version),
+            want,
+            "{set} {scope:?} {version:?}"
         );
     }
     for set in ["cargo", "npm", "go", "maven", "nuget", "ruby", "uv"] {
-        assert_eq!(
-            version_assess(set, "", "1.0.0"),
-            VersionScope::Unaffected,
-            "{set}"
-        );
+        assert_eq!(version_assess(set, "", "1.0.0"), Unaffected, "{set}");
     }
 }
 

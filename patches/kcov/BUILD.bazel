@@ -1,7 +1,10 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-exports_files(["elf_checksum_lock.patch"])
+exports_files([
+    "elf_checksum_lock.patch",
+    "replace_src_path_once.patch",
+])
 
 real_source_target(
     name = "corpus_starlark",
@@ -9,8 +12,4 @@ real_source_target(
     tags = ["corpus"],
 )
 
-filegroup(
-    name = "module_srcs",
-    srcs = module_srcs_glob(),
-    visibility = ["//:__subpackages__"],
-)
+module_srcs(name = "module_srcs")

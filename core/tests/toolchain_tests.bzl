@@ -4,6 +4,7 @@ load("//core:pins.bzl", "is_sha256")
 load("//core:toolchain.bzl", "digest_problems", "hub_checks")
 load("//core:toolchain_hub.bzl", "exec_alias_hub", "pins_hub", "toolchain_target")
 load("//core/msys2/sh:extensions.bzl", "sh_toolchain_build")
+load("//core/private/testing:build_text.bzl", "build_targets")
 load("//core/private/testing:defs.bzl", "expect_equal", "expect_false", "expect_true", "starlark_test")
 
 _DIGEST = "0123456789abcdef" * 4
@@ -62,7 +63,7 @@ def _checks():
     toolchain_type = "//t:type",
 )
 """),
-        expect_equal("empty list is kept", toolchain_target(name = "e", toolchain = "@e//:t", toolchain_type = "//t:type", exec_compatible_with = []).count("exec_compatible_with = [],"), 1),
+        expect_equal("empty list is kept", build_targets(toolchain_target(name = "e", toolchain = "@e//:t", toolchain_type = "//t:type", exec_compatible_with = []))["e"].kwargs.get("exec_compatible_with"), []),
         expect_equal("exec hub", pins_hub("t", ["linux_arm64"], "//t:type"), """toolchain(
     name = "t__linux_arm64",
     exec_compatible_with = ["@platforms//os:linux", "@platforms//cpu:aarch64"],
@@ -215,7 +216,7 @@ alias(
 )
 """),
         expect_equal("an sh_toolchain without a shell attribute gets no toolchain", sh_toolchain_build('"path": attr.string(', "//b:bash"), ""),
-        expect_true("an sh_toolchain with a shell attribute gets the pinned bash", 'shell = "//b:bash"' in sh_toolchain_build('"shell": attr.label(', "//b:bash")),
+        expect_equal("an sh_toolchain with a shell attribute gets the pinned bash", build_targets(sh_toolchain_build('"shell": attr.label(', "//b:bash"))["sh"].kwargs.get("shell"), "//b:bash"),
     ] + hub_checks(full + "\n" + minimal, "//t:type", 2, forbidden = ["@other"])
 
 def toolchain_tests(name, size = "small"):

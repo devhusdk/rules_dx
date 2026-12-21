@@ -99,6 +99,8 @@ def _dx_rustc_aspect_impl(target, ctx):
     forwarded = forwarded_info(target, ctx.rule.attr, DxRustcInfo)
     if forwarded != None:
         return [forwarded]
+    if DxClippyInfo in target and target[DxClippyInfo].diagnostics:
+        return [DxRustcInfo(diagnostics = target[DxClippyInfo].diagnostics, from_clippy = True)]
     if OutputGroupInfo not in target:
         return [DxRustcInfo(diagnostics = [], from_clippy = False)]
     groups = target[OutputGroupInfo]
@@ -109,8 +111,6 @@ def _dx_rustc_aspect_impl(target, ctx):
     crate_info = _crate_info(target)
     if not crate_info or not (crate_info.is_test or crate_info.type == "bin") or target.label.repo_root.startswith("external"):
         return [DxRustcInfo(diagnostics = groups.rustc_output.to_list(), from_clippy = False)]
-    if DxClippyInfo in target and target[DxClippyInfo].diagnostics:
-        return [DxRustcInfo(diagnostics = target[DxClippyInfo].diagnostics, from_clippy = True)]
     return [DxRustcInfo(diagnostics = [_metadata_action(ctx, crate_info)], from_clippy = False)]
 
 def _crate_info(target):
@@ -124,7 +124,7 @@ dx_rustc_aspect = aspect(
     implementation = _dx_rustc_aspect_impl,
     attr_aspects = ["upstream", "wasm_file"],
     propagation_predicate = language_helper_admits("rust"),
-    doc = "Keeps a crate's rustc JSON diagnostics, from Clippy for tests and binaries when Clippy runs.",
+    doc = "Keeps a crate's rustc JSON diagnostics, from Clippy when Clippy runs.",
     fragments = ["cpp"],
     attrs = {
         "_error_format": attr.label(default = "@rules_rust//rust/settings:error_format"),

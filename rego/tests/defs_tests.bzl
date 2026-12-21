@@ -31,8 +31,12 @@ def _test_descriptor_impl(env, target):
     writes = file_writes_named(env, manifest.basename)
     asserts.equals(env, 1, len(writes), "expected one FileWrite of " + manifest.basename)
     content = writes[0].content if writes else ""
-    asserts.true(env, "\trego/tests/fixtures/policy/data.json\n" in content)
-    asserts.true(env, "\trego/tests/fixtures/policy/lib/lib.rego\n" in content)
-    asserts.true(env, "\trego/tests/fixtures/policy/app/app_test.rego\n" in content)
+    staged = sorted([line.split("\t")[1] for line in content.splitlines() if line.startswith("file=")])
+    asserts.equals(env, [
+        "rego/tests/fixtures/policy/app/app.rego",
+        "rego/tests/fixtures/policy/app/app_test.rego",
+        "rego/tests/fixtures/policy/data.json",
+        "rego/tests/fixtures/policy/lib/lib.rego",
+    ], staged, "staged destinations")
 
 test_descriptor_test = target_test(_test_descriptor_impl)

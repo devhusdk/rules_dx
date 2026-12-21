@@ -51,16 +51,16 @@ SHARD_SPECS = {
 }
 
 def ty_search_lines(f, workspace_name):
-    """Returns one transitive source's ty search lines: a tree artifact's search path, or `import<TAB>directory` for each import root above a generated file, the main repository's imports under workspace_name."""
+    """Returns one transitive source's ty search lines: a tree artifact's search path, or `import<TAB>directory` for each import root above a generated or external source file, the main repository's imports under workspace_name."""
     if f.is_directory:
         return f.path if f.short_path.endswith(".install") else f.dirname
-    if f.is_source:
+    if f.is_source and not f.path.startswith("external/"):
         return None
     root = f.root.path
     parts = [part for part in f.dirname.removeprefix(root).split("/") if part]
     if len(parts) > 1 and parts[0] == "external":
         imported = parts[1]
-        base = root + "/external/" + imported
+        base = "/".join([part for part in [root, "external", imported] if part])
         parts = parts[2:]
     else:
         imported = workspace_name

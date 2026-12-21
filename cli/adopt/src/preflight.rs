@@ -13,6 +13,7 @@ use crate::preset_fragment::{PRESET_FILE, collision_lines, render};
 
 pub const RULES_DX_DEPS: &[(&str, &str)] = &[
     ("rules_rs", "0.2.7"),
+    ("package_metadata", "0.0.15"),
     ("rules_cc", "0.2.30"),
     ("rules_cc_autoconf", "0.39.0"),
     ("llvm", "0.8.27"),
@@ -440,7 +441,7 @@ fn toolchain_conflicts(sources: &[Source<'_>], snippet: Option<&ModuleFile>) -> 
 
 #[must_use]
 #[inline]
-pub fn render_plan_text(module: &str, apply: &str, plan: &Preflight) -> String {
+pub fn render_plan_text(module: &str, apply: Option<&str>, plan: &Preflight) -> String {
     let mut out = format!("init plan: {module}\n");
     for (title, kind) in [
         ("override conflicts", Kind::OverrideConflict),
@@ -473,12 +474,13 @@ pub fn render_plan_text(module: &str, apply: &str, plan: &Preflight) -> String {
         out = format!("{out}note: {note}\n");
     }
     let hard = plan.hard().count();
-    if hard > 0 {
-        out = format!("{out}next: resolve {hard} hard conflict(s), then run `{apply}`\n");
-    } else {
-        out = format!("{out}next: run `{apply}`\n");
+    match apply {
+        Some(apply) if hard > 0 => {
+            format!("{out}next: resolve {hard} hard conflict(s), then run `{apply}`\n")
+        }
+        Some(apply) => format!("{out}next: run `{apply}`\n"),
+        None => out,
     }
-    out
 }
 
 #[cfg(test)]
@@ -540,9 +542,13 @@ mod tests {
         let dir = scratch(&[("MODULE.bazel", "module(name = \"app\")\n")]);
         let plan = preflight(dir.path(), &snippet());
         assert!(plan.applicable && plan.findings.is_empty());
-        assert!(
-            render_plan_text("app", "dx init app --apply", &plan)
-                .contains("override conflicts:\n  none\n")
+        let sections = "init plan: app\noverride conflicts:\n  none\ntoolchain conflicts:\n  none\nbazelrc conflicts:\n  none\n";
+        assert_eq!(
+            [Some("dx init app --apply"), None].map(|apply| render_plan_text("app", apply, &plan)),
+            [
+                format!("{sections}next: run `dx init app --apply`\n"),
+                sections.to_owned()
+            ]
         );
     }
 
@@ -799,9 +805,13 @@ mod tests {
     fn toolchain_section_renders() {
         let module = format!("{RUST_EXT}my.toolchain(versions = [\"1.80.0\"])\n");
         let dir = scratch(&[("MODULE.bazel", &module)]);
-        let text = render_plan_text("m", "dx init m --apply", &preflight(dir.path(), &snippet()));
+        let text = render_plan_text(
+            "m",
+            Some("dx init m --apply"),
+            &preflight(dir.path(), &snippet()),
+        );
         assert!(text.contains("toolchain conflicts:\n  rust "), "{text}");
-        let clean = render_plan_text("m", "dx init m --apply", &Preflight::default());
+        let clean = render_plan_text("m", Some("dx init m --apply"), &Preflight::default());
         assert!(clean.contains("toolchain conflicts:\n  none\n"), "{clean}");
     }
 }

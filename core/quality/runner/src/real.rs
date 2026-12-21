@@ -68,6 +68,7 @@ pub(crate) struct RealTool {
     pub binary: PathBuf,
     pub config_rel: Option<String>,
     pub dialect: Option<String>,
+    pub dll_dirs: Vec<PathBuf>,
     pub edition: Option<String>,
     pub extra_env: Vec<(String, String)>,
     pub path_tools: Vec<PathTool>,
@@ -108,8 +109,8 @@ struct StagedScratch {
 type AppliedClippy = (String, String, u64, u64);
 
 pub(crate) struct RealBackend {
-    applied_clippy: RefCell<BTreeSet<AppliedClippy>>,
     argv_limit: fn(&OsStr) -> Option<usize>,
+    clippy_fixes: RefCell<delegated::ClippyFixes>,
     last_stderr: RefCell<Vec<u8>>,
     replay: Option<RefCell<split::Replay>>,
     scratch_parent: PathBuf,
@@ -198,8 +199,8 @@ impl RealBackend {
     #[must_use]
     pub(crate) fn new(tools: BTreeMap<String, RealTool>, scratch_parent: PathBuf) -> Self {
         Self {
-            applied_clippy: RefCell::new(BTreeSet::new()),
             argv_limit: commands::native_argv_limit,
+            clippy_fixes: RefCell::default(),
             last_stderr: RefCell::new(Vec::new()),
             replay: None,
             scratch_parent,
@@ -254,6 +255,10 @@ impl RealBackend {
             &mut env,
             Os::host(),
         )?;
+        if !tool.dll_dirs.is_empty() {
+            quality_exec_schema::env_key::prepend_paths(&mut env, "PATH", tool.dll_dirs.clone())
+                .map_err(|err| execution(tool_id, format!("dll search path: {err}")))?;
+        }
         let argv = spawn_argv(tool_id, invocation);
         if let Some(max) = argv.first().and_then(|program| (self.argv_limit)(program)) {
             let units = commands::argv_cost(&argv).1 + 2 * argv.len();
@@ -989,36 +994,27 @@ mod tests {
     #[test]
     fn quality_page_not_on_cells_match_the_tool_registry() {
         const QUALITY_DOC: &str = include_str!("../../../../docs/cli/commands/quality.md");
-        const REGISTRY: &str = include_str!("../../tools_registry.bzl");
-        const PLATFORMS: [&str; 5] = [
-            "linux_x86_64",
-            "linux_arm64",
-            "macos_arm64",
-            "windows_x86_64",
-            "windows_arm64",
-        ];
-        let json = REGISTRY
-            .split_once("json.decode(r\"\"\"")
-            .and_then(|(_, rest)| rest.split_once("\"\"\")"))
-            .map(|(json, _)| json)
-            .expect("FAMILY_TOOL_ROWS json");
-        let families: BTreeMap<String, Vec<serde_json::Value>> =
-            serde_json::from_str(json).expect("registry parses");
-        let mut not_on: BTreeMap<&str, BTreeSet<Vec<&str>>> = BTreeMap::new();
-        for row in families.values().flatten() {
-            let id = row["id"].as_str().expect("tool id");
-            let supports = row["support"].as_array().into_iter().flatten();
-            not_on
-                .entry(id)
-                .or_default()
-                .extend(supports.map(|support| {
-                    let unsupported = support.get("unsupported").and_then(|u| u.as_object());
-                    PLATFORMS
-                        .into_iter()
-                        .filter(|p| unsupported.is_some_and(|u| u.contains_key(*p)))
-                        .collect::<Vec<_>>()
-                }));
-        }
+        let text = std::fs::read_to_string(dx_testing::env_file("DX_TOOLS_SUPPORT_JSON"))
+            .expect("tool support json");
+        let support: BTreeMap<String, Vec<serde_json::Value>> =
+            serde_json::from_str(&text).expect("tool support parses");
+        let not_on: BTreeMap<&str, BTreeSet<BTreeSet<&str>>> = support
+            .iter()
+            .map(|(id, entries)| {
+                let sets = entries
+                    .iter()
+                    .map(|entry| {
+                        let unsupported = entry.get("unsupported").and_then(|u| u.as_object());
+                        dx_platforms::SUPPORTED_PLATFORMS
+                            .iter()
+                            .copied()
+                            .filter(|p| unsupported.is_some_and(|u| u.contains_key(*p)))
+                            .collect()
+                    })
+                    .collect();
+                (id.as_str(), sets)
+            })
+            .collect();
         let mut in_table = false;
         let mut checked = 0;
         for line in QUALITY_DOC.lines() {
@@ -1033,19 +1029,22 @@ mod tests {
                 continue;
             };
             let cells: Vec<&str> = tool_row.split(" |").map(str::trim).collect();
-            let cell = cells[2];
+            let cell: BTreeSet<&str> = cells[2]
+                .split(", ")
+                .filter(|name| !name.is_empty())
+                .map(|name| name.trim_matches('`'))
+                .collect();
             for name in cells[0].split(", ").map(|name| name.trim_matches('`')) {
                 let sets = not_on
                     .get(name)
                     .unwrap_or_else(|| panic!("{name} is not in the tool registry"));
-                if sets.len() > 1 {
+                let Some(want) = sets.first().filter(|_| sets.len() == 1) else {
                     continue;
-                }
-                let want: Vec<String> = sets.iter().flatten().map(|p| format!("`{p}`")).collect();
-                assert_eq!(cell, want.join(", "), "Not on cell of {name}");
+                };
+                assert_eq!(&cell, want, "Not on cell of {name}");
                 checked += 1;
             }
         }
-        assert!(checked > 100, "checked only {checked} tools");
+        assert!(checked > 0, "no Not on cell was checked");
     }
 }

@@ -12,19 +12,28 @@ use std::io::Write;
 use std::path::Path;
 
 #[derive(Default)]
-pub(super) struct Wiring {
+pub(super) struct Wiring<'tree> {
     pub(super) failed: bool,
     pub(super) notices: Vec<dx_output::NoticeEvent>,
     pub(super) pending: bool,
+    writes_to: Option<&'tree SourceTree>,
 }
 
-impl Wiring {
+impl<'tree> Wiring<'tree> {
+    pub(super) fn writing(tree: &'tree SourceTree) -> Self {
+        Self {
+            writes_to: Some(tree),
+            ..Self::default()
+        }
+    }
+
     pub(super) const fn dirty(&self, apply: bool) -> bool {
         self.failed || (!apply && self.pending)
     }
 
     pub(super) fn failed(&mut self, err: &mut dyn Write, message: String) {
         self.failed = true;
+        self.wrote();
         self.say(
             err,
             dx_output::NoticeEvent::warning("wiring_failed", message),
@@ -32,6 +41,7 @@ impl Wiring {
     }
 
     pub(super) fn info(&mut self, err: &mut dyn Write, message: String) {
+        self.wrote();
         self.say(err, dx_output::NoticeEvent::info("wiring", message));
     }
 
@@ -43,19 +53,29 @@ impl Wiring {
         );
     }
 
+    pub(super) fn wrote(&self) {
+        if let Some(tree) = self.writes_to {
+            tree.forget();
+        }
+    }
+
     fn say(&mut self, err: &mut dyn Write, notice: dx_output::NoticeEvent) {
         dx_output::write_stderr(err, format_args!("dx: {}\n", notice.message));
         self.notices.push(notice);
     }
 }
 
-pub(super) fn wire_module(
+pub(super) fn wire_module<'tree>(
     request: &GenerateRequest,
-    env: &mut Env<'_>,
-) -> (Wiring, Option<Vec<&'static str>>) {
-    let mut wiring = Wiring::default();
+    env: &mut Env<'tree>,
+) -> (Wiring<'tree>, Option<Vec<&'static str>>) {
     let workspace = env.workspace;
     let apply = request.applies();
+    let mut wiring = if apply {
+        Wiring::writing(env.tree)
+    } else {
+        Wiring::default()
+    };
     wire_user_patches(workspace, apply, env.err, &mut wiring);
     let unlocked = match dx_adopt::unlocked_manifests(workspace) {
         Ok(unlocked) => unlocked,
@@ -74,7 +94,10 @@ pub(super) fn wire_module(
             );
         } else if *manifest == manifest_of(Ecosystem::Cargo) {
             match dx_atomic_fs::write_atomic(&workspace.join(lock), b"") {
-                Ok(()) => seeded_cargo = true,
+                Ok(()) => {
+                    seeded_cargo = true;
+                    wiring.wrote();
+                }
                 Err(error) => {
                     wiring.failed(env.err, format!("{lock} not created: {error}"));
                 }
@@ -116,7 +139,7 @@ pub(super) fn seed_cargo_builds(
     tree: &SourceTree,
     apply: bool,
     err: &mut dyn Write,
-    wiring: &mut Wiring,
+    wiring: &mut Wiring<'_>,
 ) {
     let workspace = tree.root();
     for dir in dependency_sets::unbuilt_cargo_packages(tree) {
@@ -141,7 +164,7 @@ pub(super) fn wire_pnpm_settings(
     tree: &SourceTree,
     apply: bool,
     err: &mut dyn Write,
-    wiring: &mut Wiring,
+    wiring: &mut Wiring<'_>,
 ) {
     let workspace = tree.root();
     let paths = match dx_adopt::plan_pnpm_settings(tree) {
@@ -171,7 +194,7 @@ pub(super) fn wire_avro_cpp(
     tree: &SourceTree,
     apply: bool,
     err: &mut dyn Write,
-    wiring: &mut Wiring,
+    wiring: &mut Wiring<'_>,
 ) {
     let workspace = tree.root();
     let plan = match dx_adopt::plan_avro_cpp(tree) {
@@ -206,7 +229,7 @@ pub(super) fn wire_user_patches(
     workspace: &Path,
     apply: bool,
     err: &mut dyn Write,
-    wiring: &mut Wiring,
+    wiring: &mut Wiring<'_>,
 ) {
     let plan = match dx_adopt::plan_user_patches(workspace) {
         Ok(plan) => plan,
@@ -274,7 +297,7 @@ pub(super) fn resolver_hub(manifest: &str) -> Option<&'static dx_families::Hub> 
 pub(super) fn seed_resolver_lock(
     request: &GenerateRequest,
     env: &mut Env<'_>,
-    wiring: &mut Wiring,
+    wiring: &mut Wiring<'_>,
     hub: &dx_families::Hub,
 ) {
     let (Some(lock), Some(resolver)) = (hub.lock.as_deref(), hub.resolver.as_deref()) else {
@@ -316,7 +339,7 @@ pub(super) fn has_root_build(workspace: &Path) -> bool {
     workspace.join("BUILD").exists() || workspace.join("BUILD.bazel").exists()
 }
 
-pub(super) fn seed_uv_lock(request: &GenerateRequest, env: &mut Env<'_>, wiring: &mut Wiring) {
+pub(super) fn seed_uv_lock(request: &GenerateRequest, env: &mut Env<'_>, wiring: &mut Wiring<'_>) {
     let closure = uv_tools::configured_uv_closure(
         env.runner,
         env.query_runner,
@@ -346,7 +369,11 @@ pub(super) fn seed_uv_lock(request: &GenerateRequest, env: &mut Env<'_>, wiring:
     );
 }
 
-pub(super) fn seed_pnpm_lock(request: &GenerateRequest, env: &mut Env<'_>, wiring: &mut Wiring) {
+pub(super) fn seed_pnpm_lock(
+    request: &GenerateRequest,
+    env: &mut Env<'_>,
+    wiring: &mut Wiring<'_>,
+) {
     let tool = dx_adopt::plan_pnpm_tool(env.tree).map(|plan| (plan.notes, plan.edit));
     wire(
         env.workspace,
@@ -382,7 +409,11 @@ pub(super) fn seed_pnpm_lock(request: &GenerateRequest, env: &mut Env<'_>, wirin
     );
 }
 
-pub(super) fn fill_cargo_lock(request: &GenerateRequest, env: &mut Env<'_>, wiring: &mut Wiring) {
+pub(super) fn fill_cargo_lock(
+    request: &GenerateRequest,
+    env: &mut Env<'_>,
+    wiring: &mut Wiring<'_>,
+) {
     let manifest = env.workspace.join(manifest_of(Ecosystem::Cargo));
     let argv = backend::cargo_run_argv(
         &crate::exec::lock_tools::keep_analysis_state(request.bazel_head()),
@@ -403,7 +434,7 @@ pub(super) fn fill_cargo_lock(request: &GenerateRequest, env: &mut Env<'_>, wiri
 pub(super) fn report_seed(
     workspace: &Path,
     err: &mut dyn Write,
-    wiring: &mut Wiring,
+    wiring: &mut Wiring<'_>,
     lock: &str,
     tool: &str,
     status: io::Result<dx_process::ChildStatus>,
@@ -434,7 +465,7 @@ pub(super) fn wire(
     workspace: &Path,
     apply: bool,
     err: &mut dyn Write,
-    wiring: &mut Wiring,
+    wiring: &mut Wiring<'_>,
     what: &str,
     gain: &str,
     plan: Result<(Vec<String>, Option<dx_adopt::ModuleEdit>), dx_adopt::AdoptError>,

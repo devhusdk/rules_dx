@@ -1,6 +1,7 @@
 use super::runners::FailAt;
 use super::runners::FailFrom;
 use super::support::fix_apply_format_edit_then_verify;
+use super::support::launched_phases;
 use super::support::partial_failure_harness;
 use super::support::refused_format;
 use super::support::staged_runner;
@@ -262,7 +263,11 @@ fn check_apply_reruns_generate_after_a_lint_compile_error() {
         skipped,
         vec!["typecheck skipped after lint failed to compile"]
     );
-    assert_eq!(runner.launches.get(), 4, "{out}");
+    assert_eq!(
+        launched_phases(&harness),
+        ["generate", "format", "lint", "generate"],
+        "{out}"
+    );
 }
 
 #[test]
@@ -339,5 +344,16 @@ fn fix_apply_failed_rerun_is_not_rechecked() {
         "{err}"
     );
     assert!(err.contains("rerun/generate failed"), "{err}");
-    assert_eq!(runner.launches.get(), 6, "{out}{err}");
+    assert_eq!(
+        launched_phases(&harness),
+        [
+            "generate",
+            "format",
+            "lint",
+            "typecheck",
+            "generate",
+            "format"
+        ],
+        "verification re-checks format, not the failed rerun: {out}{err}"
+    );
 }

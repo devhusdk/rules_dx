@@ -110,14 +110,14 @@ func TestGenerateCargoLibraryVisibility(t *testing.T) {
 
 func TestSourceFilesBoundaries(t *testing.T) {
 	root := t.TempDir()
-	fixture.Write(t, root, "src/lib.rs", "")
-	fixture.Write(t, root, "src/.hidden/no.rs", "")
-	fixture.Write(t, root, "src/nested/BUILD.bazel", "")
-	fixture.Write(t, root, "src/nested/no.rs", "")
-	fixture.Write(t, root, "src/plain/BUILD", "")
-	fixture.Write(t, root, "src/plain/no.rs", "")
-	fixture.Write(t, root, "tests/smoke.rs", "")
-	files, err := sourceFiles(root, "pkg")
+	fixture.Write(t, root, "pkg/src/lib.rs", "")
+	fixture.Write(t, root, "pkg/src/.hidden/no.rs", "")
+	fixture.Write(t, root, "pkg/src/nested/BUILD.bazel", "")
+	fixture.Write(t, root, "pkg/src/nested/no.rs", "")
+	fixture.Write(t, root, "pkg/src/plain/BUILD", "")
+	fixture.Write(t, root, "pkg/src/plain/no.rs", "")
+	fixture.Write(t, root, "pkg/tests/smoke.rs", "")
+	files, err := sourceFiles(&config.Config{RepoRoot: root}, "pkg")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,7 +137,7 @@ func TestGenerateEmptyNoRootAndSourceError(t *testing.T) {
 		t.Errorf("no-root generation = %+v", result)
 	}
 	missing := filepath.Join(root, "gone")
-	if _, err := sourceFiles(missing, "gone"); err == nil {
+	if _, err := sourceFiles(&config.Config{RepoRoot: root}, "gone"); err == nil {
 		t.Error("missing source directory accepted")
 	}
 	failed := &rustLang{}
@@ -145,9 +145,8 @@ func TestGenerateEmptyNoRootAndSourceError(t *testing.T) {
 	if len(failed.errors) != 1 {
 		t.Errorf("GenerateRules source error = %v", failed.errors)
 	}
-	notDir := filepath.Join(root, "plain-file")
 	fixture.Write(t, root, "plain-file", "content")
-	if _, err := sourceFiles(notDir, "file"); err != nil {
+	if _, err := sourceFiles(&config.Config{RepoRoot: root}, "plain-file"); err != nil {
 		t.Errorf("single-file scan failed: %v", err)
 	}
 	bad := t.TempDir()

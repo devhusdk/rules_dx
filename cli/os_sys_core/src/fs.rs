@@ -395,11 +395,6 @@ pub fn is_link(path: &Path) -> bool {
     return junction::is_link(path);
 }
 
-#[inline]
-pub fn read_dir_link(path: &Path) -> io::Result<PathBuf> {
-    std::fs::read_link(path)
-}
-
 #[cfg(windows)]
 mod junction {
     use std::fs::{self, OpenOptions};

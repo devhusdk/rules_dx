@@ -13,9 +13,10 @@ use crate::constants::{REQUIRED_PROBES, SCHEMA};
 use crate::evidence::verify_evidence;
 use crate::isolation::Isolation;
 use crate::manifest::{Manifest, parse_manifest};
-use crate::probes::probe_expectation;
+use crate::probes::{leak_cmd_attr, leak_targets, leaks_build_host, probe_expectation};
 use crate::session::Session;
 use dx_digest::sha256_hex;
+use dx_module_bazel::ModuleFile;
 use dx_path::host::Os;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
@@ -143,6 +144,32 @@ fn fixture_session() -> Session {
         bash: Some(PathBuf::from("/msys/bash.exe")),
         applets: PathBuf::from("/q/applets"),
     }
+}
+
+type LeakFields = (String, String, Vec<String>);
+
+fn rendered_leaks(os: Os, tool: &str) -> Vec<LeakFields> {
+    let build = leaks_build_host(os, tool);
+    ModuleFile::parse_build(&build)
+        .expect("leak package BUILD parses")
+        .calls()
+        .iter()
+        .map(|call| {
+            let field = |key: &str| call.str(key).unwrap_or_default().to_owned();
+            let tags = call.str_list("tags").into_iter().map(str::to_owned);
+            (field("name"), field(leak_cmd_attr(os)), tags.collect())
+        })
+        .collect()
+}
+
+fn typed_leaks(os: Os, tool: &str) -> Vec<LeakFields> {
+    leak_targets(os, tool)
+        .into_iter()
+        .map(|target| {
+            let tags = target.tags.iter().copied().map(str::to_owned);
+            (target.name.to_owned(), target.cmd, tags.collect())
+        })
+        .collect()
 }
 
 fn fake_elf() -> Vec<u8> {

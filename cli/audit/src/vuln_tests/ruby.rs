@@ -2,8 +2,8 @@ use super::{advisory, exception};
 use crate::exception::RiskException;
 use crate::locks;
 use crate::vuln::{
-    Advisory, LockedPackage, REASON_VERSION_SYNTAX, Unassessed, VulnFinding, apply_exceptions,
-    match_packages, parse_snapshot, ruby_in_scope,
+    Advisory, LockedPackage, REASON_VERSION_SYNTAX, Unassessed, VersionScope, VulnFinding,
+    apply_exceptions, match_packages, parse_snapshot, version_assess,
 };
 
 fn ruby_osv(events: &str) -> Vec<Advisory> {
@@ -95,17 +95,50 @@ fn ruby_unsupported_syntax_is_incomplete_not_clean() {
 
 #[test]
 fn ruby_requirement_operators() {
-    assert!(ruby_in_scope("~> 2.2.8", "2.2.9"));
-    assert!(!ruby_in_scope("~> 2.2.8", "2.3.0"));
-    assert!(ruby_in_scope("~> 2.2", "2.9.1"));
-    assert!(ruby_in_scope("!= 1.0, >= 0.5", "1.1"));
-    assert!(!ruby_in_scope("!= 1.0", "1.0.0"));
-    assert!(ruby_in_scope("> 1.0", "1.0.0.1"));
-    assert!(!ruby_in_scope("> 1.0", "1.0"));
-    assert!(ruby_in_scope("= 2.2.8.1", "2.2.8.1-x86_64-linux"));
-    assert!(ruby_in_scope("2.2.8.1", "2.2.8.1"));
-    assert!(!ruby_in_scope("2.2.8.1", "2.2.8.2"));
-    assert!(ruby_in_scope("1.2.3-beta", "1.2.3.pre.beta"));
+    assert_eq!(
+        version_assess("ruby", "~> 2.2.8", "2.2.9"),
+        VersionScope::Affected
+    );
+    assert_eq!(
+        version_assess("ruby", "~> 2.2.8", "2.3.0"),
+        VersionScope::Unaffected
+    );
+    assert_eq!(
+        version_assess("ruby", "~> 2.2", "2.9.1"),
+        VersionScope::Affected
+    );
+    assert_eq!(
+        version_assess("ruby", "!= 1.0, >= 0.5", "1.1"),
+        VersionScope::Affected
+    );
+    assert_eq!(
+        version_assess("ruby", "!= 1.0", "1.0.0"),
+        VersionScope::Unaffected
+    );
+    assert_eq!(
+        version_assess("ruby", "> 1.0", "1.0.0.1"),
+        VersionScope::Affected
+    );
+    assert_eq!(
+        version_assess("ruby", "> 1.0", "1.0"),
+        VersionScope::Unaffected
+    );
+    assert_eq!(
+        version_assess("ruby", "= 2.2.8.1", "2.2.8.1-x86_64-linux"),
+        VersionScope::Affected
+    );
+    assert_eq!(
+        version_assess("ruby", "2.2.8.1", "2.2.8.1"),
+        VersionScope::Affected
+    );
+    assert_eq!(
+        version_assess("ruby", "2.2.8.1", "2.2.8.2"),
+        VersionScope::Unaffected
+    );
+    assert_eq!(
+        version_assess("ruby", "1.2.3-beta", "1.2.3.pre.beta"),
+        VersionScope::Affected
+    );
 }
 
 #[test]

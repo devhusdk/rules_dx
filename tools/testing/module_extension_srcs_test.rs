@@ -176,7 +176,7 @@ mod tests {
         let report = missing_from_runfiles(entries);
         assert!(
             report.is_empty(),
-            "//:module_srcs lacks files a consumer's MODULE.bazel loads; add their package's module_srcs:\n{}",
+            "//:module_srcs lacks files a consumer's MODULE.bazel loads; give their package a module_srcs, or list a test package in _SHIPPED_TEST_PACKAGES in //:BUILD.bazel:\n{}",
             report.join("\n")
         );
     }
@@ -216,7 +216,7 @@ mod tests {
         missing.extend(missing_from_runfiles(entries));
         assert!(
             missing.is_empty(),
-            "//:module_srcs lacks files that build //cli/cli:dx, //cli/runtime:dx_runtime or a dx_generated_policy; add their package's module_srcs:\n{}",
+            "//:module_srcs lacks files that build //cli/cli:dx, //cli/runtime:dx_runtime or a dx_generated_policy; give their package a module_srcs, or list a test package in _SHIPPED_TEST_PACKAGES in //:BUILD.bazel:\n{}",
             missing.join("\n")
         );
     }
@@ -264,7 +264,7 @@ mod tests {
         report.extend(missing);
         assert!(
             report.is_empty(),
-            "//:module_srcs lacks packages a consumer's MODULE.bazel names; add their package's module_srcs:\n{}",
+            "//:module_srcs lacks packages a consumer's MODULE.bazel names; give their package a module_srcs, or list a test package in _SHIPPED_TEST_PACKAGES in //:BUILD.bazel:\n{}",
             report.join("\n")
         );
     }

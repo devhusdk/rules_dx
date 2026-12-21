@@ -207,8 +207,11 @@ fn satisfies(op: Op, bound: &GemVersion, version: &GemVersion) -> Option<bool> {
 pub(crate) fn ruby_assess(scope: &str, version: &str, platform: Option<&str>) -> VersionScope {
     let scope_trimmed = scope.trim();
     let version_trimmed = version.trim();
-    if scope_trimmed.is_empty() || version_trimmed.is_empty() {
+    if scope_trimmed.is_empty() {
         return VersionScope::Unaffected;
+    }
+    if version_trimmed.is_empty() {
+        return VersionScope::Incomplete;
     }
     let display = match platform {
         Some(name) => format!("{version_trimmed}-{name}"),
@@ -235,12 +238,4 @@ pub(crate) fn ruby_assess(scope: &str, version: &str, platform: Option<&str>) ->
         }
     }
     VersionScope::Affected
-}
-
-#[cfg(test)]
-#[must_use]
-#[inline]
-pub(crate) fn ruby_in_scope(scope: &str, version: &str) -> bool {
-    let (bare, platform) = split_gem_lock_version(version.trim());
-    ruby_assess(scope, bare, platform) == VersionScope::Affected
 }

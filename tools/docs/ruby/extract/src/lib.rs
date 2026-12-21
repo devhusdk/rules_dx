@@ -67,7 +67,7 @@ impl fmt::Display for RubyExtractError {
                 f,
                 "YARD JSON lists no public Ruby API of package '{package}'"
             ),
-            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error:?}"),
+            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error}"),
             Self::Write(ref error) => error.fmt(f),
         }
     }

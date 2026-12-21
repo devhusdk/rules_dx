@@ -24,6 +24,33 @@ texts = [
 ]
 
 [[inventory]]
+package = "choice"
+set = "cabal"
+license = "BSD-3-Clause"
+versions = "=0.2.4.2"
+texts = [
+  { url = "https://raw.githubusercontent.com/mboes/choice/703dd46a266a08d9b1e0a1a3a97fae60cf504027/LICENSE", sha256 = "d9904061dda3bef2b49a929c284c42accf318cb2caebcf9575a3bd4dc3ba786d" },
+]
+
+[[inventory]]
+package = "codespan"
+set = "cargo"
+license = "Apache-2.0"
+versions = "=0.11.1"
+texts = [
+  { url = "https://raw.githubusercontent.com/brendanzab/codespan/fd389a13f5bb6d625b71e2e4694b26e127f393f9/LICENSE", sha256 = "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4" },
+]
+
+[[inventory]]
+package = "codespan-reporting"
+set = "cargo"
+license = "Apache-2.0"
+versions = "=0.11.1"
+texts = [
+  { url = "https://raw.githubusercontent.com/brendanzab/codespan/fd389a13f5bb6d625b71e2e4694b26e127f393f9/LICENSE", sha256 = "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4" },
+]
+
+[[inventory]]
 package = "crc24"
 set = "cargo"
 license = "MIT/Apache-2.0"
@@ -85,12 +112,30 @@ texts = [
 ]
 
 [[inventory]]
+package = "full_moon_derive"
+set = "cargo"
+license = "MPL-2.0"
+versions = "=0.11.0"
+texts = [
+  { url = "https://raw.githubusercontent.com/Kampfkarren/full-moon/f0f621e25f617342e62c1e5825f021343a035e78/LICENSE.md", sha256 = "70649508b8f902be00ba1fe9c7ab1b89b378e51826bed1bed6aa94f43ccbe51a" },
+]
+
+[[inventory]]
 package = "fxhash"
 set = "cargo"
 license = "Apache-2.0/MIT"
 versions = "=0.2.1"
 texts = [
   { url = "https://raw.githubusercontent.com/spdx/license-list-data/v3.29.0/text/Apache-2.0.txt", sha256 = "074e6e32c86a4c0ef8b3ed25b721ca23aca83df277cd88106ef7177c354615ff" },
+]
+
+[[inventory]]
+package = "happy-lib"
+set = "cabal"
+license = "BSD-2-Clause"
+versions = "=2.1.7"
+texts = [
+  { url = "https://raw.githubusercontent.com/haskell/happy/c19a928baa21949c07b23c463c6a84d076633757/LICENSE", sha256 = "079dc8e9d7f062d789196fd8733ee252ebadeb265726f70fef14753b52432bbc" },
 ]
 
 [[inventory]]
@@ -162,6 +207,35 @@ texts = [
 ]
 
 [[inventory]]
+package = "profiling"
+set = "cargo"
+license = "MIT OR Apache-2.0"
+versions = "=1.0.18"
+texts = [
+  { url = "https://raw.githubusercontent.com/aclysma/profiling/8271551172eb6fa4cba47369aedd93790c623df9/LICENSE-MIT", sha256 = "c8167fdeeed46d3f244d3f85c5bf998ce889343691c32be2c61a8bc4b5c08333" },
+  { url = "https://raw.githubusercontent.com/aclysma/profiling/8271551172eb6fa4cba47369aedd93790c623df9/LICENSE-APACHE", sha256 = "10d30a673cd5e9349bdc02aeb48f14b3386d27d0da32df8f0a555d4aa16aa551" },
+]
+
+[[inventory]]
+package = "profiling-procmacros"
+set = "cargo"
+license = "MIT OR Apache-2.0"
+versions = "=1.0.18"
+texts = [
+  { url = "https://raw.githubusercontent.com/aclysma/profiling/8271551172eb6fa4cba47369aedd93790c623df9/LICENSE-MIT", sha256 = "c8167fdeeed46d3f244d3f85c5bf998ce889343691c32be2c61a8bc4b5c08333" },
+  { url = "https://raw.githubusercontent.com/aclysma/profiling/8271551172eb6fa4cba47369aedd93790c623df9/LICENSE-APACHE", sha256 = "10d30a673cd5e9349bdc02aeb48f14b3386d27d0da32df8f0a555d4aa16aa551" },
+]
+
+[[inventory]]
+package = "progenitor-impl"
+set = "cargo"
+license = "MPL-2.0"
+versions = "=0.15.1"
+texts = [
+  { url = "https://raw.githubusercontent.com/oxidecomputer/progenitor/da76239296829cf58dd532729ce49274e9c1227f/LICENSE", sha256 = "3f3d9e0024b1921b067d6f7f88deb4a60cbe7a78e76c64e3f1d7fc3b779b9d04" },
+]
+
+[[inventory]]
 package = "sorted_vector_map"
 set = "cargo"
 license = "MIT OR Apache-2.0"
@@ -216,4 +290,58 @@ license = "MIT"
 versions = "=0.14.10"
 texts = [
   { url = "https://raw.githubusercontent.com/hyperium/tonic/d58edc2d0013a5a8644209555423416ce4594202/LICENSE", sha256 = "5c686e0f7978412b49187ae0e9f77e9b52eea9d8d2e6c0de8694b35817d873b1" },
+]
+
+[[inventory]]
+package = "topiary-core"
+set = "cargo"
+license = "MIT"
+versions = "=0.8.0"
+texts = [
+  { url = "https://raw.githubusercontent.com/topiary/topiary/3ef3b819e1aade5c3e3597982b6845e1e5e21a79/LICENSE", sha256 = "17fe0a85f4cbe8ceceaa069f1a89f376cdea385b7f4d4ff3c42a797005429ebd" },
+]
+
+[[inventory]]
+package = "topiary-queries"
+set = "cargo"
+license = "MIT"
+versions = "=0.8.0"
+texts = [
+  { url = "https://raw.githubusercontent.com/topiary/topiary/3ef3b819e1aade5c3e3597982b6845e1e5e21a79/LICENSE", sha256 = "17fe0a85f4cbe8ceceaa069f1a89f376cdea385b7f4d4ff3c42a797005429ebd" },
+]
+
+[[inventory]]
+package = "tree-sitter-ocaml"
+set = "cargo"
+license = "MIT"
+versions = "=0.24.0"
+texts = [
+  { url = "https://raw.githubusercontent.com/tree-sitter/tree-sitter-ocaml/a45fda5fe73cda92f2593d16340b3f6bd46674b8/LICENSE", sha256 = "f977a20805dd6e275f14bc090a5f8e638401dad4df366841c1060f12c75b74ae" },
+]
+
+[[inventory]]
+package = "typify"
+set = "cargo"
+license = "Apache-2.0"
+versions = "=0.8.0"
+texts = [
+  { url = "https://raw.githubusercontent.com/oxidecomputer/typify/03e51a2785d6f4dc1bbc1b949f9eb99fda5e91a1/LICENSE", sha256 = "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4" },
+]
+
+[[inventory]]
+package = "typify-impl"
+set = "cargo"
+license = "Apache-2.0"
+versions = "=0.8.0"
+texts = [
+  { url = "https://raw.githubusercontent.com/oxidecomputer/typify/03e51a2785d6f4dc1bbc1b949f9eb99fda5e91a1/LICENSE", sha256 = "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4" },
+]
+
+[[inventory]]
+package = "typify-macro"
+set = "cargo"
+license = "Apache-2.0"
+versions = "=0.8.0"
+texts = [
+  { url = "https://raw.githubusercontent.com/oxidecomputer/typify/03e51a2785d6f4dc1bbc1b949f9eb99fda5e91a1/LICENSE", sha256 = "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4" },
 ]

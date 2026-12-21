@@ -3,6 +3,7 @@ load("@rules_dx//core:platform_support.bzl", "lang_cells")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 load("//ocaml/private:kwargs.bzl", "OCAML_COMPATIBLE_WITH")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//:__subpackages__"])
 
@@ -41,3 +42,5 @@ real_source_target(
         "no-format",
     ],
 )
+
+module_srcs(name = "module_srcs")

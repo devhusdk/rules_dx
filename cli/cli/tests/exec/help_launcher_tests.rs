@@ -37,18 +37,13 @@ fn usage_errors_print_the_command_usage() {
     };
     let parse_error = rendered(&["--nope", "build"]);
     let usage = Command::Build.usage();
+    let message = parse_error
+        .trim_end()
+        .strip_suffix(usage.trim_end())
+        .and_then(|rest| rest.strip_prefix("dx: "));
     assert!(
-        parse_error.contains(usage),
-        "the parse usage error does not print the command usage:\n{parse_error}"
-    );
-    assert!(
-        !parse_error.contains("usage: dx <"),
-        "the parse usage error prints the global banner:\n{parse_error}"
-    );
-    assert_eq!(
-        parse_error.matches(usage).count(),
-        1,
-        "the parse usage error prints the usage more than once:\n{parse_error}"
+        message.is_some_and(|text| !text.to_lowercase().contains("usage:")),
+        "the parse usage error is not one message then the build usage:\n{parse_error}"
     );
     let pre_exec = ["status", "--apply"];
     assert!(
@@ -69,44 +64,41 @@ fn usage_errors_print_the_command_usage() {
 
 #[test]
 fn clap_renders_the_error_and_supplies_the_suggestion() {
-    let rendered = |argv: &[&str]| -> String {
+    let rendered = |argv: &[&str]| -> (String, String) {
         let error = parse_with(argv, &|_: &str| None)
             .expect_err(&format!("dx {argv:?} must be a usage error"));
         let usage =
             help_command_in(argv).map_or_else(usage_banner, |command| command.usage().to_owned());
-        format!("dx: {error}\n{usage}")
+        (error.to_string(), usage)
     };
-    for (argv, needle) in [
-        (vec!["lintt"], "'lint'"),
+    for (argv, needle, want_usage) in [
+        (vec!["lintt"], "'lint'", banner()),
         (
             vec!["lint", "--outpt=json"],
             "a similar argument exists: '--output'",
+            Command::Lint.usage().to_owned(),
         ),
     ] {
-        let text = rendered(&argv);
+        let (error, usage) = rendered(&argv);
         assert!(
-            text.contains(needle),
-            "dx {argv:?} lost clap's suggestion:\n{text}"
-        );
-        assert!(
-            !text.contains("did you mean"),
-            "dx {argv:?} still renders its own suggestion:\n{text}"
-        );
-        assert_eq!(
-            text.matches("sage: dx").count(),
-            1,
-            "dx {argv:?} must print one usage line:\n{text}"
+            error.contains(needle),
+            "dx {argv:?} lost clap's suggestion:\n{error}"
         );
         assert!(
-            !text.contains("Usage: dx <") && !text.contains("clap"),
-            "dx {argv:?} prints the wrong usage:\n{text}"
+            !error.contains("did you mean"),
+            "dx {argv:?} still renders its own suggestion:\n{error}"
         );
+        assert!(
+            !error.to_lowercase().contains("usage:") && !error.contains("clap"),
+            "dx {argv:?} lets clap print its own usage:\n{error}"
+        );
+        assert_eq!(usage, want_usage, "dx {argv:?} prints the wrong usage");
     }
     for (argv, name) in [
         (vec!["list-tests", "//..."], "list-tests"),
         (vec!["tests", "--configured", "//pkg/..."], "tests"),
     ] {
-        let text = rendered(&argv);
+        let (text, _) = rendered(&argv);
         assert!(
             text.contains(&format!("unrecognized subcommand '{name}'")),
             "dx {argv:?} must reject the old command name:\n{text}"

@@ -364,6 +364,16 @@ aspect_field field_count=4
 aspect_field has_subject=True
 aspect_field subject_label=//core/quality/testdata:fixture_upstream_rust_subject
 aspect_field transitive_count=0
+subject //core/quality/testdata:fixture_wrapped_cc_no_format_subject
+field dx_count=2
+field dx_results=fixture_wrapped_cc_no_format-real-lint-cc.pb,fixture_wrapped_cc_no_format-real-lint-text.pb
+field has_quality_sources=True
+field label=//core/quality/testdata:fixture_wrapped_cc_no_format
+aspect_field aspect_seen=True
+aspect_field field_count=4
+aspect_field has_subject=True
+aspect_field subject_label=//core/quality/testdata:fixture_wrapped_cc_no_format_subject
+aspect_field transitive_count=0
 subject //core/quality/testdata:fixture_wrapped_cc_no_format_upstream_subject
 field dx_count=0
 field dx_results=(none)

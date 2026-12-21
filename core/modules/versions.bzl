@@ -133,7 +133,7 @@ CONSUMER_BAZEL_DEPS = {
     "libpfm": struct(floor = "4.11.0.bcr.2", tested = "4.11.0.bcr.2"),
     "with_cfg.bzl": struct(floor = "0.12.0", tested = "0.12.0"),
     "zlib": struct(floor = "1.4", tested = "1.4"),
-}
+} | dict(package_metadata = struct(floor = "0.0.15", tested = "0.0.15"))
 
 NPM_HUBS = ["dx_npm_tools"]
 NPM_DEV_HUBS = ["dx_npm"]

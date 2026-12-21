@@ -1,0 +1,100 @@
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//rust/tests:rust_clippy_tests.bzl", "clippy_diagnostics", "clippy_graph_test")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//visibility:private"],
+)
+
+exports_files(
+    ["BUILD.bazel"],
+    visibility = ["//:__pkg__"],
+)
+
+rust_library(
+    name = "base",
+    srcs = ["base.rs"],
+    crate_name = "clippy_graph_base",
+    crate_root = "base.rs",
+    edition = "2024",
+)
+
+rust_library(
+    name = "linted",
+    srcs = ["linted.rs"],
+    crate_name = "clippy_graph_linted",
+    crate_root = "linted.rs",
+    edition = "2024",
+    deps = [":base"],
+)
+
+rust_library(
+    name = "unlinted",
+    srcs = ["unlinted.rs"],
+    crate_name = "clippy_graph_unlinted",
+    crate_root = "unlinted.rs",
+    edition = "2024",
+    tags = ["no_clippy"],
+    deps = [":base"],
+)
+
+rust_library(
+    name = "mixed",
+    srcs = ["mixed.rs"],
+    crate_name = "clippy_graph_mixed",
+    crate_root = "mixed.rs",
+    edition = "2024",
+    deps = [
+        ":base",
+        ":linted",
+        ":unlinted",
+    ],
+)
+
+rust_test(
+    name = "linted_test",
+    size = "small",
+    crate = ":linted",
+    edition = "2024",
+)
+
+clippy_graph_test(
+    name = "linted_clippy_graph_test",
+    size = "small",
+    clippy_metadata = [":base"],
+    target_under_test = ":linted",
+    writes_metadata = True,
+)
+
+clippy_graph_test(
+    name = "linted_test_clippy_graph_test",
+    size = "small",
+    clippy_metadata = [":base"],
+    target_under_test = ":linted_test",
+)
+
+clippy_graph_test(
+    name = "mixed_clippy_graph_test",
+    size = "small",
+    target_under_test = ":mixed",
+)
+
+clippy_diagnostics(
+    name = "linted_test_diagnostics",
+    dep = ":linted_test",
+)
+
+clippy_diagnostics(
+    name = "mixed_diagnostics",
+    dep = ":mixed",
+)
+
+build_test(
+    name = "clippy_graph_build_test",
+    size = "small",
+    targets = [
+        ":linted_test_diagnostics",
+        ":mixed_diagnostics",
+    ],
+)

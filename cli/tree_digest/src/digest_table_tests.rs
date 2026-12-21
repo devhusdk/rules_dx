@@ -1,12 +1,16 @@
 use super::{
-    DigestTableError, MIN_CHUNK, Probe, StatCache, Table, diff, digests_at, digests_of, probe_all,
-    scan, scan_at, scan_with,
+    DigestTableError, MIN_CHUNK, Probe, RawDigest, StatCache, Table, diff, digests_at,
+    digests_cached_in, probe_all, scan, scan_at, scan_with,
 };
 use dx_os_sys_core::fs as os_fs;
 use dx_test_scratch::{tempdir, write};
 use std::fs;
 use std::path::Path;
 use std::time::{Duration, SystemTime};
+
+fn digests_of(root: &Path, rels: &[String]) -> Option<Vec<RawDigest>> {
+    digests_cached_in(&dx_path::state::input_stat_cache_path(root), root, rels)
+}
 
 fn hour() -> Duration {
     Duration::from_secs(3600)
@@ -309,20 +313,26 @@ fn a_table_round_trips_and_rejects_other_versions_or_truncation() {
 }
 
 #[test]
-fn input_digests_follow_content_and_skip_unchanged_reads() {
+fn input_digests_reuse_a_settled_entry_and_reread_an_edited_file() {
     let root = tempdir("dx-digest-inputs-");
     write(root.path(), "a.bzl", "aaaa\n").unwrap();
     write(root.path(), "b.bzl", "bbbb\n").unwrap();
-    settle(&root.path().join("a.bzl"));
-    settle(&root.path().join("b.bzl"));
+    let cache = root.path().join("cache");
     let rels = vec!["a.bzl".to_owned(), "b.bzl".to_owned()];
-    let first = digests_of(root.path(), &rels).unwrap();
+    let now = SystemTime::now();
+    let first = digests_at(&cache, root.path(), &rels, now + hour()).unwrap();
     assert_ne!(first[0], first[1]);
-    assert_eq!(digests_of(root.path(), &rels).unwrap(), first);
-    assert!(dx_path::state::input_stat_cache_path(root.path()).is_file());
+    let mut stored = StatCache::load(&cache);
+    stored.files.get_mut("a.bzl").unwrap().content = first[1];
+    stored.store(&cache).unwrap();
+    assert_eq!(
+        digests_at(&cache, root.path(), &rels, now + hour() * 2).unwrap(),
+        [first[1], first[1]]
+    );
     write(root.path(), "a.bzl", "AAAA\n").unwrap();
-    let changed = digests_of(root.path(), &rels).unwrap();
+    let changed = digests_at(&cache, root.path(), &rels, now + hour() * 3).unwrap();
     assert_ne!(changed[0], first[0]);
+    assert_ne!(changed[0], first[1]);
     assert_eq!(changed[1], first[1]);
 }
 

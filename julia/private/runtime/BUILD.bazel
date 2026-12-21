@@ -5,7 +5,7 @@ load("//core:platform_key.bzl", "platform_constraints")
 load("//core/modules:versions.bzl", "JULIA_RUNTIME_VERSION")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//julia/private:defs.bzl", "JULIA_COMPATIBLE_WITH")
-load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":defs.bzl", "julia_runtime_files", "julia_shipped_libs", "julia_source_toolchain")
 
 package(default_visibility = ["//julia:__subpackages__"])
@@ -106,6 +106,7 @@ cc_toolchain_files(
     target_compatible_with = _LINUX_X86_64,
     visibility = [
         "//julia:__subpackages__",
+        "//tools/prebuilt:__pkg__",
         "@dx_prebuilt//:__pkg__",
     ],
 )
@@ -119,8 +120,4 @@ real_source_target(
     tags = ["corpus"],
 )
 
-filegroup(
-    name = "module_srcs",
-    srcs = module_srcs_glob(),
-    visibility = ["//:__subpackages__"],
-)
+module_srcs(name = "module_srcs")

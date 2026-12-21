@@ -16,6 +16,22 @@ mod tests {
             .join("\n")
     }
 
+    fn keyed_group(group: &str) -> (&str, &str, Vec<&str>) {
+        let expression = group
+            .strip_prefix("evidence-${{ github.ref }}-${{ ")
+            .and_then(|rest| rest.strip_suffix(" }}"))
+            .unwrap_or_else(|| panic!("the group is keyed on the ref and one expression: {group}"));
+        let (key, fallback) = expression
+            .split_once(" || ")
+            .unwrap_or_else(|| panic!("the key falls back to the raw inputs: {group}"));
+        let (placeholders, raw) = fallback
+            .strip_prefix("format('")
+            .and_then(|rest| rest.strip_suffix(")"))
+            .and_then(|call| call.split_once("', "))
+            .unwrap_or_else(|| panic!("the fallback is one format call: {group}"));
+        (key, placeholders, raw.split(", ").collect())
+    }
+
     #[test]
     fn the_only_trigger_is_workflow_dispatch() {
         let workflow = workflow();
@@ -39,7 +55,7 @@ mod tests {
         );
         assert_eq!(
             workflow["jobs"]["evidence"]["permissions"],
-            json!({"contents": "read"})
+            json!({"contents": "write"})
         );
         assert_eq!(workflow["permissions"], json!({"contents": "read"}));
     }
@@ -87,9 +103,24 @@ mod tests {
         let group = workflow["concurrency"]["group"]
             .as_str()
             .expect("evidence.yml has a concurrency group");
-        let keyed = "evidence-${{ github.ref }}-${{ inputs.concurrency_key || format(";
-        assert!(group.starts_with(keyed), "{group}");
-        assert_eq!(group.matches("inputs.scope").count(), 1, "{group}");
+        let (key, placeholders, mut raw) = keyed_group(group);
+        assert_eq!(key, "inputs.concurrency_key", "{group}");
+        let numbered: Vec<String> = (0..raw.len()).map(|slot| format!("{{{slot}}}")).collect();
+        assert_eq!(placeholders, numbered.join("-"), "{group}");
+        raw.sort_unstable();
+        let inputs = workflow["on"]["workflow_dispatch"]["inputs"]
+            .as_object()
+            .expect("evidence.yml has dispatch inputs");
+        let mut every_other: Vec<String> = inputs
+            .keys()
+            .filter(|name| *name != "concurrency_key")
+            .map(|name| format!("inputs.{name}"))
+            .collect();
+        every_other.sort_unstable();
+        assert_eq!(
+            raw, every_other,
+            "without a key the group holds each other input once"
+        );
         assert_eq!(
             workflow["on"]["workflow_dispatch"]["inputs"]["concurrency_key"]["default"],
             ""

@@ -219,9 +219,14 @@ func TestGenerateStaleRules(t *testing.T) {
 		rule.NewRule(libraryKind, "old"),
 		rule.NewRule("filegroup", "keep"),
 	)
+	root := t.TempDir()
+	dir := filepath.Join(root, "crates", "demo")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	result := NewLanguage().GenerateRules(withSubdirs(language.GenerateArgs{
-		Config: &config.Config{RepoRoot: t.TempDir()},
-		Dir:    t.TempDir(),
+		Config: &config.Config{RepoRoot: root},
+		Dir:    dir,
 		Rel:    "crates/demo",
 		File:   f,
 	}))
@@ -236,9 +241,14 @@ func TestGenerateKeepsLibraryWithGeneratedSrcs(t *testing.T) {
 	gen.SetAttr("srcs", []string{":demo_tools_gen"})
 	gen.SetAttr("crate_root", ":demo_tools_gen")
 	f.Rules = append(f.Rules, gen, rule.NewRule(libraryKind, "old"))
+	root := t.TempDir()
+	dir := filepath.Join(root, "crates", "demo")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	result := NewLanguage().GenerateRules(withSubdirs(language.GenerateArgs{
-		Config: &config.Config{RepoRoot: t.TempDir()},
-		Dir:    t.TempDir(),
+		Config: &config.Config{RepoRoot: root},
+		Dir:    dir,
 		Rel:    "crates/demo",
 		File:   f,
 	}))
@@ -680,7 +690,9 @@ func TestLifecycleWritesNoManifest(t *testing.T) {
 	t.Setenv(common.EnvGenerateMode, "default")
 	l := &rustLang{}
 	l.Before(context.Background())
-	l.GenerateRules(withSubdirs(language.GenerateArgs{Config: config.New(), Dir: t.TempDir(), Rel: ""}))
+	c := config.New()
+	c.RepoRoot = t.TempDir()
+	l.GenerateRules(withSubdirs(language.GenerateArgs{Config: c, Dir: c.RepoRoot, Rel: ""}))
 	l.AfterResolvingDeps(context.Background())
 	if _, err := os.Stat(out); !os.IsNotExist(err) {
 		t.Fatalf("rust wrote the intended manifest (stat err = %v)", err)
@@ -1693,6 +1705,11 @@ func TestCorpusListsStarlarkOfExcludedPackages(t *testing.T) {
 	fixture.Write(t, root, "fixtures/app/sub/data.bzl", "")
 	fixture.Write(t, root, "fixtures/app/node_modules/BUILD.bazel", "")
 	fixture.Write(t, root, "fixtures/app/nested/BUILD.bazel", "")
+	fixture.Write(t, root, "fixtures/globbed/BUILD.bazel", "real_source_target(\n    name = \"corpus_starlark\",\n    starlark_srcs = glob(\n        [\"*.bzl\", \"deep/**/*.bzl\"],\n        exclude = [\"fixture.bzl\"],\n    ) + [\"BUILD.bazel\"],\n)\n")
+	fixture.Write(t, root, "fixtures/globbed/new.bzl", "")
+	fixture.Write(t, root, "fixtures/globbed/fixture.bzl", "")
+	fixture.Write(t, root, "fixtures/globbed/deep/a/b/rule.bzl", "")
+	fixture.Write(t, root, "fixtures/globbed/sub/loose.bzl", "")
 	fixture.Write(t, root, "ignored/BUILD.bazel", "")
 	file, err := rule.LoadData(filepath.Join(root, "BUILD.bazel"), "", []byte("# gazelle:exclude fixtures\n# gazelle:exclude ignored\n# gazelle:exclude *.d\n"))
 	if err != nil {
@@ -1716,6 +1733,8 @@ func TestCorpusListsStarlarkOfExcludedPackages(t *testing.T) {
 		"//fixtures/app:defs.bzl",
 		"//fixtures/app:sub/data.bzl",
 		"//fixtures/app:sub/owned.bzl",
+		"//fixtures/globbed:fixture.bzl",
+		"//fixtures/globbed:sub/loose.bzl",
 		"BUILD.bazel",
 		"fixtures/loose.bzl",
 	}

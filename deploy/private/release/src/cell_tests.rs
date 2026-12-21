@@ -1,6 +1,7 @@
 use super::*;
 use core::cell::RefCell;
 use core::slice;
+use dx_module_bazel::ModuleFile;
 use dx_testing::cli::strings;
 
 const EM_X86_64: u16 = 62;
@@ -88,8 +89,8 @@ impl Release {
         fs::write(&path, value.to_string()).expect("write");
     }
 
-    fn errors(&self) -> String {
-        self.verify().expect_err("must fail").join("\n")
+    fn errors(&self) -> Vec<String> {
+        self.verify().expect_err("must fail")
     }
 
     pub(crate) fn records(&self) -> PathBuf {
@@ -457,8 +458,24 @@ fn verdict_of(record: &CellRecord, name: &str) -> (Verdict, String) {
 fn assert_failed(record: &CellRecord, name: &str, want: &str) {
     let (verdict, detail) = verdict_of(record, name);
     assert_eq!(verdict, Verdict::Failed, "{name}: {detail}");
-    assert!(detail.contains(want), "{name}: {detail:?} lacks {want:?}");
+    assert_eq!(detail, want, "{name}");
     assert_eq!(record.result, Verdict::Failed);
+}
+
+fn read_error(path: &Path) -> io::Error {
+    fs::read(path).expect_err("unreadable")
+}
+
+fn sha256_of(path: &Path) -> String {
+    dx_digest::sha256_hex(&fs::read(path).expect("read"))
+}
+
+fn moved_exe(fixture: &Fixture) -> PathBuf {
+    fixture
+        .inputs
+        .work
+        .join(MOVED_DIR)
+        .join(&fixture.inputs.cell.exe)
 }
 
 fn check_names(record: &CellRecord) -> Vec<&str> {
@@ -576,9 +593,18 @@ fn qualify_passes_a_gnu_binary_with_only_system_imports() {
 #[test]
 fn qualify_rejects_a_wrong_architecture_binary() {
     let (cell, exe) = host_cell("tar.gz");
-    let fixture = stage(cell.clone(), members_of(&cell, patch_machine(&exe)));
+    let patched = patch_machine(&exe);
+    let fixture = stage(cell.clone(), members_of(&cell, patched.clone()));
     let record = qualify(&fixture.inputs, &FakeRunner::new());
-    assert_failed(&record, "binary", &format!("want {}", cell.machine));
+    assert_failed(
+        &record,
+        "binary",
+        &format!(
+            "machine {}, want {}",
+            dx_binfmt::machine(&patched).expect("machine"),
+            cell.machine
+        ),
+    );
     let fixture_2 = synthetic("tar.gz", |members| {
         members[0].1 = patch_machine(&synthetic_exe());
     });
@@ -593,7 +619,11 @@ fn qualify_rejects_a_binary_for_another_os() {
     let members = members_of(&cell, synthetic_exe());
     let record = qualify(&stage(cell, members).inputs, &FakeRunner::new());
     assert_failed(&record, "binary", "container elf, want pe");
-    assert_failed(&record, "imports", "libc.so.6");
+    assert_failed(
+        &record,
+        "imports",
+        "not shipped and not a system import: [\"libc.so.6\", \"libm.so.6\"]",
+    );
     let mut cell_2 = synthetic_cell("tar.gz");
     cell_2.os = "macos".to_owned();
     let members_2 = members_of(&cell_2, synthetic_exe());
@@ -608,10 +638,14 @@ fn qualify_rejects_fat_and_unreadable_binaries() {
     });
     let record = qualify(&fixture.inputs, &FakeRunner::new());
     assert_failed(&record, "binary", "want one image, found 2");
-    assert_failed(&record, "imports", "no image: want one image");
+    assert_failed(&record, "imports", "no image: want one image, found 2");
     let fixture_2 = synthetic("tar.gz", |members| members[0].1 = b"#!/bin/sh\n".to_vec());
     let record_2 = qualify(&fixture_2.inputs, &FakeRunner::new());
-    assert_failed(&record_2, "binary", "unknown binary format");
+    assert_failed(
+        &record_2,
+        "binary",
+        "unknown binary format: Could not read file magic",
+    );
     let fixture_3 = synthetic("tar.gz", |members| members[0].0 = "other".to_owned());
     let record_3 = qualify(&fixture_3.inputs, &FakeRunner::new());
     assert_failed(
@@ -619,7 +653,14 @@ fn qualify_rejects_fat_and_unreadable_binaries() {
         "members",
         "missing [\"dx\"], unexpected [\"other\"]",
     );
-    assert_failed(&record_3, "binary", "cannot read dx");
+    assert_failed(
+        &record_3,
+        "binary",
+        &format!(
+            "cannot read dx: {}",
+            read_error(&fixture_3.inputs.work.join("absent"))
+        ),
+    );
 }
 
 #[test]
@@ -671,7 +712,7 @@ fn qualify_checks_runtime_notices() {
     assert_failed(
         &record_3,
         "members",
-        "unexpected [\"notices/demo_runtime\"]",
+        "missing [], unexpected [\"notices/demo_runtime\"]",
     );
 }
 
@@ -681,23 +722,31 @@ fn qualify_rejects_an_extra_member_bad_modes_and_identity() {
         members.push(("stray.txt".to_owned(), b"x".to_vec(), 0o644));
     });
     let record = qualify(&fixture.inputs, &FakeRunner::new());
-    assert_failed(&record, "members", "unexpected [\"stray.txt\"]");
+    assert_failed(&record, "members", "missing [], unexpected [\"stray.txt\"]");
     let fixture_2 = synthetic("zip", |members| {
         members[0].2 = 0o644;
         members[1].2 = 0o755;
     });
     let record_2 = qualify(&fixture_2.inputs, &FakeRunner::new());
-    assert_failed(&record_2, "mode", "dx has mode 644");
-    assert_failed(&record_2, "mode", "NOTICE has mode 755");
-    if cfg!(unix) {
-        assert_failed(&record_2, "mode", "extracted dx is not mode 755");
-    }
+    let extracted = if cfg!(unix) {
+        "; extracted dx is not mode 755"
+    } else {
+        ""
+    };
+    assert_failed(
+        &record_2,
+        "mode",
+        &format!("NOTICE has mode 755; dx has mode 644{extracted}"),
+    );
     let fixture_3 = synthetic("tar.gz", |members| {
         members[2].1 = b"name: dx-other\narch: aarch64\nos: linux\n".to_vec();
     });
     let record_3 = qualify(&fixture_3.inputs, &FakeRunner::new());
-    assert_failed(&record_3, "identity", "IDENTITY name is Some(\"dx-other\")");
-    assert_failed(&record_3, "identity", "IDENTITY arch is Some(\"aarch64\")");
+    assert_failed(
+        &record_3,
+        "identity",
+        "IDENTITY name is Some(\"dx-other\"), want \"dx-linux-x86_64\"; IDENTITY arch is Some(\"aarch64\"), want \"x86_64\"",
+    );
 }
 
 #[test]
@@ -710,14 +759,22 @@ fn qualify_compares_the_symbols_rebuild() {
     fs::write(&rebuild, b"pdb").expect("rebuild");
     let mut inputs = fixture.inputs;
     inputs.symbols = Some(Symbols {
-        archive,
+        archive: archive.clone(),
         rebuild: rebuild.clone(),
     });
     let record = qualify(&inputs, &FakeRunner::new());
     assert_eq!(verdict_of(&record, "determinism").0, Verdict::Ok);
     fs::write(&rebuild, b"other pdb").expect("rebuild");
     let record_2 = qualify(&inputs, &FakeRunner::new());
-    assert_failed(&record_2, "determinism", "symbols rebuild is");
+    assert_failed(
+        &record_2,
+        "determinism",
+        &format!(
+            "symbols rebuild is {}, symbols archive is {}",
+            sha256_of(&rebuild),
+            sha256_of(&archive)
+        ),
+    );
 }
 
 #[test]
@@ -732,21 +789,51 @@ fn qualify_rejects_format_name_digest_and_rebuild_mismatches() {
     let mut inputs_2 = fixture.inputs;
     inputs_2.archive = renamed;
     let record_2 = qualify(&inputs_2, &FakeRunner::new());
-    assert_failed(&record_2, "format", "archive is named renamed.zip");
-    assert_failed(&record_2, "digest", "cannot read the .sha256 sidecar");
+    assert_failed(
+        &record_2,
+        "format",
+        "archive is named renamed.zip, want dx-linux-x86_64.zip",
+    );
+    let mut missing_sidecar = inputs_2.archive.into_os_string();
+    missing_sidecar.push(".sha256");
+    assert_failed(
+        &record_2,
+        "digest",
+        &format!(
+            "cannot read the .sha256 sidecar: {}",
+            read_error(Path::new(&missing_sidecar))
+        ),
+    );
     let fixture_2 = synthetic("tar.gz", |_| {});
     let mut sidecar = fixture_2.inputs.archive.clone().into_os_string();
     sidecar.push(".sha256");
     fs::write(&sidecar, "0000  x\n").expect("sidecar");
     fs::write(&fixture_2.inputs.rebuild, b"other bytes").expect("rebuild");
     let record_3 = qualify(&fixture_2.inputs, &FakeRunner::new());
-    assert_failed(&record_3, "digest", "sidecar lists \"0000\"");
-    assert_failed(&record_3, "determinism", "rebuild is");
-    let sha = dx_digest::sha256_hex(&fs::read(&fixture_2.inputs.archive).expect("archive"));
-    fs::write(&sidecar, format!("\\{sha}  dir\\x\n")).expect("sidecar");
+    let archive_sha = sha256_of(&fixture_2.inputs.archive);
+    assert_failed(
+        &record_3,
+        "digest",
+        &format!("sidecar lists \"0000\", archive is {archive_sha}"),
+    );
+    assert_failed(
+        &record_3,
+        "determinism",
+        &format!(
+            "rebuild is {}, archive is {archive_sha}; cannot extract {}: archive listing: the archive does not look like a .tar.gz archive",
+            sha256_of(&fixture_2.inputs.rebuild),
+            fixture_2.inputs.rebuild.display()
+        ),
+    );
+    fs::write(&sidecar, format!("\\{archive_sha}  dir\\x\n")).expect("sidecar");
     let record_4 = qualify(&fixture_2.inputs, &FakeRunner::new());
     assert_eq!(verdict_of(&record_4, "digest").0, Verdict::Ok);
     fs::remove_file(&fixture_2.inputs.rebuild).expect("rm");
+    let rebuild_error = format!(
+        "cannot read {}: {}",
+        fixture_2.inputs.rebuild.display(),
+        read_error(&fixture_2.inputs.rebuild)
+    );
     let record_5 = qualify(
         &QualifyInputs {
             work: fixture_2.inputs.work.join("again"),
@@ -754,7 +841,7 @@ fn qualify_rejects_format_name_digest_and_rebuild_mismatches() {
         },
         &FakeRunner::new(),
     );
-    assert_failed(&record_5, "determinism", "cannot read");
+    assert_failed(&record_5, "determinism", &rebuild_error);
 }
 
 #[test]
@@ -762,14 +849,23 @@ fn qualify_blocks_every_later_check_when_extraction_fails() {
     let fixture = synthetic("tar.gz", |_| {});
     fs::write(&fixture.inputs.archive, b"junk").expect("junk");
     let record = qualify(&fixture.inputs, &FakeRunner::new());
-    assert_failed(&record, "format", "archive is unknown");
-    assert_failed(&record, "extract", "cannot extract");
+    assert_failed(&record, "format", "archive is unknown, want tar.gz");
+    assert_failed(
+        &record,
+        "extract",
+        "cannot extract: archive listing: the archive does not look like a .tar.gz archive",
+    );
     for name in &CHECKS[4..] {
         assert_failed(&record, name, "blocked: extract failed");
     }
     assert_eq!(check_names(&record), CHECKS);
     assert_eq!(record.members, Vec::<Member>::new());
     fs::remove_file(&fixture.inputs.archive).expect("rm");
+    let archive_error = format!(
+        "cannot read {}: {}",
+        fixture.inputs.archive.display(),
+        read_error(&fixture.inputs.archive)
+    );
     let record_2 = qualify(
         &QualifyInputs {
             work: fixture.inputs.work.join("again"),
@@ -777,8 +873,8 @@ fn qualify_blocks_every_later_check_when_extraction_fails() {
         },
         &FakeRunner::new(),
     );
-    assert_failed(&record_2, "format", "cannot read");
-    assert_failed(&record_2, "digest", "cannot read");
+    assert_failed(&record_2, "format", &archive_error);
+    assert_failed(&record_2, "digest", &archive_error);
     assert_eq!(record_2.archive.bytes, 0);
 }
 
@@ -793,31 +889,61 @@ fn qualify_rejects_failed_runs_relocation_and_consumers() {
         "run",
         "version printed \"dx 0.0.1\", want it to contain \"1.2.3\"",
     );
-    assert_failed(&record, "relocate", "want it to contain");
+    assert_failed(
+        &record,
+        "relocate",
+        "version printed \"dx 0.0.1\", want it to contain \"1.2.3\"",
+    );
     let fixture_2 = synthetic("tar.gz", |_| {});
     let mut runner_2 = FakeRunner::new();
     runner_2.fail = vec!["test"];
     let record_2 = qualify(&fixture_2.inputs, &runner_2);
-    assert_failed(&record_2, "consumer", "test //... failed: test broke");
+    assert_failed(
+        &record_2,
+        "consumer",
+        &format!(
+            "{} test //... failed: test broke",
+            moved_exe(&fixture_2).display()
+        ),
+    );
     assert_eq!(verdict_of(&record_2, "run").0, Verdict::Ok);
     let fixture_3 = synthetic("tar.gz", |_| {});
     let mut runner_3 = FakeRunner::new();
     runner_3.fail = vec!["init"];
     let record_3 = qualify(&fixture_3.inputs, &runner_3);
-    assert_failed(&record_3, "consumer", "stage: ");
-    assert_failed(&record_3, "consumer", "init broke");
-    assert!(
-        !runner_3
-            .calls
-            .borrow()
-            .iter()
-            .any(|call| call.contains("build"))
+    assert_failed(
+        &record_3,
+        "consumer",
+        &format!(
+            "stage: {} init --apply --no-generate --workspace {} failed: init broke",
+            moved_exe(&fixture_3).display(),
+            fixture_3.inputs.work.join(CONSUMER_DIR).display()
+        ),
+    );
+    assert_eq!(
+        *runner_3.calls.borrow(),
+        [
+            format!("dx help in {INSTALL_DIR}"),
+            format!("dx --version in {INSTALL_DIR}"),
+            format!("dx --version in {MOVED_DIR}"),
+            format!(
+                "dx init --apply --no-generate --workspace {} in {CONSUMER_DIR}",
+                fixture_3.inputs.work.join(CONSUMER_DIR).display()
+            ),
+        ]
     );
     let fixture_4 = synthetic("tar.gz", |_| {});
-    let blocker = fixture_4.inputs.work.join(MOVED_DIR).join("keep");
-    fs::create_dir_all(&blocker).expect("blocker");
+    let moved = fixture_4.inputs.work.join(MOVED_DIR);
+    fs::create_dir_all(moved.join("keep")).expect("blocker");
     let record_4 = qualify(&fixture_4.inputs, &FakeRunner::new());
-    assert_failed(&record_4, "relocate", "cannot move the install");
+    let empty = fixture_4.inputs.work.join("empty");
+    fs::create_dir_all(&empty).expect("empty");
+    let blocked = fs::rename(&empty, &moved).expect_err("blocked");
+    assert_failed(
+        &record_4,
+        "relocate",
+        &format!("cannot move the install: {blocked}"),
+    );
     assert_eq!(verdict_of(&record_4, "consumer").0, Verdict::Ok);
 }
 
@@ -840,6 +966,8 @@ pub(crate) fn matrix_json(cells: &[Cell]) -> String {
     serde_json::json!({"schema": MATRIX_SCHEMA, "cells": cells}).to_string()
 }
 
+type CellEdit = fn(&mut Cell);
+
 #[test]
 fn parse_matrix_reads_cells_and_rejects_bad_ones() {
     let cell = synthetic_cell("tar.gz");
@@ -847,52 +975,88 @@ fn parse_matrix_reads_cells_and_rejects_bad_ones() {
         parse_matrix(&matrix_json(slice::from_ref(&cell))).expect("matrix"),
         vec![cell.clone()]
     );
-    let error = |cells: Vec<Cell>| {
-        parse_matrix(&matrix_json(&cells))
-            .expect_err("bad")
-            .to_string()
+    let unknown = |field, value: &str, allowed: &'static [&'static str]| CellProblem::Unknown {
+        field,
+        value: value.to_owned(),
+        allowed,
     };
-    let with = |edit: fn(&mut Cell)| {
+    let not_top_level = |kind, name: &str| CellProblem::NotTopLevel {
+        kind,
+        name: name.to_owned(),
+    };
+    let listed_twice = |kind, name: &str| CellProblem::ListedTwice {
+        kind,
+        name: name.to_owned(),
+    };
+    let bad_name = |name: &str| {
+        CellProblem::BadName(dx_deploy_tools::member_name_error(name).expect("refused"))
+    };
+    let cases: Vec<(CellEdit, CellProblem)> = vec![
+        (
+            |entry| entry.os = "solaris".to_owned(),
+            unknown("os", "solaris", &OSES),
+        ),
+        (
+            |entry| entry.machine = "arm64".to_owned(),
+            unknown("machine", "arm64", &MACHINES),
+        ),
+        (
+            |entry| entry.format = "rar".to_owned(),
+            unknown("format", "rar", &FORMATS),
+        ),
+        (|entry| entry.arch.clear(), CellProblem::EmptyNameOrArch),
+        (|entry| entry.name.clear(), CellProblem::EmptyNameOrArch),
+        (
+            |entry| entry.exe = "bin/dx".to_owned(),
+            not_top_level("member", "bin/dx"),
+        ),
+        (|entry| entry.exe = "a=b".to_owned(), bad_name("a=b")),
+        (
+            |entry| entry.runtime = vec!["NOTICE".to_owned()],
+            listed_twice("member", "NOTICE"),
+        ),
+        (
+            |entry| entry.notices = vec!["a/b".to_owned()],
+            not_top_level("notice", "a/b"),
+        ),
+        (
+            |entry| entry.notices = vec!["x".to_owned(), "x".to_owned()],
+            listed_twice("notice", "x"),
+        ),
+        (
+            |entry| entry.notices = vec!["a=b".to_owned()],
+            bad_name("a=b"),
+        ),
+    ];
+    for (edit, want) in cases {
         let mut bad = cell.clone();
         edit(&mut bad);
-        error(vec![bad])
-    };
+        match parse_matrix(&matrix_json(slice::from_ref(&bad))) {
+            Err(CellError::MatrixCell {
+                cell: name,
+                problem,
+            }) => {
+                assert_eq!((name, problem), (bad.name, want));
+            }
+            other => panic!("{want}: {other:?}"),
+        }
+    }
     assert!(matches!(
         parse_matrix(&matrix_json(&[])),
         Err(CellError::MatrixEmpty)
     ));
-    assert!(error(Vec::new()).contains("no cells"));
-    assert!(error(vec![cell.clone(), cell.clone()]).contains("duplicate cell"));
-    assert!(with(|entry| entry.os = "solaris".to_owned()).contains("os \"solaris\""));
-    assert!(with(|entry| entry.machine = "arm64".to_owned()).contains("machine \"arm64\""));
-    assert!(with(|entry| entry.format = "rar".to_owned()).contains("format \"rar\""));
-    assert!(with(|entry| entry.arch.clear()).contains("must be non-empty"));
-    assert!(with(|entry| entry.name.clear()).contains("must be non-empty"));
-    assert!(with(|entry| entry.exe = "bin/dx".to_owned()).contains("top-level name"));
-    assert!(with(|entry| entry.exe = "a=b".to_owned()).contains("must not contain '='"));
-    assert!(with(|entry| entry.runtime = vec!["NOTICE".to_owned()]).contains("listed twice"));
-    assert!(with(|entry| entry.notices = vec!["a/b".to_owned()]).contains("top-level name"));
-    assert!(
-        with(|entry| entry.notices = vec!["x".to_owned(), "x".to_owned()]).contains("listed twice")
-    );
-    assert!(
-        parse_matrix("{")
-            .expect_err("json")
-            .to_string()
-            .starts_with("release matrix:")
-    );
-    assert!(
-        parse_matrix(r#"{"schema":"release-matrix/v2","cells":[]}"#)
-            .expect_err("schema")
-            .to_string()
-            .contains("want \"release-matrix/v1\"")
-    );
-    assert!(
-        parse_matrix(r#"{"schema":"release-matrix/v1","cells":[],"extra":1}"#)
-            .expect_err("unknown field")
-            .to_string()
-            .contains("unknown field")
-    );
+    assert!(matches!(
+        parse_matrix(&matrix_json(&[cell.clone(), cell.clone()])),
+        Err(CellError::MatrixDuplicate { cell: name }) if name == cell.name
+    ));
+    assert!(matches!(
+        parse_matrix(r#"{"schema":"release-matrix/v2","cells":[]}"#),
+        Err(CellError::MatrixSchema { schema }) if schema == "release-matrix/v2"
+    ));
+    assert!(matches!(
+        parse_matrix(r#"{"schema":"release-matrix/v1","cells":[],"extra":1}"#),
+        Err(CellError::MatrixJson(_))
+    ));
 }
 
 pub(crate) fn release() -> Release {
@@ -940,9 +1104,11 @@ pub(crate) fn release() -> Release {
     }
 }
 
-fn assert_error(release: &Release, want: &str) {
-    let errors = release.errors();
-    assert!(errors.contains(want), "{errors}\nlacks {want}");
+fn tar_errors(reasons: &[String]) -> Vec<String> {
+    reasons
+        .iter()
+        .map(|reason| format!("cell dx-linux-x86_64-tar-gz: {reason}"))
+        .collect()
 }
 
 #[test]
@@ -964,35 +1130,47 @@ fn verify_rejects_stale_identity_wrong_runner_and_machine() {
         value["runner"]["arch"] = "aarch64".into();
         value["binary"]["machine"] = "aarch64".into();
     });
-    let errors = release.errors();
-    for want in [
-        "cell dx-linux-x86_64-tar-gz: sha is \"cccc",
-        "version is \"1.2.4\", want \"1.2.3\"",
-        "workflow_ref is \"fork/",
-        "runner os is \"macos\", want \"linux\"",
-        "runner arch is \"aarch64\", want \"x86_64\"",
-        "binary machine is \"aarch64\", want \"x86_64\"",
-    ] {
-        assert!(errors.contains(want), "{errors}\nlacks {want}");
-    }
-    assert!(!errors.contains("dx-linux-x86_64-zip"), "{errors}");
+    assert_eq!(
+        release.errors(),
+        tar_errors(&[
+            format!("sha is \"{}\", want \"{}\"", "c".repeat(40), "a".repeat(40)),
+            "version is \"1.2.4\", want \"1.2.3\"".to_owned(),
+            format!(
+                "workflow_ref is \"fork/.github/workflows/x.yml@refs/heads/main\", want \"{}\"",
+                release.expected.workflow_ref
+            ),
+            "runner os is \"macos\", want \"linux\"".to_owned(),
+            "runner arch is \"aarch64\", want \"x86_64\"".to_owned(),
+            "binary machine is \"aarch64\", want \"x86_64\"".to_owned(),
+        ])
+    );
 }
 
 #[test]
 fn verify_rejects_a_swapped_or_missing_archive() {
     let release = release();
     let archive = release.archives().join("dx-linux-x86_64-tar-gz.tar.gz");
+    let recorded = sha256_of(&archive);
     fs::write(&archive, b"swapped").expect("swap");
-    assert_error(&release, "hashes to");
+    assert_eq!(
+        release.errors(),
+        tar_errors(&[format!(
+            "archive dx-linux-x86_64-tar-gz.tar.gz hashes to {}, record says {recorded}",
+            sha256_of(&archive)
+        )])
+    );
     fs::remove_file(&archive).expect("rm");
-    assert_error(&release, "cannot read");
+    let cannot_read = |path: &Path| format!("cannot read {}: {}", path.display(), read_error(path));
+    assert_eq!(release.errors(), tar_errors(&[cannot_read(&archive)]));
     release.edit(TAR, |value| {
         value["archive"]["name"] = "other.tar.gz".into();
     });
-    assert!(
-        release
-            .errors()
-            .contains("archive name is \"other.tar.gz\", want \"dx-linux-x86_64-tar-gz.tar.gz\"")
+    assert_eq!(
+        release.errors(),
+        tar_errors(&[
+            "archive name is \"other.tar.gz\", want \"dx-linux-x86_64-tar-gz.tar.gz\"".to_owned(),
+            cannot_read(&release.archives().join("other.tar.gz")),
+        ])
     );
 }
 
@@ -1010,54 +1188,97 @@ fn verify_rejects_failed_skipped_and_missing_checks() {
         check["detail"] = "no --consumer".into();
         value["result"] = "failed".into();
     });
-    let errors = release.errors();
-    assert!(
-        errors.contains("check consumer is Skipped: no --consumer"),
-        "{errors}"
+    assert_eq!(
+        release.errors(),
+        tar_errors(&[
+            "check consumer is Skipped: no --consumer".to_owned(),
+            "result is Failed".to_owned(),
+        ])
     );
-    assert!(errors.contains("result is Failed"), "{errors}");
     release.edit(TAR, |value| {
         drop(value["checks"].as_array_mut().expect("checks").pop());
     });
-    assert_error(&release, "checks are");
+    assert_eq!(
+        release.errors(),
+        tar_errors(&[
+            format!(
+                "checks are {:?}, want {CHECKS:?}",
+                &CHECKS[..CHECKS.len().saturating_sub(1)]
+            ),
+            "result is Failed".to_owned(),
+        ])
+    );
 }
 
 #[test]
 fn verify_rejects_missing_duplicate_unknown_and_malformed_records() {
     let release = release();
     let records = release.records();
-    let _unused = fs::copy(records.join(TAR), records.join("zz-copy.json")).expect("copy");
-    assert_error(&release, "duplicate record");
-    fs::remove_file(records.join("zz-copy.json")).expect("rm");
-    fs::rename(records.join(TAR), records.join("unknown.json")).expect("mv");
+    let copy = records.join("zz-copy.json");
+    let _unused = fs::copy(records.join(TAR), &copy).expect("copy");
+    assert_eq!(
+        release.errors(),
+        tar_errors(&[format!("duplicate record {}", copy.display())])
+    );
+    fs::remove_file(&copy).expect("rm");
+    let unknown = records.join("unknown.json");
+    fs::rename(records.join(TAR), &unknown).expect("mv");
     release.edit("unknown.json", |value| {
         value["cell"] = "dx-plan9-x86_64".into();
     });
-    let errors = release.errors();
-    assert!(
-        errors.contains("unknown cell \"dx-plan9-x86_64\""),
-        "{errors}"
-    );
-    assert!(
-        errors.contains("cell dx-linux-x86_64-tar-gz: no record"),
-        "{errors}"
+    let no_record = "cell dx-linux-x86_64-tar-gz: no record".to_owned();
+    let stray = |problem: &str| format!("record {}: {problem}", unknown.display());
+    assert_eq!(
+        release.errors(),
+        [stray("unknown cell \"dx-plan9-x86_64\""), no_record.clone()]
     );
     release.edit("unknown.json", |value| {
         value["schema"] = "release-cell/v0".into();
     });
-    assert_error(&release, "want \"release-cell/v1\"");
+    assert_eq!(
+        release.errors(),
+        [
+            stray("schema \"release-cell/v0\", want \"release-cell/v1\""),
+            no_record.clone()
+        ]
+    );
     release.edit("unknown.json", |value| value["extra"] = 1u64.into());
-    assert_error(&release, "unknown field");
-    fs::create_dir_all(records.join("dir.json")).expect("dir");
-    assert_error(&release, "cannot read");
+    let unknown_field = stray(
+        &serde_json::from_str::<CellRecord>(&fs::read_to_string(&unknown).expect("read"))
+            .expect_err("unknown field")
+            .to_string(),
+    );
+    assert_eq!(release.errors(), [unknown_field.clone(), no_record.clone()]);
+    let dir = records.join("dir.json");
+    fs::create_dir_all(&dir).expect("dir");
+    assert_eq!(
+        release.errors(),
+        [
+            format!("cannot read {}: {}", dir.display(), read_error(&dir)),
+            unknown_field,
+            no_record
+        ]
+    );
+    let nope = release.dir.path().join("nope");
     let missing = verify(
         &release.matrix,
-        &release.dir.path().join("nope"),
+        &nope,
         &release.archives(),
         &release.expected,
     )
     .expect_err("no dir");
-    assert!(missing[0].starts_with("cannot read records"), "{missing:?}");
+    assert_eq!(
+        missing,
+        [
+            format!(
+                "cannot read records {}: {}",
+                nope.display(),
+                fs::read_dir(&nope).expect_err("no dir")
+            ),
+            "cell dx-linux-x86_64-tar-gz: no record".to_owned(),
+            "cell dx-linux-x86_64-zip: no record".to_owned(),
+        ]
+    );
 }
 
 #[test]
@@ -1139,20 +1360,30 @@ fn qualify_main_and_verify_main_run_from_flags() {
     );
     let mut bad_2 = args.clone();
     let at = bad_2.len().saturating_sub(5);
-    bad_2[at] = path(&matrix.join("record.json"));
-    assert!(
+    let under_file = matrix.join("record.json");
+    bad_2[at] = path(&under_file);
+    assert_eq!(
         qualify_main(&bad_2, &FakeRunner::new())
             .expect_err("unwritable")
-            .to_string()
-            .starts_with("cannot write")
+            .to_string(),
+        format!(
+            "cannot write {}: {} is not a directory",
+            under_file.display(),
+            matrix.display()
+        )
     );
     let mut bad_3 = args.clone();
-    bad_3[1] = path(&release.dir.path().join("missing.json"));
-    assert!(
+    let missing = release.dir.path().join("missing.json");
+    bad_3[1] = path(&missing);
+    assert_eq!(
         qualify_main(&bad_3, &FakeRunner::new())
             .expect_err("no matrix")
-            .to_string()
-            .starts_with("cannot read")
+            .to_string(),
+        format!(
+            "cannot read {}: {}",
+            missing.display(),
+            read_error(&missing)
+        )
     );
     assert_eq!(
         qualify_main(&strings(&["--sha"]), &FakeRunner::new())
@@ -1186,21 +1417,18 @@ fn verify_main_runs_from_flags() {
     };
     let (ok, summary) = verify_main(&verify_args(&"a".repeat(40))).expect("verify");
     assert!(ok);
-    assert_eq!(summary.lines().count(), 2);
-    assert!(
-        summary
-            .starts_with("dx-linux-x86_64-tar-gz qualified dx-linux-x86_64-tar-gz.tar.gz sha256 ")
-    );
-    assert!(summary.contains(" version 1.2.3 job cell (dx-linux-x86_64) run 77\n"));
+    assert_eq!(summary, qualified_lines(&release));
     let (stale_ok, stale) = verify_main(&verify_args("stale")).expect("stale");
     assert!(!stale_ok);
-    assert!(
-        stale.contains("dx-linux-x86_64-tar-gz rejected\n  "),
-        "{stale}"
-    );
-    assert!(
-        stale.contains("dx-linux-x86_64-zip rejected\n  "),
-        "{stale}"
+    let rejected = format!("  sha is \"{}\", want \"stale\"", "a".repeat(40));
+    assert_eq!(
+        stale.lines().collect::<Vec<_>>(),
+        [
+            "dx-linux-x86_64-tar-gz rejected",
+            &rejected,
+            "dx-linux-x86_64-zip rejected",
+            &rejected
+        ]
     );
     assert_eq!(
         verify_main(&strings(&["--records", "r"]))
@@ -1211,6 +1439,24 @@ fn verify_main_runs_from_flags() {
     let parsed = parse_verify_args(&verify_args("s")).expect("parse");
     assert_eq!(parsed.matrix, release.matrix);
     assert_eq!(parsed.expected.sha, "s");
+}
+
+fn qualified_lines(release: &Release) -> String {
+    release
+        .verify()
+        .expect("verified")
+        .iter()
+        .map(|record| {
+            format!(
+                "{} qualified {} sha256 {} sha {} version 1.2.3 job cell (dx-linux-x86_64) run 77\n",
+                record.cell,
+                record.archive.name,
+                sha256_of(&release.archives().join(&record.archive.name)),
+                "a".repeat(40)
+            )
+        })
+        .collect::<Vec<_>>()
+        .concat()
 }
 
 #[test]
@@ -1235,7 +1481,17 @@ fn verify_each_reports_every_cell_separately() {
     assert_eq!(names, ["dx-linux-x86_64-tar-gz", "dx-linux-x86_64-zip"]);
     assert!(!verification.cells[0].qualified());
     assert!(verification.cells[0].record.is_some());
-    assert!(verification.cells[0].reasons[0].starts_with("version is \"9.9.9\""));
+    assert_eq!(
+        verification.cells[0].reasons,
+        ["version is \"9.9.9\", want \"1.2.3\""]
+    );
+    assert_eq!(
+        verification.stray,
+        [format!(
+            "record {}: EOF while parsing an object at line 1 column 1",
+            release.records().join("junk.json").display()
+        )]
+    );
     assert_eq!(verification.cells[1].reasons, ["no record"]);
 }
 
@@ -1282,14 +1538,20 @@ fn render_verification_lists_every_cell_in_matrix_order() {
         &broken.expected,
     );
     let text = render_verification(&verification);
-    let lines: Vec<&str> = text.lines().collect();
-    assert_eq!(lines[0], "dx-linux-x86_64-tar-gz rejected");
-    assert!(lines[1].starts_with("  version is \"9.9.9\""), "{text}");
-    assert_eq!(lines[2], "dx-linux-x86_64-zip rejected");
-    assert_eq!(lines[3], "  no record");
-    assert!(lines[4].starts_with("stray: "), "{text}");
-    assert_eq!(lines.len(), 5);
-    assert_eq!(text, render_verification(&verification));
+    let stray = format!(
+        "stray: record {}: EOF while parsing an object at line 1 column 1",
+        broken.records().join("junk.json").display()
+    );
+    assert_eq!(
+        text.lines().collect::<Vec<_>>(),
+        [
+            "dx-linux-x86_64-tar-gz rejected",
+            "  version is \"9.9.9\", want \"1.2.3\"",
+            "dx-linux-x86_64-zip rejected",
+            "  no record",
+            &stray
+        ]
+    );
     let clean = release();
     let text_2 = render_verification(&verify_each(
         &clean.matrix,
@@ -1297,11 +1559,7 @@ fn render_verification_lists_every_cell_in_matrix_order() {
         &clean.archives(),
         &clean.expected,
     ));
-    assert_eq!(text_2.lines().count(), 2);
-    assert!(
-        text_2.lines().all(|line| line.contains(" qualified ")),
-        "{text_2}"
-    );
+    assert_eq!(text_2, qualified_lines(&clean));
 }
 
 #[test]
@@ -1314,11 +1572,9 @@ fn printed_version_takes_the_first_dx_line() {
         printed_version("banner\ndx 0.4.0-rc.1 (abc)\ndx 9\n").expect("version"),
         "0.4.0-rc.1 (abc)"
     );
-    assert!(
-        printed_version("")
-            .expect_err("empty")
-            .to_string()
-            .starts_with("no `dx <version>` line")
+    assert_eq!(
+        printed_version("").expect_err("empty").to_string(),
+        "no `dx <version>` line in \"\""
     );
     drop(printed_version("dx \nfoo\n").expect_err("must fail"));
     drop(printed_version("dxx 1\n").expect_err("must fail"));
@@ -1333,11 +1589,9 @@ fn version_main_asks_the_executable() {
     );
     let mut runner = FakeRunner::new();
     runner.fail = vec!["--version"];
-    assert!(
-        version_main(&exe, &runner)
-            .expect_err("failed")
-            .to_string()
-            .contains("version broke")
+    assert_eq!(
+        version_main(&exe, &runner).expect_err("failed").to_string(),
+        "/bin/dx --version failed: --version broke"
     );
     runner = FakeRunner::new();
     runner.version = "nothing\n".to_owned();
@@ -1354,49 +1608,69 @@ fn consumer_of(fixture: &Fixture) -> Consumer {
     fixture.inputs.consumer.clone().expect("consumer")
 }
 
-#[test]
-fn consumer_module_composes_the_snippet_and_escapes_the_checkout() {
-    let module = consumer_module(SNIPPET, Path::new("C:\\src\\\"rules\"")).expect("module");
-    assert!(module.starts_with("module(name = \"dx_release_consumer\")\n\n"));
-    assert!(module.contains(
-        "local_path_override(\n    module_name = \"rules_dx\",\n    path = \"C:\\\\src\\\\\\\"rules\\\"\",\n)\n"
-    ));
-}
+type Arg = (String, Option<String>);
 
 #[test]
-fn consumer_module_builds_every_prebuilt_from_source() {
-    let module = consumer_module(SNIPPET, Path::new("/src")).expect("module");
-    for proxy in [
-        "dx_prebuilt_source",
-        "dx_gazelle_source",
-        "php_launcher_source",
-        "qt_launcher_source",
-    ] {
-        assert!(
-            module.contains(&format!("{proxy}.from_source()\n")),
+fn consumer_module_overrides_rules_dx_with_the_escaped_checkout_only() {
+    for checkout in ["C:\\src\\\"rules\"", "/src"] {
+        let module = consumer_module(SNIPPET, Path::new(checkout)).expect("module");
+        let calls: Vec<(String, Vec<Arg>)> = ModuleFile::parse(&module)
+            .expect("consumer MODULE.bazel parses")
+            .calls()
+            .iter()
+            .map(|call| {
+                let args = call
+                    .named
+                    .iter()
+                    .map(|(key, _)| (key.clone(), call.str(key).map(str::to_owned)))
+                    .collect();
+                (call.name.clone(), args)
+            })
+            .collect();
+        let arg = |key: &str, value: &str| (key.to_owned(), Some(value.to_owned()));
+        assert_eq!(
+            calls,
+            [
+                ("module".to_owned(), vec![arg("name", CONSUMER_MODULE)]),
+                (
+                    "bazel_dep".to_owned(),
+                    vec![arg("name", "rules_dx"), arg("version", "0.0.0")]
+                ),
+                (
+                    "local_path_override".to_owned(),
+                    vec![arg("module_name", "rules_dx"), arg("path", checkout)]
+                ),
+            ],
             "{module}"
         );
     }
 }
 
 #[test]
-fn consumer_module_leaves_the_rules_dx_patches_to_dx_generate() {
-    let module = consumer_module(SNIPPET, Path::new("/src")).expect("module");
-    assert!(!module.contains("single_version_override("), "{module}");
-    assert!(!module.contains("archive_override("), "{module}");
-    assert!(!module.contains("//patches/"), "{module}");
-}
-
-#[test]
 fn consumer_module_drops_the_init_header_and_module_call() {
     let init = format!("# dx: yours; dx adds its missing lines\n{SNIPPET}");
     let module = consumer_module(&init, Path::new("/src")).expect("module");
-    assert_eq!(module.matches("module(").count(), 1, "{module}");
+    assert_eq!(
+        module_names(&module),
+        [Some(CONSUMER_MODULE.to_owned())],
+        "{module}"
+    );
     let multi =
         "module(\n    name = \"x\",\n)\nbazel_dep(name = \"rules_dx\", version = \"0.0.0\")\n";
     let module_2 = consumer_module(multi, Path::new("/src")).expect("module");
-    assert_eq!(module_2.matches("module(").count(), 1, "{module_2}");
-    assert!(!module_2.contains("name = \"x\""), "{module_2}");
+    assert_eq!(
+        module_names(&module_2),
+        [Some(CONSUMER_MODULE.to_owned())],
+        "{module_2}"
+    );
+}
+
+fn module_names(module: &str) -> Vec<Option<String>> {
+    ModuleFile::parse(module)
+        .expect("consumer MODULE.bazel parses")
+        .calls_named("module")
+        .map(|call| call.str("name").map(str::to_owned))
+        .collect()
 }
 
 #[test]
@@ -1463,10 +1737,10 @@ fn stage_consumer_writes_the_windows_flags_after_the_init_bazelrc() {
     let work = &fixture.inputs.work;
     let runner = FakeRunner::new();
     let dir = stage_consumer(&consumer, Path::new("dx"), work, true, &runner).expect("stage");
-    let rc = fs::read_to_string(dir.join(".bazelrc")).expect("rc");
-    assert!(rc.contains("startup --output_user_root=C:/bz\n"));
-    assert!(rc.contains("startup --windows_enable_symlinks\n"));
-    assert!(!rc.contains("--repo_env"));
+    assert_eq!(
+        fs::read_to_string(dir.join(".bazelrc")).expect("rc"),
+        "startup --output_user_root=C:/bz\nstartup --windows_enable_symlinks\n"
+    );
 }
 
 #[test]
@@ -1483,29 +1757,70 @@ fn stage_consumer_reports_each_stage_that_fails() {
         template: work.join("nowhere"),
         ..good.clone()
     };
-    assert!(run(&missing, &FakeRunner::new()).starts_with("stage: cannot copy"));
+    let not_copied = |path: PathBuf| {
+        format!(
+            "stage: cannot copy {}: {}",
+            path.display(),
+            read_error(&path)
+        )
+    };
+    assert_eq!(
+        run(&missing, &FakeRunner::new()),
+        not_copied(work.join("nowhere").join("consumer.BUILD.bazel"))
+    );
     let no_version = Consumer {
         checkout: work.join("nowhere"),
         ..good.clone()
     };
-    assert!(run(&no_version, &FakeRunner::new()).contains("nowhere"));
+    assert_eq!(
+        run(&no_version, &FakeRunner::new()),
+        not_copied(work.join("nowhere").join(".bazelversion"))
+    );
+    let consumer_dir = work.join(CONSUMER_DIR);
     let mut runner = FakeRunner::new();
     runner.fail = vec!["init"];
-    assert!(run(&good, &runner).contains("init broke"));
+    assert_eq!(
+        run(&good, &runner),
+        format!(
+            "stage: dx init --apply --no-generate --workspace {} failed: init broke",
+            consumer_dir.display()
+        )
+    );
     let mut runner_2 = FakeRunner::new();
     runner_2.fail = vec!["generate"];
-    assert!(run(&good, &runner_2).contains("generate broke"));
+    assert_eq!(
+        run(&good, &runner_2),
+        "stage: dx generate --apply failed: generate broke"
+    );
     let mut runner_3 = FakeRunner::new();
     runner_3.snippet = None;
-    assert!(run(&good, &runner_3).contains("wrote no MODULE.bazel:"));
+    let module = consumer_dir.join("MODULE.bazel");
+    assert_eq!(
+        run(&good, &runner_3),
+        format!(
+            "stage: dx init wrote no MODULE.bazel: cannot read {}: {}",
+            module.display(),
+            read_error(&module)
+        )
+    );
     let mut runner_4 = FakeRunner::new();
     runner_4.snippet = Some("");
-    assert!(run(&good, &runner_4).contains("exactly once"));
+    assert_eq!(
+        run(&good, &runner_4),
+        "stage: dx init snippet must declare rules_dx exactly once: \"\""
+    );
     let inside = Consumer {
         checkout: work.clone(),
         ..good
     };
-    assert!(run(&inside, &FakeRunner::new()).contains("inside the checkout"));
+    assert_eq!(
+        run(&inside, &FakeRunner::new()),
+        format!(
+            "stage: {} is inside the checkout {}",
+            consumer_dir.display(),
+            work.display()
+        )
+    );
 }
 
 #[test]
@@ -1592,7 +1907,14 @@ fn consumer_check_failure_carries_the_patch() {
     runner.fail_stdout = patch;
     let fixture = synthetic("tar.gz", |_| {});
     let record = qualify(&fixture.inputs, &runner);
-    assert_failed(&record, "consumer", patch);
+    assert_failed(
+        &record,
+        "consumer",
+        &format!(
+            "{} check //... failed: check broke\nstdout: {patch}",
+            moved_exe(&fixture).display()
+        ),
+    );
 }
 
 #[test]
@@ -1607,22 +1929,28 @@ fn ran_keeps_head_and_tail_of_long_stdout() {
     let error = ran(&Loud(text), Path::new("dx"), &["check"], Path::new("."))
         .unwrap_err()
         .to_string();
-    assert!(error.contains("HEAD"), "{error}");
-    assert!(error.contains("TAIL"), "{error}");
-    assert!(error.contains("\n...\n"), "{error}");
-    assert!(error.len() < 4300, "{}", error.len());
+    assert_eq!(
+        error,
+        format!(
+            "dx check failed\nstdout: HEAD{}\n...\n{}TAIL",
+            "x".repeat(STDOUT_HEAD.saturating_sub(4)),
+            "y".repeat(STDOUT_TAIL.saturating_sub(4))
+        )
+    );
 }
 
 #[test]
 fn clip_cuts_on_char_boundaries() {
     let head = format!("{}\u{e9}{}", "x".repeat(2999), "y".repeat(3000));
-    let clipped = clip(&head);
-    assert!(clipped.starts_with(&"x".repeat(2999)), "{clipped}");
-    assert!(!clipped.contains('\u{e9}'), "{clipped}");
+    assert_eq!(
+        clip(&head),
+        format!("{}\n...\n{}", "x".repeat(2999), "y".repeat(1000))
+    );
     let tail = format!("{}\u{e9}{}", "x".repeat(3000), "y".repeat(999));
-    let clipped_2 = clip(&tail);
-    assert!(clipped_2.ends_with(&"y".repeat(999)), "{clipped_2}");
-    assert!(!clipped_2.contains('\u{e9}'), "{clipped_2}");
+    assert_eq!(
+        clip(&tail),
+        format!("{}\n...\n{}", "x".repeat(3000), "y".repeat(999))
+    );
 }
 
 #[test]
@@ -1683,5 +2011,12 @@ fn cell_errors_keep_their_sources() {
         matches!(write, CellError::Io(PathIoError::Write { .. })),
         "{write:?}"
     );
-    assert!(write.to_string().starts_with("cannot write"), "{write}");
+    assert_eq!(
+        write.to_string(),
+        format!(
+            "cannot write {}: {} is not a directory",
+            file.join("record.json").display(),
+            file.display()
+        )
+    );
 }

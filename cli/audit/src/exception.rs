@@ -322,13 +322,6 @@ pub(crate) fn cargo_assess(scope: &str, version: &str) -> VersionScope {
     }
 }
 
-#[cfg(test)]
-#[must_use]
-#[inline]
-pub fn version_in_scope(scope: &str, version: &str) -> bool {
-    cargo_assess(scope, version) == VersionScope::Affected
-}
-
 fn parse_file(text: &str) -> Result<SecurityFile, SecurityProblem> {
     toml::from_str(text).map_err(|error: de::Error| SecurityProblem::InvalidToml {
         message: toml_message(text, &error, error.message().to_owned()),

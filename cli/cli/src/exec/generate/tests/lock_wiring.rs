@@ -35,19 +35,25 @@ fn generate_json_reports_changes_mutations_and_notices() {
     ));
     let (code, out, err) = harness.run(&["generate", "--apply", "--output=json"]);
     assert_eq!(code, 0i32, "{out}{err}");
-    assert!(out.contains("\"command_started\""), "{out}");
-    assert!(out.contains("\"mode\":\"default\""), "{out}");
-    assert!(out.contains("\"event\":\"change\""), "{out}");
-    assert!(!out.contains("\"event\":\"mutation\""), "{out}");
-    assert!(out.contains("\"effect\":\"applied\""), "{out}");
-    assert!(!out.contains("\"edits\""), "{out}");
-    assert!(out.contains("\"code\":\"ignored_import\""), "{out}");
-    assert!(out.contains("\"results_complete\":true"), "{out}");
+    let events = Stream::of(&out);
+    assert_eq!(events.started()["mode"], "default", "{out}");
+    let changes = events.changes();
+    assert!(!changes.is_empty(), "{out}");
     assert!(
-        out.contains("\"changes\":{\"applied\":1,\"create\":0,\"modify\":1,\"refused\":0}"),
+        changes
+            .iter()
+            .all(|change| change["effect"] == "applied" && change.get("edits").is_none()),
         "{out}"
     );
-    assert!(out.contains("\"exit_code\":0"), "{out}");
+    assert!(events.codes().contains(&"ignored_import"), "{out}");
+    let finished = events.finished();
+    assert_eq!(finished["results_complete"], true, "{out}");
+    assert_eq!(
+        finished["changes"],
+        serde_json::json!({"applied": 1, "create": 0, "modify": 1, "refused": 0}),
+        "{out}"
+    );
+    assert_eq!(finished["exit_code"], 0i32, "{out}");
 }
 
 fn lock_workspace(name: &str, mode: &str) -> Harness {
@@ -67,10 +73,16 @@ fn generate_apply_wires_the_root_lock_files() {
     let harness = lock_workspace("generate-lock-apply", "default");
     let (code, out, err) = harness.run(&["generate", "--apply"]);
     assert_eq!(code, 0i32, "{out}{err}");
-    let module = fs::read_to_string(harness.workspace.join("MODULE.bazel")).expect("read");
+    let module = module_of(&harness);
+    let lock = format!("//:{}", Ecosystem::Npm.lockfile());
     assert!(
-        module.contains(&format!("pnpm_lock = \"//:{}\"", Ecosystem::Npm.lockfile())),
-        "{module}"
+        module
+            .npm_translate_locks()
+            .expect("npm locks")
+            .iter()
+            .any(|npm| npm.pnpm_lock == Some(lock.as_str())),
+        "{}",
+        module.source()
     );
     let settings =
         fs::read_to_string(harness.workspace.join("pnpm-workspace.yaml")).expect("pnpm settings");
@@ -170,31 +182,6 @@ fn a_piped_check_with_a_remembered_set_replays_the_clean_check_of_a_terminal() {
     let piped_code = harness.run_streams(&piped, &runner, &mut piped_out, &mut piped_err);
     assert_eq!(piped_code, 0i32, "{}", String::from_utf8_lossy(&piped_err));
     assert_eq!(launches(), first, "a piped check launches nothing");
-}
-
-#[test]
-fn a_clean_scoped_apply_is_not_rerun_until_an_input_changes() {
-    let mut harness = Harness::new("generate-clean-apply-stamp");
-    harness.write_source("BUILD.bazel", "");
-    harness.intended = Some(intended_witness("check", true, "", ""));
-    write_settled(&harness, "pkg/BUILD.bazel", "");
-    write_settled(&harness, "pkg/a.py", "x = 1\n");
-    let generates = || harness.build_argv.borrow().len();
-    let run = || {
-        let (_, out, err) = harness.run(&["check", "--apply", "pkg/a.py"]);
-        assert!(
-            out.contains("Running generate") || err.contains("phase generate"),
-            "{out}{err}"
-        );
-    };
-    run();
-    let first = generates();
-    assert!(first > 0, "the first apply runs generate");
-    run();
-    assert_eq!(generates(), first, "an unchanged workspace skips generate");
-    write_settled(&harness, "pkg/a.py", "x = 22\n");
-    run();
-    assert!(generates() > first, "an edited input reruns generate");
 }
 
 #[test]

@@ -356,7 +356,13 @@ pub(super) fn plan(
         "scalafix" => scalafix_steps(input, files, root, &mut made)?,
         "weeder" => weeder_step(input, root, &mut made)?,
         "dialyzer" => dialyzer_steps(input, root, &mut made)?,
-        "spotbugs" => vec![spotbugs_step(tool_id, input)?],
+        "spotbugs" => vec![super::jvm::spotbugs_invocation(
+            tool_id,
+            input.tool,
+            input.staged,
+            input.scratch_root,
+            input.config,
+        )?],
         "sqlfluff" => return sqlfluff(input, files, root),
         "terraform" => return terraform(input, files, root),
         "helm" => return super::helm::plan(input, root),
@@ -933,29 +939,6 @@ fn markdown_step(input: &CheckInput<'_>, files: &[String]) -> Result<Invocation,
         &documents,
         &kinds,
     ))
-}
-
-fn spotbugs_step(tool_id: &str, input: &CheckInput<'_>) -> Result<Invocation, RunnerError> {
-    let jars = |prefix: &str| -> Vec<PathBuf> {
-        input
-            .staged
-            .iter()
-            .filter(|name| name.starts_with(prefix) && super::has_extension(name, "jar"))
-            .map(|name| input.scratch_root.join(name))
-            .collect()
-    };
-    let owned = jars("dx-spotbugs/owned/");
-    let auxiliary = jars("dx-spotbugs/aux/");
-    let targets: Vec<&Path> = owned.iter().map(PathBuf::as_path).collect();
-    let aux_refs: Vec<&Path> = auxiliary.iter().map(PathBuf::as_path).collect();
-    commands::spotbugs_check(
-        &input.tool.binary,
-        &targets,
-        &aux_refs,
-        input.tool.args.first().map_or("default", String::as_str),
-        input.config,
-    )
-    .map_err(|err| execution(tool_id, err.to_string()))
 }
 
 fn dialyzer_steps(

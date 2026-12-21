@@ -1,7 +1,7 @@
 load("@dx_crates//dx_nested:data.bzl", "all_crate_deps")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
-load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS_CLI_TEST", "VIS_TOOLS_PUBLIC")
 load(":sh_env.bzl", "sh_rustc_env")
 
@@ -66,7 +66,10 @@ rust_test(
     name = "dx_nested_adopt_test",
     size = "small",
     crate = ":dx_nested",
-    deps = ["//cli/test_scratch:dx_test_scratch"],
+    deps = [
+        "//cli/module_bazel:dx_module_bazel",
+        "//cli/test_scratch:dx_test_scratch",
+    ],
 )
 
 sh_rustc_env(
@@ -140,6 +143,7 @@ rust_test(
     ) + [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
+        "//cli/module_bazel:dx_module_bazel",
         "//cli/os_sys:dx_os_sys",
         "//cli/path:dx_path",
         "//cli/process_core:dx_process_core",
@@ -172,8 +176,4 @@ exports_files(
     visibility = ["//core/quality:__pkg__"],
 )
 
-filegroup(
-    name = "module_srcs",
-    srcs = module_srcs_glob(),
-    visibility = ["//:__subpackages__"],
-)
+module_srcs(name = "module_srcs")

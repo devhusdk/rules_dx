@@ -1,7 +1,8 @@
-use super::test_support::{Harness, invocation};
+use super::test_support::{Harness, Launch, invocation};
 use dx_plan::args::parse;
 use dx_plan::plan::BAZEL_SETTINGS;
 use dx_plan::resolve::QueryResult;
+use dx_testing::cli::stderr_diagnostics;
 
 fn deploy_query_output(output: &str) -> QueryResult {
     QueryResult {
@@ -9,6 +10,10 @@ fn deploy_query_output(output: &str) -> QueryResult {
         stderr: Vec::new(),
         stdout: output.as_bytes().to_vec(),
     }
+}
+
+fn launch(verb: &str, target: &str, app_args: &[&str]) -> Launch {
+    Launch::new(verb, &[target], app_args)
 }
 
 fn harness_with_deploy(name: &str, cquery_stdout: &str) -> Harness {
@@ -26,11 +31,33 @@ fn deploy_empty_and_multiple_are_pre_exec() {
     let harness = Harness::new("deploy-count-empty");
     let (code, _, err) = harness.run(&["deploy"]);
     assert_eq!(code, 2i32, "{err}");
-    assert!(err.contains("exactly one label"), "{err}");
+    assert_eq!(
+        err,
+        invalid_scope(
+            "dx deploy needs exactly one label, got 0: pass a deploy label such as //deploy:production"
+        )
+    );
     let harness_11 = Harness::new("deploy-count-multi");
     let (code_4, _, err_12) = harness_11.run(&["deploy", "//a:one", "//b:two"]);
     assert_eq!(code_4, 2i32, "{err_12}");
-    assert!(err_12.contains("exactly one label"), "{err_12}");
+    assert_eq!(
+        err_12,
+        invalid_scope(
+            "dx deploy needs exactly one label, got 2: pass a deploy label such as //deploy:production"
+        )
+    );
+}
+
+fn invalid_scope(message: &str) -> String {
+    format!(
+        "dx: invalid_scope: {message}\nnext: check the target or path scope and run the command again.\n"
+    )
+}
+
+fn dry_run(label: &str, app_args: &str) -> String {
+    format!(
+        "Dry run of {label} (nothing published; publish with: dx deploy --apply {label}{app_args})\n"
+    )
 }
 
 fn harness_with_queries(name: &str, outputs: Vec<QueryResult>) -> Harness {
@@ -60,12 +87,22 @@ fn deploy_pattern_dry_runs_each_release_deployment_outside_the_excludes() {
     );
     let err_text = String::from_utf8(err).expect("stderr");
     assert_eq!(run.code, 4i32, "{err_text}");
-    assert_eq!(run.argv.len(), 4, "build and dry run of both: {run:?}");
-    assert!(run.argv[0].contains(&"//deploy:a".to_owned()), "{run:?}");
-    assert!(run.argv[2].contains(&"//deploy:b".to_owned()), "{run:?}");
-    assert!(
-        err_text.contains("Dry run of //deploy:b (nothing published"),
-        "{err_text}"
+    assert_eq!(
+        run.launches(),
+        [
+            launch("build", "//deploy:a", &[]),
+            launch("run", "//deploy:a", &[]),
+            launch("build", "//deploy:b", &[]),
+            launch("run", "//deploy:b", &[]),
+        ],
+        "build and dry run of both"
+    );
+    assert_eq!(
+        err_text,
+        format!(
+            "Running deploy build for //deploy:a\nRunning deploy build for //deploy:b\n{}",
+            dry_run("//deploy:b", "")
+        )
     );
     let release = harness.query.expressions.borrow()[0].clone();
     assert_eq!(
@@ -94,14 +131,19 @@ fn deploy_pattern_with_a_package_that_does_not_load_runs_the_rest_and_fails() {
     let run = harness.probe_streams(&inv, &[Some(0i32), Some(0i32)], &mut Vec::new(), &mut err);
     let err_text = String::from_utf8(err).expect("stderr");
     assert_eq!(run.code, 1i32, "{err_text}");
-    assert_eq!(run.argv.len(), 2, "{run:?}");
-    assert!(
-        err_text.contains("ERROR: /w/broken/BUILD.bazel:1:1: name 'x' is not defined\n"),
-        "{err_text}"
+    assert_eq!(
+        run.launches(),
+        [
+            launch("build", "//deploy:a", &[]),
+            launch("run", "//deploy:a", &[]),
+        ]
     );
-    assert!(
-        err_text.contains("dx: some packages in //... did not load"),
-        "{err_text}"
+    assert_eq!(
+        err_text,
+        format!(
+            "ERROR: /w/broken/BUILD.bazel:1:1: name 'x' is not defined\nRunning deploy build for //deploy:a\n{}dx: some packages in //... did not load, so their release deployments did not run\n",
+            dry_run("//deploy:a", "")
+        )
     );
 }
 
@@ -110,10 +152,7 @@ fn deploy_pattern_without_release_deployments_succeeds() {
     let harness = harness_with_queries("deploy-pattern-none", vec![deploy_query_output("")]);
     let (code, _, err) = harness.run(&["deploy", "//..."]);
     assert_eq!(code, 0i32, "{err}");
-    assert!(
-        err.contains("dx: no release deployments in //...\n"),
-        "{err}"
-    );
+    assert_eq!(err, "dx: no release deployments in //...\n");
 }
 
 #[test]
@@ -121,12 +160,22 @@ fn deploy_pattern_with_apply_and_path_are_pre_exec() {
     let harness = Harness::new("deploy-pattern");
     let (code, _, err) = harness.run(&["deploy", "--apply", "//..."]);
     assert_eq!(code, 2i32, "{err}");
-    assert!(err.contains("pass exactly one deploy label"), "{err}");
+    assert_eq!(
+        err,
+        invalid_scope(
+            r#"unsupported deploy scope "//...": pass exactly one deploy label such as //deploy:production (a pattern like //... only dry runs, and files and directories are not deployable)"#
+        )
+    );
     let harness_10 = Harness::new("deploy-path");
     harness_10.write_source("pkg/a.py", "x = 1\n");
     let (code_3, _, err_11) = harness_10.run(&["deploy", "pkg/a.py"]);
     assert_eq!(code_3, 2i32, "{err_11}");
-    assert!(err_11.contains("pass exactly one deploy label"), "{err_11}");
+    assert_eq!(
+        err_11,
+        invalid_scope(
+            r#"unsupported deploy scope "pkg/a.py": pass exactly one deploy label such as //deploy:production (a pattern like //... only dry runs, and files and directories are not deployable)"#
+        )
+    );
 }
 
 #[test]
@@ -134,7 +183,13 @@ fn deploy_not_deployable_is_pre_exec() {
     let harness = harness_with_deploy("deploy-not", "False|NONE|NONE|False");
     let (code, _, err) = harness.run(&["deploy", "//pkg:lib"]);
     assert_eq!(code, 2i32, "{err}");
-    assert!(err.contains("not_deployable"), "{err}");
+    assert_eq!(
+        stderr_diagnostics(&err),
+        [(
+            "not_deployable",
+            "not deployable //pkg:lib: target provides no DeployInfo and is not executable; pass a deployment target or an executable"
+        )]
+    );
 }
 
 #[test]
@@ -142,8 +197,7 @@ fn deploy_executable_without_provider_runs() {
     let harness = harness_with_deploy("deploy-exe", "False|NONE|NONE|True");
     let (code, _, err) = harness.run(&["deploy", "--apply", "//app:bin"]);
     assert_eq!(code, 0i32, "{err}");
-    assert!(err.contains("Running deploy for //app:bin"), "{err}");
-    assert!(err.contains("build_mode release"), "{err}");
+    assert_eq!(err, "Running deploy for //app:bin (build_mode release)\n");
 }
 
 #[test]
@@ -152,11 +206,10 @@ fn deploy_signalled_app_exits_128_plus_the_signal() {
     harness.app_signal = Some(11i32);
     let (code, _, err) = harness.run(&["deploy", "--apply", "//app:bin"]);
     assert_eq!(code, 139i32, "{err}");
-    assert!(
-        err.contains("dx: application_failed: bazel run //app:bin terminated by signal 11"),
-        "{err}"
+    assert_eq!(
+        err,
+        "Running deploy for //app:bin (build_mode release)\ndx: application_failed: bazel run //app:bin terminated by signal 11\n"
     );
-    assert!(!err.contains("bazel_signalled"), "{err}");
 }
 
 #[test]
@@ -164,25 +217,29 @@ fn deploy_without_apply_runs_the_dry_run() {
     let harness = harness_with_deploy("deploy-check", "True|release|None|True");
     let (code, _, err) = harness.run(&["deploy", "//deploy:prod", "--", "--port=8080"]);
     assert_eq!(code, 0i32, "{err}");
-    assert!(
-        err.contains("Running deploy build for //deploy:prod"),
-        "{err}"
-    );
-    assert!(
-        err.contains("Dry run of //deploy:prod (nothing published; publish with: dx deploy --apply //deploy:prod -- --port=8080)"),
-        "{err}"
+    assert_eq!(
+        err,
+        format!(
+            "Running deploy build for //deploy:prod\n{}",
+            dry_run("//deploy:prod", " -- --port=8080")
+        )
     );
     let harness_9 = harness_with_deploy("deploy-check-probe", "True|release|None|True");
     let inv = invocation(&["deploy", "//deploy:prod", "--", "--port=8080"]);
     let run = harness_9.probe_with(&inv, &[Some(0i32), Some(0i32)]);
     assert_eq!(run.code, 0i32, "{run:?}");
-    assert_eq!(run.argv.len(), 2, "build then dry run: {run:?}");
-    assert!(run.argv[0].contains(&"build".to_owned()), "{run:?}");
+    assert_eq!(
+        run.launches(),
+        [
+            launch("build", "//deploy:prod", &[]),
+            launch("run", "//deploy:prod", &["--port=8080"]),
+        ],
+        "build then dry run"
+    );
     assert!(
         !run.argv[0].contains(&"--port=8080".to_owned()),
         "app args stay out of the validation build: {run:?}"
     );
-    assert!(run.argv[1].contains(&"--port=8080".to_owned()), "{run:?}");
     let seen_env = harness_9.seen_env.borrow();
     assert!(
         seen_env[1].contains(&("DX_DEPLOY_LIVE".to_owned(), "0".to_owned())),
@@ -199,15 +256,13 @@ fn deploy_without_apply_only_builds_a_plain_executable() {
     let err_10 = String::from_utf8(err).expect("stderr");
     assert_eq!(run.code, 0i32, "{err_10}");
     assert_eq!(
-        run.argv.len(),
-        1,
-        "a plain executable never runs without --apply: {run:?}"
+        run.launches(),
+        [launch("build", "//app:bin", &[])],
+        "a plain executable never runs without --apply"
     );
-    assert!(
-        err_10.contains(
-            "Validated //app:bin (built, not published; publish with: dx deploy --apply //app:bin)"
-        ),
-        "{err_10}"
+    assert_eq!(
+        err_10,
+        "Running deploy build for //app:bin\nValidated //app:bin (built, not published; publish with: dx deploy --apply //app:bin)\n"
     );
 }
 
@@ -219,7 +274,7 @@ fn deploy_dry_run_failure_keeps_the_code_and_skips_the_hint() {
     let run = harness.probe_streams(&inv, &[Some(0i32), Some(5i32)], &mut Vec::new(), &mut err);
     let err_9 = String::from_utf8(err).expect("stderr");
     assert_eq!(run.code, 5i32, "{err_9}");
-    assert!(!err_9.contains("Dry run of"), "{err_9}");
+    assert_eq!(err_9, "Running deploy build for //deploy:prod\n");
 }
 
 #[test]
@@ -232,7 +287,10 @@ fn deploy_apply_in_an_agent_session_runs() {
     let code = dx_exec_deploy::execute_deploy(&inv, harness.env(&runner, &mut out, &mut err));
     let text = String::from_utf8(err).expect("stderr");
     assert_eq!(code, 0i32, "{text}");
-    assert!(!text.contains("deploy_needs_human"), "{text}");
+    assert_eq!(
+        text,
+        "Running deploy for //deploy:prod (build_mode release)\n"
+    );
     assert!(!harness.seen_env.borrow().is_empty(), "the deploy ran");
 }
 
@@ -242,7 +300,7 @@ fn deploy_check_reports_build_failures() {
     let inv = invocation(&["deploy", "//deploy:prod"]);
     let run = harness.probe_with(&inv, &[Some(4i32)]);
     assert_eq!(run.code, 4i32, "{run:?}");
-    assert_eq!(run.argv.len(), 1, "{run:?}");
+    assert_eq!(run.launches(), [launch("build", "//deploy:prod", &[])]);
 }
 
 #[test]
@@ -251,7 +309,13 @@ fn deploy_flag_over_attr_precedence() {
     let inv = invocation(&["deploy", "--apply", "--release", "//deploy:prod"]);
     let run = harness.probe_with(&inv, &[Some(0i32)]);
     assert_eq!(run.code, 0i32);
-    assert_eq!(run.argv.len(), 2, "build then run");
+    assert_eq!(
+        run.launches(),
+        [
+            launch("build", "//deploy:prod", &[]),
+            launch("run", "//deploy:prod", &[]),
+        ]
+    );
     let calls = harness.query.calls.borrow();
     let cquery = &calls[0];
     assert!(cquery.contains(&"cquery".to_owned()), "{cquery:?}");
@@ -277,7 +341,6 @@ fn deploy_flag_over_attr_precedence() {
         "{run:?}"
     );
     let seen_env = harness.seen_env.borrow();
-    assert_eq!(seen_env.len(), 2);
     assert!(
         seen_env[1].contains(&("DX_BUILD_MODE".to_owned(), "release".to_owned())),
         "{seen_env:?}"
@@ -302,17 +365,29 @@ fn deploy_preserves_exit_codes_and_forwards_args() {
     let inv = invocation(&["deploy", "--apply", "//deploy:prod", "--", "--port=8080"]);
     let run = harness.probe_with(&inv, &[Some(3i32)]);
     assert_eq!(run.code, 3i32);
-    assert_eq!(run.argv.len(), 1, "run never launches after build failure");
+    assert_eq!(
+        run.launches(),
+        [launch("build", "//deploy:prod", &[])],
+        "run never launches after build failure"
+    );
     let harness_5 = harness_with_deploy("deploy-runfail", "True|release|None|True");
     let inv_2 = invocation(&["deploy", "--apply", "//deploy:prod", "--", "--port=8080"]);
     let run_3 = harness_5.probe_with(&inv_2, &[Some(0i32), Some(7i32)]);
     assert_eq!(run_3.code, 7i32);
-    assert_eq!(run_3.argv.len(), 2, "{run_3:?}");
-    assert!(run_3.argv[1].contains(&"--".to_owned()), "{run_3:?}");
-    assert!(
-        run_3.argv[1].contains(&"--port=8080".to_owned()),
-        "{run_3:?}"
+    assert_eq!(
+        run_3.launches(),
+        [
+            launch("build", "//deploy:prod", &[]),
+            launch("run", "//deploy:prod", &["--port=8080"]),
+        ]
     );
+}
+
+fn disk_low(harness: &Harness) -> String {
+    format!(
+        "1.0 MiB free at {}; free disk space with `dx worktree prune --apply`",
+        harness.workspace_guard.path().display()
+    )
 }
 
 #[test]
@@ -328,17 +403,39 @@ fn deploy_app_exit_36_on_a_nearly_full_disk_keeps_the_code() {
         String::from_utf8(err).expect("stderr"),
     );
     assert_eq!(run.code, 36i32, "{err_7}");
-    assert_eq!(run.argv.len(), 2, "{run:?}");
-    assert!(!out_2.contains("disk_full"), "{out_2}");
-    assert!(!err_7.contains("disk_full"), "{err_7}");
+    assert_eq!(
+        run.launches(),
+        [
+            launch("build", "//deploy:prod", &[]),
+            launch("run", "//deploy:prod", &[]),
+        ]
+    );
+    assert_eq!(out_2, "");
+    assert_eq!(
+        stderr_diagnostics(&err_7),
+        [("disk_low", disk_low(&harness).as_str())]
+    );
     let mut harness_2 = harness_with_deploy("deploy-build-36", "True|release|None|True");
     harness_2.free_disk_bytes = Some(1 << 20i32);
     let mut err_8 = Vec::new();
     let run_2 = harness_2.probe_streams(&inv, &[Some(36i32)], &mut Vec::new(), &mut err_8);
     let err_6 = String::from_utf8(err_8).expect("stderr");
     assert_eq!(run_2.code, 36i32, "{err_6}");
-    assert_eq!(run_2.argv.len(), 1, "{run_2:?}");
-    assert!(err_6.contains("dx: disk_full: "), "{err_6}");
+    assert_eq!(run_2.launches(), [launch("build", "//deploy:prod", &[])]);
+    assert_eq!(
+        stderr_diagnostics(&err_6),
+        [
+            ("disk_low", disk_low(&harness_2).as_str()),
+            (
+                "disk_full",
+                format!(
+                    "Bazel exited 36 with 1.0 MiB free at {}; the disk is full",
+                    harness_2.workspace_guard.path().display()
+                )
+                .as_str()
+            ),
+        ]
+    );
 }
 
 #[test]
@@ -348,13 +445,19 @@ fn deploy_bad_report_and_json_are_pre_exec() {
         .map(ToString::to_string)
         .collect();
     let err = parse(&args).expect_err("deploy report must fail parse");
-    assert!(err.to_string().contains("--report"), "{err:?}");
+    assert_eq!(
+        err.to_string(),
+        r#"option "--report=sarif=a.sarif" is not supported by dx deploy: use it with dx build|check|coverage|license|lint|security|test|typecheck|watch"#
+    );
     let args_2: Vec<String> = ["deploy", "//a:bin", "--output=json"]
         .iter()
         .map(ToString::to_string)
         .collect();
     let err_5 = parse(&args_2).expect_err("deploy json must fail parse");
-    assert!(err_5.to_string().contains("--output"), "{err_5:?}");
+    assert_eq!(
+        err_5.to_string(),
+        r#"option "--output=json" is not supported by dx deploy: use it with dx bench|build|check|clean|config|coverage|docs|fetch|format|fuzz|generate|init|license|lint|lock|run|security|status|sync|test|typecheck|update|upgrade|watch|worktree"#
+    );
 }
 
 #[test]
@@ -369,22 +472,34 @@ fn deploy_check_prints_the_sbom_package_count() {
     );
     let (code, _, err) = harness.run(&["deploy", "//deploy:prod"]);
     assert_eq!(code, 0i32, "{err}");
-    assert!(
-        err.contains("SBOM of //deploy:prod: app.spdx.json 2 packages"),
-        "{err}"
+    assert_eq!(
+        err,
+        format!(
+            "Running deploy build for //deploy:prod\nSBOM of //deploy:prod: app.spdx.json 2 packages\n{}",
+            dry_run("//deploy:prod", "")
+        )
     );
     let harness_4 = harness_with_deploy(
         "deploy-check-badsbom",
         "True|release|None|True|||bazel-out/none/app.spdx.json",
     );
     let (_, _, err_4) = harness_4.run(&["deploy", "//deploy:prod"]);
-    assert!(
-        err_4.contains("SBOM of //deploy:prod: app.spdx.json is not a readable SPDX document"),
-        "{err_4}"
+    assert_eq!(
+        err_4,
+        format!(
+            "Running deploy build for //deploy:prod\nSBOM of //deploy:prod: app.spdx.json is not a readable SPDX document\n{}",
+            dry_run("//deploy:prod", "")
+        )
     );
     let harness_3 = harness_with_deploy("deploy-check-nosbom", "True|release|None|True|1MB|stamp");
     let (_, _, err_3) = harness_3.run(&["deploy", "//deploy:prod"]);
-    assert!(!err_3.contains("SBOM of"), "{err_3}");
+    assert_eq!(
+        err_3,
+        format!(
+            "Running deploy build for //deploy:prod\nSize of //deploy:prod: size unknown, stamp is missing (size_budget 1MB)\n{}",
+            dry_run("//deploy:prod", "")
+        )
+    );
 }
 
 #[test]
@@ -399,11 +514,20 @@ fn deploy_check_prints_the_size_and_budget() {
     );
     let (code, _, err) = harness.run(&["deploy", "//deploy:prod"]);
     assert_eq!(code, 0i32, "{err}");
-    assert!(
-        err.contains("Size of //deploy:prod: 2000000 of 1000000 bytes (size_budget 1MB)"),
-        "{err}"
+    assert_eq!(
+        err,
+        format!(
+            "Running deploy build for //deploy:prod\nSize of //deploy:prod: 2000000 of 1000000 bytes (size_budget 1MB)\n{}",
+            dry_run("//deploy:prod", "")
+        )
     );
     let harness_2 = harness_with_deploy("deploy-check-nosize", "True|release|None|True");
     let (_, _, err_2) = harness_2.run(&["deploy", "//deploy:prod"]);
-    assert!(!err_2.contains("Size of"), "{err_2}");
+    assert_eq!(
+        err_2,
+        format!(
+            "Running deploy build for //deploy:prod\n{}",
+            dry_run("//deploy:prod", "")
+        )
+    );
 }

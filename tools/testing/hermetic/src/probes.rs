@@ -1,3 +1,4 @@
+use crate::constants::HOME_MARKER;
 use crate::manifest::{Expect, at};
 use crate::paths::{canonical, markers, miss_marker};
 use crate::session::Outcome;
@@ -13,33 +14,96 @@ use std::path::Path;
 use std::path::PathBuf;
 use std::process::Command;
 
-#[must_use]
-#[inline]
-pub fn leaks_build(tool: &str) -> String {
-    format!(
-        "genrule(\n    name = \"ambient_tool\",\n    outs = [\"ambient_tool.txt\"],\n    cmd = \"{tool} --version > $@\",\n    tags = [\"manual\"],\n)\n\ngenrule(\n    name = \"home_config\",\n    outs = [\"home_config.txt\"],\n    cmd = \"test \\\"$${{DX_HOME_CONFIG:-absent}}\\\" = present || {{ echo dx-hermetic: home config $${{DX_HOME_CONFIG:-absent}} >&2; exit 1; }}; echo present > $@\",\n    tags = [\"manual\"],\n)\n\ngenrule(\n    name = \"network\",\n    outs = [\"network.txt\"],\n    cmd = \"exec 3<>/dev/tcp/1.1.1.1/443 && echo connected > $@\",\n    tags = [\n        \"manual\",\n        \"requires-network\",\n    ],\n)\n"
-    )
+const MANUAL: &[&str] = &["manual"];
+
+const NETWORK_TAGS: &[&str] = &["manual", "requires-network"];
+
+const UNIX_HOME: &str = "test \"$${DX_HOME_CONFIG:-absent}\" = present || { echo dx-hermetic: home config $${DX_HOME_CONFIG:-absent} >&2; exit 1; }; echo present > $@";
+
+const UNIX_NETWORK: &str = "exec 3<>/dev/tcp/1.1.1.1/443 && echo connected > $@";
+
+const WINDOWS_NETWORK: &str = "try { $$null = New-Object System.Net.Sockets.TcpClient('1.1.1.1', 443); Set-Content -Path '$@' -Value connected } catch { $$e = $$_.Exception; if ($$e.InnerException) { $$e = $$e.InnerException }; [Console]::Error.WriteLine('connect failed: os error ' + $$e.NativeErrorCode); exit 1 }";
+
+#[derive(Debug, Eq, PartialEq)]
+pub struct LeakTarget {
+    pub cmd: String,
+    pub name: &'static str,
+    pub tags: &'static [&'static str],
 }
 
 #[must_use]
 #[inline]
-pub fn leaks_build_windows(tool: &str) -> String {
-    let ambient = format!("{tool} --version | Out-File -FilePath '$@'; exit $$LASTEXITCODE");
-    let home = "if ($$env:DX_HOME_CONFIG -eq 'present') { Set-Content -Path '$@' -Value present } else { [Console]::Error.WriteLine('dx-hermetic: home config absent'); exit 1 }";
-    let network = "try { $$null = New-Object System.Net.Sockets.TcpClient('1.1.1.1', 443); Set-Content -Path '$@' -Value connected } catch { $$e = $$_.Exception; if ($$e.InnerException) { $$e = $$e.InnerException }; [Console]::Error.WriteLine('connect failed: os error ' + $$e.NativeErrorCode); exit 1 }";
-    format!(
-        "genrule(\n    name = \"ambient_tool\",\n    outs = [\"ambient_tool.txt\"],\n    cmd_ps = \"{ambient}\",\n    tags = [\"manual\"],\n)\n\ngenrule(\n    name = \"home_config\",\n    outs = [\"home_config.txt\"],\n    cmd_ps = \"{home}\",\n    tags = [\"manual\"],\n)\n\ngenrule(\n    name = \"network\",\n    outs = [\"network.txt\"],\n    cmd_ps = \"{network}\",\n    tags = [\n        \"manual\",\n        \"requires-network\",\n    ],\n)\n"
-    )
+pub const fn leak_cmd_attr(os: Os) -> &'static str {
+    match os {
+        Os::Windows => "cmd_ps",
+        _ => "cmd",
+    }
+}
+
+#[must_use]
+#[inline]
+pub fn leak_targets(os: Os, tool: &str) -> Vec<LeakTarget> {
+    let (ambient, home, network) = match os {
+        Os::Windows => (
+            format!("{tool} --version | Out-File -FilePath '$@'; exit $$LASTEXITCODE"),
+            format!(
+                "if ($$env:DX_HOME_CONFIG -eq 'present') {{ Set-Content -Path '$@' -Value present }} else {{ [Console]::Error.WriteLine('{HOME_MARKER}'); exit 1 }}"
+            ),
+            WINDOWS_NETWORK,
+        ),
+        _ => (
+            format!("{tool} --version > $@"),
+            UNIX_HOME.to_owned(),
+            UNIX_NETWORK,
+        ),
+    };
+    vec![
+        LeakTarget {
+            cmd: ambient,
+            name: "ambient_tool",
+            tags: MANUAL,
+        },
+        LeakTarget {
+            cmd: home,
+            name: "home_config",
+            tags: MANUAL,
+        },
+        LeakTarget {
+            cmd: network.to_owned(),
+            name: "network",
+            tags: NETWORK_TAGS,
+        },
+    ]
+}
+
+fn starlark_list(items: &[&str]) -> String {
+    if let [only] = items {
+        format!("[\"{only}\"]")
+    } else {
+        let lines: Vec<String> = items
+            .iter()
+            .map(|item| format!("        \"{item}\",\n"))
+            .collect();
+        format!("[\n{}    ]", lines.concat())
+    }
 }
 
 #[must_use]
 #[inline]
 pub fn leaks_build_host(os: Os, tool: &str) -> String {
-    if os == Os::Windows {
-        leaks_build_windows(tool)
-    } else {
-        leaks_build(tool)
-    }
+    let attr = leak_cmd_attr(os);
+    leak_targets(os, tool)
+        .iter()
+        .map(|target| {
+            let cmd = target.cmd.replace('\\', "\\\\").replace('"', "\\\"");
+            format!(
+                "genrule(\n    name = \"{name}\",\n    outs = [\"{name}.txt\"],\n    {attr} = \"{cmd}\",\n    tags = {tags},\n)\n",
+                name = target.name,
+                tags = starlark_list(target.tags),
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 #[inline]

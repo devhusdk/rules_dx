@@ -96,10 +96,7 @@ NUGET
     fn a_group_missing_from_the_state_fails() {
         let dir = set(&format!("{MANIFEST}\ngroup docs\nnuget Beta\n"), STATE);
         let error = lock(dir.path(), &Registry::new()).expect_err("refused");
-        assert!(
-            error.to_string().contains("paket.lock has no group docs"),
-            "{error}"
-        );
+        assert_eq!(error.to_string(), "paket.lock has no group docs");
     }
 
     #[test]
@@ -109,22 +106,18 @@ NUGET
             STATE,
         );
         let error = lock(dir.path(), &Registry::new()).expect_err("refused");
-        assert!(
-            error
-                .to_string()
-                .contains("is not https://api.nuget.org/v3/index.json"),
-            "{error}"
+        assert_eq!(
+            error.to_string(),
+            "paket.dependencies: source https://example.com/v3/index.json is not https://api.nuget.org/v3/index.json"
         );
     }
 
     #[test]
     fn a_github_section_fails() {
         let error = lock_groups("GITHUB\n  remote: owner/repo\n").expect_err("refused");
-        assert!(
-            error
-                .to_string()
-                .contains("a GITHUB section has no NuGet archive"),
-            "{error}"
+        assert_eq!(
+            error.to_string(),
+            "line 1: a GITHUB section has no NuGet archive"
         );
     }
 
@@ -157,11 +150,9 @@ NUGET
             STATE,
         );
         let error = lock(dir.path(), &Registry::new()).expect_err("refused");
-        assert!(
-            error
-                .to_string()
-                .contains("group main has no framework restriction"),
-            "{error}"
+        assert_eq!(
+            error.to_string(),
+            "paket.dependencies: group main has no framework restriction"
         );
     }
 
@@ -211,16 +202,17 @@ NUGET
     #[test]
     fn unsafe_package_members_are_refused() {
         let bytes = archive(&[("../Tool.nuspec", "<package />")]);
+        let dot_dot = r#"archive member name "../Tool.nuspec" must not contain '.' or '..'"#;
         let tools_error = tools(&bytes).expect_err("dot dot");
-        assert!(tools_error.to_string().contains("'..'"), "{tools_error}");
+        assert_eq!(tools_error.to_string(), dot_dot);
         let assemblies_error = assemblies(&bytes).expect_err("dot dot");
-        assert!(
-            assemblies_error.to_string().contains("'..'"),
-            "{assemblies_error}"
-        );
+        assert_eq!(assemblies_error.to_string(), dot_dot);
         let oversized = "x".repeat(9 << 20);
         let big = archive(&[("Tool.nuspec", oversized.as_str())]);
         let size_error = tools(&big).expect_err("oversized");
-        assert!(size_error.to_string().contains("size cap"), "{size_error}");
+        assert_eq!(
+            size_error.to_string(),
+            r#"Tool.nuspec: archive member "Tool.nuspec" exceeds the read size cap"#
+        );
     }
 }

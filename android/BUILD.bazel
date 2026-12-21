@@ -2,6 +2,7 @@ load("@bazel_skylib//rules:common_settings.bzl", "int_setting", "string_flag")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//android/private/sdk:emulator.bzl", "declared_emulator")
 load("//core:platform_key.bzl", "platform_constraints")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -70,21 +71,14 @@ config_setting(
     constraint_values = platform_constraints("android_x86_64"),
 )
 
-filegroup(
+module_srcs(
     name = "module_srcs",
     srcs = glob([
         "*.bzl",
     ]) + [
         "BUILD.bazel",
         "pins.json",
-        "//android/private/library:module_srcs",
-        "//android/private/packaging:module_srcs",
-        "//android/private/platforms:module_srcs",
-        "//android/private/quality:module_srcs",
-        "//android/private/sdk:module_srcs",
-        "//android/private/toolchain:module_srcs",
     ],
-    visibility = ["//:__subpackages__"],
 )
 
 real_source_target(

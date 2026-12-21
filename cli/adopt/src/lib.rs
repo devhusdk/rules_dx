@@ -32,7 +32,8 @@ pub use avro_cpp::plan_avro_cpp;
 pub use error::AdoptError;
 pub use families::{
     FileSnapshot, SnapshotHandle, consumer_file_extensions, consumer_quality_marks, content_marks,
-    detected_families, file_extensions, owned_quality_marks, project_quality_marks, quality_marks,
+    detected_families, families_of, file_extensions, owned_quality_marks, project_quality_marks,
+    quality_marks,
 };
 pub use git_changes::{
     ChangeKind, GitChange, dedupe_changes, dx_config_git_ignored, is_dx_state,
@@ -64,7 +65,7 @@ pub use preset::{
     preset_paths, write_preset,
 };
 pub use scaffold::{
-    Applied, CONSUMER_WORKFLOW_PIN, CiProvider, FileKind, GITHUB_SETTINGS_NOTES,
+    Applied, CONSUMER_WORKFLOW_PIN, CiProvider, FileKind, GITHUB_SETTINGS_STEPS,
     bazelignore_covers_dx, owned_file_drift, plan_init_files, plan_init_files_at,
     preflight_destinations, refresh_scaffold, render_consumer_caller, render_consumer_module_setup,
     render_gitlab_caller,
@@ -80,6 +81,6 @@ pub use user_patches::{UserPatches, plan_user_patches};
 pub use version::{
     DX_VERSION, MODULE_VERSION, module_dependency_status, module_rules_dx_version, pin_is_valid,
     pin_rewrite_hint, read_module_dependency, read_version_pin, render_module_dependency,
-    version_pin_matches_module,
+    version_move_hint, version_pin_matches_module,
 };
 pub use watch::{WATCHABLE_COMMANDS, plan_watch};

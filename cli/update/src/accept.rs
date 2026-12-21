@@ -84,14 +84,37 @@ mod tests {
         }
     }
 
+    fn exceptions(text: &str) -> Vec<Vec<(String, String)>> {
+        let doc: DocumentMut = text.parse().expect("valid TOML");
+        doc["exception"]
+            .as_array_of_tables()
+            .expect("exception tables")
+            .iter()
+            .map(|table| {
+                table
+                    .iter()
+                    .map(|(key, item)| (key.to_owned(), item.as_str().expect("string").to_owned()))
+                    .collect()
+            })
+            .collect()
+    }
+
+    fn fields(entry: &Entry) -> Vec<(String, String)> {
+        entry
+            .identity
+            .iter()
+            .chain(&entry.rest)
+            .map(|pair| (pair.0.to_owned(), pair.1.clone()))
+            .collect()
+    }
+
     #[test]
     fn a_missing_file_starts_with_the_header() {
         let out = append_entries(None, "#:schema https://example/x.json", &[exception("A-1")])
             .expect("appends")
             .expect("changed");
         assert!(out.starts_with("#:schema https://example/x.json\n"));
-        assert!(out.contains("[[exception]]"));
-        assert!(out.contains("versions = \"=1.0.0\""));
+        assert_eq!(exceptions(&out), [fields(&exception("A-1"))]);
     }
 
     #[test]
@@ -128,6 +151,9 @@ mod tests {
         let second = append_entries(Some(&first), "", &[exception("A-2")])
             .expect("appends")
             .expect("changed");
-        assert_eq!(second.matches("[[exception]]").count(), 2);
+        assert_eq!(
+            exceptions(&second),
+            [fields(&exception("A-1")), fields(&exception("A-2"))]
+        );
     }
 }

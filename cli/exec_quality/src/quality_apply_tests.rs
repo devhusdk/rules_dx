@@ -1,8 +1,8 @@
 use super::apply_collected_changes;
 use dx_digest::blake3 as digest;
 use dx_exec_core::common::{
-    FileChange, REASON_INCOMPLETE_COLLECTION, REASON_INVALID_EDITS, REASON_OUTSIDE_SCOPE,
-    REASON_STALE_SOURCE, REASON_WRITE_FAILED,
+    FileChange, REASON_INCOMPLETE_COLLECTION, REASON_INVALID_EDITS, REASON_STALE_SOURCE,
+    REASON_WRITE_FAILED,
 };
 use dx_exec_quality_testing::failing_writes;
 use std::fs;
@@ -35,7 +35,6 @@ fn check_mode_writes_nothing() {
         workspace.path(),
         false,
         true,
-        None,
         &[change],
     );
     assert_eq!(
@@ -55,7 +54,6 @@ fn incomplete_collection_writes_nothing() {
         workspace.path(),
         true,
         false,
-        None,
         &[change],
     );
     assert_eq!(
@@ -86,7 +84,6 @@ fn stale_source_untouched_while_valid_file_applies() {
         workspace.path(),
         true,
         true,
-        None,
         &[valid, stale],
     );
     assert_eq!(
@@ -110,7 +107,7 @@ fn failed_write_leaves_source_untouched() {
     let workspace = write_workspace("apply-write-fails", &[("src/a.rs", b"BAD\n")]);
     let change = full_replace("src/a.rs", b"BAD\n", "GOOD\n");
     let fs = failing_writes(&[workspace.path().join("src/a.rs")]);
-    let outcome = apply_collected_changes(&fs, workspace.path(), true, true, None, &[change]);
+    let outcome = apply_collected_changes(&fs, workspace.path(), true, true, &[change]);
     assert_eq!(
         fs::read(workspace.path().join("src/a.rs")).expect("read back"),
         b"BAD\n"
@@ -131,8 +128,7 @@ fn failed_write_keeps_other_written_files() {
     let first = full_replace("src/a.rs", b"BAD\n", "GOOD\n");
     let second = full_replace("src/b.rs", b"ALSO\n", "FINE\n");
     let fs = failing_writes(&[workspace.path().join("src/a.rs")]);
-    let outcome =
-        apply_collected_changes(&fs, workspace.path(), true, true, None, &[first, second]);
+    let outcome = apply_collected_changes(&fs, workspace.path(), true, true, &[first, second]);
     assert_eq!(
         fs::read(workspace.path().join("src/a.rs")).expect("read back"),
         b"BAD\n"
@@ -161,7 +157,7 @@ fn symlinked_source_is_written_through_the_link() {
         dx_atomic_fs::write_atomic(path, bytes)
     };
     let change = full_replace("src/shared.py", b"BAD\n", "GOOD\n");
-    let outcome = apply_collected_changes(&write, workspace.path(), true, true, None, &[change]);
+    let outcome = apply_collected_changes(&write, workspace.path(), true, true, &[change]);
     assert!(dx_os_sys_core::fs::is_link(&link));
     let target = workspace.path().join("common/shared.py");
     assert_eq!(fs::read(&target).expect("read back"), b"GOOD\n");
@@ -186,7 +182,6 @@ fn symlink_leaving_workspace_is_not_applied() {
         workspace.path(),
         true,
         true,
-        None,
         &[change],
     );
     assert!(dx_os_sys_core::fs::is_link(&link));
@@ -205,38 +200,6 @@ fn symlink_leaving_workspace_is_not_applied() {
 }
 
 #[test]
-fn a_change_outside_the_writable_paths_is_refused() {
-    let workspace = write_workspace(
-        "apply-outside",
-        &[("svc/a.rs", b"BAD\n"), ("lib/BUILD.bazel", b"BAD\n")],
-    );
-    let inside = full_replace("svc/a.rs", b"BAD\n", "GOOD\n");
-    let outside = full_replace("lib/BUILD.bazel", b"BAD\n", "GOOD\n");
-    let writable = ["svc/a.rs".to_owned(), "svc/BUILD.bazel".to_owned()];
-    let outcome = apply_collected_changes(
-        &dx_atomic_fs::write_atomic,
-        workspace.path(),
-        true,
-        true,
-        Some(&writable),
-        &[inside, outside],
-    );
-    assert_eq!(
-        fs::read(workspace.path().join("svc/a.rs")).expect("read back"),
-        b"GOOD\n"
-    );
-    assert_eq!(
-        fs::read(workspace.path().join("lib/BUILD.bazel")).expect("read back"),
-        b"BAD\n"
-    );
-    assert_eq!(outcome.applied.get("lib/BUILD.bazel"), Some(&false));
-    assert_eq!(
-        outcome.not_applied,
-        vec![("lib/BUILD.bazel".to_owned(), REASON_OUTSIDE_SCOPE)]
-    );
-}
-
-#[test]
 fn invalid_edits_rejected_without_write() {
     let workspace = write_workspace("apply-invalid", &[("src/a.rs", b"BAD\n")]);
     let change = FileChange {
@@ -249,7 +212,6 @@ fn invalid_edits_rejected_without_write() {
         workspace.path(),
         true,
         true,
-        None,
         &[change],
     );
     assert_eq!(

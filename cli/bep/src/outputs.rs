@@ -601,7 +601,7 @@ mod tests {
                 message: "boom".to_owned(),
             }
             .to_string(),
-            "unreadable artifact \"/tmp/a\": boom"
+            "unreadable artifact /tmp/a: boom"
         );
         for err in [
             BepError::EmptyOutputGroup,

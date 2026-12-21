@@ -33,7 +33,8 @@ SHIPPED = json.decode("""[
       "rules_cc/msvc_action_tmp.patch",
       "rules_cc/proto_info_rules_dx.patch",
       "rules_cc/module_map_path_mapping.patch",
-      "rules_cc/toolchain_runtime_rpath.patch"
+      "rules_cc/toolchain_runtime_rpath.patch",
+      "rules_cc/parse_headers_main_repo.patch"
     ],
     "version": "0.2.30"
   },
@@ -92,7 +93,9 @@ SHIPPED = json.decode("""[
       "llvm/path_mapping_tools.patch",
       "llvm/toolchain_reset.patch",
       "llvm/mingw_import_libraries_configuration.patch",
-      "llvm/consumer_path_mapping.patch"
+      "llvm/consumer_path_mapping.patch",
+      "llvm/prebuilt_runtimes_index_root.patch",
+      "llvm/runtime_platform.patch"
     ],
     "version": "0.8.27"
   },
@@ -143,7 +146,8 @@ SHIPPED = json.decode("""[
     "patch_strip": 1,
     "patches": [
       "elfutils/musl.patch",
-      "elfutils/aarch64_config.patch"
+      "elfutils/aarch64_config.patch",
+      "elfutils/package_metadata.patch"
     ],
     "version": "0.195"
   },
@@ -165,7 +169,8 @@ SHIPPED = json.decode("""[
       "rules_go/tool_nogo_bootstrap.patch",
       "rules_go/pure_attribute_target_scope.patch",
       "rules_go/builder_cc_copy_windows.patch",
-      "rules_go/stdlib_unrecorded_ldflags.patch"
+      "rules_go/stdlib_unrecorded_ldflags.patch",
+      "rules_go/package_metadata.patch"
     ],
     "version": "0.66.0"
   },
@@ -173,7 +178,8 @@ SHIPPED = json.decode("""[
     "name": "gazelle",
     "patch_strip": 1,
     "patches": [
-      "gazelle/sdk_path_host_cache_only.patch"
+      "gazelle/sdk_path_host_cache_only.patch",
+      "gazelle/package_metadata_license.patch"
     ],
     "version": "0.54.0"
   },
@@ -217,7 +223,8 @@ SHIPPED = json.decode("""[
       "protobuf/registered_toolchains_lazy.patch",
       "protobuf/no_rules_rust.patch",
       "protobuf/upb_encoder_clang_cl_arm64.patch",
-      "protobuf/edition_defaults_python_reset.patch"
+      "protobuf/edition_defaults_python_reset.patch",
+      "protobuf/descriptor_set_path_mapping.patch"
     ],
     "version": "37.0-rc3"
   },
@@ -229,7 +236,8 @@ SHIPPED = json.decode("""[
       "grpc/no_checked_in_upb_includes.patch",
       "grpc/upb_reflection_cc.patch",
       "grpc/register_toolchains_dev.patch",
-      "grpc/native_proto_plugins.patch"
+      "grpc/native_proto_plugins.patch",
+      "grpc/proto_toolchain_protoc.patch"
     ],
     "version": "1.85.4"
   },
@@ -241,6 +249,16 @@ SHIPPED = json.decode("""[
       "rules_java/cc_common_bzl_library.patch"
     ],
     "version": "10.0.0"
+  },
+  {
+    "name": "grpc-java",
+    "opt_in": true,
+    "patch_strip": 1,
+    "patches": [
+      "grpc-java/proto_lang_toolchain.patch",
+      "grpc-java/prebuilt_plugin.patch"
+    ],
+    "version": "1.84.0"
   },
   {
     "name": "rules_android",
@@ -307,7 +325,8 @@ SHIPPED = json.decode("""[
       "rules_dart/registered_toolchains_lazy.patch",
       "rules_dart/launcher_config_output_group.patch",
       "rules_dart/summary_analyzer_json.patch",
-      "rules_dart/vm_service_snapshot.patch"
+      "rules_dart/vm_service_snapshot.patch",
+      "rules_dart/fetch_library_dependencies_in_parallel.patch"
     ],
     "version": "0.12.1"
   },
@@ -316,7 +335,8 @@ SHIPPED = json.decode("""[
     "patch_strip": 1,
     "patches": [
       "rules_flutter/registered_toolchains_lazy.patch",
-      "rules_flutter/fetch_spokes_in_parallel.patch"
+      "rules_flutter/fetch_spokes_in_parallel.patch",
+      "rules_flutter/fetch_library_dependencies_in_parallel.patch"
     ],
     "version": "0.4.1"
   },
@@ -369,7 +389,8 @@ SHIPPED = json.decode("""[
       "rules_js/coverage_report_dat.patch",
       "rules_js/coverage_source_maps.patch",
       "rules_js/coverage_runfiles_urls.patch",
-      "rules_js/share_package_repos.patch"
+      "rules_js/share_package_repos.patch",
+      "rules_js/coverage_report_cjs.patch"
     ],
     "version": "3.6.1"
   },

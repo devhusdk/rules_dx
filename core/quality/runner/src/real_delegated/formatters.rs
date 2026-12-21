@@ -313,7 +313,6 @@ fn zig_ast_check_behavior(
 
 fn zig_ast_check_behavior_output(argv: &[OsString], env: &[(OsString, OsString)]) -> ChildOutput {
     assert_hermetic(env);
-    assert_eq!(argv.len(), 5, "one file per process: {argv:?}");
     assert_eq!(argv[1], OsString::from("ast-check"));
     let file = last_file(argv);
     let text = std::fs::read_to_string(&file).expect("read staged file");

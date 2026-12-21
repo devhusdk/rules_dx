@@ -51,7 +51,7 @@ grep -q "would create" "$(execpath init_check.txt)"
 test ! -e "$$checktree/.dx"
 "$$public" init --workspace "$$fortree" > "$(execpath init_clean.txt)" 2>&1
 echo "exit=0" >> "$(execpath init_clean.txt)"
-grep -q "init current: my_project" "$(execpath init_clean.txt)"
+grep -q "init current: mine" "$(execpath init_clean.txt)"
 if "$$public" init ../evil --workspace "$$fortree" > "$(execpath init_bad.txt)" 2>&1; then
   echo "init accepted a directory outside the workspace" >&2
   exit 1

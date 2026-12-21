@@ -1,12 +1,12 @@
 load("//core:platform_key.bzl", "platform_constraints")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "MODULE_SRCS_EXCLUDE", "module_srcs")
 load("//tools/testing/hermetic:defs.bzl", "nested_bazel_test")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS_CLI_TEST", "VIS_TOOLS_PUBLIC")
 load(":action_replay.bzl", "action_replay_test")
 load(":analysis_srcs_test.bzl", "analysis_srcs_tests")
 load(":child_runfiles.bzl", "child_runfiles")
-load(":module_srcs.bzl", "MODULE_SRCS_EXCLUDE", "module_srcs_glob")
 load(":nested_bazel.bzl", "CONSUMER_MAVEN_DATA", "CONSUMER_MAVEN_ENV")
 load(":test.bzl", "testing_rust_test")
 
@@ -28,8 +28,6 @@ exports_files(
         "format_test.rs",
         "gazelle_compile_test.rs",
         "hello_output.bzl",
-        "hub_order_test.rs",
-        "hub_order_tests.bzl",
         "java_diagnostics_test.rs",
         "kotlin_diagnostics_test.rs",
         "nested_bazel.bzl",
@@ -63,14 +61,17 @@ rust_library(
     srcs = [
         "src/checks.rs",
         "src/cli.rs",
+        "src/elf.rs",
         "src/env_inputs.rs",
         "src/exit_codes.rs",
         "src/fakes.rs",
         "src/files.rs",
         "src/fork.rs",
         "src/http.rs",
+        "src/js.rs",
         "src/jvm.rs",
         "src/lib.rs",
+        "src/macho.rs",
         "src/package.rs",
         "src/probe.rs",
         "src/process.rs",
@@ -104,14 +105,17 @@ rust_test(
     srcs = [
         "src/checks.rs",
         "src/cli.rs",
+        "src/elf.rs",
         "src/env_inputs.rs",
         "src/exit_codes.rs",
         "src/fakes.rs",
         "src/files.rs",
         "src/fork.rs",
         "src/http.rs",
+        "src/js.rs",
         "src/jvm.rs",
         "src/lib.rs",
+        "src/macho.rs",
         "src/package.rs",
         "src/probe.rs",
         "src/process.rs",
@@ -240,7 +244,10 @@ testing_rust_test(
     name = "root_corpus_fresh_test",
     size = "small",
     data = ["//:module_srcs"],
-    deps = [":dx_testing"],
+    deps = [
+        ":dx_testing",
+        "//cli/module_bazel:dx_module_bazel",
+    ],
 )
 
 testing_rust_test(
@@ -301,6 +308,12 @@ rust_test(
     ],
 )
 
+genquery(
+    name = "module_srcs_starlark",
+    expression = "filter('[.]bzl$', kind('source file', deps(//:module_srcs)))",
+    scope = ["//:module_srcs"],
+)
+
 rust_test(
     name = "module_srcs_test",
     size = "small",
@@ -311,12 +324,10 @@ rust_test(
     crate_name = "module_srcs_test",
     crate_root = "module_srcs_test.rs",
     data = [
-        "//android:module_srcs",
-        "//apple:module_srcs",
-        "//cuda:module_srcs",
-        "//deploy:module_srcs",
-        "//erlang:module_srcs",
+        ":module_srcs_starlark",
+        "//:module_srcs",
     ],
+    env = {"DX_MODULE_SRCS_STARLARK": "$(rlocationpath :module_srcs_starlark)"},
     deps = [":dx_testing"],
 )
 
@@ -546,7 +557,6 @@ real_source_target(
         "BUILD.bazel",
         "child_runfiles.bzl",
         "hello_output.bzl",
-        "hub_order_tests.bzl",
         "module_srcs.bzl",
         "nested_bazel.bzl",
         "extensions.bzl",
@@ -578,11 +588,7 @@ real_source_target(
     toml_srcs = ["Cargo.toml"],
 )
 
-filegroup(
-    name = "module_srcs",
-    srcs = module_srcs_glob(),
-    visibility = ["//:__subpackages__"],
-)
+module_srcs(name = "module_srcs")
 
 action_replay_test(
     name = "cc_action_replay_test",

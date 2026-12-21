@@ -43,7 +43,7 @@ impl fmt::Display for PerlExtractError {
             Self::EmptyPath { ref at } => write!(f, "{at} has an empty path"),
             Self::InvalidIr(ref error) => {
                 f.write_str("invalid IR: ")?;
-                fmt::Debug::fmt(error, f)
+                fmt::Display::fmt(error, f)
             }
             Self::InvalidPackage { ref package } => write!(f, "invalid package '{package}'"),
             Self::Json(ref error) => error.fmt(f),

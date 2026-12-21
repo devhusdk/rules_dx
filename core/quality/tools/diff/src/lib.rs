@@ -112,8 +112,14 @@ mod tests {
         let new = old
             .replace("2\n3\n", "2\nthree\n")
             .replace("18\n", "eighteen\n");
-        let diff = text(&old, &new);
-        assert_eq!(diff.matches("\n@@ ").count(), 2, "{diff}");
+        assert_eq!(
+            text(&old, &new),
+            concat!(
+                "--- a\n+++ b\n",
+                "@@ -1,6 +1,6 @@\n 1\n 2\n-3\n+three\n 4\n 5\n 6\n",
+                "@@ -15,6 +15,6 @@\n 15\n 16\n 17\n-18\n+eighteen\n 19\n 20\n",
+            )
+        );
     }
 
     #[test]

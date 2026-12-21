@@ -239,7 +239,11 @@ mod tests {
         );
         dx_testing::write(&repo.join(PINS_PATH), "SHA256 = {}\n");
         drop(dx_test_git::git_ok(&repo, &repo, &["add", "-A"]));
-        drop(dx_test_git::git_ok(&repo, &repo, &["commit", "-q", "-m", "release"]));
+        drop(dx_test_git::git_ok(
+            &repo,
+            &repo,
+            &["commit", "-q", "-m", "release"],
+        ));
         let commit = dx_test_git::git_ok(&repo, &repo, &["rev-parse", "HEAD"]);
         let pins = scratch.path().join("pins.bzl");
         dx_testing::write(&pins, "SHA256 = {\"dx\": \"abc\"}\n");
@@ -258,7 +262,12 @@ mod tests {
         assert_eq!(run(&argv, &Env::default()), 1);
         assert_eq!(run(&argv_of(&["source_archive"]), &workspace), 1);
         let unknown = "b".repeat(40);
-        let unknown_argv = argv_of(&["source_archive", "v1.0.0", &unknown, out.to_str().expect("utf8")]);
+        let unknown_argv = argv_of(&[
+            "source_archive",
+            "v1.0.0",
+            &unknown,
+            out.to_str().expect("utf8"),
+        ]);
         assert_eq!(run(&unknown_argv, &workspace), 1);
     }
 }

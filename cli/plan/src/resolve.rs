@@ -21,10 +21,10 @@ pub mod selection;
 pub mod test_map;
 pub mod types;
 
+pub use classify::first_line;
 pub(crate) use classify::{
     classify_generate_scopes, classify_scopes, files_graph, owners_in_graph, parse_owners,
 };
-pub use classify::{first_line, path_filter, path_in_filter};
 pub use codegen_expand::expand_codegen_roots;
 pub use config_scope::{ScopedSources, Widened, bound_config_files};
 pub use dx_tree_digest::digest_table::Table;
@@ -32,11 +32,11 @@ pub use entry::{
     exclude_test_support, resolve, resolve_for_generate, resolve_for_test_with_selection,
 };
 #[cfg(test)]
-pub(crate) use fake_query::FakeQuery;
+pub(crate) use fake_query::{BazelPackages, FakeQuery};
 pub use git::{git_exit_detail, merge_base, missing_base_shallow_error, shallow_clone};
 pub use graph_memo::MemoizedGraphQuery;
 pub use graph_query::LazyGraphQuery;
-pub use inert::exclude_inert;
+pub use inert::{Inert, exclude_inert};
 pub use info_cache::CachedInfo;
 pub use memo_query::MemoQuery;
 pub(crate) use packages::PackageCache;

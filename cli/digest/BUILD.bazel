@@ -1,7 +1,7 @@
 load("@dx_crates//dx_digest:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
-load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI_DEPLOY_GENERATION_QUALITY")
 
 package(default_visibility = VIS_CLI_DEPLOY_GENERATION_QUALITY + [
@@ -17,6 +17,7 @@ package(default_visibility = VIS_CLI_DEPLOY_GENERATION_QUALITY + [
     "//haskell/private/tools/lock:__pkg__",
     "//java/private/tools/lock/src:__pkg__",
     "//ocaml/private/tools/lock:__pkg__",
+    "//patches/rules_oci/tests/load:__pkg__",
     "//perl/private/tools/lock:__pkg__",
     "//php/private/tools/lock:__pkg__",
     "//powershell/private/tools/lock:__pkg__",
@@ -26,6 +27,7 @@ package(default_visibility = VIS_CLI_DEPLOY_GENERATION_QUALITY + [
     "//tools/ci:__pkg__",
     "//tools/ci/fill_pins:__pkg__",
     "//tools/docs/dotnet/extract:__pkg__",
+    "//tools/prebuilt:__pkg__",
     "//tools/testing:__pkg__",
     "//tools/testing/exec_log:__pkg__",
     "//tools/testing/hermetic:__pkg__",
@@ -72,8 +74,4 @@ exports_files(
     visibility = ["//visibility:public"],
 )
 
-filegroup(
-    name = "module_srcs",
-    srcs = module_srcs_glob(),
-    visibility = ["//:__subpackages__"],
-)
+module_srcs(name = "module_srcs")

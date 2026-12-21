@@ -85,10 +85,6 @@ fn shared_blocks_exclusive_until_released() {
     )
     .expect("shared");
     assert!(
-        shared_held(&root, GenerationUse::Environment, HEX_A).expect("probe"),
-        "a held shared lease blocks exclusivity"
-    );
-    assert!(
         try_acquire_exclusive(&root, GenerationUse::Environment, HEX_A)
             .expect("probe")
             .is_none(),
@@ -115,32 +111,6 @@ fn a_locked_path_reports_its_holder() {
     assert!(try_lock_file(&path, false).expect("probe").is_none());
     drop(held);
     free(&path, "release of the held path");
-    scratch.close().expect("cleanup");
-}
-
-#[test]
-fn a_shared_file_lock_blocks_only_exclusive() {
-    let scratch = dx_test_scratch::tempdir("dx-lease-shared-file-");
-    let _holding = dx_testing::holding();
-    let path = scratch.path().join("sub").join("reserve.lock");
-    let first = try_lock_file_shared(&path, true)
-        .expect("lock")
-        .expect("free");
-    let second = try_lock_file_shared(&path, false)
-        .expect("lock")
-        .expect("shared holders coexist");
-    assert!(try_lock_file(&path, false).expect("probe").is_none());
-    drop(first);
-    assert!(try_lock_file(&path, false).expect("probe").is_none());
-    drop(second);
-    let exclusive = dx_test_wait::locked(&path, RELEASE)
-        .unwrap_or_else(|error| panic!("release of both shared holders: {error}"));
-    assert!(try_lock_file_shared(&path, false).expect("probe").is_none());
-    drop(exclusive);
-    drop(
-        dx_test_wait::locked_shared(&path, RELEASE)
-            .unwrap_or_else(|error| panic!("release of the exclusive holder: {error}")),
-    );
     scratch.close().expect("cleanup");
 }
 
@@ -184,10 +154,6 @@ fn exclusive_is_available_when_idle() {
     let scratch = dx_test_scratch::tempdir("dx-lease-idle-");
     let _holding = dx_testing::holding();
     let root = root(scratch.path());
-    assert!(
-        !shared_held(&root, GenerationUse::Generated, HEX_B).expect("idle probe"),
-        "an idle generation reports no holder"
-    );
     let exclusive = try_acquire_exclusive(&root, GenerationUse::Generated, HEX_B)
         .expect("probe")
         .expect("idle generation grants exclusivity");
@@ -216,7 +182,9 @@ fn shared_handoff_keeps_the_generation_locked() {
     .expect("shared");
     let file = shared.into_file();
     assert!(
-        shared_held(&root, GenerationUse::Environment, HEX_A).expect("handoff probe"),
+        try_acquire_exclusive(&root, GenerationUse::Environment, HEX_A)
+            .expect("handoff probe")
+            .is_none(),
         "a handed-off shared handle keeps the generation locked"
     );
     drop(file);
@@ -296,7 +264,9 @@ fn killed_holder_releases_the_generation() {
     let mut child = spawn_child("killed_holder_releases_the_generation", &root, "die");
     wait_for(&root.join("child-ready"), "child ready");
     assert!(
-        shared_held(&root, GenerationUse::Generated, HEX_B).expect("held probe"),
+        try_acquire_exclusive(&root, GenerationUse::Generated, HEX_B)
+            .expect("held probe")
+            .is_none(),
         "the live child blocks exclusivity"
     );
     child.kill().expect("kill the holder");

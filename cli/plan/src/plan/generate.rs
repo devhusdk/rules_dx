@@ -149,15 +149,6 @@ pub fn generate_scope_visits(resolved: &ResolvedScope, dir: &str) -> bool {
         .any(|walk| walk.covers(&package))
 }
 
-#[must_use]
-#[inline]
-pub fn generate_traversal_dirs(resolved: &ResolvedScope) -> Vec<String> {
-    generate_traversals(resolved)
-        .into_iter()
-        .map(|walk| walk.dir)
-        .collect()
-}
-
 #[inline]
 pub fn generate_exclude_dirs(resolved: &ResolvedScope) -> Vec<String> {
     let mut dirs: Vec<String> = resolved
@@ -241,6 +232,13 @@ mod tests {
     use crate::resolve::exclude;
     use dx_process::Scope;
     use dx_testing::cli::strings;
+
+    fn generate_traversal_dirs(resolved: &ResolvedScope) -> Vec<String> {
+        generate_traversals(resolved)
+            .into_iter()
+            .map(|walk| walk.dir)
+            .collect()
+    }
 
     #[test]
     fn generate_plan_runs_canonical_runner_repo_wide() {

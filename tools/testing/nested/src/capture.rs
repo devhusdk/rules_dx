@@ -1,11 +1,15 @@
 use crate::command::command_head;
 use crate::shared;
+use core::fmt::Write as _;
 use core::time::Duration;
 use dx_path::host::Os;
 #[cfg(unix)]
 use dx_process_core::lifecycle::Exit;
 use dx_testing::Run;
 use std::env;
+use std::fs;
+use std::path::Path;
+use std::path::PathBuf;
 #[cfg(windows)]
 use std::process;
 use std::process::Command;
@@ -21,6 +25,12 @@ pub(crate) const fn call_deadline_floor(os: Os) -> Duration {
 }
 
 const CALL_DEADLINE_MARGIN: Duration = Duration::from_secs(30);
+
+const ABRUPT_EXIT: &str = "Server terminated abruptly (";
+
+const LOG_FILE: &str = "log file: '";
+
+pub(crate) const SERVER_LOG_LINES: usize = 100;
 
 pub(crate) fn call_deadline(os: Os, test_timeout: Option<&str>) -> Duration {
     let floor = call_deadline_floor(os);
@@ -84,7 +94,11 @@ pub fn capture(mut command: Command, what: &str) -> Run {
     let limit = call_deadline(Os::host(), env::var("TEST_TIMEOUT").ok().as_deref());
     let head = command_head(&command);
     let started = Instant::now();
-    let run = output_within(&mut command, limit);
+    let run = output_within(&mut command, limit).map(|mut done| {
+        let logs = server_logs(&done.combined());
+        done.stderr.push_str(&logs);
+        done
+    });
     shared::warn(&format!(
         "nested {what}: {:.1}s: {head}",
         started.elapsed().as_secs_f64()
@@ -103,4 +117,55 @@ fn process_summary(output: &str) -> Option<&str> {
         .lines()
         .rev()
         .find(|line| line.starts_with("INFO: ") && line.contains(" processes: "))
+}
+
+fn crashed_servers(output: &str) -> Vec<PathBuf> {
+    let mut logs = Vec::new();
+    for line in output.lines() {
+        let jvm_out = line
+            .split_once(ABRUPT_EXIT)
+            .and_then(|(_, rest)| rest.split_once(LOG_FILE))
+            .and_then(|(_, rest)| rest.split_once('\''))
+            .map(|(path, _)| PathBuf::from(path));
+        if let Some(path) = jvm_out
+            && !logs.contains(&path)
+        {
+            logs.push(path);
+        }
+    }
+    logs
+}
+
+fn tail(path: &Path) -> String {
+    match fs::read(path) {
+        Ok(bytes) => {
+            let text = String::from_utf8_lossy(&bytes);
+            let lines: Vec<&str> = text.lines().collect();
+            let start = lines.len().saturating_sub(SERVER_LOG_LINES);
+            lines.get(start..).unwrap_or_default().join("\n")
+        }
+        Err(error) => format!("cannot read {}: {error}", path.display()),
+    }
+}
+
+fn server_logs(output: &str) -> String {
+    crashed_servers(output)
+        .into_iter()
+        .flat_map(|jvm_out| {
+            let java_log = jvm_out
+                .parent()
+                .and_then(Path::parent)
+                .map(|base| base.join("java.log"));
+            core::iter::once(jvm_out).chain(java_log)
+        })
+        .fold(String::new(), |mut report, log| {
+            writeln!(
+                report,
+                "\n--- {} (last {SERVER_LOG_LINES} lines) ---\n{}",
+                log.display(),
+                tail(&log)
+            )
+            .unwrap_or_default();
+            report
+        })
 }

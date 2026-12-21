@@ -1,6 +1,7 @@
 use alloc::sync::Arc;
+use core::time::Duration;
 use std::io::Result as IoResult;
-use std::io::{Read as _, Write as _};
+use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::net::{TcpListener, TcpStream};
 use std::sync::Mutex;
 use std::thread;
@@ -40,6 +41,65 @@ fn answer(mut stream: TcpStream, seen: &RequestLog, respond: &dyn Fn(&str) -> Op
     drop(stream.write_all(header.as_bytes()));
     if method != "HEAD" {
         drop(stream.write_all(&body));
+    }
+}
+
+#[derive(Debug)]
+pub struct Response {
+    pub body: Vec<u8>,
+    pub headers: Vec<(String, String)>,
+    pub status: u16,
+}
+
+impl Response {
+    #[must_use]
+    #[inline]
+    pub fn header(&self, name: &str) -> Option<&str> {
+        self.headers
+            .iter()
+            .find(|pair| pair.0.eq_ignore_ascii_case(name))
+            .map(|pair| pair.1.as_str())
+    }
+}
+
+#[inline]
+#[must_use]
+pub fn request(port: u16, method: &str, path: &str) -> Response {
+    let mut stream = TcpStream::connect(("127.0.0.1", port)).expect("connect");
+    stream
+        .set_read_timeout(Some(Duration::from_secs(10)))
+        .expect("read timeout");
+    write!(
+        stream,
+        "{method} {path} HTTP/1.1\r\nHost: local\r\nConnection: close\r\n\r\n"
+    )
+    .expect("send request");
+    let mut reader = BufReader::new(stream);
+    let mut status_line = String::new();
+    let _status_bytes = reader.read_line(&mut status_line).expect("status line");
+    let status: u16 = status_line
+        .split_whitespace()
+        .nth(1)
+        .expect("status code")
+        .parse()
+        .expect("numeric status");
+    let mut headers = Vec::new();
+    loop {
+        let mut line = String::new();
+        let _header_bytes = reader.read_line(&mut line).expect("header line");
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            break;
+        }
+        let (name, value) = trimmed.split_once(':').expect("header pair");
+        headers.push((name.trim().to_owned(), value.trim().to_owned()));
+    }
+    let mut body = Vec::new();
+    let _body_bytes = reader.read_to_end(&mut body).expect("response body");
+    Response {
+        body,
+        headers,
+        status,
     }
 }
 

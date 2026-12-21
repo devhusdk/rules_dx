@@ -145,15 +145,43 @@ fn string_of(expr: &AstExpr) -> Option<String> {
     }
 }
 
-fn collect_calls(ast: &AstModule, stmt: &AstStmt, dicts: &Dicts, calls: &mut Vec<Call>) {
+struct Scope<'life_a> {
+    dicts: &'life_a Dicts,
+    lists: HashMap<&'life_a str, &'life_a AstExpr>,
+}
+
+fn top_level_lists(ast: &AstModule) -> HashMap<&str, &AstExpr> {
+    let statements = match ast.statement().node {
+        StmtP::Statements(ref statements) => statements.iter().collect(),
+        _ => vec![ast.statement()],
+    };
+    let mut assigned: HashMap<&str, Option<&AstExpr>> = HashMap::new();
+    for statement in statements {
+        if let StmtP::Assign(ref assign) = statement.node
+            && let AssignTargetP::Identifier(ref ident) = assign.lhs.node
+        {
+            let list = matches!(assign.rhs.node, ExprP::List(_)).then_some(&assign.rhs);
+            let _prior = assigned
+                .entry(ident.node.ident.as_str())
+                .and_modify(|bound| *bound = None)
+                .or_insert(list);
+        }
+    }
+    assigned
+        .into_iter()
+        .filter_map(|(name, list)| Some((name, list?)))
+        .collect()
+}
+
+fn collect_calls(ast: &AstModule, stmt: &AstStmt, scope: &Scope<'_>, calls: &mut Vec<Call>) {
     match stmt.node {
         StmtP::Statements(ref stmts) => {
             for child in stmts {
-                collect_calls(ast, child, dicts, calls);
+                collect_calls(ast, child, scope, calls);
             }
         }
         StmtP::Expression(ref expr) => {
-            if let Some(call) = read_call(ast, expr, dicts, None) {
+            if let Some(call) = read_call(ast, expr, scope, None) {
                 calls.push(call);
             }
         }
@@ -162,7 +190,7 @@ fn collect_calls(ast: &AstModule, stmt: &AstStmt, dicts: &Dicts, calls: &mut Vec
                 AssignTargetP::Identifier(ref ident) => Some(ident.node.ident.clone()),
                 AssignTargetP::Tuple(_) | AssignTargetP::Index(_) | AssignTargetP::Dot(..) => None,
             };
-            if let Some(call) = read_call(ast, &assign.rhs, dicts, binding) {
+            if let Some(call) = read_call(ast, &assign.rhs, scope, binding) {
                 calls.push(call);
             }
         }
@@ -182,7 +210,7 @@ fn collect_calls(ast: &AstModule, stmt: &AstStmt, dicts: &Dicts, calls: &mut Vec
 fn read_call(
     ast: &AstModule,
     expr: &AstExpr,
-    dicts: &Dicts,
+    scope: &Scope<'_>,
     binding: Option<String>,
 ) -> Option<Call> {
     let ExprP::Call(ref callee, ref args) = expr.node else {
@@ -201,10 +229,10 @@ fn read_call(
     };
     for arg in &args.args {
         match arg.node {
-            ArgumentP::Positional(ref value) => call.positional.push(read_value(ast, dicts, value)),
+            ArgumentP::Positional(ref value) => call.positional.push(read_value(ast, scope, value)),
             ArgumentP::Named(ref key, ref value) => {
                 call.named
-                    .push((key.node.clone(), read_value(ast, dicts, value)));
+                    .push((key.node.clone(), read_value(ast, scope, value)));
                 call.named_spans
                     .push(offset(arg.span.begin().get())..offset(arg.span.end().get()));
             }
@@ -243,7 +271,7 @@ fn callee_name(expr: &AstExpr) -> Option<String> {
     }
 }
 
-fn read_value(ast: &AstModule, dicts: &Dicts, expr: &AstExpr) -> Value {
+fn read_value(ast: &AstModule, scope: &Scope<'_>, expr: &AstExpr) -> Value {
     match expr.node {
         ExprP::Literal(AstLiteral::String(ref literal)) => Value::Str(Str {
             span: offset(literal.span.begin().get())..offset(literal.span.end().get()),
@@ -252,7 +280,7 @@ fn read_value(ast: &AstModule, dicts: &Dicts, expr: &AstExpr) -> Value {
         ExprP::List(ref items) => Value::List(
             items
                 .iter()
-                .map(|item| read_value(ast, dicts, item))
+                .map(|item| read_value(ast, scope, item))
                 .collect(),
         ),
         ExprP::Dict(ref entries) => Value::Dict(
@@ -260,12 +288,21 @@ fn read_value(ast: &AstModule, dicts: &Dicts, expr: &AstExpr) -> Value {
                 .iter()
                 .map(|entry| {
                     let (key, value) = (&entry.0, &entry.1);
-                    (read_value(ast, dicts, key), read_value(ast, dicts, value))
+                    (read_value(ast, scope, key), read_value(ast, scope, value))
                 })
                 .collect(),
         ),
-        ExprP::Identifier(ref ident) => Value::Ident(ident.node.ident.clone()),
-        ExprP::Index(ref pair) => resolve_index(dicts, &pair.0, &pair.1).map_or_else(
+        ExprP::Identifier(ref ident) => scope.lists.get(ident.node.ident.as_str()).map_or_else(
+            || Value::Ident(ident.node.ident.clone()),
+            |list| {
+                let unbound = Scope {
+                    dicts: scope.dicts,
+                    lists: HashMap::new(),
+                };
+                read_value(ast, &unbound, list)
+            },
+        ),
+        ExprP::Index(ref pair) => resolve_index(scope.dicts, &pair.0, &pair.1).map_or_else(
             || Value::Computed {
                 line: line_of(ast, expr.span),
             },
@@ -375,7 +412,11 @@ impl ModuleFile {
                 }
             })?;
         let mut calls = Vec::new();
-        collect_calls(&ast, ast.statement(), dicts, &mut calls);
+        let scope = Scope {
+            dicts,
+            lists: top_level_lists(&ast),
+        };
+        collect_calls(&ast, ast.statement(), &scope, &mut calls);
         Ok(Self {
             calls,
             source: source.to_owned(),

@@ -7,7 +7,7 @@ load("//core:resources.bzl", "dx_quality_worker_resources")
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
 load("//core/quality:bundles.bzl", "format", "lint")
 load("//core/quality:native_config.bzl", "DxNativeConfigInfo")
-load("//core/quality:real_core.bzl", "quality_execution_requirements")
+load("//core/quality:real_core.bzl", "quality_execution_requirements", "quality_split_requirements")
 load("//thrift:defs.bzl", "ThriftInfo")
 load(":all_languages.bzl", "real_avro_lint_aspect", "real_capnp_lint_aspect", "real_dotnet_lint_aspect", "real_erlang_typecheck_aspect", "real_format_aspect", "real_js_graphql_eslint_typecheck_aspect", "real_jsonnet_format_aspect", "real_kubernetes_lint_aspect", "real_lint_aspect", "real_lua_lint_aspect", "real_nix_lint_aspect", "real_python_format_aspect", "real_python_lint_aspect", "real_rego_typecheck_aspect", "real_rust_format_aspect", "real_rust_lint_aspect", "real_terraform_typecheck_aspect", "real_text_lint_aspect", "real_thrift_lint_aspect", "real_typecheck_aspect", "real_typst_format_aspect", "real_xml_lint_aspect")
 load(":exec_os.bzl", "ExecOsInfo")
@@ -60,13 +60,21 @@ quality_cache_key_shared_test = target_test(
 _CACHE_SKIPS = ["local", "no-cache", "no-remote", "no-remote-cache"]
 
 def quality_requirements_test(name):
-    """Declares the test that plan, exec and parse use the remote cache and run as workers, and plan and parse reserve no resources."""
+    """Declares the test that plan, exec, hosted exec, parse and upstream-only runner actions use the remote cache and run as workers pooled by their tools, a hosted exec is singleplex, and plan and parse reserve no resources."""
     checks = []
-    for kind in ["plan", "exec", "parse"]:
+    for kind in ["plan", "exec", "hosted", "parse", "upstream"]:
         requirements = quality_execution_requirements(kind)
         checks.append(expect_equal(kind + " skips the remote cache", [tag for tag in _CACHE_SKIPS if tag in requirements], []))
-    for kind in ["plan", "exec", "parse"]:
+    for kind in ["plan", "exec", "hosted", "parse", "upstream"]:
         checks.append(expect_equal(kind + " runs as a worker", quality_execution_requirements(kind).get("supports-workers"), "1"))
+    checks.append(expect_equal("a hosted exec, whose tools share its JVM, is singleplex", quality_execution_requirements("hosted").get("supports-multiplex-workers"), None))
+    erlang = ["bin/erlang/erlc", "bin/elixir/elixirc"]
+    python = ["bin/python/ruff"]
+    for kind, mnemonic in [("plan", "DxQualityPlan"), ("exec", "DxRealQualityLint"), ("hosted", "DxRealQualityLint"), ("parse", "DxQualityParse")]:
+        requirements = quality_split_requirements(kind, mnemonic, erlang)
+        checks.append(expect_equal(kind + " is a split action of its kind", {key: value for key, value in requirements.items() if key != "worker-key-mnemonic"}, quality_execution_requirements(kind)))
+        checks.append(expect_equal(kind + " pools workers by its tools", requirements["worker-key-mnemonic"] == quality_split_requirements(kind, mnemonic, python)["worker-key-mnemonic"], False))
+    checks.append(expect_equal("plan and parse with the same tools use separate pools", quality_split_requirements("plan", "DxQualityPlan", erlang)["worker-key-mnemonic"] == quality_split_requirements("parse", "DxQualityParse", erlang)["worker-key-mnemonic"], False))
     for os_name in ["linux", "osx", "windows"]:
         checks.append(expect_equal("plan and parse reserve local resources on " + os_name, dx_quality_worker_resources(os_name, 1 << 30), {"cpu": 0, "memory": 0}))
     starlark_test(name = name, mode = "unit", checks = checks)
@@ -87,6 +95,13 @@ def _runner_owned(file):
 def _basenames(files):
     return [f.basename for f in files.to_list()]
 
+def _shard(plan, actions):
+    """Returns the exec mnemonics a plan feeds and the tools its requests run, which together name one shard."""
+    plan_file = _basenames(plan.outputs)[0]
+    execs = sorted([a.mnemonic for a in actions if a.mnemonic.startswith("DxRealQuality") and plan_file in _basenames(a.inputs)])
+    tools = sorted([tool for request in action_requests(plan) for tool in request.doc["tools"]])
+    return (execs, tools)
+
 def _exec_key_impl(ctx):
     """Checks a split shard's exec action keys on its plans and quality_exec, never on the request, the runner, its adapters or cli crates."""
     env = analysistest.begin(ctx)
@@ -94,13 +109,14 @@ def _exec_key_impl(ctx):
     actions = target.actions
     plans = [a for a in actions if a.mnemonic == "DxQualityPlan"]
     parses = [a for a in actions if a.mnemonic == "DxQualityParse"]
-    shards = sorted([_basenames(a.outputs)[0] for a in actions if a.mnemonic in ["DxQualityPlan", "DxRealQualityFormat", "DxRealQualityLint"]])
-    want = ctx.attr.plans
     if getattr(ctx.attr, "windows_arm64_exec_skipped", False) and ctx.attr._exec_os[ExecOsInfo].windows_arm64:
-        want = 0
         skips = target[OutputGroupInfo].dx_skips.to_list() if OutputGroupInfo in target and "dx_skips" in target[OutputGroupInfo] else []
         asserts.true(env, len(skips) > 0, "a windows_arm64 execution platform skips the shard without a skip note")
-    asserts.equals(env, ["DxQualityPlan"] * want, [a.mnemonic for a in plans], "each split shard plans once: %s" % shards)
+        asserts.equals(env, [], [_basenames(a.outputs)[0] for a in plans], "a skipped shard still plans")
+        return analysistest.end(env)
+    asserts.true(env, len(plans) > 0, "no DxQualityPlan action on the target")
+    shards = [_shard(plan, actions) for plan in plans]
+    asserts.equals(env, [], [shard for i, shard in enumerate(shards) if shard in shards[:i]], "a split shard plans more than once: %s" % shards)
     asserts.equals(env, len(plans), len(parses), "every plan has one parse")
     for plan in plans:
         plan_file = _basenames(plan.outputs)[0]
@@ -124,14 +140,12 @@ def _exec_key_impl(ctx):
 
 quality_exec_key_test = analysistest.make(
     _exec_key_impl,
-    attrs = {"plans": attr.int(mandatory = True)},
     extra_target_under_test_aspects = [real_format_aspect, real_lint_aspect],
     config_settings = _SHARED,
 )
 
 quality_exec_key_family_test = analysistest.make(
     _exec_key_impl,
-    attrs = {"plans": attr.int(mandatory = True)},
     extra_target_under_test_aspects = [real_jsonnet_format_aspect, real_typst_format_aspect],
     config_settings = _SHARED,
 )
@@ -144,7 +158,6 @@ def _default_exec_key_test(aspect):
     return analysistest.make(
         _exec_key_impl,
         attrs = {
-            "plans": attr.int(mandatory = True),
             "runtime": attr.string_list(),
             "windows_arm64_exec_skipped": attr.bool(doc = "Whether a Windows arm64 execution platform skips the shard because its tool has no windows_arm64 build."),
             "_exec_os": attr.label(cfg = "exec", default = Label("//core/quality/testdata:exec_os"), providers = [ExecOsInfo]),
@@ -169,7 +182,6 @@ quality_exec_key_nix_lint_test = _default_exec_key_test(real_nix_lint_aspect)
 
 quality_exec_key_workspace_test = analysistest.make(
     _exec_key_impl,
-    attrs = {"plans": attr.int(mandatory = True)},
     extra_target_under_test_aspects = [real_format_aspect, real_lint_aspect, real_text_lint_aspect],
     config_settings = _WORKSPACE,
 )

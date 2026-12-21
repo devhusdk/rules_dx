@@ -2,6 +2,7 @@ load("//core:platform_key.bzl", "platform_constraints")
 load("//qt/private:corpus.bzl", "qt_corpus")
 load("//qt/private:platform.bzl", "QT_MSVC_PLATFORM_FLAGS")
 load("//qt/private/toolchain:repos.bzl", "qualified_cells")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//:__subpackages__"])
 
@@ -9,20 +10,6 @@ exports_files([
     "README.md",
     "pins.json",
 ])
-
-filegroup(
-    name = "extension_srcs",
-    srcs = [
-        "BUILD.bazel",
-        "defs.bzl",
-        "extensions.bzl",
-        "pins.json",
-        "//qt/private:module_srcs",
-        "//qt/private/platforms:module_srcs",
-        "//qt/private/toolchain:module_srcs",
-        "//qt/private/tools/rust:module_srcs",
-    ],
-)
 
 platform(
     name = "linux_arm64",
@@ -86,3 +73,13 @@ exports_files([
     "extensions.bzl",
     "lang.json",
 ])
+
+module_srcs(
+    name = "module_srcs",
+    srcs = [
+        "BUILD.bazel",
+        "defs.bzl",
+        "extensions.bzl",
+        "pins.json",
+    ],
+)

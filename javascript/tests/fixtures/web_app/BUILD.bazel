@@ -81,10 +81,14 @@ javascript_web_bundle(
 rust_test(
     name = "web_app_test",
     srcs = ["src/web_app_test.rs"],
-    data = [":app"],
+    data = [
+        "index.html",
+        ":app",
+    ],
     deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
+        "@dx_crates//serde_json",
     ],
 )
 
@@ -110,8 +114,10 @@ rust_test(
     name = "web_server_test",
     srcs = ["src/web_server_test.rs"],
     data = [
+        ":app",
         ":serve",
         ":serve_isolated",
+        "@web_consumer//:consumer_app",
         "@web_consumer//:consumer_serve",
     ],
     env = {
@@ -129,13 +135,17 @@ rust_test(
     name = "web_bundle_test",
     srcs = ["src/web_bundle_test.rs"],
     data = [
+        ":app",
         ":bundle",
         ":serve",
     ],
     env = {
         "DX_WEB_SERVE": "$(rootpath :serve)",
     },
-    deps = ["//tools/testing:dx_testing"],
+    deps = [
+        "//tools/testing:dx_testing",
+        "@dx_crates//serde_json",
+    ],
 )
 
 rust_test(

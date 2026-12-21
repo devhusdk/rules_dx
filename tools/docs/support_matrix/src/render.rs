@@ -93,11 +93,11 @@ fn suite_cell(facts: &Facts, row: &Row, test: &str) -> String {
     parts.join("; ")
 }
 
-fn unsupported_cell(
+pub(crate) fn not_supported_on(
     facts: &Facts,
     platforms: &BTreeMap<String, RowPlatforms>,
     row: &Row,
-) -> String {
+) -> Vec<(String, Vec<String>)> {
     let tested = platforms.get(&row.name).cloned().unwrap_or_default();
     let declared = facts.platform_not_applicable.get(&row.name);
     let mut groups: Vec<(String, Vec<String>)> = Vec::new();
@@ -111,18 +111,29 @@ fn unsupported_cell(
             None if tested.build.contains(&platform.id) => continue,
             None => "not tested yet".to_owned(),
         };
-        let id = format!("`{}`", platform.id);
         match groups.iter_mut().find(|group| group.0 == reason) {
-            Some(group) => group.1.push(id),
-            None => groups.push((reason, vec![id])),
+            Some(group) => group.1.push(platform.id.clone()),
+            None => groups.push((reason, vec![platform.id.clone()])),
         }
     }
+    groups
+}
+
+fn unsupported_cell(
+    facts: &Facts,
+    platforms: &BTreeMap<String, RowPlatforms>,
+    row: &Row,
+) -> String {
+    let groups = not_supported_on(facts, platforms, row);
     if groups.is_empty() {
         "none".to_owned()
     } else {
         groups
             .into_iter()
-            .map(|(reason, ids)| format!("{}: {reason}", ids.join(", ")))
+            .map(|(reason, ids)| {
+                let ids: Vec<String> = ids.iter().map(|id| format!("`{id}`")).collect();
+                format!("{}: {reason}", ids.join(", "))
+            })
             .collect::<Vec<_>>()
             .join("; ")
     }

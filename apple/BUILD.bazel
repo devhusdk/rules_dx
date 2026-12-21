@@ -1,6 +1,7 @@
 load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//apple/private/ios:simulator.bzl", "declared_simulator")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 exports_files([
     "README.md",
@@ -10,23 +11,14 @@ exports_files([
     "pins.json",
 ])
 
-filegroup(
+module_srcs(
     name = "module_srcs",
     srcs = glob([
         "*.bzl",
     ]) + [
         "BUILD.bazel",
         "pins.json",
-        "//apple/private/bundle:module_srcs",
-        "//apple/private/ios:module_srcs",
-        "//apple/private/macos:module_srcs",
-        "//apple/private/provisioning:module_srcs",
-        "//apple/private/signing:module_srcs",
-        "//apple/private/toolchain:module_srcs",
-        "//apple/private/tools/ops:module_srcs",
-        "//apple/private/xcode:module_srcs",
     ],
-    visibility = ["//:__subpackages__"],
 )
 
 string_flag(

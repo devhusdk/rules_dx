@@ -75,6 +75,15 @@ pub(super) const UPSTREAM_ONLY: &[Upstream] = &[
     },
     Upstream {
         capability: "lint",
+        class: "rust",
+        file: "src/a.rs",
+        id: "clippy",
+        log: r#"{"$message_type":"diagnostic","message":"this expression creates a reference which is immediately dereferenced","code":{"code":"clippy::needless_borrow"},"level":"warning","spans":[{"file_name":"src/a.rs","byte_start":11,"byte_end":13,"is_primary":true,"line_start":2,"line_end":2,"column_start":1,"column_end":3,"suggested_replacement":null,"suggestion_applicability":null}],"children":[],"rendered":"warning"}"#,
+        source: COMPILE_SOURCE,
+        tool_files: &[],
+    },
+    Upstream {
+        capability: "lint",
         class: "csharp",
         file: "src/a.cs",
         id: "roslyn",

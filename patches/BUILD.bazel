@@ -3,12 +3,15 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//python:defs.bzl", "python_test")
 load("@rules_py//py:defs.bzl", "py_binary")
 load("//rust:defs.bzl", "rust_library")
-load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":users.bzl", "USER_MODULES", "user_patches_data", "user_patches_rs")
 
+# gazelle:resolve python link_directory //core/quality/tools/python:link_directory
 # gazelle:resolve python pytest @dx_quality_pypi//pytest
 
 _USER_PATCHES = ["//patches/{}:patches".format(package) for package in sorted(USER_MODULES.values())]
+
+_PATCH_DIRS = subpackages(include = ["*"])
 
 exports_files([
     "README.md",
@@ -45,13 +48,10 @@ python_test(
         "users.py",
         "users_test.py",
     ],
-    data = [
-        "//:BUILD.bazel",
-        "//:MODULE.bazel",
-    ] + _USER_PATCHES,
+    data = ["//:MODULE.bazel"] + _USER_PATCHES,
     dep_group = "dx-python-tools-test",
     env = {
-        "ROOT_BUILD": "$(rootpath //:BUILD.bazel)",
+        "PATCH_DIRS": " ".join(_PATCH_DIRS),
         "ROOT_MODULE": "$(rootpath //:MODULE.bazel)",
         "USER_PATCHES": " ".join(["$(rootpaths {})".format(label) for label in _USER_PATCHES]),
     },
@@ -63,11 +63,14 @@ python_test(
     name = "pycache_symlinks_test",
     size = "small",
     srcs = ["pycache_symlinks_test.py"],
-    data = ["//patches/rules_python:install_name_tool.patch"],
+    data = ["@rules_python//python:repositories"],
     dep_group = "dx-python-tools-test",
-    env = {"PATCH": "$(rootpath //patches/rules_python:install_name_tool.patch)"},
+    env = {"RULES_PYTHON_BZL": "$(rootpaths @rules_python//python:repositories)"},
     imports = ["."],
-    deps = ["@dx_quality_pypi//pytest"],
+    deps = [
+        "//core/quality/tools/python:link_directory",
+        "@dx_quality_pypi//pytest",
+    ],
 )
 
 python_test(
@@ -77,9 +80,13 @@ python_test(
     data = [
         "//core/modules:toolchain_indexes.bzl",
         "//patches/rules_py:pinned_pbs_index.patch",
+        "@rules_py//py/private/interpreter:extension",
+        "@rules_py//py/private/interpreter:extension.bzl",
     ],
     dep_group = "dx-python-tools-test",
     env = {
+        "PY_EXTENSION": "$(rootpath @rules_py//py/private/interpreter:extension.bzl)",
+        "PY_EXTENSION_LIBRARY": "$(rootpaths @rules_py//py/private/interpreter:extension)",
         "PY_PATCH": "$(rootpath //patches/rules_py:pinned_pbs_index.patch)",
         "TOOLCHAIN_INDEXES": "$(rootpath //core/modules:toolchain_indexes.bzl)",
     },
@@ -91,8 +98,8 @@ python_test(
     name = "reproducible_repos_test",
     size = "small",
     srcs = [
-        "render.py",
         "reproducible_repos_test.py",
+        "users.py",
     ],
     data = [
         "//:MODULE.bazel",
@@ -158,11 +165,7 @@ write_source_files(
 
 user_patches_rs(name = "user_patches_rs")
 
-filegroup(
-    name = "module_srcs",
-    srcs = module_srcs_glob(),
-    visibility = ["//:__subpackages__"],
-)
+module_srcs(name = "module_srcs")
 
 filegroup(
     name = "user_patch_files",

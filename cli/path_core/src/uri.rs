@@ -12,9 +12,9 @@ pub enum UriError {
     Malformed { reason: String, uri: String },
     #[error("{uri:?} is not a file URI")]
     NotAFileUri { uri: String },
-    #[error("path {path:?} is not absolute: a file URI names an absolute path")]
+    #[error("path {path} is not absolute: a file URI names an absolute path")]
     NotAbsolute { path: String },
-    #[error("path {path:?} has no file URI that reads back as the same path")]
+    #[error("path {path} has no file URI that reads back as the same path")]
     NotEncodable { path: String },
     #[error("file URI {uri:?} does not name a local path")]
     NotLocalPath { uri: String },
@@ -514,13 +514,13 @@ mod tests {
                 UriError::NotAbsolute {
                     path: "a.py".to_owned(),
                 },
-                "path \"a.py\" is not absolute: a file URI names an absolute path",
+                "path a.py is not absolute: a file URI names an absolute path",
             ),
             (
                 UriError::NotEncodable {
                     path: "C:\\tmp\\..\\a.py".to_owned(),
                 },
-                "path \"C:\\\\tmp\\\\..\\\\a.py\" has no file URI that reads back as the same path",
+                r"path C:\tmp\..\a.py has no file URI that reads back as the same path",
             ),
             (
                 UriError::Malformed {

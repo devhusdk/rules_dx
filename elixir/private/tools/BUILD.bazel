@@ -2,7 +2,7 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//elixir/private:compile.bzl", "elixir_stdlib")
 load("//elixir/private:defs.bzl", "ELIXIR_COMPATIBLE_WITH", "ELIXIR_DIALYZER_COMPATIBLE_WITH")
 load("//erlang/private:dialyzer.bzl", "dialyzer_plt")
-load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":driver.bzl", "elixir_driver")
 load(":mix_format.bzl", "mix_format")
 
@@ -77,8 +77,4 @@ real_source_target(
     tags = ["corpus"],
 )
 
-filegroup(
-    name = "module_srcs",
-    srcs = module_srcs_glob(),
-    visibility = ["//:__subpackages__"],
-)
+module_srcs(name = "module_srcs")

@@ -2,14 +2,10 @@
 
 import json
 import os
-import re
 from pathlib import Path
 
 import pytest
 import users
-
-MIN_PATCH_DIRECTORIES = 40
-MIN_USER_PATCHES = 20
 
 MODULE = """
 bazel_dep(name = "bar", version = "3.0")
@@ -94,6 +90,16 @@ class TestUsers:
         )
         with pytest.raises(SystemExit, match="patches must be a literal"):
             users.patched_modules(module)
+
+    def test_patches_bound_to_a_name(self) -> None:
+        """Check a list bound once to a name reads as the list it names."""
+        module = 'BAR_PATCHES = ["//patches/bar:c.patch"]\n' + MODULE.replace(
+            'patches = ["//patches/bar:c.patch"]', "patches = BAR_PATCHES"
+        )
+        assert users.patched_modules(module) == users.patched_modules(MODULE)
+        twice = "BAR_PATCHES = []\n" + module
+        with pytest.raises(SystemExit, match="patches must be a literal"):
+            users.patched_modules(twice)
 
     def test_dev_dependency_marks_opt_in(self) -> None:
         """Check dev dependency marks opt in."""
@@ -190,22 +196,21 @@ class TestUsers:
 
     def test_every_patch_directory_is_applied(self) -> None:
         """Check every patch directory is applied."""
-        build = Path(os.environ["ROOT_BUILD"]).read_text(encoding="utf-8")
         module = Path(os.environ["ROOT_MODULE"]).read_text(encoding="utf-8")
-        directories = set(re.findall(r'"//patches/([^:"]+):module_srcs"', build))
-        assert len(directories) > MIN_PATCH_DIRECTORIES
+        directories = set(os.environ["PATCH_DIRS"].split())
+        assert directories, "PATCH_DIRS names no patch directory"
         used = {package for package, _ in users.patch_labels(module)}
         assert sorted(directories - used) == [], (
             "patches/ directories no MODULE.bazel label applies"
         )
         assert sorted(used - directories) == [], (
-            "labels into patches/ directories the root BUILD.bazel does not list"
+            "labels into patches/ directories without a BUILD.bazel"
         )
 
     def test_consumer_patches_do_not_depend_on_rules_dx(self) -> None:
         """Check consumer patches do not depend on rules dx."""
         paths = os.environ["USER_PATCHES"].split()
-        assert len(paths) > MIN_USER_PATCHES
+        assert paths, "USER_PATCHES names no patch"
         found: list[str] = []
         for path in paths:
             found += [

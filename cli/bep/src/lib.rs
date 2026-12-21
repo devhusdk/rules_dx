@@ -139,9 +139,9 @@ pub enum BepError {
         run: u32,
         shard: u32,
     },
-    #[error("non-UTF-8 artifact path {path:?}: want a UTF-8 exec path")]
+    #[error("non-UTF-8 artifact path {path}: want a UTF-8 exec path")]
     NonUtf8ArtifactPath { path: String },
-    #[error("unreadable artifact {path:?}: {message}")]
+    #[error("unreadable artifact {path}: {message}")]
     UnreadableArtifact { message: String, path: String },
     #[error("unsupported artifact URI {uri:?}: want a local file:// URI")]
     UnsupportedUri { uri: String },

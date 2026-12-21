@@ -1,6 +1,6 @@
 use crate::launch::{
     Item, Plan, arguments, child_env, command, copy_into, descriptor_candidates, descriptor_keys,
-    descriptor_path, parse, plan, run, run_with, runfiles_env,
+    descriptor_path, exec_path_copy, parse, plan, run, run_with, runfiles_env,
 };
 use dx_path_resolve::Resolver;
 use dx_testing::CommandExt as _;
@@ -531,6 +531,63 @@ fn real_program_resolves_symlinks() {
     assert_eq!(
         parse("program=a\nreal_program=b\n").unwrap_err().kind(),
         io::ErrorKind::InvalidData
+    );
+}
+
+#[test]
+fn finds_the_exec_path_copy_of_a_runfile() {
+    let scratch = dx_test_scratch::tempdir("exec_launcher_exec_path_");
+    let root = scratch.path().to_path_buf();
+    let tree = root.join("bazel-out/cfg/bin/pkg/app.exe.runfiles");
+    fs::create_dir_all(&tree).unwrap();
+    fs::create_dir_all(root.join("external/repo+/bin")).unwrap();
+    fs::write(root.join("external/repo+/bin/tool.exe"), "").unwrap();
+    fs::create_dir_all(root.join("pkg")).unwrap();
+    fs::write(root.join("pkg/tool"), "").unwrap();
+    let found = |source: &Path, key: &str| {
+        exec_path_copy(source, key).map(|path| path.strip_prefix(&root).unwrap().to_path_buf())
+    };
+    assert_eq!(
+        found(&tree, "repo+/bin/tool.exe"),
+        Some(Path::new("external/repo+/bin/tool.exe").to_path_buf())
+    );
+    assert_eq!(
+        found(&tree.join("MANIFEST"), "_main/pkg/tool"),
+        Some(Path::new("pkg/tool").to_path_buf())
+    );
+    assert_eq!(found(&tree, "repo+/bin/missing.exe"), None);
+    assert_eq!(found(&tree, "repo+"), None);
+    assert_eq!(
+        exec_path_copy(&root.join("out/app.runfiles"), "repo+/bin/tool.exe"),
+        None
+    );
+}
+
+#[test]
+fn real_program_prefers_the_exec_path_copy_to_the_runfiles_copy() {
+    let scratch = dx_test_scratch::tempdir("exec_launcher_real_exec_path_");
+    let root = scratch.path().to_path_buf();
+    let tree = root.join("bazel-out/cfg/bin/pkg/app.exe.runfiles");
+    fs::create_dir_all(tree.join("repo+/bin")).unwrap();
+    fs::write(tree.join("repo+/bin/tool.exe"), "").unwrap();
+    let resolver = Resolver::for_tree(&tree).unwrap();
+    let real = parse("real_program=repo+/bin/tool.exe\n").unwrap();
+    let unstaged = plan(&resolver, &real, &|_| None).unwrap();
+    assert_eq!(
+        unstaged.program,
+        dx_path::without_verbatim(&tree.join("repo+/bin/tool.exe").canonicalize().unwrap())
+    );
+    fs::create_dir_all(root.join("external/repo+/bin")).unwrap();
+    fs::write(root.join("external/repo+/bin/tool.exe"), "").unwrap();
+    let staged = plan(&resolver, &real, &|_| None).unwrap();
+    assert_eq!(
+        staged.program,
+        dx_path::without_verbatim(
+            &root
+                .join("external/repo+/bin/tool.exe")
+                .canonicalize()
+                .unwrap()
+        )
     );
 }
 

@@ -1,0 +1,110 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_binary", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+load(":recipe.bzl", "prebuilt_recipes")
+load(":recipe_tests.bzl", "recipe_config_tests")
+
+exports_files(
+    [
+        "build.sh",
+        "release.sh",
+    ],
+    visibility = ["//tools/ci:__pkg__"],
+)
+
+rust_binary(
+    name = "bundle",
+    srcs = ["bundle.rs"],
+    crate_name = "bundle",
+    crate_root = "bundle.rs",
+    deps = [
+        "//cli/archive:dx_archive",
+        "//cli/audit:dx_audit",
+        "//cli/digest:dx_digest",
+    ],
+)
+
+rust_test(
+    name = "bundle_test",
+    size = "small",
+    crate = ":bundle",
+    deps = ["//cli/test_scratch:dx_test_scratch"],
+)
+
+rust_binary(
+    name = "release",
+    srcs = [
+        "release.rs",
+        "release_tests.rs",
+    ],
+    compile_data = ["//cli/prebuilt:prebuilt_registry"],
+    crate_name = "release",
+    crate_root = "release.rs",
+    rustc_env = {"DX_PREBUILT_REGISTRY": "$(execpath //cli/prebuilt:prebuilt_registry)"},
+    deps = [
+        "//cli/digest:dx_digest",
+        "//cli/process_core:dx_process_core",
+        "@dx_crates//serde_json",
+    ],
+)
+
+rust_test(
+    name = "release_test",
+    size = "small",
+    crate = ":release",
+    deps = ["//cli/test_scratch:dx_test_scratch"],
+)
+
+rust_binary(
+    name = "stage",
+    srcs = ["stage.rs"],
+    crate_name = "stage",
+    crate_root = "stage.rs",
+    data = [":recipes"],
+    env = {"DX_PREBUILT_RECIPES": "$(rlocationpaths :recipes)"},
+    tags = ["manual"],
+    deps = ["//cli/path_resolve:dx_path_resolve"],
+)
+
+rust_test(
+    name = "stage_test",
+    size = "small",
+    srcs = ["stage.rs"],
+    crate_name = "stage",
+    crate_root = "stage.rs",
+    deps = ["//cli/path_resolve:dx_path_resolve"],
+)
+
+prebuilt_recipes(name = "recipes")
+
+recipe_config_tests(
+    name = "recipe_tests",
+    tools = [
+        "deadnix",
+        "flatc",
+    ],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = [
+        "BUILD.bazel",
+        "recipe.bzl",
+        "recipe_tests.bzl",
+    ],
+    tags = ["corpus"],
+)
+
+real_source_target(
+    name = "corpus_shell",
+    shell_srcs = [
+        "build.sh",
+        "release.sh",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)
+
+module_srcs(name = "module_srcs")

@@ -226,7 +226,26 @@ mod tests {
         drop(info(&cached, &["--output_base=/x"], &["output_base"]));
         drop(info(&cached, &["--output_base=/y"], &["output_base"]));
         drop(info(&cached, &[], &["bazel-testlogs", "execution_root"]));
-        assert_eq!(inner.argv.borrow().len(), 3);
+        assert_eq!(
+            *inner.argv.borrow(),
+            vec![
+                strings(&[
+                    "bazel",
+                    "--output_base=/x",
+                    "info",
+                    "output_base",
+                    "execution_root"
+                ]),
+                strings(&[
+                    "bazel",
+                    "--output_base=/y",
+                    "info",
+                    "output_base",
+                    "execution_root"
+                ]),
+                strings(&["bazel", "info", "bazel-testlogs", "execution_root"]),
+            ]
+        );
     }
 
     #[test]
@@ -236,6 +255,7 @@ mod tests {
         let first = info(&cached, &[], &["output_base"]);
         drop(info(&cached, &[], &["output_base"]));
         assert_eq!(first.code, Some(1i32));
-        assert_eq!(inner.argv.borrow().len(), 2);
+        let both = strings(&["bazel", "info", "output_base", "execution_root"]);
+        assert_eq!(*inner.argv.borrow(), vec![both.clone(), both]);
     }
 }

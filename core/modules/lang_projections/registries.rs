@@ -7,6 +7,7 @@ pub(super) const REFRESH: &str = "Generated from every <lang>/lang.json by //cor
 
 pub(super) fn langs_bzl(
     manifests: &BTreeMap<String, Value>,
+    non_language_platforms: &Map<String, Value>,
     core: &Value,
 ) -> Result<String, String> {
     let mut langs = Map::new();
@@ -27,8 +28,12 @@ pub(super) fn langs_bzl(
     }
     let langs_line = json_decode_line("LANGS", &Value::Object(langs))?;
     let core_line = json_decode_line("CORE_FAMILIES", &Value::Object(core_families(core)?))?;
+    let platforms_line = json_decode_line(
+        "NON_LANGUAGE_PLATFORMS",
+        &Value::Object(non_language_platforms.clone()),
+    )?;
     Ok(format!(
-        "\"\"\"{REFRESH}\"\"\"\n\nvisibility([\"//core/...\", \"//haskell/...\", \"//ruby/...\", \"//tools/...\"])\n\n{langs_line}\n{core_line}"
+        "\"\"\"{REFRESH}\"\"\"\n\nvisibility([\"//core/...\", \"//haskell/...\", \"//ruby/...\", \"//tools/...\"])\n\n{langs_line}\n{core_line}\n{platforms_line}"
     ))
 }
 
@@ -73,7 +78,15 @@ pub(super) fn lock_registry_bzl(entries: &[Value]) -> Result<String, String> {
     );
     for entry in entries {
         writeln!(text, "    {}: {{", entry["ecosystem"]).map_err(|error| error.to_string())?;
-        for key in ["hub", "imports", "lock", "manifest", "sources", "state", "toolchain_inputs"] {
+        for key in [
+            "hub",
+            "imports",
+            "lock",
+            "manifest",
+            "sources",
+            "state",
+            "toolchain_inputs",
+        ] {
             let value = match &entry[key] {
                 Value::Null => "None".to_owned(),
                 Value::Array(items) => format!(
@@ -123,16 +136,17 @@ pub(super) fn ecosystems_languages_json(
         if manifest["depcheck"].is_null() {
             continue;
         }
-        let mut row = serde_json::json!({
-            "name": manifest["name"],
-            "depcheck": manifest["depcheck"],
-            "semver": manifest["semver"],
-            "ecosystems": manifest["ecosystems"],
-        });
-        if let Some(unmanaged) = manifest.get("unmanaged_lockfiles") {
-            row["unmanaged_lockfiles"] = unmanaged.clone();
+        let mut row = Map::new();
+        for key in ["name", "depcheck", "semver", "ecosystems"] {
+            let _previous = row.insert(key.to_owned(), manifest[key].clone());
         }
-        rows.push((str_at(&manifest["name"], "name")?.to_owned(), row));
+        if let Some(unmanaged) = manifest.get("unmanaged_lockfiles") {
+            let _previous = row.insert("unmanaged_lockfiles".to_owned(), unmanaged.clone());
+        }
+        rows.push((
+            str_at(&manifest["name"], "name")?.to_owned(),
+            Value::Object(row),
+        ));
     }
     languages_table(rows)
 }

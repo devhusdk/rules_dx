@@ -1,6 +1,5 @@
 use crate::tools_gen;
 use alloc::collections::{BTreeMap, BTreeSet};
-use core::fmt::Write as _;
 use dx_config::config;
 use dx_testing::CommandExt as _;
 use std::env;
@@ -9,6 +8,7 @@ use std::path::Path;
 use std::process::Command;
 
 use crate::{GenerateError, Inputs, RootBuild, render};
+use dx_module_bazel::{ModuleFile, Value};
 
 fn inputs(toml: Option<&str>, families: &[&str], root_files: &[&str]) -> Inputs {
     Inputs {
@@ -29,70 +29,130 @@ fn text(out: &BTreeMap<String, Vec<u8>>, path: &str) -> String {
     String::from_utf8(out[path].clone()).expect("utf-8")
 }
 
-fn summary_without_rc(out: &BTreeMap<String, Vec<u8>>) -> String {
-    let mut lines = String::new();
-    for (path, bytes) in out {
-        let text = String::from_utf8(bytes.clone()).expect("utf-8");
-        writeln!(lines, "== {path}").unwrap_or_default();
-        if let Some(base) = path.strip_prefix(".dx/config/") {
-            let dir = base.split('/').next().expect("tool dir");
-            if dir != "gitleaks" {
-                let config = tools_gen::TOOL_CONFIGS
-                    .iter()
-                    .find(|config| crate::config_dir(config) == dir)
-                    .expect("a base belongs to a tool");
-                assert_eq!(text, config.shipped, "{path} is the shipped config");
-            }
-            lines.push_str("<shipped config>\n");
-        } else if path == dx_preset::PRESET_FILE {
-            lines.push_str("<checked by assert_rc>\n");
-        } else {
-            lines.push_str(&text);
-        }
+const OFF_TOOL: &str = "@rules_dx//config:off_tool";
+
+fn rc_pairs(text: &str) -> Vec<(String, String)> {
+    let mut pairs = Vec::new();
+    for line in text
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+    {
+        let mut words = line.split_whitespace();
+        let config = words.next().unwrap_or_default();
+        pairs.extend(words.map(|flag| (config.to_owned(), flag.to_owned())));
     }
-    lines
+    pairs
 }
 
-fn rc_flags(rc: &str) -> String {
+fn generated_rc(out: &BTreeMap<String, Vec<u8>>) -> Vec<(String, String)> {
+    let rc = text(out, dx_preset::PRESET_FILE);
     let preset = dx_preset::render_with("rules_dx", Some(true));
-    assert!(rc.starts_with(&preset), "the rc starts with its preset");
-    rc.strip_prefix(preset.as_str())
-        .unwrap_or_default()
-        .split_inclusive('\n')
-        .filter(|line| !line.trim_end().ends_with("config:off_tool"))
+    rc_pairs(
+        rc.strip_prefix(preset.as_str())
+            .expect("the rc starts with its preset"),
+    )
+}
+
+fn setting(flag: &str) -> Option<(&str, &str)> {
+    flag.strip_prefix("--@rules_dx//config:")?.split_once('=')
+}
+
+fn settings(out: &BTreeMap<String, Vec<u8>>) -> Vec<(String, String)> {
+    generated_rc(out)
+        .iter()
+        .filter_map(|pair| setting(&pair.1))
+        .map(|(name, value)| (name.to_owned(), value.to_owned()))
         .collect()
 }
 
-fn assert_rc(out: &BTreeMap<String, Vec<u8>>, families: &[&str], cc_off: bool, clippy: bool) {
-    let rc = text(out, dx_preset::PRESET_FILE);
-    assert!(
-        rc.starts_with(&dx_preset::render_with("rules_dx", Some(true))),
-        "{rc}"
-    );
-    assert!(
-        rc.contains("\ncommon --@rules_dx//config:workspace=//.dx:policy\n"),
-        "{rc}"
-    );
-    let blocks = dx_families::setup_flags(families.iter().copied());
-    for (language, flags) in blocks.iter().map(|block| (&block.0, &block.1)) {
-        let block = format!("\n# The {language} setup flags.\n{}\n", flags.join("\n"));
-        assert!(rc.contains(&block), "{block}\n{rc}");
+fn starlark(out: &BTreeMap<String, Vec<u8>>, path: &str) -> ModuleFile {
+    ModuleFile::parse_build(&text(out, path))
+        .unwrap_or_else(|error| panic!("{path} parses: {error}"))
+}
+
+fn strings(value: &Value) -> Vec<String> {
+    value
+        .as_list()
+        .unwrap_or_default()
+        .iter()
+        .filter_map(Value::as_str_literal)
+        .map(|literal| literal.value.clone())
+        .collect()
+}
+
+fn dict(value: &Value) -> impl Iterator<Item = (String, &Value)> {
+    value
+        .as_dict()
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|entry| Some((entry.0.as_str_literal()?.value.clone(), &entry.1)))
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct ToolConfigTarget {
+    src: String,
+    data: Vec<String>,
+    tool: String,
+}
+
+fn tool_config_targets(out: &BTreeMap<String, Vec<u8>>) -> BTreeMap<String, ToolConfigTarget> {
+    starlark(out, ".dx/BUILD.bazel")
+        .calls_named("dx_tool_config")
+        .map(|call| {
+            let field = |key: &str| call.str(key).unwrap_or_default().to_owned();
+            (
+                field("name"),
+                ToolConfigTarget {
+                    src: field("src"),
+                    data: call.arg("data").map(strings).unwrap_or_default(),
+                    tool: field("tool"),
+                },
+            )
+        })
+        .collect()
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct Policy {
+    disabled: Vec<String>,
+    families: BTreeMap<String, BTreeMap<String, Vec<String>>>,
+}
+
+fn generated_policy(out: &BTreeMap<String, Vec<u8>>) -> Policy {
+    let build = starlark(out, ".dx/BUILD.bazel");
+    let call = build
+        .calls_named("dx_generated_policy")
+        .find(|call| call.str("name") == Some("policy"))
+        .expect("the policy target");
+    Policy {
+        disabled: call.arg("disabled").map(strings).unwrap_or_default(),
+        families: call
+            .arg("families")
+            .into_iter()
+            .flat_map(dict)
+            .map(|(family, fields)| {
+                let fields = dict(fields)
+                    .map(|(key, tools)| (key, strings(tools)))
+                    .collect();
+                (family, fields)
+            })
+            .collect(),
     }
-    assert_eq!(
-        rc.matches(" setup flags.\n").count(),
-        blocks.len(),
-        "one block per language with flags: {rc}"
-    );
-    assert_eq!(
-        rc.ends_with(&dx_preset::render_cc_off("rules_dx")),
-        cc_off,
-        "{rc}"
-    );
-    assert_eq!(rc.contains("\n# The clippy config.\n"), clippy, "{rc}");
-    assert!(
-        !rc.contains("\n# The workspace clippy config.\n"),
-        "no case has a root clippy.toml: {rc}"
-    );
+}
+
+fn exported_to_dx(out: &BTreeMap<String, Vec<u8>>) -> BTreeSet<String> {
+    let Some(root) = ["BUILD.bazel", "BUILD"]
+        .into_iter()
+        .find(|name| out.contains_key(*name))
+    else {
+        return BTreeSet::new();
+    };
+    starlark(out, root)
+        .calls_named("exports_files")
+        .filter(|call| call.str_list("visibility") == ["//.dx:__pkg__"])
+        .flat_map(|call| call.positional.first().map(strings).unwrap_or_default())
+        .collect()
 }
 
 fn rendered(inputs: &Inputs) -> BTreeMap<String, Vec<u8>> {
@@ -126,508 +186,48 @@ fn case(name: &str) -> Inputs {
 }
 
 #[test]
-fn renders_python() {
-    insta::assert_snapshot!(summary_without_rc(&rendered(&case("python"))), @r#"
-    == .dx/BUILD.bazel
-    # gazelle:ignore
-    # Generated by dx from dx.toml; dx generate rewrites this file.
-
-    load("@rules_dx//core:defs.bzl", "dx_generated_policy", "dx_tool_config")
-
-    package(default_visibility = ["//visibility:public"])
-
-    exports_files(["bazelrc"])
-
-    dx_tool_config(
-        name = "ruff",
-        src = "//:ruff.toml",
-        data = ["config/ruff/base.toml"],
-        tool = "ruff",
-    )
-
-    dx_generated_policy(
-        name = "policy",
-        families = {
-            "python": {
-                "disabled": ["audit"],
-                "format": ["ruff"],
-                "lint": [
-                    "ruff",
-                    "typos",
-                ],
-                "typecheck": ["ty"],
-            },
-        },
-    )
-    == .dx/bazelrc
-    <checked by assert_rc>
-    == .dx/config/gitleaks/base.toml
-    <shipped config>
-    == .dx/config/ruff/base.toml
-    <shipped config>
-    == .dx/config/typos/base.toml
-    <shipped config>
-    == BUILD.bazel
-    exports_files(["README.md"])
-
-    # dx:begin exports
-    exports_files(
-        ["ruff.toml"],
-        visibility = ["//.dx:__pkg__"],
-    )
-    # dx:end exports
-    "#);
-    assert_rc(&rendered(&case("python")), &["python"], true, false);
-}
-
-#[test]
-fn renders_no_dx_toml() {
-    insta::assert_snapshot!(summary_without_rc(&rendered(&case("no_dx_toml"))), @r#"
-    == .dx/BUILD.bazel
-    # gazelle:ignore
-    # Generated by dx from dx.toml; dx generate rewrites this file.
-
-    load("@rules_dx//core:defs.bzl", "dx_generated_policy")
-
-    package(default_visibility = ["//visibility:public"])
-
-    exports_files(["bazelrc"])
-
-    dx_generated_policy(
-        name = "policy",
-        families = {
-            "core": {
-                "disabled": [
-                    "audit",
-                    "typecheck",
-                ],
-                "format": ["yamlfmt"],
-                "lint": [
-                    "actionlint",
-                    "zizmor",
-                ],
-            },
-            "python": {
-                "disabled": ["audit"],
-                "format": ["ruff"],
-                "lint": [
-                    "ruff",
-                    "typos",
-                ],
-                "typecheck": ["ty"],
-            },
-            "rust": {
-                "disabled": ["audit"],
-                "format": ["rustfmt"],
-                "lint": [
-                    "clippy",
-                    "typos",
-                ],
-                "typecheck": ["rustc"],
-            },
-        },
-    )
-    == .dx/bazelrc
-    <checked by assert_rc>
-    == .dx/config/gitleaks/base.toml
-    <shipped config>
-    == .dx/config/ruff/base.toml
-    <shipped config>
-    == .dx/config/typos/base.toml
-    <shipped config>
-    == .dx/config/yamlfmt/base.yaml
-    <shipped config>
-    "#);
-    assert_rc(
-        &rendered(&case("no_dx_toml")),
-        &["python", "core", "rust"],
-        false,
-        true,
-    );
-}
-
-fn no_dx_toml_rc() -> (String, String) {
-    let rc = text(&rendered(&case("no_dx_toml")), dx_preset::PRESET_FILE);
-    let (policy, setup) = rc_flags(&rc)
-        .split_once("\n# The python setup flags.\n")
-        .map(|(policy, setup)| {
-            (
-                policy.to_owned(),
-                format!("# The python setup flags.\n{setup}"),
-            )
-        })
-        .expect("python setup flags");
-    (policy, setup)
-}
-
-#[test]
-fn renders_no_dx_toml_rc() {
-    insta::assert_snapshot!(no_dx_toml_rc().0, @"
-
-    # The workspace policy dx generates from dx.toml.
-    common --@rules_dx//config:workspace=//.dx:policy
-
-    # The tools no family runs.
-
-    # The clippy config.
-    common --@rules_dx//config:clippy_flag=-Wclippy::all
-    common --@rules_dx//config:clippy_flag=-Wclippy::pedantic
-    common --@rules_dx//config:clippy_flag=-Wclippy::as_pointer_underscore
-    common --@rules_dx//config:clippy_flag=-Wclippy::as_ptr_cast_mut
-    common --@rules_dx//config:clippy_flag=-Wclippy::as_underscore
-    common --@rules_dx//config:clippy_flag=-Wclippy::assertions_on_result_states
-    common --@rules_dx//config:clippy_flag=-Wclippy::branches_sharing_code
-    common --@rules_dx//config:clippy_flag=-Wclippy::cfg_not_test
-    common --@rules_dx//config:clippy_flag=-Wclippy::clear_with_drain
-    common --@rules_dx//config:clippy_flag=-Wclippy::clone_on_ref_ptr
-    common --@rules_dx//config:clippy_flag=-Wclippy::coerce_container_to_any
-    common --@rules_dx//config:clippy_flag=-Wclippy::collection_is_never_read
-    common --@rules_dx//config:clippy_flag=-Wclippy::debug_assert_with_mut_call
-    common --@rules_dx//config:clippy_flag=-Wclippy::default_union_representation
-    common --@rules_dx//config:clippy_flag=-Wclippy::deref_by_slicing
-    common --@rules_dx//config:clippy_flag=-Wclippy::derive_partial_eq_without_eq
-    common --@rules_dx//config:clippy_flag=-Wclippy::disallowed_script_idents
-    common --@rules_dx//config:clippy_flag=-Wclippy::doc_link_code
-    common --@rules_dx//config:clippy_flag=-Wclippy::empty_drop
-    common --@rules_dx//config:clippy_flag=-Wclippy::empty_enum_variants_with_brackets
-    common --@rules_dx//config:clippy_flag=-Wclippy::empty_enums
-    common --@rules_dx//config:clippy_flag=-Wclippy::empty_structs_with_brackets
-    common --@rules_dx//config:clippy_flag=-Wclippy::equatable_if_let
-    common --@rules_dx//config:clippy_flag=-Wclippy::float_cmp_const
-    common --@rules_dx//config:clippy_flag=-Wclippy::fn_to_numeric_cast_any
-    common --@rules_dx//config:clippy_flag=-Wclippy::future_not_send
-    common --@rules_dx//config:clippy_flag=-Wclippy::if_then_some_else_none
-    common --@rules_dx//config:clippy_flag=-Wclippy::imprecise_flops
-    common --@rules_dx//config:clippy_flag=-Wclippy::iter_on_empty_collections
-    common --@rules_dx//config:clippy_flag=-Wclippy::iter_on_single_items
-    common --@rules_dx//config:clippy_flag=-Wclippy::iter_with_drain
-    common --@rules_dx//config:clippy_flag=-Wclippy::large_include_file
-    common --@rules_dx//config:clippy_flag=-Wclippy::large_stack_frames
-    common --@rules_dx//config:clippy_flag=-Wclippy::lossy_float_literal
-    common --@rules_dx//config:clippy_flag=-Wclippy::map_with_unused_argument_over_ranges
-    common --@rules_dx//config:clippy_flag=-Wclippy::missing_asserts_for_indexing
-    common --@rules_dx//config:clippy_flag=-Wclippy::mixed_read_write_in_expression
-    common --@rules_dx//config:clippy_flag=-Wclippy::mutex_atomic
-    common --@rules_dx//config:clippy_flag=-Wclippy::mutex_integer
-    common --@rules_dx//config:clippy_flag=-Wclippy::needless_collect
-    common --@rules_dx//config:clippy_flag=-Wclippy::needless_pass_by_ref_mut
-    common --@rules_dx//config:clippy_flag=-Wclippy::needless_raw_strings
-    common --@rules_dx//config:clippy_flag=-Wclippy::needless_type_cast
-    common --@rules_dx//config:clippy_flag=-Wclippy::non_send_fields_in_send_ty
-    common --@rules_dx//config:clippy_flag=-Wclippy::non_zero_suggestions
-    common --@rules_dx//config:clippy_flag=-Wclippy::or_fun_call
-    common --@rules_dx//config:clippy_flag=-Wclippy::partial_pub_fields
-    common --@rules_dx//config:clippy_flag=-Wclippy::path_buf_push_overwrite
-    common --@rules_dx//config:clippy_flag=-Wclippy::pathbuf_init_then_push
-    common --@rules_dx//config:clippy_flag=-Wclippy::pointer_format
-    common --@rules_dx//config:clippy_flag=-Wclippy::precedence_bits
-    common --@rules_dx//config:clippy_flag=-Wclippy::rc_buffer
-    common --@rules_dx//config:clippy_flag=-Wclippy::read_zero_byte_vec
-    common --@rules_dx//config:clippy_flag=-Wclippy::redundant_clone
-    common --@rules_dx//config:clippy_flag=-Wclippy::redundant_test_prefix
-    common --@rules_dx//config:clippy_flag=-Wclippy::redundant_type_annotations
-    common --@rules_dx//config:clippy_flag=-Wclippy::renamed_function_params
-    common --@rules_dx//config:clippy_flag=-Wclippy::rest_pat_in_fully_bound_structs
-    common --@rules_dx//config:clippy_flag=-Wclippy::return_and_then
-    common --@rules_dx//config:clippy_flag=-Wclippy::same_name_method
-    common --@rules_dx//config:clippy_flag=-Wclippy::search_is_some
-    common --@rules_dx//config:clippy_flag=-Wclippy::set_contains_or_insert
-    common --@rules_dx//config:clippy_flag=-Wclippy::shadow_unrelated
-    common --@rules_dx//config:clippy_flag=-Wclippy::significant_drop_in_scrutinee
-    common --@rules_dx//config:clippy_flag=-Wclippy::single_option_map
-    common --@rules_dx//config:clippy_flag=-Wclippy::str_to_string
-    common --@rules_dx//config:clippy_flag=-Wclippy::string_lit_as_bytes
-    common --@rules_dx//config:clippy_flag=-Wclippy::string_lit_chars_any
-    common --@rules_dx//config:clippy_flag=-Wclippy::suboptimal_flops
-    common --@rules_dx//config:clippy_flag=-Wclippy::suspicious_xor_used_as_pow
-    common --@rules_dx//config:clippy_flag=-Wclippy::too_long_first_doc_paragraph
-    common --@rules_dx//config:clippy_flag=-Wclippy::trailing_empty_array
-    common --@rules_dx//config:clippy_flag=-Wclippy::trait_duplication_in_bounds
-    common --@rules_dx//config:clippy_flag=-Wclippy::transmute_undefined_repr
-    common --@rules_dx//config:clippy_flag=-Wclippy::trivial_regex
-    common --@rules_dx//config:clippy_flag=-Wclippy::tuple_array_conversions
-    common --@rules_dx//config:clippy_flag=-Wclippy::type_repetition_in_bounds
-    common --@rules_dx//config:clippy_flag=-Wclippy::uninhabited_references
-    common --@rules_dx//config:clippy_flag=-Wclippy::unnecessary_rest_pattern
-    common --@rules_dx//config:clippy_flag=-Wclippy::unnecessary_safety_comment
-    common --@rules_dx//config:clippy_flag=-Wclippy::unnecessary_self_imports
-    common --@rules_dx//config:clippy_flag=-Wclippy::unnecessary_struct_initialization
-    common --@rules_dx//config:clippy_flag=-Wclippy::unneeded_field_pattern
-    common --@rules_dx//config:clippy_flag=-Wclippy::unused_peekable
-    common --@rules_dx//config:clippy_flag=-Wclippy::unused_rounding
-    common --@rules_dx//config:clippy_flag=-Wclippy::unused_trait_names
-    common --@rules_dx//config:clippy_flag=-Wclippy::use_self
-    common --@rules_dx//config:clippy_flag=-Wclippy::useless_let_if_seq
-    common --@rules_dx//config:clippy_flag=-Wclippy::verbose_file_reads
-    common --@rules_dx//config:clippy_flag=-Wclippy::volatile_composites
-    common --@rules_dx//config:clippy_flag=-Wclippy::while_float
-    common --@rules_dx//config:clippy_flag=-Wclippy::dbg_macro
-    common --@rules_dx//config:clippy_flag=-Dclippy::unwrap_used
-    common --@rules_dx//config:clippy_flag=-Dclippy::expect_used
-    common --@rules_dx//config:clippy_flag=-Dclippy::panic
-    common --@rules_dx//config:clippy_flag=-Dclippy::unreachable
-    common --@rules_dx//config:clippy_flag=-Dclippy::todo
-    common --@rules_dx//config:clippy_flag=-Dclippy::unimplemented
-    common --@rules_dx//config:clippy_flag=-Dclippy::exit
-    common --@rules_dx//config:clippy_flag=-Dclippy::indexing_slicing
-    common --@rules_dx//config:clippy_flag=-Dclippy::unwrap_in_result
-    common --@rules_dx//config:clippy_flag=-Dclippy::panic_in_result_fn
-    common --@rules_dx//config:clippy_flag=-Dclippy::get_unwrap
-    common --@rules_dx//config:clippy_flag=-Dclippy::string_slice
-    common --@rules_dx//config:clippy_flag=-Dclippy::fallible_impl_from
-    common --@rules_dx//config:clippy_flag=-Dclippy::let_underscore_must_use
-    common --@rules_dx//config:clippy_flag=-Dclippy::let_underscore_untyped
-    common --@rules_dx//config:clippy_flag=-Dclippy::undocumented_unsafe_blocks
-    common --@rules_dx//config:clippy_flag=-Dclippy::allow_attributes_without_reason
-    common --@rules_dx//config:clippy_flag=-Dclippy::allow_attributes
-    common --@rules_dx//config:clippy_flag=-Dclippy::match_wildcard_for_single_variants
-    common --@rules_dx//config:clippy_flag=-Dclippy::let_underscore_future
-    common --@rules_dx//config:clippy_flag=-Dclippy::unchecked_time_subtraction
-    common --@rules_dx//config:clippy_flag=-Dclippy::large_futures
-    common --@rules_dx//config:clippy_flag=-Dclippy::try_err
-    common --@rules_dx//config:clippy_flag=-Dclippy::infinite_loop
-    common --@rules_dx//config:clippy_flag=-Dclippy::cast_possible_truncation
-    common --@rules_dx//config:clippy_flag=-Dclippy::cast_possible_wrap
-    common --@rules_dx//config:clippy_flag=-Dclippy::cast_sign_loss
-    common --@rules_dx//config:clippy_flag=-Dclippy::mem_forget
-    common --@rules_dx//config:clippy_flag=-Dclippy::rc_mutex
-    common --@rules_dx//config:clippy_flag=-Dclippy::multiple_unsafe_ops_per_block
-    common --@rules_dx//config:clippy_flag=-Dclippy::string_add
-    common --@rules_dx//config:clippy_flag=-Dclippy::create_dir
-    common --@rules_dx//config:clippy_flag=-Dclippy::iter_over_hash_type
-    common --@rules_dx//config:clippy_flag=-Dclippy::map_err_ignore
-    common --@rules_dx//config:clippy_flag=-Dclippy::unused_result_ok
-    common --@rules_dx//config:clippy_flag=-Dunsafe_code
-    common --@rules_dx//config:clippy_flag=-Dunsafe_op_in_unsafe_fn
-    common --@rules_dx//config:clippy_flag=-Dunused_must_use
-    common --@rules_dx//config:clippy_flag=-Wrust_2018_idioms
-    common --@rules_dx//config:clippy_flag=-Wunused_qualifications
-    common --@rules_dx//config:clippy_flag=-Dmissing_docs
-    common --@rules_dx//config:clippy_flag=-Dunused_results
-    common --@rules_dx//config:clippy_flag=-Wunreachable_pub
-    common --@rules_dx//config:clippy_flag=-Wmissing_debug_implementations
-    common --@rules_dx//config:clippy_flag=-Wmissing_copy_implementations
-    common --@rules_dx//config:clippy_flag=-Wtrivial_casts
-    common --@rules_dx//config:clippy_flag=-Wtrivial_numeric_casts
-    common --@rules_dx//config:clippy_flag=-Wunused_import_braces
-    common --@rules_dx//config:clippy_flag=-Wunused_lifetimes
-    common --@rules_dx//config:clippy_flag=-Wunit_bindings
-    common --@rules_dx//config:clippy_flag=-Wsingle_use_lifetimes
-    common --@rules_dx//config:clippy_flag=-Wvariant_size_differences
-    common --@rules_dx//config:clippy_flag=-Wnon_ascii_idents
-    common --@rules_dx//config:clippy_flag=-Wmeta_variable_misuse
-    common --@rules_dx//config:clippy_flag=-Wlet_underscore_drop
-    common --@rules_dx//config:clippy_flag=-Wexplicit_outlives_requirements
-    common --@rules_dx//config:clippy_flag=-Wkeyword_idents
-    common --@rules_dx//config:clippy_flag=-Wunused_macro_rules
-    common --@rules_dx//config:clippy_flag=-Wunused_extern_crates
-    common --@rules_dx//config:clippy_flag=-Wunnameable_types
-    common --@rules_dx//config:clippy_flag=-Wredundant_lifetimes
-    common --@rules_dx//config:clippy_flag=-Wredundant_imports
-    common --@rules_dx//config:clippy_flag=-Wffi_unwind_calls
-    common --@rules_dx//config:clippy_flag=-Wimpl_trait_redundant_captures
-    common --@rules_dx//config:clippy_flag=-Wmacro_use_extern_crate
-    common --@rules_dx//config:clippy_flag=-Wmissing_unsafe_on_extern
-    common --@rules_dx//config:clippy_flag=-Wunsafe_attr_outside_unsafe
-    common --@rules_dx//config:clippy_flag=-Welided_lifetimes_in_paths
-    common --@rules_dx//config:clippy_flag=-Wderef_into_dyn_supertrait
-    common --@rules_dx//config:clippy_flag=-Wclosure_returning_async_block
-    common --@rules_dx//config:clippy_flag=-Aclippy::missing_errors_doc
-    common --@rules_dx//config:clippy_flag=-Aclippy::missing_panics_doc
-    common --@rules_dx//config:clippy_flag=-Aclippy::struct_excessive_bools
-    common --@rules_dx//config:clippy_flag=-Aclippy::too_many_lines
-    common --@rules_dx//config:clippy_flag=-Aclippy::unnecessary_wraps
-    common --@rules_dx//config:clippy_flag=-Dwarnings
-    ");
-}
-
-#[test]
-fn renders_no_dx_toml_setup_flags() {
-    insta::assert_snapshot!(no_dx_toml_rc().1, @"
-    # The python setup flags.
-    common --modify_execution_info=PySdist.*=+block-network
-    build --test_env=PYTHONWARNINGS=error
-
-    # The rust setup flags.
-    build --@rules_dx//config:clippy_output_diagnostics=true
-    build --@rules_dx//config:rustc_output_diagnostics=true
-    build:windows --@rules_dx//config:toolchain_linker_preference=rust
-    build --@rules_dx//config:pipelined_compilation=true
-    build --@rules_dx//config:transitive_srcs_in_inputs=true
-    build --@rules_dx//config:extra_rustc_flags=--deny=warnings
-    build --@rules_dx//config:extra_exec_rustc_flags=--deny=warnings
-    build --@rules_dx//config:cc_common_supports_path_mapping=true
-    ");
-}
-
-#[test]
-fn renders_existing_exports() {
-    insta::assert_snapshot!(summary_without_rc(&rendered(&case("existing_exports"))), @r#"
-    == .dx/BUILD.bazel
-    # gazelle:ignore
-    # Generated by dx from dx.toml; dx generate rewrites this file.
-
-    load("@rules_dx//core:defs.bzl", "dx_generated_policy", "dx_tool_config")
-
-    package(default_visibility = ["//visibility:public"])
-
-    exports_files(["bazelrc"])
-
-    dx_tool_config(
-        name = "ruff",
-        src = "//:ruff.toml",
-        data = ["config/ruff/base.toml"],
-        tool = "ruff",
-    )
-
-    dx_tool_config(
-        name = "yamlfmt",
-        src = "//:.yamlfmt",
-        data = ["config/yamlfmt/base.yaml"],
-        tool = "yamlfmt",
-    )
-
-    dx_generated_policy(
-        name = "policy",
-        families = {
-            "core": {
-                "disabled": [
-                    "audit",
-                    "typecheck",
-                ],
-                "format": ["yamlfmt"],
-                "lint": [
-                    "actionlint",
-                    "zizmor",
-                ],
-            },
-            "python": {
-                "disabled": ["audit"],
-                "format": ["ruff"],
-                "lint": [
-                    "ruff",
-                    "typos",
-                ],
-                "typecheck": ["ty"],
-            },
-        },
-    )
-    == .dx/bazelrc
-    <checked by assert_rc>
-    == .dx/config/gitleaks/base.toml
-    <shipped config>
-    == .dx/config/ruff/base.toml
-    <shipped config>
-    == .dx/config/typos/base.toml
-    <shipped config>
-    == .dx/config/yamlfmt/base.yaml
-    <shipped config>
-    == BUILD
-    exports_files(["ruff.toml"])
-
-    # dx:begin exports
-    exports_files(
-        [".yamlfmt"],
-        visibility = ["//.dx:__pkg__"],
-    )
-    # dx:end exports
-    "#);
-    assert_rc(
-        &rendered(&case("existing_exports")),
-        &["python", "core"],
-        true,
-        false,
-    );
-}
-
-#[test]
-fn renders_no_root_build() {
-    insta::assert_snapshot!(summary_without_rc(&rendered(&case("no_root_build"))), @r#"
-    == .dx/BUILD.bazel
-    # gazelle:ignore
-    # Generated by dx from dx.toml; dx generate rewrites this file.
-
-    load("@rules_dx//core:defs.bzl", "dx_generated_policy", "dx_tool_config")
-
-    package(default_visibility = ["//visibility:public"])
-
-    exports_files(["bazelrc"])
-
-    dx_tool_config(
-        name = "ruff",
-        src = "//:ruff.toml",
-        data = ["config/ruff/base.toml"],
-        tool = "ruff",
-    )
-
-    dx_generated_policy(
-        name = "policy",
-        families = {
-            "python": {
-                "disabled": ["audit"],
-                "format": ["ruff"],
-                "lint": [
-                    "ruff",
-                    "typos",
-                ],
-                "typecheck": ["ty"],
-            },
-        },
-    )
-    == .dx/bazelrc
-    <checked by assert_rc>
-    == .dx/config/gitleaks/base.toml
-    <shipped config>
-    == .dx/config/ruff/base.toml
-    <shipped config>
-    == .dx/config/typos/base.toml
-    <shipped config>
-    == BUILD.bazel
-    # dx:begin exports
-    exports_files(
-        ["ruff.toml"],
-        visibility = ["//.dx:__pkg__"],
-    )
-    # dx:end exports
-    "#);
-    assert_rc(&rendered(&case("no_root_build")), &["python"], true, false);
-}
-
-#[test]
-fn renders_rust() {
-    insta::assert_snapshot!(summary_without_rc(&rendered(&case("rust"))), @r#"
-    == .dx/BUILD.bazel
-    # gazelle:ignore
-    # Generated by dx from dx.toml; dx generate rewrites this file.
-
-    load("@rules_dx//core:defs.bzl", "dx_generated_policy")
-
-    package(default_visibility = ["//visibility:public"])
-
-    exports_files(["bazelrc"])
-
-    dx_generated_policy(
-        name = "policy",
-        families = {
-            "rust": {
-                "disabled": ["audit"],
-                "format": ["rustfmt"],
-                "lint": [
-                    "clippy",
-                    "typos",
-                ],
-                "typecheck": ["rustc"],
-            },
-        },
-    )
-    == .dx/bazelrc
-    <checked by assert_rc>
-    == .dx/config/gitleaks/base.toml
-    <shipped config>
-    == .dx/config/typos/base.toml
-    <shipped config>
-    "#);
-    assert_rc(&rendered(&case("rust")), &["rust"], false, true);
+fn each_case_ships_the_bases_of_the_tools_its_policy_runs_and_exports_its_bound_files() {
+    for (name, exported) in [
+        ("python", &["ruff.toml"][..]),
+        ("no_dx_toml", &[]),
+        ("existing_exports", &[".yamlfmt"]),
+        ("no_root_build", &["ruff.toml"]),
+        ("rust", &[]),
+    ] {
+        let out = rendered(&case(name));
+        let policy = generated_policy(&out);
+        let run: BTreeSet<&str> = policy
+            .families
+            .values()
+            .flat_map(|fields| {
+                fields
+                    .iter()
+                    .filter(|entry| entry.0 != "disabled")
+                    .flat_map(|entry| entry.1.iter().map(String::as_str))
+            })
+            .collect();
+        assert!(!run.is_empty(), "{name}: {policy:?}");
+        let mut want: BTreeMap<String, &str> = tools_gen::TOOL_CONFIGS
+            .iter()
+            .filter(|config| run.contains(config.id))
+            .filter_map(|config| Some((crate::base_path(config)?, config.shipped)))
+            .collect();
+        let _unused = want.insert(crate::GITLEAKS_BASE_PATH.to_owned(), crate::GITLEAKS_CONFIG);
+        let shipped: BTreeMap<String, &str> = out
+            .iter()
+            .filter(|entry| entry.0.starts_with(".dx/config/"))
+            .map(|(path, bytes)| {
+                let text = core::str::from_utf8(bytes).expect("utf-8");
+                (path.clone(), text)
+            })
+            .collect();
+        assert_eq!(shipped, want, "{name}");
+        assert_eq!(
+            exported_to_dx(&out),
+            exported.iter().map(|file| (*file).to_owned()).collect(),
+            "{name}"
+        );
+    }
 }
 
 #[test]
@@ -697,9 +297,10 @@ fn a_narrower_export_is_an_error() {
             visibility: "//tools:__pkg__".to_owned(),
         }
     );
-    assert!(
-        error.to_string().contains("add \"//.dx:__pkg__\""),
-        "{error}"
+    assert_eq!(
+        error.to_string(),
+        "BUILD exports `ruff.toml` with visibility [//tools:__pkg__], which //.dx cannot see; \
+         add \"//.dx:__pkg__\" to that visibility"
     );
 }
 
@@ -778,27 +379,19 @@ fn unused_families_are_left_out() {
 }
 
 #[test]
-fn an_opt_in_family_reaches_the_build() {
-    let out = rendered(&inputs(
-        Some("[families.lua]\nformat = [\"stylua\"]\n"),
-        &["lua"],
-        &[],
-    ));
-    let build = text(&out, ".dx/BUILD.bazel");
-    assert!(build.contains("\"lua\": {"), "{build}");
-    assert!(build.contains("stylua"), "{build}");
-}
-
-#[test]
-fn an_opt_in_family_is_rendered_without_detected_files() {
-    let out = rendered(&inputs(
-        Some("[families.lua]\nformat = [\"stylua\"]\n"),
-        &[],
-        &[],
-    ));
-    let build = text(&out, ".dx/BUILD.bazel");
-    assert!(build.contains("\"lua\": {"), "{build}");
-    assert!(build.contains("stylua"), "{build}");
+fn an_opt_in_family_reaches_the_policy_with_or_without_detected_files() {
+    for detected in [&["lua"][..], &[]] {
+        let policy = generated_policy(&rendered(&inputs(
+            Some("[families.lua]\nformat = [\"stylua\"]\n"),
+            detected,
+            &[],
+        )));
+        assert_eq!(
+            policy.families.get("lua").and_then(|lua| lua.get("format")),
+            Some(&vec!["stylua".to_owned()]),
+            "{detected:?}: {policy:?}"
+        );
+    }
 }
 
 #[test]
@@ -808,9 +401,9 @@ fn a_disabled_family_is_dropped() {
         &["python", "core"],
         &["ruff.toml"],
     ));
-    let build = text(&out, ".dx/BUILD.bazel");
-    assert!(build.contains("    disabled = [\"python\"],\n"), "{build}");
-    assert!(!build.contains("\"python\": {"), "{build}");
+    let policy = generated_policy(&out);
+    assert_eq!(policy.disabled, ["python"], "{policy:?}");
+    assert!(!policy.families.contains_key("python"), "{policy:?}");
     assert!(
         !out.keys().any(|path| path.starts_with(".dx/config/ruff/")),
         "{:?}",
@@ -905,13 +498,16 @@ fn a_vale_styles_path_is_bound() {
             "core/quality/corpus_styles/Dx/Markers.yml",
         ],
     );
-    let out = rendered(&case);
-    let build = text(&out, ".dx/BUILD.bazel");
-    assert!(
-        build.contains(
-            "    data = [\n        \"//core/quality:corpus_styles/Dx/Launcher.yml\",\n        \"//core/quality:corpus_styles/Dx/Markers.yml\",\n    ],\n"
-        ),
-        "{build}"
+    assert_eq!(
+        tool_config_targets(&rendered(&case)).get("vale"),
+        Some(&ToolConfigTarget {
+            src: "//:.vale.ini".to_owned(),
+            data: vec![
+                "//core/quality:corpus_styles/Dx/Launcher.yml".to_owned(),
+                "//core/quality:corpus_styles/Dx/Markers.yml".to_owned(),
+            ],
+            tool: "vale".to_owned(),
+        })
     );
 }
 
@@ -926,24 +522,39 @@ fn a_ruff_extend_in_the_root_package_is_bound_and_exported() {
         &["ruff.toml", "configs/base.toml"],
     );
     let out = rendered(&case);
-    let build = text(&out, ".dx/BUILD.bazel");
-    assert!(build.contains("\"//:configs/base.toml\""), "{build}");
-    assert!(text(&out, "BUILD.bazel").contains("\"configs/base.toml\""));
+    let ruff = &tool_config_targets(&out)["ruff"];
+    assert_eq!(
+        ruff.data.last().map(String::as_str),
+        Some("//:configs/base.toml"),
+        "{ruff:?}"
+    );
+    assert_eq!(
+        exported_to_dx(&out),
+        BTreeSet::from(["configs/base.toml".to_owned(), "ruff.toml".to_owned()])
+    );
 }
 
 #[test]
 fn a_reference_that_cannot_be_bound_is_an_error() {
-    for (config, problem) in [
-        ("extend = \"../base.toml\"\n", "outside the repo"),
-        ("extend = \"missing.toml\"\n", "no such file"),
+    for (path, problem) in [
+        ("../base.toml", "it points outside the repo"),
+        ("missing.toml", "no such file or directory in the workspace"),
     ] {
+        let config = format!("extend = \"{path}\"\n");
         let case = with_files(
             inputs(None, &["python"], &["ruff.toml"]),
-            &[("ruff.toml", config)],
+            &[("ruff.toml", config.as_str())],
             &["ruff.toml"],
         );
-        let error = render(&case).expect_err("unbindable reference").to_string();
-        assert!(error.contains(problem), "{error}");
+        assert_eq!(
+            render(&case).expect_err("unbindable reference"),
+            GenerateError::Reference {
+                tool: "ruff".to_owned(),
+                file: "ruff.toml".to_owned(),
+                path: path.to_owned(),
+                problem: problem.to_owned(),
+            }
+        );
     }
 }
 
@@ -957,12 +568,14 @@ fn a_root_native_file_is_bound_for_every_formatter_and_linter() {
         ("cc", "clang_format", ".clang-format"),
         ("shell", "shellcheck", ".shellcheckrc"),
     ] {
-        let out = rendered(&inputs(None, &[family], &[file]));
-        let build = text(&out, ".dx/BUILD.bazel");
-        assert!(build.contains(&format!("tool = \"{id}\"")), "{id}: {build}");
-        assert!(
-            build.contains(&format!("src = \"//:{file}\"")),
-            "{id}: {build}"
+        let targets = tool_config_targets(&rendered(&inputs(None, &[family], &[file])));
+        let target = targets
+            .get(id)
+            .map(|target| (target.src.as_str(), target.tool.as_str()));
+        assert_eq!(
+            target,
+            Some((format!("//:{file}").as_str(), id)),
+            "{targets:?}"
         );
     }
 }
@@ -1029,258 +642,241 @@ fn policy_families_survives_odd_input() {
 
 #[test]
 fn a_root_clippy_toml_is_bound_and_exported_for_rust() {
-    let bound = |files: &[&str], roots: &[&str]| {
-        let out = rendered(&inputs(None, files, roots));
-        let rc = text(&out, dx_preset::PRESET_FILE);
-        let lines: Vec<String> = rc
-            .lines()
-            .filter(|line| line.contains("config:clippy_toml="))
-            .map(str::to_owned)
+    let bound = |families: &[&str], roots: &[&str]| {
+        let out = rendered(&inputs(None, families, roots));
+        let values: Vec<String> = settings(&out)
+            .into_iter()
+            .filter(|entry| entry.0 == "clippy_toml")
+            .map(|entry| entry.1)
             .collect();
-        (lines, out.contains_key("BUILD.bazel"))
+        (values, exported_to_dx(&out))
     };
+    let one = |item: &str| BTreeSet::from([item.to_owned()]);
     assert_eq!(
         bound(&["rust"], &["clippy.toml"]),
-        (
-            vec!["common --@rules_dx//config:clippy_toml=//:clippy.toml".to_owned()],
-            true
-        )
+        (vec!["//:clippy.toml".to_owned()], one("clippy.toml"))
     );
     assert_eq!(
         bound(&["rust"], &["clippy.toml", ".clippy.toml"]),
-        (
-            vec!["common --@rules_dx//config:clippy_toml=//:.clippy.toml".to_owned()],
-            true
-        )
+        (vec!["//:.clippy.toml".to_owned()], one(".clippy.toml"))
     );
-    assert_eq!(bound(&["python"], &["clippy.toml"]), (Vec::new(), false));
+    assert_eq!(
+        bound(&["python"], &["clippy.toml"]),
+        (Vec::new(), BTreeSet::new())
+    );
 }
 
 #[test]
 fn each_bound_config_sets_its_own_config_flag() {
-    let rc = text(&rendered(&case("existing_exports")), dx_preset::PRESET_FILE);
-    let lines: Vec<&str> = rc
-        .lines()
-        .filter(|line| line.contains("//config:config_"))
-        .collect();
-    assert_eq!(
-        lines,
-        [
-            "common --@rules_dx//config:config_ruff=//.dx:ruff",
-            "common --@rules_dx//config:config_yamlfmt=//.dx:yamlfmt",
-        ]
-    );
+    for name in ["python", "existing_exports", "no_root_build"] {
+        let out = rendered(&case(name));
+        let bound: BTreeSet<(String, String)> = tool_config_targets(&out)
+            .into_keys()
+            .map(|id| (format!("config_{id}"), format!("//.dx:{id}")))
+            .collect();
+        assert!(!bound.is_empty(), "{name} binds a root config");
+        let flags: BTreeSet<(String, String)> = settings(&out)
+            .into_iter()
+            .filter(|entry| entry.0.starts_with("config_"))
+            .collect();
+        assert_eq!(flags, bound, "{name}");
+    }
 }
 
-#[test]
-fn a_detected_language_writes_its_setup_flags() {
-    let flag = "common --modify_execution_info=PySdist.*=+block-network";
-    let with = text(
-        &rendered(&inputs(None, &["python"], &[])),
-        dx_preset::PRESET_FILE,
-    );
-    assert!(
-        with.contains(&format!("# The python setup flags.\n{flag}\n")),
-        "{with}"
-    );
-    let without = text(
-        &rendered(&inputs(None, &["rust"], &[])),
-        dx_preset::PRESET_FILE,
-    );
-    assert!(!without.contains(flag), "{without}");
+struct RcCase {
+    toml: Option<&'static str>,
+    families: &'static [&'static str],
+    cc_off: bool,
+    rust_off: bool,
+    clippy: bool,
 }
 
-#[test]
-fn only_a_workspace_whose_languages_need_no_cc_turns_the_cc_toolchains_off() {
-    let rc = |toml: Option<&str>, families: &[&str]| {
-        text(
-            &rendered(&inputs(toml, families, &[])),
-            dx_preset::PRESET_FILE,
-        )
-    };
-    let off = dx_preset::render_cc_off("rules_dx");
-    for families in [&["go"][..], &["java", "python", "core"]] {
-        let found = rc(None, families);
-        assert!(found.ends_with(&off), "{found}");
-    }
-    for families in [
-        &["cc"][..],
-        &["python", "rust"],
-        &["go", "haskell"],
-        &[],
-        &["core", "json", "markdown"],
-    ] {
-        let found = rc(None, families);
-        assert!(!found.contains(&off), "{found}");
-    }
-    let named = rc(Some("[families.cc]\n"), &["python"]);
-    assert!(!named.contains(&off), "{named}");
-}
-
-#[test]
-fn only_a_workspace_without_rust_turns_the_rules_rust_settings_off() {
-    let rc = |families: &[&str]| {
-        text(
-            &rendered(&inputs(None, families, &[])),
-            dx_preset::PRESET_FILE,
-        )
-    };
-    let off = dx_preset::render_rust_off();
-    for families in [&["cc"][..], &["go", "yaml"]] {
-        let found = rc(families);
-        assert!(found.contains(&off), "{found}");
-    }
-    for families in [&["rust"][..], &["cc", "rust"], &[]] {
-        let found = rc(families);
-        assert!(!found.contains(&off), "{found}");
+const fn rc_case(
+    families: &'static [&'static str],
+    cc_off: bool,
+    rust_off: bool,
+    clippy: bool,
+) -> RcCase {
+    RcCase {
+        toml: None,
+        families,
+        cc_off,
+        rust_off,
+        clippy,
     }
 }
 
 #[test]
-fn rust_settings_are_written_only_for_a_rust_workspace() {
-    let rc = |families: &[&str]| -> String {
-        text(
-            &rendered(&inputs(None, families, &[])),
-            dx_preset::PRESET_FILE,
-        )
-    };
-    let lines = [
-        "build --@rules_dx//config:clippy_output_diagnostics=true",
-        "build --@rules_dx//config:rustc_output_diagnostics=true",
-        "build:windows --@rules_dx//config:toolchain_linker_preference=rust",
-    ];
-    let other = rc(&["python", "core", "cc"]);
-    for setting in [
-        "output_diagnostics",
-        "toolchain_linker_preference",
-        "clippy_flag",
-    ] {
-        assert!(!other.contains(setting), "{other}");
-    }
-    let rust = rc(&["rust"]);
-    for line in lines {
-        assert!(rust.lines().any(|found| found == line), "{line}: {rust}");
-    }
-}
-
-#[test]
-fn a_tool_no_family_runs_points_at_the_off_tool() {
-    let off =
-        |tool: &str| format!("common --@rules_dx//config:tool_{tool}=@rules_dx//config:off_tool\n");
-    let rc = |toml: Option<&str>, families: &[&str]| {
-        text(
-            &rendered(&inputs(toml, families, &[])),
-            dx_preset::PRESET_FILE,
-        )
-    };
-    let undetected = rc(None, &["rust"]);
-    for tool in [
-        "actionlint",
-        "biome",
-        "buf",
-        "buildifier",
-        "clang_format",
-        "eslint",
-        "gofumpt",
-        "lychee",
-        "markdown_check",
-        "notebook_outputs",
-        "prettier",
-        "pydoclint",
-        "ruff",
-        "shellcheck",
-        "taplo",
-        "trivy",
-        "ty",
-        "yamlfmt",
-        "zizmor",
-    ] {
-        assert!(undetected.contains(&off(tool)), "{undetected}");
-    }
-    assert!(!undetected.contains(&off("typos")), "{undetected}");
-    let workflows = rc(None, &["core"]);
-    assert!(!workflows.contains(&off("actionlint")), "{workflows}");
-    assert!(!workflows.contains(&off("shellcheck")), "{workflows}");
-    assert!(workflows.contains(&off("buildifier")), "{workflows}");
-    let shell = rc(None, &["shell"]);
-    assert!(!shell.contains(&off("shellcheck")), "{shell}");
-    assert!(shell.contains(&off("actionlint")), "{shell}");
-    assert!(!shell.contains(&off("shfmt")), "{shell}");
-    assert!(!workflows.contains(&off("yamlfmt")), "{workflows}");
-    assert!(workflows.contains(&off("yamllint")), "{workflows}");
-    let image = rc(None, &["oci_image"]);
-    assert!(!image.contains(&off("trivy")), "{image}");
-    assert!(!image.contains(&off("container_structure_test")), "{image}");
-    let helm = rc(None, &["helm"]);
-    assert!(!helm.contains(&off("kubeconform")), "{helm}");
-    let docker = rc(None, &["dockerfile"]);
-    assert!(docker.contains(&off("trivy")), "{docker}");
-    assert!(!docker.contains(&off("hadolint")), "{docker}");
-    let html = rc(None, &["html"]);
-    assert!(!html.contains(&off("prettier")), "{html}");
-    assert!(html.contains(&off("biome")), "{html}");
-    let lua = rc(Some("[families.lua]\nformat = [\"stylua\"]\n"), &[]);
-    assert!(!lua.contains(&off("stylua")), "{lua}");
-    assert!(!lua.contains(&off("selene")), "{lua}");
-    assert!(!lua.contains(&off("luals")), "{lua}");
-    let lua_format_only = rc(
-        Some("[families.lua]\nformat = [\"stylua\"]\nlint = []\ntypecheck = []\n"),
-        &[],
-    );
-    assert!(
-        !lua_format_only.contains(&off("stylua")),
-        "{lua_format_only}"
-    );
-    assert!(
-        lua_format_only.contains(&off("selene")),
-        "{lua_format_only}"
-    );
-    assert!(lua_format_only.contains(&off("luals")), "{lua_format_only}");
-    let detected = rc(None, &["python"]);
-    assert!(detected.contains(&off("pydoclint")), "{detected}");
-    assert!(!detected.contains(&off("ruff")), "{detected}");
-    assert!(!detected.contains(&off("ty")), "{detected}");
-    let opted_in = rc(
-        Some("[families.python]\nlint = [\"pydoclint\", \"ruff\"]\ntypecheck = []\n"),
-        &["python"],
-    );
-    assert!(!opted_in.contains(&off("pydoclint")), "{opted_in}");
-    assert!(!opted_in.contains(&off("ruff")), "{opted_in}");
-    assert!(opted_in.contains(&off("ty")), "{opted_in}");
-}
-
-#[test]
-fn a_detected_family_never_turns_off_a_tool_it_runs() {
-    let selection = dx_config::effective(None).expect("default selection");
-    let flagged: BTreeSet<&str> = crate::FLAGGED_TOOLS
+fn the_rc_holds_the_policy_and_the_flags_of_the_detected_families() {
+    let clippy = tools_gen::TOOL_CONFIGS
         .iter()
-        .map(|entry| {
-            let tool = &entry.0;
-            *tool
-        })
-        .collect();
-    for (id, family) in &selection.families {
-        let rc = text(
-            &rendered(&inputs(None, &[id.as_str()], &[])),
-            dx_preset::PRESET_FILE,
-        );
-        let tools = family
-            .lint
+        .find(|config| config.kind == "flags")
+        .expect("clippy is the flags tool");
+    let cases = [
+        rc_case(&["python"], true, true, false),
+        rc_case(&["java", "python", "core"], true, true, false),
+        rc_case(&["go"], true, true, false),
+        rc_case(&["go", "yaml"], true, true, false),
+        rc_case(&["cc"], false, true, false),
+        rc_case(&["go", "haskell"], false, true, false),
+        rc_case(&["python", "core", "cc"], false, true, false),
+        rc_case(&["rust"], false, false, true),
+        rc_case(&["cc", "rust"], false, false, true),
+        rc_case(&["python", "core", "rust"], false, false, true),
+        rc_case(&[], false, false, false),
+        rc_case(&["core", "json", "markdown"], false, false, false),
+        RcCase {
+            toml: Some("[families.cc]\n"),
+            ..rc_case(&["python"], false, true, false)
+        },
+    ];
+    for case in cases {
+        let named = case
+            .toml
+            .map(|text| config::parse(text).expect("valid dx.toml"));
+        let detected: BTreeSet<&str> = case
+            .families
             .iter()
-            .chain(&family.format)
-            .chain(&family.typecheck)
-            .chain(&family.audit);
-        for tool in tools.filter(|tool| flagged.contains(tool.as_str())) {
-            let off = format!("config:tool_{tool}=@rules_dx//config:off_tool");
-            assert!(
-                !rc.contains(&off),
-                "family {id} runs {tool} but it is off:\n{rc}"
+            .copied()
+            .chain(
+                named
+                    .iter()
+                    .flat_map(|named| named.families.keys().map(String::as_str)),
+            )
+            .collect();
+        let mut expected: BTreeSet<(String, String)> = BTreeSet::from([(
+            "common".to_owned(),
+            format!("--@rules_dx//config:workspace={}", crate::POLICY_LABEL),
+        )]);
+        for (_, flags) in dx_families::setup_flags(detected.iter().copied()) {
+            expected.extend(rc_pairs(&flags.join("\n")));
+        }
+        if case.rust_off {
+            expected.extend(rc_pairs(&dx_preset::render_rust_off()));
+        }
+        if case.cc_off {
+            expected.extend(rc_pairs(&dx_preset::render_cc_off("rules_dx")));
+        }
+        if case.clippy {
+            expected.extend(
+                clippy
+                    .shipped
+                    .lines()
+                    .map(str::trim)
+                    .filter(|line| !line.is_empty())
+                    .chain(["-Dwarnings"])
+                    .map(|line| {
+                        (
+                            "common".to_owned(),
+                            format!("--@rules_dx//config:clippy_flag={line}"),
+                        )
+                    }),
             );
         }
+        let found = generated_rc(&rendered(&inputs(case.toml, case.families, &[])));
+        let clippy_flags: Vec<&str> = found
+            .iter()
+            .filter_map(|pair| setting(&pair.1))
+            .filter(|entry| entry.0 == "clippy_flag")
+            .map(|entry| entry.1)
+            .collect();
+        assert_eq!(
+            clippy_flags.last().copied(),
+            case.clippy.then_some("-Dwarnings"),
+            "{detected:?}"
+        );
+        let found: BTreeSet<(String, String)> = found
+            .into_iter()
+            .filter(|pair| setting(&pair.1).is_none_or(|entry| entry.1 != OFF_TOOL))
+            .collect();
+        assert_eq!(found, expected, "{detected:?}");
     }
-    let kubernetes = text(
-        &rendered(&inputs(None, &["kubernetes"], &[])),
-        dx_preset::PRESET_FILE,
-    );
-    assert!(!kubernetes.contains("tool_kubeconform=@rules_dx//config:off_tool"));
+}
+
+fn off_tools(toml: Option<&str>, families: &[&str]) -> BTreeSet<String> {
+    settings(&rendered(&inputs(toml, families, &[])))
+        .into_iter()
+        .filter(|entry| entry.1 == OFF_TOOL)
+        .filter_map(|entry| entry.0.strip_prefix("tool_").map(str::to_owned))
+        .collect()
+}
+
+#[test]
+fn a_flagged_tool_is_off_exactly_when_no_detected_family_runs_it() {
+    let selection = dx_config::effective(None).expect("default selection");
+    let workspaces = selection
+        .families
+        .keys()
+        .map(|id| vec![id.as_str()])
+        .chain([vec![], vec!["python", "rust", "go"]]);
+    for detected in workspaces {
+        let runs: BTreeSet<&str> = detected
+            .iter()
+            .flat_map(|id| {
+                let family = &selection.families[*id];
+                family
+                    .lint
+                    .iter()
+                    .chain(&family.format)
+                    .chain(&family.typecheck)
+                    .chain(&family.audit)
+                    .map(String::as_str)
+            })
+            .collect();
+        let expected: BTreeSet<String> = crate::FLAGGED_TOOLS
+            .iter()
+            .filter(|entry| {
+                let (tool, runners) = (&entry.0, &entry.1);
+                !runs.contains(tool) && !runners.iter().any(|runner| runs.contains(runner))
+            })
+            .map(|entry| entry.0.to_owned())
+            .collect();
+        assert_eq!(off_tools(None, &detected), expected, "{detected:?}");
+    }
+}
+
+struct OffCase {
+    toml: Option<&'static str>,
+    families: &'static [&'static str],
+    on: &'static [&'static str],
+    off: &'static [&'static str],
+}
+
+#[test]
+fn dx_toml_tool_choices_decide_which_tools_are_off() {
+    let cases = [
+        OffCase {
+            toml: None,
+            families: &["helm"],
+            on: &["kubeconform"],
+            off: &[],
+        },
+        OffCase {
+            toml: Some("[families.lua]\nformat = [\"stylua\"]\n"),
+            families: &[],
+            on: &["stylua", "selene", "luals"],
+            off: &[],
+        },
+        OffCase {
+            toml: Some("[families.lua]\nformat = [\"stylua\"]\nlint = []\ntypecheck = []\n"),
+            families: &[],
+            on: &["stylua"],
+            off: &["selene", "luals"],
+        },
+        OffCase {
+            toml: Some("[families.python]\nlint = [\"pydoclint\", \"ruff\"]\ntypecheck = []\n"),
+            families: &["python"],
+            on: &["pydoclint", "ruff"],
+            off: &["ty"],
+        },
+    ];
+    for case in cases {
+        let found = off_tools(case.toml, case.families);
+        for tool in case.on {
+            assert!(!found.contains(*tool), "{tool} stays on: {found:?}");
+        }
+        for tool in case.off {
+            assert!(found.contains(*tool), "{tool} is off: {found:?}");
+        }
+    }
 }

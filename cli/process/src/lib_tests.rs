@@ -72,8 +72,13 @@ fn override_without_marker_fails() {
             path: other.clone()
         }
     );
-    assert!(err.to_string().contains("--workspace"));
-    assert!(err.to_string().contains(&other.display().to_string()));
+    assert_eq!(
+        err.to_string(),
+        format!(
+            "--workspace {} has no MODULE.bazel (workspace_not_found)",
+            other.display()
+        )
+    );
 }
 
 #[test]
@@ -89,8 +94,10 @@ fn missing_module_lists_searched_and_suggests_override() {
             searched: vec![sub, repo]
         }
     );
-    assert!(err.to_string().contains("--workspace"));
-    assert!(err.to_string().contains("or run dx init here to start one"));
+    assert_eq!(
+        err.to_string(),
+        "no MODULE.bazel in 2 directories; run inside a workspace, pass --workspace <path>, or run dx init here to start one (workspace_not_found)"
+    );
 }
 
 #[test]
@@ -214,9 +221,10 @@ fn protected_check_rejects_conflict_without_echoing_values() {
     let err =
         check_protected(&["--keep_going=false".to_owned()], &protected).expect_err("conflict");
     assert_eq!(err.kind(), dx_error::ErrorKind::Usage);
-    assert!(err.to_string().contains("conflicting_option"));
-    assert!(!err.to_string().contains("false"));
-    assert!(err.to_string().contains("--keep_going"));
+    assert_eq!(
+        err.to_string(),
+        "conflicting_option: --keep_going conflicts with required workflow policy"
+    );
 }
 
 #[test]
@@ -228,10 +236,10 @@ fn protected_check_rejects_bare_name_against_valued_requirement() {
     }];
     let err = check_protected(&["--config=other".to_owned()], &protected).expect_err("conflict");
     assert_eq!(err.kind(), dx_error::ErrorKind::Usage);
-    assert!(err.to_string().contains("conflicting_option"));
-    assert!(!err.to_string().contains("other"));
-    assert!(!err.to_string().contains("dx"));
-    assert!(err.to_string().contains("--config"));
+    assert_eq!(
+        err.to_string(),
+        "conflicting_option: --config conflicts with required workflow policy"
+    );
 }
 
 #[test]
@@ -251,8 +259,7 @@ fn protected_check_accepts_allowed_extras_beside_required() {
         vec!["--config=ci".to_owned(), "--config=dx".to_owned()]
     );
     let err = check_protected(&["--config=other".to_owned()], &protected).expect_err("conflict");
-    assert_eq!(err.kind(), dx_error::ErrorKind::Usage);
-    assert!(err.to_string().contains("conflicting_option"));
+    assert_eq!(err, conflicting_option("config"));
 }
 
 #[test]
@@ -267,9 +274,10 @@ fn protected_check_rejects_unconditional_flag() {
         &protected,
     )
     .expect_err("conflict");
-    assert_eq!(err.kind(), dx_error::ErrorKind::Usage);
-    assert!(err.to_string().contains("conflicting_option"));
-    assert!(!err.to_string().contains("/tmp/bep.json"));
+    assert_eq!(
+        err.to_string(),
+        "conflicting_option: --build_event_json_file conflicts with required workflow policy"
+    );
 }
 
 #[test]
@@ -319,18 +327,24 @@ fn startup_and_binary_args_are_detected() {
 
 #[test]
 fn internal_errors_render_without_echoing_values() {
-    let err = invalid_required_option("keep_going");
-    assert!(err.to_string().contains("--keep_going"));
+    assert_eq!(
+        invalid_required_option("keep_going").to_string(),
+        format!(
+            "internal_error: required workflow option --keep_going is missing; {BUG_REPORT_HINT}"
+        )
+    );
     let setting_err =
         setting_name("clippy_output_diagnostics=true").expect_err("malformed setting");
-    assert!(
-        setting_err
-            .to_string()
-            .contains("malformed required setting")
+    assert_eq!(
+        setting_err.to_string(),
+        format!(
+            "internal_error: malformed required setting clippy_output_diagnostics=true; expected --name=value; {BUG_REPORT_HINT}"
+        )
     );
-    let command_err = unsupported_command("lint");
-    assert!(command_err.to_string().contains("lint"));
-    assert!(command_err.to_string().ends_with(BUG_REPORT_HINT));
+    assert_eq!(
+        unsupported_command("lint").to_string(),
+        format!("internal_error: lint does not support this plan; {BUG_REPORT_HINT}")
+    );
 }
 
 fn build_workflow_argv(
@@ -341,8 +355,8 @@ fn build_workflow_argv(
     labels: &[String],
     startup_options: &[String],
 ) -> Result<Vec<String>, DxError> {
-    let _guard = dx_testing::serial();
-    super::build_workflow_argv(
+    build_workflow_argv_with(
+        ArgvPolicy::new(&BazelRcPolicy::hermetic()),
         WorkflowArgv::new(
             bazel_command,
             SharedSettingGuards::new("rules_dx", bazel_command, false)?,
@@ -436,9 +450,10 @@ fn workflow_argv_rejects_startup_options() {
         &[],
     )
     .expect_err("startup");
-    assert_eq!(err, startup_option("output_base"));
-    assert!(err.to_string().contains("native bazel"));
-    assert!(!err.to_string().contains("/tmp/x"));
+    assert_eq!(
+        err.to_string(),
+        "invalid_usage: --output_base is a startup option; use native bazel"
+    );
 }
 
 #[test]
@@ -453,8 +468,11 @@ fn workflow_argv_rejects_test_binary_args_outside_test_commands() {
             &[],
         )
         .expect_err("binary args");
-        assert_eq!(err, test_binary_args("test_arg"), "{command}");
-        assert!(err.to_string().contains("native bazel"), "{command}: {err}");
+        assert_eq!(
+            err.to_string(),
+            "invalid_usage: --test_arg targets the test binary; use native bazel",
+            "{command}"
+        );
     }
 }
 
@@ -563,8 +581,7 @@ fn workflow_argv_still_protects_capture_options_on_test_commands() {
         &[],
     )
     .expect_err("protected capture option");
-    assert_eq!(err.kind(), dx_error::ErrorKind::Usage);
-    assert!(err.to_string().contains("conflicting_option"));
+    assert_eq!(err, conflicting_option("build_event_json_file"));
     let workflow_err = build_workflow_argv(
         "test",
         &["--output_base=/tmp/x".to_owned()],
@@ -574,7 +591,7 @@ fn workflow_argv_still_protects_capture_options_on_test_commands() {
         &[],
     )
     .expect_err("startup option");
-    assert_eq!(workflow_err.kind(), dx_error::ErrorKind::Usage);
+    assert_eq!(workflow_err, startup_option("output_base"));
 }
 
 #[test]
@@ -590,22 +607,24 @@ fn qualified_startup_options_validate_as_single_tokens() {
             "{token} must pass through as one token"
         );
     }
-    for token in ["--output_base", "--output_base=", "--output_user_root"] {
+    for (token, flag) in [
+        ("--output_base", "output_base"),
+        ("--output_base=", "output_base"),
+        ("--output_user_root", "output_user_root"),
+    ] {
         let err = validate_startup_option(token).expect_err("missing value");
         assert_eq!(
             err,
             StartupOptionError::MissingValue {
-                flag: token
-                    .strip_prefix("--")
-                    .expect("flag")
-                    .split('=')
-                    .next()
-                    .expect("name")
-                    .to_owned(),
+                flag: flag.to_owned(),
             },
             "{token}"
         );
-        assert!(err.to_string().contains("missing value"), "{token}: {err}");
+        assert_eq!(
+            err.to_string(),
+            format!("missing value: --bazel-startup-option --{flag} needs =<path>"),
+            "{token}"
+        );
     }
     for (token, flag) in [
         ("--jobs=4", "jobs"),
@@ -631,7 +650,13 @@ fn qualified_startup_options_validate_as_single_tokens() {
             },
             "{token:?}"
         );
-        assert!(err.to_string().contains("unsupported"), "{token:?}: {err}");
+        assert_eq!(
+            err.to_string(),
+            format!(
+                "unsupported startup option: --{flag}; want --output_base=<path>|--output_user_root=<path>"
+            ),
+            "{token:?}"
+        );
     }
 }
 
@@ -707,16 +732,16 @@ fn workflow_argv_inserts_startup_options_before_the_verb() {
 
 #[test]
 fn execution_gaps_forwarding_matrix_is_wont_fix() {
-    for startup in [
-        "--bazelrc=/tmp/rc",
-        "--home_rc",
-        "--nohome_rc",
-        "--system_rc",
-        "--nosystem_rc",
-        "--output_base=/tmp/x",
-        "--output_user_root=/tmp/y",
-        "--host_jvm_args=-Xmx1g",
-        "--server_jvm_out=/tmp/jvm.out",
+    for (startup, flag) in [
+        ("--bazelrc=/tmp/rc", "bazelrc"),
+        ("--home_rc", "home_rc"),
+        ("--nohome_rc", "nohome_rc"),
+        ("--system_rc", "system_rc"),
+        ("--nosystem_rc", "nosystem_rc"),
+        ("--output_base=/tmp/x", "output_base"),
+        ("--output_user_root=/tmp/y", "output_user_root"),
+        ("--host_jvm_args=-Xmx1g", "host_jvm_args"),
+        ("--server_jvm_out=/tmp/jvm.out", "server_jvm_out"),
     ] {
         assert!(
             is_startup_option(startup),
@@ -731,11 +756,7 @@ fn execution_gaps_forwarding_matrix_is_wont_fix() {
             &[],
         )
         .expect_err("startup must fail");
-        assert!(
-            err.kind() == dx_error::ErrorKind::Usage,
-            "{startup} produced {err:?}"
-        );
-        assert!(err.to_string().contains("native bazel"), "{startup}: {err}");
+        assert_eq!(err, startup_option(flag), "{startup}");
     }
     for binary in ["--test_arg=fast", "--test_arg"] {
         assert!(
@@ -751,10 +772,7 @@ fn execution_gaps_forwarding_matrix_is_wont_fix() {
             &[],
         )
         .expect_err("test-binary must fail outside test commands");
-        assert!(
-            err.kind() == dx_error::ErrorKind::Usage,
-            "{binary} produced {err:?}"
-        );
+        assert_eq!(err, test_binary_args("test_arg"), "{binary}");
     }
 }
 
@@ -781,8 +799,7 @@ fn quality_workflows_reject_nokeep_going() {
         &[],
     )
     .expect_err("nokeep_going");
-    assert_eq!(err.kind(), dx_error::ErrorKind::Usage);
-    assert!(err.to_string().contains("conflicting_option"));
+    assert_eq!(err, conflicting_option("nokeep_going"));
 }
 
 #[test]
@@ -801,9 +818,10 @@ fn workflow_argv_rejects_protected_conflicts() {
         &[],
     )
     .expect_err("conflict");
-    assert_eq!(err.kind(), dx_error::ErrorKind::Usage);
-    assert!(!err.to_string().contains("/tmp/bep.json"));
-    assert!(!err.to_string().contains("/tmp/required.json"));
+    assert_eq!(
+        err.to_string(),
+        "conflicting_option: --build_event_json_file conflicts with required workflow policy"
+    );
 }
 
 #[test]
@@ -1059,17 +1077,37 @@ fn real_fs_dangling_marker_reports_unreadable() {
     let marker = root.join("MODULE.bazel");
     dx_os_sys_core::fs::link_dir(&root.join("missing-target"), &marker).expect("dangling link");
     let err = discover_real(&root, Some(root.as_path())).expect_err("broken override");
-    assert!(
-        matches!(err, DiscoverError::UnreadableOverride { ref path, .. } if *path == root),
-        "got {err:?}"
+    let DiscoverError::UnreadableOverride {
+        ref path,
+        ref reason,
+    } = err
+    else {
+        panic!("got {err:?}");
+    };
+    assert_eq!(*path, root);
+    assert_eq!(
+        err.to_string(),
+        format!(
+            "--workspace {}: MODULE.bazel is unreadable ({reason}); check the symlink target or permissions (workspace_unreadable)",
+            root.display()
+        )
     );
-    assert!(err.to_string().contains("workspace_unreadable"));
     let ancestor_err = discover_real(&root.join("sub"), None).expect_err("broken ancestor");
-    assert!(
-        matches!(ancestor_err, DiscoverError::UnreadableMarker { ref path, .. } if *path == root),
-        "got {ancestor_err:?}"
+    let DiscoverError::UnreadableMarker {
+        path: ref marker_dir,
+        reason: ref marker_reason,
+    } = ancestor_err
+    else {
+        panic!("got {ancestor_err:?}");
+    };
+    assert_eq!(*marker_dir, root);
+    assert_eq!(
+        ancestor_err.to_string(),
+        format!(
+            "{}/MODULE.bazel is unreadable ({marker_reason}); check the symlink target or permissions (workspace_unreadable)",
+            root.display()
+        )
     );
-    assert!(ancestor_err.to_string().contains("workspace_unreadable"));
     scratch.close().expect("cleanup");
 }
 
@@ -1163,7 +1201,9 @@ fn bazel_head_settings_follow_options_for_build_like_verbs_only() {
     }
     for verb in ["fetch", "query", "info"] {
         assert!(
-            !head.argv(verb).iter().any(|arg| arg.contains("config:x")),
+            !head
+                .argv(verb)
+                .contains(&"--@rules_dx//config:x=true".to_owned()),
             "{verb}"
         );
     }

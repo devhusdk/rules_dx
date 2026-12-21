@@ -1,4 +1,5 @@
 use serde_json::Value;
+use std::collections::BTreeSet;
 use std::env;
 use std::fs;
 
@@ -17,11 +18,8 @@ impl StatusRun {
             .find(|event| event["event"] == "status" && event["name"] == name)
     }
 
-    fn error_code(&self) -> Option<&str> {
-        self.events
-            .iter()
-            .find(|event| event["event"] == "error")
-            .and_then(|event| event["code"].as_str())
+    fn error(&self) -> Option<&Value> {
+        self.events.iter().find(|event| event["event"] == "error")
     }
 
     fn tools_record(&self) -> Option<&Value> {
@@ -40,12 +38,25 @@ fn read(key: &str) -> Result<String, Failure> {
     Ok(text)
 }
 
+fn release() -> String {
+    read("DX_PREBUILT_PINS")
+        .unwrap()
+        .lines()
+        .find_map(|line| {
+            line.strip_prefix("DX_VERSION = \"")?
+                .strip_suffix('"')
+                .map(str::to_owned)
+        })
+        .expect("pins.bzl must define DX_VERSION")
+}
+
 #[test]
 fn the_public_label_answers_help_from_the_consumer_repository() {
     let help = read("DX_PUBLIC_HELP").unwrap();
-    assert!(
-        help.starts_with("dx - Run Bazel workflows"),
-        "the public launcher must print its own help: {help}"
+    assert_eq!(
+        help.lines().next(),
+        Some("dx - Run Bazel workflows"),
+        "{help}"
     );
 }
 
@@ -58,25 +69,59 @@ fn root_module_public_label_is_the_source_binary() {
     );
 }
 
+fn status_rows(text: &str) -> Vec<(&str, &str, &str)> {
+    text.lines()
+        .filter_map(|line| {
+            let (name, rest) = line.split_once(": ")?;
+            let (state, rest) = rest.split_once(" (")?;
+            let (detail, _hint) = rest.rsplit_once(") hint: ")?;
+            Some((name, state, detail))
+        })
+        .collect()
+}
+
 #[test]
 fn the_public_label_runs_real_commands_over_a_consumer_workspace() {
-    let pins = read("DX_PREBUILT_PINS").unwrap();
-    let release = pins
-        .lines()
-        .find_map(|line| line.strip_prefix("DX_VERSION = \""))
-        .and_then(|rest| rest.strip_suffix('"'))
-        .expect("pins.bzl must define DX_VERSION");
-    let version = read("DX_PUBLIC_VERSION").unwrap();
-    assert!(
-        version.contains(&format!("dx {release}")),
-        "version: {version}"
+    let release = release();
+    assert_eq!(
+        read("DX_PUBLIC_VERSION").unwrap(),
+        format!("dx {release}\n")
     );
     let status = read("DX_PUBLIC_STATUS").unwrap();
-    assert!(status.contains("pin: ok"), "status: {status}");
+    let rows: Vec<(&str, &str, String)> = status_rows(&status)
+        .into_iter()
+        .filter(|row| matches!(row.0, "module" | "pin"))
+        .map(|(name, state, detail)| (name, state, detail.to_owned()))
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            (
+                "module",
+                "ok",
+                format!("available: rules_dx {release} matches dx {release}")
+            ),
+            (
+                "pin",
+                "ok",
+                format!("MODULE.bazel pins rules_dx {release}, matching this dx")
+            ),
+        ],
+        "{status}"
+    );
     let completion = read("DX_PUBLIC_COMPLETION").unwrap();
-    assert!(
-        completion.contains("_clap_complete_dx"),
-        "completion: {completion}"
+    let registrations: Vec<Vec<&str>> = completion
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("complete "))
+        .map(|flags| flags.split_whitespace().rev().take(3).collect())
+        .collect();
+    assert_eq!(
+        registrations,
+        [
+            ["dx", "_clap_complete_dx", "-F"],
+            ["dx", "_clap_complete_dx", "-F"]
+        ],
+        "{completion}"
     );
 }
 
@@ -100,263 +145,439 @@ fn status_run(key: &str) -> Result<StatusRun, Failure> {
     Ok(run)
 }
 
-#[test]
-fn consumer_status_reports_a_healthy_selected_tool() {
-    let run = status_run("DX_STATUS_HEALTHY").unwrap();
-    assert_eq!(run.exit, 0i32, "{}", run.stderr);
-    assert_eq!(run.check("module").unwrap()["severity"], "info");
-    assert_eq!(run.check("pin").unwrap()["severity"], "info");
-    let tools = run.check("tools").unwrap();
-    assert_eq!(tools["severity"], "info", "{tools}");
-    let detail = tools["detail"].as_str().expect("detail");
-    assert!(detail.starts_with("available:"), "{tools}");
-    assert!(detail.contains("aaaaaaaaaaaa"), "{tools}");
-    assert_eq!(run.tools_record().unwrap()["availability"], "available");
-    assert_eq!(run.tools_record().unwrap()["source"], "workspace-record");
-    assert_eq!(run.error_code(), None);
+type Check = (String, String, String, String);
+
+fn check(name: &str, severity: &str, detail: &str, hint: &str) -> Check {
+    (
+        name.to_owned(),
+        severity.to_owned(),
+        detail.to_owned(),
+        hint.to_owned(),
+    )
 }
 
 #[test]
-fn consumer_status_keeps_unobserved_evidence_unknown() {
-    let run = status_run("DX_STATUS_UNSELECTED").unwrap();
-    assert_eq!(run.exit, 0i32, "{}", run.stderr);
-    let tools = run.check("tools").unwrap();
-    assert_eq!(tools["severity"], "warning");
-    assert!(
-        tools["detail"]
-            .as_str()
-            .expect("detail")
-            .starts_with("unknown:"),
-        "{tools}"
+fn consumer_status_reports_each_check_and_fails_on_errors() {
+    let release = release();
+    let module_ok = check(
+        "module",
+        "info",
+        &format!("available: rules_dx {release} matches dx {release}"),
+        "dx status",
     );
-    assert_eq!(tools["hint"], "dx sync");
-    assert_eq!(run.tools_record().unwrap()["availability"], "unknown");
-}
-
-#[test]
-fn consumer_status_findings_use_their_own_error_code() {
-    let bare = status_run("DX_STATUS_BARE").unwrap();
-    assert_eq!(bare.exit, 1i32);
-    assert_eq!(bare.error_code(), Some("status_check_failed"));
-    assert_eq!(bare.check("module").unwrap()["severity"], "error");
-    assert_eq!(bare.check("module").unwrap()["hint"], "dx init");
-    assert_eq!(bare.check("pin").unwrap()["severity"], "warning");
-    let skew = status_run("DX_STATUS_SKEW").unwrap();
-    assert_eq!(skew.exit, 1i32);
-    assert_eq!(skew.error_code(), Some("status_check_failed"));
-    let module = skew.check("module").unwrap();
-    assert!(
-        module["detail"].as_str().expect("detail").contains("9.9.9"),
-        "{module}"
+    let pin_ok = check(
+        "pin",
+        "info",
+        &format!("MODULE.bazel pins rules_dx {release}, matching this dx"),
+        "dx status",
     );
-}
-
-#[test]
-fn consumer_status_detects_missing_and_corrupt_tools() {
+    let unselected = check(
+        "tools",
+        "warning",
+        "unknown: no managed environment is selected in .dx/local/setups/current",
+        "dx sync",
+    );
     let missing = if cfg!(windows) {
         "tool is missing"
     } else {
         "tool points at a missing Bazel artifact"
     };
-    for (key, problem) in [
-        ("DX_STATUS_MISSING_TOOL", missing),
-        ("DX_STATUS_CORRUPT_TOOL", "tool is not a managed link"),
-    ] {
-        let run = status_run(key).unwrap();
-        assert_eq!(run.exit, 1i32, "{key}");
-        assert_eq!(run.error_code(), Some("status_check_failed"), "{key}");
-        assert!(
-            run.stderr.contains("failed checks: tools"),
-            "{key}: {}",
-            run.stderr
-        );
-        let tools = run.check("tools").unwrap();
-        assert_eq!(tools["severity"], "error", "{key}");
-        let detail = tools["detail"].as_str().expect("detail");
-        assert!(detail.starts_with("unavailable:"), "{key}: {tools}");
-        assert!(detail.contains(problem), "{key}: {tools}");
-        assert_eq!(tools["hint"], "dx sync", "{key}");
-        assert_eq!(
-            run.tools_record().unwrap()["availability"],
+    let unavailable = |problem: &str| {
+        check(
+            "tools",
+            "error",
+            &format!("unavailable: environment aaaaaaaaaaaa: {problem}"),
+            "dx sync",
+        )
+    };
+    let failed = |checks: &str| {
+        Some(format!(
+            "status_check_failed: failed checks: {checks} (see hint)"
+        ))
+    };
+    let cases = [
+        (
+            "DX_STATUS_HEALTHY",
+            0i32,
+            None,
+            vec![
+                module_ok.clone(),
+                check(
+                    "tools",
+                    "info",
+                    "available: 1 managed tool in environment aaaaaaaaaaaa",
+                    "dx sync",
+                ),
+                pin_ok.clone(),
+            ],
+            "available",
+        ),
+        (
+            "DX_STATUS_UNSELECTED",
+            0i32,
+            None,
+            vec![module_ok.clone(), unselected.clone(), pin_ok.clone()],
+            "unknown",
+        ),
+        (
+            "DX_STATUS_SKEW",
+            1i32,
+            failed("module"),
+            vec![
+                check(
+                    "module",
+                    "error",
+                    &format!("unavailable: MODULE.bazel declares rules_dx 9.9.9, dx is {release}"),
+                    &format!("dx upgrade --to {release}"),
+                ),
+                unselected.clone(),
+                check(
+                    "pin",
+                    "warning",
+                    &format!("MODULE.bazel pins rules_dx 9.9.9; this dx is {release}"),
+                    "dx upgrade",
+                ),
+            ],
+            "unknown",
+        ),
+        (
+            "DX_STATUS_BARE",
+            1i32,
+            failed("module"),
+            vec![
+                check(
+                    "module",
+                    "error",
+                    "unavailable: MODULE.bazel and its includes have no rules_dx dependency",
+                    "dx init",
+                ),
+                unselected,
+                check(
+                    "pin",
+                    "warning",
+                    &format!("MODULE.bazel pins no rules_dx version (this dx is {release})"),
+                    "dx init --apply",
+                ),
+            ],
+            "unknown",
+        ),
+        (
+            "DX_STATUS_MISSING_TOOL",
+            1i32,
+            failed("tools"),
+            vec![module_ok.clone(), unavailable(missing), pin_ok.clone()],
             "unavailable",
+        ),
+        (
+            "DX_STATUS_CORRUPT_TOOL",
+            1i32,
+            failed("tools"),
+            vec![module_ok, unavailable("tool is not a managed link"), pin_ok],
+            "unavailable",
+        ),
+    ];
+    for (key, exit, error, checks, tools) in cases {
+        let run = status_run(key).unwrap();
+        let actual_checks: Vec<Check> = ["module", "tools", "pin"]
+            .into_iter()
+            .filter_map(|name| {
+                let event = run.check(name)?;
+                let field = |field: &str| event[field].as_str().unwrap_or_default().to_owned();
+                Some((
+                    name.to_owned(),
+                    field("severity"),
+                    field("detail"),
+                    field("hint"),
+                ))
+            })
+            .collect();
+        let actual_error = run.error().map(|event| {
+            format!(
+                "{}: {}",
+                event["code"].as_str().unwrap_or_default(),
+                event["message"].as_str().unwrap_or_default()
+            )
+        });
+        let stderr = error
+            .as_ref()
+            .map(|error| format!("dx: {error}\n"))
+            .unwrap_or_default();
+        let availability = run
+            .tools_record()
+            .map(|record| record["availability"].clone());
+        assert_eq!(
+            (
+                run.exit,
+                actual_error,
+                run.stderr,
+                actual_checks,
+                availability
+            ),
+            (exit, error, stderr, checks, Some(tools.into())),
             "{key}"
         );
     }
 }
 
-fn error_event(output: &str) -> Option<Value> {
+fn events(output: &str) -> Vec<Value> {
     output
         .lines()
-        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+        .map(|line| serde_json::from_str::<Value>(line).expect("--output=json prints JSON lines"))
+        .collect()
+}
+
+fn error_event(output: &str) -> Option<Value> {
+    events(output)
+        .into_iter()
         .find(|event| event["event"] == "error")
+}
+
+fn finished(output: &str) -> Option<(Value, Value)> {
+    events(output)
+        .into_iter()
+        .find(|event| event["event"] == "command_finished")
+        .map(|event| {
+            (
+                event["exit_code"].clone(),
+                event["results_complete"].clone(),
+            )
+        })
 }
 
 #[test]
 fn consumer_dependency_sets_audit_and_reject_edit() {
-    for (key, set) in [
-        ("DX_SETS_SECURITY", "pypi-frontend"),
-        ("DX_SETS_SECURITY_NPM", "web"),
-        ("DX_SETS_SECURITY_RUBY", "gems"),
-        ("DX_SETS_SECURITY_CARGO", "crates"),
-        ("DX_SETS_SECURITY_CPAN", "cpan_deps"),
-        ("DX_SETS_SECURITY_SWIFTPM", "swiftpm"),
-        ("DX_SETS_SECURITY_COMPOSER", "vendor"),
+    for (key, set, family) in [
+        ("DX_SETS_SECURITY", "pypi-frontend", "pypi"),
+        ("DX_SETS_SECURITY_NPM", "web", "npm"),
+        ("DX_SETS_SECURITY_RUBY", "gems", "rubygems"),
+        ("DX_SETS_SECURITY_CARGO", "crates", "cargo"),
+        ("DX_SETS_SECURITY_CPAN", "cpan_deps", "cpan"),
+        ("DX_SETS_SECURITY_SWIFTPM", "swiftpm", "swifturl"),
+        ("DX_SETS_SECURITY_COMPOSER", "vendor", "packagist"),
     ] {
         let error = error_event(&read(key).unwrap()).unwrap();
-        assert_eq!(error["code"], "offline_required", "{key}: {error}");
-        assert!(
-            error["message"]
-                .as_str()
-                .is_some_and(|message| message.starts_with(&format!(
-                    "audit security: failed to assess {set}: offline_required:"
-                ))),
-            "{key}: {error}"
+        assert_eq!(
+            (&error["code"], &error["message"]),
+            (
+                &"offline_required".into(),
+                &format!(
+                    "audit security: failed to assess {set}: no advisory data on disk for {set}: no {family} advisories under .dx/local/advisory (run once without --offline to download it)"
+                )
+                .into()
+            ),
+            "{key}"
         );
     }
     let license = read("DX_SETS_LICENSE").unwrap();
-    assert!(
-        license.contains("audit_license_clean"),
+    let notices: Vec<Value> = events(&license)
+        .into_iter()
+        .filter(|event| event["event"] == "notice")
+        .map(|event| event["code"].clone())
+        .collect();
+    assert_eq!(
+        notices,
+        ["audit_license_clean"],
         "license passes with no packages: {license}"
     );
-    let uv_edit = read("DX_SETS_EDIT").unwrap();
-    assert!(
-        uv_edit.contains("update needs one package, not a whole set"),
-        "edit asks for a package of the configured uv set: {uv_edit}"
+    assert_eq!(
+        finished(&license),
+        Some((0.into(), true.into())),
+        "{license}"
     );
-    let update = read("DX_SETS_UPDATE_RUBY").unwrap();
-    assert!(
-        update.contains("offline_required"),
-        "configured ruby sets check through the lock step: {update}"
-    );
-    let gems_edit = read("DX_SETS_EDIT_PINNED").unwrap();
-    assert!(
-        gems_edit.contains("update pending: gems:rack 1.0 is not declared in apps/rb/Gemfile"),
-        "edit leaves the configured ruby set undeclared: {gems_edit}"
-    );
-    let cargo_edit = read("DX_SETS_EDIT_CARGO").unwrap();
-    assert!(
-        cargo_edit
-            .contains("update pending: crates:serde 2.0.0 is not declared in apps/rs/Cargo.toml"),
-        "edit plans an undeclared cargo package without writing: {cargo_edit}"
-    );
-    assert!(
-        cargo_edit.contains("cannot resolve cargo hub \"crates\""),
-        "update refuses a cargo hub missing from use_repo: {cargo_edit}"
-    );
-    let composer_edit = read("DX_SETS_EDIT_COMPOSER").unwrap();
-    assert!(
-        composer_edit.contains("acme/other"),
-        "update refuses an undeclared composer package: {composer_edit}"
-    );
-    let opam_edit = read("DX_SETS_EDIT_OPAM").unwrap();
-    assert!(
-        opam_edit.contains("lwt"),
-        "update refuses an undeclared opam package: {opam_edit}"
-    );
-}
-
-#[test]
-fn consumer_init_creates_a_new_directory() {
-    let apply = read("DX_INIT_DIR_APPLY").unwrap();
-    for path in [
-        "wrote myproj/MODULE.bazel\n",
-        "wrote myproj/.bazelversion\n",
+    for (key, code, message, exit) in [
+        (
+            "DX_SETS_EDIT",
+            "invalid_arguments",
+            "update needs one package, not a whole set: \"pypi-frontend\" selects the set; use `pypi-frontend:<package> <version>`",
+            2i32,
+        ),
+        (
+            "DX_SETS_UPDATE_RUBY",
+            "offline_required",
+            "failed to check gems: offline_required: cannot update gems without network (re-run without --offline once connected)",
+            1i32,
+        ),
+        (
+            "DX_SETS_EDIT_PINNED",
+            "update_widen_failed",
+            "update pending: gems:rack 1.0 is not declared in apps/rb/Gemfile (run `dx update gems:rack 1.0 --apply`)",
+            1i32,
+        ),
+        (
+            "DX_SETS_EDIT_CARGO",
+            "update_widen_failed",
+            "update pending: crates:serde 2.0.0 is not declared in apps/rs/Cargo.toml (run `dx update crates:serde 2.0.0 --apply`)",
+            1i32,
+        ),
+        (
+            "DX_SETS_EDIT_CARGO_HUB",
+            "update_set_unsupported",
+            "cannot check crates: dependency set \"crates\" cannot resolve cargo hub \"crates\": MODULE.bazel must list \"crates\" in use_repo of the crate extension",
+            1i32,
+        ),
+        (
+            "DX_SETS_EDIT_COMPOSER",
+            "update_widen_failed",
+            "failed to add vendor:acme/other: unsupported manifest shape in apps/php/composer.json: expected exact semver (nothing added)",
+            1i32,
+        ),
+        (
+            "DX_SETS_EDIT_OPAM",
+            "update_widen_failed",
+            "failed to add ocaml_app:lwt: unsupported manifest shape in apps/ml/ocaml_app.opam: expected exact semver (nothing added)",
+            1i32,
+        ),
+        (
+            "DX_SETS_BAD_KIND",
+            "invalid_arguments",
+            "cannot read dependency sets from MODULE.bazel: npm.npm_translate_lock at line 3 needs literal arguments",
+            2i32,
+        ),
     ] {
-        assert!(apply.contains(path), "apply lacks {path}: {apply}");
-    }
-    assert!(
-        apply.contains("exit=0"),
-        "apply records its exit code: {apply}"
-    );
-    let module = read("DX_SCAFFOLD_MODULE").unwrap();
-    assert!(
-        module.contains("name = \"myproj\""),
-        "the module is named after the directory: {module}"
-    );
-    assert!(
-        !module.contains("include("),
-        "the module includes nothing: {module}"
-    );
-    assert!(
-        !apply.contains("third_party/rules_dx"),
-        "init writes no third_party/rules_dx: {apply}"
-    );
-    assert!(
-        !read("DX_SCAFFOLD_BAZELVERSION").unwrap().trim().is_empty(),
-        "a fresh directory pins Bazel"
-    );
-    let reapply = read("DX_INIT_DIR_REAPPLY").unwrap();
-    assert!(
-        reapply.contains("exit=0"),
-        "re-apply into the now-initialised directory succeeds: {reapply}"
-    );
-    assert!(
-        !reapply.contains("wrote myproj/MODULE.bazel\n"),
-        "re-apply leaves MODULE.bazel alone: {reapply}"
-    );
-}
-
-#[test]
-fn consumer_init_applies_and_rechecks_a_foreign_tree() {
-    let apply = read("DX_INIT_APPLY").unwrap();
-    for file in [
-        ".bazelignore",
-        ".envrc",
-        ".vscode/settings.json",
-        ".github/workflows/ci.yml",
-        "AGENTS.md",
-    ] {
-        assert!(
-            apply.contains(&format!("wrote {file}\n")),
-            "init writes {file}: {apply}"
+        let output = read(key).unwrap();
+        let error = error_event(&output).unwrap();
+        assert_eq!(
+            (&error["code"], &error["message"]),
+            (&code.into(), &message.into()),
+            "{key}: {output}"
+        );
+        assert_eq!(
+            finished(&output).map(|(exit_code, _)| exit_code),
+            Some(exit.into()),
+            "{key}: {output}"
         );
     }
-    assert!(
-        !apply.contains("wrote .claude/settings.json\n"),
-        "init leaves tool files to --agents: {apply}"
-    );
-    assert!(
-        !apply.contains("wrote MODULE.bazel\n"),
-        "init keeps the MODULE.bazel of an existing tree: {apply}"
-    );
-    assert!(
-        apply.contains("exit=0"),
-        "apply records its exit code: {apply}"
-    );
+}
+
+fn wrote(output: &str) -> BTreeSet<&str> {
+    output
+        .lines()
+        .filter_map(|line| line.strip_prefix("wrote "))
+        .collect()
+}
+
+fn exits(output: &str) -> Vec<&str> {
+    output
+        .lines()
+        .filter_map(|line| line.strip_prefix("exit="))
+        .collect()
+}
+
+#[test]
+fn consumer_init_writes_what_check_plans_and_rechecks_clean() {
     let check = read("DX_INIT_CHECK").unwrap();
-    assert!(
-        check.contains("would create"),
-        "check mode reports drift instead of writing: {check}"
+    let planned: BTreeSet<&str> = check
+        .lines()
+        .filter_map(|line| line.strip_prefix("    "))
+        .collect();
+    assert_eq!(
+        (
+            check.lines().next().map(str::to_owned),
+            check.lines().rev().nth(1),
+            exits(&check)
+        ),
+        (
+            Some(format!("would create {} files:", planned.len())),
+            Some("run `dx init --apply` to create them"),
+            vec!["1"]
+        ),
+        "{check}"
     );
-    assert!(check.contains("exit=1"), "check mode fails: {check}");
-    let clean = read("DX_INIT_CLEAN").unwrap();
-    assert!(
-        clean.contains("init current: my_project"),
-        "an applied tree rechecks clean: {clean}"
+    let dir_apply = read("DX_INIT_DIR_APPLY").unwrap();
+    let in_dir: BTreeSet<String> = planned
+        .iter()
+        .map(|path| format!("myproj/{path}"))
+        .collect();
+    assert_eq!(
+        (
+            wrote(&dir_apply)
+                .into_iter()
+                .map(str::to_owned)
+                .collect::<BTreeSet<_>>(),
+            exits(&dir_apply)
+        ),
+        (in_dir, vec!["0"]),
+        "a new directory gets every planned file: {dir_apply}"
     );
-    assert!(clean.contains("exit=0"), "a clean tree passes: {clean}");
-    let bad = read("DX_INIT_BAD").unwrap();
-    assert!(
-        bad.contains("invalid directory for dx init"),
-        "a directory outside the workspace fails: {bad}"
+    let reapply = read("DX_INIT_DIR_REAPPLY").unwrap();
+    assert_eq!(
+        (wrote(&reapply), exits(&reapply)),
+        (BTreeSet::new(), vec!["0"]),
+        "re-apply into the initialised directory writes nothing: {reapply}"
     );
-    assert!(bad.contains("exit=2"), "usage errors exit 2: {bad}");
+    let apply = read("DX_INIT_APPLY").unwrap();
+    let kept: BTreeSet<&str> = planned
+        .iter()
+        .copied()
+        .filter(|path| !matches!(*path, "MODULE.bazel" | ".bazelversion"))
+        .collect();
+    assert_eq!(
+        (wrote(&apply), exits(&apply)),
+        (kept, vec!["0"]),
+        "a tree with its own MODULE.bazel keeps it and its Bazel version: {apply}"
+    );
+    assert_eq!(
+        read("DX_SCAFFOLD_MODULE").unwrap(),
+        format!(
+            "# dx: yours; dx adds its missing lines\nmodule(name = \"myproj\")\n\nbazel_dep(name = \"rules_dx\", version = \"{}\")\n",
+            release()
+        )
+    );
+    let bazelversion = read("DX_SCAFFOLD_BAZELVERSION").unwrap();
+    assert_eq!(
+        bazelversion
+            .lines()
+            .filter(|line| !line.trim().is_empty())
+            .count(),
+        1,
+        "a new directory pins one Bazel version: {bazelversion}"
+    );
+    let outputs: Vec<(&str, String)> = [("DX_INIT_CLEAN", "clean"), ("DX_INIT_BAD", "bad")]
+        .into_iter()
+        .map(|(key, name)| (name, read(key).unwrap()))
+        .collect();
+    let lines: Vec<(&str, Vec<&str>)> = outputs
+        .iter()
+        .map(|(name, output)| (*name, output.lines().collect()))
+        .collect();
+    assert_eq!(
+        lines,
+        [
+            ("clean", vec!["init current: mine", "exit=0"]),
+            (
+                "bad",
+                vec![
+                    "dx: invalid directory for dx init: \"../evil\": directories stay inside the current directory (no empty, '.' or '..' segments)",
+                    "exit=2"
+                ]
+            ),
+        ]
+    );
 }
 
 #[test]
 fn consumer_dependency_set_fixtures_fail_closed() {
-    let bad = read("DX_SETS_BAD_KIND").unwrap();
-    assert!(
-        bad.contains("needs literal arguments"),
-        "a computed hub fails closed: {bad}"
-    );
-    let nolock = read("DX_SETS_NOLOCK").unwrap();
-    assert!(
-        nolock.contains("failed to assess pypi-frontend"),
-        "a missing lock fails the license audit: {nolock}"
-    );
-    assert!(
-        nolock.contains("apps/frontend/uv.lock"),
-        "a missing lock names its path: {nolock}"
-    );
+    for (key, message) in [
+        (
+            "DX_SETS_NOLOCK",
+            "audit license: failed to assess pypi-frontend: could not read apps/frontend/uv.lock: no such file",
+        ),
+        (
+            "DX_SETS_SECURITY_LUAROCKS",
+            "audit security: failed to assess rocks: no advisory backend for LuaRocks rocks; OSV defines no LuaRocks ecosystem (https://ossf.github.io/osv-schema/); accept it with an [[uncovered]] entry in security.toml; no advisory coverage for rocks",
+        ),
+    ] {
+        let output = read(key).unwrap();
+        let error = error_event(&output).unwrap();
+        assert_eq!(
+            (&error["code"], &error["message"]),
+            (&"audit_failed".into(), &message.into()),
+            "{key}"
+        );
+        assert_eq!(
+            finished(&output),
+            Some((1.into(), false.into())),
+            "{key}: {output}"
+        );
+    }
 }

@@ -93,7 +93,6 @@ pub struct QualityRequest {
     pub targets: Vec<String>,
     pub unsafe_fixes: bool,
     pub workspace: Option<String>,
-    pub writable: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -104,7 +103,6 @@ pub struct GenerateRequest {
     pub mode: OperationMode,
     pub targets: Vec<String>,
     pub workspace: Option<String>,
-    pub writable: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -122,7 +120,6 @@ pub struct UmbrellaRequest {
     pub test: Option<Box<Invocation>>,
     pub unsafe_fixes: bool,
     pub workspace: Option<String>,
-    pub writable: Option<Vec<String>>,
 }
 
 impl CommonOptions {
@@ -221,7 +218,6 @@ impl UmbrellaRequest {
             bazel_startup_options: self.bazel_startup_options.clone(),
             workspace: self.workspace.clone(),
             common: self.common_with(reports),
-            writable: self.writable.clone(),
         }
     }
     #[must_use]
@@ -277,7 +273,6 @@ impl UmbrellaRequest {
             platforms: Vec::new(),
             unsafe_fixes: self.unsafe_fixes,
             online: false,
-            writable: self.writable.clone(),
         })
     }
 
@@ -515,7 +510,6 @@ impl Invocation {
             bazel_startup_options: self.bazel_startup_options.clone(),
             workspace: self.workspace.clone(),
             common: self.common_options(),
-            writable: None,
         })
     }
 
@@ -556,7 +550,6 @@ impl Invocation {
             platforms: self.platforms.clone(),
             unsafe_fixes: self.unsafe_fixes,
             online: self.online,
-            writable: None,
         })
     }
 
@@ -620,8 +613,7 @@ impl Invocation {
         };
         let (test, coverage) = if self.applies() || !self.whole_repo() {
             (None, None)
-        } else if let Some(mut test_options) = test_options {
-            test_options.push("--build_tests_only".to_owned());
+        } else if let Some(test_options) = test_options {
             (
                 Some(self.test_phase(Command::Test, self.test_reports(), test_options)),
                 Some(self.test_phase(
@@ -654,7 +646,6 @@ impl Invocation {
             common: self.common_options(),
             fail_on: self.fail_on,
             unsafe_fixes: self.unsafe_fixes,
-            writable: None,
         })
     }
 }
@@ -980,14 +971,6 @@ mod tests {
         assert_eq!(test.command, Command::Test);
         assert_eq!(test.targets, ["//..."]);
         assert_eq!(test.reports, []);
-        let only_tests = |phase: &Invocation| {
-            phase
-                .bazel_options
-                .iter()
-                .any(|option| option == "--build_tests_only")
-        };
-        assert!(only_tests(&test));
-        assert!(!only_tests(&coverage));
         let tags = |options: &[String]| TagFilter::from_options(options);
         for excluded in COVERAGE_EXCLUDED_TAGS {
             let carrying = vec![excluded.to_owned()];

@@ -3,7 +3,7 @@ use alloc::collections::BTreeSet;
 use core::fmt::Write as _;
 use serde_json::{Map, Value};
 
-const PLATFORMS_REFRESH: &str = "Generated from platforms/platforms.json by //core/modules:lang_projections; refresh with `bazel run //core/modules:update_lang_projections`.";
+pub(super) const PLATFORMS_REFRESH: &str = "Generated from platforms/platforms.json by //core/modules:lang_projections; refresh with `bazel run //core/modules:update_lang_projections`.";
 
 pub(super) struct PlatformTable {
     cpu_constraints: Value,

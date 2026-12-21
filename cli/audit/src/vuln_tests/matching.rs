@@ -28,14 +28,28 @@ fn matching_reports_findings_with_and_without_fix() {
 }
 
 #[test]
-fn severity_normalizes_to_closed_levels_with_unknown_failing() {
-    assert_eq!(normalize_level("critical"), "error");
-    assert_eq!(normalize_level("HIGH"), "error");
-    assert_eq!(normalize_level("medium"), "warning");
-    assert_eq!(normalize_level("low"), "warning");
-    assert_eq!(normalize_level(""), "error");
-    assert_eq!(normalize_level("unknown"), "error");
-    assert_eq!(normalize_level("bogus"), "error");
+fn lock_and_image_severities_share_one_level_with_unscored_failing() {
+    let table = [
+        ("critical", "error"),
+        ("CRITICAL", "error"),
+        ("high", "error"),
+        ("HIGH", "error"),
+        ("medium", "warning"),
+        ("MEDIUM", "warning"),
+        ("moderate", "warning"),
+        ("low", "info"),
+        ("LOW", "info"),
+        (" low ", "info"),
+        ("", "error"),
+        ("unknown", "error"),
+        ("UNKNOWN", "error"),
+        ("bogus", "error"),
+    ];
+    let levels: Vec<(&str, &str)> = table
+        .iter()
+        .map(|&(severity, _)| (severity, normalize_level(severity)))
+        .collect();
+    assert_eq!(levels, table);
     assert_eq!(canonical_severity(""), "unknown");
     assert_eq!(canonical_severity("  "), "unknown");
     assert_eq!(canonical_severity(" high "), "high");

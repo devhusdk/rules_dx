@@ -1,5 +1,5 @@
 use core::fmt::Display;
-use std::fs;
+use std::fs::{self, File};
 use std::io;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -189,11 +189,24 @@ pub fn install(request: &Request<'_>) -> Result<PathBuf, LaunchError> {
     }
     dx_os_sys::fs::set_file_executable(part.staged.file_mut(), true)
         .map_err(|error| not_writable(&error))?;
+    let _installing = lock_installs(dir).map_err(|error| not_writable(&error))?;
     remove_stamp(dest).map_err(|error| not_writable(&error))?;
     part.persist(dest, &want)
         .map_err(|error| not_writable(&error))?;
     write_stamp(dest, &want);
     Ok(dest.to_path_buf())
+}
+
+fn lock_installs(dir: &Path) -> io::Result<File> {
+    let mut name = dir.as_os_str().to_owned();
+    name.push(".lock");
+    let lock = File::options()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(PathBuf::from(name))?;
+    lock.lock()?;
+    Ok(lock)
 }
 
 #[inline]

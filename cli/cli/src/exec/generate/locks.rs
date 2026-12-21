@@ -27,7 +27,7 @@ pub(super) fn crate_inputs_visited(tree: &SourceTree, resolved: &ResolvedScope) 
 pub(super) fn root_lock(
     request: &GenerateRequest,
     env: &mut Env<'_>,
-    wiring: &mut Wiring,
+    wiring: &mut Wiring<'_>,
     at_root: bool,
 ) {
     use dx_process::root_lock::{self, ROOT_LOCK, ROOT_MODULE, RootLock};
@@ -72,7 +72,10 @@ pub(super) fn root_lock(
     }
 }
 
-pub(super) fn resolver_sets(env: &mut Env<'_>, wiring: &mut Wiring) -> Option<Vec<ResolverSet>> {
+pub(super) fn resolver_sets(
+    env: &mut Env<'_>,
+    wiring: &mut Wiring<'_>,
+) -> Option<Vec<ResolverSet>> {
     match dx_adopt::resolver_sets(env.tree) {
         Ok(sets) => Some(sets),
         Err(error) => {
@@ -99,7 +102,7 @@ pub(super) fn lock_check_sets(sets: &[ResolverSet]) -> String {
 pub(super) fn lock_sets(
     request: &GenerateRequest,
     env: &mut Env<'_>,
-    wiring: &mut Wiring,
+    wiring: &mut Wiring<'_>,
     sets: &[ResolverSet],
     unlocked: &[&str],
     resolved: &ResolvedScope,
@@ -164,7 +167,7 @@ pub(super) fn lock_sets(
             set_env.extend(crate::exec::lock_tools::launcher_env(workspace));
         }
         match env.runner.run(&argv, env.workspace, &set_env) {
-            Ok(status) if status.code == Some(0i32) => {}
+            Ok(status) if status.code == Some(0i32) => wiring.wrote(),
             Ok(status) => wiring.failed(
                 env.err,
                 format!(

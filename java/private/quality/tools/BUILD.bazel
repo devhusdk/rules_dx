@@ -3,8 +3,14 @@ load("//core:platform_key.bzl", "platform_settings")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//java/private/quality/tools:jar_lsp_tool.bzl", "jar_lsp_tool")
 load("//java/private/quality/tools:java_runtime_files.bzl", "java_runtime_files")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//:__subpackages__"])
+
+LINT_JVM_FLAGS = [
+    "-Xmx384m",
+    "-XX:+UseSerialGC",
+]
 
 java_import(
     name = "google_java_format_import",
@@ -39,7 +45,7 @@ java_binary(
 
 java_binary(
     name = "pmd",
-    jvm_flags = ["-Xmx384m"],
+    jvm_flags = LINT_JVM_FLAGS,
     main_class = "net.sourceforge.pmd.cli.PmdCli",
     runtime_deps = ["@jvm_pmd_dist//:lib"],
 )
@@ -56,7 +62,7 @@ java_binary(
 
 java_binary(
     name = "spotbugs",
-    jvm_flags = ["-Xmx384m"],
+    jvm_flags = LINT_JVM_FLAGS,
     main_class = "edu.umd.cs.findbugs.LaunchAppropriateUI",
     runtime_deps = ["@jvm_spotbugs_dist//:lib"],
 )
@@ -156,10 +162,9 @@ real_source_target(
     tags = ["corpus"],
 )
 
-filegroup(
+module_srcs(
     name = "module_srcs",
     srcs = glob([
         "*.bzl",
     ]) + ["BUILD.bazel"],
-    visibility = ["//:__subpackages__"],
 )

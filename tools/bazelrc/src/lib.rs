@@ -59,7 +59,16 @@ const PYTHON_FLAGS: [Flag; 1] = [(
     "Pick Python wheels for the interpreter rules_dx registers, not rules_python's default.",
 )];
 
-const MODULE_FLAGS: [Flag; 4] = [
+const CUDA_FLAGS: [Flag; 1] = [(
+    "common --@rules_dx//config:cuda_runtime=@rules_dx//cuda:runtime",
+    "Link CUDA code against the static CUDA runtime in every configuration, so tools built for the exec configuration below a CUDA target share one build.",
+)];
+
+const MODULE_FLAGS: [Flag; 5] = [
+    (
+        "common --http_max_parallel_downloads=32",
+        "Download 32 files at once, not 8; resolving modules without a repository cache fetches hundreds of small registry files.",
+    ),
     (
         "common --check_direct_dependencies=error",
         "Fail when MODULE.bazel asks for an older version of a dependency than the build resolves.",
@@ -152,8 +161,8 @@ const BUILD_PROFILES: [Flag; 6] = [
 ];
 
 const RUNFILES_FLAGS: [Flag; 1] = [(
-    "build:windows --nobuild_runfile_links",
-    "On Windows, build runfiles trees only for actions that run.",
+    "common --nobuild_runfile_links",
+    "Build a runfiles tree only when an action or bazel run reads it, not for every target.",
 )];
 
 const WINDOWS_FLAGS: [Flag; 8] = [
@@ -248,7 +257,7 @@ const WORKER_FLAGS: [Flag; 2] = [
     ),
 ];
 
-const CI_CORRECTNESS_FLAGS: [Flag; 3] = [
+const CI_CORRECTNESS_FLAGS: [Flag; 2] = [
     (
         "common:ci --lockfile_mode=error",
         "Under --config=ci, fail when MODULE.bazel.lock is out of date.",
@@ -257,10 +266,6 @@ const CI_CORRECTNESS_FLAGS: [Flag; 3] = [
         "common:ci --repo_env=JAVA_HOME=dx-no-local-jdk",
         "Under --config=ci, skip probing the host JDK for @local_jdk.",
     ),
-    (
-        "common:ci --nobuild_runfile_links",
-        "Under --config=ci, build runfiles trees only for actions that run.",
-    ),
 ];
 
 const TELEMETRY_FLAGS: [Flag; 1] = [(
@@ -268,7 +273,7 @@ const TELEMETRY_FLAGS: [Flag; 1] = [(
     "Opt out of aspect_tools_telemetry usage reports.",
 )];
 
-const RESOURCE_FLAGS: [Flag; 28] = [
+const RESOURCE_FLAGS: [Flag; 30] = [
     (
         "startup --host_jvm_args=-XX:MaxHeapFreeRatio=30",
         "Let the Bazel server return unused heap to the system sooner.",
@@ -276,6 +281,14 @@ const RESOURCE_FLAGS: [Flag; 28] = [
     (
         "startup --host_jvm_args=-XX:MinHeapFreeRatio=10",
         "Keep little spare heap after a garbage collection.",
+    ),
+    (
+        "startup --host_jvm_args=-XX:+UnlockExperimentalVMOptions",
+        "Accept the experimental JVM option below for the Bazel server.",
+    ),
+    (
+        "startup --host_jvm_args=-XX:G1ExpandByPercentOfAvailable=5",
+        "Grow the Bazel server heap in steps of 5% of the room left below its cap, not 20%.",
     ),
     (
         "startup --host_jvm_args=-XX:TrimNativeHeapInterval=10000",
@@ -501,6 +514,7 @@ const SECTIONS: [(&str, &[&[Flag]]); 3] = [
             &MODULE_FLAGS,
             &TOOLCHAIN_FLAGS,
             &PYTHON_FLAGS,
+            &CUDA_FLAGS,
             &COVERAGE_FLAGS,
             &LINUX_FLAGS,
             &RUNFILES_FLAGS,

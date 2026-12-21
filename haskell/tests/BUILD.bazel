@@ -5,7 +5,7 @@ load("//core/exec:exec_tool.bzl", "exec_tool")
 load("//core/private/testing:defs.bzl", "expect_equal")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//haskell/private:defs.bzl", "DEFAULT_GHCOPTS", "DEFAULT_LIBRARY_GHCOPTS", "GMP", "HASKELL_CELLS", "HASKELL_COMPATIBLE_WITH", "with_gmp")
-load("//haskell/private:kwargs.bzl", "haskell_kwargs", "haskell_upstream_kwargs")
+load("//haskell/private:kwargs.bzl", "PANIC_FREE_GHCOPTS", "haskell_kwargs", "haskell_upstream_kwargs")
 load("//haskell/private/toolchain:pins.bzl", "qualified_cells")
 load("//rust:defs.bzl", "rust_test")
 load(":cabal_cc_flags_tests.bzl", "haskell_cabal_cc_flags_tests", "haskell_cabal_setup_cc_tests")
@@ -65,7 +65,7 @@ dx_wrapper_contract_tests(
             DEFAULT_GHCOPTS + [
                 "-O2",
                 "-Werror",
-            ],
+            ] + PANIC_FREE_GHCOPTS,
         ),
         expect_equal(
             "user ghcopts follow the library warnings",
@@ -76,7 +76,7 @@ dx_wrapper_contract_tests(
                 },
                 library = True,
             )["ghcopts"],
-            DEFAULT_LIBRARY_GHCOPTS + ["-O2"],
+            DEFAULT_LIBRARY_GHCOPTS + ["-O2"] + PANIC_FREE_GHCOPTS,
         ),
         expect_equal(
             "the attribute is not passed upstream",
@@ -206,6 +206,11 @@ write_file(
     content = [json.encode({
         "binary": DEFAULT_GHCOPTS,
         "library": DEFAULT_LIBRARY_GHCOPTS,
+        "library_strict": haskell_upstream_kwargs(
+            {"warnings_as_errors": True},
+            library = True,
+        )["ghcopts"],
+        "panic_free": PANIC_FREE_GHCOPTS,
     })],
 )
 

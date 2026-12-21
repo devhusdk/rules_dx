@@ -313,6 +313,11 @@ fn planned_command(
         ..Command::default()
     };
     command.cwd.clone_from(&invocation.cwd_rel);
+    command.dll_dirs = tool
+        .dll_dirs
+        .iter()
+        .map(|dir| text(tool_id, dir.as_os_str()).map(str::to_owned))
+        .collect::<Result<_, _>>()?;
     command.env = env;
     command.make_dirs = made.dirs;
     command.make_files = made.files;

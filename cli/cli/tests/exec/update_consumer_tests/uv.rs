@@ -1,7 +1,10 @@
+use super::harness::Outcomes;
 use super::harness::UV_MODULE;
 use super::harness::consumer_harness;
+use super::harness::outcomes;
 use super::harness::run_consumer;
 use super::harness::run_with;
+use super::harness::set_outcomes;
 use super::harness::uv_call;
 use crate::test_support::Harness;
 use crate::test_support::PYPROJECT;
@@ -17,32 +20,15 @@ use std::path::Path;
 #[test]
 fn consumer_bare_check_runs_configured_sets_and_no_phantoms() {
     let runner = ScriptRunner::new(&[]);
-    let (code, out, err, _) = run_consumer(&["update"], &runner);
+    let (code, out, err, _) = run_consumer(&["update", "--output=json"], &runner);
     assert_eq!(code, 0i32, "{out}{err}");
-    assert!(
-        out.contains("Running update --check for deps-frontend, deps-worker"),
-        "{out}"
+    assert_eq!(
+        set_outcomes(&out),
+        outcomes(&[
+            ("update_set_current", "deps-frontend"),
+            ("update_set_current", "deps-worker"),
+        ])
     );
-    assert!(
-        out.contains("deps-frontend lockfile current (apps/frontend/uv.lock)"),
-        "{out}"
-    );
-    assert!(
-        out.contains("deps-worker lockfile current (services/worker/uv.lock)"),
-        "{out}"
-    );
-    for phantom in [
-        "cargo",
-        "pnpm",
-        "maven",
-        "nuget",
-        "examples/",
-        "third_party/",
-        "core/quality/tools",
-    ] {
-        assert!(!out.contains(phantom), "phantom {phantom} in {out}");
-    }
-    assert_eq!(err, "", "{err}");
     assert_eq!(
         *runner.calls.borrow(),
         vec![
@@ -65,23 +51,31 @@ fn consumer_bare_check_runs_configured_sets_and_no_phantoms() {
 
 #[test]
 fn consumer_without_pinned_uv_is_unavailable_and_never_clean() {
-    let mut runner = ScriptRunner::new(&[]);
-    runner.pinned = false;
-    let (code, out, err, _) = run_consumer(&["update"], &runner);
-    assert_eq!(code, 1i32, "{out}{err}");
-    assert!(err.contains("backend_unavailable"), "{err}");
-    assert!(err.contains("DX_UV_BIN"), "{err}");
-    assert!(err.contains("PATH is never searched"), "{err}");
-    assert!(!out.contains("lockfile current"), "{out}");
-    assert!(runner.calls.borrow().is_empty());
-    let mut runner_apply = ScriptRunner::new(&[]);
-    runner_apply.pinned = false;
-    let (code_29, out_11, err_29, _) =
-        run_consumer(&["update", "--apply", "deps-worker"], &runner_apply);
-    assert_eq!(code_29, 1i32, "{out_11}{err_29}");
-    assert!(err_29.contains("backend_unavailable"), "{err_29}");
-    assert!(!out_11.contains("updated deps-worker"), "{out_11}");
-    assert!(runner_apply.calls.borrow().is_empty());
+    let cases: [(&[&str], Outcomes); 2] = [
+        (
+            &["update", "--output=json"],
+            outcomes(&[
+                ("backend_unavailable", "deps-frontend"),
+                ("backend_unavailable", "deps-worker"),
+                ("update_recovery", "deps-frontend,deps-worker"),
+            ]),
+        ),
+        (
+            &["update", "--apply", "deps-worker", "--output=json"],
+            outcomes(&[
+                ("backend_unavailable", "deps-worker"),
+                ("update_recovery", "deps-worker"),
+            ]),
+        ),
+    ];
+    for (argv, want) in cases {
+        let mut runner = ScriptRunner::new(&[]);
+        runner.pinned = false;
+        let (code, out, err, _) = run_consumer(argv, &runner);
+        assert_eq!(code, 1i32, "{argv:?}: {out}{err}");
+        assert_eq!(set_outcomes(&out), want, "{argv:?}");
+        assert!(runner.calls.borrow().is_empty(), "{argv:?}");
+    }
 }
 
 fn script_resolution(harness: &Harness, base: &Path, rel: &str) {
@@ -149,12 +143,30 @@ fn consumer_failed_resolution_is_unavailable_with_the_detail_and_queried_once() 
     harness
         .query
         .script_failure(1, "ERROR: no such repository '@dx_tools'\n");
-    let (code, out, err) = run_with(&["update"], &runner, &harness);
+    let (code, out, err) = run_with(&["update", "--output=json"], &runner, &harness);
     assert_eq!(code, 1i32, "{out}{err}");
-    assert!(err.contains("backend_unavailable"), "{err}");
-    assert!(err.contains("DX_UV_BIN"), "{err}");
-    assert!(err.contains("PATH is never searched"), "{err}");
-    assert!(err.contains("no such repository"), "{err}");
+    let events = json_events(&out);
+    let unavailable: Vec<(&str, &str)> = events
+        .iter()
+        .filter(|event| event["code"] == "backend_unavailable")
+        .map(|event| {
+            (
+                event["correlation"].as_str().unwrap_or_default(),
+                event["message"].as_str().unwrap_or_default(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        unavailable.iter().map(|found| found.0).collect::<Vec<_>>(),
+        ["update:deps-frontend", "update:deps-worker"],
+        "{out}"
+    );
+    for (_, message) in unavailable {
+        assert!(
+            message.contains("no such repository '@dx_tools'"),
+            "{message}"
+        );
+    }
     assert_eq!(harness.query.calls.borrow().len(), 1);
     assert!(runner.calls.borrow().is_empty());
 }
@@ -167,9 +179,16 @@ fn consumer_resolved_uv_with_the_wrong_version_is_rejected() {
     runner.version = Some("uv 0.1.0".to_owned());
     let harness = consumer_harness("wrong-version", UV_MODULE, true);
     script_resolution(&harness, base.path(), "external/x/uv");
-    let (code, out, err) = run_with(&["update"], &runner, &harness);
+    let (code, out, err) = run_with(&["update", "--output=json"], &runner, &harness);
     assert_eq!(code, 1i32, "{out}{err}");
-    assert!(err.contains("backend_unavailable"), "{err}");
+    assert_eq!(
+        set_outcomes(&out),
+        outcomes(&[
+            ("backend_unavailable", "deps-frontend"),
+            ("backend_unavailable", "deps-worker"),
+            ("update_recovery", "deps-frontend,deps-worker"),
+        ])
+    );
     assert!(runner.calls.borrow().is_empty());
 }
 
@@ -193,33 +212,20 @@ fn consumer_rejected_applies_never_query_bazel() {
 }
 
 #[test]
-fn consumer_backend_unavailable_reports_its_code() {
-    let mut runner = ScriptRunner::new(&[]);
-    runner.pinned = false;
-    let (code, out, err, _) = run_consumer(&["update", "--output=json"], &runner);
-    assert_eq!(code, 1i32, "{out}{err}");
-    assert!(out.contains("\"code\":\"backend_unavailable\""), "{out}");
-    assert!(!out.contains("\"code\":\"update_failed\""), "{out}");
-    for args in [&["update"][..], &["update", "--apply", "deps-worker"][..]] {
-        let mut runner_each = ScriptRunner::new(&[]);
-        runner_each.pinned = false;
-        let (code_28, out_10, err_28, _) = run_consumer(args, &runner_each);
-        assert_eq!(code_28, 1i32, "{out_10}{err_28}");
-        assert!(err_28.contains("dx: backend_unavailable:"), "{err_28}");
-        assert!(!err_28.contains("dx: update_failed:"), "{err_28}");
-    }
-}
-
-#[test]
 fn consumer_uv_of_another_version_is_unavailable_and_never_clean() {
     for version in [None, Some("uv 0.11.0".to_owned())] {
         let mut runner = ScriptRunner::new(&[]);
         runner.version = version;
-        let (code, out, err, _) = run_consumer(&["update"], &runner);
+        let (code, out, err, _) = run_consumer(&["update", "--output=json"], &runner);
         assert_eq!(code, 1i32, "{out}{err}");
-        assert!(err.contains("backend_unavailable"), "{err}");
-        assert!(err.contains("uv 0.13.7"), "{err}");
-        assert!(!out.contains("lockfile current"), "{out}");
+        assert_eq!(
+            set_outcomes(&out),
+            outcomes(&[
+                ("backend_unavailable", "deps-frontend"),
+                ("backend_unavailable", "deps-worker"),
+                ("update_recovery", "deps-frontend,deps-worker"),
+            ])
+        );
         assert!(runner.calls.borrow().is_empty());
     }
 }
@@ -227,31 +233,49 @@ fn consumer_uv_of_another_version_is_unavailable_and_never_clean() {
 #[test]
 fn consumer_failed_uv_fails_its_set_and_keeps_the_others() {
     let runner = ScriptRunner::new(&[("consumer-uv:apps/frontend", Some(1i32))]);
-    let (code, out, err, _) = run_consumer(&["update"], &runner);
+    let (code, out, err, _) = run_consumer(&["update", "--output=json"], &runner);
     assert_eq!(code, 1i32, "{out}{err}");
-    assert!(
-        err.contains("failed to check deps-frontend: updater exited 1"),
-        "{err}"
+    assert_eq!(
+        set_outcomes(&out),
+        outcomes(&[
+            ("update_failed", "deps-frontend"),
+            ("update_set_current", "deps-worker"),
+            ("update_recovery", "deps-frontend"),
+        ])
     );
-    assert!(
-        out.contains("deps-worker lockfile current (services/worker/uv.lock)"),
-        "{out}"
+    assert_eq!(
+        *runner.calls.borrow(),
+        vec![
+            uv_call(true, "apps/frontend"),
+            uv_call(true, "services/worker")
+        ]
     );
-    assert!(!out.contains("deps-frontend lockfile current"), "{out}");
-    assert_eq!(runner.calls.borrow().len(), 2);
-    let runner_10 = ScriptRunner::new(&[("consumer-uv:services/worker", None)]);
-    let (code_27, out_9, err_27, _) =
-        run_consumer(&["update", "--apply", "deps-worker"], &runner_10);
-    assert_eq!(code_27, 1i32, "{out_9}{err_27}");
-    assert!(
-        err_27.contains("failed to update deps-worker: updater terminated by signal"),
-        "{err_27}"
-    );
-    let mut runner_io = ScriptRunner::new(&[]);
-    runner_io.io_error = true;
-    let (code_26, out_8, err_26, _) = run_consumer(&["update", "deps-worker"], &runner_io);
-    assert_eq!(code_26, 1i32, "{out_8}{err_26}");
-    assert!(err_26.contains("failed to launch updater"), "{err_26}");
+    let signalled = ScriptRunner::new(&[("consumer-uv:services/worker", None)]);
+    let mut unlaunchable = ScriptRunner::new(&[]);
+    unlaunchable.io_error = true;
+    for (name, runner_each, argv) in [
+        (
+            "signalled",
+            signalled,
+            &["update", "--apply", "deps-worker", "--output=json"][..],
+        ),
+        (
+            "unlaunchable",
+            unlaunchable,
+            &["update", "deps-worker", "--output=json"][..],
+        ),
+    ] {
+        let (code_each, out_each, err_each, _) = run_consumer(argv, &runner_each);
+        assert_eq!(code_each, 1i32, "{name}: {out_each}{err_each}");
+        assert_eq!(
+            set_outcomes(&out_each),
+            outcomes(&[
+                ("update_failed", "deps-worker"),
+                ("update_recovery", "deps-worker"),
+            ]),
+            "{name}"
+        );
+    }
 }
 
 #[test]
@@ -262,12 +286,15 @@ fn consumer_uv_settings_outside_the_closure_are_unsupported() {
         "exclude-newer = \"2020-01-01T00:00:00Z\"\n",
     );
     let runner = ScriptRunner::new(&[]);
-    let (code, out, err) = run_with(&["update"], &runner, &harness);
+    let (code, out, err) = run_with(&["update", "--output=json"], &runner, &harness);
     assert_eq!(code, 1i32, "{out}{err}");
-    assert!(err.contains("apps/frontend/uv.toml exists"), "{err}");
-    assert!(
-        out.contains("deps-worker lockfile current (services/worker/uv.lock)"),
-        "{out}"
+    assert_eq!(
+        set_outcomes(&out),
+        outcomes(&[
+            ("update_set_unsupported", "deps-frontend"),
+            ("update_set_current", "deps-worker"),
+            ("update_recovery", "deps-frontend"),
+        ])
     );
     assert_eq!(
         *runner.calls.borrow(),
@@ -279,40 +306,59 @@ fn consumer_uv_settings_outside_the_closure_are_unsupported() {
         &format!("{PYPROJECT}\n[tool.uv]\nindex-url = \"https://example.invalid/simple\"\n"),
     );
     let runner_9 = ScriptRunner::new(&[]);
-    let (code_25, out_7, err_25) =
-        run_with(&["update", "--apply", "deps-worker"], &runner_9, &harness_2);
+    let (code_25, out_7, err_25) = run_with(
+        &["update", "--apply", "deps-worker", "--output=json"],
+        &runner_9,
+        &harness_2,
+    );
     assert_eq!(code_25, 1i32, "{out_7}{err_25}");
-    assert!(err_25.contains("update_set_unsupported"), "{err_25}");
-    assert!(err_25.contains("[tool.uv] index-url"), "{err_25}");
+    assert_eq!(
+        set_outcomes(&out_7),
+        outcomes(&[
+            ("update_set_unsupported", "deps-worker"),
+            ("update_recovery", "deps-worker"),
+        ])
+    );
     assert!(runner_9.calls.borrow().is_empty());
 }
 
 #[test]
 fn consumer_partial_update_restores_its_own_locks() {
     let runner = ScriptRunner::new(&[("consumer-uv:services/worker", Some(1i32))]);
-    let (code, out, err, _) = run_consumer(&["update", "--apply"], &runner);
+    let (code, out, err, _) = run_consumer(&["update", "--apply", "--output=json"], &runner);
     assert_eq!(code, 1i32, "{out}{err}");
-    assert!(err.contains("update_recovery"), "{err}");
-    assert!(err.contains("dx update --apply deps-worker"), "{err}");
-    assert!(
-        err.contains("git checkout -- apps/frontend/uv.lock"),
-        "{err}"
+    assert_eq!(
+        set_outcomes(&out),
+        outcomes(&[
+            ("update_set_success", "deps-frontend"),
+            ("update_failed", "deps-worker"),
+            ("update_recovery", "deps-worker"),
+        ])
     );
-    assert!(!err.contains("nothing to roll back"), "{err}");
+    let events = json_events(&out);
+    let recovery = events
+        .iter()
+        .find(|event| event["code"] == "update_recovery")
+        .and_then(|event| event["message"].as_str())
+        .unwrap_or_default();
+    assert!(
+        recovery.contains("apps/frontend/uv.lock"),
+        "the kept success is named for discard: {recovery}"
+    );
 }
 
 #[test]
 fn consumer_selective_update_runs_one_directory() {
     let runner = ScriptRunner::new(&[]);
-    let (code, out, err, _) = run_consumer(&["update", "--apply", "deps-worker"], &runner);
-    assert_eq!(code, 0i32, "{out}{err}");
-    assert!(out.contains("Running update for deps-worker"), "{out}");
-    assert!(
-        out.contains("updated deps-worker (services/worker/uv.lock)"),
-        "{out}"
+    let (code, out, err, _) = run_consumer(
+        &["update", "--apply", "deps-worker", "--output=json"],
+        &runner,
     );
-    assert!(!out.contains("deps-frontend"), "{out}");
-    assert_eq!(err, "", "{err}");
+    assert_eq!(code, 0i32, "{out}{err}");
+    assert_eq!(
+        set_outcomes(&out),
+        outcomes(&[("update_set_success", "deps-worker")])
+    );
     assert_eq!(
         *runner.calls.borrow(),
         vec![uv_call(false, "services/worker")]
@@ -406,55 +452,81 @@ fn consumer_update_reports_its_sets_when_the_refresh_fails() {
 
 #[test]
 fn consumer_scopes_resolve_to_their_owning_sets() {
-    let runner = ScriptRunner::new(&[]);
-    let (code, out, err, _) = run_consumer(&["update", "apps/frontend/app/main.py"], &runner);
-    assert_eq!(code, 0i32, "{out}{err}");
-    assert_eq!(runner.calls.borrow().len(), 1);
-    assert!(runner.calls.borrow()[0].contains(&"apps/frontend".to_owned()));
-    let runner_8 = ScriptRunner::new(&[]);
-    let (code_24, out_6, err_24, _) = run_consumer(&["update", "//..."], &runner_8);
-    assert_eq!(code_24, 0i32, "{out_6}{err_24}");
-    assert_eq!(runner_8.calls.borrow().len(), 2);
-    let runner_7 = ScriptRunner::new(&[]);
-    let (code_23, out_5, err_23, _) = run_consumer(&["update", "//services/worker/..."], &runner_7);
-    assert_eq!(code_23, 0i32, "{out_5}{err_23}");
-    assert_eq!(runner_7.calls.borrow().len(), 1);
-    assert!(runner_7.calls.borrow()[0].contains(&"services/worker".to_owned()));
+    let both = vec![
+        uv_call(true, "apps/frontend"),
+        uv_call(true, "services/worker"),
+    ];
+    let cases = [
+        (
+            "apps/frontend/app/main.py",
+            vec![uv_call(true, "apps/frontend")],
+        ),
+        ("//...", both),
+        (
+            "//services/worker/...",
+            vec![uv_call(true, "services/worker")],
+        ),
+    ];
+    for (scope, want) in cases {
+        let runner = ScriptRunner::new(&[]);
+        let (code, out, err, _) = run_consumer(&["update", scope], &runner);
+        assert_eq!(code, 0i32, "{scope}: {out}{err}");
+        assert_eq!(*runner.calls.borrow(), want, "{scope}");
+    }
 }
 
 #[test]
 fn consumer_unknown_and_unowned_selectors_fail_closed() {
-    let runner = ScriptRunner::new(&[]);
-    let (code, _, err, _) = run_consumer(&["update", "--apply", "cargo"], &runner);
-    assert_eq!(code, 2i32, "{err}");
-    assert!(err.contains("unknown dependency set or scope"), "{err}");
-    let runner_6 = ScriptRunner::new(&[]);
-    let (code_22, _, err_22, _) =
-        run_consumer(&["update", "--apply", "docs/cli/README.md"], &runner_6);
-    assert_eq!(code_22, 2i32, "{err_22}");
-    assert!(err_22.contains("no owning dependency set"), "{err_22}");
-    assert_eq!(runner_6.calls.borrow().len(), 0);
+    for selector in ["cargo", "docs/cli/README.md"] {
+        let runner = ScriptRunner::new(&[]);
+        let (code, out, err, _) =
+            run_consumer(&["update", "--apply", selector, "--output=json"], &runner);
+        assert_eq!(code, 2i32, "{selector}: {out}{err}");
+        assert_eq!(
+            set_outcomes(&out),
+            outcomes(&[("invalid_arguments", "")]),
+            "{selector}"
+        );
+        assert!(runner.calls.borrow().is_empty(), "{selector}");
+    }
 }
 
 #[test]
 fn consumer_selective_package_is_unsupported_without_launch() {
     let runner = ScriptRunner::new(&[]);
-    let (code, _, err, _) = run_consumer(&["update", "--apply", "deps-frontend:anyio"], &runner);
-    assert_eq!(code, 1i32, "{err}");
-    assert!(err.contains("update_set_unsupported"), "{err}");
-    assert!(err.contains("deps-frontend"), "{err}");
-    assert_eq!(runner.calls.borrow().len(), 0);
+    let (code, out, err, _) = run_consumer(
+        &["update", "--apply", "deps-frontend:anyio", "--output=json"],
+        &runner,
+    );
+    assert_eq!(code, 1i32, "{out}{err}");
+    assert_eq!(
+        set_outcomes(&out),
+        outcomes(&[
+            ("update_set_unsupported", "deps-frontend"),
+            ("update_recovery", "deps-frontend"),
+        ])
+    );
+    assert!(runner.calls.borrow().is_empty());
 }
 
 #[test]
 fn consumer_missing_lock_fails_check_without_launch() {
     let harness = consumer_harness("missing-lock", UV_MODULE, false);
     let runner = ScriptRunner::new(&[]);
-    let (code, _, err) = run_with(&["update", "deps-worker"], &runner, &harness);
-    assert_eq!(code, 1i32, "{err}");
-    assert!(err.contains("services/worker/uv.lock"), "{err}");
-    assert!(err.contains("is missing"), "{err}");
-    assert_eq!(runner.calls.borrow().len(), 0);
+    let (code, out, err) = run_with(
+        &["update", "deps-worker", "--output=json"],
+        &runner,
+        &harness,
+    );
+    assert_eq!(code, 1i32, "{out}{err}");
+    assert_eq!(
+        set_outcomes(&out),
+        outcomes(&[
+            ("update_failed", "deps-worker"),
+            ("update_recovery", "deps-worker"),
+        ])
+    );
+    assert!(runner.calls.borrow().is_empty());
 }
 
 #[test]
@@ -479,29 +551,56 @@ fn consumer_check_leaves_the_workspace_untouched() {
 #[test]
 fn consumer_offline_update_needs_network() {
     let runner = ScriptRunner::new(&[]);
-    let (code, _, err, _) =
-        run_consumer(&["update", "--apply", "--offline", "deps-worker"], &runner);
-    assert_eq!(code, 1i32, "{err}");
-    assert!(err.contains("offline_required"), "{err}");
-    assert_eq!(runner.calls.borrow().len(), 0);
+    let (code, out, err, _) = run_consumer(
+        &[
+            "update",
+            "--apply",
+            "--offline",
+            "deps-worker",
+            "--output=json",
+        ],
+        &runner,
+    );
+    assert_eq!(code, 1i32, "{out}{err}");
+    assert_eq!(
+        set_outcomes(&out),
+        outcomes(&[
+            ("offline_required", "deps-worker"),
+            ("update_recovery", "deps-worker"),
+        ])
+    );
+    assert!(runner.calls.borrow().is_empty());
 }
 
 #[test]
 fn consumer_frozen_update_locks_resolution() {
-    let runner = ScriptRunner::new(&[]);
-    let (code, _, err, _) =
-        run_consumer(&["update", "--apply", "--frozen", "deps-worker"], &runner);
-    assert_eq!(code, 1i32, "{err}");
-    assert!(err.contains("frozen_locked"), "{err}");
-    assert!(!err.contains("offline_required"), "{err}");
-    assert_eq!(runner.calls.borrow().len(), 0);
-    let runner_5 = ScriptRunner::new(&[]);
-    let (code_21, out, err_21, _) = run_consumer(&["update", "--frozen", "deps-worker"], &runner_5);
-    assert_eq!(code_21, 0i32, "{out}{err_21}");
-    assert!(
-        out.contains("deps-worker lockfile current (services/worker/uv.lock)"),
-        "{out}{err_21}"
-    );
+    let cases: [(&[&str], i32, Outcomes); 2] = [
+        (
+            &[
+                "update",
+                "--apply",
+                "--frozen",
+                "deps-worker",
+                "--output=json",
+            ],
+            1i32,
+            outcomes(&[
+                ("frozen_locked", "deps-worker"),
+                ("update_recovery", "deps-worker"),
+            ]),
+        ),
+        (
+            &["update", "--frozen", "deps-worker", "--output=json"],
+            0i32,
+            outcomes(&[("update_set_current", "deps-worker")]),
+        ),
+    ];
+    for (argv, want_code, want) in cases {
+        let runner = ScriptRunner::new(&[]);
+        let (code, out, err, _) = run_consumer(argv, &runner);
+        assert_eq!(code, want_code, "{argv:?}: {out}{err}");
+        assert_eq!(set_outcomes(&out), want, "{argv:?}");
+    }
 }
 
 #[test]
@@ -512,27 +611,8 @@ fn consumer_invalid_config_fails_before_any_backend() {
         true,
     );
     let runner = ScriptRunner::new(&[]);
-    let (code, _, err) = run_with(&["update"], &runner, &harness);
-    assert_eq!(code, 2i32, "{err}");
-    assert!(err.contains("uv.project"), "{err}");
-    assert_eq!(runner.calls.borrow().len(), 0);
-}
-
-#[test]
-fn consumer_json_check_reports_per_set_correlations() {
-    let runner = ScriptRunner::new(&[]);
-    let (code, out, err, _) = run_consumer(&["update", "--output=json"], &runner);
-    assert_eq!(code, 0i32, "{out}{err}");
-    let events = json_events(&out);
-    let kinds = event_kinds(&events);
-    assert_eq!(kinds[0], "command_started");
-    assert_eq!(kinds[kinds.len() - 1], "command_finished");
-    assert!(
-        out.contains("\"correlation\":\"update:deps-frontend\""),
-        "{out}"
-    );
-    assert!(
-        out.contains("\"correlation\":\"update:deps-worker\""),
-        "{out}"
-    );
+    let (code, out, err) = run_with(&["update", "--output=json"], &runner, &harness);
+    assert_eq!(code, 2i32, "{out}{err}");
+    assert_eq!(set_outcomes(&out), outcomes(&[("invalid_arguments", "")]));
+    assert!(runner.calls.borrow().is_empty());
 }

@@ -1,6 +1,5 @@
 """Tests for rebasing language README links."""
 
-import os
 import sys
 import tempfile
 from pathlib import Path
@@ -17,7 +16,7 @@ class TestConsumerModule:
 
     def setup_method(self) -> None:
         """Write a template and one fixture with its own module under a scratch root."""
-        self.root = Path(tempfile.mkdtemp(dir=os.environ.get("TEST_TMPDIR")))
+        self.root = Path(tempfile.mkdtemp())
         template = self.root / languages.CONSUMER_TEMPLATE
         template.parent.mkdir(parents=True)
         template.write_text('dep "{version}"\n', encoding="utf-8")

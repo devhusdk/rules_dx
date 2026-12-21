@@ -55,33 +55,9 @@ device() {
 }
 
 wait_log() {
-    want="$1"
-    count="$2"
-    waited=0
-    while [ "${waited}" -lt 60 ]; do
-        seen="$("${ADB}" -s "${serial}" logcat -d -s DxRustApk:I 2>/dev/null | grep -c -- "${want}" || true)"
-        if [ "${seen:-0}" -ge "${count}" ]; then
-            echo "device_run: saw ${want} x${seen}"
-            return 0
-        fi
-        sleep 1
-        waited=$((waited + 1))
-    done
-    echo "device_run: logcat shows '${want}' fewer than ${count} times after 60 s" >&2
-    return 1
-}
-
-wait_focus() {
-    waited=0
-    while [ "${waited}" -lt 60 ]; do
-        if "${ADB}" -s "${serial}" shell dumpsys window 2>/dev/null | grep mCurrentFocus | grep -q -- "$1"; then
-            echo "device_run: $1 has window focus"
-            return 0
-        fi
-        sleep 1
-        waited=$((waited + 1))
-    done
-    echo "device_run: $1 has no window focus after 60 s" >&2
+    if sh ./android/tests/fixtures/rust_apk/device_wait.sh "${serial}" "$1" "$2"; then
+        return 0
+    fi
     device shell dumpsys window windows > "${evidence}/window-$$.txt" 2>&1
     return 1
 }
@@ -97,7 +73,6 @@ send_once() {
     if [ "${wait_rc}" -eq 0 ]; then
         return 0
     fi
-    device shell dumpsys window windows > "${evidence}/window-$$.txt" 2>&1
     device shell dumpsys input > "${evidence}/input-$$.txt" 2>&1
     return 1
 }
@@ -110,43 +85,47 @@ not_installed() {
     echo "device_run: $1 is not installed"
 }
 
+signing_files() {
+    {
+        find "${root}" -xdev -type f \( -name '*.idsig' -o -name '*.apk' -o -name '*.aab' \) \
+            ! -path "${evidence}/*" -exec sha256sum {} +
+        find -H "${out_base}/execroot" -type f -name '*.idsig' -exec sha256sum {} +
+    } | LC_ALL=C sort
+}
+
 no_release_signing() {
-    stamp="$1"
-    log="$2"
-    if grep -n 'dx-android-sign:' "${log}" >&2; then
-        echo "device_run: a dx command ran a release signing launcher" >&2
-        return 1
-    fi
-    out_base="$("${BAZEL}" info output_base)"
-    : > "${evidence}/no-effect-files.txt"
-    find "${root}" -xdev -newer "${stamp}" -type f \( -name '*.idsig' -o -name '*.apk' -o -name '*.aab' \) \
-        ! -path "${evidence}/*" >> "${evidence}/no-effect-files.txt"
-    find -H "${out_base}/execroot" -newer "${stamp}" -type f -name '*.idsig' >> "${evidence}/no-effect-files.txt"
-    find -H "${out_base}/execroot" -newer "${stamp}" -type f -name test.log -path '*/testlogs/*' \
-        -exec grep -l 'dx-android-sign:' {} + >> "${evidence}/no-effect-files.txt" || true
+    LC_ALL=C comm -13 "$1" "$2" > "${evidence}/no-effect-files.txt"
     if [ -s "${evidence}/no-effect-files.txt" ]; then
         echo "device_run: release signing left files behind:" >&2
         cat "${evidence}/no-effect-files.txt" >&2
         return 1
     fi
-    echo "device_run: no release signing ran and no signed APK, AAB or .idsig appeared"
+    echo "device_run: no signed APK, AAB or .idsig appeared or changed"
+}
+
+dx_succeeds() {
+    command="$1"
+    shift
+    events="${evidence}/no-effect-${command}.json"
+    "${DX}" "${command}" --output=json "$@" > "${events}" 2>> "${evidence}/no-effect-dx.txt" || true
+    if ! jq -se '[.[] | select(.event == "command_finished") | .exit_code] == [0]' "${events}" > /dev/null; then
+        echo "device_run: dx ${command} did not finish with exit code 0:" >&2
+        cat "${events}" >&2
+        return 1
+    fi
+    echo "device_run: dx ${command} finished with exit code 0"
 }
 
 no_effect() {
     unset DX_SIGN_APK DX_SIGN_AAB DX_SIGN_KEYSTORE DX_SIGN_STORE_PASS_FILE DX_SIGN_KEY_PASS_FILE DX_SIGN_KEY_ALIAS DX_SIGN_OUT
-    stamp="${evidence}/no-effect.stamp"
-    log="${evidence}/no-effect-dx.txt"
-    : > "${stamp}"
-    sleep 1
-    rc=0
-    {
-        "${DX}" build "${pkg}:app_apk_file" "${pkg}:custom_apk_file" || rc=1
-        "${DX}" test "${pkg}:inspect_apk_test" "${pkg}:inspect_custom_apk_test" || rc=1
-        "${DX}" check "${pkg}/..." || echo "device_run: dx check exited $?"
-    } > "${log}" 2>&1
-    cat "${log}"
-    [ "${rc}" -eq 0 ]
-    no_release_signing "${stamp}" "${log}"
+    out_base="$("${BAZEL}" info output_base)"
+    : > "${evidence}/no-effect-dx.txt"
+    signing_files > "${evidence}/no-effect-before.txt"
+    dx_succeeds build "${pkg}:app_apk_file" "${pkg}:custom_apk_file"
+    dx_succeeds test "${pkg}:inspect_apk_test" "${pkg}:inspect_custom_apk_test"
+    dx_succeeds check "${pkg}/..."
+    signing_files > "${evidence}/no-effect-after.txt"
+    no_release_signing "${evidence}/no-effect-before.txt" "${evidence}/no-effect-after.txt"
     not_installed "${app}"
     not_installed "${custom}"
 }
@@ -154,7 +133,7 @@ no_effect() {
 drive_app() {
     out="$1"
     wait_log "lifecycle=resume" 1
-    wait_focus "${app}"
+    wait_log "focus=1" 1
     send_once "input=touch" shell 'input touchscreen tap 200 400; input touchscreen swipe 200 400 210 410 150'
     send_once "input=key" shell input keyevent KEYCODE_ENTER
     device shell input keyevent KEYCODE_HOME

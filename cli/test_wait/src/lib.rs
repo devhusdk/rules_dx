@@ -107,29 +107,16 @@ pub fn until_or_exited<C>(
     waited.map_err(Stopped::Limit)
 }
 
-fn lock_within(
-    path: &Path,
-    limit: Duration,
-    lock: fn(&File) -> std::io::Result<()>,
-) -> Result<File, String> {
+#[inline]
+pub fn locked(path: &Path, limit: Duration) -> Result<File, String> {
     let file = std::fs::OpenOptions::new()
         .read(true)
         .write(true)
         .open(path)
         .map_err(|error| format!("open {}: {error}", path.display()))?;
     let what = format!("the lock on {} coming free", path.display());
-    within(&what, limit, move || lock(&file).map(|()| file))?
+    within(&what, limit, move || file.lock().map(|()| file))?
         .map_err(|error| format!("lock {}: {error}", path.display()))
-}
-
-#[inline]
-pub fn locked(path: &Path, limit: Duration) -> Result<File, String> {
-    lock_within(path, limit, File::lock)
-}
-
-#[inline]
-pub fn locked_shared(path: &Path, limit: Duration) -> Result<File, String> {
-    lock_within(path, limit, File::lock_shared)
 }
 
 #[inline]

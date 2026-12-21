@@ -4,7 +4,7 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:policy_subject.bzl", "policy_subject")
 load("//core/quality:quality_tool.bzl", "dx_quality_tool")
 load("//core/quality:unavailable_tool.bzl", "dx_unavailable_tool")
-load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":config_flags.bzl", "CONFIG_FLAG_DEFAULTS")
 load(":cross_tests.bzl", "cross_tests_flag")
 load(":cross_tests_tests.bzl", "cross_tests_tests")
@@ -43,6 +43,17 @@ filegroup(
 )
 
 bool_flag(
+    name = "prebuilt",
+    build_setting_default = True,
+    scope = "universal",
+)
+
+config_setting(
+    name = "from_source",
+    flag_values = {":prebuilt": "false"},
+)
+
+bool_flag(
     name = "toolchains",
     build_setting_default = False,
 )
@@ -51,6 +62,11 @@ string_list_setting(
     name = "target_toolchains",
     build_setting_default = [],
     scope = "target",
+)
+
+alias(
+    name = "cuda_runtime",
+    actual = "@rules_cuda//cuda:runtime",
 )
 
 alias(
@@ -861,7 +877,10 @@ settings_subject(name = "settings_under_test")
 
 settings_tests(name = "settings")
 
-exec_settings_subject(name = "exec_settings_under_test")
+exec_settings_subject(
+    name = "exec_settings_under_test",
+    prebuilt = False,
+)
 
 exec_settings_tests(name = "exec_settings")
 
@@ -942,8 +961,4 @@ real_source_target(
     tags = ["corpus"],
 )
 
-filegroup(
-    name = "module_srcs",
-    srcs = module_srcs_glob(),
-    visibility = ["//:__subpackages__"],
-)
+module_srcs(name = "module_srcs")

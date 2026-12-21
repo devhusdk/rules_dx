@@ -1,9 +1,12 @@
-use super::test_reports_shared_tests::{MINIMAL_LCOV, MINIMAL_TEST_XML, MIXED_TEST_XML};
+use super::test_reports_shared_tests::{
+    MINIMAL_LCOV, MINIMAL_TEST_XML, MIXED_TEST_XML, infrastructure_detail, junit_file, suite_names,
+};
 use super::test_support::{
     Harness, TestResultArgs, event, events_of_kind, json_events, test_result_full_line,
     test_result_identity_line, test_result_line, write_bep_artifact,
 };
 use core::fmt::Write as _;
+use dx_exec_test_reports::{CASE_EVENT_LIMIT, CASE_MESSAGE_LIMIT};
 use std::fs;
 
 const MIXED_CASES_XML: &str = r#"<?xml version="1.0" encoding="UTF-8"?><testsuites><testsuite name="s"><testcase name="passes" classname="c"/><testcase name="fails" classname="c"><failure message="expected 1">trace</failure></testcase><testcase name="errs" classname="c"><error>panic text</error></testcase><testcase name="ignored" classname="c"><skipped message="not on linux"/></testcase></testsuite></testsuites>"#;
@@ -27,14 +30,11 @@ fn a_result_without_xml_beside_one_with_xml_is_incomplete() {
             ),
             "{err}"
         );
-    let document = fs::read_to_string(harness_31.workspace.join("out.xml")).expect("junit");
-    assert!(
-        document.contains("<testsuite name=\"//a:ok\""),
-        "{document}"
-    );
-    assert!(
-        document.contains("test.xml for //b:bare (run 1, shard 1, attempt 1) was not reported"),
-        "{document}"
+    let junit = junit_file(&harness_31, "out.xml");
+    assert_eq!(suite_names(&junit), ["//a:ok", "dx.infrastructure"]);
+    assert_eq!(
+        infrastructure_detail(&junit),
+        "test.xml for //b:bare (run 1, shard 1, attempt 1) was not reported"
     );
     let (code_6, out_4, _) = harness_31.run(&["test", "--output=json", "--report=junit=out.xml"]);
     assert_eq!(code_6, 1i32, "{out_4}");
@@ -490,14 +490,14 @@ fn explicit_results_report_carries_the_run_id() {
 #[test]
 fn case_detail_is_bounded_and_says_so() {
     let harness = Harness::new("test-case-bounds");
-    let long = "\u{e9}".repeat(3000);
+    let long = "\u{e9}".repeat(CASE_MESSAGE_LIMIT.max(dx_output::EVENT_MESSAGE_LIMIT));
     let mut xml = String::from("<testsuites><testsuite name=\"s\">");
     write!(
         xml,
         "<testcase name=\"long\"><failure message=\"{long}\"/></testcase>"
     )
     .expect("write");
-    for index in 0i32..1000i32 {
+    for index in 0..CASE_EVENT_LIMIT {
         write!(xml, "<testcase name=\"case{index}\"/>").expect("write");
     }
     xml.push_str("</testsuite></testsuites>");
@@ -520,7 +520,7 @@ fn case_detail_is_bounded_and_says_so() {
     let (_, out, _) = harness_19.run(&["test", "--output=json", "--report=results=res.json"]);
     let events = json_events(&out);
     let outcome = event(&events, "test_outcome");
-    assert_eq!(outcome["cases_total"], serde_json::json!(1001i32));
+    assert_eq!(outcome["cases_total"], CASE_EVENT_LIMIT + 1);
     let failing = outcome["failing_cases"].as_array().expect("failing");
     assert_eq!(failing.len(), 1);
     let message = failing[0]["message"].as_str().expect("message");
@@ -532,10 +532,13 @@ fn case_detail_is_bounded_and_says_so() {
     )
     .expect("results json");
     let cases = document["results"][0]["cases"].as_array().expect("cases");
-    assert_eq!(cases.len(), 1000);
+    assert_eq!(cases.len(), CASE_EVENT_LIMIT);
     assert_eq!(
         document["results"][0]["cases_omitted"],
         serde_json::json!(1i32)
     );
-    assert_eq!(cases[0]["message"].as_str().expect("message").len(), 4096);
+    assert_eq!(
+        cases[0]["message"].as_str().expect("message").len(),
+        CASE_MESSAGE_LIMIT
+    );
 }

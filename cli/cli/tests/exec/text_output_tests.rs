@@ -1,5 +1,6 @@
 use super::test_support::{
-    Harness, RENDERED_E0308, events_of_kind, failed_action, json_events, stderr_file,
+    Harness, RENDERED_E0308, event_codes, events_of_kind, failed_action, finished_event,
+    json_events, next_steps, stderr_diagnostics, stderr_file,
 };
 use dx_plan::resolve::QueryResult;
 use quality_result::proto::Convergence;
@@ -35,8 +36,7 @@ fn first_error(out: &str) -> serde_json::Value {
 }
 
 fn finished_code(out: &str) -> i64 {
-    let events = json_events(out);
-    events_of_kind(&events, "command_finished")[0]["exit_code"]
+    finished_event(&json_events(out))["exit_code"]
         .as_i64()
         .expect("exit_code")
 }
@@ -117,7 +117,10 @@ fn managed_changes_print_the_exact_quoted_apply_command() {
     );
     let (_, json_out, json_err) = harness.run(&["lint", "//...", "--output=json"]);
     assert!(!json_err.contains("Apply them"), "{json_err}");
-    assert!(json_out.contains("changes_proposed"), "{json_out}");
+    assert!(
+        event_codes(&json_events(&json_out)).contains(&"changes_proposed"),
+        "{json_out}"
+    );
 }
 
 #[test]
@@ -137,12 +140,17 @@ fn tool_failure_text_and_json_agree_on_cause_and_status() {
     let (text_code, _, err) = build().run(&["lint", "//...", "--output=text"]);
     let (json_code, out, _) = build().run(&["lint", "//...", "--output=json"]);
     assert_eq!(text_code, json_code);
-    assert!(
-        err.contains("dx: analysis_failed: lint analysis failed with Bazel exit 1"),
+    assert_eq!(
+        stderr_diagnostics(&err),
+        [(
+            "analysis_failed",
+            "lint analysis failed with Bazel exit 1; results are incomplete"
+        )],
         "{err}"
     );
-    assert!(
-        err.contains("next: fix the Bazel error above, then run: dx lint //...\n"),
+    assert_eq!(
+        next_steps(&err),
+        ["fix the Bazel error above, then run: dx lint //..."],
         "{err}"
     );
     assert!(!err.contains("--apply"), "{err}");
@@ -196,17 +204,19 @@ fn a_failed_clippy_build_lists_the_rustc_error_in_text_and_json() {
     assert_eq!(item["message"], "mismatched types");
     assert_eq!(item["path"], "app/src/main.rs");
     assert_eq!(item["line"], 4i32);
-    assert!(
-        err.contains(
-            "dx: bazel_failed: lint build failed with Bazel exit 1; results are incomplete"
-        ),
+    assert_eq!(
+        stderr_diagnostics(&err),
+        [(
+            "bazel_failed",
+            "lint build failed with Bazel exit 1; results are incomplete"
+        )],
         "{err}"
     );
-    assert!(
-        err.contains("next: fix the compile errors above, then run: dx lint //...\n"),
+    assert_eq!(
+        next_steps(&err),
+        ["fix the compile errors above, then run: dx lint //..."],
         "{err}"
     );
-    assert!(!err.contains("analysis_failed"), "{err}");
     let errors = events_of_kind(&events, "error");
     assert!(
         errors
@@ -214,7 +224,7 @@ fn a_failed_clippy_build_lists_the_rustc_error_in_text_and_json() {
             .any(|event| event["code"] == "bazel_failed" && event["cause"] == "bazel"),
         "{out}"
     );
-    assert!(!out.contains("analysis_failed"), "{out}");
+    assert!(!event_codes(&events).contains(&"analysis_failed"), "{out}");
     assert_eq!(finished_code(&out), 1);
 }
 
@@ -238,17 +248,32 @@ fn disk_full_text_and_json_agree_on_host_cause_and_exit_36() {
     assert_eq!(text_code, 36i32);
     assert_eq!(json_code, 36i32);
     assert!(
-        err.contains("dx: disk_full: Bazel exited 36 with 1.0 MiB free at "),
+        matches!(
+            stderr_diagnostics(&err).as_slice(),
+            [("disk_low", _), ("disk_full", message)]
+                if message.starts_with("Bazel exited 36 with 1.0 MiB free at ")
+        ),
         "{err}"
     );
-    assert!(err.contains("dx worktree prune --apply"), "{err}");
-    assert!(!err.contains("analysis_failed"), "{err}");
+    assert_eq!(
+        next_steps(&err),
+        ["free disk space (try `dx worktree prune --apply`) and run the command again."],
+        "{err}"
+    );
     let events = json_events(&out);
-    let errors = events_of_kind(&events, "error");
-    assert_eq!(errors.len(), 1, "{out}");
-    assert_eq!(errors[0]["code"], serde_json::json!("disk_full"));
-    assert_eq!(errors[0]["cause"], serde_json::json!("host"));
-    assert_eq!(errors[0]["status"], serde_json::json!(36i32));
+    let errors: Vec<_> = events_of_kind(&events, "error")
+        .into_iter()
+        .map(|error| (&error["code"], &error["cause"], &error["status"]))
+        .collect();
+    assert_eq!(
+        errors,
+        [(
+            &serde_json::json!("disk_full"),
+            &serde_json::json!("host"),
+            &serde_json::json!(36i32)
+        )],
+        "{out}"
+    );
     assert_eq!(finished_code(&out), 36);
 }
 
@@ -301,12 +326,17 @@ fn nonconvergence_text_and_json_agree_and_suggest_a_check_rerun() {
     let (text_code, _, err) = build().run(&["lint", "//...", "--output=text"]);
     let (json_code, out, _) = build().run(&["lint", "//...", "--output=json"]);
     assert_eq!(text_code, json_code);
-    assert!(
-        err.contains("dx: not_converged: //test:corpus did not converge"),
+    assert_eq!(
+        stderr_diagnostics(&err),
+        [(
+            "not_converged",
+            "//test:corpus did not converge: OSCILLATION after 3 round(s) of lint-tool"
+        )],
         "{err}"
     );
-    assert!(
-        err.contains("next: fix the conflicting tool configuration, then run: dx lint //...\n"),
+    assert_eq!(
+        next_steps(&err),
+        ["fix the conflicting tool configuration, then run: dx lint //..."],
         "{err}"
     );
     assert_eq!(
@@ -329,9 +359,14 @@ fn incomplete_collection_text_and_json_agree_on_the_cause() {
     assert_ne!(text_code, 0i32);
     let error = first_error(&out);
     let code = error["code"].as_str().expect("code");
-    assert!(err.contains(&format!("dx: {code}:")), "{err}");
+    let message = error["message"].as_str().expect("message");
+    assert_eq!(stderr_diagnostics(&err), [(code, message)], "{err}");
     assert_eq!(error["cause"], serde_json::json!("collection"));
-    assert!(err.contains("next: "), "{err}");
+    assert_eq!(
+        next_steps(&err),
+        ["results are incomplete; run the command again."],
+        "{err}"
+    );
 }
 
 #[test]
@@ -342,11 +377,16 @@ fn report_write_failure_text_and_json_agree_and_name_the_next_step() {
     assert_eq!(text_code, json_code);
     assert_eq!(text_code, 1i32);
     assert!(
-        err.contains("dx: report_failed: failed to write sarif report to "),
+        matches!(
+            stderr_diagnostics(&err).as_slice(),
+            [("report_failed", message)]
+                if message.starts_with("failed to write sarif report to ")
+        ),
         "{err}"
     );
-    assert!(
-        err.contains("next: make the report destination writable and run the command again.\n"),
+    assert_eq!(
+        next_steps(&err),
+        ["create the report's parent directory and run the command again."],
         "{err}"
     );
     let error = first_error(&out);
@@ -360,19 +400,23 @@ fn presentation_flags_change_neither_findings_nor_exit() {
         let mut words = vec!["lint", "//...", "--output=text"];
         words.extend_from_slice(extra);
         let (code, out, err) = located("x = 1\n", 0, 1).run(&words);
-        let finding: Vec<String> = format!("{out}{err}")
+        let warnings: Vec<(String, String)> = format!("{out}{err}")
             .lines()
-            .filter(|line| line.contains("warning: unused"))
-            .map(str::to_owned)
+            .filter_map(|line| line.split_once(": warning: "))
+            .map(|(location, message)| (location.to_owned(), message.to_owned()))
             .collect();
-        (code, finding)
+        (code, warnings)
     };
     let plain = render(&[]);
-    assert_eq!(plain.0, 1i32);
-    assert_eq!(plain.1.len(), 1, "{plain:?}");
-    assert!(
-        plain.1[0].starts_with("src/a.py:1:1: warning: unused"),
-        "{plain:?}"
+    assert_eq!(
+        plain,
+        (
+            1i32,
+            vec![(
+                "src/a.py:1:1".to_owned(),
+                "unused [lint-tool/rule]".to_owned()
+            )]
+        )
     );
     for extra in [&["--quiet"][..], &["--verbose"][..], &["--color=never"][..]] {
         assert_eq!(render(extra), plain, "{extra:?}");

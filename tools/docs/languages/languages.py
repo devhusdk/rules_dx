@@ -78,7 +78,7 @@ def runfile(key: str) -> Path:
 
 def snapshot_root() -> Path:
     """Write the declared source snapshots into a scratch tree and return its root."""
-    root = Path(tempfile.mkdtemp(dir=os.environ.get("TEST_TMPDIR")))
+    root = Path(tempfile.mkdtemp())
     for variable in ("DX_SOURCES_JSON", "DX_FILES_JSON", "DX_CONSUMER_JSON"):
         files = json.loads(runfile(os.environ[variable]).read_text(encoding="utf-8"))
         for rel, text in files.items():

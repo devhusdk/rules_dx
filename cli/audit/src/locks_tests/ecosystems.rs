@@ -2,8 +2,8 @@ use crate::locks::{
     cargo_lock_graph, package_lock_name, parse_cabal_freeze, parse_cargo_lock, parse_composer_lock,
     parse_cpanfile_snapshot, parse_dub_selections, parse_fpm_lock, parse_gemfile_lock,
     parse_hex_lock, parse_julia_manifest, parse_luarocks_lock, parse_maven_install,
-    parse_paket_lock, parse_psgallery_lock, parse_pubspec_lock, parse_uv_lock, split_paket_line,
-    split_pnpm_key, split_pnpm_scoped_fallback, split_pnpm_unscoped_fallback,
+    parse_paket_lock, parse_psgallery_lock, parse_pubspec_lock, parse_uv_lock, split_pnpm_key,
+    split_pnpm_scoped_fallback, split_pnpm_unscoped_fallback,
 };
 use crate::vuln;
 use crate::vuln::LockedPackage;
@@ -445,40 +445,6 @@ fn psgallery_lock_missing_packages_or_versions_fails_closed() {
         parse_psgallery_lock("{\"packages\": []}").expect("an empty lock is valid"),
         Vec::<LockedPackage>::new()
     );
-}
-
-#[test]
-fn regex_paket_line_keeps_greedy_paren_and_remote_guard() {
-    assert_eq!(
-        split_paket_line("My.Pkg (1.2.3)"),
-        Some(("My.Pkg".to_owned(), "1.2.3".to_owned()))
-    );
-    assert_eq!(
-        split_paket_line("My.Pkg (1.2.3) extra"),
-        Some(("My.Pkg".to_owned(), "1.2.3".to_owned()))
-    );
-    assert!(split_paket_line("remote: foo (1.2.3)").is_none());
-    assert!(split_paket_line("no-parens-here").is_none());
-    for (line, expected) in [
-        ("Demo (1.0.0)", Some(("Demo", "1.0.0"))),
-        ("Demo (1.0.0) remote", Some(("Demo", "1.0.0"))),
-        ("Demo (1.0.0) (2.0.0)", Some(("Demo (1.0.0)", "2.0.0"))),
-        ("Demo ()", None),
-        ("(1.0.0)", None),
-        ("Demo )1.0.0(", None),
-        ("Demo", None),
-        ("remote: foo (1.0.0)", None),
-        ("remote (1.0.0)", None),
-        ("remote:foo (1.0.0)", None),
-        ("Demo remote (1.0.0)", None),
-        ("Demo remote: (1.0.0)", None),
-    ] {
-        assert_eq!(
-            split_paket_line(line),
-            expected.map(|(name, version)| (name.to_owned(), version.to_owned())),
-            "{line}"
-        );
-    }
 }
 
 #[test]

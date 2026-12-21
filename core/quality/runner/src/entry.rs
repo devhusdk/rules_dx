@@ -218,6 +218,16 @@ pub(crate) fn read_tool_list(
         .collect()
 }
 
+pub(crate) fn listed_dll_dirs(entry: &RequestTool) -> Vec<PathBuf> {
+    entry
+        .dll_lists
+        .iter()
+        .flat_map(|list| list.text.lines())
+        .filter(|line| !line.is_empty())
+        .map(PathBuf::from)
+        .collect()
+}
+
 pub(crate) fn listed_search_paths(entry: &RequestTool) -> Vec<PathBuf> {
     let mut out = entry.search_paths.clone();
     for search in &entry.search_lists {
@@ -428,6 +438,10 @@ fn real_tool(
         binary,
         extra_env: entry.env.clone(),
         config_rel: entry.config_rel.clone(),
+        dll_dirs: listed_dll_dirs(entry)
+            .into_iter()
+            .map(|dir| absolute(cwd, dir))
+            .collect(),
         edition: entry.edition.clone(),
         dialect: entry.dialect.clone(),
         args: entry.args.clone(),
@@ -535,6 +549,13 @@ pub fn invocations(args: &[String], names: &[&str]) -> Result<Vec<Invocation>, S
     let mut list: Option<String> = None;
     let mut remaining = args.iter();
     while let Some(arg) = remaining.next() {
+        let known = names.contains(&arg.as_str())
+            || ["--json=", "--list=", "--line="]
+                .iter()
+                .any(|prefix| arg.starts_with(prefix));
+        if !known {
+            return Err(format!("unknown argument {arg}"));
+        }
         if arg == "--output" {
             groups.push(Pending::default());
             list = None;
@@ -556,15 +577,13 @@ pub fn invocations(args: &[String], names: &[&str]) -> Result<Vec<Invocation>, S
             let text = group.lists.entry(name.clone()).or_default();
             text.push_str(line);
             text.push('\n');
-        } else if names.contains(&arg.as_str()) {
+        } else {
             let value = remaining
                 .next()
                 .ok_or_else(|| format!("{arg} needs a value"))?;
             if group.flags.insert(arg.clone(), value.clone()).is_some() {
                 return Err(format!("{arg} given twice"));
             }
-        } else {
-            return Err(format!("unknown argument {arg}"));
         }
     }
     groups

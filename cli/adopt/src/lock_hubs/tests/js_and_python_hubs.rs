@@ -1,6 +1,6 @@
-use super::{MODULE, expand, new_text, plan};
+use super::{MODULE, block, expand, hub_block, plan, planned};
+use crate::lock_hubs::tags::{string, tag};
 use crate::lock_hubs::{LockHubs, MODULE_FILE, plan_lock_hubs};
-use dx_module_bazel::ModuleFile;
 use dx_test_scratch::{tempdir, write};
 
 #[test]
@@ -18,10 +18,33 @@ fn a_nested_lock_beside_an_aspect_npm_binding_gets_its_own_binding() {
     )
     .unwrap();
     let first = plan_lock_hubs(&crate::SourceTree::changing(dir.path())).expect("plan");
-    let text = new_text(&first);
-    assert!(text.contains("dx_npm = use_extension("), "{text}");
-    let _file = ModuleFile::parse(text).expect("re-parses");
-    write(dir.path(), MODULE_FILE, text).unwrap();
+    let web = tag(
+        "npm_translate_lock",
+        vec![
+            ("name", string("npm_web")),
+            ("pnpm_lock", string(expand("//web:<npm:lock>"))),
+        ],
+    );
+    assert_eq!(
+        planned(&first),
+        [
+            block(
+                "npm",
+                "@aspect_rules_js//npm:extensions.bzl",
+                "npm",
+                vec![],
+                &[]
+            ),
+            block(
+                "dx_npm",
+                &hub_block("npm", vec![], &[]).extension,
+                "npm",
+                vec![web],
+                &["npm_web"]
+            ),
+        ]
+    );
+    write(dir.path(), MODULE_FILE, &first.edit.expect("an edit").new).unwrap();
     assert_eq!(
         plan_lock_hubs(&crate::SourceTree::changing(dir.path())).expect("plan"),
         LockHubs::default()
@@ -88,23 +111,55 @@ fn nested_uv_and_pnpm_locks_get_their_own_projects() {
             "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}",
         ),
     ]);
-    let text = new_text(&hubs);
-    assert!(
-        text.contains(expand("lock = \"//svc:<uv:lock>\"")),
-        "{text}"
+    assert_eq!(
+        planned(&hubs),
+        [
+            hub_block(
+                "uv",
+                vec![
+                    tag("declare_hub", vec![("hub_name", string("pypi"))]),
+                    uv_project("//"),
+                    uv_project("//svc"),
+                ],
+                &["pypi"]
+            ),
+            hub_block(
+                "npm",
+                vec![npm_lock("npm", "//"), npm_lock("npm_web_app", "//web/app")],
+                &["npm", "npm_web_app"]
+            ),
+        ]
     );
-    assert!(text.contains(expand("lock = \"//:<uv:lock>\"")), "{text}");
-    assert_eq!(text.matches("declare_hub").count(), 1, "{text}");
-    assert!(text.contains("name = \"npm_web_app\""), "{text}");
-    assert!(
-        text.contains(expand("pnpm_lock = \"//web/app:<npm:lock>\"")),
-        "{text}"
-    );
-    assert!(
-        text.contains("use_repo(npm, \"npm\", \"npm_web_app\")"),
-        "{text}"
-    );
-    assert!(!text.contains("node_modules"), "{text}");
+}
+
+fn npm_lock(name: &str, package: &str) -> dx_module_bazel::NewTag {
+    tag(
+        "npm_translate_lock",
+        vec![
+            ("name", string(name)),
+            (
+                "pnpm_lock",
+                string(&format!("{package}:{}", expand("<npm:lock>"))),
+            ),
+        ],
+    )
+}
+
+fn uv_project(package: &str) -> dx_module_bazel::NewTag {
+    tag(
+        "project",
+        vec![
+            ("hub_name", string("pypi")),
+            (
+                "pyproject",
+                string(&format!("{package}:{}", expand("<uv:manifest>"))),
+            ),
+            (
+                "lock",
+                string(&format!("{package}:{}", expand("<uv:lock>"))),
+            ),
+        ],
+    )
 }
 
 #[test]
@@ -116,14 +171,14 @@ fn npm_folders_that_share_a_hub_name_plan_one_hub_and_note_the_other() {
         (expand("web_app/<npm:lock>"), ""),
         (expand("web_app/<npm:manifest>"), manifest),
     ]);
-    let text = new_text(&hubs);
-    assert_eq!(text.matches("name = \"npm_web_app\"").count(), 1, "{text}");
-    assert!(
-        text.contains(expand("pnpm_lock = \"//web/app:<npm:lock>\"")),
-        "{text}"
+    assert_eq!(
+        planned(&hubs),
+        [hub_block(
+            "npm",
+            vec![npm_lock("npm_web_app", "//web/app")],
+            &["npm_web_app"]
+        )]
     );
-    assert!(text.contains("use_repo(npm, \"npm_web_app\")"), "{text}");
-    let _file = ModuleFile::parse(text).expect("re-parses");
     assert_eq!(hubs.notes.len(), 1, "{:?}", hubs.notes);
     assert!(
         hubs.notes[0].contains("\"npm_web_app\"") && hubs.notes[0].contains("web_app"),
@@ -141,30 +196,24 @@ fn pnpm_lock_gets_an_npm_hub() {
             "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}",
         ),
     ]);
-    let text = new_text(&hubs);
-    assert!(
-        !text.contains("bazel_dep(name = \"aspect_rules_js\""),
-        "{text}"
-    );
-    assert!(
-        text.contains(expand("npm.npm_translate_lock(\n    name = \"npm\",\n    pnpm_lock = \"//:<npm:lock>\",\n)\nuse_repo(npm, \"npm\")\n")),
-        "{text}"
+    assert_eq!(
+        planned(&hubs),
+        [hub_block("npm", vec![npm_lock("npm", "//")], &["npm"])]
     );
 }
 
 #[test]
 fn uv_lock_gets_a_pypi_hub() {
     let hubs = plan(&[(expand("<uv:lock>"), ""), (expand("<uv:manifest>"), "")]);
-    let text = new_text(&hubs);
-    assert!(!text.contains("bazel_dep(name = \"rules_py\""), "{text}");
-    assert!(
-        text.contains("uv.declare_hub(\n    hub_name = \"pypi\",\n)"),
-        "{text}"
+    assert_eq!(
+        planned(&hubs),
+        [hub_block(
+            "uv",
+            vec![
+                tag("declare_hub", vec![("hub_name", string("pypi"))]),
+                uv_project("//"),
+            ],
+            &["pypi"]
+        )]
     );
-    assert!(text.contains(expand("lock = \"//:<uv:lock>\"")), "{text}");
-    assert!(
-        text.contains(expand("pyproject = \"//:<uv:manifest>\"")),
-        "{text}"
-    );
-    assert!(text.ends_with("use_repo(uv, \"pypi\")\n"), "{text}");
 }

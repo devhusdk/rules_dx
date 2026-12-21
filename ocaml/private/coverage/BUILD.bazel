@@ -1,6 +1,7 @@
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//ocaml/private:dune.bzl", "dx_dune_build")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//:__subpackages__"])
 
@@ -65,3 +66,5 @@ real_source_target(
         "no-format",
     ],
 )
+
+module_srcs(name = "module_srcs")

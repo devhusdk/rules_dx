@@ -44,7 +44,7 @@ impl fmt::Display for ZigExtractError {
             Self::NotInManifest(ref path) => {
                 write!(f, "dumped file '{path}' is not in the srcs manifest")
             }
-            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error:?}"),
+            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error}"),
             Self::Write(ref error) => error.fmt(f),
         }
     }

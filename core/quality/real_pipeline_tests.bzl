@@ -5,11 +5,12 @@ load("//config:cross_tests.bzl", "cross_tests_compatible_with")
 load("//core:platform_analysistest.bzl", "platform_analysistest", "platform_target_test")
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
 load("//core/quality/private:native_config_impl.bzl", "CONFIG_TOOL_ALIASES", "takes_config")
-load("//core/quality/testdata:all_languages.bzl", "inherits_test_crate_sources", "merge_inherited_sources", "real_haskell_lint_aspect", "real_ocaml_lint_aspect", "real_policy_error", "real_quality_resource_set", "real_rust_typecheck_aspect", "real_skip_notes", "real_tool_table_error", "real_tool_table_shape_error", "real_typecheck_aspect", "real_unavailable_tools", "real_wired_tools")
+load("//core/quality/testdata:all_languages.bzl", "merge_inherited_sources", "real_haskell_lint_aspect", "real_ocaml_lint_aspect", "real_policy_error", "real_quality_resource_set", "real_rust_typecheck_aspect", "real_skip_notes", "real_tool_table_error", "real_tool_table_shape_error", "real_typecheck_aspect", "real_unavailable_tools", "real_wired_tools")
 load("//core/quality/testdata:config_subject.bzl", "config_subject_rule")
 load("//core/quality/testdata:platform_subject.bzl", "platform_subject_rule")
 load("//go/private:go_analysis.bzl", "go_lang_version")
 load("//rust/private/quality:rust.bzl", RUST_TOOLCHAIN = "TOOLCHAIN")
+load("//rust/private/quality:rust_clippy.bzl", "DxClippyInfo")
 load("//sql/private:providers.bzl", "sql_dialect_error")
 load(":adapters.bzl", "REAL_ADAPTERS", "REAL_CLASS_TO_FAMILY", "real_supported_classes")
 load(":families/core.bzl", _CORE_SHARD_SPECS = "SHARD_SPECS", _CORE_TOOLS = "TOOLS")
@@ -26,17 +27,6 @@ def _f(path, is_source = True, extension = "rs", repo_name = ""):
 def _merged(direct, inherited):
     out = merge_inherited_sources({k: depset(v) for k, v in direct.items()}, inherited, "rust")
     return {k: [f.path for f in v.to_list()] for k, v in out.items()}
-
-def _inherit_guard():
-    wired = real_wired_tools()
-    bad = []
-    for capability in ["format", "lint", "typecheck"]:
-        if not inherits_test_crate_sources(capability):
-            continue
-        for tool in wired[capability]:
-            if "rust" in real_supported_classes(tool, capability) and tool != "rustc":
-                bad.append(capability + ":" + tool)
-    return bad
 
 _LINT_SELECTIONS = {
     "go": ["errcheck", "govet"],
@@ -163,16 +153,6 @@ def real_pipeline_unit_tests(name):
                     {"dx_results": ["crate.pb"], "dx_skips": ["own.txt", "crate.txt"]},
                     {},
                 ],
-            ),
-            expect_equal(
-                "inherits_test_crate_sources is typecheck only",
-                [inherits_test_crate_sources("typecheck"), inherits_test_crate_sources("format"), inherits_test_crate_sources("lint")],
-                [True, False, False],
-            ),
-            expect_equal(
-                "inherited sources only reach the delegated rustc tool",
-                _inherit_guard(),
-                [],
             ),
             expect_equal(
                 "merge_inherited_sources fills an empty dict",
@@ -933,6 +913,21 @@ def real_pipeline_unit_tests(name):
                 "real aspects: table tool 'biome' sets extra or run_tool outside the executable kind",
             ),
             expect_equal(
+                "jvm_entry stays off file tools",
+                _shape_error({"pmd": _FILE_TOOL | {"jvm_entry": "a.B.main"}}),
+                "real aspects: table tool 'pmd' sets jvm_entry outside the split engine's executable kind",
+            ),
+            expect_equal(
+                "jvm_entry needs the split engine",
+                _shape_error({"pmd": _FILE_TOOL | {"jvm_entry": "a.B.main", "kind": "executable"}}),
+                "real aspects: table tool 'pmd' sets jvm_entry outside the split engine's executable kind",
+            ),
+            expect_equal(
+                "a split executable tool may set jvm_entry",
+                _shape_error({"pmd": _FILE_TOOL | {"engine": "split", "jvm_entry": "a.B.main", "kind": "executable"}}),
+                "",
+            ),
+            expect_equal(
                 "an unknown extra is rejected",
                 _shape_error({"eslint": _FILE_TOOL | {"capabilities": ["lint"], "extra": "all", "kind": "executable"}}),
                 "real aspects: table tool 'eslint' names unknown extra 'all'",
@@ -961,7 +956,7 @@ def real_pipeline_unit_tests(name):
                 [
                     {"cpu": 0.25, "memory": 64},
                     {"cpu": 1, "memory": 512},
-                    {"cpu": 2, "memory": 768},
+                    real_quality_resource_set(["pmd"])("linux", 0),
                     {"cpu": 0.25, "memory": 64},
                     {"cpu": 0.5, "memory": 208},
                     {"cpu": 1, "memory": 640},
@@ -1283,7 +1278,7 @@ def _request_inputs(env):
     return [f.basename for f in _request_files(env)]
 
 def _rmeta_request_impl(ctx):
-    """Checks the rustc request lists the hollow _meta.rlib.rustc-output file."""
+    """Checks the rustc request of a library without Clippy lists the hollow _meta.rlib.rustc-output file."""
     env = analysistest.begin(ctx)
     names = [n for n in _request_inputs(env) if n.endswith(".rustc-output")]
     asserts.equals(env, 1, len(names), "want one rustc output input: " + str(names))
@@ -1292,12 +1287,24 @@ def _rmeta_request_impl(ctx):
     return analysistest.end(env)
 
 def _full_request_impl(env, target):
-    """Checks a library or proc-macro reads its real compile's diagnostics and is not checked twice."""
+    """Checks a library without Clippy reads its real compile's diagnostics in one runner action and is not checked twice."""
     asserts.equals(env, [], [a.mnemonic for a in target.actions if a.mnemonic == "RustcCheck"], "crate checked twice")
+    quality = [a for a in target.actions if a.mnemonic.startswith("DxRealQuality") or a.mnemonic in ["DxQualityPlan", "DxQualityParse"]]
+    asserts.equals(env, ["DxRealQualityTypecheck"], [a.mnemonic for a in quality], "reading upstream diagnostics takes more than one action")
+    asserts.equals(env, ["quality_runner"], [a.argv[0].rsplit("/", 1)[-1].split(".")[0] for a in quality], "the upstream diagnostics reader is not the runner")
     names = [n for n in _request_inputs(env) if n.endswith(".rustc-output")]
     asserts.equals(env, 1, len(names), "want one rustc output input: " + str(names))
     if len(names) == 1:
         asserts.false(env, names[0].endswith("_meta.rlib.rustc-output"), "unexpected hollow metadata output: " + names[0])
+
+def _clippy_request_impl(env, target):
+    """Checks a library or proc-macro that Clippy checks reads the Clippy diagnostics in one runner action and is not checked twice."""
+    asserts.equals(env, [], [a.mnemonic for a in target.actions if a.mnemonic == "RustcCheck"], "crate checked twice")
+    quality = [a for a in target.actions if a.mnemonic.startswith("DxRealQuality") or a.mnemonic in ["DxQualityPlan", "DxQualityParse"]]
+    asserts.equals(env, ["DxRealQualityTypecheck"], [a.mnemonic for a in quality], "reading upstream diagnostics takes more than one action")
+    requested = _request_files(env)
+    asserts.equals(env, [], [f.basename for f in requested if f.basename.endswith(".rustc-output")], "rustc output requested")
+    asserts.true(env, target[DxClippyInfo].diagnostics[0] in requested, "request does not read the Clippy diagnostics")
 
 def _check_request_impl(env, target):
     """Checks a crate without a pipelined metadata build is typechecked by one metadata-only rustc action."""
@@ -1328,8 +1335,8 @@ _full_request_test = platform_target_test(
     extra_target_under_test_aspects = [real_typecheck_aspect, real_rust_typecheck_aspect],
 )
 
-_proc_macro_request_test = platform_target_test(
-    _full_request_impl,
+_clippy_request_test = platform_target_test(
+    _clippy_request_impl,
     config_settings = _request_settings(True),
     extra_target_under_test_aspects = [real_typecheck_aspect, real_rust_typecheck_aspect],
 )
@@ -1345,6 +1352,11 @@ def rustc_request_analysis_tests(name):
     _rmeta_request_test(
         name = name + "_pipelined",
         size = "small",
+        target_under_test = "//core/quality/testdata:fixture_upstream_rust_noclippy",
+    )
+    _clippy_request_test(
+        name = name + "_clippy",
+        size = "small",
         target_under_test = "//core/quality/testdata:fixture_upstream_rust",
     )
     _full_request_test(
@@ -1357,12 +1369,12 @@ def rustc_request_analysis_tests(name):
         size = "small",
         target_under_test = "//core/quality/testdata:fixture_upstream_rust_bin_noclippy",
     )
-    _proc_macro_request_test(
+    _clippy_request_test(
         name = name + "_proc_macro",
         size = "small",
         target_under_test = "//core/quality/testdata:fixture_upstream_rust_proc_macro",
     )
-    native.test_suite(name = name, tests = [name + "_pipelined", name + "_unpipelined", name + "_binary", name + "_proc_macro"])
+    native.test_suite(name = name, tests = [name + "_pipelined", name + "_unpipelined", name + "_clippy", name + "_binary", name + "_proc_macro"])
 
 def _unsupported_platform_impl(env, target):
     """Checks hlint on an exec platform without a pin analyzes and drops its stage with a note."""

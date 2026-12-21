@@ -1,6 +1,7 @@
 """OCaml toolchain pin and acquisition tests."""
 
 load("//core:toolchain.bzl", "hub_checks")
+load("//core/private/testing:build_text.bzl", "build_targets")
 load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "starlark_test")
 load("//ocaml/private/toolchain:archives.bzl", "conda_stem", "placeholder_files", "relative_prefix", "softlink_paths")
 load("//ocaml/private/toolchain:ocaml.bzl", "native_cc_env", "toolchain_fields")
@@ -8,18 +9,27 @@ load("//ocaml/private/toolchain:opam.bzl", "pick_annotation")
 load("//ocaml/private/toolchain:pins.bzl", "OCAML_CELLS", "OCAML_VERSION")
 load("//ocaml/private/toolchain:repos.bzl", "EXEC_TOOLCHAIN_TYPE", "dist_repository_name", "dune_package_build", "hub_build", "toolchains_build")
 
+def _constraints(toolchains, cell_target, toolchain_type):
+    """Returns the compatibility attributes of the linux_x86_64 toolchain of cell_target with the type."""
+    toolchain = "@" + dist_repository_name("linux_x86_64") + "//:" + cell_target
+    found = [call.kwargs for call in toolchains if call.kwargs.get("toolchain") == toolchain and call.kwargs.get("toolchain_type") == str(Label(toolchain_type))]
+    if len(found) != 1:
+        return "{} toolchains of {} for {}".format(len(found), toolchain_type, toolchain)
+    return {key: value for key, value in found[0].items() if key.endswith("_compatible_with")}
+
 def _checks():
+    toolchains = [call for call in build_targets(toolchains_build()).values() if call.kind == "toolchain"]
+    hub = build_targets(hub_build())
     linux = OCAML_CELLS["linux_x86_64"]
     ocaml = [p for p in linux.packages if p.name == "ocaml"][0]
     macos = {p.name: p for p in OCAML_CELLS["macos_arm64"].packages}
     return hub_checks(toolchains_build(), str(Label("//ocaml:toolchain_type")), 2 * len([e for c in OCAML_CELLS.values() for e in c.emitters]) + len(OCAML_CELLS), ["@rules_ocaml"]) + [
         expect_equal("linux emitters", linux.emitters, ["sys", "vm"]),
         expect_equal("cell repositories are named after the hub", dist_repository_name("linux_x86_64"), "dx_ocaml_toolchains__linux_x86_64"),
-        expect_contains("the toolchains name the OCaml profile toolchain type", toolchains_build(), str(Label("//ocaml:profile_toolchain_type"))),
-        expect_contains("the profile toolchain shares the emitter constraints", toolchains_build(), "toolchain = \"@dx_ocaml_toolchains__linux_x86_64//:sys_profile\","),
-        expect_contains("the exec toolchain needs only an OCaml exec cell", toolchains_build(), "exec_compatible_with = [\"@platforms//os:linux\", \"@platforms//cpu:x86_64\"],\n    toolchain = \"@dx_ocaml_toolchains__linux_x86_64//:vm\",\n    toolchain_type = \"" + EXEC_TOOLCHAIN_TYPE + "\","),
-        expect_contains("stdlib_cmis falls back to an empty filegroup", hub_build(), "\"//conditions:default\": \":none\""),
-        expect_equal("the hub holds no toolchain", hub_build().count("toolchain("), 0),
+        expect_equal("the profile toolchain shares the emitter constraints", _constraints(toolchains, "sys_profile", "//ocaml:profile_toolchain_type"), _constraints(toolchains, "sys", "//ocaml:toolchain_type")),
+        expect_equal("the exec toolchain needs only an OCaml exec cell", _constraints(toolchains, "vm", EXEC_TOOLCHAIN_TYPE), {"exec_compatible_with": ["@platforms//os:linux", "@platforms//cpu:x86_64"]}),
+        expect_equal("stdlib_cmis falls back to the empty none filegroup", [hub["stdlib_cmis"].kwargs["actual"].args[0]["//conditions:default"], hub["none"].kind, hub["none"].kwargs.get("srcs", [])], [":none", "filegroup", []]),
+        expect_equal("the hub holds no toolchain", [name for name, call in hub.items() if call.kind == "toolchain"], []),
         expect_equal("linux packages", sorted([p.name for p in linux.packages]), ["ocaml", "zstd", "zstd-static"]),
         expect_contains("ocaml package names the version", ocaml.archive.urls[0], "ocaml_linux-64-" + OCAML_VERSION + "-"),
         expect_equal("macos packages", sorted(macos.keys()), ["ocaml", "zstd", "zstd-static"]),

@@ -9,8 +9,6 @@ use dx_path::state::PRESET;
 
 const MAX_CONFIG_DEPTH: usize = 32;
 
-const NESTED_BAZEL_TAG: &str = "resources:nested_bazel";
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Line {
     command: String,
@@ -62,24 +60,6 @@ impl Line {
 
     pub(super) const fn number(&self) -> usize {
         self.number
-    }
-}
-
-#[derive(Debug, Default, Clone, PartialEq, Eq)]
-#[non_exhaustive]
-pub struct StartupPaths {
-    pub output_base: Option<PathBuf>,
-    pub output_user_root: Option<PathBuf>,
-}
-
-impl StartupPaths {
-    #[must_use]
-    #[inline]
-    pub const fn new(output_base: Option<PathBuf>, output_user_root: Option<PathBuf>) -> Self {
-        Self {
-            output_base,
-            output_user_root,
-        }
     }
 }
 
@@ -137,99 +117,6 @@ fn strip_comment(line: &str) -> String {
         }
     }
     line.get(..end).unwrap_or(line).trim().to_owned()
-}
-
-#[must_use]
-#[inline]
-pub fn startup_output_paths(
-    env_get: &dyn Fn(&str) -> Option<String>,
-    workspace: &Path,
-    read_file: &dyn Fn(&Path) -> Option<String>,
-    read_user_rc: bool,
-    startup: &[String],
-) -> StartupPaths {
-    startup_output_paths_for_os(
-        env_get,
-        workspace,
-        read_file,
-        read_user_rc,
-        startup,
-        Os::host().as_str(),
-    )
-}
-
-fn startup_output_paths_for_os(
-    env_get: &dyn Fn(&str) -> Option<String>,
-    workspace: &Path,
-    read_file: &dyn Fn(&Path) -> Option<String>,
-    read_user_rc: bool,
-    startup: &[String],
-    host_os: &str,
-) -> StartupPaths {
-    let lines = load_rc(env_get, workspace, read_file, read_user_rc, startup);
-    let mut tokens: Vec<&str> = Vec::new();
-    for line in &lines {
-        if line.command == "startup"
-            && line
-                .config
-                .as_deref()
-                .is_none_or(|config| config == host_os)
-        {
-            tokens.extend(line.tokens.iter().map(String::as_str));
-        }
-    }
-    tokens.extend(startup.iter().map(String::as_str));
-    let last = |name: &str| {
-        let mut found: Option<&str> = None;
-        for (index, token) in tokens.iter().enumerate() {
-            if let Some(value) =
-                flag_value(token, tokens.get(index.saturating_add(1)).copied(), name)
-            {
-                found = Some(value);
-            }
-        }
-        found
-            .filter(|value| !value.is_empty())
-            .map(|value| workspace.join(value))
-    };
-    StartupPaths {
-        output_base: last("--output_base"),
-        output_user_root: last("--output_user_root"),
-    }
-}
-
-#[must_use]
-#[inline]
-pub fn nested_bazel_selected(
-    env_get: &dyn Fn(&str) -> Option<String>,
-    workspace: &Path,
-    read_file: &dyn Fn(&Path) -> Option<String>,
-    read_user_rc: bool,
-    startup: &[String],
-    flags: &[String],
-) -> bool {
-    let lines = load_rc(env_get, workspace, read_file, read_user_rc, startup);
-    let options = effective_options(&lines, "test", flags);
-    let Some(filters) = last_value(&options, "--test_tag_filters") else {
-        return true;
-    };
-    let nested = |tag: &str| tag == NESTED_BAZEL_TAG || tag.starts_with("resources:nested_bazel:");
-    let tags = filters
-        .split(',')
-        .map(str::trim)
-        .filter(|tag| !tag.is_empty());
-    let (mut included, mut any_included) = (false, false);
-    for tag in tags {
-        if let Some(excluded) = tag.strip_prefix('-') {
-            if nested(excluded) {
-                return false;
-            }
-        } else {
-            any_included = true;
-            included |= nested(tag);
-        }
-    }
-    included || !any_included
 }
 
 #[must_use]
@@ -512,17 +399,6 @@ fn platform_config_enabled(options: &[String]) -> bool {
         }
     }
     enabled
-}
-
-pub(super) fn last_value<'opts>(options: &'opts [String], flag: &str) -> Option<&'opts str> {
-    let mut value = None;
-    for (index, option) in options.iter().enumerate() {
-        let next = options.get(index.saturating_add(1)).map(String::as_str);
-        if let Some(found) = flag_value(option, next, flag) {
-            value = Some(found);
-        }
-    }
-    value
 }
 
 #[cfg(test)]

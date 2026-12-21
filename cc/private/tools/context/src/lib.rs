@@ -56,14 +56,6 @@ pub enum Error {
     UnreadablePolicy { path: String, reason: String },
     #[error("compilation_db: database cannot be serialized: {reason}")]
     UnserializableDatabase { reason: String },
-    #[error(
-        "compilation_db: {tool} cannot run '{target}': compiler '{compiler}' has no known driver"
-    )]
-    UnsupportedProjection {
-        tool: String,
-        target: String,
-        compiler: String,
-    },
     #[error("compilation_db: response file '{path}' ends inside a quoted argument")]
     UnterminatedQuote { path: String },
     #[error("compilation_db: output directory '{path}' cannot be created: {reason}")]
@@ -408,16 +400,21 @@ pub struct Qualified {
 #[must_use]
 #[inline]
 pub fn without_layering_check(arguments: Vec<String>) -> Vec<String> {
-    arguments
-        .into_iter()
-        .filter(|argument| {
-            !matches!(
-                argument.as_str(),
-                "-fmodules-strict-decluse" | "-fmodules-decluse"
-            ) && !argument.starts_with("-fmodule-map-file=")
-                && !argument.starts_with("-fmodule-name=")
-        })
-        .collect()
+    let mut kept = Vec::with_capacity(arguments.len());
+    let mut arguments = arguments.into_iter().peekable();
+    while let Some(argument) = arguments.next() {
+        let paired = argument == "-Xclang" && arguments.next_if(|next| layering(next)).is_some();
+        if !paired && !layering(&argument) {
+            kept.push(argument);
+        }
+    }
+    kept
+}
+
+fn layering(argument: &str) -> bool {
+    matches!(argument, "-fmodules-strict-decluse" | "-fmodules-decluse")
+        || argument.starts_with("-fmodule-map-file=")
+        || argument.starts_with("-fmodule-name=")
 }
 
 #[must_use]
@@ -587,25 +584,6 @@ fn msvc_context_arguments(
     projected.extend(flags);
     projected.extend(tail);
     Ok(projected)
-}
-
-#[inline]
-pub fn clang_tidy_projection(commands: &[CompileCommand]) -> Result<(), Error> {
-    for command in commands {
-        if !matches!(command.identity.as_ref(), Some(i) if i.driver != Driver::Unknown) {
-            return Err(Error::UnsupportedProjection {
-                tool: "clang-tidy".to_owned(),
-                target: command.target.clone(),
-                compiler: command
-                    .identity
-                    .as_ref()
-                    .map(|i| i.compiler.clone())
-                    .or_else(|| command.arguments.first().cloned())
-                    .unwrap_or_default(),
-            });
-        }
-    }
-    Ok(())
 }
 
 #[inline]

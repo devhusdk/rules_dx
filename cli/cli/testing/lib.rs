@@ -31,7 +31,9 @@ use dx_setup::{
 };
 use dx_testing::cli;
 pub use dx_testing::cli::{
-    event, event_kinds, events_of_kind, graph_rule, graph_rule_of_kind, json_events,
+    applied_change, change_effects, dx_notes, event, event_codes, event_kinds, events_of_kind,
+    finished_event, generated_files, graph_rule, graph_rule_of_kind, json_events, next_steps,
+    patch_paths, plan_summaries, refused_change, stderr_diagnostics,
 };
 use quality_result::proto;
 use quality_result::proto::FileSnapshot;
@@ -118,8 +120,6 @@ pub struct ScriptQuery {
     pub git_calls: RefCell<Vec<Vec<String>>>,
     pub git_outputs: RefCell<Vec<QueryResult>>,
     pub images_outputs: RefCell<Vec<QueryResult>>,
-    pub inert_expressions: RefCell<Vec<String>>,
-    pub inert_outputs: RefCell<Vec<QueryResult>>,
     pub info: RefCell<Option<QueryResult>>,
     pub info_calls: RefCell<Vec<Vec<String>>>,
     pub outputs: RefCell<Vec<QueryResult>>,
@@ -178,14 +178,6 @@ impl ScriptQuery {
             code: Some(0i32),
             stderr: Vec::new(),
             stdout: owners.as_bytes().to_vec(),
-        });
-    }
-
-    pub fn script_inert(&self, stdout: &str) {
-        self.inert_outputs.borrow_mut().push(QueryResult {
-            code: Some(0i32),
-            stderr: Vec::new(),
-            stdout: stdout.as_bytes().to_vec(),
         });
     }
 
@@ -263,16 +255,11 @@ impl QueryRunner for ScriptQuery {
             .iter()
             .any(|arg| arg == "--proto:output_rule_attrs=tests")
         {
-            self.inert_expressions.borrow_mut().push(expression);
-            let mut outputs = self.inert_outputs.borrow_mut();
-            if outputs.is_empty() {
-                return Ok(QueryResult {
-                    code: Some(0),
-                    stderr: Vec::new(),
-                    stdout: Vec::new(),
-                });
-            }
-            return Ok(outputs.remove(0));
+            return Ok(QueryResult {
+                code: Some(0),
+                stderr: Vec::new(),
+                stdout: Vec::new(),
+            });
         }
         if expression.contains("attr(testonly, 1, $s)") {
             self.test_support_expressions.borrow_mut().push(expression);
@@ -465,8 +452,6 @@ impl<C: Cli> Harness<C> {
                 git_calls: RefCell::new(Vec::new()),
                 git_outputs: RefCell::new(Vec::new()),
                 images_outputs: RefCell::new(Vec::new()),
-                inert_expressions: RefCell::new(Vec::new()),
-                inert_outputs: RefCell::new(Vec::new()),
                 info: RefCell::new(None),
                 info_calls: RefCell::new(Vec::new()),
                 outputs: RefCell::new(Vec::new()),
@@ -829,6 +814,49 @@ pub struct ProbeRun {
     pub argv: Vec<Vec<String>>,
     pub code: i32,
     pub out: String,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct Launch {
+    pub verb: String,
+    pub targets: Vec<String>,
+    pub app_args: Vec<String>,
+}
+
+impl Launch {
+    #[must_use]
+    pub fn new(verb: &str, targets: &[&str], app_args: &[&str]) -> Self {
+        Self {
+            verb: verb.to_owned(),
+            targets: cli::strings(targets),
+            app_args: cli::strings(app_args),
+        }
+    }
+
+    fn of(argv: &[String]) -> Self {
+        let split = argv
+            .iter()
+            .position(|arg| arg == "--")
+            .unwrap_or(argv.len());
+        let (bazel, app) = argv.split_at(split);
+        let mut words = bazel
+            .iter()
+            .skip(1)
+            .filter(|word| !word.starts_with('-'))
+            .cloned();
+        Self {
+            verb: words.next().unwrap_or_default(),
+            targets: words.collect(),
+            app_args: app.iter().skip(1).cloned().collect(),
+        }
+    }
+}
+
+impl ProbeRun {
+    #[must_use]
+    pub fn launches(&self) -> Vec<Launch> {
+        self.argv.iter().map(|argv| Launch::of(argv)).collect()
+    }
 }
 
 struct ArgvProbe {

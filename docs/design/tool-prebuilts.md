@@ -5,7 +5,7 @@ This page fixes how dx supplies a quality tool on a host where upstream ships no
 ## Hosts
 
 - The qualified hosts are `linux_x86_64`, `linux_arm64`, `macos_arm64` and `windows_x86_64`.
-- The release builds `dx`, its launcher and runtime, `gazelle`, `go`, the code generators and the other tools on `_NATIVE` in `cli/prebuilt/tools.bzl` natively for `windows_arm64`. A tool without a `windows_arm64` build, such as deadnix, selene, topiary, progenitor or the Haskell tools, resolves to its `windows_x86_64` artifact and runs it emulated.
+- The release builds `dx`, its launcher and runtime, `gazelle`, `go` and the other tools on `_NATIVE` in `cli/prebuilt/tools.bzl` natively for `windows_arm64`. A tool without a `windows_arm64` build, such as deadnix, selene, topiary, progenitor or the Haskell tools, resolves to its `windows_x86_64` artifact and runs it emulated.
 - A support row lists a host only when a matrix case ran there.
 - An unlisted host carries an `unsupported` reason, and the tool attribute resolves to `dx_unavailable_tool` there.
 
@@ -38,17 +38,48 @@ Each tool and host takes the first rule that applies.
 - One release job per qualified host builds the tool on a native runner from the tree's lock with the source target's hermetic toolchain.
 - The source target stays in the tree as the job input. A `build_test` covers it on each host the job builds. No core default reaches it.
 - Linux artifacts are static.
-- The asset name is `dx-<tool>-<os>-<cpu>`. The attested `dx-tool-sha256sums.txt` of the release lists its sha256.
+- The asset name is `dx-<tool>-<os>-<cpu>`. The attested manifest of the release lists its sha256.
 - The registry `cli/prebuilt/tools.bzl` names the asset, and `@dx_prebuilt` serves the pinned download with the source target as its fallback.
+- A third-party tool is marked `prebuilt` in the registry. A version release never ships it. It ships in its own release, named by the bytes it ships, and `cli/prebuilt/prebuilt.json` names that release and the sha256 of each platform's binary. Those pins apply whether or not `rules_dx` is the root module, so no normal build compiles the tool.
+- `//tools/prebuilt:recipes` builds the host's prebuilt tools, one manual recipe per tool and platform named `<tool>_<key>`.
+- A recipe builds its tool in the exec configuration of `FIXED_SETTINGS` in `tools/prebuilt/recipe.bzl`, so the shipped bytes do not depend on the command line. The rest of the exec configuration, such as the base `host_features`, `host_linkopt`, the Windows static CRT and the linker wrapper, comes from `.dx/bazelrc`, which every host's build reads.
+- A Linux recipe of a static family builds on the `musl` execution platform. A Haskell recipe on Linux adds `fully_static_link` to `features` in the configuration of the tool alone, because `host_features` would also reach the exec tools that build it.
+- `recipe_tests` checks each recipe of the host: the actions of a recipe built under a command line of leaked target and host flags equal those under a plain one.
+- A recipe writes four assets:
+  - `<asset>`: the binary.
+  - `<asset>.source.tar.gz`: every source file the recipe's targets list, under its repo name, plus `<asset>.SOURCE`. Prebuilt imports such as GHC's libraries and toolchains, including the macOS SDK a Rust rule links against through `macos_sdkroot`, are left out.
+  - `<asset>.licenses.tar.gz`: each licence text in the closure, under its repo name. A text is a source file named like a licence, or a text of the `package_metadata` of a target in the closure. A crate or Cabal package whose archive ships no text takes the texts of its `license.toml` `[[inventory]]` entry, which `@dx_inventory_texts` fetches and the bundle checks against their sha256.
+  - `<asset>.SOURCE`: the recipe, each fixed setting, each repo of the closure, and an `unlicensed <repo>` line for each repo still without a licence text.
+- Package metadata gives the other repos their texts:
+  - A `dx_pins` archive or `php_archive` with `license` set writes a `package_metadata` and a `license` per text into the fetched repo, and makes it the repo's default. `license_texts` names the texts when they are not the licence-named files at the root.
+  - A Bazel module whose targets carry no metadata, such as `rules_go`, `rules_rust`, `gazelle` and `elfutils`, gets it from a patch in `patches/`, and a `build_file` overlay such as tree-sitter's declares its own.
+- `//tools/prebuilt:recipes_rebuilt_identical` holds a manual `rebuilt_identical_test` per recipe. It builds the recipe in two output trees, varying the exec configuration too, and fails when the bytes differ, keeping both builds of each differing file in the test's undeclared outputs, so a tool ships prebuilt only while it rebuilds to the same bytes on each of its platforms.
+- The tools `rules_dx` writes ship with each version release and are pinned in `pins.bzl`. When `rules_dx` is the root module, they build from source.
+- `--@rules_dx//config:prebuilt=false` builds every tool from source. The flag reaches the exec configuration, and every platform branch of a hub select matches only while it is `true`.
 - Only the hub chooses between an upstream artifact and a release-built one; tool packages hold no `select()` over hosts.
 - A core default is one alias into `@dx_tools`. Its package leaves `PENDING_TOOL_PACKAGES` in the same change.
+
+## Prebuilt releases
+
+`.github/workflows/prebuilt.yml` builds the recipes, uploads their assets and pins them. `//tools/prebuilt:release` does each step.
+
+- The `build` job runs on every CI host. It tests `//tools/prebuilt:recipes_rebuilt_identical` and `recipe_tests`, then stages the host's assets with `//tools/prebuilt:stage`.
+- The `upload` job gathers every host's assets and refuses them when a tool lacks an asset or its `.SOURCE` has an `unlicensed` line. If a tool's sha256s match its pins, it makes no GitHub call. Otherwise it uploads the tool's assets to a draft release named `prebuilt-<tool>-<digest>`, from the sha256 of each asset. The draft is reused if it already exists. The job then pushes the new pins to the branch it built, with the update App token, so the push starts CI.
+- A pull request from a fork cannot upload, and the job fails. The job also fails when the update App is not configured.
+- A draft is not served at its download URL. So `setup-check` downloads each pinned draft into a directory, with a token that has `contents: write`, and every later Bazel command reads it as `--distdir`. That way a pull request tests the bytes it uploaded.
+- A push to `main` publishes the drafts that `main` pins under the same tag, so the pinned URLs become valid. As a backstop, `upload` runs on `main` too and pushes a pin fix there.
+- Closing a pull request deletes the drafts created for it, unless `main` or another open pull request pins them.
+- A version release rebuilds the pinned tools from scratch: the `prebuilt` job of `release.yml` runs `tools/prebuilt/build.sh` on every host with a fresh output base and no remote cache.
+- The `prebuilt-verify` job gathers every host's assets and runs `release verify`. It fails when an asset is not built, or when a tool's rebuilt sha256 differs from its pin in `cli/prebuilt/prebuilt.json`, naming the tool and both sha256s. Otherwise it writes `dx-prebuilt-sha256sums.txt`, the sha256 of each pinned binary.
+- The `attest` job signs `dx-prebuilt-sha256sums.txt` with the release's other manifests, so `gh attestation verify` accepts each prebuilt binary the release pins, though the release does not ship it. `fill_pins` verifies only the version release's own assets.
 
 ## Release-built archives
 
 - `ARCHIVES` in `cli/prebuilt/tools.bzl` names each release archive built from the patched tree, such as `dx-llvm-runtimes-<platform>.tar.zst`, and its platforms.
-- `fill_pins` reads the archive's manifest from the release and writes the url and sha256 of each platform to the archive's index, `cc/llvm/runtimes_prebuilt.json`.
-- An index entry is fresh when its sha256 is the sha256 of the archive the commit builds. Nothing else keys it.
-- `//tools/ci/fill_pins:runtimes_index_test` builds each archive on the CI host that builds it in `release-tools.yml`, `linux_x86_64` for the Linux and Windows archives and `macos_arm64` for the macOS ones, and fails on an entry with another sha256. Delete that entry, so the platform builds from source until a release publishes a new archive.
+- `fill_pins` reads the archive's manifest from the release and writes the url, sha256 and key of each platform to the archive's index, `cc/llvm/runtimes_prebuilt.json`.
+- The key is the SHA-256 of the llvm module version, the LLVM version and the applied llvm patches, which the llvm extension computes from the root module's `llvm.prebuilt_runtimes` tag. The extension uses only the entries of its own key, so a commit that changes an llvm patch builds the runtimes from source until a release pins archives for its key.
+- The release check of the tagged index fails when the default branch applies other llvm patches than the tag, so the pin pull request never gives the branch archives of another key.
+- `//tools/ci/fill_pins:runtimes_index_test` builds each archive on the CI host that builds it in `release-tools.yml`, `linux_x86_64` for the Linux and Windows archives and `macos_arm64` for the macOS ones, and fails on an entry of the commit's key with another sha256. Delete that entry, so the platform builds from source until a release publishes a new archive.
 - A published release that an index entry names is never deleted.
 
 ## Rule-set tools
@@ -90,5 +121,5 @@ core Python tools | per wheel | wheels on PyPI | rel | rel | rel | rel
 - selene: upstream zips lack the Lua 5.2 to 5.4 parsers. The default `std = "lua53+lua54"` (`lua/private/quality/selene.toml`) needs them, so every host is release-built from `@dx_selene_src`. Gate it on `//lua/tests:selene_smoke_test`.
 - zanuda reads `.cmt` files of the consumer's OCaml, whose toolchain has no Windows cell.
 - weeder reads `.hie` files and is built with the consumer's GHC. `windows_arm64` is unsupported.
-- hlint, ormolu and nixfmt: the `hackage` job in `release-tools.yml` builds `@haskell_<tool>_hackage` for each `rel` cell, against musl on linux arm64, and ships `dx-<tool>-LICENSE` from the locked source archive.
+- hlint, ormolu and nixfmt: the prebuilt recipe builds `@haskell_<tool>_hackage` for each `rel` cell, against musl on linux arm64, and ships the licence texts of the locked source archive.
 - Core Python tools: the `python-tools` job in `release-tools.yml` assembles one `dx-<tool>-<host>.tar.gz` archive per tool and host from a python-build-standalone interpreter and the wheels of that tool's locked dependency closure in `uv.lock`, compiling nothing, so a consumer downloads only the Python tools it runs. ansible-lint is unsupported on Windows. A consumer on a host with no archive, such as macos_x86_64, gets an unavailable stub and skips that tool.

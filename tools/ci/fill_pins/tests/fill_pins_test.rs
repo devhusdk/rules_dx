@@ -711,6 +711,31 @@ mod tests {
     }
 
     #[test]
+    fn check_names_runtimes_pinned_for_other_llvm_patches() {
+        let dir = release_dir(&manifest(), true);
+        let mut pins = pinned();
+        let key = format!("\"{}\"", fill_pins::RUNTIMES_KEY);
+        pins.runtimes = pins.runtimes.replace(&key, "\"other\"");
+        assert_ne!(pins.runtimes, pinned().runtimes);
+        let error = fill_pins::check(
+            fill_pins::Check {
+                tag: "v1.2.3",
+                dir: dir.path(),
+                current: &pins,
+                repo: REPO,
+                filled: true,
+            },
+            nothing,
+            ok,
+        )
+        .unwrap_err();
+        assert!(
+            error.contains("pins runtimes built with other llvm patches"),
+            "{error}"
+        );
+    }
+
+    #[test]
     fn check_fails_when_verification_fails() {
         let dir = release_dir(&manifest(), true);
         let error = fill_pins::check(
@@ -755,6 +780,7 @@ mod tests {
         assert_eq!(index.len(), entries.len());
         for (n, entry) in entries.iter().enumerate() {
             let archive = &index[&entry.key];
+            assert_eq!(archive["key"], fill_pins::RUNTIMES_KEY);
             assert_eq!(archive["sha256"], pin(n));
             assert_eq!(
                 archive["url"],
@@ -880,18 +906,20 @@ mod tests {
             .enumerate()
             .map(|(n, entry)| (entry.key, pin(n)))
             .collect();
-        fill_pins::check_index(&runtimes, &built).unwrap();
-        fill_pins::check_index("{}", &built).unwrap();
+        let key = fill_pins::RUNTIMES_KEY;
+        fill_pins::check_index(&runtimes, key, &built).unwrap();
+        fill_pins::check_index("{}", key, &built).unwrap();
         let mut partial = built.clone();
         let (first, _) = partial.pop_first().unwrap();
-        fill_pins::check_index(&runtimes, &partial).unwrap();
+        fill_pins::check_index(&runtimes, key, &partial).unwrap();
         let mut changed = built.clone();
         let _previous = changed.insert(first.clone(), hash(0));
-        let error = fill_pins::check_index(&runtimes, &changed).unwrap_err();
+        let error = fill_pins::check_index(&runtimes, key, &changed).unwrap_err();
         assert!(
             error.ends_with(&format!("{first} pins {} and builds {}", pin(0), hash(0))),
             "{error}"
         );
-        assert!(fill_pins::check_index("[]", &built).is_err());
+        fill_pins::check_index(&runtimes, &format!("{key}-other"), &changed).unwrap();
+        assert!(fill_pins::check_index("[]", key, &built).is_err());
     }
 }

@@ -87,14 +87,14 @@ fn main_expression(workspace: &Path) -> &'static str {
     }
 }
 
-fn packages_expression(labels: &[String]) -> String {
+pub(crate) fn packages_expression(labels: &[String]) -> String {
     let mut packages: Vec<String> = labels
         .iter()
         .map(|label| {
             let package = label
                 .rsplit_once(':')
                 .map_or(label.as_str(), |(package, _)| package);
-            format!("{package}:all")
+            format!("{package}:all-targets")
         })
         .collect();
     packages.sort();

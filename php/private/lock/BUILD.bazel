@@ -1,3 +1,5 @@
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+
 package(default_visibility = ["//visibility:private"])
 
 exports_files(
@@ -9,10 +11,9 @@ exports_files(
     visibility = ["//:__subpackages__"],
 )
 
-filegroup(
+module_srcs(
     name = "module_srcs",
     srcs = glob([
         "*.bzl",
     ]) + ["BUILD.bazel"],
-    visibility = ["//:__subpackages__"],
 )

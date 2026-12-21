@@ -1,5 +1,6 @@
 load("@dx_npm_tools//:defs.bzl", "npm_link_all_packages")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//:__subpackages__"])
 
@@ -24,7 +25,7 @@ real_source_target(
     tags = ["corpus"],
 )
 
-filegroup(
+module_srcs(
     name = "module_srcs",
     srcs = glob([
         "*.bzl",
@@ -34,5 +35,4 @@ filegroup(
         "pnpm-lock.yaml",
         "pnpm-workspace.yaml",
     ],
-    visibility = ["//:__subpackages__"],
 )

@@ -65,124 +65,97 @@ mod tests {
             .collect()
     }
 
-    fn hosts(runs: &[Run]) -> Vec<&str> {
-        runs.iter().map(|run| run.host.as_str()).collect()
+    #[derive(Debug, PartialEq, Eq)]
+    struct Outcome {
+        code: Option<i32>,
+        host: String,
+        linted_hosts: Vec<String>,
+        verdicts: Vec<String>,
     }
+
+    fn outcomes(runs: &[Run]) -> Vec<Outcome> {
+        runs.iter()
+            .map(|run| Outcome {
+                code: run.code,
+                host: run.host.clone(),
+                linted_hosts: run
+                    .linted
+                    .split(' ')
+                    .filter_map(|entry| entry.split_once('='))
+                    .filter(|(_, files)| !files.is_empty())
+                    .map(|(host, _)| host.to_owned())
+                    .collect(),
+                verdicts: run
+                    .stderr
+                    .lines()
+                    .filter_map(|line| line.strip_prefix("clippy_findings: "))
+                    .map(str::to_owned)
+                    .collect(),
+            })
+            .collect()
+    }
+
+    fn outcome(host: &str, code: i32, verdict: &str) -> Outcome {
+        Outcome {
+            code: Some(code),
+            host: host.to_owned(),
+            linted_hosts: vec![host.to_owned()],
+            verdicts: vec![format!("{host}: {verdict}")],
+        }
+    }
+
+    fn clean(hosts: &[&str]) -> Vec<Outcome> {
+        hosts
+            .iter()
+            .map(|host| outcome(host, 0, "no findings"))
+            .collect()
+    }
+
+    const EVERY_HOST: [&str; 6] = [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64",
+        "macos_x86_64",
+        "windows_arm64",
+        "windows_x86_64",
+    ];
 
     #[test]
     fn host_gated_findings_fail_for_their_host_and_name_it() {
-        let runs = runs("DX_HOST_GATED_ENVS", "lint_host_gated");
         assert_eq!(
-            hosts(&runs),
+            outcomes(&runs("DX_HOST_GATED_ENVS", "lint_host_gated")),
             [
-                "linux_arm64",
-                "linux_x86_64",
-                "macos_arm64",
-                "macos_x86_64",
-                "windows_arm64",
-                "windows_x86_64"
+                outcome("linux_arm64", 0, "no findings"),
+                outcome("linux_x86_64", 0, "no findings"),
+                outcome("macos_arm64", 1, "clippy::needless_return: 1 finding(s)"),
+                outcome("macos_x86_64", 1, "clippy::needless_return: 1 finding(s)"),
+                outcome("windows_arm64", 1, "clippy::len_zero: 1 finding(s)"),
+                outcome("windows_x86_64", 1, "clippy::len_zero: 1 finding(s)"),
             ]
         );
-        for run in &runs {
-            let host = &run.host;
-            let stderr = &run.stderr;
-            assert!(
-                run.linted.starts_with(&format!("{host}=")),
-                "{host} is not linted: {}",
-                run.linted
-            );
-            if host.starts_with("linux_") {
-                assert_eq!(run.code, Some(0i32), "stderr:\n{stderr}");
-                assert!(
-                    stderr.contains(&format!("clippy_findings: {host}: no findings")),
-                    "stderr:\n{stderr}"
-                );
-                continue;
-            }
-            let lint = if host.starts_with("macos_") {
-                "clippy::needless_return"
-            } else {
-                "clippy::len_zero"
-            };
-            assert_eq!(run.code, Some(1i32), "stderr:\n{stderr}");
-            let expected = format!("clippy_findings: {host}: {lint}: 1 finding(s)");
-            assert!(
-                stderr.lines().any(|found| found == expected),
-                "{host} lacks {expected:?}\nstderr:\n{stderr}"
-            );
-        }
     }
 
     #[test]
     fn a_target_incompatible_with_one_host_is_still_linted_for_the_others() {
-        let runs = runs("DX_NOT_WINDOWS_ENVS", "lint_not_windows");
         assert_eq!(
-            hosts(&runs),
-            ["linux_arm64", "linux_x86_64", "macos_arm64", "macos_x86_64"]
+            outcomes(&runs("DX_NOT_WINDOWS_ENVS", "lint_not_windows")),
+            clean(&["linux_arm64", "linux_x86_64", "macos_arm64", "macos_x86_64"])
         );
-        for run in &runs {
-            let host = &run.host;
-            let stderr = &run.stderr;
-            assert_eq!(run.code, Some(0i32), "stderr:\n{stderr}");
-            assert!(
-                stderr.contains(&format!("clippy_findings: {host}: no findings")),
-                "stderr:\n{stderr}"
-            );
-        }
     }
 
     #[test]
     fn runtime_inputs_a_lint_host_cannot_analyze_leave_every_host_linted() {
-        let runs = runs("DX_RUNTIME_INPUTS_ENVS", "lint_runtime_inputs");
         assert_eq!(
-            hosts(&runs),
-            [
-                "linux_arm64",
-                "linux_x86_64",
-                "macos_arm64",
-                "macos_x86_64",
-                "windows_arm64",
-                "windows_x86_64"
-            ]
+            outcomes(&runs("DX_RUNTIME_INPUTS_ENVS", "lint_runtime_inputs")),
+            clean(&EVERY_HOST)
         );
-        for run in &runs {
-            let host = &run.host;
-            let stderr = &run.stderr;
-            assert_eq!(run.code, Some(0i32), "stderr:\n{stderr}");
-            assert!(
-                stderr.contains(&format!("clippy_findings: {host}: no findings")),
-                "stderr:\n{stderr}"
-            );
-        }
     }
 
     #[test]
     fn cc_rs_build_scripts_run_for_every_host_so_each_host_is_linted() {
-        let runs = runs("DX_CC_RS_ENVS", "lint_cc_rs");
         assert_eq!(
-            hosts(&runs),
-            [
-                "linux_arm64",
-                "linux_x86_64",
-                "macos_arm64",
-                "macos_x86_64",
-                "windows_arm64",
-                "windows_x86_64"
-            ]
+            outcomes(&runs("DX_CC_RS_ENVS", "lint_cc_rs")),
+            clean(&EVERY_HOST)
         );
-        for run in &runs {
-            let host = &run.host;
-            let stderr = &run.stderr;
-            assert_eq!(run.code, Some(0i32), "stderr:\n{stderr}");
-            assert!(
-                run.linted.starts_with(&format!("{host}=")),
-                "{host} is not linted: {}",
-                run.linted
-            );
-            assert!(
-                stderr.contains(&format!("clippy_findings: {host}: ")),
-                "stderr:\n{stderr}"
-            );
-        }
     }
 }

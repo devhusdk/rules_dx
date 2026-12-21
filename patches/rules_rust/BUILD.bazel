@@ -1,5 +1,5 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 exports_files([
     "bootstrap_toolchain_type.patch",
@@ -11,6 +11,7 @@ exports_files([
     "cargo_build_script_apple_deployment_target.patch",
     "cc_common_bzl_library.patch",
     "clippy_no_linker_inputs.patch",
+    "clippy_metadata_output.patch",
     "clippy_process_wrapper.patch",
     "crate_hash_short_path.patch",
     "crt_static_msvc_features.patch",
@@ -18,10 +19,13 @@ exports_files([
     "exec_scope_universal.patch",
     "metadata_emit_obj.patch",
     "msvc_pdb_output.patch",
+    "msvc_strip_no_pdb.patch",
+    "package_metadata.patch",
     "private_rustc_out_dir.patch",
     "process_wrapper_stable_deps_dir.patch",
     "proc_macro_exec_forward.patch",
     "prost_metadata_subdir.patch",
+    "prost_path_mapping.patch",
     "prost_tonic_runtime_optional.patch",
     "rust_analyzer_rustc_lib.patch",
     "rust_std_staged_once.patch",
@@ -40,11 +44,7 @@ real_source_target(
     tags = ["corpus"],
 )
 
-filegroup(
-    name = "module_srcs",
-    srcs = module_srcs_glob(),
-    visibility = ["//:__subpackages__"],
-)
+module_srcs(name = "module_srcs")
 
 filegroup(
     name = "patches",

@@ -121,6 +121,11 @@ def clang_syntax_unit_tests(name, **kwargs):
                 [_CLANG, "-Xclang", "-fmodule-map-file-home-is-cwd", "-fsyntax-only", "a.c", "-fno-caret-diagnostics", "-fno-color-diagnostics"],
             ),
             expect_equal(
+                "layering flags passed through -Xclang leave no -Xclang behind",
+                _rewrite([_CLANG, "-fmodules-strict-decluse", "-Wprivate-header", "-Xclang", "-fmodule-name=//p:a", "-Xclang", "-fmodule-map-file=bazel-out/k8/bin/p/a.cppmap", "-Xclang", "-fmodule-map-file=bazel-out/k8/bin/p/b.cppmap", "-c", "a.c"]).argv,
+                [_CLANG, "-Wprivate-header", "-fsyntax-only", "a.c", "-fno-caret-diagnostics", "-fno-color-diagnostics"],
+            ),
+            expect_equal(
                 "serialized diagnostics and color are dropped",
                 _rewrite([_CLANG, "--serialize-diagnostics", "a.dia", "-fcolor-diagnostics", "-c", "a.c"]).argv,
                 [_CLANG, "-fsyntax-only", "a.c", "-fno-caret-diagnostics", "-fno-color-diagnostics"],

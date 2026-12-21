@@ -1,9 +1,10 @@
 load("@dx_crates//ci_fill_pins:data.bzl", "all_crate_deps")
 load("@llvm//prebuilt/runtimes:layout.bzl", "PREBUILT_RUNTIMES_PLATFORMS")
+load("@llvm_prebuilt_runtimes//:index.bzl", "PREBUILT_RUNTIMES", "PREBUILT_RUNTIMES_KEY")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//core:platform_key.bzl", "only_on", "platform_settings")
-load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
 package(default_visibility = VIS_TOOLS)
@@ -13,13 +14,14 @@ rust_library(
     srcs = ["src/lib.rs"],
     compile_data = [
         "//cli/prebuilt:archives",
-        "//cli/prebuilt:registry",
+        "//cli/prebuilt:version_registry",
     ],
     crate_name = "fill_pins",
     crate_root = "src/lib.rs",
     rustc_env = {
         "DX_PREBUILT_ARCHIVES": "$(execpath //cli/prebuilt:archives)",
-        "DX_PREBUILT_REGISTRY": "$(execpath //cli/prebuilt:registry)",
+        "DX_PREBUILT_REGISTRY": "$(execpath //cli/prebuilt:version_registry)",
+        "DX_RUNTIMES_KEY": PREBUILT_RUNTIMES_KEY,
     },
     deps = [
         "//cli/atomic_fs:dx_atomic_fs",
@@ -50,6 +52,12 @@ platform_settings(
 _RUNTIMES_BUILT_ON = {
     ":linux_x86_64": [platform for platform in PREBUILT_RUNTIMES_PLATFORMS if not platform.startswith("macos_")],
     ":macos_arm64": [platform for platform in PREBUILT_RUNTIMES_PLATFORMS if platform.startswith("macos_")],
+}
+
+_RUNTIMES_PINNED_ON = {
+    host: [platform for platform in platforms if platform in PREBUILT_RUNTIMES]
+    for host, platforms in _RUNTIMES_BUILT_ON.items()
+    if any([platform in PREBUILT_RUNTIMES for platform in platforms])
 }
 
 rust_test(
@@ -89,13 +97,13 @@ rust_test(
     crate_root = "tests/runtimes_index_test.rs",
     data = ["//cc/llvm:runtimes_prebuilt.json"] + select({
         host: ["@llvm//prebuilt/runtimes:" + platform for platform in platforms]
-        for host, platforms in _RUNTIMES_BUILT_ON.items()
+        for host, platforms in _RUNTIMES_PINNED_ON.items()
     } | {"//conditions:default": []}),
     env = {"DX_RUNTIMES_INDEX": "$(rootpath //cc/llvm:runtimes_prebuilt.json)"} | select({
         host: {"DX_RUNTIMES_ARCHIVES": " ".join(["{0}=$(rootpath @llvm//prebuilt/runtimes:{0})".format(platform) for platform in platforms])}
-        for host, platforms in _RUNTIMES_BUILT_ON.items()
+        for host, platforms in _RUNTIMES_PINNED_ON.items()
     } | {"//conditions:default": {}}),
-    target_compatible_with = only_on(_RUNTIMES_BUILT_ON.keys()),
+    target_compatible_with = only_on(_RUNTIMES_PINNED_ON.keys()),
     deps = [
         ":fill_pins",
         "//tools/testing:dx_testing",
@@ -122,8 +130,4 @@ exports_files(
     visibility = ["//core/quality:__pkg__"],
 )
 
-filegroup(
-    name = "module_srcs",
-    srcs = module_srcs_glob(),
-    visibility = ["//:__subpackages__"],
-)
+module_srcs(name = "module_srcs")

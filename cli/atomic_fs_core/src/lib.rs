@@ -85,12 +85,41 @@ fn staging_for(path: &Path) -> io::Result<tempfile::NamedTempFile> {
         .parent()
         .filter(|candidate| !candidate.as_os_str().is_empty());
     if let Some(dir) = parent {
-        fs::create_dir_all(long_path(dir)?)?;
+        create_dirs(dir)?;
     }
     tempfile::Builder::new()
         .prefix(&staging_prefix(path))
         .suffix(STAGING_SUFFIX)
-        .tempfile_in(long_path(parent.unwrap_or_else(|| Path::new(".")))?)
+        .make_in(
+            long_path(parent.unwrap_or_else(|| Path::new(".")))?,
+            open_staging,
+        )
+}
+
+pub(crate) fn create_dirs(dir: &Path) -> io::Result<()> {
+    fs::create_dir_all(long_path(dir)?).map_err(|error| {
+        let blocker = dir
+            .ancestors()
+            .find_map(|ancestor| Some((ancestor, fs::metadata(ancestor).ok()?)));
+        match blocker {
+            Some((file, metadata)) if !metadata.is_dir() => io::Error::new(
+                io::ErrorKind::NotADirectory,
+                format!("{} is not a directory", file.display()),
+            ),
+            _ => error,
+        }
+    })
+}
+
+fn open_staging(path: &Path) -> io::Result<File> {
+    let mut options = fs::OpenOptions::new();
+    let staging = options.read(true).write(true).create_new(true);
+    #[cfg(unix)]
+    let staging = {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        staging.mode(0o600)
+    };
+    staging.open(path)
 }
 
 fn truncated_name(path: &Path) -> String {
@@ -264,7 +293,7 @@ fn stage(path: &Path, content: &[u8]) -> io::Result<tempfile::NamedTempFile> {
             .as_file()
             .set_permissions(fs::Permissions::from_mode(mode))?;
     }
-    staging.write_all(content)?;
+    staging.as_file_mut().write_all(content)?;
     Ok(staging)
 }
 

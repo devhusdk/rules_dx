@@ -192,6 +192,33 @@ mod tests {
     }
 
     #[test]
+    fn only_opam_advisories_match_opam_pins() {
+        let locked =
+            parse_opam_locked("depends: [ \"ghc\" {= \"9.4.1\"} \"fmt\" {= \"0.9.0\"} ]\n")
+                .expect("parsed");
+        let below = |fixed: &str| {
+            format!(
+                r#""ranges":[{{"type":"ECOSYSTEM","events":[{{"introduced":"0"}},{{"fixed":"{fixed}"}}]}}]"#
+            )
+        };
+        let snapshot = format!(
+            r#"[{{"id":"OSV-TEST-ghc","modified":"2026-09-18T00:00:00Z","affected":[{{"package":{{"ecosystem":"GHC","name":"ghc"}},{ghc}}}]}},
+            {{"id":"OSV-TEST-mixed","modified":"2026-09-18T00:00:00Z","affected":[
+                {{"package":{{"ecosystem":"GHC","name":"fmt"}},{ghc}}},
+                {{"package":{{"ecosystem":"opam","name":"fmt"}},{fmt}}}]}}]"#,
+            ghc = below("9.4.8"),
+            fmt = below("0.9.1"),
+        );
+        let advisories = vuln::parse_snapshot(&snapshot).expect("snapshot");
+        let (findings, _) = vuln::match_packages(&locked, &advisories);
+        let matched: Vec<(&str, &str)> = findings
+            .iter()
+            .map(|finding| (finding.advisory.as_str(), finding.package.as_str()))
+            .collect();
+        assert_eq!(matched, [("OSV-TEST-mixed", "fmt")]);
+    }
+
+    #[test]
     fn missing_depends_is_an_error() {
         let error = parse_opam_locked("opam-version: \"2.0\"\n").expect_err("error");
         assert!(error.message().contains("missing depends"), "{error}");

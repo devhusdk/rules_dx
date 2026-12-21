@@ -1,5 +1,5 @@
 Upstream: held (hermeticbuild/rules_rust)
-The build script part of hermeticbuild/rules_rust#195 makes the same change with the same --env=KEY=VALUE runner arguments.
+The build script part of hermeticbuild/rules_rust#195 makes the same change with the same --env=KEY=VALUE runner arguments. It has no build_script_cc_tools, which passes a C++ tool that a toolchains entry names by make variable the same way.
 diff --git a/cargo/private/cargo_build_script.bzl b/cargo/private/cargo_build_script.bzl
 --- a/cargo/private/cargo_build_script.bzl
 +++ b/cargo/private/cargo_build_script.bzl
@@ -290,7 +290,47 @@ diff --git a/cargo/private/cargo_build_script.bzl b/cargo/private/cargo_build_sc
  
      for f in ctx.attr.crate_features:
          env["CARGO_FEATURE_" + f.upper().replace("-", "_")] = "1"
-@@ -746,7 +821,8 @@
+@@ -689,6 +764,7 @@
+     env.update(toolchain.env)
+ 
+     known_variables = {}
++    cc_tool_variables = {}
+ 
+     # Gather data from the `toolchains` attribute.
+     for target in ctx.attr.toolchains:
+@@ -702,6 +778,8 @@
+             if type(all_files) == "list":
+                 all_files = depset(all_files)
+             toolchain_tools.append(all_files)
++            for name, cc_tool in getattr(target[platform_common.ToolchainInfo], "build_script_cc_tools", {}).items():
++                cc_tool_variables["$({})".format(name)] = cc_tool
+         if platform_common.TemplateVariableInfo in target:
+             variables = getattr(target[platform_common.TemplateVariableInfo], "variables", depset([]))
+             known_variables.update(variables)
+@@ -713,9 +791,21 @@
+ 
+     if ctx.attr.build_script_env:
+         _fail_on_rlocationpath_env(ctx.attr.build_script_env)
++        build_script_env = {}
++        for key, value in ctx.attr.build_script_env.items():
++            cc_tool = cc_tool_variables.get(value)
++            if cc_tool:
++                env[key] = _lazy_env(
++                    "cc_tool",
++                    prefix = cc_tool.prefix,
++                    feature_configuration = cc_tool.feature_configuration,
++                    action_name = cc_tool.action_name,
++                )
++            else:
++                build_script_env[key] = value
+         _merge_env_dict(env, expand_dict_value_locations(
+             ctx,
+-            ctx.attr.build_script_env,
++            build_script_env,
+             deduplicate(
+                 ctx.attr.data +
+                 getattr(ctx.attr, "compile_data", []) +
+@@ -746,7 +836,8 @@
              map_each = _get_dirname,
              format_each = "--target_rustc_flag=--sysroot=%s",
          )
@@ -300,7 +340,7 @@ diff --git a/cargo/private/cargo_build_script.bzl b/cargo/private/cargo_build_sc
      args.add(script, format = "--script=%s")
      args.add(links, format = "--links=%s")
      args.add_all([out_dir], format_each = "--out_dir=%s", expand_directories = False)
-@@ -809,6 +885,18 @@
+@@ -809,6 +900,18 @@
      if not emit_warnings:
          env["RULES_RUST_SUPPRESS_BUILD_SCRIPT_WARNINGS"] = "1"
  
@@ -319,7 +359,7 @@ diff --git a/cargo/private/cargo_build_script.bzl b/cargo/private/cargo_build_sc
      ctx.actions.run(
          executable = ctx.executable._cargo_build_script_runner,
          arguments = [args, runfiles_args],
-@@ -830,9 +918,10 @@
+@@ -830,9 +933,10 @@
          inputs = depset(build_script_inputs, transitive = [runfiles_inputs]),
          mnemonic = "CargoBuildScriptRun",
          progress_message = "Running Cargo build script %{label}",
@@ -331,7 +371,7 @@ diff --git a/cargo/private/cargo_build_script.bzl b/cargo/private/cargo_build_sc
      )
  
      return [
-@@ -1055,7 +1144,12 @@
+@@ -1055,7 +1159,12 @@
      """Merges suffix_dict into prefix_dict, appending rather than replacing certain env vars."""
      for key in ["CFLAGS", "CXXFLAGS", "LDFLAGS"]:
          if key in prefix_dict and key in suffix_dict and prefix_dict[key]:

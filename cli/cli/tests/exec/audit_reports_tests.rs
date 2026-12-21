@@ -18,6 +18,8 @@ use std::io::ErrorKind;
 use std::path::Path;
 use std::path::PathBuf;
 
+const TRUST_WARNING: &str = "using committed config '.gitleaks.toml' without a hash pin; review it before trusting this scan";
+
 const USER_CONFIG: &str = "[extend]\npath = \".dx/config/gitleaks/base.toml\"\n\n[[allowlists]]\ndescription = \"fixtures\"\nregexes = [\"example\"]\n";
 
 #[test]
@@ -58,39 +60,22 @@ fn secrets_launch_or_report_failure_is_incomplete_without_a_clean_result() {
             self.run(argv, cwd, env)
         }
     }
-    for (spawns, details) in [
-        (false, ["failed to launch secrets auditor", ""]),
-        (
-            true,
-            [
-                "cannot read the gitleaks SARIF report",
-                "audit-gitleaks-1-0.sarif",
-            ],
-        ),
-    ] {
+    for spawns in [false, true] {
         let harness = Harness::new(&format!("audit-secrets-broken-{spawns}"));
-        let bazel = dx_exec_reports::pinned_tool::QueryBazel {
-            query_runner: &harness.query,
-            startup: &[],
-            workspace: &harness.workspace,
+        let report = harness.temp.join(SECRETS_REPORT);
+        let (findings, incomplete, diagnostics) = run_secrets_with(&harness, &Broken { spawns });
+        let expected = if spawns {
+            let read_error = fs::read_to_string(&report).expect_err("the report is a directory");
+            format!(
+                "cannot read the gitleaks SARIF report {}: {read_error}",
+                report.display()
+            )
+        } else {
+            "failed to launch secrets auditor: cannot spawn pinned tool".to_owned()
         };
-        let (findings, incomplete, diagnostics) =
-            dx_exec_audit::run_secrets(&dx_exec_audit::SecretsScan {
-                bazel: &bazel,
-                nonce: 0,
-                offline: false,
-                pid: 1,
-                query_runner: &harness.query,
-                runner: &Broken { spawns },
-                temp_dir: &harness.temp,
-                workspace: &harness.workspace,
-            });
         assert!(findings.is_empty(), "{findings:?}");
         assert!(diagnostics.is_empty(), "{diagnostics:?}");
-        let error = incomplete.expect("incomplete");
-        for detail in details {
-            assert!(error.contains(detail), "{spawns}: {error}");
-        }
+        assert_eq!(incomplete, Some(expected), "{spawns}");
     }
 }
 
@@ -128,6 +113,28 @@ fn write_demo_license(harness: &Harness, license: &str) {
         "[[package]]\nname = \"demo\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n",
     );
     harness.write_source("license.toml", &demo_inventory(license));
+}
+
+type TextsOutcome<'case> = (&'case str, i32, Vec<String>, Vec<(String, String)>);
+
+fn owned_diagnostics(err: &str) -> Vec<(String, String)> {
+    stderr_diagnostics(err)
+        .into_iter()
+        .map(|(code, message)| (code.to_owned(), message.to_owned()))
+        .collect()
+}
+
+fn sarif_rules(sarif: &str) -> Vec<String> {
+    let typed: Sarif = serde_json::from_str(sarif).expect("--report=sarif=- prints SARIF");
+    let mut rules: Vec<String> = typed
+        .runs
+        .iter()
+        .flat_map(|run| run.results.iter().flatten())
+        .filter_map(|result| result.rule_id.clone())
+        .collect();
+    rules.sort();
+    rules.dedup();
+    rules
 }
 
 fn demo_inventory(license: &str) -> String {
@@ -176,10 +183,7 @@ fn the_built_in_license_table_passes_only_its_allow_list() {
             continue;
         }
         assert_eq!(code, 1i32, "{license} is not on it: {out}{err}");
-        assert!(
-            out.contains(rule),
-            "{license} must report {rule}: {out}{err}"
-        );
+        assert_eq!(sarif_rules(&out), [rule], "{license}: {out}{err}");
     }
 }
 
@@ -189,12 +193,14 @@ fn an_inventory_texts_entry_needs_a_pinned_https_url() {
     let good = format!("{{ url = \"https://example.com/demo/LICENSE\", sha256 = \"{sha}\" }}");
     let unpinned = "{ url = \"https://example.com/demo/LICENSE\", sha256 = \"abc\" }".to_owned();
     let plain = format!("{{ url = \"http://example.com/demo/LICENSE\", sha256 = \"{sha}\" }}");
-    for (texts, notice_missing, code) in [
-        (None, true, 1i32),
-        (Some(good), false, 0i32),
-        (Some(unpinned), false, 1i32),
-        (Some(plain), false, 1i32),
-    ] {
+    let actual: Vec<TextsOutcome<'_>> = [
+        ("no texts", None),
+        ("a pinned https url", Some(good)),
+        ("an unpinned url", Some(unpinned)),
+        ("a plain http url", Some(plain)),
+    ]
+    .into_iter()
+    .map(|(case, texts)| {
         let (status, out, err) = run_with(
             &[
                 "license",
@@ -211,14 +217,46 @@ fn an_inventory_texts_entry_needs_a_pinned_https_url() {
                 harness.write_source("license.toml", &policy);
             },
         );
-        let case = format!("texts {texts:?}");
-        assert_eq!(status, code, "{case}: {out}{err}");
-        assert_eq!(
-            out.contains("license/missing-notice-text"),
-            notice_missing,
-            "{case}: {out}{err}"
-        );
-    }
+        (case, status, sarif_rules(&out), owned_diagnostics(&err))
+    })
+    .collect();
+    let invalid = |detail: &str| {
+        vec![(
+            "audit_failed".to_owned(),
+            format!(
+                "audit license: invalid license.toml: inventory text for package \"demo\" is invalid: {detail}"
+            ),
+        )]
+    };
+    let expected: Vec<TextsOutcome<'_>> = vec![
+        (
+            "no texts",
+            1,
+            vec!["license/missing-notice-text".to_owned()],
+            vec![(
+                "audit_failed".to_owned(),
+                "audit license: 1 license findings".to_owned(),
+            )],
+        ),
+        ("a pinned https url", 0, vec![], vec![]),
+        (
+            "an unpinned url",
+            1,
+            vec![],
+            invalid(
+                "sha256 of https://example.com/demo/LICENSE must be 64 lowercase hex characters",
+            ),
+        ),
+        (
+            "a plain http url",
+            1,
+            vec![],
+            invalid(
+                "url \"http://example.com/demo/LICENSE\" must be https:// and end in a file name",
+            ),
+        ),
+    ];
+    assert_eq!(actual, expected);
 }
 
 #[test]
@@ -257,11 +295,11 @@ fn an_internal_license_scope_skips_the_review_and_notice_tables() {
         );
         assert_eq!(code_seen, code, "{license} when internal: {out}{err}");
     }
-    for (license, rule) in [
-        ("Zlib", "license/Zlib"),
-        ("ISC", "license/ISC"),
-        ("MIT", "license/missing-notice-text"),
-        ("AGPL-3.0-only", "license/AGPL-3.0-only"),
+    for (license, rules) in [
+        ("Zlib", &["license/Zlib"][..]),
+        ("ISC", &["license/ISC"]),
+        ("MIT", &["license/MIT", "license/missing-notice-text"]),
+        ("AGPL-3.0-only", &["license/AGPL-3.0-only"]),
     ] {
         let (code, out, err) = run_with(
             &[
@@ -279,22 +317,20 @@ fn an_internal_license_scope_skips_the_review_and_notice_tables() {
             },
         );
         assert_eq!(code, 1i32, "{license} when distributed: {out}{err}");
-        assert!(
-            out.contains(rule),
-            "{license} must report {rule}: {out}{err}"
-        );
+        assert_eq!(sarif_rules(&out), rules, "{license}: {out}{err}");
     }
 }
 
 #[test]
 fn a_repo_wide_internal_policy_covers_sub_scopes_and_affected_labels() {
     let policy = "[policy]\nblocked = [\"AGPL-3.0-only\"]\n[policy.distributed]\nallow = []\nreview = []\ndeny = []\n[distribution]\ninternal = [\"//...\"]\n";
+    let mut actual: Vec<(&str, &str, i32, Vec<String>)> = Vec::new();
     for scope in [
         "//cc/private/tools/context:all",
         "//cc/private/tools/context:app",
     ] {
-        for (license, code) in [("MIT", 0i32), ("AGPL-3.0-only", 1i32)] {
-            let (code_seen, out, err) = run_with(
+        for license in ["MIT", "AGPL-3.0-only"] {
+            let (code, out, _err) = run_with(
                 &["license", scope, "--report=sarif=-"],
                 &AuditRunner::clean(),
                 &|harness| {
@@ -305,13 +341,17 @@ fn a_repo_wide_internal_policy_covers_sub_scopes_and_affected_labels() {
                     );
                 },
             );
-            assert_eq!(code_seen, code, "{license} under {scope}: {out}{err}");
-            assert!(
-                !out.contains("license/missing-notice-text"),
-                "{license} under {scope}: {out}{err}"
-            );
+            actual.push((scope, license, code, sarif_rules(&out)));
         }
     }
+    let agpl = || vec!["license/AGPL-3.0-only".to_owned()];
+    let expected: Vec<(&str, &str, i32, Vec<String>)> = vec![
+        ("//cc/private/tools/context:all", "MIT", 0, vec![]),
+        ("//cc/private/tools/context:all", "AGPL-3.0-only", 1, agpl()),
+        ("//cc/private/tools/context:app", "MIT", 0, vec![]),
+        ("//cc/private/tools/context:app", "AGPL-3.0-only", 1, agpl()),
+    ];
+    assert_eq!(actual, expected);
     let load = |text: &str| license_policy::load_licenses(Some(text)).expect("policy");
     let roots = |labels: &[&str]| {
         labels
@@ -368,7 +408,11 @@ fn license_exceptions_only_approve_matching_current_findings() {
         assert_eq!(code, expected, "{license}: {out}{err}");
     }
     let (code, out, err) = run_with(
-        &["license", "//cc/private/tools/context:demo"],
+        &[
+            "license",
+            "//cc/private/tools/context:demo",
+            "--output=json",
+        ],
         &AuditRunner::clean(),
         &|harness| {
             harness.write_source(
@@ -381,12 +425,15 @@ fn license_exceptions_only_approve_matching_current_findings() {
         },
     );
     assert_eq!(code, 1i32, "{out}{err}");
-    assert!(
-        err.contains(&format!(
-            "could not parse cc/private/tools/context/{}",
+    let error = event(&json_events(&out), "error").clone();
+    assert_eq!(error["code"], "audit_failed", "{out}");
+    assert_eq!(
+        error["message"],
+        format!(
+            "audit license: failed to assess cargo: could not parse cc/private/tools/context/{}: invalid lock: parse error: TOML parse error at line 1, column 1\n  |\n1 | {{\n  | ^\ninvalid key-value pair, expected key\n",
             dx_ecosystems::Ecosystem::Cargo.lockfiles()[0]
-        )),
-        "{err}"
+        ),
+        "{out}"
     );
 }
 
@@ -421,8 +468,36 @@ fn license_accept_writes_an_exception_that_covers_the_finding() {
     let (code, out, err) = run(&accept);
     assert_eq!(code, 0i32, "{out}{err}");
     let written = fs::read_to_string(harness.workspace.join("license.toml")).expect("file");
-    assert!(written.starts_with(policy), "{written}");
-    assert!(written.contains("versions = \"=1.0.0\""), "{written}");
+    assert_eq!(
+        written,
+        format!(
+            "{policy}\n[[exception]]\npackage = \"demo\"\nset = \"cargo\"\nlicense = \"GPL-3.0-only\"\nversions = \"=1.0.0\"\nreason = \"reviewed\"\nexpires = \"2999-01-01\"\n"
+        )
+    );
+    let exceptions: Vec<(String, String, String, String)> =
+        license_policy::load_licenses(Some(&written))
+            .expect("the written license.toml loads")
+            .exceptions
+            .into_iter()
+            .map(|exception| {
+                (
+                    exception.package,
+                    exception.set,
+                    exception.license,
+                    exception.versions,
+                )
+            })
+            .collect();
+    assert_eq!(
+        exceptions,
+        [(
+            "demo".to_owned(),
+            "cargo".to_owned(),
+            "GPL-3.0-only".to_owned(),
+            "=1.0.0".to_owned()
+        )],
+        "{written}"
+    );
     assert_eq!(run(&[]).0, 0i32);
     assert_eq!(run(&accept).0, 0i32);
     let again = fs::read_to_string(harness.workspace.join("license.toml")).expect("file");
@@ -434,35 +509,85 @@ fn secrets_process_status_and_report_content_are_both_authoritative() {
     let clean =
         r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"gitleaks"}},"results":[]}]}"#;
     let finding = r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"gitleaks"}},"results":[{"ruleId":"gitleaks/token","message":{"text":"token detected"}}]}]}"#;
-    for (status, sarif, expected, detail) in [
-        (Some(0i32), Some(clean), 0i32, ""),
-        (Some(0i32), Some(finding), 1i32, "1 secret findings"),
-        (Some(0i32), Some("{"), 1i32, "invalid gitleaks SARIF"),
-        (Some(1i32), Some("{"), 1i32, "invalid gitleaks SARIF"),
-        (Some(1i32), Some(clean), 1i32, "no SARIF results"),
-        (Some(0i32), None, 1i32, "exited 0 without a SARIF report"),
-        (Some(1i32), None, 1i32, "without a SARIF report"),
-        (Some(7i32), None, 1i32, "exited 7"),
-        (None, None, 1i32, "terminated by signal"),
+    let harness = Harness::new("audit-secrets-status");
+    let report = harness.temp.join(SECRETS_REPORT);
+    let invalid = format!(
+        "invalid gitleaks SARIF: {}",
+        secrets::triage_sarif("{").expect_err("not SARIF")
+    );
+    let missing = |status: i32| {
+        Some(format!(
+            "secrets auditor exited {status} without a SARIF report at {}",
+            report.display()
+        ))
+    };
+    for (status, sarif, expected, rules, incomplete) in [
+        (Some(0i32), Some(clean), 0i32, vec![], None),
+        (
+            Some(0i32),
+            Some(finding),
+            1i32,
+            vec!["gitleaks/token"],
+            None,
+        ),
+        (Some(0i32), Some("{"), 1i32, vec![], Some(invalid.clone())),
+        (Some(1i32), Some("{"), 1i32, vec![], Some(invalid)),
+        (
+            Some(1i32),
+            Some(clean),
+            1i32,
+            vec![],
+            Some("secrets auditor exited 1 with no SARIF results".to_owned()),
+        ),
+        (Some(0i32), None, 1i32, vec![], missing(0i32)),
+        (Some(1i32), None, 1i32, vec![], missing(1i32)),
+        (
+            Some(7i32),
+            None,
+            1i32,
+            vec![],
+            Some("secrets auditor exited 7".to_owned()),
+        ),
+        (
+            None,
+            None,
+            1i32,
+            vec![],
+            Some("secrets auditor terminated by signal".to_owned()),
+        ),
     ] {
-        let runner = AuditRunner {
+        let runner = || AuditRunner {
             code: status,
             sarif: sarif.map(str::to_owned),
             ..AuditRunner::clean()
         };
-        let (code, out, err) = run_with(&["security", "--output=json"], &runner, &|harness| {
-            clean_workspace_with_advisories(harness);
-        });
+        let _stale = fs::remove_file(&report);
+        let (findings, outcome, _) = run_secrets_with(&harness, &runner());
+        assert_eq!(
+            (
+                findings
+                    .iter()
+                    .map(|found| found.rule.as_str())
+                    .collect::<Vec<_>>(),
+                outcome
+            ),
+            (rules, incomplete),
+            "status={status:?} sarif={sarif:?}"
+        );
+        let (code, out, err) = run_with(
+            &["security", "--output=json"],
+            &runner(),
+            &clean_workspace_with_advisories,
+        );
         assert_eq!(
             code, expected,
             "status={status:?} sarif={sarif:?}: {out}{err}"
         );
-        assert!(err.contains(detail), "{err}");
-        let events: Vec<serde_json::Value> = out
-            .lines()
-            .map(|line| serde_json::from_str(line).expect("event"))
-            .collect();
-        assert_eq!(events.last().expect("finished")["exit_code"], expected);
+        assert_eq!(
+            finished_event(&json_events(&out))["exit_code"],
+            expected,
+            "{out}"
+        );
     }
 }
 
@@ -478,11 +603,19 @@ fn json_rejects_gitleaks_findings_with_unsafe_paths() {
         });
         assert_eq!(code, 1i32, "{uri}: {out}{err}");
         let events = json_events(&out);
-        assert!(
-            events.iter().any(|event| event["code"] == "invalid_result"
-                && event["message"]
-                    .as_str()
-                    .is_some_and(|message| message.contains("invalid gitleaks finding"))),
+        let rejected = dx_output::diagnostic_event(&dx_output::DiagnosticEvent {
+            path: Some(uri.to_owned()),
+            ..dx_output::DiagnosticEvent::new(dx_output::Severity::Error, "gitleaks", "token")
+        })
+        .expect_err("an unsafe path is rejected");
+        let invalid: Vec<&str> = events
+            .iter()
+            .filter(|event| event["code"] == "invalid_result")
+            .filter_map(|event| event["message"].as_str())
+            .collect();
+        assert_eq!(
+            invalid,
+            vec![format!("invalid gitleaks finding: {rejected}").as_str()],
             "{uri}: {out}"
         );
         assert_eq!(
@@ -505,24 +638,36 @@ fn audit_stdout_reports_are_single_machine_documents() {
     }
 }
 
-fn scan_secrets(harness: &Harness) -> (Vec<String>, Vec<dx_output::DiagnosticEvent>) {
-    let runner = AuditRunner::with_sarif(Some(0i32), CLEAN_SARIF);
+const SECRETS_REPORT: &str = "audit-gitleaks-7-3.sarif";
+
+fn run_secrets_with(
+    harness: &Harness,
+    runner: &dyn dx_process::Runner,
+) -> (
+    Vec<secrets::SecretFinding>,
+    Option<String>,
+    Vec<dx_output::DiagnosticEvent>,
+) {
     let bazel = dx_exec_reports::pinned_tool::QueryBazel {
         query_runner: &harness.query,
         startup: &[],
         workspace: &harness.workspace,
     };
-    let (findings, incomplete, diagnostics) =
-        dx_exec_audit::run_secrets(&dx_exec_audit::SecretsScan {
-            bazel: &bazel,
-            nonce: 3,
-            offline: false,
-            pid: 7,
-            query_runner: &harness.query,
-            runner: &runner,
-            temp_dir: &harness.temp,
-            workspace: &harness.workspace,
-        });
+    dx_exec_audit::run_secrets(&dx_exec_audit::SecretsScan {
+        bazel: &bazel,
+        nonce: 3,
+        offline: false,
+        pid: 7,
+        query_runner: &harness.query,
+        runner,
+        temp_dir: &harness.temp,
+        workspace: &harness.workspace,
+    })
+}
+
+fn scan_secrets(harness: &Harness) -> (Vec<String>, Vec<dx_output::DiagnosticEvent>) {
+    let runner = AuditRunner::with_sarif(Some(0i32), CLEAN_SARIF);
+    let (findings, incomplete, diagnostics) = run_secrets_with(harness, &runner);
     assert!(findings.is_empty(), "{findings:?}");
     assert_eq!(incomplete, None);
     let calls = runner.calls.borrow();
@@ -533,6 +678,19 @@ fn scan_secrets(harness: &Harness) -> (Vec<String>, Vec<dx_output::DiagnosticEve
 fn config_arg(argv: &[String]) -> Option<String> {
     let index = argv.iter().position(|arg| arg == "--config")?;
     argv.get(index.saturating_add(1)).cloned()
+}
+
+fn written_config(argv: &[String]) -> serde_json::Value {
+    let config = config_arg(argv).expect("--config");
+    let text = fs::read_to_string(config).expect("config");
+    toml::from_str(&text).expect("the written config is TOML")
+}
+
+fn absolute_base(harness: &Harness) -> String {
+    std::path::absolute(harness.workspace.join(BASE_CONFIG_PATH))
+        .expect("absolute base")
+        .to_string_lossy()
+        .into_owned()
 }
 
 fn ignored_query_argv() -> Vec<String> {
@@ -555,30 +713,44 @@ fn secrets_scan_skips_git_ignored_paths() {
     assert!(harness.query.calls.borrow().is_empty());
     let config = config_arg(&argv).expect("--config");
     let config_2 = PathBuf::from(config);
-    assert!(config_2.is_absolute(), "{}", config_2.display());
-    assert!(
-        config_2.starts_with(&harness.temp),
+    assert_eq!(
+        config_2.strip_prefix(&harness.temp).ok(),
+        Some(Path::new("audit-gitleaks-7-3.toml")),
         "{}",
         config_2.display()
     );
-    let written = fs::read_to_string(&config_2).expect("config");
-    let base =
-        std::path::absolute(harness.workspace.join(BASE_CONFIG_PATH)).expect("absolute base");
-    let expected = secrets::scoped_config(
-        Some(USER_CONFIG),
-        &["^ign(?:/|$)".to_owned(), r"^local\.env$".to_owned()],
-        &base.to_string_lossy(),
-    )
-    .expect("expected config");
-    assert_eq!(written, expected);
-    assert!(written.contains("[[allowlists]]"), "{written}");
-    assert!(!written.contains("[allowlist]"), "{written}");
-    assert!(written.contains("fixtures"), "{written}");
-    assert!(
+    let written = written_config(&argv);
+    assert_eq!(
+        written["extend"],
+        serde_json::json!({"path": absolute_base(&harness)})
+    );
+    let allowlists = written["allowlists"].as_array().expect("allowlists");
+    assert_eq!(
+        allowlists.first(),
+        Some(&serde_json::json!({"description": "fixtures", "regexes": ["example"]})),
+        "{written}"
+    );
+    assert_eq!(
+        allowlists.get(1).map(|entry| &entry["paths"]),
+        Some(&serde_json::json!(["^ign(?:/|$)", r"^local\.env$"])),
+        "{written}"
+    );
+    assert_eq!(
         diagnostics
             .iter()
-            .any(|event| event.message.contains("without a hash pin")
-                && event.path.as_deref() == Some(".gitleaks.toml"))
+            .map(|event| (
+                event.severity,
+                event.tool.as_str(),
+                event.path.as_deref(),
+                event.message.as_str()
+            ))
+            .collect::<Vec<_>>(),
+        vec![(
+            dx_output::Severity::Warning,
+            "gitleaks",
+            Some(".gitleaks.toml"),
+            TRUST_WARNING,
+        )]
     );
 }
 
@@ -587,11 +759,11 @@ fn secrets_scan_without_user_config_scopes_the_default_rules() {
     let harness = Harness::new("audit-secrets-ignored-default");
     harness.query.script_git(0, "ign/\0");
     let (argv, diagnostics) = scan_secrets(&harness);
-    let config = config_arg(&argv).expect("--config");
-    let written = fs::read_to_string(config).expect("config");
-    assert!(written.contains("[extend]"), "{written}");
-    assert!(written.contains("base.toml"), "{written}");
-    assert!(!written.contains("useDefault"), "{written}");
+    let written = written_config(&argv);
+    assert_eq!(
+        written["extend"],
+        serde_json::json!({"path": absolute_base(&harness)})
+    );
     assert!(diagnostics.is_empty(), "{diagnostics:?}");
 }
 
@@ -618,23 +790,11 @@ fn secrets_scan_fails_on_an_allowlist_without_a_description() {
         "[extend]\npath = \".dx/config/gitleaks/base.toml\"\n\n[[allowlists]]\npaths = [\"a\"]\n",
     );
     let runner = AuditRunner::with_sarif(Some(0i32), CLEAN_SARIF);
-    let bazel = dx_exec_reports::pinned_tool::QueryBazel {
-        query_runner: &harness.query,
-        startup: &[],
-        workspace: &harness.workspace,
-    };
-    let (_, incomplete, _) = dx_exec_audit::run_secrets(&dx_exec_audit::SecretsScan {
-        bazel: &bazel,
-        nonce: 3,
-        offline: false,
-        pid: 7,
-        query_runner: &harness.query,
-        runner: &runner,
-        temp_dir: &harness.temp,
-        workspace: &harness.workspace,
-    });
-    let error = incomplete.expect("config error");
-    assert!(error.contains(".gitleaks.toml:4:"), "{error}");
+    let (_, incomplete, _) = run_secrets_with(&harness, &runner);
+    assert_eq!(
+        incomplete.as_deref(),
+        Some(".gitleaks.toml:4: every allowlist needs a non-empty description")
+    );
     assert!(runner.calls.borrow().is_empty());
 }
 
@@ -655,13 +815,11 @@ fn secrets_scan_writes_the_base_config_when_git_gives_nothing() {
                 );
             }
             let (argv, _) = scan_secrets(&harness);
-            let config = config_arg(&argv).expect("--config");
-            let written = fs::read_to_string(config).expect("config");
-            assert!(
-                written.contains("base.toml"),
-                "{case} {user_config}: {written}"
+            assert_eq!(
+                written_config(&argv),
+                serde_json::json!({"extend": {"path": absolute_base(&harness)}}),
+                "{case} {user_config}"
             );
-            assert!(!written.contains("allowlists"), "{written}");
         }
     }
 }
@@ -682,8 +840,14 @@ fn committed_gitleaks_config_produces_a_trust_warning() {
             );
         });
         assert_eq!(code, 0i32, "{out}{err}");
-        let value: serde_json::Value = serde_json::from_str(&out).expect("sarif");
-        assert!(value.to_string().contains("without a hash pin"));
+        let typed: Sarif = serde_json::from_str(&out).expect("sarif");
+        let messages: Vec<&str> = typed
+            .runs
+            .iter()
+            .flat_map(|run| run.results.iter().flatten())
+            .filter_map(|result| result.message.text.as_deref())
+            .collect();
+        assert_eq!(messages, [TRUST_WARNING]);
         assert!(
             runner
                 .calls
@@ -814,14 +978,11 @@ fn audit_live_json_emits_per_family_lifecycle() {
     });
     assert_eq!(code, 0i32, "{out}{err}");
     let events = json_events(&out);
-    let kinds = event_kinds(&events);
-    assert_eq!(kinds[0], "command_started");
-    assert_eq!(kinds[kinds.len() - 1], "command_finished");
-    assert!(kinds.contains(&"notice"));
     assert_eq!(
-        events.last().expect("finished")["exit_code"],
-        serde_json::json!(0i32)
+        event_kinds(&events),
+        ["command_started", "notice", "command_finished"]
     );
+    assert_eq!(finished_event(&events)["exit_code"], 0i32);
 }
 
 #[test]
@@ -833,12 +994,18 @@ fn audit_live_json_failure_emits_error_and_finished_one() {
         write_cargo_inventory_licenses(harness);
     });
     assert_eq!(code, 1i32, "{out}{err}");
-    assert!(err.contains("audit_failed"), "{err}");
+    assert_eq!(
+        stderr_diagnostics(&err),
+        [(
+            "audit_failed",
+            "audit security: 1 secret findings, 0 vulnerability findings, 0 lock files without a dependency set"
+        )]
+    );
     let events = json_events(&out);
-    let kinds = event_kinds(&events);
-    assert_eq!(kinds[0], "command_started");
-    assert_eq!(kinds[kinds.len() - 1], "command_finished");
-    assert!(kinds.contains(&"error"));
+    assert_eq!(
+        event_kinds(&events),
+        ["command_started", "diagnostic", "error", "command_finished"]
+    );
     let gitleaks = finding(&events, "gitleaks");
     assert!(gitleaks.get("package").is_none(), "{gitleaks}");
     assert_eq!(
@@ -885,13 +1052,10 @@ fn audit_json_emits_each_vulnerability_and_license_finding() {
             dx_ecosystems::Ecosystem::Go.manifest_name()
         ))
     );
-    let message = vuln["message"].as_str().expect("message");
-    assert!(
-        message.contains("github.com/google/go-cmp@v0.6.0"),
-        "{message}"
+    assert_eq!(
+        vuln["message"],
+        "github.com/google/go-cmp@v0.6.0 vulnerable to GHSA-go-test-0001 (severity high; fixed in v0.7.0)"
     );
-    assert!(message.contains("GHSA-go-test-0001"), "{message}");
-    assert!(message.contains("fixed in v0.7.0"), "{message}");
     assert_eq!(
         vuln["package"],
         serde_json::json!({"name": "github.com/google/go-cmp", "version": "v0.6.0", "fixed": ["v0.7.0"]})
@@ -926,10 +1090,9 @@ fn audit_json_emits_each_vulnerability_and_license_finding() {
             dx_ecosystems::Ecosystem::Cargo.lockfiles()[0]
         ))
     );
-    let message_2 = license["message"].as_str().expect("message");
-    assert!(
-        message_2.starts_with("demo@1.0.0 license AGPL-3.0-only"),
-        "{message_2}"
+    assert_eq!(
+        license["message"],
+        "demo@1.0.0 license AGPL-3.0-only denied in distributed"
     );
     assert_eq!(
         license["package"],
@@ -949,20 +1112,25 @@ fn audit_text_prints_one_line_per_vulnerability_and_license_finding() {
         &go_vulnerability,
     );
     assert_eq!(code, 1i32, "{out}{err}");
-    let line = out
-        .lines()
-        .find(|line| line.contains("GHSA-go-test-0001"))
-        .unwrap_or_else(|| panic!("no vuln line: {out}"));
-    assert!(
-        line.starts_with(&format!(
-            "third_party/go/{}: error: ",
-            dx_ecosystems::Ecosystem::Go.manifest_name()
-        )),
-        "{line}"
+    assert_eq!(
+        (
+            out.lines().map(str::to_owned).collect::<Vec<_>>(),
+            err.lines().collect::<Vec<_>>()
+        ),
+        (
+            vec![
+                "Running audit security for //third_party/go:go".to_owned(),
+                format!(
+                    "third_party/go/{}: error: github.com/google/go-cmp@v0.6.0 vulnerable to GHSA-go-test-0001 (severity high; fixed in v0.7.0) [vuln/GHSA-go-test-0001]",
+                    dx_ecosystems::Ecosystem::Go.manifest_name()
+                ),
+                "dx security/license: 0 clean, 1 failed".to_owned()
+            ],
+            vec![
+                "dx: audit_failed: audit security: 0 secret findings, 1 vulnerability findings, 0 lock files without a dependency set"
+            ]
+        )
     );
-    assert!(line.contains("github.com/google/go-cmp@v0.6.0"), "{line}");
-    assert!(line.contains("fixed in v0.7.0"), "{line}");
-    assert!(line.ends_with("[vuln/GHSA-go-test-0001]"), "{line}");
 
     let (code_5, out_3, err_3) = run_with(
         &[
@@ -975,16 +1143,15 @@ fn audit_text_prints_one_line_per_vulnerability_and_license_finding() {
     );
     assert_eq!(code_5, 1i32, "{out_3}{err_3}");
     drop(serde_json::from_str::<serde_json::Value>(&out_3).expect("stdout stays SARIF"));
-    let line_2 = err_3
-        .lines()
-        .find(|candidate| candidate.contains("AGPL-3.0-only"))
-        .unwrap_or_else(|| panic!("no license line: {err_3}"));
-    assert!(
-        line_2.starts_with(&format!(
-            "cc/private/tools/context/{}: error: demo@1.0.0 license AGPL-3.0-only",
-            dx_ecosystems::Ecosystem::Cargo.lockfiles()[0]
-        )),
-        "{line_2}"
+    assert_eq!(
+        err_3.lines().map(str::to_owned).collect::<Vec<_>>(),
+        [
+            format!(
+                "cc/private/tools/context/{}: error: demo@1.0.0 license AGPL-3.0-only denied in distributed [license/AGPL-3.0-only]",
+                dx_ecosystems::Ecosystem::Cargo.lockfiles()[0]
+            ),
+            "dx: audit_failed: audit license: 1 license findings".to_owned()
+        ]
     );
 }
 
@@ -1109,13 +1276,16 @@ fn security_rejects_the_spdx_report() {
     let harness = Harness::new("audit-reports-spdx-security");
     write_hubs(&harness);
     let invocation = parse(&["security".to_owned(), "--report=spdx=x".to_owned()]);
-    match invocation {
-        Err(error) => assert!(error.to_string().contains("spdx"), "{error}"),
-        Ok(invocation_inner) => {
-            let (code, _, _) = harness.execute_with(&invocation_inner, &runner);
-            assert_ne!(code, 0i32);
-        }
-    }
+    let invocation = invocation.expect("parse");
+    let (code, out, err) = harness.execute_with(&invocation, &runner);
+    assert_eq!(
+        (code, out.as_str(), dx_notes(&err)),
+        (
+            2i32,
+            "",
+            vec!["unsupported report format \"spdx\" for security: want sarif"]
+        )
+    );
 }
 
 #[test]
@@ -1289,7 +1459,7 @@ fn audit_errors_stay_typed_with_stable_display() {
             set: "cargo".to_owned(),
         }
         .to_string(),
-        "advisory_refresh_failed: could not obtain current advisory data for cargo: unsupported set"
+        "could not obtain current advisory data for cargo: unsupported set"
     );
     assert_eq!(
         AuditError::AdvisoryUtf8 {
@@ -1297,7 +1467,7 @@ fn audit_errors_stay_typed_with_stable_display() {
             rel: ".dx/local/advisory/cargo.json".to_owned(),
         }
         .to_string(),
-        "advisory_refresh_failed: could not obtain current advisory data for cargo: .dx/local/advisory/cargo.json is not valid UTF-8"
+        "could not obtain current advisory data for cargo: .dx/local/advisory/cargo.json is not valid UTF-8"
     );
     assert_eq!(
         AuditError::AdvisoryParse {
@@ -1305,7 +1475,7 @@ fn audit_errors_stay_typed_with_stable_display() {
             detail: "boom".to_owned(),
         }
         .to_string(),
-        "advisory_refresh_failed: could not obtain current advisory data for cargo: boom"
+        "could not obtain current advisory data for cargo: boom"
     );
     assert_eq!(
         AuditError::LockMissing {
@@ -1353,7 +1523,10 @@ fn audit_security_and_offline_errors_are_typed() {
         .expect_err("offline without data fails"),
     );
     assert!(matches!(missing, AuditError::OfflineRequired { .. }));
-    assert!(missing.to_string().contains("offline_required"));
+    assert_eq!(
+        missing.to_string(),
+        "no advisory data on disk for cargo: no cargo advisories under .dx/local/advisory (run once without --offline to download it)"
+    );
     let lock_missing = AuditError::LockMissing {
         rel: dx_ecosystems::Ecosystem::Cargo.lockfiles()[0].clone(),
     };
@@ -1387,7 +1560,18 @@ fn audit_sarif_write_failures_are_fail_closed() {
         .expect("parse");
         let (code, out_text, err_text) = harness.execute_with(&invocation, &runner);
         assert_eq!(code, 1i32, "{out_text}{err_text} {format}");
-        assert!(err_text.contains("report_failed"), "{err_text} {format}");
+        assert_eq!(
+            stderr_diagnostics(&err_text),
+            [(
+                "report_failed",
+                format!(
+                    "failed to write sarif report to {}: parent directory {} does not exist",
+                    harness.workspace.join(path).display(),
+                    harness.workspace.join("missing-dir").display()
+                )
+                .as_str()
+            )]
+        );
         assert!(
             !harness.workspace.join("missing-dir").exists(),
             "missing parent is never created: {format}"
@@ -1411,28 +1595,48 @@ fn audit_report_write_failure_json_reports_error_event() {
     .expect("parse");
     let (code, out_text, err_text) = harness.execute_with(&invocation, &runner);
     assert_eq!(code, 1i32, "{out_text}{err_text}");
-    assert!(out_text.contains("report_failed"), "{out_text}");
-    assert!(out_text.contains("command_finished"), "{out_text}");
-    assert!(out_text.contains("results_complete"), "{out_text}");
+    let events = json_events(&out_text);
+    assert_eq!(event_codes(&events), ["report_failed"]);
+    let finished = finished_event(&events);
+    assert_eq!(finished["exit_code"], 1i32, "{out_text}");
+    assert!(finished["results_complete"].is_boolean(), "{out_text}");
 }
 
 #[test]
 fn offline_live_missing_advisory_fails_with_offline_required() {
-    let runner = AuditRunner::clean();
-    let (code, out, err) = run_with(&["security", "--offline"], &runner, &|harness| {
-        write_cargo_lock(harness);
-    });
-    assert_eq!(code, 1i32, "{out}{err}");
-    assert!(err.contains("offline_required"), "{err}");
-    assert!(err.contains("no advisory data on disk"), "{err}");
-    assert!(err.contains("dx: offline_required:"), "{err}");
-    let (code_2, out_2, err_2) = run_with(
+    let message = "audit security: failed to assess cargo: no advisory data on disk for cargo: no cargo advisories under .dx/local/advisory (run once without --offline to download it)";
+    let (code, out, err) = run_with(
+        &["security", "--offline"],
+        &AuditRunner::clean(),
+        &|harness| {
+            write_cargo_lock(harness);
+        },
+    );
+    assert_eq!(
+        (code, stderr_diagnostics(&err)),
+        (1i32, vec![("offline_required", message)]),
+        "{out}{err}"
+    );
+    let (code_json, out_json, err_json) = run_with(
         &["security", "--offline", "--output=json"],
         &AuditRunner::clean(),
         &|harness| {
             write_cargo_lock(harness);
         },
     );
-    assert_eq!(code_2, 1i32, "{out_2}{err_2}");
-    assert!(out_2.contains("\"code\":\"offline_required\""), "{out_2}");
+    let events = json_events(&out_json);
+    let errors: Vec<(&str, &str)> = events_of_kind(&events, "error")
+        .iter()
+        .map(|event| {
+            (
+                event["code"].as_str().unwrap_or_default(),
+                event["message"].as_str().unwrap_or_default(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        (code_json, errors),
+        (1i32, vec![("offline_required", message)]),
+        "{out_json}{err_json}"
+    );
 }

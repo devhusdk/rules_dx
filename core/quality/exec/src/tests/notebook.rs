@@ -33,7 +33,7 @@ fn outputs_only_run(mode: &str) -> Result<Capture, ExecError> {
     let mut only = stage(&["n.ipynb"], Some(strip));
     only.checks = Vec::new();
     let planned = plan(&root, &[("n.ipynb", DIRTY_NOTEBOOK)], vec![only]);
-    execute(&planned, &root, &root, Duration::from_secs(60))
+    execute(&planned, &root, &root, Duration::from_secs(60), None)
 }
 
 #[test]

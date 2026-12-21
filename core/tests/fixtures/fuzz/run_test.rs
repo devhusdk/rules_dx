@@ -41,11 +41,12 @@ mod tests {
                 .to_path_buf()
         });
         let commands = dx_testing::env_text("FUZZ_COMMANDS");
+        let options = dx_testing::env_text("FUZZ_OPTIONS");
         for (index, line) in commands.split(';').enumerate() {
             let words: Vec<&str> = line.split_whitespace().collect();
             let out = scratch.path().join(format!("out-{index}"));
             let mut find = runner(&words);
-            let _time = find.args(["--time", "10"]);
+            let _options = find.args(options.split_whitespace());
             if let Some(corpus) = &seeds {
                 let _corpus = find.arg("--corpus").arg(corpus);
             }

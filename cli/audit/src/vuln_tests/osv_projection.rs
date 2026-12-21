@@ -1,7 +1,7 @@
 use crate::vuln::{
-    AdvisoryKind, LockedPackage, canonical_severity, interval_to_scope, match_packages,
-    normalize_level, parse_snapshot, project_osv_snapshot, range_events_to_intervals,
-    ruby_in_scope, version_affected,
+    AdvisoryKind, LockedPackage, VersionScope, canonical_severity, interval_to_scope,
+    match_packages, normalize_level, parse_snapshot, project_osv_snapshot,
+    range_events_to_intervals, version_affected, version_assess,
 };
 use osv::schema;
 
@@ -290,15 +290,28 @@ fn osv_typed_rubygems_projects_concrete_versions_and_intervals() {
     assert!(affected("1.5.0"));
     assert!(affected("1.4.0"));
     assert!(!affected("1.5.1"));
-    assert!(
-        ruby_in_scope("1.16.0-x86_64-linux", "1.16.0-x86_64-linux"),
+    assert_eq!(
+        version_assess("ruby", "1.16.0-x86_64-linux", "1.16.0-x86_64-linux"),
+        VersionScope::Affected,
         "a platform gem version matches itself"
     );
-    assert!(!ruby_in_scope("1.5.0", "1.5.1"));
-    assert!(!ruby_in_scope("", "1.5.0"));
-    assert!(ruby_in_scope(">=1.0, <2.0", "1.5.0"));
-    assert!(!ruby_in_scope(">=2.0", "1.5.0"));
-    assert!(ruby_in_scope("*", "1.5.0"));
+    assert_eq!(
+        version_assess("ruby", "1.5.0", "1.5.1"),
+        VersionScope::Unaffected
+    );
+    assert_eq!(
+        version_assess("ruby", "", "1.5.0"),
+        VersionScope::Unaffected
+    );
+    assert_eq!(
+        version_assess("ruby", ">=1.0, <2.0", "1.5.0"),
+        VersionScope::Affected
+    );
+    assert_eq!(
+        version_assess("ruby", ">=2.0", "1.5.0"),
+        VersionScope::Unaffected
+    );
+    assert_eq!(version_assess("ruby", "*", "1.5.0"), VersionScope::Affected);
 }
 
 #[test]

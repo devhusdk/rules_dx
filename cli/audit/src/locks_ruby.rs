@@ -52,9 +52,9 @@ pub fn parse_gemfile_lock(input: &str) -> Result<Vec<LockedPackage>, DxError> {
         if !in_specs || indent != 4 {
             continue;
         }
-        let Some((name, locked)) = split_gem_spec(trimmed) else {
-            continue;
-        };
+        let (name, locked) = split_gem_spec(trimmed).ok_or_else(|| {
+            DxError::failure(format!("invalid lock: unreadable spec line {trimmed:?}"))
+        })?;
         let (version, platform) = split_gem_lock_version(&locked);
         let (version_owned, platform_owned) = (version.to_owned(), platform.map(str::to_owned));
         out.push(LockedPackage {

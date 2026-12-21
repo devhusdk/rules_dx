@@ -33,7 +33,7 @@ fn noisy_fix_run(mode: &str, quiet: bool, crash: &[&str]) -> Result<Capture, Exe
     let mut only = stage(&["a.toml"], Some(noisy));
     only.checks = Vec::new();
     let planned = plan(&root, &[("a.toml", "low")], vec![only]);
-    execute(&planned, &root, &root, Duration::from_secs(60))
+    execute(&planned, &root, &root, Duration::from_secs(60), None)
 }
 
 #[test]

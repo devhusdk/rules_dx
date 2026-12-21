@@ -1,7 +1,8 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 exports_files([
+    "fetch_library_dependencies_in_parallel.patch",
     "launcher_config_output_group.patch",
     "registered_toolchains_lazy.patch",
     "summary_analyzer_json.patch",
@@ -14,11 +15,7 @@ real_source_target(
     tags = ["corpus"],
 )
 
-filegroup(
-    name = "module_srcs",
-    srcs = module_srcs_glob(),
-    visibility = ["//:__subpackages__"],
-)
+module_srcs(name = "module_srcs")
 
 filegroup(
     name = "patches",

@@ -15,6 +15,10 @@ exports_files([
 haskell_bench(
     name = "sum_bench",
     srcs = ["bench_src/Sum.hs"],
+    args = [
+        "--stdev",
+        "100",
+    ],
     target_compatible_with = HASKELL_COMPATIBLE_WITH,
     deps = [
         "@dx_haskell_toolchains//lib:base",

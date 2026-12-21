@@ -1518,13 +1518,14 @@ mod tests {
         assert_eq!(code, 3i32);
         let stdout = String::from_utf8(out).expect("stdout");
         let stderr = String::from_utf8(err).expect("stderr");
-        assert_eq!(
-            stdout.matches("--- a/src/a.py").count(),
-            2,
-            "one patch per iteration: {stdout}\n{stderr}"
-        );
-        assert!(!stdout.contains("watch:"), "{stdout}");
-        assert!(!stdout.contains("changed "), "{stdout}");
+        let patch = dx_diff::render_patch(&[dx_diff::FilePatch {
+            candidate: "y = 1\n",
+            kind: dx_diff::PatchKind::Modify,
+            original: "x = 1\n",
+            path: "src/a.py",
+        }])
+        .expect("patch");
+        assert_eq!(stdout, patch.repeat(2), "one patch per iteration: {stderr}");
         assert!(stderr.contains("watch:lint:debounce=200ms"), "{stderr}");
         assert!(stderr.contains("iteration=2"), "{stderr}");
         assert_eq!(

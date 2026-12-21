@@ -148,7 +148,7 @@ It looks at the agent tool files only when they exist or `--agents` names their 
 
 A missing `.gitignore`, `.bazelignore` or `MODULE.bazel`, or a missing file of an agent named with `--agents`, is missing drift. Any other planned file that is gone, such as `AGENTS.md`, `.vscode/settings.json` or `.github/workflows/ci.yml`, is absent.
 
-When nothing is missing, stale, absent or invalid and the `rules_dx` version is valid, the check prints `init current: <module>` to stdout.
+When nothing is missing, stale, absent or invalid and the `rules_dx` version is valid, the check prints `init current: <module>` to stdout, naming the module that `MODULE.bazel` declares.
 
 When only absent paths remain, it prints this to stderr and exits `0`:
 
@@ -162,7 +162,7 @@ Otherwise it prints the parts that apply of this line to stderr, then the `dx in
 dx: init_failed: init drift: missing <paths>; stale <paths>; absent <paths>; <path> lacks hooks: <hooks>; CLAUDE.md lacks @AGENTS.md; invalid rules_dx version in MODULE.bazel ("<pin>")
 ```
 
-`--apply` adds the missing hooks to an existing hooks file. It does not fix an invalid `rules_dx` version: write a semver version in `MODULE.bazel`.
+`--apply` adds the missing hooks to an existing hooks file. It does not fix an invalid `rules_dx` version: `dx upgrade --to <this dx version> --apply` rewrites the pin.
 
 `--apply` checks every destination before the first write. These fail with `init_failed` and write nothing: a path whose parent is a file, such as a `.vscode` file; an unreadable hooks file; an `AGENTS.md` with a begin marker and no end marker.
 
@@ -259,7 +259,8 @@ for one platform. Sections:
 
 Each finding names the file and line, including `include()`d `.MODULE.bazel` files. Hard
 findings add an `init plan: N hard conflicts (...)` clause to `init drift` and exit `1`.
-Advisory findings are printed and never change the exit code.
+Advisory findings are printed and never change the exit code. When the tree is current, the plan
+is printed only if it has findings or notes, and it ends without a `next:` step.
 
 With `--output=json`, the plan is one `init_plan` event per finding instead of text, with
 `kind` (`override_conflict`, `toolchain_conflict`, `bazelrc_conflict`),

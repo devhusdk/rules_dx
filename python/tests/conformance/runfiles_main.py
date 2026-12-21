@@ -3,10 +3,13 @@
 import sys
 from pathlib import Path
 
-from python.runfiles import Runfiles  # ty: ignore[import-not-found]
+from python.runfiles import Runfiles
 
 if __name__ == "__main__":
-    path = Runfiles.Create().Rlocation(sys.argv[1])
+    runfiles = Runfiles.Create()
+    if runfiles is None:
+        sys.exit("runfiles_main: no runfiles directory or manifest")
+    path = runfiles.Rlocation(sys.argv[1])
     if path is None:
         sys.exit(f"runfiles_main: no runfile {sys.argv[1]}")
     sys.stdout.buffer.write(Path(path).read_bytes())

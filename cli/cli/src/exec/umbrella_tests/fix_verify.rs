@@ -3,15 +3,34 @@ use super::super::announce_verification_failure;
 use super::super::deliver_verification;
 use super::super::forward_phase;
 use super::support::fix_apply_format_edit_then_verify;
+use super::support::launched_phases;
+use super::support::verified_phases;
 use crate::exec::test_support::Harness;
+use crate::exec::test_support::applied_change;
+use crate::exec::test_support::change_effects;
 use crate::exec::test_support::event;
+use crate::exec::test_support::event_codes;
+use crate::exec::test_support::graph_rule;
 use crate::exec::test_support::intended_witness;
 use crate::exec::test_support::json_events;
+use crate::exec::test_support::next_steps;
+use crate::exec::test_support::plan_summaries;
 use dx_output::OutputMode;
-use dx_plan::plan::GENERATE_ENV_INTENDED;
 use quality_result::proto::Convergence;
 use std::fs;
 use std::path::PathBuf;
+
+const CLEAN_APPLY_LAUNCHES: [&str; 4] = ["generate", "format", "lint", "typecheck"];
+
+const VERIFIED_FORMAT_LAUNCHES: [&str; 7] = [
+    "generate",
+    "format",
+    "lint",
+    "typecheck",
+    "generate",
+    "generate",
+    "format",
+];
 
 const NOT_CONVERGED: &str = "dx: not_converged: //test:corpus did not converge: \
                              OSCILLATION after 2 round(s) of lint-tool";
@@ -39,7 +58,7 @@ fn fix_apply_verifies_quality_apply_with_clean_recheck() {
         verify_files,
         Some(intended_witness("check", true, "", "")),
         5,
-        &["check", "--apply", "--output=text"],
+        &["check", "--apply", "--output=json"],
     );
     assert_eq!(code, 0i32, "{out}{err}");
     assert_eq!(
@@ -47,30 +66,26 @@ fn fix_apply_verifies_quality_apply_with_clean_recheck() {
         b"y = 1\n",
         "the apply pass wrote the validated edit"
     );
-    assert!(out.contains("Applied 1 file(s)."), "{out}");
-    assert!(
-        !err.contains("Not applied"),
-        "later phases see the written file and offer no edit: {err}"
+    let events = json_events(&out);
+    assert_eq!(
+        change_effects(&out),
+        [applied_change("src/a.py")],
+        "later phases see the written file and offer no edit: {out}"
     );
     assert_eq!(
-        out.matches("Running format analysis for //...").count(),
-        1,
+        verified_phases(&events),
+        Vec::<&str>::new(),
         "a clean verification stays silent: {out}"
     );
     assert_eq!(
-        out.matches("Running generate").count(),
-        2,
-        "format wrote a file, so generate runs again after typecheck: {out}"
-    );
-    assert_eq!(
-        harness.seen_env.borrow().len(),
-        7,
-        "five apply launches plus generate and format verification"
+        launched_phases(&harness),
+        VERIFIED_FORMAT_LAUNCHES,
+        "format wrote a file, so generate runs again after typecheck, then verification re-runs both: {out}"
     );
 }
 
 #[test]
-fn check_apply_workspace_config_scope_keeps_the_write_limit() {
+fn check_apply_on_a_workspace_config_runs_every_phase_on_its_owners() {
     let mut harness = Harness::new("umbrella-config-scope-apply");
     harness.write_source(
         ".bazelrc",
@@ -78,47 +93,41 @@ fn check_apply_workspace_config_scope_keeps_the_write_limit() {
     );
     harness.write_source("tools/workspace/BUILD.bazel", "");
     harness.write_source("tools/workspace/clippy.toml", "");
-    harness.write_source("src/a.py", "x = 1\n");
-    drop(harness.results.insert(
-        "//test:corpus".to_owned(),
-        harness.valid_result(vec![], vec![harness.replacement(b"y")]),
-    ));
-    harness.intended = Some(intended_witness("default", true, "", ""));
-    let staged = harness.staged_artifacts();
-    let clean = Harness::result_full(vec![], vec![], vec![], vec![]);
-    let verify_files: Vec<(PathBuf, Vec<u8>)> = staged
-        .iter()
-        .map(|entry| {
-            let path = &entry.0;
-            (path.clone(), clean.clone())
-        })
-        .collect();
-    let (code, out, err) = fix_apply_format_edit_then_verify(
-        &harness,
-        verify_files,
-        Some(intended_witness("check", true, "", "")),
-        5,
-        &[
-            "check",
-            "--apply",
-            "tools/workspace/clippy.toml",
-            "--output=text",
-        ],
+    let owner = graph_rule(
+        "//tools/workspace:lib",
+        &["//tools/workspace:clippy.toml"],
+        &[],
     );
-    assert!(
-        !out.contains("Running format analysis for //..."),
-        "{code} {out}{err}"
+    for _phase in ["format", "lint", "typecheck"] {
+        harness.query.script_graph(core::slice::from_ref(&owner));
+    }
+    harness
+        .query
+        .stand_sources(0, &["//tools/workspace:clippy.toml"]);
+    harness.intended = Some(intended_witness("default", true, "", ""));
+    let (code, out, err) = harness.run(&[
+        "check",
+        "--apply",
+        "tools/workspace/clippy.toml",
+        "--output=text",
+    ]);
+    assert_eq!(code, 0i32, "{out}{err}");
+    assert_eq!(
+        plan_summaries(&out),
+        [
+            ("generate", "//tools/workspace:all"),
+            ("format analysis", "//tools/workspace:lib"),
+            ("lint analysis", "//tools/workspace:lib"),
+            ("typecheck analysis", "//tools/workspace:lib"),
+        ],
+        "the config scope stands for its owners, never //...: {out}{err}"
     );
     assert_eq!(
-        fs::read(harness.workspace.join("src/a.py")).expect("source"),
-        b"x = 1\n",
-        "an unrelated file stays unchanged"
+        next_steps(&err),
+        ["checked only the owners of tools/workspace/clippy.toml; \
+             run `dx check` to re-check everything that reads it"],
+        "every phase checks the same owners, so the notice prints once: {err}"
     );
-    assert!(
-        err.matches("next: checked only").count() <= 1,
-        "the notice prints once per command: {err}"
-    );
-    assert!(!out.contains("Applied 1 file(s)."), "{out}");
 }
 
 #[test]
@@ -128,15 +137,9 @@ fn fix_apply_clean_runs_no_verification() {
     let (code, out, err) = harness.run(&["check", "--apply", "--output=text"]);
     assert_eq!(code, 0i32, "{out}{err}");
     assert_eq!(
-        out.matches("Running format analysis for //...").count(),
-        1,
-        "{out}"
-    );
-    assert_eq!(out.matches("Running generate").count(), 1, "{out}");
-    assert_eq!(
-        harness.seen_env.borrow().len(),
-        4,
-        "four apply launches and no verification"
+        launched_phases(&harness),
+        CLEAN_APPLY_LAUNCHES,
+        "no verification: {out}"
     );
 }
 
@@ -147,17 +150,12 @@ fn fix_apply_json_clean_emits_no_verify_events() {
     let (code, out, err) = harness.run(&["check", "--apply", "--output=json"]);
     assert_eq!(code, 0i32, "{out}{err}");
     let events = json_events(&out);
-    assert!(
-        events.iter().all(|event| !event["correlation"]
-            .as_str()
-            .is_some_and(|correlation| correlation.starts_with("verify/"))),
-        "{out}"
-    );
+    assert_eq!(verified_phases(&events), Vec::<&str>::new(), "{out}");
     assert_eq!(
         events.last().expect("last")["exit_code"],
         serde_json::json!(0i32)
     );
-    assert_eq!(harness.seen_env.borrow().len(), 4);
+    assert_eq!(launched_phases(&harness), CLEAN_APPLY_LAUNCHES);
 }
 
 #[test]
@@ -282,19 +280,9 @@ fn fix_apply_fails_when_verification_finds_drift() {
         "lint and typecheck touched nothing, so none is left to skip: {err}"
     );
     assert_eq!(
-        out.matches("Running format analysis for //...").count(),
-        2,
-        "apply ran format, then verification re-ran it: {out}"
-    );
-    assert_eq!(
-        out.matches("Running lint analysis for //...").count(),
-        1,
+        launched_phases(&harness),
+        VERIFIED_FORMAT_LAUNCHES,
         "verification stops after the first failing phase: {out}"
-    );
-    assert_eq!(
-        harness.seen_env.borrow().len(),
-        7,
-        "five apply launches plus generate and format verification"
     );
 }
 
@@ -400,17 +388,11 @@ fn verification_collection_failure_is_shown_without_a_failed_phase() {
     );
     let out_6 = String::from_utf8(out).expect("utf8");
     let events = json_events(&out_6);
-    let failures: Vec<_> = events
-        .iter()
-        .filter(|event| event["event"] == "error")
-        .collect();
-    assert_eq!(failures.len(), 1, "{out_6}");
-    assert_eq!(failures[0]["code"], serde_json::json!("collection_failed"));
+    assert_eq!(event_codes(&events), ["collection_failed"], "{out_6}");
     assert_eq!(
-        failures[0]["correlation"],
+        event(&events, "error")["correlation"],
         serde_json::json!("check/verify/lint")
     );
-    assert!(!out_6.contains("verification_failed"), "{out_6}");
 }
 
 #[test]
@@ -442,8 +424,11 @@ fn oscillating(harness: &Harness) -> Vec<u8> {
 #[test]
 fn check_and_fix_keep_going_after_a_diagnostic_free_unstable_phase() {
     for (words, launches) in [
-        (&["check", "//test:corpus", "--output=text"][..], 2),
-        (&["check", "--apply"], 4),
+        (
+            &["check", "//test:corpus", "--output=text"][..],
+            &["generate", "format+lint+typecheck"][..],
+        ),
+        (&["check", "--apply"], &CLEAN_APPLY_LAUNCHES[..]),
     ] {
         let mut harness = Harness::new("umbrella-unstable");
         harness.query.stand_sources(0, &["//src:a.py"]);
@@ -453,14 +438,12 @@ fn check_and_fix_keep_going_after_a_diagnostic_free_unstable_phase() {
         let (code, out, err) = harness.run(words);
         assert_eq!(code, 1i32, "{words:?}: {out}{err}");
         assert!(err.contains(NOT_CONVERGED), "{words:?}: {err}");
-        assert!(out.contains("Running lint analysis"), "{words:?}: {out}");
-        assert!(out.contains("Running generate"), "{words:?}: {out}");
         assert_eq!(
             fs::read(harness.workspace.join("src/a.py")).expect("source"),
             b"x = 1\n",
             "{words:?} keeps the source bytes"
         );
-        assert_eq!(harness.seen_env.borrow().len(), launches, "{words:?}");
+        assert_eq!(launched_phases(&harness), launches, "{words:?}: {out}");
     }
 }
 
@@ -540,25 +523,14 @@ fn fix_keeps_going_when_a_later_phase_goes_stale() {
     let harness = Harness::umbrella_findings("umbrella-stale");
     let (code, out, _) = harness.run(&["check", "--apply", "--output=text"]);
     assert_eq!(code, 1i32, "{out}");
-    assert!(out.contains("Running format analysis for //..."), "{out}");
-    assert!(out.contains("Running lint analysis for //..."), "{out}");
-    assert!(out.contains("Running typecheck analysis"), "{out}");
-    assert!(out.contains("Running generate"), "{out}");
     assert_eq!(
         fs::read(harness.workspace.join("src/a.py")).expect("source"),
         b"y = 1\n",
         "format applied before lint went stale"
     );
     assert_eq!(
-        harness.seen_env.borrow().len(),
-        5,
-        "every phase launches once, then format is re-checked; stale lint is not"
-    );
-    assert!(
-        harness.seen_env.borrow().iter().flatten().any(|entry| {
-            let key = &entry.0;
-            key == GENERATE_ENV_INTENDED
-        }),
-        "generate dispatch ran"
+        launched_phases(&harness),
+        ["generate", "format", "lint", "typecheck", "format"],
+        "format is re-checked after the apply; stale lint is not: {out}"
     );
 }

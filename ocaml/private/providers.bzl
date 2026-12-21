@@ -1,5 +1,7 @@
 """Providers the OCaml wrappers export for quality tools. No external loads."""
 
+visibility(["//ocaml", "//ocaml/private/quality", "//ocaml/tests", "//tools/docs/ocaml"])
+
 OCamlCmtInfo = provider(
     doc = "The typed-tree files one OCaml target compiled, for tools that read .cmt and .cmti.",
     fields = {

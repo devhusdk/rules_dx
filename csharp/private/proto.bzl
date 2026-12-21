@@ -6,6 +6,8 @@ load("//core:platform_key.bzl", "path_list_separator")
 load("//core:rlocation.bzl", "file_path")
 load(":defs.bzl", "csharp_library")
 
+visibility(["//csharp", "//csharp/tests"])
+
 _PROTO_TOOLCHAIN = "@protobuf//bazel/private:proto_toolchain_type"
 
 def pascal_case(name):

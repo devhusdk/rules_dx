@@ -7,6 +7,8 @@ load("//erlang/private:providers.bzl", "BeamInfo", "DialyzerToolInfo")
 load("//erlang/private/quality:elixirc.bzl", "ElixircInfo", "elixirc_aspect")
 load("//erlang/private/quality:erlc.bzl", "ErlcInfo", "erlc_aspect")
 
+visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quality//..."])
+
 TOOLS = {
     "credo": {
         "config": real_config_flag("//config:config_credo"),

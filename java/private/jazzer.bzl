@@ -4,6 +4,8 @@ load("@rules_java//java:defs.bzl", _java_binary = "java_binary")
 load("//core:fuzz.bzl", "dx_fuzz_test")
 load("//core:wrapper.bzl", "dx_src_path")
 
+visibility(["//java/tests", "//kotlin/private", "//scala/private"])
+
 _ROOTS = [
     ["src", "main", "java"],
     ["src", "main", "kotlin"],

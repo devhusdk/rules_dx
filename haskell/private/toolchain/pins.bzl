@@ -3,6 +3,8 @@
 load("//core/pins:dx_haskell.bzl", "DATA")
 load("//core/private:platform_constraints.bzl", "cell_constraints")
 
+visibility(["//core/tests", "//haskell", "//haskell/private", "//haskell/tests"])
+
 _PINS = DATA
 
 GHC_VERSION = _PINS["version"]

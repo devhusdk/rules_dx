@@ -2,6 +2,8 @@
 
 load("//core:fetch.bzl", "fetch_pinned")
 
+visibility(["//core/quality/artifacts", "//ocaml/tests"])
+
 _PRUNED = ["test", "tests", "doc", "docs", "bench", "example", "examples", "review_tests"]
 
 _BUILD = """package(default_visibility = ["//visibility:public"])

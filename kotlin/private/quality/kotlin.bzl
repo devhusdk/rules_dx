@@ -4,6 +4,8 @@ load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_ma
 load("//java/private/quality:jvm.bzl", "RECOGNIZER", "jvm_check_hook")
 load(":kotlinc_check.bzl", "kotlinc_check_aspect")
 
+visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quality//..."])
+
 TOOLS = {
     "detekt": {
         "capabilities": ["lint"],

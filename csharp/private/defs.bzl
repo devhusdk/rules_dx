@@ -10,6 +10,8 @@ load("//dotnet/private:sharpfuzz.bzl", "sharpfuzz_fuzz")
 load("//dotnet/private/coverage:coverage.bzl", "dx_dotnet_coverage_aspect", "dx_dotnet_coverage_attrs", "dx_dotnet_test_coverage")
 load(":kwargs.bzl", "csharp_tfm_forward_kwargs", "csharp_tfm_with_defaults")
 
+visibility(["//csharp"])
+
 CSHARP_COVERAGE_COLLECTOR = True
 
 _DX_CSHARP_LIBRARY_PROVIDES = [

@@ -4,6 +4,8 @@ load("//core:cell_archive.bzl", "cell_repo")
 load(":pins.bzl", "CELLS", "CROSS_CELLS", "MUSL_CELLS", "qualified_cells")
 load(":repos.bzl", "COMMON_LIBRARIES", "cell_matches_host")
 
+visibility(["//haskell/tests"])
+
 HUB_NAME = "dx_haskell_toolchains"
 
 LIBRARIES_PACKAGE = "lib"

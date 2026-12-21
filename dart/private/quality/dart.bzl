@@ -6,6 +6,8 @@ load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_co
 load("//dart/private:dart_config.bzl", "DartConfigInfo")
 load("//dart/private:providers.bzl", "DartAnalyzableInfo", "DartInfo", "DartSummaryAnalyzerInfo")
 
+visibility(["//core/quality/testdata", "//flutter/tests/conformance", "//tools/testing/conformance", "@dx_quality//..."])
+
 TOOLS = {
     "dart": {
         "config": real_config_flag("//config:config_dart"),

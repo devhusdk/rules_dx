@@ -6,6 +6,8 @@ load("//core/modules:lock_registry.bzl", "LOCK_REGISTRY")
 load("//core/quality:family_hooks.bzl", "stage", "without")
 load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_context", "real_make_aspect", "real_member", "real_target_tool")
 
+visibility(["//core/quality/testdata", "//julia/tests", "//tools/testing/conformance", "@dx_quality//..."])
+
 _PROJECT = LOCK_REGISTRY["julia"]["manifest"]
 
 TOOLS = {

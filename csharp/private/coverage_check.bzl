@@ -2,6 +2,8 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 
+visibility(["//csharp/tests/fixtures/xunit", "//fsharp/tests/fixtures/xunit"])
+
 def _config_content(env):
     for action in analysistest.target_actions(env):
         for output in action.outputs.to_list():

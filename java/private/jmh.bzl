@@ -4,6 +4,8 @@ load("@rules_java//java:defs.bzl", "JavaInfo", "java_import", _java_library = "j
 load("//core:fuzz_bench.bzl", "DEFAULT_SIZE", "merge_tags", "split_test_kwargs")
 load("//core:wrapper.bzl", "dx_upstream_tags")
 
+visibility(["//kotlin/private", "//scala/private"])
+
 _JMH = [Label("@dx_jmh_core//jar"), Label("@dx_jmh_jopt_simple//jar"), Label("@dx_jmh_commons_math3//jar")]
 _GENERATOR = Label("@dx_prebuilt//:jmh_generate")
 _RUNNER_SRC = Label("//java/private/jmh:JmhRunner.java")

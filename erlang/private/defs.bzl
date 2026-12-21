@@ -25,6 +25,8 @@ load(":kwargs.bzl", "erlang_app_forward_kwargs", "erlang_bytecode_kwargs", "erla
 load(":launch.bzl", _otp_launch_descriptor = "otp_launch_descriptor")
 load(":xrl_yrl.bzl", _erlang_xrl_yrl = "erlang_xrl_yrl")
 
+visibility("public")
+
 _RUNTIME_TOOLCHAIN_TYPE = Label("//erlang:toolchain_type")
 
 _EXEC_TOOLCHAIN_TYPE = Label("//erlang:exec_toolchain_type")

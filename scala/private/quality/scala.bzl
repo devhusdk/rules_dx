@@ -7,6 +7,8 @@ load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_co
 load("//java/private/quality:jvm.bzl", "jvm_check_hook", "jvm_classpath")
 load(":scalac_check.bzl", "scalac_check_aspect")
 
+visibility(["//core/quality/testdata", "//scala/tests", "//tools/testing/conformance", "@dx_quality//..."])
+
 TOOLS = {
     "scalac": {
         "capabilities": ["typecheck"],

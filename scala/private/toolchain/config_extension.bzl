@@ -3,6 +3,8 @@
 load("//core:hub.bzl", "render_select")
 load("//core:toolchain_hub.bzl", "toolchain_target")
 
+visibility(["//scala", "//scala/tests"])
+
 SCALA_VERSION = "2.13.18"
 SCALA_VERSIONS = [SCALA_VERSION, "3.3.9"]
 

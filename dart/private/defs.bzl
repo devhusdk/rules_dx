@@ -10,6 +10,8 @@ load("//core/quality:sources.bzl", "QualitySourcesInfo", "QualityToolsInfo")
 load("//dart/private:dart_config.bzl", _dart_config = "dart_config")
 load("//dart/private:platforms.bzl", DART_SUPPORT = "PLATFORM_SUPPORT")
 
+visibility(["//dart", "//dart/private/tools", "//dart/private/tools/lock", "//dart/tests", "//dart/tests/conformance", "//dart/tests/fixtures/codegen", "//dart/tests/fixtures/dart_app/model", "//dart/tests/fixtures/runtime", "//flutter/private"])
+
 dart_config = _dart_config
 
 DART_SOURCE_SPECS = [("dart", "dart")]

@@ -8,6 +8,8 @@ load("//core:rlocation.bzl", "rlocation_path")
 load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE", "coreutils_copy", "coreutils_copy_tree")
 load("//core/modules:versions.bzl", "JULIA_RUNTIME_VERSION")
 
+visibility("public")
+
 _JULIA_TOOLCHAIN = str(Label("//julia:toolchain_type"))
 _VERSION_SETTING = str(Label("//julia/private/runtime:version"))
 _STOCK_SETTING = str(Label("//julia/private/runtime:stock"))

@@ -2,6 +2,8 @@
 
 load("//core/pins:dx_ocaml.bzl", "DATA")
 
+visibility(["//core/quality/artifacts", "//core/tests", "//ocaml/private/tools/lock", "//ocaml/tests"])
+
 _PINS = DATA
 
 OCAML_VERSION = _PINS["version"]

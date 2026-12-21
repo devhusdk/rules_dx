@@ -9,6 +9,8 @@ load("//java/private:jazzer.bzl", "jazzer_fuzz", "jazzer_target_class")
 load("//java/private:jmh.bzl", "jmh_bench")
 load(":kwargs.bzl", "java_entry_error", "java_entry_kwargs", "java_javacopts_with_warnings_as_errors", "java_test_main_class")
 
+visibility(["//java", "//kotlin/private", "//scala/private"])
+
 _JMH_MAIN = "dx.bench.JmhRunner"
 
 _DX_JAVA_LIBRARY_PROVIDES = [

@@ -35,6 +35,8 @@ load(
 load(":kwargs.bzl", "ocaml_coverage_kwargs", "ocaml_default_module_name", "ocaml_link_kwargs", "ocaml_test_upstream_kwargs", "ocaml_with_defaults", _OCAML_COMPATIBLE_WITH = "OCAML_COMPATIBLE_WITH")
 load(":providers.bzl", "OCamlCmtInfo", "WARNINGS_AS_ERRORS_OPTS", "bin_annot_opts", "cmt_entries", "warning_opts")
 
+visibility("public")
+
 OCAML_COMPATIBLE_WITH = _OCAML_COMPATIBLE_WITH
 
 ocaml_lex = _ocaml_lex

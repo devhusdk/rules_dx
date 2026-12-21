@@ -1,5 +1,7 @@
 """Conversion of a GHC package database into haskell_import targets."""
 
+visibility(["//haskell/tests"])
+
 _LIST_FIELDS = {
     "depends": "depends",
     "dynamic-library-dirs": "dynamic_library_dirs",

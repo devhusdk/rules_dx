@@ -5,6 +5,8 @@ load("//core:fuzz.bzl", "dx_fuzz_target")
 load("//core:platform_key.bzl", "only_on")
 load("//core:wrapper.bzl", "dx_private_dep_rule")
 
+visibility(["//csharp/private", "//fsharp/private"])
+
 SHARPFUZZ = [
     Label("@nuget//sharpfuzz"),
 ]

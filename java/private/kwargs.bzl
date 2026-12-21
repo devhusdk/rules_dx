@@ -3,6 +3,8 @@
 load("@rules_java//java/common/rules:java_helper.bzl", "helper")
 load("//core:wrapper.bzl", "dx_append_flags", "dx_src_path", "dx_warnings_as_errors")
 
+visibility(["//java/tests"])
+
 JAVA_ERROR_PRONE_CHECKS = [
     "EmptyCatch",
     "CatchAndPrintStackTrace",

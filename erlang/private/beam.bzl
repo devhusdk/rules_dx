@@ -2,6 +2,8 @@
 
 load(":providers.bzl", "BeamInfo", "ErlangAppInfo")
 
+visibility(["//elixir/private"])
+
 def _beams(info):
     """The beams of one ErlangAppInfo: listed .beam files and ebin directories."""
     return [f for f in info.beam if f.is_directory or f.extension == "beam"]

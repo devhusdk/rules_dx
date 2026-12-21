@@ -11,6 +11,8 @@ load("//java/private:jazzer.bzl", "jazzer_fuzz", "jazzer_target_class")
 load("//java/private:jmh.bzl", "jmh_bench_generated")
 load(":validate.bzl", "scala_scalacopts_with_warnings_as_errors")
 
+visibility(["//scala"])
+
 _DX_SCALA_LIBRARY_PROVIDES = [
     JavaInfo,
     DefaultInfo,

@@ -5,6 +5,8 @@ load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load(":deps.bzl", "deps_depset", "merge_deps")
 load(":providers.bzl", "OCamlArchiveInfo", "OCamlCcInfo", "OCamlDepsInfo", "OCamlImportInfo")
 
+visibility("public")
+
 def _ocaml_import_impl(ctx):
     merged = merge_deps(ctx.attr.deps + ctx.attr.cc_deps)
     deps = merged.deps

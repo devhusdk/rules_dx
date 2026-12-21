@@ -3,6 +3,8 @@
 load("//core:cell_archive.bzl", "cell_repo")
 load(":pins.bzl", "CELLS")
 
+visibility(["//erlang/tests"])
+
 HUB_NAME = "dx_erlang_toolchains"
 
 _HUB_NIF = """cc_library(

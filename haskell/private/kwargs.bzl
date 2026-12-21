@@ -4,6 +4,8 @@ load("//core:platform_support.bzl", "compatible_with", "lang_cells", "lang_suppo
 load("//core:wrapper.bzl", "dx_language_kwargs", "dx_warnings_as_errors")
 load("//haskell/private/toolchain:pins.bzl", "CELLS")
 
+visibility("public")
+
 HASKELL_CELLS = lang_cells("haskell")
 
 PLATFORM_SUPPORT = lang_support("haskell", CELLS, HASKELL_CELLS, "//haskell/private/toolchain")

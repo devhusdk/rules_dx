@@ -2,6 +2,8 @@
 
 load("@rules_scala//scala:toolchains.bzl", "scala_toolchains")
 
+visibility("private")
+
 def _scala_impl(mctx):
     scala_toolchains(
         fetch_sources = True,

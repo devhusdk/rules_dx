@@ -6,6 +6,8 @@ load("//core:rlocation.bzl", "rlocation_path")
 load("//core:wrapper.bzl", "dx_forwarded_run_environment")
 load("//haskell/private/toolchain:transition.bzl", "ghc_mingw_transition")
 
+visibility(["//haskell/private"])
+
 def dx_haskell_coverage_attrs():
     """Returns the attributes Haskell coverage needs."""
     return NATIVE_LAUNCHER_ATTRS | {

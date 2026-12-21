@@ -13,6 +13,8 @@ load("//ocaml/private/toolchain:ocaml.bzl", "cc_drivers", "native_cc_env")
 load("//ocaml/private/toolchain:repos.bzl", "EXEC_TOOLCHAIN_TYPE")
 load(":defs.bzl", "OCAML_COMPATIBLE_WITH")
 
+visibility("public")
+
 DEPSET_ORDER = "postorder"
 
 def _abs(path):

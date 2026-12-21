@@ -2,6 +2,8 @@
 
 load("//ocaml/private:providers.bzl", "OCamlCmtInfo")
 
+visibility("private")
+
 def _line(kind, source, cmt):
     return "\t".join([kind, source.short_path, cmt.short_path])
 

@@ -2,6 +2,8 @@
 
 load("//erlang/private:providers.bzl", "OtpInfo")
 
+visibility("public")
+
 _EXEC_TOOLCHAIN_TYPE = Label("//erlang:exec_toolchain_type")
 
 def _dx_otp_impl(ctx):

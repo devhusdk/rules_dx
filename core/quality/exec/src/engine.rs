@@ -813,13 +813,17 @@ impl Engine<'_> {
             if step.if_ok && !passed {
                 continue;
             }
+            let checked = Origin {
+                batch: step.files.as_deref().unwrap_or(origin.batch),
+                ..origin
+            };
             if let Some(rendered) = step.rendered.as_ref() {
                 passed = self.rendered(
                     stage,
                     (at, step),
                     rendered,
                     scratch,
-                    (origin, optional),
+                    (checked, optional),
                     runs,
                 )?;
                 failing |= !passed;
@@ -843,7 +847,7 @@ impl Engine<'_> {
                 root,
                 &exec_root,
                 optional || step.optional,
-                (origin, at),
+                (checked, at),
             )?);
         }
         Ok(failing)

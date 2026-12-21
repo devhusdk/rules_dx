@@ -72,6 +72,7 @@ pub(super) struct Gate {
 
 #[derive(Default)]
 pub(super) struct Explicit {
+    pub checked: Vec<Option<Vec<String>>>,
     pub gates: Vec<Gate>,
     pub invocations: Vec<Invocation>,
     pub made: Made,
@@ -378,7 +379,13 @@ pub(super) fn plan(
             ));
         }
     };
+    let checked = if matches!(tool_id, "capnp" | "flatc" | "thrift") {
+        files.iter().map(|name| Some(vec![name.clone()])).collect()
+    } else {
+        Vec::new()
+    };
     Ok(Explicit {
+        checked,
         invocations,
         made,
         ..Explicit::default()

@@ -1,12 +1,12 @@
 use quality_adapter::parsers::avro::{avdl_imports, parse_avro};
 use quality_adapter::parsers::buf::{parse_buf_format, parse_buf_lint};
-use quality_adapter::parsers::capnp::parse_capnp;
-use quality_adapter::parsers::flatc::parse_flatc;
-use quality_adapter::parsers::thrift::parse_thrift;
 use quality_preflight::buf_preflight;
 
-use super::check::{CheckCall, ToolDef, without_scratch_root};
-use super::{Path, PathBuf, RealBackend, RunnerError, commands, execution, parsed};
+use super::check::{CheckCall, ToolDef};
+use super::{
+    ChildOutput, FileFinding, Path, PathBuf, RealBackend, RunnerError, commands, execution,
+    parse_child_in, parsed,
+};
 use quality_exec_schema::schema::EXECROOT;
 use std::fs;
 use std::path;
@@ -21,46 +21,16 @@ pub(super) const TOOLS: &[ToolDef] = &[
     ToolDef {
         id: "capnp",
         run: |backend, call| {
-            let pairs = &call.staged.pairs;
-            let capability = call.capability;
-
-            let root = dx_path_core::without_verbatim(
-                &fs::canonicalize(call.staged.scratch.root()).map_err(|err| {
-                    execution(call.tool_id, format!("canonicalize scratch root: {err}"))
-                })?,
-            );
+            let root = canonical_root(call)?;
             let mut findings = Vec::new();
-            for pair in pairs {
+            for pair in &call.staged.pairs {
                 let (workspace, absolute) = (&pair.0, &pair.1);
                 let invocation =
                     commands::capnp_check(&call.tool.binary, Path::new(workspace), &root);
                 let out =
                     backend.run(call.tool_id, call.tool, &invocation, &call.staged.scratch)?;
-                if !matches!(out.code, Some(0i32 | 1i32)) {
-                    let code = out
-                        .code
-                        .map_or_else(|| "signal".to_owned(), |code| code.to_string());
-                    let stderr = String::from_utf8_lossy(&out.stderr);
-                    return Err(execution(
-                        call.tool_id,
-                        format!("exit {code}: {}", stderr.trim()),
-                    ));
-                }
-                let found = parsed(
-                    call.tool_id,
-                    parse_capnp(&out.stderr, out.code, &[workspace.as_str()]),
-                )?;
-                let scratch_prefix = format!("{}{}", root.display(), MAIN_SEPARATOR);
-                for mut item in found {
-                    if capability == "typecheck"
-                        && !matches!(item.finding.severity, quality_finding::ToolSeverity::Error)
-                    {
-                        continue;
-                    }
-                    item.file = absolute.to_string_lossy().into_owned();
-                    item.finding.message = item.finding.message.replace(&scratch_prefix, "");
-                    findings.push(item);
-                }
+                let name = absolute.to_string_lossy();
+                findings.extend(checked(call, out, &name, workspace, &root)?);
             }
             Ok(findings)
         },
@@ -68,17 +38,10 @@ pub(super) const TOOLS: &[ToolDef] = &[
     ToolDef {
         id: "flatc",
         run: |backend, call| {
-            let pairs = &call.staged.pairs;
-            let capability = call.capability;
-
-            let root = dx_path_core::without_verbatim(
-                &fs::canonicalize(call.staged.scratch.root()).map_err(|err| {
-                    execution(call.tool_id, format!("canonicalize scratch root: {err}"))
-                })?,
-            );
+            let root = canonical_root(call)?;
             let out_dir = root.join(".dx-flatc-out");
             let mut findings = Vec::new();
-            for pair in pairs {
+            for pair in &call.staged.pairs {
                 let (workspace, absolute) = (&pair.0, &pair.1);
                 let file =
                     dx_path_core::without_verbatim(&fs::canonicalize(absolute).map_err(|err| {
@@ -87,30 +50,9 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 let invocation = commands::flatc_check(&call.tool.binary, &file, &root, &out_dir);
                 let out =
                     backend.run(call.tool_id, call.tool, &invocation, &call.staged.scratch)?;
-                if !matches!(out.code, Some(0i32 | 1i32)) {
-                    let code = out
-                        .code
-                        .map_or_else(|| "signal".to_owned(), |code| code.to_string());
-                    let stderr = String::from_utf8_lossy(&out.stderr);
-                    return Err(execution(
-                        call.tool_id,
-                        format!("exit {code}: {}", stderr.trim()),
-                    ));
-                }
-                let name = file.to_string_lossy().into_owned();
-                let report = parsed(
-                    call.tool_id,
-                    parse_flatc(&out.stdout, &out.stderr, out.code, &[name.as_str()]),
-                )?;
-                declared_input_escape(call.tool_id, workspace, &root, &report.dependencies)?;
-                for mut item in report.findings {
-                    if capability == "typecheck"
-                        && !matches!(item.finding.severity, quality_finding::ToolSeverity::Error)
-                    {
-                        continue;
-                    }
+                let name = file.to_string_lossy();
+                for mut item in checked(call, out, &name, workspace, &root)? {
                     item.file = absolute.to_string_lossy().into_owned();
-                    item.finding.message = without_scratch_root(&item.finding.message, &root);
                     findings.push(item);
                 }
             }
@@ -120,19 +62,12 @@ pub(super) const TOOLS: &[ToolDef] = &[
     ToolDef {
         id: "thrift",
         run: |backend, call| {
-            let pairs = &call.staged.pairs;
-            let capability = call.capability;
-
-            let root = dx_path_core::without_verbatim(
-                &fs::canonicalize(call.staged.scratch.root()).map_err(|err| {
-                    execution(call.tool_id, format!("canonicalize scratch root: {err}"))
-                })?,
-            );
+            let root = canonical_root(call)?;
             let out_dir = root.join(".dx-thrift-out");
             fs::create_dir_all(&out_dir)
                 .map_err(|err| execution(call.tool_id, format!("create output dir: {err}")))?;
             let mut findings = Vec::new();
-            for pair in pairs {
+            for pair in &call.staged.pairs {
                 let (workspace, absolute) = (&pair.0, &pair.1);
                 let file = dx_path_core::without_verbatim(
                     &fs::canonicalize(root.join(workspace)).map_err(|err| {
@@ -142,31 +77,9 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 let invocation = commands::thrift_check(&call.tool.binary, &file, &root, &out_dir);
                 let out =
                     backend.run(call.tool_id, call.tool, &invocation, &call.staged.scratch)?;
-                if !matches!(out.code, Some(0i32 | 1i32)) {
-                    let code = out
-                        .code
-                        .map_or_else(|| "signal".to_owned(), |code| code.to_string());
-                    let stderr = String::from_utf8_lossy(&out.stderr);
-                    return Err(execution(
-                        call.tool_id,
-                        format!("exit {code}: {}", stderr.trim()),
-                    ));
-                }
-                let name = file.to_string_lossy().into_owned();
-                let report = parsed(
-                    call.tool_id,
-                    parse_thrift(&out.stdout, &out.stderr, out.code, &[name.as_str()]),
-                )?;
-                declared_input_escape(call.tool_id, workspace, &root, &report.dependencies)?;
-                let scratch_prefix = format!("{}{}", root.display(), MAIN_SEPARATOR);
-                for mut item in report.findings {
-                    if capability == "typecheck"
-                        && !matches!(item.finding.severity, quality_finding::ToolSeverity::Error)
-                    {
-                        continue;
-                    }
+                let name = file.to_string_lossy();
+                for mut item in checked(call, out, &name, workspace, &root)? {
                     item.file = absolute.to_string_lossy().into_owned();
-                    item.finding.message = item.finding.message.replace(&scratch_prefix, "");
                     findings.push(item);
                 }
             }
@@ -232,10 +145,44 @@ pub(super) const TOOLS: &[ToolDef] = &[
     },
 ];
 
-fn buf_run(
-    backend: &RealBackend,
+fn canonical_root(call: &CheckCall<'_>) -> Result<PathBuf, RunnerError> {
+    let root = fs::canonicalize(call.staged.scratch.root())
+        .map_err(|err| execution(call.tool_id, format!("canonicalize scratch root: {err}")))?;
+    Ok(dx_path_core::without_verbatim(&root))
+}
+
+pub(super) fn schema_parser(tool_id: &str, capability: &str) -> String {
+    if capability == "typecheck" {
+        format!("{tool_id}_errors")
+    } else {
+        tool_id.to_owned()
+    }
+}
+
+fn checked(
     call: &CheckCall<'_>,
-) -> Result<Vec<quality_finding::common::FileFinding>, RunnerError> {
+    out: ChildOutput,
+    name: &str,
+    workspace: &str,
+    root: &Path,
+) -> Result<Vec<FileFinding>, RunnerError> {
+    parse_child_in(
+        call.tool_id,
+        &schema_parser(call.tool_id, call.capability),
+        out,
+        &quality_parse::Batch {
+            around: &[],
+            config: None,
+            cwd: root,
+            names: &[name],
+            rels: &[workspace],
+            staged: &[name],
+            texts: &[],
+        },
+    )
+}
+
+fn buf_run(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>, RunnerError> {
     let cwd_rel = RealBackend::cwd_rel(call.tool_id, call.tool.config_rel.as_deref());
     let root = call.staged.scratch.root().join(&cwd_rel);
     let config = call
@@ -282,7 +229,7 @@ fn buf_format(
     backend: &RealBackend,
     call: &CheckCall<'_>,
     root: &Path,
-) -> Result<Vec<quality_finding::common::FileFinding>, RunnerError> {
+) -> Result<Vec<FileFinding>, RunnerError> {
     let mut findings = Vec::new();
     for pair in &call.staged.pairs {
         let (workspace, absolute) = (&pair.0, &pair.1);
@@ -307,7 +254,7 @@ fn buf_lint(
     backend: &RealBackend,
     call: &CheckCall<'_>,
     root: &Path,
-) -> Result<Vec<quality_finding::common::FileFinding>, RunnerError> {
+) -> Result<Vec<FileFinding>, RunnerError> {
     let pairs = &call.staged.pairs;
     let resolve_pairs = &call.staged.resolve_pairs;
     let typecheck = call.capability == "typecheck";

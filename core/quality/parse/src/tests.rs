@@ -1,8 +1,9 @@
 use crate::{
     Batch, Failed, Failure, Output, TOMBI_REPORT_REL, clamp_to_text, diagnose, parse_output,
-    replayed,
+    replayed, without_scratch_root,
 };
 use core::slice;
+use dx_path_core::host::Os;
 use quality_adapter::line_col_to_byte;
 use quality_exec_schema::schema::{ParseStage, Run};
 use quality_exec_schema::scratch::Scratch;
@@ -1163,5 +1164,152 @@ fn bicep_keeps_the_findings_on_the_checked_file_and_fails_on_a_referenced_module
     assert_eq!(
         diagnosed("bicep_syntax", report(&[(&own, "BCP062")])),
         Ok(Vec::new())
+    );
+}
+
+#[test]
+fn scratch_root_is_dropped_in_the_native_spelling() {
+    let root = if Os::host() == Os::Windows {
+        r"D:\s\dx-scratch-a"
+    } else {
+        "/s/dx-scratch-a"
+    };
+    let sep = std::path::MAIN_SEPARATOR;
+    let message = format!("originally at: {root}{sep}m{sep}a.fbs:2");
+    assert_eq!(
+        without_scratch_root(&message, Path::new(root)),
+        format!("originally at: m{sep}a.fbs:2")
+    );
+}
+
+#[test]
+fn verbatim_scratch_root_is_dropped_in_forward_slashes() {
+    let root = Path::new(r"\\?\D:\s\dx-scratch-a");
+    assert_eq!(
+        without_scratch_root("at: //?/D:/s/dx-scratch-a/m/a.fbs:2", root),
+        "at: m/a.fbs:2"
+    );
+}
+
+#[test]
+fn schema_typecheck_keeps_errors_and_every_finding_drops_the_scratch_from_its_message() {
+    let staged = staged();
+    let files = texts(&[("pkg/a.fbs", "table T {\n  Bad: int;\n}\n")]);
+    let path = staged.scratch.resolve(Path::new("pkg/a.fbs")).unwrap();
+    let name = path.to_str().unwrap();
+    let stderr = format!(
+        "warning:\n  {name}:2: 3: warning: field names should be lowercase\n\
+         error:\n  {name}:1: 9: error: type referenced but not defined, originally at: {name}:1\n"
+    );
+    let run = Run {
+        batch: batch(&["pkg/a.fbs"]),
+        code: Some(1),
+        stderr: staged.recorded(stderr.as_bytes()),
+        stdout: staged.recorded(format!("out/a_generated.h: \\\n {name}\n").as_bytes()),
+        ..Run::default()
+    };
+    let sep = std::path::MAIN_SEPARATOR;
+    let error = (
+        "pkg/a.fbs".to_owned(),
+        Some(8),
+        format!("type referenced but not defined, originally at: pkg{sep}a.fbs:1"),
+    );
+    let warning = (
+        "pkg/a.fbs".to_owned(),
+        Some(12),
+        "field names should be lowercase".to_owned(),
+    );
+    let errors = staged.diagnosed(&["flatc_errors"], slice::from_ref(&run), &files);
+    let all = staged.diagnosed(&["flatc"], &[run], &files);
+    assert_eq!(
+        (errors, all),
+        (Ok(vec![error.clone()]), Ok(vec![warning, error]))
+    );
+}
+
+#[test]
+fn a_schema_include_outside_the_scratch_is_an_execution_failure() {
+    let staged = staged();
+    let files = texts(&[("pkg/a.thrift", "include \"../b.thrift\"\n")]);
+    let path = staged.scratch.resolve(Path::new("pkg/a.thrift")).unwrap();
+    let outside = Path::new(&staged.execroot).join("b.thrift");
+    let stdout = format!(
+        "Scanning {} for includes\nScanning {} for includes\n",
+        path.display(),
+        outside.display()
+    );
+    let run = Run {
+        batch: batch(&["pkg/a.thrift"]),
+        code: Some(0),
+        stdout: staged.recorded(stdout.as_bytes()),
+        ..Run::default()
+    };
+    assert_eq!(
+        staged.diagnosed(&["thrift"], &[run], &files),
+        Err(Failed {
+            failure: Failure::Execution {
+                detail: format!(
+                    "include '{}' is outside the declared inputs of pkg/a.thrift",
+                    outside.display()
+                ),
+                tool_id: "thrift".to_owned(),
+            },
+            stderr: Vec::new(),
+        })
+    );
+}
+
+#[test]
+fn capnp_findings_by_workspace_rel_land_on_the_file_each_run_checked() {
+    let staged = staged();
+    let files = texts(&[
+        (
+            "pkg/a.capnp",
+            "@0xdbb9ad1f14bf0b36;\nstruct A { b @0 :Nope; }\n",
+        ),
+        ("pkg/b.capnp", "@0xdbb9ad1f14bf0b37;\n"),
+    ]);
+    let runs = [
+        Run {
+            batch: batch(&["pkg/a.capnp"]),
+            code: Some(1),
+            stderr: b"pkg/a.capnp:2:18-22: error: Not defined: Nope\n".to_vec(),
+            ..Run::default()
+        },
+        Run {
+            batch: batch(&["pkg/b.capnp"]),
+            code: Some(0),
+            ..Run::default()
+        },
+    ];
+    assert_eq!(
+        staged.diagnosed(&["capnp"], &runs, &files),
+        Ok(vec![(
+            "pkg/a.capnp".to_owned(),
+            Some(38),
+            "Not defined: Nope".to_owned()
+        )])
+    );
+}
+
+#[test]
+fn a_schema_tool_exiting_past_its_finding_codes_is_an_execution_failure() {
+    let staged = staged();
+    let files = texts(&[("a.capnp", "@0xdbb9ad1f14bf0b36;\n")]);
+    let run = Run {
+        batch: batch(&["a.capnp"]),
+        code: Some(2),
+        stderr: b"capnp: out of memory\n".to_vec(),
+        ..Run::default()
+    };
+    assert_eq!(
+        staged.diagnosed(&["capnp"], &[run], &files),
+        Err(Failed {
+            failure: Failure::Execution {
+                detail: "exit 2: capnp: out of memory".to_owned(),
+                tool_id: "capnp".to_owned(),
+            },
+            stderr: b"capnp: out of memory\n".to_vec(),
+        })
     );
 }

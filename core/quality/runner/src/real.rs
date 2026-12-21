@@ -645,27 +645,32 @@ pub(crate) fn step_parsers(
             .map(|(parser, _)| (*parser).to_owned())
             .collect());
     }
-    let parser = if explicit_steps::is_explicit(tool_id, capability) {
-        None
-    } else {
-        single_run::parser(tool_id)
-            .or_else(|| config_tools::parser(tool_id, capability))
-            .or_else(|| jvm::parser(tool_id))
-            .or_else(|| native::parser(tool_id, tool, capability))
-            .or_else(|| python::parser(tool_id, capability))
-            .or_else(|| scripting::parser(tool_id))
-            .or_else(|| web::parser(tool_id, capability))
-            .or_else(|| {
-                [
-                    cfn_lint::TOOL.id,
-                    cmakelint::TOOL.id,
-                    kubeconform::TOOL.id,
-                    rustfmt::TOOL.id,
-                ]
-                .into_iter()
-                .find(|id| *id == tool_id)
-            })
-    };
+    if explicit_steps::is_explicit(tool_id, capability) {
+        return Ok(match tool_id {
+            "capnp" | "flatc" | "thrift" => steps
+                .iter()
+                .map(|_| schema::schema_parser(tool_id, capability))
+                .collect(),
+            _ => Vec::new(),
+        });
+    }
+    let parser = single_run::parser(tool_id)
+        .or_else(|| config_tools::parser(tool_id, capability))
+        .or_else(|| jvm::parser(tool_id))
+        .or_else(|| native::parser(tool_id, tool, capability))
+        .or_else(|| python::parser(tool_id, capability))
+        .or_else(|| scripting::parser(tool_id))
+        .or_else(|| web::parser(tool_id, capability))
+        .or_else(|| {
+            [
+                cfn_lint::TOOL.id,
+                cmakelint::TOOL.id,
+                kubeconform::TOOL.id,
+                rustfmt::TOOL.id,
+            ]
+            .into_iter()
+            .find(|id| *id == tool_id)
+        });
     Ok(parser.map_or_else(Vec::new, |parser| {
         steps.iter().map(|_| parser.to_owned()).collect()
     }))

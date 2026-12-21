@@ -98,6 +98,7 @@ fn running(argv: Vec<String>) -> Command {
 
 fn step(command: Command) -> Step {
     Step {
+        files: None,
         command,
         if_ok: false,
         optional: false,

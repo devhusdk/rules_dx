@@ -12,6 +12,7 @@ use quality_adapter::parsers::actionlint::parse_actionlint;
 use quality_adapter::parsers::ansible_lint::parse_ansible_lint;
 use quality_adapter::parsers::bicep::{bicep_syntax_error, parse_bicep_format, parse_bicep_lint};
 use quality_adapter::parsers::buildifier::parse_buildifier;
+use quality_adapter::parsers::capnp::parse_capnp;
 use quality_adapter::parsers::cfn_lint::parse_cfn_lint;
 use quality_adapter::parsers::checkmake::parse_checkmake;
 use quality_adapter::parsers::clang_format::parse_clang_format;
@@ -25,6 +26,7 @@ use quality_adapter::parsers::detekt::parse_detekt;
 use quality_adapter::parsers::dscanner::parse_dscanner;
 use quality_adapter::parsers::erlfmt::parse_erlfmt;
 use quality_adapter::parsers::fantomas::parse_fantomas;
+use quality_adapter::parsers::flatc::parse_flatc;
 use quality_adapter::parsers::gersemi::parse_gersemi;
 use quality_adapter::parsers::gofumpt::parse_gofumpt;
 use quality_adapter::parsers::google_java_format::parse_google_java_format;
@@ -49,6 +51,7 @@ use quality_adapter::parsers::staticcheck::parse_staticcheck;
 use quality_adapter::parsers::swift_format::parse_swift_format;
 use quality_adapter::parsers::swift_lint::parse_swift_lint;
 use quality_adapter::parsers::terraform::parse_terraform;
+use quality_adapter::parsers::thrift::parse_thrift;
 use quality_adapter::parsers::topiary::parse_topiary;
 use quality_adapter::parsers::zig_ast_check::parse_zig_ast_check;
 use quality_adapter::parsers::zig_fmt::parse_zig_fmt;
@@ -104,7 +107,7 @@ use quality_preflight::cloudformation_preflight;
 use quality_result::proto::Diagnostic;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
-use std::path::{MAIN_SEPARATOR, Path, PathBuf};
+use std::path::{Component, MAIN_SEPARATOR, Path, PathBuf};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Output {
@@ -181,6 +184,9 @@ pub fn parse_output(
         }
         "bicep_syntax" => return bicep_syntax(tool_id, out, batch),
         "biome" | "biome_format" => return biome(tool_id, parser, out, batch),
+        "capnp" | "capnp_errors" | "flatc" | "flatc_errors" | "thrift" | "thrift_errors" => {
+            return schema(tool_id, parser, out, batch);
+        }
         "buildifier" | "buildifier_format" => return buildifier(tool_id, parser, out, batch),
         "cfn_lint" => parse_cfn_lint(&out.stdout, &out.stderr, out.code, names),
         "checkmake" => parse_checkmake(&out.stdout, &out.stderr, out.code, names, batch.config),
@@ -231,18 +237,7 @@ pub fn parse_output(
         "gofumpt" => parse_gofumpt(&out.stdout, out.code, names),
         "google_java_format" => parse_google_java_format(&out.stdout, out.code, names),
         "graphql_eslint" => {
-            if !matches!(out.code, Some(0i32 | 1i32)) {
-                let code = out
-                    .code
-                    .map_or_else(|| "signal".to_owned(), |code| code.to_string());
-                return Err(Failure::Execution {
-                    detail: format!(
-                        "exit {code}: {}",
-                        String::from_utf8_lossy(&out.stderr).trim()
-                    ),
-                    tool_id: tool_id.to_owned(),
-                });
-            }
+            exited_cleanly(tool_id, out)?;
             parse_graphql_eslint(&out.stdout, out.code, names)
         }
         "hadolint" => {
@@ -483,6 +478,88 @@ fn dart(
         each.finding.message = each.finding.message.replace(&scratch_prefix, "");
     }
     Ok(found)
+}
+
+fn exited_cleanly(tool_id: &str, out: &Output) -> Result<(), Failure> {
+    if matches!(out.code, Some(0i32 | 1i32)) {
+        return Ok(());
+    }
+    let code = out
+        .code
+        .map_or_else(|| "signal".to_owned(), |code| code.to_string());
+    Err(Failure::Execution {
+        detail: format!(
+            "exit {code}: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        ),
+        tool_id: tool_id.to_owned(),
+    })
+}
+
+fn schema(
+    tool_id: &str,
+    parser: &str,
+    out: &Output,
+    batch: &Batch<'_>,
+) -> Result<Vec<FileFinding>, Failure> {
+    exited_cleanly(tool_id, out)?;
+    let name = sole_name(tool_id, batch)?;
+    let rel = sole_rel(tool_id, batch)?;
+    let (mut found, dependencies) = match parser.trim_end_matches("_errors") {
+        "capnp" => (
+            parse_capnp(&out.stderr, out.code, &[rel]).map_err(|err| failure(tool_id, err))?,
+            Vec::new(),
+        ),
+        "flatc" => {
+            let report = parse_flatc(&out.stdout, &out.stderr, out.code, &[name])
+                .map_err(|err| failure(tool_id, err))?;
+            (report.findings, report.dependencies)
+        }
+        _ => {
+            let report = parse_thrift(&out.stdout, &out.stderr, out.code, &[name])
+                .map_err(|err| failure(tool_id, err))?;
+            (report.findings, report.dependencies)
+        }
+    };
+    if let Some(outside) = dependencies
+        .iter()
+        .find(|dependency| !lexical_normal(Path::new(dependency)).starts_with(batch.cwd))
+    {
+        return Err(Failure::Execution {
+            detail: format!("include '{outside}' is outside the declared inputs of {rel}"),
+            tool_id: tool_id.to_owned(),
+        });
+    }
+    if parser.ends_with("_errors") {
+        found.retain(|each| each.finding.severity == ToolSeverity::Error);
+    }
+    for each in &mut found {
+        name.clone_into(&mut each.file);
+        each.finding.message = without_scratch_root(&each.finding.message, batch.cwd);
+    }
+    Ok(found)
+}
+
+fn without_scratch_root(message: &str, root: &Path) -> String {
+    let native = format!("{}{MAIN_SEPARATOR}", root.display());
+    let forward = native.replace('\\', "/");
+    message.replace(&native, "").replace(&forward, "")
+}
+
+fn lexical_normal(path: &Path) -> PathBuf {
+    let mut out = PathBuf::new();
+    for part in path.components() {
+        match part {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                let _unused = out.pop();
+            }
+            other @ (Component::Prefix(_) | Component::RootDir | Component::Normal(_)) => {
+                out.push(other.as_os_str());
+            }
+        }
+    }
+    out
 }
 
 fn gplint(tool_id: &str, out: &Output, batch: &Batch<'_>) -> Result<Vec<FileFinding>, Failure> {

@@ -202,7 +202,6 @@ rust_test(
         "src/real/cfn_lint.rs",
         "src/real/check.rs",
         "src/real/check_cue_package_clause_tests.rs",
-        "src/real/check_scratch_root_tests.rs",
         "src/real/cmakelint.rs",
         "src/real/config_tools.rs",
         "src/real/delegated.rs",

@@ -91,6 +91,14 @@ fn module_text(plan: &UserPatches) -> &str {
     edited(plan, MODULE_FILE)
 }
 
+fn included(plan: &UserPatches) -> ModuleFile {
+    ModuleFile::parse(edited(plan, INCLUDE)).expect("the include parses")
+}
+
+fn call_names(file: &ModuleFile) -> Vec<&str> {
+    file.calls().iter().map(|call| call.name.as_str()).collect()
+}
+
 fn paths(plan: &UserPatches) -> Vec<&str> {
     plan.edits.iter().map(|edit| edit.path.as_str()).collect()
 }
@@ -192,7 +200,10 @@ fn skips_an_opt_in_module_the_consumer_does_not_depend_on() {
     assert_eq!(plan, UserPatches::default());
     let module = format!("{CONSUMER}bazel_dep(name = \"bar\", version = \"1.0.0\")\n");
     let (_dir_3, plan_3) = plan_for(&module, &[BAR]);
-    assert!(edited(&plan_3, INCLUDE).contains("module_name = \"bar\""));
+    assert_eq!(
+        edited(&plan_3, INCLUDE),
+        "# Managed by dx generate: the patches rules_dx gives its users, pinned to the versions it tests.\n\nsingle_version_override(\n    module_name = \"bar\",\n    patch_strip = 1,\n    patches = [\"//third_party/rules_dx:bar.bar.patch\"],\n    version = \"1.0.0\",\n)\n"
+    );
 }
 
 #[test]
@@ -233,7 +244,12 @@ fn warns_when_the_consumer_asks_for_a_newer_version() {
     let module = format!("{CONSUMER}bazel_dep(name = \"foo\", version = \"2.1.0\")\n");
     let (_dir, plan) = plan_for(&module, &[FOO]);
     assert!(plan.edits.is_empty(), "{plan:?}");
-    assert_eq!(plan.notes.len(), 1, "{:?}", plan.notes);
+    assert_eq!(
+        plan.notes,
+        [
+            "warning: MODULE.bazel asks for foo 2.1.0, and the patches are for 2.0.0, so the rules_dx patches for foo do not apply"
+        ]
+    );
 }
 
 #[test]
@@ -241,7 +257,12 @@ fn drops_the_include_patches_and_merged_labels_when_the_fix_ships() {
     let mine = "single_version_override(\n    module_name = \"foo\",\n    patch_strip = 1,\n    patches = [\"//third_party:mine.patch\"],\n    version = \"2.0.0\",\n)\n";
     let (dir, plan) = plan_for(&format!("{CONSUMER}{mine}"), &[FOO, GO]);
     apply(dir.path(), &plan);
-    assert!(module_text(&plan).contains("include(\""));
+    assert_eq!(
+        module_text(&plan),
+        format!(
+            "{INCLUDING}single_version_override(\n    module_name = \"foo\",\n    patch_strip = 1,\n    patches = [\n        \"//third_party:mine.patch\",\n        \"//third_party/rules_dx:foo.fix.patch\",\n    ],\n    version = \"2.0.0\",\n)\n"
+        )
+    );
     let plan_4 = plan_with(dir.path(), &[]).expect("plan");
     assert_eq!(
         plan_4.removals,
@@ -259,18 +280,39 @@ fn drops_the_include_patches_and_merged_labels_when_the_fix_ships() {
 #[test]
 fn gives_a_go_consumer_a_root_sdk_that_shadows_the_others() {
     let (_dir, plan) = plan_for(CONSUMER, &[GO]);
-    let text = edited(&plan, INCLUDE);
-    assert!(
-        text.contains(
-            "bazel_dep(name = \"rules_go\", version = \"0.65.0\", dev_dependency = True)\n"
+    let include = included(&plan);
+    assert_eq!(
+        call_names(&include),
+        [
+            "single_version_override",
+            "bazel_dep",
+            "use_extension",
+            "dx_go_sdk.download",
+            "dx_go_sdk.ignore_shadowed_dependency_sdks",
+        ]
+    );
+    let dep = include.bazel_dep("rules_go").expect("rules_go dep");
+    let dev = Some(&Value::Ident("True".to_owned()));
+    assert_eq!(
+        (dep.str("version"), dep.arg("dev_dependency")),
+        (Some("0.65.0"), dev)
+    );
+    let extension = &include.calls()[2];
+    assert_eq!(
+        (
+            extension.binding.as_deref(),
+            first_str(extension, 0, "extension_bzl_file"),
+            first_str(extension, 1, "extension_name"),
+            extension.arg("dev_dependency"),
+        ),
+        (
+            Some("dx_go_sdk"),
+            Some("@rules_go//go:extensions.bzl"),
+            Some("go_sdk"),
+            dev
         )
     );
-    assert!(text.contains(
-        "dev_dependency = True)\n\ndx_go_sdk = use_extension(\"@rules_go//go:extensions.bzl\", \"go_sdk\", dev_dependency = True)\n"
-    ), "{text}");
-    assert!(text.contains("dx_go_sdk.download(\n"));
-    assert!(text.contains(&format!("    version = \"{GO_SDK_VERSION}\",\n")));
-    assert!(text.contains("dx_go_sdk.ignore_shadowed_dependency_sdks()\n"));
+    assert_eq!(include.calls()[3].str("version"), Some(GO_SDK_VERSION));
 }
 
 #[test]
@@ -279,10 +321,14 @@ fn keeps_a_go_sdk_the_consumer_downloads() {
         "{CONSUMER}bazel_dep(name = \"rules_go\", version = \"0.65.0\")\ngo_sdk = use_extension(\"@rules_go//go:extensions.bzl\", \"go_sdk\")\ngo_sdk.download(version = \"1.26.0\")\n"
     );
     let (_dir, plan) = plan_for(&module, &[GO]);
-    let text = edited(&plan, INCLUDE);
-    assert!(!text.contains("dx_go_sdk.download("), "{text}");
-    assert!(!text.contains("bazel_dep(name = \"rules_go\", version = \"0.65.0\", dev"));
-    assert!(text.contains("dx_go_sdk.ignore_shadowed_dependency_sdks()\n"));
+    assert_eq!(
+        call_names(&included(&plan)),
+        [
+            "single_version_override",
+            "use_extension",
+            "dx_go_sdk.ignore_shadowed_dependency_sdks",
+        ]
+    );
 }
 
 #[test]
@@ -301,11 +347,11 @@ fn shipped(name: &str) -> &'static Module {
 #[test]
 fn a_consumer_without_cpp_gets_no_override_for_a_dev_only_module() {
     let (_dir, plan) = plan_for(CONSUMER, MODULES);
-    let include = plan.edits.iter().find(|edit| edit.path == INCLUDE);
+    let include = included(&plan);
     for name in DEV_ONLY {
         assert!(shipped(name).opt_in, "{name} must be opt-in");
         assert!(
-            include.is_none_or(|edit| !edit.new.contains(&format!("module_name = \"{name}\""))),
+            include.single_version_override(name).is_err(),
             "{name}: {plan:?}"
         );
     }
@@ -315,7 +361,9 @@ fn a_consumer_without_cpp_gets_no_override_for_a_dev_only_module() {
 fn a_bare_consumer_gets_the_with_cfg_patch_the_llvm_runtimes_need() {
     let (_dir, plan) = plan_for(CONSUMER, MODULES);
     assert!(
-        edited(&plan, INCLUDE).contains("module_name = \"with_cfg.bzl\""),
+        included(&plan)
+            .single_version_override("with_cfg.bzl")
+            .is_ok(),
         "{plan:?}"
     );
 }
@@ -329,7 +377,9 @@ fn a_consumer_on_gcc_toolchain_gets_its_patches() {
     );
     let (_dir, plan) = plan_for(&module, MODULES);
     assert!(
-        edited(&plan, INCLUDE).contains("module_name = \"gcc_toolchain\""),
+        included(&plan)
+            .single_version_override("gcc_toolchain")
+            .is_ok(),
         "{plan:?}"
     );
 }
@@ -343,7 +393,7 @@ fn runtimes_tags(include: &ModuleFile) -> Vec<&Call> {
     include
         .calls()
         .iter()
-        .filter(|call| call.name.ends_with(".prebuilt_runtimes"))
+        .filter(|call| call.name.split_once('.').map(|(_, tag)| tag) == Some("prebuilt_runtimes"))
         .collect()
 }
 
@@ -367,8 +417,7 @@ fn keys_the_llvm_runtimes_on_the_patches_the_override_applies() {
     let extension = include
         .calls_named("use_extension")
         .find(|call| {
-            tag.name
-                .starts_with(&format!("{}.", call.binding.as_deref().unwrap_or_default()))
+            tag.name.split_once('.').map(|(binding, _)| binding) == call.binding.as_deref()
         })
         .expect("the tag's extension");
     assert_eq!(
@@ -420,5 +469,12 @@ fn gives_no_runtimes_tag_for_an_override_the_consumer_writes() {
     );
     let (_dir, plan) = plan_for(&module, &[LLVM]);
     assert!(!paths(&plan).contains(&INCLUDE), "{plan:?}");
-    assert!(module_text(&plan).contains("third_party/rules_dx:llvm.prebuilt_runtimes.patch"));
+    let module_file = ModuleFile::parse(module_text(&plan)).expect("parses");
+    assert_eq!(
+        module_file
+            .single_version_override("llvm")
+            .expect("override")
+            .str_list("patches"),
+        labels(&LLVM)
+    );
 }

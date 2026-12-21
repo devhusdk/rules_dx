@@ -150,11 +150,13 @@ exit "${PROBE_EXIT:-0}"
         );
         assert_eq!(env_of(&run, "JS_BINARY__PATCH_NODE_FS"), "0");
         assert_eq!(env_of(&run, "NODE_DISABLE_COMPILE_CACHE"), "1");
-        assert!(
-            run.path
-                .starts_with(&format!("{}:", dir.join("wrap").display())),
-            "PATH starts with the wrapper dir: {}",
-            run.path
+        assert_eq!(
+            run.path,
+            format!(
+                "{}:{}",
+                dir.join("wrap").display(),
+                std::env::var("PATH").expect("the test runs with a PATH")
+            )
         );
     }
 
@@ -184,10 +186,26 @@ exit "${PROBE_EXIT:-0}"
         let fix = staged(&unsplittable, "tool", "_main/pkg/bin/tool.mjs");
         link(&launcher, &fix.exe);
         let removed = "mkdir gone && cd gone && rmdir ../gone && exec \"$0\"";
+        let descriptor = scratch.path().join("alone.launcher.txt");
+        let unread = fs::read_to_string(&descriptor).expect_err("no descriptor");
+        let unjoinable =
+            std::env::join_paths([unsplittable.join("wrap")]).expect_err("a separator");
+        let gone = fs::read_dir(scratch.path().join("gone")).expect_err("no such directory");
         for (script, exe, says) in [
-            ("exec \"$0\"", &undescribed, "alone.launcher.txt"),
-            ("exec \"$0\"", &fix.exe, "separator"),
-            (removed, &undescribed, "cannot read the working directory"),
+            (
+                "exec \"$0\"",
+                &undescribed,
+                format!("cannot read {}: {unread}", descriptor.display()),
+            ),
+            ("exec \"$0\"", &fix.exe, unjoinable.to_string()),
+            (
+                removed,
+                &undescribed,
+                format!(
+                    "cannot read the working directory for {}: {gone}",
+                    undescribed.display()
+                ),
+            ),
         ] {
             let output = Command::new("/bin/sh")
                 .args(["-c", script])
@@ -197,9 +215,10 @@ exit "${PROBE_EXIT:-0}"
                 .run_output()
                 .expect("run the launcher");
             dx_testing::assert_exit_code(&output, 1);
-            let stderr = String::from_utf8_lossy(&output.stderr);
-            assert!(stderr.starts_with("js_launcher: "), "{stderr}");
-            assert!(stderr.contains(says), "{stderr}");
+            assert_eq!(
+                String::from_utf8_lossy(&output.stderr),
+                format!("js_launcher: {says}\n")
+            );
         }
     }
 
@@ -309,15 +328,15 @@ exit "${PROBE_EXIT:-0}"
             None,
         );
         assert_eq!(run.status, 0i32);
-        assert!(
-            run.argv.contains(&entry.display().to_string()),
-            "the child entry wins over the inherited manifest: {:?}",
-            run.argv
-        );
-        assert!(
-            !run.argv.contains(&parent_entry.display().to_string()),
-            "the parent entry never runs: {:?}",
-            run.argv
+        assert_eq!(
+            run.argv,
+            [
+                "--require".to_owned(),
+                dir.join("patches/bootstrap.cjs").display().to_string(),
+                "--preserve-symlinks-main".to_owned(),
+                "--".to_owned(),
+                entry.display().to_string(),
+            ]
         );
     }
 }
@@ -325,7 +344,7 @@ exit "${PROBE_EXIT:-0}"
 use std::path::{Path, PathBuf};
 
 use core::fmt::Write as _;
-use dx_js_launcher::{descriptor, descriptor_path, plan, plan_in};
+use dx_js_launcher::{descriptor, descriptor_path, plan_in};
 use dx_testing::write_at;
 use std::fs;
 
@@ -438,13 +457,10 @@ fn an_incomplete_descriptor_names_the_missing_key() {
             }
         }
         let path = write_at(dir, "tool.launcher.txt", &body);
-        let error = descriptor(&path).expect_err("no key");
-        let message = error.to_string();
-        assert!(
-            message.contains(&dir.join("tool.launcher.txt").display().to_string()),
-            "file missing from: {message}"
+        assert_eq!(
+            descriptor(&path).expect_err("no key").to_string(),
+            format!("no {missing} in {}", path.display())
         );
-        assert!(message.contains(missing), "key missing from: {message}");
     }
 }
 
@@ -457,10 +473,9 @@ fn a_repeated_single_key_fails() {
         "tool.launcher.txt",
         "entry=_main/a\nentry=_main/b\nnode=_main/n\nrequire=_main/r\nwrapper=_main/w\n",
     );
-    let error = descriptor(&path).expect_err("two entries");
-    assert!(
-        error.to_string().contains("two entry lines"),
-        "error: {error}"
+    assert_eq!(
+        descriptor(&path).expect_err("two entries").to_string(),
+        format!("two entry lines in {}", path.display())
     );
 }
 
@@ -476,38 +491,27 @@ fn a_launcher_runs_node_flags_before_the_entry_and_script_args_after() {
     ];
     let planned = plan_in(&fix.exe, &args, dir).expect("plan");
     assert_eq!(planned.program, fix.node);
-    assert!(
-        planned
-            .node_args
-            .contains(&"--max-old-space-size=4096".to_owned()),
-        "node flags: {:?}",
-        planned.node_args
-    );
-    assert!(
-        planned
-            .node_args
-            .contains(&fix.patches.display().to_string()),
-        "patches preload: {:?}",
-        planned.node_args
-    );
     assert_eq!(planned.entry, fix.entry);
-    assert_eq!(planned.args, vec!["--fix".to_owned(), "a.js".to_owned()]);
+    assert_eq!(planned.args, ["--fix", "a.js"]);
     let command: Vec<String> = planned
         .argv()
         .iter()
         .map(|arg| arg.to_string_lossy().into_owned())
         .collect();
-    let at = |needle: &str| {
-        command
-            .iter()
-            .position(|arg| arg == needle)
-            .unwrap_or_else(|| panic!("{needle} missing from {command:?}"))
-    };
-    let separator = at("--");
-    assert_eq!(command[0], fix.node.display().to_string());
-    assert!(at("--max-old-space-size=4096") < separator, "{command:?}");
-    assert_eq!(command[separator + 1], fix.entry.display().to_string());
-    assert_eq!(command[separator + 2..], ["--fix", "a.js"], "{command:?}");
+    assert_eq!(
+        command,
+        [
+            lossy(&fix.node),
+            "--require".to_owned(),
+            lossy(&fix.patches),
+            "--preserve-symlinks-main".to_owned(),
+            "--max-old-space-size=4096".to_owned(),
+            "--".to_owned(),
+            lossy(&fix.entry),
+            "--fix".to_owned(),
+            "a.js".to_owned(),
+        ]
+    );
 }
 
 #[test]
@@ -547,20 +551,22 @@ fn a_launcher_sets_the_execution_environment() {
     let dir = scratch.path();
     let fix = staged(dir, "tool", "_main/pkg/bin/tool.mjs");
     let planned = plan_in(&fix.exe, &[], dir).expect("plan");
-    let set = |name: &str| {
-        planned
-            .env_set
-            .iter()
-            .find(|&(key, _)| key == name)
-            .unwrap_or_else(|| panic!("{name} is set"))
-            .1
-            .clone()
-    };
-    assert_eq!(set("JS_BINARY__NODE_BINARY"), lossy(&fix.node));
-    assert_eq!(set("JS_BINARY__NODE_PATCHES"), lossy(&fix.patches));
-    assert_eq!(set("JS_BINARY__NODE_WRAPPER"), lossy(&fix.wrapper));
-    assert_eq!(set("JS_BINARY__EXECROOT"), lossy(dir));
-    assert_eq!(set("JS_BINARY__PATCH_NODE_FS"), "0");
+    let set: Vec<(&str, &str)> = planned
+        .env_set
+        .iter()
+        .map(|(key, value)| (key.as_str(), value.as_str()))
+        .collect();
+    assert_eq!(
+        set,
+        [
+            ("JS_BINARY__EXECROOT", lossy(dir).as_str()),
+            ("JS_BINARY__RUNFILES", lossy(dir).as_str()),
+            ("JS_BINARY__NODE_BINARY", lossy(&fix.node).as_str()),
+            ("JS_BINARY__NODE_PATCHES", lossy(&fix.patches).as_str()),
+            ("JS_BINARY__NODE_WRAPPER", lossy(&fix.wrapper).as_str()),
+            ("JS_BINARY__PATCH_NODE_FS", "0"),
+        ]
+    );
     assert_eq!(planned.path_prefix, dir.join("wrap"));
     let defaults: Vec<(&str, &str)> = planned
         .env_default
@@ -586,130 +592,81 @@ fn a_key_below_a_mapped_directory_resolves() {
             dir.join("pkg").display(),
         ),
     );
-    let planned = plan_in(&fix.exe, &[], dir).expect("plan");
-    assert_eq!(planned.entry, fix.entry);
+    for remainder in ["bin/tool.mjs", "./bin/tool.mjs"] {
+        let _descriptor = write_at(
+            dir,
+            "tool.launcher.txt",
+            format!(
+                "entry=_main/pkg/{remainder}\nnode=_main/node/node\nrequire=_main/patches/bootstrap.cjs\nwrapper=_main/wrap/node\n"
+            ),
+        );
+        let planned = plan_in(&fix.exe, &[], dir).expect("plan");
+        assert_eq!(planned.entry, dir.join("pkg").join(remainder));
+        assert!(planned.entry.is_file(), "{remainder}");
+    }
 }
 
+type Message<'expect> = &'expect dyn Fn(&Path) -> String;
+
 #[test]
-fn a_dotted_key_below_a_mapped_directory_resolves() {
-    let scratch = dx_test_scratch::tempdir("mapped-dotted");
-    let dir = scratch.path();
-    let fix = staged(dir, "tool", "_main/pkg/bin/tool.mjs");
-    let _written = write_at(
-        dir,
-        "tool.launcher.txt",
-        "entry=_main/pkg/./bin/tool.mjs\nnode=_main/node/node\nrequire=_main/patches/bootstrap.cjs\nwrapper=_main/wrap/node\n",
-    );
-    let _written2 = write_at(
-        dir,
-        "tool.exe.runfiles_manifest",
+fn a_launcher_that_cannot_plan_names_what_it_read() {
+    let scratch = dx_test_scratch::tempdir("unplanned");
+    let base = scratch.path();
+    let descriptor_text = |entry: &str| {
         format!(
-            "{}{}{}_main/pkg {}\n",
-            manifest_line("_main/node/node", &fix.node),
-            manifest_line("_main/patches/bootstrap.cjs", &fix.patches),
-            manifest_line("_main/wrap/node", &fix.wrapper),
-            dir.join("pkg").display(),
-        ),
+            "entry={entry}\nnode=_main/node/node\nrequire=_main/patches/bootstrap.cjs\nwrapper=_main/wrap/node\n"
+        )
+    };
+    let tool = descriptor_text("_main/pkg/bin/tool.mjs");
+    let absent = descriptor_text("_main/pkg/bin/absent.mjs");
+    let mapped = format!(
+        "_main/node/node /n\n_main/pkg {}\n",
+        base.join("mapped/pkg").display()
     );
-    let planned = plan_in(&fix.exe, &[], dir).expect("plan");
-    assert_eq!(
-        planned.entry,
-        dir.join("pkg/./bin/tool.mjs"),
-        "the mapped directory joins the dotted remainder"
-    );
-    assert!(planned.entry.is_file());
-}
-
-#[test]
-fn a_missing_file_below_a_mapped_directory_says_so() {
-    let scratch = dx_test_scratch::tempdir("mapped-absent");
-    let dir = scratch.path();
-    let fix = staged(dir, "tool", "_main/pkg/bin/tool.mjs");
-    let _written = write_at(
-        dir,
-        "tool.launcher.txt",
-        "entry=_main/pkg/bin/absent.mjs\nnode=_main/node/node\nrequire=_main/patches/bootstrap.cjs\nwrapper=_main/wrap/node\n",
-    );
-    let _written2 = write_at(
-        dir,
-        "tool.exe.runfiles_manifest",
+    let not_in = |dir: &Path| {
         format!(
-            "{}{}{}_main/pkg {}\n",
-            manifest_line("_main/node/node", &fix.node),
-            manifest_line("_main/patches/bootstrap.cjs", &fix.patches),
-            manifest_line("_main/wrap/node", &fix.wrapper),
-            dir.join("pkg").display(),
+            "_main/pkg/bin/absent.mjs is not in {}",
+            dir.join("tool.exe.runfiles_manifest").display()
+        )
+    };
+    let unread = |dir: &Path| {
+        let path = dir.join("tool.launcher.txt");
+        let error = fs::read_to_string(&path).expect_err("no descriptor");
+        format!("cannot read {}: {error}", path.display())
+    };
+    let no_runfiles = |dir: &Path| {
+        format!(
+            "no runfiles beside {}: read {}",
+            dir.join("tool.exe").display(),
+            dir.join("tool.exe.runfiles_manifest").display()
+        )
+    };
+    let cases: [(&str, Option<&str>, Option<&str>, Message<'_>); 4] = [
+        ("no-descriptor", None, None, &unread),
+        (
+            "unlisted",
+            Some(&absent),
+            Some("_main/node/node /n\n"),
+            &not_in,
         ),
-    );
-    let error = plan(&fix.exe, &[]).expect_err("no such file");
-    let message = error.to_string();
-    assert!(
-        message.contains("_main/pkg/bin/absent.mjs"),
-        "key missing from: {message}"
-    );
-    assert!(
-        message.contains("tool.exe.runfiles_manifest"),
-        "file missing from: {message}"
-    );
-}
-
-#[test]
-fn a_launcher_without_a_descriptor_names_the_file_it_read() {
-    let scratch = dx_test_scratch::tempdir("no-descriptor");
-    let dir = scratch.path();
-    let exe = write_at(dir, "tool.exe", "launcher\n");
-    let error = plan(&exe, &[]).expect_err("no descriptor");
-    assert!(
-        error
-            .to_string()
-            .contains(&dir.join("tool.launcher.txt").display().to_string()),
-        "error: {error}"
-    );
-}
-
-#[test]
-fn a_key_the_manifest_does_not_name_says_so() {
-    let scratch = dx_test_scratch::tempdir("absent-key");
-    let dir = scratch.path();
-    let exe = write_at(dir, "tool.exe", "launcher\n");
-    let _written = write_at(
-        dir,
-        "tool.launcher.txt",
-        "entry=_main/pkg/bin/absent.mjs\nnode=_main/node/node\nrequire=_main/patches/bootstrap.cjs\nwrapper=_main/wrap/node\n",
-    );
-    let _written2 = write_at(dir, "tool.exe.runfiles_manifest", "_main/node/node /n\n");
-    let error = plan(&exe, &[]).expect_err("no such key");
-    let message = error.to_string();
-    assert!(
-        message.contains("_main/pkg/bin/absent.mjs"),
-        "key missing from: {message}"
-    );
-    assert!(
-        message.contains("tool.exe.runfiles_manifest"),
-        "file missing from: {message}"
-    );
-}
-
-#[test]
-fn a_launcher_without_its_own_runfiles_says_so() {
-    let scratch = dx_test_scratch::tempdir("no-runfiles");
-    let dir = scratch.path();
-    let exe = write_at(dir, "tool.exe", "launcher\n");
-    let _written = write_at(
-        dir,
-        "tool.launcher.txt",
-        "entry=_main/pkg/bin/tool.mjs\nnode=_main/node/node\nrequire=_main/patches/bootstrap.cjs\nwrapper=_main/wrap/node\n",
-    );
-    let error = plan(&exe, &[]).expect_err("no runfiles");
-    let message = error.to_string();
-    assert!(
-        message.contains(&dir.join("tool.exe").display().to_string()),
-        "error: {message}"
-    );
-    assert!(
-        message.contains(&dir.join("tool.exe.runfiles_manifest").display().to_string()),
-        "error: {message}"
-    );
+        ("mapped", Some(&absent), Some(&mapped), &not_in),
+        ("no-runfiles", Some(&tool), None, &no_runfiles),
+    ];
+    for (name, descriptor_body, manifest, expected) in cases {
+        let dir = base.join(name);
+        let exe = write_at(&dir, "tool.exe", "launcher\n");
+        if let Some(body) = descriptor_body {
+            let _descriptor = write_at(&dir, "tool.launcher.txt", body);
+        }
+        if let Some(body) = manifest {
+            let _manifest = write_at(&dir, "tool.exe.runfiles_manifest", body);
+        }
+        assert_eq!(
+            plan_in(&exe, &[], &dir).expect_err(name).to_string(),
+            expected(&dir),
+            "{name}"
+        );
+    }
 }
 
 #[test]

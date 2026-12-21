@@ -304,6 +304,7 @@ _PARITY_BUILTINS = {
     "linux_x86_64_gnu.2.28": "lib/libclang_rt.builtins.a",
     "windows_aarch64_msvc": "lib/clang_rt.builtins.lib",
     "windows_x86_64_msvc": "lib/clang_rt.builtins.lib",
+    "windows_x86_64_msvc_static_crt": "lib/clang_rt.builtins.lib",
 }
 
 [

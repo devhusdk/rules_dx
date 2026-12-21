@@ -111,10 +111,10 @@ fn parse_pins(text: &str) -> Result<Pins, String> {
             };
             let sha256 = sha256
                 .iter()
-                .map(|(key, sha)| {
+                .map(|(platform, sha)| {
                     sha.as_str()
-                        .map(|sha| (key.clone(), sha.to_owned()))
-                        .ok_or_else(|| bad(&format!("{tool} {key} is not a string")))
+                        .map(|sha| (platform.clone(), sha.to_owned()))
+                        .ok_or_else(|| bad(&format!("{tool} {platform} is not a string")))
                 })
                 .collect::<Result<_, _>>()?;
             Ok((

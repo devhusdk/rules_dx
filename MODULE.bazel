@@ -161,6 +161,7 @@ _LLVM_PATCHES = [
     "//patches/llvm:runtime_platform.patch",
     "//patches/llvm:prebuilt_runtimes_pins.patch",
     "//patches/llvm:package_metadata.patch",
+    "//patches/llvm:prebuilt_runtimes_static_crt.patch",
 ]
 
 # floor: equals tested

@@ -5,9 +5,10 @@ load("@llvm//prebuilt/runtimes:layout.bzl", "prebuilt_runtimes_entries")
 
 _TAR_TOOLCHAIN_TYPE = "@tar.bzl//tar/toolchain:type"
 
-def _from_source_impl(_settings, attr):
+def _from_source_impl(settings, attr):
     return {
         "//command_line_option:compilation_mode": attr.compilation_mode,
+        "//command_line_option:features": settings["//command_line_option:features"] + attr.crt_features,
         "//command_line_option:force_pic": attr.force_pic,
         "//command_line_option:platforms": str(attr.platform),
         "@llvm//runtimes:prefer_prebuilt": False,
@@ -15,9 +16,10 @@ def _from_source_impl(_settings, attr):
 
 _from_source = transition(
     implementation = _from_source_impl,
-    inputs = [],
+    inputs = ["//command_line_option:features"],
     outputs = [
         "//command_line_option:compilation_mode",
+        "//command_line_option:features",
         "//command_line_option:force_pic",
         "//command_line_option:platforms",
         "@llvm//runtimes:prefer_prebuilt",
@@ -64,6 +66,7 @@ _source_tree = rule(
     doc = "Copies each runtime built from source in a configuration to its path in a directory.",
     attrs = {
         "compilation_mode": attr.string(mandatory = True),
+        "crt_features": attr.string_list(),
         "files": attr.label_keyed_string_dict(cfg = _from_source, allow_files = True, mandatory = True),
         "force_pic": attr.bool(mandatory = True),
         "platform": attr.label(mandatory = True),
@@ -102,8 +105,9 @@ def prebuilt_runtimes_parity(name, platform, compilation_mode = "opt", force_pic
     _source_tree(
         name = name + "_source",
         compilation_mode = compilation_mode,
+        crt_features = ["-dynamic_link_msvcrt", "static_link_msvcrt"] if platform.endswith("_static_crt") else [],
         files = {entry.source: entry.path for entry in prebuilt_runtimes_entries(platform)},
         force_pic = force_pic,
-        platform = "@llvm//platforms:" + platform,
+        platform = "@llvm//platforms:" + platform.removesuffix("_static_crt"),
         **kwargs
     )

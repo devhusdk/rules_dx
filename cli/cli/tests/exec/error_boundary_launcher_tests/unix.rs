@@ -5,8 +5,9 @@ use dx_os_sys::process;
 use dx_os_sys::process::{SIGINT, SIGKILL, SIGTERM};
 use std::fs;
 use std::io;
-use std::io::{BufRead as _, BufReader, Read as _};
+use std::io::{BufRead as _, BufReader};
 use std::os::unix::process::{CommandExt as _, ExitStatusExt as _};
+use std::path::PathBuf;
 use std::process::Stdio;
 use std::sync::mpsc;
 use std::sync::mpsc::RecvTimeoutError;
@@ -37,22 +38,25 @@ fn run_cancelled(consumer: &Consumer, args: &[&str], env: &[(&str, &str)], signo
     outcome
 }
 
+// Why: an unread stderr pipe can fill while the test waits on stdout or exit, and dx then blocks writing it.
+fn stderr_file(consumer: &Consumer) -> (fs::File, PathBuf) {
+    let path = consumer.base.join("dx.stderr");
+    (fs::File::create(&path).expect("stderr file"), path)
+}
+
 fn run_closed_stdout(consumer: &Consumer, args: &[&str], env: &[(&str, &str)]) -> Outcome {
     let stdout = Stdio::from(closed_pipe());
+    let (stderr, stderr_path) = stderr_file(consumer);
     let mut child = consumer
         .command(args, env, true)
         .stdout(stdout)
-        .stderr(Stdio::piped())
+        .stderr(stderr)
         .spawn()
         .expect("dx starts");
     let status = dx_test_wait::child_exits(&mut child, Duration::from_secs(60)).expect("dx exits");
-    let mut stderr = Vec::new();
-    if let Some(mut pipe) = child.stderr.take() {
-        drop(pipe.read_to_end(&mut stderr));
-    }
     Outcome {
         bazel: consumer.bazel_calls(),
-        err: String::from_utf8_lossy(&stderr).into_owned(),
+        err: fs::read_to_string(stderr_path).expect("stderr"),
         out: String::new(),
         status,
     }
@@ -67,10 +71,11 @@ fn run_hung_up_after(
     let started = consumer.base.join("bazel.log.started");
     let (reader, writer) = io::pipe().expect("pipe");
     let probe = writer.try_clone().expect("probe writer");
-    let child = consumer
+    let (stderr, stderr_path) = stderr_file(consumer);
+    let mut child = consumer
         .command(args, env, true)
         .stdout(Stdio::from(writer))
-        .stderr(Stdio::piped())
+        .stderr(stderr)
         .process_group(0)
         .spawn()
         .expect("dx starts");
@@ -96,14 +101,14 @@ fn run_hung_up_after(
     assert!(reached.is_ok(), "bazel never reached the gate: {reached:?}");
     hang_up(lines.into_inner(), &probe);
     fs::write(consumer.base.join("bazel.log.gate"), "").expect("gate");
-    let output = child.wait_with_output().expect("dx stops");
+    let status = child.wait().expect("dx stops");
     done.send(()).unwrap_or_default();
     drop(process::signal(pgid.saturating_neg(), SIGKILL));
     Outcome {
         bazel: consumer.bazel_calls(),
-        err: String::from_utf8_lossy(&output.stderr).into_owned(),
+        err: fs::read_to_string(stderr_path).expect("stderr"),
         out: seen,
-        status: output.status,
+        status,
     }
 }
 

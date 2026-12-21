@@ -52,7 +52,7 @@ const RERUN_GENERATE: &str = "rerun/generate";
 const SHARED_BUILD: &str = "build";
 const SARIF_SCHEMA: &str = "https://json.schemastore.org/sarif-2.1.0.json";
 const SARIF_VERSION: &str = "2.1.0";
-const ANALYSIS_KEEPING_HEAP_BYTES: u64 = 16_000_000_000;
+const ANALYSIS_KEEPING_HEAP_BYTES: u64 = 8_500_000_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum PhaseState {
@@ -1480,7 +1480,7 @@ fn run_umbrella(
     while let Some(&current) = run.phases.get(run.index) {
         if current.0 != Command::Generate
             && let Some(later) = discarding.take()
-            && !heap_keeps_analysis(query_runner, workspace, &request.bazel_startup_options)
+            && (ci || !heap_keeps_analysis(query_runner, workspace, &request.bazel_startup_options))
         {
             base.request = later;
             run.shared.replan(later);

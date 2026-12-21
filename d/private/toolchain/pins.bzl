@@ -1,7 +1,7 @@
 """Pinned LDC compiler and rules_d identities; the archive data is in pins.json."""
 
+load("//core/pins:dx_d.bzl", "DATA")
 load("//core/private:platform_constraints.bzl", "cell_constraints")
-load("//core/private/pins:dx_d.bzl", "DATA")
 
 _PINS = DATA
 

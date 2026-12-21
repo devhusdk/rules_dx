@@ -2,8 +2,8 @@
 
 load("@rules_swift//swift/internal/extensions:standalone_toolchain.bzl", "standalone_toolchain")
 load("//core:host.bzl", "host_cell")
+load("//core:pins_data.bzl", "DATA", "PINS")
 load("//core:repo.bzl", "hub_repo")
-load("//core/private:pins_data.bzl", "DATA", "PINS")
 load(":archives.bzl", "swift_linux_repo")
 load(":repos.bzl", "SWIFT_LINUX_CPUS", "swift_libs_linux_repo", "swift_linux_stub_build")
 load(":windows.bzl", "SWIFT_WINDOWS", "swift_windows_stub_build")

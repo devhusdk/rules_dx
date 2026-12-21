@@ -4,7 +4,7 @@ load("//core:cells.bzl", "unsupported_constraint")
 load("//core:host.bzl", "host_cell")
 load("//core:platform_table.bzl", "exe_suffix", "platform_constraints", "platform_key", "platform_name")
 load("//core/modules:platform_keys.bzl", "HOST_PLATFORMS")
-load("//core/private/pins:dx_android.bzl", "DATA")
+load("//core/pins:dx_android.bzl", "DATA")
 
 ANDROID_NDK_REVISION = "27.0.12077973"
 

@@ -1,6 +1,6 @@
 """Archive pins of the deploy tools."""
 
-load("//core/private/pins:dx_deploy.bzl", "DATA")
+load("//core/pins:dx_deploy.bzl", "DATA")
 
 visibility(["//deploy/..."])
 

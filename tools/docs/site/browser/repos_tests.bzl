@@ -1,7 +1,7 @@
 """Host coverage tests for the pinned Firefox hub."""
 
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
-load("//core/private/pins:dx_firefox.bzl", "DATA")
+load("//core/pins:dx_firefox.bzl", "DATA")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":repos.bzl", "artifact_errors", "hub_build")
 

@@ -1,7 +1,7 @@
 """The cached repository rule that builds one Bundler tree from the dx lock of one gem set."""
 
 load("//core:fetch.bzl", "fetch_pin")
-load("//core/private/pins:dx_ruby.bzl", "DATA")
+load("//core/pins:dx_ruby.bzl", "DATA")
 
 visibility(["//ruby/..."])
 

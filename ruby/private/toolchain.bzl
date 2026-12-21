@@ -3,7 +3,7 @@
 load("@rules_ruby//ruby:deps.bzl", "rb_register_toolchains")
 load("//core:pins.bzl", "lock_tag")
 load("//core/modules:langs.bzl", "LANGS")
-load("//core/private/pins:dx_ruby.bzl", "DATA")
+load("//core/pins:dx_ruby.bzl", "DATA")
 load(":gems.bzl", "ruby_gems_repos")
 load(":seven_zip.bzl", "ruby_seven_zip")
 

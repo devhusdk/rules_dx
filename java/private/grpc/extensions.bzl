@@ -1,9 +1,9 @@
 """The module extension of the prebuilt grpc-java protoc plugin that java_grpc_library runs."""
 
 load("//core:cell_archive.bzl", "cell_repo")
+load("//core:pins_data.bzl", "DATA", "PINS")
 load("//core:repo.bzl", "hub_repo")
 load("//core:toolchain_hub.bzl", "exec_alias_hub")
-load("//core/private:pins_data.bzl", "DATA", "PINS")
 load(":repo.bzl", "grpc_java_plugin_repo")
 
 visibility("private")

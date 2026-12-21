@@ -21,7 +21,7 @@ const ENTRY: &str = "Generated";
 
 const QUALITY_PREFIX: &str = "dx_quality_";
 
-const DATA_PACKAGE: &str = "//core/private/pins";
+const DATA_PACKAGE: &str = "//core/pins";
 
 const DATA_NAMES: &str = "PINS_DATA_NAMES in core/modules/BUILD.bazel";
 
@@ -381,7 +381,7 @@ dx_pins.archive(name = "dx_arch", key = "one", pins = "//a:pins.json")
         assert!(
             rendered
                 .main
-                .contains("load(\"//core/private/pins:dx_data.bzl\", _dx_data = \"DATA\")\n")
+                .contains("load(\"//core/pins:dx_data.bzl\", _dx_data = \"DATA\")\n")
         );
         assert_eq!(rendered.data.keys().collect::<Vec<_>>(), ["dx_data"]);
         let data = rendered.data.get("dx_data").expect("dx_data file");

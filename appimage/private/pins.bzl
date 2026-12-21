@@ -1,6 +1,6 @@
 """Pinned AppImage tool and runtime identities; the archive data is in pins.json."""
 
-load("//core/private/pins:dx_appimage.bzl", "DATA")
+load("//core/pins:dx_appimage.bzl", "DATA")
 
 _ARCHIVES = DATA["archives"]
 

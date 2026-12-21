@@ -1,7 +1,7 @@
 """Pinned GHC bindist and native closure identities; the archive data is in pins.json."""
 
+load("//core/pins:dx_haskell.bzl", "DATA")
 load("//core/private:platform_constraints.bzl", "cell_constraints")
-load("//core/private/pins:dx_haskell.bzl", "DATA")
 
 _PINS = DATA
 

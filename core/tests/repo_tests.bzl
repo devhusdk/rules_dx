@@ -4,7 +4,7 @@ load("//core:cell_archive.bzl", "cell_fetch")
 load("//core:deb_closure.bzl", "deb_closure")
 load("//core:fetch.bzl", "digest_error", "fetch_pinned", "gem_extract", "output_error")
 load("//core:msys2.bzl", "msys2_archive")
-load("//core/private:pins_data.bzl", "PINS")
+load("//core:pins_data.bzl", "PINS")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 
 def _fake_rctx(gem_files):

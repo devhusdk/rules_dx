@@ -12,9 +12,9 @@ mod tests {
 
     const AGGREGATE_DOC: &str = "Generated from every ";
 
-    const PINS_DATA: &str = "core/private/pins_data.bzl";
+    const PINS_DATA: &str = "core/pins_data.bzl";
 
-    const PIN_ENTRIES: &str = "core/private/pins";
+    const PIN_ENTRIES: &str = "core/pins";
 
     const CLOSURES: &[(&str, &[&str])] = &[
         (
@@ -28,7 +28,7 @@ mod tests {
                 "core/host.bzl",
                 "core/modules/platform_keys.bzl",
                 "core/platform_table.bzl",
-                "core/private/pins/dx_android.bzl",
+                "core/pins/dx_android.bzl",
             ],
         ),
         (
@@ -46,7 +46,7 @@ mod tests {
                 "core/modules/platform_keys.bzl",
                 "core/modules/platforms.bzl",
                 "core/platform_table.bzl",
-                "core/private/pins/dx_android.bzl",
+                "core/pins/dx_android.bzl",
                 "core/private/toolchain_target.bzl",
                 "core/toolchain_hub.bzl",
             ],
@@ -61,7 +61,7 @@ mod tests {
                 "appimage/private/pins.bzl",
                 "core/fetch.bzl",
                 "core/host.bzl",
-                "core/private/pins/dx_appimage.bzl",
+                "core/pins/dx_appimage.bzl",
             ],
         ),
         ("avro/extensions.bzl", &[]),
@@ -114,8 +114,8 @@ mod tests {
                 "core/fetch.bzl",
                 "core/host.bzl",
                 "core/jammy_runtime.bzl",
-                "core/private/pins/dx_d.bzl",
-                "core/private/pins/dx_seven_zip.bzl",
+                "core/pins/dx_d.bzl",
+                "core/pins/dx_seven_zip.bzl",
                 "core/private/platform_constraints.bzl",
                 "core/seven_zip.bzl",
                 "d/private/toolchain/pins.bzl",
@@ -131,7 +131,7 @@ mod tests {
             "elixir/private/toolchain/repos.bzl",
             &[
                 "core/fetch.bzl",
-                "core/private/pins/dx_elixir.bzl",
+                "core/pins/dx_elixir.bzl",
                 "elixir/private/hex.bzl",
                 "elixir/private/toolchain/pins.bzl",
             ],
@@ -142,7 +142,7 @@ mod tests {
                 "core/deb_closure.bzl",
                 "core/fetch.bzl",
                 "core/jammy_runtime.bzl",
-                "core/private/pins/dx_erlang.bzl",
+                "core/pins/dx_erlang.bzl",
                 "core/private/platform_constraints.bzl",
                 "erlang/private/toolchain/pins.bzl",
             ],
@@ -151,7 +151,7 @@ mod tests {
             "fortran/private/toolchain/repos.bzl",
             &[
                 "core/fetch.bzl",
-                "core/private/pins/dx_fortran.bzl",
+                "core/pins/dx_fortran.bzl",
                 "core/private/platform_constraints.bzl",
                 "fortran/private/toolchain/pins.bzl",
             ],
@@ -160,7 +160,7 @@ mod tests {
             "haskell/private/toolchain/hackage_package.bzl",
             &[
                 "core/fetch.bzl",
-                "core/private/pins/dx_haskell.bzl",
+                "core/pins/dx_haskell.bzl",
                 "core/private/platform_constraints.bzl",
                 "haskell/private/toolchain/packages.bzl",
                 "haskell/private/toolchain/pins.bzl",
@@ -172,7 +172,7 @@ mod tests {
                 "core/deb_closure.bzl",
                 "core/fetch.bzl",
                 "core/host.bzl",
-                "core/private/pins/dx_haskell.bzl",
+                "core/pins/dx_haskell.bzl",
                 "core/private/platform_constraints.bzl",
                 "haskell/private/toolchain/package_db.bzl",
                 "haskell/private/toolchain/pins.bzl",
@@ -193,7 +193,7 @@ mod tests {
             "ocaml/private/toolchain/archives.bzl",
             &[
                 "core/fetch.bzl",
-                "core/private/pins/dx_ocaml.bzl",
+                "core/pins/dx_ocaml.bzl",
                 "ocaml/private/toolchain/pins.bzl",
             ],
         ),
@@ -223,8 +223,8 @@ mod tests {
             &[
                 "core/fetch.bzl",
                 "core/host.bzl",
-                "core/private/pins/dx_qt.bzl",
-                "core/private/pins/dx_seven_zip.bzl",
+                "core/pins/dx_qt.bzl",
+                "core/pins/dx_seven_zip.bzl",
                 "core/seven_zip.bzl",
                 "qt/private/toolchain/layout_linux.bzl",
                 "qt/private/toolchain/layout_macos.bzl",
@@ -243,13 +243,13 @@ mod tests {
             "ruby/private/coverage/repos.bzl",
             &[
                 "core/fetch.bzl",
-                "core/private/pins/dx_ruby.bzl",
+                "core/pins/dx_ruby.bzl",
                 "ruby/private/coverage/pins.bzl",
             ],
         ),
         (
             "ruby/private/gems_repo.bzl",
-            &["core/fetch.bzl", "core/private/pins/dx_ruby.bzl"],
+            &["core/fetch.bzl", "core/pins/dx_ruby.bzl"],
         ),
         ("rust/private/crate_licenses_repo.bzl", &[]),
         (
@@ -997,7 +997,7 @@ mod tests {
         );
         assert!(
             found.is_empty(),
-            "any tool's or language's change would re-key these cached repository rules; pass the one value the rule needs as an attribute from its module extension, or load the entry from //core/private/pins:<name>.bzl:\n{}",
+            "any tool's or language's change would re-key these cached repository rules; pass the one value the rule needs as an attribute from its module extension, or load the entry from //core/pins:<name>.bzl:\n{}",
             found.join("\n")
         );
     }
@@ -1019,7 +1019,7 @@ mod tests {
         let found = foreign_json_reads(&files);
         assert!(
             found.is_empty(),
-            "a cached repository rule's key covers every file it reads, so reading another family's JSON re-fetches it on every edit there; move the entry into a core/<name>/pins.json loaded as //core/private/pins:dx_<name>.bzl:\n{}",
+            "a cached repository rule's key covers every file it reads, so reading another family's JSON re-fetches it on every edit there; move the entry into a core/<name>/pins.json loaded as //core/pins:dx_<name>.bzl:\n{}",
             found.join("\n")
         );
     }
@@ -1239,12 +1239,12 @@ mod tests {
     #[test]
     fn a_rule_that_loads_one_entry_or_one_source_passes() {
         let repos = format!(
-            "\"\"\"Repos.\"\"\"\n\nload(\"//core/private/pins:dx_lang.bzl\", \"DATA\")\nload(\"//core/modules:platforms.bzl\", \"HOST_PLATFORMS\")\n\n{CACHED_RULE}"
+            "\"\"\"Repos.\"\"\"\n\nload(\"//core/pins:dx_lang.bzl\", \"DATA\")\nload(\"//core/modules:platforms.bzl\", \"HOST_PLATFORMS\")\n\n{CACHED_RULE}"
         );
         let found = offenders(&texts(&[
             ("lang/private/repos.bzl", &repos),
             (
-                "core/private/pins/dx_lang.bzl",
+                "core/pins/dx_lang.bzl",
                 "\"\"\"Generated by //core/modules:pins_data.\"\"\"\n",
             ),
             (
@@ -1260,12 +1260,12 @@ mod tests {
         let stale = stale_pin_entries(&texts(&[
             (
                 PINS_DATA,
-                "\"\"\"Generated from every dx_pins tag.\"\"\"\n\nload(\"//core/private/pins:dx_kept.bzl\", _dx_kept = \"DATA\")\n",
+                "\"\"\"Generated from every dx_pins tag.\"\"\"\n\nload(\"//core/pins:dx_kept.bzl\", _dx_kept = \"DATA\")\n",
             ),
-            ("core/private/pins/dx_kept.bzl", "DATA = {}\n"),
-            ("core/private/pins/dx_gone.bzl", "DATA = {}\n"),
+            ("core/pins/dx_kept.bzl", "DATA = {}\n"),
+            ("core/pins/dx_gone.bzl", "DATA = {}\n"),
         ]));
-        assert_eq!(stale, ["core/private/pins/dx_gone.bzl"]);
+        assert_eq!(stale, ["core/pins/dx_gone.bzl"]);
     }
 
     #[test]

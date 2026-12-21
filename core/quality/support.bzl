@@ -1,6 +1,6 @@
 """Explicit tool support records."""
 
-load("//core/private:quality_pins_data.bzl", "QUALITY_DATA")
+load("//core:quality_pins_data.bzl", "QUALITY_DATA")
 load("//core/quality/artifacts:hub.bzl", "EMULATED_TOOLS", "PLATFORM_FALLBACKS", "TOOL_PLATFORMS")
 load(":adapters.bzl", "REAL_ADAPTERS", "REAL_CLASS_TO_FAMILY")
 load(":tool_defs.bzl", "is_canonical_token")

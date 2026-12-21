@@ -7,6 +7,8 @@ load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//core/testing:providers.bzl", "DxSubjectInfo")
 load("//rust/private/toolchain:bindings.bzl", "RUSTFMT_TOOLCHAIN_TYPE", "RUST_TOOLCHAIN_TYPE")
 
+visibility(["//rust/tests/fixtures/hello"])
+
 _CARGO_TOOLCHAIN_TYPE = "@rules_rust//cargo:toolchain_type"
 
 _TOOLS = {

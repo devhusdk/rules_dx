@@ -1,5 +1,7 @@
 """Validation of the qt attributes."""
 
+visibility(["//qt/tests"])
+
 def qt_uri_error(uri):
     """Returns why a QML module URI is malformed, or an empty string."""
     if uri == "":

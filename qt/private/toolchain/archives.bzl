@@ -4,6 +4,8 @@ load("//core:fetch.bzl", "fetch_pinned")
 load("//core:seven_zip.bzl", "seven_zip_fetch", "seven_zip_host", "seven_zip_host_unsupported", "seven_zip_reads_rpm")
 load(":pins.bzl", "CELLS", "LAYOUTS", "MODULES", "QT_MIRROR", "QT_VERSION", "RUNTIME_MIRROR", "WINDOWS_FONT")
 
+visibility(["//qt/tests"])
+
 VC_REDIST_VERSION = "14.50.35710"
 
 VCRUNTIME_FILES = ["vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll", "msvcp140_1.dll", "msvcp140_2.dll"]

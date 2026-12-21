@@ -8,6 +8,8 @@ load("//core/quality:quality_tool.bzl", "quality_tool_executable")
 load("//core/quality:sources.bzl", "language_helper_admits", "single_target")
 load("//core/quality/private:native_config_impl.bzl", "DxNativeConfigInfo", "bound_config_targets", "collect_native_configs", "policy_config_targets")
 
+visibility(["//core/quality", "//go/private/quality"])
+
 GO_TOOLCHAIN_TYPE = "@rules_go//go:toolchain"
 
 _DRIVERS = {

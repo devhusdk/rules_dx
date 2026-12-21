@@ -15,6 +15,8 @@ load("//core/quality:real_core.bzl", "real_in_main_repo")
 load("//core/quality:sources.bzl", "UPSTREAM_CC_CLASS_EXTENSIONS", "forwarded_upstream", "holds_workspace_source", "is_workspace_file", "language_helper_admits", "upstream_source_class")
 load("//core/quality/private:native_config_impl.bzl", "DxClangTidyProfileInfo", "DxNativeConfigInfo", "bound_config_targets", "policy_config_targets")
 
+visibility(["//cc/private/quality", "//cc/tests", "//cc/tests/fixtures/clang_tidy", "//core/quality", "//qt/tests"])
+
 ClangSyntaxInfo = provider(
     doc = "Syntax-only replays of the compile actions of one C/C++/Objective-C target.",
     fields = {

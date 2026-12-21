@@ -1,5 +1,7 @@
 """Execution platforms Swift targets build with."""
 
+visibility(["//swift/private", "//swift/tests"])
+
 _EXEC = "//command_line_option:extra_execution_platforms"
 _EXEC_HOST = str(Label("//swift/private/platforms:exec_host"))
 _EXEC_LINUX = [str(Label("//swift/private/platforms:exec_linux_" + cpu)) for cpu in ["aarch64", "x86_64"]]

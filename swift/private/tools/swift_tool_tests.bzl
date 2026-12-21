@@ -2,6 +2,8 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 
+visibility("private")
+
 def _impl(ctx):
     env = analysistest.begin(ctx)
     program = analysistest.target_under_test(env)[DefaultInfo].files_to_run.executable

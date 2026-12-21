@@ -2,6 +2,8 @@
 
 load("//core:pins.bzl", "list_literal", "lock_extension")
 
+visibility(["//swift", "//swift/tests"])
+
 _SWIFT_DEFS = str(Label("//swift:defs.bzl"))
 _CC_DEFS = str(Label("//cc:defs.bzl"))
 

@@ -2,6 +2,8 @@
 
 load("//cc/private:defs.bzl", "CC_COVERAGE_INPUTS", "cc_coverage_settings")
 
+visibility(["//cuda/private", "//cuda/tests"])
+
 _STATIC_RUNTIME = str(Label("//cuda/private/toolchain:static_runtime"))
 CUDA_HOST_COMPILER_SETTING = str(Label("//cc:compiler"))
 

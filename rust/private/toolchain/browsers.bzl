@@ -2,6 +2,8 @@
 
 load("@rules_rust//extensions/wasm_bindgen/private/webdrivers:webdriver_repositories.bzl", "webdriver_repositories")
 
+visibility("private")
+
 _USED = ["chrome", "chromedriver", "firefox", "geckodriver", "safaridriver"]
 
 def _wasm_bindgen_browsers_impl(module_ctx):

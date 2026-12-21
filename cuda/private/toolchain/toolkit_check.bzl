@@ -5,6 +5,8 @@ load("//core:toolchain_flag.bzl", "toolchain_flag_rule")
 load("//core/modules:cuda.bzl", "cuda_qualified_cells")
 load(":check.bzl", "toolkit_errors")
 
+visibility(["//cuda/private"])
+
 _TOOLCHAIN_TYPE = "//cuda:toolchain_type"
 
 cuda_toolchain_flag = toolchain_flag_rule(Label(_TOOLCHAIN_TYPE))

@@ -6,6 +6,8 @@ load("//core:jammy_runtime.bzl", "JAMMY_RUNTIME", "jammy_deb_urls")
 load("//core:seven_zip.bzl", "seven_zip_extract", "seven_zip_fetch")
 load(":pins.bzl", "LDC_CELLS", "LDC_VERSION")
 
+visibility(["//d/tests"])
+
 CLOSURE_DIR = "dx_closure"
 
 VERSION_FILE = "DX_LDC_VERSION"

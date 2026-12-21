@@ -5,6 +5,8 @@ load("@dx_windows_support//windows/private/extensions:windows_sdk.bzl", "WINDOWS
 load("//cc/private/toolchain/msvc:repos.bzl", "ASAN_NAME", "RUNTIME_NAME", "SDK_NAME")
 load("//core:license.bzl", "ACCEPTED_LABEL")
 
+visibility(["//cc"])
+
 _HOSTS = ["arm64", "x64"]
 
 def _tag(mctx, name):

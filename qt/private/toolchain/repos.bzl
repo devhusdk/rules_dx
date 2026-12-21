@@ -16,6 +16,8 @@ load(
     "RUNTIME_REPOSITORIES",
 )
 
+visibility(["//deploy/private", "//qt", "//qt/private", "//qt/private/platforms", "//qt/tests"])
+
 HUB_NAME = "dx_qt"
 
 LICENSE_TEXTS = {

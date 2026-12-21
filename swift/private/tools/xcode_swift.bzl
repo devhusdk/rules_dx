@@ -4,6 +4,8 @@ load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS", "write_native_launcher"
 load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:rlocation.bzl", "rlocation_path")
 
+visibility("private")
+
 def _swift_xcode_launcher_impl(ctx):
     xcode = ctx.attr._xcode_config[apple_common.XcodeVersionConfig].xcode_version()
     launcher, _, launcher_runfiles = write_native_launcher(ctx, "\n".join([

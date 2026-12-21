@@ -3,6 +3,8 @@
 load("//core/quality:compile_check.bzl", "compile_check_aspect", "compile_check_hook")
 load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_make_aspect", "real_member")
 
+visibility(["//core/quality/testdata", "//d/tests", "//tools/testing/conformance", "@dx_quality//..."])
+
 TOOLS = {
     "dscanner": {
         "config": real_config_flag("//config:config_dscanner"),

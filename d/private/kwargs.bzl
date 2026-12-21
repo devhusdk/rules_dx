@@ -4,6 +4,8 @@ load("//core:platform_support.bzl", "compatible_with", "lang_cells", "lang_suppo
 load("//core:wrapper.bzl", "dx_language_kwargs", "dx_warnings_flags")
 load("//d/private/toolchain:pins.bzl", "LDC_CELLS")
 
+visibility(["//d/tests"])
+
 D_CELLS = sorted(LDC_CELLS.keys())
 
 PLATFORM_SUPPORT = lang_support("d", LDC_CELLS, lang_cells("d"), "//d/private/toolchain")

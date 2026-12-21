@@ -3,6 +3,8 @@
 load("//core:fetch.bzl", "fetch_pinned")
 load("//core:host.bzl", "host_cell")
 
+visibility(["//android/private/toolchain", "//android/tests"])
+
 ANDROID_NDK_CLANG_VERSION = "18"
 
 NDK_TRIPLES = ["aarch64-linux-android", "x86_64-linux-android"]

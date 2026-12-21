@@ -5,6 +5,8 @@ load("//core:msvc_crt.bzl", "MSVC_CRT_FROM_RUST", "msvc_coverage_copts", "msvc_c
 load("//core:no_coverage.bzl", "COVERAGE_SETTINGS")
 load("//core:platform.bzl", "msvc_crt_static_flag")
 
+visibility(["//rust/private/tools/msvc_paths", "//rust/tests"])
+
 _NO_STATIC_CPP_RUNTIMES = "-static_link_cpp_runtimes"
 _EXTRA_RUSTC_FLAG = str(Label("@rules_rust//rust/settings:extra_rustc_flag"))
 _EXTRA_EXEC_RUSTC_FLAG = str(Label("@rules_rust//rust/settings:extra_exec_rustc_flag"))

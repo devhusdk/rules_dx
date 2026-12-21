@@ -4,6 +4,8 @@ load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("//cc/private/toolchain:bindings.bzl", "cc_toolchain_identity", "cc_toolchain_info", "cc_toolchain_toolchains")
 
+visibility("private")
+
 def _cc_context_identity_impl(ctx):
     cc_info = cc_toolchain_info(ctx)
     identity = cc_toolchain_identity(ctx)

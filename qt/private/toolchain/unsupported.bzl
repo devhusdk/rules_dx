@@ -1,5 +1,7 @@
 """Qt targets of modules the request did not enable."""
 
+visibility("public")
+
 def _qt_unsupported_impl(ctx):
     fail("rules_dx: Qt target '" + ctx.label.name + "' is unsupported: " + ctx.attr.reason)
 

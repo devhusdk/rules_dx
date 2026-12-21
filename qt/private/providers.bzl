@@ -1,5 +1,7 @@
 """Providers of the Qt rules."""
 
+visibility(["//qt/tests"])
+
 QtInfo = provider(
     doc = "Qt metadata one Qt target exports to its dependents.",
     fields = {

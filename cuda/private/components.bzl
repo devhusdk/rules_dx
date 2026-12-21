@@ -5,6 +5,8 @@ load("//core:wrapper.bzl", "dx_preserved_providers")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//cuda/private/toolchain:check.bzl", "component_errors")
 
+visibility(["//cuda"])
+
 def _library_paths(cc_info):
     paths = [f.path for f in cc_info.compilation_context.headers.to_list()]
     for linker_input in cc_info.linking_context.linker_inputs.to_list():

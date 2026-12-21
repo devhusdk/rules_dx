@@ -470,7 +470,7 @@
   "moduleExtensions": {
     "//zig/private:rules_zig.bzl%zig_sdk": {
       "general": {
-        "bzlTransitiveDigest": "Ht0GaSwymDVGSStdw+uZdJ+mj/Rh4jOURlhnr3W8Gus=",
+        "bzlTransitiveDigest": "jjKKPJsW+iQ63SULwbn4uB7GDOcsfyrLuq25aKxxLJg=",
         "usagesDigest": "S7O3Cg3T3mCXra1TypvhcAPZAQrzhqCW+Cc+mpmr3OA=",
         "recordedInputs": [
           "REPO_MAPPING:,rules_zig +dx_pins+rules_zig",

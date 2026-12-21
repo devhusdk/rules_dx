@@ -2,6 +2,8 @@
 
 load("//cc/private/toolchain:bindings.bzl", "cc_compiler_identity")
 
+visibility(["//go/tests"])
+
 def cgo_toolchain_error(compiler, target):
     """Returns why cgo cannot use this compiler, or "" when it can."""
     identity = cc_compiler_identity(compiler, target)

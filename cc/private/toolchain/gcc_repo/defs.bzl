@@ -24,6 +24,8 @@ load("//core/private:platform_constraints.bzl", "cell_constraints")
 load("//core/private:toolchain_target.bzl", "toolchain_target")
 load(":archives.bzl", "AUTO_BINARY_PREFIX", "TRIPLE_BINARY_PREFIXES", "gcc_toolchain")
 
+visibility(["//cc/private/toolchain"])
+
 _TOOLCHAIN_DECLARATION_ATTRS = {
     "extra_target_compatible_with": attr.label_list(
         doc = "Additional constraint_values appended to target_compatible_with of the toolchain," +

@@ -3,6 +3,8 @@
 load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("//core/modules:cuda.bzl", "CUDA_ARCHS", "CUDA_CELLS", "CUDA_REDIST_VERSION", "CUDA_VERSION", "cuda_qualified_cells")
 
+visibility(["//cuda/private", "//cuda/private/gpu", "//cuda/tests"])
+
 def arch_errors(archs):
     """Returns one error per arch spec token that the pinned nvcc does not support."""
     if not archs:

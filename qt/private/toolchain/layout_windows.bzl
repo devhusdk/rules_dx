@@ -1,5 +1,7 @@
 """File layout of the Qt SDK on Windows cells."""
 
+visibility(["//qt/tests"])
+
 def _library(name):
     return "Qt6" + name + ".lib"
 

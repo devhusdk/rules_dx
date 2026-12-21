@@ -2,6 +2,8 @@
 
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS", "PLATFORMS")
 
+visibility(["//core/quality", "//tools/ci"])
+
 CLIPPY_ALL_HOSTS_TAG = "dx-clippy-all-hosts"
 
 CLIPPY_LINT_TAG = "dx-clippy-lint"

@@ -3,6 +3,8 @@
 load("//android/private/sdk:repos.bzl", "ANDROID_API_LEVEL", "ANDROID_NDK_RELEASE")
 load("//core/modules:platforms.bzl", "CPU_CONSTRAINTS", "PLATFORMS")
 
+visibility(["//android/private/library", "//android/private/toolchain", "//android/tests"])
+
 _TUPLE_PLATFORMS = {"device": "android_arm64", "emulator": "android_x86_64"}
 
 TUPLES = {

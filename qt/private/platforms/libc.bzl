@@ -2,6 +2,8 @@
 
 load("@llvm//constraints/libc:libc_versions.bzl", "GLIBC_VERSIONS")
 
+visibility(["//qt/tests"])
+
 def _key(version):
     return [int(part) for part in version.split(".")]
 

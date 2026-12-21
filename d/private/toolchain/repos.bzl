@@ -3,6 +3,8 @@
 load("//core:cell_archive.bzl", "cell_repo")
 load(":pins.bzl", "LDC_CELLS")
 
+visibility(["//tools/ci"])
+
 HUB_NAME = "dx_d_toolchains"
 
 def ldc_repository_name(cell):

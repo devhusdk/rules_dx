@@ -3,6 +3,8 @@
 load("//core/quality:compile_check.bzl", "compile_check_aspect", "compile_check_hook")
 load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_make_aspect", "real_member", "real_target_tool")
 
+visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quality//..."])
+
 TOOLS = {
     "swift_format": {
         "config": real_config_flag("//config:config_swift_format"),

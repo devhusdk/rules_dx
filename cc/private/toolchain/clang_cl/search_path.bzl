@@ -4,6 +4,8 @@ load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("@bazel_skylib//rules/directory:providers.bzl", "DirectoryInfo")
 load("//core:platform_key.bzl", "path_list_separator")
 
+visibility("private")
+
 def _directory_path(target):
     if DirectoryInfo in target:
         return target[DirectoryInfo].path

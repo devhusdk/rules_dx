@@ -9,6 +9,8 @@ load("@rules_swift//swift/toolchains:swift_toolchain.bzl", "swift_toolchain")
 load("@rules_swift//swift/toolchains:swift_tools.bzl", "swift_tools")
 load("@rules_swift//swift/toolchains/config:action_config.bzl", "ActionConfigInfo", "add_arg")
 
+visibility("public")
+
 def _with_link_libs_impl(ctx):
     info = ctx.attr.toolchain[SwiftToolchainInfo]
     fields = {name: getattr(info, name) for name in dir(info) if name not in ("to_json", "to_proto")}

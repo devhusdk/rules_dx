@@ -7,6 +7,8 @@ load(":hub_repo.bzl", "cc_hub")
 load(":pins.bzl", "GCC_GLIBC", "GCC_LINUX_AARCH64", "GCC_LINUX_AARCH64_TO_X86_64", "GCC_LINUX_X86_64", "GCC_LINUX_X86_64_TO_AARCH64", "GCC_RUNTIME_COPYING3", "GCC_RUNTIME_EXCEPTION", "GCC_VERSION")
 load(":runtime_notice.bzl", "gcc_runtime_notice")
 
+visibility(["//cc"])
+
 _LDFLAGS = ["-static-libasan", "-static-libtsan", "-static-libubsan", "-lm"]
 
 _EXTRA_ENABLED = [str(Label("//cc/private/toolchain/gcc_features:dx_static_cxx_runtime"))]

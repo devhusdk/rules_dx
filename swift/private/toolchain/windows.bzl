@@ -1,5 +1,7 @@
 """The BUILD file that stands in for rules_swift's Windows toolchain repository on non-Windows hosts."""
 
+visibility("private")
+
 SWIFT_WINDOWS = {
     "aarch64": struct(cell = "windows_arm64", platform = "windows10-arm64", triple = "aarch64-unknown-windows-msvc"),
     "x86_64": struct(cell = "windows_x86_64", platform = "windows10", triple = "x86_64-unknown-windows-msvc"),

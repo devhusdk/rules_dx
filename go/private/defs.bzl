@@ -9,6 +9,8 @@ load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "UPSTREAM_CC_CLASS_EXTENSIONS")
 load(":cgo.bzl", "cgo_toolchain_error")
 
+visibility(["//go"])
+
 _DX_GO_LIBRARY_PROVIDES = [
     _GoInfo,
     _GoArchive,

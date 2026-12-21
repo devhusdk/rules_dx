@@ -6,6 +6,8 @@ load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load(":host.bzl", "CLIPPY_ALL_HOSTS_TAG", "CLIPPY_HOSTS", "CLIPPY_LINT_TAG")
 load(":lint_test.bzl", "cross_lint_test", "lint_test")
 
+visibility(["//rust/private", "//rust/tests", "//tools/testing/conformance"])
+
 _HOME_REPO = Label("//:MODULE.bazel").repo_name
 
 _ALL_HOSTS = "all_hosts"

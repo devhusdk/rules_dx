@@ -3,6 +3,8 @@
 load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:platform_key.bzl", "exe_suffix", "target_is_windows", "windows_os_attr")
 
+visibility("private")
+
 NATIVE_LAUNCHER_ATTRS = {
     "_exec_launcher": attr.label(default = Label("@qt_launcher//:launcher"), executable = True, cfg = no_coverage_transition, doc = "The native launcher."),
     "_windows_os": windows_os_attr(),

@@ -9,6 +9,8 @@ load("@rules_cc//cc/toolchains:tool.bzl", "cc_tool")
 load("@rules_cc//cc/toolchains:tool_map.bzl", "cc_tool_map")
 load("//core:platform_key.bzl", "exe_suffix", "only_on")
 
+visibility("private")
+
 def _compatible(exec_os, exec_cpu):
     """Windows targets and the exec platform of the tools, so other hosts skip the tool repos."""
     return only_on(["@llvm//platforms/config:%s_%s" % (exec_os, exec_cpu), "@platforms//os:windows"])

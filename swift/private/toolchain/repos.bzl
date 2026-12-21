@@ -4,6 +4,8 @@ load("//core:fetch.bzl", "fetch_pin")
 load("//core:host.bzl", "host_cell")
 load(":archives.bzl", "SWIFT_HOST_LIBS", "SWIFT_LINUX_TOOLS")
 
+visibility("private")
+
 SWIFT_LINUX_CPUS = ["aarch64", "x86_64"]
 
 _TOOL_ONLY_LIBS = [

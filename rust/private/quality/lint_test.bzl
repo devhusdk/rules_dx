@@ -6,6 +6,8 @@ load("//core:wrapper.bzl", "dx_symlink_executable_name")
 load(":host.bzl", "CLIPPY_HOSTS")
 load(":rust_clippy.bzl", "DxClippyInfo", "dx_clippy_aspect")
 
+visibility(["//rust/tests", "//rust/tests/fixtures/clippy_graph"])
+
 _LINTED_ENV = "DX_CLIPPY_LINTED"
 _CROSS_LINT = str(Label("//rust/private/quality:cross_lint"))
 

@@ -1,5 +1,7 @@
 """Selects the libstdc++ and libgcc_s shared objects from a GCC archive."""
 
+visibility("private")
+
 _NAMES = ["libgcc_s.so.1", "libstdc++.so.6"]
 
 def _gcc_runtime_libs_impl(ctx):

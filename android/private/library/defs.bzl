@@ -14,6 +14,8 @@ load("//rust:defs.bzl", "rust_static_library")
 load("//rust/private:edition.bzl", "RUST_EDITION")
 load(":kwargs.bzl", "android_split_native_kwargs")
 
+visibility(["//android", "//android/private/packaging", "//android/tests"])
+
 _ANDROID_PLATFORMS = {name: platform_label(name) for name in android_tuples()}
 
 _API_LEVEL_SETTING = str(Label("//android:api_level"))

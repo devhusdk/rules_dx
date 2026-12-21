@@ -5,6 +5,8 @@ load("@rules_fortran//fortran/private:providers.bzl", "FortranToolchainInfo")
 load("//core:platform_key.bzl", "macos_os_attr", "target_is_macos")
 load("//core/quality:fortran_flags.bzl", "MODULE_FLAG_FORMAT")
 
+visibility("public")
+
 PREPROCESSOR_FLAG = "-cpp"
 
 def toolchain_fields(compiler, archiver, all_files, runtime_ccinfo, compiler_flags = []):

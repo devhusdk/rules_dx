@@ -3,6 +3,8 @@
 load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS", "write_native_launcher")
 load("//core:rlocation.bzl", "rlocation_path")
 
+visibility("private")
+
 def _swift_host_launcher_impl(ctx):
     launcher, _, launcher_runfiles = write_native_launcher(ctx, "\n".join([
         "program=" + rlocation_path(ctx, ctx.file.swift),

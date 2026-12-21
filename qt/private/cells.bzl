@@ -4,6 +4,8 @@ load("//core:cells.bzl", "unsupported_constraint")
 load("//qt/private/toolchain:pins.bzl", "CELLS", "IDENTITIES")
 load("//qt/private/toolchain:repos.bzl", "qualified_cells")
 
+visibility(["//deploy/private"])
+
 def qt_consumer_identity(cell):
     """Returns the consumer_archive arch, os and min_runtime of one qualified Qt cell."""
     return IDENTITIES[cell]

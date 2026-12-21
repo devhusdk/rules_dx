@@ -2,6 +2,8 @@
 
 load("//core:fetch.bzl", "fetch_pinned")
 
+visibility("private")
+
 _SWIFT_LINUX_BUILD = """package(default_visibility = ["//visibility:public"])
 
 exports_files(

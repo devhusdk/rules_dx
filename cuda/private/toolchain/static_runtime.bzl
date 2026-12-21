@@ -3,6 +3,8 @@
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 
+visibility("private")
+
 _LIBRARIES = ["cudart_static.lib", "cudadevrt.lib"]
 
 def _static_runtime_impl(ctx):

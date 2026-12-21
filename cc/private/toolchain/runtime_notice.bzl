@@ -2,6 +2,8 @@
 
 load("//core:fetch.bzl", "fetch_pinned")
 
+visibility("private")
+
 HEADER = """libstdc++ and libgcc_s are part of the GNU Compiler Collection and are
 licensed under the GNU General Public License version 3 with the GCC Runtime
 Library Exception version 3.1. The exception text comes first, then the

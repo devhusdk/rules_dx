@@ -5,6 +5,8 @@ load(":launcher.bzl", "NATIVE_LAUNCHER_ATTRS", "rlocation_path", "write_native_l
 load(":pins.bzl", "CELLS")
 load(":repos.bzl", "cell_spec", "qualified_cells")
 
+visibility("private")
+
 def _qt_cell_json_impl(ctx):
     if ctx.attr.cell not in qualified_cells():
         fail("qt_cell_json: '" + ctx.attr.cell + "' is not one of " + ", ".join(qualified_cells()))

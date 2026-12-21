@@ -1,5 +1,7 @@
 """Forwards an executable linked by the plain rules_rust linker where it is the linker wrapper."""
 
+visibility("private")
+
 _LINKER_WRAPPER = "@rules_rust//rust/settings:toolchain_linker_wrapper"
 
 def _plain_linker_impl(settings, attr):

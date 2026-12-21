@@ -15,6 +15,8 @@ load("//core/quality:sources.bzl", "single_target")
 load(":repos.bzl", "ABI_PLATFORMS", "abi_errors", "abi_platforms", "app_id_errors", "manifest_lib_name")
 load(":validate.bzl", "android_aab_check_errors", "android_apk_manifest_errors", "android_apk_set_errors", "android_release_sign_errors", "rust_android_apk_errors")
 
+visibility(["//android", "//android/tests"])
+
 _TARGET_SDK = SDK_PLATFORM.removeprefix("android-")
 
 _ZIPALIGN = Label("@dx_android_sdk//:zipalign")

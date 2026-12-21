@@ -5,6 +5,8 @@ load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("//cc/private/toolchain:bindings.bzl", "cc_compiler_identity")
 load("//core/testing:providers.bzl", "DxSubjectInfo")
 
+visibility(["//cc/tests"])
+
 _TOOL_ACTIONS = {
     "tool.c_compile": ACTION_NAMES.c_compile,
     "tool.cpp_compile": ACTION_NAMES.cpp_compile,

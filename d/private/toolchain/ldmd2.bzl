@@ -3,6 +3,8 @@
 load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS", "write_native_launcher")
 load("//core:rlocation.bzl", "rlocation_path")
 
+visibility("public")
+
 def ldmd2_descriptor(compiler_key, closure_key):
     """Returns the launch descriptor text; closure_key is empty when there is no runtime closure."""
     text = "program=" + compiler_key + "\n"

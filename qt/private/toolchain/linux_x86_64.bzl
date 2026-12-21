@@ -2,6 +2,8 @@
 
 load(":layout_linux.bzl", "LAYOUT")
 
+visibility("private")
+
 _RELEASE = "6.12.0-0-202609280346"
 
 _LIBRARY_NEEDS = {

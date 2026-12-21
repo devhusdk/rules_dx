@@ -3,6 +3,8 @@
 load("//apple/private/provisioning:defs.bzl", _XCODE_LINEAGE = "XCODE_LINEAGE", _ceiling_for = "ceiling_for", _deployment_floor = "deployment_floor")
 load("//core/modules:platforms.bzl", "PLATFORMS")
 
+visibility(["//apple/tests"])
+
 IOS_PLATFORMS = {
     "device/arm64": Label("@apple_support//platforms:ios_arm64"),
     "simulator/arm64": Label("@apple_support//platforms:ios_sim_arm64"),

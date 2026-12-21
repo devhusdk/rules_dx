@@ -21,6 +21,8 @@ load(":build_script_cc_env.bzl", "BUILD_SCRIPT_CC_ENV")
 load(":edition.bzl", "RUST_EDITION")
 load(":upstream.bzl", "CRT_INPUTS", "CRT_OUTPUTS", "RUST_LIBSTDCXX_ATTRS", "cpp_runtime_settings", "cpp_runtime_transition", "rust_upstream", _rust_binary_rule = "rust_binary", _rust_cdylib_library = "rust_cdylib_library", _rust_test_rule = "rust_test")
 
+visibility(["//rust", "//rust/private/tools/msvc_paths", "//rust/tests"])
+
 _DX_FORWARD_PROVIDES = [
     _rust_common.crate_info,
     _rust_common.dep_info,

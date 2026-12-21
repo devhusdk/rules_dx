@@ -2,6 +2,8 @@
 
 load("//core:pins.bzl", "lock_extension")
 
+visibility(["//fortran", "//fortran/tests"])
+
 _FORTRAN_DEFS = str(Label("//fortran/private:defs.bzl"))
 
 def build_file(package):

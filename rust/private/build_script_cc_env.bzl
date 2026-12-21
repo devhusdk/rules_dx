@@ -7,6 +7,8 @@ load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cc_toolchain", "use_cc_toolcha
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("//core:msvc_crt.bzl", "MSVC_LEGACY_WIDE_STDIO")
 
+visibility(["//rust"])
+
 BUILD_SCRIPT_CC_ENV = {
     "CC_PREFER_CLANG_CL_OVER_MSVC": "$(DX_BS_CC_PREFER_CLANG_CL_OVER_MSVC)",
     "CFLAGS": "$(DX_BS_CFLAGS)",

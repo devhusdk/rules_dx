@@ -7,6 +7,8 @@ load(":providers.bzl", "QtInfo")
 load(":text.bzl", "qt_identifier", "qt_module_path", "qt_qmldir", "qt_qrc", "qt_relative", "qt_stem", "qt_version_parts")
 load(":validate.bzl", "qt_uri_error")
 
+visibility("private")
+
 def _base(ctx):
     return ctx.attr.base
 

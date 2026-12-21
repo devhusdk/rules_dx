@@ -6,6 +6,8 @@ load("//cc/private/toolchain/msvc:layout.bzl", "SUPPORTED_CELLS")
 load("//cc/private/toolchain/msvc:repos.bzl", "cell_name")
 load("//core:toolchain_hub.bzl", "toolchain_target")
 
+visibility(["//cc/tests"])
+
 CC_TOOLCHAIN_TYPE = "@bazel_tools//tools/cpp:toolchain_type"
 
 _GCC = str(Label("//cc/private/toolchain:gcc_selected"))

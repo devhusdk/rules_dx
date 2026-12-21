@@ -6,6 +6,8 @@ load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load(":constants.bzl", "QT_TOOL_ENV")
 load(":text.bzl", "qt_package_path", "qt_relative", "qt_stem")
 
+visibility(["//qt/tests/fixtures/other"])
+
 _CXX_QT_FILES = Label("//qt/private/tools/rust:cxx_qt_runtime_files")
 
 # Empty keeps a host clang-format from rewriting the C++ cxx-qt generates.

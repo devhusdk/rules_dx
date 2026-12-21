@@ -35,6 +35,8 @@ load(":providers.bzl", "QtInfo")
 load(":rust_bridge.bzl", _qt_rust_bridge = "qt_rust_bridge", _qt_rust_crate = "qt_rust_crate", _qt_rust_runtime_files = "qt_rust_runtime_files")
 load(":text.bzl", _qt_framework_path = "qt_framework_path", _qt_identifier = "qt_identifier", _qt_module_path = "qt_module_path", _qt_package_path = "qt_package_path", _qt_qmldir = "qt_qmldir", _qt_qrc = "qt_qrc", _qt_version_parts = "qt_version_parts")
 
+visibility("public")
+
 _QT_TIDY_PROFILE = Label("//qt/private:clang_tidy_profile")
 _QT_TIDY_PROFILE_TEST = Label("//qt/private:clang_tidy_profile_test")
 

@@ -1,5 +1,7 @@
 """Dependency tables one Qt cell publishes for qt_bundle."""
 
+visibility("public")
+
 QtNeedsInfo = provider(
     doc = "What each shared object of one Qt cell needs at run time.",
     fields = {

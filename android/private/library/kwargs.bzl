@@ -1,5 +1,7 @@
 """Attributes the Android library macros forward to the rules they wrap."""
 
+visibility(["//android/tests"])
+
 _SHARED_KWARGS = [
     "compatible_with",
     "deprecation",

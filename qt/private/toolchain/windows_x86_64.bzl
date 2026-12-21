@@ -2,6 +2,8 @@
 
 load(":windows.bzl", "windows_cell")
 
+visibility("private")
+
 CELL, IDENTITY = windows_cell(
     arch = "x86_64",
     suffix = "-Windows-Windows_11_24H2-MSVC2022-Windows-Windows_11_24H2-X86_64.7z",

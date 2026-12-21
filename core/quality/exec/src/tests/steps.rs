@@ -1,4 +1,4 @@
-use super::{command, plan, run_plan, running, stage, step, temp};
+use super::{command, fix, plan, run_plan, running, stage, step, temp};
 use crate::run_cli;
 use crate::schema::{Capture, FILES, Rendered, SCRATCH, Step};
 use dx_testing::{CommandExt as _, fake_tool};
@@ -360,4 +360,38 @@ fn a_rendered_step_is_skipped_without_rendered_output() {
     }];
     let capture = run_plan(&root, &plan(&root, &[("a.toml", "x")], vec![only]));
     assert!(capture.runs.is_empty(), "no spawn: {:?}", capture.runs);
+}
+
+#[test]
+fn every_run_names_its_stage_step_pass_and_batch() {
+    let root = temp("run_origin");
+    let fixed = stage(&["a.toml"], Some(fix("upper", 0)));
+    let mut checked = stage(&["b.toml", "c.toml"], None);
+    checked.checks = vec![step(command("check")), step(command("single"))];
+    checked.per_file_on_failure = true;
+    let planned = plan(
+        &root,
+        &[("a.toml", "low"), ("b.toml", "low"), ("c.toml", "UP")],
+        vec![fixed, checked],
+    );
+    let capture = run_plan(&root, &planned);
+    let origins: Vec<(u64, u64, bool, Vec<String>)> = capture
+        .runs
+        .iter()
+        .map(|run| (run.stage, run.step, run.recheck, run.batch.clone()))
+        .collect();
+    let pass = |recheck: bool| {
+        let both = vec!["b.toml".to_owned(), "c.toml".to_owned()];
+        let one = |rel: &str| vec![rel.to_owned()];
+        vec![
+            (0, 0, recheck, one("a.toml")),
+            (1, 0, recheck, both.clone()),
+            (1, 1, recheck, both),
+            (1, 0, recheck, one("b.toml")),
+            (1, 1, recheck, one("b.toml")),
+            (1, 0, recheck, one("c.toml")),
+            (1, 1, recheck, one("c.toml")),
+        ]
+    };
+    assert_eq!(origins, [pass(false), pass(true)].concat());
 }

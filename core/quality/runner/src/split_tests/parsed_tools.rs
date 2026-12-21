@@ -1,0 +1,105 @@
+use super::fixtures::{
+    Fixture, Tool, capture, edited, parse_plan_of, parsed, planned_from, run, tool_fixture,
+    tool_request, tool_staged_args,
+};
+use quality_exec::schema::{Capture, Convergence, ParsePlan, Run};
+use serde_json::json;
+use std::env;
+use std::fs;
+
+const XML_CHECK: Tool = Tool {
+    class: "xml",
+    file: "x/000.xml",
+    id: "xml_check",
+};
+
+#[test]
+fn xml_check_findings_from_every_exec_batch_land_on_their_files() {
+    let (dir, root, request) = tool_request(&XML_CHECK, "lint", "");
+    let rels: Vec<String> = (0..600).map(|at| format!("x/{at:03}.xml")).collect();
+    let mut sources = Vec::new();
+    for (at, rel) in rels.iter().enumerate() {
+        let source = root.join(rel);
+        fs::create_dir_all(source.parent().unwrap()).unwrap();
+        fs::write(&source, if at % 2 == 0 { "<a/>\n" } else { "<a>\n" }).unwrap();
+        sources.push(json!({"workspace": rel, "exec": source.to_str().unwrap()}));
+    }
+    let binary = dx_testing::env_file("DX_QUALITY_XML");
+    edited(&request, |doc| {
+        doc["stages"][0]["sources"] = json!(rels);
+        doc["sources"] = json!(sources);
+        doc["tools"]["xml_check"]["binary"] = json!(binary.to_str().unwrap());
+    });
+    let (plan_path, planned) = planned_from(&root, &request);
+    assert!(planned.stages[0].check_budget.is_some());
+    let parse_plan =
+        ParsePlan::from_json(&fs::read(parse_plan_of(plan_path.to_str().unwrap())).unwrap())
+            .unwrap();
+    assert_eq!(parse_plan.stages[0].parsers, vec!["xml_check".to_owned()]);
+    let capture_path = root.join("capture.json");
+    quality_exec::run_files(
+        &plan_path,
+        &capture_path,
+        &env::current_dir().unwrap(),
+        &root.join("scratch"),
+    )
+    .unwrap();
+    let ran = Capture::from_json(&fs::read(&capture_path).unwrap()).unwrap();
+    assert!(
+        ran.runs.len() >= 2,
+        "exec splits the check: {}",
+        ran.runs.len()
+    );
+    let fixture = Fixture {
+        _dir: dir,
+        plan: plan_path,
+        request,
+        root,
+    };
+    let result = parsed(&fixture, &ran).unwrap();
+    let found: Vec<(&str, &str)> = result
+        .initial_diagnostics
+        .iter()
+        .map(|diagnostic| (diagnostic.path.as_str(), diagnostic.rule_id.as_str()))
+        .collect();
+    let unclosed: Vec<(&str, &str)> = rels
+        .iter()
+        .skip(1)
+        .step_by(2)
+        .map(|rel| (rel.as_str(), "syntax"))
+        .collect();
+    assert_eq!(found, unclosed);
+}
+
+#[test]
+fn a_parsed_tool_refuses_a_run_no_pass_reads() {
+    let tool = Tool {
+        class: "jsonnet",
+        file: "a.jsonnet",
+        id: "jsonnetfmt",
+    };
+    let fixture = tool_fixture(&tool, "format", "{}\n");
+    let checked = Run {
+        batch: vec![tool.file.to_owned()],
+        ..run(tool_staged_args(&fixture, &tool), 0i32, Vec::new())
+    };
+    let rechecked = Run {
+        recheck: true,
+        ..checked.clone()
+    };
+    let mut clean = capture(vec![checked.clone()]);
+    clean.convergence = Convergence::Stable;
+    clean.rounds = 1;
+    assert_eq!(
+        parsed(&fixture, &clean).unwrap().initial_diagnostics,
+        Vec::new()
+    );
+    clean.runs.push(rechecked);
+    assert_eq!(
+        parsed(&fixture, &clean).unwrap_err(),
+        format!(
+            "pipeline failed: invalid tool output for //pkg:src: capture run {:?} was never parsed (shard core)",
+            checked.args
+        )
+    );
+}

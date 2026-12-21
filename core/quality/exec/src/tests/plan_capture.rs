@@ -23,10 +23,14 @@ fn plan_and_capture_round_trip() {
         rounds: 3,
         runs: vec![Run {
             args: vec!["x".to_owned()],
+            batch: vec!["a.toml".to_owned()],
             code: None,
             files: BTreeMap::from([(format!("{SCRATCH}/r.json"), vec![0xff, b'{'])]),
             optional: true,
+            recheck: true,
+            stage: 2,
             stderr: vec![0xff, 0],
+            step: 1,
             stdout: b"ok".to_vec(),
         }],
     };
@@ -98,6 +102,7 @@ fn a_parse_plan_round_trips_and_refuses_another_schema() {
             ParseStage {
                 classes: vec!["toml".to_owned()],
                 files: vec!["a.toml".to_owned()],
+                parsers: vec!["taplo".to_owned()],
                 tool: "taplo".to_owned(),
             },
             ParseStage::default(),

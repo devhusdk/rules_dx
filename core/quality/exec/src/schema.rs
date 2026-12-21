@@ -2,7 +2,7 @@ use alloc::collections::BTreeMap;
 use core::fmt;
 use serde_json::{Map, Value};
 
-pub const SCHEMA_VERSION: u64 = 24;
+pub const SCHEMA_VERSION: u64 = 25;
 pub const SCRATCH: &str = "${scratch}";
 pub const EXECROOT: &str = "${execroot}";
 pub const SCRATCH_JSON: &str = "${scratch_json}";
@@ -238,6 +238,7 @@ pub struct Plan {
 pub struct ParseStage {
     pub classes: Vec<String>,
     pub files: Vec<String>,
+    pub parsers: Vec<String>,
     pub tool: String,
 }
 
@@ -254,10 +255,14 @@ pub struct ParsePlan {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Run {
     pub args: Vec<String>,
+    pub batch: Vec<String>,
     pub code: Option<i32>,
     pub files: BTreeMap<String, Vec<u8>>,
     pub optional: bool,
+    pub recheck: bool,
+    pub stage: u64,
     pub stderr: Vec<u8>,
+    pub step: u64,
     pub stdout: Vec<u8>,
 }
 
@@ -566,6 +571,7 @@ impl ParseStage {
         Ok(Self {
             classes: texts(field(doc, "classes")?, "classes")?,
             files: texts(field(doc, "files")?, "files")?,
+            parsers: texts(field(doc, "parsers")?, "parsers")?,
             tool: text(field(doc, "tool")?, "tool")?,
         })
     }
@@ -574,6 +580,7 @@ impl ParseStage {
         document(vec![
             ("classes", string_array(&self.classes)),
             ("files", string_array(&self.files)),
+            ("parsers", string_array(&self.parsers)),
             ("tool", Value::String(self.tool.clone())),
         ])
     }
@@ -645,6 +652,7 @@ impl Run {
         let exit = field(doc, "code")?;
         Ok(Self {
             args: texts(field(doc, "args")?, "args")?,
+            batch: texts(field(doc, "batch")?, "batch")?,
             code: if exit.is_null() {
                 None
             } else {
@@ -652,7 +660,10 @@ impl Run {
             },
             files: byte_map(field(doc, "files")?, "files")?,
             optional: flag(field(doc, "optional")?, "optional")?,
+            recheck: flag(field(doc, "recheck")?, "recheck")?,
+            stage: unsigned(field(doc, "stage")?, "stage")?,
             stderr: bytes_of(field(doc, "stderr")?, "stderr")?,
+            step: unsigned(field(doc, "step")?, "step")?,
             stdout: bytes_of(field(doc, "stdout")?, "stdout")?,
         })
     }
@@ -660,6 +671,7 @@ impl Run {
     fn to_value(&self) -> Value {
         document(vec![
             ("args", string_array(&self.args)),
+            ("batch", string_array(&self.batch)),
             ("code", self.code.map_or(Value::Null, Value::from)),
             (
                 "files",
@@ -671,7 +683,10 @@ impl Run {
                 ),
             ),
             ("optional", Value::Bool(self.optional)),
+            ("recheck", Value::Bool(self.recheck)),
+            ("stage", Value::from(self.stage)),
             ("stderr", bytes_value(&self.stderr)),
+            ("step", Value::from(self.step)),
             ("stdout", bytes_value(&self.stdout)),
         ])
     }

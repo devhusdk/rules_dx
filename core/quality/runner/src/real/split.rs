@@ -3,19 +3,18 @@ use super::read_sources;
 use super::real_fix::{FixFiles, split_fix};
 use super::{
     ChildOutput, Invocation, RealBackend, RealTool, RunnerError, Scratch, cleaned, commands, exec,
-    execution, scripting, staging, tool_env,
+    execution, failed, scripting, staging, tool_env,
 };
 use alloc::collections::{BTreeSet, VecDeque};
 use dx_path_core::host::Os;
+use quality_exec_schema::file_url;
 use quality_exec_schema::schema::{
     Command, FILE_DIRS, FILES, Fix, FixGroup, PathTool, Run, SCRATCH, SCRATCH_JSON, SCRATCH_URL,
     Stage, Step,
 };
-use quality_exec_schema::{Root, file_url};
 use std::env;
 use std::ffi::{OsStr, OsString};
-use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 const SPAWNING_TYPECHECKERS: &[&str] = &[
     "avro_tools",
@@ -150,16 +149,13 @@ impl Replay {
             if run.args == wanted {
                 let cwd = env::current_dir()
                     .map_err(|err| execution(tool_id, format!("exec root: {err}")))?;
-                let roots = [
-                    Root::scratch(root),
-                    Root::execroot(text(tool_id, cwd.as_os_str())?),
-                    Root::short_tmp(root),
-                ];
-                restore_files(tool_id, &run, &roots)?;
+                let out =
+                    quality_parse::replayed(tool_id, &run, root, text(tool_id, cwd.as_os_str())?)
+                        .map_err(failed)?;
                 return Ok(ChildOutput {
-                    code: run.code,
-                    stderr: quality_exec_schema::detokenized(&run.stderr, &roots),
-                    stdout: quality_exec_schema::detokenized(&run.stdout, &roots),
+                    code: out.code,
+                    stderr: out.stderr,
+                    stdout: out.stdout,
                 });
             }
             if !run.optional {
@@ -186,22 +182,6 @@ pub(super) fn required_config<'input>(
     input
         .config
         .ok_or_else(|| execution(tool_id, format!("{tool_id} needs a config path")))
-}
-
-fn restore_files(tool_id: &str, run: &Run, roots: &[Root<'_>]) -> Result<(), RunnerError> {
-    for (path, bytes) in &run.files {
-        let target = PathBuf::from(
-            String::from_utf8_lossy(&quality_exec_schema::detokenized(path.as_bytes(), roots))
-                .into_owned(),
-        );
-        if let Some(parent) = target.parent() {
-            fs::create_dir_all(parent)
-                .map_err(|err| execution(tool_id, format!("create {}: {err}", parent.display())))?;
-        }
-        fs::write(&target, quality_exec_schema::detokenized(bytes, roots))
-            .map_err(|err| execution(tool_id, format!("restore {}: {err}", target.display())))?;
-    }
-    Ok(())
 }
 
 pub(super) fn all_split_checks() -> impl Iterator<Item = &'static SplitCheck> {

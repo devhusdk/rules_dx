@@ -5,7 +5,7 @@ use crate::request::{RealRequest, RequestTool};
 use crate::{Convergence, StageSpec, max_rounds_for_capability};
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::cmp::Reverse;
-use quality_exec_schema::schema::{self, Capture, EXECROOT, ParsePlan, ParseStage, Plan};
+use quality_exec_schema::schema::{self, Capture, EXECROOT, ParsePlan, ParseStage, Plan, Run};
 use quality_result::proto::QualityResult;
 use std::env;
 use std::fs;
@@ -282,9 +282,11 @@ pub fn plan_request(
         stages: request
             .stages
             .iter()
-            .map(|stage| ParseStage {
+            .zip(&stages)
+            .map(|(stage, planned)| ParseStage {
                 classes: stage.class_ids.clone(),
                 files: stage.source_paths.clone(),
+                parsers: real::step_parsers(&stage.tool_id, &planned.checks),
                 tool: stage.tool_id.clone(),
             })
             .collect(),
@@ -344,9 +346,20 @@ pub fn parse_request(
             tool_id: stage.tool.clone(),
         })
         .collect();
+    let parsers: Vec<Vec<String>> = parse_plan
+        .stages
+        .iter()
+        .map(|stage| stage.parsers.clone())
+        .collect();
+    let (parsed, replayed): (Vec<Run>, Vec<Run>) = capture.runs.into_iter().partition(|run| {
+        usize::try_from(run.stage)
+            .ok()
+            .and_then(|stage| parsers.get(stage))
+            .is_some_and(|stage| !stage.is_empty())
+    });
     let backend = split_backend(request, true)?
         .with_shard(shard.unwrap_or_default())
-        .with_replay(capture.runs);
+        .with_replay(replayed);
     let mut result = real::run_replayed_pipeline(
         &parse_plan.producer,
         &parse_plan.capability,
@@ -358,6 +371,10 @@ pub fn parse_request(
             capture.rounds,
             convergence(capture.convergence)?,
         ),
+        real::ParsedRuns {
+            parsers: &parsers,
+            runs: parsed,
+        },
     )
     .map_err(|error| RunnerError::PipelineFailed {
         detail: error.to_string(),

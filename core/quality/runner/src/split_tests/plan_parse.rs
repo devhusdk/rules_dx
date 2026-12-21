@@ -100,6 +100,7 @@ fn plan_writes_the_stages_and_inputs_parse_reads() {
             stages: vec![ParseStage {
                 classes: vec!["toml".to_owned()],
                 files: vec!["a.toml".to_owned()],
+                parsers: Vec::new(),
                 tool: "taplo".to_owned(),
             }],
             ..ParsePlan::default()

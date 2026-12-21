@@ -1,6 +1,8 @@
 mod config_tools;
 mod fixtures;
 mod full_runner_parity;
+mod parsed_tools;
+mod plan_bytes;
 mod plan_parse;
 mod routes;
 mod tool_plans;

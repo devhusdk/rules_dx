@@ -159,6 +159,7 @@ QUALITY_PLAN_CRATES = [
     "quality_finding",
     "quality_manifest",
     "quality_notebook",
+    "quality_parse",
     "quality_parsers_markup",
     "quality_parsers_scripting",
     "quality_preflight",

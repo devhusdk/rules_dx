@@ -48,8 +48,9 @@ pub(crate) use quality_real_tools::REAL_TOOLS;
 pub(crate) use explicit_steps::{
     Surroundings, checks_staged_names, reads_staged_names, reads_tool_files,
 };
-pub(crate) use pipeline::{run_real_pipeline_with_resolve, run_replayed_pipeline};
+pub(crate) use pipeline::{ParsedRuns, run_real_pipeline_with_resolve, run_replayed_pipeline};
 pub(crate) use read_sources::{plans_search_paths, reads_resolves, reads_sources};
+pub(crate) use single_run::step_parsers;
 pub(crate) use split::split_stage;
 
 const BICEP_CONFIG_REL: &str = "bicepconfig.json";
@@ -458,16 +459,22 @@ fn preflight_finding(
 }
 
 fn parsed<T>(tool_id: &str, result: Result<T, ParseError>) -> Result<T, RunnerError> {
-    result.map_err(|err| match err {
-        ParseError::Incomplete { .. } => execution(tool_id, err.to_string()),
-        other @ (ParseError::Json { .. }
-        | ParseError::Shape { .. }
-        | ParseError::UnknownFile { .. }
-        | ParseError::ValeConfig { .. }) => RunnerError::ToolOutput {
-            tool_id: tool_id.to_owned(),
-            detail: other.to_string(),
-        },
-    })
+    result.map_err(|err| failed(quality_parse::failure(tool_id, err)))
+}
+
+fn failed(failure: quality_parse::Failure) -> RunnerError {
+    match failure {
+        quality_parse::Failure::Execution { detail, tool_id } => {
+            RunnerError::ToolExecution { detail, tool_id }
+        }
+        quality_parse::Failure::MissingFile { path } => RunnerError::MissingFile { path },
+        quality_parse::Failure::Output { detail, tool_id } => {
+            RunnerError::ToolOutput { detail, tool_id }
+        }
+        quality_parse::Failure::Unplaceable { detail, tool_id } => {
+            RunnerError::UnplaceableFinding { detail, tool_id }
+        }
+    }
 }
 
 fn with_stderr(err: RunnerError, stderr: &[u8]) -> RunnerError {

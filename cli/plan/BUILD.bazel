@@ -79,6 +79,7 @@ rust_library(
     crate_name = "dx_plan",
     crate_root = "src/lib.rs",
     visibility = VIS_QUALITY_CLI + [
+        "//tools/bazelrc:__pkg__",
         "//tools/ci:__pkg__",
         "//tools/testing/consumer:__pkg__",
     ],

@@ -104,6 +104,8 @@ nested_bazel_test(
     env = {"DX_ROOT_BAZELRC": "$(rootpath //:.bazelrc)"},
     deps = [
         ":dx_preset",
+        "//cli/plan:dx_plan",
+        "//cli/process:dx_process",
         "//tools/testing:dx_testing",
         "//tools/testing/nested:dx_nested",
         "@dx_crates//base64",

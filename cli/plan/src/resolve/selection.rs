@@ -370,7 +370,7 @@ use crate::plan;
 #[cfg(test)]
 use crate::plan::quality;
 
-const REPOSITORY_OPTIONS: &[&str] = &[
+pub const REPOSITORY_OPTIONS: &[&str] = &[
     "override_repository",
     "override_module",
     "repo_env",
@@ -391,9 +391,9 @@ const REPOSITORY_OPTIONS: &[&str] = &[
     "package_path",
 ];
 
-const QUERY_ONLY_OPTIONS: &[&str] = &["keep_going", "loading_phase_threads"];
+pub const QUERY_ONLY_OPTIONS: &[&str] = &["keep_going", "loading_phase_threads"];
 
-const MODULE_FETCH_OPTIONS: &[&str] = &[
+pub const MODULE_FETCH_OPTIONS: &[&str] = &[
     "config",
     "credential_helper",
     "credential_helper_cache_duration",

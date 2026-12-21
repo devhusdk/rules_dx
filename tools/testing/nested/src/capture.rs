@@ -131,7 +131,24 @@ pub(crate) fn watched(mut command: Command, what: &str, watch: Option<&HeapWatch
     {
         shared::warn(&report);
     }
-    run.unwrap_or_else(|error| panic!("run {what}: {error}"))
+    let done = run.unwrap_or_else(|error| panic!("run {what}: {error}"));
+    let stale = stale_options(&done.stderr);
+    assert!(
+        stale.is_empty(),
+        "nested {what} passed options Bazel calls deprecated or no-op; drop or rename them:\n{}",
+        stale.join("\n")
+    );
+    done
+}
+
+fn stale_options(stderr: &str) -> Vec<&str> {
+    stderr
+        .lines()
+        .filter(|line| {
+            (line.contains("Option '") && line.contains("' is deprecated"))
+                || (line.contains("Flag --no") && line.contains(" is deprecated. Use --"))
+        })
+        .collect()
 }
 
 #[must_use]

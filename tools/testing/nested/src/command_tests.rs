@@ -121,6 +121,32 @@ fn a_run_without_a_crashed_server_keeps_its_output() {
 }
 
 #[test]
+#[should_panic(expected = "WARNING: Option 'experimental_x' is deprecated: Use --x instead")]
+fn a_run_that_passes_a_deprecated_option_fails() {
+    let _run = capture(
+        probe_command(&[
+            "emit",
+            "WARNING: Option 'experimental_x' is deprecated: Use --x instead",
+            "0",
+        ]),
+        "bazel",
+    );
+}
+
+#[test]
+#[should_panic(expected = "WARNING: Flag --nox is deprecated. Use --x=false instead.")]
+fn a_run_that_passes_a_deprecated_negation_fails() {
+    let _run = capture(
+        probe_command(&[
+            "emit",
+            "WARNING: Flag --nox is deprecated. Use --x=false instead.",
+            "0",
+        ]),
+        "bazel",
+    );
+}
+
+#[test]
 fn a_crashed_server_with_missing_logs_says_so() {
     let dir = dx_test_scratch::tempdir("nested-crash-missing-");
     let jvm_out = dir.path().join("base").join("server").join("jvm.out");

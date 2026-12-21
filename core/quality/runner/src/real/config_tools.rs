@@ -1,8 +1,6 @@
 use quality_adapter::parsers::bicep::bicep_build_compile_error;
 use quality_adapter::parsers::container_structure_test::parse_container_structure_test;
 use quality_adapter::parsers::opa::parse_opa_check;
-use quality_adapter::parsers::regal::parse_regal;
-use quality_adapter::parsers::tflint::parse_tflint;
 use quality_adapter::parsers::trivy_config::parse_trivy_config;
 use quality_adapter::parsers::trivy_image_config::parse_trivy_image_config;
 use quality_commands::commands;
@@ -15,7 +13,7 @@ use super::split::SplitCheck;
 use super::{
     Path, PathBuf, RealBackend, RealTool, RunnerError, Scratch, config_lines, deadnix_reports,
     dependency_failure, execution, lines_of, lychee_online, parse_child, parse_child_in, parsed,
-    reanchor, yamlfmt_document_start,
+    yamlfmt_document_start,
 };
 
 pub(super) const TOOLS: &[ToolDef] = &[
@@ -56,19 +54,11 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 .iter()
                 .map(|pair| Path::new(pair.0.as_str()))
                 .collect();
-            let workspaces: Vec<&str> = pairs.iter().map(|pair| pair.0.as_str()).collect();
+            let (_, names) = super::single_run::paths(call);
+            let strs: Vec<&str> = names.iter().map(String::as_str).collect();
             let invocation = commands::regal_lint(&tool.binary, &relative, config);
             let out = backend.run(tool_id, tool, &invocation, scratch)?;
-            let mut findings = parsed(
-                tool_id,
-                parse_regal(&out.stdout, &out.stderr, out.code, &workspaces),
-            )?;
-            for item in &mut findings {
-                item.file = reanchor(tool_id, pairs, &item.file)?
-                    .to_string_lossy()
-                    .into_owned();
-            }
-            Ok(findings)
+            parse_child(tool_id, tool_id, out, &strs, scratch.root())
         },
     },
     ToolDef {
@@ -187,14 +177,8 @@ pub(super) const TOOLS: &[ToolDef] = &[
                     .collect();
                 let invocation = commands::tflint_check(&tool.binary, &dir, &names, config);
                 let out = backend.run(tool_id, tool, &invocation, scratch)?;
-                let reported: Vec<&str> = members.iter().map(|member| member.1.as_str()).collect();
-                let mut found = parsed(tool_id, parse_tflint(&out.stdout, out.code, &reported))?;
-                for entry in &mut found {
-                    if let Some(member) = members.iter().find(|member| member.1 == entry.file) {
-                        entry.file.clone_from(&member.2);
-                    }
-                }
-                merged.extend(found);
+                let staged: Vec<&str> = members.iter().map(|member| member.2.as_str()).collect();
+                merged.extend(parse_child(tool_id, tool_id, out, &staged, scratch.root())?);
             }
             Ok(merged)
         },

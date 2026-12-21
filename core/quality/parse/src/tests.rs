@@ -1315,37 +1315,58 @@ fn a_schema_tool_exiting_past_its_finding_codes_is_an_execution_failure() {
 }
 
 #[test]
-fn credo_findings_by_scratch_relative_name_land_on_the_staged_file() {
+fn findings_by_scratch_relative_name_land_on_the_staged_file() {
     let root = Path::new("/s/scratch");
+    let cases = [
+        (
+            "credo",
+            r#"{"issues":[{"category":"readability","check":"Credo.Check.Readability.ModuleDoc","column":11,"filename":"lib/b.ex","line_no":1,"message":"Modules should have a @moduledoc tag.","priority":1,"trigger":"B"}]}"#,
+            "dx-credo: {\"invalid\":[]}\n",
+            1,
+            "credo/Readability.ModuleDoc",
+        ),
+        (
+            "regal",
+            r#"{"violations":[{"title":"use-assignment-operator","description":"Prefer := for assignment","category":"style","level":"error","location":{"file":"lib/b.ex","row":4,"col":2}}],"summary":{"files_scanned":2,"files_failed":1,"rules_skipped":0,"num_violations":1}}"#,
+            "",
+            3,
+            "style/use-assignment-operator",
+        ),
+        (
+            "tflint",
+            r#"{"issues":[{"rule":{"name":"terraform_typed_variables","severity":"warning","link":"x"},"message":"`z` variable has no type","range":{"filename":"lib/b.ex","start":{"line":3,"column":1},"end":{"line":3,"column":13}},"callers":[],"fixable":false,"fixed":false}],"errors":[]}"#,
+            "",
+            2,
+            "terraform_typed_variables",
+        ),
+    ];
     let names = ["/s/scratch/lib/a.ex", "/s/scratch/lib/b.ex"];
-    let stdout = br#"{"issues":[{"category":"readability","check":"Credo.Check.Readability.ModuleDoc","column":11,"filename":"lib/b.ex","line_no":1,"message":"Modules should have a @moduledoc tag.","priority":1,"trigger":"B"}]}"#;
-    let found = parse_output(
-        "credo",
-        "credo",
-        &Output {
-            code: Some(1),
-            stderr: b"dx-credo: {\"invalid\":[]}\n".to_vec(),
-            stdout: stdout.to_vec(),
-        },
-        &Batch {
-            around: &[],
-            config: None,
-            cwd: root,
-            names: &names,
-            rels: &["lib/a.ex", "lib/b.ex"],
-            staged: &names,
-            texts: &[],
-        },
-    )
-    .unwrap();
-    let placed: Vec<(&str, &str)> = found
-        .iter()
-        .map(|each| (each.file.as_str(), each.finding.rule_id.as_str()))
-        .collect();
-    assert_eq!(
-        placed,
-        [("/s/scratch/lib/b.ex", "credo/Readability.ModuleDoc")]
-    );
+    for (tool_id, stdout, stderr, code, rule) in cases {
+        let found = parse_output(
+            tool_id,
+            tool_id,
+            &Output {
+                code: Some(code),
+                stderr: stderr.as_bytes().to_vec(),
+                stdout: stdout.as_bytes().to_vec(),
+            },
+            &Batch {
+                around: &[],
+                config: None,
+                cwd: root,
+                names: &names,
+                rels: &["lib/a.ex", "lib/b.ex"],
+                staged: &names,
+                texts: &[],
+            },
+        )
+        .unwrap();
+        let placed: Vec<(&str, &str)> = found
+            .iter()
+            .map(|each| (each.file.as_str(), each.finding.rule_id.as_str()))
+            .collect();
+        assert_eq!(placed, [("/s/scratch/lib/b.ex", rule)], "{tool_id}");
+    }
 }
 
 #[test]

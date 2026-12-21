@@ -51,6 +51,7 @@ use quality_adapter::parsers::ormolu::parse_ormolu;
 use quality_adapter::parsers::pkl::parse_pkl;
 use quality_adapter::parsers::pmd::parse_pmd;
 use quality_adapter::parsers::qmlformat::parse_qmlformat;
+use quality_adapter::parsers::regal::parse_regal;
 use quality_adapter::parsers::rustfmt::parse_rustfmt;
 use quality_adapter::parsers::scalafix::parse_scalafix;
 use quality_adapter::parsers::scalafmt::parse_scalafmt;
@@ -59,6 +60,7 @@ use quality_adapter::parsers::staticcheck::parse_staticcheck;
 use quality_adapter::parsers::swift_format::parse_swift_format;
 use quality_adapter::parsers::swift_lint::parse_swift_lint;
 use quality_adapter::parsers::terraform::parse_terraform;
+use quality_adapter::parsers::tflint::parse_tflint;
 use quality_adapter::parsers::thrift::parse_thrift;
 use quality_adapter::parsers::topiary::parse_topiary;
 use quality_adapter::parsers::zig_ast_check::parse_zig_ast_check;
@@ -328,6 +330,11 @@ pub fn parse_output(
             parse_qmlformat(&stdout, out.code, text, name)
         }
         "remark" => parse_remark(&out.stdout, &out.stderr, out.code, names),
+        "regal" => {
+            return scratch_relative(tool_id, batch, true, |shown| {
+                parse_regal(&out.stdout, &out.stderr, out.code, shown)
+            });
+        }
         "rubocop" => parse_rubocop(&out.stdout, &out.stderr, out.code, names, cwd),
         "ruff" | "ruff_format" => return ruff(tool_id, parser, out, batch),
         "rustfmt" => return rustfmt(tool_id, out, batch),
@@ -356,6 +363,11 @@ pub fn parse_output(
         "taplo" => parse_taplo_lint(&out.stderr, out.code, names),
         "taplo_format" => parse_taplo_format_check(&out.stderr, out.code, names),
         "terraform" => parse_terraform(&out.stdout, &out.stderr, out.code, names, cwd),
+        "tflint" => {
+            return scratch_relative(tool_id, batch, true, |shown| {
+                parse_tflint(&out.stdout, out.code, shown)
+            });
+        }
         "tinymist" => parse_tinymist(&out.stdout, &out.stderr, out.code, batch.staged),
         "tombi" => {
             let report = written(tool_id, batch, TOMBI_REPORT_REL, |err| {

@@ -3,9 +3,6 @@
 
 # Correctness: flags that change what a build or test produces.
 
-# Only the patched Bazel in .bazelversion knows this flag, so any other Bazel stops here.
-common --rules_dx_requires_patched_bazel
-
 # Print the full command line of a failed action.
 build --verbose_failures
 
@@ -21,15 +18,6 @@ common --http_max_parallel_downloads=32
 # Fail when MODULE.bazel asks for an older version of a dependency than the build resolves.
 common --check_direct_dependencies=error
 
-# Keep target-only Starlark settings out of the exec configuration.
-common --incompatible_exclude_starlark_flags_from_exec_config
-
-# Keep the target's Xcode version and Xcode config out of the exec configuration.
-common --experimental_exclude_xcode_from_exec_config
-
-# Give a target platform named through an alias the configuration of the platform it names.
-common --experimental_resolve_platform_aliases
-
 # Reject cfg = "host" in rule attributes; rules use cfg = "exec".
 common --incompatible_disable_starlark_host_transitions
 
@@ -44,12 +32,6 @@ common --incompatible_check_external_repo_source_dir_package_boundary
 
 # Resolve the toolchains rules_dx registers for shared toolchain types.
 common --@rules_dx//config:toolchains=true
-
-# Resolve those toolchains for tools built in the exec configuration.
-common --experimental_propagate_custom_flag=@rules_dx//config:toolchains
-
-# Analyze a toolchain declaration once, not once per configuration, when it doesn't depend on one.
-common --experimental_analyze_toolchain_declarations_once
 
 # Include headers from external repositories as system headers.
 build --features=external_include_paths
@@ -102,9 +84,6 @@ common:windows --action_env=PATH=/usr/bin;C:\\Windows;C:\\Windows\\System32;C:\\
 # On Windows, give host-tool actions that PATH too.
 common:windows --host_action_env=PATH=/usr/bin;C:\\Windows;C:\\Windows\\System32;C:\\Windows\\System32\\WindowsPowerShell\\v1.0
 
-# On Windows, run genrules and shell actions with the pinned MSYS2 bash, an input of each action.
-common:windows --shell_executable_target=@rules_dx//core/msys2:bash
-
 # On Windows, keep the Zig cache in the execution root.
 common:windows --repo_env=RULES_ZIG_CACHE_PREFIX_WINDOWS=bazel-out/zig-cache
 
@@ -118,7 +97,7 @@ common:windows --host_platform=@rules_dx//tools/platforms:windows_msvc_host
 common:windows --extra_execution_platforms=@rules_dx//tools/platforms:windows_msvc_host,@rules_dx//tools/platforms:host
 
 # On Windows, name the MSVC-ABI host output directory wx.
-common:windows --experimental_override_platform_cpu_name=@rules_dx//tools/platforms:windows_msvc_host=wx
+common:windows --override_platform_cpu_name=@rules_dx//tools/platforms:windows_msvc_host=wx
 
 # On macOS, make the host the rules_dx platform of this host too.
 common:macos --host_platform=@rules_dx//tools/platforms:host_platform
@@ -218,9 +197,6 @@ common --experimental_async_execution
 # Open up to 256 remote connections so cache lookups are not queued behind each other.
 common --remote_max_connections=256
 
-# Look an action up in the cache once more before it runs if it missed the cache at least 30 seconds earlier.
-common --experimental_remote_cache_recheck_after=30s
-
 # Under --config=ci, build locally when the remote cache fails.
 common:ci --remote_local_fallback
 
@@ -278,10 +254,10 @@ common --local_resources=cpu=HOST_CPUS*.75
 startup --shutdown_on_low_sys_mem
 
 # Drop disk cache entries unused for 14 days.
-common --experimental_disk_cache_gc_max_age=14d
+common --disk_cache_gc_max_age=14d
 
 # Keep the disk cache under 40 GB.
-common --experimental_disk_cache_gc_max_size=40G
+common --disk_cache_gc_max_size=40G
 
 # Keep the repository cache downloads under 30 GB.
 common --experimental_repository_cache_gc_max_size=30G
@@ -298,20 +274,11 @@ common --repo_contents_cache_gc_max_size=80G
 # Collect the repository contents cache once the server has idled for 2 minutes.
 common --repo_contents_cache_gc_idle_delay=2m
 
-# Keep repository contents cache entries used in the last 3 hours, even above the size limit.
-common --repo_contents_cache_gc_keep_recent=3h
-
-# Collect the least recently used repository contents cache entries while the disk has under 50 GB free.
-common --repo_contents_cache_gc_min_free_space=50G
-
-# Make repos read-only once they enter the repository contents cache, so no build edits a shared copy.
-common --experimental_repo_contents_cache_read_only
-
 # Drop action cache entries unused for 14 days.
-common --experimental_action_cache_gc_max_age=14d
+common --action_cache_gc_max_age=14d
 
 # Delete the install bases of Bazel binaries unused for 7 days.
-common --experimental_install_base_gc_max_age=7d
+common --install_base_gc_max_age=7d
 
 # Shrink persistent worker pools when memory runs low.
 build --experimental_shrink_worker_pool
@@ -340,9 +307,6 @@ build --worker_max_instances=DxQualityPlan=HOST_CPUS*4
 # Run four quality parse workers per CPU, as for plans.
 build --worker_max_instances=DxQualityParse=HOST_CPUS*4
 
-# Give free local CPUs to compile actions before lint actions, which no other action waits on.
-common --modify_execution_info=(Clippy|ClangTidy|CompileCheck|JavacCheck|KotlincCheck|RustcCheck|ScalacCheck|DxRealQuality.*)=+low-local-priority
-
 # Under --config=ci, schedule local actions on every CPU.
 common:ci --local_resources=cpu=HOST_CPUS
 
@@ -351,9 +315,6 @@ common:ci --disk_cache=
 
 # Under --config=ci, drop repository contents cache entries unused for 60 days.
 common:ci --repo_contents_cache_gc_max_age=60d
-
-# Under --config=ci, hold the repository contents cache to its size limit however recently its entries were used.
-common:ci --repo_contents_cache_gc_keep_recent=0
 
 # Compiler warnings fail the build.
 common --@rules_dx//config:warnings_as_errors=true

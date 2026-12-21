@@ -1,4 +1,5 @@
 use dx_testing::CommandExt as _;
+use dx_update::backend::UV_VERSION_LINE;
 use std::env;
 use std::fs;
 use std::io::{self, Write as _};
@@ -92,7 +93,7 @@ fn bazel(args: &[String]) -> Result<Option<i32>, String> {
 fn uv(args: &[String]) -> Result<(), String> {
     match args.first().map(String::as_str) {
         Some("--version") => {
-            writeln!(io::stdout(), concat!("uv ", env!("DX_UV_VERSION")))
+            writeln!(io::stdout(), "{UV_VERSION_LINE}")
                 .map_err(|error| format!("write stdout: {error}"))?;
         }
         Some("lock") => {

@@ -1,7 +1,6 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 
-# Why: Bazel runs the genrules of the package of --shell_executable_target with the shell of the machine, so this one needs its own package.
 genrule(
     name = "mktemp_probe",
     outs = ["mktemp_probe.txt"],

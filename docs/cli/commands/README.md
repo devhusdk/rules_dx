@@ -232,23 +232,11 @@ stay the same from one command to the next. Bazel limits the file contents, and
 the many small files of fetched repositories take about 3% more on disk. It also
 sets `--repo_contents_cache_gc_idle_delay=2m` and
 `--experimental_repository_cache_gc_idle_delay=2m`, so both caches are
-collected once the server has idled for 2 minutes. The size limit keeps
-repository contents cache entries used in the last 3 hours
-(`--repo_contents_cache_gc_keep_recent=3h`, off under `--config=ci`), and while
-the disk has less than 50 GB free, Bazel deletes the least recently used
-entries, recent ones included (`--repo_contents_cache_gc_min_free_space=50G`).
-On a disk where an eighth of the total size is less than that, as on CI
-runners, `dx` lowers the free space floor to that eighth. `dx` skips both when
-the cache is on a network filesystem or the filesystem does not answer within
-half a second, and a `--repo_contents_cache_gc_max_size` or
-`--repo_contents_cache_gc_min_free_space` that you set in a bazelrc or on the
-command line wins. Neither flag is part of the keys of the `dx` graph
-cache. With
-`--experimental_repo_contents_cache_read_only`, a fetched repository becomes
-read-only when it enters the repository contents cache, so a build cannot edit
-the shared copy through `external/`. A build step that writes into an external
-repository fails with a permission error; copy the files into its output
-instead. This has no effect on Windows. `dx` passes the repository cache flags for its own
+collected once the server has idled for 2 minutes. `dx` skips the size limit
+when the cache is on a network filesystem or the filesystem does not answer
+within half a second, and a `--repo_contents_cache_gc_max_size` that you set in
+a bazelrc or on the command line wins. The flag is not part of the keys of the
+`dx` graph cache. `dx` passes the repository cache flags for its own
 build. The `disk_low` line is not printed under `CI=true`.
 
 ## Environment
@@ -368,8 +356,7 @@ dx lints `main` with the target's sources, unless you set it to a label.
 `@rules_dx//dx/launch:dx` runs every command. You load rules from the files below. Every
 other file is private: do not load it or depend on it.
 
-rules_dx needs the patched Bazel that `.bazelversion` names. Any other Bazel
-stops at the `--rules_dx_requires_patched_bazel` flag in `.dx/bazelrc`.
+rules_dx is tested with the Bazel that `.bazelversion` names.
 
 Language rules:
 

@@ -22,7 +22,6 @@ exports_files([
     "stage0_linkmode.patch",
     "runtime_consumer_reset.patch",
     "mingw_sanitizer_ms_extensions.patch",
-    "runtime_lcov_reset.patch",
     "coverage_instrumentation_filter.patch",
     "version_tags.patch",
     "runtime_consumer_os_reset.patch",

@@ -11,11 +11,6 @@ pub const PRESET_FILE: &str = ".dx/bazelrc";
 
 const HEADER_MARKER: &str = "# Vendored Bazel execution preset -- GENERATED";
 
-const PATCHED_BAZEL_FLAGS: [Flag; 1] = [(
-    "common --rules_dx_requires_patched_bazel",
-    "Only the patched Bazel in .bazelversion knows this flag, so any other Bazel stops here.",
-)];
-
 const UPSTREAM_FLAGS: [Flag; 3] = [
     (
         "build --verbose_failures",
@@ -31,18 +26,10 @@ const UPSTREAM_FLAGS: [Flag; 3] = [
     ),
 ];
 
-const TOOLCHAIN_FLAGS: [Flag; 5] = [
+const TOOLCHAIN_FLAGS: [Flag; 3] = [
     (
         "common --@rules_dx//config:toolchains=true",
         "Resolve the toolchains rules_dx registers for shared toolchain types.",
-    ),
-    (
-        "common --experimental_propagate_custom_flag=@rules_dx//config:toolchains",
-        "Resolve those toolchains for tools built in the exec configuration.",
-    ),
-    (
-        "common --experimental_analyze_toolchain_declarations_once",
-        "Analyze a toolchain declaration once, not once per configuration, when it doesn't depend on one.",
     ),
     (
         "build --features=external_include_paths",
@@ -64,7 +51,7 @@ const CUDA_FLAGS: [Flag; 1] = [(
     "Link CUDA code against the static CUDA runtime in every configuration, so tools built for the exec configuration below a CUDA target share one build.",
 )];
 
-const MODULE_FLAGS: [Flag; 5] = [
+const MODULE_FLAGS: [Flag; 2] = [
     (
         "common --http_max_parallel_downloads=32",
         "Download 32 files at once, not 8; resolving modules without a repository cache fetches hundreds of small registry files.",
@@ -72,18 +59,6 @@ const MODULE_FLAGS: [Flag; 5] = [
     (
         "common --check_direct_dependencies=error",
         "Fail when MODULE.bazel asks for an older version of a dependency than the build resolves.",
-    ),
-    (
-        "common --incompatible_exclude_starlark_flags_from_exec_config",
-        "Keep target-only Starlark settings out of the exec configuration.",
-    ),
-    (
-        "common --experimental_exclude_xcode_from_exec_config",
-        "Keep the target's Xcode version and Xcode config out of the exec configuration.",
-    ),
-    (
-        "common --experimental_resolve_platform_aliases",
-        "Give a target platform named through an alias the configuration of the platform it names.",
     ),
 ];
 
@@ -184,7 +159,7 @@ const RUNFILES_FLAGS: [Flag; 1] = [(
     "Build a runfiles tree only when an action or bazel run reads it, not for every target.",
 )];
 
-const WINDOWS_FLAGS: [Flag; 8] = [
+const WINDOWS_FLAGS: [Flag; 7] = [
     (
         r"common:windows --action_env=PATH=/usr/bin;C:\\Windows;C:\\Windows\\System32;C:\\Windows\\System32\\WindowsPowerShell\\v1.0",
         "On Windows, give actions the same PATH on every host, the shell's own /usr/bin and then the system directories.",
@@ -192,10 +167,6 @@ const WINDOWS_FLAGS: [Flag; 8] = [
     (
         r"common:windows --host_action_env=PATH=/usr/bin;C:\\Windows;C:\\Windows\\System32;C:\\Windows\\System32\\WindowsPowerShell\\v1.0",
         "On Windows, give host-tool actions that PATH too.",
-    ),
-    (
-        "common:windows --shell_executable_target=@rules_dx//core/msys2:bash",
-        "On Windows, run genrules and shell actions with the pinned MSYS2 bash, an input of each action.",
     ),
     (
         "common:windows --repo_env=RULES_ZIG_CACHE_PREFIX_WINDOWS=bazel-out/zig-cache",
@@ -214,7 +185,7 @@ const WINDOWS_FLAGS: [Flag; 8] = [
         "On Windows, prefer the MSVC-ABI host for actions and keep the plain host as a fallback.",
     ),
     (
-        "common:windows --experimental_override_platform_cpu_name=@rules_dx//tools/platforms:windows_msvc_host=wx",
+        "common:windows --override_platform_cpu_name=@rules_dx//tools/platforms:windows_msvc_host=wx",
         "On Windows, name the MSVC-ABI host output directory wx.",
     ),
 ];
@@ -292,7 +263,7 @@ const TELEMETRY_FLAGS: [Flag; 1] = [(
     "Opt out of aspect_tools_telemetry usage reports.",
 )];
 
-const RESOURCE_FLAGS: [Flag; 32] = [
+const RESOURCE_FLAGS: [Flag; 28] = [
     (
         "startup --host_jvm_args=-XX:MaxHeapFreeRatio=30",
         "Let the Bazel server return unused heap to the system sooner.",
@@ -334,11 +305,11 @@ const RESOURCE_FLAGS: [Flag; 32] = [
         "Stop an idle Bazel server when the host runs low on memory.",
     ),
     (
-        "common --experimental_disk_cache_gc_max_age=14d",
+        "common --disk_cache_gc_max_age=14d",
         "Drop disk cache entries unused for 14 days.",
     ),
     (
-        "common --experimental_disk_cache_gc_max_size=40G",
+        "common --disk_cache_gc_max_size=40G",
         "Keep the disk cache under 40 GB.",
     ),
     (
@@ -362,23 +333,11 @@ const RESOURCE_FLAGS: [Flag; 32] = [
         "Collect the repository contents cache once the server has idled for 2 minutes.",
     ),
     (
-        "common --repo_contents_cache_gc_keep_recent=3h",
-        "Keep repository contents cache entries used in the last 3 hours, even above the size limit.",
-    ),
-    (
-        "common --repo_contents_cache_gc_min_free_space=50G",
-        "Collect the least recently used repository contents cache entries while the disk has under 50 GB free.",
-    ),
-    (
-        "common --experimental_repo_contents_cache_read_only",
-        "Make repos read-only once they enter the repository contents cache, so no build edits a shared copy.",
-    ),
-    (
-        "common --experimental_action_cache_gc_max_age=14d",
+        "common --action_cache_gc_max_age=14d",
         "Drop action cache entries unused for 14 days.",
     ),
     (
-        "common --experimental_install_base_gc_max_age=7d",
+        "common --install_base_gc_max_age=7d",
         "Delete the install bases of Bazel binaries unused for 7 days.",
     ),
     (
@@ -417,10 +376,6 @@ const RESOURCE_FLAGS: [Flag; 32] = [
         "build --worker_max_instances=DxQualityParse=HOST_CPUS*4",
         "Run four quality parse workers per CPU, as for plans.",
     ),
-    (
-        "common --modify_execution_info=(Clippy|ClangTidy|CompileCheck|JavacCheck|KotlincCheck|RustcCheck|ScalacCheck|DxRealQuality.*)=+low-local-priority",
-        "Give free local CPUs to compile actions before lint actions, which no other action waits on.",
-    ),
 ];
 
 const SANDBOX_FLAGS: [Flag; 3] = [
@@ -443,7 +398,7 @@ const OUTPUT_PATH_FLAGS: [Flag; 1] = [(
     "Drop the configuration from output paths of actions that support it.",
 )];
 
-const REMOTE_CACHE_FLAGS: [Flag; 8] = [
+const REMOTE_CACHE_FLAGS: [Flag; 7] = [
     (
         "common --remote_cache_compression",
         "Compress remote cache transfers with zstd.",
@@ -471,10 +426,6 @@ const REMOTE_CACHE_FLAGS: [Flag; 8] = [
     (
         "common --remote_max_connections=256",
         "Open up to 256 remote connections so cache lookups are not queued behind each other.",
-    ),
-    (
-        "common --experimental_remote_cache_recheck_after=30s",
-        "Look an action up in the cache once more before it runs if it missed the cache at least 30 seconds earlier.",
     ),
 ];
 
@@ -513,7 +464,7 @@ const CI_PERFORMANCE_FLAGS: [Flag; 8] = [
     ),
 ];
 
-const CI_RESOURCE_FLAGS: [Flag; 4] = [
+const CI_RESOURCE_FLAGS: [Flag; 3] = [
     (
         "common:ci --local_resources=cpu=HOST_CPUS",
         "Under --config=ci, schedule local actions on every CPU.",
@@ -526,17 +477,12 @@ const CI_RESOURCE_FLAGS: [Flag; 4] = [
         "common:ci --repo_contents_cache_gc_max_age=60d",
         "Under --config=ci, drop repository contents cache entries unused for 60 days.",
     ),
-    (
-        "common:ci --repo_contents_cache_gc_keep_recent=0",
-        "Under --config=ci, hold the repository contents cache to its size limit however recently its entries were used.",
-    ),
 ];
 
 const SECTIONS: [(&str, &[&[Flag]]); 3] = [
     (
         "Correctness: flags that change what a build or test produces.",
         &[
-            &PATCHED_BAZEL_FLAGS,
             &UPSTREAM_FLAGS,
             &MODULE_FLAGS,
             &STRICTNESS_FLAGS,
@@ -960,11 +906,6 @@ mod tests {
         assert!(!flags.iter().any(
             |flag| flag.starts_with("common:") && flag.contains("--experimental_output_paths")
         ));
-    }
-
-    #[test]
-    fn repo_contents_cache_entries_are_read_only() {
-        assert!(render("my_dx").contains("common --experimental_repo_contents_cache_read_only\n"));
     }
 
     #[test]

@@ -63,10 +63,10 @@ pub fn bazelrc(config: &Config, repository_cache: &Path) -> String {
             )]);
             let budget = Shares::of(config.limit);
             text.extend([format!(
-                "common --experimental_disk_cache_gc_max_size={}\n",
+                "common --disk_cache_gc_max_size={}\n",
                 size(budget.disk_cache)
             )]);
-            text.push_str("common --experimental_disk_cache_gc_idle_delay=1s\n");
+            text.push_str("common --disk_cache_gc_idle_delay=1s\n");
             text.extend([
                 format!(
                     "common --repo_contents_cache={}\n",

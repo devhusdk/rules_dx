@@ -256,7 +256,8 @@ fn gap(id: &Id, aborted: Option<String>) -> EventGap {
         | Id::Workspace(_)
         | Id::BuildMetadata(_)
         | Id::ConvenienceSymlinksIdentified(_)
-        | Id::ExecRequest(_) => {}
+        | Id::ExecRequest(_)
+        | Id::SkyvalueUploaded(_) => {}
     }
     gap
 }
@@ -341,6 +342,17 @@ mod tests {
             found.gaps(&["targetConfigured"])[0].outcome(),
             "failed_to_build"
         );
+    }
+
+    #[test]
+    fn an_announced_skyvalue_upload_is_a_gap_of_its_own_kind() {
+        let found = ledger(&[
+            r#"{"id":{"progress":{"opaqueCount":1}},"children":[{"skyvalueUploaded":{"key":"k"}}]}"#,
+        ]);
+        let gaps = found.gaps(&["skyvalueUploaded"]);
+        assert_eq!(gaps.len(), 1);
+        assert_eq!(gaps[0].kind, "skyvalueUploaded");
+        assert_eq!(gaps[0].label, None);
     }
 
     #[test]

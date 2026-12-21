@@ -1,0 +1,12 @@
+Upstream: held (tokio-rs/prost)
+--- a/src/main/java/com/google/devtools/build/lib/skyframe/serialization/analysis/proto/analysis_cache_service_metadata_status.proto
++++ b/src/main/java/com/google/devtools/build/lib/skyframe/serialization/analysis/proto/analysis_cache_service_metadata_status.proto
+@@ -12,7 +12,7 @@
+ // See the License for the specific language governing permissions and
+ // limitations under the License.
+ 
+-edition = "2023";
++syntax = "proto3";
+ 
+ package devtools_blaze_proto;
+ 

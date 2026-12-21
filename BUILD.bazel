@@ -317,6 +317,7 @@ exports_files([
     "CONTRIBUTING.md",
     "LICENSE",
     "RELEASING.md",
+    "SECURITY.md",
     ".bazelignore",
     ".bazelrc",
     ".bazelversion",

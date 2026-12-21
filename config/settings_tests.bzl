@@ -131,8 +131,8 @@ def runtime_reset_tests(name):
             expect_equal("runtime_reset_rust_settings", Label("@rules_rust//rust/settings:clippy_flag") in RUNTIME_RESET_SETTINGS, True),
             expect_equal(
                 "runtime_reset_transition_settings",
-                transition_settings({"experimental_use_llvm_covmap": True, Label("//zig:kcov"): True}),
-                {"//command_line_option:experimental_use_llvm_covmap": True, str(Label("//zig:kcov")): True},
+                transition_settings({"extra_toolchains": [], Label("//zig:kcov"): True}),
+                {"//command_line_option:extra_toolchains": [], str(Label("//zig:kcov")): True},
             ),
             expect_equal("rust_settings_unset", rust_settings_bzl(None).endswith("\nRUST_SETTINGS = True\n"), True),
             expect_equal("rust_settings_empty", rust_settings_bzl("").endswith("\nRUST_SETTINGS = True\n"), True),

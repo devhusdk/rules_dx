@@ -18,7 +18,6 @@ _UNSHIPPED_PACKAGES = [
     ".bcr/**",
     ".dx/**",
     "bazel-*/**",
-    "e2e/**",
     "**/*_test/**",
     "**/*fixture/**",
 ] + ["**/{}/**".format(name) for name in _TEST_DIRS]

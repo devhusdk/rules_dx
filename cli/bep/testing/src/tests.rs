@@ -1,4 +1,5 @@
 use super::{encode_event, encode_stream};
+use build_event_stream_proto::analysis_cache_service_metadata_status_proto::devtools_blaze_proto::TopLevelTargetsMatchStatus;
 use build_event_stream_proto::build_event_stream::{
     BuildEvent, TestStatus, build_event, build_event_id,
 };
@@ -97,6 +98,26 @@ fn string_int64_and_maps_encode() {
     assert_eq!(
         metrics.timing_metrics.map(|timing| timing.wall_time_in_ms),
         Some(7)
+    );
+}
+
+#[test]
+fn enums_of_imported_packages_encode() {
+    let event = decode(
+        &encode_event(&json!({
+            "id": {"buildMetrics": {}},
+            "buildMetrics": {"remoteAnalysisCacheStatistics": {"metadataLookupResult": "MATCH_STATUS_NO_MATCH"}},
+        }))
+        .expect("encode"),
+    );
+    let Some(build_event::Payload::BuildMetrics(metrics)) = event.payload else {
+        panic!("metrics payload");
+    };
+    assert_eq!(
+        metrics
+            .remote_analysis_cache_statistics
+            .map(|statistics| statistics.metadata_lookup_result()),
+        Some(TopLevelTargetsMatchStatus::MatchStatusNoMatch)
     );
 }
 

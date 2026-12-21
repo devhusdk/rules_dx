@@ -74,7 +74,6 @@ def _hub_env_impl(ctx):
 build_script_hub_env_test = platform_analysistest(_hub_env_impl, extra_target_under_test_aspects = [build_script_runs_aspect])
 
 _COMPILER = str(Label("@rules_dx//cc:compiler"))
-_TOOLCHAINS = str(Label("@rules_dx//config:toolchains"))
 _LINKER_PREFERENCE = str(Label("@rules_rust//rust/settings:toolchain_linker_preference"))
 
 def _run_action(env):
@@ -288,10 +287,7 @@ def _cross_llvm_impl(ctx):
     return analysistest.end(env)
 
 _CROSS = {"//command_line_option:platforms": str(Label("@rules_dx//tools/platforms:linux_arm64"))}
-_cross_gcc_test = platform_analysistest(_cross_gcc_impl, config_settings = dict(_CROSS, **{
-    _COMPILER: "gcc",
-    "//command_line_option:experimental_propagate_custom_flag": [_COMPILER, _TOOLCHAINS],
-}))
+_cross_gcc_test = platform_analysistest(_cross_gcc_impl, config_settings = dict(_CROSS, **{_COMPILER: "gcc"}))
 _cross_llvm_test = platform_analysistest(_cross_llvm_impl, config_settings = dict(_CROSS, **{_COMPILER: "llvm"}))
 
 def cross_build_script_identity_tests(name, target):

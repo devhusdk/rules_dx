@@ -30,6 +30,18 @@ common --experimental_exclude_xcode_from_exec_config
 # Give a target platform named through an alias the configuration of the platform it names.
 common --experimental_resolve_platform_aliases
 
+# Reject cfg = "host" in rule attributes; rules use cfg = "exec".
+common --incompatible_disable_starlark_host_transitions
+
+# Give a config_setting without a visibility attribute the package's default visibility, not public.
+common --incompatible_config_setting_private_default_visibility
+
+# Apply testonly to output files through the rule that generates them, as visibility already does.
+common --incompatible_check_testonly_for_output_files
+
+# Fail when a source directory in an external repository crosses into a sub-package, as in the main repository.
+common --incompatible_check_external_repo_source_dir_package_boundary
+
 # Resolve the toolchains rules_dx registers for shared toolchain types.
 common --@rules_dx//config:toolchains=true
 

@@ -396,7 +396,10 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
         repack(&swollen, &fat);
         let error = source_archive_error(&fat, &fixture.repo, &fixture.candidate(), &[])
             .expect_err("extra member");
-        assert!(error.to_string().contains("extra member"), "{error}");
+        assert_eq!(
+            error.to_string(),
+            "candidate: archive has extra member rules_dx-1.2.3-rc1/examples/demo/BUILD.bazel"
+        );
     }
 
     #[test]
@@ -728,9 +731,9 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
         let error = source_archive_error(&bad, &fixture.repo, &fixture.candidate(), &[])
             .expect_err("wrong prefix")
             .to_string();
-        assert!(
-            error.contains("is outside strip prefix rules_dx-1.2.3-rc1/"),
-            "{error}"
+        assert_eq!(
+            error,
+            "candidate: archive member rules_dx-9.9.9/.gitattributes is outside strip prefix rules_dx-1.2.3-rc1/"
         );
     }
 
@@ -753,16 +756,29 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
         let error = build_source_archive(&fixture.repo, &candidate, &dst, &[])
             .expect_err("foreign sha")
             .to_string();
-        assert!(
-            error.starts_with(&format!("candidate: commit {foreign} is not in ")),
-            "{error}"
-        );
         assert!(!dst.exists());
         let non_repo_error =
             build_source_archive(&fixture.path("missing"), &fixture.candidate(), &dst, &[])
                 .expect_err("non-repo")
                 .to_string();
-        assert!(non_repo_error.contains("is not in"), "{non_repo_error}");
+        let missing = fixture.path("missing");
+        assert_eq!(
+            [&error, &non_repo_error].map(|text| text.split_once(": git ").map(|(head, _)| head)),
+            [
+                Some(format!(
+                    "candidate: commit {foreign} is not in {}",
+                    fixture.repo.display()
+                )),
+                Some(format!(
+                    "candidate: commit {} is not in {}",
+                    fixture.head,
+                    missing.display()
+                )),
+            ]
+            .each_ref()
+            .map(Option::as_deref),
+            "{error}\n{non_repo_error}"
+        );
     }
 
     #[test]
@@ -862,27 +878,15 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
         let error =
             bcr_candidate_error(&source, "rules_dx", "1.2.4", &digest).expect_err("version");
         assert!(matches!(error, BcrError::StripPrefixMismatch { .. }));
-        assert!(
-            error.to_string().contains("strip_prefix mismatch"),
-            "{error}"
-        );
         let prefix = source.replace("\"rules_dx-1.2.3-rc1\"", "\"rules_dx-1.2.3\"");
         let prefix_error =
             bcr_candidate_error(&prefix, "rules_dx", VERSION, &digest).expect_err("prefix");
-        assert!(
-            prefix_error.to_string().contains("strip_prefix mismatch"),
-            "{prefix_error}"
-        );
         let integrity_error = bcr_candidate_error(&source, "rules_dx", VERSION, &"0".repeat(64))
             .expect_err("integrity");
         assert!(matches!(
             integrity_error,
             BcrError::IntegrityMismatch { .. }
         ));
-        assert!(
-            integrity_error.to_string().contains("integrity mismatch"),
-            "{integrity_error}"
-        );
         assert!(matches!(
             Candidate::new("0.0.0", &fixture.head),
             Err(CandidateError::Bcr(BcrError::UnpublishableVersion))
@@ -890,9 +894,25 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
         let registry_error = stage_local_registry(Path::new("relative"), &candidate, &archive)
             .expect_err("relative registry")
             .to_string();
-        assert!(
-            registry_error.contains("must be absolute"),
-            "{registry_error}"
+        assert_eq!(
+            [
+                error.to_string(),
+                prefix_error.to_string(),
+                integrity_error.to_string(),
+                registry_error,
+            ],
+            [
+                "bcr: candidate source.json strip_prefix mismatch: want \"rules_dx-1.2.4\", got \"rules_dx-1.2.3-rc1\"",
+                "bcr: candidate source.json strip_prefix mismatch: want \"rules_dx-1.2.3-rc1\", got \"rules_dx-1.2.3\"",
+                &format!(
+                    "bcr: candidate source.json integrity mismatch: archive sha256 {} wants \"{}\", metadata carries \"{}\" (refusing to replace immutable version artifacts)",
+                    "0".repeat(64),
+                    bcr_integrity_of_digest(&"0".repeat(64)).expect("zero integrity"),
+                    bcr_integrity_of_digest(&digest).expect("integrity"),
+                ),
+                "candidate: registry dir relative must be absolute",
+            ]
+            .map(str::to_owned)
         );
     }
 
@@ -1181,15 +1201,20 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
         let error = write_release_source(&fixture.repo, &candidate, Path::new("relative"), &[])
             .expect_err("relative")
             .to_string();
-        assert!(error.contains("must be absolute"), "{error}");
         let out = fixture.path("conflict");
         dx_testing::write(&out.join("source.json"), "{}\n");
         let conflict_error = write_release_source(&fixture.repo, &candidate, &out, &[])
             .expect_err("conflict")
             .to_string();
-        assert!(
-            conflict_error.contains("different bytes"),
-            "{conflict_error}"
+        assert_eq!(
+            [error, conflict_error],
+            [
+                "candidate: output directory relative must be absolute".to_owned(),
+                format!(
+                    "candidate: {} already exists with different bytes (release assets are immutable)",
+                    out.join("source.json").display()
+                ),
+            ]
         );
         assert!(!out.join(format!("rules_dx-{VERSION}.tar.gz")).exists());
     }

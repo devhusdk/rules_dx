@@ -19,7 +19,7 @@ use super::bazelrc::{copy_includes, refresh_slot_bazelrc};
 use super::hold::{delete_surplus, describe_holder, hold, holder_alive, reclaimable, stamp};
 use super::list::stop_check;
 
-use super::reclaim::{disk_low, drop_bases, low_disk, reclaim_locked};
+use super::reclaim::{PRUNE_ADVICE, disk_low, drop_bases, is_low, low_disk, reclaim_locked};
 use super::release::{bases_of, stop_server};
 use super::slot::{delete_slot, size};
 use super::sweep::sweep;
@@ -480,15 +480,21 @@ pub(super) fn disk_pressure(
     let low = low_disk(host, &pool.base);
     let low_now = low.is_some();
     let mut warning = low.map(|found| reclaim_locked(pool, host, Some(slot), found, lock).warning);
-    if let Some(dropped) = make_room(pool, host, branch, reuse)? {
+    if let Some((dropped, still_low)) = make_room(pool, host, branch, reuse)? {
+        let advice = if still_low { PRUNE_ADVICE } else { "" };
         match warning.as_mut() {
             Some(found) => {
-                found.message = format!("{}; {dropped}", found.message);
+                // Why: the reclaim advice was written before make_room freed space; only the disk after make_room decides it.
+                let reclaimed = found
+                    .message
+                    .strip_suffix(PRUNE_ADVICE)
+                    .unwrap_or(&found.message);
+                found.message = format!("{reclaimed}; {dropped}{advice}");
             }
             None => {
                 warning = Some(Warning {
                     code: "disk_low",
-                    message: dropped,
+                    message: format!("{dropped}{advice}"),
                 });
             }
         }
@@ -719,7 +725,7 @@ pub(super) fn make_room(
     host: &dyn Host,
     branch: &str,
     reuse: Option<u32>,
-) -> Result<Option<String>, WorktreeError> {
+) -> Result<Option<(String, bool)>, WorktreeError> {
     let full = |space: Option<DiskSpace>| space.filter(|found| crate::disk::is_full(found.free));
     let Some(mut space) = full(host.disk_space(&pool.base)) else {
         return Ok(None);
@@ -738,9 +744,12 @@ pub(super) fn make_room(
                 space = still;
             } else {
                 let free = after.map_or_else(|| "unknown".to_owned(), |found| size(found.free));
-                return Ok(Some(format!(
-                    "disk full: {} free; removed the output bases of slot {slot}, which this lease reuses; {free} free now",
-                    size(space.free)
+                return Ok(Some((
+                    format!(
+                        "disk full: {} free; removed the output bases of slot {slot}, which this lease reuses; {free} free now",
+                        size(space.free)
+                    ),
+                    after.is_some_and(is_low),
                 )));
             }
         }

@@ -20,6 +20,8 @@ use super::release::{bases_of, stop_server};
 use super::slot::size;
 use super::{BASE_DEPTH, Reclaim, STALE_AFTER_SECS, Trigger, Warning};
 
+pub(super) const PRUNE_ADVICE: &str = "; run dx worktree prune --apply";
+
 pub(super) fn is_low(space: DiskSpace) -> bool {
     crate::disk::is_low(space.free, space.total)
 }
@@ -277,7 +279,7 @@ pub(super) fn reclaim_host_wide(
         );
     }
     if is_low(after) {
-        message.push_str("; run dx worktree prune --apply");
+        message.push_str(PRUNE_ADVICE);
     }
     Reclaim {
         removed: reclaimed,

@@ -265,8 +265,9 @@ def quality_execution_requirements(kind):
     fail("unknown quality action kind: " + kind)
 
 def quality_split_requirements(kind, mnemonic, tool_paths):
-    """Returns the execution requirements of a split action, whose workers only serve actions of its mnemonic and tools."""
-    return quality_execution_requirements(kind) | {"worker-key-mnemonic": mnemonic + "_" + str(hash(" ".join(tool_paths)))}
+    """Returns the execution requirements of a split action, whose workers only serve actions of its mnemonic and tools; tool-less actions pool under the bare mnemonic."""
+    pool = mnemonic + "_" + str(hash(" ".join(tool_paths))) if tool_paths else mnemonic
+    return quality_execution_requirements(kind) | {"worker-key-mnemonic": pool}
 
 _PATH_MAPPED = {"supports-path-mapping": "1"}
 

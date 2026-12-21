@@ -60,7 +60,7 @@ quality_cache_key_shared_test = target_test(
 _CACHE_SKIPS = ["local", "no-cache", "no-remote", "no-remote-cache"]
 
 def quality_requirements_test(name):
-    """Declares the test that plan, exec, hosted exec, parse and upstream-only runner actions use the remote cache and run as workers pooled by their tools, a hosted exec is singleplex, and plan and parse reserve no resources."""
+    """Declares the test that plan, exec, hosted exec, parse and upstream-only runner actions use the remote cache and run as workers pooled by their tools or, without tools, by their mnemonic, a hosted exec is singleplex, and plan and parse reserve no resources."""
     checks = []
     for kind in ["plan", "exec", "hosted", "parse", "upstream"]:
         requirements = quality_execution_requirements(kind)
@@ -74,6 +74,8 @@ def quality_requirements_test(name):
         requirements = quality_split_requirements(kind, mnemonic, erlang)
         checks.append(expect_equal(kind + " is a split action of its kind", {key: value for key, value in requirements.items() if key != "worker-key-mnemonic"}, quality_execution_requirements(kind)))
         checks.append(expect_equal(kind + " pools workers by its tools", requirements["worker-key-mnemonic"] == quality_split_requirements(kind, mnemonic, python)["worker-key-mnemonic"], False))
+    for mnemonic in ["DxQualityPlan", "DxQualityParse"]:
+        checks.append(expect_equal(mnemonic + " without tools pools under the mnemonic the preset sizes", quality_split_requirements("plan", mnemonic, [])["worker-key-mnemonic"], mnemonic))
     checks.append(expect_equal("plan and parse with the same tools use separate pools", quality_split_requirements("plan", "DxQualityPlan", erlang)["worker-key-mnemonic"] == quality_split_requirements("parse", "DxQualityParse", erlang)["worker-key-mnemonic"], False))
     for os_name in ["linux", "osx", "windows"]:
         checks.append(expect_equal("plan and parse reserve local resources on " + os_name, dx_quality_worker_resources(os_name, 1 << 30), {"cpu": 0, "memory": 0}))

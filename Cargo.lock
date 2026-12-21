@@ -611,6 +611,9 @@ dependencies = [
 [[package]]
 name = "cc_tests"
 version = "0.0.0"
+dependencies = [
+ "object",
+]
 
 [[package]]
 name = "cc_tests_gcc_linux_arm64"

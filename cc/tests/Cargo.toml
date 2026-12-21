@@ -4,6 +4,14 @@ name = "cc_tests"
 version = "0.0.0"
 edition = "2024"
 
+[dependencies]
+object = { version = "0.36", default-features = false, features = [
+  "std",
+  "read_core",
+  "coff",
+  "archive",
+] }
+
 [[test]]
 name = "driver_policy_test"
 path = "driver_policy.rs"
@@ -19,3 +27,7 @@ path = "foreign_cmake_msvc_log.rs"
 [[test]]
 name = "foreign_cmake_cross_test"
 path = "foreign_cmake_cross.rs"
+
+[[test]]
+name = "msvc_crt_pdb_test"
+path = "msvc_crt_pdb.rs"

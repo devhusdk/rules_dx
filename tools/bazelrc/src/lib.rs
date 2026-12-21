@@ -87,6 +87,25 @@ const MODULE_FLAGS: [Flag; 5] = [
     ),
 ];
 
+const STRICTNESS_FLAGS: [Flag; 4] = [
+    (
+        "common --incompatible_disable_starlark_host_transitions",
+        "Reject cfg = \"host\" in rule attributes; rules use cfg = \"exec\".",
+    ),
+    (
+        "common --incompatible_config_setting_private_default_visibility",
+        "Give a config_setting without a visibility attribute the package's default visibility, not public.",
+    ),
+    (
+        "common --incompatible_check_testonly_for_output_files",
+        "Apply testonly to output files through the rule that generates them, as visibility already does.",
+    ),
+    (
+        "common --incompatible_check_external_repo_source_dir_package_boundary",
+        "Fail when a source directory in an external repository crosses into a sub-package, as in the main repository.",
+    ),
+];
+
 const COVERAGE_FLAGS: [Flag; 6] = [
     (
         "common --enable_platform_specific_config",
@@ -512,6 +531,7 @@ const SECTIONS: [(&str, &[&[Flag]]); 3] = [
             &PATCHED_BAZEL_FLAGS,
             &UPSTREAM_FLAGS,
             &MODULE_FLAGS,
+            &STRICTNESS_FLAGS,
             &TOOLCHAIN_FLAGS,
             &PYTHON_FLAGS,
             &CUDA_FLAGS,

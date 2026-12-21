@@ -3,6 +3,8 @@
 load("//core:fetch.bzl", "gem_extract")
 load(":pins.bzl", "RUBY_BENCH_GEMS", "RUBY_COVERAGE_GEMS", "gem_dir")
 
+visibility("private")
+
 def _build_file(gems):
     dirs = [gem_dir(gem) for gem in gems]
     lines = [

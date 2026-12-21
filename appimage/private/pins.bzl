@@ -2,6 +2,8 @@
 
 load("//core/pins:dx_appimage.bzl", "DATA")
 
+visibility(["//appimage/tests"])
+
 _ARCHIVES = DATA["archives"]
 
 ARCHES = ["aarch64", "x86_64"]

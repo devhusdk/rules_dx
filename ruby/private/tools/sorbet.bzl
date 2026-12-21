@@ -3,6 +3,8 @@
 load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS", "write_native_launcher")
 load("//core:rlocation.bzl", "rlocation_path")
 
+visibility("private")
+
 def _sorbet_tool_impl(ctx):
     binary = ctx.file.binary
     launcher, descriptor, launcher_runfiles = write_native_launcher(ctx, "program=" + rlocation_path(ctx, binary) + "\n")

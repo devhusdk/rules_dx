@@ -3,6 +3,8 @@
 load("//php/private/toolchain:archives.bzl", "php_archive")
 load(":repos.bzl", "COVERAGE_PREFIX", "php_coverage_runtime")
 
+visibility(["//php"])
+
 HEADERS_BUILD = """load("@rules_cc//cc:defs.bzl", "cc_library")
 
 package(default_visibility = ["//visibility:public"])

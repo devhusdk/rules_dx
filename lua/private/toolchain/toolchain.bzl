@@ -1,5 +1,7 @@
 """The Lua toolchain: one launcher for the target and luac for the exec platform."""
 
+visibility("private")
+
 def _lua_toolchain_impl(ctx):
     return [platform_common.ToolchainInfo(
         launcher = ctx.executable.launcher,

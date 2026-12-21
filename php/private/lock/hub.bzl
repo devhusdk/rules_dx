@@ -3,6 +3,8 @@
 load("//core:pins.bzl", "lock_extension")
 load(":repo.bzl", "composer_problems")
 
+visibility(["//php", "//php/tests"])
+
 _PHP_BZL = str(Label("//php/private:php.bzl"))
 
 def build_file(package):

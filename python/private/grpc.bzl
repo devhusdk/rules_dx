@@ -6,6 +6,8 @@ load("//cli/exec_os:defs.bzl", "ExecOsInfo")
 load("//core:platform_key.bzl", "path_list_separator")
 load(":defs.bzl", "python_binary", "python_library")
 
+visibility(["//python"])
+
 def _out_dir(ctx, info):
     """Returns the protoc output directory that matches the sibling-declared files."""
     root = info.proto_source_root

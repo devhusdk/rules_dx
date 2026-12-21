@@ -3,6 +3,8 @@
 load("//core:wrapper.bzl", "dx_quality_sources")
 load("//core/quality:native_config.bzl", "DxNativeConfigInfo")
 
+visibility(["//kubernetes"])
+
 def _version_error(version):
     parts = version.split(".")
     if len(parts) != 3:

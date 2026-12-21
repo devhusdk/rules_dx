@@ -1,5 +1,7 @@
 """Providers for Helm rules."""
 
+visibility(["//deploy/private", "//helm/tests", "//kubernetes/private/quality"])
+
 HelmChartInfo = provider(
     doc = "The chart root, ordered values files and release settings of a helm_library.",
     fields = {

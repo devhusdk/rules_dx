@@ -4,6 +4,8 @@ load("//core:platform_key.bzl", "exe_name")
 load("//core:rlocation.bzl", "repo_relative_path", "runfiles_path")
 load(":providers.bzl", "LUA_ENTRY_SUFFIX", "LuaEntryInfo", "LuaInfo")
 
+visibility(["//lua/tests"])
+
 LUA_TOOLCHAIN_TYPE = Label("//lua:toolchain_type")
 
 def _join(parts):

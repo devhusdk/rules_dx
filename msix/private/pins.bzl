@@ -2,6 +2,8 @@
 
 load("//core/pins:dx_msix.bzl", "DATA")
 
+visibility(["//msix/tests"])
+
 _BUILDTOOLS = DATA["archives"]["buildtools"]
 
 BUILDTOOLS_VERSION = _BUILDTOOLS["version"]

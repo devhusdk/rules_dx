@@ -1,5 +1,7 @@
 """The PHP toolchain rule."""
 
+visibility("public")
+
 TOOLCHAIN_TYPE = Label("//php:toolchain_type")
 
 EXEC_TOOLCHAIN_TYPE = Label("//php:exec_toolchain_type")

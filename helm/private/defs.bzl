@@ -4,6 +4,8 @@ load("//core:rlocation.bzl", "repo_relative_path")
 load("//core/quality:sources.bzl", "quality_sources_info")
 load("//helm/private:providers.bzl", "HelmChartInfo")
 
+visibility(["//helm"])
+
 _HELM_RELEASE_NAME_MAX = 53
 
 def _label_ok(label):

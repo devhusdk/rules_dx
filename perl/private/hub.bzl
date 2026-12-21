@@ -2,6 +2,8 @@
 
 load("@rules_perl//perl:platforms.bzl", "PLATFORMS")
 
+visibility("private")
+
 HUB_NAME = "dx_perl_toolchains"
 
 def hub_build(names):

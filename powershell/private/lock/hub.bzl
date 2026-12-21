@@ -2,6 +2,8 @@
 
 load("//core:pins.bzl", "lock_extension")
 
+visibility(["//powershell"])
+
 _PACKAGING = ["_rels/**", "package/**", "[Content_Types].xml", "%5BContent_Types%5D.xml", ".signature.p7s"]
 
 def build_file(package):

@@ -4,6 +4,8 @@ load("//core:stage.bzl", "fail_if_external", "stage_own")
 load("//core:wrapper.bzl", "dx_quality_sources")
 load(":providers.bzl", "CapnpStdInfo", "CapnprotoInfo")
 
+visibility(["//capnproto", "//capnproto/tests"])
+
 _STD_MARKER = "/src/capnp/"
 
 _STD_JAVA_MARKER = "/schema/capnp/"

@@ -3,6 +3,8 @@
 load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS", "write_native_launcher")
 load("//core:rlocation.bzl", "rlocation_path")
 
+visibility("private")
+
 def _luals_tool_impl(ctx):
     binary = ctx.file.binary
     launcher, _, launcher_runfiles = write_native_launcher(ctx, "real_program=" + rlocation_path(ctx, binary) + "\n")

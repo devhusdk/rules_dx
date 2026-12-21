@@ -7,6 +7,8 @@ load("//core:repo.bzl", "hub_repo")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load(":provider_repo.bzl", "provider_repo")
 
+visibility(["//terraform", "//terraform/tests"])
+
 PLATFORM_TARGETS = {key: platform_name(key, "go") for key in HOST_PLATFORMS}
 
 TARGETS = {PLATFORM_TARGETS[key]: platform_constraints(key) for key in HOST_PLATFORMS}

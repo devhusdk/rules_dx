@@ -1,5 +1,7 @@
 """Path layout classifier mirroring ansible-lint 26.10.1 DEFAULT_KINDS."""
 
+visibility(["//ansible/tests"])
+
 ANSIBLE_KINDS = [
     "playbook",
     "tasks",

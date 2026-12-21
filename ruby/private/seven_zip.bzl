@@ -2,6 +2,8 @@
 
 load("//core:seven_zip.bzl", "seven_zip_fetch")
 
+visibility("private")
+
 def _ruby_seven_zip_impl(rctx):
     rctx.symlink(seven_zip_fetch(rctx, "extractor"), "7z.exe")
     rctx.file("BUILD.bazel", "exports_files([\"7z.exe\"])\n", executable = False)

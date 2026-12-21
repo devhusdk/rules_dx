@@ -3,6 +3,8 @@
 load("//core:wrapper.bzl", "dx_quality_sources")
 load(":providers.bzl", "AvroInfo")
 
+visibility(["//avro", "//avro/tests"])
+
 def _avro_library_impl(ctx):
     direct = ctx.files.srcs
     transitive = depset(

@@ -7,6 +7,8 @@ load("//core:rlocation.bzl", "rlocation_path")
 load("//core:wrapper.bzl", "dx_quality_sources")
 load(":providers.bzl", "RegoInfo")
 
+visibility(["//rego", "//rego/tests"])
+
 def _rego_library_impl(ctx):
     transitive_srcs = depset(
         ctx.files.srcs,

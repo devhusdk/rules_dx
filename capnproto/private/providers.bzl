@@ -1,5 +1,7 @@
 """Providers of the Cap'n Proto rules."""
 
+visibility(["//capnproto", "//capnproto/tests"])
+
 CapnprotoInfo = provider(
     doc = "Cap'n Proto schemas of one library and its transitive dependencies.",
     fields = {

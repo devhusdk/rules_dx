@@ -1,5 +1,7 @@
 """Providers PHP rules expose to dx tooling."""
 
+visibility(["//core/quality", "//php/tests", "//tools/docs/php"])
+
 PhpInfo = provider(
     doc = "PHP sources a target makes loadable, staged by external_path() below one autoload root.",
     fields = {

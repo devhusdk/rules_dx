@@ -3,6 +3,8 @@
 load("@aspect_rules_ts//ts/private:npm_repositories.bzl", "npm_dependencies")
 load("//core/modules:versions.bzl", "TYPESCRIPT_INTEGRITY", "TYPESCRIPT_VERSION")
 
+visibility(["//typescript"])
+
 def _typescript_impl(module_ctx):
     npm_dependencies(
         ts_version = TYPESCRIPT_VERSION,

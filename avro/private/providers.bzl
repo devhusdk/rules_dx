@@ -1,5 +1,7 @@
 """Providers of the Avro rules."""
 
+visibility(["//avro", "//avro/tests", "//tools/docs/avro"])
+
 AvroInfo = provider(
     doc = "Avro schemas of one library and its transitive dependencies.",
     fields = {

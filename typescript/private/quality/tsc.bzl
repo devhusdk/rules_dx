@@ -6,6 +6,8 @@ load("@aspect_rules_ts//ts/private:options.bzl", "OptionsInfo")
 load("//core:resources.bzl", "dx_heavy_resources")
 load("//core/quality:sources.bzl", "forwarded_upstream", "language_helper_admits")
 
+visibility(["//core/quality", "//javascript/private/quality"])
+
 TscInfo = provider(
     doc = "Output of one non-failing tsc run over a TypeScript project.",
     fields = {

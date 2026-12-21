@@ -9,6 +9,8 @@ load("//core/codegen:codegen.bzl", "CODEGEN_LIBRARY_ATTRS", "codegen_library_pro
 load("//core/testing:providers.bzl", "display_label")
 load(":defs.bzl", "ApiSpecInfo")
 
+visibility(["//api_spec"])
+
 OPENAPI_TYPESCRIPT_FLAGS = [
     "--output-mode=single",
     "--runtime=inline",

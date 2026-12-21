@@ -2,6 +2,8 @@
 
 load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_context", "real_make_aspect", "real_member")
 
+visibility(["//core/quality", "//core/quality/testdata", "//tools/testing/conformance", "@dx_quality//..."])
+
 TOOLS = {
     "ansible_lint": {
         "config": real_config_flag("//config:config_ansible_lint"),

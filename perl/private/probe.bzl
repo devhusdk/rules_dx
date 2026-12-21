@@ -1,5 +1,7 @@
 """A stand-in Perl toolchain that names its distribution without the distribution's files."""
 
+visibility("public")
+
 PerlProbeInfo = provider(doc = "The distribution a probe toolchain stands for.", fields = {"distribution": "Name of the platform the distribution is for."})
 
 def _perl_probe_impl(ctx):

@@ -1,5 +1,7 @@
 """Terraform provider mirror providers and rule."""
 
+visibility(["//terraform", "//terraform/private/quality", "//terraform/tests"])
+
 TerraformProviderInfo = provider(
     doc = "One Terraform provider in unpacked filesystem-mirror layout.",
     fields = {

@@ -2,6 +2,8 @@
 
 load("//core:packaging.bzl", "only_chars")
 
+visibility(["//msix/tests"])
+
 _LETTERS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
 _DIGITS = "0123456789"

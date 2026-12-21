@@ -2,6 +2,8 @@
 
 load("//core/quality:sources.bzl", "quality_sources_info")
 
+visibility(["//php/private/coverage", "//php/private/tools", "//php/private/tools/lock", "//php/tests", "//php/tests/bench", "//php/tests/conformance", "//php/tests/fixtures/composer", "//php/tests/fixtures/hello", "//php/tests/fixtures/runfiles", "//php/tests/negative"])
+
 _CLASSES = {
     "markdown": [".md"],
     "starlark": [".bzl", ".bazel"],

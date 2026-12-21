@@ -5,6 +5,8 @@ load("//core:rlocation.bzl", "external_path", "runfiles_path")
 load("//php/private/toolchain:php.bzl", "EXEC_TOOLCHAIN_TYPE", "TOOLCHAIN_TYPE")
 load(":providers.bzl", "PhpInfo", "PhpTestInfo")
 
+visibility("public")
+
 PHP_SOURCE_EXTS = [".php"]
 
 NATIVE_LAUNCHER_ATTRS = native_launcher_attrs(Label("@php_launcher//:launcher"))

@@ -21,8 +21,7 @@ a_port_program_without_a_build_id_keeps_its_profile_name_test() ->
     ?assertEqual([], filelib:wildcard("*.profraw", Dir)).
 
 a_peer_node_writes_a_profile_for_each_nif_test() ->
-    Options = #{connection => standard_io, args => ["-pa" | code:get_path()]},
-    {ok, Peer, _} = peer:start_link(Options),
+    {ok, Peer, _} = peer:start_link(#{connection => standard_io}),
     ?assertMatch({1, 64, _}, peer:call(Peer, dx_cpp_a, probe, [])),
     ?assertMatch({1, 64, _}, peer:call(Peer, dx_cpp_b, probe, [])),
     Pid = peer:call(Peer, os, getpid, []),

@@ -9,10 +9,13 @@ use alloc::string::FromUtf8Error;
 use core::error::Error;
 use core::num::ParseIntError;
 use dx_process_core::capture::{Captured, RunError};
+use std::fs;
 use std::io;
 
 const SHA: &str = "a948904f2f0f479b8f8197694b30184b0d2ed1c1";
 const PEELED: &str = "b948904f2f0f479b8f8197694b30184b0d2ed1c1";
+type Check = fn(&CandidateError) -> bool;
+
 const MODULE: &str = "module(\n    name = \"rules_dx\",\n    version = \"0.0.0\",\n    compatibility_level = 1,\n)\n\nbazel_dep(name = \"rules_cc\", version = \"0.1.1\")\nsingle_version_override(\n    module_name = \"rules_cc\",\n    patches = [\"//patches:x.patch\"],\n    patch_strip = 1,\n)\next = use_extension(\"//lib:ext.bzl\", \"ext\")\nuse_repo(ext, \"thing\")\n";
 
 #[test]
@@ -47,7 +50,10 @@ fn candidate_rejects_bad_versions_and_commits() {
         error,
         CandidateError::Bcr(BcrError::UnpublishableVersion)
     ));
-    assert!(error.to_string().contains("unpublishable"));
+    assert_eq!(
+        error.to_string(),
+        "bcr: version 0.0.0 is unpublishable (shape check only); candidate source metadata needs an owner-approved SemVer release version"
+    );
     for bad in ["", "1.2", "v1.2.3", "1.2.3.4", "1..3"] {
         assert!(
             Candidate::new(bad, SHA).is_err(),
@@ -57,8 +63,10 @@ fn candidate_rejects_bad_versions_and_commits() {
     for bad in ["a948904", "", &SHA.to_uppercase(), &format!("{SHA}00")] {
         let error_2 = Candidate::new("1.2.3", bad).expect_err("bad commit");
         assert!(matches!(error_2, CandidateError::InvalidCommit { .. }));
-        let error_3 = error_2.to_string();
-        assert!(error_3.contains("invalid commit"), "{bad:?}: {error_3}");
+        assert_eq!(
+            error_2.to_string(),
+            format!("candidate: invalid commit \"{bad}\": want a full 40-char lowercase SHA")
+        );
     }
 }
 
@@ -90,22 +98,33 @@ fn candidate_module_file_rejects_foreign_and_ambiguous_modules() {
         "candidate: MODULE.bazel module() name is [\"other\"], want [\"rules_dx\"]"
     );
     let twice = format!("{MODULE}module(name = \"rules_dx\", version = \"1\")\n");
-    let error_2 = candidate_module_file(&twice, "1.2.3").expect_err("two calls");
-    assert!(matches!(error_2, CandidateError::ModuleCalls { count: 2 }));
-    assert!(error_2.to_string().contains("2 module() calls"));
-    let unversioned = "module(name = \"rules_dx\")\n";
-    let error_3 = candidate_module_file(unversioned, "1.2.3").expect_err("no version");
-    assert!(matches!(
-        error_3,
-        CandidateError::VersionFields { count: 0 }
-    ));
-    assert!(error_3.to_string().contains("0 version fields"));
-    let error_4 = candidate_module_file("bazel_dep(name = \"x\")\n", "1.2.3").expect_err("none");
-    assert!(matches!(error_4, CandidateError::ModuleCalls { count: 0 }));
-    assert!(error_4.to_string().contains("0 module() calls"));
-    let error_5 = candidate_module_file("module(name = \"rules_dx\"\n", "1.2.3").expect_err("open");
-    assert!(matches!(error_5, CandidateError::ModuleNotClosed));
-    assert!(error_5.to_string().contains("not closed"));
+    let cases: [(&str, Check, &str); 4] = [
+        (
+            &twice,
+            |found| matches!(found, CandidateError::ModuleCalls { count: 2 }),
+            "candidate: MODULE.bazel has 2 module() calls, want exactly one",
+        ),
+        (
+            "module(name = \"rules_dx\")\n",
+            |found| matches!(found, CandidateError::VersionFields { count: 0 }),
+            "candidate: MODULE.bazel module() has 0 version fields, want exactly one",
+        ),
+        (
+            "bazel_dep(name = \"x\")\n",
+            |found| matches!(found, CandidateError::ModuleCalls { count: 0 }),
+            "candidate: MODULE.bazel has 0 module() calls, want exactly one",
+        ),
+        (
+            "module(name = \"rules_dx\"\n",
+            |found| matches!(found, CandidateError::ModuleNotClosed),
+            "candidate: MODULE.bazel module() call is not closed",
+        ),
+    ];
+    for (text, check, want) in cases {
+        let error_2 = candidate_module_file(text, "1.2.3").expect_err(text);
+        assert!(check(&error_2), "{text:?}: {error_2:?}");
+        assert_eq!(error_2.to_string(), want, "{text:?}");
+    }
     assert!(matches!(
         candidate_module_file(MODULE, "0.0.0"),
         Err(CandidateError::Bcr(BcrError::UnpublishableVersion))
@@ -137,10 +156,12 @@ fn remote_tag_commit_rejects_malformed_lines() {
     ] {
         let error = remote_tag_commit(&bad, "v1.2.3").expect_err("malformed");
         assert!(matches!(error, CandidateError::MalformedLsRemote { .. }));
-        let error_2 = error.to_string();
-        assert!(
-            error_2.contains("malformed git ls-remote line"),
-            "{bad:?}: {error_2}"
+        assert_eq!(
+            error.to_string(),
+            format!(
+                "release: malformed git ls-remote line \"{}\"",
+                bad.trim_end_matches('\n')
+            )
         );
     }
 }
@@ -150,13 +171,16 @@ fn remote_tag_commit_rejects_duplicate_and_conflicting_lines() {
     let duplicate = format!("{SHA}\trefs/tags/v1.2.3\n{SHA}\trefs/tags/v1.2.3\n");
     let error = remote_tag_commit(&duplicate, "v1.2.3").expect_err("duplicate");
     assert!(matches!(error, CandidateError::AmbiguousLsRemote { .. }));
-    assert!(error.to_string().contains("ambiguous"));
+    assert_eq!(
+        error.to_string(),
+        "release: ambiguous git ls-remote output: refs/tags/v1.2.3 listed twice"
+    );
     let conflicting = format!("{SHA}\trefs/tags/v1.2.3^{{}}\n{PEELED}\trefs/tags/v1.2.3^{{}}\n");
-    assert!(
+    assert_eq!(
         remote_tag_commit(&conflicting, "v1.2.3")
             .expect_err("conflicting")
-            .to_string()
-            .contains("ambiguous")
+            .to_string(),
+        "release: ambiguous git ls-remote output: refs/tags/v1.2.3^{} listed twice"
     );
 }
 
@@ -185,14 +209,23 @@ fn local_tag_commit_peels_and_matches_exact_refs() {
     let twice = format!("refs/tags/v1.2.3 {SHA} \nrefs/tags/v1.2.3 {PEELED} \n");
     let error = local_tag_commit(&twice, "v1.2.3").expect_err("twice");
     assert!(matches!(error, CandidateError::AmbiguousForEachRef { .. }));
-    assert!(error.to_string().contains("ambiguous"));
+    assert_eq!(
+        error.to_string(),
+        "release: ambiguous git for-each-ref output: refs/tags/v1.2.3 listed twice"
+    );
     for bad in ["v1.2.3\n".to_owned(), "refs/tags/v1.2.3 xyz \n".to_owned()] {
         let error_2 = local_tag_commit(&bad, "v1.2.3").expect_err("malformed");
         assert!(matches!(
             error_2,
             CandidateError::MalformedForEachRef { .. }
         ));
-        assert!(error_2.to_string().contains("malformed"));
+        assert_eq!(
+            error_2.to_string(),
+            format!(
+                "release: malformed git for-each-ref line \"{}\"",
+                bad.trim_end_matches('\n')
+            )
+        );
     }
 }
 
@@ -255,7 +288,10 @@ fn git_state_of_propagates_first_error_and_parses_ok() {
     )
     .expect_err("bad head");
     assert!(matches!(error_2, CandidateError::BadHead { .. }));
-    assert!(error_2.to_string().contains("HEAD is"));
+    assert_eq!(
+        error_2.to_string(),
+        "release: cannot read git state: HEAD is \"HEAD\""
+    );
 }
 
 #[test]
@@ -274,14 +310,14 @@ fn git_failure_is_an_error_not_clean() {
     let err = git_output_of(&["tag"], Ok(silent))
         .expect_err("silent failure")
         .to_string();
-    assert!(err.starts_with("git tag failed: "), "{err}");
+    assert_eq!(err, "git tag failed: exit status: 1");
     let spawn = RunError::Spawn {
         command: "git tag".to_owned(),
         source: io::Error::new(io::ErrorKind::NotFound, "no git"),
     };
     let error_2 = git_output_of(&["tag"], Err(spawn)).expect_err("spawn failure");
     assert!(matches!(error_2, GitError::Run { .. }));
-    assert!(error_2.to_string().starts_with("git tag failed: "));
+    assert_eq!(error_2.to_string(), "cannot run git tag: no git");
     let binary = captured(Some(0i32), vec![0xffu8], b"");
     let error_3 = git_output_of(&["status"], Ok(binary)).expect_err("binary");
     assert!(matches!(error_3, GitError::NotUtf8 { .. }));
@@ -296,21 +332,38 @@ fn read_batch_rejects_missing_and_short_blobs() {
         read_batch(&b"0123 blob 2\nhi\n"[..], SHA, &entries).expect("blob"),
         vec![b"hi".to_vec()]
     );
-    let error = read_batch(&b"a.txt missing\n"[..], SHA, &entries).expect_err("missing");
-    assert!(matches!(error, CandidateError::BlobMissing { .. }));
-    assert!(error.to_string().contains("is missing"));
-    let error_2 = read_batch(&b"0123 blob 5\nhi\n"[..], SHA, &entries).expect_err("short");
-    assert!(matches!(error_2, CandidateError::ShortRead { .. }));
-    assert!(error_2.to_string().contains("short read"));
-    let error_3 = read_batch(&b"0123 blob 1\nhi\n"[..], SHA, &entries).expect_err("size");
-    assert!(matches!(error_3, CandidateError::SizeMismatch { .. }));
-    assert!(error_3.to_string().contains("size mismatch"));
-    let error_4 = read_batch(&b"0123 tree 1\nh\n"[..], SHA, &entries).expect_err("tree");
-    assert!(matches!(error_4, CandidateError::BadHeader { .. }));
-    assert!(error_4.to_string().contains("bad header"));
-    let error_5 = read_batch(&b"0123 blob x\nh\n"[..], SHA, &entries).expect_err("size");
-    assert!(matches!(error_5, CandidateError::BadSize { .. }));
-    assert!(error_5.to_string().contains("bad size"));
+    let cases: [(&[u8], Check, &str); 5] = [
+        (
+            b"a.txt missing\n",
+            |found| matches!(found, CandidateError::BlobMissing { .. }),
+            "candidate: git cat-file: a948904f2f0f479b8f8197694b30184b0d2ed1c1:a.txt is missing",
+        ),
+        (
+            b"0123 blob 5\nhi\n",
+            |found| matches!(found, CandidateError::ShortRead { .. }),
+            "candidate: git cat-file short read for a.txt: failed to fill whole buffer",
+        ),
+        (
+            b"0123 blob 1\nhi\n",
+            |found| matches!(found, CandidateError::SizeMismatch { .. }),
+            "candidate: git cat-file size mismatch for a.txt",
+        ),
+        (
+            b"0123 tree 1\nh\n",
+            |found| matches!(found, CandidateError::BadHeader { .. }),
+            "candidate: git cat-file bad header \"0123 tree 1\" for a.txt",
+        ),
+        (
+            b"0123 blob x\nh\n",
+            |found| matches!(found, CandidateError::BadSize { .. }),
+            "candidate: git cat-file bad size line \"0123 blob x\"",
+        ),
+    ];
+    for (batch, check, want) in cases {
+        let error = read_batch(batch, SHA, &entries).expect_err(want);
+        assert!(check(&error), "{error:?}");
+        assert_eq!(error.to_string(), want);
+    }
 }
 
 #[test]
@@ -321,6 +374,7 @@ fn errors_keep_their_sources() {
     let dir = dx_test_scratch::tempdir("dx-release-");
     let candidate = Candidate::new("1.2.3", SHA).expect("candidate");
     let missing = dir.path().join("missing.tar.gz");
+    let not_found = fs::File::open(&missing).expect_err("missing archive");
     let error_2 = stage_local_registry(&dir.path().join("registry"), &candidate, &missing)
         .expect_err("missing archive");
     assert!(
@@ -329,7 +383,10 @@ fn errors_keep_their_sources() {
         "{error_2}"
     );
     assert!(Error::source(&error_2).is_some_and(<dyn Error>::is::<io::Error>));
-    assert!(error_2.to_string().starts_with("candidate: cannot hash "));
+    assert_eq!(
+        error_2.to_string(),
+        format!("candidate: cannot hash {}: {not_found}", missing.display())
+    );
     let error_3 = write_bcr_source_for_archive(&dir.path().join("out.json"), "1.2.3", &missing)
         .map_err(CandidateError::SourceJsonWrite)
         .expect_err("missing archive");
@@ -343,10 +400,12 @@ fn errors_keep_their_sources() {
         ),
         "{error_3}"
     );
-    assert!(
-        error_3
-            .to_string()
-            .starts_with("candidate: cannot write source.json: cannot hash ")
+    assert_eq!(
+        error_3.to_string(),
+        format!(
+            "candidate: cannot write source.json: cannot hash {}: {not_found}",
+            missing.display()
+        )
     );
     assert!(Error::source(&error_3).is_some_and(<dyn Error>::is::<BcrError>));
 }

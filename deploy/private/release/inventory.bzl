@@ -1,7 +1,7 @@
 """Lists the third-party crates one Rust binary ships, with their license texts."""
 
 load("@rules_rust//rust:defs.bzl", "rust_common")
-load("//core:license.bzl", "license_text_name")
+load("//core:package_metadata.bzl", "license_text_name")
 load("//core/modules:lock_registry.bzl", "LOCK_REGISTRY")
 load("//deploy/private:native_runtime.bzl", "NativeRuntimeInfo")
 

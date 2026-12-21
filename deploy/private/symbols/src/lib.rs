@@ -279,6 +279,10 @@ fn read(bytes: &[u8], what: &'static str) -> Result<Elf, SymbolsError> {
     })
 }
 
+fn arch_name(arch: Architecture) -> String {
+    format!("{arch:?}").to_lowercase()
+}
+
 #[inline]
 pub fn check_pair(binary: &[u8], debug: &[u8]) -> Result<Pair, SymbolsError> {
     let bin = read(binary, "binary")?;
@@ -291,13 +295,13 @@ pub fn check_pair(binary: &[u8], debug: &[u8]) -> Result<Pair, SymbolsError> {
     }
     if bin.machine != dbg.machine || bin.arch != dbg.arch {
         return Err(SymbolsError::ArchMismatch {
-            binary: format!("{:?}", bin.arch),
-            debug: format!("{:?}", dbg.arch),
+            binary: arch_name(bin.arch),
+            debug: arch_name(dbg.arch),
             other: "debug file",
         });
     }
     Ok(Pair {
-        arch: format!("{:?}", bin.arch).to_lowercase(),
+        arch: arch_name(bin.arch),
         build_id: hex::encode(&bin.build_id),
     })
 }
@@ -316,7 +320,7 @@ fn macho_uuid(bytes: &[u8], what: &'static str) -> Result<([u8; 16], String), Sy
         .mach_uuid()
         .map_err(|source| SymbolsError::Corrupt { source, what })?
         .ok_or(SymbolsError::NoUuid { what })?;
-    Ok((uuid, format!("{:?}", file.architecture()).to_lowercase()))
+    Ok((uuid, arch_name(file.architecture())))
 }
 
 #[inline]

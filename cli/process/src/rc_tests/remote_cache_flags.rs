@@ -1,4 +1,4 @@
-use super::{LANE, Machine};
+use super::{LANE, Machine, cache_and_gc};
 use crate::rc::{BazelRcPolicy, RESOURCE_VERBS, sections};
 use crate::remote_cache::RemoteCache;
 use crate::{remote_cache, startup_argv_with};
@@ -10,13 +10,15 @@ fn read_only_remote_cache_turns_uploads_off() {
         .env("DX_REMOTE_CACHE_READ_ONLY", "1")
         .policy();
     assert!(policy.remote_cache_read_only);
-    let options = policy.verb_options("build", &[]);
-    assert!(options.contains(&"--noremote_upload_local_results".to_owned()));
-    let user = ["--remote_upload_local_results".to_owned()];
-    assert!(
-        !policy
-            .verb_options("build", &user)
-            .contains(&"--noremote_upload_local_results".to_owned())
+    assert_eq!(
+        [
+            remote_flags(&policy, "build", &[]),
+            remote_flags(&policy, "build", &["--remote_upload_local_results"]),
+        ],
+        [
+            vec!["--noremote_upload_local_results".to_owned()],
+            Vec::new()
+        ]
     );
     assert!(!Machine::local().policy().remote_cache_read_only);
 }
@@ -34,9 +36,9 @@ fn slot_policy(machine: &Machine) -> BazelRcPolicy {
 fn slots_default_to_a_read_only_remote_cache() {
     let slot = slot_policy(&Machine::local());
     assert!(slot.remote_cache_read_only);
-    assert!(
-        slot.verb_options("build", &[])
-            .contains(&"--noremote_upload_local_results".to_owned())
+    assert_eq!(
+        remote_flags(&slot, "build", &[]),
+        ["--noremote_upload_local_results"]
     );
     assert!(!Machine::local().policy().remote_cache_read_only);
 }
@@ -107,17 +109,26 @@ fn remote_flags(policy: &BazelRcPolicy, verb: &str, user: &[&str]) -> Vec<String
         .collect()
 }
 
-#[test]
-fn a_machine_key_file_turns_the_cache_on_in_every_checkout_and_slot() {
-    let machine = Machine::local().key_file();
-    let want = vec![
+fn buildbuddy_flags(without: &str, read_only: bool) -> Vec<String> {
+    let mut flags = vec![
         format!("--remote_cache={BUILDBUDDY}"),
         "--remote_cache_compression".to_owned(),
         "--remote_local_fallback".to_owned(),
         "--incompatible_remote_local_fallback_for_remote_cache".to_owned(),
         "--remote_download_toplevel".to_owned(),
-        "--credential_helper=remote.buildbuddy.io=/xdg/helper.sh".to_owned(),
     ];
+    if read_only {
+        flags.push("--noremote_upload_local_results".to_owned());
+    }
+    flags.push("--credential_helper=remote.buildbuddy.io=/xdg/helper.sh".to_owned());
+    flags.retain(|flag| flag != without);
+    flags
+}
+
+#[test]
+fn a_machine_key_file_turns_the_cache_on_in_every_checkout_and_slot() {
+    let machine = Machine::local().key_file();
+    let want = buildbuddy_flags("", false);
     for workspace in ["/ws", "/home/u/.cache/dx/worktrees/ws/7"] {
         let policy = machine.remote_policy(workspace, true);
         assert_eq!(remote_flags(&policy, "build", &[]), want, "{workspace}");
@@ -142,7 +153,10 @@ fn the_key_variable_turns_the_cache_on_without_a_key_file() {
     let policy = Machine::local()
         .env("DX_REMOTE_CACHE_KEY", "k3y")
         .remote_policy("/ws", true);
-    assert!(remote_flags(&policy, "test", &[]).contains(&format!("--remote_cache={BUILDBUDDY}")));
+    assert_eq!(
+        remote_flags(&policy, "test", &[]),
+        buildbuddy_flags("", false)
+    );
     assert!(matches!(
         policy.remote.as_ref().map(|state| &state.status),
         Some(remote_cache::RemoteStatus::Active(
@@ -156,14 +170,16 @@ fn an_existing_buildbuddy_key_turns_the_cache_on() {
     let from_file = Machine::local()
         .file("/home/u/.config/buildbuddy/key", "k3y")
         .remote_policy("/ws", true);
-    assert!(
-        remote_flags(&from_file, "build", &[]).contains(&format!("--remote_cache={BUILDBUDDY}"))
+    assert_eq!(
+        remote_flags(&from_file, "build", &[]),
+        buildbuddy_flags("", false)
     );
     let from_env = Machine::local()
         .env("BUILDBUDDY_API_KEY", "k3y")
         .remote_policy("/ws", true);
-    assert!(
-        remote_flags(&from_env, "build", &[]).contains(&format!("--remote_cache={BUILDBUDDY}"))
+    assert_eq!(
+        remote_flags(&from_env, "build", &[]),
+        buildbuddy_flags("", false)
     );
 }
 
@@ -232,9 +248,9 @@ fn an_rc_naming_the_same_cache_still_gets_the_dx_credentials() {
         .file("/ws/user.bazelrc", &rc)
         .file("/ws/.bazelrc", "try-import %workspace%/user.bazelrc\n")
         .remote_policy("/ws", true);
-    assert!(
-        remote_flags(&keyed, "build", &[])
-            .contains(&"--credential_helper=remote.buildbuddy.io=/xdg/helper.sh".to_owned())
+    assert_eq!(
+        remote_flags(&keyed, "build", &[]),
+        buildbuddy_flags("", false)
     );
     let keyless = Machine::local()
         .file("/ws/user.bazelrc", &rc)
@@ -252,27 +268,36 @@ fn coverage_read_only_and_user_download_modes_shape_the_flags() {
     let policy = Machine::local().key_file().remote_policy("/ws", false);
     let coverage = remote_flags(&policy, "coverage", &[]);
     assert_eq!(coverage, remote_flags(&policy, "test", &[]));
-    assert!(coverage.contains(&"--noremote_upload_local_results".to_owned()));
-    let minimal = remote_flags(&policy, "build", &["--remote_download_minimal"]);
-    assert!(!minimal.contains(&"--remote_download_toplevel".to_owned()));
-    let uploads = remote_flags(&policy, "build", &["--remote_upload_local_results"]);
-    assert!(!uploads.contains(&"--noremote_upload_local_results".to_owned()));
+    assert_eq!(
+        [
+            coverage,
+            remote_flags(&policy, "build", &["--remote_download_minimal"]),
+            remote_flags(&policy, "build", &["--remote_upload_local_results"]),
+        ],
+        [
+            buildbuddy_flags("", true),
+            buildbuddy_flags("--remote_download_toplevel", true),
+            buildbuddy_flags("", false),
+        ]
+    );
 }
 
 #[test]
 fn an_rc_or_argument_compression_setting_wins_over_the_injected_one() {
-    let compression = "--remote_cache_compression".to_owned();
     let policy = Machine::local().key_file().remote_policy("/ws", true);
-    assert!(remote_flags(&policy, "build", &[]).contains(&compression));
+    assert_eq!(
+        remote_flags(&policy, "build", &[]),
+        buildbuddy_flags("", false)
+    );
     let argument = remote_flags(&policy, "build", &["--noremote_cache_compression"]);
-    assert!(!argument.contains(&compression), "{argument:?}");
     let rc = Machine::local()
         .key_file()
         .file("/ws/.bazelrc", "try-import %workspace%/user.bazelrc\n")
         .file("/ws/user.bazelrc", "common --noremote_cache_compression\n")
         .remote_policy("/ws", true);
     let from_rc = remote_flags(&rc, "build", &[]);
-    assert!(!from_rc.contains(&compression), "{from_rc:?}");
+    let without = buildbuddy_flags("--remote_cache_compression", false);
+    assert_eq!([argument, from_rc], [without.clone(), without]);
 }
 
 #[test]
@@ -374,13 +399,19 @@ fn command_options_expand_configs_and_keep_slot_read_only() {
     );
     let user = ["--config=cache".to_owned()];
     let local = machine.policy().command_options("test", &user);
-    let slot = slot_policy(&machine).command_options("test", &user);
-    for options in [&local, &slot] {
-        assert!(options.contains(&"--remote_cache=grpc://cache.test:9092".to_owned()));
-        assert!(options.contains(&"--remote_header=x-team=core".to_owned()));
-        assert!(!options.contains(&"--config=cache".to_owned()));
-    }
-    let read_only = "--noremote_upload_local_results".to_owned();
-    assert!(!local.contains(&read_only), "{local:?}");
-    assert!(slot.contains(&read_only), "{slot:?}");
+    let mut slot_rc = slot_policy(&machine);
+    slot_rc.sandbox_base = None;
+    slot_rc.slot_worker_mb = None;
+    let slot = slot_rc.command_options("test", &user);
+    let mut want = vec![
+        "--remote_header=x-team=core".to_owned(),
+        "--remote_cache=grpc://cache.test:9092".to_owned(),
+    ];
+    want.extend(cache_and_gc());
+    let local_want = want.clone();
+    want.extend([
+        "--experimental_disk_cache_gc_idle_delay=100s".to_owned(),
+        "--noremote_upload_local_results".to_owned(),
+    ]);
+    assert_eq!([local, slot], [local_want, want]);
 }

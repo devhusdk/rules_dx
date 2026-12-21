@@ -96,7 +96,10 @@ mod tests {
         ),
         ("core/lock_repo.bzl", &["core/fetch.bzl"]),
         ("core/msys2/sh/extensions.bzl", &[]),
-        ("core/pinned_archive.bzl", &["core/fetch.bzl"]),
+        (
+            "core/pinned_archive.bzl",
+            &["core/fetch.bzl", "core/package_metadata.bzl"],
+        ),
         ("core/quality/artifacts/tests/hub/repos.bzl", &[]),
         (
             "core/quality/artifacts/tool_repo.bzl",
@@ -195,7 +198,10 @@ mod tests {
         ),
         ("perl/private/hub.bzl", &[]),
         ("php/private/coverage/repos.bzl", &["core/fetch.bzl"]),
-        ("php/private/toolchain/archives.bzl", &["core/fetch.bzl"]),
+        (
+            "php/private/toolchain/archives.bzl",
+            &["core/fetch.bzl", "core/package_metadata.bzl"],
+        ),
         (
             "python/private/interpreters.bzl",
             &[

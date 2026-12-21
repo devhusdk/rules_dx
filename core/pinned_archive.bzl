@@ -1,7 +1,7 @@
 """The cached repository rule that fetches one pinned archive, kept apart from //core:repo.bzl."""
 
 load(":fetch.bzl", "fetch_pinned")
-load(":license.bzl", "write_package_metadata")
+load(":package_metadata.bzl", "write_package_metadata")
 
 visibility(["//core/...", "//msix/..."])
 

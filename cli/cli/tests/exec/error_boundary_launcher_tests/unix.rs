@@ -1,15 +1,18 @@
 use super::{Consumer, JSON_MODES, Outcome, with_mode};
 use crate::test_support::{closed_pipe, hang_up};
+use alloc::sync::Arc;
 use core::time::Duration;
 use dx_os_sys::process;
 use dx_os_sys::process::{SIGINT, SIGKILL, SIGTERM};
+use dx_testing::Drain;
 use std::fs;
 use std::io;
-use std::io::{BufRead as _, BufReader, Read as _};
+use std::io::{BufRead as _, BufReader};
 use std::os::unix::process::{CommandExt as _, ExitStatusExt as _};
 use std::process::Stdio;
-use std::sync::mpsc;
 use std::sync::mpsc::RecvTimeoutError;
+use std::sync::{Mutex, PoisonError, mpsc};
+use std::thread;
 
 fn run_cancelled(consumer: &Consumer, args: &[&str], env: &[(&str, &str)], signo: i32) -> Outcome {
     let child = consumer
@@ -38,21 +41,20 @@ fn run_cancelled(consumer: &Consumer, args: &[&str], env: &[(&str, &str)], signo
 }
 
 fn run_closed_stdout(consumer: &Consumer, args: &[&str], env: &[(&str, &str)]) -> Outcome {
-    let stdout = Stdio::from(closed_pipe());
     let mut child = consumer
         .command(args, env, true)
-        .stdout(stdout)
+        .stdout(Stdio::from(closed_pipe()))
         .stderr(Stdio::piped())
+        .process_group(0)
         .spawn()
         .expect("dx starts");
+    let stderr = Drain::start(child.stderr.take().expect("piped stderr"));
+    let pgid = i32::try_from(child.id()).expect("pid fits i32");
     let status = dx_test_wait::child_exits(&mut child, Duration::from_secs(60)).expect("dx exits");
-    let mut stderr = Vec::new();
-    if let Some(mut pipe) = child.stderr.take() {
-        drop(pipe.read_to_end(&mut stderr));
-    }
+    drop(process::signal(pgid.saturating_neg(), SIGKILL));
     Outcome {
         bazel: consumer.bazel_calls(),
-        err: String::from_utf8_lossy(&stderr).into_owned(),
+        err: stderr.text(),
         out: String::new(),
         status,
     }
@@ -66,27 +68,41 @@ fn run_hung_up_after(
 ) -> Outcome {
     let started = consumer.base.join("bazel.log.started");
     let (reader, writer) = io::pipe().expect("pipe");
-    let probe = writer.try_clone().expect("probe writer");
-    let child = consumer
+    let probe = Arc::new(Mutex::new(Some(writer.try_clone().expect("probe writer"))));
+    let mut child = consumer
         .command(args, env, true)
         .stdout(Stdio::from(writer))
         .stderr(Stdio::piped())
         .process_group(0)
         .spawn()
         .expect("dx starts");
+    let stderr = Drain::start(child.stderr.take().expect("piped stderr"));
     let pgid = i32::try_from(child.id()).expect("pid fits i32");
     let (done, watchdog) = mpsc::channel::<()>();
-    drop(std::thread::spawn(move || {
+    drop(thread::spawn(move || {
         if watchdog.recv_timeout(Duration::from_secs(90)) == Err(RecvTimeoutError::Timeout) {
             drop(process::signal(pgid.saturating_neg(), SIGKILL));
         }
+    }));
+    // Why: the probe copy of the write end keeps stdout open, so it is dropped once dx and its group are gone and an early exit reads as EOF.
+    let held = Arc::clone(&probe);
+    let (exited, exit) = mpsc::channel();
+    drop(thread::spawn(move || {
+        let status = child.wait();
+        drop(process::signal(pgid.saturating_neg(), SIGKILL));
+        drop(held.lock().unwrap_or_else(PoisonError::into_inner).take());
+        exited.send(status).unwrap_or_default();
     }));
     let mut lines = BufReader::new(reader);
     let mut seen = String::new();
     loop {
         let mut line = String::new();
         let read = lines.read_line(&mut line).expect("read stdout");
-        assert!(read > 0, "stdout ended before {marker}:\n{seen}");
+        assert!(
+            read > 0,
+            "stdout ended before {marker}:\n{seen}\nstderr:\n{}",
+            stderr.text()
+        );
         seen.push_str(&line);
         if line.contains(marker) {
             break;
@@ -94,16 +110,19 @@ fn run_hung_up_after(
     }
     let reached = dx_test_wait::path_appears(&started, Duration::from_secs(20));
     assert!(reached.is_ok(), "bazel never reached the gate: {reached:?}");
-    hang_up(lines.into_inner(), &probe);
+    let still_open = probe.lock().unwrap_or_else(PoisonError::into_inner).take();
+    match still_open {
+        Some(probe_end) => hang_up(lines.into_inner(), &probe_end),
+        None => drop(lines),
+    }
     fs::write(consumer.base.join("bazel.log.gate"), "").expect("gate");
-    let output = child.wait_with_output().expect("dx stops");
+    let status = exit.recv().expect("dx waited").expect("dx stops");
     done.send(()).unwrap_or_default();
-    drop(process::signal(pgid.saturating_neg(), SIGKILL));
     Outcome {
         bazel: consumer.bazel_calls(),
-        err: String::from_utf8_lossy(&output.stderr).into_owned(),
+        err: stderr.text(),
         out: seen,
-        status: output.status,
+        status,
     }
 }
 

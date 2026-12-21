@@ -1,4 +1,5 @@
 use crate::command::command_head;
+use crate::heap::{HISTOGRAM_WAIT, HeapWatch};
 use crate::shared;
 use core::fmt::Write as _;
 use core::time::Duration;
@@ -40,7 +41,11 @@ pub(crate) fn call_deadline(os: Os, test_timeout: Option<&str>) -> Duration {
         .map_or(floor, |limit| limit.max(floor))
 }
 
-fn output_within(command: &mut Command, limit: Duration) -> Result<Run, String> {
+fn output_within(
+    command: &mut Command,
+    limit: Duration,
+    stop: &dyn Fn() -> Option<i32>,
+) -> Result<Run, String> {
     use dx_process_core::lifecycle::{
         CapturePolicy, ChildOutcome, CleanupBudget, Descendants, run_command_until,
     };
@@ -50,7 +55,7 @@ fn output_within(command: &mut Command, limit: Duration) -> Result<Run, String> 
         limit,
         Descendants::Detachable,
         CleanupBudget::STANDARD,
-        &|| None,
+        stop,
     )
     .map_err(|error| format!("{command:?} did not start: {error}"))?;
     match outcome {
@@ -90,11 +95,22 @@ fn exit_status(exit: dx_process_core::lifecycle::Exit) -> process::ExitStatus {
 #[must_use]
 #[track_caller]
 #[inline]
-pub fn capture(mut command: Command, what: &str) -> Run {
+pub fn capture(command: Command, what: &str) -> Run {
+    watched(command, what, None)
+}
+
+#[track_caller]
+pub(crate) fn watched(mut command: Command, what: &str, watch: Option<&HeapWatch>) -> Run {
     let limit = call_deadline(Os::host(), env::var("TEST_TIMEOUT").ok().as_deref());
     let head = command_head(&command);
     let started = Instant::now();
-    let run = output_within(&mut command, limit).map(|mut done| {
+    let poll = || {
+        for report in watch.map(HeapWatch::poll).unwrap_or_default() {
+            shared::warn(&report);
+        }
+        None
+    };
+    let run = output_within(&mut command, limit, &poll).map(|mut done| {
         let logs = server_logs(&done.combined());
         done.stderr.push_str(&logs);
         done
@@ -107,6 +123,13 @@ pub fn capture(mut command: Command, what: &str) -> Run {
         && let Some(summary) = process_summary(&done.combined())
     {
         shared::warn(&format!("nested {what}: {summary}"));
+    }
+    let failed = !run.as_ref().is_ok_and(|done| done.status.success());
+    for report in watch
+        .map(|heap| heap.finish(failed, HISTOGRAM_WAIT))
+        .unwrap_or_default()
+    {
+        shared::warn(&report);
     }
     run.unwrap_or_else(|error| panic!("run {what}: {error}"))
 }

@@ -429,7 +429,7 @@ fn consumer_dependency_sets_audit_and_reject_edit() {
         ),
         (
             "DX_SETS_BAD_KIND",
-            "invalid_arguments",
+            "invalid_config",
             "cannot read dependency sets from MODULE.bazel: npm.npm_translate_lock at line 3 needs literal arguments",
             2i32,
         ),

@@ -67,50 +67,62 @@ fn harness_with_queries(name: &str, outputs: Vec<QueryResult>) -> Harness {
 }
 
 #[test]
-fn deploy_pattern_dry_runs_each_release_deployment_outside_the_excludes() {
-    let harness = harness_with_queries(
-        "deploy-pattern-release",
-        vec![
-            deploy_query_output("//deploy:a\n//deploy:b\n"),
-            deploy_query_output("True|release|None|True"),
-            deploy_query_output("True|release|None|True"),
-        ],
-    );
-    harness.write_source("dx.toml", "[scope]\nexclude = [\"//vendor/...\"]\n");
-    let inv = invocation(&["deploy", "//..."]);
-    let mut err = Vec::new();
-    let run = harness.probe_streams(
-        &inv,
-        &[Some(0i32), Some(4i32), Some(0i32), Some(0i32)],
-        &mut Vec::new(),
-        &mut err,
-    );
-    let err_text = String::from_utf8(err).expect("stderr");
-    assert_eq!(run.code, 4i32, "{err_text}");
-    assert_eq!(
-        run.launches(),
-        [
-            launch("build", "//deploy:a", &[]),
-            launch("run", "//deploy:a", &[]),
-            launch("build", "//deploy:b", &[]),
-            launch("run", "//deploy:b", &[]),
-        ],
-        "build and dry run of both"
-    );
-    assert_eq!(
-        err_text,
-        format!(
-            "Running deploy build for //deploy:a\nRunning deploy build for //deploy:b\n{}",
-            dry_run("//deploy:b", "")
-        )
-    );
-    let release = harness.query.expressions.borrow()[0].clone();
-    assert_eq!(
-        release,
-        r#"attr(tags, "[\[ ]release[,\]]", kind("^deployment rule$", (set("//...") except set("//vendor/..."))))"#
-    );
-    let partial = harness.query.calls.borrow()[0].clone();
-    assert!(partial.contains(&"--keep_going".to_owned()), "{partial:?}");
+fn deploy_pattern_dry_runs_each_release_deployment_and_names_the_failed_one_even_when_quiet() {
+    let cases = [
+        (
+            &["deploy", "//..."][..],
+            format!(
+                "Running deploy build for //deploy:a\ndx: //deploy:a exited 4\nRunning deploy build for //deploy:b\n{}",
+                dry_run("//deploy:b", "")
+            ),
+        ),
+        (
+            &["deploy", "--quiet", "//..."][..],
+            "dx: //deploy:a exited 4\n".to_owned(),
+        ),
+    ];
+    for (words, stderr) in cases {
+        let harness = harness_with_queries(
+            "deploy-pattern-release",
+            vec![
+                deploy_query_output("//deploy:a\n//deploy:b\n"),
+                deploy_query_output("True|release|None|True"),
+                deploy_query_output("True|release|None|True"),
+            ],
+        );
+        harness.write_source("dx.toml", "[scope]\nexclude = [\"//vendor/...\"]\n");
+        let inv = invocation(words);
+        let mut err = Vec::new();
+        let run = harness.probe_streams(
+            &inv,
+            &[Some(0i32), Some(4i32), Some(0i32), Some(0i32)],
+            &mut Vec::new(),
+            &mut err,
+        );
+        let err_text = String::from_utf8(err).expect("stderr");
+        assert_eq!(
+            (run.code, err_text.as_str()),
+            (4i32, stderr.as_str()),
+            "{words:?}"
+        );
+        assert_eq!(
+            run.launches(),
+            [
+                launch("build", "//deploy:a", &[]),
+                launch("run", "//deploy:a", &[]),
+                launch("build", "//deploy:b", &[]),
+                launch("run", "//deploy:b", &[]),
+            ],
+            "build and dry run of both"
+        );
+        let release = harness.query.expressions.borrow()[0].clone();
+        assert_eq!(
+            release,
+            r#"attr(tags, "[\[ ]release[,\]]", kind("^deployment rule$", (set("//...") except set("//vendor/..."))))"#
+        );
+        let partial = harness.query.calls.borrow()[0].clone();
+        assert!(partial.contains(&"--keep_going".to_owned()), "{partial:?}");
+    }
 }
 
 #[test]
@@ -274,7 +286,10 @@ fn deploy_dry_run_failure_keeps_the_code_and_skips_the_hint() {
     let run = harness.probe_streams(&inv, &[Some(0i32), Some(5i32)], &mut Vec::new(), &mut err);
     let err_9 = String::from_utf8(err).expect("stderr");
     assert_eq!(run.code, 5i32, "{err_9}");
-    assert_eq!(err_9, "Running deploy build for //deploy:prod\n");
+    assert_eq!(
+        err_9,
+        "Running deploy build for //deploy:prod\ndx: //deploy:prod exited 5\n"
+    );
 }
 
 #[test]

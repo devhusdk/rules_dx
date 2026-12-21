@@ -41,8 +41,8 @@ use std::sync::Mutex;
 
 pub use crate::failure::{
     CODE_ANALYSIS_FAILED, CODE_APPLICATION_FAILED, CODE_BAZEL_FAILED, CODE_DISK_FULL,
-    CODE_INVALID_ARGUMENTS, CODE_SERVER_CRASHED, CODE_SERVER_OUT_OF_MEMORY, CODE_TESTS_FAILED,
-    Cause, Failure, emit_failure_events, report_failure,
+    CODE_INVALID_ARGUMENTS, CODE_INVALID_CONFIG, CODE_SERVER_CRASHED, CODE_SERVER_OUT_OF_MEMORY,
+    CODE_TESTS_FAILED, Cause, Failure, emit_failure_events, report_failure,
 };
 
 pub use crate::notice_codes::*;
@@ -943,12 +943,7 @@ pub fn pre_exec(
     err: &mut dyn Write,
     message: &str,
 ) -> i32 {
-    report_failure(
-        output,
-        out,
-        err,
-        &Failure::new(CODE_INVALID_ARGUMENTS, message, pre_exec_code()),
-    )
+    report_failure(output, out, err, &Failure::invalid_arguments(message))
 }
 
 #[inline]
@@ -984,6 +979,16 @@ pub fn resolve_failed(
     error: &ResolveError,
 ) -> i32 {
     report_failure(output, out, err, &Failure::resolve(error))
+}
+
+#[inline]
+pub fn dependency_sets_failed(
+    output: OutputMode,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    error: &dx_adopt::dependency_sets::DependencySetsError,
+) -> i32 {
+    report_failure(output, out, err, &Failure::dependency_sets(error))
 }
 
 #[inline]

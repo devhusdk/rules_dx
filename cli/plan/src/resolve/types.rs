@@ -247,7 +247,7 @@ pub enum ResolveError {
         candidates: Vec<String>,
         total: usize,
     },
-    #[error("invalid dx.toml: {message}")]
+    #[error("{message}")]
     Config { message: String },
     #[error(
         "dx deploy needs exactly one label, got {count}: pass a deploy label such as //deploy:production"

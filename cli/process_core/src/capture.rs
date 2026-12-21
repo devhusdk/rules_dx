@@ -302,6 +302,24 @@ fn describe(command: &Command) -> String {
         .join(" ")
 }
 
+// Why: a missing working directory fails the spawn with the same error as a missing program.
+fn blame_missing_dir(command: &Command, source: io::Error) -> io::Error {
+    match command.get_current_dir() {
+        Some(dir)
+            if matches!(
+                source.kind(),
+                io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+            ) && !dir.exists() =>
+        {
+            io::Error::new(
+                source.kind(),
+                format!("working directory {} does not exist", dir.display()),
+            )
+        }
+        _ => source,
+    }
+}
+
 #[inline]
 pub fn run_captured(command: &mut Command, timeout: Duration) -> Result<Captured, RunError> {
     run_captured_with_input(command, None, timeout)
@@ -340,7 +358,7 @@ pub fn run_captured_with(
     )
     .map_err(|source| RunError::Spawn {
         command: label.clone(),
-        source,
+        source: blame_missing_dir(command, source),
     })?;
     match outcome {
         ChildOutcome::Finished {

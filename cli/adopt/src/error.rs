@@ -3,7 +3,7 @@
 pub enum AdoptError {
     #[error("create parent {parent}: {detail}")]
     CreateParent { detail: String, parent: String },
-    #[error("dx.toml: {detail}")]
+    #[error("{detail}")]
     DxConfig { detail: String },
     #[error("refuses empty version")]
     EmptyVersion,

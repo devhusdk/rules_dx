@@ -334,6 +334,12 @@ build --worker_max_instances=KotlincCheck=2
 # Run at most two scalac check workers.
 build --worker_max_instances=ScalacCheck=2
 
+# Run four quality plan workers per CPU, since a plan request reserves no local resources and four workers in all left CI runners idle with thousands of plans queued.
+build --worker_max_instances=DxQualityPlan=HOST_CPUS*4
+
+# Run four quality parse workers per CPU, as for plans.
+build --worker_max_instances=DxQualityParse=HOST_CPUS*4
+
 # Give free local CPUs to compile actions before lint actions, which no other action waits on.
 common --modify_execution_info=(Clippy|ClangTidy|CompileCheck|JavacCheck|KotlincCheck|RustcCheck|ScalacCheck|DxRealQuality.*)=+low-local-priority
 

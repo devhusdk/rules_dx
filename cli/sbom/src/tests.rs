@@ -57,110 +57,124 @@ fn builders_point_describes_from_the_document() {
 fn serializes_none_as_absent() {
     let mut document = valid();
     document.creation_info = None;
-    let text = serde_json::to_string(&document).expect("render");
-    assert!(!text.contains("null"), "{text}");
-    assert!(!text.contains("creationInfo"), "{text}");
-    assert!(!text.contains("filesAnalyzed"), "{text}");
-    assert!(!text.contains("verificationCode"), "{text}");
     let mut analyzed = valid();
     analyzed.packages[0].files_analyzed = Some(false);
-    let analyzed_text = serde_json::to_string(&analyzed).expect("render");
-    assert!(
-        analyzed_text.contains("\"filesAnalyzed\":false"),
-        "{analyzed_text}"
-    );
-    assert!(!analyzed_text.contains("null"), "{analyzed_text}");
-}
-
-#[test]
-fn reference_errors_accept_a_valid_document() {
-    assert_eq!(reference_errors(&valid()), Vec::<String>::new());
-}
-
-#[test]
-fn reference_errors_reject_a_label_as_element_id() {
-    let mut document = valid();
-    document.relationships.push(SpdxRelationship {
-        from: "//services/payments:image".to_owned(),
-        rel_type: DESCRIBES.to_owned(),
-        to: DOCUMENT_ID.to_owned(),
+    let rendered = [document, analyzed].map(|value| {
+        let text = serde_json::to_string(&value).expect("render");
+        serde_json::from_str::<serde_json::Value>(&text).expect("parse")
     });
-    document.packages.push(package("//a:b"));
-    let errors = reference_errors(&document);
-    assert!(
-        errors
-            .iter()
-            .any(|item| item.contains("'//a:b' is not SPDXRef")),
-        "{errors:?}"
-    );
-    assert!(
-        errors
-            .iter()
-            .any(|item| item.contains("undeclared element '//services/payments:image'")),
-        "{errors:?}"
-    );
-}
-
-#[test]
-fn reference_errors_reject_a_dangling_target() {
-    let mut document = valid();
-    document
-        .relationships
-        .push(contains("SPDXRef-Root-1", "SPDXRef-Package-9"));
-    let errors = reference_errors(&document);
-    assert!(
-        errors
-            .iter()
-            .any(|item| item.contains("'SPDXRef-Package-9'")),
-        "{errors:?}"
-    );
-}
-
-#[test]
-fn reference_errors_require_a_describes_root() {
-    let mut document = valid();
-    let _unused = document.relationships.remove(0);
-    let errors = reference_errors(&document);
-    assert!(
-        errors
-            .iter()
-            .any(|item| item.contains("no SPDXRef-DOCUMENT DESCRIBES")),
-        "{errors:?}"
-    );
-}
-
-#[test]
-fn reference_errors_reject_a_reversed_describes() {
-    let mut document = valid();
-    document.relationships[0] = SpdxRelationship {
-        from: "SPDXRef-Root-1".to_owned(),
-        rel_type: DESCRIBES.to_owned(),
-        to: DOCUMENT_ID.to_owned(),
+    let root = serde_json::json!({
+        "SPDXID": "SPDXRef-Root-1",
+        "downloadLocation": "NOASSERTION",
+        "name": "dx",
+    });
+    let mut analyzed_root = root.clone();
+    analyzed_root["filesAnalyzed"] = serde_json::json!(false);
+    let body = |first: serde_json::Value| {
+        serde_json::json!({
+            "SPDXID": "SPDXRef-DOCUMENT",
+            "dataLicense": "CC0-1.0",
+            "documentNamespace": "https://invalid.test/dx",
+            "name": "dx-test",
+            "packages": [
+                first,
+                {"SPDXID": "SPDXRef-Package-1", "downloadLocation": "NOASSERTION", "name": "dx"},
+            ],
+            "relationships": [
+                {"relatedSpdxElement": "SPDXRef-Root-1", "relationshipType": "DESCRIBES", "spdxElementId": "SPDXRef-DOCUMENT"},
+                {"relatedSpdxElement": "SPDXRef-Package-1", "relationshipType": "CONTAINS", "spdxElementId": "SPDXRef-Root-1"},
+            ],
+            "spdxVersion": "SPDX-2.3",
+        })
     };
-    let errors = reference_errors(&document);
-    assert!(
-        errors
-            .iter()
-            .any(|item| item.contains("DESCRIBES must run from")),
-        "{errors:?}"
-    );
-    assert!(
-        errors
-            .iter()
-            .any(|item| item.contains("no SPDXRef-DOCUMENT DESCRIBES")),
-        "{errors:?}"
-    );
+    let mut with_info = body(analyzed_root);
+    with_info["creationInfo"] = serde_json::json!({"created": CREATED, "creators": ["Tool: dx"]});
+    assert_eq!(rendered, [body(root), with_info]);
 }
 
 #[test]
-fn reference_errors_reject_duplicate_ids() {
-    let mut document = valid();
-    document.packages.push(package("SPDXRef-Root-1"));
-    let errors = reference_errors(&document);
-    assert!(
-        errors.iter().any(|item| item.contains("declared twice")),
-        "{errors:?}"
-    );
+fn reference_errors_name_each_broken_reference() {
+    type Edit = fn(&mut SpdxDocument);
+    let cases: [(&str, Edit, &[&str]); 8] = [
+        ("valid", |_| {}, &[]),
+        (
+            "label ids",
+            |document| {
+                document.relationships.push(SpdxRelationship {
+                    from: "//services/payments:image".to_owned(),
+                    rel_type: DESCRIBES.to_owned(),
+                    to: DOCUMENT_ID.to_owned(),
+                });
+                document.packages.push(package("//a:b"));
+            },
+            &[
+                "element SPDXID '//a:b' is not SPDXRef-[A-Za-z0-9.-]+",
+                "relationship //services/payments:image DESCRIBES SPDXRef-DOCUMENT names undeclared element '//services/payments:image'",
+                "DESCRIBES must run from SPDXRef-DOCUMENT to an element, got //services/payments:image DESCRIBES SPDXRef-DOCUMENT",
+            ],
+        ),
+        (
+            "dangling target",
+            |document| {
+                document
+                    .relationships
+                    .push(contains("SPDXRef-Root-1", "SPDXRef-Package-9"));
+            },
+            &[
+                "relationship SPDXRef-Root-1 CONTAINS SPDXRef-Package-9 names undeclared element 'SPDXRef-Package-9'",
+            ],
+        ),
+        (
+            "no describes",
+            |document| {
+                let _unused = document.relationships.remove(0);
+            },
+            &["no SPDXRef-DOCUMENT DESCRIBES relationship"],
+        ),
+        (
+            "reversed describes",
+            |document| {
+                document.relationships[0] = SpdxRelationship {
+                    from: "SPDXRef-Root-1".to_owned(),
+                    rel_type: DESCRIBES.to_owned(),
+                    to: DOCUMENT_ID.to_owned(),
+                };
+            },
+            &[
+                "DESCRIBES must run from SPDXRef-DOCUMENT to an element, got SPDXRef-Root-1 DESCRIBES SPDXRef-DOCUMENT",
+                "no SPDXRef-DOCUMENT DESCRIBES relationship",
+            ],
+        ),
+        (
+            "duplicate id",
+            |document| document.packages.push(package("SPDXRef-Root-1")),
+            &["element SPDXID 'SPDXRef-Root-1' is declared twice"],
+        ),
+        (
+            "sentinel targets",
+            |document| {
+                document.relationships.push(SpdxRelationship {
+                    from: "SPDXRef-Package-1".to_owned(),
+                    rel_type: "DEPENDS_ON".to_owned(),
+                    to: NOASSERTION.to_owned(),
+                });
+                document
+                    .relationships
+                    .push(contains("SPDXRef-Package-1", NONE));
+            },
+            &[],
+        ),
+        (
+            "describes none",
+            |document| document.relationships = vec![describes(NONE)],
+            &["no SPDXRef-DOCUMENT DESCRIBES relationship"],
+        ),
+    ];
+    for (name, edit, expected) in cases {
+        let mut document = valid();
+        edit(&mut document);
+        assert_eq!(reference_errors(&document), expected, "{name}");
+    }
 }
 
 #[test]
@@ -179,8 +193,10 @@ fn license_error_accepts_sentinels_and_rejects_bad_expressions() {
     assert_eq!(license_error("f", NOASSERTION), None);
     assert_eq!(license_error("f", NONE), None);
     assert_eq!(license_error("f", "MIT OR Apache-2.0"), None);
-    let err = license_error("licenseConcluded", "MIT AND").expect("bad expression");
-    assert!(err.contains("licenseConcluded"), "{err}");
+    assert_eq!(
+        license_error("licenseConcluded", "MIT AND").as_deref(),
+        Some("sbom SPDX licenseConcluded 'MIT AND' is not an SPDX license expression")
+    );
 }
 
 #[test]
@@ -264,33 +280,6 @@ fn purl_without_a_name_has_no_name_or_version() {
 }
 
 #[test]
-fn reference_errors_accept_none_and_noassertion_targets() {
-    let mut document = valid();
-    document.relationships.push(SpdxRelationship {
-        from: "SPDXRef-Package-1".to_owned(),
-        rel_type: "DEPENDS_ON".to_owned(),
-        to: NOASSERTION.to_owned(),
-    });
-    document
-        .relationships
-        .push(contains("SPDXRef-Package-1", NONE));
-    assert_eq!(reference_errors(&document), Vec::<String>::new());
-}
-
-#[test]
-fn describes_none_is_not_a_root() {
-    let mut document = valid();
-    document.relationships = vec![describes(NONE)];
-    let errors = reference_errors(&document);
-    assert!(
-        errors
-            .iter()
-            .any(|item| item.contains("no SPDXRef-DOCUMENT DESCRIBES")),
-        "{errors:?}"
-    );
-}
-
-#[test]
 fn cyclonedx_reference_errors_reject_an_empty_bom_ref() {
     let mut document = cyclonedx::CycloneDxDocument::new("app", CREATED, "dx");
     document.add_library(cyclonedx::CdxComponent {
@@ -298,10 +287,13 @@ fn cyclonedx_reference_errors_reject_an_empty_bom_ref() {
         name: "a".to_owned(),
         ..cyclonedx::CdxComponent::default()
     });
-    let errors = cyclonedx::reference_errors(&document);
-    assert!(
-        errors.iter().any(|item| item.contains("empty bom-ref")),
-        "{errors:?}"
+    assert_eq!(
+        cyclonedx::reference_errors(&document),
+        [
+            "component 'a' has an empty bom-ref",
+            "dependency names undeclared bom-ref ''",
+            "dependency names undeclared bom-ref ''",
+        ]
     );
 }
 
@@ -316,24 +308,18 @@ fn cyclonedx_reference_errors_reject_repeated_dependency_refs() {
     });
     let mut repeated = document.clone();
     repeated.dependencies[0].depends_on.push("a".to_owned());
-    let errors = cyclonedx::reference_errors(&repeated);
-    assert!(
-        errors
-            .iter()
-            .any(|item| item.contains("depends on 'a' twice")),
-        "{errors:?}"
+    assert_eq!(
+        cyclonedx::reference_errors(&repeated),
+        ["dependency 'root' depends on 'a' twice"]
     );
     let mut listed = document;
     listed.dependencies.push(cyclonedx::CdxDependency {
         reference: "a".to_owned(),
         depends_on: Vec::new(),
     });
-    let listed_errors = cyclonedx::reference_errors(&listed);
-    assert!(
-        listed_errors
-            .iter()
-            .any(|item| item.contains("dependency 'a' is listed twice")),
-        "{listed_errors:?}"
+    assert_eq!(
+        cyclonedx::reference_errors(&listed),
+        ["dependency 'a' is listed twice"]
     );
 }
 

@@ -38,23 +38,22 @@ pub enum CosignError {
     ImageStepFailed {
         argv: String,
         reference: String,
-        stderr: String,
+        why: String,
     },
     NoFileName {
         path: PathBuf,
     },
     NoIdentity,
-    Run {
-        argv: String,
-        source: RunError,
-    },
+    Run(RunError),
     SignFailed {
         argv: String,
         asset: String,
+        why: String,
     },
     VerifyFailed {
         argv: String,
         asset: String,
+        why: String,
     },
     Version {
         want: String,
@@ -74,9 +73,7 @@ impl fmt::Display for CosignError {
                 "sign = \"required\" needs a signing identity (COSIGN_KEY or ACTIONS_ID_TOKEN_REQUEST_URL); publishing nothing",
             ),
             Self::EmptyArgv => f.write_str("signing: invocation needs a binary"),
-            Self::Run { ref argv, ref source } => {
-                write!(f, "signing: cannot run '{argv}': {source}")
-            }
+            Self::Run(ref source) => write!(f, "signing: {source}"),
             Self::Hash { ref path, ref source } => {
                 write!(f, "signing: cannot hash cosign at {path}: {source}")
             }
@@ -88,18 +85,27 @@ impl fmt::Display for CosignError {
                 f,
                 "signing: cosign GitVersion must be {want} (pinned per deploy/private/release/pins.json); got: {got}"
             ),
-            Self::SignFailed { ref argv, ref asset } => {
-                write!(f, "signing: '{argv}' failed for {asset}; publishing nothing")
-            }
-            Self::VerifyFailed { ref argv, ref asset } => write!(
+            Self::SignFailed {
+                ref argv,
+                ref asset,
+                ref why,
+            } => write!(
                 f,
-                "signing: '{argv}' failed for {asset}; bundle rejected, publishing nothing"
+                "signing: '{argv}' failed for {asset}: {why}; publishing nothing"
+            ),
+            Self::VerifyFailed {
+                ref argv,
+                ref asset,
+                ref why,
+            } => write!(
+                f,
+                "signing: '{argv}' failed for {asset}: {why}; bundle rejected, publishing nothing"
             ),
             Self::ImageStepFailed {
                 ref argv,
                 ref reference,
-                ref stderr,
-            } => write!(f, "signing: '{argv}' failed for {reference}: {stderr}"),
+                ref why,
+            } => write!(f, "signing: '{argv}' failed for {reference}: {why}"),
             Self::NoFileName { ref path } => {
                 write!(f, "signing: {} has no file name", path.display())
             }
@@ -115,7 +121,7 @@ impl error::Error for CosignError {
     #[inline]
     fn source(&self) -> Option<&(dyn error::Error + 'static)> {
         match *self {
-            Self::Run { ref source, .. } => Some(source),
+            Self::Run(ref source) => Some(source),
             Self::Hash { ref source, .. } | Self::WriteDockerConfig { ref source, .. } => {
                 Some(source)
             }
@@ -359,12 +365,8 @@ pub fn signing_version_ok(version_output: &str, want: &str) -> bool {
 
 pub(crate) fn run_output(argv: &[String]) -> Result<capture::Captured, CosignError> {
     let (binary, rest) = argv.split_first().ok_or(CosignError::EmptyArgv)?;
-    capture::run_captured(inherited_command(binary).args(rest), SIGN_TIMEOUT).map_err(|source| {
-        CosignError::Run {
-            argv: argv.join(" "),
-            source,
-        }
-    })
+    capture::run_captured(inherited_command(binary).args(rest), SIGN_TIMEOUT)
+        .map_err(CosignError::Run)
 }
 
 fn inherited_command(binary: &str) -> Command {
@@ -399,6 +401,15 @@ pub fn check_pin(pin: &CosignPin<'_>) -> Result<(), CosignError> {
     Ok(())
 }
 
+fn failure_why(out: &capture::Captured) -> String {
+    let stderr = out.stderr_text();
+    if stderr.is_empty() {
+        crate::run::exit_text(out)
+    } else {
+        stderr
+    }
+}
+
 #[inline]
 pub fn sign_one(
     pin: &CosignPin<'_>,
@@ -417,6 +428,7 @@ pub fn sign_one(
         return Err(CosignError::SignFailed {
             argv: sign.join(" "),
             asset: asset.to_owned(),
+            why: failure_why(&out),
         });
     }
     if let Some(verify_args) = verify {
@@ -425,6 +437,7 @@ pub fn sign_one(
             return Err(CosignError::VerifyFailed {
                 argv: verify_args.join(" "),
                 asset: asset.to_owned(),
+                why: failure_why(&verified),
             });
         }
     }
@@ -622,17 +635,12 @@ pub(crate) fn sign_image(
         let (binary, rest) = step.split_first().ok_or(CosignError::EmptyArgv)?;
         let mut command = Command::new(binary);
         let _: &mut Command = command.args(rest).env("DOCKER_CONFIG", docker_config);
-        let out = capture::run_captured(&mut command, SIGN_TIMEOUT).map_err(|source| {
-            CosignError::Run {
-                argv: step.join(" "),
-                source,
-            }
-        })?;
+        let out = capture::run_captured(&mut command, SIGN_TIMEOUT).map_err(CosignError::Run)?;
         if !out.success() {
             return Err(CosignError::ImageStepFailed {
                 argv: step.join(" "),
                 reference: reference.to_owned(),
-                stderr: String::from_utf8_lossy(&out.stderr).trim().to_owned(),
+                why: failure_why(&out),
             });
         }
     }

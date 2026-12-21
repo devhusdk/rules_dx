@@ -25,24 +25,11 @@ exclude = ["//third_party/..."]
 }
 
 #[test]
-fn unknown_keys_are_errors() {
-    assert!(message("colour = 1").contains("unknown field `colour`"));
-    assert!(message("[families.go]\nlnit = []").contains("unknown field `lnit`"));
-    assert!(message("[scope]\nskip = []").contains("unknown field `skip`"));
-}
-
-#[test]
 fn paths_are_not_supported_yet() {
     assert_eq!(
         parse("[[paths]]\nglob = \"a\"").unwrap_err(),
         LoadProblem::PathsNotSupported
     );
-    assert!(message("[[paths]]").contains("not supported yet"));
-}
-
-#[test]
-fn a_bad_pattern_is_an_error() {
-    assert!(message("[scope]\nexclude = [\"third_party\"]").contains("invalid label pattern"));
 }
 
 #[test]
@@ -55,19 +42,9 @@ fn a_missing_file_is_no_config() {
 }
 
 #[test]
-fn large_files_allow_parses_and_rejects_unknown_keys() {
+fn large_files_allow_parses() {
     let config = parse("[large_files]\nallow = [\"data/\"]\n").unwrap();
     assert_eq!(config.large_files.allow, ["data/"]);
-    let _rejected = parse("[large_files]\nallw = []\n").unwrap_err();
-}
-
-#[test]
-fn errors_name_the_line_and_column() {
-    let typo = message("skip_tools = []\n\nskip_tool = []\n");
-    assert!(typo.starts_with("dx.toml:3:1: "), "{typo}");
-    assert!(typo.contains("unknown field `skip_tool`"), "{typo}");
-    let no_equals = message("[coverage]\nmin []\n");
-    assert!(no_equals.contains("dx.toml:2:"), "{no_equals}");
 }
 
 #[test]
@@ -86,9 +63,6 @@ fn coverage_minimums_parse_and_stay_within_a_percent() {
     let empty = parse("").unwrap();
     assert_eq!(empty.coverage.min, None);
     assert_eq!(empty.coverage.min_changed_lines, None);
-    assert!(message("[coverage]\nmin = 101").contains("[coverage] min = 101"));
-    assert!(message("[coverage]\nmin_changed_lines = -1").contains("invalid value"));
-    assert!(message("[coverage]\nminimum = 1").contains("unknown field `minimum`"));
 }
 
 #[test]
@@ -113,18 +87,60 @@ fn the_cache_table_names_a_remote_cache_and_its_header() {
 }
 
 #[test]
-fn a_cache_url_with_credentials_or_an_odd_scheme_is_an_error() {
-    assert!(
-        message("[cache]\nremote = \"grpcs://user:key@cache.example.com\"\n")
-            .contains("hold no credentials")
-    );
-    assert!(
-        message("[cache]\nremote = \"cache.example.com\"\n").contains("must start with grpc://")
-    );
-    assert!(
-        message("[cache]\nremote = \"grpcs://c\"\nheader = \"x key\"\n")
-            .contains("HTTP header name")
-    );
-    assert!(message("[cache]\nheader = \"x-key\"\n").contains("needs [cache] remote"));
-    assert!(message("[cache]\nkey = \"secret\"\n").contains("unknown field `key`"));
+fn every_problem_names_dx_toml_once() {
+    let top = "expected one of `cache`, `check`, `coverage`, `families`, `git`, `large_files`, `scope`, `skip_tools`";
+    let cases = [
+        ("colour = 1", format!("dx.toml:1:1: unknown field `colour`, {top}")),
+        (
+            "[families.go]\nlnit = []",
+            "dx.toml:2:1: unknown field `lnit`, expected one of `audit`, `disabled`, `format`, `lint`, `typecheck`".to_owned(),
+        ),
+        ("[scope]\nskip = []", "dx.toml:2:1: unknown field `skip`, expected `exclude`".to_owned()),
+        (
+            "skip_tools = []\n\nskip_tool = []\n",
+            format!("dx.toml:3:1: unknown field `skip_tool`, {top}"),
+        ),
+        ("[coverage]\nmin []\n", "dx.toml:2:5: invalid TOML: key with no value, expected `=`".to_owned()),
+        ("skip_tools = [", "dx.toml:1:15: invalid TOML: unclosed array, expected `]`".to_owned()),
+        ("[[paths]]", "dx.toml: `paths` is not supported yet".to_owned()),
+        (
+            "[scope]\nexclude = [\"third_party\"]",
+            "dx.toml: invalid label pattern \"third_party\"".to_owned(),
+        ),
+        (
+            "[coverage]\nmin = 101",
+            "dx.toml: [coverage] min = 101 is not a whole percent from 0 to 100".to_owned(),
+        ),
+        (
+            "[coverage]\nmin_changed_lines = -1",
+            "dx.toml:2:21: invalid value: integer `-1`, expected u32".to_owned(),
+        ),
+        (
+            "[coverage]\nminimum = 1",
+            "dx.toml:2:1: unknown field `minimum`, expected `min` or `min_changed_lines`".to_owned(),
+        ),
+        (
+            "[cache]\nremote = \"grpcs://user:key@cache.example.com\"\n",
+            "dx.toml: [cache] remote = \"grpcs://user:key@cache.example.com\" must name a host and hold no credentials; put the key in DX_REMOTE_CACHE_KEY".to_owned(),
+        ),
+        (
+            "[cache]\nremote = \"cache.example.com\"\n",
+            "dx.toml: [cache] remote = \"cache.example.com\" must start with grpc://, grpcs://, http:// or https://".to_owned(),
+        ),
+        (
+            "[cache]\nremote = \"grpcs://c\"\nheader = \"x key\"\n",
+            "dx.toml: [cache] header = \"x key\" must be an HTTP header name, such as x-buildbuddy-api-key".to_owned(),
+        ),
+        ("[cache]\nheader = \"x-key\"\n", "dx.toml: [cache] header needs [cache] remote".to_owned()),
+        (
+            "[cache]\nkey = \"secret\"\n",
+            "dx.toml:2:1: unknown field `key`, expected one of `header`, `remote`, `upload`".to_owned(),
+        ),
+        ("[large_files]\nallw = []\n", "dx.toml:2:1: unknown field `allw`, expected `allow`".to_owned()),
+    ];
+    let got: Vec<(&str, String)> = cases
+        .iter()
+        .map(|(text, _)| (*text, message(text)))
+        .collect();
+    assert_eq!(got, cases);
 }

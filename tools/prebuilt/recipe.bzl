@@ -3,7 +3,7 @@
 load("@package_metadata//providers:package_metadata_info.bzl", "PackageMetadataInfo")
 load("//cli/prebuilt:tools.bzl", "PREBUILT_TOOLS", "TOOLS", "asset_name", "deploy_jar")
 load("//config:runtime_reset.bzl", "transition_settings")
-load("//core:license.bzl", "license_text_name")
+load("//core:package_metadata.bzl", "license_text_name")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//core/modules:platforms.bzl", "PLATFORMS")
 load("//deploy/private/release:inventory.bzl", "crate_name_tag")

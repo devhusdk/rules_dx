@@ -1,67 +1,17 @@
 #[cfg(test)]
 mod tests {
-    use core::time::Duration;
-    use dx_test_scratch::KillOnDrop;
-    use std::io::{BufRead as _, BufReader};
     use std::path::PathBuf;
-    use std::process::{Command, Stdio};
-    use std::sync::mpsc::channel;
 
     use dx_site_browser::{Browser, wait_for};
+    use dx_testing::WebServer;
     use std::env;
-    use std::thread;
 
     const CONSUMER_SERVE: &str = "DX_SHARED_CONSUMER_SERVE";
     const FIREFOX: &str = "DX_FIREFOX";
 
-    struct Server {
-        _child: KillOnDrop,
-        port: u16,
-    }
-
-    impl Server {
-        fn start() -> Self {
-            let rel = env::var(CONSUMER_SERVE).expect("consumer serve env is set");
-            let path = dx_testing::resolve_runfiles(&rel);
-            let mut child = Command::new(&path)
-                .arg("--port=0")
-                .stdout(Stdio::piped())
-                .stderr(Stdio::piped())
-                .spawn()
-                .expect("spawn the consumer server");
-            let stdout = child.stdout.take().expect("piped stdout");
-            let (done, ready) = channel();
-            drop(thread::spawn(move || {
-                let mut line = String::new();
-                let outcome = BufReader::new(stdout).read_line(&mut line);
-                done.send((outcome, line)).unwrap_or_default();
-            }));
-            let (outcome, line) = ready
-                .recv_timeout(Duration::from_secs(30))
-                .expect("consumer server ready");
-            let _bytes = outcome.expect("read the ready line");
-            let port = ready_port(&line);
-            Self {
-                _child: KillOnDrop::new(child),
-                port,
-            }
-        }
-
-        fn url(&self, path: &str) -> String {
-            format!("http://127.0.0.1:{}{path}", self.port)
-        }
-    }
-
-    fn ready_port(line: &str) -> u16 {
-        let url = line.split("url=").nth(1).expect("ready url");
-        url.split(':')
-            .nth(2)
-            .expect("url port")
-            .split('/')
-            .next()
-            .expect("port value")
-            .parse()
-            .expect("numeric port")
+    fn serve() -> WebServer {
+        let rel = env::var(CONSUMER_SERVE).expect("consumer serve env is set");
+        WebServer::start(&dx_testing::resolve_runfiles(&rel), &[])
     }
 
     fn firefox_binary() -> PathBuf {
@@ -80,7 +30,7 @@ mod tests {
 
     #[test]
     fn independent_consumer_renders_its_own_board_in_a_browser() {
-        let server = Server::start();
+        let server = serve();
         let scratch = dx_test_scratch::tempdir("consumer-profile");
         let profile = scratch.path();
         let mut browser =

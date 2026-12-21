@@ -101,7 +101,6 @@ fn owned_in(processes: &Processes, pid: u32, user_root: &Path) -> bool {
         .is_some_and(|line| names_dir(Os::host(), &line, "", &user_root.to_string_lossy()))
 }
 
-#[cfg(test)]
 #[cfg(unix)]
 pub(crate) fn owned_by(pid: u32, user_root: &Path) -> bool {
     owned_in(&Processes::snapshot(), pid, user_root)

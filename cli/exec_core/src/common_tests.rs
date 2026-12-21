@@ -1044,7 +1044,7 @@ fn report_write_failures_name_the_destination_and_one_fix_per_kind() {
     fs::create_dir_all(root.join("taken")).expect("mkdir");
     let long = format!("{}.sarif", "x".repeat(300));
     let too_long = File::create(root.join(&long)).expect_err("the name is too long");
-    let mut cases = vec![
+    let cases = vec![
         (
             Destination::File("nodir/out.sarif".to_owned()),
             format!(
@@ -1073,6 +1073,8 @@ fn report_write_failures_name_the_destination_and_one_fix_per_kind() {
             "next: keep stdout open until dx finishes, or write the report to a file, and run the command again.",
         ),
     ];
+    #[cfg(unix)]
+    let mut cases = cases;
     #[cfg(unix)]
     if !dx_test_scratch::running_as_root() {
         use std::os::unix::fs::PermissionsExt as _;

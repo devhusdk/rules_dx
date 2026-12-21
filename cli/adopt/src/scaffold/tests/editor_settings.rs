@@ -17,12 +17,24 @@ use std::fs;
 fn editor_settings_are_pretty_and_only_for_the_repo_families() {
     let java: BTreeSet<String> = [".java".to_owned()].into();
     let text = render_editor_settings(&java, &EditorTools::default());
-    assert!(text.lines().count() > 5, "{text}");
-    for absent in ["clangd", "python", "rust-analyzer", "typescript", "kotlin"] {
-        assert!(!text.contains(absent), "{absent} in {text}");
-    }
-    assert!(text.contains("java.jdt.ls.java.home"), "{text}");
-    assert!(text.contains("search.exclude"), "{text}");
+    let value: Value = from_str(&text).expect("json");
+    assert_eq!(
+        text,
+        format!(
+            "{}\n",
+            serde_json::to_string_pretty(&value).expect("pretty")
+        )
+    );
+    assert_eq!(
+        value,
+        json!({
+            "evenBetterToml.schema.associations": {"/dx\\.toml$": schema_url()},
+            "files.watcherExclude": {"**/.dx/local/ide/**": true, "**/bazel-*/**": true},
+            "java.configuration.updateBuildConfiguration": "manual",
+            "java.jdt.ls.java.home": "${workspaceFolder}/.dx/local/ide/jdk/home",
+            "search.exclude": {"**/.dx/local/ide/**": true, "**/bazel-*/**": true},
+        })
+    );
 }
 
 #[test]
@@ -33,8 +45,19 @@ fn go_files_get_the_gopls_view() {
     assert_eq!(settings["ui.diagnostic.staticcheck"], false);
     assert_eq!(settings["ui.diagnostic.analyses"]["shadow"], true);
     assert!(settings.get("go.vetFlags").is_none());
-    let none = render_editor_settings(&BTreeSet::new(), &EditorTools::default());
-    assert!(!none.contains("ui.diagnostic"), "{none}");
+    let none: Value = from_str(&render_editor_settings(
+        &BTreeSet::new(),
+        &EditorTools::default(),
+    ))
+    .expect("json");
+    assert_eq!(
+        none,
+        json!({
+            "evenBetterToml.schema.associations": {"/dx\\.toml$": schema_url()},
+            "files.watcherExclude": {"**/.dx/local/ide/**": true, "**/bazel-*/**": true},
+            "search.exclude": {"**/.dx/local/ide/**": true, "**/bazel-*/**": true},
+        })
+    );
 }
 
 #[test]
@@ -42,11 +65,11 @@ fn broken_dx_toml_is_an_error() {
     let root = dx_test_scratch::tempdir("broken-dx-toml");
     fs::write(root.path().join("dx.toml"), "skip_tools = [").expect("write");
     let error = EditorTools::detect(&SourceTree::changing(root.path())).expect_err("broken");
-    assert!(error.to_string().starts_with("dx.toml: "), "{error}");
     let plan_error = plan_init_files_at(root.path(), "demo", None).expect_err("broken");
-    assert!(
-        plan_error.to_string().starts_with("dx.toml: "),
-        "{plan_error}"
+    let expected = "dx.toml:1:15: invalid TOML: unclosed array, expected `]`";
+    assert_eq!(
+        [error.to_string(), plan_error.to_string()],
+        [expected, expected]
     );
 }
 
@@ -121,7 +144,24 @@ fn deselected_tools_lose_their_keys_and_recommendations() {
     let files = tree(&[".py", ".ts", ".css"]);
     let before = render_editor_settings(&files, &all);
     let after = render_editor_settings(&files, &only_ruff);
-    assert!(!after.contains("eslint.options") && !after.contains("stylelint.configFile"));
+    let after_keys: Vec<String> = from_str::<serde_json::Map<String, Value>>(&after)
+        .expect("json")
+        .keys()
+        .cloned()
+        .collect();
+    assert_eq!(
+        after_keys,
+        [
+            "evenBetterToml.schema.associations",
+            "files.watcherExclude",
+            "python.analysis.extraPaths",
+            "python.defaultInterpreterPath",
+            "ruff.configuration",
+            "ruff.path",
+            "search.exclude",
+            "typescript.tsdk",
+        ]
+    );
     let user = before.replacen('{', "{\n  \"mine\": 1,", 1);
     let merged = merge_owned(FileKind::VscodeKeys, &user, &after).expect("merge");
     let parsed: Value = from_str(&merged).expect("json");
@@ -134,13 +174,32 @@ fn deselected_tools_lose_their_keys_and_recommendations() {
         merged
     );
     let recs = render_editor_recommendations(&files, &only_ruff);
-    assert!(recs.contains("charliermarsh.ruff"), "{recs}");
-    assert!(
-        !recs.contains("eslint") && !recs.contains("stylelint"),
-        "{recs}"
-    );
     let recs_all = render_editor_recommendations(&files, &all);
-    assert!(recs_all.contains("dbaeumer.vscode-eslint"), "{recs_all}");
+    assert_eq!(
+        [
+            from_str::<Value>(&recs).expect("json"),
+            from_str::<Value>(&recs_all).expect("json")
+        ],
+        [
+            json!({"recommendations": [
+                "bazelbuild.vscode-bazel",
+                "tamasfe.even-better-toml",
+                "ms-python.python",
+                "bradlc.vscode-tailwindcss",
+                "charliermarsh.ruff",
+            ]}),
+            json!({"recommendations": [
+                "bazelbuild.vscode-bazel",
+                "tamasfe.even-better-toml",
+                "ms-python.python",
+                "bradlc.vscode-tailwindcss",
+                "charliermarsh.ruff",
+                "dbaeumer.vscode-eslint",
+                "biomejs.biome",
+                "stylelint.vscode-stylelint",
+            ]}),
+        ]
+    );
 }
 
 #[test]
@@ -151,19 +210,20 @@ fn editor_files_point_dx_toml_at_the_pinned_schema() {
         &EditorTools::default(),
     ))
     .expect("json");
-    assert!(
-        recs["recommendations"]
-            .as_array()
-            .expect("array")
-            .contains(&"tamasfe.even-better-toml".into())
+    assert_eq!(
+        recs,
+        json!({"recommendations": [
+            "bazelbuild.vscode-bazel",
+            "tamasfe.even-better-toml",
+            "rust-lang.rust-analyzer",
+        ]})
     );
     let settings = render_editor_settings(&files, &EditorTools::default());
     let parsed: Value = from_str(&settings).expect("json");
     let url = parsed["evenBetterToml.schema.associations"]["/dx\\.toml$"]
         .as_str()
         .expect("url");
-    assert!(url.contains(&format!("/v{DX_VERSION}/")), "{url}");
-    assert!(url.ends_with("/dx.schema.json"), "{url}");
+    assert_eq!(url, schema_url());
     let user = r#"{"evenBetterToml.schema.associations": {"mine": "x"}}"#;
     let merged = merge_owned(FileKind::VscodeKeys, user, &settings).expect("merge");
     let merged_json: Value = from_str(&merged).expect("json");
@@ -189,7 +249,19 @@ fn editor_settings_use_plugin_paths() {
         parsed["clangd.path"],
         Value::from("${workspaceFolder}/.dx/local/bin/clangd")
     );
-    assert!(settings.ends_with('\n'), "{settings}");
+    assert_eq!(
+        settings,
+        format!(
+            "{}\n",
+            serde_json::to_string_pretty(&parsed).expect("pretty")
+        )
+    );
+    let keys: BTreeSet<&str> = parsed
+        .as_object()
+        .expect("object")
+        .keys()
+        .map(String::as_str)
+        .collect();
     for key in [
         "rust-analyzer.workspace.discoverConfig",
         "typescript.tsdk",
@@ -202,7 +274,7 @@ fn editor_settings_use_plugin_paths() {
         "metals.javaHome",
         "dotnet.dotnetPath",
     ] {
-        assert!(settings.contains(key), "lost {key}");
+        assert!(keys.contains(key), "lost {key}");
     }
 }
 
@@ -338,4 +410,8 @@ fn init_scaffold_editor_settings_come_from_render() {
         settings.content,
         render_editor_settings(&BTreeSet::new(), &EditorTools::default())
     );
+}
+
+fn schema_url() -> String {
+    format!("https://github.com/devhusdk/rules_dx/releases/download/v{DX_VERSION}/dx.schema.json")
 }

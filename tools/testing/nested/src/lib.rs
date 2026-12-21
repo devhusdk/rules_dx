@@ -10,6 +10,7 @@ mod case;
 mod command;
 mod config;
 mod consumer;
+mod heap;
 mod layout;
 mod processes;
 mod reaper;
@@ -56,6 +57,8 @@ mod command_tests;
 mod config_tests;
 #[cfg(test)]
 mod consumer_tests;
+#[cfg(test)]
+mod heap_tests;
 #[cfg(test)]
 mod layout_tests;
 #[cfg(test)]

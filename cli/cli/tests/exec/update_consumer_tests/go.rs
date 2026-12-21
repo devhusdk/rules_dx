@@ -98,12 +98,14 @@ fn consumer_go_check_with_drift_fails_and_writes_nothing() {
     let runner = ScriptRunner::new(&[]);
     stage(&runner, &[("go.sum", "new\n"), ("go.mod", GO_MOD)]);
     let (code, out, err) = run_with(&["update", "go"], &runner, &harness);
-    assert_eq!(code, 1i32, "{out}{err}");
-    assert!(
-        err.contains("stale generated locks: third_party/go/go.sum;"),
-        "{err}"
+    assert_eq!(
+        (code, out.as_str(), err.as_str()),
+        (
+            1i32,
+            "Running update --check for go\ndx update: 1 failed\n",
+            "dx: update_failed: failed to check go: stale generated locks: third_party/go/go.sum; run `dx update --apply go`\ndx: update_recovery: recovery: rerun `dx update go` for 1 not-updated set(s) (0 succeeded, 1 failed); retry is idempotent; nothing to roll back\n"
+        )
     );
-    assert!(!out.contains("lockfile current"), "{out}");
     assert_eq!(go_bytes(&harness), before);
 }
 

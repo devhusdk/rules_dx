@@ -6,10 +6,23 @@ use warnings;
 our $VERSION = '0.01';
 
 use English qw(-no_match_vars);
+use File::Spec;
 use IPC::Open3 qw(open3);
 
-use Test::More tests => 2;
+use Test::More tests => 3;
 use Runfiles;
+
+sub same_path {
+    my ($path) = @_;
+    my $canon = File::Spec->canonpath($path);
+    return $OSNAME eq 'MSWin32' ? lc $canon : $canon;
+}
+
+is(
+    same_path( $ENV{RUNFILES_DIR} ),
+    same_path( $ENV{TEST_SRCDIR} ),
+    'perl_test runs from its runfiles tree'
+);
 
 my $probe  = Runfiles->create()->rlocation( $ENV{PROBE_BIN} );
 my $mf = $ENV{RUNFILES_MANIFEST_FILE};

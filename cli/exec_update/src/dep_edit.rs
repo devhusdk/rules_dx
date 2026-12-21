@@ -8,7 +8,7 @@ use dx_adopt::module_lock::LockCheckError;
 use dx_error::DxError;
 use dx_exec_core::common::{
     CODE_FROZEN_LOCKED, CODE_OFFLINE_REQUIRED, CODE_UPDATE_FAILED, CODE_UPDATE_SET_SUCCESS,
-    check_stdout_write, emit_built, emit_event, operational, pre_exec,
+    check_stdout_write, dependency_sets_failed, emit_built, emit_event, operational,
 };
 use dx_exec_reports::uv_tools;
 use dx_output::{
@@ -135,7 +135,7 @@ pub(crate) fn configured_set(
     let registry = match dependency_sets::load(workspace) {
         Ok(Some(registry)) => registry,
         Ok(None) => return Ok(None),
-        Err(error) => return Err(pre_exec(invocation.output, out, err, &error.to_string())),
+        Err(error) => return Err(dependency_sets_failed(invocation.output, out, err, &error)),
     };
     let Some(selector) = invocation.targets.first() else {
         return Ok(None);

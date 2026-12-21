@@ -47,32 +47,40 @@ mod tests {
             input: &[("DX_BENCH_MAX_REGRESSION", "-1")],
             name: "fail_bench_max_regression_below_range",
             outcome: Outcome::Rejected,
-            says: &["dx-ci: DX_BENCH_MAX_REGRESSION='-1' is not a whole percent from 0 to 100."],
+            says: &[
+                "dx-ci: DX_BENCH_MAX_REGRESSION='-1' is not a whole percent from 0 to 100. Write a whole number such as 80, or omit it to use 20.",
+            ],
         },
         Case {
             input: &[("DX_BENCH_MAX_REGRESSION", "80.5")],
             name: "fail_bench_max_regression_decimal",
             outcome: Outcome::Rejected,
-            says: &["dx-ci: DX_BENCH_MAX_REGRESSION='80.5' is not a whole percent from 0 to 100."],
+            says: &[
+                "dx-ci: DX_BENCH_MAX_REGRESSION='80.5' is not a whole percent from 0 to 100. Write a whole number such as 80, or omit it to use 20.",
+            ],
         },
         Case {
             input: &[("DX_BENCH_MAX_REGRESSION", "80%")],
             name: "fail_bench_max_regression_percent_sign",
             outcome: Outcome::Rejected,
-            says: &["dx-ci: DX_BENCH_MAX_REGRESSION='80%' is not a whole percent from 0 to 100."],
+            says: &[
+                "dx-ci: DX_BENCH_MAX_REGRESSION='80%' is not a whole percent from 0 to 100. Write a whole number such as 80, or omit it to use 20.",
+            ],
         },
         Case {
             input: &[("DX_BENCH_MAX_REGRESSION", " 80")],
             name: "fail_bench_max_regression_whitespace",
             outcome: Outcome::Rejected,
-            says: &["dx-ci: DX_BENCH_MAX_REGRESSION=' 80' is not a whole percent from 0 to 100."],
+            says: &[
+                "dx-ci: DX_BENCH_MAX_REGRESSION=' 80' is not a whole percent from 0 to 100. Write a whole number such as 80, or omit it to use 20.",
+            ],
         },
         Case {
             input: &[("DX_BENCH_MAX_REGRESSION", "eighty")],
             name: "fail_bench_max_regression_word",
             outcome: Outcome::Rejected,
             says: &[
-                "dx-ci: DX_BENCH_MAX_REGRESSION='eighty' is not a whole percent from 0 to 100.",
+                "dx-ci: DX_BENCH_MAX_REGRESSION='eighty' is not a whole percent from 0 to 100. Write a whole number such as 80, or omit it to use 20.",
             ],
         },
         Case {
@@ -85,10 +93,10 @@ mod tests {
             name: "fail_every_input",
             outcome: Outcome::Rejected,
             says: &[
-                "dx-ci: DX_PLATFORMS names unknown platform 'plan9_x86_64'.",
-                "dx-ci: DX_INVOCATION_ID='a/b' is not 1 to 40 letters, digits, underscores or hyphens.",
-                "dx-ci: DX_FUZZ_TIME='soon' is not a duration such as 90s, 5m or 1h.",
-                "dx-ci: DX_BENCH_MAX_REGRESSION='101' is not a whole percent from 0 to 100.",
+                "dx-ci: DX_PLATFORMS names unknown platform 'plan9_x86_64'. Accepted: linux_x86_64, linux_arm64, macos_arm64, macos_x86_64, windows_x86_64, windows_arm64.",
+                "dx-ci: DX_INVOCATION_ID='a/b' is not 1 to 40 letters, digits, underscores or hyphens. Give every call in one parent run its own ID, or omit it for a single call.",
+                "dx-ci: DX_FUZZ_TIME='soon' is not a duration such as 90s, 5m or 1h. Omit it for 300s.",
+                "dx-ci: DX_BENCH_MAX_REGRESSION='101' is not a whole percent from 0 to 100. Write a whole number such as 80, or omit it to use 20.",
             ],
         },
         Case {
@@ -104,7 +112,7 @@ mod tests {
             name: "fail_invocation_id_dot",
             outcome: Outcome::Rejected,
             says: &[
-                "dx-ci: DX_INVOCATION_ID='a.b' is not 1 to 40 letters, digits, underscores or hyphens.",
+                "dx-ci: DX_INVOCATION_ID='a.b' is not 1 to 40 letters, digits, underscores or hyphens. Give every call in one parent run its own ID, or omit it for a single call.",
             ],
         },
         Case {
@@ -112,7 +120,7 @@ mod tests {
             name: "fail_invocation_id_slash",
             outcome: Outcome::Rejected,
             says: &[
-                "dx-ci: DX_INVOCATION_ID='a/b' is not 1 to 40 letters, digits, underscores or hyphens.",
+                "dx-ci: DX_INVOCATION_ID='a/b' is not 1 to 40 letters, digits, underscores or hyphens. Give every call in one parent run its own ID, or omit it for a single call.",
             ],
         },
         Case {
@@ -120,7 +128,7 @@ mod tests {
             name: "fail_invocation_id_space",
             outcome: Outcome::Rejected,
             says: &[
-                "dx-ci: DX_INVOCATION_ID='a b' is not 1 to 40 letters, digits, underscores or hyphens.",
+                "dx-ci: DX_INVOCATION_ID='a b' is not 1 to 40 letters, digits, underscores or hyphens. Give every call in one parent run its own ID, or omit it for a single call.",
             ],
         },
         Case {
@@ -131,7 +139,7 @@ mod tests {
             name: "fail_invocation_id_too_long",
             outcome: Outcome::Rejected,
             says: &[
-                "dx-ci: DX_INVOCATION_ID='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' is not 1 to 40 letters, digits, underscores or hyphens.",
+                "dx-ci: DX_INVOCATION_ID='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' is not 1 to 40 letters, digits, underscores or hyphens. Give every call in one parent run its own ID, or omit it for a single call.",
             ],
         },
         Case {
@@ -141,49 +149,63 @@ mod tests {
             )],
             name: "fail_platforms_duplicate",
             outcome: Outcome::Rejected,
-            says: &["dx-ci: DX_PLATFORMS lists 'linux_x86_64' twice."],
+            says: &["dx-ci: DX_PLATFORMS lists 'linux_x86_64' twice. List every platform once."],
         },
         Case {
             input: &[("DX_PLATFORMS", "[]")],
             name: "fail_platforms_empty_array",
             outcome: Outcome::Rejected,
-            says: &["dx-ci: DX_PLATFORMS is an empty array."],
+            says: &[
+                "dx-ci: DX_PLATFORMS is an empty array. Accepted: linux_x86_64, linux_arm64, macos_arm64, macos_x86_64, windows_x86_64, windows_arm64. Omit it to run linux_x86_64.",
+            ],
         },
         Case {
             input: &[("DX_PLATFORMS", r#"[" linux_x86_64 "]"#)],
             name: "fail_platforms_label_whitespace",
             outcome: Outcome::Rejected,
-            says: &["dx-ci: DX_PLATFORMS names unknown platform ' linux_x86_64 '."],
+            says: &[
+                "dx-ci: DX_PLATFORMS names unknown platform ' linux_x86_64 '. Accepted: linux_x86_64, linux_arm64, macos_arm64, macos_x86_64, windows_x86_64, windows_arm64.",
+            ],
         },
         Case {
             input: &[("DX_PLATFORMS", r#"["linux_x86_64""#)],
             name: "fail_platforms_malformed_json",
             outcome: Outcome::Rejected,
-            says: &["dx-ci: DX_PLATFORMS is not a JSON array:"],
+            says: &[
+                "dx-ci: DX_PLATFORMS is not a JSON array: expected ',' or ']' at position 15. Accepted: linux_x86_64, linux_arm64, macos_arm64, macos_x86_64, windows_x86_64, windows_arm64. Omit it to run linux_x86_64.",
+            ],
         },
         Case {
             input: &[("DX_PLATFORMS", "[80]")],
             name: "fail_platforms_number_element",
             outcome: Outcome::Rejected,
-            says: &["dx-ci: DX_PLATFORMS holds a JSON number, not a platform label string."],
+            says: &[
+                "dx-ci: DX_PLATFORMS holds a JSON number, not a platform label string. Accepted: linux_x86_64, linux_arm64, macos_arm64, macos_x86_64, windows_x86_64, windows_arm64. Omit it to run linux_x86_64.",
+            ],
         },
         Case {
             input: &[("DX_PLATFORMS", r#"{"a":1}"#)],
             name: "fail_platforms_object",
             outcome: Outcome::Rejected,
-            says: &["dx-ci: DX_PLATFORMS is a JSON object, not an array."],
+            says: &[
+                "dx-ci: DX_PLATFORMS is a JSON object, not an array. Accepted: linux_x86_64, linux_arm64, macos_arm64, macos_x86_64, windows_x86_64, windows_arm64. Omit it to run linux_x86_64.",
+            ],
         },
         Case {
             input: &[("DX_PLATFORMS", r#""linux_x86_64""#)],
             name: "fail_platforms_string",
             outcome: Outcome::Rejected,
-            says: &["dx-ci: DX_PLATFORMS is a JSON string, not an array."],
+            says: &[
+                "dx-ci: DX_PLATFORMS is a JSON string, not an array. Accepted: linux_x86_64, linux_arm64, macos_arm64, macos_x86_64, windows_x86_64, windows_arm64. Omit it to run linux_x86_64.",
+            ],
         },
         Case {
             input: &[("DX_PLATFORMS", r#"["linux_ppc64le"]"#)],
             name: "fail_platforms_unknown_label",
             outcome: Outcome::Rejected,
-            says: &["dx-ci: DX_PLATFORMS names unknown platform 'linux_ppc64le'."],
+            says: &[
+                "dx-ci: DX_PLATFORMS names unknown platform 'linux_ppc64le'. Accepted: linux_x86_64, linux_arm64, macos_arm64, macos_x86_64, windows_x86_64, windows_arm64.",
+            ],
         },
         Case {
             input: &[(
@@ -197,6 +219,9 @@ mod tests {
             },
             says: &[
                 r#"DX_PLATFORMS ["linux_x86_64","linux_arm64","macos_arm64","macos_x86_64","windows_x86_64","windows_arm64"]"#,
+                "checks check,license-audit,test,build",
+                "DX_INVOCATION_ID (none)",
+                "DX_BENCH_MAX_REGRESSION (none)",
             ],
         },
         Case {
@@ -206,7 +231,12 @@ mod tests {
                 platforms: r#"["linux_x86_64"]"#,
                 suffix: "",
             },
-            says: &["DX_BENCH_MAX_REGRESSION 100"],
+            says: &[
+                r#"DX_PLATFORMS ["linux_x86_64"]"#,
+                "checks check,license-audit,test,build",
+                "DX_INVOCATION_ID (none)",
+                "DX_BENCH_MAX_REGRESSION 100",
+            ],
         },
         Case {
             input: &[("DX_BENCH_MAX_REGRESSION", "0")],
@@ -215,7 +245,12 @@ mod tests {
                 platforms: r#"["linux_x86_64"]"#,
                 suffix: "",
             },
-            says: &["DX_BENCH_MAX_REGRESSION 0"],
+            says: &[
+                r#"DX_PLATFORMS ["linux_x86_64"]"#,
+                "checks check,license-audit,test,build",
+                "DX_INVOCATION_ID (none)",
+                "DX_BENCH_MAX_REGRESSION 0",
+            ],
         },
         Case {
             input: &[],
@@ -224,7 +259,12 @@ mod tests {
                 platforms: r#"["linux_x86_64"]"#,
                 suffix: "",
             },
-            says: &[r#"DX_PLATFORMS ["linux_x86_64"]"#],
+            says: &[
+                r#"DX_PLATFORMS ["linux_x86_64"]"#,
+                "checks check,license-audit,test,build",
+                "DX_INVOCATION_ID (none)",
+                "DX_BENCH_MAX_REGRESSION (none)",
+            ],
         },
         Case {
             input: &[("DX_INVOCATION_ID", "api-linux_x86_64")],
@@ -233,7 +273,12 @@ mod tests {
                 platforms: r#"["linux_x86_64"]"#,
                 suffix: "-api-linux_x86_64",
             },
-            says: &["DX_INVOCATION_ID api-linux_x86_64"],
+            says: &[
+                r#"DX_PLATFORMS ["linux_x86_64"]"#,
+                "checks check,license-audit,test,build",
+                "DX_INVOCATION_ID api-linux_x86_64",
+                "DX_BENCH_MAX_REGRESSION (none)",
+            ],
         },
     ];
 
@@ -326,6 +371,7 @@ mod tests {
 
     #[test]
     fn cases_report_the_expected_diagnostic_and_produce_the_validated_outputs() {
+        let mut reports = Vec::new();
         for case in CASES {
             let name = case.name;
             let (text, written) = match validate_case(case) {
@@ -342,12 +388,6 @@ mod tests {
                     (lines.join("\n"), BTreeMap::new())
                 }
             };
-            for says in case.says {
-                assert!(
-                    text.contains(says),
-                    "{name} never reported [{says}]: {text}"
-                );
-            }
             if case.status() == 0i32 {
                 for key in COMMON_KEYS {
                     assert!(written.contains_key(key), "{name} wrote no {key}: {text}");
@@ -365,7 +405,13 @@ mod tests {
                     "{name} wrote {written:?} beside its rejection"
                 );
             }
+            reports.push((name, text));
         }
+        let expected: Vec<(&str, String)> = CASES
+            .iter()
+            .map(|case| (case.name, case.says.join("\n")))
+            .collect();
+        assert_eq!(reports, expected);
     }
 
     #[test]
@@ -422,14 +468,12 @@ mod tests {
             .run_output()
             .expect("run input_validation_bin");
         assert!(!done.status.success(), "{} exited zero", case.name);
-        let stderr = String::from_utf8_lossy(&done.stderr);
-        for says in case.says {
-            assert!(
-                stderr.contains(says),
-                "{} never reported [{says}]: {stderr}",
-                case.name
-            );
-        }
+        assert_eq!(
+            String::from_utf8_lossy(&done.stderr),
+            format!("{}\n", case.says.join("\n")),
+            "{}",
+            case.name
+        );
         assert!(
             !output.exists(),
             "{} wrote outputs beside its rejection",
@@ -455,20 +499,14 @@ mod tests {
     fn binary_names_what_stops_each_mode() {
         let scratch = dx_test_scratch::tempdir("input-validation-stopped");
         let dir = scratch.path().to_str().unwrap();
-        for (args, (key, value), says) in [
-            (
-                &["deployables"][..],
-                ("DX_DEPLOYABLES", "[]"),
-                "DX_DEPLOYABLES is an empty array",
-            ),
-            (
-                &["aggregate"],
-                ("DX_JOBS", "absent.json"),
-                "cannot read the jobs of this run from DX_JOBS=absent.json",
-            ),
-            (&[], ("GITHUB_OUTPUT", ""), "GITHUB_OUTPUT is unset"),
-            (&[], ("GITHUB_OUTPUT", dir), "cannot write"),
-        ] {
+        let stops: Vec<String> = [
+            (&["deployables"][..], ("DX_DEPLOYABLES", "[]")),
+            (&["aggregate"], ("DX_JOBS", "absent.json")),
+            (&[], ("GITHUB_OUTPUT", "")),
+            (&[], ("GITHUB_OUTPUT", dir)),
+        ]
+        .into_iter()
+        .map(|(args, (key, value))| {
             let mut command = Command::new(binary());
             for name in INPUTS {
                 let _unused = command.env_remove(name);
@@ -480,10 +518,24 @@ mod tests {
                 .run_output()
                 .expect("run input_validation_bin");
             dx_testing::assert_exit_code(&done, 1);
-            let stderr = String::from_utf8_lossy(&done.stderr);
-            assert!(stderr.starts_with("dx-ci: "), "{stderr}");
-            assert!(stderr.contains(says), "{says}: {stderr}");
-        }
+            String::from_utf8_lossy(&done.stderr).into_owned()
+        })
+        .collect();
+        let unread = fs::read_to_string(scratch.path().join("absent.json")).unwrap_err();
+        let unwritable = fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(dir)
+            .unwrap_err();
+        assert_eq!(
+            stops,
+            [
+                "dx-ci: DX_DEPLOYABLES is an empty array. Pass a JSON array of labels such as [\"//pkg:npm\"], or leave it empty to publish every deployment tagged release.\n".to_owned(),
+                format!("dx-ci: cannot read the jobs of this run from DX_JOBS=absent.json: {unread}\n"),
+                "dx-ci: GITHUB_OUTPUT is unset, so the validated inputs cannot reach the jobs.\n".to_owned(),
+                format!("dx-ci: cannot write {dir}: {unwritable}\n"),
+            ]
+        );
     }
 
     #[test]
@@ -669,14 +721,10 @@ mod tests {
     #[test]
     fn host_drift_catches_a_copied_host_list() {
         let (workflows, consumer, actionlint) = copies();
-        let catches =
-            |files: &[(&str, String)], consumer_text: &str, lint_config: &str, what: &str| {
-                let problems = host_drift(files, consumer_text, lint_config);
-                assert!(
-                    problems.iter().any(|problem| problem.contains(what)),
-                    "{what}: {problems:?}"
-                );
-            };
+        let mut caught = Vec::new();
+        let mut catches = |files: &[(&str, String)], consumer_text: &str, lint_config: &str| {
+            caught.push(host_drift(files, consumer_text, lint_config));
+        };
         let edit = |from: &str, to: &str| -> Vec<(&'static str, String)> {
             workflows
                 .iter()
@@ -687,34 +735,49 @@ mod tests {
             "platform: ${{ fromJSON(needs.hosts.outputs.platforms) }}",
             "platform: [linux_x86_64, macos_arm64]",
         );
-        catches(&listed, &consumer, &actionlint, "lists its platforms");
+        catches(&listed, &consumer, &actionlint);
         let mapped = edit(
             "runs-on: ${{ fromJSON(needs.hosts.outputs.runners)[matrix.platform] }}",
             "runs-on: ${{ fromJSON('{\"linux_x86_64\":\"ubuntu-latest\"}')[matrix.platform] }}",
         );
-        catches(
-            &mapped,
-            &consumer,
-            &actionlint,
-            "maps platforms to runners itself",
-        );
+        catches(&mapped, &consumer, &actionlint);
         let unhosted = edit(
             "uses: ./.github/workflows/hosts.yml",
             "uses: ./.github/workflows/x.yml",
         );
-        catches(&unhosted, &consumer, &actionlint, "has no hosts job");
+        catches(&unhosted, &consumer, &actionlint);
         let copied = consumer.replacen(
             "platform: ${{ fromJSON(needs.validate.outputs.platforms) }}",
             "platform: ${{ fromJSON(needs.validate.outputs.platforms) }}\n        include:\n          - platform: linux_x86_64\n            runner: ubuntu-latest",
             1,
         );
-        catches(&workflows, &copied, &actionlint, "copies runner labels");
+        catches(&workflows, &copied, &actionlint);
         let patched = actionlint.replace("macos-15-intel", "x");
-        catches(
-            &workflows,
-            &read_runfiles(CONSUMER_WORKFLOW),
-            &patched,
-            ACTIONLINT_CONFIG,
+        catches(&workflows, &read_runfiles(CONSUMER_WORKFLOW), &patched);
+        let jobs = |problem: &str| {
+            [
+                (".github/workflows/release-cells.yml", "cell"),
+                (".github/workflows/release-consumer.yml", "consumer"),
+                (".github/workflows/release.yml", "prebuilt"),
+            ]
+            .map(|(path, job)| format!("{path} job {job} {problem}"))
+            .to_vec()
+        };
+        let no_hosts_job: Vec<String> = HOST_WORKFLOWS
+            .iter()
+            .map(|path| format!("{path} has no hosts job calling {HOSTS_WORKFLOW}"))
+            .collect();
+        assert_eq!(
+            caught,
+            [
+                jobs("lists its platforms"),
+                jobs("maps platforms to runners itself"),
+                no_hosts_job,
+                vec![format!(
+                    "{CONSUMER_WORKFLOW} job checks copies runner labels"
+                )],
+                vec![format!("{ACTIONLINT_CONFIG} labels miss a runner")],
+            ]
         );
     }
 
@@ -740,37 +803,81 @@ mod tests {
     #[test]
     fn deployables_reject_bad_input() {
         use input_validation::validate_deployables;
-        for (text, says) in [
-            ("[]", "empty array"),
-            ("{}", "not an array"),
-            ("//pkg:npm", "not a JSON array"),
-            ("[1]", "not a label string"),
-            (r#"["pkg:npm"]"#, "not a Bazel label"),
-            (r#"["//pkg"]"#, "not a Bazel label"),
-            (r#"["//pkg:a b"]"#, "not a Bazel label"),
-            (r#"["//pkg:a","//pkg:a"]"#, "twice"),
-            ("null", "a JSON null"),
-            ("true", "a JSON boolean"),
-            ("[false]", "holds a JSON boolean"),
-            ("[[1]]", "holds a JSON array"),
-            ("[", "unexpected end of input"),
-            ("[] 1", "extra data"),
-            ("nil", "unexpected value"),
-            ("[-]", "invalid number"),
-            (r#"{"a" 1}"#, "expected ':'"),
-            (r#"{"a":1 2}"#, "expected ',' or '}'"),
-            (r#"["a"#, "unterminated string"),
-            (r#"["\"#, "unterminated string"),
-            (r#"["\x"]"#, "invalid escape"),
-            (r#"["\u12"]"#, "invalid unicode escape"),
+        let cases = [
+            ("[]", "is an empty array"),
+            ("{}", "is a JSON object, not an array"),
+            (
+                "//pkg:npm",
+                "is not a JSON array: unexpected character at position 0",
+            ),
+            ("[1]", "holds a JSON number, not a label string"),
+            (
+                r#"["pkg:npm"]"#,
+                "holds 'pkg:npm', which is not a Bazel label like //pkg:name",
+            ),
+            (
+                r#"["//pkg"]"#,
+                "holds '//pkg', which is not a Bazel label like //pkg:name",
+            ),
+            (
+                r#"["//pkg:a b"]"#,
+                "holds '//pkg:a b', which is not a Bazel label like //pkg:name",
+            ),
+            ("null", "is a JSON null, not an array"),
+            ("true", "is a JSON boolean, not an array"),
+            ("[false]", "holds a JSON boolean, not a label string"),
+            ("[[1]]", "holds a JSON array, not a label string"),
+            (
+                "[",
+                "is not a JSON array: unexpected end of input at position 1",
+            ),
+            ("[] 1", "is not a JSON array: extra data at position 3"),
+            ("nil", "is not a JSON array: unexpected value at position 0"),
+            ("[-]", "is not a JSON array: invalid number at position 2"),
+            (
+                r#"{"a" 1}"#,
+                "is not a JSON array: expected ':' at position 5",
+            ),
+            (
+                r#"{"a":1 2}"#,
+                "is not a JSON array: expected ',' or '}' at position 7",
+            ),
+            (
+                r#"["a"#,
+                "is not a JSON array: unterminated string at position 3",
+            ),
+            (
+                r#"["\"#,
+                "is not a JSON array: unterminated string at position 3",
+            ),
+            (
+                r#"["\x"]"#,
+                "is not a JSON array: invalid escape at position 4",
+            ),
+            (
+                r#"["\u12"]"#,
+                "is not a JSON array: invalid unicode escape at position 4",
+            ),
             (
                 r#"["\b\f\n\r\t\"\/\u00e9\ud800"]"#,
-                "holds '\u{8}\u{c}\n\r\t\"/\u{e9}\u{fffd}'",
+                "holds '\u{8}\u{c}\n\r\t\"/\u{e9}\u{fffd}', which is not a Bazel label like //pkg:name",
             ),
-        ] {
-            let error = validate_deployables(text).unwrap_err();
-            assert!(error.contains(says), "{text}: {error}");
-        }
+        ];
+        let errors: Vec<String> = cases
+            .iter()
+            .map(|&(text, _)| validate_deployables(text).unwrap_err())
+            .chain([validate_deployables(r#"["//pkg:a","//pkg:a"]"#).unwrap_err()])
+            .collect();
+        let expected: Vec<String> = cases
+            .iter()
+            .map(|&(_, problem)| {
+                format!(
+                    r#"DX_DEPLOYABLES {problem}. Pass a JSON array of labels such as ["//pkg:npm"], or leave it empty to publish every deployment tagged release."#
+                )
+            })
+            .chain(["DX_DEPLOYABLES lists '//pkg:a' twice. List every deployable once.".to_owned()])
+            .collect();
+        assert_eq!(errors, expected);
     }
 
     #[cfg(unix)]
@@ -1057,11 +1164,11 @@ mod tests {
             check_run_id: "99",
             ..run_with(&jobs, NEEDS_CANCELLED_CHECKS, true)
         };
-        let errors = aggregate(&unknown).unwrap_err();
-        assert_eq!(errors.len(), 1, "{errors:?}");
-        assert!(
-            errors[0].contains("holds no dx-ci (aggregate) job with check run \"99\""),
-            "{errors:?}"
+        assert_eq!(
+            aggregate(&unknown).unwrap_err(),
+            [
+                r#"DX_JOBS holds no dx-ci (aggregate) job with check run "99", so the host jobs of this call are unknown"#
+            ]
         );
         let missing: String = jobs
             .lines()

@@ -938,46 +938,34 @@ mod tests {
         let table = dx_testing::read(&path);
         let aspects =
             |marks: &BTreeSet<String>| guard_aspects(&table, marks).expect("guard inputs table");
-        let go = BTreeSet::from([".go".to_owned()]);
-        let (check, docs) = aspects(&go);
-        assert!(
-            check
-                .iter()
-                .any(|label| label == "go/private/quality:go.bzl%real_go_lint_aspect")
-        );
-        assert!(
-            docs.iter()
-                .any(|label| label == "tools/docs/go:aspect.bzl%real_go_docs_aspect")
-        );
-        assert!(!check.iter().chain(&docs).any(|label| label.contains("jvm")));
-        let java = BTreeSet::from([".java".to_owned()]);
-        let (java_check, java_docs) = aspects(&java);
-        assert!(
-            java_check
-                .iter()
-                .any(|label| label.ends_with("%real_jvm_typecheck_aspect"))
-        );
-        assert!(
-            java_docs
-                .iter()
-                .any(|label| label.ends_with("%real_jvm_docs_aspect"))
-        );
-        assert!(
-            !java_docs
-                .iter()
-                .any(|label| label.contains("scala") || label.contains("kotlin"))
-        );
-        assert!(
-            !java_check
-                .iter()
-                .any(|label| label.starts_with("kotlin/private/quality"))
-        );
-        let kotlin = BTreeSet::from([".kt".to_owned()]);
-        let (kotlin_check, _) = aspects(&kotlin);
-        assert!(
-            kotlin_check
-                .iter()
-                .any(|label| label.ends_with("%real_kotlin_typecheck_aspect"))
+        let picked =
+            [".go", ".java", ".kt"].map(|mark| aspects(&BTreeSet::from([mark.to_owned()])));
+        let family = |lang: &str, short: &str, lint: &[&str]| {
+            let core =
+                |aspect: &str| format!("core/quality:families/core.bzl%real_{aspect}_aspect");
+            let own =
+                |aspect: &str| format!("{lang}/private/quality:{short}.bzl%real_{aspect}_aspect");
+            let mut check = vec![
+                core("format"),
+                own(&format!("{short}_format")),
+                core("lint"),
+            ];
+            check.push("core/quality:families/text.bzl%real_text_lint_aspect".to_owned());
+            check.extend(lint.iter().map(|aspect| own(aspect)));
+            check.extend([core("typecheck"), own(&format!("{short}_typecheck"))]);
+            let documented = vec![
+                "tools/docs:aspect.bzl%real_docs_aspect".to_owned(),
+                format!("tools/docs/{short}:aspect.bzl%real_{short}_docs_aspect"),
+            ];
+            (check, documented)
+        };
+        assert_eq!(
+            picked,
+            [
+                family("go", "go", &["go_lint"]),
+                family("java", "jvm", &["jvm_lint", "pkl_lint"]),
+                family("kotlin", "kotlin", &["kotlin_lint"]),
+            ]
         );
     }
 
@@ -1189,24 +1177,31 @@ rust_binary rule @@rules_dx+//cli/cli:dx (abc)
     #[test]
     fn the_target_guard_splits_each_tool_over_its_keys() {
         let bzl = target_guard_bzl("@rules_dx");
-        assert!(
-            bzl.starts_with("_PLATFORMS = Label(\"@rules_dx//tools/platforms:BUILD.bazel\")\n")
+        assert_eq!(
+            bzl,
+            "_PLATFORMS = Label(\"@rules_dx//tools/platforms:BUILD.bazel\")\n\
+             \n\
+             def _platforms_impl(_settings, attr):\n    return {key: {\"//command_line_option:platforms\": [str(_PLATFORMS.same_package_label(key))]} for key in attr.keys}\n\
+             \n\
+             _platforms = transition(\n    implementation = _platforms_impl,\n    inputs = [],\n    outputs = [\"//command_line_option:platforms\"],\n)\n\
+             \n\
+             def _root_impl(_ctx):\n    return []\n\
+             \n\
+             target_root = rule(\n    implementation = _root_impl,\n    attrs = {\n        \"keys\": attr.string_list(),\n        \"deps\": attr.label_list(cfg = _platforms, allow_files = True),\n    },\n)\n"
         );
-        assert!(bzl.contains("[str(_PLATFORMS.same_package_label(key))]"));
-        assert!(bzl.contains("\"deps\": attr.label_list(cfg = _platforms, allow_files = True)"));
         let roots = [TargetRoot {
             keys: vec!["linux_x86_64".to_owned(), "windows_arm64".to_owned()],
             targets: vec!["@@rules_dx++dx_prebuilt+dx_prebuilt//:runtime".to_owned()],
             tool: "runtime".to_owned(),
         }];
-        let build = target_guard_build(&roots);
-        assert!(build.starts_with("load(\":defs.bzl\", \"target_root\")\n"));
-        assert!(build.contains(
-            "name = \"runtime\",\n    testonly = True,\n    keys = [\n        \"linux_x86_64\",\n        \"windows_arm64\",\n    ],\n    deps = [\n        \"@@rules_dx++dx_prebuilt+dx_prebuilt//:runtime\",\n    ],"
-        ));
-        assert!(build.contains(
-            "name = \"targets\",\n    testonly = True,\n    srcs = [\n        \":runtime\",\n    ],"
-        ));
+        assert_eq!(
+            target_guard_build(&roots),
+            "load(\":defs.bzl\", \"target_root\")\n\
+             \n\
+             target_root(\n    name = \"runtime\",\n    testonly = True,\n    keys = [\n        \"linux_x86_64\",\n        \"windows_arm64\",\n    ],\n    deps = [\n        \"@@rules_dx++dx_prebuilt+dx_prebuilt//:runtime\",\n    ],\n)\n\
+             \n\
+             filegroup(\n    name = \"targets\",\n    testonly = True,\n    srcs = [\n        \":runtime\",\n    ],\n)\n"
+        );
         let cquery = "native_binary rule @@rules_dx++dx_prebuilt+dx_prebuilt//:runtime_linux_x86_64 (abc)\n\
                       source file @@rules_dx++dx_prebuilt+dx_runtime_prebuilt_linux_x86_64//file:runtime (null)\n";
         assert_eq!(
@@ -1235,10 +1230,13 @@ rust_binary rule @@rules_dx+//cli/cli:dx (abc)
              \n\
              docs_root = rule(\n    implementation = _root_impl,\n    attrs = {\"deps\": attr.label_list(aspects = [docs_0])},\n)\n"
         );
-        let build = wrapper_build(&["//a:b"]);
-        assert!(build.contains(
-            "    name = \"check\",\n    testonly = True,\n    deps = [\n        \"//a:b\",\n    ],"
-        ));
-        assert!(build.contains("docs_root(\n    name = \"docs\""));
+        assert_eq!(
+            wrapper_build(&["//a:b"]),
+            "load(\":defs.bzl\", \"check_root\", \"docs_root\")\n\
+             \n\
+             check_root(\n    name = \"check\",\n    testonly = True,\n    deps = [\n        \"//a:b\",\n    ],\n)\n\
+             \n\
+             docs_root(\n    name = \"docs\",\n    testonly = True,\n    deps = [\n        \"//a:b\",\n    ],\n)\n"
+        );
     }
 }

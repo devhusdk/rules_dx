@@ -3,33 +3,25 @@ use quality_adapter::parsers::checkmake::parse_checkmake;
 use quality_adapter::parsers::credo::parse_credo;
 use quality_adapter::parsers::dialyzer::parse_dialyzer;
 use quality_adapter::parsers::elvis::parse_elvis;
-use quality_adapter::parsers::erlfmt::parse_erlfmt;
 use quality_adapter::parsers::hadolint::parse_hadolint;
-use quality_adapter::parsers::mix_format::parse_mix_format;
 use quality_adapter::parsers::ormolu::parse_ormolu;
 use quality_adapter::parsers::pkl_lsp::parse_pkl_lsp;
 use quality_commands::commands;
 use quality_exec_schema::schema::EXECROOT;
 use quality_finding::common::FileFinding;
-use quality_parsers_markup::yamllint::parse_yamllint;
 use quality_parsers_scripting::jet::parse_jet;
 use quality_parsers_scripting::julialint::parse_julialint;
 use quality_parsers_scripting::luals::parse_luals;
 use quality_parsers_scripting::perltidy::parse_perltidy;
 use quality_parsers_scripting::phpcs::parse_phpcs;
 use quality_parsers_scripting::phpstan::parse_phpstan;
-use quality_parsers_scripting::rubocop::parse_rubocop;
-use quality_parsers_scripting::selene::parse_selene;
-use quality_parsers_scripting::shellcheck::parse_shellcheck;
-use quality_parsers_scripting::sorbet::parse_sorbet;
-use quality_parsers_scripting::stylua::parse_stylua;
 
 use super::check::{CheckCall, ToolDef, in_file, real_launcher};
 use super::single_run::paths;
 use super::split::{SplitCheck, required_config};
 use super::{
     Invocation, JULIALINT_SHIPPED, PKL_LSP_HOME_REL, Path, PathBuf, RealBackend, RealTool,
-    RunnerError, execution, missing_base, parsed, tool_env, with_stderr,
+    RunnerError, execution, missing_base, parse_child, parsed, tool_env, with_stderr,
 };
 use core::slice;
 use std::ffi::OsString;
@@ -38,6 +30,21 @@ use std::fs;
 const PHPCS_STANDARD: &str = "PSR12";
 
 const PHPSTAN_LEVEL: u8 = 5;
+
+const PARSED: &[&str] = &[
+    "erlfmt",
+    "mix_format",
+    "rubocop",
+    "selene",
+    "shellcheck",
+    "sorbet",
+    "stylua",
+    "yamllint",
+];
+
+pub(super) fn parser(tool_id: &str) -> Option<&'static str> {
+    PARSED.iter().copied().find(|id| *id == tool_id)
+}
 
 pub(super) const TOOLS: &[ToolDef] = &[
     ToolDef {
@@ -751,7 +758,7 @@ fn sorbet(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding
     inputs.extend(deps.iter().map(PathBuf::as_path));
     let invocation = commands::sorbet_check(&tool.binary, &inputs);
     let out = backend.run(tool_id, tool, &invocation, scratch)?;
-    parsed(tool_id, parse_sorbet(&out.stderr, out.code, &strs))
+    parse_child(tool_id, "sorbet", out, &strs, scratch.root())
 }
 
 fn perltidy(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>, RunnerError> {
@@ -829,10 +836,7 @@ fn erlfmt(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding
     let strs: Vec<&str> = names.iter().map(String::as_str).collect();
     let invocation = commands::erlfmt_check(&tool.binary, &refs);
     let out = backend.run(tool_id, tool, &invocation, scratch)?;
-    parsed(
-        tool_id,
-        parse_erlfmt(&out.stdout, &out.stderr, out.code, &strs),
-    )
+    parse_child(tool_id, "erlfmt", out, &strs, scratch.root())
 }
 
 fn credo(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>, RunnerError> {
@@ -896,10 +900,12 @@ fn mix_format(
     let config = RealBackend::config_abs(tool_id, tool, scratch)?;
     let invocation = commands::mix_format_check(&tool.binary, &refs, config.as_deref());
     let out = backend.run(tool_id, tool, &invocation, scratch)?;
-    let cwd = scratch.root().join(&cwd_rel);
-    parsed(
+    parse_child(
         tool_id,
-        parse_mix_format(&out.stdout, &out.stderr, out.code, &strs, &cwd),
+        "mix_format",
+        out,
+        &strs,
+        &scratch.root().join(&cwd_rel),
     )
 }
 
@@ -912,7 +918,7 @@ fn selene(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding
     let strs: Vec<&str> = names.iter().map(String::as_str).collect();
     let invocation = commands::selene_check(&tool.binary, &refs, config);
     let out = backend.run(tool_id, tool, &invocation, scratch)?;
-    parsed(tool_id, parse_selene(&out.stdout, out.code, &strs))
+    parse_child(tool_id, "selene", out, &strs, scratch.root())
 }
 
 fn stylua(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>, RunnerError> {
@@ -924,10 +930,7 @@ fn stylua(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding
     let strs: Vec<&str> = names.iter().map(String::as_str).collect();
     let invocation = commands::stylua_check(&tool.binary, &refs, config);
     let out = backend.run(tool_id, tool, &invocation, scratch)?;
-    parsed(
-        tool_id,
-        parse_stylua(&out.stdout, &out.stderr, out.code, &strs),
-    )
+    parse_child(tool_id, "stylua", out, &strs, scratch.root())
 }
 
 fn ormolu(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>, RunnerError> {
@@ -961,10 +964,7 @@ fn rubocop(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFindin
     let strs: Vec<&str> = names.iter().map(String::as_str).collect();
     let invocation = commands::rubocop_format_check(&tool.binary, &refs, call.config);
     let out = backend.run(tool_id, tool, &invocation, scratch)?;
-    parsed(
-        tool_id,
-        parse_rubocop(&out.stdout, &out.stderr, out.code, &strs, scratch.root()),
-    )
+    parse_child(tool_id, "rubocop", out, &strs, scratch.root())
 }
 
 fn hadolint(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>, RunnerError> {
@@ -1015,20 +1015,23 @@ fn lint_family(
             _ => commands::shellcheck_check(&tool.binary, &refs, config),
         };
         let out = backend.run(tool_id, tool, &invocation, scratch)?;
-        let report = match tool_id {
-            "rubocop" => parse_rubocop(&out.stdout, &out.stderr, out.code, &strs, scratch.root()),
-            "yamllint" => parse_yamllint(&out.stdout, out.code, &strs),
-            "checkmake" => parse_checkmake(
-                &out.stdout,
-                &out.stderr,
-                out.code,
-                &strs,
-                config.and_then(Path::to_str),
+        match tool_id {
+            "checkmake" => parsed(
+                tool_id,
+                parse_checkmake(
+                    &out.stdout,
+                    &out.stderr,
+                    out.code,
+                    &strs,
+                    config.and_then(Path::to_str),
+                ),
             ),
-            "hadolint" => parse_hadolint(&out.stdout, &out.stderr, out.code, &strs),
-            _ => parse_shellcheck(&out.stdout, out.code, &strs),
-        };
-        parsed(tool_id, report)
+            "hadolint" => parsed(
+                tool_id,
+                parse_hadolint(&out.stdout, &out.stderr, out.code, &strs),
+            ),
+            _ => parse_child(tool_id, tool_id, out, &strs, scratch.root()),
+        }
     } else {
         RealBackend::check_file_family_delegated(tool_id, tool, pairs)
     }

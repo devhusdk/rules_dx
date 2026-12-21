@@ -1,4 +1,4 @@
-use crate::{Failed, Failure, diagnose, replayed};
+use crate::{Failed, Failure, Output, diagnose, parse_output, replayed};
 use quality_exec_schema::schema::Run;
 use quality_exec_schema::scratch::Scratch;
 use quality_exec_schema::{Root, tokenized};
@@ -210,4 +210,33 @@ fn replaying_restores_the_files_a_run_wrote_under_the_scratch() {
         fs::read_to_string(&report).unwrap(),
         format!("[{:?}]", report.to_str().unwrap())
     );
+}
+
+#[test]
+fn graphql_eslint_exiting_past_its_finding_codes_is_an_execution_failure() {
+    let out = Output {
+        code: Some(2i32),
+        stderr: b"config not found\n".to_vec(),
+        stdout: Vec::new(),
+    };
+    assert_eq!(
+        parse_output("graphql_eslint", "graphql_eslint", &out, &[], Path::new("")),
+        Err(Failure::Execution {
+            detail: "exit 2: config not found".to_owned(),
+            tool_id: "graphql_eslint".to_owned(),
+        })
+    );
+}
+
+#[test]
+fn vale_reads_its_failure_from_stderr_when_stdout_is_an_empty_report() {
+    let out = Output {
+        code: Some(2i32),
+        stderr: br#"{"Code":"E201","Text":"asciidoctor not found"}"#.to_vec(),
+        stdout: b"{}\n".to_vec(),
+    };
+    assert!(matches!(
+        parse_output("vale", "vale", &out, &[], Path::new("")),
+        Err(Failure::Execution { detail, .. }) if detail.contains("asciidoctor not found")
+    ));
 }

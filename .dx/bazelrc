@@ -176,6 +176,9 @@ build:ci --noexperimental_inmemory_sandbox_stashes
 # Drop the configuration from output paths of actions that support it.
 common --experimental_output_paths=strip
 
+# Name a platform's output directory after its whole label, so two platforms with the same name never share one.
+common --noexperimental_use_platforms_in_output_dir_legacy_heuristic
+
 # Compress remote cache transfers with zstd.
 common --remote_cache_compression
 

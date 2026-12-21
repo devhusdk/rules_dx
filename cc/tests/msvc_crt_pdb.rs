@@ -1,7 +1,6 @@
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;
-    use std::path::Path;
 
     use object::read::archive::ArchiveFile;
     use object::{Object as _, ObjectSection as _};
@@ -63,16 +62,15 @@ mod tests {
         let staged: BTreeSet<&str> = files.split_whitespace().collect();
         let mut named = 0;
         for library in staged.iter().filter(|path| path.ends_with(".lib")) {
-            let dir = Path::new(library).parent().expect("a library directory");
+            let (dir, _) = library.rsplit_once('/').expect("a library directory");
             let bytes = dx_testing::read_bytes(&dx_testing::resolve_runfiles(library));
             for server in archive_type_servers(&bytes) {
                 named += 1;
                 let name = server.rsplit(['\\', '/']).next().unwrap_or_default();
-                let beside = dir.join(name);
+                let beside = format!("{dir}/{name}");
                 assert!(
-                    staged.contains(beside.to_str().expect("a UTF-8 path")),
-                    "{library} names {server}, but {} is not staged next to it, so lld-link warns LNK4099",
-                    beside.display(),
+                    staged.contains(beside.as_str()),
+                    "{library} names {server}, but {beside} is not staged next to it, so lld-link warns LNK4099",
                 );
             }
         }

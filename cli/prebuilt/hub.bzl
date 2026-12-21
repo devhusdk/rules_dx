@@ -81,11 +81,7 @@ def plan_root(modules, ext = "dx_prebuilt", tools = ["dx"]):
     return struct(error = "", root = False, overrides = overrides)
 
 def read_prebuilt(prebuilt):
-    """Checks decoded prebuilt.json: returns struct(error, pins, releases), the sha256 by tool and platform key and the release by tool.
-
-    An ARCHIVES entry also names the key of the build it was made by, and its consumer reads it, so it is checked but
-    left out of pins and releases.
-    """
+    """Checks decoded prebuilt.json: returns struct(error, pins, releases), the sha256 by tool and platform key and the release by tool."""
     pins = {}
     releases = {}
     for tool, entry in sorted(prebuilt.items()):

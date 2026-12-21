@@ -7,8 +7,8 @@ load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load("//core:wrapper.bzl", "dx_quality_sources")
 load("//core/codegen:codegen.bzl", "CODEGEN_LIBRARY_ATTRS", "codegen_library_providers", "codegen_srcjar")
 load("//core/codegen:schema.bzl", "SCHEMA_JAVA_TOOLCHAIN", "schema_java_compile")
-load("//core/private/testing:providers.bzl", "display_label")
 load("//core/quality:quality_tool.bzl", "quality_tool_executable")
+load("//core/testing:providers.bzl", "display_label")
 load(":providers.bzl", "AvroInfo")
 
 def _union(ctx, schemas, union):

@@ -1,7 +1,7 @@
 """Tests for the shipped crate inventory."""
 
 load("//core:package_metadata.bzl", "license_text_name")
-load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//deploy/private:native_runtime.bzl", "native_runtime")
 load(":inventory.bzl", "ShippedCratesInfo", "crate_name_tag", "inventory_text_path", "license_text_member", "shipped_crates_aspect", "shipped_inventory")
 load(":inventory_texts.bzl", "inventory_text_pins")

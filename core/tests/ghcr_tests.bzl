@@ -1,7 +1,7 @@
 """Unit tests for the ghcr.io token helpers."""
 
 load("//core:ghcr.bzl", "ghcr_headers", "ghcr_pull_scope")
-load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 
 def _fake_rctx(token_json):
     calls = []

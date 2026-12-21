@@ -3,7 +3,7 @@
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core:entry.bzl", "dx_entry_quality_srcs")
 load("//core:wrapper.bzl", "dx_language_kwargs")
-load("//core/private/testing:defs.bzl", "expect_equal")
+load("//core/testing:defs.bzl", "expect_equal")
 load("//perl/private:defs.bzl", "PERL_DEFERRED_SKIP_TAGS", "PERL_QUALITY_TOOLS")
 
 def perl_wrapper_contract_tests(name):

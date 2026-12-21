@@ -1,7 +1,7 @@
 """Pinned Ubuntu 22.04 runtime .deb download URL tests."""
 
 load("//core:jammy_runtime.bzl", "JAMMY_LAUNCHPAD", "JAMMY_POOL_MIRRORS", "JAMMY_RUNTIME", "JAMMY_SNAPSHOT_POOL", "jammy_deb_urls")
-load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 
 def _checks():
     checks = []

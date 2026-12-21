@@ -3,7 +3,7 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@rules_java//java/common:java_common.bzl", "java_common")
 load("//core/modules:versions.bzl", "JAVA_MAJOR")
-load("//core/private/testing:defs.bzl", "target_test")
+load("//core/testing:defs.bzl", "target_test")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 
 def _multiplex_sandboxing_impl(env, target):

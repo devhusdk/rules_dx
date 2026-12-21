@@ -1,7 +1,7 @@
 """Bootstrap environment tool registry."""
 
 load("//core:platform_key.bzl", "exe_name", "target_is_windows", "windows_os_attr")
-load("//core/private/testing:providers.bzl", "DxSubjectInfo", "display_label")
+load("//core/testing:providers.bzl", "DxSubjectInfo", "display_label")
 load(":validate.bzl", "env_collision_error", "env_tool_error")
 
 EnvInfo = provider(

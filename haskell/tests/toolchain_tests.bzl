@@ -2,8 +2,8 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts", "unittest")
 load("//core/private/pins:dx_haskell.bzl", "DATA")
-load("//core/private/testing:build_text.bzl", "build_strings", "build_targets")
-load("//core/private/testing:defs.bzl", "expect_equal", "expect_false", "expect_true", "starlark_test")
+load("//core/testing:build_text.bzl", "build_strings", "build_targets")
+load("//core/testing:defs.bzl", "expect_equal", "expect_false", "expect_true", "starlark_test")
 load("//haskell/private/toolchain:hub.bzl", "alias_repository", "hub_files", "os_libraries")
 load("//haskell/private/toolchain:lock.bzl", "pin_problems")
 load("//haskell/private/toolchain:package_db.bzl", "bindist_path", "glob_matches", "hs_library_patterns", "package_conf", "package_dirs", "package_imports")

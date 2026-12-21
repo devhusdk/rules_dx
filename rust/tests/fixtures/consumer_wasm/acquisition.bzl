@@ -2,8 +2,8 @@
 
 load("@rules_dx//core:canonical.bzl", "strip_canonical")
 load("@rules_dx//core/modules:versions.bzl", "RUST_VERSION")
-load("@rules_dx//core/private/testing:defs.bzl", "starlark_test")
-load("@rules_dx//core/private/testing:providers.bzl", "DxSubjectInfo")
+load("@rules_dx//core/testing:defs.bzl", "starlark_test")
+load("@rules_dx//core/testing:providers.bzl", "DxSubjectInfo")
 load("@rules_dx//rust/private/toolchain:bindings.bzl", "RUST_TOOLCHAIN_TYPE")
 
 _DISABLED_PLATFORM_REPOS = [

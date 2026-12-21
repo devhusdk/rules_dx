@@ -2,7 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("@rules_rust//rust:defs.bzl", "rust_clippy_aspect")
-load("//core/private/testing:defs.bzl", "target_test")
+load("//core/testing:defs.bzl", "target_test")
 
 visibility("private")
 

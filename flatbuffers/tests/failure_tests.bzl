@@ -1,7 +1,7 @@
 """Analysis tests for FlatBuffers include staging."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
-load("//core/private/testing:defs.bzl", "actions_test", "target_test")
+load("//core/testing:defs.bzl", "actions_test", "target_test")
 load("//flatbuffers/private:codegen.bzl", "FlatBuffersCcStageInfo", "FlatBuffersJavaStageInfo")
 load("//flatbuffers/private:defs.bzl", "FlatBuffersInfo")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")

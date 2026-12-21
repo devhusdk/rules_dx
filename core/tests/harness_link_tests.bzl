@@ -1,7 +1,7 @@
 """Analysis test that the starlark_test harness link is a plain symlink."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
-load("//core/private/testing:defs.bzl", "expect_equal", "starlark_binary", "target_test")
+load("//core/testing:defs.bzl", "expect_equal", "starlark_binary", "target_test")
 
 def _impl(env, target):
     executable = target[DefaultInfo].files_to_run.executable

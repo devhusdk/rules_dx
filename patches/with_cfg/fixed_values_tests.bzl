@@ -2,7 +2,7 @@
 
 load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("@with_cfg.bzl", "with_cfg")
-load("//core/private/testing:providers.bzl", "DxSubjectInfo")
+load("//core/testing:providers.bzl", "DxSubjectInfo")
 
 visibility("private")
 

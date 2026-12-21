@@ -1,10 +1,10 @@
 """Analysis tests pinning the frozen quality settings defaults."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
-load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
 load("//core/quality:curated_defaults.bzl", "CURATED_DEFAULTS")
 load("//core/quality:policy.bzl", "CAPABILITIES")
 load("//core/quality/private:native_config_impl.bzl", "CONFIG_REQUIRED_TOOLS", "base_dirs", "config_tool_ids")
+load("//core/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
 load(":config_flags.bzl", "CONFIG_FLAG_DEFAULTS")
 load(":runtime_reset.bzl", "RUNTIME_RESET_CARRIED", "RUNTIME_RESET_SETTINGS", "runtime_reset_scala", "transition_settings")
 load(":rust_settings.bzl", "rust_settings_bzl")

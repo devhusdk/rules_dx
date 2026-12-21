@@ -1,7 +1,7 @@
 """Unit and analysis tests for the Cloudflare Pages publisher."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
-load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
+load("//core/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
 load("//tools/testing:analysis_actions.bzl", "sole_file_write")
 load(":cloudflare.bzl", "cloudflare_pages_intent")
 load(":validate_cloudflare.bzl", "cloudflare_pages_error")

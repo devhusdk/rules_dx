@@ -1,6 +1,6 @@
 """Unit and analysis tests for the normalized codegen plans."""
 
-load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//tools/testing:analysis_actions.bzl", "shard_argv_test")
 load(
     ":codegen.bzl",

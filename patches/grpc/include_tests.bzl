@@ -2,7 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
-load("//core/private/testing:defs.bzl", "target_test")
+load("//core/testing:defs.bzl", "target_test")
 
 _CHECKED_IN_UPB_DIRS = ["src/core/ext/upb-gen", "src/core/ext/upbdefs-gen"]
 

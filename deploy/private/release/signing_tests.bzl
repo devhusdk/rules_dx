@@ -1,7 +1,7 @@
 """Unit tests for signing selection (live successor to closed /)."""
 
-load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//core/quality/artifacts:hub.bzl", "TOOL_PLATFORMS")
+load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//deploy/private/release/cosign:cosign.bzl", "COSIGN_PLATFORMS")
 load(":signing.bzl", "SIGNING_BUNDLE_MEDIA_TYPE", "SIGNING_COSIGN_VERSION", "SIGNING_ISSUER", "signing_bundle_media_error", "signing_bundle_names", "signing_cosign_error", "signing_identity_error")
 

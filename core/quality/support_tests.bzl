@@ -2,12 +2,12 @@
 
 load("//cli/prebuilt:tools.bzl", "DEV_SOURCE_FALLBACK", "TOOLS")
 load("//core/private:quality_pins_data.bzl", "QUALITY_DATA")
-load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//core/quality/artifacts:hub.bzl", "EMULATED_TOOLS", "PLATFORM_FALLBACKS")
 load("//core/quality/testdata:all_languages.bzl", "real_wired_capabilities")
 load("//core/quality/testdata:real_result_cases.bzl", "REAL_RESULT_CASES", "real_result_evidence")
 load("//core/quality/testdata:runner_matrix_cases.bzl", "RUNNER_MATRIX_CASES")
 load("//core/quality/testdata:runner_matrix_tests.bzl", "matrix_case_platforms", "matrix_case_size", "matrix_case_tools", "matrix_platform_case_names")
+load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//dart/private:platforms.bzl", "DART_PLATFORMS")
 load("//elixir/private/toolchain:pins.bzl", "ELIXIR_CELLS")
 load("//erlang/private/toolchain:pins.bzl", "OTP_DIALYZER_UNPORTED_CELLS", ERLANG_CELLS = "CELLS")

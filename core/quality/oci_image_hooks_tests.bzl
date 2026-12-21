@@ -1,7 +1,7 @@
 """Unit tests for the OCI image context hooks."""
 
-load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//core/quality:families/oci_image.bzl", "HOOKS")
+load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//deploy/private:image_providers.bzl", "OciImageQualityInfo")
 
 visibility(["//core/quality/tests"])

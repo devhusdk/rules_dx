@@ -1,6 +1,6 @@
 """Tests that the standard attributes of a *_deploy macro land on every generated target."""
 
-load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 
 PROBE_TAG = "dx_attrs_probe"
 PROBE_VISIBILITY = ["//visibility:private"]

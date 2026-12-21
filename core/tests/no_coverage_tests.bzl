@@ -3,7 +3,7 @@
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS")
 load("//core:no_coverage.bzl", "no_coverage_transition")
-load("//core/private/testing:defs.bzl", "target_test")
+load("//core/testing:defs.bzl", "target_test")
 
 _CoverageSeenInfo = provider(doc = "Coverage state a target was built with.", fields = ["enabled", "defaults"])
 

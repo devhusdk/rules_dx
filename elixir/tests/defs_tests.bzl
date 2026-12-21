@@ -2,7 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
-load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "target_test")
+load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "target_test")
 load("//elixir:repositories.bzl", "hex_package")
 load("//elixir/private:defs.bzl", "COVER_LOAD", "app_sources", "elixir_escript_headers", "helper_first", "nif_priv")
 load("//elixir/private:hex.bzl", "hex_metadata_entry", "hex_tarball_url", _hex_package = "hex_package")

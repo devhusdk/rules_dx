@@ -2,7 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:native_test.bzl", "native_test")
-load("//core/private/testing:defs.bzl", "target_test")
+load("//core/testing:defs.bzl", "target_test")
 
 def _env_impl(env, target):
     asserts.equals(env, "_main/core/tests/answer_fixture.txt", target[RunEnvironmentInfo].environment["DX_FIXTURE"])

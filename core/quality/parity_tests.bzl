@@ -1,6 +1,6 @@
 """Parity gate unit tests."""
 
-load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":parity.bzl", "unbacked_classes", "unclassified_adapter_classes")
 
 visibility(["//core/quality/tests"])

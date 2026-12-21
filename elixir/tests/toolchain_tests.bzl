@@ -1,6 +1,6 @@
 """Elixir toolchain pin and launcher tests."""
 
-load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "starlark_test")
+load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "starlark_test")
 load("//elixir/private/toolchain:pins.bzl", "CREDO_PACKAGES", "ELIXIR_OTP_MAJOR")
 load("//elixir/private/toolchain:repos.bzl", "CREDO_REWRITES", "DROPPED_PATHS", "credo_build", "credo_rewrites", "elixir_bat", "elixir_script")
 load("//elixir/private/tools:launcher.bzl", "MIX_FORMAT_ENV", "elixir_descriptor")

@@ -5,7 +5,7 @@ load("//core:toolchain.bzl", "digest_problems", "pin_checks")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load("//core/private:pins_data.bzl", "ARCHIVES", "DATA", "PINS")
 load("//core/private:quality_pins_data.bzl", "QUALITY_DATA")
-load("//core/private/testing:defs.bzl", "expect_equal", "expect_true", "starlark_test")
+load("//core/testing:defs.bzl", "expect_equal", "expect_true", "starlark_test")
 
 def _archive(pin):
     return struct(

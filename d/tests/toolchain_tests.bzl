@@ -1,6 +1,6 @@
 """D toolchain pin and acquisition tests."""
 
-load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "expect_true", "starlark_test")
+load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_true", "starlark_test")
 load("//d/private/toolchain:archives.bzl", "ldc_required_paths", "ldc_runtime")
 load("//d/private/toolchain:ldmd2.bzl", "ldmd2_descriptor")
 load("//d/private/toolchain:pins.bzl", "LDC_CELLS", "LDC_VERSION")

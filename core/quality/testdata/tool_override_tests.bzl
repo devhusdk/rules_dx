@@ -3,8 +3,6 @@
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core:canonical.bzl", "strip_canonical")
 load("//core:failure_test.bzl", "failure_test")
-load("//core/private/testing:defs.bzl", "target_test")
-load("//core/private/testing:providers.bzl", "DxSubjectInfo")
 load("//core/quality:quality_tool.bzl", "quality_tool_binary", "quality_tool_single_file")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "QualityToolsInfo")
 load("//core/quality:unavailable_tool.bzl", "DxUnavailableToolInfo")
@@ -32,6 +30,8 @@ load(
     "real_zig_lint_aspect",
 )
 load("//core/quality/testdata:config_subject.bzl", "config_subject_rule")
+load("//core/testing:defs.bzl", "target_test")
+load("//core/testing:providers.bzl", "DxSubjectInfo")
 load("//dart/private:dart_config.bzl", "DartConfigInfo")
 load("//perl/private:defs.bzl", "PERL_COMPATIBLE_WITH")
 

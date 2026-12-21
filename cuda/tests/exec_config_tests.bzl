@@ -1,7 +1,7 @@
 """Analysis test that a tool built for the execution platform under the CUDA host transition is the same build as the tool built from the configuration above it."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
-load("//core/private/testing:defs.bzl", "target_test")
+load("//core/testing:defs.bzl", "target_test")
 load("//cuda/private/toolchain:transition.bzl", "cuda_host_transition")
 
 _ToolInfo = provider(doc = "Output of the exec tool a target depends on.", fields = ["file"])

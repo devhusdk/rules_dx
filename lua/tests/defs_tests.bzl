@@ -4,7 +4,7 @@ load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core:rlocation.bzl", "runfiles_path")
 load("//core:wrapper.bzl", "dx_quality_srcs")
-load("//core/private/testing:defs.bzl", "expect_equal", "target_test")
+load("//core/testing:defs.bzl", "expect_equal", "target_test")
 load("//lua/private:defs.bzl", "LuaEntryInfo")
 load(
     "//lua/private:lua.bzl",

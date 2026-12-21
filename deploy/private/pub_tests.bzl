@@ -1,7 +1,7 @@
 """Unit and analysis tests for the pub.dev publisher."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
-load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//tools/testing:analysis_actions.bzl", "sole_file_write")
 load(":pub.bzl", "FLUTTER_TOOLCHAIN")
 load(":validate_pub.bzl", "PUB_DEFAULT_REGISTRY_URL", "pub_name_error", "pub_registry_url_error", "pub_version_error")

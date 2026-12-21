@@ -4,8 +4,8 @@ load("@rules_rust_wasm_bindgen//:providers.bzl", _RustWasmBindgenInfo = "RustWas
 load("//cli/web_server:server.bzl", "JavascriptWebAppInfo")
 load("//core:resources.bzl", "dx_bundler_resources")
 load("//core:wrapper.bzl", "dx_quality_sources")
-load("//core/private/testing:providers.bzl", "display_label")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
+load("//core/testing:providers.bzl", "display_label")
 load("//deploy/private:validate_resources.bzl", "resource_mapping_error", "resource_path_error")
 
 visibility(["//..."])

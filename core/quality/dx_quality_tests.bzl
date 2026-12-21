@@ -1,6 +1,6 @@
 """Tests of the dx_quality bundles; the only BUILD-visible loader of @dx_quality."""
 
-load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//rust/private/quality:rust.bzl", "real_rust_format_aspect", "real_rust_lint_aspect")
 load(":bundle_repo.bzl", "bundle_members", "bundles_bzl", "quality_set", "quality_set_error")
 load(":bundle_tests.bzl", "FORMAT_ROWS", "LINT_ROWS", "bundle_rows_test")

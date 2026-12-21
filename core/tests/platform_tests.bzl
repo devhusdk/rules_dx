@@ -3,7 +3,7 @@
 load("//core/exec:defs.bzl", "EXEC_CONSTRAINTS")
 load("//core/modules:platforms.bzl", "OS_CONSTRAINTS", "PLATFORMS")
 load("//core/private:platform_constraints.bzl", "PLATFORM_CONSTRAINTS", "cell_constraints", "spelled_key")
-load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":platform_subject.bzl", "platform_subject", "platforms_subject")
 
 def platform_probe_tests(name):

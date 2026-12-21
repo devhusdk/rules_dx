@@ -1,6 +1,6 @@
 """Proofs that a build naming a non-default Dart SDK resolves the toolchain registered for it."""
 
-load("//core/private/testing:sdk_selection.bzl", "probe_rule", "resolves_test_rule", "unregistered_test_rule")
+load("//core/testing:sdk_selection.bzl", "probe_rule", "resolves_test_rule", "unregistered_test_rule")
 
 visibility("private")
 

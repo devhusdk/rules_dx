@@ -1,7 +1,7 @@
 """Negative demonstrations as green hermetic proofs."""
 
 load("//core:failure_test.bzl", "failure_test")
-load("//core/private/testing:defs.bzl", "expect_equal", "starlark_binary")
+load("//core/testing:defs.bzl", "expect_equal", "starlark_binary")
 
 def _red_manifest(name):
     """Exposes one red runner's harness manifest so a demo can stage it."""

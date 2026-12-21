@@ -1,7 +1,7 @@
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core:platform_key.bzl", "platform_constraints", "platform_name")
-load("//core/private/testing:defs.bzl", "expect_equal")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core/testing:defs.bzl", "expect_equal")
 load("//core/tests:no_coverage_tests.bzl", "no_coverage_build_scripts_test")
 load("//powershell:defs.bzl", "powershell_test")
 load("//rust:defs.bzl", "rust_test")

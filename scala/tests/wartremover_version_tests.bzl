@@ -1,6 +1,6 @@
 """Unit tests for the Scala versions wartremover is pinned for."""
 
-load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//scala/private/quality:scalac_check.bzl", "wartremover_attr")
 
 def wartremover_version_tests(name):

@@ -1,6 +1,6 @@
 """Coverage of the walks behind @dx_test_tags_sources and @dx_consumer_fixtures."""
 
-load("//core/private/testing:defs.bzl", "expect_equal", "expect_false", "expect_true", "starlark_test")
+load("//core/testing:defs.bzl", "expect_equal", "expect_false", "expect_true", "starlark_test")
 load(":repos.bzl", "api_skipped", "consumer_fixture_paths", "e2e_generated", "ignored_paths", "skipped", "snapshot_paths", "walk", "with_default_modules")
 
 _BAZELIGNORE = """node_modules

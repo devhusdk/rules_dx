@@ -2,7 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//config:cross_tests.bzl", "cross_tests_compatible_with")
-load("//core/private/testing:defs.bzl", "target_test")
+load("//core/testing:defs.bzl", "target_test")
 load(":aspect.bzl", "real_cc_docs_aspect")
 
 def _impl(env, target):

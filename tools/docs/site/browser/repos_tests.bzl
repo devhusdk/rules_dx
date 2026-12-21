@@ -2,7 +2,7 @@
 
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load("//core/private/pins:dx_firefox.bzl", "DATA")
-load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":repos.bzl", "artifact_errors", "hub_build")
 
 def repos_tests(name):

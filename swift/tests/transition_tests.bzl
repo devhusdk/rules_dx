@@ -1,6 +1,6 @@
 """Tests for the execution platforms Swift targets build with."""
 
-load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//swift/private/platforms:settings.bzl", "swift_platform_settings")
 
 _PLATFORMS = "//command_line_option:extra_execution_platforms"

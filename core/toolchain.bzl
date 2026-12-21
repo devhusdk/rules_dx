@@ -1,8 +1,8 @@
 """Pinned-toolchain factory: one repository per cell, plus the checks every pin table shares."""
 
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
-load("//core/private/testing:build_text.bzl", "build_strings", "parse_build")
-load("//core/private/testing:defs.bzl", "expect_equal", "expect_true")
+load("//core/testing:build_text.bzl", "build_strings", "parse_build")
+load("//core/testing:defs.bzl", "expect_equal", "expect_true")
 load(":pins.bzl", "is_sha256")
 
 visibility(["//cc/...", "//core/...", "//cuda/...", "//d/...", "//deploy/...", "//elixir/...", "//erlang/...", "//fortran/...", "//haskell/...", "//lua/...", "//msix/...", "//ocaml/...", "//powershell/...", "//python/...", "//qt/...", "//rust/...", "//scala/...", "//swift/...", "//tools/..."])

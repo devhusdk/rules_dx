@@ -1,6 +1,6 @@
 """Unit tests for the single-sourced registry."""
 
-load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":adapters.bzl", "not_applicable_error")
 load(":registry.bzl", "is_curated_family", "is_registry_class", "is_registry_tool", "registry_classes", "registry_curated_families", "registry_families", "registry_schema_error", "registry_tools")
 load(":taxonomy.bzl", "CLASS_TO_FAMILY", "CORE_TAXONOMY", "FAMILY_OWNERS", "LANG_JSON_FAMILIES", "TAXONOMY", "TAXONOMY_CLASSES", "taxonomy_schema_error")

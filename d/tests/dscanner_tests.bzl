@@ -3,7 +3,7 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest")
 load("//config:cross_tests.bzl", "cross_tests_compatible_with")
 load("//core:platform_analysistest.bzl", "platform_analysistest")
-load("//core/private/testing:source_free_subject.bzl", "source_free_subject")
+load("//core/testing:source_free_subject.bzl", "source_free_subject")
 load("//d/private/quality:d.bzl", "real_d_lint_aspect")
 
 _HOST = str(Label("//tools/platforms:macos_x86_64"))

@@ -1,7 +1,7 @@
 """MSIX pin, license and identity-rule coverage."""
 
-load("//core/private/testing:build_text.bzl", "build_targets")
-load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "starlark_test")
+load("//core/testing:build_text.bzl", "build_targets")
+load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "starlark_test")
 load("//msix/private:defs.bzl", "WINDOWS_ONLY", "extra_constraints", "publisher_cn")
 load("//msix/private:pins.bzl", "BUILDTOOLS_BIN", "BUILDTOOLS_URL", "BUILDTOOLS_VERSION", "LICENSE", "TOOL_ARCHES")
 load("//msix/private:repos.bzl", "UNACCEPTED", "hub_build")

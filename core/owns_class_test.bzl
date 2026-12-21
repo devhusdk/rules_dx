@@ -1,8 +1,8 @@
 """Analysis test factory for name-matched library rules."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
-load("//core/private/testing:defs.bzl", "target_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
+load("//core/testing:defs.bzl", "target_test")
 
 visibility("public")
 

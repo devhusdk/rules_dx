@@ -1,9 +1,9 @@
 """Analysis subject exposing an aggregate workspace policy."""
 
 load("//config:config_flags.bzl", "CONFIG_FLAG_DEFAULTS")
-load("//core/private/testing:providers.bzl", "DxSubjectInfo")
 load("//core/quality:native_config.bzl", "DxNativeConfigInfo")
 load("//core/quality/private:native_config_impl.bzl", "policy_config_targets")
+load("//core/testing:providers.bzl", "DxSubjectInfo")
 load(":policy.bzl", "CAPABILITIES", "QualityPolicyInfo")
 
 visibility(["//config/...", "//core/..."])

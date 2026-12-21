@@ -10,7 +10,7 @@ load("//core:stage.bzl", "check_import_paths")
 load("//core:wrapper.bzl", "dx_quality_sources")
 load("//core/codegen:codegen.bzl", "CODEGEN_LIBRARY_ATTRS", "codegen_library_providers", "codegen_rust_library_kwargs", "codegen_tree_file")
 load("//core/codegen:schema.bzl", "SCHEMA_JAVA_TOOLCHAIN", "schema_cc_compile", "schema_java_aspect_outputs", "schema_java_library_providers")
-load("//core/private/testing:providers.bzl", "display_label")
+load("//core/testing:providers.bzl", "display_label")
 load(":providers.bzl", "CapnprotoInfo")
 
 _PRIVATE_ATTRS = {

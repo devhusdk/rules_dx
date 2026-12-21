@@ -8,8 +8,8 @@ load("//cc/private/toolchain/launcher:defs.bzl", "msvcstl_launcher_settings")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core:msvc_crt.bzl", "MSVC_CRT_FROM_RUST", "msvc_coverage_copts", "msvc_crt_reset_settings", "msvc_crt_static_settings")
 load("//core:target_toolchain.bzl", "TARGET_TOOLCHAINS", "target_toolchains")
-load("//core/private/testing:defs.bzl", "actions_test", "expect_equal", "target_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
+load("//core/testing:defs.bzl", "actions_test", "expect_equal", "target_test")
 load(":resolved_toolchain.bzl", "built_cc", "built_compilers")
 
 _STRICT = CC_STRICT_WARNINGS

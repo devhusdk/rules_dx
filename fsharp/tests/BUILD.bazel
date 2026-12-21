@@ -1,7 +1,7 @@
 load("@rules_dotnet//dotnet/private:common.bzl", "framework_preprocessor_symbols")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
-load("//core/private/testing:defs.bzl", "expect_equal")
+load("//core/testing:defs.bzl", "expect_equal")
 load("//dotnet/private:symbols.bzl", "fsharp_compile_defines")
 load("//fsharp/private:kwargs.bzl", "FSHARP_CORE", "fsharp_tfm_with_defaults", "fsharp_with_core")
 

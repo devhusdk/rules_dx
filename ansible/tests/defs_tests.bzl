@@ -2,8 +2,8 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core:owns_class_test.bzl", "owns_class_test")
-load("//core/private/testing:defs.bzl", "target_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
+load("//core/testing:defs.bzl", "target_test")
 
 mixed_split_test = owns_class_test("ansible", ["main.yml"], others = {"yaml": ["data.yml"]})
 

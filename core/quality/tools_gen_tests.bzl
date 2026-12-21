@@ -1,6 +1,6 @@
 """Unit tests for the generated config table paths."""
 
-load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":tools_gen.bzl", "configs_prefix")
 
 visibility(["//core/quality/tests"])

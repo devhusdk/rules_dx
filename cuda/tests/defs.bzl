@@ -3,8 +3,8 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@rules_cuda//cuda/private:providers.bzl", "CudaInfo")
 load("//core:platform_key.bzl", "strip_exe", "target_is_windows", "windows_os_attr")
-load("//core/private/testing:defs.bzl", "target_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
+load("//core/testing:defs.bzl", "target_test")
 load("//cuda/private:defs.bzl", "cuda_gpu_env")
 load("//cuda/private/toolchain:check.bzl", "in_component")
 

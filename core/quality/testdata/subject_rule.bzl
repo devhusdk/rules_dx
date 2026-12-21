@@ -1,8 +1,8 @@
 """Rule factory for analysis subjects that observe the dx_results of chosen real aspects."""
 
 load("//core:canonical.bzl", "strip_canonical")
-load("//core/private/testing:providers.bzl", "DxSubjectInfo")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
+load("//core/testing:providers.bzl", "DxSubjectInfo")
 
 visibility(["//core/..."])
 

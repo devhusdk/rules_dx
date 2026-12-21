@@ -2,7 +2,7 @@
 
 load("//cc/private/toolchain:hub.bzl", "CC_TOOLCHAIN_TYPE", "cc_hub", "cc_hub_bootstrap", "cc_hub_bootstrap_entries", "cc_hub_entries", "cc_hub_files", "cc_hub_names")
 load("//core:toolchain.bzl", "hub_checks")
-load("//core/private/testing:defs.bzl", "expect_equal", "expect_true", "starlark_test")
+load("//core/testing:defs.bzl", "expect_equal", "expect_true", "starlark_test")
 
 _FIRST = [
     "gcc_linux_x86_64",

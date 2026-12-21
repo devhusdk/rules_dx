@@ -1,8 +1,8 @@
 """Pin tests for the OCaml source-built tools."""
 
 load("//core:quality_pins.bzl", "ZANUDA_OCAML_RANGES", "ZANUDA_VERSION")
-load("//core/private/testing:defs.bzl", "expect_equal", "expect_true", "starlark_test")
 load("//core/quality/artifacts:ocaml_duniverse.bzl", "PACKAGES", "PATCHES")
+load("//core/testing:defs.bzl", "expect_equal", "expect_true", "starlark_test")
 load("//ocaml/private/quality:repos.bzl", "patch_package")
 load("//ocaml/private/toolchain:pins.bzl", "OCAML_VERSION")
 

@@ -6,8 +6,8 @@ load("@rules_rust//rust/private:providers.bzl", "LintsInfo")
 load("@rules_rust_wasm_bindgen//:providers.bzl", "RustWasmBindgenInfo")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core:platform_key.bzl", "strip_exe")
-load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
 load("//core/quality:sources.bzl", "KNOWN_SEMANTIC_FILE_CLASSES", "RUST")
+load("//core/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
 
 def rust_wrapper_registry_tests(name, size):
     """Instantiates Rust wrapper registry tests."""

@@ -16,7 +16,7 @@ load(
     "env_plan_record_error",
     "env_plan_value_error",
 )
-load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//tools/testing:analysis_actions.bzl", "shard_argv_test")
 
 def _record_a():

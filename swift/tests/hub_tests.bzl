@@ -1,7 +1,7 @@
 """The checks on the swiftpm hub BUILD file."""
 
-load("//core/private/testing:build_text.bzl", "build_targets", "parse_build")
-load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//core/testing:build_text.bzl", "build_targets", "parse_build")
+load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//swift/private/lock:hub.bzl", "build_file")
 
 _PACKAGE = {

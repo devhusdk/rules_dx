@@ -2,7 +2,7 @@
 
 load("//core:platform_key.bzl", "platform_constraints")
 load("//core/modules:versions.bzl", "RUSTFMT_VERSION", "RUST_VERSION")
-load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//rust/private/toolchain:bindings.bzl", "CLIPPY_TOOLCHAIN_TYPE", "RUSTFMT_TOOLCHAIN_TYPE", "RUST_TOOLCHAIN_TYPE")
 
 _AT = "@"

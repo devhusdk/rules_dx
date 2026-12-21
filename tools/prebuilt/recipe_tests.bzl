@@ -6,7 +6,7 @@ values, including the settings every recipe fixes.
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//cli/prebuilt:tools.bzl", "PREBUILT_TOOLS")
-load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
+load("//core/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
 load(":recipe.bzl", "FAMILIES", "recipe_keys", "recipe_name")
 
 visibility("private")

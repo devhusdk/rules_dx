@@ -5,7 +5,7 @@ load("//avro/private:defs.bzl", "avro_library")
 load("//avro/private:missing.bzl", "dx_missing_avro_cpp")
 load("//avro/private:providers.bzl", "AvroInfo")
 load("//core:failure_test.bzl", "failure_test")
-load("//core/private/testing:defs.bzl", "target_test")
+load("//core/testing:defs.bzl", "target_test")
 
 def _closure_impl(env, target):
     info = target[AvroInfo]

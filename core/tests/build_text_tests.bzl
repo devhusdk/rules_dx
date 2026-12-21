@@ -1,7 +1,7 @@
 """The checks on reading generated BUILD text back into calls."""
 
-load("//core/private/testing:build_text.bzl", "build_strings", "build_targets", "parse_build")
-load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//core/testing:build_text.bzl", "build_strings", "build_targets", "parse_build")
+load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 
 _TEXT = """load("@bazel_skylib//rules:native_binary.bzl", "native_binary")
 

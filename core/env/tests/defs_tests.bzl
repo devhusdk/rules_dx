@@ -2,8 +2,8 @@
 
 load("//core/env/private:defs.bzl", "env_host_filename", "env_tool_record", "env_tree_metadata")
 load("//core/env/private:validate.bzl", "env_collision_error", "env_name_error", "env_tool_error")
-load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
-load("//core/private/testing:providers.bzl", "display_label")
+load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//core/testing:providers.bzl", "display_label")
 
 def env_defs_unit_tests(name):
     starlark_test(

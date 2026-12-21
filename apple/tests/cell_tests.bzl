@@ -5,8 +5,8 @@ load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//apple/private/bundle:defs.bzl", "adhoc_signing_transition")
 load("//core:failure_test.bzl", "failure_test_rule")
-load("//core/private/testing:defs.bzl", "target_test")
 load("//core/quality:sources.bzl", "single_target")
+load("//core/testing:defs.bzl", "target_test")
 
 _XCODES = str(Label("//apple/private/provisioning:managed_xcodes"))
 

@@ -1,6 +1,6 @@
 """A test that the scalac check compiles a scala_test against the ScalaTest jars rules_scala adds outside deps."""
 
-load("//core/private/testing:defs.bzl", "starlark_test")
+load("//core/testing:defs.bzl", "starlark_test")
 load("//java/private/quality:jvm_check.bzl", "JvmCheckInfo")
 load("//scala/private/quality:scalac_check.bzl", "scalac_check_aspect")
 

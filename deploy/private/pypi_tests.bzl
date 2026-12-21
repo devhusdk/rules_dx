@@ -2,8 +2,8 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core:platform_analysistest.bzl", "platform_target_test")
-load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//core/quality:unavailable_tool.bzl", "DxUnavailableToolInfo")
+load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":validate_pypi.bzl", "PYPI_DEFAULT_REGISTRY_URL", "pypi_name_error", "pypi_registry_url_error", "pypi_wheel_error")
 
 def pypi_unit_tests(name):

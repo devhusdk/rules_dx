@@ -1,7 +1,7 @@
 """Unit tests for the hub BUILD text helpers."""
 
 load("//core:hub.bzl", "render_config_settings", "render_select")
-load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 
 def hub_tests(name):
     starlark_test(

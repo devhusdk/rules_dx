@@ -7,7 +7,7 @@ load("//cc/private/toolchain/msvc:repos.bzl", "LICENSE_URL", "RUNTIME_DIRECTORIE
 load("//cc/private/toolchain/msvc:unaccepted.bzl", "msvc_unaccepted_directory")
 load("//cc/private/toolchain/msvc:unavailable.bzl", "UNSUPPORTED")
 load("//core:failure_test.bzl", "failure_test")
-load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "expect_true", "starlark_test", "target_test")
+load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_true", "starlark_test", "target_test")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 
 _VC = "windows_support++msvc_runtime+msvc_runtime"

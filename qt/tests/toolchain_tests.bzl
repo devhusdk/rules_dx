@@ -5,8 +5,8 @@ load("//core:fetch.bzl", "fetch_pinned")
 load("//core:host.bzl", "host_cell_of")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
-load("//core/private/testing:build_text.bzl", "build_strings", "build_targets", "parse_build")
-load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "starlark_test")
+load("//core/testing:build_text.bzl", "build_strings", "build_targets", "parse_build")
+load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "starlark_test")
 load("//qt/private/platforms:libc.bzl", "glibc_at_least")
 load(
     "//qt/private/toolchain:archives.bzl",

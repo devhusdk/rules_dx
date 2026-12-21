@@ -5,7 +5,7 @@ load("@rules_ruby//ruby/private:download.bzl", "install_via_rubyinstaller", "is_
 load("@rules_ruby//ruby/private:providers.bzl", "BundlerInfo")
 load("//core:platform_key.bzl", "on_windows")
 load("//core/private:pins_data.bzl", "DATA", "PINS")
-load("//core/private/testing:defs.bzl", "expect_equal", "expect_true", "starlark_test", "target_test")
+load("//core/testing:defs.bzl", "expect_equal", "expect_true", "starlark_test", "target_test")
 
 _TOOLCHAIN_TYPE = "@rules_ruby//ruby:toolchain_type"
 

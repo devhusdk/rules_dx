@@ -1,26 +1,16 @@
 use quality_adapter::parsers::buildifier::parse_buildifier;
-use quality_adapter::parsers::clang_format::parse_clang_format;
 use quality_adapter::parsers::dart_analyze::{DartAnalyzeView, parse_dart_analyze};
 use quality_adapter::parsers::dart_format::parse_dart_format;
-use quality_adapter::parsers::dscanner::parse_dscanner;
 use quality_adapter::parsers::fortitude::parse_fortitude;
-use quality_adapter::parsers::gersemi::parse_gersemi;
-use quality_adapter::parsers::gofumpt::parse_gofumpt;
-use quality_adapter::parsers::mbake::parse_mbake;
 use quality_adapter::parsers::qmlformat::parse_qmlformat;
 use quality_adapter::parsers::qmllint::{QmllintView, parse_qmllint};
-use quality_adapter::parsers::staticcheck::parse_staticcheck;
 use quality_adapter::parsers::swift_format::parse_swift_format;
-use quality_adapter::parsers::swift_lint::parse_swift_lint;
 use quality_adapter::parsers::zig_ast_check::parse_zig_ast_check;
-use quality_adapter::parsers::zig_fmt::parse_zig_fmt;
 use quality_adapter::zig_guard;
 use quality_finding::common::FileFinding;
 use quality_parsers_markup::chktex::parse_chktex;
-use quality_parsers_markup::docstrfmt::parse_docstrfmt;
 use quality_parsers_markup::latexindent::parse_latexindent;
 use quality_parsers_markup::tinymist::parse_tinymist;
-use quality_parsers_scripting::julia_format::parse_julia_format;
 
 use core::iter;
 
@@ -28,7 +18,7 @@ use super::check::{CheckCall, ToolDef, in_file};
 use super::split::{SplitCheck, required_config};
 use super::{
     Invocation, Path, PathBuf, RealBackend, RealTool, RunnerError, commands, execution,
-    fortran_free_form, parsed,
+    fortran_free_form, parse_child, parsed,
 };
 
 const DART_OPTIONS_REL: &str = "analysis_options.yaml";
@@ -102,6 +92,23 @@ fn dart_analysis(
     }
 }
 
+const PARSED: &[&str] = &[
+    "clang_format",
+    "docstrfmt",
+    "dscanner",
+    "gersemi",
+    "gofumpt",
+    "julia_format",
+    "mbake",
+    "staticcheck",
+    "swift_lint",
+    "zig_fmt",
+];
+
+pub(super) fn parser(tool_id: &str) -> Option<&'static str> {
+    PARSED.iter().copied().find(|id| *id == tool_id)
+}
+
 pub(super) const TOOLS: &[ToolDef] = &[
     ToolDef {
         id: "buildifier",
@@ -114,9 +121,12 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let strs: Vec<&str> = names.iter().map(String::as_str).collect();
             let invocation = commands::clang_format_check(&call.tool.binary, &refs, call.config);
             let out = run(backend, call, &invocation)?;
-            parsed(
+            parse_child(
                 call.tool_id,
-                parse_clang_format(&out.stderr, out.code, &strs),
+                "clang_format",
+                out,
+                &strs,
+                call.staged.scratch.root(),
             )
         },
     },
@@ -131,7 +141,13 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 call,
                 &commands::gofumpt_check(&call.tool.binary, &refs, lang),
             )?;
-            parsed(call.tool_id, parse_gofumpt(&out.stdout, out.code, &strs))
+            parse_child(
+                call.tool_id,
+                "gofumpt",
+                out,
+                &strs,
+                call.staged.scratch.root(),
+            )
         },
     },
     ToolDef {
@@ -165,9 +181,12 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 call.tool.config_rel.as_ref().map(|_| cwd_rel.as_str()),
             );
             let out = run(backend, call, &invocation)?;
-            parsed(
+            parse_child(
                 call.tool_id,
-                parse_staticcheck(&out.stdout, out.code, &strs),
+                "staticcheck",
+                out,
+                &strs,
+                call.staged.scratch.root(),
             )
         },
     },
@@ -217,7 +236,13 @@ pub(super) const TOOLS: &[ToolDef] = &[
             };
             let invocation = commands::dscanner_check(&call.tool.binary, &refs, &config);
             let out = run(backend, call, &invocation)?;
-            parsed(call.tool_id, parse_dscanner(&out.stdout, out.code, &strs))
+            parse_child(
+                call.tool_id,
+                "dscanner",
+                out,
+                &strs,
+                call.staged.scratch.root(),
+            )
         },
     },
     ToolDef {
@@ -277,9 +302,12 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 call,
                 &commands::swift_lint(&call.tool.binary, &refs, config.as_deref()),
             )?;
-            parsed(
+            parse_child(
                 call.tool_id,
-                parse_swift_lint(&out.stdout, &out.stderr, out.code, &strs),
+                "swift_lint",
+                out,
+                &strs,
+                call.staged.scratch.root(),
             )
         },
     },
@@ -294,9 +322,12 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let strs: Vec<&str> = names.iter().map(String::as_str).collect();
             let invocation = commands::julia_format_check(&call.tool.binary, &refs);
             let out = run(backend, call, &invocation)?;
-            parsed(
+            parse_child(
                 call.tool_id,
-                parse_julia_format(&out.stdout, &out.stderr, out.code, &strs),
+                "julia_format",
+                out,
+                &strs,
+                call.staged.scratch.root(),
             )
         },
     },
@@ -314,9 +345,12 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 call,
                 &commands::zig_fmt_check(&call.tool.binary, &refs),
             )?;
-            parsed(
+            parse_child(
                 call.tool_id,
-                parse_zig_fmt(&out.stdout, &out.stderr, out.code, &strs),
+                "zig_fmt",
+                out,
+                &strs,
+                call.staged.scratch.root(),
             )
         },
     },
@@ -361,9 +395,12 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let strs: Vec<&str> = names.iter().map(String::as_str).collect();
             let invocation = commands::gersemi_check(&call.tool.binary, &refs, config);
             let out = run(backend, call, &invocation)?;
-            parsed(
+            parse_child(
                 call.tool_id,
-                parse_gersemi(&out.stdout, &out.stderr, out.code, &strs),
+                "gersemi",
+                out,
+                &strs,
+                call.staged.scratch.root(),
             )
         },
     },
@@ -375,9 +412,12 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let strs: Vec<&str> = names.iter().map(String::as_str).collect();
             let invocation = commands::docstrfmt_check(&call.tool.binary, &refs, config);
             let out = run(backend, call, &invocation)?;
-            parsed(
+            parse_child(
                 call.tool_id,
-                parse_docstrfmt(&out.stdout, &out.stderr, out.code, &strs),
+                "docstrfmt",
+                out,
+                &strs,
+                call.staged.scratch.root(),
             )
         },
     },
@@ -389,9 +429,12 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let strs: Vec<&str> = names.iter().map(String::as_str).collect();
             let invocation = commands::mbake_check(&call.tool.binary, &refs, config);
             let out = run(backend, call, &invocation)?;
-            parsed(
+            parse_child(
                 call.tool_id,
-                parse_mbake(&out.stdout, &out.stderr, out.code, &strs),
+                "mbake",
+                out,
+                &strs,
+                call.staged.scratch.root(),
             )
         },
     },

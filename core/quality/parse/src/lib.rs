@@ -5,24 +5,37 @@ mod tests;
 
 use quality_adapter::parsers::actionlint::parse_actionlint;
 use quality_adapter::parsers::ansible_lint::parse_ansible_lint;
+use quality_adapter::parsers::clang_format::parse_clang_format;
+use quality_adapter::parsers::csharpier::parse_csharpier;
 use quality_adapter::parsers::cue::parse_cue;
 use quality_adapter::parsers::deadnix::parse_deadnix;
+use quality_adapter::parsers::dscanner::parse_dscanner;
 use quality_adapter::parsers::erlfmt::parse_erlfmt;
+use quality_adapter::parsers::gersemi::parse_gersemi;
+use quality_adapter::parsers::gofumpt::parse_gofumpt;
+use quality_adapter::parsers::google_java_format::parse_google_java_format;
 use quality_adapter::parsers::hlint::parse_hlint;
 use quality_adapter::parsers::jsonnet_lint::parse_jsonnet_lint;
 use quality_adapter::parsers::jsonnetfmt::parse_jsonnetfmt;
+use quality_adapter::parsers::ktfmt::parse_ktfmt;
+use quality_adapter::parsers::mbake::parse_mbake;
 use quality_adapter::parsers::mix_format::parse_mix_format;
 use quality_adapter::parsers::modfmt::parse_modfmt;
 use quality_adapter::parsers::nixfmt::parse_nixfmt;
 use quality_adapter::parsers::pkl::parse_pkl;
+use quality_adapter::parsers::scalafmt::parse_scalafmt;
+use quality_adapter::parsers::staticcheck::parse_staticcheck;
+use quality_adapter::parsers::swift_lint::parse_swift_lint;
 use quality_adapter::parsers::terraform::parse_terraform;
 use quality_adapter::parsers::topiary::parse_topiary;
+use quality_adapter::parsers::zig_fmt::parse_zig_fmt;
 use quality_adapter::parsers::zizmor::parse_zizmor;
 use quality_adapter::{PlacementText, place_finding_with};
 use quality_exec_schema::schema::Run;
 use quality_exec_schema::scratch::Scratch;
 use quality_exec_schema::{Root, detokenized};
 use quality_finding::common::{FileFinding, ParseError};
+use quality_parsers_markup::docstrfmt::parse_docstrfmt;
 use quality_parsers_markup::eslint::{parse_eslint, parse_graphql_eslint};
 use quality_parsers_markup::remark::parse_remark;
 use quality_parsers_markup::stylelint::parse_stylelint;
@@ -32,10 +45,12 @@ use quality_parsers_markup::vale::parse_vale;
 use quality_parsers_markup::xml_check::parse_xml_check;
 use quality_parsers_markup::yamlfmt::parse_yamlfmt;
 use quality_parsers_markup::yamllint::parse_yamllint;
+use quality_parsers_scripting::julia_format::parse_julia_format;
 use quality_parsers_scripting::perlcritic::parse_perlcritic;
 use quality_parsers_scripting::psscriptanalyzer::{
     parse_psscriptanalyzer, parse_psscriptanalyzer_format,
 };
+use quality_parsers_scripting::pydoclint::parse_pydoclint;
 use quality_parsers_scripting::rubocop::parse_rubocop;
 use quality_parsers_scripting::selene::parse_selene;
 use quality_parsers_scripting::shellcheck::parse_shellcheck;
@@ -97,10 +112,17 @@ pub fn parse_output(
     let found = match parser {
         "actionlint" => parse_actionlint(&out.stdout, &out.stderr, out.code, names, cwd),
         "ansible_lint" => parse_ansible_lint(&out.stdout, &out.stderr, out.code, names),
+        "clang_format" => parse_clang_format(&out.stderr, out.code, names),
+        "csharpier" => parse_csharpier(&out.stderr, out.code, names),
         "cue" => parse_cue(&out.stdout, &out.stderr, out.code, names, cwd),
         "deadnix" => parse_deadnix(&out.stdout, &out.stderr, out.code, names),
+        "docstrfmt" => parse_docstrfmt(&out.stdout, &out.stderr, out.code, names),
+        "dscanner" => parse_dscanner(&out.stdout, out.code, names),
         "erlfmt" => parse_erlfmt(&out.stdout, &out.stderr, out.code, names),
         "eslint" => parse_eslint(&out.stdout, out.code, names),
+        "gersemi" => parse_gersemi(&out.stdout, &out.stderr, out.code, names),
+        "gofumpt" => parse_gofumpt(&out.stdout, out.code, names),
+        "google_java_format" => parse_google_java_format(&out.stdout, out.code, names),
         "graphql_eslint" => {
             if !matches!(out.code, Some(0i32 | 1i32)) {
                 let code = out
@@ -119,6 +141,9 @@ pub fn parse_output(
         "hlint" => parse_hlint(&out.stdout, &out.stderr, out.code, names),
         "jsonnet_lint" => parse_jsonnet_lint(&out.stdout, &out.stderr, out.code, names),
         "jsonnetfmt" => parse_jsonnetfmt(&out.stdout, &out.stderr, out.code, names),
+        "julia_format" => parse_julia_format(&out.stdout, &out.stderr, out.code, names),
+        "ktfmt" => parse_ktfmt(&out.stdout, out.code, names),
+        "mbake" => parse_mbake(&out.stdout, &out.stderr, out.code, names),
         "mix_format" => parse_mix_format(&out.stdout, &out.stderr, out.code, names, cwd),
         "modfmt" => parse_modfmt(&out.stdout, out.code, names),
         "nixfmt" => parse_nixfmt(&out.stdout, &out.stderr, out.code, names),
@@ -126,12 +151,15 @@ pub fn parse_output(
         "pkl" => parse_pkl(&out.stdout, &out.stderr, out.code, names),
         "psscriptanalyzer" => parse_psscriptanalyzer(&out.stdout, out.code, names),
         "psscriptanalyzer_format" => parse_psscriptanalyzer_format(&out.stdout, out.code, names),
+        "pydoclint" => parse_pydoclint(&out.stderr, out.code, names),
         "remark" => parse_remark(&out.stdout, &out.stderr, out.code, names),
         "rubocop" => parse_rubocop(&out.stdout, &out.stderr, out.code, names, cwd),
+        "scalafmt" => parse_scalafmt(&out.stdout, &out.stderr, out.code, names, cwd),
         "selene" => parse_selene(&out.stdout, out.code, names),
         "shellcheck" => parse_shellcheck(&out.stdout, out.code, names),
         "shfmt" => parse_shfmt(&out.stdout, out.code, names),
         "sorbet" => parse_sorbet(&out.stderr, out.code, names),
+        "staticcheck" => parse_staticcheck(&out.stdout, out.code, names),
         "stylelint" => {
             let report = if out.stdout.is_empty() {
                 &out.stderr
@@ -141,6 +169,7 @@ pub fn parse_output(
             parse_stylelint(report, out.code, names)
         }
         "stylua" => parse_stylua(&out.stdout, &out.stderr, out.code, names),
+        "swift_lint" => parse_swift_lint(&out.stdout, &out.stderr, out.code, names),
         "terraform" => parse_terraform(&out.stdout, &out.stderr, out.code, names, cwd),
         "topiary" => parse_topiary(&out.stdout, out.code, names),
         "typos" => parse_typos(&out.stdout, out.code, names),
@@ -149,6 +178,7 @@ pub fn parse_output(
         "xml_check" => parse_xml_check(&out.stdout, out.code, names),
         "yamlfmt" => parse_yamlfmt(&out.stderr, out.code, names),
         "yamllint" => parse_yamllint(&out.stdout, out.code, names),
+        "zig_fmt" => parse_zig_fmt(&out.stdout, &out.stderr, out.code, names),
         "zizmor" => parse_zizmor(&out.stdout, &out.stderr, out.code, names),
         other => {
             return Err(Failure::Output {

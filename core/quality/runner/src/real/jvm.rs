@@ -1,23 +1,25 @@
-use quality_adapter::parsers::csharpier::parse_csharpier;
 use quality_adapter::parsers::detekt::parse_detekt;
 use quality_adapter::parsers::fantomas::parse_fantomas;
 use quality_adapter::parsers::fsharplint::parse_fsharplint;
-use quality_adapter::parsers::google_java_format::parse_google_java_format;
-use quality_adapter::parsers::ktfmt::parse_ktfmt;
 use quality_adapter::parsers::pmd::parse_pmd;
 use quality_adapter::parsers::scalafix::parse_scalafix;
-use quality_adapter::parsers::scalafmt::parse_scalafmt;
 use quality_adapter::parsers::spotbugs::parse_spotbugs;
 use quality_commands::commands;
 
 use super::check::ToolDef;
 use super::split::{SplitCheck, required_config};
 use super::{
-    Invocation, Path, PathBuf, RealBackend, RealTool, RunnerError, execution, missing_base, parsed,
-    reanchor,
+    Invocation, Path, PathBuf, RealBackend, RealTool, RunnerError, execution, missing_base,
+    parse_child, parsed, reanchor,
 };
 use quality_exec_schema::schema::FILES_COMMA_JOINED;
 use std::fs;
+
+const PARSED: &[&str] = &["csharpier", "google_java_format", "ktfmt", "scalafmt"];
+
+pub(super) fn parser(tool_id: &str) -> Option<&'static str> {
+    PARSED.iter().copied().find(|id| *id == tool_id)
+}
 
 pub(super) const TOOLS: &[ToolDef] = &[
     ToolDef {
@@ -39,10 +41,12 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 let cwd_rel = RealBackend::cwd_rel(tool_id, tool.config_rel.as_deref());
                 let invocation = commands::scalafmt_check(&tool.binary, &refs, call.config);
                 let out = backend.run(tool_id, tool, &invocation, scratch)?;
-                let cwd = scratch.root().join(&cwd_rel);
-                parsed(
+                parse_child(
                     tool_id,
-                    parse_scalafmt(&out.stdout, &out.stderr, out.code, &strs, &cwd),
+                    "scalafmt",
+                    out,
+                    &strs,
+                    &scratch.root().join(&cwd_rel),
                 )
             }
         },
@@ -108,7 +112,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             {
                 let invocation = commands::csharpier_check(&tool.binary, &refs, call.config);
                 let out = backend.run(tool_id, tool, &invocation, scratch)?;
-                parsed(tool_id, parse_csharpier(&out.stderr, out.code, &strs))
+                parse_child(tool_id, "csharpier", out, &strs, scratch.root())
             }
         },
     },
@@ -190,10 +194,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             {
                 let invocation = commands::google_java_format_check(&tool.binary, &refs);
                 let out = backend.run(tool_id, tool, &invocation, scratch)?;
-                parsed(
-                    tool_id,
-                    parse_google_java_format(&out.stdout, out.code, &strs),
-                )
+                parse_child(tool_id, "google_java_format", out, &strs, scratch.root())
             }
         },
     },
@@ -215,7 +216,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             {
                 let invocation = commands::ktfmt_check(&tool.binary, &refs);
                 let out = backend.run(tool_id, tool, &invocation, scratch)?;
-                parsed(tool_id, parse_ktfmt(&out.stdout, out.code, &strs))
+                parse_child(tool_id, "ktfmt", out, &strs, scratch.root())
             }
         },
     },

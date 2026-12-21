@@ -173,6 +173,12 @@ build:macos --experimental_inmemory_sandbox_stashes
 # Under --config=ci, keep sandboxes on disk.
 build:ci --noexperimental_inmemory_sandbox_stashes
 
+# Track the sandbox contents of quality plan workers in memory instead of reading them from disk.
+build --experimental_worker_sandbox_inmemory_tracking=DxQualityPlan
+
+# Track the sandbox contents of quality parse workers in memory instead of reading them from disk.
+build --experimental_worker_sandbox_inmemory_tracking=DxQualityParse
+
 # Drop the configuration from output paths of actions that support it.
 common --experimental_output_paths=strip
 

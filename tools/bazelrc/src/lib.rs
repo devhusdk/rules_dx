@@ -378,7 +378,7 @@ const RESOURCE_FLAGS: [Flag; 28] = [
     ),
 ];
 
-const SANDBOX_FLAGS: [Flag; 3] = [
+const SANDBOX_FLAGS: [Flag; 5] = [
     (
         "build:linux --experimental_inmemory_sandbox_stashes",
         "On Linux, keep reusable sandboxes in server memory instead of on disk.",
@@ -390,6 +390,14 @@ const SANDBOX_FLAGS: [Flag; 3] = [
     (
         "build:ci --noexperimental_inmemory_sandbox_stashes",
         "Under --config=ci, keep sandboxes on disk.",
+    ),
+    (
+        "build --experimental_worker_sandbox_inmemory_tracking=DxQualityPlan",
+        "Track the sandbox contents of quality plan workers in memory instead of reading them from disk.",
+    ),
+    (
+        "build --experimental_worker_sandbox_inmemory_tracking=DxQualityParse",
+        "Track the sandbox contents of quality parse workers in memory instead of reading them from disk.",
     ),
 ];
 

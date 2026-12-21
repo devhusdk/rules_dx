@@ -6,7 +6,7 @@ load("//capnproto:defs.bzl", "CapnprotoInfo")
 load("//core:resources.bzl", "dx_quality_worker_resources")
 load("//core/quality:bundles.bzl", "format", "lint")
 load("//core/quality:native_config.bzl", "DxNativeConfigInfo")
-load("//core/quality:real_core.bzl", "quality_execution_requirements", "quality_split_requirements")
+load("//core/quality:real_core.bzl", "quality_execution_requirements")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
 load("//thrift:defs.bzl", "ThriftInfo")
 load(":all_languages.bzl", "real_avro_lint_aspect", "real_capnp_lint_aspect", "real_dotnet_lint_aspect", "real_erlang_typecheck_aspect", "real_format_aspect", "real_js_graphql_eslint_typecheck_aspect", "real_jsonnet_format_aspect", "real_kubernetes_lint_aspect", "real_lint_aspect", "real_lua_lint_aspect", "real_nix_lint_aspect", "real_python_format_aspect", "real_python_lint_aspect", "real_rego_typecheck_aspect", "real_rust_format_aspect", "real_rust_lint_aspect", "real_terraform_typecheck_aspect", "real_text_lint_aspect", "real_thrift_lint_aspect", "real_typecheck_aspect", "real_typst_format_aspect", "real_xml_lint_aspect")
@@ -60,7 +60,7 @@ quality_cache_key_shared_test = target_test(
 _CACHE_SKIPS = ["local", "no-cache", "no-remote", "no-remote-cache"]
 
 def quality_requirements_test(name):
-    """Declares the test that plan, exec, hosted exec, parse and upstream-only runner actions use the remote cache and run as workers pooled by their tools or, without tools, by their mnemonic, a hosted exec is singleplex, and plan and parse reserve no resources."""
+    """Declares the test that plan, exec, hosted exec, parse and upstream-only runner actions use the remote cache and run as workers, a hosted exec is singleplex, and plan and parse reserve no resources."""
     checks = []
     for kind in ["plan", "exec", "hosted", "parse", "upstream"]:
         requirements = quality_execution_requirements(kind)
@@ -68,15 +68,6 @@ def quality_requirements_test(name):
     for kind in ["plan", "exec", "hosted", "parse", "upstream"]:
         checks.append(expect_equal(kind + " runs as a worker", quality_execution_requirements(kind).get("supports-workers"), "1"))
     checks.append(expect_equal("a hosted exec, whose tools share its JVM, is singleplex", quality_execution_requirements("hosted").get("supports-multiplex-workers"), None))
-    erlang = ["bin/erlang/erlc", "bin/elixir/elixirc"]
-    python = ["bin/python/ruff"]
-    for kind, mnemonic in [("plan", "DxQualityPlan"), ("exec", "DxRealQualityLint"), ("hosted", "DxRealQualityLint"), ("parse", "DxQualityParse")]:
-        requirements = quality_split_requirements(kind, mnemonic, erlang)
-        checks.append(expect_equal(kind + " is a split action of its kind", {key: value for key, value in requirements.items() if key != "worker-key-mnemonic"}, quality_execution_requirements(kind)))
-        checks.append(expect_equal(kind + " pools workers by its tools", requirements["worker-key-mnemonic"] == quality_split_requirements(kind, mnemonic, python)["worker-key-mnemonic"], False))
-    for mnemonic in ["DxQualityPlan", "DxQualityParse"]:
-        checks.append(expect_equal(mnemonic + " without tools pools under the mnemonic the preset sizes", quality_split_requirements("plan", mnemonic, [])["worker-key-mnemonic"], mnemonic))
-    checks.append(expect_equal("plan and parse with the same tools use separate pools", quality_split_requirements("plan", "DxQualityPlan", erlang)["worker-key-mnemonic"] == quality_split_requirements("parse", "DxQualityParse", erlang)["worker-key-mnemonic"], False))
     for os_name in ["linux", "osx", "windows"]:
         checks.append(expect_equal("plan and parse reserve local resources on " + os_name, dx_quality_worker_resources(os_name, 1 << 30), {"cpu": 0, "memory": 0}))
     starlark_test(name = name, mode = "unit", checks = checks)

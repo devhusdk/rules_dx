@@ -11,6 +11,7 @@ use crate::test_support::Harness;
 use crate::update_live::Launch;
 use crate::update_live::ScriptRunner;
 use crate::update_live::fake_pinned;
+use dx_plan::args::help::usage_banner;
 
 const CARGO_MANIFEST: &str =
     "[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nserde = \"1\"\n";
@@ -97,14 +98,13 @@ fn consumer_mixed_check_runs_uv_npm_and_cargo_each_their_own_way() {
     let harness = cargo_harness("cargo-check");
     let runner = ScriptRunner::new(&[]);
     let (code, out, err) = run_with(&["update"], &runner, &harness);
-    assert_eq!(code, 0i32, "{out}{err}");
-    assert!(
-        out.contains("crates lockfile current (consumer-rs/crates/Cargo.lock)"),
-        "{out}"
-    );
-    assert!(
-        out.contains("web lockfile current (consumer-npm/web/pnpm-lock.yaml)"),
-        "{out}"
+    assert_eq!(
+        (code, out.as_str(), err.as_str()),
+        (
+            0i32,
+            "Running update --check for crates, deps-frontend, jobs, tool_crates, web\ncrates lockfile current (consumer-rs/crates/Cargo.lock)\ndeps-frontend lockfile current (apps/frontend/uv.lock)\njobs lockfile current (consumer-npm/jobs/pnpm-lock.yaml)\ntool_crates lockfile current (consumer-rs/tools/Cargo.lock)\nweb lockfile current (consumer-npm/web/pnpm-lock.yaml)\ndx update: 5 current\n",
+            ""
+        )
     );
     let launches = runner.launches.borrow();
     assert_eq!(launches.len(), 5, "{launches:?}");
@@ -144,10 +144,13 @@ fn consumer_cargo_apply_updates_one_set_and_leaves_the_others() {
     let before: Vec<Vec<u8>> = others.iter().map(|rel| read_bytes(&harness, rel)).collect();
     let runner = ScriptRunner::new(&[]);
     let (code, out, err) = run_with(&["update", "--apply", "crates"], &runner, &harness);
-    assert_eq!(code, 0i32, "{out}{err}");
-    assert!(
-        out.contains("updated crates (consumer-rs/crates/Cargo.lock)"),
-        "{out}"
+    assert_eq!(
+        (code, out.as_str(), err.as_str()),
+        (
+            0i32,
+            "Running update for crates\nupdated crates (consumer-rs/crates/Cargo.lock)\ndx update: 1 updated\n",
+            ""
+        )
     );
     assert_eq!(
         *runner.launches.borrow(),
@@ -167,10 +170,13 @@ fn consumer_cargo_apply_package_updates_one_crate() {
     let harness = cargo_harness("cargo-apply-package");
     let runner = ScriptRunner::new(&[]);
     let (code, out, err) = run_with(&["update", "--apply", "crates:serde"], &runner, &harness);
-    assert_eq!(code, 0i32, "{out}{err}");
-    assert!(
-        out.contains("updated crates:serde (consumer-rs/crates/Cargo.lock)"),
-        "{out}"
+    assert_eq!(
+        (code, out.as_str(), err.as_str()),
+        (
+            0i32,
+            "Running update for crates:serde\nupdated crates:serde (consumer-rs/crates/Cargo.lock)\ndx update: 1 updated\n",
+            ""
+        )
     );
     assert_eq!(
         *runner.launches.borrow(),
@@ -216,9 +222,14 @@ fn consumer_cargo_package_failure_stays_with_its_own_set() {
         &runner,
         &harness,
     );
-    assert_eq!(code, 1i32, "{out}{err}");
-    assert!(err.contains("updater exited 1"), "{err}");
-    assert!(out.contains("updated tool_crates"), "{out}");
+    assert_eq!(
+        (code, out.as_str(), err.as_str()),
+        (
+            1i32,
+            "Running update for crates:serde, tool_crates\nupdated tool_crates (consumer-rs/tools/Cargo.lock)\ndx update: 1 updated, 1 failed\n",
+            "dx: update_failed: failed to update crates: updater exited 1\ndx: update_recovery: recovery: rerun `dx update --apply crates:serde` for 1 not-updated set(s) (1 succeeded, 1 failed); retry is idempotent; to discard kept successes run `git checkout -- consumer-rs/tools/Cargo.lock`\n"
+        )
+    );
     assert_eq!(runner.calls.borrow().len(), 2);
 }
 
@@ -227,14 +238,14 @@ fn consumer_cargo_failure_stays_with_its_own_set() {
     let harness = cargo_harness("cargo-fail");
     let runner = ScriptRunner::new(&[("consumer-cargo:tool_crates", Some(1i32))]);
     let (code, out, err) = run_with(&["update"], &runner, &harness);
-    assert_eq!(code, 1i32, "{out}{err}");
-    assert!(
-        err.contains("failed to check tool_crates: updater exited 1"),
-        "{err}"
+    assert_eq!(
+        (code, out.as_str(), err.as_str()),
+        (
+            1i32,
+            "Running update --check for crates, deps-frontend, jobs, tool_crates, web\ncrates lockfile current (consumer-rs/crates/Cargo.lock)\ndeps-frontend lockfile current (apps/frontend/uv.lock)\njobs lockfile current (consumer-npm/jobs/pnpm-lock.yaml)\nweb lockfile current (consumer-npm/web/pnpm-lock.yaml)\ndx update: 4 current, 1 failed\n",
+            "dx: update_failed: failed to check tool_crates: updater exited 1\ndx: update_recovery: recovery: rerun `dx update tool_crates` for 1 not-updated set(s) (4 succeeded, 1 failed); retry is idempotent; nothing to roll back\n"
+        )
     );
-    assert!(!out.contains("tool_crates lockfile current"), "{out}");
-    assert!(out.contains("crates lockfile current"), "{out}");
-    assert!(out.contains("web lockfile current"), "{out}");
     assert_eq!(runner.calls.borrow().len(), 5);
 }
 
@@ -243,41 +254,44 @@ fn consumer_cargo_refusals_never_launch_bazel() {
     let harness = cargo_harness("cargo-refuse");
     let before = cargo_bytes(&harness);
     let runner = ScriptRunner::new(&[]);
-    let (code, _, err) = run_with(
-        &["update", "--apply", "--frozen", "crates"],
-        &runner,
-        &harness,
+    let refused = [
+        vec!["update", "--apply", "--frozen", "crates"],
+        vec!["update", "--apply", "--offline", "crates"],
+        vec!["update", "crates:serde"],
+        vec!["update", "--apply", "--frozen", "crates:serde"],
+        vec!["update", "--apply", "--offline", "crates:serde"],
+    ]
+    .map(|args| run_with(&args, &runner, &harness));
+    assert_eq!(
+        refused,
+        [
+            (
+                1i32,
+                "Running update for crates (frozen, no resolution changes)\ndx update: 1 failed\n".to_owned(),
+                "dx: frozen_locked: failed to update crates: cannot change crates resolution while frozen (re-run without --frozen to allow resolver changes)\ndx: update_recovery: recovery: rerun `dx update --apply crates` for 1 not-updated set(s) (0 succeeded, 1 failed); retry is idempotent; nothing to roll back\n".to_owned()
+            ),
+            (
+                1i32,
+                "Running update for crates (offline, cache-only)\ndx update: 1 failed\n".to_owned(),
+                "dx: offline_required: failed to update crates: cannot update crates without network (re-run without --offline once connected)\ndx: update_recovery: recovery: rerun `dx update --apply crates` for 1 not-updated set(s) (0 succeeded, 1 failed); retry is idempotent; nothing to roll back\n".to_owned()
+            ),
+            (
+                1i32,
+                "Running update --check for crates:serde\ndx update: 1 unsupported\n".to_owned(),
+                "dx: update_set_unsupported: cannot check crates: unsupported selective update for crates: the crate extension checks the whole lock file; select the set without a package\ndx: update_recovery: recovery: rerun `dx update crates` for 1 not-updated set(s) (0 succeeded, 1 failed); retry is idempotent; nothing to roll back\n".to_owned()
+            ),
+            (
+                1i32,
+                "Running update for crates:serde (frozen, no resolution changes)\ndx update: 1 failed\n".to_owned(),
+                "dx: frozen_locked: failed to update crates: cannot change crates resolution while frozen (re-run without --frozen to allow resolver changes)\ndx: update_recovery: recovery: rerun `dx update --apply crates:serde` for 1 not-updated set(s) (0 succeeded, 1 failed); retry is idempotent; nothing to roll back\n".to_owned()
+            ),
+            (
+                1i32,
+                "Running update for crates:serde (offline, cache-only)\ndx update: 1 failed\n".to_owned(),
+                "dx: offline_required: failed to update crates: cannot update crates without network (re-run without --offline once connected)\ndx: update_recovery: recovery: rerun `dx update --apply crates:serde` for 1 not-updated set(s) (0 succeeded, 1 failed); retry is idempotent; nothing to roll back\n".to_owned()
+            ),
+        ]
     );
-    assert_eq!(code, 1i32, "{err}");
-    assert!(err.contains("frozen_locked"), "{err}");
-    let (code_14, _, err_14) = run_with(
-        &["update", "--apply", "--offline", "crates"],
-        &runner,
-        &harness,
-    );
-    assert_eq!(code_14, 1i32, "{err_14}");
-    assert!(err_14.contains("offline_required"), "{err_14}");
-    let (code_13, out, err_13) = run_with(&["update", "crates:serde"], &runner, &harness);
-    assert_eq!(code_13, 1i32, "{out}{err_13}");
-    assert!(err_13.contains("update_set_unsupported"), "{err_13}");
-    assert!(
-        err_13.contains("select the set without a package"),
-        "{err_13}"
-    );
-    let (code_12, _, err_12) = run_with(
-        &["update", "--apply", "--frozen", "crates:serde"],
-        &runner,
-        &harness,
-    );
-    assert_eq!(code_12, 1i32, "{err_12}");
-    assert!(err_12.contains("frozen_locked"), "{err_12}");
-    let (code_11, _, err_11) = run_with(
-        &["update", "--apply", "--offline", "crates:serde"],
-        &runner,
-        &harness,
-    );
-    assert_eq!(code_11, 1i32, "{err_11}");
-    assert!(err_11.contains("offline_required"), "{err_11}");
     assert!(runner.calls.borrow().is_empty());
     assert_eq!(cargo_bytes(&harness), before);
 }
@@ -317,22 +331,14 @@ fn consumer_bazel_check_that_writes_fails_and_is_restored() {
         b"rewritten\n".to_vec(),
     ));
     let (code, out, err) = run_with(&["update", "crates"], &runner, &harness);
-    assert_eq!(code, 1i32, "{out}{err}");
     assert_eq!(
-        dx_testing::cli::stderr_diagnostics(&err),
-        [
-            (
-                "check_wrote",
-                "failed to check crates: consumer-rs/crates/Cargo.lock (restored); refresh Cargo.lock with `dx update <set> --apply` instead"
-            ),
-            (
-                "update_recovery",
-                "recovery: rerun `dx update crates` for 1 not-updated set(s) (0 succeeded, 1 failed); retry is idempotent; nothing to roll back"
-            )
-        ],
-        "{err}"
+        (code, out.as_str(), err.as_str()),
+        (
+            1i32,
+            "Running update --check for crates\ndx update: 1 failed\n",
+            "dx: check_wrote: failed to check crates: consumer-rs/crates/Cargo.lock (restored); refresh Cargo.lock with `dx update --apply crates` instead\ndx: update_recovery: recovery: rerun `dx update crates` for 1 not-updated set(s) (0 succeeded, 1 failed); retry is idempotent; nothing to roll back\n"
+        )
     );
-    assert!(!out.contains("crates lockfile current"), "{out}");
     assert_eq!(cargo_bytes(&harness), before);
     let runner_3 = ScriptRunner::new(&[]);
     runner_3.writes.borrow_mut().push((
@@ -340,22 +346,14 @@ fn consumer_bazel_check_that_writes_fails_and_is_restored() {
         b"rewritten\n".to_vec(),
     ));
     let (code_8, out_3, err_8) = run_with(&["update", "web"], &runner_3, &harness);
-    assert_eq!(code_8, 1i32, "{out_3}{err_8}");
     assert_eq!(
-        dx_testing::cli::stderr_diagnostics(&err_8),
-        [
-            (
-                "check_wrote",
-                "failed to check web: consumer-npm/web/pnpm-lock.yaml (restored)"
-            ),
-            (
-                "update_recovery",
-                "recovery: rerun `dx update web` for 1 not-updated set(s) (0 succeeded, 1 failed); retry is idempotent; nothing to roll back"
-            )
-        ],
-        "{err_8}"
+        (code_8, out_3.as_str(), err_8.as_str()),
+        (
+            1i32,
+            "Running update --check for web\ndx update: 1 failed\n",
+            "dx: check_wrote: failed to check web: consumer-npm/web/pnpm-lock.yaml (restored)\ndx: update_recovery: recovery: rerun `dx update web` for 1 not-updated set(s) (0 succeeded, 1 failed); retry is idempotent; nothing to roll back\n"
+        )
     );
-    assert!(!err_8.contains("crate.from_cargo"), "{err_8}");
     assert_eq!(
         read_bytes(&harness, "consumer-npm/web/pnpm-lock.yaml"),
         PNPM_LOCK.as_bytes()
@@ -370,8 +368,16 @@ fn consumer_cargo_wrong_manifest_name_exits_two() {
         true,
     );
     let runner = ScriptRunner::new(&[]);
-    let (code, _, err) = run_with(&["update"], &runner, &harness);
-    assert_eq!(code, 2i32, "{err}");
-    assert!(err.contains("must be named Cargo.toml"), "{err}");
+    let (code, out, err) = run_with(&["update"], &runner, &harness);
+    assert_eq!((code, out.as_str(), err.as_str()), (
+            2i32,
+            "",
+            format!(
+                "dx: invalid MODULE.bazel: dependency set \"crates\" manifest \"rs/cargo.toml\" must be named Cargo.toml for ecosystem cargo\n{}\n",
+                usage_banner()
+            )
+            .as_str()
+        )
+    );
     assert!(runner.calls.borrow().is_empty());
 }

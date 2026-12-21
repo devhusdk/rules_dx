@@ -22,6 +22,8 @@ use dx_update::backend::StagedRun;
 use dx_update::backend::UvClosure;
 use dx_update::outcome::SetOutcome;
 use dx_update::outcome::SetStatus;
+use dx_update::recovery;
+use dx_update::recovery::RetryMode;
 use std::env;
 use std::fs;
 use std::io;
@@ -165,6 +167,13 @@ pub(super) fn execute_configured(
         .iter()
         .map(|target| (target.set.name.clone(), target.set.locks.clone()))
         .collect();
+    let packages: BTreeMap<String, Vec<String>> = resolved
+        .iter()
+        .filter_map(|target| match target.request {
+            Selection::Full => None,
+            Selection::Packages(ref names) => Some((target.set.name.clone(), names.clone())),
+        })
+        .collect();
     super::finish_update(super::FinishUpdate {
         invocation,
         out,
@@ -175,6 +184,7 @@ pub(super) fn execute_configured(
         verbose,
         mode,
         locks,
+        packages,
         refresh_failure: refresh_failure
             .map(|error| format!("{} not refreshed: {error}", root_lock::ROOT_LOCK)),
     })
@@ -282,7 +292,7 @@ fn record_check_wrote(
     verb: &str,
     wrote: &[String],
 ) {
-    let hint = check_wrote_hint(set.ecosystem);
+    let hint = check_wrote_hint(set);
     record_named(
         attempted,
         details,
@@ -434,11 +444,14 @@ fn closure_for(
     }
 }
 
-const fn check_wrote_hint(ecosystem: Ecosystem) -> &'static str {
-    match ecosystem {
-        Ecosystem::Cargo => "; refresh Cargo.lock with `dx update <set> --apply` instead",
+fn check_wrote_hint(set: &ResolvedSet) -> String {
+    match set.ecosystem {
+        Ecosystem::Cargo => format!(
+            "; refresh Cargo.lock with `{}` instead",
+            recovery::retry_command(core::slice::from_ref(&set.name), RetryMode::Apply)
+        ),
         Ecosystem::Maven => {
-            "; the maven.install lock_file must be listed in the set's locks and MODULE.bazel must not change"
+            "; the maven.install lock_file must be listed in the set's locks and MODULE.bazel must not change".to_owned()
         }
         Ecosystem::Uv
         | Ecosystem::Npm
@@ -460,7 +473,7 @@ const fn check_wrote_hint(ecosystem: Ecosystem) -> &'static str {
         | Ecosystem::SwiftPm
         | Ecosystem::Cabal
         | Ecosystem::Ansible
-        | Ecosystem::Bicep => "",
+        | Ecosystem::Bicep => String::new(),
     }
 }
 

@@ -50,7 +50,7 @@ fn consumer_check_that_writes_through_an_inside_link_is_restored() {
         [
             (
                 "check_wrote",
-                "failed to check crates: consumer-rs/crates/Cargo.lock (restored); refresh Cargo.lock with `dx update <set> --apply` instead"
+                "failed to check crates: consumer-rs/crates/Cargo.lock (restored); refresh Cargo.lock with `dx update --apply crates` instead"
             ),
             (
                 "update_recovery",

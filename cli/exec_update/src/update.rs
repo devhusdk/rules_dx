@@ -85,6 +85,7 @@ struct FinishUpdate<'input> {
     locks: BTreeMap<String, Vec<String>>,
     mode: RunMode,
     out: &'input mut dyn Write,
+    packages: BTreeMap<String, Vec<String>>,
     refresh_failure: Option<String>,
     selected: Vec<String>,
     verbose: bool,
@@ -309,6 +310,7 @@ fn finish_update(finish: FinishUpdate<'_>) -> i32 {
         verbose,
         mode,
         locks,
+        packages,
         refresh_failure,
     } = finish;
     let depends: BTreeMap<String, Vec<String>> = BTreeMap::new();
@@ -324,7 +326,7 @@ fn finish_update(finish: FinishUpdate<'_>) -> i32 {
             );
         }
     };
-    let recovery = recovery::plan(&report, mode.retry_mode(), &locks);
+    let recovery = recovery::plan(&report, mode.retry_mode(), &locks, &packages);
     if let Some(message) = refresh_failure {
         let set = root_lock::ROOT_LOCK.to_owned();
         report.outcomes.push(ReportedOutcome {

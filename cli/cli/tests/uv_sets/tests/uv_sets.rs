@@ -40,6 +40,30 @@ with zipfile.ZipFile(path, "w") as z:
     z.writestr(name + "-1.0.dist-info/RECORD", "")
 "#;
 
+    type Outcome = (Option<i32>, String, String);
+
+    const BOTH_APPLIED: &str = "Running update for pypi-frontend, pypi-worker\nupdated pypi-frontend (apps/frontend/uv.lock)\nupdated pypi-worker (services/worker/uv.lock)\ndx update: 2 updated\n";
+
+    const BOTH_CURRENT: &str = "Running update --check for pypi-frontend, pypi-worker\npypi-frontend lockfile current (apps/frontend/uv.lock)\npypi-worker lockfile current (services/worker/uv.lock)\ndx update: 2 current\n";
+
+    const FRONTEND_APPLIED: &str = "Running update for pypi-frontend\nupdated pypi-frontend (apps/frontend/uv.lock)\ndx update: 1 updated\n";
+
+    const FRONTEND_STALE: &str = "Running update --check for pypi-frontend, pypi-worker\npypi-worker lockfile current (services/worker/uv.lock)\ndx update: 1 current, 1 failed\n";
+
+    const FRONTEND_CHECK_FAILED: &str = "dx: update_failed: failed to check pypi-frontend: updater exited 1\ndx: update_recovery: recovery: rerun `dx update pypi-frontend` for 1 not-updated set(s) (1 succeeded, 1 failed); retry is idempotent; nothing to roll back\n";
+
+    const UV_STALE: &str = "error: The lockfile at `uv.lock` needs to be updated, but `--check` was provided.\n\nhint: To update the lockfile, run `uv lock`.\n";
+
+    fn outcome(code: i32, stdout: &str, stderr: &str) -> Outcome {
+        (Some(code), stdout.to_owned(), stderr.to_owned())
+    }
+
+    fn frontend_lock(requires: &str) -> String {
+        format!(
+            "version = 1\nrevision = 5\nrequires-python = \"{requires}\"\n\n[[package]]\nname = \"dxprobe\"\nversion = \"1.0\"\nsource = {{ url = \"<index>/{WHEEL}\" }}\nwheels = [\n    {{ url = \"<index>/{WHEEL}\", hash = \"sha256:<sha256>\" }},\n]\n\n[[package]]\nname = \"frontend\"\nversion = \"0.1.0\"\nsource = {{ virtual = \".\" }}\ndependencies = [\n    {{ name = \"dxprobe\" }},\n]\n\n[package.metadata]\nrequires-dist = [{{ name = \"dxprobe\", url = \"<index>/{WHEEL}\" }}]\n"
+        )
+    }
+
     struct Index {
         seen: RequestLog,
         url: String,
@@ -110,6 +134,39 @@ with zipfile.ZipFile(path, "w") as z:
 
         fn lock(&self, dir: &str) -> Option<Vec<u8>> {
             read(&self.root.join(dir).join("uv.lock"))
+        }
+
+        fn lock_text(&self, dir: &str) -> String {
+            let bytes = self
+                .lock(dir)
+                .unwrap_or_else(|| panic!("{dir}/uv.lock is missing"));
+            let text = String::from_utf8(bytes).expect("uv.lock is UTF-8");
+            let mut normal = String::new();
+            let mut rest = text.as_str();
+            // Why: the wheel's zip entries carry the build time, so its hash differs per run.
+            while let Some((head, tail)) = rest.split_once("sha256:") {
+                normal.push_str(head);
+                normal.push_str("sha256:<sha256>");
+                rest = tail.get(64..).expect("sha256 digest");
+            }
+            normal.push_str(rest);
+            normal.replace(self.index.url.as_str(), "<index>")
+        }
+
+        fn outcome(&self, ran: &Run) -> Outcome {
+            // Why: uv prints its interpreter path and resolve timing, which change per machine and run.
+            let stderr: String = ran
+                .stderr
+                .split_inclusive('\n')
+                .filter(|line| {
+                    !line.starts_with("Using CPython ") && !line.starts_with("Resolved ")
+                })
+                .collect();
+            (
+                ran.status.code(),
+                ran.stdout.clone(),
+                stderr.replace(self.index.url.as_str(), "<index>"),
+            )
         }
 
         fn new(name: &str) -> Self {
@@ -205,57 +262,33 @@ with zipfile.ZipFile(path, "w") as z:
         fs::read(path).ok()
     }
 
-    fn assert_code(run: &Run, code: i32) {
-        assert_eq!(run.status.code(), Some(code), "{}", run.combined());
-    }
-
     fn apply_frontend(consumer: &Consumer) -> Vec<u8> {
         let frontend_applied = consumer.dx(&["update", "--apply", "pypi-frontend"], None);
-        assert_code(&frontend_applied, 0);
-        assert!(
-            frontend_applied
-                .stdout
-                .contains("updated pypi-frontend (apps/frontend/uv.lock)"),
-            "{}",
-            frontend_applied.combined()
+        assert_eq!(
+            consumer.outcome(&frontend_applied),
+            outcome(0, FRONTEND_APPLIED, "")
         );
-        let frontend = consumer.lock(FRONTEND).expect("frontend lock");
         assert_eq!(consumer.lock(WORKER), None, "worker was not selected");
-        let text = String::from_utf8_lossy(&frontend).into_owned();
-        assert!(text.contains("name = \"frontend\""), "{text}");
-        assert!(
-            text.contains(&format!("{}/{WHEEL}", consumer.index.url)),
-            "{text}"
-        );
-        assert!(!text.contains("example.invalid"), "{text}");
+        assert_eq!(consumer.lock_text(FRONTEND), frontend_lock(">=3.9"));
         let seen = consumer.index.requests();
         assert!(seen.iter().any(|path| path.ends_with(WHEEL)), "{seen:?}");
-        assert!(text.contains("requires-python = \">=3.9\""), "{text}");
-        assert!(
-            !text.contains("exclude-newer"),
-            "ambient config leaked: {text}"
-        );
-        frontend
+        consumer.lock(FRONTEND).expect("frontend lock")
     }
 
     fn assert_checks_current(consumer: &Consumer, frontend: &[u8], worker: &[u8]) {
-        for args in [&["update"][..], &["update", "--frozen"][..]] {
+        for (args, stdout) in [
+            (&["update"][..], BOTH_CURRENT.to_owned()),
+            (
+                &["update", "--frozen"][..],
+                BOTH_CURRENT.replacen(
+                    "pypi-worker\n",
+                    "pypi-worker (frozen, no resolution changes)\n",
+                    1,
+                ),
+            ),
+        ] {
             let checked = consumer.dx(args, None);
-            assert_code(&checked, 0);
-            assert!(
-                checked
-                    .stdout
-                    .contains("pypi-frontend lockfile current (apps/frontend/uv.lock)"),
-                "{}",
-                checked.combined()
-            );
-            assert!(
-                checked
-                    .stdout
-                    .contains("pypi-worker lockfile current (services/worker/uv.lock)"),
-                "{}",
-                checked.combined()
-            );
+            assert_eq!(consumer.outcome(&checked), outcome(0, &stdout, ""));
             assert_eq!(consumer.lock(FRONTEND), Some(frontend.to_vec()));
             assert_eq!(consumer.lock(WORKER), Some(worker.to_vec()));
         }
@@ -267,36 +300,42 @@ with zipfile.ZipFile(path, "w") as z:
             pyproject("frontend", ">=3.10", Some(&consumer.index.url)),
         );
         let stale = consumer.dx(&["update"], None);
-        assert_code(&stale, 1);
-        assert!(
-            stale
-                .stderr
-                .contains("failed to check pypi-frontend: updater exited 1"),
-            "{}",
-            stale.combined()
-        );
-        assert!(
-            stale
-                .stdout
-                .contains("pypi-worker lockfile current (services/worker/uv.lock)"),
-            "{}",
-            stale.combined()
+        assert_eq!(
+            consumer.outcome(&stale),
+            outcome(
+                1,
+                FRONTEND_STALE,
+                &format!("{UV_STALE}{FRONTEND_CHECK_FAILED}")
+            )
         );
         assert_eq!(consumer.lock(FRONTEND), Some(frontend.to_vec()));
 
-        for (args, reason) in [
+        let recovery = "dx: update_recovery: recovery: rerun `dx update --apply pypi-frontend` for 1 not-updated set(s) (0 succeeded, 1 failed); retry is idempotent; nothing to roll back\n";
+        let refusals = [
             (
                 &["update", "--apply", "--frozen", "pypi-frontend"][..],
-                "frozen_locked",
+                outcome(
+                    1,
+                    "Running update for pypi-frontend (frozen, no resolution changes)\ndx update: 1 failed\n",
+                    &format!(
+                        "dx: frozen_locked: failed to update pypi-frontend: cannot change pypi-frontend resolution while frozen (re-run without --frozen to allow resolver changes)\n{recovery}"
+                    ),
+                ),
             ),
             (
                 &["update", "--apply", "--offline", "pypi-frontend"][..],
-                "offline_required",
+                outcome(
+                    1,
+                    "Running update for pypi-frontend (offline, cache-only)\ndx update: 1 failed\n",
+                    &format!(
+                        "dx: offline_required: failed to update pypi-frontend: cannot update pypi-frontend without network (re-run without --offline once connected)\n{recovery}"
+                    ),
+                ),
             ),
-        ] {
+        ];
+        for (args, want) in refusals {
             let refused = consumer.dx(args, None);
-            assert_code(&refused, 1);
-            assert!(refused.stderr.contains(reason), "{}", refused.combined());
+            assert_eq!(consumer.outcome(&refused), want);
             assert_eq!(consumer.lock(FRONTEND), Some(frontend.to_vec()));
         }
     }
@@ -306,18 +345,27 @@ with zipfile.ZipFile(path, "w") as z:
         let consumer = Consumer::new("uv-sets-flow-");
 
         let missing = consumer.dx(&["update"], None);
-        assert_code(&missing, 1);
-        assert!(
-            missing.stderr.contains("is missing"),
-            "{}",
-            missing.combined()
+        assert_eq!(
+            consumer.outcome(&missing),
+            outcome(
+                1,
+                "Running update --check for pypi-frontend, pypi-worker\ndx update: 2 failed\n",
+                "dx: update_failed: failed to check pypi-frontend: dependency set \"pypi-frontend\" is missing apps/frontend/uv.lock (declared in MODULE.bazel)\ndx: update_failed: failed to check pypi-worker: dependency set \"pypi-worker\" is missing services/worker/uv.lock (declared in MODULE.bazel)\ndx: update_recovery: recovery: rerun `dx update pypi-frontend pypi-worker` for 2 not-updated set(s) (0 succeeded, 2 failed); retry is idempotent; nothing to roll back\n"
+            )
         );
         assert_eq!(consumer.lock(FRONTEND), None);
 
         let frontend = apply_frontend(&consumer);
 
         let worker_applied = consumer.dx(&["update", "--apply", "pypi-worker"], None);
-        assert_code(&worker_applied, 0);
+        assert_eq!(
+            consumer.outcome(&worker_applied),
+            outcome(
+                0,
+                "Running update for pypi-worker\nupdated pypi-worker (services/worker/uv.lock)\ndx update: 1 updated\n",
+                ""
+            )
+        );
         let worker = consumer.lock(WORKER).expect("worker lock");
         assert_eq!(consumer.lock(FRONTEND), Some(frontend.clone()));
 
@@ -325,14 +373,11 @@ with zipfile.ZipFile(path, "w") as z:
         assert_stale_and_refused(&consumer, &frontend);
 
         let retry_applied = consumer.dx(&["update", "--apply", "pypi-frontend"], None);
-        assert_code(&retry_applied, 0);
-        let refreshed = consumer.lock(FRONTEND).expect("frontend lock");
-        assert_ne!(refreshed, frontend);
-        let refreshed_text = String::from_utf8_lossy(&refreshed);
-        assert!(
-            refreshed_text.contains("requires-python = \">=3.10\""),
-            "{refreshed_text}"
+        assert_eq!(
+            consumer.outcome(&retry_applied),
+            outcome(0, FRONTEND_APPLIED, "")
         );
+        assert_eq!(consumer.lock_text(FRONTEND), frontend_lock(">=3.10"));
         assert_eq!(consumer.lock(WORKER), Some(worker));
         assert!(!consumer.ambient_uv_ran(), "ambient uv on PATH ran");
     }
@@ -341,27 +386,40 @@ with zipfile.ZipFile(path, "w") as z:
     fn missing_or_relative_pinned_uv_is_never_clean() {
         let consumer = Consumer::new("uv-sets-unavailable-");
         let applied = consumer.dx(&["update", "--apply"], None);
-        assert_code(&applied, 0);
+        assert_eq!(consumer.outcome(&applied), outcome(0, BOTH_APPLIED, ""));
         let before = consumer.lock(FRONTEND).expect("frontend lock");
-        for uv in ["", "uv"] {
-            let checked = consumer.dx(&["update"], Some(uv));
-            assert_code(&checked, 1);
-            assert!(
-                checked.stderr.contains("backend_unavailable"),
-                "{}",
-                checked.combined()
-            );
-            assert!(
-                checked.stderr.contains("DX_UV_BIN"),
-                "{}",
-                checked.combined()
-            );
-            assert!(
-                !checked.stdout.contains("lockfile current"),
-                "{}",
-                checked.combined()
-            );
-        }
+        let checked = ["", "uv"].map(|uv| consumer.outcome(&consumer.dx(&["update"], Some(uv))));
+        let refusal = |set: &str, resolution: &str| {
+            format!(
+                "dx: backend_unavailable: failed to check {set}: cannot run uv for {set}: set DX_UV_BIN to the absolute path of the pinned uv 0.13.7 from @dx_tools//:uv; PATH is never searched{resolution}\n"
+            )
+        };
+        let recovery = "dx: update_recovery: recovery: rerun `dx update pypi-frontend pypi-worker` for 2 not-updated set(s) (0 succeeded, 2 failed); retry is idempotent; nothing to roll back\n";
+        let stdout = "Running update --check for pypi-frontend, pypi-worker\ndx update: 2 failed\n";
+        let bazel = "; Bazel resolution failed: cquery for @dx_tools//:uv failed: exit 2: ERROR: no such repository '@dx_tools'";
+        assert_eq!(
+            checked,
+            [
+                outcome(
+                    1,
+                    stdout,
+                    &format!(
+                        "{}{}{recovery}",
+                        refusal("pypi-frontend", bazel),
+                        refusal("pypi-worker", bazel)
+                    )
+                ),
+                outcome(
+                    1,
+                    stdout,
+                    &format!(
+                        "{}{}{recovery}",
+                        refusal("pypi-frontend", ""),
+                        refusal("pypi-worker", "")
+                    )
+                ),
+            ]
+        );
         assert_eq!(consumer.lock(FRONTEND), Some(before));
         assert!(!consumer.ambient_uv_ran(), "ambient uv on PATH ran");
     }
@@ -370,20 +428,17 @@ with zipfile.ZipFile(path, "w") as z:
     fn uv_config_in_the_set_is_unsupported() {
         let consumer = Consumer::new("uv-sets-config-");
         let applied = consumer.dx(&["update", "--apply"], None);
-        assert_code(&applied, 0);
+        assert_eq!(consumer.outcome(&applied), outcome(0, BOTH_APPLIED, ""));
         let before = consumer.lock(WORKER).expect("worker lock");
         write(&consumer.root.join(WORKER).join("uv.toml"), HOSTILE_CONFIG);
         let refused = consumer.dx(&["update", "--apply", "pypi-worker"], None);
-        assert_code(&refused, 1);
-        assert!(
-            refused.stderr.contains("update_set_unsupported"),
-            "{}",
-            refused.combined()
-        );
-        assert!(
-            refused.stderr.contains("services/worker/uv.toml exists"),
-            "{}",
-            refused.combined()
+        assert_eq!(
+            consumer.outcome(&refused),
+            outcome(
+                1,
+                "Running update for pypi-worker\ndx update: 1 unsupported\n",
+                "dx: update_set_unsupported: cannot update pypi-worker: dependency set \"pypi-worker\" relies on uv settings dx does not apply: services/worker/uv.toml exists; keep resolver settings out of uv.toml and [tool.uv]\ndx: update_recovery: recovery: rerun `dx update --apply pypi-worker` for 1 not-updated set(s) (0 succeeded, 1 failed); retry is idempotent; nothing to roll back\n"
+            )
         );
         assert_eq!(consumer.lock(WORKER), Some(before));
     }
@@ -392,17 +447,10 @@ with zipfile.ZipFile(path, "w") as z:
     fn offline_check_without_the_needed_inputs_is_never_clean() {
         let consumer = Consumer::new("uv-sets-offline-");
         let applied = consumer.dx(&["update", "--apply"], None);
-        assert_code(&applied, 0);
+        assert_eq!(consumer.outcome(&applied), outcome(0, BOTH_APPLIED, ""));
         let before = consumer.lock(FRONTEND).expect("frontend lock");
         let online = consumer.dx(&["update"], None);
-        assert_code(&online, 0);
-        assert!(
-            online
-                .stdout
-                .contains("pypi-frontend lockfile current (apps/frontend/uv.lock)"),
-            "{}",
-            online.combined()
-        );
+        assert_eq!(consumer.outcome(&online), outcome(0, BOTH_CURRENT, ""));
         write(
             &consumer.root.join(FRONTEND).join("pyproject.toml"),
             pyproject_with(
@@ -413,34 +461,24 @@ with zipfile.ZipFile(path, "w") as z:
             ),
         );
         let stale = consumer.dx(&["update"], None);
-        assert_code(&stale, 1);
-        assert!(
-            !stale
-                .combined()
-                .contains("Network connectivity is disabled"),
-            "{}",
-            stale.combined()
+        assert_eq!(
+            consumer.outcome(&stale),
+            outcome(
+                1,
+                FRONTEND_STALE,
+                &format!("{UV_STALE}{FRONTEND_CHECK_FAILED}")
+            )
         );
         let checked = consumer.dx(&["update", "--offline"], None);
-        assert_code(&checked, 1);
-        assert!(
-            checked
-                .combined()
-                .contains("Network connectivity is disabled"),
-            "{}",
-            checked.combined()
-        );
-        assert!(
-            !checked.stdout.contains("pypi-frontend lockfile current"),
-            "{}",
-            checked.combined()
-        );
-        assert!(
-            checked
-                .stdout
-                .contains("pypi-worker lockfile current (services/worker/uv.lock)"),
-            "{}",
-            checked.combined()
+        assert_eq!(
+            consumer.outcome(&checked),
+            outcome(
+                1,
+                &FRONTEND_STALE.replacen("pypi-worker\n", "pypi-worker (offline, cache-only)\n", 1),
+                &format!(
+                    "error: Failed to download `dxprobe @ <index>/{WHEEL}`\n  cause: Network connectivity is disabled, but the requested data wasn't found in the cache: <index>/{WHEEL}\n{FRONTEND_CHECK_FAILED}"
+                )
+            )
         );
         assert_eq!(consumer.lock(FRONTEND), Some(before));
     }

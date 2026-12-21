@@ -1,7 +1,7 @@
 """The repository rule that fetches one pinned PHP, Composer or PHPUnit archive."""
 
 load("//core:fetch.bzl", "fetch_pin")
-load("//core:license.bzl", "write_package_metadata")
+load("//core:package_metadata.bzl", "write_package_metadata")
 
 def _archive_impl(rctx):
     fetch_pin(

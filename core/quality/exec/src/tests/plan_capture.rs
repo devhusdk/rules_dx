@@ -1,6 +1,7 @@
 use super::{command, fix, plan, run_plan, stage, temp};
 use crate::schema::{
-    Capture, CleanReport, Convergence, Plan, Run, Runfiles, SCHEMA_VERSION, SCRATCH, Step,
+    Capture, CleanReport, Convergence, ParsePlan, ParseStage, Plan, Run, Runfiles, SCHEMA_VERSION,
+    SCRATCH, Step,
 };
 use alloc::collections::BTreeMap;
 
@@ -83,6 +84,50 @@ fn plan_and_capture_round_trip() {
     assert_eq!(unknown.0, "unknown runfiles mode \"shared\"");
     let older = Plan::from_json(br#"{"schema_version":6}"#).expect_err("older schema");
     assert_eq!(older.0, format!("schema_version 6 is not {SCHEMA_VERSION}"));
+}
+
+#[test]
+fn a_parse_plan_round_trips_and_refuses_another_schema() {
+    let parse_plan = ParsePlan {
+        capability: "lint".to_owned(),
+        producer: "//pkg:src".to_owned(),
+        resolves: BTreeMap::from([("dep/b.toml".to_owned(), "external/dep/b.toml".to_owned())]),
+        siblings: BTreeMap::from([("docs/c.md".to_owned(), "docs/c.md".to_owned())]),
+        sources: BTreeMap::from([("a.toml".to_owned(), "bazel-out/bin/a.toml".to_owned())]),
+        stages: vec![
+            ParseStage {
+                classes: vec!["toml".to_owned()],
+                files: vec!["a.toml".to_owned()],
+                tool: "taplo".to_owned(),
+            },
+            ParseStage::default(),
+        ],
+    };
+    assert_eq!(
+        ParsePlan::from_json(parse_plan.to_json().as_bytes()).expect("parse plan"),
+        parse_plan
+    );
+    for (bytes, error) in [
+        (
+            br#"{"schema_version":6}"#.as_slice(),
+            format!("schema_version 6 is not {SCHEMA_VERSION}"),
+        ),
+        (b"[]".as_slice(), "parse plan is not an object".to_owned()),
+        (
+            parse_plan
+                .to_json()
+                .replace(r#""files":["a.toml"]"#, r#""files":"a.toml""#)
+                .as_bytes(),
+            "files is not an array".to_owned(),
+        ),
+    ] {
+        assert_eq!(
+            ParsePlan::from_json(bytes)
+                .expect_err("malformed parse plan")
+                .0,
+            error
+        );
+    }
 }
 
 #[test]

@@ -161,7 +161,7 @@ def _one_producer_impl(ctx):
         if action.mnemonic not in ["DxQualityPlan", "DxQualityParse", "DxRealQualityLint"]:
             continue
         outputs = sorted([f.path for f in action.outputs.to_list()])
-        if len(outputs) > 1:
+        if len([path for path in outputs if not path.endswith("-parse-plan.json")]) > 1:
             batched[action.mnemonic] = True
         key = action.mnemonic + " " + " ".join(action.argv) + " -> " + " ".join(outputs)
         for path in outputs:

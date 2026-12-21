@@ -2,10 +2,10 @@ use crate::FileInput;
 use crate::entry::{self, RunnerError, SourcePaths};
 use crate::real::{self, RealBackend, RealTool};
 use crate::request::{RealRequest, RequestTool};
-use crate::{Convergence, max_rounds_for_capability};
+use crate::{Convergence, StageSpec, max_rounds_for_capability};
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::cmp::Reverse;
-use quality_exec_schema::schema::{self, Capture, EXECROOT, Plan};
+use quality_exec_schema::schema::{self, Capture, EXECROOT, ParsePlan, ParseStage, Plan};
 use quality_result::proto::QualityResult;
 use std::env;
 use std::fs;
@@ -172,11 +172,40 @@ fn unique(pairs: Vec<(String, String)>) -> Result<BTreeMap<String, String>, Runn
     Ok(out)
 }
 
+fn write_output(output: &str, text: &str) -> Result<(), RunnerError> {
+    dx_atomic_fs_core::write_scratch(Path::new(output), text.as_bytes()).map_err(|error| {
+        RunnerError::UnwritableOutput {
+            detail: error.to_string(),
+            output: output.to_owned(),
+        }
+    })
+}
+
+fn read_input(path: &str) -> Result<Vec<u8>, RunnerError> {
+    fs::read(path).map_err(|error| RunnerError::UnreadableRequest {
+        detail: error.to_string(),
+        path: path.to_owned(),
+    })
+}
+
+fn pairs(mappings: &BTreeMap<String, String>) -> Vec<(String, String)> {
+    mappings
+        .iter()
+        .map(|(workspace, exec)| (workspace.clone(), exec.clone()))
+        .collect()
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct PlanOutputs<'output> {
+    pub parse_plan: &'output str,
+    pub plan: &'output str,
+}
+
 #[inline]
 pub fn plan_request(
     request: &RealRequest,
     preread: Option<&[FileInput]>,
-    output: &str,
+    outputs: &PlanOutputs<'_>,
 ) -> Result<(), RunnerError> {
     let backend = split_backend(request, false)?;
     let sources = SourcePaths::of(&request.sources);
@@ -185,6 +214,8 @@ pub fn plan_request(
     let resolves: Vec<String> = context_pairs.iter().map(|pair| pair.0.clone()).collect();
     context_pairs.extend(request.siblings.iter().cloned());
     let context = unique(context_pairs)?;
+    let resolve_map = unique(resolve_pairs.clone())?;
+    let sibling_map = unique(request.siblings.clone())?;
     let siblings: Vec<String> = request.siblings.iter().map(|pair| pair.0.clone()).collect();
     let known: BTreeSet<String> = request
         .sources
@@ -241,18 +272,31 @@ pub fn plan_request(
             })?,
         );
     }
+    let source_map = unique(request.sources.clone())?;
+    let parse_plan = ParsePlan {
+        capability: request.capability.clone(),
+        producer: request.producer.clone(),
+        resolves: resolve_map,
+        siblings: sibling_map,
+        sources: source_map.clone(),
+        stages: request
+            .stages
+            .iter()
+            .map(|stage| ParseStage {
+                classes: stage.class_ids.clone(),
+                files: stage.source_paths.clone(),
+                tool: stage.tool_id.clone(),
+            })
+            .collect(),
+    };
     let planned = Plan {
         context,
         max_rounds: max_rounds_for_capability(&request.capability),
-        sources: unique(request.sources.clone())?,
+        sources: source_map,
         stages,
     };
-    dx_atomic_fs_core::write_scratch(Path::new(output), planned.to_json().as_bytes()).map_err(
-        |error| RunnerError::UnwritableOutput {
-            detail: error.to_string(),
-            output: output.to_owned(),
-        },
-    )
+    write_output(outputs.parse_plan, &parse_plan.to_json())?;
+    write_output(outputs.plan, &planned.to_json())
 }
 
 fn convergence(value: schema::Convergence) -> Result<Convergence, RunnerError> {
@@ -264,35 +308,49 @@ fn convergence(value: schema::Convergence) -> Result<Convergence, RunnerError> {
     }
 }
 
+#[derive(Debug, Clone, Copy)]
+pub struct ParseInputs<'input> {
+    pub capture: &'input str,
+    pub parse_plan: &'input str,
+}
+
 #[inline]
 pub fn parse_request(
     request: &RealRequest,
-    capture_path: &str,
+    inputs: &ParseInputs<'_>,
     output: &str,
     shard: Option<&str>,
     preread: Option<&[FileInput]>,
 ) -> Result<(), RunnerError> {
-    let bytes = fs::read(capture_path).map_err(|error| RunnerError::UnreadableRequest {
-        detail: error.to_string(),
-        path: capture_path.to_owned(),
-    })?;
-    let capture = Capture::from_json(&bytes).map_err(|error| bad(error.to_string()))?;
+    let parse_plan = ParsePlan::from_json(&read_input(inputs.parse_plan)?)
+        .map_err(|error| bad(error.to_string()))?;
+    let capture =
+        Capture::from_json(&read_input(inputs.capture)?).map_err(|error| bad(error.to_string()))?;
     let owned;
     let files: &[FileInput] = if let Some(shared) = preread {
         shared
     } else {
-        owned = entry::read_sources(&request.sources)?;
+        owned = entry::read_sources(&pairs(&parse_plan.sources))?;
         &owned
     };
-    let siblings = entry::read_siblings(&request.siblings)?;
-    let resolves = entry::read_resolves(&entry::listed_resolves(request)?)?;
+    let siblings = entry::read_siblings(&pairs(&parse_plan.siblings))?;
+    let resolves = entry::read_resolves(&pairs(&parse_plan.resolves))?;
+    let stages: Vec<StageSpec> = parse_plan
+        .stages
+        .iter()
+        .map(|stage| StageSpec {
+            class_ids: stage.classes.clone(),
+            source_paths: stage.files.clone(),
+            tool_id: stage.tool.clone(),
+        })
+        .collect();
     let backend = split_backend(request, true)?
         .with_shard(shard.unwrap_or_default())
         .with_replay(capture.runs);
     let mut result = real::run_replayed_pipeline(
-        &request.producer,
-        &request.capability,
-        &request.stages,
+        &parse_plan.producer,
+        &parse_plan.capability,
+        &stages,
         (files, &siblings, &resolves),
         &backend,
         (
@@ -351,19 +409,28 @@ fn without_scratch_roots(text: &str, roots: &[String]) -> String {
 
 #[inline]
 pub fn plan_args(args: &[String]) -> Result<(), String> {
-    for invocation in entry::invocations(args, &["--output"])? {
-        plan_request(&invocation.request, None, invocation.flag("--output")?)
-            .map_err(|error| error.to_string())?;
+    for invocation in entry::invocations(args, &["--output", "--parse-plan"])? {
+        let outputs = PlanOutputs {
+            parse_plan: invocation.flag("--parse-plan")?,
+            plan: invocation.flag("--output")?,
+        };
+        plan_request(&invocation.request, None, &outputs).map_err(|error| error.to_string())?;
     }
     Ok(())
 }
 
 #[inline]
 pub fn parse_args(args: &[String]) -> Result<(), String> {
-    for invocation in entry::invocations(args, &["--output", "--capture", "--shard"])? {
+    for invocation in
+        entry::invocations(args, &["--output", "--capture", "--parse-plan", "--shard"])?
+    {
+        let inputs = ParseInputs {
+            capture: invocation.flag("--capture")?,
+            parse_plan: invocation.flag("--parse-plan")?,
+        };
         parse_request(
             &invocation.request,
-            invocation.flag("--capture")?,
+            &inputs,
             invocation.flag("--output")?,
             invocation.flags.get("--shard").map(String::as_str),
             None,

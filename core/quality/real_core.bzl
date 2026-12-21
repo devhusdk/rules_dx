@@ -344,6 +344,7 @@ def _split_actions(ctx, splits):
     capability = splits[0].shard.capability
     batch = "" if len(splits) == 1 else "+".join([split.shard.name for split in splits]) + "/"
     plans = [ctx.actions.declare_file(batch + split.shard.prefix + "-plan.json") for split in splits]
+    parse_plans = [ctx.actions.declare_file(batch + split.shard.prefix + "-parse-plan.json") for split in splits]
     captures = [ctx.actions.declare_file(batch + split.shard.prefix + "-capture.json") for split in splits]
     outs = [ctx.actions.declare_file(batch + split.shard.prefix + ".pb") for split in splits]
     by_toolchain = {}
@@ -361,12 +362,13 @@ def _split_actions(ctx, splits):
         plan_args = _worker_args(ctx)
         for index in indexes:
             plan_args.add("--output", plans[index])
+            plan_args.add("--parse-plan", parse_plans[index])
             _add_request(plan_args, splits[index].request)
         ctx.actions.run(
             executable = ctx.executable._quality_plan,
             inputs = inputs,
             tools = tools,
-            outputs = [plans[index] for index in indexes],
+            outputs = [plans[index] for index in indexes] + [parse_plans[index] for index in indexes],
             arguments = [plan_args],
             mnemonic = "DxQualityPlan",
             execution_requirements = quality_split_requirements("plan", "DxQualityPlan", tool_paths),
@@ -397,11 +399,12 @@ def _split_actions(ctx, splits):
         for index in indexes:
             parse_args.add("--output", outs[index])
             parse_args.add("--capture", captures[index])
+            parse_args.add("--parse-plan", parse_plans[index])
             parse_args.add("--shard", splits[index].shard.name)
             _add_request(parse_args, splits[index].request)
         ctx.actions.run(
             executable = ctx.executable._quality_parse,
-            inputs = depset([captures[index] for index in indexes], transitive = [inputs]),
+            inputs = depset([captures[index] for index in indexes] + [parse_plans[index] for index in indexes], transitive = [inputs]),
             tools = tools,
             outputs = [outs[index] for index in indexes],
             arguments = [parse_args],

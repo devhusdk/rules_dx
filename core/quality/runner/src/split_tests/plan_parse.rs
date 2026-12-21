@@ -1,12 +1,13 @@
 use super::fixtures::{
     Fixture, Tool, batch_args, batched_fixture, capture, check_argv, edited, fixture, parse,
-    parsed, plan, planned_from, request_flags, run, scratch_path, staged_args, tool_fixture,
-    tool_request, tool_staged_args,
+    parse_plan_of, parsed, plan, planned_from, request_flags, run, scratch_path, staged_args,
+    tool_fixture, tool_request, tool_staged_args,
 };
 use super::tools::{MISSPELLING, RUFF, TYPOS};
 use alloc::collections::BTreeMap;
 use quality_exec::schema::{
-    CleanReport, Convergence, FILE_DIRS, FILES, Plan, Run, Runfiles, SCRATCH, SCRATCH_JSON,
+    CleanReport, Convergence, FILE_DIRS, FILES, ParsePlan, ParseStage, Plan, Run, Runfiles,
+    SCRATCH, SCRATCH_JSON,
 };
 use serde_json::json;
 use std::fs;
@@ -81,6 +82,41 @@ fn parse_reports_the_captured_check() {
     assert_eq!(result.initial_diagnostics[0].path, "a.toml");
     assert_eq!(result.terminal_diagnostics, Vec::new());
     assert_eq!(result.replacements.len(), 1);
+}
+
+#[test]
+fn plan_writes_the_stages_and_inputs_parse_reads() {
+    let fixture = fixture("lint", "a = 1\n");
+    let parse_plan_path = parse_plan_of(fixture.plan.to_str().unwrap());
+    let written = ParsePlan::from_json(&fs::read(&parse_plan_path).unwrap()).unwrap();
+    assert_eq!(
+        written,
+        ParsePlan {
+            capability: "lint".to_owned(),
+            producer: "//pkg:src".to_owned(),
+            sources: Plan::from_json(&fs::read(&fixture.plan).unwrap())
+                .unwrap()
+                .sources,
+            stages: vec![ParseStage {
+                classes: vec!["toml".to_owned()],
+                files: vec!["a.toml".to_owned()],
+                tool: "taplo".to_owned(),
+            }],
+            ..ParsePlan::default()
+        }
+    );
+    let mut clean = capture(vec![run(staged_args(&fixture), 0i32, Vec::new())]);
+    clean.convergence = Convergence::Stable;
+    assert_eq!(
+        parsed(&fixture, &clean).unwrap().initial_diagnostics,
+        Vec::new()
+    );
+    fs::remove_file(&parse_plan_path).unwrap();
+    let error = parsed(&fixture, &clean).unwrap_err();
+    assert!(
+        error.starts_with(&format!("cannot read request {parse_plan_path:?}")),
+        "{error}"
+    );
 }
 
 #[test]
@@ -188,6 +224,10 @@ fn config_tools_without_a_bound_config_have_no_plan() {
         let error = plan(request.to_str().unwrap(), output.to_str().unwrap()).unwrap_err();
         assert!(!error.is_empty(), "{id}");
         assert!(!output.exists(), "{id}");
+        assert!(
+            !Path::new(&parse_plan_of(output.to_str().unwrap())).exists(),
+            "{id}"
+        );
     }
 }
 
@@ -302,15 +342,19 @@ fn grouped_flags_plan_and_parse_each_shard_as_alone() {
         .unwrap();
         let request = request_flags(&path(&shard.request));
         let grouped_plan = path(&shard.root.join("grouped-plan.json"));
+        let grouped_parse_plan = path(&shard.root.join("grouped-parse-plan.json"));
         let grouped = path(&shard.root.join("grouped.pb"));
         plan_flags.extend(["--output".to_owned(), grouped_plan]);
+        plan_flags.extend(["--parse-plan".to_owned(), grouped_parse_plan.clone()]);
         plan_flags.extend(request.iter().cloned());
         parse_flags.extend(["--output".to_owned(), grouped]);
         parse_flags.extend(["--capture".to_owned(), path(&capture_path)]);
+        parse_flags.extend(["--parse-plan".to_owned(), grouped_parse_plan]);
         parse_flags.extend(["--shard".to_owned(), "core".to_owned()]);
         parse_flags.extend(request);
         parse(
             &path(&shard.request),
+            &parse_plan_of(&path(&shard.plan)),
             &path(&capture_path),
             &path(&shard.root.join("alone.pb")),
             Some("core"),
@@ -323,6 +367,10 @@ fn grouped_flags_plan_and_parse_each_shard_as_alone() {
         assert_eq!(
             fs::read(shard.root.join("grouped-plan.json")).unwrap(),
             fs::read(&shard.plan).unwrap()
+        );
+        assert_eq!(
+            fs::read(shard.root.join("grouped-parse-plan.json")).unwrap(),
+            fs::read(parse_plan_of(&path(&shard.plan))).unwrap()
         );
         assert_eq!(
             fs::read(shard.root.join("grouped.pb")).unwrap(),

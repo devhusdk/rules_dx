@@ -46,6 +46,11 @@ dx_unavailable_tool(
 
 alias(
     name = "odoc_tool",
+    actual = "@dx_prebuilt//:odoc",
+)
+
+alias(
+    name = "odoc_source",
     actual = select({
         ":odoc_cell": ":odoc",
         "//conditions:default": ":odoc_unavailable",

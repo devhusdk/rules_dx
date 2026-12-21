@@ -24,6 +24,11 @@ dx_dune_build(
 
 alias(
     name = "zanuda_tool",
+    actual = "@dx_prebuilt//:zanuda",
+)
+
+alias(
+    name = "zanuda_source",
     actual = select({
         ":zanuda_linux_x86_64": ":zanuda",
         ":zanuda_linux_arm64": ":zanuda",

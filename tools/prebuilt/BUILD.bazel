@@ -2,7 +2,7 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":recipe.bzl", "prebuilt_recipes")
-load(":recipe_tests.bzl", "recipe_config_tests")
+load(":recipe_tests.bzl", "recipe_config_tests", "source_mode_tests")
 load(":reproducible_tests.bzl", "prebuilt_reproducible_behaviour_test")
 
 exports_files(
@@ -86,6 +86,14 @@ recipe_config_tests(
         "deadnix",
         "flatc",
     ],
+)
+
+source_mode_tests(
+    name = "source_mode_tests",
+    tools = {
+        "//ocaml/private/quality:zanuda_tool": "//ocaml/private/quality:zanuda",
+        "//tools/docs/ocaml:odoc_tool": "//tools/docs/ocaml:odoc",
+    },
 )
 
 real_source_target(

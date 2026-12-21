@@ -26,6 +26,8 @@ def _tool(name, source, asset = None, role = "exec", platforms = HOST_PLATFORMS,
 
 _EXEC_NATIVE_PLATFORMS = ["linux_arm64", "linux_x86_64", "macos_arm64", "macos_x86_64", "windows_x86_64"]
 
+_OCAML = ["linux_arm64", "linux_x86_64", "macos_arm64"]
+
 _HASKELL = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_x86_64"]
 
 def _jar(name, source, main_class, jvm_flags = [], prebuilt = False):
@@ -170,6 +172,8 @@ TOOLS = {
     "hlint": _tool("hlint", "@rules_dx//haskell/private/tools/hlint/bin:source", platforms = ["linux_arm64", "macos_arm64"], fallbacks = {}, prebuilt = True),
     "ormolu": _tool("ormolu", "@rules_dx//haskell/private/tools/ormolu/bin:source", platforms = ["linux_arm64"], fallbacks = {}, prebuilt = True),
     "nixfmt": _tool("nixfmt", "@rules_dx//core/quality/tools/nixfmt/bin:nixfmt_source", platforms = ["linux_arm64", "macos_arm64"], fallbacks = {}, prebuilt = True),
+    "odoc": _tool("odoc", "@rules_dx//tools/docs/ocaml:odoc_source", platforms = _OCAML, fallbacks = {}, prebuilt = True),
+    "zanuda": _tool("zanuda", "@rules_dx//ocaml/private/quality:zanuda_source", platforms = _OCAML, fallbacks = {}, prebuilt = True),
     "kcov": _tool("kcov", "@rules_dx//tools/coverage/kcov:kcov", role = "target", platforms = ["linux_arm64", "linux_x86_64"], fallbacks = {}, prebuilt = True),
 } | {name: _python(name, tool) for name, tool in PYTHON_BUNDLE_TOOLS.items()}
 

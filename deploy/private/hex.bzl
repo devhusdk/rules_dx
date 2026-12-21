@@ -5,6 +5,8 @@ load(":config.bzl", "DEPLOY_TOOL", "deploy_attrs", "deploy_config", "deploy_iden
 load(":deployment.bzl", "deployment")
 load(":validate_hex.bzl", "hex_name_error", "hex_tool_error", "hex_version_error")
 
+visibility("private")
+
 def _hex_config_impl(ctx):
     """Writes the deploy config for one Hex deployment."""
     package_files = ctx.files.srcs

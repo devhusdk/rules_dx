@@ -2,6 +2,8 @@
 
 load("//deploy/private:validate.bzl", "genrule_arg")
 
+visibility("private")
+
 def sbom_filenames(name):
     """Returns the deterministic (spdx, provenance) output names."""
     return (name + ".spdx.json", name + ".provenance.json")

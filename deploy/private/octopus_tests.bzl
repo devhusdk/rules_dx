@@ -3,6 +3,8 @@
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":validate_octopus.bzl", "OCTOPUS_DEFAULT_REGISTRY_URL", "octopus_channel_error", "octopus_environment_error", "octopus_package_error", "octopus_package_id_error", "octopus_project_error", "octopus_registry_url_error", "octopus_space_error", "octopus_version_error")
 
+visibility("private")
+
 def octopus_unit_tests(name):
     starlark_test(
         name = name,

@@ -2,6 +2,8 @@
 
 load(":validate.bzl", "ALNUM", "VERSION_CHARS", "charset_error")
 
+visibility("private")
+
 _VALID_NAME_CHARS = ALNUM + "_"
 
 HEX_TOOLS = ["mix", "rebar3"]

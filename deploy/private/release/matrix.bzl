@@ -6,6 +6,8 @@ load(":inventory.bzl", "shipped_inventory")
 load(":notice.bzl", "notice_bundle")
 load(":sbom.bzl", "sbom_release")
 
+visibility("private")
+
 RELEASE_MATRIX_SCHEMA = "release-matrix/v1"
 
 RUNTIME_MEMBERS = {

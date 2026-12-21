@@ -8,6 +8,8 @@ load(":config.bzl", "DEPLOY_TOOL", "DxRegistryArtifactsInfo", "deploy_attrs", "d
 load(":deployment.bzl", "deployment")
 load(":validate_github.bzl", "github_asset_collision_error", "github_notes_error", "github_tag_error")
 
+visibility(["//deploy/private/sbom_demo", "//deploy/tests/runfiles"])
+
 def _github_config_impl(ctx):
     """Writes the deploy config for one draft release."""
     asset_rlocs = []

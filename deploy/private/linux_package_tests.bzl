@@ -4,6 +4,8 @@ load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":linux_package.bzl", "linux_package_filename")
 load(":validate_linux_package.bzl", "linux_package_arch_error", "linux_package_dst_error", "linux_package_formats_error", "linux_package_name_error", "linux_package_version_error")
 
+visibility("private")
+
 def linux_package_unit_tests(name):
     starlark_test(
         name = name,

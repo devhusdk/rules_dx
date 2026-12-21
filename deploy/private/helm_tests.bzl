@@ -3,6 +3,8 @@
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":validate_helm.bzl", "helm_version_error")
 
+visibility("private")
+
 def helm_unit_tests(name):
     starlark_test(
         name = name,

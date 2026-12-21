@@ -9,7 +9,6 @@
     "attr-output-default",
     "attr-single-file",
     "build-args-kwargs",
-    "bzl-visibility",
     "confusing-name",
     "constant-glob",
     "ctx-actions",

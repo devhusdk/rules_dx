@@ -5,6 +5,8 @@ load(":config.bzl", "DEPLOY_TOOL", "deploy_attrs", "deploy_config", "deploy_iden
 load(":deployment.bzl", "deployment")
 load(":validate_rubygems.bzl", "rubygems_name_error", "rubygems_version_error")
 
+visibility("private")
+
 def _rubygems_config_impl(ctx):
     """Writes the deploy config for one RubyGems deployment."""
     gem_files = ctx.attr.gem[DefaultInfo].files.to_list()

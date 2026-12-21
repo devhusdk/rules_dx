@@ -1,5 +1,7 @@
 """The api_compat and api_baseline attributes every library deploy rule shares."""
 
+visibility("private")
+
 API_COMPAT_ATTRS = {
     "api_baseline": attr.string(
         doc = "Where the earlier version comes from: registry or git.",

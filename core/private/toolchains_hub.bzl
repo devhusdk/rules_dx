@@ -6,6 +6,8 @@ load("//core:toolchain_hub.bzl", "pins_hub")
 load("//ocaml/private/toolchain:repos.bzl", ocaml_toolchains = "toolchains_build")
 load("//tools/platforms/protoc:toolchains.bzl", "protoc_toolchains")
 
+visibility("private")
+
 _GENERATED = {
     "ocaml": ocaml_toolchains,
     "protoc": protoc_toolchains,

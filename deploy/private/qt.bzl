@@ -8,6 +8,8 @@ load("//qt/private/toolchain:repos.bzl", "qualified_cells")
 load(":archive.bzl", "consumer_archive")
 load(":native_runtime.bzl", "NativeRuntimeInfo")
 
+visibility(["//deploy", "//deploy/private/qt"])
+
 _CONSUMER_CELLS = [cell for cell in qualified_cells() if IDENTITIES[cell] != None]
 
 _BUNDLE_CELLS = [cell for cell in _CONSUMER_CELLS if CELLS[cell].needs != None]

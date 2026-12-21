@@ -2,6 +2,8 @@
 
 load("@rules_rust//rust:defs.bzl", "rust_common")
 
+visibility(["//deploy/private/sbom_demo", "//rust/tests"])
+
 DxSbomInfo = provider(
     doc = "Inventory lines for the crates in one target's dependency closure.",
     fields = {

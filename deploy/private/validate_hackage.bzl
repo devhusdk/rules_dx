@@ -2,6 +2,8 @@
 
 load(":validate.bzl", "ALNUM", "charset_error", "suffix_error")
 
+visibility("private")
+
 _VALID_NAME_CHARS = ALNUM + "-"
 
 _VALID_VERSION_CHARS = "0123456789."

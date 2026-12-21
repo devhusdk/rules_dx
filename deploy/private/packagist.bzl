@@ -5,6 +5,8 @@ load(":config.bzl", "DEPLOY_TOOL", "deploy_attrs", "deploy_config", "deployment_
 load(":deployment.bzl", "deployment")
 load(":validate_packagist.bzl", "packagist_composer_error", "packagist_name_error", "packagist_repository_error")
 
+visibility("private")
+
 def _packagist_config_impl(ctx):
     """Writes the deploy config for one Packagist deployment."""
     composer_file = ctx.file.composer_json

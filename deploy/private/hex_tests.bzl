@@ -3,6 +3,8 @@
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":validate_hex.bzl", "hex_name_error", "hex_tool_error", "hex_version_error")
 
+visibility("private")
+
 def hex_unit_tests(name):
     starlark_test(
         name = name,

@@ -3,6 +3,8 @@
 load("@bazel_skylib//lib:shell.bzl", "shell")
 load("//core:packaging.bzl", _only_chars = "only_chars")
 
+visibility(["//deploy/private/release"])
+
 ALNUM = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
 
 LOWER_ALNUM = "abcdefghijklmnopqrstuvwxyz0123456789"

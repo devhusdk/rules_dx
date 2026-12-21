@@ -8,6 +8,8 @@ load(":config.bzl", "DEPLOY_TOOL", "deploy_attrs", "deploy_config", "deployment_
 load(":deployment.bzl", "deployment")
 load(":validate_oci.bzl", "OCI_DEFAULT_REGISTRY", "oci_image_error", "oci_platform", "oci_platform_error", "oci_registry_error", "oci_repository_error", "oci_tag_error")
 
+visibility(["//deploy/private/image_demo", "//deploy/private/sbom_demo"])
+
 def _oci_config_impl(ctx):
     """Writes the deploy config for one OCI deployment."""
     tar_files = ctx.attr.image_tar[DefaultInfo].files.to_list()

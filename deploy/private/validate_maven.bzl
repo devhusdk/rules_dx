@@ -2,6 +2,8 @@
 
 load(":validate.bzl", "NAME_CHARS", "VERSION_CHARS", "only_chars", "suffix_error")
 
+visibility("private")
+
 _VALID_GROUP_CHARS = NAME_CHARS
 
 _VALID_ARTIFACT_CHARS = NAME_CHARS

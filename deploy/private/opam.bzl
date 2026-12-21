@@ -5,6 +5,8 @@ load(":config.bzl", "DEPLOY_TOOL", "deploy_attrs", "deploy_config", "deployment_
 load(":deployment.bzl", "deployment")
 load(":validate_opam.bzl", "opam_file_error", "opam_name_error", "opam_version_error")
 
+visibility("private")
+
 def _opam_config_impl(ctx):
     """Writes the deploy config for one opam deployment."""
     opam_file = ctx.file.opam_file

@@ -3,6 +3,8 @@
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":validate_cpan.bzl", "cpan_dist_error", "cpan_name_error", "cpan_version_error")
 
+visibility("private")
+
 def cpan_unit_tests(name):
     starlark_test(
         name = name,

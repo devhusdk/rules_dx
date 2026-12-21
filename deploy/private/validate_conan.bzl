@@ -2,6 +2,8 @@
 
 load(":validate.bzl", "LOWER_ALNUM", "VERSION_CHARS", "charset_error", "https_url_error")
 
+visibility("private")
+
 _VALID_NAME_CHARS = LOWER_ALNUM + "_.-"
 
 _VALID_REMOTE_CHARS = LOWER_ALNUM + "_-"

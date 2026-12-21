@@ -3,6 +3,8 @@
 load("//core/modules:lock_registry.bzl", "LOCK_REGISTRY")
 load(":validate.bzl", "ALNUM", "only_chars")
 
+visibility("private")
+
 _COMPOSER_MANIFEST = LOCK_REGISTRY["composer"]["manifest"]
 
 _VALID_PART_CHARS = "abcdefghijklmnopqrstuvwxyz0123456789_.-"

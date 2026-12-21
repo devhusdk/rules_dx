@@ -3,6 +3,8 @@
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "check_direct_sources")
 load(":image_providers.bzl", "OciImageQualityInfo")
 
+visibility("private")
+
 def _oci_image_quality_impl(ctx):
     who = "oci_image_quality " + str(ctx.label) + ": "
     layouts = ctx.attr.image[DefaultInfo].files.to_list()

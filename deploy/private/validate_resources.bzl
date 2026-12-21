@@ -1,5 +1,7 @@
 """Validators for the resources deploy rule."""
 
+visibility(["//javascript/private"])
+
 def resource_path_error(path):
     """Validates one logical resource path, returning an error or empty."""
     if type(path) != "string" or path == "":

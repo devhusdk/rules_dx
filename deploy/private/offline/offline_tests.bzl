@@ -3,6 +3,8 @@
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":offline.bzl", "offline_basenames_error", "offline_bundle_layout", "offline_launcher_error", "offline_srcs_error")
 
+visibility("private")
+
 def offline_unit_tests(name):
     starlark_test(
         name = name,

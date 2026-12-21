@@ -6,6 +6,8 @@ load(":config.bzl", "DEPLOY_TOOL", "deploy_attrs", "deploy_config", "deployment_
 load(":deployment.bzl", "deployment")
 load(":validate_cloudflare.bzl", "cloudflare_pages_error")
 
+visibility("private")
+
 _DX = Label("@dx_prebuilt//dx:cloudflare_verify")
 
 def cloudflare_pages_intent(branch, production_branch):

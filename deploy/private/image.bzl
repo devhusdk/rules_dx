@@ -9,6 +9,8 @@ load("//core/quality:sources.bzl", "single_target")
 load(":image_quality.bzl", "oci_image_quality")
 load(":validate_image.bzl", "IMAGE_BASES", "IMAGE_LABEL_PLATFORMS", "IMAGE_RUNTIMES", "image_options_error")
 
+visibility(["//deploy/private/image_demo"])
+
 IMAGE_RUNTIME_LAYOUT = {
     "dotnet": {"include": ["dotnet", "host/", "shared/Microsoft.NETCore.App/"], "strip": ""},
     "java": {"drop": ["lib/src.zip"], "include": ["bin/", "conf/", "lib/", "release"], "strip": ""},

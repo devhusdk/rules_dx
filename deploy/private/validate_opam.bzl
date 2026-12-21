@@ -2,6 +2,8 @@
 
 load(":validate.bzl", "ALNUM", "only_chars")
 
+visibility("private")
+
 def opam_name_error(package):
     """Validates one opam package name."""
     if type(package) != "string" or package == "":

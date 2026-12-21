@@ -3,6 +3,8 @@
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":validate_opam.bzl", "opam_file_error", "opam_name_error", "opam_version_error")
 
+visibility("private")
+
 def opam_unit_tests(name):
     starlark_test(
         name = name,

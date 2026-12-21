@@ -5,6 +5,8 @@ load("//core:package_metadata.bzl", "license_text_name")
 load("//core/modules:lock_registry.bzl", "LOCK_REGISTRY")
 load("//deploy/private:native_runtime.bzl", "NativeRuntimeInfo")
 
+visibility(["//tools/prebuilt"])
+
 ShippedCratesInfo = provider(
     doc = "Third-party crates reachable through runtime deps.",
     fields = {

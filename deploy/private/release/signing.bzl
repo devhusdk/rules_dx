@@ -7,6 +7,8 @@ load("//deploy/private:deployment.bzl", "deployment")
 load("//deploy/private/release:tool.bzl", "RELEASE_DEPLOY_TOOL")
 load("//deploy/private/release/cosign:cosign.bzl", "CosignInfo")
 
+visibility(["//deploy/private", "//deploy/private/install"])
+
 SIGNING_TRUST_ROOT = "https://tuf-repo-cdn.sigstore.dev"
 SIGNING_ISSUER = "https://token.actions.githubusercontent.com"
 

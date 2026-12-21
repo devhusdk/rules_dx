@@ -3,6 +3,8 @@
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":validate_native_runtime.bzl", "native_runtime_error")
 
+visibility("private")
+
 def native_runtime_unit_tests(name):
     starlark_test(
         name = name,

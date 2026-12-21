@@ -1,5 +1,7 @@
 """Validators for the archive deploy rule."""
 
+visibility("private")
+
 CONSUMER_OSES = ["linux", "macos", "windows"]
 
 CONSUMER_LINKAGES = ["static", "dynamic"]

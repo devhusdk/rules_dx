@@ -2,6 +2,8 @@
 
 load(":validate_native_runtime.bzl", "native_runtime_error")
 
+visibility("public")
+
 NativeRuntimeInfo = provider(
     doc = "A native runtime library with its version, source and redistribution rule.",
     fields = {

@@ -5,6 +5,8 @@ load(":config.bzl", "DEPLOY_TOOL", "deploy_attrs", "deploy_config", "deploy_iden
 load(":deployment.bzl", "deployment")
 load(":validate_luarocks.bzl", "luarocks_name_error", "luarocks_rockspec_error", "luarocks_version_error")
 
+visibility("private")
+
 def _luarocks_config_impl(ctx):
     """Writes the deploy config for one LuaRocks deployment."""
     rockspec_files = ctx.attr.rockspec[DefaultInfo].files.to_list()

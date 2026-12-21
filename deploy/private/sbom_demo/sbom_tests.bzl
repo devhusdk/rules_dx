@@ -4,6 +4,8 @@ load("//core:failure_test.bzl", "failure_test")
 load("//deploy/private:config.bzl", "DEPLOY_TOOL")
 load("//deploy/private:deployment.bzl", "deployment")
 
+visibility("private")
+
 def plain_file_sbom_tests(name):
     """Declares a deployment whose sbom is a plain file and the test that expects it to fail."""
     deployment(

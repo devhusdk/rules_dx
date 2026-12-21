@@ -3,6 +3,8 @@
 load("//core:platform_key.bzl", "arch_name")
 load(":validate.bzl", "LOWER_ALNUM", "NAME_CHARS", "only_chars")
 
+visibility("private")
+
 _VALID_TAG_CHARS = NAME_CHARS
 
 _OCI_TAG_MAX = 128

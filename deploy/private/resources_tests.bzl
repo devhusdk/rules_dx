@@ -3,6 +3,8 @@
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":validate_resources.bzl", "resource_mapping_error", "resource_path_error")
 
+visibility("private")
+
 def resources_unit_tests(name):
     starlark_test(
         name = name,

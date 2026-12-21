@@ -6,6 +6,8 @@ load("//deploy/private:deployment.bzl", "deployment")
 load("//deploy/private:validate.bzl", "genrule_arg")
 load("//deploy/private/release:tool.bzl", "RELEASE_DEPLOY_TOOL")
 
+visibility("private")
+
 def bcr_source_error(module_name, version):
     """Validates the BCR module name + version pair."""
     if module_name != "rules_dx":

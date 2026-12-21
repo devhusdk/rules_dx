@@ -2,6 +2,8 @@
 
 load(":validate.bzl", "NAME_CHARS", "VERSION_CHARS", "charset_error", "https_url_error", "suffix_error")
 
+visibility("private")
+
 _VALID_ID_CHARS = NAME_CHARS
 
 _VALID_VERSION_CHARS = VERSION_CHARS

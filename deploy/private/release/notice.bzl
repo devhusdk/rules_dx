@@ -2,6 +2,8 @@
 
 load("//deploy/private:validate.bzl", "genrule_arg")
 
+visibility("private")
+
 def notice_filenames(name):
     """Returns the deterministic NOTICE output name."""
     return (name + ".NOTICE", name + ".NOTICE.sha256")

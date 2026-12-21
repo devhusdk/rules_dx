@@ -6,6 +6,8 @@ load(":config.bzl", "DEPLOY_TOOL", "DxRegistryArtifactsInfo", "deploy_attrs", "d
 load(":deployment.bzl", "deployment")
 load(":validate_maven.bzl", "maven_artifact_error", "maven_group_error", "maven_jar_error", "maven_javadoc_error", "maven_pom_error", "maven_sources_error", "maven_version_error")
 
+visibility("private")
+
 def _maven_config_impl(ctx):
     """Writes the deploy config for one Maven deployment."""
     jar_files = ctx.attr.jar[DefaultInfo].files.to_list()

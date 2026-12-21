@@ -7,6 +7,8 @@ load(":config.bzl", "DEPLOY_TOOL", "deploy_attrs", "deploy_config", "deploy_iden
 load(":deployment.bzl", "deployment")
 load(":validate_npm.bzl", "npm_access_error", "npm_package_error", "npm_provenance_error", "npm_registry_url_error", "npm_tag_error")
 
+visibility("private")
+
 _DX = Label("@dx_prebuilt//dx:npm_packer")
 
 def npm_effective_provenance(access, provenance):

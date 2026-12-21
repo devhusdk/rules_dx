@@ -5,6 +5,8 @@ load(":config.bzl", "DEPLOY_TOOL", "deploy_attrs", "deploy_config", "deploy_iden
 load(":deployment.bzl", "deployment")
 load(":validate_conan.bzl", "conan_name_error", "conan_remote_error", "conan_remote_url_error", "conan_version_error")
 
+visibility("private")
+
 def _conan_config_impl(ctx):
     """Writes the deploy config for one Conan deployment."""
     recipe_files = ctx.attr.recipe[DefaultInfo].files.to_list()

@@ -2,6 +2,8 @@
 
 load("//core:wrapper.bzl", "dx_symlink_executable_name")
 
+visibility("private")
+
 def _deploy_verify_test_impl(ctx):
     harness = ctx.executable.harness
     out = ctx.actions.declare_file(dx_symlink_executable_name(ctx.label.name, harness))

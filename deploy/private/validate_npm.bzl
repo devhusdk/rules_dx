@@ -2,6 +2,8 @@
 
 load(":validate.bzl", "NAME_CHARS", "charset_error", "https_url_error")
 
+visibility("private")
+
 _VALID_TAG_CHARS = NAME_CHARS
 
 _VALID_PACKAGE_CHARS = _VALID_TAG_CHARS + "@/"

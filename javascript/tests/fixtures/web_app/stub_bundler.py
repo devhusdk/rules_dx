@@ -49,13 +49,12 @@ def run(argv: Sequence[str] | None = None) -> int:
     out.mkdir(parents=True, exist_ok=True)
     banner = "/* stub bundle defines=" + ",".join(args.define)
     banner += " minify=" + str(args.minify).lower() + " */\n"
-    entry_text = entry.read_text(encoding="utf-8")
-    (out / entry.name).write_text(banner + entry_text, encoding="utf-8")
-    (out / "index.html").write_text(index.read_text(encoding="utf-8"), encoding="utf-8")
+    (out / entry.name).write_bytes(banner.encode("utf-8") + entry.read_bytes())
+    (out / "index.html").write_bytes(index.read_bytes())
     (out / wasm.name).write_bytes(wasm.read_bytes())
     meta = {"config": config_text, "defines": args.define, "minify": args.minify}
     meta_text = json.dumps(meta, indent=2, sort_keys=True) + "\n"
-    (out / "meta.json").write_text(meta_text, encoding="utf-8")
+    (out / "meta.json").write_bytes(meta_text.encode("utf-8"))
     return 0
 
 

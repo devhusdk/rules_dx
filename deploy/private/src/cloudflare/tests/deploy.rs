@@ -167,7 +167,10 @@ fn bad_credentials_run_nothing() {
 fn unconfirmed_deploys_fail_and_redact_the_token() {
     let malformed = serde_json::from_str::<serde_json::Value>("not json").expect_err("not json");
     let absent = deploy("main", None, &env(TOKEN));
-    let spawn = Command::new(&absent.wrangler).spawn().expect_err("absent");
+    let probe = dx_test_scratch::tempdir("dx-deploy-");
+    let spawn = Command::new(probe.path().join("absent"))
+        .spawn()
+        .expect_err("absent");
     let cases = [
         (
             "environment differs",
@@ -325,7 +328,7 @@ fn staging_failures_name_the_file_and_the_cause() {
         size: 0,
     };
     let nested_work = dx_test_scratch::tempdir("dx-deploy-");
-    let blocker = nested_work.path().join("site/a");
+    let blocker = nested_work.path().join("site").join("a");
     fs::create_dir_all(nested_work.path().join("site")).expect("site");
     fs::write(&blocker, "x").expect("blocker");
     assert_eq!(

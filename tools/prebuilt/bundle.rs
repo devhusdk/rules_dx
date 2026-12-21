@@ -448,9 +448,10 @@ mod tests {
         let root = tempdir("bundle-missing");
         let missing = sources(root.path(), "source\tr/gone.c\tROOT/gone.c\n");
         let error = tar_gz(&missing, "x").expect_err("missing file");
-        assert!(
-            error.starts_with(&format!("{}", root.path().join("gone.c").display())),
-            "{error}"
+        let listed = format!("{}/gone.c", root.path().display());
+        assert_eq!(
+            error,
+            format!("{listed}: {}", fs::File::open(&listed).expect_err("gone"))
         );
     }
 }

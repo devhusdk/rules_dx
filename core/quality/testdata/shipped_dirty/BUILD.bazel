@@ -25,6 +25,12 @@ julia_library(
 )
 
 real_source_target(
+    name = "starlark",
+    starlark_srcs = ["dirty.bzl"],
+    tags = ["manual"],
+)
+
+real_source_target(
     name = "yaml",
     tags = ["manual"],
     yaml_srcs = ["dirty.yaml"],

@@ -480,6 +480,20 @@ pub(super) fn buildifier_hinted(
     check_buildifier_hinted(cwd);
     buildifier_plain(argv, cwd, env)
 }
+pub(super) fn buildifier_in_workspace(
+    argv: &[OsString],
+    cwd: &Path,
+    env: &[(OsString, OsString)],
+) -> io::Result<ChildOutput> {
+    assert_hermetic(env);
+    let file = cwd.join(last_file(argv));
+    let root = file
+        .ancestors()
+        .find(|dir| dir.join("REPO.bazel").is_file())
+        .expect("a workspace marker sits above the staged file");
+    assert_eq!(file.strip_prefix(root).ok(), Some(Path::new("pkg/a.bzl")));
+    buildifier_plain(argv, cwd, env)
+}
 pub(super) fn buildifier_far(
     argv: &[OsString],
     _cwd: &Path,

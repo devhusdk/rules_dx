@@ -748,6 +748,15 @@ pub(super) fn buildifier_syntax_errors_survive_both_capabilities() {
 }
 
 #[test]
+pub(super) fn buildifier_finds_the_workspace_root_above_staged_files() {
+    let backend = backend_for("buildifier", plain_tool(), buildifier_in_workspace);
+    let findings = backend
+        .diagnose("buildifier", "lint", &single("pkg/a.bzl", "x = 1\n"))
+        .expect("diagnosed");
+    assert_eq!(findings.len(), 1);
+}
+
+#[test]
 pub(super) fn buildifier_hint_runs_from_the_config_dir() {
     let tool = RealTool {
         config_rel: Some("cfg/.buildifier.json".to_owned()),

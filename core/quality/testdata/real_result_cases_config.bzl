@@ -23,6 +23,7 @@ def _taplo_case(capability, kind, target, contains, absent):
 CONFIG_CASES = [
     shipped_dirty_case("sqlfluff", "sql", "sql", ["dirty.sql", "AL07", "AM03", "ST05", "ST06", "ST09"], ["Fatal error"]),
     shipped_dirty_case("yamllint", "yaml", "yaml", ["dirty.yaml", "quoted-strings", "document-end"], ["Fatal error"]),
+    shipped_dirty_case("buildifier", "starlark", "starlark", ["dirty.bzl", "bzl-visibility"], ["Fatal error"]),
     dict(shipped_dirty_case("sqlfluff", "sql", "sql_strict", ["dirty_strict.sql", "AM05", "CV06", "ST05"], ["Fatal error"]), name = "real_result_sqlfluff_shipped_dirty_strict"),
     {
         "name": "real_result_yamllint_shipped_clean",

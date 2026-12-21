@@ -43,6 +43,8 @@ const FANTOMAS_CONFIG_REL: &str = ".editorconfig";
 const FANTOMAS_EDITORCONFIG: &[u8] = b"root = true\n\n[*.{fs,fsi,fsx}]\nend_of_line = lf\n";
 const FSHARPLINT_CONTEXT_REL: &str = "dx-fsharplint/context.json";
 
+pub(super) const BUILDIFIER_WORKSPACE_MARKER: &str = "REPO.bazel";
+
 pub(crate) const SELENE_STD_STAGED: &str = "dx-selene/lua54.yml";
 
 const SELENE_STD_FILE: &str = "lua54.yml";
@@ -257,6 +259,12 @@ impl RealBackend {
             mirrors.push(MirrorFile {
                 mirror_rel: PathBuf::from(rel),
                 contents: MirrorContents::Bytes(bytes),
+            });
+        }
+        if tool_id == "buildifier" {
+            mirrors.push(MirrorFile {
+                mirror_rel: PathBuf::from(BUILDIFIER_WORKSPACE_MARKER),
+                contents: MirrorContents::Bytes(Vec::new()),
             });
         }
         if tool_id == "selene" {

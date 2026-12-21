@@ -526,10 +526,16 @@ fn split_stage_in(
         tools,
     } = planned_steps;
     let rewritten = rewritten_configs(tool_id, tool)?;
-    let made_configs: Vec<(String, String)> = rewritten
+    let mut made_configs: Vec<(String, String)> = rewritten
         .iter()
         .map(|written| (format!("{SCRATCH}/{}", written.0), written.1.clone()))
         .collect();
+    if tool_id == "buildifier" && !known.contains(staging::BUILDIFIER_WORKSPACE_MARKER) {
+        made_configs.push((
+            format!("{SCRATCH}/{}", staging::BUILDIFIER_WORKSPACE_MARKER),
+            String::new(),
+        ));
+    }
     let fix_files = FixFiles {
         batch: &refs,
         dirs: Some(FILE_DIRS),

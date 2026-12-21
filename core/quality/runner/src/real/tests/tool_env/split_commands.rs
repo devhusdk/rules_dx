@@ -9,6 +9,7 @@ use crate::real::RealTool;
 use crate::real::Surroundings;
 use crate::real::explicit_steps::staged_path;
 use crate::real::real_fixtures::backend_for;
+use crate::real::real_fixtures::plain_tool;
 use crate::real::resolves_launcher;
 use crate::real::sole;
 use crate::real::split_stage;
@@ -371,4 +372,35 @@ fn bicep_passes_a_non_utf8_config_through_as_the_bound_file() {
         );
     }
     assert_eq!(stage.tool_files, staged);
+}
+
+#[test]
+fn buildifier_plans_a_workspace_marker_unless_a_source_owns_it() {
+    let file = "pkg/a.bzl";
+    let marker = (format!("{SCRATCH}/REPO.bazel"), String::new());
+    for (known, expected) in [
+        (vec![file], vec![marker]),
+        (vec![file, "REPO.bazel"], Vec::new()),
+    ] {
+        let backend = backend_for("buildifier", plain_tool(), recorded);
+        let known: BTreeSet<String> = known.into_iter().map(str::to_owned).collect();
+        let stage = split_stage(
+            &backend,
+            "buildifier",
+            "lint",
+            vec![file.to_owned()],
+            Vec::new(),
+            &Surroundings {
+                known: &known,
+                resolves: &[],
+                siblings: &[],
+                sources: &[],
+            },
+        )
+        .expect("split plan");
+        assert!(!stage.checks.is_empty(), "{known:?}");
+        for step in &stage.checks {
+            assert_eq!(step.command.make_files, expected, "{known:?}");
+        }
+    }
 }

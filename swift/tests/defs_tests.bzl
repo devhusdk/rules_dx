@@ -79,7 +79,6 @@ _coverage_test = analysistest.make(
     attrs = {"tools_from": attr.string(doc = "A substring the coverage tool paths must contain.")},
     config_settings = {
         "//command_line_option:collect_code_coverage": True,
-        "//command_line_option:experimental_generate_llvm_lcov": True,
     },
 )
 

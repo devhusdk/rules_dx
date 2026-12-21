@@ -1,13 +1,13 @@
-"""Tests that a recipe's actions do not depend on the command line's target and host flags, and that FAMILIES names prebuilt tools.
+"""Tests that a recipe's actions do not depend on the command line's target and host flags, that FAMILIES names prebuilt tools, and that source mode builds a prebuilt tool from source.
 
 The dirty command line sets what --config=ci-cov and a developer's own flags change, apart from a plain build's
 values, including the settings every recipe fixes.
 """
 
-load("@bazel_skylib//lib:unittest.bzl", "asserts")
+load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//cli/prebuilt:tools.bzl", "PREBUILT_TOOLS")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
-load(":recipe.bzl", "FAMILIES", "recipe_keys", "recipe_name")
+load(":recipe.bzl", "ANY_HOST", "FAMILIES", "recipe_keys", "recipe_name")
 
 visibility("private")
 
@@ -101,3 +101,31 @@ def recipe_config_tests(name, tools):
         checks = [expect_equal("families_are_prebuilt_tools", [tool for tool in FAMILIES if tool not in PREBUILT_TOOLS], [])],
     )
     native.test_suite(name = name, tests = tests + [":" + name + "_families"])
+
+def _source_mode_impl(ctx):
+    env = analysistest.begin(ctx)
+    asserts.equals(env, Label(ctx.attr.source), analysistest.target_under_test(env).label, "the target --@rules_dx//config:prebuilt=false resolves to")
+    return analysistest.end(env)
+
+_source_mode_test = analysistest.make(
+    _source_mode_impl,
+    attrs = {"source": attr.string(mandatory = True, doc = "Label of the from-source build the tool label must resolve to.")},
+    config_settings = {
+        "//command_line_option:platforms": str(Label("//tools/platforms:" + ANY_HOST)),
+        str(Label("//config:prebuilt")): False,
+    },
+)
+
+def source_mode_tests(name, tools):
+    """Declares, per entry of tools, a test that the tool label a rule uses resolves to its from-source build on ANY_HOST in source mode.
+
+    Args:
+        name: Name of the test suite.
+        tools: Maps the tool label a rule uses, which goes through @dx_prebuilt, to the label of its from-source build.
+    """
+    tests = []
+    for tool, source in sorted(tools.items()):
+        test = tool.rpartition(":")[2] + "_source_mode_test"
+        _source_mode_test(name = test, source = source, target_under_test = tool)
+        tests.append(":" + test)
+    native.test_suite(name = name, tests = tests)

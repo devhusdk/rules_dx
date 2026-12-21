@@ -72,7 +72,8 @@ pub(super) fn pages_main_with(
     let var = |key: &str| text(key).unwrap_or_default();
     if OwnerGate::requested(var) {
         if let Some(message) = CLOUDFLARE_GATE.refusal(var) {
-            return pages_fail(err, name, &message);
+            dx_output::write_stderr(err, format_args!("{message}\n"));
+            return 1;
         }
     } else {
         let site = match pages_site(launch, resolve) {

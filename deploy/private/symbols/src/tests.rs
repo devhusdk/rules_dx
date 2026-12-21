@@ -169,45 +169,6 @@ fn matching_pair_reports_id_and_arch() {
 }
 
 #[test]
-fn rejects_non_elf() {
-    let err = check_pair(b"hello world", &elf(X86, Some(&[1])))
-        .unwrap_err()
-        .to_string();
-    assert!(err.contains("not an ELF"), "{err}");
-}
-
-#[test]
-fn rejects_truncated_file() {
-    let good = elf(X86, Some(&[1, 2]));
-    let err = check_pair(&good, &good[..70]).unwrap_err().to_string();
-    assert!(err.contains("corrupt"), "{err}");
-}
-
-#[test]
-fn rejects_missing_build_id() {
-    let err = check_pair(&elf(X86, None), &elf(X86, Some(&[1])))
-        .unwrap_err()
-        .to_string();
-    assert!(err.contains("no build-id"), "{err}");
-}
-
-#[test]
-fn rejects_build_id_mismatch() {
-    let err = check_pair(&elf(X86, Some(&[1])), &elf(X86, Some(&[2])))
-        .unwrap_err()
-        .to_string();
-    assert!(err.contains("build-id mismatch"), "{err}");
-}
-
-#[test]
-fn rejects_arch_mismatch() {
-    let err = check_pair(&elf(X86, Some(&[1])), &elf(ARM, Some(&[1])))
-        .unwrap_err()
-        .to_string();
-    assert!(err.contains("arch mismatch"), "{err}");
-}
-
-#[test]
 fn dsym_with_same_uuid_and_arch_pairs() {
     let uuid = [7u8; 16];
     let pair = check_dsym(
@@ -220,62 +181,109 @@ fn dsym_with_same_uuid_and_arch_pairs() {
 }
 
 #[test]
-fn stale_dsym_with_other_uuid_is_rejected() {
-    let bin = macho(ARM64, MH_EXECUTE, Some([1; 16]));
-    let err = check_dsym(&bin, &macho(ARM64, MH_DSYM, Some([2; 16])))
+fn every_mismatch_or_malformed_input_is_rejected_by_name() {
+    let elf_1 = elf(X86, Some(&[1]));
+    let elf_12 = elf(X86, Some(&[1, 2]));
+    let mut truncated_pdb = msf(Some((&GUID, 3)), Some((3, AMD64)));
+    truncated_pdb.truncate(truncated_pdb.len().saturating_sub(BLOCK));
+    let pdb = |guid: &[u8; 16], age: u32, dbi_age: u32, machine: u16| {
+        let id = pdb_identity(&msf(Some((guid, age)), Some((dbi_age, machine)))).unwrap();
+        compare_pdb(&pe_id(GUID, 3, AMD64), &id)
+            .unwrap_err()
+            .to_string()
+    };
+    let rejected = [
+        check_pair(b"hello world", &elf_1).unwrap_err().to_string(),
+        check_pair(&elf_12, &elf_12[..70]).unwrap_err().to_string(),
+        check_pair(&elf(X86, None), &elf_1).unwrap_err().to_string(),
+        check_pair(&elf_1, &elf(X86, Some(&[2])))
+            .unwrap_err()
+            .to_string(),
+        check_pair(&elf_1, &elf(ARM, Some(&[1])))
+            .unwrap_err()
+            .to_string(),
+        check_dsym(
+            &macho(ARM64, MH_EXECUTE, Some([1; 16])),
+            &macho(ARM64, MH_DSYM, Some([2; 16])),
+        )
         .unwrap_err()
-        .to_string();
-    assert!(err.contains("uuid mismatch"), "{err}");
-}
-
-#[test]
-fn dsym_for_other_arch_is_rejected() {
-    let bin = macho(ARM64, MH_EXECUTE, Some([3; 16]));
-    let err = check_dsym(&bin, &macho(X86_64, MH_DSYM, Some([3; 16])))
+        .to_string(),
+        check_dsym(
+            &macho(ARM64, MH_EXECUTE, Some([3; 16])),
+            &macho(X86_64, MH_DSYM, Some([3; 16])),
+        )
         .unwrap_err()
-        .to_string();
-    assert!(err.contains("arch mismatch"), "{err}");
-}
-
-#[test]
-fn dsym_check_rejects_missing_uuid_and_non_macho() {
-    let bin = macho(ARM64, MH_EXECUTE, Some([4; 16]));
-    let err = check_dsym(&bin, &macho(ARM64, MH_DSYM, None))
+        .to_string(),
+        check_dsym(
+            &macho(ARM64, MH_EXECUTE, Some([4; 16])),
+            &macho(ARM64, MH_DSYM, None),
+        )
         .unwrap_err()
-        .to_string();
-    assert!(err.contains("has no LC_UUID"), "{err}");
-    let not_macho = check_dsym(&bin, &elf(X86, Some(&[1])))
-        .unwrap_err()
-        .to_string();
-    assert!(not_macho.contains("dSYM is not a"), "{not_macho}");
+        .to_string(),
+        check_dsym(&macho(ARM64, MH_EXECUTE, Some([4; 16])), &elf_1)
+            .unwrap_err()
+            .to_string(),
+        pdb(&[9; 16], 3, 3, AMD64),
+        pdb(&GUID, 3, 2, AMD64),
+        pdb(&GUID, 3, 3, 0xaa64),
+        pdb_identity(&truncated_pdb).unwrap_err().to_string(),
+        pdb_identity(b"hello world").unwrap_err().to_string(),
+        pdb_identity(&msf(Some((&GUID, 3)), None))
+            .unwrap_err()
+            .to_string(),
+        pe_codeview(&elf_1).unwrap_err().to_string(),
+    ];
+    assert_eq!(
+        rejected,
+        [
+            "binary is not an ELF file",
+            "debug file is corrupt: Invalid ELF section header offset/size/alignment",
+            "binary has no build-id",
+            "build-id mismatch: binary 01 debug file 02",
+            "arch mismatch: binary x86_64 debug file aarch64",
+            "uuid mismatch: binary 01010101010101010101010101010101 dSYM 02020202020202020202020202020202 (stale dSYM?)",
+            "arch mismatch: binary aarch64 dSYM x86_64",
+            "dSYM has no LC_UUID",
+            "dSYM is not a Mach-O file",
+            "guid mismatch: binary 07070707070707070707070707070707 pdb 09090909090909090909090909090909 (stale or wrong PDB?)",
+            "age mismatch: binary 3 pdb 2 (stale PDB?)",
+            "arch mismatch: binary machine 0x8664 pdb machine 0xaa64",
+            "pdb is truncated or corrupt",
+            "pdb is not a PDB file",
+            "pdb has no DBI stream",
+            "binary is not a PE file",
+        ]
+    );
 }
 
 #[test]
 fn dwarf_file_needs_exactly_one_file_in_the_bundle() {
     let scratch = dx_test_scratch::tempdir("dsym-dwarf-one");
     let bundle = scratch.path().to_path_buf();
-    let err = dwarf_file(&bundle).unwrap_err().to_string();
-    assert!(err.contains("cannot read dSYM"), "{err}");
+    let unreadable = dwarf_file(&bundle).unwrap_err().to_string();
     let dir = bundle.join("Contents/Resources/DWARF");
     fs::create_dir_all(&dir).unwrap();
-    assert!(
-        dwarf_file(&bundle)
-            .unwrap_err()
-            .to_string()
-            .contains("found 0")
-    );
     assert!(matches!(
         dwarf_file(&bundle),
         Err(SymbolsError::DwarfCount { found: 0, .. })
     ));
+    let empty = dwarf_file(&bundle).unwrap_err().to_string();
     fs::write(dir.join("app"), b"x").unwrap();
     assert_eq!(dwarf_file(&bundle).unwrap(), dir.join("app"));
     fs::write(dir.join("other"), b"y").unwrap();
-    assert!(
-        dwarf_file(&bundle)
-            .unwrap_err()
-            .to_string()
-            .contains("found 2")
+    let two = dwarf_file(&bundle).unwrap_err().to_string();
+    let at = bundle.display();
+    assert_eq!(
+        [unreadable, empty, two],
+        [
+            format!(
+                "{at}: cannot read dSYM: cannot list {}: {}",
+                dir.display(),
+                fs::read_dir(bundle.join("absent")).unwrap_err()
+            ),
+            format!("{at}: want one DWARF file, found 0"),
+            format!("{at}: want one DWARF file, found 2"),
+        ]
     );
 }
 
@@ -318,61 +326,6 @@ fn matching_pdb_pairs() {
     assert_eq!(pair.guid, "07".repeat(16));
     assert_eq!(pair.age, 3);
     assert_eq!(pair.arch, "x86_64");
-}
-
-#[test]
-fn pdb_guid_mismatch_is_rejected() {
-    let id = pdb_identity(&msf(Some((&[9; 16], 3)), Some((3, AMD64)))).unwrap();
-    let err = compare_pdb(&pe_id(GUID, 3, AMD64), &id)
-        .unwrap_err()
-        .to_string();
-    assert!(err.contains("guid mismatch"), "{err}");
-}
-
-#[test]
-fn stale_pdb_age_is_rejected() {
-    let id = pdb_identity(&msf(Some((&GUID, 3)), Some((2, AMD64)))).unwrap();
-    let err = compare_pdb(&pe_id(GUID, 3, AMD64), &id)
-        .unwrap_err()
-        .to_string();
-    assert!(err.contains("age mismatch"), "{err}");
-}
-
-#[test]
-fn pdb_machine_mismatch_is_rejected() {
-    let id = pdb_identity(&msf(Some((&GUID, 3)), Some((3, 0xaa64)))).unwrap();
-    let err = compare_pdb(&pe_id(GUID, 3, AMD64), &id)
-        .unwrap_err()
-        .to_string();
-    assert!(err.contains("arch mismatch"), "{err}");
-}
-
-#[test]
-fn truncated_pdb_is_rejected() {
-    let mut bytes = msf(Some((&GUID, 3)), Some((3, AMD64)));
-    bytes.truncate(bytes.len().saturating_sub(BLOCK));
-    let err = pdb_identity(&bytes).unwrap_err().to_string();
-    assert!(err.contains("truncated or corrupt"), "{err}");
-}
-
-#[test]
-fn pdb_with_bad_magic_is_rejected() {
-    let err = pdb_identity(b"hello world").unwrap_err().to_string();
-    assert!(err.contains("not a PDB"), "{err}");
-}
-
-#[test]
-fn pdb_without_dbi_stream_is_rejected() {
-    let err = pdb_identity(&msf(Some((&GUID, 3)), None))
-        .unwrap_err()
-        .to_string();
-    assert!(err.contains("no DBI stream"), "{err}");
-}
-
-#[test]
-fn pe_codeview_rejects_elf() {
-    let err = pe_codeview(&elf(X86, Some(&[1]))).unwrap_err().to_string();
-    assert!(err.contains("not a PE file"), "{err}");
 }
 
 #[test]

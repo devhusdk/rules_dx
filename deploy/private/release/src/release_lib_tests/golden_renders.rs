@@ -9,6 +9,94 @@ use core::error::Error;
 use std::fs;
 use std::path::Path;
 
+const DIGEST: &str = "a948904f2f0f479b8f8197694b30184b0d2ed1c1cd2a1ec0fb85d299a192a447";
+
+const SPDX_GOLDEN: &str = r#"{
+  "SPDXID": "SPDXRef-DOCUMENT",
+  "creationInfo": {
+    "created": "1970-01-01T00:00:00Z",
+    "creators": [
+      "Tool: rules_dx-sbom-1.0"
+    ]
+  },
+  "dataLicense": "CC0-1.0",
+  "documentNamespace": "https://github.com/devhusdk/rules_dx/releases/artifact.bin-a948904f2f0f479b8f8197694b30184b0d2ed1c1cd2a1ec0fb85d299a192a447",
+  "files": [
+    {
+      "SPDXID": "SPDXRef-File",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "a948904f2f0f479b8f8197694b30184b0d2ed1c1cd2a1ec0fb85d299a192a447"
+        }
+      ],
+      "fileName": "artifact.bin"
+    }
+  ],
+  "name": "dx-artifact.bin",
+  "packages": [
+    {
+      "SPDXID": "SPDXRef-Package",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "a948904f2f0f479b8f8197694b30184b0d2ed1c1cd2a1ec0fb85d299a192a447"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:generic/dx@a948904f2f0f479b8f8197694b30184b0d2ed1c1cd2a1ec0fb85d299a192a447",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "name": "dx",
+      "supplier": "Organization: rules_dx"
+    }
+  ],
+  "relationships": [
+    {
+      "relatedSpdxElement": "SPDXRef-Package",
+      "relationshipType": "DESCRIBES",
+      "spdxElementId": "SPDXRef-DOCUMENT"
+    }
+  ],
+  "spdxVersion": "SPDX-2.3"
+}
+"#;
+
+const PROVENANCE_GOLDEN: &str = r#"{
+  "_type": "https://in-toto.io/Statement/v1",
+  "predicate": {
+    "buildDefinition": {
+      "buildType": "https://github.com/devhusdk/rules_dx/release@v1",
+      "externalParameters": {
+        "artifact": "artifact.bin"
+      }
+    },
+    "runDetails": {
+      "builder": {
+        "id": "https://github.com/devhusdk/rules_dx/.github/workflows/release.yml"
+      },
+      "metadata": {
+        "invocationId": "dry-run"
+      }
+    }
+  },
+  "predicateType": "https://slsa.dev/provenance/v1",
+  "subject": [
+    {
+      "digest": {
+        "sha256": "a948904f2f0f479b8f8197694b30184b0d2ed1c1cd2a1ec0fb85d299a192a447"
+      },
+      "name": "artifact.bin"
+    }
+  ]
+}
+"#;
+
 #[test]
 fn lock_entries_read_each_ecosystem() {
     let npm = r#"{"lockfileVersion":3,"packages":{"":{},"node_modules/a":{"version":"1.0.0"}}}"#;
@@ -39,7 +127,22 @@ fn lock_entries_render_as_package_urls() {
     let go = "module m\n\ngo 1.22\n\nrequire github.com/x/y v1.2.3\n";
     let entries = lock_entries("go", go).expect("go");
     let text = render_spdx_with_crates("a", "00", "a", "s", &entries).expect("render");
-    assert!(text.contains("pkg:golang/github.com/x/y@v1.2.3"), "{text}");
+    let value: serde_json::Value = serde_json::from_str(&text).expect("json");
+    assert_eq!(
+        value["packages"][1],
+        serde_json::json!({
+            "SPDXID": "SPDXRef-Crate-github.com-x-y-v1.2.3",
+            "downloadLocation": "NOASSERTION",
+            "externalRefs": [{
+                "referenceCategory": "PACKAGE-MANAGER",
+                "referenceLocator": "pkg:golang/github.com/x/y@v1.2.3",
+                "referenceType": "purl",
+            }],
+            "licenseDeclared": "NOASSERTION",
+            "name": "github.com/x/y",
+            "versionInfo": "v1.2.3",
+        })
+    );
 }
 
 #[test]
@@ -55,44 +158,16 @@ fn basename_rejects_missing_name() {
 
 #[test]
 fn spdx_bytes_match_python_golden() {
-    let digest = "a948904f2f0f479b8f8197694b30184b0d2ed1c1cd2a1ec0fb85d299a192a447";
-    let text = render_spdx("artifact.bin", digest, "dx", "rules_dx").expect("render");
-    assert!(text.ends_with('\n'));
-    assert!(!text.ends_with("\r\n"));
-    let value: serde_json::Value = serde_json::from_str(&text).expect("valid JSON");
-    assert_eq!(value["spdxVersion"], serde_json::json!("SPDX-2.3"));
-    assert_eq!(value["dataLicense"], serde_json::json!("CC0-1.0"));
-    assert_eq!(value["SPDXID"], serde_json::json!("SPDXRef-DOCUMENT"));
-    assert_eq!(value["name"], serde_json::json!("dx-artifact.bin"));
-    assert_eq!(
-        value["documentNamespace"],
-        serde_json::json!(format!(
-            "https://github.com/devhusdk/rules_dx/releases/artifact.bin-{digest}"
-        ))
-    );
-    assert!(text.contains("\"filesAnalyzed\": false"));
-    assert!(text.contains(&format!("pkg:generic/dx@{digest}")));
-    assert!(text.contains("Organization: rules_dx"));
-    assert!(!text.contains("verificationCode"), "{text}");
-    assert!(!text.contains("packageVerificationCode"), "{text}");
-    assert!(!text.contains("null"), "{text}");
-    assert_eq!(
-        value["relationships"],
-        serde_json::json!([{
-            "relatedSpdxElement": "SPDXRef-Package",
-            "relationshipType": "DESCRIBES",
-            "spdxElementId": "SPDXRef-DOCUMENT",
-        }])
-    );
+    let text = render_spdx("artifact.bin", DIGEST, "dx", "rules_dx").expect("render");
+    assert_eq!(text, SPDX_GOLDEN);
 }
 
 #[test]
 fn spdx_lists_inventory_crates() {
-    let digest = "a948904f2f0f479b8f8197694b30184b0d2ed1c1cd2a1ec0fb85d299a192a447";
     let manifest = "zed|cargo|2.0.0|MIT||\nalpha|cargo|1.0.0|MIT OR Apache-2.0||\n";
     let crates = parse_notice_manifest(manifest).expect("manifest");
     let text =
-        render_spdx_with_crates("artifact.bin", digest, "dx", "rules_dx", &crates).expect("render");
+        render_spdx_with_crates("artifact.bin", DIGEST, "dx", "rules_dx", &crates).expect("render");
     let value: serde_json::Value = serde_json::from_str(&text).expect("json");
     let packages = value["packages"].as_array().expect("packages");
     let ids: Vec<&str> = packages
@@ -121,7 +196,6 @@ fn spdx_lists_inventory_crates() {
 
 #[test]
 fn spdx_lists_runtimes_with_file_hashes() {
-    let digest = "a948904f2f0f479b8f8197694b30184b0d2ed1c1cd2a1ec0fb85d299a192a447";
     let record = |name: &str, redistribution: &str, files: Vec<runtimes::RuntimeFile>| {
         runtimes::RuntimeRecord {
             name: name.to_owned(),
@@ -144,17 +218,15 @@ fn spdx_lists_runtimes_with_file_hashes() {
         ),
     ];
     let text =
-        render_spdx_full("artifact.bin", digest, "dx", "rules_dx", &[], &records).expect("render");
+        render_spdx_full("artifact.bin", DIGEST, "dx", "rules_dx", &[], &records).expect("render");
     let value: serde_json::Value = serde_json::from_str(&text).expect("json");
     let packages = value["packages"].as_array().expect("packages");
     assert_eq!(packages.len(), 3);
     assert_eq!(packages[1]["name"], "libc");
     assert_eq!(packages[1]["supplier"], "Organization: fixture");
-    assert!(
-        packages[1]["comment"]
-            .as_str()
-            .unwrap()
-            .contains("operating system")
+    assert_eq!(
+        packages[1]["comment"],
+        "Supplied by the operating system; no files are shipped."
     );
     assert_eq!(packages[2]["versionInfo"], "1.2");
     let files = value["files"].as_array().expect("files");
@@ -167,45 +239,22 @@ fn spdx_lists_runtimes_with_file_hashes() {
     assert_eq!(rels[3]["relationshipType"], "CONTAINS");
     assert_eq!(dx_sbom_schema::spdx_errors(&text), Vec::<String>::new());
     assert_eq!(
-        render_spdx_full("artifact.bin", digest, "dx", "rules_dx", &[], &[]).expect("render"),
-        render_spdx("artifact.bin", digest, "dx", "rules_dx").expect("render")
+        render_spdx_full("artifact.bin", DIGEST, "dx", "rules_dx", &[], &[]).expect("render"),
+        render_spdx("artifact.bin", DIGEST, "dx", "rules_dx").expect("render")
     );
 }
 
 #[test]
 fn release_spdx_passes_spdx_2_3_schema() {
-    let digest = "a948904f2f0f479b8f8197694b30184b0d2ed1c1cd2a1ec0fb85d299a192a447";
-    let text = render_spdx("artifact.bin", digest, "dx", "rules_dx").expect("render");
+    let text = render_spdx("artifact.bin", DIGEST, "dx", "rules_dx").expect("render");
     assert_eq!(dx_sbom_schema::spdx_errors(&text), Vec::<String>::new());
 }
 
 #[test]
 fn provenance_bytes_match_python_golden() {
-    let digest = "a948904f2f0f479b8f8197694b30184b0d2ed1c1cd2a1ec0fb85d299a192a447";
     let text =
-        render_provenance("artifact.bin", digest, PROVENANCE_BUILDER_RELEASE).expect("render");
-    assert!(text.ends_with('\n'));
-    let value: serde_json::Value = serde_json::from_str(&text).expect("valid JSON");
-    assert_eq!(
-        value["_type"],
-        serde_json::json!("https://in-toto.io/Statement/v1")
-    );
-    assert_eq!(
-        value["predicateType"],
-        serde_json::json!("https://slsa.dev/provenance/v1")
-    );
-    assert_eq!(
-        value["subject"][0]["digest"]["sha256"],
-        serde_json::json!(digest)
-    );
-    assert_eq!(
-        value["subject"][0]["name"],
-        serde_json::json!("artifact.bin")
-    );
-    assert_eq!(
-        value["predicate"]["runDetails"]["builder"]["id"],
-        serde_json::json!(PROVENANCE_BUILDER_RELEASE)
-    );
+        render_provenance("artifact.bin", DIGEST, PROVENANCE_BUILDER_RELEASE).expect("render");
+    assert_eq!(text, PROVENANCE_GOLDEN);
 }
 
 #[test]
@@ -219,16 +268,22 @@ fn bcr_bytes_match_python_golden() {
 
 #[test]
 fn render_escapes_non_ascii_like_python() {
-    let digest = "a948904f2f0f479b8f8197694b30184b0d2ed1c1cd2a1ec0fb85d299a192a447";
-    let text = render_spdx("artifact.bin", digest, "dx", "caf\u{e9}").expect("render");
-    assert!(text.contains("caf\\u00e9"));
-    assert!(!text.contains("caf\u{e9}"));
+    let text = render_spdx("artifact.bin", DIGEST, "dx", "caf\u{e9}").expect("render");
+    assert_eq!(
+        text,
+        SPDX_GOLDEN.replace("Organization: rules_dx", "Organization: caf\\u00e9")
+    );
     let astral = render_bcr_source("rules_dx\u{1F600}", "1.2.3").expect("render");
-    assert!(astral.contains("\\ud83d\\ude00"));
+    assert_eq!(
+        astral,
+        render_bcr_source("rules_dx", "1.2.3")
+            .expect("render")
+            .replace("rules_dx-", "rules_dx\\ud83d\\ude00-")
+    );
     assert_eq!(dx_fingerprint::ensure_ascii("caf\u{e9}"), "caf\\u00e9");
     let value = serde_json::json!({"name": "caf\u{e9}"});
     let central = dx_fingerprint::to_json_ascii_pretty(&value).expect("central pretty");
-    assert!(central.contains("caf\\u00e9"));
+    assert_eq!(central, "{\n  \"name\": \"caf\\u00e9\"\n}\n");
     assert_eq!(pretty_json(&value).expect("render"), central);
 }
 
@@ -239,8 +294,10 @@ fn bcr_render_errors_keep_their_source() {
         pretty_json(&tuple_keys).expect_err("tuple keys are not JSON object keys"),
     );
     let text = error.to_string();
-    assert!(text.starts_with("cannot render JSON: "), "{text}");
-    assert!(text.contains("key must be a string"), "{text}");
+    assert_eq!(
+        text,
+        "cannot render JSON: fingerprint JSON serializes: key must be a string"
+    );
     assert!(Error::source(&error).is_some());
 }
 
@@ -286,9 +343,14 @@ fn write_helpers_round_trip_digests() {
         matches!(err_second, SbomError::Hash { .. }),
         "got {err_second:?}"
     );
-    assert!(
-        err_second.to_string().starts_with("cannot hash "),
-        "got {err_second}"
+    let missing = scratch.path().join("missing");
+    assert_eq!(
+        err_second.to_string(),
+        format!(
+            "cannot hash {}: {}",
+            missing.display(),
+            fs::File::open(&missing).expect_err("missing artifact")
+        )
     );
     let err_third =
         write_provenance(&scratch.path().join("missing"), &prov_out, "b").expect_err("bad builder");

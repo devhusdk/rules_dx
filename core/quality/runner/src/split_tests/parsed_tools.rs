@@ -1,8 +1,8 @@
 use super::fixtures::{
-    Fixture, Tool, batch_args, batched_fixture, capture, edited, parse_plan_of, parsed,
+    Fixture, Tool, batch_args, batched_fixture, capture, edited, parse_plan_of, parsed, plan,
     planned_from, run, tool_fixture, tool_request, tool_staged_args,
 };
-use super::tools::TAPLO;
+use super::tools::{NOTEBOOK_OUTPUTS, RUFF, TAPLO};
 use quality_exec::schema::{Capture, Convergence, ParsePlan, Run, SCRATCH};
 use serde_json::json;
 use std::env;
@@ -239,6 +239,57 @@ fn the_parse_plan_names_the_parser_each_capability_reads() {
             id,
         };
         assert_eq!(parsers(&php, "lint"), [id]);
+    }
+    assert_eq!(parsers(&RUFF, "format"), ["ruff_format"]);
+    assert_eq!(parsers(&RUFF, "lint"), ["ruff"]);
+    let outputs = batched_fixture(&NOTEBOOK_OUTPUTS, "lint", &[("n.ipynb", NOTEBOOK)]);
+    assert_eq!(
+        ParsePlan::from_json(&fs::read(parse_plan_of(outputs.plan.to_str().unwrap())).unwrap())
+            .unwrap()
+            .stages
+            .remove(0)
+            .parsers,
+        ["notebook_outputs"]
+    );
+}
+
+const NOTEBOOK: &str =
+    "{\"cells\": [], \"metadata\": {}, \"nbformat\": 4, \"nbformat_minor\": 5}\n";
+
+#[test]
+fn a_notebook_the_tool_cannot_read_fails_the_plan() {
+    let r_kernel = NOTEBOOK.replace(
+        "\"metadata\": {}",
+        "\"metadata\": {\"kernelspec\": {\"language\": \"R\"}}",
+    );
+    let ruff = Tool {
+        class: "jupyter",
+        file: "n.ipynb",
+        id: "ruff",
+    };
+    for (tool, capability, text, refused) in [
+        (&NOTEBOOK_OUTPUTS, "lint", "{ not json", true),
+        (&NOTEBOOK_OUTPUTS, "lint", r_kernel.as_str(), false),
+        (&ruff, "format", r_kernel.as_str(), true),
+        (&ruff, "lint", r_kernel.as_str(), true),
+        (&ruff, "lint", NOTEBOOK, false),
+    ] {
+        let (_dir, root, request) = tool_request(tool, capability, text);
+        let output = root.join("plan.json");
+        match plan(request.to_str().unwrap(), output.to_str().unwrap()) {
+            Err(error) => {
+                assert!(refused, "{} {capability}: {error}", tool.id);
+                assert!(
+                    error.starts_with(&format!(
+                        "pipeline failed: tool execution failed for {}: n.ipynb: ",
+                        tool.id
+                    )),
+                    "{error}"
+                );
+                assert!(!output.exists());
+            }
+            Ok(()) => assert!(!refused, "{} {capability} planned {text}", tool.id),
+        }
     }
 }
 

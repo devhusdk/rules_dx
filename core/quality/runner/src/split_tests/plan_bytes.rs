@@ -547,6 +547,26 @@ fn tools_parsed_from_plan_instructions_keep_their_exec_plan_bytes() {
             None,
             r#"{"context":{},"max_rounds":1,"schema_version":27,"sources":{},"stages":[{"check_budget":null,"checks":[{"command":{"argv":["external/dart/dart","--suppress-analytics","analyze","--format=json","--cache=${scratch}/.dx-dart-analysis","${scratch}/analysis_options.yaml","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":["in #.# seconds"],"short_tmp":false,"sort_json":false},"if_ok":false,"optional":false,"rendered":null,"result_codes":[],"stdout_to":null}],"files":["dart/a.dart"],"fix":null,"per_file_on_failure":false,"placeholders":[],"tool":"dart","tool_files":[]}]}"#,
         ),
+        (
+            Tool {
+                class: "python",
+                file: "py/a.py",
+                id: "ruff",
+            },
+            "format",
+            None,
+            r#"{"context":{},"max_rounds":10,"schema_version":27,"sources":{},"stages":[{"check_budget":24000,"checks":[{"command":{"argv":["external/ruff/ruff","format","--isolated","--config","src = [${file_dirs}]","--no-cache","--no-respect-gitignore","--check","--output-format","json","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"if_ok":false,"optional":false,"rendered":null,"result_codes":[],"stdout_to":null}],"files":["py/a.py"],"fix":{"accept":[0],"batch_budget":24000,"cell_sources":true,"clean_report":"none","command":{"argv":["external/ruff/ruff","format","--isolated","--config","src = [${file_dirs}]","--no-cache","--no-respect-gitignore","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"crash":[],"groups":[],"match_newlines":false,"outputs_only":false,"quiet_stderr":false},"per_file_on_failure":false,"placeholders":["py/a.py"],"tool":"ruff","tool_files":[]}]}"#,
+        ),
+        (
+            Tool {
+                class: "python",
+                file: "py/a.py",
+                id: "ruff",
+            },
+            "lint",
+            None,
+            r#"{"context":{},"max_rounds":10,"schema_version":27,"sources":{},"stages":[{"check_budget":24000,"checks":[{"command":{"argv":["external/ruff/ruff","check","--isolated","--config","src = [${file_dirs}]","--no-cache","--no-respect-gitignore","--output-format","json","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"if_ok":false,"optional":false,"rendered":null,"result_codes":[],"stdout_to":null}],"files":["py/a.py"],"fix":{"accept":[0,1],"batch_budget":24000,"cell_sources":true,"clean_report":"none","command":{"argv":["external/ruff/ruff","check","--isolated","--config","src = [${file_dirs}]","--no-cache","--no-respect-gitignore","--fix","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"crash":[],"groups":[],"match_newlines":false,"outputs_only":false,"quiet_stderr":false},"per_file_on_failure":false,"placeholders":["py/a.py"],"tool":"ruff","tool_files":[]}]}"#,
+        ),
     ] {
         let (_dir, root, request) = tool_request(&tool, capability, "{}\n");
         if let Some(config) = config {

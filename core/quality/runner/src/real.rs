@@ -496,6 +496,36 @@ fn parse_child_in(
     quality_parse::parse_output(tool_id, parser, &output, batch).map_err(failed)
 }
 
+/// Parses one batch run over `names`, staged files of the call, with their texts.
+fn parse_read(
+    call: &check::CheckCall<'_>,
+    parser: &str,
+    out: &ChildOutput,
+    names: &[&str],
+) -> Result<Vec<FileFinding>, RunnerError> {
+    let inputs = names
+        .iter()
+        .map(|name| {
+            std::fs::read(name)
+                .map_err(|err| execution(call.tool_id, format!("read {name}: {err}")))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let texts: Vec<&[u8]> = inputs.iter().map(Vec::as_slice).collect();
+    parse_child_in(
+        call.tool_id,
+        parser,
+        out.clone(),
+        &quality_parse::Batch {
+            config: None,
+            cwd: call.staged.scratch.root(),
+            names,
+            rels: &[],
+            staged: names,
+            texts: &texts,
+        },
+    )
+}
+
 /// Parses one run over every staged file of the call, with the context the parse action has.
 fn parse_staged(
     call: &check::CheckCall<'_>,
@@ -640,7 +670,7 @@ pub(crate) fn step_parsers(
             .or_else(|| config_tools::parser(tool_id, capability))
             .or_else(|| jvm::parser(tool_id))
             .or_else(|| native::parser(tool_id, tool, capability))
-            .or_else(|| python::parser(tool_id))
+            .or_else(|| python::parser(tool_id, capability))
             .or_else(|| scripting::parser(tool_id))
             .or_else(|| web::parser(tool_id, capability))
     };

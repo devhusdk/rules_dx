@@ -8,7 +8,7 @@ use super::check::{CheckCall, ToolDef};
 use super::split::{SplitCheck, required_config};
 use super::{
     Invocation, Path, PathBuf, RealBackend, RealTool, RunnerError, commands, each_file, execution,
-    fortran_free_form, parse_child, parse_child_in, parse_resolved, parse_staged, parsed,
+    fortran_free_form, parse_child, parse_read, parse_resolved, parse_staged, parsed,
 };
 use quality_parse::{DART_OPTIONS_REL, DART_REPORT_REL};
 
@@ -710,29 +710,7 @@ fn buildifier(
         &call.staged.scratch,
         &call.staged.pairs,
         |files| Ok(buildifier_check_invocation(tool, files)),
-        |out, names| {
-            let inputs = names
-                .iter()
-                .map(|name| {
-                    std::fs::read(name)
-                        .map_err(|err| execution(call.tool_id, format!("read {name}: {err}")))
-                })
-                .collect::<Result<Vec<_>, _>>()?;
-            let texts: Vec<&[u8]> = inputs.iter().map(Vec::as_slice).collect();
-            parse_child_in(
-                call.tool_id,
-                parser,
-                out.clone(),
-                &quality_parse::Batch {
-                    config: None,
-                    cwd: call.staged.scratch.root(),
-                    names,
-                    rels: &[],
-                    staged: names,
-                    texts: &texts,
-                },
-            )
-        },
+        |out, names| parse_read(call, parser, out, names),
     )
 }
 

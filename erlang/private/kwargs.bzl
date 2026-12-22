@@ -37,14 +37,14 @@ def erlang_kwargs(kwargs):
 
 _WERROR = ["-Werror"]
 
-_WARNINGS = _WERROR + ["+warn_untyped_record", "+warn_unused_import"]
+_WARNINGS = _WERROR + ["+warn_untyped_record", "+warn_unused_import", "+warn_export_vars"]
 
-_APP_WARNINGS = _WARNINGS + ["+warn_export_all"]
+_APP_WARNINGS = _WARNINGS + ["+warn_export_all", "+warn_missing_spec"]
 
 _TEST_WARNINGS = _WARNINGS + ["+nowarn_export_all"]
 
 def erlc_warning_flags(test):
-    """Returns the erlc flags warnings_as_errors turns on: test code may export_all."""
+    """Returns the erlc flags warnings_as_errors turns on: test code may export_all and leave out specs."""
     return _TEST_WARNINGS if test else _APP_WARNINGS
 
 def _without_werror(opts):

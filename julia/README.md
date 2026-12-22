@@ -66,9 +66,9 @@ at or above it.
 ## Quality
 
 `julia_binary` and `julia_test` run with `--depwarn=error` and
-`--warn-overwrite=yes`, so a deprecated call throws and a redefined method
-warns. Set `warnings_as_errors = False` on one target to drop both, or turn
-them off for the whole build in `.bazelrc`:
+`--warn-overwrite=yes`, so a deprecated call throws, and a program that
+redefines a method exits with 1. Set `warnings_as_errors = False` on one target
+to drop both, or turn them off for the whole build in `.bazelrc`:
 
 ```text
 common --@rules_dx//config:warnings_as_errors=false

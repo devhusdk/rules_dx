@@ -1640,6 +1640,7 @@ dx_pins.archive(
         "//patches/rules_julia:artifact_platforms.patch",
         "//patches/rules_julia:deterministic_collector.patch",
         "//patches/rules_julia:sysimage_memory.patch",
+        "//patches/rules_julia:overwritten_methods.patch",
     ],
     pins = "//julia:pins.json",
     starlark = "BUILD.bazel",

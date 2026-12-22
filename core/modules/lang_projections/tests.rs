@@ -664,7 +664,7 @@ fn platforms_bzl_resolves_constraints_once_and_lists_hosts() {
     );
     assert_eq!(
         platforms_rs(&sample_platforms()).unwrap(),
-        "//! Platforms the rules support and the ones that can host the toolchain.\n\n/// Platforms that can host the toolchain.\npub const HOST_PLATFORMS: [&str; 1] = [\"linux_arm64\"];\n/// Platforms the rules support.\npub const SUPPORTED_PLATFORMS: [&str; 1] = [\"linux_arm64\"];\n/// Rust target triples of every platform and libc variant, sorted.\npub const RUST_TRIPLES: [&str; 2] = [\"aarch64-unknown-linux-gnu\", \"wasm32-unknown-unknown\"];\n"
+        "//! Platforms the rules support and the ones that can host the toolchain.\n\n/// Platforms that can host the toolchain.\npub const HOST_PLATFORMS: [&str; 1] = [\"linux_arm64\"];\n/// Platforms the rules support.\npub const SUPPORTED_PLATFORMS: [&str; 1] = [\"linux_arm64\"];\n/// Hosts that no language supports, with the reason.\npub const UNSUPPORTED_HOSTS: [(&str, &str); 0] = [];\n/// Rust target triples of every platform and libc variant, sorted.\npub const RUST_TRIPLES: [&str; 2] = [\"aarch64-unknown-linux-gnu\", \"wasm32-unknown-unknown\"];\n"
     );
 }
 
@@ -776,7 +776,11 @@ fn an_unsupported_host_says_why() {
     table["platforms"]["linux_arm64"]["unsupported"] = serde_json::json!("");
     assert!(platform_table(&table).is_err());
     table["platforms"]["linux_arm64"]["unsupported"] = serde_json::json!("no runner");
-    assert!(platform_table(&table).is_ok());
+    let rendered = platforms_rs(&table).unwrap();
+    assert!(
+        rendered.contains("= [(\"linux_arm64\", \"no runner\")];"),
+        "{rendered}"
+    );
     table["platforms"]["linux_arm64"]["supported"] = serde_json::json!(true);
     assert!(platform_table(&table).is_err());
 }

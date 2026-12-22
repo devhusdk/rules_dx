@@ -634,9 +634,13 @@ inventory_file_tests(
 inventory_file_tests(
     name = "release_tool_inventory_test",
     absent = [
+        "allocative",
         "dx_audit",
         "dx_release_tools",
+        "lsp-types",
+        "pagable",
         "serde_derive",
+        "starlark_map",
     ],
     app = ":release_tool",
     present = [

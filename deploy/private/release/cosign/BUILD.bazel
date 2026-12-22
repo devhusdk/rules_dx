@@ -17,7 +17,10 @@ load(":cosign.bzl", "COSIGN_PLATFORMS", "cosign_binary")
     cosign_binary(
         name = "cosign_" + key + "_bin",
         binary = "@cosign_" + key + ("//file" if pin["type"] == "file" else "//:" + pin["exe"]),
-        sha256 = pin.get("executable_sha256", pin["sha256"]),
+        sha256 = pin.get(
+            "executable_sha256",
+            pin["sha256"],
+        ),
         target_compatible_with = [
             "@platforms//os:" + pin["os"],
             "@platforms//cpu:" + pin["cpu"],

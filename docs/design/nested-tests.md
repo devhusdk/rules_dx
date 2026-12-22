@@ -60,7 +60,6 @@ This page fixes which tests may run Bazel inside a test, and how they run.
 
 - The tag and network rules of `docs/design/tests.md` apply.
 - `dx test` skips the `network-consumer` tag unless `--test_tag_filters=` is empty. CI sets that on every run, so pull requests run the nested tests.
-- `nested_bazel_test(heap_mb = ...)` gives one test a larger heap and raises its memory tag by the same amount.
 - A nested test is `size = "large"` with `timeout = "moderate"`.
 - A nested test that runs past 60 seconds cold is split or converted.
 

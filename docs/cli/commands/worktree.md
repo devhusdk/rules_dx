@@ -45,7 +45,7 @@ A bare `dx worktree` runs `list`. Slots live in `<cache>/dx/worktrees/<repo>/<n>
 | Flag | What it does |
 | --- | --- |
 | `--create <ref>` | Start a new branch from `<ref>`. `add` only. |
-| `--force` | `add`: take a slot held by another holder. `release`: discard unpushed work or free another holder's slot. |
+| `--force` | `add`: take a slot held by another holder. `release`: give up unpushed work or free another holder's slot. |
 | `--path-only` | Print only the path on stdout. `add` only. |
 | `--disk` | Measure disk use per slot and mark surplus slots `prunable`. `list` only, slow. |
 | `--apply` | Delete what `prune` lists. `prune` only. |
@@ -87,8 +87,8 @@ It picks the slot in this order:
    not count, because the branch keeps them.
 3. A `reclaimable` slot: its holder is gone, it has no work to keep and nothing runs in it.
 4. A new slot, while the pool holds fewer than `DX_WORKTREE_MAX_SLOTS` slots (default
-   `24`, `0` for no limit). At the limit it exits `1` with `pool_full`: release a slot or
-   raise the limit.
+   `24`, `0` for no limit). At the limit it exits `1` with `pool_full`: release a slot, delete the
+   slots that `prune` lists, or raise the limit.
 
 It refuses a branch that is checked out outside the pool. It also refuses a branch in a slot another
 holder has, unless that slot is `reclaimable`. To take that slot over with its files as they are,
@@ -102,7 +102,8 @@ is over the limit. It skips a slot with work to keep or with a process, `dx` com
 Frees the slot at `<path>`, the slot with that number, or the slot you are in. It stops the
 slot's Bazel server and detaches the checkout. The branch stays.
 
-- It refuses a slot with [work to keep](#work-dx-keeps). Pass `--force` to discard the work.
+- It refuses a slot with [work to keep](#work-dx-keeps). Pass `--force` to give the work up. The files then
+  stay, and `add` passes over the slot, until `dx worktree prune --apply` deletes it.
 - It refuses another holder's slot, unless the slot is `reclaimable`, you pass `--force` or you
   are in [bypass mode](#bypass-mode).
 - It exits `1` with `slot_busy` while a `dx` command runs in the slot.
@@ -131,8 +132,8 @@ The columns are slot, branch, holder, state, server, disk use and path.
 | `external` | A worktree outside the pool. |
 
 ` busy` follows the state while a `dx` command runs in the slot. ` prunable` follows it
-when the slot is free and idle for 30 days. `--disk` also marks the slots over the limit, fills the disk
-column and adds the size of the shared disk cache to the last line.
+when the slot is free and idle for 30 days, or when `release --force` gave up its work. `--disk`
+also marks the slots over the limit, fills the disk column and adds the size of the shared disk cache to the last line.
 
 ### `path <branch>`
 
@@ -145,7 +146,7 @@ Lists what can be deleted, and exits `1` when it found something. `--apply` dele
 
 | Listed | When |
 | --- | --- |
-| Free slots | Idle for 30 days, over the slot limit, or left by a failed delete. |
+| Free slots | Idle for 30 days, over the slot limit, left by a failed delete, or with work that `release --force` gave up. |
 | Held slots, to release | Unused for 8 hours after the holder exited, or for 24 hours while it still runs. The checkout stays and its output base is deleted. |
 | External worktrees | Merged, not locked, not on a local branch, no Bazel server, and not changed in the last 24 hours. |
 | Output bases | Their checkout is gone, and they were last used 24 or more hours ago. `--bases` adds the output base of every free slot. |
@@ -157,7 +158,8 @@ Lists what can be deleted, and exits `1` when it found something. `--apply` dele
 
 Bazel and Bazelisk download or rebuild a deleted item when a build needs it.
 
-`prune` never deletes a checkout with [work to keep](#work-dx-keeps) or one that a process works in. It checks
+`prune` never deletes a checkout that a process works in, or one with [work to keep](#work-dx-keeps) unless
+`release --force` gave that work up. It checks
 each item again right before it deletes it. A kept item prints its reason:
 `in use`, `dirty`, `unpushed`, `ignored files`, `operation in progress` or `no checkout` for a slot,
 `server`, `recent` or `busy` for a config directory, and `pinned` for a Bazel version. A kept external worktree prints
@@ -177,13 +179,13 @@ each item again right before it deletes it. A kept item prints its reason:
 ## Work dx keeps
 
 `add`, `release` and `prune` keep a checkout when one of these is true. Only
-`release --force` discards the work. `release` exits `1` with the code in the table.
+`release --force` gives the work up. `release` exits `1` with the code in the table.
 
 | Code | The checkout |
 | --- | --- |
-| `dirty_slot` | has uncommitted changes, here or in a submodule. |
-| `unpushed_commits` | has a commit on no remote, also with a detached `HEAD`. |
-| `ignored_files` | has ignored files that dx cannot restore, any ignored file in a submodule, or files in a submodule directory that is not checked out. |
+| `dirty_slot` | has uncommitted changes, here or in a submodule, or a file marked `--assume-unchanged` or `--skip-worktree`, whose changes git hides. `git ls-files -v` marks such a file with a small letter or `S`. |
+| `unpushed_commits` | has a commit on no remote, also with a detached `HEAD`, or a submodule with a stash or a commit on no remote. |
+| `ignored_files` | has ignored files that dx cannot restore, here or in a submodule, or files in a submodule directory that is not checked out. |
 | `operation_in_progress` | is in a rebase, merge, cherry-pick, revert or bisect. |
 | `not_a_checkout` | has no `.git`. |
 
@@ -378,7 +380,7 @@ It also exports `DX_WORKTREE_HOLDER=<agent_id>` when the input has an `agent_id`
 - `release` frees another holder's slot (`slot_leased`).
 - Other `dx` commands run in a slot leased to another session.
 
-`release` still keeps uncommitted or unpushed work; pass `--force` to discard it.
+`release` still keeps uncommitted or unpushed work; pass `--force` to give it up.
 
 Hooks do the same when their input has `permission_mode` set to `bypassPermissions`: `guard`
 exits `0` for every command and prefixes a `dx` command with `export DX_AGENT_BYPASS=1`, and

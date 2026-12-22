@@ -197,7 +197,7 @@ pub(super) fn delete_surplus(pool: &Pool, host: &dyn Host, keep: u32, low_disk: 
             continue;
         };
         if slot != keep && deletable(pool, host, &record, &procs, &servers) {
-            drop(delete_slot(pool, host, slot, &bases, Some(&trash)));
+            drop(delete_slot(pool, host, slot, &bases, Some(&trash), false));
         }
     }
 }

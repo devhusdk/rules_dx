@@ -92,6 +92,9 @@ impl Who {
 #[non_exhaustive]
 pub struct Health {
     pub broken: bool,
+    /// `release --force` gave up the work in this free slot, so `prune` may delete it. Older records lack this.
+    #[serde(default)]
+    pub discard: bool,
     pub gone: bool,
 }
 
@@ -1063,6 +1066,8 @@ mod tests {
         let loaded: Record = serde_json::from_str(text).expect("loads");
         assert_eq!(loaded.agent, None);
         assert!(!loaded.health.gone);
+        // Older versions of dx write no such flag.
+        assert!(!loaded.health.discard);
         assert_eq!(loaded.stopped_at, None);
         assert!(!loaded.unclaimed);
         assert!(loaded.held_by(&who(Some("s1"), None, 1)));

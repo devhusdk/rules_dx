@@ -62,7 +62,7 @@ pub(super) fn release_idle(
     if !idle_releasable(pool, host, &servers, &bases, &record, &Snapshot::new(host)) {
         return Ok(Some(IN_USE));
     }
-    free_held(pool, host, &record)?;
+    free_held(pool, host, &record, false)?;
     Ok(None)
 }
 
@@ -85,7 +85,7 @@ pub(super) fn apply_slots(
                 slot: Some("held"),
             }
         } else {
-            delete_slot(pool, host, slot.slot, bases, None)?
+            delete_slot(pool, host, slot.slot, bases, None, record.health.discard)?
         };
         if let Some(reason) = left.slot {
             skipped_slots.push(PruneSkippedSlot {

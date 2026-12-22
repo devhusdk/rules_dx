@@ -251,10 +251,16 @@ fn lease_retrying(
 ) -> Result<Added, WorktreeError> {
     let mut skip = skipped.to_vec();
     let mut stuck_before = false;
+    let mut skips = String::new();
+    // Why: an `add` that fails prints no warnings, so the error has to name the slots it passed over.
+    let with_skips = |mut error: WorktreeError, passed: &str| {
+        error.message.push_str(passed);
+        error
+    };
     loop {
         match lease_once(pool, host, who, request, &skip, warnings, lock) {
             Ok(added) => return Ok(added),
-            Err(Missed::Failed(error)) => return Err(error),
+            Err(Missed::Failed(error)) => return Err(with_skips(error, &skips)),
             Err(Missed::Unclean {
                 error,
                 slot,
@@ -264,17 +270,20 @@ fn lease_retrying(
                 // Why: a commit that git cannot check out fails in every slot and leaves each of them half
                 // switched, so only one more slot is tried.
                 if stuck && mem::replace(&mut stuck_before, true) {
-                    return Err(error);
+                    return Err(with_skips(error, &skips));
                 }
                 let advice = if stuck {
                     "fix what git names there"
                 } else {
                     "fix its permissions or run `dx worktree prune --apply`"
                 };
+                let message = format!("skipped free slot {slot}: {}; {advice}", error.message);
+                skips.push_str("; ");
+                skips.push_str(&message);
                 warnings = kept;
                 warnings.push(Warning {
                     code: NoticeCode::SlotSkipped,
-                    message: format!("skipped free slot {slot}: {}; {advice}", error.message),
+                    message,
                 });
                 skip.push(slot);
                 lock = pool.lock()?;
@@ -453,7 +462,9 @@ pub(super) fn pool_room(
     }
     Err(WorktreeError::refused(
         "pool_full",
-        &format!("{full}; release a slot with `dx worktree release`, or raise {MAX_SLOTS_ENV}"),
+        &format!(
+            "{full}; release a slot with `dx worktree release`, delete those `dx worktree prune` lists, or raise {MAX_SLOTS_ENV}"
+        ),
     ))
 }
 
@@ -478,7 +489,9 @@ pub(super) fn delete_stale(pool: &Pool, host: &dyn Host, stale: &[u32]) {
     };
     let trash = Trash::of(pool);
     for slot in stale {
-        drop(delete_slot(pool, host, *slot, &bases, Some(&trash)));
+        // Why: only `prune --apply` deletes work that a forced release gave up. That release may have been meant
+        // to free the slot of another holder, so nobody should lose the work to an unrelated `add`.
+        drop(delete_slot(pool, host, *slot, &bases, Some(&trash), false));
     }
 }
 

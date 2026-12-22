@@ -1,7 +1,7 @@
 use crate::WorktreeError;
 use crate::git::{self, Refs};
 use crate::host::{Host, OutputBase, Server, Snapshot, same_path, scan_output_bases};
-use crate::keep::{Keep, keep, touched_within};
+use crate::keep::{Keep, keep, keep_on_reuse, touched_within};
 use crate::pool::{Health, Pool, Record, Who};
 use core::cell::Cell;
 use dx_error::code::ErrorCode;
@@ -159,14 +159,37 @@ pub(super) fn release_locked(
     if !slot_path.exists() {
         return Ok(gone_slot(pool, slot, slot_path, record.branch));
     }
+    // Why: no lease takes a slot that keeps work, so without this mark a forced release would leave a slot that
+    // nothing uses or deletes.
+    let given_up = if force {
+        keep_on_reuse(host, &pool.main, &slot_path)
+    } else {
+        None
+    };
+    let mut warnings: Vec<Warning> = given_up
+        .map(|kept| Warning {
+            code: NoticeCode::Error(kept.error_code()),
+            message: format!(
+                "slot {slot} still has work that a new lease would discard ({}); `dx worktree prune --apply` will delete it",
+                kept.reason()
+            ),
+        })
+        .into_iter()
+        .collect();
     if !record.held {
+        if given_up.is_some() {
+            stop_check(host)?;
+            let mut marked = record;
+            marked.health.discard = true;
+            pool.write(&marked)?;
+        }
         return Ok(Released {
             already_free: true,
             branch: None,
             path: slot_path,
             removed: false,
             slot: Some(slot),
-            warnings: Vec::new(),
+            warnings,
         });
     }
     let Some(_quiet) = pool.try_quiet(slot)? else {
@@ -179,7 +202,6 @@ pub(super) fn release_locked(
         matches!(hold, Hold::Reclaimable)
     };
     stop_check(host)?;
-    let mut warnings = Vec::new();
     if !reclaimable && who.bypass {
         warnings.push(Warning {
             code: NoticeCode::Error(ErrorCode::SlotLeased),
@@ -209,7 +231,7 @@ pub(super) fn release_locked(
     if !force {
         ensure_pushed(pool, host, slot, &slot_path)?;
     }
-    free_held(pool, host, &record)?;
+    free_held(pool, host, &record, given_up.is_some())?;
     Ok(Released {
         already_free: false,
         branch: record.branch,
@@ -257,6 +279,7 @@ pub(super) fn free_held(
     pool: &Pool,
     host: &dyn Host,
     record: &Record,
+    discard: bool,
 ) -> Result<(), WorktreeError> {
     let slot_path = pool.slot_path(record.slot);
     let server_left = stop_server(host, &slot_path);
@@ -269,6 +292,7 @@ pub(super) fn free_held(
     let mut freed = record.clone();
     freed.last_branch = record.branch.clone().or_else(|| record.last_branch.clone());
     freed.free();
+    freed.health.discard = discard;
     freed.last_used = host.now();
     pool.write(&freed)
 }

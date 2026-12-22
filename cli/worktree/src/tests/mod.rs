@@ -9,6 +9,7 @@ mod prune;
 mod reclaim;
 mod release;
 mod signals;
+mod submodules;
 mod support;
 mod sweep;
 #[cfg(unix)]

@@ -41,6 +41,7 @@ pub(super) fn delete_slot(
     slot: u32,
     bases: &[OutputBase],
     trash: Option<&Trash>,
+    discard: bool,
 ) -> Result<Leftover, WorktreeError> {
     let Ok(Some(_quiet)) = pool.try_quiet(slot) else {
         return Ok(Leftover {
@@ -51,6 +52,9 @@ pub(super) fn delete_slot(
     let path = pool.slot_path(slot);
     let broken = pool.record(slot).is_some_and(|record| record.health.broken);
     let guard = || {
+        if discard {
+            return None;
+        }
         keep_on_reuse(host, &pool.main, &path)
             .filter(|kept| !(broken && *kept == Keep::NoCheckout))
             .map(Keep::reason)

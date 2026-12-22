@@ -164,6 +164,51 @@ fn release_refuses_uncommitted_changes_unless_forced() {
 }
 
 #[test]
+fn only_prune_deletes_the_work_that_a_forced_release_gave_up() {
+    for blocker in [Blocker::Dirty, Blocker::Ignored, Blocker::Unpushed] {
+        for held in [true, false] {
+            let fixture = Fixture::new();
+            let pool = fixture.pool();
+            let host = FakeHost::new();
+            let me = who("s1", 10);
+            let old = ops::add(&pool, &host, &me, &create("feature/a")).expect("add");
+            if !held {
+                let _unused = ops::release(&pool, &host, &me, &old.path, false).expect("release");
+            }
+            block(&host, &old.path, blocker);
+            let listed = |host: &FakeHost| {
+                ops::prune_plan(&pool, host, ops::Trigger::LowDisk)
+                    .expect("plan")
+                    .slots
+                    .iter()
+                    .any(|slot| slot.slot == old.slot)
+            };
+            assert!(!listed(&host));
+
+            let forced = ops::release(&pool, &host, &me, &old.path, true).expect("forced");
+            assert_eq!(forced.already_free, !held);
+            assert_eq!(forced.warnings.len(), 1, "{:?}", forced.warnings);
+            assert!(listed(&host));
+
+            host.advance(31 * 24 * 60 * 60);
+            let other = ops::add(&pool, &host, &me, &create("feature/b")).expect("another slot");
+            assert_ne!(other.path, old.path);
+            assert!(old.path.exists(), "add never deletes work");
+
+            host.occupy(&old.path);
+            let busy = ops::prune(&pool, &host, true, false, None).expect("prune");
+            assert_eq!(busy.skipped_slots.len(), 1);
+            assert!(old.path.exists());
+
+            host.vacate();
+            let _pruned = ops::prune(&pool, &host, true, false, None).expect("prune");
+            assert!(!old.path.exists());
+            assert!(pool.record(old.slot).is_none());
+        }
+    }
+}
+
+#[test]
 fn release_refuses_commits_that_are_on_no_remote_unless_forced() {
     let fixture = Fixture::new();
     let pool = fixture.pool();

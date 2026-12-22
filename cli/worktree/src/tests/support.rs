@@ -813,6 +813,13 @@ pub(crate) fn existing(branch: &str) -> AddRequest {
     }
 }
 
+pub(crate) fn from_head(branch: &str) -> AddRequest {
+    AddRequest {
+        create: Some("HEAD".to_owned()),
+        ..existing(branch)
+    }
+}
+
 pub(crate) fn forced(branch: &str) -> AddRequest {
     AddRequest {
         force: true,

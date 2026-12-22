@@ -4,7 +4,7 @@ use std::collections::HashSet;
 use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::fs::File;
-use std::io::Write as _;
+use std::io::{self, ErrorKind, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -16,6 +16,7 @@ use dx_path::state;
 
 use super::WorktreeError;
 use super::host::is_gone;
+use super::index;
 
 const WRITE_TIMEOUT: Duration = Duration::from_mins(30);
 
@@ -310,32 +311,41 @@ pub(super) fn tracked(
         .collect())
 }
 
-pub(super) fn submodules(
-    checkout: &Path,
-    stop: &dyn Fn() -> Option<i32>,
-) -> Result<Vec<PathBuf>, WorktreeError> {
-    if !may_have_submodules(checkout) {
-        return Ok(Vec::new());
-    }
-    let listing = run_until(checkout, &["ls-files", "-z", "--stage"], READ_TIMEOUT, stop)?;
-    Ok(listing
-        .split('\0')
-        .filter_map(|entry| entry.strip_prefix("160000 ")?.split_once('\t'))
-        .map(|(_, name)| checkout.join(name))
-        .collect())
+/// Index entries that `git status` does not tell the whole truth about.
+#[derive(Debug, Default)]
+pub(super) struct Unwatched {
+    /// Files marked assume-unchanged or skip-worktree, whose edits `git status` hides.
+    pub files: Vec<String>,
+    pub submodules: Vec<String>,
 }
 
-// Why: this saves the `ls-files` start in the many checkouts without a submodule. Every index version stores a
-// submodule's mode as these four bytes, and a split index, which keeps its entries in another file, has a "link"
-// extension. A chance match only costs the start.
-fn may_have_submodules(checkout: &Path) -> bool {
-    let Some(index) = git_dir(checkout).and_then(|dir| fs::read(dir.join("index")).ok()) else {
-        return true;
-    };
-    let mode = 0o160_000u32.to_be_bytes();
-    index
-        .windows(mode.len())
-        .any(|bytes| bytes == mode || bytes == b"link")
+pub(super) fn unwatched(
+    checkout: &Path,
+    stop: &dyn Fn() -> Option<i32>,
+) -> Result<Unwatched, WorktreeError> {
+    let mut found = Unwatched::default();
+    // Why: this saves the `ls-files` start in the many checkouts that have no such entry.
+    if git_dir(checkout)
+        .and_then(|dir| fs::read(dir.join("index")).ok())
+        .is_some_and(|bytes| index::is_plain(&bytes))
+    {
+        return Ok(found);
+    }
+    let args = ["ls-files", "-z", "-v", "--stage"];
+    for entry in run_until(checkout, &args, READ_TIMEOUT, stop)?.split('\0') {
+        let Some((info, name)) = entry.split_once('\t') else {
+            continue;
+        };
+        // A line is "<tag> <mode> <id> <stage>", and a small letter as the tag means assume-unchanged.
+        let mut fields = info.split(' ');
+        let tag = fields.next().unwrap_or_default();
+        if fields.next() == Some("160000") {
+            found.submodules.push(name.to_owned());
+        } else if tag == "S" || tag.starts_with(|letter: char| letter.is_ascii_lowercase()) {
+            found.files.push(name.to_owned());
+        }
+    }
+    Ok(found)
 }
 
 pub(super) fn head_committed(checkout: &Path) -> Option<u64> {
@@ -418,9 +428,87 @@ fn count_beyond(
 ) -> Result<u64, WorktreeError> {
     let mut args = vec!["rev-list", "--count", "HEAD", "--not"];
     args.extend_from_slice(refs);
-    let text = run_until(checkout, &args, READ_TIMEOUT, stop)?;
+    count(checkout, &args, stop)
+}
+
+fn count(repo: &Path, args: &[&str], stop: &dyn Fn() -> Option<i32>) -> Result<u64, WorktreeError> {
+    let text = run_until(repo, args, READ_TIMEOUT, stop)?;
     text.trim().parse().map_err(|error| {
-        WorktreeError::git(&args, &format!("unreadable commit count {text:?}: {error}"))
+        WorktreeError::git(args, &format!("unreadable commit count {text:?}: {error}"))
+    })
+}
+
+/// Whether a remote has every commit of the submodules whose repositories are in the worktree's `git_dir`. Git deletes
+/// those with the worktree, also when the submodule is no longer checked out, so their branches and stashes count too.
+pub(super) fn submodules_pushed(
+    git_dir: &Path,
+    stop: &dyn Fn() -> Option<i32>,
+) -> Result<bool, WorktreeError> {
+    for repo in submodule_repositories(git_dir)? {
+        let mut args = vec![
+            // Why: the repository can name a checkout that is gone, and git does not start then.
+            "--git-dir=.",
+            "--work-tree=.",
+            "rev-list",
+            "--count",
+            "--exclude=refs/tags/*",
+            "--all",
+            "--not",
+            "--remotes",
+        ];
+        if has_only_cloned_tags(&repo) {
+            args.push("--tags");
+        }
+        if fetched_from_elsewhere(&repo) {
+            args.push("FETCH_HEAD");
+        }
+        if count(&repo, &args, stop)? > 0 {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+/// Finds `modules/<name>`, where a name can have slashes, and the submodules of submodules in their own `modules`.
+fn submodule_repositories(git_dir: &Path) -> io::Result<Vec<PathBuf>> {
+    let mut found = Vec::new();
+    let mut open = vec![git_dir.join("modules")];
+    while let Some(dir) = open.pop() {
+        let children = match fs::read_dir(&dir) {
+            Err(error) if error.kind() == ErrorKind::NotFound => continue,
+            listed => listed?,
+        };
+        for listed in children {
+            let child = listed?;
+            if !child.file_type()?.is_dir() {
+                continue;
+            }
+            let path = child.path();
+            if path.join("HEAD").is_file() {
+                open.push(path.join("modules"));
+                found.push(path);
+            } else {
+                open.push(path);
+            }
+        }
+    }
+    Ok(found)
+}
+
+// Why: a submodule can be pinned to a commit that only a tag holds. A clone packs the tags it gets, while `git tag`
+// writes a file, so without such files every tag is on the remote.
+fn has_only_cloned_tags(repo: &Path) -> bool {
+    fs::read_dir(repo.join("refs/tags")).is_ok_and(|mut tags| tags.next().is_none())
+}
+
+// Why: git fetches a pinned commit that no branch holds by its id, and only FETCH_HEAD tells that it came from the
+// remote. A fetch from "." copied it from the submodule itself.
+fn fetched_from_elsewhere(repo: &Path) -> bool {
+    fs::read_to_string(repo.join("FETCH_HEAD")).is_ok_and(|text| {
+        text.lines()
+            .next()
+            .and_then(|line| line.rsplit([' ', '\t']).next())
+            .is_some_and(|source| source != ".")
     })
 }
 

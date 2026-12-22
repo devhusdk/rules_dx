@@ -4,6 +4,7 @@ use std::io::{self, BufRead as _, BufReader, ErrorKind, Read as _};
 use std::path::{Component, Path};
 use std::time;
 
+use dx_error::code::ErrorCode;
 use dx_path::state;
 
 use super::WorktreeError;
@@ -25,12 +26,16 @@ pub(crate) enum Keep {
 
 impl Keep {
     pub(crate) const fn code(self) -> &'static str {
+        self.error_code().name()
+    }
+
+    pub(crate) const fn error_code(self) -> ErrorCode {
         match self {
-            Self::NoCheckout => "not_a_checkout",
-            Self::Operation => "operation_in_progress",
-            Self::Dirty => "dirty_slot",
-            Self::Ignored => "ignored_files",
-            Self::Unpushed => "unpushed_commits",
+            Self::NoCheckout => ErrorCode::NotACheckout,
+            Self::Operation => ErrorCode::OperationInProgress,
+            Self::Dirty => ErrorCode::DirtySlot,
+            Self::Ignored => ErrorCode::IgnoredFiles,
+            Self::Unpushed => ErrorCode::UnpushedCommits,
         }
     }
 
@@ -53,12 +58,14 @@ impl Keep {
                 "has a rebase, merge, cherry-pick, revert or bisect in progress; finish or abort it, or pass --force"
             }
             Self::Dirty => {
-                "has uncommitted changes, here or in a submodule; commit them or pass --force"
+                "has uncommitted changes, here or in a submodule, or files marked --assume-unchanged or --skip-worktree, whose changes git hides; commit them or pass --force"
             }
             Self::Ignored => {
                 "has ignored files, here or in a submodule, that would be deleted; move them out or pass --force"
             }
-            Self::Unpushed => "has commits on no remote; push them or pass --force",
+            Self::Unpushed => {
+                "has commits on no remote, or a submodule with unpushed commits or a stash; push or drop them, or pass --force"
+            }
         }
     }
 
@@ -94,7 +101,21 @@ fn kept(host: &dyn Host, main: &Path, checkout: &Path, unpushed: Unpushed) -> Op
     if !matches!(git::operation_in_progress(checkout, &stop), Ok(false)) {
         return Some(Keep::Operation);
     }
-    match git::files(checkout, &stop) {
+    if let Some(found) = kept_files(main, checkout, &stop) {
+        return Some(found);
+    }
+    let submodules_pushed = || {
+        git::admin_dir(checkout)
+            .is_some_and(|dir| matches!(git::submodules_pushed(&dir, &stop), Ok(true)))
+    };
+    if !matches!(unpushed(checkout, &stop), Ok(0)) || !submodules_pushed() {
+        return Some(Keep::Unpushed);
+    }
+    None
+}
+
+fn kept_files(main: &Path, checkout: &Path, stop: &dyn Fn() -> Option<i32>) -> Option<Keep> {
+    match git::files(checkout, stop) {
         Ok(Files::Clean) => {}
         Ok(Files::Ignored(entries)) => {
             if !all_disposable(main, checkout, &entries) {
@@ -103,31 +124,26 @@ fn kept(host: &dyn Host, main: &Path, checkout: &Path, unpushed: Unpushed) -> Op
         }
         Ok(Files::Dirty) | Err(_) => return Some(Keep::Dirty),
     }
-    if let Some(found) = kept_in_submodules(checkout, &stop) {
-        return Some(found);
-    }
-    if !matches!(unpushed(checkout, &stop), Ok(0)) {
-        return Some(Keep::Unpushed);
-    }
-    None
-}
-
-// Why: `git status` shows neither a submodule's ignored files nor any file in a submodule directory that is not
-// checked out. Once a commit without the submodule is checked out, `git clean` deletes all of them.
-fn kept_in_submodules(checkout: &Path, stop: &dyn Fn() -> Option<i32>) -> Option<Keep> {
-    let Ok(submodules) = git::submodules(checkout, stop) else {
+    let Ok(unwatched) = git::unwatched(checkout, stop) else {
         return Some(Keep::Dirty);
     };
-    submodules.iter().find_map(|path| {
+    // Why: a sparse checkout marks the files it leaves out as skip-worktree, and those are not on disk.
+    if unwatched
+        .files
+        .iter()
+        .any(|name| fs::symlink_metadata(checkout.join(name)).is_ok())
+    {
+        return Some(Keep::Dirty);
+    }
+    // Why: `git status` shows neither a submodule's ignored files nor any file in a submodule directory that is not
+    // checked out. Once a commit without the submodule is checked out, `git clean` deletes all of them.
+    unwatched.submodules.iter().find_map(|name| {
+        let path = checkout.join(name);
         if path.join(".git").is_file() {
-            return match git::files(path, stop) {
-                Ok(Files::Clean) => kept_in_submodules(path, stop),
-                Ok(Files::Ignored(_)) => Some(Keep::Ignored),
-                Ok(Files::Dirty) | Err(_) => Some(Keep::Dirty),
-            };
+            return kept_files(&main.join(name), &path, stop);
         }
         // A `.git` directory here is a whole repository, whose branches would be deleted too.
-        (!is_empty_or_gone(path)).then_some(Keep::Ignored)
+        (!is_empty_or_gone(&path)).then_some(Keep::Ignored)
     })
 }
 

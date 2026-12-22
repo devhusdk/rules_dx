@@ -275,7 +275,7 @@ error_codes! {
     DirtySlot = "dirty_slot" {
         cause: Input,
         summary: "The worktree has changes that are not committed.",
-        explanation: "`dx worktree release` deletes or reuses the files of a worktree, so it stops when that would lose work. With `--force` it throws the changes away.",
+        explanation: "`dx worktree release` deletes or reuses the files of a worktree, so it stops when that would lose work. A file marked `--assume-unchanged` or `--skip-worktree` counts as changed, because git hides its changes. With `--force` it throws the changes away.",
         next: "commit the changes and run the command again.",
     }
     DiskFull = "disk_full" {
@@ -568,7 +568,7 @@ error_codes! {
         cause: Input,
         summary: "The repository has as many slots as you allow, and none is free.",
         explanation: "`DX_WORKTREE_MAX_SLOTS` limits how many slots dx makes, because each one takes disk and memory. dx reuses a free slot when there is one, but not a slot with work that would be lost.",
-        next: "release a slot with `dx worktree release`, or raise `DX_WORKTREE_MAX_SLOTS`.",
+        next: "release a slot with `dx worktree release`, delete the slots that `dx worktree prune` lists, or raise `DX_WORKTREE_MAX_SLOTS`.",
     }
     PoolUnavailable = "pool_unavailable" {
         cause: Host,
@@ -687,7 +687,7 @@ error_codes! {
     UnpushedCommits = "unpushed_commits" {
         cause: Input,
         summary: "The worktree has commits that are on no remote.",
-        explanation: "Those commits are only on this machine, so dx keeps the worktree. With `--force`, `dx worktree release` frees it anyway. Commits on a branch stay on that branch, but commits on a detached `HEAD` are then hard to find.",
+        explanation: "Those commits are only on this machine, so dx keeps the worktree. The commits and stashes of its submodules count too, because they are deleted with it. With `--force`, `dx worktree release` frees it anyway. Commits on a branch stay on that branch, but commits on a detached `HEAD` are then hard to find.",
         next: "push the commits and run the command again.",
     }
     UnreadableBep = "unreadable_bep" {

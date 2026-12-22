@@ -13,6 +13,9 @@ pub mod hook;
 #[cfg(test)]
 mod hooks_tests;
 pub mod host;
+mod index;
+#[cfg(test)]
+mod index_tests;
 mod keep;
 pub mod ops;
 pub mod pool;

@@ -20,7 +20,11 @@ pub(super) fn prunable_slots(
     let now = host.now();
     let mut prunable: Vec<u32> = records
         .iter()
-        .filter(|record| !record.held && now.saturating_sub(record.last_used) >= STALE_AFTER_SECS)
+        .filter(|record| {
+            !record.held
+                && (record.health.discard
+                    || now.saturating_sub(record.last_used) >= STALE_AFTER_SECS)
+        })
         .map(|record| record.slot)
         .collect();
     if disk {

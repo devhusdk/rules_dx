@@ -126,6 +126,291 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			},
 		},
 		{
+			name: "the app goes with its sources, not with its .app.src", lang: "erlang",
+			steps: []fixture.Step{
+				{
+					Write: files{"src/demo.app.src": "{application, demo, []}.\n", "src/demo.erl": "-module(demo).\n", "test/demo_tests.erl": "-module(demo_tests).\n"},
+					Want:  files{"erlang_app": "erlang_app", "demo_test": "erlang_eunit_test", "test_modules": "erlang_bytecode", "test_erlang_app": "erlang_test_app", "test_erlc_opts": "erlang_erlc_opts"},
+				},
+				{Remove: []string{"src/demo.app.src"}, Want: files{"erlang_app": "erlang_app", "demo_test": "erlang_eunit_test"}},
+				{Remove: []string{"src/demo.erl"}, Want: files{"erlang_app": "", "demo_test.target": `":test_erlang_app"`, "test_modules.srcs": `["test/demo_tests.erl"]`, "test_erlang_app.app_name": `"demo"`}},
+			},
+		},
+		{
+			name: "only the app without sources goes", lang: "erlang",
+			build: "erlang_app(\n    name = \"a\",\n    srcs = [\"src/a.erl\"],\n    app_name = \"a\",\n)\n\nerlang_app(\n    name = \"b\",\n    srcs = [\"src/b.erl\"],\n    app_name = \"b\",\n)\n\n" +
+				"erlang_test_app(\n    name = \"test_erlang_app\",\n    app_name = \"b\",\n)\n\nerlang_erlc_opts(\n    name = \"test_erlc_opts\",\n    values = [\"-DTEST=1\"],\n)\n\n" +
+				"erlang_bytecode(\n    name = \"test_modules\",\n    srcs = [\"test/b_tests.erl\"],\n    outs = [\"test/b_tests.beam\"],\n    erlc_opts = \":test_erlc_opts\",\n    deps = [\":test_erlang_app\"],\n)\n\n" +
+				"erlang_eunit_test(\n    name = \"b_test\",\n    compiled_suites = [\":test_modules\"],\n    target = \":test_erlang_app\",\n)\n",
+			steps: []fixture.Step{{
+				Write: files{"src/b.erl": "-module(b).\n", "test/b_tests.erl": "-module(b_tests).\n"},
+				Want: files{
+					"a": "", "b": "erlang_app", "b_test.target": `":test_erlang_app"`, "test_modules.deps": `[":test_erlang_app"]`,
+					"test_erlang_app.app_name": `"b"`, "test_erlc_opts.values": `["-DTEST=1"]`,
+				},
+			}},
+		},
+		{
+			name: "rules named like the generated tests keep their attributes", lang: "erlang",
+			build: "erlang_test_app(\n    name = \"test_erlang_app\",\n    app_name = \"demo\",\n)\n\nerlang_eunit_test(\n    name = \"demo_test\",\n    compiled_suites = [\":suites\"],\n    target = \":test_erlang_app\",\n)\n",
+			steps: []fixture.Step{{
+				Write: files{"src/demo.app.src": "{application, demo, []}.\n", "src/demo.erl": "-module(demo).\n"},
+				Want:  files{"erlang_app": "erlang_app", "test_erlang_app.app_name": `"demo"`, "demo_test.compiled_suites": `[":suites"]`, "demo_test.target": `":test_erlang_app"`},
+			}},
+		},
+		{
+			name: "a second app beside the one of .app.src stays", lang: "erlang",
+			build: "erlang_app(\n    name = \"b\",\n    srcs = [\"src/b.erl\"],\n    app_name = \"b\",\n)\n",
+			steps: []fixture.Step{{
+				Write: files{"src/demo.app.src": "{application, demo, []}.\n", "src/demo.erl": "-module(demo).\n", "src/b.erl": "-module(b).\n"},
+				Want:  files{"erlang_app": "erlang_app", "b.srcs": `["src/b.erl"]`},
+			}},
+		},
+		{
+			name: "a renamed NIF replaces the generated one only", lang: "erlang",
+			build: "erlang_nif(\n    name = \"mine\",\n    srcs = [\"c_src/demo.c\"],\n    copts = [\"-O3\"],\n)\n",
+			steps: []fixture.Step{
+				{
+					Write: files{"src/demo.app.src": "{application, demo, []}.\n", "src/demo.erl": "-module(demo).\n-on_load(init/0).\ninit() -> erlang:load_nif(\"./old\", 0).\n", "c_src/demo.c": ""},
+					Want:  files{"old": "erlang_nif", "mine": "erlang_nif", "erlang_app.nifs": `[":old"]`},
+				},
+				{
+					Write: files{"src/demo.erl": "-module(demo).\n-on_load(init/0).\ninit() -> erlang:load_nif(\"./new\", 0).\n"},
+					Want:  files{"old": "", "new": "erlang_nif", "mine.copts": `["-O3"]`, "erlang_app.nifs": `[":new"]`},
+				},
+			},
+		},
+		{
+			name: "a source that a macro may write counts as there", lang: "elixir",
+			build: "generate(name = \"gen\")\n\nelixir_app(\n    name = \"demo\",\n    srcs = [\"lib/demo.ex\"],\n)\n",
+			steps: []fixture.Step{{Want: files{"demo.srcs": `["lib/demo.ex"]`}}},
+		},
+		{
+			name: "a source that a macro may write counts as there", lang: "julia",
+			build: "generate(name = \"gen\")\n\njulia_library(\n    name = \"Demo\",\n    srcs = [\"src/Demo.jl\"],\n)\n",
+			steps: []fixture.Step{{Want: files{"Demo.srcs": `["src/Demo.jl"]`}}},
+		},
+		{
+			name: "rules of another language write no sources", lang: "julia",
+			build: "python_library(\n    name = \"tool\",\n    srcs = [\"tool.py\"],\n)\n\njulia_library(\n    name = \"Demo\",\n    srcs = [\"src/Demo.jl\"],\n)\n",
+			steps: []fixture.Step{{Want: files{"Demo": "", "tool": "python_library"}}},
+		},
+		{
+			name: "rules outlive mix.exs only with their sources", lang: "elixir",
+			steps: []fixture.Step{
+				{
+					Write: files{"mix.exs": "defmodule Demo.MixProject do\n  def project, do: [app: :demo]\nend\n", "lib/demo.ex": "defmodule Demo do\nend\n", "test/demo_test.exs": "defmodule DemoTest do\nend\n"},
+					Want:  files{"demo": "elixir_app", "demo_test": "elixir_test"},
+				},
+				{Remove: []string{"mix.exs"}, Want: files{"demo": "elixir_app", "demo_test": "elixir_test"}},
+				{Remove: []string{"lib/demo.ex"}, Want: files{"demo": "", "demo_test": "elixir_test"}},
+				{Remove: []string{"test/demo_test.exs"}, Want: files{"demo_test": ""}},
+			},
+		},
+		{
+			name: "rules outlive Project.toml only with their sources", lang: "julia",
+			steps: []fixture.Step{
+				{
+					Write: files{"Project.toml": "name = \"Demo\"\nuuid = \"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa\"\n", "src/Demo.jl": "module Demo\nend\n", "test/runtests.jl": "using Demo\n"},
+					Want:  files{"Demo": "julia_library", "Demo_test": "julia_test"},
+				},
+				{Remove: []string{"Project.toml"}, Want: files{"Demo": "julia_library", "Demo_test": "julia_test"}},
+				{Remove: []string{"src/Demo.jl", "test/runtests.jl"}, Want: files{"Demo": "", "Demo_test": ""}},
+			},
+		},
+		{
+			name: "the package metadata outlives the last library, for rules that use it", lang: "dart",
+			steps: []fixture.Step{
+				{Write: files{"pubspec.yaml": "name: demo\n", "lib/demo.dart": "int a() => 1;\n"}, Want: files{"demo": "dart_library", "pubspec-metadata": "dart_package_metadata"}},
+				{Remove: []string{"pubspec.yaml"}, Want: files{"demo": "dart_library", "pubspec-metadata": "dart_package_metadata"}},
+				{Remove: []string{"lib/demo.dart"}, Want: files{"demo": "", "pubspec-metadata": "dart_package_metadata"}},
+			},
+		},
+		{
+			name: "an app goes with its entry point", lang: "swift",
+			steps: []fixture.Step{
+				{Write: files{"Demo.swift": "import UIKit\n@main\nclass A: UIResponder, UIApplicationDelegate {}\n"}, Want: files{"demo": "swift_library", "demo_app": "apple_ios_app"}},
+				{Write: files{"Demo.swift": "import UIKit\nclass A: UIResponder {}\n"}, Want: files{"demo": "swift_library", "demo_app": ""}},
+				{Write: files{"Demo.swift": "import UIKit\n@main\nclass A: UIResponder, UIApplicationDelegate {}\n"}, Want: files{"demo_app": "apple_ios_app"}},
+				{Remove: []string{"Demo.swift"}, Want: files{"demo": "", "demo_app": ""}},
+			},
+		},
+		{
+			name: "an app with an entry of its own stays", lang: "swift",
+			build: "apple_ios_app(\n    name = \"demo_app\",\n    entry = \":main\",\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"Demo.swift": "import UIKit\n@main\nclass A: UIResponder, UIApplicationDelegate {}\n"}, Want: files{"demo_app.entry": "\":main\""}},
+				{Remove: []string{"Demo.swift"}, Want: files{"demo": "", "demo_app.entry": "\":main\""}},
+			},
+		},
+		{
+			name: "an app with attributes of its own stays", lang: "swift",
+			build: "apple_ios_app(\n    name = \"demo_app\",\n    bundle_id = \"com.mine.demo\",\n    entry = \":demo\",\n    platforms = [\"ios_sim_arm64\"],\n    version = \"1.0\",\n)\n",
+			steps: []fixture.Step{{Write: files{"Demo.swift": "import UIKit\nclass A: UIResponder {}\n"}, Want: files{"demo": "swift_library", "demo_app.entry": "\":demo\""}}},
+		},
+		{
+			name: "an app of a library in another language stays", lang: "swift",
+			build: "objc_library(\n    name = \"demo\",\n    srcs = [\"main.m\"],\n)\n\napple_ios_app(\n    name = \"demo_app\",\n    entry = \":demo\",\n)\n",
+			steps: []fixture.Step{{Write: files{"main.m": ""}, Want: files{"demo_app": "apple_ios_app"}}},
+		},
+		{
+			name: "a hand-written npm package outside a workspace stays", lang: "javascript",
+			build: "npm_package(\n    name = \"pkg\",\n    srcs = [\"package.json\", \":a\"],\n)\n",
+			steps: []fixture.Step{{Write: files{"package.json": "{}\n", "a.js": "export const a = 1;\n"}, Want: files{"a": "javascript_library", "pkg.srcs": `["package.json",":a"]`}}},
+		},
+		{
+			name: "an npm package that lists no package.json stays", lang: "javascript",
+			build: "npm_package(\n    name = \"pkg\",\n    srcs = [\":a\"],\n)\n",
+			steps: []fixture.Step{{Write: files{"a.js": "export const a = 1;\n"}, Want: files{"a": "javascript_library", "pkg.srcs": `[":a"]`}}},
+		},
+		{
+			name: "a config of another file stays", lang: "typescript",
+			build: "typescript_config(\n    name = \"tsconfig\",\n    src = \"tsconfig.app.json\",\n    deps = [\"//x:tsconfig\"],\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"tsconfig.app.json": "{}\n"}, Want: files{"tsconfig.src": "\"tsconfig.app.json\"", "tsconfig.deps": `["//x:tsconfig"]`}},
+			},
+		},
+		{
+			name: "the npm package goes with package.json", lang: "javascript",
+			steps: []fixture.Step{
+				{
+					Write: files{"../../pnpm-lock.yaml": "lockfileVersion: '9.0'\n", "../../pnpm-workspace.yaml": "packages:\n  - pkg/*\n", "package.json": "{}\n", "a.js": "export const a = 1;\n"},
+					Want:  files{"pkg": "npm_package", "pkg.srcs": `["package.json",":a"]`},
+				},
+				{Remove: []string{"package.json"}, Want: files{"a": "javascript_library", "pkg": ""}},
+			},
+		},
+		{
+			name: "the npm package goes with package.json", lang: "typescript",
+			steps: []fixture.Step{
+				{
+					Write: files{"../../tsconfig.json": "{}\n", "../../pnpm-lock.yaml": "lockfileVersion: '9.0'\n", "../../pnpm-workspace.yaml": "packages:\n  - pkg/*\n", "package.json": "{}\n", "a.ts": "export const a = 1;\n"},
+					Want:  files{"pkg": "npm_package", "pkg.srcs": `["package.json",":a"]`},
+				},
+				{Remove: []string{"package.json"}, Want: files{"a": "typescript_library", "pkg": ""}},
+			},
+		},
+		{
+			name: "bindings follow the options and services of a schema", lang: "protobuf",
+			steps: []fixture.Step{
+				{
+					Write: files{
+						"../../MODULE.bazel": "bazel_dep(name = \"rules_go\")\nbazel_dep(name = \"rules_java\")\nbazel_dep(name = \"grpc-java\")\n",
+						"user.proto":         "syntax = \"proto3\";\npackage user;\noption go_package = \"example.com/user\";\nservice Users {}\n",
+					},
+					Want: files{"demo_proto": "proto_library", "demo_go_proto.compilers": `["@rules_go//proto:go_proto","@rules_go//proto:go_grpc_v2"]`, "demo_java_proto": "java_proto_library", "demo_java_grpc": "java_grpc_library"},
+				},
+				{
+					Write: files{"user.proto": "syntax = \"proto3\";\npackage user;\noption go_package = \"example.com/user\";\n"},
+					Want:  files{"demo_go_proto": "go_proto_library", "demo_go_proto.compilers": "", "demo_java_proto": "java_proto_library", "demo_java_grpc": ""},
+				},
+				{
+					Write: files{"user.proto": "syntax = \"proto3\";\npackage user;\n"},
+					Want:  files{"demo_proto": "proto_library", "demo_go_proto": "", "demo_java_proto": "java_proto_library"},
+				},
+				{
+					Write:  files{"account.proto": "syntax = \"proto3\";\npackage user;\n"},
+					Remove: []string{"user.proto"},
+					Want:   files{"demo_proto.srcs": `["account.proto"]`, "demo_java_proto": "java_proto_library"},
+				},
+				{Remove: []string{"account.proto"}, Want: files{"demo_proto": "", "demo_java_proto": ""}},
+			},
+		},
+		{
+			name: "a binary follows its renamed entry point", lang: "javascript",
+			build: "javascript_binary(\n    name = \"main_bin\",\n    data = [\":old\"],\n    main = \"main.js\",\n    node_modules = \"//:node_modules\",\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"main.js": "export {};\n"}, Want: files{"main_bin.main": `"main.js"`, "main_bin.data": `[":main"]`, "main_bin.node_modules": `"//:node_modules"`}},
+				{Write: files{"main.mjs": "export {};\n"}, Remove: []string{"main.js"}, Want: files{"main.srcs": `["main.mjs"]`, "main_bin.main": `"main.mjs"`, "main_bin.data": `[":main"]`}},
+			},
+		},
+		{
+			name: "a binary keeps an entry point of its own", lang: "javascript",
+			build: "javascript_binary(\n    name = \"main_bin\",\n    data = [\":cli\", \":main\"],\n    main = \"cli.js\",\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"main.js": "export {};\n", "cli.js": "export {};\n"}, Want: files{"main_bin.main": `"cli.js"`, "main_bin.data": `[":cli",":main"]`}},
+				{Replace: `main = "cli.js"`, New: `main = "//x:made.js"`, Want: files{"main_bin.main": `"//x:made.js"`, "main_bin.data": `[":cli",":main"]`}},
+				{Replace: `main = "//x:made.js"`, New: `main = "src/main.js"`, Write: files{"src/main.js": "export {};\n"}, Want: files{"main_bin.main": `"src/main.js"`, "main_bin.data": `[":cli",":main"]`}},
+				{Remove: []string{"src/main.js"}, Want: files{"main_bin.main": `"src/main.js"`}},
+			},
+		},
+		{
+			name: "a binary keeps an entry point that is not a string", lang: "javascript",
+			build: "MAIN = \"cli.js\"\n\njavascript_binary(\n    name = \"main_bin\",\n    data = [\":main\"],\n    main = MAIN,\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"main.js": "export {};\n", "cli.js": "export {};\n"}, Want: files{"main": "javascript_library", "main_bin.main": "MAIN"}},
+				{Replace: "main = MAIN", New: "main = \"cli\" + \".js\"", Want: files{"main_bin.main": `"cli"+".js"`}},
+				{Remove: []string{"main.js"}, Want: files{"main": "", "main_bin.main": `"cli"+".js"`}},
+			},
+		},
+		{
+			name: "a binary keeps an entry point that is not a string", lang: "typescript",
+			build: "MAIN = \"cli.ts\"\n\ntypescript_binary(\n    name = \"main_bin\",\n    srcs = [\"main.ts\"],\n    main = MAIN,\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"../../tsconfig.json": "{}\n", "main.ts": "export {};\n"}, Want: files{"main_bin.srcs": `["main.ts"]`, "main_bin.main": "MAIN"}},
+				{Remove: []string{"main.ts"}, Want: files{"main_bin.srcs": `["main.ts"]`, "main_bin.main": "MAIN"}},
+			},
+		},
+		{
+			name: "an entry point that a macro may write counts as there", lang: "javascript",
+			build: "bundle(name = \"b\")\n\njavascript_binary(\n    name = \"main_bin\",\n    data = [\":b\", \":main\"],\n    main = \"main.mjs\",\n)\n",
+			steps: []fixture.Step{{Write: files{"main.js": "export {};\n"}, Want: files{"main": "javascript_library", "main_bin.main": `"main.mjs"`, "main_bin.data": `[":b",":main"]`}}},
+		},
+		{
+			name: "a package.json that a macro may write counts as there", lang: "javascript",
+			build: "manifest(name = \"m\")\n\nnpm_package(\n    name = \"pkg\",\n    srcs = [\"package.json\", \":a\"],\n)\n",
+			steps: []fixture.Step{{Write: files{"a.js": "export const a = 1;\n"}, Want: files{"a": "javascript_library", "pkg.srcs": `["package.json",":a"]`}}},
+		},
+		{
+			name: "an npm package with other files outlives package.json", lang: "typescript",
+			build: "npm_package(\n    name = \"pkg\",\n    srcs = [\"package.json\", \"README.md\"],\n)\n",
+			steps: []fixture.Step{{Write: files{"README.md": ""}, Want: files{"pkg.srcs": `["README.md","package.json"]`}}},
+		},
+		{
+			name: "a binary with a nested entry point stays", lang: "typescript",
+			build: "typescript_binary(\n    name = \"main_bin\",\n    srcs = [\"src/main.ts\"],\n    main = \"src/main.ts\",\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"../../tsconfig.json": "{}\n", "src/main.ts": "export {};\n"}, Want: files{"main_bin.main": `"src/main.ts"`}},
+				{Write: files{"main.ts": "export {};\n"}, Want: files{"main_bin.srcs": `["src/main.ts"]`, "main_bin.main": `"src/main.ts"`}},
+			},
+		},
+		{
+			name: "a binary keeps an entry point of its own", lang: "python",
+			build: "python_binary(\n    name = \"main_bin\",\n    main = \"cli.py\",\n    deps = [\":cli\", \":main\"],\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"main.py": "", "cli.py": ""}, Want: files{"main_bin.main": `"cli.py"`, "main_bin.deps": `[":cli",":main"]`}},
+				{Replace: `main = "cli.py"`, New: `main = "src/main.py"`, Write: files{"src/main.py": ""}, Want: files{"main_bin.main": `"src/main.py"`, "main_bin.deps": `[":cli",":main"]`}},
+			},
+		},
+		{
+			name: "a binary follows its renamed entry point", lang: "typescript",
+			steps: []fixture.Step{
+				{Write: files{"../../tsconfig.json": "{}\n", "main.ts": "export {};\n"}, Want: files{"main_bin.srcs": `["main.ts"]`, "main_bin.main": `"main.ts"`}},
+				{Write: files{"main.mts": "export {};\n"}, Remove: []string{"main.ts"}, Want: files{"main_bin.srcs": `["main.mts"]`, "main_bin.main": `"main.mts"`}},
+			},
+		},
+		{
+			name: "a binary keeps an entry point of its own", lang: "typescript",
+			build: "typescript_binary(\n    name = \"main_bin\",\n    srcs = [\"cli.ts\"],\n    main = \"cli.ts\",\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"../../tsconfig.json": "{}\n", "main.ts": "export {};\n", "cli.ts": "export {};\n"}, Want: files{"main_bin.srcs": `["cli.ts"]`, "main_bin.main": `"cli.ts"`}},
+				{Replace: `main = "cli.ts"`, New: `visibility = []`, Want: files{"main_bin.srcs": `["cli.ts"]`, "main_bin.main": ""}},
+				{Remove: []string{"cli.ts"}, Want: files{"main_bin.srcs": `["cli.ts"]`, "main_bin.main": ""}},
+			},
+		},
+		{
+			name: "a Rust binding goes when the library has two schemas", lang: "flatbuffers",
+			steps: []fixture.Step{
+				{
+					Write: files{"../../MODULE.bazel": "bazel_dep(name = \"rules_cc\")\nbazel_dep(name = \"rules_rust\")\n", "a.fbs": "table A {}\n"},
+					Want:  files{"demo": "flatbuffers_library", "demo_cc": "flatbuffers_cc_library", "demo_rust": "flatbuffers_rust_library"},
+				},
+				{Write: files{"b.fbs": "table B {}\n"}, Want: files{"demo.srcs": `["a.fbs","b.fbs"]`, "demo_cc": "flatbuffers_cc_library", "demo_rust": ""}},
+				{Remove: []string{"a.fbs"}, Want: files{"demo.srcs": `["b.fbs"]`, "demo_rust": "flatbuffers_rust_library"}},
+				{Remove: []string{"b.fbs"}, Want: files{"demo": "", "demo_cc": "", "demo_rust": ""}},
+			},
+		},
+		{
 			name: "an embedded file is renamed beside a shell test", lang: "go", build: shTest,
 			steps: []fixture.Step{
 				{Write: files{"demo.go": "package demo\n\nimport _ \"embed\"\n\n//go:embed a.txt\nvar a string\n", "a.txt": ""}, Want: files{"demo.embedsrcs": `["a.txt"]`}},
@@ -149,6 +434,20 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 					Want: files{"demo.string_srcs": `["b.txt","//x:made.txt"]`},
 				},
 				{Write: files{"a.d": "unittest {}\n"}, Remove: []string{"b.txt"}, Want: files{"demo.string_srcs": `["//x:made.txt"]`, "demo_test.string_srcs": `["//x:made.txt"]`}},
+			},
+		},
+		{
+			name: "a test goes with the last unittest, a binary with its main", lang: "d",
+			build: "d_binary(\n    name = \"tool\",\n    srcs = [\"run.d\"],\n)\n\nd_test(\n    name = \"by_hand\",\n    srcs = [\"a.d\"],\n)\n",
+			steps: []fixture.Step{
+				{
+					Write: files{"a.d": "module pkg.demo.a;\nunittest {}\n", "run.d": "void main() {}\n"},
+					Want:  files{"demo": "d_library", "demo_test": "d_test", "run": "d_binary", "tool": "d_binary", "by_hand": "d_test"},
+				},
+				{
+					Write: files{"a.d": "module pkg.demo.a;\n", "run.d": "module pkg.demo.run;\n"},
+					Want:  files{"demo": "d_library", "demo_test": "", "run": "", "tool": "d_binary", "by_hand": "d_test"},
+				},
 			},
 		},
 		{

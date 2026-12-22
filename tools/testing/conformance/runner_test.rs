@@ -583,6 +583,28 @@ mod tests {
     }
 
     #[test]
+    fn stage_copies_the_dlls_beside_an_exe() {
+        let root = tmp_dir().join("stage_dlls");
+        let pkg = root.join("pkg");
+        fs::create_dir_all(&pkg).expect("package dir must create");
+        fs::write(pkg.join("tool.exe"), "exe").expect("subject must write");
+        fs::write(pkg.join("other.exe"), "other").expect("other subject must write");
+        fs::write(pkg.join("runtime.dll"), "dll").expect("dll must write");
+        let staged = stage(
+            &pkg.join("tool.exe"),
+            "_main/pkg/tool.exe",
+            &root.join("out"),
+            false,
+        );
+        let dir = staged.parent().expect("staged subject must have a dir");
+        assert_eq!(
+            fs::read_to_string(dir.join("runtime.dll")).expect("dll must stage"),
+            "dll"
+        );
+        assert!(!dir.join("other.exe").exists());
+    }
+
+    #[test]
     fn stage_ignores_runfiles_built_beside_the_subject() {
         let root = tmp_dir().join("stage_built_runfiles");
         let pkg = root.join("pkg");
@@ -700,6 +722,7 @@ mod tests {
             .and_then(|parent| parent.file_name())
             .and_then(|parent| parent.to_str())
             .is_some_and(|parent| has_extension(parent, "siblings"));
+        let loads_dlls = subject.extension().is_some_and(|found| found == "exe");
         let parent = subject.parent().expect("subject has a parent");
         let siblings = fs::read_dir(parent)
             .unwrap_or_else(|error| panic!("read {}: {error}", parent.display()));
@@ -711,8 +734,9 @@ mod tests {
             if has_extension(file, "runfiles") || has_extension(file, "runfiles_manifest") {
                 continue;
             }
-            let wanted =
-                file.starts_with(&format!("{stem}.")) || (sibling_dir && sibling.path().is_file());
+            let wanted = file.starts_with(&format!("{stem}."))
+                || (sibling_dir && sibling.path().is_file())
+                || (loads_dlls && has_extension(file, "dll"));
             if wanted && !dir.join(file).exists() {
                 let _sibling = fs::copy(sibling.path(), dir.join(file)).expect("sibling must copy");
             }

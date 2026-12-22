@@ -395,6 +395,8 @@ dx update --outdated github-actions bazel:.bazelversion
 
 `--outdated` reads registries, writes nothing and starts no Bazel build. It ignores yanked versions and prereleases. It skips path, git, workspace and renamed entries; the npm specs `workspace:`, `file:`, `link:`, `portal:`, `catalog:`, `npm:`, `git`, `github:`, `http` and `owner/repo`; and PyPI direct references or requirements without a version specifier.
 
+When a manifest has merge conflict markers, the lookup of its set fails and names the file. Resolve the conflict, then run it again.
+
 | Set | Source |
 | --- | --- |
 | `bazel` | Each `bazel_dep` in `MODULE.bazel` against the Bazel Central Registry. Skips modules with a path, git or archive override, and modules that an included file overrides. Skips `rules_dx`: run `dx upgrade`. |

@@ -545,7 +545,13 @@ mod tests {
         fs::write(slot.join("marker"), "changed again").expect("marker");
         repo.commit("two");
         fs::remove_dir_all(src.join("bazel-bin")).expect("pruned output base");
-        repo.runs(&slot, &["worktree", "release"]);
+        for args in [
+            ["worktree", "release"].as_slice(),
+            &["worktree", "--help"],
+            &["worktree", "release", "--help"],
+        ] {
+            repo.runs(&slot, args);
+        }
         assert_eq!(repo.builds(), built);
 
         let here = fs::canonicalize(repo.root()).expect("canonical");

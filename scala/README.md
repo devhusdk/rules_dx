@@ -24,8 +24,9 @@ reads that one.
 ### Writing targets
 
 Targets compile with `-deprecation` and `-feature`, and Scala 2.13 also with
-`-Xlint:_`. Warnings fail the build unless a target turns that off. Other
-attributes pass through to `rules_scala`.
+`-Xlint:_`. Warnings fail the build unless a target turns that off. In Scala
+2.13, using a class from a dependency that is not in the target's own `deps` is
+such a warning. Other attributes pass through to `rules_scala`.
 
 ## Quality
 

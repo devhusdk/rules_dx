@@ -81,10 +81,24 @@ mod tests {
     fn ignores_wrong_signature_and_short_tags() {
         let temp = dx_test_scratch::tempdir("dx-worktree-cache-");
         let local = state::local_dir(temp.path());
-        fs::create_dir_all(local.join("a")).unwrap();
-        fs::write(local.join("a").join(TAG_NAME), "Signature: nope").unwrap();
-        fs::create_dir_all(local.join("b")).unwrap();
-        fs::write(local.join("b").join(TAG_NAME), "Sig").unwrap();
+        let elsewhere = temp.path().join("elsewhere");
+        tag(&elsewhere);
+        for (name, text) in [
+            ("a", "Signature: 00000000000000000000000000000000\n"),
+            ("b", "Sig"),
+        ] {
+            let _tag = dx_testing::write_at(&local.join(name), TAG_NAME, text);
+        }
+        for (name, target) in [
+            ("c", elsewhere.join(TAG_NAME)),
+            ("d", elsewhere.join("gone")),
+        ] {
+            fs::create_dir_all(local.join(name)).unwrap();
+            #[cfg(unix)]
+            std::os::unix::fs::symlink(target, local.join(name).join(TAG_NAME)).unwrap();
+            #[cfg(not(unix))]
+            drop(target);
+        }
         assert_eq!(slot_caches(temp.path()), Vec::<PathBuf>::new());
     }
 

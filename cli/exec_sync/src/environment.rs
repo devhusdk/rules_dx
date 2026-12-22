@@ -119,7 +119,6 @@ pub(crate) fn stage_env_side(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use core::time::Duration;
     use dx_atomic_fs::lease::GenerationUse;
     #[cfg(unix)]
     use dx_cli_testing::set_mode;
@@ -161,7 +160,7 @@ mod tests {
             id.as_str(),
         )
         .expect("lease path");
-        let freed = dx_test_wait::lock_free(&path, Duration::from_secs(5));
+        let freed = dx_test_wait::lock_free(&path, dx_test_wait::time_left());
         assert!(
             freed.is_ok(),
             "releasing the staging lease makes the generation prunable again: {freed:?}"

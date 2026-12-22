@@ -2,9 +2,7 @@ mod auto_sync;
 #[cfg(test)]
 mod changed_coverage_tests;
 
-pub mod first_run;
 pub mod preset_sync;
-pub mod remote_cache;
 #[cfg(test)]
 pub(crate) mod test_support;
 mod umbrella;

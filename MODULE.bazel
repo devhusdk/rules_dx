@@ -436,6 +436,7 @@ single_version_override(
     patches = [
         "//patches/rules_apple:llvm_coverage_map.patch",
         "//patches/rules_apple:registered_toolchains_lazy.patch",
+        "//patches/rules_apple:python_explicit_init.patch",
     ],
     version = "5.5.0",
 )
@@ -691,10 +692,6 @@ use_repo(scala_config, "dx_scala_toolchains", "rules_scala_config")
 dx_rust_settings = use_repo_rule("//config:rust_settings.bzl", "dx_rust_settings")
 
 dx_rust_settings(name = "dx_rust_settings")
-
-dx_isolation_host = use_repo_rule("//tools/testing/hermetic:host_facts.bzl", "dx_isolation_host")
-
-dx_isolation_host(name = "dx_isolation_host")
 
 scala = use_extension("//scala/private/toolchain:deps_extension.bzl", "scala")
 use_repo(

@@ -7,5 +7,5 @@
     "source=dx-bazel-cache,target=/home/vscode/.cache/bazel,type=volume"
   ],
   "onCreateCommand": "sudo chown -R vscode:vscode /home/vscode/.cache",
-  "postCreateCommand": "dx sync"
+  "postCreateCommand": "bazel run @rules_dx//dx/launch:dx -- sync"
 }

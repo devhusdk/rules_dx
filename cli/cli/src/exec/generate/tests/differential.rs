@@ -148,6 +148,8 @@ impl World {
             runner,
             serial: 0,
         };
+        // Why: only a change of a host file that an earlier run recorded has to rerun generate.
+        world.fetch_sdk();
         world.converge();
         world
     }
@@ -221,6 +223,15 @@ impl World {
 
     fn write_outside(&self, rel: &str, text: &str) {
         dx_test_scratch::write_settled(self.outside.path(), rel, text).expect("write");
+    }
+
+    fn fetch_sdk(&self) {
+        let text = format!("sdk{}\n", self.serial);
+        self.write_outside("sdk.conf", &text);
+        host_inputs::fetch(
+            &self.harness.query.output_base,
+            &host_inputs::file_input(&self.outside.path().join("sdk.conf"), &text),
+        );
     }
 
     fn edit(&mut self) -> (String, Expect) {
@@ -432,14 +443,9 @@ impl World {
             }
             22 => {
                 self.serial += 1;
-                let text = format!("sdk{}\n", self.serial);
-                self.write_outside("sdk.conf", &text);
-                host_inputs::fetch(
-                    &self.harness.query.output_base,
-                    &host_inputs::file_input(&self.outside.path().join("sdk.conf"), &text),
-                );
+                self.fetch_sdk();
                 (
-                    format!("fetch a repository that reads host file {}", text.trim()),
+                    format!("change a fetched repository's host file to sdk{}", self.serial),
                     Expect::Miss,
                 )
             }

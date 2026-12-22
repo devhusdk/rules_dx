@@ -3,8 +3,8 @@
 load("//core:cell_archive.bzl", "cell_repo")
 load(":hub.bzl", "HUB_NAME", "haskell_hub")
 load(":lock.bzl", "declare_packages")
-load(":pins.bzl", "ALL_CELLS", "CROSS_CELLS")
-load(":repos.bzl", "ghc_repo")
+load(":pins.bzl", "ALL_CELLS", "CROSS_CELLS", "GHC_VERSION")
+load(":repos.bzl", "cell_pin", "ghc_repo")
 
 visibility(["//haskell"])
 
@@ -12,15 +12,17 @@ def _haskell_impl(mctx):
     for cell in sorted(ALL_CELLS):
         ghc_repo(
             name = cell_repo(HUB_NAME, cell),
-            cell = cell,
+            cell = cell_pin(ALL_CELLS[cell]),
+            version = GHC_VERSION,
         )
     for name, cross in sorted(CROSS_CELLS.items()):
         ghc_repo(
             name = cell_repo(HUB_NAME, name),
-            cell = cross.host,
-            target = cross.target,
+            cell = cell_pin(ALL_CELLS[cross.host]),
+            target = cell_pin(ALL_CELLS[cross.target]),
             cc_target = cross.cc_target,
             llvm_backend = cross.llvm_backend,
+            version = GHC_VERSION,
         )
     haskell_hub(name = HUB_NAME)
     return mctx.extension_metadata(reproducible = True)

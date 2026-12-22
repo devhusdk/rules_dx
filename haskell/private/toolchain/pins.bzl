@@ -18,10 +18,6 @@ GLIBC_FLOOR = "2.28"
 def _deb(package, cell):
     return _PINS["archives"]["deb__%s__%s" % (package, cell)]
 
-def runtime_urls(package):
-    """Returns the mirror URLs of one pinned runtime .deb."""
-    return package.urls
-
 CELLS = {
     "linux_x86_64": struct(
         blocker = "",
@@ -121,6 +117,11 @@ CELLS = {
 def qualified_cells(cells = CELLS):
     """Returns the cells that are not blocked."""
     return [cell for cell in sorted(cells.keys()) if cells[cell].blocker == ""]
+
+OS_LIBRARY_CELLS = {
+    library: [cell for cell in qualified_cells() if library in CELLS[cell].os_libraries]
+    for library in sorted({library: True for cell in CELLS.values() for library in cell.os_libraries})
+}
 
 def _apk(package, cell, license, libraries):
     pin = _PINS["archives"]["apk__%s__%s" % (package, cell)]

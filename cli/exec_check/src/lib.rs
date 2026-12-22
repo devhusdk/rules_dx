@@ -1,7 +1,10 @@
-#[path = "umbrella_relay.rs"]
+#[cfg(test)]
+extern crate alloc;
+
 mod relay;
 #[cfg(test)]
-#[path = "umbrella_tests/mod.rs"]
+mod test_support;
+#[cfg(test)]
 mod tests;
 
 use core::{mem, slice};
@@ -13,7 +16,7 @@ use dx_error::notice::NoticeCode;
 use dx_exec_core::common::{
     ActionTally, BAZEL_TESTS_FAILED, Env, LatchedOut, PhaseEffects, PhaseKind, PhaseRun,
     check_stdout_write, emit_built, emit_event, kept_child, last_stderr_line, pre_exec,
-    print_phase, report_write_failed, write_report_file,
+    print_phase, remove_scratch, report_write_failed, write_report_file,
 };
 use dx_exec_core::failure::report_problems;
 use dx_exec_generate::{execute_generate_phase, execute_generate_request};
@@ -40,7 +43,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-pub(crate) const UMBRELLA_PHASES: [Command; 4] = [
+const UMBRELLA_PHASES: [Command; 4] = [
     Command::Generate,
     Command::Format,
     Command::Lint,
@@ -93,7 +96,7 @@ impl PhaseCollector {
     fn cleanup(&self) {
         for phase in &self.phases {
             if let Some(capture) = phase.capture.as_ref() {
-                super::remove_scratch(&capture.path);
+                remove_scratch(&capture.path);
             }
         }
     }
@@ -1023,11 +1026,7 @@ fn announce_report(
     Ok(())
 }
 
-pub(crate) fn heap_keeps_analysis(
-    query: &dyn QueryRunner,
-    workspace: &Path,
-    startup: &[String],
-) -> bool {
+fn heap_keeps_analysis(query: &dyn QueryRunner, workspace: &Path, startup: &[String]) -> bool {
     let mut argv = dx_process::settingless_argv(dx_process::SettinglessVerb::Info, startup);
     argv.push("max-heap-size".to_owned());
     query
@@ -1066,7 +1065,9 @@ fn umbrella_requests(
     Ok((request, Some(discarding)))
 }
 
-pub(crate) fn execute_umbrella(invocation: &Invocation, env: Env<'_>) -> i32 {
+#[must_use]
+#[inline]
+pub fn execute_umbrella(invocation: &Invocation, env: Env<'_>) -> i32 {
     let (request, discarding) = match umbrella_requests(invocation) {
         Ok(requests) => requests,
         Err(message) => {

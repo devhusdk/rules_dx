@@ -10,6 +10,23 @@ REAL_ADAPTERS = {tool.id: tool.adapters for tool in TOOLS}
 
 REAL_CLASS_TO_FAMILY = CLASS_TO_FAMILY
 
+CAPABILITIES = ["lint", "format", "typecheck", "audit"]
+
+def family_tools(adapters, class_to_family):
+    """Maps each family to the sorted tools with an adapter for one of its classes, per capability."""
+    families = {
+        family: {capability: {} for capability in CAPABILITIES}
+        for family in class_to_family.values()
+    }
+    for tool_id, capabilities in adapters.items():
+        for capability, classes in capabilities.items():
+            for class_id in classes:
+                families[class_to_family[class_id]][capability][tool_id] = True
+    return {
+        family: {capability: sorted(tools.keys()) for capability, tools in capabilities.items()}
+        for family, capabilities in families.items()
+    }
+
 NOT_APPLICABLE = {
     "lint": {
         "cue": "cue vet is the only CUE analysis and it is already the typecheck capability; the pinned cue binary has no separate linter",

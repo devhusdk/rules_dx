@@ -4,7 +4,7 @@ load("//cc/private/toolchain:bindings.bzl", "CC_COMPILERS", "cc_compiler_identit
 load("//cc/private/toolchain:pins.bzl", "CC_COMPILER_VERSIONS")
 load("//core/modules:langs.bzl", "LANGS", "NON_LANGUAGES")
 load("//core/modules:platforms.bzl", "GLIBC_FLOOR")
-load("//core/quality:adapters.bzl", "NOT_APPLICABLE", "REAL_ADAPTERS", "REAL_CLASS_TO_FAMILY")
+load("//core/quality:adapters.bzl", "NOT_APPLICABLE", "REAL_ADAPTERS", "REAL_CLASS_TO_FAMILY", "family_tools")
 load("//core/quality:support.bzl", "SUPPORT_RECORDS")
 load("//tools/testing/conformance:defs.bzl", "ConformanceManifestInfo")
 load(":languages.bzl", "API_COMPAT_TOOLS", "BENCH", "COMPILER_BLOCKERS", "COMPILER_PLATFORM_PROBES", "COMPILER_PROBES", "DEAD_CODE", "DEPENDENCIES", "DOC_TOOLS", "FUZZ", "LANGUAGES", "LIMITED_RULES", "NOT_LANGUAGES", "PLATFORMS", "PLATFORM_NOT_APPLICABLE", "ROWS", "SECTIONS", "TARGET_PLATFORMS", "UNSUPPORTED_HOSTS")
@@ -39,18 +39,9 @@ def _dead_code(row):
     return None
 
 def _quality():
-    families = {}
-    for family in REAL_CLASS_TO_FAMILY.values():
-        families[family] = {capability: {} for capability in _CAPABILITIES}
-    for tool, capabilities in REAL_ADAPTERS.items():
-        for capability, classes in capabilities.items():
-            if capability not in _CAPABILITIES:
-                continue
-            for class_id in classes:
-                families[REAL_CLASS_TO_FAMILY[class_id]][capability][tool] = True
     return {
-        family: {capability: sorted(tools[capability].keys()) for capability in _CAPABILITIES}
-        for family, tools in families.items()
+        family: {capability: tools[capability] for capability in _CAPABILITIES}
+        for family, tools in family_tools(REAL_ADAPTERS, REAL_CLASS_TO_FAMILY).items()
     }
 
 def _identity(row):

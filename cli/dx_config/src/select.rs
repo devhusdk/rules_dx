@@ -1,15 +1,26 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::config::{DxConfig, FamilyConfig};
-use crate::curated_defaults_gen::{FAMILIES, OPT_IN_FAMILIES, OVERLAPS, TOOLS};
+use crate::curated_defaults_gen::{FAMILIES, OPT_IN_FAMILIES, OVERLAPS, SUPPORTED, TOOLS};
 
 #[derive(Clone, Copy, Debug)]
-pub struct CuratedFamily {
+pub struct FamilyTools {
     pub audit: &'static [&'static str],
     pub format: &'static [&'static str],
     pub id: &'static str,
     pub lint: &'static [&'static str],
     pub typecheck: &'static [&'static str],
+}
+
+impl FamilyTools {
+    pub(crate) fn capability(&self, name: &str) -> &'static [&'static str] {
+        match name {
+            "lint" => self.lint,
+            "format" => self.format,
+            "typecheck" => self.typecheck,
+            _ => self.audit,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -71,12 +82,26 @@ pub enum SelectionProblem {
     },
     #[error("unknown tool `{tool}` in dx.toml `skip_tools`{}", suggestion(.hint.as_deref()))]
     UnknownSkippedTool { hint: Option<String>, tool: String },
-    #[error("unknown tool `{tool}` for family `{family}` in dx.toml{}", suggestion(.hint.as_deref()))]
-    UnknownTool {
+    #[error(
+        "family `{family}` in dx.toml has no `{capability}` tool `{tool}`; {}{}",
+        choices(.supported),
+        suggestion(.hint.as_deref())
+    )]
+    UnsupportedTool {
+        capability: &'static str,
         family: String,
         hint: Option<String>,
+        supported: &'static [&'static str],
         tool: String,
     },
+}
+
+fn choices(supported: &[&str]) -> String {
+    if supported.is_empty() {
+        return "leave the list empty".to_owned();
+    }
+    let names: Vec<String> = supported.iter().map(|tool| format!("`{tool}`")).collect();
+    format!("choose from {}", names.join(", "))
 }
 
 fn suggestion(closest: Option<&str>) -> String {
@@ -120,19 +145,30 @@ fn owned(tools: &[&str]) -> Vec<String> {
     tools.iter().map(|tool| (*tool).to_owned()).collect()
 }
 
-fn check_known(family: &str, tool: &str) -> Result<(), SelectionProblem> {
-    if TOOLS.contains(&tool) {
+fn check_supported(
+    family: &str,
+    capability: &'static str,
+    tool: &str,
+) -> Result<(), SelectionProblem> {
+    let supported = SUPPORTED
+        .iter()
+        .find(|known| known.id == family)
+        .map_or(&[][..], |known| known.capability(capability));
+    if supported.contains(&tool) {
         return Ok(());
     }
-    Err(SelectionProblem::UnknownTool {
+    Err(SelectionProblem::UnsupportedTool {
+        capability,
         family: family.to_owned(),
-        hint: closest(tool, TOOLS.iter().copied()),
+        hint: closest(tool, supported.iter().copied()),
+        supported,
         tool: tool.to_owned(),
     })
 }
 
 fn pick(
     family: &str,
+    capability: &'static str,
     own: Option<&[String]>,
     base: &[&str],
     skip: &[String],
@@ -147,12 +183,15 @@ fn pick(
         .filter(|tool| tool.starts_with(['+', '-']))
         .count();
     let mut picked = if edits == 0 {
+        for tool in tools {
+            check_supported(family, capability, tool)?;
+        }
         tools.to_vec()
     } else if edits == tools.len() {
         let mut picked = owned(base);
         for edit in tools {
             let name = edit.get(1..).unwrap_or_default();
-            check_known(family, name)?;
+            check_supported(family, capability, name)?;
             picked.retain(|tool| tool != name);
             if let Some(added) = edit.strip_prefix('+') {
                 picked.push(added.to_owned());
@@ -165,9 +204,6 @@ fn pick(
             tool: tools.join(", "),
         });
     };
-    for tool in &picked {
-        check_known(family, tool)?;
-    }
     picked.retain(|tool| !skip.contains(tool));
     let mut seen = BTreeSet::new();
     picked.retain(|tool| seen.insert(tool.clone()));
@@ -175,7 +211,7 @@ fn pick(
 }
 
 fn apply(
-    curated: &CuratedFamily,
+    curated: &FamilyTools,
     overrides: Option<&FamilyConfig>,
     skip: &[String],
 ) -> Result<FamilySelection, SelectionProblem> {
@@ -183,10 +219,16 @@ fn apply(
     let over = overrides.unwrap_or(&defaults);
     let id = curated.id;
     Ok(FamilySelection {
-        audit: pick(id, over.audit.as_deref(), curated.audit, skip)?,
-        format: pick(id, over.format.as_deref(), curated.format, skip)?,
-        lint: pick(id, over.lint.as_deref(), curated.lint, skip)?,
-        typecheck: pick(id, over.typecheck.as_deref(), curated.typecheck, skip)?,
+        audit: pick(id, "audit", over.audit.as_deref(), curated.audit, skip)?,
+        format: pick(id, "format", over.format.as_deref(), curated.format, skip)?,
+        lint: pick(id, "lint", over.lint.as_deref(), curated.lint, skip)?,
+        typecheck: pick(
+            id,
+            "typecheck",
+            over.typecheck.as_deref(),
+            curated.typecheck,
+            skip,
+        )?,
     })
 }
 
@@ -218,7 +260,7 @@ pub fn effective(config: Option<&DxConfig>) -> Result<Selection, SelectionProble
     let opt_in = OPT_IN_FAMILIES
         .iter()
         .filter(|id| config.is_some_and(|loaded| loaded.families.contains_key(**id)))
-        .map(|id| CuratedFamily {
+        .map(|id| FamilyTools {
             audit: &[],
             format: &[],
             id,

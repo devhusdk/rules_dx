@@ -92,7 +92,7 @@ mod tests {
             let selected = |family: &str| {
                 [FamilyToolsEvent {
                     family: family.to_owned(),
-                    capability: "lint".to_owned(),
+                    capability: tool.capability.to_owned(),
                     tools: vec![tool.name.to_owned()],
                 }]
             };
@@ -111,11 +111,20 @@ mod tests {
     #[test]
     fn dx_toml_can_select_every_tool_with_a_gap() {
         for tool in TOOLS {
-            let text = format!("[families.{}]\nlint = [\"{}\"]\n", tool.family, tool.name);
+            let text = format!(
+                "[families.{}]\n{} = [\"{}\"]\n",
+                tool.family, tool.capability, tool.name
+            );
             let config = dx_config::config::parse(&text).expect("config");
             let selection = dx_config::effective(Some(&config)).expect("selection");
             let family = selection.families.get(tool.family).expect("family");
-            assert_eq!(family.lint, [tool.name]);
+            let selected = match tool.capability {
+                "lint" => &family.lint,
+                "format" => &family.format,
+                "typecheck" => &family.typecheck,
+                _ => &family.audit,
+            };
+            assert_eq!(*selected, [tool.name]);
         }
     }
 }

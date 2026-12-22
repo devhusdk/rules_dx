@@ -1,8 +1,11 @@
 #[cfg(test)]
+mod sign_refusal_support;
+#[cfg(test)]
 mod sign_support;
 
 #[cfg(test)]
 mod tests {
+    use crate::sign_refusal_support::expect_failure;
     use crate::sign_support::{
         STORE_SECRET, Signer, combined, extract, javabase, keygen, real_path, tree_contains,
     };
@@ -216,7 +219,7 @@ mod tests {
             let outputs: [&Path; 2] = [&signed, &idsig];
             let fails =
                 |label: &str, pattern: &str, want: i32, changes: &[(&str, Option<&str>)]| {
-                    let _log = runner.expect_failure(&outputs, label, pattern, want, changes);
+                    let _log = expect_failure(runner, &outputs, label, pattern, want, changes);
                 };
             let wrong_pass_text = path_text(&wrong_pass);
             let missing_jks = path_text(&work.join("missing.jks"));

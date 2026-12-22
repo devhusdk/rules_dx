@@ -215,7 +215,7 @@ PLATFORMS = json.decode("""{
     "owner": "core",
     "rust": "x86_64-apple-darwin",
     "supported": false,
-    "unsupported": "unknown"
+    "unsupported": "Intel Macs run in CI only; no language or tool is qualified there yet"
   },
   "wasip1_wasm32": {
     "c": "wasm32-wasip1",

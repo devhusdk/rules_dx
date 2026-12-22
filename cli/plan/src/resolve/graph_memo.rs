@@ -1,4 +1,5 @@
 use core::cell::RefCell;
+use dx_process_core::state_loss::verb;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -95,13 +96,6 @@ impl QueryRunner for MemoizedGraphQuery<'_> {
         }
         Ok(result)
     }
-}
-
-fn verb(argv: &[String]) -> Option<&str> {
-    argv.iter()
-        .skip(1)
-        .map(String::as_str)
-        .find(|arg| !arg.starts_with('-'))
 }
 
 fn cache_key(argv: &[String]) -> Option<Vec<String>> {

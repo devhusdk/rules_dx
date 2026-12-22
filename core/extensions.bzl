@@ -8,11 +8,11 @@ load("//core/modules:quality_members.bzl", "QUALITY_MEMBERS")
 load("//core/quality:bundle_repo.bzl", _dx_quality_repo = "dx_quality_repo")
 load(":archive_starlark.bzl", "archive_starlark")
 load(":cell_archive.bzl", "cell_archive_rule", "cell_repo")
+load(":exec_alias_hub.bzl", "exec_alias_hub")
 load(":fetch.bzl", "output_error")
 load(":license.bzl", "LICENSE_IDS", "TERMS_LABEL", "accepted_terms", "terms_errors", "unknown_ids")
 load(":pinned_archive.bzl", "ARCHIVE_TYPES", "pinned_archive")
 load(":repo.bzl", "hub_repo")
-load(":toolchain_hub.bzl", "exec_alias_hub")
 
 _FILE_BUILD = """package(default_visibility = ["//visibility:public"])
 
@@ -54,7 +54,7 @@ def _dx_pins_impl(mctx):
             if tag.toolchain_type != None:
                 _entry(TOOLCHAINS, tag, "pin")
             if tag.exec_aliases:
-                hub_repo(name = tag.name, files = {"BUILD.bazel": exec_alias_hub(tag.name, pins["cells"].keys(), tag.exec_aliases, served_by = tag.served_by)})
+                hub_repo(name = tag.name, files = {"BUILD.bazel": exec_alias_hub(tag.name, pins["cells"].keys(), tag.exec_aliases, tag.pins.package, served_by = tag.served_by)})
         for tag in mod.tags.archive:
             pin = _entry(ARCHIVES, tag, "archive")
             archives.append(tag.name)
@@ -134,7 +134,7 @@ dx_pins = module_extension(
             attrs = {
                 "build": attr.label(allow_single_file = True, doc = "BUILD file template; {binary} is replaced by the cell's binary path. Unset records the pins in pins_data.bzl only."),
                 "compatible_with": attr.string(default = "exec", values = ["both", "exec", "target"], doc = "Which toolchain() constraint attributes the cell platform fills."),
-                "exec_aliases": attr.string_list(doc = "Targets of each cell repository that the <name> repository exposes as aliases selecting the exec platform's cell."),
+                "exec_aliases": attr.string_list(doc = "Targets of each cell repository that the <name> repository exposes as aliases selecting the exec platform's cell; elsewhere they are incompatible for the reason in the lang.json next to pins."),
                 "name": attr.string(mandatory = True, doc = "Repository name, or the prefix of the cell repositories."),
                 "pins": attr.label(mandatory = True, allow_single_file = True, doc = "JSON file of version and cells."),
                 "served_by": attr.string_dict(doc = "Platform key without a pin to the pinned cell whose repository the exec_aliases select there."),

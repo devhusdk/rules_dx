@@ -401,16 +401,10 @@ const SANDBOX_FLAGS: [Flag; 5] = [
     ),
 ];
 
-const OUTPUT_PATH_FLAGS: [Flag; 2] = [
-    (
-        "common --experimental_output_paths=strip",
-        "Drop the configuration from output paths of actions that support it.",
-    ),
-    (
-        "common --noexperimental_use_platforms_in_output_dir_legacy_heuristic",
-        "Name a platform's output directory after its whole label, so two platforms with the same name never share one.",
-    ),
-];
+const OUTPUT_PATH_FLAGS: [Flag; 1] = [(
+    "common --experimental_output_paths=strip",
+    "Drop the configuration from output paths of actions that support it.",
+)];
 
 const REMOTE_CACHE_FLAGS: [Flag; 7] = [
     (

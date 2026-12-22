@@ -1,0 +1,25 @@
+-- d/mixed/dub.json --
+{
+  "name": "hello",
+  "dependencies": {
+    "vibe-d": "~>0.9.4",
+    "mir-algorithm": "~>3.0"
+  }
+}
+-- d/mixed/dub.selections.json --
+{
+  "fileVersion": 1,
+  "versions": {
+    "vibe-d": "0.9.4",
+    "mir-algorithm": "3.12.1",
+    "silly": "1.1.1"
+  }
+}
+-- d/mixed/source/app.d --
+module app;
+
+import std.stdio;
+import vibe.core.core;
+import silly;
+
+void main() { runApplication(); }

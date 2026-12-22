@@ -1,6 +1,6 @@
 """The attributes a wrapper macro sets so its target builds for its platforms list."""
 
-load("//core:platform.bzl", "PLATFORM_LABELS")
+load("//core:platform.bzl", "PLATFORM_LABELS", "package_relative_label")
 load(":names.bzl", "PLATFORMS", "full_name", "is_label", "platforms_error")
 load(":select.bzl", "config_label", "os_label")
 
@@ -25,7 +25,7 @@ def platforms_kwargs(platforms):
     error = move_error(platforms)
     if error:
         fail(error)
-    entries = [str(native.package_relative_label(entry)) if is_label(entry) else entry for entry in platforms]
+    entries = [str(package_relative_label(entry)) if is_label(entry) else entry for entry in platforms]
     target = entries[0] if is_label(entries[0]) else str(PLATFORM_LABELS[full_name(entries[0], entries)])
     arms = {
         config_label(entry) if entry in PLATFORMS else os_label(entry): ""

@@ -3,7 +3,7 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_cc//cc/common:objc_info.bzl", "ObjcInfo")
-load("//cc/private:defs.bzl", "CC_COVERAGE_INPUTS", "CC_STRICT_WARNINGS", "cc_coverage_features", "cc_coverage_mismatch", "cc_coverage_settings", "cc_coverage_unsupported", "cc_param_file_features")
+load("//cc/private:defs.bzl", "CC_COVERAGE_INPUTS", "CC_STRICT_WARNINGS", "cc_coverage_features", "cc_coverage_mismatch", "cc_coverage_settings", "cc_coverage_unsupported")
 load("//cc/private/toolchain/launcher:defs.bzl", "msvcstl_launcher_settings")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core:msvc_crt.bzl", "MSVC_CRT_FROM_RUST", "msvc_coverage_copts", "msvc_crt_reset_settings", "msvc_crt_static_settings")
@@ -12,7 +12,7 @@ load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//core/testing:defs.bzl", "actions_test", "coverage_subject_settings", "expect_equal", "target_test")
 load(":resolved_toolchain.bzl", "built_cc", "built_compilers")
 
-visibility(["//cc/tests/fixtures/copts", "//cc/tests/fixtures/external_toolchain", "//cc/tests/fixtures/hello", "//cc/tests/fixtures/sanitize"])
+visibility(["//cc/tests/fixtures/external_toolchain", "//cc/tests/fixtures/hello", "//cc/tests/fixtures/sanitize"])
 
 _STRICT = CC_STRICT_WARNINGS
 
@@ -53,10 +53,6 @@ def cc_wrapper_contract_tests(name, size = "small"):
             expect_equal("gcc without llvm maps passes", cc_coverage_mismatch("gcc", False), ""),
             expect_equal("clang with llvm maps passes", cc_coverage_mismatch("clang", True), ""),
             expect_equal("icx with llvm maps passes", cc_coverage_mismatch("icx", True), ""),
-            expect_equal("space in srcs drops the params file", cc_param_file_features({}, ["dir with space/a.cc"], None), ["-compiler_param_file"]),
-            expect_equal("quote in local_defines drops the params file", cc_param_file_features({"local_defines": ['NAME="x"']}, ["a.cc"], None), ["-compiler_param_file"]),
-            expect_equal("plain target keeps the params file", cc_param_file_features({"copts": ["-O2"]}, ["a.cc"], ["a.h"]), []),
-            expect_equal("select is not inspected", cc_param_file_features({"copts": select({"//conditions:default": ["-DA B"]})}, ["a.cc"], None), []),
             expect_equal("gcc checks null dereferences", "-Wnull-dereference" in _STRICT["gcc"].both, True),
             expect_equal("gcc C++ checks useless casts and extra semicolons", [f in _STRICT["gcc"].cxx for f in ["-Wuseless-cast", "-Wextra-semi"]], [True, True]),
             expect_equal("mingw-gcc takes the gcc set", _STRICT["mingw-gcc"], _STRICT["gcc"]),
@@ -235,23 +231,6 @@ def cc_build_id_test(name, target):
         target_under_test = target,
         target_compatible_with = ["@platforms//os:linux"],
     )
-
-_RuleFeaturesInfo = provider(doc = "The features set on a rule.", fields = {"features": "The rule's features attribute."})
-
-def _rule_features_aspect_impl(_target, ctx):
-    return [_RuleFeaturesInfo(features = ctx.rule.attr.features)]
-
-_rule_features_aspect = aspect(implementation = _rule_features_aspect_impl)
-
-def _param_file_impl(env, target):
-    features = target[_RuleFeaturesInfo].features
-    asserts.true(env, "-compiler_param_file" in features, "spaced copts drop the params file: " + " ".join(features))
-
-_param_file_test = target_test(_param_file_impl, extra_target_under_test_aspects = [_rule_features_aspect])
-
-def cc_param_file_test(name, target):
-    """Asserts a cc_library with a spaced copt compiles from an inline command line, not a params file."""
-    _param_file_test(name = name, size = "small", target_under_test = target)
 
 def _static_link_impl(env, actions):
     links = [a for a in actions if a.mnemonic == "CppLink"]

@@ -47,6 +47,8 @@ IAC_CASES = [
     split_case("trivy_config", "lint", "terraform", "dirty", "//terraform/tests/conformance:trivy_dirty", "terraform/tests/conformance/trivy_dirty/main.tf", "AWS-0017"),
     split_case("trivy_config", "lint", "bicep", "bicep_clean", "//bicep/tests/conformance:conformance", "bicep/tests/conformance/clean.bicep", "AZU-"),
     split_case("trivy_config", "lint", "bicep", "bicep_dirty", "//bicep/tests/conformance:trivy_dirty", "bicep/tests/conformance/trivy_dirty.bicep", "AZU-"),
+    split_case("trivy_config", "lint", "bicep", "bicep_registry_dirty", "//bicep/tests:registry_dirty", "bicep/tests/fixtures/module/registry_storage.bicep", "AZU-"),
+    split_case("bicep", "lint", "bicep", "registry_dirty", "//bicep/tests:registry_dirty", "bicep/tests/fixtures/module/registry_mismatch.bicep", "BCP036"),
     split_case("terraform", "format", "terraform", "format_clean", "//terraform/tests/conformance:conformance", "terraform/tests/conformance/clean/main.tf", "terraform/tests/conformance/format_dirty/main.tf"),
     split_case("terraform", "format", "terraform", "unformatted", "//terraform/tests/conformance:format_dirty", "terraform/tests/conformance/format_dirty/main.tf", "terraform/tests/conformance/format_dirty/main.tf"),
     split_case("terraform", "typecheck", "terraform", "typecheck_clean", "//terraform/tests/conformance:conformance", "terraform/tests/conformance/clean/main.tf", "validate"),

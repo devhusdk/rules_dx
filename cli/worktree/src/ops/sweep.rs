@@ -37,7 +37,13 @@ struct Installs {
 
 pub(crate) fn sweep(pool: &Pool, host: &dyn Host) -> Option<Warning> {
     let stamps = pool.base.parent().filter(|dir| dir.is_dir())?;
-    let (_lock, now) = start(&stamps.join(SWEEP_STAMP), host.now())?;
+    let stamp = try_lock_file(&stamps.join(SWEEP_STAMP), true).ok()??;
+    let warning = start(&stamp, host.now()).and_then(|now| sweep_at(pool, host, now));
+    let _released = stamp.unlock();
+    warning
+}
+
+fn sweep_at(pool: &Pool, host: &dyn Host, now: u64) -> Option<Warning> {
     let servers = host.servers_checked()?;
     let pins = bazel_pins(
         pool,
@@ -202,9 +208,8 @@ pub(crate) fn sweep(pool: &Pool, host: &dyn Host) -> Option<Warning> {
     })
 }
 
-fn start(stamp: &Path, now: u64) -> Option<(File, u64)> {
-    let mut file = try_lock_file(stamp, true).ok()??;
-    let last = io::read_to_string(&file)
+fn start(mut stamp: &File, now: u64) -> Option<u64> {
+    let last = io::read_to_string(stamp)
         .ok()
         .and_then(|text| text.trim().parse::<u64>().ok())
         .filter(|&last| last <= now);
@@ -212,11 +217,12 @@ fn start(stamp: &Path, now: u64) -> Option<(File, u64)> {
     if due > now {
         return None;
     }
-    file.set_len(0)
-        .and_then(|()| file.rewind())
-        .and_then(|()| file.write_all(now.to_string().as_bytes()))
+    stamp
+        .set_len(0)
+        .and_then(|()| stamp.rewind())
+        .and_then(|()| stamp.write_all(now.to_string().as_bytes()))
         .ok()?;
-    Some((file, due))
+    Some(due)
 }
 
 fn newest<K: Eq + Hash>(uses: impl IntoIterator<Item = (K, u64)>) -> HashMap<K, u64> {

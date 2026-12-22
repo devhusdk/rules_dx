@@ -533,9 +533,15 @@ fn source_entries(dir: &Path) -> io::Result<Vec<DirEntry>> {
 }
 
 pub(super) fn drop_source_build(host: &dyn Host, dir: &Path) -> bool {
-    let Ok(Some(_lock)) = try_lock_file(&dir.join(SOURCE_LOCK_FILE), true) else {
+    let Ok(Some(lock)) = try_lock_file(&dir.join(SOURCE_LOCK_FILE), true) else {
         return false;
     };
+    let emptied = empty_source_build(host, dir);
+    let _released = lock.unlock();
+    emptied
+}
+
+fn empty_source_build(host: &dyn Host, dir: &Path) -> bool {
     if source_checkout(dir).is_none_or(|checkout| checkout_live(&checkout)) {
         return false;
     }
@@ -554,8 +560,10 @@ pub(super) fn drop_source_build(host: &dyn Host, dir: &Path) -> bool {
 }
 
 pub(super) fn source_build_running(dir: &Path) -> bool {
-    File::open(dir.join(SOURCE_LOCK_FILE))
-        .is_ok_and(|lock| matches!(lock.try_lock(), Err(fs::TryLockError::WouldBlock)))
+    File::open(dir.join(SOURCE_LOCK_FILE)).is_ok_and(|lock| match lock.try_lock() {
+        Ok(()) => lock.unlock().is_err(),
+        Err(error) => matches!(error, fs::TryLockError::WouldBlock),
+    })
 }
 
 pub(super) fn plan_listed(

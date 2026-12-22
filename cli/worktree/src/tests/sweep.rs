@@ -380,7 +380,7 @@ fn a_sweep_deletes_nothing_while_another_one_runs() {
         labelled_base(&roots, "b", "8.0.0", host.now() - 8 * DAY),
     ];
     let other_pool = fixture.pool();
-    let (other, _home) = bazelisk_host(&fixture, "9.1.0\n");
+    let (other, _other_home) = bazelisk_host(&fixture, "9.1.0\n");
     let _roots = roots_of(&fixture, &other);
     other.advance(DAY);
     let during = Arc::new(Mutex::new(None));
@@ -396,9 +396,11 @@ fn a_sweep_deletes_nothing_while_another_one_runs() {
     assert!(old.iter().all(|base| !base.exists()));
 }
 
+type Way = (&'static str, fn(&Path));
+
 #[test]
 fn the_sweep_keeps_a_bazel_version_downloaded_again_during_it() {
-    let ways: [(&str, fn(&Path)); 2] = [
+    let ways: [Way; 2] = [
         ("while the download runs", |metadata| {
             fs::remove_file(metadata).expect("metadata");
         }),

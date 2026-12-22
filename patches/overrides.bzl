@@ -36,6 +36,7 @@ OVERRIDES = json.decode("""[
       "rules_cc/proto_info_rules_dx.patch",
       "rules_cc/module_map_path_mapping.patch",
       "rules_cc/toolchain_runtime_rpath.patch",
+      "rules_cc/toolchain_args_convert_once.patch",
       "rules_cc/parse_headers_main_repo.patch"
     ],
     "version": "0.2.30"

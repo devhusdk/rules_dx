@@ -71,6 +71,7 @@ go_test(
     srcs = ["lang_test.go"],
     embed = [":ownership"],
     deps = [
+        "//gazelle/common/fixture",
         "@gazelle//config",
         "@gazelle//language",
         "@gazelle//v2/rule",

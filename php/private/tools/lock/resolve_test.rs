@@ -177,6 +177,24 @@ mod tests {
     }
 
     #[test]
+    fn a_vendor_that_starts_like_a_platform_package_is_locked() {
+        let releases = ["composer-unused/contracts", "ext-tools/a", "lib-tools/b"]
+            .map(|name| (name, json!([release("1.0.0", json!({}))])));
+        for &(name, _) in &releases {
+            let dir = set(&json!({"require": {name: "^1.0", "ext-json": "*"}}).to_string());
+            assert_eq!(
+                lock(dir.path(), &Catalog(&releases)),
+                Ok(Outcome::Written),
+                "{name}"
+            );
+            assert_eq!(
+                locked(dir.path()),
+                [(name.to_owned(), "1.0.0".to_owned(), false)]
+            );
+        }
+    }
+
+    #[test]
     fn only_packages_that_production_does_not_reach_are_dev() {
         let catalog = Catalog(&[
             (

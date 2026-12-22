@@ -537,9 +537,10 @@ pub fn is_platform(name: &str) -> bool {
     matches!(
         name,
         "php" | "php-64bit" | "php-ipv6" | "php-zts" | "php-debug" | "hhvm"
-    ) || ["ext-", "lib-", "composer-"]
-        .iter()
-        .any(|prefix| name.starts_with(prefix))
+    ) || !name.contains('/')
+        && ["ext-", "lib-", "composer-"]
+            .iter()
+            .any(|prefix| name.starts_with(prefix))
 }
 
 fn last_part(count: usize) -> Result<usize, String> {

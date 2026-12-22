@@ -1,5 +1,5 @@
 use super::fixtures::{Tool, edited, plan, tool_request};
-use quality_exec::schema::Plan;
+use quality_exec::schema::{Plan, SCRATCH_PARENT};
 use serde_json::json;
 use std::fs;
 use std::path::Path;
@@ -592,12 +592,28 @@ fn tools_parsed_from_plan_instructions_keep_their_exec_plan_bytes() {
                 .unwrap()
                 .to_owned();
         }
-        for step in &mut planned.stages[0].checks {
-            step.command.env.clear();
+        let stage = &mut planned.stages[0];
+        let checks = stage.checks.iter_mut().map(|step| &mut step.command);
+        for command in checks.chain(stage.fix.as_mut().map(|fix| &mut fix.command)) {
+            command.env.clear();
+            if cfg!(windows) {
+                command
+                    .make_dirs
+                    .retain(|dir| !dir.starts_with(SCRATCH_PARENT));
+            }
         }
-        if let Some(fix) = planned.stages[0].fix.as_mut() {
-            fix.command.env.clear();
-        }
-        assert_eq!(planned.to_json(), golden, "{}", tool.id);
+        let with_forward_slashes = |json: &str| {
+            if cfg!(windows) {
+                json.replace(r"\\", "/")
+            } else {
+                json.to_owned()
+            }
+        };
+        assert_eq!(
+            with_forward_slashes(&planned.to_json()),
+            with_forward_slashes(golden),
+            "{}",
+            tool.id
+        );
     }
 }

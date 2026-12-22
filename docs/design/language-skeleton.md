@@ -46,7 +46,7 @@ Name | Holds
 - A rule with a common role uses its suffix: `library`, `binary`, `test`, `bench` or `fuzz_test`.
 - A provider name ends in `Info`. Lower-cased, it starts with the directory name without underscores.
 - A module extension that creates the language toolchain is named `<lang>`. Any other extension name starts with `<lang>_` or is an ecosystem id from the manifest.
-- The manifest `entry_points` field equals the set of rules and macros `defs.bzl` exports.
+- The manifest `entry_points` field equals the set of rules and macros the public `.bzl` files of the directory export. `//tools/api:entry_points_test` compares them.
 - The manifest `title` is the display name and differs from `name`.
 
 ## Executable macros

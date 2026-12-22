@@ -91,7 +91,9 @@
     "rust_static_library",
     "rust_fuzz_test",
     "rust_build_script",
-    "rust_docs_site"
+    "rust_docs_site",
+    "rust_wasm_bindgen_binary",
+    "rust_wasm_bindgen_test"
   ],
   "quality": {
     "bzl": "rust/private/quality:rust.bzl",

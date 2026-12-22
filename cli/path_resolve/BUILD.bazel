@@ -19,6 +19,7 @@ rust_library(
     deps = [
         "//cli/path_core:dx_path_core",
         "//core/quality/host:dx_host",
+        "//core/quality/tool_sys:dx_tool_sys",
         "@rules_rust//rust/runfiles",
     ],
 )
@@ -37,6 +38,7 @@ rust_test(
         "//cli/path_core:dx_path_core",
         "//cli/test_scratch:dx_test_scratch",
         "//core/quality/host:dx_host",
+        "//core/quality/tool_sys:dx_tool_sys",
         "@rules_rust//rust/runfiles",
     ],
 )

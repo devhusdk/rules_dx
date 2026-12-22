@@ -32,12 +32,16 @@ RUNTIME_LAUNCHER_ATTRS = {
     "_runtime": attr.label(default = Label("@dx_prebuilt//:runtime"), executable = True, cfg = no_coverage_transition, doc = "dx-runtime, whose helper the launcher runs."),
 } | NATIVE_LAUNCHER_ATTRS
 
+def runtime_descriptor(ctx, runtime, tool, lines):
+    """Returns the launch descriptor text that runs the `tool` helper of the dx-runtime file `runtime` with the descriptor lines."""
+    return "\n".join([
+        "program=" + rlocation_path(ctx, runtime),
+        "env=DX_RUNTIME_TOOL\t" + tool,
+    ] + lines) + "\n"
+
 def runtime_launcher(ctx, tool, lines, runfiles = [], files = None):
     """Returns the DefaultInfo of a launcher that runs dx-runtime's `tool` helper with the descriptor lines."""
-    launcher, _, launcher_runfiles = write_native_launcher(ctx, "\n".join([
-        "program=" + rlocation_path(ctx, ctx.executable._runtime),
-        "env=DX_RUNTIME_TOOL\t" + tool,
-    ] + lines) + "\n")
+    launcher, _, launcher_runfiles = write_native_launcher(ctx, runtime_descriptor(ctx, ctx.executable._runtime, tool, lines))
     return DefaultInfo(
         files = files,
         executable = launcher,

@@ -66,7 +66,6 @@ real_source_target(
         "testdata/entries/README.md",
         "testdata/npm_workspace/README.md",
         "testdata/npm_workspace_hub/README.md",
-        "testdata/renamed_package_json/README.md",
         "testdata/source_only/README.md",
         "testdata/test_config/README.md",
     ],

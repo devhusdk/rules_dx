@@ -382,6 +382,7 @@ _MODULE_SRCS_TEST_PACKAGES = [
     "core/quality/tests/testdata/scalafix_aux",
     "core/quality/tests/testdata/spotbugs_owned",
     "core/tests",
+    "core/tests/fixtures/fuzz",
     "core/tests/negative",
     "csharp/tests/fixtures/roslyn",
     "cuda/tests",

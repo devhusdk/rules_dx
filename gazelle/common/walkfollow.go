@@ -149,11 +149,33 @@ func OwnedByAncestor(c *config.Config, rel string, treeDirs ...string) bool {
 }
 
 func AppendExcludes(excludes []string, rel string, f *rule.File) []string {
-	if f == nil {
-		return excludes
-	}
-	for _, pattern := range excludePatterns(f) {
+	for _, pattern := range ExcludePatterns(f) {
 		excludes = append(excludes, path.Join(rel, pattern))
 	}
 	return excludes
+}
+
+func MatchGlob(pattern, name string) bool {
+	return matchSegments(strings.Split(pattern, "/"), strings.Split(name, "/"))
+}
+
+func matchSegments(pat, segs []string) bool {
+	if len(pat) == 0 {
+		return len(segs) == 0
+	}
+	if pat[0] == "**" {
+		for i := 0; i <= len(segs); i++ {
+			if matchSegments(pat[1:], segs[i:]) {
+				return true
+			}
+		}
+		return false
+	}
+	if len(segs) == 0 {
+		return false
+	}
+	if ok, _ := path.Match(pat[0], segs[0]); !ok {
+		return false
+	}
+	return matchSegments(pat[1:], segs[1:])
 }

@@ -325,3 +325,26 @@ fn a_device_cell_records_its_cell() {
         "library archive libshare.a needs iOS 18.0, above the app min_os 17.0",
     );
 }
+
+#[test]
+fn a_linked_program_is_checked_under_its_own_name() {
+    let program = |loads: &str| check("ios_binary", "17.0", SIM, "arm64", loads, &["/out/hello.a"]);
+    assert!(
+        written(&program(SIM_LOADS))
+            .ends_with("\nbinary=hello.a arch=arm64 platform=iphonesimulator minos=17.0\n")
+    );
+    for (from, to, want) in [
+        (
+            "minos 17.0",
+            "minos 18.5",
+            "binary hello.a needs iOS 18.5, above the binary min_os 17.0",
+        ),
+        (
+            "platform 7",
+            "platform 2",
+            "binary hello.a is built for iphoneos, want iphonesimulator for simulator/arm64",
+        ),
+    ] {
+        rejects(&program(&SIM_LOADS.replace(from, to)), want);
+    }
+}

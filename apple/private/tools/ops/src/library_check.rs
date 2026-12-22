@@ -83,7 +83,9 @@ pub fn run(tools: &Tools<'_>, args: &[String]) -> Outcome {
         let name = Path::new(input)
             .file_name()
             .map_or_else(|| input.clone(), |file| file.to_string_lossy().into_owned());
-        let (what, key) = if has_extension(&name, "a") {
+        let (what, key) = if owner == "binary" {
+            (format!("binary {name}"), "binary")
+        } else if has_extension(&name, "a") {
             (format!("library archive {name}"), "archive")
         } else {
             (format!("framework binary {name}"), "framework")

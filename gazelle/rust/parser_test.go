@@ -607,8 +607,36 @@ fn declaration();
 	if facts := mustParse(t, "attr.rs", "#[ cfg ( test ) ] mod a;"); !facts.HasCfgTest {
 		t.Error("spaced cfg(test) not recognized")
 	}
-	if _, err := ParseFacts("attr.rs", []byte("#[tokio::test]\nasync fn t() {}\n")); err == nil {
-		t.Error("path attribute ending in test must be ambiguous")
+}
+
+func TestParseTestMacroMarksTest(t *testing.T) {
+	const body = "async fn t() { dev::f(); }\n"
+	for _, tc := range []struct{ name, src, refs string }{
+		{"top level", "#[tokio::test]\n" + body, "tokio:false dev:true"},
+		{"arguments", "#[tokio::test(flavor = \"multi_thread\")]\n" + body, "tokio:false dev:true"},
+		{"leading colons", "#[::tokio::test]\n" + body, "tokio:false dev:true"},
+		{"gated", "#[cfg(test)]\n#[tokio::test]\n" + body, "tokio:true dev:true"},
+		{"test module", "#[cfg(test)]\nmod tests {\n#[tokio::test]\n" + body + "}\n", "tokio:true dev:true"},
+	} {
+		facts, err := ParseFacts("src/lib.rs", []byte(tc.src))
+		if err != nil {
+			t.Errorf("%s: %v", tc.name, err)
+			continue
+		}
+		var refs []string
+		for _, ref := range facts.PathRefs {
+			refs = append(refs, fmt.Sprintf("%s:%v", ref.Path, ref.CfgTest))
+		}
+		if got := strings.Join(refs, " "); got != tc.refs || !facts.HasTestAttr {
+			t.Errorf("%s: refs = %q, test = %v, want %q and a test", tc.name, got, facts.HasTestAttr, tc.refs)
+		}
+	}
+}
+
+func TestParseTestScopeSettlesAmbiguity(t *testing.T) {
+	facts := mustParse(t, "src/lib.rs", "#[cfg(test)]\nmod tests {\n#[cfg(any(test, unix))]\nuse helper::Thing;\n#[cfg_attr(test, ignore)]\nfn f() {}\n}\n")
+	if len(facts.Uses) != 1 || !facts.Uses[0].CfgTest {
+		t.Errorf("uses = %+v, want one test-only use", facts.Uses)
 	}
 }
 

@@ -88,13 +88,6 @@ type walker struct {
 	tree *syntaxTree
 }
 
-type attrKind int
-
-const (
-	attrNone attrKind = iota
-	attrTest
-)
-
 func (w *walker) checkSyntax() error {
 	e, anc, ok := w.tree.root.findError(nil, tolerateError)
 	if !ok {
@@ -378,15 +371,16 @@ func (w *walker) stringPathRefs(tt syntaxNode, cfgTest bool, facts *FileFacts) {
 var rustPath = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*(::[A-Za-z_][A-Za-z0-9_]*)*$`)
 
 func (w *walker) scopeTest(what string, attrs []syntaxNode, testScope bool) (bool, error) {
-	cfgTest := testScope
+	if testScope {
+		return true, nil
+	}
+	cfgTest := false
 	for _, a := range attrs {
-		kind, err := w.classify(what, a)
+		test, err := w.gatesTest(what, a)
 		if err != nil {
 			return false, err
 		}
-		if kind == attrTest {
-			cfgTest = true
-		}
+		cfgTest = cfgTest || test
 	}
 	return cfgTest, nil
 }
@@ -419,16 +413,12 @@ func (w *walker) function(fn syntaxNode, attrs []syntaxNode, testScope, inFn boo
 
 func (w *walker) mod(m syntaxNode, attrs []syntaxNode, testScope, inFn bool, facts *FileFacts) error {
 	name := m.field("name").text()
-	cfgTest := testScope
+	cfgTest, err := w.scopeTest("module "+name, attrs, testScope)
+	if err != nil {
+		return err
+	}
 	pathOverride := ""
 	for _, a := range attrs {
-		kind, err := w.classify("module "+name, a)
-		if err != nil {
-			return err
-		}
-		if kind == attrTest {
-			cfgTest = true
-		}
 		if v, ok := pathAttr(a.attribute()); ok {
 			pathOverride = v
 		}
@@ -446,7 +436,7 @@ func (w *walker) mod(m syntaxNode, attrs []syntaxNode, testScope, inFn bool, fac
 	if err := w.items(body, cfgTest, inFn, sub); err != nil {
 		return err
 	}
-	seg := name
+	seg := moduleFileName(name)
 	if pathOverride != "" {
 		seg = pathOverride
 	}
@@ -575,23 +565,23 @@ func (w *walker) extern(e syntaxNode, cfgTest bool, facts *FileFacts) {
 	}
 }
 
-func (w *walker) classify(what string, item syntaxNode) (attrKind, error) {
+func (w *walker) gatesTest(what string, item syntaxNode) (bool, error) {
 	attr := item.attribute()
 	if !attr.valid() {
-		return attrNone, nil
+		return false, nil
 	}
-	if isTestAttr(attr) || isCfgTestAttr(attr) {
-		return attrTest, nil
+	if isTestAttr(attr) || isTestMacro(attr) || isCfgTestAttr(attr) {
+		return true, nil
 	}
 	if mentionsTest(attr) {
 		line, col := item.position()
-		return attrNone, &AmbiguousError{
+		return false, &AmbiguousError{
 			What: what, Attr: "#[" + strings.TrimSpace(attr.text()) + "]",
 			Path: w.path, Line: line, Col: col,
 			StartByte: item.start(), EndByte: item.end(),
 		}
 	}
-	return attrNone, nil
+	return false, nil
 }
 
 func isTestAttr(attr syntaxNode) bool {
@@ -600,6 +590,11 @@ func isTestAttr(attr syntaxNode) bool {
 	}
 	toks := attr.tokens()
 	return len(toks) == 1 && toks[0] == "test"
+}
+
+func isTestMacro(attr syntaxNode) bool {
+	kids := attr.children()
+	return len(kids) > 0 && isScopedPath(kids[0]) && kids[0].field("name").text() == "test"
 }
 
 func isCfgTestAttr(attr syntaxNode) bool {

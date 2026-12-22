@@ -7,7 +7,7 @@ use quality_exec_schema::scratch::Scratch;
 use quality_manifest::rendered::document_batches;
 
 use super::check::{CheckCall, ToolDef};
-use super::explicit_steps::{Explicit, Gate};
+use super::explicit_steps::Explicit;
 use super::kubeconform::docs_dir;
 use super::split::{CheckInput, tokenized};
 use super::{
@@ -332,14 +332,7 @@ pub(super) fn plan(input: &CheckInput<'_>, root: &str) -> Result<Explicit, Runne
         from: rendered_at.clone(),
     };
     Ok(Explicit {
-        gates: vec![
-            Gate::default(),
-            Gate::default(),
-            Gate {
-                if_ok: true,
-                optional: false,
-            },
-        ],
+        if_ok: vec![false, false, true],
         invocations: vec![lint, template, documents],
         rendered: vec![None, None, Some(documents_of_template)],
         stdout_to: vec![None, Some(rendered_at.into()), None],

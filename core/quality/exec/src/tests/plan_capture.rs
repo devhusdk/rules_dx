@@ -44,7 +44,6 @@ fn plan_and_capture_round_trip() {
         files: None,
         command: command("stat"),
         if_ok: true,
-        optional: false,
         rendered: None,
         result_codes: vec![0, 1],
         stdout_to: Some(StdoutTo {

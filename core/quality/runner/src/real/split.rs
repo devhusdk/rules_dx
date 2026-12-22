@@ -402,7 +402,7 @@ fn split_stage_in(
     };
     let Explicit {
         checked,
-        gates,
+        if_ok,
         invocations,
         made,
         rendered,
@@ -480,7 +480,6 @@ fn split_stage_in(
         (false, commands::ArgTransport::Batched | commands::ArgTransport::Single, _) => None,
     };
     for (at, found) in invocations.iter().enumerate() {
-        let gate = gates.get(at).copied().unwrap_or_default();
         let mut step = Step::default();
         let (step_tool_id, step_tool) = tools
             .get(at)
@@ -490,8 +489,7 @@ fn split_stage_in(
         step.result_codes = tool_env::result_codes(step_tool_id);
         step.files = checked.get(at).cloned().flatten();
         step.rendered = rendered.get(at).cloned().flatten();
-        step.if_ok = gate.if_ok;
-        step.optional = gate.optional;
+        step.if_ok = if_ok.get(at).copied().unwrap_or_default();
         step.stdout_to = captures.get(at).cloned().flatten();
         step.command.make_dirs.extend(made.dirs.iter().cloned());
         step.command.make_files.extend(made.files.iter().cloned());

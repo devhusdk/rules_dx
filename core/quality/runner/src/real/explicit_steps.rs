@@ -64,16 +64,10 @@ pub(crate) struct Surroundings<'plan> {
     pub sources: &'plan [FileInput],
 }
 
-#[derive(Clone, Copy, Default)]
-pub(super) struct Gate {
-    pub if_ok: bool,
-    pub optional: bool,
-}
-
 #[derive(Default)]
 pub(super) struct Explicit {
     pub checked: Vec<Option<Vec<String>>>,
-    pub gates: Vec<Gate>,
+    pub if_ok: Vec<bool>,
     pub invocations: Vec<Invocation>,
     pub made: Made,
     pub rendered: Vec<Option<Rendered>>,
@@ -1315,27 +1309,23 @@ fn terraform(
         } else {
             input.scratch_root.join(dir)
         };
-        let gated = Gate {
-            if_ok: true,
-            optional: true,
-        };
         explicit.invocations.push(preflight_invocation(
             preflight,
             terraform_preflight::MODE_INIT,
             input.scratch_root,
             &[&abs_dir],
         ));
-        explicit.gates.push(Gate::default());
+        explicit.if_ok.push(false);
         explicit.invocations.push(commands::terraform_init(
             &input.tool.binary,
             &abs_dir,
             &mirror_refs,
         ));
-        explicit.gates.push(gated);
+        explicit.if_ok.push(true);
         explicit
             .invocations
             .push(commands::terraform_validate(&input.tool.binary, &abs_dir));
-        explicit.gates.push(gated);
+        explicit.if_ok.push(true);
     }
     explicit.made = made;
     Ok(explicit)
@@ -1355,7 +1345,7 @@ fn bicep_scan(
             bicep,
             &staged_path(input.scratch_root, name),
         ));
-        explicit.gates.push(Gate::default());
+        explicit.if_ok.push(false);
         explicit.checked.extend(vec![Some(vec![name.clone()]); 2]);
         let template = format!("{index}.json");
         explicit.stdout_to.push(Some(StdoutTo {
@@ -1368,10 +1358,7 @@ fn bicep_scan(
             cache,
             severities,
         ));
-        explicit.gates.push(Gate {
-            if_ok: true,
-            optional: false,
-        });
+        explicit.if_ok.push(true);
         explicit.stdout_to.push(None);
     }
     explicit.made.dirs.push(format!("{SCRATCH}/{ARM_DIR_REL}"));
@@ -1432,17 +1419,14 @@ fn trivy_config(
             input.scratch_root,
             &read,
         ));
-        explicit.gates.push(Gate::default());
+        explicit.if_ok.push(false);
         explicit.invocations.push(commands::trivy_config_check(
             &input.tool.binary,
             &scan.dir,
             &cache,
             &severities,
         ));
-        explicit.gates.push(Gate {
-            if_ok: true,
-            optional: false,
-        });
+        explicit.if_ok.push(true);
     }
     for (name, file) in files
         .iter()
@@ -1456,7 +1440,7 @@ fn trivy_config(
             &cache,
             &severities,
         ));
-        explicit.gates.push(Gate::default());
+        explicit.if_ok.push(false);
     }
     Ok(explicit)
 }

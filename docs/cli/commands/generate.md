@@ -288,5 +288,5 @@ When `deps` uses a constant, as in `deps = COMMON`, Gazelle keeps it and adds on
 - JavaScript and TypeScript: `*.test.*`, `*.spec.*`, and `*_test.*` sources become `js_test` or `typescript_test`. `.d.ts` files are never tests.
 - A `.ts` file that holds a Qt Linguist translation is not TypeScript, so it gets no target and needs no `tsconfig.json`.
 - Scala: sources ending in `Test`, `Spec`, or `Suite` become `scala_test`.
-- Python, JavaScript, and TypeScript: an entry file such as `main.py` or `main.js` gets a binary named `<target>_bin` that depends on `:<target>`. Generate edits or removes only binaries with that shape. A handwritten binary that already runs the entry file stops generate from adding `<target>_bin`.
+- Python, JavaScript, and TypeScript: an entry file such as `main.py` or `main.js` gets a binary named `<target>_bin` that depends on `:<target>`. Generate edits or removes only binaries with that shape. When you point one at another file, such as `cli.py`, it stays as you wrote it until that file is deleted. A handwritten binary that already runs the entry file stops generate from adding `<target>_bin`.
 - `android_apk` with a custom `manifest`: dx checks the manifest `package` and `minSdkVersion` against the rule. A mismatch exits `1`.

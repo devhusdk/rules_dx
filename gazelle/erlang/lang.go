@@ -1,6 +1,8 @@
 package erlang
 
 import (
+	"errors"
+	"os"
 	"path"
 	"path/filepath"
 	"slices"
@@ -19,12 +21,12 @@ const UnresolvedHint = "add an erlang_app that defines that module, a # gazelle:
 
 const unnamedHint = "name the handwritten erlang_app, for example name = \"erlang_app\", so dx generate can merge into it"
 
-func ruleKind(mergeable ...string) rule.KindInfo {
-	merge := map[string]bool{}
+func ruleKind(nonEmpty string, mergeable ...string) rule.KindInfo {
+	merge := map[string]bool{nonEmpty: true}
 	for _, a := range mergeable {
 		merge[a] = true
 	}
-	return rule.KindInfo{NonEmptyAttrs: map[string]bool{"srcs": true}, MergeableAttrs: merge}
+	return rule.KindInfo{NonEmptyAttrs: map[string]bool{nonEmpty: true}, MergeableAttrs: merge}
 }
 
 func kinds() map[string]rule.KindInfo {
@@ -33,10 +35,10 @@ func kinds() map[string]rule.KindInfo {
 	return map[string]rule.KindInfo{
 		AppKind:      app,
 		NifKind:      ruleKind("srcs", "hdrs"),
-		TestAppKind:  {MergeableAttrs: map[string]bool{"app_name": true, "app_version": true}},
-		OptsKind:     {MergeableAttrs: map[string]bool{"values": true}},
+		TestAppKind:  ruleKind("app_name", "app_version"),
+		OptsKind:     ruleKind("values"),
 		BytecodeKind: ruleKind("srcs", "outs", "erlc_opts", "deps"),
-		EunitKind:    {MergeableAttrs: map[string]bool{"compiled_suites": true, "target": true}},
+		EunitKind:    ruleKind("compiled_suites", "target"),
 	}
 }
 
@@ -255,7 +257,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 }
 
 func mergeStale(args language.GenerateArgs, result language.GenerateResult, kinds map[string]rule.KindInfo) language.GenerateResult {
-	gone := common.OwnsByName(args, "")
+	gone, written := common.OwnsByName(args, ""), writtenTests(args.File)
 	return common.MergeStaleOwned(args, result, kinds, func(r *rule.Rule) bool {
 		switch r.Kind() {
 		case AppKind:
@@ -264,9 +266,36 @@ func mergeStale(args language.GenerateArgs, result language.GenerateResult, kind
 			return gone(r) || slices.ContainsFunc(result.Gen, func(gen *rule.Rule) bool {
 				return gen.Kind() == NifKind && common.SameAttrs(r, gen)
 			})
+		case TestAppKind, BytecodeKind:
+			return (gone(r) || r.Kind() == TestAppKind && !compilesApp(args)) && slices.ContainsFunc(written, func(want *rule.Rule) bool {
+				return want.Kind() == r.Kind() && want.Name() == r.Name() && common.SameAttrs(r, want)
+			})
 		}
 		return false
-	})
+	}, written...)
+}
+
+func writtenTests(file *rule.File) []*rule.Rule {
+	app := common.ExistingRule(file, TestAppKind, TestAppTarget)
+	if app == nil {
+		return nil
+	}
+	var tests []string
+	if code := common.ExistingRule(file, BytecodeKind, TestModules); code != nil {
+		tests = code.AttrStrings("srcs")
+	}
+	return eunitRules(AppSrc{Name: app.AttrString("app_name"), Version: app.AttrString("app_version")}, tests)
+}
+
+var errCompiles = errors.New("compiles")
+
+func compilesApp(args language.GenerateArgs) bool {
+	return common.WalkFollow(os.DirFS(args.Dir), SrcDir, func(name string, _ bool) error {
+		if IsErlSource(name) {
+			return errCompiles
+		}
+		return nil
+	}) != nil
 }
 
 var testErlcOpts = []string{"+deterministic", "+debug_info", "+warn_export_vars", "+warn_shadow_vars", "+warn_obsolete_guard", "-DTEST=1"}

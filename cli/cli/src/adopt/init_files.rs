@@ -4,6 +4,7 @@ use std::path::Path;
 use dx_adopt::scaffold::ScaffoldFile;
 use dx_adopt::{AdoptError, Applied, FileKind, Ownership};
 use dx_plan::args::{Agent, Ci};
+use dx_shipped_configs::SHIPPED_CONFIGS;
 use dx_worktree::setup;
 
 use dx_error::DxError;
@@ -201,7 +202,7 @@ fn generated(
     root: &Path,
     planned: &BTreeMap<String, String>,
 ) -> Result<BTreeMap<String, Vec<u8>>, AdoptError> {
-    dx_generate::plan_with(root, planned, &mut || {
+    dx_generate::plan_with(root, planned, SHIPPED_CONFIGS, &mut || {
         let mut families = if root.is_dir() {
             dx_adopt::detected_families(&dx_adopt::SourceTree::changing(root))
         } else {
@@ -221,7 +222,7 @@ pub(super) fn sync_generated(
     applied: &mut Applied,
     notes: &mut Vec<String>,
 ) -> Result<(), DxError> {
-    let report = dx_generate::sync(root, &mut || {
+    let report = dx_generate::sync(root, SHIPPED_CONFIGS, &mut || {
         dx_adopt::detected_families(&dx_adopt::SourceTree::changing(root))
     })
     .map_err(|error| DxError::failure(format!("{prefix}.dx not generated: {error}")))?;

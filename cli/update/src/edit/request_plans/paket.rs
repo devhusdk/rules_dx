@@ -18,21 +18,12 @@ pub(crate) fn plan_paket_dependencies(
     version: &WidenVersion,
 ) -> Result<String, EditError> {
     let manifest_path = manifest;
-    let new = match *version {
-        WidenVersion::Semver(ref semver) => semver.to_string(),
-        WidenVersion::GitTag(_)
-        | WidenVersion::GitCommit(_)
-        | WidenVersion::Gem(_)
-        | WidenVersion::Cpan(_)
-        | WidenVersion::Opam(_)
-        | WidenVersion::Release(_)
-        | WidenVersion::Digest(_) => {
-            return Err(EditError::UnsupportedManifest {
-                manifest: manifest_path.to_owned(),
-                reason: "expected exact semver".to_owned(),
-            });
-        }
-    };
+    let new = version
+        .exact()
+        .ok_or_else(|| EditError::UnsupportedManifest {
+            manifest: manifest_path.to_owned(),
+            reason: "expected an exact version".to_owned(),
+        })?;
     let mut targets = Vec::new();
     let mut offset = 0usize;
     for line in content.split_inclusive('\n') {

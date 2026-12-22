@@ -157,16 +157,12 @@ func ownedDeclarations(file *rule.File, other []*rule.Rule) map[string]bool {
 }
 
 func carryDeclarationSrcs(file *rule.File, gen *rule.Rule) {
-	if file == nil {
+	existing := common.ExistingRule(file, gen.Kind(), gen.Name())
+	if existing == nil {
 		return
 	}
-	for _, r := range file.Rules {
-		if r.Kind() == gen.Kind() && r.Name() == gen.Name() {
-			if expr := r.Attr("declaration_srcs"); expr != nil {
-				gen.SetAttr("declaration_srcs", expr)
-			}
-			return
-		}
+	if expr := existing.Attr("declaration_srcs"); expr != nil {
+		gen.SetAttr("declaration_srcs", expr)
 	}
 }
 

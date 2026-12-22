@@ -12,7 +12,7 @@ pub const DEFAULT_BASE: &str = "https://api.github.com";
 
 pub const ACTIONS_SET: &str = "github-actions";
 
-pub const BAZELVERSION_SET: &str = "bazel";
+const BAZELVERSION_SET: &str = super::bcr::SET;
 
 pub const BAZELVERSION_PACKAGE: &str = ".bazelversion";
 

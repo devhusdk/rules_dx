@@ -4,6 +4,7 @@ load("//core:platform.bzl", "PLATFORMS_ATTRS", "moved_platform_transition")
 load("//core:resources.bzl", "dx_test_cpu", "dx_test_execution_info", "dx_without_cpu_tags")
 load("//core:rlocation.bzl", "rlocation_path")
 load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE", "coreutils_copy")
+load("//core/exec:binary_check.bzl", "binary_check")
 load("//core/quality:pipeline.bzl", "upstream_tags")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "QualityToolsInfo", "quality_sources_info", "single_target")
 load("//core/quality:unavailable_tool.bzl", "DxUnavailableToolInfo")
@@ -522,6 +523,25 @@ def dx_run_environment(ctx, base_info):
         fail("%s: env sets LCOV_MERGER, which replaces the LCOV merger path the coverage runner reads from the execroot; rename the variable" % ctx.label)
     return RunEnvironmentInfo(environment = out.environment, inherited_environment = out.inherited_environment)
 
+def dx_with_validations(base, files):
+    """Returns the OutputGroupInfo base (or None) with files added to its validation outputs."""
+    groups = {name: getattr(base, name) for name in dir(base)} if base != None else {}
+    groups["_validation"] = depset(files, transitive = [groups["_validation"]] if "_validation" in groups else [])
+    return OutputGroupInfo(**groups)
+
+def _dx_with_binary_check(ctx, providers, program):
+    reports = binary_check(ctx, program)
+    if not reports:
+        return providers
+    out = []
+    base = None
+    for provider in providers:
+        if type(provider) == "OutputGroupInfo":
+            base = provider
+        else:
+            out.append(provider)
+    return out + [dx_with_validations(base, reports)]
+
 def _dx_with_run_environment(ctx, providers):
     out = []
     base = None
@@ -598,6 +618,7 @@ def dx_executable_forward_rule(language, kind, spec):
         if launcher_info != None:
             providers = _dx_launcher_environment(ctx, providers, binary)
         providers = _dx_with_run_environment(ctx, providers)
+        providers = _dx_with_binary_check(ctx, providers, dx_upstream_executable(upstream, what, spec.upstream_allow_files))
         if kind == "test":
             providers += dx_test_cpu_execution_info(ctx)
         return providers

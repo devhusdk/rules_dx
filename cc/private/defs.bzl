@@ -14,6 +14,7 @@ load("//core:native_test.bzl", "native_test")
 load("//core:platform_key.bzl", "on_windows")
 load("//core:wasi_test.bzl", "dx_is_wasi_test", "dx_wasi_test_rule", "dx_wrap_wasi_test")
 load("//core:wrapper.bzl", "dx_append_flags", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream_tags", "dx_warnings_as_errors", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
+load("//core/exec:binary_check.bzl", "binary_check_toolchains")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "UPSTREAM_CC_CLASS_EXTENSIONS")
 
 visibility(["//cc", "//cc/tests", "//cuda/private", "//cuda/private/toolchain", "//cuda/tests", "//erlang/private", "//ocaml/private", "//qt/private"])
@@ -54,6 +55,7 @@ _cc_binary_forward = dx_executable_forward_rule(
         upstream_aspects = [dx_msvc_crt_aspect],
         validate = dx_msvc_crt_validate,
         cfg = dx_msvc_crt_reset_transition,
+        toolchains = binary_check_toolchains(),
     ),
 )
 
@@ -146,7 +148,7 @@ _cc_forward_test = dx_executable_forward_rule(
         quiet_providers = [CcInfo],
         upstream_cfg = _cc_coverage_transition,
         coverage_providers = _cc_test_coverage,
-        toolchains = CC_TEST_COVERAGE_TOOLCHAINS,
+        toolchains = CC_TEST_COVERAGE_TOOLCHAINS + binary_check_toolchains(),
         runtime = "mandatory",
     ),
 )

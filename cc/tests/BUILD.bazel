@@ -10,6 +10,7 @@ load("//config:cross_tests.bzl", "cross_tests_compatible_with")
 load("//core:platform_key.bzl", "only_on", "platform_constraints")
 load("//core/exec:defs.bzl", "exec_only")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core/testing:binary_check.bzl", "program_check_tests")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs", "module_srcs_glob")
 load("//tools/testing/conformance:defs.bzl", "dx_coverage_test")
@@ -303,6 +304,14 @@ cc_toolchain_identity_subject(
 cc_toolchain_identity_tests(name = "identity")
 
 gcc_unsupported_tests(name = "gcc_unsupported_test")
+
+program_check_tests(
+    name = "binary_check",
+    programs = [
+        "//cc/tests/conformance:hello",
+        "//cc/tests/conformance:pass_subject_test",
+    ],
+)
 
 [
     cc_toolchain_test(

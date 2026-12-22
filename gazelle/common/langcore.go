@@ -122,7 +122,7 @@ func MergeStaleOwned(file *rule.File, result language.GenerateResult, kinds map[
 	if file == nil {
 		return result
 	}
-	excluded := excludePatterns(file)
+	excluded := ExcludePatterns(file)
 	for _, existing := range file.Rules {
 		if _, owned := kinds[existing.Kind()]; !owned || desired[existing.Kind()+"\x00"+existing.Name()] {
 			continue
@@ -138,7 +138,10 @@ func MergeStaleOwned(file *rule.File, result language.GenerateResult, kinds map[
 	return result
 }
 
-func excludePatterns(file *rule.File) []string {
+func ExcludePatterns(file *rule.File) []string {
+	if file == nil {
+		return nil
+	}
 	var patterns []string
 	for _, d := range file.Directives {
 		if d.Key == "exclude" {

@@ -50,10 +50,7 @@ fn run() -> Result<ExitCode, String> {
     let cleaned = fs::remove_dir_all(&home);
     let exit = exit.map_err(|error| format!("cannot run {}: {error}", cargo.display()))?;
     cleaned.map_err(|error| format!("cannot remove {}: {error}", home.display()))?;
-    Ok(exit
-        .code()
-        .and_then(|code| u8::try_from(code).ok())
-        .map_or(ExitCode::FAILURE, ExitCode::from))
+    Ok(ExitCode::from(exit.byte()))
 }
 
 fn fresh_home() -> Result<PathBuf, String> {

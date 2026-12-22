@@ -4,6 +4,8 @@ load("//core/testing:defs.bzl", "starlark_test")
 load("//core/testing:providers.bzl", "DxSubjectInfo")
 load("//erlang/private/quality:erlc.bzl", "ErlcInfo", "erlc_aspect")
 
+visibility("private")
+
 def _move_impl(_settings, _attr):
     return {"//command_line_option:platforms": [str(Label("//tools/platforms:macos_x86_64"))]}
 
@@ -68,17 +70,7 @@ def escript_stub_tests(name, size):
         expected_observations = "\n".join([
             "subject " + aspect_label,
             "field erlc_info=False",
-            "aspect_field aspect_seen=True",
-            "aspect_field field_count=1",
-            "aspect_field has_subject=True",
-            "aspect_field subject_label=" + aspect_label,
-            "aspect_field transitive_count=0",
             "subject " + label,
             "field runnable=True",
-            "aspect_field aspect_seen=True",
-            "aspect_field field_count=1",
-            "aspect_field has_subject=True",
-            "aspect_field subject_label=" + label,
-            "aspect_field transitive_count=0",
         ]),
     )

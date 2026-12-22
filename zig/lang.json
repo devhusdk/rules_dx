@@ -131,74 +131,14 @@
         }
       },
       {
-        "name": "legacy_default",
+        "name": "wasm",
         "type": "@rules_dx//zig:target_toolchain_type",
         "side": "target",
-        "platforms": [],
-        "target": "@rules_zig//zig/target:{triple}",
-        "variants": {
-          "triple": {
-            "x86_32-linux-gnu": {
-              "constraints": [
-                "@platforms//os:linux",
-                "@platforms//cpu:x86_32"
-              ]
-            }
-          }
-        }
-      },
-      {
-        "name": "legacy_abi",
-        "type": "@rules_dx//zig:target_toolchain_type",
-        "side": "target",
-        "platforms": [],
-        "target": "@rules_zig//zig/target:{triple}",
-        "variants": {
-          "triple": {
-            "x86_32-linux-gnu": {
-              "constraints": [
-                "@platforms//os:linux",
-                "@platforms//cpu:x86_32",
-                "@rules_dx//zig:abi_gnu"
-              ]
-            },
-            "x86_32-linux-musl": {
-              "constraints": [
-                "@platforms//os:linux",
-                "@platforms//cpu:x86_32",
-                "@rules_dx//zig:abi_musl"
-              ]
-            },
-            "x86_32-linux-none": {
-              "constraints": [
-                "@platforms//os:linux",
-                "@platforms//cpu:x86_32",
-                "@rules_dx//zig:abi_none"
-              ]
-            },
-            "ppc-linux-gnu": {
-              "constraints": [
-                "@platforms//os:linux",
-                "@platforms//cpu:ppc",
-                "@rules_dx//zig:abi_gnu"
-              ]
-            },
-            "ppc-linux-musl": {
-              "constraints": [
-                "@platforms//os:linux",
-                "@platforms//cpu:ppc",
-                "@rules_dx//zig:abi_musl"
-              ]
-            },
-            "ppc-linux-none": {
-              "constraints": [
-                "@platforms//os:linux",
-                "@platforms//cpu:ppc",
-                "@rules_dx//zig:abi_none"
-              ]
-            }
-          }
-        }
+        "platforms": [
+          "wasip1_wasm32",
+          "web_wasm32"
+        ],
+        "target": "@rules_dx//zig/private/wasm:{platform}"
       }
     ]
   },

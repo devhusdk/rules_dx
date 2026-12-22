@@ -38,6 +38,10 @@
     "linux_x86_64",
     "macos_arm64"
   ],
+  "unsupported": {
+    "windows_arm64": "cryptography, which ansible-core needs, ships no Windows arm64 wheel",
+    "windows_x86_64": "ansible-lint does not find its ansible commands on Windows"
+  },
   "pins": [],
   "entry_points": [
     "ansible_library"

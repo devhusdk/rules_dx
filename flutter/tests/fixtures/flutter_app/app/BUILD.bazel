@@ -116,9 +116,6 @@ write_file(
     ],
 )
 
-# Firefox cannot run the default dart2wasm and skwasm output, so this bundle
-# uses dart2js and canvaskit served from the bundle itself. The bootstrap
-# sends fallback font requests to the same server instead of gstatic.
 flutter_web_bundle(
     name = "web_canvaskit",
     application = ":native",

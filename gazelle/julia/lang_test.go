@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
+	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 	"github.com/devhusdk/rules_dx/gazelle/common/linktest"
 	"github.com/devhusdk/rules_dx/gazelle/common/treetest"
 
@@ -241,17 +242,8 @@ func TestImportsIndexByRuleName(t *testing.T) {
 func resolveDeps(t *testing.T, directives string, libs []string, imports []string) (*rule.Rule, string) {
 	t.Helper()
 	lang := NewLanguage().(*juliaLang)
-	cfg := config.New()
-	resolver := &resolve.Configurer{}
-	resolver.RegisterFlags(nil, "update", cfg)
-	if err := resolver.CheckFlags(nil, cfg); err != nil {
-		t.Fatal(err)
-	}
-	f, err := rule.LoadData("BUILD.bazel", "", []byte(directives))
-	if err != nil {
-		t.Fatal(err)
-	}
-	resolver.Configure(cfg, "", f)
+	f := fixture.DirectivesFile(t, directives)
+	cfg := fixture.ResolverConfig(t, f.Directives)
 	lang.Configure(cfg, "", f)
 	index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return lang })
 	for _, name := range libs {
@@ -276,4 +268,14 @@ func TestResolveUnresolved(t *testing.T) {
 	if !strings.Contains(msg, `unresolved import "Missing"`) || !strings.Contains(msg, "# gazelle:resolve julia <Name> <label>") {
 		t.Errorf("errors = %q", msg)
 	}
+}
+
+func TestResolveLockedPackage(t *testing.T) {
+	fixture.CheckLockedImports(t, NewLanguage(), fixture.LockedImports{
+		Kind:    LibraryKind,
+		Lock:    common.LockName("julia"),
+		Content: `{"Example": {"version": "0.5.5"}}`,
+		Imports: common.WrapImportSet([]string{"Example"}),
+		Deps:    "@julia//:Example",
+	})
 }

@@ -8,6 +8,8 @@ load("//deploy/private:sbom.bzl", "DxSbomInfo", "dx_sbom_aspect", "sbom_crate_li
 load("//rust/private/quality:rust_clippy.bzl", "DxClippyInfo", "dx_clippy_aspect")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 
+visibility("private")
+
 _FIXTURES = "//rust/tests/fixtures/proc_macro_exec:"
 
 _FIXTURE_PATH = "rust/tests/fixtures/proc_macro_exec/"
@@ -50,6 +52,13 @@ def _check_rust_analyzer_dylib(env, _ctx, target):
     """rust-analyzer discovery gets the exec-built dylib of a forwarded proc macro."""
     dylib = target[rust_common.crate_info].output
     asserts.true(env, dylib in target[RustAnalyzerInfo].proc_macro_dylibs.to_list(), "rust-analyzer misses " + dylib.path)
+
+def _check_rust_analyzer_generated(env, _ctx, target):
+    """rust-analyzer discovery builds every generated source of the crate it describes."""
+    generated = [f.path for f in target[RustAnalyzerInfo].crate.srcs.to_list() if not f.is_source]
+    asserts.true(env, len(generated) > 0, "{} has no generated sources".format(target.label))
+    built = [f.path for f in target[OutputGroupInfo].rust_generated_srcs.to_list()]
+    asserts.equals(env, [], [path for path in generated if path not in built], "discovery leaves these sources unbuilt")
 
 def _check_clippy(env, _ctx, target):
     """The dx clippy aspect lints a forwarded proc macro."""
@@ -110,6 +119,7 @@ _CHECKS = {
     "renamed": _check_renamed,
     "rust_analyzer": _check_rust_analyzer,
     "rust_analyzer_dylib": _check_rust_analyzer_dylib,
+    "rust_analyzer_generated": _check_rust_analyzer_generated,
     "rustfmt": _check_rustfmt,
     "sbom": _check_sbom,
     "test_crate": _check_test_crate,
@@ -168,7 +178,7 @@ _CASES = [
     struct(name = "test_of_dx_macro", target = "dx_macro_test", kind = "observe", checks = ["test_crate"], crates = ["proc_macro_exec_macro_only"]),
     struct(name = "dx_macro", target = "dx_macro", kind = "observe", checks = ["clippy", "rust_analyzer"]),
     struct(name = "upstream_macro", target = "upstream_macro", kind = "observe", checks = ["clippy", "instrumented", "rust_analyzer", "rust_analyzer_dylib", "upstream_lint"]),
-    struct(name = "generated_macro", target = "generated_macro", kind = "observe", checks = ["rustfmt"]),
+    struct(name = "generated_macro", target = "generated_macro", kind = "observe", checks = ["rust_analyzer_generated", "rustfmt"]),
     struct(name = "unpretty", target = "upstream_macro", kind = "unpretty", checks = ["unpretty"]),
     struct(name = "raw_in_deps", target = "raw_user", kind = "failure", checks = ["fails"], message = "without an exec-configured copy"),
     struct(name = "renamed", target = "upstream_macro__proc_macro", kind = "renamed", checks = ["renamed"], forwarder = "upstream_macro"),

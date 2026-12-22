@@ -7,14 +7,12 @@ visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quali
 TOOLS = {
     "cmakelint": {
         "config": real_config_flag("//config:config_cmakelint"),
-        "engine": "split",
         "kind": "executable",
         "resources": "tiny",
         "shard": "cmake",
     },
     "gersemi": {
         "config": real_config_flag("//config:config_gersemi"),
-        "engine": "split",
         "kind": "file",
         "resources": "tiny",
         "shard": "cmake",

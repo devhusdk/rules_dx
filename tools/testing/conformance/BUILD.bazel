@@ -27,8 +27,6 @@ rust_library(
     ],
 )
 
-exports_files(["quality.bzl"])
-
 rust_test(
     name = "cross_runner",
     size = "small",

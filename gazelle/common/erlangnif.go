@@ -1,20 +1,24 @@
 package common
 
 import (
+	"io/fs"
+	"os"
 	"path"
 	"slices"
+	"sort"
 	"strings"
 
 	"github.com/bazelbuild/bazel-gazelle/config"
+	"github.com/bazelbuild/bazel-gazelle/language"
 )
 
 func IsErlangNifDir(c *config.Config, rel string) bool {
-	return InsideProject(c, rel, []string{"c_src"}, func(dir string) bool {
-		return IsFile(c, path.Join(dir, "rebar.config")) || AppSrcFile(c, dir) != ""
+	return InsideProject(rel, []string{"c_src"}, func(dir string) bool {
+		return IsFile(c, path.Join(dir, RebarConfig)) || AppSrcFile(c, dir) != ""
 	})
 }
 
-func InsideProject(c *config.Config, rel string, subdirs []string, isProject func(dir string) bool) bool {
+func InsideProject(rel string, subdirs []string, isProject func(dir string) bool) bool {
 	for dir := rel; dir != ""; {
 		parent, base := path.Split(dir)
 		parent = strings.TrimSuffix(parent, "/")
@@ -38,4 +42,27 @@ func AppSrcFile(c *config.Config, rel string) string {
 		}
 	}
 	return ""
+}
+
+func ProjectFiles(args language.GenerateArgs, dir, manifest string, keep func(name string) bool) ([]string, error) {
+	var out []string
+	err := WalkFollow(os.DirFS(args.Dir), dir, func(name string, isDir bool) error {
+		if !isDir {
+			if keep(name) {
+				out = append(out, name)
+			}
+			return nil
+		}
+		nested := path.Join(args.Rel, name)
+		if IsFile(args.Config, path.Join(nested, manifest)) || HasBuildFile(args.Config, nested) {
+			return fs.SkipDir
+		}
+		return nil
+	})
+	sort.Strings(out)
+	return out, err
+}
+
+func IsLocalPath(src string) bool {
+	return src != "" && !strings.ContainsAny(src, ":\\") && !strings.HasPrefix(src, "/") && !strings.Contains("/"+src+"/", "/../")
 }

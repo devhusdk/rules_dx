@@ -2,8 +2,8 @@
 mod plans;
 
 use super::request::{ConfiguredKind, DepTarget, EditError, UpdateRequest};
-use super::sets::UpdateSet;
 use super::version::WidenVersion;
+use dx_ecosystems::UpdateSet;
 use dx_gomod::GoEditError;
 use dx_module_bazel::ModuleFile;
 

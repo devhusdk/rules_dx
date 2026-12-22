@@ -7,16 +7,13 @@ visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quali
 
 TOOLS = {
     "opa": {
-        "engine": "split",
         "kind": "file",
         "resources": "tiny",
         "shard": "rego",
-        "split_typecheck": True,
     },
     "regal": {
         "config": real_config_flag("//config:config_regal"),
         "env": [["REGAL_DISABLE_VERSION_CHECK", "1"]],
-        "engine": "split",
         "kind": "file",
         "resources": "light",
         "shard": "rego",

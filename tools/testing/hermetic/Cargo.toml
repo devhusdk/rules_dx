@@ -5,10 +5,6 @@ version = "0.0.0"
 edition = "2024"
 
 [[test]]
-name = "consumer_repos_test"
-path = "consumer_repos_test.rs"
-
-[[test]]
 name = "cuda_gpu_facts_test"
 path = "cuda_gpu_test.rs"
 

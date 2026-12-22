@@ -7,16 +7,6 @@ load("//tools/testing:test_macros.bzl", "CLANG_FORMAT_ARGS", "dx_format_test")
 
 package(default_visibility = ["//cc/tests/fixtures/c_app:__subpackages__"])
 
-exports_files(
-    [
-        "cli.c",
-        "cli.h",
-        "cli_test.c",
-        "main.c",
-    ],
-    visibility = ["//visibility:public"],
-)
-
 cc_library(
     name = "cli",
     srcs = ["cli.c"],

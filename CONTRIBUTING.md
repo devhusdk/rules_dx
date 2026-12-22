@@ -192,7 +192,7 @@ Then run the check:
 bazel test //core/modules:consumer_deps_test
 ```
 
-It fails when a `single_version_override` differs from its `bazel_dep` version, or when a consumer `module_fragment.bazel` file pins another version than `MODULE.bazel`.
+It fails when a `single_version_override` differs from its `bazel_dep` version, or when `e2e/MODULE.bazel` pins another version than `MODULE.bazel`.
 
 ## Run the quality tests
 

@@ -5,7 +5,6 @@ extern crate alloc;
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::cmp::Ordering;
 use core::fmt::{self, Write as _};
-use dx_families::Hub;
 use dx_lock::{
     Archive, Download, Error, HttpFetch, Lock, Package, Resolution, Resolver, Scratch, Spec,
 };
@@ -276,16 +275,6 @@ impl<'download> Ruby<'download> {
         Err(Error::new(format!(
             "no version of {name} satisfies {wanted}"
         )))
-    }
-
-    #[inline]
-    #[must_use]
-    pub fn spec(hub: &Hub) -> Spec {
-        Spec {
-            ecosystem: hub.ecosystem.clone(),
-            manifest: vec![hub.manifest.clone()],
-            state: hub.state.iter().cloned().collect(),
-        }
     }
 }
 
@@ -853,7 +842,7 @@ pub fn run_process(args: &[String]) -> i32 {
     let Some(hub) = dx_families::hub("ruby") else {
         return dx_lock::missing_hub("ruby");
     };
-    let spec = Ruby::spec(hub);
+    let spec = Spec::from(hub);
     dx_lock::run_process(&spec, &Ruby::new(&spec, &HttpFetch::new()), args)
 }
 

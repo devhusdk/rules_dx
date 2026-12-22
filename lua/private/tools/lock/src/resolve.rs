@@ -207,16 +207,6 @@ impl<'a> Lua<'a> {
             .collect())
     }
 
-    #[must_use]
-    #[inline]
-    pub fn spec(hub: &dx_families::Hub) -> Spec {
-        Spec {
-            ecosystem: hub.ecosystem.clone(),
-            manifest: vec![hub.manifest.clone()],
-            state: hub.state.iter().cloned().collect(),
-        }
-    }
-
     fn text(&self, name: &str) -> Result<String, Error> {
         let url = format!("{}/{name}", self.base);
         let bytes = self
@@ -561,9 +551,8 @@ fn queued(scratch: &Scratch, manifest: &str) -> Result<Vec<Need>, Error> {
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {
     let Some(hub) = dx_families::hub("luarocks") else {
-        eprintln!("luarocks has no registry entry");
-        return 2;
+        return dx_lock::missing_hub("luarocks");
     };
-    let spec = Lua::spec(hub);
+    let spec = Spec::from(hub);
     dx_lock::run_process(&spec, &Lua::new(&spec, BASE, &HttpFetch::new()), args)
 }

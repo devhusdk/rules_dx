@@ -1,7 +1,6 @@
 """Minimal Kotlin wrappers."""
 
 load("@rules_java//java:defs.bzl", "JavaInfo")
-load("@rules_kotlin//kotlin:core.bzl", "kt_javac_options")
 load("@rules_kotlin//kotlin:jvm.bzl", _kt_jvm_binary = "kt_jvm_binary", _kt_jvm_library = "kt_jvm_library", _kt_jvm_test = "kt_jvm_test")
 load("@rules_kotlin//kotlin/internal:defs.bzl", "KtJvmInfo")
 load("@rules_kotlin//kotlin/internal:opts.bzl", "KotlincOptions")
@@ -14,6 +13,8 @@ load("//java/private:jmh.bzl", "jmh_bench_generated")
 load(":kwargs.bzl", "kotlin_has_own_opts", "kotlin_kotlinc_opts_with_warnings_as_errors", "kotlin_test_entry_kwargs")
 
 visibility(["//kotlin"])
+
+_GENERATED_LIBRARY_KWARGS = {"javac_opts": Label("//kotlin/private:javac_warnings_off")}
 
 _KT_TOOLCHAIN_TYPE = "@rules_kotlin//kotlin/internal:kt_toolchain_type"
 
@@ -129,21 +130,11 @@ def kotlin_test(name, *, srcs = None, visibility = None, **kwargs):
         **dx_without_warnings_attr(kwargs)
     )
 
-def _kotlin_javac_opts_off(name):
-    """Declares javac options without warnings for a generated library and returns its kwargs."""
-    kt_javac_options(
-        name = name + "_javac_opts",
-        warn = "off",
-        testonly = True,
-        visibility = ["//visibility:private"],
-    )
-    return {"javac_opts": ":" + name + "_javac_opts"}
-
 def kotlin_bench(name, *, srcs, deps = None, tags = None, **kwargs):
     """Runs the JMH benchmarks in Kotlin srcs and writes dx-bench.json for dx bench."""
-    jmh_bench_generated(name, kotlin_library, java_jmh_test, srcs, deps or [], tags or [], kwargs, _kotlin_javac_opts_off(name))
+    jmh_bench_generated(name, kotlin_library, java_jmh_test, srcs, deps or [], tags or [], kwargs, _GENERATED_LIBRARY_KWARGS)
 
 def kotlin_fuzz_test(name, *, srcs = None, target_class = None, deps = None, visibility = None, tags = None, **kwargs):
     """A Jazzer fuzz target plus a `<name>_run` runner for `dx fuzz`."""
     target_class = jazzer_target_class("kotlin_fuzz_test", name, srcs, target_class, native.package_name(), ".kt")
-    jazzer_fuzz(name, kotlin_library, srcs, deps, target_class, visibility, tags, kwargs, _kotlin_javac_opts_off(name))
+    jazzer_fuzz(name, kotlin_library, srcs, deps, target_class, visibility, tags, kwargs, _GENERATED_LIBRARY_KWARGS)

@@ -57,17 +57,17 @@ fn failure(code: i32, stdout: &str, stderr: &[u8]) -> ParseError {
 }
 
 fn lint_header(line: &str) -> Option<Lint<'_>> {
-    let (start, marker, severity) = SEVERITIES
+    let (offset, marker, severity) = SEVERITIES
         .iter()
         .filter_map(|&(marker, severity)| line.find(marker).map(|at| (at, marker, severity)))
         .min_by_key(|&(at, _, _)| at)?;
-    let (rule, message) = line.get(start + marker.len()..)?.split_once(']')?;
-    let place = line.get(..start)?;
+    let (rule, message) = line.get(offset + marker.len()..)?.split_once(']')?;
+    let place = line.get(..offset)?;
     let (path, start) = if place.is_empty() {
         (None, TextPosition::FILE)
     } else {
-        let (path, line, column) = path_row_col(place.strip_suffix(": ")?)?;
-        (Some(path), TextPosition { column, line })
+        let (path, row, column) = path_row_col(place.strip_suffix(": ")?)?;
+        (Some(path), TextPosition { column, line: row })
     };
     Some(Lint {
         message: message.trim(),

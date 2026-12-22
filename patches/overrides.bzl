@@ -469,5 +469,13 @@ OVERRIDES = json.decode("""[
       "aspect_tools_telemetry/lockfile_notice_fact.patch"
     ],
     "version": "0.5.1"
+  },
+  {
+    "name": "rules_nodejs",
+    "patch_strip": 1,
+    "patches": [
+      "rules_nodejs/registered_toolchains_lazy.patch"
+    ],
+    "version": "6.7.7"
   }
 ]""")

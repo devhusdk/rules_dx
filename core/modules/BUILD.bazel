@@ -125,6 +125,7 @@ TOOLCHAINS = [
     "fortran",
     "go",
     "haskell",
+    "javascript",
     "lua",
     "msix",
     "ocaml",

@@ -474,7 +474,7 @@ pub(super) fn plan(input: &CheckInput<'_>, root: &str) -> Result<Explicit, Runne
         ],
         invocations: vec![lint, template, documents],
         rendered: vec![None, None, Some(documents_of_template)],
-        stdout_to: vec![None, Some(rendered_at), None],
+        stdout_to: vec![None, Some(rendered_at.into()), None],
         tools: vec![
             Some((TOOL, helm.clone())),
             Some((TOOL, helm)),

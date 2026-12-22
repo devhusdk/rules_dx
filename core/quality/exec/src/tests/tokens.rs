@@ -88,7 +88,7 @@ fn a_short_tmp_command_gets_a_private_temp_dir_a_socket_fits_in() {
     let mut check = running(vec![fake_tool(), "env".to_owned(), "TMPDIR".to_owned()]);
     check.short_tmp = true;
     let mut printing = step(check);
-    printing.stdout_to = Some(format!("{EXECROOT}/printed.txt"));
+    printing.stdout_to = Some(format!("{EXECROOT}/printed.txt").into());
     only.checks = vec![printing];
     let capture = run_plan(&root, &plan(&root, &[("a.toml", "x")], vec![only]));
     assert_eq!(capture.runs.len(), 1usize);
@@ -371,7 +371,7 @@ fn a_capture_names_the_exec_root_and_its_real_copy_only_by_token() {
         .into_iter()
         .enumerate()
         .map(|(at, check)| Step {
-            stdout_to: Some(format!("{SCRATCH_PARENT}/printed-{at}.txt")),
+            stdout_to: Some(format!("{SCRATCH_PARENT}/printed-{at}.txt").into()),
             ..step(check)
         })
         .collect();
@@ -427,7 +427,7 @@ fn a_capture_names_the_short_tmp_only_by_token() {
     short.short_tmp = true;
     let mut only = stage(&["a.toml"], None);
     only.checks = vec![Step {
-        stdout_to: Some(format!("{SCRATCH_PARENT}/printed.txt")),
+        stdout_to: Some(format!("{SCRATCH_PARENT}/printed.txt").into()),
         ..step(short)
     }];
     let planned = plan(&root, &[("a.toml", "x")], vec![only]);

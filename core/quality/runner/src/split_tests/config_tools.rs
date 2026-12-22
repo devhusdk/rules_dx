@@ -3,7 +3,9 @@ use super::fixtures::{
     planned_from, run, scratch_path, staged_run, tool_request,
 };
 use super::tools::{CUE, FSHARPLINT, FSHARPLINT_CONTEXT, TAPLO};
-use quality_exec::schema::{Convergence, EXECROOT, Plan, SCRATCH, SCRATCH_JSON, SCRATCH_URL};
+use quality_exec::schema::{
+    Convergence, EXECROOT, Plan, SCRATCH, SCRATCH_JSON, SCRATCH_URL, StdoutTo,
+};
 use serde_json::json;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -184,9 +186,13 @@ fn trivy_config_scans_the_arm_templates_of_the_bicep_files_that_compile() {
     let planned = Plan::from_json(&fs::read(&plan_path).unwrap()).unwrap();
     let checks = &planned.stages[0].checks;
     assert_eq!(checks.len(), 3, "a build per file, then one scan");
-    let arm = |index: usize| format!("{SCRATCH}/dx-bicep-arm/{index}.json");
-    assert_eq!(checks[0].stdout_to.as_deref(), Some(arm(0).as_str()));
-    assert_eq!(checks[1].stdout_to.as_deref(), Some(arm(1).as_str()));
+    for (index, build) in checks[..2].iter().enumerate() {
+        let template = StdoutTo {
+            arm_template: true,
+            path: format!("{SCRATCH}/dx-bicep-arm/{index}.json"),
+        };
+        assert_eq!(build.stdout_to, Some(template));
+    }
     assert!(
         checks[2].optional && checks[2].stdout_to.is_none(),
         "{:?}",

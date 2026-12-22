@@ -107,7 +107,7 @@ fn env_templates_expand_the_exec_root() {
     let web2c = format!("{EXECROOT}{MAIN_SEPARATOR}tex{MAIN_SEPARATOR}web2c");
     check.env.push(("TEXMFCNF".to_owned(), web2c.clone()));
     let mut printing = step(check);
-    printing.stdout_to = Some(format!("{EXECROOT}{MAIN_SEPARATOR}printed.txt"));
+    printing.stdout_to = Some(format!("{EXECROOT}{MAIN_SEPARATOR}printed.txt").into());
     only.checks = vec![printing];
     let capture = run_plan(&root, &plan(&root, &[("a.toml", "x")], vec![only]));
     let [ref run] = *capture.runs.as_slice() else {

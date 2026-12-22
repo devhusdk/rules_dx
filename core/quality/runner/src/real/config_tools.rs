@@ -6,6 +6,7 @@ use quality_adapter::parsers::trivy_image_config::parse_trivy_image_config;
 use quality_commands::commands;
 use quality_finding::common::FileFinding;
 use quality_finding::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
+use quality_manifest::arm_template::resource_list;
 use quality_preflight::{regal_preflight, terraform_preflight};
 
 use super::check::{ToolDef, group_by_parent};
@@ -1107,7 +1108,9 @@ fn scan_bicep(
             ));
         }
         let name = format!("{index}.json");
-        fs::write(arm_dir.join(&name), &out.stdout)
+        let template = resource_list(&out.stdout)
+            .map_err(|err| execution(tool_id, format!("ARM template of {workspace}: {err}")))?;
+        fs::write(arm_dir.join(&name), template)
             .map_err(|err| execution(tool_id, format!("write {name}: {err}")))?;
         built.push((name, absolute.as_path()));
     }

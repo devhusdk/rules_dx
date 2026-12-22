@@ -134,14 +134,15 @@ fn trivy_bicep_tool(
     _cwd: &Path,
     env: &[(OsString, OsString)],
 ) -> io::Result<ChildOutput> {
-    assert_hermetic(env);
     if argv[1] == "build" {
+        assert_hermetic_scratch_home(env);
         let template = serde_json::json!({
             "languageVersion": "2.0",
             "resources": {"account": {"type": "Microsoft.Storage/storageAccounts"}},
         });
         return ok_output(0, template.to_string());
     }
+    assert_hermetic(env);
     let template = read_text(&Path::new(&last_file(argv)).join("0.json"));
     let document: serde_json::Value = serde_json::from_str(&template)?;
     let misconfigurations = if document["resources"].is_array() {

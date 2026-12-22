@@ -138,7 +138,7 @@ android_apk(
 failure_test(
     name = "bad_api_test",
     size = "small",
-    expected_failure_substring = "min_os 29 is below 31",
+    expected_failure_substring = "min_os android 29 is below 31",
     target = ":bad_api_manifest",
 )
 

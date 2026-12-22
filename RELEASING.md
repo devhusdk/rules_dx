@@ -40,17 +40,28 @@ Open a pull request with the result and merge it to `main`.
 
 ## 3. Tag the release commit
 
-Tag the merged bump commit and push the tag:
+Check the merged bump commit, then tag it and push the tag:
 
 ```sh
 git fetch origin
+git switch --detach <commit>
+bazel run //deploy/private/release:bump_version -- --check
 git tag v0.0.1 <commit>
 git push origin v0.0.1
 ```
 
 The release workflow checks that `MODULE.bazel`, `cli/prebuilt/pins.bzl` and both constants in `cli/adopt/src/version.rs` say `0.0.1`. If one does not, it fails with `land the version bump first`.
 
-It also checks that the commit the starters pin has the same reusable workflows and GitLab template as the tag. If a file changed on `main` after you ran `bump_version`, the job fails and names it. Run step 2 again on the current `main`, merge the result and tag that commit.
+It also runs `bump_version -- --check` again. `--check` fails when the reusable workflows or the GitLab template changed on `main` after you ran `bump_version`, and names the file. Run step 2 again on the current `main`, merge the result and repeat this step with the new commit.
+
+If you already pushed the tag, delete it first:
+
+```sh
+git push origin --delete v0.0.1
+git tag -d v0.0.1
+```
+
+Keep the draft from step 4 if you have one: after you push the new tag, go on with step 5.
 
 The `source` job also fails when `MODULE.bazel` overrides a `bazel_dep`, such as a rule-set module like `rules_php`, with `local_path_override` or `git_override`. The error names the module. Depend on its released version in the BCR before you tag.
 

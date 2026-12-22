@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 const USAGE: &str = "usage: bazel run //deploy/private/release:bump_version -- <version> [--workflow-ref <commit>]\n       bazel run //deploy/private/release:bump_version -- --check\n\nSets the rules_dx version, empties the PINS of the old version in cli/prebuilt/pins.bzl, sets the version in the rules_dx bazel_dep of every <dir>/tests/consumer/consumer.MODULE.bazel, sets the starter workflow pin and the assert-no-secret, remote-cache-helper and free-disk-report action pins in every file that carries them, then refreshes MODULE.bazel.lock.\n--workflow-ref defaults to origin/main and must carry the assert-no-secret, remote-cache-helper and free-disk-report actions and the same reusable workflows and GitLab template as the checkout.\n--check changes nothing and fails when the reusable workflows or the GitLab template at the committed starter pin differ from the checkout.";
 const BUMP_FIX: &str = "merge the checkout's version to main or update the checkout, run `git fetch origin main` (or `git fetch origin <commit>`), then run this again";
 const CHECK_FIX: &str =
-    "run bump_version on the current main, merge the result and tag that commit";
+    "run bump_version on the current main, merge the result and tag it as RELEASING.md describes";
 const STARTERS: &str = "cli/adopt/src/scaffold/workflow.rs";
 const STARTER_PIN: &str = "CONSUMER_WORKFLOW_PIN: &str = \"";
 const CONSUMER_WORKFLOW: &str = ".github/workflows/reusable-consumer.yml";
@@ -307,12 +307,17 @@ fn resolve_commit(root: &Path, reference: &str) -> Result<String, BumpError> {
     Ok(commit)
 }
 
-fn repin(file: &str, text: String, commit: &str) -> Option<String> {
+fn repin(file: &str, text: String, commit: &str) -> Result<String, BumpError> {
     targets()
         .into_iter()
         .filter(|target| target.0 == file)
         .flat_map(|target| target.1)
-        .try_fold(text, |pinned, edit| rewrite(&pinned, &edit, commit))
+        .try_fold(text, |pinned, edit| {
+            rewrite(&pinned, &edit, commit).ok_or_else(|| BumpError::NoMarker {
+                file: file.to_owned(),
+                marker: edit.marker,
+            })
+        })
 }
 
 fn require_the_checkout_at(root: &Path, commit: &str, fix: &'static str) -> Result<(), BumpError> {
@@ -323,8 +328,9 @@ fn require_the_checkout_at(root: &Path, commit: &str, fix: &'static str) -> Resu
                 file: file.to_owned(),
                 source,
             })?;
-        let checkout = path_io::read_to_string(&root.join(file)).map_err(BumpError::Io)?;
-        if repin(file, at_commit, commit) != repin(file, checkout, commit) {
+        let text = path_io::read_to_string(&root.join(file)).map_err(BumpError::Io)?;
+        let checkout = repin(file, text, commit)?;
+        if !repin(file, at_commit, commit).is_ok_and(|pinned| pinned == checkout) {
             return Err(BumpError::DifferentInput {
                 commit: commit.to_owned(),
                 file,
@@ -711,6 +717,30 @@ mod tests {
             assert!(error.to_string().contains(BUMP_FIX), "{error}");
             dx_test_git::commit_all(root, root, "land the edit");
             drop(bump_to(root, "main").unwrap());
+        }
+    }
+
+    #[test]
+    fn a_workflow_without_its_action_pins_never_matches() {
+        for file in [CONSUMER_WORKFLOW, DOCS_WORKFLOW] {
+            let dir = repository();
+            let root = dir.path();
+            let pinned = read_file(root, file);
+            fs::write(root.join(file), "name: bare\n").unwrap();
+            dx_test_git::commit_all(root, root, "drop the action pins");
+            append(root, file);
+            let bare = bump_to(root, "main").unwrap_err();
+            assert!(matches!(bare, BumpError::NoMarker { .. }), "{bare}");
+            assert_eq!(
+                bare.to_string(),
+                format!("{file}: no line with `{SCAN_ACTION_PIN}`")
+            );
+            fs::write(root.join(file), pinned).unwrap();
+            let differs = bump_to(root, "main").unwrap_err();
+            assert!(
+                matches!(differs, BumpError::DifferentInput { file: named, .. } if named == file),
+                "{file}: {differs}"
+            );
         }
     }
 

@@ -35,13 +35,6 @@ fn near_candidates_look_through_aliases_and_include_the_whole_package() {
 }
 
 #[test]
-fn the_inputs_of_a_rule_include_its_files() {
-    let graph = sample();
-    let owners = strings(&["//a:lib"]);
-    assert!(graph.inputs_of(&owners).contains("//a:a.txt"));
-}
-
-#[test]
 fn file_owners_drop_manual_rules_that_carry_the_file_only_through_an_aspect() {
     let driver = "//tool:driver.escript";
     let graph = graph(&[

@@ -71,11 +71,9 @@ function main(config, scratch, report)
         result = JET.report_file(
             joinpath(scratch, root);
             analyze_from_definitions = true,
-            ignore_missing_comparison = true,
             toplevel_logger = nothing,
         )
         for found in JET.get_reports(result)
-            found isa JET.ToplevelWarningReport && continue
             push!(lines, report_line(found))
         end
     end

@@ -1,8 +1,8 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
+use dx_error::notice::NoticeCode;
 use dx_exec_core::common::ActionTally;
-use dx_exec_core::notice_codes::CODE_REMOTE_CACHE_OFF;
 use dx_output::{NoticeEvent, OutputMode, write_stderr};
 use dx_plan::args::{Command, Invocation};
 use dx_process::rc::BazelRcPolicy;
@@ -71,7 +71,7 @@ pub fn warn_if_off(
         let event = dx_output::notice_value(&NoticeEvent {
             path: key_file,
             related_command: Some(invocation.command.name().to_owned()),
-            ..NoticeEvent::warning(CODE_REMOTE_CACHE_OFF, message)
+            ..NoticeEvent::warning(NoticeCode::RemoteCacheOff, message)
         });
         drop(dx_output::lifecycle::write_event(pending, &event));
     }
@@ -171,7 +171,7 @@ mod tests {
         assert_eq!(json_text.lines().count(), 1, "{json_text}");
         assert_eq!(json_events.len(), 1, "{json_events:?}");
         let event = &json_events[0];
-        assert_eq!(event["code"], CODE_REMOTE_CACHE_OFF);
+        assert_eq!(event["code"], NoticeCode::RemoteCacheOff.name());
         assert_eq!(event["severity"], "warning");
         assert_eq!(event["path"], key_file.as_str());
         assert_eq!(event["related_command"], "test");

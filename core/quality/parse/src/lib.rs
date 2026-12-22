@@ -13,6 +13,7 @@ mod tests;
 
 use alloc::borrow::Cow;
 use core::str;
+use quality_adapter::dart_guard::dart_guard;
 use quality_adapter::dockerfile_guard::dockerfile_guard;
 use quality_adapter::json_schema::{Filetype, declared_schema};
 use quality_adapter::parsers::actionlint::parse_actionlint;
@@ -648,6 +649,11 @@ fn dart(
     let scratch_prefix = format!("{}{MAIN_SEPARATOR}", batch.cwd.display());
     for each in &mut found {
         each.finding.message = each.finding.message.replace(&scratch_prefix, "");
+    }
+    if view == DartAnalyzeView::Lint {
+        for (name, text) in inputs(tool_id, batch)? {
+            found.extend(dart_guard(name, &String::from_utf8_lossy(text)));
+        }
     }
     Ok(found)
 }

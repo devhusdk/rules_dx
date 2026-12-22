@@ -5,6 +5,7 @@ use crate::ops::PruneKeptBase;
 use crate::ops::{self, State};
 use core::sync::atomic::Ordering;
 use core::time::Duration;
+use dx_error::notice::NoticeCode;
 use std::fs;
 use std::path::PathBuf;
 use std::time::SystemTime;
@@ -228,7 +229,7 @@ fn low_disk_add_leases_the_warmest_slot_and_drops_other_free_bases_oldest_first(
     let warnings: Vec<&ops::Warning> = held
         .warnings
         .iter()
-        .filter(|warning| warning.code == "disk_low")
+        .filter(|warning| warning.code == NoticeCode::DiskLow)
         .collect();
     assert_eq!(warnings.len(), 1);
     assert_eq!(
@@ -295,7 +296,7 @@ fn low_disk_add_keeps_the_base_of_the_slot_it_leases() {
     let warnings: Vec<&ops::Warning> = right_value
         .warnings
         .iter()
-        .filter(|warning| warning.code == "disk_low")
+        .filter(|warning| warning.code == NoticeCode::DiskLow)
         .collect();
     assert_eq!(warnings.len(), 1, "{:?}", right_value.warnings);
     assert_eq!(
@@ -326,7 +327,7 @@ fn full_disk_add_drops_the_leased_slot_base_as_a_last_resort() {
     let warnings: Vec<&ops::Warning> = right_value
         .warnings
         .iter()
-        .filter(|warning| warning.code == "disk_low")
+        .filter(|warning| warning.code == NoticeCode::DiskLow)
         .collect();
     assert_eq!(warnings.len(), 1, "{:?}", right_value.warnings);
     assert_eq!(
@@ -670,7 +671,7 @@ fn release_on_low_disk_drops_the_least_recently_used_free_base_first() {
         vec![ch.path, right_value.path.clone()]
     );
     assert_eq!(released.warnings.len(), 1);
-    assert_eq!(released.warnings[0].code, "disk_low");
+    assert_eq!(released.warnings[0].code, NoticeCode::DiskLow);
     assert_eq!(
         released.warnings[0].message,
         format!(

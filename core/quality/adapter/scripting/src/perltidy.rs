@@ -19,9 +19,13 @@ pub fn parse_perltidy(
     let stderr = as_text(TOOL, stderr)?;
     match code {
         Some(2) => Ok(vec![syntax_finding(stderr, file)]),
-        Some(0 | 1) => rewrite_format(TOOL, stdout, Some(0), input, file),
+        Some(0) => rewrite_format(TOOL, stdout, code, input, file),
         other => Err(ParseError::Shape {
-            detail: format!("exit {} (want 0, 1 or 2)", code_name(other)),
+            detail: format!(
+                "exit {} (want 0 or 2): {}",
+                code_name(other),
+                excerpt(stderr)
+            ),
             tool: TOOL,
         }),
     }
@@ -116,6 +120,17 @@ mod tests {
         let findings = run(BROKEN, b"boom\n", 2, BROKEN).expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].finding.place(), Place::File);
+    }
+
+    #[test]
+    fn perltidy_that_stopped_early_is_an_error_with_its_reason() {
+        for (stdout, input) in [(&b""[..], &b""[..]), (TIDY, TIDY), (b"", UNTIDY)] {
+            let error = run(stdout, b"Error on command line\n", 1, input).expect_err("exit 1");
+            assert!(
+                error.to_string().contains("Error on command line"),
+                "{error}"
+            );
+        }
     }
 
     #[test]

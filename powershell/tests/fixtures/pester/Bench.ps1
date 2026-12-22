@@ -11,7 +11,7 @@ $script = Join-Path $root 'bench.sh'
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin
 run() {
   label=$1; shift
-  for i in 1 2 3; do
+  for i in $N; do
     h=$(mktemp -d "$ROOT/h.XXXX")
     /usr/bin/time -l env HOME="$h" USERPROFILE="$h" "$@" >"$ROOT/out" 2>"$ROOT/err"
     echo "$label $i $(grep -E ' real ' "$ROOT/err" | tr -s ' ') faults=$(grep 'page faults' "$ROOT/err" | awk '{print $1}') rss=$(grep 'maximum resident' "$ROOT/err" | awk '{print $1}') ctx=$(grep 'involuntary' "$ROOT/err" | awk '{print $1}') files=$(find "$h" -type f | wc -l | tr -d ' ')"
@@ -34,7 +34,7 @@ suite() {
 echo "== host"; uname -a; sysctl -n hw.ncpu hw.memsize machdep.cpu.brand_string machdep.cpu.leaf7_features; spctl --status
 ls /usr/local/share/powershell/Modules | tr '\n' ' '; echo; find /usr/local/share/powershell/Modules -name '*.psd1' | wc -l
 echo "== top"; ps -Ao pcpu,rss,comm -r | head -15
-suite quiet
+N="1 2 3"; suite quiet
 echo "== copy: a first run of files the host has not seen"
 cp -RL "$(dirname "$PWSH")" "$ROOT/pwsh"
 ORIG=$PWSH; PWSH=$ROOT/pwsh/pwsh
@@ -43,7 +43,7 @@ PWSH=$ORIG
 echo "== load"
 i=0; while [ $i -lt 40 ]; do (while :; do :; done) & i=$((i+1)); done
 sleep 30; uptime
-suite loaded
+N=1; suite loaded
 echo "== top"; ps -Ao pcpu,rss,comm -r | head -60 | awk '{print $1,$2,$3}' | sort | uniq -c | sort -rn | head -20
 kill $(jobs -p)
 '@)

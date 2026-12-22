@@ -3,6 +3,7 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//ocaml:defs.bzl", "ocaml_dune_library", "ocaml_module", "ocaml_test")
 load("//ocaml/tests:defs_tests.bzl", "ocaml_dune_not_cc_test", "ocaml_dune_runs_dx_test")
 load("//ocaml/tests/fixtures/native:defs.bzl", "sys_cell_test")
+load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
 
 package(default_visibility = ["//:__subpackages__"])
 
@@ -65,6 +66,13 @@ sys_cell_test(
     name = "greet_dune_native_test",
     size = "small",
     target = ":greet_dune_run_test",
+)
+
+rebuilt_identical_test(
+    name = "greet_dune_identical_test",
+    size = "small",
+    target = ":greet",
+    target_compatible_with = ["@platforms//os:linux"],
 )
 
 real_source_target(

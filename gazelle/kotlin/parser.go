@@ -1,7 +1,8 @@
 package kotlin
 
 import (
-	"sort"
+	"maps"
+	"slices"
 	"strings"
 	"sync"
 
@@ -76,12 +77,7 @@ func treeImports(tree *treesitter.Tree) []string {
 			set[id] = struct{}{}
 		}
 	}
-	out := make([]string, 0, len(set))
-	for name := range set {
-		out = append(out, name)
-	}
-	sort.Strings(out)
-	return out
+	return slices.Sorted(maps.Keys(set))
 }
 
 func packageOf(tree *treesitter.Tree) (string, error) {

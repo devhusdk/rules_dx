@@ -221,7 +221,7 @@ fn generated(
     })
 }
 
-fn sync_generated(
+pub(super) fn sync_generated(
     root: &Path,
     prefix: &str,
     applied: &mut Applied,
@@ -345,13 +345,12 @@ pub(super) fn apply(
     }
     if dx_adopt::dx_config_git_ignored(root) {
         notes.push(format!(
-            "{prefix}.gitignore hides .dx; ignore /.dx/local/ instead of .dx/ so the generated .dx files are committed"
+            "{prefix}.gitignore hides generated .dx files; ignore only /.dx/local/ so the others are committed"
         ));
     }
     applied.wrote.extend(prefixed(own.wrote));
     applied.refused.extend(prefixed(own.refused));
     written.map_err(|error| from_adopt(prefix, &error))?;
-    check_pin(root, prefix)?;
     wire_module(root, prefix, applied, notes)?;
     if has(|kind| *kind == Kind::Preset) {
         let mut preset = Applied::default();
@@ -474,12 +473,16 @@ fn refresh(
     {
         record(applied, vec![copilot_md::FILE.to_owned()]);
     }
-    if files.iter().any(|file| {
-        file.kind == Kind::Generated && file.path != "BUILD.bazel" && root.join(&file.path).exists()
-    }) {
+    if has_generated(root, files) {
         sync_generated(root, prefix, applied, notes)?;
     }
     Ok(())
+}
+
+pub(super) fn has_generated(root: &Path, files: &[InitFile]) -> bool {
+    files.iter().any(|file| {
+        file.kind == Kind::Generated && file.path != "BUILD.bazel" && root.join(&file.path).exists()
+    })
 }
 
 pub(super) fn refreshable(root: &Path, file: &InitFile) -> bool {

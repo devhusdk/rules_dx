@@ -138,90 +138,6 @@ toolchain(
 )
 
 toolchain(
-    name = "r96_target_legacy_abi_ppc-linux-gnu",
-    target_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:ppc",
-        "@rules_dx//zig:abi_gnu",
-    ],
-    target_settings = [
-        "@rules_dx//config:toolchains_on",
-    ],
-    toolchain = "@rules_zig//zig/target:ppc-linux-gnu",
-    toolchain_type = "@rules_dx//zig:target_toolchain_type",
-)
-
-toolchain(
-    name = "r96_target_legacy_abi_ppc-linux-musl",
-    target_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:ppc",
-        "@rules_dx//zig:abi_musl",
-    ],
-    target_settings = [
-        "@rules_dx//config:toolchains_on",
-    ],
-    toolchain = "@rules_zig//zig/target:ppc-linux-musl",
-    toolchain_type = "@rules_dx//zig:target_toolchain_type",
-)
-
-toolchain(
-    name = "r96_target_legacy_abi_ppc-linux-none",
-    target_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:ppc",
-        "@rules_dx//zig:abi_none",
-    ],
-    target_settings = [
-        "@rules_dx//config:toolchains_on",
-    ],
-    toolchain = "@rules_zig//zig/target:ppc-linux-none",
-    toolchain_type = "@rules_dx//zig:target_toolchain_type",
-)
-
-toolchain(
-    name = "r96_target_legacy_abi_x86_32-linux-gnu",
-    target_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:x86_32",
-        "@rules_dx//zig:abi_gnu",
-    ],
-    target_settings = [
-        "@rules_dx//config:toolchains_on",
-    ],
-    toolchain = "@rules_zig//zig/target:x86_32-linux-gnu",
-    toolchain_type = "@rules_dx//zig:target_toolchain_type",
-)
-
-toolchain(
-    name = "r96_target_legacy_abi_x86_32-linux-musl",
-    target_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:x86_32",
-        "@rules_dx//zig:abi_musl",
-    ],
-    target_settings = [
-        "@rules_dx//config:toolchains_on",
-    ],
-    toolchain = "@rules_zig//zig/target:x86_32-linux-musl",
-    toolchain_type = "@rules_dx//zig:target_toolchain_type",
-)
-
-toolchain(
-    name = "r96_target_legacy_abi_x86_32-linux-none",
-    target_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:x86_32",
-        "@rules_dx//zig:abi_none",
-    ],
-    target_settings = [
-        "@rules_dx//config:toolchains_on",
-    ],
-    toolchain = "@rules_zig//zig/target:x86_32-linux-none",
-    toolchain_type = "@rules_dx//zig:target_toolchain_type",
-)
-
-toolchain(
     name = "r97_exec_linux_arm64",
     exec_compatible_with = platform_constraints("linux_arm64"),
     target_settings = [
@@ -338,18 +254,5 @@ toolchain(
         "@rules_dx//config:toolchains_on",
     ],
     toolchain = "@rules_zig//zig/target:x86_64-windows-gnu",
-    toolchain_type = "@rules_dx//zig:target_toolchain_type",
-)
-
-toolchain(
-    name = "r97_target_legacy_default_x86_32-linux-gnu",
-    target_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:x86_32",
-    ],
-    target_settings = [
-        "@rules_dx//config:toolchains_on",
-    ],
-    toolchain = "@rules_zig//zig/target:x86_32-linux-gnu",
     toolchain_type = "@rules_dx//zig:target_toolchain_type",
 )

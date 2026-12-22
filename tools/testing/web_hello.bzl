@@ -4,6 +4,7 @@ load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("//cli/web_server:server.bzl", "javascript_web_server")
 load("//javascript:defs.bzl", "javascript_test")
+load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
 
 def dx_web_app_logo(name = "logo"):
     """Places the shared web app logo at src/assets/logo.png in the calling package."""
@@ -39,6 +40,13 @@ def dx_web_app(build, library, library_srcs, srcs, tests, size, library_name = "
         node_modules = "//:node_modules",
         **kwargs
     )
+    for built in ["site", "site_ssr"] if kwargs.get("ssr_entry") else ["site"]:
+        rebuilt_identical_test(
+            name = built + "_rebuilt_identical_test",
+            size = size,
+            target = ":" + built,
+            target_compatible_with = ["@platforms//os:linux"],
+        )
     javascript_web_server(
         name = "serve",
         app = ":site",

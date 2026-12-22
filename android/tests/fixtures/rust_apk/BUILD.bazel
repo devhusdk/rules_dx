@@ -2,7 +2,7 @@
 
 load("@rules_java//java:java_binary.bzl", "java_binary")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
-load("//android:defs.bzl", "android_adb_install", "android_adb_log", "android_adb_start", "android_apk_set", "android_check", "android_rust_apk", "android_sign")
+load("//android:defs.bzl", "android_adb_install", "android_adb_log", "android_adb_start", "android_apk", "android_apk_set", "android_check", "android_sign")
 load("//cc:defs.bzl", "cc_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_static_library", "rust_test")
@@ -48,7 +48,7 @@ cc_library(
     alwayslink = True,
 )
 
-android_rust_apk(
+android_apk(
     name = "app_apk",
     testonly = True,
     app_id = "com.example.dxrustapk",
@@ -60,14 +60,14 @@ android_rust_apk(
     deps = [":app_jni"],
 )
 
-android_rust_apk(
+android_apk(
     name = "arm_apk",
     testonly = True,
     app_id = "com.example.dxrustapk",
     assets = glob(["assets/**"]),
     assets_dir = "assets",
     permissions = ["android.permission.INTERNET"],
-    platforms = ["//android:arm64-v8a"],
+    platforms = ["android_arm64"],
     resource_files = glob(["res/**"]),
     deps = [":app_jni"],
 )
@@ -112,7 +112,7 @@ genrule(
 android_check(
     name = "check_test_bundle_test",
     package = ":test_bundle.aab",
-    platforms = ["//android:x86_64"],
+    platforms = ["android_x86_64"],
 )
 
 android_apk_set(
@@ -150,18 +150,18 @@ android_adb_log(
     serial = "emulator-5554",
 )
 
-android_rust_apk(
+android_apk(
     name = "custom_apk",
     testonly = True,
-    api_level = 33,
     app_id = "org.example.custom.dxrustapk",
     assets = glob(["assets/**"]),
     assets_dir = "assets",
+    min_os = {"android": "33"},
     permissions = [
         "android.permission.ACCESS_NETWORK_STATE",
         "android.permission.VIBRATE",
     ],
-    platforms = ["//android:x86_64"],
+    platforms = ["android_x86_64"],
     resource_files = glob(["res/**"]),
     version_code = 7,
     version_name = "2.3",
@@ -218,8 +218,8 @@ android_check(
     name = "check_app_aab_test",
     package = ":app_apk_aab_file",
     platforms = [
-        "//android:arm64-v8a",
-        "//android:x86_64",
+        "android_arm64",
+        "android_x86_64",
     ],
     resources = ["string/app_name"],
 )
@@ -236,8 +236,8 @@ android_check(
     name = "check_app_aab_starlark_flag_test",
     package = ":app_apk_aab_file_x86_64_flag",
     platforms = [
-        "//android:arm64-v8a",
-        "//android:x86_64",
+        "android_arm64",
+        "android_x86_64",
     ],
 )
 
@@ -272,102 +272,50 @@ android_check(
     ]
 ]
 
-rust_test(
-    name = "sign_test",
-    srcs = [
-        "sign_support.rs",
-        "sign_test.rs",
-    ],
-    crate_root = "sign_test.rs",
-    data = [
-        ":dummy.apk",
-        ":sign",
-        ":unsigned.apk",
-        "@dx_android_sdk//:apksigner_jar",
-        "@dx_android_sdk//:zipalign",
-        "@rules_java//toolchains:current_java_runtime",
-    ],
-    env = {
-        "SIGN_APKSIGNER_JAR": "$(rootpaths @dx_android_sdk//:apksigner_jar)",
-        "SIGN_JAVA": "$(JAVA_ROOTPATH)",
-        "SIGN_JAVABASE": "$(JAVABASE_ROOTPATH)",
-        "SIGN_MALFORMED": "$(rootpath :dummy.apk)",
-        "SIGN_SIGNER": "$(rootpath :sign)",
-        "SIGN_UNSIGNED": "$(rootpath :unsigned.apk)",
-        "SIGN_ZIPALIGN": "$(rootpaths @dx_android_sdk//:zipalign)",
-    },
-    tags = ["row:android"],
-    toolchains = ["@rules_java//toolchains:current_java_runtime"],
-    deps = [
-        "//cli/path:dx_path",
-        "//cli/test_scratch:dx_test_scratch",
-        "//tools/testing:dx_testing",
-    ],
-)
-
-rust_test(
-    name = "sign_app_test",
-    srcs = [
-        "sign_support.rs",
-        "sign_test.rs",
-    ],
-    crate_root = "sign_test.rs",
-    data = [
-        ":app_apk_unsigned_file",
-        ":dummy.apk",
-        ":sign_app",
-        "@dx_android_sdk//:apksigner_jar",
-        "@dx_android_sdk//:zipalign",
-        "@rules_java//toolchains:current_java_runtime",
-    ],
-    env = {
-        "SIGN_APKSIGNER_JAR": "$(rootpaths @dx_android_sdk//:apksigner_jar)",
-        "SIGN_JAVA": "$(JAVA_ROOTPATH)",
-        "SIGN_JAVABASE": "$(JAVABASE_ROOTPATH)",
-        "SIGN_MALFORMED": "$(rootpath :dummy.apk)",
-        "SIGN_SIGNER": "$(rootpath :sign_app)",
-        "SIGN_UNSIGNED": "$(rootpath :app_apk_unsigned_file)",
-        "SIGN_ZIPALIGN": "$(rootpaths @dx_android_sdk//:zipalign)",
-    },
-    toolchains = ["@rules_java//toolchains:current_java_runtime"],
-    deps = [
-        "//cli/path:dx_path",
-        "//cli/test_scratch:dx_test_scratch",
-        "//tools/testing:dx_testing",
-    ],
-)
-
-rust_test(
-    name = "consumer_sign_test",
-    srcs = [
-        "sign_support.rs",
-        "sign_test.rs",
-    ],
-    crate_root = "sign_test.rs",
-    data = [
-        ":dummy.apk",
-        "//android/tests/fixtures/consumer_android:consumer_android_apk_unsigned_file",
-        "//android/tests/fixtures/consumer_android:consumer_android_release_sign",
-        "@dx_android_sdk//:apksigner_jar",
-        "@dx_android_sdk//:zipalign",
-        "@rules_java//toolchains:current_java_runtime",
-    ],
-    env = {
-        "SIGN_APKSIGNER_JAR": "$(rootpaths @dx_android_sdk//:apksigner_jar)",
-        "SIGN_JAVA": "$(JAVA_ROOTPATH)",
-        "SIGN_JAVABASE": "$(JAVABASE_ROOTPATH)",
-        "SIGN_MALFORMED": "$(rootpath :dummy.apk)",
-        "SIGN_SIGNER": "$(rootpath //android/tests/fixtures/consumer_android:consumer_android_release_sign)",
-        "SIGN_UNSIGNED": "$(rootpath //android/tests/fixtures/consumer_android:consumer_android_apk_unsigned_file)",
-        "SIGN_ZIPALIGN": "$(rootpaths @dx_android_sdk//:zipalign)",
-    },
-    toolchains = ["@rules_java//toolchains:current_java_runtime"],
-    deps = [
-        "//cli/path:dx_path",
-        "//cli/test_scratch:dx_test_scratch",
-        "//tools/testing:dx_testing",
-    ],
-)
+[
+    rust_test(
+        name = name,
+        srcs = [
+            "sign_support.rs",
+            "sign_test.rs",
+        ],
+        crate_root = "sign_test.rs",
+        data = [
+            signer,
+            unsigned,
+            ":dummy.apk",
+            "@dx_android_sdk//:apksigner_jar",
+            "@dx_android_sdk//:zipalign",
+            "@rules_java//toolchains:current_java_runtime",
+        ],
+        env = {
+            "SIGN_APKSIGNER_JAR": "$(rootpaths @dx_android_sdk//:apksigner_jar)",
+            "SIGN_JAVA": "$(JAVA_ROOTPATH)",
+            "SIGN_JAVABASE": "$(JAVABASE_ROOTPATH)",
+            "SIGN_MALFORMED": "$(rootpath :dummy.apk)",
+            "SIGN_SIGNER": "$(rootpath %s)" % signer,
+            "SIGN_UNSIGNED": "$(rootpath %s)" % unsigned,
+            "SIGN_ZIPALIGN": "$(rootpaths @dx_android_sdk//:zipalign)",
+        },
+        tags = tags,
+        toolchains = ["@rules_java//toolchains:current_java_runtime"],
+        deps = [
+            "//cli/path:dx_path",
+            "//cli/test_scratch:dx_test_scratch",
+            "//tools/testing:dx_testing",
+        ],
+    )
+    for name, signer, unsigned, tags in [
+        ("sign_test", ":sign", ":unsigned.apk", ["row:android"]),
+        ("sign_app_test", ":sign_app", ":app_apk_unsigned_file", []),
+        (
+            "consumer_sign_test",
+            "//android/tests/fixtures/consumer_android:consumer_android_release_sign",
+            "//android/tests/fixtures/consumer_android:consumer_android_apk_unsigned_file",
+            [],
+        ),
+    ]
+]
 
 android_sign(
     name = "sign_test_bundle",
@@ -379,66 +327,42 @@ android_sign(
     package = ":app_apk_aab_file",
 )
 
-rust_test(
-    name = "sign_aab_test",
-    size = "small",
-    srcs = [
-        "sign_aab_test.rs",
-        "sign_support.rs",
-    ],
-    crate_root = "sign_aab_test.rs",
-    data = [
-        ":dummy.apk",
-        ":sign_test_bundle",
-        ":test_bundle.aab",
-        "//android/private/packaging:bundletool",
-        "@rules_java//toolchains:current_java_runtime",
-    ],
-    env = {
-        "SIGN_BUNDLETOOL": "$(rootpath //android/private/packaging:bundletool)",
-        "SIGN_JAVABASE": "$(JAVABASE_ROOTPATH)",
-        "SIGN_MALFORMED": "$(rootpath :dummy.apk)",
-        "SIGN_SIGNER": "$(rootpath :sign_test_bundle)",
-        "SIGN_UNSIGNED": "$(rootpath :test_bundle.aab)",
-    },
-    toolchains = ["@rules_java//toolchains:current_java_runtime"],
-    deps = [
-        "//cli/os_sys_core:dx_os_sys_core",
-        "//cli/path:dx_path",
-        "//cli/test_scratch:dx_test_scratch",
-        "//tools/testing:dx_testing",
-    ],
-)
-
-rust_test(
-    name = "sign_app_aab_test",
-    srcs = [
-        "sign_aab_test.rs",
-        "sign_support.rs",
-    ],
-    crate_root = "sign_aab_test.rs",
-    data = [
-        ":app_apk_aab_file",
-        ":dummy.apk",
-        ":sign_app_aab",
-        "//android/private/packaging:bundletool",
-        "@rules_java//toolchains:current_java_runtime",
-    ],
-    env = {
-        "SIGN_BUNDLETOOL": "$(rootpath //android/private/packaging:bundletool)",
-        "SIGN_JAVABASE": "$(JAVABASE_ROOTPATH)",
-        "SIGN_MALFORMED": "$(rootpath :dummy.apk)",
-        "SIGN_SIGNER": "$(rootpath :sign_app_aab)",
-        "SIGN_UNSIGNED": "$(rootpath :app_apk_aab_file)",
-    },
-    toolchains = ["@rules_java//toolchains:current_java_runtime"],
-    deps = [
-        "//cli/os_sys_core:dx_os_sys_core",
-        "//cli/path:dx_path",
-        "//cli/test_scratch:dx_test_scratch",
-        "//tools/testing:dx_testing",
-    ],
-)
+[
+    rust_test(
+        name = name,
+        size = size,
+        srcs = [
+            "sign_aab_test.rs",
+            "sign_support.rs",
+        ],
+        crate_root = "sign_aab_test.rs",
+        data = [
+            signer,
+            unsigned,
+            ":dummy.apk",
+            "//android/private/packaging:bundletool",
+            "@rules_java//toolchains:current_java_runtime",
+        ],
+        env = {
+            "SIGN_BUNDLETOOL": "$(rootpath //android/private/packaging:bundletool)",
+            "SIGN_JAVABASE": "$(JAVABASE_ROOTPATH)",
+            "SIGN_MALFORMED": "$(rootpath :dummy.apk)",
+            "SIGN_SIGNER": "$(rootpath %s)" % signer,
+            "SIGN_UNSIGNED": "$(rootpath %s)" % unsigned,
+        },
+        toolchains = ["@rules_java//toolchains:current_java_runtime"],
+        deps = [
+            "//cli/os_sys_core:dx_os_sys_core",
+            "//cli/path:dx_path",
+            "//cli/test_scratch:dx_test_scratch",
+            "//tools/testing:dx_testing",
+        ],
+    )
+    for name, size, signer, unsigned in [
+        ("sign_aab_test", "small", ":sign_test_bundle", ":test_bundle.aab"),
+        ("sign_app_aab_test", "medium", ":sign_app_aab", ":app_apk_aab_file"),
+    ]
+]
 
 [
     rust_test(

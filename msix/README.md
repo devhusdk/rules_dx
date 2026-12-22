@@ -19,6 +19,9 @@ dx test //msix/...
 
 ### Use
 
+First [accept the Build Tools license](#license). You need no Windows SDK or
+Visual Studio install.
+
 Declare the package and its signing launcher in a `BUILD.bazel` file:
 
 ```python
@@ -33,7 +36,7 @@ msix_package(
     identity_name = "Example.App",
     logo = "logo.png",
     notice = ["NOTICE.txt"],
-    platforms = ["@rules_dx//tools/platforms:windows_arm64_no_msvc"],
+    platforms = ["windows_arm64"],
     publisher = "CN=Example",
     version = "1.2.3.0",
 )
@@ -56,12 +59,11 @@ The target takes the `Identity` `Name`, `Publisher` and `Version` and the
 
 Attributes:
 
-- `platforms`: at most one Windows platform label, such as
-  `@rules_dx//tools/platforms:windows_arm64_no_msvc`. Two labels fail
-  analysis with `platforms takes exactly one platform label, got 2`. The package and its `binary`, `libs`
-  and `data` build for it. Unset uses the current target platform. Do not
-  set it with `select()`. `target_compatible_with` only marks
-  compatibility; it does not pick the platform.
+- `platforms`: at most one Windows platform, `windows_arm64` or
+  `windows_x86_64`. Two platforms fail analysis with
+  `platforms takes exactly one platform, got 2`. The package and its
+  `binary`, `libs` and `data` build for it. Unset uses the current target platform. Do not
+  set it with `select()`.
 - `binary`: the `.exe`, packaged at the package root as built for
   `platforms`. Every `.dll` in its runfiles, such as its `dynamic_deps`,
   is packaged next to it.
@@ -80,7 +82,8 @@ Attributes:
   repo keep only their file name. The same file listed twice is packaged once.
 - `alias`: command-line execution alias such as `app.exe`. Makes the app a
   console app. Empty adds none.
-- `application_id`: defaults to `App`.
+- `application_id`: dot-separated words of letters and digits that each start
+  with a letter, at most 64 characters. Defaults to `App`.
 - `display_name`, `description`, `publisher_display_name`: default to the
   identity name, the display name and the publisher CN, with escapes and
   quotes removed.
@@ -106,8 +109,6 @@ Every `.exe` and `.dll` must match the package arch, or the build fails with
 bazel build //pkg:app
 bazel build //pkg:app --platforms=@rules_dx//tools/platforms:windows_arm64_no_msvc
 ```
-
-The `platforms` attribute and `--platforms` do the same thing.
 
 The package digest changes between builds. The digests of the packaged
 files stay the same.
@@ -151,14 +152,13 @@ Flags:
 - `-Pfx`: the certificate and its private key. Its subject must equal the
   package `publisher`.
 - `-Out`: where the signed copy goes. Relative paths resolve against the
-  directory `bazel run` was started in.
+  directory `bazel run` was started in. The output directory must exist.
 - `-Timestamp`: RFC 3161 timestamp server URL, `http` or `https`. Without it,
   signing makes no network call. With it, `signtool` first signs a copy
   without the server, then signs a fresh copy with the server. The output has
   one timestamped signature.
 
-The launcher checks the certificate before it runs `signtool`. It
-prints:
+On success the launcher prints:
 
 ```text
 signed=<path>
@@ -172,7 +172,8 @@ Exit codes:
 
 - `0` signed.
 - `1` `signtool` failed while signing without the timestamp server, such as
-  for a certificate without the code signing usage.
+  for a certificate without the code signing usage, or the signed copy could
+  not be written.
 - `2` missing `-Pfx` or `-Out`, a certificate file that does not exist, or a
   `-Timestamp` that is not an `http` or `https` URL.
 - `3` the certificate cannot be opened, such as for a wrong password, has no
@@ -202,18 +203,9 @@ Otherwise `Add-AppxPackage` fails with `0x800B0109` and installs nothing.
 
 ## Toolchain
 
-You need no Windows SDK or Visual Studio install.
-
-### Pins
-
-| Tool | License |
-| --- | --- |
-| Microsoft.Windows.SDK.BuildTools (NuGet) | [Windows SDK license](https://aka.ms/WinSDKLicenseURL) |
-
-The version is in `pins.json`.
-
-The package has `makeappx.exe` and `signtool.exe` for x64 and arm64 hosts.
-Its SHA-256 is in `pins.json` too.
+Bazel downloads the `Microsoft.Windows.SDK.BuildTools` NuGet package under the
+[Windows SDK license](https://aka.ms/WinSDKLicenseURL). It holds `makeappx.exe`
+and `signtool.exe` for x64 and arm64 hosts.
 
 ## Platforms
 
@@ -225,8 +217,8 @@ skips them on Linux and macOS.
 - A Windows target with another CPU fails analysis with
   `target platform is unsupported`.
 - A build with no Windows execution platform, the platform that runs the
-  build tools, fails analysis with
-  `packaging needs a windows_x86_64 or windows_arm64 execution platform`.
+  build tools, skips the targets too. If you name one, Bazel reports it as
+  incompatible.
 
 ## License
 
@@ -235,7 +227,6 @@ nothing is downloaded and packaging fails with
 `the Windows SDK Build Tools license (https://aka.ms/WinSDKLicenseURL) is not accepted`.
 
 ```python
-msix = use_extension("@rules_dx//msix:extensions.bzl", "msix")
 dx_licenses = use_extension("@rules_dx//core:extensions.bzl", "dx_licenses")
 dx_licenses.accept(ids = ["windows-sdk-buildtools"])
 ```

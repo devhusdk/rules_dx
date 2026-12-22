@@ -1,13 +1,13 @@
+use dx_os_sys_core::process::owner_only_files;
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::signing::{
-    Flags, Keychain, absolute, caller, codesign, debuggable, descendants, describe, detail,
-    entries, hardened, is_link, keys, macho, output_path, private_files, read_identity, text,
-    value,
+    Flags, Keychain, absolute, archs, caller, codesign, debuggable, descendants, describe, detail,
+    entries, hardened, is_link, keys, macho, output_path, read_identity, text, value,
 };
-use crate::util::{Env, Failure, Outcome, has_extension, missing, reject, scratch, usage};
+use crate::util::{Env, Failure, Outcome, has_extension, reject, scratch, usage};
 use crate::xcode::{CODESIGN, DITTO, PLUTIL, SECURITY, Tools};
 
 pub const PREFIX: &str = "dx-apple-sign";
@@ -228,7 +228,7 @@ fn identity_sha1(
 
 #[inline]
 pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
-    private_files();
+    owner_only_files();
     let [bundle_id, archive_arg, declared_arg, flag_args @ ..] = args else {
         return Err(usage("run the signing launcher with bazel run"));
     };
@@ -481,17 +481,7 @@ pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
     )
     .ok_or_else(|| reject(format!("{name} names no CFBundleExecutable")))?;
     let binary = text(&app.join("Contents/MacOS").join(&executable));
-    let lipo = tools.xcrun(&["lipo", "-archs", &binary]);
-    if lipo.code.is_none() {
-        return Err(missing(format!(
-            "cannot start xcrun: {}",
-            lipo.stderr.trim()
-        )));
-    }
-    if !lipo.success() {
-        return Err(reject(format!("{executable} is not a Mach-O file")));
-    }
-    let archs = lipo.stdout.trim_end_matches('\n').to_owned();
+    let archs = archs(tools, &binary, &executable)?;
 
     if out.is_dir() {
         dx_atomic_fs::discard_dir(&out);

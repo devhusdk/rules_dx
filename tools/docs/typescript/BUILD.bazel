@@ -6,10 +6,7 @@ load("//tools/visibility:visibility.bzl", "VIS_TOOLS", "VIS_TOOLS_PUBLIC")
 package(default_visibility = VIS_TOOLS_PUBLIC)
 
 exports_files(
-    [
-        "defs.bzl",
-        "shard.bzl",
-    ],
+    ["defs.bzl"],
     visibility = VIS_TOOLS,
 )
 

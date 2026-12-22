@@ -6,7 +6,7 @@ mod tests {
     use std::io;
     use std::path::Path;
 
-    use dub_lock::Dub;
+    use d_lock::Dub;
     use dx_archive::ZipWriter;
     use dx_lock::{Download, Error, Outcome};
     use dx_lock_testing::NoFetch;

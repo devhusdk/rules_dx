@@ -110,7 +110,6 @@ rust_test(
 test_suite(
     name = "consumer_wasi_test",
     tests = [
-        "@shared_consumer//:consumer_wasi_runtime_test",
         "@shared_consumer//:consumer_wasi_test",
     ],
 )

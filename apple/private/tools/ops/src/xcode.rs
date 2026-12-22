@@ -1,6 +1,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use crate::signing::app_bundles;
 use crate::util::{Cmd, Env, Failure, Output, Runner, missing, usage};
 
 pub const XCRUN: &str = "/usr/bin/xcrun";
@@ -122,17 +123,8 @@ pub fn developer_dir(
     {
         return Ok(preset);
     }
-    let mut apps: Vec<PathBuf> = fs::read_dir(applications)
-        .map(|entries| {
-            entries
-                .filter_map(Result::ok)
-                .map(|entry| entry.path())
-                .filter(|path| path.extension().is_some_and(|end| end == "app"))
-                .collect()
-        })
-        .unwrap_or_default();
-    apps.sort();
-    apps.into_iter()
+    app_bundles(applications)
+        .into_iter()
         .map(|app| app.join("Contents/Developer"))
         .find(|dir| installed(dir, version))
         .ok_or_else(|| {

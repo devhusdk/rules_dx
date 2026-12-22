@@ -83,14 +83,7 @@ Import-Module Pester -RequiredVersion 5.7.1
 ### Formatting and linting
 
 The default policy formats and lints the `powershell` family with
-`psscriptanalyzer` and lints it with `typos`. To select the tools yourself,
-list them in your `dx.toml`:
-
-```toml
-[families.powershell]
-format = ["psscriptanalyzer"]
-lint = ["psscriptanalyzer"]
-```
+`psscriptanalyzer` and lints it with `typos`:
 
 ```sh
 bazel run @rules_dx//dx/launch:dx -- format //scripts/...

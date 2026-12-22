@@ -1,9 +1,8 @@
 """Shared actions of the Elixir and Erlang API doc shards: the pinned runtime reads the docs, beam_extract writes DocIr."""
 
-load("//core:rlocation.bzl", "repo_relative_path")
 load("//core/coreutils:defs.bzl", "coreutils")
 load("//erlang/private:providers.bzl", "ErlangAppInfo")
-load("//tools/docs/ir:shard.bzl", "srcs_manifest_line")
+load("//tools/docs/ir:shard.bzl", "extract_shard_action", "srcs_manifest")
 
 OTP_TOOLCHAIN = Label("//erlang:exec_toolchain_type")
 ELIXIR_TOOLCHAIN = Label("//elixir:toolchain_type")
@@ -23,14 +22,9 @@ def beam_dirs(app):
         files.extend(dep[ErlangAppInfo].beam)
     return files
 
-def _manifest(ctx, stem, files):
-    manifest = ctx.actions.declare_file(stem + ".srcs.tsv")
-    ctx.actions.write(manifest, "".join(sorted([srcs_manifest_line(f.path, repo_relative_path(f.short_path), not f.is_source) for f in files])))
-    return manifest
-
 def beam_shard_action(ctx, language, srcs, dep_beams, package, stem, runner, extract_tool, driver = None):
     """Runs the pinned runtime over the sources and the extractor over its JSON."""
-    manifest = _manifest(ctx, stem, srcs)
+    manifest = srcs_manifest(ctx, stem, srcs)
     json = ctx.actions.declare_file(stem + ".dump.json")
     applets = coreutils(ctx)
     args = ctx.actions.args()
@@ -61,19 +55,5 @@ def beam_shard_action(ctx, language, srcs, dep_beams, package, stem, runner, ext
         use_default_shell_env = False,
         toolchain = None,
     )
-    shard = ctx.actions.declare_file(stem + ".ir.pb")
-    extract = ctx.actions.args()
-    extract.add("beam_extract")
-    extract.add("--json", json)
-    extract.add("--package", package)
-    extract.add("--out", shard)
-    ctx.actions.run(
-        executable = extract_tool,
-        arguments = [extract],
-        inputs = [json],
-        outputs = [shard],
-        mnemonic = "DxDocsBeamExtract",
-        toolchain = None,
-        progress_message = "Extracting " + language.capitalize() + " API docs for %{label}",
-    )
+    shard = extract_shard_action(ctx, extract_tool, stem, "beam_extract", language.capitalize(), [("--json", json), ("--package", package)], [json])
     return struct(shard = shard, json = json, manifest = manifest, scratch = scratch)

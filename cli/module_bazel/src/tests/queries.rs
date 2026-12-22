@@ -198,8 +198,11 @@ fn dict_arguments_keep_literal_keys_and_values() {
     let call = &file.calls()[0];
     let text = |value: &Value| match *value {
         Value::Str(ref literal) => literal.value.clone(),
-        ref
-        other @ (Value::List(_) | Value::Dict(_) | Value::Ident(_) | Value::Computed { .. }) => {
+        ref other @ (Value::List(_)
+        | Value::Dict(_)
+        | Value::Ident(_)
+        | Value::Int(_)
+        | Value::Computed { .. }) => {
             panic!("not a string: {other:?}")
         }
     };

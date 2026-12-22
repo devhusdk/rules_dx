@@ -1,7 +1,8 @@
 package elixir
 
 import (
-	"sort"
+	"maps"
+	"slices"
 	"strings"
 	"unicode/utf8"
 )
@@ -398,7 +399,7 @@ func analyze(content []byte) fileInfo {
 			}
 		}
 	}
-	return fileInfo{defs: sortedSet(defs), refs: sortedSet(refs)}
+	return fileInfo{defs: slices.Sorted(maps.Keys(defs)), refs: slices.Sorted(maps.Keys(refs))}
 }
 
 func lastSegment(name string) string {
@@ -406,15 +407,6 @@ func lastSegment(name string) string {
 		return name[i+1:]
 	}
 	return name
-}
-
-func sortedSet(set map[string]bool) []string {
-	out := make([]string, 0, len(set))
-	for name := range set {
-		out = append(out, name)
-	}
-	sort.Strings(out)
-	return out
 }
 
 func ParseDefinitions(content []byte) []string { return analyze(content).defs }

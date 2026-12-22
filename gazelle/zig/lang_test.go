@@ -225,13 +225,7 @@ func resolveWith(t *testing.T, libs map[string]*rule.Rule, imports []string) (*r
 	t.Helper()
 	lang := NewLanguage()
 	lang.(*zigLang).Before(context.Background())
-	cfg := config.New()
-	resolver := &resolve.Configurer{}
-	resolver.RegisterFlags(nil, "update", cfg)
-	if err := resolver.CheckFlags(nil, cfg); err != nil {
-		t.Fatal(err)
-	}
-	resolver.Configure(cfg, "", &rule.File{})
+	cfg := fixture.ResolverConfig(t, nil)
 	index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return lang })
 	for pkg, lib := range libs {
 		f := rule.EmptyFile(filepath.Join(pkg, "BUILD.bazel"), pkg)

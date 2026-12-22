@@ -177,8 +177,8 @@ fn configured_cargo_set_adds_to_its_own_manifest_and_repins() {
     assert_eq!(code_4, 0i32, "{out_3}{err_4}");
     assert_eq!(
         out_3,
-        "Widen crates:anyhow to 1.0.0 in every manifest of set crates that declares the crate (then refresh via `dx update crates` automatically)\n\
-         added crates:anyhow at 1.0.0 to rs/a/Cargo.toml and refreshed crates via `dx update crates` automatically (resolver-owned)\n"
+        "Widen crates:anyhow to 1.0.0 in every manifest of set crates that declares the crate (then refresh via `dx update --apply crates` automatically)\n\
+         added crates:anyhow at 1.0.0 to rs/a/Cargo.toml and refreshed crates via `dx update --apply crates` automatically (resolver-owned)\n"
     );
     assert_eq!(
         read(&harness, "rs/a/Cargo.toml"),
@@ -249,8 +249,8 @@ fn configured_nuget_set_adds_without_claiming_a_refresh() {
     assert_eq!(code, 0i32, "{out}{err}");
     assert_eq!(
         out,
-        "Widen nuget:Serilog to 3.0.0 in dotnet/paket.dependencies (paket.lock is not re-resolved: run `paket update` in dotnet, then `dx update nuget`) (offline, cache-only)\n\
-         added nuget:Serilog at 3.0.0 to dotnet/paket.dependencies (paket.lock is not re-resolved: run `paket update` in dotnet, then `dx update nuget`)\n"
+        "Widen nuget:Serilog to 3.0.0 in dotnet/paket.dependencies (paket.lock is not re-resolved: run `paket update` in dotnet, then `dx update --apply nuget`) (offline, cache-only)\n\
+         added nuget:Serilog at 3.0.0 to dotnet/paket.dependencies (paket.lock is not re-resolved: run `paket update` in dotnet, then `dx update --apply nuget`)\n"
     );
     assert_eq!(
         read(&harness, "dotnet/paket.dependencies"),

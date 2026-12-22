@@ -1,8 +1,27 @@
 """Names the tool a --@rules_dx//config:tool_<name> flag runs, built for the execution platform."""
 
-load("@rules_go//go/private/rules:transition.bzl", "non_go_transition")
-
 visibility("public")
+
+_GO_SETTINGS = {
+    str(Label("@rules_go//go/config:" + name)): str(Label("@rules_go//go/private/rules:original_" + name))
+    for name in ["linkmode", "msan", "pgoprofile", "pure", "race", "tags"]
+}
+
+_GO_PURE_ATTRIBUTE = str(Label("@rules_go//go/private/rules:pure_attribute"))
+
+def _before_go_transition_impl(settings, _attr):
+    """Matches non_go_transition of rules_go, whose .bzl file would make every //config user fetch rules_go."""
+    restored = {_GO_PURE_ATTRIBUTE: ""}
+    for setting, original in _GO_SETTINGS.items():
+        restored[setting] = json.decode(settings[original]) if settings[original] else settings[setting]
+        restored[original] = ""
+    return restored
+
+_before_go_transition = transition(
+    implementation = _before_go_transition_impl,
+    inputs = _GO_SETTINGS.keys() + _GO_SETTINGS.values(),
+    outputs = [_GO_PURE_ATTRIBUTE] + _GO_SETTINGS.keys() + _GO_SETTINGS.values(),
+)
 
 DxQualityToolInfo = provider(
     doc = "A quality tool a tool flag names.",
@@ -17,7 +36,7 @@ dx_quality_tool = rule(
     attrs = {
         "binary": attr.label(allow_files = True, cfg = "exec", mandatory = True, doc = "The tool: an executable target or a single file."),
     },
-    cfg = non_go_transition,
+    cfg = _before_go_transition,
     doc = "Wraps a tool so a --@rules_dx//config:tool_<name> flag can name it.",
 )
 

@@ -20,10 +20,8 @@ filegroup(
 exports_files(
     [
         "Cargo.toml",
-        "archives.bzl",
         "extensions.bzl",
         "pins.json",
-        "repos.bzl",
         "src/lib.rs",
         "src/lib_tests.rs",
     ],

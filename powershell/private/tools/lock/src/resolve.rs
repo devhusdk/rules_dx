@@ -18,16 +18,6 @@ impl Powershell {
     pub const fn new() -> Self {
         Self
     }
-
-    #[inline]
-    #[must_use]
-    pub fn spec(hub: &dx_families::Hub) -> Spec {
-        Spec {
-            ecosystem: hub.ecosystem.clone(),
-            manifest: vec![hub.manifest.clone()],
-            state: hub.state.iter().cloned().collect(),
-        }
-    }
 }
 
 impl Resolver for Powershell {
@@ -58,11 +48,6 @@ impl Resolver for Powershell {
             groups: BTreeMap::new(),
             packages,
         })
-    }
-
-    #[inline]
-    fn sources(&self) -> Vec<String> {
-        Vec::new()
     }
 }
 
@@ -114,6 +99,6 @@ pub fn run_process(args: &[String]) -> i32 {
     let Some(hub) = dx_families::hub("powershell") else {
         return dx_lock::missing_hub("powershell");
     };
-    let spec = Powershell::spec(hub);
+    let spec = Spec::from(hub);
     dx_lock::run_process(&spec, &Powershell::new(), args)
 }

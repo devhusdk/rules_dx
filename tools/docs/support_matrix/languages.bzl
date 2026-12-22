@@ -1,7 +1,7 @@
 """The language list behind docs/support-matrix.md."""
 
 load("//cc/private/toolchain:pins.bzl", "GCC_VERSION", "LLVM_CLANG_VERSION")
-load("//core/modules:langs.bzl", "LANGS")
+load("//core/modules:langs.bzl", "LANGS", "NON_LANGUAGES")
 load("//core/modules:lock_registry.bzl", "LOCK_REGISTRY")
 load("//core/modules:platforms.bzl", "SUPPORTED_PLATFORMS", TABLE = "PLATFORMS")
 load("//core/pins:dx_doxygen.bzl", "DATA")
@@ -248,11 +248,6 @@ LANGUAGES = [
     ),
     _language(
         "appimage",
-        not_applicable = {
-            "macos_arm64": "AppImage is a Linux format",
-            "windows_x86_64": "AppImage is a Linux format",
-            "windows_arm64": "AppImage is a Linux format",
-        },
     ),
     _language(
         "apple",
@@ -545,7 +540,11 @@ BENCH = _view("bench")
 FUZZ = _view("fuzz")
 DEPENDENCIES = _view("deps")
 DEAD_CODE = _view("dead_code")
-PLATFORM_NOT_APPLICABLE = _view("not_applicable") | {name: LANGS[name]["unsupported"] for name in LANGS if "unsupported" in LANGS[name]}
+PLATFORM_NOT_APPLICABLE = _view("not_applicable") | {
+    name: manifest["unsupported"]
+    for name, manifest in (LANGS | NON_LANGUAGES).items()
+    if "unsupported" in manifest
+}
 DOC_TOOLS = {
     lang.name: (None if lang.doc == NO_DOC else {"tool": lang.doc.tool, "shard": lang.doc.shard, "not_applicable": getattr(lang.doc, "not_applicable", {})})
     for lang in LANGUAGES

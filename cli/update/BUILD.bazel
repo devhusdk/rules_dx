@@ -194,11 +194,7 @@ rust_test(
         "src/report.rs",
         "src/root_sets_tests.rs",
     ],
-    compile_data = [
-        "//:MODULE.bazel",
-        "//dotnet/private/deps:extension.bzl",
-        "//dotnet/private/deps:paket.dependencies",
-    ],
+    compile_data = ["//:MODULE.bazel"],
     coverage_lib = ":dx_update",
     crate_name = "dx_update",
     crate_root = "src/lib.rs",

@@ -47,6 +47,17 @@ The lock is also a `hex` dependency set for `dx security`, `dx license` and
 `dx generate` writes no test rules and does not read `rebar.config`
 dependencies. Write those by hand.
 
+## Quality
+
+No tool checks Erlang until you turn it on in `dx.toml`:
+
+```toml
+[families.erlang]
+format = ["erlfmt"]
+lint = ["elvis", "typos"]
+typecheck = ["dialyzer"]
+```
+
 ## Bench and fuzz
 
 `erlang_bench` is a `ct_suite` that `dx bench` runs. rules_dx brings

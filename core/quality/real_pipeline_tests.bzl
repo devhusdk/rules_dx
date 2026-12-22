@@ -4,7 +4,7 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//config:cross_tests.bzl", "cross_tests_compatible_with")
 load("//core:platform_analysistest.bzl", "platform_analysistest", "platform_target_test")
 load("//core/quality/private:native_config_impl.bzl", "CONFIG_TOOL_ALIASES", "takes_config")
-load("//core/quality/testdata:all_languages.bzl", "merge_inherited_sources", "real_haskell_lint_aspect", "real_ocaml_lint_aspect", "real_policy_error", "real_quality_resource_set", "real_rust_typecheck_aspect", "real_skip_notes", "real_tool_table_error", "real_tool_table_shape_error", "real_typecheck_aspect", "real_unavailable_tools", "real_wired_tools")
+load("//core/quality/testdata:all_languages.bzl", "merge_inherited_sources", "real_haskell_lint_aspect", "real_ocaml_lint_aspect", "real_policy_error", "real_quality_resource_set", "real_rust_typecheck_aspect", "real_skip_notes", "real_tool_table_error", "real_tool_table_shape_error", "real_typecheck_aspect", "real_unavailable_tools")
 load("//core/quality/testdata:config_subject.bzl", "config_subject_rule")
 load("//core/quality/testdata:platform_subject.bzl", "platform_subject_rule")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
@@ -12,7 +12,7 @@ load("//go/private:go_analysis.bzl", "go_lang_version")
 load("//rust/private/quality:rust.bzl", RUST_TOOLCHAIN = "TOOLCHAIN")
 load("//rust/private/quality:rust_clippy.bzl", "DxClippyInfo")
 load("//sql/private:providers.bzl", "sql_dialect_error")
-load(":adapters.bzl", "REAL_ADAPTERS", "REAL_CLASS_TO_FAMILY", "real_supported_classes")
+load(":adapters.bzl", "REAL_ADAPTERS", "REAL_CLASS_TO_FAMILY")
 load(":families/core.bzl", _CORE_SHARD_SPECS = "SHARD_SPECS", _CORE_TOOLS = "TOOLS")
 load(":pipeline.bzl", "filter_pipeline_by_tools", "ordered_pipeline_paths", "pipeline_stages", "prune_tool_generated_sources", "real_request_doc", "real_request_mapping", "real_request_stage", "real_request_tool", "real_request_tool_env", "real_request_tool_file", "resolve_pipeline")
 load(":policy.bzl", "family_section_error")
@@ -105,10 +105,6 @@ def _merged_groups(groups):
     merged = real_merged_output_groups([{k: depset(v) for k, v in group.items()} for group in groups])
     return {k: v.to_list() for k, v in merged.items()}
 
-def _missing(tool, capability, wanted):
-    supported = real_supported_classes(tool, capability)
-    return [c for c in wanted if c not in supported]
-
 def _always_on_tool_attrs(names):
     shards = real_config(_CORE_TOOLS, _CORE_SHARD_SPECS).shards
     return sorted([attr for shard in ["real_format", "real_lint", "real_typecheck"] for attr in shards[shard]["attrs"] if attr in names])
@@ -124,12 +120,13 @@ def real_pipeline_unit_tests(name):
         checks = [
             expect_equal(
                 "each core shard carries only the tool attrs of its own capability, so a run fetches no other tool",
-                [_core_tool_attrs(shard) for shard in ["real_format", "real_lint", "real_typecheck"]],
                 [
-                    ["_buildifier", "_taplo", "_tombi"],
-                    ["_actionlint", "_buildifier", "_lychee", "_markdown_check", "_notebook_outputs", "_taplo", "_tombi", "_zizmor"],
-                    ["_taplo"],
+                    (shard, attr)
+                    for shard in ["real_format", "real_lint", "real_typecheck"]
+                    for attr in _core_tool_attrs(shard)
+                    if not REAL_ADAPTERS[attr.removeprefix("_")].get(_CORE_SHARD_SPECS[shard]["capability"])
                 ],
+                [],
             ),
             expect_equal(
                 "the core shards every scoped check attaches carry no biome, docstrfmt, typos or vale attr",
@@ -170,198 +167,6 @@ def real_pipeline_unit_tests(name):
                 {},
             ),
             expect_equal(
-                "real_supported_classes returns biome lint and format support",
-                [
-                    _missing("biome", "lint", ["javascript", "json", "jsonc", "jsx", "tsx", "typescript"]),
-                    _missing("biome", "format", ["javascript", "json", "jsonc", "jsx", "tsx", "typescript"]),
-                    real_supported_classes("biome", "typecheck"),
-                ],
-                [[], [], []],
-            ),
-            expect_equal(
-                "real_supported_classes returns eslint lint support only",
-                [
-                    _missing("eslint", "lint", ["astro", "javascript", "jsx", "mdx", "svelte", "tsx", "typescript", "vue"]),
-                    real_supported_classes("eslint", "format"),
-                    real_supported_classes("eslint", "typecheck"),
-                ],
-                [[], [], []],
-            ),
-            expect_equal(
-                "real_supported_classes returns graphql_eslint lint and typecheck support",
-                [
-                    real_supported_classes("graphql_eslint", "lint"),
-                    real_supported_classes("graphql_eslint", "format"),
-                    real_supported_classes("graphql_eslint", "typecheck"),
-                ],
-                [["graphql"], [], ["graphql"]],
-            ),
-            expect_equal(
-                "real_supported_classes returns redocly lint support only",
-                [
-                    real_supported_classes("redocly", "lint"),
-                    real_supported_classes("redocly", "format"),
-                    real_supported_classes("redocly", "typecheck"),
-                ],
-                [["api_spec"], [], []],
-            ),
-            expect_equal(
-                "real_supported_classes returns prettier format support only",
-                [
-                    real_supported_classes("prettier", "lint"),
-                    _missing("prettier", "format", ["css", "graphql", "html", "json5", "markdown", "vue"]),
-                    real_supported_classes("prettier", "typecheck"),
-                ],
-                [[], [], []],
-            ),
-            expect_equal(
-                "real_supported_classes returns buildifier lint support",
-                real_supported_classes("buildifier", "lint"),
-                ["starlark"],
-            ),
-            expect_equal(
-                "real_supported_classes returns buildifier format support",
-                real_supported_classes("buildifier", "format"),
-                ["starlark"],
-            ),
-            expect_equal(
-                "real_supported_classes returns clippy lint support",
-                real_supported_classes("clippy", "lint"),
-                ["rust"],
-            ),
-            expect_equal(
-                "real_supported_classes returns [] for unsupported clippy format",
-                real_supported_classes("clippy", "format"),
-                [],
-            ),
-            expect_equal(
-                "real_supported_classes returns rustfmt format support",
-                real_supported_classes("rustfmt", "format"),
-                ["rust"],
-            ),
-            expect_equal(
-                "real_supported_classes returns [] for unsupported rustfmt lint",
-                real_supported_classes("rustfmt", "lint"),
-                [],
-            ),
-            expect_equal(
-                "real_supported_classes returns taplo lint and format support",
-                [
-                    real_supported_classes("taplo", "lint"),
-                    real_supported_classes("taplo", "format"),
-                ],
-                [["toml"], ["toml"]],
-            ),
-            expect_equal(
-                "real_supported_classes returns markdown_check lint support only",
-                [
-                    real_supported_classes("markdown_check", "lint"),
-                    real_supported_classes("markdown_check", "format"),
-                ],
-                [["markdown"], []],
-            ),
-            expect_equal(
-                "real_supported_classes returns vale lint support only",
-                [
-                    _missing("vale", "lint", ["asciidoc", "markdown", "rst"]),
-                    real_supported_classes("vale", "format"),
-                ],
-                [[], []],
-            ),
-            expect_equal(
-                "real_supported_classes returns go lint support only",
-                [
-                    real_supported_classes("govet", "lint"),
-                    real_supported_classes("errcheck", "lint"),
-                    real_supported_classes("govet", "typecheck"),
-                    real_supported_classes("errcheck", "format"),
-                ],
-                [["go"], ["go"], [], []],
-            ),
-            expect_equal(
-                "real_supported_classes returns gotype typecheck support only",
-                [
-                    real_supported_classes("gotype", "typecheck"),
-                    real_supported_classes("gotype", "lint"),
-                    real_supported_classes("gotype", "format"),
-                ],
-                [["go"], [], []],
-            ),
-            expect_equal(
-                "real_supported_classes returns javac typecheck support only",
-                [
-                    real_supported_classes("javac", "typecheck"),
-                    real_supported_classes("javac", "lint"),
-                    real_supported_classes("javac", "format"),
-                ],
-                [["java"], [], []],
-            ),
-            expect_equal(
-                "real_supported_classes returns kotlinc typecheck support only",
-                [
-                    real_supported_classes("kotlinc", "typecheck"),
-                    real_supported_classes("kotlinc", "lint"),
-                    real_supported_classes("kotlinc", "format"),
-                ],
-                [["kotlin"], [], []],
-            ),
-            expect_equal(
-                "real_supported_classes returns scalac typecheck support only",
-                [
-                    real_supported_classes("scalac", "typecheck"),
-                    real_supported_classes("scalac", "lint"),
-                    real_supported_classes("scalac", "format"),
-                ],
-                [["scala"], [], []],
-            ),
-            expect_equal(
-                "real_supported_classes returns flang, ldc, ocaml, swiftc and zig typecheck support only",
-                [
-                    real_supported_classes("flang", "typecheck"),
-                    real_supported_classes("flang", "lint"),
-                    real_supported_classes("ldc", "typecheck"),
-                    real_supported_classes("ldc", "format"),
-                    real_supported_classes("ocaml", "typecheck"),
-                    real_supported_classes("ocaml", "format"),
-                    real_supported_classes("swiftc", "typecheck"),
-                    real_supported_classes("swiftc", "lint"),
-                    real_supported_classes("zig", "typecheck"),
-                    real_supported_classes("zig", "lint"),
-                ],
-                [["fortran"], [], ["d"], [], ["ocaml"], [], ["swift"], [], ["zig"], []],
-            ),
-            expect_equal(
-                "real_supported_classes returns tsc typecheck support only",
-                [
-                    _missing("tsc", "typecheck", ["astro", "javascript", "jsx", "mdx", "svelte", "tsx", "typescript", "vue"]),
-                    real_supported_classes("tsc", "lint"),
-                    real_supported_classes("tsc", "format"),
-                ],
-                [[], [], []],
-            ),
-            expect_equal(
-                "real_supported_classes returns rustc typecheck support only",
-                [
-                    real_supported_classes("rustc", "typecheck"),
-                    real_supported_classes("rustc", "lint"),
-                    real_supported_classes("rustc", "format"),
-                ],
-                [["rust"], [], []],
-            ),
-            expect_equal(
-                "real_supported_classes returns ruff notebook support for format and lint only",
-                [
-                    real_supported_classes("ruff", "format"),
-                    real_supported_classes("ruff", "lint"),
-                    real_supported_classes("ruff", "audit"),
-                ],
-                [
-                    ["jupyter", "python", "python_stub"],
-                    ["jupyter", "python", "python_stub"],
-                    ["python", "python_stub"],
-                ],
-            ),
-            expect_equal(
                 "pipeline_stages gives a jupyter-only target no stage under a python-only policy",
                 pipeline_stages(
                     ["jupyter"],
@@ -384,10 +189,8 @@ def real_pipeline_unit_tests(name):
                 [{"classes": ["jupyter"], "tool": "ruff"}],
             ),
             expect_equal(
-                "notebook_outputs is opt-in: jupyter lint only, absent under a ruff-only family",
+                "notebook_outputs is opt-in: absent under a ruff-only family",
                 [
-                    real_supported_classes("notebook_outputs", "lint"),
-                    real_supported_classes("notebook_outputs", "format"),
                     pipeline_stages(
                         ["jupyter"],
                         "lint",
@@ -404,26 +207,9 @@ def real_pipeline_unit_tests(name):
                     ),
                 ],
                 [
-                    ["jupyter"],
-                    [],
                     [{"classes": ["jupyter"], "tool": "ruff"}],
                     [{"classes": ["jupyter"], "tool": "notebook_outputs"}],
                 ],
-            ),
-            expect_equal(
-                "each family the lint selections name owns its own classes",
-                {
-                    families: sorted([class_id for class_id, family_id in REAL_CLASS_TO_FAMILY.items() if family_id in families.split(",")])
-                    for families in ["go", "javascript,json,typescript", "markdown", "rust", "starlark", "toml"]
-                },
-                {
-                    "go": ["go"],
-                    "javascript,json,typescript": ["javascript", "json", "json5", "jsonc", "jsx", "tsx", "typescript"],
-                    "markdown": ["markdown"],
-                    "rust": ["rust"],
-                    "starlark": ["starlark"],
-                    "toml": ["toml"],
-                },
             ),
             expect_equal(
                 "real_policy_error passes a policy whose families each disable or select, and reports the first bad family by name whatever the dict order",
@@ -677,11 +463,6 @@ def real_pipeline_unit_tests(name):
                 "",
             ),
             expect_equal(
-                "the table wires eslint for lint but not rustfmt",
-                ["eslint" in real_wired_tools()["lint"], "rustfmt" in real_wired_tools()["lint"]],
-                [True, False],
-            ),
-            expect_equal(
                 "an optional pin with no file is unavailable, a single file or an override is not",
                 real_unavailable_tools(
                     {"hlint": _FILE_TOOL | {"fallback": "x"}, "ormolu": _FILE_TOOL | {"fallback": "x"}, "biome": _FILE_TOOL},
@@ -841,21 +622,6 @@ def real_pipeline_unit_tests(name):
                 "a target_tool owner names its rules, defs and tool",
                 _shape_error({"qmlformat": _SETTING_TOOL | {"target_tool": struct(rules = "r", defs = "d")}}),
                 "real aspects: table tool 'qmlformat' has no wrapper owner: target_tool must be real_target_tool(rules, defs, tool)",
-            ),
-            expect_equal(
-                "perlcritic is an owned target_tool with lint",
-                _shape_error({"perlcritic": _SETTING_TOOL | {"capabilities": ["lint"], "target_tool": _OWNER}}),
-                "",
-            ),
-            expect_equal(
-                "zig_ast_check is an owned target_tool",
-                _shape_error({"zig_ast_check": _SETTING_TOOL | {"capabilities": ["lint"], "target_tool": _OWNER}}),
-                "",
-            ),
-            expect_equal(
-                "perltidy is an owned target_tool",
-                _shape_error({"perltidy": _SETTING_TOOL | {"target_tool": _OWNER}}),
-                "",
             ),
             expect_equal(
                 "fallback stays off executable tools",

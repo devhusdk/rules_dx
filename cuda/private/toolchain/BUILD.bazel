@@ -17,12 +17,6 @@ cell_settings(
     cells = CUDA_CELLS,
 )
 
-exports_files([
-    "check.bzl",
-    "settings.bzl",
-    "transition.bzl",
-])
-
 bool_flag(
     name = "static_runtime",
     build_setting_default = False,

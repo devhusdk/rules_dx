@@ -39,7 +39,7 @@ _ndk_runtime_libs_test = platform_analysistest(
     _ndk_runtime_libs_impl,
     attrs = {"mnemonics": attr.string_list(doc = "Action mnemonics that must run an NDK tool.")},
     config_settings = {
-        "//command_line_option:platforms": [str(Label("//android:android_device"))],
+        "//command_line_option:platforms": [str(Label("//android:arm64-v8a"))],
     },
 )
 

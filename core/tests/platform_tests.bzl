@@ -1,6 +1,6 @@
 """Analysis tests proving the shared platform probe."""
 
-load("//core:platform.bzl", "host_build")
+load("//core:platform.bzl", "PLATFORM_LABELS", "host_build", "platform_error", "platform_labels")
 load("//core/exec:defs.bzl", "EXEC_CONSTRAINTS")
 load("//core/modules:platforms.bzl", "OS_CONSTRAINTS", "PLATFORMS")
 load("//core/private:platform_constraints.bzl", "PLATFORM_CONSTRAINTS", "cell_constraints", "spelled_key")
@@ -99,6 +99,30 @@ def platform_constraints_tests(name):
                 [],
             )
             for table, entries in sorted(tables.items())
+        ],
+    )
+
+def platform_labels_tests(name):
+    """Checks that a platforms entry resolves to a label, and that an unknown name is an error."""
+    starlark_test(
+        name = name,
+        size = "small",
+        mode = "unit",
+        checks = [
+            expect_equal("every name is a rules_dx platform", [key for key in PLATFORM_LABELS if key not in PLATFORMS], []),
+            expect_equal(
+                "names and labels resolve",
+                [str(label) for label in platform_labels(["linux_arm64", "//tools/platforms:linux_x86_64", ":mine"])],
+                [str(PLATFORM_LABELS["linux_arm64"]), str(Label("//tools/platforms:linux_x86_64")), str(Label("//core/tests:mine"))],
+            ),
+            expect_equal("a name is valid", platform_error("ios_sim_arm64"), ""),
+            expect_equal("a relative label is valid", platform_error(":mine"), ""),
+            expect_equal("a Label is valid", platform_error(Label("//tools/platforms:linux_x86_64")), ""),
+            expect_equal(
+                "an unknown name lists the names",
+                platform_error("linux_amd64"),
+                "unknown platform linux_amd64: use one of " + ", ".join(sorted(PLATFORM_LABELS)) + ", or the label of your own platform",
+            ),
         ],
     )
 

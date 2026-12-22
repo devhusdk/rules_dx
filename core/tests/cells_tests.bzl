@@ -5,7 +5,7 @@ load("//core:pins_data.bzl", "PINS")
 load("//core:platform_key.bzl", "arch_name", "except_on", "on_os", "on_windows", "only_on", "path_list_separator", "platform_constraints", "platform_cpu", "platform_key", "target_is_macos", "target_is_windows")
 load("//core/modules:cuda.bzl", "CUDA_CELLS")
 load("//core/modules:platforms.bzl", "CPU_CONSTRAINTS", "HOST_PLATFORMS", "OS_CONSTRAINTS", "PLATFORMS")
-load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//core/testing:defs.bzl", "expect_equal", "load_tests")
 load("//d/private/toolchain:pins.bzl", "LDC_CELLS")
 load("//erlang/private/toolchain:pins.bzl", erlang_cells = "CELLS")
 load("//fortran/private/toolchain:pins.bzl", "FORTRAN_CELLS")
@@ -83,10 +83,4 @@ def _fake_ctx(attr_name, held):
         target_platform_has_constraint = lambda constraint: held and constraint == value,
     )
 
-def cells_tests(name):
-    """Declares the shared cell setting test."""
-    starlark_test(
-        name = name,
-        mode = "load",
-        checks = _checks(),
-    )
+cells_tests = load_tests(_checks)

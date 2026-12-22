@@ -1,7 +1,8 @@
 package java
 
 import (
-	"sort"
+	"maps"
+	"slices"
 	"strings"
 	"sync"
 
@@ -44,12 +45,7 @@ func treeImports(tree *treesitter.Tree) []string {
 			}
 		}
 	}
-	out := make([]string, 0, len(set))
-	for name := range set {
-		out = append(out, name)
-	}
-	sort.Strings(out)
-	return out
+	return slices.Sorted(maps.Keys(set))
 }
 
 func treePackage(tree *treesitter.Tree) (string, error) {

@@ -13,7 +13,15 @@ load(":providers.bzl", "AvroInfo")
 
 visibility(["//avro"])
 
-def _union(ctx, schemas, union):
+_COMPILER_ATTRS = {
+    "_avro_union": attr.label(default = Label("@dx_prebuilt//:avro_union"), executable = True, cfg = "exec"),
+}
+
+def _union(ctx, kind, subdir):
+    schemas = depset(transitive = [dep[AvroInfo].transitive_srcs for dep in ctx.attr.deps])
+    if not schemas:
+        fail(kind + " " + display_label(ctx.label) + ": deps own no schemas")
+    union = ctx.actions.declare_file("%s/%s/%s.avsc" % (subdir, ctx.label.name, ctx.label.name))
     args = ctx.actions.args()
     args.add(union)
     args.add_all(schemas)
@@ -26,16 +34,13 @@ def _union(ctx, schemas, union):
         toolchain = None,
         progress_message = "avro union " + str(ctx.label),
     )
+    return union
 
 def _cc_library_impl(ctx):
     pkg = ctx.label.package
     out_root = ctx.bin_dir.path + "/" + (pkg + "/" if pkg else "") + "_avro_cc/" + ctx.label.name
-    schemas = depset(transitive = [dep[AvroInfo].transitive_srcs for dep in ctx.attr.deps])
-    if not schemas:
-        fail("avro_cc_library " + display_label(ctx.label) + ": deps own no schemas")
-    union = ctx.actions.declare_file("_avro_cc/%s/%s.avsc" % (ctx.label.name, ctx.label.name))
+    union = _union(ctx, "avro_cc_library", "_avro_cc")
     header = ctx.actions.declare_file("_avro_cc/%s/%s%s.hh" % (ctx.label.name, pkg + "/" if pkg else "", ctx.label.name))
-    _union(ctx, schemas, union)
     args = ctx.actions.args()
     args.add("-i", union)
     args.add("-o", header)
@@ -50,16 +55,15 @@ def _cc_library_impl(ctx):
         toolchain = None,
         progress_message = "avrogencpp " + str(ctx.label),
     )
-    headers = [header]
     runtime = ctx.attr._runtime[CcInfo]
     compilation_context = cc_common.create_compilation_context(
-        headers = depset(headers),
+        headers = depset([header]),
         includes = depset([out_root]),
         quote_includes = depset([out_root]),
     )
     cc_info = cc_common.merge_cc_infos(cc_infos = [runtime, CcInfo(compilation_context = compilation_context)])
     return [
-        DefaultInfo(files = depset(headers)),
+        DefaultInfo(files = depset([header])),
         cc_info,
         dx_quality_sources([], [], str(ctx.label)),
     ] + codegen_library_providers(ctx, "avro", "cpp", header, ctx.attr.namespace)
@@ -70,20 +74,15 @@ avro_cc_library = rule(
     attrs = {
         "deps": attr.label_list(providers = [AvroInfo], doc = "avro_library targets to generate C++ for."),
         "namespace": attr.string(doc = "C++ namespace passed to avrogencpp."),
-        "_avro_union": attr.label(default = Label("@dx_prebuilt//:avro_union"), executable = True, cfg = "exec"),
         "_avrogencpp": attr.label(default = Label("@dx_avro_cpp//:avrogencpp"), executable = True, cfg = "exec"),
         "_runtime": attr.label(default = Label("@dx_avro_cpp//:avro_cpp"), providers = [CcInfo]),
-    } | CODEGEN_LIBRARY_ATTRS,
+    } | _COMPILER_ATTRS | CODEGEN_LIBRARY_ATTRS,
     provides = [CcInfo],
 )
 
 def _java_library_impl(ctx):
-    schemas = depset(transitive = [dep[AvroInfo].transitive_srcs for dep in ctx.attr.deps])
-    if not schemas:
-        fail("avro_java_library " + display_label(ctx.label) + ": deps own no schemas")
+    union = _union(ctx, "avro_java_library", "_avro_java")
     tree = ctx.actions.declare_directory(ctx.label.name + "_avro_java")
-    union = ctx.actions.declare_file("_avro_java/%s/%s.avsc" % (ctx.label.name, ctx.label.name))
-    _union(ctx, schemas, union)
     ctx.actions.run(
         executable = quality_tool_executable(ctx.attr._avro_tools, "avro"),
         inputs = [union],
@@ -93,7 +92,7 @@ def _java_library_impl(ctx):
         toolchain = None,
         progress_message = "avro-tools compile schema " + str(ctx.label),
     )
-    srcjar = codegen_srcjar(ctx, tree, ctx.label.name + ".srcjar", "AvroJavaSrcjar")
+    srcjar = codegen_srcjar(ctx, [tree], ctx.label.name + ".srcjar", "AvroJavaSrcjar")
     runtime = ctx.attr._runtime[JavaInfo]
     java_info = schema_java_compile(ctx, srcjar, ctx.label.name + ".jar", [runtime])
     return [
@@ -107,11 +106,10 @@ avro_java_library = rule(
     doc = "Java classes for the schemas of avro_library deps and their imports, compiled once.",
     attrs = {
         "deps": attr.label_list(providers = [AvroInfo], doc = "avro_library targets to generate Java for."),
-        "_avro_union": attr.label(default = Label("@dx_prebuilt//:avro_union"), executable = True, cfg = "exec"),
         "_avro_tools": attr.label(default = Label("//config:tool_avro")),
         "_runtime": attr.label(default = Label("//java/private/quality/tools:avro_tools_import"), providers = [JavaInfo]),
         "_zipper": attr.label(default = Label("@bazel_tools//tools/zip:zipper"), executable = True, cfg = "exec"),
-    } | CODEGEN_LIBRARY_ATTRS,
+    } | _COMPILER_ATTRS | CODEGEN_LIBRARY_ATTRS,
     provides = [JavaInfo],
     toolchains = [SCHEMA_JAVA_TOOLCHAIN],
     fragments = ["java"],

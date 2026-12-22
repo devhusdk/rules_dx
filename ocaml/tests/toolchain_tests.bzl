@@ -2,7 +2,7 @@
 
 load("//core:toolchain.bzl", "hub_checks")
 load("//core/testing:build_text.bzl", "build_targets")
-load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "starlark_test")
+load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "load_tests")
 load("//ocaml/private/toolchain:archives.bzl", "conda_stem", "decode_packages", "placeholder_files", "relative_prefix", "softlink_paths")
 load("//ocaml/private/toolchain:ocaml.bzl", "native_cc_env", "toolchain_fields")
 load("//ocaml/private/toolchain:opam.bzl", "pick_annotation")
@@ -41,7 +41,7 @@ def _checks():
             native_cc_env("clang", "as-clang", "ld-clang", "llvm-ar", "bin/tc_cc", lib = "ext/dist/lib"),
             {
                 "CONDA_OCAML_AR": "llvm-ar",
-                "CONDA_OCAML_AS": "as-clang -c",
+                "CONDA_OCAML_AS": "as-clang -x assembler -c",
                 "CONDA_OCAML_CC": "clang",
                 "CONDA_OCAML_MKDLL": "ld-clang -shared",
                 "CONDA_OCAML_MKEXE": "ld-clang",
@@ -54,7 +54,7 @@ def _checks():
             native_cc_env("clang", "as-clang", "ld-clang", "x/libtool", "bin/tc_cc", macos = True, link_env = {"LLVM_CLANGXX": "x/clang++"}),
             {
                 "CONDA_OCAML_AR": "x/libtool",
-                "CONDA_OCAML_AS": "as-clang -c",
+                "CONDA_OCAML_AS": "as-clang -x assembler -c",
                 "CONDA_OCAML_CC": "clang",
                 "CONDA_OCAML_MKDLL": "ld-clang -shared -undefined dynamic_lookup",
                 "CONDA_OCAML_MKEXE": "ld-clang",
@@ -68,7 +68,7 @@ def _checks():
             native_cc_env("clang", "as-clang", "ld-clang", "llvm-ar", "bin/tc_cc", lld = True),
             {
                 "CONDA_OCAML_AR": "llvm-ar",
-                "CONDA_OCAML_AS": "as-clang -c",
+                "CONDA_OCAML_AS": "as-clang -x assembler -c",
                 "CONDA_OCAML_CC": "clang",
                 "CONDA_OCAML_MKDLL": "ld-clang -shared -fuse-ld=lld",
                 "CONDA_OCAML_MKEXE": "ld-clang -fuse-ld=lld",
@@ -80,7 +80,7 @@ def _checks():
             native_cc_env("clang", "as-clang", "ld-clang", "x/libtool", "bin/tc_cc", macos = True, lld = True),
             {
                 "CONDA_OCAML_AR": "x/libtool",
-                "CONDA_OCAML_AS": "as-clang -c",
+                "CONDA_OCAML_AS": "as-clang -x assembler -c",
                 "CONDA_OCAML_CC": "clang",
                 "CONDA_OCAML_MKDLL": "ld-clang -shared -undefined dynamic_lookup -fuse-ld=lld",
                 "CONDA_OCAML_MKEXE": "ld-clang -fuse-ld=lld",
@@ -119,11 +119,4 @@ def _checks():
         expect_equal("toolchain fields gain extras", toolchain_fields(struct(a = 1), {"b": 2}), {"a": 1, "b": 2}),
     ]
 
-def ocaml_metadata_tests(name, size):
-    """Declares the OCaml toolchain metadata test."""
-    starlark_test(
-        name = name,
-        size = size,
-        mode = "load",
-        checks = _checks(),
-    )
+ocaml_metadata_tests = load_tests(_checks)

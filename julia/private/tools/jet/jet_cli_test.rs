@@ -2,17 +2,15 @@
 mod tests {
     use dx_testing::CommandExt as _;
     use dx_testing::assert_exit_code;
-    use dx_testing::{env_file, resolve_runfiles};
+    use dx_testing::env_file;
     use std::fs;
     use std::path::{Path, PathBuf};
     use std::process::{Command, Output};
 
-    fn run(dir: &Path, fixture: &str) -> (Output, PathBuf) {
-        let source = resolve_runfiles(&format!("_main/julia/private/tools/jet/testdata/{fixture}"));
-        let _bytes =
-            fs::copy(&source, dir.join(fixture)).unwrap_or_else(|error| panic!("copy: {error}"));
+    fn run(dir: &Path, source: &str) -> (Output, PathBuf) {
+        fs::write(dir.join("source.jl"), source).unwrap_or_else(|error| panic!("source: {error}"));
         let config = dir.join("config.toml");
-        fs::write(&config, format!("includes = []\nroots = [\"{fixture}\"]\n"))
+        fs::write(&config, "includes = []\nroots = [\"source.jl\"]\n")
             .unwrap_or_else(|error| panic!("config: {error}"));
         let report = dir.join("report.json");
         let bin = env_file("JULIA_JET");
@@ -32,7 +30,7 @@ mod tests {
     #[test]
     fn clean_file_gives_an_empty_report() {
         let scratch = dx_test_scratch::tempdir("julia-jet");
-        let (out, report) = run(scratch.path(), "clean.jl");
+        let (out, report) = run(scratch.path(), "module Clean\nadd(a, b) = a + b\nend\n");
         assert_exit_code(&out, 0);
         assert_eq!(fs::read_to_string(report).unwrap(), "");
     }
@@ -40,12 +38,26 @@ mod tests {
     #[test]
     fn undefined_global_is_reported_at_its_line() {
         let scratch = dx_test_scratch::tempdir("julia-jet");
-        let (out, report) = run(scratch.path(), "buggy.jl");
+        let (out, report) = run(
+            scratch.path(),
+            "module Buggy\nfunction total(x)\n    return x + missing_global\nend\nend\n",
+        );
         assert_exit_code(&out, 0);
         let body = fs::read_to_string(report).unwrap();
         assert!(body.contains("\"v\":1"), "{body}");
         assert!(body.contains("\"kind\":\"UndefVarError\""), "{body}");
-        assert!(body.contains("buggy.jl\",\"line\":3"), "{body}");
+        assert!(body.contains("source.jl\",\"line\":3"), "{body}");
+    }
+
+    #[test]
+    fn syntax_error_is_reported_in_one_line_without_the_source() {
+        let scratch = dx_test_scratch::tempdir("julia-jet");
+        let (out, report) = run(scratch.path(), "module Broken\nadd(a, b) = (a + b\nend\n");
+        assert_exit_code(&out, 0);
+        let body = fs::read_to_string(report).unwrap();
+        assert!(body.contains("\"kind\":\"ParseError\""), "{body}");
+        assert!(body.contains("\"message\":\"Syntax error: "), "{body}");
+        assert!(!body.contains("module Broken"), "{body}");
     }
 
     #[test]

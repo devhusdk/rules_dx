@@ -1,82 +1,14 @@
+# gazelle:ignore
+
 load("@dx_crates//rust_extract:data.bzl", "all_crate_deps")
-load("//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
-load("//tools/testing:module_srcs.bzl", "module_srcs")
-load("//tools/testing:subcommand_test.bzl", "subcommand_test")
-load("//tools/visibility:visibility.bzl", "VIS_TOOLS", "VIS_TOOLS_PUBLIC")
+load("//tools/docs/ir:extractor.bzl", "docs_extractor")
+load("//tools/visibility:visibility.bzl", "VIS_TOOLS_PUBLIC")
 
 package(default_visibility = VIS_TOOLS_PUBLIC)
 
-exports_files(
-    [
-        "Cargo.toml",
-        "src/lib.rs",
-        "src/lib_tests.rs",
-    ],
-    visibility = VIS_TOOLS,
-)
-
-rust_library(
+docs_extractor(
     name = "dx_docs_rust_extract",
-    srcs = [
-        "src/lib.rs",
-        "src/relativize.rs",
-    ],
-    crate_name = "dx_docs_rust_extract",
-    crate_root = "src/lib.rs",
-    visibility = VIS_TOOLS_PUBLIC + ["//cli/cli:__pkg__"],
-    deps = all_crate_deps(normal = True) + [
-        "//cli/path:dx_path",
-        "//tools/docs/ir/ir:documentation_ir",
-    ],
+    all_crate_deps = all_crate_deps,
+    test_deps = ["//cli/test_scratch:dx_test_scratch"],
+    deps = ["//cli/path:dx_path"],
 )
-
-rust_binary(
-    name = "rust_extract",
-    srcs = ["src/bin_rust_extract.rs"],
-    crate_name = "rust_extract",
-    crate_root = "src/bin_rust_extract.rs",
-    visibility = ["//visibility:public"],
-    deps = [":dx_docs_rust_extract"],
-)
-
-subcommand_test(
-    name = "rust_extract_subcommand_test",
-    binary = ":rust_extract",
-    subcommand = "rust_extract",
-)
-
-rust_test(
-    name = "dx_docs_rust_extract_test",
-    size = "small",
-    srcs = [
-        "src/lib.rs",
-        "src/lib_tests.rs",
-        "src/relativize.rs",
-    ],
-    coverage_lib = ":dx_docs_rust_extract",
-    crate_name = "dx_docs_rust_extract",
-    crate_root = "src/lib.rs",
-    deps = all_crate_deps(
-        normal = True,
-        normal_dev = True,
-    ) + [
-        "//cli/path:dx_path",
-        "//cli/test_scratch:dx_test_scratch",
-        "//tools/docs/ir/ir:documentation_ir",
-    ],
-)
-
-real_source_target(
-    name = "corpus_starlark",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_toml",
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
-)
-
-module_srcs(name = "module_srcs")

@@ -37,6 +37,7 @@ BSD-3-Clause. Refresh the pin with
 
 `//haskell/tests/fixtures/haskell_app/cli:report_without_split` imports `Data.List.Split`
 without declaring the dependency. It is tagged `manual`, and building it fails
-with `Could not find module`.
+with `Could not find module`. `:compile_failures_test` in the same package
+checks that.
 
 The example is qualified on `linux_x86_64` only. Targets are skipped elsewhere.

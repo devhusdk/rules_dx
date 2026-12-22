@@ -21,6 +21,7 @@
 
 load("@bazel_skylib//lib:paths.bzl", "paths")
 load("@bazel_tools//tools/build_defs/repo:utils.bzl", "read_user_netrc", "use_netrc")
+load("//core:drop.bzl", "drop_paths")
 load("//core:fetch.bzl", "fetch_pinned")
 
 visibility("private")
@@ -39,11 +40,19 @@ def _detect_binary_prefix(rctx, target_arch):
         return triple_prefix
     return ""
 
-_UNUSED_TOOLS = ["gprofng", "gprofng-gmon", "lto-dump"] + [
-    name + "-" + view
-    for view in ["archive", "collect-app", "display-html", "display-src", "display-text"]
-    for name in ["gp", "gprofng"]
-]
+_UNUSED_TOOLS = {
+    "aarch64": ["lto-dump"],
+    "x86_64": ["gprofng", "gprofng-gmon", "lto-dump"] + [
+        name + "-" + view
+        for view in ["archive", "collect-app", "display-html", "display-src", "display-text"]
+        for name in ["gp", "gprofng"]
+    ],
+}
+
+_UNUSED_LIBRARIES = {
+    "aarch64": [],
+    "x86_64": ["lib/gprofng", "lib/libgprofng.a", "lib/libgprofng.la"],
+}
 
 _UNUSED_DIRECTORIES = [
     "share/info",
@@ -57,9 +66,10 @@ _UNUSED_DIRECTORIES = [
 ]
 
 def _delete_unused(rctx, binary_prefix):
-    """Deletes the profile viewer, the LTO dump tool, the manuals and the translations, which no filegroup of the BUILD file names."""
-    for path in ["bin/" + binary_prefix + tool for tool in _UNUSED_TOOLS] + _UNUSED_DIRECTORIES:
-        rctx.delete(path)
+    """Deletes the gprofng profiler, which only the archives for x86_64 hosts hold, the LTO dump tool, the manuals and the translations."""
+    host_arch = rctx.attr.host_arch
+    tools = ["bin/" + binary_prefix + tool for tool in _UNUSED_TOOLS[host_arch]]
+    drop_paths(rctx, tools + _UNUSED_LIBRARIES[host_arch] + _UNUSED_DIRECTORIES)
 
 _GLIBC_LINKER_SCRIPTS = ["sysroot/usr/lib/libc.so", "sysroot/usr/lib/libm.so"]
 
@@ -303,6 +313,11 @@ _FEATURE_ATTRS = {
         mandatory = True,
         doc = "A JSON dictionary of GCC versions to their download URLs and SHA256 hashes." +
               " The structure is {<gcc_version>: {<target_arch>: {url: <url>, sha256: <sha256>}}}.",
+    ),
+    "host_arch": attr.string(
+        doc = "The architecture the programs of the archive run on. E.g. x86_64.",
+        mandatory = True,
+        values = ["aarch64", "x86_64"],
     ),
     "includes": attr.string_list(
         doc = "Extra includes for compiling C and C++." +

@@ -2,7 +2,7 @@
 
 load("@dx_apple_xcode//:version.bzl", _XCODE_VERSION = "XCODE_VERSION")
 
-visibility(["//apple/private/...", "//apple/tests", "//flutter/private"])
+visibility(["//apple/private/...", "//apple/tests"])
 
 XCODE_VERSION = _XCODE_VERSION
 

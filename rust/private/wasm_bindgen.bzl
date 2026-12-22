@@ -249,7 +249,7 @@ _rust_wasm_bindgen_browser_test = rule(
     } | dx_run_env_attrs() | dx_test_cpu_attr(),
 )
 
-_FORWARDER_ONLY_KWARGS = ("tags", "timeout", "shard_count", "size", "local", "flaky", "args", "env", "env_inherit")
+_FORWARDER_ONLY_KWARGS = ("tags", "timeout", "shard_count", "size", "local", "flaky", "args", "env", "env_inherit", "target_compatible_with")
 
 def _rust_browser_test(name, wasm, **kwargs):
     """Runs the bundle under a managed, platform-qualified browser."""

@@ -10,8 +10,6 @@ load("//python:defs.bzl", "python_test")
 
 visibility(["//android/tests/fixtures/android_library"])
 
-_OUTPUT_PATHS = "//command_line_option:experimental_output_paths"
-
 _PLATFORMS = "//command_line_option:platforms"
 
 _NATIVE_LIBS_ACTION = "AarNativeLibsFilter"
@@ -20,11 +18,11 @@ _PER_ABI_ACTIONS = [_NATIVE_LIBS_ACTION, "JavaIjar"]
 
 _per_abi_transition = transition(
     implementation = lambda _settings, _attr: {
-        abi: {_OUTPUT_PATHS: "strip", _PLATFORMS: [platform]}
+        abi: {_PLATFORMS: [platform]}
         for abi, platform in ABI_PLATFORMS.items()
     },
     inputs = [],
-    outputs = [_OUTPUT_PATHS, _PLATFORMS],
+    outputs = [_PLATFORMS],
 )
 
 _PerAbiInfo = provider(
@@ -41,7 +39,7 @@ def _per_abi_impl(ctx):
 
 _per_abi = rule(
     implementation = _per_abi_impl,
-    doc = "Builds target for every ABI with path mapping on.",
+    doc = "Builds target for every ABI.",
     attrs = {
         "target": attr.label(mandatory = True, cfg = _per_abi_transition, doc = "The target to build."),
         "_platforms": attr.label_list(default = [Label(platform) for platform in ABI_PLATFORMS.values()], providers = [platform_common.PlatformInfo]),

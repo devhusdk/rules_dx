@@ -495,7 +495,7 @@ def _place_vcruntime(ctx, runtime):
     arch = "arm64" if "arm64" in ctx.attr.cell else "x64"
     redist = ctx.path(runtime).dirname.get_child("sysroot/Contents/VC/Redist/MSVC/{}/{}".format(VC_REDIST_VERSION, arch))
     if not redist.exists:
-        return
+        fail("qt: the " + ctx.attr.cell + " Qt cell ships the MSVC runtime, but " + str(redist) + " does not exist")
     for directory in redist.readdir():
         for dll in directory.readdir():
             if dll.basename.lower() in VCRUNTIME_FILES:

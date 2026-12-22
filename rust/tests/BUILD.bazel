@@ -32,6 +32,7 @@ real_source_target(
         "BUILD.bazel",
         "crate_build_script_tests.bzl",
         "cross_link_tests.bzl",
+        "fuzz_crt_tests.bzl",
         "fuzz_link_tests.bzl",
         "host_build_test.bzl",
         "defs_tests.bzl",

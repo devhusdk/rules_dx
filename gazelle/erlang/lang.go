@@ -15,7 +15,7 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/resolve"
 )
 
-const UnresolvedHint = "add an erlang_app that defines that module, a # gazelle:resolve erlang mapping on the module (for example # gazelle:resolve erlang thoas @erlang_app_thoas//:erlang_app) or a dx_ignore_import"
+const UnresolvedHint = "add an erlang_app that defines that module, a # gazelle:resolve erlang mapping on the module (for example # gazelle:resolve erlang cow_http @hex//cowlib) or a dx_ignore_import"
 
 const unnamedHint = "name the handwritten erlang_app, for example name = \"erlang_app\", so dx generate can merge into it"
 
@@ -55,12 +55,13 @@ func NewLanguage() language.Language {
 		Identity:       ModuleName,
 		IsImportSource: IsErlSource,
 		IsStdLib:       IsStdLib,
+		External:       "hex",
 		UnresolvedHint: UnresolvedHint,
 		Generate:       generateRules,
 	})}
 }
 
-func appImport(app string) string { return "app:" + app }
+func appImport(app string) string { return common.ErlangAppImport + app }
 
 func (l *erlangLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
 	if r.Name() == "" {
@@ -132,7 +133,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	nifHdrs := matching(listed[NifDir], IsNifHeader)
 	eunits := matching(listed[TestDir], IsEunitSource)
 	if !slices.ContainsFunc(erls, IsErlSource) {
-		return common.MergeStaleOwned(args.File, language.GenerateResult{}, kinds, func(r *rule.Rule) bool { return Owns(r, meta.Name) })
+		return common.MergeStaleOwned(args, language.GenerateResult{}, kinds, func(r *rule.Rule) bool { return Owns(r, meta.Name) })
 	}
 	name := AppTarget
 	if args.File != nil {
@@ -229,9 +230,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	if nifName != "" {
 		r.SetAttr("nifs", []string{":" + nifName})
 	}
-	if common.FixtureTestonly(args.Config, args.Rel) {
-		r.SetAttr("testonly", true)
-	}
+	common.MarkFixtureTestonly(args, r)
 	if nifName != "" {
 		n := rule.NewRule(NifKind, nifName)
 		n.SetAttr("srcs", nifSrcs)
@@ -249,7 +248,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			result.Imports = append(result.Imports, common.WrapImportSet(nil))
 		}
 	}
-	return common.MergeStaleOwned(args.File, result, kinds, func(r *rule.Rule) bool { return Owns(r, meta.Name) })
+	return common.MergeStaleOwned(args, result, kinds, func(r *rule.Rule) bool { return Owns(r, meta.Name) })
 }
 
 var testErlcOpts = []string{"+deterministic", "+debug_info", "+warn_export_vars", "+warn_shadow_vars", "+warn_obsolete_guard", "-DTEST=1"}

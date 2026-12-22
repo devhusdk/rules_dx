@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-const MANAGED = ["stylelint-config-recess-order", "stylelint-config-standard", "stylelint-order"];
+const MANAGED = ["stylelint-config-recess-order", "stylelint-config-standard", "stylelint-order", "stylelint-scss"];
 
 const global = mkdtempSync(join(tmpdir(), "dx-stylelint-"));
 const modules = join(global, "lib", "node_modules");
@@ -13,11 +13,12 @@ const require = nodeModule.createRequire(import.meta.url);
 const links = [];
 const targets = new Map();
 const follow = (path) => {
+  let target = path;
   for (;;) {
     try {
-      path = resolve(dirname(path), readlinkSync(path));
+      target = resolve(dirname(target), readlinkSync(target));
     } catch {
-      return path;
+      return target;
     }
   }
 };

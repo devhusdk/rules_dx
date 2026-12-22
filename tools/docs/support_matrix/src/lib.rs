@@ -5,8 +5,6 @@ pub mod runfiles_source;
 pub mod workflows;
 
 use alloc::collections::{BTreeMap, BTreeSet};
-use core::error;
-use core::fmt;
 use dx_atomic_fs::path_io::PathIoError;
 
 use serde::Deserialize;
@@ -19,160 +17,72 @@ pub const ROW_LABELS_PATH: &str = "tools/docs/support_matrix/row_labels.json";
 
 pub const CONSUMER_LABELS_PATH: &str = "tools/docs/support_matrix/consumer_labels.json";
 
-pub const ROW_TESTS_COMMAND: &str = "bazel run //tools/docs/support_matrix:row_tests -- <platform>";
+pub const ROW_TESTS_COMMAND: &str =
+    "bazel run //tools/docs/support_matrix:row_tests -- bazel <platform>";
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 pub enum SupportMatrixError {
-    Facts(serde_json::Error),
-    FilteredConsumer {
-        label: String,
-    },
+    #[error("facts JSON is invalid: {0}")]
+    Facts(#[source] serde_json::Error),
+    #[error("{label} is filtered out of tag-selected CI jobs, so it cannot be a consumer test")]
+    FilteredConsumer { label: String },
+    #[error(
+        "{row}/lang.json lists platforms {lang_json:?}, but the support matrix row supports {matrix:?}; make lang.json platforms match the row, or give the reason in lang.json unsupported"
+    )]
     LangPlatforms {
         row: String,
         lang_json: Vec<String>,
         matrix: Vec<String>,
     },
+    #[error("{path} is invalid: {source}")]
     Json {
         path: String,
         source: serde_json::Error,
     },
+    #[error(
+        "{row} {test} on {platform} has {count} conformance manifest entries, want 1; add a pending.bzl line or a not_applicable entry"
+    )]
     ManifestEntries {
         row: String,
         test: String,
         platform: String,
         count: usize,
     },
-    NotInRunfiles {
-        path: String,
-    },
-    Read {
-        path: String,
-        source: PathIoError,
-    },
-    Runfiles(std::io::Error),
+    #[error("{path} is not in the runfiles")]
+    NotInRunfiles { path: String },
+    #[error("{source}; add {path} to the support_matrix data and export it")]
+    Read { path: String, source: PathIoError },
+    #[error("cannot open runfiles: {0}")]
+    Runfiles(#[source] std::io::Error),
+    #[error(
+        "{row} {test} on {platform} runs but its suite declares no test; add a pending.bzl line or a not_applicable entry"
+    )]
     UndeclaredSuiteTest {
         row: String,
         test: String,
         platform: String,
     },
-    UnknownPlatform {
-        platform: String,
-    },
+    #[error(
+        "languages.bzl or {CI_WORKFLOW} names platform {platform}, which {} does not list",
+        workflows::HOSTS_TABLE
+    )]
+    UnknownPlatform { platform: String },
+    #[error(
+        "{labels_path} lists {tag}{row}, which names no row in languages.bzl; run `{ROW_TESTS_COMMAND}`"
+    )]
     UnknownRow {
         labels_path: &'static str,
         tag: &'static str,
         row: String,
     },
-    UnknownWorkflow {
-        row: String,
-        workflow: String,
-    },
-    UnqueriedLabel {
-        row: String,
-        label: String,
-    },
-    Workflow(WorkflowError),
-}
-
-impl fmt::Display for SupportMatrixError {
-    #[inline]
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Runfiles(ref source) => write!(f, "cannot open runfiles: {source}"),
-            Self::NotInRunfiles { ref path } => write!(f, "{path} is not in the runfiles"),
-            Self::Read {
-                ref path,
-                ref source,
-            } => write!(
-                f,
-                "{source}; add {path} to the support_matrix data and export it"
-            ),
-            Self::Facts(ref source) => write!(f, "facts JSON is invalid: {source}"),
-            Self::Json {
-                ref path,
-                ref source,
-            } => write!(f, "{path} is invalid: {source}"),
-            Self::Workflow(ref source) => source.fmt(f),
-            Self::UnknownPlatform { ref platform } => write!(
-                f,
-                "languages.bzl or {CI_WORKFLOW} names platform {platform}, which {} does not list",
-                workflows::HOSTS_TABLE
-            ),
-            Self::UnknownRow {
-                labels_path,
-                tag,
-                ref row,
-            } => write!(
-                f,
-                "{labels_path} lists {tag}{row}, which names no row in languages.bzl; run `{ROW_TESTS_COMMAND}`"
-            ),
-            Self::UnknownWorkflow {
-                ref row,
-                ref workflow,
-            } => {
-                write!(f, "row {row} names unknown workflow {workflow}")
-            }
-            Self::UnqueriedLabel { ref row, ref label } => write!(
-                f,
-                "{label} of row {row} is in no row_tests/<platform>.json; run `{ROW_TESTS_COMMAND}` on each platform"
-            ),
-            Self::LangPlatforms {
-                ref row,
-                ref lang_json,
-                ref matrix,
-            } => write!(
-                f,
-                "{row}/lang.json lists platforms {lang_json:?}, but the support matrix row supports {matrix:?}; make lang.json platforms match the row, or give the reason in lang.json unsupported or tools/docs/support_matrix/languages.bzl not_applicable"
-            ),
-            Self::FilteredConsumer { ref label } => write!(
-                f,
-                "{label} is filtered out of tag-selected CI jobs, so it cannot be a consumer test"
-            ),
-            Self::UndeclaredSuiteTest {
-                ref row,
-                ref test,
-                ref platform,
-            } => write!(
-                f,
-                "{row} {test} on {platform} runs but its suite declares no test; add a pending.bzl line or a not_applicable entry"
-            ),
-            Self::ManifestEntries {
-                ref row,
-                ref test,
-                ref platform,
-                ref count,
-            } => write!(
-                f,
-                "{row} {test} on {platform} has {count} conformance manifest entries, want 1; add a pending.bzl line or a not_applicable entry"
-            ),
-        }
-    }
-}
-impl error::Error for SupportMatrixError {
-    #[inline]
-    fn source(&self) -> Option<&(dyn error::Error + 'static)> {
-        match *self {
-            Self::Runfiles(ref source) => Some(source),
-            Self::Read { ref source, .. } => Some(source),
-            Self::Facts(ref source) | Self::Json { ref source, .. } => Some(source),
-            Self::Workflow(ref source) => Some(source),
-            Self::NotInRunfiles { .. }
-            | Self::UnknownPlatform { .. }
-            | Self::UnknownRow { .. }
-            | Self::UnknownWorkflow { .. }
-            | Self::UnqueriedLabel { .. }
-            | Self::FilteredConsumer { .. }
-            | Self::LangPlatforms { .. }
-            | Self::UndeclaredSuiteTest { .. }
-            | Self::ManifestEntries { .. } => None,
-        }
-    }
-}
-impl From<WorkflowError> for SupportMatrixError {
-    #[inline]
-    fn from(source: WorkflowError) -> Self {
-        Self::Workflow(source)
-    }
+    #[error("row {row} names unknown workflow {workflow}")]
+    UnknownWorkflow { row: String, workflow: String },
+    #[error(
+        "{label} of row {row} is in no row_tests/<platform>.json; run `{ROW_TESTS_COMMAND}` on each platform"
+    )]
+    UnqueriedLabel { row: String, label: String },
+    #[error(transparent)]
+    Workflow(#[from] WorkflowError),
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -250,6 +160,9 @@ pub struct Facts {
     pub dependencies: BTreeMap<String, String>,
     #[serde(default)]
     pub fuzz: BTreeMap<String, String>,
+    pub glibc_floor: String,
+    #[serde(default)]
+    pub limited_rules: BTreeMap<String, BTreeMap<String, String>>,
     #[serde(default)]
     pub not_applicable: BTreeMap<String, BTreeMap<String, String>>,
     pub not_languages: Vec<String>,
@@ -260,6 +173,8 @@ pub struct Facts {
     pub rows: Vec<Row>,
     pub sections: Vec<String>,
     pub support: Vec<Support>,
+    #[serde(default)]
+    pub target_platforms: BTreeMap<String, String>,
     #[serde(default)]
     pub tool_not_applicable: ToolNotApplicable,
     #[serde(default)]

@@ -25,7 +25,6 @@ Every test target and test macro follows these rules.
 
 - `exclusive` is not allowed.
 - A resource that Bazel can count is declared with a `resources:<name>:<n>` tag.
-- `msix_package_store` is set in `.bazelrc`.
 
 ## Devices
 
@@ -45,19 +44,15 @@ Kind | What it is | Allowed when
 Unit | A `rust_test`, or a Starlark unit test over pure functions. | The behaviour is a function of its arguments or of declared files.
 Analysis | A Starlark analysis test over providers, actions and failures. | The behaviour is what a rule declares: providers, action arguments, inputs, outputs or an analysis error.
 In-graph fixture | A test that depends on real fixture targets in this workspace and checks their built outputs. | The behaviour needs an action to run.
-Nested | A test that runs a second Bazel in a consumer workspace. | No other kind can prove the same thing.
+Nested | A test that runs a second Bazel in a consumer workspace. | No other kind can prove the same thing. It uses the harness of `docs/design/nested-tests.md`.
 
 - A fixture is a library, binary or file target, or a conformance subject.
 - A fixture whose test proves a property of a test rule is a test target.
 
-## Nested Bazel
-
-- Every test that needs Bazel uses the shared harness that `docs/design/nested-tests.md` describes.
-
 ## Speed
 
 - The target is under 1 second per test.
-- A unit, analysis or in-graph fixture test starts no Bazel server.
+- Only a nested test starts a Bazel server.
 
 ## Expected failures
 
@@ -70,12 +65,12 @@ Nested | A test that runs a second Bazel in a consumer workspace. | No other kin
 ## Conformance
 
 - Every directory with a `lang.json` calls `dx_conformance_suite` from `//tools/testing/conformance:defs.bzl` once, in `<lang>/tests/conformance/BUILD.bazel`.
-- The package declares fixtures: files and targets of the `lang.json` `entry_points`. The suite declares every test and holds every assertion.
+- The package declares fixtures: files and targets of the rules and macros the language exports. The suite declares every test and holds every assertion.
 
 Test | Passes when
 --- | ---
 `build_test` | The fixture binary prints the expected line and exits 0.
-`pass_test` | The passing subject test, built without `collect_code_coverage` so that it runs the same under `bazel coverage`, exits 0.
+`pass_test` | The passing subject test, built without `collect_code_coverage`, exits 0.
 `fail_test` | The failing subject test, built the same way, exits non-zero and names its failing case.
 `coverage_test` | The passing subject test, built with `collect_code_coverage`, writes LCOV with a hit on the fixture library.
 `coverage_off_test` | The passing subject test, built without `collect_code_coverage` under the coverage environment, reports no fixture library hit. It follows `coverage_test`'s pending and `not_applicable` entries.
@@ -87,10 +82,10 @@ Test | Passes when
 `cross_test` | The fixture binary, built for another platform of the language, has that platform's object format, OS and CPU. For an `.msix` package, the manifest's `ProcessorArchitecture` names that CPU and the packed executable has that format and CPU.
 `runfiles_test` | The fixture binary reads a `data` file through the language's runfiles library and prints it. With a `tree_only` reason, the manifest-only run must fail instead of pass, except on Windows, where the launcher finds its own runfiles directory.
 
-- A subject test is a fixture declared with the suite's `subject_rule`: a `lang.json` `entry_points` name that declares a test target. It carries the `manual` tag, so only the suite tests that run it build it.
+- A subject test is a fixture declared with the suite's `subject_rule`: a rule or macro of the language that declares a test target. It carries the `manual` tag.
 - A language without one lists `pass_test`, `fail_test` and `coverage_test` in `not_applicable`.
 - A suite test is an in-graph fixture test with `size = "small"` that runs a subject from runfiles with Bazel's test environment.
-- A suite test is a `native_test` over a shared runner (`:runner`, `:cross_runner`). It passes `--ignored --exact` and `CASE_FILTER` from `tools/testing/conformance/defs.bzl`, so it runs only the runner's ignored `conformance_case`. Each runner's `case_filter_names_conformance_case` test fails if `CASE_FILTER` does not name that function.
+- A suite test is a `native_test` over a shared runner (`:runner`, `:cross_runner`). It passes `--ignored --exact` and `CASE_FILTER` from `tools/testing/conformance/defs.bzl`.
 - `lang.json` `platforms` is never empty. A suite test runs on each of them and is incompatible on any other.
 - The suite's `not_applicable` maps a test, or a test and platform, to a reason. Nothing else omits a suite test.
 - `tools/testing/conformance/pending.bzl` holds a `<lang> <test> <platform>` line per suite test that does not pass yet; `*` is every `lang.json` platform. Such a test is incompatible on that platform. The list only shrinks. A language without a suite has a `*` line for each test; its manifest rows are `pending`.
@@ -114,12 +109,13 @@ Test | Passes when
 - A fuzz target is a `testonly` binary tagged `dx-fuzz`. `dx fuzz` runs its `<name>_run` runner for a time budget.
 - No bench or fuzz macro adds `manual` to a target it declares.
 
+## Workflows
+
 - A workflow `run:` script holds no logic a test must run; gate logic is a GitHub expression or a Rust binary.
 
 ## Duplicates
 
-- A test that proves what another test already proves is deleted.
-- A test that cannot fail is deleted.
+- A test that cannot fail, or proves what another test already proves, is deleted.
 
 ## Guard
 

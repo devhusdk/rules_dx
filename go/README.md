@@ -1,19 +1,7 @@
 # Go
 
 This directory helps you build, run and test Go code with rules_dx.
-
-Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
-builds, from `@rules_dx//go:defs.bzl`.
-`extensions.bzl` holds the module extension: the part you call from
-`MODULE.bazel` to set up toolchains and dependencies.
-The tests live in `tests/`. The [Go page](https://devhusdk.github.io/rules_dx/docs/languages/go.html) shows
-setup, every rule and the tools dx runs.
-
-Run the Go tests from a rules_dx checkout:
-
-```sh
-dx test //go/...
-```
+The [Go page](https://devhusdk.github.io/rules_dx/docs/languages/go.html) shows setup, every rule and the tools dx runs.
 
 ## Dependencies
 
@@ -62,7 +50,9 @@ Without it, Bazel uses the SDK that `rules_go` registers.
 
 cgo builds C sources, and C++ through `cdeps` behind a C ABI. It works with
 LLVM, the default, and with GCC on Linux x86_64 and arm64. Under GCC,
-libstdc++ links statically. cgo does not work on Windows or with MSVC.
+libstdc++ links statically. cgo does not work on WebAssembly. The
+[support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html)
+lists the other platforms where cgo does not build, and why.
 
 cgo needs a GNU-style C++ driver. With `cgo = True`, an MSVC or clang-cl
 toolchain fails at analysis, the step where Bazel reads BUILD files before it
@@ -71,3 +61,54 @@ runs anything, so a package never builds without cgo by mistake.
 ## Platforms
 
 See the [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html).
+
+### WebAssembly
+
+To build a module, set `platforms`:
+
+```starlark
+load("@rules_dx//go:defs.bzl", "go_binary", "go_test")
+
+go_binary(
+    name = "tool",
+    srcs = ["main.go"],
+    platforms = ["wasip1_wasm32"],
+)
+
+go_test(
+    name = "tool_test",
+    srcs = ["tool_test.go"],
+    data = ["input.txt"],
+    env = {"INPUT": "$(rlocationpath input.txt)"},
+    platforms = ["wasip1_wasm32"],
+)
+
+go_binary(
+    name = "page",
+    srcs = ["page.go"],
+    platforms = ["web_wasm32"],
+)
+```
+
+`tool` is a WASI module. `tool_test` runs under the pinned Wasmtime. It sees
+only the `env` entries, `env_inherit` variables and `data` files you declare.
+Open a data file by its `$(rlocationpath)`. `rundir` has no effect, and there is
+no temporary directory, so `t.TempDir()` fails.
+
+A test is for WASI or for other platforms, not both: write one `go_test` for
+each. It measures no coverage.
+
+`page` is a module for the browser. Go code there talks to the page through
+`syscall/js`. The page loads the module with the `wasm_exec.js` of the same Go
+SDK. To use that file, give the SDK a name in your `MODULE.bazel`:
+
+```starlark
+go_sdk.download(
+    name = "go_sdk",
+    version = "1.27.4",
+)
+use_repo(go_sdk, "go_sdk")
+```
+
+The label is then `@go_sdk//:lib/wasm/wasm_exec.js`. No `go_test` runs in a
+browser.

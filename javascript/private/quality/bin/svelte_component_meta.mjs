@@ -90,7 +90,7 @@ async function main() {
   host.resolveModuleNames = (names, containing) =>
     names.map((name) => {
       if (name.endsWith(".svelte")) {
-        const target = posix(path.resolve(path.dirname(containing), name)) + ".ts";
+        const target = `${posix(path.resolve(path.dirname(containing), name))}.ts`;
         return isGenerated(target) ? { resolvedFileName: target, extension: ts.Extension.Ts } : undefined;
       }
       return ts.resolveModuleName(name, containing, options, host).resolvedModule;
@@ -129,7 +129,7 @@ async function main() {
     if (!item) {
       throw new Failure(2, `${entry}: not part of the type-checked program`);
     }
-    checkTypes(ts, program, item, entry, (start = 0) => original(item, start));
+    checkTypes(ts, program, { source: item, entry, lineAt: (start = 0) => original(item, start) });
     const moduleSymbol = checker.getSymbolAtLocation(item);
     const exported = moduleSymbol && checker.getExportsOfModule(moduleSymbol).find((s) => s.name === "default");
     const signature =

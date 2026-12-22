@@ -4,8 +4,8 @@ The guards check the rules of `docs/design/tests.md`.
 
 ## Snapshots
 
-- `@dx_test_tags_sources//:sources.json` snapshots every `BUILD`, `BUILD.bazel` and `.bzl` file. Its repository rule links the files and lists the directories, so a BUILD edit reruns only the snapshot action.
-- `@dx_test_tags_sources//:files.json` snapshots `MODULE.bazel`, `<lang>/lang.json`, `<lang>/README.md`, repository `*.BUILD` and `*.BUILD.bazel` files and the `docs/` language and command pages.
+- `@dx_test_tags_sources//:sources.json` snapshots every `BUILD`, `BUILD.bazel` and `.bzl` file. Its repository rule links the files and lists the directories, so a BUILD edit reruns only the snapshot action. Where Bazel copies files instead of linking them, as on Windows without symlinks, the rule watches them all in one call and a BUILD edit fetches it again.
+- `@dx_test_tags_sources//:files.json` snapshots `MODULE.bazel`, `<lang>/lang.json`, `<lang>/README.md` and repository `*.BUILD` and `*.BUILD.bazel` files.
 - `@dx_consumer_fixtures//:<lang>.json` snapshots the text files under `<lang>/tests/consumer`, and `@dx_consumer_fixtures//:consumer.json` those of every language. Its repository rule walks only those directories, so a fixture edit reruns only the tests that read its language.
 - A test that walks the module tree declares the snapshots and sets `DX_SOURCES_JSON`, `DX_FILES_JSON` and `DX_PATHS_JSON`. A Python test writes them into a scratch tree.
 
@@ -16,13 +16,20 @@ The guards check the rules of `docs/design/tests.md`.
 - The builds pass `--norun_validations` and `--build_tag_filters=-dx-clippy-lint`, so lint actions are not built. Each build deletes its output base after `shutdown`.
 - Flags precede `--`, patterns follow, so `-//pkg/...` excludes.
 - `action_replay_test` in `//tools/testing:action_replay.bzl` collects the spawn actions of its `targets` and their `deps` with an aspect and runs each one once in a scratch root, comparing the output bytes with the outputs Bazel wrote, so a replay that differs from the build, its remote cache hits included, fails. On macOS it selects the Xcode that the action's `XCODE_VERSION_OVERRIDE` names, as Bazel does. It is a cached test keyed on those actions and inputs. It lists the actions it does not replay: a tree artifact output, a param file, a tool runfiles tree input, or two inputs on one runfiles path.
-- `rebuilt_identical_test` in `//tools/testing:rebuilt_identical.bzl` builds its `target` in two configurations that differ only in `TZ`, so each build has its own output tree, and fails when an output file differs. With `in_exec`, the exec configuration differs in `TZ` too. `prebuilt_reproducible_test` in `//tools/prebuilt:reproducible.bzl` is one with `in_exec`, and `//tools/prebuilt:recipes_reproducible` holds one per prebuilt recipe.
+- `rebuilt_identical_test` in `//tools/testing:rebuilt_identical.bzl` builds its `target` in the configuration of the test, which other targets share, and in one that adds a `TZ`, so each build has its own output tree, and fails when an output file differs. With `in_exec`, the exec configuration of the second build has that `TZ` too. `prebuilt_reproducible_test` in `//tools/prebuilt:reproducible.bzl` is one with `in_exec`, and `//tools/prebuilt:recipes_reproducible` holds one per prebuilt recipe.
 - `//tools/testing:action_replay_tests` holds one replay test per release language: C++, Go, Haskell, Java, Kotlin, Python, Rust and Scala.
 
 ## Prebuilt guards
 
 - `tools/testing/consumer/fixtures.bzl` names the languages of the nested `prebuilt_guard_consumer_test` consumer, joined from `GO_GUARD_LANGS`, `RUST_GUARD_LANGS` and `JAVA_GUARD_LANGS`.
 - The nested guards pin every registry key of each `//cli/prebuilt:target_tools` tool and write `dx_target_guard`, whose `targets` depend on the hub target of each such tool through a split transition over `@rules_dx//tools/platforms:<key>` for each of its keys. They fail when a target tool does not select its download for each key.
+- `//tools/testing/consumer:guard_consumer` writes the rules that carry the check and docs aspects of the consumer's languages. The nested guard loads them from `//core/quality/testdata`, a package that the `visibility()` of every aspect file names.
 - The compiled binaries are checked against `tools/testing/consumer/prebuilt_guard_allowlist.txt` by the rules of `//tools/testing/consumer:prebuilt_guard`.
 - The guards drop each binary of a repo named by a `repo <canonical repo> <lang>...` allowlist line, a `rules_dx++dx_pins+rules_*` upstream rule set, for a consumer of one of its languages; an unused line is stale.
 - The guards drop a rules_dx binary whose every rule is a `java_binary` and whose `deps` hold no rules_dx `java_`, `kt_jvm_` or `scala_` rule with `srcs`.
+
+## Fetch limits
+
+- `//tools/testing/consumer:cold_start_test` follows the `load` statements of `<lang>/defs.bzl` (the `build` scope) and of the `quality.bzl` and `docs.bzl` files that `<lang>/lang.json` names (`check` and `docs`), and of the BUILD files of the targets that dx adds to a command (`COMMAND_TARGETS`). It fails when a scope loads a repository of another language that `tools/testing/consumer/cold_start/limits.txt` does not list for it. An unused entry passes.
+- A repository belongs to the language whose module extension or pin file declares it in `MODULE.bazel`, else to the language its name holds.
+- The test does not see a repository that only a toolchain or a label fetches. `prebuilt_guard_consumer_test` measures those for its languages against `lazy_repos.txt`.

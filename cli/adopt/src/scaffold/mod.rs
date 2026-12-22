@@ -9,6 +9,7 @@ mod tests;
 
 pub(crate) use apply::scaffold_dest_within_root;
 pub use apply::{apply_scaffold, owned_file_drift, preflight_destinations, refresh_scaffold};
+pub use merge::is_dx_bazel_pin;
 pub use plan::{
     GITHUB_SETTINGS_STEPS, bazelignore_covers_dx, plan_init_files, plan_init_files_at,
     render_consumer_module_setup,
@@ -23,13 +24,12 @@ use crate::Ownership;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum FileKind {
+    BazelPin,
     Bazelignore,
     CiPin(&'static str),
     DevcontainerPins,
     Generated,
     GitlabPin,
-    VscodeKeys,
-    VscodeRecommendations,
     WriteOnce,
 }
 

@@ -5,14 +5,14 @@ use super::super::parse_capture;
 use super::super::test_phase_kind;
 use super::runners::Rewrite;
 use super::support::SHARED_BUILD_LAUNCHES;
-use super::support::capture_path;
 use super::support::fail_shared_build_under;
 use super::support::launched_phases;
 use super::support::merged_runs;
+use super::support::run_with_broken_capture;
 use super::support::staged_runner;
 use super::support::umbrella_invocation;
 use super::support::umbrella_with_broken_capture;
-use super::support::without_phase_noise;
+use super::support::{collection_failed, without_phase_noise};
 use crate::exec::test_support::Harness;
 use crate::exec::test_support::TYPECHECK_ASPECT;
 use crate::exec::test_support::event;
@@ -20,36 +20,13 @@ use crate::exec::test_support::events_of_kind;
 use crate::exec::test_support::intended_witness;
 use crate::exec::test_support::json_events;
 use alloc::collections::BTreeMap;
-use core::cell::Cell;
-use dx_exec_core::common::CODE_COLLECTION_FAILED;
+use dx_error::code::ErrorCode;
 use dx_exec_core::common::PhaseKind;
 use dx_plan::reports;
-use dx_process::ChildStatus;
-use dx_process::Runner;
 use serde_json::Value;
 use std::fs;
-use std::io;
 use std::io::ErrorKind;
-use std::path::Path;
 use std::path::PathBuf;
-
-struct RewriteCapture<R> {
-    capture: PathBuf,
-    done: Cell<bool>,
-    inner: R,
-    rewrite: Rewrite,
-}
-
-impl<R: Runner> Runner for RewriteCapture<R> {
-    fn run(&self, argv: &[String], cwd: &Path, env: &[(&str, &str)]) -> io::Result<ChildStatus> {
-        let status = self.inner.run(argv, cwd, env)?;
-        if !self.done.get() && self.capture.exists() {
-            self.done.set(true);
-            self.rewrite.apply(&self.capture);
-        }
-        Ok(status)
-    }
-}
 
 #[test]
 fn check_missing_capture_reports_an_incomplete_json_document() {
@@ -66,7 +43,10 @@ fn check_missing_capture_reports_an_incomplete_json_document() {
     assert_eq!(code, 1i32, "{out}{err}");
     let events = json_events(&out);
     let failure = event(&events, "error");
-    assert_eq!(failure["code"], serde_json::json!(CODE_COLLECTION_FAILED));
+    assert_eq!(
+        failure["code"],
+        serde_json::json!(ErrorCode::CollectionFailed.name())
+    );
     assert_eq!(
         failure["message"],
         serde_json::json!("lint wrote no sarif capture")
@@ -102,7 +82,7 @@ fn check_unreadable_capture_fails_the_run() {
     assert_eq!(code, 1i32, "{out}{err}");
     assert_eq!(
         without_phase_noise(&err),
-        "dx: collection_failed: lint sarif capture is unreadable\n",
+        collection_failed("lint sarif capture is unreadable"),
         "{err}"
     );
     assert!(
@@ -123,15 +103,10 @@ fn fix_apply_mode_shares_the_same_capture_collector() {
         Some(intended_witness("check", true, "", "")),
         4,
     );
-    let capture = capture_path(&harness, "lint", 2);
-    let breaking = RewriteCapture {
-        inner: runner,
-        capture,
-        rewrite: Rewrite::Remove,
-        done: Cell::new(false),
-    };
-    let inv = umbrella_invocation(
+    let (code, out, err) = run_with_broken_capture(
         &harness,
+        &runner,
+        Rewrite::Remove,
         &[
             "check",
             "--apply",
@@ -139,11 +114,10 @@ fn fix_apply_mode_shares_the_same_capture_collector() {
             "--report=sarif=out.sarif",
         ],
     );
-    let (code, out, err) = harness.execute_with(&inv, &breaking);
     assert_eq!(code, 1i32, "{out}{err}");
     assert_eq!(
         without_phase_noise(&err),
-        "dx: collection_failed: lint wrote no sarif capture\n",
+        collection_failed("lint wrote no sarif capture"),
         "{err}"
     );
     assert!(
@@ -172,7 +146,7 @@ fn check_malformed_capture_fails_the_run() {
     assert_eq!(code, 1i32, "{out}{err}");
     assert_eq!(
         without_phase_noise(&err),
-        "dx: collection_failed: lint sarif capture is malformed\n",
+        collection_failed("lint sarif capture is malformed"),
         "{err}"
     );
     assert_eq!(merged_runs(&harness).len(), 1, "{out}");

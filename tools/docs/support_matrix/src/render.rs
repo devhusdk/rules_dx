@@ -92,12 +92,23 @@ pub(crate) fn not_supported_on(
 ) -> Vec<(String, Vec<String>)> {
     let tested = platforms.get(&row.name).cloned().unwrap_or_default();
     let declared = facts.platform_not_applicable.get(&row.name);
+    platforms_by_reason(facts, |id| {
+        match declared.and_then(|reasons| reasons.get(id)) {
+            Some(reason) => Some(reason.clone()),
+            None if row.section == "languages" || tested.build.iter().any(|on| on == id) => None,
+            None => Some("not tested yet".to_owned()),
+        }
+    })
+}
+
+fn platforms_by_reason<F>(facts: &Facts, reason_on: F) -> Vec<(String, Vec<String>)>
+where
+    F: Fn(&str) -> Option<String>,
+{
     let mut groups: Vec<(String, Vec<String>)> = Vec::new();
     for platform in &facts.platforms {
-        let reason = match declared.and_then(|dir| dir.get(&platform.id)) {
-            Some(reason) => reason.clone(),
-            None if row.section == "languages" || tested.build.contains(&platform.id) => continue,
-            None => "not tested yet".to_owned(),
+        let Some(reason) = reason_on(&platform.id) else {
+            continue;
         };
         match groups.iter_mut().find(|group| group.0 == reason) {
             Some(group) => group.1.push(platform.id.clone()),
@@ -112,7 +123,10 @@ fn unsupported_cell(
     platforms: &BTreeMap<String, RowPlatforms>,
     row: &Row,
 ) -> String {
-    let groups = not_supported_on(facts, platforms, row);
+    reasons_cell(not_supported_on(facts, platforms, row))
+}
+
+fn reasons_cell(groups: Vec<(String, Vec<String>)>) -> String {
     if groups.is_empty() {
         "none".to_owned()
     } else {
@@ -175,6 +189,58 @@ fn language_table(facts: &Facts, platforms: &BTreeMap<String, RowPlatforms>) -> 
     .into_iter()
     .chain(SUITE_TESTS)
     .collect();
+    table(&header, &rows)
+}
+
+fn limited_rules_section(facts: &Facts) -> String {
+    if facts.limited_rules.is_empty() {
+        return String::new();
+    }
+    let rows: Vec<Vec<String>> = facts
+        .limited_rules
+        .iter()
+        .map(|(title, reasons)| {
+            let groups = platforms_by_reason(facts, |id| reasons.get(id).cloned());
+            vec![title.clone(), reasons_cell(groups)]
+        })
+        .collect();
+    format!(
+        "\n### Rules with fewer platforms\n\n\
+         These rules and features run on fewer platforms than their language.\n\n{}",
+        table(&["Rule or feature", "Not supported on"], &rows)
+    )
+}
+
+fn target_platform_table(facts: &Facts) -> String {
+    let rows: Vec<Vec<String>> = facts
+        .target_platforms
+        .iter()
+        .map(|(name, owner)| {
+            let declared = facts.platform_not_applicable.get(owner);
+            let groups = platforms_by_reason(facts, |id| {
+                declared.and_then(|reasons| reasons.get(id)).cloned()
+            });
+            let hosts = facts.platforms.iter().map(|host| {
+                let blocked = groups.iter().any(|group| group.1.contains(&host.id));
+                let cell = if blocked { "no" } else { "yes" };
+                cell.to_owned()
+            });
+            let mut cells = vec![format!("`{name}`"), format!("`{owner}`")];
+            cells.extend(hosts);
+            cells.push(reasons_cell(groups));
+            cells
+        })
+        .collect();
+    let hosts: Vec<String> = facts
+        .platforms
+        .iter()
+        .map(|host| format!("`{}`", host.id))
+        .collect();
+    let header: Vec<&str> = ["Target platform", "Family"]
+        .into_iter()
+        .chain(hosts.iter().map(String::as_str))
+        .chain(["Why not"])
+        .collect();
     table(&header, &rows)
 }
 
@@ -395,13 +461,27 @@ pub fn render(facts: &Facts, platforms: &BTreeMap<String, RowPlatforms>) -> Stri
          Bench and Fuzz name the rule you use for benchmarks and fuzz tests.\n\n",
     );
     out.push_str(&language_table(facts, platforms));
+    out.push_str(&limited_rules_section(facts));
     out.push_str("\n## Targets\n\n");
     out.push_str(&build_table(facts, platforms, "targets", "Target"));
+    out.push_str("\n## Target platforms\n\n");
+    out.push_str(
+        "Besides the platforms above, `platforms` on a rule and `dx build --platform` take these names. \
+         \"Family\" names the rules_dx package that builds for it. \
+         The columns after it say on which platforms you can run that build.\n\n",
+    );
+    out.push_str(&target_platform_table(facts));
     out.push_str("\n## Compilers\n\n");
     out.push_str(
         "Pick a compiler with `--@rules_dx//cc:compiler=<value>`, for example `--@rules_dx//cc:compiler=gcc`. \
          \"Blocked on\" names a platform the compiler is meant to support but is not yet proven on, with the reason.\n\n",
     );
+    writeln!(
+        out,
+        "Linux programs you build with LLVM or GCC run on glibc {} or newer.\n",
+        facts.glibc_floor
+    )
+    .unwrap_or_default();
     out.push_str(&compiler_table(facts, platforms));
     out.push_str("\n## Quality\n\n");
     out.push_str(
@@ -477,6 +557,8 @@ mod tests {
       ],
       "sections": ["languages", "targets", "compilers", "formats"],
       "bench": {"go": "go_bench"},
+      "glibc_floor": "2.17",
+      "limited_rules": {"Go fuzzing": {"macos_arm64": "no fuzz driver"}},
       "conformance": {
         "platforms": {"go": ["linux_x86_64"]},
         "entries": [
@@ -501,6 +583,7 @@ mod tests {
       "tool_not_applicable": {"yaml": {"lint": {"yamllint": {"macos_arm64": "no build"}}}},
       "not_applicable": {"typecheck": {"yaml": "data format"}},
       "platform_not_applicable": {"go": {"macos_arm64": "no toolchain"}},
+      "target_platforms": {"ios_arm64": "go", "web_wasm32": "core"},
       "unsupported_hosts": {"macos_x86_64": "unknown"},
       "not_languages": []
     }"#;
@@ -547,7 +630,18 @@ mod tests {
             ),
             "{page}"
         );
+        assert!(
+            page.contains("| Go fuzzing | `macos_arm64`: no fuzz driver |\n"),
+            "{page}"
+        );
         assert!(page.contains("`macos_x86_64` (reason: unknown)"), "{page}");
+        assert!(page.contains("glibc 2.17 or newer"), "{page}");
+        assert!(
+            page.contains(
+                "| `ios_arm64` | `go` | yes | no | `macos_arm64`: no toolchain |\n| `web_wasm32` | `core` | yes | yes | none |\n"
+            ),
+            "{page}"
+        );
         assert!(!page.to_lowercase().contains("experimental"));
     }
 

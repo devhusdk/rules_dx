@@ -7,8 +7,6 @@ mod tests {
 
     const PINS: &str = "cli/prebuilt/prebuilt.json";
 
-    const PLATFORM: &str = "linux_x86_64_gnu.2.28";
-
     const USER_PATCHES: &str = "bazel_dep(name = \"rules_cc\", version = \"0.2.31\")\ninclude(\"//third_party/rules_dx:rules_dx.MODULE.bazel\")\n";
 
     const LLVM_PROJECT: &str = "llvm++llvm+llvm-project";
@@ -71,8 +69,9 @@ cc_static_library(
         );
         let sha256 = dx_testing::must(dx_testing::sha256_file(&archive), "hash the archive");
         let key = dx_testing::env_text("DX_RUNTIMES_KEY");
+        let platform = dx_testing::env_text("DX_RUNTIMES_PLATFORM");
         let pins = format!(
-            "{{\"llvm_runtimes\": {{\"key\": \"{key}\", \"release\": \"prebuilt-llvm_runtimes-test\", \"sha256\": {{\"{PLATFORM}\": \"{sha256}\"}}}}}}\n"
+            "{{\"llvm_runtimes\": {{\"key\": \"{key}\", \"release\": \"prebuilt-llvm_runtimes-test\", \"sha256\": {{\"{platform}\": \"{sha256}\"}}}}}}\n"
         );
         let distdir = dx_test_scratch::tempdir("distdir");
         let _copied = dx_testing::must(
@@ -80,7 +79,7 @@ cc_static_library(
                 &archive,
                 distdir
                     .path()
-                    .join(format!("dx-llvm-runtimes-{PLATFORM}.tar.zst")),
+                    .join(format!("dx-llvm-runtimes-{platform}.tar.zst")),
             ),
             "copy the archive into the distdir",
         );

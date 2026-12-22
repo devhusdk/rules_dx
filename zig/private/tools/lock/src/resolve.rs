@@ -3,6 +3,7 @@
 use dx_lock::{
     Archive, Download, Error, HttpFetch, Lock, Package, Resolution, Resolver, Scratch, Spec,
 };
+use lzma_rust2::XzReader;
 use ruzstd::decoding::StreamingDecoder;
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
@@ -11,7 +12,6 @@ use std::fs;
 use std::io;
 use std::io::Cursor;
 use std::io::Read;
-use std::io::Write;
 use std::path::Path;
 
 const MEMBER_LIMIT: u64 = 8 << 20i32;
@@ -22,7 +22,7 @@ const LIMITS: dx_archive::Limits = dx_archive::Limits {
     max_total_bytes: 64 << 20i32,
 };
 
-const XZ_TAR_LIMIT: u64 = 2 * LIMITS.max_total_bytes;
+const XZ_MEMORY_KIB: u32 = 128 << 10i32;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Dependency {
@@ -120,16 +120,6 @@ impl<'a> Zig<'a> {
             manifest: spec.manifest.first().cloned().unwrap_or_default(),
         }
     }
-
-    #[must_use]
-    #[inline]
-    pub fn spec(hub: &dx_families::Hub) -> Spec {
-        Spec {
-            ecosystem: hub.ecosystem.clone(),
-            manifest: vec![hub.manifest.clone()],
-            state: hub.state.iter().cloned().collect(),
-        }
-    }
 }
 
 #[derive(Clone, Copy)]
@@ -165,29 +155,6 @@ impl Members {
             let _unused4 = self.names.insert(name.to_owned());
             Ok(())
         }
-    }
-}
-
-struct CappedTar {
-    bytes: Vec<u8>,
-    exceeded: bool,
-}
-
-impl Write for CappedTar {
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
-    }
-
-    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        let total = u64::try_from(self.bytes.len() + buf.len()).unwrap_or(u64::MAX);
-        if total > XZ_TAR_LIMIT {
-            self.exceeded = true;
-            return Err(io::Error::other(format!(
-                "xz stream exceeds {XZ_TAR_LIMIT} bytes"
-            )));
-        }
-        self.bytes.extend_from_slice(buf);
-        Ok(buf.len())
     }
 }
 
@@ -437,23 +404,14 @@ fn read_members(bytes: &[u8], kind: Kind, wanted: &[String]) -> Result<Members, 
         Kind::Zip => {
             dx_archive::visit(cursor, dx_archive::Format::Zip, LIMITS, members.add(wanted))
         }
-        Kind::TarXz => {
-            let mut tar = CappedTar {
-                bytes: Vec::new(),
-                exceeded: false,
-            };
-            lzma_rs::xz_decompress(&mut Cursor::new(bytes), &mut tar).map_err(|error| {
-                if tar.exceeded {
-                    format!("xz stream exceeds {XZ_TAR_LIMIT} bytes")
-                } else {
-                    error.to_string()
-                }
-            })?;
-            dx_archive::visit_tar(tar.bytes.as_slice(), LIMITS, members.add(wanted))
-        }
+        Kind::TarXz => dx_archive::visit_decoded_tar(
+            XzReader::new_mem_limit(bytes, true, XZ_MEMORY_KIB),
+            LIMITS,
+            members.add(wanted),
+        ),
         Kind::TarZst => {
             let decoder = StreamingDecoder::new(bytes).map_err(|error| error.to_string())?;
-            dx_archive::visit_tar(decoder, LIMITS, members.add(wanted))
+            dx_archive::visit_decoded_tar(decoder, LIMITS, members.add(wanted))
         }
     }
     .map_err(|error| error.to_string())?;
@@ -499,9 +457,8 @@ fn unchanged<'l>(old: &'l Lock, dependency: &Dependency) -> Option<&'l Package> 
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {
     let Some(hub) = dx_families::hub("zig") else {
-        drop(writeln!(io::stderr(), "zig has no registry entry"));
-        return 2;
+        return dx_lock::missing_hub("zig");
     };
-    let spec = Zig::spec(hub);
+    let spec = Spec::from(hub);
     dx_lock::run_process(&spec, &Zig::new(&spec, &HttpFetch::new()), args)
 }

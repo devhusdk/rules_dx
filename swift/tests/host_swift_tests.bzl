@@ -3,6 +3,8 @@
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core:platform_analysistest.bzl", "platform_actions_test")
 
+visibility("private")
+
 _REPO = Label("@dx_swift_linux_x86_64//:files").repo_name
 
 def _descriptor_impl(env, actions):

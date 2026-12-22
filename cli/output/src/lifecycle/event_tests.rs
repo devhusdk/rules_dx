@@ -5,6 +5,7 @@ use super::{
     selection_event,
 };
 use crate::diagnostics::Excerpt;
+use dx_error::code::ErrorCode;
 use serde_json::Value;
 use std::collections::BTreeMap;
 
@@ -17,7 +18,7 @@ fn failure_events_carry_cause_status_and_excerpt() {
         truncated: true,
     };
     let event = failure_event(
-        "query_failed",
+        ErrorCode::QueryFailed,
         "query failed",
         None,
         &FailureFacts {
@@ -35,7 +36,7 @@ fn failure_events_carry_cause_status_and_excerpt() {
     assert_eq!(event["truncated"], true);
     assert_eq!(event["next"], "free disk space.");
     let bare = failure_event(
-        "invalid_scope",
+        ErrorCode::InvalidScope,
         "bad scope",
         Some("resolve"),
         &FailureFacts {
@@ -52,7 +53,7 @@ fn failure_events_carry_cause_status_and_excerpt() {
     assert_eq!(bare.get("truncated"), None);
     assert_eq!(bare.get("next"), None);
     let _error41 = failure_event(
-        "x",
+        ErrorCode::InvalidScope,
         "y",
         None,
         &FailureFacts {
@@ -120,7 +121,7 @@ fn selection_event_shape() {
 #[test]
 fn error_event_never_carries_values() {
     let event = error_event(
-        "conflicting_option",
+        ErrorCode::InvalidArguments,
         "keeps going",
         None,
         Some("--keep_going"),
@@ -140,7 +141,7 @@ fn generation_error_event_carries_kind_import_and_fix() {
         language: "py",
     };
     let event = generation_error_event(
-        "generation_failed",
+        ErrorCode::GenerationFailed,
         "m",
         Some("app"),
         Some("execute"),
@@ -149,11 +150,12 @@ fn generation_error_event_carries_kind_import_and_fix() {
     .expect("error");
     assert_eq!(event["language"], "py");
     assert_eq!(event["kind"], "unresolved_import");
+    assert!(event["next"].is_string(), "{event}");
     assert_eq!(event["import"], "x");
     assert_eq!(event["fix"]["file"], "app/BUILD.bazel");
     assert_eq!(event["fix"]["directive"], "# gazelle:dx_ignore_import py x");
     let bare = generation_error_event(
-        "generation_failed",
+        ErrorCode::GenerationFailed,
         "m",
         None,
         None,
@@ -167,7 +169,7 @@ fn generation_error_event_carries_kind_import_and_fix() {
 #[test]
 fn error_event_carries_optional_fields() {
     let event = error_event(
-        "bazel_failed",
+        ErrorCode::BazelFailed,
         "build broke",
         Some("src/app.py"),
         None,
@@ -176,12 +178,17 @@ fn error_event_carries_optional_fields() {
     .expect("error");
     assert_eq!(event["path"], Value::String("src/app.py".to_owned()));
     assert_eq!(event["phase"], Value::String("execute".to_owned()));
+    assert_eq!(event["cause"], "bazel");
+    assert!(event["next"].is_string(), "{event}");
     assert_eq!(event.get("flag"), None);
-    let _error7 = error_event("", "m", None, None, None).expect_err("expected an error");
-    let _error8 = error_event("c", "", None, None, None).expect_err("expected an error");
-    let _error9 = error_event("c", "m", Some("/abs"), None, None).expect_err("expected an error");
-    let _error10 = error_event("c", "m", None, Some(""), None).expect_err("expected an error");
-    let _error11 = error_event("c", "m", None, None, Some("")).expect_err("expected an error");
+    let _error8 =
+        error_event(ErrorCode::BazelFailed, "", None, None, None).expect_err("expected an error");
+    let _error9 = error_event(ErrorCode::BazelFailed, "m", Some("/abs"), None, None)
+        .expect_err("expected an error");
+    let _error10 = error_event(ErrorCode::BazelFailed, "m", None, Some(""), None)
+        .expect_err("expected an error");
+    let _error11 = error_event(ErrorCode::BazelFailed, "m", None, None, Some(""))
+        .expect_err("expected an error");
 }
 
 #[test]
@@ -331,6 +338,7 @@ fn finished_renders_bes_url_and_phase_walls() {
                 ..PhaseWall::default()
             },
             PhaseWall::new("build".to_owned(), 90, None).with_build(
+                Some(1200),
                 Some(60),
                 vec![MnemonicCpu {
                     cpu_ms: 40,
@@ -352,7 +360,7 @@ fn finished_renders_bes_url_and_phase_walls() {
         event["phases"],
         serde_json::json!([
             {"phase": "test", "wall_ms": 134_000u64, "processes": {"total": 2u64, "by_kind": {"local": 2u64}}},
-            {"phase": "build", "wall_ms": 90u64, "critical_path_ms": 60u64, "mnemonics": [{"mnemonic": "Rustc", "cpu_ms": 40u64, "executed": 2u64}]},
+            {"phase": "build", "wall_ms": 90u64, "configured_targets": 1200u64, "critical_path_ms": 60u64, "mnemonics": [{"mnemonic": "Rustc", "cpu_ms": 40u64, "executed": 2u64}]},
             {"phase": "lint", "wall_ms": 5u64},
         ])
     );

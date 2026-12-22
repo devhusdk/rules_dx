@@ -116,6 +116,7 @@ pub enum Registry {
     Go,
     Hackage,
     Hex,
+    Image,
     JuliaGeneral,
     LuaRocksOrg,
     Maven,
@@ -133,8 +134,9 @@ pub enum Registry {
 impl Registry {
     #[must_use]
     #[inline]
-    pub fn url(self, package: &str) -> String {
-        match self {
+    pub fn url(self, package: &str) -> Option<String> {
+        let url = match self {
+            Self::Image => return None,
             Self::Bcr => format!("https://registry.bazel.build/modules/{package}"),
             Self::Hackage => format!("https://hackage.haskell.org/package/{package}"),
             Self::Crates => format!("https://crates.io/crates/{package}"),
@@ -160,7 +162,8 @@ impl Registry {
             Self::LuaRocksOrg => format!("https://luarocks.org/search?q={package}"),
             Self::GitHub => format!("https://github.com/{package}/releases"),
             Self::BazelReleases => "https://github.com/bazelbuild/bazel/releases".to_owned(),
-        }
+        };
+        Some(url)
     }
 }
 
@@ -253,6 +256,10 @@ pub(crate) fn unquote(text: &str) -> Option<&str> {
         .map(|(inside, _)| inside)
 }
 
+pub(crate) fn strip_build(version: &str) -> String {
+    version.split('+').next().unwrap_or(version).to_owned()
+}
+
 pub(crate) fn semver_cmp(left: &str, right: &str) -> Ordering {
     match (Version::parse(left), Version::parse(right)) {
         (Ok(low), Ok(high)) => low.cmp(&high),
@@ -331,7 +338,7 @@ mod tests {
 
     #[test]
     fn registry_urls_for_every_ecosystem() {
-        let url = |right: Registry, path: &str| right.url(path);
+        let url = |right: Registry, path: &str| right.url(path).expect("url");
         assert_eq!(
             url(Registry::Go, "golang.org/x/text"),
             "https://pkg.go.dev/golang.org/x/text"

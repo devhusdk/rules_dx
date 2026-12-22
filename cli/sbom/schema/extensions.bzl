@@ -2,6 +2,8 @@
 
 load("//core:fetch.bzl", "fetch_pinned")
 
+visibility("private")
+
 _CYCLONEDX = "https://raw.githubusercontent.com/CycloneDX/specification/1.6/schema/"
 
 _SCHEMAS = {

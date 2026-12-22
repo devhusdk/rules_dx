@@ -354,8 +354,8 @@ func generateExisting(t *testing.T, files map[string]string, existing []*rule.Ru
 	t.Helper()
 	root := t.TempDir()
 	var regular []string
-	for name, content := range files {
-		fixture.Write(t, root, name, content)
+	for _, name := range slices.Sorted(maps.Keys(files)) {
+		fixture.Write(t, root, name, files[name])
 		if rel, ok := strings.CutPrefix(name, "crates/demo/"); ok && !strings.Contains(rel, "/") {
 			regular = append(regular, rel)
 		}
@@ -1719,4 +1719,22 @@ func TestCorpusListsStarlarkOfExcludedPackages(t *testing.T) {
 	if starlark == nil || !reflect.DeepEqual(starlark.AttrStrings("starlark_srcs"), want) {
 		t.Errorf("corpus_starlark = %+v, want %v", starlark, want)
 	}
+}
+
+func TestCorpusReportsAnUnreadableBazelignore(t *testing.T) {
+	fixture.CheckReads(t, NewLanguage, ".bazelignore", func(t *testing.T) language.GenerateArgs {
+		build := "# gazelle:exclude fixtures\n"
+		args := fixture.Args(t, "", map[string]string{
+			".bazelignore":         "ignored\n",
+			"BUILD.bazel":          build,
+			"fixtures/BUILD.bazel": "",
+		}, []string{"BUILD.bazel"})
+		file, err := rule.LoadData(filepath.Join(args.Dir, "BUILD.bazel"), "", []byte(build))
+		if err != nil {
+			t.Fatal(err)
+		}
+		args.File = file
+		args.Config.Exts = map[string]interface{}{languageName: &rustConfig{corpus: true}}
+		return args
+	})
 }

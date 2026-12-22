@@ -2,8 +2,13 @@ use super::super::Verification;
 use super::super::announce_verification_failure;
 use super::super::deliver_verification;
 use super::super::forward_phase;
+use super::runners::EditAt;
+use super::support::clean_results;
 use super::support::fix_apply_format_edit_then_verify;
 use super::support::launched_phases;
+use super::support::partial_failure_harness;
+use super::support::staged_runner;
+use super::support::umbrella_invocation;
 use super::support::verified_phases;
 use crate::exec::test_support::Harness;
 use crate::exec::test_support::applied_change;
@@ -15,18 +20,18 @@ use crate::exec::test_support::intended_witness;
 use crate::exec::test_support::json_events;
 use crate::exec::test_support::next_steps;
 use crate::exec::test_support::plan_summaries;
+use core::cell::Cell;
 use dx_output::OutputMode;
 use quality_result::proto::Convergence;
 use std::fs;
 use std::path::PathBuf;
 
-const CLEAN_APPLY_LAUNCHES: [&str; 4] = ["generate", "format", "lint", "typecheck"];
+const CLEAN_APPLY_LAUNCHES: [&str; 3] = ["generate", "format", "lint+typecheck"];
 
-const VERIFIED_FORMAT_LAUNCHES: [&str; 7] = [
+const VERIFIED_FORMAT_LAUNCHES: [&str; 6] = [
     "generate",
     "format",
-    "lint",
-    "typecheck",
+    "lint+typecheck",
     "generate",
     "generate",
     "format",
@@ -57,7 +62,7 @@ fn fix_apply_verifies_quality_apply_with_clean_recheck() {
         &harness,
         verify_files,
         Some(intended_witness("check", true, "", "")),
-        5,
+        4,
         &["check", "--apply", "--output=json"],
     );
     assert_eq!(code, 0i32, "{out}{err}");
@@ -81,6 +86,43 @@ fn fix_apply_verifies_quality_apply_with_clean_recheck() {
         launched_phases(&harness),
         VERIFIED_FORMAT_LAUNCHES,
         "format wrote a file, so generate runs again after typecheck, then verification re-runs both: {out}"
+    );
+}
+
+#[test]
+fn a_lint_edit_rebuilds_typecheck_and_is_verified_in_one_build() {
+    let harness = partial_failure_harness("umbrella-lint-edit");
+    let edit = harness.staged_artifacts();
+    let clean = clean_results(&edit);
+    let mut staged = staged_runner(
+        &harness,
+        clean.clone(),
+        Some(intended_witness("check", true, "", "")),
+        5,
+    );
+    staged.apply_files = clean;
+    let runner = EditAt {
+        at: 2,
+        files: edit,
+        inner: staged,
+        launches: Cell::new(0),
+    };
+    let inv = umbrella_invocation(&harness, &["check", "--apply", "--output=json"]);
+    let (code, out, err) = harness.execute_with(&inv, &runner);
+    assert_eq!(code, 0i32, "{out}{err}");
+    assert_eq!(change_effects(&out), [applied_change("src/a.py")], "{out}");
+    assert_eq!(
+        launched_phases(&harness),
+        [
+            "generate",
+            "format",
+            "lint+typecheck",
+            "typecheck",
+            "generate",
+            "generate",
+            "format+lint"
+        ],
+        "typecheck reads the edited file, then one build verifies format and lint: {out}{err}"
     );
 }
 
@@ -176,7 +218,7 @@ fn check_apply_unsafe_reaches_the_quality_phases() {
                 .any(|arg| arg == "--aspects_parameters=unsafe_fixes=true")
         })
         .collect();
-    assert_eq!(unsafe_builds.len(), 3, "{builds:?}");
+    assert_eq!(unsafe_builds.len(), 2, "{builds:?}");
     assert!(
         unsafe_builds
             .iter()
@@ -209,7 +251,7 @@ fn whole_repo_check_discards_the_analysis_state_of_its_build_phases_in_ci_or_on_
         let (code, out, err) = whole.run_with_ci(&["check", "--apply", "--output=json"], ci);
         assert_eq!(code, 0i32, "{out}{err}");
         let builds = whole.build_argv.borrow();
-        assert_eq!(builds.len(), 4, "{builds:?}");
+        assert_eq!(builds.len(), 3, "{builds:?}");
         for argv in builds.iter() {
             let generate = argv.iter().any(|arg| arg == "run");
             assert_eq!(
@@ -259,7 +301,7 @@ fn fix_apply_fails_when_verification_finds_drift() {
         &harness,
         verify_files,
         Some(intended_witness("check", true, "", "")),
-        5,
+        4,
         &["check", "--apply", "--output=text"],
     );
     assert_eq!(code, 1i32, "{out}{err}");
@@ -308,7 +350,7 @@ fn fix_apply_json_reports_verification_failure() {
         &harness,
         verify_files,
         Some(intended_witness("check", true, "", "")),
-        5,
+        4,
         &["check", "--apply", "--output=json"],
     );
     assert_eq!(code, 1i32, "{out}");
@@ -495,7 +537,7 @@ fn fix_apply_verification_fails_on_an_unstable_recheck() {
         &harness,
         verify_files,
         Some(intended_witness("check", true, "", "")),
-        5,
+        4,
         &["check", "--apply", "--output=text"],
     );
     assert_eq!(code, 1i32, "{out}{err}");
@@ -527,7 +569,13 @@ fn fix_keeps_going_when_a_later_phase_goes_stale() {
     );
     assert_eq!(
         launched_phases(&harness),
-        ["generate", "format", "lint", "typecheck", "format"],
+        [
+            "generate",
+            "format",
+            "lint+typecheck",
+            "typecheck",
+            "format"
+        ],
         "format is re-checked after the apply; stale lint is not: {out}"
     );
 }

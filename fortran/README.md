@@ -1,19 +1,7 @@
 # Fortran
 
 This directory helps you build, run and test Fortran code with rules_dx.
-
-Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
-builds, from `@rules_dx//fortran:defs.bzl`.
-`extensions.bzl` holds the module extension: the part you call from
-`MODULE.bazel` to set up toolchains and dependencies.
-The tests live in `tests/`. The [Fortran page](https://devhusdk.github.io/rules_dx/docs/languages/fortran.html) shows
-setup, every rule and the tools dx runs.
-
-Run the Fortran tests from a rules_dx checkout:
-
-```sh
-dx test //fortran/...
-```
+The [Fortran page](https://devhusdk.github.io/rules_dx/docs/languages/fortran.html) shows setup, every rule and the tools dx runs.
 
 ## Dependencies
 
@@ -82,10 +70,13 @@ The default policy selects these tools for the `fortran` family:
   files.
 
 Fortran targets build with `-fimplicit-none -fimplicit-none-ext -std=f2018
--Werror`, so implicit typing, implicit external procedures, nonstandard
-extensions and warnings fail the build. Locked fpm packages build without
-them. Set `warnings_as_errors = False` on one target to drop these flags, or
-turn them off for the whole build in `.bazelrc`:
+-pedantic -Werror`, so implicit typing, implicit external procedures,
+nonstandard extensions and warnings fail the build. `-pedantic` turns on every
+usage warning Flang has. Flang names the warning in each message, and
+`copts = ["-Wno-<name>"]` turns that one off. Flang does not take gfortran's
+warning names, nor `-fcheck`, `-ffpe-trap`, `-finit-real` and `-fbacktrace`.
+Locked fpm packages build without these flags. Set `warnings_as_errors = False`
+on one target to drop them, or turn them off for the whole build in `.bazelrc`:
 
 ```text
 common --@rules_dx//config:warnings_as_errors=false

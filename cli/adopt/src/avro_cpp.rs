@@ -6,7 +6,7 @@ use std::path::Path;
 use dx_module_bazel::{Call, ModuleFile, Value, include_rel, load_with_includes};
 
 use crate::AdoptError;
-use crate::module_pin::ModuleEdit;
+use crate::module_pin::{ModuleEdit, read_if_exists};
 use crate::source_tree::SourceTree;
 
 const MODULE_FILE: &str = "MODULE.bazel";
@@ -129,7 +129,7 @@ fn is_rules_dx(file: &ModuleFile) -> bool {
 #[inline]
 pub fn plan_avro_cpp(tree: &SourceTree) -> Result<AvroCpp, AdoptError> {
     let root = tree.root();
-    let Ok(text) = read_to_string(root.join(MODULE_FILE)) else {
+    let Some(text) = read_if_exists(root, MODULE_FILE)? else {
         return Ok(AvroCpp::default());
     };
     let found = scan(tree);
@@ -339,12 +339,13 @@ mod tests {
 
     #[test]
     fn only_a_visible_use_of_avro_in_the_main_module_fires() {
+        type Files<'a> = &'a [(&'a str, &'a str)];
         const NESTED: (&str, &str) = ("sub/MODULE.bazel", "module(name = \"sub\")\n");
         const RULES_CC: &str = "bazel_dep(name = \"rules_cc\", version = \"0.2.0\")\n";
         const SCHEMA: &str = "{\"type\": \"string\"}\n";
         let with_rules_cc = format!("{MODULE}{RULES_CC}");
         let with_include = format!("{MODULE}include(\"//:deps.MODULE.bazel\")\n");
-        let cases: &[(&str, &str, &[(&str, &str)], bool)] = &[
+        let cases: &[(&str, &str, Files<'_>, bool)] = &[
             (
                 "a nested package",
                 MODULE,

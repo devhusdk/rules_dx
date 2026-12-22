@@ -1,19 +1,7 @@
 # Dart
 
 This directory helps you build, run and test Dart code with rules_dx.
-
-Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
-builds, from `@rules_dx//dart:defs.bzl`.
-`extensions.bzl` holds the module extension: the part you call from
-`MODULE.bazel` to set up toolchains and dependencies.
-The tests live in `tests/`. The [Dart page](https://devhusdk.github.io/rules_dx/docs/languages/dart.html) shows
-setup, every rule and the tools dx runs.
-
-Run the Dart tests from a rules_dx checkout:
-
-```sh
-dx test //dart/...
-```
+The [Dart page](https://devhusdk.github.io/rules_dx/docs/languages/dart.html) shows setup, every rule and the tools dx runs.
 
 ## Dependencies
 
@@ -205,10 +193,10 @@ dart_binary(
 
 ### Cross-compiling
 
-Build for another platform with `--platforms`:
+Build for another platform with `--platform`, or list it in `platforms` on the target:
 
 ```sh
-bazel build --platforms=//:linux_arm64 //app:cli
+dx build --platform linux_arm64 //app:cli
 ```
 
 `exe` and `aot-snapshot` outputs cross-compile. `dart_test` runs on the host.

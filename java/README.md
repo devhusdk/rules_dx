@@ -1,19 +1,7 @@
 # Java
 
 This directory helps you build, run and test Java code with rules_dx.
-
-Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
-builds, from `@rules_dx//java:defs.bzl`.
-`extensions.bzl` holds the module extension: the part you call from
-`MODULE.bazel` to set up toolchains and dependencies.
-The tests live in `tests/`. The [Java page](https://devhusdk.github.io/rules_dx/docs/languages/java.html) shows
-setup, every rule and the tools dx runs.
-
-Run the Java tests from a rules_dx checkout:
-
-```sh
-dx test //java/...
-```
+The [Java page](https://devhusdk.github.io/rules_dx/docs/languages/java.html) shows setup, every rule and the tools dx runs.
 
 ## Dependencies
 
@@ -59,8 +47,9 @@ from the host. Windows on Arm runs the x86_64 plugin.
 | Lint | `pmd`, `spotbugs`, `typos` |
 | Typecheck | `javac` |
 
-`pmd` reads a ruleset bound with `dx_tool_config(tool = "pmd")`. Without one, it reports unused
-private methods, fields, locals, parameters and assignments as info. See the
+`pmd` reads a ruleset bound with `dx_tool_config(tool = "pmd")`. It carries only the Java rules, so the
+ruleset can name only those. Without one, it reports unused private methods, fields, locals, parameters
+and assignments as info. See the
 [quality config table](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/quality.md).
 
 ### Shipped config
@@ -83,8 +72,10 @@ overrides the shipped setting for that check.
 `-Xlint:all,-processing,-serial -parameters -Werror`. Error Prone runs with
 these checks as errors: `EmptyCatch`, `CatchAndPrintStackTrace`,
 `InterruptedExceptionSwallowed`, `ReturnValueIgnored`, `CheckReturnValue`,
-`FutureReturnValueIgnored`, `ReferenceEquality`, `UnusedVariable` and
-`UnusedMethod`.
+`FutureReturnValueIgnored`, `ReferenceEquality`, `UnusedVariable`,
+`UnusedMethod`, `MissingOverride`, `MissingCasesInEnumSwitch`,
+`StringSplitter`, `DefaultCharset`, `JdkObsolete`, `JavaUtilDate`,
+`FieldCanBeFinal` and `ThrowSpecificExceptions`.
 
 On one target, set `warnings_as_errors = False` to drop `-Werror` and report
 those checks as warnings. To do it for the whole repository, add this line to

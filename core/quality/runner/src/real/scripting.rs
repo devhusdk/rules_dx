@@ -386,6 +386,7 @@ fn dialyzer(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFindi
             around: &[],
             config: None,
             cwd: scratch.root(),
+            docs: &[],
             names: &strs,
             rels: &rels,
             staged: &strs,

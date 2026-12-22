@@ -93,6 +93,7 @@ jobs:
           if-no-files-found: error
 
   prebuilt-verify:
+    name: prebuilt-verify
     needs: prebuilt
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -120,6 +121,7 @@ jobs:
           if-no-files-found: error
 
   source:
+    name: source
     needs: [hosts, cells, tools]
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -174,6 +176,7 @@ jobs:
           retention-days: 7
 
   dry-run:
+    name: dry-run
     needs: cells
     if: ${{ !cancelled() && inputs.dry_run }}
     runs-on: ubuntu-latest
@@ -203,6 +206,7 @@ jobs:
         run: test -z "$(git status --porcelain)"
 
   attest:
+    name: attest
     needs: [hosts, cells, source, prebuilt-verify]
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -282,6 +286,7 @@ jobs:
           if-no-files-found: error
 
   assets:
+    name: assets
     needs: [cells, attest]
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -329,6 +334,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: bash tools/ci/publish/verify_published.sh
   pins:
+    name: pins
     needs: assets
     if: ${{ !inputs.dry_run }}
     runs-on: ubuntu-latest

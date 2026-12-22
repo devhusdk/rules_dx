@@ -2,13 +2,12 @@
 
 load("//core/proto:proto_info.bzl", "ProtoInfo")
 load("//core/quality:family_hooks.bzl", "upstream_files")
-load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_context", "real_exec_line", "real_make_aspect", "real_member", "real_resolve_list")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_exec_line", "real_make_aspect", "real_member", "real_resolve_list")
 
 visibility("public")
 
 TOOLS = {
     "buf": {
-        "config": real_config_flag("//config:config_buf"),
         "kind": "file",
         "resources": "light",
     },

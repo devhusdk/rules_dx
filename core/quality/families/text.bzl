@@ -1,12 +1,11 @@
 """Text real quality aspects."""
 
-load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_make_aspect", "real_member")
+load("//core/quality:real_core.bzl", "real_config", "real_make_aspect", "real_member")
 
 visibility("public")
 
 TOOLS = {
     "ast_grep": {
-        "config": real_config_flag("//config:config_ast_grep"),
         "kind": "file",
         "resources": "tiny",
     },
@@ -15,7 +14,6 @@ TOOLS = {
         "resources": "tiny",
     },
     "typos": {
-        "config": real_config_flag("//config:config_typos"),
         "kind": "file",
         "resources": "tiny",
     },

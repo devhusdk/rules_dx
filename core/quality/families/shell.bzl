@@ -1,17 +1,15 @@
 """Shell real quality aspects."""
 
-load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_make_aspect", "real_member")
+load("//core/quality:real_core.bzl", "real_config", "real_make_aspect", "real_member")
 
 visibility("public")
 
 TOOLS = {
     "shellcheck": {
-        "config": real_config_flag("//config:config_shellcheck"),
         "kind": "file",
         "resources": "tiny",
     },
     "shfmt": {
-        "config": real_config_flag("//config:config_shfmt"),
         "kind": "file",
         "resources": "tiny",
     },

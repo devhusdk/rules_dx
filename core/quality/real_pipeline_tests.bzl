@@ -3,7 +3,6 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//config:cross_tests.bzl", "cross_tests_compatible_with")
 load("//core:platform_analysistest.bzl", "platform_analysistest", "platform_target_test")
-load("//core/quality/private:native_config_impl.bzl", "CONFIG_TOOL_ALIASES", "takes_config")
 load("//core/quality/testdata:all_languages.bzl", "merge_inherited_sources", "real_haskell_lint_aspect", "real_ocaml_lint_aspect", "real_policy_error", "real_rust_typecheck_aspect", "real_skip_notes", "real_tool_table_error", "real_tool_table_shape_error", "real_typecheck_aspect", "real_unavailable_tools")
 load("//core/quality/testdata:config_subject.bzl", "config_subject_rule")
 load("//core/quality/testdata:platform_subject.bzl", "platform_subject_rule")
@@ -100,8 +99,7 @@ _ENTRY = real_jvm_entry("a.B.main", lambda _tool: depset())
 _SETTING_TOOL = {"capabilities": ["format"], "kind": "setting", "resources": "light", "shard": "core"}
 
 def _shape_error(table):
-    """real_tool_table_shape_error with a config attr on each tool that takes one."""
-    return real_tool_table_shape_error({tool: spec | ({"config": struct(label = "//config:config_" + CONFIG_TOOL_ALIASES.get(tool, tool))} if takes_config(tool) else {}) for tool, spec in table.items()}, RUST_TOOLCHAIN.files)
+    return real_tool_table_shape_error(table, RUST_TOOLCHAIN.files)
 
 def _merged_groups(groups):
     merged = real_merged_output_groups([{k: depset(v) for k, v in group.items()} for group in groups])
@@ -134,6 +132,11 @@ def real_pipeline_unit_tests(name):
                 "the core shards every scoped check attaches carry no biome, docstrfmt, typos or vale attr",
                 _always_on_tool_attrs(["_biome", "_docstrfmt", "_typos", "_vale"]),
                 [],
+            ),
+            expect_equal(
+                "a shard carries the config attr of each tool that reads a native config, its own or its source's",
+                [attr for attr in real_config({tool: _FILE_TOOL for tool in ["actionlint", "biome", "helm"]}, {"real_lint": {"capability": "lint", "doc": "lint", "shard": "core"}}).shards["real_lint"]["attrs"] if attr.endswith("_config")],
+                ["_biome_config", "_helm_config"],
             ),
             expect_equal(
                 "quality aspects propagate into main repository targets and stop at external ones",
@@ -451,31 +454,6 @@ def real_pipeline_unit_tests(name):
                 "a well-formed table passes",
                 _shape_error({"biome": _FILE_TOOL}),
                 "",
-            ),
-            expect_equal(
-                "a tool that reads a native config needs a config attr",
-                real_tool_table_shape_error({"biome": _FILE_TOOL}),
-                "real aspects: table tool 'biome' needs a config attr naming its //config:config_<tool> flag",
-            ),
-            expect_equal(
-                "a tool names its own config flag",
-                real_tool_table_shape_error({"biome": _FILE_TOOL | {"config": struct(label = "//config:config_ruff")}}),
-                "real aspects: table tool 'biome' names config flag '//config:config_ruff', not //config:config_biome",
-            ),
-            expect_equal(
-                "an aliased tool may name its source's config flag",
-                _shape_error({"helm": _FILE_TOOL}),
-                "",
-            ),
-            expect_equal(
-                "an aliased tool must not name its own config flag",
-                real_tool_table_shape_error({"helm": _FILE_TOOL | {"config": struct(label = "//config:config_helm")}}),
-                "real aspects: table tool 'helm' names config flag '//config:config_helm', not //config:config_kubeconform",
-            ),
-            expect_equal(
-                "a tool without a native config takes no config attr",
-                real_tool_table_shape_error({"zig_fmt": _SETTING_TOOL | {"config": struct(label = "sentinel"), "target_tool": _OWNER}}),
-                "real aspects: table tool 'zig_fmt' reads no native config and must not set a config attr",
             ),
             expect_equal(
                 "an unknown kind is rejected",

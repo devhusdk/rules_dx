@@ -955,7 +955,14 @@ use_repo(dx_msys2_sh, "dx_msys2_sh")
 
 register_toolchains("@dx_msys2_sh//:all")
 
-bazel_dep(name = "bazel_features", version = "1.57.0")
+# floor: equals tested
+bazel_dep(name = "bazel_features", version = "1.58.0")
+single_version_override(
+    module_name = "bazel_features",
+    patch_strip = 1,
+    patches = ["//patches/bazel_features:fork_version.patch"],
+    version = "1.58.0",
+)
 
 ruby_coverage = use_extension("//ruby:extensions.bzl", "ruby_coverage")
 use_repo(ruby_coverage, "dx_ruby_bench_gems", "dx_ruby_coverage_gems")

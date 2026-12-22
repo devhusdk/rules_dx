@@ -466,7 +466,7 @@ TOOLS = [
     ),
     tool(
         id = "trivy_config",
-        adapters = {"lint": ["bicep", "cloudformation", "helm", "kubernetes", "terraform"]},
+        adapters = {"lint": ["bicep", "cloudformation", "dockerfile", "helm", "kubernetes", "terraform"]},
         concerns = {"lint": "security"},
         config = config(suffixes = [".txt"], ships_config = True),
         support = [
@@ -481,6 +481,13 @@ TOOLS = [
                 capability = "lint",
                 classes = ["cloudformation"],
                 family = "cloudformation",
+                fix = "check_only",
+                transport = "single",
+            ),
+            row(
+                capability = "lint",
+                classes = ["dockerfile"],
+                family = "dockerfile",
                 fix = "check_only",
                 transport = "single",
             ),

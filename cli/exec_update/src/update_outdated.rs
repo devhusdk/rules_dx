@@ -3,14 +3,16 @@ use alloc::collections::BTreeMap;
 use core::sync::atomic::{AtomicUsize, Ordering};
 use core::time::Duration;
 use dx_adopt::dependency_sets::{self, Ecosystem, Selection};
+use dx_adopt::loaded_deps::included_modules;
+use dx_atomic_fs::path_io::if_exists;
 use dx_audit::locks;
 use dx_error::DxError;
 use dx_error::code::ErrorCode;
 use dx_exec_core::common::{
-    CODE_OFFLINE_REQUIRED, Env, check_stdout_write, dependency_sets_failed, emit_built,
-    operational, pre_exec,
+    Env, check_stdout_write, dependency_sets_failed, emit_built, operational, pre_exec,
 };
 use dx_exec_core::failure::report_problems;
+use dx_module_bazel::ModuleFile;
 use dx_output::{
     FinishedCounts, NoticeEvent, OutputMode, command_finished, command_started, error_event,
     notice_event,
@@ -31,6 +33,7 @@ use dx_update::edit::gha;
 use dx_update::pins;
 use std::env;
 use std::fs;
+use std::io;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -44,9 +47,10 @@ pub(crate) const CODE_UPDATE_OUTDATED_UNSUPPORTED: &str = "update_outdated_unsup
 pub(crate) const CODE_UPDATE_OUTDATED_UNKNOWN: &str = "update_outdated_unknown";
 pub(crate) const CODE_UPDATE_OUTDATED_OVERRIDDEN: &str = "update_outdated_overridden";
 
-const ACTIONS_SELECTOR: &str = "github-actions";
+const ACTIONS_SELECTOR: &str = github::ACTIONS_SET;
 const BAZELVERSION_SELECTOR: &str = "bazel:.bazelversion";
 const CONTAINERS_SELECTOR: &str = containers::SET;
+const MODULES_SELECTOR: &str = bcr::SET;
 const PINS_SELECTOR: &str = pins::SET;
 const BCR_NEWEST_SELECTOR: &str = "bcr:newest";
 const BCR_NEWEST_FILE: &str = "core/modules/bcr_newest.json";
@@ -71,20 +75,34 @@ pub(super) struct Builtins {
     bazelversion: bool,
     bcr_newest: bool,
     containers: Option<Vec<String>>,
+    modules: Option<Vec<String>>,
     pins: Option<Vec<String>>,
 }
 
 impl Builtins {
-    pub(super) fn selects_all_actions(&self) -> bool {
-        self.actions.as_ref().is_some_and(Vec::is_empty)
+    pub(super) fn full_sets(&self) -> Vec<String> {
+        self.sets_where(Vec::is_empty)
     }
 
-    pub(super) fn selects_all_containers(&self) -> bool {
-        self.containers.as_ref().is_some_and(Vec::is_empty)
+    pub(super) fn leave_modules(&mut self) {
+        self.modules = None;
     }
 
-    pub(super) fn selects_all_pins(&self) -> bool {
-        self.pins.as_ref().is_some_and(Vec::is_empty)
+    pub(super) fn package_sets(&self) -> Vec<String> {
+        self.sets_where(|packages| !packages.is_empty())
+    }
+
+    fn sets_where(&self, keep: fn(&Vec<String>) -> bool) -> Vec<String> {
+        [
+            (ACTIONS_SELECTOR, &self.actions),
+            (CONTAINERS_SELECTOR, &self.containers),
+            (MODULES_SELECTOR, &self.modules),
+            (PINS_SELECTOR, &self.pins),
+        ]
+        .into_iter()
+        .filter(|&(_, picked)| picked.as_ref().is_some_and(keep))
+        .map(|(set, _)| set.to_owned())
+        .collect()
     }
 }
 
@@ -177,6 +195,25 @@ impl Fetch for HttpFetch {
     }
 }
 
+fn pick(picked: &mut Option<Vec<String>>, selector: &str, target: &str) -> bool {
+    let Some(rest) = target.strip_prefix(selector) else {
+        return false;
+    };
+    if rest.is_empty() {
+        *picked = Some(Vec::new());
+        return true;
+    }
+    let Some(package) = rest.strip_prefix(':') else {
+        return false;
+    };
+    match *picked {
+        Some(ref packages) if packages.is_empty() => {}
+        Some(ref mut packages) => packages.push(package.to_owned()),
+        None => *picked = Some(vec![package.to_owned()]),
+    }
+    true
+}
+
 pub(super) fn split_builtin(targets: &[String]) -> (Builtins, Vec<String>) {
     let mut builtins = Builtins::default();
     let mut rest = Vec::new();
@@ -184,54 +221,21 @@ pub(super) fn split_builtin(targets: &[String]) -> (Builtins, Vec<String>) {
         builtins.actions = Some(Vec::new());
         builtins.bazelversion = true;
         builtins.containers = Some(Vec::new());
+        builtins.modules = Some(Vec::new());
         builtins.pins = Some(Vec::new());
         return (builtins, rest);
     }
     for target in targets {
-        if target == ACTIONS_SELECTOR {
-            builtins.actions = Some(Vec::new());
-        } else if let Some(repo) = target
-            .strip_prefix(ACTIONS_SELECTOR)
-            .and_then(|rest_4| rest_4.strip_prefix(':'))
-        {
-            if let Some(only) = builtins.actions.as_mut() {
-                if !only.is_empty() {
-                    only.push(repo.to_owned());
-                }
-            } else {
-                builtins.actions = Some(vec![repo.to_owned()]);
-            }
-        } else if target == CONTAINERS_SELECTOR {
-            builtins.containers = Some(Vec::new());
-        } else if let Some(name) = target
-            .strip_prefix(CONTAINERS_SELECTOR)
-            .and_then(|rest_3| rest_3.strip_prefix(':'))
-        {
-            if let Some(only) = builtins.containers.as_mut() {
-                if !only.is_empty() {
-                    only.push(name.to_owned());
-                }
-            } else {
-                builtins.containers = Some(vec![name.to_owned()]);
-            }
-        } else if target == PINS_SELECTOR {
-            builtins.pins = Some(Vec::new());
-        } else if let Some(path) = target
-            .strip_prefix(PINS_SELECTOR)
-            .and_then(|rest_2| rest_2.strip_prefix(':'))
-        {
-            if let Some(only) = builtins.pins.as_mut() {
-                if !only.is_empty() {
-                    only.push(path.to_owned());
-                }
-            } else {
-                builtins.pins = Some(vec![path.to_owned()]);
-            }
-        } else if target == BAZELVERSION_SELECTOR {
+        if target == BAZELVERSION_SELECTOR {
             builtins.bazelversion = true;
         } else if target == BCR_NEWEST_SELECTOR {
             builtins.bcr_newest = true;
-        } else {
+        } else if pick(&mut builtins.modules, MODULES_SELECTOR, target) {
+            builtins.bazelversion |= target == MODULES_SELECTOR;
+        } else if !(pick(&mut builtins.actions, ACTIONS_SELECTOR, target)
+            || pick(&mut builtins.containers, CONTAINERS_SELECTOR, target)
+            || pick(&mut builtins.pins, PINS_SELECTOR, target))
+        {
             rest.push(target.clone());
         }
     }
@@ -269,7 +273,7 @@ fn run(invocation: &Invocation, env: Env<'_>, fetch: &(dyn Fetch + Sync)) -> i32
             invocation,
             out,
             err,
-            CODE_OFFLINE_REQUIRED,
+            ErrorCode::OfflineRequired,
             "dx update --outdated reads package registries; drop --offline",
         );
     }
@@ -434,7 +438,7 @@ pub(super) fn collect(
     thread::scope(|scope| {
         let _builtins = scope.spawn(|| {
             let mut found = Findings::default();
-            run_builtins(builtins, workspace, fetch, &mut found);
+            run_builtins(builtins, workspace, prereleases, fetch, &mut found);
             if let Ok(mut all) = done.lock() {
                 all.push((
                     0,
@@ -524,6 +528,7 @@ fn collect_set(acc: &mut Acc, cx: &Ctx<'_>) {
         name,
         prereleases,
         fetch,
+        ..
     } = *cx;
     match target.set.ecosystem {
         Ecosystem::Cargo => {
@@ -590,7 +595,6 @@ fn collect_set(acc: &mut Acc, cx: &Ctx<'_>) {
                 pypi::outdated(name, &texts, only, prereleases, pypi::DEFAULT_BASE, fetch),
             );
         }
-        Ecosystem::Bazel => collect_bazel(acc, cx),
         Ecosystem::Maven => collect_maven(acc, cx),
         Ecosystem::Composer => collect_composer(acc, cx),
         Ecosystem::Cabal => collect_cabal(acc, cx),
@@ -601,41 +605,12 @@ fn collect_set(acc: &mut Acc, cx: &Ctx<'_>) {
         Ecosystem::LuaRocks => collect_luarocks(acc, cx),
         Ecosystem::Pub => collect_pub_dev(acc, cx),
         Ecosystem::Hex => collect_hex(acc, cx),
-        Ecosystem::PowerShell
+        Ecosystem::Bazel
+        | Ecosystem::PowerShell
         | Ecosystem::Fpm
         | Ecosystem::Zig
         | Ecosystem::Ansible
         | Ecosystem::Bicep => acc.unsupported.push(name.to_owned()),
-    }
-}
-
-fn collect_bazel(acc: &mut Acc, cx: &Ctx<'_>) {
-    let Ctx {
-        workspace,
-        target,
-        only,
-        name,
-        prereleases,
-        fetch,
-    } = *cx;
-    let _unused9 = acc.registries.insert(name.to_owned(), Registry::Bcr);
-    for manifest in &target.set.manifests {
-        let parsed = fs::read_to_string(workspace.join(manifest))
-            .map_err(|error| error.to_string())
-            .and_then(|text| {
-                dx_module_bazel::ModuleFile::parse(&text).map_err(|error| error.to_string())
-            });
-        match parsed {
-            Ok(module) => merge(
-                &mut acc.found,
-                bcr::outdated(name, &module, only, prereleases, bcr::DEFAULT_BASE, fetch),
-            ),
-            Err(reason) => acc.found.errors.push(LookupError {
-                set: name.to_owned(),
-                package: manifest.clone(),
-                reason,
-            }),
-        }
     }
 }
 
@@ -647,6 +622,7 @@ fn collect_maven(acc: &mut Acc, cx: &Ctx<'_>) {
         name,
         prereleases,
         fetch,
+        ..
     } = *cx;
     let _unused10 = acc.registries.insert(name.to_owned(), Registry::Maven);
     let resolved: BTreeMap<String, String> =
@@ -674,7 +650,7 @@ fn collect_maven(acc: &mut Acc, cx: &Ctx<'_>) {
                         fetch,
                     ));
                 }
-                dx_module_bazel::ModuleFile::parse(&text)
+                ModuleFile::parse(&text)
                     .map_err(|error| error.to_string())
                     .map(|module| {
                         maven::outdated(
@@ -707,6 +683,7 @@ fn collect_composer(acc: &mut Acc, cx: &Ctx<'_>) {
         name,
         prereleases,
         fetch,
+        ..
     } = *cx;
     let _unused11 = acc.registries.insert(name.to_owned(), Registry::Packagist);
     let texts = read_texts(workspace, name, &target.set.manifests, &mut acc.read_errors);
@@ -778,6 +755,7 @@ fn collect_swiftpm(acc: &mut Acc, cx: &Ctx<'_>) {
         name,
         prereleases,
         fetch,
+        ..
     } = *cx;
     let _unused13 = acc.registries.insert(name.to_owned(), Registry::SwiftUrl);
     let Some(lock_name) = hub_name(
@@ -841,6 +819,7 @@ fn collect_julia(acc: &mut Acc, cx: &Ctx<'_>) {
         name,
         prereleases,
         fetch,
+        ..
     } = *cx;
     let _unused15 = acc
         .registries
@@ -874,6 +853,7 @@ fn collect_dub(acc: &mut Acc, cx: &Ctx<'_>) {
         name,
         prereleases,
         fetch,
+        ..
     } = *cx;
     let _unused16 = acc.registries.insert(name.to_owned(), Registry::CodeDlang);
     let Some(lock_name) = hub_name(
@@ -911,6 +891,7 @@ fn collect_luarocks(acc: &mut Acc, cx: &Ctx<'_>) {
         name,
         prereleases,
         fetch,
+        ..
     } = *cx;
     let _unused17 = acc
         .registries
@@ -960,6 +941,7 @@ fn collect_pub_dev(acc: &mut Acc, cx: &Ctx<'_>) {
         name,
         prereleases,
         fetch,
+        ..
     } = *cx;
     let _unused18 = acc.registries.insert(name.to_owned(), Registry::PubDev);
     let texts = read_texts(workspace, name, &target.set.locks, &mut acc.read_errors);
@@ -984,6 +966,7 @@ fn collect_hex(acc: &mut Acc, cx: &Ctx<'_>) {
         name,
         prereleases,
         fetch,
+        ..
     } = *cx;
     let _unused19 = acc.registries.insert(name.to_owned(), Registry::Hex);
     let texts = read_texts(workspace, name, &target.set.locks, &mut acc.read_errors);
@@ -993,20 +976,23 @@ fn collect_hex(acc: &mut Acc, cx: &Ctx<'_>) {
     );
 }
 
+pub(super) fn builtin_registry(candidate: &Candidate) -> Option<Registry> {
+    match candidate.set.as_str() {
+        ACTIONS_SELECTOR | PINS_SELECTOR => Some(Registry::GitHub),
+        CONTAINERS_SELECTOR => Some(Registry::Image),
+        MODULES_SELECTOR if candidate.package == github::BAZELVERSION_PACKAGE => {
+            Some(Registry::BazelReleases)
+        }
+        MODULES_SELECTOR => Some(Registry::Bcr),
+        _ => None,
+    }
+}
+
 pub(super) fn registry_for(
     registries: &BTreeMap<String, Registry>,
     candidate: &Candidate,
 ) -> Option<Registry> {
-    if candidate.set == github::ACTIONS_SET {
-        return Some(Registry::GitHub);
-    }
-    if candidate.set == pins::SET {
-        return Some(Registry::GitHub);
-    }
-    if candidate.set == "bazel" && candidate.package == ".bazelversion" {
-        return Some(Registry::BazelReleases);
-    }
-    registries.get(&candidate.set).copied()
+    builtin_registry(candidate).or_else(|| registries.get(&candidate.set).copied())
 }
 
 fn read_texts(
@@ -1021,21 +1007,56 @@ fn read_texts(
             workspace::resolve_in_workspace(workspace, manifest).and_then(fs::read_to_string);
         match read {
             Ok(text) => texts.push(text),
-            Err(error) => errors.push(LookupError {
-                set: set.to_owned(),
-                package: manifest.clone(),
-                reason: format!("cannot read {manifest}: {error}"),
-            }),
+            Err(error) => errors.push(unreadable(set, manifest, &error)),
         }
     }
     texts
 }
 
-fn run_builtins(builtins: &Builtins, workspace: &Path, fetch: &dyn Fetch, found: &mut Findings) {
+fn unreadable(set: &str, path: &str, error: &io::Error) -> LookupError {
+    LookupError {
+        set: set.to_owned(),
+        package: path.to_owned(),
+        reason: format!("cannot read {path}: {error}"),
+    }
+}
+
+fn optional<T>(
+    set: &str,
+    path: &str,
+    read: io::Result<T>,
+    errors: &mut Vec<LookupError>,
+) -> Option<T> {
+    match if_exists(read) {
+        Ok(value) => value,
+        Err(error) => {
+            errors.push(unreadable(set, path, &error));
+            None
+        }
+    }
+}
+
+fn module_files(workspace: &Path) -> Result<Vec<ModuleFile>, String> {
+    let text = dx_module_bazel::read_module(&workspace.join("MODULE.bazel"))
+        .map_err(|error| error.to_string())?;
+    included_modules(workspace, &text).map_err(|error| error.to_string())
+}
+
+fn run_builtins(
+    builtins: &Builtins,
+    workspace: &Path,
+    prereleases: bool,
+    fetch: &dyn Fetch,
+    found: &mut Findings,
+) {
     if let Some(ref only) = builtins.actions {
+        let set = github::ACTIONS_SET;
+        let listed = gha::list_workflows(workspace);
+        let paths = optional(set, gha::WORKFLOW_DIR, listed, &mut found.errors);
         let mut flows = Vec::new();
-        for path in gha::list_workflows(workspace).unwrap_or_default() {
-            if let Ok(text) = fs::read_to_string(workspace.join(&path)) {
+        for path in paths.unwrap_or_default() {
+            let read = fs::read_to_string(workspace.join(&path));
+            if let Some(text) = optional(set, &path, read, &mut found.errors) {
                 flows.push((path, text));
             }
         }
@@ -1044,15 +1065,29 @@ fn run_builtins(builtins: &Builtins, workspace: &Path, fetch: &dyn Fetch, found:
             github::actions(&flows, only, github::DEFAULT_BASE, fetch),
         );
     }
-    if let Some(ref only) = builtins.containers
-        && let Ok(text) = fs::read_to_string(workspace.join("MODULE.bazel"))
-    {
-        match dx_module_bazel::ModuleFile::parse(&text) {
+    if let Some(ref only) = builtins.containers {
+        let parsed = dx_module_bazel::read_module(&workspace.join("MODULE.bazel"))
+            .map_err(|error| error.to_string())
+            .and_then(|text| ModuleFile::parse(&text).map_err(|error| error.to_string()));
+        match parsed {
             Ok(module) => merge(found, containers::outdated(&module, only, fetch)),
-            Err(error) => found.errors.push(LookupError {
+            Err(reason) => found.errors.push(LookupError {
                 set: containers::SET.to_owned(),
                 package: "MODULE.bazel".to_owned(),
-                reason: error.to_string(),
+                reason,
+            }),
+        }
+    }
+    if let Some(ref only) = builtins.modules {
+        match module_files(workspace) {
+            Ok(files) => merge(
+                found,
+                bcr::outdated(&files, only, prereleases, bcr::DEFAULT_BASE, fetch),
+            ),
+            Err(reason) => found.errors.push(LookupError {
+                set: bcr::SET.to_owned(),
+                package: "MODULE.bazel".to_owned(),
+                reason,
             }),
         }
     }
@@ -1077,24 +1112,22 @@ fn run_builtins(builtins: &Builtins, workspace: &Path, fetch: &dyn Fetch, found:
                         fetch,
                     ),
                 ),
-                Err(error) => found.errors.push(LookupError {
-                    set: pins::SET.to_owned(),
-                    package: path.clone(),
-                    reason: format!("cannot read {path}: {error}"),
-                }),
+                Err(error) => found.errors.push(unreadable(pins::SET, &path, &error)),
             }
         }
     }
     if builtins.bcr_newest {
         write_bcr_newest(workspace, fetch, found);
     }
-    if builtins.bazelversion
-        && let Ok(text) = fs::read_to_string(workspace.join(".bazelversion"))
-    {
-        merge(
-            found,
-            github::bazelversion(&text, github::DEFAULT_BASE, fetch),
-        );
+    if builtins.bazelversion {
+        let path = ".bazelversion";
+        let read = fs::read_to_string(workspace.join(path));
+        if let Some(text) = optional("bazel", path, read, &mut found.errors) {
+            merge(
+                found,
+                github::bazelversion(&text, github::DEFAULT_BASE, fetch),
+            );
+        }
     }
 }
 
@@ -1110,7 +1143,7 @@ fn write_bcr_newest(workspace: &Path, fetch: &dyn Fetch, found: &mut Findings) {
         Ok(text) => text,
         Err(error) => return fail(format!("cannot read MODULE.bazel: {error}")),
     };
-    let module = match dx_module_bazel::ModuleFile::parse(&text) {
+    let module = match ModuleFile::parse(&text) {
         Ok(module) => module,
         Err(error) => return fail(error.to_string()),
     };
@@ -1208,7 +1241,7 @@ fn emit_json(
         emit_built(
             out,
             error_event(
-                ErrorCode::UpdateOutdatedLookupFailed.name(),
+                ErrorCode::UpdateOutdatedLookupFailed,
                 &format!("{}:{}: {}", error.set, error.package, error.reason),
                 None,
                 None,
@@ -1341,7 +1374,6 @@ fn outdated_hint(ecosystem: Ecosystem) -> String {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use std::io;
     use std::io::ErrorKind;
     use std::io::Read as _;
     use std::net::TcpListener;
@@ -1536,7 +1568,7 @@ pub(crate) mod tests {
                 .changed
                 .wait_timeout_while(
                     self.flight.lock().unwrap_or_else(PoisonError::into_inner),
-                    Duration::from_secs(10),
+                    dx_test_wait::time_left(),
                     |state| state.1 < 2,
                 )
                 .unwrap_or_else(PoisonError::into_inner);
@@ -1645,7 +1677,7 @@ pub(crate) mod tests {
             tags: None,
         };
         let mut map = BTreeMap::new();
-        let _unused21 = map.insert("bazel".to_owned(), Registry::Bcr);
+        let _unused21 = map.insert("web".to_owned(), Registry::Npm);
         assert_eq!(
             registry_for(&map, &cand("github-actions", "actions/checkout")),
             Some(Registry::GitHub)
@@ -1658,6 +1690,7 @@ pub(crate) mod tests {
             registry_for(&map, &cand("bazel", "rules_go")),
             Some(Registry::Bcr)
         );
+        assert_eq!(registry_for(&map, &cand("web", "vue")), Some(Registry::Npm));
         assert_eq!(registry_for(&map, &cand("other", "x")), None);
     }
 
@@ -1695,12 +1728,13 @@ pub(crate) mod tests {
     fn pins_selectors_narrow_to_listed_files() {
         let list = |words: &[&str]| words.iter().map(|w| (*w).to_owned()).collect::<Vec<_>>();
         let (all, _) = split_builtin(&[]);
-        assert!(all.selects_all_pins());
+        assert!(all.full_sets().contains(&pins::SET.to_owned()));
         let (one, rest) = split_builtin(&list(&["pins:ruby/pins.json"]));
         assert_eq!(one.pins, Some(vec!["ruby/pins.json".to_owned()]));
-        assert!(!one.selects_all_pins() && rest.is_empty());
+        assert!(one.full_sets().is_empty() && rest.is_empty());
+        assert_eq!(one.package_sets(), [pins::SET]);
         let (whole, _) = split_builtin(&list(&["pins:a/pins.json", "pins"]));
-        assert!(whole.selects_all_pins());
+        assert_eq!(whole.full_sets(), [pins::SET]);
     }
 
     #[test]
@@ -1798,6 +1832,29 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn old_bazel_modules_are_listed_without_a_selector() {
+        let scratch = dx_test_scratch::tempdir("dx-modules");
+        let root = scratch.path().to_path_buf();
+        let metadata = root.join("mirror/bcr.bazel.build/modules/rules_cc");
+        fs::create_dir_all(&metadata).expect("mirror");
+        fs::write(metadata.join("metadata.json"), r#"{"versions": ["0.2.0"]}"#).expect("metadata");
+        fs::write(
+            root.join("MODULE.bazel"),
+            "bazel_dep(name = \"rules_cc\", version = \"0.1.0\")\n",
+        )
+        .expect("module");
+        let fetch = DirFetch(root.join("mirror"));
+        for words in ["", "bazel", "bazel:rules_cc"] {
+            let targets: Vec<String> = words.split_whitespace().map(str::to_owned).collect();
+            let (builtins, rest) = split_builtin(&targets);
+            let found = collect(&root, &[], &[], &builtins, false, &fetch).found;
+            assert_eq!(found.candidates.len(), 1, "{words:?}: {found:?}");
+            assert_eq!(found.candidates[0].latest, "0.2.0");
+            assert!(rest.is_empty() && found.errors.is_empty(), "{found:?}");
+        }
+    }
+
+    #[test]
     fn containers_builtin_reports_a_moved_latest_digest() {
         let old = format!("sha256:{}", "1".repeat(64));
         let new = format!("sha256:{}", "2".repeat(64));
@@ -1806,15 +1863,16 @@ pub(crate) mod tests {
         let manifest = root.join("mirror/gcr.io/v2/distroless/static-debian12/manifests");
         fs::create_dir_all(&manifest).expect("mirror");
         fs::write(manifest.join("latest"), format!("{new}\n")).expect("digest");
-        fs::write(
-            root.join("MODULE.bazel"),
-            format!(
-                "oci.pull(name = \"distroless_static\", image = \"gcr.io/distroless/static-debian12\", digest = \"{old}\")\n"
-            ),
-        )
-        .expect("module");
+        let module = format!(
+            "# caf\u{e9}\noci.pull(name = \"distroless_static\", image = \"gcr.io/distroless/static-debian12\", digest = \"{old}\")\n"
+        );
+        let latin1: Vec<u8> = module
+            .chars()
+            .map(|ch| u8::try_from(u32::from(ch)).expect("latin-1"))
+            .collect();
+        fs::write(root.join("MODULE.bazel"), latin1).expect("module");
         let (builtins, rest) = split_builtin(&["containers".to_owned()]);
-        assert!(builtins.selects_all_containers() && rest.is_empty());
+        assert!(builtins.full_sets() == [containers::SET] && rest.is_empty());
         let fetch = DirFetch(root.join("mirror"));
         let collected = collect(&root, &[], &[], &builtins, false, &fetch);
         let candidate = &collected.found.candidates[0];
@@ -1826,6 +1884,83 @@ pub(crate) mod tests {
             "{:?}",
             collected.found.errors
         );
+    }
+
+    #[test]
+    fn a_builtin_file_it_cannot_read_is_a_lookup_error_and_an_absent_one_is_not() {
+        let selectors = ["github-actions", "bazel:.bazelversion", "containers"].map(str::to_owned);
+        let workflow = ".github/workflows/ci.yml";
+        let cases = [
+            (None, None),
+            (Some(workflow), Some(("github-actions", workflow))),
+            (Some(".bazelversion"), Some(("bazel", ".bazelversion"))),
+        ];
+        for (broken, want) in cases {
+            let scratch = dx_test_scratch::tempdir("dx-builtin-unreadable-");
+            let root = scratch.path();
+            if let Some(path) = broken {
+                dx_test_scratch::write(root, path, "").expect("parents");
+                fs::write(root.join(path), b"\xff\n").expect("bytes");
+            }
+            let (builtins, _) = split_builtin(&selectors);
+            let mirror = DirFetch(root.join("mirror"));
+            let found = collect(root, &[], &[], &builtins, false, &mirror).found;
+            let errors: Vec<(&str, &str)> = found
+                .errors
+                .iter()
+                .map(|error| (error.set.as_str(), error.package.as_str()))
+                .collect();
+            assert_eq!(errors, want.into_iter().collect::<Vec<_>>(), "{broken:?}");
+            assert!(
+                found
+                    .errors
+                    .iter()
+                    .all(|error| error.reason.starts_with("cannot read ")),
+                "{:?}",
+                found.errors
+            );
+        }
+    }
+
+    #[test]
+    fn a_module_file_it_cannot_read_is_a_lookup_error_of_each_set_that_needs_it() {
+        let scratch = dx_test_scratch::tempdir("dx-builtin-module-");
+        let root = scratch.path();
+        fs::create_dir_all(root.join("MODULE.bazel")).expect("folder");
+        let (builtins, _) = split_builtin(&["bazel".to_owned(), "containers".to_owned()]);
+        let mirror = DirFetch(root.join("mirror"));
+        let found = collect(root, &[], &[], &builtins, false, &mirror).found;
+        let errors: Vec<(&str, &str, bool)> = found
+            .errors
+            .iter()
+            .map(|error| {
+                let read = error.reason.starts_with("cannot read ");
+                (error.set.as_str(), error.package.as_str(), read)
+            })
+            .collect();
+        assert_eq!(
+            errors,
+            [
+                (containers::SET, "MODULE.bazel", true),
+                (bcr::SET, "MODULE.bazel", true),
+            ],
+            "{:?}",
+            found.errors
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_workflow_folder_it_cannot_list_is_a_lookup_error() {
+        let scratch = dx_test_scratch::tempdir("dx-builtin-unlisted-");
+        let root = scratch.path();
+        fs::create_dir_all(root.join(".github")).expect("folder");
+        std::os::unix::fs::symlink("workflows", root.join(".github/workflows")).expect("loop");
+        let (builtins, _) = split_builtin(&["github-actions".to_owned()]);
+        let mirror = DirFetch(root.join("mirror"));
+        let found = collect(root, &[], &[], &builtins, false, &mirror).found;
+        assert_eq!(found.errors.len(), 1, "{:?}", found.errors);
+        assert_eq!(found.errors[0].package, ".github/workflows");
     }
 
     #[test]

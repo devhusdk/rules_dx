@@ -157,7 +157,7 @@ fn fix_apply_reruns_generate_only_after_a_quality_write() {
         &harness,
         verify_files,
         Some(intended_witness("check", true, "", "")),
-        5,
+        4,
         &["check", "--apply", "--output=json"],
     );
     assert_eq!(code, 0i32, "{out}{err}");
@@ -220,18 +220,9 @@ fn check_apply_reruns_generate_after_a_lint_compile_error() {
         &harness,
         harness.staged_artifacts(),
         Some(intended_witness("check", true, "", "")),
-        5,
+        4,
     );
-    let clean = Harness::result_full(vec![], vec![], vec![], vec![]);
-    staged.clean_files = staged
-        .apply_files
-        .iter()
-        .map(|entry| {
-            let path = &entry.0;
-            (path.clone(), clean.clone())
-        })
-        .collect();
-    staged.clean_from = 1;
+    staged.clean_after_format();
     let uri = stderr_file(&harness, "lint-clippy", RENDERED_E0308);
     let runner = FailAt {
         inner: staged,
@@ -265,7 +256,7 @@ fn check_apply_reruns_generate_after_a_lint_compile_error() {
     );
     assert_eq!(
         launched_phases(&harness),
-        ["generate", "format", "lint", "generate"],
+        ["generate", "format", "lint+typecheck", "generate"],
         "{out}"
     );
 }
@@ -286,7 +277,7 @@ fn fix_apply_verification_nonces_differ_from_the_rerun() {
         &harness,
         verify_files,
         Some(intended_witness("check", true, "", "")),
-        5,
+        4,
         &["check", "--apply", "--output=text"],
     );
     assert_eq!(code, 0i32, "{out}{err}");
@@ -315,21 +306,13 @@ fn fix_apply_failed_rerun_is_not_rechecked() {
             })
             .collect(),
         Some(intended_witness("check", true, "", "")),
-        5,
+        4,
     );
-    staged.clean_files = staged
-        .apply_files
-        .iter()
-        .map(|entry| {
-            let path = &entry.0;
-            (path.clone(), clean.clone())
-        })
-        .collect();
-    staged.clean_from = 1;
+    staged.clean_after_format();
     let runner = FailFrom {
         inner: staged,
-        from: 4,
-        to: Some(5),
+        from: 3,
+        to: Some(4),
         code: 1,
         launches: Cell::new(0),
     };
@@ -346,14 +329,7 @@ fn fix_apply_failed_rerun_is_not_rechecked() {
     assert!(err.contains("rerun/generate failed"), "{err}");
     assert_eq!(
         launched_phases(&harness),
-        [
-            "generate",
-            "format",
-            "lint",
-            "typecheck",
-            "generate",
-            "format"
-        ],
+        ["generate", "format", "lint+typecheck", "generate", "format"],
         "verification re-checks format, not the failed rerun: {out}{err}"
     );
 }

@@ -457,6 +457,7 @@ test_suite(
     tests = [
         "//android/tests/fixtures/android_library:android_libraries_build",
         "//android/tests/fixtures/android_library:java_screen_providers_test",
+        "//android/tests/fixtures/android_library:jvm_app_build",
         "//android/tests/fixtures/android_library:kotlin_screen_providers_test",
         "//android/tests/fixtures/native_lib:native_lib_arch_test",
         "//android/tests/fixtures/native_lib:native_lib_host_test",

@@ -3,7 +3,7 @@
   "title": "rules_dx language manifest",
   "type": "object",
   "additionalProperties": false,
-  "required": ["name", "title", "family", "ecosystems", "manifests", "lockfiles", "tools", "platforms", "pins", "entry_points"],
+  "required": ["name", "title", "family", "ecosystems", "manifests", "lockfiles", "tools", "platforms", "pins"],
   "properties": {
     "$schema": {"type": "string"},
     "name": {"type": "string"},
@@ -96,7 +96,6 @@
       }
     },
     "pins": {"$ref": "#/$defs/strings"},
-    "entry_points": {"$ref": "#/$defs/strings"},
     "quality": {
       "type": "object",
       "additionalProperties": false,
@@ -120,6 +119,11 @@
         "file_names": {"$ref": "#/$defs/strings"},
         "aspect_yaml_keys": {"$ref": "#/$defs/strings"},
         "licenses": {"$ref": "#/$defs/strings"},
+        "capabilities": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {"enum": ["format", "lint", "typecheck"]}
+        },
         "aspects": {"$ref": "#/$defs/commands"}
       }
     },
@@ -211,7 +215,7 @@
     "docs": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["bzl", "file_extensions", "aspects"],
+      "required": ["bzl"],
       "properties": {
         "bzl": {"type": "string", "minLength": 1},
         "file_extensions": {"$ref": "#/$defs/strings"},

@@ -32,19 +32,8 @@
   "pins": [
     "pins.json"
   ],
-  "entry_points": [
-    "scala_library",
-    "scala_binary",
-    "scala_test",
-    "scala_fuzz_test",
-    "scala_bench",
-    "scala_doc_shard"
-  ],
   "quality": {
     "bzl": "scala/private/quality:scala.bzl",
-    "classes": [
-      "scala"
-    ],
     "defaults": {
       "audit": [],
       "format": [
@@ -62,25 +51,16 @@
       ".sc",
       ".scala"
     ],
-    "aspects": {
-      "format": [
-        "real_scala_format_aspect"
-      ],
-      "lint": [
-        "real_scala_lint_aspect"
-      ],
-      "typecheck": [
-        "real_scala_typecheck_aspect"
-      ]
-    }
+    "capabilities": [
+      "format",
+      "lint",
+      "typecheck"
+    ]
   },
   "docs": {
     "bzl": "tools/docs/scala:aspect.bzl",
     "file_extensions": [
       ".scala"
-    ],
-    "aspects": [
-      "real_scala_docs_aspect"
     ]
   }
 }

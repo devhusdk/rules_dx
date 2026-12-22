@@ -6,18 +6,16 @@ use crate::{
 use dx_ecosystems::Language;
 use dx_error::DxError;
 use dx_error::ErrorKind;
-#[cfg(unix)]
-use std::ffi::OsStr;
 use std::fs;
 use std::path::Path;
 
-#[cfg(all(unix, not(target_os = "macos")))]
 #[test]
 fn a_source_whose_name_is_not_utf8_is_scanned() {
-    use std::os::unix::ffi::OsStrExt as _;
     let dir = dx_test_scratch::tempdir("dx-depcheck-");
-    let name = OsStr::from_bytes(b"caf\xe9.rs");
-    fs::write(dir.path().join(name), "use serde::Serialize;\n").expect("write");
+    let _source = dx_test_scratch::create_non_utf8(dir.path(), "caf", ".rs", |path| {
+        fs::write(path, "use serde::Serialize;\n")
+    })
+    .expect("write");
     let usages = find_usages(Language::Rust, dir.path(), &["serde".to_owned()]).expect("scan");
     assert!(usages["serde"].src);
 }
@@ -171,14 +169,10 @@ fn find_usages_walks_odd_files() {
         "fn main() { codegen::run(); }\n",
     );
     dx_testing::write(&dir.path().join("lib.rb"), "require 'rspec'\n");
-    #[cfg(unix)]
-    {
-        use std::os::unix::ffi::OsStrExt as _;
-        let odd = dir.path().join(OsStr::from_bytes(b"bad\xff"));
-        if let Err(error) = fs::write(&odd, "fn odd() {}\n") {
-            eprintln!("cannot create a non-UTF-8 file name: {error}");
-        }
-    }
+    let _odd = dx_test_scratch::create_non_utf8(dir.path(), "bad", "", |path| {
+        fs::write(path, "fn odd() {}\n")
+    })
+    .expect("odd name");
     let rust_hits =
         find_usages(Language::Rust, dir.path(), &["codegen".to_owned()]).expect("usages");
     assert!(rust_hits["codegen"].build);

@@ -90,10 +90,9 @@ func followedDir(fsys fs.FS, name string, e fs.DirEntry) (info fs.FileInfo, dang
 }
 
 type SourceTree struct {
-	FS       fs.FS
-	Config   *config.Config
-	Rel      string
-	Excludes []string
+	FS     fs.FS
+	Config *config.Config
+	Rel    string
 }
 
 func (t SourceTree) Files(dir string, keep func(name string) bool) ([]string, error) {
@@ -111,7 +110,7 @@ func (t SourceTree) walk(dir string, nested bool, keep func(name string) bool) (
 	var files []string
 	err := WalkFollowDir(t.FS, dir, func(name string, isDir bool) error {
 		if !isDir {
-			if keep(name) && !t.Excluded(name) {
+			if keep(name) && !t.excluded(name) {
 				files = append(files, name)
 			}
 			return nil
@@ -125,18 +124,11 @@ func (t SourceTree) walk(dir string, nested bool, keep func(name string) bool) (
 }
 
 func (t SourceTree) claimed(name string) bool {
-	return t.Excluded(name) || HasBuildFile(t.Config, path.Join(t.Rel, name))
+	return t.excluded(name) || HasBuildFile(t.Config, path.Join(t.Rel, name))
 }
 
-func (t SourceTree) Excluded(name string) bool {
-	full := path.Join(t.Rel, name)
-	return slices.ContainsFunc(t.Excludes, func(pattern string) bool {
-		matched, _ := path.Match(pattern, full)
-		if !matched {
-			matched, _ = path.Match(pattern, path.Base(full))
-		}
-		return matched
-	})
+func (t SourceTree) excluded(name string) bool {
+	return Excluded(t.Config, path.Join(t.Rel, name))
 }
 
 func OwnedByAncestor(c *config.Config, rel string, treeDirs ...string) bool {
@@ -148,15 +140,77 @@ func OwnedByAncestor(c *config.Config, rel string, treeDirs ...string) bool {
 	return false
 }
 
-func AppendExcludes(excludes []string, rel string, f *rule.File) []string {
-	for _, pattern := range ExcludePatterns(f) {
-		excludes = append(excludes, path.Join(rel, pattern))
+const excludesKey = "dx_excludes"
+
+type excludeConfig struct {
+	rel      string
+	patterns []string
+}
+
+func ConfigureExcludes(c *config.Config, rel string, f *rule.File) {
+	inherited, configured := c.Exts[excludesKey].(excludeConfig)
+	if configured && inherited.rel == rel {
+		return
 	}
-	return excludes
+	patterns := slices.Clip(inherited.patterns)
+	if f != nil {
+		for _, d := range f.Directives {
+			if d.Key == "exclude" {
+				patterns = append(patterns, path.Join(rel, d.Value))
+			}
+		}
+	}
+	c.Exts[excludesKey] = excludeConfig{rel: rel, patterns: patterns}
+}
+
+func Excluded(c *config.Config, name string) bool {
+	if c == nil {
+		return false
+	}
+	excludes, _ := c.Exts[excludesKey].(excludeConfig)
+	return slices.ContainsFunc(excludes.patterns, func(pattern string) bool {
+		for p := name; p != "." && p != "/"; p = path.Dir(p) {
+			if MatchGlob(pattern, p) {
+				return true
+			}
+		}
+		return false
+	})
+}
+
+func expandBraces(pattern string) []string {
+	open := strings.IndexByte(pattern, '{')
+	if open < 0 {
+		return []string{pattern}
+	}
+	depth, start := 0, open+1
+	var options []string
+	for i := open; i < len(pattern); i++ {
+		switch c := pattern[i]; {
+		case c == '{':
+			depth++
+		case c == ',' && depth == 1:
+			options = append(options, pattern[start:i])
+			start = i + 1
+		case c == '}':
+			if depth--; depth > 0 {
+				continue
+			}
+			var out []string
+			for _, option := range append(options, pattern[start:i]) {
+				out = append(out, expandBraces(pattern[:open]+option+pattern[i+1:])...)
+			}
+			return out
+		}
+	}
+	return []string{pattern}
 }
 
 func MatchGlob(pattern, name string) bool {
-	return matchSegments(strings.Split(pattern, "/"), strings.Split(name, "/"))
+	segments := strings.Split(name, "/")
+	return slices.ContainsFunc(expandBraces(pattern), func(p string) bool {
+		return matchSegments(strings.Split(p, "/"), segments)
+	})
 }
 
 func matchSegments(pat, segs []string) bool {

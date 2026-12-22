@@ -49,6 +49,8 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
 
     const DEFS_PATH: &str = "lib/defs.bzl";
 
+    const HEAD_FILE: &str = "head";
+
     const FILLED_DEFS: &[u8] = b"def hello():\n    return \"filled\"\n";
 
     struct Fixture {
@@ -100,9 +102,30 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
             &repo,
             &["commit", "-q", "-m", "candidate"],
         ));
+        let head = dx_test_git::git_ok(&repo, &repo, &["rev-parse", "HEAD"]);
+        dx_testing::write(&root.join(HEAD_FILE), &head);
         for remote in [root.join("canonical.git"), root.join("foreign.git")] {
             dx_test_git::init_bare(&remote, root);
         }
+    }
+
+    fn base() -> &'static Path {
+        dx_testing::cached_tree("dx-candidate-base", build_base)
+    }
+
+    fn good_archive() -> PathBuf {
+        let base = base();
+        dx_testing::cached_tree("dx-candidate-good", |root| {
+            let head = dx_testing::read(&base.join(HEAD_FILE));
+            let _unused10 = build_source_archive(
+                &base.join("repo"),
+                &Candidate::new(VERSION, &head).expect("candidate"),
+                &root.join("good.tar.gz"),
+                &[],
+            )
+            .expect("good archive");
+        })
+        .join("good.tar.gz")
     }
 
     impl Fixture {
@@ -141,11 +164,10 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
         }
 
         fn new() -> Self {
-            let base = dx_testing::cached_tree("dx-candidate-base", build_base);
             let dir = dx_test_scratch::tempdir("dx-candidate-");
-            dx_testing::copy_tree(base, dir.path());
+            dx_testing::copy_tree(base(), dir.path());
             let repo = dir.path().join("repo");
-            let head = dx_test_git::git_ok(&repo, &repo, &["rev-parse", "HEAD"]);
+            let head = dx_testing::read(&dir.path().join(HEAD_FILE));
             Self {
                 canonical: dir.path().join("canonical.git"),
                 foreign: dir.path().join("foreign.git"),
@@ -172,19 +194,9 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
             ));
         }
 
-        fn refs(&self) -> (String, String) {
-            (
-                dx_test_git::git_ok(
-                    &self.repo,
-                    &self.repo,
-                    &["ls-remote", self.canonical.to_str().expect("utf8")],
-                ),
-                dx_test_git::git_ok(
-                    &self.repo,
-                    &self.repo,
-                    &["ls-remote", self.foreign.to_str().expect("utf8")],
-                ),
-            )
+        fn refs(&self) -> [String; 2] {
+            [&self.canonical, &self.foreign]
+                .map(|remote| dx_test_git::git_ok(remote, self.dir.path(), &["for-each-ref"]))
         }
     }
 
@@ -462,7 +474,7 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
     fn archive_swaps_in_only_the_pins_file() {
         let fixture = Fixture::new();
         let candidate = fixture.candidate();
-        let plain = fixture.archive("plain.tar.gz");
+        let plain = good_archive();
         let filled = fixture.path("filled.tar.gz");
         let _unused16 = build_source_archive(
             &fixture.repo,
@@ -524,7 +536,7 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
                 .map_err(|error| error.to_string()),
             differs
         );
-        let plain = fixture.archive("plain.tar.gz");
+        let plain = good_archive();
         assert_eq!(
             source_archive_error(
                 &plain,
@@ -643,7 +655,7 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
     fn archive_rejects_a_dropped_member() {
         let fixture = Fixture::new();
         let before = fixture.refs();
-        let archive = fixture.archive("good.tar.gz");
+        let archive = good_archive();
         let mut kept = members(&archive);
         let dropped = format!("rules_dx-{VERSION}/patches/x.patch");
         kept.retain(|member| member.0 != dropped);
@@ -660,7 +672,7 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
     #[test]
     fn archive_rejects_a_changed_blob_and_mode() {
         let fixture = Fixture::new();
-        let archive = fixture.archive("good.tar.gz");
+        let archive = good_archive();
         let module = format!("rules_dx-{VERSION}/MODULE.bazel");
         let mut changed = members(&archive);
         for member in &mut changed {
@@ -714,7 +726,7 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
     #[test]
     fn archive_rejects_a_wrong_strip_prefix() {
         let fixture = Fixture::new();
-        let archive = fixture.archive("good.tar.gz");
+        let archive = good_archive();
         let renamed: Vec<(String, Vec<u8>, u32)> = members(&archive)
             .into_iter()
             .map(|(name, data, mode)| {
@@ -871,7 +883,7 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
     fn registry_source_rejects_wrong_version_prefix_and_integrity() {
         let fixture = Fixture::new();
         let candidate = fixture.candidate();
-        let archive = fixture.archive("good.tar.gz");
+        let archive = good_archive();
         let digest = dx_digest::sha256_file_hex(&archive).expect("digest");
         let registry = fixture.path("registry");
         let _unused28 = stage_local_registry(&registry, &candidate, &archive).expect("registry");

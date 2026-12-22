@@ -191,6 +191,9 @@ mod tests {
                     continue;
                 }
                 let resolved = resolve(page.trim_start_matches('/'), clean);
+                if !visited.insert(resolved.clone()) {
+                    continue;
+                }
                 let url = format!("/rules_dx/{resolved}");
                 let linked = server.get_following_redirect(&url);
                 assert_eq!(
@@ -198,7 +201,6 @@ mod tests {
                     "{page} links to {target}, which served {}",
                     linked.status
                 );
-                let _unused11 = visited.insert(resolved);
             }
         }
         assert!(

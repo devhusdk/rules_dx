@@ -105,6 +105,12 @@ fn exit_code_and_both_streams_round_trip() {
 }
 
 #[test]
+fn a_signal_is_a_failed_exit_byte() {
+    assert_eq!(Exit::Code(0).byte(), 0);
+    assert_eq!(Exit::Signal(0).byte(), 1);
+}
+
+#[test]
 fn signal_exit_is_distinct_from_an_exit_code() {
     let _fork = dx_testing::forking();
     let scratch = dx_test_scratch::tempdir("dx-lifecycle-");

@@ -1,19 +1,7 @@
 # Python
 
 This directory helps you build, run and test Python code with rules_dx.
-
-Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
-builds, from `@rules_dx//python:defs.bzl`.
-`extensions.bzl` holds the module extension: the part you call from
-`MODULE.bazel` to set up toolchains and dependencies.
-The tests live in `tests/`. The [Python page](https://devhusdk.github.io/rules_dx/docs/languages/python.html) shows
-setup, every rule and the tools dx runs.
-
-Run the Python tests from a rules_dx checkout:
-
-```sh
-dx test //python/...
-```
+The [Python page](https://devhusdk.github.io/rules_dx/docs/languages/python.html) shows setup, every rule and the tools dx runs.
 
 ## Dependencies
 
@@ -122,7 +110,7 @@ the hermetic MSVC runtime.
 ### Runfiles
 
 `python_binary` needs a runfiles directory; a runfiles manifest alone is not
-enough. The consumer preset sets `build:windows --enable_runfiles`.
+enough. On Windows, `.dx/bazelrc` turns the directory on.
 
 ## Platforms
 

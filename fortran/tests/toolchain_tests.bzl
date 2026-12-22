@@ -8,6 +8,8 @@ load("//fortran/private/toolchain:pins.bzl", "FLANG_RT", "FLANG_VERSION", "FORTR
 load("//fortran/private/toolchain:repos.bzl", "FLANG_RT_TREES", "HUB_NAME", "flang_major", "flang_rt_build")
 load("//fortran/private/toolchain:toolchain.bzl", "deployment_flags", "toolchain_fields")
 
+visibility("private")
+
 def _checks():
     fields = toolchain_fields("flang", "ar", depset(), "rt")
     hub = pins_hub(HUB_NAME, FORTRAN_CELLS.keys(), str(Label("//fortran:toolchain_type")), "both", ["compiler_files", "flang"])

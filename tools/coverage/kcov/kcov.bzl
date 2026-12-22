@@ -5,6 +5,8 @@ load("//core:platform_key.bzl", "target_is_os")
 load("//core:rlocation.bzl", "rlocation_path")
 load("//core:wrapper.bzl", "dx_forwarded_run_environment")
 
+visibility(["//fortran/private", "//zig/private"])
+
 _STRIP = "//command_line_option:strip"
 
 KCOV_UPSTREAM_SETTINGS = [_STRIP] + COVERAGE_SETTINGS

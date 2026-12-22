@@ -5,6 +5,8 @@ load("//core:resources.bzl", "dx_heavy_resources")
 load("//core:rlocation.bzl", "file_path")
 load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "docs_shard_groups", "extract_shard_action", "srcs_manifest")
 
+visibility(["//tools/docs/kotlin", "//tools/docs/scala"])
+
 JAVA_TOOLCHAIN = "@bazel_tools//tools/jdk:toolchain_type"
 KOTLIN_TOOLCHAIN = "@rules_kotlin//kotlin/internal:kt_toolchain_type"
 

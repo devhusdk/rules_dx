@@ -22,6 +22,8 @@ load(
 load("//apple/private/ios:simulator.bzl", "simulator_errors")
 load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "load_tests")
 
+visibility("private")
+
 def _app(**kwargs):
     base = ios_default_app(kwargs.get("environment", "simulator"))
     fields = [

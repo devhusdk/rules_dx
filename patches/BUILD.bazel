@@ -39,8 +39,8 @@ run_binary(
     name = "module_patches_data",
     srcs = ["//:MODULE.bazel"],
     outs = [
-        "module_patches.json",
         "module_patches.bzl",
+        "module_patches.json",
     ],
     args = [
         "$(execpath //:MODULE.bazel)",

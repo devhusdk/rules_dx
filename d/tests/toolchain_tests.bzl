@@ -10,6 +10,8 @@ def _triple_flags(cross):
     """Returns the -mtriple flags in the BUILD file of one cross cell."""
     return [part for part in cross_build(cross).split("\"") if part.startswith("-mtriple=")]
 
+visibility("private")
+
 def _checks():
     return [
         expect_equal("the LDC rule gets every cell's build from its pin", [name for name, cell in LDC_CELLS.items() if ldc_build(decode_ldc(ldc_pin(name))) != ldc_build(cell)], []),

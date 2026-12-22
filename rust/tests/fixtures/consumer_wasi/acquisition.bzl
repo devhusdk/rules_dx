@@ -4,6 +4,8 @@ load("@rules_dx//core/testing:defs.bzl", "starlark_test")
 load("@rules_dx//core/testing:providers.bzl", "DxSubjectInfo")
 load("//rust/tests/fixtures/consumer_wasm:acquisition.bzl", "acquisition_subject", "host_select", "own_repo", "rust_owner", "wasi_runtime_subject")
 
+visibility("private")
+
 _WASIP1_PLATFORM = Label("@rules_rust//rust/platform:wasip1")
 
 _WASI_TRIPLE = "wasm32-wasip1"

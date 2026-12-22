@@ -1,5 +1,7 @@
 """Builds msix_package targets for another Windows cell or with extra copts."""
 
+visibility("private")
+
 def _variant_impl(settings, attr):
     result = {
         "//command_line_option:copt": settings["//command_line_option:copt"] + attr.copts,

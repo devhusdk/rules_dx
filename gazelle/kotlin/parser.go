@@ -1,6 +1,7 @@
 package kotlin
 
 import (
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -96,21 +97,13 @@ func packageOf(tree *treesitter.Tree) (string, error) {
 		}
 	}
 	if len(names) > 1 {
-		return "", errDuplicatePackage(names[0])
+		return "", fmt.Errorf("kotlin: duplicate package clause %s", names[0])
 	}
 	if len(names) == 0 {
 		return "", nil
 	}
 	return names[0], nil
 }
-
-type duplicatePackageError struct{ first string }
-
-func (e *duplicatePackageError) Error() string {
-	return "kotlin: duplicate package clause " + e.first
-}
-
-func errDuplicatePackage(first string) error { return &duplicatePackageError{first: first} }
 
 func startsWithPackage(tree *treesitter.Tree, n *treesitter.Node) bool {
 	for n.ChildCount() > 0 {

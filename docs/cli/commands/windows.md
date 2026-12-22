@@ -43,7 +43,7 @@ build:windows "--shell_executable=C:/Program Files/Git/usr/bin/bash.exe"
 ## The dx shim
 
 The `dx` shim downloads the `dx` release that your `MODULE.bazel` names from
-GitHub and checks its sha256. It caches the binary in
+GitHub and checks it against the sha256 in `MODULE.bazel.lock`. It caches the binary in
 `%USERPROFILE%\.cache\dx`, or `DX_CACHE_DIR` or `XDG_CACHE_HOME` when set. It
 needs network access to `github.com` the first time. For proxy and custom CA setup, see
 [Corporate proxy and custom CA](../../proxy-and-ca.md).

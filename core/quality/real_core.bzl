@@ -587,7 +587,7 @@ def _config_struct(tools, shards, hook_order, context_hooks, source_recognizers,
         shards = shards,
         wired = {
             capability: sorted([tool for tool in tools if capability in tools[tool]["capabilities"]])
-            for capability in ["format", "lint", "typecheck"]
+            for capability in CAPABILITIES
         },
         hook_order = hook_order,
         context_hooks = context_hooks,
@@ -689,8 +689,6 @@ def real_upstream_direct_sources(recognizers, target, ctx):
     check_direct_sources(direct_sources, str(target.label))
     return (True, direct_sources, "")
 
-_SHARD_CAPABILITIES = ["format", "lint", "typecheck"]
-
 RealClassInfo = provider(
     doc = "One target's quality classification, made once and read by every shard aspect.",
     fields = {
@@ -711,7 +709,7 @@ def real_config_targets(ctx, tools, what):
 def _real_classify_impl(target, ctx):
     if target.label.repo_name != "" or QualitySourcesInfo not in target:
         return [_UNCLASSIFIED]
-    capabilities = [capability for capability in _SHARD_CAPABILITIES if not aspect_capability_blocked(ctx.rule.attr, capability)]
+    capabilities = [capability for capability in CAPABILITIES if not aspect_capability_blocked(ctx.rule.attr, capability)]
     if len(capabilities) == 0:
         return [_UNCLASSIFIED]
     what = "real_aspect (" + str(target.label) + ")"

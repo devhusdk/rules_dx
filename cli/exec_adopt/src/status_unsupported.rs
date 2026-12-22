@@ -121,8 +121,7 @@ mod tests {
             let selected = match tool.capability {
                 "lint" => &family.lint,
                 "format" => &family.format,
-                "typecheck" => &family.typecheck,
-                _ => &family.audit,
+                _ => &family.typecheck,
             };
             assert_eq!(*selected, [tool.name]);
         }

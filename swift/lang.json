@@ -88,7 +88,6 @@
   "quality": {
     "bzl": "swift/private/quality:swift.bzl",
     "defaults": {
-      "audit": [],
       "format": [
         "swift_format"
       ],

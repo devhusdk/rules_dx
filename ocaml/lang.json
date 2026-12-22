@@ -82,7 +82,6 @@
   "quality": {
     "bzl": "ocaml/private/quality:ocaml.bzl",
     "defaults": {
-      "audit": [],
       "format": [
         "topiary"
       ],

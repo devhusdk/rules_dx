@@ -23,7 +23,6 @@ fn curated_tools_are_known_tools() {
             .iter()
             .chain(family.format)
             .chain(family.typecheck)
-            .chain(family.audit)
         {
             assert!(TOOLS.contains(tool), "{} uses unknown {tool}", family.id);
         }
@@ -92,7 +91,6 @@ fn a_tool_the_family_does_not_support_is_rejected() {
         ("rust", "lint", "zzzzzzzzzz", "zzzzzzzzzz", None),
         ("rust", "format", "+rustfmtt", "rustfmtt", Some("rustfmt")),
         ("rust", "typecheck", "ty", "ty", None),
-        ("rust", "audit", "yamllint", "yamllint", None),
         ("lua", "format", "rustfmt", "rustfmt", None),
         ("erlang", "lint", "-dialyzer", "dialyzer", None),
     ] {
@@ -146,7 +144,7 @@ fn an_unsupported_tool_names_the_choices() {
 #[test]
 fn every_supported_tool_is_accepted() {
     for family in SUPPORTED {
-        for capability in ["lint", "format", "typecheck", "audit"] {
+        for capability in ["lint", "format", "typecheck"] {
             for tool in family.capability(capability) {
                 for entry in [(*tool).to_owned(), format!("-{tool}")] {
                     let text = format!("[families.{}]\n{capability} = [\"{entry}\"]\n", family.id);

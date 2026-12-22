@@ -17,7 +17,6 @@ dx_generated_policy(
     name = "policy",
     families = {
         "python": {
-            "disabled": ["audit"],
             "format": ["ruff"],
             "lint": [
                 "ruff",

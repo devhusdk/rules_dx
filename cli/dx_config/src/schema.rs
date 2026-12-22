@@ -49,7 +49,7 @@ fn add_tool_ids(schema: &mut Value) {
     };
     for family in SUPPORTED {
         let mut table = any_family.clone();
-        for capability in ["lint", "format", "typecheck", "audit"] {
+        for capability in ["lint", "format", "typecheck"] {
             set(
                 &mut table,
                 &["properties", capability, "items"],

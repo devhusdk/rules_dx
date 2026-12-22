@@ -66,7 +66,7 @@ pub enum RunnerError {
     ToolExecution { detail: String, tool_id: String },
     #[error("invalid tool output for {tool_id}: {detail}")]
     ToolOutput { detail: String, tool_id: String },
-    #[error("unknown capability {capability:?}: want lint, typecheck, format, or audit")]
+    #[error("unknown capability {capability:?}: want lint, typecheck, or format")]
     UnknownCapability { capability: String },
     #[error("unknown tool {tool_id:?}")]
     UnknownTool { tool_id: String },
@@ -79,7 +79,7 @@ pub(crate) type Texts = BTreeMap<String, String>;
 #[must_use]
 #[inline]
 pub fn max_rounds_for_capability(capability: &str) -> u32 {
-    if matches!(capability, "audit" | "typecheck") {
+    if capability == "typecheck" {
         1
     } else {
         MAX_COMPLETED_ROUNDS
@@ -91,7 +91,6 @@ fn parse_capability(capability: &str) -> Result<i32, RunnerError> {
         "lint" => Ok(Capability::Lint as i32),
         "typecheck" => Ok(Capability::Typecheck as i32),
         "format" => Ok(Capability::Format as i32),
-        "audit" => Ok(Capability::Audit as i32),
         _ => Err(RunnerError::UnknownCapability {
             capability: capability.to_owned(),
         }),

@@ -140,7 +140,6 @@ fn all_capabilities_run() {
         ("lint", i32::from(Capability::Lint)),
         ("typecheck", i32::from(Capability::Typecheck)),
         ("format", i32::from(Capability::Format)),
-        ("audit", i32::from(Capability::Audit)),
     ] {
         let result =
             synthetic::run_pipeline("//core/quality:test", capability, &stages, &files).unwrap();

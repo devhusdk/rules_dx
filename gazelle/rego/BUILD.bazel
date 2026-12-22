@@ -35,6 +35,7 @@ go_test(
         "parser_test.go",
     ],
     embed = [":rego"],
+    deps = ["//gazelle/common/fixture"],
 )
 
 real_source_target(

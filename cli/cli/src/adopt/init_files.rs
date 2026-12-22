@@ -264,7 +264,7 @@ fn check_pin(root: &Path, prefix: &str) -> Result<(), DxError> {
     }
 }
 
-fn prefix_entry(prefix: &str, entry: &str) -> String {
+pub(super) fn prefix_entry(prefix: &str, entry: &str) -> String {
     match entry.strip_prefix("removed:") {
         Some(path) => format!("removed:{prefix}{path}"),
         None => format!("{prefix}{entry}"),

@@ -123,9 +123,22 @@ pub fn apply(root: &Path, plan: &UserPatches) -> Result<Vec<String>, AdoptError>
     Ok(wrote)
 }
 
-fn include_lines(text: &str, file: &ModuleFile) -> Vec<Range<usize>> {
+fn is_dev(call: &Call) -> bool {
+    matches!(call.arg("dev_dependency"), Some(Value::Ident(ident)) if ident == "True")
+}
+
+fn include_text(dev: bool) -> String {
+    let flag = if dev { ", dev_dependency = True" } else { "" };
+    format!("include(\"{INCLUDE_LABEL}\"{flag})")
+}
+
+fn our_includes(file: &ModuleFile) -> impl Iterator<Item = &Call> {
     file.calls_named("include")
         .filter(|call| first_str(call, 0, "label") == Some(INCLUDE_LABEL))
+}
+
+fn include_lines(text: &str, file: &ModuleFile) -> Vec<Range<usize>> {
+    our_includes(file)
         .map(|call| {
             let start = text
                 .get(..call.span.start)
@@ -280,8 +293,14 @@ pub fn plan_with<'src>(
         };
         edits.push((
             at..at,
-            format!("{eol}{eol}include(\"{INCLUDE_LABEL}\"){gap}"),
+            format!("{eol}{eol}{}{gap}", include_text(is_dev(rules_dx))),
         ));
+    } else {
+        edits.extend(
+            our_includes(&file)
+                .filter(|call| is_dev(call) != is_dev(rules_dx))
+                .map(|call| (call.span.clone(), include_text(is_dev(rules_dx)))),
+        );
     }
     let mut out = text.clone();
     edits.sort_by_key(|entry| {

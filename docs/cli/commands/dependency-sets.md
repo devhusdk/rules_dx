@@ -4,7 +4,7 @@ Look up how dx finds the dependencies of each language, and what `dx update`, `d
 
 A dependency set is one lock file plus the manifests it locks. A manifest is the file where you list your dependencies, such as `Cargo.toml`. A lock file records the exact version of each one, such as `Cargo.lock`.
 
-You declare a set in `MODULE.bazel` with a hub: one Bazel repository that holds a target for every locked package. This one makes a set named `crates`:
+You declare a set with a hub in `MODULE.bazel`, the file in the workspace root that lists the Bazel modules you use. A hub is one Bazel repository that holds a target for every locked package. This one makes a set named `crates`:
 
 ```starlark
 crate = use_extension("@rules_rs//rs:extensions.bzl", "crate")
@@ -33,7 +33,7 @@ dx reads sets from the hubs in the root `MODULE.bazel` and the files it `include
 
 | Hub | Set name | Manifests | Locks |
 |---|---|---|---|
-| `crate.from_cargo` of `@rules_rs//rs:extensions.bzl` with `cargo_lock` | `name` | `cargo_toml` and its workspace members | `cargo_lock` |
+| `crate.from_cargo` of `@rules_rs//rs:extensions.bzl` or `cargo.from_cargo` of `@rules_dx//rust:extensions.bzl`, with `cargo_lock` | `name` | `cargo_toml` and its workspace members | `cargo_lock` |
 | `maven.install` with `lock_file` | `name`, default `maven` | `MODULE.bazel` | `lock_file` |
 | `npm.npm_translate_lock` with `pnpm_lock` | `name` | `package.json` beside the lock | `pnpm_lock` |
 | `uv.project` | `<hub_name>-<pyproject directory name>`, or `<hub_name>` at the workspace root | `pyproject` | `lock` |
@@ -56,7 +56,7 @@ dx reads sets from the hubs in the root `MODULE.bazel` and the files it `include
 | `bicep.lock` of `@rules_dx//bicep:extensions.bzl` | `name` | `*.bicep` beside the lock | `lock` |
 
 - Hub arguments must be literal. A computed argument, two sets with one name, or two sets that own one manifest or lock exit `2` before anything runs.
-- With no hubs, `dx update` exits `2` with `no dependency sets`. `dx security` and `dx license` exit `2` and print an example hub.
+- With no hubs, `dx update` exits `2`. With `--outdated` or `--pr` it still checks the [built-in names](update.md#selectors). `dx security` and `dx license` exit `2` and print an example hub.
 - A `powershell.lock` hub is not a dependency set. `dx generate --apply` writes its `powershell.lock.json`, but `dx update`, `dx security` and `dx license` do not read it.
 
 ## npm

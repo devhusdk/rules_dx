@@ -59,7 +59,7 @@ dx update --apply <set:package>
 - A label or path, such as `apps/web`, `//apps/web/...` or `//...`.
 - The built-in names `bazel`, `containers`, `github-actions` and `pins`.
 
-With no selector, dx takes every set. With no dependency set in `MODULE.bazel`, it exits `2` with `no dependency sets`. When it finds manifests without a lock, it names them and tells you to run `dx generate --apply`. Unknown names and unowned paths exit `2` and list the valid names.
+With no selector, dx takes every set that your `MODULE.bazel` declares. `MODULE.bazel` is the file in the workspace root that lists the Bazel modules you use. With no set in it, `dx update` exits `2` with `no dependency sets`, or it names the manifests that have no lock and tells you to run `dx generate --apply`. `--outdated` and `--pr` with no selector still run then, and check the built-in names. Unknown names and unowned paths exit `2` and list the valid names.
 
 ## Check and apply
 
@@ -80,7 +80,7 @@ A check validates the selected sets and writes nothing. `--apply` refreshes the 
 
 ### Prune and add missing
 
-`--prune` deletes the one-line declarations that `--outdated` lists as `unused:` from `cargo`, `npm`, `uv`, `go` and `ruby` manifests, then refreshes the locks. Multi-line and table declarations stay. Each removal prints on stderr:
+`--prune` deletes the declarations that `--outdated` lists as `unused:`, then refreshes the locks. It only deletes a declaration that fits on one line. A table, or a declaration that opens a block, stays. Each removal prints on stderr:
 
 ```text
 dx: update_pruned: <set>: <name> (removed from <manifest>:<line>)
@@ -117,29 +117,33 @@ dx update --outdated crates
 dx update --outdated github-actions bazel:.bazelversion
 ```
 
-`--outdated` reads registries, writes nothing and starts no Bazel build. It ignores yanked versions and prereleases. It skips path, git, workspace and renamed entries; the npm specs `workspace:`, `file:`, `link:`, `portal:`, `catalog:`, `npm:`, `git`, `github:`, `http` and `owner/repo`; and PyPI direct references or requirements without a version specifier.
+`--outdated` reads registries and writes nothing. It asks Bazel which dependencies your targets use, but builds none of them. For an `opam` set it runs the pinned opam through Bazel to get a copy of the opam package list, unless `DX_OPAM_SNAPSHOT_DIR` names one. It ignores yanked versions and prereleases. It skips path, git, workspace and renamed entries; the npm specs `workspace:`, `file:`, `link:`, `portal:`, `catalog:`, `npm:`, `git`, `github:`, `http` and `owner/repo`; and PyPI direct references or requirements without a version specifier.
 
 When a manifest has merge conflict markers, the lookup of its set fails and names the file. Resolve the conflict, then run it again.
 
-| Set | Source |
+Each set is checked against the public registry of its language. `ansible`, `bicep`, `fpm` and `zig` sets are not checked: they print an `update_outdated_unsupported` warning. A `set:package` selector limits the lookup.
+
+This table says what dx reads and skips where that is not obvious:
+
+| Set | What dx compares |
 | --- | --- |
 | `bazel` | Each `bazel_dep` in `MODULE.bazel` against the Bazel Central Registry. Skips modules with a path, git or archive override, and modules that an included file overrides. Skips `rules_dx`: run `dx upgrade`. |
 | `cabal` | `build-depends` of the `.cabal` file next to `cabal.project`, at their `cabal.project.freeze` pin, against the newest non-deprecated version on `hackage.haskell.org/package/<name>/preferred`. |
-| `cargo` | crates.io. |
 | `composer` | Direct `require` and `require-dev` of `composer.json`, at their `composer.lock` version, against `repo.packagist.org/p2/<vendor>/<name>.json`. Skips `php`, `ext-*` and packages missing from the lock. |
 | `cpan` | `requires` modules of `cpanfile` against the latest release on MetaCPAN. |
 | `dub` | Selections of `dub.selections.json` against `code.dlang.org` (`/api/packages/<name>/latest`). Skips branch pins such as `~master`. Prints no apply command. |
 | `go` | Direct `require` lines of `go.mod` against proxy.golang.org. Skips indirect and replaced modules. |
 | `hex` | `packages` of `hex.lock.json` against hex.pm. |
 | `julia` | `[deps]` of `Project.toml`, as locked in `Manifest.toml`, against the General registry (`Versions.toml`). Skips standard libraries without a locked version. |
-| `maven` | Literal `maven.install` coordinates, at their locked version, against Maven Central. Ignores snapshot, alpha, beta, rc and milestone versions. |
+| `luarocks` | Packages of `luarocks.lock.json` against luarocks.org. Prints no apply command. |
+| `maven` | Literal `maven.install` coordinates, and version catalogs, at their locked version, against Maven Central. Ignores snapshot, alpha, beta, rc and milestone versions. |
 | `npm` | `dependencies`, `devDependencies` and `optionalDependencies` against the npm registry. |
 | `nuget` | `nuget` lines of `paket.dependencies` against nuget.org. Lists the newest stable version also when in range. |
+| `opam` | Packages of the set's locks against the opam package list. |
+| `pub` | Packages of `pubspec.lock` against pub.dev. |
 | `ruby` | Versioned `gem` lines of the Gemfile against rubygems.org. Lists the newest version also when in range. |
 | `swiftpm` | Pins against the newest semver tag on GitHub. |
 | `uv` | `project.dependencies`, `project.optional-dependencies` and `dependency-groups` against PyPI. |
-
-Other sets print an `update_outdated_unsupported` warning. A `set:package` selector limits the lookup.
 
 Built-in selectors also run with no selector, except `bcr:newest`:
 
@@ -151,7 +155,7 @@ Built-in selectors also run with no selector, except `bcr:newest`:
 - Pins with no readable version, repos with no release, modules that are not in the Bazel Central Registry, quality tools released elsewhere, and `pins.json` entries and keys dx cannot follow print `<set>:<package>: unknown (<reason>)` and an `update_outdated_unknown` warning, with `--outdated` and with `--pr`. The exit code is unchanged.
 - Set `GH_TOKEN` or `GITHUB_TOKEN` to raise GitHub's limit of 60 requests an hour. The token goes to `api.github.com` only.
 
-Text prints one line per package: declared version, newest version, publish time and the apply command. Ruby lines say `edit Gemfile, then bundle lock`. JSON emits `command_started`, one `update_outdated` notice per package (`scope` is `<set>:<package>`, `related_command` is `dx update <set>:<package> <version>`, absent for Ruby), one `update_outdated_lookup_failed` error per failed lookup, and `command_finished`.
+Text prints one line per package: `<set>:<package> <current> -> <latest> (published <time>): <command>`. `dub` and `luarocks` sets have no apply command, so the line says `edit the dependencies in <manifest>, then run dx update`. JSON emits `command_started`, one `update_outdated` notice per package (`scope` is `<set>:<package>`, `related_command` is `dx update <set>:<package> <version>`, absent for `dub` and `luarocks`), one `update_outdated_lookup_failed` error per failed lookup, and `command_finished`.
 
 Apply a listed version with `dx update <set>:<package> <version> --apply`. Refresh in-range versions with `dx update --apply <set>`.
 
@@ -178,23 +182,32 @@ How dx reads a release:
 How dx checks a download:
 
 - It must match the SHA-256 its publisher lists: the digest of a GitHub release asset, the checksum rubygems.org lists, the build list of `builds.hex.pm`, or the `.sha256` file of `archive.apache.org` and `dl.static-php.dev`. A download that does not match is an error.
-- A download with no listed SHA-256 is pinned as it is.
+- A download with no listed SHA-256 is pinned as it is. When the pinned download had a published checksum and the new one has none, the update fails.
 - `--apply` and the pull request say where each digest comes from: `GitHub digest`, `publisher checksum` or `own download compared with nothing`. For a quality tool, the source is the `checksum_source` in `core/quality/artifacts/lock.json`, when it has one.
 
 ### Unused and missing dependencies
 
-- For `cargo`, `npm`, `uv`, `go` and `ruby` sets, `--outdated` also lists declared dependencies that nothing under the manifest's directory uses: `unused: <set>: <name> (declared in <manifest>:<line>)`. JSON emits an `update_unused` warning with `scope` `<set>:<name>`.
-- `cargo` sets with a hub: an entry is unused when no target depends on its hub label, read from the direct inputs of the workspace's targets without loading their dependencies, so `build.rs` and `select` branches count. A crate also counts as used through its binary tool label (`@crates//ripgrep__rg`). If the query fails, dx scans the sources instead.
-- `go`, `ruby` and `cc` sets: an entry is used when any target's deps name it.
-- `npm`: a dependency is used when a BUILD target depends on its `node_modules` label.
-- Entries in the manifest's own ignore list are not reported: `[package.metadata.cargo-machete] ignored` for `cargo`, `[tool.deptry.per_rule_ignores] DEP002` for `uv`.
-- Targets tagged `dx-keep` are skipped.
-- `go` sets also list imports under the manifest's directory that no `require` covers: `missing: <set>: <import> (imported in <file>:<line>)`. Nested modules, `vendor` and `testdata` are skipped. Add a `require` to `go.mod` to fix it.
-- `cargo`, `npm`, `uv` and `ruby` sets list packages that the lock (`Cargo.lock`, `pnpm-lock.yaml`, `uv.lock`, `Gemfile.lock`) holds but the manifest does not declare, when a source under the manifest's directory imports them. Workspace and path members are not candidates. A package imported under another name (`PyYAML` as `yaml`) is not found.
+`--outdated` also compares what you declare with what your code uses. How it does that depends on the hub: the Bazel repository that holds a target for every locked package.
+
+Unused dependencies:
+
+- Every set except `bicep` is checked. An entry prints `unused: <set>: <name> (declared in <manifest>:<line>)`. JSON emits an `update_unused` warning with `scope` `<set>:<name>`.
+- `cargo`, `maven`, `npm`, `nuget` and `uv` sets: an entry is unused when no target depends on its label. For `npm` that is its `node_modules` label, for the others its label in the hub. dx reads the direct inputs of the workspace's targets without loading their dependencies, so `build.rs` and `select` branches count. A crate also counts as used through its binary tool label (`@crates//ripgrep__rg`).
+- When Bazel cannot answer, dx scans the sources of `cargo`, `npm` and `uv` sets instead, and skips `maven` and `nuget` sets.
+- Other sets: an entry is unused when no source under the manifest's directory uses it and no target's deps name it.
+- Entries in the manifest's own ignore list are not reported: `ignored` in `[package.metadata.cargo-machete]` or `[workspace.metadata.cargo-machete]` for `cargo`, `[tool.deptry.per_rule_ignores] DEP002` for `uv`.
+
+Missing dependencies:
+
+- `go` sets list imports under the manifest's directory that no `require` covers: `missing: <set>: <import> (imported in <file>:<line>)`. Nested modules, `vendor` and `testdata` are skipped. Add a `require` to `go.mod` to fix it.
+- Other sets list packages that the lock holds but the manifest does not declare, when a source under the manifest's directory imports them. `bicep`, `maven`, `nuget` and `opam` sets are not checked, and an `npm` set only with a `pnpm-lock.yaml`. Workspace and path members are not candidates. A package imported under another name (`PyYAML` as `yaml`) is not found.
 - `cargo` sets with a hub also list a hub label that a target depends on but the manifest does not declare: `missing: <set>: <name> (used by <label>)`, with the first such target. A crate both checks find prints once.
 - JSON emits an `update_missing` warning per missing entry.
+
+For both:
+
 - The run exits `1` when any unused or missing entry is listed, unless `--fail-on=error`.
-- Fix them with `dx update --apply --prune` and `dx update --apply --add-missing`.
+- Fix them with `dx update --apply --prune` and `dx update --apply --add-missing`. [Prune and add missing](#prune-and-add-missing) says what each can edit.
 
 ### Exit codes of `--outdated`
 
@@ -214,7 +227,7 @@ dx update --pr
 dx update --pr --automerge=none --max-prs=2
 ```
 
-`--pr` needs `git`, a GitHub token in `GITHUB_TOKEN` or `GH_TOKEN`, a clean working tree and a checked-out branch. That branch is the pull request base. It talks to GitHub through its API, at `GITHUB_API_URL` when set, and reads the repository from `GITHUB_REPOSITORY` or the `origin` remote. It covers the same sets as `--outdated`, including GitHub Actions pins and `.bazelversion`. Bazel modules are the exception: name them, as in `dx update --pr bazel` or `dx update --pr bazel:rules_php`.
+`--pr` needs `git`, a GitHub token, a clean working tree and a checked-out branch. That branch is the pull request base. The token comes from `GH_TOKEN`, else `GITHUB_TOKEN`, else `gh auth token`. dx talks to GitHub through its API, at `GITHUB_API_URL` when set, and reads the repository from `GITHUB_REPOSITORY` or the `origin` remote. It covers the same sets as `--outdated`, including GitHub Actions pins and `.bazelversion`. Bazel modules are the exception: name them, as in `dx update --pr bazel` or `dx update --pr bazel:rules_php`.
 
 Each dependency set gets one pull request on `dx-update/<set>`, such as `dx-update/github-actions`. Characters other than letters, digits, `.`, `_` and `-` become `-` in branch names.
 
@@ -224,20 +237,22 @@ A `<set>:<package>` selector gives each picked package its own pull request on `
 dx update --pr --allow-major --automerge=none bazel:rules_php
 ```
 
-The sets run one after another. The one that waited longest goes first: dx compares the last commit on `origin/dx-update/<set>` and the last merged `Update <set> dependencies` commit, and a set with neither goes before the others. Each day another set takes the first place, so a set that fails every day cannot keep the others from their turn.
+The sets run one after another. Each day another set goes first, so a set that fails every day cannot keep the others from their turn. The rest follow by how long they have waited: dx compares the last commit on `origin/dx-update/<set>` and the last merged `Update <set> dependencies` commit, and a set with neither goes before the others.
 
 For each set, dx:
 
 1. Resets the branch to the base commit.
 2. Drops released patches in a workspace with `patches/upstream.py`, as in rules_dx itself. See [Patches](#patches).
-3. Widens each package. One that fails is undone and left out. Then runs `dx update --apply <set>`. Built-in sets are only widened. When that changes `MODULE.bazel`, dx also refreshes `MODULE.bazel.lock`.
-4. Runs `dx check`, which also runs the tests. When it fails and the set updates several packages, dx looks for the packages that break it by checking the updates in halves, and leaves those out.
+3. Widens each package. One that fails is undone and left out. Then runs `dx update --apply <set>`. Built-in sets are only widened. When a Bazel module or a container image moved and the workspace has a `MODULE.bazel.lock`, dx refreshes that too.
+4. Runs `dx check`, which also runs the tests. When the check or the lock refresh fails and the set updates several packages, dx looks for the packages that break it by checking the updates in halves, and leaves those out.
 5. Commits. If `origin` has the same files on the same base and a pull request is open, it does not push. It edits the title and body when they differ and prints `updated the text of #<n>`, or else `unchanged #<n>`.
 6. Pushes with `--force-with-lease`. If the base moved or a newer version appeared, it rebuilds and pushes again.
 7. Edits the open pull request or creates one.
 8. Sets auto-merge by `--automerge`.
 
 After the first failed check, dx also runs `dx check` once on the base commit. When that fails too, the error says `the check fails without the updates`, and dx tries only the sets that fix an advisory or drop a patch.
+
+A set in which no file changes prints `nothing to change`.
 
 A left-out package prints `<set>:<package> <old> -> <new> was not applied: <reason>` or `... failed the check: <reason>`, the body lists it, and the exit code is `1`. The rest of the set is still published.
 
@@ -249,6 +264,7 @@ A set in which every package fails is reset and not pushed; the next set runs. T
 - The base branch must require a status check or a workflow, in branch protection or in a ruleset. When it requires none, or GitHub does not say, auto-merge is off, the line ends with `auto-merge left off: ...` and the exit code is unchanged.
 - It also sets auto-merge on an `unchanged` pull request, so one that was opened before the check was required gets it on the next run.
 - For a `0.x` version, a minor bump counts as major.
+- An update that holds a prerelease is never merged automatically.
 - A refresh that raises a pull request above the level turns auto-merge off.
 - A version with no publish date is kept, and the body says `age unknown`. For `pins` it is a failed lookup instead.
 - A `pins` update is merged like any other package. The body says where the digest of each download comes from, and names each quality tool whose checksum comes from another source than before. An update fails when the pinned download has a published checksum and the new one has none.
@@ -258,7 +274,7 @@ A set in which every package fails is reset and not pushed; the next set runs. T
 The body lists each package as `old -> new` with:
 
 - its registry link, except for container images;
-- compare and release links when the registry names a GitHub repository (cargo and ruby read it from the crates.io and rubygems.org metadata). Tag names come from `git ls-remote --tags`, matching `v`, `<package>@v`, `<package>-v` and `<package>-` forms. With no match, the body links the releases page only. A failed metadata fetch leaves only the registry link;
+- compare and release links when the registry names a GitHub repository (cargo and ruby read it from the crates.io and rubygems.org metadata). Tag names come from `git ls-remote --tags`, in one of the forms `<version>`, `v<version>`, `<package>@<version>`, `<package>-v<version>` and `<package>-<version>`. With no match, the body links the releases page only. A failed metadata fetch leaves only the registry link;
 - a `prerelease` mark;
 - the changed lock files with line counts.
 
@@ -287,7 +303,7 @@ dx update --pr --export=/tmp/updates
 
 ### Stale pull requests
 
-After the sets, dx closes open `dx-update/<set>` pull requests on the base branch for whole sets this run covers but that have no updates left. It deletes the branch, comments `dx update: no updates left for this group.` and prints `closed #<n>`. Pull requests from forks are left alone.
+Before the sets, dx closes open `dx-update/<set>` pull requests on the base branch that have no updates left. It only closes those of whole sets this run covers, and keeps one when a lookup failed or its updates were skipped. It deletes the branch, comments `dx update: no updates left for this group.` and prints `closed #<n>`. Pull requests from forks are left alone.
 
 ### Exit codes of `--pr`
 

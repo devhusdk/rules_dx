@@ -9,13 +9,24 @@ mod tests {
     const TAGGED: &str = concat!(
         r#"{"type":"RULE","rule":{"name":"//a:one_test","attribute":[{"name":"generator_name","stringValue":""},{"name":"tags","stringListValue":["block-network","consumer-row:go","row:cc"]}]}}"#,
         "\n\n",
-        r#"{"type":"RULE","rule":{"name":"//a:suite_inner_test","attribute":[{"name":"generator_name","stringValue":"suite"},{"name":"tags","stringListValue":["row:cc"]}]}}"#,
+        r#"{"type":"RULE","rule":{"name":"//b:two_test_upstream","attribute":[{"name":"generator_name","stringValue":"two_test"},{"name":"tags","stringListValue":["row:cc","manual"]}]}}"#,
         "\n",
         r#"{"type":"RULE","rule":{"name":"//b:two_test","attribute":[{"name":"generator_name","stringValue":"two_test"},{"name":"tags","stringListValue":["row:cc"]}]}}"#,
         "\n",
     );
     const COMPATIBLE: &str = concat!(
         r#"{"type":"RULE","rule":{"name":"//a:one_test","attribute":[{"name":"tags","stringListValue":["block-network","consumer-row:go","row:cc"]}]}}"#,
+        "\n",
+    );
+
+    const SUITE: &str = concat!(
+        r#"{"type":"RULE","rule":{"name":"//c:go_consumer_test","attribute":[{"name":"generator_name","stringValue":"fixture_tests"},{"name":"tags","stringListValue":["consumer-row:go"]}]}}"#,
+        "\n",
+        r#"{"type":"RULE","rule":{"name":"//c:zig_consumer_test","attribute":[{"name":"generator_name","stringValue":"fixture_tests"},{"name":"tags","stringListValue":["consumer-row:zig"]}]}}"#,
+        "\n",
+        r#"{"type":"RULE","rule":{"name":"//c:zig_consumer_test_upstream","attribute":[{"name":"generator_name","stringValue":"zig_consumer_test_upstream"},{"name":"tags","stringListValue":["consumer-row:zig","manual"]}]}}"#,
+        "\n",
+        r#"{"type":"RULE","rule":{"name":"//c:manual_consumer_test","attribute":[{"name":"generator_name","stringValue":"manual_consumer_test"},{"name":"tags","stringListValue":["consumer-row:zig","manual"]}]}}"#,
         "\n",
     );
 
@@ -85,6 +96,21 @@ mod tests {
         ] {
             assert!(args.lines().any(|line| line == arg), "{arg}: {args}");
         }
+    }
+
+    #[test]
+    fn every_consumer_test_a_suite_declares_is_listed_without_its_private_upstream() {
+        let scratch = dx_test_scratch::tempdir("row_tests_suite");
+        let bazel = stub_bazel(scratch.path(), SUITE, "\n");
+        let done = run(
+            Some(scratch.path()),
+            &[&dx_testing::path_text(&bazel), "linux_x86_64"],
+        );
+        dx_testing::assert_success(&done);
+        assert_eq!(
+            dx_testing::read(&scratch.path().join(FILES).join("consumer_labels.json")),
+            "{\n  \"go\": [\n    \"//c:go_consumer_test\"\n  ],\n  \"zig\": [\n    \"//c:manual_consumer_test\",\n    \"//c:zig_consumer_test\"\n  ]\n}\n"
+        );
     }
 
     #[test]

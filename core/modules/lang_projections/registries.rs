@@ -186,7 +186,7 @@ pub(super) fn families_languages_json(
             }
         }
         if row.len() > 1 {
-            for key in ["platforms", "manifests", "lockfiles", "pins"] {
+            for key in ["ecosystems", "platforms", "manifests", "lockfiles", "pins"] {
                 if !manifest[key].is_null() {
                     let _previous_3 = row.insert(key.to_owned(), manifest[key].clone());
                 }

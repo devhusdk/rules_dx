@@ -11,6 +11,7 @@ use dx_plan::resolve::QueryRunner;
 use dx_update::edit::AddError;
 use dx_update::edit::AddRequest;
 use dx_update::edit::UpdateRequest;
+use dx_update::pins;
 use std::fs;
 use std::io::ErrorKind;
 use std::io::Write;
@@ -84,6 +85,7 @@ pub(super) fn add_missing(
         return report_pending(invocation, out, err, &message, selector, &version);
     }
     let edit = dep_edit::DepEdit {
+        digest_sources: pins::DigestSources::default(),
         verb: &ADD_VERB,
         target: &request.target,
         selector: &request.selector,

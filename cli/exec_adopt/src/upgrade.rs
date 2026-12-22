@@ -149,21 +149,21 @@ fn refresh_files(
     err: &mut dyn Write,
 ) -> Result<(), DxError> {
     let mut applied = Applied::default();
-    init_files::apply(
+    let refreshed = init_files::apply(
         workspace,
         "",
         files,
         Mode::Refresh,
         &mut applied,
         &mut Vec::new(),
-    )?;
+    );
     wrote.extend(applied.wrote);
+    refreshed?;
     let plan = dx_adopt::plan_user_patches(workspace).map_err(|error| from_adopt("", &error))?;
     for note in &plan.notes {
         write_stderr(err, format_args!("{note}\n"));
     }
-    wrote.extend(user_patches::apply(workspace, &plan).map_err(|error| from_adopt("", &error))?);
-    Ok(())
+    user_patches::apply(workspace, &plan, wrote).map_err(|error| from_adopt("", &error))
 }
 
 fn hand_off(
@@ -338,6 +338,13 @@ fn print_wrote(out: &mut dyn Write, wrote: &[String]) -> Result<(), i32> {
     Ok(())
 }
 
+fn show_wrote(invocation: &Invocation, out: &mut dyn Write, wrote: &[String]) -> Result<(), i32> {
+    if invocation.output == OutputMode::Json || summaries_suppressed(invocation) {
+        return Ok(());
+    }
+    print_wrote(out, wrote)
+}
+
 fn print_applied(
     out: &mut dyn Write,
     line: &str,
@@ -423,12 +430,14 @@ fn upgrade_with(
         Err(error) => return refuse(invocation, out, err, &from_adopt("", &error)),
     };
     let retry = dx_adopt::upgrade_retry_command(to, &intent);
-    let landed = |stdout: &mut dyn Write, stderr: &mut dyn Write, what: &DxError| {
-        let message = format!("pinned {to} but {}", what.message());
-        let failure = upgrade_failed(&message, what.exit_code())
-            .with_next(format!("fix the error above and run `{retry}`."));
-        fail(invocation, stdout, stderr, &failure)
-    };
+    let landed =
+        |stdout: &mut dyn Write, stderr: &mut dyn Write, wrote: &[String], what: &DxError| {
+            let _closed = show_wrote(invocation, stdout, wrote);
+            let message = format!("pinned {to} but {}", what.message());
+            let failure = upgrade_failed(&message, what.exit_code())
+                .with_next(format!("fix the error above and run `{retry}`."));
+            fail(invocation, stdout, stderr, &failure)
+        };
     let mut wrote = Vec::new();
     if edits_module || hands_off {
         let bazel = match pinned_bazel(workspace, runner, query_runner) {
@@ -455,10 +464,7 @@ fn upgrade_with(
             {
                 write_stderr(err, format_args!("dx: warning: {}\n", error.message()));
             }
-            if invocation.output != OutputMode::Json
-                && !summaries_suppressed(invocation)
-                && let Err(exit) = print_wrote(out, &wrote)
-            {
+            if let Err(exit) = show_wrote(invocation, out, &wrote) {
                 return exit;
             }
             return hand_off(invocation, workspace, runner, &bazel, to, out, err);
@@ -466,14 +472,14 @@ fn upgrade_with(
     }
     let before = dx_snapshot(workspace);
     if let Err(what) = refresh_files(workspace, &files, &mut wrote, err) {
-        return landed(out, err, &what);
+        return landed(out, err, &wrote, &what);
     }
     let bases = dx_adopt::base_changes(&before, &dx_snapshot(workspace));
     let conflicts = merge_overrides(workspace, &before, &mut wrote, err);
     let bazel =
         match refresh_with_pinned_bazel(invocation, workspace, runner, query_runner, &mut wrote) {
             Ok(bazel) => bazel,
-            Err(what) => return landed(out, err, &what),
+            Err(what) => return landed(out, err, &wrote, &what),
         };
     let ide_warning = refresh_ide(&bazel).map(|error| error.message().to_owned());
     finish_upgrade(
@@ -764,7 +770,7 @@ mod tests {
 
     fn write_patches(root: &Path) {
         let plan = dx_adopt::plan_user_patches(root).expect("plan");
-        let _unused = user_patches::apply(root, &plan).expect("patches");
+        user_patches::apply(root, &plan, &mut Vec::new()).expect("patches");
     }
 
     fn set_module_version(root: &Path, version: &str) {
@@ -940,47 +946,62 @@ mod tests {
 
     #[test]
     fn upgrade_merges_a_base_change_into_an_override_copy() {
-        let (_scratch, root, fresh, stale) = stale_typos("dx-adopt-upgrade-merge-");
-        let old = blob(&root, TYPOS_BASE);
-        let mine = "# mine\n";
-        let text = format!("# dx: override of base {old}\n{mine}{stale}");
-        fs::write(root.join("typos.toml"), text).expect("root");
-        let (code, out, err) = run(&upgrade(&["--apply"]), &root);
-        assert_eq!(code, 0i32, "{out}{err}");
-        let new = blob(&root, TYPOS_BASE);
-        assert_eq!(
-            fs::read_to_string(root.join("typos.toml")).expect("root"),
-            format!("# dx: override of base {new}\n{mine}{fresh}")
-        );
-        assert!(wrote(&out).contains(&"typos.toml"), "{out}");
+        for base_only_in_git in [false, true] {
+            let (_scratch, root, fresh, stale) = stale_typos("dx-adopt-upgrade-merge-");
+            dx_test_git::init_main(&root, &root);
+            let old = dx_test_git::git_ok(&root, &root, &["hash-object", "-w", "--", TYPOS_BASE]);
+            if base_only_in_git {
+                fs::write(root.join(TYPOS_BASE), "another base\n").expect("later base");
+            }
+            let mine = "# mine\n";
+            let text = format!("# dx: override of base {old}\n{mine}{stale}");
+            fs::write(root.join("typos.toml"), text).expect("root");
+            let (code, out, err) = run(&upgrade(&["--apply"]), &root);
+            assert_eq!(code, 0i32, "{out}{err}");
+            let new = blob(&root, TYPOS_BASE);
+            assert_eq!(
+                fs::read_to_string(root.join("typos.toml")).expect("root"),
+                format!("# dx: override of base {new}\n{mine}{fresh}")
+            );
+            assert!(wrote(&out).contains(&"typos.toml"), "{out}");
+        }
     }
 
     #[test]
     fn upgrade_leaves_markers_and_fails_on_an_override_conflict() {
-        let (_scratch, root, _fresh, stale) = stale_typos("dx-adopt-upgrade-conflict-");
-        let old = blob(&root, TYPOS_BASE);
-        let edited = stale.replace("# old\n", "# edited\n");
-        let text = format!("# dx: override of base {old}\n{edited}");
-        fs::write(root.join("typos.toml"), text).expect("root");
-        let (code, out, err) = run(&upgrade(&["--apply"]), &root);
-        assert_ne!(code, 0i32, "{out}{err}");
-        let merged = fs::read_to_string(root.join("typos.toml")).expect("root");
-        assert!(
-            merged.lines().any(|line| line == "<<<<<<< your file"),
-            "{merged}"
-        );
-        assert_eq!(
-            err.lines().next(),
-            Some("typos.toml: merge conflict, resolve the markers"),
-            "{err}"
-        );
-        failed(
-            &err,
-            &format!(
+        for json in [false, true] {
+            let (_scratch, root, _fresh, stale) = stale_typos("dx-adopt-upgrade-conflict-");
+            let old = blob(&root, TYPOS_BASE);
+            let edited = stale.replace("# old\n", "# edited\n");
+            let text = format!("# dx: override of base {old}\n{edited}");
+            fs::write(root.join("typos.toml"), text).expect("root");
+            let args: &[&str] = if json {
+                &["--apply", "--output=json"]
+            } else {
+                &["--apply"]
+            };
+            let (code, out, err) = run(&upgrade(args), &root);
+            assert_ne!(code, 0i32, "{out}{err}");
+            let merged = fs::read_to_string(root.join("typos.toml")).expect("root");
+            assert!(
+                merged.lines().any(|line| line == "<<<<<<< your file"),
+                "{merged}"
+            );
+            assert_eq!(
+                err.lines().next(),
+                Some("typos.toml: merge conflict, resolve the markers"),
+                "{err}"
+            );
+            let message = format!(
                 "pinned {} but 1 override(s) have merge conflicts; resolve the markers",
                 module()
-            ),
-        );
+            );
+            if json {
+                assert_eq!(event(&json_events(&out), "error")["message"], message);
+            } else {
+                failed(&err, &message);
+            }
+        }
     }
 
     #[test]
@@ -1880,6 +1901,60 @@ mod tests {
         let (code_2, out, err_2) = apply_with(&root, &Bazels::only("bazel"));
         assert_eq!(code_2, 0i32, "{out}{err_2}");
         assert_eq!(wrote(&out), [ROOT_LOCK], "{out}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_blocked_refresh_lists_the_files_it_changed_and_a_rerun_finishes() {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let mode = |dir: &Path, bits: u32| {
+            fs::set_permissions(dir, fs::Permissions::from_mode(bits)).expect("chmod");
+        };
+        let [claude, codex] = [HOOK_FILES[0].path, HOOK_FILES[1].path];
+        dx_test_scratch::obey_permissions();
+        for (blocked, stale, changed, left) in [
+            (
+                ".codex",
+                [claude, codex],
+                format!("wrote {claude}"),
+                format!("wrote {codex}"),
+            ),
+            (
+                ".cache/dx/config/stray",
+                [".dx/stray", ".cache/dx/config/stray/old"],
+                "removed .dx/stray".to_owned(),
+                "removed .cache/dx/config/stray/old".to_owned(),
+            ),
+        ] {
+            let (_scratch, root) = pinned("dx-adopt-upgrade-blocked-", module());
+            let init = invocation(&["init", "--apply", "--agents=claude,codex"]);
+            let (adopted, _, init_err) = run(&init, &root);
+            assert_eq!(adopted, 0i32, "{init_err}");
+            let old = module_text(&root).replacen(module(), OLD, 1);
+            fs::write(root.join("MODULE.bazel"), old).expect("old pin");
+            for path in stale {
+                dx_testing::write(&root.join(path), "{}\n");
+            }
+            mode(&root.join(blocked), 0o500);
+            let (code, out, err) = apply_with(&root, &Bazels::only("bazel"));
+            assert_ne!(code, 0i32, "{blocked}: {out}");
+            let diagnostics = stderr_diagnostics(&err);
+            assert_eq!(diagnostics.len(), 1, "{blocked}: {err}");
+            assert_eq!(diagnostics[0].0, "upgrade_failed", "{blocked}: {err}");
+            assert_eq!(
+                out.lines().collect::<Vec<_>>(),
+                ["wrote MODULE.bazel", "wrote MODULE.bazel.lock", &changed],
+                "{blocked}: {err}"
+            );
+            mode(&root.join(blocked), 0o755);
+            let (rerun, rerun_out, rerun_err) = apply_with(&root, &Bazels::only("bazel"));
+            assert_eq!(rerun, 0i32, "{blocked}: {rerun_out}{rerun_err}");
+            assert!(
+                rerun_out.lines().any(|line| line == left),
+                "{blocked}: {rerun_out}"
+            );
+        }
     }
 
     #[test]

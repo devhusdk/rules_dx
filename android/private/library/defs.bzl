@@ -6,9 +6,9 @@ load(":sdk_api.bzl", "SDK_HOST_COMPATIBLE_WITH")
 
 visibility(["//android", "//android/private/packaging", "//android/tests/..."])
 
-SDK_COMPATIBLE_WITH = SDK_HOST_COMPATIBLE_WITH or select({
+SDK_COMPATIBLE_WITH = select({
     Label("//core/platforms:linux_arm64"): unsupported("android"),
-    "//conditions:default": [],
+    "//conditions:default": SDK_HOST_COMPATIBLE_WITH,
 })
 
 def android_resources(name, manifest, resource_files, custom_package = None, target_compatible_with = [], **kwargs):

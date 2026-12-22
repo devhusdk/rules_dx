@@ -661,7 +661,7 @@ mod tests {
     }
 
     #[test]
-    fn names_a_file_without_its_marker() {
+    fn a_file_without_its_marker_is_named_and_nothing_is_written() {
         let dir = dx_test_scratch::tempdir("dx-release-");
         fixture(dir.path());
         fs::write(dir.path().join("cli/prebuilt/pins.bzl"), "x\n").unwrap();
@@ -671,6 +671,7 @@ mod tests {
             error.to_string(),
             "cli/prebuilt/pins.bzl: no line with `DX_VERSION = \"`"
         );
+        assert!(read_file(dir.path(), "MODULE.bazel").contains("    version = \"0.0.0\","));
     }
 
     #[test]

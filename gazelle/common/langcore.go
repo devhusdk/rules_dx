@@ -151,7 +151,7 @@ func CustomRunnerTests(file *rule.File, other []*rule.Rule, kind, defaultRunner 
 	return names
 }
 
-func MergeStaleOwned(args language.GenerateArgs, result language.GenerateResult, kinds map[string]rule.KindInfo, owns func(*rule.Rule) bool) language.GenerateResult {
+func MergeStaleOwned(args language.GenerateArgs, result language.GenerateResult, kinds map[string]rule.KindInfo, owns func(*rule.Rule) bool, written ...*rule.Rule) language.GenerateResult {
 	desired := make(map[string]bool, len(result.Gen))
 	for _, r := range result.Gen {
 		desired[r.Kind()+"\x00"+r.Name()] = true
@@ -172,7 +172,7 @@ func MergeStaleOwned(args language.GenerateArgs, result language.GenerateResult,
 		}
 		result.Empty = append(result.Empty, rule.NewRule(existing.Kind(), existing.Name()))
 	}
-	return result
+	return dropOrphans(args, result, kinds, written)
 }
 
 func HasComputedSources(r *rule.Rule) bool {
@@ -196,7 +196,10 @@ func hasExcludedSource(args language.GenerateArgs, r *rule.Rule) bool {
 
 func GeneratedBinary(r *rule.Rule, attr string) bool {
 	target, ok := strings.CutSuffix(r.Name(), BinaryName(""))
-	return ok && target != "" && slices.Contains(r.AttrStrings(attr), ":"+target)
+	main := path.Base(r.AttrString("main"))
+	return ok && target != "" && slices.ContainsFunc(r.AttrStrings(attr), func(library string) bool {
+		return library == ":"+target || library == ":"+strings.TrimSuffix(main, path.Ext(main))
+	})
 }
 
 func CoveredBinary(file *rule.File, kind, want string, covers func(*rule.Rule) bool) bool {

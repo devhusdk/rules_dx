@@ -972,7 +972,7 @@ on the source, the push is skipped. The run prints
 
 A live run refuses, with exit code 1, when:
 
-- The nuspec version is `0.0.0`.
+- The nuspec version is `0.0.0` or `0.0.0-dryrun`.
 - `NUGET_API_TOKEN` is missing.
 - `NUGET_PUBLISH_APPROVED=1` is missing.
 

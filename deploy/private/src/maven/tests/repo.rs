@@ -194,3 +194,30 @@ fn maven_file_repo_keeps_qualified_versions() {
     assert!(dir.join("demo-1.0-SNAPSHOT+b5.pom.sha256").is_file());
     assert!(house.join("com/example/demo/maven-metadata.xml").is_file());
 }
+
+#[test]
+fn a_pom_of_another_version_is_refused_before_anything_is_staged() {
+    let scratch = scratch_dir();
+    let jar = scratch.path().join("demo.jar");
+    fs::write(&jar, b"jar").expect("write jar");
+    let pom = scratch.path().join("demo.pom");
+    fs::write(&pom, central_pom("com.example", "demo", "1.0.0")).expect("write pom");
+    let outdir = scratch.path().join("out");
+    fs::create_dir_all(&outdir).expect("outdir");
+    let error = maven_build_file_repo(
+        &MavenFiles {
+            jar: &jar,
+            pom: &pom,
+            classified: &[],
+        },
+        &outdir,
+        "com.example",
+        "demo",
+        "1.1.0",
+        None,
+    )
+    .expect_err("refused")
+    .to_string();
+    assert!(error.contains("demo:1.1.0"), "{error}");
+    assert_eq!(fs::read_dir(&outdir).expect("outdir").count(), 0);
+}

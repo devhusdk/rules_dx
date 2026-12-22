@@ -83,33 +83,15 @@ pub const fn summaries_suppressed(invocation: &Invocation) -> bool {
 #[must_use]
 #[inline]
 pub fn execute_adoption(invocation: &Invocation, env: AdoptEnv<'_>) -> i32 {
-    let AdoptEnv {
-        err,
-        out,
-        query_runner,
-        refresh_ide,
-        registry,
-        runner,
-        workspace,
-    } = env;
     match invocation.command {
-        Command::Init => init::execute_init(invocation, workspace, out, err),
-        Command::Upgrade => upgrade::execute_upgrade(
-            invocation,
-            AdoptEnv {
-                err,
-                out,
-                query_runner,
-                refresh_ide,
-                registry,
-                runner,
-                workspace,
-            },
-        ),
-        Command::Status => status::execute_status(invocation, workspace, runner, out, err),
-        Command::Config => config::execute_config(invocation, workspace, out, err),
-        Command::Completion => completion::execute_completion(invocation, out, err),
-        Command::Explain => explain::execute_explain(invocation, out, err),
+        Command::Init => init::execute_init(invocation, env),
+        Command::Upgrade => upgrade::execute_upgrade(invocation, env),
+        Command::Status => {
+            status::execute_status(invocation, env.workspace, env.runner, env.out, env.err)
+        }
+        Command::Config => config::execute_config(invocation, env.workspace, env.out, env.err),
+        Command::Completion => completion::execute_completion(invocation, env.out, env.err),
+        Command::Explain => explain::execute_explain(invocation, env.out, env.err),
         Command::Security
         | Command::License
         | Command::Lint
@@ -131,7 +113,12 @@ pub fn execute_adoption(invocation: &Invocation, env: AdoptEnv<'_>) -> i32 {
         | Command::Docs
         | Command::Worktree
         | Command::Fuzz
-        | Command::Fetch => pre_exec(invocation.output, out, err, "not an adoption command"),
+        | Command::Fetch => pre_exec(
+            invocation.output,
+            env.out,
+            env.err,
+            "not an adoption command",
+        ),
     }
 }
 

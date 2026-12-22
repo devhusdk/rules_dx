@@ -4,18 +4,11 @@ mod changed_coverage_tests;
 
 pub mod first_run;
 mod generate;
-pub(crate) mod ide_refresh;
 mod lock_tools;
-mod managed;
-mod managed_codegen;
-mod managed_env;
-mod managed_prepare;
-mod managed_staging;
 pub mod preset_sync;
 mod profile_report;
 pub mod remote_cache;
 mod run;
-mod sync_prune;
 mod test_filter;
 #[cfg(test)]
 pub(crate) mod test_support;
@@ -48,7 +41,6 @@ pub use dx_exec_core::failure::{
     cancel, install_panic_events, install_panic_hint, set_usage_command,
 };
 pub use dx_exec_worktree::{hook_kind, run_worktree_hook};
-pub(crate) use managed_env::{ENV_ARTIFACTS_DIR, ENV_VALUES_FILE};
 
 pub(crate) fn execute_until(
     invocation: &Invocation,
@@ -409,7 +401,7 @@ fn dispatch_inner(invocation: &Invocation, env: Env<'_>) -> i32 {
             dx_atomic_fs::commit::DEFAULT_COMMIT_LOCK_TIMEOUT,
         ),
         Command::Lock => dx_exec_lock::execute_lock(invocation, env),
-        Command::Sync => managed::execute_managed(invocation, env),
+        Command::Sync => dx_exec_sync::execute_managed(invocation, env),
         Command::Security if invocation.verify.is_some() => {
             dx_exec_security::execute_verify(invocation, env)
         }

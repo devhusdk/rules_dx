@@ -349,7 +349,7 @@ fn consumer_dependency_sets_audit_and_reject_edit() {
     assert_eq!(
         notices,
         ["audit_license_clean"],
-        "license passes with no packages: {license}"
+        "license passes when every package has a license: {license}"
     );
     assert_eq!(
         finished(&license),

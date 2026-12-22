@@ -25,7 +25,18 @@ package at a time.
    bazel_dep(name = "rules_dx", version = "...")
    ```
 
-4. Preview what `dx init` would write, then write it:
+4. Use the Bazel that rules_dx needs. `.bazelversion` names the Bazel that
+   Bazelisk runs. If your repo has that file, write the version from the
+   `bazel` line of `dx status` to it, then run your tests again:
+
+   ```sh
+   dx status
+   bazel test //...
+   ```
+
+   If it has none, `dx init --apply` in the next step writes it.
+
+5. Preview what `dx init` would write, then write it:
 
    ```sh
    dx init
@@ -37,7 +48,7 @@ package at a time.
    to skip that step. Commit `MODULE.bazel.lock`, the file where Bazel records
    the exact versions it resolved.
 
-5. Build your existing targets through `dx`:
+6. Build your existing targets through `dx`:
 
    ```sh
    dx build //pkg/...
@@ -45,24 +56,24 @@ package at a time.
 
    `//pkg/...` means every target under the `pkg` directory.
 
-6. Move one package. A package is a directory with a `BUILD.bazel` file.
+7. Move one package. A package is a directory with a `BUILD.bazel` file.
    Change its `load()` lines, which say which `.bzl` file each rule comes from.
    The labels start with `@rules_dx//`. A label is a Bazel name for a file or
    target: `@repo//path:name`.
 
-7. Check the package:
+8. Check the package:
 
    ```sh
    dx check //pkg/...
    ```
 
-8. Test the package:
+9. Test the package:
 
    ```sh
    dx test //pkg/...
    ```
 
-9. Move the next package.
+10. Move the next package.
 
 ## Example
 
@@ -83,14 +94,22 @@ load("@rules_dx//python:defs.bzl", "python_library", "python_test")
 ```
 
 For other languages, look up the dx rule in
-[Rule names](cli/commands/README.md#rule-names).
+[Rule names](https://devhusdk.github.io/rules_dx/docs/supported-surface.html#rule-names).
 
 ## Roll back
 
 - One package: restore its `load()` lines.
 - The rules_dx version: run `dx upgrade --to <version> --apply`
   ([`dx upgrade`](cli/commands/upgrade.md)).
-- All of rules_dx: delete the `bazel_dep` line from `MODULE.bazel`.
+- All of rules_dx:
+  1. Restore the `load()` lines of every package you moved. Delete the
+     `BUILD.bazel` files that `dx generate` wrote.
+  2. In `MODULE.bazel`, delete the `bazel_dep` line, the `include()` of
+     `third_party/rules_dx`, and every extension and `use_repo()` that loads
+     from `@rules_dx`.
+  3. Delete `.dx/` and `third_party/rules_dx/`.
+  4. Put your own Bazel version back in `.bazelversion`.
+  5. Run `bazel test //...` with plain Bazel.
 
 ## Reference
 

@@ -1,9 +1,7 @@
 package common
 
 import (
-	"os"
 	"path"
-	"path/filepath"
 	"strings"
 	"sync"
 
@@ -13,16 +11,21 @@ import (
 type moduleData struct {
 	text  string
 	calls []*build.CallExpr
+	errs  []error
 }
 
 var modules sync.Map
 
 func loadModule(repoRoot string) moduleData {
-	if m, ok := modules.Load(repoRoot); ok {
-		return m.(moduleData)
+	loaded, ok := modules.Load(repoRoot)
+	if !ok {
+		loaded, _ = modules.LoadOrStore(repoRoot, readModule(repoRoot))
 	}
-	m, _ := modules.LoadOrStore(repoRoot, readModule(repoRoot))
-	return m.(moduleData)
+	m := loaded.(moduleData)
+	for _, err := range m.errs {
+		Errors.Add(GenerationError{Language: "module", Package: InPackage(""), Message: "module: " + err.Error()})
+	}
+	return m
 }
 
 func moduleCalls(repoRoot string) []*build.CallExpr {
@@ -42,15 +45,16 @@ func readModule(repoRoot string) moduleData {
 			return
 		}
 		seen[rel] = true
-		data, err := os.ReadFile(filepath.Join(repoRoot, filepath.FromSlash(rel)))
+		file := &build.File{}
+		err := ReadManifest(repoRoot, rel, func(content []byte) (err error) {
+			if rel == "MODULE.bazel" {
+				m.text = string(content)
+			}
+			file, err = build.ParseModule(rel, content)
+			return err
+		})
 		if err != nil {
-			return
-		}
-		if rel == "MODULE.bazel" {
-			m.text = string(data)
-		}
-		file, err := build.ParseModule(rel, data)
-		if err != nil {
+			m.errs = append(m.errs, err)
 			return
 		}
 		for _, stmt := range file.Stmt {

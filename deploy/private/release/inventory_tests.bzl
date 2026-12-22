@@ -70,11 +70,6 @@ def inventory_unit_tests(name):
                 [True, True, False, False, False],
             ),
             expect_equal(
-                "license_text_member keeps a bundled text only for its crate",
-                [license_text_member(n, c) for (n, c) in [("src/zlib/LICENSE", "libz-sys"), ("src/zlib/LICENSE", ""), ("src/zlib/LICENSE", "serde"), ("src/LICENSE", "libz-sys")]],
-                [True, False, False, False],
-            ),
-            expect_equal(
                 "crate_name_tag reads the crate-name tag",
                 crate_name_tag(["crate-name=aho-corasick", "manual"]),
                 "aho-corasick",

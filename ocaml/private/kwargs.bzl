@@ -4,7 +4,7 @@ load("//core:platform_support.bzl", "compatible_with", "lang_support")
 load("//core:wrapper.bzl", "dx_language_kwargs")
 load("//ocaml/private/toolchain:cells.bzl", "OCAML_PLATFORM_CELLS")
 
-visibility(["//ocaml/private/tools", "//ocaml/tests"])
+visibility(["//ocaml/private/tools", "//ocaml/tests", "//tools/prebuilt"])
 
 PLATFORM_SUPPORT = lang_support("ocaml", OCAML_PLATFORM_CELLS)
 

@@ -484,7 +484,7 @@ fn check_coverage_phase_applies_the_dx_toml_minimum() {
         .expect("coverage phase");
     let runner = harness_101.runner();
     let (mut out, mut err) = (Vec::new(), Vec::new());
-    let (code, _, _) = super::workflow::execute_workflow_phase(
+    let (code, _, _) = dx_exec_workflow::execute_workflow_phase(
         &phase,
         harness_101.env(&runner, &mut out, &mut err),
     );
@@ -596,9 +596,8 @@ fn unreadable_untracked_source_is_unavailable() {
     harness.write_source("src/n.py", "a = 1\n");
     let full = harness.workspace.join("src/n.py");
     fs::set_permissions(&full, Permissions::from_mode(0o000)).expect("chmod");
-    let Err(unreadable) = fs::read(&full) else {
-        return;
-    };
+    dx_test_scratch::obey_permissions();
+    let unreadable = fs::read(&full).expect_err("the mode forbids reading");
     script(&harness, &changes("", "src/n.py\0"));
     coverage_minimums(&harness, "min_changed_lines = 60");
     let (code, out, _) = harness.run(&["coverage", "--output=json"]);

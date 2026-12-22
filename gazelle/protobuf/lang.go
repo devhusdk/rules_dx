@@ -298,6 +298,7 @@ func addProtoRefs(args language.GenerateArgs, result language.GenerateResult, en
 		case csKind:
 			r.SetAttr("deps", []string{csRuntime})
 		}
+		common.InheritTestonly(args.File, kinds[LibraryKind], lib, r)
 		if common.ShouldSetVisibility(args) {
 			r.SetAttr("visibility", []string{"//visibility:public"})
 		}

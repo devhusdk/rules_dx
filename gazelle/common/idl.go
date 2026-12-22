@@ -51,7 +51,7 @@ func idlBindingKinds(spec IDLSpec) map[string]rule.KindInfo {
 		kinds[b.Kind] = rule.KindInfo{
 			MatchAttrs:     []string{b.Attr},
 			NonEmptyAttrs:  map[string]bool{b.Attr: true},
-			MergeableAttrs: map[string]bool{b.Attr: true, "visibility": true, "testonly": true},
+			MergeableAttrs: map[string]bool{b.Attr: true},
 		}
 	}
 	return kinds
@@ -99,9 +99,7 @@ func addIDLBindings(spec IDLSpec, args language.GenerateArgs, result language.Ge
 			} else {
 				r.SetAttr("deps", []string{":" + lib.Name()})
 			}
-			if lib.AttrBool("testonly") {
-				r.SetAttr("testonly", true)
-			}
+			InheritTestonly(args.File, LibraryKindInfo(), lib, r)
 			r.SetAttr("visibility", []string{"//visibility:public"})
 			result.Gen = append(result.Gen, r)
 			result.Imports = append(result.Imports, nil)

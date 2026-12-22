@@ -645,7 +645,7 @@ pub(crate) mod shell_in {
     pub(crate) struct ShellIn {
         _scratch: dx_test_scratch::TempDir,
         _shell: dx_test_scratch::KillOnDrop,
-        pub caller: u32,
+        pub(crate) caller: u32,
     }
 
     impl ShellIn {

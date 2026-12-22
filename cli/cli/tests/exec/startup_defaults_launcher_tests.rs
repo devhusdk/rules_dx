@@ -179,6 +179,7 @@ fn a_startup_failure_names_its_code_and_next_step_in_text_and_json() {
     let unreadable = root.join("unreadable");
     fs::create_dir_all(unreadable.join("MODULE.bazel")).expect("a directory as the marker");
     let text = |path: &Path| path.to_string_lossy().into_owned();
+    let home = text(root);
     let missing = text(&root.join("no-such-dir"));
     let below_a_file = text(&root.join("MODULE.bazel").join("profiles"));
     let unreadable = text(&unreadable);
@@ -198,7 +199,12 @@ fn a_startup_failure_names_its_code_and_next_step_in_text_and_json() {
         (
             "unwritable_profile_dir",
             &["status"],
-            &[("DX_PROFILE_DIR", &below_a_file)],
+            &[
+                ("BAZEL_TEST", ""),
+                ("HOME", &home),
+                ("USERPROFILE", &home),
+                ("DX_PROFILE_DIR", &below_a_file),
+            ],
         ),
         (
             "completion_failed",

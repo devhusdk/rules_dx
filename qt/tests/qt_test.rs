@@ -3,7 +3,6 @@ extern crate alloc;
 #[cfg(test)]
 mod tests {
     use alloc::collections::{BTreeMap, BTreeSet};
-    use core::time::Duration;
     use dx_testing::CommandExt as _;
     use dx_testing::env_file;
     use std::path::{Path, PathBuf};
@@ -441,7 +440,7 @@ mod tests {
             let console_keeps_qt_from_blocking_on_a_message_box = CREATE_NEW_CONSOLE;
             let _command = command.creation_flags(console_keeps_qt_from_blocking_on_a_message_box);
         }
-        dx_testing::run_command(&mut command, Duration::from_secs(120)).expect("run gui check")
+        dx_testing::run_command(&mut command).expect("run gui check")
     }
 
     #[test]
@@ -498,8 +497,7 @@ mod tests {
         let mut command = dx_testing::command_for(&fixture, &envs).expect("command");
         let no_console_window_as_under_bazel = DETACHED_PROCESS;
         let _command = command.creation_flags(no_console_window_as_under_bazel);
-        let run =
-            dx_testing::run_command(&mut command, Duration::from_secs(30)).expect("run fixture");
+        let run = dx_testing::run_command(&mut command).expect("run fixture");
         assert!(!run.status.success(), "{}", run.combined());
         assert!(
             run.stderr.contains("Available platform plugins are:"),

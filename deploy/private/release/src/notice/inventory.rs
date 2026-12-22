@@ -1,8 +1,4 @@
-extern crate alloc;
-
 use alloc::collections::BTreeMap;
-use core::error::Error;
-use core::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -60,25 +56,31 @@ struct JoinedCrate {
     words: String,
 }
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 pub(crate) enum InventoryError {
+    #[error("inventory: {name}@{version} is listed twice ({first} and {second})")]
     Duplicate {
         first: String,
         name: String,
         second: String,
         version: String,
     },
+    #[error("inventory: {name}@{version} text {text} is empty")]
     EmptyText {
         name: String,
         text: String,
         version: String,
     },
+    #[error("inventory: {name}@{version} license.toml [[inventory]] license {} differs from the declared license {}", quoted(.inventory), quoted(.license))]
     InventoryLicense {
         inventory: String,
         license: String,
         name: String,
         version: String,
     },
+    #[error(
+        "inventory: {name}@{version} license.toml [[inventory]] text {url} has sha256 {got}, want {want}"
+    )]
     InventoryTextDigest {
         got: String,
         name: String,
@@ -86,264 +88,58 @@ pub(crate) enum InventoryError {
         version: String,
         want: String,
     },
+    #[error(
+        "inventory: {name}@{version} license.toml [[inventory]] text {url} is not among the inventory_texts inputs"
+    )]
     InventoryTextMissing {
         name: String,
         url: String,
         version: String,
     },
-    Io(PathIoError),
-    Json(serde_json::Error),
-    Manifest(DxError),
+    #[error("{0}")]
+    Io(#[from] PathIoError),
+    #[error("inventory: {0}")]
+    Json(#[source] serde_json::Error),
+    #[error("inventory: {0}")]
+    Manifest(#[source] DxError),
+    #[error(
+        "inventory: missing-notice-text: {name}@{version} ({license}) ships no LICENSE*/COPYING*/NOTICE* file; add a license.toml [[inventory]] texts entry or exception"
+    )]
     MissingNotice {
         license: String,
         name: String,
         version: String,
     },
+    #[error("inventory: {name}@{version} ({label}) declares no license in its {}", Ecosystem::Cargo.manifest_name())]
     NoManifestLicense {
         label: String,
         name: String,
         version: String,
     },
-    Policy(PolicyProblem),
+    #[error("inventory: {0}")]
+    Policy(#[source] PolicyProblem),
+    #[error("inventory: {name}@{version} {source}")]
     Read {
         name: String,
         source: PathIoError,
         version: String,
     },
-    Runtimes(RuntimesError),
-    Schema {
-        found: String,
-    },
+    #[error("{0}")]
+    Runtimes(#[source] RuntimesError),
+    #[error("inventory: schema {}, want {}", quoted(.found), quoted(SCHEMA))]
+    Schema { found: String },
+    #[error("inventory: {name}@{version} text {} has no UTF-8 file name", .path.display())]
     TextName {
         name: String,
         path: PathBuf,
         version: String,
     },
+    #[error("inventory: {name}@{version} lists text {text} twice")]
     TextTwice {
         name: String,
         text: String,
         version: String,
     },
-}
-
-impl fmt::Display for InventoryError {
-    #[inline]
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Json(source) => write!(f, "inventory: {source}"),
-            Self::Schema { found } => {
-                write!(
-                    f,
-                    "inventory: schema {}, want {}",
-                    quoted(found),
-                    quoted(SCHEMA)
-                )
-            }
-            Self::Duplicate {
-                first,
-                name,
-                second,
-                version,
-            } => write_duplicate(f, first, name, second, version),
-            Self::TextName {
-                name,
-                path,
-                version,
-            } => write!(
-                f,
-                "inventory: {name}@{version} text {} has no UTF-8 file name",
-                path.display()
-            ),
-            Self::Read {
-                name,
-                source,
-                version,
-            } => write!(f, "inventory: {name}@{version} {source}"),
-            Self::EmptyText {
-                name,
-                text,
-                version,
-            } => write!(f, "inventory: {name}@{version} text {text} is empty"),
-            Self::TextTwice {
-                name,
-                text,
-                version,
-            } => write!(f, "inventory: {name}@{version} lists text {text} twice"),
-            Self::NoManifestLicense {
-                label,
-                name,
-                version,
-            } => write_no_manifest_license(f, label, name, version),
-            Self::Policy(source) => write!(f, "inventory: {source}"),
-            Self::MissingNotice {
-                license,
-                name,
-                version,
-            } => write_missing_notice(f, license, name, version),
-            Self::InventoryTextMissing { name, url, version } => write!(
-                f,
-                "inventory: {name}@{version} license.toml [[inventory]] text {url} is not among the inventory_texts inputs"
-            ),
-            Self::InventoryTextDigest {
-                got,
-                name,
-                url,
-                version,
-                want,
-            } => write_text_digest(f, got, name, url, version, want),
-            Self::InventoryLicense {
-                inventory,
-                license,
-                name,
-                version,
-            } => write_inventory_license(f, inventory, license, name, version),
-            Self::Manifest(source) => write!(f, "inventory: {source}"),
-            Self::Runtimes(source) => write!(f, "{source}"),
-            Self::Io(source) => write!(f, "{source}"),
-        }
-    }
-}
-
-impl Error for InventoryError {
-    #[inline]
-    fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match self {
-            Self::Json(source) => Some(source),
-            Self::Read {
-                name: _name,
-                source,
-                version: _version,
-            } => Some(source),
-            Self::Io(source) => Some(source),
-            Self::Policy(source) => Some(source),
-            Self::Manifest(source) => Some(source),
-            Self::Runtimes(source) => Some(source),
-            Self::Schema { found: _found } => None,
-            Self::Duplicate {
-                first: _first,
-                name: _name,
-                second: _second,
-                version: _version,
-            } => None,
-            Self::TextName {
-                name: _name,
-                path: _path,
-                version: _version,
-            } => None,
-            Self::EmptyText {
-                name: _name,
-                text: _text,
-                version: _version,
-            } => None,
-            Self::TextTwice {
-                name: _name,
-                text: _text,
-                version: _version,
-            } => None,
-            Self::NoManifestLicense {
-                label: _label,
-                name: _name,
-                version: _version,
-            } => None,
-            Self::MissingNotice {
-                license: _license,
-                name: _name,
-                version: _version,
-            } => None,
-            Self::InventoryTextMissing {
-                name: _name,
-                url: _url,
-                version: _version,
-            } => None,
-            Self::InventoryTextDigest {
-                got: _got,
-                name: _name,
-                url: _url,
-                version: _version,
-                want: _want,
-            } => None,
-            Self::InventoryLicense {
-                inventory: _inventory,
-                license: _license,
-                name: _name,
-                version: _version,
-            } => None,
-        }
-    }
-}
-
-impl From<PathIoError> for InventoryError {
-    #[inline]
-    fn from(source: PathIoError) -> Self {
-        Self::Io(source)
-    }
-}
-
-fn write_duplicate(
-    formatter: &mut fmt::Formatter<'_>,
-    first: &str,
-    name: &str,
-    second: &str,
-    version: &str,
-) -> fmt::Result {
-    write!(
-        formatter,
-        "inventory: {name}@{version} is listed twice ({first} and {second})"
-    )
-}
-
-fn write_no_manifest_license(
-    formatter: &mut fmt::Formatter<'_>,
-    label: &str,
-    name: &str,
-    version: &str,
-) -> fmt::Result {
-    write!(
-        formatter,
-        "inventory: {name}@{version} ({label}) declares no license in its {}",
-        Ecosystem::Cargo.manifest_name()
-    )
-}
-
-fn write_missing_notice(
-    formatter: &mut fmt::Formatter<'_>,
-    license: &str,
-    name: &str,
-    version: &str,
-) -> fmt::Result {
-    write!(
-        formatter,
-        "inventory: missing-notice-text: {name}@{version} ({license}) ships no LICENSE*/COPYING*/NOTICE* file; add a license.toml [[inventory]] texts entry or exception"
-    )
-}
-
-fn write_text_digest(
-    formatter: &mut fmt::Formatter<'_>,
-    got: &str,
-    name: &str,
-    url: &str,
-    version: &str,
-    want: &str,
-) -> fmt::Result {
-    write!(
-        formatter,
-        "inventory: {name}@{version} license.toml [[inventory]] text {url} has sha256 {got}, want {want}"
-    )
-}
-
-fn write_inventory_license(
-    formatter: &mut fmt::Formatter<'_>,
-    inventory: &str,
-    license: &str,
-    name: &str,
-    version: &str,
-) -> fmt::Result {
-    write!(
-        formatter,
-        "inventory: {name}@{version} license.toml [[inventory]] license {} differs from the declared license {}",
-        quoted(inventory),
-        quoted(license)
-    )
 }
 
 fn quoted(text: &str) -> String {

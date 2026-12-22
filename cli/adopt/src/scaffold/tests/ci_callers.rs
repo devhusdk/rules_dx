@@ -23,6 +23,7 @@ fn init_plans_every_file() {
         .map(|file| file.path)
         .collect();
     let mut want = [
+        ".bazelversion",
         ".devcontainer/devcontainer.json",
         ".bazelignore",
         ".gitattributes",

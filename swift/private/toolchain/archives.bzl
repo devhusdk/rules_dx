@@ -163,7 +163,11 @@ SWIFT_HOST_LIBS = [
     "libzstd.so.1",
 ]
 
-def _swift_linux_impl(repository_ctx):
+def swift_linux_impl(repository_ctx):
+    """Unpacks the toolchain after looking up the host libraries, so a library repository that fails to fetch costs no download or extraction."""
+    host_libs = repository_ctx.path(repository_ctx.attr.libs.same_package_label("BUILD.bazel")).dirname.get_child("host_libs")
+    for lib in SWIFT_HOST_LIBS:
+        repository_ctx.watch(host_libs.get_child(lib))
     version = repository_ctx.attr.version
     prefix = "swift-{}-RELEASE-ubuntu22.04{}".format(version, "-aarch64" if repository_ctx.attr.cell == "linux_arm64" else "")
     fetch_pinned(
@@ -185,9 +189,8 @@ def _swift_linux_impl(repository_ctx):
     elif not repository_ctx.path("usr/bin/llvm-strip").exists:
         repository_ctx.symlink("usr/bin/llvm-objcopy", "usr/bin/llvm-strip")
     _delete_unused(repository_ctx, target_only)
-    host_libs = repository_ctx.path(repository_ctx.attr.libs.same_package_label("BUILD.bazel")).dirname.get_child("host_libs")
     for lib in SWIFT_HOST_LIBS:
-        repository_ctx.copy(host_libs.get_child(lib), "usr/lib/swift/linux/" + lib, watch_src = "yes")
+        repository_ctx.copy(host_libs.get_child(lib), "usr/lib/swift/linux/" + lib, watch_src = "no")
         if not target_only:
             repository_ctx.symlink("usr/lib/swift/linux/" + lib, "usr/lib/" + lib)
     if not repository_ctx.path("usr/bin/ld").exists:
@@ -197,7 +200,7 @@ def _swift_linux_impl(repository_ctx):
     return repository_ctx.repo_metadata(reproducible = True)
 
 swift_linux_repo = repository_rule(
-    implementation = _swift_linux_impl,
+    implementation = swift_linux_impl,
     attrs = {
         "cell": attr.string(mandatory = True, values = ["linux_arm64", "linux_x86_64"]),
         "libs": attr.label(mandatory = True, doc = "A file of the libraries repository whose `host_libs` are copied in for the tools to load."),

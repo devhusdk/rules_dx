@@ -25,6 +25,12 @@ java_coverage_sandboxing_test = target_test(
     config_settings = coverage_subject_settings(),
 )
 
+def _jdk_without_jmods_impl(env, target):
+    jmods = [file.path for file in target[DefaultInfo].files.to_list()]
+    asserts.equals(env, [], jmods, "the JDK download holds jmods, which no Java toolchain reads")
+
+jdk_without_jmods_test = target_test(_jdk_without_jmods_impl)
+
 def _patched_jar_runtime_impl(ctx):
     env = analysistest.begin(ctx)
     actions = actions_with_mnemonic(env, "PatchJar")

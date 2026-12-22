@@ -167,7 +167,7 @@ pub(super) fn plan_init_files_full(
             path: ".bazelversion".to_owned(),
         },
         ScaffoldFile {
-            content: DEVCONTAINER_JSON.to_owned(),
+            content: devcontainer_json(),
             kind: FileKind::DevcontainerPins,
             path: ".devcontainer/devcontainer.json".to_owned(),
         },

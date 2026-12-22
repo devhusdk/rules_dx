@@ -119,3 +119,6 @@ consumers download as the prebuilt `dx-julia-internal-linux-x86_64.so`
 release asset. With that download, a Linux x86_64 target gets the
 source-built library from any exec host. A source build of the library
 needs a Linux exec host.
+
+Linux arm64, macOS and Windows run stock Julia, so two builds of the same
+package can differ in bytes, which can only cost extra rebuilds.

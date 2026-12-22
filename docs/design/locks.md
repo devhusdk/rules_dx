@@ -10,8 +10,7 @@ This page fixes how languages lock, fetch and resolve third-party packages. Tool
 
 ## Registry
 
-- Each ecosystem has one entry under `setup.hubs` in the `lang.json` of its first language below; the others name only it.
-- The entry holds `ecosystem`, `manifest`, `lock`, `state`, `extension`, `tag`, `hub`, `resolver` and `imports`, and optionally `sources` and `toolchain_inputs`.
+- Each ecosystem has one entry under `setup.hubs` in the `lang.json` of one language. Every language that uses it lists its name in `ecosystems`.
 - `hub` is a repository name, or `*` for one repository per package.
 - Code reads these values only through the generated registry.
 - An ecosystem with no hub extension is not in `ecosystems`; a language with empty `ecosystems` has no set.
@@ -32,34 +31,9 @@ An ecosystem is upstream class when all three hold, else dx class.
 2. That file holds a digest for every archive.
 3. Gazelle resolves imports from that file.
 
-Upstream class, as ecosystem (languages): manifest; lock; hub.
-
-- `cargo` (rust): `Cargo.toml`; `Cargo.lock`; `crates`.
-- `uv` (python): `pyproject.toml`; `uv.lock`; `pypi`.
-- `npm` (javascript, typescript, astro, mdx, svelte, vue): `package.json`; `pnpm-lock.yaml`; `npm`.
-- `pub` (dart, flutter): `pubspec.yaml`; `pubspec.lock`; resolver `@rules_dx//dart/private/tools/lock`; `pub_deps`.
-- `go` (go): `go.mod`; `go.sum`; `*`.
-- `maven` (java, kotlin, scala): `libs.versions.toml`; `maven_install.json`; resolver `@rules_dx//java/private/tools/lock`; `maven`.
-- `julia` (julia): `Project.toml`; `Manifest.bazel.json`; `julia`.
-
-dx class, as ecosystem (languages): manifest; state; hub. The lock is `<ecosystem>.lock.json`.
-
-- `nuget` (csharp, fsharp, dotnet): `paket.dependencies`; `paket.lock`; `nuget`.
-- `ruby` (ruby): `Gemfile`; `Gemfile.lock`; `gems`.
-- `composer` (php): `composer.json`; `composer.lock`; `composer`.
-- `luarocks` (lua): `*.rockspec`; none; `rocks`.
-- `dub` (d): `dub.json`; `dub.lock.json`, state `dub.selections.json`; resolver `@rules_dx//d/private/tools/lock`; `dub`.
-- `zig` (zig): `build.zig.zon`; none; `zig`.
-- `hex` (elixir, erlang): `mix.exs`, else `rebar.config`; `mix.lock`, else `rebar.lock`; `hex`.
-- `cpan` (perl): `cpanfile`; `cpanfile.snapshot`; `cpan`.
-- `cabal` (haskell): `cabal.project`; `cabal.project.freeze`; `hackage`.
-- `opam` (ocaml): `*.opam`; `*.opam.locked`; `opam`.
-- `swiftpm` (swift): `Package.swift`; `Package.resolved`; `swiftpkg`.
-- `fpm` (fortran): `fpm.toml`; none; `fpm`.
-- `powershell` (powershell): `PSGallery.requirements.psd1`; none; `psgallery`.
-- `ansible` (ansible): `requirements.yml`; none; `ansible_collections`.
-- `bicep` (bicep): `*.bicep`; none; `bicep`.
-- `terraform` (terraform): `*.tf` and `*.tf.json`; `terraform.lock.json`, state `.terraform.lock.hcl`; resolver `@rules_dx//terraform/private/tools/lock`; `dx_terraform_providers`.
+- Upstream class: `cargo`, `go`, `julia`, `maven`, `npm`, `pub` and `uv`. `pnpm`, the hub of the pnpm program, has no lock.
+- The others are dx class. Its lock is `<ecosystem>.lock.json`.
+- `hex` reads `mix.exs` and `mix.lock`, else `rebar.config` and `rebar.lock`.
 
 ## Manifest
 
@@ -127,9 +101,11 @@ dx class, as ecosystem (languages): manifest; state; hub. The lock is `<ecosyste
 
 - Gazelle resolves a third-party import through the lock of the nearest set at or above it.
 - `# gazelle:dx_external` names a lock in another directory, renames a hub or turns an ecosystem off.
-- `imports` is `name`, where the ecosystem's fixed rule maps an import to a package name, or `provides`, where the longest matching entry wins.
-- Every dx class ecosystem uses `provides`. One Gazelle parser reads every dx lock.
-- An import of a locked package needs no `# gazelle:resolve` line. An import no lock provides fails generation and names the manifest to edit.
+- `imports` is `provides` when the lock lists each package's import names. The longest matching entry wins. One Gazelle parser reads these locks; `gazelle/common/external.go` registers the exceptions.
+- `imports` is `name` otherwise. The language's Gazelle code maps an import to a package name.
+- `cabal` is `name` without a mapping, because a solver plan has no module names. An import of a Hackage package needs a `# gazelle:resolve haskell` line.
+- No Gazelle language reads the `terraform` lock. Its `provides` holds the provider's source address.
+- Every other Gazelle language names its ecosystem in `External`. An import of a locked package then needs no `# gazelle:resolve` line, and an import no lock provides fails generation and names the manifest to edit.
 
 ## Checks
 

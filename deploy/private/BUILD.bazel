@@ -304,6 +304,25 @@ rust_binary(
     ],
 )
 
+rust_test(
+    name = "nfpm_stage_test",
+    size = "small",
+    srcs = ["nfpm_stage_test.rs"],
+    crate_name = "nfpm_stage_test",
+    data = [
+        ":nfpm_stage",
+        "//tools/testing/stub_tool",
+    ],
+    env = {
+        "DX_NFPM_STAGE": "$(rlocationpath :nfpm_stage)",
+        "DX_STUB_TOOL": "$(rlocationpath //tools/testing/stub_tool)",
+    },
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
+)
+
 subcommand_binary(
     name = "archiver",
     args_as = "named",

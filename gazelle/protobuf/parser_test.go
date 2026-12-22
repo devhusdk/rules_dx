@@ -35,8 +35,8 @@ func TestParse(t *testing.T) {
 		},
 		{
 			"option import",
-			"edition = \"2024\";\nimport option \"options.proto\";\n",
-			File{Imports: []string{"options.proto"}},
+			"edition = \"2024\";\nimport option \"options.proto\";\nimport \"x.proto\";\n",
+			File{Imports: []string{"x.proto"}, OptionImports: []string{"options.proto"}},
 		},
 		{
 			"comment markers in strings",

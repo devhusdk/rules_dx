@@ -14,13 +14,14 @@ import (
 )
 
 var statement = regexp.MustCompile(common.QuotedString +
-	`|\bimport\s*(?:(?:public|weak|option)\b\s*)?(` + common.QuotedString + `)\s*;` +
+	`|\bimport\s*(?:(?:public|weak|(option))\b\s*)?(` + common.QuotedString + `)\s*;` +
 	`|\b(service)\s+[A-Za-z_][A-Za-z0-9_]*\s*\{` +
 	`|\bpackage\s+([A-Za-z0-9_.]+)\s*;` +
 	`|\boption\s+(go_package|java_package|csharp_namespace)\s*=\s*(` + common.QuotedString + `)\s*;`)
 
 type File struct {
 	Imports         []string
+	OptionImports   []string
 	HasService      bool
 	GoImportPath    string
 	JavaPackage     string
@@ -29,19 +30,22 @@ type File struct {
 
 func Parse(content []byte) File {
 	imports := make(map[string]bool)
+	optionImports := make(map[string]bool)
 	options := make(map[string]string)
 	var file File
 	var pkg string
 	for _, m := range statement.FindAllStringSubmatch(string(common.StripIDLComments(content, false)), -1) {
 		switch {
 		case m[1] != "":
-			imports[unquote(m[1])] = true
+			optionImports[unquote(m[2])] = true
 		case m[2] != "":
-			file.HasService = true
+			imports[unquote(m[2])] = true
 		case m[3] != "":
-			pkg = cmp.Or(pkg, m[3])
+			file.HasService = true
 		case m[4] != "":
-			options[m[4]] = unquote(m[5])
+			pkg = cmp.Or(pkg, m[4])
+		case m[5] != "":
+			options[m[5]] = unquote(m[6])
 		}
 	}
 	option := func(name, fallback string) string {
@@ -51,6 +55,7 @@ func Parse(content []byte) File {
 		return fallback
 	}
 	file.Imports = slices.Sorted(maps.Keys(imports))
+	file.OptionImports = slices.Sorted(maps.Keys(optionImports))
 	file.GoImportPath, _, _ = strings.Cut(options["go_package"], ";")
 	file.JavaPackage = option("java_package", pkg)
 	file.CSharpNamespace = option("csharp_namespace", pascalPackage(pkg))
@@ -76,6 +81,7 @@ func (c fileCache) library(dir string, lib *rule.Rule) File {
 	var all File
 	for _, src := range lib.AttrStrings("srcs") {
 		file := c.get(filepath.Join(dir, src))
+		all.OptionImports = common.UnionStrings(all.OptionImports, file.OptionImports)
 		all.HasService = all.HasService || file.HasService
 		all.GoImportPath = cmp.Or(all.GoImportPath, file.GoImportPath)
 	}

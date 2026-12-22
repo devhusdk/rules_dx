@@ -19,6 +19,7 @@ rust_library(
         "//core/quality/adapter/scripting:quality_parsers_scripting",
         "//core/quality/exec:quality_exec_schema",
         "//core/quality/manifest:quality_manifest_lib",
+        "//core/quality/notebook:quality_notebook_lib",
         "//core/quality/result:quality_result",
     ],
 )
@@ -43,6 +44,7 @@ rust_test(
         "//core/quality/adapter/scripting:quality_parsers_scripting",
         "//core/quality/exec:quality_exec_schema",
         "//core/quality/manifest:quality_manifest_lib",
+        "//core/quality/notebook:quality_notebook_lib",
         "//core/quality/result:quality_result",
         "@dx_crates//serde_json",
     ],

@@ -82,7 +82,7 @@ impl RealBackend {
             )
         })?;
         let scratch = self.fresh_scratch(tool_id)?;
-        let around: Vec<&String> = call.siblings.keys().chain(call.resolve.keys()).collect();
+        let around: BTreeMap<&String, &String> = call.siblings.iter().chain(call.resolve).collect();
         let mut diagnostics = quality_parse::diagnose(
             stage, runs, call.files, &around, &scratch, execroot,
         )

@@ -8,6 +8,8 @@ load("//cc/private/toolchain/msvc:layout.bzl", "msvc_layout")
 load("//cc/private/toolchain/msvc:subject.bzl", "msvc_toolchain_subject")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 
+visibility("private")
+
 _ROOT = "cc\\tests\\fixtures\\msvc_layout\\"
 _VC = "sysroot\\Contents\\VC\\Tools\\MSVC\\14.44.35207\\"
 _SDK = "sysroot\\base\\c\\"

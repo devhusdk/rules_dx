@@ -2,6 +2,8 @@
 
 load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_match", "expect_true", "starlark_test")
 
+visibility("private")
+
 def fixture_execution_tests(name):
     starlark_test(
         name = name,

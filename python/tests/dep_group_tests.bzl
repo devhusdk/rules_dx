@@ -2,6 +2,8 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 
+visibility(["//gazelle/protobuf/tests/grpc"])
+
 _DEP_GROUP = str(Label("@rules_py//uv/private/constraints/dep_group:dep_group"))
 _BASELINE = str(Label("@rules_py//uv/private/constraints/dep_group:baseline"))
 

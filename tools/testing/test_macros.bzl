@@ -2,6 +2,8 @@
 
 load("//rust:defs.bzl", "rust_test")
 
+visibility(["//cc/...", "//cuda/...", "//java/...", "//javascript/...", "//kotlin/..."])
+
 def dx_format_test(name, tool, srcs, args, config = None, data = [], env = {}, **kwargs):
     """Runs a formatter tool over srcs as a test."""
     env = dict(env)

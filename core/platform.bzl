@@ -4,7 +4,7 @@ load("//core:platform_key.bzl", "target_has", "windows_os_attr")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load("//tools/platforms:defs.bzl", "HOST_PLATFORM", "moved_host_platform")
 
-visibility(["//android/...", "//appimage/...", "//apple/...", "//cc/...", "//core/...", "//deploy/...", "//dotnet/private/...", "//erlang/...", "//flutter/private/...", "//msix/...", "//ocaml/...", "//platforms/...", "//python/...", "//qt/...", "//rust/...", "//swift/...", "//tools/testing/conformance/..."])
+visibility(["//android/...", "//appimage/...", "//apple/...", "//cc/...", "//core/...", "//deploy/...", "//dotnet/private/...", "//erlang/...", "//flutter/private/...", "//msix/...", "//ocaml/...", "//platforms/...", "//python/...", "//qt/...", "//rust/...", "//swift/...", "//tools/docs/support_matrix/...", "//tools/testing/conformance/..."])
 
 DxProbePlatformInfo = provider(
     doc = "Operating system and cpu of the platform a probe was built for.",
@@ -22,6 +22,11 @@ PLATFORM_LABELS = {name: moved_host_platform(name) for name in HOST_PLATFORMS} |
     "ios_sim_x86_64": Label("@apple_support//platforms:ios_x86_64"),
     "wasip1_wasm32": Label("@rules_rust//rust/platform:wasip1"),
     "web_wasm32": Label("@rules_rust//rust/platform:wasm32"),
+}
+
+PLATFORM_LABEL_PREFIXES = {
+    str(Label("//tools/platforms:" + name) if name in HOST_PLATFORMS else label).partition("//")[2]: name
+    for name, label in PLATFORM_LABELS.items()
 }
 
 def platform_error(entry):

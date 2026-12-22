@@ -24,8 +24,3 @@ def quality_tool_flag(name):
     """Declares the label_flag name, defaulting to a dx_quality_tool of its TOOL_DEFAULTS binary."""
     dx_quality_tool(name = name + "_default", binary = TOOL_DEFAULTS[name])
     native.label_flag(name = name, build_setting_default = tool_flag_default(name), scope = "target")
-
-def quality_tool_fallbacks():
-    """Declares <flag>_fallback, a dx_quality_tool of the rules_dx-built tool, for each flag whose default carries none."""
-    for name, binary in TOOL_FALLBACKS.items():
-        dx_quality_tool(name = name + "_fallback", binary = binary)

@@ -6,6 +6,8 @@ load("//tools/docs:shard_files.bzl", "docs_shard_files_rule")
 load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "docs_shard_groups")
 load("//tools/docs/julia:defs.bzl", "julia_shard_action")
 
+visibility(["//core/quality/testdata", "//tools/docs/julia/fixture"])
+
 def _julia_docs_shard(target, ctx):
     if _JuliaInfo not in target or DocsShardInfo in target:
         return None

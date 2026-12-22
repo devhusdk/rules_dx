@@ -19,16 +19,13 @@ MACH_O_PLATFORMS = {
 }
 
 PLATFORM_SUPPORT = platform_support(
-    "//apple/private/ios:cell.bzl",
-    "APPLE_HOSTS",
-    [["@platforms//os:ios"], ["@platforms//os:macos"]],
     [Label("@platforms//os:ios"), Label("@platforms//os:macos")],
     "apple",
 )
 
 APPLE_HOSTS = compatible_with(PLATFORM_SUPPORT)
 
-APPLE_BUILD_HOST = exec_only("macos")
+APPLE_BUILD_HOST = exec_only("macos", "apple")
 
 def target_cell(ctx):
     """Returns the environment/arch cell of the target platform, or empty off iOS."""

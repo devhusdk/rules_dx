@@ -132,7 +132,6 @@ fn generate_apply_declares_the_rule_sets_of_the_build_files_gazelle_writes() {
         "",
     ));
     let inv = invocation(&["generate", "--apply"]);
-    harness.tree = crate::exec::source_tree(&inv, &harness.workspace);
     let runner = GazelleWrites {
         inner: harness.runner(),
         workspace: &harness.workspace,

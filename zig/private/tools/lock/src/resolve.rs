@@ -489,8 +489,7 @@ fn unchanged<'l>(old: &'l Lock, dependency: &Dependency) -> Option<&'l Package> 
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {
     let Some(hub) = dx_families::hub("zig") else {
-        drop(writeln!(io::stderr(), "zig has no registry entry"));
-        return 2;
+        return dx_lock::missing_hub("zig");
     };
     let spec = Spec::from(hub);
     dx_lock::run_process(&spec, &Zig::new(&spec, &HttpFetch::new()), args)

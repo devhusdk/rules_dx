@@ -6,7 +6,10 @@ visibility("public")
 
 DxUnavailableToolInfo = provider(
     doc = "Marks a stub standing in for a tool that is unavailable on this execution platform.",
-    fields = {"tool": "The tool name."},
+    fields = {
+        "message": "Why the tool does not run, or empty when the platform has no build.",
+        "tool": "The tool name.",
+    },
 )
 
 def _dx_unavailable_tool_impl(ctx):
@@ -14,7 +17,7 @@ def _dx_unavailable_tool_impl(ctx):
     launcher, _, runfiles = write_native_launcher(ctx, "fail=" + message + "\n")
     return [
         DefaultInfo(executable = launcher, runfiles = runfiles),
-        DxUnavailableToolInfo(tool = ctx.attr.tool),
+        DxUnavailableToolInfo(message = ctx.attr.message, tool = ctx.attr.tool),
     ]
 
 dx_unavailable_tool = rule(

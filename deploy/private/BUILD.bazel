@@ -2388,7 +2388,7 @@ standard_attrs_unit_tests(
     "hex_demo": "hex_deploy: staged hex_demo 0.0.0 (build_mode: <unset>)",
     "luarocks_demo": "luarocks_deploy: staged luarocks_demo 0.0.0-1 (build_mode: <unset>)",
     "maven_demo": "maven_deploy: staged com.example:maven_demo:0.0.0 (build_mode: <unset>)",
-    "npm_demo": "npm_deploy: released npm-demo (tag latest, access public, build_mode: <unset>)",
+    "npm_demo": "npm_deploy: staged npm-demo (tag latest, access public, build_mode: <unset>)",
     "nuget_demo": "nuget_deploy: staged nuget_demo 0.0.0 (build_mode: <unset>)",
     "octopus_demo": "octopus_deploy: staged octopus_demo 0.0.0 (build_mode: <unset>)",
     "opam-demo": "opam_deploy: would open a pull request to ocaml/opam-repository adding packages/demo/demo.1.0.0/opam (build_mode: <unset>)",

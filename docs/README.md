@@ -66,6 +66,7 @@ Read these in order:
 - [Watch](cli/commands/watch.md)
 - [Worktree](cli/commands/worktree.md)
 - [Windows](cli/commands/windows.md)
+- [Platforms](https://github.com/devhusdk/rules_dx/blob/main/platforms/README.md)
 - [Examples](https://github.com/devhusdk/rules_dx/blob/main/examples/README.md)
 - [Docs site](https://devhusdk.github.io/rules_dx/)
 

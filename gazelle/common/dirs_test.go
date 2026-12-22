@@ -225,3 +225,25 @@ func TestCachedLoadsOncePerRun(t *testing.T) {
 		}
 	}
 }
+
+func TestOnlyFoldersPipesSocketsAndDevicesAreNotRegular(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		mode fs.FileMode
+		want bool
+	}{
+		{"file", 0o644, true},
+		{"Windows reparse point such as a cloud placeholder", fs.ModeIrregular, true},
+		{"folder", fs.ModeDir, false},
+		{"pipe", fs.ModeNamedPipe, false},
+		{"socket", fs.ModeSocket, false},
+		{"block device", fs.ModeDevice, false},
+		{"character device", fs.ModeDevice | fs.ModeCharDevice, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := regular(tc.mode); got != tc.want {
+				t.Errorf("regular(%v) = %v, want %v", tc.mode, got, tc.want)
+			}
+		})
+	}
+}

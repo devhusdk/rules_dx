@@ -1,8 +1,7 @@
 use serde::Deserialize;
 
 use super::common::{
-    FileFinding, ParseError, as_text, code_name, extend_last, finding, known_native,
-    unformatted_at, unplaced,
+    FileFinding, ParseError, as_text, code_name, extend_last, finding, known_native, unformatted_at,
 };
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
@@ -143,14 +142,10 @@ pub fn parse_opa_check(
             let mut findings = Vec::with_capacity(report.errors.len());
             for problem in report.errors {
                 let Some(location) = problem.location else {
-                    findings.push(unplaced(
+                    return Err(ParseError::shape(
                         TOOL,
-                        files,
-                        problem.code,
-                        problem.message,
-                        ToolSeverity::Error,
-                    )?);
-                    continue;
+                        format!("{} without a location: {}", problem.code, problem.message),
+                    ));
                 };
                 let file = known_native(TOOL, files, &location.file)?;
                 findings.push(finding(

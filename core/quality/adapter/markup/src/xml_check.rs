@@ -30,7 +30,7 @@ pub fn parse_xml_check(
                 format!("unknown rule {:?}", parsed.rule),
             ));
         }
-        if parsed.message.is_empty() {
+        if parsed.line == 0 || parsed.column == 0 || parsed.message.is_empty() {
             return Err(ParseError::shape(
                 TOOL,
                 format!("malformed finding: {line}"),
@@ -102,6 +102,8 @@ mod tests {
             "{nope",
             "{\"path\":\"/s/other.xml\",\"line\":1,\"column\":1,\"rule\":\"syntax\",\"message\":\"m\"}",
             "{\"path\":\"/s/xml/a.xml\",\"line\":1,\"column\":1,\"rule\":\"parser\",\"message\":\"m\"}",
+            "{\"path\":\"/s/xml/a.xml\",\"line\":0,\"column\":1,\"rule\":\"syntax\",\"message\":\"m\"}",
+            "{\"path\":\"/s/xml/a.xml\",\"line\":1,\"column\":0,\"rule\":\"syntax\",\"message\":\"m\"}",
             "{\"path\":\"/s/xml/a.xml\",\"line\":1,\"column\":1,\"rule\":\"syntax\",\"message\":\"\"}",
             "{\"path\":\"/s/xml/a.xml\",\"line\":1,\"column\":1,\"rule\":\"syntax\"}",
             "{\"path\":\"/s/xml/a.xml\",\"line\":1,\"column\":1,\"rule\":\"syntax\",\"message\":\"m\",\"x\":1}",

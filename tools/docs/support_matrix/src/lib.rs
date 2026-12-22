@@ -161,6 +161,7 @@ pub struct Facts {
     #[serde(default)]
     pub fuzz: BTreeMap<String, String>,
     pub glibc_floor: String,
+    pub host_glibc_floor: String,
     #[serde(default)]
     pub limited_rules: BTreeMap<String, BTreeMap<String, String>>,
     #[serde(default)]
@@ -169,6 +170,8 @@ pub struct Facts {
     #[serde(default)]
     pub platform_not_applicable: BTreeMap<String, BTreeMap<String, String>>,
     pub platforms: Vec<PlatformFact>,
+    #[serde(default)]
+    pub qt_host_glibc: BTreeMap<String, String>,
     pub quality: BTreeMap<String, BTreeMap<String, Vec<String>>>,
     pub rows: Vec<Row>,
     pub sections: Vec<String>,

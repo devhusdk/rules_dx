@@ -447,6 +447,7 @@ pub fn render(facts: &Facts, platforms: &BTreeMap<String, RowPlatforms>) -> Stri
         unsupported_hosts(facts)
     )
     .unwrap_or_default();
+    out.push_str(&host_glibc(facts));
     out.push_str("## How to read the tables\n\n");
     out.push_str(
         "- `none` in \"Not supported on\" means the row works on every platform above.\n\
@@ -500,6 +501,22 @@ fn unsupported_hosts(facts: &Facts) -> String {
     for (host, reason) in &facts.unsupported_hosts {
         write!(out, " No language supports `{host}` (reason: {reason}).").unwrap_or_default();
     }
+    out
+}
+
+fn host_glibc(facts: &Facts) -> String {
+    let mut out = format!(
+        "On Linux, your machine needs glibc {} or newer to run the tools rules_dx downloads.",
+        facts.host_glibc_floor
+    );
+    for (platform, glibc) in &facts.qt_host_glibc {
+        write!(
+            out,
+            " The Qt tools need glibc {glibc} or newer on `{platform}`."
+        )
+        .unwrap_or_default();
+    }
+    out.push_str("\n\n");
     out
 }
 
@@ -558,6 +575,8 @@ mod tests {
       "sections": ["languages", "targets", "compilers", "formats"],
       "bench": {"go": "go_bench"},
       "glibc_floor": "2.17",
+      "host_glibc_floor": "2.31",
+      "qt_host_glibc": {"linux_arm64": "2.39"},
       "limited_rules": {"Go fuzzing": {"macos_arm64": "no fuzz driver"}},
       "conformance": {
         "platforms": {"go": ["linux_x86_64"]},
@@ -636,6 +655,12 @@ mod tests {
         );
         assert!(page.contains("`macos_x86_64` (reason: unknown)"), "{page}");
         assert!(page.contains("glibc 2.17 or newer"), "{page}");
+        assert!(
+            page.contains(
+                "needs glibc 2.31 or newer to run the tools rules_dx downloads. The Qt tools need glibc 2.39 or newer on `linux_arm64`.\n\n"
+            ),
+            "{page}"
+        );
         assert!(
             page.contains(
                 "| `ios_arm64` | `go` | yes | no | `macos_arm64`: no toolchain |\n| `web_wasm32` | `core` | yes | yes | none |\n"

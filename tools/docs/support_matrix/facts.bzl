@@ -3,9 +3,10 @@
 load("//cc/private/toolchain:bindings.bzl", "CC_COMPILERS", "cc_compiler_identity")
 load("//cc/private/toolchain:pins.bzl", "CC_COMPILER_VERSIONS")
 load("//core/modules:langs.bzl", "LANGS", "NON_LANGUAGES")
-load("//core/modules:platforms.bzl", "GLIBC_FLOOR")
+load("//core/modules:platforms.bzl", "GLIBC_FLOOR", "HOST_GLIBC_FLOOR")
 load("//core/quality:adapters.bzl", "NOT_APPLICABLE", "REAL_ADAPTERS", "REAL_CLASS_TO_FAMILY")
 load("//core/quality:support.bzl", "SUPPORT_RECORDS")
+load("//qt/private/toolchain:pins.bzl", QT_CELLS = "CELLS")
 load("//tools/testing/conformance:defs.bzl", "ConformanceManifestInfo")
 load(":languages.bzl", "API_COMPAT_TOOLS", "BENCH", "COMPILER_BLOCKERS", "COMPILER_PLATFORM_PROBES", "COMPILER_PROBES", "DEAD_CODE", "DEPENDENCIES", "DOC_TOOLS", "FUZZ", "LANGUAGES", "LIMITED_RULES", "NOT_LANGUAGES", "PLATFORMS", "PLATFORM_NOT_APPLICABLE", "ROWS", "SECTIONS", "TARGET_PLATFORMS", "UNSUPPORTED_HOSTS")
 
@@ -37,6 +38,16 @@ def _dead_code(row):
     if row["section"] == "languages":
         return []
     return None
+
+def _version(text):
+    return [int(part) for part in text.split(".")]
+
+def _qt_above_host_floor():
+    return {
+        platform: cell.runtime.glibc
+        for platform, cell in QT_CELLS.items()
+        if cell.runtime and _version(cell.runtime.glibc) > _version(HOST_GLIBC_FLOOR)
+    }
 
 def _quality():
     families = {}
@@ -183,11 +194,13 @@ def support_matrix_facts_dict():
         "dependencies": DEPENDENCIES,
         "fuzz": FUZZ,
         "glibc_floor": GLIBC_FLOOR,
+        "host_glibc_floor": HOST_GLIBC_FLOOR,
         "limited_rules": LIMITED_RULES,
         "not_applicable": NOT_APPLICABLE,
         "not_languages": sorted(NOT_LANGUAGES),
         "platform_not_applicable": PLATFORM_NOT_APPLICABLE,
         "platforms": PLATFORMS,
+        "qt_host_glibc": _qt_above_host_floor(),
         "quality": quality,
         "rows": [
             {

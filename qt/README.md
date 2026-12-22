@@ -359,8 +359,9 @@ cc_binary(
 
 The launchers set `LD_LIBRARY_PATH` to the pinned closure and drop
 `QT_PLUGIN_PATH`, `QML_IMPORT_PATH`, `QML2_IMPORT_PATH`, `QT_CONF_PATH`
-and `QT_QPA_PLATFORM_PLUGIN_PATH`. Only glibc comes from the host: 2.34 or
-newer on x86_64, 2.39 or newer on arm64.
+and `QT_QPA_PLATFORM_PLUGIN_PATH`. Only glibc comes from the host, in the
+version the [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html)
+gives.
 
 ### Toolchain
 

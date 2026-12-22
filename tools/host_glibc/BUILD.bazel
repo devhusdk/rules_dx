@@ -1,0 +1,84 @@
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//python:defs.bzl", "python_binary", "python_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+load(":archives.bzl", "PINS_JSON")
+load(":archives_tests.bzl", "archives_tests")
+
+# gazelle:resolve python pytest @dx_pypi_fixtures//pytest
+# gazelle:resolve python update //core/quality/artifacts:update_lib
+
+write_file(
+    name = "pins",
+    out = "pins.json",
+    content = [
+        PINS_JSON,
+        "",
+    ],
+    newline = "unix",
+)
+
+python_binary(
+    name = "update",
+    srcs = ["host_glibc.py"],
+    args = [
+        "$(rootpath :pins.json)",
+        "$(rootpath //core/quality/artifacts:lock.json)",
+        "tools/host_glibc/measured.json",
+        "--update",
+    ],
+    data = [
+        ":pins.json",
+        "//core/quality/artifacts:lock.json",
+    ],
+    main = "host_glibc.py",
+    deps = ["//core/quality/artifacts:update_lib"],
+)
+
+python_test(
+    name = "floor_test",
+    size = "small",
+    srcs = ["host_glibc.py"],
+    args = [
+        "$(rootpath :pins.json)",
+        "$(rootpath //core/quality/artifacts:lock.json)",
+        "$(rootpath measured.json)",
+    ],
+    data = [
+        "measured.json",
+        ":pins.json",
+        "//core/quality/artifacts:lock.json",
+    ],
+    main = "host_glibc.py",
+    runner = "plain",
+    deps = ["//core/quality/artifacts:update_lib"],
+)
+
+python_test(
+    name = "host_glibc_test",
+    size = "small",
+    srcs = [
+        "host_glibc.py",
+        "host_glibc_test.py",
+    ],
+    dep_group = "hello",
+    imports = ["."],
+    deps = [
+        "//core/quality/artifacts:update_lib",
+        "@dx_pypi_fixtures//pytest",
+    ],
+)
+
+archives_tests(name = "archives_test")
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = [
+        "BUILD.bazel",
+        "archives.bzl",
+        "archives_tests.bzl",
+    ],
+    tags = ["corpus"],
+)
+
+module_srcs(name = "module_srcs")

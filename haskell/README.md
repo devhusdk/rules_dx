@@ -140,7 +140,8 @@ ship next to GHC, with their license texts in `dx_closure/licenses`:
 when it runs. Ship `libgmp.so.10` with any binary you distribute.
 `@rules_dx//haskell:licenses` has the license texts.
 
-The host needs glibc 2.28 or newer.
+The [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html)
+gives the glibc the host needs.
 
 ### Locale
 

@@ -136,7 +136,8 @@ Builds write no index store; build with
   the same package set.
 - C++ resolution stays with `@llvm`.
 
-The build host needs glibc 2.35 or newer. The Swift tools run on the host CPU
+The [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html)
+gives the glibc the build host needs. The Swift tools run on the host CPU
 and build for `aarch64` and `x86_64` Linux alike. Binaries and tests link the
 Swift runtime statically and need only the system C library.
 

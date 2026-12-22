@@ -10,6 +10,7 @@ pub(super) struct PlatformTable {
     emulated_by: Map<String, Value>,
     glibc: String,
     host: Vec<String>,
+    host_glibc: String,
     min_os: Map<String, Value>,
     os_constraints: Value,
     pub(super) platforms: Map<String, Value>,
@@ -68,6 +69,7 @@ pub(super) fn platform_table(table: &Value) -> Result<PlatformTable, String> {
         supported: Vec::new(),
         emulated_by: Map::new(),
         glibc: str_at(&table["glibc"], "platforms.json glibc")?.to_owned(),
+        host_glibc: str_at(&table["host_glibc"], "platforms.json host_glibc")?.to_owned(),
         min_os: min_os_floors(table)?,
     };
     for (name, row) in rows {
@@ -175,11 +177,12 @@ pub(super) fn platforms_bzl(table: &Value) -> Result<String, String> {
     let cpu = json_decode_line("CPU_CONSTRAINTS", &parsed.cpu_constraints)?;
     let emulated_by = json_decode_line("EMULATED_BY", &Value::Object(parsed.emulated_by))?;
     let glibc = Value::String(parsed.glibc);
+    let host_glibc = Value::String(parsed.host_glibc);
     let min_os = json_decode_line("MIN_OS_FLOOR", &Value::Object(parsed.min_os))?;
     let host = name_list(&parsed.host)?;
     let supported = name_list(&parsed.supported)?;
     Ok(format!(
-        "\"\"\"{PLATFORMS_REFRESH}\"\"\"\n\nvisibility(\"public\")\n\n{platforms}\n{os}\n{cpu}\n{emulated_by}\nGLIBC_FLOOR = {glibc}\n\n{min_os}\nHOST_PLATFORMS = {host}\n\nSUPPORTED_PLATFORMS = {supported}\n"
+        "\"\"\"{PLATFORMS_REFRESH}\"\"\"\n\nvisibility(\"public\")\n\n{platforms}\n{os}\n{cpu}\n{emulated_by}\nGLIBC_FLOOR = {glibc}\n\nHOST_GLIBC_FLOOR = {host_glibc}\n\n{min_os}\nHOST_PLATFORMS = {host}\n\nSUPPORTED_PLATFORMS = {supported}\n"
     ))
 }
 

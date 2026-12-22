@@ -1,0 +1,7 @@
+load("//tools:java.bzl", "wrapped_java_library")
+
+wrapped_java_library(
+    name = "wrapped",
+    srcs = ["Old.java"],
+    visibility = ["//visibility:public"],
+)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -106,6 +107,51 @@ func Refuse(t testing.TB, lang language.Language, files map[string]string, regul
 	return Refusal(t, lang)
 }
 
+func CheckReads(t *testing.T, newLang func() language.Language, file string, setup func(t *testing.T) language.GenerateArgs) {
+	t.Helper()
+	remove := func(t *testing.T, name string) {
+		if err := os.Remove(name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct {
+		name   string
+		change func(t *testing.T, name string)
+		want   []string
+	}{
+		{"readable", func(*testing.T, string) {}, nil},
+		{"missing", remove, nil},
+		{"unreadable", func(t *testing.T, name string) {
+			remove(t, name)
+			if err := os.Mkdir(name, 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}, []string{": read " + path.Base(file) + ": "}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			args := setup(t)
+			if args.Config.Exts == nil {
+				args.Config.Exts = map[string]interface{}{}
+			}
+			common.CacheDirs(args.Config)
+			if !common.IsFile(args.Config, file) {
+				t.Fatalf("%s is not a file", file)
+			}
+			tc.change(t, filepath.Join(args.Config.RepoRoot, filepath.FromSlash(file)))
+			lang := newLang()
+			lang.GenerateRules(args)
+			lang.(language.LifecycleManager).AfterResolvingDeps(context.Background())
+			got := common.Messages(common.Errors.Take())
+			if len(got) != len(tc.want) {
+				t.Fatalf("errors = %q, want %q", got, tc.want)
+			}
+			for i, want := range tc.want {
+				WantRefusal(t, got[i], want)
+			}
+		})
+	}
+}
+
 func ParsedPackage(parsed common.ParsedSource) (string, error) {
 	return parsed.Package, parsed.PackageErr
 }
@@ -176,6 +222,44 @@ func CheckMavenInstall(t *testing.T, newLanguage func() language.Language, kind 
 				Deps:       tc.want,
 			})
 		})
+	}
+}
+
+func CheckUnreadableSource(t *testing.T, newLanguage func() language.Language, kind, attr, src string) {
+	t.Helper()
+	for _, tc := range []struct {
+		name  string
+		files map[string]string
+		want  []string
+	}{
+		{"missing", nil, nil},
+		{"unreadable", map[string]string{"pkg/" + src + "/child": ""}, []string{"read " + src + ":"}},
+	} {
+		t.Run(attr+" "+tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			WriteAll(t, root, tc.files)
+			f := rule.EmptyFile(filepath.Join(root, "pkg", "BUILD.bazel"), "pkg")
+			r := rule.NewRule(kind, "pkg")
+			r.SetAttr(attr, []string{src})
+			r.Insert(f)
+			common.Errors.Reset()
+			lang := newLanguage()
+			lang.Imports(&config.Config{RepoRoot: root}, r, f)
+			lang.(language.LifecycleManager).AfterResolvingDeps(context.Background())
+			WantErrors(t, common.Messages(common.Errors.Take()), tc.want...)
+		})
+	}
+}
+
+func WantErrors(t testing.TB, got []string, want ...string) {
+	t.Helper()
+	if len(got) != len(want) {
+		t.Fatalf("errors = %q, want one for each of %q", got, want)
+	}
+	for i, w := range want {
+		if !strings.Contains(got[i], w) {
+			t.Errorf("error %d = %q, want it to contain %q", i, got[i], w)
+		}
 	}
 }
 

@@ -1,3 +1,3 @@
 import { shared } from "./shared.js";
 
-console.log(shared);
+process.stdout.write(`${shared}\n`);

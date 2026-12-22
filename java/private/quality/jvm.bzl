@@ -15,13 +15,11 @@ TOOLS = {
         "capabilities": ["format"],
         "kind": "executable",
         "resources": "jvm_lint",
-        "shard": "jvm",
     },
     "javac": {
         "capabilities": ["typecheck"],
         "kind": "upstream",
         "resources": "heavy",
-        "shard": "jvm",
     },
     "pmd": {
         "capabilities": ["lint"],
@@ -29,7 +27,6 @@ TOOLS = {
         "jvm_entry": "net.sourceforge.pmd.cli.PmdCli.mainWithoutExit",
         "kind": "executable",
         "resources": "jvm_lint",
-        "shard": "jvm",
     },
     "pkl_lsp": {
         "extra": "runfiles",
@@ -43,7 +40,6 @@ TOOLS = {
         "jvm_entry": "edu.umd.cs.findbugs.LaunchAppropriateUI.main",
         "kind": "executable",
         "resources": "jvm_lint",
-        "shard": "jvm",
     },
 }
 
@@ -51,7 +47,6 @@ SHARD_SPECS = {
     "real_jvm_format": {
         "capability": "format",
         "doc": "Additive JVM format family aspect (google-java-format).",
-        "shard": "jvm",
     },
     "real_jvm_lint": {
         "capability": "lint",
@@ -64,13 +59,11 @@ SHARD_SPECS = {
             ),
         },
         "required_aspect_providers": [[JvmAndroidSdkInfo]],
-        "shard": "jvm",
     },
     "real_jvm_typecheck": {
         "capability": "typecheck",
         "doc": "Additive JVM typecheck family aspect (javac).",
         "requires": [jvm_check_aspect],
-        "shard": "jvm",
     },
     "real_pkl_lint": {
         "capability": "lint",
@@ -152,6 +145,7 @@ RECOGNIZER = _jvm_sources
 _CFG = real_config(
     tools = TOOLS,
     shard_specs = SHARD_SPECS,
+    shard = "jvm",
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,
     source_recognizers = [RECOGNIZER],

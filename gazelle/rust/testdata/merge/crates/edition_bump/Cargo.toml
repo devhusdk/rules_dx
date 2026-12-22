@@ -1,0 +1,5 @@
+[package]
+name = "edition_bump"
+version = "1.1.0"
+edition = "2024"
+build = "build.rs"

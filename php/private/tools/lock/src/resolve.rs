@@ -125,7 +125,7 @@ impl<'download> Php<'download> {
             .map_err(|error| Error::new(format!("{name}: {url}: {error}")))?;
         if let Some(reason) = names
             .iter()
-            .find_map(|member| dx_archive::member_name_error(member.trim_end_matches('/')))
+            .find_map(|member| dx_portable_name::member_name_error(member.trim_end_matches('/')))
         {
             return Err(Error::new(format!("{name}: {url}: {reason}")));
         }

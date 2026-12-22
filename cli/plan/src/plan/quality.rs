@@ -684,6 +684,7 @@ mod tests {
             ),
             (&["--copt=-DNDEBUG"], &["--copt=-DNDEBUG"], &[]),
             (&["--config=ci"], &["--config=ci"], &[]),
+            (&["--cpu", "k8"], &["--cpu", "k8"], &[]),
             (
                 &["--remote_cache=grpcs://cache.example/x"],
                 &["--remote_cache=grpcs://cache.example/x"],
@@ -756,6 +757,15 @@ mod tests {
                 &[],
             ),
             (&["--token=abc"], &[], &["--token"]),
+            (&["--token=abc", "//target"], &["//target"], &["--token"]),
+            (&["--token", "--config=ci"], &["--config=ci"], &["--token"]),
+            (&["--define", "--token=abc"], &["--define"], &["--token"]),
+            (
+                &["--action_env", "--config=ci"],
+                &["--action_env", "--config=ci"],
+                &[],
+            ),
+            (&["--//pkg:env=API_KEY=hunter2"], &[], &["--//pkg:env"]),
             (&["--define"], &["--define"], &[]),
         ];
         for &(input, want_safe, want_withheld) in cases {

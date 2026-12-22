@@ -250,6 +250,7 @@ pub struct Facts {
     pub dependencies: BTreeMap<String, String>,
     #[serde(default)]
     pub fuzz: BTreeMap<String, String>,
+    pub glibc_floor: String,
     #[serde(default)]
     pub not_applicable: BTreeMap<String, BTreeMap<String, String>>,
     pub not_languages: Vec<String>,

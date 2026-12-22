@@ -3,6 +3,7 @@
 load("//cc/private/toolchain:bindings.bzl", "CC_COMPILERS", "cc_compiler_identity")
 load("//cc/private/toolchain:pins.bzl", "CC_COMPILER_VERSIONS")
 load("//core/modules:langs.bzl", "LANGS", "NON_LANGUAGES")
+load("//core/modules:platforms.bzl", "GLIBC_FLOOR")
 load("//core/quality:adapters.bzl", "NOT_APPLICABLE", "REAL_ADAPTERS", "REAL_CLASS_TO_FAMILY")
 load("//core/quality:support.bzl", "SUPPORT_RECORDS")
 load("//tools/testing/conformance:defs.bzl", "ConformanceManifestInfo")
@@ -179,6 +180,7 @@ def support_matrix_facts_dict():
         "compiler_blockers": COMPILER_BLOCKERS,
         "dependencies": DEPENDENCIES,
         "fuzz": FUZZ,
+        "glibc_floor": GLIBC_FLOOR,
         "not_applicable": NOT_APPLICABLE,
         "not_languages": sorted(NOT_LANGUAGES),
         "platform_not_applicable": PLATFORM_NOT_APPLICABLE,

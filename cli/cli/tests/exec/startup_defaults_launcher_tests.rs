@@ -328,6 +328,15 @@ fn init_and_completion_run_without_a_workspace() {
     scratch.close().expect("cleanup");
 }
 
+#[test]
+fn explain_runs_outside_a_workspace() {
+    let scratch = dx_test_scratch::tempdir("dx-explain-no-workspace-");
+    let (status, out, err) = run_dx(scratch.path(), &["explain", "unresolved_workspace"], &[]);
+    assert_eq!(status.code(), Some(0i32), "{status}: {err}");
+    assert!(out.starts_with("unresolved_workspace: "), "{out}");
+    scratch.close().expect("cleanup");
+}
+
 fn assert_wrote_scaffold(root: &Path, out: &str, project: &str) {
     let wrote: Vec<&str> = out
         .lines()

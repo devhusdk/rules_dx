@@ -451,7 +451,7 @@ def rust_compile_data_tests(name):
                 ("a file named with a colon", ["data.txt"], {"A": "$(rlocationpath :data.txt)"}, ["data.txt"]),
                 ("a target named with its package", [":x"], {"A": "$(execpath %s:x)" % here}, [":x"]),
                 ("a target named with its package's short form", ["//a:a"], {"A": "$(rootpaths //a)"}, ["//a:a"]),
-                ("two locations in one value", [":x", ":y"], {"A": "$(location :x) $(locations y)"}, [":x", ":y"]),
+                ("two locations in one value", [":x", ":y"], {"A": "$(rootpath :x) $(execpaths y)"}, [":x", ":y"]),
                 ("a select, which cannot be read", [":x"], select({"//conditions:default": {}}), [":x"]),
                 ("a label no value names", [":x", ":y"], {"A": "$(rlocationpath :y)", "B": ":x $(X)"}, [":y"]),
                 ("no rustc_env", [":x"], None, []),

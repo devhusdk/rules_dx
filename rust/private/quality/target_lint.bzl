@@ -1,6 +1,7 @@
 """Gives every rules_dx Rust target generated lint tests that fail on any clippy finding on this host and, under --config=clippy_all_hosts on a host that lints the others, on each other host."""
 
 load("@bazel_skylib//rules:common_settings.bzl", "bool_flag", "bool_setting")
+load("//core:platform.bzl", "package_relative_label")
 load("//core:platform_key.bzl", "except_on", "only_on", "platform_constraints")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load(":host.bzl", "CLIPPY_ALL_HOSTS_TAG", "CLIPPY_HOSTS", "CLIPPY_LINT_TAG")
@@ -76,7 +77,7 @@ def cross_lint_branches(value):
 def _location_labels(value):
     """Returns the Labels that $(rlocationpath <label>) and the other location functions in value name."""
     calls = [part.partition(")")[0].partition(" ") for part in value.split("$(")[1:]]
-    return [native.package_relative_label(label.strip()) for function, _, label in calls if function in _LOCATION_FUNCTIONS]
+    return [package_relative_label(label.strip()) for function, _, label in calls if function in _LOCATION_FUNCTIONS]
 
 def compile_data(data, rustc_env):
     """Returns the data labels rustc needs to compile the crate: those whose location rustc_env expands, or all of data when rustc_env is a select, whose values a macro cannot read."""
@@ -85,7 +86,7 @@ def compile_data(data, rustc_env):
     if type(data) != "list":
         return []
     named = [label for value in (rustc_env or {}).values() for label in _location_labels(value)]
-    return [label for label in data if native.package_relative_label(label) in named]
+    return [label for label in data if package_relative_label(label) in named]
 
 def cross_lint_compile_only(kwargs):
     """Returns kwargs with env, args, link_deps and the data rustc_env does not name emptied under the per-host lint transition; selects stay as given, and so does data when env, args or rustc_env is a select."""

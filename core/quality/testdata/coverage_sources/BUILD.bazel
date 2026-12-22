@@ -36,6 +36,7 @@ rust_library(
 
 rust_test(
     name = "split_lib_test",
+    size = "small",
     crate = ":split_lib",
 )
 

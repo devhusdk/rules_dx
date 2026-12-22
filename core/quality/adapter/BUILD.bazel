@@ -16,6 +16,7 @@ severity_gen(
 rust_library(
     name = "quality_adapter",
     srcs = [
+        "src/dart_guard.rs",
         "src/dockerfile_guard.rs",
         "src/json_schema.rs",
         "src/lib.rs",

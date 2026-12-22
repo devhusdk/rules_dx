@@ -4,6 +4,7 @@ use crate::ops;
 use alloc::sync::Arc;
 use core::sync::atomic::Ordering;
 use core::time::Duration;
+use dx_error::notice::NoticeCode;
 use std::fs;
 #[cfg(unix)]
 use std::os::unix::fs::symlink;
@@ -53,7 +54,7 @@ fn the_sweep_drops_only_old_install_bases_no_server_or_pin_uses() {
         install_base: Some(used.clone()),
     });
     let warning = ops::sweep(&pool, &host).expect("a sweep message");
-    assert_eq!(warning.code, "bazel_unused");
+    assert_eq!(warning.code, NoticeCode::BazelUnused);
     assert_eq!(warning.message, MESSAGE_BASES);
     assert!(!old.exists());
     assert!(fresh.exists(), "an install base used 2 days ago stays");
@@ -576,7 +577,7 @@ fn the_sweep_drops_output_bases_of_deleted_workspaces_no_server_uses() {
         install_base: None,
     });
     let warning = ops::sweep(&pool, &host).expect("a sweep message");
-    assert_eq!(warning.code, "bazel_unused");
+    assert_eq!(warning.code, NoticeCode::BazelUnused);
     assert_eq!(warning.message, "removed 1 orphaned output base(s)");
     assert!(emptied(&orphan));
     assert!(!emptied(&served), "a live server's output base stays");

@@ -341,7 +341,11 @@ pub(super) fn plan_bazel(pool: &Pool, host: &dyn Host) -> Result<Vec<PruneBase>,
     for binary in unpinned_bazel(pool, host) {
         rows.push(PruneBase {
             bytes: measure(host, &binary.dir)?,
-            workspace: binary.metadata.first().cloned().unwrap_or_default(),
+            workspace: binary
+                .metadata
+                .first()
+                .map(|entry| entry.0.clone())
+                .unwrap_or_default(),
             dir: binary.dir,
             owner: BaseOwner::Bazel,
         });
@@ -501,7 +505,7 @@ pub(super) fn source_builds(pool: &Pool) -> Vec<(PathBuf, Option<PathBuf>)> {
         .filter(|dir| {
             dir.is_dir()
                 && !source_build_running(dir)
-                && source_entries(dir).map_or(true, |entries| !entries.is_empty())
+                && source_entries(dir).map_or(true, |found| !found.is_empty())
         })
         .map(|dir| {
             let checkout = source_checkout(&dir);

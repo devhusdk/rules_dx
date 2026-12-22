@@ -57,7 +57,7 @@ const FLUTTER_MODULE: &str = "rules_flutter";
 
 const JULIA_MODULE: &str = "rules_julia";
 
-const RULES_DX: &str = "rules_dx";
+pub const RULES_DX: &str = "rules_dx";
 
 type Dicts = HashMap<String, Vec<(String, String)>>;
 
@@ -88,7 +88,8 @@ pub fn rules_dx_repo_of(module_text: &str) -> String {
     repo
 }
 
-fn read_module(path: &Path) -> Result<String, PathIoError> {
+#[inline]
+pub fn read_module(path: &Path) -> Result<String, PathIoError> {
     let bytes = if_exists(fs::read(path))
         .map_err(|source| PathIoError::Read {
             path: path.to_path_buf(),

@@ -259,9 +259,7 @@ mod unreadable {
 
     #[test]
     fn a_checkout_that_cannot_be_read_keeps_its_bases() {
-        if dx_test_scratch::running_as_root() {
-            return;
-        }
+        dx_test_scratch::obey_permissions();
         for (name, _age, cleanup) in CLEANUPS {
             let fixture = Fixture::new();
             let pool = fixture.pool();

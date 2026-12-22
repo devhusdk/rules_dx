@@ -9,7 +9,6 @@ TOOLS = {
         "config": real_config_flag("//config:config_djlint"),
         "kind": "executable",
         "resources": "medium",
-        "shard": "html_template",
     },
 }
 
@@ -17,13 +16,11 @@ SHARD_SPECS = {
     "real_html_template_format": {
         "capability": "format",
         "doc": "Additive HTML template format family aspect (djLint).",
-        "shard": "html_template",
         "suffix": "-html-template",
     },
     "real_html_template_lint": {
         "capability": "lint",
         "doc": "Additive HTML template lint family aspect (djLint).",
-        "shard": "html_template",
         "suffix": "-html-template",
     },
 }
@@ -31,6 +28,7 @@ SHARD_SPECS = {
 _CFG = real_config(
     tools = TOOLS,
     shard_specs = SHARD_SPECS,
+    shard = "html_template",
 )
 
 MEMBER = real_member(_CFG)

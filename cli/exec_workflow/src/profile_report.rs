@@ -11,8 +11,6 @@ use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-pub(crate) const CODE_PROFILE_REPORT: &str = "timings_report";
-pub(crate) const CODE_PROFILE_UNREADABLE: &str = "timings_unreadable";
 const TRACE_SUFFIX: &str = ".json.gz";
 const KEPT_TRACES: usize = 5;
 const CRITICAL_SHOWN: usize = 5;
@@ -479,6 +477,7 @@ mod tests {
         assert_eq!(report.json()["build_metrics"], Value::Null);
         report.totals = Some(dx_bep::BuildTotals {
             bytes_received: None,
+            configured_targets: None,
             wall_ms: Some(4200),
             peak_heap_bytes: Some(3_000_000),
             critical_path_ms: Some(900),

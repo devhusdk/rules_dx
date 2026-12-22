@@ -6,10 +6,11 @@ use crate::pool::Pool;
 use core::hash::Hash;
 use dx_atomic_fs::lease::try_lock_file;
 use dx_atomic_fs::path_io::if_exists;
+use dx_error::notice::NoticeCode;
 use dx_os_sys::fs::remove_install_base;
 use std::collections::HashMap;
 use std::fs::{self, File};
-use std::io::{self, Read as _, Seek as _, Write as _};
+use std::io::{self, Seek as _, Write as _};
 use std::path::{Path, PathBuf};
 
 use super::apply::drop_download;
@@ -196,18 +197,16 @@ pub(crate) fn sweep(pool: &Pool, host: &dyn Host) -> Option<Warning> {
         ));
     }
     (!parts.is_empty()).then(|| Warning {
-        code: "bazel_unused",
+        code: NoticeCode::BazelUnused,
         message: parts.join("; "),
     })
 }
 
 fn start(stamp: &Path, now: u64) -> Option<(File, u64)> {
     let mut file = try_lock_file(stamp, true).ok()??;
-    let mut text = String::new();
-    let last = file
-        .read_to_string(&mut text)
+    let last = io::read_to_string(&file)
         .ok()
-        .and_then(|_| text.trim().parse::<u64>().ok())
+        .and_then(|text| text.trim().parse::<u64>().ok())
         .filter(|&last| last <= now);
     let due = last.map_or(now, |last| last.saturating_add(SWEEP_EVERY_SECS));
     if due > now {

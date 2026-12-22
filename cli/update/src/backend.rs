@@ -250,15 +250,15 @@ pub enum BackendError {
 impl BackendError {
     #[must_use]
     #[inline]
-    pub const fn code(&self) -> &'static str {
+    pub const fn code(&self) -> ErrorCode {
         match *self {
-            Self::Unsupported { .. } => "unsupported",
-            Self::OfflineRequired { .. } => ErrorCode::OfflineRequired.name(),
-            Self::FrozenLocked { .. } => ErrorCode::FrozenLocked.name(),
-            Self::NonUtf8Path { .. } => ErrorCode::InvalidPath.name(),
-            Self::BackendUnavailable { .. } => ErrorCode::BackendUnavailable.name(),
-            Self::NoCacheDir { .. } => ErrorCode::NoCacheDir.name(),
-            Self::Hubs { .. } => ErrorCode::SetupHubs.name(),
+            Self::Unsupported { .. } => ErrorCode::UpdateSetUnsupported,
+            Self::OfflineRequired { .. } => ErrorCode::OfflineRequired,
+            Self::FrozenLocked { .. } => ErrorCode::FrozenLocked,
+            Self::NonUtf8Path { .. } => ErrorCode::InvalidPath,
+            Self::BackendUnavailable { .. } => ErrorCode::BackendUnavailable,
+            Self::NoCacheDir { .. } => ErrorCode::NoCacheDir,
+            Self::Hubs { .. } => ErrorCode::SetupHubs,
         }
     }
 
@@ -272,7 +272,7 @@ impl BackendError {
             | Self::FrozenLocked { .. }
             | Self::NonUtf8Path { .. }
             | Self::BackendUnavailable { .. }
-            | Self::NoCacheDir { .. } => format!("{}: {self}", self.code()),
+            | Self::NoCacheDir { .. } => format!("{}: {self}", self.code().name()),
         }
     }
 }

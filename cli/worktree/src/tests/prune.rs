@@ -485,6 +485,7 @@ fn prune_apply_removes_a_free_base_with_read_only_entries() {
         permissions.set_readonly(true);
         fs::set_permissions(&entry, permissions).expect("read-only");
     }
+    dx_test_scratch::obey_permissions();
     let _unused251 = ops::release(&pool, &host, &me, &first.path, true).expect("release");
     assert!(dx_process::remove_tree(&base));
     assert!(!base.exists());

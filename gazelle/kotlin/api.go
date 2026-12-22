@@ -1,7 +1,6 @@
 package kotlin
 
 import (
-	"sort"
 	"strings"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
@@ -284,7 +283,7 @@ func addMember(tree *treesitter.Tree, into map[string][]string, imports map[stri
 				return false
 			case "user_type":
 				if fqn := importedType(tree, t, imports); fqn != "" {
-					into[member] = appendUnique(into[member], fqn)
+					into[member] = common.InsertSorted(into[member], fqn)
 				}
 			}
 			return true
@@ -320,15 +319,4 @@ func firstChildText(tree *treesitter.Tree, n *treesitter.Node, kind string) stri
 		return tree.Text(c)
 	}
 	return ""
-}
-
-func appendUnique(list []string, v string) []string {
-	i := sort.SearchStrings(list, v)
-	if i < len(list) && list[i] == v {
-		return list
-	}
-	list = append(list, "")
-	copy(list[i+1:], list[i:])
-	list[i] = v
-	return list
 }

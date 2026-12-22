@@ -62,6 +62,24 @@ pub(super) struct StagedRunner {
     pub(super) verify_intended: Option<Vec<u8>>,
 }
 
+impl StagedRunner {
+    pub(super) fn clean_after_format(&mut self) {
+        self.clean_files = clean_results(&self.apply_files);
+        self.clean_from = 1;
+    }
+}
+
+pub(super) fn clean_results(artifacts: &[(PathBuf, Vec<u8>)]) -> Vec<(PathBuf, Vec<u8>)> {
+    let clean = Harness::result_full(vec![], vec![], vec![], vec![]);
+    artifacts
+        .iter()
+        .map(|entry| {
+            let path = &entry.0;
+            (path.clone(), clean.clone())
+        })
+        .collect()
+}
+
 impl Runner for StagedRunner {
     fn run(&self, argv: &[String], _cwd: &Path, env: &[(&str, &str)]) -> io::Result<ChildStatus> {
         let launch = self.launches.get();
@@ -135,17 +153,26 @@ pub(super) fn umbrella_with_broken_capture(
     rewrite: Rewrite,
     words: &[&str],
 ) -> (Harness, i32, String, String) {
+    let (code, out, err) = run_with_broken_capture(&harness, &harness.runner(), rewrite, words);
+    (harness, code, out, err)
+}
+
+pub(super) fn run_with_broken_capture<R: Runner>(
+    harness: &Harness,
+    runner: &R,
+    rewrite: Rewrite,
+    words: &[&str],
+) -> (i32, String, String) {
     let mut out = RewriteOnWrite {
-        capture: capture_path(&harness, "lint", 2),
+        capture: capture_path(harness, "lint", 2),
         done: false,
         out: Vec::new(),
         rewrite,
     };
     let mut err = Vec::new();
-    let inv = umbrella_invocation(&harness, words);
-    let code = harness.run_streams(&inv, &harness.runner(), &mut out, &mut err);
+    let inv = umbrella_invocation(harness, words);
+    let code = harness.run_streams(&inv, runner, &mut out, &mut err);
     (
-        harness,
         code,
         String::from_utf8(out.out).expect("stdout"),
         String::from_utf8(err).expect("stderr"),
@@ -218,16 +245,7 @@ pub(super) fn fix_apply_format_edit_then_verify(
     words: &[&str],
 ) -> (i32, String, String) {
     let mut runner = staged_runner(harness, verify_files, verify_intended, verify_from);
-    let clean = Harness::result_full(vec![], vec![], vec![], vec![]);
-    runner.clean_files = runner
-        .apply_files
-        .iter()
-        .map(|entry| {
-            let path = &entry.0;
-            (path.clone(), clean.clone())
-        })
-        .collect();
-    runner.clean_from = 1;
+    runner.clean_after_format();
     let inv = umbrella_invocation(harness, words);
     harness.execute_with(&inv, &runner)
 }

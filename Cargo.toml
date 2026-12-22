@@ -82,6 +82,7 @@ members = [
   "cli/exec_fuzz",
   "cli/exec_generate",
   "cli/exec_lock",
+  "cli/exec_notices",
   "cli/exec_quality",
   "cli/exec_reports",
   "cli/exec_security",

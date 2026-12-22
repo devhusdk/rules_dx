@@ -398,6 +398,7 @@ func sourceOnlyTestImports(tree map[string]*FileFacts, selfContained bool) targe
 
 func (l *rustLang) finish(args language.GenerateArgs, walked []string, result language.GenerateResult) language.GenerateResult {
 	renamed := adoptExistingNames(args.File, result.Gen)
+	separateTestNames(args.Config, args.File, result.Gen)
 	if !hasCargoManifest(args) {
 		adoptExistingCrateNames(args.File, result.Gen)
 	}

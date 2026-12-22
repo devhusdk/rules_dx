@@ -89,8 +89,8 @@ func TestGenerateSourceOnlyFailures(t *testing.T) {
 			"crates/demo/src/shared.rs": "",
 		}, "owned by both"},
 		{map[string]string{
-			"crates/demo/src/lib.rs":    "#[test]\nfn works() {}\n",
-			"crates/demo/tests/demo.rs": "",
+			"crates/demo/tests/login.rs":      "",
+			"crates/demo/tests/login_test.rs": "",
 		}, "normalized name"},
 	}
 	for _, tc := range cases {

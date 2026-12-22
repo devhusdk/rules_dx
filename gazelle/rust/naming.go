@@ -2,8 +2,13 @@ package rust
 
 import (
 	"fmt"
-	"github.com/devhusdk/rules_dx/gazelle/common"
+	"slices"
 	"strings"
+
+	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
+	"github.com/bazelbuild/bazel-gazelle/config"
+
+	"github.com/devhusdk/rules_dx/gazelle/common"
 )
 
 func IntegrationTestName(stem string) string {
@@ -11,6 +16,70 @@ func IntegrationTestName(stem string) string {
 		return stem
 	}
 	return common.UnitTestName(stem)
+}
+
+func separateTestNames(c *config.Config, file *rule.File, gen []*rule.Rule) {
+	byName := make(map[string][]*rule.Rule, len(gen))
+	roots := make(map[string]string, len(gen))
+	for _, r := range gen {
+		byName[r.Name()] = append(byName[r.Name()], r)
+		if unitTestOf(r) == "" {
+			roots[r.Name()] = r.AttrString("crate_root")
+		}
+	}
+	existing := make(map[string]*rule.Rule)
+	if file != nil {
+		for _, r := range file.Rules {
+			existing[r.Name()] = r
+		}
+	}
+	mappedTestKind := c.KindMap[testKind].KindName
+	holds := func(r *rule.Rule, name string) bool {
+		old := existing[name]
+		if old == nil || r.Kind() != testKind || (old.Kind() != testKind && old.Kind() != mappedTestKind) {
+			return false
+		}
+		root := r.AttrString("crate_root")
+		if of := unitTestOf(r); of != "" {
+			if old.AttrString("crate") == ":"+of {
+				return true
+			}
+			root = roots[of]
+		}
+		return root != "" && effectiveCrateRoot(old) == root
+	}
+	keeper := func(name string) *rule.Rule {
+		claimants := byName[name]
+		for _, r := range claimants {
+			if holds(r, name) {
+				return r
+			}
+		}
+		for _, r := range claimants {
+			if unitTestOf(r) == "" {
+				return r
+			}
+		}
+		return claimants[0]
+	}
+	for _, r := range gen {
+		old := r.Name()
+		if r.Kind() != testKind || len(byName[old]) < 2 || keeper(old) == r {
+			continue
+		}
+		qualifier := "_integration"
+		if unitTestOf(r) != "" {
+			qualifier = "_unit"
+		}
+		stem, name := strings.TrimSuffix(old, "_test"), old
+		for len(byName[name]) > 0 || (existing[name] != nil && !holds(r, name)) {
+			stem += qualifier
+			name = common.UnitTestName(stem)
+		}
+		byName[old] = slices.DeleteFunc(byName[old], func(other *rule.Rule) bool { return other == r })
+		byName[name] = append(byName[name], r)
+		r.SetName(name)
+	}
 }
 
 func BuildScriptName(packageName string) (string, error) {

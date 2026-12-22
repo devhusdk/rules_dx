@@ -3,6 +3,9 @@ use crate::failure::{
     CODE_NO_TOOLCHAIN, CODE_PATH_TOO_LONG, CODE_STALE_GENERATED,
 };
 use dx_error::code::ErrorCode;
+use dx_error::docs_url;
+
+const PROXY_DOCS: &str = docs_url!("proxy-and-ca");
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Hint {
@@ -217,7 +220,12 @@ fn path_too_long(stderr: &str) -> Option<Hint> {
     ];
     SIGNS.iter().any(|sign| stderr.contains(sign)).then(|| Hint {
         code: CODE_PATH_TOO_LONG,
-        next: "next: a Windows path is too long; add `startup --output_user_root=C:/b` to .bazelrc for a short output root (see docs/cli/commands/windows.md), then run the command again.".to_owned(),
+        next: concat!(
+            "next: a Windows path is too long; add `startup --output_user_root=C:/b` to .bazelrc for a short output root (see ",
+            docs_url!("cli/commands/windows"),
+            "), then run the command again."
+        )
+        .to_owned(),
     })
 }
 
@@ -261,7 +269,7 @@ fn untrusted_certificate(stderr: &str) -> Option<Hint> {
     Some(Hint {
         code: CODE_FETCH_FAILED,
         next: format!(
-            "next: Bazel does not trust the certificate for {named}; add your company CA to Bazel's Java trust store as docs/proxy-and-ca.md shows, then run the command again."
+            "next: Bazel does not trust the certificate for {named}; add your company CA to Bazel's Java trust store as {PROXY_DOCS} shows, then run the command again."
         ),
     })
 }
@@ -327,7 +335,7 @@ mod tests {
         hint(
             "fetch_failed",
             &format!(
-                "next: Bazel does not trust the certificate for {named}; add your company CA to Bazel's Java trust store as docs/proxy-and-ca.md shows, then run the command again."
+                "next: Bazel does not trust the certificate for {named}; add your company CA to Bazel's Java trust store as https://devhusdk.github.io/rules_dx/docs/proxy-and-ca.html shows, then run the command again."
             ),
         )
     }
@@ -518,7 +526,7 @@ mod tests {
                 classify(stderr),
                 hint(
                     "path_too_long",
-                    "next: a Windows path is too long; add `startup --output_user_root=C:/b` to .bazelrc for a short output root (see docs/cli/commands/windows.md), then run the command again."
+                    "next: a Windows path is too long; add `startup --output_user_root=C:/b` to .bazelrc for a short output root (see https://devhusdk.github.io/rules_dx/docs/cli/commands/windows.html), then run the command again."
                 ),
                 "{stderr}"
             );

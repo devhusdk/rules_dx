@@ -1725,6 +1725,9 @@ dependencies = [
 [[package]]
 name = "dx_bootstrap"
 version = "0.0.0"
+dependencies = [
+ "thiserror 2.0.20",
+]
 
 [[package]]
 name = "dx_cli"
@@ -2004,6 +2007,9 @@ dependencies = [
 [[package]]
 name = "dx_install_tools"
 version = "0.0.0"
+dependencies = [
+ "thiserror 2.0.20",
+]
 
 [[package]]
 name = "dx_js_launcher"
@@ -2152,6 +2158,7 @@ dependencies = [
  "base64 0.23.1",
  "serde",
  "serde_json",
+ "thiserror 2.0.20",
  "yaml_serde",
 ]
 
@@ -2219,6 +2226,7 @@ dependencies = [
  "hex",
  "object",
  "serde_json",
+ "thiserror 2.0.20",
 ]
 
 [[package]]

@@ -147,6 +147,7 @@ fn a_parsed_tool_reads_its_runs_with_its_own_parser() {
             false,
         ),
         (named("cue", "a.cue", "cue"), "lint", false),
+        (named("markdown", "a.md", "markdown_check"), "lint", false),
         (named("ruby", "a.rb", "rubocop"), "format", false),
         (named("ruby", "a.rb", "rubocop"), "lint", false),
         (named("ruby", "a.rb", "sorbet"), "typecheck", false),
@@ -741,4 +742,90 @@ fn tflint_reads_the_run_of_each_directory_over_the_files_it_checked() {
         .map(|diagnostic| (diagnostic.path.as_str(), diagnostic.rule_id.as_str()))
         .collect();
     assert_eq!(found, [("infra/b/main.tf", "terraform_typed_variables")]);
+}
+
+#[test]
+fn sqlfluff_reads_the_run_of_each_config_over_the_files_it_checked() {
+    let tool = Tool {
+        class: "sql",
+        file: "a.sql",
+        id: "sqlfluff",
+    };
+    let (dir, root, request) = tool_request(&tool, "lint", "");
+    let files = ["a.sql", "db/b.sql"];
+    for rel in files {
+        let source = root.join(rel);
+        fs::create_dir_all(source.parent().unwrap()).unwrap();
+        fs::write(&source, "SELECT a,b FROM t\n").unwrap();
+    }
+    let configs = [
+        (".sqlfluff", "[sqlfluff]\nmax_line_length = 120\n"),
+        ("db/.sqlfluff", "[sqlfluff]\nmax_line_length = 80\n"),
+    ];
+    for (rel, text) in configs {
+        fs::write(root.join(rel), text).unwrap();
+    }
+    edited(&request, |doc| {
+        let entries = |rels: &[&str], key: &str| {
+            json!(
+                rels.iter()
+                    .map(|rel| json!({key: rel, "exec": root.join(rel).to_str().unwrap()}))
+                    .collect::<Vec<_>>()
+            )
+        };
+        doc["sources"] = entries(&files, "workspace");
+        doc["stages"][0]["sources"] = json!(files);
+        let entry = &mut doc["tools"][tool.id];
+        entry["config"] = json!(configs[0].0);
+        entry["files"] = entries(&configs.map(|config| config.0), "mirror_rel");
+    });
+    let (plan, planned) = planned_from(&root, &request);
+    let runs: Vec<Run> = planned.stages[0]
+        .checks
+        .iter()
+        .enumerate()
+        .map(|(at, step)| {
+            let batch = step.files.clone().unwrap();
+            let report: Vec<serde_json::Value> = batch
+                .iter()
+                .map(|rel| {
+                    json!({"filepath": scratch_path(SCRATCH, rel), "violations": [{
+                        "start_line_no": 1,
+                        "start_line_pos": 9,
+                        "code": "LT01",
+                        "description": "Expected single whitespace.",
+                        "name": "layout.spacing",
+                        "warning": false,
+                    }]})
+                })
+                .collect();
+            Run {
+                batch,
+                code: Some(1),
+                step: u64::try_from(at).unwrap(),
+                stdout: json!(report).to_string().into_bytes(),
+                ..Run::default()
+            }
+        })
+        .collect();
+    let mut checked: Vec<Vec<String>> = runs.iter().map(|run| run.batch.clone()).collect();
+    checked.sort();
+    assert_eq!(checked, files.map(|rel| vec![rel.to_owned()]));
+    let mut capture = capture(runs);
+    capture.convergence = Convergence::Stable;
+    capture.rounds = 1;
+    let fixture = Fixture {
+        _dir: dir,
+        plan,
+        request,
+        root,
+    };
+    let mut found: Vec<String> = parsed(&fixture, &capture)
+        .unwrap()
+        .initial_diagnostics
+        .into_iter()
+        .map(|diagnostic| diagnostic.path)
+        .collect();
+    found.sort();
+    assert_eq!(found, files);
 }

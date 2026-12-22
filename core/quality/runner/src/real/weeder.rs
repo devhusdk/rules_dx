@@ -1,9 +1,8 @@
-use quality_adapter::parsers::weeder::parse_weeder;
 use quality_commands::commands;
 use quality_finding::common::FileFinding;
 
-use super::check::ToolDef;
-use super::{Path, RealBackend, RealTool, RunnerError, StagedScratch, execution, parsed};
+use super::check::{CheckCall, ToolDef};
+use super::{Path, RealBackend, RunnerError, execution, parse_staged};
 use std::fs;
 
 pub(super) const HIE_REL: &str = "weeder.hie";
@@ -13,16 +12,20 @@ pub(super) const DEFAULT_CONFIG: &str =
 
 pub(super) const TOOL: ToolDef = ToolDef {
     id: "weeder",
-    run: |backend, call| backend.check_weeder(call.tool_id, call.tool, call.staged),
+    run: |backend, call| backend.check_weeder(call),
 };
 
 impl RealBackend {
     pub(super) fn check_weeder(
         &self,
-        tool_id: &str,
-        tool: &RealTool,
-        staged: &StagedScratch,
+        call: &CheckCall<'_>,
     ) -> Result<Vec<FileFinding>, RunnerError> {
+        let CheckCall {
+            staged,
+            tool,
+            tool_id,
+            ..
+        } = *call;
         let scratch = &staged.scratch;
         let hie = scratch
             .resolve(Path::new(HIE_REL))
@@ -39,16 +42,6 @@ impl RealBackend {
             .map_err(|err| execution(tool_id, format!("weeder config: {err}")))?;
         let invocation = commands::weeder_check(&tool.binary, &config, &hie);
         let out = self.run(tool_id, tool, &invocation, scratch)?;
-        let names: Vec<&str> = staged.pairs.iter().map(|entry| entry.0.as_str()).collect();
-        let mut findings = parsed(
-            tool_id,
-            parse_weeder(&out.stdout, &out.stderr, out.code, &names),
-        )?;
-        for found in &mut findings {
-            if let Some(pair) = staged.pairs.iter().find(|pair| pair.0 == found.file) {
-                found.file = pair.1.to_string_lossy().into_owned();
-            }
-        }
-        Ok(findings)
+        parse_staged(call, "weeder", out, false)
     }
 }

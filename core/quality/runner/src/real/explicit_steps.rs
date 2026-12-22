@@ -246,7 +246,10 @@ pub(super) fn is_explicit(tool_id: &str, capability: &str) -> bool {
 }
 
 pub(crate) fn reads_tool_files(tool_id: &str) -> bool {
-    matches!(tool_id, "fsharplint" | "helm" | "taplo" | "trivy_config")
+    matches!(
+        tool_id,
+        "fsharplint" | "helm" | "sqlfluff" | "taplo" | "trivy_config"
+    )
 }
 
 pub(crate) fn checks_staged_names(tool_id: &str) -> bool {
@@ -404,6 +407,14 @@ fn sqlfluff(input: &CheckInput<'_>, files: &[String], root: &str) -> Result<Expl
     let mut explicit = Explicit::default();
     for run in &runs {
         let run_files: Vec<&Path> = run.files.iter().map(PathBuf::as_path).collect();
+        explicit.checked.push(Some(
+            files
+                .iter()
+                .zip(&staged)
+                .filter(|(_, path)| run.files.contains(path))
+                .map(|(name, _)| name.clone())
+                .collect(),
+        ));
         let binary = &input.tool.binary;
         explicit.invocations.push(if input.capability == "format" {
             commands::sqlfluff_format_check(binary, &run_files, &run.config, run.dialect)

@@ -1,5 +1,4 @@
 use quality_adapter::dockerfile_guard;
-use quality_adapter::parsers::pkl_lsp::parse_pkl_lsp;
 use quality_commands::commands;
 use quality_exec_schema::schema::EXECROOT;
 use quality_finding::common::FileFinding;
@@ -13,7 +12,7 @@ use super::split::{SplitCheck, required_config};
 use super::{
     Invocation, JULIALINT_SHIPPED, PKL_LSP_HOME_REL, Path, PathBuf, RealBackend, RealTool,
     RunnerError, each_file, execution, missing_base, parse_child, parse_child_in, parse_resolved,
-    parse_staged, parsed, tool_env, with_stderr,
+    parse_staged, parsed, tool_env,
 };
 use std::ffi::OsString;
 use std::fs;
@@ -532,8 +531,7 @@ pub(super) fn bare_tool(tool: &RealTool) -> RealTool {
 fn pkl_lsp(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>, RunnerError> {
     let tool_id = call.tool_id;
     let scratch = &call.staged.scratch;
-    let (refs, names) = paths(call);
-    let strs: Vec<&str> = names.iter().map(String::as_str).collect();
+    let (refs, _) = paths(call);
     let mut invocation = pkl_lsp_invocation(call.tool, scratch.root(), &refs)?;
     if backend.replay.is_none() {
         let launchers = tool_env::resolved_args(tool_id, call.tool);
@@ -546,8 +544,7 @@ fn pkl_lsp(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFindin
     fs::create_dir_all(scratch.root().join(PKL_LSP_HOME_REL))
         .map_err(|err| execution(tool_id, format!("stage pkl-lsp home: {err}")))?;
     let out = backend.run(tool_id, &bare_tool(call.tool), &invocation, scratch)?;
-    parsed(tool_id, parse_pkl_lsp(&out.stdout, out.code, &strs))
-        .map_err(|err| with_stderr(err, &out.stderr))
+    parse_staged(call, "pkl_lsp", out, false)
 }
 
 fn julialint(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>, RunnerError> {

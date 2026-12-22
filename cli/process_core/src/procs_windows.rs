@@ -1,15 +1,21 @@
+use super::alive_on_windows;
 use dx_os_sys::nt;
-use dx_os_sys::win32::{self, Access};
+use dx_os_sys::win32::{self, Access, ProcessEntry};
+use std::io;
 use std::os::windows::io::AsHandle as _;
-
-const ERROR_ACCESS_DENIED: i32 = 5;
 
 #[must_use]
 pub fn pid_alive(pid: u32) -> bool {
-    match win32::open(pid, Access::Wait) {
-        Ok(process) => win32::is_running(process.as_handle()).unwrap_or(false),
-        Err(err) => err.raw_os_error() == Some(ERROR_ACCESS_DENIED),
-    }
+    alive_on_windows(
+        win32::open(pid, Access::Wait).map(|process| win32::is_running(process.as_handle())),
+    )
+}
+
+#[must_use]
+pub fn hidden(pid: u32) -> bool {
+    let read =
+        win32::open(pid, Access::Query).and_then(|process| nt::command_line(process.as_handle()));
+    read.is_err() && pid_alive(pid)
 }
 
 #[must_use]
@@ -34,10 +40,15 @@ pub fn process_table() -> Vec<(u32, u32, String)> {
         .collect()
 }
 
-#[must_use]
-pub fn command_lines() -> Vec<ProcessInfo> {
+pub fn command_lines() -> io::Result<Vec<ProcessInfo>> {
+    command_lines_of(win32::processes())
+}
+
+pub(crate) fn command_lines_of(
+    listed: io::Result<Vec<ProcessEntry>>,
+) -> io::Result<Vec<ProcessInfo>> {
     let mut infos = Vec::new();
-    for entry in win32::processes().unwrap_or_default() {
+    for entry in listed? {
         let Ok(process) = win32::open(entry.pid, Access::Query) else {
             continue;
         };
@@ -50,7 +61,7 @@ pub fn command_lines() -> Vec<ProcessInfo> {
             rss_bytes: win32::working_set_bytes(process.as_handle()).unwrap_or(0),
         });
     }
-    infos
+    Ok(infos)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

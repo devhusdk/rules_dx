@@ -792,7 +792,7 @@ fn prune_reclaims_output_bases_of_removed_claude_worktree_checkouts() {
     let gone = fixture.cache.join("repo with space/.claude/worktrees/gone");
     fs::create_dir_all(&live).expect("live");
     for (name, workspace) in [("live", &live), ("gone", &gone)] {
-        let base = roots.join(name);
+        let base = bazel_dir(&roots, name);
         fs::create_dir_all(base.join("external")).expect("base");
         fs::write(
             base.join("DO_NOT_BUILD_HERE"),
@@ -816,7 +816,7 @@ fn prune_reclaims_output_bases_of_removed_claude_worktree_checkouts() {
     });
     let plan = ops::prune_plan(&pool, &host, ops::Trigger::LowDisk).expect("plan");
     assert_eq!(plan.bases.len(), 1);
-    assert_eq!(plan.bases[0].dir, roots.join("gone"));
+    assert_eq!(plan.bases[0].dir, bazel_dir(&roots, "gone"));
     assert_eq!(plan.bases[0].workspace, gone);
     assert_eq!(plan.bases[0].owner, ops::BaseOwner::Orphan);
     assert_eq!(plan.kept_bases.len(), 1);
@@ -824,8 +824,8 @@ fn prune_reclaims_output_bases_of_removed_claude_worktree_checkouts() {
     assert_eq!(plan.kept_bases[0].reason, "server");
     let _unused130 =
         ops::prune_apply(&pool, &host, &plan, &pool.lock().expect("lock")).expect("apply");
-    assert!(emptied(&roots.join("gone")));
-    assert!(!emptied(&roots.join("live")));
+    assert!(emptied(&bazel_dir(&roots, "gone")));
+    assert!(!emptied(&bazel_dir(&roots, "live")));
     assert!(!emptied(&served));
 }
 
@@ -837,7 +837,7 @@ fn list_skips_disk_unless_asked() {
     let me = who("s1", 10);
     let added = ops::add(&pool, &host, &me, &create("feature/a")).expect("add");
     let roots = fixture.cache.join("bazel-root");
-    let base = roots.join("aaa");
+    let base = bazel_dir(&roots, "aaa");
     fs::create_dir_all(&base).expect("base");
     fs::write(
         base.join("DO_NOT_BUILD_HERE"),

@@ -37,6 +37,7 @@ impl Processes {
     pub(crate) fn snapshot() -> Self {
         Self {
             table: dx_process_core::procs::command_lines()
+                .unwrap_or_default()
                 .into_iter()
                 .map(|info| (info.pid, info.command_line))
                 .collect(),

@@ -412,6 +412,7 @@ fn read_only_advisory_data_copies_twice() {
         permissions.set_readonly(true);
         fs::set_permissions(&path, permissions).expect("read-only");
     }
+    dx_test_scratch::obey_permissions();
     options.advisory = Some(fetched.to_string_lossy().into_owned());
     run(&options, "linux", "x86_64").expect("bootstrap");
     run(&options, "linux", "x86_64").expect("bootstrap");

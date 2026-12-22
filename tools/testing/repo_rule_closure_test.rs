@@ -116,10 +116,6 @@ mod tests {
             ],
         ),
         (
-            "php/private/toolchain/archives.bzl",
-            &["core/package_metadata.bzl"],
-        ),
-        (
             "python/private/interpreters.bzl",
             &[
                 "core/cell_archive.bzl",
@@ -195,11 +191,6 @@ mod tests {
             "hubs are read while other repositories fetch, so they stay uncached",
         ),
         (
-            "tools/testing/hermetic/host_facts.bzl",
-            "dx_isolation_host",
-            "lists host directories, which are environment inputs",
-        ),
-        (
             "haskell/private/toolchain/hub.bzl",
             "haskell_hub",
             "writes the hub for the host os and arch",
@@ -217,18 +208,6 @@ mod tests {
     ];
 
     const PENDING_LANGUAGE_LOADS: &[(&str, &str)] = &[
-        (
-            "core/private/toolchains_hub.bzl",
-            "ocaml/private/toolchain/repos.bzl",
-        ),
-        (
-            "core/quality/artifacts/extension.bzl",
-            "ocaml/private/quality/repos.bzl",
-        ),
-        (
-            "core/quality/artifacts/ocaml_duniverse.bzl",
-            "ocaml/private/toolchain/pins.bzl",
-        ),
         (
             "core/quality/families/avro.bzl",
             "avro/private/providers.bzl",
@@ -551,7 +530,7 @@ mod tests {
         let mut found = Vec::new();
         for file in cached_rule_files(files) {
             let mut actual = load_set(file, files);
-            actual.remove(SHARED_LOAD);
+            actual.retain(|load| load != SHARED_LOAD);
             let allowed: BTreeSet<String> = expected
                 .iter()
                 .filter(|pair| pair.0 == file.as_str())

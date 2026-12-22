@@ -116,6 +116,13 @@ fn run(args: &[String]) -> io::Result<i32> {
             Ok(70)
         }
         "abort" => process::abort(),
+        "jvm" => {
+            writeln!(
+                io::stdout(),
+                "Error occurred during initialization of VM\nUnable to load lib/modules"
+            )?;
+            Ok(1)
+        }
         "flip" => rewrite(files, flip),
         "list" => list(files),
         "stat" => stat(files),

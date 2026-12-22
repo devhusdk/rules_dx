@@ -23,6 +23,8 @@ const MAX_LINK_HOPS: usize = 40;
 
 const MAX_LINK_TARGET: u64 = 4096;
 
+const TAR_ENTRY_OVERHEAD: u64 = 1024;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Format {
     Tar,
@@ -337,7 +339,7 @@ impl<F: FnMut(&Entry<'_>, &mut dyn Read) -> io::Result<()>> Visit<F> {
                 .limits
                 .max_entry_bytes
                 .min(self.limits.max_total_bytes.saturating_sub(self.total)),
-            name: &name,
+            over: || format!("archive member {name:?} exceeds the read size cap"),
             read: 0,
         };
         let entry = Entry {
@@ -352,14 +354,14 @@ impl<F: FnMut(&Entry<'_>, &mut dyn Read) -> io::Result<()>> Visit<F> {
     }
 }
 
-struct Capped<'cap> {
-    inner: &'cap mut dyn Read,
+struct Capped<Source, Over> {
+    inner: Source,
     left: u64,
-    name: &'cap str,
+    over: Over,
     read: u64,
 }
 
-impl Read for Capped<'_> {
+impl<Source: Read, Over: Fn() -> String> Read for Capped<Source, Over> {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         let want = usize::try_from(self.left.saturating_add(1))
             .unwrap_or(usize::MAX)
@@ -367,10 +369,7 @@ impl Read for Capped<'_> {
         let count = self.inner.read(buf.get_mut(..want).unwrap_or_default())?;
         let n64 = u64::try_from(count).unwrap_or(u64::MAX);
         if n64 > self.left {
-            return Err(invalid(format!(
-                "archive member {:?} exceeds the read size cap",
-                self.name
-            )));
+            return Err(invalid((self.over)()));
         }
         self.left = self.left.saturating_sub(n64);
         self.read = self.read.saturating_add(n64);
@@ -533,14 +532,9 @@ fn unpack(
     let mut run = Extraction::new(dest, keep, limits);
     match format {
         Format::Tar => extract_tar(source, &mut run)?,
-        Format::TarGz => {
-            let mut gz = GzDecoder::new(source);
-            extract_tar(&mut gz, &mut run)?;
-            let _drained = io::copy(
-                &mut gz.by_ref().take(limits.max_total_bytes),
-                &mut io::sink(),
-            )?;
-        }
+        Format::TarGz => read_decoded_tar(GzDecoder::new(source), limits, |tar| {
+            extract_tar(tar, &mut run)
+        })?,
         Format::Zip => extract_zip(source, &mut run)?,
     }
     run.create_links()?;
@@ -596,15 +590,9 @@ where
     };
     match format {
         Format::Tar => walk_tar(source, &mut run),
-        Format::TarGz => {
-            let mut gz = GzDecoder::new(source);
-            walk_tar(&mut gz, &mut run)?;
-            let _drained = io::copy(
-                &mut gz.by_ref().take(limits.max_total_bytes),
-                &mut io::sink(),
-            )?;
-            Ok(())
-        }
+        Format::TarGz => read_decoded_tar(GzDecoder::new(source), limits, |tar| {
+            walk_tar(tar, &mut run)
+        }),
         Format::Zip => walk_zip(source, &mut run),
     }
 }
@@ -622,6 +610,38 @@ where
     visit_tar_entries(source, limits, |entry, body| {
         callback(entry.name, entry.kind, body)
     })
+}
+
+#[inline]
+pub fn visit_decoded_tar<Decoder, Callback>(
+    decoder: Decoder,
+    limits: Limits,
+    callback: Callback,
+) -> io::Result<()>
+where
+    Decoder: Read,
+    Callback: FnMut(&str, EntryKind, &mut dyn Read) -> io::Result<()>,
+{
+    read_decoded_tar(decoder, limits, |tar| visit_tar(tar, limits, callback))
+}
+
+fn read_decoded_tar(
+    decoder: impl Read,
+    limits: Limits,
+    read: impl FnOnce(&mut dyn Read) -> io::Result<()>,
+) -> io::Result<()> {
+    let limit = u64::try_from(limits.max_entries)
+        .unwrap_or(u64::MAX)
+        .saturating_mul(TAR_ENTRY_OVERHEAD)
+        .saturating_add(limits.max_total_bytes);
+    let mut tar = Capped {
+        inner: decoder,
+        left: limit,
+        over: || format!("archive unpacks to more than {limit} bytes"),
+        read: 0,
+    };
+    read(&mut tar)?;
+    io::copy(&mut tar, &mut io::sink()).map(drop)
 }
 
 #[inline]

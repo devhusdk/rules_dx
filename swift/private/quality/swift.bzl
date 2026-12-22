@@ -10,20 +10,17 @@ TOOLS = {
         "config": real_config_flag("//config:config_swift_format"),
         "kind": "setting",
         "resources": "tiny",
-        "shard": "swift",
         "target_tool": real_target_tool("swift_library, swift_binary or swift_test", "@rules_dx//swift:defs.bzl", "@rules_dx//config:tool_swift_format_fallback"),
     },
     "swift_lint": {
         "config": real_config_flag("//config:config_swift_lint"),
         "kind": "setting",
         "resources": "tiny",
-        "shard": "swift",
         "target_tool": real_target_tool("swift_library, swift_binary or swift_test", "@rules_dx//swift:defs.bzl", "@rules_dx//config:tool_swift_lint_fallback"),
     },
     "swiftc": {
         "kind": "upstream",
         "resources": "heavy",
-        "shard": "swift",
     },
 }
 
@@ -31,24 +28,22 @@ SHARD_SPECS = {
     "real_swift_format": {
         "capability": "format",
         "doc": "Additive Swift format family aspect (swift-format).",
-        "shard": "swift",
     },
     "real_swift_typecheck": {
         "capability": "typecheck",
         "doc": "Additive Swift typecheck family aspect (swiftc -typecheck replay of the compile action).",
         "requires": [compile_check_aspect],
-        "shard": "swift",
     },
     "real_swift_lint": {
         "capability": "lint",
         "doc": "Additive Swift lint family aspect (swift-lint).",
-        "shard": "swift",
     },
 }
 
 _CFG = real_config(
     tools = TOOLS,
     shard_specs = SHARD_SPECS,
+    shard = "swift",
     hook_order = ["swiftc"],
     context_hooks = {"swiftc": compile_check_hook("swiftc")},
 )

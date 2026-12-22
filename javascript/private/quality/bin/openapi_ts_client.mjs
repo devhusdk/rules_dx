@@ -10,7 +10,9 @@ const CLIENT = /^export const client = (createClient(<[^>(]*>))\(/m;
 const BINDINGS = /^export const \{ ([\w$, ]+) \} = client;$/gm;
 
 const rewrite = (source, pattern, replace, what) => {
-  if (source.search(pattern) < 0) fail(`no ${what} in the Redocly output`);
+  if (source.search(pattern) < 0) {
+    fail(`no ${what} in the Redocly output`);
+  }
   return source.replace(pattern, replace);
 };
 
@@ -41,5 +43,7 @@ const isolate = (source) => {
 };
 
 const [input, output] = process.argv.slice(2);
-if (!input || !output) fail("usage: openapi_ts_client INPUT OUTPUT");
+if (!input || !output) {
+  fail("usage: openapi_ts_client INPUT OUTPUT");
+}
 writeFileSync(output, isolate(readFileSync(input, "utf8")));

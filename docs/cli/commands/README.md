@@ -557,11 +557,9 @@ upstream modules in `MODULE.bazel`.
 |  |  | `@rules_dx//dart:defs.bzl` | `dart_codegen` |
 |  |  | `@rules_dx//dart:defs.bzl` | `dart_config` |
 |  |  | `@rules_dx//dart:defs.bzl` | `dart_doc_shard` |
-|  |  | `@rules_dx//dart:defs.bzl` | `dart_js_binary` |
 |  |  | `@rules_dx//dart:defs.bzl` | `dart_library` |
 |  |  | `@rules_dx//dart:defs.bzl` | `dart_package_metadata` |
 |  |  | `@rules_dx//dart:defs.bzl` | `dart_test` |
-|  |  | `@rules_dx//dart:defs.bzl` | `dart_wasm_binary` |
 |  |  | `@rules_dx//dockerfile:defs.bzl` | `dockerfile_library` |
 |  |  | `@rules_dx//elixir:defs.bzl` | `elixir_bench` |
 |  |  | `@rules_dx//elixir:defs.bzl` | `elixir_doc_shard` |

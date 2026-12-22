@@ -190,46 +190,10 @@ flatbuffers_library(
     tags = ["manual"],
 )
 
-flatbuffers_cc_library(
-    name = "external_cc",
-    tags = ["manual"],
-    deps = [":external_fbs"],
-)
-
-flatbuffers_java_library(
-    name = "external_java",
-    tags = ["manual"],
-    deps = [":external_fbs"],
-)
-
-flatbuffers_rust_library(
-    name = "external_rs",
-    library = ":external_fbs",
-    tags = ["manual"],
-)
-
 failure_test(
     name = "external_library_test",
-    expected_failure_substring = "external_fbs: schema",
+    expected_failure_substring = "is in another Bazel repository",
     target = ":external_fbs",
-)
-
-failure_test(
-    name = "external_cc_test",
-    expected_failure_substring = "is in another Bazel repository",
-    target = ":external_cc",
-)
-
-failure_test(
-    name = "external_java_test",
-    expected_failure_substring = "is in another Bazel repository",
-    target = ":external_java",
-)
-
-failure_test(
-    name = "external_rs_test",
-    expected_failure_substring = "is in another Bazel repository",
-    target = ":external_rs_generated",
 )
 
 flatbuffers_stage_args_test(

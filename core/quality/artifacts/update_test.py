@@ -100,7 +100,7 @@ class TestHadolintShellcheckGuard:
                 update.check_hadolint_shellcheck(tmp_path)
 
         check("0.11.0")
-        with pytest.raises(SystemExit, match="shellcheck is pinned at 0.12.0"):
+        with pytest.raises(SystemExit, match=r"shellcheck is pinned at 0\.12\.0"):
             check("0.12.0")
 
 

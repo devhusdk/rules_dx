@@ -28,13 +28,13 @@ It sets the version in:
 - `cli/shim/src/protocol.rs`: `SHIM_VERSION`
 - `<dir>/tests/consumer/consumer.MODULE.bazel`: the `rules_dx` `bazel_dep` that `dx init` writes, where the fixture keeps its own module
 
-It also points these pins at a commit of `main`, and refreshes `tools/ci/starter_pin.sha256`:
+It also points these pins at a commit of `main`:
 
 - `cli/adopt/src/scaffold/workflow.rs`: `CONSUMER_WORKFLOW_PIN`, the `reusable-consumer.yml` commit that `dx init` writes
 - `examples/docs-ci/caller.yml` and `docs/github-ci.md`: the `reusable-docs.yml` commit
 - `reusable-consumer.yml` and `reusable-docs.yml`: the `assert-no-secret`, `remote-cache-helper` and `free-disk-report` action pins
 
-The commit is `origin/main` unless you pass `--workflow-ref <commit>`.
+The commit is `origin/main` unless you pass `--workflow-ref <commit>`. If its reusable workflows or GitLab template differ from your checkout, the command changes nothing and names the file. Merge your version to `main`, or update your checkout, and run it again.
 
 Open a pull request with the result and merge it to `main`.
 

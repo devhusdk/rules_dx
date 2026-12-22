@@ -1,22 +1,28 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-use core::fmt::Write as _;
 use dx_atomic_fs::path_io::{self, PathIoError};
 use dx_deploy_tools::Env;
 use dx_error::stdio::counted;
 use dx_process_core::capture::{DEFAULT_TIMEOUT, RunError, run_checked};
 use std::path::{Path, PathBuf};
 
-const USAGE: &str = "usage: bazel run //deploy/private/release:bump_version -- <version> [--workflow-ref <commit>]\n\nSets the rules_dx version, empties the PINS of the old version in cli/prebuilt/pins.bzl, sets the version in the rules_dx bazel_dep of every <dir>/tests/consumer/consumer.MODULE.bazel, sets the starter workflow pin and the assert-no-secret, remote-cache-helper and free-disk-report action pins in every file that carries them and refreshes tools/ci/starter_pin.sha256 from the workflows in the checkout, then refreshes MODULE.bazel.lock.\n--workflow-ref defaults to origin/main, must carry the reusable consumer workflow and the assert-no-secret, remote-cache-helper and free-disk-report actions.";
+const USAGE: &str = "usage: bazel run //deploy/private/release:bump_version -- <version> [--workflow-ref <commit>]\n\nSets the rules_dx version, empties the PINS of the old version in cli/prebuilt/pins.bzl, sets the version in the rules_dx bazel_dep of every <dir>/tests/consumer/consumer.MODULE.bazel, sets the starter workflow pin and the assert-no-secret, remote-cache-helper and free-disk-report action pins in every file that carries them, then refreshes MODULE.bazel.lock.\n--workflow-ref defaults to origin/main and must carry the assert-no-secret, remote-cache-helper and free-disk-report actions and the same reusable workflows and GitLab template as the checkout.";
 const CONSUMER_WORKFLOW: &str = ".github/workflows/reusable-consumer.yml";
 const DOCS_WORKFLOW: &str = ".github/workflows/reusable-docs.yml";
+const RELEASE_WORKFLOW: &str = ".github/workflows/reusable-release.yml";
+const GITLAB_TEMPLATE: &str = "ci/gitlab/dx.gitlab-ci.yml";
+const STARTER_CALLS: [&str; 4] = [
+    CONSUMER_WORKFLOW,
+    DOCS_WORKFLOW,
+    RELEASE_WORKFLOW,
+    GITLAB_TEMPLATE,
+];
 const SCAN_ACTION: &str = ".github/actions/assert-no-secret";
 const SCAN_ACTION_PIN: &str = "devhusdk/rules_dx/.github/actions/assert-no-secret@";
 const HELPER_ACTION: &str = ".github/actions/remote-cache-helper";
 const HELPER_ACTION_PIN: &str = "devhusdk/rules_dx/.github/actions/remote-cache-helper@";
 const FREE_DISK_ACTION: &str = ".github/actions/free-disk-report";
 const FREE_DISK_ACTION_PIN: &str = "devhusdk/rules_dx/.github/actions/free-disk-report@";
-const DIGEST_RECORD: &str = "tools/ci/starter_pin.sha256";
 const PINS_FILE: &str = "cli/prebuilt/pins.bzl";
 const PINS_MARKER: &str = "\nPINS = ";
 const CONSUMER_FIXTURE: &str = "tests/consumer/consumer.MODULE.bazel";
@@ -34,10 +40,10 @@ struct Edit {
 enum BumpError {
     #[error("`{commit}` is not a 40 character commit")]
     Commit { commit: String },
-    #[error("{DIGEST_RECORD}: {0}")]
-    DigestInput(#[source] PathIoError),
-    #[error("{DIGEST_RECORD}: malformed line `{line}`")]
-    DigestLine { line: String },
+    #[error(
+        "{file} at {commit} differs from this checkout; merge the checkout's version to main or update the checkout, then run this again"
+    )]
+    DifferentInput { commit: String, file: &'static str },
     #[error("git {args}: {source}")]
     Git { args: String, source: RunError },
     #[error("{0}")]
@@ -200,30 +206,9 @@ fn empty_pins(text: &str) -> Option<String> {
     Some(format!("{head}PINS = {{}}\n"))
 }
 
-fn redigest(root: &Path, record: &str) -> Result<String, BumpError> {
-    let mut out = String::with_capacity(record.len());
-    for line in record.lines() {
-        let (_, path) = line.split_once("  ").ok_or_else(|| BumpError::DigestLine {
-            line: line.to_owned(),
-        })?;
-        let bytes = path_io::read(&root.join(path)).map_err(BumpError::DigestInput)?;
-        writeln!(out, "{}  {path}", dx_digest::sha256_hex(&bytes)).unwrap_or_default();
-    }
-    Ok(out)
-}
-
 fn write_checkouts(files: &[(&Path, &[u8])]) -> Result<(), BumpError> {
     dx_atomic_fs::write_atomic_all(files)
         .map_err(|(path, source)| BumpError::Io(PathIoError::Write { path, source }))
-}
-
-fn write_checkout(path: &Path, text: &str) -> Result<(), BumpError> {
-    dx_atomic_fs::write_atomic(path, text.as_bytes()).map_err(|source| {
-        BumpError::Io(PathIoError::Write {
-            path: path.to_path_buf(),
-            source,
-        })
-    })
 }
 
 fn bump(root: &Path, version: &str, commit: &str) -> Result<usize, BumpError> {
@@ -273,20 +258,12 @@ fn bump(root: &Path, version: &str, commit: &str) -> Result<usize, BumpError> {
             changed.push((path, text));
         }
     }
-    let record = root.join(DIGEST_RECORD);
-    let old = path_io::read_to_string(&record).map_err(BumpError::Io)?;
     let batch: Vec<(&Path, &[u8])> = changed
         .iter()
         .map(|(path, text)| (path.as_path(), text.as_bytes()))
         .collect();
     write_checkouts(&batch)?;
-    let mut count = changed.len();
-    let text = redigest(root, &old)?;
-    if text != old {
-        write_checkout(&record, &text)?;
-        count += 1;
-    }
-    Ok(count)
+    Ok(changed.len())
 }
 
 fn git_output(root: &Path, args: &[&str]) -> Result<String, RunError> {
@@ -294,7 +271,7 @@ fn git_output(root: &Path, args: &[&str]) -> Result<String, RunError> {
         dx_process_core::capture::git(root).args(args),
         DEFAULT_TIMEOUT,
     )?;
-    Ok(out.stdout_text().trim().to_owned())
+    Ok(out.stdout_text())
 }
 
 fn git(root: &Path, args: &[&str]) -> Result<String, BumpError> {
@@ -305,9 +282,10 @@ fn git(root: &Path, args: &[&str]) -> Result<String, BumpError> {
 }
 
 fn resolve_commit(root: &Path, reference: &str) -> Result<String, BumpError> {
-    let commit = git(root, &["rev-parse", &format!("{reference}^{{commit}}")])?;
+    let commit = git(root, &["rev-parse", &format!("{reference}^{{commit}}")])?
+        .trim()
+        .to_owned();
     for file in [
-        CONSUMER_WORKFLOW.to_owned(),
         format!("{SCAN_ACTION}/action.yml"),
         format!("{HELPER_ACTION}/helper.cjs"),
         format!("{FREE_DISK_ACTION}/action.yml"),
@@ -321,6 +299,33 @@ fn resolve_commit(root: &Path, reference: &str) -> Result<String, BumpError> {
         }
     }
     Ok(commit)
+}
+
+fn repin(file: &str, text: String, commit: &str) -> Option<String> {
+    targets()
+        .into_iter()
+        .filter(|target| target.0 == file)
+        .flat_map(|target| target.1)
+        .try_fold(text, |pinned, edit| rewrite(&pinned, &edit, commit))
+}
+
+fn require_the_checkout_at(root: &Path, commit: &str) -> Result<(), BumpError> {
+    for file in STARTER_CALLS {
+        let at_commit = git_output(root, &["cat-file", "blob", &format!("{commit}:{file}")])
+            .map_err(|source| BumpError::MissingInput {
+                commit: commit.to_owned(),
+                file: file.to_owned(),
+                source,
+            })?;
+        let checkout = path_io::read_to_string(&root.join(file)).map_err(BumpError::Io)?;
+        if repin(file, at_commit, commit) != repin(file, checkout, commit) {
+            return Err(BumpError::DifferentInput {
+                commit: commit.to_owned(),
+                file,
+            });
+        }
+    }
+    Ok(())
 }
 
 fn run(args: &[String], workspace: Option<PathBuf>) -> Result<String, BumpError> {
@@ -355,6 +360,7 @@ fn run(args: &[String], workspace: Option<PathBuf>) -> Result<String, BumpError>
         });
     }
     let commit = resolve_commit(&root, &reference)?;
+    require_the_checkout_at(&root, &commit)?;
     let count = bump(&root, version, &commit)?;
     Ok(format!(
         "bump_version: {} changed, version {version}, workflow pin {commit}",
@@ -390,6 +396,7 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dx_process_core::capture::init_git_program;
     use dx_test_scratch::read_file;
     use std::fs;
 
@@ -426,9 +433,19 @@ mod tests {
                 ".github/workflows/reusable-consumer.yml",
                 "name: consumer\n        uses: devhusdk/rules_dx/.github/actions/remote-cache-helper@e97ab7b550d08e047c35edc5f50c7d242227842f # main\n        uses: devhusdk/rules_dx/.github/actions/assert-no-secret@e97ab7b550d08e047c35edc5f50c7d242227842f # main\n        uses: devhusdk/rules_dx/.github/actions/assert-no-secret@e97ab7b550d08e047c35edc5f50c7d242227842f # main\n        uses: devhusdk/rules_dx/.github/actions/free-disk-report@e97ab7b550d08e047c35edc5f50c7d242227842f # main\n",
             ),
+            (RELEASE_WORKFLOW, "name: release\n"),
+            (GITLAB_TEMPLATE, "dx:\n  script: dx check\n"),
             (
-                "tools/ci/starter_pin.sha256",
-                "0000000000000000000000000000000000000000000000000000000000000000  .github/workflows/reusable-docs.yml\n",
+                ".github/actions/assert-no-secret/action.yml",
+                "name: scan\n",
+            ),
+            (
+                ".github/actions/remote-cache-helper/helper.cjs",
+                "main();\n",
+            ),
+            (
+                ".github/actions/free-disk-report/action.yml",
+                "name: disk\n",
             ),
             (
                 "examples/docs-ci/caller.yml",
@@ -501,13 +518,6 @@ mod tests {
             1
         );
         assert!(!consumer.contains(OLD));
-        assert_eq!(
-            read_file(dir.path(), "tools/ci/starter_pin.sha256"),
-            format!(
-                "{}  .github/workflows/reusable-docs.yml\n",
-                dx_digest::sha256_hex(docs.as_bytes())
-            )
-        );
         let docs_ci = read_file(dir.path(), "examples/docs-ci/caller.yml");
         assert!(docs_ci.contains(&format!("reusable-docs.yml@{NEW}\n")));
         assert!(docs_ci.contains("docs_scope: \"//...\""));
@@ -625,16 +635,32 @@ mod tests {
     }
 
     #[test]
-    fn names_a_malformed_digest_line() {
+    fn pins_only_a_commit_whose_starter_inputs_match_the_checkout() {
         let dir = dx_test_scratch::tempdir("dx-release-");
-        fixture(dir.path());
-        fs::write(dir.path().join(DIGEST_RECORD), "nospace\n").unwrap();
-        let error = bump(dir.path(), "1.2.3", NEW).unwrap_err();
-        assert!(matches!(error, BumpError::DigestLine { .. }), "{error}");
-        assert_eq!(
-            error.to_string(),
-            "tools/ci/starter_pin.sha256: malformed line `nospace`"
-        );
+        let root = dir.path();
+        fixture(root);
+        init_git_program(dx_test_git::git_program());
+        dx_test_git::init_main(root, root);
+        dx_test_git::commit_all(root, root, "starters");
+        let bump_to_main = || {
+            run(
+                &["1.2.3", "--workflow-ref", "main"].map(str::to_owned),
+                Some(root.to_path_buf()),
+            )
+        };
+        drop(bump_to_main().unwrap());
+        assert!(bump_to_main().unwrap().contains(" 0 files changed"));
+        for file in STARTER_CALLS {
+            let edited = format!("{}# edited\n", read_file(root, file));
+            fs::write(root.join(file), edited).unwrap();
+            let error = bump_to_main().unwrap_err();
+            assert!(
+                matches!(error, BumpError::DifferentInput { file: named, .. } if named == file),
+                "{file}: {error}"
+            );
+            dx_test_git::commit_all(root, root, "land the edit");
+            drop(bump_to_main().unwrap());
+        }
     }
 
     #[test]

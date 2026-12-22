@@ -15,6 +15,7 @@ use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::sync::Barrier;
 use std::thread;
+use std::time::SystemTime;
 
 use super::*;
 
@@ -55,7 +56,7 @@ fn prune_bases_apply_skips_busy_and_server_slots() {
     let pruned = ops::prune(&pool, &host, true, true, None).expect("prune");
     assert_eq!(pruned.skipped_bases.len(), 1);
     assert_eq!(pruned.skipped_bases[0].reason, "server");
-    assert!(base.exists());
+    assert!(!emptied(&base));
 }
 
 #[test]
@@ -150,6 +151,8 @@ fn a_reused_slot_keeps_its_output_base_and_prune_deletes_orphaned_ones() {
     )
     .expect("orphan marker");
     fs::write(orphan.join("lock"), "").expect("lock");
+    host.build_in(&orphan);
+    host.advance(DAY);
     fs::write(
         kept.join("DO_NOT_BUILD_HERE"),
         first.path.to_string_lossy().as_bytes(),
@@ -169,7 +172,7 @@ fn a_reused_slot_keeps_its_output_base_and_prune_deletes_orphaned_ones() {
         second.path, first.path,
         "the same path keeps the output base"
     );
-    assert!(kept.exists());
+    assert!(!emptied(&kept));
     let plan = ops::prune_plan(&pool, &host, ops::Trigger::LowDisk).expect("plan");
     assert_eq!(plan.bases.len(), 1);
     assert_eq!(plan.bases[0].dir, orphan);
@@ -179,15 +182,15 @@ fn a_reused_slot_keeps_its_output_base_and_prune_deletes_orphaned_ones() {
     );
     let _unused126 =
         ops::prune_apply(&pool, &host, &plan, &pool.lock().expect("lock")).expect("apply");
-    assert!(!orphan.exists());
-    assert!(kept.exists());
+    assert!(emptied(&orphan));
+    assert!(!emptied(&kept));
     let _unused127 = ops::release(&pool, &host, &me, &second.path, true).expect("release b");
     host.advance(31 * DAY);
     let later_plan = ops::prune_plan(&pool, &host, ops::Trigger::LowDisk).expect("plan");
     let _unused128 = ops::prune_apply(&pool, &host, &later_plan, &pool.lock().expect("lock"))
         .expect("apply slots");
     assert!(!second.path.exists());
-    assert!(!kept.exists(), "the slot's output base goes with it");
+    assert!(emptied(&kept), "the slot's output base goes with it");
 }
 
 #[test]
@@ -223,7 +226,7 @@ fn prune_apply_reports_a_free_slot_base_whose_server_will_not_stop_as_skipped() 
     );
     assert_eq!(pruned.plan.bases, Vec::<PruneBase>::new());
     assert_eq!(pruned.plan.bytes(), 0);
-    assert!(base.exists());
+    assert!(!emptied(&base));
 }
 
 #[test]
@@ -297,12 +300,12 @@ fn prune_lists_old_free_slots_and_apply_deletes_them() {
     let _unused134 =
         ops::prune_apply(&pool, &host, &later_plan, &pool.lock().expect("lock")).expect("apply");
     assert!(!left_value.path.exists());
-    assert!(!base_b.exists());
+    assert!(emptied(&base_b));
     assert!(
         right_value.path.exists(),
         "the free slot stays warm without its output base"
     );
-    assert!(base_c.exists(), "a held slot keeps its output base");
+    assert!(!emptied(&base_c), "a held slot keeps its output base");
     let slots: Vec<u32> = pool.records().iter().map(|record| record.slot).collect();
     assert_eq!(slots, vec![right_value.slot, ch.slot]);
     host.script_space(&[OK]);
@@ -377,7 +380,7 @@ fn prune_apply_prunes_a_slot_and_skips_its_stuck_output_base_as_orphaned() {
     assert_eq!(pruned.skipped_bases[0].reason, "busy");
     assert!(!path.exists());
     assert!(pool.record(slot.slot).is_none());
-    assert!(base.exists());
+    assert!(!emptied(&base));
     let next = ops::prune_plan(&pool, &host, ops::Trigger::LowDisk).expect("plan");
     assert_eq!(next.bases.len(), 1, "the base is an orphan now");
     assert_eq!(next.bases[0].dir, base);
@@ -393,7 +396,7 @@ fn prune_apply_skips_stuck_bases_as_busy() {
     host.script_disk(&fixture.cache, OK);
     let me = who("s1", 10);
     let slot = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
-    let orphan = output_base(&roots, "bbb", &fixture.cache.join("gone"));
+    let orphan = orphan_base(&host, &roots, "bbb", &fixture.cache.join("gone"));
     let _unused231 = ops::release(&pool, &host, &me, &slot.path, true).expect("release");
     let owned = output_base(&roots, "aaa", &slot.path);
     host.stick(&owned);
@@ -414,7 +417,7 @@ fn prune_apply_skips_stuck_bases_as_busy() {
     );
     assert_eq!(pruned.plan.bases, Vec::<PruneBase>::new());
     assert_eq!(pruned.plan.bytes(), 0);
-    assert!(owned.exists() && orphan.exists());
+    assert!(!emptied(&owned) && !emptied(&orphan));
 }
 
 #[test]
@@ -482,6 +485,7 @@ fn prune_apply_removes_a_free_base_with_read_only_entries() {
         permissions.set_readonly(true);
         fs::set_permissions(&entry, permissions).expect("read-only");
     }
+    dx_test_scratch::obey_permissions();
     let _unused251 = ops::release(&pool, &host, &me, &first.path, true).expect("release");
     assert!(dx_process::remove_tree(&base));
     assert!(!base.exists());
@@ -494,8 +498,8 @@ fn prune_removes_an_orphaned_output_base_and_keeps_one_a_server_runs() {
     let host = FakeHost::new();
     let roots = fixture.cache.join("bazel-root");
     host.roots.lock().expect("roots").push(roots.clone());
-    let orphan = output_base(&roots, "orphan", &fixture.cache.join("gone-a"));
-    let live = output_base(&roots, "live", &fixture.cache.join("gone-b"));
+    let orphan = orphan_base(&host, &roots, "orphan", &fixture.cache.join("gone-a"));
+    let live = orphan_base(&host, &roots, "live", &fixture.cache.join("gone-b"));
     host.servers.lock().expect("servers").push(Server {
         pid: 7,
         rss_bytes: 0,
@@ -506,7 +510,7 @@ fn prune_removes_an_orphaned_output_base_and_keeps_one_a_server_runs() {
         install_base: None,
     });
     let _pruned = ops::prune(&pool, &host, true, false, None).expect("prune");
-    assert!(!orphan.exists());
+    assert!(emptied(&orphan));
     assert!(live.exists());
 }
 
@@ -549,9 +553,9 @@ fn prune_drops_source_builds_of_gone_checkouts_and_lists_live_ones_with_bases() 
     assert!(on_demand.bases.iter().any(|base| base.dir == live_base));
 
     let _pruned = ops::prune(&pool, &host, true, false, None).expect("prune");
-    assert!(!stale.exists() && !stale_base.exists());
-    assert!(live.exists() && live_base.exists());
-    assert!(running.exists() && running_base.exists());
+    assert!(!stale.exists() && emptied(&stale_base));
+    assert!(live.exists() && !emptied(&live_base));
+    assert!(running.exists() && !emptied(&running_base));
 }
 
 #[test]
@@ -563,8 +567,7 @@ fn prune_removes_install_bases_no_server_uses() {
     host.roots.lock().expect("roots").push(roots.clone());
     let stale = install_base(&roots, "stale");
     let used = install_base(&roots, "used");
-    let fresh = roots.join("install/fresh");
-    fs::create_dir_all(&fresh).expect("fresh");
+    let fresh = install_base_at(&roots, "fresh", SystemTime::now());
     host.servers.lock().expect("servers").push(Server {
         pid: 7,
         rss_bytes: 0,
@@ -627,7 +630,7 @@ fn prune_releases_a_clean_slot_whose_holder_is_gone_and_keeps_a_live_one() {
         "the released slot's server is stopped"
     );
     assert!(
-        !gone_base.exists(),
+        emptied(&gone_base),
         "the released slot's output base is removed"
     );
     for (path, base) in [(&live, &live_base), (&dirty, &dirty_base)] {
@@ -635,7 +638,7 @@ fn prune_releases_a_clean_slot_whose_holder_is_gone_and_keeps_a_live_one() {
             pool.record(pool.slot_of(path).expect("slot"))
                 .is_some_and(|record| record.held)
         );
-        assert!(base.exists());
+        assert!(!emptied(base));
     }
 }
 
@@ -653,9 +656,9 @@ fn prune_releases_an_idle_slot_and_keeps_one_whose_server_ran_recently() {
     host.script_server(21, Some(false), Some(host.now() - 60), 0);
     let pruned = ops::prune(&pool, &host, true, false, None).expect("prune");
     assert_eq!(released_paths(&pruned), vec![idle]);
-    assert!(!idle_base.exists());
+    assert!(emptied(&idle_base));
     assert!(
-        busy_base.exists(),
+        !emptied(&busy_base),
         "a slot whose server ran a minute ago stays"
     );
     assert!(slot_held(&pool, &busy));
@@ -671,11 +674,11 @@ fn prune_keeps_an_idle_slot_while_its_holder_runs() {
     let pruned = ops::prune(&pool, &host, true, false, None).expect("prune");
     assert_eq!(released_paths(&pruned), Vec::<PathBuf>::new());
     assert!(slot_held(&pool, &path));
-    assert!(base.exists());
+    assert!(!emptied(&base));
     host.kill(10);
     let later = ops::prune(&pool, &host, true, false, None).expect("prune");
     assert_eq!(released_paths(&later), vec![path]);
-    assert!(!base.exists());
+    assert!(emptied(&base));
 }
 
 #[test]
@@ -692,7 +695,7 @@ fn prune_releases_a_live_holders_slot_unused_for_25_hours_with_no_process_in_it(
     assert_eq!(released_paths(&pruned), vec![path.clone()]);
     assert_eq!(pruned.plan.releases[0].idle_hours, 24);
     assert!(!slot_held(&pool, &path));
-    assert!(!base.exists());
+    assert!(emptied(&base));
 }
 
 #[test]
@@ -708,7 +711,7 @@ fn prune_keeps_a_live_holders_slot_unused_for_23_hours() {
     let pruned = ops::prune(&pool, &host, true, false, None).expect("prune");
     assert_eq!(released_paths(&pruned), Vec::<PathBuf>::new());
     assert!(slot_held(&pool, &path));
-    assert!(base.exists());
+    assert!(!emptied(&base));
 }
 
 #[test]
@@ -740,7 +743,7 @@ fn prune_dry_run_lists_the_releases_without_applying_them() {
     assert_eq!(pruned.plan.releases.len(), 1);
     assert_eq!(pruned.plan.releases[0].path, gone);
     assert_eq!(pruned.plan.releases[0].idle_hours, 8);
-    assert!(base.exists());
+    assert!(!emptied(&base));
     assert!(
         pool.record(pool.slot_of(&gone).expect("slot"))
             .is_some_and(|record| record.held)
@@ -761,7 +764,7 @@ fn prune_keeps_a_slot_built_recently_after_its_server_exited() {
     let pruned = ops::prune(&pool, &host, true, false, None).expect("prune");
     assert_eq!(released_paths(&pruned), Vec::<PathBuf>::new());
     assert!(slot_held(&pool, &path));
-    assert!(base.exists());
+    assert!(!emptied(&base));
 }
 
 #[test]
@@ -800,7 +803,7 @@ fn prune_holds_the_slot_gate_while_it_deletes_a_free_slot_base() {
     probe_gate(&host, &pool, added.slot);
     let applied = ops::prune(&pool, &host, true, true, None).expect("apply");
     assert_eq!(applied.skipped_bases, Vec::<PruneKeptBase>::new());
-    assert!(!base.exists());
+    assert!(emptied(&base));
     assert_eq!(probed(&host), vec![true, true]);
 }
 
@@ -839,7 +842,7 @@ fn prune_apply_skips_a_slot_a_dx_command_entered_after_the_plan() {
         .collect();
     assert_eq!(skipped, vec![(path.clone(), "busy")]);
     assert!(slot_held(&pool, &path));
-    assert!(base.exists());
+    assert!(!emptied(&base));
 }
 
 #[test]
@@ -853,7 +856,7 @@ fn prune_keeps_a_recently_active_slot_whose_short_lived_holder_exited() {
     let pruned = ops::prune(&pool, &host, true, false, None).expect("prune");
     assert_eq!(released_paths(&pruned), Vec::<PathBuf>::new());
     assert!(slot_held(&pool, &path));
-    assert!(base.exists());
+    assert!(!emptied(&base));
     host.advance(ops::RELEASE_IDLE_SECS);
     let later = ops::prune(&pool, &host, true, false, None).expect("prune");
     assert!(!slot_held(&pool, &path));
@@ -947,9 +950,9 @@ fn prune_apply_rechecks_a_slot_that_changed_after_the_plan() {
     for path in [&built, &dirty, &entered] {
         assert!(slot_held(&pool, path), "{}", path.display());
     }
-    assert!(built_base.exists());
+    assert!(!emptied(&built_base));
     assert!(!slot_held(&pool, &idle));
-    assert!(!idle_base.exists());
+    assert!(emptied(&idle_base));
 }
 
 #[test]
@@ -970,7 +973,7 @@ fn prune_apply_skips_a_slot_leased_again_after_the_plan() {
     assert_eq!(applied.skipped_slots.len(), 1);
     assert_eq!(applied.skipped_slots[0].reason, "leased again");
     assert!(slot_held(&pool, &path));
-    assert!(base.exists());
+    assert!(!emptied(&base));
 }
 
 #[cfg(target_os = "linux")]
@@ -1087,7 +1090,7 @@ fn prune_never_deletes_the_base_of_a_slot_an_add_leases_at_the_same_time() {
         .map(|kept| kept.reason)
         .collect();
     assert_eq!(reasons, vec!["held"]);
-    assert!(base.exists());
+    assert!(!emptied(&base));
 }
 
 #[test]

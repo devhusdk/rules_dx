@@ -1,19 +1,7 @@
 # Rust
 
 This directory helps you build, run and test Rust code with rules_dx.
-
-Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
-builds, from `@rules_dx//rust:defs.bzl`.
-`extensions.bzl` holds the module extension: the part you call from
-`MODULE.bazel` to set up toolchains and dependencies.
-The tests live in `tests/`. The [Rust page](https://devhusdk.github.io/rules_dx/docs/languages/rust.html) shows
-setup, every rule and the tools dx runs.
-
-Run the Rust tests from a rules_dx checkout:
-
-```sh
-dx test //rust/...
-```
+The [Rust page](https://devhusdk.github.io/rules_dx/docs/languages/rust.html) shows setup, every rule and the tools dx runs.
 
 ## Dependencies
 
@@ -138,6 +126,19 @@ hub:
    dx test //...
    ```
 
+## Quality
+
+Rustc warnings fail the build. On one target, set `warnings_as_errors = False`
+to allow them. For the whole repository, add this line to `.bazelrc`:
+
+```text
+common --@rules_dx//config:warnings_as_errors=false
+```
+
+`dx lint` denies `unsafe` code. Set `allow_unsafe_code = True` on a target that
+needs it, and write a `// SAFETY:` comment on each `unsafe` block. See
+[quality](../docs/cli/commands/quality.md) for every lint.
+
 ## Bench and fuzz
 
 `rust_bench` runs a criterion benchmark for `dx bench`:
@@ -180,13 +181,42 @@ criterion's files (`CRITERION_HOME`) in the undeclared outputs. It turns each
 `test NAME ... bench: N ns/iter (+/- M)` line into a row of `dx-bench.json`.
 `rust/tests/fixtures/bench` is a full example.
 
+`rust_fuzz_test` builds a libFuzzer binary for
+[`dx fuzz`](../docs/cli/commands/fuzz.md). Add `libfuzzer-sys` to your
+`Cargo.toml` and name its crate in `libfuzzer_sys`:
+
+```python
+load("@rules_dx//rust:defs.bzl", "rust_fuzz_test")
+
+rust_fuzz_test(
+    name = "parse_fuzz",
+    srcs = ["parse_fuzz.rs"],
+    libfuzzer_sys = "@crates//libfuzzer-sys",
+    deps = [":my_app"],
+)
+```
+
+The source is `#![no_main]` and passes the input to your code:
+
+```rust
+//! Fuzzes the parser.
+
+#![no_main]
+
+use libfuzzer_sys::fuzz_target;
+
+fuzz_target!(|data: &[u8]| {
+    my_app::parse(data);
+});
+```
+
 ## Toolchain
 
 ### Your own toolchain
 
 rules_dx brings its own Rust toolchains from rules_rs. To build with your own,
 declare it with the rules_rs `toolchains` extension and register it in your
-`MODULE.bazel` before rules_dx registers its own:
+`MODULE.bazel`:
 
 ```starlark
 bazel_dep(name = "rules_rs", version = "0.2.7")
@@ -202,16 +232,14 @@ use_repo(toolchains, "my_rust_toolchains")
 register_toolchains("@my_rust_toolchains//...")
 ```
 
-The root module's toolchains register first, so the first match wins over the
-rules_dx toolchains for every platform yours cover.
+Bazel then uses yours on every platform it covers, and the rules_dx toolchains
+elsewhere.
 
 ### `@rules_rust` labels
 
-rules_dx builds Rust with the rules_rust fork that rules_rs fetches, with the
-rules_dx patches applied. Every workspace that uses rules_dx fetches it, with
-or without Rust code. To name an `@rules_rust` label, such as a
-`@rules_rust//rust/settings` flag, take the repository from rules_rs instead
-of a `bazel_dep` on `rules_rust`:
+rules_dx builds Rust with the rules_rust fork that rules_rs fetches. To name an
+`@rules_rust` label, such as a `@rules_rust//rust/settings` flag, take the
+repository from rules_rs instead of a `bazel_dep` on `rules_rust`:
 
 ```starlark
 bazel_dep(name = "rules_rs", version = "0.2.7")
@@ -227,13 +255,14 @@ use_repo(rules_rust, "rules_rust")
 ### Edition
 
 Targets build with Rust edition 2024. To use another edition, set `edition`
-on the target, for example `edition = "2021"`.
+on the target, for example `edition = "2021"`. In a package with a
+`Cargo.toml`, `dx generate` copies its `edition` to the targets.
 
 ### WebAssembly
 
-`rust_binary` builds native or WASI output: leave `wasm` out for a native
-binary, or set `wasm = "wasi"` for a WASI module. `rust_wasm_bindgen_binary`
-builds a browser module.
+`rust_binary` builds native or WASI output: leave `platforms` out for a native
+binary, or set `platforms = ["wasip1_wasm32"]` for a WASI module.
+`rust_wasm_bindgen_binary` builds a browser module.
 
 ```python
 load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_test")
@@ -252,21 +281,19 @@ rust_wasm_bindgen_binary(
 rust_binary(
     name = "tool_wasi",
     srcs = ["main.rs"],
-    wasm = "wasi",
+    platforms = ["wasip1_wasm32"],
 )
 
 rust_test(
     name = "tool_wasi_test",
     srcs = ["tool_test.rs"],
-    env = {"TOOL_MODE": "check"},
-    preopens = {"/data": ":input.txt"},
-    wasm = "wasi",
+    data = ["input.txt"],
+    env = {"TOOL_INPUT": "$(rlocationpath input.txt)"},
+    platforms = ["wasip1_wasm32"],
 )
 ```
 
-Wasm builds and
-browser tests run without coverage instrumentation, so `bazel coverage` runs
-them but reports no Wasm coverage.
+`dx coverage` runs Wasm and browser tests but reports no coverage for them.
 
 ### Native
 
@@ -319,36 +346,31 @@ never remotely. The host needs GTK 3. Other platforms skip them as
 incompatible.
 
 For `nodejs` output, wasm-bindgen flags or your own toolchain, load
-`rust_wasm_bindgen` from `@rules_rust_wasm_bindgen//:defs.bzl`.
+`rust_wasm_bindgen` from `@rules_rust_wasm_bindgen//:defs.bzl`. To import that
+repository, see [`@rules_rust` labels](#rules_rust-labels).
 
 ### WASI
 
-`rust_binary(wasm = "wasi")` builds for `wasm32-wasip1` and outputs one
-`.wasm` file. Building it fetches no runtime. A plain `rust_binary` also
-builds for WASI with:
+With `platforms = ["wasip1_wasm32"]`, `rust_binary` outputs one `.wasm` file
+for `wasm32-wasip1`. Building it fetches no runtime. To build a plain
+`rust_binary` for WASI:
 
 ```sh
-bazel build --platforms=@rules_rust//rust/platform:wasip1 //pkg:tool
+dx build --platform wasip1_wasm32 //pkg:tool
 ```
 
-`rust_test(wasm = "wasi")` builds the test crate for `wasm32-wasip1` and runs
-it under Wasmtime. `srcs` or `crate` must build one test module. The guest
-sees only the `args`, `env` entries and `preopens` you declare, and
-`--test_filter` reaches its test harness. Guest paths in `env` and `preopens`
-are used as written.
+`rust_test` with the same `platforms` runs the test crate under Wasmtime.
+`srcs` or `crate` must build one test module. The guest sees only the `args`,
+`env` entries, `env_inherit` variables and `data` files you declare, and
+`--test_filter` reaches its test harness. Read a data file at `/` plus its `$(rlocationpath)`:
 
-| Attribute | Meaning |
-| --- | --- |
-| `wasm` | Set to `"wasi"`. |
-| `args` | Guest arguments. |
-| `env` | Guest environment entries. |
-| `preopens` | Guest directory mapped to one host file, staged alone. |
-| `runtime` | Executable that acts like `wasmtime run`. Default Wasmtime. Needs `wasm = "wasi"`. |
+```rust
+let path = std::env::var("TOOL_INPUT").unwrap();
+let input = std::fs::read_to_string(format!("/{path}")).unwrap();
+```
 
-A custom `runtime` gets `DX_WASI_MANAGED_RUNTIME`, the path of the default
-Wasmtime, so it can hand off to it. Proc macros and build scripts still build
-for the execution platform, and `rust_test` without `wasm` runs unit tests
-natively.
+A test is for WASI or for other platforms, not both: write one `rust_test` for
+each. Proc macros and build scripts still build for the execution platform.
 
 To check a built WASI binary from the outside, write a native `rust_test`:
 

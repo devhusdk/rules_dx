@@ -1,6 +1,7 @@
 package golang
 
 import (
+	"bytes"
 	"go/ast"
 	"go/build/constraint"
 	"go/parser"
@@ -47,6 +48,9 @@ func ParseFile(content []byte) (File, error) {
 }
 
 func HasBenchmarks(content []byte) bool {
+	if !bytes.Contains(content, []byte("Benchmark")) {
+		return false
+	}
 	f, err := parser.ParseFile(token.NewFileSet(), "source.go", content, parser.SkipObjectResolution)
 	if err != nil {
 		return false

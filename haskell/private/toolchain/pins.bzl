@@ -13,8 +13,6 @@ def _archive(name):
     pin = _PINS["archives"][name]
     return struct(sha256 = pin["sha256"], strip_prefix = pin.get("strip_prefix", ""), urls = pin["urls"])
 
-GLIBC_FLOOR = "2.28"
-
 def _deb(package, cell):
     return _PINS["archives"]["deb__%s__%s" % (package, cell)]
 

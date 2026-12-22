@@ -59,6 +59,7 @@ fn finished() -> Value {
         phases: vec![
             PhaseWall::new("test".to_owned(), 1500, Some(ActionCounts::default())),
             PhaseWall::new("build".to_owned(), 900, None).with_build(
+                Some(1200),
                 Some(600),
                 vec![MnemonicCpu {
                     cpu_ms: 400,
@@ -393,7 +394,7 @@ fn tail_samples() -> Vec<Value> {
         })
         .expect("family tools"),
         config_file_event(&ConfigFileEvent {
-            base: Some(".dx/config/hlint/base.yaml".to_owned()),
+            base: Some(".dx/local/config/hlint/base.yaml".to_owned()),
             edited: Some(true),
             file: ".hlint.yaml".to_owned(),
             patch: Some("--- a/.hlint.yaml\n+++ b/.hlint.yaml\n".to_owned()),

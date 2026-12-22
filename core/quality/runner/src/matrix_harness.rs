@@ -429,6 +429,15 @@ pub fn check_printed(text: &str, stages: usize) -> Result<(), HarnessError> {
 
 fn compare_golden(resolved: &Resolved, name: &str, actual: &[u8]) -> Result<(), HarnessError> {
     let manifest_ref = &resolved.manifest;
+    let expected =
+        fs::read(&resolved.expected).map_err(|error| HarnessError::UnreadableExpected {
+            path: display(&resolved.expected),
+            detail: error.to_string(),
+        })?;
+    if expected.as_slice() == actual {
+        println!("matrix PASS: {name}");
+        return Ok(());
+    }
     if dx_testing::update_expect() {
         let staged = stage_update(actual, &manifest_ref.update_file)?;
         println!(
@@ -442,24 +451,15 @@ fn compare_golden(resolved: &Resolved, name: &str, actual: &[u8]) -> Result<(), 
         println!("matrix PASS (updated): {name}");
         return Ok(());
     }
-    let expected =
-        fs::read(&resolved.expected).map_err(|error| HarnessError::UnreadableExpected {
-            path: display(&resolved.expected),
-            detail: error.to_string(),
-        })?;
-    if expected.as_slice() != actual {
-        println!("{}", render_diff(&expected, actual));
-        println!("--- actual:");
-        println!("{}", String::from_utf8_lossy(actual));
-        println!(
-            "re-run with UPDATE_EXPECT=1 to stage the fresh golden (bazel test --test_env=UPDATE_EXPECT), then review before pinning."
-        );
-        return Err(HarnessError::GoldenMismatch {
-            name: name.to_owned(),
-        });
-    }
-    println!("matrix PASS: {name}");
-    Ok(())
+    println!("{}", render_diff(&expected, actual));
+    println!("--- actual:");
+    println!("{}", String::from_utf8_lossy(actual));
+    println!(
+        "re-run with UPDATE_EXPECT=1 to stage the fresh golden (bazel test --test_env=UPDATE_EXPECT), then review before pinning."
+    );
+    Err(HarnessError::GoldenMismatch {
+        name: name.to_owned(),
+    })
 }
 
 fn display(path: &Path) -> String {

@@ -88,27 +88,12 @@ fn the_public_label_runs_real_commands_over_a_consumer_workspace() {
         format!("dx {release}\n")
     );
     let status = read("DX_PUBLIC_STATUS").unwrap();
-    let rows: Vec<(&str, &str, String)> = status_rows(&status)
+    let rows: Vec<(&str, &str, &str)> = status_rows(&status)
         .into_iter()
-        .filter(|row| matches!(row.0, "module" | "pin"))
-        .map(|(name, state, detail)| (name, state, detail.to_owned()))
+        .filter(|row| row.0 == "module")
         .collect();
-    assert_eq!(
-        rows,
-        [
-            (
-                "module",
-                "ok",
-                format!("available: rules_dx {release} matches dx {release}")
-            ),
-            (
-                "pin",
-                "ok",
-                format!("MODULE.bazel pins rules_dx {release}, matching this dx")
-            ),
-        ],
-        "{status}"
-    );
+    let detail = format!("available: rules_dx {release} matches dx {release}");
+    assert_eq!(rows, [("module", "ok", detail.as_str())], "{status}");
     let completion = read("DX_PUBLIC_COMPLETION").unwrap();
     let registrations: Vec<Vec<&str>> = completion
         .lines()
@@ -165,12 +150,6 @@ fn consumer_status_reports_each_check_and_fails_on_errors() {
         &format!("available: rules_dx {release} matches dx {release}"),
         "dx status",
     );
-    let pin_ok = check(
-        "pin",
-        "info",
-        &format!("MODULE.bazel pins rules_dx {release}, matching this dx"),
-        "dx status",
-    );
     let unselected = check(
         "tools",
         "warning",
@@ -208,7 +187,6 @@ fn consumer_status_reports_each_check_and_fails_on_errors() {
                     "available: 1 managed tool in environment aaaaaaaaaaaa",
                     "dx sync",
                 ),
-                pin_ok.clone(),
             ],
             "available",
         ),
@@ -216,7 +194,7 @@ fn consumer_status_reports_each_check_and_fails_on_errors() {
             "DX_STATUS_UNSELECTED",
             0i32,
             None,
-            vec![module_ok.clone(), unselected.clone(), pin_ok.clone()],
+            vec![module_ok.clone(), unselected.clone()],
             "unknown",
         ),
         (
@@ -227,16 +205,12 @@ fn consumer_status_reports_each_check_and_fails_on_errors() {
                 check(
                     "module",
                     "error",
-                    &format!("unavailable: MODULE.bazel declares rules_dx 9.9.9, dx is {release}"),
+                    &format!(
+                        "unavailable: MODULE.bazel declares rules_dx \"9.9.9\", dx is {release}"
+                    ),
                     &format!("dx upgrade --to {release}"),
                 ),
                 unselected.clone(),
-                check(
-                    "pin",
-                    "warning",
-                    &format!("MODULE.bazel pins rules_dx 9.9.9; this dx is {release}"),
-                    "dx upgrade",
-                ),
             ],
             "unknown",
         ),
@@ -252,12 +226,6 @@ fn consumer_status_reports_each_check_and_fails_on_errors() {
                     "dx init",
                 ),
                 unselected,
-                check(
-                    "pin",
-                    "warning",
-                    &format!("MODULE.bazel pins no rules_dx version (this dx is {release})"),
-                    "dx init --apply",
-                ),
             ],
             "unknown",
         ),
@@ -265,20 +233,20 @@ fn consumer_status_reports_each_check_and_fails_on_errors() {
             "DX_STATUS_MISSING_TOOL",
             1i32,
             failed("tools"),
-            vec![module_ok.clone(), unavailable(missing), pin_ok.clone()],
+            vec![module_ok.clone(), unavailable(missing)],
             "unavailable",
         ),
         (
             "DX_STATUS_CORRUPT_TOOL",
             1i32,
             failed("tools"),
-            vec![module_ok, unavailable("tool is not a managed link"), pin_ok],
+            vec![module_ok, unavailable("tool is not a managed link")],
             "unavailable",
         ),
     ];
     for (key, exit, error, checks, tools) in cases {
         let run = status_run(key).unwrap();
-        let actual_checks: Vec<Check> = ["module", "tools", "pin"]
+        let actual_checks: Vec<Check> = ["module", "tools"]
             .into_iter()
             .filter_map(|name| {
                 let event = run.check(name)?;
@@ -298,9 +266,13 @@ fn consumer_status_reports_each_check_and_fails_on_errors() {
                 event["message"].as_str().unwrap_or_default()
             )
         });
+        let next = run
+            .error()
+            .and_then(|event| event["next"].as_str())
+            .unwrap_or_default();
         let stderr = error
             .as_ref()
-            .map(|error| format!("dx: {error}\n"))
+            .map(|error| format!("dx: {error}\nnext: {next}\n"))
             .unwrap_or_default();
         let availability = run
             .tools_record()
@@ -400,13 +372,13 @@ fn consumer_dependency_sets_audit_and_reject_edit() {
         (
             "DX_SETS_EDIT_PINNED",
             "update_widen_failed",
-            "update pending: gems:rack 1.0 is not declared in apps/rb/Gemfile (run `dx update gems:rack 1.0 --apply`)",
+            "update pending: gems:rack 1.0 is not declared in apps/rb/Gemfile",
             1i32,
         ),
         (
             "DX_SETS_EDIT_CARGO",
             "update_widen_failed",
-            "update pending: crates:serde 2.0.0 is not declared in apps/rs/Cargo.toml (run `dx update crates:serde 2.0.0 --apply`)",
+            "update pending: crates:serde 2.0.0 is not declared in apps/rs/Cargo.toml",
             1i32,
         ),
         (
@@ -509,12 +481,12 @@ fn consumer_init_writes_what_check_plans_and_rechecks_clean() {
     let kept: BTreeSet<&str> = planned
         .iter()
         .copied()
-        .filter(|path| !matches!(*path, "MODULE.bazel" | ".bazelversion"))
+        .filter(|path| *path != "MODULE.bazel")
         .collect();
     assert_eq!(
         (wrote(&apply), exits(&apply)),
         (kept, vec!["0"]),
-        "a tree with its own MODULE.bazel keeps it and its Bazel version: {apply}"
+        "a tree with its own MODULE.bazel keeps it and gets every other file: {apply}"
     );
     assert_eq!(
         read("DX_SCAFFOLD_MODULE").unwrap(),

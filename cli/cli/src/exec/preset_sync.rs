@@ -3,6 +3,7 @@ use std::io::Write;
 use dx_adopt::SourceTree;
 use dx_exec_core::common;
 use dx_plan::args::{Command, Invocation};
+use dx_shipped_configs::SHIPPED_CONFIGS;
 
 #[inline]
 pub fn sync_preset(invocation: &Invocation, tree: &SourceTree, err: &mut dyn Write) {
@@ -13,16 +14,14 @@ pub fn sync_preset(invocation: &Invocation, tree: &SourceTree, err: &mut dyn Wri
             | Command::Status
             | Command::Upgrade
             | Command::Completion
+            | Command::Explain
             | Command::Worktree
     ) || !workspace.join("MODULE.bazel").is_file()
     {
         return;
     }
-    match dx_generate::sync(workspace, &mut || dx_adopt::detected_families(tree)) {
+    match tree.sync_generated(SHIPPED_CONFIGS) {
         Ok(report) => {
-            if !report.written.is_empty() || !report.deleted.is_empty() {
-                tree.forget();
-            }
             common::record_preset_rewritten(report.written.iter().chain(&report.deleted).cloned());
             for warning in report.warnings {
                 dx_output::write_stderr(err, format_args!("{warning}\n"));
@@ -82,8 +81,15 @@ mod tests {
     }
 
     #[test]
-    fn init_status_upgrade_completion_and_worktree_do_not_write() {
-        for command in ["init", "status", "upgrade", "completion", "worktree"] {
+    fn init_status_upgrade_completion_explain_and_worktree_do_not_write() {
+        for command in [
+            "init",
+            "status",
+            "upgrade",
+            "completion",
+            "explain",
+            "worktree",
+        ] {
             let scratch = workspace(true);
             drop(run(command, scratch.path()));
             assert!(!scratch.path().join(".dx").exists(), "{command}");

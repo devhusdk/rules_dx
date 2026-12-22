@@ -1,10 +1,41 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//erlang:defs.bzl", "erlang_app")
+load("@rules_dx//erlang/tests:beam_deps_tests.bzl", "erlang_beam_deps_test")
 
 package(default_visibility = ["//:__subpackages__"])
 
 exports_files(
     ["thoas.BUILD.bazel"],
     visibility = ["//visibility:public"],
+)
+
+erlang_app(
+    name = "store_user",
+    app_name = "kv_store_user",
+    app_version = "1.0.0",
+    beam_files = [],
+    tags = ["manual"],
+    deps = [
+        "//erlang/tests/fixtures/erlang_app/proto:erlang_app",
+        "//erlang/tests/fixtures/erlang_app/store:erlang_app",
+    ],
+)
+
+erlang_beam_deps_test(
+    name = "beam_deps_test",
+    beams = [
+        "kv_lexer.beam",
+        "kv_parser.beam",
+        "kv_proto.beam",
+        "kv_store.beam",
+        "kv_store_app.beam",
+        "kv_store_server.beam",
+        "kv_store_sup.beam",
+        "thoas.beam",
+        "thoas_decode.beam",
+        "thoas_encode.beam",
+    ],
+    target = ":store_user",
 )
 
 real_source_target(

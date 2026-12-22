@@ -26,8 +26,7 @@ use dx_exec_core::common::{
     bep_error_code, collect_output_account, emit_built, emit_event, kept_child, report_dx_error,
     report_failed, report_write_failed, write_report_document,
 };
-use dx_exec_core::failure::CODE_NO_TESTS;
-use dx_exec_core::guidance;
+use dx_exec_core::failure::{CODE_NO_TESTS, report_next};
 use dx_exec_core::guidance::{EVIDENCE_GAP_NEXT, REPORT_BUG_NEXT};
 use dx_exec_reports::build_failures::report_build_failures;
 use dx_exec_reports::failure_reports::write_failure_reports;
@@ -328,7 +327,7 @@ fn emit_phase(
         streamed,
     )
     .map_err(|exit| kept_child(err, bazel_code, exit))?;
-    skipped_notice(invocation.output, out, err, &events.skipped)
+    skipped_notice(invocation.output, None, out, err, &events.skipped)
         .map_err(|exit| kept_child(err, bazel_code, exit))?;
     let mut sink = ReportSink {
         out: &mut *out,
@@ -426,9 +425,7 @@ fn finish(
             err,
             format_args!("dx: {CODE_NO_TESTS}: no test targets match the scope\n"),
         );
-        if let Some(next) = guidance::next_action(CODE_NO_TESTS) {
-            dx_output::write_stderr(err, format_args!("{next}\n"));
-        }
+        report_next(err, CODE_NO_TESTS);
     }
     if invocation.output == OutputMode::Json {
         if let Err(exit) = emit_exit_events(out, invocation, bazel_code, counts, no_tests) {

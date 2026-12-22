@@ -26,6 +26,7 @@ rust_library(
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
         "//cli/error:dx_error",
+        "//cli/families:dx_families",
         "//cli/http:dx_http",
         "//cli/process_core:dx_process_core",
         "//core/modules:dx_platforms",
@@ -47,11 +48,11 @@ rust_test(
         "//cli/digest:dx_digest",
         "//cli/http:dx_http",
         "//cli/test_scratch:dx_test_scratch",
+        "//cli/test_wait:dx_test_wait",
         "//tools/testing:dx_testing",
         "@dx_crates//globset",
         "@dx_crates//serde",
         "@dx_crates//serde_json",
-        "@dx_crates//tempfile",
     ],
 )
 
@@ -128,7 +129,10 @@ rust_test(
 
 real_source_target(
     name = "corpus_starlark",
-    starlark_srcs = ["BUILD.bazel"],
+    starlark_srcs = [
+        "BUILD.bazel",
+        "lock_tool.bzl",
+    ],
     tags = ["corpus"],
 )
 

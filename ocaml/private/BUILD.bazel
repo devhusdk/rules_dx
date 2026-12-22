@@ -9,9 +9,7 @@ package(default_visibility = [
 
 exports_files([
     "dune.bzl",
-    "providers.bzl",
     "defs.bzl",
-    "kwargs.bzl",
 ])
 
 exports_files(

@@ -63,6 +63,7 @@ pub fn compiles_no_rules_dx_tool(var: &str) {
         "query",
         "--color=no",
         "--curses=no",
+        "--nocheck_bzl_visibility",
         "--output=label",
         "kind(rule, //...) except attr(tags, \"\\bmanual\\b\", //...)",
     ]);
@@ -142,6 +143,7 @@ fn cquery(case: &Case, output: &str, query: &str) -> dx_testing::Run {
         "--curses=no",
         "--consistent_labels",
         "--nocheck_visibility",
+        "--nocheck_bzl_visibility",
         output,
         query,
     ])
@@ -222,6 +224,19 @@ fn assert_cquery_reaches(stdout: &str, command_labels: &[String]) {
             "bazel cquery left out {label}"
         );
     }
+}
+
+#[inline]
+pub fn assert_reads_only_analysis_inputs(case: &Case, rules: &Path) {
+    assert_eq!(
+        placeholder_inputs(
+            &case.root().join("MODULE.bazel.lock"),
+            &external_dir(case),
+            rules
+        ),
+        Vec::<String>::new(),
+        "the consumer reads a rules_dx file that analysis_srcs drops"
+    );
 }
 
 fn external_dir(case: &Case) -> PathBuf {

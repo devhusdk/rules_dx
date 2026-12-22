@@ -2,10 +2,11 @@ use std::collections::BTreeSet;
 use std::ffi::OsString;
 
 use clap::{Args, Parser, ValueEnum};
+use dx_platform_names::PLATFORM_NAMES;
+use dx_platforms::HOST_PLATFORMS;
 
 use super::command::COMMANDS;
 use super::invocation::ReportRequest;
-use crate::platform::supported_execution_keys;
 use std::env;
 use std::io;
 use std::path::PathBuf;
@@ -210,6 +211,8 @@ pub(crate) struct Flags {
     pub output: Option<String>,
     pub path_only: bool,
     pub plan_only: bool,
+    pub platform: Option<String>,
+    pub all_platforms: bool,
     pub platforms: Vec<String>,
     pub poll: bool,
     pub port: Option<u16>,
@@ -277,6 +280,20 @@ pub(crate) struct NoPassthroughTail {
 }
 
 impl NoPassthroughTail {
+    pub(crate) fn split(self) -> (Vec<OsString>, Vec<String>) {
+        (self.scopes, self.trailing)
+    }
+}
+
+#[derive(Args)]
+pub(crate) struct ErrorCodeTail {
+    #[arg(id = "targets", value_name = "CODE", help = "Error code to explain")]
+    pub scopes: Vec<OsString>,
+    #[arg(hide = true, id = "passthrough", last = true, help = "Args after --")]
+    pub trailing: Vec<String>,
+}
+
+impl ErrorCodeTail {
     pub(crate) fn split(self) -> (Vec<OsString>, Vec<String>) {
         (self.scopes, self.trailing)
     }
@@ -476,6 +493,31 @@ flag_group! {
     UnsafeFlag, {
         #[arg(long = "unsafe", overrides_with = "unsafe_fixes", help = "With --apply or --diff, include fixes the tool marks unsafe")]
         unsafe_fixes: bool,
+    }
+}
+
+flag_group! {
+    PlatformFlag, {
+        #[arg(
+            long,
+            value_name = "NAME|LABEL",
+            value_parser = target_platform,
+            overrides_with = "platform",
+            help = "Build for this platform, such as linux_arm64, or for the label of your own"
+        )]
+        platform: Option<String>,
+    }
+}
+
+flag_group! {
+    AllPlatformsFlag, {
+        #[arg(
+            long,
+            overrides_with = "all_platforms",
+            conflicts_with_all = ["platform", "timings"],
+            help = "Also build each target for every other platform in its platforms list"
+        )]
+        all_platforms: bool,
     }
 }
 
@@ -980,6 +1022,8 @@ command_args! {
         output: OutputFlag,
         offline: BazelOfflineFlag,
         own: BuildModeArgs,
+        platform: PlatformFlag,
+        all_platforms: AllPlatformsFlag,
         timings: TimingsFlag,
         report: ReportFlag,
         here: HereFlag,
@@ -989,6 +1033,7 @@ command_args! {
         output: OutputFlag,
         offline: BazelOfflineFlag,
         own: BuildModeArgs,
+        platform: PlatformFlag,
         timings: TimingsFlag,
         report: ReportFlag,
         here: HereFlag,
@@ -997,6 +1042,7 @@ command_args! {
     Coverage => 8, BazelTail, {
         output: OutputFlag,
         fail_on: FailOnFlag,
+        platform: PlatformFlag,
         timings: TimingsFlag,
         report: ReportFlag,
         here: HereFlag,
@@ -1011,6 +1057,7 @@ command_args! {
     Run => 10, AppTail, {
         output: OutputFlag,
         own: BuildModeArgs,
+        platform: PlatformFlag,
         timings: TimingsFlag,
         bazel_option: BazelOptionFlag,
     };
@@ -1103,6 +1150,7 @@ command_args! {
         here: HereFlag,
     };
     Lock => 26, NoScopeTail, { output: OutputFlag, check: CheckFlag, };
+    Explain => 27, ErrorCodeTail, {};
 }
 
 fn report_request(raw: &str) -> Result<ReportRequest, dx_error::DxError> {
@@ -1120,13 +1168,23 @@ fn report_request(raw: &str) -> Result<ReportRequest, dx_error::DxError> {
 }
 
 fn host_key(raw: &str) -> Result<String, dx_error::DxError> {
-    let keys = supported_execution_keys();
-    if keys.iter().any(|key| key == raw) {
+    if HOST_PLATFORMS.contains(&raw) {
         Ok(raw.to_owned())
     } else {
         Err(dx_error::DxError::usage(format!(
             "unknown host {raw:?}: want {}",
-            keys.join("|")
+            HOST_PLATFORMS.join("|")
+        )))
+    }
+}
+
+fn target_platform(raw: &str) -> Result<String, dx_error::DxError> {
+    if PLATFORM_NAMES.contains(&raw) || raw.contains([':', '/']) {
+        Ok(raw.to_owned())
+    } else {
+        Err(dx_error::DxError::usage(format!(
+            "unknown platform {raw:?}: want {} or the label of your own platform",
+            PLATFORM_NAMES.join("|")
         )))
     }
 }
@@ -1417,6 +1475,7 @@ mod tests {
         assert_eq!(tail_parts(BazelTail::split, &words), expected);
         assert_eq!(tail_parts(AppTail::split, &words), expected);
         assert_eq!(tail_parts(NoPassthroughTail::split, &words), expected);
+        assert_eq!(tail_parts(ErrorCodeTail::split, &words), expected);
         assert_eq!(tail_parts(NoScopeTail::split, &words), expected);
     }
 

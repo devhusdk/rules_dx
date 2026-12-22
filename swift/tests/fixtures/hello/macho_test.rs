@@ -1,26 +1,15 @@
 #[cfg(test)]
 mod tests {
-    use dx_testing::{CommandExt as _, env_rlocation};
-    use std::process::Command;
-
-    fn tool(name: &str, flag: &str) -> String {
-        let run = Command::new(name)
-            .arg(flag)
-            .arg(env_rlocation("HELLO"))
-            .run_output()
-            .unwrap_or_else(|error| panic!("run {name}: {error}"));
-        assert!(run.status.success(), "{name} failed: {}", run.status);
-        String::from_utf8_lossy(&run.stdout).into_owned()
-    }
+    use dx_testing_artifacts::package::macho_facts;
 
     #[test]
     fn is_arm64_and_links_no_external_library() {
-        let archs = tool("lipo", "-archs");
-        assert_eq!(archs.trim_end_matches('\n'), "arm64", "binary is not arm64");
-        let libs = tool("otool", "-L");
+        let hello = macho_facts(&dx_testing::read_bytes(&dx_testing::env_rlocation("HELLO")));
+        assert_eq!(hello.machine, "aarch64", "binary is not arm64");
         assert!(
-            !libs.contains("external/"),
-            "binary links a library from external/: {libs}"
+            !hello.needed.iter().any(|name| name.contains("external/")),
+            "binary links a library from external/: {:?}",
+            hello.needed
         );
     }
 }

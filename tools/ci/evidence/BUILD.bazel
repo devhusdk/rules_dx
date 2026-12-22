@@ -1,0 +1,58 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
+
+package(default_visibility = VIS_TOOLS)
+
+filegroup(
+    name = "scripts",
+    srcs = glob(["**/*.sh"]),
+)
+
+rust_test(
+    name = "evidence_scripts_test",
+    size = "small",
+    srcs = ["evidence_scripts_test.rs"],
+    crate_name = "evidence_scripts_test",
+    crate_root = "evidence_scripts_test.rs",
+    data = [
+        "build_scripts.sh",
+        "collect_test_logs.sh",
+        "dispatch.sh",
+        "post_status.sh",
+        "run_task.sh",
+        "validate_inputs.sh",
+        "//tools/ci:remote_cache_rc.sh",
+    ],
+    env = {
+        "DX_COLLECT_TEST_LOGS_SH": "$(rootpath collect_test_logs.sh)",
+        "DX_DISPATCH_SH": "$(rootpath dispatch.sh)",
+        "DX_POST_STATUS_SH": "$(rootpath post_status.sh)",
+        "DX_REMOTE_CACHE_RC_SH": "$(rootpath //tools/ci:remote_cache_rc.sh)",
+        "DX_RUN_TASK_SH": "$(rootpath run_task.sh)",
+        "DX_VALIDATE_INPUTS_SH": "$(rootpath validate_inputs.sh)",
+    },
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
+)
+
+real_source_target(
+    name = "corpus_shell",
+    shell_srcs = glob(["**/*.sh"]),
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)
+
+module_srcs(name = "module_srcs")

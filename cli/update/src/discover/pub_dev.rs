@@ -1,6 +1,6 @@
 use dx_error::DxError;
 
-use super::{Fetch, Findings, Latest, compare_declared, release_cmp};
+use super::{Fetch, Findings, Latest, compare_declared, release_cmp, strip_build};
 use core::cmp::Ordering;
 use serde_json::Value;
 
@@ -111,10 +111,6 @@ fn newest(body: &str, prereleases: bool) -> Result<(String, Option<String>), DxE
         .and_then(Value::as_str)
         .map(str::to_owned);
     Ok((best, published))
-}
-
-fn strip_build(version: &str) -> String {
-    version.split('+').next().unwrap_or(version).to_owned()
 }
 
 #[cfg(test)]

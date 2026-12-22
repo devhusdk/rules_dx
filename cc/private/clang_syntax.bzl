@@ -6,10 +6,10 @@ load("@bazel_skylib//rules/directory:providers.bzl", "DirectoryInfo")
 load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
-load("@rules_cuda//cuda/private:providers.bzl", "CudaToolkitInfo")
 load("//cc/private/quality:nvcc_syntax.bzl", "nvcc_syntax_select", "nvcc_syntax_source")
 load("//cc/private/toolchain:bindings.bzl", "CC_TOOLCHAIN_TYPE", "cc_toolchain_identity", "cc_toolchain_info")
 load("//core:resources.bzl", "dx_syntax_resources")
+load("//core/modules:versions.bzl", "CUDA_VERSION")
 load("//core/quality:policy.bzl", "QualityPolicyInfo")
 load("//core/quality:real_core.bzl", "real_in_main_repo")
 load("//core/quality:sources.bzl", "UPSTREAM_CC_CLASS_EXTENSIONS", "forwarded_upstream", "holds_workspace_source", "is_workspace_file", "language_helper_admits", "upstream_source_class")
@@ -313,6 +313,20 @@ def _failing_tidy(ctx, log, src, error):
 def _tidy_capture(log):
     return ["capture", "--stdout", log.path, "--stderr", log.path, "--ignore-exit", "--expand-bazel", "--relativize", "--"]
 
+def _syntax_command(replay):
+    """Returns the compiler command line of one ClangSyntax replay."""
+    return clang_syntax_argv(replay.action.argv, replay.src, replay.identity).argv
+
+def _tidy_command(replay):
+    """Returns the clang-tidy command line of one ClangTidy replay."""
+    return clang_tidy_argv(replay.tidy, replay.action.argv, replay.src, replay.identity, replay.config, replay.env, replay.resource_dir, replay.disabled_checks).argv
+
+def _replay_args(ctx, command, replay):
+    """Returns args that keep the replayed action and build its command line on each expansion."""
+    args = ctx.actions.args()
+    args.add_all([replay], map_each = command)
+    return args
+
 CcHeaderLanguageInfo = provider(
     doc = "Whether the .h headers of a C/C++ target are C++ headers.",
     fields = {"cpp": "bool: the target, its upstream, a main-repo dep whose headers reach it or a direct external dep holds a C++ file, an extensionless header or a C++ standard."},
@@ -479,8 +493,7 @@ def _clang_syntax_impl(target, ctx):
         toolchain = target[platform_common.ToolchainInfo]
         if not hasattr(toolchain, "cuda_toolkit"):
             return []
-        toolkit = toolchain.cuda_toolkit[CudaToolkitInfo]
-        return [_NvccInfo(all_files = toolchain.all_files, compiler_executable = toolchain.compiler_executable, sdk_version = "{}.0".format(toolkit.version_major))]
+        return [_NvccInfo(all_files = toolchain.all_files, compiler_executable = toolchain.compiler_executable, sdk_version = CUDA_VERSION.partition(".")[0] + ".0")]
     attrs = ctx.rule.attr
     actions = _compile_actions(target)
     identity = cc_toolchain_identity(ctx)
@@ -597,7 +610,7 @@ def _clang_syntax_impl(target, ctx):
             mnemonic = "ClangSyntax",
             progress_message = "Syntax check %{label}: " + src,
             executable = ctx.executable._capture,
-            arguments = ["capture"] + capture + rewritten.argv,
+            arguments = ["capture"] + capture + [_replay_args(ctx, _syntax_command, struct(action = action, src = src, identity = identity))],
             inputs = all_inputs,
             outputs = [log, status],
             env = base_env,
@@ -616,7 +629,16 @@ def _clang_syntax_impl(target, ctx):
                     mnemonic = "ClangTidy",
                     progress_message = "clang-tidy %{label}: " + src,
                     executable = ctx.executable._capture,
-                    arguments = _tidy_capture(tidy_log) + tidy_argv.argv,
+                    arguments = _tidy_capture(tidy_log) + [_replay_args(ctx, _tidy_command, struct(
+                        action = action,
+                        src = src,
+                        identity = identity,
+                        tidy = tidy.path,
+                        config = tidy_config,
+                        env = base_env,
+                        resource_dir = tidy_resources.path,
+                        disabled_checks = tidy_disabled,
+                    ))],
                     inputs = tidy_action_inputs,
                     outputs = [tidy_log],
                     env = base_env,

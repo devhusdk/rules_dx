@@ -219,6 +219,19 @@ impl Resolver {
     }
 }
 
+#[inline]
+pub fn launched_test_binary() -> Result<PathBuf, String> {
+    let key = env::var("DX_TEST_BINARY")
+        .map_err(|error| format!("DX_TEST_BINARY is not set: {error}"))?;
+    let resolver =
+        Resolver::for_process().map_err(|error| format!("cannot open runfiles: {error}"))?;
+    resolver
+        .lookup(&key)
+        .ok()
+        .filter(|path| path.exists())
+        .ok_or_else(|| format!("{key} is not in the runfiles"))
+}
+
 #[must_use]
 #[inline]
 pub fn manifest_beside(binary: &Path) -> Option<PathBuf> {
@@ -975,16 +988,13 @@ mod tests {
         );
     }
 
-    #[cfg(target_os = "linux")]
     #[test]
     fn a_sibling_tree_and_manifest_are_found_under_a_non_utf8_path() {
-        use std::ffi::OsStr;
-        use std::os::unix::ffi::OsStrExt as _;
-
         let scratch = dx_test_scratch::tempdir("dx-path-runfiles-non-utf8-");
-        let dir = scratch.path().to_path_buf();
-        let parent = dir.join(OsStr::from_bytes(b"d\xff"));
-        fs::create_dir_all(parent.join("bin.runfiles")).expect("tree");
+        let parent = dx_test_scratch::create_non_utf8(scratch.path(), "d", "", |path| {
+            fs::create_dir_all(path.join("bin.runfiles"))
+        })
+        .expect("tree");
         let binary = write_at(&parent, "bin", "binary\n");
         let manifest = write_at(&parent, "bin.runfiles_manifest", "");
         assert_eq!(tree_beside(&binary), Some(parent.join("bin.runfiles")));
@@ -1000,7 +1010,6 @@ mod tests {
         drop(write_at(dir, name, body));
     }
 
-    #[cfg(unix)]
     #[test]
     fn a_manifest_that_is_not_text_names_itself_in_the_error() {
         let scratch = dx_test_scratch::tempdir("dx-path-runfiles-binary-manifest-");

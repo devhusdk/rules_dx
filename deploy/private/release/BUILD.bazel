@@ -23,38 +23,10 @@ load(":signing_tests.bzl", "signing_unit_tests")
 package(default_visibility = ["//:__subpackages__"])
 
 exports_files([
-    "bcr.bzl",
-    "bcr_tests.bzl",
     "consumer/consumer.BUILD.bazel",
     "consumer/lib.rs",
-    "inventory.bzl",
-    "inventory_tests.bzl",
-    "inventory_texts.bzl",
-    "matrix.bzl",
-    "matrix_tests.bzl",
-    "notice.bzl",
     "notice_demo_a.txt",
-    "notice_demo_b.txt",
-    "notice_demo_inventory.txt",
-    "notice_shared/cargo/shared/LICENSE",
-    "notice_shared/npm/shared/LICENSE",
-    "notice_shared_inventory.txt",
-    "notice_tests.bzl",
     "pins.json",
-    "sbom.bzl",
-    "sbom_tests.bzl",
-    "signing.bzl",
-    "signing_tests.bzl",
-    "src/bin_bcr_ledger.rs",
-    "src/bin_bump_version.rs",
-    "src/bin_docs_archive.rs",
-    "src/bin_notice_tool.rs",
-    "src/bin_publish_dry_run_check.rs",
-    "src/bin_release_cell.rs",
-    "src/bin_release_deploy_tool.rs",
-    "src/bin_release_driver.rs",
-    "src/bin_release_tool.rs",
-    "src/bin_source_archive.rs",
 ])
 
 rust_library(
@@ -89,6 +61,7 @@ rust_library(
         "//cli/error:dx_error",
         "//cli/fingerprint:dx_fingerprint",
         "//cli/generate:dx_generate",
+        "//cli/path:dx_path",
         "//cli/process_core:dx_process_core",
         "//cli/sbom:dx_sbom",
         "//deploy/private:dx_deploy_tools",
@@ -113,6 +86,7 @@ rust_library(
         "//cli/error:dx_error",
         "@dx_crates//serde",
         "@dx_crates//serde_json",
+        "@dx_crates//thiserror",
     ],
 )
 
@@ -140,6 +114,7 @@ rust_test(
         "//tools/testing:dx_testing",
         "@dx_crates//serde",
         "@dx_crates//serde_json",
+        "@dx_crates//thiserror",
     ],
 )
 
@@ -240,6 +215,7 @@ rust_test(
         "//cli/fingerprint:dx_fingerprint",
         "//cli/generate:dx_generate",
         "//cli/module_bazel:dx_module_bazel",
+        "//cli/path:dx_path",
         "//cli/process_core:dx_process_core",
         "//cli/sbom:dx_sbom",
         "//cli/sbom/schema:dx_sbom_schema",
@@ -249,6 +225,7 @@ rust_test(
         "@dx_crates//base64",
         "@dx_crates//serde",
         "@dx_crates//serde_json",
+        "@dx_crates//thiserror",
     ],
 )
 
@@ -307,6 +284,7 @@ rust_test(
     deps = [
         ":dx_release_tools",
         "//cli/digest:dx_digest",
+        "//cli/generate:dx_generate",
         "//cli/os_sys_core:dx_os_sys_core",
         "//cli/path:dx_path",
         "//cli/test_git:dx_test_git",
@@ -431,6 +409,7 @@ rust_binary(
         "//cli/process:dx_process",
         "//cli/process_core:dx_process_core",
         "//deploy/private:dx_deploy_tools",
+        "@dx_crates//thiserror",
     ],
 )
 
@@ -494,10 +473,18 @@ binary_exit_test(
 rust_test(
     name = "docs_archive_bin_test",
     size = "small",
-    crate = ":docs_archive",
+    srcs = [
+        "src/bin_docs_archive.rs",
+        "src/bin_docs_archive_tests.rs",
+    ],
+    crate_name = "docs_archive",
+    crate_root = "src/bin_docs_archive.rs",
     deps = [
         ":dx_release_tools",
+        "//cli/atomic_fs:dx_atomic_fs",
+        "//cli/error:dx_error",
         "//cli/test_scratch:dx_test_scratch",
+        "//deploy/private:dx_deploy_tools",
     ],
 )
 
@@ -513,6 +500,7 @@ rust_binary(
         "//cli/process:dx_process",
         "//cli/process_core:dx_process_core",
         "//deploy/private:dx_deploy_tools",
+        "@dx_crates//thiserror",
     ],
 )
 
@@ -568,6 +556,7 @@ rust_test(
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
         "@dx_crates//serde_json",
+        "@dx_crates//thiserror",
     ],
 )
 
@@ -590,10 +579,9 @@ rust_test(
     deps = [
         "//cli/digest:dx_digest",
         "//cli/test_scratch:dx_test_scratch",
+        "@dx_crates//thiserror",
     ],
 )
-
-exports_files(["Cargo.toml"])
 
 matrix_unit_tests(name = "matrix_unit")
 
@@ -626,10 +614,15 @@ inventory_file_tests(
 
 inventory_file_tests(
     name = "release_tool_inventory_test",
+    size = "small",
     absent = [
+        "allocative",
         "dx_audit",
         "dx_release_tools",
+        "lsp-types",
+        "pagable",
         "serde_derive",
+        "starlark_map",
     ],
     app = ":release_tool",
     present = [
@@ -811,33 +804,6 @@ notice_file_tests(
     name = "notice_shared_demo_contains_words",
     notice = ":notice_shared_demo_notice",
     want = "=== shared 1.0.0 (MIT) [cargo] ===\nFixture license words for shared (cargo).\n=== shared 1.0.0 (MIT) [npm] ===\nFixture license words for shared (npm).",
-)
-
-test_suite(
-    name = "all",
-    tests = [
-        ":bcr_templates_test",
-        ":bcr_unit",
-        ":candidate_identity_test",
-        ":dx_archive_inventory_test",
-        ":dx_release_tools_test",
-        ":inventory_unit",
-        ":matrix_unit",
-        ":notice_demo_contains_words",
-        ":notice_runtime_demo_lists_runtime",
-        ":notice_shared_demo_contains_words",
-        ":notice_unit",
-        ":release_artifacts_verify",
-        ":release_host_cell_test",
-        ":release_tool_inventory_test",
-        ":runtime_cell_demo_stage_test",
-        ":runtime_cell_notice_lists_runtime",
-        ":runtime_inventory_test",
-        ":runtime_sbom_demo_lists_runtime",
-        ":sbom_quoting_demo_contains_supplier",
-        ":sbom_unit",
-        ":signing_unit",
-    ],
 )
 
 real_source_target(

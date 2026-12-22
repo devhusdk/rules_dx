@@ -16,11 +16,8 @@ package(default_visibility = [
 
 exports_files([
     "defs.bzl",
-    "dev_hub.bzl",
-    "frameworks.bzl",
     "vite_tool.mjs",
     "web.bzl",
-    "windows_tool.bzl",
 ])
 
 javascript_library(

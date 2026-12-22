@@ -66,8 +66,18 @@ lua_wrapper_contract_tests(
     wrappers = {
         "binary": "//lua/tests/conformance:hello",
         "library": "//lua/tests/conformance:conformance",
-        "test": "//lua/tests/bench:bench_report_test",
+        "test": "//lua/tests/fixtures/bench:bench_report_test",
     },
+)
+
+test_suite(
+    name = "fixture_tests",
+    testonly = True,
+    tests = [
+        "//lua/tests/fixtures/bench:bench_report_test",
+        "//lua/tests/fixtures/bench:sum_bench_default_size",
+        "//lua/tests/fixtures/negative:negative_test",
+    ],
 )
 
 real_source_target(

@@ -3,6 +3,7 @@ use dx_exec_core::common::{
     CODE_CHANGED_LINE_BELOW_MINIMUM, CODE_CHANGED_LINE_INCOMPLETE, CODE_CHANGED_LINE_UNAVAILABLE,
     CODE_COVERAGE_BELOW_MINIMUM,
 };
+use dx_exec_core::guidance;
 use dx_exec_test_reports::changed_lines;
 use dx_plan::resolve::base;
 use dx_plan::resolve::{QueryResult, QueryRunner};
@@ -341,7 +342,7 @@ fn gate_cases() -> Vec<GateCase> {
             gate: gate("unavailable", unresolved, 80, (0, 0)),
             error: Some((
                 CODE_CHANGED_LINE_UNAVAILABLE,
-                "git history is shallow: fetch full history with `git fetch --unshallow` or pass explicit scopes",
+                "git history is shallow: fetch full history with `git fetch --unshallow`",
             )),
             lines: &[],
         },
@@ -437,6 +438,11 @@ fn the_changed_line_gate_reports_each_outcome_in_text_and_json() {
             .iter()
             .map(|(error_code, message)| format!("dx: {message} ({error_code})\n"))
             .chain(case.lines.iter().map(|line| format!("dx: {line}\n")))
+            .chain(
+                case.error
+                    .and_then(|(error_code, _)| guidance::next_action(error_code))
+                    .map(|next| format!("{next}\n")),
+            )
             .collect();
         assert_eq!(gate_text, expected, "{}", case.name);
         let (json_code, out, _) = seeded(&case, "json", true).run(&["coverage", "--output=json"]);
@@ -478,7 +484,7 @@ fn check_coverage_phase_applies_the_dx_toml_minimum() {
         .expect("coverage phase");
     let runner = harness_101.runner();
     let (mut out, mut err) = (Vec::new(), Vec::new());
-    let (code, _, _) = super::workflow::execute_workflow_phase(
+    let (code, _, _) = dx_exec_workflow::execute_workflow_phase(
         &phase,
         harness_101.env(&runner, &mut out, &mut err),
     );
@@ -590,9 +596,8 @@ fn unreadable_untracked_source_is_unavailable() {
     harness.write_source("src/n.py", "a = 1\n");
     let full = harness.workspace.join("src/n.py");
     fs::set_permissions(&full, Permissions::from_mode(0o000)).expect("chmod");
-    let Err(unreadable) = fs::read(&full) else {
-        return;
-    };
+    dx_test_scratch::obey_permissions();
+    let unreadable = fs::read(&full).expect_err("the mode forbids reading");
     script(&harness, &changes("", "src/n.py\0"));
     coverage_minimums(&harness, "min_changed_lines = 60");
     let (code, out, _) = harness.run(&["coverage", "--output=json"]);

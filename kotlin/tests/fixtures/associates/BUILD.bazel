@@ -7,8 +7,6 @@ package(
     default_visibility = ["//:__subpackages__"],
 )
 
-exports_files(["associates_tests.bzl"])
-
 kotlin_library(
     name = "lib",
     srcs = ["Lib.kt"],

@@ -99,7 +99,7 @@ apple_ios_app_test(
     device_type = "iPhone 16",
     os_version = "18.5",
     tags = ["row:apple"],
-    target_compatible_with = exec_only("macos_arm64"),
+    target_compatible_with = exec_only("macos_arm64", "apple"),
     deps = [":ledger_xctests"],
 )
 
@@ -110,7 +110,7 @@ apple_ios_app_test(
     deployment = "17.0",
     device_type = "iPhone 16",
     os_version = "18.5",
-    target_compatible_with = exec_only("macos_x86_64"),
+    target_compatible_with = exec_only("macos_x86_64", "apple"),
     deps = [":ledger_xctests"],
 )
 
@@ -146,14 +146,16 @@ rust_test(
     env = {
         "BUNDLE_ID": "com.example.ledger.device",
         "IPA": "$(rootpaths :ledger_device)",
-        "LOAD_PLATFORM": "2",
+        "LOAD_PLATFORM": "ios",
         "PLATFORM_NAME": "iphoneos",
     },
     tags = ["row:apple"],
     target_compatible_with = _MACOS_ARM64,
     deps = [
+        "//apple/private/tools/ops",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
+        "//tools/testing:dx_testing_artifacts",
     ],
 )
 

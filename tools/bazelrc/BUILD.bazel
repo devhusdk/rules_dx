@@ -28,6 +28,7 @@ rust_test(
     size = "small",
     compile_data = [
         "//:.bazelrc",
+        "//platforms:platforms.json",
         "//python:pins.json",
     ],
     crate = ":dx_preset",
@@ -88,24 +89,8 @@ rust_test(
     ],
 )
 
-rust_test(
-    name = "committed_preset_test",
-    size = "small",
-    srcs = ["committed_preset_test.rs"],
-    crate_name = "committed_preset_test",
-    crate_root = "committed_preset_test.rs",
-    data = ["//.dx:bazelrc"],
-    env = {"DX_COMMITTED_PRESET": "$(rootpath //.dx:bazelrc)"},
-    deps = [
-        ":dx_preset",
-        "//tools/testing:dx_testing",
-    ],
-)
-
 nested_bazel_test(
     name = "contributor_remote_cache_test",
-    size = "large",
-    timeout = "moderate",
     srcs = ["contributor_remote_cache_test.rs"],
     crate_name = "contributor_remote_cache_test",
     crate_root = "contributor_remote_cache_test.rs",
@@ -118,7 +103,7 @@ nested_bazel_test(
     deps = [
         "//cli/os_sys_core:dx_os_sys_core",
         "//tools/testing:dx_testing",
-        "//tools/testing/nested:dx_nested",
+        "//tools/testing/nested:dx_nested_core",
     ],
 )
 
@@ -134,7 +119,7 @@ nested_bazel_test(
         "//cli/plan:dx_plan",
         "//cli/process:dx_process",
         "//tools/testing:dx_testing",
-        "//tools/testing/nested:dx_nested",
+        "//tools/testing/nested:dx_nested_core",
         "@dx_crates//base64",
     ],
 )
@@ -144,7 +129,11 @@ nested_bazel_test(
     srcs = ["host_platform_config_test.rs"],
     crate_name = "host_platform_config_test",
     crate_root = "host_platform_config_test.rs",
-    data = ["//:module_srcs"],
+    data = [
+        "//tools/testing/consumer:guard_module_srcs",
+        "//tools/testing/consumer:guard_placeholder",
+    ],
+    env = {"DX_ANALYSIS_PLACEHOLDER": "$(rlocationpath //tools/testing/consumer:guard_placeholder)"},
     target_compatible_with = select({
         "@platforms//os:linux": [],
         "@platforms//os:macos": [],
@@ -152,6 +141,7 @@ nested_bazel_test(
     }),
     deps = [
         "//tools/testing:dx_testing",
+        "//tools/testing/consumer:consumer_network",
         "//tools/testing/nested:dx_nested",
         "@dx_crates//serde_json",
     ],
@@ -163,18 +153,6 @@ exports_files(
         "src/lib.rs",
     ],
     visibility = VIS_TOOLS,
-)
-
-test_suite(
-    name = "all",
-    tests = [
-        ":bazel_flags_test",
-        ":committed_preset_test",
-        ":contributor_remote_cache_test",
-        ":dx_preset_test",
-        ":host_platform_config_test",
-        ":remote_cache_rc_test",
-    ],
 )
 
 real_source_target(

@@ -4,8 +4,10 @@ load("@aspect_rules_js//js:libs.bzl", "js_binary_lib")
 load("//core:resources.bzl", "dx_heavy_resources")
 load("//core:rlocation.bzl", "repo_relative_path")
 load("//core/quality:sources.bzl", "language_helper_admits")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo")
+load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "docs_shard_groups")
 load("//tools/docs/typescript:shard.bzl", "TYPEDOC_JSON_SCHEMA", "typedoc_arguments", "typescript_shard_action")
+
+visibility(["//core/quality/testdata"])
 
 _TS_ENTRY_EXTENSIONS = ["ts", "tsx", "mts", "cts"]
 
@@ -46,10 +48,7 @@ def _typescript_docs_shard(target, ctx):
     return typescript_shard_action(ctx, typedoc_json, package, ctx.label.package, config, stem, ctx.executable._ts_extract)
 
 def _real_typescript_docs_aspect_impl(target, ctx):
-    shard = _typescript_docs_shard(target, ctx)
-    if not shard:
-        return []
-    return [OutputGroupInfo(dx_results = depset([shard]), dx_docs_shards = depset([shard]))]
+    return docs_shard_groups(_typescript_docs_shard(target, ctx))
 
 real_typescript_docs_aspect = aspect(
     implementation = _real_typescript_docs_aspect_impl,

@@ -1,7 +1,7 @@
 #[cfg(test)]
 mod tests {
 
-    use dx_lock::{Error, Outcome};
+    use dx_lock::{Error, Outcome, Spec};
     use dx_lock_testing::FixtureFetch;
     use powershell_lock::{Powershell, parse_requirements};
     use std::path::Path;
@@ -27,12 +27,7 @@ mod tests {
 
     fn lock(dir: &Path, archives: &FixtureFetch) -> Result<Outcome, Error> {
         let hub = dx_families::hub("powershell").expect("powershell is registered");
-        dx_lock_testing::lock(
-            &Powershell::spec(hub),
-            dir,
-            &Powershell::default(),
-            archives,
-        )
+        dx_lock_testing::lock(&Spec::from(hub), dir, &Powershell::default(), archives)
     }
 
     #[test]

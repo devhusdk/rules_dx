@@ -130,7 +130,8 @@ pub fn spec(command: Command) -> CommandSpec {
         | Command::Config
         | Command::Fetch
         | Command::Watch
-        | Command::Completion => CommandSpec {
+        | Command::Completion
+        | Command::Explain => CommandSpec {
             command,
             aspects: &[],
             reports: &[],
@@ -625,7 +626,8 @@ mod tests {
             | Command::Worktree
             | Command::Fuzz
             | Command::Config
-            | Command::Fetch => "format",
+            | Command::Fetch
+            | Command::Explain => "format",
         };
         let core = core_labels(command);
         assert_eq!(&entry.aspects[..core.len()], core);

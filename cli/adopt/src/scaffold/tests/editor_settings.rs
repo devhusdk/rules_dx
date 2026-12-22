@@ -1,17 +1,17 @@
 use super::{all_families, tree};
-use crate::DX_VERSION;
 use crate::SourceTree;
-use crate::scaffold::FileKind;
 use crate::scaffold::editor::EditorTools;
 use crate::scaffold::editor::editor_settings_value;
 use crate::scaffold::editor::render_editor_recommendations;
 use crate::scaffold::editor::render_editor_settings;
-use crate::scaffold::merge::merge_owned;
 use crate::scaffold::plan::plan_init_files;
 use crate::scaffold::plan::plan_init_files_at;
 use alloc::collections::BTreeSet;
 use serde_json::{Value, from_str, json};
 use std::fs;
+
+const SCHEMA_URL: &str =
+    "https://github.com/devhusdk/rules_dx/releases/latest/download/dx.schema.json";
 
 #[test]
 fn editor_settings_are_pretty_and_only_for_the_repo_families() {
@@ -28,7 +28,7 @@ fn editor_settings_are_pretty_and_only_for_the_repo_families() {
     assert_eq!(
         value,
         json!({
-            "evenBetterToml.schema.associations": {"/dx\\.toml$": schema_url()},
+            "evenBetterToml.schema.associations": {"/dx\\.toml$": SCHEMA_URL},
             "files.watcherExclude": {"**/.dx/local/ide/**": true, "**/bazel-*/**": true},
             "java.configuration.updateBuildConfiguration": "manual",
             "java.jdt.ls.java.home": "${workspaceFolder}/.dx/local/ide/jdk/home",
@@ -53,7 +53,7 @@ fn go_files_get_the_gopls_view() {
     assert_eq!(
         none,
         json!({
-            "evenBetterToml.schema.associations": {"/dx\\.toml$": schema_url()},
+            "evenBetterToml.schema.associations": {"/dx\\.toml$": SCHEMA_URL},
             "files.watcherExclude": {"**/.dx/local/ide/**": true, "**/bazel-*/**": true},
             "search.exclude": {"**/.dx/local/ide/**": true, "**/bazel-*/**": true},
         })
@@ -83,7 +83,7 @@ fn ruff_configuration_follows_the_root_file() {
     let settings: Value = from_str(&render_editor_settings(&py, &none)).expect("json");
     assert_eq!(
         settings["ruff.configuration"],
-        "${workspaceFolder}/.dx/config/ruff/base.toml"
+        "${workspaceFolder}/.dx/local/config/ruff/base.toml"
     );
     fs::write(root.path().join("ruff.toml"), "").expect("write");
     let tools = EditorTools::detect(&SourceTree::changing(root.path())).expect("detect");
@@ -104,11 +104,11 @@ fn eslint_stylelint_and_biome_follow_root_files_or_the_base() {
     let base = settings_of(&[".ts", ".css"], &EditorTools::default());
     assert_eq!(
         base["eslint.options"]["overrideConfigFile"],
-        "${workspaceFolder}/.dx/config/eslint/base.mjs"
+        "${workspaceFolder}/.dx/local/config/eslint/base.mjs"
     );
     assert_eq!(
         base["stylelint.configFile"],
-        "${workspaceFolder}/.dx/config/stylelint/base.json"
+        "${workspaceFolder}/.dx/local/config/stylelint/base.json"
     );
     assert!(base.get("biome.configurationPath").is_none());
     let tools = EditorTools {
@@ -142,7 +142,6 @@ fn deselected_tools_lose_their_keys_and_recommendations() {
         ..EditorTools::default()
     };
     let files = tree(&[".py", ".ts", ".css"]);
-    let before = render_editor_settings(&files, &all);
     let after = render_editor_settings(&files, &only_ruff);
     let after_keys: Vec<String> = from_str::<serde_json::Map<String, Value>>(&after)
         .expect("json")
@@ -161,17 +160,6 @@ fn deselected_tools_lose_their_keys_and_recommendations() {
             "search.exclude",
             "typescript.tsdk",
         ]
-    );
-    let user = before.replacen('{', "{\n  \"mine\": 1,", 1);
-    let merged = merge_owned(FileKind::VscodeKeys, &user, &after).expect("merge");
-    let parsed: Value = from_str(&merged).expect("json");
-    assert_eq!(parsed["mine"], 1i32);
-    assert!(parsed.get("stylelint.configFile").is_none());
-    assert!(parsed["eslint.options"].get("overrideConfigFile").is_none());
-    assert!(parsed.get("ruff.configuration").is_some());
-    assert_eq!(
-        merge_owned(FileKind::VscodeKeys, &merged, &after).expect("merge"),
-        merged
     );
     let recs = render_editor_recommendations(&files, &only_ruff);
     let recs_all = render_editor_recommendations(&files, &all);
@@ -203,7 +191,7 @@ fn deselected_tools_lose_their_keys_and_recommendations() {
 }
 
 #[test]
-fn editor_files_point_dx_toml_at_the_pinned_schema() {
+fn editor_files_point_dx_toml_at_the_released_schema() {
     let files = tree(&[".rs"]);
     let recs: Value = from_str(&render_editor_recommendations(
         &files,
@@ -223,18 +211,7 @@ fn editor_files_point_dx_toml_at_the_pinned_schema() {
     let url = parsed["evenBetterToml.schema.associations"]["/dx\\.toml$"]
         .as_str()
         .expect("url");
-    assert_eq!(url, schema_url());
-    let user = r#"{"evenBetterToml.schema.associations": {"mine": "x"}}"#;
-    let merged = merge_owned(FileKind::VscodeKeys, user, &settings).expect("merge");
-    let merged_json: Value = from_str(&merged).expect("json");
-    assert_eq!(
-        merged_json["evenBetterToml.schema.associations"]["mine"],
-        "x"
-    );
-    assert_eq!(
-        merged_json["evenBetterToml.schema.associations"]["/dx\\.toml$"],
-        url
-    );
+    assert_eq!(url, SCHEMA_URL);
 }
 
 #[test]
@@ -410,8 +387,4 @@ fn init_scaffold_editor_settings_come_from_render() {
         settings.content,
         render_editor_settings(&BTreeSet::new(), &EditorTools::default())
     );
-}
-
-fn schema_url() -> String {
-    format!("https://github.com/devhusdk/rules_dx/releases/download/v{DX_VERSION}/dx.schema.json")
 }

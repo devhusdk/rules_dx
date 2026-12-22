@@ -3,9 +3,9 @@
 load("@rules_dart//dart:defs.bzl", _dart_binary = "dart_binary", _dart_codegen = "dart_codegen", _dart_js_binary = "dart_js_binary", _dart_library = "dart_library", _dart_package_metadata = "dart_package_metadata", _dart_test = "dart_test", _dart_wasm_binary = "dart_wasm_binary")
 load("@rules_dart//dart:providers.bzl", "DartAnalyzableInfo", "DartCompileInfo", "DartInfo")
 load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_candidates")
-load("//core:fuzz_bench.bzl", "merge_tags", "with_default_size")
+load("//core:fuzz_bench.bzl", "dx_lib_bench_test")
 load("//core:platform_support.bzl", "compatible_with")
-load("//core:wrapper.bzl", "DX_EXEC_PROVIDES", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream", "dx_upstream_tags", "dx_without_warnings_attr", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
+load("//core:wrapper.bzl", "DX_EXEC_PROVIDES", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream", "dx_without_warnings_attr", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "QualityToolsInfo")
 load("//dart/private:dart_config.bzl", _dart_config = "dart_config")
 load("//dart/private:platforms.bzl", DART_SUPPORT = "PLATFORM_SUPPORT")
@@ -90,26 +90,28 @@ def dart_library(name, srcs = None, visibility = None, **kwargs):
     kwargs = dx_language_kwargs(kwargs, compatible_with = DART_COMPATIBLE_WITH)
     dx_wrap(name, _dart_library, _dart_library_forward, srcs or [], visibility = visibility, **kwargs)
 
+_DART_WEB_RULES = {"web": _dart_js_binary, "web_wasm32": _dart_wasm_binary}
+
+def _dart_web_rule(name, platforms):
+    """Returns the rule that compiles for the listed web platform, or None for a native binary."""
+    web = [entry for entry in platforms or [] if entry in _DART_WEB_RULES]
+    if not web:
+        return None
+    if len(platforms) > 1:
+        fail("dart_binary //" + native.package_name() + ":" + name + ": write one binary for " + web[0] + " and one for the other platforms")
+    return _DART_WEB_RULES[web[0]]
+
 def dart_binary(name, *, srcs = None, main = None, visibility = None, **kwargs):
-    """Thin wrapper over dart_binary. main is name.dart, then bin/name.dart, else the single src."""
+    """Thin wrapper over dart_binary. main is name.dart, then bin/name.dart, else the single src. platforms = ["web"] compiles to JavaScript and ["web_wasm32"] to Wasm."""
     kwargs = dx_without_warnings_attr(kwargs)
     main = dx_infer_main("dart_binary", name, main, srcs, dx_main_candidates(name, ".dart", ["bin"]))
     kwargs = dx_language_kwargs(kwargs, compatible_with = DART_COMPATIBLE_WITH)
-    dx_wrap_binary(name, _dart_binary, _dart_binary_forward, srcs, visibility = visibility, upstream_kwargs = dict(kwargs, main = main), quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
-
-def _dart_web_binary(kind, upstream_rule, name, main, srcs, visibility, kwargs):
-    kwargs = dx_without_warnings_attr(kwargs)
-    main = dx_infer_main(kind, name, main, srcs, dx_main_candidates(name, ".dart", ["bin"]))
-    kwargs = dx_language_kwargs(kwargs, compatible_with = DART_COMPATIBLE_WITH)
-    dx_wrap_binary(name, upstream_rule, _dart_web_forward, srcs, visibility = visibility, upstream_kwargs = dict(kwargs, main = main), quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
-
-def dart_js_binary(name, *, srcs = None, main = None, visibility = None, **kwargs):
-    """Thin wrapper over dart_js_binary. main is inferred as for dart_binary."""
-    _dart_web_binary("dart_js_binary", _dart_js_binary, name, main, srcs, visibility, kwargs)
-
-def dart_wasm_binary(name, *, srcs = None, main = None, visibility = None, **kwargs):
-    """Thin wrapper over dart_wasm_binary. main is inferred as for dart_binary."""
-    _dart_web_binary("dart_wasm_binary", _dart_wasm_binary, name, main, srcs, visibility, kwargs)
+    upstream_rule, forward_rule = _dart_binary, _dart_binary_forward
+    web_rule = _dart_web_rule(name, kwargs.get("platforms"))
+    if web_rule:
+        kwargs.pop("platforms")
+        upstream_rule, forward_rule = web_rule, _dart_web_forward
+    dx_wrap_binary(name, upstream_rule, forward_rule, srcs, visibility = visibility, upstream_kwargs = dict(kwargs, main = main), quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
 
 def dart_test(name, *, srcs = None, main = None, visibility = None, **kwargs):
     """Thin wrapper over dart_test. main is name.dart, then test/name.dart, else the single src."""
@@ -126,17 +128,4 @@ _dart_benchmark_lib = dx_private_dep_rule(
 
 def dart_bench(name, *, srcs = None, main = None, deps = None, tags = None, **kwargs):
     """A dart_test run by dx bench: `main` calls runBenchmarks from package:dx_bench with BenchmarkBase objects."""
-    _dart_benchmark_lib(
-        name = name + "_dx_bench",
-        testonly = True,
-        tags = dx_upstream_tags(tags),
-        visibility = ["//visibility:private"],
-    )
-    dart_test(
-        name = name,
-        main = main,
-        srcs = srcs,
-        deps = (deps or []) + [":" + name + "_dx_bench"],
-        tags = merge_tags(tags, "dx-bench"),
-        **with_default_size(kwargs)
-    )
+    dx_lib_bench_test(name, _dart_benchmark_lib, dart_test, dict(kwargs, srcs = srcs, main = main, deps = deps), tags = tags)

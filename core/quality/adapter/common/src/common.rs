@@ -92,6 +92,39 @@ pub fn same_drive_path(first_path: &str, second_path: &str) -> bool {
     }
 }
 
+#[must_use]
+#[inline]
+pub fn percent_decoded(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut at = 0;
+    while let Some(&current) = bytes.get(at) {
+        let escaped = (current == b'%')
+            .then(|| text.get(at + 1..at + 3))
+            .flatten()
+            .filter(|pair| pair.bytes().all(|digit| digit.is_ascii_hexdigit()))
+            .and_then(|hex| u8::from_str_radix(hex, 16).ok());
+        if let Some(byte) = escaped {
+            out.push(byte);
+            at += 3;
+        } else {
+            out.push(current);
+            at += 1;
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+#[must_use]
+#[inline]
+pub fn uri_path(path: &str) -> String {
+    let decoded = percent_decoded(path);
+    match decoded.strip_prefix('/') {
+        Some(rest) if dx_path_core::drive_rooted(rest) => rest.to_owned(),
+        _ => decoded,
+    }
+}
+
 #[inline]
 pub fn known<'input>(
     tool: &'static str,
@@ -215,6 +248,39 @@ pub fn lines<'input>(
 }
 
 #[inline]
+pub fn expect_harmless(
+    tool: &'static str,
+    line: &str,
+    harmless: &[&str],
+) -> Result<(), ParseError> {
+    let text = line.trim();
+    if text.is_empty() || harmless.iter().any(|start| text.starts_with(start)) {
+        return Ok(());
+    }
+    Err(ParseError::shape(
+        tool,
+        format!("unrecognised output: {text}"),
+    ))
+}
+
+#[inline]
+pub fn extend_last(
+    tool: &'static str,
+    findings: &mut [FileFinding],
+    line: &str,
+) -> Result<(), ParseError> {
+    let Some(last) = findings.last_mut() else {
+        return expect_harmless(tool, line, &[]);
+    };
+    let text = line.trim();
+    if !text.is_empty() {
+        last.finding.message.push(' ');
+        last.finding.message.push_str(text);
+    }
+    Ok(())
+}
+
+#[inline]
 pub fn located<'input>(
     tool: &'static str,
     line: &'input str,
@@ -324,10 +390,12 @@ pub fn numbered(
     line: &str,
     text: Option<&str>,
 ) -> Result<u64, ParseError> {
-    text.ok_or_else(|| missing(tool, what, line))?
+    let number: i64 = text
+        .ok_or_else(|| missing(tool, what, line))?
         .trim()
         .parse()
-        .map_err(|error| ParseError::shape(tool, format!("malformed {what}: {line}: {error}")))
+        .map_err(|error| ParseError::shape(tool, format!("malformed {what}: {line}: {error}")))?;
+    Ok(number.max(1).unsigned_abs())
 }
 
 #[must_use]
@@ -880,11 +948,77 @@ mod tests {
     use std::path::Path;
 
     use super::{
-        FileFinding, ParseError, Spelling, code_name, columned, finding, known, known_native_for,
-        known_relative, lines, located, missing, numbered, path_row_col, prefixed, prefixed_for,
-        require_findings, row_col,
+        FileFinding, ParseError, Spelling, code_name, columned, expect_harmless, extend_last,
+        finding, known, known_native_for, known_relative, lines, located, missing, numbered,
+        path_row_col, percent_decoded, prefixed, prefixed_for, require_findings, row_col, uri_path,
     };
     use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
+
+    #[test]
+    fn a_line_that_is_not_known_to_be_harmless_is_an_error() {
+        const HARMLESS: &[&str] = &["Proceeding with analysis", "done in"];
+        for (line, harmless) in [
+            ("", true),
+            ("  Proceeding with analysis...", true),
+            (" done in 0m0.08s", true),
+            ("not done in time", false),
+            ("dialyzer: something new", false),
+        ] {
+            let result = expect_harmless("dialyzer", line, HARMLESS);
+            assert_eq!(result.err().is_none(), harmless, "{line}");
+        }
+    }
+
+    #[test]
+    fn a_line_without_a_place_continues_the_finding_before_it() {
+        let mut findings = Vec::new();
+        assert!(extend_last("opa", &mut findings, "").err().is_none());
+        assert!(extend_last("opa", &mut findings, "boom").err().is_some());
+        findings.push(finding(
+            "opa",
+            "/s/a.rego",
+            String::new(),
+            "first".to_owned(),
+            ToolSeverity::Error,
+            TextPosition { line: 1, column: 1 },
+            ColumnEncoding::Scalars,
+        ));
+        for line in ["", "  second"] {
+            assert!(extend_last("opa", &mut findings, line).err().is_none());
+        }
+        assert_eq!(findings[0].finding.message, "first second");
+    }
+
+    #[test]
+    fn a_percent_sign_that_starts_no_escape_stays_as_written() {
+        for (text, want) in [
+            ("a%20b", "a b"),
+            ("a%2520b", "a%20b"),
+            ("%c3%A6", "\u{e6}"),
+            ("50%", "50%"),
+            ("50%2", "50%2"),
+            ("%zz", "%zz"),
+            ("%+5", "%+5"),
+            ("%\u{e6}x", "%\u{e6}x"),
+            ("a%FFb", "a\u{fffd}b"),
+        ] {
+            assert_eq!(percent_decoded(text), want, "{text}");
+        }
+    }
+
+    #[test]
+    fn a_uri_path_loses_its_first_slash_only_before_a_drive() {
+        for (path, want) in [
+            ("/s/my%20dir/a.lua", "/s/my dir/a.lua"),
+            ("/C:/w/a.lua", "C:/w/a.lua"),
+            ("/c%3A/w/a.lua", "c:/w/a.lua"),
+            ("/9:/w/a.lua", "/9:/w/a.lua"),
+            ("/C:x/a.lua", "/C:x/a.lua"),
+            ("srv/share/a.lua", "srv/share/a.lua"),
+        ] {
+            assert_eq!(uri_path(path), want, "{path}");
+        }
+    }
 
     #[test]
     fn lines_drops_blank_lines_and_trims_the_rest() {
@@ -1091,6 +1225,17 @@ mod tests {
                     .to_string()
                     .contains(&format!("malformed {field}")),
                 "{rest} must fail as a missing {field}"
+            );
+        }
+    }
+
+    #[test]
+    fn numbered_puts_a_position_outside_the_file_on_the_first_line() {
+        for (text, want) in [("-1", 1), ("0", 1), ("1", 1), ("7", 7)] {
+            assert_eq!(
+                numbered("elvis", "line", "l", Some(text)).expect("read"),
+                want,
+                "{text}"
             );
         }
     }

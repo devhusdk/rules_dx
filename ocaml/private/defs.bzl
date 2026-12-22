@@ -16,6 +16,7 @@ load("//core:fuzz.bzl", "dx_fuzz_runner")
 load("//core:fuzz_bench.bzl", "merge_tags", "split_test_kwargs", "with_default_size")
 load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_tool_env", "dx_native_coverage_toolchains", "dx_native_test_coverage")
 load("//core:no_coverage.bzl", "no_coverage_transition")
+load("//core:platform.bzl", "PLATFORMS_ATTRS", "moved_platform_transition")
 load("//core:rlocation.bzl", "runfiles_path")
 load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_forward_attrs", "dx_forward_data_attr", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_quality_sources", "dx_run_env_attrs", "dx_run_environment", "dx_test_cpu_attr", "dx_test_cpu_execution_info", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_upstream", "dx_upstream_tags", "dx_warnings_as_errors", "dx_wrap_forward_kwargs")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
@@ -94,11 +95,11 @@ _toolchain = transition(
     outputs = [OCAML_TOOLCHAIN_FLAG, _FEATURES],
 )
 
-def _native_impl(settings, _attr):
+def _native_impl(settings, _attr, _platforms):
     return dict(toolchain_settings(dict(settings, **{OCAML_EMITTER_FLAG: "sys"})), **{OCAML_EMITTER_FLAG: "sys"})
 
-_native = transition(
-    implementation = _native_impl,
+_native = moved_platform_transition(
+    _native_impl,
     inputs = [OCAML_TOOLCHAIN_FLAG, OCAML_EMITTER_FLAG] + CC_COVERAGE_INPUTS,
     outputs = [OCAML_TOOLCHAIN_FLAG, OCAML_EMITTER_FLAG, _FEATURES],
 )
@@ -240,6 +241,7 @@ def _launcher_attrs(extra = None, upstream_aspects = None):
     attrs.update(dx_forward_data_attr())
     attrs.update(dx_run_env_attrs())
     attrs.update(NATIVE_LAUNCHER_ATTRS)
+    attrs.update(PLATFORMS_ATTRS)
     attrs["_emitter"] = attr.label(default = OCAML_EMITTER_FLAG, providers = [BuildSettingInfo], doc = "The emitter flag: sys links native executables, vm bytecode.")
     attrs["_ocamlrun"] = attr.label(default = "@dx_ocaml_toolchains//:ocamlrun", allow_files = True)
     return attrs
@@ -248,6 +250,7 @@ _ocaml_forward_binary = rule(
     implementation = _launcher_impl,
     doc = "Runs one rules_ocaml bytecode executable on the pinned ocamlrun.",
     executable = True,
+    cfg = moved_platform_transition(),
     provides = [DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo],
     attrs = _launcher_attrs(),
 )
@@ -263,6 +266,7 @@ _ocaml_forward_test = rule(
     implementation = _test_impl,
     doc = "Runs one rules_ocaml bytecode test on the pinned ocamlrun.",
     test = True,
+    cfg = moved_platform_transition(),
     provides = [DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo],
     toolchains = dx_native_coverage_toolchains(),
     attrs = _test_attrs(),
@@ -286,8 +290,14 @@ def _library_shape(name, upstream_rule, forward_rule, srcs, visibility, kwargs, 
     kwargs = ocaml_with_defaults(kwargs)
     upstream = dict(kwargs)
     upstream["tags"] = dx_upstream_tags(kwargs.get("tags"))
+    upstream.pop("platforms", None)
     upstream_rule(name = name + "_upstream", visibility = ["//visibility:private"], **upstream)
     forward_rule(name = name, upstream = ":" + name + "_upstream", srcs = srcs, visibility = visibility, **dict(dx_wrap_forward_kwargs(kwargs), **forward_extra))
+
+def _strict_kwargs(kwargs):
+    opts = warning_opts(bin_annot_opts(kwargs.get("opts")), kwargs.get("warnings_as_errors"))
+    kwargs, warning_flags = dx_warnings_as_errors(kwargs, WARNINGS_AS_ERRORS_OPTS)
+    return dict(kwargs, opts = opts + warning_flags)
 
 def ocaml_module(name, struct, sig = None, visibility = None, instrument_coverage = True, coverage_ppx = False, **kwargs):
     """Thin wrapper over the rules_ocaml ocaml_module rule with bisect_ppx coverage unless instrument_coverage is False."""
@@ -297,16 +307,14 @@ def ocaml_module(name, struct, sig = None, visibility = None, instrument_coverag
         module_name = ocaml_default_module_name(name, sig)
         if module_name != None:
             kwargs["module_name"] = module_name
-    kwargs, warning_flags = dx_warnings_as_errors(kwargs, WARNINGS_AS_ERRORS_OPTS)
-    kwargs["opts"] = warning_opts(bin_annot_opts(kwargs.get("opts"))) + warning_flags
+    kwargs = _strict_kwargs(kwargs)
     if instrument_coverage:
         kwargs = ocaml_coverage_kwargs(kwargs, struct, native.package_name(), coverage_ppx)
     _library_shape(name, _ocaml_module, _module_forward, owned_sources(struct, sig), visibility, dict(kwargs, struct = struct), {"instrument_coverage": instrument_coverage})
 
 def ocaml_signature(name, src, visibility = None, **kwargs):
     """Thin wrapper over the rules_ocaml ocaml_signature rule."""
-    kwargs, warning_flags = dx_warnings_as_errors(kwargs, WARNINGS_AS_ERRORS_OPTS)
-    kwargs["opts"] = warning_opts(bin_annot_opts(kwargs.get("opts"))) + warning_flags
+    kwargs = _strict_kwargs(kwargs)
     _library_shape(name, _ocaml_signature, _signature_forward, owned_sources(src), visibility, dict(kwargs, src = src))
 
 def ocaml_library(name, visibility = None, **kwargs):

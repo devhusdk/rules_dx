@@ -11,6 +11,7 @@ mod sweep;
 mod trash;
 
 use super::WorktreeError;
+use super::git;
 
 use super::host::{Download, OutputBase, Server};
 
@@ -68,11 +69,19 @@ impl State {
     }
 }
 
-#[derive(Clone)]
 enum Start {
-    Create(String),
-    Local,
-    Remote,
+    Create(git::Base),
+    Local(String),
+    Remote(String),
+}
+
+impl Start {
+    fn commit(&self) -> &str {
+        match self {
+            Self::Create(base) => &base.commit,
+            Self::Local(commit) | Self::Remote(commit) => commit,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -140,13 +149,6 @@ impl Warning {
     pub const fn new(code: &'static str, message: String) -> Self {
         Self { code, message }
     }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Reclaim {
-    pub removed: bool,
-    pub skipped: bool,
-    pub warning: Warning,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -612,7 +614,8 @@ pub use self::list::{capacity, disk_cache_bytes, list, path_of};
 pub use self::plan::prune;
 #[cfg(test)]
 pub(crate) use self::plan::prune_plan;
-pub(crate) use self::reclaim::{low_disk, reclaim_failed, reclaim_if_low, reclaim_unpooled};
+#[cfg(test)]
+pub(crate) use self::reclaim::{low_disk, reclaim_if_low};
 pub use self::release::{claim, release};
 pub(crate) use self::release::{release_lease, stop_server};
 pub use self::slot::size;

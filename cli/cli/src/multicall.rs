@@ -6,7 +6,6 @@ use dx_path::host::Os;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tool {
     AndroidOps,
-    AnsibleLock,
     ApiSpecPreflight,
     AppimageFile,
     AppimagePacker,
@@ -15,7 +14,6 @@ pub enum Tool {
     Archiver,
     AvroExtract,
     BeamExtract,
-    BicepLock,
     BufDiff,
     CapnpcRustDx,
     Capture,
@@ -25,31 +23,22 @@ pub enum Tool {
     CollectNative,
     CompileCheck,
     ComponentExtract,
-    CsharpLock,
     DExtract,
-    DLock,
     DartDoc,
     DartExtract,
-    DartLock,
     DeployTool,
     DotnetExtract,
-    ElixirLock,
     EnvShardWriter,
     FortranExtract,
-    FortranLock,
     GhcMusl,
     GoExtract,
     Hasher,
     HaskellExtract,
-    HaskellLock,
-    JavaLock,
     JuliaExtract,
     JvmConvert,
     LockCheck,
-    LockMerge,
     LspCheck,
     LuaExtract,
-    LuaLock,
     Markdown,
     MsvcLib,
     Notebook,
@@ -58,13 +47,9 @@ pub enum Tool {
     OcamlCcDriver,
     OcamlDune,
     OcamlExtract,
-    OcamlLock,
     PerlExtract,
-    PerlLock,
     PhpExtract,
-    PhpLock,
     PowershellExtract,
-    PowershellLock,
     ProtobufExtract,
     PythonExtract,
     QtRustBridge,
@@ -74,7 +59,6 @@ pub enum Tool {
     ReleaseTool,
     ReleaseTree,
     RubyExtract,
-    RubyLock,
     Runner,
     RustExtract,
     SiteAggregate,
@@ -82,17 +66,14 @@ pub enum Tool {
     SiteCheck,
     SizeChecker,
     SwiftExtract,
-    SwiftLock,
     SymbolsDsym,
     SymbolsPdb,
     SymbolsSplit,
-    TerraformLock,
     TerraformPreflight,
     ToolResolve,
     TypescriptExtract,
     Xml,
     ZigExtract,
-    ZigLock,
 }
 
 const ALL: &[Os] = &[Os::Linux, Os::Macos, Os::Windows];
@@ -110,8 +91,6 @@ const TOOLS: Table = &[
     ("quality_xml", Tool::Xml, ALL),
     ("lsp_check", Tool::LspCheck, ALL),
     ("collect_native", Tool::CollectNative, ALL),
-    ("env_shard_writer", Tool::EnvShardWriter, ALL),
-    ("codegen_shard_writer", Tool::CodegenShardWriter, ALL),
     ("deploy_tool", Tool::DeployTool, ALL),
     ("conda-ocaml-ar", Tool::OcamlCcDriver, ALL),
     ("conda-ocaml-as", Tool::OcamlCcDriver, ALL),
@@ -139,7 +118,9 @@ const TOOLS: Table = &[
 
 const SUBCOMMANDS: Table = &[
     ("capture", Tool::Capture, ALL),
+    ("codegen_shard_writer", Tool::CodegenShardWriter, ALL),
     ("compile_check", Tool::CompileCheck, ALL),
+    ("env_shard_writer", Tool::EnvShardWriter, ALL),
     ("release_tree", Tool::ReleaseTree, ALL),
     ("api_spec_preflight", Tool::ApiSpecPreflight, ALL),
     ("oapi_codegen", Tool::OapiCodegen, ALL),
@@ -184,27 +165,8 @@ const SUBCOMMANDS: Table = &[
     ("site_check", Tool::SiteCheck, ALL),
     ("buf_diff", Tool::BufDiff, ALL),
     ("lock_check", Tool::LockCheck, ALL),
-    ("lock_merge", Tool::LockMerge, ALL),
-    ("lua_lock", Tool::LuaLock, ALL),
-    ("d_lock", Tool::DLock, ALL),
-    ("zig_lock", Tool::ZigLock, ALL),
-    ("bicep_lock", Tool::BicepLock, ALL),
-    ("terraform_lock", Tool::TerraformLock, ALL),
     ("terraform_preflight", Tool::TerraformPreflight, ALL),
     ("tool_resolve", Tool::ToolResolve, ALL),
-    ("ansible_lock", Tool::AnsibleLock, ALL),
-    ("elixir_lock", Tool::ElixirLock, ALL),
-    ("fortran_lock", Tool::FortranLock, ALL),
-    ("ocaml_lock", Tool::OcamlLock, ALL),
-    ("perl_lock", Tool::PerlLock, ALL),
-    ("php_lock", Tool::PhpLock, ALL),
-    ("powershell_lock", Tool::PowershellLock, ALL),
-    ("ruby_lock", Tool::RubyLock, ALL),
-    ("java_lock", Tool::JavaLock, ALL),
-    ("csharp_lock", Tool::CsharpLock, ALL),
-    ("dart_lock", Tool::DartLock, ALL),
-    ("haskell_lock", Tool::HaskellLock, ALL),
-    ("swift_lock", Tool::SwiftLock, ALL),
     ("symbols_split", Tool::SymbolsSplit, ALL),
     ("symbols_dsym", Tool::SymbolsDsym, ALL),
     ("symbols_pdb", Tool::SymbolsPdb, ALL),
@@ -364,6 +326,9 @@ mod tests {
                 assert_eq!(subcommand_for(*os, OsStr::new(name)), None, "{name}");
             }
         }
+        for (name, _, _) in TOOLS.iter().chain(SUBCOMMANDS) {
+            assert!(dx_lock_tools::lock_tool(name).is_none(), "{name}");
+        }
     }
 
     #[cfg(not(windows))]
@@ -381,7 +346,10 @@ mod tests {
         let unknown: Vec<&str> = names
             .iter()
             .copied()
-            .filter(|name| subcommand_for(Os::host(), OsStr::new(name)).is_none())
+            .filter(|name| {
+                dx_lock_tools::lock_tool(name).is_none()
+                    && subcommand_for(Os::host(), OsStr::new(name)).is_none()
+            })
             .collect();
         assert_eq!(unknown, Vec::<&str>::new(), "dx runs no such subcommand");
     }

@@ -7,17 +7,13 @@ visibility("public")
 TOOLS = {
     "shellcheck": {
         "config": real_config_flag("//config:config_shellcheck"),
-        "engine": "split",
         "kind": "file",
         "resources": "tiny",
-        "shard": "shell",
     },
     "shfmt": {
         "config": real_config_flag("//config:config_shfmt"),
-        "engine": "split",
         "kind": "file",
         "resources": "tiny",
-        "shard": "shell",
     },
 }
 
@@ -25,18 +21,17 @@ SHARD_SPECS = {
     "real_shell_lint": {
         "capability": "lint",
         "doc": "Additive shell lint family aspect (ShellCheck).",
-        "shard": "shell",
     },
     "real_shell_format": {
         "capability": "format",
         "doc": "Additive shell format family aspect (shfmt).",
-        "shard": "shell",
     },
 }
 
 _CFG = real_config(
     tools = TOOLS,
     shard_specs = SHARD_SPECS,
+    shard = "shell",
 )
 
 MEMBER = real_member(_CFG)

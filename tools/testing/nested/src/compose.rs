@@ -89,60 +89,6 @@ pub fn local_override_repos(module: &str) -> Vec<String> {
         .collect()
 }
 
-fn without_module_line(snippet: &str) -> String {
-    let mut lines = snippet.lines().peekable();
-    while let Some(line) = lines.peek() {
-        if line.starts_with("module(") {
-            let _module_line = lines.next();
-            let rest: Vec<&str> = lines.collect();
-            let mut body = rest.join("\n").trim_start().to_owned();
-            body.push('\n');
-            return body;
-        }
-        if !line.starts_with('#') && !line.trim().is_empty() {
-            break;
-        }
-        let _skipped = lines.next();
-    }
-    snippet.to_owned()
-}
-
-#[inline]
-pub fn compose_module(
-    snippet: &str,
-    module: &str,
-    repo_name: &str,
-    fragment: &str,
-    rules_dx: &Path,
-) -> Result<String, String> {
-    let snippet_text = without_module_line(snippet);
-    let stripped = snippet_text.as_str();
-    let needle = "bazel_dep(name = \"rules_dx\", ";
-    if stripped.matches(needle).count() != 1 {
-        return Err(format!(
-            "dx init snippet must declare rules_dx exactly once: {stripped}"
-        ));
-    }
-    let setup = if repo_name == "rules_dx" {
-        stripped.to_owned()
-    } else {
-        stripped
-            .replacen(
-                needle,
-                &format!("{needle}repo_name = {}, ", starlark_string(repo_name)),
-                1,
-            )
-            .replace("\"@rules_dx//", &format!("\"@{repo_name}//"))
-    };
-    let body = format!("{}\n{}", setup.trim_end(), fragment.trim_end());
-    Ok(format!(
-        "module(name = {})\n\n{}\n{}",
-        starlark_string(module),
-        body,
-        local_rules_dx(rules_dx),
-    ))
-}
-
 #[inline]
 pub fn consumer_fixture(snapshot: &str, lang: &str) -> Result<BTreeMap<String, String>, String> {
     let prefix = format!("{lang}/tests/consumer/");
@@ -171,12 +117,13 @@ pub fn consumer_fixtures(
         }
         for (rel, text) in fixture {
             if rel == "consumer.MODULE.bazel" {
-                let body = module_body(&text);
-                let (accepts, rest): (Vec<&str>, Vec<&str>) = body
-                    .lines()
-                    .filter(|line| *line != LICENSE_EXTENSION && *line != RULES_DX_PATCHES_INCLUDE)
-                    .partition(|line| line.starts_with(LICENSE_ACCEPT));
-                if rest.iter().any(|line| !line.trim().is_empty()) {
+                let (accepts, rest): (Vec<String>, Vec<String>) = statements(&module_body(&text))
+                    .into_iter()
+                    .filter(|statement| {
+                        statement != LICENSE_EXTENSION && statement != RULES_DX_PATCHES_INCLUDE
+                    })
+                    .partition(|statement| statement.starts_with(LICENSE_ACCEPT));
+                if !rest.is_empty() {
                     return Err(format!(
                         "{lang}/tests/consumer/consumer.MODULE.bazel has module lines; only the first language may"
                     ));
@@ -188,7 +135,7 @@ pub fn consumer_fixtures(
                         module.push('\n');
                     }
                     for accept in accepts {
-                        module.push_str(accept);
+                        module.push_str(&accept);
                         module.push('\n');
                     }
                 }
@@ -198,6 +145,20 @@ pub fn consumer_fixtures(
         }
     }
     Ok(files)
+}
+
+fn statements(body: &str) -> Vec<String> {
+    let mut found: Vec<String> = Vec::new();
+    for line in body.lines().filter(|line| !line.trim().is_empty()) {
+        match found.last_mut() {
+            Some(statement) if line.starts_with([' ', ')', ']', '}']) => {
+                statement.push('\n');
+                statement.push_str(line);
+            }
+            _ => found.push(line.to_owned()),
+        }
+    }
+    found
 }
 
 #[must_use]
@@ -220,28 +181,8 @@ pub fn module_body(module: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dx_module_bazel::ModuleFile;
-
-    fn module_names(module: &str) -> Vec<Option<String>> {
-        ModuleFile::parse(module)
-            .expect("composed MODULE.bazel parses")
-            .calls_named("module")
-            .map(|call| call.str("name").map(str::to_owned))
-            .collect()
-    }
 
     const SNIPPET: &str = "bazel_dep(name = \"rules_dx\", version = \"0.0.0\")\nbazel_dep(name = \"rules_cc\", version = \"0.2.22\")\nregister_toolchains(\"@llvm//toolchain:all\")\n";
-
-    #[test]
-    fn compose_module_points_snippet_labels_at_the_repo_name() {
-        let snippet = format!(
-            "{SNIPPET}dx_licenses = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx_licenses\")\n"
-        );
-        let module =
-            compose_module(&snippet, "m", "my_dx", "", Path::new("/src")).expect("composes");
-        assert!(module.contains("use_extension(\"@my_dx//core:extensions.bzl\""));
-        assert!(!module.contains("\"@rules_dx//"));
-    }
 
     #[test]
     fn local_override_repos_names_one_override() {
@@ -273,22 +214,6 @@ mod tests {
     }
 
     #[test]
-    fn module_renames_rules_dx_and_overrides_it_locally() {
-        let module = compose_module(
-            SNIPPET,
-            "hermetic_consumer",
-            "my_dx",
-            "bazel_dep(name = \"googletest\", version = \"1.18.0\")\n",
-            Path::new("/src/rules dx"),
-        )
-        .unwrap();
-        assert_eq!(
-            module,
-            "module(name = \"hermetic_consumer\")\n\nbazel_dep(name = \"rules_dx\", repo_name = \"my_dx\", version = \"0.0.0\")\nbazel_dep(name = \"rules_cc\", version = \"0.2.22\")\nregister_toolchains(\"@llvm//toolchain:all\")\nbazel_dep(name = \"googletest\", version = \"1.18.0\")\nlocal_path_override(\n    module_name = \"rules_dx\",\n    path = \"/src/rules dx\",\n)\n"
-        );
-    }
-
-    #[test]
     fn composed_round_trips_through_json() {
         let composed = Composed {
             files: BTreeMap::from([("go/BUILD.bazel".to_owned(), "g".to_owned())]),
@@ -301,64 +226,9 @@ mod tests {
     }
 
     #[test]
-    fn module_replaces_the_init_module_line() {
-        let written = format!("module(name = \"my_project\")\n\n{SNIPPET}");
-        let module = compose_module(&written, "m", "rules_dx", "", Path::new("/s")).unwrap();
-        assert!(
-            module.starts_with("module(name = \"m\")\n\nbazel_dep("),
-            "{module}"
-        );
-        assert_eq!(module_names(&module), [Some("m".to_owned())], "{module}");
-    }
-
-    #[test]
-    fn module_replaces_the_init_module_line_after_a_comment_header() {
-        let written = format!(
-            "# dx: yours; dx adds its missing lines\nmodule(name = \"my_project\")\n\n{SNIPPET}"
-        );
-        let module = compose_module(&written, "m", "rules_dx", "", Path::new("/s")).unwrap();
-        assert!(
-            module.starts_with("module(name = \"m\")\n\nbazel_dep("),
-            "{module}"
-        );
-        assert_eq!(module_names(&module), [Some("m".to_owned())], "{module}");
-    }
-
-    #[test]
-    fn module_keeps_the_default_name_unrenamed() {
-        let module = compose_module(SNIPPET, "m", "rules_dx", "", Path::new("/src")).unwrap();
-        assert!(module.contains("bazel_dep(name = \"rules_dx\", version = \"0.0.0\")"));
-        assert!(!module.contains("repo_name"));
-    }
-
-    #[test]
-    fn module_escapes_quotes_in_the_override_path() {
-        let module = compose_module(SNIPPET, "m", "my_dx", "", Path::new("/a\"b\\c")).unwrap();
+    fn local_rules_dx_escapes_quotes_in_the_override_path() {
+        let module = local_rules_dx(Path::new("/a\"b\\c"));
         assert!(module.contains("path = \"/a\\\"b\\\\c\","), "{module}");
-    }
-
-    #[test]
-    fn module_rejects_a_snippet_without_exactly_one_rules_dx() {
-        let missing = compose_module(
-            "bazel_dep(name = \"rules_cc\")\n",
-            "m",
-            "x",
-            "",
-            Path::new("/"),
-        );
-        assert!(missing.unwrap_err().contains("exactly once"));
-        let twice = format!("{SNIPPET}{SNIPPET}");
-        let _failure = compose_module(&twice, "m", "x", "", Path::new("/")).unwrap_err();
-    }
-
-    #[test]
-    fn module_appends_the_fragment_after_the_snippet() {
-        let fragment = "register_toolchains(\"@x//:all\")\n";
-        let module = compose_module(SNIPPET, "m", "my_dx", fragment, Path::new("/src")).unwrap();
-        assert!(
-            module.find("@llvm//toolchain:all").unwrap() < module.find("@x").unwrap(),
-            "{module}"
-        );
     }
 
     #[test]
@@ -416,6 +286,23 @@ mod tests {
         assert_eq!(
             module_body(&files["consumer.MODULE.bazel"]),
             format!("{LICENSE_EXTENSION}\ndx_licenses.accept(ids = [\"vs\"])\n")
+        );
+    }
+
+    #[test]
+    fn consumer_fixtures_carry_a_license_accept_of_several_lines() {
+        let accept = "dx_licenses.accept(\n    ids = [\n        \"a\",\n        \"b\",\n    ],\n    terms_sha256 = {\n        \"a\": \"1\",\n        \"b\": \"2\",\n    },\n)\n";
+        let module = format!(
+            "module(name = \"m\")\n\n{RULES_DX_PATCHES_INCLUDE}\n\n{LICENSE_EXTENSION}\n{accept}"
+        );
+        let snapshot = json!({
+            "go/tests/consumer/consumer.MODULE.bazel": "module(name = \"m\")\n",
+            "cc/tests/consumer/consumer.MODULE.bazel": module,
+        });
+        let files = consumer_fixtures(&snapshot.to_string(), &["go", "cc"]).expect("composes");
+        assert_eq!(
+            module_body(&files["consumer.MODULE.bazel"]),
+            format!("{LICENSE_EXTENSION}\n{accept}")
         );
     }
 

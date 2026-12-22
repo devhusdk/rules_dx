@@ -113,7 +113,7 @@ mod tests {
         dx_testing::shell_script(
             &work.join("bazel"),
             &format!(
-                "case \"$1\" in\n  build) shift; printf '%s\\n' \"$@\" > '{calls}' ;;\n  info) echo '{out}' ;;\nesac\n",
+                "shift\nprintf '%s\\n' \"$@\" > '{calls}'\nln -s '{out}' bazel-bin\n",
                 calls = calls.display(),
                 out = out.display()
             ),
@@ -121,6 +121,7 @@ mod tests {
         let mut command = Command::new("bash");
         let _unused = command
             .arg(dx_testing::env_file("DX_BUILD_DX_SH"))
+            .current_dir(work)
             .env_clear()
             .env("PATH", env::var_os("PATH").unwrap_or_default())
             .env("BAZEL_BIN", work.join("bazel"))
@@ -156,13 +157,14 @@ mod tests {
         dx_testing::shell_script(
             &work.join("bazel"),
             &format!(
-                "case \"$1\" in\n  build) shift; printf '%s\\n' \"$@\" > '{calls}' ;;\n  info) echo '{out}' ;;\nesac\n",
+                "shift\nprintf '%s\\n' \"$@\" > '{calls}'\nln -s '{out}' bazel-bin\n",
                 calls = calls.display(),
                 out = out.display()
             ),
         );
         let done = Command::new("bash")
             .arg(dx_testing::env_file("DX_BUILD_DX_SH"))
+            .current_dir(work)
             .env_clear()
             .env("PATH", env::var_os("PATH").unwrap_or_default())
             .env("BAZEL_BIN", work.join("bazel"))

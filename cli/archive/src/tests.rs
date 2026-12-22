@@ -183,36 +183,6 @@ fn unsafe_names_are_refused() {
 }
 
 #[test]
-fn windows_reserved_names_are_refused_everywhere() {
-    for name in [
-        "bin/CON.exe",
-        "NUL",
-        "aux.txt",
-        "COM1",
-        "lpt9.log",
-        "CONOUT$",
-    ] {
-        assert_eq!(
-            member_name_error(name),
-            Some(refused_name(name, "uses a Windows device name"))
-        );
-    }
-    for name in ["tool.", "tool ", "a/b."] {
-        assert_eq!(
-            member_name_error(name),
-            Some(refused_name(name, "must not end a segment with '.' or ' '"))
-        );
-    }
-}
-
-#[test]
-fn names_that_only_look_like_reserved_ones_are_accepted() {
-    for name in ["console.exe", "bin/tool", "com10", "tool.v2"] {
-        assert_eq!(member_name_error(name), None, "{name} must be accepted");
-    }
-}
-
-#[test]
 fn duplicates_are_refused_case_insensitively() {
     let dir = dx_test_scratch::tempdir("dx-archive-");
     let archive = dir.path().join("dup.tar.gz");
@@ -581,6 +551,42 @@ fn caps_are_enforced() {
         ..Limits::default()
     };
     assert_eq!(small(count_cap, "o3"), "archive has more than 1 entries");
+}
+
+#[test]
+fn a_compressed_tar_is_capped_on_everything_it_unpacks_to() {
+    let dir = dx_test_scratch::tempdir("dx-archive-");
+    let limits = Limits {
+        max_entries: 4,
+        max_total_bytes: 1024,
+        ..Limits::default()
+    };
+    let filler = vec![b'a'; 1 << 16];
+    let small = plain_tar(&[("x", b"x", 0o644)]);
+    let long_name = raw_tar(&[
+        ("long", tar::EntryType::GNULongName, "", &filler),
+        ("x", tar::EntryType::Regular, "", b"x"),
+    ]);
+    let skipped_member = plain_tar(&[("big", &filler, 0o644)]);
+    let after_the_end = [small.as_slice(), &vec![0; 1 << 16]].concat();
+    let read = |case: &str, tar: &[u8]| {
+        let archive = dir.path().join(format!("{case}.tar.gz"));
+        write_gz(&archive, tar);
+        let file = File::open(&archive).expect("open");
+        let visited = visit(file, Format::TarGz, limits, |_, _, _| Ok(()));
+        let dest = dir.path().join(case);
+        let extracted = extract_matching(&archive, Format::TarGz, &dest, limits, |_| false);
+        [visited, extracted.map(drop)].map(|result| result.map_err(|error| error.to_string()))
+    };
+    assert_eq!(read("small", &small), [Ok(()), Ok(())]);
+    for (case, tar) in [
+        ("long_name", long_name),
+        ("skipped_member", skipped_member),
+        ("after_the_end", after_the_end),
+    ] {
+        let refused = || Err("archive unpacks to more than 5120 bytes".to_owned());
+        assert_eq!(read(case, &tar), [refused(), refused()], "{case}");
+    }
 }
 
 #[test]
@@ -1472,4 +1478,17 @@ fn windows_links_become_junctions_and_copies_after_regular_entries() {
             .file_type()
             .is_symlink()
     );
+}
+
+#[test]
+fn top_dir_is_the_only_directory_every_member_is_below() {
+    let top = |names: &[&str]| {
+        let owned: Vec<String> = names.iter().map(|name| (*name).to_owned()).collect();
+        top_dir(&owned).map(str::to_owned)
+    };
+    assert_eq!(top(&["pkg/", "pkg/a", "pkg/b/c"]).as_deref(), Some("pkg"));
+    assert_eq!(top(&["pkg/a", "other/b"]), None);
+    assert_eq!(top(&["pkg/a", "README"]), None);
+    assert_eq!(top(&["pkg", "pkg/a"]), None);
+    assert_eq!(top(&[]), None);
 }

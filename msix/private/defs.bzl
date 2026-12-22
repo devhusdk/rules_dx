@@ -1,6 +1,6 @@
 """Windows MSIX packaging for target binaries."""
 
-load("//core:cells.bzl", "unsupported_constraint")
+load("//core:cells.bzl", "unsupported")
 load("//core:packaging.bzl", "claim_dest", "data_path")
 load("//core:platform.bzl", "platform_identity", "platform_labels", "platforms_transition", "single_platform_attrs")
 load("//core:platform_key.bzl", "arch_name", "on_windows")
@@ -25,7 +25,7 @@ MsixInfo = provider(
 
 TOOLCHAIN_TYPE = str(Label("//msix:toolchain_type"))
 
-WINDOWS_ONLY = on_windows([], [Label("@platforms//:incompatible"), unsupported_constraint("msix")]) + NEEDS_TOOLS_ON_WINDOWS
+WINDOWS_ONLY = on_windows([], unsupported("msix")) + NEEDS_TOOLS_ON_WINDOWS
 
 def publisher_cn(publisher):
     """Returns the unescaped CN value of a publisher distinguished name."""

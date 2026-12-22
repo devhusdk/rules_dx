@@ -3,6 +3,8 @@
 load("//core/modules:versions.bzl", "ASTRO_COMPILER_VERSION", "MDX_VERSION", "SVELTE2TSX_VERSION", "SVELTE_VERSION", "TYPESCRIPT_VERSION", "VUE_COMPONENT_META_VERSION")
 load("//tools/docs/ir:shard.bzl", "extract_shard_action")
 
+visibility("private")
+
 _META_SCHEMA = "dx-component-meta/1"
 
 COMPONENT_LANGUAGES = {

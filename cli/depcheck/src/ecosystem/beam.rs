@@ -1,6 +1,5 @@
 use alloc::collections::BTreeMap;
 use regex::Regex;
-use serde_json::Value;
 use std::fs;
 use std::path::Path;
 
@@ -76,25 +75,7 @@ pub fn parse_elixir_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, D
 
 #[inline]
 pub fn parse_hex_lock(path: &Path) -> Result<BTreeMap<String, String>, DepcheckError> {
-    let text = fs::read_to_string(path).map_err(DepcheckError::LockIo)?;
-    let data: Value = serde_json::from_str(&text).map_err(DepcheckError::LockJson)?;
-    let mut pkgs = BTreeMap::new();
-    for package in data
-        .get("packages")
-        .and_then(|found| found.as_array())
-        .into_iter()
-        .flatten()
-    {
-        let Some(name) = package.get("name").and_then(|found| found.as_str()) else {
-            continue;
-        };
-        let version = package
-            .get("version")
-            .and_then(|found| found.as_str())
-            .unwrap_or("0");
-        let _previous = pkgs.insert(normalize_lower(name), version.to_owned());
-    }
-    Ok(pkgs)
+    super::locked_versions_or_zero(path)
 }
 
 fn bracket_list(text: &str, from: usize) -> Option<&str> {

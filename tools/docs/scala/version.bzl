@@ -2,6 +2,8 @@
 
 load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 
+visibility(["//tools/docs/jvm"])
+
 _SCALADOC_VERSION_PREFIX = "2.13."
 
 SCALA_VERSION_ATTRS = {

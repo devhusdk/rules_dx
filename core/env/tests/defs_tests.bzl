@@ -5,6 +5,8 @@ load("//core/env/private:validate.bzl", "env_collision_error", "env_name_error",
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//core/testing:providers.bzl", "display_label")
 
+visibility(["//core/env"])
+
 def env_defs_unit_tests(name):
     starlark_test(
         name = name,

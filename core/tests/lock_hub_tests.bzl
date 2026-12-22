@@ -3,6 +3,8 @@
 load("//core:pins.bzl", "create_hubs", "hub_name", "lock_problems", "read_lock")
 load("//core/testing:defs.bzl", "expect_equal", "load_tests")
 
+visibility("private")
+
 _DIGEST = "a" * 64
 
 _PINNED = {"sha256": _DIGEST, "urls": ["https://registry.example/alpha.pkg"]}

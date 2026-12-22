@@ -4,6 +4,8 @@ load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("//core/testing:defs.bzl", "DxConfigInfo")
 load("//core/testing:providers.bzl", "DxSubjectInfo")
 
+visibility(["//core/tests"])
+
 def _config_flip_transition_impl(_settings, _attr):
     """Flips the futures config_value setting for deps."""
     return {"//core/tests/fixtures/starlark_futures:config_value": "flipped"}

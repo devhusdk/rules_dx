@@ -83,6 +83,9 @@ Without them, a build step that needs the MSVC runtime or the Windows SDK fails
 and names the license id. Nothing is downloaded for targets that never compile
 or link with the C++ toolchain.
 
+Only the root module's `dx_licenses.accept` tags count. A tag in a dependency's
+`MODULE.bazel` is ignored.
+
 ## Long paths
 
 Use a short output root. Add this to `.bazelrc`:

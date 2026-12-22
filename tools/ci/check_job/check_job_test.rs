@@ -25,7 +25,7 @@ mod tests {
             .run_output()
             .expect("run git");
         dx_testing::assert_success(&done);
-        dx_testing::text(&done.stdout).trim().to_owned()
+        dx_testing::exit_codes::stdout(&done).trim().to_owned()
     }
 
     #[test]

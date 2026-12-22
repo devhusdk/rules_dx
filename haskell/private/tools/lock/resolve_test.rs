@@ -466,6 +466,30 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_comment_neither_names_a_package_nor_ends_the_field() {
+        let project = "packages:\n  -- http://example.com/old-1.tar.gz\n  https://example.com/a-1.tar.gz\n-- https://example.com/b-1.tar.gz\n  https://example.com/c-2.tar.gz\n";
+        let scratch = scratch();
+        let dir = scratch.path();
+        let (localized, fetched) =
+            fetch_packages(project, dir, None, &|url| Ok(tarball(url))).expect("fetch");
+        assert_eq!(
+            fetched.keys().collect::<Vec<_>>(),
+            [
+                "https://example.com/a-1.tar.gz",
+                "https://example.com/c-2.tar.gz"
+            ]
+        );
+        assert_eq!(
+            localized,
+            format!(
+                "packages:\n  -- http://example.com/old-1.tar.gz\n  {}\n-- https://example.com/b-1.tar.gz\n  {}\n",
+                dir.join("0").join("a-1").display(),
+                dir.join("1").join("c-2").display()
+            )
+        );
+    }
+
     fn stack_text(snapshot_sha256: &str, cabal_sha256: &str) -> String {
         format!(
             "# comment\n\npackages:\n- completed:\n    hackage: split-0.2.5@sha256:{cabal_sha256},2625\n    pantry-tree:\n      sha256: {snapshot_sha256}\n      size: 443\n  original:\n    hackage: split-0.2.5\nsnapshots:\n- completed:\n    sha256: {snapshot_sha256}\n    size: 726103\n    url: https://example.invalid/lts.yaml\n  original: lts-24.15\n"

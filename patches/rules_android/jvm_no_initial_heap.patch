@@ -103,7 +103,7 @@ Upstream: bazelbuild/rules_android#622
      main_class = "com.google.devtools.build.android.r8.Desugar",
 --- a/tools/android/BUILD
 +++ b/tools/android/BUILD
-@@ -264,7 +264,6 @@
+@@ -260,7 +260,6 @@
      "-XX:+TieredCompilation",
      "-XX:TieredStopAtLevel=1",
      # Consistent with what we use for desugar.
@@ -111,7 +111,7 @@ Upstream: bazelbuild/rules_android#622
      "-Xmx8g",
  ]
  
-@@ -374,7 +373,6 @@
+@@ -370,7 +369,6 @@
          "-XX:+TieredCompilation",
          "-XX:TieredStopAtLevel=1",
          # Consistent with what we use for desugar.

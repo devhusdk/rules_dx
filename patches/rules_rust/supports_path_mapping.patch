@@ -428,7 +428,7 @@ diff --git a/rust/private/rustdoc_test.bzl b/rust/private/rustdoc_test.bzl
 diff --git a/rust/private/toolchain.bzl b/rust/private/toolchain.bzl
 --- a/rust/private/toolchain.bzl
 +++ b/rust/private/toolchain.bzl
-@@ -691,6 +691,7 @@ def _rust_toolchain_impl(ctx):
+@@ -692,6 +692,7 @@ def _rust_toolchain_impl(ctx):
          _experimental_use_cc_common_link = _experimental_use_cc_common_link(ctx),
          _experimental_use_global_allocator = experimental_use_global_allocator,
          _skip_fission_for_rust = ctx.attr._skip_fission_for_rust[BuildSettingInfo].value,
@@ -436,7 +436,7 @@ diff --git a/rust/private/toolchain.bzl b/rust/private/toolchain.bzl
          _experimental_use_coverage_metadata_files = ctx.attr._experimental_use_coverage_metadata_files[BuildSettingInfo].value,
          _toolchain_generated_sysroot = ctx.attr._toolchain_generated_sysroot[BuildSettingInfo].value,
          _incompatible_do_not_include_data_in_compile_data = ctx.attr._incompatible_do_not_include_data_in_compile_data[IncompatibleFlagInfo].enabled,
-@@ -977,6 +978,9 @@ rust_toolchain = rule(
+@@ -978,6 +979,9 @@ rust_toolchain = rule(
              doc = "The version of the Rust compiler (e.g. `1.94.1`).",
              default = "",
          ),

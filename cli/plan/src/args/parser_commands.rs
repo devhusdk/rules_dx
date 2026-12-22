@@ -1058,11 +1058,10 @@ fn the_published_scope_policy_is_what_the_command_does() {
                     "dx {name}"
                 );
             }
-            "require" if command != &Command::Run => assert!(
+            "require" => assert!(
                 matches!(bare, Err(ArgsError::MissingValue { .. })),
                 "dx {name}: {bare:?}"
             ),
-            "require" => {}
             "reject" if matches!(command, Command::Config | Command::Explain) => {
                 assert!(bare.is_ok(), "dx {name}: {bare:?}");
                 assert_eq!(named(name).targets, ["cargo"], "dx {name}");

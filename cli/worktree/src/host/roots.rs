@@ -1,4 +1,5 @@
 use super::Server;
+use dx_atomic_fs::path_io::if_exists;
 use dx_path::host::Os;
 use dx_process::rc;
 use std::fs;
@@ -37,15 +38,20 @@ pub(super) fn remember_roots(
 }
 
 pub(super) fn remember_dirs(file: &Path, found: &[PathBuf]) -> Vec<PathBuf> {
-    let text = fs::read_to_string(file).unwrap_or_default();
-    let listed: Vec<PathBuf> = text.lines().map(PathBuf::from).collect();
+    let stored = if_exists(fs::read_to_string(file));
+    let listed: Vec<PathBuf> = stored
+        .iter()
+        .flatten()
+        .flat_map(|text| text.lines())
+        .map(PathBuf::from)
+        .collect();
     let mut remembered: Vec<PathBuf> = listed.iter().filter(|dir| dir.is_dir()).cloned().collect();
     for dir in found {
         if !remembered.contains(dir) && dir.is_dir() {
             remembered.push(dir.clone());
         }
     }
-    if remembered != listed {
+    if stored.is_ok() && remembered != listed {
         let mut lines = String::new();
         for dir in &remembered {
             lines.push_str(&dir.to_string_lossy());

@@ -20,6 +20,7 @@ use dx_cli::startup;
 use dx_cli::state_loss_output::StateLossOutput;
 use dx_cli::{ActionTally, Env, execute, print_actions};
 use dx_docs_dart_extract::doc;
+use dx_error::code::ErrorCode;
 use dx_exec_core::common;
 use dx_exec_core::common::flush_out;
 use dx_exec_update::COMMIT_JSON_ENV;
@@ -44,7 +45,6 @@ use dx_plan::plan::{create_run_temp_dir, remove_on_stop};
 use dx_plan::platform;
 use dx_plan::resolve;
 use dx_plan::resolve::{QueryResult, QueryRunner};
-use dx_process::Runner as _;
 use dx_process::runner::BinaryLauncher;
 use dx_process::slot_pool::worktree_lane;
 use dx_process::{discover_real, operational_code, pre_exec_code, stdout_io_code};
@@ -237,24 +237,30 @@ fn die_by_signal(signo: i32) {
 #[cfg(not(unix))]
 fn die_by_signal(_signo: i32) {}
 
-fn startup_failure(stderr_text: &str, code: &str, message: &str, exit: i32, json: bool) -> i32 {
+fn startup_failure(
+    stderr_text: &str,
+    code: ErrorCode,
+    message: &str,
+    exit: i32,
+    json: bool,
+) -> i32 {
     write_stderr(&mut io::stderr(), format_args!("{stderr_text}\n"));
     if !json {
         return exit;
     }
     let stdout = io::stdout();
     let mut out = stdout.lock();
-    if let Err(io_exit) = common::emit_startup_outcome(&mut out, code, message, exit) {
+    if let Err(io_exit) = common::emit_startup_outcome(&mut out, code.name(), message, exit) {
         return io_exit;
     }
     exit
 }
 
-fn usage_error(code: &str, message: &str, json: bool, command: Option<Command>) -> i32 {
+fn usage_error(message: &str, json: bool, command: Option<Command>) -> i32 {
     let usage = command.map_or_else(help::usage_banner, |cand| cand.usage().to_owned());
     startup_failure(
         &format!("dx: {message}\n{usage}"),
-        code,
+        ErrorCode::InvalidArguments,
         message,
         pre_exec_code(),
         json,
@@ -272,7 +278,6 @@ fn main() {
     process::exit(code);
 }
 
-// LCOV_EXCL_START - reason: thin multicall shim, issue: 6517
 fn run_as_tool() -> Option<i32> {
     use dx_cli::multicall::{Tool, subcommand_for, tool_for};
     use dx_path::host::Os;
@@ -384,7 +389,6 @@ fn run_as_tool() -> Option<i32> {
         Tool::ApplePostAction => apple_post::run_process(&lossy(args)),
     })
 }
-// LCOV_EXCL_STOP - reason: end thin multicall shim, issue: 6517
 
 fn apply_bazel_sh(invocation: &Invocation) {
     use dx_process::bazel_sh::{BazelSh, explicit};
@@ -432,7 +436,7 @@ fn resolve_workspace(invocation: &Invocation, cwd: &Path) -> Result<PathBuf, i32
                 let message = format!("cannot resolve workspace: {error}");
                 Err(startup_failure(
                     &format!("dx: {message}"),
-                    "unresolved_workspace",
+                    ErrorCode::UnresolvedWorkspace,
                     &message,
                     pre_exec_code(),
                     invocation.output == OutputMode::Json,
@@ -456,7 +460,7 @@ fn make_run_dir(
             let message = startup::temp_dir_failure(temp_base, &error);
             Err(startup_failure(
                 &format!("dx: {message}"),
-                "unwritable_temporary_directory",
+                ErrorCode::UnwritableTemporaryDirectory,
                 &message,
                 pre_exec_code(),
                 invocation.output == OutputMode::Json,
@@ -481,7 +485,6 @@ fn report_reaped(invocation: &Invocation, reaped: &[Reaped], err: &mut dyn Write
     pending
 }
 
-// LCOV_EXCL_START - reason: thin run shim, issue: 1055
 fn parse_invocation(
     env_get: &dyn Fn(&str) -> Option<String>,
     is_ci: bool,
@@ -505,7 +508,7 @@ fn parse_invocation(
         Err(message) => {
             return Err(startup_failure(
                 &format!("dx: {message}\n{}", help::usage_banner()),
-                "completion_failed",
+                ErrorCode::CompletionFailed,
                 message.message(),
                 pre_exec_code(),
                 bare_intent,
@@ -525,15 +528,13 @@ fn parse_invocation(
         }
         Err(error) => {
             let json = json_output_intent(&args, env_get, is_ci);
-            let code = "invalid_arguments";
             let command = help::help_command_in(&args);
-            return Err(usage_error(code, &error.to_string(), json, command));
+            return Err(usage_error(&error.to_string(), json, command));
         }
     };
     invocation.piped = !dx_output::stdout_is_terminal();
     Ok(invocation)
 }
-// LCOV_EXCL_STOP - reason: end thin run shim, issue: 1055
 
 fn init_run(invocation: &Invocation) -> Option<i32> {
     exec::set_usage_command(invocation.command);
@@ -550,7 +551,7 @@ fn init_run(invocation: &Invocation) -> Option<i32> {
     if let Some(message) = platform::host_refusal() {
         return Some(startup_failure(
             &format!("dx: {message}"),
-            "unsupported_platform",
+            ErrorCode::UnsupportedPlatform,
             &message,
             operational_code(),
             invocation.output == OutputMode::Json,
@@ -567,7 +568,7 @@ fn current_dir_or_fail(invocation: &Invocation) -> Result<PathBuf, i32> {
             let message = startup::working_dir_failure(&error);
             Err(startup_failure(
                 &format!("dx: {message}"),
-                "unreadable_working_directory",
+                ErrorCode::UnreadableWorkingDirectory,
                 &message,
                 pre_exec_code(),
                 invocation.output == OutputMode::Json,
@@ -580,7 +581,7 @@ fn apply_here(invocation: &Invocation, workspace: &Path, cwd: &Path) -> Result<I
     args::apply_here(invocation, workspace, cwd).map_err(|detail| {
         startup_failure(
             &format!("dx: {detail}"),
-            "invalid_scope",
+            ErrorCode::InvalidScope,
             detail.message(),
             pre_exec_code(),
             invocation.output == OutputMode::Json,
@@ -612,13 +613,14 @@ fn locate_workspace(invocation: &mut Invocation) -> Result<PathBuf, i32> {
     if let Err(message) = dx_process::rc::current().ensure_profile_dir() {
         return Err(startup_failure(
             &format!("dx: {message}"),
-            "unwritable_profile_dir",
+            ErrorCode::UnwritableProfileDir,
             &message,
             pre_exec_code(),
             invocation.output == OutputMode::Json,
         ));
     }
     plan::set_rules_dx_repo(&workspace);
+    invocation.build_for_platform();
     if let Some(note) = args::bare_scope_note(invocation, &workspace, &cwd) {
         eprintln!("{note}");
     }

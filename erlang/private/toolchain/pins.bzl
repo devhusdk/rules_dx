@@ -1,6 +1,6 @@
 """Pinned Erlang/OTP runtime and native closure identities."""
 
-load("//core:jammy_runtime.bzl", "JAMMY_RUNTIME")
+load("//core:jammy_runtime.bzl", "jammy_packages")
 load("//core/pins:dx_erlang.bzl", "DATA")
 load("//core/private:platform_constraints.bzl", "cell_constraints")
 
@@ -25,7 +25,7 @@ HEX_SOURCES = {
     for name, pin in _PINS["hex"].items()
 }
 
-GLIBC_FLOOR = "2.35"
+_RUNTIME = ["libtinfo6", "zlib1g", "gcc-12-base", "libgcc-s1", "libstdc++6", "libssl3"]
 
 def _cell(cell, constraints, runtime = []):
     pin = _PINS["cells"][cell]
@@ -38,8 +38,8 @@ def _cell(cell, constraints, runtime = []):
     )
 
 CELLS = {
-    "linux_x86_64": _cell("linux_x86_64", "linux_x86_64", JAMMY_RUNTIME["linux_x86_64"]),
-    "linux_arm64": _cell("linux_arm64", "linux_aarch64", JAMMY_RUNTIME["linux_arm64"]),
+    "linux_x86_64": _cell("linux_x86_64", "linux_x86_64", jammy_packages("linux_x86_64", _RUNTIME)),
+    "linux_arm64": _cell("linux_arm64", "linux_aarch64", jammy_packages("linux_arm64", _RUNTIME)),
     "macos_arm64": _cell("macos_arm64", "macos_aarch64"),
     "windows_x86_64": _cell("windows_x86_64", "windows_x86_64"),
     "windows_arm64": _cell("windows_arm64", "windows_aarch64"),

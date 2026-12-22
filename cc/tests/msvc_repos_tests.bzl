@@ -10,6 +10,8 @@ load("//core:failure_test.bzl", "failure_test")
 load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_true", "load_tests", "target_test")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 
+visibility("private")
+
 _VC = "windows_support++msvc_runtime+msvc_runtime"
 _SDK = "windows_support++windows_sdk+windows_sdk"
 _CELLS = ["x64_x64", "x64_arm64", "arm64_arm64", "arm64_x64"]

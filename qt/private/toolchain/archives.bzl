@@ -577,7 +577,8 @@ def _place_font(ctx):
     _move_real(ctx, root + "/ttf/DejaVuSans.ttf", "fonts/DejaVuSans.ttf")
     _move_real(ctx, root + "/LICENSE", "licenses/dejavu-sans-fonts/LICENSE")
 
-def _qt_cell_repo_impl(ctx):
+def qt_cell(ctx):
+    """Unpacks one Qt module of a cell and then merges in its required modules, so all modules unpack at the same time."""
     module = ctx.attr.module
     if module not in MODULES:
         fail("qt: module '" + module + "' is not one of " + ", ".join(sorted(MODULES.keys())))
@@ -593,7 +594,6 @@ def _qt_cell_repo_impl(ctx):
             "the " + ctx.attr.cell + " Qt cell needs rpm runtime packages, which the pinned 7-Zip of this host cannot unpack",
         ))
         return ctx.repo_metadata(reproducible = True)
-    required = [ctx.path(label).dirname for label in ctx.attr.requires]
     base = is_base_module(module)
     layout = entry.layout
     extractor = seven_zip_fetch(ctx, _SEVEN_ZIP)
@@ -632,8 +632,8 @@ def _qt_cell_repo_impl(ctx):
         _drop_windows_unlinked(ctx)
     if not base:
         ctx.file("bin/qt.conf", "[Paths]\nPrefix = ..\n")
-    for root in required:
-        _copy_required(ctx, root)
+    for label in ctx.attr.requires:
+        _copy_required(ctx, ctx.path(label).dirname)
     ctx.file("BUILD.bazel", cell_build(
         ctx.attr.cell,
         entry,
@@ -647,7 +647,7 @@ def _qt_cell_repo_impl(ctx):
     return ctx.repo_metadata(reproducible = True)
 
 qt_cell_repo = repository_rule(
-    implementation = _qt_cell_repo_impl,
+    implementation = qt_cell,
     attrs = {
         "cell": attr.string(
             doc = "Qt platform cell whose pinned archives are acquired.",

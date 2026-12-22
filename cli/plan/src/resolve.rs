@@ -6,6 +6,7 @@ pub mod entry;
 pub mod exclude;
 #[cfg(test)]
 pub(crate) mod fake_query;
+pub mod fetch_options;
 pub(crate) mod git;
 pub mod graph_memo;
 pub mod graph_query;
@@ -16,7 +17,6 @@ pub mod query;
 pub mod repository_query;
 pub mod rule_graph;
 pub mod run_deploy;
-pub mod selection;
 pub mod test_map;
 pub mod types;
 
@@ -27,11 +27,10 @@ pub(crate) use classify::{
 pub use codegen_expand::expand_codegen_roots;
 pub use config_scope::{ScopedSources, Widened, bound_config_files};
 pub use dx_tree_digest::digest_table::Table;
-pub use entry::{
-    exclude_test_support, resolve, resolve_for_generate, resolve_for_test_with_selection,
-};
+pub use entry::{exclude_test_support, resolve, resolve_for_generate, resolve_for_test};
 #[cfg(test)]
 pub(crate) use fake_query::{BazelPackages, FakeQuery};
+pub use fetch_options::{fetch_options, module_head, repository_options};
 pub use git::{git_exit_detail, merge_base, missing_base_shallow_error, shallow_clone};
 pub use graph_memo::MemoizedGraphQuery;
 pub use graph_query::LazyGraphQuery;
@@ -47,10 +46,6 @@ pub use run_deploy::{
     DeployInfo, DeployTarget, ReleaseDeployments, check_deployable, deploy_label_hint,
     release_deployments, resolve_deploy, resolve_run,
 };
-pub use selection::{SelectionContext, fetch_options, module_head, repository_options};
-#[cfg(test)]
-pub use test_map::map_owners_to_tests_with_selection;
-pub use test_map::set_expression;
 pub(crate) use test_map::tests_for_owners;
 #[cfg(test)]
 pub(crate) use types::NeverQuery;
@@ -93,14 +88,7 @@ mod tests {
                 "{scope:?}"
             );
             assert_eq!(
-                resolve_for_test_with_selection(
-                    &strings(&[scope]),
-                    &workspace,
-                    &query,
-                    &[],
-                    &SelectionContext::unconfigured(&[])
-                )
-                .expect_err("control"),
+                resolve_for_test(&strings(&[scope]), &workspace, &query, &[]).expect_err("control"),
                 ResolveError::UnsupportedName {
                     scope: scope.to_owned(),
                 },
@@ -127,16 +115,11 @@ mod tests {
             matches!(run_err, ResolveError::QueryFailed { .. }),
             "{run_err:?}"
         );
-        let owners_err = map_owners_to_tests_with_selection(
-            &strings(&["//pkg:lib"]),
-            &workspace,
-            &FailIo,
-            &SelectionContext::unconfigured(&[]),
-        )
-        .expect_err("io");
+        let test_err =
+            resolve_for_test(&strings(&["pkg/a.py"]), &workspace, &FailIo, &[]).expect_err("io");
         assert!(
-            matches!(owners_err, ResolveError::QueryFailed { .. }),
-            "{owners_err:?}"
+            matches!(test_err, ResolveError::QueryFailed { .. }),
+            "{test_err:?}"
         );
     }
 
@@ -216,14 +199,8 @@ mod tests {
         let query = NeverQuery;
         for err in [
             resolve(&strings(&["pkg/a.py"]), &workspace, &query, &[]).expect_err("resolve"),
-            resolve_for_test_with_selection(
-                &strings(&["pkg/a.py"]),
-                &workspace,
-                &query,
-                &[],
-                &SelectionContext::unconfigured(&[]),
-            )
-            .expect_err("resolve_for_test"),
+            resolve_for_test(&strings(&["pkg/a.py"]), &workspace, &query, &[])
+                .expect_err("resolve_for_test"),
             resolve_run(&strings(&["pkg/a.py"]), &workspace, &query, &[]).expect_err("resolve_run"),
         ] {
             assert_eq!(
@@ -242,14 +219,7 @@ mod tests {
         let workspace = scratch.path().to_path_buf();
         let query = NeverQuery;
         assert_eq!(
-            resolve_for_test_with_selection(
-                &strings(&["nope.py"]),
-                &workspace,
-                &query,
-                &[],
-                &SelectionContext::unconfigured(&[])
-            )
-            .expect_err("missing"),
+            resolve_for_test(&strings(&["nope.py"]), &workspace, &query, &[]).expect_err("missing"),
             ResolveError::PathNotFound {
                 scope: "nope.py".to_owned(),
             }
@@ -268,27 +238,13 @@ mod tests {
         let workspace = scratch.path().to_path_buf();
         let query = NeverQuery;
         assert_eq!(
-            resolve_for_test_with_selection(
-                &strings(&["@r//p"]),
-                &workspace,
-                &query,
-                &[],
-                &SelectionContext::unconfigured(&[])
-            )
-            .expect_err("ext"),
+            resolve_for_test(&strings(&["@r//p"]), &workspace, &query, &[]).expect_err("ext"),
             ResolveError::ExternalScope {
                 scope: "@r//p".to_owned(),
             }
         );
         assert_eq!(
-            resolve_for_test_with_selection(
-                &strings(&[":c"]),
-                &workspace,
-                &query,
-                &[],
-                &SelectionContext::unconfigured(&[])
-            )
-            .expect_err("rel"),
+            resolve_for_test(&strings(&[":c"]), &workspace, &query, &[]).expect_err("rel"),
             ResolveError::RelativeLabel {
                 scope: ":c".to_owned(),
             }

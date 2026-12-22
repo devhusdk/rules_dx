@@ -8,7 +8,6 @@ use std::env;
 use std::fs;
 use std::fs::File;
 
-// LCOV_EXCL_START - reason: thin man shim, issue: 1055
 fn main() -> ExitCode {
     dx_output::init_diagnostics(false);
     match run(env::args_os().nth(1).map(PathBuf::from)) {
@@ -19,7 +18,6 @@ fn main() -> ExitCode {
         }
     }
 }
-// LCOV_EXCL_STOP - reason: end thin man shim, issue: 1055
 
 fn run(requested: Option<PathBuf>) -> Result<(), DxError> {
     let out = requested.ok_or_else(|| DxError::usage("usage: dx_man <output-file>"))?;
@@ -58,6 +56,17 @@ mod tests {
     fn missing_output_is_usage() {
         let error = run(None).expect_err("usage");
         assert_eq!(error.kind(), ErrorKind::Usage);
+    }
+
+    #[test]
+    fn the_page_lands_in_a_new_directory() {
+        let dir = dx_test_scratch::tempdir("dx_man");
+        let out = dir.path().join("man").join("dx.1");
+        run(Some(out.clone())).expect("write the page");
+        assert_eq!(
+            fs::read(&out).expect("read the page"),
+            args::man_page().expect("render the page")
+        );
     }
 
     #[test]

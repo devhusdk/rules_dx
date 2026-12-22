@@ -1,44 +1,35 @@
 # Zig
 
 This directory helps you build, run and test Zig code with rules_dx.
-
-Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
-builds, from `@rules_dx//zig:defs.bzl`.
-`extensions.bzl` holds the module extension: the part you call from
-`MODULE.bazel` to set up toolchains and dependencies.
-The tests live in `tests/`. The [Zig page](https://devhusdk.github.io/rules_dx/docs/languages/zig.html) shows
-setup, every rule and the tools dx runs.
-
-Run the Zig tests from a rules_dx checkout:
-
-```sh
-dx test //zig/...
-```
+The [Zig page](https://devhusdk.github.io/rules_dx/docs/languages/zig.html) shows setup, every rule and the tools dx runs.
 
 ## Dependencies
 
 ### Packages
 
-The `.dependencies` of your `build.zig.zon` become one hub of `zig_library`
-targets. A hub is a Bazel repository that holds one target per locked
-package. The hub reads `zig.lock.json`, and Bazel fetches each archive
-through its repository cache. Zig never runs at fetch time.
+List your packages in the `.dependencies` of `build.zig.zon`. Then:
 
-To lock the packages, run `dx update`. It writes `zig.lock.json` beside
-`build.zig.zon`. A second run with unchanged inputs downloads nothing. Then
-run `dx generate --apply`: it adds the `zig.lock` stanza for the `@zig` hub
-to `MODULE.bazel`.
+1. In `MODULE.bazel`, declare the lock that step 2 writes:
 
-```sh
-dx update --apply
-dx generate --apply
-```
+   ```starlark
+   zig = use_extension("@rules_dx//zig:extensions.bzl", "zig")
+   zig.lock(
+       name = "zig",
+       lock = "//:zig.lock.json",
+   )
+   use_repo(zig, "zig")
+   ```
 
-Import a package as `@zig//<name>` and `@import("<name>")`. Its root module is
-the first of these files that exists: `src/<name>.zig`, `src/root.zig`,
-`<name>.zig`, `src/main.zig`, `root.zig`, `main.zig`. Its own `build.zig.zon`
-dependencies become its deps, and they must be in your root `build.zig.zon`
-with the same `.hash`.
+   `@zig` is a hub: one Bazel repository that holds a target for every
+   locked package.
+2. Run `dx generate --apply`. It writes `zig.lock.json` beside
+   `build.zig.zon`.
+3. Put `@zig//<name>` in `deps` and import it as `@import("<name>")`.
+
+The root module of a package is the first of these files that exists:
+`src/<name>.zig`, `src/root.zig`, `<name>.zig`, `src/main.zig`, `root.zig`,
+`main.zig`. Its own `build.zig.zon` dependencies become its deps, and they must
+be in your root `build.zig.zon` with the same `.hash`.
 
 Only `https` archive URLs (`.tar.gz`, `.tgz`, `.zip`) work. `git+` URLs and
 path dependencies do not.
@@ -96,7 +87,8 @@ dx lint
 and reports syntax and AST errors. It also fails on
 `catch unreachable`, `catch {}`, `std.debug.print` outside tests,
 `@panic("TODO...")`, and `@ptrCast`, `@alignCast` or `@intCast` without a
-`// SAFETY:` comment. `docs/cli/commands/quality.md` lists the rule IDs.
+`// SAFETY:` comment. [Quality](../docs/cli/commands/quality.md)
+lists the rule IDs.
 
 To typecheck, turn on `zig` in `dx.toml`:
 

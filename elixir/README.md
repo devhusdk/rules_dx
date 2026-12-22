@@ -1,36 +1,34 @@
 # Elixir
 
 This directory helps you build, run and test Elixir code with rules_dx.
-
-Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
-builds, from `@rules_dx//elixir:defs.bzl`.
-`extensions.bzl` holds the module extension: the part you call from
-`MODULE.bazel` to set up toolchains and dependencies.
-The tests live in `tests/`. The [Elixir page](https://devhusdk.github.io/rules_dx/docs/languages/elixir.html) shows
-setup, every rule and the tools dx runs.
-
-Run the Elixir tests from a rules_dx checkout:
-
-```sh
-dx test //elixir/...
-```
+The [Elixir page](https://devhusdk.github.io/rules_dx/docs/languages/elixir.html) shows setup, every rule and the tools dx runs.
 
 ## Dependencies
 
 ### Hex packages from a lock
 
-This is the usual way to get Hex packages. With `mix.exs` and a `mix.lock`
-or `rebar.lock` in the set:
+This is the usual way to get Hex packages. You need a `mix.exs` with its
+`mix.lock`. Then:
 
-1. Run `dx update --apply`. It writes `hex.lock.json`.
-2. Run `dx generate --apply`. It adds the `hex.lock` stanza for the `@hex`
-   hub to `MODULE.bazel`. A hub is one Bazel repository that holds a target
-   for every locked package.
+1. In `MODULE.bazel`, declare the lock that step 2 writes:
+
+   ```starlark
+   hex = use_extension("@rules_dx//elixir:extensions.bzl", "hex")
+   hex.lock(
+       name = "hex",
+       lock = "//:hex.lock.json",
+   )
+   use_repo(hex, "hex")
+   ```
+
+   `@hex` is a hub: one Bazel repository that holds a target for every
+   locked package.
+2. Run `dx generate --apply`. It writes `hex.lock.json` from `mix.lock`.
 3. Depend on a package as `@hex//jason`.
 
-The hub holds one `elixir_app` per locked package. Packages from
-`rebar.lock` get no dependencies. An entry that is not from `hexpm`, such as
-a `:git` or `:path` dependency, fails with a message that names it.
+The hub holds one `elixir_app` per locked package. An entry that is not from
+`hexpm`, such as a `:git` or `:path` dependency, fails with a message that
+names it.
 
 ### One Hex package by hand
 
@@ -57,9 +55,7 @@ the fetch.
 
 ### Adopt a Mix project
 
-1. Add `bazel_dep(name = "rules_dx", version = "...")` to `MODULE.bazel`.
-2. Run `bazel run @rules_dx//dx/launch:dx -- generate --apply`.
-3. Run `bazel test //...`.
+Run `dx generate --apply`, then `dx test`.
 
 Each directory with a `mix.exs` gets:
 

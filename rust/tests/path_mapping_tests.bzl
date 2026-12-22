@@ -8,6 +8,8 @@ load("//core:target_toolchain.bzl", "TARGET_TOOLCHAINS", "target_toolchains")
 load("//core/testing:defs.bzl", "target_test")
 load("//rust/private/quality:rust_clippy.bzl", "dx_clippy_aspect")
 
+visibility(["//rust/tests/conformance", "//rust/tests/fixtures/cc_optout", "//rust/tests/fixtures/consumer_native", "//rust/tests/fixtures/native_call", "//rust/tests/fixtures/prost_path_mapping"])
+
 def _config_paths(values):
     """Returns the arguments or environment values that name an output path in a configuration directory other than the mapped `cfg`."""
     found = []

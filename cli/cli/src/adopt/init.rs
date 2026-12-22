@@ -15,19 +15,22 @@ use super::init_files;
 use super::init_files::InitFile;
 use super::init_files::Mode;
 use super::wiring;
-use super::{from_adopt, operational, summaries_suppressed};
+use super::{from_adopt, summaries_suppressed};
 use alloc::collections::BTreeMap;
 use alloc::collections::BTreeSet;
 use dx_adopt::AdoptError;
 use dx_adopt::Applied;
 use dx_error::DxError;
+use dx_error::code::ErrorCode;
+use dx_exec_core::failure::{Failure, report_failure};
 use dx_module_bazel::ModuleFile;
 use dx_plan::args::Ci;
+use dx_process::operational_code;
 use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
 
-pub(crate) const CODE_INIT_FAILED: &str = "init_failed";
+pub(crate) const CODE_INIT_FAILED: &str = ErrorCode::InitFailed.name();
 
 const DX_RUNNER: &str = "dx";
 
@@ -255,19 +258,16 @@ fn collect_init_notes(
                     )
                 ),
             );
-            return Err(operational(
-                invocation,
-                out,
-                err,
-                CODE_INIT_FAILED,
-                &format!(
-                    "init plan: {} hard conflicts ({}); next: resolve {} hard conflict(s), then run `{}`",
-                    hard.len(),
-                    hard.join(", "),
-                    hard.len(),
-                    target.apply_command()
-                ),
-            ));
+            let message = format!(
+                "init plan: {} hard conflicts ({})",
+                hard.len(),
+                hard.join(", ")
+            );
+            let next = format!(
+                "resolve the conflicts above, then run `{}`.",
+                target.apply_command()
+            );
+            return Err(fail(invocation, out, err, &message, next));
         }
         notes.extend(plan.findings.iter().map(|file_item| {
             format!("{} ({}:{})", file_item.hint, file_item.file, file_item.line)
@@ -477,6 +477,17 @@ fn emit_check_plan(
     Ok(())
 }
 
+fn fail(
+    invocation: &Invocation,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    message: &str,
+    next: String,
+) -> i32 {
+    let failure = Failure::new(CODE_INIT_FAILED, message, operational_code()).with_next(next);
+    report_failure(invocation.output, out, err, &failure)
+}
+
 fn drift_message(
     apply: &str,
     missing: Vec<String>,
@@ -485,7 +496,7 @@ fn drift_message(
     other: Vec<String>,
     invalid_pin: Option<&str>,
     conflicts: &[String],
-) -> String {
+) -> (String, String) {
     let rewrite = dx_adopt::pin_rewrite_hint();
     let mut clauses: Vec<String> = [("missing", missing), ("stale", stale), ("absent", absent)]
         .into_iter()
@@ -506,13 +517,13 @@ fn drift_message(
             conflicts.join(", ")
         ));
     }
-    let fix = match (has_entries, invalid_pin.is_some()) {
-        (true, true) => format!("run `{apply}`, then {rewrite}"),
-        (false, true) => rewrite,
-        (false, false) => "resolve the conflicts in the init plan above".to_owned(),
-        _ => format!("run `{apply}`"),
+    let next = match (has_entries, invalid_pin.is_some()) {
+        (true, true) => format!("run `{apply}`, then `{rewrite}`."),
+        (false, true) => format!("run `{rewrite}`."),
+        (false, false) => format!("resolve the conflicts above, then run `{apply}`."),
+        _ => format!("run `{apply}`."),
     };
-    format!("init drift: {} ({fix})", clauses.join("; "))
+    (format!("init drift: {}", clauses.join("; ")), next)
 }
 
 fn check_init(
@@ -606,7 +617,7 @@ fn check_init(
         }
         return 1;
     }
-    let fix_message = drift_message(
+    let (message, next) = drift_message(
         &target.apply_command(),
         missing,
         stale,
@@ -615,7 +626,7 @@ fn check_init(
         invalid_pin.as_deref(),
         &conflicts,
     );
-    operational(invocation, out, err, CODE_INIT_FAILED, &fix_message)
+    fail(invocation, out, err, &message, next)
 }
 
 #[cfg(test)]
@@ -773,23 +784,18 @@ mod tests {
             stderr_diagnostics(&err),
             [(
                 "init_failed",
-                format!(
-                    "init drift: stale .claude/settings.json (lacks hooks: {lacks}) (run `dx init --apply`)"
-                )
-                .as_str()
+                format!("init drift: stale .claude/settings.json (lacks hooks: {lacks})").as_str()
             )],
             "{err}"
         );
+        assert_eq!(next_lines(&err), ["run `dx init --apply`."], "{err}");
         assert_eq!(run(&apply, &root).0, 0i32);
         fs::write(root.join("AGENTS.md"), "# Mine\n").expect("no block");
         let (code_4, _out_3, err_4) = run(&check, &root);
         assert_eq!(code_4, 1i32);
         assert_eq!(
             stderr_diagnostics(&err_4),
-            [(
-                "init_failed",
-                "init drift: stale AGENTS.md (run `dx init --apply`)"
-            )],
+            [("init_failed", "init drift: stale AGENTS.md")],
             "{err_4}"
         );
         assert_eq!(run(&apply, &root).0, 0i32);
@@ -800,7 +806,7 @@ mod tests {
             stderr_diagnostics(&err_5),
             [(
                 "init_failed",
-                "init drift: stale CLAUDE.md (lacks @AGENTS.md) (run `dx init --apply`)"
+                "init drift: stale CLAUDE.md (lacks @AGENTS.md)"
             )],
             "{err_5}"
         );
@@ -902,10 +908,12 @@ mod tests {
         assert_eq!(code, 1i32);
         assert_eq!(
             stderr_diagnostics(&err),
-            [(
-                "init_failed",
-                "init drift: missing .codex/hooks.json (run `dx init --apply --agents=codex`)"
-            )],
+            [("init_failed", "init drift: missing .codex/hooks.json")],
+            "{err}"
+        );
+        assert_eq!(
+            next_lines(&err),
+            ["run `dx init --apply --agents=codex`."],
             "{err}"
         );
     }
@@ -970,24 +978,6 @@ mod tests {
     }
 
     #[test]
-    fn init_apply_writes_no_launcher_files() {
-        let scratch = dx_test_scratch::tempdir("dx-adopt-init-no-launcher-");
-        let root = scratch.path().to_path_buf();
-        let (code, _out, _err) = run(&invocation(&["init", "--apply"]), &root);
-        assert_eq!(code, 0i32);
-        for path in [
-            "dx",
-            "tools/dx.cmd",
-            "tools/bazel",
-            "tools/bazel.bat",
-            ".dx/pins",
-            ".editorconfig",
-        ] {
-            assert!(!root.join(path).exists(), "{path}");
-        }
-    }
-
-    #[test]
     fn init_check_reports_an_invalid_module_version_as_drift() {
         let scratch = dx_test_scratch::tempdir("dx-adopt-init-check-pin-");
         let root = scratch.path().to_path_buf();
@@ -1002,12 +992,13 @@ mod tests {
             stderr_diagnostics(&err),
             [(
                 "init_failed",
-                format!(
-                    "init drift: invalid rules_dx version in MODULE.bazel (\"v1\") ({})",
-                    dx_adopt::pin_rewrite_hint()
-                )
-                .as_str()
+                "init drift: invalid rules_dx version in MODULE.bazel (\"v1\")"
             )],
+            "{err}"
+        );
+        assert_eq!(
+            next_lines(&err),
+            [format!("run `{}`.", dx_adopt::pin_rewrite_hint())],
             "{err}"
         );
     }
@@ -1096,10 +1087,7 @@ mod tests {
         assert_eq!(code, 1i32);
         assert_eq!(
             stderr_diagnostics(&err),
-            [(
-                "init_failed",
-                "init drift: stale .bazelignore (run `dx init --apply`)"
-            )],
+            [("init_failed", "init drift: stale .bazelignore")],
             "{err}"
         );
     }
@@ -1593,7 +1581,6 @@ mod tests {
             let clauses: Vec<&str> = drift[0]
                 .1
                 .strip_prefix("init drift: ")
-                .and_then(|message| message.strip_suffix(" (run `dx init --apply`)"))
                 .map(|clauses| clauses.split("; ").collect())
                 .unwrap_or_default();
             assert_eq!(

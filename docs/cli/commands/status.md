@@ -41,7 +41,7 @@ None. A scope is a usage error.
 | `bazel` | `.bazelversion` and `bazel` or `bazelisk` on `PATH`. |
 | `module` | `rules_dx` version in `MODULE.bazel` (or an `include()`d file) against the `dx` version. A `single_version_override` version wins over `bazel_dep`. `error` when it is missing or another version: run `dx init` or `dx upgrade`. `warn` when another override sets it. |
 | `init_plan` | Read-only `dx init` plan. `warn` names hard conflicts. |
-| `host` | Host is linux_x86_64, linux_arm64, macos_arm64, windows_x86_64 or windows_arm64. |
+| `host` | Host is linux_x86_64, linux_arm64, macos_arm64, macos_x86_64, windows_x86_64 or windows_arm64. Says why when no language supports it. |
 | `exec_tools` | `warn` when `--host_compilation_mode=fastbuild` is not set for `build` or `dx_build_dev`. |
 | `tools` | Tools selected by `dx sync`. `warn` when none; `error` when a link or `values.json` is missing or corrupt. |
 | `shim` | `warn` when `DX_SHIM` is unset: dx ran directly, not through the [global shim](README.md#global-shim). |
@@ -49,6 +49,8 @@ None. A scope is a usage error.
 | `ide` | After `.dx/local/ide/state.json` exists: `ok`, or `error` with the failing plug-ins. Fix with `dx sync`. |
 | `lease` | Inside a `dx worktree` slot: holder and branch. |
 | `remote_cache` | The `dx.toml` `[cache]` URL, where the key came from (never the key), whether the host answers, and the remote cache hits of the last build. `warn` when the key is missing, the cache is off, or the host does not answer. |
+| `unsupported.<lang>` | One `ok` record per language that does not run on this host, with the reason. The hint lists the platforms it runs on. A reason of `unknown` means nobody has found out why yet. |
+| `unsupported.<family>.<tool>` | The same for each tool this host lacks, from the detected, enabled families. |
 | `dx.toml` | `warn` when `dx.toml` does not parse or its tool configs cannot be bound. |
 | `workspace` | `warn` when dx cannot list the workspace root. |
 
@@ -84,6 +86,7 @@ A failed check emits `status_check_failed` naming the checks. When `--files` can
 
 ```text
 dx: status_check_failed: failed checks: module, tools (see hint)
+next: follow the hint of each failed check and run `dx status` again.
 ```
 
 `dx --version` prints the binary version and exits `0`.

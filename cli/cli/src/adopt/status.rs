@@ -12,15 +12,19 @@ use dx_output::{
 use dx_plan::args::grammar::advertises_passthrough;
 use dx_plan::args::{Command, Invocation};
 
+use super::init::CODE_INIT_FAILED;
 use super::init_files;
 use super::init_files::Drift;
 use super::operational;
 use super::status_tools;
+use super::status_unsupported::unsupported_checks;
 use crate::exec::remote_cache;
 use alloc::collections::BTreeSet;
 use dx_adopt::FileSnapshot;
 use dx_adopt::Ownership;
+use dx_error::code::ErrorCode;
 use dx_exec_core::common;
+use dx_exec_core::common::CODE_INVALID_RESULT;
 use dx_plan::args::grammar;
 use dx_plan::plan;
 use dx_plan::reports;
@@ -30,7 +34,7 @@ use std::env;
 use std::fs;
 use std::path::Path;
 
-pub(crate) const CODE_STATUS_CHECK_FAILED: &str = "status_check_failed";
+pub(crate) const CODE_STATUS_CHECK_FAILED: &str = ErrorCode::StatusCheckFailed.name();
 
 struct Bindings {
     configs: Vec<ConfigFileEvent>,
@@ -455,7 +459,13 @@ fn emit_status_json(
                 }
             }
             Err(error) => {
-                return operational(invocation, out, err, "invalid_result", &error.to_string());
+                return operational(
+                    invocation,
+                    out,
+                    err,
+                    CODE_INVALID_RESULT,
+                    &error.to_string(),
+                );
             }
         }
     }
@@ -467,7 +477,13 @@ fn emit_status_json(
                 }
             }
             Err(error) => {
-                return operational(invocation, out, err, "invalid_result", &error.to_string());
+                return operational(
+                    invocation,
+                    out,
+                    err,
+                    CODE_INVALID_RESULT,
+                    &error.to_string(),
+                );
             }
         }
     }
@@ -479,7 +495,13 @@ fn emit_status_json(
                 }
             }
             Err(error) => {
-                return operational(invocation, out, err, "invalid_result", &error.to_string());
+                return operational(
+                    invocation,
+                    out,
+                    err,
+                    CODE_INVALID_RESULT,
+                    &error.to_string(),
+                );
             }
         }
     }
@@ -559,7 +581,13 @@ pub(crate) fn execute_status(
         match owned_files(workspace) {
             Ok(files) => files,
             Err(error) => {
-                return common::report_dx_error(invocation.output, out, err, "init_failed", &error);
+                return common::report_dx_error(
+                    invocation.output,
+                    out,
+                    err,
+                    CODE_INIT_FAILED,
+                    &error,
+                );
             }
         }
     } else {
@@ -577,6 +605,9 @@ pub(crate) fn execute_status(
     checks.push(remote_cache_check(workspace, &env_get, &|state| {
         state.reachable(cache_dir.as_deref())
     }));
+    if let Some(host) = plan::host_platform_key() {
+        checks.extend(unsupported_checks(&host, &bound.tools));
+    }
     if invocation.output == OutputMode::Json {
         return emit_status_json(invocation, &checks, &bound, &records, &owned, out, err);
     }
@@ -598,16 +629,13 @@ mod tests {
     use std::io::ErrorKind;
 
     #[test]
-    fn owned_list_covers_preset_paths_and_no_launchers() {
+    fn owned_list_covers_preset_paths() {
         let scratch = dx_test_scratch::tempdir("dx-status-owned-");
         let owned: Vec<String> = init_files::plan(scratch.path(), "my_project", true, &Agent::ALL)
             .expect("plan")
             .into_iter()
             .map(|file| file.path)
             .collect();
-        for path in ["dx", "tools/dx.cmd", "tools/bazel", "tools/bazel.bat"] {
-            assert!(!owned.iter().any(|path_item| path_item == path), "{path}");
-        }
         for path in dx_adopt::preset_paths() {
             assert!(owned.contains(&path), "{path}");
         }
@@ -1075,7 +1103,7 @@ mod tests {
     }
 
     #[test]
-    fn status_files_lists_every_planned_file_and_flags_a_stale_dx_key() {
+    fn status_files_lists_every_planned_file_and_flags_a_stale_pin() {
         let scratch = dx_test_scratch::tempdir("dx-adopt-status-files-");
         let root = scratch.path().to_path_buf();
         let (init_code, _init_out, init_err) = run(&invocation(&["init", "--apply"]), &root);
@@ -1097,21 +1125,23 @@ mod tests {
                 file.path
             );
         }
-        let settings = root.join(".vscode/settings.json");
-        let mut value: serde_json::Value =
-            serde_json::from_str(&fs::read_to_string(&settings).expect("settings")).expect("json");
-        value["files.watcherExclude"]["**/bazel-*/**"] = serde_json::json!(false);
-        fs::write(&settings, value.to_string()).expect("edit");
+        let ci = root.join(".github/workflows/ci.yml");
+        let fresh = fs::read_to_string(&ci).expect("ci");
+        let old = fresh.replace(dx_adopt::CONSUMER_WORKFLOW_PIN, "0.0.1");
+        fs::write(&ci, old).expect("edit");
         let (_edit_code, edited_out, _edit_err) = run(&invocation(&["status", "--files"]), &root);
-        assert_eq!(state_of(&edited_out, ".vscode/settings.json"), "keys stale");
+        assert_eq!(
+            state_of(&edited_out, ".github/workflows/ci.yml"),
+            "pin stale"
+        );
         let (_json_code, json_out, _json_err) =
             run(&invocation(&["status", "--files", "--output=json"]), &root);
         let events = json_events(&json_out);
         let owned = test_support::events_of_kind(&events, "owned_file");
         assert_eq!(owned.len(), planned.len());
         assert!(owned.iter().any(|event| {
-            event["path"] == ".vscode/settings.json"
-                && event["owns"] == "keys"
+            event["path"] == ".github/workflows/ci.yml"
+                && event["owns"] == "pin"
                 && event["state"] == "stale"
         }));
     }

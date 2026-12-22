@@ -2,6 +2,8 @@
 
 load("//core:canonical.bzl", "strip_canonical")
 
+visibility(["//..."])
+
 DxSubjectInfo = provider(
     doc = "Analysis observations a subject rule exposes to starlark_test.",
     fields = {

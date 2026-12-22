@@ -3,7 +3,7 @@ use crate::SourceTree;
 use crate::dependency_sets::layouts::{check_cabal_layout, check_opam_layout};
 use crate::dependency_sets::validation::validate_package;
 use crate::dependency_sets::{
-    Ecosystem, MODULE_BAZEL, ResolvedSet, check_backend_settings, discover, load,
+    Ecosystem, MODULE_BAZEL, ResolvedSet, check_backend_settings, check_files, discover, load,
     unbuilt_cargo_packages,
 };
 use std::fs;
@@ -337,7 +337,10 @@ fn cpan_layout_rejects_a_stale_lock_json() {
     let error = check_backend_settings(scratch.path(), &set).expect_err("stale");
     let message = error.to_string();
     assert!(message.contains("Try-Tiny-0.31"), "{message}");
-    assert!(message.contains("run the cpan lock step"), "{message}");
+    assert!(
+        message.contains("run `dx update --apply perl_cpan`"),
+        "{message}"
+    );
 }
 
 #[test]
@@ -353,6 +356,19 @@ fn luarocks_locks_become_luarocks_sets() {
     assert_eq!(Ecosystem::LuaRocks.advisory_family(), None);
     assert_eq!(Ecosystem::LuaRocks.supported_update(), "update");
     validate_package(Ecosystem::LuaRocks, "lua-cjson").unwrap();
+}
+
+#[test]
+fn a_glob_manifest_is_present_when_a_file_matches_it() {
+    let module = "luarocks = use_extension(\"@rules_dx//lua:extensions.bzl\", \"luarocks\")\nluarocks.lock(name = \"rocks\", lock = \"//lua:luarocks.lock.json\")\n";
+    let registry = found(module, &[]);
+    let set = ResolvedSet::of(registry.find("rocks").expect("set"));
+    let scratch = dx_test_scratch::tempdir("glob_manifest");
+    fs::create_dir_all(scratch.path().join("lua")).expect("dir");
+    let missing = check_files(scratch.path(), &set, false).expect_err("no rockspec");
+    assert!(missing.to_string().contains("lua/*.rockspec"), "{missing}");
+    fs::write(scratch.path().join("lua/app-1.0-1.rockspec"), "").expect("rockspec");
+    assert_eq!(check_files(scratch.path(), &set, false), Ok(()));
 }
 
 #[test]

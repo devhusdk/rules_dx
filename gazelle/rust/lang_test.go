@@ -286,6 +286,68 @@ func TestGenerateKeepsCrateWrapperOfHandwrittenLibrary(t *testing.T) {
 	}
 }
 
+func TestGenerateDeletesOnlyRulesItCouldHaveWritten(t *testing.T) {
+	const manifest = "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\nbuild = \"build.rs\"\n"
+	const source = "pub fn f() {}\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn works() {}\n}\n"
+	library := map[string]string{"crates/demo/src/lib.rs": source}
+	untested := map[string]string{"crates/demo/src/lib.rs": "pub fn f() {}\n"}
+	binary := map[string]string{"crates/demo/src/main.rs": "fn main() {}\n"}
+	script := map[string]string{
+		"crates/demo/Cargo.toml": manifest,
+		"crates/demo/build.rs":   "fn main() {}\n",
+		"crates/demo/src/lib.rs": "pub fn f() {}\n",
+	}
+	const lib = `rust_library(name = "demo", srcs = ["src/lib.rs"], crate_name = "demo", crate_root = "src/lib.rs", crate_features = ["std"])
+`
+	const unit = `rust_test(name = "demo_test", size = "small", crate = ":demo")
+`
+	const generatedScript = `rust_build_script(name = "demo_build_script", srcs = ["build.rs"], crate_features = [], crate_name = "demo_build_script", crate_root = "build.rs", edition = "2021", emit_warnings = True, pkg_name = "demo", use_cc_toolchain = 1, use_default_shell_env = 0, version = "0.1.0")
+`
+	for _, tc := range []struct {
+		name    string
+		files   map[string]string
+		content string
+		stale   []string
+	}{
+		{"unit test with features", library, lib + unit + `rust_test(name = "extra", size = "small", crate = ":demo", crate_features = ["x"])`, nil},
+		{"unit test with the features of its crate", library, lib + unit + `rust_test(name = "extra", crate = ":demo", crate_features = ["std"])`, nil},
+		{"unit test with tags", library, lib + unit + `rust_test(name = "extra", crate = ":demo", tags = ["manual"])`, nil},
+		{"unit test for a platform", library, lib + unit + `rust_test(name = "extra", crate = ":demo", target_compatible_with = ["@platforms//os:linux"])`, nil},
+		{"copy of the unit test", library, lib + unit + `rust_test(name = "extra", size = "small", crate = ":demo", deps = [], visibility = ["//visibility:private"])`, []string{"extra"}},
+		{"unit test of a crate without tests", untested, lib + unit, []string{"demo_test"}},
+		{"self-contained unit test that copies its crate", untested, lib + `rust_test(name = "demo_test", srcs = ["src/lib.rs"], coverage_lib = ":demo", crate_features = ["std"], crate_name = "demo", crate_root = "src/lib.rs")`, []string{"demo_test"}},
+		{"self-contained unit test with its own features", untested, lib + `rust_test(name = "extra", srcs = ["src/lib.rs"], crate_features = ["x"], crate_name = "demo", crate_root = "src/lib.rs")`, nil},
+		{"library with features", untested, lib + `rust_library(name = "extra", srcs = ["src/lib.rs"], crate_features = ["x"], crate_root = "src/lib.rs")`, nil},
+		{"unit test of a kept library", untested, lib + `rust_library(name = "extra", srcs = ["src/lib.rs"], crate_features = ["x"], crate_root = "src/lib.rs")
+rust_test(name = "extra_test", crate = ":extra")`, nil},
+		{"copy of the library", untested, lib + `rust_library(name = "extra", srcs = ["src/lib.rs"], crate_root = "src/lib.rs")`, []string{"extra"}},
+		{"library that lists its source as a label", untested, lib + `rust_library(name = "extra", srcs = [":src/lib.rs"])`, nil},
+		{"library for a source outside the crate", map[string]string{"crates/demo/src/lib.rs": "pub fn f() {}\n", "crates/demo/src/other.rs": ""}, lib + `rust_library(name = "extra", srcs = [":src/other.rs"])`, nil},
+		{"unit test that selects its crate", library, lib + unit + `rust_test(name = "extra", crate = select({"//conditions:default": ":demo"}))`, nil},
+		{"binary with link flags", binary, `rust_binary(name = "demo", srcs = ["src/main.rs"], crate_root = "src/main.rs")
+rust_binary(name = "extra", srcs = ["src/main.rs"], crate_root = "src/main.rs", linker_script = "link.ld")`, nil},
+		{"build script with features", script, lib + generatedScript + `rust_build_script(name = "extra", srcs = ["build.rs"], crate_features = ["x"], crate_root = "build.rs", pkg_name = "demo")`, nil},
+		{"copy of the build script", script, lib + generatedScript + strings.Replace(generatedScript, "demo_build_script", "extra", 1), []string{"extra"}},
+		{"binary without its source", library, lib + unit + `rust_binary(name = "gone", srcs = ["src/gone.rs"], crate_root = "src/gone.rs", data = ["x.txt"], tags = ["manual"])
+rust_test(name = "gone_test", crate = ":gone", tags = ["manual"])`, []string{"gone", "gone_test"}},
+		{"unit test of a crate from a macro", library, lib + unit + `rust_test(name = "extra", crate = ":from_macro", crate_features = ["x"])`, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, err := rule.LoadData("BUILD.bazel", "crates/demo", []byte(tc.content))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var stale []string
+			for _, r := range generateExisting(t, tc.files, f.Rules).Empty {
+				stale = append(stale, r.Name())
+			}
+			if !slices.Equal(stale, tc.stale) {
+				t.Errorf("stale rules = %v, want %v", stale, tc.stale)
+			}
+		})
+	}
+}
+
 func TestGenerateAdoptsHandwrittenNames(t *testing.T) {
 	root := t.TempDir()
 	fixture.Write(t, root, "crates/demo/src/main.rs", "#[test]\nfn works() {}\n")

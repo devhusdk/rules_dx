@@ -1217,7 +1217,7 @@ func mergeStale(args language.GenerateArgs, files []string, result language.Gene
 			unclaimed[name] = true
 		}
 	}
-	stale := staleRules(args, desired, func(r *rule.Rule) bool {
+	stale := staleRules(args, desired, result.Gen, func(r *rule.Rule) bool {
 		for _, src := range r.AttrStrings("srcs") {
 			if unclaimed[path.Join(args.Rel, src)] {
 				return true
@@ -1229,41 +1229,43 @@ func mergeStale(args language.GenerateArgs, files []string, result language.Gene
 	return result
 }
 
-func staleRules(args language.GenerateArgs, desired map[string]bool, keep func(*rule.Rule) bool) language.GenerateResult {
+func staleRules(args language.GenerateArgs, desired map[string]bool, gen []*rule.Rule, keep func(*rule.Rule) bool) language.GenerateResult {
 	var result language.GenerateResult
 	file := args.File
 	if file == nil {
 		return result
 	}
 	consumesGenerated := common.ConsumesGenerated(args)
+	sourcesGone := common.OwnsByName(args, "")
 	byName := make(map[string]*rule.Rule, len(file.Rules))
 	for _, existing := range file.Rules {
 		byName[existing.Name()] = existing
 	}
 	var stays func(existing *rule.Rule, seen map[string]bool) bool
 	stays = func(existing *rule.Rule, seen map[string]bool) bool {
-		if _, owned := rustKinds[existing.Kind()]; !owned {
-			return true
-		}
-		if desired[existing.Kind()+"\x00"+existing.Name()] {
-			return false
-		}
 		if existing.Kind() == corpusKind && !isGeneratedCorpusName(existing.Name()) {
 			return true
 		}
-		if hasHandwrittenAttr(existing) || common.HasComputedSources(existing) || keep(existing) || consumesGenerated(existing) {
+		if common.HasComputedSources(existing) || keep(existing) || consumesGenerated(existing) {
 			return true
 		}
-		crate := existing.AttrString("crate")
-		if crate != "" && crate[0] != ':' {
-			return true
-		}
-		if len(crate) < 2 || seen[existing.Name()] {
+		if existing.Kind() == corpusKind || sourcesGone(existing) {
 			return false
 		}
+		crate, local := strings.CutPrefix(existing.AttrString("crate"), ":")
+		if existing.Attr("crate") != nil && !local {
+			return true
+		}
 		seen[existing.Name()] = true
-		target := byName[crate[1:]]
-		return target != nil && stays(target, seen)
+		if target := byName[crate]; target != nil && !seen[target.Name()] {
+			if _, owned := rustKinds[target.Kind()]; !owned {
+				return true
+			}
+			if !desired[target.Kind()+"\x00"+target.Name()] {
+				return stays(target, seen)
+			}
+		}
+		return !couldHaveGenerated(existing, file, gen)
 	}
 	for _, existing := range file.Rules {
 		if _, owned := rustKinds[existing.Kind()]; !owned || desired[existing.Kind()+"\x00"+existing.Name()] {
@@ -1350,16 +1352,46 @@ func importedCrates(imports targetImports, test bool) map[string]bool {
 	return used
 }
 
-func hasHandwrittenAttr(r *rule.Rule) bool {
-	for _, attr := range []string{"env", "rustc_env", "data", "compile_data", "rustc_flags", "args"} {
-		if r.Attr(attr) != nil {
-			return true
-		}
+var generatedAttrs = map[string]bool{
+	"aliases":             true,
+	"coverage_lib":        true,
+	"crate":               true,
+	"crate_name":          true,
+	"crate_root":          true,
+	"deps":                true,
+	"edition":             true,
+	"name":                true,
+	"size":                true,
+	"srcs":                true,
+	"testonly":            true,
+	"use_libtest_harness": true,
+	"visibility":          true,
+}
+
+func couldHaveGenerated(r *rule.Rule, file *rule.File, gen []*rule.Rule) bool {
+	if slices.ContainsFunc(r.AttrStrings("srcs"), func(src string) bool {
+		name, _ := common.LocalSource(file.Pkg, src)
+		return name != src
+	}) {
+		return false
 	}
-	for _, src := range r.AttrStrings("srcs") {
-		if strings.HasPrefix(src, ":") || strings.HasPrefix(src, "//") || strings.HasPrefix(src, "@") {
-			return true
-		}
+	root := effectiveCrateRoot(r)
+	copied := func(attr string) bool {
+		return root != "" && slices.ContainsFunc(gen, func(from *rule.Rule) bool {
+			if effectiveCrateRoot(from) != root {
+				return false
+			}
+			if from.Kind() != r.Kind() {
+				if r.Kind() != testKind || !slices.Contains(crateInheritedAttrs, attr) {
+					return false
+				}
+				if from = common.ExistingRule(file, from.Kind(), from.Name()); from == nil {
+					return false
+				}
+			}
+			value := from.Attr(attr)
+			return value != nil && bzl.FormatString(value) == bzl.FormatString(r.Attr(attr))
+		})
 	}
-	return false
+	return !slices.ContainsFunc(r.AttrKeys(), func(attr string) bool { return !generatedAttrs[attr] && !copied(attr) })
 }

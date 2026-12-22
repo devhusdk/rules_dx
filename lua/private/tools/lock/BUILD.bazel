@@ -15,7 +15,7 @@ rust_library(
     ],
     crate_name = "lua_lock",
     crate_root = "src/resolve.rs",
-    visibility = ["//cli/cli:__pkg__"],
+    visibility = ["//cli/lock_tools:__pkg__"],
     deps = all_crate_deps(normal = True) + [
         "//cli/families:dx_families",
         "//cli/lock:dx_lock",

@@ -12,7 +12,7 @@ rust_library(
     srcs = ["src/resolve.rs"],
     crate_name = "dub_lock",
     crate_root = "src/resolve.rs",
-    visibility = ["//cli/cli:__pkg__"],
+    visibility = ["//cli/lock_tools:__pkg__"],
     deps = all_crate_deps(normal = True) + [
         "//cli/archive:dx_archive",
         "//cli/digest:dx_digest",

@@ -5,7 +5,6 @@ use api_spec_codegen::oapi_codegen;
 use api_spec_codegen::preflight;
 use collect_native::apple_post;
 use core::iter;
-use core::iter::Peekable;
 use core::mem;
 use core::sync::atomic::{AtomicUsize, Ordering};
 use core::time::Duration;
@@ -277,21 +276,23 @@ fn main() {
 fn run_as_tool() -> Option<i32> {
     use dx_cli::multicall::{Tool, subcommand_for, tool_for};
     use dx_path::host::Os;
-    let mut args = env::args_os().peekable();
+    let mut args = env::args_os();
     let argv0 = args.next()?;
-    let tool = if let Some(tool) = tool_for(Os::host(), &argv0) {
-        tool
-    } else {
-        let tool = subcommand_for(Os::host(), args.peek()?)?;
-        let _subcommand = args.next();
-        tool
-    };
-    let lossy = |remaining: Peekable<ArgsOs>| -> Vec<String> {
+    let lossy = |remaining: ArgsOs| -> Vec<String> {
         remaining
             .map(|arg| arg.to_string_lossy().into_owned())
             .collect()
     };
-    let named = |name: &str, remaining: Peekable<ArgsOs>| -> Vec<String> {
+    let tool = if let Some(tool) = tool_for(Os::host(), &argv0) {
+        tool
+    } else {
+        let name = args.next()?;
+        if let Some(run) = name.to_str().and_then(dx_lock_tools::lock_tool) {
+            return Some(run(&lossy(args)));
+        }
+        subcommand_for(Os::host(), &name)?
+    };
+    let named = |name: &str, remaining: ArgsOs| -> Vec<String> {
         iter::once(name.to_owned())
             .chain(lossy(remaining))
             .collect()
@@ -363,26 +364,8 @@ fn run_as_tool() -> Option<i32> {
         Tool::SiteCheck => dx_site_check::run_process(&lossy(args)),
         Tool::LockCheck => dx_lock::check::run_check_process(&lossy(args)),
         Tool::BufDiff => unified_diff::run_process(&args.collect::<Vec<_>>()),
-        Tool::LuaLock => lua_lock::run_process(&lossy(args)),
-        Tool::DLock => dub_lock::run_process(&lossy(args)),
-        Tool::ZigLock => zig_lock::run_process(&lossy(args)),
-        Tool::BicepLock => bicep_lock::run_process(&lossy(args)),
-        Tool::TerraformLock => terraform_lock::run_process(&lossy(args)),
         Tool::TerraformPreflight => terraform_preflight::run_process(&lossy(args)),
         Tool::ToolResolve => cli::run_process(&lossy(args)),
-        Tool::AnsibleLock => ansible_lock::run_process(&lossy(args)),
-        Tool::ElixirLock => hex_lock::run_process(&lossy(args)),
-        Tool::FortranLock => fpm_lock::run_process(&lossy(args)),
-        Tool::OcamlLock => opam_lock::run_process(&lossy(args)),
-        Tool::PerlLock => perl_lock::run_process(&lossy(args)),
-        Tool::PhpLock => php_lock::run_process(&lossy(args)),
-        Tool::PowershellLock => powershell_lock::run_process(&lossy(args)),
-        Tool::RubyLock => ruby_lock::run_process(&lossy(args)),
-        Tool::JavaLock => maven_lock::run_process(&lossy(args)),
-        Tool::CsharpLock => nuget_lock::run_process(&lossy(args)),
-        Tool::DartLock => pub_lock::run_process(&lossy(args)),
-        Tool::HaskellLock => cabal_lock::run_process(&lossy(args)),
-        Tool::SwiftLock => swift_lock::run_process(&lossy(args)),
         Tool::Archiver => dx_deploy_tools::entry::archiver(&named("archiver", args)),
         Tool::Hasher => dx_deploy_tools::entry::hasher(&named("hasher", args)),
         Tool::SizeChecker => dx_deploy_tools::entry::size_checker(&named("size_checker", args)),

@@ -11,7 +11,7 @@ rust_library(
     srcs = ["src/resolve.rs"],
     crate_name = "perl_lock",
     crate_root = "src/resolve.rs",
-    visibility = ["//cli/cli:__pkg__"],
+    visibility = ["//cli/lock_tools:__pkg__"],
     deps = [
         "//cli/families:dx_families",
         "//cli/lock:dx_lock",

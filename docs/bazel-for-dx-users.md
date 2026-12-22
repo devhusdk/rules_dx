@@ -112,8 +112,8 @@ Build outputs and caches grow over time. `dx clean --bazel` frees disk; see
 
 A dx macro adds targets next to yours. They show up in `bazel query` and in
 error messages. Most take the name of your target plus a suffix, such as
-`<name>_upstream`. Depend on `<name>`, not on them, and do not reuse their
-names in the same package.
+`<name>_upstream`. Do not reuse their names in the same package. Depend on one
+only when a guide names it, such as `<name>_archive` of a deploy rule.
 
 To list every target in a package:
 

@@ -1,5 +1,5 @@
-use dx_os_sys_core::job_object::{JobObject, Limit};
-use dx_os_sys_core::win32::{CREATE_SUSPENDED, resume_child};
+use dx_tool_sys::job_object::{JobObject, Limit};
+use dx_tool_sys::win32::{CREATE_SUSPENDED, resume_child};
 use std::io;
 use std::os::windows::io::AsHandle as _;
 use std::os::windows::process::CommandExt as _;

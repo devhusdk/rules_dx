@@ -12,7 +12,7 @@ use crate::real::split_stage;
 use crate::real::tool_env;
 use alloc::collections::BTreeMap;
 use alloc::collections::BTreeSet;
-use dx_path_core::host::Os;
+use dx_host::Os;
 use quality_exec::expanded;
 use quality_exec::schema::FILES;
 use quality_exec::scratch::Scratch;

@@ -410,7 +410,7 @@ filegroup(
     ],
 )
 
-_SHIPPED_TEST_PACKAGES = [
+_MODULE_SRCS_TEST_PACKAGES = [
     "api_spec/tests",
     "appimage/tests",
     "apple/tests",
@@ -469,7 +469,7 @@ module_srcs(
         "license.toml",
         "security.toml",
         ":lang_json",
-    ] + ["//{}:module_srcs".format(package) for package in _SHIPPED_TEST_PACKAGES],
+    ] + ["//{}:module_srcs".format(package) for package in _MODULE_SRCS_TEST_PACKAGES],
 )
 
 filegroup(

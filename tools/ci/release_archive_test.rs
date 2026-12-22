@@ -9,6 +9,8 @@ mod tests {
 
     const USER_PATCHES: &str = "include(\"//third_party/rules_dx:rules_dx.MODULE.bazel\")\n";
 
+    const SEPARATE_MODULE: &str = "e2e/";
+
     fn commit_checkout(rules: &Path, repo: &Path, sandbox: &Path) -> String {
         fs::create_dir_all(repo).expect("create the repository");
         dx_test_git::init_main(repo, sandbox);
@@ -32,6 +34,23 @@ mod tests {
         case
     }
 
+    fn undeclared_packages(archive: &Path, candidate: &Candidate) -> Vec<String> {
+        let prefix = format!("{}/", candidate.strip_prefix());
+        dx_deploy_tools::archive_modes(archive)
+            .expect("list the archive")
+            .iter()
+            .filter_map(|(member, _)| member.strip_prefix(&prefix))
+            .filter(|path| !path.starts_with(SEPARATE_MODULE))
+            .filter(|path| {
+                Path::new(path)
+                    .file_name()
+                    .is_some_and(|name| name == "BUILD" || name == "BUILD.bazel")
+            })
+            .filter(|path| dx_testing::rlocation(&dx_testing::rlocation_key(path)).is_err())
+            .map(str::to_owned)
+            .collect()
+    }
+
     #[test]
     fn a_consumer_loads_every_package_of_the_release_archive() {
         let rules = dx_testing::must(dx_testing::rules_dx_source(), "find rules_dx");
@@ -42,6 +61,12 @@ mod tests {
         let candidate = Candidate::new(&version, &commit).expect("candidate");
         let archive = scratch.path().join("rules_dx.tar.gz");
         let _built = build_source_archive(&repo, &candidate, &archive, &[]).expect("archive");
+        let undeclared = undeclared_packages(&archive, &candidate);
+        assert!(
+            undeclared.is_empty(),
+            "the archive ships packages that //:module_srcs lacks, so a change to them does not rerun this test; give them a module_srcs, or leave them out of the archive:\n{}",
+            undeclared.join("\n")
+        );
         let registry = stage_local_registry(&scratch.path().join("registry"), &candidate, &archive)
             .expect("registry");
         let loaded = consumer(&rules).bazel(&[

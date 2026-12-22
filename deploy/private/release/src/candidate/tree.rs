@@ -7,9 +7,18 @@ use std::fs;
 use std::io::BufRead;
 use std::path::{Path, PathBuf};
 
-const NOT_SHIPPED_DIRS: [&str; 4] = [".github/", "docs/", "examples/", "tools/prebuilt/"];
+const NOT_SHIPPED_DIRS: [&str; 6] = [
+    ".bcr/",
+    ".dx/",
+    ".github/",
+    "docs/",
+    "examples/",
+    "tools/prebuilt/",
+];
 
-const TEST_DIRS: [&str; 4] = ["fixture", "fixtures", "testdata", "tests"];
+const TEST_DIRS: [&str; 3] = ["fixtures", "testdata", "tests"];
+
+const TEST_DIR_SUFFIXES: [&str; 2] = ["_test", "fixture"];
 
 const WORKSPACE_MANIFEST: &str = "Cargo.toml";
 
@@ -49,6 +58,13 @@ fn package_dirs(tracked: &[(String, u32)]) -> BTreeSet<&Path> {
         .collect()
 }
 
+fn is_test_dir(name: &str) -> bool {
+    TEST_DIRS.contains(&name)
+        || TEST_DIR_SUFFIXES
+            .iter()
+            .any(|suffix| name.ends_with(suffix))
+}
+
 fn in_test_package(file: &Path, packages: &BTreeSet<&Path>) -> bool {
     file.ancestors()
         .skip(1)
@@ -56,7 +72,7 @@ fn in_test_package(file: &Path, packages: &BTreeSet<&Path>) -> bool {
         .is_some_and(|package| {
             package
                 .iter()
-                .any(|part| TEST_DIRS.iter().any(|dir| part == *dir))
+                .any(|part| part.to_str().is_some_and(is_test_dir))
         })
 }
 

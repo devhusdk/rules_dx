@@ -32,15 +32,19 @@ single_version_override(
 ext = use_extension("//lib:defs.bzl", "ext")
 "#;
 
-    const UNSHIPPED: [&str; 10] = [
+    const UNSHIPPED: [&str; 14] = [
+        ".bcr/BUILD.bazel",
+        ".dx/BUILD.bazel",
         ".github/workflows/ci.yml",
         "docs/guide.md",
         "examples/demo/BUILD.bazel",
         "MODULE.bazel.lock",
         "core/quality/testdata/BUILD.bazel",
         "core/quality/testdata/case.txt",
+        "lib/load_test/BUILD.bazel",
         "lib/tests/BUILD.bazel",
         "lib/tests/cases/case.txt",
+        "tools/docs/dart/flutter_fixture/BUILD.bazel",
         "tools/docs/fixture/BUILD",
         "tools/prebuilt/BUILD.bazel",
     ];

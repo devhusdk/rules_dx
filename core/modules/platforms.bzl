@@ -110,7 +110,6 @@ PLATFORMS = json.decode("""{
       "cuda": "linux-sbsa",
       "dotnet": "arm64-unknown-linux-gnu",
       "go": "linux_arm64",
-      "llvm": "linux_aarch64_gnu.2.28",
       "msix": "arm64",
       "perl": "aarch64_linux",
       "protoc": "linux_aarch_64",
@@ -149,7 +148,6 @@ PLATFORMS = json.decode("""{
       "cuda": "linux-x86_64",
       "dotnet": "x86_64-unknown-linux-gnu",
       "go": "linux_amd64",
-      "llvm": "linux_x86_64_gnu.2.28",
       "msix": "x64",
       "ndk": "linux-x86_64",
       "perl": "x86_64_linux",
@@ -178,7 +176,6 @@ PLATFORMS = json.decode("""{
     "names": {
       "dotnet": "aarch64-apple-darwin",
       "go": "darwin_arm64",
-      "llvm": "macos_aarch64",
       "msix": "arm64",
       "ndk": "darwin-x86_64",
       "perl": "aarch64_macos",
@@ -342,6 +339,8 @@ CPU_CONSTRAINTS = json.decode("""{
 EMULATED_BY = json.decode("""{
   "windows_arm64": "windows_x86_64"
 }""")
+
+GLIBC_FLOOR = "2.28"
 
 HOST_PLATFORMS = ["linux_arm64", "linux_x86_64", "macos_arm64", "macos_x86_64", "windows_arm64", "windows_x86_64"]
 

@@ -20,6 +20,8 @@ pub(crate) const CONFIG_FLAG: &str = "--config";
 
 pub const CONFIG_FILE_NAME: &str = ".gitleaks.toml";
 
+const DEFAULT_CONFIG: &str = "[extend]\nuseDefault = true\n";
+
 pub(crate) const IGNORE_PATH_FLAG: &str = "--gitleaks-ignore-path";
 
 pub const IGNORED_QUERY: [&str; 6] = [
@@ -72,15 +74,8 @@ pub fn ignored_path_patterns(paths: &[String]) -> Vec<String> {
 
 #[inline]
 pub fn scoped_config(user: Option<&str>, patterns: &[String]) -> Result<String, DxError> {
-    let mut table = match user {
-        Some(text) => toml::from_str::<toml::Table>(text)
-            .map_err(|error| DxError::failure(format!("invalid {CONFIG_FILE_NAME}: {error}")))?,
-        None => {
-            let default_rules = [("useDefault".to_owned(), toml::Value::Boolean(true))];
-            let extend = toml::Value::Table(default_rules.into_iter().collect());
-            [("extend".to_owned(), extend)].into_iter().collect()
-        }
-    };
+    let mut table = toml::from_str::<toml::Table>(user.unwrap_or(DEFAULT_CONFIG))
+        .map_err(|error| DxError::failure(format!("invalid {CONFIG_FILE_NAME}: {error}")))?;
     let extends_default = table
         .get("extend")
         .and_then(|extend| extend.get("useDefault"))

@@ -55,10 +55,7 @@ fn run() -> Result<ExitCode, String> {
             base.display()
         )
     })?;
-    Ok(exit
-        .code()
-        .and_then(|code| u8::try_from(code).ok())
-        .map_or(ExitCode::FAILURE, ExitCode::from))
+    Ok(ExitCode::from(exit.byte()))
 }
 
 fn leaks_into_resolution(key: &OsStr) -> bool {

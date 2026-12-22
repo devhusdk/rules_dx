@@ -13,8 +13,11 @@ fn tail(path: &Path) -> String {
     text.lines().skip(skip).collect::<Vec<_>>().join("\n")
 }
 
-fn consumer(name: &str, committed: &str) -> Result<dx_nested::Case, String> {
-    let case = dx_nested::Case::consumer("consumer_maven_pin", &dx_nested::consumer_maven(name))?;
+fn consumer(name: &str, committed: &str) -> Result<dx_nested_core::Case, String> {
+    let case = dx_nested_core::Case::consumer(
+        "consumer_maven_pin",
+        &dx_nested_core::consumer_maven(name),
+    )?;
     case.write("BUILD.bazel", "");
     case.write(name, committed);
     Ok(case)
@@ -24,7 +27,7 @@ fn lock_differs(committed: &str, pinned: &str) -> bool {
     committed.replace("\r\n", "\n") != pinned.replace("\r\n", "\n")
 }
 
-fn pin(case: &dx_nested::Case, name: &str) -> Result<String, String> {
+fn pin(case: &dx_nested_core::Case, name: &str) -> Result<String, String> {
     let log_path = case.root().with_extension("pin.log");
     let log = File::create(&log_path).map_err(|error| format!("no pin log: {error}"))?;
     let hub = &dx_families::hub("maven")
@@ -83,7 +86,7 @@ fn run() -> Result<String, String> {
 
 fn main() -> ExitCode {
     let result = run();
-    dx_nested::release();
+    dx_nested_core::release();
     match result {
         Ok(line) => {
             drop(writeln!(io::stdout(), "{line}"));

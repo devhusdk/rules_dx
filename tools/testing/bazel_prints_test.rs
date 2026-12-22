@@ -1,6 +1,6 @@
 #[cfg(test)]
 mod tests {
-    use dx_nested as nested;
+    use dx_nested_core as nested;
 
     const WARNING: &str = "WARNING: dx_prints: module 'dep' sets dx_prints.tag(...), which only the root module may set";
 

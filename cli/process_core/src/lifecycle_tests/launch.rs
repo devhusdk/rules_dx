@@ -104,6 +104,19 @@ fn exit_code_and_both_streams_round_trip() {
 }
 
 #[test]
+fn a_failed_exit_never_becomes_a_zero_byte() {
+    for (exit, byte) in [
+        (Exit::Code(0), 0),
+        (Exit::Code(255), 255),
+        (Exit::Code(256), 1),
+        (Exit::Code(-0x4000_0000), 1),
+        (Exit::Signal(9), 1),
+    ] {
+        assert_eq!(exit.byte(), byte, "{exit:?}");
+    }
+}
+
+#[test]
 fn signal_exit_is_distinct_from_an_exit_code() {
     let _fork = dx_testing::forking();
     let scratch = dx_test_scratch::tempdir("dx-lifecycle-");

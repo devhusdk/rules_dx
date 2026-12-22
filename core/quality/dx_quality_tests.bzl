@@ -91,7 +91,7 @@ def dx_quality_analysis_tests(name):
         ("lint", _LINT_ROWS, _separate_lint_test, _bundle_lint_test),
     ]:
         if rows:
-            separate(name = name + "_separate_" + suffix, target_under_test = target)
-            bundle(name = name + "_bundle_" + suffix, target_under_test = target)
+            separate(name = name + "_separate_" + suffix, size = "small", target_under_test = target)
+            bundle(name = name + "_bundle_" + suffix, size = "small", target_under_test = target)
             tests += [name + "_separate_" + suffix, name + "_bundle_" + suffix]
     native.test_suite(name = name, tests = tests)

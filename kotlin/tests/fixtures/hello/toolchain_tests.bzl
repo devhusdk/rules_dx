@@ -1,7 +1,9 @@
-"""Analysis test that the resolved Kotlin toolchain does not report unused deps."""
+"""Analysis tests of the resolved Kotlin toolchain and the actions it runs."""
 
-load("@bazel_skylib//lib:unittest.bzl", "asserts")
+load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("//core:platform_key.bzl", "on_os")
 load("//core/testing:defs.bzl", "target_test")
+load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 
 visibility("private")
 
@@ -39,4 +41,24 @@ def kotlin_report_unused_deps_off_test(name):
         name = name,
         size = "small",
         target_under_test = ":" + name + "_subject",
+    )
+
+def _compile_locale_impl(ctx):
+    env = analysistest.begin(ctx)
+    locales = [action.env.get("LC_CTYPE") for action in actions_with_mnemonic(env, "KotlinCompile")]
+    asserts.equals(env, [ctx.attr.locale], locales)
+    return analysistest.end(env)
+
+_compile_locale_test = analysistest.make(
+    _compile_locale_impl,
+    attrs = {"locale": attr.string(mandatory = True)},
+)
+
+def kotlin_compile_locale_test(name, library):
+    """Asserts kotlinc runs with the UTF-8 locale that every host of its OS has."""
+    _compile_locale_test(
+        name = name,
+        size = "small",
+        locale = on_os("C.UTF-8", macos = "en_US.UTF-8"),
+        target_under_test = ":" + library + "_upstream",
     )

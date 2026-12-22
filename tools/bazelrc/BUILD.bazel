@@ -29,9 +29,9 @@ rust_test(
     compile_data = [
         "//:.bazelrc",
         "//platforms:platforms.json",
-        "//python:pins.json",
     ],
     crate = ":dx_preset",
+    env = {"DX_PRESET_SETTINGS": " ".join(PRESET_SETTINGS)},
     deps = [],
 )
 

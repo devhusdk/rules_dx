@@ -85,7 +85,7 @@ JSON emits the events of `dx build` and a `test_outcome` event for each result t
 - `outcome` says what happened, such as `failed`, `timeout`, `passed_after_retry` or `skipped`.
 - `log_path` and `log_tail` have the log and its last lines.
 - `outputs_path` is the zip of the files the test wrote to its outputs directory, when there is one.
-- `failing_cases` has the failed cases, with `name`, `outcome` and, when known, `classname`, `message`, `file` and `line`. `file` and `line` come from the test report or the failure text.
+- `failing_cases` has up to 10 failed cases, and `failing_cases_omitted` counts the rest. Each case has `name`, `outcome` and, when known, `classname`, `message`, `file` and `line`. `file` and `line` come from the test report or the failure text.
 
 The numbers of passed, failed and skipped tests are in `command_finished`.
 
@@ -128,7 +128,7 @@ dx test //pkg:parser_test -- --test_filter=case_name
 
 `--test_filter` is a Bazel option, and each test framework decides how to read it. Rust's own test harness does not read it. When every test in the scope is a `rust_test` with that harness, or a `native_test` that wraps one, dx also passes the filter to the test program. So name the Rust test instead of a wide pattern.
 
-To pass other arguments to the test program, use `-- --test_arg=<arg>`.
+To pass other arguments to the test program, use `-- --test_arg=<arg>`. Commands that run no tests, such as `dx build`, reject `--test_arg` with exit code `2`.
 
 ## Flaky tests
 

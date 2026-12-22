@@ -122,7 +122,7 @@ See [`[coverage]`](config.md#dxtoml-coverage) for the keys.
 
 `min` is the lowest percent of lines your tests must reach. It counts the production sources of the targets in the scope and of what they depend on, also outside your patterns. Test code does not count.
 
-A pass prints `dx: coverage 83.38% (1204/1444 lines) meets minimum 80% in package <name>`. Too little coverage exits `1` with `coverage_below_minimum`, and so does a scope with no lines to count.
+A pass prints `dx: coverage 83.38% (1204/1444 lines) meets minimum 80% on <platform>`, with the platform it measured, such as `linux_x86_64`. Too little coverage exits `1` with `coverage_below_minimum`, and so does a scope with no lines to count.
 
 With `min` set, these `coverage_sources_incomplete` problems also fail the run. Without it, they are warnings:
 
@@ -143,8 +143,7 @@ An unreported source is a problem when it is in a package of your scope. With `/
 
 `min_changed_lines` is the lowest percent of the lines you added that your tests must reach. It counts the lines since your branch left the base branch, including uncommitted and untracked files. The base is `[git] base` in `dx.toml`, else the default branch.
 
-- Each added line that no test reached prints `changed_line_uncovered: <path>:<line>`.
-- Below the minimum, the run exits `1` with `changed_line_coverage_below_minimum`.
+- Below the minimum, the run exits `1` with `changed_line_coverage_below_minimum`. Text output then also prints `changed_line_uncovered: <path>:<line>` for each added line that no test reached.
 - A changed source that is missing from the coverage data fails with `changed_line_coverage_incomplete`.
 - When dx cannot find the base in the Git history, for example in a shallow clone, it fails with `changed_line_coverage_unavailable`.
 - A change without lines to measure passes.

@@ -66,12 +66,13 @@ dx skips the programs that do not fit this platform and prints `dx: skipped <lab
 
 ## Output
 
-Your program writes to your terminal. dx prints its own lines on stderr:
+Your program writes to your terminal. When the build fails, Bazel prints the compiler errors on stderr. dx does not add the failure and summary lines of [`dx build`](build.md#output). When a program fails, dx prints `dx: <label> exited <code>` on stderr.
 
-- Build failures and the summary lines of [`dx build`](build.md#output).
-- `dx: <label> exited <code>` when a program fails.
+JSON emits `command_started`, an `operation` event for each program, and `command_finished`:
 
-JSON has the same events as `dx build`. A program that fails adds an `application_failed` error with its exit code in `status`. Skipped programs are in a `targets_skipped` notice.
+- A failed build adds an error such as `bazel_failed`, with Bazel's exit code in `status`. The compiler errors are only on stderr. There are no `build_failure` events, and `command_finished` has no `actions`.
+- A program that fails adds an `application_failed` error, with its exit code in `status`.
+- Each skipped program adds a `targets_skipped` notice.
 
 ## Reports
 

@@ -112,6 +112,7 @@ dx class, as ecosystem (languages): manifest; state; hub. The lock is `<ecosyste
 
 - `resolver` labels one runnable rules_dx target. dx runs `bazel run <resolver> -- --dir <set directory>`, plus `--check` to compare only.
 - A `dx_subcommand` resolver target runs `dx <lang>_lock` from the prebuilt dx, each `path_args` entry as `<flag>=<absolute path>`.
+- A lock tool is the `resolver` label in `lang.json` and one `lock_tool()` call (`cli/lock/lock_tool.bzl`) in that package. The `dx <lang>_lock` subcommand, its prebuilt label and the package's access to the lock crates follow from the label.
 - No user BUILD file declares a lock, pin, resolve or digest target. Gazelle writes one `dx_lock_check` target per set, `<set>_lock_check`, in the nearest package at or above the lock.
 - `dx generate --apply` runs the step for a set with a missing or stale lock, `dx update` to move versions, and the `<set>_lock_check` validation action fails a build that reaches a stale lock.
 - A dx class lock is stale when an `inputs` file has another sha256. For upstream class the resolver's frozen mode decides.
@@ -125,7 +126,7 @@ dx class, as ecosystem (languages): manifest; state; hub. The lock is `<ecosyste
 ## Imports
 
 - Gazelle resolves a third-party import through the lock of the nearest set at or above it.
-- `# gazelle:dx_external` only renames a hub or turns an ecosystem off.
+- `# gazelle:dx_external` names a lock in another directory, renames a hub or turns an ecosystem off.
 - `imports` is `name`, where the ecosystem's fixed rule maps an import to a package name, or `provides`, where the longest matching entry wins.
 - Every dx class ecosystem uses `provides`. One Gazelle parser reads every dx lock.
 - An import of a locked package needs no `# gazelle:resolve` line. An import no lock provides fails generation and names the manifest to edit.

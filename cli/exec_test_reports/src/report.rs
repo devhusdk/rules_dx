@@ -9,6 +9,7 @@ use super::{
 use core::fmt::Write as _;
 use core::iter;
 use dx_error::DxError;
+use dx_error::code::ErrorCode;
 use dx_exec_core::common::check_stdout_write;
 use dx_lcov::Disposition;
 use dx_lcov::LcovError;
@@ -230,10 +231,19 @@ pub(super) fn announce_incomplete(
     if output == OutputMode::Json {
         emit_built(
             out,
-            dx_output::error_event("incomplete_results", detail, None, None, None),
+            dx_output::error_event(
+                ErrorCode::IncompleteResults.name(),
+                detail,
+                None,
+                None,
+                None,
+            ),
         )?;
     } else {
-        dx_output::write_stderr(err, format_args!("dx: incomplete_results: {detail}\n"));
+        dx_output::write_stderr(
+            err,
+            format_args!("dx: {}: {detail}\n", ErrorCode::IncompleteResults.name()),
+        );
     }
     Ok(())
 }

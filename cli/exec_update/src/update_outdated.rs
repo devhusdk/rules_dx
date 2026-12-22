@@ -5,10 +5,12 @@ use core::time::Duration;
 use dx_adopt::dependency_sets::{self, Ecosystem, Selection};
 use dx_audit::locks;
 use dx_error::DxError;
+use dx_error::code::ErrorCode;
 use dx_exec_core::common::{
     CODE_OFFLINE_REQUIRED, Env, check_stdout_write, dependency_sets_failed, emit_built,
     operational, pre_exec,
 };
+use dx_exec_core::failure::report_problems;
 use dx_output::{
     FinishedCounts, NoticeEvent, OutputMode, command_finished, command_started, error_event,
     notice_event,
@@ -39,7 +41,6 @@ const OPAM_SNAPSHOT_ENV: &str = "DX_OPAM_SNAPSHOT_DIR";
 
 pub(crate) const CODE_UPDATE_OUTDATED: &str = "update_outdated";
 pub(crate) const CODE_UPDATE_OUTDATED_UNSUPPORTED: &str = "update_outdated_unsupported";
-pub(crate) const CODE_UPDATE_OUTDATED_LOOKUP: &str = "update_outdated_lookup_failed";
 pub(crate) const CODE_UPDATE_OUTDATED_UNKNOWN: &str = "update_outdated_unknown";
 pub(crate) const CODE_UPDATE_OUTDATED_OVERRIDDEN: &str = "update_outdated_overridden";
 
@@ -335,16 +336,16 @@ fn run(invocation: &Invocation, env: Env<'_>, fetch: &(dyn Fetch + Sync)) -> i32
     } {
         return code;
     }
-    for error in &found.errors {
-        dx_output::write_stderr(
-            err,
-            format_args!(
-                "dx: {CODE_UPDATE_OUTDATED_LOOKUP}: {}:{} ({})\n",
-                error.set, error.package, error.reason
-            ),
-        );
-    }
+    report_lookups(err, ErrorCode::UpdateOutdatedLookupFailed, &found.errors);
     exit
+}
+
+pub(crate) fn report_lookups(err: &mut dyn Write, code: ErrorCode, errors: &[LookupError]) {
+    let problems: Vec<String> = errors
+        .iter()
+        .map(|error| format!("{}:{} ({})", error.set, error.package, error.reason))
+        .collect();
+    report_problems(err, code, &problems);
 }
 
 fn opam_snapshot_dir(workspace: &Path) -> Result<PathBuf, DxError> {
@@ -1188,7 +1189,7 @@ fn emit_json(
         emit_built(
             out,
             error_event(
-                CODE_UPDATE_OUTDATED_LOOKUP,
+                ErrorCode::UpdateOutdatedLookupFailed.name(),
                 &format!("{}:{}: {}", error.set, error.package, error.reason),
                 None,
                 None,

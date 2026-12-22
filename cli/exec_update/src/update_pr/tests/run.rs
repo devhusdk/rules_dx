@@ -16,6 +16,7 @@ use dx_adopt::lock_hubs;
 use dx_audit::advisory;
 use dx_error::DxError;
 use dx_plan::args;
+use dx_testing::cli;
 use dx_update::discover::Candidate;
 use dx_update::discover::Registry;
 use dx_update::pr::Item;
@@ -102,6 +103,7 @@ fn a_failed_lookup_keeps_the_open_pull_request() {
         err.contains("update_pr_lookup_failed: crates:serde"),
         "{err}"
     );
+    assert_eq!(cli::next_steps(&err).len(), 1usize, "{err}");
     assert_eq!(fx.listed(), ["main"]);
     assert!(fx.closed().is_empty(), "{:?}", fx.calls());
 }

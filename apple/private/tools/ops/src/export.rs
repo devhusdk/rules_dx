@@ -8,8 +8,8 @@ use std::time::SystemTime;
 use std::time::UNIX_EPOCH;
 
 use crate::signing::{
-    Flags, Keychain, absolute, archs, base64_decode, caller, codesign, detail, entries,
-    fingerprint, keys, output_path, read_identity, text, value,
+    Flags, Keychain, archs, base64_decode, codesign, detail, entries, fingerprint, keys,
+    output_path, read_identity, text, value,
 };
 use crate::util::{Env, Outcome, reject, scratch, unzip, usage};
 use crate::xcode::{CODESIGN, DITTO, PLUTIL, SECURITY, Tools};
@@ -113,10 +113,10 @@ pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
             return Err(usage(format!("--{name} {what}; {HELP}")));
         }
     }
-    let caller = caller(env);
-    let cert = absolute(flags.get("certificate"), &caller);
-    let password_file = absolute(flags.get("password-file"), &caller);
-    let requested_out = absolute(flags.get("out"), &caller);
+    let caller = dx_host_env::caller_dir(env);
+    let cert = caller.join(flags.get("certificate"));
+    let password_file = caller.join(flags.get("password-file"));
+    let requested_out = caller.join(flags.get("out"));
     if !cert.is_file() {
         return Err(usage(format!(
             "--certificate {} is not a file",

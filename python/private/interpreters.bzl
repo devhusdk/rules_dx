@@ -1,7 +1,6 @@
 """The rules_dx python extension: one interpreter toolchain hub with no version target setting."""
 
 load("@rules_py//py/private/interpreter:repository.bzl", "python_interpreter")
-load("//core:root_only.bzl", "warn_dropped_tags")
 load("//core:toolchain_hub.bzl", "toolchain_target")
 load(":pbs_stripped.bzl", "PBS_STRIPPED")
 
@@ -85,7 +84,6 @@ _hub = repository_rule(
 def _impl(module_ctx):
     pins = json.decode(module_ctx.read(Label("//python:pins.json")))
     version = pins["default_version"]
-    warn_dropped_tags("python", module_ctx.modules, ["toolchain"])
     for mod in module_ctx.modules:
         if not mod.is_root:
             continue

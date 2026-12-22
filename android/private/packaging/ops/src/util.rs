@@ -95,15 +95,7 @@ pub(crate) fn runnable(path: &Path) -> bool {
 }
 
 pub(crate) fn caller_path(value: &str) -> PathBuf {
-    let path = Path::new(value);
-    if path.is_absolute() {
-        return path.to_path_buf();
-    }
-    let base = env::var_os("BUILD_WORKING_DIRECTORY")
-        .map(PathBuf::from)
-        .or_else(|| env::current_dir().ok())
-        .unwrap_or_default();
-    base.join(path)
+    dx_host_env::caller_dir(|name| env::var_os(name)).join(value)
 }
 
 pub(crate) fn capture(command: &mut Command) -> Captured {

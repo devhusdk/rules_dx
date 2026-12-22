@@ -52,11 +52,7 @@ def _executables(rctx, full_name):
     return found
 
 def executable_names(listings):
-    """The sorted bin shim names of the gem executables listed per gem, each once.
-
-    A gem may ship one name in both bin/ and exe/, and two gems may ship the
-    same name; either would otherwise declare two rb_binary targets of one name.
-    """
+    """The sorted bin shim names of the gem executables listed per gem, each once, as bin/ and exe/ or two gems may share a name."""
     return sorted({name: True for listing in listings for name in listing}.keys())
 
 def _ruby_gems_impl(rctx):

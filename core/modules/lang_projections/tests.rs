@@ -590,6 +590,7 @@ pub(super) fn sample_platforms() -> Value {
     serde_json::json!({
         "os": {"linux": ["@platforms//os:linux"], "web": ["@platforms//os:none", "@platforms//cpu:wasm32"]},
         "cpu": {"arm64": "@platforms//cpu:aarch64", "wasm32": "@platforms//cpu:wasm32"},
+        "glibc": "2.17",
         "platforms": {
             "linux_arm64": {"os": "linux", "cpu": "arm64", "owner": "core", "host": true, "supported": true, "rust": "aarch64-unknown-linux-gnu", "c": "aarch64-unknown-linux-gnu", "names": {"gnu": "gnu", "triple": "arm64-gnu"}},
             "web_wasm32": {"os": "web", "cpu": "wasm32", "owner": "core", "host": false, "supported": false, "rust": "wasm32-unknown-unknown", "c": "wasm32-unknown-unknown", "names": {"gnu": "mac", "triple": "aarch64-mac"}}
@@ -629,6 +630,7 @@ fn platforms_bzl_resolves_constraints_once_and_lists_hosts() {
              OS_CONSTRAINTS = json.decode(...)\n\n\
              CPU_CONSTRAINTS = json.decode(...)\n\n\
              EMULATED_BY = json.decode(...)\n\n\
+             GLIBC_FLOOR = \"2.17\"\n\n\
              HOST_PLATFORMS = [\"linux_arm64\"]\n\n\
              SUPPORTED_PLATFORMS = [\"linux_arm64\"]\n"
         )
@@ -751,6 +753,8 @@ fn rust_triples_include_libc_variants() {
          pub const HOST_PLATFORMS: [&str; 2] = [\"linux_arm64\", \"linux_x86_64\"];\n\
          /// Platforms the rules support.\n\
          pub const SUPPORTED_PLATFORMS: [&str; 2] = [\"linux_arm64\", \"linux_x86_64\"];\n\
+         /// Hosts that no language supports, with the reason.\n\
+         pub const UNSUPPORTED_HOSTS: [(&str, &str); 0] = [];\n\
          /// Rust target triples of every platform and libc variant, sorted.\n\
          pub const RUST_TRIPLES: [&str; 3] = [\"aarch64-unknown-linux-gnu\", \"r\", \"wasm32-unknown-unknown\"];\n"
     );

@@ -4,6 +4,8 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 
+visibility(["//java/tests/fixtures/bench", "//kotlin/tests/fixtures/bench", "//scala/tests/fixtures/bench"])
+
 def _compile_flag_impl(ctx):
     env = analysistest.begin(ctx)
     actions = actions_with_mnemonic(env, ctx.attr.mnemonic)

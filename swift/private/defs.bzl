@@ -9,12 +9,12 @@ load("@rules_swift//swift:swift_library_group.bzl", _swift_library_group = "swif
 load("@rules_swift//swift:swift_symbol_graph_aspect.bzl", "swift_symbol_graph_aspect")
 load("@rules_swift//swift:swift_test.bzl", _swift_test = "swift_test")
 load("//core:fuzz.bzl", "dx_fuzz_test")
-load("//core:fuzz_bench.bzl", "dx_bench_test")
+load("//core:fuzz_bench.bzl", "dx_bench_lib", "dx_bench_test")
 load("//core:msvc_crt.bzl", "dx_msvc_crt_reset_transition")
 load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_toolchains", "dx_native_test_coverage")
 load("//core:native_test.bzl", "native_test", "native_test_rule")
 load("//core:platform.bzl", "platforms_transition")
-load("//core:wrapper.bzl", "DX_EXEC_PROVIDES", "DxProfileToolsInfo", "dx_append_flags", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_runtime_dlls", "dx_runtime_dlls_attr", "dx_upstream_tags", "dx_warnings_as_errors", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
+load("//core:wrapper.bzl", "DX_EXEC_PROVIDES", "DxProfileToolsInfo", "dx_append_flags", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_runtime_dlls", "dx_runtime_dlls_attr", "dx_warnings_as_errors", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "QualityToolsInfo")
 load("//swift/private:providers.bzl", "SwiftDocsInfo")
 load("//swift/private/platforms:settings.bzl", "SWIFT_PLATFORM_SETTINGS", "swift_linux_platforms", "swift_platform_settings")
@@ -217,12 +217,6 @@ _swift_bench_test = native_test_rule(
 
 def swift_bench(name, *, srcs = None, visibility = None, tags = None, **kwargs):
     """A swift_binary timing loop run by `dx bench`; it links the rules_dx bench harness to write dx-bench.json."""
-    _swift_benchmark_lib(
-        name = name + "_dx_bench",
-        testonly = True,
-        tags = dx_upstream_tags(tags),
-        visibility = ["//visibility:private"],
-    )
     dx_bench_test(
         name,
         swift_binary,
@@ -231,7 +225,7 @@ def swift_bench(name, *, srcs = None, visibility = None, tags = None, **kwargs):
         tags = tags,
         visibility = visibility,
         binary_kwargs = {"srcs": srcs},
-        extra_deps = [":" + name + "_dx_bench"],
+        extra_deps = [dx_bench_lib(name, _swift_benchmark_lib, tags)],
         runner_kwargs = {
             "src": ":" + name + "_bin",
             "test_rule": _swift_bench_test,

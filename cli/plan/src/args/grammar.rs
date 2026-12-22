@@ -285,6 +285,20 @@ impl NoPassthroughTail {
 }
 
 #[derive(Args)]
+pub(crate) struct ErrorCodeTail {
+    #[arg(id = "targets", value_name = "CODE", help = "Error code to explain")]
+    pub scopes: Vec<OsString>,
+    #[arg(hide = true, id = "passthrough", last = true, help = "Args after --")]
+    pub trailing: Vec<String>,
+}
+
+impl ErrorCodeTail {
+    pub(crate) fn split(self) -> (Vec<OsString>, Vec<String>) {
+        (self.scopes, self.trailing)
+    }
+}
+
+#[derive(Args)]
 pub(crate) struct NoScopeTail {
     #[arg(
         hide = true,
@@ -1122,7 +1136,7 @@ command_args! {
         here: HereFlag,
     };
     Lock => 26, NoScopeTail, { output: OutputFlag, check: CheckFlag, };
-    Explain => 27, NoPassthroughTail, {};
+    Explain => 27, ErrorCodeTail, {};
 }
 
 fn report_request(raw: &str) -> Result<ReportRequest, dx_error::DxError> {
@@ -1447,6 +1461,7 @@ mod tests {
         assert_eq!(tail_parts(BazelTail::split, &words), expected);
         assert_eq!(tail_parts(AppTail::split, &words), expected);
         assert_eq!(tail_parts(NoPassthroughTail::split, &words), expected);
+        assert_eq!(tail_parts(ErrorCodeTail::split, &words), expected);
         assert_eq!(tail_parts(NoScopeTail::split, &words), expected);
     }
 

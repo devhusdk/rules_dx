@@ -3,6 +3,8 @@
 load("//core/modules:cuda.bzl", _CUDA_CELLS = "CUDA_CELLS")
 load("//core/testing:defs.bzl", "starlark_test")
 
+visibility("private")
+
 def cuda_redistrib_tests(name, size):
     """Fails when a pinned CUDA component is missing from the redistributable manifest."""
     redist_prefix = "https://developer.download.nvidia.com/compute/cuda/redist/"

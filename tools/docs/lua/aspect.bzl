@@ -5,6 +5,8 @@ load("//lua/private:providers.bzl", _LuaInfo = "LuaInfo")
 load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "docs_shard_groups")
 load("//tools/docs/lua:defs.bzl", "lua_shard_action")
 
+visibility(["//core/quality/testdata"])
+
 def _lua_docs_shard(target, ctx):
     if _LuaInfo not in target or DocsShardInfo in target:
         return None

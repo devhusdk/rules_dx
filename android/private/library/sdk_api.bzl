@@ -3,14 +3,14 @@
 load("@dx_platforms//:host.bzl", "HOST")
 load("@rules_java//java:defs.bzl", "JavaInfo", "java_common")
 load("//android/private/sdk:repos.bzl", "SDK_HOSTS")
-load("//core:cells.bzl", "unsupported_constraint")
+load("//core:cells.bzl", "unsupported")
 load("//java/private/quality:jvm_info.bzl", "JvmAndroidSdkInfo")
 
 visibility(["//android/private/library"])
 
 _SDK_TOOLCHAIN_TYPE = "@rules_android//toolchains/android_sdk:toolchain_type"
 
-SDK_HOST_COMPATIBLE_WITH = [] if HOST in SDK_HOSTS else [Label("@platforms//:incompatible"), unsupported_constraint("android")]
+SDK_HOST_COMPATIBLE_WITH = [] if HOST in SDK_HOSTS else unsupported("android")
 
 def _android_sdk_api_impl(ctx):
     android_jar = ctx.toolchains[_SDK_TOOLCHAIN_TYPE].android_sdk_info.android_jar

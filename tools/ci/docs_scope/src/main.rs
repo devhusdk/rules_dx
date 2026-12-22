@@ -28,7 +28,5 @@ fn run() -> Result<ExitCode, String> {
     let argv = docs_scope::lint_argv(&scope, &config)?;
     let exit = lifecycle::run_command_streamed(Command::new("bazel").args(argv))
         .map_err(|error| format!("bazel cannot start: {error}"))?;
-    Ok(exit.code().map_or(ExitCode::FAILURE, |code| {
-        ExitCode::from(u8::try_from(code).unwrap_or(u8::MAX))
-    }))
+    Ok(ExitCode::from(exit.byte()))
 }

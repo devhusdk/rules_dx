@@ -2656,7 +2656,7 @@ opam_dev.lock(
 )
 use_repo(opam_dev, "ocaml_app", "ocaml_fuzz")
 
-register_toolchains("@dx_toolchains//ocaml:all")
+register_toolchains("//toolchains/ocaml:all")
 
 fortran = use_extension("//fortran:extensions.bzl", "fortran")
 use_repo(fortran, "dx_fortran_flang_rt")

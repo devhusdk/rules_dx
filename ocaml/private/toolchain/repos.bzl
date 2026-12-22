@@ -29,6 +29,7 @@ CELL_ALIASES = {
     "stdlib_cmi": "//:lib/ocaml/stdlib.cmi",
     "stdlib_cmis": "//:stdlib_cmis",
     "str": "//:str",
+    "threads": "//:threads",
     "tree": "//:tree",
     "unix": "//:unix",
 }
@@ -45,7 +46,6 @@ def toolchains_build():
         str(Label("//ocaml:toolchain_type")),
         "both",
         variants = EMITTERS,
-        companion_types = {"profile": str(Label("//ocaml:profile_toolchain_type"))},
         exec_toolchain_type = EXEC_TOOLCHAIN_TYPE,
         target = "vm",
     )

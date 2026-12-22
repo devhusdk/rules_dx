@@ -3,6 +3,8 @@
 load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//rust:defs.bzl", "rust_test")
 
+visibility(["//cc/tests/fixtures/bench", "//d/tests/fixtures/bench", "//go/tests/fixtures/bench", "//haskell/tests/fixtures/bench", "//ocaml/tests/fixtures/bench", "//rust/tests/fixtures/bench", "//swift/tests/fixtures/bench", "//zig/tests/fixtures/bench"])
+
 def _command_impl(ctx):
     command = ctx.actions.declare_file(ctx.label.name + ".txt")
     ctx.actions.write(command, "".join([ctx.expand_location(word, ctx.attr.data) + "\n" for word in ctx.attr.command]))

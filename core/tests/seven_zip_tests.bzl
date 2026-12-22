@@ -5,6 +5,8 @@ load("//core:platform_key.bzl", "exe_name", "strip_exe")
 load("//core:seven_zip.bzl", "seven_zip_extractors", "seven_zip_host_error", "seven_zip_reads_rpm")
 load("//core/testing:defs.bzl", "expect_equal", "load_tests")
 
+visibility("private")
+
 _SHA256 = "0" * 64
 
 _WINDOWS = {"archive": None, "binary": "7zr.exe", "sha256": _SHA256, "urls": ["https://example.com/7zr.exe", "https://mirror.example.com/7zr.exe"]}

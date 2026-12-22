@@ -4,6 +4,8 @@ load("//ansible/private:layout.bzl", "ansible_layout_class", "ansible_layout_kin
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":layout_corpus.bzl", "LAYOUT_CORPUS")
 
+visibility("private")
+
 def layout_unit_tests(name):
     """Declares the layout classifier corpus test."""
     checks = []

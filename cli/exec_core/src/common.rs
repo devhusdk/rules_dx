@@ -2,6 +2,7 @@
 #[path = "common_tests.rs"]
 mod tests;
 use crate::bazel_hint;
+use crate::failure::{code_step, plain_step, report_next};
 use crate::guidance;
 use core::cell::{Cell, RefCell};
 use core::fmt;
@@ -106,11 +107,11 @@ pub const CODE_GENERATION_FAILED: &str = ErrorCode::GenerationFailed.name();
 pub const CODE_MANAGED_COMMIT_FAILED: &str = ErrorCode::ManagedCommitFailed.name();
 pub const CODE_MANAGED_NO_CAPABILITY: &str = ErrorCode::NoCapability.name();
 pub const CODE_AUDIT_FAILED: &str = ErrorCode::AuditFailed.name();
-pub const CODE_UPDATE_FAILED: &str = "update_failed";
-pub const CODE_UPDATE_WIDEN_FAILED: &str = "update_widen_failed";
-pub const CODE_OFFLINE_REQUIRED: &str = "offline_required";
-pub const CODE_FROZEN_LOCKED: &str = "frozen_locked";
-pub const CODE_BACKEND_UNAVAILABLE: &str = "backend_unavailable";
+pub const CODE_UPDATE_FAILED: &str = ErrorCode::UpdateFailed.name();
+pub const CODE_UPDATE_WIDEN_FAILED: &str = ErrorCode::UpdateWidenFailed.name();
+pub const CODE_OFFLINE_REQUIRED: &str = ErrorCode::OfflineRequired.name();
+pub const CODE_FROZEN_LOCKED: &str = ErrorCode::FrozenLocked.name();
+pub const CODE_BACKEND_UNAVAILABLE: &str = ErrorCode::BackendUnavailable.name();
 pub const BAZEL_BUILD_FAILED: i32 = 1;
 pub const BAZEL_USAGE: i32 = 2;
 pub const BAZEL_TESTS_FAILED: i32 = 3;
@@ -999,6 +1000,7 @@ pub fn bazel_exit_event(
     status: i32,
     phase: &'static str,
 ) -> Result<serde_json::Value, dx_output::OutputError> {
+    let next = code_step(code);
     dx_output::failure_event(
         code,
         message,
@@ -1007,7 +1009,7 @@ pub fn bazel_exit_event(
             cause: Cause::of(code).name(),
             status: Some(status),
             excerpt: None,
-            next: None,
+            next: next.as_deref(),
         },
     )
 }
@@ -1048,7 +1050,7 @@ pub fn report_failed(
         cause: Cause::Report.name(),
         status: None,
         excerpt: None,
-        next: None,
+        next: Some(plain_step(next)),
     };
     emit_built(
         out,
@@ -1381,6 +1383,7 @@ pub fn app_signalled_line(err: &mut dyn Write, label: &str, signo: i32) {
             "dx: {CODE_APPLICATION_FAILED}: bazel run {label} terminated by signal {signo}\n"
         ),
     );
+    report_next(err, CODE_APPLICATION_FAILED);
 }
 
 #[inline]

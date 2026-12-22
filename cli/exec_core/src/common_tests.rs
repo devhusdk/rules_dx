@@ -596,6 +596,7 @@ fn disk_full_names_exit_36_on_a_nearly_full_disk() {
     assert_eq!(errors.len(), 1, "{out}");
     assert_eq!(errors[0]["code"], "disk_full");
     assert_eq!(errors[0]["cause"], "host");
+    assert!(errors[0]["next"].is_string(), "{out}");
     assert_eq!(errors[0]["status"], 36u64);
     assert_eq!(errors[0]["phase"], "execute");
     let finished: Vec<_> = events
@@ -930,6 +931,8 @@ fn report_failed_writes_the_line_and_only_json_emits_the_event() {
     let event: serde_json::Value = serde_json::from_slice(&json_out).unwrap();
     assert_eq!(event["code"], CODE_REPORT_FAILED);
     assert_eq!(event["message"], "boom");
+    let step = event["next"].as_str().expect("next");
+    assert_eq!(format!("next: {step}"), EVIDENCE_GAP_NEXT);
 }
 
 #[test]

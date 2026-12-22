@@ -11,10 +11,15 @@ rust_library(
         "src/code.rs",
         "src/lib.rs",
         "src/stdio.rs",
+        "src/tool.rs",
     ],
     crate_name = "dx_error",
     crate_root = "src/lib.rs",
-    visibility = VIS_CLI_PLATFORM + ["//dx:__subpackages__"],
+    visibility = VIS_CLI_PLATFORM + [
+        "//android/private/packaging/ops:__pkg__",
+        "//apple/private/tools/ops:__pkg__",
+        "//dx:__subpackages__",
+    ],
     deps = [],
 )
 

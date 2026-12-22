@@ -142,7 +142,7 @@ fn consumer_update_reports_a_broken_cargo_manifest_and_runs_the_other_sets() {
     for (argv, done) in [
         (["update", "--output=json"].as_slice(), "update_set_current"),
         (
-            &["update", "--apply", "--output=json"],
+            ["update", "--apply", "--output=json"].as_slice(),
             "update_set_success",
         ),
     ] {

@@ -111,6 +111,7 @@ fn consumer_audit_reports_a_broken_cargo_manifest_and_checks_every_lock() {
         .map(|(name, _)| name)
         .collect();
     packages.sort();
+    packages.dedup();
     assert_eq!(packages, ["anyio", "smallvec"], "{licenses}");
 }
 

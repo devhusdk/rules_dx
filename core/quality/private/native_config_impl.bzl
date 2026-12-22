@@ -140,19 +140,16 @@ def policy_config_targets(policy, flags):
 
 def bound_config_targets(rule_attr, policy_configs, what):
     """Returns tool ID to the config Target a rule uses: its aspect_hints first, then the policy."""
-    bound = {}
+    hinted = {}
     for hint_target in getattr(rule_attr, "aspect_hints", []):
         if DxNativeConfigInfo not in hint_target:
             continue
         tool_id = hint_target[DxNativeConfigInfo].tool_id
-        if tool_id in bound:
+        if tool_id in hinted:
             fail("native_config (" + what + "): duplicate aspect_hints " +
                  "for tool '" + tool_id + "'")
-        bound[tool_id] = hint_target
-    for tool_id, target in policy_configs.items():
-        if tool_id not in bound:
-            bound[tool_id] = target
-    return bound
+        hinted[tool_id] = hint_target
+    return policy_configs | hinted
 
 def missing_required_config_error(tool, configs_by_tool):
     """Returns the error for a required tool with no bound config, or ""."""

@@ -5,7 +5,7 @@ load("//config:tool_defaults.bzl", "TOOL_DEFAULTS")
 load("//core:resources.bzl", "DX_QUALITY_TIERS", "dx_quality_resource_set", "dx_quality_worker_resources")
 load("//core/modules:quality_members.bzl", "QUALITY_ATTR_ASPECTS")
 load("//core/quality:adapters.bzl", "REAL_ADAPTERS", "REAL_CLASS_TO_FAMILY")
-load("//core/quality:pipeline.bzl", "aspect_capability_blocked", "aspect_direct_maps", "aspect_direct_maps_or_error", "aspect_family_selections", "filter_pipeline_by_tools", "harness_pipeline", "ordered_pipeline_paths", "pipeline_inputs_for_paths", "pipeline_tool_error", "real_request_doc", "real_request_mapping", "real_request_stage", "real_request_tool", "real_request_tool_env", "real_request_tool_file", "resolve_pipeline", "restrict_pipeline_classes")
+load("//core/quality:pipeline.bzl", "aspect_capability_blocked", "aspect_direct_maps", "aspect_direct_maps_or_error", "filter_pipeline_by_tools", "harness_pipeline", "ordered_pipeline_paths", "pipeline_inputs_for_paths", "real_request_doc", "real_request_mapping", "real_request_stage", "real_request_tool", "real_request_tool_env", "real_request_tool_file", "resolve_pipeline", "restrict_pipeline_classes")
 load("//core/quality:policy.bzl", "CAPABILITIES", "QualityPolicyInfo", "family_section_error")
 load("//core/quality:quality_tool.bzl", "quality_tool_binary", "quality_tool_executable", "quality_tool_single_file")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "QualityToolsInfo", "check_direct_sources", "holds_workspace_source", "quality_admits", "upstream_source_class")
@@ -589,6 +589,7 @@ def real_config(tools, shard_specs, hook_order = [], context_hooks = {}, source_
 def _config_struct(tools, shards, hook_order, context_hooks, source_recognizers, harness_sources, toolchain, check_policy, merge_error):
     return struct(
         tools = tools,
+        tool_classes = {tool: spec["classes"] for tool, spec in tools.items() if "classes" in spec},
         shards = shards,
         wired = {
             capability: sorted([tool for tool in tools if capability in tools[tool]["capabilities"]])
@@ -737,12 +738,10 @@ def _real_classify_impl(target, ctx):
     resolved = {}
     failures = {}
     for capability in capabilities:
-        selections = aspect_family_selections(policy, capability)
-        tool_error = pipeline_tool_error(selections, REAL_ADAPTERS)
-        if tool_error != "":
-            failures[capability] = tool_error
+        if policy.tool_errors[capability] != "":
+            failures[capability] = policy.tool_errors[capability]
             continue
-        resolved[capability] = resolve_pipeline(target_classes, direct_paths, capability, selections, REAL_CLASS_TO_FAMILY, REAL_ADAPTERS)
+        resolved[capability] = resolve_pipeline(target_classes, direct_paths, capability, policy.selections[capability], REAL_CLASS_TO_FAMILY, REAL_ADAPTERS)
     return [RealClassInfo(direct_files = direct_files, path_to_file = path_to_file, resolved = resolved, failures = failures)]
 
 def _bundle_admits(ctx):
@@ -798,7 +797,9 @@ def real_resolved_stages(cfg, target, ctx, capability, what):
     (target_classes, direct_files, direct_paths, path_to_file) = aspect_direct_maps(direct_sources, what)
     if len(target_classes) == 0:
         return ([], None, None)
-    resolved = resolve_pipeline(target_classes, direct_paths, capability, aspect_family_selections(policy, capability), REAL_CLASS_TO_FAMILY, REAL_ADAPTERS)
+    if policy.tool_errors[capability] != "":
+        fail(policy.tool_errors[capability])
+    resolved = resolve_pipeline(target_classes, direct_paths, capability, policy.selections[capability], REAL_CLASS_TO_FAMILY, REAL_ADAPTERS)
     if harness != None:
         resolved = harness_pipeline(resolved, harness.tool, own_paths)
     return (resolved, direct_files, path_to_file)
@@ -817,13 +818,14 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
     resolved = filter_pipeline_by_tools(resolved, allowed_tools)
     if len(resolved) == 0:
         return []
-    resolved = restrict_pipeline_classes(
-        resolved,
-        {tool: spec["classes"] for tool, spec in cfg.tools.items() if "classes" in spec},
-        {class_id: [f.short_path for f in files] for class_id, files in direct_files.items()},
-    )
-    if len(resolved) == 0:
-        return []
+    if len(cfg.tool_classes) > 0:
+        resolved = restrict_pipeline_classes(
+            resolved,
+            cfg.tool_classes,
+            {class_id: [f.short_path for f in files] for class_id, files in direct_files.items()},
+        )
+        if len(resolved) == 0:
+            return []
 
     shared = struct(path_to_file = path_to_file, direct_files = direct_files, has_toolchain = has_toolchain)
     contexts = {}
@@ -858,8 +860,8 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
         stage_tools = [stage["tool"] for stage in resolved]
     contexts = {tool: found for tool, found in contexts.items() if tool in stage_tools}
 
-    bound_targets = real_config_targets(ctx, stage_tools, str(target.label))
-    configs_by_tool = collect_native_configs([], stage_tools, str(target.label), {tool: t[DxNativeConfigInfo] for tool, t in bound_targets.items()})
+    bound_targets = collect_native_configs([], stage_tools, str(target.label), real_config_targets(ctx, stage_tools, str(target.label)))
+    configs_by_tool = {tool: t[DxNativeConfigInfo] for tool, t in bound_targets.items()}
 
     for stage in resolved:
         config_error = missing_required_config_error(stage["tool"], configs_by_tool)

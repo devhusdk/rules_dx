@@ -3,6 +3,8 @@
 load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "load_tests")
 load("//zig/private/lock:hub.bzl", "build_file")
 
+visibility("private")
+
 _WITH_DEPS = build_file({
     "deps": ["xxhash", "known"],
     "extra": {"zig_main": "src/root.zig"},

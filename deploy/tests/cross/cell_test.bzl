@@ -3,6 +3,8 @@
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core:platform_analysistest.bzl", "platform_actions_test")
 
+visibility("private")
+
 def _link_impl(env, actions):
     links = [a for a in actions if a.mnemonic == "CppLink"]
     asserts.equals(env, 1, len(links))

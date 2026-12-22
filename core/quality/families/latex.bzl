@@ -7,14 +7,12 @@ visibility("public")
 TOOLS = {
     "latexindent": {
         "config": real_config_flag("//config:config_latexindent"),
-        "engine": "split",
         "fallback": "a latexindent executable",
         "kind": "file",
         "resources": "light",
         "shard": "latex",
     },
     "chktex": {
-        "engine": "split",
         "kind": "file",
         "resources": "light",
         "shard": "latex",

@@ -4,6 +4,8 @@ load("//core/quality:sources.bzl", "language_helper_admits")
 load("//tools/docs/dotnet:shard.bzl", "DotnetDocsInfo", "dotnet_docs_collect_aspect", "dotnet_docs_problem", "dotnet_shard_action")
 load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "docs_shard_groups")
 
+visibility(["//core/quality/testdata"])
+
 def _dotnet_docs_shard(target, ctx):
     if DocsShardInfo in target or DotnetDocsInfo not in target:
         return None

@@ -957,6 +957,16 @@ pub(crate) fn output_base(roots: &Path, name: &str, workspace: &Path) -> PathBuf
     base
 }
 
+pub(crate) fn orphan_base(host: &FakeHost, roots: &Path, name: &str, workspace: &Path) -> PathBuf {
+    let base = output_base(roots, name, workspace);
+    let _unused = host
+        .base_used
+        .lock()
+        .expect("base used")
+        .insert(base.clone(), host.now() - 8 * DAY);
+    base
+}
+
 pub(crate) fn tagged_cache(slot: &Path, name: &str) -> PathBuf {
     let dir = slot.join(".dx").join(name);
     fs::create_dir_all(&dir).expect("cache dir");
@@ -1146,6 +1156,7 @@ pub(crate) fn idle_slot_with_base(
     let slot = ops::add(pool, host, &me, &create("feature/a")).expect("a");
     let _unused229 = ops::release(pool, host, &me, &slot.path, true).expect("release");
     let base = output_base(&roots, "aaa", &slot.path);
+    host.build_in(&base);
     host.advance(31 * DAY);
     let path = slot.path.clone();
     (slot, path, base)
@@ -1232,6 +1243,7 @@ pub(crate) fn install_base(root: &Path, name: &str) -> PathBuf {
 pub(crate) fn install_base_at(root: &Path, name: &str, used: time::SystemTime) -> PathBuf {
     let dir = root.join("install").join(name);
     fs::create_dir_all(dir.join("embedded_tools")).expect("install base");
+    fs::write(dir.join("A-server.jar"), "jar").expect("server jar");
     dx_test_scratch::set_modified(&dir, used).expect("age");
     dir
 }

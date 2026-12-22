@@ -5,6 +5,8 @@ load("//core/quality:sources.bzl", "language_helper_admits")
 load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "docs_shard_groups")
 load("//tools/docs/python:shard.bzl", "PythonDocsImportsInfo", "python_docs_imports_aspect", "python_owns_package", "python_package_name_ok", "python_shard_action")
 
+visibility(["//core/quality/testdata"])
+
 def _python_docs_shard(target, ctx):
     if _PyInfo not in target or DocsShardInfo in target:
         return None

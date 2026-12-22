@@ -4,6 +4,8 @@ load("//core/testing:defs.bzl", "starlark_test")
 load("//core/testing:providers.bzl", "DxSubjectInfo")
 load("//erlang/private/quality:erlc.bzl", "ErlcInfo", "erlc_aspect")
 
+visibility("private")
+
 def _move_impl(_settings, _attr):
     return {"//command_line_option:platforms": [str(Label("//tools/platforms:macos_x86_64"))]}
 

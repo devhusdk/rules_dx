@@ -122,6 +122,13 @@ zig_mode_test(
     target = "//zig/tests/fixtures/hello",
 )
 
+zig_mode_test(
+    name = "wasi_test_release_safe_test",
+    size = "small",
+    mode = "ReleaseSafe",
+    target = "//zig/tests/fixtures/wasm:wasi_test",
+)
+
 zig_shared_configuration_test(
     name = "binary_shared_configuration_test",
     size = "small",
@@ -144,6 +151,12 @@ zig_release_fast_failure_test(
     name = "test_release_fast_needs_opt_in_test",
     size = "small",
     target = "//zig/tests/fixtures/hello:greet_test",
+)
+
+zig_release_fast_failure_test(
+    name = "wasi_test_release_fast_needs_opt_in_test",
+    size = "small",
+    target = "//zig/tests/fixtures/wasm:wasi_test",
 )
 
 zig_zigopts_failure_test(

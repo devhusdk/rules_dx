@@ -171,7 +171,7 @@ func memFS(files map[string]string) (func(string) ([]byte, error), func(string) 
 	read := func(p string) ([]byte, error) {
 		c, ok := files[p]
 		if !ok {
-			return nil, fmt.Errorf("missing: " + p)
+			return nil, fmt.Errorf("missing: %s", p)
 		}
 		return []byte(c), nil
 	}

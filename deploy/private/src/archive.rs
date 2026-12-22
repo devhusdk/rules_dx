@@ -599,7 +599,7 @@ pub(crate) fn archive_main(
             let build_mode = deploy_build_mode(env);
             drop(writeln!(
                 io::stdout(),
-                "archive_deploy: released {app_name} (build_mode: {build_mode})"
+                "archive_deploy: staged {app_name} (build_mode: {build_mode})"
             ));
             drop(writeln!(
                 io::stdout(),

@@ -10,21 +10,17 @@ visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quali
 
 TOOLS = {
     "ocaml": {
-        "engine": "split",
         "kind": "upstream",
         "resources": "heavy",
         "shard": "ocaml",
-        "split_typecheck": True,
     },
     "zanuda": {
         "config": real_config_flag("//config:config_zanuda"),
-        "engine": "split",
         "kind": "executable",
         "resources": "light",
         "shard": "ocaml",
     },
     "topiary": {
-        "engine": "split",
         "kind": "executable",
         "resources": "light",
         "shard": "ocaml",

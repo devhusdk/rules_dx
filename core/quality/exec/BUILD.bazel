@@ -147,7 +147,7 @@ rust_test(
 crate_allowlist_test(
     name = "crate_allowlist_test",
     allowed = QUALITY_EXEC_CRATES,
-    required = ["serde_json"],
+    required = ["quality_exec_schema"],
     target_under_test = ":quality_exec",
 )
 

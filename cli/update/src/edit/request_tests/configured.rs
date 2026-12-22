@@ -3,7 +3,7 @@ use super::maven_module;
 use crate::edit::request::ConfiguredKind;
 use crate::edit::request::EditError;
 use crate::edit::request::UpdateRequest;
-use crate::edit::request::UpdateSet;
+use dx_ecosystems::UpdateSet;
 
 const SPLIT_DEP: &str = "# floor: equals tested\nbazel_dep(name = \"rules_cc\", version = \"0.2.0\")\nsingle_version_override(\n    module_name = \"rules_cc\",\n    patches = [\"//patches/rules_cc:fix.patch\"],\n    version = \"0.2.5\",\n)\n";
 

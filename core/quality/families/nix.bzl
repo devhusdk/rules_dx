@@ -7,13 +7,11 @@ visibility("public")
 TOOLS = {
     "deadnix": {
         "config": real_config_flag("//config:config_deadnix"),
-        "engine": "split",
         "kind": "executable",
         "resources": "light",
         "shard": "nix",
     },
     "nixfmt": {
-        "engine": "split",
         "fallback": "a nixfmt executable",
         "kind": "file",
         "resources": "light",

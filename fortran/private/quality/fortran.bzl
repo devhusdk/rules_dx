@@ -7,15 +7,12 @@ visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quali
 
 TOOLS = {
     "flang": {
-        "engine": "split",
         "kind": "upstream",
         "resources": "heavy",
         "shard": "fortran",
-        "split_typecheck": True,
     },
     "fortitude": {
         "config": real_config_flag("//config:config_fortitude"),
-        "engine": "split",
         "kind": "file",
         "resources": "tiny",
         "shard": "fortran",

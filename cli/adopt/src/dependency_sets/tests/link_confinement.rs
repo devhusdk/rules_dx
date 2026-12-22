@@ -84,18 +84,37 @@ fn lock_linking_inside_is_accepted() {
 }
 
 #[test]
-fn an_opam_directory_that_cannot_be_listed_is_reported() {
-    let scratch = dx_test_scratch::tempdir("dx-linkconf-opam-");
+fn a_set_directory_that_cannot_be_listed_is_reported() {
+    for module in [
+        "opam = use_extension(\"//ocaml:extensions.bzl\", \"opam\")\nopam.lock(name = \"app_opam\", lock = \"//app:opam.lock.json\")\n",
+        "cabal = use_extension(\"//haskell:extensions.bzl\", \"cabal\")\ncabal.lock(name = \"hackage\", lock = \"//app:cabal.lock.json\")\n",
+    ] {
+        let scratch = dx_test_scratch::tempdir("dx-linkconf-list-");
+        let root = scratch.path();
+        unix_fs::symlink("app", root.join("app")).expect("link to itself");
+        fs::write(root.join(MODULE_BAZEL), module).expect("module");
+        let error = load(root).expect_err("app cannot be listed");
+        assert!(
+            matches!(error, DependencySetsError::Read { ref rel, .. } if rel == "app"),
+            "{module}: {error}"
+        );
+    }
+}
+
+#[test]
+fn a_lock_link_to_nowhere_still_belongs_to_its_set() {
+    let scratch = dx_test_scratch::tempdir("dx-linkconf-dangling-");
     let root = scratch.path();
-    unix_fs::symlink("app", root.join("app")).expect("link to itself");
+    fs::create_dir_all(root.join("app")).expect("dir");
+    unix_fs::symlink("nope", root.join("app/app.opam.locked")).expect("link");
     fs::write(
         root.join(MODULE_BAZEL),
         "opam = use_extension(\"//ocaml:extensions.bzl\", \"opam\")\nopam.lock(name = \"app_opam\", lock = \"//app:opam.lock.json\")\n",
     )
     .expect("module");
-    let error = load(root).expect_err("app cannot be listed");
-    assert!(
-        matches!(error, DependencySetsError::Read { ref rel, .. } if rel == "app"),
-        "{error}"
+    let registry = load(root).expect("sets").expect("a set");
+    assert_eq!(
+        registry.find("app_opam").expect("set").locks,
+        ["app/app.opam.locked", "app/opam.lock.json"]
     );
 }

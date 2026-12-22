@@ -69,7 +69,11 @@ pub type SeenEnv = Rc<RefCell<Vec<Vec<(String, String)>>>>;
 
 pub trait Cli {
     fn execute(invocation: &Invocation, env: Env<'_>) -> i32;
-    fn source_tree(invocation: &Invocation, workspace: &Path) -> SourceTree;
+    #[must_use]
+    #[inline]
+    fn source_tree(_invocation: &Invocation, workspace: &Path) -> SourceTree {
+        SourceTree::changing(workspace)
+    }
 }
 
 #[derive(Debug)]

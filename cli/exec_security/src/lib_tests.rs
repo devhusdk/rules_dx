@@ -1,10 +1,21 @@
 use super::*;
-use crate::exec::test_support::Harness;
 use core::cell::RefCell;
+use dx_cli_testing::Cli;
 use dx_plan::args;
 use dx_process::{ChildStatus, PinnedVar, Runner};
 use dx_testing::cli;
 use std::io;
+
+#[derive(Debug)]
+enum Verify {}
+
+impl Cli for Verify {
+    fn execute(invocation: &Invocation, env: Env<'_>) -> i32 {
+        execute_verify(invocation, env)
+    }
+}
+
+type Harness = dx_cli_testing::Harness<Verify>;
 
 const SIGNER: &str = "https://github.com/acme/tool/.github/workflows/release.yml@refs/tags/v1.0.0";
 

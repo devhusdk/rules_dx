@@ -16,7 +16,9 @@ enum Outcome {
     Stale(i32),
 }
 
-pub(crate) fn execute_lock(invocation: &Invocation, env: Env<'_>) -> i32 {
+#[must_use]
+#[inline]
+pub fn execute_lock(invocation: &Invocation, env: Env<'_>) -> i32 {
     let Env {
         workspace,
         runner,
@@ -106,8 +108,21 @@ pub(crate) fn execute_lock(invocation: &Invocation, env: Env<'_>) -> i32 {
 
 #[cfg(test)]
 mod tests {
-    use super::super::test_support::{Harness, event_codes, json_events};
+    use dx_cli_testing::{Cli, event_codes, json_events};
+    use dx_exec_core::common::Env;
+    use dx_plan::args::Invocation;
     use std::fs;
+
+    #[derive(Debug)]
+    enum Lock {}
+
+    impl Cli for Lock {
+        fn execute(invocation: &Invocation, env: Env<'_>) -> i32 {
+            super::execute_lock(invocation, env)
+        }
+    }
+
+    type Harness = dx_cli_testing::Harness<Lock>;
 
     fn lock_workspace(name: &str, recorded: &str) -> Harness {
         let mut harness = Harness::new(name);

@@ -1,11 +1,13 @@
 """Declares the quality tool flags and the dx_quality_tool wrappers they accept."""
 
+load("@dx_workspace//:defs.bzl", "OFF_TOOL_FLAGS")
 load("//core/quality:quality_tool.bzl", "dx_quality_tool")
 load(":tool_defaults.bzl", "TOOL_DEFAULTS")
 
-visibility(["//config", "//core/quality/testdata"])
+visibility(["//config", "//core/testing"])
 
 TOOL_FALLBACKS = {
+    "tool_asciidoctor": "//javascript/private/quality/bin:asciidoctor",
     "tool_dart": "//dart/private/tools:dart",
     "tool_julia_format": "//julia/private/tools:julia_format",
     "tool_perltidy": "//perl/private/tools:perltidy",
@@ -16,11 +18,15 @@ TOOL_FALLBACKS = {
     "tool_zig_fmt": "//zig/private/tools:zig",
 }
 
-def tool_flag_default(name):
-    """The dx_quality_tool the tool flag name defaults to."""
+def shipped_tool(name):
+    """The dx_quality_tool of the TOOL_DEFAULTS binary of the tool flag name."""
     return Label("//config:" + name + "_default")
 
+def tool_flag_default(name):
+    """The dx_quality_tool the tool flag name defaults to: off_tool when the workspace runs no tool of its binary."""
+    return Label("//config:off_tool") if name in OFF_TOOL_FLAGS else shipped_tool(name)
+
 def quality_tool_flag(name):
-    """Declares the label_flag name, defaulting to a dx_quality_tool of its TOOL_DEFAULTS binary."""
+    """Declares the label_flag name, defaulting to tool_flag_default."""
     dx_quality_tool(name = name + "_default", binary = TOOL_DEFAULTS[name])
     native.label_flag(name = name, build_setting_default = tool_flag_default(name), scope = "target")

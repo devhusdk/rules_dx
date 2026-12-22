@@ -1,5 +1,5 @@
-use quality_finding::common::{FileFinding, ParseError, code_name, known, point};
-use quality_finding::{ColumnEncoding, Finding, ToolSeverity};
+use quality_finding::common::{FileFinding, ParseError, code_name, finding, json_position, known};
+use quality_finding::{ColumnEncoding, ToolSeverity};
 
 #[inline]
 pub fn parse_stylelint(
@@ -77,20 +77,6 @@ pub fn parse_stylelint(
 
 fn warning_finding(warn: &serde_json::Value, checked: &str) -> Result<FileFinding, ParseError> {
     const TOOL: &str = "stylelint";
-    let line = warn
-        .get("line")
-        .and_then(serde_json::Value::as_u64)
-        .ok_or_else(|| ParseError::Shape {
-            detail: "missing line".to_owned(),
-            tool: TOOL,
-        })?;
-    let col = warn
-        .get("column")
-        .and_then(serde_json::Value::as_u64)
-        .ok_or_else(|| ParseError::Shape {
-            detail: "missing column".to_owned(),
-            tool: TOOL,
-        })?;
     let rule = warn
         .get("rule")
         .and_then(serde_json::Value::as_str)
@@ -117,27 +103,15 @@ fn warning_finding(warn: &serde_json::Value, checked: &str) -> Result<FileFindin
             });
         }
     };
-    if line == 0 || col == 0 {
-        return Err(ParseError::Shape {
-            detail: "positions must be nonzero".to_owned(),
-            tool: TOOL,
-        });
-    }
-    let (start, end) = point(line, col);
-    Ok(FileFinding {
-        file: checked.to_owned(),
-        finding: Finding {
-            tool_id: TOOL.to_owned(),
-            rule_id: rule,
-            message: text,
-            severity,
-            start,
-            end,
-            suggestions: Vec::new(),
-            encoding: ColumnEncoding::Utf16,
-            related: Vec::new(),
-        },
-    })
+    Ok(finding(
+        TOOL,
+        checked,
+        rule,
+        text,
+        severity,
+        json_position(warn),
+        ColumnEncoding::Utf16,
+    ))
 }
 
 #[cfg(test)]

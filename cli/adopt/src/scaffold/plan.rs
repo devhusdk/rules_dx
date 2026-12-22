@@ -25,11 +25,11 @@ pub const GITHUB_SETTINGS_STEPS: [&str; 5] = [
 
 pub(crate) const ENVRC_CONTENT: &str = concat!(
     "# Puts the managed bin on PATH. Reloads when `dx sync` selects a new setup.\n",
-    "PATH_add .dx/local/bin\n",
-    "watch_file .dx/local/current\n",
+    "PATH_add .cache/dx/bin\n",
+    "watch_file .cache/dx/current\n",
 );
 
-pub(crate) const BAZELIGNORE_LINES: [&str; 1] = [".dx/local"];
+pub(crate) const BAZELIGNORE_LINES: [&str; 1] = [".cache/dx"];
 
 const GITATTRIBUTES_CONTENT: &str = concat!(
     "* text=auto eol=lf\n",
@@ -103,7 +103,7 @@ pub fn bazelignore_covers_dx(text: &str) -> bool {
         .filter(|line| !line.is_empty() && !line.starts_with('#'))
         .map(|line| line.strip_prefix("./").unwrap_or(line))
         .map(|line| line.strip_suffix('/').unwrap_or(line))
-        .any(|line| line == state::DX_DIR || line == state::LOCAL_DIR)
+        .any(|line| line == state::CACHE_DIR || line == state::LOCAL_DIR)
 }
 
 #[inline]
@@ -128,7 +128,7 @@ pub fn plan_init_files_at(
     let (branch, extensions, tools) = if root.is_dir() {
         (
             detect_default_branch(root),
-            families::file_extensions(&tree),
+            families::file_extensions(&tree)?,
             EditorTools::detect(&tree)?,
         )
     } else {

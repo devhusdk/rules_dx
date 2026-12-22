@@ -1,0 +1,20 @@
+load("@rules_dx//go:defs.bzl", "go_library")
+
+genrule(
+    name = "banner",
+    outs = ["made.txt"],
+    cmd = "echo banner > $@",
+)
+
+go_library(
+    name = "embed_select",
+    srcs = ["select.go"],
+    embedsrcs = [
+        ":banner",
+        "//x:y.txt",
+        "plain.txt",
+    ] + select({
+        "//conditions:default": ["//x:other.txt"],
+    }),
+    visibility = ["//visibility:public"],
+)

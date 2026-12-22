@@ -1,5 +1,6 @@
 use super::test_reports_shared_tests::{
-    MINIMAL_LCOV, MINIMAL_TEST_XML, infrastructure_detail, junit_file, missing_uri, suite_names,
+    MINIMAL_LCOV, MINIMAL_TEST_XML, infrastructure_detail, junit_file, missing_uri,
+    missing_uri_error, suite_names,
 };
 use super::test_support::{
     Harness, cut_off_bep, event, event_codes, events_of_kind, json_events, next_steps,
@@ -229,7 +230,7 @@ fn unreadable_artifact_is_incomplete() {
             "incomplete_results",
             format!(
                 "unreadable test.xml for //a:t (run 1, shard 1, attempt 1) at a.xml: {}",
-                not_found(&harness)
+                missing_uri_error("a.xml")
             )
             .as_str()
         )]
@@ -274,7 +275,7 @@ fn missing_results_fail_whatever_their_share_when_bazel_passed() {
                 "incomplete_results",
                 format!(
                     "{missing} missing or invalid results: unreadable test.xml for //a:missing0 (run 1, shard 1, attempt 1) at absent0.xml: {}",
-                    not_found(&harness_88)
+                    missing_uri_error("absent0.xml")
                 )
                 .as_str()
             )]
@@ -350,7 +351,7 @@ fn single_missing_xml_fails_when_bazel_failed() {
             "incomplete_results",
             format!(
                 "unreadable test.xml for //a:missing (run 1, shard 1, attempt 1) at missing2.xml: {}",
-                not_found(&harness_85)
+                missing_uri_error("missing2.xml")
             )
             .as_str()
         )]

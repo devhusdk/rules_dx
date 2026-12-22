@@ -21,7 +21,7 @@ diff --git a/rules/BUILD b/rules/BUILD
 index 1e2f331..5d46b4a 100644
 --- a/rules/BUILD
 +++ b/rules/BUILD
-@@ -118,12 +118,7 @@ bzl_library(
+@@ -130,12 +130,7 @@ bzl_library(
          "dex_toolchains.bzl",
          "rules.bzl",
      ],

@@ -46,7 +46,6 @@ rust_library(
         "//cli/families:dx_families",
         "//cli/http:dx_http",
         "//cli/module_bazel:dx_module_bazel",
-        "//cli/os_sys:dx_os_sys",
         "//cli/output:dx_output",
         "//cli/path:dx_path",
         "//cli/path_resolve:dx_path_resolve",
@@ -54,6 +53,7 @@ rust_library(
         "//cli/process:dx_process",
         "//cli/process_core:dx_process_core",
         "//cli/update:dx_update",
+        "//core/quality/tool_sys:dx_tool_sys",
     ],
 )
 
@@ -118,7 +118,6 @@ rust_test(
         "//cli/families:dx_families",
         "//cli/http:dx_http",
         "//cli/module_bazel:dx_module_bazel",
-        "//cli/os_sys:dx_os_sys",
         "//cli/output:dx_output",
         "//cli/path:dx_path",
         "//cli/path_resolve:dx_path_resolve",
@@ -129,6 +128,7 @@ rust_test(
         "//cli/test_scratch:dx_test_scratch",
         "//cli/test_wait:dx_test_wait",
         "//cli/update:dx_update",
+        "//core/quality/tool_sys:dx_tool_sys",
         "//tools/testing:dx_testing",
     ],
 )

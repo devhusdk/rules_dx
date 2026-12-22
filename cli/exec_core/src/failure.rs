@@ -284,25 +284,43 @@ fn usage_text() -> String {
     }
 }
 
+fn cancellation(signo: i32) -> Failure {
+    Failure::new(
+        ErrorCode::Cancelled,
+        &format!("stopped by signal {signo}"),
+        interrupted_code(signo),
+    )
+    .without_usage()
+}
+
+#[inline]
+#[must_use]
+pub fn stopped_bazel() -> Failure {
+    interrupted().map_or_else(
+        || {
+            Failure::new(
+                ErrorCode::BazelSignalled,
+                "Bazel terminated by signal",
+                operational_code(),
+            )
+        },
+        cancellation,
+    )
+}
+
 #[inline]
 pub fn cancel(output: OutputMode, out: &mut dyn Write, err: &mut dyn Write, signo: i32) -> i32 {
+    let failure = cancellation(signo);
     dx_output::write_stderr(
         err,
-        format_args!("dx: cancelled: stopped by signal {signo}\n"),
+        format_args!("dx: {}: {}\n", failure.code.name(), failure.message),
     );
-    let exit = interrupted_code(signo);
-    if output == OutputMode::Json {
-        let failure = Failure::new(
-            ErrorCode::Cancelled,
-            &format!("stopped by signal {signo}"),
-            exit,
-        )
-        .without_usage();
-        if let Err(code) = emit_failure_events(out, &failure) {
-            return code;
-        }
+    if output == OutputMode::Json
+        && let Err(code) = emit_failure_events(out, &failure)
+    {
+        return code;
     }
-    exit
+    failure.exit
 }
 
 fn panic_message(info: &PanicHookInfo<'_>) -> String {

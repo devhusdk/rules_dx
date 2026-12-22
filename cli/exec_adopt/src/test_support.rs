@@ -2,6 +2,7 @@ use super::init_files;
 use super::init_files::Drift;
 use super::{AdoptEnv, Invocation, execute_adoption};
 use dx_error::DxError;
+use dx_plan::resolve::{QueryResult, QueryRunner};
 use dx_process::{ChildStatus, Runner};
 use std::cell::RefCell;
 use std::collections::VecDeque;
@@ -15,8 +16,18 @@ pub(crate) use dx_testing::cli::{event, event_kinds, events_of_kind, json_events
 pub(crate) struct NoRunner;
 
 impl Runner for NoRunner {
+    fn free_disk_bytes(&self, _path: &Path) -> Option<u64> {
+        Some(64u64 << 30u32)
+    }
+
     fn run(&self, _argv: &[String], _cwd: &Path, _env: &[(&str, &str)]) -> io::Result<ChildStatus> {
         Ok(ChildStatus::exited(0))
+    }
+}
+
+impl QueryRunner for NoRunner {
+    fn run_query(&self, _argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
+        Err(io::Error::from(ErrorKind::NotFound))
     }
 }
 
@@ -105,7 +116,8 @@ pub(crate) fn env<'a>(
     AdoptEnv {
         workspace: root,
         runner: &NoRunner,
-        refresh_ide: &|| None,
+        query_runner: &NoRunner,
+        refresh_ide: &|_bazel: &str| None,
         registry: &no_registry,
         out,
         err,
@@ -167,7 +179,7 @@ mod tests {
         assert!(out.contains("MODULE.bazel"), "{out}");
         assert_eq!(
             next_steps(&err),
-            ["run `dx sync` to fill .dx/local, then `direnv allow`"],
+            ["run `dx sync` to fill .cache/dx, then `direnv allow`"],
             "{err}"
         );
         assert_eq!(dx_notes(&err), Vec::<&str>::new(), "{err}");

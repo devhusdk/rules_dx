@@ -1,7 +1,7 @@
 use super::{command, fix, plan, run_plan, stage, temp};
 use crate::schema::{
     Capture, CleanReport, Convergence, ParsePlan, ParseStage, Plan, Run, Runfiles, SCHEMA_VERSION,
-    SCRATCH, Step,
+    SCRATCH, StdoutTo, Step, UpstreamReports,
 };
 use alloc::collections::BTreeMap;
 
@@ -44,10 +44,12 @@ fn plan_and_capture_round_trip() {
         files: None,
         command: command("stat"),
         if_ok: true,
-        optional: false,
         rendered: None,
         result_codes: vec![0, 1],
-        stdout_to: Some(format!("{SCRATCH}/out.txt")),
+        stdout_to: Some(StdoutTo {
+            arm_template: true,
+            path: format!("{SCRATCH}/out.txt"),
+        }),
     });
     assert_eq!(
         Plan::from_json(budgeted.to_json().as_bytes()).expect("budgeted plan"),
@@ -106,7 +108,12 @@ fn a_parse_plan_round_trips_and_refuses_another_schema() {
                 files: vec!["a.toml".to_owned()],
                 parsers: vec!["taplo".to_owned()],
                 per_file_on_failure: true,
+                subject: Some("layout".to_owned()),
                 tool: "taplo".to_owned(),
+                upstream: Some(UpstreamReports {
+                    files: vec![("dx-fsc/net8.0/exit".to_owned(), "out/exit".to_owned())],
+                    reports: vec!["out/net8.0.log".to_owned()],
+                }),
             },
             ParseStage::default(),
         ],

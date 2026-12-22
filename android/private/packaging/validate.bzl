@@ -1,21 +1,15 @@
 """Validation of the Android packaging attributes."""
 
 load("//android/private/platforms:defs.bzl", "api_floor")
+load("//platforms/private:min_os.bzl", "min_os_error")
 load(":repos.bzl", "abi_errors", "app_id_errors")
 
 visibility(["//android/tests"])
 
 def min_os_errors(min_os):
-    """Returns one error string per rejected min_os entry."""
-    errors = ["android_apk: min_os names '" + os + "': want android" for os in min_os if os != "android"]
-    level = min_os.get("android")
-    if level == None:
-        return errors
-    if not level.isdigit():
-        errors.append("android_apk: min_os '" + level + "' is not an Android API level")
-    elif int(level) < api_floor():
-        errors.append("android_apk: min_os " + level + " is below " + str(api_floor()))
-    return errors
+    """Returns the error of a rejected min_os dict as a list."""
+    error = min_os_error(min_os, ["android"])
+    return ["android_apk: " + error] if error else []
 
 def android_apk_errors(apk_name, app_id, abis, min_os, version_code):
     """Returns one error string per rejected application package selection."""

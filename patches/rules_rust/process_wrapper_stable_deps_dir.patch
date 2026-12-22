@@ -137,7 +137,7 @@ diff --git a/util/process_wrapper/options.rs b/util/process_wrapper/options.rs
 index dae8b41..9c8b505 100644
 --- a/util/process_wrapper/options.rs
 +++ b/util/process_wrapper/options.rs
-@@ -30,6 +30,9 @@ pub(crate) struct Options {
+@@ -31,6 +31,9 @@ pub(crate) struct Options {
      pub(crate) executable: String,
      // Contains arguments for the child process fetched from files.
      pub(crate) child_arguments: Vec<String>,
@@ -147,7 +147,7 @@ index dae8b41..9c8b505 100644
      // Absolute working directory used for `${pwd}` substitutions.
      pub(crate) working_dir: String,
      // Contains environment variables for the child process fetched from files.
-@@ -333,6 +336,7 @@ pub(crate) fn options() -> Result<Options, OptionError> {
+@@ -359,6 +362,7 @@ pub(crate) fn options() -> Result<Options, OptionError> {
  
      // Append all the arguments fetched from files to those provided via command line.
      child_args.append(&mut file_arguments);
@@ -155,7 +155,7 @@ index dae8b41..9c8b505 100644
      let child_args = prepare_args(
          child_args,
          &subst_mappings,
-@@ -350,6 +354,7 @@ pub(crate) fn options() -> Result<Options, OptionError> {
+@@ -376,6 +380,7 @@ pub(crate) fn options() -> Result<Options, OptionError> {
      Ok(Options {
          executable: exec_path.to_owned(),
          child_arguments: args.to_vec(),

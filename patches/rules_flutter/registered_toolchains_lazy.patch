@@ -3,7 +3,7 @@ Upstream: none (rules_dx only: rules_dx owns the flutter toolchain types and reg
 diff --git a/MODULE.bazel b/MODULE.bazel
 --- a/MODULE.bazel
 +++ b/MODULE.bazel
-@@ -162,7 +162,10 @@ flutter_outline.toolchain(
+@@ -163,7 +163,10 @@ flutter_outline.toolchain(
  flutter_pub = use_extension("//flutter/pub:extensions.bzl", "pub")
  use_repo(flutter_pub, "flutter_gen_l10n", "flutter_pub_android_maven", "flutter_pub_apple_app_settings")
  

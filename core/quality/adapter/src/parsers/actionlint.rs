@@ -1,8 +1,8 @@
 use super::common::{
-    FileFinding, ParseError, as_text, code_name, json_position, json_text, known_relative,
-    known_spelled, point, require_findings,
+    FileFinding, ParseError, as_text, code_name, finding, json_position, json_text, known_relative,
+    known_spelled, require_findings,
 };
-use crate::{ColumnEncoding, Finding, ToolSeverity};
+use crate::{ColumnEncoding, ToolSeverity};
 use std::path::Path;
 
 const TOOL: &str = "actionlint";
@@ -45,24 +45,15 @@ pub fn parse_actionlint(
         if kind.is_empty() {
             return Err(ParseError::shape(TOOL, "missing kind"));
         }
-        let (start, end) = point(
-            json_position(TOOL, entry, "line")?,
-            json_position(TOOL, entry, "column")?,
-        );
-        findings.push(FileFinding {
-            file: checked.to_owned(),
-            finding: Finding {
-                tool_id: TOOL.to_owned(),
-                rule_id: kind.to_owned(),
-                message: message.to_owned(),
-                severity: ToolSeverity::Error,
-                start,
-                end,
-                suggestions: Vec::new(),
-                encoding: ColumnEncoding::Scalars,
-                related: Vec::new(),
-            },
-        });
+        findings.push(finding(
+            TOOL,
+            checked,
+            kind.to_owned(),
+            message.to_owned(),
+            ToolSeverity::Error,
+            json_position(entry),
+            ColumnEncoding::Scalars,
+        ));
     }
     require_findings(TOOL, &findings, code)?;
     Ok(findings)

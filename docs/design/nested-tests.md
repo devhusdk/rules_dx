@@ -32,7 +32,12 @@ This page fixes which tests may run Bazel inside a test, and how they run.
 - setup-bazel, `dx test` and `dx coverage` create the root and make it writable in the sandbox. Plain `bazel` needs `test --sandbox_writable_path=/var/tmp/dx-nested` in your user rc. Without it, a test warns and uses private caches.
 - Servers share the install base, disk cache, repository cache and repo contents cache in the root.
 - The root holds 32 GB, or `DX_NESTED_SHARED_LIMIT` bytes: a half for the repo contents cache, a quarter for the disk cache, and an eighth each for repository downloads and install bases.
-- Each part is collected least recently used first and keeps what a running command or test uses. Bazel's collectors start after 1 idle second, because an idle nested server stops before their default delay.
+- Each part is collected least recently used first and keeps what a running command or test uses. A starting test collects the install bases. A test that ends collects the repo contents and the downloads, because its server stops before Bazel collects them. Bazel's collectors start after 1 idle second, because an idle nested server stops before their default delay. They collect the disk cache and what a dead server left behind.
+- One test at a time collects, at most once in 5 minutes. It holds a lock on `.collected`, whose modification time is the start of the last collection. Other ending tests skip it.
+- A collection deletes at most 1 GB and 256 entries from each cache, or one larger entry, so that the test stays within its timeout. It first empties the trash that a killed test or Bazel left. Trash it cannot delete does not count. A cache can stay over its share until later collections.
+- It keeps entries used within 3 hours and repositories that a command leases or the output base of a running test links to. If it cannot read those leases or links, it stops.
+- It holds Bazel's lock while it moves a few repositories at a time to Bazel's trash. A stopped Bazel can hold that lock, so it waits at most 10 seconds in total.
+- Commands hold the lock of the downloads until they end, so the collection does not take it. It deletes only the file of a download, and a command that misses it downloads it again.
 - In CI the root starts empty in every job. No GitHub cache holds it.
 
 ## Remote cache
@@ -60,7 +65,6 @@ This page fixes which tests may run Bazel inside a test, and how they run.
 
 - The tag and network rules of `docs/design/tests.md` apply.
 - `dx test` skips the `network-consumer` tag unless `--test_tag_filters=` is empty. CI sets that on every run, so pull requests run the nested tests.
-- `nested_bazel_test(heap_mb = ...)` gives one test a larger heap and raises its memory tag by the same amount.
 - A nested test is `size = "large"` with `timeout = "moderate"`.
 - A nested test that runs past 60 seconds cold is split or converted.
 

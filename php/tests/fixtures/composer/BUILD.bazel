@@ -38,6 +38,17 @@ php_library(
     ],
 )
 
+php_library(
+    name = "factory_type_dirty",
+    testonly = True,
+    srcs = ["src/Fixture/FactoryTypeDirty.php"],
+    tags = ["manual"],
+    deps = [
+        "@php_fixture_vendor//psr/http-factory",
+        "@php_fixture_vendor//psr/http-message",
+    ],
+)
+
 php_binary(
     name = "main",
     main = "bin/main.php",

@@ -162,6 +162,9 @@ def quality_data():
             "source": "https://github.com/apple/tree-sitter-pkl/blob/v{version}/LICENSE.txt"
           }
         ],
+        "patches": [
+          "//patches/tree_sitter_pkl:unused_clang_cl.patch"
+        ],
         "repo": "jvm_tree_sitter_pkl",
         "sha256": "28e2ba932d889997488ab15635039b5f016292c12872a1f717f4ff11c4176ef8",
         "strip_prefix": "tree-sitter-pkl-{version}",
@@ -1310,7 +1313,7 @@ def quality_data():
           }
         ],
         "release_page": "https://github.com/helm/helm/releases/tag/v{version}",
-        "version": "4.3.1"
+        "version": "4.3.3"
       },
       "hlint": {
         "cells": {
@@ -2331,6 +2334,66 @@ def quality_data():
         ],
         "release_page": "https://github.com/JohnnyMorganz/StyLua/releases/tag/v{version}",
         "version": "2.6.0"
+      },
+      "swiftlint": {
+        "cells": {
+          "linux_arm64": {
+            "asset": "swiftlint_linux_arm64.zip",
+            "cpu": "arm64",
+            "executable": "swiftlint-static",
+            "kind": "zip",
+            "os": "linux",
+            "url": "https://github.com/realm/SwiftLint/releases/download/{version}/swiftlint_linux_arm64.zip"
+          },
+          "linux_x86_64": {
+            "asset": "swiftlint_linux_amd64.zip",
+            "cpu": "x86_64",
+            "executable": "swiftlint-static",
+            "kind": "zip",
+            "os": "linux",
+            "url": "https://github.com/realm/SwiftLint/releases/download/{version}/swiftlint_linux_amd64.zip"
+          },
+          "macos_arm64": {
+            "asset": "portable_swiftlint.zip",
+            "cpu": "arm64",
+            "executable": "swiftlint",
+            "kind": "zip",
+            "os": "macos",
+            "url": "https://github.com/realm/SwiftLint/releases/download/{version}/portable_swiftlint.zip"
+          },
+          "macos_x86_64": {
+            "asset": "portable_swiftlint.zip",
+            "cpu": "x86_64",
+            "executable": "swiftlint",
+            "kind": "zip",
+            "os": "macos",
+            "url": "https://github.com/realm/SwiftLint/releases/download/{version}/portable_swiftlint.zip"
+          },
+          "windows_arm64": {
+            "asset": "SwiftLint.arm64.zip",
+            "cpu": "arm64",
+            "executable": "swiftlint.exe",
+            "kind": "zip",
+            "os": "windows",
+            "url": "https://github.com/realm/SwiftLint/releases/download/{version}/SwiftLint.arm64.zip"
+          },
+          "windows_x86_64": {
+            "asset": "SwiftLint.amd64.zip",
+            "cpu": "x86_64",
+            "executable": "swiftlint.exe",
+            "kind": "zip",
+            "os": "windows",
+            "url": "https://github.com/realm/SwiftLint/releases/download/{version}/SwiftLint.amd64.zip"
+          }
+        },
+        "licenses": [
+          {
+            "name": "MIT",
+            "source": "https://github.com/realm/SwiftLint/blob/{version}/LICENSE"
+          }
+        ],
+        "release_page": "https://github.com/realm/SwiftLint/releases/tag/{version}",
+        "version": "0.65.1"
       },
       "taplo": {
         "cells": {
@@ -7606,16 +7669,16 @@ def quality_data():
               "size": 0
             },
             {
-              "is_executable": true,
-              "mode": "0o755",
-              "name": "linux-arm64/helm",
-              "size": 61538464
-            },
-            {
               "is_executable": false,
               "mode": "0o644",
               "name": "linux-arm64/LICENSE",
               "size": 11373
+            },
+            {
+              "is_executable": true,
+              "mode": "0o755",
+              "name": "linux-arm64/helm",
+              "size": 61538464
             },
             {
               "is_executable": false,
@@ -7629,23 +7692,23 @@ def quality_data():
         "cpu": "arm64",
         "delivery_class": "standalone",
         "executable": "linux-arm64/helm",
-        "executable_sha256": "d459cbff1331af4326a6f97ea83c547742b4056dac7404f20fc436c084178c43",
+        "executable_sha256": "a75b5d2deddfc9219d80b2e56c224216843d8137ba4e005862072d2c51ba12bb",
         "interpreter": null,
         "licenses": [
           {
             "name": "Apache-2.0",
-            "source": "https://github.com/helm/helm/blob/v4.3.1/LICENSE"
+            "source": "https://github.com/helm/helm/blob/v4.3.3/LICENSE"
           }
         ],
         "linkage": "static",
         "needed_shared_libraries": [],
         "os": "linux",
         "runtime_files": [],
-        "sha256": "8cf8f66ecbc252ac8f7f06cca68aba88508ddfde3a6a34feb1678ad1694b4f88",
-        "size": 17917453,
+        "sha256": "4df87b2eb63600185b960efb3eb16524e4cc50a0165555943639fae4ca462637",
+        "size": 17923148,
         "tool": "helm",
-        "upstream_version": "4.3.1",
-        "url": "https://get.helm.sh/helm-v4.3.1-linux-arm64.tar.gz"
+        "upstream_version": "4.3.3",
+        "url": "https://get.helm.sh/helm-v4.3.3-linux-arm64.tar.gz"
       },
       "linux_x86_64": {
         "abi_floor": {
@@ -7663,16 +7726,16 @@ def quality_data():
               "size": 0
             },
             {
-              "is_executable": true,
-              "mode": "0o755",
-              "name": "linux-amd64/helm",
-              "size": 66314400
-            },
-            {
               "is_executable": false,
               "mode": "0o644",
               "name": "linux-amd64/LICENSE",
               "size": 11373
+            },
+            {
+              "is_executable": true,
+              "mode": "0o755",
+              "name": "linux-amd64/helm",
+              "size": 66330784
             },
             {
               "is_executable": false,
@@ -7686,23 +7749,23 @@ def quality_data():
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "linux-amd64/helm",
-        "executable_sha256": "b66cb19f2b31f9d427632ea6c4b4a1ff89b74ecaeaee323cd166da41a7af53bd",
+        "executable_sha256": "aa3a2a5e06dce2711845f61255956373a7360ab3ce4f961e164d15d4e5485d5a",
         "interpreter": null,
         "licenses": [
           {
             "name": "Apache-2.0",
-            "source": "https://github.com/helm/helm/blob/v4.3.1/LICENSE"
+            "source": "https://github.com/helm/helm/blob/v4.3.3/LICENSE"
           }
         ],
         "linkage": "static",
         "needed_shared_libraries": [],
         "os": "linux",
         "runtime_files": [],
-        "sha256": "0403a88ae20913d11b10a2467b50087721fea7581736da6b9d3992f5357fe54b",
-        "size": 20368240,
+        "sha256": "6cdf79e68da335e67f615c89c9ff090ff4733dbfef5ee8fd5f93ffbdd7460656",
+        "size": 20379432,
         "tool": "helm",
-        "upstream_version": "4.3.1",
-        "url": "https://get.helm.sh/helm-v4.3.1-linux-amd64.tar.gz"
+        "upstream_version": "4.3.3",
+        "url": "https://get.helm.sh/helm-v4.3.3-linux-amd64.tar.gz"
       },
       "macos_arm64": {
         "abi_floor": {
@@ -7720,16 +7783,16 @@ def quality_data():
               "size": 0
             },
             {
-              "is_executable": true,
-              "mode": "0o755",
-              "name": "darwin-arm64/helm",
-              "size": 63382738
-            },
-            {
               "is_executable": false,
               "mode": "0o644",
               "name": "darwin-arm64/LICENSE",
               "size": 11373
+            },
+            {
+              "is_executable": true,
+              "mode": "0o755",
+              "name": "darwin-arm64/helm",
+              "size": 63399650
             },
             {
               "is_executable": false,
@@ -7743,23 +7806,23 @@ def quality_data():
         "cpu": "arm64",
         "delivery_class": "standalone",
         "executable": "darwin-arm64/helm",
-        "executable_sha256": "c62da98a8e5728f5acc08b66bbe5c3ad1cb6b71d3d31b7bf939d9f4b6628c96d",
+        "executable_sha256": "d8bc86d729fd64376d03108d6af581beae2b77d579fa5d849b3043ac5f149405",
         "interpreter": null,
         "licenses": [
           {
             "name": "Apache-2.0",
-            "source": "https://github.com/helm/helm/blob/v4.3.1/LICENSE"
+            "source": "https://github.com/helm/helm/blob/v4.3.3/LICENSE"
           }
         ],
         "linkage": "static",
         "needed_shared_libraries": [],
         "os": "macos",
         "runtime_files": [],
-        "sha256": "6b4e61c8cd27d99e5a801e63ff25dd5c70b36875c2cd659d3e9ce6b76fc23198",
-        "size": 18815398,
+        "sha256": "f9159afca8952e25e7fd4f9b74b07cb402b11a6c38c5366f930cfd2ef27f5462",
+        "size": 18822001,
         "tool": "helm",
-        "upstream_version": "4.3.1",
-        "url": "https://get.helm.sh/helm-v4.3.1-darwin-arm64.tar.gz"
+        "upstream_version": "4.3.3",
+        "url": "https://get.helm.sh/helm-v4.3.3-darwin-arm64.tar.gz"
       },
       "macos_x86_64": {
         "abi_floor": {
@@ -7777,16 +7840,16 @@ def quality_data():
               "size": 0
             },
             {
-              "is_executable": true,
-              "mode": "0o755",
-              "name": "darwin-amd64/helm",
-              "size": 67747280
-            },
-            {
               "is_executable": false,
               "mode": "0o644",
               "name": "darwin-amd64/LICENSE",
               "size": 11373
+            },
+            {
+              "is_executable": true,
+              "mode": "0o755",
+              "name": "darwin-amd64/helm",
+              "size": 67764064
             },
             {
               "is_executable": false,
@@ -7800,23 +7863,23 @@ def quality_data():
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "darwin-amd64/helm",
-        "executable_sha256": "b9de99056315096662fea6f1967b2da1294ec05add31c9d0f1ea979bdaa43592",
+        "executable_sha256": "1528dd1377a5302f20d7c300dce1124887ef0a4986e53f263191211c25f0cbe4",
         "interpreter": null,
         "licenses": [
           {
             "name": "Apache-2.0",
-            "source": "https://github.com/helm/helm/blob/v4.3.1/LICENSE"
+            "source": "https://github.com/helm/helm/blob/v4.3.3/LICENSE"
           }
         ],
         "linkage": "static",
         "needed_shared_libraries": [],
         "os": "macos",
         "runtime_files": [],
-        "sha256": "34bec4eba761ba5c16d1965ee6b8f5b0abe5993974a802274e2a4f0418893d89",
-        "size": 20779996,
+        "sha256": "5507653dc84c6df03802241446486777b421737ea15cf16f5bc59db8b31244fe",
+        "size": 20783320,
         "tool": "helm",
-        "upstream_version": "4.3.1",
-        "url": "https://get.helm.sh/helm-v4.3.1-darwin-amd64.tar.gz"
+        "upstream_version": "4.3.3",
+        "url": "https://get.helm.sh/helm-v4.3.3-darwin-amd64.tar.gz"
       },
       "windows_arm64": {
         "abi_floor": {
@@ -7837,7 +7900,7 @@ def quality_data():
               "is_executable": true,
               "mode": "0o755",
               "name": "windows-arm64/helm.exe",
-              "size": 62158336
+              "size": 62174720
             },
             {
               "is_executable": false,
@@ -7857,23 +7920,23 @@ def quality_data():
         "cpu": "arm64",
         "delivery_class": "standalone",
         "executable": "windows-arm64/helm.exe",
-        "executable_sha256": "82e20e023033d086f12b56fe8edaeb6f6ddba72e54152e28d103d259c795c0f1",
+        "executable_sha256": "3a4e2745fffb1dc1f43ce9c0904db42942a81745e6b772e7f4186b0665643b8d",
         "interpreter": null,
         "licenses": [
           {
             "name": "Apache-2.0",
-            "source": "https://github.com/helm/helm/blob/v4.3.1/LICENSE"
+            "source": "https://github.com/helm/helm/blob/v4.3.3/LICENSE"
           }
         ],
         "linkage": "static",
         "needed_shared_libraries": [],
         "os": "windows",
         "runtime_files": [],
-        "sha256": "373edaae86db70342ef39b014e2e7764ea8f9cff08714843daa5e55b5ee492f2",
-        "size": 18086587,
+        "sha256": "1ceedde39647d3ea2a06d1d2af3ef0e9133834400948339243c0032fb6b0a074",
+        "size": 18091906,
         "tool": "helm",
-        "upstream_version": "4.3.1",
-        "url": "https://get.helm.sh/helm-v4.3.1-windows-arm64.zip"
+        "upstream_version": "4.3.3",
+        "url": "https://get.helm.sh/helm-v4.3.3-windows-arm64.zip"
       },
       "windows_x86_64": {
         "abi_floor": {
@@ -7894,7 +7957,7 @@ def quality_data():
               "is_executable": true,
               "mode": "0o755",
               "name": "windows-amd64/helm.exe",
-              "size": 67873792
+              "size": 67892224
             },
             {
               "is_executable": false,
@@ -7914,23 +7977,23 @@ def quality_data():
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "windows-amd64/helm.exe",
-        "executable_sha256": "912d7210c880c48b2ac91102b1297d6ac637edd9aaaf05beb12da0b496b53ba9",
+        "executable_sha256": "940579ceb8363bcd3baac5514f30a708ee3abe3fb0d3d7ce66894d50dac58043",
         "interpreter": null,
         "licenses": [
           {
             "name": "Apache-2.0",
-            "source": "https://github.com/helm/helm/blob/v4.3.1/LICENSE"
+            "source": "https://github.com/helm/helm/blob/v4.3.3/LICENSE"
           }
         ],
         "linkage": "static",
         "needed_shared_libraries": [],
         "os": "windows",
         "runtime_files": [],
-        "sha256": "fcfd7b796dcf0f225abc40b5636a3b01f55f3de2fb1dfb18475df94e62c14112",
-        "size": 20865982,
+        "sha256": "ba71dfd72058f833fdbda342c8679afe934e5685b453c8adb5eea32ed56b8d18",
+        "size": 20873210,
         "tool": "helm",
-        "upstream_version": "4.3.1",
-        "url": "https://get.helm.sh/helm-v4.3.1-windows-amd64.zip"
+        "upstream_version": "4.3.3",
+        "url": "https://get.helm.sh/helm-v4.3.3-windows-amd64.zip"
       }
     },
     "hlint": {
@@ -12496,6 +12559,290 @@ def quality_data():
         "tool": "stylua",
         "upstream_version": "2.6.0",
         "url": "https://github.com/JohnnyMorganz/StyLua/releases/download/v2.6.0/stylua-windows-x86_64.zip"
+      }
+    },
+    "swiftlint": {
+      "linux_arm64": {
+        "abi_floor": {
+          "kernel": null,
+          "libc": null,
+          "libstdcxx": null
+        },
+        "archive": {
+          "format": "zip",
+          "members": [
+            {
+              "is_executable": true,
+              "mode": "0o755",
+              "name": "swiftlint",
+              "size": 91877032
+            },
+            {
+              "is_executable": true,
+              "mode": "0o755",
+              "name": "swiftlint-static",
+              "size": 86387792
+            },
+            {
+              "is_executable": false,
+              "mode": "0o644",
+              "name": "LICENSE",
+              "size": 1094
+            },
+            {
+              "is_executable": false,
+              "mode": "0o644",
+              "name": "LICENSE.mimalloc",
+              "size": 1096
+            }
+          ]
+        },
+        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "cpu": "arm64",
+        "delivery_class": "standalone",
+        "executable": "swiftlint-static",
+        "executable_sha256": "ecd5fceee78248088c596242c1f585944ba9ca9de2b92d246fd6e43a54b1fea4",
+        "interpreter": null,
+        "licenses": [
+          {
+            "name": "MIT",
+            "source": "https://github.com/realm/SwiftLint/blob/0.65.1/LICENSE"
+          }
+        ],
+        "linkage": "static",
+        "needed_shared_libraries": [],
+        "os": "linux",
+        "runtime_files": [],
+        "sha256": "9ffa52f478e6d8eb485d37d14715ffac90abc81c58f3370d598bf75be05605f8",
+        "size": 64444529,
+        "tool": "swiftlint",
+        "upstream_version": "0.65.1",
+        "url": "https://github.com/realm/SwiftLint/releases/download/0.65.1/swiftlint_linux_arm64.zip"
+      },
+      "linux_x86_64": {
+        "abi_floor": {
+          "kernel": null,
+          "libc": null,
+          "libstdcxx": null
+        },
+        "archive": {
+          "format": "zip",
+          "members": [
+            {
+              "is_executable": true,
+              "mode": "0o755",
+              "name": "swiftlint",
+              "size": 96689912
+            },
+            {
+              "is_executable": true,
+              "mode": "0o755",
+              "name": "swiftlint-static",
+              "size": 92515408
+            },
+            {
+              "is_executable": false,
+              "mode": "0o644",
+              "name": "LICENSE",
+              "size": 1094
+            },
+            {
+              "is_executable": false,
+              "mode": "0o644",
+              "name": "LICENSE.mimalloc",
+              "size": 1096
+            }
+          ]
+        },
+        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "cpu": "x86_64",
+        "delivery_class": "standalone",
+        "executable": "swiftlint-static",
+        "executable_sha256": "ad74a829e43f6842e20556c9dab0b536bf53a524c4412f826cd42785c30a2b29",
+        "interpreter": null,
+        "licenses": [
+          {
+            "name": "MIT",
+            "source": "https://github.com/realm/SwiftLint/blob/0.65.1/LICENSE"
+          }
+        ],
+        "linkage": "static",
+        "needed_shared_libraries": [],
+        "os": "linux",
+        "runtime_files": [],
+        "sha256": "caeed6f4a679c35539ffaf124f6c4ab4a8416917f7d8796279dc52b74026059d",
+        "size": 67122320,
+        "tool": "swiftlint",
+        "upstream_version": "0.65.1",
+        "url": "https://github.com/realm/SwiftLint/releases/download/0.65.1/swiftlint_linux_amd64.zip"
+      },
+      "macos_arm64": {
+        "abi_floor": {
+          "kernel": null,
+          "libc": null,
+          "libstdcxx": null
+        },
+        "archive": {
+          "format": "zip",
+          "members": [
+            {
+              "is_executable": true,
+              "mode": "0o755",
+              "name": "swiftlint",
+              "size": 37396744
+            },
+            {
+              "is_executable": false,
+              "mode": "0o644",
+              "name": "LICENSE",
+              "size": 1094
+            }
+          ]
+        },
+        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "cpu": "arm64",
+        "delivery_class": "standalone",
+        "executable": "swiftlint",
+        "executable_sha256": "52112ece2dfa99c2442a1367f9a365d43784714cf224c3675bf8bc2f18ebd7c8",
+        "interpreter": null,
+        "licenses": [
+          {
+            "name": "MIT",
+            "source": "https://github.com/realm/SwiftLint/blob/0.65.1/LICENSE"
+          }
+        ],
+        "linkage": "dynamic",
+        "needed_shared_libraries": [],
+        "os": "macos",
+        "runtime_files": [],
+        "sha256": "c1e429b0599cf1b516f369a2d9ec04eaf0e436f3c12b637df8851fa52ff694d0",
+        "size": 11952647,
+        "tool": "swiftlint",
+        "upstream_version": "0.65.1",
+        "url": "https://github.com/realm/SwiftLint/releases/download/0.65.1/portable_swiftlint.zip"
+      },
+      "macos_x86_64": {
+        "abi_floor": {
+          "kernel": null,
+          "libc": null,
+          "libstdcxx": null
+        },
+        "archive": {
+          "format": "zip",
+          "members": [
+            {
+              "is_executable": true,
+              "mode": "0o755",
+              "name": "swiftlint",
+              "size": 37396744
+            },
+            {
+              "is_executable": false,
+              "mode": "0o644",
+              "name": "LICENSE",
+              "size": 1094
+            }
+          ]
+        },
+        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "cpu": "x86_64",
+        "delivery_class": "standalone",
+        "executable": "swiftlint",
+        "executable_sha256": "52112ece2dfa99c2442a1367f9a365d43784714cf224c3675bf8bc2f18ebd7c8",
+        "interpreter": null,
+        "licenses": [
+          {
+            "name": "MIT",
+            "source": "https://github.com/realm/SwiftLint/blob/0.65.1/LICENSE"
+          }
+        ],
+        "linkage": "dynamic",
+        "needed_shared_libraries": [],
+        "os": "macos",
+        "runtime_files": [],
+        "sha256": "c1e429b0599cf1b516f369a2d9ec04eaf0e436f3c12b637df8851fa52ff694d0",
+        "size": 11952647,
+        "tool": "swiftlint",
+        "upstream_version": "0.65.1",
+        "url": "https://github.com/realm/SwiftLint/releases/download/0.65.1/portable_swiftlint.zip"
+      },
+      "windows_arm64": {
+        "abi_floor": {
+          "kernel": null,
+          "libc": null,
+          "libstdcxx": null
+        },
+        "archive": {
+          "format": "zip",
+          "members": [
+            {
+              "is_executable": true,
+              "mode": "0o0",
+              "name": "swiftlint.exe",
+              "size": 68034048
+            }
+          ]
+        },
+        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "cpu": "arm64",
+        "delivery_class": "standalone",
+        "executable": "swiftlint.exe",
+        "executable_sha256": "c9898d7ea88c49770ce785febe82ca40f1dcec35fdd7134eb3703a3163ea4fc4",
+        "interpreter": null,
+        "licenses": [
+          {
+            "name": "MIT",
+            "source": "https://github.com/realm/SwiftLint/blob/0.65.1/LICENSE"
+          }
+        ],
+        "linkage": "dynamic",
+        "needed_shared_libraries": [],
+        "os": "windows",
+        "runtime_files": [],
+        "sha256": "caeb95d6f066c1a81be1d002aa71e7104ac888d77d1b5119fa974b07439589ea",
+        "size": 27631438,
+        "tool": "swiftlint",
+        "upstream_version": "0.65.1",
+        "url": "https://github.com/realm/SwiftLint/releases/download/0.65.1/SwiftLint.arm64.zip"
+      },
+      "windows_x86_64": {
+        "abi_floor": {
+          "kernel": null,
+          "libc": null,
+          "libstdcxx": null
+        },
+        "archive": {
+          "format": "zip",
+          "members": [
+            {
+              "is_executable": true,
+              "mode": "0o0",
+              "name": "swiftlint.exe",
+              "size": 73289216
+            }
+          ]
+        },
+        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "cpu": "x86_64",
+        "delivery_class": "standalone",
+        "executable": "swiftlint.exe",
+        "executable_sha256": "c6a89c138e3b65e894208ad642306641064da8d49efa75d3ce2b2c086f5bf691",
+        "interpreter": null,
+        "licenses": [
+          {
+            "name": "MIT",
+            "source": "https://github.com/realm/SwiftLint/blob/0.65.1/LICENSE"
+          }
+        ],
+        "linkage": "dynamic",
+        "needed_shared_libraries": [],
+        "os": "windows",
+        "runtime_files": [],
+        "sha256": "7bc65a2eb0829cb16c358ec1725577b9dbd2bb987e924193f1e12f45b458e074",
+        "size": 28540883,
+        "tool": "swiftlint",
+        "upstream_version": "0.65.1",
+        "url": "https://github.com/realm/SwiftLint/releases/download/0.65.1/SwiftLint.amd64.zip"
       }
     },
     "taplo": {

@@ -1,5 +1,5 @@
 use super::common::{
-    FileFinding, ParseError, as_text, code_name, excerpt, finding, known_native, unformatted_at,
+    FileFinding, ParseError, as_text, code_name, excerpt, finding, known_native, unformatted_file,
 };
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
@@ -106,7 +106,7 @@ fn reported(block: &Block<'_>) -> FileFinding {
             .collect()
     };
     if block.start.is_none() && message.is_empty() {
-        return unformatted_at(TOOL, block.file, 1, 1, ColumnEncoding::Scalars);
+        return unformatted_file(TOOL, block.file);
     }
     finding(
         TOOL,
@@ -118,7 +118,7 @@ fn reported(block: &Block<'_>) -> FileFinding {
             message.join(" ")
         },
         ToolSeverity::Error,
-        block.start.unwrap_or(TextPosition { line: 1, column: 1 }),
+        block.start.unwrap_or(TextPosition::FILE),
         ColumnEncoding::ScalarsTabs { width: 8 },
     )
 }
@@ -138,8 +138,8 @@ fn locate<'input>(line: &str, files: &[&'input str]) -> Option<(&'input str, Tex
         (row, parts.next()?.split(['-', ' ']).next()?)
     };
     let start = TextPosition {
-        line: row.parse::<u64>().ok()?.max(1),
-        column: column.parse::<u64>().ok()?.max(1),
+        line: row.parse().ok()?,
+        column: column.parse().ok()?,
     };
     Some((file, start))
 }

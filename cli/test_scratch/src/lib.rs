@@ -329,7 +329,6 @@ mod tests {
     use std::fs::Permissions;
     #[cfg(unix)]
     use std::os::unix::fs::PermissionsExt as _;
-    #[cfg(unix)]
     use std::process::Command;
 
     fn directory_link(target: &Path, link: &Path) -> io::Result<()> {
@@ -561,7 +560,6 @@ mod tests {
         assert!(made.is_dir());
     }
 
-    #[cfg(unix)]
     #[test]
     fn dropping_the_guard_kills_and_reaps_the_child() {
         let child = KillOnDrop::new(

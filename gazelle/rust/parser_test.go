@@ -3,6 +3,7 @@ package rust
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -607,8 +608,36 @@ fn declaration();
 	if facts := mustParse(t, "attr.rs", "#[ cfg ( test ) ] mod a;"); !facts.HasCfgTest {
 		t.Error("spaced cfg(test) not recognized")
 	}
-	if _, err := ParseFacts("attr.rs", []byte("#[tokio::test]\nasync fn t() {}\n")); err == nil {
-		t.Error("path attribute ending in test must be ambiguous")
+}
+
+func TestParseTestMacroMarksTest(t *testing.T) {
+	const body = "async fn t() { dev::f(); }\n"
+	for _, tc := range []struct{ name, src, refs string }{
+		{"top level", "#[tokio::test]\n" + body, "tokio:false dev:true"},
+		{"arguments", "#[tokio::test(flavor = \"multi_thread\")]\n" + body, "tokio:false dev:true"},
+		{"leading colons", "#[::tokio::test]\n" + body, "tokio:false dev:true"},
+		{"gated", "#[cfg(test)]\n#[tokio::test]\n" + body, "tokio:true dev:true"},
+		{"test module", "#[cfg(test)]\nmod tests {\n#[tokio::test]\n" + body + "}\n", "tokio:true dev:true"},
+	} {
+		facts, err := ParseFacts("src/lib.rs", []byte(tc.src))
+		if err != nil {
+			t.Errorf("%s: %v", tc.name, err)
+			continue
+		}
+		var refs []string
+		for _, ref := range facts.PathRefs {
+			refs = append(refs, fmt.Sprintf("%s:%v", ref.Path, ref.CfgTest))
+		}
+		if got := strings.Join(refs, " "); got != tc.refs || !facts.HasTestAttr {
+			t.Errorf("%s: refs = %q, test = %v, want %q and a test", tc.name, got, facts.HasTestAttr, tc.refs)
+		}
+	}
+}
+
+func TestParseTestScopeSettlesAmbiguity(t *testing.T) {
+	facts := mustParse(t, "src/lib.rs", "#[cfg(test)]\nmod tests {\n#[cfg(any(test, unix))]\nuse helper::Thing;\n#[cfg_attr(test, ignore)]\nfn f() {}\n}\n")
+	if len(facts.Uses) != 1 || !facts.Uses[0].CfgTest {
+		t.Errorf("uses = %+v, want one test-only use", facts.Uses)
 	}
 }
 
@@ -933,5 +962,36 @@ struct D;
 	}
 	if strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Errorf("path refs = %v, want %v", got, want)
+	}
+}
+
+func TestParseIncludes(t *testing.T) {
+	cases := map[string]struct {
+		src  string
+		want []IncludeRef
+	}{
+		"const":          {"const A: &str = include_str!(\"a.txt\");\n", []IncludeRef{{Path: "a.txt"}}},
+		"raw string":     {"static A: &[u8] = include_bytes!(r#\"a.bin\"#,);\n", []IncludeRef{{Path: "a.bin"}}},
+		"qualified":      {"const A: &str = std::include_str!(\"a.txt\");\n", []IncludeRef{{Path: "a.txt"}}},
+		"item":           {"include!(\"a.in\");\n", []IncludeRef{{Path: "a.in"}}},
+		"macro argument": {"fn f() { println!(\"{}\", include_str!(\"a.txt\")); }\n", []IncludeRef{{Path: "a.txt"}}},
+		"crate doc":      {"#![doc = include_str!(\"../README.md\")]\n", []IncludeRef{{Path: "../README.md"}}},
+		"item doc":       {"#[cfg_attr(doc, doc = include_str!(\"a.md\"))]\npub struct S;\n", []IncludeRef{{Path: "a.md"}}},
+		"inline module":  {"mod m { const A: &str = include_str!(\"a.txt\"); }\n", []IncludeRef{{Path: "a.txt"}}},
+		"test scope":     {"#[cfg(test)]\nmod tests { const A: &str = include_str!(\"a.txt\"); }\n", []IncludeRef{{Path: "a.txt", CfgTest: true}}},
+		"built path":     {"include!(concat!(env!(\"OUT_DIR\"), \"/a.rs\"));\n", nil},
+		"quoted code":    {"fn f() { quote!(include_str!(\"a.txt\")); }\n", nil},
+		"comment":        {"// include_str!(\"a.txt\")\n", nil},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			facts, err := ParseFacts("lib.rs", []byte(tc.src))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := slices.Compact(facts.Includes); !slices.Equal(got, tc.want) {
+				t.Errorf("includes = %v, want %v", got, tc.want)
+			}
+		})
 	}
 }

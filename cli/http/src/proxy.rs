@@ -11,6 +11,12 @@ const PROXY_VARIABLES: [&str; 6] = [
     "HTTP_PROXY",
 ];
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ProxyInUse {
+    pub address: String,
+    pub variable: &'static str,
+}
+
 #[derive(Clone, Debug)]
 pub(crate) struct Proxies {
     https: Result<Option<Proxy>, Error>,
@@ -34,6 +40,19 @@ impl Proxies {
                 .transpose(),
         }
     }
+}
+
+#[inline]
+pub fn proxy_in_use(env: &dyn Fn(&str) -> Option<String>) -> Result<Option<ProxyInUse>, Error> {
+    first(&|name| crate::set_value(env, name), &PROXY_VARIABLES)
+        .map(|(variable, value)| {
+            let found = proxy(variable, &value, &[])?;
+            Ok(ProxyInUse {
+                address: format!("{}:{}", found.host(), found.port()),
+                variable,
+            })
+        })
+        .transpose()
 }
 
 fn first(

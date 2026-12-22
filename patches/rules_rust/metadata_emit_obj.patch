@@ -1,7 +1,7 @@
 Upstream: hermeticbuild/rules_rust#141
 --- a/rust/private/rustc.bzl
 +++ b/rust/private/rustc.bzl
-@@ -2373,7 +2373,7 @@
+@@ -2344,7 +2344,7 @@
  
      args_metadata = None
      if build_metadata:

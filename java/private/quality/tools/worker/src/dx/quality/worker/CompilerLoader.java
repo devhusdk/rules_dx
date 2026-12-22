@@ -75,7 +75,16 @@ public final class CompilerLoader {
   /** Runs {@code task} with the loader of {@code jars} as the thread's context class loader. */
   public static <T> T within(final List<String> jars, final LoaderTask<T> task)
       throws IOException, ReflectiveOperationException {
-    final ClassLoader loader = get(jars);
+    return within(jars, task, URLClassLoader::new);
+  }
+
+  /**
+   * Runs {@code task} like {@link #within(List, LoaderTask)}, with a loader {@code factory} opens.
+   */
+  public static <T> T within(
+      final List<String> jars, final LoaderTask<T> task, final Factory factory)
+      throws IOException, ReflectiveOperationException {
+    final ClassLoader loader = get(jars, factory);
     final Thread thread = Thread.currentThread();
     final ClassLoader previous = thread.getContextClassLoader();
     try {
@@ -95,8 +104,8 @@ public final class CompilerLoader {
 
   /** Opens the loader of a toolchain. */
   @FunctionalInterface
-  interface Factory {
+  public interface Factory {
     /** Opens a loader over {@code urls} with {@code parent}. */
-    ClassLoader open(URL[] urls, ClassLoader parent);
+    ClassLoader open(URL[] urls, ClassLoader parent) throws IOException;
   }
 }

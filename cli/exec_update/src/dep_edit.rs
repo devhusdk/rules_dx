@@ -1048,7 +1048,6 @@ fn manifest_need(ecosystem: Ecosystem, kind: ConfiguredKind) -> String {
 
 #[cfg(test)]
 mod tests {
-    #[cfg(unix)]
     mod pins_regeneration {
         use super::*;
         use crate::test_env::NoQuery;
@@ -1258,10 +1257,7 @@ mod tests {
     use super::*;
     use dx_plan::args;
     use dx_testing::cli;
-    #[cfg(unix)]
-    use std::io;
-
-    use std::io::ErrorKind;
+    use std::io::{self, ErrorKind};
 
     const VERB: EditVerb = EditVerb {
         command: "update",

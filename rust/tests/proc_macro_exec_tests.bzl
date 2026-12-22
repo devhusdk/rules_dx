@@ -4,6 +4,7 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@rules_rust//rust:defs.bzl", "rust_analyzer_aspect", "rust_clippy_aspect", "rust_common", "rust_unpretty_aspect", "rustfmt_aspect")
 load("@rules_rust//rust/private:providers.bzl", "ProcMacroExecInfo", "RustAnalyzerInfo")
 load("@rules_rust//rust/private:utils.bzl", "encode_label_as_crate_name")
+load("//core/quality:sources.bzl", "single_target")
 load("//deploy/private:sbom.bzl", "DxSbomInfo", "dx_sbom_aspect", "sbom_crate_line")
 load("//rust/private/quality:rust_clippy.bzl", "DxClippyInfo", "dx_clippy_aspect")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
@@ -15,6 +16,33 @@ _FIXTURES = "//rust/tests/fixtures/proc_macro_exec:"
 _FIXTURE_PATH = "rust/tests/fixtures/proc_macro_exec/"
 
 _MACROS = ["proc_macro_exec_dx", "upstream_macro"]
+
+_FORWARDED_ATTRS = ["actual", "target_actual", "upstream"]
+
+_LINT_OVERRIDE = {
+    "//rust/private/quality:shipped_clippy_flags": ["-Dmissing_docs"],
+    "@rules_rust//rust/settings:clippy_flag": ["-Amissing_docs"],
+}
+
+_ClippyActionsInfo = provider(
+    doc = "The dx Clippy actions behind a proc macro forwarder.",
+    fields = {"actions": "list of Action: those of the target and of every target it forwards, in any configuration"},
+)
+
+def _clippy_actions_aspect_impl(target, ctx):
+    actions = [action for action in target.actions if action.mnemonic == "Clippy"]
+    for name in _FORWARDED_ATTRS:
+        forwarded = single_target(getattr(ctx.rule.attr, name, None))
+        if forwarded != None and _ClippyActionsInfo in forwarded:
+            actions.extend(forwarded[_ClippyActionsInfo].actions)
+    return [_ClippyActionsInfo(actions = actions)]
+
+_clippy_actions_aspect = aspect(
+    implementation = _clippy_actions_aspect_impl,
+    doc = "Collects the Clippy actions dx_clippy_aspect declares behind a proc macro forwarder.",
+    attr_aspects = _FORWARDED_ATTRS,
+    required_aspect_providers = [DxClippyInfo],
+)
 
 _ExecDepsInfo = provider(doc = "Labels a crate lists in proc_macro_deps.", fields = {"labels": "The proc_macro_deps labels."})
 
@@ -63,6 +91,21 @@ def _check_rust_analyzer_generated(env, _ctx, target):
 def _check_clippy(env, _ctx, target):
     """The dx clippy aspect lints a forwarded proc macro."""
     asserts.true(env, len(target[DxClippyInfo].diagnostics) > 0, "no clippy diagnostics for " + str(target.label))
+
+def _check_clippy_override(env, _ctx, target):
+    """One Clippy lints a forwarded proc macro, with the workspace's flag after the shipped one it overrides, and reads the Clippy metadata of its crate deps."""
+    info = target[DxClippyInfo]
+    actions = target[_ClippyActionsInfo].actions
+    asserts.equals(env, 1, len(actions), "want one Clippy action behind " + str(target.label))
+    asserts.true(env, len(info.deps) > 0, "{} has no crate deps".format(target.label))
+    for action in actions:
+        outputs = action.outputs.to_list()
+        asserts.equals(env, [], [f.path for f in info.diagnostics if f not in outputs], "Clippy does not write the diagnostics dx lint reads")
+        given = [flag for flags in _LINT_OVERRIDE.values() for flag in flags]
+        asserts.equals(env, given, [arg for arg in action.argv if arg.endswith("missing_docs")], "the missing_docs flags of the Clippy action")
+        inputs = action.inputs.to_list()
+        unread = [str(owner) for owner, dep in info.deps.items() if dep.variant == None or dep.variant.crate_info.metadata not in inputs]
+        asserts.equals(env, [], unread, "Clippy does not read the Clippy metadata of these deps")
 
 def _check_test_crate(env, ctx, target):
     """A test of a proc macro forwarder builds the proc macro and its crate deps, not its native link deps, for the target platform."""
@@ -113,6 +156,7 @@ def _check_renamed(env, ctx, target):
 
 _CHECKS = {
     "clippy": _check_clippy,
+    "clippy_override": _check_clippy_override,
     "crates": _check_crates,
     "fails": _check_fails,
     "instrumented": _check_instrumented,
@@ -149,6 +193,13 @@ _observe_test = analysistest.make(
     extra_target_under_test_aspects = [_exec_deps_aspect, dx_sbom_aspect, rust_analyzer_aspect, dx_clippy_aspect, rust_clippy_aspect, rustfmt_aspect],
 )
 
+_lint_override_test = analysistest.make(
+    _impl,
+    attrs = _ATTRS,
+    config_settings = {str(Label(setting)): flags for setting, flags in _LINT_OVERRIDE.items()},
+    extra_target_under_test_aspects = [dx_clippy_aspect, _clippy_actions_aspect],
+)
+
 _failure_test = analysistest.make(_impl, attrs = _ATTRS, expect_failure = True)
 
 _renamed_test = analysistest.make(
@@ -166,6 +217,7 @@ _unpretty_test = analysistest.make(
 
 _KINDS = {
     "failure": _failure_test,
+    "lint_override": _lint_override_test,
     "observe": _observe_test,
     "renamed": _renamed_test,
     "unpretty": _unpretty_test,
@@ -178,6 +230,8 @@ _CASES = [
     struct(name = "test_of_dx_macro", target = "dx_macro_test", kind = "observe", checks = ["test_crate"], crates = ["proc_macro_exec_macro_only"]),
     struct(name = "dx_macro", target = "dx_macro", kind = "observe", checks = ["clippy", "rust_analyzer"]),
     struct(name = "upstream_macro", target = "upstream_macro", kind = "observe", checks = ["clippy", "instrumented", "rust_analyzer", "rust_analyzer_dylib", "upstream_lint"]),
+    struct(name = "dx_macro_lint_override", target = "dx_macro", kind = "lint_override", checks = ["clippy_override"]),
+    struct(name = "upstream_macro_lint_override", target = "upstream_macro", kind = "lint_override", checks = ["clippy_override"]),
     struct(name = "generated_macro", target = "generated_macro", kind = "observe", checks = ["rust_analyzer_generated", "rustfmt"]),
     struct(name = "unpretty", target = "upstream_macro", kind = "unpretty", checks = ["unpretty"]),
     struct(name = "raw_in_deps", target = "raw_user", kind = "failure", checks = ["fails"], message = "without an exec-configured copy"),

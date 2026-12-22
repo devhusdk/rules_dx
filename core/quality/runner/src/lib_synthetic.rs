@@ -1,10 +1,11 @@
 use alloc::collections::BTreeMap;
 
+use quality_parse::outcome::{assemble, validate_request};
 use quality_result::proto::{Diagnostic, QualityResult, Severity};
 
 use super::{
-    FileInput, RunnerError, StageSpec, Texts, assemble, full_selection, max_rounds_for_capability,
-    run_convergence, validate_request,
+    FileInput, RunnerError, StageSpec, Texts, full_selection, max_rounds_for_capability,
+    run_convergence,
 };
 
 pub(crate) const SYNTHETIC_TOOLS: &[&str] = &["fmt-a", "lint-a", "lint-b"];

@@ -290,10 +290,10 @@ fn read_record_side(current: &Path, link: &str) -> Result<(PathBuf, GenerationId
 }
 
 fn foreign_parent(workspace_root: &Path) -> Option<PathBuf> {
-    let dx = state::dx_dir(workspace_root);
+    let cache = workspace_root.join(state::CACHE_DIR);
     let local = state::local_dir(workspace_root);
     let setups = local.join(SETUPS_DIR_NAME);
-    [dx, local, setups]
+    [cache, local, setups]
         .into_iter()
         .find(|dir| fs::metadata(dir).is_ok_and(|meta| !meta.is_dir()))
 }

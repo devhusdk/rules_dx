@@ -99,14 +99,14 @@ fn fmt_error(error: &str, file: &str) -> Option<FileFinding> {
         .strip_prefix(':')?
         .split_once(": ")?;
     let (rule, message) = detail.split_once(": ")?;
-    let line = row.parse::<u64>().ok()?.max(1);
+    let line = row.parse().ok()?;
     Some(finding(
         TOOL,
         file,
         rule.to_owned(),
         message.to_owned(),
         ToolSeverity::Error,
-        TextPosition { line, column: 1 },
+        TextPosition { line, column: 0 },
         ColumnEncoding::Scalars,
     ))
 }
@@ -155,8 +155,8 @@ pub fn parse_opa_check(
                     problem.message,
                     ToolSeverity::Error,
                     TextPosition {
-                        line: location.row.max(1),
-                        column: location.col.max(1),
+                        line: location.row,
+                        column: location.col,
                     },
                     ColumnEncoding::Scalars,
                 ));
@@ -290,7 +290,7 @@ mod tests {
     }
 
     #[test]
-    fn an_empty_module_is_shown_on_the_first_line() {
+    fn an_empty_module_is_shown_on_the_file() {
         let fmt = parse_opa_fmt(
             b"",
             b"failed to format Rego source file: /s/a.rego:0: rego_parse_error: empty module\n",
@@ -308,11 +308,7 @@ mod tests {
             let found = result.unwrap_or_else(|err| panic!("{command}: {err}"));
             assert_eq!(found.len(), 1, "{command}");
             assert_eq!(found[0].finding.message, "empty module", "{command}");
-            assert_eq!(
-                found[0].finding.start,
-                TextPosition { line: 1, column: 1 },
-                "{command}"
-            );
+            assert_eq!(found[0].finding.start, TextPosition::FILE, "{command}");
         }
     }
 

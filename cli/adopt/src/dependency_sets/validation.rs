@@ -5,7 +5,6 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use core::slice;
 use dx_ecosystems::Ecosystem;
 use dx_module_bazel::identity;
-use std::path::Component;
 use std::path::Path;
 
 const BAZEL_PACKAGE_CHARSET: &str = "bazel module names use [A-Za-z0-9_.-] only";
@@ -55,6 +54,7 @@ pub(super) fn hub_set(
         name: name.to_owned(),
         repository: ecosystem.uses_repository().then(|| name.to_owned()),
         scopes: scopes.into_iter().collect(),
+        unread: None,
     };
     validate_set(&set)?;
     Ok(set)
@@ -125,33 +125,9 @@ fn valid_name(name: &str) -> bool {
 }
 
 fn escapes_workspace(path: &str) -> bool {
-    if path.contains('\\') || path.starts_with('/') || has_drive_prefix(path) {
-        return true;
-    }
-    if Path::new(path)
-        .components()
-        .any(|component| matches!(component, Component::Prefix(_) | Component::RootDir))
-    {
-        return true;
-    }
-    let mut depth = 0i32;
-    for part in path.split('/') {
-        match part {
-            "" | "." => {}
-            ".." => {
-                depth = depth.saturating_sub(1i32);
-                if depth < 0i32 {
-                    return true;
-                }
-            }
-            _ => depth = depth.saturating_add(1i32),
-        }
-    }
-    false
-}
-
-const fn has_drive_prefix(path: &str) -> bool {
-    matches!(path.as_bytes(), &[first, b':', ..] if first.is_ascii_alphabetic())
+    path.contains('\\')
+        || dx_path::drive_prefix(path)
+        || dx_path_core::join_relative("", path).is_none()
 }
 
 pub(super) fn manifest_dir(manifests: &[String]) -> String {

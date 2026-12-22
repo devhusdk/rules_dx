@@ -301,12 +301,8 @@ pub(crate) fn hex_main(
 }
 
 fn hex_publish(env: &Env, files: &[PathBuf], package_name: &str, version: &str, tool: &str) -> i32 {
-    let secrets = match HEX_GATE.authorize(|key: &str| env.or_empty(key)) {
-        Ok(secrets) => secrets,
-        Err(error) => {
-            stderr_line(format_args!("{error}"));
-            return 1;
-        }
+    let Some(secrets) = HEX_GATE.live_secrets(|key: &str| env.or_empty(key), None) else {
+        return 1;
     };
     let Some(program) = which_on_path(env, tool) else {
         stderr_line(format_args!(

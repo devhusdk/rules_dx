@@ -151,12 +151,8 @@ pub(crate) fn npm_deploy_main_checked(
     ));
     stdout_line(format_args!("  feed: {}", feed_dir.display()));
     if OwnerGate::requested(|key: &str| env.or_empty(key)) {
-        let secrets = match NPM_GATE.authorize(|key: &str| env.or_empty(key)) {
-            Ok(secrets) => secrets,
-            Err(error) => {
-                stderr_line(format_args!("{error}"));
-                return 1;
-            }
+        let Some(secrets) = NPM_GATE.live_secrets(|key: &str| env.or_empty(key), None) else {
+            return 1;
         };
         if let Some(error) = npm_provenance_unavailable(env, &provenance) {
             stderr_line(format_args!("{error}"));

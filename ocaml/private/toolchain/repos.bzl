@@ -23,6 +23,7 @@ CELL_ALIASES = {
     "stdlib_cmi": "//:lib/ocaml/stdlib.cmi",
     "stdlib_cmis": "//:stdlib_cmis",
     "str": "//:str",
+    "threads": "//:threads",
     "tree": "//:tree",
     "unix": "//:unix",
 }

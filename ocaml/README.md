@@ -40,9 +40,13 @@ How each package builds:
 - A package that does not build with dune needs
   `opam.annotation(package, build_file, strip_prefix)`.
 
-`@dx_ocaml_toolchains//:unix` and `:str` are the compiler's own `unix` and
-`str` libraries. Put them in the `deps` of your modules, or of packages you
-build by hand.
+The compiler comes with libraries you can put in the `deps` of your
+modules, or of packages you build by hand:
+
+- `@dx_ocaml_toolchains//:unix`: the `Unix` module.
+- `@dx_ocaml_toolchains//:str`: the `Str` module.
+- `@dx_ocaml_toolchains//:threads`: the `Thread` and `Event` modules. It
+  brings `unix` with it.
 
 ### Dune libraries
 
@@ -116,7 +120,8 @@ bisect_ppx instrumenter on the hand-written `.ml` files of each
 
 A module that sets its own `ppx` is left alone. To cover such a module:
 
-1. Link `@rules_dx//ocaml:bisect_ppx_rewriter` into your ppxlib driver.
+1. Link `@rules_dx//ocaml:bisect_ppx_rewriter` into your ppxlib driver, the
+   `ocaml_binary` that `ppx` names.
 2. Set `coverage_ppx = True` on the module.
 
 Under coverage, the macro then adds only `-loc-filename <package>/<file>`

@@ -39,6 +39,7 @@ test_suite(
         "//ocaml/tests/fixtures/native:native_coverage_test",
         "//ocaml/tests/fixtures/native:native_test",
         "//ocaml/tests/fixtures/native:stub_test",
+        "//ocaml/tests/fixtures/native:threads_test",
         "//ocaml/tests/fixtures/negative:declared_dep_is_a_compile_input_test",
         "//ocaml/tests/fixtures/negative:native_link_passes_static_stub_test",
         "//ocaml/tests/fixtures/negative:native_link_uses_hermetic_c_tools_test",
@@ -48,6 +49,8 @@ test_suite(
         "//ocaml/tests/fixtures/runtime:greet_coverage_files_test",
         "//ocaml/tests/fixtures/runtime:greet_coverage_filter_test",
         "//ocaml/tests/fixtures/runtime:greet_test",
+        "//ocaml/tests/fixtures/runtime:rewritten_test",
+        "//ocaml/tests/fixtures/runtime:threads_test",
     ],
 )
 

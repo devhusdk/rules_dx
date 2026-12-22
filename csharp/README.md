@@ -50,8 +50,17 @@ The `csharp/tests/fixtures/adopt_csharp` tree shows a full run.
 
 ## Quality
 
-`csharpier` formats, `roslyn` lints and `csc` typechecks. dx fetches all
-three, so you install nothing:
+`csharpier` formats, `roslyn` lints and `csc` typechecks. None of them runs
+until you turn it on in `dx.toml`:
+
+```toml
+[families.csharp]
+format = ["csharpier"]
+lint = ["roslyn", "typos"]
+typecheck = ["csc"]
+```
+
+dx fetches all three, so you install nothing:
 
 ```sh
 bazel run @rules_dx//dx/launch:dx -- format //app/...

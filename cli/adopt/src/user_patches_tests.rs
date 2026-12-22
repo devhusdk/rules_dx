@@ -507,6 +507,28 @@ fn keeps_a_prebuilt_runtimes_tag_the_consumer_has() {
     assert!(tags.is_empty(), "{tags:?}");
 }
 
+fn imports(include: &ModuleFile) -> Vec<Option<&str>> {
+    include
+        .calls_named("use_repo")
+        .map(|call| first_str(call, 1, "repo_name"))
+        .collect()
+}
+
+#[test]
+fn imports_the_repository_the_llvm_extension_asks_the_root_module_for() {
+    assert_eq!(imports(&llvm_include(CONSUMER)), [Some("llvm-project")]);
+}
+
+#[test]
+fn leaves_the_llvm_import_to_a_consumer_that_uses_the_extension() {
+    let module = format!(
+        "{CONSUMER}bazel_dep(name = \"llvm\", version = \"0.8.27\")\nllvm = use_extension(\"@llvm//extensions:llvm.bzl\", \"llvm\")\nuse_repo(llvm, \"llvm-project\")\n"
+    );
+    let include = llvm_include(&module);
+    assert_eq!(runtimes_tags(&include).len(), 1);
+    assert_eq!(imports(&include), []);
+}
+
 #[test]
 fn gives_no_runtimes_tag_for_an_override_the_consumer_writes() {
     let module = format!(

@@ -1,3 +1,5 @@
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("//core:pins_data.bzl", "PINS")
 load("//php:defs.bzl", "php_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -9,6 +11,13 @@ exports_files([
     "lang.json",
     "pins.json",
 ])
+
+write_file(
+    name = "php_version_file",
+    out = "php_version",
+    content = [PINS["dx_php"]["version"]],
+    visibility = ["//visibility:public"],
+)
 
 toolchain_type(
     name = "toolchain_type",

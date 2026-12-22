@@ -10,7 +10,7 @@ mod tests {
     use std::io;
     use std::path::Path;
 
-    use dx_lock::{Download, Error, Lock, Outcome, Spec};
+    use dx_lock::{Download, Error, Lock, Outcome, Resolver as _, Scratch, Spec};
     use dx_lock_testing::NoFetch;
     use php_lock::Php;
 
@@ -110,7 +110,13 @@ mod tests {
     fn lock(dir: &Path, remote: &dyn Download) -> Result<Outcome, Error> {
         let hub = dx_families::hub("composer").expect("composer is registered");
         let spec = Spec::from(hub);
-        dx_lock_testing::lock(&spec, dir, &Php::new(&spec, PHP, remote), &NoFetch)
+        let php = pinned(PHP);
+        let resolver = Php::new(&spec, php.path().join("php_version"), remote);
+        dx_lock_testing::lock(&spec, dir, &resolver, &NoFetch)
+    }
+
+    fn pinned(version: &str) -> dx_lock_testing::TempDir {
+        dx_lock_testing::dir_with(&[("php_version", version)])
     }
 
     fn archives(remote: &Remote) -> Vec<String> {
@@ -310,7 +316,9 @@ mod tests {
                         "acme/log 3.1.0 replaces psr/log-implementation 3.1.0, but acme/app 1.0.0 requires psr/log-implementation ^1.0",
                     )
                 } else {
-                    Error::missing("psr/log-implementation: not found")
+                    Error::missing(
+                        "psr/log-implementation: not found; it is required by acme/app. If another package provides it, require that package in composer.json",
+                    )
                 };
                 assert_eq!(outcome, Err(want), "{case}");
             }
@@ -903,6 +911,93 @@ mod tests {
     }
 
     #[test]
+    fn a_release_with_an_unreadable_requirement_does_not_stop_an_older_one_from_being_required() {
+        let needs =
+            |version: &str, range: &str| release(version, json!({"require": {"acme/base": range}}));
+        let catalog = Catalog(&[
+            ("acme/base", json!([release("1.0.0", json!({}))])),
+            (
+                "acme/lib",
+                json!([needs("1.1.0", "^2.0-beta1"), needs("1.0.0", "^1.0")]),
+            ),
+        ]);
+        let dir = set(&json!({"require": {"acme/lib": "1.0.*"}}).to_string());
+        assert_eq!(lock(dir.path(), &catalog), Ok(Outcome::Written));
+        assert_eq!(
+            locked(dir.path()),
+            [("acme/base", "1.0.0"), ("acme/lib", "1.0.0")].map(|(name, version)| (
+                name.to_owned(),
+                version.to_owned(),
+                false
+            ))
+        );
+    }
+
+    #[test]
+    fn a_new_pinned_php_locks_again() {
+        let hub = dx_families::hub("composer").expect("composer is registered");
+        let spec = Spec::from(hub);
+        let php = |version: &str, range: &str| release(version, json!({"require": {"php": range}}));
+        let catalog = Catalog(&[(
+            "acme/lib",
+            json!([php("1.1.0", "~8.4.0"), php("1.0.0", "^8.0")]),
+        )]);
+        let dir = set(&json!({"require": {"acme/lib": "^1.0"}}).to_string());
+        for (version, outcome, want) in [
+            ("8.4.2", Outcome::Written, "1.1.0"),
+            ("8.4.2", Outcome::Fresh, "1.1.0"),
+            ("8.5.0", Outcome::Written, "1.0.0"),
+        ] {
+            let toolchain = pinned(version);
+            let resolver = Php::new(&spec, toolchain.path().join("php_version"), &catalog);
+            assert_eq!(
+                dx_lock_testing::lock(&spec, dir.path(), &resolver, &NoFetch),
+                Ok(outcome),
+                "{version}"
+            );
+            assert_eq!(
+                locked(dir.path()),
+                [("acme/lib".to_owned(), want.to_owned(), false)],
+                "{version}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_package_in_require_and_require_dev_satisfies_both() {
+        let catalog = Catalog(&[(
+            "acme/part",
+            json!(["2.0.0", "1.1.0", "1.0.0"].map(|version| release(version, json!({})))),
+        )]);
+        for (require, dev, want) in [
+            ("*", "^1.0", Some("1.1.0")),
+            ("^1.0", "*", Some("1.1.0")),
+            ("^2.0", "^1.0", None),
+        ] {
+            let manifest =
+                json!({"require": {"acme/part": require}, "require-dev": {"acme/part": dev}});
+            let dir = set(&manifest.to_string());
+            let outcome = lock(dir.path(), &catalog);
+            if let Some(version) = want {
+                assert_eq!(outcome, Ok(Outcome::Written), "{manifest}");
+                assert_eq!(
+                    locked(dir.path()),
+                    [("acme/part".to_owned(), version.to_owned(), false)],
+                    "{manifest}"
+                );
+            } else {
+                assert_eq!(
+                    outcome,
+                    Err(Error::new(
+                        "acme/part: no stable release satisfies the root"
+                    )),
+                    "{manifest}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn a_set_that_cannot_be_locked_says_why() {
         let needs = |name: &str, range: &str| json!({"require": {name: range}});
         let replaces =
@@ -930,6 +1025,19 @@ mod tests {
                 "acme/lib requires acme/base: \"dev-main\" is a branch constraint",
             ),
             (vec![], "acme/lib: not found"),
+            (
+                vec![
+                    (
+                        "acme/lib",
+                        json!([
+                            release("1.1.0", needs("acme/base", "^2.0-beta1")),
+                            release("1.0.0", needs("acme/base", "^1.0")),
+                        ]),
+                    ),
+                    ("acme/base", json!([release("1.0.0", json!({}))])),
+                ],
+                "acme/lib requires acme/base: \"2.0-beta1\" is not a release version: invalid digit found in string; to lock an older acme/lib, require one in composer.json",
+            ),
             (
                 vec![
                     (
@@ -1061,7 +1169,7 @@ mod tests {
                         json!([release("1.0.0", needs("acme/lib", "1.1.0"))]),
                     ),
                 ],
-                "the requirements do not settle on one version each",
+                "acme/lib does not settle on one version: acme/b requires acme/lib 1.0.0, which refuses 1.1.0",
             ),
         ] {
             let dir = set(&json!({"require": {"acme/lib": "^1.0"}}).to_string());
@@ -1253,6 +1361,10 @@ mod tests {
     }
 
     fn compare_with_every_set(seed: u64, with_offers: bool) {
+        let hub = dx_families::hub("composer").expect("composer is registered");
+        let spec = Spec::from(hub);
+        let php = pinned(PHP);
+        let scratch = Scratch::new().expect("scratch");
         let mut random = Random(seed);
         let names = ["acme/a", "acme/b", "acme/c", "acme/d", "acme/e"];
         let mut required_names = names.to_vec();
@@ -1296,14 +1408,23 @@ mod tests {
                 .collect();
             let solvable = any_fits(&root, &packages, &mut Picks::new());
 
-            let dir = set(&json!({"require": require(&root)}).to_string());
-            let outcome = lock(dir.path(), &Catalog(&entries));
+            let manifest = json!({"require": require(&root)}).to_string();
+            fs::write(scratch.set().join(&hub.manifest), manifest).expect("manifest");
+            let catalog = Catalog(&entries);
+            let outcome = Php::new(&spec, php.path().join("php_version"), &catalog)
+                .resolve(&scratch, None)
+                .map(|resolution| -> Vec<(String, String)> {
+                    resolution
+                        .packages
+                        .into_iter()
+                        .map(|package| (package.name, package.version))
+                        .collect()
+                });
             let text = || format!("set {case}: root {root:?}, packages {packages:?}, {outcome:?}");
-            if outcome.is_ok() {
-                let locked = locked(dir.path());
+            if let Ok(locked) = &outcome {
                 let picks: Picks<'_> = locked
                     .iter()
-                    .map(|(name, version, _)| {
+                    .map(|(name, version)| {
                         let (found, candidates) = packages
                             .iter()
                             .find(|package| package.0 == name)
@@ -1315,7 +1436,7 @@ mod tests {
                         (*found, pick)
                     })
                     .collect();
-                assert!(fits(&root, &picks), "{}, locked {locked:?}", text());
+                assert!(fits(&root, &picks), "{}", text());
                 assert_eq!(
                     needed(&root, &picks),
                     picks.keys().map(|name| (*name).to_owned()).collect(),
@@ -1375,10 +1496,11 @@ mod tests {
         let dir = set(MANIFEST);
         let hub = dx_families::hub("composer").expect("composer is registered");
         let spec = Spec::from(hub);
+        let php = pinned(PHP);
         let error = dx_lock_testing::lock(
             &spec,
             dir.path(),
-            &Php::new(&spec, PHP, &UnsafeArchive),
+            &Php::new(&spec, php.path().join("php_version"), &UnsafeArchive),
             &NoFetch,
         )
         .expect_err("dot dot");

@@ -14,13 +14,12 @@ use dx_semver::Version;
 use md5::{Digest as _, Md5};
 use serde_json::{Map, Value, json};
 use std::fs;
-use std::io::Cursor;
+use std::io::{self, Cursor, Write as _};
+use std::path::PathBuf;
 
 pub const METADATA: &str = "https://repo.packagist.org/p2";
 
 const ROOT: &str = "the root";
-
-const PHP_VERSION: &str = env!("DX_PHP_VERSION");
 
 const ROUNDS: usize = 64;
 
@@ -54,6 +53,7 @@ type Bound = [u64; 4];
 type Chosen = BTreeMap<String, Pick>;
 type Comparator = (Op, Version);
 type Refused = BTreeSet<(String, Version)>;
+type Roots = BTreeSet<(String, String)>;
 type Wanted = BTreeMap<String, Vec<Link>>;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -110,7 +110,7 @@ pub struct Constraint(Vec<Vec<Comparator>>);
 pub struct Php<'download> {
     download: &'download dyn Download,
     manifest: String,
-    runtime: String,
+    version_file: PathBuf,
     state: String,
 }
 
@@ -126,6 +126,7 @@ struct Search<'run> {
     pinned: &'run str,
     refused: Refused,
     releases: BTreeMap<String, Result<Vec<Release>, Error>>,
+    unreadable: BTreeMap<(String, Version), Error>,
 }
 
 struct Settled {
@@ -169,7 +170,7 @@ impl fmt::Debug for Php<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Php")
             .field("manifest", &self.manifest)
-            .field("runtime", &self.runtime)
+            .field("version_file", &self.version_file)
             .field("state", &self.state)
             .finish_non_exhaustive()
     }
@@ -210,11 +211,11 @@ impl<'download> Php<'download> {
 
     #[inline]
     #[must_use]
-    pub fn new(spec: &Spec, php: &str, download: &'download dyn Download) -> Self {
+    pub fn new(spec: &Spec, php_version: PathBuf, download: &'download dyn Download) -> Self {
         Self {
             download,
             manifest: spec.manifest.first().cloned().unwrap_or_default(),
-            runtime: php.to_owned(),
+            version_file: php_version,
             state: spec.state.first().cloned().unwrap_or_default(),
         }
     }
@@ -248,17 +249,19 @@ impl<'download> Php<'download> {
 
     fn select(
         &self,
-        roots: &BTreeMap<String, String>,
+        roots: &Roots,
         root_offers: &[Offer],
         old: Option<&Lock>,
     ) -> Result<Chosen, Error> {
-        let php = Version::parse(&self.runtime)
-            .map_err(|error| Error::new(format!("PHP {}: {error}", self.runtime)))?;
-        for (name, requirement) in roots.iter().filter(|root| is_php(root.0)) {
+        let pinned = fs::read_to_string(&self.version_file)
+            .map_err(|error| Error::new(format!("{}: {error}", self.version_file.display())))?;
+        let pinned = pinned.trim();
+        let php =
+            Version::parse(pinned).map_err(|error| Error::new(format!("PHP {pinned}: {error}")))?;
+        for (name, requirement) in roots.iter().filter(|root| is_php(&root.0)) {
             if !required(ROOT, name, requirement)?.allows(&php) {
                 return Err(Error::new(format!(
-                    "{ROOT} requires {name} {requirement}, but the pinned PHP is {}",
-                    self.runtime
+                    "{ROOT} requires {name} {requirement}, but the pinned PHP is {pinned}"
                 )));
             }
         }
@@ -270,9 +273,10 @@ impl<'download> Php<'download> {
         let mut search = Search {
             kept,
             php,
-            pinned: &self.runtime,
+            pinned,
             refused: Refused::new(),
             releases: BTreeMap::new(),
+            unreadable: BTreeMap::new(),
         };
         let mut open = vec![Refused::new()];
         let mut tried = BTreeSet::new();
@@ -293,7 +297,11 @@ impl<'download> Php<'download> {
                         start = settled.chosen;
                         clash
                     }
-                    None => return Ok(settled.chosen),
+                    None => {
+                        return search
+                            .downgrade(&settled.chosen)
+                            .map_or(Ok(settled.chosen), Err);
+                    }
                 },
                 Err(clash) => clash,
             };
@@ -305,12 +313,12 @@ impl<'download> Php<'download> {
                 )));
             }
         }
-        Err(first.unwrap_or_else(unsettled))
+        Err(first.unwrap_or_else(|| Error::new("no set of releases fits")))
     }
 
     fn settle(
         &self,
-        roots: &BTreeMap<String, String>,
+        roots: &Roots,
         root_offers: &[Offer],
         search: &mut Search<'_>,
         start: Chosen,
@@ -322,6 +330,7 @@ impl<'download> Php<'download> {
                 .contains(&(name.clone(), package.version.clone()))
         });
         let mut last: BTreeMap<String, Version> = BTreeMap::new();
+        let mut refusals: BTreeMap<(String, Version), String> = BTreeMap::new();
         let mut moved = None;
         let mut stuck = None;
         for pass in 0..ROUNDS {
@@ -349,6 +358,15 @@ impl<'download> Php<'download> {
                 if let Some(previous) = last.insert(name.clone(), package.version.clone())
                     && previous != package.version
                 {
+                    let refusing = wanted
+                        .get(name)
+                        .into_iter()
+                        .flatten()
+                        .find(|link| !link.constraint.allows(&previous));
+                    if let Some(link) = refusing {
+                        let text = format!("{} requires {name} {}", link.from, link.requirement);
+                        let _old = refusals.insert((name.clone(), previous.clone()), text);
+                    }
                     let mut versions = [previous, package.version.clone()];
                     versions.sort();
                     moved = Some(versions.map(|version| (name.clone(), version)));
@@ -374,19 +392,21 @@ impl<'download> Php<'download> {
             }
             chosen = next;
         }
-        let ways = if let Some(releases) = moved {
-            releases.map(|release| Refused::from([release])).to_vec()
-        } else if let Some(round) = stuck {
-            search
-                .clash(&round)
-                .map_or_else(Vec::new, |clash| clash.ways)
-        } else {
-            Vec::new()
-        };
-        Ok(Err(Clash {
-            error: unsettled(),
-            ways,
-        }))
+        if let Some(releases) = moved {
+            return Ok(Err(Clash {
+                error: search.unsettled(&releases, &refusals),
+                ways: releases.map(|release| Refused::from([release])).to_vec(),
+            }));
+        }
+        Ok(Err(stuck
+            .and_then(|round| search.clash(&round))
+            .unwrap_or_else(|| Clash {
+                error: Error::new(format!(
+                    "the requirements on {} do not settle",
+                    chosen.keys().cloned().collect::<Vec<_>>().join(", ")
+                )),
+                ways: Vec::new(),
+            })))
     }
 }
 
@@ -399,10 +419,11 @@ impl Resolver for Php<'_> {
             .map_err(|error| Error::new(format!("{}: {error}", self.manifest)))?;
         let root = document.as_object().cloned().unwrap_or_default();
         let production = links(&root, "require");
-        let mut roots = production.clone();
-        for (name, constraint) in links(&root, "require-dev") {
-            let _slot = roots.entry(name).or_insert(constraint);
-        }
+        let roots: Roots = production
+            .clone()
+            .into_iter()
+            .chain(links(&root, "require-dev"))
+            .collect();
         let root_offers = offers(None, &root);
         let chosen = self.select(&roots, &root_offers, old)?;
         let stability = document
@@ -465,10 +486,15 @@ impl Resolver for Php<'_> {
             packages,
         })
     }
+
+    #[inline]
+    fn toolchain_inputs(&self) -> Vec<PathBuf> {
+        vec![self.version_file.clone()]
+    }
 }
 
 impl Search<'_> {
-    fn absent(&self, roots: &BTreeMap<String, String>, root_offers: &[Offer]) -> Option<Error> {
+    fn absent(&self, roots: &Roots, root_offers: &[Offer]) -> Option<Error> {
         let offered = |name: &str| {
             root_offers.iter().any(|offer| offer.name == name)
                 || self.releases.values().flatten().flatten().any(|release| {
@@ -477,7 +503,7 @@ impl Search<'_> {
                         .any(|key| link(&release.entry, key, name).is_some())
                 })
         };
-        roots.keys().find_map(|name| {
+        roots.iter().find_map(|(name, _)| {
             let error = self.releases.get(name)?.as_ref().err()?;
             (!offered(name)).then(|| error.clone())
         })
@@ -523,12 +549,28 @@ impl Search<'_> {
         fewest(clashes).or_else(|| self.locked_twice(settled))
     }
 
+    fn downgrade(&self, chosen: &Chosen) -> Option<Error> {
+        self.unreadable.iter().find_map(|(release, error)| {
+            let newer = chosen
+                .get(&release.0)
+                .is_none_or(|package| package.version < release.1);
+            (newer && self.refused.contains(release)).then(|| {
+                Error::new(format!(
+                    "{error}; to lock an older {}, require one in composer.json",
+                    release.0
+                ))
+            })
+        })
+    }
+
     fn no_release(&self, name: &str, links: &[Link]) -> Error {
+        let from: BTreeSet<&str> = links.iter().map(|link| link.from.as_str()).collect();
+        let from = from.into_iter().collect::<Vec<_>>().join(", ");
         if let Some(Err(error)) = self.releases.get(name) {
-            return error.clone();
+            return Error::missing(format!(
+                "{error}; it is required by {from}. If another package provides it, require that package in composer.json"
+            ));
         }
-        let from: Vec<&str> = links.iter().map(|link| link.from.as_str()).collect();
-        let from = from.join(", ");
         let other_php = self
             .releases
             .get(name)
@@ -550,7 +592,7 @@ impl Search<'_> {
         })
     }
 
-    fn pick(&self, name: &str, links: &[Link]) -> Result<Pick, Miss> {
+    fn pick(&mut self, name: &str, links: &[Link]) -> Result<Pick, Miss> {
         let links: Vec<&Link> = links.iter().collect();
         let kept = self.kept.get(name);
         let Release { entry, version, .. } = self
@@ -558,26 +600,29 @@ impl Search<'_> {
             .find(|release| kept == Some(&release.version))
             .or_else(|| self.usable(name, &links).next())
             .ok_or(Miss::NoRelease)?;
-        if is_plugin(entry) {
+        let entry = Rc::clone(entry);
+        let version = version.clone();
+        if is_plugin(&entry) {
             return Err(Miss::Unusable(Clash {
                 error: Error::new(format!("{name} is a composer-plugin package")),
                 ways: vec![self.refusal(name, is_plugin)],
             }));
         }
-        for (dep, requirement) in self::links(entry, "require") {
-            if is_php(&dep) || !is_platform(&dep) {
-                let _constraint = required(name, &dep, &requirement).map_err(|error| {
-                    Miss::Unusable(Clash {
-                        error,
-                        ways: vec![self.requirers(name, &dep, &requirement)],
-                    })
-                })?;
+        for (dep, requirement) in self::links(&entry, "require") {
+            if (is_php(&dep) || !is_platform(&dep))
+                && let Err(error) = required(name, &dep, &requirement)
+            {
+                if !only_branches(&requirement) {
+                    let release = (name.to_owned(), version);
+                    let _old = self.unreadable.insert(release, error.clone());
+                }
+                return Err(Miss::Unusable(Clash {
+                    error,
+                    ways: vec![self.requirers(name, &dep, &requirement)],
+                }));
             }
         }
-        Ok(Pick {
-            entry: Rc::clone(entry),
-            version: version.clone(),
-        })
+        Ok(Pick { entry, version })
     }
 
     fn replaced(&self, settled: &Settled) -> Vec<Clash> {
@@ -675,6 +720,33 @@ impl Search<'_> {
         self.refusal(from, |entry| {
             link(entry, "require", name) == Some(requirement)
         })
+    }
+
+    fn unsettled(
+        &self,
+        releases: &[(String, Version); 2],
+        refusals: &BTreeMap<(String, Version), String>,
+    ) -> Error {
+        let [older, newer] = releases;
+        let name = &newer.0;
+        let shown = |version: &Version| {
+            self.releases
+                .get(name)
+                .and_then(|found| found.as_ref().ok())
+                .into_iter()
+                .flatten()
+                .find(|release| release.version == *version)
+                .and_then(|release| release.entry.get("version")?.as_str())
+                .unwrap_or_default()
+        };
+        let why = [newer, older]
+            .into_iter()
+            .find_map(|release| {
+                let text = refusals.get(release)?;
+                Some(format!("{text}, which refuses {}", shown(&release.1)))
+            })
+            .unwrap_or_else(|| format!("{} and {} alternate", shown(&older.1), shown(&newer.1)));
+        Error::new(format!("{name} does not settle on one version: {why}"))
     }
 
     fn unread(&self, unread: Unread) -> Clash {
@@ -1217,6 +1289,14 @@ fn platform_requirements(document: &Value, key: &str) -> Value {
     }
 }
 
+fn only_branches(requirement: &str) -> bool {
+    requirement
+        .split('|')
+        .map(str::trim)
+        .filter(|part| !part.is_empty())
+        .all(|part| part.starts_with("dev-") || part.ends_with(".x-dev"))
+}
+
 fn production_closure(
     production: &BTreeMap<String, String>,
     chosen: &Chosen,
@@ -1277,14 +1357,24 @@ fn required(from: &str, name: &str, requirement: &str) -> Result<Constraint, Err
 #[inline]
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {
+    let (paths, rest) = match dx_lock::tool_paths(args, &["--php-version"]) {
+        Ok(split) => split,
+        Err(error) => {
+            drop(writeln!(io::stderr(), "php_lock: {error}"));
+            return 2i32;
+        }
+    };
+    let Some(php_version) = paths.into_iter().next() else {
+        return 2i32;
+    };
     let Some(hub) = dx_families::hub("composer") else {
         return dx_lock::missing_hub("composer");
     };
     let spec = Spec::from(hub);
     dx_lock::run_process(
         &spec,
-        &Php::new(&spec, PHP_VERSION, &HttpFetch::new()),
-        args,
+        &Php::new(&spec, php_version, &HttpFetch::new()),
+        &rest,
     )
 }
 
@@ -1346,12 +1436,8 @@ fn unchanged<'lock>(
     })
 }
 
-fn unsettled() -> Error {
-    Error::new("the requirements do not settle on one version each")
-}
-
 fn wanted(
-    roots: &BTreeMap<String, String>,
+    roots: &Roots,
     offers: &[Offer],
     chosen: &Chosen,
     keep_offering: bool,

@@ -4,148 +4,58 @@ mod convert;
 mod types;
 
 use convert::{Settings, convert};
-use core::error::Error;
-use core::fmt;
 use documentation_ir::tool::{
     self, FlagError, PathIoError, SourcesError, WriteShardError, parse_sources, path_io,
 };
 use std::path::Path;
 use types::SCHEMA;
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 enum DotnetExtractError {
-    ApiShape(serde_json::Error),
-    DuplicateDocId {
-        doc_id: String,
-    },
-    EmptyName {
-        doc_id: String,
-    },
-    Flag(FlagError),
+    #[error("API JSON does not match {SCHEMA}: {0}")]
+    ApiShape(#[source] serde_json::Error),
+    #[error("duplicate doc id '{doc_id}'")]
+    DuplicateDocId { doc_id: String },
+    #[error("'{doc_id}' has an empty name")]
+    EmptyName { doc_id: String },
+    #[error(transparent)]
+    Flag(#[from] FlagError),
+    #[error("id collision after case folding between '{other}' and '{doc_id}': {id}")]
     IdCollision {
         doc_id: String,
         id: String,
         other: String,
     },
+    #[error("invalid IR: {0}")]
     InvalidIr(documentation_ir::Error),
+    #[error(transparent)]
     Io(PathIoError),
-    LanguageMismatch {
-        expected: String,
-        found: String,
-    },
-    MalformedApi(serde_json::Error),
-    NoId {
-        doc_id: String,
-    },
+    #[error("API JSON language '{found}' does not match '{expected}'")]
+    LanguageMismatch { expected: String, found: String },
+    #[error("API JSON is malformed: {0}")]
+    MalformedApi(#[source] serde_json::Error),
+    #[error("no id for '{doc_id}'")]
+    NoId { doc_id: String },
+    #[error("API JSON has no public items")]
     NoItems,
+    #[error("API JSON has no schema")]
     NoSchema,
-    ParentCycle {
-        doc_id: String,
-    },
+    #[error("parent cycle at '{doc_id}'")]
+    ParentCycle { doc_id: String },
+    #[error(transparent)]
     Sources(SourcesError),
-    UndeclaredSource {
-        doc_id: String,
-        file: String,
-    },
-    UnknownKind {
-        kind: String,
-    },
-    UnknownLanguage {
-        language: String,
-    },
-    UnknownParent {
-        doc_id: String,
-        parent: String,
-    },
-    UnsupportedSchema {
-        schema: String,
-    },
+    #[error("'{doc_id}' is declared in '{file}', which is not a declared source")]
+    UndeclaredSource { doc_id: String, file: String },
+    #[error("unknown item kind '{kind}'")]
+    UnknownKind { kind: String },
+    #[error("--language must be csharp or fsharp, got '{language}'")]
+    UnknownLanguage { language: String },
+    #[error("'{doc_id}' has unknown parent '{parent}'")]
+    UnknownParent { doc_id: String, parent: String },
+    #[error("API JSON schema '{schema}' is not supported, expected '{SCHEMA}'")]
+    UnsupportedSchema { schema: String },
+    #[error(transparent)]
     Write(WriteShardError),
-}
-
-impl fmt::Display for DotnetExtractError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Flag(ref error) => error.fmt(f),
-            Self::UnknownLanguage { ref language } => {
-                write!(f, "--language must be csharp or fsharp, got '{language}'")
-            }
-            Self::Io(ref error) => error.fmt(f),
-            Self::Sources(ref error) => error.fmt(f),
-            Self::MalformedApi(ref error) => write!(f, "API JSON is malformed: {error}"),
-            Self::UnsupportedSchema { ref schema } => write!(
-                f,
-                "API JSON schema '{schema}' is not supported, expected '{SCHEMA}'"
-            ),
-            Self::NoSchema => f.write_str("API JSON has no schema"),
-            Self::ApiShape(ref error) => write!(f, "API JSON does not match {SCHEMA}: {error}"),
-            Self::LanguageMismatch {
-                ref found,
-                ref expected,
-            } => {
-                write!(f, "API JSON language '{found}' does not match '{expected}'")
-            }
-            Self::NoItems => f.write_str("API JSON has no public items"),
-            Self::DuplicateDocId { ref doc_id } => write!(f, "duplicate doc id '{doc_id}'"),
-            Self::UnknownParent {
-                ref doc_id,
-                ref parent,
-            } => {
-                write!(f, "'{doc_id}' has unknown parent '{parent}'")
-            }
-            Self::ParentCycle { ref doc_id } => write!(f, "parent cycle at '{doc_id}'"),
-            Self::IdCollision {
-                ref other,
-                ref doc_id,
-                ref id,
-            } => write!(
-                f,
-                "id collision after case folding between '{other}' and '{doc_id}': {id}"
-            ),
-            Self::EmptyName { ref doc_id } => write!(f, "'{doc_id}' has an empty name"),
-            Self::UnknownKind { ref kind } => write!(f, "unknown item kind '{kind}'"),
-            Self::UndeclaredSource {
-                ref doc_id,
-                ref file,
-            } => write!(
-                f,
-                "'{doc_id}' is declared in '{file}', which is not a declared source"
-            ),
-            Self::NoId { ref doc_id } => write!(f, "no id for '{doc_id}'"),
-            Self::InvalidIr(ref error) => {
-                f.write_str("invalid IR: ")?;
-                fmt::Display::fmt(error, f)
-            }
-            Self::Write(ref error) => error.fmt(f),
-        }
-    }
-}
-
-impl Error for DotnetExtractError {
-    fn source(&self) -> Option<&(dyn Error + 'static)> {
-        if let Self::Flag(ref error) = *self {
-            return Some(error);
-        }
-        if let Self::Io(ref error) = *self {
-            return Some(error);
-        }
-        if let Self::Sources(ref error) = *self {
-            return Some(error);
-        }
-        if let Self::MalformedApi(ref error) | Self::ApiShape(ref error) = *self {
-            return Some(error);
-        }
-        if let Self::Write(ref error) = *self {
-            return Some(error);
-        }
-        None
-    }
-}
-
-impl From<FlagError> for DotnetExtractError {
-    fn from(error: FlagError) -> Self {
-        Self::Flag(error)
-    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

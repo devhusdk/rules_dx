@@ -139,6 +139,7 @@ rust_test(
         "src/tests/gone.rs",
         "src/tests/mod.rs",
         "src/tests/open.rs",
+        "src/tests/output_bases.rs",
         "src/tests/prune.rs",
         "src/tests/reclaim.rs",
         "src/tests/release.rs",
@@ -150,6 +151,10 @@ rust_test(
     coverage_lib = ":dx_worktree",
     crate_name = "dx_worktree",
     crate_root = "src/lib.rs",
+    data = ["//tools/testing/process_probe"],
+    env = {
+        "DX_PROCESS_PROBE": "$(rootpath //tools/testing/process_probe)",
+    },
     shard_count = 32,
     tags = ["resources:cpu:2"],
     deps = all_crate_deps(
@@ -169,6 +174,7 @@ rust_test(
         "//cli/rc:dx_rc",
         "//cli/test_git:dx_test_git",
         "//cli/test_scratch:dx_test_scratch",
+        "//cli/test_wait:dx_test_wait",
         "//tools/testing:dx_testing",
     ],
 )

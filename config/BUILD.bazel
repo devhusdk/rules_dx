@@ -901,17 +901,6 @@ config_flag_tests(name = "config_flags")
 
 tool_flag_scope_tests(name = "tool_flag_scope")
 
-test_suite(
-    name = "all",
-    tests = [
-        ":cross_tests_test",
-        ":exec_settings",
-        ":settings",
-        ":tool_flag_scope",
-        ":workspace_policy",
-    ],
-)
-
 exports_files(
     [
         "config_flags.bzl",

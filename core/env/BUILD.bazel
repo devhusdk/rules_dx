@@ -258,22 +258,6 @@ env_tree(
     config = ":default_config",
 )
 
-test_suite(
-    name = "all",
-    tests = [
-        ":env_config_analysis",
-        ":env_default_config_analysis",
-        ":env_default_tree_analysis",
-        ":env_defs_unit",
-        ":env_plan_analysis",
-        ":env_plan_defs_unit",
-        ":env_tree_analysis",
-        ":tool_dup_alias_test",
-        ":tool_dup_bin_test",
-        ":tool_dup_case_test",
-    ],
-)
-
 real_source_target(
     name = "corpus_starlark",
     starlark_srcs = ["BUILD.bazel"],

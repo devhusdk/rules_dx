@@ -175,7 +175,7 @@ def cc_hub_bootstrap_entries():
                     target_os,
                     target_cpu,
                     stage_setting,
-                    "@llvm//toolchain:{}_{}_{}_cc_toolchain".format(stage, exec_os, exec_cpu),
+                    "@llvm//toolchain/bootstrap:{}_{}_{}_cc_toolchain".format(stage, exec_os, exec_cpu),
                     MSVC_TARGET_BOOTSTRAP_SUPPORTED_EXECS,
                 ))
     return sorted(entries, key = lambda e: e.name)

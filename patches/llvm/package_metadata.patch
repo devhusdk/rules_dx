@@ -105,7 +105,7 @@ diff -ruN a/_dx_package_metadata/BUILD.bazel b/_dx_package_metadata/BUILD.bazel
 +        ":license",
 +        ":zig",
 +    ],
-+    purl = "pkg:bazel/llvm@0.8.27",
++    purl = "pkg:bazel/llvm@0.8.28",
 +    visibility = ["//visibility:public"],
 +)
 +

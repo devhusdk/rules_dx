@@ -24,7 +24,6 @@ rust_binary(
     name = "producers_bin",
     testonly = True,
     srcs = [
-        "src/evidence_inputs.rs",
         "src/main.rs",
         "src/release_cell.rs",
         "src/test_log_tails.rs",
@@ -34,7 +33,6 @@ rust_binary(
     deps = [
         "//cli/bep:dx_bep",
         "//cli/process_core:dx_process_core",
-        "//tools/ci/evidence_inputs",
         "//tools/testing:dx_testing",
     ],
 )

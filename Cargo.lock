@@ -678,13 +678,6 @@ name = "ci_docs_scope"
 version = "0.0.0"
 
 [[package]]
-name = "ci_evidence_inputs"
-version = "0.0.0"
-dependencies = [
- "serde_json",
-]
-
-[[package]]
 name = "ci_fill_pins"
 version = "0.0.0"
 dependencies = [

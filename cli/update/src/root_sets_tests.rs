@@ -1,4 +1,5 @@
 use dx_adopt::dependency_sets::{DependencySet, Ecosystem, discover};
+use dx_module_bazel::{Call, ModuleFile, Value};
 
 const MODULE_BAZEL: &str = include_str!("../../../MODULE.bazel");
 
@@ -7,7 +8,7 @@ const REQUIRED_NAMES: &[&str] = &[
     "dx_npm",
     "go",
     "maven",
-    "nuget",
+    "dx_nuget",
     "dx_quality_pypi-python",
     "dx_perl_cpan",
     "gems",
@@ -40,6 +41,36 @@ fn root_module_declares_the_required_sets() {
 }
 
 #[test]
+fn a_lock_consumers_also_load_leaves_the_default_hub_names_free() {
+    let module = ModuleFile::parse(MODULE_BAZEL).expect("root MODULE.bazel parses");
+    let is_dev = |call: &Call| call.arg("dev_dependency").and_then(Value::as_ident) == Some("True");
+    let mut names = Vec::new();
+    for extension in module.calls_named("use_extension") {
+        if is_dev(extension) {
+            continue;
+        }
+        let Some(binding) = extension.binding.as_deref() else {
+            continue;
+        };
+        let tag = format!("{binding}.lock");
+        names.extend(
+            module
+                .calls_named(&tag)
+                .filter_map(|call| call.str("name").map(str::to_owned)),
+        );
+    }
+    assert!(names.iter().any(|name| name == "dx_nuget"), "{names:?}");
+    let taken: Vec<&String> = names
+        .iter()
+        .filter(|name| dx_families::hubs().iter().any(|hub| hub.hub == **name))
+        .collect();
+    assert!(
+        taken.is_empty(),
+        "a consumer hub of the same name fails to load: {taken:?}"
+    );
+}
+
+#[test]
 fn dx_crates_starts_with_the_manifest_beside_its_cargo_lock() {
     let cargo = set("dx_crates");
     assert_eq!(cargo.ecosystem, Ecosystem::Cargo);
@@ -50,7 +81,7 @@ fn dx_crates_starts_with_the_manifest_beside_its_cargo_lock() {
 
 #[test]
 fn nuget_set_pairs_the_manifest_with_both_locks() {
-    let nuget = set("nuget");
+    let nuget = set("dx_nuget");
     assert_eq!(nuget.manifests, ["dotnet/private/deps/paket.dependencies"]);
     let mut got = nuget.locks;
     got.sort();

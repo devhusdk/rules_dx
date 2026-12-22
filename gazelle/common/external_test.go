@@ -409,13 +409,13 @@ func TestPnpmWorkspaceMemberSyntax(t *testing.T) {
 				dotFile(t, root, rel+"/package.json", "{}")
 			}
 			for _, rel := range tc.in {
-				if !IsPnpmWorkspaceMember(&config.Config{RepoRoot: root}, rel) {
-					t.Errorf("%s should be a member", rel)
+				if member, err := IsPnpmWorkspaceMember(&config.Config{RepoRoot: root}, rel); !member || err != nil {
+					t.Errorf("%s should be a member: %v", rel, err)
 				}
 			}
 			for _, rel := range tc.out {
-				if IsPnpmWorkspaceMember(&config.Config{RepoRoot: root}, rel) {
-					t.Errorf("%s should not be a member", rel)
+				if member, err := IsPnpmWorkspaceMember(&config.Config{RepoRoot: root}, rel); member || err != nil {
+					t.Errorf("%s should not be a member: %v", rel, err)
 				}
 			}
 		})
@@ -581,4 +581,35 @@ func externalSources(c *config.Config, ecosystem string) []string {
 		out = append(out, src.Path)
 	}
 	return out
+}
+
+func TestExternalNpmNamesBrokenWorkspaceFile(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		files map[string]string
+		want  string
+	}{
+		{"missing", nil, ""},
+		{"unreadable pnpm-workspace.yaml", map[string]string{"web/pnpm-workspace.yaml/child": ""}, "(web/pnpm-workspace.yaml)"},
+		{"malformed package.json", map[string]string{"web/package.json": "{"}, "(web/package.json)"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg, root := externalConfig(t)
+			dotFile(t, root, "web/pnpm-lock.yaml", "lockfileVersion: '9.0'\n")
+			dotFile(t, root, "web/apps/ui/package.json", `{"dependencies":{"react":"1"}}`)
+			for name, content := range tc.files {
+				dotFile(t, root, name, content)
+			}
+			if errs := ConfigureExternal(cfg, "web/apps/ui", nil); errs != nil {
+				t.Fatal(errs)
+			}
+			got, hint := ExternalLabels(cfg, "npm", "react")
+			if len(got) != 0 {
+				t.Errorf("labels = %v, want none", got)
+			}
+			if tc.want == "" && hint != "" || !strings.HasSuffix(hint, tc.want) {
+				t.Errorf("hint = %q, want it to name %q", hint, tc.want)
+			}
+		})
+	}
 }

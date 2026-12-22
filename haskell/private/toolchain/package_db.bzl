@@ -55,6 +55,14 @@ def package_conf(text):
             fields[_TEXT_FIELDS[key]] = value.strip()
     return struct(**fields)
 
+def boot_packages(packages):
+    """Returns the version and the dependency names of each package of a GHC package database, by name."""
+    names = {package.id: package.name for package in packages}
+    return {
+        package.name: {"depends": sorted([names[id] for id in package.depends]), "version": package.version}
+        for package in packages
+    }
+
 def bindist_path(path, libdir):
     """Returns the repository path a package database path names, or None when it leaves the repository."""
     path = path.strip("\"").replace("\\", "/")

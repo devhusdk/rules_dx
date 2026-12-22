@@ -3,7 +3,7 @@
 load("//core:deb_closure.bzl", "deb_closure")
 load("//core:fetch.bzl", "fetch_pin", "fetch_pinned")
 load("//core:host.bzl", "host_cell_of")
-load(":package_db.bzl", "package_conf", "package_dirs", "package_imports")
+load(":package_db.bzl", "boot_packages", "package_conf", "package_dirs", "package_imports")
 
 visibility(["//haskell/tests"])
 
@@ -27,6 +27,7 @@ VERSION_FILE = "DX_GHC_VERSION"
 
 _CELL_FIELDS = [
     "apks",
+    "boot_packages",
     "cabal",
     "exe_suffix",
     "ghc",
@@ -37,7 +38,6 @@ _CELL_FIELDS = [
     "loader_aliases",
     "locale",
     "mingw_cc",
-    "os_libraries",
     "runtime",
 ]
 
@@ -161,36 +161,9 @@ def stub_build(host, cell, llvm_backend, version):
 
 GMP_PACKAGE = "ghc-bignum"
 
-COMMON_LIBRARIES = [
-    "array",
-    "base",
-    "binary",
-    "bytestring",
-    "containers",
-    "deepseq",
-    "directory",
-    "exceptions",
-    "filepath",
-    "ghc",
-    "ghc-bignum",
-    "ghc-internal",
-    "ghc-prim",
-    "hpc",
-    "mtl",
-    "os-string",
-    "parsec",
-    "pretty",
-    "process",
-    "stm",
-    "template-haskell",
-    "text",
-    "time",
-    "transformers",
-]
-
 def toolchain_libraries(cell):
     """Returns the sorted libraries one cell's bindist ships."""
-    return sorted(COMMON_LIBRARIES + list(cell.os_libraries))
+    return sorted(cell.boot_packages)
 
 WINDOWS_DROPPED_IMPORT_LIBS = [
     "libstdc++.dll.a",
@@ -510,9 +483,11 @@ def _drop_import_libs(rctx):
     for path in dropped_import_libs(_files_under(root)):
         rctx.delete(path)
 
-def _package_imports(rctx):
+def _package_confs(rctx):
     confs = sorted([entry for entry in rctx.path(LIBDIR + "/package.conf.d").readdir() if entry.basename.endswith(".conf")], key = lambda entry: entry.basename)
-    packages = [package_conf(rctx.read(conf)) for conf in confs]
+    return [package_conf(rctx.read(conf)) for conf in confs]
+
+def _package_imports(rctx, packages):
     header_dirs, library_dirs = package_dirs(packages, LIBDIR)
     headers = {}
     for directory in header_dirs:
@@ -705,7 +680,11 @@ def _ghc_repo_impl(rctx):
         fail("Windows bindist ships no mingw/bin/clang.exe")
     rctx.file(VERSION_FILE, rctx.attr.version + "\n")
     rctx.file("REPO.bazel", "")
-    imports = _package_imports(rctx)
+    packages = _package_confs(rctx)
+    shipped = boot_packages(packages)
+    if shipped != cell.boot_packages:
+        fail("the GHC bindist of {} does not ship the boot_packages of haskell/pins.json, but:\n{}".format(cell.host, json.encode_indent(shipped, indent = "  ")))
+    imports = _package_imports(rctx, packages)
     rctx.file("BUILD.bazel", _GHC_BUILD.format(
         cc = _MINGW_CC_BUILD.format(mingw = 'glob(["mingw/**"])') if mingw_cc else "",
         cc_loads = _MINGW_CC_LOADS if mingw_cc else "",

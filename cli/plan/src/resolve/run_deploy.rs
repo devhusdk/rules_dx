@@ -152,10 +152,7 @@ mod tests {
             }
         );
         assert!(err.to_string().contains("no executable target"), "{err}");
-        assert!(
-            err.to_string().contains("explicit runnable label"),
-            "{err}"
-        );
+        assert!(err.to_string().contains("explicit runnable label"), "{err}");
     }
 
     #[test]

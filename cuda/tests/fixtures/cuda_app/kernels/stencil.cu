@@ -17,10 +17,11 @@ __global__ void __launch_bounds__(kDxBlock)
 } // namespace
 
 extern "C" int dx_stencil_gpu(int n, const int *input, int *out) {
-  int *device_input = dx_device_copy(n, input);
-  int *device_out = dx_device_copy(n, nullptr);
+  int *device_input = nullptr;
+  int *device_out = nullptr;
   int status = 1;
-  if (device_input != nullptr && device_out != nullptr) {
+  if (dx_device_copy(n, input, &device_input) &&
+      dx_device_copy(n, nullptr, &device_out)) {
     dx_stencil_kernel<<<dx_grid(n), kDxBlock, 0, nullptr>>>(n, device_input,
                                                             device_out);
     if (cudaGetLastError() == cudaSuccess &&
@@ -30,9 +31,9 @@ extern "C" int dx_stencil_gpu(int n, const int *input, int *out) {
       status = 0;
     }
   }
-  cudaFree(device_input);
-  cudaFree(device_out);
-  return status;
+  const bool freed_input = dx_device_free(device_input);
+  const bool freed_out = dx_device_free(device_out);
+  return freed_input && freed_out ? status : 1;
 }
 
 extern "C" void dx_stencil_cpu(int n, const int *input, int *out) {

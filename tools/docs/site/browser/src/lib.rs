@@ -15,11 +15,12 @@ use serde_json::{Value, json};
 
 const ACTIVE_PORT_FILE: &str = "MarionetteActivePort";
 const LAUNCH_ATTEMPTS: u32 = 3;
-const LAUNCH_BUDGET: Duration = Duration::from_secs(90);
 const LOG_TAIL_LINES: usize = 40;
 const MISSING_LIBRARY_MARK: &str = ": cannot open shared object file";
+const RECHECK_EVERY: Duration = Duration::from_millis(50);
+// Why: an expired wait still asks the page why it failed, and that answer needs a moment to arrive.
+const REPLY_GRACE: Duration = Duration::from_secs(2);
 const STDERR_CLOSED: &str = "stderr.closed";
-const STEP_TIMEOUT: Duration = Duration::from_secs(45);
 const WAIT_SLICE: Duration = Duration::from_secs(20);
 
 #[derive(Debug, thiserror::Error)]
@@ -75,6 +76,7 @@ enum Launch {
 #[derive(Debug)]
 pub struct Browser {
     child: Child,
+    deadline: Instant,
     next_id: u64,
     port: u16,
     profile: PathBuf,
@@ -150,6 +152,7 @@ impl Browser {
         let (stream, port) = control;
         let mut browser = Self {
             child,
+            deadline,
             next_id: 0,
             port,
             profile: profile.to_path_buf(),
@@ -173,9 +176,10 @@ impl Browser {
         ])
         .to_string();
         let framed = format!("{}:{message}", message.len());
+        let limit = self.time_left().saturating_add(REPLY_GRACE);
         let stream = self.stream.get_mut();
         stream
-            .set_read_timeout(Some(STEP_TIMEOUT))
+            .set_read_timeout(Some(limit))
             .map_err(BrowserError::ArmSocket)?;
         stream
             .write_all(framed.as_bytes())
@@ -228,7 +232,7 @@ impl Browser {
             "return document.readyState === 'complete' && window.location.href === {};",
             serde_json::to_string(url).unwrap_or_else(|_| "\"\"".to_owned())
         );
-        if !wait_for(self, &loaded, 60)? {
+        if !wait_for(self, &loaded)? {
             return Err(BrowserError::NeverLoaded {
                 url: url.to_owned(),
             });
@@ -295,7 +299,7 @@ impl Browser {
         let resized = format!(
             "return window.outerWidth === {actual_width} && window.outerHeight === {actual_height};"
         );
-        if !wait_for(self, &resized, 30)? {
+        if !wait_for(self, &resized)? {
             return Err(BrowserError::NeverResized {
                 height: actual_height,
                 width: actual_width,
@@ -305,9 +309,9 @@ impl Browser {
     }
 
     #[inline]
-    pub fn start(firefox: &Path, profile: &Path) -> Result<Self, BrowserError> {
+    pub fn start(firefox: &Path, profile: &Path, limit: Duration) -> Result<Self, BrowserError> {
         let deadline = Instant::now()
-            .checked_add(LAUNCH_BUDGET)
+            .checked_add(limit)
             .unwrap_or_else(Instant::now);
         let mut attempt = 0;
         loop {
@@ -327,6 +331,10 @@ impl Browser {
     #[inline]
     pub fn text(&mut self, source: &str) -> Result<String, BrowserError> {
         Ok(self.script(source)?.as_str().unwrap_or_default().to_owned())
+    }
+
+    fn time_left(&self) -> Duration {
+        self.deadline.saturating_duration_since(Instant::now())
     }
 
     #[inline]
@@ -410,7 +418,8 @@ fn wait_for_control(
     use notify::Watcher as _;
     let closed = home.join(STDERR_CLOSED);
     let (wake, woken) = mpsc::channel::<notify::Result<notify::Event>>();
-    let watcher = notify::recommended_watcher(wake).and_then(|mut watcher| {
+    // Why: events only make the wait end sooner. A busy host can be out of watches, and that may not fail a launch.
+    let _watcher = notify::recommended_watcher(wake).and_then(|mut watcher| {
         watcher
             .watch(home, notify::RecursiveMode::NonRecursive)
             .map(|()| watcher)
@@ -436,19 +445,14 @@ fn wait_for_control(
             }
             Err(error) => error,
         };
-        let gave_up = match watcher.as_ref() {
-            Ok(_) => woken
-                .recv_timeout(deadline.saturating_duration_since(Instant::now()))
-                .err()
-                .map(|_| failure),
-            Err(error) => Some(io::Error::other(error.to_string())),
-        };
-        if let Some(last) = gave_up {
+        let left = deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() {
             return Err(Launch::Retry(BrowserError::NoControlPort {
-                last,
+                last: failure,
                 tail: log_tail(log),
             }));
         }
+        pause(&woken, left);
     }
 }
 
@@ -458,12 +462,21 @@ fn await_stderr_closed(
     deadline: Instant,
 ) {
     while !closed.exists() {
-        if woken
-            .recv_timeout(deadline.saturating_duration_since(Instant::now()))
-            .is_err()
-        {
+        let left = deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() {
             return;
         }
+        pause(woken, left);
+    }
+}
+
+fn pause(woken: &mpsc::Receiver<notify::Result<notify::Event>>, left: Duration) {
+    let pause = left.min(RECHECK_EVERY);
+    if matches!(
+        woken.recv_timeout(pause),
+        Err(mpsc::RecvTimeoutError::Disconnected)
+    ) {
+        thread::sleep(pause);
     }
 }
 
@@ -516,17 +529,12 @@ fn log_tail(log: &Path) -> String {
 }
 
 #[inline]
-pub fn wait_for(browser: &mut Browser, source: &str, seconds: u64) -> Result<bool, BrowserError> {
-    let deadline = Instant::now()
-        .checked_add(Duration::from_secs(seconds))
-        .unwrap_or_else(Instant::now);
+pub fn wait_for(browser: &mut Browser, source: &str) -> Result<bool, BrowserError> {
     loop {
         if browser.truthy(source)? {
             return Ok(true);
         }
-        let slice = deadline
-            .saturating_duration_since(Instant::now())
-            .min(WAIT_SLICE);
+        let slice = browser.time_left().min(WAIT_SLICE);
         if slice.is_zero() {
             return Ok(false);
         }

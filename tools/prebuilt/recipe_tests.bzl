@@ -84,7 +84,7 @@ def recipe_config_tests(name, tools):
         for key in recipe_keys(tool):
             recipe = recipe_name(tool, key)
             _recipe_configs(name = recipe + "_configs", recipe = ":" + recipe, tags = ["manual"], testonly = True)
-            _same_actions_test(name = recipe + "_config_test", target_under_test = ":" + recipe + "_configs")
+            _same_actions_test(name = recipe + "_config_test", size = "small", target_under_test = ":" + recipe + "_configs")
             tests.append(":" + recipe + "_config_test")
     starlark_test(
         name = name + "_families",

@@ -210,6 +210,23 @@ JS_CASES = [
         config_rels = ["eslint.config.mjs"],
     ),
     matrix_case(
+        name = "matrix_vue_eslint_shipped_plain_script_fail",
+        capability = "lint",
+        tool = "eslint",
+        binary = "//javascript/private/quality/bin:eslint",
+        source_class = "vue",
+        generated = {
+            "core/quality/testdata/eslint_shipped/plain_script.vue": "<template>\n  <p>{{ title }}</p>\n</template>\n\n<script setup>\nconst title = \"plain\";\n</script>\n",
+        },
+        platforms = ["linux_x86_64"],
+        toolfile_tools = ["eslint"] * 2,
+        toolfile_srcs = [":eslint_cfg/profile.mjs", "//core/quality/configs/eslint:config.mjs"],
+        toolfile_rels = ["eslint.config.mjs", ".dx/config/eslint/config.mjs"],
+        config_tools = ["eslint"],
+        config_files = [":eslint_cfg/profile.mjs"],
+        config_rels = ["eslint.config.mjs"],
+    ),
+    matrix_case(
         name = "matrix_svelte_eslint_shipped_config_fail",
         capability = "lint",
         tool = "eslint",

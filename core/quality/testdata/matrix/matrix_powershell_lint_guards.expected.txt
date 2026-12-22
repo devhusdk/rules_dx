@@ -1,0 +1,15 @@
+producer //core/quality/testdata:matrix_powershell_lint_guards
+capability LINT
+stages 1
+stage psscriptanalyzer classes=powershell sources=matrix/psscriptanalyzer_guards.ps1
+completed_rounds 1
+convergence STABLE
+initial 3
+initial ERROR psscriptanalyzer guard/reasonless_suppression matrix/psscriptanalyzer_guards.ps1 0 0 fixable=false "a `SuppressMessageAttribute` needs a reason: add `Justification = '<why>'`"
+initial ERROR psscriptanalyzer guard/script_preamble matrix/psscriptanalyzer_guards.ps1 89 89 fixable=false "start the script with `Set-StrictMode -Version Latest` and `$ErrorActionPreference = 'Stop'`"
+initial ERROR psscriptanalyzer guard/silenced_error matrix/psscriptanalyzer_guards.ps1 115 115 fixable=false "`-ErrorAction SilentlyContinue` hides errors: say why in a comment on the same line or the line above"
+terminal 3
+terminal ERROR psscriptanalyzer guard/reasonless_suppression matrix/psscriptanalyzer_guards.ps1 0 0 fixable=false "a `SuppressMessageAttribute` needs a reason: add `Justification = '<why>'`"
+terminal ERROR psscriptanalyzer guard/script_preamble matrix/psscriptanalyzer_guards.ps1 89 89 fixable=false "start the script with `Set-StrictMode -Version Latest` and `$ErrorActionPreference = 'Stop'`"
+terminal ERROR psscriptanalyzer guard/silenced_error matrix/psscriptanalyzer_guards.ps1 115 115 fixable=false "`-ErrorAction SilentlyContinue` hides errors: say why in a comment on the same line or the line above"
+replacements 0

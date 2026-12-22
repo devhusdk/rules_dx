@@ -12597,7 +12597,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "arm64",
         "delivery_class": "standalone",
         "executable": "swiftlint-static",
@@ -12654,7 +12654,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "swiftlint-static",
@@ -12699,7 +12699,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "arm64",
         "delivery_class": "standalone",
         "executable": "swiftlint",
@@ -12744,7 +12744,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "swiftlint",
@@ -12783,7 +12783,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "arm64",
         "delivery_class": "standalone",
         "executable": "swiftlint.exe",
@@ -12822,7 +12822,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "swiftlint.exe",

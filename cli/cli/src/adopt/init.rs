@@ -1410,9 +1410,7 @@ mod tests {
         let root = scratch.path().to_path_buf();
         fs::write(
             root.join("MODULE.bazel"),
-            dx_adopt::plan_fresh_files(dx_adopt::DEFAULT_INIT_MODULE)[0]
-                .content
-                .clone(),
+            dx_adopt::fresh_module_file(dx_adopt::DEFAULT_INIT_MODULE).content,
         )
         .expect("module");
         let (code, out, err) = run(&invocation(&["init", "--apply"]), &root);

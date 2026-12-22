@@ -313,6 +313,20 @@ def _failing_tidy(ctx, log, src, error):
 def _tidy_capture(log):
     return ["capture", "--stdout", log.path, "--stderr", log.path, "--ignore-exit", "--expand-bazel", "--relativize", "--"]
 
+def _syntax_command(replay):
+    """Returns the compiler command line of one ClangSyntax replay."""
+    return clang_syntax_argv(replay.action.argv, replay.src, replay.identity).argv
+
+def _tidy_command(replay):
+    """Returns the clang-tidy command line of one ClangTidy replay."""
+    return clang_tidy_argv(replay.tidy, replay.action.argv, replay.src, replay.identity, replay.config, replay.env, replay.resource_dir, replay.disabled_checks).argv
+
+def _replay_args(ctx, command, replay):
+    """Returns args that keep the replayed action and build its command line on each expansion."""
+    args = ctx.actions.args()
+    args.add_all([replay], map_each = command)
+    return args
+
 CcHeaderLanguageInfo = provider(
     doc = "Whether the .h headers of a C/C++ target are C++ headers.",
     fields = {"cpp": "bool: the target, its upstream, a main-repo dep whose headers reach it or a direct external dep holds a C++ file, an extensionless header or a C++ standard."},
@@ -596,7 +610,7 @@ def _clang_syntax_impl(target, ctx):
             mnemonic = "ClangSyntax",
             progress_message = "Syntax check %{label}: " + src,
             executable = ctx.executable._capture,
-            arguments = ["capture"] + capture + rewritten.argv,
+            arguments = ["capture"] + capture + [_replay_args(ctx, _syntax_command, struct(action = action, src = src, identity = identity))],
             inputs = all_inputs,
             outputs = [log, status],
             env = base_env,
@@ -615,7 +629,16 @@ def _clang_syntax_impl(target, ctx):
                     mnemonic = "ClangTidy",
                     progress_message = "clang-tidy %{label}: " + src,
                     executable = ctx.executable._capture,
-                    arguments = _tidy_capture(tidy_log) + tidy_argv.argv,
+                    arguments = _tidy_capture(tidy_log) + [_replay_args(ctx, _tidy_command, struct(
+                        action = action,
+                        src = src,
+                        identity = identity,
+                        tidy = tidy.path,
+                        config = tidy_config,
+                        env = base_env,
+                        resource_dir = tidy_resources.path,
+                        disabled_checks = tidy_disabled,
+                    ))],
                     inputs = tidy_action_inputs,
                     outputs = [tidy_log],
                     env = base_env,

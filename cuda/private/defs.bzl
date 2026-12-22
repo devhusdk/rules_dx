@@ -67,9 +67,10 @@ _cuda_library_forward = dx_library_forward_rule(
 
 _HOST_COMPILER = on_windows("msvc", "")
 
-_MSVC_LINK_ON_WINDOWS = select({
+MSVC_LINK_ON_WINDOWS = select({
     Label("//cuda/private/toolchain:windows_msvc"): [],
-    Label("@platforms//os:windows"): [Label("@platforms//:incompatible")],
+    Label("//cuda/private/toolchain:windows_without_toolchain"): [],
+    Label("@platforms//os:windows"): unsupported("cuda_library_without_msvc"),
     "//conditions:default": [],
 })
 
@@ -130,7 +131,7 @@ def _cuda_copts(kwargs):
     return dx_append_flags(dx_append_flags(out, "copts", _NVCC_FLAGS), "copts", _MSVC_HOST_FLAGS), checked
 
 def _cuda_library_compatible_with(target_compatible_with):
-    return cuda_target_compatible_with(target_compatible_with) + _MSVC_LINK_ON_WINDOWS
+    return cuda_target_compatible_with(target_compatible_with) + MSVC_LINK_ON_WINDOWS
 
 def cuda_target_compatible_with(target_compatible_with):
     """Returns the target constraints of a dx CUDA target."""

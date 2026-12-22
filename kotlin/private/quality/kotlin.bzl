@@ -11,7 +11,7 @@ TOOLS = {
         "capabilities": ["lint"],
         "config": real_config_flag("//config:config_detekt"),
         "kind": "executable",
-        "resources": "heavy",
+        "resources": "jvm_lint",
         "shard": "kotlin",
     },
     "kotlinc": {
@@ -23,7 +23,7 @@ TOOLS = {
     "ktfmt": {
         "capabilities": ["format"],
         "kind": "executable",
-        "resources": "heavy",
+        "resources": "jvm_lint",
         "shard": "kotlin",
     },
 }

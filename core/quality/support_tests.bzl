@@ -2,7 +2,7 @@
 
 load("//cli/prebuilt:tools.bzl", "DEV_SOURCE_FALLBACK", "TOOLS")
 load("//core:platform_support.bzl", "lang_cells")
-load("//core:quality_pins_data.bzl", "QUALITY_DATA")
+load("//core:quality_pins_data.bzl", "quality_data")
 load("//core/quality/artifacts:hub.bzl", "EMULATED_TOOLS", "PLATFORM_FALLBACKS")
 load("//core/quality/testdata:all_languages.bzl", "real_wired_capabilities")
 load("//core/quality/testdata:real_result_cases.bzl", "REAL_RESULT_CASES", "real_result_evidence")
@@ -27,7 +27,7 @@ def _without(wired, tool, capability):
 def _artifact_platforms():
     """Returns the pinned artifact platforms keyed by tool."""
     by_tool = {}
-    for artifact in [a for t in QUALITY_DATA["dx_quality_tools"].values() for a in t.values()]:
+    for artifact in [a for t in quality_data()["dx_quality_tools"].values() for a in t.values()]:
         by_tool.setdefault(artifact["tool"], []).append(artifact["os"] + "_" + artifact["cpu"])
     return by_tool
 

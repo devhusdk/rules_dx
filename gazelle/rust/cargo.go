@@ -152,10 +152,14 @@ func (m *cargoManifest) resolvePaths(exists func(string) bool) {
 }
 
 func (m *cargoManifest) discovers(kind string) bool {
+	declared := slices.ContainsFunc(m.targets, func(t cargoTarget) bool { return t.kind == kind })
+	if kind == libraryKind && declared {
+		return false
+	}
 	if auto := m.auto[kind]; auto != nil {
 		return *auto
 	}
-	return m.edition != "2015" || !slices.ContainsFunc(m.targets, func(t cargoTarget) bool { return t.kind == kind })
+	return m.edition != "2015" || !declared
 }
 
 func (m *cargoManifest) withImplicitTargets(files map[string]bool, packagePath string, excluded func(string) bool) error {

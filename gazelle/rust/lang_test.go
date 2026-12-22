@@ -373,6 +373,10 @@ func TestDiscoveredTargetsYieldToHandwrittenRules(t *testing.T) {
 		{"two tests of the generated binary", tool, "fn main() {}\n#[test]\nfn works() {}\n", `rust_test(name = "fast", crate = ":tool")` + "\n" + `rust_test(name = "slow", crate = ":tool", crate_features = ["slow"])`, []string{"rust_test fast", "rust_test slow", "rust_binary tool"}},
 		{"two integration tests of one root", "tests/api.rs", "#[test]\nfn works() {}\n", `rust_test(name = "api_a", srcs = ["tests/api.rs"], crate_features = ["a"])` + "\n" + `rust_test(name = "api_b", srcs = ["tests/api.rs"])`, []string{"rust_test api_a", "rust_test api_b"}},
 		{"a macro around the binary", tool, "fn main() {}\n#[test]\nfn works() {}\n", `my_binary(name = "tool", src = "src/bin/tool.rs")`, []string{"my_binary tool"}},
+		{"a macro around a labelled root", tool, "fn main() {}\n", `my_binary(name = "tool", main = ":src/bin/tool.rs")`, []string{"my_binary tool"}},
+		{"a macro around all binaries", tool, "fn main() {}\n", `my_binary(name = "tool", srcs = glob(["src/bin/*.rs"]))`, []string{"my_binary tool"}},
+		{"a macro around the unit test", tool, "fn main() {}\n#[test]\nfn works() {}\n", `my_test(name = "tool_bin_test", crate = ":tool")`, []string{"my_test tool_bin_test", "rust_binary tool"}},
+		{"a macro around the tested source", tool, "fn main() {}\n#[test]\nfn works() {}\n", `my_test(name = "tool_bin_test", srcs = ["src/bin/tool.rs"])`, []string{"my_test tool_bin_test", "rust_binary tool"}},
 		{"one binary under its own name", tool, "fn main() {}\n", full, []string{"rust_binary tool_full"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -413,6 +417,33 @@ func TestDiscoveredTargetsYieldToHandwrittenRules(t *testing.T) {
 			}
 			if runs[1] != runs[0] || runs[2] != runs[1] {
 				t.Errorf("later runs changed the file:\n%s", strings.Join(runs, "\n---\n"))
+			}
+		})
+	}
+}
+
+func TestDiscoveredTargetsReportUnrelatedNames(t *testing.T) {
+	for _, tc := range []struct{ name, root, source, build, want string }{
+		{"integration test", "tests/api.rs", "#[test]\nfn works() {}\n", `py_test(name = "api_test", srcs = ["api_test.py"])`, `"api_test"`},
+		{"binary", "src/bin/tool.rs", "fn main() {}\n", `sh_binary(name = "tool", srcs = ["tool.sh"])`, `"tool"`},
+		{"unit test", "src/bin/tool.rs", "fn main() {}\n#[test]\nfn works() {}\n", `py_test(name = "tool_bin_test", srcs = ["check.py"])`, `"tool_bin_test"`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			args := fixture.Args(t, "demo", map[string]string{
+				"demo/Cargo.toml": "[package]\nname = \"demo\"\nedition = \"2021\"\n",
+				"demo/" + tc.root: tc.source,
+			}, []string{"Cargo.toml"})
+			args.Config.Exts = map[string]interface{}{}
+			file, err := rule.LoadData(filepath.Join(args.Dir, "BUILD.bazel"), args.Rel, []byte(tc.build))
+			if err != nil {
+				t.Fatal(err)
+			}
+			args.File = file
+			l := &rustLang{}
+			l.Configure(args.Config, args.Rel, file)
+			l.GenerateRules(withSubdirs(args))
+			if len(l.errors) != 1 || !strings.Contains(fmt.Sprint(l.errors[0]), tc.want) {
+				t.Fatalf("errors = %v, want one about %s", l.errors, tc.want)
 			}
 		})
 	}

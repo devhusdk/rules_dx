@@ -461,10 +461,17 @@ func yieldToHandwritten(file *rule.File, result language.GenerateResult) (langua
 		return result, held
 	}
 	yielded := make(map[string]bool)
+	roots := make(map[string]string)
 	kept := language.GenerateResult{Empty: result.Empty}
 	for i, r := range result.Gen {
 		of := unitTestOf(r)
-		if yielded[of] || r.PrivateAttr(yieldingAttr) != nil && yields(file, r, held) {
+		subjects := []string{r.AttrString("crate_root")}
+		if of == "" {
+			roots[r.Name()] = subjects[0]
+		} else {
+			subjects = append(subjects, of, roots[of])
+		}
+		if yielded[of] || r.PrivateAttr(yieldingAttr) != nil && yields(file, r, subjects, held) {
 			if of == "" {
 				yielded[r.Name()] = true
 			}
@@ -476,12 +483,12 @@ func yieldToHandwritten(file *rule.File, result language.GenerateResult) (langua
 	return kept, held
 }
 
-func yields(file *rule.File, r *rule.Rule, held map[*rule.Rule]bool) bool {
+func yields(file *rule.File, r *rule.Rule, subjects []string, held map[*rule.Rule]bool) bool {
 	root, crate := r.AttrString("crate_root"), ":"+unitTestOf(r)
 	var rivals []*rule.Rule
 	named := false
 	for _, existing := range file.Rules {
-		if _, owned := rustKinds[existing.Kind()]; !owned && existing.Name() == r.Name() {
+		if _, owned := rustKinds[existing.Kind()]; !owned && existing.Name() == r.Name() && mentions(file, existing, subjects) {
 			return true
 		}
 		if existing.Kind() != r.Kind() || (root == "" || effectiveCrateRoot(existing) != root) && existing.AttrString("crate") != crate {
@@ -497,6 +504,14 @@ func yields(file *rule.File, r *rule.Rule, held map[*rule.Rule]bool) bool {
 		held[rival] = true
 	}
 	return !named
+}
+
+func mentions(file *rule.File, r *rule.Rule, subjects []string) bool {
+	return slices.ContainsFunc(r.AttrKeys(), func(attr string) bool {
+		return slices.ContainsFunc(common.LocalSources(file, r, attr), func(src string) bool {
+			return src != "" && slices.Contains(subjects, src)
+		})
+	})
 }
 
 func setCoverageLib(c *config.Config, file *rule.File, gen []*rule.Rule) {

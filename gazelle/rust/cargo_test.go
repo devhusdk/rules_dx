@@ -234,6 +234,7 @@ func TestCargoTargetRoots(t *testing.T) {
 		}},
 		{"declared with discovery off", modern + off + "[[bin]]\nname = \"my-tool\"\n", all, []string{"rust_binary my_tool src/bin/my-tool.rs"}},
 		{"renamed by path", modern + "[[bin]]\nname = \"renamed\"\npath = \"src/bin/my-tool.rs\"\n", []string{"src/bin/my-tool.rs"}, []string{"rust_binary renamed src/bin/my-tool.rs"}},
+		{"a named library elsewhere", modern + "autolib = true\nautobins = false\nautotests = false\nautoexamples = false\n[lib]\nname = \"core\"\npath = \"src/core.rs\"\n", append([]string{"src/core.rs"}, all...), []string{"rust_library core src/core.rs"}},
 		{"no root", modern + "[[bin]]\nname = \"gone\"\n", nil, []string{"rust_binary gone src/bin/gone.rs"}},
 		{"2015 edition declares all of a kind", legacy + "[lib]\n[[bin]]\nname = \"tool\"\n[[test]]\nname = \"smoke\"\n", all, []string{
 			"rust_library app src/lib.rs", "rust_binary tool src/main.rs", "rust_test smoke tests/smoke.rs",

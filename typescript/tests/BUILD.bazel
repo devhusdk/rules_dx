@@ -134,7 +134,6 @@ real_source_target(
     starlark_srcs = [
         "BUILD.bazel",
         "playwright_tests.bzl",
-        "proto_srcs.bzl",
         "windows_tool_tests.bzl",
     ],
     tags = ["corpus"],

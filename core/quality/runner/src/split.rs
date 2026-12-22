@@ -6,7 +6,9 @@ use crate::{Convergence, StageSpec, max_rounds_for_capability};
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::cmp::Reverse;
 use quality_exec_schema::paths::directory_files;
-use quality_exec_schema::schema::{self, Capture, EXECROOT, ParsePlan, ParseStage, Plan, Run};
+use quality_exec_schema::schema::{
+    self, Capture, EXECROOT, ParsePlan, ParseStage, Plan, Run, UpstreamReports,
+};
 use quality_result::proto::QualityResult;
 use std::env;
 use std::fs;
@@ -28,10 +30,6 @@ fn split_tool(
     if real::reads_tool_files(tool_id) {
         for (rel, exec) in tool_paths(tool_id, entry, sources)? {
             entry::stage_tool_file(tool_id, &rel, &exec, &mut tool_files)?;
-        }
-    } else if parsing && !entry.upstream.is_empty() {
-        for pair in &entry.files {
-            entry::stage_tool_file(tool_id, &pair.0, &pair.1, &mut tool_files)?;
         }
     } else if let Some(rel) = entry.config_rel.as_deref()
         && let Some(bound) = entry.files.iter().find(|pair| pair.0 == rel)
@@ -201,6 +199,22 @@ fn pairs(mappings: &BTreeMap<String, String>) -> Vec<(String, String)> {
         .collect()
 }
 
+fn upstream_reports(entry: &RequestTool) -> UpstreamReports {
+    UpstreamReports {
+        files: entry
+            .files
+            .iter()
+            .filter(|pair| quality_parse::delegated::reads_file(&pair.0))
+            .cloned()
+            .collect(),
+        reports: entry
+            .upstream
+            .iter()
+            .map(|path| path.to_string_lossy().into_owned())
+            .collect(),
+    }
+}
+
 #[derive(Debug, Clone, Copy)]
 pub struct PlanOutputs<'output> {
     pub parse_plan: &'output str,
@@ -292,7 +306,12 @@ pub fn plan_request(
             )
             .and_then(|parsers| {
                 let tool = backend.tool(&stage.tool_id)?;
-                Ok((parsers, real::parse_subject(&stage.tool_id, tool)))
+                let delegated = real::is_delegated(&stage.tool_id, &request.capability, tool)?;
+                Ok((
+                    parsers,
+                    real::parse_subject(&stage.tool_id, tool),
+                    delegated,
+                ))
             })
             .map_err(|error| RunnerError::PipelineFailed {
                 detail: error.to_string(),
@@ -310,18 +329,25 @@ pub fn plan_request(
             .iter()
             .zip(&stages)
             .zip(parsers)
-            .map(|((stage, planned), (parsers, subject))| ParseStage {
-                classes: stage.class_ids.clone(),
-                config: request
-                    .tools
-                    .get(&stage.tool_id)
-                    .and_then(|tool| tool.config_rel.clone()),
-                files: stage.source_paths.clone(),
-                parsers,
-                per_file_on_failure: planned.per_file_on_failure,
-                subject,
-                tool: stage.tool_id.clone(),
-            })
+            .map(
+                |((stage, planned), (parsers, subject, delegated))| ParseStage {
+                    classes: stage.class_ids.clone(),
+                    config: request
+                        .tools
+                        .get(&stage.tool_id)
+                        .and_then(|tool| tool.config_rel.clone()),
+                    files: stage.source_paths.clone(),
+                    parsers,
+                    per_file_on_failure: planned.per_file_on_failure,
+                    subject,
+                    tool: stage.tool_id.clone(),
+                    upstream: request
+                        .tools
+                        .get(&stage.tool_id)
+                        .filter(|_| delegated)
+                        .map(upstream_reports),
+                },
+            )
             .collect(),
     };
     let planned = Plan {

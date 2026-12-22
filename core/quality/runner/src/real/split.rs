@@ -206,6 +206,14 @@ fn spawns_check(check: &SplitCheck, tool: &RealTool) -> bool {
     check.invocation.is_some() && tool.upstream_diagnostics.is_empty()
 }
 
+pub(crate) fn is_delegated(
+    tool_id: &str,
+    capability: &str,
+    tool: &RealTool,
+) -> Result<bool, RunnerError> {
+    split_check(tool_id, capability).map(|check| !spawns_check(check, tool))
+}
+
 fn split_check(tool_id: &str, capability: &str) -> Result<&'static SplitCheck, RunnerError> {
     all_split_checks()
         .find(|check| {

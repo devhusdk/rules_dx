@@ -173,15 +173,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
     },
     ToolDef {
         id: "clang_tidy",
-        run: |backend, call| {
-            if call.tool.upstream_diagnostics.is_empty() {
-                return Err(execution(
-                    call.tool_id,
-                    "clang_tidy requires upstream diagnostics from a declared delegated action: direct execution without the authoritative compilation context is rejected".to_owned(),
-                ));
-            }
-            super::delegated::findings(backend, call)
-        },
+        run: super::delegated::findings,
     },
     ToolDef {
         id: "staticcheck",

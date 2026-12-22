@@ -10,7 +10,7 @@ load(":cross_tests.bzl", "cross_tests_flag")
 load(":cross_tests_tests.bzl", "cross_tests_tests")
 load(":settings_tests.bzl", "config_flag_tests", "exec_roots", "exec_settings_tests", "root_probe", "runtime_reset_forward", "runtime_reset_root_test", "runtime_reset_tests", "settings_tests", "tool_flag_scope_tests", "workspace_policy_tests")
 load(":subject.bzl", "exec_settings_subject", "settings_subject")
-load(":tool_flag.bzl", "quality_tool_fallbacks", "quality_tool_flag")
+load(":tool_flag.bzl", "TOOL_FALLBACKS", "quality_tool_flag")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -580,7 +580,13 @@ quality_tool_flag(name = "tool_pydoclint")
 
 quality_tool_flag(name = "tool_ty")
 
-quality_tool_fallbacks()
+[
+    dx_quality_tool(
+        name = name + "_fallback",
+        binary = binary,
+    )
+    for name, binary in TOOL_FALLBACKS.items()
+]
 
 dx_unavailable_tool(
     name = "off_tool_stub",

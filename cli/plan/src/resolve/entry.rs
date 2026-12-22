@@ -4,7 +4,7 @@ use dx_process::Scope;
 
 use super::{
     PackageCache, QueryRunner, ResolveError, ResolvedScope, classify_generate_scopes,
-    classify_scopes, exclude, files_graph, owners_in_graph, run_label_query_file, tests_for_owners,
+    classify_scopes, exclude, files_graph, run_label_query_file, tests_for_owners,
 };
 
 #[derive(Clone, Copy)]
@@ -129,8 +129,8 @@ fn expand(
     }
     let mut targets = classified.labels;
     if !classified.files.is_empty() {
-        let graph = files_graph(&classified.files, workspace, runner, startup_options)?;
-        let file_owners = owners_in_graph(&classified.files, &graph)?;
+        let (graph, file_owners) =
+            files_graph(&classified.files, workspace, runner, startup_options)?;
         targets.extend(match wanted {
             FileTargets::Owners => file_owners,
             FileTargets::Tests => tests_for_owners(file_owners, &graph)?,
@@ -268,11 +268,14 @@ mod tests {
         write(&workspace, "pkg/BUILD.bazel", "").unwrap();
         write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
         write(&workspace, "pkg/orphan.py", "x = 1\n").unwrap();
-        let query = FakeQuery::new(vec![FakeQuery::ok(&graph_stdout(&[graph_rule(
-            "//pkg:lib",
-            &["//pkg:a.py"],
-            &[],
-        )]))]);
+        let rules = || {
+            FakeQuery::ok(&graph_stdout(&[graph_rule(
+                "//pkg:lib",
+                &["//pkg:a.py"],
+                &[],
+            )]))
+        };
+        let query = FakeQuery::new(vec![rules(), rules()]);
         let err = resolve_for_test(
             &strings(&["pkg/a.py", "pkg/orphan.py"]),
             &workspace,
@@ -287,7 +290,7 @@ mod tests {
                 labels: strings(&["//pkg:orphan.py"]),
             }
         );
-        assert_eq!(query.calls().len(), 1);
+        assert_eq!(query.calls().len(), 2);
     }
 
     #[test]

@@ -45,7 +45,10 @@ toolchain(
         exec_compatible_with = platform_constraints(host),
         toolchain = "@rules_oci//oci/private/toolchains:{}_{}".format(
             tool,
-            platform_name(EMULATED_BY.get(host, host), "go"),
+            platform_name(
+                EMULATED_BY.get(host, host),
+                "go",
+            ),
         ),
         toolchain_type = ":{}_toolchain_type".format(tool),
     )

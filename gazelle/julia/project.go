@@ -2,8 +2,9 @@ package julia
 
 import (
 	"fmt"
+	"maps"
 	"regexp"
-	"sort"
+	"slices"
 	"unicode"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
@@ -82,11 +83,7 @@ func isASCII(s string) bool {
 }
 
 func uuidTable(path, table string, raw map[string]any) (map[string]string, error) {
-	names := make([]string, 0, len(raw))
-	for name := range raw {
-		names = append(names, name)
-	}
-	sort.Strings(names)
+	names := slices.Sorted(maps.Keys(raw))
 	out := make(map[string]string, len(raw))
 	for _, name := range names {
 		id, ok := raw[name].(string)
@@ -114,10 +111,5 @@ func (p Project) TestDeps(override *Project) map[string]string {
 }
 
 func sortedKeys(m map[string]string) []string {
-	out := make([]string, 0, len(m))
-	for k := range m {
-		out = append(out, k)
-	}
-	sort.Strings(out)
-	return out
+	return slices.Sorted(maps.Keys(m))
 }

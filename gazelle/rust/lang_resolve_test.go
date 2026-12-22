@@ -1,10 +1,11 @@
 package rust
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
-	"sort"
+	"slices"
 	"strings"
 	"testing"
 
@@ -568,11 +569,7 @@ func TestResolveDedupesSiblingLibDuplicate(t *testing.T) {
 		"//core/quality/result:quality_result": true,
 	}
 	addLocalDep(deps, from, "quality_result")
-	var got []string
-	for dep := range deps {
-		got = append(got, dep)
-	}
-	sort.Strings(got)
+	got := slices.Sorted(maps.Keys(deps))
 	want := "//other/pkg:quality_result,:quality_result,@third//core/quality/result:tool"
 	if strings.Join(got, ",") != want {
 		t.Errorf("deps = %q, want %q", strings.Join(got, ","), want)

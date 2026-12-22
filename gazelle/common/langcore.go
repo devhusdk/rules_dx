@@ -3,6 +3,7 @@ package common
 import (
 	"bytes"
 	"fmt"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -832,11 +833,7 @@ func generateDirLibrary(args language.GenerateArgs, spec SingleDirSpec, sources,
 		return dirLibrary{}, false
 	}
 	if len(packages) > 1 {
-		names := make([]string, 0, len(packages))
-		for pkg := range packages {
-			names = append(names, pkg)
-		}
-		sort.Strings(names)
+		names := slices.Sorted(maps.Keys(packages))
 		rep.Fail(InPackage(args.Rel), "%s: %s: mixed packages %s in one directory; split the directory before adopting generation", spec.LanguageName, args.Rel, strings.Join(names, ", "))
 		return dirLibrary{}, false
 	}
@@ -1051,11 +1048,7 @@ func ResolveSingle(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw an
 	if len(deps) == 0 {
 		return
 	}
-	labels := make([]string, 0, len(deps))
-	for dep := range deps {
-		labels = append(labels, dep)
-	}
-	sort.Strings(labels)
+	labels := slices.Sorted(maps.Keys(deps))
 	have := r.AttrStrings(spec.Attr)
 	if union := UnionStrings(have, labels); !slices.Equal(union, have) {
 		r.SetAttr(spec.Attr, union)

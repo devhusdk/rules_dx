@@ -9,6 +9,7 @@ load("//apple/private/ios:device.bzl", "apple_ios_export")
 load("//apple/private/ios:simulator.bzl", "apple_simulator_boot", "apple_simulator_install", "apple_simulator_launch")
 load("//apple/private/macos:app.bzl", "apple_macos_app")
 load("//apple/private/signing:defs.bzl", "apple_macos_notarize", "apple_macos_sign")
+load("//apple/private/toolchain:test_runner.bzl", "ios_simulator_test_runner")
 load("//apple/private/xcode:license.bzl", "xcode_license")
 load("//apple/private/xcode:repos.bzl", "UNACCEPTED")
 load("//core:failure_test.bzl", "failure_test")
@@ -499,10 +500,22 @@ apple_simulator_boot(
     simulator = "iPhone 16",
 )
 
+write_file(
+    name = "simulator_enter_stub",
+    out = "simulator_enter",
+)
+
+ios_simulator_test_runner(
+    name = "ios_simulator_test_runner",
+    device_type = "iPhone 16",
+    enter = ":simulator_enter_stub",
+    tags = ["manual"],
+)
+
 ios_simulator_test_runner_test(
     name = "ios_simulator_test_runner_test",
     size = "small",
-    target_under_test = "//apple/private/toolchain:ios_simulator_test_runner",
+    target_under_test = ":ios_simulator_test_runner",
 )
 
 runtime_launcher_test(

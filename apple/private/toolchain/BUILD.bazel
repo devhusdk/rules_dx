@@ -42,6 +42,7 @@ toolchain(
 ios_simulator_test_runner(
     name = "ios_simulator_test_runner",
     device_type = "iPhone 16",
+    enter = "//apple/private/tools/simulator_enter",
     target_compatible_with = ["@apple_support//constraints:simulator"],
 )
 

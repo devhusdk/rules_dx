@@ -6,6 +6,7 @@ use dx_adopt::dependency_sets::ResolvedSet;
 use dx_adopt::dependency_sets::Selection;
 use dx_adopt::module_lock;
 use dx_adopt::module_lock::LockCheckError;
+use dx_ecosystems::UpdateSet;
 use dx_error::DxError;
 use dx_exec_core::common::{
     CODE_FROZEN_LOCKED, CODE_OFFLINE_REQUIRED, CODE_UPDATE_FAILED, CODE_UPDATE_SET_SUCCESS,
@@ -28,7 +29,6 @@ use dx_update::backend::UvClosure;
 use dx_update::discover::cabal;
 use dx_update::edit::ConfiguredKind;
 use dx_update::edit::DepTarget;
-use dx_update::edit::UpdateSet;
 use dx_update::pins;
 use std::env;
 use std::io::Write;

@@ -6,7 +6,7 @@ load("//core/modules:langs.bzl", "LANGS", "NON_LANGUAGES")
 load("//core/quality:adapters.bzl", "NOT_APPLICABLE", "REAL_ADAPTERS", "REAL_CLASS_TO_FAMILY")
 load("//core/quality:support.bzl", "SUPPORT_RECORDS")
 load("//tools/testing/conformance:defs.bzl", "ConformanceManifestInfo")
-load(":languages.bzl", "API_COMPAT_TOOLS", "BENCH", "COMPILER_BLOCKERS", "COMPILER_PLATFORM_PROBES", "COMPILER_PROBES", "DEAD_CODE", "DEPENDENCIES", "DOC_TOOLS", "FUZZ", "LANGUAGES", "NOT_LANGUAGES", "PLATFORMS", "PLATFORM_NOT_APPLICABLE", "ROWS", "SECTIONS", "UNSUPPORTED_HOSTS")
+load(":languages.bzl", "API_COMPAT_TOOLS", "BENCH", "COMPILER_BLOCKERS", "COMPILER_PLATFORM_PROBES", "COMPILER_PROBES", "DEAD_CODE", "DEPENDENCIES", "DOC_TOOLS", "FUZZ", "LANGUAGES", "NOT_LANGUAGES", "PLATFORMS", "PLATFORM_NOT_APPLICABLE", "ROWS", "SECTIONS", "TARGET_PLATFORMS", "UNSUPPORTED_HOSTS")
 
 _CAPABILITIES = ["lint", "format", "typecheck"]
 
@@ -200,6 +200,7 @@ def support_matrix_facts_dict():
             for row in sorted(ROWS, key = lambda row: row["name"])
         ],
         "sections": SECTIONS,
+        "target_platforms": TARGET_PLATFORMS,
         "tool_not_applicable": tool_na,
         "support": sorted(support, key = lambda record: (record["family"], record["capability"], record["tool"])),
         "unsupported_hosts": UNSUPPORTED_HOSTS,

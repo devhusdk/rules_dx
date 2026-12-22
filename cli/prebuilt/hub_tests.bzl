@@ -468,7 +468,7 @@ def _hub_checks():
         expect_equal("rules_dx as root aliases the source dx", _actual(build_targets(rooted.files["BUILD.bazel"]), "dx"), "@rules_dx//cli/cli:dx"),
         expect_equal("rules_dx as root ignores its own asset tags", rooted_with_asset.overrides, {}),
         expect_equal("rules_dx as root drops every release pin", release_pins(_plan([_mod("rules_dx", True)]), _EVERY_PIN), {}),
-    ] + _source_mode_checks(consumer, DEV_SOURCE_FALLBACK["kcov"]) + _source_mode_checks(rooted, TOOLS["kcov"].source) + _prebuilt_file_checks()
+    ] + _source_mode_checks(consumer, DEV_SOURCE_FALLBACK) + _source_mode_checks(rooted, {}) + _prebuilt_file_checks()
 
 def _prebuilt_error(prebuilt):
     return read_prebuilt(prebuilt).error
@@ -490,18 +490,17 @@ def _prebuilt_file_checks():
         expect_contains("an archive entry keys are its platforms", _prebuilt_error({"llvm_runtimes": archive | {"sha256": {"linux_x86_64": _HASH}}}), "llvm_runtimes: platform keys are among"),
     ]
 
-def _source_mode_checks(hub, kcov):
-    """Source mode: every alias of a fully pinned hub reaches its source, kcov the given label, and every platform setting needs prebuilt tools."""
+def _source_mode_checks(hub, fallbacks):
+    """Source mode: every alias of a fully pinned hub reaches its label in fallbacks, else its source, and every platform setting needs prebuilt tools."""
     targets = build_targets(hub.files["BUILD.bazel"])
     dx_targets = build_targets(hub.files["dx/BUILD.bazel"])
-    sources = {"dx": SOURCE_LABEL} | SOURCE_TOOLS | GO_TOOLS | {tool: TOOLS[tool].source for tool in NATIVE_TOOLS if tool not in DEV_SOURCE_FALLBACK}
+    sources = {"dx": SOURCE_LABEL} | SOURCE_TOOLS | GO_TOOLS | {tool: fallbacks.get(tool, TOOLS[tool].source) for tool in NATIVE_TOOLS}
     sources = sources | {tool: TOOLS[tool].source for tool in JAR_TOOLS} | {tool + "_deploy.jar": "@rules_dx" + deploy_jar(tool) for tool in JAR_TOOLS}
     sources = sources | {"python_tool_" + name: tool.source for name, tool in PYTHON_BUNDLE_TOOLS.items()}
     settings = [call for call in targets.values() if call.kind == "config_setting"]
     return [
         expect_equal("source mode routes every hub tool to its source", [name for name, label in sorted(sources.items()) if _source_mode(_actual(targets, name)) != label], []),
         expect_equal("source mode routes every dx subcommand to its own binary", [name for name, label in sorted((DX_SUBCOMMANDS | DX_ARGV0_TOOLS).items()) if _source_mode(_actual(dx_targets, name)) != label], []),
-        expect_equal("source mode builds kcov from source, or a consumer from its fallback", _source_mode(_actual(targets, "kcov")), kcov),
         expect_true("a consumer hub has platform settings", len(settings) > 0),
         expect_equal("every platform setting matches only with prebuilt tools", [call.kwargs["name"] for call in settings if call.kwargs.get("flag_values") != {PREBUILT_FLAG: "true"}], []),
     ]

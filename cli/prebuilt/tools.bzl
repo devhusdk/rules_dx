@@ -144,6 +144,7 @@ TOOLS = {
     "flatc": _tool("flatc", "@dx_flatbuffers//:flatc", prebuilt = True),
     "thrift": _tool("thrift", "@dx_thrift//:thrift_compiler", prebuilt = True),
     "ldoc_main": _tool("ldoc_main", "@rules_dx//tools/docs/lua:ldoc_main"),
+    "actionlint": _tool("actionlint", "@rules_dx//tools/actionlint:actionlint", prebuilt = True),
     "oapi_codegen": _tool("oapi_codegen", "@com_github_oapi_codegen_oapi_codegen_v2//cmd/oapi-codegen", prebuilt = True),
     "gopackagesdriver": _tool("gopackagesdriver", "@rules_go//go/tools/gopackagesdriver", prebuilt = True),
     "msvc_link": _tool("msvc_link", "@rules_dx//rust/private/tools/msvc_paths:msvc_link", platforms = ["windows_arm64", "windows_x86_64"], fallbacks = {}),
@@ -177,7 +178,10 @@ TOOLS = {
     "kcov": _tool("kcov", "@rules_dx//tools/coverage/kcov:kcov", role = "target", platforms = ["linux_arm64", "linux_x86_64"], fallbacks = {}, prebuilt = True),
 } | {name: _python(name, tool) for name, tool in PYTHON_BUNDLE_TOOLS.items()}
 
-DEV_SOURCE_FALLBACK = {"kcov": "@rules_dx//tools/coverage/kcov:none"}
+DEV_SOURCE_FALLBACK = {
+    "actionlint": "@rules_dx//tools/actionlint:unavailable",
+    "kcov": "@rules_dx//tools/coverage/kcov:none",
+}
 
 NATIVE_TOOLS = sorted([name for name, entry in TOOLS.items() if not entry.main_class and name not in PYTHON_BUNDLE_TOOLS and name not in ["dx", "gazelle", "go"]])
 

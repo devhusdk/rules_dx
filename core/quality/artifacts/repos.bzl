@@ -3,12 +3,6 @@
 visibility("private")
 
 DX_TOOL_REPOS = [
-    "dx_actionlint_linux_arm64",
-    "dx_actionlint_linux_x86_64",
-    "dx_actionlint_macos_arm64",
-    "dx_actionlint_macos_x86_64",
-    "dx_actionlint_windows_arm64",
-    "dx_actionlint_windows_x86_64",
     "dx_ast_grep_linux_arm64",
     "dx_ast_grep_linux_x86_64",
     "dx_ast_grep_macos_arm64",

@@ -111,6 +111,8 @@ common --@rules_dx//config:prebuilt=false
 - Every tool then builds from source, in every configuration and despite any
   `asset` tag, so it needs its language's toolchain, such as Rust and C for
   `dx`, a JDK for a jar tool, or Go for `go`.
+- `actionlint` and `kcov` build only in `rules_dx` itself, so your repository
+  runs without them.
 - When `rules_dx` itself is the root module, the tools `rules_dx` writes
   build from source and the third-party tools download as usual.
 

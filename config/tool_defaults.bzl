@@ -1,7 +1,7 @@
 """Default label of each quality tool label_flag in //config."""
 
 TOOL_DEFAULTS = {
-    "tool_actionlint": "@dx_tools//:actionlint",
+    "tool_actionlint": "@dx_prebuilt//:actionlint",
     "tool_ansible_lint": "@dx_prebuilt//:python_tool_ansible_lint_tool",
     "tool_ast_grep": "@dx_tools//:ast_grep",
     "tool_avro": "//java/private/quality/tools:avro_tools",

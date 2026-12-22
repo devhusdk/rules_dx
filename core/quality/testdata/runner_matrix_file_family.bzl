@@ -2602,7 +2602,7 @@ FILE_FAMILY_CASES = [
         name = "matrix_github_workflow_actionlint_run_fail",
         capability = "lint",
         tool = "actionlint",
-        binary = "@dx_tools//:actionlint",
+        binary = "@dx_prebuilt//:actionlint",
         source_class = "github_workflow",
         generated = {
             "matrix/actionlint_run.yml": "name: ci\non: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo $OUT_DIR\n",

@@ -1,0 +1,25 @@
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core/quality:unavailable_tool.bzl", "dx_unavailable_tool")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+load("//tools/visibility:visibility.bzl", "VIS_TOOLS_PUBLIC")
+
+package(default_visibility = VIS_TOOLS_PUBLIC)
+
+alias(
+    name = "actionlint",
+    actual = "@com_github_rhysd_actionlint//cmd/actionlint",
+)
+
+dx_unavailable_tool(
+    name = "unavailable",
+    message = "actionlint has no prebuilt binary here, and only rules_dx itself builds it from source",
+    tool = "actionlint",
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)
+
+module_srcs(name = "module_srcs")

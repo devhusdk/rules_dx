@@ -42,6 +42,7 @@ go_binary(
         visibility = ["//tools/prebuilt:__pkg__"],
     )
     for name, target in {
+        "actionlint": "//tools/actionlint",
         "dx_go": ":dx_go",
         "gopackagesdriver": "@rules_go//go/tools/gopackagesdriver",
         "oapi_codegen": "@com_github_oapi_codegen_oapi_codegen_v2//cmd/oapi-codegen",

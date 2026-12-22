@@ -107,6 +107,7 @@ Tool | Licence | Upstream ships | linux_x86_64 | linux_arm64 | macos_arm64 | win
 --- | --- | --- | --- | --- | --- | ---
 nixfmt | MPL-2.0 | one static Linux x86_64 binary | up | rel | rel | no
 deadnix | GPL-3.0 | source only | rel | rel | rel | rel
+actionlint | MIT | Linux, macOS and Windows binaries | rel | rel | rel | rel
 selene | MPL-2.0 | Linux x86_64, macOS and Windows x86_64 zips | rel | rel | rel | rel
 kcov | GPL-2.0 | source only | rel | rel | no | no
 zanuda | LGPL-3.0 | source only | rel | rel | rel | no
@@ -117,6 +118,7 @@ ormolu | BSD-3-Clause | Linux x86_64, macOS arm64 and Windows x86_64 binaries | 
 core Python tools | per wheel | wheels on PyPI | rel | rel | rel | rel
 
 - nixfmt: the executable depends on the `unix` package, so no Windows host is supported.
+- actionlint: release 1.7.12 hangs on a `run:` script larger than the pipe buffer, 4 KB on Windows, so every host is release-built from a later commit. Only `rules_dx` itself builds it from source; a consumer without a pin gets an unavailable stub and skips the tool. Gate it on `//tools/ci:actionlint_test`.
 - selene: upstream zips lack the Lua 5.2 to 5.4 parsers. The default `std = "lua53+lua54"` (`lua/private/quality/selene.toml`) needs them, so every host is release-built from `@dx_selene_src`. Gate it on `//lua/tests:selene_smoke_test`.
 - zanuda and odoc read `.cmt` files of the consumer's OCaml, whose toolchain has no Windows cell. Both are built for the single pinned OCaml, so the binaries match the OCaml a consumer compiles with.
 - weeder reads `.hie` files and is built with the consumer's GHC. `windows_arm64` is unsupported.

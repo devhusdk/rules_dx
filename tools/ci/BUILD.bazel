@@ -264,11 +264,11 @@ rust_test(
         "//.github:workflows",
         "//core/quality/tools/python:check_jsonschema",
         "//examples:docs-ci/caller.yml",
-        "@com_github_rhysd_actionlint//cmd/actionlint",
+        "@dx_prebuilt//:actionlint",
         "@dx_tools//:shellcheck",
     ],
     env = {
-        "DX_ACTIONLINT": "$(rootpath @com_github_rhysd_actionlint//cmd/actionlint)",
+        "DX_ACTIONLINT": "$(rootpath @dx_prebuilt//:actionlint)",
         "DX_ACTIONS": "$(rootpaths //.github:actions)",
         "DX_CHECK_JSONSCHEMA": "$(rootpath //core/quality/tools/python:check_jsonschema)",
         "DX_SHELLCHECK": "$(rootpath @dx_tools//:shellcheck)",

@@ -24,6 +24,7 @@ FIXED_SETTINGS = {
 }
 
 FAMILIES = {
+    "actionlint": "go",
     "deadnix": "static",
     "gopackagesdriver": "go",
     "hlint": "haskell",

@@ -25,14 +25,6 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-const JVM_START_FAILURES: &[&[u8]] = &[
-    b"Error occurred during initialization of VM",
-    b"Error: A JNI error has occurred",
-    b"Error: Could not create the Java Virtual Machine",
-    b"Error: Could not find or load main class",
-    b"Error: Unable to access jarfile",
-];
-
 pub(crate) const TIMEOUT: Duration = spawn::TIMEOUT;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -950,20 +942,9 @@ fn finished(
     out: &Output,
     files: &[String],
 ) -> Result<i32, ExecError> {
-    let reason = if jvm_refused(out) {
-        "the JVM did not start".to_owned()
-    } else if go_crashed(out) {
-        format!("{role} crashed in the Go runtime")
-    } else {
-        match out.exit {
-            Ok(code) => match results.crash(code, &[&out.stdout, &out.stderr], files) {
-                None => return Ok(code),
-                Some(crash) => format!("{role} {crash}"),
-            },
-            Err(ref signal) => format!("{role} was killed by {signal}"),
-        }
-    };
-    Err(crashed(stage, &reason, &printed(out)))
+    results
+        .exit_code(role, out, files)
+        .map_err(|reason| crashed(stage, &reason, &printed(out)))
 }
 
 fn crashed(stage: &Stage, reason: &str, output: &str) -> ExecError {
@@ -975,24 +956,6 @@ fn crashed(stage: &Stage, reason: &str, output: &str) -> ExecError {
         detail = format!("{detail}: {output}");
     }
     failed(&stage.tool, detail)
-}
-
-fn jvm_refused(out: &Output) -> bool {
-    out.exit != Ok(0i32)
-        && [&out.stdout, &out.stderr].into_iter().any(|bytes| {
-            JVM_START_FAILURES
-                .iter()
-                .any(|failure| bytes.starts_with(failure))
-        })
-}
-
-fn go_crashed(out: &Output) -> bool {
-    out.exit != Ok(0i32)
-        && out.stderr.split(|&byte| byte == b'\n').any(|line| {
-            let header = line.trim_ascii_end();
-            header == b"runtime stack:"
-                || header.starts_with(b"goroutine ") && header.ends_with(b"]:")
-        })
 }
 
 fn printed(out: &Output) -> String {

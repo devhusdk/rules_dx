@@ -299,7 +299,7 @@ pub(super) fn check_results(tool_id: &str) -> Results {
         "fantomas" => &[0, 1, 99],
         "gersemi" => &[0, 1, 123],
         "jsonnetfmt" | "opa" | "perltidy" | "prettier" | "remark" | "tflint" | "vale" => &[0, 1, 2],
-        "ormolu" => &[0, 3, 4, 5, 6, 11, 100],
+        "ormolu" => &[0, 3, 4, 5, 6, 11, 100, 102],
         "pkl" => &[0, 1, 11],
         "pmd" => &[0, 4, 5],
         "qmllint" => &[-1, 0, 255],
@@ -309,19 +309,19 @@ pub(super) fn check_results(tool_id: &str) -> Results {
         "zizmor" => &[0, 10, 11, 12, 13, 14],
         _ => &[0, 1],
     };
-    let report = match tool_id {
-        "clang_format" | "cmakelint" | "csharpier" | "djlint" | "docstrfmt" | "elvis"
-        | "erlfmt" | "gersemi" | "google_java_format" | "jsonnet_lint" | "jsonnetfmt"
-        | "julia_format" | "keep_sorted" | "ktfmt" | "mbake" | "mix_format" | "opa" | "ormolu"
-        | "prettier" | "pydoclint" | "rustfmt" | "scalafmt" | "taplo" | "yamlfmt" | "yamllint" => {
-            Report::Files
-        }
-        "ast_grep" | "biome" | "checkmake" | "credo" | "eslint" | "fantomas" | "gplint"
-        | "graphql_eslint" | "hadolint" | "hlint" | "kubeconform" | "phpstan" | "pkl_lsp"
-        | "qmllint" | "redocly" | "regal" | "remark" | "rubocop" | "sqlfluff" | "staticcheck"
-        | "tflint" | "vale" => Report::Json,
-        _ => Report::None,
-    };
+    let report =
+        match tool_id {
+            "checkmake" | "clang_format" | "cmakelint" | "csharpier" | "djlint" | "docstrfmt"
+            | "elvis" | "erlfmt" | "gersemi" | "google_java_format" | "jsonnet_lint"
+            | "julia_format" | "keep_sorted" | "ktfmt" | "mbake" | "mix_format" | "opa"
+            | "ormolu" | "prettier" | "pydoclint" | "rustfmt" | "scalafmt" | "taplo"
+            | "yamlfmt" | "yamllint" => Report::Files,
+            "ast_grep" | "biome" | "credo" | "eslint" | "fantomas" | "gplint"
+            | "graphql_eslint" | "hadolint" | "hlint" | "kubeconform" | "phpstan" | "pkl_lsp"
+            | "qmllint" | "redocly" | "regal" | "remark" | "rubocop" | "sqlfluff"
+            | "staticcheck" | "tflint" | "vale" => Report::Json,
+            _ => Report::None,
+        };
     Results {
         codes: codes.to_vec(),
         report,

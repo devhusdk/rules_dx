@@ -74,6 +74,12 @@ fn a_check_that_crashed_fails_the_plan() {
             Ok(Some(70i32)),
         ),
         (
+            results(&[0, 2], Report::Files),
+            "quote",
+            "UP",
+            Ok(Some(2i32)),
+        ),
+        (
             results(&[0, 1], Report::None),
             "error",
             "UP",

@@ -117,11 +117,11 @@ fn run(args: &[String]) -> io::Result<i32> {
         }
         "abort" => process::abort(),
         "killed" => Ok(137),
-        "panic" | "fatal" => {
-            let trace = if mode == "panic" {
-                "panic: boom\n\ngoroutine 1 [running]:\nmain.main()"
-            } else {
-                "fatal error: out of memory\n\nruntime stack:\nruntime.throw()"
+        "panic" | "fatal" | "quote" => {
+            let trace = match mode.as_str() {
+                "panic" => "panic: boom\n\ngoroutine 1 [running]:\nmain.main()",
+                "fatal" => "fatal error: out of memory\n\nruntime stack:\nruntime.throw()",
+                _ => "a.toml:1:1: bad comment\ngoroutine 1 [running]:\nruntime stack:",
             };
             writeln!(io::stderr(), "{trace}")?;
             Ok(2)

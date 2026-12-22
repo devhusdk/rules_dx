@@ -117,7 +117,7 @@ mod tests {
     #[test]
     fn spotbugs_reports_sarif_ranges() {
         let findings =
-            parse_spotbugs(SARIF.as_bytes(), Some(1i32), &["/s/Dirty.java"]).expect("parsed");
+            parse_spotbugs(SARIF.as_bytes(), Some(0i32), &["/s/Dirty.java"]).expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].finding.rule_id, "NP_NULL_ON_SOME_PATH");
         let clean_json =
@@ -140,7 +140,7 @@ mod tests {
     fn a_class_level_finding_without_a_region_lands_on_the_first_line() {
         let classwide = r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"SpotBugs"}},"results":[{"ruleId":"SE_NO_SERIALVERSIONID","message":{"text":"m"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"/s/Dirty.java"}}}]}]}]}"#;
         let findings =
-            parse_spotbugs(classwide.as_bytes(), Some(1i32), &["/s/Dirty.java"]).expect("parsed");
+            parse_spotbugs(classwide.as_bytes(), Some(0i32), &["/s/Dirty.java"]).expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].finding.start.line, 1);
     }
@@ -157,7 +157,7 @@ mod tests {
             "bench/jmh_generated/Sum_jmhType_B1.java",
             "bazel-out/k8/bin/G.java",
         ] {
-            let findings = parse_spotbugs(sarif_at(uri).as_bytes(), Some(1i32), &["/s/Dirty.java"])
+            let findings = parse_spotbugs(sarif_at(uri).as_bytes(), Some(0i32), &["/s/Dirty.java"])
                 .expect("parsed");
             assert!(findings.is_empty(), "{uri}: {findings:?}");
         }
@@ -167,14 +167,14 @@ mod tests {
     fn a_finding_in_any_other_unmatched_file_is_still_unknown() {
         let err = parse_spotbugs(
             sarif_at("bench/Other.java").as_bytes(),
-            Some(1i32),
+            Some(0i32),
             &["/s/Dirty.java"],
         )
         .expect_err("unknown file");
         assert!(matches!(err, ParseError::UnknownFile { .. }), "{err}");
         let lookalike = parse_spotbugs(
             sarif_at("externals/Other.java").as_bytes(),
-            Some(1i32),
+            Some(0i32),
             &["/s/Dirty.java"],
         )
         .expect_err("unknown file");
@@ -186,19 +186,19 @@ mod tests {
 
     #[test]
     fn a_package_relative_uri_resolves_to_the_checked_file_outside_the_package_dir() {
-        let findings = parse_spotbugs(PACKAGED.as_bytes(), Some(1i32), &["/s/tests/Dirty.java"])
+        let findings = parse_spotbugs(PACKAGED.as_bytes(), Some(0i32), &["/s/tests/Dirty.java"])
             .expect("parsed");
         assert_eq!(findings[0].file, "/s/tests/Dirty.java");
         let packaged = parse_spotbugs(
             PACKAGED.as_bytes(),
-            Some(1i32),
+            Some(0i32),
             &["/s/tests/Dirty.java", "/s/src/dx/a/Dirty.java"],
         )
         .expect("packaged");
         assert_eq!(packaged[0].file, "/s/src/dx/a/Dirty.java");
         let err = parse_spotbugs(
             PACKAGED.as_bytes(),
-            Some(1i32),
+            Some(0i32),
             &["/s/one/Dirty.java", "/s/two/Dirty.java"],
         )
         .expect_err("ambiguous");

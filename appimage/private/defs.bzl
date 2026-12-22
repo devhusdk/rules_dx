@@ -1,14 +1,14 @@
 """Linux AppImage packaging for target binaries."""
 
 load("//appimage/private:pins.bzl", "MKSQUASHFS_VERSION", "RUNTIME_VERSION", "TOOL_VERSION")
+load("//core:cells.bzl", "compat_cases")
 load("//core:packaging.bzl", "claim_dest", "data_path")
 load("//core:platform.bzl", "platform_identity", "platform_labels", "platforms_transition", "single_platform_attrs")
-load("//core:platform_key.bzl", "only_on")
 load(":validate.bzl", "appimage_name_errors")
 
 visibility(["//appimage"])
 
-_LINUX_ONLY = only_on([Label("@platforms//os:linux")])
+_LINUX_ONLY = select(compat_cases([Label("@platforms//os:linux")], "appimage"))
 
 AppImageInfo = provider(
     doc = "Identity of one packaged AppImage.",

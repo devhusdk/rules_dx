@@ -102,6 +102,7 @@ USER_BOOK = [
         "docs/cli/commands/completion.md",
         "//docs:cli/commands/completion.md",
     ),
+    mdbook_page("Explain", "docs/cli/commands/explain.md", "//docs:cli/commands/explain.md"),
     mdbook_page(
         "Scope Defaults",
         "docs/cli/commands/scope-defaults.md",

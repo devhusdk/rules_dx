@@ -20,17 +20,17 @@ dx test //go/...
 Every `go_library` needs an `importpath`. `dx generate` fills it in: the
 `go.mod` module path plus the directory.
 
-To use a third-party module, add it to `go.mod` and load `go.mod` in your
-`MODULE.bazel`:
+To use a third-party module, add it to `go.mod`, run `go mod tidy` and then
+`dx generate --apply`. It loads `go.mod` in `MODULE.bazel`:
 
 ```starlark
 go = use_extension("@rules_dx//go:extensions.bzl", "go")
 go.from_file(go_mod = "//:go.mod")
 ```
 
-Then run `dx generate --apply`. An import from a module that `go.mod` requires
-directly resolves to `@<repo>//<package>`. A module required only as
-`// indirect` fails, with a hint to require it directly.
+An import from a module that `go.mod` requires directly resolves to
+`@<repo>//<package>`. A module required only as `// indirect` fails, with a
+hint to require it directly.
 
 ## Quality
 

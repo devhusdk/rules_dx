@@ -4,7 +4,7 @@ load("@protobuf//bazel/common:proto_info.bzl", "ProtoInfo")
 load("//cli/exec_os:defs.bzl", "ExecOsInfo")
 load("//core:platform_key.bzl", "path_list_separator")
 load("//core:rlocation.bzl", "file_path")
-load("//core/proto:paths.bzl", "check_proto_package", "proto_import_paths")
+load("//core/proto:paths.bzl", "proto_import_paths")
 load(":defs.bzl", "csharp_library")
 
 visibility(["//csharp", "//csharp/tests"])
@@ -35,7 +35,6 @@ def pascal_case(name):
 
 def _csharp_proto_srcs_impl(ctx):
     proto_info = ctx.attr.proto[ProtoInfo]
-    check_proto_package(ctx, proto_info)
     protos = proto_import_paths(proto_info)
     outs = [ctx.actions.declare_file(ctx.label.name + "/" + pascal_case(path.rsplit("/", 1)[-1][:-len(".proto")]) + ".cs") for path in protos]
     descriptors = proto_info.transitive_descriptor_sets

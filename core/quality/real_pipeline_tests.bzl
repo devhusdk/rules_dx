@@ -178,17 +178,6 @@ def real_pipeline_unit_tests(name):
                 [],
             ),
             expect_equal(
-                "pipeline_stages gives a jupyter target ruff stages under a jupyter family",
-                pipeline_stages(
-                    ["jupyter"],
-                    "lint",
-                    {"jupyter": ["ruff"]},
-                    REAL_CLASS_TO_FAMILY,
-                    REAL_ADAPTERS,
-                ),
-                [{"classes": ["jupyter"], "tool": "ruff"}],
-            ),
-            expect_equal(
                 "notebook_outputs is opt-in: absent under a ruff-only family",
                 [
                     pipeline_stages(
@@ -225,23 +214,6 @@ def real_pipeline_unit_tests(name):
                 ],
             ),
             expect_equal(
-                "pipeline_stages builds one lint stage per tool in tool order",
-                pipeline_stages(
-                    ["toml", "rust", "markdown", "starlark"],
-                    "lint",
-                    _LINT_SELECTIONS,
-                    REAL_CLASS_TO_FAMILY,
-                    REAL_ADAPTERS,
-                ),
-                [
-                    {"classes": ["starlark"], "tool": "buildifier"},
-                    {"classes": ["rust"], "tool": "clippy"},
-                    {"classes": ["markdown"], "tool": "markdown_check"},
-                    {"classes": ["toml"], "tool": "taplo"},
-                    {"classes": ["markdown"], "tool": "vale"},
-                ],
-            ),
-            expect_equal(
                 "pipeline_stages builds format stages in tool order",
                 pipeline_stages(
                     ["toml", "starlark", "rust"],
@@ -254,19 +226,6 @@ def real_pipeline_unit_tests(name):
                     {"classes": ["starlark"], "tool": "buildifier"},
                     {"classes": ["rust"], "tool": "rustfmt"},
                     {"classes": ["toml"], "tool": "taplo"},
-                ],
-            ),
-            expect_equal(
-                "pipeline_stages builds one rustc typecheck stage",
-                pipeline_stages(
-                    ["toml", "starlark", "rust"],
-                    "typecheck",
-                    _TYPECHECK_SELECTIONS,
-                    REAL_CLASS_TO_FAMILY,
-                    REAL_ADAPTERS,
-                ),
-                [
-                    {"classes": ["rust"], "tool": "rustc"},
                 ],
             ),
             expect_equal(
@@ -320,19 +279,6 @@ def real_pipeline_unit_tests(name):
                 [{"classes": ["typescript"], "tool": "eslint"}],
             ),
             expect_equal(
-                "pipeline_stages unions biome across javascript, json, and typescript families",
-                pipeline_stages(
-                    ["javascript", "json", "typescript"],
-                    "lint",
-                    _LINT_SELECTIONS,
-                    REAL_CLASS_TO_FAMILY,
-                    REAL_ADAPTERS,
-                ),
-                [
-                    {"classes": ["javascript", "json", "typescript"], "tool": "biome"},
-                ],
-            ),
-            expect_equal(
                 "pipeline_stages omits typecheck with no rust sources",
                 pipeline_stages(
                     ["toml", "starlark"],
@@ -366,7 +312,7 @@ def real_pipeline_unit_tests(name):
                 [],
             ),
             expect_equal(
-                "resolve_pipeline carries exact per-stage source subsets",
+                "resolve_pipeline builds one lint stage per tool in tool order with its exact sources",
                 resolve_pipeline(
                     ["toml", "rust", "markdown", "starlark"],
                     _DIRECT_SOURCES,

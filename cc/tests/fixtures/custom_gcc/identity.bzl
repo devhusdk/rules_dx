@@ -13,12 +13,7 @@ field cc.family=gcc
 field cc.libc=glibc_2.28
 field cc.syntax_only=-fsyntax-only
 field cc.sysroot=None
-field cc.target=x86_64-linux-gnu
-aspect_field aspect_seen=True
-aspect_field field_count=10
-aspect_field has_subject=True
-aspect_field subject_label=//cc/tests/fixtures/custom_gcc:custom_gcc_subject
-aspect_field transitive_count=0"""
+field cc.target=x86_64-linux-gnu"""
 
 def custom_gcc_identity_test(name, size = "small"):
     starlark_test(

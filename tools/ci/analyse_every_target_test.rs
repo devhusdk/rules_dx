@@ -28,14 +28,14 @@ flag(
         ),
         (
             "config/flag.bzl",
-            r#"def _flag_impl(_ctx):
+            "def _flag_impl(_ctx):
     return []
 
 flag = rule(
     implementation = _flag_impl,
     build_setting = config.bool(flag = True),
 )
-"#,
+",
         ),
         (
             "defs/BUILD.bazel",

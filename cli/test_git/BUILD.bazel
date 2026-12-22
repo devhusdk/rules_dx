@@ -12,7 +12,10 @@ rust_library(
     srcs = ["src/lib.rs"],
     crate_name = "dx_test_git",
     crate_root = "src/lib.rs",
-    data = on_windows(["//core/portable_git:git"], []),
+    data = on_windows(
+        ["//core/portable_git:git"],
+        [],
+    ),
     rustc_env = on_windows(
         {"DX_TEST_GIT": "$(rlocationpath //core/portable_git:git)"},
         {},

@@ -10,6 +10,7 @@ use quality_adapter::parsers::clang_format::parse_clang_format;
 use quality_adapter::parsers::cmakelint::parse_cmakelint;
 use quality_adapter::parsers::credo::parse_credo;
 use quality_adapter::parsers::csharpier::parse_csharpier;
+use quality_adapter::parsers::cue::{VetFiles, parse_cue, parse_cue_vet};
 use quality_adapter::parsers::dart_analyze::{DartAnalyzeView, parse_dart_analyze};
 use quality_adapter::parsers::dart_format::parse_dart_format;
 use quality_adapter::parsers::detekt::parse_detekt;
@@ -29,6 +30,7 @@ use quality_adapter::parsers::ktfmt::parse_ktfmt;
 use quality_adapter::parsers::kubeconform::{KubeconformTarget, parse_kubeconform};
 use quality_adapter::parsers::mbake::parse_mbake;
 use quality_adapter::parsers::mix_format::parse_mix_format;
+use quality_adapter::parsers::nixfmt::parse_nixfmt;
 use quality_adapter::parsers::opa::{parse_opa_check, parse_opa_fmt};
 use quality_adapter::parsers::ormolu::parse_ormolu;
 use quality_adapter::parsers::pkl::parse_pkl;
@@ -77,7 +79,9 @@ use quality_parsers_scripting::phpcs::parse_phpcs;
 use quality_parsers_scripting::phpstan::parse_phpstan;
 use quality_parsers_scripting::pydoclint::parse_pydoclint;
 use quality_parsers_scripting::rubocop::parse_rubocop;
+use quality_parsers_scripting::shfmt::parse_shfmt;
 use quality_parsers_scripting::sorbet::parse_sorbet;
+use quality_parsers_scripting::stylua::parse_stylua;
 use quality_parsers_scripting::ty::parse_ty;
 use std::path::Path;
 
@@ -116,6 +120,32 @@ impl Run {
             Parse::With(parse) => parse(self),
         }
     }
+}
+
+fn cue_fmt(run: &Run) -> Found {
+    parse_cue(
+        run.stdout.as_bytes(),
+        run.stderr.as_bytes(),
+        Some(run.code),
+        run.files,
+        Path::new("/s"),
+    )
+}
+
+fn cue_vet(run: &Run) -> Found {
+    let files = VetFiles {
+        known: &["/s/a.cue", "/s/lib/v.cue"],
+        module: "/s/a.cue",
+        owned: run.files,
+        package: "/s/a.cue",
+    };
+    parse_cue_vet(
+        run.stdout.as_bytes(),
+        run.stderr.as_bytes(),
+        Some(run.code),
+        &files,
+        Path::new("/s"),
+    )
 }
 
 const RUNS: &[Run] = &[
@@ -298,6 +328,54 @@ const RUNS: &[Run] = &[
         files: &["csharpier/Sample.cs"],
         stdout: "",
         stderr: "Error ./csharpier/Sample.cs - Was not formatted.\n",
+    },
+    Run {
+        tool: "cue fmt",
+        parse: Parse::With(cue_fmt),
+        code: 1,
+        files: &["/s/d.cue"],
+        stdout: "diff d.cue.orig d.cue\n--- d.cue.orig\n+++ d.cue\n@@ -1,2 +1,3 @@\n package p\n-a:   1\n+\n+a: 1\n",
+        stderr: "",
+    },
+    Run {
+        tool: "cue fmt",
+        parse: Parse::With(cue_fmt),
+        code: 1,
+        files: &["/s/b.cue"],
+        stdout: "",
+        stderr: "expected '}', found 'EOF':\n    ./b.cue:2:6\n",
+    },
+    Run {
+        tool: "cue vet",
+        parse: Parse::With(cue_vet),
+        code: 1,
+        files: &["/s/a.cue"],
+        stdout: "",
+        stderr: "a: conflicting values 2 and 1:\n    ./lib/v.cue:2:4\n    ./lib/v.cue:2:8\n",
+    },
+    Run {
+        tool: "cue vet",
+        parse: Parse::With(cue_vet),
+        code: 1,
+        files: &["/s/a.cue"],
+        stdout: "",
+        stderr: "#T.l: structural cycle\n",
+    },
+    Run {
+        tool: "cue vet",
+        parse: Parse::With(cue_vet),
+        code: 1,
+        files: &["/s/a.cue"],
+        stdout: "",
+        stderr: "bar: 2 errors in empty disjunction\n",
+    },
+    Run {
+        tool: "cue vet",
+        parse: Parse::With(cue_vet),
+        code: 1,
+        files: &["/s/a.cue"],
+        stdout: "",
+        stderr: "no language version declared in module.cue; run 'cue mod fix'\n",
     },
     Run {
         tool: "dart",
@@ -683,6 +761,22 @@ const RUNS: &[Run] = &[
         stderr: "mix format failed for file: lib/d.ex\n",
     },
     Run {
+        tool: "nixfmt",
+        parse: Parse::Both(parse_nixfmt),
+        code: 1,
+        files: &["/s/d.nix"],
+        stdout: "",
+        stderr: "/s/d.nix: not formatted\n",
+    },
+    Run {
+        tool: "nixfmt",
+        parse: Parse::Both(parse_nixfmt),
+        code: 1,
+        files: &["/s/b.nix"],
+        stdout: "",
+        stderr: "/s/b.nix:2:1:\n  |\n2 | <empty line>\n  | ^\nunexpected end of input\nexpecting expression\n\n",
+    },
+    Run {
         tool: "opa",
         parse: Parse::Both(parse_opa_check),
         code: 1,
@@ -1026,6 +1120,14 @@ const RUNS: &[Run] = &[
         stderr: "",
     },
     Run {
+        tool: "shfmt",
+        parse: Parse::Both(parse_shfmt),
+        code: 1,
+        files: &["/s/d.sh"],
+        stdout: "diff /s/d.sh.orig /s/d.sh\n--- /s/d.sh.orig\n+++ /s/d.sh\n@@ -1,1 +1,1 @@\n-echo   a\n+echo a\n",
+        stderr: "",
+    },
+    Run {
         tool: "sorbet",
         parse: Parse::Stdout(parse_sorbet),
         code: 100,
@@ -1055,6 +1157,14 @@ const RUNS: &[Run] = &[
         code: 2,
         files: &["/s/a.css"],
         stdout: r#"[{"source":"/s/a.css","warnings":[{"line":1,"column":4,"rule":"r","text":"m","severity":"error"}]}]"#,
+        stderr: "",
+    },
+    Run {
+        tool: "stylua",
+        parse: Parse::Both(parse_stylua),
+        code: 1,
+        files: &["/s/d.lua"],
+        stdout: r#"{"file":"/s/d.lua","mismatches":[{"expected":"local x = 1\n","expected_end_line":0,"expected_start_line":0,"original":"local  x=1\n","original_end_line":0,"original_start_line":0}]}"#,
         stderr: "",
     },
     Run {

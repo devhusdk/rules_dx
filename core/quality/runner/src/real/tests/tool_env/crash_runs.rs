@@ -67,6 +67,9 @@ const CRASHED_CHECKS: &[Failure] = &[
         "/s/missing.bicep",
         "An error occurred reading file. Could not find file '/s/missing.bicep'.\n",
     ),
+    stderr("cue fmt", 1, "/s/c.cue", "unknown flag: --nope\n"),
+    stderr("cue fmt", 1, "/s/d.cue", ""),
+    stderr("cue vet", 1, "/s/c.cue", "unknown flag: --nope\n"),
     stderr(
         "detekt",
         1,
@@ -91,6 +94,9 @@ const CRASHED_CHECKS: &[Failure] = &[
         "/s/c/Chart.yaml",
         "Error: 1 chart(s) linted, 1 chart(s) failed\n",
     ),
+    stderr("nixfmt", 1, "/s/c.nix", "Unknown flag: --nope\n"),
+    stderr("shfmt", 1, "/s/d.sh", ""),
+    stdout("stylua", 1, "/s/d.lua", LAUNCHER),
     stderr(
         "swiftlint",
         2,
@@ -174,6 +180,24 @@ const REFUSED_FIXES: &[Failure] = &[
         2,
         "/s/br.scala",
         "/s/br.scala:1:16: error: `identifier` expected but `(` found\n",
+    ),
+    stdout(
+        "scalafix",
+        16,
+        "/s/Unused.scala",
+        "error: Stale SemanticDB\n--- /s/Unused.scala-ondisk\n+++ /s/Unused.scala-semanticdb\n@@ -1,5 +1,6 @@\n package dx\n \n+import scala.collection.mutable.Map\n import scala.collection.mutable.Set\n \n object Unused {\n",
+    ),
+    stdout(
+        "scalafix",
+        80,
+        "/s/Unused.scala",
+        "error: Stale SemanticDB\n--- /s/Unused.scala-ondisk\n+++ /s/Unused.scala-semanticdb\n@@ -1,5 +1,6 @@\n package dx\n \n+import scala.collection.mutable.Map\n import scala.collection.mutable.Set\n \n object Unused {\n/s/V.scala:2:12: error: [DisableSyntax.var] mutable state should be avoided\nobject V { var x = 1 }\n           ^^^\n",
+    ),
+    stdout(
+        "scalafix",
+        82,
+        "/s/Unused.scala",
+        "error: Stale SemanticDB\n--- /s/Unused.scala-ondisk\n+++ /s/Unused.scala-semanticdb\n@@ -1,5 +1,6 @@\n package dx\n \n+import scala.collection.mutable.Map\n import scala.collection.mutable.Set\n \n object Unused {\n/s/Br.scala:3:1: error: `}` expected but `end of file` found\n\n^\n/s/V.scala:2:12: error: [DisableSyntax.var] mutable state should be avoided\nobject V { var x = 1 }\n           ^^^\n",
     ),
     stdout(
         "sqlfluff",

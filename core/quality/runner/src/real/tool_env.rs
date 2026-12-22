@@ -332,12 +332,11 @@ pub(super) fn check_results(tool_id: &str, subcommand: &str) -> Results {
         "bicep" | "ty" => Report::Located,
         "helm" if subcommand == "lint" => Report::Dirs,
         "terraform" if subcommand == "fmt" => Report::Files,
-        "checkmake" | "clang_format" | "cmakelint" | "csharpier" | "djlint" | "docstrfmt"
-        | "elvis" | "erlfmt" | "gersemi" | "google_java_format" | "jsonnet_lint"
-        | "julia_format" | "keep_sorted" | "ktfmt" | "mbake" | "mix_format" | "opa" | "ormolu"
-        | "prettier" | "pydoclint" | "rustfmt" | "scalafmt" | "taplo" | "yamlfmt" | "yamllint" => {
-            Report::Files
-        }
+        "checkmake" | "clang_format" | "cmakelint" | "csharpier" | "cue" | "djlint"
+        | "docstrfmt" | "elvis" | "erlfmt" | "gersemi" | "google_java_format" | "jsonnet_lint"
+        | "julia_format" | "keep_sorted" | "ktfmt" | "mbake" | "mix_format" | "nixfmt" | "opa"
+        | "ormolu" | "prettier" | "pydoclint" | "rustfmt" | "scalafmt" | "shfmt" | "stylua"
+        | "taplo" | "yamlfmt" | "yamllint" => Report::Files,
         "ast_grep" | "biome" | "credo" | "eslint" | "fantomas" | "gplint" | "graphql_eslint"
         | "hadolint" | "hlint" | "kubeconform" | "phpstan" | "pkl_lsp" | "qmllint" | "redocly"
         | "regal" | "remark" | "rubocop" | "sqlfluff" | "staticcheck" | "swiftlint"
@@ -345,6 +344,12 @@ pub(super) fn check_results(tool_id: &str, subcommand: &str) -> Results {
         _ => Report::None,
     };
     let phrases: &[&str] = match tool_id {
+        "cue" if subcommand == "vet" => &[
+            ".cue:",
+            "empty disjunction",
+            "module.cue",
+            "structural cycle",
+        ],
         "helm" if subcommand == "lint" => &["Error: failed to parse "],
         _ => &[],
     };
@@ -364,7 +369,7 @@ pub(super) fn fix_results(tool_id: &str) -> Results {
         "gersemi" => (&[0, 1, 123], Report::Files),
         "ormolu" => (&[0, 3, 4, 5, 6, 11, 102], Report::Files),
         "perltidy" | "prettier" | "remark" => (&[0, 2], Report::Files),
-        "scalafix" => (&[0, 2, 64, 66], Report::Files),
+        "scalafix" => (&[0, 2, 16, 18, 64, 66, 80, 82], Report::Files),
         "typos" => (&[0, 2], Report::None),
         _ => (&[0, 1, 2], Report::Files),
     };

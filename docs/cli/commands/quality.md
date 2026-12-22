@@ -310,7 +310,7 @@ The Kubernetes lint (`kubeconform`, `helm` and `trivy_config` on manifests and c
 
 `zanuda` takes its config from `core/quality/configs/zanuda/`. It enables every lint of the pinned zanuda except `top_file_license`, `on_offer_prologue`, `on_offer_epilogue`, `mutability_check` and `no_docs_parsetree`. A test reads the pinned lint list.
 
-`dart` takes its config from `core/quality/configs/dart/`. It turns on `strict-casts`, `strict-inference` and `strict-raw-types` and every lint of the pinned analyzer except incompatible pairs, `do_not_use_environment`, `one_member_abstracts` and the Flutter-codebase rules `diagnostic_describe_all_properties` and `flutter_style_todos`.
+`dart` takes its config from `core/quality/configs/dart/`. It turns on `strict-casts`, `strict-inference` and `strict-raw-types` and every lint of the pinned analyzer except deprecated ones, incompatible pairs, `do_not_use_environment`, `one_member_abstracts` and the Flutter-codebase rules `diagnostic_describe_all_properties` and `flutter_style_todos`.
 
 `spotbugs` runs at max effort, and the shipped filter XML sets the confidence threshold. A bound `dx_tool_config(tool = "spotbugs")` is used as an `-exclude` filter with `-low`, so it exposes every low-confidence finding.
 

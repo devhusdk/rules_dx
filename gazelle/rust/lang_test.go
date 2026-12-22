@@ -1280,7 +1280,7 @@ func TestGenerateCargoLibBinTakeover(t *testing.T) {
 		t.Fatalf("bin imports = %+v, want sibling demo_lib", result.Imports)
 	}
 	bin := rule.NewRule(binaryKind, "demo")
-	l.Resolve(resolverConfig(t, nil), resolverIndex(l), nil, bin, binImports, label.New("", "pkg", "demo"))
+	l.Resolve(fixture.ResolverConfig(t, nil), resolverIndex(l), nil, bin, binImports, label.New("", "pkg", "demo"))
 	if got := strings.Join(bin.AttrStrings("deps"), ","); got != ":demo_lib" {
 		t.Errorf("bin deps = %q, want :demo_lib", got)
 	}

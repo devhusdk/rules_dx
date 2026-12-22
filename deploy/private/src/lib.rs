@@ -62,7 +62,8 @@ pub(crate) use packagist::packagist_main;
 pub(crate) use pub_dev::{PubApiCheck, pub_main_checked};
 pub use pypi::*;
 pub(crate) use rubygems::rubygems_main;
-pub use run::{DeployRun, check_files_size_budget, deploy_build_mode};
+pub(crate) use run::check_files_size_budget;
+pub use run::{DeployRun, deploy_build_mode};
 pub use stage::*;
 
 #[cfg(test)]

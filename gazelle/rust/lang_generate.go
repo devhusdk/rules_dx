@@ -1699,8 +1699,10 @@ func hasUnitTestName(file *rule.File, r *rule.Rule) bool {
 	names := []string{r.AttrString("crate_name")}
 	if crate, ok := strings.CutPrefix(cmp.Or(r.AttrString("crate"), r.AttrString("coverage_lib")), ":"); ok {
 		names = append(names, crate, common.BinaryName(crate))
-		if target := existingRule(file, crate); target != nil {
-			names = append(names, effectiveCrateName(target))
+		for _, target := range file.Rules {
+			if target.Name() == crate {
+				names = append(names, effectiveCrateName(target))
+			}
 		}
 	}
 	return slices.Contains(names, stem)

@@ -1,4 +1,4 @@
-Upstream: held (hermeticbuild/rules_rust, bazelbuild/rules_rust)
+Upstream: held (hermeticbuild/rules_rust), held (bazelbuild/rules_rust)
 diff --git a/cargo/private/cargo_build_script_runner/cargo_manifest_dir.rs b/cargo/private/cargo_build_script_runner/cargo_manifest_dir.rs
 --- a/cargo/private/cargo_build_script_runner/cargo_manifest_dir.rs
 +++ b/cargo/private/cargo_build_script_runner/cargo_manifest_dir.rs

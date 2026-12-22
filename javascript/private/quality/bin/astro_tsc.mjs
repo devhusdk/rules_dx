@@ -27,8 +27,9 @@ for (const file of result.fileResult) {
     (a, b) => a.range.start.line - b.range.start.line || a.range.start.character - b.range.start.character,
   );
   for (const diagnostic of errors) {
-    if (diagnostic.severity !== ERROR) continue;
-    lines.push(errorLine("astro", path, diagnostic.range.start, diagnostic));
+    if (diagnostic.severity === ERROR) {
+      lines.push(errorLine("astro", path, diagnostic.range.start, diagnostic));
+    }
   }
 }
 

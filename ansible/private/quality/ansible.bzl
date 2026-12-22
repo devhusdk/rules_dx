@@ -9,13 +9,11 @@ TOOLS = {
         "config": real_config_flag("//config:config_ansible_lint"),
         "kind": "executable",
         "resources": "medium",
-        "shard": "ansible",
     },
     "yamlfmt": {
         "config": real_config_flag("//config:config_yamlfmt"),
         "kind": "file",
         "resources": "tiny",
-        "shard": "ansible",
     },
 }
 
@@ -23,12 +21,10 @@ SHARD_SPECS = {
     "real_ansible_format": {
         "capability": "format",
         "doc": "Additive Ansible format family aspect (yamlfmt).",
-        "shard": "ansible",
     },
     "real_ansible_lint": {
         "capability": "lint",
         "doc": "Additive Ansible lint family aspect (ansible-lint).",
-        "shard": "ansible",
     },
 }
 
@@ -53,6 +49,7 @@ HOOKS = {"yamlfmt": _yamlfmt_hook}
 _CFG = real_config(
     tools = TOOLS,
     shard_specs = SHARD_SPECS,
+    shard = "ansible",
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,
 )

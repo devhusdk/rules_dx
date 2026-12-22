@@ -35,6 +35,7 @@ write_file(
     name = "pack_gen",
     out = "config.yml.out",
     content = ast_grep_pack() + [""],
+    newline = "unix",
 )
 
 write_source_files(

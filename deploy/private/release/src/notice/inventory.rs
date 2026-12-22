@@ -1,5 +1,3 @@
-extern crate alloc;
-
 use alloc::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};

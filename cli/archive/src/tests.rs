@@ -751,7 +751,13 @@ fn every_host_compresses_to_the_same_bytes() {
         let bytes = written(format, |add| add("data.txt", &text, 0o644));
         dx_digest::sha256_hex(&bytes)
     });
-    assert_eq!(digests, ["", ""]);
+    assert_eq!(
+        digests,
+        [
+            "dc3fed164ccac23d5b415fdaea20b6b6e3b70d766e63df3634214b1fd7ede591",
+            "f97540c519e12756783d4d408ed667d6c03469fa94e333fc2b9e31c6fd05aab0",
+        ]
+    );
 }
 
 #[test]

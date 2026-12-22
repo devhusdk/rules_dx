@@ -710,12 +710,6 @@ fn worktree_rejects_bad_subcommands_and_arity() {
     assert_unsupported(&["worktree", "add", "a", "b"], "b");
     assert_unsupported(&["worktree", "list", "extra"], "extra");
     assert_unsupported(&["worktree", "list", "--", "--jobs=1"], "--");
-    assert_eq!(
-        parse(&strings(&["worktree", "add"])).expect_err("add without a name"),
-        ArgsError::MissingValue {
-            option: "worktree".to_owned()
-        }
-    );
     let hook = ["worktree", "hook", "remvoe"];
     assert_usage(
         hook,
@@ -1089,7 +1083,9 @@ fn a_missing_or_extra_word_is_named() {
         (&["completion"], "<shell>"),
         (&["config", "diff"], "<tool>"),
         (&["config", "override"], "<tool>"),
-        (&["worktree", "path"], "worktree"),
+        (&["worktree", "add"], "<branch>"),
+        (&["worktree", "path"], "<branch>"),
+        (&["worktree", "hook"], "<create|remove|stop|guard|bazel>"),
     ] {
         assert_eq!(
             parse(&strings(words)),

@@ -2,8 +2,8 @@
 mod plans;
 
 use super::request::{ConfiguredKind, DepTarget, EditError, UpdateRequest};
-use super::sets::UpdateSet;
 use super::version::WidenVersion;
+use dx_ecosystems::UpdateSet;
 use dx_gomod::GoEditError;
 use dx_module_bazel::ModuleFile;
 
@@ -210,12 +210,6 @@ impl AddRequest {
                 .map_err(|error| self.unsupported(error.to_string()));
         }
         self.insert_into_set(content, &version)
-    }
-
-    #[must_use]
-    #[inline]
-    pub fn refresh_selector(&self) -> String {
-        self.target.refresh_selector()
     }
 
     #[must_use]

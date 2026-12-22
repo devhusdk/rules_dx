@@ -3,6 +3,8 @@
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//python/private/quality:python.bzl", "ty_search_lines")
 
+visibility("private")
+
 _BIN = "bazel-out/k8-fastbuild/bin"
 
 def _generated(path):

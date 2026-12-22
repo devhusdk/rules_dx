@@ -1064,7 +1064,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn symlinks_are_neither_file_nor_dir() {
-        use crate::resolve::{SelectionContext, resolve_for_test_with_selection, resolve_run};
+        use crate::resolve::{resolve_for_test, resolve_run};
 
         let scratch = dx_test_scratch::tempdir("dx-resolve-test-symlink-kind-");
         let workspace = scratch.path().to_path_buf();
@@ -1078,14 +1078,7 @@ mod tests {
                 ResolveError::NotFileOrDir { scope: _scope }
             ));
             assert!(matches!(
-                resolve_for_test_with_selection(
-                    &strings(&["link"]),
-                    &workspace,
-                    &query,
-                    &[],
-                    &SelectionContext::unconfigured(&[])
-                )
-                .expect_err("link"),
+                resolve_for_test(&strings(&["link"]), &workspace, &query, &[]).expect_err("link"),
                 ResolveError::NotFileOrDir { scope: _scope }
             ));
             assert!(matches!(

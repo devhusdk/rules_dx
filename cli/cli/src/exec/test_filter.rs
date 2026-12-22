@@ -1,5 +1,6 @@
 use dx_codegen::quote_label;
-use dx_plan::resolve::{QueryFailure, QueryRunner, ResolveError, SelectionContext};
+use dx_plan::resolve::{QueryRunner, ResolveError};
+use dx_process::SettinglessVerb;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -55,7 +56,7 @@ pub(crate) fn rust_filter_args(
     targets: &[String],
     workspace: &Path,
     runner: &dyn QueryRunner,
-    selection: &SelectionContext,
+    startup_options: &[String],
 ) -> Result<Vec<String>, ResolveError> {
     let Some(filter) = last_test_filter(options) else {
         return Ok(Vec::new());
@@ -66,27 +67,19 @@ pub(crate) fn rust_filter_args(
     let expr = format!(
         "let tests = {tests} + labels(upstream, {tests}) in $tests + labels(upstream, $tests)"
     );
-    let argv = selection
-        .unconfigured_view()
-        .selection_argv(
-            "query",
-            &[
-                "--output=streamed_jsonproto".to_owned(),
-                RULE_ATTRS.to_owned(),
-                "--noproto:rule_inputs_and_outputs".to_owned(),
-                "--noproto:locations".to_owned(),
-                "--noproto:instantiation_stack".to_owned(),
-            ],
-            &expr,
-        )
-        .map_err(|error| {
-            ResolveError::query(
-                &expr,
-                QueryFailure::Prepare {
-                    detail: error.to_string(),
-                },
-            )
-        })?;
+    let mut argv = dx_process::settingless_argv(SettinglessVerb::Query, startup_options);
+    argv.extend(
+        [
+            "--output=streamed_jsonproto",
+            RULE_ATTRS,
+            "--noproto:rule_inputs_and_outputs",
+            "--noproto:locations",
+            "--noproto:instantiation_stack",
+            "--",
+            expr.as_str(),
+        ]
+        .map(str::to_owned),
+    );
     let label = format!("bazel query {expr}");
     let result = ResolveError::run(runner, &argv, workspace, &label)?;
     let rules = parse_rules(&result.stdout);

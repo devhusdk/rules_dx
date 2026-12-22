@@ -1,4 +1,7 @@
 use dx_path::host::Os;
+use std::env;
+use std::ffi::OsStr;
+use std::path::PathBuf;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
@@ -53,7 +56,7 @@ pub fn host_arch(os: Os, arch: Arch, sysctl: &dyn Fn(&str) -> Option<String>) ->
 #[inline]
 pub fn home_with<T>(env_get: impl Fn(&str) -> Option<T>) -> Option<T>
 where
-    T: AsRef<std::ffi::OsStr>,
+    T: AsRef<OsStr>,
 {
     ["HOME", "USERPROFILE"]
         .into_iter()
@@ -62,11 +65,11 @@ where
 
 #[must_use]
 #[inline]
-pub fn home_path_with<T>(env_get: impl Fn(&str) -> Option<T>) -> Option<std::path::PathBuf>
+pub fn home_path_with<T>(env_get: impl Fn(&str) -> Option<T>) -> Option<PathBuf>
 where
-    T: AsRef<std::ffi::OsStr>,
+    T: AsRef<OsStr>,
 {
-    home_with(env_get).map(|home| std::path::PathBuf::from(home.as_ref()))
+    home_with(env_get).map(|home| PathBuf::from(home.as_ref()))
 }
 
 #[must_use]
@@ -83,9 +86,22 @@ pub const fn home_var(os: Os) -> &'static str {
 #[inline]
 pub fn home_for<T>(env_get: impl Fn(&str) -> Option<T>, os: Os) -> Option<T>
 where
-    T: AsRef<std::ffi::OsStr>,
+    T: AsRef<OsStr>,
 {
     env_get(home_var(os)).filter(|value| !value.as_ref().is_empty())
+}
+
+#[must_use]
+#[inline]
+pub fn caller_dir<T>(env_get: impl Fn(&str) -> Option<T>) -> PathBuf
+where
+    T: AsRef<OsStr>,
+{
+    env_get("BUILD_WORKING_DIRECTORY")
+        .filter(|dir| !dir.as_ref().is_empty())
+        .map(|dir| PathBuf::from(dir.as_ref()))
+        .or_else(|| env::current_dir().ok())
+        .unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -135,11 +151,23 @@ mod tests {
     #[test]
     fn home_path_with_returns_the_first_non_empty_home_as_a_path() {
         let fallback = [("HOME", ""), ("USERPROFILE", "/u")];
-        assert_eq!(
-            home_path_with(lookup(&fallback)),
-            Some(std::path::PathBuf::from("/u"))
-        );
+        assert_eq!(home_path_with(lookup(&fallback)), Some(PathBuf::from("/u")));
         assert_eq!(home_path_with(lookup(&[])), None);
+    }
+
+    #[test]
+    fn caller_dir_is_where_bazel_run_was_called_or_the_working_directory() {
+        let cwd = env::current_dir().expect("working directory");
+        for (pairs, expected) in [
+            (
+                vec![("BUILD_WORKING_DIRECTORY", "/w"), ("HOME", "/h")],
+                PathBuf::from("/w"),
+            ),
+            (vec![("BUILD_WORKING_DIRECTORY", "")], cwd.clone()),
+            (vec![("BUILD_WORKSPACE_DIRECTORY", "/ws")], cwd),
+        ] {
+            assert_eq!(caller_dir(lookup(&pairs)), expected, "{pairs:?}");
+        }
     }
 
     #[test]

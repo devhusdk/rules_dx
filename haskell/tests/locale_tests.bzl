@@ -4,6 +4,8 @@ load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("//haskell/private/toolchain:transition.bzl", "GHC_MINGW_ATTRS", "ghc_mingw_on_windows", "ghc_mingw_transition")
 
+visibility("private")
+
 _HASKELL_TOOLCHAIN = Label("@rules_haskell//haskell:toolchain")
 
 def _unicode_compile_impl(ctx):

@@ -1,5 +1,7 @@
 """Generated from every dx_pins tag by //core/modules:pins_data; refresh with dx run //core/modules:update_pins_data."""
 
+visibility("//...")
+
 QUALITY_DATA = json.decode(r"""
 {
   "dx_quality_pins": {

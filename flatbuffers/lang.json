@@ -27,7 +27,7 @@
     "flatbuffers_conform_test"
   ],
   "quality": {
-    "bzl": "core/quality:families/generation.bzl",
+    "bzl": "core/quality:families/flatbuffers.bzl",
     "classes": [
       "flatbuffers"
     ],

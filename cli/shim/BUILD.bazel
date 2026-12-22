@@ -24,6 +24,7 @@ rust_library(
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
         "//cli/error:dx_error",
+        "//cli/families:dx_families",
         "//cli/host_env:dx_host_env",
         "//cli/http:dx_http",
         "//cli/os_sys:dx_os_sys",
@@ -69,6 +70,7 @@ rust_test(
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
         "//cli/error:dx_error",
+        "//cli/families:dx_families",
         "//cli/host_env:dx_host_env",
         "//cli/http:dx_http",
         "//cli/os_sys:dx_os_sys",
@@ -76,6 +78,7 @@ rust_test(
         "//cli/process:dx_process",
         "//cli/process_core:dx_process_core",
         "//cli/source_stamp:dx_source_stamp",
+        "//cli/test_git:dx_test_git",
         "//cli/test_scratch:dx_test_scratch",
         "//cli/worktree:dx_worktree",
     ],
@@ -144,15 +147,6 @@ exports_files(["Cargo.toml"])
 exports_files(
     ["src/fetch.rs"],
     visibility = ["//tools/ci:__pkg__"],
-)
-
-test_suite(
-    name = "all",
-    tests = [
-        ":dx_shim_test",
-        ":e2e_test",
-        ":fetch_test",
-    ],
 )
 
 real_source_target(

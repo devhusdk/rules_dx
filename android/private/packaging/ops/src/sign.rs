@@ -6,11 +6,10 @@ use std::process::Command;
 
 use dx_path::host::host_filename;
 
+use dx_error::tool::{Failure, Outcome, missing, reject, usage};
+
 use crate::check::signature_entry;
-use crate::util::{
-    Captured, Failure, Outcome, caller_path, capture, missing, passes, reject, runnable,
-    scratch_beside, usage,
-};
+use crate::util::{Captured, caller_path, capture, passes, runnable, scratch_beside};
 
 pub(crate) const PREFIX: &str = "dx-android-sign";
 const SCHEMES: [&str; 4] = ["v1", "v2", "v3", "v4"];
@@ -163,7 +162,7 @@ fn apk_tools(args: &[String]) -> Result<(PathBuf, PathBuf, PathBuf), Failure> {
     }
     if !runnable(&java) {
         return Err(missing(
-            "no java runtime: select one with --java_runtime_version",
+            "no java runtime: select one with --tool_java_runtime_version",
         ));
     }
     Ok((zipalign, jar, java))
@@ -332,7 +331,7 @@ fn aab_tools(args: &[String]) -> Result<(PathBuf, PathBuf, PathBuf), Failure> {
     let keytool = home.join("bin").join(host_filename("keytool"));
     if !runnable(&jarsigner) || !runnable(&keytool) {
         return Err(missing(
-            "no jarsigner: select a full JDK with --java_runtime_version",
+            "no jarsigner: select a full JDK with --tool_java_runtime_version",
         ));
     }
     Ok((bundletool, jarsigner, keytool))

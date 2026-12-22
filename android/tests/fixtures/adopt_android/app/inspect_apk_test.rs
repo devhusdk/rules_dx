@@ -55,6 +55,11 @@ mod tests {
             assert!(listing.contains(&so), "apk misses {so}");
             let facts = elf_facts(&zip_entry(&apk, &so).expect("lib is in the apk"));
             assert!(facts.symbols.contains(&symbol), "{so} misses {symbol}");
+            assert_eq!(
+                facts.android_api_level.map(|level| level.to_string()),
+                Some(min_sdk.clone()),
+                "{so} is built for another API level than the manifest declares"
+            );
         }
 
         let signature = dx_testing::command_for(&dx_testing::env_file("DX_JAVA"), &[])

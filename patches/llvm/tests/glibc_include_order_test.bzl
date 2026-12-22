@@ -2,6 +2,8 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 
+visibility("private")
+
 _GlibcCompilesInfo = provider(
     doc = "Command lines of the glibc compiles under a target.",
     fields = {"compiles": "depset of (repository root, argv) tuples"},

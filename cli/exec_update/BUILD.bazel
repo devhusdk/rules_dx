@@ -14,6 +14,7 @@ rust_library(
         "src/lib.rs",
         "src/patch_drop.rs",
         "src/staged.rs",
+        "src/step.rs",
         "src/update.rs",
         "src/update_add_missing.rs",
         "src/update_consumer.rs",
@@ -32,6 +33,7 @@ rust_library(
     crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
         "//cli/adopt:dx_adopt",
+        "//cli/archive:dx_archive",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/audit:dx_audit",
         "//cli/depcheck:depcheck_lib",
@@ -64,6 +66,7 @@ rust_test(
         "src/patch_drop.rs",
         "src/patch_drop_tests.rs",
         "src/staged.rs",
+        "src/step.rs",
         "src/test_env.rs",
         "src/update.rs",
         "src/update_add_missing.rs",
@@ -97,6 +100,7 @@ rust_test(
         normal_dev = True,
     ) + [
         "//cli/adopt:dx_adopt",
+        "//cli/archive:dx_archive",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/audit:dx_audit",
         "//cli/depcheck:depcheck_lib",

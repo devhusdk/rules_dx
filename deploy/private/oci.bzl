@@ -1,6 +1,6 @@
 """Local-first OCI publisher for dx deploy."""
 
-load("//core:platform.bzl", "PLATFORM_ATTRS", "platform_identity")
+load("//core:platform.bzl", "platform_identity", "platform_labels", "single_platform_attrs")
 load("//core:rlocation.bzl", "rlocation_path")
 load("//deploy/private/release:signing.bzl", "SIGNING_COSIGN_VERSION")
 load("//deploy/private/release/cosign:cosign.bzl", "CosignInfo")
@@ -94,10 +94,10 @@ _oci_config = rule(
             providers = [CosignInfo],
         ),
         "sign": attr.string(mandatory = True, doc = "'auto', 'off' or 'required'."),
-    } | PLATFORM_ATTRS,
+    } | single_platform_attrs("oci_deploy"),
 )
 
-def oci_deploy(name, image_tar, platform, image_tag = "latest", registry = OCI_DEFAULT_REGISTRY, repository = "", build_mode = "release", size_budget = None, sbom = None, scan = "fail", scan_severity = "HIGH", sign = "auto", tags = None, visibility = None, testonly = False, target_compatible_with = None):
+def oci_deploy(name, image_tar, platforms, image_tag = "latest", registry = OCI_DEFAULT_REGISTRY, repository = "", build_mode = "release", size_budget = None, sbom = None, scan = "fail", scan_severity = "HIGH", sign = "auto", tags = None, visibility = None, testonly = False, target_compatible_with = None):
     """Publishes one image archive or layout directory."""
     attrs = deploy_attrs(tags, visibility, testonly, target_compatible_with)
     effective_repo = repository if repository != "" else name
@@ -126,7 +126,7 @@ def oci_deploy(name, image_tar, platform, image_tag = "latest", registry = OCI_D
         scan = scan,
         scan_severity = scan_severity,
         image_tag = image_tag,
-        platform = platform,
+        platforms = [str(label) for label in platform_labels(platforms)],
         sbom = sbom,
         cosign = Label("//deploy/private/release/cosign") if sign != "off" else None,
         sign = sign,

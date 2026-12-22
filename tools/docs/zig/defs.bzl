@@ -1,15 +1,13 @@
 """Zig API reference shards from the pinned compiler's own parser (`std.zig.Ast`)."""
 
 load("@rules_zig//zig/private/providers:zig_module_info.bzl", "ZigModuleInfo")
-load("//core:rlocation.bzl", "repo_relative_path")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "direct_srcs", "direct_srcs_aspect", "srcs_manifest_line")
+load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "direct_srcs", "direct_srcs_aspect", "extract_shard_action", "srcs_manifest")
 
 visibility(["//..."])
 
 def zig_shard_action(ctx, own, package, config, stem, dump_tool, extract_tool):
     """Dumps a Zig library's own sources with `std.zig.Ast` and extracts its DocIr shard."""
-    manifest = ctx.actions.declare_file(stem + ".srcs.tsv")
-    ctx.actions.write(manifest, "".join([srcs_manifest_line(f.path, repo_relative_path(f.short_path), not f.is_source) for f in own]))
+    manifest = srcs_manifest(ctx, stem, own)
 
     dump = ctx.actions.declare_file(stem + ".dump.json")
     args = ctx.actions.args()
@@ -25,24 +23,12 @@ def zig_shard_action(ctx, own, package, config, stem, dump_tool, extract_tool):
         progress_message = "Reading Zig API docs for %{label}",
     )
 
-    shard = ctx.actions.declare_file(stem + ".ir.pb")
-    extract = ctx.actions.args()
-    extract.add("zig_extract")
-    extract.add("--dump", dump)
-    extract.add("--sources", manifest)
-    extract.add("--package", package)
-    if config:
-        extract.add("--config", config)
-    extract.add("--out", shard)
-    ctx.actions.run(
-        executable = extract_tool,
-        arguments = [extract],
-        inputs = [dump, manifest],
-        outputs = [shard],
-        mnemonic = "DxDocsZigExtract",
-        toolchain = None,
-        progress_message = "Extracting Zig API docs for %{label}",
-    )
+    flags = [
+        ("--dump", dump),
+        ("--sources", manifest),
+        ("--package", package),
+    ] + ([("--config", config)] if config else [])
+    shard = extract_shard_action(ctx, extract_tool, stem, "zig_extract", "Zig", flags, [dump, manifest])
     return struct(shard = shard, dump = dump, srcs_manifest = manifest)
 
 def _zig_doc_shard_impl(ctx):

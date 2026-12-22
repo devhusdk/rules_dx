@@ -1,7 +1,7 @@
 # gazelle:ignore
 # gazelle:exclude src
 
-load("@rules_dx//android:defs.bzl", "android_adb_install", "android_adb_log", "android_adb_start", "android_check", "android_rust_apk")
+load("@rules_dx//android:defs.bzl", "android_adb_install", "android_adb_log", "android_adb_start", "android_apk", "android_check")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//java:defs.bzl", "java_library", "java_test")
 load("@rules_dx//rust:defs.bzl", "rust_test")
@@ -39,17 +39,17 @@ java_test(
     deps = [":report"],
 )
 
-android_rust_apk(
+android_apk(
     name = "adopt_apk",
     srcs = [
         "src/main/java/org/example/adoptandroid/MainActivity.java",
         "src/main/java/org/example/adoptandroid/NativeBridge.java",
     ],
-    api_level = 33,
     app_id = "org.example.adoptandroid",
     assets = ["src/main/assets/greeting.txt"],
     assets_dir = "src/main/assets",
     manifest = "src/main/AndroidManifest.xml",
+    min_os = {"android": "33"},
     resource_files = glob(["src/main/res/**"]),
     deps = [
         ":report",

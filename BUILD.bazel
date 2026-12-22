@@ -696,6 +696,7 @@ real_source_target(
         "//toolchains/elixir:BUILD.bazel",
         "//toolchains/erlang:BUILD.bazel",
         "//toolchains/fortran:BUILD.bazel",
+        "//toolchains/go:BUILD.bazel",
         "//toolchains/haskell:BUILD.bazel",
         "//toolchains/lua:BUILD.bazel",
         "//toolchains/msix:BUILD.bazel",

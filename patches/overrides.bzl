@@ -184,7 +184,8 @@ OVERRIDES = json.decode("""[
       "rules_go/stdlib_without_tools.patch",
       "rules_go/package_metadata.patch",
       "rules_go/wasm_platforms.patch",
-      "rules_go/cc_common_bzl_library.patch"
+      "rules_go/cc_common_bzl_library.patch",
+      "rules_go/registered_toolchains_lazy.patch"
     ],
     "version": "0.66.0"
   },

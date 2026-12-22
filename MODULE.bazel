@@ -389,6 +389,7 @@ single_version_override(
         "//patches/rules_go:package_metadata.patch",
         "//patches/rules_go:wasm_platforms.patch",
         "//patches/rules_go:cc_common_bzl_library.patch",
+        "//patches/rules_go:registered_toolchains_lazy.patch",
     ],
     version = "0.66.0",
 )
@@ -561,7 +562,12 @@ go_sdk_dev.download(
     version = "1.27.4",
 )
 go_sdk_dev.ignore_shadowed_dependency_sdks()
-use_repo(go_sdk_dev, "go_host_compatible_sdk_label", "go_toolchains")
+use_repo(go_sdk_dev, "go_host_compatible_sdk_label")
+
+go_sdk = use_extension("@rules_go//go:extensions.bzl", "go_sdk")
+use_repo(go_sdk, "go_toolchains")
+
+register_toolchains("//toolchains/go:all")
 
 # floor: equals tested
 bazel_dep(name = "platforms", version = "1.1.0")

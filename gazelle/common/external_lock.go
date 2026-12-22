@@ -73,7 +73,7 @@ func init() {
 		externalParsers[e.Ecosystem] = externalParser{
 			Discover:    e.Lock,
 			DefaultRepo: e.Hub,
-			HubPerSet:   true,
+			Place:       placeLockManifest,
 			Parse:       parseLockManifest(e),
 		}
 	}
@@ -82,6 +82,7 @@ func init() {
 type lockManifest struct {
 	entry    lockRegistryEntry
 	provides map[string][]string
+	repo     string
 }
 
 func parseLockManifest(entry lockRegistryEntry) func([]byte, string) (externalManifest, error) {
@@ -111,7 +112,20 @@ func parseLockManifest(entry lockRegistryEntry) func([]byte, string) (externalMa
 	}
 }
 
+func placeLockManifest(m externalManifest, rel string) externalManifest {
+	lm, ok := m.(*lockManifest)
+	if !ok || rel == "" {
+		return m
+	}
+	placed := *lm
+	placed.repo = lm.entry.Hub + "_" + strings.ReplaceAll(rel, "/", ".")
+	return &placed
+}
+
 func (m *lockManifest) Lookup(repo, name string) ([]label.Label, string) {
+	if m.repo != "" && repo == m.entry.Hub {
+		repo = m.repo
+	}
 	candidate := name
 	for {
 		if pkgs, ok := m.provides[candidate]; ok {

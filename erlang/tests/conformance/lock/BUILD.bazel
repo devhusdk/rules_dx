@@ -1,7 +1,7 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//erlang:defs.bzl", "erlang_app", "erlang_escript_archive")
 
-# gazelle:dx_external hex erlang/tests/conformance/lock/hex.lock.json erlang_lock_deps
+# gazelle:resolve erlang thoas @erlang_lock_deps//thoas
 
 package(
     default_testonly = True,

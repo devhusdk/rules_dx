@@ -18,7 +18,7 @@ const (
 	BytecodeKind   = "erlang_bytecode"
 	EunitKind      = "erlang_eunit_test"
 	AppTarget      = "erlang_app"
-	RebarConfig    = common.RebarConfig
+	RebarConfig    = "rebar.config"
 	SrcDir         = "src"
 	IncludeDir     = "include"
 	NifDir         = "c_src"

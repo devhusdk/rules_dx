@@ -37,7 +37,6 @@ func NewLanguage() language.Language {
 		Candidates:     namespaceCandidates,
 		Parse:          Parse,
 		IsStdLib:       IsStdLib,
-		External:       "nuget",
 		Tests:          &common.TestSpec{Kind: TestKind, Name: TestTargetName},
 		OrderSrcs: func(_ string, sources []string, contents map[string][]byte, parsed map[string]common.ParsedSource) ([]string, error) {
 			return orderSourcesByDependency(sources, contents, parsed)

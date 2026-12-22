@@ -14,7 +14,7 @@ import (
 
 func IsErlangNifDir(c *config.Config, rel string) bool {
 	return InsideProject(rel, []string{"c_src"}, func(dir string) bool {
-		return IsFile(c, path.Join(dir, RebarConfig)) || AppSrcFile(c, dir) != ""
+		return IsFile(c, path.Join(dir, "rebar.config")) || AppSrcFile(c, dir) != ""
 	})
 }
 

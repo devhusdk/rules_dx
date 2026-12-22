@@ -1,5 +1,6 @@
 """Unit tests for the repository rule helpers."""
 
+load("//core:archive_starlark.bzl", "copy_starlark")
 load("//core:cell_archive.bzl", "cell_fetch")
 load("//core:deb_closure.bzl", "deb_closure")
 load("//core:fetch.bzl", "digest_error", "fetch_pinned", "gem_extract", "output_error")
@@ -210,6 +211,50 @@ def _deb_closure_checks():
         ]),
     ]
 
+def _archive_starlark_fake(roots, files):
+    calls = []
+
+    def node(path):
+        def readdir():
+            names = {file.removeprefix(path + "/").partition("/")[0]: True for file in files if file.startswith(path + "/")}
+            return [node(path + "/" + name) for name in names]
+
+        return struct(basename = path.rpartition("/")[2], is_dir = path not in files, name = path, readdir = readdir)
+
+    def path(marker):
+        calls.append(["path", marker.name])
+        root = node(marker.repo_name)
+        return struct(dirname = struct(dirname = root) if marker.package else root)
+
+    def watch(*paths):
+        calls.append(["watch", [path.name for path in paths]])
+
+    def file(target, content, executable):
+        calls.append(["file", target, content, executable])
+
+    return struct(attr = struct(roots = roots), calls = calls, file = file, path = path, read = lambda source: "text of " + source.name, watch = watch)
+
+def _archive_starlark_checks():
+    rctx = _archive_starlark_fake(
+        {
+            struct(name = "@one//:BUILD.bazel", package = "", repo_name = "one"): "first",
+            struct(name = "@two//rules:BUILD.bazel", package = "rules", repo_name = "two"): "second",
+        },
+        ["one/BUILD.bazel", "one/defs.bzl", "one/lib/types.scl", "two/README.md", "two/rules/BUILD.bazel", "two/rules/rules.bzl"],
+    )
+    copy_starlark(rctx)
+    return [
+        expect_equal("copy_starlark asks for every repository before it lists one, and for every file before it reads one", rctx.calls, [
+            ["watch", ["@one//:BUILD.bazel", "@two//rules:BUILD.bazel"]],
+            ["path", "@one//:BUILD.bazel"],
+            ["path", "@two//rules:BUILD.bazel"],
+            ["watch", ["one/defs.bzl", "one/lib/types.scl", "two/rules/rules.bzl"]],
+            ["file", "first/defs.bzl", "text of one/defs.bzl", False],
+            ["file", "first/lib/types.scl", "text of one/lib/types.scl", False],
+            ["file", "second/rules/rules.bzl", "text of two/rules/rules.bzl", False],
+        ]),
+    ]
+
 def repo_unit_tests(name):
     starlark_test(
         name = name,
@@ -222,5 +267,5 @@ def repo_unit_tests(name):
             expect_equal("a jar pin with output is rejected", output_error("demo", "jar", "sub"), "demo: output is for archives only, not type jar"),
             expect_equal("an archive pin with output is accepted", output_error("demo", "zip", "sub"), ""),
             expect_equal("a file pin without output is accepted", output_error("demo", "file", ""), ""),
-        ] + _gem_extract_checks() + _fetch_pinned_checks() + _fetch_files_checks() + _cell_fetch_checks() + _deb_closure_checks(),
+        ] + _gem_extract_checks() + _fetch_pinned_checks() + _fetch_files_checks() + _cell_fetch_checks() + _deb_closure_checks() + _archive_starlark_checks(),
     )

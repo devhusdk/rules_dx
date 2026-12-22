@@ -2053,7 +2053,6 @@ LANGS = json.decode("""{
     "semver": false,
     "setup": {
       "flags": [
-        "build --experimental_strict_java_deps=error",
         "build --javacopt=-Xlint:all"
       ],
       "hubs": [

@@ -21,36 +21,11 @@ var goManifestFile = common.ManifestName("go")
 
 const languageName = "go"
 
-var testKindInfo = rule.KindInfo{
-	MatchAttrs:    []string{"srcs"},
-	NonEmptyAttrs: map[string]bool{"srcs": true},
-	MergeableAttrs: map[string]bool{
-		"srcs":  true,
-		"deps":  true,
-		"embed": true,
-	},
-	ResolveAttrs: map[string]bool{"deps": true},
-}
-
 var goKinds = map[string]rule.KindInfo{
-	LibraryKind: rule.KindInfo{
-		MatchAttrs:    []string{"srcs"},
-		NonEmptyAttrs: map[string]bool{"srcs": true},
-		MergeableAttrs: map[string]bool{
-			"srcs":       true,
-			"deps":       true,
-			"importpath": true,
-		},
-		ResolveAttrs: map[string]bool{"deps": true},
-	},
-	BinaryKind: rule.KindInfo{
-		MatchAttrs:     []string{"srcs"},
-		NonEmptyAttrs:  map[string]bool{"srcs": true},
-		MergeableAttrs: map[string]bool{"srcs": true, "deps": true},
-		ResolveAttrs:   map[string]bool{"deps": true},
-	},
-	TestKind:      testKindInfo,
-	BenchmarkKind: testKindInfo,
+	LibraryKind:   common.LibraryKindInfo("importpath"),
+	BinaryKind:    common.LibraryKindInfo(),
+	TestKind:      common.LibraryKindInfo("embed"),
+	BenchmarkKind: common.LibraryKindInfo("embed"),
 }
 
 type goLang struct {

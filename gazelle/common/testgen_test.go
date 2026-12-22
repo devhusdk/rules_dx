@@ -59,7 +59,7 @@ func fakeDirSpec(tests *TestSpec) SingleDirSpec {
 }
 
 func fakeKinds() map[string]rule.KindInfo {
-	return map[string]rule.KindInfo{fakeLib: LibraryKindInfo(), fakeTest: TestKindInfo()}
+	return map[string]rule.KindInfo{fakeLib: LibraryKindInfo(), fakeTest: LibraryKindInfo()}
 }
 
 func runFakeDir(t *testing.T, tests *TestSpec, files map[string]string, existing *rule.File) (language.GenerateResult, *recordingRep) {
@@ -245,13 +245,13 @@ func TestGenerateSingleDirTestsMakeError(t *testing.T) {
 	}
 }
 
-func TestTestKindInfo(t *testing.T) {
-	info := TestKindInfo("test_class")
+func TestLibraryKindInfo(t *testing.T) {
+	info := LibraryKindInfo("test_class")
 	if !info.MergeableAttrs["test_class"] || !info.MergeableAttrs["deps"] || !info.ResolveAttrs["deps"] {
-		t.Errorf("TestKindInfo = %+v", info)
+		t.Errorf("LibraryKindInfo = %+v", info)
 	}
 	if LibraryKindInfo().MergeableAttrs["test_class"] {
-		t.Error("TestKindInfo changed LibraryKindInfo")
+		t.Error("an extra mergeable attribute leaked into the next LibraryKindInfo")
 	}
 }
 

@@ -28,7 +28,7 @@ var zigKinds = map[string]rule.KindInfo{
 		},
 		ResolveAttrs: map[string]bool{"deps": true},
 	},
-	TestKind: common.TestKindInfo("main"),
+	TestKind: common.LibraryKindInfo("main"),
 }
 
 type zigLang struct {

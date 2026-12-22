@@ -38,20 +38,10 @@ const (
 var csRuntime = "@" + common.HubName("nuget") + "//google.protobuf"
 
 var kinds = withBindings(map[string]rule.KindInfo{
-	LibraryKind: {
-		MatchAttrs:    []string{"srcs"},
-		NonEmptyAttrs: map[string]bool{"srcs": true},
-		MergeableAttrs: map[string]bool{
-			"data":                true,
-			"deps":                true,
-			"srcs":                true,
-			"strip_import_prefix": true,
-		},
-		ResolveAttrs: map[string]bool{"deps": true},
-	},
-	rustKind: protoRefKind(),
-	tsKind:   tsKindInfo(),
-	csKind:   csKindInfo(),
+	LibraryKind: common.LibraryKindInfo("data", "strip_import_prefix"),
+	rustKind:    protoRefKind(),
+	tsKind:      tsKindInfo(),
+	csKind:      csKindInfo(),
 })
 
 func protoRefKind() rule.KindInfo {

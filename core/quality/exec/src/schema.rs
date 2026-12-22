@@ -1,11 +1,10 @@
 use crate::spawn::{Output, shell_signal};
 use alloc::collections::BTreeMap;
 use core::fmt;
-use core::ops::RangeInclusive;
 use serde_json::{Map, Value};
 use std::path::Path;
 
-pub const SCHEMA_VERSION: u64 = 33;
+pub const SCHEMA_VERSION: u64 = 34;
 pub const SCRATCH: &str = "${scratch}";
 pub const EXECROOT: &str = "${execroot}";
 pub const SCRATCH_JSON: &str = "${scratch_json}";
@@ -24,7 +23,6 @@ const JVM_START_FAILURES: &[&[u8]] = &[
     b"Error: Unable to access jarfile",
 ];
 const LAST_NTSTATUS: i32 = -0x1_0000;
-const SHELL_FAILURES: RangeInclusive<i32> = 126..=159;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Malformed(pub String);
@@ -174,8 +172,10 @@ impl CleanReport {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[non_exhaustive]
 pub enum Report {
+    Dirs,
     Files,
     Json,
+    Located,
     #[default]
     None,
 }
@@ -183,30 +183,46 @@ pub enum Report {
 impl Report {
     #[inline]
     pub fn from_name(name: &str) -> Result<Self, Malformed> {
-        [Self::Files, Self::Json, Self::None]
-            .into_iter()
-            .find(|known| known.name() == name)
-            .ok_or_else(|| bad(format!("unknown report {name:?}")))
+        [
+            Self::Dirs,
+            Self::Files,
+            Self::Json,
+            Self::Located,
+            Self::None,
+        ]
+        .into_iter()
+        .find(|known| known.name() == name)
+        .ok_or_else(|| bad(format!("unknown report {name:?}")))
     }
 
     #[inline]
     #[must_use]
     pub const fn name(self) -> &'static str {
         match self {
+            Self::Dirs => "dirs",
             Self::Files => "files",
             Self::Json => "json",
+            Self::Located => "located",
             Self::None => "none",
         }
     }
 
     fn is_in(self, output: &[u8], files: &[String]) -> bool {
+        let text = || String::from_utf8_lossy(output);
+        let mut names = files
+            .iter()
+            .filter_map(|file| Path::new(file).file_name()?.to_str());
         match self {
-            Self::Files => {
-                let text = String::from_utf8_lossy(output);
+            Self::Dirs => {
+                let slashed = text().replace('\\', "/");
                 files
                     .iter()
-                    .filter_map(|file| Path::new(file).file_name()?.to_str())
-                    .any(|name| text.contains(name))
+                    .filter_map(|file| Path::new(file).parent()?.to_str())
+                    .any(|dir| !dir.is_empty() && slashed.contains(&dir.replace('\\', "/")))
+            }
+            Self::Files => {
+                let text = text();
+                names.any(|name| text.contains(name))
             }
             Self::Json => {
                 output
@@ -217,9 +233,21 @@ impl Report {
                         .into_iter::<Value>()
                         .all(|document| document.is_ok())
             }
+            Self::Located => {
+                let text = text();
+                names.any(|name| text.split(name).skip(1).any(starts_at_a_line))
+            }
             Self::None => true,
         }
     }
+}
+
+fn starts_at_a_line(after_name: &str) -> bool {
+    after_name
+        .split(char::is_whitespace)
+        .next()
+        .and_then(|word| word.split_once([':', '(']))
+        .is_some_and(|(_, place)| place.starts_with(|first: char| first.is_ascii_digit()))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -251,10 +279,7 @@ impl Results {
         if exit <= LAST_NTSTATUS {
             return Some(format!("crashed with {exit:#X}"));
         }
-        if self.codes.is_empty() && SHELL_FAILURES.contains(&exit) {
-            return Some(format!("crashed with exit code {}", shown(exit)));
-        }
-        if !self.codes.is_empty() && !self.codes.contains(&exit) {
+        if exit != 0i32 && !self.codes.contains(&exit) {
             return Some(format!(
                 "exited {}, not a result code {:?}",
                 shown(exit),

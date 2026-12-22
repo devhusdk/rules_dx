@@ -47,8 +47,13 @@ fn a_check_that_crashed_fails_the_plan() {
         report,
     };
     let mut cases = vec![
-        (results(&[], Report::None), "check", "low", Ok(Some(1i32))),
-        (results(&[], Report::None), "error", "UP", Ok(Some(70i32))),
+        (results(&[], Report::None), "check", "UP", Ok(Some(0i32))),
+        (
+            results(&[0, 70], Report::None),
+            "error",
+            "UP",
+            Ok(Some(70i32)),
+        ),
         (
             results(&[0, 1], Report::None),
             "check",
@@ -133,7 +138,7 @@ fn a_check_that_crashed_fails_the_plan() {
             results(&[], Report::None),
             "killed",
             "UP",
-            Err("fake: check crashed with exit code 137, signal 9 (SIGKILL) (config fake.cfg)"),
+            Err("fake: check exited 137, signal 9 (SIGKILL), not a result code [] (config fake.cfg)"),
         ));
         cases.push((
             results(&[0, 1], Report::None),

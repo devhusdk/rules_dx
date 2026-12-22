@@ -284,8 +284,18 @@ pub(super) fn short_tmp(tool_id: &str) -> bool {
     matches!(tool_id, "terraform" | "tflint")
 }
 
-pub(super) fn check_results(tool_id: &str) -> Results {
+pub(super) fn subcommand(argv: &[OsString]) -> &str {
+    argv.iter()
+        .skip(1)
+        .filter_map(|arg| arg.to_str())
+        .find(|arg| !arg.starts_with('-'))
+        .unwrap_or_default()
+}
+
+pub(super) fn check_results(tool_id: &str, subcommand: &str) -> Results {
     let codes: &[i32] = match tool_id {
+        "bicep" if subcommand == "format" => &[0],
+        "terraform" if subcommand == "fmt" => &[0, 2, 3],
         "buildifier" | "fsharplint" | "jet" | "julialint" | "markdown_check"
         | "psscriptanalyzer" | "qmlformat" | "spotbugs" | "trivy_config" | "trivy_image_config"
         | "xml_check" | "zanuda" => &[0],
@@ -294,7 +304,7 @@ pub(super) fn check_results(tool_id: &str) -> Results {
         "buf" | "sorbet" => &[0, 100],
         "erlfmt" => &[0, 1, 4],
         "cfn_lint" => &[0, 2, 4, 6, 8, 10, 12, 14],
-        "chktex" | "phpcs" | "terraform" => &[0, 1, 2, 3],
+        "chktex" | "phpcs" => &[0, 1, 2, 3],
         "dart" => &[0, 1, 2, 3, 65],
         "fantomas" => &[0, 1, 99],
         "gersemi" => &[0, 1, 123],
@@ -310,6 +320,10 @@ pub(super) fn check_results(tool_id: &str) -> Results {
         _ => &[0, 1],
     };
     let report = match tool_id {
+        "bicep" if subcommand == "lint" => Report::Json,
+        "bicep" | "ty" => Report::Located,
+        "helm" if subcommand == "lint" => Report::Dirs,
+        "terraform" if subcommand == "fmt" => Report::Files,
         "checkmake" | "clang_format" | "cmakelint" | "csharpier" | "djlint" | "docstrfmt"
         | "elvis" | "erlfmt" | "gersemi" | "google_java_format" | "jsonnet_lint"
         | "julia_format" | "keep_sorted" | "ktfmt" | "mbake" | "mix_format" | "opa" | "ormolu"
@@ -318,8 +332,8 @@ pub(super) fn check_results(tool_id: &str) -> Results {
         }
         "ast_grep" | "biome" | "credo" | "eslint" | "fantomas" | "gplint" | "graphql_eslint"
         | "hadolint" | "hlint" | "kubeconform" | "phpstan" | "pkl_lsp" | "qmllint" | "redocly"
-        | "regal" | "remark" | "rubocop" | "sqlfluff" | "staticcheck" | "swiftlint" | "tflint"
-        | "vale" => Report::Json,
+        | "regal" | "remark" | "rubocop" | "sqlfluff" | "staticcheck" | "swiftlint"
+        | "terraform" | "tflint" | "vale" => Report::Json,
         _ => Report::None,
     };
     Results {
@@ -331,13 +345,18 @@ pub(super) fn check_results(tool_id: &str) -> Results {
 pub(super) fn fix_results(tool_id: &str) -> Results {
     let (codes, report): (&[i32], Report) = match tool_id {
         "ansible_lint" => (&[0, 2, 8], Report::None),
+        "bicep" => (&[0], Report::None),
         "csharpier" | "google_java_format" | "julia_format" | "ktfmt" | "mix_format"
         | "rubocop" => (&[0, 1], Report::Files),
-        "dart" => (&[0, 65], Report::None),
+        "dart" => (&[0, 65], Report::Files),
+        "djlint" => (&[0, 1], Report::None),
         "eslint" => (&[0, 1], Report::Json),
-        "perltidy" | "stylelint" => (&[0, 2], Report::None),
-        "prettier" | "remark" => (&[0, 2], Report::Files),
-        _ => (&[], Report::None),
+        "gersemi" => (&[0, 1, 123], Report::Files),
+        "ormolu" => (&[0, 3, 4, 5, 6, 11, 102], Report::Files),
+        "perltidy" | "prettier" | "remark" => (&[0, 2], Report::Files),
+        "scalafix" => (&[0, 2, 64, 66], Report::Files),
+        "typos" => (&[0, 2], Report::None),
+        _ => (&[0, 1, 2], Report::Files),
     };
     Results {
         codes: codes.to_vec(),

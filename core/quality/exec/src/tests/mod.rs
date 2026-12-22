@@ -15,7 +15,8 @@ mod tokens;
 
 use crate::execute;
 use crate::schema::{
-    Capture, CleanReport, Command, FILES, Fix, Plan, Results, Runfiles, SCRATCH, Stage, Step,
+    Capture, CleanReport, Command, FILES, Fix, Plan, Report, Results, Runfiles, SCRATCH, Stage,
+    Step,
 };
 use alloc::collections::BTreeMap;
 use core::iter;
@@ -96,13 +97,20 @@ fn running(argv: Vec<String>) -> Command {
     }
 }
 
+fn results() -> Results {
+    Results {
+        codes: vec![0, 1, 2],
+        report: Report::None,
+    }
+}
+
 fn step(command: Command) -> Step {
     Step {
         files: None,
         command,
         if_ok: false,
         rendered: None,
-        results: Results::default(),
+        results: results(),
         stdout_to: None,
     }
 }
@@ -133,7 +141,7 @@ fn fix(mode: &str, batch_budget: u64) -> Fix {
         match_newlines: false,
         outputs_only: false,
         quiet_stderr: false,
-        results: Results::default(),
+        results: results(),
     }
 }
 

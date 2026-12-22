@@ -58,6 +58,6 @@ fn an_outputs_only_fix_that_touches_a_source_fails() {
 
 #[test]
 fn an_outputs_only_fix_that_exits_rejected_fails() {
-    let err = outputs_only_run("bogus").expect_err("rejected exit");
-    assert_eq!(err.0, "fake: fixer exited 64");
+    let err = outputs_only_run("crash").expect_err("rejected exit");
+    assert!(err.0.starts_with("fake: fixer exited 1: "), "{}", err.0);
 }

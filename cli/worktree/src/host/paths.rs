@@ -8,6 +8,10 @@ pub fn same_path(left: &Path, right: &Path) -> bool {
     path_key(left) == path_key(right)
 }
 
+pub(crate) fn is_gone(path: &Path) -> bool {
+    matches!(path.try_exists(), Ok(false))
+}
+
 pub(crate) fn path_key(path: &Path) -> String {
     normalize(&resolved(path), Os::host())
 }

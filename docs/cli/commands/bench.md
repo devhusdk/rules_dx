@@ -75,13 +75,9 @@ A test that passes but writes no `dx-bench.json`, or an invalid one, fails the r
 
 ### `<lang>_bench` macros
 
-Each `<lang>_bench` macro declares `<name>` as the `dx-bench` test and adds `dx-bench` to `tags`.
+Each `<lang>_bench` macro declares `<name>` as the `dx-bench` test and adds `dx-bench` to `tags`. `size` defaults to `small`. The [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html) names the macro of each language.
 
-- `cc_bench`, `d_bench`, `go_bench`, `haskell_bench`, `ocaml_bench`, `rust_bench`, `swift_bench` and `zig_bench` declare a private `<name>_bin` plus a `<name>` runner.
-- `java_bench`, `kotlin_bench` and `scala_bench` declare a JMH library `<name>_bin` plus a `<name>` runner.
-- `csharp_bench`, `fsharp_bench`, `dart_bench`, `elixir_bench`, `erlang_bench`, `javascript_bench`, `lua_bench`, `perl_bench`, `php_bench`, `python_bench`, `ruby_bench` and `typescript_bench` declare only the `<name>` test, which takes every attribute. They set no `size` default, so Bazel's default applies.
-
-For macros with a `<name>_bin`, test attributes such as `size` (default `small`), `timeout`, `env`, `args`, `data`, `flaky` and `shard_count` go to `<name>`. All other attributes go to `<name>_bin`.
+Some macros build your code as a separate private target, `<name>_bin`. They pass test attributes such as `size`, `timeout`, `env`, `args`, `data`, `flaky` and `shard_count` to `<name>`, and all other attributes to `<name>_bin`.
 
 ### Per language
 

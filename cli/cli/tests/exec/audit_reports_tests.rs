@@ -1543,20 +1543,21 @@ fn audit_sarif_write_failures_are_fail_closed() {
         .expect("parse");
         let (code, out_text, err_text) = harness.execute_with(&invocation, &runner);
         assert_eq!(code, 1i32, "{out_text}{err_text} {format}");
+        let parent = harness.workspace.join("missing-dir");
         assert_eq!(
             stderr_diagnostics(&err_text),
             [(
                 "report_failed",
                 format!(
                     "failed to write sarif report to {}: parent directory {} does not exist",
-                    harness.workspace.join(path).display(),
-                    harness.workspace.join("missing-dir").display()
+                    parent.join("out.sarif").display(),
+                    parent.display()
                 )
                 .as_str()
             )]
         );
         assert!(
-            !harness.workspace.join("missing-dir").exists(),
+            !parent.exists(),
             "missing parent is never created: {format}"
         );
     }

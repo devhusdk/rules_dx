@@ -1,5 +1,5 @@
 use dx_testing::CommandExt as _;
-use dx_testing::macho::{links, unresolved_loads};
+use dx_testing_artifacts::macho::{links, unresolved_loads};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 

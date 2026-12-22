@@ -14,7 +14,7 @@ use dx_audit::secrets::TOOL_ENV_VAR;
 use dx_audit::secrets::TOOL_LABEL;
 use dx_error::code::ErrorCode;
 use dx_exec_audit::AuditError;
-use dx_exec_core::common::{CODE_AUDIT_FAILED, CODE_INVALID_ARGUMENTS, CODE_OFFLINE_REQUIRED};
+use dx_exec_core::common::{CODE_AUDIT_FAILED, CODE_OFFLINE_REQUIRED};
 use dx_exec_core::notice_codes::audit_clean_code;
 use dx_plan::args;
 use dx_plan::resolve::QueryResult;
@@ -1442,7 +1442,7 @@ pub(super) fn audit_live_consumer_without_dependency_sets_is_an_input_error() {
         reported(code, &out).without_error_messages(),
         Reported {
             exit: 2,
-            ..Reported::failed(CODE_INVALID_ARGUMENTS, "", &[])
+            ..Reported::failed(ErrorCode::InvalidArguments.name(), "", &[])
         }
     );
     assert!(runner.calls.borrow().is_empty());

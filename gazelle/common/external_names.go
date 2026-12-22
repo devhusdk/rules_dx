@@ -35,7 +35,18 @@ var (
 	lowerUpper = regexp.MustCompile(`([a-z\d])([A-Z])`)
 )
 
+const (
+	RebarConfig     = "rebar.config"
+	ErlangAppImport = "app:"
+)
+
 func hexCandidates(name string) []string {
+	if app, ok := strings.CutPrefix(name, ErlangAppImport); ok {
+		return []string{app}
+	}
+	if name != "" && name[0] >= 'a' && name[0] <= 'z' {
+		return erlangModuleCandidates(name)
+	}
 	parts := strings.Split(name, ".")
 	var out []string
 	for n := len(parts); n > 0; n-- {
@@ -50,10 +61,21 @@ func hexCandidates(name string) []string {
 	return out
 }
 
+func erlangModuleCandidates(module string) []string {
+	out := []string{module}
+	for i := len(module) - 1; i > 0; i-- {
+		if module[i] == '_' {
+			out = append(out, module[:i])
+		}
+	}
+	return out
+}
+
 func parseHexLockManifest(content []byte, path string) (externalManifest, error) {
 	entry := registryEntry("hex")
 	var lock struct {
-		Ecosystem string `json:"ecosystem"`
+		Ecosystem string            `json:"ecosystem"`
+		Inputs    map[string]string `json:"inputs"`
 		Packages  []struct {
 			Name string `json:"name"`
 		} `json:"packages"`
@@ -64,9 +86,28 @@ func parseHexLockManifest(content []byte, path string) (externalManifest, error)
 	if lock.Ecosystem != entry.Ecosystem {
 		return nil, fmt.Errorf("%s is a lock of ecosystem %q, not %q", path, lock.Ecosystem, entry.Ecosystem)
 	}
+	if _, ok := lock.Inputs[RebarConfig]; ok {
+		entry.Manifest = RebarConfig
+	}
 	m := &namedLockManifest{entry: entry, packages: map[string]bool{}, candidates: hexCandidates, perPackage: true}
 	for _, p := range lock.Packages {
 		m.packages[p.Name] = true
+	}
+	return m, nil
+}
+
+func parseJuliaLockManifest(content []byte, _ string) (externalManifest, error) {
+	var lock map[string]json.RawMessage
+	if err := json.Unmarshal(content, &lock); err != nil {
+		return nil, err
+	}
+	m := &namedLockManifest{
+		entry:      registryEntry("julia"),
+		packages:   map[string]bool{},
+		candidates: func(name string) []string { return []string{name} },
+	}
+	for name := range lock {
+		m.packages[name] = true
 	}
 	return m, nil
 }

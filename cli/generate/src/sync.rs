@@ -195,10 +195,21 @@ pub fn sync(
     root: &Path,
     detect: &mut dyn FnMut() -> BTreeSet<String>,
 ) -> Result<SyncReport, SyncError> {
+    sync_files(root, detect).map(|(report, _)| report)
+}
+
+#[inline]
+pub fn sync_files(
+    root: &Path,
+    detect: &mut dyn FnMut() -> BTreeSet<String>,
+) -> Result<(SyncReport, BTreeMap<String, Vec<u8>>), SyncError> {
     let lock_path = state::sync_lock_path(root);
     let _lock =
         lease::acquire_exclusive_at(&lock_path, LOCK_TIMEOUT).map_err(io_error(&lock_path))?;
-    render_and_write(root, &Snapshot::take(root)?, detect)
+    let snapshot = Snapshot::take(root)?;
+    let files = plan_from(root, &snapshot, detect)?;
+    let report = write_files(root, &snapshot, &files)?;
+    Ok((report, files))
 }
 
 #[inline]
@@ -249,13 +260,11 @@ fn plan_from(
     Ok(render(&inputs)?)
 }
 
-fn render_and_write(
+fn write_files(
     root: &Path,
     snapshot: &Snapshot,
-    detect: &mut dyn FnMut() -> BTreeSet<String>,
+    files: &BTreeMap<String, Vec<u8>>,
 ) -> Result<SyncReport, SyncError> {
-    let files = plan_from(root, snapshot, detect)?;
-
     let mut report = SyncReport::default();
     let mut keep: BTreeSet<&str> = files.keys().map(String::as_str).collect();
     let mut kept_dirs = Vec::new();
@@ -297,7 +306,7 @@ fn render_and_write(
         let _unused2 = remove_stale(&root.join(rel), rel, &stale, &mut report.deleted)?;
     }
     let mut pending = Vec::new();
-    for (rel, bytes) in &files {
+    for (rel, bytes) in files {
         let path = root.join(rel);
         if fs::read(&path).is_ok_and(|old| old == *bytes) {
             continue;

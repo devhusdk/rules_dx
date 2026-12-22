@@ -136,15 +136,7 @@ mod tests {
             "erlang/private/toolchain/archives.bzl",
             &["core/deb_closure.bzl", "core/fetch.bzl"],
         ),
-        (
-            "fortran/private/toolchain/repos.bzl",
-            &[
-                "core/fetch.bzl",
-                "core/pins/dx_fortran.bzl",
-                "core/private/platform_constraints.bzl",
-                "fortran/private/toolchain/pins.bzl",
-            ],
-        ),
+        ("fortran/private/toolchain/repos.bzl", &["core/fetch.bzl"]),
         (
             "haskell/private/toolchain/hackage_package.bzl",
             &["core/fetch.bzl", "haskell/private/toolchain/packages.bzl"],

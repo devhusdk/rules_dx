@@ -1273,12 +1273,12 @@ fn remove_tree_deletes_read_only_trees() {
     };
     let plain = build("plain");
     let tree = build("tree");
-    let blocked = fs::remove_dir_all(&plain).is_err();
+    dx_test_scratch::obey_permissions();
+    let blocked = fs::remove_dir_all(&plain).expect_err("the mode forbids deleting");
     assert!(remove_tree(&tree));
+    make_writable(&plain);
+    assert_eq!(blocked.kind(), io::ErrorKind::PermissionDenied);
     assert!(!tree.exists());
-    if blocked {
-        make_writable(&plain);
-    }
 }
 
 #[cfg(windows)]

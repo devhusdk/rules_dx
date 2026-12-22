@@ -1,0 +1,17 @@
+producer //core/quality/testdata:matrix_ruby_lint_metrics
+capability LINT
+stages 1
+stage rubocop classes=ruby sources=matrix/rubocop_metrics.rb
+completed_rounds 1
+convergence STABLE
+initial 4
+initial WARNING rubocop Metrics/CyclomaticComplexity matrix/rubocop_metrics.rb 47 47 fixable=false "Cyclomatic complexity for `busy?` is too high. [11/10]"
+initial WARNING rubocop Metrics/PerceivedComplexity matrix/rubocop_metrics.rb 47 47 fixable=false "Perceived complexity for `busy?` is too high. [11/10]"
+initial WARNING rubocop Metrics/ParameterLists matrix/rubocop_metrics.rb 204 204 fixable=false "Avoid parameter lists longer than 5 parameters. [6/5]"
+initial WARNING rubocop Metrics/BlockNesting matrix/rubocop_metrics.rb 299 299 fixable=false "Avoid more than 3 levels of block nesting."
+terminal 4
+terminal WARNING rubocop Metrics/CyclomaticComplexity matrix/rubocop_metrics.rb 47 47 fixable=false "Cyclomatic complexity for `busy?` is too high. [11/10]"
+terminal WARNING rubocop Metrics/PerceivedComplexity matrix/rubocop_metrics.rb 47 47 fixable=false "Perceived complexity for `busy?` is too high. [11/10]"
+terminal WARNING rubocop Metrics/ParameterLists matrix/rubocop_metrics.rb 204 204 fixable=false "Avoid parameter lists longer than 5 parameters. [6/5]"
+terminal WARNING rubocop Metrics/BlockNesting matrix/rubocop_metrics.rb 299 299 fixable=false "Avoid more than 3 levels of block nesting."
+replacements 0

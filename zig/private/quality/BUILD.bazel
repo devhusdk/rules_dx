@@ -4,7 +4,6 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 package(default_visibility = [
     "//core/modules:__pkg__",
     "//core/quality:__subpackages__",
-    "//tools/ci:__pkg__",
     "//zig:__subpackages__",
 ])
 

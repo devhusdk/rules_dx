@@ -28,6 +28,14 @@ build_test(
     ],
 )
 
+build_test(
+    name = "ndk_cfi_build_test",
+    size = "small",
+    testonly = True,
+    target_compatible_with = SDK_COMPATIBLE_WITH,
+    targets = ["//android/tests/fixtures/native_lib:native_lib_cfi"],
+)
+
 rust_test(
     name = "ops_test",
     size = "small",

@@ -36,7 +36,9 @@ pub fn check_files(
     };
     for path in &set.manifests {
         let (dir, name) = path.rsplit_once('/').unwrap_or((".", path.as_str()));
-        let found = root_match(&workspace.join(dir), name).map(|file| in_dir(dir, &file));
+        let found = root_match(&workspace.join(dir), name)
+            .map_err(read_failed(path))?
+            .map(|file| in_dir(dir, &file));
         let _output_3 = resolve_existing(
             workspace,
             found.as_deref().unwrap_or(path),

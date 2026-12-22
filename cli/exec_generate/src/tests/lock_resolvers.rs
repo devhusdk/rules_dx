@@ -382,6 +382,66 @@ fn two_resolvers() -> [&'static str; 2] {
 }
 
 #[test]
+fn a_pubspec_it_cannot_read_is_reported_once_beside_the_other_locks() {
+    let [composer, dart] = ["composer", "pub"].map(|ecosystem| {
+        dx_families::hub(ecosystem)
+            .and_then(|hub| hub.resolver.as_deref())
+            .expect("resolver")
+    });
+    for (name, apply, at_root, incompatible) in [
+        ("apply", true, false, false),
+        ("apply-root", true, true, false),
+        ("apply-root-incompatible", true, true, true),
+        ("check", false, false, false),
+        ("check-root", false, true, false),
+    ] {
+        let (words, mode): (&[&str], &str) = if apply {
+            (&["generate", "--apply"], "default")
+        } else {
+            (&["generate"], "check")
+        };
+        let mut harness = two_sets(&format!("unread-pubspec-{name}"));
+        harness.intended = Some(intended_witness(mode, true, "", ""));
+        let pubspec = if at_root {
+            let module =
+                fs::read_to_string(harness.workspace.join("MODULE.bazel")).expect("MODULE.bazel");
+            harness.write_source("MODULE.bazel", &module.replace("\"//dart:", "\"//:"));
+            "pubspec.yaml"
+        } else {
+            "dart/pubspec.yaml"
+        };
+        fs::write(harness.workspace.join(pubspec), b"\xff").expect("bytes");
+        if incompatible {
+            harness
+                .query
+                .script_stdout(&format!("@{dart}:lock incompatible\n"));
+        }
+        let (code, out, err) = harness.run(words);
+        assert_eq!(code, 1i32, "{name}: {out}{err}");
+        let blaming = dx_notes(&err)
+            .into_iter()
+            .filter(|note| note.contains("pubspec.yaml"))
+            .count();
+        assert_eq!(blaming, 1, "{name}: {err}");
+        assert_eq!(
+            harness.resolver_runs(composer).len(),
+            usize::from(apply),
+            "{name}: {out}{err}"
+        );
+        assert!(harness.resolver_runs(dart).is_empty(), "{name}: {out}{err}");
+        assert!(
+            !harness
+                .seen_env
+                .borrow()
+                .iter()
+                .flatten()
+                .any(|pair| pair.0 == GENERATE_ENV_LOCK_SETS),
+            "{name}: the lock checks are left as they are"
+        );
+    }
+}
+
+#[test]
 fn apply_builds_every_resolver_in_one_bazel_build() {
     let harness = two_sets("apply-lock-one-build");
     let resolvers = two_resolvers();

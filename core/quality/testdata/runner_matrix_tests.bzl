@@ -86,7 +86,7 @@ def _runner_matrix_test_impl(ctx):
             fail("runner_matrix_test: rustfmt_from_toolchain with an explicit rustfmt binary")
         _clippy_driver, rustfmt = rust_toolchain_tools(ctx)
         tools["rustfmt"] = rustfmt
-        tool_runtime = rust_toolchain_runtime_files(ctx)
+        tool_runtime = rust_toolchain_runtime_files(ctx, "rustfmt")
 
     tool_files = []
     for i, tool in enumerate(ctx.attr.toolfile_tools):

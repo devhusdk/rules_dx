@@ -1700,6 +1700,7 @@ quality_exec_key_rust_format_test(
     size = "small",
     runtime = ["rustc_driver"],
     target_under_test = ":fixture_upstream_rust",
+    unused = ["libcore-"],
 )
 
 quality_exec_key_rust_lint_test(

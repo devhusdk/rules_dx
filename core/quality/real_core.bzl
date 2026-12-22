@@ -94,7 +94,7 @@ def _real_tool_launch(cfg, target, ctx, stage_tools, delegated, has_toolchain, w
         if kind == "toolchain":
             if has_toolchain:
                 binaries[tool] = cfg.toolchain.file(ctx, spec["toolchain_file"])
-                extra[tool] = cfg.toolchain.runtime_files(ctx)
+                extra[tool] = cfg.toolchain.runtime_files(ctx, spec["toolchain_file"])
             continue
         flag = real_tool_flag(spec, tool)
         tool_target = _tool_binary(cfg, ctx, tool)
@@ -308,9 +308,10 @@ def _worker_args(ctx):
 def _split_actions(ctx, splits):
     """Runs split shards as one plan, exec and parse per toolchain; a multi-shard batch writes under its shard names.
 
-    Shards whose tools run in the JVM host get their own exec. The actions of a toolchain share one
-    input set and tools, so Bazel's path mapping takes the same decision for each and the paths one
-    writes are the paths the next one sees.
+    Shards whose tools run in the JVM host get their own exec. The plan names a tool's binary and
+    toolchain files but never opens them, so it leaves out the source files among them. The actions of a
+    toolchain share every generated input and tool, so Bazel's path mapping, which looks at no source
+    file, takes the same decision for each and the paths one writes are the paths the next one sees.
     """
     capability = splits[0].shard.capability
     batch = "" if len(splits) == 1 else "+".join([split.shard.name for split in splits]) + "/"
@@ -327,7 +328,9 @@ def _split_actions(ctx, splits):
         hosted = {}
         for shard in shards:
             hosted.update(shard.hosted)
-        inputs = depset(transitive = [splits[index].inputs for index in indexes] + [tool.classpath for tool in hosted.values()])
+        classpaths = [tool.classpath for tool in hosted.values()]
+        plan_inputs = depset(transitive = [splits[index].plan_inputs for index in indexes] + classpaths)
+        inputs = depset(transitive = [splits[index].inputs for index in indexes] + classpaths)
         tools = [tool for shard in shards for tool in shard.tools]
         plan_args = _worker_args(ctx)
         for index in indexes:
@@ -336,7 +339,7 @@ def _split_actions(ctx, splits):
             _add_request(plan_args, splits[index].request)
         ctx.actions.run(
             executable = ctx.executable._quality_plan,
-            inputs = inputs,
+            inputs = plan_inputs,
             tools = tools,
             outputs = [plans[index] for index in indexes] + [parse_plans[index] for index in indexes],
             arguments = [plan_args],
@@ -894,6 +897,8 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
     resolve_pairs = {}
     request_resolve_lists = []
     staged_inputs = []
+    tool_sources = []
+    tool_source_sets = []
     tool_env_entries = launch.env
     run_tools = launch.run_tools
     for tool in cfg.hook_order:
@@ -947,9 +952,10 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
         if tool not in delegated and cfg.tools[tool]["kind"] != "upstream":
             binary = tool_binaries[tool]
             binary_path = _ref(refs, binary)
-            inputs.append(binary)
+            (tool_sources if binary.is_source else inputs).append(binary)
             if tool in tool_extra:
-                staged_inputs.append(tool_extra[tool])
+                only_sources = cfg.tools[tool]["kind"] == "toolchain" and all([f.is_source for f in tool_extra[tool].to_list()])
+                (tool_source_sets if only_sources else staged_inputs).append(tool_extra[tool])
                 dll_lists.append(_resolve_list(lists, tool_extra[tool], _dll_dir))
         tool_files = []
         options = {}
@@ -1044,12 +1050,14 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
         link_request = ctx.actions.declare_file(prefix + "-request.json")
         _write_link_request(ctx, link_request, request)
         groups["dx_link_requests"] = depset([link_request])
-    all_inputs = depset(tool_file_inputs + upstream_inputs, transitive = [depset(inputs, transitive = staged_inputs)])
+    plan_inputs = depset(tool_file_inputs + upstream_inputs + inputs, transitive = staged_inputs)
+    all_inputs = depset(tool_sources, transitive = [plan_inputs] + tool_source_sets)
     groups["dx_inputs"] = all_inputs
     if len(tool_binaries) > 0:
         splits.append(struct(
             shard = shard,
             request = request,
+            plan_inputs = plan_inputs,
             inputs = all_inputs,
             groups = groups,
         ))

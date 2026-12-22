@@ -394,8 +394,8 @@ With warnings as errors on, `erlc` compiles with `-Werror`, `+warn_untyped_recor
 | `ty` | Typecheck Python and Jupyter | |
 | `rubocop` | Format and lint Ruby | |
 | `sorbet` | Typecheck Ruby | `windows_x86_64`, `windows_arm64` |
-| `phpcs` | Lint PHP | `windows_arm64` |
-| `phpstan` | Typecheck PHP | `windows_arm64` |
+| `phpcs` | Lint PHP | |
+| `phpstan` | Typecheck PHP | |
 | `perltidy` | Format Perl | |
 | `perlcritic` | Lint Perl | |
 | `stylua` | Format Lua | |

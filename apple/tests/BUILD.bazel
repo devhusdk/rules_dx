@@ -11,13 +11,15 @@ load("//apple/private/xcode:license.bzl", "xcode_license")
 load("//apple/private/xcode:repos.bzl", "UNACCEPTED")
 load("//core:failure_test.bzl", "failure_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/testing:analysis_actions.bzl", "runtime_launcher_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":cell_tests.bzl", "adhoc_signing_test", "cell_failure_test", "signing_probe", "signing_probe_device", "stub_library")
 load(":ios_app_tests.bzl", "apple_ios_app_tests")
-load(":launcher_tests.bzl", "apple_hook_test", "apple_launcher_test")
+load(":launcher_tests.bzl", "apple_hook_test")
 load(":library_cell_tests.bzl", "library_cell_test", "stub_archive")
 load(":license_tests.bzl", "apple_license_tests")
 load(":macos_app_tests.bzl", "apple_macos_app_tests")
+load(":macos_gate_tests.bzl", "apple_macos_gate_tests")
 load(":platform_config_tests.bzl", "apple_platform_config_test")
 load(":signing_tests.bzl", "apple_signing_tests")
 load(":toolchain_tests.bzl", "apple_ios_tests")
@@ -64,6 +66,7 @@ real_source_target(
         "library_cell_tests.bzl",
         "license_tests.bzl",
         "macos_app_tests.bzl",
+        "macos_gate_tests.bzl",
         "platform_config_tests.bzl",
         "signing_tests.bzl",
         "toolchain_tests.bzl",
@@ -495,7 +498,7 @@ apple_simulator_boot(
     simulator = "iPhone 16",
 )
 
-apple_launcher_test(
+runtime_launcher_test(
     name = "boot_phone_test",
     size = "small",
     lines = [
@@ -504,6 +507,7 @@ apple_launcher_test(
         "env_default=DX_SIMCTL_DEVICE\tiPhone 16",
     ],
     target_under_test = ":boot_phone",
+    tool = "apple_ops",
 )
 
 apple_hook_test(
@@ -842,6 +846,8 @@ apple_macos_app_tests(
     name = "macos_app_metadata",
     size = "small",
 )
+
+apple_macos_gate_tests(name = "macos_gate")
 
 stub_library(
     name = "ledger_stub",

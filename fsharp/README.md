@@ -1,17 +1,7 @@
 # F#
 
 This directory helps you build, run and test F# code with rules_dx.
-
-Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
-builds, from `@rules_dx//fsharp:defs.bzl`.
-The tests live in `tests/`. The [F# page](https://devhusdk.github.io/rules_dx/docs/languages/fsharp.html) shows
-setup, every rule and the tools dx runs.
-
-Run the F# tests from a rules_dx checkout:
-
-```sh
-dx test //fsharp/...
-```
+The [F# page](https://devhusdk.github.io/rules_dx/docs/languages/fsharp.html) shows setup, every rule and the tools dx runs.
 
 ## Dependencies
 
@@ -67,7 +57,8 @@ List your packages in a `paket.dependencies` file. Then:
    locked package.
 2. Run `dx generate --apply`. It writes `nuget.lock.json` and `paket.lock`
    beside `paket.dependencies`.
-3. Depend on a package as `@nuget//<lowercase package id>`.
+3. Depend on a package as `@nuget//<lowercase package id>`. `dx generate`
+   adds the package whose id starts the namespace of an `open`.
 
 ## Quality
 

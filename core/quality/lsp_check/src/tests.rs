@@ -3,7 +3,7 @@ use core::slice;
 use std::io::Cursor;
 
 fn fake_server(
-    publish: fn(&str) -> Vec<Value>,
+    publish: impl Fn(&str) -> Vec<Value> + Send + 'static,
     crash_after_initialize: bool,
 ) -> (
     io::PipeWriter,
@@ -177,33 +177,48 @@ fn crashed_server_fails_closed() {
 }
 
 #[test]
-fn uri_for_windows_path_has_an_empty_authority() {
-    assert_eq!(
-        file_uri(Path::new("C:\\a b\\c.pkl")),
-        "file:///C:/a%20b/c.pkl"
-    );
+fn a_server_may_spell_the_uri_of_an_open_file_its_own_way() {
+    let scratch = dx_test_scratch::tempdir("lsp_check_spelling");
+    let file = scratch.path().join("a [b]+(c).pkl");
+    fs::write(&file, "x = 1\n").unwrap();
+    for (sent, answered) in [
+        ("%5B", "%5b"),
+        ("+", "%2B"),
+        ("(c)", "%28c%29"),
+        (".pkl", "%2Epkl"),
+    ] {
+        let (writer, reader, _handle) = fake_server(
+            move |uri| {
+                let spelled = uri.replace(sent, answered);
+                assert_ne!(spelled, uri, "{sent}");
+                vec![note(
+                    &spelled,
+                    &json!([{"range": {"start": {}}, "message": "m"}]),
+                )]
+            },
+            false,
+        );
+        let found = check(reader, writer, slice::from_ref(&file), &options()).unwrap();
+        let files: Vec<&PathBuf> = found.iter().map(|item| &item.file).collect();
+        assert_eq!(files, [&file], "{sent} -> {answered}");
+    }
 }
 
 #[test]
-fn uri_for_verbatim_windows_path_drops_the_prefix() {
+fn a_file_without_a_uri_is_refused_by_name() {
+    let scratch = dx_test_scratch::tempdir("lsp_check_no_uri");
+    fs::create_dir(scratch.path().join("sub")).unwrap();
+    fs::write(scratch.path().join("a.pkl"), "x = 1\n").unwrap();
+    let file = scratch.path().join("sub").join("..").join("a.pkl");
+    let (writer, reader, _handle) = fake_server(|_| Vec::new(), false);
+    let error = check(reader, writer, slice::from_ref(&file), &options()).unwrap_err();
     assert_eq!(
-        file_uri(Path::new("\\\\?\\C:\\a b\\c.pkl")),
-        "file:///C:/a%20b/c.pkl"
+        error,
+        format!(
+            "path {} has no file URI that reads back as the same path",
+            file.display()
+        )
     );
-}
-
-#[test]
-fn uri_for_unc_path_names_the_host() {
-    assert_eq!(
-        file_uri(Path::new("\\\\?\\UNC\\h\\s\\c.pkl")),
-        "file://h/s/c.pkl"
-    );
-    assert_eq!(file_uri(Path::new("\\\\h\\s\\c.pkl")), "file://h/s/c.pkl");
-}
-
-#[test]
-fn uri_escapes_spaces() {
-    assert_eq!(file_uri(Path::new("/a b/c.pkl")), "file:///a%20b/c.pkl");
 }
 
 #[test]

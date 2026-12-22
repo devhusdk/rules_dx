@@ -1,19 +1,7 @@
 # Julia
 
 This directory helps you build, run and test Julia code with rules_dx.
-
-Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
-builds, from `@rules_dx//julia:defs.bzl`.
-`extensions.bzl` holds the module extension: the part you call from
-`MODULE.bazel` to set up toolchains and dependencies.
-The tests live in `tests/`. The [Julia page](https://devhusdk.github.io/rules_dx/docs/languages/julia.html) shows
-setup, every rule and the tools dx runs.
-
-Run the Julia tests from a rules_dx checkout:
-
-```sh
-dx test //julia/...
-```
+The [Julia page](https://devhusdk.github.io/rules_dx/docs/languages/julia.html) shows setup, every rule and the tools dx runs.
 
 ## Dependencies
 
@@ -47,17 +35,20 @@ dx test //julia/...
    ```python
    julia = use_extension("@rules_dx//julia:extensions.bzl", "julia")
    julia.from_manifest(
-       name = "app_pkgs",
+       name = "julia",
        lockfile = "//:Manifest.bazel.json",
    )
-   use_repo(julia, "app_pkgs")
+   use_repo(julia, "julia")
    ```
+
+5. Depend on a package as `@julia//:<Name>`.
 
 Add `platforms = ["x86_64-linux", "aarch64-macos"]` to fetch artifacts only for those `<arch>-<os>` pairs. On other platforms a package that needs a non-lazy artifact is incompatible.
 
 ## Generate
 
-`dx generate` reads `Project.toml` only.
+`dx generate` reads `Project.toml` and the nearest `Manifest.bazel.json`
+at or above it.
 
 - A `Project.toml` with a `name` and a `src/<name>.jl` gets a
   `julia_library` named `<name>` from `src/**/*.jl`. `Project.toml` becomes
@@ -67,7 +58,10 @@ Add `platforms = ["x86_64-linux", "aarch64-macos"]` to fetch artifacts only for 
 - It leaves a `Project.toml` without a `name` alone.
 - It never generates a `julia_binary`, and it ignores `ext/` and
   `[weakdeps]`.
-- A third-party package needs a `# gazelle:resolve julia` line.
+- A package that the `Manifest.bazel.json` lists resolves to
+  `@julia//:<Name>`. For a manifest elsewhere, or a hub with another name, add
+  `# gazelle:dx_external julia <path> <hub>` to a `BUILD.bazel` above the
+  package.
 
 ## Quality
 
@@ -90,9 +84,9 @@ typecheck = ["+jet"]
 
 | Command | Tool | Override flag |
 | --- | --- | --- |
-| `dx format` | JuliaFormatter 2.2.0 | |
-| `dx lint` | the Julia VS Code linter (JuliaWorkspaces.jl 13.5.0) | `--@rules_dx//config:tool_julialint` |
-| `dx typecheck` | JET 0.13.1 | `--@rules_dx//config:tool_jet` |
+| `dx format` | JuliaFormatter | |
+| `dx lint` | the Julia VS Code linter (JuliaWorkspaces.jl) | `--@rules_dx//config:tool_julialint` |
+| `dx typecheck` | JET | `--@rules_dx//config:tool_jet` |
 
 - The formatter and its packages are fetched only for Julia targets.
 - A syntax error is reported with its line and column, and the file is never

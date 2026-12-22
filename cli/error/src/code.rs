@@ -120,6 +120,18 @@ error_codes! {
         explanation: "dx gets the tool that writes your lock, such as `uv` or `cargo`, through Bazel. It never searches PATH for one. The message names the tool and the variable that points dx at your own copy.",
         next: "fix the tool error above, or set the variable it names to the tool's absolute path, and run the command again.",
     }
+    BadHookInput = "bad_hook_input" {
+        cause: Input,
+        summary: "The input of a `dx worktree hook` command is not the JSON it needs.",
+        explanation: "Your coding agent starts `dx worktree hook` and writes one JSON object to its stdin. The input was empty, was not JSON or had no value for a field the hook reads. The message says which.",
+        next: "let your agent run the hook, or write its hook JSON to stdin.",
+    }
+    BareRepository = "bare_repository" {
+        cause: Input,
+        summary: "`dx worktree` does not work in a bare repository.",
+        explanation: "dx makes its worktrees from the main checkout of your repository. A bare clone has no checkout.",
+        next: "clone the repository without `--bare` and run `dx worktree` in that clone.",
+    }
     BazelFailed = "bazel_failed" {
         cause: Bazel,
         summary: "Bazel exited with an error.",
@@ -150,6 +162,24 @@ error_codes! {
         explanation: "Each benchmark test writes its measurements to a file named `dx-bench.json` in its test outputs. The error names each test whose file is missing or not valid.",
         next: "make the tests listed above write a valid `dx-bench.json` and run the command again.",
     }
+    BranchExists = "branch_exists" {
+        cause: Input,
+        summary: "You asked dx to create a branch that already exists.",
+        explanation: "`dx worktree add <branch> --create=<ref>` starts a new branch. dx never moves a branch that you already have.",
+        next: "run the command without `--create`, or pick another branch name.",
+    }
+    BranchHeld = "branch_held" {
+        cause: Input,
+        summary: "Another checkout has this branch.",
+        explanation: "git lets only one checkout have a branch at a time. The message names the checkout and, for a dx slot, who holds it.",
+        next: "work in the checkout the message names, or pick another branch.",
+    }
+    BranchNotHeld = "branch_not_held" {
+        cause: Input,
+        summary: "No checkout has this branch.",
+        explanation: "`dx worktree path <branch>` prints where a branch is checked out. This branch is in no dx slot and in no other worktree of the repository.",
+        next: "run `dx worktree add <branch>` to check it out.",
+    }
     BuildOutputGitFailed = "build_output_git_failed" {
         cause: Operational,
         summary: "Git failed while dx looked for build output in your change.",
@@ -161,6 +191,12 @@ error_codes! {
         summary: "Your change adds build output or a file over 1 MiB.",
         explanation: "Build output such as `target/`, `node_modules/` or `bazel-*` does not belong in Git, and a large file stays in its history for good. The error lists each path with the reason. To keep a path on purpose, list it under `allow` in the `[large_files]` table of `dx.toml`.",
         next: "take the files listed above out of the change, or list them under `[large_files] allow` in dx.toml, and run the command again.",
+    }
+    Busy = "busy" {
+        cause: Operational,
+        summary: "dx could not remove a worktree because something still uses it.",
+        explanation: "A shell, an editor or another program works in the directory or holds a file in it open. A part of the worktree can already be gone.",
+        next: "close the programs that use the worktree and run `dx worktree release` again.",
     }
     Cancelled = "cancelled" {
         cause: Operational,
@@ -216,6 +252,12 @@ error_codes! {
         explanation: "The completion script in your shell calls dx to list commands, flags and targets. A script for another shell or from another dx version can send a request this dx cannot read.",
         next: "install the script again with `dx completion <shell>` and open a new shell.",
     }
+    ConfigFailed = "config_failed" {
+        cause: Operational,
+        summary: "dx could not show, compare or override a tool's config.",
+        explanation: "`dx config` works with the config files that dx writes for each tool, and with the root files that override them. The message says what is in the way: dx has no config for that tool, the root file already exists, or a file cannot be read or written. `dx sync` writes the files dx owns.",
+        next: "fix the problem above and run the command again.",
+    }
     CoverageBelowMinimum = "coverage_below_minimum" {
         cause: Operational,
         summary: "The tests cover fewer lines than the workspace asks for.",
@@ -233,6 +275,12 @@ error_codes! {
         summary: "dx could not show the difference between a file and its new content.",
         explanation: "dx compares each file on disk with the content a tool wants. A file that changed, disappeared or cannot be read during the run stops the comparison.",
         next: "check that the file named above is readable and run the command again.",
+    }
+    DirtySlot = "dirty_slot" {
+        cause: Input,
+        summary: "The worktree has changes that are not committed.",
+        explanation: "`dx worktree release` deletes or reuses the files of a worktree, so it stops when that would lose work. With `--force` it throws the changes away.",
+        next: "commit the changes and run the command again.",
     }
     DiskFull = "disk_full" {
         cause: Host,
@@ -258,17 +306,47 @@ error_codes! {
         explanation: "`--frozen` keeps every manifest and lock as it is. The command you ran has to write one, so dx stopped before it changed anything.",
         next: "run the command again without `--frozen`.",
     }
+    FuzzCrash = "fuzz_crash" {
+        cause: Application,
+        summary: "`dx fuzz` found an input that crashes your code.",
+        explanation: "A fuzz target feeds random input to your code until its time is up. One input crashed the code or made a check fail. dx keeps that input in a crash file, so you can replay the same crash while you fix it.",
+        next: "run `dx run <target>_run -- --repro <crash file>` to replay the crash.",
+    }
+    FuzzFailed = "fuzz_failed" {
+        cause: Application,
+        summary: "A fuzz target stopped before its time was up, and not because of a crash it found.",
+        explanation: "The program that runs the fuzz target exited with its own error, or a signal stopped it, or dx could not create the directory for its crash files. This says nothing about the code under test.",
+        next: "fix the error above and run the command again.",
+    }
     GenerationFailed = "generation_failed" {
         cause: Operational,
         summary: "A step of `dx generate` failed.",
         explanation: "`dx generate` runs one step per kind of generated file. The error names the step that failed.",
         next: "fix the error above and run `dx generate` again.",
     }
+    GitFailed = "git_failed" {
+        cause: Operational,
+        summary: "A git command that `dx worktree` needs failed.",
+        explanation: "dx uses git to list, create and remove worktrees. The message names the git command and has what git printed.",
+        next: "fix the git error above and run the command again.",
+    }
+    IgnoredFiles = "ignored_files" {
+        cause: Input,
+        summary: "The worktree has files that git ignores, and dx would delete them.",
+        explanation: "Ignored files, such as a local `.env`, are in no commit, so nobody can bring them back. With `--force`, `dx worktree release` deletes them.",
+        next: "move the files out of the worktree and run the command again.",
+    }
     IncompleteResults = "incomplete_results" {
         cause: Collection,
         summary: "Some targets reported no result, or one dx cannot read.",
         explanation: "dx reads the result of each target from Bazel. A result is missing when its target did not build, when the result file is not valid, or when Bazel stopped early. dx does not treat a missing result as a pass.",
         next: "fix the results named above and run the command again.",
+    }
+    InitFailed = "init_failed" {
+        cause: Operational,
+        summary: "The files `dx init` writes are missing or out of date, or dx could not write them.",
+        explanation: "Without `--apply`, `dx init` changes nothing. It compares your workspace with the files it would write and fails when they differ. With `--apply`, it fails when it cannot write a file. The message names the files.",
+        next: "fix the problem above and run the command again.",
     }
     InternalError = "internal_error" {
         cause: Operational,
@@ -287,6 +365,12 @@ error_codes! {
         summary: "dx could not understand the build events Bazel wrote.",
         explanation: "Bazel reports its progress to dx in a file of build events. An event dx cannot read usually means that Bazel stopped halfway through the file.",
         next: "results are incomplete; run the command again.",
+    }
+    InvalidBranch = "invalid_branch" {
+        cause: Input,
+        summary: "git does not accept the branch name you passed.",
+        explanation: "A branch name can't have spaces, `..`, `~`, `^` or `:`, and can't start with `-` or end with `.lock`.",
+        next: "pick a name that `git check-ref-format --branch <name>` accepts.",
     }
     InvalidConfig = "invalid_config" {
         cause: Operational,
@@ -312,11 +396,23 @@ error_codes! {
         explanation: "A scope is a label such as `//app:server`, a pattern such as `//app/...`, or a file or directory in the workspace. The message says why this one does not work.",
         next: "check the target or path scope and run the command again.",
     }
+    IoFailed = "io_failed" {
+        cause: Host,
+        summary: "`dx worktree` could not read or write a file.",
+        explanation: "The operating system refused the access. Common reasons are missing permissions and a disk that is full or read-only. The message has the reason it gave.",
+        next: "fix the file error above and run the command again.",
+    }
     LaunchFailed = "launch_failed" {
         cause: ToolUnavailable,
         summary: "dx could not start Bazel.",
         explanation: "dx runs the program named `bazel` on your PATH. Bazelisk is a small launcher that downloads the Bazel version the workspace asks for.",
         next: "install Bazelisk as `bazel` and put it on PATH.",
+    }
+    LeaseChanged = "lease_changed" {
+        cause: Operational,
+        summary: "Someone else leased the slot while dx was about to release it.",
+        explanation: "dx reads who holds a slot, then locks the slot and reads it again. The holder was not the same the second time, so dx left the slot alone.",
+        next: "run `dx worktree list` to see who holds the slot now.",
     }
     LockFailed = "lock_failed" {
         cause: Operational,
@@ -372,6 +468,24 @@ error_codes! {
         explanation: "The rules for this test's language collect no coverage data. dx fails instead of leaving the test out of the total without a word.",
         next: "leave the tests named above out of the scope and run the command again.",
     }
+    NoDefaultBranch = "no_default_branch" {
+        cause: Input,
+        summary: "dx does not know which commit the new branch starts from.",
+        explanation: "A new branch starts from the default branch of `origin`. Your clone has no `origin/HEAD`, `origin/main` or `origin/master`.",
+        next: "pass `--create=<ref>` with the commit or branch to start from.",
+    }
+    NoHome = "no_home" {
+        cause: Host,
+        summary: "dx found no place for its worktrees.",
+        explanation: "dx keeps worktrees in your cache directory. It finds that directory through `XDG_CACHE_HOME` or `HOME`, or `LOCALAPPDATA` on Windows. None of them is set.",
+        next: "set one of the variables the message names and run the command again.",
+    }
+    NoMainCheckout = "no_main_checkout" {
+        cause: Input,
+        summary: "dx could not find the main checkout of this repository.",
+        explanation: "Every git worktree belongs to one main checkout, and dx makes its worktrees from there. The git directory of this one leads to no checkout.",
+        next: "run `dx worktree` in the main checkout.",
+    }
     NoOwner = "no_owner" {
         cause: Input,
         summary: "No Bazel target lists the file you passed.",
@@ -396,6 +510,24 @@ error_codes! {
         explanation: "Each language needs a toolchain that fits both your machine and the target platform. A target can also say that it does not work on this platform.",
         next: "run `dx status` to see the toolchains and platforms dx pins, then run the command again.",
     }
+    NotACheckout = "not_a_checkout" {
+        cause: Input,
+        summary: "The worktree has no `.git`, so dx can't tell what is in it.",
+        explanation: "Without `.git`, dx can't check for uncommitted or unpushed work, so it keeps the files. With `--force`, `dx worktree release` deletes them.",
+        next: "move what you need out of the worktree, then release it with `--force`.",
+    }
+    NotARepository = "not_a_repository" {
+        cause: Input,
+        summary: "`dx worktree` ran outside a git repository.",
+        explanation: "dx makes worktrees of the repository you are in. git found no repository in this directory or above it.",
+        next: "run `dx worktree` in a git checkout.",
+    }
+    NotASlot = "not_a_slot" {
+        cause: Input,
+        summary: "The path or number you passed is not a worktree of this repository.",
+        explanation: "`dx worktree release` takes the path of a dx slot, its number, or the path of another worktree of the same repository. Without an argument it takes the slot you are in.",
+        next: "run `dx worktree list` and pass one of the paths it prints.",
+    }
     NotConverged = "not_converged" {
         cause: Operational,
         summary: "Two tools keep undoing each other's changes to a file.",
@@ -414,11 +546,35 @@ error_codes! {
         explanation: "With `--offline`, dx only uses what is already on disk. The message says what it would have had to download.",
         next: "run the command again without `--offline`.",
     }
+    OperationInProgress = "operation_in_progress" {
+        cause: Input,
+        summary: "The worktree is in the middle of a git operation.",
+        explanation: "A rebase, merge, cherry-pick, revert or bisect has started and has not finished. Releasing the worktree would lose it. With `--force`, dx throws it away.",
+        next: "finish or abort the git operation and run the command again.",
+    }
     PathTooLong = "path_too_long" {
         cause: Host,
         summary: "A file path is longer than Windows allows.",
         explanation: "Bazel puts its outputs in a deep directory tree, and many Windows programs stop at 260 characters. A short output root leaves more room.",
         next: "add `startup --output_user_root=C:/b` to .bazelrc and run the command again.",
+    }
+    PoolBusy = "pool_busy" {
+        cause: Operational,
+        summary: "Another `dx worktree` command holds the lock.",
+        explanation: "Only one `dx worktree` command at a time can change the worktrees of a repository. dx waited for the other one, but it did not finish in time.",
+        next: "wait for the other `dx worktree` command and run the command again.",
+    }
+    PoolFull = "pool_full" {
+        cause: Input,
+        summary: "The repository has as many slots as you allow, and none is free.",
+        explanation: "`DX_WORKTREE_MAX_SLOTS` limits how many slots dx makes, because each one takes disk and memory. dx reuses a free slot when there is one, but not a slot with work that would be lost.",
+        next: "release a slot with `dx worktree release`, or raise `DX_WORKTREE_MAX_SLOTS`.",
+    }
+    PoolUnavailable = "pool_unavailable" {
+        cause: Host,
+        summary: "dx could not find a free directory name for the worktrees of this repository.",
+        explanation: "dx keeps the worktrees of each repository in a directory with the repository's name, and adds a number when another repository has that name. The message names the directory that holds them.",
+        next: "delete the directories of repositories you no longer have and run the command again.",
     }
     QueryFailed = "query_failed" {
         cause: Query,
@@ -431,6 +587,12 @@ error_codes! {
         summary: "dx could not start Bazel to look up your targets.",
         explanation: "dx runs the program named `bazel` on your PATH to find the targets for a scope. Bazelisk is a small launcher that downloads the Bazel version the workspace asks for.",
         next: "install Bazelisk as `bazel` and put it on PATH.",
+    }
+    RecordUnwritable = "record_unwritable" {
+        cause: Operational,
+        summary: "dx could not write down who holds the slot.",
+        explanation: "dx keeps a small JSON file for each slot with its branch and its holder. The message says why dx could not write it.",
+        next: "fix the error above and run the command again.",
     }
     ReportFailed = "report_failed" {
         cause: Report,
@@ -462,11 +624,41 @@ error_codes! {
         explanation: "dx knows which lock and which tool each kind of set uses from data that comes with rules_dx, and it reads some settings from the files of the set. The message names what is wrong.",
         next: "fix the file named above, or run `dx upgrade` if it comes with rules_dx, and run the command again.",
     }
+    SlotBusy = "slot_busy" {
+        cause: Operational,
+        summary: "A dx command runs in the slot.",
+        explanation: "dx does not release or switch a slot while a build, test or other dx command uses its files.",
+        next: "wait for the dx command in that slot and run the command again.",
+    }
+    SlotLeased = "slot_leased" {
+        cause: Input,
+        summary: "Someone else holds the slot.",
+        explanation: "Only the holder can release a slot, so that nobody deletes files another person or agent works on. That changes when the holder is gone and left no work behind. The message names the holder.",
+        next: "ask the holder to release the slot, or use another one.",
+    }
+    SlotUnclean = "slot_unclean" {
+        cause: Host,
+        summary: "dx could not delete the old files in a slot.",
+        explanation: "Before dx gives a slot to a new branch, it deletes the files git does not track. One of them can't be deleted, often because of its permissions or because a program has it open.",
+        next: "delete the files the message names and run the command again.",
+    }
     StaleGenerated = "stale_generated" {
         cause: Bazel,
         summary: "The BUILD files do not match the source files.",
         explanation: "A package has no BUILD file, or a source uses something its target does not declare. That is common after you add a file or an import.",
         next: "run `dx generate --apply` and run the command again.",
+    }
+    StarlarkFail = "starlark_fail" {
+        cause: Analysis,
+        summary: "A rule, macro or module extension stopped with its own message.",
+        explanation: "Bazel rules check what you give them and call `fail()` when they cannot go on. Bazel then prints the calls that led there and a line that starts with `Error:`. That line comes from the rule. It says what is wrong and often how to fix it.",
+        next: "fix what the `Error:` line above says and run the command again.",
+    }
+    StatusCheckFailed = "status_check_failed" {
+        cause: Operational,
+        summary: "At least one `dx status` check failed.",
+        explanation: "`dx status` checks what dx needs to work here, such as your `MODULE.bazel`, Bazel and the tools. The message names the checks that failed. The line of each check ends with a hint that says how to fix it.",
+        next: "follow the hint of each failed check and run `dx status` again.",
     }
     TestsFailed = "tests_failed" {
         cause: Test,
@@ -474,11 +666,29 @@ error_codes! {
         explanation: "The build worked and the tests ran. dx lists each failed test with the path of its log.",
         next: "fix the failed tests listed above and run the command again.",
     }
+    TimingsUnavailable = "timings_unavailable" {
+        cause: Operational,
+        summary: "dx could not prepare the build trace that `--timings` needs.",
+        explanation: "`--timings` asks Bazel to record how long each step takes. dx could not create the directory for that recording, so it stopped before the build. The message names the path and the cause.",
+        next: "fix the error above, or run the command without `--timings`.",
+    }
     ToolResolveFailed = "tool_resolve_failed" {
         cause: ToolUnavailable,
         summary: "dx could not get a tool from Bazel.",
         explanation: "dx runs the tools your workspace pins and asks Bazel where each one is. The message names the target of the tool and what Bazel answered.",
         next: "fix the Bazel error above and run the command again.",
+    }
+    UnknownRef = "unknown_ref" {
+        cause: Input,
+        summary: "The value of `--create` names no commit.",
+        explanation: "`--create=<ref>` says where the new branch starts. git knows no commit, branch or tag with that name. For a new branch on the server, run `git fetch` first.",
+        next: "pass `--create=origin/<branch>` or a commit that exists.",
+    }
+    UnpushedCommits = "unpushed_commits" {
+        cause: Input,
+        summary: "The worktree has commits that are on no remote.",
+        explanation: "Those commits are only on this machine, so dx keeps the worktree. With `--force`, `dx worktree release` frees it anyway. Commits on a branch stay on that branch, but commits on a detached `HEAD` are then hard to find.",
+        next: "push the commits and run the command again.",
     }
     UnreadableBep = "unreadable_bep" {
         cause: Collection,
@@ -491,6 +701,12 @@ error_codes! {
         summary: "dx cannot read the directory you started it in.",
         explanation: "The directory was removed or replaced while your shell was in it, or you may not read it.",
         next: "change to a directory that exists and run the command again.",
+    }
+    UnreadableWorkspace = "unreadable_workspace" {
+        cause: Input,
+        summary: "dx cannot read the `MODULE.bazel` of this workspace.",
+        explanation: "`MODULE.bazel` marks a Bazel workspace. The one dx found is a directory, or a symlink that leads nowhere. The message has its path. dx does not go on to a workspace in a directory above it.",
+        next: "fix the symlink, or put a regular `MODULE.bazel` file in its place, and run the command again.",
     }
     UnresolvedWorkspace = "unresolved_workspace" {
         cause: Input,
@@ -552,11 +768,29 @@ error_codes! {
         explanation: "`dx update <set:package> <version>` changes the version in your manifests. Without `--apply` it only checks and fails when a manifest would change. With `--apply` it fails when it cannot edit the manifest safely, and then it changes nothing.",
         next: "fix the problem above, or edit the manifest by hand, and run the command again.",
     }
+    UpgradeFailed = "upgrade_failed" {
+        cause: Operational,
+        summary: "dx could not finish the upgrade of rules_dx.",
+        explanation: "`dx upgrade --apply` changes the version in `MODULE.bazel`, refreshes the lock and updates the files dx owns. The message says whether dx wrote nothing or already moved to the new version. A merge conflict in a config file you override also ends with this code.",
+        next: "fix the problem above and run the command again.",
+    }
+    UpgradePending = "upgrade_pending" {
+        cause: Operational,
+        summary: "`dx upgrade` has changes that are not applied yet.",
+        explanation: "Without `--apply`, `dx upgrade` changes nothing. It lists what would change and fails while there is something to change.",
+        next: "run `dx upgrade --to <version> --apply`.",
+    }
     VerificationFailed = "verification_failed" {
         cause: Operational,
         summary: "A phase still fails after dx applied its changes.",
         explanation: "With `--apply`, dx changes the files and then runs each phase again to check them. What it could not fix is listed above.",
         next: "fix the findings above by hand and run the command again.",
+    }
+    WatchFailed = "watch_failed" {
+        cause: Operational,
+        summary: "dx could not watch your files for changes.",
+        explanation: "`dx watch` asks the operating system to report every change in the workspace. It stops when it cannot start watching or when the workspace directory is gone. The message has the reason.",
+        next: "fix the error above and run the command again.",
     }
 }
 

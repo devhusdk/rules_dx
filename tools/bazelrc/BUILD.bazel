@@ -28,6 +28,7 @@ rust_test(
     size = "small",
     compile_data = [
         "//:.bazelrc",
+        "//platforms:platforms.json",
         "//python:pins.json",
     ],
     crate = ":dx_preset",
@@ -90,8 +91,6 @@ rust_test(
 
 nested_bazel_test(
     name = "contributor_remote_cache_test",
-    size = "large",
-    timeout = "moderate",
     srcs = ["contributor_remote_cache_test.rs"],
     crate_name = "contributor_remote_cache_test",
     crate_root = "contributor_remote_cache_test.rs",

@@ -48,7 +48,7 @@ object DokkaExtract {
     private fun run(args: Array<String>): Int {
         val flags = parseFlags(args)
         val sources = readSources(flags.getValue("--srcs-manifest"))
-        val classpath = readClasspath(flags)
+        val classpath = readSortedClasspath(flags)
         val out = Paths.get(flags.getValue("--out"))
         Files.deleteIfExists(out)
         val scratch = Files.createTempDirectory("dx-dokka")
@@ -97,10 +97,9 @@ object DokkaExtract {
         return sources
     }
 
-    private fun readClasspath(flags: Map<String, String>): List<File> {
+    private fun readSortedClasspath(flags: Map<String, String>): List<File> {
         val ownJars = readLines(flags.getValue("--own-jars-file")).toSet()
         val classpath = ArrayList<File>()
-        // The classpath file lists every jar once in build order; sorting keeps the output stable.
         val classpathLines = readLines(flags.getValue("--classpath-file")).sorted()
         for (line in classpathLines) {
             if (line.isEmpty() || line in ownJars) {
@@ -169,7 +168,6 @@ object DokkaExtract {
                 " --own-jars-file FILE --release N --out FILE",
         )
 
-    /** Collects Dokka's messages; warnings and errors go to stderr, errors fail the run. */
     private class Logger : DokkaLogger {
         override var warningsCount: Int = 0
         override var errorsCount: Int = 0

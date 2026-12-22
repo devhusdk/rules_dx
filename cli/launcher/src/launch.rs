@@ -9,7 +9,6 @@ use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 
 use dx_path_resolve::Resolver;
-use dx_process_core::lifecycle::run_command_streamed;
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Item {
@@ -419,19 +418,34 @@ pub(crate) fn run_with(
     let mut plan = plan(&found, &descriptor, &|name| var_os(name))?;
     plan.args = arguments(&descriptor, mem::take(&mut plan.args), user_args);
     let child = child_env(&found, &descriptor, &|name| var_os(name))?;
-    let exit = run_command_streamed(&command(
-        &plan,
-        &descriptor.unset,
-        &child,
-        runfiles_env(&found),
-        &[],
-    ))
-    .map_err(|error| {
+    start(&plan, &descriptor.unset, &child, runfiles_env(&found)).map_err(|error| {
         io::Error::new(
             error.kind(),
             format!("cannot run {}: {error}", plan.program.display()),
         )
-    })?;
+    })
+}
+
+#[cfg(unix)]
+fn start(
+    plan: &Plan,
+    unset: &[String],
+    env: &[(String, String)],
+    runfiles: (&str, PathBuf),
+) -> io::Result<i32> {
+    use std::os::unix::process::CommandExt as _;
+    Err(command(plan, unset, env, runfiles, &[]).exec())
+}
+
+#[cfg(windows)]
+fn start(
+    plan: &Plan,
+    unset: &[String],
+    env: &[(String, String)],
+    runfiles: (&str, PathBuf),
+) -> io::Result<i32> {
+    use dx_process_core::lifecycle::run_command_streamed;
+    let exit = run_command_streamed(&command(plan, unset, env, runfiles, &[]))?;
     Ok(exit.code().unwrap_or(1))
 }
 

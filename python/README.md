@@ -1,19 +1,7 @@
 # Python
 
 This directory helps you build, run and test Python code with rules_dx.
-
-Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
-builds, from `@rules_dx//python:defs.bzl`.
-`extensions.bzl` holds the module extension: the part you call from
-`MODULE.bazel` to set up toolchains and dependencies.
-The tests live in `tests/`. The [Python page](https://devhusdk.github.io/rules_dx/docs/languages/python.html) shows
-setup, every rule and the tools dx runs.
-
-Run the Python tests from a rules_dx checkout:
-
-```sh
-dx test //python/...
-```
+The [Python page](https://devhusdk.github.io/rules_dx/docs/languages/python.html) shows setup, every rule and the tools dx runs.
 
 ## Dependencies
 
@@ -56,6 +44,76 @@ common --@rules_dx//config:warnings_as_errors=false
 `python_bench` is a `python_test` for `dx bench`. List `pytest-benchmark` in
 your project dependencies and `@pypi//pytest_benchmark` in `deps`. Each
 benchmark becomes one row of `dx-bench.json`, in seconds.
+
+### gRPC
+
+`python_grpc_library` generates the client and server stubs of the services in
+a `proto_library`. The `proto_library` can be in any package. Add `grpcio` to
+`pyproject.toml`, then:
+
+```starlark
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_dx//python:grpc.bzl", "python_grpc_library")
+
+proto_library(
+    name = "greeter_proto",
+    srcs = ["greeter.proto"],
+)
+
+py_proto_library(
+    name = "greeter_py_proto",
+    deps = [":greeter_proto"],
+)
+
+python_grpc_library(
+    name = "greeter_py_grpc",
+    proto = ":greeter_proto",
+    py_proto = ":greeter_py_proto",
+)
+```
+
+- It generates stubs for the `.proto` files of `proto` only. Give each
+  `proto_library` with a service its own `python_grpc_library`.
+- `grpc` names the `grpcio` target. The default is `@pypi//grpcio`.
+
+The stubs need a `grpcio` at least as new as the `grpcio-tools` that
+generated them. With an older one, the import fails with
+`The grpc package installed is at version`. Then generate the stubs with your
+own `grpcio-tools`:
+
+1. Add `grpcio-tools` to `pyproject.toml` at the version of your `grpcio`, and
+   run `dx generate --apply`.
+2. Add `tools/grpc_protoc.py`:
+
+   ```python
+   import sys
+
+   from grpc_tools import protoc
+
+   sys.exit(protoc.main(["protoc", *sys.argv[1:]]))
+   ```
+
+3. Add its target to `tools/BUILD.bazel`:
+
+   ```starlark
+   load("@rules_dx//python:defs.bzl", "python_binary")
+
+   python_binary(
+       name = "grpc_protoc",
+       srcs = ["grpc_protoc.py"],
+       visibility = ["//visibility:public"],
+       deps = ["@pypi//grpcio_tools"],
+   )
+   ```
+
+4. Name the target in your `.bazelrc`:
+
+   ```text
+   common --@rules_dx//config:python_grpc_protoc=//tools:grpc_protoc
+   ```
+
+Every `python_grpc_library` of the build uses that one tool.
 
 ## Quality
 

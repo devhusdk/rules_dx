@@ -4,6 +4,8 @@ load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core/testing:defs.bzl", "target_test")
 load(":analysis_srcs.bzl", "analysis_srcs")
 
+visibility("private")
+
 def _placeholders_impl(env, target):
     info = target[DefaultInfo]
     asserts.equals(env, ["tools/testing/Cargo.toml", "tools/testing/analysis_srcs.bzl"], sorted([file.short_path for file in info.files.to_list()]))

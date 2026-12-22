@@ -3,6 +3,8 @@
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("@rules_dx//core/testing:defs.bzl", "target_test")
 
+visibility("private")
+
 def _instrumented_impl(env, target):
     files = [f.short_path for f in target[InstrumentedFilesInfo].instrumented_files.to_list()]
     asserts.equals(env, sorted(env.ctx.attr.expect), sorted(files))

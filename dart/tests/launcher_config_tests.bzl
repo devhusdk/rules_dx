@@ -4,6 +4,8 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:platform_analysistest.bzl", "platform_analysistest")
 load("//dart/private:defs.bzl", "DART_COMPATIBLE_WITH")
 
+visibility(["//dart/tests/fixtures/runtime"])
+
 def _launcher_config_test_impl(ctx):
     env = analysistest.begin(ctx)
     target = analysistest.target_under_test(env)

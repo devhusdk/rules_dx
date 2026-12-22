@@ -3,6 +3,8 @@
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core/testing:defs.bzl", "target_test")
 
+visibility("private")
+
 _KT_TOOLCHAIN_TYPE = "@rules_kotlin//kotlin:kt_toolchain_type"
 
 _ReportModeInfo = provider(

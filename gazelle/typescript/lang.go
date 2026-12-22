@@ -16,15 +16,14 @@ import (
 var npmManifestFile = common.ManifestName("npm")
 
 const (
-	languageName     = "typescript"
-	libraryKind      = "typescript_library"
-	testKind         = "typescript_test"
-	binaryKind       = "typescript_binary"
-	configKind       = "typescript_config"
-	legacyConfigKind = "ts_config"
-	packageKind      = "npm_package"
-	configName       = "tsconfig"
-	packageName      = "pkg"
+	languageName = "typescript"
+	libraryKind  = "typescript_library"
+	testKind     = "typescript_test"
+	binaryKind   = "typescript_binary"
+	configKind   = "typescript_config"
+	packageKind  = "npm_package"
+	configName   = "tsconfig"
+	packageName  = "pkg"
 )
 
 var typescriptKinds = map[string]rule.KindInfo{
@@ -32,11 +31,6 @@ var typescriptKinds = map[string]rule.KindInfo{
 	testKind:    common.LibraryKindInfo("data", "node_modules"),
 	binaryKind:  common.LibraryKindInfo(),
 	configKind:  configKindInfo(),
-	legacyConfigKind: {
-		MatchAttrs:     []string{"src"},
-		NonEmptyAttrs:  map[string]bool{"src": true},
-		MergeableAttrs: map[string]bool{"src": true, "deps": true},
-	},
 	packageKind: {
 		MergeableAttrs: map[string]bool{"srcs": true},
 	},
@@ -72,12 +66,11 @@ func newLang() *typescriptLang {
 	return &typescriptLang{SingleLang: common.NewSingleLang(common.SingleLangSpec{
 		LanguageName: languageName,
 		LibraryKind:  libraryKind,
-		ExtraKinds:   []string{testKind, binaryKind, configKind, legacyConfigKind, packageKind},
+		ExtraKinds:   []string{testKind, binaryKind, configKind, packageKind},
 		Kinds:        typescriptKinds,
 		DefsPackage:  "typescript:defs.bzl",
 		KindDefs: map[string]string{
-			legacyConfigKind: "@aspect_rules_ts//ts:defs.bzl",
-			packageKind:      "@aspect_rules_js//npm:defs.bzl",
+			packageKind: "@aspect_rules_js//npm:defs.bzl",
 		},
 		ImportAttr: "srcs",
 		IsImportSource: func(src string) bool {
@@ -200,7 +193,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	sort.Strings(sources)
 	var result language.GenerateResult
 	if common.IsFile(args.Config, path.Join(args.Rel, "tsconfig.json")) {
-		parents, err := common.TSConfigParents(args.Config.RepoRoot, args.Rel)
+		parents, err := common.TSConfigParents(args.Config, args.Rel)
 		if err != nil {
 			rep.Fail(common.InPackage(args.Rel), "typescript: %s: read tsconfig.json: %v", args.Rel, err)
 			return language.GenerateResult{}
@@ -400,7 +393,7 @@ func importedEntries(rel string, plans []plan) map[string]bool {
 func mergeStale(file *rule.File, result language.GenerateResult) language.GenerateResult {
 	return common.MergeStaleOwned(file, result, typescriptKinds, func(r *rule.Rule) bool {
 		switch r.Kind() {
-		case configKind, legacyConfigKind:
+		case configKind:
 			return r.Name() == configName
 		case packageKind:
 			return r.Name() == packageName

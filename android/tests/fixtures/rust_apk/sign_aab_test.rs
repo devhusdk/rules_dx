@@ -1,16 +1,18 @@
 #[cfg(test)]
+mod sign_aab_support;
+#[cfg(test)]
+mod sign_refusal_support;
+#[cfg(test)]
 mod sign_support;
 
 #[cfg(test)]
 mod tests {
-    use crate::sign_support::{
-        STORE_SECRET, Signer, combined, extract, java_tool, javabase, keygen, tree_contains,
-    };
-    use dx_testing::CommandExt as _;
+    use crate::sign_aab_support::{Bundle, assert_identity, verified};
+    use crate::sign_refusal_support::expect_failure;
+    use crate::sign_support::{STORE_SECRET, Signer, keygen};
     use dx_testing::path_text;
     use std::fs;
     use std::path::Path;
-    use std::process::{Command, Output};
     use std::thread;
 
     const GERMAN: [(&str, Option<&str>); 3] = [
@@ -21,33 +23,6 @@ mod tests {
             Some("-Duser.language=de -Duser.country=DE"),
         ),
     ];
-
-    fn jarsigner(javabase: &Path, args: &[&str], bundle: &Path) -> Output {
-        Command::new(java_tool(javabase, "jarsigner"))
-            .args(["-verify"])
-            .args(args)
-            .arg(bundle)
-            .run_output()
-            .expect("jarsigner runs")
-    }
-
-    fn verified(javabase: &Path, bundle: &Path, what: &str) -> String {
-        let run = jarsigner(javabase, &["-verbose", "-certs"], bundle);
-        let text = combined(&run);
-        assert!(run.status.success(), "jarsigner rejects the {what}\n{text}");
-        text
-    }
-
-    fn assert_identity(text: &str, name: &str, algorithm: &str) {
-        assert!(
-            text.contains(name),
-            "runner is not the supplied test identity {name}\n{text}"
-        );
-        assert!(
-            text.contains(&format!("Signature algorithm: {algorithm}")),
-            "signature is not {algorithm}\n{text}"
-        );
-    }
 
     fn signs(runner: &Signer, what: &str, changes: &[(&str, Option<&str>)]) {
         let (code, log) = runner.run(changes);
@@ -65,125 +40,44 @@ mod tests {
         let out_text = path_text(out);
         let mut all = vec![("DX_SIGN_OUT", Some(out_text.as_str()))];
         all.extend_from_slice(changes);
-        let failure = runner.expect_failure(&[out], label, pattern, want, &all);
+        let failure = expect_failure(runner, &[out], label, pattern, want, &all);
         assert!(
             !failure.contains(STORE_SECRET),
             "{label} leaked the password"
         );
     }
 
-    fn is_verified(text: &str) -> bool {
-        text.lines().any(|line| line.starts_with("jar verified"))
-    }
-
     #[test]
     fn signs_verifies_and_refuses() {
         let scratch = dx_test_scratch::tempdir("sign");
         let work = scratch.path();
-        let javabase = javabase();
-        let signer_bin = dx_testing::env_file("SIGN_SIGNER");
-        let unsigned = dx_testing::env_file("SIGN_UNSIGNED");
         let malformed = dx_testing::env_file("SIGN_MALFORMED");
-        let bundletool = dx_testing::env_file("SIGN_BUNDLETOOL");
-        let keystore = work.join("test.jks");
-        let store_pass = work.join("store.pass");
-        let signed = work.join("signed.aab");
-        keygen(
-            &javabase,
-            &[
-                "-keystore",
-                &path_text(&keystore),
-                "-storetype",
-                "PKCS12",
-                "-alias",
-                "dxtest",
-                "-keyalg",
-                "RSA",
-                "-keysize",
-                "2048",
-                "-validity",
-                "2",
-                "-dname",
-                "CN=dx disposable test key",
-                "-storepass",
-                STORE_SECRET,
-            ],
-        );
-        fs::write(&store_pass, format!("{STORE_SECRET}\n")).expect("store pass");
         let wrong_pass = work.join("wrong.pass");
         fs::write(&wrong_pass, "wrong-secret\n").expect("wrong pass");
-        let runner = Signer::new(
-            signer_bin,
-            vec![
-                ("BUILD_WORKING_DIRECTORY", path_text(work)),
-                ("DX_SIGN_AAB", path_text(&unsigned)),
-                ("DX_SIGN_BUNDLETOOL", path_text(&bundletool)),
-                ("DX_SIGN_JAVABASE", path_text(&javabase)),
-                ("DX_SIGN_KEYSTORE", path_text(&keystore)),
-                ("DX_SIGN_STORE_PASS_FILE", path_text(&store_pass)),
-                ("DX_SIGN_KEY_ALIAS", "dxtest".to_owned()),
-                ("DX_SIGN_OUT", path_text(&signed)),
-            ],
-        );
-
-        assert!(
-            !is_verified(&combined(&jarsigner(&javabase, &[], &unsigned))),
-            "fixture is already signed"
-        );
-
-        let (code, log) = runner.run(&[]);
-        assert_eq!(code, Some(0i32), "signing failed\n{log}");
-        assert!(signed.is_file(), "no signed bundle written");
-        let verify = verified(&javabase, &signed, "signed bundle");
-        assert!(
-            is_verified(&verify),
-            "signed bundle does not verify\n{verify}"
-        );
-        assert_identity(&verify, "CN=dx disposable test key", "SHA256withRSA");
-        let validate = Command::new(&bundletool)
-            .arg(format!("--jvm_flag=-Djava.io.tmpdir={}", path_text(work)))
-            .arg("validate")
-            .arg(format!("--bundle={}", path_text(&signed)))
-            .run_output()
-            .expect("bundletool runs");
-        assert!(
-            validate.status.success(),
-            "bundletool rejects the signed bundle"
-        );
-        assert!(!log.contains(STORE_SECRET), "password reached the log");
-        let extracted = work.join("x");
-        extract(&javabase, &signed, &extracted);
-        assert!(
-            extracted
-                .join("base/manifest/AndroidManifest.xml")
-                .is_file(),
-            "signed bundle did not extract"
-        );
-        assert!(
-            !tree_contains(&extracted, STORE_SECRET),
-            "password reached the bundle"
-        );
-        assert_ne!(
-            fs::read(&unsigned).expect("unsigned"),
-            fs::read(&signed).expect("signed"),
-            "signed bundle equals the unsigned input"
-        );
+        let bundle = Bundle::new(work);
+        bundle.signs_and_verifies(work);
+        let Bundle {
+            ref javabase,
+            ref runner,
+            ref signed,
+            ref unsigned,
+            ..
+        } = bundle;
         let presigned = work.join("presigned.aab");
-        let _bytes = fs::copy(&signed, &presigned).expect("presigned copy");
+        let _bytes = fs::copy(signed, &presigned).expect("presigned copy");
         let presigned_text = path_text(&presigned);
         let ec = work.join("ec.jks");
         let split = work.join("split.jks");
         let split_text = path_text(&split);
         let key_pass = work.join("key.pass");
         fs::write(&key_pass, "dx-key-secret\n").expect("key pass");
+        let store_pass = path_text(&work.join("store.pass"));
         let wrong_text = path_text(&wrong_pass);
         let missing_jks = path_text(&work.join("missing.jks"));
         let missing_pass = path_text(&work.join("missing.pass"));
         let none = path_text(&work.join("none"));
-        let unsigned_text = path_text(&unsigned);
+        let unsigned_text = path_text(unsigned);
         let malformed_text = path_text(&malformed);
-        let runner = &runner;
-        let javabase = &javabase;
 
         thread::scope(|scope| {
             let mut tasks = Vec::new();
@@ -193,7 +87,7 @@ mod tests {
                     runner,
                     "signing with a key password file failed",
                     &[
-                        ("DX_SIGN_KEY_PASS_FILE", Some(&path_text(&store_pass))),
+                        ("DX_SIGN_KEY_PASS_FILE", Some(&store_pass)),
                         ("DX_SIGN_OUT", Some(&keypass_out)),
                     ],
                 );
@@ -339,7 +233,7 @@ mod tests {
                     2,
                     &[("DX_SIGN_OUT", Some(&unsigned_text))],
                 );
-                let before = fs::read(&unsigned).expect("unsigned");
+                let before = fs::read(unsigned).expect("unsigned");
                 let linked = work.join("linked");
                 dx_os_sys_core::fs::link_dir(unsigned.parent().expect("input dir"), &linked)
                     .expect("link input dir");
@@ -353,7 +247,7 @@ mod tests {
                     &[("DX_SIGN_OUT", Some(&link_text))],
                 );
                 assert_eq!(
-                    fs::read(&unsigned).expect("unsigned"),
+                    fs::read(unsigned).expect("unsigned"),
                     before,
                     "overwrite through a link replaced the input"
                 );

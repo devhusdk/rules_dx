@@ -1,5 +1,4 @@
 # gazelle:ignore
-load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("//capnproto:defs.bzl", "capnproto_cc_library", "capnproto_java_library", "capnproto_library", "capnproto_rust_library")
 load("//cc:defs.bzl", "cc_test")
 load("//core:failure_test.bzl", "failure_test")
@@ -58,12 +57,12 @@ cc_test(
 codegen_shard_argv_test(
     name = "shapes_cc_shard_argv_test",
     entries = [
-        "gen/capnproto/tests/fixtures/api/kind.capnp.h|gen||capnproto/tests/fixtures/api/_capnp_cc/capnproto/tests/fixtures/api/kind.capnp.h",
-        "gen/capnproto/tests/fixtures/api/shape.capnp.h|gen||capnproto/tests/fixtures/api/_capnp_cc/capnproto/tests/fixtures/api/shape.capnp.h",
-        "gen/capnproto/tests/fixtures/api/kind.capnp.c++|gen||capnproto/tests/fixtures/api/_capnp_cc/capnproto/tests/fixtures/api/kind.capnp.c++",
-        "gen/capnproto/tests/fixtures/api/shape.capnp.c++|gen||capnproto/tests/fixtures/api/_capnp_cc/capnproto/tests/fixtures/api/shape.capnp.c++",
-        "gen/capnproto/tests/fixtures/base/common.capnp.h|gen||capnproto/tests/fixtures/base/_capnp_cc/capnproto/tests/fixtures/base/common.capnp.h",
-        "gen/capnproto/tests/fixtures/base/common.capnp.c++|gen||capnproto/tests/fixtures/base/_capnp_cc/capnproto/tests/fixtures/base/common.capnp.c++",
+        "gen/capnproto/tests/fixtures/api/kind.capnp.h|gen||capnproto/tests/fixtures/api/api_capnp_cc/capnproto/tests/fixtures/api/kind.capnp.h",
+        "gen/capnproto/tests/fixtures/api/shape.capnp.h|gen||capnproto/tests/fixtures/api/api_capnp_cc/capnproto/tests/fixtures/api/shape.capnp.h",
+        "gen/capnproto/tests/fixtures/api/kind.capnp.c++|gen||capnproto/tests/fixtures/api/api_capnp_cc/capnproto/tests/fixtures/api/kind.capnp.c++",
+        "gen/capnproto/tests/fixtures/api/shape.capnp.c++|gen||capnproto/tests/fixtures/api/api_capnp_cc/capnproto/tests/fixtures/api/shape.capnp.c++",
+        "gen/capnproto/tests/fixtures/base/common.capnp.h|gen||capnproto/tests/fixtures/base/base_capnp_cc/capnproto/tests/fixtures/base/common.capnp.h",
+        "gen/capnproto/tests/fixtures/base/common.capnp.c++|gen||capnproto/tests/fixtures/base/base_capnp_cc/capnproto/tests/fixtures/base/common.capnp.c++",
     ],
     language = "cpp",
     output = "capnproto/tests/shapes_cc.dxcodegen.pb",
@@ -195,12 +194,10 @@ module_srcs(
 
 capnproto_library(
     name = "group",
-    deps = ["//capnproto/tests/fixtures/base"],
-)
-
-capnproto_cc_library(
-    name = "group_cc",
-    deps = [":group"],
+    deps = [
+        "//capnproto/tests/fixtures/api",
+        "//capnproto/tests/fixtures/base",
+    ],
 )
 
 capnproto_java_library(
@@ -208,11 +205,35 @@ capnproto_java_library(
     deps = [":group"],
 )
 
-build_test(
-    name = "group_codegen_test",
-    size = "small",
-    targets = [
-        ":group_cc",
-        ":group_java",
+java_test(
+    name = "JavaGroupTest",
+    srcs = ["JavaRoundtripTest.java"],
+    main_class = "capnproto.tests.JavaRoundtripTest",
+    tags = ["no-lint"],
+    test_class = "capnproto.tests.JavaRoundtripTest",
+    use_testrunner = False,
+    deps = [":group_java"],
+)
+
+capnproto_library(
+    name = "relative",
+    deps = [
+        ":capnp_library_tests_leaf",
+        "//capnproto/tests/fixtures/dup:pair",
     ],
+)
+
+capnproto_cc_library(
+    name = "relative_cc",
+    deps = [":relative"],
+)
+
+cc_test(
+    name = "cc_relative_import_test",
+    srcs = ["cc_relative_import_test.cc"],
+    copts = on_windows(
+        ["/std:c++17"],
+        ["-std=c++17"],
+    ),
+    deps = [":relative_cc"],
 )

@@ -92,6 +92,8 @@ def _fsc_impl(target, ctx):
     langversion = attrs.langversion if attrs.langversion != "" else toolchain.dotnetinfo.fsharp_default_version
     if langversion:
         args.add("--langversion:" + langversion)
+    if attrs.nullable == "enable":
+        args.add_all(["--checknulls+", "--define:NULLABLE"])
     args.add("--debug-")
     if debug:
         args.add_all(["--optimize-", "--define:TRACE", "--define:DEBUG", "--tailcalls-"])

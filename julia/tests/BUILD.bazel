@@ -31,11 +31,6 @@ _LINUX_X86_64 = platform_constraints("linux_x86_64")
 
 _SOURCE_EXEC = ["@platforms//os:linux"]
 
-exports_files([
-    "precompile_tests.bzl",
-    "defs_tests.bzl",
-])
-
 julia_wrapper_contract_tests(name = "wrapper_contract_tests")
 
 julia_pkg_resolve_test(
@@ -254,6 +249,15 @@ rebuilt_identical_test(
     size = "small",
     target = ":greet_depots",
     target_compatible_with = JULIA_COMPATIBLE_WITH + _LINUX_X86_64,
+)
+
+test_suite(
+    name = "fixture_tests",
+    testonly = True,
+    tests = [
+        "//julia/tests/fixtures/bench:bench_report_test",
+        "//julia/tests/fixtures/bench:sum_bench_default_size",
+    ],
 )
 
 real_source_target(

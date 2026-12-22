@@ -223,11 +223,15 @@ fn filter_kind_query_forwards_only_fetch_options() {
 #[test]
 fn filter_with_a_conflicting_build_mode_still_exits_usage() {
     let harness = Harness::new("wf-rust-filter-conflict");
+    harness
+        .query
+        .script_stdout(&queried_rules(&[("//pkg:unit", "py_test", None, None)]));
     let inv = invocation(&["test", "--", "--test_filter=x", "--config=dx_build_release"]);
     let mut stderr_bytes = Vec::new();
     let run = harness.probe_streams(&inv, &[Some(0i32)], &mut Vec::new(), &mut stderr_bytes);
     let err = String::from_utf8(stderr_bytes).expect("stderr");
     assert_eq!(run.code, 2i32, "{err}");
+    assert!(err.contains("config"), "{err}");
     assert!(run.argv.is_empty(), "{run:?}");
 }
 

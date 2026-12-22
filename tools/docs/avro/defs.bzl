@@ -3,7 +3,7 @@
 load("//avro/private:providers.bzl", "AvroInfo")
 load("//core:rlocation.bzl", "repo_relative_path")
 load("//core/quality:quality_tool.bzl", "quality_tool_executable")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo")
+load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "extract_shard_action")
 
 visibility(["//..."])
 
@@ -11,14 +11,12 @@ def avro_shard_action(ctx, srcs, imports, avro_tools, package, stem, extract_too
     """Runs avro-tools on each .avdl and the extractor over every schema of one avro_library."""
     if not srcs:
         fail("avro_doc_shard " + str(ctx.label) + ": avro_library lists no schema srcs")
-    extract = ctx.actions.args()
-    extract.add("avro_extract")
-    extract.add("--package", package)
+    flags = [("--package", package)]
     inputs = []
     for src in sorted(srcs, key = lambda f: f.path):
         source = repo_relative_path(src.short_path)
         if not src.is_source:
-            extract.add("--generated", source)
+            flags.append(("--generated", source))
         if src.extension == "avdl":
             tree = ctx.actions.declare_directory("%s.%s.schemata" % (stem, src.basename))
             args = ctx.actions.args()
@@ -33,21 +31,11 @@ def avro_shard_action(ctx, srcs, imports, avro_tools, package, stem, extract_too
                 progress_message = "Reading Avro IDL docs of " + src.short_path,
             )
             inputs.append(tree)
-            extract.add("--schema-dir", "%s=%s" % (tree.path, source))
+            flags.append(("--schema-dir", "%s=%s" % (tree.path, source)))
         else:
             inputs.append(src)
-            extract.add("--schema", "%s=%s" % (src.path, source))
-    shard = ctx.actions.declare_file(stem + ".ir.pb")
-    extract.add("--out", shard)
-    ctx.actions.run(
-        executable = extract_tool,
-        arguments = [extract],
-        inputs = inputs,
-        outputs = [shard],
-        mnemonic = "DxDocsAvroExtract",
-        toolchain = None,
-        progress_message = "Extracting Avro docs for %{label}",
-    )
+            flags.append(("--schema", "%s=%s" % (src.path, source)))
+    shard = extract_shard_action(ctx, extract_tool, stem, "avro_extract", "Avro", flags, inputs)
     return struct(shard = shard)
 
 def _avro_doc_shard_impl(ctx):

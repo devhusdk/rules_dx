@@ -2,7 +2,6 @@ load("//core:platform_key.bzl", "platform_constraints")
 load("//core/quality:consumer_policy_tests.bzl", "consumer_policy_tests", "policy_config_tests")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:real_pipeline_tests.bzl", "real_pipeline_unit_tests", "rustc_request_analysis_tests", "unsupported_platform_analysis_tests")
-load("//core/quality:suite_membership.bzl", "suite_membership_test")
 load("//core/quality:support_tests.bzl", "support_unit_tests")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -433,64 +432,6 @@ consumer_policy_tests(
     ],
 )
 
-test_suite(
-    name = "consumer_policy",
-    tests = [
-        ":policy_ansible_linted_test",
-        ":policy_api_spec_checked_test",
-        ":policy_asciidoc_vale_test",
-        ":policy_bicep_checked_test",
-        ":policy_cc_clang_tidy_test",
-        ":policy_cloudformation_linted_test",
-        ":policy_cmake_checked_test",
-        ":policy_cue_formatted_test",
-        ":policy_default_d_test",
-        ":policy_default_dart_test",
-        ":policy_default_fortran_test",
-        ":policy_default_haskell_test",
-        ":policy_default_lua_test",
-        ":policy_default_nix_test",
-        ":policy_default_ocaml_test",
-        ":policy_default_perl_test",
-        ":policy_default_powershell_test",
-        ":policy_default_swift_test",
-        ":policy_default_zig_test",
-        ":policy_generated_no_dx_toml_rust_binary_test",
-        ":policy_generated_no_dx_toml_rust_test_test",
-        ":policy_generated_no_dx_toml_test",
-        ":policy_haskell_formatted_test",
-        ":policy_helm_linted_test",
-        ":policy_html_template_formatted_test",
-        ":policy_js_eslint_test",
-        ":policy_js_eslint_typed_test",
-        ":policy_json_biome_test",
-        ":policy_jsonnet_formatted_test",
-        ":policy_jupyter_checked_test",
-        ":policy_kubernetes_linted_test",
-        ":policy_latex_checked_test",
-        ":policy_lua_formatted_test",
-        ":policy_make_checked_test",
-        ":policy_nix_linted_test",
-        ":policy_pkl_formatted_test",
-        ":policy_protobuf_formatted_test",
-        ":policy_rego_checked_test",
-        ":policy_rst_vale_test",
-        ":policy_terraform_formatted_test",
-        ":policy_toml_format_off_test",
-        ":policy_toml_formatted_test",
-        ":policy_typst_formatted_test",
-        ":policy_yaml_formatted_test",
-    ],
-)
-
-test_suite(
-    name = "starlark_units",
-    tests = [
-        ":real_pipeline_unit",
-        ":support_unit",
-    ],
-)
-
 platform(
     name = "unsupported_tool_platform",
     constraint_values = platform_constraints("web_wasm32"),
@@ -501,13 +442,6 @@ real_source_target(
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
-)
-
-suite_membership_test(name = "suite_membership_test")
-
-test_suite(
-    name = "scripts",
-    tests = [":suite_membership_test"],
 )
 
 module_srcs(name = "module_srcs")

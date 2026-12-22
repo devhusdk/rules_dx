@@ -538,8 +538,6 @@ impl Engine<'_> {
         clean: &[bool],
     ) -> Result<(Texts, u32, Convergence), ExecError> {
         let mut current = initial.clone();
-        // Earlier round states for oscillation checks. The caller keeps the
-        // initial texts, so they are compared in place instead of copied here.
         let mut seen: Vec<Texts> = Vec::new();
         let mut completed = 0;
         let mut dirty: BTreeSet<String> = BTreeSet::new();

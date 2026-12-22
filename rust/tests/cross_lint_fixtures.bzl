@@ -4,6 +4,8 @@ load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("//rust/private/quality:lint_test.bzl", "cross_lint_binary")
 load("//rust/private/quality:target_lint.bzl", "clippy_host")
 
+visibility(["//rust/tests/conformance"])
+
 def cross_lint_fixture(name, target, hosts):
     """Declares name, the cross lint binaries of target for each of hosts, and name_env, their clippy env files in the same order."""
     binaries = []

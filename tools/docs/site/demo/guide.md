@@ -1,8 +1,6 @@
 # Quickstart Guide
 
-Fixture-scale quickstart for the docs site pipeline. Every step below is
-executed in CI, so this guide cannot rot: a step that stops working fails
-the pipeline instead of silently going stale.
+Build and check the demo docs site.
 
 ## Steps
 

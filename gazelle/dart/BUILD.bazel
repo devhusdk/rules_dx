@@ -61,6 +61,7 @@ go_test(
     deps = [
         "//gazelle/common",
         "//gazelle/common/linktest",
+        "//gazelle/common/treetest",
         "@gazelle//config",
         "@gazelle//language",
         "@gazelle//v2/rule",

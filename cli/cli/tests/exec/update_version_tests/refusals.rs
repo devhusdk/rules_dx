@@ -5,8 +5,8 @@ use super::harness::seed;
 use crate::test_support::Harness;
 use crate::test_support::event;
 use crate::test_support::json_events;
+use dx_error::code::ErrorCode;
 use dx_exec_core::common::CODE_FROZEN_LOCKED;
-use dx_exec_core::common::CODE_UPDATE_WIDEN_FAILED;
 use std::fs;
 
 #[test]
@@ -59,7 +59,7 @@ fn unreadable_and_non_utf8_manifests_fail_without_refresh() {
                     .lines()
                     .map(|line| serde_json::from_str(line).expect("event"))
                     .collect();
-                assert_eq!(events[1]["code"], CODE_UPDATE_WIDEN_FAILED);
+                assert_eq!(events[1]["code"], ErrorCode::UpdateWidenFailed.name());
                 assert_eq!(events.last().expect("finished")["exit_code"], 1i32);
             }
         }

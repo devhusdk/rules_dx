@@ -2,6 +2,7 @@ use crate::dependency_sets::validation::{check_conflicts, hub_set};
 use crate::dependency_sets::{DependencySetsError, Ecosystem, Registry, discover};
 use alloc::collections::BTreeMap;
 use dx_testing::cli::strings;
+use std::io::ErrorKind;
 
 mod audit_table;
 mod cargo_sets;
@@ -68,7 +69,7 @@ pub(super) fn discovered(
         files_next
             .get(rel)
             .cloned()
-            .ok_or_else(|| format!("{rel}: missing"))
+            .ok_or_else(|| ErrorKind::NotFound.into())
     })
 }
 

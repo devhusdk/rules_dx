@@ -142,7 +142,14 @@ pub(super) fn seed_cargo_builds(
     wiring: &mut Wiring<'_>,
 ) {
     let workspace = tree.root();
-    for dir in dependency_sets::unbuilt_cargo_packages(tree) {
+    let dirs = match dependency_sets::unbuilt_cargo_packages(tree) {
+        Ok(dirs) => dirs,
+        Err(error) => {
+            wiring.failed(err, format!("Cargo packages not read: {error}"));
+            return;
+        }
+    };
+    for dir in dirs {
         if dir == "." {
             continue;
         }

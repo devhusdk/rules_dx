@@ -10,6 +10,7 @@ use crate::AdoptError;
 use crate::SourceTree;
 use crate::git_changes::{ChangeKind, dedupe_changes, parse_name_status_nul};
 use crate::lock_hubs::{lock_of, manifest_of, state_of};
+use crate::module_pin::read_listed;
 
 pub const MAX_FILE_BYTES: u64 = 0x10_0000;
 
@@ -124,8 +125,8 @@ fn has_manifest(root: &Path, dir: &str) -> Result<bool, AdoptError> {
 }
 
 fn cargo_build_dir(root: &Path, parent: &[&str]) -> Result<bool, AdoptError> {
-    let Ok(manifest) = fs::read_to_string(root.join(parent.join("/")).join(manifest_of("cargo")?))
-    else {
+    let rel = [parent, &[manifest_of("cargo")?]].concat().join("/");
+    let Some(manifest) = read_listed(root, &rel)? else {
         return Ok(false);
     };
     Ok(manifest.lines().any(|line| {

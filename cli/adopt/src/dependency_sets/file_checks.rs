@@ -10,10 +10,11 @@ use super::npm::check_npm_layout;
 use super::types::{DependencySetsError, ResolvedSet};
 use super::uv::check_uv_settings;
 use crate::lock_hubs::root_match;
+use dx_atomic_fs::path_io::if_exists;
 use dx_ecosystems::Ecosystem;
 use dx_path_resolve::workspace;
 use std::fs;
-use std::io::ErrorKind;
+use std::io::{self, ErrorKind};
 use std::path::Path;
 use std::path::PathBuf;
 
@@ -83,12 +84,35 @@ fn resolve_existing(
     }
 }
 
-pub(super) fn uv_workspace_root(path: &Path) -> bool {
-    fs::read_to_string(path)
-        .ok()
-        .and_then(|text| toml::from_str::<toml::Table>(&text).ok())
+pub(super) fn read_failed(rel: &str) -> impl Fn(io::Error) -> DependencySetsError {
+    move |error| DependencySetsError::Read {
+        detail: error.to_string(),
+        rel: rel.to_owned(),
+    }
+}
+
+pub(super) fn toml_table(rel: &str, text: &str) -> Result<toml::Table, DependencySetsError> {
+    toml::from_str(text).map_err(|error| DependencySetsError::InvalidToml {
+        detail: error.to_string(),
+        rel: rel.to_owned(),
+    })
+}
+
+pub(super) fn optional_toml(
+    rel: &str,
+    read: io::Result<String>,
+) -> Result<Option<toml::Table>, DependencySetsError> {
+    if_exists(read)
+        .map_err(read_failed(rel))?
+        .map(|text| toml_table(rel, &text))
+        .transpose()
+}
+
+pub(super) fn uv_workspace_root(workspace: &Path, rel: &str) -> Result<bool, DependencySetsError> {
+    let parsed = optional_toml(rel, fs::read_to_string(workspace.join(rel)))?;
+    Ok(parsed
         .and_then(|table| table.get("tool")?.get("uv")?.get("workspace").map(|_| ()))
-        .is_some()
+        .is_some())
 }
 
 pub(super) fn parent_dirs(dir: &str) -> Vec<&str> {

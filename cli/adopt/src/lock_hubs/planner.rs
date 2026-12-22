@@ -1,11 +1,11 @@
 use super::lookup::{hub_of, lock_of, manifest_of, refuse};
 use super::paths::{dir_label, gazelle_excludes, root_label, root_match};
 use super::tags::{build_script_cc_env_annotation, string, tag};
-use super::unlocked::declares_dependency;
+use super::unlocked::{declares_dependency, package_json};
 use super::{LockHubs, MODULE_FILE};
 use crate::AdoptError;
 use crate::module_deps::rules_dx_repo;
-use crate::module_pin::{ModuleEdit, read_if_exists};
+use crate::module_pin::{ModuleEdit, read_if_exists, read_listed};
 use crate::source_tree::{Listing, SourceTree};
 use alloc::sync::Arc;
 use core::cell::OnceCell;
@@ -116,14 +116,15 @@ impl Planner<'_> {
         self.add(cargo, &tags, &[cargo.hub.as_str()])
     }
 
-    fn declares_pnpm_builds(&self, manifest: &str) -> bool {
-        fs::read_to_string(self.root.join(manifest))
-            .ok()
-            .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
-            .and_then(|json| json.get("pnpm").cloned())
+    fn declares_pnpm_builds(&self, manifest: &str) -> Result<bool, AdoptError> {
+        let Some(text) = read_listed(self.root, manifest)? else {
+            return Ok(false);
+        };
+        Ok(package_json(manifest, &text)?
+            .get("pnpm")
             .is_some_and(|pnpm| {
                 pnpm.get("allowBuilds").is_some() || pnpm.get("onlyBuiltDependencies").is_some()
-            })
+            }))
     }
 
     fn exists(&self, rel: &str) -> bool {
@@ -346,7 +347,7 @@ impl Planner<'_> {
         self.add(npm, &tags, &hub_names)
     }
 
-    fn pnpm_settings(&self) -> Vec<String> {
+    fn pnpm_settings(&self) -> Result<Vec<String>, AdoptError> {
         let mut paths: Vec<String> = Vec::new();
         for file in self.files {
             for lock in file.npm_translate_locks().unwrap_or_default() {
@@ -364,15 +365,14 @@ impl Planner<'_> {
                 if !self.exists(&path)
                     || self.exists(&workspace)
                     || paths.contains(&workspace)
-                    || dx_families::hub("npm")
-                        .is_some_and(|hub| self.declares_pnpm_builds(&beside(&hub.manifest)))
+                    || self.declares_pnpm_builds(&beside(manifest_of("npm")?))?
                 {
                     continue;
                 }
                 paths.push(workspace);
             }
         }
-        paths
+        Ok(paths)
     }
 
     fn pub_(&mut self) -> Result<(), AdoptError> {
@@ -554,7 +554,7 @@ pub fn plan_lock_hubs(tree: &SourceTree) -> Result<LockHubs, AdoptError> {
 pub fn plan_pnpm_settings(tree: &SourceTree) -> Result<Vec<String>, AdoptError> {
     let mut paths = Vec::new();
     drop(plan_with(tree, |plan| {
-        paths = plan.pnpm_settings();
+        paths = plan.pnpm_settings()?;
         Ok(())
     })?);
     Ok(paths)

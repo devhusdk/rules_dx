@@ -362,7 +362,7 @@ fn file_family_format_checks_and_fixes_use_each_tool_own_flags_part6() {
             &[Path::new("/scratch/a.xml"), Path::new("/scratch/b.xml")],
         ),
         &["/scratch/a.xml"],
-        &[],
+        &[("quality_xml", "/scratch/a.xml")],
     );
     assert_argv(
         &tinymist_lint(

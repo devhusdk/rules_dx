@@ -15,6 +15,8 @@ const DSCANNER_CHECK_ARGS: &[&str] = &["--styleCheck", "--errorFormat", DSCANNER
 
 const TOPIARY_FIX_ARGS: &[&str] = &["--write"];
 
+const XML_CHECK_ARGS: &[&str] = &["quality_xml"];
+
 const JSONNETFMT_CHECK_ARGS: &[&str] = &["--test"];
 
 const JSONNETFMT_FIX_ARGS: &[&str] = &["-i"];
@@ -110,7 +112,7 @@ pub fn dscanner_check(binary: &Path, files: &[&Path], config: &Path) -> Invocati
 
 #[must_use]
 pub fn xml_check(binary: &Path, files: &[&Path]) -> Invocation {
-    fixed(binary, &[], files, "")
+    fixed(binary, XML_CHECK_ARGS, files, "")
 }
 
 #[must_use]

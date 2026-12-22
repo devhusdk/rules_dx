@@ -366,7 +366,7 @@ def _wasi_binary_impl(env, target):
 _wasi_binary_test = target_test(_wasi_binary_impl)
 
 def rust_wasi_binary_tests(name, target):
-    """Asserts a wasm = "wasi" rust_binary outputs one .wasm file."""
+    """Asserts a WASI rust_binary outputs one .wasm file."""
     _wasi_binary_test(
         name = name,
         size = "small",
@@ -384,7 +384,7 @@ def _wasi_test_impl(env, target):
 _wasi_test_test = target_test(_wasi_test_impl)
 
 def rust_wasi_test_tests(name, target, size = "small", tags = []):
-    """Asserts a wasm = "wasi" rust_test runs one .wasm module through the shared runner."""
+    """Asserts a WASI rust_test runs one .wasm module through the shared runner."""
     _wasi_test_test(
         name = name,
         size = size,

@@ -58,8 +58,8 @@ rust_binary(
     srcs = ["report.rs"],
     crate_features = ["csv"],
     crate_root = "report.rs",
+    platforms = ["wasip1_wasm32"],
     rustc_flags = ["--cfg=consumer_build"],
-    wasm = "wasi",
     deps = ["@rules_dx//examples/shared-rust:tasks_core"],
 )
 
@@ -79,21 +79,6 @@ rust_test(
     },
     tags = ["block-network"],
     deps = ["@rules_dx//rust:wasi_run"],
-)
-
-rust_binary(
-    name = "wrapped_runtime",
-    srcs = ["wrapped_runtime.rs"],
-    crate_root = "wrapped_runtime.rs",
-)
-
-rust_test(
-    name = "consumer_wasi_runtime_test",
-    srcs = ["wasi_runtime_test.rs"],
-    crate_root = "wasi_runtime_test.rs",
-    runtime = ":wrapped_runtime",
-    tags = ["block-network"],
-    wasm = "wasi",
 )
 
 android_rust_apk(

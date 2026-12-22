@@ -1,6 +1,6 @@
-"""Clippy flags of the shipped config, generated from core/quality/configs/clippy."""
+"""Clippy flags of the shipped config, generated from config.txt."""
 
-visibility("private")
+visibility(["//config", "//core/quality/...", "//rust/private/quality"])
 
 CLIPPY_FLAGS = [
     "-Wclippy::assert_is_empty",

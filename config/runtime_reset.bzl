@@ -3,6 +3,7 @@
 load("@dx_rust_settings//:defs.bzl", "RUST_SETTINGS")
 load("@rules_scala_config//:config.bzl", "SCALA_VERSION", "SCALA_VERSIONS")
 load("//core/modules:versions.bzl", "PYTHON_VERSION")
+load("//core/quality/configs/clippy:flags.bzl", "CLIPPY_FLAGS")
 load(":config_flag.bzl", "config_flag_default")
 load(":config_flags.bzl", "CONFIG_FLAG_DEFAULTS")
 load(":tool_defaults.bzl", "TOOL_DEFAULTS")
@@ -28,6 +29,7 @@ def _other_than(default, values):
     return [value for value in values if value != default][0]
 
 _RUST_RESET = {
+    Label("//rust/private/quality:shipped_clippy_flags"): CLIPPY_FLAGS,
     Label("@rules_rust//rust/private:bootstrap_setting"): False,
     Label("@rules_rust//rust/settings:clippy.toml"): str(Label("@rules_rust//rust/settings:.clippy.toml")),
     Label("@rules_rust//rust/settings:clippy_flag"): [],
@@ -39,6 +41,7 @@ _RUST_RESET = {
 } if RUST_SETTINGS else {}
 
 _RUST_CARRIED = {
+    Label("//rust/private/quality:shipped_clippy_flags"): [],
     Label("@rules_rust//rust/private:bootstrap_setting"): True,
     Label("@rules_rust//rust/settings:clippy.toml"): str(Label("//:clippy.toml")),
     Label("@rules_rust//rust/settings:clippy_flag"): ["-Dwarnings"],

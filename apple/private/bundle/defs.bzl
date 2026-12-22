@@ -2,9 +2,10 @@
 
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
-load("//apple/private/provisioning:defs.bzl", "version_matches")
+load("//apple/private/xcode:version.bzl", "XCODE_VERSION", "version_matches")
 load("//cc:defs.bzl", "cc_objc_library")
 load("//core:resources.bzl", "dx_heavy_resources")
+load(":validate.bzl", "sdk_errors")
 
 visibility(["//apple/private/ios", "//apple/private/macos", "//apple/private/signing", "//apple/tests", "//flutter/private"])
 
@@ -87,20 +88,29 @@ def resolved_xcode(ctx, kind, owner):
     if xcode_config.xcode_version() == None:
         fail("{}: no Xcode resolved for this build; building the {} needs a macOS host with Xcode".format(kind, owner))
     xcode = str(xcode_config.xcode_version())
-    if ctx.attr.xcode_version and not version_matches(ctx.attr.xcode_version, xcode):
-        fail("{}: {} selects Xcode {} but Bazel resolved {}; pass --xcode_version={}".format(
+    if not version_matches(XCODE_VERSION, xcode):
+        fail("{}: the {} builds with Xcode {} but Bazel resolved {}; pass --xcode_version={}".format(
             kind,
             owner,
-            ctx.attr.xcode_version,
+            XCODE_VERSION,
             xcode,
-            ctx.attr.xcode_version,
+            XCODE_VERSION,
         ))
     return xcode_config, xcode
+
+def checked_sdk(kind, os, min_os, xcode_config, platform):
+    """Returns the SDK version of one platform, failing when min_os is newer."""
+    sdk = str(xcode_config.sdk_version_for_platform(platform))
+    errors = sdk_errors(kind, os, min_os, sdk, str(xcode_config.xcode_version()))
+    if errors:
+        fail("; ".join(errors))
+    return sdk
 
 def check_cell(ctx, kind, cell, sdk, mach_o_platform, platform, platform_type, mnemonic, xcode_config, xcode, inputs):
     """Runs the library check over one cell and returns its report."""
     arch = cell.split("/")[1]
     min_os = str(xcode_config.minimum_os_for_platform_type(platform_type))
+    sdk_version = checked_sdk(kind, str(platform_type), min_os, xcode_config, platform)
     report = ctx.actions.declare_file(ctx.label.name + ".txt")
     args = ctx.actions.args()
     args.add("apple_ops")
@@ -114,7 +124,7 @@ def check_cell(ctx, kind, cell, sdk, mach_o_platform, platform, platform_type, m
         arch,
         min_os,
         xcode,
-        str(xcode_config.sdk_version_for_platform(platform)),
+        sdk_version,
     ])
     args.add_all(inputs)
     env = {"PATH": NO_PATH}

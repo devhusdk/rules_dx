@@ -39,7 +39,6 @@ def _app(**kwargs):
         "resources",
         "srcs",
         "version",
-        "xcode_version",
     ]
     values = {key: kwargs.get(key, getattr(base, key)) for key in fields}
     if "bundle_id" not in kwargs:
@@ -50,13 +49,11 @@ def _app(**kwargs):
         values["library"] = "//share:share_rust"
     if "srcs" not in kwargs:
         values["srcs"] = ["main.m"]
-    if "xcode_version" not in kwargs:
-        values["xcode_version"] = "16.2"
     return struct(**values)
 
 def _framework(**kwargs):
     base = ios_default_xcframework()
-    fields = ["bundle_id", "bundle_name", "hdrs", "library", "min_os", "resources", "slices", "version", "xcode_version"]
+    fields = ["bundle_id", "bundle_name", "hdrs", "library", "min_os", "resources", "slices", "version"]
     values = {key: kwargs.get(key, getattr(base, key)) for key in fields}
     defaults = {
         "bundle_id": "com.example.share",
@@ -65,7 +62,6 @@ def _framework(**kwargs):
         "library": "//share:share_rust",
         "slices": ["device/arm64", "simulator/arm64"],
         "version": "1.0",
-        "xcode_version": "16.4",
     }
     for key, value in defaults.items():
         if key not in kwargs:
@@ -189,12 +185,7 @@ def _app_checks():
         ios_app_errors(_app(environment = "device", provisioning_profile = "share.plist")),
         "apple_app: provisioning_profile 'share.plist' must be a .mobileprovision file",
     ))
-    checks.append(expect_equal("min_os at the ceiling is clean", ios_app_errors(_app(min_os = {"ios": "18.0"})), []))
-    checks.append(expect_equal(
-        "min_os above the Xcode 16 ceiling fails the app",
-        ios_app_errors(_app(min_os = {"ios": "19.0"})),
-        ["apple_app: min_os ios 19.0 is above the Xcode 16 'iphonesimulator' ceiling 18.0"],
-    ))
+    checks.append(expect_equal("min_os above the floor is clean", ios_app_errors(_app(min_os = {"ios": "18.0"})), []))
     checks.append(expect_contains(
         "missing entry fails the app",
         ios_app_errors(_app(srcs = [])),
@@ -282,19 +273,9 @@ def _app_checks():
         "apple_framework: framework composes one Rust static library in library",
     ))
     checks.append(expect_equal(
-        "framework min_os above the Xcode 16 ceiling fails",
-        ios_xcframework_errors(_framework(min_os = {"ios": "18.1"})),
-        ["apple_framework: min_os ios 18.1 is above the Xcode 16 'iphoneos' ceiling 18.0"],
-    ))
-    checks.append(expect_equal(
         "framework min_os below the floor fails",
         ios_xcframework_errors(_framework(min_os = {"ios": "16.4"})),
         ["apple_framework: min_os ios 16.4 is below 17.0"],
-    ))
-    checks.append(expect_contains(
-        "framework Xcode outside the lineage fails",
-        ios_xcframework_errors(_framework(xcode_version = "15.4")),
-        "apple_ios: xcode '15.4' is outside 16",
     ))
     checks.append(expect_contains(
         "duplicate framework slice fails",

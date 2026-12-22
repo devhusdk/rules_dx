@@ -9,9 +9,9 @@ load("@rules_apple//apple/testing/default_runner:ios_xctestrun_runner.bzl", "ios
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//apple/private/bundle:defs.bzl", "CC_COMPILER", "NO_PATH", "SIGNING_CERTIFICATE", "XCODE_CC", "app_objc_library", "cell_providers", "check_cell", "display", "flat_resources", "framework_binaries", "info_plist", "label_text", "library_archives", "resolved_xcode")
-load("//apple/private/bundle:pins.bzl", "XCODE_VERSION")
 load("//apple/private/bundle:validate.bzl", "min_os_version")
 load("//apple/private/xcode:license.bzl", "XCODE_LICENSE_ATTR")
+load("//apple/private/xcode:version.bzl", "xcode_transition")
 load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:platform.bzl", "platform_labels")
 load("//core:resources.bzl", "dx_heavy_resources", "dx_test_cpu", "dx_without_cpu_tags")
@@ -58,7 +58,6 @@ def _app_selection_impl(ctx):
         resources = list(ctx.attr.resources),
         srcs = list(ctx.attr.srcs),
         version = ctx.attr.version,
-        xcode_version = ctx.attr.xcode_version,
     ))
     if len(failures) > 0:
         fail("; ".join(failures))
@@ -117,10 +116,6 @@ _app_selection = rule(
             mandatory = True,
         ),
         "version": attr.string(doc = "Bundle version string of the app.", mandatory = True),
-        "xcode_version": attr.string(
-            doc = "Xcode version the app build is pinned to.",
-            mandatory = True,
-        ),
     },
 )
 
@@ -255,8 +250,6 @@ _IOS_MULTI_CPUS = "//command_line_option:ios_multi_cpus"
 
 _IOS_MINIMUM_OS = "//command_line_option:ios_minimum_os"
 
-_XCODE_VERSION = "//command_line_option:xcode_version"
-
 AppleIosDeviceAppInfo = provider(
     doc = "One ad hoc signed device app ready for an explicit export.",
     fields = {
@@ -305,6 +298,7 @@ _device_cpu_transition = transition(
 _device_app = rule(
     implementation = _device_app_impl,
     doc = "Builds one device app bundle signed ad hoc whatever signing flags are set.",
+    cfg = xcode_transition,
     attrs = {
         "arch": attr.string(
             doc = "Device arch of the app cell.",
@@ -332,9 +326,6 @@ _device_app = rule(
             doc = "The declared .mobileprovision file.",
             allow_single_file = [".mobileprovision"],
         ),
-        "xcode_version": attr.string(
-            doc = "Xcode version the app build is pinned to.",
-        ),
     },
 )
 
@@ -343,23 +334,22 @@ def _simulator_app_impl(ctx):
         dx_quality_sources(ctx.files.srcs + ctx.files.hdrs, _QUALITY_SPECS, str(ctx.label)),
     ]
 
-def _simulator_cell_impl(settings, attr):
-    xcode = attr.xcode_version if attr.xcode_version != "" else settings[_XCODE_VERSION]
+def _simulator_cell_impl(_settings, attr):
     return XCODE_CC | {
         _IOS_MULTI_CPUS: [MULTI_CPUS[attr.environment + "/" + attr.arch]],
         _IOS_MINIMUM_OS: min_os_version("ios", attr.min_os),
-        _XCODE_VERSION: xcode,
     }
 
 _simulator_cell_transition = transition(
     implementation = _simulator_cell_impl,
-    inputs = [_XCODE_VERSION],
-    outputs = [CC_COMPILER, _IOS_MULTI_CPUS, _IOS_MINIMUM_OS, _XCODE_VERSION],
+    inputs = [],
+    outputs = [CC_COMPILER, _IOS_MULTI_CPUS, _IOS_MINIMUM_OS],
 )
 
 _simulator_app = rule(
     implementation = _simulator_app_impl,
     doc = "Builds one simulator app bundle for the declared cell whatever cell flags are set.",
+    cfg = xcode_transition,
     attrs = {
         "arch": attr.string(
             doc = "Simulator arch of the app cell.",
@@ -383,9 +373,6 @@ _simulator_app = rule(
             cfg = ios_cell_transition,
             providers = [CcInfo],
         ),
-        "xcode_version": attr.string(
-            doc = "Xcode version the app build is pinned to, or empty for the build setting.",
-        ),
     },
     executable = True,
 )
@@ -402,7 +389,6 @@ def apple_ios_app(
         bundle_id = "",
         version = "",
         min_os = {},
-        xcode_version = "",
         resources = [],
         infoplists = [],
         families = ["iphone"],
@@ -413,7 +399,6 @@ def apple_ios_app(
         visibility = None):
     """Builds one upstream iOS application bundle."""
     ios_version = min_os_version("ios", min_os)
-    xcode_version = xcode_version or XCODE_VERSION
     srcs = srcs or []
     deps = deps or []
     tags = tags or []
@@ -435,7 +420,6 @@ def apple_ios_app(
         slices = slices,
         srcs = [label_text(src) for src in srcs],
         version = version,
-        xcode_version = xcode_version,
         tags = ["manual"] if composed else tags,
         testonly = testonly,
         visibility = ["//visibility:private"] if composed else visibility,
@@ -448,7 +432,6 @@ def apple_ios_app(
         environment = environment,
         frameworks = frameworks,
         library = library,
-        xcode_version = xcode_version,
         tags = ["manual"],
         testonly = testonly,
         visibility = ["//visibility:private"],
@@ -520,7 +503,6 @@ def apple_ios_app(
             profile = provisioning_profile,
             srcs = srcs,
             upstream = upstream,
-            xcode_version = xcode_version,
             tags = tags,
             testonly = testonly,
             target_compatible_with = APPLE_HOSTS,
@@ -552,7 +534,6 @@ def apple_ios_app(
         min_os = min_os,
         srcs = srcs,
         upstream = upstream,
-        xcode_version = xcode_version,
         tags = tags,
         testonly = testonly,
         target_compatible_with = APPLE_HOSTS,
@@ -721,7 +702,6 @@ def _framework_selection_impl(ctx):
         resources = list(ctx.attr.resources),
         slices = list(ctx.attr.slices),
         version = ctx.attr.version,
-        xcode_version = ctx.attr.xcode_version,
     ))
     if len(failures) > 0:
         fail("; ".join(failures))
@@ -760,10 +740,6 @@ _framework_selection = rule(
             mandatory = True,
         ),
         "version": attr.string(doc = "Bundle version string of the framework.", mandatory = True),
-        "xcode_version": attr.string(
-            doc = "Xcode version the framework build is pinned to.",
-            mandatory = True,
-        ),
     },
 )
 
@@ -815,6 +791,7 @@ def _xcframework_check_impl(ctx):
 _xcframework_check = rule(
     implementation = _xcframework_check_impl,
     doc = "Checks the slices of one XCFramework and repacks it.",
+    cfg = xcode_transition,
     attrs = {
         "bundle_id": attr.string(
             doc = "Reverse DNS bundle identifier of the XCFramework.",
@@ -852,10 +829,6 @@ _xcframework_check = rule(
             doc = "Packaged XCFramework target whose slices are checked and repacked.",
             mandatory = True,
         ),
-        "xcode_version": attr.string(
-            doc = "Xcode version the XCFramework build is pinned to.",
-            default = "",
-        ),
         "_dx": attr.label(
             default = Label("@dx_prebuilt//dx:apple_ops"),
             cfg = "exec",
@@ -890,7 +863,6 @@ def apple_ios_xcframework(
         bundle_name = "",
         version = "",
         min_os = {},
-        xcode_version = "",
         platforms = [],
         resources = [],
         infoplists = [],
@@ -899,7 +871,6 @@ def apple_ios_xcframework(
         visibility = None):
     """Builds and checks one XCFramework over a Rust static library and public headers."""
     ios_version = min_os_version("ios", min_os)
-    xcode_version = xcode_version or XCODE_VERSION
     deps = deps or []
     tags = tags or []
     module = bundle_name or name
@@ -914,7 +885,6 @@ def apple_ios_xcframework(
         resources = [label_text(resource) for resource in resources],
         slices = slices,
         version = version,
-        xcode_version = xcode_version,
         tags = ["manual"] if library != None else tags,
         testonly = testonly,
         visibility = ["//visibility:private"] if library != None else visibility,
@@ -925,7 +895,6 @@ def apple_ios_xcframework(
         name = name + "_library",
         library = library,
         slices = slices,
-        xcode_version = xcode_version,
         tags = ["manual"],
         testonly = testonly,
         visibility = ["//visibility:private"],
@@ -974,7 +943,6 @@ def apple_ios_xcframework(
         slices = slices,
         version = version,
         xcframework = ":" + name + "_bundle",
-        xcode_version = xcode_version,
         tags = tags,
         testonly = testonly,
         target_compatible_with = APPLE_HOSTS,

@@ -9,6 +9,7 @@ load("@rules_flutter//flutter:providers.bzl", "FlutterApplicationInfo", "Flutter
 load("@rules_flutter//flutter:web.bzl", _flutter_web_app = "flutter_web_app", _flutter_web_bundle = "flutter_web_bundle")
 load("//apple/private/bundle:defs.bzl", "CC_COMPILER", "XCODE_CC")
 load("//apple/private/ios:cell.bzl", "APPLE_BUILD_HOST", "simulator_app_providers")
+load("//apple/private/xcode:version.bzl", "xcode_transition")
 load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_candidates")
 load("//core:platform.bzl", "PLATFORM_LABELS", "platform_labels")
 load("//core:platform_support.bzl", "compatible_with")
@@ -177,6 +178,7 @@ def _flutter_ios_simulator_app_impl(ctx):
 _flutter_ios_simulator_app = rule(
     implementation = _flutter_ios_simulator_app_impl,
     doc = "Builds one Flutter iOS app for the arm64 simulator in debug mode whatever cell flags are set.",
+    cfg = xcode_transition,
     attrs = {
         "bundle": attr.label(
             doc = "The upstream Flutter iOS application.",

@@ -209,24 +209,29 @@ func (c *headCache) read(name string) fileHead {
 		return head
 	}
 	head, err := readHead(filepath.Join(c.args.Dir, name))
-	if err != nil {
-		if isYAML(name) && !listedInFamily(c.args.File, name) {
-			fmt.Fprintf(os.Stderr, "%s: %s: skipped %s: %v\n", languageName, c.args.Rel, name, err)
-		} else {
-			common.FailRead(c.rep.Fail, languageName, c.args.Rel, name, err)
-		}
+	switch {
+	case err == nil:
+	case listedInFamily(c.args, name):
+		common.FailRead(c.rep.Fail, languageName, c.args.Rel, name, err)
+	case errors.Is(err, fs.ErrNotExist) || errors.Is(err, errNotRegular):
+	case isYAML(name):
+		fmt.Fprintf(os.Stderr, "%s: %s: skipped %s: %v\n", languageName, c.args.Rel, name, err)
+	default:
+		common.FailRead(c.rep.Fail, languageName, c.args.Rel, name, err)
 	}
 	c.heads[name] = head
 	return head
 }
 
+var errNotRegular = errors.New("not a regular file")
+
 func readHead(name string) (fileHead, error) {
 	info, err := os.Stat(name)
-	if errors.Is(err, fs.ErrNotExist) || err == nil && !info.Mode().IsRegular() {
-		return fileHead{}, nil
-	}
 	if err != nil {
 		return fileHead{}, err
+	}
+	if !info.Mode().IsRegular() {
+		return fileHead{}, &fs.PathError{Op: "open", Path: name, Err: errNotRegular}
 	}
 	file, err := os.Open(name)
 	if err != nil {
@@ -237,9 +242,9 @@ func readHead(name string) (fileHead, error) {
 	return fileHead{data: data, ok: err == nil}, err
 }
 
-func listedInFamily(file *rule.File, name string) bool {
-	return file != nil && slices.ContainsFunc(file.Rules, func(r *rule.Rule) bool {
-		return slices.ContainsFunc(families, func(f family) bool { return f.kind == r.Kind() }) && slices.Contains(common.LocalSources(file, r, "srcs"), name)
+func listedInFamily(args language.GenerateArgs, name string) bool {
+	return args.File != nil && slices.ContainsFunc(args.File.Rules, func(r *rule.Rule) bool {
+		return slices.ContainsFunc(families, func(f family) bool { return f.kind == r.Kind() }) && slices.Contains(common.ListedFiles(args, r, "srcs"), name)
 	})
 }
 

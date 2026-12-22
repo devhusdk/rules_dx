@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
@@ -33,6 +34,16 @@ func link(target string) func(string) error {
 	return func(file string) error { return os.Symlink(target, file) }
 }
 
+func intoLocked(file string) error {
+	dir := filepath.Join(filepath.Dir(file), "shut")
+	if err := os.Mkdir(dir, 0); err != nil {
+		return err
+	}
+	return os.Symlink(filepath.Join(dir, "conf.yaml"), file)
+}
+
+func pipe(file string) error { return syscall.Mkfifo(file, 0o600) }
+
 func locked(file string) error { return os.WriteFile(file, []byte("kind: Config\n"), 0) }
 
 func TestGenerateReadsOnlyTheSniffedFilesItNeeds(t *testing.T) {
@@ -49,10 +60,13 @@ func TestGenerateReadsOnlyTheSniffedFilesItNeeds(t *testing.T) {
 	}{
 		{"link to a directory", "", "conf.yaml", link("."), nil, nil},
 		{"dangling link", "", "conf.yaml", link("missing"), nil, nil},
+		{"named pipe", "", "conf.yaml", pipe, nil, nil},
 		{"link to itself", "", "conf.yaml", link("conf.yaml"), skipped, nil},
 		{"no permission", "", "conf.yaml", locked, unlessRoot, nil},
 		{"listed by another rule", "filegroup(name = \"config\", srcs = [\"conf.yaml\"])\n", "conf.yaml", link("conf.yaml"), skipped, nil},
 		{"listed by a library", "kubernetes_library(name = \"kubernetes\", srcs = [\"conf.yaml\"])\n", "conf.yaml", link("conf.yaml"), nil, []string{"ownership: pkg/demo: read conf.yaml: "}},
+		{"unfollowable link listed by a library", "kubernetes_library(name = \"kubernetes\", srcs = [\"conf.yaml\"])\n", "conf.yaml", intoLocked, nil, []string{"ownership: pkg/demo: read conf.yaml: "}},
+		{"named pipe listed by a library", "kubernetes_library(name = \"kubernetes\", srcs = [\"conf.yaml\"])\n", "conf.yaml", pipe, nil, []string{"ownership: pkg/demo: read conf.yaml: "}},
 		{"Fortran source", "", "greet.f90", link("greet.f90"), nil, []string{"ownership: pkg/demo: read greet.f90: "}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

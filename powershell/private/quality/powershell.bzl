@@ -10,7 +10,6 @@ TOOLS = {
     "psscriptanalyzer": {
         "config": real_config_flag("//config:config_psscriptanalyzer"),
         "env": [["DOTNET_CLI_TELEMETRY_OPTOUT", "1"], ["POWERSHELL_TELEMETRY_OPTOUT", "1"], ["POWERSHELL_UPDATECHECK", "Off"]],
-        "engine": "split",
         "kind": "executable",
         "resources": "light",
         "shard": "powershell",

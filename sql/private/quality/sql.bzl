@@ -8,7 +8,6 @@ visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quali
 TOOLS = {
     "sqlfluff": {
         "config": real_config_flag("//config:config_sqlfluff"),
-        "engine": "split",
         "kind": "executable",
         "resources": "medium",
         "shard": "sql",

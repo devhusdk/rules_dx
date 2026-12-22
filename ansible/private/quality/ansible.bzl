@@ -7,14 +7,12 @@ visibility(["//core/quality", "//core/quality/testdata", "//tools/testing/confor
 TOOLS = {
     "ansible_lint": {
         "config": real_config_flag("//config:config_ansible_lint"),
-        "engine": "split",
         "kind": "executable",
         "resources": "medium",
         "shard": "ansible",
     },
     "yamlfmt": {
         "config": real_config_flag("//config:config_yamlfmt"),
-        "engine": "split",
         "kind": "file",
         "resources": "tiny",
         "shard": "ansible",

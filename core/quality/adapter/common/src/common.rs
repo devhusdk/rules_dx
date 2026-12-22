@@ -248,6 +248,22 @@ pub fn lines<'input>(
 }
 
 #[inline]
+pub fn expect_harmless(
+    tool: &'static str,
+    line: &str,
+    harmless: &[&str],
+) -> Result<(), ParseError> {
+    let text = line.trim();
+    if text.is_empty() || harmless.iter().any(|start| text.starts_with(start)) {
+        return Ok(());
+    }
+    Err(ParseError::shape(
+        tool,
+        format!("unrecognised output: {text}"),
+    ))
+}
+
+#[inline]
 pub fn located<'input>(
     tool: &'static str,
     line: &'input str,
@@ -915,11 +931,26 @@ mod tests {
     use std::path::Path;
 
     use super::{
-        FileFinding, ParseError, Spelling, code_name, columned, finding, known, known_native_for,
-        known_relative, lines, located, missing, numbered, path_row_col, percent_decoded, prefixed,
-        prefixed_for, require_findings, row_col, uri_path,
+        FileFinding, ParseError, Spelling, code_name, columned, expect_harmless, finding, known,
+        known_native_for, known_relative, lines, located, missing, numbered, path_row_col,
+        percent_decoded, prefixed, prefixed_for, require_findings, row_col, uri_path,
     };
     use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
+
+    #[test]
+    fn a_line_that_is_not_known_to_be_harmless_is_an_error() {
+        const HARMLESS: &[&str] = &["Proceeding with analysis", "done in"];
+        for (line, harmless) in [
+            ("", true),
+            ("  Proceeding with analysis...", true),
+            (" done in 0m0.08s", true),
+            ("not done in time", false),
+            ("dialyzer: something new", false),
+        ] {
+            let result = expect_harmless("dialyzer", line, HARMLESS);
+            assert_eq!(result.err().is_none(), harmless, "{line}");
+        }
+    }
 
     #[test]
     fn a_percent_sign_that_starts_no_escape_stays_as_written() {

@@ -213,29 +213,6 @@ fn dropping_an_unlisted_override_patch_is_an_error() {
 }
 
 #[test]
-fn dropping_an_exported_file_keeps_the_rest_of_the_build() {
-    let build = |text: &str| ModuleFile::parse_build(text).expect("parses");
-    let two = "exports_files([\n    \"a.patch\",\n    \"b.patch\",\n])\n\nfilegroup(name = \"patches\")\n";
-    assert_eq!(
-        build(two).without_exported_file("b.patch").expect("drops"),
-        "exports_files([\n    \"a.patch\",\n])\n\nfilegroup(name = \"patches\")\n",
-    );
-    let one = "exports_files([\"a.patch\"])\n\nfilegroup(name = \"patches\")\n";
-    assert_eq!(
-        build(one).without_exported_file("a.patch").expect("drops"),
-        "\nfilegroup(name = \"patches\")\n",
-    );
-    let error = build(one)
-        .without_exported_file("c.patch")
-        .expect_err("not listed");
-    let text = error.to_string();
-    assert!(
-        text.contains("does not list") && text.contains("c.patch"),
-        "{text}"
-    );
-}
-
-#[test]
 fn a_patch_list_bound_to_a_name_reads_and_drops_like_a_literal() {
     let source = "_PATCHES = [\n    \"//patches/m:a.patch\",\n    \"//patches/m:b.patch\",\n]\n\nsingle_version_override(\n    module_name = \"m\",\n    patches = _PATCHES,\n    version = \"1.0.0\",\n)\n\next.tag(patches = _PATCHES)\n";
     let module = parse(source);

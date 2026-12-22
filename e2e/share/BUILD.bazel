@@ -1,7 +1,9 @@
-load("@rules_dx//apple:defs.bzl", "apple_ios_lib")
+load("@rules_dx//rust:defs.bzl", "rust_static_library")
 
-apple_ios_lib(
+rust_static_library(
     name = "share",
     srcs = ["share.rs"],
-    platforms = ["ios_sim_arm64"],
+    allow_unsafe_code = True,
+    target_compatible_with = ["@platforms//os:ios"],
+    visibility = ["//visibility:public"],
 )

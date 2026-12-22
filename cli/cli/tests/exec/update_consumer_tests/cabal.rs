@@ -3,6 +3,7 @@ use super::harness::read_bytes;
 use super::harness::run_with;
 use crate::test_support::Harness;
 use crate::update_live::ScriptRunner;
+use std::fs;
 
 const CABAL_MODULE: &str = "cabal = use_extension(\"//haskell:extensions.bzl\", \"cabal\")\ncabal.lock(name = \"hackage\", lock = \"//hs:cabal.lock.json\")\n";
 const APP_CABAL: &str = "cabal-version: 3.0\nname: app\nversion: 0.1.0.0\nbuild-type: Simple\n\nlibrary\n  build-depends: base, safe ==0.3.21\n";
@@ -60,6 +61,30 @@ fn consumer_cabal_apply_runs_the_lock_step() {
         launches[0].argv.iter().nth_back(3).map(String::as_str),
         Some("@rules_dx//haskell/private/tools/lock")
     );
+}
+
+#[test]
+fn consumer_cabal_apply_refreshes_a_stale_or_missing_lock() {
+    let stale = cabal_harness("cabal-stale");
+    stale.write_source(
+        "hs/cabal.lock.json",
+        "{\"packages\":[{\"name\":\"safe\",\"version\":\"0.3.20\"}]}\n",
+    );
+    let first = cabal_harness("cabal-first");
+    for rel in ["hs/cabal.project.freeze", "hs/cabal.lock.json"] {
+        fs::remove_file(first.workspace.join(rel)).expect("remove lock");
+    }
+    for harness in [stale, first] {
+        let check = ScriptRunner::new(&[]);
+        let (code, out, err) = run_with(&["update", "hackage"], &check, &harness);
+        assert_eq!(code, 1i32, "{out}{err}");
+        assert!(err.contains("`dx update --apply hackage`"), "{err}");
+        assert!(check.launches.borrow().is_empty());
+        let apply = ScriptRunner::new(&[]);
+        let (code_2, out_2, err_2) = run_with(&["update", "--apply", "hackage"], &apply, &harness);
+        assert_eq!(code_2, 0i32, "{out_2}{err_2}");
+        assert_eq!(apply.launches.borrow().len(), 1);
+    }
 }
 
 #[test]

@@ -29,7 +29,7 @@ fn gha_tag_fetch_error_and_offline_resolve_nothing() {
     let failing = |_: &str| Err(DxError::failure("HTTP 404"));
     let (code, message) =
         resolve_gha_tag_request(&tag_request(), None, false, &failing).expect_err("error");
-    assert_eq!(code, CODE_UPDATE_WIDEN_FAILED);
+    assert_eq!(code, ErrorCode::UpdateWidenFailed);
     assert!(message.message().contains("HTTP 404"), "{message}");
     let calls = Cell::new(0i32);
     let counting = |_: &str| {
@@ -38,6 +38,6 @@ fn gha_tag_fetch_error_and_offline_resolve_nothing() {
     };
     let (code_next, _) =
         resolve_gha_tag_request(&tag_request(), None, true, &counting).expect_err("error");
-    assert_eq!(code_next, CODE_OFFLINE_REQUIRED);
+    assert_eq!(code_next, ErrorCode::OfflineRequired);
     assert_eq!(calls.get(), 0i32);
 }

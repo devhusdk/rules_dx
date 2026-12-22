@@ -7,7 +7,6 @@ visibility("public")
 TOOLS = {
     "djlint": {
         "config": real_config_flag("//config:config_djlint"),
-        "engine": "split",
         "kind": "executable",
         "resources": "medium",
         "shard": "html_template",

@@ -1,5 +1,7 @@
 """The files of a package that a nested rules_dx consumer reads."""
 
+visibility(["//..."])
+
 MODULE_SRCS_EXCLUDE = [
     "**/*_test.*",
     "**/*_tests.*",

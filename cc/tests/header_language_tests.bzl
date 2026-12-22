@@ -5,6 +5,8 @@ load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("//cc/private:clang_syntax.bzl", "CcHeaderLanguageInfo", "cc_header_language_aspect")
 
+visibility("private")
+
 _SeenInfo = provider(
     doc = "The header language result of every target reached through deps.",
     fields = {"seen": "dict of string to bool or None: label to its cpp value, or None where the header language aspect did not run."},

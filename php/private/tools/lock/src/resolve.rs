@@ -129,21 +129,11 @@ impl<'download> Php<'download> {
         {
             return Err(Error::new(format!("{name}: {url}: {reason}")));
         }
-        let tops: BTreeSet<&str> = names
-            .iter()
-            .filter_map(|member| member.split_once('/').map(|(top, _)| top))
-            .collect();
-        let strip_prefix = match tops.first() {
-            Some(top) if tops.len() == 1 && names.iter().all(|member| member.contains('/')) => {
-                (*top).to_owned()
-            }
-            _ => String::new(),
-        };
         Ok(Archive {
             kind: "zip".to_owned(),
             platform: String::new(),
             sha256: dx_digest::sha256_hex(&bytes),
-            strip_prefix,
+            strip_prefix: dx_archive::top_dir(&names).unwrap_or_default().to_owned(),
             urls: vec![url.to_owned()],
         })
     }

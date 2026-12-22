@@ -56,3 +56,4 @@ only.
 | `//ocaml/tests/fixtures/ocaml_app/diagnostics:syntax_error` | `Syntax error` |
 
 Both are `manual`, so a wildcard build skips them.
+`//ocaml/tests/fixtures/ocaml_app/diagnostics:compile_failures_test` checks the messages.

@@ -1,5 +1,6 @@
 """The terraform module extension: Terraform providers vendored with sha256 integrity."""
 
+load("//core:cells.bzl", "unsupported")
 load("//core:hub.bzl", "render_config_settings", "render_select")
 load("//core:pins.bzl", "create_hubs", "lock_tag", "read_lock")
 load("//core:platform_key.bzl", "platform_constraints", "platform_name")
@@ -20,7 +21,7 @@ def hub_build(providers):
     for name, entry in sorted(providers.items()):
         targets = sorted(entry["repos"].items())
         actual = render_select([(":" + t, "@%s//:provider" % repo) for t, repo in targets], no_match_error = "provider %s has no artifact for this execution platform" % entry["source"])
-        compatible = render_select([(":" + t, []) for t, _ in targets], default = ["@platforms//:incompatible"])
+        compatible = render_select([(":" + t, []) for t, _ in targets], default = unsupported("terraform_provider"))
         lines.append("alias(\n    name = \"%s\",\n    actual = %s,\n    target_compatible_with = %s,\n)\n" % (name, actual, compatible))
     return "\n".join(lines)
 

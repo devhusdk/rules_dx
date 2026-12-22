@@ -1,5 +1,7 @@
 """Builds a flutter_application in profile mode."""
 
+visibility(["//flutter/tests/fixtures/flutter_app/app"])
+
 def _profile_impl(_settings, _attr):
     return {
         "//command_line_option:compilation_mode": "opt",

@@ -1,9 +1,8 @@
 """C, C++ and CUDA API reference shards parsed from public headers by the pinned Doxygen."""
 
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
-load("//core:rlocation.bzl", "repo_relative_path")
 load("//tools/docs/cc:repos.bzl", "UNSUPPORTED_MARKER")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "srcs_manifest_line")
+load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "extract_shard_action", "srcs_manifest")
 
 visibility(["//..."])
 
@@ -51,8 +50,7 @@ def cc_shard_action(ctx, language, headers, package, stem, doxygen, doxygen_file
     headers = sorted({f.path: f for f in headers}.values(), key = lambda f: f.path)
     if not headers:
         fail(_where(ctx) + ": lib lists no public headers")
-    manifest = ctx.actions.declare_file(stem + ".srcs.tsv")
-    ctx.actions.write(manifest, "".join(sorted([srcs_manifest_line(f.path, repo_relative_path(f.short_path), not f.is_source) for f in headers])))
+    manifest = srcs_manifest(ctx, stem, headers)
 
     tree = ctx.actions.declare_directory(stem + ".doxygen")
     config = ctx.actions.declare_file(stem + ".Doxyfile")
@@ -74,22 +72,13 @@ def cc_shard_action(ctx, language, headers, package, stem, doxygen, doxygen_file
         env = {"LANG": "C.UTF-8", "LC_ALL": "C.UTF-8"},
     )
 
-    shard = ctx.actions.declare_file(stem + ".ir.pb")
-    extract = ctx.actions.args()
-    extract.add("cc_extract")
-    extract.add("--xml", tree.path + "/xml")
-    extract.add("--srcs", manifest)
-    extract.add("--package", package)
-    extract.add("--language", language)
-    extract.add("--out", shard)
-    ctx.actions.run(
-        executable = extract_tool,
-        arguments = [extract],
-        inputs = [tree, manifest],
-        outputs = [shard],
-        mnemonic = "DxDocsCcExtract",
-        progress_message = "Extracting " + language + " API docs for %{label}",
-    )
+    flags = [
+        ("--xml", tree.path + "/xml"),
+        ("--srcs", manifest),
+        ("--package", package),
+        ("--language", language),
+    ]
+    shard = extract_shard_action(ctx, extract_tool, stem, "cc_extract", language, flags, [tree, manifest])
     return struct(shard = shard, xml = tree, manifest = manifest)
 
 def _shard_impl(ctx):

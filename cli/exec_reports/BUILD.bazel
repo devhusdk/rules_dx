@@ -13,20 +13,15 @@ rust_library(
         "src/compiler_stderr.rs",
         "src/failure_reports.rs",
         "src/lib.rs",
+        "src/lock_tools.rs",
         "src/pinned_tool.rs",
         "src/rustc_stderr.rs",
         "src/skipped_targets.rs",
         "src/uv_tools.rs",
     ],
-    compile_data = [
-        "//cli:clippy.toml",
-        "//core/platforms:unsupported",
-    ],
+    compile_data = ["//cli:clippy.toml"],
     crate_name = "dx_exec_reports",
     crate_root = "src/lib.rs",
-    rustc_env = {
-        "DX_UNSUPPORTED_JSON": "$(execpath //core/platforms:unsupported)",
-    },
     deps = all_crate_deps(normal = True) + [
         "//cli/bep:dx_bep",
         "//cli/exec_core:dx_exec_core",
@@ -36,17 +31,16 @@ rust_library(
         "//cli/process:dx_process",
         "//cli/tool_resolve:dx_tool_resolve",
         "//cli/update:dx_update",
+        "//core/modules:dx_platform_names",
+        "//core/modules:dx_platforms",
+        "//core/quality:dx_unsupported",
     ],
 )
 
 rust_test(
     name = "dx_exec_reports_test",
     size = "small",
-    compile_data = ["//core/platforms:unsupported"],
     crate = ":dx_exec_reports",
-    rustc_env = {
-        "DX_UNSUPPORTED_JSON": "$(execpath //core/platforms:unsupported)",
-    },
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,
@@ -61,6 +55,9 @@ rust_test(
         "//cli/test_scratch:dx_test_scratch",
         "//cli/tool_resolve:dx_tool_resolve",
         "//cli/update:dx_update",
+        "//core/modules:dx_platform_names",
+        "//core/modules:dx_platforms",
+        "//core/quality:dx_unsupported",
     ],
 )
 

@@ -28,11 +28,11 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use core::cell::RefCell;
 use dx_adopt::SourceTree;
 use dx_adopt::build_output;
+use dx_error::code::ErrorCode;
 use dx_exec_core::bazel_hint::{recorded, refine};
 use dx_exec_core::common::{
-    BuildReadout, CODE_ANALYSIS_FAILED, CODE_BAZEL_FAILED, CODE_DIFF_FAILED,
-    CODE_INVALID_ARGUMENTS, CODE_NOT_CONVERGED, CODE_UNREADABLE_BEP, Env, Failure, FileChange,
-    LatchedOut, PhaseEffects, PhaseKind, PhaseRun, SourceRead, bazel_exit_event,
+    BuildReadout, CODE_ANALYSIS_FAILED, CODE_BAZEL_FAILED, CODE_NOT_CONVERGED, Env, Failure,
+    FileChange, LatchedOut, PhaseEffects, PhaseKind, PhaseRun, SourceRead, bazel_exit_event,
     bazel_failure_code, bep_error_code, check_stdout_write, emit_built, emit_event,
     findings_summary, operational_output, own_account, pre_exec, preset_rewritten,
     read_build_metrics, read_output_events, remove_scratch, report_dx_error, report_failure,
@@ -279,7 +279,7 @@ pub(crate) fn operational_build_output(
         output,
         out,
         err,
-        &Failure::new("build_output_in_change", &message, 1),
+        &Failure::new(ErrorCode::BuildOutputInChange, &message, 1),
     )
 }
 
@@ -299,7 +299,7 @@ pub fn guard_build_output(
                 out,
                 err,
                 &Failure::new(
-                    "build_output_git_failed",
+                    ErrorCode::BuildOutputGitFailed,
                     &message,
                     dx_process::pre_exec_code(),
                 )
@@ -415,7 +415,7 @@ fn run_quality_request(
             request.common.output,
             env.out,
             env.err,
-            CODE_UNREADABLE_BEP,
+            ErrorCode::UnreadableBep,
             &temp_path_not_utf8(Os::host()),
         );
     };
@@ -851,7 +851,7 @@ fn rewrite_breaking_base(
             request.common.output,
             env.out,
             env.err,
-            CODE_INVALID_ARGUMENTS,
+            ErrorCode::InvalidArguments,
             &error,
         )),
     }
@@ -1172,7 +1172,7 @@ fn emit_results(
                     request.common.output,
                     out,
                     err,
-                    CODE_DIFF_FAILED,
+                    ErrorCode::DiffFailed,
                     &error.to_string(),
                 ));
             }
@@ -1294,10 +1294,19 @@ fn report_incomplete(
         if request.common.output == OutputMode::Json {
             emit_built(
                 out,
-                dx_output::error_event("incomplete_results", &detail, None, None, None),
+                dx_output::error_event(
+                    ErrorCode::IncompleteResults.name(),
+                    &detail,
+                    None,
+                    None,
+                    None,
+                ),
             )?;
         } else {
-            dx_output::write_stderr(err, format_args!("dx: incomplete_results: {detail}\n"));
+            dx_output::write_stderr(
+                err,
+                format_args!("dx: {}: {detail}\n", ErrorCode::IncompleteResults.name()),
+            );
             if bazel_code == 0i32 {
                 let action = "make sure every target reports results";
                 dx_output::write_stderr(err, format_args!("{}\n", rerun_hint(request, action)));

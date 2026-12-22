@@ -6,6 +6,5 @@ mod tests {
         assert_eq!(consumer_wasi::BUILD_TARGET, "wasm32-wasip1");
         assert_eq!(consumer_wasi::BUILD_SCRIPT_FAMILY, "native");
         assert_eq!(consumer_wasi::PROC_MACRO_FAMILY, "native");
-        assert_eq!(consumer_wasi::env_or_unset("DX_WASI_WRAPPED"), "<unset>");
     }
 }

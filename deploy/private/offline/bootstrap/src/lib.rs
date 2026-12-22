@@ -208,24 +208,15 @@ pub fn parse_args(args: &[String], env: &Env) -> Result<Command, BootstrapError>
         index = index.saturating_add(2);
     }
     options.install_dir = install_dir
-        .or_else(|| default_install_dir(env.var("HOME"), env.var("USERPROFILE")))
+        .or_else(|| default_install_dir(env))
         .ok_or(BootstrapError::NoInstallDir)?;
     Ok(Command::Bootstrap(options))
 }
 
-#[must_use]
-#[inline]
-pub fn default_install_dir(home: Option<&str>, profile: Option<&str>) -> Option<String> {
-    let base = home
-        .filter(|dir| !dir.is_empty())
-        .or_else(|| profile.filter(|dir| !dir.is_empty()))?;
-    Some(
-        PathBuf::from(base)
-            .join(".local")
-            .join("bin")
-            .to_string_lossy()
-            .into_owned(),
-    )
+fn default_install_dir(env: &Env) -> Option<String> {
+    let home = dx_host_env::home_path_with(|name| env.var(name))?;
+    let bin = home.join(".local").join("bin");
+    Some(bin.to_string_lossy().into_owned())
 }
 
 #[must_use]

@@ -8,6 +8,8 @@ load("//core:failure_test.bzl", "failure_test_rule")
 load("//core/quality:sources.bzl", "single_target")
 load("//core/testing:defs.bzl", "target_test")
 
+visibility("private")
+
 _XCODES = str(Label("//apple/private/provisioning:managed_xcodes"))
 
 _IOS_SIM = str(Label("@apple_support//platforms:ios_sim_arm64"))

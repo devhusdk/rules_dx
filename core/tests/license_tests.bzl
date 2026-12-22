@@ -3,6 +3,8 @@
 load("//core:license.bzl", "CUDA_EULA", "LICENSE_IDS", "accept_line", "accepted_terms", "terms_errors", "unaccepted", "unknown_ids")
 load("//core/testing:defs.bzl", "expect_equal", "load_tests")
 
+visibility("private")
+
 _CURRENT = "1" * 64
 _OLD = "0" * 64
 

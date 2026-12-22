@@ -2,6 +2,7 @@ mod docs_index;
 
 use docs_index::{CODE_INDEX_FAILED, build_index, built_shards, execution_root, group_account};
 use dx_bep::OutputEvents;
+use dx_error::code::ErrorCode;
 use dx_exec_core::common::{
     Env, bazel_exit_event, bazel_failure_code, bep_error_code, check_stdout_write, emit_built,
     emit_event, kept_child, operational, pre_exec, read_output_events, report_dx_error,
@@ -19,7 +20,7 @@ const DOCS_DEFAULT_PORT: u16 = 8000;
 
 const DOCS_DEFAULT_HOST: &str = "127.0.0.1";
 
-pub const CODE_SERVE_FAILED: &str = "serve_failed";
+pub const CODE_SERVE_FAILED: &str = ErrorCode::ServeFailed.name();
 
 pub trait PreviewServer {
     fn bind(&self, host: &str, port: u16, root: &Path) -> io::Result<Box<dyn RunningPreview>>;

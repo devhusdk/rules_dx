@@ -40,9 +40,10 @@ def _run_capnp(ctx, schemas, plugin, out_dir, outputs, mnemonic):
 
 def _generate_cc(ctx, target, schemas):
     pkg = target.label.package
-    out_root = ctx.bin_dir.path + "/" + (pkg + "/" if pkg else "") + "_capnp_cc"
-    headers = [ctx.actions.declare_file("_capnp_cc/" + src.short_path + ".h") for src in schemas.direct_srcs]
-    sources = [ctx.actions.declare_file("_capnp_cc/" + src.short_path + ".c++") for src in schemas.direct_srcs]
+    subdir = target.label.name + "_capnp_cc"
+    out_root = ctx.bin_dir.path + "/" + (pkg + "/" if pkg else "") + subdir
+    headers = [ctx.actions.declare_file(subdir + "/" + src.short_path + ".h") for src in schemas.direct_srcs]
+    sources = [ctx.actions.declare_file(subdir + "/" + src.short_path + ".c++") for src in schemas.direct_srcs]
     _run_capnp(ctx, schemas, ctx.executable._capnpc_cxx, out_root, headers + sources, "CapnpCpp")
     return struct(srcs = sources, hdrs = headers, includes = [out_root], quote_includes = [out_root])
 

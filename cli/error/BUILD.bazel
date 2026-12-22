@@ -8,12 +8,18 @@ package(default_visibility = VIS_CLI_PLATFORM)
 rust_library(
     name = "dx_error",
     srcs = [
+        "src/code.rs",
         "src/lib.rs",
         "src/stdio.rs",
+        "src/tool.rs",
     ],
     crate_name = "dx_error",
     crate_root = "src/lib.rs",
-    visibility = VIS_CLI_PLATFORM + ["//dx:__subpackages__"],
+    visibility = VIS_CLI_PLATFORM + [
+        "//android/private/packaging/ops:__pkg__",
+        "//apple/private/tools/ops:__pkg__",
+        "//dx:__subpackages__",
+    ],
     deps = [],
 )
 
@@ -21,7 +27,7 @@ rust_test(
     name = "dx_error_test",
     size = "small",
     crate = ":dx_error",
-    deps = [],
+    deps = ["//cli/test_scratch:dx_test_scratch"],
 )
 
 real_source_target(

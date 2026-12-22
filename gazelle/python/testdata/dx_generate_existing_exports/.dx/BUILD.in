@@ -10,14 +10,12 @@ exports_files(["bazelrc"])
 dx_tool_config(
     name = "ruff",
     src = "//:ruff.toml",
-    data = ["config/ruff/base.toml"],
     tool = "ruff",
 )
 
 dx_tool_config(
     name = "yamlfmt",
     src = "//:.yamlfmt",
-    data = ["config/yamlfmt/base.yaml"],
     tool = "yamlfmt",
 )
 

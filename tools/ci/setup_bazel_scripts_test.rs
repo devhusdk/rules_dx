@@ -28,7 +28,7 @@ mod tests {
             .env_clear()
             .env(
                 "PATH",
-                format!("{}:/usr/bin:/bin", work.join("bin").display()),
+                dx_testing::path_with_system_tools(&work.join("bin")),
             )
             .env("RUNNER_TEMP", work.join("temp"))
             .env("GITHUB_PATH", work.join("github_path"))
@@ -38,14 +38,14 @@ mod tests {
     }
 
     #[test]
-    fn dx_is_built_and_located_without_analyzing_again() {
+    fn dx_is_built_and_located_with_one_bazel_command() {
         let scratch = dx_test_scratch::tempdir("build_dx");
         let work = scratch.path();
         let out = work.join("out");
         fs::create_dir_all(out.join("cli/cli")).expect("out dir");
         fs::write(out.join("cli/cli/dx"), "dx binary").expect("dx");
         let fake = format!(
-            "echo \"$*\" >> '{log}'\ncase \"$1\" in\n  info) echo '{out}' ;;\nesac\n",
+            "echo \"$*\" >> '{log}'\nln -s '{out}' bazel-bin\n",
             log = work.join("calls").display(),
             out = out.display()
         );
@@ -62,19 +62,12 @@ mod tests {
         );
         dx_testing::assert_success(&done);
         let calls = dx_testing::read(&work.join("calls"));
-        let verbs: Vec<&str> = calls
-            .lines()
-            .filter_map(|line| line.split(' ').next())
-            .collect();
-        assert_eq!(verbs, ["build", "info"], "{calls}");
-        let build_flags = calls.lines().next().unwrap().trim_start_matches("build ");
-        let info_flags = calls
-            .lines()
-            .nth(1)
-            .unwrap()
-            .trim_start_matches("info ")
-            .trim_end_matches(" bazel-bin");
-        assert_eq!(build_flags, format!("{info_flags} //cli/cli:dx"));
+        let words: Vec<&str> = calls.split_whitespace().collect();
+        assert_eq!(calls.lines().count(), 1, "{calls}");
+        assert_eq!(words.first(), Some(&"build"), "{calls}");
+        assert_eq!(words.last(), Some(&"//cli/cli:dx"), "{calls}");
+        assert!(words.contains(&"--config=ci"), "{calls}");
+        assert!(words.contains(&"--remote_cache=x"), "{calls}");
         assert_eq!(dx_testing::read(&work.join("temp/dx-path/dx")), "dx binary");
         assert_eq!(
             dx_testing::read(&work.join("github_path")).trim_end(),

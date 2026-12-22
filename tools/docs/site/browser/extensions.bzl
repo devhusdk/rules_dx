@@ -5,6 +5,8 @@ load("//core:repo.bzl", "hub_repo")
 load(":archives.bzl", "firefox_repo", "tool_build")
 load(":repos.bzl", "artifact_errors", "hub_build", "repository_name")
 
+visibility("private")
+
 _HUB_NAME = "dx_firefox"
 
 def _firefox_impl(module_ctx):

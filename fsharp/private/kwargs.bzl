@@ -1,15 +1,8 @@
-"""Keyword-argument defaults shared by the fsharp wrappers."""
-
-load("//core:wrapper.bzl", "dx_setdefaults", "dx_warnings_as_errors")
+"""The FSharp.Core dependency every F# wrapper adds."""
 
 visibility(["//fsharp/tests"])
 
 FSHARP_CORE = Label("@nuget//fsharp.core")
-
-def fsharp_tfm_with_defaults(kwargs):
-    """Returns kwargs with default target_frameworks and warnings as errors."""
-    rest, warning_flags = dx_warnings_as_errors(kwargs, True, False)
-    return dx_setdefaults(rest, {"target_frameworks": ["net10.0"], "treat_warnings_as_errors": warning_flags})
 
 def fsharp_with_core(kwargs):
     """Returns kwargs with FSharp.Core in deps unless deps is a select or already lists it."""

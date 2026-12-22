@@ -25,27 +25,8 @@ def dx_forwarded_runtime_providers(upstream, what):
         out.append(upstream[RunEnvironmentInfo])
     return out
 
-def dx_optional_forward_warning(what, upstream_label, requested_names, missing_names):
-    """Returns the skip warning for an optional forward."""
-    forwarded = len(requested_names) - len(missing_names)
-    suffix = "; empty forward is expected when upstream omits the surface" if forwarded == 0 else ""
-    return what + ": upstream " + upstream_label + " omits optional provider(s) " + ", ".join(missing_names) + " (forwarded " + str(forwarded) + " of " + str(len(requested_names)) + ")" + suffix
-
-def dx_forwarded_optional(upstream, providers, what = "dx wrapper"):
-    """Forwards the upstream providers that are present, warning on each skip."""
-    missing = [p for p in providers if p not in upstream]
-    if len(missing) > 0:
-        # buildifier: disable=print
-        print(dx_optional_forward_warning(
-            what,
-            str(upstream.label),
-            [str(p) for p in providers],
-            [str(p) for p in missing],
-        ))
-    return [upstream[p] for p in providers if p in upstream]
-
 def dx_forwarded_quiet(upstream, providers):
-    """Forwards the upstream providers that are present without warning on absence."""
+    """Forwards the upstream providers that are present."""
     return [upstream[p] for p in providers if p in upstream]
 
 def dx_private_dep_rule(dep, providers, doc):
@@ -380,7 +361,6 @@ def dx_forward_spec(
         provides = DX_EXEC_PROVIDES,
         required_providers = [],
         upstream_providers = None,
-        optional_providers = [],
         quiet_providers = [],
         extra_providers = None,
         extra_attrs = None,
@@ -402,7 +382,6 @@ def dx_forward_spec(
         provides = provides,
         required_providers = required_providers,
         upstream_providers = upstream_providers,
-        optional_providers = optional_providers,
         quiet_providers = quiet_providers,
         extra_providers = extra_providers,
         extra_attrs = extra_attrs,
@@ -422,7 +401,7 @@ def dx_forward_spec(
     )
 
 _DX_LIBRARY_ONLY_FIELDS = ["instrument_srcs"]
-_DX_EXECUTABLE_ONLY_FIELDS = ["upstream_allow_files", "optional_providers", "coverage_runfiles", "coverage_providers", "cfg", "sibling_files", "launcher"]
+_DX_EXECUTABLE_ONLY_FIELDS = ["upstream_allow_files", "coverage_runfiles", "coverage_providers", "cfg", "sibling_files", "launcher"]
 
 def dx_forward_spec_error(spec, kind):
     """Returns why spec cannot build a forward rule of kind ("library", "executable" or "test"), or "" when it can."""
@@ -576,7 +555,6 @@ def dx_executable_forward_rule(language, kind, spec):
     runtime = spec.runtime or "besteffort"
     validate = spec.validate
     required_providers = spec.required_providers
-    optional_providers = spec.optional_providers
     quiet_providers = spec.quiet_providers
     extra_quality_attrs = spec.extra_quality_attrs
     coverage_runfiles = spec.coverage_runfiles
@@ -607,7 +585,6 @@ def dx_executable_forward_rule(language, kind, spec):
         providers = (
             [default_info] +
             dx_preserved_providers(upstream, required_providers, what) +
-            dx_forwarded_optional(upstream, optional_providers, what) +
             dx_forwarded_quiet(upstream, quiet_providers) +
             _dx_coverage_runtime_providers(ctx, upstream, what, runtime, extra_quality_attrs, coverage) +
             [dx_quality_sources(_dx_quality_files(ctx, extra_quality_attrs), quality_specs, str(ctx.label))] +

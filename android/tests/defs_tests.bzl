@@ -1,26 +1,12 @@
-"""Tests for android_native_library attribute forwarding and API level selection."""
+"""Tests for the NDK API level and the Android launcher actions."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
-load("//android/private/library:kwargs.bzl", "android_split_native_kwargs")
 load("//android/private/toolchain:cc_toolchain_config.bzl", "NdkToolchainLevelInfo")
 load("//core:platform_key.bzl", "platform_constraints", "strip_exe")
-load("//core/testing:defs.bzl", "actions_test", "expect_equal", "starlark_test", "target_test")
+load("//core/testing:defs.bzl", "actions_test", "target_test")
 load("//tools/testing:analysis_actions.bzl", "single_action")
 
-def _split_checks():
-    shared, rest = android_split_native_kwargs({
-        "deps": ["a"],
-        "tags": ["t"],
-        "target_compatible_with": ["c"],
-        "testonly": True,
-    })
-    none_shared, none_rest = android_split_native_kwargs({"deps": ["a"], "data": ["d"]})
-    return [
-        expect_equal("shared keys", shared, {"tags": ["t"], "target_compatible_with": ["c"], "testonly": True}),
-        expect_equal("rust only keys", rest, {"deps": ["a"]}),
-        expect_equal("no shared keys", none_shared, {}),
-        expect_equal("all rust only", none_rest, {"deps": ["a"], "data": ["d"]}),
-    ]
+visibility(["//android/tests/fixtures/native_lib"])
 
 def _level_impl(env, target):
     info = target[NdkToolchainLevelInfo]
@@ -80,8 +66,8 @@ _msvc_crt_msvc_test = target_test(_analyzes_impl, config_settings = {
     _EXTRA_RUSTC_FLAG: ["-Ctarget-feature=+crt-static"],
 })
 
-def android_native_library_msvc_crt_tests(name, target, size = "small"):
-    """Asserts the host link of an android_native_library passes the MSVC CRT check under +crt-static Rust."""
+def native_lib_msvc_crt_tests(name, target, size = "small"):
+    """Asserts the host link of a mixed Rust and C library passes the MSVC CRT check under +crt-static Rust."""
     tests = []
     for compiler, rule in [("llvm", _msvc_crt_llvm_test), ("msvc", _msvc_crt_msvc_test)]:
         test = "{}_{}".format(name, compiler)
@@ -94,25 +80,23 @@ def android_native_library_msvc_crt_tests(name, target, size = "small"):
         tests.append(":" + test)
     native.test_suite(name = name, tests = tests)
 
-def android_native_library_tests(name, size = "small"):
-    """Declares the android_native_library tests."""
-    starlark_test(name = name + "_split", size = size, mode = "load", checks = _split_checks())
+def ndk_level_tests(name, size = "small"):
+    """Checks the API level the NDK toolchain compiles and links for."""
     _floor_test(
-        name = name + "_floor_level_test",
+        name = name + "_floor",
         size = size,
         target_under_test = "//android/private/toolchain:fake_config",
         want_level = 31,
         want_target = "aarch64-linux-android31",
     )
     _selected_test(
-        name = name + "_selected_level_test",
+        name = name + "_selected",
         size = size,
         target_under_test = "//android/private/toolchain:fake_config",
         want_level = 34,
         want_target = "aarch64-linux-android34",
     )
     native.test_suite(name = name, tests = [
-        ":" + name + "_split",
-        ":" + name + "_floor_level_test",
-        ":" + name + "_selected_level_test",
+        ":" + name + "_floor",
+        ":" + name + "_selected",
     ])

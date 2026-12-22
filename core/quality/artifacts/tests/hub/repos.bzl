@@ -1,5 +1,7 @@
 """Fixture tool repositories for the hub selection tests."""
 
+visibility("private")
+
 def _hub_fixture_repo_impl(ctx):
     ctx.file("tool.txt", "fixture " + ctx.attr.tool + " repository for " + ctx.attr.platform + "\n")
     ctx.file("BUILD.bazel", "\n".join([

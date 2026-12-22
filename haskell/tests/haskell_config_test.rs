@@ -463,6 +463,18 @@ mod tests {
             .clone()
     }
 
+    fn without_severity(rules: &[Value]) -> Vec<Value> {
+        rules
+            .iter()
+            .flat_map(|rule| {
+                rule.as_object()
+                    .unwrap_or_else(|| panic!("hlint rule without a severity: {rule}"))
+                    .values()
+                    .cloned()
+            })
+            .collect()
+    }
+
     #[test]
     fn ghcopts_are_weverything_minus_the_documented_exclusions() {
         let warnings = ghc_warnings();
@@ -635,13 +647,18 @@ mod tests {
                 .cloned()
                 .collect()
         };
-        assert_eq!(without(&wanted, &listed), Vec::<Value>::new(), "not listed");
+        let listed_hints = without_severity(&listed);
+        assert_eq!(
+            without(&without_severity(&wanted), &listed_hints),
+            Vec::<Value>::new(),
+            "not listed"
+        );
         assert_eq!(
             without(&listed, &wanted),
             Vec::<Value>::new(),
             "not hlint's"
         );
-        let texts: Vec<String> = listed.iter().map(Value::to_string).collect();
+        let texts: Vec<String> = listed_hints.iter().map(Value::to_string).collect();
         unique(&texts, "the hlint config");
     }
 

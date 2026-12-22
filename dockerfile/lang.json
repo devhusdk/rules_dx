@@ -8,7 +8,8 @@
   "lockfiles": [],
   "tools": [
     "hadolint",
-    "prettier"
+    "prettier",
+    "trivy_config"
   ],
   "platforms": [
     "linux_arm64",
@@ -31,6 +32,7 @@
       "format": [],
       "lint": [
         "hadolint",
+        "trivy_config",
         "typos"
       ],
       "typecheck": []

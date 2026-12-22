@@ -1142,6 +1142,7 @@ LANGS = json.decode("""{
         "format": [],
         "lint": [
           "hadolint",
+          "trivy_config",
           "typos"
         ],
         "typecheck": []
@@ -1158,7 +1159,8 @@ LANGS = json.decode("""{
     "title": "Dockerfile",
     "tools": [
       "hadolint",
-      "prettier"
+      "prettier",
+      "trivy_config"
     ]
   },
   "dotnet": {

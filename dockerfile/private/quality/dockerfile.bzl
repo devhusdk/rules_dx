@@ -26,7 +26,7 @@ TOOLS = {
 SHARD_SPECS = {
     "real_dockerfile_lint": {
         "capability": "lint",
-        "doc": "Additive Dockerfile lint family aspect (hadolint).",
+        "doc": "Additive Dockerfile lint family aspect (hadolint, trivy).",
         "shard": "dockerfile",
     },
 }

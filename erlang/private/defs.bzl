@@ -9,7 +9,7 @@ load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_covera
 load("//core:platform.bzl", "PLATFORMS_ATTRS", "moved_platform_transition", "platforms_transition")
 load("//core:platform_key.bzl", "SHARED_LIBRARY_SUFFIXES", "on_windows", "target_is_windows", "windows_os_attr")
 load("//core:rlocation.bzl", "runfiles_path")
-load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_executable_forward_rule", "dx_forward_data_attr", "dx_forward_spec", "dx_forwarded_run_environment", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_quality_sources", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_upstream_tags", "dx_wrap", "dx_wrap_test")
+load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_executable_forward_rule", "dx_forward_data_attr", "dx_forward_spec", "dx_forwarded_run_environment", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_platform_kwargs", "dx_private_dep_rule", "dx_quality_sources", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_upstream_tags", "dx_without_platform_kwargs", "dx_wrap", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//erlang/private:beam.bzl", "NIFS_ATTR", "beam_providers")
 load("//erlang/private:providers.bzl", "BeamInfo", "ErlangNifInfo", "OtpToolInfo", "flat_deps", _ErlangAppInfo = "ErlangAppInfo")
@@ -241,7 +241,7 @@ def _app(upstream_macro, defaults, name, testonly, visibility, kwargs):
         else:
             kwargs["extra_priv"] = list(kwargs.get("extra_priv", [])) + nifs
     owned = app_sources(kwargs)
-    upstream_macro(name = name + "_upstream", testonly = testonly, tags = dx_upstream_tags(tags), **kwargs)
+    upstream_macro(name = name + "_upstream", testonly = testonly, tags = dx_upstream_tags(tags), **dx_without_platform_kwargs(kwargs))
     forward_kwargs = beam_app_forward_kwargs(testonly, nifs, tags, kwargs)
     _erlang_app_forward(
         name = name,
@@ -304,7 +304,8 @@ def _erlang_nif_impl(ctx):
 _erlang_nif = rule(
     implementation = _erlang_nif_impl,
     doc = "Places one shared library at <package>/priv/<name>.so (.dll on Windows) for an erlang_app to load.",
-    attrs = {
+    cfg = moved_platform_transition(library = True),
+    attrs = PLATFORMS_ATTRS | {
         "lib": attr.label(
             mandatory = True,
             cfg = CC_COVERAGE_TRANSITION,
@@ -335,7 +336,7 @@ def erlang_nif(name, srcs, hdrs = [], deps = None, copts = [], visibility = None
         copts = copts,
         alwayslink = True,
         visibility = ["//visibility:private"],
-        **kwargs
+        **dx_without_platform_kwargs(kwargs)
     )
     _cc_binary(
         name = so_name,
@@ -367,8 +368,8 @@ def erlang_nif(name, srcs, hdrs = [], deps = None, copts = [], visibility = None
         }),
         tags = tags,
         testonly = testonly,
-        target_compatible_with = compatible,
         visibility = visibility,
+        **dx_platform_kwargs(kwargs)
     )
 
 def _package_path(label):

@@ -1,4 +1,4 @@
-load("@bazel_skylib//rules:common_settings.bzl", "int_setting")
+load("@bazel_skylib//rules:common_settings.bzl", "bool_setting", "int_setting")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core:platform.bzl", "PLATFORM_LABELS")
 load("//core/modules:platforms.bzl", "OS_CONSTRAINTS")
@@ -42,6 +42,17 @@ int_setting(
     name = "android_api_level",
     build_setting_default = 0,
     visibility = ["//android:__subpackages__"],
+)
+
+bool_setting(
+    name = "library_min_os_unmet",
+    build_setting_default = False,
+    visibility = ["//visibility:private"],
+)
+
+config_setting(
+    name = "is_library_min_os_unmet",
+    flag_values = {":library_min_os_unmet": "True"},
 )
 
 real_source_target(

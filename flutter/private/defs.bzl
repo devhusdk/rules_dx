@@ -12,7 +12,7 @@ load("//apple/private/ios:cell.bzl", "APPLE_BUILD_HOST", "simulator_app_provider
 load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_candidates")
 load("//core:platform.bzl", "PLATFORM_LABELS", "platform_labels")
 load("//core:platform_support.bzl", "compatible_with")
-load("//core:wrapper.bzl", "DX_EXEC_PROVIDES", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
+load("//core:wrapper.bzl", "DX_EXEC_PROVIDES", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_platform_kwargs", "dx_without_platform_kwargs", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "QualityToolsInfo")
 load("//dart/private:defs.bzl", "DART_QUALITY_TOOLS", "DART_SOURCE_SPECS")
 load("//flutter/private:platforms.bzl", FLUTTER_SUPPORT = "PLATFORM_SUPPORT")
@@ -143,7 +143,7 @@ def flutter_android_app(name, application, application_id, platforms = ["android
         application = application,
         application_id = application_id,
         visibility = ["//visibility:private"],
-        **dict(app_kwargs, tags = tags + ["manual"])
+        **dict(dx_without_platform_kwargs(app_kwargs), tags = tags + ["manual"])
     )
     _flutter_android_build(
         name = name,
@@ -151,8 +151,8 @@ def flutter_android_app(name, application, application_id, platforms = ["android
         targets = [":" + name + "_apk"],
         tags = tags,
         testonly = app_kwargs.get("testonly"),
-        target_compatible_with = app_kwargs.get("target_compatible_with"),
         visibility = visibility,
+        **dx_platform_kwargs(app_kwargs)
     )
 
 _IOS_MULTI_CPUS = "//command_line_option:ios_multi_cpus"
@@ -198,13 +198,13 @@ def flutter_ios_app(name, application, bundle_id, **kwargs):
         application = application,
         bundle_id = bundle_id,
         visibility = ["//visibility:private"],
-        **dx_language_kwargs(dict(kwargs, tags = tags + ["manual"]), compatible_with = FLUTTER_COMPATIBLE_WITH + APPLE_BUILD_HOST)
+        **dx_language_kwargs(dict(dx_without_platform_kwargs(kwargs), tags = tags + ["manual"]), compatible_with = FLUTTER_COMPATIBLE_WITH + APPLE_BUILD_HOST)
     )
     _flutter_ios_simulator_app(
         name = name,
         bundle = ":" + name + "_bundle",
         tags = tags,
         testonly = testonly,
-        target_compatible_with = APPLE_BUILD_HOST,
         visibility = visibility,
+        **dx_platform_kwargs(dict(kwargs, target_compatible_with = APPLE_BUILD_HOST))
     )

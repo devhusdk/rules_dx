@@ -1,5 +1,6 @@
 """Shared wrapper-forwarder plumbing for language rules."""
 
+load("//core:cells.bzl", "unsupported")
 load("//core:platform.bzl", "PLATFORMS_ATTRS", "moved_platform_transition")
 load("//core:resources.bzl", "dx_test_cpu", "dx_test_execution_info", "dx_without_cpu_tags")
 load("//core:rlocation.bzl", "rlocation_path")
@@ -679,9 +680,23 @@ def dx_language_kwargs(kwargs, skip_tags = [], compatible_with = []):
     out["target_compatible_with"] = (kwargs.get("target_compatible_with") or []) + compatible_with
     return out
 
+def dx_platform_kwargs(kwargs):
+    """Returns the kwargs that say what a macro builds for. They go to the public target only: its rule holds PLATFORMS_ATTRS, or Bazel rejects platforms and min_os at the name the user wrote."""
+    out = dx_pick_kwargs(kwargs, ("target_compatible_with",)) | platforms_kwargs(kwargs.get("platforms")) | min_os_kwargs(kwargs.get("min_os"))
+    if "min_os" in out:
+        out["target_compatible_with"] = out.get("target_compatible_with", []) + select({
+            Label("//platforms:is_library_min_os_unmet"): unsupported("library_min_os"),
+            "//conditions:default": [],
+        })
+    return out
+
+def dx_without_platform_kwargs(kwargs):
+    """Returns the kwargs of the private targets of a macro, which build for the platform of its public target."""
+    return {key: value for key, value in kwargs.items() if key not in ("min_os", "platforms")}
+
 def dx_wrap_forward_kwargs(kwargs):
     """Returns the forwarder kwargs for one library shape."""
-    return dx_pick_kwargs(kwargs, ("aspect_hints", "tags", "testonly", "target_compatible_with")) | platforms_kwargs(kwargs.get("platforms")) | min_os_kwargs(kwargs.get("min_os"))
+    return dx_pick_kwargs(kwargs, ("aspect_hints", "tags", "testonly")) | dx_platform_kwargs(kwargs)
 
 def dx_binary_forward_kwargs(kwargs):
     """Returns the forwarder kwargs for one binary shape: the library keys plus run kwargs."""
@@ -717,13 +732,11 @@ def dx_src_path(package, src):
 
 def dx_test_upstream_kwargs(kwargs, srcs = None, upstream_visibility = None, upstream_env = False):
     """Returns the private upstream kwargs for one test shape."""
-    out = dict(kwargs)
+    out = dx_without_platform_kwargs(kwargs)
     out["tags"] = dx_upstream_tags(out.get("tags", None))
     out["visibility"] = upstream_visibility if upstream_visibility != None else ["//visibility:private"]
     out.setdefault("size", "small")
     out.pop("shard_count", None)
-    out.pop("platforms", None)
-    out.pop("min_os", None)
     if not upstream_env:
         _drop_run_env(out)
     if srcs != None:
@@ -732,21 +745,19 @@ def dx_test_upstream_kwargs(kwargs, srcs = None, upstream_visibility = None, ups
 
 def dx_binary_upstream_kwargs(kwargs, srcs, upstream_visibility = None):
     """Returns the private upstream kwargs for one binary shape."""
-    out = dict(kwargs)
+    out = dx_without_platform_kwargs(kwargs)
     if srcs:
         out["srcs"] = srcs
     elif "srcs" in out:
         out.pop("srcs")
     out["tags"] = dx_upstream_tags(kwargs.get("tags", None))
     out["visibility"] = upstream_visibility if upstream_visibility != None else ["//visibility:private"]
-    out.pop("platforms", None)
-    out.pop("min_os", None)
     _drop_run_env(out)
     return out
 
 def dx_wrap_upstream_kwargs(kwargs, srcs = None, upstream_visibility = None):
     """Returns the private upstream kwargs for one library shape."""
-    out = {key: value for key, value in kwargs.items() if key not in ("tags", "srcs", "platforms", "min_os")}
+    out = {key: value for key, value in dx_without_platform_kwargs(kwargs).items() if key not in ("tags", "srcs")}
     if srcs != None:
         out["srcs"] = srcs
     out["tags"] = dx_upstream_tags(kwargs.get("tags", None))
@@ -765,7 +776,7 @@ def dx_test_forward_kwargs(kwargs, run_env = True):
     cpu = dx_test_cpu(kwargs.get("size", None), kwargs.get("tags", None))
     if cpu:
         out["test_cpu"] = cpu
-    return out | dx_pick_kwargs(kwargs, ("aspect_hints", "target_compatible_with")) | platforms_kwargs(kwargs.get("platforms")) | min_os_kwargs(kwargs.get("min_os"))
+    return out | dx_pick_kwargs(kwargs, ("aspect_hints",)) | dx_platform_kwargs(kwargs)
 
 def dx_wrap_binary(name, upstream_rule, forward_rule, srcs, visibility = None, upstream_kwargs = None, extra_forward_kwargs = None, quality_srcs = None, upstream_visibility = None, **kwargs):
     """Instantiates one private upstream binary plus its public forwarder."""

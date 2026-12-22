@@ -1,4 +1,4 @@
-"""The rules and parts of a language that run on fewer platforms than the language, from the limits of each lang.json."""
+"""The rules and parts of a language that run on fewer platforms than the language, from the limits of each lang.json, and the limits that hold for every language."""
 
 load("//core:cells.bzl", "compat_cases")
 load("//core/modules:langs.bzl", "LANGS")
@@ -19,6 +19,11 @@ LIMITS = {
     name: _limit(row)
     for manifest in LANGS.values()
     for name, row in manifest.get("limits", {}).items()
+} | {
+    "library_min_os": _limit({
+        "reason": "the build is for an older OS than the min_os of the library; set min_os on the app, binary or test that uses it",
+        "title": "A library with a newer min_os than the build",
+    }),
 }
 
 def limit_by_os(name):

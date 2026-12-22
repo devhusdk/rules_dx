@@ -119,6 +119,8 @@ _MIN_OS_SETTINGS = {
     "macos": "//command_line_option:macos_minimum_os",
 }
 
+_LIBRARY_MIN_OS_UNMET = str(Label("//platforms:library_min_os_unmet"))
+
 def moved_platform(attr, current):
     """Returns the platform a wrapper holding PLATFORMS_ATTRS moves to, or [] when it stays."""
     target = getattr(attr, "platforms_move_to", "")
@@ -147,21 +149,17 @@ def min_os_settings(settings, min_os, current_os, target_os):
             out[_MIN_OS_SETTINGS[os]] = min_os_value(os, version)
     return out
 
-def library_min_os_error(settings, min_os, target_os):
-    """Returns why a library does not run on the minimum OS that settings build it for, or ""."""
+def library_min_os_unmet(settings, min_os, target_os):
+    """Returns whether a library needs a newer target_os than the minimum that settings build it for."""
     if target_os not in min_os:
-        return ""
+        return False
     current = str(settings[_MIN_OS_SETTINGS[target_os]] or MIN_OS_FLOOR[target_os])
-    if not min_os_below(target_os, current, min_os[target_os]):
-        return ""
-    return "min_os: the library needs {os} {want}, but builds for {os} {current}: set min_os = {{\"{os}\": \"{want}\"}} on the app, binary or test that uses it, and tag the library manual so that //... skips it".format(
-        os = target_os,
-        want = min_os[target_os],
-        current = current,
-    )
+    return min_os_below(target_os, current, min_os[target_os])
 
 def moved_platform_transition(implementation = _no_settings, inputs = [], outputs = [], library = False):
-    """Returns the rule transition of a wrapper holding PLATFORMS_ATTRS: it moves the target to its platform, sets its min_os and applies implementation(settings, attr, platforms). A library that stays on the platform of its consumer checks its min_os instead."""
+    """Returns the rule transition of a wrapper holding PLATFORMS_ATTRS: it moves the target to its platform, sets its min_os and applies implementation(settings, attr, platforms). A library that stays on the platform of its consumer sets library_min_os_unmet when the build is for an older OS than its min_os, which makes it incompatible."""
+    if library:
+        outputs = outputs + [_LIBRARY_MIN_OS_UNMET]
 
     def _impl(settings, attr, moved):
         current_os = platform_os(settings[_PLATFORMS])
@@ -170,10 +168,8 @@ def moved_platform_transition(implementation = _no_settings, inputs = [], output
         target_os = platform_os(moved) if moved else current_os
         min_os = getattr(attr, "min_os", {})
         minimums = min_os_settings(settings, {} if library and not moved else min_os, current_os, target_os)
-        error = library_min_os_error(minimums, min_os, target_os) if library else ""
-        if error:
-            fail("{}: {}".format(attr.name, error))
-        return implementation(settings, attr, moved) | minimums
+        unmet = {_LIBRARY_MIN_OS_UNMET: library_min_os_unmet(minimums, min_os, target_os)} if library else {}
+        return implementation(settings, attr, moved) | minimums | unmet
 
     return platforms_transition(
         _impl,

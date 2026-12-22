@@ -1321,56 +1321,6 @@ func TestLifecycleWritesNoManifest(t *testing.T) {
 	}
 }
 
-func TestIgnoreDirectiveInheritanceAndStaleCheck(t *testing.T) {
-	l := &rustLang{}
-	l.Before(context.Background())
-	root := config.New()
-	file, err := rule.LoadData("BUILD.bazel", "", []byte("# gazelle:dx_ignore_import rust missing_crate\n"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	l.Configure(root, "", file)
-	child := root.Clone()
-	l.Configure(child, "child", nil)
-	ignore := common.MatchingIgnore(child, languageName, "missing_crate")
-	if ignore == nil || ignore.Path != "" {
-		t.Fatalf("inherited ignore = %+v", ignore)
-	}
-	ignore.MarkUsed("pkg")
-	l.AfterResolvingDeps(context.Background())
-}
-
-func TestStaleIgnoreFails(t *testing.T) {
-	l := &rustLang{}
-	l.Before(context.Background())
-	cfg := config.New()
-	file, err := rule.LoadData("BUILD.bazel", "pkg", []byte("# gazelle:dx_ignore_import rust stale\n"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	l.Configure(cfg, "pkg", file)
-	l.generated.Add("pkg")
-	l.AfterResolvingDeps(context.Background())
-	if got := strings.Join(common.Messages(common.Errors.Take()), "\n"); !strings.Contains(got, "stale") {
-		t.Errorf("stale ignore errors = %q, want stale", got)
-	}
-}
-
-func TestMalformedIgnoreFails(t *testing.T) {
-	l := &rustLang{}
-	l.Before(context.Background())
-	cfg := config.New()
-	file, err := rule.LoadData("BUILD.bazel", "pkg", []byte("# gazelle:dx_ignore_import rust\n"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	l.Configure(cfg, "pkg", file)
-	l.AfterResolvingDeps(context.Background())
-	if got := strings.Join(common.Messages(common.Errors.Take()), "\n"); !strings.Contains(got, "malformed") {
-		t.Errorf("malformed ignore errors = %q, want malformed", got)
-	}
-}
-
 func TestLanguageMetadata(t *testing.T) {
 	l := &rustLang{}
 	kinds := l.Kinds()

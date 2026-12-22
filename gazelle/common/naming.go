@@ -232,6 +232,14 @@ func packageDefaultTestonly(file *rule.File) bool {
 	return false
 }
 
+func CarryAttr(file *rule.File, gen *rule.Rule, attr string) {
+	if existing := ExistingRule(file, gen.Kind(), gen.Name()); existing != nil {
+		if expr := existing.Attr(attr); expr != nil {
+			gen.SetAttr(attr, expr)
+		}
+	}
+}
+
 func ExistingRule(file *rule.File, kind, name string) *rule.Rule {
 	if file == nil {
 		return nil

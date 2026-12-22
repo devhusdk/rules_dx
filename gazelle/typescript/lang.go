@@ -29,9 +29,10 @@ const (
 var typescriptKinds = map[string]rule.KindInfo{
 	libraryKind: libraryKindInfo(),
 	testKind:    common.LibraryKindInfo("node_modules"),
-	binaryKind:  common.LibraryKindInfo(),
+	binaryKind:  common.LibraryKindInfo("main"),
 	configKind:  configKindInfo(),
 	packageKind: {
+		NonEmptyAttrs:  map[string]bool{"srcs": true},
 		MergeableAttrs: map[string]bool{"srcs": true},
 	},
 }
@@ -154,16 +155,6 @@ func ownedDeclarations(file *rule.File, other []*rule.Rule) map[string]bool {
 		add(r)
 	}
 	return owned
-}
-
-func carryDeclarationSrcs(file *rule.File, gen *rule.Rule) {
-	existing := common.ExistingRule(file, gen.Kind(), gen.Name())
-	if existing == nil {
-		return
-	}
-	if expr := existing.Attr("declaration_srcs"); expr != nil {
-		gen.SetAttr("declaration_srcs", expr)
-	}
 }
 
 func isSupported(name string) bool {
@@ -295,7 +286,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 			continue
 		}
 		if p.entry {
-			if !common.CoveredBinary(args.File, binaryKind, common.BinaryName(p.name), servesEntry(p.src)) {
+			if !common.CoveredBinary(args.File, binaryKind, common.BinaryName(p.name), servesEntry(p.src)) && !common.HasOwnMain(args, typescriptKinds, common.ExistingRule(args.File, binaryKind, common.BinaryName(p.name)), IsEntryFile) {
 				bin := rule.NewRule(binaryKind, common.BinaryName(p.name))
 				bin.SetAttr("srcs", []string{p.src})
 				bin.SetAttr("main", p.src)
@@ -314,7 +305,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 			r.SetAttr("declaration_srcs", []string{p.src})
 		} else {
 			r.SetAttr("srcs", []string{p.src})
-			carryDeclarationSrcs(args.File, r)
+			common.CarryAttr(args.File, r, "declaration_srcs")
 		}
 		setTSConfig(r, tsconfig)
 		libraries = append(libraries, ":"+p.name)
@@ -392,16 +383,15 @@ func importedEntries(rel string, plans []plan) map[string]bool {
 }
 
 func mergeStale(args language.GenerateArgs, result language.GenerateResult) language.GenerateResult {
+	result = common.DropPackageWithoutManifest(args, typescriptKinds, result, packageKind, packageName)
 	return common.MergeStaleOwned(args, result, typescriptKinds, func(r *rule.Rule) bool {
 		switch r.Kind() {
-		case configKind:
-			return r.Name() == configName
-		case packageKind:
-			return r.Name() == packageName
+		case configKind, packageKind:
+			return false
 		case testKind:
 			return r.AttrString("runner") == ""
 		case binaryKind:
-			return generatedBinary(r)
+			return generatedBinary(r) && !common.HasOwnMain(args, typescriptKinds, r, IsEntryFile)
 		}
 		return true
 	})

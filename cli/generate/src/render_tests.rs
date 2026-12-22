@@ -621,7 +621,7 @@ fn the_policy_target_lists_the_selected_tools_of_each_family() {
                     .map(|entry| entry.0.to_owned())
                     .collect();
                 if !off.is_empty() {
-                    fields.insert("disabled".to_owned(), off);
+                    let _replaced = fields.insert("disabled".to_owned(), off);
                 }
                 (id.clone(), fields)
             })
@@ -828,6 +828,18 @@ fn a_flagged_tool_is_off_exactly_when_no_detected_family_runs_it() {
             .collect();
         assert_eq!(off_tools(None, &detected), expected, "{detected:?}");
     }
+}
+
+#[test]
+fn every_flagged_tool_has_a_config_flag() {
+    let declared = dx_testing::env_text("DX_TOOL_FLAGS");
+    let declared: BTreeSet<&str> = declared.split_whitespace().collect();
+    let missing: Vec<String> = crate::FLAGGED_TOOLS
+        .iter()
+        .map(|entry| format!("tool_{}", entry.0))
+        .filter(|flag| !declared.contains(flag.as_str()))
+        .collect();
+    assert!(missing.is_empty(), "//config has no {missing:?}");
 }
 
 struct OffCase {

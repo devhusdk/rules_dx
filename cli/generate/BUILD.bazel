@@ -1,5 +1,6 @@
 load("@dx_crates//dx_generate:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//config:tool_defaults.bzl", "TOOL_DEFAULTS")
 load("//core/quality:tools_gen.bzl", "config_tools_gen")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -77,6 +78,7 @@ rust_test(
         "DX_FIXPOINT_EXISTING_EXPORTS": "$(rootpath //gazelle/python:testdata/dx_generate_existing_exports/WORKSPACE)",
         "DX_FIXPOINT_OUTPUT": "$(rootpath //gazelle/python:testdata/dx_generate_output/WORKSPACE)",
         "DX_GENERATED_POLICY": "$(rootpath //core/quality/tests/fixtures/generated_policy:BUILD.bazel)",
+        "DX_TOOL_FLAGS": " ".join(TOOL_DEFAULTS),
     },
     deps = all_crate_deps(
         normal = True,

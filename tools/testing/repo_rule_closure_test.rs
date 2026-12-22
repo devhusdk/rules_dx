@@ -207,12 +207,7 @@ mod tests {
         ),
     ];
 
-    const PENDING_LANGUAGE_LOADS: &[(&str, &str)] = &[
-        (
-            "core/quality/families/thrift.bzl",
-            "thrift/private/defs.bzl",
-        ),
-    ];
+    const PENDING_LANGUAGE_LOADS: &[(&str, &str)] = &[];
 
     const STABLE_VISIBILITY: [&str; 3] = ["public", "private", "//..."];
 

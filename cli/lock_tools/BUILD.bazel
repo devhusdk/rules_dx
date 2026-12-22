@@ -11,7 +11,6 @@ LIBRARIES = {
     for name, package in LOCK_TOOLS.items()
 } | {
     "csharp_lock": "//csharp/private/tools/lock:nuget_lock_lib",
-    "d_lock": "//d/private/tools/lock:dub_lock_lib",
     "dart_lock": "//dart/private/tools/lock:pub_lock_lib",
     "elixir_lock": "//elixir/private/tools/lock:hex_lock_lib",
     "fortran_lock": "//fortran/private/tools/lock:fpm_lock_lib",

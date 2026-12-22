@@ -400,7 +400,8 @@ OVERRIDES = json.decode("""[
     "patches": [
       "rules_py/pinned_pbs_index.patch",
       "rules_py/windows_venv_launcher.patch",
-      "rules_py/cc_layer_path_mapping.patch"
+      "rules_py/cc_layer_path_mapping.patch",
+      "rules_py/fetch_sdist_inputs_in_parallel.patch"
     ],
     "version": "2.0.0-rc1"
   },

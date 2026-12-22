@@ -1,0 +1,51 @@
+Upstream: held (aspect-build/rules_py)
+diff --git a/uv/private/sdist_build/repository.bzl b/uv/private/sdist_build/repository.bzl
+--- a/uv/private/sdist_build/repository.bzl
++++ b/uv/private/sdist_build/repository.bzl
+@@ -13,6 +13,14 @@ load(":attrs.bzl", "validate_build_attrs")
+ 
+ # --- Configure tool invocation ---
+ 
++_LOCATION = "$(location "
++
++def _location_label(arg):
++    """The label of a `$(location <label>)` element of `configure_command`, or None."""
++    if not arg.startswith(_LOCATION):
++        return None
++    return Label(arg[len(_LOCATION):arg.rfind(")")])
++
+ def _write_context_file(repository_ctx, available_deps):
+     """Write the context JSON file that the configure tool reads.
+ 
+@@ -45,12 +53,9 @@ def _run_configure_tool(repository_ctx, archive_path, available_deps):
+ 
+     cmd = []
+     for arg in configure_command:
+-        loc_start = "$(location "
+-        if arg.startswith(loc_start):
+-            close = arg.rfind(")")
+-            label = Label(arg[len(loc_start):close])
+-            repository_ctx.watch(label)
+-            cmd.append(str(repository_ctx.path(label)) + arg[close + 1:])
++        label = _location_label(arg)
++        if label:
++            cmd.append(str(repository_ctx.path(label)) + arg[arg.rfind(")") + 1:])
+         else:
+             cmd.append(arg)
+     cmd.extend([str(archive_path), str(context_path)])
+@@ -190,6 +195,15 @@ def _sdist_build_impl(repository_ctx):
+         repository_ctx: The repository context.
+     """
+ 
++    # In one call, so that Bazel can fetch the repositories of these files
++    # together instead of one after the other.
++    inputs = [
++        repository_ctx.attr.available_deps_file,
++        repository_ctx.attr.build_deps_file,
++        repository_ctx.attr.src,
++    ] + [_location_label(arg) for arg in repository_ctx.attr.configure_command]
++    repository_ctx.watch(*[label for label in inputs if label])
++
+     available_deps = json.decode(repository_ctx.read(repository_ctx.attr.available_deps_file))
+     build_deps = None
+     packages = {}

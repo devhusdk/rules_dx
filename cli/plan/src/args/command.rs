@@ -730,7 +730,7 @@ static BUILD: CommandMeta = CommandMeta {
     name: "build",
     scope_policy: "default-//...",
     describe: "run Bazel build over resolved targets",
-    usage: "Usage: dx build [--offline] [--here] [--plan-only] [--platform <name>] [--debug|--release] [--timings] [scope ...] [-- bazel-options ...]",
+    usage: "Usage: dx build [--offline] [--here] [--plan-only] [--platform <name>|--all-platforms] [--debug|--release] [--timings] [scope ...] [-- bazel-options ...]",
     scopes: "Scopes: explicit Bazel labels/patterns (//..., //pkg:target), or workspace-relative files/dirs resolved via Bazel query. With no scope, this command runs //.... Pass --here for the current directory tree instead (//path/...; //... at the root); --here cannot be combined with explicit scopes.",
     is_managed: false,
     is_adoption: false,

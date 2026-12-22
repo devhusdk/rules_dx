@@ -321,8 +321,6 @@ pub fn missing_outputs(workspace: &Path) -> Vec<String> {
 mod tests {
     use super::*;
     use core::cell::Cell;
-    #[cfg(unix)]
-    use std::ffi::OsStr;
 
     const AQUERY: &str = r#"{"targets":[{"id":1,"label":"//:a"}],"actions":[{"mnemonic":"CppCompile","arguments":["clang","-c","a.cc"],"targetId":1}]}"#;
 
@@ -790,19 +788,19 @@ mod tests {
     }
 
     #[test]
-    #[cfg(unix)]
     fn go_refuses_a_driver_path_that_is_not_utf8() {
-        use std::os::unix::ffi::OsStrExt as _;
         let scratch = dx_test_scratch::tempdir("dx-ide-go-bytes-");
         let root = scratch.path();
         std::fs::write(root.join("main.go"), "").expect("go");
         let mut runner = fake(root);
         runner.lib = root
-            .join(OsStr::from_bytes(b"st\xffore"))
+            .join(dx_test_scratch::non_utf8_name("st", "ore"))
             .join("gopackagesdriver");
         let report = refresh(root, &runner).expect("refresh");
         assert_eq!(report.failed.len(), 1, "{report:?}");
-        assert!(!root.join(".cache/dx/ide/go/gopackagesdriver").exists());
+        for output in go::PLUGIN.outputs {
+            assert!(!root.join(".cache/dx/ide/go").join(output).exists());
+        }
         scratch.close().expect("cleanup");
     }
 

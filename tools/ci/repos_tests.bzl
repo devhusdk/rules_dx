@@ -144,10 +144,10 @@ def _checks():
         ),
         expect_equal(
             "snapshot paths",
-            snapshot_paths([".bazelrc", "MODULE.bazel", "a/BUILD", "a/b.bzl", "a/x.rs", "docs/cli/commands/README.md", "docs/cli/commands/other.md", "go/README.md", "go/lang.json", "go/sub/lang.json", "rust/lang.json", "x.BUILD.bazel"]),
+            snapshot_paths([".bazelrc", "MODULE.bazel", "a/BUILD", "a/b.bzl", "a/x.rs", "docs/README.md", "go/README.md", "go/lang.json", "go/sub/lang.json", "rust/lang.json", "x.BUILD.bazel"]),
             struct(
                 sources = ["a/BUILD", "a/b.bzl"],
-                files = [".bazelrc", "MODULE.bazel", "docs/cli/commands/README.md", "go/README.md", "go/lang.json", "rust/lang.json", "x.BUILD.bazel"],
+                files = [".bazelrc", "MODULE.bazel", "go/README.md", "go/lang.json", "rust/lang.json", "x.BUILD.bazel"],
             ),
         ),
         expect_equal("linked files are not watched", _link_events(copies = False), ["link snap/a", "link snap/b", "link snap/c"]),

@@ -484,7 +484,7 @@ fn check_coverage_phase_applies_the_dx_toml_minimum() {
         .expect("coverage phase");
     let runner = harness_101.runner();
     let (mut out, mut err) = (Vec::new(), Vec::new());
-    let (code, _, _) = super::workflow::execute_workflow_phase(
+    let (code, _, _) = dx_exec_workflow::execute_workflow_phase(
         &phase,
         harness_101.env(&runner, &mut out, &mut err),
     );

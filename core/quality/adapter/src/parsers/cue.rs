@@ -201,8 +201,8 @@ fn vet_errors(
     let mut findings = Vec::with_capacity(errors.len());
     let mut detail = None;
     for (message, place) in errors.into_iter().rev() {
-        findings.push(match place {
-            Some((file, row, column)) => finding(
+        findings.push(if let Some((file, row, column)) = place {
+            finding(
                 TOOL,
                 file,
                 String::new(),
@@ -210,11 +210,10 @@ fn vet_errors(
                 ToolSeverity::Error,
                 within_file(file, row, column),
                 ColumnEncoding::Scalars,
-            ),
-            None => {
-                let file = vet_blamed(&message, detail, files);
-                unlocated(&[file], message)?
-            }
+            )
+        } else {
+            let file = vet_blamed(&message, detail, files);
+            unlocated(&[file], message)?
         });
         detail = place.map(|(file, _, _)| file);
     }

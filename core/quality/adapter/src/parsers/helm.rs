@@ -145,30 +145,25 @@ pub fn parse_helm_lint(
         ]
         .into_iter()
         .find_map(|(prefix, level)| line.strip_prefix(prefix).map(|rest| (rest, level)));
-        match level {
-            Some((rest, level)) => {
-                let (path, message) = rest.split_once(": ").unwrap_or(("", rest));
-                let severity = level.unwrap_or(ToolSeverity::Warning);
-                blocks.push((
-                    severity,
-                    level.is_none(),
-                    path.trim().to_owned(),
-                    message.to_owned(),
-                ));
-            }
-            None => {
-                let Some(block) = blocks.last_mut() else {
-                    return Err(ParseError::shape(
-                        TOOL,
-                        format!(
-                            "unrecognised line {:?}",
-                            line.chars().take(80).collect::<String>()
-                        ),
-                    ));
-                };
-                block.3.push('\n');
-                block.3.push_str(line.trim());
-            }
+        if let Some((rest, level)) = level {
+            let (path, message) = rest.split_once(": ").unwrap_or(("", rest));
+            blocks.push((
+                level.unwrap_or(ToolSeverity::Warning),
+                level.is_none(),
+                path.trim().to_owned(),
+                message.to_owned(),
+            ));
+        } else if let Some(block) = blocks.last_mut() {
+            block.3.push('\n');
+            block.3.push_str(line.trim());
+        } else {
+            return Err(ParseError::shape(
+                TOOL,
+                format!(
+                    "unrecognised line {:?}",
+                    line.chars().take(80).collect::<String>()
+                ),
+            ));
         }
     }
     if code == Some(1i32)

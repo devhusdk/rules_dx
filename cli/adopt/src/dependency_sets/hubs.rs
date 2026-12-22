@@ -1,10 +1,12 @@
 use super::MODULE_BAZEL;
 use super::discovery::{cargo_manifests, subdirs};
-use super::file_checks::in_dir;
+use super::file_checks::{in_dir, read_failed};
 use super::lock_files::cargo_lock;
 use super::types::{DependencySetsError, ResolvedSet};
-use crate::lock_hubs::pinned_by_rules_jvm_external;
+use crate::lock_hubs::{pinned_by_rules_jvm_external, root_match};
+use dx_atomic_fs::path_io::if_exists;
 use dx_ecosystems::Ecosystem;
+use dx_families::Hub;
 use std::fs;
 use std::path::Path;
 
@@ -129,14 +131,36 @@ pub fn maven_resolver_set(workspace: &Path, set: &ResolvedSet) -> bool {
         && !pinned_by_rules_jvm_external(workspace, &set.locks)
 }
 
-#[must_use]
 #[inline]
-pub fn flutter_pub_set(workspace: &Path, ecosystem: Ecosystem, manifests: &[String]) -> bool {
-    ecosystem == Ecosystem::Pub
-        && manifests.first().is_some_and(|manifest| {
-            fs::read_to_string(workspace.join(manifest))
-                .is_ok_and(|text| text.lines().any(|line| line.trim() == "sdk: flutter"))
-        })
+pub fn flutter_pub_set(
+    workspace: &Path,
+    ecosystem: Ecosystem,
+    manifests: &[String],
+) -> Result<bool, DependencySetsError> {
+    let Some(manifest) = manifests.first().filter(|_| ecosystem == Ecosystem::Pub) else {
+        return Ok(false);
+    };
+    flutter_pubspec(workspace, manifest)
+}
+
+fn flutter_pubspec(workspace: &Path, manifest: &str) -> Result<bool, DependencySetsError> {
+    let pubspec =
+        if_exists(fs::read_to_string(workspace.join(manifest))).map_err(read_failed(manifest))?;
+    Ok(pubspec.is_some_and(|text| text.lines().any(|line| line.trim() == "sdk: flutter")))
+}
+
+#[inline]
+pub fn resolver_applies(
+    workspace: &Path,
+    hub: &Hub,
+    dir: &str,
+) -> Result<bool, DependencySetsError> {
+    let manifest = in_dir(dir, &hub.manifest);
+    let found = root_match(&workspace.join(dir), &hub.manifest).map_err(read_failed(&manifest))?;
+    if found.is_none() {
+        return Ok(false);
+    }
+    Ok(hub.ecosystem != "pub" || !flutter_pubspec(workspace, &manifest)?)
 }
 
 pub(super) fn check_maven_hub(

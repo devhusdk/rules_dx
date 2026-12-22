@@ -51,10 +51,14 @@ pub fn unlocked_manifests(root: &Path) -> Result<Vec<&'static str>, AdoptError> 
         out.push(manifest_of("npm")?);
     }
     for ecosystem in RESOLVER_LOCKS {
-        if let Some(manifest) = root_match(root, manifest_of(ecosystem)?)
-            && root_match(root, lock_of(ecosystem)?).is_none()
-            && (ecosystem != "pub" || pubspec_declares_dependency(&root.join(manifest)))
-        {
+        let needs_lock = match root_match(root, manifest_of(ecosystem)?) {
+            Ok(Some(manifest)) => {
+                ecosystem != "pub" || pubspec_declares_dependency(&root.join(manifest))
+            }
+            Ok(None) => false,
+            Err(_) => true,
+        };
+        if needs_lock && matches!(root_match(root, lock_of(ecosystem)?), Ok(None)) {
             out.push(manifest_of(ecosystem)?);
         }
     }

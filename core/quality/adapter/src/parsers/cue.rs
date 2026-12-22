@@ -69,17 +69,13 @@ fn syntax_errors(stderr: &str, files: &[&str], cwd: &Path) -> Result<Vec<FileFin
             ));
         };
         let file = known_relative(TOOL, files, cwd, path)?;
-        let (placed_line, placed_col) = within_file(file, row, column);
         findings.push(finding(
             TOOL,
             file,
             String::new(),
             message,
             ToolSeverity::Error,
-            TextPosition {
-                line: placed_line,
-                column: placed_col,
-            },
+            TextPosition { line: row, column },
             ColumnEncoding::Scalars,
         ));
     }
@@ -151,34 +147,17 @@ fn vet_errors(
                 format!("error without a known location: {message}"),
             ));
         };
-        let (placed_line, placed_col) = within_file(file, row, column);
         findings.push(finding(
             TOOL,
             file,
             String::new(),
             message,
             ToolSeverity::Error,
-            TextPosition {
-                line: placed_line,
-                column: placed_col,
-            },
+            TextPosition { line: row, column },
             ColumnEncoding::Scalars,
         ));
     }
     Ok(findings)
-}
-
-fn within_file(file: &str, row: u64, column: u64) -> (u64, u64) {
-    let Ok(text) = std::fs::read_to_string(file) else {
-        return (row, column);
-    };
-    let rows: Vec<&str> = text.lines().collect();
-    let last = rows.len().max(1) as u64;
-    let line = row.clamp(1, last);
-    let width = rows
-        .get(usize::try_from(line.saturating_sub(1)).unwrap_or(0))
-        .map_or(0, |text_line| text_line.len()) as u64;
-    (line, column.clamp(1, width.saturating_add(1)))
 }
 
 #[cfg(test)]

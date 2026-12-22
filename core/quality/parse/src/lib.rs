@@ -19,7 +19,7 @@ use quality_adapter::parsers::clang_format::parse_clang_format;
 use quality_adapter::parsers::cmakelint::parse_cmakelint;
 use quality_adapter::parsers::credo::parse_credo;
 use quality_adapter::parsers::csharpier::parse_csharpier;
-use quality_adapter::parsers::cue::parse_cue;
+use quality_adapter::parsers::cue::{parse_cue, parse_cue_vet};
 use quality_adapter::parsers::dart_analyze::{DartAnalyzeView, parse_dart_analyze};
 use quality_adapter::parsers::dart_format::parse_dart_format;
 use quality_adapter::parsers::deadnix::parse_deadnix;
@@ -46,12 +46,13 @@ use quality_adapter::parsers::mbake::parse_mbake;
 use quality_adapter::parsers::mix_format::parse_mix_format;
 use quality_adapter::parsers::modfmt::parse_modfmt;
 use quality_adapter::parsers::nixfmt::parse_nixfmt;
-use quality_adapter::parsers::opa::parse_opa_fmt;
+use quality_adapter::parsers::opa::{parse_opa_check, parse_opa_fmt};
 use quality_adapter::parsers::ormolu::parse_ormolu;
-use quality_adapter::parsers::pkl::parse_pkl;
+use quality_adapter::parsers::pkl::{parse_pkl, parse_pkl_eval};
 use quality_adapter::parsers::pkl_lsp::parse_pkl_lsp;
 use quality_adapter::parsers::pmd::parse_pmd;
 use quality_adapter::parsers::qmlformat::parse_qmlformat;
+use quality_adapter::parsers::qmllint::{QmllintView, parse_qmllint};
 use quality_adapter::parsers::regal::parse_regal;
 use quality_adapter::parsers::rustfmt::parse_rustfmt;
 use quality_adapter::parsers::sarif::parse_sarif;
@@ -234,6 +235,18 @@ pub fn parse_output(
         }
         "csharpier" => parse_csharpier(&out.stderr, out.code, names),
         "cue" => parse_cue(&out.stdout, &out.stderr, out.code, names, cwd),
+        "cue_vet" => {
+            let known = known(batch);
+            let module = cwd.join(cue_module_of(tool_id, batch, &known)?);
+            parse_cue_vet(
+                &out.stdout,
+                &out.stderr,
+                out.code,
+                batch.staged,
+                &known,
+                &module,
+            )
+        }
         "dart_format" => parse_dart_format(&out.stdout, &out.stderr, out.code, names),
         "dart_lint" | "dart_summaries_lint" | "dart_summaries_typecheck" | "dart_typecheck" => {
             return dart(tool_id, parser, out, batch);
@@ -332,6 +345,7 @@ pub fn parse_output(
             let (name, text) = sole_input(tool_id, batch)?;
             parse_opa_fmt(&out.stdout, &out.stderr, out.code, text, name)
         }
+        "opa_check" => parse_opa_check(&out.stdout, &out.stderr, out.code, &known(batch)),
         "ormolu" => {
             return each_file(tool_id, batch, |name| {
                 parse_ormolu(&out.stdout, &out.stderr, out.code, &[name])
@@ -339,6 +353,7 @@ pub fn parse_output(
         }
         "perlcritic" => parse_perlcritic(&out.stdout, out.code, names),
         "pkl" => parse_pkl(&out.stdout, &out.stderr, out.code, names),
+        "pkl_eval" => parse_pkl_eval(&out.stdout, &out.stderr, out.code, &known(batch)),
         "pkl_lsp" => parse_pkl_lsp(&out.stdout, out.code, names),
         "pmd" => parse_pmd(&out.stdout, out.code, names),
         "prettier" => return prettier(tool_id, out, batch),
@@ -360,6 +375,8 @@ pub fn parse_output(
             };
             parse_qmlformat(&stdout, out.code, text, name)
         }
+        "qmllint" => parse_qmllint(&out.stdout, out.code, names, QmllintView::Lint),
+        "qmllint_typecheck" => parse_qmllint(&out.stdout, out.code, names, QmllintView::Typecheck),
         "remark" => parse_remark(&out.stdout, &out.stderr, out.code, names),
         "regal" => {
             return scratch_relative(tool_id, batch, true, |shown| {
@@ -506,7 +523,7 @@ fn buildifier(
     for mut found in reported {
         if found.finding.severity == ToolSeverity::Error {
             if let Some((_, text)) = texts.iter().find(|(name, _)| *name == found.file) {
-                clamp_to_text(&mut found, &String::from_utf8_lossy(text));
+                clamp_to_text(&mut found.finding, &String::from_utf8_lossy(text));
             }
             kept.push(found);
         } else if (parser == "buildifier_format") == found.finding.rule_id.is_empty() {
@@ -516,17 +533,17 @@ fn buildifier(
     Ok(kept)
 }
 
-fn clamp_to_text(found: &mut FileFinding, text: &str) {
-    let start = found.finding.start;
-    let encoding = found.finding.encoding;
+fn clamp_to_text(finding: &mut Finding, text: &str) {
+    let start = finding.start;
+    let encoding = finding.encoding;
     if line_col_to_byte(text, start.line, start.column, encoding).is_some() {
         return;
     }
     let lines = u64::try_from(text.split_inclusive('\n').count().max(1)).unwrap_or(u64::MAX);
     let last = text.split_inclusive('\n').next_back().unwrap_or("");
     let body = last.strip_suffix('\n').unwrap_or(last);
-    found.finding.start.line = lines;
-    found.finding.start.column = column_width(body, encoding) + 1;
+    finding.start.line = lines;
+    finding.start.column = column_width(body, encoding) + 1;
 }
 
 fn dart(
@@ -681,7 +698,7 @@ fn ruff(
 fn bicep_lint(tool_id: &str, out: &Output, batch: &Batch<'_>) -> Result<Vec<FileFinding>, Failure> {
     let name = sole_name(tool_id, batch)?;
     let rel = sole_rel(tool_id, batch)?;
-    let known = bicep_known(batch);
+    let known = known(batch);
     let reported =
         parse_bicep_lint(&out.stdout, out.code, &known).map_err(|err| failure(tool_id, err))?;
     let had_results = !reported.is_empty();
@@ -713,7 +730,7 @@ fn bicep_syntax(
 ) -> Result<Vec<FileFinding>, Failure> {
     let name = sole_name(tool_id, batch)?;
     let rel = sole_rel(tool_id, batch)?;
-    let known = bicep_known(batch);
+    let known = known(batch);
     let linted =
         parse_bicep_lint(&out.stdout, out.code, &known).map_err(|err| failure(tool_id, err))?;
     match bicep_syntax_error(&linted, name) {
@@ -731,7 +748,7 @@ fn bicep_syntax(
     }
 }
 
-fn bicep_known<'a>(batch: &Batch<'a>) -> Vec<&'a str> {
+fn known<'a>(batch: &Batch<'a>) -> Vec<&'a str> {
     let mut known: Vec<&str> = batch
         .staged
         .iter()
@@ -740,6 +757,87 @@ fn bicep_known<'a>(batch: &Batch<'a>) -> Vec<&'a str> {
         .collect();
     known.dedup();
     known
+}
+
+fn cue_module_of(tool_id: &str, batch: &Batch<'_>, known: &[&str]) -> Result<String, Failure> {
+    let rels: Vec<String> = known
+        .iter()
+        .filter_map(|name| Path::new(name).strip_prefix(batch.cwd).ok())
+        .map(|rel| rel.to_string_lossy().replace('\\', "/"))
+        .collect();
+    let modules = cue_module_roots(rels.iter().map(String::as_str));
+    batch
+        .rels
+        .first()
+        .map(|rel| cue_module_root(&modules, rel))
+        .ok_or_else(|| Failure::Execution {
+            detail: "the run checks no file".to_owned(),
+            tool_id: tool_id.to_owned(),
+        })
+}
+
+#[inline]
+#[must_use]
+pub fn cue_module_roots<'a>(rels: impl Iterator<Item = &'a str>) -> Vec<String> {
+    rels.filter_map(|rel| {
+        if rel == "cue.mod/module.cue" {
+            Some(String::new())
+        } else {
+            rel.strip_suffix("/cue.mod/module.cue").map(str::to_owned)
+        }
+    })
+    .collect()
+}
+
+#[inline]
+#[must_use]
+pub fn cue_module_root(modules: &[String], rel: &str) -> String {
+    let dir = rel.rsplit_once('/').map_or("", |(dir, _)| dir);
+    modules
+        .iter()
+        .filter(|root| root.is_empty() || Path::new(dir).starts_with(root))
+        .max_by_key(|root| root.len())
+        .map_or_else(|| dir.to_owned(), Clone::clone)
+}
+
+fn reports_dependencies(parser: &str) -> bool {
+    matches!(parser, "cue_vet" | "opa_check" | "pkl_eval")
+}
+
+#[inline]
+pub fn owned_findings(
+    tool_id: &str,
+    found: Vec<FileFinding>,
+    staged: &[&str],
+    around: &[(&str, &str)],
+) -> Result<Vec<FileFinding>, Failure> {
+    let mut owned: Vec<FileFinding> = Vec::with_capacity(found.len());
+    let mut dependencies: BTreeSet<String> = BTreeSet::new();
+    for each in found {
+        let dependency = around
+            .iter()
+            .find(|pair| pair.0 == each.file && !staged.contains(&pair.0));
+        if let Some((_, rel)) = dependency {
+            let start = each.finding.start;
+            let _unused = dependencies.insert(format!(
+                "{rel}:{}:{}: {}",
+                start.line, start.column, each.finding.message
+            ));
+        } else if !owned.contains(&each) {
+            owned.push(each);
+        }
+    }
+    if owned.is_empty() && !dependencies.is_empty() {
+        let shown: Vec<String> = dependencies.into_iter().collect();
+        return Err(Failure::Execution {
+            detail: format!(
+                "{tool_id} failed in dependencies before the owned files were checked: {}",
+                shown.join("; ")
+            ),
+            tool_id: tool_id.to_owned(),
+        });
+    }
+    Ok(owned)
 }
 
 fn kubeconform(
@@ -1151,8 +1249,14 @@ pub fn place(
         let text = texts.get(workspace).ok_or_else(|| Failure::MissingFile {
             path: workspace.to_owned(),
         })?;
+        let mut finding = Cow::Borrowed(&each.finding);
+        if tool_id == "cue"
+            && let Some(source) = files.get(workspace)
+        {
+            clamp_to_text(finding.to_mut(), source);
+        }
         diagnostics.push(
-            place_finding_with(&each.finding, workspace, text, |file| {
+            place_finding_with(&finding, workspace, text, |file| {
                 let name = by_workspace.get(file).or_else(|| by_absolute.get(file))?;
                 Some(((*name).to_owned(), texts.get(name)?))
             })
@@ -1318,6 +1422,13 @@ pub fn diagnose(
                 }
             }
         }
+    }
+    if stage
+        .parsers
+        .iter()
+        .any(|parser| reports_dependencies(parser))
+    {
+        found = owned_findings(tool_id, found, &staged, &around).map_err(quiet)?;
     }
     place(tool_id, &found, &pairs, files).map_err(quiet)
 }

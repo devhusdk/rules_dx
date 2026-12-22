@@ -134,6 +134,101 @@ link = rule(implementation = _impl)
         );
     }
 
+    #[test]
+    fn switching_windows_symlinks_in_one_checkout_keeps_outputs_current() {
+        let config = nested::Config::from_env().unwrap_or_else(|error| panic!("config: {error}"));
+        let outer = config
+            .windows_symlinks
+            .unwrap_or(nested::WindowsSymlinks::On);
+        let case = nested::case("switch");
+        case.write("MODULE.bazel", "module(name = \"switch\")\n");
+        case.write(
+            "copy.bzl",
+            r##"_BATCH = "@type \"%~f1\" > \"%~f2\"\r\n"
+_SHELL = "#!/bin/sh\nread -r line < \"$1\"\nprintf '%s\\n' \"$line\" > \"$2\"\n"
+
+def _reader_impl(ctx):
+    script = ctx.actions.declare_file(ctx.label.name + (".bat" if ctx.attr.windows else ".sh"))
+    ctx.actions.write(script, _BATCH if ctx.attr.windows else _SHELL, is_executable = True)
+    return DefaultInfo(executable = script, runfiles = ctx.runfiles([ctx.file.data]))
+
+reader = rule(
+    implementation = _reader_impl,
+    attrs = {
+        "data": attr.label(allow_single_file = True),
+        "windows": attr.bool(),
+    },
+    executable = True,
+)
+
+def _copies_impl(ctx):
+    link = ctx.actions.declare_file("link")
+    ctx.actions.symlink(output = link, target_file = ctx.file.data)
+    read = ctx.actions.declare_file("read")
+    reader = ctx.executable.reader
+    ctx.actions.run(
+        executable = reader,
+        arguments = [reader.path + ".runfiles/_main/" + ctx.file.data.short_path, read.path],
+        outputs = [read],
+    )
+    return DefaultInfo(files = depset([link, read]))
+
+copies = rule(
+    implementation = _copies_impl,
+    attrs = {
+        "data": attr.label(allow_single_file = True),
+        "reader": attr.label(cfg = "exec", executable = True),
+    },
+)
+"##,
+        );
+        case.write(
+            "BUILD.bazel",
+            &format!(
+                r#"load(":copy.bzl", "copies", "reader")
+
+reader(
+    name = "reader",
+    data = "data.txt",
+    windows = {},
+)
+
+copies(
+    name = "copies",
+    data = "data.txt",
+    reader = ":reader",
+)
+"#,
+                if cfg!(windows) { "True" } else { "False" }
+            ),
+        );
+        let info = case.bazel(&["info", "bazel-bin"]);
+        assert!(info.status.success(), "{}", info.combined());
+        let bin = PathBuf::from(info.stdout.trim());
+        for (mode, texts) in [
+            (outer, ["first", "second"]),
+            (nested::WindowsSymlinks::Off, ["second", "third"]),
+            (outer, ["third", "fourth"]),
+        ] {
+            for text in texts {
+                case.write("data.txt", &format!("{text}\n"));
+                let build = case.bazel(&[
+                    mode.startup_option(),
+                    "build",
+                    "--enable_runfiles",
+                    "--nobuild_runfile_links",
+                    "//:copies",
+                ]);
+                assert!(build.status.success(), "{}", build.combined());
+                for output in ["link", "read"] {
+                    let actual = fs::read_to_string(bin.join(output))
+                        .unwrap_or_else(|error| panic!("read {output}: {error}"));
+                    assert_eq!(actual.trim(), text, "{output} with {mode:?}");
+                }
+            }
+        }
+    }
+
     #[cfg(target_os = "linux")]
     fn assert_nested_environment(case: &nested::Case) {
         let tmpdir = PathBuf::from(env::var_os("TEST_TMPDIR").expect("TEST_TMPDIR"));

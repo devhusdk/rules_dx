@@ -714,7 +714,6 @@ mod tests {
         APPLIED_LOCK, BAZEL_PIN, BAZELISK, Bazels, Recorder, STALE_BAZEL, env, event, event_kinds,
         invocation, json_events, run, run_with,
     };
-    use dx_plan::resolve::QueryRunner;
     use dx_process::ChildStatus;
     use dx_testing::cli::{dx_notes, next_steps, stderr_diagnostics};
     use dx_worktree::setup::HOOK_FILES;

@@ -1756,6 +1756,17 @@ mod tests {
 
     #[test]
     fn a_moved_bazel_pin_takes_the_lock_along_or_stays_put() {
+        let init_in = |dir: &str| {
+            let mut words = vec!["init", "--apply", "--no-generate"];
+            words.extend((!dir.is_empty()).then_some(dir));
+            invocation(&words)
+        };
+        let [top, nested] = ["", "app"].map(|dir| {
+            let scratch = dx_test_scratch::tempdir("dx-adopt-init-bazel-");
+            assert_eq!(run(&init_in(dir), scratch.path()).0, 0i32, "{dir:?}");
+            scratch
+        });
+        let current = fs::read_to_string(top.path().join(BAZEL_PIN)).expect("bazel pin");
         for (dir, pin, locked, bazelisk, exit, refreshes, error) in [
             ("", STALE_BAZEL, true, "bazel", 0i32, true, None),
             ("app", STALE_BAZEL, true, "bazel", 0i32, true, None),
@@ -1781,18 +1792,16 @@ mod tests {
             ("", "8.4.0\n", true, "missing", 1i32, false, None),
         ] {
             let case = format!("{dir:?} {pin:?} {locked} {bazelisk} {exit}");
-            let scratch = dx_test_scratch::tempdir("dx-adopt-init-bazel-");
-            let mut words = vec!["init", "--apply", "--no-generate"];
-            words.extend((!dir.is_empty()).then_some(dir));
-            let inv = invocation(&words);
-            assert_eq!(run(&inv, scratch.path()).0, 0i32, "{case}");
+            let scratch = if dir.is_empty() { &top } else { &nested };
+            let inv = init_in(dir);
             let root = scratch.path().join(dir);
             let read = |name: &str| fs::read_to_string(root.join(name)).ok();
-            let current = read(BAZEL_PIN).expect("bazel pin");
             fs::write(root.join(BAZEL_PIN), pin).expect("bazel pin");
             let old_lock = locked.then_some("{}\n");
             if let Some(text) = old_lock {
                 fs::write(root.join(ROOT_LOCK), text).expect("lock");
+            } else {
+                fs::remove_file(root.join(ROOT_LOCK)).expect("no lock");
             }
 
             let bazels = Bazels {

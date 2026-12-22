@@ -13,11 +13,7 @@ final class JsonText {
 
   private JsonText() {}
 
-  /**
-   * Appends a quoted, escaped string; control characters and lone surrogates become unicode
-   * escapes.
-   */
-  /* default */ static void quote(final StringBuilder out, final String text) {
+  static void quote(final StringBuilder out, final String text) {
     out.append('"');
     for (int index = 0; index < text.length(); index++) {
       final char unit = text.charAt(index);
@@ -64,8 +60,7 @@ final class JsonText {
     return false;
   }
 
-  /** Appends a JSON array of quoted strings. */
-  /* default */ static void strings(final StringBuilder out, final List<String> values) {
+  static void strings(final StringBuilder out, final List<String> values) {
     out.append('[');
     for (int index = 0; index < values.size(); index++) {
       if (index > 0) {

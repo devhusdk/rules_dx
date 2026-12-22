@@ -6,12 +6,8 @@ import scala.tools.nsc.doc.base.LinkToMember
 import scala.tools.nsc.doc.base.LinkToTpl
 import scala.tools.nsc.doc.base.comment._
 
-/** Renders Scaladoc comments as Markdown, with resolved links written as `jvm:`
-  * links.
-  */
 final class Docs(targetKey: Any => Option[String]) {
 
-  /** The Markdown of one comment: its body, then the thrown exceptions. */
   def render(comment: Option[Comment]): String =
     comment match {
       case None    => ""

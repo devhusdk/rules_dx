@@ -4,6 +4,8 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:platform_analysistest.bzl", "platform_analysistest")
 load(":aspect.bzl", "real_beam_docs_aspect")
 
+visibility(["//tools/docs/elixir/fixture", "//tools/docs/erlang/fixture"])
+
 def _impl(ctx):
     env = analysistest.begin(ctx)
     target = analysistest.target_under_test(env)

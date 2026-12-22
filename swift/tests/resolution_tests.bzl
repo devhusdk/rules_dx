@@ -4,6 +4,8 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//config:cross_tests.bzl", "cross_tests_compatible_with")
 load("//tools/testing/conformance:resolution.bzl", "resolution_forward_args", "resolution_suite")
 
+visibility("private")
+
 _TYPE = "@rules_swift//toolchains:toolchain_type"
 
 ResolvedInfo = provider(doc = "The Swift archive roots a platform pair resolves to.", fields = {"exec_root": "Root of the tools.", "target_flags": "Link flags of the runtime."})

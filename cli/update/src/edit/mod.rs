@@ -1,12 +1,10 @@
 pub mod add;
 pub mod gha;
 pub mod request;
-pub mod sets;
 pub mod version;
 
 pub use add::{AddError, AddRequest};
 pub use request::{
     ConfiguredKind, ConfiguredSet, DepTarget, EditError, EditPlanOutcome, UpdateRequest,
 };
-pub use sets::UpdateSet;
 pub use version::{VersionError, WidenVersion};

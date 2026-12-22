@@ -10,14 +10,12 @@ visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quali
 TOOLS = {
     "helm": {
         "config": real_config_flag("//config:config_kubeconform"),
-        "engine": "split",
         "kind": "file",
         "resources": "light",
         "shard": "kubernetes",
     },
     "kubeconform": {
         "config": real_config_flag("//config:config_kubeconform"),
-        "engine": "split",
         "kind": "file",
         "resources": "light",
         "shard": "kubernetes",
@@ -26,7 +24,6 @@ TOOLS = {
         "flag": "trivy",
         "classes": ["helm", "kubernetes"],
         "config": real_config_flag("//config:config_trivy_config"),
-        "engine": "split",
         "kind": "file",
         "resources": "light",
         "shard": "kubernetes",

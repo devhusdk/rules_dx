@@ -46,6 +46,7 @@ ErlangAppInfo = provider(
         "extra_apps": "OTP application names the .app file lists on top of deps.",
         "include": "Public header files.",
         "beam": "The compiled .beam and .appup files, or one ebin directory.",
+        "beams": "depset of the .beam files or the ebin directory in beam.",
         "priv": "Files of the priv directory.",
         "license_files": "License files.",
         "srcs": "Source files.",

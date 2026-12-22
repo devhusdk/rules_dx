@@ -107,11 +107,11 @@ _source_mode_test = analysistest.make(
     },
 )
 
-def source_mode_tests(name, tools):
-    """Declares, per entry of tools, a test that the tool label a rule uses resolves to its from-source build, the entry's value, on ANY_HOST in source mode."""
+def source_mode_tests(name, tools, **kwargs):
+    """Declares, per entry of tools, a test that the tool label a rule uses resolves to its from-source build, the entry's value, on ANY_HOST in source mode. The kwargs go to each test."""
     tests = []
     for tool, source in sorted(tools.items()):
         test = tool.rpartition(":")[2] + "_source_mode_test"
-        _source_mode_test(name = test, source = source, target_under_test = tool)
+        _source_mode_test(name = test, source = source, target_under_test = tool, **kwargs)
         tests.append(":" + test)
     native.test_suite(name = name, tests = tests)

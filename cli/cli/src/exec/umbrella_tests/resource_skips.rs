@@ -6,7 +6,7 @@ use super::support::launched_phases;
 use super::support::merged_runs;
 use super::support::umbrella_invocation;
 use super::support::umbrella_with_broken_capture;
-use super::support::without_phase_noise;
+use super::support::{collection_failed, without_phase_noise};
 use crate::exec::test_support::Harness;
 use crate::exec::test_support::events_of_kind;
 use crate::exec::test_support::json_events;
@@ -135,7 +135,7 @@ fn check_missing_capture_fails_the_run_and_keeps_valid_partial_runs() {
     assert_eq!(code, 1i32, "{out}{err}");
     assert_eq!(
         without_phase_noise(&err),
-        "dx: collection_failed: lint wrote no sarif capture\n",
+        collection_failed("lint wrote no sarif capture"),
         "{err}"
     );
     assert_eq!(

@@ -265,14 +265,14 @@ cc_toolchain_identity_subject(
     name = "identity_under_test_gcc_arm64",
     compiler = "gcc",
     platforms = ["//tools/platforms:linux_arm64"],
-    target_compatible_with = exec_only("linux_x86_64"),
+    target_compatible_with = exec_only("linux_x86_64", "cc"),
 )
 
 cc_toolchain_identity_subject(
     name = "identity_under_test_gcc_x86_64_cross",
     compiler = "gcc",
     platforms = ["//tools/platforms:linux_x86_64"],
-    target_compatible_with = exec_only("linux_arm64"),
+    target_compatible_with = exec_only("linux_arm64", "cc"),
 )
 
 cc_toolchain_identity_subject(
@@ -850,6 +850,7 @@ resolved_cc_toolchain(
     expected = APPLE_SUPPORT_TOOLCHAIN_ID,
     target_compatible_with = exec_only(
         "macos",
+        "cc",
         platform_constraints("macos_arm64"),
     ),
 )

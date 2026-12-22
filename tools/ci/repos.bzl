@@ -1,5 +1,7 @@
 """Snapshots of the sources of this module that tests read instead of the checkout."""
 
+visibility("private")
+
 _MAX_DIRS = 1000000
 
 SNAP_SUFFIX = ".snap"
@@ -54,9 +56,7 @@ def _data(path, name):
         return path.count("/") == 1
     if name == "pins.json" or path in (".bazelrc", ".bazelignore"):
         return True
-    if path.startswith(".github/workflows/") and name.endswith((".yml", ".yaml")):
-        return True
-    return path == "docs/cli/commands/README.md"
+    return path.startswith(".github/workflows/") and name.endswith((".yml", ".yaml"))
 
 def consumer_fixture_paths(paths):
     """Returns the text files among the consumer fixture paths, grouped by language."""

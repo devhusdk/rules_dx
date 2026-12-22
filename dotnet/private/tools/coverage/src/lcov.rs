@@ -14,8 +14,11 @@ fn workspace_relative(raw: &str, prefixes: &[String]) -> Option<String> {
     while let Some(rest) = path.strip_prefix("./") {
         path = rest.to_owned();
     }
-    let absolute = path.starts_with('/') || path.as_bytes().get(1) == Some(&b':');
-    if path.is_empty() || absolute || path.starts_with("../") || path.starts_with("external/") {
+    if path.is_empty()
+        || dx_path::is_absolute(&path)
+        || path.starts_with("../")
+        || path.starts_with("external/")
+    {
         return None;
     }
     Some(path)
@@ -92,6 +95,13 @@ mod tests {
         let report = "SF:./external/nuget/X.cs\nDA:1,1\nend_of_record\nSF:/usr/src/Y.cs\nDA:2,0\nend_of_record\nSF:D:/z/Z.cs\nend_of_record\nSF:../up/W.cs\nend_of_record\nSF:./pkg/A.cs\nDA:3,1\nend_of_record\n";
         let (out, kept) = normalize(report, &[]);
         assert_eq!(out, "SF:pkg/A.cs\nDA:3,1\nend_of_record\n");
+        assert_eq!(kept, 1);
+    }
+
+    #[test]
+    fn only_a_letter_before_a_colon_names_a_drive() {
+        let (out, kept) = normalize("SF:./1:pkg/A.cs\nend_of_record\n", &[]);
+        assert_eq!(out, "SF:1:pkg/A.cs\nend_of_record\n");
         assert_eq!(kept, 1);
     }
 

@@ -2,6 +2,7 @@
 
 load("@llvm//platforms:common.bzl", "SUPPORTED_EXECS")
 load("@llvm//toolchain:selects.bzl", "platform_resource_dir")
+load("@rules_cc//cc:find_cc_toolchain.bzl", "CC_TOOLCHAIN_TYPE")
 load("@rules_perl//perl:platforms.bzl", PERL_PLATFORMS = "PLATFORMS")
 load("//cc/private/toolchain/msvc:repos.bzl", MSVC_HUB = "HUB_NAME", MSVC_RUNTIME = "RUNTIME_NAME", WINDOWS_SDK = "SDK_NAME")
 load("//core/modules:platforms.bzl", "PLATFORMS")
@@ -9,6 +10,8 @@ load("//d/private/toolchain:pins.bzl", "LDC_CELLS", "LDC_CROSS_CELLS")
 load("//d/private/toolchain:repos.bzl", "ldc_repository_name")
 load("//deploy/private/release/cosign:cosign.bzl", "COSIGN_PLATFORMS")
 load("//rust/private/quality:host.bzl", "CLIPPY_ALL_HOSTS_TAG")
+
+visibility(["//cc/private/toolchain/clang_cl", "//deploy/private/release", "//perl/tests"])
 
 def _repo_name(apparent):
     return Label("@" + apparent + "//:BUILD.bazel").repo_name
@@ -38,7 +41,7 @@ def reached_llvm_repo_message():
     })
 
 _TOOLCHAIN_TYPES = [
-    Label("@bazel_tools//tools/cpp:toolchain_type"),
+    CC_TOOLCHAIN_TYPE,
     Label("//d:toolchain_type"),
     Label("//perl:exec_toolchain_type"),
     Label("//perl:toolchain_type"),

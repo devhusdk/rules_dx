@@ -117,6 +117,7 @@ dx_generated_policy(
 
 policy_subject(
     name = "generated_policy_under_test",
+    fold_shipped_configs = True,
     policy = ":fixture_generated_policy",
 )
 

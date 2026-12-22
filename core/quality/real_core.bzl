@@ -649,10 +649,6 @@ def real_in_main_repo(ctx):
     """Propagation predicate that keeps a quality aspect out of external repositories, where it reports nothing."""
     return ctx.rule.label.repo_name == ""
 
-def real_wired_tools(cfg):
-    """Maps each capability to the sorted tool names the table wires for it."""
-    return {capability: list(tools) for capability, tools in cfg.wired.items()}
-
 _UNPINNED = {capability: support_unpinned_tools(capability) for capability in CAPABILITIES}
 
 def _first_policy_error(cfg, policy, capability, family_ids):

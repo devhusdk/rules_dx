@@ -4,6 +4,7 @@
 	"type": "module",
 	"exports": {
 		".": "./Badge.astro",
+		"./fields": "./fields.ts",
 		"./label": "./label.ts"
 	}
 }

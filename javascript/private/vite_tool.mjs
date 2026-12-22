@@ -8,10 +8,12 @@ import { stripVTControlCharacters } from "node:util";
 
 const DIAGNOSTICS = 1;
 const BIN = `/${process.env.BAZEL_BINDIR}/`;
-const EMPTY_SCOPE = {
+const SCOPE = ".bazel-bin";
+const BIN_LINK = path.join(SCOPE, "bin", path.sep);
+const NEUTRAL_SCOPE = {
 	".gitignore": "*\n",
 	"package.json": "{}\n",
-	"tsconfig.json": "{}\n",
+	"tsconfig.json": '{"compilerOptions":{"useDefineForClassFields":true}}\n',
 };
 
 process.env.ASTRO_TELEMETRY_DISABLED = "1";
@@ -54,18 +56,30 @@ function scratchDir() {
 	return scratch;
 }
 
+function toPosix(file) {
+	return file.split(path.sep).join("/");
+}
+
 function workspacePath(prefix, root, file) {
 	const relative = path.relative(root, path.resolve(file));
+	if (relative.startsWith(BIN_LINK)) {
+		return toPosix(relative.slice(BIN_LINK.length));
+	}
 	const local = relative.startsWith("..") ? file : relative;
-	return path.posix.join(prefix, local.split(path.sep).join("/"));
+	return path.posix.join(prefix, toPosix(local));
+}
+
+function hideBinLink(root, text) {
+	return [path.join(root, BIN_LINK), BIN_LINK]
+		.flatMap((link) => [link, toPosix(link)])
+		.reduce((shown, link) => shown.replaceAll(link, ""), text);
 }
 
 function formatMessage(prefix, root, message) {
 	const loc = message.loc ?? {};
 	const place = message.place?.start ?? message.place ?? {};
-	const reason = stripVTControlCharacters(
-		String(message.reason ?? message.message ?? message),
-	)
+	const clean = (text) => hideBinLink(root, stripVTControlCharacters(text));
+	const reason = clean(String(message.reason ?? message.message ?? message))
 		.split("\n")[0]
 		.trim();
 	const quoted = /\((\d+):(\d+)(?:-\d+:\d+)?\)$/.exec(reason) ?? [];
@@ -79,11 +93,11 @@ function formatMessage(prefix, root, message) {
 	const rule = [message.source, message.ruleId].filter(Boolean).join(":");
 	const lines = [`${where.join(":")}: ${reason}${rule ? ` [${rule}]` : ""}`];
 	if (message.hint) {
-		lines.push(stripVTControlCharacters(String(message.hint)));
+		lines.push(clean(String(message.hint)));
 	}
 	if (!line && message.stack) {
 		lines.push(
-			stripVTControlCharacters(message.stack).replaceAll(`${root}${path.sep}`, `${prefix}/`),
+			clean(message.stack).replaceAll(`${root}${path.sep}`, `${prefix}/`),
 		);
 	}
 	return lines.join("\n");
@@ -239,9 +253,9 @@ function materialize(root, out) {
 }
 
 function linkOutsideAppScope(root, target) {
-	const scope = path.join(root, ".bazel-bin");
+	const scope = path.join(root, SCOPE);
 	fs.mkdirSync(scope);
-	for (const [name, content] of Object.entries(EMPTY_SCOPE)) {
+	for (const [name, content] of Object.entries(NEUTRAL_SCOPE)) {
 		fs.writeFileSync(path.join(scope, name), content);
 	}
 	const link = path.join(scope, "bin");
@@ -253,7 +267,6 @@ async function buildAstro(prefix, outDir, config) {
 	const astro = await importPackage("astro");
 	const scratch = scratchDir();
 	const { root, bin } = materialize(process.cwd(), path.relative("", outDir));
-	const posix = (dir) => dir.split(path.sep).join("/");
 	await reportErrors(prefix, root, () =>
 		astro.build({
 			root,
@@ -265,7 +278,7 @@ async function buildAstro(prefix, outDir, config) {
 			vite: {
 				cacheDir: path.join(scratch, "vite"),
 				plugins: [
-					keepBuildTreePaths(posix(root), posix(bin)),
+					keepBuildTreePaths(toPosix(root), toPosix(bin)),
 					hashSvelteStylesFrom(root),
 				],
 				build: { rolldownOptions: { cwd: root } },

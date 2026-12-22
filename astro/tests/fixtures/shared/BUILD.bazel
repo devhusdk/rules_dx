@@ -22,6 +22,7 @@ write_file(
 js_library(
     name = "support",
     srcs = [
+        "fields.ts",
         "package.json",
         "types.ts",
         ":label",

@@ -21,6 +21,10 @@ describe("astro_build site", () => {
 		expect(html).toMatch(/<p class="badge"[^>]*>Typed package<\/p>/);
 	});
 
+	test("defines the declared class fields of a linked package", () => {
+		expect(html).toMatch(/<p[^>]* id="fields"[^>]*>label<\/p>/);
+	});
+
 	test("keeps the side effects of files outside the app", () => {
 		expect(html).toMatch(/<p[^>]* id="locales"[^>]*>en-GB<\/p>/);
 	});

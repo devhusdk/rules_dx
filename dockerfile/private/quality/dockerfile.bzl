@@ -9,7 +9,6 @@ TOOLS = {
         "config": real_config_flag("//config:config_hadolint"),
         "kind": "file",
         "resources": "light",
-        "shard": "dockerfile",
     },
     "trivy_config": {
         "flag": "trivy",
@@ -17,7 +16,6 @@ TOOLS = {
         "config": real_config_flag("//config:config_trivy_config"),
         "kind": "file",
         "resources": "light",
-        "shard": "dockerfile",
     },
 }
 
@@ -25,13 +23,13 @@ SHARD_SPECS = {
     "real_dockerfile_lint": {
         "capability": "lint",
         "doc": "Additive Dockerfile lint family aspect (hadolint, trivy).",
-        "shard": "dockerfile",
     },
 }
 
 _CFG = real_config(
     tools = TOOLS,
     shard_specs = SHARD_SPECS,
+    shard = "dockerfile",
 )
 
 MEMBER = real_member(_CFG)

@@ -3,7 +3,7 @@ use crate::archive::{OciCompression, oci_compression, zstd_multi_frame_reader};
 use crate::http;
 use crate::oci_scan::{OciChecks, ScanMode, run_trivy, scan_and_report};
 use crate::registry;
-use crate::run::{DeployRun, OwnerGate, deploy_build_mode, placeholder_refusal, tree_bytes};
+use crate::run::{DeployRun, OwnerGate, deploy_build_mode, tree_bytes};
 use crate::signing::{
     CosignError, CosignPin, SignIdentity, SignMode, image_steps, plan_identity, sign_image,
     write_docker_config,
@@ -1270,16 +1270,8 @@ fn oci_main_live(
 ) -> i32 {
     let outdir = run.outdir();
     let signing = &checks.signing;
-    if let Some(error) = placeholder_refusal("oci_deploy", tag) {
-        drop(writeln!(io::stderr(), "{error}"));
+    let Some(secrets) = OCI_GATE.live_secrets(|key: &str| env.or_empty(key), Some(tag)) else {
         return 1;
-    }
-    let secrets = match OCI_GATE.authorize(|key: &str| env.or_empty(key)) {
-        Ok(secrets) => secrets,
-        Err(error) => {
-            drop(writeln!(io::stderr(), "{error}"));
-            return 1;
-        }
     };
     if checks.scan != ScanMode::Off {
         let staged = match oci_build_layout(image, outdir, registry, repository, tag, platform) {

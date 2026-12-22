@@ -1,3 +1,4 @@
+load("@rules_dx//core:platform_key.bzl", "except_on")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//dotnet/tests:fsc_logs.bzl", "fsc_logs")
 load("@rules_dx//rust:defs.bzl", "rust_test")
@@ -21,7 +22,7 @@ real_source_target(
 fsc_logs(
     name = "unused_logs",
     dep = ":fsc_log",
-    target_compatible_with = ["@platforms//os:linux"],
+    target_compatible_with = except_on(["@platforms//os:windows"]),
 )
 
 fsc_logs(
@@ -49,7 +50,7 @@ rust_test(
         "DX_FSC_NULLNESS_LOG": "$(rootpath :nullness_logs)",
     },
     tags = ["no-coverage"],
-    target_compatible_with = ["@platforms//os:linux"],
+    target_compatible_with = except_on(["@platforms//os:windows"]),
     deps = ["@rules_dx//tools/testing:dx_testing"],
 )
 

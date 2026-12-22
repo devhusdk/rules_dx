@@ -90,7 +90,7 @@ def _lua_doc_shard_impl(ctx):
         DocsShardInfo(language = "lua", package = package, shard = action.shard),
     ]
 
-docs_lua_shard = rule(
+lua_doc_shard = rule(
     doc = "Converts one Lua library's doc comments into a DocIr shard with LDoc.",
     implementation = _lua_doc_shard_impl,
     attrs = {
@@ -135,12 +135,3 @@ docs_lua_shard = rule(
     },
     provides = [DocsShardInfo],
 )
-
-def lua_doc_shard(name, lib, package = "", **kwargs):
-    """Declares the DocIr shard of one Lua library."""
-    docs_lua_shard(
-        name = name,
-        lib = lib,
-        package = package,
-        **kwargs
-    )

@@ -138,7 +138,7 @@ def _ruby_doc_shard_impl(ctx):
         _RubyDocShardInfo(files = own, package = package),
     ]
 
-docs_ruby_shard = rule(
+ruby_doc_shard = rule(
     doc = "Converts one Ruby library's public API into a DocIr shard with YARD.",
     implementation = _ruby_doc_shard_impl,
     attrs = {
@@ -173,16 +173,6 @@ docs_ruby_shard = rule(
     provides = [DocsShardInfo],
     toolchains = [_RUBY_TOOLCHAIN],
 )
-
-def ruby_doc_shard(name, lib, package = "", deps = [], **kwargs):
-    """Declares the DocIr shard of one Ruby library."""
-    docs_ruby_shard(
-        name = name,
-        lib = lib,
-        package = package,
-        deps = deps,
-        **kwargs
-    )
 
 def _ruby_doc_runtime_impl(ctx):
     toolchain = ctx.toolchains[_RUBY_TOOLCHAIN]

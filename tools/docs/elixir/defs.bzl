@@ -26,7 +26,7 @@ def _impl(ctx):
         DocsShardInfo(language = "elixir", package = package, shard = action.shard),
     ]
 
-docs_elixir_shard = rule(
+elixir_doc_shard = rule(
     doc = "Converts one Elixir app's public API into a DocIr shard with Code.fetch_docs on the pinned Elixir.",
     implementation = _impl,
     attrs = {
@@ -38,7 +38,3 @@ docs_elixir_shard = rule(
     provides = [DocsShardInfo],
     toolchains = [COREUTILS_TOOLCHAIN_TYPE],
 )
-
-def elixir_doc_shard(name, app, package = "", **kwargs):
-    """Declares the DocIr shard of one Elixir app."""
-    docs_elixir_shard(name = name, app = app, package = package, **kwargs)

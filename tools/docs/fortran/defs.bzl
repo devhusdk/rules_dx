@@ -80,7 +80,7 @@ def _fortran_doc_shard_impl(ctx):
         DocsShardInfo(language = "fortran", package = package, shard = action.shard),
     ]
 
-docs_fortran_shard = rule(
+fortran_doc_shard = rule(
     doc = "Converts one Fortran library's public API into a DocIr shard with FORD.",
     implementation = _fortran_doc_shard_impl,
     attrs = {
@@ -104,12 +104,3 @@ docs_fortran_shard = rule(
     },
     provides = [DocsShardInfo],
 )
-
-def fortran_doc_shard(name, lib, package = "", **kwargs):
-    """Declares the DocIr shard of one Fortran library."""
-    docs_fortran_shard(
-        name = name,
-        lib = lib,
-        package = package,
-        **kwargs
-    )

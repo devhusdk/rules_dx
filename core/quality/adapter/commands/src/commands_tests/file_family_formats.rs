@@ -185,10 +185,13 @@ fn file_family_format_checks_and_fixes_use_each_tool_own_flags() {
         &["--fix-layout"],
         &[("--cache", "false")],
     );
-    let safe = argv_strings(&rubocop_lint_fix(Path::new(BIN), &[rb], None, false));
-    assert!(safe.contains(&"--autocorrect".to_owned()), "{safe:?}");
-    let all = argv_strings(&rubocop_lint_fix(Path::new(BIN), &[rb], None, true));
-    assert!(all.contains(&"--autocorrect-all".to_owned()), "{all:?}");
+    for (unsafe_fixes, flag) in [(false, "--autocorrect"), (true, "--autocorrect-all")] {
+        assert_argv(
+            &rubocop_lint_fix(Path::new(BIN), &[rb], None, unsafe_fixes),
+            &[flag],
+            &[("--cache", "false"), ("--except", "Layout")],
+        );
+    }
 }
 
 #[test]

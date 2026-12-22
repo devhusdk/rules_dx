@@ -116,6 +116,7 @@ mod tests {
             &[
                 "core/deb_closure.bzl",
                 "core/fetch.bzl",
+                "core/fetch_files.bzl",
                 "core/host.bzl",
                 "core/pins/dx_seven_zip.bzl",
                 "core/seven_zip.bzl",
@@ -123,7 +124,7 @@ mod tests {
         ),
         (
             "deploy/private/release/inventory_texts.bzl",
-            &["core/fetch.bzl"],
+            &["core/fetch.bzl", "core/fetch_files.bzl"],
         ),
         ("elixir/private/hex.bzl", &["core/fetch.bzl"]),
         ("elixir/private/lock/hex_repo.bzl", &["core/fetch.bzl"]),
@@ -133,7 +134,11 @@ mod tests {
         ),
         (
             "erlang/private/toolchain/archives.bzl",
-            &["core/deb_closure.bzl", "core/fetch.bzl"],
+            &[
+                "core/deb_closure.bzl",
+                "core/fetch.bzl",
+                "core/fetch_files.bzl",
+            ],
         ),
         ("fortran/private/toolchain/repos.bzl", &["core/fetch.bzl"]),
         (
@@ -145,6 +150,7 @@ mod tests {
             &[
                 "core/deb_closure.bzl",
                 "core/fetch.bzl",
+                "core/fetch_files.bzl",
                 "core/host.bzl",
                 "haskell/private/toolchain/package_db.bzl",
             ],
@@ -154,9 +160,8 @@ mod tests {
             &[
                 "core/deb_closure.bzl",
                 "core/fetch.bzl",
+                "core/fetch_files.bzl",
                 "core/host.bzl",
-                "core/jammy_runtime.bzl",
-                "core/pins/dx_jammy.bzl",
             ],
         ),
         ("javascript/private/dev_hub.bzl", &[]),
@@ -186,6 +191,7 @@ mod tests {
             "qt/private/toolchain/archives.bzl",
             &[
                 "core/fetch.bzl",
+                "core/fetch_files.bzl",
                 "core/host.bzl",
                 "core/pins/dx_qt.bzl",
                 "core/pins/dx_seven_zip.bzl",
@@ -242,9 +248,7 @@ mod tests {
             &[
                 "core/deb_closure.bzl",
                 "core/fetch.bzl",
-                "core/jammy_runtime.bzl",
-                "core/pins/dx_jammy.bzl",
-                "typescript/private/playwright/closure.bzl",
+                "core/fetch_files.bzl",
             ],
         ),
     ];
@@ -289,6 +293,38 @@ mod tests {
             "ruby/private/seven_zip.bzl",
             "ruby_seven_zip",
             "fetches the 7-Zip extractor of the host",
+        ),
+    ];
+
+    const PENDING_LANGUAGE_LOADS: &[(&str, &str)] = &[
+        (
+            "core/private/toolchains_hub.bzl",
+            "ocaml/private/toolchain/repos.bzl",
+        ),
+        (
+            "core/quality/artifacts/extension.bzl",
+            "ocaml/private/quality/repos.bzl",
+        ),
+        (
+            "core/quality/artifacts/ocaml_duniverse.bzl",
+            "ocaml/private/toolchain/pins.bzl",
+        ),
+        (
+            "core/quality/families/avro.bzl",
+            "avro/private/providers.bzl",
+        ),
+        (
+            "core/quality/families/capnproto.bzl",
+            "capnproto/private/providers.bzl",
+        ),
+        (
+            "core/quality/families/flatbuffers.bzl",
+            "flatbuffers/private/defs.bzl",
+        ),
+        ("core/quality/families/php.bzl", "php/private/providers.bzl"),
+        (
+            "core/quality/families/thrift.bzl",
+            "thrift/private/defs.bzl",
         ),
     ];
 
@@ -626,6 +662,68 @@ mod tests {
         found
     }
 
+    fn language_dirs(root: &Path, files: &Files) -> BTreeSet<String> {
+        files
+            .keys()
+            .filter_map(|file| file.split_once('/'))
+            .map(|(dir, _)| dir)
+            .filter(|dir| root.join(dir).join("lang.json").is_file())
+            .map(str::to_owned)
+            .collect()
+    }
+
+    fn is_test(file: &str) -> bool {
+        file.ends_with("_tests.bzl") || file.contains("/tests/")
+    }
+
+    fn core_language_loads(
+        files: &Files,
+        languages: &BTreeSet<String>,
+    ) -> BTreeSet<(String, String)> {
+        let mut found = BTreeSet::new();
+        for (file, bzl) in files {
+            if !file.starts_with("core/") || is_test(file) {
+                continue;
+            }
+            for loaded in bzl
+                .loads
+                .iter()
+                .filter_map(|label| resolve_load(label, file))
+            {
+                if loaded
+                    .split_once('/')
+                    .is_some_and(|(dir, _)| languages.contains(dir))
+                {
+                    let _new = found.insert((file.clone(), loaded));
+                }
+            }
+        }
+        found
+    }
+
+    fn language_load_drift(
+        files: &Files,
+        languages: &BTreeSet<String>,
+        pending: &[(&str, &str)],
+    ) -> Vec<String> {
+        let actual = core_language_loads(files, languages);
+        let listed: BTreeSet<(String, String)> = pending
+            .iter()
+            .map(|pair| (pair.0.to_owned(), pair.1.to_owned()))
+            .collect();
+        let mut found: Vec<String> = actual
+            .difference(&listed)
+            .map(|pair| format!("{} loads {}", pair.0, pair.1))
+            .collect();
+        found.extend(listed.difference(&actual).map(|pair| {
+            format!(
+                "{} no longer loads {}; remove it from PENDING_LANGUAGE_LOADS",
+                pair.0, pair.1
+            )
+        }));
+        found
+    }
+
     type Repos = BTreeMap<String, Files>;
 
     fn archive_texts() -> Repos {
@@ -937,6 +1035,23 @@ mod tests {
         assert!(
             found.is_empty(),
             "a cached repository rule's key covers the visibility line of every .bzl file it loads, so adding a consumer to one of these files re-fetches every download that loads it; use visibility(\"//...\"):\n{}",
+            found.join("\n")
+        );
+    }
+
+    #[test]
+    fn no_core_file_loads_a_language_file() {
+        let (root, files) = source_texts();
+        let languages = language_dirs(&root, &files);
+        assert!(
+            !languages.is_empty(),
+            "no directory under {} has a lang.json",
+            root.display()
+        );
+        let found = language_load_drift(&files, &languages, PENDING_LANGUAGE_LOADS);
+        assert!(
+            found.is_empty(),
+            "every consumer of a core .bzl file also loads what it loads, so a repo with one language would load another; move the code to the language's directory or read it from lang.json, and never add to PENDING_LANGUAGE_LOADS:\n{}",
             found.join("\n")
         );
     }
@@ -1280,12 +1395,43 @@ mod tests {
             ])),
             ["core/fetch.bzl"]
         );
-        assert!(
+        assert_eq!(
             consumer_lists(&texts(&[
                 ("lang/private/repos.bzl", rule.as_str()),
                 ("core/fetch.bzl", "visibility(\"//...\")\n"),
-            ]))
-            .is_empty()
+            ])),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn a_core_file_loading_a_language_file_is_found_outside_tests() {
+        let loads = "load(\"@rules_dx//lang/private:providers.bzl\", \"P\")\nload(\"//tools:shared.bzl\", \"S\")\nload(\":own.bzl\", \"O\")\n";
+        let files = texts(&[
+            ("core/family.bzl", loads),
+            ("core/family_tests.bzl", loads),
+            ("core/tests/family.bzl", loads),
+            ("lang/private/quality.bzl", loads),
+        ]);
+        let languages = BTreeSet::from(["lang".to_owned()]);
+        let kept = ("core/family.bzl", "lang/private/providers.bzl");
+        assert_eq!(
+            language_load_drift(&files, &languages, &[]),
+            ["core/family.bzl loads lang/private/providers.bzl"]
+        );
+        assert_eq!(
+            language_load_drift(&files, &languages, &[kept]),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            language_load_drift(
+                &files,
+                &languages,
+                &[kept, ("core/family.bzl", "lang/defs.bzl")]
+            ),
+            [
+                "core/family.bzl no longer loads lang/defs.bzl; remove it from PENDING_LANGUAGE_LOADS"
+            ]
         );
     }
 

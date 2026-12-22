@@ -375,7 +375,7 @@ LANGS = json.decode("""{
           "real_avro_typecheck_aspect"
         ]
       },
-      "bzl": "core/quality:families/generation.bzl",
+      "bzl": "core/quality:families/avro.bzl",
       "classes": [
         "avro"
       ],
@@ -504,7 +504,7 @@ LANGS = json.decode("""{
           "real_capnp_typecheck_aspect"
         ]
       },
-      "bzl": "core/quality:families/generation.bzl",
+      "bzl": "core/quality:families/capnproto.bzl",
       "classes": [
         "capnp"
       ],
@@ -1460,7 +1460,7 @@ LANGS = json.decode("""{
           "real_flatbuffers_typecheck_aspect"
         ]
       },
-      "bzl": "core/quality:families/generation.bzl",
+      "bzl": "core/quality:families/flatbuffers.bzl",
       "classes": [
         "flatbuffers"
       ],
@@ -3654,7 +3654,6 @@ LANGS = json.decode("""{
         "build --@rules_dx//config:clippy_output_diagnostics=true",
         "build --@rules_dx//config:rustc_output_diagnostics=true",
         "build:windows --@rules_dx//config:toolchain_linker_preference=rust",
-        "build --@rules_dx//config:pipelined_compilation=true",
         "build --@rules_dx//config:transitive_srcs_in_inputs=true",
         "build --@rules_dx//config:extra_rustc_flags=--deny=warnings",
         "build --@rules_dx//config:extra_exec_rustc_flags=--deny=warnings",
@@ -4102,7 +4101,7 @@ LANGS = json.decode("""{
           "real_thrift_typecheck_aspect"
         ]
       },
-      "bzl": "core/quality:families/generation.bzl",
+      "bzl": "core/quality:families/thrift.bzl",
       "classes": [
         "thrift"
       ],
@@ -4432,6 +4431,16 @@ LANGS = json.decode("""{
               }
             }
           }
+        },
+        {
+          "name": "wasm",
+          "platforms": [
+            "wasip1_wasm32",
+            "web_wasm32"
+          ],
+          "side": "target",
+          "target": "@rules_dx//zig/private/wasm:{platform}",
+          "type": "@rules_dx//zig:target_toolchain_type"
         }
       ],
       "platforms": [

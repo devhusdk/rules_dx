@@ -19,7 +19,8 @@ pub const ROW_LABELS_PATH: &str = "tools/docs/support_matrix/row_labels.json";
 
 pub const CONSUMER_LABELS_PATH: &str = "tools/docs/support_matrix/consumer_labels.json";
 
-pub const ROW_TESTS_COMMAND: &str = "bazel run //tools/docs/support_matrix:row_tests -- <platform>";
+pub const ROW_TESTS_COMMAND: &str =
+    "bazel run //tools/docs/support_matrix:row_tests -- bazel <platform>";
 
 #[derive(Debug)]
 pub enum SupportMatrixError {

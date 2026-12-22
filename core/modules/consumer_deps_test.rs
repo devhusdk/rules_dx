@@ -9,7 +9,7 @@ mod tests {
     use std::fs;
     use std::path::Path;
 
-    const UNPINNED: &[&str] = &["bazel_features", "tar.bzl", "rules_batch"];
+    const UNPINNED: &[&str] = &["tar.bzl", "rules_batch"];
 
     const NON_REGISTRY_OVERRIDES: [&str; 3] =
         ["archive_override", "git_override", "local_path_override"];
@@ -33,10 +33,9 @@ mod tests {
             module.bazel_dep_version(name),
             module.override_version(name),
         ) {
-            (Err(error), _) => problems.push(error.to_string()),
             (Ok(_), Err(_)) if archived => {}
             (Ok(_), Err(ModuleError::OverrideNotFound { .. })) => {}
-            (Ok(_), Err(error)) => problems.push(error.to_string()),
+            (Err(error), _) | (Ok(_), Err(error)) => problems.push(error.to_string()),
             (Ok(floor), Ok(tested)) if floor.value == tested.value => {}
             (Ok(floor), Ok(tested)) => problems.push(format!(
                 "single_version_override {name:?} is {} but its bazel_dep is {}",

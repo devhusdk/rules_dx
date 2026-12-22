@@ -10,13 +10,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 
-/**
- * Writes the "jvm api v1" JSON that {@code jvm_convert} reads, for every JVM doc adapter.
- *
- * <p>The document has {@code format} 1, {@code language}, {@code tool}, {@code tool_version} and
- * {@code symbols}. Links inside docs are {@code [label](jvm:<qualified>[(T,...)])}, using the key
- * described on {@link Symbol#overload}.
- */
+/** Writes the "jvm api v1" JSON that {@code jvm_convert} reads, for every JVM doc adapter. */
 public final class ApiRecordWriter {
   /** One documented parameter. */
   public static final class Param {
@@ -52,21 +46,12 @@ public final class ApiRecordWriter {
     }
   }
 
-  /**
-   * One public symbol. {@code overload}, {@code returns} and {@code memberOf} are null when absent.
-   */
+  /** One public symbol. */
   public static final class Symbol {
-    /**
-     * The qualified name, which joins packages and types with {@code .}; nested types use {@code .}
-     * too and a constructor is {@code pkg.Type.Type}.
-     */
+    /** The name joined with {@code .}, nested types too; a constructor is {@code pkg.Type.Type}. */
     public final String qualified;
 
-    /**
-     * The erased simple type names of the parameters, with arrays and varargs written {@code T[]},
-     * or null. The reader joins them with {@code ,} and no spaces to form the key {@code
-     * pkg.Type.name(int,String)}.
-     */
+    /** The erased simple parameter types, with arrays and varargs written {@code T[]}, or null. */
     public final List<String> overload;
 
     /** The kind, such as class or method. */

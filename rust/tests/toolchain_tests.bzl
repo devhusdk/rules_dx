@@ -5,6 +5,8 @@ load("//core/modules:versions.bzl", "RUSTFMT_VERSION", "RUST_VERSION")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//rust/private/toolchain:bindings.bzl", "CLIPPY_TOOLCHAIN_TYPE", "RUSTFMT_TOOLCHAIN_TYPE", "RUST_TOOLCHAIN_TYPE")
 
+visibility("private")
+
 _AT = "@"
 _RUSTC = "default_linux_x86_64_" + RUST_VERSION.replace(".", "_") + "_rust_toolchain"
 _RUSTFMT = "rustfmt_linux_x86_64_" + RUSTFMT_VERSION.replace(".", "_")

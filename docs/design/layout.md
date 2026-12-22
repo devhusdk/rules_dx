@@ -6,7 +6,6 @@ This page fixes the repository layout.
 
 - The repo is one Bazel module, `rules_dx`. Users add one `bazel_dep`.
 - Language rule sets are `bazel_dep`s of `rules_dx` at their `# floor:` versions. Bazel fetches a rule set only when a loaded `.bzl` file needs it.
-- Core never loads a language `.bzl` file, except `core/quality/tools.bzl`, which loads the `_tools.bzl` files.
 - dx loads a language's quality aspects only when the workspace has that language's files.
 - The PHP, Lua and Qt rules live in `php/`, `lua/` and `qt/`, like every other language. Once rules_dx 0.1.0 is in the Bazel Central Registry they move to the rule-set modules `rules_php`, `rules_lua` and `rules_qt`. The rules for rule-set modules on the design pages apply from that move.
 - rules_dx owns the rule-set modules. It depends on each like any upstream rule set, and each depends back as a normal `bazel_dep`.
@@ -112,6 +111,7 @@ examples/   tested examples
 
 - `core/modules/lang.schema.json` fixes its fields. A test validates every manifest against it.
 - Every platform the rules support is in `platforms` or in `unsupported`, which maps it to the reason. A gap with no established reason says `unknown`. Tool rows and the support matrix read the reason from here and never repeat it.
+- A rule or a part of a language that runs on fewer platforms than its language has a row in `core/platforms/limits.bzl`. `compat_cases` and `unsupported` in `core/cells.bzl` take the name of the language or the row, so `dx` prints the reason when you ask for such a target.
 - It drives quality registration, the dx ecosystem registry, `dx init`, the support matrix and the per-language docs.
 - Its `quality` entry names the aspect file and its aspects. dx loads the file when the workspace has a file with an extension in `file_extensions` or a name in `file_names` alone or before a dot.
 - `quality.classes` lists the file classes of its quality taxonomy row, keyed by `quality.family` or else by `name`.
@@ -127,9 +127,3 @@ examples/   tested examples
 - `dx update` rewrites the files. Nobody edits them by hand.
 - The manifest `pins` field names the language's pin files.
 - A rule-set module reads its own `pins.json` with its own extension, and `dx update` rewrites it in that module's repo.
-
-## Generated files
-
-- A generated file carries a diff test against its generator.
-- Never edit a generated file by hand. Change the source and regenerate.
-- The generators for `lang.json` and `pins.json` outputs live in `tools/`.

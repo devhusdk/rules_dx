@@ -1,5 +1,8 @@
+use dx_error::exit_byte;
+use dx_error::tool::{Failure, Outcome, usage};
+
 use crate::simctl::{device, list};
-use crate::util::{Env, Failure, Outcome, exit_code, usage};
+use crate::util::Env;
 use crate::xcode::Tools;
 
 pub const PREFIX: &str = "dx-apple-test-simulator";
@@ -71,7 +74,7 @@ pub fn create(
     let created = tools.xcrun(&["simctl", "create", &name, &device_type, &runtime]);
     if !created.success() {
         return Err(Failure {
-            code: exit_code(created.code),
+            code: exit_byte(created.code),
             message: format!(
                 "xcrun simctl create failed: {}{}",
                 created.stdout, created.stderr
@@ -84,7 +87,7 @@ pub fn create(
     if !booted.success() {
         quiet(tools, &["simctl", "delete", &udid]);
         return Err(Failure {
-            code: exit_code(booted.code),
+            code: exit_byte(booted.code),
             message: format!("simulator {udid} did not boot"),
         });
     }

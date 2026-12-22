@@ -7,6 +7,8 @@ load("//core/testing:defs.bzl", "starlark_test")
 load("//tools/testing:action_input.bzl", "LINUX_X86_64", "action_input_test")
 load("//tools/testing:analysis_actions.bzl", "single_action")
 
+visibility(["//erlang/tests/fixtures/negative/declared_dep", "//erlang/tests/fixtures/negative/declared_header", "//erlang/tests/fixtures/negative/listed_srcs", "//erlang/tests/fixtures/negative/missing_dep", "//erlang/tests/fixtures/negative/undeclared_header"])
+
 def _warnings_as_errors_impl(ctx):
     env = analysistest.begin(ctx)
     action = single_action(env, "ERLC")

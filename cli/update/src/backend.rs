@@ -19,6 +19,7 @@ use dx_adopt::dependency_sets::HexBackend;
 use dx_adopt::dependency_sets::NpmBackend;
 use dx_adopt::dependency_sets::{self, Ecosystem, ResolvedSet, Selection};
 use dx_adopt::lock_hubs;
+use dx_atomic_fs::path_io::PathIoError;
 use dx_error::DxError;
 use dx_error::code::ErrorCode;
 use dx_path::host::Os;
@@ -451,11 +452,10 @@ pub fn cargo_binary_label(repo: &str) -> String {
     format!("@{repo}//rust:cargo_binary")
 }
 
-#[must_use]
 #[inline]
-pub fn cargo_tool_labels(workspace: &Path) -> (String, String) {
-    let repo = dx_module_bazel::rules_dx_repo(workspace);
-    (cargo_binary_label(&repo), rustc_binary_label(&repo))
+pub fn cargo_tool_labels(workspace: &Path) -> Result<(String, String), PathIoError> {
+    let repo = dx_module_bazel::rules_dx_repo(workspace)?;
+    Ok((cargo_binary_label(&repo), rustc_binary_label(&repo)))
 }
 
 #[must_use]

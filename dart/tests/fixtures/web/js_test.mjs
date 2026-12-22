@@ -1,4 +1,4 @@
-import assert from "node:assert";
+import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 
 const jsPath = process.argv.slice(2).find((f) => f.endsWith(".js"));

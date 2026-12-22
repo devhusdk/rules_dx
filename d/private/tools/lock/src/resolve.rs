@@ -355,16 +355,6 @@ impl<'input> Dub<'input> {
             })
     }
 
-    #[must_use]
-    #[inline]
-    pub fn spec(hub: &dx_families::Hub) -> Spec {
-        Spec {
-            ecosystem: hub.ecosystem.clone(),
-            manifest: vec![hub.manifest.clone()],
-            state: hub.state.iter().cloned().collect(),
-        }
-    }
-
     fn versions(&self, name: &str) -> Result<Vec<(Version, String)>, Error> {
         let url = versions_url(name);
         let body = self
@@ -698,6 +688,6 @@ pub fn run_process(args: &[String]) -> i32 {
         eprintln!("dub has no registry entry");
         return 2;
     };
-    let spec = Dub::spec(hub);
+    let spec = Spec::from(hub);
     dx_lock::run_process(&spec, &Dub::new(&spec, &HttpFetch::new()), args)
 }

@@ -97,17 +97,17 @@ fn located_finding(line: &str, files: &[&str]) -> Result<FileFinding, ParseError
 fn positioned(row: u64, message: &str) -> (u64, &str) {
     let lead = format!("At line {row}, ");
     let Some(tail) = message.strip_prefix(lead.as_str()) else {
-        return (1, message);
+        return (0, message);
     };
     let Some(after) = tail.strip_prefix("column ") else {
-        return (1, tail);
+        return (0, tail);
     };
     match after.split_once(", ") {
         Some((column, rest)) if !rest.is_empty() => match column.parse::<u64>() {
-            Ok(parsed) => (parsed.max(1), rest),
-            Err(_) => (1, tail),
+            Ok(parsed) => (parsed, rest),
+            Err(_) => (0, tail),
         },
-        _ => (1, tail),
+        _ => (0, tail),
     }
 }
 
@@ -166,7 +166,6 @@ mod tests {
             &files,
         )
         .expect("parsed");
-        assert_eq!(plain[0].finding.start.column, 1);
         assert_eq!(plain[0].finding.message, "module too long");
         let lined = parse_elvis(
             b"a.erl:3:line_length:At line 3, it is long\n",

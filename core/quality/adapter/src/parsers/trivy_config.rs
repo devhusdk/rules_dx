@@ -1,4 +1,4 @@
-use super::common::{FileFinding, ParseError, as_text, code_name, known_spelled, point};
+use super::common::{FileFinding, ParseError, as_text, code_name, known_spelled};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "trivy_config";
@@ -66,12 +66,10 @@ pub fn parse_trivy_config(
                 cause
                     .and_then(|cause| cause.get(key))
                     .and_then(serde_json::Value::as_u64)
-                    .filter(|line| *line > 0)
             };
-            let first = line("StartLine").unwrap_or(1);
-            let (start, _) = point(first, 1);
+            let start = TextPosition::reported(line("StartLine"), None);
             let end = line("EndLine")
-                .filter(|last| *last > first)
+                .filter(|last| *last > start.line)
                 .map(|last| TextPosition {
                     line: last,
                     column: 1,
@@ -98,6 +96,7 @@ pub fn parse_trivy_config(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Place;
 
     const DIRTY: &str = r#"{"SchemaVersion":2,"Results":[{"Target":"Dockerfile","Class":"config","Type":"dockerfile","MisconfSummary":{"Successes":0,"Failures":2},"Misconfigurations":[{"ID":"DS-0002","Title":"Image user should not be 'root'","Severity":"HIGH","CauseMetadata":{"StartLine":1,"EndLine":3}},{"ID":"DS-0026","Title":"No HEALTHCHECK defined","Severity":"LOW","CauseMetadata":{}}]}]}"#;
 
@@ -123,8 +122,7 @@ mod tests {
         assert_eq!(findings[0].finding.start.line, 1);
         assert_eq!(findings[0].finding.end.map(|end| end.line), Some(3));
         assert_eq!(findings[1].finding.severity, ToolSeverity::Info);
-        assert_eq!(findings[1].finding.start.line, 1);
-        assert!(findings[1].finding.end.is_none());
+        assert_eq!(findings[1].finding.place(), Place::File);
     }
 
     #[test]

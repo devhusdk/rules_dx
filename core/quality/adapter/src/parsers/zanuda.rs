@@ -1,7 +1,7 @@
 use serde::Deserialize;
 
-use super::common::{FileFinding, ParseError, code_name, known_native};
-use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
+use super::common::{FileFinding, ParseError, code_name, finding, known_native};
+use crate::{ColumnEncoding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "zanuda";
 
@@ -33,13 +33,6 @@ struct Line {
     message: String,
 }
 
-fn position(line: u64) -> Result<TextPosition, ParseError> {
-    if line == 0 {
-        return Err(ParseError::shape(TOOL, "line 0 in a finding"));
-    }
-    Ok(TextPosition { line, column: 1 })
-}
-
 #[inline]
 pub fn parse_zanuda(
     report: &[u8],
@@ -66,20 +59,18 @@ pub fn parse_zanuda(
             return Err(ParseError::shape(TOOL, "finding with an empty rule id"));
         }
         let checked = known_native(TOOL, files, &parsed.location.path)?;
-        findings.push(FileFinding {
-            file: checked.to_owned(),
-            finding: Finding {
-                tool_id: TOOL.to_owned(),
-                rule_id: parsed.code.value,
-                message: parsed.message.trim_end().to_owned(),
-                severity: ToolSeverity::Warning,
-                start: position(parsed.location.range.start.line)?,
-                end: None,
-                suggestions: Vec::new(),
-                encoding: ColumnEncoding::Scalars,
-                related: Vec::new(),
+        findings.push(finding(
+            TOOL,
+            checked,
+            parsed.code.value,
+            parsed.message.trim_end().to_owned(),
+            ToolSeverity::Warning,
+            TextPosition {
+                line: parsed.location.range.start.line,
+                column: 1,
             },
-        });
+            ColumnEncoding::Scalars,
+        ));
     }
     Ok(findings)
 }
@@ -183,12 +174,6 @@ mod tests {
         let empty_code = DIRTY.replace("\"if_bool\"", "\"\"");
         assert!(
             parse_zanuda(empty_code.as_bytes(), Some(0i32), &FILES)
-                .err()
-                .is_some()
-        );
-        let line_zero = DIRTY.replace("\"line\":1", "\"line\":0");
-        assert!(
-            parse_zanuda(line_zero.as_bytes(), Some(0i32), &FILES)
                 .err()
                 .is_some()
         );

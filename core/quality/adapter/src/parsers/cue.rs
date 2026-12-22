@@ -3,7 +3,7 @@ use std::path::Path;
 
 use super::common::{
     FileFinding, ParseError, as_text, code_name, diff_paths, finding, known_relative, path_row_col,
-    unformatted_at,
+    unformatted_at, unplaced,
 };
 use crate::ToolSeverity;
 
@@ -63,23 +63,23 @@ fn syntax_errors(stderr: &str, files: &[&str], cwd: &Path) -> Result<Vec<FileFin
                 (!relative.is_empty()).then_some((relative, row, column))
             })
         else {
-            return Err(ParseError::shape(
+            findings.push(unplaced(
                 TOOL,
-                format!("error without a location: {message}"),
-            ));
+                files,
+                String::new(),
+                message,
+                ToolSeverity::Error,
+            )?);
+            continue;
         };
         let file = known_relative(TOOL, files, cwd, path)?;
-        let (placed_line, placed_col) = within_file(file, row, column);
         findings.push(finding(
             TOOL,
             file,
             String::new(),
             message,
             ToolSeverity::Error,
-            TextPosition {
-                line: placed_line,
-                column: placed_col,
-            },
+            within_file(file, row, column),
             ColumnEncoding::Scalars,
         ));
     }
@@ -129,6 +129,7 @@ fn vet_errors(
         }
         let message = line.trim_end().trim_end_matches(':').to_owned();
         let mut located: Vec<(&str, u64, u64)> = Vec::new();
+        let mut elsewhere = None;
         while let Some(next) = lines
             .get(index)
             .filter(|n| n.starts_with(char::is_whitespace))
@@ -136,8 +137,9 @@ fn vet_errors(
             index = index.saturating_add(1);
             if let Some((path, row, column)) = path_row_col(next.trim()) {
                 let relative = path.strip_prefix("./").unwrap_or(path);
-                if let Ok(file) = known_relative(TOOL, known, cwd, relative) {
-                    located.push((file, row, column));
+                match known_relative(TOOL, known, cwd, relative) {
+                    Ok(file) => located.push((file, row, column)),
+                    Err(unknown) => elsewhere = Some(unknown),
                 }
             }
         }
@@ -145,40 +147,39 @@ fn vet_errors(
             .iter()
             .find(|pair| owned.contains(&pair.0))
             .or_else(|| located.first());
-        let Some(&(file, row, column)) = pick else {
-            return Err(ParseError::shape(
+        findings.push(match (pick, elsewhere) {
+            (Some(&(file, row, column)), _) => finding(
                 TOOL,
-                format!("error without a known location: {message}"),
-            ));
-        };
-        let (placed_line, placed_col) = within_file(file, row, column);
-        findings.push(finding(
-            TOOL,
-            file,
-            String::new(),
-            message,
-            ToolSeverity::Error,
-            TextPosition {
-                line: placed_line,
-                column: placed_col,
-            },
-            ColumnEncoding::Scalars,
-        ));
+                file,
+                String::new(),
+                message,
+                ToolSeverity::Error,
+                within_file(file, row, column),
+                ColumnEncoding::Scalars,
+            ),
+            (None, Some(unknown)) => {
+                return Err(ParseError::shape(TOOL, format!("{message}: {unknown}")));
+            }
+            (None, None) => unplaced(TOOL, owned, String::new(), message, ToolSeverity::Error)?,
+        });
     }
     Ok(findings)
 }
 
-fn within_file(file: &str, row: u64, column: u64) -> (u64, u64) {
+fn within_file(file: &str, row: u64, column: u64) -> TextPosition {
     let Ok(text) = std::fs::read_to_string(file) else {
-        return (row, column);
+        return TextPosition { column, line: row };
     };
     let rows: Vec<&str> = text.lines().collect();
     let last = rows.len().max(1) as u64;
-    let line = row.clamp(1, last);
+    let line = row.min(last);
     let width = rows
         .get(usize::try_from(line.saturating_sub(1)).unwrap_or(0))
         .map_or(0, |text_line| text_line.len()) as u64;
-    (line, column.clamp(1, width.saturating_add(1)))
+    TextPosition {
+        column: column.min(width.saturating_add(1)),
+        line,
+    }
 }
 
 #[cfg(test)]
@@ -249,11 +250,12 @@ mod tests {
                 .is_some()
         );
         let missing = "stat /tmp/dx-scratch/gone.cue: no such file or directory\n";
-        assert!(
-            parse_cue(b"", missing.as_bytes(), Some(1i32), &files(), scratch())
-                .err()
-                .is_some()
-        );
+        let shown = parse_cue(b"", missing.as_bytes(), Some(1i32), &files(), scratch())
+            .expect("the error is shown");
+        assert_eq!(shown.len(), 1);
+        assert_eq!(shown[0].file, files()[0]);
+        assert_eq!(shown[0].finding.message, missing.trim_end());
+        assert_eq!(shown[0].finding.severity, ToolSeverity::Error);
         assert!(
             parse_cue(&[0xff], b"", Some(0i32), &files(), scratch())
                 .err()
@@ -320,11 +322,11 @@ mod tests {
                 .err()
                 .is_some()
         );
-        assert!(
-            parse_cue_vet(b"", b"boom\n", Some(1i32), &owned, &vet_files(), scratch())
-                .err()
-                .is_some()
-        );
+        let shown = parse_cue_vet(b"", b"boom\n", Some(1i32), &owned, &vet_files(), scratch())
+            .expect("the error is shown");
+        assert_eq!(shown.len(), 1);
+        assert_eq!(shown[0].file, owned[0]);
+        assert_eq!(shown[0].finding.message, "boom");
     }
 
     #[test]

@@ -219,7 +219,13 @@ impl RealBackend {
             let out = self.run(tool_id, tool, &invocation, scratch)?;
             let found = parsed(
                 tool_id,
-                parse_pkl_eval(&out.stdout, &out.stderr, out.code, &known),
+                parse_pkl_eval(
+                    &out.stdout,
+                    &out.stderr,
+                    out.code,
+                    &absolute.to_string_lossy(),
+                    &known,
+                ),
             )?;
             for item in found {
                 if owned.contains(&item.file.as_str()) {

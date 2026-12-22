@@ -565,7 +565,7 @@ mod tests {
     #[test]
     fn dropping_the_guard_kills_and_reaps_the_child() {
         let child = KillOnDrop::new(
-            std::process::Command::new(env::var_os("DX_PROCESS_PROBE").unwrap())
+            Command::new(env::var_os("DX_PROCESS_PROBE").unwrap())
                 .arg("--hold")
                 .spawn()
                 .unwrap(),

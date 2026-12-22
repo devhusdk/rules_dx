@@ -1,9 +1,10 @@
 use dx_error::tool::{reject, report};
-use dx_os_sys_core::args::expand_arguments;
+use dx_tool_sys::args::expand_arguments;
 use std::fs;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
+#[must_use]
 #[inline]
 pub fn archiver(argv: &[String]) -> i32 {
     match expand_arguments(argv) {

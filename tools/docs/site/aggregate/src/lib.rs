@@ -1,8 +1,7 @@
 extern crate alloc;
 
 use alloc::collections::{BTreeMap, BTreeSet};
-use alloc::fmt::{self, Write as _};
-use core::error::Error;
+use alloc::fmt::Write as _;
 use core::iter;
 use std::fs;
 use std::io::{self, Write as _};
@@ -31,77 +30,30 @@ pub struct Rendered {
     pub summary: String,
 }
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum AggregateError {
-    CaseCollision {
-        first: String,
-        second: String,
-    },
-    CreateDir {
-        path: PathBuf,
-        source: io::Error,
-    },
-    DuplicatePage {
-        id: String,
-    },
-    EncodeRecords(serde_json::Error),
+    #[error(
+        "API pages for '{first}' and '{second}' differ only in case and would collide on case-insensitive file systems"
+    )]
+    CaseCollision { first: String, second: String },
+    #[error("cannot create '{}': {source}", .path.display())]
+    CreateDir { path: PathBuf, source: io::Error },
+    #[error("two shards define the API page for '{id}'")]
+    DuplicatePage { id: String },
+    #[error("cannot encode search records: {0}")]
+    EncodeRecords(#[source] serde_json::Error),
+    #[error("shard '{path}' is not a valid DocIr shard: {error}")]
     InvalidShard {
         error: documentation_ir::Error,
         path: String,
     },
+    #[error("the shards name no symbols")]
     NoSymbols,
+    #[error(transparent)]
     Read(PathIoError),
+    #[error(transparent)]
     Write(PathIoError),
-}
-
-impl fmt::Display for AggregateError {
-    #[inline]
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::CaseCollision {
-                ref first,
-                ref second,
-            } => write!(
-                f,
-                "API pages for '{first}' and '{second}' differ only in case and would collide on case-insensitive file systems"
-            ),
-            Self::CreateDir {
-                ref path,
-                ref source,
-            } => {
-                write!(f, "cannot create '{}': {source}", path.display())
-            }
-            Self::DuplicatePage { ref id } => {
-                write!(f, "two shards define the API page for '{id}'")
-            }
-            Self::EncodeRecords(ref error) => write!(f, "cannot encode search records: {error}"),
-            Self::InvalidShard {
-                ref error,
-                ref path,
-            } => {
-                write!(f, "shard '{path}' is not a valid DocIr shard: ")?;
-                fmt::Display::fmt(error, f)
-            }
-            Self::NoSymbols => f.write_str("the shards name no symbols"),
-            Self::Read(ref error) | Self::Write(ref error) => error.fmt(f),
-        }
-    }
-}
-
-impl Error for AggregateError {
-    #[inline]
-    fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match *self {
-            Self::CreateDir { ref source, .. } => Some(source),
-            Self::EncodeRecords(ref error) => Some(error),
-            Self::Read(ref error) | Self::Write(ref error) => Some(error),
-            Self::CaseCollision { .. }
-            | Self::DuplicatePage { .. }
-            | Self::InvalidShard { .. }
-            | Self::NoSymbols => None,
-        }
-    }
 }
 
 struct Titles<'titles> {

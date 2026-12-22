@@ -4,7 +4,7 @@ load("//cli/launcher:defs.bzl", "DxLaunchInfo", "native_launch_descriptor_path")
 load("//core:resources.bzl", "dx_check_resources")
 load("//core:rlocation.bzl", "rlocation_path")
 load("//core/testing:providers.bzl", "DxSubjectInfo", "display_label")
-load(":config.bzl", "DxDeployConfigInfo", "DxRegistryArtifactsInfo")
+load(":config.bzl", "DEPLOY_TOOL", "DxDeployConfigInfo", "DxRegistryArtifactsInfo", "deployment_budget")
 load(":sbom.bzl", "DxSbomFileInfo")
 load(":validate.bzl", "parse_size_budget", "size_budget_error")
 
@@ -180,3 +180,14 @@ deployment = rule(
         ),
     },
 )
+
+def tool_deployment(name, artifacts, build_mode, sbom, size_budget, attrs, **kwargs):
+    """Declares the deployment that runs the shared deploy tool on the config target `<name>_config`."""
+    deployment(
+        name = name,
+        build_mode = build_mode,
+        config = ":" + name + "_config",
+        deploy = DEPLOY_TOOL,
+        sbom = sbom,
+        **(deployment_budget(name, size_budget, artifacts) | attrs | kwargs)
+    )

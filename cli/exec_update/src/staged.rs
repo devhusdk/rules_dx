@@ -42,7 +42,7 @@ impl Drop for Scratch {
 
 pub(super) struct ToolRun {
     pub launched: io::Result<dx_process::ChildStatus>,
-    pub wrote: Option<Vec<String>>,
+    pub wrote: Option<String>,
 }
 
 pub(super) struct StagedError {
@@ -64,7 +64,7 @@ fn open_up(dir: &Path) {
             continue;
         };
         if meta.is_dir() {
-            dx_os_sys::fs::make_writable(&path);
+            dx_tool_sys::fs::make_writable(&path);
             open_up(&path);
         }
     }
@@ -119,8 +119,7 @@ pub(super) fn run_staged_core(
     if let Some(wrote) = ran.wrote {
         return Err(StagedError {
             message: format!(
-                "failed to {verb} {name}: {} (restored); {} must only write into its scratch output folder",
-                wrote.join(", "),
+                "failed to {verb} {name}: {wrote}; {} must only write into its scratch output folder",
                 run.tool_name()
             ),
             code: Some(ErrorCode::CheckWrote.name()),

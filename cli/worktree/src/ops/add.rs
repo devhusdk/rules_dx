@@ -470,7 +470,7 @@ pub(super) fn disk_pressure(
 ) -> Result<(bool, Option<Warning>), WorktreeError> {
     let low = low_disk(host, &pool.base);
     let low_now = low.is_some();
-    let mut warning = low.map(|found| reclaim_locked(pool, host, Some(slot), found, lock).warning);
+    let mut warning = low.map(|found| reclaim_locked(pool, host, Some(slot), found, lock));
     if let Some((dropped, still_low)) = make_room(pool, host, branch, reuse)? {
         let advice = if still_low { PRUNE_ADVICE } else { "" };
         match warning.as_mut() {
@@ -700,7 +700,7 @@ pub(super) fn clean_slot(host: &dyn Host, path: &Path) -> Result<(), WorktreeErr
         .filter(|entry| !entry.is_empty() && !entry.starts_with("bazel-"))
     {
         let full = path.join(entry.trim_end_matches('/'));
-        dx_os_sys::fs::make_writable(&full);
+        dx_tool_sys::fs::make_writable(&full);
         if entry.ends_with('/') && !host.remove_tree(&full) {
             return Err(unclean(format!("{entry} cannot be deleted")));
         }

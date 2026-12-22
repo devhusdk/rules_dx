@@ -690,7 +690,7 @@ fn file_family_format_checks_and_fixes_use_each_tool_own_flags_part12() {
     );
     assert_argv(
         &opa_check(Path::new(BIN), &[rego]),
-        &["check", "--max-errors=-1"],
+        &["check", "--strict", "--max-errors=-1"],
         &[("--format", "json")],
     );
     let html = Path::new("/scratch/templates/a.html");

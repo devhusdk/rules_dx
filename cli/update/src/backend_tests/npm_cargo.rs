@@ -376,7 +376,7 @@ fn cargo_tool_labels_name_the_consumer_rules_dx_repo() {
     )
     .expect("module");
     assert_eq!(
-        cargo_tool_labels(workspace),
+        cargo_tool_labels(workspace).expect("labels"),
         (
             "@dx//rust:cargo_binary".to_owned(),
             "@dx//rust:rustc_binary".to_owned()

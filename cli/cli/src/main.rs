@@ -594,7 +594,16 @@ fn locate_workspace(invocation: &mut Invocation) -> Result<PathBuf, i32> {
             pre_exec_code(),
         ));
     }
-    plan::set_rules_dx_repo(&workspace);
+    if let Err(error) = plan::set_rules_dx_repo(&workspace)
+        && !is_discovery_exempt(invocation.command)
+    {
+        return Err(startup_failure(
+            invocation.output,
+            ErrorCode::UnreadableWorkspace,
+            &format!("cannot resolve workspace: {error}"),
+            pre_exec_code(),
+        ));
+    }
     invocation.build_for_platform();
     if let Some(note) = args::bare_scope_note(invocation, &workspace, &cwd) {
         eprintln!("{note}");

@@ -108,6 +108,7 @@ fn parse(
             names,
             rels: &[],
             staged: names,
+            subject: None,
             texts: &[],
         },
     )

@@ -10,13 +10,16 @@ use core::str;
 use quality_adapter::dockerfile_guard::dockerfile_guard;
 use quality_adapter::parsers::actionlint::parse_actionlint;
 use quality_adapter::parsers::ansible_lint::parse_ansible_lint;
-use quality_adapter::parsers::bicep::{bicep_syntax_error, parse_bicep_format, parse_bicep_lint};
+use quality_adapter::parsers::bicep::{
+    bicep_build_compile_error, bicep_syntax_error, parse_bicep_format, parse_bicep_lint,
+};
 use quality_adapter::parsers::buildifier::parse_buildifier;
 use quality_adapter::parsers::capnp::parse_capnp;
 use quality_adapter::parsers::cfn_lint::parse_cfn_lint;
 use quality_adapter::parsers::checkmake::parse_checkmake;
 use quality_adapter::parsers::clang_format::parse_clang_format;
 use quality_adapter::parsers::cmakelint::parse_cmakelint;
+use quality_adapter::parsers::container_structure_test::parse_container_structure_test;
 use quality_adapter::parsers::credo::parse_credo;
 use quality_adapter::parsers::csharpier::parse_csharpier;
 use quality_adapter::parsers::cue::{parse_cue, parse_cue_vet};
@@ -64,9 +67,14 @@ use quality_adapter::parsers::staticcheck::parse_staticcheck;
 use quality_adapter::parsers::swift_format::parse_swift_format;
 use quality_adapter::parsers::swift_lint::parse_swift_lint;
 use quality_adapter::parsers::terraform::parse_terraform;
+use quality_adapter::parsers::terraform_validate::{
+    parse_terraform_init, parse_terraform_validate,
+};
 use quality_adapter::parsers::tflint::parse_tflint;
 use quality_adapter::parsers::thrift::parse_thrift;
 use quality_adapter::parsers::topiary::parse_topiary;
+use quality_adapter::parsers::trivy_config::parse_trivy_config;
+use quality_adapter::parsers::trivy_image_config::parse_trivy_image_config;
 use quality_adapter::parsers::weeder::parse_weeder;
 use quality_adapter::parsers::zanuda::parse_zanuda;
 use quality_adapter::parsers::zig_ast_check::parse_zig_ast_check;
@@ -123,11 +131,13 @@ use quality_parsers_scripting::shellcheck::parse_shellcheck;
 use quality_parsers_scripting::shfmt::parse_shfmt;
 use quality_parsers_scripting::sorbet::parse_sorbet;
 use quality_parsers_scripting::stylua::parse_stylua;
-use quality_preflight::{cloudformation_preflight, sqlfluff_preflight};
+use quality_preflight::{cloudformation_preflight, sqlfluff_preflight, terraform_preflight};
 use quality_result::proto::Diagnostic;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
 use std::path::{MAIN_SEPARATOR, Path, PathBuf};
+
+pub const OCI_LAYOUT_DIR_REL: &str = "dx-oci-layout";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Output {
@@ -154,6 +164,7 @@ pub struct Batch<'a> {
     pub names: &'a [&'a str],
     pub rels: &'a [&'a str],
     pub staged: &'a [&'a str],
+    pub subject: Option<&'a str>,
     pub texts: &'a [&'a [u8]],
 }
 
@@ -235,6 +246,14 @@ pub fn parse_output(
         }
         "csharpier" => parse_csharpier(&out.stderr, out.code, names),
         "cue" => parse_cue(&out.stdout, &out.stderr, out.code, names, cwd),
+        "bicep_build" => return bicep_build(tool_id, out, batch),
+        "container_structure_test" => parse_container_structure_test(
+            &out.stdout,
+            &out.stderr,
+            out.code,
+            batch.subject.unwrap_or_default(),
+            names.first().copied().unwrap_or_default(),
+        ),
         "cue_vet" => {
             let known = known(batch);
             let module = cwd.join(cue_module_of(tool_id, batch, &known)?);
@@ -424,6 +443,17 @@ pub fn parse_output(
         "taplo" => parse_taplo_lint(&out.stderr, out.code, names),
         "taplo_format" => parse_taplo_format_check(&out.stderr, out.code, names),
         "terraform" => parse_terraform(&out.stdout, &out.stderr, out.code, names, cwd),
+        "terraform_init" => parse_terraform_init(
+            &out.stdout,
+            &out.stderr,
+            out.code,
+            checked_dir(batch),
+            &known(batch),
+        ),
+        "terraform_preflight" => return terraform_preflight(tool_id, out, batch),
+        "terraform_validate" => {
+            parse_terraform_validate(&out.stdout, out.code, checked_dir(batch), &known(batch))
+        }
         "tflint" => {
             return scratch_relative(tool_id, batch, true, |shown| {
                 parse_tflint(&out.stdout, out.code, shown)
@@ -441,6 +471,17 @@ pub fn parse_output(
             parse_tombi(&report, &out.stderr, out.code, names)
         }
         "topiary" => parse_topiary(&out.stdout, out.code, names),
+        "trivy_config" | "trivy_config_arm" | "trivy_config_chart" => {
+            return trivy_config(tool_id, parser, out, batch);
+        }
+        "trivy_image_config" => parse_trivy_image_config(
+            &out.stdout,
+            &out.stderr,
+            out.code,
+            OCI_LAYOUT_DIR_REL,
+            batch.subject.unwrap_or_default(),
+            names.first().copied().unwrap_or_default(),
+        ),
         "typos" => parse_typos(&out.stdout, out.code, names),
         "typstyle" => parse_typstyle(&out.stdout, &out.stderr, out.code, names, cwd),
         "vale" => parse_vale(vale_report(out), out.code, names),
@@ -759,6 +800,125 @@ fn known<'a>(batch: &Batch<'a>) -> Vec<&'a str> {
     known
 }
 
+fn checked_dir<'a>(batch: &Batch<'a>) -> &'a Path {
+    batch
+        .names
+        .first()
+        .and_then(|name| Path::new(*name).parent())
+        .unwrap_or(batch.cwd)
+}
+
+fn bicep_build(
+    tool_id: &str,
+    out: &Output,
+    batch: &Batch<'_>,
+) -> Result<Vec<FileFinding>, Failure> {
+    if out.code == Some(0i32) || bicep_build_compile_error(&out.stderr) {
+        return Ok(Vec::new());
+    }
+    Err(Failure::Execution {
+        detail: format!(
+            "bicep build {} failed: {}",
+            batch.rels.join(" "),
+            String::from_utf8_lossy(&out.stderr).trim()
+        ),
+        tool_id: tool_id.to_owned(),
+    })
+}
+
+fn terraform_preflight(
+    tool_id: &str,
+    out: &Output,
+    batch: &Batch<'_>,
+) -> Result<Vec<FileFinding>, Failure> {
+    let execution = |detail: String| Failure::Execution {
+        detail,
+        tool_id: tool_id.to_owned(),
+    };
+    let problems = match out.code {
+        Some(0) => return Ok(Vec::new()),
+        Some(terraform_preflight::EXIT_PROBLEMS) => {
+            terraform_preflight::parse_report(&String::from_utf8_lossy(&out.stdout))
+                .map_err(execution)?
+        }
+        code => {
+            return Err(execution(format!(
+                "{} exited {code:?}: {}",
+                terraform_preflight::SUBCOMMAND,
+                String::from_utf8_lossy(&out.stderr).trim()
+            )));
+        }
+    };
+    Ok(problems
+        .into_iter()
+        .map(|(file, problem)| {
+            let owned = batch.staged.iter().find(|name| Path::new(**name) == file);
+            let (name, line, column, message) = if let Some(name) = owned {
+                (*name, problem.line, problem.column, problem.message)
+            } else {
+                let shown = file
+                    .strip_prefix(batch.cwd)
+                    .unwrap_or(&file)
+                    .to_string_lossy()
+                    .replace('\\', "/");
+                let first = batch.names.first().copied().unwrap_or_default();
+                let message = format!("{shown}:{}: {}", problem.line, problem.message);
+                (first, 1, 1, message)
+            };
+            preflight_finding(
+                tool_id,
+                name,
+                Problem {
+                    column,
+                    line,
+                    message,
+                    rule: terraform_preflight::RULE_MODULE_SOURCE,
+                },
+            )
+        })
+        .collect())
+}
+
+fn trivy_config(
+    tool_id: &str,
+    parser: &str,
+    out: &Output,
+    batch: &Batch<'_>,
+) -> Result<Vec<FileFinding>, Failure> {
+    let chart = batch.cwd.join(batch.subject.unwrap_or_default());
+    let mut targets: Vec<(String, &str)> = Vec::new();
+    for (index, &name) in batch.names.iter().enumerate() {
+        let path = Path::new(name);
+        match parser {
+            "trivy_config_arm" => targets.push((format!("{index}.json"), name)),
+            "trivy_config_chart" => {
+                if let Ok(rel) = path.strip_prefix(&chart) {
+                    targets.push((rel.to_string_lossy().replace('\\', "/"), name));
+                }
+            }
+            _ => {
+                targets.push((name.to_owned(), name));
+                if let Some(base) = path.file_name() {
+                    targets.push((base.to_string_lossy().into_owned(), name));
+                }
+            }
+        }
+    }
+    let known: Vec<&str> = targets.iter().map(|target| target.0.as_str()).collect();
+    let mut found = parse_trivy_config(&out.stdout, &out.stderr, out.code, &known)
+        .map_err(|err| failure(tool_id, err))?;
+    for each in &mut found {
+        if let Some(target) = targets.iter().find(|target| target.0 == each.file) {
+            target.1.clone_into(&mut each.file);
+        }
+        if parser != "trivy_config" {
+            each.finding.start = TextPosition { line: 1, column: 1 };
+            each.finding.end = None;
+        }
+    }
+    Ok(found)
+}
+
 fn cue_module_of(tool_id: &str, batch: &Batch<'_>, known: &[&str]) -> Result<String, Failure> {
     let rels: Vec<String> = known
         .iter()
@@ -801,7 +961,10 @@ pub fn cue_module_root(modules: &[String], rel: &str) -> String {
 }
 
 fn reports_dependencies(parser: &str) -> bool {
-    matches!(parser, "cue_vet" | "opa_check" | "pkl_eval")
+    matches!(
+        parser,
+        "cue_vet" | "opa_check" | "pkl_eval" | "terraform_init" | "terraform_validate"
+    )
 }
 
 #[inline]
@@ -1368,6 +1531,7 @@ pub fn diagnose(
             names: &names,
             rels: &rels,
             staged: &staged,
+            subject: stage.subject.as_deref(),
             texts: &texts,
         };
         parse_output(tool_id, parser, &out, &batch).map_err(|failure| Failed {

@@ -2,8 +2,8 @@ use super::check::{
     cue_module_file, cue_vet_group, cue_vet_spec, group_by_parent, pkl_load_only, terraform_mirrors,
 };
 use super::config_tools::{
-    ARM_DIR_REL, DOCKER_ARCHIVE_REL, OCI_LAYOUT_DIR_REL, helm_chart_root, preflight_binary,
-    preflight_invocation, structure_test_configs, trivy_severities,
+    ARM_DIR_REL, DOCKER_ARCHIVE_REL, helm_chart_root, preflight_binary, preflight_invocation,
+    structure_test_configs, trivy_severities,
 };
 use super::schema::{breaking_image, check_buf_config, matching_import};
 use super::split::{CheckInput, SplitCheck, tokenized};
@@ -17,7 +17,7 @@ use core::str::from_utf8;
 use quality_commands::commands;
 use quality_commands::launch::ResolvedTool;
 use quality_exec_schema::schema::{EXECROOT, Rendered, SCRATCH, SCRATCH_JSON};
-use quality_parse::cue_module_roots;
+use quality_parse::{OCI_LAYOUT_DIR_REL, cue_module_roots};
 use quality_preflight::api_spec_preflight;
 use quality_preflight::terraform_preflight;
 use serde_json::Value;
@@ -1307,7 +1307,9 @@ fn terraform(
         .map(|name| (name.clone(), staged_path(input.scratch_root, name)))
         .collect();
     let mut explicit = Explicit::default();
-    for dir in group_by_parent(input.scratch_root, &sources).keys() {
+    for (dir, members) in &group_by_parent(input.scratch_root, &sources) {
+        let checked: Vec<String> = members.iter().map(|member| member.1.clone()).collect();
+        explicit.checked.extend(vec![Some(checked); 3]);
         let abs_dir = if dir == "." {
             input.scratch_root.to_path_buf()
         } else {
@@ -1354,6 +1356,7 @@ fn bicep_scan(
             &staged_path(input.scratch_root, name),
         ));
         explicit.gates.push(Gate::default());
+        explicit.checked.push(Some(vec![name.clone()]));
         explicit
             .stdout_to
             .push(Some(format!("{SCRATCH}/{ARM_DIR_REL}/{index}.json")));
@@ -1368,6 +1371,7 @@ fn bicep_scan(
         if_ok: false,
         optional: true,
     });
+    explicit.checked.push(None);
     explicit.stdout_to.push(None);
     explicit.made.dirs.push(format!("{SCRATCH}/{ARM_DIR_REL}"));
     explicit
@@ -1411,6 +1415,7 @@ fn trivy_config(input: &CheckInput<'_>, files: &[String]) -> Result<Explicit, Ru
                 &[&file],
             ));
             explicit.gates.push(Gate::default());
+            explicit.checked.push(Some(vec![name.clone()]));
             explicit.invocations.push(commands::trivy_config_check(
                 &input.tool.binary,
                 &file,
@@ -1430,6 +1435,7 @@ fn trivy_config(input: &CheckInput<'_>, files: &[String]) -> Result<Explicit, Ru
             ));
             explicit.gates.push(Gate::default());
         }
+        explicit.checked.push(Some(vec![name.clone()]));
     }
     Ok(explicit)
 }

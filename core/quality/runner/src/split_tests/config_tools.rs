@@ -113,7 +113,7 @@ fn trivy_config_scans_a_chart_directory_in_plan_and_parse() {
         request,
         root,
     };
-    let mut ran = run(argv[1..].to_vec(), 0i32, Vec::new());
+    let mut ran = step_run(&planned, 0, 0i32);
     ran.stdout = br#"{"Results":[{"Target":"templates/pod.yaml","Misconfigurations":[{"ID":"KSV001","Title":"privileged","Severity":"HIGH","CauseMetadata":{"StartLine":3}}]}]}"#.to_vec();
     let mut found = capture(vec![ran]);
     found.convergence = Convergence::Stable;
@@ -196,15 +196,11 @@ fn trivy_config_scans_the_arm_templates_of_the_bicep_files_that_compile() {
         checks[2].command.argv.last().map(String::as_str),
         Some(scratch_path(SCRATCH, "dx-bicep-arm").as_str())
     );
-    let args = |at: usize| checks[at].command.argv[1..].to_vec();
-    let mut built = run(args(0), 0i32, Vec::new());
+    let mut built = step_run(&planned, 0, 0i32);
     built.stdout = b"{}".to_vec();
-    let broken = run(
-        args(1),
-        1i32,
-        b"/b.bicep(1,1) : Error BCP018: Expected the \"=\" character.".to_vec(),
-    );
-    let mut scanned = run(args(2), 0i32, Vec::new());
+    let mut broken = step_run(&planned, 1, 1i32);
+    broken.stderr = b"/b.bicep(1,1) : Error BCP018: Expected the \"=\" character.".to_vec();
+    let mut scanned = step_run(&planned, 2, 0i32);
     scanned.stdout = br#"{"Results":[{"Target":"0.json","Misconfigurations":[{"ID":"AVD-AZU-0001","Title":"open","Severity":"HIGH","CauseMetadata":{"StartLine":9}}]}]}"#.to_vec();
     let mut found = capture(vec![built, broken, scanned]);
     found.convergence = Convergence::Stable;

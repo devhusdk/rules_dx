@@ -177,6 +177,7 @@ fn checked(
             names: &[name],
             rels: &[workspace],
             staged: &[name],
+            subject: None,
             texts: &[],
         },
     )

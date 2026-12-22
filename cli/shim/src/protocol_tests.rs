@@ -123,6 +123,29 @@ fn the_rules_dx_repo_builds_from_source_and_never_uses_a_release() {
 }
 
 #[test]
+fn the_rules_dx_module_names_its_own_version() {
+    let cases = [
+        (
+            "module(\n    name = \"rules_dx\",\n    version = \"0.0.1\",\n    bazel_compatibility = [\">=10.0.0\"],\n)\n",
+            Some("0.0.1"),
+        ),
+        (
+            "module(version = \"1.2.3\", name = \"rules_dx\")\n",
+            Some("1.2.3"),
+        ),
+        ("module(name = \"rules_dx\")\n", None),
+        ("module(name = \"rules_dx\", version = VERSION)\n", None),
+        ("module(name = \"rules_dx\", version = \"soon\")\n", None),
+        ("module(name = \"app\", version = \"1.2.3\")\n", None),
+    ];
+    for (text, want) in cases {
+        let dir = workspace(&format!("{text}{}", module("9.9.9")));
+        let got = own_version(&dir.path().join("MODULE.bazel")).expect("reads");
+        assert_eq!(got.as_deref(), want, "{text}");
+    }
+}
+
+#[test]
 fn source_overrides_of_rules_dx_build_from_source() {
     let dep = module("1.2.3");
     let overrides = [

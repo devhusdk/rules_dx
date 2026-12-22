@@ -296,7 +296,8 @@ How it picks and runs dx:
    `HEAD` has changed. In a slot, the shim runs the last one that built, and
    builds it only when there is none. So adding or releasing a slot never builds
    the slot's sources, and Bazel never runs in the main checkout.
-   `dx worktree prune` cleans these builds up.
+   `dx worktree prune` cleans these builds up. `dx --version` in a slot prints
+   the version in the slot's `MODULE.bazel` and builds nothing.
 5. The shim runs the binary with the same arguments, stdin, stdout and stderr,
    and sets `DX_SHIM=1`.
 

@@ -45,6 +45,7 @@ rust_library(
         "src/adopt/init_files.rs",
         "src/adopt/status.rs",
         "src/adopt/status_tools.rs",
+        "src/adopt/status_unsupported.rs",
         "src/adopt/upgrade.rs",
         "src/adopt/watch.rs",
         "src/adopt/wiring.rs",
@@ -125,6 +126,7 @@ rust_library(
         "//cli/tool_resolve:dx_tool_resolve",
         "//cli/update:dx_update",
         "//cli/worktree:dx_worktree",
+        "//core/quality:dx_unsupported",
     ],
 )
 
@@ -306,6 +308,7 @@ rust_test(
         "src/adopt/init_files.rs",
         "src/adopt/status.rs",
         "src/adopt/status_tools.rs",
+        "src/adopt/status_unsupported.rs",
         "src/adopt/test_support.rs",
         "src/adopt/upgrade.rs",
         "src/adopt/watch.rs",
@@ -438,6 +441,7 @@ rust_test(
         "//cli/tool_resolve:dx_tool_resolve",
         "//cli/update:dx_update",
         "//cli/worktree:dx_worktree",
+        "//core/quality:dx_unsupported",
         "//core/quality/result:quality_result",
         "//tools/testing:dx_testing",
         "@dx_crates//base64",

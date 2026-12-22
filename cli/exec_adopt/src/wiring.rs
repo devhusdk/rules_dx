@@ -50,10 +50,10 @@ pub(super) fn report(
 
 #[cfg(test)]
 mod tests {
-    use crate::adopt::init_files::Drift;
-    use crate::adopt::init_files::Mode;
-    use crate::adopt::init_files::{self, InitFile, Kind};
-    use crate::adopt::test_support;
+    use crate::init_files::Drift;
+    use crate::init_files::Mode;
+    use crate::init_files::{self, InitFile, Kind};
+    use crate::test_support;
     use std::fs;
 
     use std::path::Path;
@@ -65,8 +65,8 @@ mod tests {
     use dx_error::code::ErrorCode;
     use dx_error::{DxError, ErrorKind};
 
-    use crate::adopt::agents;
-    use crate::adopt::test_support::{Truncated, invocation};
+    use crate::agents;
+    use crate::test_support::{Truncated, invocation};
     use dx_testing::cli::{dx_notes, stderr_diagnostics};
     use dx_worktree::setup;
 

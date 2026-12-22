@@ -68,17 +68,7 @@ def escript_stub_tests(name, size):
         expected_observations = "\n".join([
             "subject " + aspect_label,
             "field erlc_info=False",
-            "aspect_field aspect_seen=True",
-            "aspect_field field_count=1",
-            "aspect_field has_subject=True",
-            "aspect_field subject_label=" + aspect_label,
-            "aspect_field transitive_count=0",
             "subject " + label,
             "field runnable=True",
-            "aspect_field aspect_seen=True",
-            "aspect_field field_count=1",
-            "aspect_field has_subject=True",
-            "aspect_field subject_label=" + label,
-            "aspect_field transitive_count=0",
         ]),
     )

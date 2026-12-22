@@ -20,13 +20,14 @@ dx test //dart/...
 ### Pub dependencies
 
 To use pub packages, list them in `dependencies` or `dev_dependencies` of
-your root `pubspec.yaml` and run `dx generate --apply`. It writes the missing
-`pubspec.lock` with `pub get` from the pinned Dart SDK. The lock pins each
-package to a sha256. `dx update` moves the versions later. A pubspec that
-lists no package gets no lock and no hub.
+your root `pubspec.yaml` and run `dx generate --apply`. It writes
+`pubspec.lock` and adds the `@pub_deps` hub to `MODULE.bazel`. A hub is a
+Bazel repository that holds one target per locked package.
+`dx update --apply` moves the versions later. A pubspec that lists no package
+gets no lock and no hub.
 
-Then declare a hub with the `pub` extension. A hub is a Bazel repository that
-holds one target per locked package:
+For a `pubspec.yaml` in another directory, declare the hub yourself, then run
+`dx generate --apply` to write its lock:
 
 ```python
 pub = use_extension("@rules_dx//dart:extensions.bzl", "pub")

@@ -105,7 +105,7 @@ dx class, as ecosystem (languages): manifest; state; hub. The lock is `<ecosyste
 
 ## Stanza
 
-- `dx init --apply` and `dx generate --apply` write the `use_extension`, tag and `use_repo` lines for each set whose lock no stanza names.
+- `dx init --apply` and `dx generate --apply` write the `use_extension`, tag and `use_repo` lines for a set at the workspace root whose lock exists and no stanza names. `uv`, `npm` and `pub` sets in other directories get them too.
 - The stanza names only `@rules_dx` labels and adds no `bazel_dep`.
 
 ## Lock step

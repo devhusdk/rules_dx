@@ -27,7 +27,6 @@ subject //patches/with_cfg:probe_plain
 field value=set
 subject //patches/with_cfg:probe_select
 field value=set""",
-    ignored_observations = ["aspect_field "],
     mode = "analysis",
     subjects = fixed_values_subjects("probe"),
 )

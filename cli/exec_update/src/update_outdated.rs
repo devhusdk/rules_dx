@@ -58,6 +58,8 @@ const ARCHIVE_LIMIT: u64 = 2 * 1024 * 1024 * 1024;
 
 const DOCUMENT_LIMIT: u64 = 10 * 1024 * 1024;
 
+const UNPACKED_LIMIT: u64 = 64 * 1024 * 1024;
+
 const COMMAND_MODE: &str = "default";
 
 const LOOKUP_WORKERS: usize = 8;
@@ -159,6 +161,17 @@ impl Fetch for HttpFetch {
         self.client()?
             .text(url, &[], DOCUMENT_LIMIT)
             .map_err(http_error)
+    }
+
+    fn get_gzip(&self, url: &str) -> Result<String, DxError> {
+        let packed = self
+            .client()?
+            .bytes(url, &[], DOCUMENT_LIMIT)
+            .map_err(http_error)?;
+        let text = dx_archive::gunzip(packed.as_slice(), UNPACKED_LIMIT)
+            .map_err(|error| DxError::failure(format!("cannot unpack {url}: {error}")))?;
+        String::from_utf8(text)
+            .map_err(|error| DxError::failure(format!("{url} is not UTF-8: {error}")))
     }
 }
 
@@ -1444,6 +1457,37 @@ pub(crate) mod tests {
             "HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
         );
         assert_eq!(plain_fetch().get(&url), Err(DxError::failure("HTTP 500")));
+    }
+
+    #[test]
+    fn http_fetch_unpacks_a_gzip_file() {
+        let packed = dx_archive::gzip(b"Package: a\n").unwrap();
+        let (base, _) = dx_testing::http::serve(move |target| {
+            let body = match target {
+                "/packed.gz" => packed.clone(),
+                "/plain.gz" => b"Package: a\n".to_vec(),
+                _ => return None,
+            };
+            Some(dx_testing::http::Reply {
+                body,
+                content_type: "application/x-gzip",
+            })
+        })
+        .unwrap();
+        let fetch = plain_fetch();
+        assert_eq!(
+            fetch.get_gzip(&format!("{base}/packed.gz")),
+            Ok("Package: a\n".to_owned())
+        );
+        drop(
+            fetch
+                .get_gzip(&format!("{base}/plain.gz"))
+                .expect_err("not a gzip file"),
+        );
+        assert_eq!(
+            fetch.get_gzip(&format!("{base}/gone.gz")),
+            Err(DxError::failure("HTTP 404"))
+        );
     }
 
     #[test]

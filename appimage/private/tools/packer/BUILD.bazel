@@ -30,6 +30,7 @@ rust_library(
 
 subcommand_binary(
     name = "appimage_packer",
+    argv0_entry = "appimage_packer::run_by_argv0",
     entry = "appimage_packer::run",
     lib = ":appimage_packer_lib",
     stderr = "expected at least 13 arguments, got 1",

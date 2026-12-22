@@ -95,9 +95,7 @@ impl Failure {
             | DependencySetsError::NotUtf8 { .. }
             | DependencySetsError::OutsideWorkspace { .. }
             | DependencySetsError::Read { .. }
-            | DependencySetsError::StaleCabalLock { .. }
-            | DependencySetsError::StaleCpanLock { .. }
-            | DependencySetsError::StaleJuliaLock { .. }
+            | DependencySetsError::StaleLock { .. }
             | DependencySetsError::UnsupportedCargoHub { .. }
             | DependencySetsError::UnsupportedGoLayout { .. }
             | DependencySetsError::UnsupportedMavenHub { .. }

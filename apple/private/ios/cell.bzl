@@ -23,6 +23,7 @@ PLATFORM_SUPPORT = platform_support(
     "APPLE_HOSTS",
     [["@platforms//os:ios"], ["@platforms//os:macos"]],
     [Label("@platforms//os:ios"), Label("@platforms//os:macos")],
+    "apple",
 )
 
 APPLE_HOSTS = compatible_with(PLATFORM_SUPPORT)

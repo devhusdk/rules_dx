@@ -80,6 +80,7 @@ go_library(
         "tsconfig.go",
         "walkfollow.go",
         "webcomponent.go",
+        "written.go",
         "xmldecoder.go",
     ],
     embedsrcs = [

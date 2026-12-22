@@ -428,6 +428,12 @@ func (l *rustLang) finish(args language.GenerateArgs, walked []string, edition s
 		if to, ok := names.renamed[current.scriptDep]; ok {
 			current.scriptDep = to
 		}
+		current.cargoDeps.file = args.File
+		if args.File != nil {
+			if old := matchingRule(args.File.Rules, result.Gen[i]); old != nil {
+				current.cargoDeps.computed = len(splitDeps(args.File, old.Attr("deps")).rest) > 0
+			}
+		}
 		result.Imports[i] = current
 	}
 	setCoverageLib(args.Config, args.File, result.Gen)

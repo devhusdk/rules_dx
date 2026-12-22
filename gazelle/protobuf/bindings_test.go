@@ -293,3 +293,18 @@ func TestGeneratedBindingDepsMatchWrittenLabels(t *testing.T) {
 		})
 	}
 }
+
+func TestResolvedDepsFillInConstants(t *testing.T) {
+	const resolve = "# gazelle:resolve protobuf dep/dep.proto //dep\n# gazelle:resolve protobuf win/win.proto //win\n"
+	for _, tc := range []struct{ name, top, deps, want string }{
+		{"list", "", `["//win:win"]`, `["//dep", "//win"]`},
+		{"constant", "COMMON = [\"//hand:x\"]\n", `COMMON`, `COMMON + ["//dep", "//win"]`},
+		{"constant with a dep", "COMMON = [\"@//dep\"]\n", `COMMON + ["//hand:x"]`, `COMMON + ["//hand:x", "//win"]`},
+		{"loaded constant", "load(\"//:x.bzl\", \"COMMON\")\n", `COMMON`, `COMMON`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fixture.CheckMergedDeps(t, NewLanguage, map[string]string{"app.proto": "syntax = \"proto3\";\nimport \"dep/dep.proto\";\nimport \"win/win.proto\";\n"},
+				tc.top+resolve+"\nproto_library(\n    name = \"app_proto\",\n    srcs = [\"app.proto\"],\n    deps = "+tc.deps+",\n)\n", tc.want)
+		})
+	}
+}

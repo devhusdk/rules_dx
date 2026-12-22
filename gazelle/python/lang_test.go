@@ -1222,3 +1222,18 @@ func TestGenerateKeepsConditionalSources(t *testing.T) {
 		t.Errorf("BUILD = %q, want conditional srcs kept as %q", got, want)
 	}
 }
+
+func TestResolvedDepsFillInConstants(t *testing.T) {
+	const resolve = "# gazelle:resolve python dep //lib/dep\n# gazelle:resolve python win //lib/win\n"
+	for _, tc := range []struct{ name, top, deps, want string }{
+		{"list", "", `["//lib/win:win"]`, `["//lib/dep", "//lib/win"]`},
+		{"constant", "COMMON = [\"//hand:x\"]\n", `COMMON`, `COMMON + ["//lib/dep", "//lib/win"]`},
+		{"constant with a dep", "COMMON = [\"@//lib/dep\"]\n", `COMMON + ["//hand:x"]`, `COMMON + ["//hand:x", "//lib/win"]`},
+		{"loaded constant", "load(\"//:x.bzl\", \"COMMON\")\n", `COMMON`, `COMMON`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fixture.CheckMergedDeps(t, NewLanguage, map[string]string{"app.py": "import dep\nimport win\n"},
+				tc.top+resolve+"\npython_library(\n    name = \"app\",\n    srcs = [\"app.py\"],\n    deps = "+tc.deps+",\n)\n", tc.want)
+		})
+	}
+}

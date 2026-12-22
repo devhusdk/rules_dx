@@ -275,6 +275,8 @@ An import resolves in this order:
 
 Gazelle sets these attributes only when the rule lacks them. Set one yourself to keep your value. Gazelle never removes them. A rule marked `# keep` owns the sources in its `srcs`; Gazelle generates no rule for them.
 
+When `deps` uses a constant, as in `deps = COMMON`, Gazelle keeps it and adds only the dependencies it lacks. Gazelle reads a constant only when the same BUILD file assigns it once. For any other constant or call it adds nothing and prints the dependencies to check.
+
 - Java and Kotlin: each `*Test.java` or `*Test.kt` gets its own test named in snake case, such as `greet_test`. A handwritten rule that lists a test source in `srcs` owns it. Mark a dependency no import gives with `# keep`.
 - Java and Kotlin: an `android.*` or `dalvik.*` import selects `android_java_library` or `android_kotlin_library` from `@rules_dx//android:defs.bzl`. Gazelle also sets `custom_package` and `target_compatible_with` Linux x86_64. It never derives resources, the `R` class, or manifests.
 - C and C++: an `<android/*.h>` include sets `target_compatible_with = ["@platforms//os:android"]` and `linkopts` (`-llog`, `-landroid`). Under `__ANDROID__`, `linkopts` becomes a `select`. `ANativeActivity_onCreate`, `JNI_OnLoad`, or a `Java_*` function sets `alwayslink = True`.

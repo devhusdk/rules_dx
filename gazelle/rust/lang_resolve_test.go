@@ -2,6 +2,7 @@ package rust
 
 import (
 	"maps"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -1268,7 +1269,7 @@ func TestDepsMergeKeepsHandCrateDepsCall(t *testing.T) {
 	src := depsConcatExpr{extra: []string{":dx_preset"}}
 	dst := allCrateDepsFileExpr(":dx_preset", ":hand")
 	merged := src.Merge(dst)
-	if handCrateDepsCall(merged) == nil {
+	if splitDeps(nil, merged).call == nil {
 		t.Fatalf("merged deps lost the all_crate_deps call")
 	}
 	if got := tailStrings(t, merged); strings.Join(got, "\x00") != ":dx_preset\x00:hand" {
@@ -1539,6 +1540,128 @@ func TestDepsMergeMatchesWrittenLabels(t *testing.T) {
 				t.Errorf("second merge changed %s to %s", got, again)
 			}
 		})
+	}
+}
+
+func TestResolvedDepsKeepHandwrittenEntries(t *testing.T) {
+	const (
+		loaded  = "load(\"//:x.bzl\", \"COMMON\")\n"
+		hub     = "load(\"@crates//app:data.bzl\", \"aliases\", \"all_crate_deps\")\n"
+		log     = "log = \"0.4\"\n"
+		call    = "all_crate_deps(normal = True)"
+		win     = `select({"@platforms//os:windows": ["//lib/win"], "//conditions:default": []})`
+		written = `select({"@platforms//os:windows": ["@//lib/win"], "//conditions:default": []})`
+		hand    = `select({"@platforms//os:windows": ["//hand:x"], "//conditions:default": []})`
+		both    = `select({"@platforms//os:windows": ["//hand:x", "@//lib/win"], "//conditions:default": []})`
+		kept    = "select({\n    \"@platforms//os:windows\": [\n        \"//hand:x\",  # keep\n    ],\n    \"//conditions:default\": [],\n})"
+		bothOne = "select({\n    \"@platforms//os:windows\": [\n        \"//hand:x\",  # keep\n        \"@//lib/win\",\n    ],\n    \"//conditions:default\": [],\n})"
+		bothTwo = "select({\n    \"@platforms//os:windows\": [\n        \"//hand:x\",\n        \"@//lib/win\",  # keep\n    ],\n    \"//conditions:default\": [],\n})"
+		branch  = "select({\n    \"@platforms//os:windows\": [\"@//lib/win\"],  # keep\n    \"//conditions:default\": [],\n})"
+		listed  = "[\n    \"//lib/dep\",\n    \"//lib/win\",  # keep\n]"
+	)
+	for _, tc := range []struct {
+		name, top, crates string
+		deps, want        string
+	}{
+		{"handwritten beside generated", "", "", both, `["//lib/dep"] + ` + written + " + " + hand},
+		{"kept beside generated", "", "", bothOne, `["//lib/dep"] + ` + written + " + " + kept},
+		{"kept generated label", "", "", bothTwo, `["//lib/dep"] + ` + bothTwo},
+		{"kept branch", "", "", branch, `["//lib/dep"] + ` + branch},
+		{"kept in the list", "", "", listed, listed},
+		{"no default", "", "", `select({"@platforms//os:windows": ["//lib/win"], "@platforms//os:linux": ["//hand:x"]})`,
+			`["//lib/dep"] + ` + win + ` + select({"@platforms//os:windows": [], "@platforms//os:linux": ["//hand:x"]})`},
+		{"parentheses", "", "", `(["//hand:y"]) + (` + both + `)`, `["//hand:y", "//lib/dep"] + ` + written + " + " + hand},
+		{"generated only", "", "", win, `["//lib/dep"] + ` + win},
+		{"constant", "COMMON = [\"//hand:x\"]\n", "", `COMMON`, `COMMON + ["//lib/dep"] + ` + win},
+		{"constant with a generated label", "COMMON = [\"//hand:x\", \"@//lib/win\"]\n", "", `["//hand:y"] + COMMON`, `COMMON + ["//hand:y", "//lib/dep"]`},
+		{"constant and select", "COMMON = [\"//hand:x\"]\n", "", `COMMON + ` + both, `COMMON + ["//lib/dep"] + ` + written + " + " + hand},
+		{"constant in a select", "WIN = [\"//lib/win\"]\n", "", `select({"@platforms//os:windows": WIN})`, `["//lib/dep"] + select({"@platforms//os:windows": WIN})`},
+		{"constant in another branch", "LINUX = [\"//hand:x\"]\n", "", `select({"@platforms//os:windows": ["//lib/win"], "@platforms//os:linux": LINUX})`,
+			`["//lib/dep"] + ` + win + ` + select({"@platforms//os:windows": [], "@platforms//os:linux": LINUX})`},
+		{"kept constant label", "X = \"//hand:x\"\n", "", "[\n    X,  # keep\n]", "[\n    X,  # keep\n] + [\"//lib/dep\"] + " + win},
+		{"constant and crates", "COMMON = [\"//hand:x\"]\n", log, `COMMON`, call + ` + COMMON + ["//lib/dep"] + ` + win},
+		{"constant with crates", hub + "COMMON = " + call + " + [\"//hand:x\"]\n", log, `COMMON`, `COMMON + ["//lib/dep"] + ` + win},
+		{"loaded constant", loaded, log, `COMMON`, `COMMON`},
+		{"loaded constant and list", loaded, "", `COMMON + ["//hand:y", "//lib/win"]`, `COMMON + ["//hand:y"] + ` + win},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			files := map[string]string{
+				"src/lib.rs": "use dep::a;\n#[cfg(windows)]\nuse win::b;\n",
+				"Cargo.toml": "[package]\nname = \"app\"\nversion = \"0.1.0\"\nedition = \"2021\"\n[dependencies]\ndep = { path = \"../dep\" }\n" +
+					tc.crates + "[target.'cfg(windows)'.dependencies]\nwin = { path = \"../win\" }\n",
+			}
+			if tc.crates != "" {
+				files["src/lib.rs"] += "use log::info;\n"
+			}
+			build := tc.top + "# gazelle:resolve rust dep //lib/dep\n# gazelle:resolve rust win //lib/win\n\n" +
+				"rust_library(\n    name = \"app\",\n    srcs = [\"src/lib.rs\"],\n    crate_root = \"src/lib.rs\",\n    deps = " + tc.deps + ",\n)\n"
+			merged := fixture.CheckMergedDeps(t, NewLanguage, files, build, tc.want)
+			if strings.HasPrefix(tc.top, hub) && !strings.Contains(merged, `"all_crate_deps"`) {
+				t.Errorf("the load of all_crate_deps is gone from\n%s", merged)
+			}
+		})
+	}
+}
+
+func TestDepsMergeSecondRunChangesNothing(t *testing.T) {
+	random := rand.New(rand.NewPCG(19722, 1))
+	labels := []string{"//lib/a", "@//lib/a:a", "//lib/b", "//hand:x", "//hand:y", "//hand:z"}
+	list := func(keep bool) string {
+		var out strings.Builder
+		for _, i := range random.Perm(len(labels))[:random.IntN(4)] {
+			out.WriteString("    \"" + labels[i] + "\",")
+			if keep && random.IntN(3) == 0 {
+				out.WriteString("  # keep")
+			}
+			out.WriteString("\n")
+		}
+		return "[\n" + out.String() + "]"
+	}
+	pieces := []func() string{
+		func() string { return list(true) },
+		func() string {
+			return "select({\n\"//os:windows\": " + list(true) + ",\n\"//os:linux\": " + list(true) + ",\n\"//conditions:default\": [],\n})"
+		},
+		func() string { return "COMMON" },
+		func() string { return "LOADED" },
+		func() string { return "all_crate_deps(normal = True)" },
+	}
+	from := label.New("", "app", "t")
+	handwritten := func(e bzl.Expr) []*bzl.StringExpr {
+		return slices.DeleteFunc(common.ExprStrings(nil, e), func(item *bzl.StringExpr) bool {
+			return !rule.ShouldKeep(item) && !strings.HasPrefix(item.Value, "//hand:")
+		})
+	}
+	for i := range 2000 {
+		var parts []string
+		for range 1 + random.IntN(3) {
+			parts = append(parts, pieces[random.IntN(len(pieces))]())
+		}
+		text := "COMMON = " + list(false) + "\nx(\n    name = \"t\",\n    deps = " + strings.Join(parts, " + ") + ",\n)\n"
+		parse := func(text string) (*rule.File, bzl.Expr) {
+			file, err := rule.LoadData("BUILD.bazel", "app", []byte(text))
+			if err != nil {
+				t.Fatalf("%v in\n%s", err, text)
+			}
+			return file, file.Rules[0].Attr("deps")
+		}
+		file, old := parse(text)
+		src := depsConcatExpr{extra: []string{"//lib/a"}, platform: map[string][]string{"//os:windows": {"//lib/b"}}, policy: cargoDeps{from: from, file: file}}
+		merged := src.Merge(old)
+		once := bzl.FormatString(merged)
+		if again := bzl.FormatString(src.Merge(merged)); again != once {
+			t.Fatalf("case %d: a second run changed\n%s\nto\n%s\nfrom\n%s", i, once, again, text)
+		}
+		_, original := parse(text)
+		left := common.ExprLabels(from, merged)
+		if inCommon, _ := common.ReadItems(file, &bzl.Ident{Name: "COMMON"}); strings.Contains(once, "COMMON") {
+			maps.Copy(left, labelSet(from, inCommon))
+		}
+		for _, item := range handwritten(original) {
+			if !left[common.CanonicalLabel(from, item.Value)] {
+				t.Fatalf("case %d: lost %s from\n%s\nin\n%s", i, item.Value, text, once)
+			}
+		}
 	}
 }
 

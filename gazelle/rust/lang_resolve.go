@@ -404,6 +404,8 @@ func isLockVersion(s string) bool {
 
 type cargoDeps struct {
 	from     label.Label
+	file     *rule.File
+	computed bool
 	owned    hubCrates
 	dropCall bool
 }
@@ -676,12 +678,12 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 		}
 	}
 	android := slices.Sorted(maps.Keys(androidDeps))
-	if len(labels) == 0 && len(android) == 0 && len(platform) == 0 {
+	if len(labels) == 0 && len(android) == 0 && len(platform) == 0 && !imports.cargoDeps.computed {
 		return
 	}
 	policy := imports.cargoDeps
 	policy.from = from
-	if len(android) > 0 || len(platform) > 0 {
+	if len(android) > 0 || len(platform) > 0 || policy.computed {
 		switch existing := r.Attr("deps"); existing.(type) {
 		case nil:
 			r.SetAttr("deps", depsConcatExpr{extra: labels, android: android, platform: platform, policy: policy})

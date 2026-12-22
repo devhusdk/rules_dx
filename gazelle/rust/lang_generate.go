@@ -379,6 +379,11 @@ func crateDataUse(f *rule.File, gen []*rule.Rule, dropsCall map[*rule.Rule]bool)
 	var old []*rule.Rule
 	if f != nil {
 		old = f.Rules
+		for _, stmt := range f.File.Stmt {
+			if assign, ok := stmt.(*bzl.AssignExpr); ok {
+				markHubCalls(assign.RHS, use)
+			}
+		}
 	}
 	replaced := make(map[*rule.Rule]map[string]bool)
 	for _, r := range gen {
@@ -634,32 +639,11 @@ func (c crateDepsCall) BzlExpr() bzl.Expr {
 }
 
 func (c crateDepsCall) Merge(other bzl.Expr) bzl.Expr {
-	merged := depsConcatExpr{selects: handSelects(other), comments: make(map[string]bzl.Comments)}
-	for _, item := range common.ListStrings(other) {
-		if !c.owned.owns(item.Value) {
-			merged.extra = append(merged.extra, item.Value)
-			merged.comments[item.Value] = item.Comments
-		}
+	concat := depsConcatExpr{policy: cargoDeps{owned: c.owned, dropCall: c.dropsHandCall()}}
+	if !c.dropsHandCall() && !c.unused {
+		concat.base = c.BzlExpr()
 	}
-	slices.Sort(merged.extra)
-	if !c.dropsHandCall() {
-		merged.base = c.BzlExpr()
-		if c.unused {
-			merged.base = handCrateDepsCall(other)
-		}
-	}
-	merged.multiLine = len(merged.extra) > 0 && multiLineList(other)
-	return merged.BzlExpr()
-}
-
-func multiLineList(e bzl.Expr) bool {
-	switch e := e.(type) {
-	case *bzl.ListExpr:
-		return e.ForceMultiLine
-	case *bzl.BinaryExpr:
-		return e.Op == "+" && (multiLineList(e.X) || multiLineList(e.Y))
-	}
-	return false
+	return concat.Merge(other)
 }
 
 type aliasesUnionExpr struct {
@@ -683,6 +667,7 @@ func (c aliasesUnionExpr) Merge(bzl.Expr) bzl.Expr { return c.BzlExpr() }
 
 type depsConcatExpr struct {
 	base      bzl.Expr
+	rest      []bzl.Expr
 	extra     []string
 	android   []string
 	platform  map[string][]string
@@ -702,6 +687,9 @@ func (c depsConcatExpr) items(deps []string) []bzl.Expr {
 
 func (c depsConcatExpr) BzlExpr() bzl.Expr {
 	var out bzl.Expr = c.base
+	for _, part := range c.rest {
+		out = common.Plus(out, part)
+	}
 	gates := map[string][]string{}
 	if len(c.android) > 0 {
 		gates[androidPlatformConstraint] = c.android
@@ -712,12 +700,7 @@ func (c depsConcatExpr) BzlExpr() bzl.Expr {
 		}
 	}
 	if len(c.extra) > 0 || (out == nil && len(gates) == 0 && len(c.selects) == 0) {
-		list := &bzl.ListExpr{List: c.items(c.extra), ForceMultiLine: c.multiLine}
-		if out == nil {
-			out = list
-		} else {
-			out = &bzl.BinaryExpr{X: out, Op: "+", Y: list}
-		}
+		out = common.Plus(out, &bzl.ListExpr{List: c.items(c.extra), ForceMultiLine: c.multiLine})
 	}
 	for _, k := range slices.Sorted(maps.Keys(gates)) {
 		items := c.items(gates[k])
@@ -736,14 +719,27 @@ func (c depsConcatExpr) BzlExpr() bzl.Expr {
 
 func (c depsConcatExpr) Merge(other bzl.Expr) bzl.Expr {
 	from := c.policy.from
-	hand := common.ListStrings(other)
-	selects := handSelects(other)
-	items := slices.Clone(hand)
-	for _, sel := range selects {
-		items = append(items, common.ExprStrings(nil, sel)...)
+	hand := splitDeps(c.policy.file, other)
+	items := slices.Clone(hand.items)
+	fixed := labelSet(from, hand.restItems)
+	for _, sel := range hand.selects {
+		inSelect, _ := common.ReadItems(c.policy.file, sel)
+		items = append(items, inSelect...)
+		loose := looseItems(sel)
+		maps.Copy(fixed, labelSet(from, slices.DeleteFunc(inSelect, func(item *bzl.StringExpr) bool { return loose[item] })))
 	}
+	kept := labelSet(from, slices.DeleteFunc(slices.Clone(hand.items), func(item *bzl.StringExpr) bool { return !rule.ShouldKeep(item) }))
 	written := common.NewWrittenLabels(from, items)
-	merged := depsConcatExpr{base: c.base, multiLine: multiLineList(other), comments: make(map[string]bzl.Comments)}
+	if hand.callInRest {
+		c.extra = c.policy.owned.without(c.extra)
+		if hand.call == nil {
+			c.base = nil
+		}
+	}
+	if len(hand.unread) > 0 {
+		c = c.onlyKnown(hand, func(dep string) bool { return written.Has(dep) || fixed[common.CanonicalLabel(from, dep)] })
+	}
+	merged := depsConcatExpr{base: c.base, rest: hand.rest, comments: make(map[string]bzl.Comments)}
 	listed := make(map[label.Label]bool)
 	gated := make(map[label.Label]bool)
 	spell := func(deps []string, targets map[label.Label]bool) []string {
@@ -757,67 +753,188 @@ func (c depsConcatExpr) Merge(other bzl.Expr) bzl.Expr {
 		slices.Sort(spelled)
 		return spelled
 	}
-	merged.android = spell(c.android, gated)
+	in := func(sets ...map[label.Label]bool) func(string) bool {
+		return func(dep string) bool {
+			target := common.CanonicalLabel(from, dep)
+			return slices.ContainsFunc(sets, func(set map[label.Label]bool) bool { return set[target] })
+		}
+	}
+	gate := func(deps []string) []string {
+		return spell(slices.DeleteFunc(slices.Clone(deps), in(fixed, kept)), gated)
+	}
+	merged.android = gate(c.android)
 	merged.platform = make(map[string][]string, len(c.platform))
 	for constraint, deps := range c.platform {
-		merged.platform[constraint] = spell(deps, gated)
+		merged.platform[constraint] = gate(deps)
 	}
-	for _, sel := range selects {
-		if !containsAny(gated, common.ExprLabels(from, sel)) {
-			merged.selects = append(merged.selects, sel)
+	for _, sel := range hand.selects {
+		if left := dropFromSelect(sel, in(gated)); left != nil {
+			merged.selects = append(merged.selects, left)
 		}
 	}
 	if merged.base == nil && !c.policy.dropCall {
-		merged.base = handCrateDepsCall(other)
+		merged.base = hand.call
 	}
 	extra := spell(c.extra, listed)
-	for _, item := range hand {
-		if !listed[common.CanonicalLabel(from, item.Value)] && !c.policy.owned.owns(item.Value) {
+	for _, item := range hand.items {
+		if !in(listed)(item.Value) && (rule.ShouldKeep(item) || !c.policy.owned.owns(item.Value)) {
 			extra = append(extra, spell([]string{item.Value}, listed)...)
 		}
 	}
 	slices.Sort(extra)
-	maps.Copy(gated, common.ExprLabels(from, merged.selects...))
-	merged.extra = slices.DeleteFunc(extra, func(dep string) bool { return gated[common.CanonicalLabel(from, dep)] })
+	elsewhere := in(gated, fixed, common.ExprLabels(from, merged.selects...))
+	merged.extra = slices.DeleteFunc(extra, func(dep string) bool { return elsewhere(dep) && !in(kept)(dep) })
+	merged.multiLine = len(merged.extra) > 0 && hand.multiLine
 	return merged.BzlExpr()
 }
 
-func containsAny(set, of map[label.Label]bool) bool {
-	for target := range of {
-		if set[target] {
-			return true
+func (c depsConcatExpr) onlyKnown(hand handDeps, known func(string) bool) depsConcatExpr {
+	var missing []string
+	only := func(deps []string) []string {
+		var out []string
+		for _, dep := range deps {
+			if known(dep) {
+				out = append(out, dep)
+			} else {
+				missing = append(missing, dep)
+			}
 		}
+		return out
 	}
-	return false
+	if c.base != nil && hand.call == nil {
+		missing = append(missing, bzl.FormatString(c.base))
+		c.base = nil
+	}
+	c.extra, c.android = only(c.extra), only(c.android)
+	platform := make(map[string][]string, len(c.platform))
+	for _, constraint := range slices.Sorted(maps.Keys(c.platform)) {
+		platform[constraint] = only(c.platform[constraint])
+	}
+	c.platform = platform
+	slices.Sort(missing)
+	common.NoticeUnread(c.policy.from, "deps", hand.unread, slices.Compact(missing))
+	return c
 }
 
-func handSelects(e bzl.Expr) []bzl.Expr {
-	switch e := e.(type) {
-	case *bzl.BinaryExpr:
-		if e.Op == "+" {
-			return append(handSelects(e.X), handSelects(e.Y)...)
-		}
-	case *bzl.CallExpr:
-		if common.IsSelect(e) {
-			return []bzl.Expr{e}
-		}
-	}
-	return nil
+type handDeps struct {
+	items      []*bzl.StringExpr
+	multiLine  bool
+	selects    []bzl.Expr
+	call       bzl.Expr
+	rest       []bzl.Expr
+	restItems  []*bzl.StringExpr
+	callInRest bool
+	unread     []bzl.Expr
 }
 
-func handCrateDepsCall(e bzl.Expr) bzl.Expr {
-	switch e := e.(type) {
-	case *bzl.CallExpr:
-		if id, ok := e.X.(*bzl.Ident); ok && id.Name == "all_crate_deps" {
-			return e
+func splitDeps(file *rule.File, e bzl.Expr) handDeps {
+	var hand handDeps
+	for _, part := range common.Addends(e) {
+		list, listed := part.(*bzl.ListExpr)
+		call, called := part.(*bzl.CallExpr)
+		switch {
+		case listed && len(common.ListStrings(list)) == len(list.List):
+			hand.items = append(hand.items, common.ListStrings(list)...)
+			hand.multiLine = hand.multiLine || list.ForceMultiLine
+		case called && common.IsSelect(call):
+			hand.selects = append(hand.selects, part)
+		case isCrateDepsCall(part):
+			if hand.call == nil {
+				hand.call = part
+			}
+		default:
+			hand.rest = append(hand.rest, part)
+			items, unread := common.ReadItems(file, part)
+			hand.restItems = append(hand.restItems, items...)
+			hand.unread = append(hand.unread, unread...)
 		}
-	case *bzl.BinaryExpr:
-		if call := handCrateDepsCall(e.X); call != nil {
-			return call
-		}
-		return handCrateDepsCall(e.Y)
 	}
-	return nil
+	hand.callInRest = slices.ContainsFunc(hand.unread, isCrateDepsCall)
+	hand.unread = slices.DeleteFunc(hand.unread, isCrateDepsCall)
+	return hand
+}
+
+func isCrateDepsCall(e bzl.Expr) bool {
+	call, ok := e.(*bzl.CallExpr)
+	if !ok {
+		return false
+	}
+	id, ok := call.X.(*bzl.Ident)
+	return ok && id.Name == "all_crate_deps"
+}
+
+func labelSet(from label.Label, items []*bzl.StringExpr) map[label.Label]bool {
+	labels := make(map[label.Label]bool, len(items))
+	for _, item := range items {
+		labels[common.CanonicalLabel(from, item.Value)] = true
+	}
+	return labels
+}
+
+func rewriteLooseLists(sel bzl.Expr, rewrite func(*bzl.ListExpr) *bzl.ListExpr) bzl.Expr {
+	if rule.ShouldKeep(sel) {
+		return sel
+	}
+	loose := func(e bzl.Expr) bzl.Expr {
+		if list, ok := e.(*bzl.ListExpr); ok && !rule.ShouldKeep(list) {
+			return rewrite(list)
+		}
+		return e
+	}
+	call := *sel.(*bzl.CallExpr)
+	call.List = slices.Clone(call.List)
+	for i, arg := range call.List {
+		dict, ok := arg.(*bzl.DictExpr)
+		if !ok {
+			call.List[i] = loose(arg)
+			continue
+		}
+		if rule.ShouldKeep(dict) {
+			continue
+		}
+		branches := *dict
+		branches.List = slices.Clone(dict.List)
+		for j, branch := range branches.List {
+			if !rule.ShouldKeep(branch) && !rule.ShouldKeep(branch.Key) {
+				pruned := *branch
+				pruned.Value = loose(branch.Value)
+				branches.List[j] = &pruned
+			}
+		}
+		call.List[i] = &branches
+	}
+	return &call
+}
+
+func looseItems(sel bzl.Expr) map[*bzl.StringExpr]bool {
+	loose := make(map[*bzl.StringExpr]bool)
+	rewriteLooseLists(sel, func(list *bzl.ListExpr) *bzl.ListExpr {
+		for _, item := range common.ListStrings(list) {
+			loose[item] = !rule.ShouldKeep(item)
+		}
+		return list
+	})
+	return loose
+}
+
+func dropFromSelect(sel bzl.Expr, drop func(string) bool) (left bzl.Expr) {
+	emptied := false
+	left = rewriteLooseLists(sel, func(list *bzl.ListExpr) *bzl.ListExpr {
+		pruned := *list
+		pruned.List = slices.DeleteFunc(slices.Clone(list.List), func(item bzl.Expr) bool {
+			s, ok := item.(*bzl.StringExpr)
+			return ok && !rule.ShouldKeep(s) && drop(s.Value)
+		})
+		emptied = emptied || len(pruned.List) < len(list.List)
+		return &pruned
+	})
+	kept := false
+	bzl.Walk(left, func(e bzl.Expr, _ []bzl.Expr) { kept = kept || rule.ShouldKeep(e) })
+	items, unread := common.ReadItems(nil, left)
+	if emptied && !kept && len(items) == 0 && len(unread) == 0 {
+		return nil
+	}
+	return left
 }
 
 func listedLabels(e bzl.Expr) []string {

@@ -191,6 +191,8 @@ type listMerger struct {
 	generated build.Expr
 	entries   *Entries
 	owns      EntryOwner
+	resolved  string
+	file      *rule.File
 }
 
 func KeepSelects(from label.Label, items []string) rule.Merger {
@@ -205,8 +207,14 @@ func (m listMerger) Merge(old build.Expr) build.Expr {
 	if old == nil {
 		list, ok = &build.ListExpr{}, true
 	}
-	if !literal || !ok || slices.ContainsFunc(list.List, computedItem) {
+	if !literal {
 		return old
+	}
+	if !ok || slices.ContainsFunc(list.List, computedItem) {
+		if m.resolved == "" {
+			return old
+		}
+		return m.addMissing(old, ListStrings(generated))
 	}
 	found := make(map[label.Label]bool)
 	for _, item := range generated.List {
@@ -259,6 +267,30 @@ func (m listMerger) Merge(old build.Expr) build.Expr {
 		out = Plus(out, sel)
 	}
 	return out
+}
+
+func (m listMerger) addMissing(old build.Expr, generated []*build.StringExpr) build.Expr {
+	items, unread := ReadItems(m.file, old)
+	written := NewWrittenLabels(m.from, items)
+	var added []build.Expr
+	var missing []string
+	for _, item := range generated {
+		if !written.Has(item.Value) {
+			added = append(added, item)
+			missing = append(missing, item.Value)
+		}
+	}
+	if len(unread) > 0 {
+		NoticeUnread(m.from, m.resolved, unread, missing)
+		return old
+	}
+	if len(added) == 0 {
+		return old
+	}
+	if merged, ok := addItems(old, added); ok {
+		return merged
+	}
+	return Plus(old, &build.ListExpr{List: added})
 }
 
 func insertSorted(list, added []build.Expr) []build.Expr {
@@ -329,20 +361,26 @@ func keepWrittenDeps(args language.GenerateArgs, gen []*rule.Rule) {
 	}
 }
 
+type computedAttrs struct {
+	file     *rule.File
+	resolved map[string]bool
+	old      map[string]build.Expr
+}
+
 func markComputed(args language.GenerateArgs, kinds map[string]rule.KindInfo, gen []*rule.Rule) {
 	for r, old := range regenerated(args.File, gen) {
 		merged, _ := r.PrivateAttr(mergedKey).([]string)
-		computed := make(map[string]build.Expr)
+		computed := computedAttrs{file: args.File, resolved: kinds[r.Kind()].ResolveAttrs, old: make(map[string]build.Expr)}
 		for _, attr := range old.AttrKeys() {
 			if !kinds[r.Kind()].MergeableAttrs[attr] && !kinds[r.Kind()].ResolveAttrs[attr] || slices.Contains(merged, attr) {
 				continue
 			}
 			list, selects, ok := splitSelects(old.Attr(attr))
-			if ok && (len(selects) > 0 || slices.ContainsFunc(list.List, computedItem)) || !ok && slices.Contains([]string{"srcs", "hdrs"}, attr) {
-				computed[attr] = old.Attr(attr)
+			if ok && (len(selects) > 0 || slices.ContainsFunc(list.List, computedItem)) || !ok && (computed.resolved[attr] || slices.Contains([]string{"srcs", "hdrs"}, attr)) {
+				computed.old[attr] = old.Attr(attr)
 			}
 		}
-		if len(computed) > 0 {
+		if len(computed.old) > 0 {
 			r.SetPrivateAttr(computedKey, computed)
 			KeepComputed(r, label.New(args.Config.RepoName, args.Rel, r.Name()))
 		}
@@ -350,8 +388,8 @@ func markComputed(args language.GenerateArgs, kinds map[string]rule.KindInfo, ge
 }
 
 func KeepComputed(r *rule.Rule, from label.Label) {
-	computed, _ := r.PrivateAttr(computedKey).(map[string]build.Expr)
-	for attr, old := range computed {
+	computed, _ := r.PrivateAttr(computedKey).(computedAttrs)
+	for attr, old := range computed.old {
 		generated := r.Attr(attr)
 		switch generated.(type) {
 		case nil:
@@ -360,6 +398,10 @@ func KeepComputed(r *rule.Rule, from label.Label) {
 		default:
 			generated = old
 		}
-		r.SetAttr(attr, listMerger{from: from, generated: generated})
+		kept := listMerger{from: from, generated: generated}
+		if computed.resolved[attr] {
+			kept.resolved, kept.file = attr, computed.file
+		}
+		r.SetAttr(attr, kept)
 	}
 }

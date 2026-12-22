@@ -48,6 +48,10 @@ func NewWrittenLabels(from label.Label, items []*bzl.StringExpr) WrittenLabels {
 	return written
 }
 
+func (w WrittenLabels) Has(value string) bool {
+	return w.items[CanonicalLabel(w.from, value)] != nil
+}
+
 func (w WrittenLabels) Item(value string) *bzl.StringExpr {
 	if item := w.items[CanonicalLabel(w.from, value)]; item != nil {
 		return item
@@ -67,15 +71,12 @@ func ExprLabels(from label.Label, exprs ...bzl.Expr) map[label.Label]bool {
 
 func ListStrings(e bzl.Expr) []*bzl.StringExpr {
 	var out []*bzl.StringExpr
-	switch e := e.(type) {
-	case *bzl.BinaryExpr:
-		if e.Op == "+" {
-			out = append(ListStrings(e.X), ListStrings(e.Y)...)
-		}
-	case *bzl.ListExpr:
-		for _, item := range e.List {
-			if str, ok := item.(*bzl.StringExpr); ok {
-				out = append(out, str)
+	for _, part := range Addends(e) {
+		if list, ok := part.(*bzl.ListExpr); ok {
+			for _, item := range list.List {
+				if str, ok := item.(*bzl.StringExpr); ok {
+					out = append(out, str)
+				}
 			}
 		}
 	}

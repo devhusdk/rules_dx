@@ -143,14 +143,16 @@ Upstream: held (tweag/rules_haskell)
  #
  # Note, Bazel will not resolve the desired cc-toolchain at this
  # build-time dependency in case of cross-compilation. The cc_wrapper
-@@ -67,10 +71,6 @@ def _cc_wrapper_impl(ctx):
+@@ -77,11 +81,7 @@ def _cc_wrapper_impl(ctx):
      )
      return [DefaultInfo(
          files = depset([cc_wrapper]),
 -        runfiles = ctx.runfiles(
+-            files = ctx.files.otool + ctx.files.install_name_tool,
 -            transitive_files = cc_toolchain.all_files,
 -            collect_data = True,
 -        ),
++        runfiles = ctx.runfiles(files = ctx.files.otool + ctx.files.install_name_tool),
      )]
  
  _cc_wrapper = rule(

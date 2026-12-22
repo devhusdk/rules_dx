@@ -17,6 +17,7 @@ rust_library(
         "src/host.rs",
         "src/lib.rs",
         "src/lifecycle.rs",
+        "src/owned_dir.rs",
         "src/shell.rs",
         "src/state_loss.rs",
     ] + on_windows(
@@ -60,6 +61,7 @@ rust_library(
         "//cli/host_env:dx_host_env",
         "//cli/os_sys:dx_os_sys",
         "//cli/path:dx_path",
+        "@dx_crates//tempfile",
     ],
 )
 
@@ -90,6 +92,8 @@ rust_test(
         "src/lifecycle_tests/streamed.rs",
         "src/lifecycle_tests/streamed_teardown.rs",
         "src/lifecycle_tests/support.rs",
+        "src/owned_dir.rs",
+        "src/owned_dir_tests.rs",
         "src/procs_tests.rs",
         "src/shell.rs",
         "src/shell_tests.rs",
@@ -127,6 +131,7 @@ rust_test(
         "//cli/test_scratch:dx_test_scratch",
         "//cli/test_wait:dx_test_wait",
         "//tools/testing:dx_testing",
+        "@dx_crates//tempfile",
     ],
 )
 

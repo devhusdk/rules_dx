@@ -14,10 +14,11 @@ import Foundation
 @testable import Greeter
 public import Util
 import struct Other.Thing
-let s = "x"
+import First; import Größe
+let s = "x"; import ` + "`Quoted`" + `
 `
 	got := Parse([]byte(src))
-	want := []string{"Foundation", "Greeter", "Other", "Util"}
+	want := []string{"First", "Foundation", "Greeter", "Größe", "Other", "Quoted", "Util"}
 	if !reflect.DeepEqual(got.Imports, want) || got.Main {
 		t.Fatalf("Parse = %+v, want imports %v and no main", got, want)
 	}
@@ -55,6 +56,7 @@ func TestDefinesMain(t *testing.T) {
 		{"@MainActor @main\nstruct App {}\n", true},
 		{"@available(macOS 13, *) @main struct App {}\n", true},
 		{"@MainActor\nstruct App {}\n", false},
+		{"import App; @main struct Tool {}\n", true},
 		{"@mainly struct App {}\n", false},
 		{"// @main\nstruct App {}\n", false},
 		{"/* /* */\n@main\n*/\nstruct App {}\n", false},

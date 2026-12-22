@@ -15,20 +15,6 @@ use dx_path::state;
 use dx_preset::PRESET_BAZEL_PIN;
 use std::path::Path;
 
-pub(crate) const DEVCONTAINER_JSON: &str = concat!(
-    "{\n",
-    "  \"image\": \"mcr.microsoft.com/devcontainers/base:ubuntu@sha256:b1e3b08610ae0b2599f57c3a492eebc93d1d26dbaefb4a0bad0caa7149e4ec95\",\n",
-    "  \"features\": {\n",
-    "    \"ghcr.io/devcontainers-community/features/bazel:1.2.2\": {}\n",
-    "  },\n",
-    "  \"mounts\": [\n",
-    "    \"source=dx-bazel-cache,target=/home/vscode/.cache/bazel,type=volume\"\n",
-    "  ],\n",
-    "  \"onCreateCommand\": \"sudo chown -R vscode:vscode /home/vscode/.cache\",\n",
-    "  \"postCreateCommand\": \"dx sync\"\n",
-    "}\n",
-);
-
 pub const GITHUB_SETTINGS_STEPS: [&str; 5] = [
     "in GitHub branch protection, require the check `dx-ci (aggregate)`, not the per-platform jobs",
     "set the Actions variable DX_REMOTE_CACHE to your remote cache URL",
@@ -55,6 +41,25 @@ const GITATTRIBUTES_CONTENT: &str = concat!(
 const DX_UPDATE_WORKFLOW: &str = include_str!("../../templates/dx-update.yml");
 
 const ROOT_BUILD: &str = "BUILD.bazel";
+
+pub(crate) fn devcontainer_json() -> String {
+    format!(
+        concat!(
+            "{{\n",
+            "  \"image\": \"mcr.microsoft.com/devcontainers/base:ubuntu@sha256:b1e3b08610ae0b2599f57c3a492eebc93d1d26dbaefb4a0bad0caa7149e4ec95\",\n",
+            "  \"features\": {{\n",
+            "    \"ghcr.io/devcontainers-community/features/bazel:1.2.2\": {{}}\n",
+            "  }},\n",
+            "  \"mounts\": [\n",
+            "    \"source=dx-bazel-cache,target=/home/vscode/.cache/bazel,type=volume\"\n",
+            "  ],\n",
+            "  \"onCreateCommand\": \"sudo chown -R vscode:vscode /home/vscode/.cache\",\n",
+            "  \"postCreateCommand\": \"bazel run {dx} -- sync\"\n",
+            "}}\n",
+        ),
+        dx = dx_families::DX,
+    )
+}
 
 #[must_use]
 #[inline]

@@ -67,6 +67,7 @@ final class JavacErrorProneCases {
     final String[][] cases = {
       {"bug", "void f() {\n    \"s\".trim();\n  }", "ReturnValueIgnored"},
       {"style", "void f(boolean b) {\n    if (b) return;\n  }", "MissingBraces"},
+      {"null", "Object f = java.util.Optional.of(null);", "NullArgumentForNonNullParameter"},
     };
     for (final String[] row : cases) {
       final Path source =

@@ -670,13 +670,13 @@ func handwrittenSources(file *rule.File, kinds map[string]rule.KindInfo, regener
 		if !ok {
 			return
 		}
-		attrs := []string{"srcs", "hdrs", "main", "struct"}
+		attrs := []string{"srcs", "hdrs", "moc_hdrs", "main", "struct"}
 		if fn, ok := call.X.(*build.Ident); ok {
 			if _, owned := kinds[fn.Name]; owned {
 				if regenerated(fn.Name, ruleName(call)) {
 					return
 				}
-				attrs = []string{"srcs", "hdrs"}
+				attrs = []string{"srcs", "hdrs", "moc_hdrs"}
 			} else if fn.Name == "filegroup" {
 				return
 			}

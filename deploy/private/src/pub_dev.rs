@@ -6,7 +6,7 @@ use crate::api_compat::{
 use crate::http;
 use crate::run;
 use crate::run::{
-    DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, Secrets, deploy_build_mode, exit_text,
+    DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, Refusal, Secrets, deploy_build_mode, exit_text,
     placeholder_refusal, resolve_version, run_publish, scrubbed_command,
 };
 use crate::stage::{
@@ -60,7 +60,7 @@ enum PubError {
     NoChangelogHeading {
         version: String,
     },
-    Refused(String),
+    Refused(Refusal),
     Run(RunError),
     Stage(StageError),
     TempDir(io::Error),
@@ -97,7 +97,7 @@ impl fmt::Display for PubError {
             Self::Stage(ref source) => write!(f, "pub_deploy: {source}"),
             Self::Io(ref source) => write!(f, "pub_deploy: {source}"),
             Self::TempDir(ref source) => write!(f, "pub_deploy: {source}"),
-            Self::Refused(ref message) => f.write_str(message),
+            Self::Refused(ref source) => write!(f, "{source}"),
             Self::NameMismatch {
                 ref found,
                 ref target,
@@ -157,13 +157,13 @@ impl error::Error for PubError {
             Self::FlutterSdk(ref source) | Self::TempDir(ref source) => Some(source),
             Self::Io(ref source) => Some(source),
             Self::JoinPaths(ref source) => Some(source),
+            Self::Refused(ref source) => Some(source),
             Self::Stage(ref source) => Some(source),
             Self::BadFlutterDart { .. }
             | Self::InvalidBaseline { .. }
             | Self::NameMismatch { .. }
             | Self::NoChangelog
             | Self::NoChangelogHeading { .. }
-            | Self::Refused(_)
             | Self::ToolFailed { .. }
             | Self::ToolNotFound { .. } => None,
         }

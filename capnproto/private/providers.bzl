@@ -2,7 +2,7 @@
 
 load("//core:stage.bzl", "SCHEMA_INFO_FIELDS")
 
-visibility(["//capnproto", "//capnproto/tests", "//core/quality"])
+visibility(["//capnproto", "//capnproto/private/quality", "//capnproto/tests"])
 
 CapnprotoInfo = provider(
     doc = "Cap'n Proto schemas of one library and its transitive dependencies.",

@@ -44,9 +44,9 @@ Every checkout and every `dx worktree` slot on the machine now uses the cache. E
 
 ## Settings
 
-- `upload = false` in `[cache]` only reads the cache. Use it with a read-only key.
+- `upload = false` in `[cache]` only reads the cache, on every machine. Use it when every key is read-only.
 - `DX_REMOTE_CACHE=off` turns the cache off for one run.
-- `DX_REMOTE_CACHE_READ_ONLY=1` turns uploads off for one run. In a `dx worktree` slot uploads are off by default; `DX_REMOTE_CACHE_READ_ONLY=0` turns them on. Under `CI=true` slots keep uploading.
+- `DX_REMOTE_CACHE_READ_ONLY=1` turns uploads off for one run. On a machine with a read-only key, set it in your shell profile. Otherwise Bazel warns that the account is not authorized to write to the cache. In a `dx worktree` slot uploads are off by default; `DX_REMOTE_CACHE_READ_ONLY=0` turns them on. Under `CI=true` slots keep uploading.
 - dx reads the key from `DX_REMOTE_CACHE_KEY`, then `BUILDBUDDY_API_KEY`, then `~/.config/dx/remote-cache/<host>`, then `~/.config/buildbuddy/key`. The two BuildBuddy places count only for `*.buildbuddy.io`.
 - Leave out `header` for a cache that needs no key.
 

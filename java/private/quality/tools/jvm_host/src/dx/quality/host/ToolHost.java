@@ -19,17 +19,11 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.FutureTask;
 import java.util.stream.Collectors;
 
-/**
- * Runs {@code quality_exec} and answers its tool calls: a hosted tool runs in this JVM, any other
- * tool is handed back for {@code quality_exec} to spawn.
- */
+/** Runs {@code quality_exec} and answers its calls to hosted tools in this JVM. */
 public final class ToolHost {
   private ToolHost() {}
 
-  /**
-   * Runs one request of {@code exec=}, {@code arg=} and, per hosted tool, {@code binary=}, {@code
-   * entry=} and {@code classpath=} lines.
-   */
+  /** Runs one request. */
   public static void run(final List<String> lines) throws IOException {
     final Request request = Request.parse(lines, "exec", "arg", "binary", "entry", "classpath");
     final String exec = request.last("exec");

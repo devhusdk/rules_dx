@@ -5,6 +5,8 @@ load("//core/modules:versions.bzl", "RUSTFMT_VERSION", "RUST_VERSION")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//rust/private/toolchain:bindings.bzl", "CLIPPY_TOOLCHAIN_TYPE", "RUSTFMT_TOOLCHAIN_TYPE", "RUST_TOOLCHAIN_TYPE")
 
+visibility("private")
+
 _AT = "@"
 _RUSTC = "default_linux_x86_64_" + RUST_VERSION.replace(".", "_") + "_rust_toolchain"
 _RUSTFMT = "rustfmt_linux_x86_64_" + RUSTFMT_VERSION.replace(".", "_")
@@ -15,12 +17,7 @@ field clippy.path=external/rules_rs++toolchains+dx_rust_toolchains/rustc/""" + _
 field rustc.owner=""" + _AT + """@rules_rs++toolchains+dx_rust_toolchains//rustc:""" + _RUSTC + """
 field rustc.path=external/rules_rs++toolchains+dx_rust_toolchains/rustc/""" + _RUSTC + """/bin/rustc
 field rustfmt.owner=""" + _AT + """@rules_rs++toolchains+""" + _RUSTFMT + """//:bin/rustfmt
-field rustfmt.path=external/rules_rs++toolchains+""" + _RUSTFMT + """/bin/rustfmt
-aspect_field aspect_seen=True
-aspect_field field_count=6
-aspect_field has_subject=True
-aspect_field subject_label=//rust/tests:identity_under_test
-aspect_field transitive_count=0"""
+field rustfmt.path=external/rules_rs++toolchains+""" + _RUSTFMT + """/bin/rustfmt"""
 
 _LINUX_X86_64 = platform_constraints("linux_x86_64")
 

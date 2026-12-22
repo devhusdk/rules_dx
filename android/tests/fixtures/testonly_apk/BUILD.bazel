@@ -1,5 +1,5 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
-load("//android:defs.bzl", "android_rust_apk")
+load("//android:defs.bzl", "android_apk")
 load("//cc:defs.bzl", "cc_library")
 
 package(default_visibility = ["//android/tests:__pkg__"])
@@ -20,7 +20,7 @@ cc_library(
     alwayslink = True,
 )
 
-android_rust_apk(
+android_apk(
     name = "app_apk",
     testonly = True,
     app_id = "com.example.dxtestonly",

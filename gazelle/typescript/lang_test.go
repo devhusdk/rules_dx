@@ -17,6 +17,7 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/resolve"
 	"github.com/devhusdk/rules_dx/gazelle/common"
 	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
+	"github.com/devhusdk/rules_dx/gazelle/common/treetest"
 )
 
 const jestManifest = "{\"devDependencies\": {\"jest-cli\": \"29.7.0\", \"jest-junit\": \"16.0.0\"}}\n"
@@ -268,11 +269,8 @@ func regenerate(t *testing.T, files map[string]string, build string) *rule.File 
 	t.Helper()
 	root := t.TempDir()
 	fixture.Write(t, root, "tsconfig.json", "{}\n")
-	var regular []string
-	for name, content := range files {
-		fixture.Write(t, root, "pkg/demo/"+name, content)
-		regular = append(regular, name)
-	}
+	dir := filepath.Join(root, "pkg", "demo")
+	regular := treetest.Write(t, dir, files)
 	file, err := rule.LoadData("BUILD.bazel", "pkg/demo", []byte(build))
 	if err != nil {
 		t.Fatal(err)
@@ -280,7 +278,7 @@ func regenerate(t *testing.T, files map[string]string, build string) *rule.File 
 	l := newLang()
 	result := l.GenerateRules(language.GenerateArgs{
 		Config:       &config.Config{RepoRoot: root},
-		Dir:          filepath.Join(root, "pkg", "demo"),
+		Dir:          dir,
 		Rel:          "pkg/demo",
 		RegularFiles: regular,
 		File:         file,
@@ -334,16 +332,6 @@ func TestMergeStaleCleansBinary(t *testing.T) {
 `))
 	if len(stale) != 0 {
 		t.Errorf("binaries = %v, want stale main_bin removed", stale)
-	}
-}
-
-func TestMergeStaleOwnsLegacyTSConfig(t *testing.T) {
-	file := rule.EmptyFile("BUILD.bazel", "")
-	rule.NewRule(legacyConfigKind, configName).Insert(file)
-	rule.NewRule(legacyConfigKind, "other").Insert(file)
-	result := mergeStale(file, language.GenerateResult{})
-	if len(result.Empty) != 1 || result.Empty[0].Kind() != legacyConfigKind || result.Empty[0].Name() != configName {
-		t.Errorf("Empty = %v, want only ts_config(tsconfig) removed", result.Empty)
 	}
 }
 

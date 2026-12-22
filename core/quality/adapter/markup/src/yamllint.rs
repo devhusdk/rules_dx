@@ -103,6 +103,21 @@ mod tests {
     }
 
     #[test]
+    fn yamllint_shows_a_finding_on_line_zero_on_the_first_line() {
+        let findings = parse_yamllint(
+            b"a.yaml:0:1: [error] missing document end \"...\" (document-end)\n",
+            Some(1i32),
+            &["a.yaml"],
+        )
+        .expect("parsed");
+        assert_eq!(findings[0].finding.rule_id, "document-end");
+        assert_eq!(
+            findings[0].finding.start,
+            TextPosition { line: 1, column: 1 }
+        );
+    }
+
+    #[test]
     fn yamllint_reads_drive_rooted_paths() {
         let file = "C:\\tmp\\a.yaml";
         let findings = parse_yamllint(

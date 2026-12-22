@@ -14,6 +14,7 @@ load("//core/pins:dx_erlang.bzl", _dx_erlang = "DATA")
 load("//core/pins:dx_firefox.bzl", _dx_firefox = "DATA")
 load("//core/pins:dx_fortran.bzl", _dx_fortran = "DATA")
 load("//core/pins:dx_haskell.bzl", _dx_haskell = "DATA")
+load("//core/pins:dx_jammy.bzl", _dx_jammy = "DATA")
 load("//core/pins:dx_julia.bzl", _dx_julia = "DATA")
 load("//core/pins:dx_msix.bzl", _dx_msix = "DATA")
 load("//core/pins:dx_ocaml.bzl", _dx_ocaml = "DATA")
@@ -22,6 +23,8 @@ load("//core/pins:dx_playwright.bzl", _dx_playwright = "DATA")
 load("//core/pins:dx_qt.bzl", _dx_qt = "DATA")
 load("//core/pins:dx_ruby.bzl", _dx_ruby = "DATA")
 load("//core/pins:dx_seven_zip.bzl", _dx_seven_zip = "DATA")
+
+visibility("//...")
 
 PINS = {
     "dx_coreutils": {
@@ -83,6 +86,14 @@ PINS = {
     },
     "dx_fortran_toolchains": {
         "archives": {
+            "flang": {
+                "sha256": "6393e81a77e58c67f46169295cd45ca0de30dbadc4d3faafc6eeb15b3c4ca0a5",
+                "strip_prefix": "flang-21.1.8.src",
+                "urls": [
+                    "https://github.com/llvm/llvm-project/releases/download/llvmorg-21.1.8/flang-21.1.8.src.tar.xz",
+                ],
+                "version": "21.1.8",
+            },
             "flang_rt": {
                 "sha256": "4633a23617fa31a3ea51242586ea7fb1da7140e426bd62fc164261fe036aa142",
                 "strip_prefix": "llvm-project-21.1.8.src",
@@ -816,6 +827,7 @@ DATA = {
     "dx_firefox": _dx_firefox,
     "dx_fortran": _dx_fortran,
     "dx_haskell": _dx_haskell,
+    "dx_jammy": _dx_jammy,
     "dx_julia": _dx_julia,
     "dx_msix": _dx_msix,
     "dx_ocaml": _dx_ocaml,
@@ -825,6 +837,11 @@ DATA = {
     "dx_ruby": _dx_ruby,
     "dx_seven_zip": _dx_seven_zip,
 }
+
+QUALITY_NAMES = [
+    "dx_quality_pins",
+    "dx_quality_tools",
+]
 
 ARCHIVES = {
     "apicompat_tool": {

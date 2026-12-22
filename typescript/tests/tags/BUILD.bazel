@@ -65,11 +65,6 @@ field plain=(none)
 field plain_upstream=manual
 field tagged=manual,no-lint
 field tagged_upstream=dx:no-lint,manual
-aspect_field aspect_seen=True
-aspect_field field_count=4
-aspect_field has_subject=True
-aspect_field subject_label=//typescript/tests/tags:tags_subject
-aspect_field transitive_count=0
 """,
     mode = "analysis",
     subjects = [":tags_subject"],

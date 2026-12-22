@@ -9,23 +9,19 @@ visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quali
 TOOLS = {
     "luals": {
         "config": real_config_flag("//config:config_luals"),
-        "engine": "split",
         "fallback": "@rules_dx//config:tool_luals_default",
         "kind": "setting",
-        "resources": "heavy",
+        "resources": "medium",
         "shard": "lua",
-        "split_typecheck": True,
     },
     "selene": {
         "config": real_config_flag("//config:config_selene"),
-        "engine": "split",
         "kind": "executable",
         "resources": "tiny",
         "shard": "lua",
     },
     "stylua": {
         "config": real_config_flag("//config:config_stylua"),
-        "engine": "split",
         "kind": "file",
         "resources": "light",
         "shard": "lua",

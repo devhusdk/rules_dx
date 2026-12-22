@@ -378,7 +378,9 @@ fn owned(argv: &[String]) -> Owned {
     }
 }
 
-fn verb(argv: &[String]) -> Option<&str> {
+#[inline]
+#[must_use]
+pub fn verb(argv: &[String]) -> Option<&str> {
     argv.iter()
         .skip(1)
         .map(String::as_str)

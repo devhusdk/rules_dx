@@ -28,6 +28,7 @@ exports_files(
 exports_files(
     [
         "BUILD.bazel",
+        "compile_failures_test.rs",
         "compiler_fixture_test.rs",
         "consumers/cuda/module_fragment.bazel",
         "consumers/cuda_unaccepted/module_fragment.bazel",
@@ -534,7 +535,7 @@ hermetic_qualification(
         "//flutter/tests/fixtures/flutter_app/failures:missing_asset": "1 input file(s) do not exist",
         "//flutter/tests/fixtures/flutter_app/failures:type_error": "The argument type 'int' can't be assigned to the parameter type 'String'",
         "//flutter/tests/fixtures/flutter_app/failures:undeclared_dep": "is not a direct dependency of",
-        "//flutter/tests/fixtures/flutter_app/failures:bad_abi": "android_abi 'x86' is unknown",
+        "//flutter/tests/fixtures/flutter_app/failures:bad_platform": "must name one or more of android_arm64, android_x86_64",
     },
     files = {
         "//flutter/tests/fixtures/flutter_app/android:BUILD.bazel": "flutter/tests/fixtures/flutter_app/android/BUILD.bazel",
@@ -665,14 +666,20 @@ rust_binary(
         "//cli/families:dx_families",
         "//cli/test_wait:dx_test_wait",
         "//tools/testing:dx_testing",
-        "//tools/testing/nested:dx_nested",
+        "//tools/testing/nested:dx_nested_core",
     ],
 )
 
 rust_test(
     name = "consumer_maven_pin_test",
     size = "small",
-    crate = ":consumer_maven_pin",
+    srcs = ["maven_pin.rs"],
+    deps = [
+        "//cli/families:dx_families",
+        "//cli/test_wait:dx_test_wait",
+        "//tools/testing:dx_testing",
+        "//tools/testing/nested:dx_nested_core",
+    ],
 )
 
 hermetic_qualification(
@@ -723,10 +730,7 @@ hermetic_qualification(
         "consumers/rust_wasi/app.BUILD.bazel": "examples/shared-rust/BUILD.bazel",
         "consumers/rust_wasi/consumer_report.rs": "examples/shared-rust/consumer_report.rs",
         "consumers/rust_wasi/consumer_report_test.rs": "examples/shared-rust/consumer_report_test.rs",
-        "consumers/rust_wasi/custom_runtime.cmd": "examples/shared-rust/custom_runtime.cmd",
-        "consumers/rust_wasi/custom_runtime.sh": "examples/shared-rust/custom_runtime.sh",
         "consumers/rust_wasi/root.BUILD.bazel": "BUILD.bazel",
-        "consumers/rust_wasi/runtime_test.rs": "examples/shared-rust/runtime_test.rs",
         "//examples/shared-rust:tests/wasi_test.rs": "examples/shared-rust/tests/wasi_test.rs",
         "//examples/shared-rust:adler2.BUILD.bazel": "examples/shared-rust/adler2.build",
         "//examples/shared-rust:assets/board.txt": "examples/shared-rust/assets/board.txt",
@@ -972,6 +976,7 @@ real_source_target(
     name = "corpus_starlark",
     starlark_srcs = [
         "BUILD.bazel",
+        "compile_log.bzl",
         "compilers.bzl",
         "defs.bzl",
         "consumers/cc_fixture/c_probe.BUILD.bazel",
@@ -1020,14 +1025,3 @@ no_coverage_build_scripts_test(
 )
 
 module_srcs(name = "module_srcs")
-
-real_source_target(
-    name = "corpus_shell",
-    shell_srcs = [
-        "consumers/rust_wasi/custom_runtime.sh",
-    ],
-    tags = [
-        "corpus",
-        "no-format",
-    ],
-)

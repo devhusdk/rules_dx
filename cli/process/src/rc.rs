@@ -259,6 +259,12 @@ pub struct BazelRcPolicy {
 }
 
 impl BazelRcPolicy {
+    #[must_use]
+    #[inline]
+    pub fn defines_config(&self, bazel_command: &str, name: &str) -> bool {
+        !dx_rc::config_options(&self.rc_lines, bazel_command, name).is_empty()
+    }
+
     #[inline]
     pub fn ensure_profile_dir(&self) -> Result<(), String> {
         let Some(dir) = self.profile_dir.as_ref() else {
@@ -589,14 +595,6 @@ impl BazelRcPolicy {
         argv.push(bazel_command.to_owned());
         argv.extend(verb_options);
         argv
-    }
-
-    #[must_use]
-    #[inline]
-    pub fn command_options(&self, bazel_command: &str, user_options: &[String]) -> Vec<String> {
-        let mut flags = user_options.to_vec();
-        flags.extend(self.verb_options(bazel_command, user_options));
-        dx_rc::effective_options(&self.rc_lines, bazel_command, &flags)
     }
 
     #[must_use]
@@ -1123,21 +1121,6 @@ fn worker_limit_mb(lines: &[dx_rc::Line], command: &str, options: &[String]) -> 
     }
     let value = last.filter(|value| *value != PRESET_WORKER_LIMIT_MB)?;
     value.parse().ok()
-}
-
-#[must_use]
-#[inline]
-pub fn user_worker_limit_mb(
-    env_get: &dyn Fn(&str) -> Option<String>,
-    workspace: &Path,
-    read_file: &dyn Fn(&Path) -> Option<String>,
-    options: &[String],
-) -> Option<u64> {
-    let lines = dx_rc::load_rc(env_get, workspace, read_file, true, &[]);
-    RESOURCE_VERBS
-        .iter()
-        .filter_map(|verb| worker_limit_mb(&lines, verb, options))
-        .max()
 }
 
 fn rc_sets_disk_cache_gc(lines: &[dx_rc::Line]) -> bool {

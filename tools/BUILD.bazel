@@ -1,15 +1,8 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-load("//tools/visibility:visibility.bzl", "VIS_TOOLS", "VIS_TOOLS_CLI_TEST")
+load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
 package(default_visibility = VIS_TOOLS)
-
-exports_files(
-    [
-        "lock-merge",
-    ],
-    visibility = VIS_TOOLS_CLI_TEST,
-)
 
 exports_files([
     "buildbuddy-credential-helper.bat",

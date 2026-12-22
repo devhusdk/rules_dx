@@ -21,7 +21,6 @@ import org.jetbrains.dokka.model.WithScope
 import org.jetbrains.dokka.model.WithSupertypes
 import org.jetbrains.dokka.model.WithTypealiases
 
-/** Reads the public API out of Dokka's merged module into the shared API record symbols. */
 internal class Extractor(
     private val signatures: SignatureProvider,
     private val files: SourceMap,
@@ -30,11 +29,9 @@ internal class Extractor(
     private val visited = HashSet<DRI>()
     private val problems = Problems(files)
 
-    /** Reasons the run must fail; the record is not written when any exist. */
     val messages: List<String>
         get() = problems.messages
 
-    /** Returns every public symbol of the module in a stable order. */
     fun extract(module: DModule): List<ApiRecordWriter.Symbol> {
         for (pack in module.packages) {
             packageOf(pack)

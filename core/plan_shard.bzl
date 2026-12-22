@@ -35,6 +35,7 @@ def plan_shard_emit(ctx, kind, producer, group_flag, group, specs, suffix, mnemo
     """Runs the shard writer over raw entry specs and returns the shard File."""
     out = ctx.actions.declare_file(ctx.label.name + suffix)
     args = ctx.actions.args()
+    args.add(kind + "_shard_writer")
     args.add("--producer", producer)
     args.add(group_flag, group)
     for spec in specs:

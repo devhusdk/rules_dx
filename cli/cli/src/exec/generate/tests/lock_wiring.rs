@@ -165,6 +165,26 @@ fn a_clean_check_is_not_rerun_until_an_input_changes() {
 }
 
 #[test]
+fn a_clean_check_of_one_request_does_not_stand_for_another() {
+    let harness = module_lock_workspace("generate-clean-request", "check", "{}\n");
+    write_settled(&harness, "pkg/BUILD.bazel", "");
+    let launches = || harness.build_argv.borrow().len();
+    for words in [
+        &["generate"][..],
+        &["generate", "//pkg/..."],
+        &["generate", "--", "--jobs=3"],
+        &["generate", "--bazel-startup-option=--output_base=/slot/ob"],
+    ] {
+        for launched in [true, false] {
+            let before = launches();
+            let (code, out, err) = harness.run(words);
+            assert_eq!(code, 0i32, "{words:?}: {out}{err}");
+            assert_eq!(launches() > before, launched, "{words:?}");
+        }
+    }
+}
+
+#[test]
 fn a_piped_check_with_a_remembered_set_replays_the_clean_check_of_a_terminal() {
     let harness = module_lock_workspace("generate-clean-piped", "check", "{}\n");
     write_settled(&harness, "pkg/BUILD.bazel", "");

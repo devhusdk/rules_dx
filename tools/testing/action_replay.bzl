@@ -5,6 +5,8 @@ load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:rlocation.bzl", "runfiles_path")
 load("//rust:defs.bzl", "rust_test")
 
+visibility("private")
+
 _ReplayInfo = provider(
     doc = "Spawn actions an aspect collected.",
     fields = {

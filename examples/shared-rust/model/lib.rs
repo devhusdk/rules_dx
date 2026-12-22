@@ -1,57 +1,38 @@
-//! Task board model shared by the CLI, web and FFI front ends.
-
 extern crate alloc;
 
 use alloc::fmt;
 use core::error::Error;
 
-/// Most tasks a board may hold.
 pub const MAX_TASKS: usize = 64;
-/// Longest accepted task title in characters.
 pub const MAX_TITLE_LEN: usize = 80;
 
-/// Why a board text failed to parse.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum ParseError {
-    /// The line names an invalid asset.
     BadAsset(usize),
-    /// The line has no `[ ]` or `[x]` marker.
     MissingMarker(usize),
-    /// The line holds an invalid title.
     Title(usize, TitleError),
-    /// The board exceeds [`MAX_TASKS`].
     TooManyTasks,
 }
 
-/// Why a title was rejected.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum TitleError {
-    /// The title is blank.
     Empty,
-    /// The title contains a reserved character.
     Reserved,
-    /// The title exceeds [`MAX_TITLE_LEN`].
     TooLong,
 }
 
-/// One board entry.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Task {
-    /// Optional attached asset file name.
     pub asset: Option<String>,
-    /// Whether the task is finished.
     pub done: bool,
-    /// Board-unique identifier.
     pub id: u32,
-    /// Display title.
     pub title: String,
 }
 
 impl Task {
-    /// Renders the task as one board line without its id.
     #[inline]
     #[must_use]
     pub fn line(&self) -> String {
@@ -62,11 +43,6 @@ impl Task {
         )
     }
 
-    /// Builds an open task from a raw title.
-    ///
-    /// # Errors
-    ///
-    /// Returns the [`TitleError`] when the title is blank, too long or reserved.
     #[inline]
     pub fn new(id: u32, title: &str) -> Result<Self, TitleError> {
         Ok(Self {
@@ -91,7 +67,6 @@ impl fmt::Display for Task {
 }
 
 impl TitleError {
-    /// Stable machine-readable error kind.
     #[inline]
     #[must_use]
     pub const fn kind(self) -> &'static str {
@@ -104,7 +79,6 @@ impl TitleError {
 }
 
 impl ParseError {
-    /// Stable machine-readable error kind.
     #[inline]
     #[must_use]
     pub const fn kind(self) -> &'static str {
@@ -133,11 +107,6 @@ impl fmt::Display for ParseError {
 
 impl Error for ParseError {}
 
-/// Trims a title and validates it.
-///
-/// # Errors
-///
-/// Returns the [`TitleError`] when the title is blank, too long or reserved.
 #[inline]
 pub fn check_title(title: &str) -> Result<String, TitleError> {
     let trimmed = title.trim();
@@ -153,7 +122,6 @@ pub fn check_title(title: &str) -> Result<String, TitleError> {
     Ok(trimmed.to_owned())
 }
 
-/// Reports whether an asset name is a flat, safe file name.
 #[inline]
 #[must_use]
 pub fn check_asset(name: &str) -> bool {
@@ -165,11 +133,6 @@ pub fn check_asset(name: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-' | b'_'))
 }
 
-/// Parses board text into tasks numbered from one.
-///
-/// # Errors
-///
-/// Returns the [`ParseError`] of the first malformed line or an overfull board.
 #[inline]
 pub fn parse_board(text: &str) -> Result<Vec<Task>, ParseError> {
     let mut tasks = Vec::new();
@@ -209,7 +172,6 @@ pub fn parse_board(text: &str) -> Result<Vec<Task>, ParseError> {
     Ok(tasks)
 }
 
-/// Renders tasks as board text, one line each.
 #[inline]
 #[must_use]
 pub fn format_board(tasks: &[Task]) -> String {

@@ -1,0 +1,370 @@
+-- js/category/package.json --
+-- js/category_ok/package.json --
+-- ts/category/package.json --
+-- ts/category_ok/package.json --
+{
+  "name": "hello",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "jest": "30.2.0"
+  },
+  "devDependencies": {
+    "test-helper": "1.0.0"
+  }
+}
+-- js/category/pnpm-lock.yaml --
+-- ts/category/pnpm-lock.yaml --
+lockfileVersion: '9.0'
+
+importers:
+  .:
+    dependencies:
+      jest:
+        specifier: 30.2.0
+        version: 30.2.0
+    devDependencies:
+      test-helper:
+        specifier: 1.0.0
+        version: 1.0.0
+
+packages:
+  'jest@30.2.0':
+    resolution: {integrity: sha512-fixture-cat-jest}
+  'test-helper@1.0.0':
+    resolution: {integrity: sha512-fixture-cat-helper}
+-- js/category/src/hello.js --
+-- ts/category/src/hello.ts --
+export function hello(name) {
+  return `hello ${name}`;
+}
+-- js/category/test/hello.test.js --
+-- js/category_ok/test/hello.test.js --
+-- ts/category/test/hello.test.ts --
+-- ts/category_ok/test/hello.test.ts --
+import { runCLI } from 'jest';
+import { check } from 'test-helper';
+import { hello } from '../src/hello.js';
+
+export function testHello() {
+  if (!runCLI) throw new Error('missing');
+  if (!check('world')) throw new Error('bad');
+  return hello('world');
+}
+-- js/category_ok/pnpm-lock.yaml --
+-- ts/category_ok/pnpm-lock.yaml --
+lockfileVersion: '9.0'
+
+importers:
+  .:
+    dependencies:
+      jest:
+        specifier: 30.2.0
+        version: 30.2.0
+    devDependencies:
+      test-helper:
+        specifier: 1.0.0
+        version: 1.0.0
+
+packages:
+  'jest@30.2.0':
+    resolution: {integrity: sha512-fixture-cat-ok-jest}
+  'test-helper@1.0.0':
+    resolution: {integrity: sha512-fixture-cat-ok-helper}
+-- js/category_ok/src/hello.js --
+-- ts/category_ok/src/hello.ts --
+import { runCLI } from 'jest';
+import { check } from 'test-helper';
+
+export function hello(name) {
+  if (!runCLI) throw new Error('missing');
+  if (!check(name)) throw new Error('bad');
+  return `hello ${name}`;
+}
+-- js/exception/package.json --
+-- ts/exception/package.json --
+{
+  "name": "hello",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "jest": "30.2.0",
+    "build-plugin": "0.3.0"
+  }
+}
+-- js/exception/pnpm-lock.yaml --
+-- ts/exception/pnpm-lock.yaml --
+lockfileVersion: '9.0'
+
+importers:
+  .:
+    dependencies:
+      jest:
+        specifier: 30.2.0
+        version: 30.2.0
+      build-plugin:
+        specifier: 0.3.0
+        version: 0.3.0
+
+packages:
+  'jest@30.2.0':
+    resolution: {integrity: sha512-fixture-exc-jest}
+  'build-plugin@0.3.0':
+    resolution: {integrity: sha512-fixture-exc-plugin}
+-- js/exception/src/hello.js --
+-- ts/exception/src/hello.ts --
+import { runCLI } from 'jest';
+
+export function hello(name) {
+  if (!runCLI) throw new Error('missing');
+  return `hello ${name}`;
+}
+
+// build-plugin runs via jest config (no import by design).
+export function version() {
+  return '0.0.0';
+}
+-- js/ok_used/package.json --
+-- js/stale/package.json --
+-- ts/ok_used/package.json --
+-- ts/stale/package.json --
+{
+  "name": "hello",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "jest": "30.2.0"
+  }
+}
+-- js/ok_used/pnpm-lock.yaml --
+-- ts/ok_used/pnpm-lock.yaml --
+# Fixture pnpm lock (hermetic, minimal): jest 30.2.0 satisfies
+# "30.2.0" even though newer 30.3.0 exists in the registry. The checker
+# never queries the registry, so this passes consistency offline.
+lockfileVersion: '9.0'
+
+importers:
+  .:
+    dependencies:
+      jest:
+        specifier: 30.2.0
+        version: 30.2.0
+
+packages:
+  'jest@30.2.0':
+    resolution: {integrity: sha512-fixture-ok-used-jest}
+  'transitive-dep@1.0.0':
+    resolution: {integrity: sha512-fixture-transitive}
+-- js/ok_used/src/hello.js --
+import { runCLI } from 'jest';
+
+export function hello(name) {
+  assertCLI();
+  return `hello ${name}`;
+}
+
+function assertCLI() {
+  if (!runCLI) throw new Error('missing jest');
+}
+-- js/ok_used/src/main.js --
+-- ts/ok_used/src/main.ts --
+import { hello } from './hello.js';
+
+console.log(hello('world'));
+-- js/platform_optional/package.json --
+-- ts/platform_optional/package.json --
+{
+  "name": "hello",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "jest": "30.2.0"
+  },
+  "optionalDependencies": {
+    "optional-feat": "1.0.0"
+  }
+}
+-- js/platform_optional/pnpm-lock.yaml --
+-- ts/platform_optional/pnpm-lock.yaml --
+lockfileVersion: '9.0'
+
+importers:
+  .:
+    dependencies:
+      jest:
+        specifier: 30.2.0
+        version: 30.2.0
+    optionalDependencies:
+      optional-feat:
+        specifier: 1.0.0
+        version: 1.0.0
+
+packages:
+  'jest@30.2.0':
+    resolution: {integrity: sha512-fixture-plat-jest}
+  'optional-feat@1.0.0':
+    resolution: {integrity: sha512-fixture-plat-opt}
+-- js/platform_optional/src/hello.js --
+-- ts/platform_optional/src/hello.ts --
+import { runCLI } from 'jest';
+import optionalFeat from 'optional-feat';
+
+export function hello(name) {
+  if (!runCLI) throw new Error('missing');
+  return `hello ${name} ${optionalFeat}`;
+}
+-- js/platform_optional_unused/package.json --
+-- ts/platform_optional_unused/package.json --
+{
+  "name": "hello",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "jest": "30.2.0"
+  },
+  "optionalDependencies": {
+    "unused-opt": "1.0.0"
+  }
+}
+-- js/platform_optional_unused/pnpm-lock.yaml --
+-- ts/platform_optional_unused/pnpm-lock.yaml --
+lockfileVersion: '9.0'
+
+importers:
+  .:
+    dependencies:
+      jest:
+        specifier: 30.2.0
+        version: 30.2.0
+    optionalDependencies:
+      unused-opt:
+        specifier: 1.0.0
+        version: 1.0.0
+
+packages:
+  'jest@30.2.0':
+    resolution: {integrity: sha512-fixture-plat-unused-jest}
+  'unused-opt@1.0.0':
+    resolution: {integrity: sha512-fixture-plat-unused-opt}
+-- js/platform_optional_unused/src/hello.js --
+-- js/stale/src/hello.js --
+-- js/unused/src/hello.js --
+-- ts/platform_optional_unused/src/hello.ts --
+-- ts/stale/src/hello.ts --
+-- ts/unused/src/hello.ts --
+import { runCLI } from 'jest';
+
+export function hello(name) {
+  if (!runCLI) throw new Error('missing');
+  return `hello ${name}`;
+}
+-- js/stale/pnpm-lock.yaml --
+-- ts/stale/pnpm-lock.yaml --
+# Stale lock: manifest requires jest 30.2.0 but lock pins 29.0.0.
+# Every declaration is used, yet consistency must fail.
+lockfileVersion: '9.0'
+
+importers:
+  .:
+    dependencies:
+      jest:
+        specifier: 30.2.0
+        version: 29.0.0
+
+packages:
+  'jest@29.0.0':
+    resolution: {integrity: sha512-fixture-stale-jest}
+-- js/transitive_shared/package.json --
+-- ts/transitive_shared/package.json --
+{
+  "name": "hello-workspace",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "jest": "30.2.0"
+  }
+}
+-- js/transitive_shared/packages/a/lib.js --
+-- ts/transitive_shared/packages/a/lib.ts --
+import { label } from '../b/label.js';
+
+export function run() {
+  return label();
+}
+-- js/transitive_shared/packages/b/label.js --
+-- ts/transitive_shared/packages/b/label.ts --
+import { runCLI } from 'jest';
+
+export function label() {
+  if (!runCLI) throw new Error('missing');
+  return 'shared-helper';
+}
+-- js/transitive_shared/pnpm-lock.yaml --
+-- ts/transitive_shared/pnpm-lock.yaml --
+lockfileVersion: '9.0'
+
+importers:
+  .:
+    dependencies:
+      jest:
+        specifier: 30.2.0
+        version: 30.2.0
+  packages/a:
+    dependencies:
+      jest:
+        specifier: 30.2.0
+        version: 30.2.0
+  packages/b:
+    dependencies:
+      jest:
+        specifier: 30.2.0
+        version: 30.2.0
+
+packages:
+  'jest@30.2.0':
+    resolution: {integrity: sha512-fixture-shared-jest}
+  'transitive-dep@1.0.0':
+    resolution: {integrity: sha512-fixture-shared-transitive}
+-- js/unused/package.json --
+-- ts/unused/package.json --
+{
+  "name": "hello",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "jest": "30.2.0",
+    "unused-pkg": "2.0.0"
+  }
+}
+-- js/unused/pnpm-lock.yaml --
+-- ts/unused/pnpm-lock.yaml --
+lockfileVersion: '9.0'
+
+importers:
+  .:
+    dependencies:
+      jest:
+        specifier: 30.2.0
+        version: 30.2.0
+      unused-pkg:
+        specifier: 2.0.0
+        version: 2.0.0
+
+packages:
+  'jest@30.2.0':
+    resolution: {integrity: sha512-fixture-unused-jest}
+  'unused-pkg@2.0.0':
+    resolution: {integrity: sha512-fixture-unused-pkg}
+  'transitive-dep@1.0.0':
+    resolution: {integrity: sha512-fixture-transitive}
+-- ts/ok_used/src/hello.ts --
+import { runCLI } from 'jest';
+
+export function hello(name: string): string {
+  assertCLI();
+  return `hello ${name}`;
+}
+
+function assertCLI(): void {
+  if (!runCLI) throw new Error('missing jest');
+}

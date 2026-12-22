@@ -55,7 +55,6 @@ final class JavacErrorProneCases {
     return JavacCheck.check(request);
   }
 
-  /** Error Prone: the shipped config fails real bugs and warning-level checks. */
   static void errorProne(final Path dir) throws IOException {
     final Path clean =
         write(
@@ -81,7 +80,6 @@ final class JavacErrorProneCases {
     }
   }
 
-  /** A check aimed at a library reports once that library is on the source path. */
   static void errorProneLibraryCheck(final Path dir) throws IOException {
     final Path stub =
         write(
@@ -207,7 +205,6 @@ final class JavacErrorProneCases {
     expect(log.contains(EXIT_FAILED), "a consumer -Xep:Check:ERROR is respected", log);
   }
 
-  /** A dataflow-based check needs the dataflow jar on the processor path or javac crashes. */
   static void errorProneDataflowCheck(final Path dir) throws IOException {
     final Path nulls =
         write(
@@ -231,7 +228,6 @@ final class JavacErrorProneCases {
     expect(log.contains("DereferenceWithNullBranch"), "the dataflow check reports", log);
   }
 
-  /** An old Guava on a consumer's processor path must not shadow the one Error Prone brings. */
   static void errorProneBeforeConsumerProcessors(final Path dir) throws IOException {
     final Path stub =
         write(
@@ -267,7 +263,6 @@ final class JavacErrorProneCases {
     expect(log.contains(NO_DIAGNOSTICS), "no crash diagnostics", log);
   }
 
-  /** The config names every off-by-default check of the pinned Error Prone: enabled or excluded. */
   static void errorProneConfigAccountsForEveryCheck() throws IOException {
     final Set<String> disabled = new TreeSet<>();
     try {

@@ -425,3 +425,13 @@ func KeepComputed(r *rule.Rule, from label.Label) {
 		r.SetAttr(attr, kept)
 	}
 }
+
+func KeepListed(from label.Label, file *rule.File, attr string, generated build.Expr) rule.Merger {
+	return listAdder{listMerger{from: from, file: file, resolved: attr, generated: generated}}
+}
+
+type listAdder struct{ listMerger }
+
+func (a listAdder) Merge(old build.Expr) build.Expr {
+	return a.addMissing(old, ListStrings(a.generated))
+}

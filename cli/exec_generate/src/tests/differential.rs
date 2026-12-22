@@ -2,7 +2,6 @@ use super::*;
 use core::cell::Cell;
 use dx_testing::Seeded;
 use std::collections::BTreeMap;
-use std::ffi::OsString;
 use std::path::PathBuf;
 
 const STEPS: usize = 30;

@@ -7,8 +7,8 @@ use dx_output::OutputMode;
 use dx_plan::args::{Command, Invocation};
 
 use super::managed;
+use dx_error::notice::NoticeCode;
 use dx_exec_core::common::{ActionTally, Env};
-use dx_exec_core::notice_codes::CODE_SYNC_FAILED;
 use dx_path::state;
 use dx_path::state::CURRENT;
 use dx_path::state::SETUPS;
@@ -95,7 +95,10 @@ fn setup_hex(workspace: &Path) -> Option<String> {
 fn warn(err: &mut dyn Write, message: &str) {
     dx_output::write_stderr(
         err,
-        format_args!("dx: warning: {CODE_SYNC_FAILED}: {message}; next: dx sync\n"),
+        format_args!(
+            "dx: warning: {}: {message}; next: dx sync\n",
+            NoticeCode::SyncFailed.name()
+        ),
     );
 }
 

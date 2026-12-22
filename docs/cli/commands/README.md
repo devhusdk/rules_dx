@@ -118,7 +118,8 @@ pages list the rest.
 | `--all-platforms` | Build each target for every platform it lists. See [Platforms](build-test-coverage.md#platforms). | `build`. |
 | `--timings` | Print where build time went. | `build`, `test`, `coverage`, `run`. |
 
-`dx watch` takes the flags of the command it watches.
+`dx watch` passes some of these to the command it watches. See
+[`dx watch`](watch.md#flags).
 
 ## Reports
 

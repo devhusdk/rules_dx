@@ -83,9 +83,24 @@ function formatMessage(prefix, root, message) {
 	return lines.join("\n");
 }
 
-function keepSourcePaths(root) {
+function pathsInBuildTree(root, file) {
+	const modules = file.indexOf("/node_modules/");
+	if (modules >= 0) {
+		const parents = root.split("/");
+		return parents.map(
+			(_, dropped) =>
+				parents.slice(0, parents.length - dropped).join("/") + file.slice(modules),
+		);
+	}
+	const segments = file.split("/");
+	return segments
+		.map((_, skipped) => path.posix.join(root, ...segments.slice(skipped)))
+		.slice(1);
+}
+
+function keepBuildTreePaths(root) {
 	return {
-		name: "vite-tool:keep-source-paths",
+		name: "vite-tool:keep-build-tree-paths",
 		enforce: "pre",
 		async resolveId(source, importer, options) {
 			const resolved = await this.resolve(source, importer, {
@@ -96,18 +111,10 @@ function keepSourcePaths(root) {
 				return resolved;
 			}
 			const [file] = resolved.id.split(/[?#]/, 1);
-			if (
-				!path.isAbsolute(file) ||
-				file.startsWith(`${root}/`) ||
-				file.includes("/node_modules/")
-			) {
+			if (!path.isAbsolute(file) || file.startsWith(`${root}/`)) {
 				return resolved;
 			}
-			const segments = file.split("/");
-			const locals = segments
-				.map((_, skipped) => path.posix.join(root, ...segments.slice(skipped)))
-				.slice(1)
-				.filter((candidate) => fs.existsSync(candidate));
+			const locals = pathsInBuildTree(root, file).filter((candidate) => fs.existsSync(candidate));
 			const targets = await Promise.all(
 				locals.map((candidate) => this.resolve(candidate, undefined, { skipSelf: true })),
 			);
@@ -123,7 +130,7 @@ async function buildVite(prefix, outDir, config, ssrEntry) {
 	await reportErrors(prefix, root, () =>
 		vite.build({
 			root,
-			plugins: [keepSourcePaths(vite.normalizePath(root))],
+			plugins: [keepBuildTreePaths(vite.normalizePath(root))],
 			configFile: path.resolve(root, config),
 			cacheDir: path.join(scratchDir(), "vite"),
 			logLevel: "warn",
@@ -190,7 +197,11 @@ async function buildAstro(prefix, outDir, config) {
 			cacheDir: path.join(scratch, "astro"),
 			logLevel: "warn",
 			telemetry: false,
-			vite: { cacheDir: path.join(scratch, "vite") },
+			vite: {
+				cacheDir: path.join(scratch, "vite"),
+				plugins: [keepBuildTreePaths(root.split(path.sep).join("/"))],
+				build: { rolldownOptions: { cwd: root } },
+			},
 		}),
 	);
 }

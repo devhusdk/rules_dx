@@ -4,10 +4,11 @@ use dx_atomic_fs::lease;
 use dx_atomic_fs::managed::{EntryKind, classify, remove_managed};
 use dx_error::DxError;
 use dx_error::code::ErrorCode;
+use dx_error::notice::NoticeCode;
 use dx_exec_core::common;
 use dx_exec_core::common::{
-    CODE_CLEAN_REMOVED, Env, check_stdout_write, emit_built, emit_event, emit_started, operational,
-    report_dx_error, run_bazel_output,
+    Env, check_stdout_write, emit_built, emit_event, emit_started, operational, report_dx_error,
+    run_bazel_output,
 };
 use dx_output::{FinishedCounts, NoticeEvent, command_finished, notice_event};
 use dx_path::state::{CLEAN_ENTRIES, LEASES, LOCAL_DIR, local_dir};
@@ -78,7 +79,7 @@ pub fn execute_clean(invocation: &Invocation, env: Env<'_>, lock_timeout: Durati
                 related_command: Some("clean".to_owned()),
                 path: Some(entry.path.clone()),
                 ..NoticeEvent::info(
-                    CODE_CLEAN_REMOVED,
+                    NoticeCode::CleanRemoved,
                     format!("removed {} ({} bytes)", entry.path, entry.bytes),
                 )
             };
@@ -89,7 +90,7 @@ pub fn execute_clean(invocation: &Invocation, env: Env<'_>, lock_timeout: Durati
         let summary = format!("removed {} paths ({total} bytes)", removed.len());
         let notice = NoticeEvent {
             related_command: Some("clean".to_owned()),
-            ..NoticeEvent::info(CODE_CLEAN_REMOVED, summary)
+            ..NoticeEvent::info(NoticeCode::CleanRemoved, summary)
         };
         if let Err(exit) = emit_built(out, notice_event(&notice)) {
             return exit;

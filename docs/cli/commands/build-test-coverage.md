@@ -234,8 +234,8 @@ Pass `--report <kind>=<path>`. Repeat it for more reports. `-` writes to stdout.
 | `junit` | `test` | JUnit XML. |
 | `results` | `check`, `test`, `coverage` | JSON with every test result. |
 | `failures` | `build`, `test`, `coverage` | JSON with this run's failures. Written on success with an empty list. |
-| `lcov` | `coverage` | Combined LCOV. |
-| `sources` | `coverage` | JSON with the owned, absent, and orphan sources. |
+| `lcov` | `coverage`, `check --coverage` | Combined LCOV. |
+| `sources` | `coverage`, `check --coverage` | JSON with the owned, absent, and orphan sources. |
 
 - Relative paths start at the workspace root.
 - Parent directories must exist.
@@ -348,6 +348,7 @@ Ctrl-C, `SIGTERM`, and `SIGHUP` stop the run. Child processes get the signal. `d
 | `0` | Success. |
 | `1` | Operational failure, `no_tests`, incomplete test results, incomplete coverage, coverage below minimum, a failed report write, or an app that failed to launch. |
 | `2` | Usage, scope, or owner error. |
+| `3` | `--timings` could not create the directory for its trace. |
 | Bazel's code | Bazel failed. dx keeps Bazel's exit code. `3` means tests failed. |
 | The app's code | `dx run`: the first app that exited nonzero. |
 | `128`+N | The app or dx died by signal N. |

@@ -23,8 +23,8 @@ use dx_adopt::module_lock::LockCheckError;
 use dx_adopt::ownership;
 use dx_adopt::user_patches;
 use dx_atomic_fs::path_io::if_exists;
+use dx_error::notice::NoticeCode;
 use dx_exec_core::failure::{Failure, report_failure};
-use dx_exec_core::notice_codes::CODE_IDE_REFRESH_FAILED;
 use dx_generate::tools_gen::TOOL_CONFIGS;
 use dx_merge::merge3::Merge3;
 use dx_module_bazel::{ModuleFile, rules_dx_repo};
@@ -68,7 +68,7 @@ fn json_pin(
     if let Some(message) = notice {
         emit_built(
             out,
-            notice_event(&NoticeEvent::warning(CODE_IDE_REFRESH_FAILED, message)),
+            notice_event(&NoticeEvent::warning(NoticeCode::IdeRefreshFailed, message)),
         )?;
     }
     emit_built(
@@ -564,7 +564,7 @@ fn finish_upgrade(
     if let Some(message) = ide_warning.as_ref() {
         write_stderr(
             err,
-            format_args!("dx: {CODE_IDE_REFRESH_FAILED}: {message}\n"),
+            format_args!("dx: {}: {message}\n", NoticeCode::IdeRefreshFailed.name()),
         );
     }
     let line = if rerun {

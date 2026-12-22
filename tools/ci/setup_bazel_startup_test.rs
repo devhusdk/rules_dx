@@ -11,7 +11,6 @@ mod tests {
         Host {
             os: "Linux",
             disk_root: "",
-            d_drive: false,
             own_profile: false,
             symlinks: "off",
             symlinks_rc: &[],
@@ -20,7 +19,6 @@ mod tests {
         Host {
             os: "Linux",
             disk_root: "/mnt/dx",
-            d_drive: false,
             own_profile: false,
             symlinks: "on",
             symlinks_rc: &[],
@@ -29,7 +27,6 @@ mod tests {
         Host {
             os: "macOS",
             disk_root: "",
-            d_drive: false,
             own_profile: false,
             symlinks: "off",
             symlinks_rc: &[],
@@ -37,30 +34,27 @@ mod tests {
         },
         Host {
             os: "Windows",
-            disk_root: "",
-            d_drive: true,
+            disk_root: "V:",
             own_profile: true,
             symlinks: "on",
             symlinks_rc: &["startup:windows --windows_enable_symlinks"],
-            user_root: Some("startup:windows --output_user_root=D:/bz"),
+            user_root: Some("startup:windows --output_user_root=V:/bz"),
         },
         Host {
             os: "Windows",
-            disk_root: "",
-            d_drive: true,
+            disk_root: "V:",
             own_profile: true,
             symlinks: "off",
             symlinks_rc: SYMLINKS_OFF,
-            user_root: Some("startup:windows --output_user_root=D:/bz"),
+            user_root: Some("startup:windows --output_user_root=V:/bz"),
         },
         Host {
             os: "Windows",
-            disk_root: "",
-            d_drive: false,
+            disk_root: "V:",
             own_profile: false,
             symlinks: "on",
             symlinks_rc: &["startup:windows --windows_enable_symlinks"],
-            user_root: Some("startup:windows --output_user_root=C:/bz"),
+            user_root: Some("startup:windows --output_user_root=V:/bz"),
         },
     ];
 
@@ -73,7 +67,6 @@ mod tests {
     ];
 
     struct Host {
-        d_drive: bool,
         disk_root: &'static str,
         os: &'static str,
         own_profile: bool,
@@ -134,12 +127,8 @@ mod tests {
             } else {
                 home.clone()
             };
-            let mounts = work.join("mounts");
-            for dir in [&home, &profile, &mounts.join("c")] {
+            for dir in [&home, &profile] {
                 fs::create_dir_all(dir).expect("dir");
-            }
-            if host.d_drive {
-                fs::create_dir_all(mounts.join("d")).expect("drive");
             }
             for rc in [&home, &profile] {
                 fs::write(rc.join(".bazelrc"), SETUP_BAZEL_RC).expect("home rc");
@@ -147,11 +136,7 @@ mod tests {
             bash(
                 work,
                 &format!("bash '{}'", script.display()),
-                &[
-                    ("HOME", &home),
-                    ("USERPROFILE", &profile),
-                    ("DX_WINDOWS_MOUNTS", &mounts),
-                ],
+                &[("HOME", &home), ("USERPROFILE", &profile)],
                 &[
                     ("RUNNER_OS", host.os),
                     ("DISK_ROOT", host.disk_root),
@@ -177,7 +162,11 @@ mod tests {
             work,
             &format!("bash '{}'", script.display()),
             &[("HOME", work), ("USERPROFILE", work)],
-            &[("RUNNER_OS", "Windows"), ("WINDOWS_SYMLINKS", "OFF")],
+            &[
+                ("RUNNER_OS", "Windows"),
+                ("DISK_ROOT", "V:"),
+                ("WINDOWS_SYMLINKS", "OFF"),
+            ],
         );
         assert!(!done.status.success(), "{done:?}");
         assert!(!work.join(".bazelrc").exists());

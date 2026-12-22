@@ -3,12 +3,7 @@ set -euo pipefail
 symlinks=()
 case "${RUNNER_OS:?}" in
   Windows)
-    d_drive="${DX_WINDOWS_MOUNTS:+${DX_WINDOWS_MOUNTS}/d}"
-    if [[ -d "${d_drive:-D:/}" ]]; then
-      root=D:/bz
-    else
-      root=C:/bz
-    fi
+    root="${DISK_ROOT:?}/bz"
     root_option="startup:windows"
     case "${WINDOWS_SYMLINKS:?}" in
       on) symlinks=("startup:windows --windows_enable_symlinks") ;;

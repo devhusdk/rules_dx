@@ -56,6 +56,13 @@ runs:
       env:
         ACTION_PATH: ${{ github.action_path }}
       run: bash "$(cygpath -u "$ACTION_PATH")/windows.sh"
+    - name: Create a Dev Drive for Bazel
+      id: dev-drive
+      if: ${{ runner.os == 'Windows' }}
+      shell: pwsh
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+      run: '& "$env:ACTION_PATH/dev_drive.ps1"'
     - name: Allow unprivileged user namespaces
       if: ${{ runner.os == 'Linux' }}
       shell: bash
@@ -80,7 +87,7 @@ runs:
     - name: Point Bazel at a repository cache and the shared nested cache root
       shell: bash
       env:
-        DISK_ROOT: ${{ steps.disk-root.outputs.root }}
+        DISK_ROOT: ${{ steps.dev-drive.outputs.root || steps.disk-root.outputs.root }}
         LOCAL_CACHE: ${{ inputs.local-cache }}
         LOCAL_REPO_CONTENTS_CACHE: ${{ inputs.local-repo-contents-cache }}
       run: |
@@ -163,7 +170,7 @@ runs:
       shell: bash
       env:
         ACTION_PATH: ${{ github.action_path }}
-        DISK_ROOT: ${{ steps.disk-root.outputs.root }}
+        DISK_ROOT: ${{ steps.dev-drive.outputs.root || steps.disk-root.outputs.root }}
         REMOTE_REPO_CONTENTS_CACHE: ${{ inputs.remote-repo-contents-cache }}
         WINDOWS_SYMLINKS: ${{ inputs.windows-symlinks }}
       run: |

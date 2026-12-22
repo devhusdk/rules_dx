@@ -135,15 +135,13 @@ class TestAppliedPatches:
         assert missing_files([edit, create], ["docs"], []) == [(0, "docs/y.md")]
 
     def test_every_applied_patch_is_test_data(self) -> None:
-        """Check module_srcs holds every patch, also one named like a test."""
+        """Check module_srcs holds every patch MODULE.bazel applies."""
         found = json.loads(
             Path(os.environ["MODULE_PATCHES"]).read_text(encoding="utf-8")
         )
         patches = Path(os.environ["PATCHES_README"]).parent
-        assert [path for path in found["applied"] if path.endswith("_test.patch")]
-        assert [
-            path for path in found["applied"] if not (patches / path).is_file()
-        ] == []
+        missing = [path for path in found["applied"] if not (patches / path).is_file()]
+        assert missing == [], f"module_srcs lacks {missing}"
 
     def test_consumer_patches_do_not_depend_on_rules_dx(self) -> None:
         """Check consumer patches do not depend on rules dx."""

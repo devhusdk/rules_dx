@@ -131,18 +131,3 @@ func IsAndroidSDKPlatform(spec string) bool {
 func IsAndroidPlatformImport(spec string) bool {
 	return IsAndroidSDKPlatform(spec) || InPackages(spec, androidBundledPackages)
 }
-
-var AndroidSDKHosts = []string{"@platforms//cpu:x86_64", "@platforms//os:linux"}
-
-func AndroidVariant(kind string) *KindVariant {
-	return &KindVariant{
-		Kind:         kind,
-		DefsPackage:  "@rules_dx//android:defs.bzl",
-		Selects:      IsAndroidSDKPlatform,
-		IsPlatform:   IsAndroidPlatformImport,
-		NeedsPackage: "Android sources need a package declaration to set custom_package",
-		Attrs: func(pkg string) []KindAttr {
-			return []KindAttr{{"custom_package", pkg}, {"target_compatible_with", AndroidSDKHosts}}
-		},
-	}
-}

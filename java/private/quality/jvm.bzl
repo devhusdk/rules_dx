@@ -9,7 +9,7 @@ load("//java/private/quality:jvm_check.bzl", "JvmCheckInfo", "jvm_check_aspect")
 load("//java/private/quality:jvm_info.bzl", "JvmAndroidSdkInfo", "android_sdk_jars")
 load("//java/private/quality/tools:jar_lsp_tool.bzl", "PklLspToolInfo")
 
-visibility(["//android/tests/conformance", "//core/quality/testdata", "//java/tests", "//kotlin/private/quality", "//scala/private/quality", "//tools/testing/conformance", "@dx_quality//..."])
+visibility(["//core/quality/testdata", "//java/tests", "//kotlin/private/quality", "//scala/private/quality", "//tools/testing/conformance", "@dx_quality//..."])
 
 def _runtime_classpath(tool):
     return tool[java_common.JavaRuntimeClasspathInfo].runtime_classpath

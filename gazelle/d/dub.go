@@ -3,7 +3,6 @@ package d
 import (
 	"encoding/json"
 	"os"
-	"path"
 	"path/filepath"
 
 	"github.com/bazelbuild/bazel-gazelle/config"
@@ -27,20 +26,12 @@ func parseDubProject(content []byte) (*dubProject, error) {
 	return &p, nil
 }
 
-func readDubProject(c *config.Config, rel string) *dubProject {
-	manifest := path.Join(rel, common.ManifestName("dub"))
-	if !common.IsFile(c, manifest) {
-		return nil
-	}
+func readDubProject(c *config.Config, manifest string) (*dubProject, error) {
 	content, err := os.ReadFile(filepath.Join(c.RepoRoot, filepath.FromSlash(manifest)))
 	if err != nil {
-		return nil
+		return nil, err
 	}
-	p, err := parseDubProject(content)
-	if err != nil {
-		return nil
-	}
-	return p
+	return parseDubProject(content)
 }
 
 func (p *dubProject) Roots(dir string) []string {

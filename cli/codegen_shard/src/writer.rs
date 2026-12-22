@@ -182,17 +182,12 @@ mod tests {
         assert_eq!(error, WriterError::Codec(expected.to_string()));
     }
 
-    #[cfg(unix)]
     #[test]
     fn a_non_utf8_argument_is_rejected() {
-        use std::os::unix::ffi::OsStringExt as _;
-        let mut bad = b"--entry=src/".to_vec();
-        bad.extend([0xff, 0xfe]);
-        bad.extend(b".rs|src|a");
         let argv = vec![
             OsString::from("--producer=//gen:alpha"),
             OsString::from("--language=rust"),
-            OsString::from_vec(bad),
+            dx_test_scratch::non_utf8_name("--entry=src/", ".rs|src|a"),
         ];
         let error = utf8_args(&argv).expect_err("non-UTF-8 is rejected");
         assert!(
@@ -229,18 +224,6 @@ mod tests {
             .expect("run codegen_shard_writer")
     }
 
-    #[cfg(unix)]
-    fn not_utf8() -> OsString {
-        use std::os::unix::ffi::OsStringExt as _;
-        OsString::from_vec(vec![0xff, 0xfe])
-    }
-
-    #[cfg(windows)]
-    fn not_utf8() -> OsString {
-        use std::os::windows::ffi::OsStringExt as _;
-        OsString::from_wide(&[0xD800])
-    }
-
     #[test]
     fn the_binary_writes_the_shard_it_is_given() {
         let dir = dx_test_scratch::tempdir("dx-codegen-shard-");
@@ -254,7 +237,10 @@ mod tests {
     fn the_binary_exits_with_the_usage_code_on_bad_arguments() {
         for (argv, wanted) in [
             (vec![OsString::from("--bogus")], "unknown argument"),
-            (vec![not_utf8()], "is not valid UTF-8"),
+            (
+                vec![dx_test_scratch::non_utf8_name("", "")],
+                "is not valid UTF-8",
+            ),
         ] {
             let output = run_binary(&argv);
             assert_exit_code(&output, 2);

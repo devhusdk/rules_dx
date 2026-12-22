@@ -153,6 +153,7 @@ path_mapping_build_script_exec_pair_test(
 
 build_script_tool_inputs_test(
     name = "native_cc_build_script_tool_inputs_test",
+    size = "small",
     target_under_test = ":native_cc_build_script",
 )
 
@@ -220,6 +221,7 @@ build_script_libstdcxx_test(
 
 cross_build_script_tool_inputs_test(
     name = "native_cc_build_script_cross_tool_inputs_test",
+    size = "small",
     target_under_test = ":native_cc_build_script",
 )
 

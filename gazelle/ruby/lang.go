@@ -45,7 +45,7 @@ func (l *rubyLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []resol
 		pkg = f.Pkg
 	}
 	var specs []resolve.ImportSpec
-	for _, src := range r.AttrStrings("srcs") {
+	for _, src := range common.LocalSources(f, r, "srcs") {
 		if !isSupported(src) || IsTestSource(src) {
 			continue
 		}

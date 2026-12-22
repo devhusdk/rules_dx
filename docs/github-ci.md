@@ -240,7 +240,7 @@ on:
   workflow_dispatch: {}
 jobs:
   docs:
-    uses: devhusdk/rules_dx/.github/workflows/reusable-docs.yml@f0d63740d7adaa2818a04b6ed1c365034b8017cb
+    uses: devhusdk/rules_dx/.github/workflows/reusable-docs.yml@c16e1b5f979a3eaa68fbb52b32e0a8bc697619ce
     with:
       docs_scope: "//..."
       site: "//docs:site"
@@ -257,7 +257,7 @@ jobs:
 
 | Input | Meaning |
 |---|---|
-| `docs_scope` | Space-separated target patterns for `dx lint`. Default `//...`. |
+| `docs_scope` | Space-separated target patterns for `dx lint`. Default `//...`. Empty skips the lint. |
 | `site` | Required. Target label whose output is the rendered mdBook tree. |
 | `site_check` | Target label for `dx docs`. Default empty, which skips it. |
 | `publish` | Deploy to Pages. Default `false`. Needs `pages: write` and `id-token: write`. |

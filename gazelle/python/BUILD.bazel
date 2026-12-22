@@ -66,6 +66,7 @@ exports_files(
 
 gazelle_generation_test(
     name = "generation_test",
+    size = "small",
     gazelle_binary = "@dx_gazelle//:gazelle",
     tags = ["no-coverage"],
     test_data = [":generation_testdata"],
@@ -92,6 +93,7 @@ python_test(
 
 go_test(
     name = "python_test",
+    size = "small",
     srcs = [
         "lang_test.go",
         "naming_test.go",
@@ -120,6 +122,7 @@ real_source_target(
         "testdata/entries/README.md",
         "testdata/glob_attr/README.md",
         "testdata/keep_handwritten_library/README.md",
+        "testdata/plain_runner/README.md",
         "testdata/platform_call_merge/README.md",
         "testdata/platform_call_stable/README.md",
         "testdata/proto_import/README.md",

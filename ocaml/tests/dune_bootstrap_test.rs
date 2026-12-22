@@ -1,6 +1,5 @@
 #[cfg(test)]
 mod tests {
-    use core::time::Duration;
     use std::fs;
 
     use dx_testing::{
@@ -47,7 +46,7 @@ mod tests {
         let _unused = command
             .current_dir(&project)
             .args(["build", "--display=quiet", "./main.bc"]);
-        let run = run_command(&mut command, Duration::from_secs(120)).expect("dune runs");
+        let run = run_command(&mut command).expect("dune runs");
         assert!(run.status.success(), "dune failed: {}", run.combined());
         assert!(project.join("_build/default/main.bc").is_file());
     }

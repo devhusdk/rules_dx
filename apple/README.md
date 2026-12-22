@@ -271,6 +271,53 @@ The launcher exits with:
 - `127` when the selected Xcode or a tool is missing;
 - `codesign`'s own code when signing fails.
 
+### iOS tests
+
+Run a Rust or Swift test in the iOS Simulator. Give it an iOS simulator
+platform:
+
+```python
+load("@rules_dx//swift:defs.bzl", "swift_test")
+
+swift_test(
+    name = "ledger_test",
+    srcs = ["LedgerTests.swift"],
+    platforms = ["ios_sim_arm64"],
+)
+```
+
+Tell Bazel which iOS runtime your Mac has and how many simulators it may
+use at once, for example in your `user.bazelrc`:
+
+```text
+common --@rules_dx//apple:simulator_runtime=18.5
+common --local_resources=ios_simulator=1
+```
+
+Create and boot the simulator the tests run in. Its name must be
+`dx-template iPhone 16 iOS <runtime>`:
+
+```sh
+udid=$(xcrun simctl create "dx-template iPhone 16 iOS 18.5" "iPhone 16" \
+    com.apple.CoreSimulator.SimRuntime.iOS-18-5)
+xcrun simctl bootstatus "$udid" -b
+```
+
+Then run the test:
+
+```sh
+bazel test //:ledger_test
+```
+
+Without the runtime flag, or on another host, Bazel skips the test.
+
+The test gets its `env`, `args` and runfiles as on macOS. It has no app
+around it, so test code that needs `UIApplication` with
+`apple_ios_app_test`.
+
+`shard_count` above 1 and coverage fail with an error that names the
+test.
+
 ### XCFrameworks
 
 Build one XCFramework over a Rust static library and public headers. The

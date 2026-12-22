@@ -101,6 +101,21 @@ def apple_simulator_launch(name, bundle_id, simulator = "", visibility = None):
         visibility = visibility,
     )
 
+_RUNTIME_ATTR = attr.label(
+    default = Label("//apple:simulator_runtime"),
+    doc = "The iOS simulator runtime flag.",
+)
+
+def _simulator_declared_flag_impl(ctx):
+    declared = ctx.attr._runtime[BuildSettingInfo].value != ""
+    return [config_common.FeatureFlagInfo(value = "true" if declared else "false")]
+
+simulator_declared_flag = rule(
+    implementation = _simulator_declared_flag_impl,
+    doc = "Reports whether an iOS simulator runtime is declared. A config_setting alone cannot match every non-empty version.",
+    attrs = {"_runtime": _RUNTIME_ATTR},
+)
+
 def _declared_simulator_impl(ctx):
     runtime = ctx.attr._runtime[BuildSettingInfo].value
     xcode = ctx.attr._xcode_config[apple_common.XcodeVersionConfig].xcode_version()
@@ -112,10 +127,7 @@ declared_simulator = rule(
     implementation = _declared_simulator_impl,
     doc = "Writes the declared iOS simulator runtime and the resolved Xcode version to a file.",
     attrs = {
-        "_runtime": attr.label(
-            default = Label("//apple:simulator_runtime"),
-            doc = "The iOS simulator runtime flag.",
-        ),
+        "_runtime": _RUNTIME_ATTR,
         "_xcode_config": attr.label(
             default = configuration_field(
                 name = "xcode_config_label",

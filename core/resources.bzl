@@ -86,8 +86,7 @@ def dx_test_cpu(size, tags):
             return int(tag.rpartition(":")[2])
     return _HEAVY_TEST_CPU.get(size, 0)
 
-def dx_test_execution_info(cpu):
-    """Returns the testing.ExecutionInfo that reserves cpu CPUs for the test action alone, or no provider when cpu is 0."""
-    if not cpu:
-        return []
-    return [testing.ExecutionInfo({"resources:cpu:%d" % cpu: ""})]
+def dx_test_execution_info(cpu, requirements = {}):
+    """Returns the testing.ExecutionInfo that adds requirements and a reservation of cpu CPUs to the test action alone, or no provider when it would be empty."""
+    merged = requirements | ({"resources:cpu:%d" % cpu: ""} if cpu else {})
+    return [testing.ExecutionInfo(merged)] if merged else []

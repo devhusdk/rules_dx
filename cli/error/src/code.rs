@@ -264,6 +264,18 @@ error_codes! {
         explanation: "`--frozen` keeps every manifest and lock as it is. The command you ran has to write one, so dx stopped before it changed anything.",
         next: "run the command again without `--frozen`.",
     }
+    FuzzCrash = "fuzz_crash" {
+        cause: Application,
+        summary: "`dx fuzz` found an input that crashes your code.",
+        explanation: "A fuzz target feeds random input to your code until its time is up. One input crashed the code or made a check fail. dx keeps that input in a crash file, so you can replay the same crash while you fix it.",
+        next: "run `dx run <target>_run -- --repro <crash file>` to replay the crash.",
+    }
+    FuzzFailed = "fuzz_failed" {
+        cause: Application,
+        summary: "A fuzz target stopped before its time was up, and not because of a crash it found.",
+        explanation: "The program that runs the fuzz target exited with its own error, or a signal stopped it, or dx could not create the directory for its crash files. This says nothing about the code under test.",
+        next: "fix the error above and run the command again.",
+    }
     GenerationFailed = "generation_failed" {
         cause: Operational,
         summary: "A step of `dx generate` failed.",
@@ -491,6 +503,12 @@ error_codes! {
         summary: "One or more tests failed.",
         explanation: "The build worked and the tests ran. dx lists each failed test with the path of its log.",
         next: "fix the failed tests listed above and run the command again.",
+    }
+    TimingsUnavailable = "timings_unavailable" {
+        cause: Operational,
+        summary: "dx could not prepare the build trace that `--timings` needs.",
+        explanation: "`--timings` asks Bazel to record how long each step takes. dx could not create the directory for that recording, so it stopped before the build. The message names the path and the cause.",
+        next: "fix the error above, or run the command without `--timings`.",
     }
     ToolResolveFailed = "tool_resolve_failed" {
         cause: ToolUnavailable,

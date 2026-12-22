@@ -1,8 +1,8 @@
 use crate::FileInput;
 use crate::entry::{self, RunnerError, SourcePaths};
-use crate::real::{self, RealBackend, RealTool};
+use crate::real::{self, ParseSession, RealBackend, RealTool};
 use crate::request::{RealRequest, RequestTool};
-use crate::{Convergence, StageSpec, max_rounds_for_capability};
+use crate::{Convergence, max_rounds_for_capability};
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::cmp::Reverse;
 use quality_exec_schema::paths::directory_files;
@@ -353,11 +353,11 @@ fn convergence(value: schema::Convergence) -> Result<Convergence, RunnerError> {
 pub struct ParseInputs<'input> {
     pub capture: &'input str,
     pub parse_plan: &'input str,
+    pub scratch_parent: &'input Path,
 }
 
 #[inline]
 pub fn parse_request(
-    request: &RealRequest,
     inputs: &ParseInputs<'_>,
     output: &str,
     shard: Option<&str>,
@@ -376,36 +376,25 @@ pub fn parse_request(
     };
     let siblings = entry::read_siblings(&pairs(&parse_plan.siblings))?;
     let resolves = entry::read_resolves(&pairs(&parse_plan.resolves))?;
-    let stages: Vec<StageSpec> = parse_plan
-        .stages
-        .iter()
-        .map(|stage| StageSpec {
-            class_ids: stage.classes.clone(),
-            source_paths: stage.files.clone(),
-            tool_id: stage.tool.clone(),
-        })
-        .collect();
-    let backend = split_backend(request)?.with_shard(shard.unwrap_or_default());
-    let mut result = real::run_parsed_pipeline(
-        &parse_plan.producer,
-        &parse_plan.capability,
-        &stages,
-        (files, &siblings, &resolves),
-        &backend,
-        (
-            capture.changed,
-            capture.rounds,
-            convergence(capture.convergence)?,
-        ),
-        real::ParsedRuns {
-            stages: &parse_plan.stages,
-            runs: capture.runs,
-        },
-    )
-    .map_err(|error| RunnerError::PipelineFailed {
-        detail: error.to_string(),
-    })?;
-    strip_scratch_roots(&mut result, &backend.scratch_roots());
+    let session = ParseSession::new(
+        &parse_plan,
+        shard.unwrap_or_default(),
+        inputs.scratch_parent,
+    );
+    let mut result = session
+        .run(
+            (files, &siblings, &resolves),
+            (
+                capture.changed,
+                capture.rounds,
+                convergence(capture.convergence)?,
+            ),
+            capture.runs,
+        )
+        .map_err(|error| RunnerError::PipelineFailed {
+            detail: error.to_string(),
+        })?;
+    strip_scratch_roots(&mut result, &session.scratch_roots());
     entry::write_result(&result, output)
 }
 
@@ -454,8 +443,8 @@ fn without_scratch_roots(text: &str, roots: &[String]) -> String {
 pub fn plan_args(args: &[String]) -> Result<(), String> {
     for invocation in entry::invocations(args, &["--output", "--parse-plan"])? {
         let outputs = PlanOutputs {
-            parse_plan: invocation.flag("--parse-plan")?,
-            plan: invocation.flag("--output")?,
+            parse_plan: invocation.flags.required("--parse-plan")?,
+            plan: invocation.flags.required("--output")?,
         };
         plan_request(&invocation.request, None, &outputs).map_err(|error| error.to_string())?;
     }
@@ -464,18 +453,17 @@ pub fn plan_args(args: &[String]) -> Result<(), String> {
 
 #[inline]
 pub fn parse_args(args: &[String]) -> Result<(), String> {
-    for invocation in
-        entry::invocations(args, &["--output", "--capture", "--parse-plan", "--shard"])?
-    {
+    let scratch_parent = env::temp_dir();
+    for flags in entry::flag_groups(args, &["--output", "--capture", "--parse-plan", "--shard"])? {
         let inputs = ParseInputs {
-            capture: invocation.flag("--capture")?,
-            parse_plan: invocation.flag("--parse-plan")?,
+            capture: flags.required("--capture")?,
+            parse_plan: flags.required("--parse-plan")?,
+            scratch_parent: &scratch_parent,
         };
         parse_request(
-            &invocation.request,
             &inputs,
-            invocation.flag("--output")?,
-            invocation.flags.get("--shard").map(String::as_str),
+            flags.required("--output")?,
+            flags.optional("--shard"),
             None,
         )
         .map_err(|error| error.to_string())?;

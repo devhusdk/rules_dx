@@ -38,7 +38,6 @@ fn unusable_scratch_parent_fails_the_action() {
     let backend = RealBackend {
         tools: BTreeMap::from([("rustfmt".to_owned(), rustfmt_tool())]),
         scratch_parent: PathBuf::from("/nonexistent-dx-scratch-parent"),
-        scratch_roots: RefCell::default(),
         spawn: roundtrip_rustfmt,
         clippy_fixes: RefCell::default(),
         argv_limit: commands::windows_argv_limit,

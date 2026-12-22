@@ -489,26 +489,58 @@ pub fn read_request(request_path: &str) -> Result<RealRequest, RunnerError> {
 }
 
 #[derive(Debug, Default)]
+pub struct Flags(BTreeMap<String, String>);
+
+impl Flags {
+    #[inline]
+    #[must_use]
+    pub fn optional(&self, name: &str) -> Option<&str> {
+        self.0.get(name).map(String::as_str)
+    }
+
+    #[inline]
+    pub fn required(&self, name: &str) -> Result<&str, String> {
+        self.optional(name).ok_or_else(|| format!("missing {name}"))
+    }
+
+    fn take(&mut self, name: &str, value: Option<&String>) -> Result<(), String> {
+        let given = value.ok_or_else(|| format!("{name} needs a value"))?;
+        if self.0.insert(name.to_owned(), given.clone()).is_some() {
+            return Err(format!("{name} given twice"));
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug, Default)]
 struct Pending {
-    flags: BTreeMap<String, String>,
+    flags: Flags,
     json: String,
     lists: Lists,
 }
 
 #[derive(Debug)]
 pub struct Invocation {
-    pub flags: BTreeMap<String, String>,
+    pub flags: Flags,
     pub request: RealRequest,
 }
 
-impl Invocation {
-    #[inline]
-    pub fn flag(&self, name: &str) -> Result<&str, String> {
-        self.flags
-            .get(name)
-            .map(String::as_str)
-            .ok_or_else(|| format!("missing {name}"))
+pub(crate) fn flag_groups(args: &[String], names: &[&str]) -> Result<Vec<Flags>, String> {
+    let mut groups: Vec<Flags> = Vec::new();
+    let mut remaining = args.iter();
+    while let Some(arg) = remaining.next() {
+        if !names.contains(&arg.as_str()) {
+            return Err(format!("unknown argument {arg}"));
+        }
+        if arg == "--output" {
+            groups.push(Flags::default());
+        }
+        groups
+            .last_mut()
+            .ok_or_else(|| format!("{arg} comes before --output"))?
+            .take(arg, remaining.next())?;
     }
+    Ok(groups)
 }
 
 #[inline]
@@ -546,12 +578,7 @@ pub fn invocations(args: &[String], names: &[&str]) -> Result<Vec<Invocation>, S
             text.push_str(line);
             text.push('\n');
         } else {
-            let value = remaining
-                .next()
-                .ok_or_else(|| format!("{arg} needs a value"))?;
-            if group.flags.insert(arg.clone(), value.clone()).is_some() {
-                return Err(format!("{arg} given twice"));
-            }
+            group.flags.take(arg, remaining.next())?;
         }
     }
     groups

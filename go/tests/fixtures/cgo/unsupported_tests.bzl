@@ -1,4 +1,4 @@
-"""Analysis tests that cgo rejects C++ toolchains it cannot use."""
+"""Analysis tests that cgo rejects C++ toolchains and platforms it cannot use."""
 
 load("@bazel_skylib//lib:dicts.bzl", "dicts")
 load("//core:failure_test.bzl", "failure_test_rule")
@@ -40,6 +40,10 @@ _default_windows_test = failure_test_rule(dicts.add(_PROBE, {
     "//command_line_option:platforms": [str(Label("//tools/platforms:windows_x86_64_no_msvc"))],
 }))
 
+_wasm_test = failure_test_rule(dicts.add(_PROBE, {
+    "//command_line_option:platforms": [str(Label("//go/tests/fixtures/cgo:wasip1"))],
+}))
+
 _RULES = {
     "clang_cl": _clang_cl_test,
     "clang_msvc": _clang_msvc_test,
@@ -47,7 +51,7 @@ _RULES = {
 }
 
 def cgo_unsupported_toolchain_tests(name, target_under_test):
-    """Checks that cgo fails analysis on MSVC-driver and MSVC-ABI toolchains."""
+    """Checks that cgo fails analysis on MSVC-driver and MSVC-ABI toolchains and on WebAssembly."""
     tests = []
     for case, (_, message) in _CASES.items():
         test = name + "_" + case
@@ -62,6 +66,14 @@ def cgo_unsupported_toolchain_tests(name, target_under_test):
     _default_windows_test(
         name = test,
         expected_failure_substring = _DEFAULT_MESSAGE,
+        size = "small",
+        target_under_test = target_under_test,
+    )
+    tests.append(":" + test)
+    test = name + "_wasm"
+    _wasm_test(
+        name = test,
+        expected_failure_substring = "Go cannot use cgo on WebAssembly",
         size = "small",
         target_under_test = target_under_test,
     )

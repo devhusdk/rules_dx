@@ -1,6 +1,7 @@
 package julia
 
 import (
+	"errors"
 	"fmt"
 	"io/fs"
 	"maps"
@@ -134,10 +135,15 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	if !slices.Contains(tests, TestEntry) {
 		tests = nil
 	}
+	testPath := path(args.Rel, TestDir, ProjectFile)
 	var override *Project
 	if tests != nil {
-		if raw, err := common.ReadSource(filepath.Join(args.Dir, TestDir, ProjectFile)); err == nil {
-			p, err := ParseProject(path(args.Rel, TestDir, ProjectFile), raw)
+		switch raw, err := common.ReadSource(filepath.Join(args.Dir, TestDir, ProjectFile)); {
+		case errors.Is(err, fs.ErrNotExist):
+		case err != nil:
+			return fail("read %s: %v", testPath, err)
+		default:
+			p, err := ParseProject(testPath, raw)
 			if err != nil {
 				return fail("%v", err)
 			}
@@ -145,9 +151,8 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		}
 	}
 	testDeps := project.TestDeps(override)
-	testPath := projectPath
-	if override != nil {
-		testPath = path(args.Rel, TestDir, ProjectFile)
+	if override == nil {
+		testPath = projectPath
 	}
 	if err := checkUUIDs(projectPath, project.Deps); err != nil {
 		return fail("%v", err)

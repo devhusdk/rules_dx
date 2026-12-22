@@ -610,7 +610,7 @@ func TestCheckPathDepVersions(t *testing.T) {
 		{"../orphan", "1", "orphan/Cargo.toml declares no [package] version"},
 		{"../badroot", "1", "rust: badroot/Cargo.toml: package.workspace points at helper/Cargo.toml which declares no [workspace]"},
 		{"../missing", "1", `rust: path dependency "helper" points at missing/Cargo.toml without a readable Cargo.toml; fix the path`},
-		{"../broken", "1", "points at broken/Cargo.toml without a readable Cargo.toml"},
+		{"../broken", "1", "rust: broken/Cargo.toml:2: "},
 		{"../../outside", "1", "points at ../outside/Cargo.toml without a readable Cargo.toml"},
 		{"..", "1", "points at Cargo.toml without a readable Cargo.toml"},
 	}

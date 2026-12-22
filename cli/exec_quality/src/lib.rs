@@ -16,7 +16,7 @@ mod results;
 #[cfg(test)]
 #[path = "quality_skip_notes_tests.rs"]
 mod quality_skip_notes_tests;
-use crate::check_build::{ScopeMemo, SharedChecks, SharedRead, UmbrellaChecks};
+use crate::check_build::{Notified, ScopeMemo, SharedChecks, SharedRead, UmbrellaChecks};
 use crate::quality_apply::{apply_collected_changes, project_status, terminal_on_disk};
 use crate::quality_emit::{EmitCounts, EmitInputs, emit_findings, not_applied_hint};
 use crate::quality_patch::render_diff_patch;
@@ -125,10 +125,27 @@ struct Round<'round> {
     stdout_report: bool,
 }
 
+struct Notices<'run> {
+    bound: &'run [String],
+    notified: &'run mut Notified,
+    unread: &'run BTreeMap<String, String>,
+}
+
 struct Slot<'slot> {
-    announce: bool,
+    announce: Option<Notices<'slot>>,
     host: Option<&'slot str>,
     shared: Option<&'slot mut SharedChecks>,
+}
+
+impl Notices<'_> {
+    fn emit(self, request: &QualityRequest, env: &mut Env<'_>) -> Result<(), i32> {
+        if !self.bound.is_empty() && !self.notified.bound_configs {
+            notify_bound_configs(request, env, self.bound)?;
+            self.notified.bound_configs = true;
+        }
+        self.notified
+            .warn_unread(request.common.output, env.out, env.err, self.unread)
+    }
 }
 
 impl BuildRun {
@@ -174,13 +191,8 @@ pub fn execute_quality(invocation: &Invocation, env: Env<'_>) -> i32 {
             return pre_exec(invocation.output, out, err, message.message());
         }
     };
-    execute_quality_request(&request, env)
-}
-
-#[inline]
-pub fn execute_quality_request(request: &QualityRequest, env: Env<'_>) -> i32 {
     run_quality(
-        request,
+        &request,
         env,
         &dx_atomic_fs::write_atomic,
         &mut PhaseKind::Selection,
@@ -400,8 +412,11 @@ fn run_quality_request(
     effects: &mut PhaseEffects,
     umbrella: Option<&mut UmbrellaChecks>,
 ) -> i32 {
-    let mut alone = false;
-    let (mut shared, notified) = umbrella.map_or((None, &mut alone), UmbrellaChecks::split);
+    let mut alone = Notified::default();
+    let (mut shared, notified) = umbrella.map_or((None, &mut alone), |checks| {
+        let (shared, notified) = checks.split();
+        (Some(shared), notified)
+    });
     let planned_reports = match plan_quality_reports(request, &mut env) {
         Ok(planned) => planned,
         Err(exit) => return exit,
@@ -452,12 +467,11 @@ fn run_quality_request(
             return resolve_failed(request.common.output, env.out, env.err, &error);
         }
     };
-    if !bound.is_empty() && !*notified {
-        if let Err(exit) = notify_bound_configs(request, &mut env, &bound) {
-            return exit;
-        }
-        *notified = true;
-    }
+    let notices = Notices {
+        bound: &bound,
+        notified,
+        unread: &marked.unread,
+    };
     let consumer = Some(Consumer {
         extensions: &marked.extensions,
     });
@@ -470,11 +484,11 @@ fn run_quality_request(
         bep_text,
         stdout_report,
     };
-    let (mut collected, build_run) = match run_rounds(request, raw, &mut env, kind, &round, shared)
-    {
-        Ok(done) => done,
-        Err(exit) => return exit,
-    };
+    let (mut collected, build_run) =
+        match run_rounds(request, raw, &mut env, kind, &round, (shared, notices)) {
+            Ok(done) => done,
+            Err(exit) => return exit,
+        };
     if let Err(exit) = report_bazel_failure(request, &mut env, &build_run) {
         return exit;
     }
@@ -545,12 +559,12 @@ fn run_rounds(
     env: &mut Env<'_>,
     kind: &mut PhaseKind,
     round: &Round<'_>,
-    shared: Option<&mut SharedChecks>,
+    (shared, notices): (Option<&mut SharedChecks>, Notices<'_>),
 ) -> Result<(Collected, BuildRun), i32> {
     let Some((head, tail)) = request.platforms.split_first() else {
         let slot = Slot {
             shared,
-            announce: true,
+            announce: Some(notices),
             host: None,
         };
         return run_round(request, raw, env, kind, round, slot);
@@ -563,14 +577,14 @@ fn run_rounds(
     };
     let first = Slot {
         shared: None,
-        announce: true,
+        announce: Some(notices),
         host: Some(head.as_str()),
     };
     let (mut collected, mut run) = run_round(&hosted(head), raw, env, kind, round, first)?;
     for key in tail {
         let slot = Slot {
             shared: None,
-            announce: false,
+            announce: None,
             host: Some(key.as_str()),
         };
         let (next, next_run) = run_round(&hosted(key), raw, env, kind, round, slot)?;
@@ -616,7 +630,7 @@ fn run_round(
         announce,
         host,
     } = slot;
-    if announce {
+    if let Some(notices) = announce {
         announce_quality_start(
             request,
             env,
@@ -624,6 +638,7 @@ fn run_round(
             &announced.summary,
             round.stdout_report,
         )?;
+        notices.emit(request, env)?;
     }
     let shared_read = match shared_checks.as_mut() {
         Some(checks) => checks.read(raw, request, round.resolved, env, kind)?,
@@ -678,7 +693,8 @@ fn run_quality_build(
     build: &BuildPlan,
     (bep, host, printed): (&Path, Option<&str>, &RefCell<BTreeSet<String>>),
 ) -> Result<(BuildRun, dx_bep::Foreign, Option<Rc<dx_bep::OutputEvents>>), i32> {
-    let (bazel_code, readout) = run_build(request, env, kind, &build.argv, bep)?;
+    let (ran, readout) = run_build(request, env, kind, &build.argv, bep);
+    let bazel_code = ran?;
     let foreign = dx_bep::Foreign::default();
     let failures = if bazel_code == 0i32 {
         Vec::new()
@@ -713,6 +729,7 @@ fn run_quality_build(
 pub(crate) struct Marked {
     pub(crate) extensions: BTreeSet<String>,
     pub(crate) inert: Inert,
+    pub(crate) unread: BTreeMap<String, String>,
 }
 
 pub(crate) fn quality_marks(
@@ -730,10 +747,11 @@ pub(crate) fn quality_marks(
     let mut marks = marks.map_err(|error| ResolveError::Config {
         message: error.to_string(),
     })?;
-    marks.extend(widened.rule_kind_marks());
+    marks.found.extend(widened.rule_kind_marks());
     Ok(Marked {
-        extensions: marks,
+        extensions: marks.found,
         inert: widened.inert,
+        unread: marks.unread,
     })
 }
 
@@ -743,8 +761,8 @@ pub(crate) fn run_build(
     kind: &mut PhaseKind,
     argv: &[String],
     bep: &Path,
-) -> Result<(i32, BuildReadout), i32> {
-    let code = run_bazel_output(
+) -> (Result<i32, i32>, BuildReadout) {
+    let ran = run_bazel_output(
         request.common.output,
         env.out,
         env.err,
@@ -753,12 +771,14 @@ pub(crate) fn run_build(
         argv,
         &[],
     );
-    let checked = code.inspect_err(|_| {
+    let readout = read_build_metrics(bep, env.actions);
+    if ran.is_ok() {
+        quality_set::remember(env.workspace, argv);
+    } else {
         remove_scratch(bep);
         *kind = PhaseKind::Host;
-    })?;
-    quality_set::remember(env.workspace, argv);
-    Ok((checked, read_build_metrics(bep, env.actions)))
+    }
+    (ran, readout)
 }
 
 fn shared_build_run(

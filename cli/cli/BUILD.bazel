@@ -47,7 +47,6 @@ rust_library(
         "src/after_first_line.rs",
         "src/exec.rs",
         "src/exec/auto_sync.rs",
-        "src/exec/first_run.rs",
         "src/exec/ide_refresh.rs",
         "src/exec/managed.rs",
         "src/exec/managed_codegen.rs",
@@ -55,7 +54,6 @@ rust_library(
         "src/exec/managed_prepare.rs",
         "src/exec/managed_staging.rs",
         "src/exec/preset_sync.rs",
-        "src/exec/remote_cache.rs",
         "src/exec/sync_prune.rs",
         "src/exec/umbrella.rs",
         "src/exec/umbrella_relay.rs",
@@ -86,6 +84,7 @@ rust_library(
         "//cli/exec_fuzz:dx_exec_fuzz",
         "//cli/exec_generate:dx_exec_generate",
         "//cli/exec_lock:dx_exec_lock",
+        "//cli/exec_notices:dx_exec_notices",
         "//cli/exec_quality:dx_exec_quality",
         "//cli/exec_reports:dx_exec_reports",
         "//cli/exec_security:dx_exec_security",
@@ -94,7 +93,7 @@ rust_library(
         "//cli/exec_worktree:dx_exec_worktree",
         "//cli/families:dx_families",
         "//cli/generate:dx_generate",
-        "//cli/host_env:dx_host_env",
+        "//cli/generate:dx_shipped_configs",
         "//cli/http:dx_http",
         "//cli/ide:dx_ide",
         "//cli/merge:dx_merge",
@@ -126,6 +125,12 @@ rust_library(
     ]
 ]
 
+config_setting(
+    name = "windows_opt",
+    constraint_values = ["@platforms//os:windows"],
+    values = {"compilation_mode": "opt"},
+)
+
 rust_binary(
     name = "dx",
     srcs = ["src/main.rs"],
@@ -135,6 +140,7 @@ rust_binary(
     rustc_flags = select({
         ":linux_fastbuild": ["-Cstrip=symbols"],
         ":macos_fastbuild": ["-Cstrip=symbols"],
+        ":windows_opt": ["-Cdebuginfo=line-tables-only"],
         "//conditions:default": [],
     }),
     visibility = ["//visibility:public"],
@@ -147,6 +153,7 @@ rust_binary(
         "//cli/compile_check:dx_compile_check",
         "//cli/error:dx_error",
         "//cli/exec_core:dx_exec_core",
+        "//cli/exec_notices:dx_exec_notices",
         "//cli/exec_quality:dx_exec_quality",
         "//cli/exec_update:dx_exec_update",
         "//cli/http:dx_http",
@@ -312,7 +319,6 @@ rust_test(
         "src/exec.rs",
         "src/exec/auto_sync.rs",
         "src/exec/changed_coverage_tests.rs",
-        "src/exec/first_run.rs",
         "src/exec/ide_refresh.rs",
         "src/exec/managed.rs",
         "src/exec/managed_codegen.rs",
@@ -320,7 +326,6 @@ rust_test(
         "src/exec/managed_prepare.rs",
         "src/exec/managed_staging.rs",
         "src/exec/preset_sync.rs",
-        "src/exec/remote_cache.rs",
         "src/exec/sync_prune.rs",
         "src/exec/test_support.rs",
         "src/exec/umbrella.rs",
@@ -382,6 +387,7 @@ rust_test(
         "//cli/exec_fuzz:dx_exec_fuzz",
         "//cli/exec_generate:dx_exec_generate",
         "//cli/exec_lock:dx_exec_lock",
+        "//cli/exec_notices:dx_exec_notices",
         "//cli/exec_quality:dx_exec_quality",
         "//cli/exec_reports:dx_exec_reports",
         "//cli/exec_security:dx_exec_security",
@@ -391,7 +397,7 @@ rust_test(
         "//cli/exec_worktree:dx_exec_worktree",
         "//cli/families:dx_families",
         "//cli/generate:dx_generate",
-        "//cli/host_env:dx_host_env",
+        "//cli/generate:dx_shipped_configs",
         "//cli/http:dx_http",
         "//cli/ide:dx_ide",
         "//cli/lock_tools:dx_lock_tools",

@@ -124,22 +124,23 @@ pub fn body(plan: &GroupPlan, numstat: &[(String, u64, u64)]) -> String {
     let mut text = String::new();
     for item in &plan.items {
         let cand = &item.candidate;
-        let age = if cand.published.is_none() {
-            ", age unknown"
-        } else {
-            ""
-        };
-        let pre = if cand.prerelease { ", prerelease" } else { "" };
         write!(
             text,
-            "- {}:{} {} -> {} ({}{age}{pre})",
-            cand.set,
-            cand.package,
-            cand.current,
-            cand.latest,
-            item.registry.url(&cand.package)
+            "- {}:{} {} -> {}",
+            cand.set, cand.package, cand.current, cand.latest
         )
         .unwrap_or_default();
+        let notes: Vec<String> = [
+            item.registry.url(&cand.package),
+            cand.published.is_none().then(|| "age unknown".to_owned()),
+            cand.prerelease.then(|| "prerelease".to_owned()),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        if !notes.is_empty() {
+            write!(text, " ({})", notes.join(", ")).unwrap_or_default();
+        }
         if let (Some(repo), true) = (cand.repo.as_deref(), item.untagged) {
             write!(text, ": [releases](https://github.com/{repo}/releases)").unwrap_or_default();
         } else if let Some(repo) = cand.repo.as_deref() {
@@ -317,6 +318,17 @@ mod tests {
         ));
         let plain = plan(&[item("npm", "left-pad", "2.0.0", Registry::Npm)], &[]);
         assert!(!body(&plain[0], &[]).contains("compare"));
+    }
+
+    #[test]
+    fn body_leaves_out_the_link_an_image_does_not_have() {
+        let mut one = plan(&[item("containers", "base", "2", Registry::Image)], &[]);
+        assert_eq!(
+            body(&one[0], &[]),
+            "- containers:base 1.0.0 -> 2 (age unknown)\n"
+        );
+        one[0].items[0].candidate.published = Some("2026-01-14".into());
+        assert_eq!(body(&one[0], &[]), "- containers:base 1.0.0 -> 2\n");
     }
 
     #[test]

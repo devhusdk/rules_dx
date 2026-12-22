@@ -2,7 +2,6 @@
 mod tests {
     use dx_test_scratch::TempDir;
     use dx_testing::CommandExt as _;
-    use std::fs;
     use std::path::Path;
     use std::process::{Command, Output};
 
@@ -299,7 +298,7 @@ mod tests {
         ));
         let work = harness.work().display();
         let base = format!(
-            "--output_user_root=/root --output_base={work}/relocated-base --nohome_rc --bazelrc=/host/home/.bazelrc"
+            "--output_user_root=/root --output_base={work}/relocated-base --noexperimental_remote_repo_contents_cache --nohome_rc --bazelrc=/host/home/.bazelrc"
         );
         let calls = harness.calls();
         assert_eq!(calls.len(), 7, "{calls:?}");
@@ -333,7 +332,7 @@ mod tests {
         );
     }
 
-    const TOOLS_AND_ENV: &str = "case \"$*\" in\n  *_file=*/first.exec.log*) seen=first ;;\n  *_file=*/relocated.exec.log*) seen=relocated ;;\n  *) exit 0 ;;\nesac\nenv > \"$RUNNER_TEMP/$seen.env\"\nfor tool in bazel env; do command -v \"$tool\"; done > \"$RUNNER_TEMP/$seen.tools\"\n";
+    const TOOLS_AND_ENV: &str = "case \"$*\" in\n  *_file=*/first.exec.log*) seen=first ;;\n  *_file=*/relocated.exec.log*) seen=relocated ;;\n  *) exit 0 ;;\nesac\nenv > \"$RUNNER_TEMP/$seen.env\"\nfor tool in bazel env; do command -v \"$tool\"; done > \"$RUNNER_TEMP/$seen.tools\"\nwhile read -r tool; do (cd \"${tool%/*}\" && pwd -P); done < \"$RUNNER_TEMP/$seen.tools\" > \"$RUNNER_TEMP/$seen.directories\"\n[ \"$seen\" = first ] || exit \"$RELOCATED_STATUS\"\n";
 
     const HOST: [(&str, &str); 11] = [
         ("HOME", "/host/home"),
@@ -349,7 +348,7 @@ mod tests {
         ("USERPROFILE", "/host/home"),
     ];
 
-    fn relocated_on(os: &str) -> Harness {
+    fn relocated_on(os: &str, status: i32) -> Harness {
         let harness = Harness::new("bazel", &format!("{INSTALLED}{TOOLS_AND_ENV}"));
         let bin = harness.work().join("bin");
         dx_testing::shell_script(
@@ -358,21 +357,24 @@ mod tests {
         );
         dx_testing::shell_script(
             &bin.join("subst.exe"),
-            "[ \"$*\" = 'P: C:\\' ] && ln -s / \"$RUNNER_TEMP/drive\"\n",
+            "case \"$*\" in\n  'P: C:\\') ln -s / \"$RUNNER_TEMP/drive\" ;;\n  'P: /D') rm \"$RUNNER_TEMP/drive\" ;;\n  *) exit 1 ;;\nesac\n",
         );
+        let relocated_status = status.to_string();
         let mut env = vec![
             ("DX_RELOCATE", "true"),
             ("DX_TASK", "build"),
+            ("RELOCATED_STATUS", relocated_status.as_str()),
             ("RUNNER_OS", os),
         ];
         env.extend_from_slice(&HOST);
-        dx_testing::assert_success(&task(&harness, &env));
+        let done = task(&harness, &env);
+        assert_eq!(done.status.code(), Some(status), "{os}: {done:?}");
         harness
     }
 
     #[test]
     fn a_relocated_build_sees_another_user_home_locale_and_temp_directory() {
-        let harness = relocated_on("Linux");
+        let harness = relocated_on("Linux", 0);
         let [first, relocated] = ["first.env", "relocated.env"].map(|name| harness.read(name));
         let mut changed: Vec<&str> = first
             .lines()
@@ -394,7 +396,9 @@ mod tests {
             "{calls:?}"
         );
         assert!(
-            calls[4].ends_with(" --config=x --y --repo_env=JAVA_HOME=/dx-other-java"),
+            calls[4].ends_with(
+                " --config=x --y --repo_env=JAVA_HOME=/dx-other-java --repo_contents_cache="
+            ),
             "{calls:?}"
         );
     }
@@ -402,18 +406,34 @@ mod tests {
     #[test]
     fn a_relocated_build_finds_the_same_host_tools_at_other_paths() {
         for os in ["Linux", "Windows"] {
-            let harness = relocated_on(os);
+            let harness = relocated_on(os, 0);
             let [first, relocated] =
                 ["first.tools", "relocated.tools"].map(|name| harness.read(name));
             assert_eq!(first.lines().count(), 2, "{os}: {first}");
             assert_eq!(relocated.lines().count(), 2, "{os}: {relocated}");
             for (before, after) in first.lines().zip(relocated.lines()) {
                 assert_ne!(before, after, "{os}");
-                assert_eq!(
-                    fs::canonicalize(before).unwrap(),
-                    fs::canonicalize(after).unwrap(),
-                    "{os}"
+            }
+            assert_eq!(
+                harness.read("first.directories"),
+                harness.read("relocated.directories"),
+                "{os}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_relocated_build_removes_the_other_paths_when_it_passes_or_fails() {
+        for (os, link) in [("Linux", "other-root"), ("Windows", "drive")] {
+            for status in [0, 3] {
+                let harness = relocated_on(os, status);
+                let link = harness.work().join(link);
+                let tools = harness.read("relocated.tools");
+                assert!(
+                    tools.starts_with(&link.display().to_string()),
+                    "{os}: {tools}"
                 );
+                assert!(!link.is_symlink(), "{os}, status {status}");
             }
         }
     }

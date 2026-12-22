@@ -10,6 +10,7 @@ mkdir -p "${evidence}" "${bep}"
 read -ra patterns <<< "${DX_SCOPE:?}"
 read -ra flags <<< "${DX_FLAGS-}"
 startup=()
+other_drives=()
 profile=("--profile=${evidence}/profile.gz" --noslim_profile --experimental_profile_include_target_label --experimental_profile_include_primary_output)
 common=(--noshow_progress --skip_incompatible_explicit_targets)
 downloads=(--remote_download_minimal "--remote_download_regex=.*/testlogs/.*")
@@ -24,18 +25,29 @@ build_or_test() {
   bazel "${startup[@]}" "${DX_TASK}" "${common[@]}" "${tests[@]}" "${profile[@]}" "${downloads[@]}" "${stateless[@]}" ${exec_log:+"--execution_log_compact_file=${evidence}/${exec_log}"} "${patterns[@]}" "${flags[@]}" 2>&1 | tee "${evidence}/${name}.log"
 }
 
+remove_other_paths() {
+  local drive
+  rm -f "${other_root}"
+  for drive in "${other_drives[@]}"; do
+    MSYS2_ARG_CONV_EXCL='*' "${subst}" "${drive}" /D
+  done
+}
+
 reach_host_tools_by_other_paths() {
+  trap remove_other_paths EXIT
   if [[ ${RUNNER_OS-} != Windows ]]; then
     ln -sfn / "${other_root}"
     export PATH="${other_root}${PATH//:/:${other_root}}"
     return
   fi
   local tools pair from to
+  subst="$(cygpath -S)/subst.exe"
   tools="$(cygpath -m -p "${PATH}")"
   for pair in C:P D:Q E:R; do
     from="${pair%:*}:" to="${pair#*:}:"
     if [[ ${tools} == *"${from}/"* ]]; then
-      MSYS2_ARG_CONV_EXCL='*' "$(cygpath -S)/subst.exe" "${to}" "${from}\\"
+      MSYS2_ARG_CONV_EXCL='*' "${subst}" "${to}" "${from}\\"
+      other_drives+=("${to}")
       tools="${tools//${from}\//${to}/}"
     fi
   done
@@ -70,7 +82,7 @@ case "${DX_TASK:?}" in
     install_base="$(bazel info install_base)"
     rm -rf "${relocated_base}" "${other_temp}"
     mkdir -p "${other_home}" "${other_temp}"
-    startup=("--output_user_root=${install_base%/install/*}" "--output_base=${relocated_base}" --nohome_rc "--bazelrc=${USERPROFILE:-${HOME:?}}/.bazelrc")
+    startup=("--output_user_root=${install_base%/install/*}" "--output_base=${relocated_base}" --noexperimental_remote_repo_contents_cache --nohome_rc "--bazelrc=${USERPROFILE:-${HOME:?}}/.bazelrc")
     common+=("--sandbox_writable_path=${other_temp}")
     profile=()
     stateless=()
@@ -79,7 +91,7 @@ case "${DX_TASK:?}" in
       export TMPDIR="${other_temp}" TMP="${other_temp}" TEMP="${other_temp}"
       export HOME="${other_home}" USERPROFILE="${other_home}"
       export LANG=POSIX TZ=DXT-5:45 JAVA_HOME=/dx-other-java
-      flags+=("--repo_env=JAVA_HOME=${JAVA_HOME}")
+      flags+=("--repo_env=JAVA_HOME=${JAVA_HOME}" --repo_contents_cache=)
       reach_host_tools_by_other_paths
       build_or_test relocated relocated.exec.log
       bazel "${startup[@]}" shutdown

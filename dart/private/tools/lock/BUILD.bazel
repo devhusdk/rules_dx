@@ -12,6 +12,7 @@ rust_library(
     srcs = ["src/resolve.rs"],
     crate_name = "pub_lock",
     crate_root = "src/resolve.rs",
+    visibility = ["//cli/lock_tools:__pkg__"],
     deps = [
         "//cli/digest:dx_digest",
         "//cli/families:dx_families",

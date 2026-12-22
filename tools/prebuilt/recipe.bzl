@@ -1,5 +1,6 @@
 """Builds each prebuilt tool's shipped bytes in one fixed configuration, beside its source bundle, licence texts and SOURCE manifest."""
 
+load("@dx_prebuilt//:prebuilt.bzl", "PREBUILT")
 load("@llvm_prebuilt_runtimes//:index.bzl", "PREBUILT_RUNTIMES_KEY")
 load("@package_metadata//providers:package_metadata_info.bzl", "PackageMetadataInfo")
 load("//cli/prebuilt:tools.bzl", "ARCHIVES", "PREBUILT_TOOLS", "TOOLS", "asset_name", "deploy_jar")
@@ -8,6 +9,7 @@ load("//core:package_metadata.bzl", "license_text_name")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//core/modules:platforms.bzl", "PLATFORMS")
 load("//deploy/private/release:inventory.bzl", "crate_name_tag")
+load(":pin.bzl", "pinned_file", "prebuilt_pin_test")
 load(":reproducible.bzl", "prebuilt_reproducible_test")
 
 visibility("private")
@@ -255,10 +257,25 @@ def archive_host(platform):
     """Returns the platform key an archive for platform builds on: a Mac for the Apple SDK, ANY_HOST otherwise."""
     return "macos_arm64" if platform.startswith("macos_") else ANY_HOST
 
+def _pin_test(name, asset, pin, target_compatible_with, key = ""):
+    if pin:
+        prebuilt_pin_test(
+            name = name + "_pin_test",
+            size = "small",
+            asset = asset,
+            key = key,
+            pinned_key = pin.key,
+            pinned_sha256 = pin.sha256,
+            recipe = ":" + name,
+            target_compatible_with = target_compatible_with,
+        )
+
 def prebuilt_recipes(name):
     """Declares one manual recipe per prebuilt tool or archive and platform it ships for, named <tool>_<key>, and name, the recipes of the host.
 
-    Each recipe also gets <recipe>_reproducible_test, a prebuilt_reproducible_test, and name_reproducible holds them all.
+    A recipe whose file cli/prebuilt/prebuilt.json pins also gets <recipe>_pin_test, a prebuilt_pin_test. Each recipe gets
+    <recipe>_reproducible_test, a manual prebuilt_reproducible_test, which builds it a second time: name_reproducible holds
+    them all, and build.sh runs that suite before it stages a file to publish.
 
     Args:
         name: Name of the filegroup of the host's recipes.
@@ -302,6 +319,13 @@ def prebuilt_recipes(name):
             prebuilt_reproducible_test(
                 name = recipe + "_reproducible_test",
                 recipe = ":" + recipe,
+                tags = ["manual"],
+                target_compatible_with = platform_constraints(key),
+            )
+            _pin_test(
+                name = recipe,
+                asset = asset_name(tool, platform),
+                pin = pinned_file(PREBUILT, tool, platform),
                 target_compatible_with = platform_constraints(key),
             )
             tests.append(":" + recipe + "_reproducible_test")
@@ -330,6 +354,14 @@ def prebuilt_recipes(name):
             prebuilt_reproducible_test(
                 name = recipe + "_reproducible_test",
                 recipe = ":" + recipe,
+                tags = ["manual"],
+                target_compatible_with = platform_constraints(host),
+            )
+            _pin_test(
+                name = recipe,
+                asset = entry.asset.format(platform = platform),
+                key = ARCHIVE_BUILDS[archive].key,
+                pin = pinned_file(PREBUILT, archive, platform),
                 target_compatible_with = platform_constraints(host),
             )
             tests.append(":" + recipe + "_reproducible_test")

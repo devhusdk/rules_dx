@@ -64,7 +64,7 @@ def plan_root(modules, ext = "dx_prebuilt", tools = ["dx"]):
     return struct(error = "", root = False, overrides = overrides)
 
 def read_prebuilt(prebuilt):
-    """Checks decoded prebuilt.json: returns struct(error, pins, releases), the sha256 by tool and platform key and the release by tool."""
+    """Checks decoded prebuilt.json: returns struct(error, entries, pins, releases), the checked entries, the sha256 by tool and platform key and the release by tool."""
     pins = {}
     releases = {}
     for tool, entry in sorted(prebuilt.items()):
@@ -82,11 +82,11 @@ def read_prebuilt(prebuilt):
         elif [sha256 for sha256 in entry["sha256"].values() if not is_sha256(sha256)]:
             error = where + ": each sha256 is 64 lowercase hex digits"
         if error:
-            return struct(error = error, pins = {}, releases = {})
+            return struct(error = error, entries = {}, pins = {}, releases = {})
         if not archive:
             pins[tool] = entry["sha256"]
             releases[tool] = entry["release"]
-    return struct(error = "", pins = pins, releases = releases)
+    return struct(error = "", entries = prebuilt, pins = pins, releases = releases)
 
 def release_pins(plan, pins):
     """Returns the version release pins plan may use: none when rules_dx is root, and none of a prebuilt tool."""
@@ -119,6 +119,7 @@ def plan_hub(plan, version, pins, url_template, prebuilt):
             "BUILD.bazel": with_jars(build, jars),
             "downloads.bzl": downloads_bzl(native_tools),
             "dx/BUILD.bazel": dx_subcommand_build(not plan.root, assets),
+            "prebuilt.bzl": prebuilt_bzl(prebuilt.entries),
         },
     )
 
@@ -325,6 +326,10 @@ def downloads_bzl(native_tools):
     else:
         lines.append("DOWNLOADED = {}")
     return "\n".join(lines + [""])
+
+def prebuilt_bzl(entries):
+    """Returns the hub prebuilt.bzl text: PREBUILT is entries, the decoded cli/prebuilt/prebuilt.json, which a .bzl file cannot read itself."""
+    return '"""The pins of cli/prebuilt/prebuilt.json."""\n\nPREBUILT = {}\n'.format(json.encode_indent(entries, indent = "    "))
 
 def alias_build(actual):
     """Returns the hub BUILD text that points dx at one label and the tools at their sources."""

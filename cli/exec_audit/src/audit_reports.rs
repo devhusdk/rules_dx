@@ -5,10 +5,10 @@ use alloc::collections::BTreeMap;
 use dx_audit::outcome::AuditReport;
 use dx_audit::outcome::FamilyStatus;
 use dx_error::DxError;
+use dx_error::code::ErrorCode;
 use dx_exec_core::common;
 use dx_exec_core::common::CODE_AUDIT_ACCEPTED;
 use dx_exec_core::common::CODE_AUDIT_FAILED;
-use dx_exec_core::common::CODE_INVALID_ARGUMENTS;
 use dx_exec_core::common::CODE_INVALID_RESULT;
 use dx_exec_core::common::ReportWriteError;
 use dx_exec_core::common::audit_clean_code;
@@ -90,7 +90,13 @@ pub(crate) fn report_accepted(
     let lines = match accepted {
         Ok(lines) => lines,
         Err(error) => {
-            return report_dx_error(invocation.output, out, err, CODE_INVALID_ARGUMENTS, &error);
+            return report_dx_error(
+                invocation.output,
+                out,
+                err,
+                ErrorCode::InvalidArguments,
+                &error,
+            );
         }
     };
     if invocation.output == OutputMode::Json {

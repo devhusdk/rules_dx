@@ -164,5 +164,4 @@ string flag.
 The [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html) lists the platforms. GHC
 9.12.5 has no Windows arm64 build.
 
-On other platforms, Haskell targets fail toolchain resolution: Bazel finds
-no Haskell toolchain for that platform.
+On other platforms, Haskell targets are skipped.

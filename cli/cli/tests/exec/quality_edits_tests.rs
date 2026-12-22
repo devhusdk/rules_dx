@@ -3,7 +3,7 @@ use super::test_support::{
     patch_paths, refused_change, stderr_diagnostics,
 };
 use dx_digest::blake3 as digest;
-use dx_exec_core::common::CODE_DIFF_FAILED;
+use dx_error::code::ErrorCode;
 use dx_module_bazel::ModuleFile;
 use quality_result::proto;
 use quality_result::proto::FileSnapshot;
@@ -286,7 +286,7 @@ fn diff_mode_fails_on_a_change_it_cannot_render() {
         assert_eq!(code, 1i32, "{}", case.name);
         assert_eq!(
             stderr_diagnostics(&err),
-            [(CODE_DIFF_FAILED, case.message)],
+            [(ErrorCode::DiffFailed.name(), case.message)],
             "{}",
             case.name
         );
@@ -312,7 +312,7 @@ fn diff_stale_source_fails_render() {
     assert_eq!(
         stderr_diagnostics(&err),
         [(
-            CODE_DIFF_FAILED,
+            ErrorCode::DiffFailed.name(),
             "cannot render patch without verified source for src/a.py"
         )]
     );

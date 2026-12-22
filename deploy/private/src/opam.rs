@@ -442,12 +442,8 @@ pub(crate) fn opam_main(
         return 1;
     }
     if OwnerGate::requested(|key: &str| env.or_empty(key)) {
-        let secrets = match OPAM_GATE.authorize(|key: &str| env.or_empty(key)) {
-            Ok(secrets) => secrets,
-            Err(error) => {
-                drop(writeln!(io::stderr(), "{error}"));
-                return 1;
-            }
+        let Some(secrets) = OPAM_GATE.live_secrets(|key: &str| env.or_empty(key), None) else {
+            return 1;
         };
         return match opam_live_pull_request(
             package,

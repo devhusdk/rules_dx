@@ -1,6 +1,7 @@
 #[cfg(test)]
 mod tests {
     use dx_nested_core as nested;
+    use dx_testing::cli::{events_of_kind, json_events};
 
     const WARNING: &str = "WARNING: dx_prints: module 'dep' sets dx_prints.tag(...), which only the root module may set";
 
@@ -42,5 +43,61 @@ mod tests {
         assert!(run.status.success(), "{output}");
         assert_eq!(prints(&run.stderr), [WARNING], "{output}");
         assert!(!run.stdout.contains(TRACE), "{output}");
+    }
+
+    #[test]
+    fn a_fail_call_in_a_rule_or_macro_gives_its_code_and_the_place_to_fix() {
+        let case = nested::case("fails");
+        case.write("MODULE.bazel", "module(name = \"fails\")\n");
+        case.write(
+            "defs.bzl",
+            r#"def _stops_impl(ctx):
+    fail("{}: set `main`".format(ctx.label))
+
+stops = rule(implementation = _stops_impl)
+
+def stopping_macro(name):
+    fail("{}: set `main`".format(name))
+"#,
+        );
+        case.write("BUILD.bazel", "");
+        case.write(
+            "rule/BUILD.bazel",
+            "load(\"//:defs.bzl\", \"stops\")\n\nstops(name = \"a\")\n",
+        );
+        case.write(
+            "macro/BUILD.bazel",
+            "load(\"//:defs.bzl\", \"stopping_macro\")\n\nstopping_macro(name = \"a\")\n",
+        );
+        case.write(
+            ".bazelrc",
+            "build:dx_build_dev --compilation_mode=fastbuild\n",
+        );
+        let root = case.root().display().to_string();
+        for package in ["rule", "macro"] {
+            let run = case.run(
+                &dx_testing::dx_binary(),
+                &[
+                    "build",
+                    "--workspace",
+                    &root,
+                    "--output=json",
+                    &format!("//{package}:a"),
+                ],
+                &[],
+            );
+            let output = run.combined();
+            assert!(!run.status.success(), "{output}");
+            let events = json_events(&run.stdout);
+            let error = events_of_kind(&events, "error")
+                .into_iter()
+                .find(|event| event["code"] == "starlark_fail")
+                .unwrap_or_else(|| panic!("{output}"));
+            let next = error["next"].as_str().unwrap_or_default();
+            assert!(
+                next.contains(&format!("{package}/BUILD.bazel:3:")),
+                "{output}"
+            );
+        }
     }
 }

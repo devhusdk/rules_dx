@@ -4674,7 +4674,9 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
       },
       "id": "govet",
       "severity": {
-        "categories": {},
+        "categories": {
+          "insecuretls": "error"
+        },
         "default": "warning",
         "floor": null
       },

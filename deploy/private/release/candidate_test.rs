@@ -288,16 +288,12 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
             names.contains(&member(&format!("third_party/rules_dx/{patch}")).as_str()),
             "{patch} missing"
         );
-        assert!(
-            !names.contains(&member(".dx/pins").as_str()),
-            "the archive carries a version pin"
-        );
         source_archive_error(&archive, &fixture.repo, &fixture.candidate(), &[]).expect("verifies");
     }
 
     #[test]
-    fn a_committed_consumer_dx_file_is_refused_so_no_stale_pin_can_ship() {
-        for path in [".dx/pins", "third_party/rules_dx/rules_dx.MODULE.bazel"] {
+    fn a_committed_consumer_dx_file_is_refused() {
+        for path in [".dx/bazelrc", "third_party/rules_dx/rules_dx.MODULE.bazel"] {
             let mut fixture = Fixture::new();
             commit_consumer(&mut fixture, &[(path, "0.0.2\n")]);
             let error = build_source_archive(

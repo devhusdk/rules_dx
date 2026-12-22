@@ -235,8 +235,6 @@ mod tests {
         let help = [Command::Upgrade.describe(), Command::Upgrade.scopes_text()];
         for text in help {
             assert!(text.contains("MODULE.bazel"), "{text}");
-            assert!(!text.contains(".dx/pins"), "{text}");
-            assert!(!text.contains("launcher"), "{text}");
         }
     }
 

@@ -20,15 +20,15 @@ dx lock [--check]
 
 ### Registries
 
-The lock records the registry of every module, so it must not depend on one machine. When `~/.bazelrc`, the system `bazel.bazelrc` or a file in `BAZELRC` sets `--registry`, every dx command that would write `MODULE.bazel.lock` stops, leaves the lock alone and names the file and line. To go on, list the registries this repository uses in its `.bazelrc`:
+The lock records the registry of every module, so it must not depend on one machine. A registry counts as the repository's own when the root `.bazelrc`, or a file in the repository that it imports, sets it. `user.bazelrc` does not count, because git ignores it. When a registry comes from anywhere else, such as `~/.bazelrc`, the system `bazel.bazelrc`, a file in `BAZELRC`, `user.bazelrc` or the command line, every dx command that would write `MODULE.bazel.lock` stops, leaves the lock alone and names the file and line. To go on, list the registries this repository uses in its `.bazelrc`:
 
 ```text
 common --registry=https://bcr.bazel.build
 ```
 
 - Bazel asks the registries in order, and a registry from `~/.bazelrc` comes after yours. dx then writes the lock as usual. A module that none of your registries has still comes from the one in `~/.bazelrc`.
-- A registry in the system file comes before yours. Remove it there, or list the same registries first in the repository's `.bazelrc`.
-- dx never adds a registry itself.
+- A registry in the system file, or in a `user.bazelrc` imported above your `--registry` lines, comes before yours. Remove it there, or list the same registries first in the repository's `.bazelrc`.
+- [`dx init --apply`](init.md#bazel-preset) adds this line when it adds the preset import and no `.bazelrc` file of the repository sets `--registry`. No other command adds a registry.
 
 ## Flags
 
@@ -66,6 +66,6 @@ With `--check`, Bazel exit `48` emits a `lock_stale` error. That includes a stal
 | Code | Meaning |
 | --- | --- |
 | `0` | The lock is current, or `dx lock` updated it. |
-| `1` | With `--check`, the lock is stale. There is no `MODULE.bazel.lock`. Bazel failed. A file outside the workspace sets `--registry`. |
+| `1` | With `--check`, the lock is stale. There is no `MODULE.bazel.lock`. Bazel failed. A `--registry` is not the repository's own. |
 | `2` | Usage error, including any scope or `--apply`. |
 | `3` | dx could not lock the [worktree slot](worktree.md) it runs in. |

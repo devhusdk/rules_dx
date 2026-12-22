@@ -47,7 +47,8 @@ pub enum RefreshError {
     #[error("`{argv}` exited {code}")]
     Exited { argv: String, code: i32 },
     #[error(
-        "{at} sets --registry outside the workspace, and {ROOT_LOCK} would record that registry for everyone; list the registries this repository uses in its .bazelrc, such as `common --registry=https://bcr.bazel.build`"
+        "{at} adds a --registry that is not the repository's own, and {ROOT_LOCK} would record it for everyone; list the registries this repository uses first in its .bazelrc, such as `{}`",
+        dx_rc::CENTRAL_REGISTRY_LINE
     )]
     OutsideRegistry { at: String },
     #[error("cannot read {path}: {message}")]
@@ -107,12 +108,36 @@ fn read(path: &Path) -> Result<Option<Vec<u8>>, RefreshError> {
 }
 
 #[inline]
-pub fn require_workspace_registries(workspace: &Path) -> Result<(), RefreshError> {
+pub fn require_workspace_registries(
+    workspace: &Path,
+    head: &BazelHead,
+    verb: &str,
+) -> Result<(), RefreshError> {
     if !rc::current().read_user_rc {
         return Ok(());
     }
-    rc::outside_registry(&|name| env::var(name).ok(), workspace, &rc::read_file)
+    let env_get = |name: &str| env::var(name).ok();
+    rc::outside_registry(&env_get, workspace, &rc::read_file, head, verb)
         .map_or(Ok(()), |at| Err(RefreshError::OutsideRegistry { at }))
+}
+
+#[inline]
+pub fn require_workspace_registries_to_build(
+    workspace: &Path,
+    head: &BazelHead,
+    verb: &str,
+) -> Result<(), RefreshError> {
+    let env_get = |name: &str| env::var(name).ok();
+    if !rc::current().read_user_rc {
+        return Ok(());
+    }
+    if !workspace.join(ROOT_LOCK).exists()
+        && !rc::creates_lock(&env_get, workspace, &rc::read_file, head, verb)
+    {
+        return Ok(());
+    }
+    require_workspace_registries(workspace, head, verb)?;
+    require_workspace_registries(workspace, head, "mod")
 }
 
 #[inline]
@@ -125,7 +150,7 @@ pub fn refresh(
     let Some(before) = read(&path)? else {
         return Ok(RootLock::Absent);
     };
-    require_workspace_registries(workspace)?;
+    require_workspace_registries(workspace, head, "mod")?;
     let argv = argv(head);
     let joined = argv.join(" ");
     let status = runner
@@ -233,7 +258,7 @@ pub fn tidy(
         return Ok(Tidiness::Absent);
     }
     if apply {
-        require_workspace_registries(workspace)?;
+        require_workspace_registries(workspace, head, "mod")?;
     }
     let mut argv = head.argv("mod");
     argv.extend([

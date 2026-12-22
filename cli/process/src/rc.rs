@@ -5,12 +5,14 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock, PoisonError};
 
 use crate::remote_cache::{RemoteCache, RemoteState};
-use crate::{DiskSpace, WORKFLOW_STARTUP_OPTS, is_ci_value, slot_pool};
+use crate::{BazelHead, DiskSpace, WORKFLOW_STARTUP_OPTS, is_ci_value, slot_pool};
 
 use dx_error::stdio;
 use dx_path::host::Os;
-use dx_rc::{flag_value, import_path, sets_flag, unquote};
+use dx_path::state::USER_BAZELRC;
+use dx_rc::{REGISTRY_FLAG, flag_value, import_path, sets_flag, unquote};
 use std::env;
+use std::ffi::OsStr;
 use std::fs;
 use std::io::Error;
 use std::io::ErrorKind;
@@ -36,7 +38,6 @@ const SHM_DIR: &str = "/dev/shm";
 const SHM_MIN_FREE_BYTES: u64 = 8 << 30u32;
 const WORKER_LIMIT_FLAG: &str = "--experimental_total_worker_memory_limit_mb";
 const PRESET_WORKER_LIMIT_MB: &str = "4096";
-const REGISTRY_FLAG: &str = "--registry";
 const PROFILE_FLAG: &str = "--profile";
 const EXECUTION_LOG_FLAG: &str = "--execution_log_compact_file";
 const EXECUTION_LOG_FLAGS: [&str; 3] = [
@@ -1032,20 +1033,25 @@ pub fn downloader_config(
 ) -> Option<PathBuf> {
     let lines = dx_rc::load_rc(env_get, workspace, read_file, read_user_rc, startup_options);
     let effective = dx_rc::effective_options(&lines, "run", options);
-    let mut last = None;
-    for (index, token) in effective.iter().enumerate() {
-        let next = effective.get(index.saturating_add(1)).map(String::as_str);
-        if let Some(value) = flag_value(token, next, "--downloader_config") {
-            last = Some(value);
-        }
-    }
-    last.map(unquote)
+    last_value(&effective, "--downloader_config")
         .filter(|value| !value.is_empty())
         .map(|value| import_path(value, workspace))
 }
 
-fn registries(lines: &[dx_rc::Line]) -> Vec<String> {
-    let options = dx_rc::effective_options(lines, "mod", &[]);
+fn last_value<'options>(options: &'options [String], flag: &str) -> Option<&'options str> {
+    options
+        .iter()
+        .enumerate()
+        .filter_map(|(index, option)| {
+            let next = options.get(index.saturating_add(1)).map(String::as_str);
+            flag_value(option, next, flag)
+        })
+        .next_back()
+        .map(unquote)
+}
+
+fn registries(lines: &[dx_rc::Line], verb: &str, flags: &[String]) -> Vec<String> {
+    let options = dx_rc::effective_options(lines, verb, flags);
     options
         .iter()
         .enumerate()
@@ -1062,24 +1068,59 @@ pub fn outside_registry(
     env_get: &dyn Fn(&str) -> Option<String>,
     workspace: &Path,
     read_file: &dyn Fn(&Path) -> Option<String>,
+    head: &BazelHead,
+    verb: &str,
 ) -> Option<String> {
-    let every = dx_rc::load_rc(env_get, workspace, read_file, true, &[]);
-    let own = dx_rc::load_rc(env_get, workspace, read_file, false, &[]);
-    let wanted = registries(&own);
-    let used = registries(&every);
+    let read_shared = |path: &Path| {
+        let shared =
+            path.starts_with(workspace) && path.file_name() != Some(OsStr::new(USER_BAZELRC));
+        shared.then(|| read_file(path)).flatten()
+    };
+    let own = dx_rc::load_rc(env_get, workspace, &read_shared, false, &[]);
+    let every = dx_rc::load_rc(env_get, workspace, read_file, true, &head.startup);
+    let wanted = registries(&own, verb, &[]);
+    let used = registries(&every, verb, &head.options);
     if used == wanted || (!wanted.is_empty() && used.starts_with(&wanted)) {
         return None;
     }
     let own_files: HashSet<&Path> = own.iter().map(dx_rc::Line::source).collect();
-    every
+    let adds_registry = |index: usize| {
+        let mut others = every.clone();
+        drop(others.remove(index));
+        registries(&others, verb, &head.options) != used
+    };
+    let line = every
         .iter()
-        .filter(|line| !own_files.contains(line.source()))
-        .find(|line| {
-            line.tokens()
+        .enumerate()
+        .filter(|entry| !own_files.contains(entry.1.source()) && adds_registry(entry.0))
+        .map(|entry| entry.1)
+        .min_by_key(|line| {
+            !line
+                .tokens()
                 .iter()
                 .any(|token| sets_flag(token, REGISTRY_FLAG))
-        })
-        .map(|line| format!("{}:{}", line.source().display(), line.number()))
+        });
+    Some(line.map_or_else(
+        || "the command line".to_owned(),
+        |found| format!("{}:{}", found.source().display(), found.number()),
+    ))
+}
+
+#[must_use]
+#[inline]
+pub fn creates_lock(
+    env_get: &dyn Fn(&str) -> Option<String>,
+    workspace: &Path,
+    read_file: &dyn Fn(&Path) -> Option<String>,
+    head: &BazelHead,
+    verb: &str,
+) -> bool {
+    let lines = dx_rc::load_rc(env_get, workspace, read_file, true, &head.startup);
+    let options = dx_rc::effective_options(&lines, verb, &head.options);
+    !matches!(
+        last_value(&options, "--lockfile_mode"),
+        Some("off" | "error")
+    )
 }
 
 const OVERRIDE_FLAGS: [&str; 3] = [

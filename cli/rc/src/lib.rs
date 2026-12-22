@@ -12,6 +12,10 @@ use dx_path::state::PRESET;
 
 pub const MAX_IMPORT_DEPTH: usize = 16;
 
+pub const REGISTRY_FLAG: &str = "--registry";
+
+pub const CENTRAL_REGISTRY_LINE: &str = "common --registry=https://bcr.bazel.build";
+
 const MAX_CONFIG_DEPTH: usize = 32;
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -182,6 +182,15 @@ pub fn preflight_preset(root: &Path) -> Result<(), AdoptError> {
     Ok(())
 }
 
+fn sets_registry(root: &Path) -> bool {
+    let read_file = |path: &Path| {
+        let text = fs::read_to_string(path).ok()?;
+        Some(text.strip_prefix('\u{feff}').unwrap_or(&text).to_owned())
+    };
+    let lines = dx_rc::load_rc(&|_| None, root, &read_file, false, &[]);
+    dx_rc::any_line_sets(&lines, &[dx_rc::REGISTRY_FLAG])
+}
+
 #[inline]
 pub fn write_preset(
     root: &Path,
@@ -193,7 +202,8 @@ pub fn write_preset(
     if state.will_import() {
         let pin = fs::read_to_string(root.join(".bazelversion")).unwrap_or_default();
         notes.extend(old_pin_note(&pin));
-        let mut text = prepend_import(&state.rc_text);
+        let registry = (!sets_registry(root)).then_some(dx_rc::CENTRAL_REGISTRY_LINE);
+        let mut text = prepend_import(&state.rc_text, registry);
         if !state.rc_exists {
             text = with_header(Ownership::Lines, BAZELRC, &text);
         }
@@ -279,6 +289,56 @@ mod tests {
             "{text:?}"
         );
         assert!(text.starts_with(IMPORT_COMMENT));
+    }
+
+    type Files<'case> = &'case [(&'case str, &'case str)];
+
+    #[test]
+    fn the_central_registry_is_added_once_and_only_to_a_repo_without_a_registry() {
+        const USER: &str = "try-import %workspace%/user.bazelrc\n";
+        const PRIVATE: &str = "common --registry=https://registry.example\n";
+        let cases: [(&str, Files<'_>, bool); 6] = [
+            ("fresh", &[], true),
+            ("other flags", &[(BAZELRC, "build --jobs=2\n")], true),
+            ("private", &[(BAZELRC, PRIVATE)], false),
+            (
+                "private in a config",
+                &[(BAZELRC, "common:corp --registry=https://registry.example\n")],
+                false,
+            ),
+            (
+                "private in an imported file",
+                &[
+                    (BAZELRC, "import %workspace%/ci.bazelrc\n"),
+                    ("ci.bazelrc", PRIVATE),
+                ],
+                false,
+            ),
+            (
+                "user file",
+                &[(BAZELRC, USER), ("user.bazelrc", PRIVATE)],
+                false,
+            ),
+        ];
+        for (name, files, added) in cases {
+            let scratch = tempdir("dx-preset-registry-");
+            let root = scratch.path();
+            for (file, text) in files {
+                fs::write(root.join(file), text).expect(name);
+            }
+            drop(apply(root));
+            let text = fs::read_to_string(root.join(BAZELRC)).expect("read");
+            let lines = text
+                .lines()
+                .filter(|line| *line == dx_rc::CENTRAL_REGISTRY_LINE)
+                .count();
+            assert_eq!(lines, usize::from(added), "{name}: {text}");
+            let (wrote, notes) = apply(root);
+            assert!(
+                wrote.is_empty() && notes.is_empty(),
+                "{name}: {wrote:?} {notes:?}"
+            );
+        }
     }
 
     #[test]

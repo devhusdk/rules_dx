@@ -264,9 +264,7 @@ pub(crate) fn preflight(
             ),
         ));
     }
-    if let Some(refusal) =
-        hub_gate_refusal(workspace, target).or_else(|| registry_refusal(workspace, target))
-    {
+    if let Some(refusal) = hub_gate_refusal(workspace, target) {
         return Err(report_dx_error(
             invocation.output,
             out,
@@ -300,17 +298,6 @@ pub(crate) fn preflight(
         ));
     }
     Ok(())
-}
-
-fn registry_refusal(workspace: &Path, target: &DepTarget) -> Option<DxError> {
-    let configured = target.configured.as_ref()?;
-    if !matches!(configured.kind, ConfiguredKind::Bazel) {
-        return None;
-    }
-    let registry = dependency_sets::load(workspace).ok()??;
-    let set = registry.find(&configured.name)?;
-    let error = root_lock::require_workspace_registries(&workspace.join(set.dir())).err()?;
-    Some(DxError::new(error.kind(), error.to_string()))
 }
 
 fn hub_gate_refusal(workspace: &Path, target: &DepTarget) -> Option<DxError> {

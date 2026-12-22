@@ -36,13 +36,13 @@ pub(super) fn refresh_lock(
     locked: bool,
 ) -> Result<(), DxError> {
     let place = || Some(Location::new(ROOT_LOCK));
+    let head = invocation.bazel_head().with_options(Vec::new());
     if locked {
-        require_workspace_registries(workspace).map_err(|error| {
+        require_workspace_registries(workspace, &head, "mod").map_err(|error| {
             DxError::new(error.kind(), format!("{ROOT_LOCK} not refreshed: {error}"))
         })?;
     }
     let mode = if locked { "update" } else { "off" };
-    let head = invocation.bazel_head().with_options(Vec::new());
     let mut argv = with_program(bazel, head.argv("mod"));
     argv.extend(["deps".to_owned(), format!("--lockfile_mode={mode}")]);
     let (kind, detail, place) = match runner.run(&argv, workspace, &[]) {

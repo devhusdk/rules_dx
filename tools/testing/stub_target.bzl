@@ -1,5 +1,7 @@
 """Placeholder executable target for analysis-only fixtures."""
 
+visibility(["//core/tests", "//msix/tests"])
+
 def _stub_target_impl(ctx):
     exe = ctx.actions.declare_file(ctx.attr.out or ctx.label.name)
     ctx.actions.write(exe, ctx.attr.content, is_executable = True)

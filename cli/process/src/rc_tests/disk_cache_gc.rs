@@ -1,5 +1,5 @@
 use super::{Machine, SYSTEM_RC, cache_and_gc, local_cache};
-use crate::rc::{BazelRcPolicy, MAX_IMPORT_DEPTH};
+use crate::rc::BazelRcPolicy;
 use dx_testing::cli::strings;
 
 fn idle_delay(secs: u64) -> String {
@@ -181,12 +181,12 @@ fn the_idle_scan_survives_cycles_and_the_depth_cap() {
         .policy();
     assert_eq!(cycle.gc_idle_delay_secs, Some(20));
     let mut machine = Machine::local().file("/ws/.bazelrc", "import /ws/0.bazelrc\n");
-    for index in 0..=MAX_IMPORT_DEPTH {
+    for index in 0..=dx_rc::MAX_IMPORT_DEPTH {
         let path = format!("/ws/{index}.bazelrc");
         let next = format!("import /ws/{}.bazelrc\n", index + 1);
         machine = machine.file(&path, &next);
     }
-    let last = format!("/ws/{}.bazelrc", MAX_IMPORT_DEPTH + 1);
+    let last = format!("/ws/{}.bazelrc", dx_rc::MAX_IMPORT_DEPTH + 1);
     machine = machine.file(&last, "startup --max_idle_secs=90\n");
     assert_eq!(machine.policy().gc_idle_delay_secs, None);
 }

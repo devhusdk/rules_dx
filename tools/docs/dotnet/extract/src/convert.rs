@@ -6,6 +6,7 @@ use documentation_ir::escape_segment;
 use documentation_ir::proto::{
     DocIr, Extension, Param, Relations, Returns, SourceRef, Symbol, SymbolKind, Visibility,
 };
+use documentation_ir::sorted_shard;
 use documentation_ir::tool::Source;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -32,14 +33,8 @@ pub(super) fn convert(json: &str, settings: &Settings) -> Result<DocIr, DotnetEx
     for item in &api.items {
         symbols.push(symbol(&api, item, &ids, settings)?);
     }
-    symbols.sort_by(|left, right| left.id.cmp(&right.id));
-    let shard = DocIr {
-        language: settings.language.clone(),
-        package: settings.package.clone(),
-        symbols,
-    };
-    documentation_ir::validate_shard(&shard).map_err(DotnetExtractError::InvalidIr)?;
-    Ok(shard)
+    sorted_shard(&settings.language, &settings.package, symbols)
+        .map_err(DotnetExtractError::InvalidIr)
 }
 
 fn assign_ids(

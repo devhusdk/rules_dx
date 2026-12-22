@@ -137,7 +137,6 @@ fn auxiliary_classpath_keeps_full_jars_and_drops_their_header_jars() {
     use ClasspathRole::{Compile, Extra, Owned, Runtime};
     let jars = [
         jar(Owned, "//app:app", "app/libapp.jar", "bin/app/libapp.jar"),
-        // The target's own jar on its runtime classpath, and its own header jar.
         jar(Runtime, "//app:app", "app/libapp.jar", "bin/app/libapp.jar"),
         jar(
             Compile,
@@ -146,7 +145,6 @@ fn auxiliary_classpath_keeps_full_jars_and_drops_their_header_jars() {
             "bin/app/libapp-hjar.jar",
         ),
         jar(Runtime, "//dep:dep", "dep/libdep.jar", "bin/dep/libdep.jar"),
-        // Header jars of a runtime library, named by key under another owner.
         jar(
             Compile,
             "//other:hjar",
@@ -165,7 +163,6 @@ fn auxiliary_classpath_keeps_full_jars_and_drops_their_header_jars() {
             "dep/header_libdep.jar",
             "bin/dep/header_libdep.jar",
         ),
-        // An interface jar in another directory, named by its owner.
         jar(
             Runtime,
             "//imp:guava",
@@ -178,7 +175,6 @@ fn auxiliary_classpath_keeps_full_jars_and_drops_their_header_jars() {
             "imp/_ijar/guava-ijar.jar",
             "bin/imp/_ijar/guava-ijar.jar",
         ),
-        // A compile-only library has no full jar to prefer.
         jar(
             Compile,
             "//api:api",
@@ -705,29 +701,6 @@ fn source_paths_know_the_workspace_names_only() {
     for (rel, known) in [("pkg/a.php", true), ("bin/pkg/a.php", false)] {
         assert_eq!(paths.has_rel(rel), known, "{rel}");
     }
-}
-
-#[test]
-fn directory_paths_are_listed_file_by_file_in_sorted_order() {
-    let dir = dx_test_scratch::tempdir("dx-quality-");
-    fs::create_dir_all(dir.path().join("sub")).expect("layout");
-    for rel in ["b.beam", "a.app", "sub/c.beam"] {
-        fs::write(dir.path().join(rel), rel).expect("file");
-    }
-    let mut listed = Vec::new();
-    tool_directory_paths("ebin", dir.path(), &mut listed).expect("listing");
-    let read: Vec<(String, String)> = listed
-        .into_iter()
-        .map(|(rel, exec)| (rel, fs::read_to_string(exec).expect("listed file")))
-        .collect();
-    assert_eq!(
-        read,
-        [
-            ("ebin/a.app".to_owned(), "a.app".to_owned()),
-            ("ebin/b.beam".to_owned(), "b.beam".to_owned()),
-            ("ebin/sub/c.beam".to_owned(), "sub/c.beam".to_owned()),
-        ]
-    );
 }
 
 #[test]

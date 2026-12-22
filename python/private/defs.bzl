@@ -2,12 +2,13 @@
 
 load("@bazel_skylib//rules:native_binary.bzl", "native_binary")
 load("@rules_py//py:defs.bzl", _PyInfo = "PyInfo", _PyWheelsInfo = "PyWheelsInfo", _py_binary = "py_binary", _py_library = "py_library", _py_pytest_test = "py_pytest_test", _py_test = "py_test")
+load("//core:cells.bzl", "compat_cases")
 load("//core:entry.bzl", "dx_entry_quality_srcs")
 load("//core:fuzz.bzl", "dx_fuzz_test")
-load("//core:fuzz_bench.bzl", "merge_tags", "with_default_size")
+load("//core:fuzz_bench.bzl", "dx_lib_bench_test")
 load("//core:platform.bzl", "platform_transition")
-load("//core:platform_key.bzl", "platform_constraints")
 load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream_tags", "dx_warnings_flags", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
+load("//core/platforms:limits.bzl", "LIMITS")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 
 visibility(["//python", "//python/tests"])
@@ -174,11 +175,12 @@ def python_test(name, *, srcs = None, main = None, runner = "pytest", visibility
     else:
         dx_wrap_test(name, _py_pytest_test, _python_forward_test, srcs, visibility = visibility, extra_forward_kwargs = emulation, upstream_env = True, **kwargs)
 
+FUZZ_COMPATIBLE_WITH = select(compat_cases([Label("//core/env:" + platform) for platform in LIMITS["python_fuzz"]["platforms"]], "python_fuzz"))
+
 def python_fuzz_test(name, *, srcs = None, visibility = None, tags = None, **kwargs):
     """An atheris fuzz binary plus a runner for dx fuzz."""
     kwargs = dict(kwargs)
-    linux_x86_64 = platform_constraints("linux_x86_64")
-    compatible = linux_x86_64 + [c for c in kwargs.pop("target_compatible_with", []) if c not in linux_x86_64]
+    compatible = FUZZ_COMPATIBLE_WITH + kwargs.pop("target_compatible_with", [])
     dx_fuzz_test(
         name,
         python_binary,
@@ -192,17 +194,4 @@ def python_fuzz_test(name, *, srcs = None, visibility = None, tags = None, **kwa
 
 def python_bench(name, *, srcs = None, args = None, tags = None, deps = None, **kwargs):
     """python_test run by dx bench: pytest-benchmark numbers land in dx-bench.json."""
-    _python_runner_plugin(
-        name = name + "_bench_plugin",
-        testonly = True,
-        tags = dx_upstream_tags(tags),
-        visibility = ["//visibility:private"],
-    )
-    python_test(
-        name = name,
-        srcs = srcs,
-        args = ["-p", "dx_bench_plugin", "--benchmark-only"] + (args or []),
-        tags = merge_tags(tags, "dx-bench"),
-        deps = (deps or []) + [":" + name + "_bench_plugin"],
-        **with_default_size(kwargs)
-    )
+    dx_lib_bench_test(name, _python_runner_plugin, python_test, dict(kwargs, srcs = srcs, args = ["-p", "dx_bench_plugin", "--benchmark-only"] + (args or []), deps = deps), tags = tags)

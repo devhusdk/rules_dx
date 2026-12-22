@@ -7,120 +7,78 @@ visibility(["//core/tests", "//d/private", "//d/tests", "//tools/ci"])
 
 _PINS = DATA
 
-_ARCHIVES = _PINS["archives"]
+_WINDOWS_ADDON = _PINS["archives"]["ldc_windows_addon"]
 
 LDC_VERSION = _PINS["version"]
 
 MSVC_ABI = "@llvm//constraints/windows/abi:msvc"
 
-_WINDOWS_LINKOPTS = ["/NODEFAULTLIB:legacy_stdio_definitions.lib"]
+def _ldc_cell(cell, constraints = [], **fields):
+    pin = _PINS["cells"][cell]
+    return struct(
+        archive = pin["urls"][0].rpartition("/")[2],
+        exec_compatible_with = cell_constraints(cell) + constraints,
+        sha256 = pin["sha256"],
+        strip_prefix = pin["strip_prefix"],
+        urls = pin["urls"],
+        **fields
+    )
 
-_WINDOWS_ADDON = struct(
-    archive = _ARCHIVES["ldc_windows_addon"]["urls"][0].rpartition("/")[2],
-    keep = ["etc/ldc2.conf/55-target-windows-arm64.conf", "lib-windows-arm64"],
-    sha256 = _ARCHIVES["ldc_windows_addon"]["sha256"],
-    urls = _ARCHIVES["ldc_windows_addon"]["urls"],
-)
+def _unix_cell(cell, linkopts, runtime):
+    return _ldc_cell(
+        cell,
+        addon = None,
+        compiler = "bin/ldmd2",
+        compiler_flags = [],
+        data_globs = [],
+        druntime = "lib/libdruntime-ldc.a",
+        dub = "bin/dub",
+        ldc = "bin/ldc2",
+        linkopts = ["-ldl", "-lm", "-lpthread"] + linkopts,
+        phobos = "lib/libphobos2-ldc.a",
+        runtime = runtime,
+        runtime_deps = [],
+        wrapper = True,
+    )
 
-def _cell(cell):
-    return _PINS["cells"][cell]
+def _windows_cell(cell, lib, compiler_flags = [], data_globs = [], addon = None):
+    return _ldc_cell(
+        cell,
+        constraints = [MSVC_ABI],
+        addon = addon,
+        compiler = "bin/ldmd2.exe",
+        compiler_flags = ["-mscrtlib=msvcrt"] + compiler_flags,
+        data_globs = ["bin/*.dll"] + data_globs,
+        druntime = lib + "/druntime-ldc.lib",
+        dub = "bin/dub.exe",
+        ldc = "bin/ldc2.exe",
+        linkopts = ["/NODEFAULTLIB:legacy_stdio_definitions.lib"],
+        phobos = lib + "/phobos2-ldc.lib",
+        runtime = [],
+        runtime_deps = ["//d/private/toolchain:msvc_iso_stdio"],
+        wrapper = False,
+    )
+
+_LINUX_RUNTIME = ["gcc-12-base", "libgcc-s1", "zlib1g"]
+
+_WINDOWS_ARM64_LIB = "lib-windows-arm64"
 
 LDC_CELLS = {
-    "linux_x86_64": struct(
-        addon = None,
-        archive = _cell("linux_x86_64")["urls"][0].rpartition("/")[2],
-        compiler = "bin/ldmd2",
-        compiler_flags = [],
-        data_globs = [],
-        druntime = "lib/libdruntime-ldc.a",
-        dub = "bin/dub",
-        exec_compatible_with = cell_constraints("linux_x86_64"),
-        ldc = "bin/ldc2",
-        linkopts = ["-ldl", "-lm", "-lpthread", "-lrt"],
-        phobos = "lib/libphobos2-ldc.a",
-        runtime = ["gcc-12-base", "libgcc-s1", "zlib1g"],
-        runtime_deps = [],
-        sha256 = _cell("linux_x86_64")["sha256"],
-        strip_prefix = _cell("linux_x86_64")["strip_prefix"],
-        urls = _cell("linux_x86_64")["urls"],
-        wrapper = True,
+    "linux_x86_64": _unix_cell("linux_x86_64", ["-lrt"], _LINUX_RUNTIME),
+    "linux_arm64": _unix_cell("linux_arm64", ["-lrt"], _LINUX_RUNTIME),
+    "macos_arm64": _unix_cell("macos_arm64", [], []),
+    "windows_arm64": _windows_cell(
+        "windows_arm64",
+        _WINDOWS_ARM64_LIB,
+        compiler_flags = ["-mtriple=aarch64-windows-msvc"],
+        data_globs = [_WINDOWS_ARM64_LIB + "/*.dll"],
+        addon = struct(
+            keep = ["etc/ldc2.conf/55-target-windows-arm64.conf", _WINDOWS_ARM64_LIB],
+            sha256 = _WINDOWS_ADDON["sha256"],
+            urls = _WINDOWS_ADDON["urls"],
+        ),
     ),
-    "linux_arm64": struct(
-        addon = None,
-        archive = _cell("linux_arm64")["urls"][0].rpartition("/")[2],
-        compiler = "bin/ldmd2",
-        compiler_flags = [],
-        data_globs = [],
-        druntime = "lib/libdruntime-ldc.a",
-        dub = "bin/dub",
-        exec_compatible_with = cell_constraints("linux_aarch64"),
-        ldc = "bin/ldc2",
-        linkopts = ["-ldl", "-lm", "-lpthread", "-lrt"],
-        phobos = "lib/libphobos2-ldc.a",
-        runtime = ["gcc-12-base", "libgcc-s1", "zlib1g"],
-        runtime_deps = [],
-        sha256 = _cell("linux_arm64")["sha256"],
-        strip_prefix = _cell("linux_arm64")["strip_prefix"],
-        urls = _cell("linux_arm64")["urls"],
-        wrapper = True,
-    ),
-    "macos_arm64": struct(
-        addon = None,
-        archive = _cell("macos_arm64")["urls"][0].rpartition("/")[2],
-        compiler = "bin/ldmd2",
-        compiler_flags = [],
-        data_globs = [],
-        druntime = "lib/libdruntime-ldc.a",
-        dub = "bin/dub",
-        exec_compatible_with = cell_constraints("macos_aarch64"),
-        ldc = "bin/ldc2",
-        linkopts = ["-ldl", "-lm", "-lpthread"],
-        phobos = "lib/libphobos2-ldc.a",
-        runtime = [],
-        runtime_deps = [],
-        sha256 = _cell("macos_arm64")["sha256"],
-        strip_prefix = _cell("macos_arm64")["strip_prefix"],
-        urls = _cell("macos_arm64")["urls"],
-        wrapper = True,
-    ),
-    "windows_arm64": struct(
-        addon = _WINDOWS_ADDON,
-        archive = _cell("windows_arm64")["urls"][0].rpartition("/")[2],
-        compiler = "bin/ldmd2.exe",
-        compiler_flags = ["-mscrtlib=msvcrt", "-mtriple=aarch64-windows-msvc"],
-        data_globs = ["bin/*.dll", "lib-windows-arm64/*.dll"],
-        druntime = "lib-windows-arm64/druntime-ldc.lib",
-        dub = "bin/dub.exe",
-        exec_compatible_with = cell_constraints("windows_aarch64") + [MSVC_ABI],
-        ldc = "bin/ldc2.exe",
-        linkopts = _WINDOWS_LINKOPTS,
-        phobos = "lib-windows-arm64/phobos2-ldc.lib",
-        runtime = [],
-        runtime_deps = ["//d/private/toolchain:msvc_iso_stdio"],
-        sha256 = _cell("windows_arm64")["sha256"],
-        strip_prefix = _cell("windows_arm64")["strip_prefix"],
-        urls = _cell("windows_arm64")["urls"],
-        wrapper = False,
-    ),
-    "windows_x86_64": struct(
-        addon = None,
-        archive = _cell("windows_x86_64")["urls"][0].rpartition("/")[2],
-        compiler = "bin/ldmd2.exe",
-        compiler_flags = ["-mscrtlib=msvcrt"],
-        data_globs = ["bin/*.dll"],
-        druntime = "lib/druntime-ldc.lib",
-        dub = "bin/dub.exe",
-        exec_compatible_with = cell_constraints("windows_x86_64") + [MSVC_ABI],
-        ldc = "bin/ldc2.exe",
-        linkopts = _WINDOWS_LINKOPTS,
-        phobos = "lib/phobos2-ldc.lib",
-        runtime = [],
-        runtime_deps = ["//d/private/toolchain:msvc_iso_stdio"],
-        sha256 = _cell("windows_x86_64")["sha256"],
-        strip_prefix = _cell("windows_x86_64")["strip_prefix"],
-        urls = _cell("windows_x86_64")["urls"],
-        wrapper = False,
-    ),
+    "windows_x86_64": _windows_cell("windows_x86_64", "lib"),
 }
 
 LDC_CROSS_CELLS = {

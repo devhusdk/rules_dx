@@ -1,8 +1,6 @@
 use crate::Env;
 use crate::run::{DeployRun, deploy_build_mode};
 use crate::stage::resolve_runfile;
-use alloc::fmt;
-use core::error::Error;
 use core::fmt::Display;
 use flate2::read::MultiGzDecoder;
 use ruzstd::decoding::FrameDecoder;
@@ -19,7 +17,7 @@ use std::path::PathBuf;
 #[cfg(test)]
 pub(crate) const RECORDSIZE: usize = 20 * 512;
 
-const USTAR_LIMIT: &str = "must be at most 100 bytes, or split at a '/' into a prefix of at most 155 bytes and a name of at most 100 bytes, with no NUL";
+const USTAR_LIMIT: &str = "must be at most 100 bytes, or split at a '/' into a prefix of at most 155 bytes and a name of at most 100 bytes";
 
 pub(crate) const LISTING_LIMITS: dx_archive::Limits = dx_archive::Limits {
     max_entries: usize::MAX,
@@ -144,64 +142,26 @@ pub(crate) fn basename(path: &Path) -> io::Result<String> {
 #[inline]
 #[must_use]
 pub fn member_name_error(name: &str) -> Option<String> {
-    name_error(name, false)
-}
-
-fn name_error(name: &str, allow_equals: bool) -> Option<String> {
-    if name.is_empty() {
-        return Some("archive member name must not be empty".to_owned());
-    }
-    if name.contains('\0') || !dx_archive::fits_ustar(name) {
-        return Some(format!("archive member name {name:?} {USTAR_LIMIT}"));
-    }
-    if name.starts_with('/') {
-        return Some(format!("archive member name {name:?} must be relative"));
-    }
-    if name.contains('\\') {
-        return Some(format!(
-            "archive member name {name:?} must use '/' separators"
-        ));
-    }
-    if !allow_equals && name.contains('=') {
+    if name.contains('=') {
         return Some(format!("archive member name {name:?} must not contain '='"));
     }
-    for segment in name.split('/') {
-        if segment.is_empty() {
-            return Some(format!(
-                "archive member name {name:?} must not contain empty segments"
-            ));
-        }
-        if segment == "." || segment == ".." {
-            return Some(format!(
-                "archive member name {name:?} must not contain '.' or '..'"
-            ));
-        }
-    }
-    None
+    dx_archive::member_name_error(name).or_else(|| {
+        (!dx_archive::fits_ustar(name))
+            .then(|| format!("archive member name {name:?} {USTAR_LIMIT}"))
+    })
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub(crate) enum MemberArgsError {
+    #[error("--executable needs a member name")]
     NoExecutableName,
+    #[error("need at least one <name=path> member")]
     NoMembers,
+    #[error("member {0:?} must be <name=path>")]
     NotNamePath(String),
+    #[error("--executable {0:?} names no member")]
     UnknownExecutable(String),
 }
-
-impl Display for MemberArgsError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::NoExecutableName => f.write_str("--executable needs a member name"),
-            Self::NoMembers => f.write_str("need at least one <name=path> member"),
-            Self::NotNamePath(ref pair) => write!(f, "member {pair:?} must be <name=path>"),
-            Self::UnknownExecutable(ref name) => {
-                write!(f, "--executable {name:?} names no member")
-            }
-        }
-    }
-}
-
-impl Error for MemberArgsError {}
 
 pub(crate) fn member_args(
     args: &[String],
@@ -275,7 +235,7 @@ pub(crate) fn archive_members(members: &[(&str, &Path, bool)], dst: &Path) -> io
         let size = file.metadata()?.len();
         opened.push((name, file, size, mode));
     }
-    let mut tar = dx_archive::TarStream::new(gzip_writer(File::create(dst)?));
+    let mut tar = dx_archive::TarStream::new(dx_archive::gzip_writer(File::create(dst)?));
     for (name, mut file, size, mode) in opened {
         tar.add_file_from(name, size, &mut file, mode)?;
     }
@@ -283,14 +243,7 @@ pub(crate) fn archive_members(members: &[(&str, &Path, bool)], dst: &Path) -> io
     Ok(())
 }
 
-fn gzip_writer<W: Write>(sink: W) -> flate2::write::GzEncoder<W> {
-    flate2::GzBuilder::new()
-        .mtime(0)
-        .operating_system(255)
-        .write(sink, flate2::Compression::best())
-}
-
-fn check_unique_names<T>(ordered: &[(&str, T, u32)]) -> io::Result<()> {
+fn check_unique_names(ordered: &[(&str, &Path, u32)]) -> io::Result<()> {
     for pair in ordered.windows(2) {
         if let [ref first, ref second] = *pair
             && first.0 == second.0
@@ -314,14 +267,7 @@ pub fn archive_tree(members: &[(&str, &[u8], u32)], dst: &Path) -> io::Result<()
     }
     let mut ordered: Vec<(&str, &[u8], u32)> = members.to_vec();
     ordered.sort_by(|left, right| left.0.cmp(right.0));
-    check_unique_names(&ordered)?;
-    for name_row in &ordered {
-        let (name, _, _) = *name_row;
-        if let Some(reason) = name_error(name, true) {
-            return Err(io::Error::new(io::ErrorKind::InvalidInput, reason));
-        }
-    }
-    let image = if dst.extension().is_some_and(|ext| ext == "zip") {
+    let image = if is_zip(dst) {
         zip_archive(&ordered)?
     } else {
         dx_archive::gzip(&tar_archive(ordered.into_iter())?)?
@@ -431,9 +377,6 @@ fn archive_extract_capped(
         ..LISTING_LIMITS
     };
     archive_entries(path, limits, |name, mode, body| {
-        if let Some(reason) = name_error(&name, true) {
-            return Err(listing_error(format!("archive extract: {reason}")));
-        }
         let target = dir.join(&name);
         fs::create_dir_all(target.parent().unwrap_or(dir))?;
         let file = OpenOptions::new()
@@ -643,7 +586,7 @@ pub(crate) fn archive_main(
             let build_mode = deploy_build_mode(env);
             drop(writeln!(
                 io::stdout(),
-                "archive_deploy: released {app_name} (build_mode: {build_mode})"
+                "archive_deploy: staged {app_name} (build_mode: {build_mode})"
             ));
             drop(writeln!(
                 io::stdout(),
@@ -1251,7 +1194,7 @@ mod tests {
         }
         let error = archive_tree(&[("p/x", b"1", 0o644), ("p/x", b"2", 0o644)], &out)
             .expect_err("duplicate");
-        assert!(error.to_string().contains("duplicate name"), "{error}");
+        assert!(error.to_string().contains("added twice"), "{error}");
     }
 
     #[test]

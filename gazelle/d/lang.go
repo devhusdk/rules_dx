@@ -3,9 +3,10 @@ package d
 import (
 	"context"
 	"fmt"
+	"maps"
 	"path"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
@@ -241,12 +242,7 @@ func addBinariesAndTest(args language.GenerateArgs, res language.GenerateResult,
 		libImports, _ = common.UnwrapImportSet(res.Imports[0])
 	}
 	desired := make(map[string]bool)
-	files := make([]string, 0, len(mains))
-	for file := range mains {
-		files = append(files, file)
-	}
-	sort.Strings(files)
-	for _, file := range files {
+	for _, file := range slices.Sorted(maps.Keys(mains)) {
 		info, err := srcs.analyze(mains[file])
 		var root string
 		if err == nil {
@@ -429,11 +425,7 @@ func trackStringImports(r *rule.Rule, files []string, contents map[string][]byte
 		present[file] = true
 	}
 	genOuts := common.GenruleOutputs(build)
-	sources := make([]string, 0, len(contents))
-	for src := range contents {
-		sources = append(sources, src)
-	}
-	sort.Strings(sources)
+	sources := slices.Sorted(maps.Keys(contents))
 	extra := make(map[string]bool)
 	for _, src := range sources {
 		info, err := srcs.analyze(contents[src])
@@ -464,12 +456,7 @@ func trackStringImports(r *rule.Rule, files []string, contents map[string][]byte
 	if len(extra) == 0 {
 		return nil
 	}
-	names := make([]string, 0, len(extra))
-	for name := range extra {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	r.SetAttr("string_srcs", names)
+	r.SetAttr("string_srcs", slices.Sorted(maps.Keys(extra)))
 	return nil
 }
 

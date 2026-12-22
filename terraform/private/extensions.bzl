@@ -1,7 +1,8 @@
 """The terraform module extension: Terraform providers vendored with sha256 integrity."""
 
+load("//core:cells.bzl", "unsupported")
 load("//core:hub.bzl", "render_config_settings", "render_select")
-load("//core:pins.bzl", "lock_problems", "lock_tag")
+load("//core:pins.bzl", "create_hubs", "lock_tag", "read_lock")
 load("//core:platform_key.bzl", "platform_constraints", "platform_name")
 load("//core:repo.bzl", "hub_repo")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
@@ -20,7 +21,7 @@ def hub_build(providers):
     for name, entry in sorted(providers.items()):
         targets = sorted(entry["repos"].items())
         actual = render_select([(":" + t, "@%s//:provider" % repo) for t, repo in targets], no_match_error = "provider %s has no artifact for this execution platform" % entry["source"])
-        compatible = render_select([(":" + t, []) for t, _ in targets], default = ["@platforms//:incompatible"])
+        compatible = render_select([(":" + t, []) for t, _ in targets], default = unsupported("terraform_provider"))
         lines.append("alias(\n    name = \"%s\",\n    actual = %s,\n    target_compatible_with = %s,\n)\n" % (name, actual, compatible))
     return "\n".join(lines)
 
@@ -57,31 +58,14 @@ def hub_providers(hub, lock):
     return providers
 
 def _extension_impl(mctx):
-    direct = []
-    dev = []
-    seen = {}
-    for module in mctx.modules:
-        for tag in module.tags.lock:
-            if tag.name in seen:
-                fail("terraform hub %r is declared by both %s and %s" % (tag.name, seen[tag.name], module.name))
-            seen[tag.name] = module.name
-            lock = json.decode(mctx.read(tag.lock))
-            problems = lock_problems(lock)
-            if problems:
-                fail("%s %s" % (tag.lock, "; ".join(problems)))
-            for name, attrs in sorted(provider_repos(tag.name, lock).items()):
-                provider_repo(name = name, **attrs)
-            hub_repo(name = tag.name, files = {"BUILD.bazel": hub_build(hub_providers(tag.name, lock))})
-            if module.is_root:
-                if mctx.is_dev_dependency(tag):
-                    dev.append(tag.name)
-                else:
-                    direct.append(tag.name)
-    return mctx.extension_metadata(
-        reproducible = True,
-        root_module_direct_deps = direct,
-        root_module_direct_dev_deps = dev,
-    )
+    def create(tag):
+        lock = read_lock(mctx, tag)
+        for name, attrs in sorted(provider_repos(tag.name, lock).items()):
+            provider_repo(name = name, **attrs)
+        hub_repo(name = tag.name, files = {"BUILD.bazel": hub_build(hub_providers(tag.name, lock))})
+        return [tag.name]
+
+    return create_hubs(mctx, "terraform", create)
 
 terraform = module_extension(
     doc = "Builds one hub of Terraform providers per lock tag.",

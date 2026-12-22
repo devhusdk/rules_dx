@@ -23,6 +23,8 @@ const QUALITY_PREFIX: &str = "dx_quality_";
 
 const DATA_PACKAGE: &str = "//core/pins";
 
+const VISIBILITY: &str = "\nvisibility(\"//...\")\n";
+
 const DATA_NAMES: &str = "PINS_DATA_NAMES in core/modules/BUILD.bazel";
 
 const BINDINGS: [&str; 2] = ["dx_pins.", "dx_pins_dev."];
@@ -191,7 +193,7 @@ fn render_value(out: &mut String, name: &str, value: &Value) -> Result<(), Strin
     Ok(())
 }
 
-fn render_decoded(
+fn render_decoder(
     out: &mut String,
     name: &str,
     table: &BTreeMap<&str, &Value>,
@@ -200,8 +202,11 @@ fn render_decoded(
     if json.contains("\"\"\"") {
         return Err(format!("{name}: a value holds three quotes in a row"));
     }
-    write!(out, "\n{name} = json.decode(r\"\"\"\n{json}\n\"\"\")\n")
-        .map_err(|error| error.to_string())
+    write!(
+        out,
+        "\ndef {name}():\n    \"\"\"Returns the decoded pins.json of every {QUALITY_PREFIX}* data tag by tag name.\"\"\"\n    return json.decode(r\"\"\"\n{json}\n\"\"\")\n"
+    )
+    .map_err(|error| error.to_string())
 }
 
 fn render_table<V: Borrow<Value>>(
@@ -236,19 +241,24 @@ fn render(tables: &Tables<'_>) -> Result<Rendered, String> {
         )
         .map_err(|error| error.to_string())?;
     }
+    main.push_str(VISIBILITY);
     render_table(&mut main, "PINS", &tables.pins)?;
     main.push_str("\nDATA = {");
     for name in data.keys() {
         write!(main, "\n    \"{name}\": _{name},").map_err(|error| error.to_string())?;
     }
     main.push_str(if data.is_empty() { "}\n" } else { "\n}\n" });
+    let quality_names: Vec<&str> = quality.keys().copied().collect();
+    render_value(&mut main, "QUALITY_NAMES", &Value::from(quality_names))?;
     render_table(&mut main, "ARCHIVES", &tables.archives)?;
     render_table(&mut main, "TOOLCHAINS", &tables.toolchains)?;
     let mut quality_text = header(AGGREGATE);
-    render_decoded(&mut quality_text, "QUALITY_DATA", &quality)?;
+    quality_text.push_str(VISIBILITY);
+    render_decoder(&mut quality_text, "quality_data", &quality)?;
     let mut files = BTreeMap::new();
     for (name, value) in data {
         let mut text = header(ENTRY);
+        text.push_str(VISIBILITY);
         render_value(&mut text, "DATA", value)?;
         let _previous = files.insert(name.to_owned(), text);
     }
@@ -386,6 +396,9 @@ dx_pins.archive(name = "dx_arch", key = "one", pins = "//a:pins.json")
         assert_eq!(rendered.data.keys().collect::<Vec<_>>(), ["dx_data"]);
         let data = rendered.data.get("dx_data").expect("dx_data file");
         assert!(data.contains("DATA = {\n    \"archives\": {\n"), "{data}");
+        for text in [data, &rendered.main, &rendered.quality] {
+            assert!(text.contains("\n\nvisibility(\"//...\")\n\n"), "{text}");
+        }
         assert!(!data.contains("load("), "{data}");
         assert!(!data.contains(AGGREGATE), "{data}");
         assert!(rendered.main.starts_with("\"\"\"Generated from every "));
@@ -414,10 +427,15 @@ dx_pins.archive(name = "dx_arch", key = "one", pins = "//a:pins.json")
         assert!(
             rendered
                 .quality
-                .contains("QUALITY_DATA = json.decode(r\"\"\"\n{\n  \"dx_quality_big\": {\n")
+                .contains("    return json.decode(r\"\"\"\n{\n  \"dx_quality_big\": {\n")
         );
         assert!(!rendered.quality.contains("dx_data"));
-        assert!(!rendered.main.contains("dx_quality_big"));
+        assert!(
+            rendered
+                .main
+                .contains("QUALITY_NAMES = [\n    \"dx_quality_big\",\n]\n")
+        );
+        assert!(!rendered.main.contains("\"dx_quality_big\": "));
         assert!(!rendered.data.contains_key("dx_quality_big"));
     }
 

@@ -253,12 +253,17 @@ pub fn fits_ustar(name: &str) -> bool {
 
 #[inline]
 pub fn gzip(data: &[u8]) -> io::Result<Vec<u8>> {
-    let mut encoder = flate2::GzBuilder::new()
-        .mtime(0)
-        .operating_system(255)
-        .write(Vec::new(), flate2::Compression::best());
+    let mut encoder = gzip_writer(Vec::new());
     encoder.write_all(data)?;
     encoder.finish()
+}
+
+#[inline]
+pub fn gzip_writer<W: Write>(sink: W) -> flate2::write::GzEncoder<W> {
+    flate2::GzBuilder::new()
+        .mtime(0)
+        .operating_system(255)
+        .write(sink, flate2::Compression::best())
 }
 
 fn check_new(seen: &mut HashSet<String>, name: &str) -> io::Result<()> {

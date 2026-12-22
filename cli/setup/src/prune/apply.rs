@@ -50,7 +50,7 @@ pub(crate) fn claim(
     })
 }
 
-pub(crate) fn map_lock_error(error: LockError) -> Failure {
+fn map_lock_error(error: LockError) -> Failure {
     match error {
         LockError::Busy { path, holder } => Failure::Busy { path, holder },
         LockError::LockFailed { path, reason } => Failure::LockFailed { path, reason },
@@ -206,6 +206,7 @@ mod tests {
     use std::path::PathBuf;
     use std::process;
     use std::process::Command;
+    use std::thread;
 
     #[test]
     fn empty_workspace_collects_nothing() {
@@ -461,6 +462,95 @@ mod tests {
         assert_eq!(reapplied.removed_generations[0].hex, stale_gen);
         assert!(!stale_dir.exists(), "the released generation prunes");
         dx_atomic_fs::discard_dir(&root);
+    }
+
+    #[test]
+    fn apply_preserves_both_leased_sides_after_a_selection_change() {
+        let _fork = dx_testing::holding();
+        let scratch = dx_test_scratch::tempdir("dx-prune-test-leased-pair-");
+        fs::create_dir_all(workspace_of(scratch.path())).expect("create workspace");
+        let (workspace, _, _) = two_record_workspace(scratch.path());
+        let dx_dir = state::local_dir(&workspace);
+        let stale = [
+            generation(GenerationUse::Environment, '3'),
+            generation(GenerationUse::Generated, '4'),
+        ];
+        let leases = stale.clone().map(|side| {
+            lease::acquire_shared(&dx_dir, side.kind, &side.hex, Duration::ZERO).expect("lease")
+        });
+        let plan = collect_inventory(&workspace, &[], &[])
+            .expect("collect")
+            .plan();
+        let outcome = apply_plan(&workspace, &plan, Claims::default()).expect("apply");
+        assert_eq!(outcome.skipped_leased_generations, stale);
+        assert_eq!(outcome.removed_generations, Vec::<GenerationView>::new());
+        for side in &stale {
+            assert!(dx_dir.join(side.kind.dir_name()).join(&side.hex).is_dir());
+        }
+        drop(leases);
+        let released = apply_plan(&workspace, &plan, Claims::default()).expect("re-apply");
+        assert_eq!(released.removed_generations, stale);
+        for side in &stale {
+            assert!(!dx_dir.join(side.kind.dir_name()).join(&side.hex).exists());
+        }
+    }
+
+    #[test]
+    fn a_streamed_child_keeps_its_generation_through_cleanup() {
+        use dx_process_core::lifecycle::{
+            CleanupBudget, EnvPolicy, Exit, StreamGroup, StreamOutcome, StreamSpec, StreamStdin,
+            run_streamed,
+        };
+        let _fork = dx_testing::spawning();
+        let scratch = dx_test_scratch::tempdir("dx-prune-test-streamed-");
+        fs::create_dir_all(workspace_of(scratch.path())).expect("create workspace");
+        let (workspace, _, _) = two_record_workspace(scratch.path());
+        let dx_dir = state::local_dir(&workspace);
+        let stale = generation(GenerationUse::Generated, '4');
+        let stale_dir = dx_dir.join(stale.kind.dir_name()).join(&stale.hex);
+        let lease =
+            lease::acquire_shared(&dx_dir, stale.kind, &stale.hex, Duration::ZERO).expect("lease");
+        let alive = scratch.path().join("child.alive");
+        let gate = scratch.path().join("child.gate");
+        let mut spec = StreamSpec::new(
+            vec![
+                dx_testing::process_probe().into_os_string(),
+                "--sleep-ms=30000".into(),
+                format!("--gate={}", gate.display()).into(),
+                format!("--alive-lock={}", alive.display()).into(),
+            ],
+            workspace.clone(),
+            EnvPolicy::Inherited { extra: vec![] },
+            StreamGroup::Owned,
+        );
+        spec.stdin = StreamStdin::Null;
+        spec.held = vec![lease.into_file()];
+        let run = thread::spawn(move || run_streamed(spec, CleanupBudget::STANDARD, &|| None));
+        dx_testing::wait_armed(&alive);
+        assert!(
+            dx_testing::alive_lock_held(&alive),
+            "the probe never started"
+        );
+        let plan = collect_inventory(&workspace, &[], &[])
+            .expect("collect")
+            .plan();
+        let outcome = apply_plan(&workspace, &plan, Claims::default()).expect("apply");
+        assert_eq!(outcome.skipped_leased_generations, vec![stale]);
+        assert!(stale_dir.is_dir(), "the child's generation survives");
+        fs::write(&gate, b"").expect("open the child gate");
+        assert_eq!(
+            run.join().expect("run thread").expect("probe runs"),
+            StreamOutcome::Exited(Exit::Code(0))
+        );
+        let after_child = apply_plan(&workspace, &plan, Claims::default()).expect("re-apply");
+        assert_eq!(
+            after_child.skipped_leased_generations,
+            Vec::<GenerationView>::new()
+        );
+        assert!(
+            !stale_dir.exists(),
+            "cleanup removes the generation once the child is gone"
+        );
     }
 
     #[test]

@@ -1,6 +1,6 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//elixir/private:compile.bzl", "elixir_stdlib")
-load("//elixir/private:defs.bzl", "ELIXIR_COMPATIBLE_WITH", "ELIXIR_DIALYZER_COMPATIBLE_WITH")
+load("//elixir/private:defs.bzl", "ELIXIR_COMPATIBLE_WITH")
 load("//erlang/private:dialyzer.bzl", "dialyzer_plt")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":driver.bzl", "elixir_driver")
@@ -8,11 +8,7 @@ load(":mix_format.bzl", "mix_format")
 
 package(default_visibility = ["//:__subpackages__"])
 
-exports_files([
-    "elixir_driver.exs",
-    "launcher.bzl",
-    "mix_format.bzl",
-])
+exports_files(["elixir_driver.exs"])
 
 exports_files(["credo_driver.exs"])
 
@@ -50,7 +46,7 @@ elixir_driver(
 filegroup(
     name = "dialyzer_code",
     srcs = ["@dx_elixir//:dialyzer_beams_elixir"],
-    target_compatible_with = ELIXIR_DIALYZER_COMPATIBLE_WITH,
+    target_compatible_with = ELIXIR_COMPATIBLE_WITH,
 )
 
 dialyzer_plt(
@@ -63,7 +59,7 @@ dialyzer_plt(
     dialyzer = "//erlang/private/tools:dialyzer_bin",
     escript = "//erlang/private/tools:escript_bin",
     plts = ["//erlang/private/tools:otp_core_plt"],
-    target_compatible_with = ELIXIR_DIALYZER_COMPATIBLE_WITH,
+    target_compatible_with = ELIXIR_COMPATIBLE_WITH,
 )
 
 real_source_target(

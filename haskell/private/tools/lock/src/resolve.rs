@@ -137,16 +137,6 @@ impl Cabal {
             .args(args);
         Scratch::run(&mut command, RESOLVER_TIMEOUT).map(drop)
     }
-
-    #[inline]
-    #[must_use]
-    pub fn spec(hub: &dx_families::Hub) -> Spec {
-        Spec {
-            ecosystem: hub.ecosystem.clone(),
-            manifest: vec![hub.manifest.clone()],
-            state: hub.state.iter().cloned().collect(),
-        }
-    }
 }
 
 impl Resolver for Cabal {
@@ -889,7 +879,7 @@ pub fn run_process(args: &[String]) -> i32 {
         return dx_lock::missing_hub("cabal");
     };
     dx_lock::run_process(
-        &Cabal::spec(hub),
+        &Spec::from(hub),
         &Cabal::new(cabal, ghc, ghc_version, hub.sources.clone()),
         &rest,
     )

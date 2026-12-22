@@ -5,12 +5,10 @@ extern crate alloc;
 mod lib_tests;
 
 use alloc::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
 
 use codegen_shard::{Error, decode_validated};
 use dx_bep::TargetOutput;
 use dx_digest::blake3 as digest;
-use dx_roots::{ExactScopeError, resolve_exact_target};
 use serde::Serialize;
 
 pub const OUTPUT_GROUP: &str = "dx_codegen_plans";
@@ -37,24 +35,6 @@ pub const LIBRARY_KINDS: &[&str] = &[
     "_thrift_rust_srcs",
     "rust_prost_library",
 ];
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-#[non_exhaustive]
-pub enum CodegenScope {
-    Exact(String),
-    Repository,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[non_exhaustive]
-pub enum ScopeError {
-    #[error("expected at most one target, found {count}")]
-    MultipleTargets { count: usize },
-    #[error("invalid target {value:?}: want an exact // or @ label")]
-    NotTargetLabel { value: String },
-    #[error("invalid target {value:?}: patterns never select codegen")]
-    TargetPattern { value: String },
-}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
@@ -178,19 +158,6 @@ pub fn expand_roots(schema: &str, projections: &[String]) -> Vec<String> {
 }
 
 #[inline]
-pub fn resolve_scope(targets: &[String]) -> Result<CodegenScope, ScopeError> {
-    match resolve_exact_target(targets) {
-        Ok(None) => Ok(CodegenScope::Repository),
-        Ok(Some(label)) => Ok(CodegenScope::Exact(label)),
-        Err(ExactScopeError::MultipleTargets { count }) => {
-            Err(ScopeError::MultipleTargets { count })
-        }
-        Err(ExactScopeError::TargetPattern { value }) => Err(ScopeError::TargetPattern { value }),
-        Err(ExactScopeError::NotTargetLabel { value }) => Err(ScopeError::NotTargetLabel { value }),
-    }
-}
-
-#[inline]
 #[must_use]
 pub fn aspect_label(repo: &str) -> String {
     format!("@{repo}//{CODEGEN_ASPECT}")
@@ -206,32 +173,11 @@ pub fn repository_target(repo: &str) -> String {
 }
 
 #[inline]
-#[must_use]
-pub fn scope_targets(scope: &CodegenScope, repo: &str) -> Vec<String> {
-    match *scope {
-        CodegenScope::Repository => vec![repository_target(repo)],
-        CodegenScope::Exact(ref label) => vec![label.clone()],
-    }
-}
-
-#[inline]
-#[must_use]
-pub fn is_shard_artifact(path: &Path) -> bool {
-    dx_bep::is_shard_artifact(path, SHARD_SUFFIX)
-}
-
-#[inline]
-#[must_use]
-pub fn exec_matches(artifact_path: &Path, exec_path: &str) -> bool {
-    dx_bep::exec_matches(artifact_path, exec_path)
-}
-
-#[inline]
 pub fn decode_shards(outputs: &[TargetOutput]) -> Result<Vec<CodegenRecord>, CollectError> {
     let mut records = Vec::new();
     for output in outputs {
         for artifact in &output.artifacts {
-            if !is_shard_artifact(&artifact.exec_path) {
+            if !dx_bep::is_shard_artifact(&artifact.exec_path, SHARD_SUFFIX) {
                 continue;
             }
             let shard = decode_validated(&artifact.bytes).map_err(|error| CollectError::Shard {

@@ -1,5 +1,6 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@dx_crates//dx_release_tools:data.bzl", "all_crate_deps")
+load("//cli/launcher:subcommand_binary.bzl", "subcommand_binary")
 load("//core:platform_key.bzl", "on_windows", "platform_constraints")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load("//core/quality:fixtures.bzl", "real_source_target")
@@ -7,7 +8,6 @@ load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/ci:foreign_repos.bzl", "foreign_repos_tests")
 load("//tools/testing:binary_exit_test.bzl", "binary_exit_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-load("//tools/testing:subcommand_test.bzl", "subcommand_test")
 load(":bcr.bzl", "bcr_check")
 load(":bcr_tests.bzl", "bcr_unit_tests")
 load(":inventory_tests.bzl", "inventory_file_tests", "inventory_runtime_file_tests", "inventory_unit_tests")
@@ -23,38 +23,10 @@ load(":signing_tests.bzl", "signing_unit_tests")
 package(default_visibility = ["//:__subpackages__"])
 
 exports_files([
-    "bcr.bzl",
-    "bcr_tests.bzl",
     "consumer/consumer.BUILD.bazel",
     "consumer/lib.rs",
-    "inventory.bzl",
-    "inventory_tests.bzl",
-    "inventory_texts.bzl",
-    "matrix.bzl",
-    "matrix_tests.bzl",
-    "notice.bzl",
     "notice_demo_a.txt",
-    "notice_demo_b.txt",
-    "notice_demo_inventory.txt",
-    "notice_shared/cargo/shared/LICENSE",
-    "notice_shared/npm/shared/LICENSE",
-    "notice_shared_inventory.txt",
-    "notice_tests.bzl",
     "pins.json",
-    "sbom.bzl",
-    "sbom_tests.bzl",
-    "signing.bzl",
-    "signing_tests.bzl",
-    "src/bin_bcr_ledger.rs",
-    "src/bin_bump_version.rs",
-    "src/bin_docs_archive.rs",
-    "src/bin_notice_tool.rs",
-    "src/bin_publish_dry_run_check.rs",
-    "src/bin_release_cell.rs",
-    "src/bin_release_deploy_tool.rs",
-    "src/bin_release_driver.rs",
-    "src/bin_release_tool.rs",
-    "src/bin_source_archive.rs",
 ])
 
 rust_library(
@@ -89,6 +61,7 @@ rust_library(
         "//cli/error:dx_error",
         "//cli/fingerprint:dx_fingerprint",
         "//cli/generate:dx_generate",
+        "//cli/path:dx_path",
         "//cli/process_core:dx_process_core",
         "//cli/sbom:dx_sbom",
         "//deploy/private:dx_deploy_tools",
@@ -179,18 +152,11 @@ binary_exit_test(
     output = "usage: release_tool spdx",
 )
 
-rust_binary(
+subcommand_binary(
     name = "release_tool_subcommand",
-    srcs = ["src/bin_release_tool_subcommand.rs"],
-    crate_name = "release_tool_subcommand",
-    crate_root = "src/bin_release_tool_subcommand.rs",
-    visibility = ["//visibility:public"],
-    deps = [":dx_release_tools"],
-)
-
-subcommand_test(
-    name = "release_tool_subcommand_test",
-    binary = ":release_tool_subcommand",
+    args_as = "named",
+    entry = "dx_release_tools::release_tool_run",
+    lib = ":dx_release_tools",
     stderr = "usage: release_tool",
     subcommand = "release_tool",
 )
@@ -247,6 +213,7 @@ rust_test(
         "//cli/fingerprint:dx_fingerprint",
         "//cli/generate:dx_generate",
         "//cli/module_bazel:dx_module_bazel",
+        "//cli/path:dx_path",
         "//cli/process_core:dx_process_core",
         "//cli/sbom:dx_sbom",
         "//cli/sbom/schema:dx_sbom_schema",
@@ -501,10 +468,18 @@ binary_exit_test(
 rust_test(
     name = "docs_archive_bin_test",
     size = "small",
-    crate = ":docs_archive",
+    srcs = [
+        "src/bin_docs_archive.rs",
+        "src/bin_docs_archive_tests.rs",
+    ],
+    crate_name = "docs_archive",
+    crate_root = "src/bin_docs_archive.rs",
     deps = [
         ":dx_release_tools",
+        "//cli/atomic_fs:dx_atomic_fs",
+        "//cli/error:dx_error",
         "//cli/test_scratch:dx_test_scratch",
+        "//deploy/private:dx_deploy_tools",
     ],
 )
 
@@ -600,8 +575,6 @@ rust_test(
     ],
 )
 
-exports_files(["Cargo.toml"])
-
 matrix_unit_tests(name = "matrix_unit")
 
 inventory_unit_tests(name = "inventory_unit")
@@ -634,9 +607,13 @@ inventory_file_tests(
 inventory_file_tests(
     name = "release_tool_inventory_test",
     absent = [
+        "allocative",
         "dx_audit",
         "dx_release_tools",
+        "lsp-types",
+        "pagable",
         "serde_derive",
+        "starlark_map",
     ],
     app = ":release_tool",
     present = [

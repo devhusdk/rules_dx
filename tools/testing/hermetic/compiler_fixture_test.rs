@@ -6,21 +6,6 @@ mod tests {
         env::var(name).unwrap_or_else(|_| panic!("{name} is set"))
     }
 
-    fn plain(text: &str) -> String {
-        let mut out = String::new();
-        let mut rest = text;
-        while let Some(start) = rest.find("\x1b[") {
-            out.push_str(rest.get(..start).expect("string slice within bounds"));
-            let tail = rest
-                .get(start.saturating_add(2)..)
-                .expect("string slice within bounds");
-            let end = tail.find('m').map_or(tail.len(), |at| at.saturating_add(1));
-            rest = tail.get(end..).expect("string slice within bounds");
-        }
-        out.push_str(rest);
-        out
-    }
-
     #[test]
     fn executables_name_the_selected_compiler() {
         let want = required("DX_PRODUCER");
@@ -43,18 +28,5 @@ mod tests {
             executables, 2usize,
             "the starter binary and the starter test are listed"
         );
-    }
-
-    #[test]
-    fn rejected_source_fails_with_the_compiler_message() {
-        let want = required("DX_REJECTED");
-        let log = plain(&dx_testing::read(&dx_testing::env_file("DX_REJECTED_LOG")));
-        let (first, output) = log.split_once('\n').expect("the log has an exit line");
-        let code: i32 = first
-            .strip_prefix("exit: ")
-            .and_then(|code| code.parse().ok())
-            .unwrap_or_else(|| panic!("exit line {first:?}"));
-        assert_ne!(code, 0i32, "the compile succeeded:\n{output}");
-        assert!(output.contains(&want), "want {want:?} in:\n{output}");
     }
 }

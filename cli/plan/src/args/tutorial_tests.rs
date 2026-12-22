@@ -2,9 +2,7 @@ use super::parse;
 use dx_testing::cli::strings;
 
 const TUTORIAL: &str = include_str!("../../../../docs/tutorial.md");
-const PROGRAMS: [&str; 10] = [
-    "curl", "gh", "chmod", "mkdir", "cd", "cp", "git", "bazel", "echo", "tar",
-];
+const PROGRAMS: [&str; 8] = ["curl", "chmod", "mkdir", "cd", "cp", "git", "bazel", "echo"];
 
 #[test]
 fn tutorial_commands_parse_or_use_allowed_programs() {

@@ -6,9 +6,12 @@ use std::fmt;
 
 use documentation_ir::json::{JsonError, array, boolean, number, string, strings};
 use documentation_ir::proto::{
-    DocIr, Extension, Param, Relations, Returns, SourceRef, Symbol, SymbolKind, Visibility,
+    DocIr, Param, Relations, Returns, SourceRef, Symbol, SymbolKind, Visibility,
 };
-use documentation_ir::tool::{FlagError, PathIoError, WriteShardError, path_io};
+use documentation_ir::tool::{
+    PathIoError, ShardOptions, WriteShardError, parse_shard_options, path_io,
+};
+use documentation_ir::{extension, is_valid_package, normalize_text, sorted_shard};
 use std::path::Path;
 
 use serde_json::{Map, Value};
@@ -91,13 +94,6 @@ impl From<JsonError> for LuaExtractError {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Options {
-    pub json: String,
-    pub out: String,
-    pub package: String,
-}
-
 struct Parent<'a> {
     at: &'a str,
     config: &'a str,
@@ -111,7 +107,7 @@ struct Parent<'a> {
 #[must_use]
 #[inline]
 pub fn run_process(args: &[String]) -> i32 {
-    tool::run_process("lua_extract", usage(), parse, run, args)
+    tool::run_process("lua_extract", usage(), parse_shard_options, run, args)
 }
 
 #[must_use]
@@ -121,16 +117,7 @@ pub const fn usage() -> &'static str {
 }
 
 #[inline]
-pub fn parse(args: &[String]) -> Result<Options, FlagError> {
-    let mut flags = tool::flags(args, &["--json", "--package", "--out"])?;
-    let json = flags.one("--json")?;
-    let package = flags.one("--package")?;
-    let out = flags.one("--out")?;
-    Ok(Options { json, out, package })
-}
-
-#[inline]
-pub fn run(options: &Options) -> Result<(), LuaExtractError> {
+pub fn run(options: &ShardOptions) -> Result<(), LuaExtractError> {
     let json = path_io::read_to_string(Path::new(&options.json)).map_err(LuaExtractError::Read)?;
     let shard = convert(&json, &options.package)?;
     tool::write_shard(&options.out, &shard).map_err(LuaExtractError::Write)
@@ -190,20 +177,9 @@ fn qualified(name: &str) -> String {
         .join(".")
 }
 
-fn normalize(text: &str) -> String {
-    text.replace("\r\n", "\n").trim_end().to_owned()
-}
-
-fn extension(key: &str, value: &str) -> Extension {
-    Extension {
-        key: key.to_owned(),
-        value: value.as_bytes().to_vec(),
-    }
-}
-
 fn body(summary: &str, description: &str) -> String {
-    let summary = normalize(summary);
-    let description = normalize(description);
+    let summary = normalize_text(summary);
+    let description = normalize_text(description);
     match (summary.is_empty(), description.is_empty()) {
         (_, true) => summary,
         (true, false) => description,
@@ -239,7 +215,7 @@ fn member_symbol(
             Ok(Param {
                 name: string(param, "name", &item_at)?,
                 r#type: string(param, "type", &item_at)?,
-                doc: normalize(&string(param, "doc", &item_at)?),
+                doc: normalize_text(&string(param, "doc", &item_at)?),
             })
         })
         .collect::<Result<_, JsonError>>()?;
@@ -257,7 +233,7 @@ fn member_symbol(
                 .join(", "),
             doc: many
                 .iter()
-                .map(|raw| string(raw, "doc", &item_at).map(|text| normalize(&text)))
+                .map(|raw| string(raw, "doc", &item_at).map(|text| normalize_text(&text)))
                 .collect::<Result<Vec<_>, _>>()?
                 .into_iter()
                 .filter(|doc| !doc.is_empty())
@@ -310,13 +286,16 @@ fn member_symbol(
         config: parent.config,
     });
     let examples = strings(item, "usage", &item_at)?;
-    symbol.examples = examples.iter().map(|example| normalize(example)).collect();
+    symbol.examples = examples
+        .iter()
+        .map(|example| normalize_text(example))
+        .collect();
     Ok(Some(symbol))
 }
 
 #[inline]
 pub fn convert(json: &str, package: &str) -> Result<DocIr, LuaExtractError> {
-    if package.is_empty() || package.contains(':') || package.chars().any(char::is_whitespace) {
+    if !is_valid_package(package) {
         return Err(LuaExtractError::InvalidPackage {
             package: package.to_owned(),
         });
@@ -390,14 +369,7 @@ pub fn convert(json: &str, package: &str) -> Result<DocIr, LuaExtractError> {
             package: package.to_owned(),
         });
     }
-    symbols.sort_by(|item, right| item.id.cmp(&right.id));
-    let shard = DocIr {
-        language: LANGUAGE.to_owned(),
-        package: package.to_owned(),
-        symbols,
-    };
-    documentation_ir::validate_shard(&shard).map_err(LuaExtractError::InvalidIr)?;
-    Ok(shard)
+    sorted_shard(LANGUAGE, package, symbols).map_err(LuaExtractError::InvalidIr)
 }
 
 struct SymbolParts<'config> {

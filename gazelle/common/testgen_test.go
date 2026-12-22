@@ -3,10 +3,11 @@ package common
 import (
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/devhusdk/rules_dx/gazelle/common/treetest"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
@@ -59,28 +60,14 @@ func fakeDirSpec(tests *TestSpec) SingleDirSpec {
 }
 
 func fakeKinds() map[string]rule.KindInfo {
-	return map[string]rule.KindInfo{fakeLib: LibraryKindInfo(), fakeTest: TestKindInfo()}
+	return map[string]rule.KindInfo{fakeLib: LibraryKindInfo(), fakeTest: LibraryKindInfo()}
 }
 
 func runFakeDir(t *testing.T, tests *TestSpec, files map[string]string, existing *rule.File) (language.GenerateResult, *recordingRep) {
 	t.Helper()
 	root := t.TempDir()
 	dir := filepath.Join(root, "pkg", "demo")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	var regular []string
-	for name, content := range files {
-		if !strings.Contains(name, "/") {
-			regular = append(regular, name)
-		}
-		if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, name)), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
+	regular := treetest.Write(t, dir, files)
 	rep := &recordingRep{}
 	result := GenerateSingleDir(language.GenerateArgs{
 		Config:       &config.Config{RepoRoot: root},
@@ -245,13 +232,13 @@ func TestGenerateSingleDirTestsMakeError(t *testing.T) {
 	}
 }
 
-func TestTestKindInfo(t *testing.T) {
-	info := TestKindInfo("test_class")
+func TestLibraryKindInfo(t *testing.T) {
+	info := LibraryKindInfo("test_class")
 	if !info.MergeableAttrs["test_class"] || !info.MergeableAttrs["deps"] || !info.ResolveAttrs["deps"] {
-		t.Errorf("TestKindInfo = %+v", info)
+		t.Errorf("LibraryKindInfo = %+v", info)
 	}
 	if LibraryKindInfo().MergeableAttrs["test_class"] {
-		t.Error("TestKindInfo changed LibraryKindInfo")
+		t.Error("an extra mergeable attribute leaked into the next LibraryKindInfo")
 	}
 }
 

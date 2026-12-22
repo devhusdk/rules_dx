@@ -1,7 +1,6 @@
 """Pure pipeline-construction helpers."""
 
-load(":policy.bzl", "CAPABILITIES")
-load(":sources.bzl", "is_workspace_file")
+load(":sources.bzl", "CAPABILITIES", "is_workspace_file")
 
 visibility(["//core/...", "//ocaml/...", "//powershell/...", "//rust/...", "//terraform/...", "//typescript/..."])
 
@@ -17,25 +16,8 @@ def stage_sources(direct_sources, effective_classes):
             seen[path] = True
     return sorted(seen.keys())
 
-def pipeline_tool_error(family_selections, adapters):
-    """Returns the error pipeline_stages raises for a selected tool missing from the adapter registry, else empty."""
-    for family_id in family_selections:
-        for tool in family_selections[family_id]:
-            if tool not in adapters:
-                return "pipeline: unknown tool '" + tool + "': not in the ruleset adapter registry"
-    return ""
-
 def pipeline_stages(target_classes, capability, family_selections, class_to_family, adapters):
-    """Returns the nonempty stages for one target/capability, in ruleset order.
-
-    A tool runs on a class when the class's own family selects it and the
-    tool's adapter supports the class for the capability. Runs once per target
-    and capability, so it walks the target's few classes rather than expanding
-    the whole policy over every class and adapter.
-    """
-    error = pipeline_tool_error(family_selections, adapters)
-    if error != "":
-        fail(error)
+    """Returns the nonempty stages for one target and capability, in ruleset order: a tool runs on a class that its family selects it for and its adapter supports."""
     by_tool = {}
     for class_id in target_classes:
         for tool in family_selections.get(class_to_family.get(class_id), []):
@@ -68,10 +50,6 @@ def upstream_tags(tags):
     if tags == None:
         return []
     return [_UPSTREAM_SKIP_PREFIX + tag if tag in _SKIP_TAGS else tag for tag in tags]
-
-def aspect_family_selections(policy, capability):
-    """Expands one capability across policy families."""
-    return {family_id: getattr(policy.families[family_id], capability) for family_id in policy.families.keys()}
 
 def aspect_direct_maps_or_error(direct_sources, what):
     """Splits provider sources into class/file/path maps, keeping main-repository files only; returns the error instead of failing."""

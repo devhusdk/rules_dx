@@ -1,5 +1,7 @@
+use super::step;
 use alloc::collections::BTreeMap;
 use dx_error::DxError;
+use dx_error::code::ErrorCode;
 use dx_path_resolve::workspace;
 use dx_update::backend::StagedRun;
 use std::fs;
@@ -121,16 +123,11 @@ pub(super) fn run_staged_core(
                 wrote.join(", "),
                 run.tool_name()
             ),
-            code: Some("check_wrote"),
+            code: Some(ErrorCode::CheckWrote.name()),
         });
     }
-    match ran.launched {
-        Err(error) => fail!("failed to launch updater: {error}"),
-        Ok(status) => match status.code {
-            Some(0i32) => {}
-            Some(code) => fail!("updater exited {code}"),
-            None => fail!("updater terminated by signal"),
-        },
+    if let Some(failure) = step::failure(run.tool_name(), &ran.launched) {
+        fail!("{}", failure.text);
     }
     let mut generated = match read_generated(&scratch.0) {
         Ok(generated) => generated,

@@ -1,10 +1,12 @@
 """Elixir toolchain pin and launcher tests."""
 
-load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "starlark_test")
+load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "load_tests")
 load("//elixir/private/toolchain:pins.bzl", "CREDO_PACKAGES", "ELIXIR_OTP_MAJOR")
 load("//elixir/private/toolchain:repos.bzl", "CREDO_REWRITES", "DROPPED_PATHS", "credo_build", "credo_rewrites", "elixir_bat", "elixir_script")
 load("//elixir/private/tools:launcher.bzl", "MIX_FORMAT_ENV", "elixir_descriptor")
 load("//erlang/private/toolchain:pins.bzl", "OTP_VERSION")
+
+visibility("private")
 
 _BAT_SOURCE = """if x (
   echo "%ERTS_BIN%erl.exe" %ELIXIR_ERL_OPTIONS% %*
@@ -96,8 +98,8 @@ def _credo_checks():
         expect_equal("a marker present once is rewritten", credo_rewrites("credo", "lib/credo/cli/output/ui.ex", "if Mix.env() == :test do", "1"), "if false do"),
         expect_equal("the version is pinned to the literal", credo_rewrites("bunt", "lib/bunt.ex", "@version Mix.Project.config()[:version]", "1.0.0"), '@version "1.0.0"'),
         expect_equal("other files pass through", credo_rewrites("credo", "lib/other.ex", "Mix.env()", "1"), "Mix.env()"),
-        expect_contains("credo builds with the dependency chain", credo_build("credo"), '"//file_system:erlang_app"'),
-        expect_contains("vendored apps do not fail on warnings", credo_build("jason"), "warnings_as_errors = False"),
+        expect_contains("credo builds with the dependency chain", credo_build("credo", "1.0.0"), '"//file_system:erlang_app"'),
+        expect_contains("vendored apps do not fail on warnings", credo_build("jason", "1.0.0"), "warnings_as_errors = False"),
         expect_contains("launcher locks the home down", descriptor, "env=HOME\t/nonexistent/dx_mix_format"),
         expect_contains("launcher roots OTP at its tree", descriptor, "env_dir=ERL_ROOTDIR\totp/VERSION"),
         expect_equal("launcher env keeps its name", MIX_FORMAT_ENV["HEX_OFFLINE"], "1"),
@@ -114,11 +116,4 @@ def _checks():
         expect_contains("launcher converts the script path on msys", script, '[ "$OSTYPE" = "msys" ]; then SCRIPT_PATH'),
     ] + _credo_checks() + _launcher_checks()
 
-def elixir_metadata_tests(name, size):
-    """Declares the Elixir toolchain metadata test."""
-    starlark_test(
-        name = name,
-        mode = "load",
-        checks = _checks(),
-        size = size,
-    )
+elixir_metadata_tests = load_tests(_checks)

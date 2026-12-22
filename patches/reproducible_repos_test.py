@@ -1,42 +1,10 @@
-"""Tests for reproducible repos."""
+"""Tests that no patch keeps a repository out of the remote repo contents cache."""
 
 import os
 import re
 from pathlib import Path
 
-import users
-
-AUDITED_MODULES = [
-    "bazel_linux_packages",
-    "gcc_toolchain",
-    "rules_dart",
-    "rules_flutter",
-    "rules_scala",
-    "tar.bzl",
-]
-NOT_REPRODUCIBLE = {
-    "rules_flutter": {"flutter/private/flutter_source_files.bzl"},
-}
 UNREPRODUCIBLE_METADATA = re.compile(r"repo_metadata\(\s*reproducible\s*=\s*False")
-
-
-def read(path: str) -> str:
-    """Return the text of the file."""
-    return Path(path).read_text(encoding="utf-8")
-
-
-def audited_patches() -> set[tuple[str, str]]:
-    """Return (module, patch) for each patch MODULE.bazel applies to an audited module."""
-    root = read(os.environ["ROOT_MODULE"])
-    return {label for label in users.patch_labels(root) if label[0] in AUDITED_MODULES}
-
-
-def patch_files() -> dict[tuple[str, ...], str]:
-    """Return the patch paths in PATCHES keyed by their last two components."""
-    found: dict[tuple[str, ...], str] = {}
-    for path in os.environ["PATCHES"].split():
-        found[tuple(path.split("/")[-2:])] = path
-    return found
 
 
 def files_made_not_reproducible(patch: str) -> set[str]:
@@ -57,19 +25,16 @@ class TestReproducibleRepos:
 
     def test_patches_keep_repositories_reproducible(self) -> None:
         """Check patches keep repositories reproducible."""
-        files = patch_files()
-        for module, patch in sorted(audited_patches()):
-            assert (module, patch) in files, (
-                f"{module} {patch} is applied but //patches/{module}:patches is not in PATCHES"
+        made = {
+            path: files
+            for path in os.environ["PATCHES"].split()
+            if (
+                files := files_made_not_reproducible(
+                    Path(path).read_text(encoding="utf-8")
+                )
             )
-            made = files_made_not_reproducible(read(files[(module, patch)]))
-            assert made - NOT_REPRODUCIBLE.get(module, set()) == set(), (
-                f"{module} {patch} keeps a repository out of the remote repo contents cache"
-            )
-
-    def test_audits_the_patches_of_an_archive(self) -> None:
-        """Check a patch applied through dx_pins.archive is audited."""
-        assert ("rules_scala", "reproducible_jvm_import.patch") in audited_patches()
+        }
+        assert made == {}
 
     def test_detects_a_patch_that_makes_a_repository_not_reproducible(self) -> None:
         """Check detects a patch that makes a repository not reproducible."""

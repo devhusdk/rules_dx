@@ -8,6 +8,7 @@ load("@rules_swift//swift/internal:action_names.bzl", "SWIFT_ACTION_DUMP_AST", "
 load("@rules_swift//swift/toolchains:swift_toolchain.bzl", "swift_toolchain")
 load("@rules_swift//swift/toolchains:swift_tools.bzl", "swift_tools")
 load("@rules_swift//swift/toolchains/config:action_config.bzl", "ActionConfigInfo", "add_arg")
+load("//core/modules:versions.bzl", "SWIFT_VERSION")
 
 visibility("public")
 
@@ -51,7 +52,6 @@ _with_link_libs = rule(
 )
 
 _LINUX = ["@platforms//os:linux"]
-_VERSION = "6.4.2"
 
 def _swift_cross_toolchain(name, exec_cpu, target_cpu):
     """Declares the Swift toolchain whose tools run on one Linux cpu and build for that or another."""
@@ -91,7 +91,7 @@ def _swift_cross_toolchain(name, exec_cpu, target_cpu):
             "swift.module_map_no_private_headers",
         ],
         os = "linux",
-        parsed_version = _VERSION,
+        parsed_version = SWIFT_VERSION,
         sdkroot = Label("@dx_swift_sysroot_linux_" + target_cpu + "//:files").repo_root,
         static_runtime = [target_repo + "//:linux_static_runtime"],
         swift_tools = name + "_tools",

@@ -1,5 +1,7 @@
 """Raw wasm32 platform transition for one dependency edge."""
 
+visibility("private")
+
 def _raw_wasm_transition_impl(_settings, _attr):
     """Selects the raw wasm32 platform without coverage for the wrapped target."""
     return {

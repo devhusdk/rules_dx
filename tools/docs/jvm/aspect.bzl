@@ -1,6 +1,9 @@
 """Java documentation shard aspect."""
 
+load("//core/quality:sources.bzl", "language_helper_admits")
 load("//tools/docs/jvm:shard.bzl", "JAVA_TOOLCHAIN", "jvm_docs_aspect_result")
+
+visibility(["//core/quality/testdata"])
 
 def _real_jvm_docs_aspect_impl(target, ctx):
     return jvm_docs_aspect_result(target, ctx, "java")
@@ -8,6 +11,7 @@ def _real_jvm_docs_aspect_impl(target, ctx):
 real_jvm_docs_aspect = aspect(
     implementation = _real_jvm_docs_aspect_impl,
     doc = "Puts the Java docs shard of a target in dx_results and dx_docs_shards.",
+    propagation_predicate = language_helper_admits("jvm"),
     attrs = {
         "_java_extract": attr.label(
             cfg = "exec",

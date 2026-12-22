@@ -3,16 +3,19 @@ extern crate alloc;
 mod tests {
 
     use alloc::collections::BTreeMap;
-    use core::cell::RefCell;
     use std::env;
     use std::fs;
     use std::path::{Path, PathBuf};
+    use std::sync::{LazyLock, OnceLock};
+    use std::thread;
 
     const RESOLVE: &str = "# gazelle:resolve ";
 
+    static FIXTURE: LazyLock<Fixture> = LazyLock::new(Fixture::generate);
+
     struct Fixture {
         _scratch: dx_test_scratch::TempDir,
-        built: RefCell<BTreeMap<String, PathBuf>>,
+        built: BTreeMap<String, OnceLock<PathBuf>>,
         external: BTreeMap<String, Vec<PathBuf>>,
         root: PathBuf,
     }
@@ -39,17 +42,15 @@ mod tests {
         }
 
         fn built(&self, package: &str) -> PathBuf {
-            if let Some(classes) = self.built.borrow().get(package) {
-                return classes.clone();
-            }
-            let (run, classes) = self.compile(package, None);
-            assert!(run.status.success(), "{package}: {}", run.combined());
-            let previous = self
-                .built
-                .borrow_mut()
-                .insert(package.to_owned(), classes.clone());
-            assert!(previous.is_none(), "{package} is built once");
-            classes
+            self.built
+                .get(package)
+                .unwrap_or_else(|| panic!("{package} is a fixture package"))
+                .get_or_init(|| {
+                    let (run, classes) = self.compile(package, None);
+                    assert!(run.status.success(), "{package}: {}", run.combined());
+                    classes
+                })
+                .clone()
         }
 
         fn compile(&self, package: &str, skip: Option<&str>) -> (dx_testing::Run, PathBuf) {
@@ -81,15 +82,18 @@ mod tests {
             (run, classes)
         }
 
-        fn generate(name: &str) -> Self {
-            let scratch = dx_test_scratch::tempdir(name);
+        fn generate() -> Self {
+            let scratch = dx_test_scratch::tempdir("generated");
             let root = scratch.path().to_path_buf();
             copy_tree(&fixture_dir(), &root);
             let run = gazelle(&root);
             assert!(run.status.success(), "{}", run.combined());
             Self {
                 _scratch: scratch,
-                built: RefCell::new(BTreeMap::new()),
+                built: fixture_packages()
+                    .into_iter()
+                    .map(|package| (package, OnceLock::new()))
+                    .collect(),
                 external: external(),
                 root,
             }
@@ -262,18 +266,17 @@ mod tests {
 
     #[test]
     fn generated_build_files_match_goldens() {
-        let fixture = Fixture::generate("goldens");
         for package in fixture_packages() {
             let want = fs::read_to_string(fixture_dir().join(&package).join("BUILD.out"))
                 .expect("read BUILD.out");
-            let got = build_file(&fixture.root, &package);
+            let got = build_file(&FIXTURE.root, &package);
             assert_eq!(got.trim(), want.trim(), "{package}/BUILD.bazel");
         }
     }
 
     #[test]
     fn generated_deps_compile() {
-        let fixture = Fixture::generate("complete");
+        let fixture = &*FIXTURE;
         let all: Vec<String> = fixture_packages()
             .iter()
             .flat_map(|package| deps(&fixture.root, package))
@@ -285,37 +288,46 @@ mod tests {
         }
     }
 
+    fn assert_missing_dep_fails(package: &str, dep: &str) {
+        let (run, _) = FIXTURE.compile(package, Some(dep));
+        let output = run.combined();
+        assert!(!run.status.success(), "{package} compiled without {dep}");
+        assert!(
+            output.contains("error"),
+            "{package} without {dep}: {output}"
+        );
+        let mapped = resolves(&FIXTURE.root, package);
+        let symbols: Vec<&str> = match mapped.get(dep) {
+            Some(imports) => imports.iter().map(|i| last_segment(i)).collect(),
+            None => vec![last_segment(dep)],
+        };
+        assert!(
+            symbols.iter().any(|symbol| output.contains(symbol)),
+            "{package} without {dep} does not name any of {symbols:?}: {output}"
+        );
+    }
+
     #[test]
     fn each_missing_dep_fails_to_compile_and_names_the_symbol() {
-        let fixture = Fixture::generate("missing");
-        let mut checked = 0usize;
-        for package in fixture_packages() {
-            let mapped = resolves(&fixture.root, &package);
-            for dep in deps(&fixture.root, &package) {
-                let (run, _) = fixture.compile(&package, Some(&dep));
-                let output = run.combined();
-                assert!(!run.status.success(), "{package} compiled without {dep}");
-                assert!(
-                    output.contains("error"),
-                    "{package} without {dep}: {output}"
-                );
-                let symbols: Vec<&str> = match mapped.get(&dep) {
-                    Some(imports) => imports.iter().map(|i| last_segment(i)).collect(),
-                    None => vec![last_segment(&dep)],
-                };
-                assert!(
-                    symbols.iter().any(|symbol| output.contains(symbol)),
-                    "{package} without {dep} does not name any of {symbols:?}: {output}"
-                );
-                checked += 1usize;
+        let generated: Vec<(String, String)> = fixture_packages()
+            .into_iter()
+            .flat_map(|package| {
+                deps(&FIXTURE.root, &package)
+                    .into_iter()
+                    .map(move |dep| (package.clone(), dep))
+            })
+            .collect();
+        assert!(!generated.is_empty(), "the fixture has generated deps");
+        thread::scope(|scope| {
+            for (package, dep) in &generated {
+                let _handle = scope.spawn(move || assert_missing_dep_fails(package, dep));
             }
-        }
-        assert!(checked > 0usize, "the fixture has generated deps");
+        });
     }
 
     #[test]
     fn platform_only_package_has_no_deps_and_compiles_on_the_platform_classpath() {
-        let fixture = Fixture::generate("platform");
+        let fixture = &*FIXTURE;
         let platform: Vec<String> = fixture_packages()
             .into_iter()
             .filter(|package| {

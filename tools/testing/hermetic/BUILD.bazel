@@ -1,13 +1,11 @@
-load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
-load("@bazel_skylib//rules:write_file.bzl", "write_file")
-load("//core:platform_key.bzl", "on_windows", "only_on")
+load("//core:platform_key.bzl", "only_on")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/tests:no_coverage_tests.bzl", "no_coverage_build_scripts_test")
-load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//rust:defs.bzl", "rust_binary", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/testing:nested_bazel.bzl", "CONSUMER_MAVEN_DATA", "NESTED_BAZEL_DATA", "NESTED_BAZEL_ENV")
 load("//tools/testing/hermetic:compilers.bzl", "compiler_fixture", "starter_sources")
-load("//tools/testing/hermetic:defs.bzl", "HERMETIC_COMPATIBLE_WITH", "MSVC_C_PRODUCER", "hermetic_qualification")
+load("//tools/testing/hermetic:defs.bzl", "MSVC_C_PRODUCER", "hermetic_qualification")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS_CLI_TEST")
 
 package(default_visibility = VIS_TOOLS_CLI_TEST)
@@ -30,6 +28,7 @@ exports_files(
 exports_files(
     [
         "BUILD.bazel",
+        "compile_failures_test.rs",
         "compiler_fixture_test.rs",
         "consumers/cuda/module_fragment.bazel",
         "consumers/cuda_unaccepted/module_fragment.bazel",
@@ -46,130 +45,10 @@ LINUX_MACOS = only_on([
     "@platforms//os:macos",
 ])
 
-LINUX_MACOS_WINDOWS = only_on([
-    "@platforms//os:linux",
-    "@platforms//os:macos",
-    "@platforms//os:windows",
-])
-
-MANIFEST_HOSTS = HERMETIC_COMPATIBLE_WITH
-
 filegroup(
     name = "module_fragments",
     srcs = glob(["consumers/*/module_fragment.bazel"]),
     visibility = ["//core/modules:__pkg__"],
-)
-
-rust_library(
-    name = "hermetic",
-    testonly = True,
-    srcs = [
-        "src/constants.rs",
-        "src/evidence.rs",
-        "src/isolation.rs",
-        "src/lib.rs",
-        "src/manifest.rs",
-        "src/paths.rs",
-        "src/probes.rs",
-        "src/qualify.rs",
-        "src/session.rs",
-        "src/startup.rs",
-        "src/workspace.rs",
-    ],
-    crate_name = "hermetic",
-    crate_root = "src/lib.rs",
-    target_compatible_with = MANIFEST_HOSTS,
-    deps = [
-        "//cli/binfmt:dx_binfmt",
-        "//cli/digest:dx_digest",
-        "//cli/lcov:dx_lcov",
-        "//cli/os_sys_core:dx_os_sys_core",
-        "//cli/path:dx_path",
-        "//cli/process:dx_process",
-        "//cli/process_core:dx_process_core",
-        "//cli/test_git:dx_test_git",
-        "//tools/bazelrc:dx_preset",
-        "//tools/testing:dx_testing",
-        "//tools/testing/floor:dx_floor",
-        "//tools/testing/nested:dx_nested",
-        "@dx_crates//serde_json",
-    ],
-)
-
-rust_test(
-    name = "hermetic_unit_test",
-    size = "medium",
-    srcs = [
-        "src/constants.rs",
-        "src/evidence.rs",
-        "src/isolation.rs",
-        "src/lib.rs",
-        "src/manifest.rs",
-        "src/paths.rs",
-        "src/probes.rs",
-        "src/qualify.rs",
-        "src/session.rs",
-        "src/startup.rs",
-        "src/tests/coverage.rs",
-        "src/tests/evidence.rs",
-        "src/tests/isolation.rs",
-        "src/tests/manifest.rs",
-        "src/tests/mod.rs",
-        "src/tests/paths.rs",
-        "src/tests/probes.rs",
-        "src/tests/qualify.rs",
-        "src/tests/session.rs",
-        "src/tests/startup.rs",
-        "src/tests/workspace.rs",
-        "src/workspace.rs",
-    ],
-    coverage_lib = ":hermetic",
-    crate_name = "hermetic",
-    crate_root = "src/lib.rs",
-    data = [
-        ":cpp_rust_manifest",
-        "//dx/launch:dx",
-        "//tools/testing/stub_tool",
-    ],
-    env = {
-        "DX_HERMETIC_DX": "$(rootpath //dx/launch:dx)",
-        "DX_HERMETIC_MANIFEST": "$(rootpath :cpp_rust_manifest)",
-        "DX_STUB_TOOL": "$(rlocationpath //tools/testing/stub_tool)",
-    },
-    target_compatible_with = MANIFEST_HOSTS,
-    deps = [
-        "//cli/binfmt:dx_binfmt",
-        "//cli/digest:dx_digest",
-        "//cli/lcov:dx_lcov",
-        "//cli/module_bazel:dx_module_bazel",
-        "//cli/os_sys_core:dx_os_sys_core",
-        "//cli/path:dx_path",
-        "//cli/process:dx_process",
-        "//cli/process_core:dx_process_core",
-        "//cli/test_git:dx_test_git",
-        "//cli/test_scratch:dx_test_scratch",
-        "//tools/bazelrc:dx_preset",
-        "//tools/testing:dx_testing",
-        "//tools/testing/floor:dx_floor",
-        "//tools/testing/nested:dx_nested",
-        "@dx_crates//serde_json",
-    ] + on_windows(
-        [],
-        ["//cli/adopt:dx_adopt"],
-    ),
-)
-
-rust_binary(
-    name = "verify",
-    testonly = True,
-    srcs = ["verify.rs"],
-    crate_name = "verify",
-    crate_root = "verify.rs",
-    target_compatible_with = LINUX_MACOS_WINDOWS,
-    deps = [
-        ":hermetic",
-        "//tools/testing:dx_testing",
-    ],
 )
 
 rust_test(
@@ -189,33 +68,6 @@ rust_test(
     ],
 )
 
-rust_test(
-    name = "isolation_probe_test",
-    size = "small",
-    srcs = ["isolation_test.rs"],
-    crate_name = "isolation_probe_test",
-    crate_root = "isolation_test.rs",
-    data = ["@dx_isolation_host//:facts.json"],
-    tags = [
-        "hermetic-qualification",
-        "no-coverage",
-        "no-sandbox",
-        "requires-network",
-    ],
-    target_compatible_with = MANIFEST_HOSTS,
-    deps = on_windows(
-        [],
-        [
-            ":hermetic",
-            "//cli/path:dx_path",
-            "//cli/test_scratch:dx_test_scratch",
-            "//tools/testing:dx_testing",
-            "@dx_crates//serde_json",
-            "@dx_crates//tempfile",
-        ],
-    ),
-)
-
 rust_binary(
     name = "appcontainer_run",
     testonly = True,
@@ -230,50 +82,10 @@ rust_binary(
     crate_root = "appcontainer/main.rs",
     target_compatible_with = WINDOWS,
     deps = [
-        ":hermetic",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/os_sys:dx_os_sys",
         "//cli/path:dx_path",
         "@dx_crates//windows-sys",
-    ],
-)
-
-rust_binary(
-    name = "isolation_windows_probe",
-    testonly = True,
-    srcs = ["isolation_windows_probe.rs"],
-    crate_name = "isolation_windows_probe",
-    crate_root = "isolation_windows_probe.rs",
-    target_compatible_with = WINDOWS,
-    deps = [],
-)
-
-rust_test(
-    name = "isolation_windows_probe_test",
-    size = "medium",
-    srcs = ["isolation_windows_test.rs"],
-    crate_name = "isolation_windows_probe_test",
-    crate_root = "isolation_windows_test.rs",
-    data = [
-        ":appcontainer_run",
-        ":isolation_windows_probe",
-        "@dx_isolation_host//:facts.json",
-    ],
-    env = {
-        "DX_HERMETIC_APPCONTAINER": "$(rlocationpath :appcontainer_run)",
-        "DX_HERMETIC_WINDOWS_PROBE": "$(rlocationpath :isolation_windows_probe)",
-    },
-    tags = [
-        "hermetic-qualification",
-        "no-coverage",
-        "no-sandbox",
-        "requires-network",
-    ],
-    target_compatible_with = WINDOWS,
-    deps = [
-        ":hermetic",
-        "//cli/path:dx_path",
-        "//tools/testing:dx_testing",
     ],
 )
 
@@ -723,7 +535,7 @@ hermetic_qualification(
         "//flutter/tests/fixtures/flutter_app/failures:missing_asset": "1 input file(s) do not exist",
         "//flutter/tests/fixtures/flutter_app/failures:type_error": "The argument type 'int' can't be assigned to the parameter type 'String'",
         "//flutter/tests/fixtures/flutter_app/failures:undeclared_dep": "is not a direct dependency of",
-        "//flutter/tests/fixtures/flutter_app/failures:bad_abi": "android_abi 'x86' is unknown",
+        "//flutter/tests/fixtures/flutter_app/failures:bad_platform": "must name one or more of android_arm64, android_x86_64",
     },
     files = {
         "//flutter/tests/fixtures/flutter_app/android:BUILD.bazel": "flutter/tests/fixtures/flutter_app/android/BUILD.bazel",
@@ -851,11 +663,22 @@ rust_binary(
         "DX_MAVEN_LOCK": "$(rootpath //tools/testing/fixtures/consumer_maven:maven_install.json)",
     },
     deps = [
-        ":hermetic",
         "//cli/families:dx_families",
         "//cli/test_wait:dx_test_wait",
         "//tools/testing:dx_testing",
-        "//tools/testing/nested:dx_nested",
+        "//tools/testing/nested:dx_nested_core",
+    ],
+)
+
+rust_test(
+    name = "consumer_maven_pin_test",
+    size = "small",
+    srcs = ["maven_pin.rs"],
+    deps = [
+        "//cli/families:dx_families",
+        "//cli/test_wait:dx_test_wait",
+        "//tools/testing:dx_testing",
+        "//tools/testing/nested:dx_nested_core",
     ],
 )
 
@@ -907,10 +730,7 @@ hermetic_qualification(
         "consumers/rust_wasi/app.BUILD.bazel": "examples/shared-rust/BUILD.bazel",
         "consumers/rust_wasi/consumer_report.rs": "examples/shared-rust/consumer_report.rs",
         "consumers/rust_wasi/consumer_report_test.rs": "examples/shared-rust/consumer_report_test.rs",
-        "consumers/rust_wasi/custom_runtime.cmd": "examples/shared-rust/custom_runtime.cmd",
-        "consumers/rust_wasi/custom_runtime.sh": "examples/shared-rust/custom_runtime.sh",
         "consumers/rust_wasi/root.BUILD.bazel": "BUILD.bazel",
-        "consumers/rust_wasi/runtime_test.rs": "examples/shared-rust/runtime_test.rs",
         "//examples/shared-rust:tests/wasi_test.rs": "examples/shared-rust/tests/wasi_test.rs",
         "//examples/shared-rust:adler2.BUILD.bazel": "examples/shared-rust/adler2.build",
         "//examples/shared-rust:assets/board.txt": "examples/shared-rust/assets/board.txt",
@@ -1156,6 +976,7 @@ real_source_target(
     name = "corpus_starlark",
     starlark_srcs = [
         "BUILD.bazel",
+        "compile_log.bzl",
         "compilers.bzl",
         "defs.bzl",
         "consumers/cc_fixture/c_probe.BUILD.bazel",
@@ -1197,58 +1018,10 @@ real_source_target(
     ],
 )
 
-exports_files(
-    [
-        "src/lib.rs",
-    ],
-    visibility = ["//core/quality:__pkg__"],
-)
-
-exports_files(
-    ["appcontainer/user.rs"],
-    visibility = ["//tools/ci:__pkg__"],
-)
-
 no_coverage_build_scripts_test(
     name = "manifest_build_scripts_no_coverage_test",
     size = "small",
     target_under_test = ":cpp_rust_manifest",
 )
 
-_HERMETIC_BINARIES = [
-    "//tools/testing/hermetic:appcontainer_run",
-    "//tools/testing/hermetic:hermetic",
-    "//tools/testing/hermetic:isolation_windows_probe",
-    "//tools/testing/hermetic:verify",
-]
-
-genquery(
-    name = "non_testonly_hermetic_dependents",
-    expression = "attr(testonly, 0, rdeps(set(%s), //tools/testing/hermetic:hermetic))" % " ".join(_HERMETIC_BINARIES),
-    scope = _HERMETIC_BINARIES,
-)
-
-write_file(
-    name = "no_dependents",
-    out = "no_dependents.txt",
-    content = [],
-)
-
-diff_test(
-    name = "hermetic_dependents_testonly_test",
-    file1 = ":non_testonly_hermetic_dependents",
-    file2 = ":no_dependents",
-)
-
 module_srcs(name = "module_srcs")
-
-real_source_target(
-    name = "corpus_shell",
-    shell_srcs = [
-        "consumers/rust_wasi/custom_runtime.sh",
-    ],
-    tags = [
-        "corpus",
-        "no-format",
-    ],
-)

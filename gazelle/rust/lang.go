@@ -430,6 +430,12 @@ func (l *rustLang) finish(args language.GenerateArgs, walked []string, edition s
 		if to, ok := names.renamed[current.scriptDep]; ok {
 			current.scriptDep = to
 		}
+		current.cargoDeps.file = args.File
+		if args.File != nil {
+			if old := matchingRule(args.File.Rules, result.Gen[i]); old != nil {
+				current.cargoDeps.computed = len(splitDeps(args.File, old.Attr("deps")).rest) > 0
+			}
+		}
 		result.Imports[i] = current
 	}
 	setCoverageLib(args.Config, args.File, result.Gen)
@@ -742,7 +748,7 @@ func inheritCrateAttrs(file *rule.File, gen []*rule.Rule) (map[*rule.Rule][]stri
 		if crate == nil || (crate.Kind() != libraryKind && crate.Kind() != binaryKind) {
 			continue
 		}
-		if labels := unmanagedDepsLabels(crate.Attr("deps"), nil); len(labels) > 0 {
+		if labels := listedLabels(crate.Attr("deps")); len(labels) > 0 {
 			deps[t] = labels
 		}
 		var old *rule.Rule

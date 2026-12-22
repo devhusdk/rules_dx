@@ -262,6 +262,7 @@ func (l *SingleLang) GenerateRules(args language.GenerateArgs) language.Generate
 	}
 	result := dropKept(args.File, l.spec.Generate(args, l.spec.Kinds, l))
 	keepGeneratedSources(args, l.spec.Kinds, result.Gen)
+	keepWrittenDeps(args, result.Gen)
 	markComputed(args, l.spec.Kinds, result.Gen)
 	if ShouldSetVisibility(args) {
 		for _, r := range result.Gen {

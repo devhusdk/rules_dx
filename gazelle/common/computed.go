@@ -34,14 +34,22 @@ func IsSelect(call *build.CallExpr) bool { return callsNamed(call, "select", "wi
 
 func ExprSources(file *rule.File, expr build.Expr) []string {
 	var out []string
+	for _, item := range ExprStrings(file, expr) {
+		out = append(out, item.Value)
+	}
+	return out
+}
+
+func ExprStrings(file *rule.File, expr build.Expr) []*build.StringExpr {
+	var out []*build.StringExpr
 	add := func(exprs ...build.Expr) {
 		for _, x := range exprs {
-			out = append(out, ExprSources(file, x)...)
+			out = append(out, ExprStrings(file, x)...)
 		}
 	}
 	switch e := expr.(type) {
 	case *build.StringExpr:
-		return []string{e.Value}
+		return []*build.StringExpr{e}
 	case *build.ListExpr:
 		add(e.List...)
 	case *build.ParenExpr:
@@ -54,7 +62,10 @@ func ExprSources(file *rule.File, expr build.Expr) []string {
 		}
 	case *build.CallExpr:
 		if callsNamed(e, "glob") {
-			return globSources(file, e)
+			for _, src := range globSources(file, e) {
+				out = append(out, &build.StringExpr{Value: src})
+			}
+			return out
 		}
 		for _, arg := range e.List {
 			if _, keyword := arg.(*build.AssignExpr); !keyword {
@@ -196,15 +207,16 @@ func ListedStrings(expr build.Expr) []string {
 }
 
 type listMerger struct {
-	config    *config.Config
-	pkg       string
+	from      label.Label
 	generated build.Expr
 	entries   *Entries
 	owns      EntryOwner
+	resolved  string
+	file      *rule.File
 }
 
-func KeepSelects(pkg string, items []string) rule.Merger {
-	return listMerger{pkg: pkg, generated: rule.ExprFromValue(items)}
+func KeepSelects(from label.Label, items []string) rule.Merger {
+	return listMerger{from: from, generated: rule.ExprFromValue(items)}
 }
 
 func (m listMerger) BzlExpr() build.Expr { return m.generated }
@@ -215,8 +227,14 @@ func (m listMerger) Merge(old build.Expr) build.Expr {
 	if old == nil {
 		list, ok = &build.ListExpr{}, true
 	}
-	if !literal || !ok || slices.ContainsFunc(list.List, computedItem) {
+	if !literal {
 		return old
+	}
+	if !ok || slices.ContainsFunc(list.List, computedItem) {
+		if m.resolved == "" {
+			return old
+		}
+		return m.addMissing(old, ListStrings(generated))
 	}
 	found := make(map[label.Label]bool)
 	for _, item := range generated.List {
@@ -239,10 +257,15 @@ func (m listMerger) Merge(old build.Expr) build.Expr {
 			}
 		}
 	}
+	written := NewWrittenLabels(m.from, ListStrings(list))
 	var added []build.Expr
 	for _, item := range generated.List {
-		if s, ok := item.(*build.StringExpr); !ok || !m.provides(provided, s.Value) {
+		s, ok := item.(*build.StringExpr)
+		switch {
+		case !ok:
 			added = append(added, item)
+		case !m.provides(provided, s.Value):
+			added = append(added, written.Item(s.Value))
 		}
 	}
 	if m.entries == nil {
@@ -266,6 +289,30 @@ func (m listMerger) Merge(old build.Expr) build.Expr {
 	return out
 }
 
+func (m listMerger) addMissing(old build.Expr, generated []*build.StringExpr) build.Expr {
+	items, unread := ReadItems(m.file, old)
+	written := NewWrittenLabels(m.from, items)
+	var added []build.Expr
+	var missing []string
+	for _, item := range generated {
+		if !written.Has(item.Value) {
+			added = append(added, item)
+			missing = append(missing, item.Value)
+		}
+	}
+	if len(unread) > 0 {
+		NoticeUnread(m.from, m.resolved, unread, missing)
+		return old
+	}
+	if len(added) == 0 {
+		return old
+	}
+	if merged, ok := addItems(old, added); ok {
+		return merged
+	}
+	return Plus(old, &build.ListExpr{List: added})
+}
+
 func insertSorted(list, added []build.Expr) []build.Expr {
 	for _, item := range added {
 		at := slices.IndexFunc(list, func(other build.Expr) bool {
@@ -280,7 +327,7 @@ func insertSorted(list, added []build.Expr) []build.Expr {
 	return list
 }
 
-func (m listMerger) label(entry string) label.Label { return absolute(m.config, m.pkg, entry) }
+func (m listMerger) label(entry string) label.Label { return CanonicalLabel(m.from, entry) }
 
 func (m listMerger) provide(provided map[label.Label]bool, entry string) {
 	l := m.label(entry)
@@ -296,16 +343,18 @@ func (m listMerger) provide(provided map[label.Label]bool, entry string) {
 }
 
 func (m listMerger) provides(provided map[label.Label]bool, entry string) bool {
-	l := m.label(entry)
-	if provided[l] {
+	if provided[m.label(entry)] {
 		return true
 	}
-	if m.entries == nil || l.Repo != "" || l.Pkg != m.pkg {
+	if m.entries == nil {
 		return false
 	}
-	for dir := range Parents(l.Name) {
-		l.Name = dir
-		if provided[l] && m.entries.classify(dir) == DirectoryEntry {
+	name, local := m.entries.localName(entry)
+	if !local {
+		return false
+	}
+	for dir := range Parents(name) {
+		if provided[m.label(dir)] && m.entries.classify(dir) == DirectoryEntry {
 			return true
 		}
 	}
@@ -324,29 +373,43 @@ func Plus(x, y build.Expr) build.Expr {
 	return &build.BinaryExpr{X: x, Op: "+", Y: y}
 }
 
+func keepWrittenDeps(args language.GenerateArgs, gen []*rule.Rule) {
+	for _, r := range gen {
+		if deps, ok := r.Attr("deps").(*build.ListExpr); ok {
+			r.SetAttr("deps", listMerger{from: label.New(args.Config.RepoName, args.Rel, r.Name()), generated: deps})
+		}
+	}
+}
+
+type computedAttrs struct {
+	file     *rule.File
+	resolved map[string]bool
+	old      map[string]build.Expr
+}
+
 func markComputed(args language.GenerateArgs, kinds map[string]rule.KindInfo, gen []*rule.Rule) {
 	for r, old := range regenerated(args.File, gen) {
 		merged, _ := r.PrivateAttr(mergedKey).([]string)
-		computed := make(map[string]build.Expr)
+		computed := computedAttrs{file: args.File, resolved: kinds[r.Kind()].ResolveAttrs, old: make(map[string]build.Expr)}
 		for _, attr := range old.AttrKeys() {
 			if !kinds[r.Kind()].MergeableAttrs[attr] && !kinds[r.Kind()].ResolveAttrs[attr] || slices.Contains(merged, attr) {
 				continue
 			}
 			list, selects, ok := splitSelects(old.Attr(attr))
-			if ok && (len(selects) > 0 || slices.ContainsFunc(list.List, computedItem)) || !ok && slices.Contains([]string{"srcs", "hdrs"}, attr) {
-				computed[attr] = old.Attr(attr)
+			if ok && (len(selects) > 0 || slices.ContainsFunc(list.List, computedItem)) || !ok && (computed.resolved[attr] || slices.Contains([]string{"srcs", "hdrs"}, attr)) {
+				computed.old[attr] = old.Attr(attr)
 			}
 		}
-		if len(computed) > 0 {
+		if len(computed.old) > 0 {
 			r.SetPrivateAttr(computedKey, computed)
-			KeepComputed(r, args.Rel)
+			KeepComputed(r, label.New(args.Config.RepoName, args.Rel, r.Name()))
 		}
 	}
 }
 
-func KeepComputed(r *rule.Rule, pkg string) {
-	computed, _ := r.PrivateAttr(computedKey).(map[string]build.Expr)
-	for attr, old := range computed {
+func KeepComputed(r *rule.Rule, from label.Label) {
+	computed, _ := r.PrivateAttr(computedKey).(computedAttrs)
+	for attr, old := range computed.old {
 		generated := r.Attr(attr)
 		switch generated.(type) {
 		case nil:
@@ -355,6 +418,10 @@ func KeepComputed(r *rule.Rule, pkg string) {
 		default:
 			generated = old
 		}
-		r.SetAttr(attr, listMerger{pkg: pkg, generated: generated})
+		kept := listMerger{from: from, generated: generated}
+		if computed.resolved[attr] {
+			kept.resolved, kept.file = attr, computed.file
+		}
+		r.SetAttr(attr, kept)
 	}
 }

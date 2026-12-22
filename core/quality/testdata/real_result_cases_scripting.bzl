@@ -1,4 +1,4 @@
-"""Real-result cases for Python, Ruby, Perl, PHP, Lua, Julia, PowerShell, shell and JavaScript tools."""
+"""Real-result cases for Python, Ruby, Perl, PHP, Lua, Julia, Dart, PowerShell, shell and JavaScript tools."""
 
 load(":real_result_case_kinds.bzl", "shipped_dirty_case", "split_case", "typecheck_case")
 
@@ -72,6 +72,8 @@ SCRIPTING_CASES = [
     split_case("rubocop", "format", "ruby", "unformatted", "//ruby/tests/conformance:format_dirty", "ruby/tests/conformance/lib/format_dirty.rb", "Layout/"),
     typecheck_case("jet", "julia", "clean", "//julia/tests/conformance:Greet", ["Greet.jl"], ["Fatal error"]),
     typecheck_case("jet", "julia", "dirty", "//core/quality/testdata/jet_dirty:buggy", ["buggy.jl", "UndefVarError"], ["Fatal error"]),
+    typecheck_case("dart", "dart", "clean", "//dart/tests/conformance:conformance", ["greet.dart"], ["Fatal error", "invalid_assignment"]),
+    typecheck_case("dart", "dart", "dirty", "//dart/tests/conformance:type_dirty", ["type_dirty.dart", "invalid_assignment"], ["Fatal error"]),
     typecheck_case("luals", "lua", "clean", "//lua/tests/conformance:conformance", ["greet.lua"], ["Fatal error"]),
     typecheck_case("luals", "lua", "dirty", "//core/quality/testdata/luals_dirty:mismatch", ["mismatch.lua", "type-mismatch"], ["Fatal error"]),
     typecheck_case("luals", "lua", "undocumented", "//core/quality/testdata/luals_dirty:undocumented", ["undocumented.lua", "incomplete-signature-doc", "missing-global-doc"], ["Fatal error"]),

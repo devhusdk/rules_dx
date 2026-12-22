@@ -10,3 +10,4 @@ path = "src/lib.rs"
 
 [dependencies]
 html5gum = "0.9"
+thiserror = "2"

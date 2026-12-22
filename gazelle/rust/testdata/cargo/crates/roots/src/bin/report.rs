@@ -1,3 +1,5 @@
+mod shared;
+
 fn main() {
-    println!("{}", serde_json::json!(roots::value()));
+    println!("{} {}", shared::title(), serde_json::json!(roots::value()));
 }

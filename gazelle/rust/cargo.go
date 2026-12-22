@@ -130,23 +130,22 @@ func (m *cargoManifest) roots(kind string, files map[string]bool, packagePath st
 	return roots
 }
 
-func (m *cargoManifest) resolvePaths(files map[string]bool, packagePath string) error {
+func (m *cargoManifest) resolvePaths(exists func(string) bool) error {
 	for i := range m.targets {
 		target := &m.targets[i]
 		if target.path != "" {
 			continue
 		}
-		roots := m.roots(target.kind, files, packagePath)
-		main := cargoMainRoots[target.kind]
-		found := slices.IndexFunc(roots, func(r cargoRoot) bool { return r.name == target.logical })
-		switch {
-		case found >= 0:
-			target.path = roots[found].path
-		case target.kind == libraryKind || slices.Contains(roots, cargoRoot{name: m.packageName, path: main}):
-			target.path = main
-		default:
-			target.path = path.Join(cargoRootDirs[target.kind], target.logical+".rs")
+		var candidates []string
+		if dir := cargoRootDirs[target.kind]; dir != "" {
+			candidates = []string{path.Join(dir, target.logical+".rs"), path.Join(dir, target.logical, "main.rs")}
 		}
+		if main := cargoMainRoots[target.kind]; target.logical == m.packageName && main != "" {
+			candidates = slices.Insert(candidates, 0, main)
+		} else if main != "" {
+			candidates = append(candidates, main)
+		}
+		target.path = candidates[max(slices.IndexFunc(candidates, exists), 0)]
 	}
 	return m.validateTargetClaims()
 }

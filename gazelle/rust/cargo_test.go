@@ -240,7 +240,7 @@ func TestCargoTargetRoots(t *testing.T) {
 			for _, file := range tc.files {
 				files["pkg/"+file] = true
 			}
-			if err := manifest.resolvePaths(files, "pkg"); err != nil {
+			if err := manifest.resolvePaths(func(name string) bool { return files["pkg/"+name] }); err != nil {
 				t.Fatal(err)
 			}
 			if err := manifest.withImplicitTargets(files, "pkg"); err != nil {

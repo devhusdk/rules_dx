@@ -334,7 +334,7 @@ func (l *rustLang) generateRules(args language.GenerateArgs) language.GenerateRe
 			return language.GenerateResult{}
 		}
 		trees[root] = tree
-		if err := claimSources(owners, root, root != roots.LibRoot && root != roots.BinRoot, tree); err != nil {
+		if err := claimSources(owners, root, root != roots.LibRoot, tree); err != nil {
 			l.fail(common.InPackage(args.Rel), "%v", err)
 			return language.GenerateResult{}
 		}
@@ -487,8 +487,23 @@ func adoptExistingNames(file *rule.File, gen []*rule.Rule) map[string]string {
 		return nil
 	}
 	taken := make(map[string]bool, len(gen))
+	generated := make(map[*rule.Rule]string, len(gen))
 	for _, r := range gen {
 		taken[r.Name()] = true
+		generated[r] = r.Name()
+	}
+	rename := func(r *rule.Rule, name string) {
+		delete(taken, r.Name())
+		taken[name] = true
+		r.SetName(name)
+	}
+	for _, r := range gen {
+		name := common.BinaryName(r.Name())
+		if r.Kind() == binaryKind && !taken[name] && slices.ContainsFunc(file.Rules, func(existing *rule.Rule) bool {
+			return existing.Name() == r.Name() && isLibraryKind(existing.Kind())
+		}) {
+			rename(r, name)
+		}
 	}
 	adopt := func(r *rule.Rule, match func(*rule.Rule) bool) bool {
 		var found *rule.Rule
@@ -510,9 +525,7 @@ func adoptExistingNames(file *rule.File, gen []*rule.Rule) map[string]string {
 		if taken[found.Name()] {
 			return true
 		}
-		delete(taken, r.Name())
-		taken[found.Name()] = true
-		r.SetName(found.Name())
+		rename(r, found.Name())
 		return true
 	}
 	renamed := make(map[string]string)
@@ -522,9 +535,8 @@ func adoptExistingNames(file *rule.File, gen []*rule.Rule) map[string]string {
 		if root == "" {
 			continue
 		}
-		old := r.Name()
 		adopted[r] = adopt(r, func(existing *rule.Rule) bool { return effectiveCrateRoot(existing) == root })
-		if r.Name() != old {
+		if old := generated[r]; r.Name() != old {
 			renamed[old] = r.Name()
 		}
 	}

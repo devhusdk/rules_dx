@@ -3,7 +3,10 @@ load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 
 rust_binary(
     name = "report",
-    srcs = ["src/bin/report.rs"],
+    srcs = [
+        "src/bin/report.rs",
+        "src/bin/shared/mod.rs",
+    ],
     crate_name = "report",
     crate_root = "src/bin/report.rs",
     deps = all_crate_deps(normal = True) + [":roots_lib"],
@@ -24,6 +27,17 @@ rust_binary(
     crate_name = "roots",
     crate_root = "src/main.rs",
     deps = [":roots_lib"],
+)
+
+rust_binary(
+    name = "check",
+    srcs = [
+        "src/bin/check.rs",
+        "src/bin/shared/mod.rs",
+    ],
+    crate_name = "check",
+    crate_root = "src/bin/check.rs",
+    deps = [],
 )
 
 rust_binary(

@@ -7,7 +7,8 @@ Verifies authoritative Cargo names, paths, editions, dependency scopes, and cust
 build script and its consumer edge.
 
 `roots` covers the targets Cargo finds by their place: `src/bin/*.rs`, `src/bin/*/main.rs`,
-`tests/*/main.rs` and `examples/*.rs`, plus a `[[bin]]` without a `path`.
+`tests/*/main.rs` and `examples/*.rs`, plus a `[[bin]]` without a `path`. Two
+binaries share `src/bin/shared/mod.rs`.
 
 `suite` covers implicit `tests/*.rs` roots, which must be emitted in sorted order.
 `delta` imports no library item, so its test has no `:suite` dep.

@@ -190,7 +190,7 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 		return language.GenerateResult{}
 	}
 	walkedSet, existsSet := setOf(walked), setOf(files)
-	err = manifest.resolvePaths(walkedSet, args.Rel)
+	err = manifest.resolvePaths(func(name string) bool { return common.IsFile(args.Config, path.Join(args.Rel, name)) })
 	if err == nil {
 		err = manifest.withImplicitTargets(existsSet, args.Rel)
 	}
@@ -224,7 +224,7 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 			continue
 		}
 		if !existsSet[root] {
-			if walkedSet[root] {
+			if walkedSet[root] || inNestedPackage(args.Config, args.Rel, root) {
 				continue
 			}
 			l.fail(common.InPackage(args.Rel), "rust: %s: Cargo target %s(%s) root %s does not exist", manifestPath, target.kind, target.name, target.path)
@@ -236,7 +236,7 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 			continue
 		}
 		includeDev := target.kind == testKind || target.kind == exampleKind || target.kind == benchKind
-		if err := claimSources(owners, target.name, includeDev, tree); err != nil {
+		if err := claimSources(owners, target.name, target.kind != libraryKind, tree); err != nil {
 			l.fail(common.InPackage(args.Rel), "%v", err)
 			continue
 		}
@@ -598,6 +598,17 @@ func linkScript(imports []interface{}, name string) {
 			imports[i] = current
 		}
 	}
+}
+
+func inNestedPackage(c *config.Config, rel, name string) bool {
+	nested := false
+	for dir := range common.Parents(name) {
+		if dir == rel {
+			return nested && common.IsFile(c, name)
+		}
+		nested = nested || common.HasBuildFile(c, dir)
+	}
+	return false
 }
 
 type sourceOwner struct {

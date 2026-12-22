@@ -209,10 +209,7 @@ fn crates_vendor_builds_with_cargo_consumer() {
             dirs.push(dir);
         }
     }
-    if let Some(old) = env::var_os("PATH") {
-        dirs.extend(env::split_paths(&old));
-    }
-    let path = env::join_paths(dirs).expect("PATH");
+    let path = dx_testing::path_prepended(dirs);
     let std_dir = env::var("DX_TEST_RUST_STDLIB")
         .unwrap_or_default()
         .split(' ')

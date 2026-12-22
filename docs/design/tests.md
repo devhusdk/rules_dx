@@ -78,7 +78,7 @@ Test | Passes when
 `format_test` | The format aspect reports nothing on the clean fixture.
 `format_error_test` | The format aspect reports the unformatted fixture file.
 `lock_test` | The fixture binary imports a package pinned by the checked-in lockfile. The lock check rejects a lockfile without it.
-`cross_test` | The fixture binary, built for another platform of the language, has that platform's object format, OS and CPU. For an `.msix` package, the manifest's `ProcessorArchitecture` names that CPU and the packed executable has that format and CPU.
+`cross_test` | The fixture binary, built for another platform of the language, has that platform's object format, OS and CPU. When the suite's `cross_runfile_platforms` says that the platform emulates another one for the language's runtime, such as Julia on `windows_arm64`, the CPU is the emulated one. For an `.msix` package, the manifest's `ProcessorArchitecture` names that CPU and the packed executable has that format and CPU.
 `runfiles_test` | The fixture binary reads a `data` file through the language's runfiles library and prints it. With a `tree_only` reason, the manifest-only run must fail, except on Windows, where the launcher finds its own runfiles directory.
 
 - A subject test is a fixture declared with the suite's `subject_rule`: a rule or macro of the language that declares a test target.

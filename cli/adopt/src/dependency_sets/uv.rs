@@ -1,5 +1,5 @@
 use super::MODULE_BAZEL;
-use super::file_checks::uv_workspace_root;
+use super::file_checks::{toml_table, uv_workspace_root};
 use super::types::{DependencySetsError, ResolvedSet};
 use crate::lock_hubs::manifest_of;
 use dx_path_resolve::workspace;
@@ -38,7 +38,7 @@ pub(super) fn check_uv_settings(
         }
         if current != set.dir {
             let parent = format!("{prefix}{}", manifest_of("uv")?);
-            if uv_workspace_root(&workspace.join(&parent)) {
+            if uv_workspace_root(workspace, &parent)? {
                 return Err(DependencySetsError::UnsupportedSettings {
                     detail: format!("{parent} sets [tool.uv.workspace]"),
                     name: set.name.clone(),
@@ -74,11 +74,7 @@ pub(super) fn check_uv_settings(
             detail: error.to_string(),
             rel: manifest.clone(),
         })?;
-        let table: toml::Table =
-            toml::from_str(&text).map_err(|error| DependencySetsError::InvalidToml {
-                detail: error.to_string(),
-                rel: manifest.clone(),
-            })?;
+        let table = toml_table(manifest, &text)?;
         let unsupported: Vec<&str> = table
             .get("tool")
             .and_then(|tool| tool.get("uv"))

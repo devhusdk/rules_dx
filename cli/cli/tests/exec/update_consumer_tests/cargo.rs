@@ -1,7 +1,9 @@
 use super::harness::UV_MODULE;
 use super::harness::consumer_harness;
+use super::harness::outcomes;
 use super::harness::read_bytes;
 use super::harness::run_with;
+use super::harness::set_outcomes;
 use super::harness::uv_call;
 use super::npm::MIXED_MODULE;
 use super::npm::PACKAGE_JSON;
@@ -133,6 +135,46 @@ fn consumer_mixed_check_runs_uv_npm_and_cargo_each_their_own_way() {
         }
     );
     assert_eq!(launches[4].argv, npm_check(&harness, "consumer-npm/web"));
+}
+
+#[test]
+fn consumer_update_reports_a_broken_cargo_manifest_and_runs_the_other_sets() {
+    for (argv, done) in [
+        (["update", "--output=json"].as_slice(), "update_set_current"),
+        (
+            ["update", "--apply", "--output=json"].as_slice(),
+            "update_set_success",
+        ),
+    ] {
+        let harness = cargo_harness("cargo-broken-manifest");
+        harness.write_source("consumer-rs/crates/Cargo.toml", "[workspace\n");
+        let runner = ScriptRunner::new(&[]);
+        let (code, out, err) = run_with(argv, &runner, &harness);
+        assert_eq!(code, 1i32, "{argv:?}: {out}{err}");
+        assert_eq!(
+            set_outcomes(&out),
+            outcomes(&[
+                ("update_failed", "crates"),
+                (done, "deps-frontend"),
+                (done, "jobs"),
+                (done, "tool_crates"),
+                (done, "web"),
+                ("update_recovery", "crates"),
+            ]),
+            "{argv:?}: {out}"
+        );
+        assert!(
+            out.contains("consumer-rs/crates/Cargo.toml"),
+            "{argv:?}: {out}"
+        );
+        let (web_code, web_out, web_err) =
+            run_with(&["update", "--output=json", "web"], &runner, &harness);
+        assert_eq!(web_code, 0i32, "{web_out}{web_err}");
+        assert_eq!(
+            set_outcomes(&web_out),
+            outcomes(&[("update_set_current", "web")])
+        );
+    }
 }
 
 #[test]

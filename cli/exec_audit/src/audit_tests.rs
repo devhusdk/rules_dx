@@ -36,6 +36,7 @@ fn unreadable_lock_error(ecosystem: Ecosystem, lock: &str) -> Option<AuditError>
         manifests: Vec::new(),
         name: "deps".to_owned(),
         repository: None,
+        unread: None,
     };
     let locks = vec![(lock.to_owned(), "{}".to_owned())];
     parse_locked_for_configured(&set, &locks).err()
@@ -98,6 +99,7 @@ fn locked_names(ecosystem: Ecosystem, lock: &str, text: &str) -> Vec<(String, St
         manifests: Vec::new(),
         name: "deps".to_owned(),
         repository: None,
+        unread: None,
     };
     let locks = vec![(lock.to_owned(), text.to_owned())];
     let (packages, _) = parse_locked_for_configured(&set, &locks).expect("parses");
@@ -137,6 +139,7 @@ fn opam_set_audits_the_opam_locked_files_only() {
         manifests: Vec::new(),
         name: "app_opam".to_owned(),
         repository: None,
+        unread: None,
     };
     let locks = vec![
         (

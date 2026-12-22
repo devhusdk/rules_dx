@@ -190,6 +190,7 @@ pub(crate) struct Flags {
     pub disk: bool,
     pub download_age: Option<u32>,
     pub expires: Option<String>,
+    pub export: Option<String>,
     pub expunge: bool,
     pub fail_on: Option<String>,
     pub files: bool,
@@ -787,6 +788,19 @@ flag_group! {
 }
 
 flag_group! {
+    ExportFlag, {
+        #[arg(
+            long,
+            value_name = "DIR",
+            overrides_with = "export",
+            value_parser = non_empty,
+            help = "Write each update to this directory as a patch, a title and a text, and change nothing on GitHub (needs --pr)"
+        )]
+        export: Option<String>,
+    }
+}
+
+flag_group! {
     AcceptFlag, {
         #[arg(long, value_name = "FINDING", action = clap::ArgAction::Append, value_parser = non_empty, help = "Add an exception for a finding instead of reporting it (needs --reason and --expires; repeatable)")]
         accept: Vec<String>,
@@ -1096,6 +1110,7 @@ command_args! {
         min_age: MinAgeFlag,
         allow_major: AllowMajorFlag,
         max_prs: MaxPrsFlag,
+        export: ExportFlag,
     };
     Sync => 15, BazelTail, { output: OutputFlag, };
     Init => 16, NoPassthroughTail, {

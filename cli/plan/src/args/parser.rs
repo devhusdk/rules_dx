@@ -350,6 +350,7 @@ where
         min_age,
         allow_major,
         max_prs,
+        export,
         reason,
         accept,
         expires,
@@ -565,6 +566,7 @@ where
             (min_age.is_some(), "--min-age"),
             (allow_major, "--allow-major"),
             (max_prs.is_some(), "--max-prs"),
+            (export.is_some(), "--export"),
         ];
         if let Some(&(_, name)) = stray.iter().find(|&&(set, _)| set) {
             return Err(unsupported(command, name));
@@ -800,6 +802,7 @@ where
         min_age,
         allow_major,
         max_prs,
+        export,
         reason,
         accept,
         expires,

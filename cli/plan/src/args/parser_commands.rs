@@ -762,6 +762,8 @@ fn update_pr_takes_a_scope() {
     assert_eq!(got_second.min_age, Some(0));
     assert!(got_second.allow_major);
     assert_eq!(got_second.max_prs, Some(2));
+    let exported = parse(&strings(&["update", "--pr", "--export=/out"])).expect("export");
+    assert_eq!(exported.export.as_deref(), Some("/out"));
     let got_third = parse(&strings(&["update", "--pr", "--min-age=36500"])).expect("max age");
     assert_eq!(got_third.min_age, Some(36_500));
     assert!(!parse(&strings(&["update"])).expect("bare").pr);
@@ -779,6 +781,7 @@ fn update_pr_takes_a_scope() {
         (&["update", "--min-age=1"], "--min-age"),
         (&["update", "--allow-major"], "--allow-major"),
         (&["update", "--max-prs=2"], "--max-prs"),
+        (&["update", "--export=/out"], "--export"),
         (&["build", "--pr"], "--pr"),
     ] {
         assert_unsupported(words, option);

@@ -25,6 +25,7 @@ const UNRESERVED: &AsciiSet = &NON_ALPHANUMERIC
 const NO_RELEASE: &str = "no GitHub release";
 
 pub(crate) struct Release {
+    pub(crate) assets_updated: Option<String>,
     pub(crate) published: Option<String>,
     pub(crate) tag: String,
 }
@@ -251,7 +252,14 @@ fn parse(body: &str) -> Result<Value, DxError> {
 
 fn read_release(json: &Value) -> Result<Release, DxError> {
     let text = |key: &str| json.get(key).and_then(Value::as_str).map(str::to_owned);
+    let assets = json.get("assets").and_then(Value::as_array);
     Ok(Release {
+        assets_updated: assets
+            .into_iter()
+            .flatten()
+            .filter_map(|asset| asset.get("updated_at")?.as_str())
+            .max()
+            .map(str::to_owned),
         published: text("published_at"),
         tag: text("tag_name").ok_or_else(|| DxError::failure("release has no tag_name"))?,
     })

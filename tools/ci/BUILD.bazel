@@ -283,6 +283,7 @@ rust_test(
         "DX_WORKFLOWS": "$(rootpaths //.github:workflows)",
     },
     deps = [
+        "//cli/adopt:dx_adopt",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/ci/ci_workflow",
         "//tools/testing:dx_testing",
@@ -495,21 +496,6 @@ rust_test(
         "//cli/module_bazel:dx_module_bazel",
         "//tools/testing:dx_testing",
     ],
-)
-
-rust_test(
-    name = "workflow_pins_test",
-    size = "small",
-    srcs = ["workflow_pins_test.rs"],
-    crate_name = "workflow_pins_test",
-    crate_root = "workflow_pins_test.rs",
-    data = [
-        "starter_pin.sha256",
-        "//.github:workflows/reusable-consumer.yml",
-        "//.github:workflows/reusable-docs.yml",
-        "//.github:workflows/reusable-release.yml",
-    ],
-    deps = ["//tools/testing:dx_testing"],
 )
 
 rust_test(

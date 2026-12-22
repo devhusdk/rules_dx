@@ -4,7 +4,6 @@ use crate::max_rounds_for_capability;
 use crate::real::{self, RealBackend, RealTool};
 use crate::request::{RealRequest, RequestTool};
 use alloc::collections::{BTreeMap, BTreeSet};
-use quality_exec_schema::paths::directory_files;
 use quality_exec_schema::schema::{EXECROOT, ParsePlan, ParseStage, Plan, UpstreamReports};
 use quality_parse::entry::{RunnerError, read_resolves, read_sources};
 use std::env;
@@ -112,23 +111,18 @@ fn named_files(
 ) -> Result<Vec<(String, String)>, RunnerError> {
     let mut out = Vec::with_capacity(pairs.len());
     for pair in pairs {
-        let (rel, exec) = (&pair.0, &pair.1);
-        if Path::new(exec).is_dir() {
-            let files = directory_files(rel, Path::new(exec)).map_err(|error| {
-                RunnerError::UnreadableToolFile {
-                    detail: error.to_string(),
-                    rel: rel.clone(),
-                    tool: tool_id.to_owned(),
-                }
-            })?;
-            out.extend(
-                files
-                    .into_iter()
-                    .map(|(child_rel, child)| (child_rel, child.display().to_string())),
-            );
-        } else {
-            out.push((rel.clone(), exec.clone()));
-        }
+        let files = dx_tool_sys::tree::files_as(&pair.0, Path::new(&pair.1)).map_err(|error| {
+            RunnerError::UnreadableToolFile {
+                detail: error.to_string(),
+                rel: pair.0.clone(),
+                tool: tool_id.to_owned(),
+            }
+        })?;
+        out.extend(
+            files
+                .into_iter()
+                .map(|(name, file)| (name, file.display().to_string())),
+        );
     }
     Ok(out)
 }

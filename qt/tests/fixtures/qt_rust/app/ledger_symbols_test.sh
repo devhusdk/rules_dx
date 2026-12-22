@@ -6,23 +6,23 @@ binary="$2"
 binary_dir="$(dirname "${binary}")"
 root="$(cd "${binary_dir}" && pwd)"
 images=("${binary}")
-found="${TEST_TMPDIR:-/tmp}/images.txt"
+found="${TEST_TMPDIR:?}/images.txt"
 find -L "${TEST_SRCDIR:-${root}}" \( -name '*.dylib' -o -name '*.so' -o -name '*.so.*' \) -not -path '*/external/llvm*' 2>/dev/null >"${found}" || true
 sort -u -o "${found}" "${found}"
 while IFS= read -r library; do
   images+=("${library}")
 done <"${found}"
 
-defined="${TEST_TMPDIR:-/tmp}/defined.txt"
-undefined="${TEST_TMPDIR:-/tmp}/undefined.txt"
-listing="${TEST_TMPDIR:-/tmp}/listing.txt"
+defined="${TEST_TMPDIR:?}/defined.txt"
+undefined="${TEST_TMPDIR:?}/undefined.txt"
+listing="${TEST_TMPDIR:?}/listing.txt"
 "${nm}" --defined-only "${images[@]}" >"${listing}"
 { grep 'cxxbridge1\$' "${listing}" || true; } | tee "${defined}"
 "${nm}" --undefined-only "${images[@]}" >"${listing}"
 { grep 'cxxbridge1\$' "${listing}" || true; } | tee "${undefined}"
 
-defined_names="${TEST_TMPDIR:-/tmp}/defined_names.txt"
-undefined_names="${TEST_TMPDIR:-/tmp}/undefined_names.txt"
+defined_names="${TEST_TMPDIR:?}/defined_names.txt"
+undefined_names="${TEST_TMPDIR:?}/undefined_names.txt"
 awk '{print $NF}' "${defined}" >"${defined_names}"
 awk '{print $NF}' "${undefined}" >"${undefined_names}"
 sort -u -o "${undefined_names}" "${undefined_names}"

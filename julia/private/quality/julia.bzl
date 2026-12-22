@@ -12,23 +12,19 @@ _PROJECT = LOCK_REGISTRY["julia"]["manifest"]
 
 TOOLS = {
     "jet": {
-        "engine": "split",
         "fallback": "@rules_dx//config:tool_jet_default",
         "kind": "setting",
         "resources": "heavy",
         "shard": "julia",
-        "split_typecheck": True,
     },
     "julialint": {
         "config": real_config_flag("//config:config_julialint"),
-        "engine": "split",
         "fallback": "@rules_dx//config:tool_julialint_default",
         "kind": "setting",
         "resources": "medium",
         "shard": "julia",
     },
     "julia_format": {
-        "engine": "split",
         "kind": "setting",
         "resources": "medium",
         "shard": "julia",
@@ -80,18 +76,19 @@ def _jet_roots(target, ctx, path_to_file):
         return [owned[main_files[0].path]]
     return sorted(owned.values())
 
+def _quoted(value):
+    return json.encode(value)
+
 def _jet_hook(target, ctx, resolved, _capability, _what, shared):
     if JuliaInfo not in target:
         return without(resolved, "jet")
     info = target[JuliaInfo]
     config = ctx.actions.declare_file(target.label.name + "-jet-config.toml")
-    ctx.actions.write(
-        output = config,
-        content = "includes = %s\nroots = %s\n" % (
-            json.encode(sorted(info.includes.to_list())),
-            json.encode(_jet_roots(target, ctx, shared.path_to_file)),
-        ),
-    )
+    settings = ctx.actions.args()
+    settings.set_param_file_format("multiline")
+    settings.add_joined(sorted(info.includes.to_list()), join_with = ",", map_each = _quoted, format_joined = "includes = [%s]", omit_if_empty = False)
+    settings.add(json.encode(_jet_roots(target, ctx, shared.path_to_file)), format = "roots = %s")
+    ctx.actions.write(config, settings)
     tool_files = []
     inputs = []
     stage(tool_files, inputs, "dx-jet/config.toml", config)

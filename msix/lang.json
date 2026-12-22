@@ -37,9 +37,5 @@
   },
   "pins": [
     "pins.json"
-  ],
-  "entry_points": [
-    "msix_package",
-    "msix_sign"
   ]
 }

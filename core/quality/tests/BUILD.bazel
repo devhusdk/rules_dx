@@ -26,7 +26,6 @@ load("//core/quality:suite_membership.bzl", "suite_membership_test")
 load("//core/quality:tools_gen_tests.bzl", "tools_gen_unit_tests")
 load("//core/quality:tools_tests.bzl", "tools_unit_tests")
 load("//core/quality:unset_upstream_tests.bzl", "unset_upstream_analysis_tests")
-load("//core/quality:wrapper_owners.bzl", "wrapper_unit_tests")
 load("//core/quality/private:generated_policy.bzl", "dx_generated_policy")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -148,8 +147,6 @@ parity_unit_tests(name = "parity_unit")
 
 registry_unit_tests(name = "registry_unit")
 
-wrapper_unit_tests(name = "wrapper_owners_unit")
-
 bundle_unit_tests(name = "bundle_unit")
 
 bundle_analysis_tests(name = "bundle_analysis")
@@ -250,7 +247,6 @@ test_suite(
         ":tools_gen_unit",
         ":tools_unit",
         ":unset_upstream_analysis",
-        ":wrapper_owners_unit",
     ],
 )
 

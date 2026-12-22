@@ -23,7 +23,6 @@ exports_files([
     "policy.bzl",
     "quality_tool.bzl",
     "real_core.bzl",
-    "registry.bzl",
     "sources.bzl",
     "support.bzl",
     "taxonomy.bzl",
@@ -194,7 +193,6 @@ real_source_target(
         "quality_tool_tests.bzl",
         "real_core.bzl",
         "real_pipeline_tests.bzl",
-        "registry.bzl",
         "registry_tests.bzl",
         "source_libraries.bzl",
         "sources.bzl",
@@ -212,7 +210,6 @@ real_source_target(
         "tools_tests.bzl",
         "unavailable_tool.bzl",
         "unset_upstream_tests.bzl",
-        "wrapper_owners.bzl",
     ],
     tags = ["corpus"],
 )

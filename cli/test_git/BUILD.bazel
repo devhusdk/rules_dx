@@ -1,4 +1,5 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//core:platform_key.bzl", "on_windows")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI")
@@ -11,11 +12,20 @@ rust_library(
     srcs = ["src/lib.rs"],
     crate_name = "dx_test_git",
     crate_root = "src/lib.rs",
+    data = on_windows(
+        ["//core/portable_git:git"],
+        [],
+    ),
+    rustc_env = on_windows(
+        {"DX_TEST_GIT": "$(rlocationpath //core/portable_git:git)"},
+        {},
+    ),
     visibility = ["//:__subpackages__"],
     deps = [
         "//cli/path:dx_path",
         "//cli/process_core:dx_process_core",
         "//cli/test_wait:dx_test_wait",
+        "//tools/testing:dx_testing",
     ],
 )
 
@@ -30,6 +40,7 @@ rust_test(
         "//cli/process_core:dx_process_core",
         "//cli/test_scratch:dx_test_scratch",
         "//cli/test_wait:dx_test_wait",
+        "//tools/testing:dx_testing",
     ],
 )
 

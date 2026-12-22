@@ -154,6 +154,7 @@ fn restore_all_leaves_a_manifest_that_other_sets_share() {
             manifests: vec![manifest.to_owned()],
             name: name.to_owned(),
             repository: None,
+            unread: None,
         },
     });
     let scratch = tempdir("apply-guard-");

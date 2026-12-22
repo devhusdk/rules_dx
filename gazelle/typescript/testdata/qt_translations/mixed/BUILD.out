@@ -1,0 +1,15 @@
+load("@rules_dx//typescript:defs.bzl", "typescript_config", "typescript_library")
+
+typescript_config(
+    name = "tsconfig",
+    src = "tsconfig.json",
+    visibility = ["//visibility:public"],
+)
+
+typescript_library(
+    name = "greeting",
+    srcs = ["greeting.ts"],
+    declaration = True,
+    tsconfig = ":tsconfig",
+    visibility = ["//visibility:public"],
+)

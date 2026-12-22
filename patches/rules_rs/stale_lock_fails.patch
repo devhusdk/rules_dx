@@ -3,7 +3,7 @@ diff --git a/rs/private/cargo_workspace_graph.bzl b/rs/private/cargo_workspace_g
 index 0287f4d..1442ae3 100644
 --- a/rs/private/cargo_workspace_graph.bzl
 +++ b/rs/private/cargo_workspace_graph.bzl
-@@ -483,6 +483,13 @@ def resolve_cargo_workspace_members(
+@@ -488,6 +488,13 @@ def resolve_cargo_workspace_members(
              dep_package = _dep_package_name(dep)
              locked_version = select_dependency_version(dep, locked)
              if not locked_version:

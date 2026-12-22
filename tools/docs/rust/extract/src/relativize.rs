@@ -42,17 +42,13 @@ fn strip(contents: &[u8], cwd: &str, os: Os) -> Vec<u8> {
         .fold(contents.to_vec(), |text, needle| replace_all(&text, needle))
 }
 
-fn strip_tree(path: &Path, cwd: &str, os: Os) -> io::Result<()> {
-    if fs::metadata(path)?.is_dir() {
-        for entry in fs::read_dir(path)? {
-            strip_tree(&entry?.path(), cwd, os)?;
+fn strip_tree(root: &Path, cwd: &str, os: Os) -> io::Result<()> {
+    for (_, path) in dx_tool_sys::tree::files(root)? {
+        let contents = fs::read(&path)?;
+        let stripped = strip(&contents, cwd, os);
+        if stripped != contents {
+            fs::write(&path, stripped)?;
         }
-        return Ok(());
-    }
-    let contents = fs::read(path)?;
-    let stripped = strip(&contents, cwd, os);
-    if stripped != contents {
-        fs::write(path, stripped)?;
     }
     Ok(())
 }

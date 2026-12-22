@@ -2,7 +2,7 @@ Upstream: none (rules_dx only: turns host_tools on by default under rules_dx and
 diff --git a/windows/private/extensions/msvc_runtime.bzl b/windows/private/extensions/msvc_runtime.bzl
 --- a/windows/private/extensions/msvc_runtime.bzl
 +++ b/windows/private/extensions/msvc_runtime.bzl
-@@ -466,6 +466,11 @@
+@@ -481,6 +481,11 @@
                      fail("msvc_runtime.host_tools: unsupported host {}, expected one of {}".format(host, _HOST_TOOL_ARCHITECTURES))
                  if host not in hosts:
                      hosts.append(host)
@@ -32,7 +32,7 @@ diff --git a/windows/private/extensions/windows_sdk.bzl b/windows/private/extens
 diff --git a/windows/private/extensions/msvc_runtime.bzl b/windows/private/extensions/msvc_runtime.bzl
 --- a/windows/private/extensions/msvc_runtime.bzl
 +++ b/windows/private/extensions/msvc_runtime.bzl
-@@ -198,9 +198,9 @@
+@@ -201,9 +201,9 @@
  def _keep_only_children(repository_ctx, directory, child_names):
      if not directory.exists or not directory.is_dir:
          return

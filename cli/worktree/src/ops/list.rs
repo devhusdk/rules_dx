@@ -3,6 +3,7 @@ use crate::git;
 use crate::host::{Host, OutputBase, Server, Snapshot, same_path, scan_output_bases};
 
 use crate::pool::{Pool, Record};
+use dx_error::code::ErrorCode;
 use std::path::{Path, PathBuf};
 
 use super::hold::{holds_of, surplus_slots};
@@ -211,7 +212,7 @@ pub fn path_of(pool: &Pool, branch: &str) -> Result<PathBuf, WorktreeError> {
         }
     }
     Err(WorktreeError::refused(
-        "branch_not_held",
+        ErrorCode::BranchNotHeld,
         &format!("no checkout holds branch {branch}; run dx worktree add {branch}"),
     ))
 }

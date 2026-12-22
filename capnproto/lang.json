@@ -21,7 +21,6 @@
     "bzl": "capnproto/private/quality:capnproto.bzl",
     "family": "capnp",
     "defaults": {
-      "audit": [],
       "format": [],
       "lint": [
         "capnp",

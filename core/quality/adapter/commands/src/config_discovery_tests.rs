@@ -222,6 +222,10 @@ fn table_last() -> Vec<(&'static str, How)> {
             Arg(|binary, file, config| swift_lint(binary, &[file], Some(config))),
         ),
         (
+            "swiftlint",
+            Arg(|binary, file, config| swiftlint(binary, &[file], Some(config))),
+        ),
+        (
             "taplo",
             NoAutoConfig(
                 |binary, file| taplo_lint(binary, &[file], None, Path::new("/s")),

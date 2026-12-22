@@ -1,15 +1,17 @@
-Upstream: bazel-contrib/rules_ruby#463
+Upstream: bazel-contrib/rules_ruby#463, held (bazel-contrib/rules_ruby)
 diff --git a/ruby/private/bundle_install.bzl b/ruby/private/bundle_install.bzl
-index d5212aa..cd4b5fc 100644
+index d5212aa..8150aa9 100644
 --- a/ruby/private/bundle_install.bzl
 +++ b/ruby/private/bundle_install.bzl
-@@ -11,6 +11,30 @@ load(
+@@ -11,6 +11,35 @@ load(
      _to_rlocation_path = "to_rlocation_path",
  )
  
 +# Loaded into every Ruby the install starts: maps the sandbox, output and toolchain paths out of
 +# debug info and drops the RUNPATH to the toolchain. Extensions get libruby from the Ruby that
 +# loads them, so that RUNPATH only recorded where the toolchain was unpacked.
++# On macOS the linker records the absolute path and time of every object file. The install deletes
++# those objects, so -S drops the records.
 +_REPRODUCIBLE_PATHS_RB = """require "rbconfig"
 +root = ENV["RULES_RUBY_BUILD_ROOT"].to_s
 +unless root.empty?
@@ -23,6 +25,9 @@ index d5212aa..cd4b5fc 100644
 +    flags += " -ffile-prefix-map=$(RULES_RUBY_PREFIX)=/ruby"
 +  end
 +  %w[CC CXX].each { |name| config[name] = "#{config[name]} #{flags}" }
++  if RbConfig::CONFIG["host_os"].to_s.include?("darwin")
++    %w[LDSHARED LDSHAREDXX].each { |name| config[name] = "#{config[name]} -Wl,-S" }
++  end
 +  config["RPATHFLAG"] = ""
 +  config.keys.each do |key|
 +    value = config[key]
@@ -34,7 +39,7 @@ index d5212aa..cd4b5fc 100644
  def _jars_home(ctx, jars, jars_path):
      # Runtime environment includes JARS_HOME for JRuby to find pre-downloaded JARs,
      # but it needs to be an rlocation path that can be resolved at runtime.
-@@ -128,10 +152,15 @@ def _rb_bundle_install_impl(ctx):
+@@ -128,10 +157,15 @@ def _rb_bundle_install_impl(ctx):
      else:
          binstubs_cmd = 'mkdir -p "{}"'.format(binstubs.path)
  
@@ -50,7 +55,7 @@ index d5212aa..cd4b5fc 100644
              "{env}": _convert_env_to_script(ctx, env),
              "{bundler_exe}": _normalize_path(ctx, bundler_exe),
              "{ruby_path}": _normalize_path(ctx, toolchain.ruby.path),
-@@ -146,7 +175,7 @@ def _rb_bundle_install_impl(ctx):
+@@ -146,7 +180,7 @@ def _rb_bundle_install_impl(ctx):
      ctx.actions.run(
          exec_group = "ruby",
          executable = script,

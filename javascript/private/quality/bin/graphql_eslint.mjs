@@ -255,11 +255,6 @@ async function main() {
     if (result.messages.some((message) => message.ruleId === null && message.fatal !== true)) {
       fail(`file ${file} was ignored: ${result.messages[0].message}`);
     }
-    for (const message of result.messages) {
-      if (message.fatal === true && message.line === undefined) {
-        Object.assign(message, { line: 1, column: 1 });
-      }
-    }
   }
   const formatter = await eslint.loadFormatter("json");
   process.stdout.write(await formatter.format(results));

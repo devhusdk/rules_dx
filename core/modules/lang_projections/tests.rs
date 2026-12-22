@@ -145,7 +145,7 @@ fn langs_bzl_keeps_the_keys_starlark_reads() {
         skeleton,
         format!(
             "\"\"\"{REFRESH}\"\"\"\n\n\
-             visibility([\"//ansible/...\", \"//core/...\", \"//haskell/...\", \"//julia/...\", \"//ocaml/...\", \"//ruby/...\", \"//tools/...\"])\n\n\
+             visibility([\"//ansible/...\", \"//config/tests\", \"//core/...\", \"//haskell/...\", \"//julia/...\", \"//ocaml/...\", \"//ruby/...\", \"//tools/...\"])\n\n\
              LANGS = json.decode(...)\n\n\
              CORE_FAMILIES = json.decode(...)\n\n\
              NON_LANGUAGES = json.decode(...)\n"
@@ -495,7 +495,7 @@ fn helper_aspects_get_no_shard_and_no_conformance_subject() {
         conformance_quality_bzl(&manifests).unwrap(),
         format!(
             "\"\"\"{REFRESH}\"\"\"\n\n\
-             load(\"//core/quality/testdata:config_subject.bzl\", \"config_subject_rule\")\n\n\
+             load(\"//core/testing:config_subject.bzl\", \"config_subject_rule\")\n\n\
              visibility([\"//...\"])\n\n\
              QUALITY_SUBJECTS = {{\n}}\n"
         )
@@ -613,7 +613,7 @@ fn conformance_quality_bzl_lists_format_and_lint_subjects() {
         conformance_quality_bzl(&sample()).unwrap(),
         format!(
             "\"\"\"{REFRESH}\"\"\"\n\n\
-             load(\"//core/quality/testdata:config_subject.bzl\", \"config_subject_rule\")\n\
+             load(\"//core/testing:config_subject.bzl\", \"config_subject_rule\")\n\
              load(\"//py/private/quality:py.bzl\", \"real_py_format_aspect\", \"real_py_lint_aspect\")\n\n\
              visibility([\"//...\"])\n\n\
              py_format_subject = config_subject_rule([real_py_format_aspect])\n\n\

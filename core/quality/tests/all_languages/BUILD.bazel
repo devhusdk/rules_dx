@@ -53,10 +53,7 @@ consumer_policy_tests(
         },
         {
             "case": "default_d",
-            "absent_keys": [
-                "format-d",
-                "typecheck-d",
-            ],
+            "absent_keys": ["typecheck-d"],
             "expected_dx_results": [
                 "greet-real-lint-d.pb",
                 "greet-real-lint-text.pb",
@@ -222,8 +219,9 @@ consumer_policy_tests(
             "subject": "//core/quality/tests/fixtures/consumer_policy:clean_latex",
         },
         {
-            "case": "asciidoc_vale",
+            "case": "asciidoc_linted",
             "expected_dx_results": [
+                "clean_asciidoc-real-lint-asciidoctor.pb",
                 "clean_asciidoc-real-lint-vale.pb",
             ],
             "config": "shared",

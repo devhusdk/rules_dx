@@ -9,13 +9,13 @@ const tool = path.join(
 	process.env.VITE_TOOL,
 );
 
-test("astro_build fails on a page that throws, names the package and leaves no temporary files", () => {
+function build(app) {
 	const tmp = fs.mkdtempSync(path.join(process.env.TEST_TMPDIR, "build-"));
 	const child = spawnSync(
 		process.execPath,
 		[tool, "astro", path.join(tmp, "o"), "astro.config.mjs"],
 		{
-			cwd: path.join(here, "build_fail"),
+			cwd: path.join(here, app),
 			encoding: "utf8",
 			env: {
 				...process.env,
@@ -23,13 +23,25 @@ test("astro_build fails on a page that throws, names the package and leaves no t
 				TEMP: tmp,
 				TMP: tmp,
 				TMPDIR: tmp,
-				VITE_TOOL_PACKAGE: "build_fail",
+				VITE_TOOL_PACKAGE: app,
 			},
 		},
 	);
-	expect(child.status).toBe(1);
-	expect(child.stderr).toMatch(/^build_fail(\/\S+)?: render boom$/m);
+	return { ...child, tmp };
+}
+
+test("astro_build fails on a page that throws, names the package and leaves no temporary files", () => {
+	const { status, stderr, tmp } = build("build_fail");
+	expect(status).toBe(1);
+	expect(stderr).toMatch(/^build_fail(\/\S+)?: render boom$/m);
 	expect(
 		fs.readdirSync(tmp).filter((name) => /^(astro-src|vite-tool)-/.test(name)),
 	).toEqual([]);
+});
+
+test("astro_build names a file of another package by its workspace path", () => {
+	const { status, stderr } = build("import_fail");
+	expect(status).toBe(1);
+	expect(stderr).toMatch(/^shared\/heading\.js:1:\d+: .*"shared\/texts\.js"/m);
+	expect(stderr).not.toContain(".bazel-bin");
 });

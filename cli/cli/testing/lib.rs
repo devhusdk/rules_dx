@@ -44,6 +44,12 @@ use std::path::PathBuf;
 use std::process;
 
 #[must_use]
+pub fn runs_git(argv: &[String]) -> bool {
+    argv.first()
+        .is_some_and(|program| Path::new(program).file_stem() == Some("git".as_ref()))
+}
+
+#[must_use]
 pub fn invocation(words: &[&str]) -> Invocation {
     args::parse(&cli::strings(words)).expect("parse")
 }
@@ -229,7 +235,7 @@ impl QueryRunner for ScriptQuery {
     }
 
     fn run_query(&self, argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
-        if argv.first().map(String::as_str) == Some("git")
+        if runs_git(argv)
             && argv.iter().any(|arg| {
                 [
                     "--is-inside-work-tree",
@@ -246,7 +252,7 @@ impl QueryRunner for ScriptQuery {
             }
             return Ok(outputs.remove(0));
         }
-        if argv.first().map(String::as_str) == Some("git") {
+        if runs_git(argv) {
             self.git_calls.borrow_mut().push(argv.to_vec());
             let mut outputs = self.git_outputs.borrow_mut();
             if outputs.is_empty() {
@@ -1617,6 +1623,28 @@ pub fn aspect_events<C: Cli>(
     success: bool,
 ) -> Vec<(Option<&'static str>, String)> {
     target_aspect_events(harness, "//test:corpus", aspect, finding, success)
+}
+
+#[must_use]
+pub fn mixed_findings<C: Cli>(
+    name: &str,
+    lint_succeeds: bool,
+) -> (Harness<C>, Vec<(Option<&'static str>, String)>) {
+    let harness = Harness::umbrella_clean(name);
+    let mut events = aspect_events(&harness, FORMAT_ASPECT, "format finding", true);
+    events.extend(aspect_events(
+        &harness,
+        LINT_ASPECT,
+        "lint finding",
+        lint_succeeds,
+    ));
+    events.extend(aspect_events(&harness, TYPECHECK_ASPECT, "", true));
+    (harness, events)
+}
+
+pub fn umbrella_invocation<C: Cli>(harness: &Harness<C>, words: &[&str]) -> Invocation {
+    let parsed = args::parse_with_ci(&cli::strings(words), &|_| None, false).expect("parse");
+    args::apply_here(&parsed, &harness.workspace, &harness.cwd).expect("workspace")
 }
 
 pub fn target_aspect_events<C: Cli>(

@@ -10,7 +10,6 @@ package(default_visibility = VIS_TOOLS)
 
 PRESET_SETTINGS = [
     "//config:toolchains",
-    "//config:warnings_as_errors",
 ]
 
 rust_library(
@@ -29,9 +28,9 @@ rust_test(
     compile_data = [
         "//:.bazelrc",
         "//platforms:platforms.json",
-        "//python:pins.json",
     ],
     crate = ":dx_preset",
+    env = {"DX_PRESET_SETTINGS": " ".join(PRESET_SETTINGS)},
     deps = [],
 )
 

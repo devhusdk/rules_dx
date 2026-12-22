@@ -4,9 +4,11 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
@@ -68,7 +70,6 @@ func kindInfo() rule.KindInfo {
 		SubstituteAttrs: map[string]bool{"crate": true},
 		MergeableAttrs: map[string]bool{
 			"aliases":      true,
-			"aspect_hints": true,
 			"coverage_lib": true,
 			"crate":        true,
 			"crate_name":   true,
@@ -137,7 +138,7 @@ func (*rustLang) KnownDirectives() []string {
 }
 
 func (l *rustLang) Configure(c *config.Config, rel string, file *rule.File) {
-	common.ConfigureOwnedConfigs(c, rel)
+	common.ConfigureExcludes(c, rel, file)
 	corpus := false
 	cratesHub := ""
 	if raw, ok := c.Exts[languageName]; ok {
@@ -290,9 +291,9 @@ func (l *rustLang) GenerateRules(args language.GenerateArgs) language.GenerateRe
 func (l *rustLang) generateRules(args language.GenerateArgs) language.GenerateResult {
 	cargo := hasCargoManifest(args)
 	if !cargo && args.File == nil && ownedByAncestorCrate(args.Config, args.Rel) {
-		return l.finish(args, nil, language.GenerateResult{})
+		return l.finish(args, nil, rulesDxEdition, language.GenerateResult{})
 	}
-	walked, err := sourceFiles(args.Config, args.Rel)
+	walked, err := sourceFiles(args.Config, args.Rel, func(match func(src string) bool) bool { return common.Lists(args.File, l.Kinds(), match) })
 	if err != nil {
 		l.fail(common.InPackage(args.Rel), "rust: %s: %v", args.Rel, err)
 		return language.GenerateResult{}
@@ -302,23 +303,21 @@ func (l *rustLang) generateRules(args language.GenerateArgs) language.GenerateRe
 		return l.generateCargo(args, walked, files)
 	}
 	if len(files) == 0 {
-		return l.finish(args, walked, language.GenerateResult{})
+		return l.finish(args, walked, rulesDxEdition, language.GenerateResult{})
 	}
 
-	roots := DiscoverCrateRoots(args.Rel, files)
+	excluded := func(name string) bool { return common.Excluded(args.Config, name) }
+	roots := DiscoverCrateRoots(args.Rel, slices.DeleteFunc(slices.Clone(files), excluded))
 	if args.Rel == "" && args.Config != nil {
 		roots.RootName = args.Config.RepoName
 	}
 	if !roots.HasRoots() {
-		return l.finish(args, walked, language.GenerateResult{})
+		return l.finish(args, walked, rulesDxEdition, language.GenerateResult{})
 	}
 	read := func(name string) ([]byte, error) {
 		return os.ReadFile(filepath.Join(args.Config.RepoRoot, filepath.FromSlash(name)))
 	}
-	existsSet := make(map[string]bool, len(files))
-	for _, name := range files {
-		existsSet[name] = true
-	}
+	existsSet := setOf(files)
 	exists := func(name string) bool { return existsSet[name] }
 	sources := newCrateSources(read)
 
@@ -334,7 +333,7 @@ func (l *rustLang) generateRules(args language.GenerateArgs) language.GenerateRe
 			return language.GenerateResult{}
 		}
 		trees[root] = tree
-		if err := claimSources(owners, root, root != roots.LibRoot && root != roots.BinRoot, tree); err != nil {
+		if err := claimSources(owners, root, root != roots.LibRoot, tree); err != nil {
 			l.fail(common.InPackage(args.Rel), "%v", err)
 			return language.GenerateResult{}
 		}
@@ -346,14 +345,11 @@ func (l *rustLang) generateRules(args language.GenerateArgs) language.GenerateRe
 	}
 
 	var result language.GenerateResult
-	publicLibs := common.ShouldSetVisibility(args)
 	if shape.LibTarget != "" {
 		tree := trees[roots.LibRoot]
 		split := hasTestOnly(tree)
 		r := crateRule(libraryKind, shape.LibTarget, shape.Name, roots.LibRoot, tree, args.Rel, split)
-		if publicLibs {
-			r.SetAttr("visibility", []string{"//visibility:public"})
-		}
+		setInitialAttrs(args, r, rulesDxEdition)
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, importsFor(tree))
 		if shape.LibUnitTest {
@@ -377,7 +373,7 @@ func (l *rustLang) generateRules(args language.GenerateArgs) language.GenerateRe
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, importsFor(trees[test.Root]))
 	}
-	return l.finish(args, walked, result)
+	return l.finish(args, walked, rulesDxEdition, result)
 }
 
 func hasCargoManifest(args language.GenerateArgs) bool {
@@ -397,13 +393,20 @@ func sourceOnlyTestImports(tree map[string]*FileFacts, selfContained bool) targe
 	return targetImports{test: imports.test, pathRefsTest: imports.pathRefsTest}
 }
 
-func (l *rustLang) finish(args language.GenerateArgs, walked []string, result language.GenerateResult) language.GenerateResult {
-	renamed := adoptExistingNames(args.File, result.Gen)
+func (l *rustLang) finish(args language.GenerateArgs, walked []string, edition string, result language.GenerateResult) language.GenerateResult {
+	result, held := yieldToHandwritten(args.Config, args.File, result)
+	names := adoptExistingNames(args, edition, result.Gen)
+	maps.Copy(names.rivals, held)
+	separateTestNames(args, walked, edition, names, result.Gen)
 	if !hasCargoManifest(args) {
 		adoptExistingCrateNames(args.File, result.Gen)
 	}
 	inherited, err := inheritCrateAttrs(args.File, result.Gen)
 	if err != nil {
+		l.fail(common.InPackage(args.Rel), "%v", err)
+		return language.GenerateResult{}
+	}
+	if err := setIncludes(args, result.Gen); err != nil {
 		l.fail(common.InPackage(args.Rel), "%v", err)
 		return language.GenerateResult{}
 	}
@@ -420,11 +423,17 @@ func (l *rustLang) finish(args language.GenerateArgs, walked []string, result la
 		if !ok {
 			continue
 		}
-		if to, ok := renamed[current.siblingLib]; ok {
+		if to, ok := names.renamed[current.siblingLib]; ok {
 			current.siblingLib = to
 		}
-		if to, ok := renamed[current.scriptDep]; ok {
+		if to, ok := names.renamed[current.scriptDep]; ok {
 			current.scriptDep = to
+		}
+		current.cargoDeps.file = args.File
+		if args.File != nil {
+			if old := matchingRule(args.File.Rules, result.Gen[i]); old != nil {
+				current.cargoDeps.computed = len(splitDeps(args.File, old.Attr("deps")).rest) > 0
+			}
 		}
 		result.Imports[i] = current
 	}
@@ -440,11 +449,74 @@ func (l *rustLang) finish(args language.GenerateArgs, walked []string, result la
 		result.Imports = append(result.Imports, targetImports{})
 	}
 	common.MarkFixtureTestonly(args, result.Gen...)
-	if err := common.CheckClaims(args.File, args.OtherGen, generatedClaims(args.Rel, result.Gen)); err != nil {
+	err = common.CheckClaims(args.File, args.OtherGen, generatedClaims(args.Rel, result.Gen))
+	if err == nil {
+		err = checkDerivedNames(args, result.Gen)
+	}
+	if err != nil {
 		l.fail(common.InPackage(args.Rel), "rust: %s: %v", args.Rel, err)
 		return language.GenerateResult{}
 	}
-	return mergeStale(args, walked, result)
+	return mergeStale(args, walked, edition, names.rivals, result)
+}
+
+func yieldToHandwritten(c *config.Config, file *rule.File, result language.GenerateResult) (language.GenerateResult, map[*rule.Rule]bool) {
+	held := make(map[*rule.Rule]bool)
+	if file == nil {
+		return result, held
+	}
+	yielded := make(map[string]bool)
+	roots := make(map[string]string)
+	kept := language.GenerateResult{Empty: result.Empty}
+	for i, r := range result.Gen {
+		of := unitTestOf(r)
+		subjects := []string{r.AttrString("crate_root")}
+		if of == "" {
+			roots[r.Name()] = subjects[0]
+		} else {
+			subjects = append(subjects, of, roots[of])
+		}
+		if yielded[of] || r.PrivateAttr(yieldingAttr) != nil && yields(c, file, r, subjects, held) {
+			if of == "" {
+				yielded[r.Name()] = true
+			}
+			continue
+		}
+		kept.Gen = append(kept.Gen, r)
+		kept.Imports = append(kept.Imports, result.Imports[i])
+	}
+	return kept, held
+}
+
+func yields(c *config.Config, file *rule.File, r *rule.Rule, subjects []string, held map[*rule.Rule]bool) bool {
+	root, crate := r.AttrString("crate_root"), unitTestOf(r)
+	var rivals []*rule.Rule
+	named := false
+	for _, existing := range file.Rules {
+		if _, owned := rustKinds[existing.Kind()]; !owned && existing.Name() == r.Name() && mentions(file, existing, subjects) {
+			return true
+		}
+		if existing.Kind() != r.Kind() || !hasCrateRoot(file.Pkg, existing, root) && !isSiblingLabel(c, file.Pkg, existing.AttrString("crate"), crate) {
+			continue
+		}
+		rivals = append(rivals, existing)
+		named = named || existing.Name() == r.Name()
+	}
+	if len(rivals) < 2 {
+		return false
+	}
+	for _, rival := range rivals {
+		held[rival] = true
+	}
+	return !named
+}
+
+func mentions(file *rule.File, r *rule.Rule, subjects []string) bool {
+	return slices.ContainsFunc(r.AttrKeys(), func(attr string) bool {
+		return slices.ContainsFunc(common.LocalSources(file, r, attr), func(src string) bool {
+			return src != "" && slices.Contains(subjects, src)
+		})
+	})
 }
 
 func setCoverageLib(c *config.Config, file *rule.File, gen []*rule.Rule) {
@@ -480,100 +552,144 @@ func setCoverageLib(c *config.Config, file *rule.File, gen []*rule.Rule) {
 	}
 }
 
-func adoptExistingNames(file *rule.File, gen []*rule.Rule) map[string]string {
+func hasCrateRoot(pkg string, r *rule.Rule, root string) bool {
+	name, _ := common.LocalSource(pkg, effectiveCrateRoot(r))
+	return root != "" && name == root
+}
+
+func mayRootCrate(file *rule.File, r *rule.Rule, root string) bool {
+	return r.Attr("crate") == nil && r.Attr("crate_root") == nil && common.HasComputedSources(r) &&
+		slices.Contains(common.ExprSources(file, r.Attr("srcs")), root)
+}
+
+type adoption struct {
+	renamed map[string]string
+	adopted map[*rule.Rule]bool
+	rivals  map[*rule.Rule]bool
+}
+
+func adoptExistingNames(args language.GenerateArgs, edition string, gen []*rule.Rule) adoption {
+	result := adoption{renamed: make(map[string]string), adopted: make(map[*rule.Rule]bool), rivals: make(map[*rule.Rule]bool)}
+	file := args.File
 	if file == nil {
-		return nil
+		return result
 	}
 	taken := make(map[string]bool, len(gen))
+	generated := make(map[*rule.Rule]string, len(gen))
 	for _, r := range gen {
-		taken[r.Name()] = true
-	}
-	adopt := func(r *rule.Rule, match func(*rule.Rule) bool) bool {
-		var found *rule.Rule
-		for _, existing := range file.Rules {
-			if existing.Kind() != r.Kind() || !match(existing) {
-				continue
-			}
-			if existing.Name() == r.Name() {
-				return true
-			}
-			if found != nil {
-				return true
-			}
-			found = existing
+		generated[r] = r.Name()
+		if r.Kind() != testKind {
+			taken[r.Name()] = true
 		}
+	}
+	for _, r := range gen {
+		name := common.BinaryName(r.Name())
+		if r.Kind() == binaryKind && !taken[name] && slices.ContainsFunc(file.Rules, func(existing *rule.Rule) bool {
+			return existing.Name() == r.Name() && isLibraryKind(existing.Kind())
+		}) {
+			delete(taken, r.Name())
+			taken[name] = true
+			r.SetName(name)
+			r.SetPrivateAttr(derivedNameAttr, true)
+		}
+	}
+	owned := make(map[*rule.Rule]bool)
+	adopt := func(r *rule.Rule, match func(*rule.Rule) bool) bool {
+		found := closestRule(args, edition, r, func(existing *rule.Rule) bool {
+			return match(existing) && !owned[existing] && (existing.Name() == r.Name() || !taken[existing.Name()])
+		})
 		if found == nil {
 			return false
 		}
-		if taken[found.Name()] {
-			return true
+		if r.Kind() != testKind {
+			delete(taken, r.Name())
 		}
-		delete(taken, r.Name())
 		taken[found.Name()] = true
+		owned[found] = true
+		result.adopted[r] = true
 		r.SetName(found.Name())
 		return true
 	}
-	renamed := make(map[string]string)
-	adopted := make(map[*rule.Rule]bool)
+	crates := make(map[string]*rule.Rule, len(gen))
 	for _, r := range gen {
-		root := r.AttrString("crate_root")
-		if root == "" {
+		if r.Kind() == testKind {
 			continue
 		}
-		old := r.Name()
-		adopted[r] = adopt(r, func(existing *rule.Rule) bool { return effectiveCrateRoot(existing) == root })
-		if r.Name() != old {
-			renamed[old] = r.Name()
+		root := r.AttrString("crate_root")
+		adopt(r, func(existing *rule.Rule) bool { return hasCrateRoot(file.Pkg, existing, root) })
+		if old := generated[r]; r.Name() != old {
+			result.renamed[old] = r.Name()
 		}
-	}
-	byName := make(map[string]*rule.Rule, len(gen))
-	for _, r := range gen {
-		byName[r.Name()] = r
+		crates[r.Name()] = r
 	}
 	for _, r := range gen {
 		if r.Kind() != testKind {
 			continue
 		}
 		of := unitTestOf(r)
-		if target, ok := renamed[of]; ok {
-			of = target
+		if to, ok := result.renamed[of]; ok {
+			of = to
 			r.SetPrivateAttr(unitTestOfAttr, of)
+			if r.Attr("crate") != nil {
+				r.SetAttr("crate", ":"+of)
+			}
 		}
-		if r.AttrString("crate_root") != "" {
-			if of != "" && !adopted[r] {
-				crate := ":" + of
+		root := r.AttrString("crate_root")
+		crate := crates[of]
+		byRoot := func(existing *rule.Rule) bool { return hasCrateRoot(file.Pkg, existing, root) }
+		byCrate := func(existing *rule.Rule) bool {
+			return existing.AttrString("crate_root") == "" && isSiblingLabel(args.Config, file.Pkg, existing.AttrString("crate"), of)
+		}
+		if root != "" {
+			if !adopt(r, byRoot) && (of == "" || !adopt(r, byCrate)) {
 				adopt(r, func(existing *rule.Rule) bool {
-					return existing.AttrString("crate_root") == "" && existing.AttrString("crate") == crate
+					return existing.Name() == r.Name() && mayRootCrate(file, existing, root)
 				})
 			}
 			continue
 		}
-		crate := r.AttrString("crate")
-		if len(crate) < 2 || crate[0] != ':' {
+		if crate == nil || adopt(r, byCrate) {
 			continue
 		}
-		if target, ok := renamed[crate[1:]]; ok {
-			crate = ":" + target
-			r.SetAttr("crate", crate)
-		}
-		if adopt(r, func(existing *rule.Rule) bool { return existing.AttrString("crate") == crate }) {
-			continue
-		}
-		if lib := byName[crate[1:]]; lib != nil && of != "" {
-			root := lib.AttrString("crate_root")
-			names := map[string]bool{lib.AttrString("crate_name"): true}
-			for _, existing := range file.Rules {
-				if existing.Kind() == lib.Kind() && existing.Name() == lib.Name() {
-					names[effectiveCrateName(existing)] = true
-				}
+		root = crate.AttrString("crate_root")
+		names := map[string]bool{crate.AttrString("crate_name"): true}
+		for _, existing := range file.Rules {
+			if existing.Kind() == crate.Kind() && existing.Name() == crate.Name() {
+				names[effectiveCrateName(existing)] = true
 			}
-			adopt(r, func(existing *rule.Rule) bool {
-				return existing.Attr("crate") == nil && root != "" &&
-					effectiveCrateRoot(existing) == root && names[effectiveCrateName(existing)]
-			})
+		}
+		adopt(r, func(existing *rule.Rule) bool {
+			return existing.Attr("crate") == nil && byRoot(existing) && (existing.Name() == r.Name() || names[effectiveCrateName(existing)])
+		})
+	}
+	for r := range result.adopted {
+		if r.Name() == generated[r] {
+			continue
+		}
+		for _, rival := range rivalRules(args.Config, file, r, crates[unitTestOf(r)]) {
+			result.rivals[rival] = true
 		}
 	}
-	return renamed
+	return result
+}
+
+func rivalRules(c *config.Config, file *rule.File, r *rule.Rule, crate *rule.Rule) []*rule.Rule {
+	root := r.AttrString("crate_root")
+	if root == "" && crate != nil {
+		root = crate.AttrString("crate_root")
+	}
+	var rivals []*rule.Rule
+	for _, existing := range file.Rules {
+		wraps := crate != nil && isSiblingLabel(c, file.Pkg, existing.AttrString("crate"), crate.Name())
+		if existing.Kind() != r.Kind() || !wraps && !hasCrateRoot(file.Pkg, existing, root) {
+			continue
+		}
+		rivals = append(rivals, existing)
+	}
+	if len(rivals) < 2 {
+		return nil
+	}
+	return rivals
 }
 
 func adoptExistingCrateNames(file *rule.File, gen []*rule.Rule) {
@@ -611,7 +727,7 @@ func adoptExistingCrateNames(file *rule.File, gen []*rule.Rule) {
 	}
 }
 
-var crateInheritedAttrs = []string{"compile_data", "crate_features", "edition", "proc_macro_deps", "rustc_env", "rustc_env_files", "rustc_flags"}
+var crateInheritedAttrs = []string{"crate_features", "edition", "proc_macro_deps", "rustc_env", "rustc_env_files", "rustc_flags"}
 
 func inheritCrateAttrs(file *rule.File, gen []*rule.Rule) (map[*rule.Rule][]string, error) {
 	if file == nil {
@@ -631,7 +747,7 @@ func inheritCrateAttrs(file *rule.File, gen []*rule.Rule) (map[*rule.Rule][]stri
 		if crate == nil || (crate.Kind() != libraryKind && crate.Kind() != binaryKind) {
 			continue
 		}
-		if labels := unmanagedDepsLabels(crate.Attr("deps"), nil); len(labels) > 0 {
+		if labels := listedLabels(crate.Attr("deps")); len(labels) > 0 {
 			deps[t] = labels
 		}
 		var old *rule.Rule
@@ -645,12 +761,8 @@ func inheritCrateAttrs(file *rule.File, gen []*rule.Rule) (map[*rule.Rule][]stri
 			}
 			if old != nil {
 				if have := old.Attr(attr); have != nil {
-					if attr == "compile_data" && containsAll(have, value) {
-						continue
-					}
 					if bzl.FormatString(have) != bzl.FormatString(value) {
-						return nil, fmt.Errorf("rust: %s: unit test %s sets %s = %s but its crate %s sets %s; a self-contained unit test does not inherit it, so make them equal",
-							file.Path, t.Name(), attr, bzl.FormatString(have), of, bzl.FormatString(value))
+						return nil, unequalCrateAttr(file, t.Name(), of, attr, have, value)
 					}
 					continue
 				}
@@ -661,21 +773,9 @@ func inheritCrateAttrs(file *rule.File, gen []*rule.Rule) (map[*rule.Rule][]stri
 	return deps, nil
 }
 
-func containsAll(have, want bzl.Expr) bool {
-	haveSet := map[string]bool{}
-	for _, s := range plainStrings(have) {
-		haveSet[s] = true
-	}
-	wantList := plainStrings(want)
-	if wantList == nil {
-		return false
-	}
-	for _, s := range wantList {
-		if !haveSet[s] {
-			return false
-		}
-	}
-	return true
+func unequalCrateAttr(file *rule.File, test, crate, attr string, have, want bzl.Expr) error {
+	return fmt.Errorf("rust: %s: unit test %s sets %s = %s but its crate %s sets %s; a self-contained unit test does not inherit it, so make them equal",
+		file.Path, test, attr, bzl.FormatString(have), crate, bzl.FormatString(want))
 }
 
 func plainStrings(e bzl.Expr) []string {
@@ -702,11 +802,16 @@ func validCratesHub(repo string) bool {
 	return repo != "" && !strings.ContainsAny(repo, "@/: \t")
 }
 
-func withoutExcluded(files []string, args language.GenerateArgs) []string {
-	subdirs := make(map[string]bool, len(args.Subdirs))
-	for _, name := range args.Subdirs {
-		subdirs[name] = true
+func setOf(names []string) map[string]bool {
+	set := make(map[string]bool, len(names))
+	for _, name := range names {
+		set[name] = true
 	}
+	return set
+}
+
+func withoutExcluded(files []string, args language.GenerateArgs) []string {
+	subdirs := setOf(args.Subdirs)
 	kept := files[:0:0]
 	for _, name := range files {
 		local := strings.TrimPrefix(strings.TrimPrefix(name, args.Rel), "/")

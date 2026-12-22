@@ -66,9 +66,9 @@ at or above it.
 ## Quality
 
 `julia_binary` and `julia_test` run with `--depwarn=error` and
-`--warn-overwrite=yes`, so a deprecated call throws and a redefined method
-warns. Set `warnings_as_errors = False` on one target to drop both, or turn
-them off for the whole build in `.bazelrc`:
+`--warn-overwrite=yes`, so a deprecated call throws, and a program that
+redefines a method exits with 1. Set `warnings_as_errors = False` on one target
+to drop both, or turn them off for the whole build in `.bazelrc`:
 
 ```text
 common --@rules_dx//config:warnings_as_errors=false
@@ -98,6 +98,40 @@ typecheck = ["+jet"]
 The [quality commands page](../docs/cli/commands/quality.md) covers the
 flags and family setup.
 
+### Package checks
+
+`julia_package_test` loads a library and runs the
+[Aqua](https://juliatesting.github.io/Aqua.jl/) and
+[ExplicitImports](https://juliatesting.github.io/ExplicitImports.jl/) checks
+on it:
+
+```python
+load("@rules_dx//julia:defs.bzl", "julia_library", "julia_package_test")
+
+julia_library(
+    name = "Stats",
+    srcs = ["src/Stats.jl"],
+    data = ["Project.toml"],
+)
+
+julia_package_test(
+    name = "stats_package_test",
+    lib = ":Stats",
+)
+```
+
+The library needs its `Project.toml` in `data`. Set `module` when the library
+is not named after its module. The test fails on:
+
+- ambiguous methods and type parameters that no argument binds
+- an exported name that is not defined
+- a method added to a function and types the package does not own
+- a dependency that is never loaded, or that has no `[compat]` entry
+- a task or timer that still runs after the package has loaded
+- a `using Foo` whose names are used without `using Foo: name`
+- an explicit import that is never used
+- a name taken from a module that does not own it
+
 ## API docs
 
 `dx docs` documents every `julia_library` with no setup. It loads the library
@@ -111,11 +145,14 @@ names through the pinned Documenter.jl 1.20.0, and writes a DocIr shard.
 
 ## Platforms
 
-The [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html) lists the platforms. There is
-no Julia build for `windows_arm64`.
+The [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html) lists the platforms. On
+`windows_arm64`, the x64 Julia runs under emulation.
 
 On Linux x86_64, Julia runs on a source-built `libjulia-internal` that
 consumers download as the prebuilt `dx-julia-internal-linux-x86_64.so`
 release asset. With that download, a Linux x86_64 target gets the
 source-built library from any exec host. A source build of the library
 needs a Linux exec host.
+
+Linux arm64, macOS and Windows run stock Julia, so two builds of the same
+package can differ in bytes, which can only cost extra rebuilds.

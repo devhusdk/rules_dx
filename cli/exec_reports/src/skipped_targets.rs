@@ -24,7 +24,8 @@ pub fn read_skipped(bep: &Path) -> Vec<EventGap> {
         .collect()
 }
 
-fn subjects() -> impl Iterator<Item = &'static Subject> {
+#[inline]
+pub fn skip_subjects() -> impl Iterator<Item = &'static Subject> {
     LANGUAGES.iter().chain(HUB_TOOLS).chain(LIMITS)
 }
 
@@ -34,7 +35,7 @@ pub fn unsupported_reason(message: &str, host: &str) -> Option<String> {
     if !message.contains("explicitly requested") {
         return None;
     }
-    let subject = subjects().find(|subject| {
+    let subject = skip_subjects().find(|subject| {
         message.contains(&format!("//core/platforms:{}_unsupported", subject.name))
     })?;
     let title = subject.title;
@@ -86,6 +87,16 @@ fn not_supported(title: &str, platform: &str, reason: &str) -> String {
 #[must_use]
 pub fn unsupported_on(name: &str, reasons: Reasons, host: &str) -> Option<String> {
     reason_on(reasons, host).map(|reason| not_supported(name, host, reason))
+}
+
+#[inline]
+#[must_use]
+pub fn skip_reason_on(subject: &Subject, host: &str) -> Option<String> {
+    if subject.platforms.is_empty() {
+        return reason_on(subject.reasons, host)
+            .map(|reason| format!("{} can be skipped. Reason: {reason}", subject.title));
+    }
+    unsupported_on(subject.title, subject.reasons, host)
 }
 
 #[inline]
@@ -180,7 +191,7 @@ mod tests {
 
     #[test]
     fn an_explicit_request_says_why_the_subject_is_unsupported() {
-        for subject in subjects() {
+        for subject in skip_subjects() {
             let runs_on = subject.platforms.join(", ");
             for &(platform, reason) in subject.reasons {
                 let expected = format!(

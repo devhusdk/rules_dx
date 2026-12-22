@@ -38,6 +38,7 @@ rules_cc++compatibility_proxy+cc_compatibility_proxy
 rules_cc_autoconf+
 rules_dx+
 rules_dx++cc+dx_cc_toolchains
+rules_dx++dx_lang_settings+dx_lang_settings
 rules_dx++dx_licenses+dx_licenses
 rules_dx++dx_pins+dx_error_prone
 rules_dx++dx_pins+dx_error_prone_dataflow
@@ -46,7 +47,6 @@ rules_dx++dx_pins+dx_javabuilder_jacoco_processor
 rules_dx++dx_prebuilt+dx_prebuilt
 rules_dx++dx_prebuilt+dx_prebuilt_javac_check
 rules_dx++dx_prebuilt+dx_prebuilt_linux_x86_64
-rules_dx++dx_rust_settings+dx_rust_settings
 rules_dx++dx_toolchains+dx_toolchains
 rules_dx++dx_tools+dx_actionlint_linux_x86_64
 rules_dx++dx_tools+dx_buildifier_linux_x86_64

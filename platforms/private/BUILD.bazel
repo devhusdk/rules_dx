@@ -7,6 +7,7 @@ real_source_target(
         "BUILD.bazel",
         "extension.bzl",
         "hub.bzl",
+        "min_os.bzl",
         "names.bzl",
         "select.bzl",
         "target.bzl",

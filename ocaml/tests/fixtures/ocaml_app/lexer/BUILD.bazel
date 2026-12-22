@@ -6,15 +6,6 @@ _PUBLIC = ["//visibility:public"]
 
 package(default_visibility = _PUBLIC)
 
-exports_files(
-    [
-        "BUILD.bazel",
-        "lexer_test.ml",
-        "tokens.mll",
-    ],
-    visibility = ["//visibility:public"],
-)
-
 ocaml_lex(
     name = "tokens_ml",
     src = "tokens.mll",

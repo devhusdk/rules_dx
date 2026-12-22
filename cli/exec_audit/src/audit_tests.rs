@@ -36,6 +36,7 @@ fn unreadable_lock_error(ecosystem: Ecosystem, lock: &str) -> Option<AuditError>
         manifests: Vec::new(),
         name: "deps".to_owned(),
         repository: None,
+        unread: None,
     };
     let locks = vec![(lock.to_owned(), "{}".to_owned())];
     parse_locked_for_configured(&set, &locks).err()
@@ -98,6 +99,7 @@ fn locked_names(ecosystem: Ecosystem, lock: &str, text: &str) -> Vec<(String, St
         manifests: Vec::new(),
         name: "deps".to_owned(),
         repository: None,
+        unread: None,
     };
     let locks = vec![(lock.to_owned(), text.to_owned())];
     let (packages, _) = parse_locked_for_configured(&set, &locks).expect("parses");
@@ -137,6 +139,7 @@ fn opam_set_audits_the_opam_locked_files_only() {
         manifests: Vec::new(),
         name: "app_opam".to_owned(),
         repository: None,
+        unread: None,
     };
     let locks = vec![
         (
@@ -171,11 +174,11 @@ fn stack_lock_hackage_entries_are_audited() {
 }
 
 #[test]
-fn zig_locks_carry_no_versions_to_audit() {
-    assert!(
-        locked_names(Ecosystem::Zig, "native/zig.lock.json", "{}").is_empty(),
-        "{:?}",
-        locked_names(Ecosystem::Zig, "native/zig.lock.json", "{}")
+fn zig_locks_name_their_packages() {
+    let lock = r#"{"schema": 1, "packages": [{"name": "clap", "version": "0.10.0"}]}"#;
+    assert_eq!(
+        locked_names(Ecosystem::Zig, "native/zig.lock.json", lock),
+        [("clap".to_owned(), "0.10.0".to_owned())]
     );
 }
 

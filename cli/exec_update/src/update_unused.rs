@@ -418,6 +418,10 @@ fn named_in_deps(
         .collect()
 }
 
+fn readable(resolved: &[ResolvedTarget]) -> impl Iterator<Item = &ResolvedTarget> {
+    resolved.iter().filter(|target| target.set.unread.is_none())
+}
+
 pub(super) fn find(
     workspace: &Path,
     resolved: &[ResolvedTarget],
@@ -426,7 +430,7 @@ pub(super) fn find(
 ) -> Result<Vec<Unused>, DxError> {
     let graph = Graph::new(workspace, query, startup);
     let mut out = Vec::new();
-    for target in resolved {
+    for target in readable(resolved) {
         let Some(eco) = depcheck_language(&target.set)? else {
             continue;
         };
@@ -513,7 +517,7 @@ pub(super) fn find_missing(
 ) -> Result<Vec<Missing>, DxError> {
     let graph = Graph::new(workspace, query, startup);
     let mut out = Vec::new();
-    for target in resolved {
+    for target in readable(resolved) {
         let Some(eco) = depcheck_language(&target.set)? else {
             continue;
         };
@@ -713,7 +717,7 @@ pub(super) fn emit_json(out: &mut dyn Write, unused: &[Unused]) -> Result<(), i3
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dx_adopt::dependency_sets::DependencySet;
+    use dx_adopt::dependency_sets::{DependencySet, DependencySetsError};
     use dx_adopt::lock_hubs;
     use dx_error::ErrorKind;
     use dx_plan::resolve::QueryResult;
@@ -799,6 +803,7 @@ mod tests {
                 locks: Vec::new(),
                 scopes: Vec::new(),
                 repository: None,
+                unread: None,
             }),
             request: Selection::Full,
         }
@@ -1349,6 +1354,44 @@ mod tests {
             find_missing(root, &resolved, &NoQuery, &[]),
             ErrorKind::Failure,
             &lock,
+        );
+    }
+
+    #[test]
+    fn a_set_dx_could_not_read_leaves_the_others_checked() {
+        let dir = dx_test_scratch::tempdir("dx-exec-update-");
+        let root = dir.path();
+        let mut resolved = cargo_set(root, "[package\n");
+        resolved[0].set.unread = Some(DependencySetsError::InvalidToml {
+            detail: "line 1".to_owned(),
+            rel: "rs/Cargo.toml".to_owned(),
+        });
+        write_file(root, &format!("rs/{}", Ecosystem::Cargo.lockfile()), "");
+        let go = format!("svc/{}", manifest_of(Ecosystem::Go));
+        write_file(
+            root,
+            &go,
+            "module example.com/svc\n\ngo 1.22\n\nrequire github.com/a/b v1.0.0\n",
+        );
+        write_file(
+            root,
+            "svc/main.go",
+            "package main\n\nimport \"github.com/c/d\"\n",
+        );
+        resolved.push(target("go", Ecosystem::Go, &go));
+        let unused = find(root, &resolved, &NoQuery, &[]).expect("unused");
+        let missing = find_missing(root, &resolved, &NoQuery, &[]).expect("missing");
+        assert_eq!(
+            unused
+                .iter()
+                .map(|dep| (dep.set.as_str(), dep.name.as_str()))
+                .chain(
+                    missing
+                        .iter()
+                        .map(|dep| (dep.set.as_str(), dep.name.as_str()))
+                )
+                .collect::<Vec<_>>(),
+            [("go", "github.com/a/b"), ("go", "github.com/c/d")]
         );
     }
 

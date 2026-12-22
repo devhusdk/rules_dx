@@ -87,7 +87,7 @@ extern crate alloc;
 use dx_error::DxError;
 use dx_error::code::ErrorCode;
 use dx_error::stdio::counted;
-use dx_os_sys::fs::{is_remote, make_writable, space as disk_usage};
+use dx_os_sys::fs::{is_remote, space as disk_usage};
 use std::ffi::{OsStr, OsString};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -1279,8 +1279,7 @@ fn first_line_within(argv: Vec<OsString>, stop: &dyn Fn() -> Option<i32>) -> Opt
 #[must_use]
 #[inline]
 pub fn remove_tree(path: &Path) -> bool {
-    if fs::remove_dir_all(path).is_err() {
-        make_writable(path);
+    if dx_tool_sys::fs::remove_tree(path).is_err() {
         dx_atomic_fs::discard_dir(path);
     }
     !path.exists()

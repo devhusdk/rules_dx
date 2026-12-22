@@ -1,0 +1,13 @@
+producer //core/quality/testdata:matrix_perl_lint_guards
+capability LINT
+stages 1
+stage perlcritic classes=perl sources=matrix/perlcritic_guards.pl
+completed_rounds 1
+convergence STABLE
+initial 2
+initial ERROR perlcritic guard/warnings_not_fatal matrix/perlcritic_guards.pl 26 26 fixable=false "`use warnings` lets the program run on: write `use warnings FATAL => 'all';`"
+initial ERROR perlcritic guard/reasonless_no_critic matrix/perlcritic_guards.pl 91 91 fixable=false "a `## no critic (Policy)` needs a reason: add `# <why>` after the policy list"
+terminal 2
+terminal ERROR perlcritic guard/warnings_not_fatal matrix/perlcritic_guards.pl 26 26 fixable=false "`use warnings` lets the program run on: write `use warnings FATAL => 'all';`"
+terminal ERROR perlcritic guard/reasonless_no_critic matrix/perlcritic_guards.pl 91 91 fixable=false "a `## no critic (Policy)` needs a reason: add `# <why>` after the policy list"
+replacements 0

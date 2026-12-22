@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
+	"github.com/devhusdk/rules_dx/gazelle/common/treesitter"
 )
 
 func TestParseImportsSingleType(t *testing.T) {
@@ -220,6 +221,29 @@ func TestTopModuleRec(t *testing.T) {
 		if got := parsedFacts(tc.src).topModule(); got != tc.want {
 			t.Errorf("%s: topModule = %q, want %q", tc.name, got, tc.want)
 		}
+	}
+}
+
+func TestGrammarReadsRecAndOpenType(t *testing.T) {
+	src := []byte("module rec Acme.Demo\n\nopen type System.Math\n\nlet x = 1\n")
+	tree := treesitter.Parse(grammar(), src)
+	defer tree.Release()
+	if tree.HasError {
+		t.Fatal("parse has errors")
+	}
+	module := tree.FirstChild(tree.Root, "named_module")
+	if module == nil {
+		t.Fatal("no named_module at the top of the tree")
+	}
+	if got := tree.Dotted(tree.FirstChild(module, "long_identifier")); got != "Acme.Demo" {
+		t.Errorf("module name = %q, want Acme.Demo", got)
+	}
+	open := tree.FirstChild(module, "import_decl")
+	if open == nil {
+		t.Fatal("no import_decl in the module")
+	}
+	if got := tree.Dotted(tree.FirstChild(open, "long_identifier")); got != "System.Math" {
+		t.Errorf("open type path = %q, want System.Math", got)
 	}
 }
 

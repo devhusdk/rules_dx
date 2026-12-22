@@ -146,7 +146,7 @@ fn make_writable(path: &Path) {
 #[cfg(not(unix))]
 #[track_caller]
 fn make_writable(path: &Path) {
-    dx_os_sys_core::fs::make_writable(path);
+    dx_tool_sys::fs::make_writable(path);
     let readonly = fs::metadata(path)
         .unwrap_or_else(|error| panic!("stat {}: {error}", path.display()))
         .permissions()

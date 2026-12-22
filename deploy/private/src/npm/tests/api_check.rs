@@ -8,7 +8,6 @@ use crate::npm::npm_deploy_main_checked;
 use crate::npm::pack::{NpmPack, npm_create_pack};
 use crate::stage::tempfile_stage_dir;
 use crate::test_support::{closed_origin, fake_env, scratch_dir, static_registry, stub_tool};
-use dx_process_core::capture;
 use std::fs;
 use std::path::Path;
 
@@ -38,13 +37,7 @@ fn api_check_without_a_published_baseline_is_a_first_release() {
     let unused = dir.join("api-extractor");
     let repo = dir.join("repo");
     fs::create_dir_all(&repo).expect("repo");
-    drop(
-        capture::run_checked(
-            capture::git(&repo).args(["init", "-q"]),
-            capture::DEFAULT_TIMEOUT,
-        )
-        .expect("git init"),
-    );
+    dx_test_git::init_main(&repo, &repo);
     let repo_dir = repo.display().to_string();
     let closed = closed_origin();
     let check = NpmApiCheck {

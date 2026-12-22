@@ -1,13 +1,12 @@
 """D real quality aspects."""
 
 load("//core/quality:compile_check.bzl", "compile_check_aspect", "compile_check_hook")
-load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_make_aspect", "real_member")
+load("//core/quality:real_core.bzl", "real_config", "real_make_aspect", "real_member")
 
 visibility(["//core/quality/testdata", "//d/tests", "//tools/testing/conformance", "@dx_quality//..."])
 
 TOOLS = {
     "dscanner": {
-        "config": real_config_flag("//config:config_dscanner"),
         "kind": "file",
         "resources": "tiny",
     },
@@ -19,17 +18,8 @@ TOOLS = {
 
 SHARD_SPECS = {
     "real_d_typecheck": {
-        "capability": "typecheck",
         "doc": "Additive D typecheck family aspect (ldc replay of the compile action).",
         "requires": [compile_check_aspect],
-    },
-    "real_d_format": {
-        "capability": "format",
-        "doc": "Additive D format family aspect (typos).",
-    },
-    "real_d_lint": {
-        "capability": "lint",
-        "doc": "Additive D lint family aspect (dscanner, typos).",
     },
 }
 
@@ -42,8 +32,6 @@ _CFG = real_config(
 )
 
 MEMBER = real_member(_CFG)
-
-real_d_format_aspect = real_make_aspect(_CFG, "real_d_format")
 
 real_d_lint_aspect = real_make_aspect(_CFG, "real_d_lint")
 

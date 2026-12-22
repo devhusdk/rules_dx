@@ -112,6 +112,7 @@ fn routes_resolve_against_the_directory_of_the_page() {
     );
     assert_eq!(resolve_route("a.md", "../b.md"), None);
     assert_eq!(resolve_route("cli/a.md", "../../b.md"), None);
+    assert_eq!(resolve_route("a.md", "/b.md"), None);
 }
 
 #[test]

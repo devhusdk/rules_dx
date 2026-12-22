@@ -16,7 +16,7 @@ Upstream: bazelbuild/rules_android#541
          "Configuration",
 --- a/tools/android/BUILD
 +++ b/tools/android/BUILD
-@@ -97,9 +97,11 @@
+@@ -102,9 +102,11 @@
          "@rules_android_maven//:com_android_tools_desugar_jdk_libs_configuration_nio",
      ],
      outs = ["full_desugar_jdk_libs_config.json"],
@@ -30,7 +30,7 @@ Upstream: bazelbuild/rules_android#541
      visibility = ["//visibility:public"],
  )
  
-@@ -109,9 +111,11 @@
+@@ -114,9 +116,11 @@
          "@rules_android_maven//:com_android_tools_desugar_jdk_libs_configuration_minimal",
      ],
      outs = ["minimal_desugar_jdk_libs_config.json"],

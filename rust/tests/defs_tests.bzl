@@ -9,7 +9,7 @@ load("//core:platform_key.bzl", "strip_exe")
 load("//core/quality:sources.bzl", "KNOWN_SEMANTIC_FILE_CLASSES", "RUST")
 load("//core/testing:defs.bzl", "coverage_subject_settings", "expect_equal", "starlark_test", "target_test")
 
-visibility(["//cli/...", "//rust/..."])
+visibility(["//rust/..."])
 
 def rust_wrapper_registry_tests(name, size):
     """Instantiates Rust wrapper registry tests."""
@@ -214,7 +214,9 @@ def _native_coverage_impl(ctx):
     )
     run_env = target[RunEnvironmentInfo].environment
     script = run_env.get("CC_CODE_COVERAGE_SCRIPT", "")
-    asserts.true(env, strip_exe(script).endswith("/tools/coverage/collect/collect_native"), "CC_CODE_COVERAGE_SCRIPT=" + script)
+    collector, _, subcommand = script.partition(" ")
+    asserts.true(env, strip_exe(collector).endswith("/tools/coverage/collect/collect_native"), "CC_CODE_COVERAGE_SCRIPT=" + script)
+    asserts.equals(env, "collect_native", subcommand)
     asserts.true(env, strip_exe(run_env.get("LLVM_COV", "")).endswith("llvm-cov"), "LLVM_COV=" + run_env.get("LLVM_COV", ""))
     asserts.true(env, strip_exe(run_env.get("LLVM_PROFDATA", "")).endswith("llvm-profdata"), "LLVM_PROFDATA=" + run_env.get("LLVM_PROFDATA", ""))
     return analysistest.end(env)
@@ -277,42 +279,6 @@ def rust_lints_forward_tests(name, target, expected):
         size = "small",
         target_under_test = target,
         expected = expected,
-    )
-
-def _crate_srcs(target):
-    if rust_common.test_crate_info in target:
-        crate = target[rust_common.test_crate_info].crate
-    else:
-        crate = target[rust_common.crate_info]
-    return crate.name, [src.short_path for src in crate.srcs.to_list()]
-
-def _test_srcs_split_impl(ctx):
-    env = analysistest.begin(ctx)
-    test_name, test_srcs = _crate_srcs(analysistest.target_under_test(env))
-    lib_name, lib_srcs = _crate_srcs(ctx.attr.lib)
-    asserts.equals(env, lib_name, test_name)
-    asserts.false(env, ctx.attr.test_src in lib_srcs, "{} is in the library srcs".format(ctx.attr.test_src))
-    asserts.true(env, ctx.attr.test_src in test_srcs, "{} is missing from the test srcs".format(ctx.attr.test_src))
-    for src in lib_srcs:
-        asserts.true(env, src in test_srcs, "{} is missing from the test srcs".format(src))
-    return analysistest.end(env)
-
-_test_srcs_split_test = analysistest.make(
-    _test_srcs_split_impl,
-    attrs = {
-        "lib": attr.label(mandatory = True),
-        "test_src": attr.string(mandatory = True),
-    },
-)
-
-def rust_test_srcs_split_tests(name, lib, test, test_src, size = "small"):
-    """Asserts a test_srcs-only file builds only into the unit test."""
-    _test_srcs_split_test(
-        name = name,
-        size = size,
-        target_under_test = test,
-        lib = lib,
-        test_src = test_src,
     )
 
 def _browser_cell_impl(env, target):
@@ -408,29 +374,6 @@ def rust_browser_wasm_bindgen_tests(name, target, direct):
         name = name,
         size = "small",
         direct = direct,
-        target_under_test = target,
-    )
-
-def _msvc_opt_pdb_impl(ctx):
-    env = analysistest.begin(ctx)
-    target = analysistest.target_under_test(env)
-    pdbs = [f.basename for f in target[OutputGroupInfo].pdb_file.to_list()]
-    asserts.equals(env, [ctx.attr.expected], pdbs)
-    return analysistest.end(env)
-
-_msvc_opt_pdb_test = analysistest.make(
-    _msvc_opt_pdb_impl,
-    attrs = {"expected": attr.string()},
-    config_settings = {"//command_line_option:compilation_mode": "opt"},
-)
-
-def rust_msvc_opt_pdb_tests(name, target, expected):
-    """Asserts an MSVC opt rust_binary declares exactly its own PDB."""
-    _msvc_opt_pdb_test(
-        name = name,
-        size = "small",
-        expected = expected,
-        target_compatible_with = ["@platforms//os:windows"],
         target_under_test = target,
     )
 

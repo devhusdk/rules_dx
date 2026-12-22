@@ -13,7 +13,7 @@ Upstream: none (rules_dx only: needs @llvm hermetic toolchain)
          ar = paths.join(paths.dirname(ar), "ar")
  
      return struct(
-@@ -626,7 +627,7 @@
+@@ -651,7 +652,7 @@
          executable = c.cabal_wrapper,
          arguments = [json_args.path],
          resource_set = _cabal_resource_set(ctx.files.srcs),
@@ -22,7 +22,7 @@ Upstream: none (rules_dx only: needs @llvm hermetic toolchain)
          tools = attr_tools +
                  [c.cabal_wrapper, ctx.executable._runghc, hs.toolchain.cc_wrapper.as_tool] +
                  hs.tools_config.tools_for_ghc,
-@@ -798,6 +799,11 @@
+@@ -825,6 +826,11 @@
              cfg = "exec",
              default = Label("@rules_haskell//haskell:runghc"),
          ),
@@ -34,7 +34,7 @@ Upstream: none (rules_dx only: needs @llvm hermetic toolchain)
          "_cc_toolchain": attr.label(
              default = Label("@rules_cc//cc:current_cc_toolchain"),
          ),
-@@ -952,7 +958,7 @@
+@@ -979,7 +985,7 @@
          executable = c.cabal_wrapper,
          arguments = [json_args.path],
          resource_set = _cabal_resource_set(ctx.files.srcs),
@@ -43,7 +43,7 @@ Upstream: none (rules_dx only: needs @llvm hermetic toolchain)
          outputs = [
              package_database,
              binary,
-@@ -1059,6 +1065,11 @@
+@@ -1088,6 +1094,11 @@
              cfg = "exec",
              default = Label("@rules_haskell//haskell:runghc"),
          ),

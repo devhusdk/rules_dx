@@ -28,6 +28,17 @@
     },
     "version": "6.4.2"
   },
+  "swift_macos": {
+    "cells": {
+      "macos_arm64": {
+        "sha256": "0a7d8489900d21dbf5f0187cb570e646a4c0226d0ddef2cbde8c7f54dfe79736",
+        "urls": [
+          "https://download.swift.org/swift-6.4.2-release/xcode/swift-6.4.2-RELEASE/swift-6.4.2-RELEASE-osx.pkg"
+        ]
+      }
+    },
+    "version": "6.4.2"
+  },
   "swift_windows": {
     "cells": {
       "windows_arm64": {

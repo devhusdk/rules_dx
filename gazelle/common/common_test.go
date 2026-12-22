@@ -840,22 +840,21 @@ func TestIncompleteJS(t *testing.T) {
 	}
 }
 
-func TestGenruleOutputs(t *testing.T) {
-	file, err := rule.LoadData("BUILD.bazel", "pkg", []byte(`genrule(name = "a", outs = ["a.txt", "b.txt"], cmd = "")
+func TestRuleOutputs(t *testing.T) {
+	file, err := rule.LoadData("BUILD.bazel", "pkg", []byte(`genrule(name = "a", outs = ["a.txt", ":b.txt"], cmd = "")
 
 filegroup(name = "c", srcs = ["c.txt"])
 
-genrule(name = "d", outs = ["d.txt"], cmd = "")
+copy_file(name = "d", src = "c.txt", out = "d.txt")
+
+genrule(name = "e", outs = ["e.txt"] + select({":x": ["x.txt"]}), cmd = "")
 `))
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]bool{"a.txt": true, "b.txt": true, "d.txt": true}
-	if got := GenruleOutputs(file); !reflect.DeepEqual(got, want) {
-		t.Errorf("GenruleOutputs = %v, want %v", got, want)
-	}
-	if got := GenruleOutputs(nil); len(got) != 0 {
-		t.Errorf("GenruleOutputs(nil) = %v, want empty", got)
+	want := map[string]bool{"a.txt": true, "b.txt": true, "d.txt": true, "e.txt": true, "x.txt": true}
+	if got := RuleOutputs(file.Rules...); !reflect.DeepEqual(got, want) {
+		t.Errorf("RuleOutputs = %v, want %v", got, want)
 	}
 }
 

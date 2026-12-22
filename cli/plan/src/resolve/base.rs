@@ -227,6 +227,7 @@ mod tests {
 
     #[test]
     fn outside_git_says_so_instead_of_blaming_the_default_branch() {
+        dx_test_git::pin_git();
         let dir = dx_test_scratch::tempdir("dx-plan-");
         let runner = GitRunner;
         let Err(PlanError::Git(message)) = base_commit(dir.path(), &runner) else {

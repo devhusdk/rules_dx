@@ -1,4 +1,4 @@
-use super::common::{FileFinding, ParseError, as_text, code_name, known_spelled};
+use super::common::{FileFinding, ParseError, as_text, code_name, json_position, known_spelled};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "tflint";
@@ -12,21 +12,6 @@ fn severity(value: &serde_json::Value) -> Result<ToolSeverity, ParseError> {
             TOOL,
             format!("unknown severity {other:?}"),
         )),
-    }
-}
-
-fn number(value: &serde_json::Value, key: &str) -> u64 {
-    value
-        .get(key)
-        .and_then(serde_json::Value::as_u64)
-        .unwrap_or(1)
-        .max(1)
-}
-
-fn position(value: &serde_json::Value) -> TextPosition {
-    TextPosition {
-        line: number(value, "line"),
-        column: number(value, "column"),
     }
 }
 
@@ -48,11 +33,8 @@ fn located<'input>(
         .ok_or_else(|| ParseError::shape(TOOL, "range without filename"))?;
     let file = known_spelled(TOOL, files, name)?;
     let message = message.replace(name, &dx_path_core::posix_str(name));
-    let start = position(range.get("start").unwrap_or(&serde_json::Value::Null));
-    let end = range
-        .get("end")
-        .map(position)
-        .filter(|end| (end.line, end.column) > (start.line, start.column));
+    let start = range.get("start").map_or(TextPosition::FILE, json_position);
+    let end = range.get("end").map(json_position);
     Ok(Located {
         end,
         file,

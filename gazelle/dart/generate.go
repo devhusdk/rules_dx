@@ -107,7 +107,10 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			onDisk[f] = true
 		}
 	}
-	genOuts := common.GenruleOutputs(args.File)
+	var genOuts map[string]bool
+	if args.File != nil {
+		genOuts = common.RuleOutputs(args.File.Rules...)
+	}
 
 	libFiles := make(map[string]bool, len(lib))
 	for _, f := range lib {

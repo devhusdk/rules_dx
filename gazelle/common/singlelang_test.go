@@ -1337,7 +1337,7 @@ func TestKeepSelects(t *testing.T) {
 		`SRCS + ` + onWindows:                 `SRCS + ` + onWindows,
 		`["a.dot"] + selects.with_or({"//os:mac": ["w.dot"]})`: `["a.dot", "v.dot"] + selects.with_or({"//os:mac": ["w.dot"]})`,
 	} {
-		got := KeepSelects("pkg", []string{"a.dot", "v.dot", "w.dot"}).Merge(expr(old))
+		got := KeepSelects(label.New("", "pkg", "app"), []string{"a.dot", "v.dot", "w.dot"}).Merge(expr(old))
 		if got, want := build.FormatString(got), build.FormatString(expr(want)); got != want {
 			t.Errorf("merging into %s gave %s, want %s", old, got, want)
 		}

@@ -12,12 +12,12 @@ pub(crate) fn pypi_assess(scope: &str, version: &str) -> VersionScope {
     if scope_trimmed.is_empty() {
         return VersionScope::Unaffected;
     }
-    let Ok(locked) = Version::from_str(version.trim()) else {
-        return VersionScope::Incomplete;
-    };
     if scope_trimmed == "*" {
         return VersionScope::Affected;
     }
+    let Ok(locked) = Version::from_str(version.trim()) else {
+        return VersionScope::Incomplete;
+    };
     let mut affected = true;
     for part in scope_trimmed.split(',') {
         let Some((op, text)) = split_clause(part) else {

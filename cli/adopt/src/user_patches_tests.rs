@@ -405,12 +405,10 @@ fn a_consumer_without_cpp_gets_no_override_for_a_dev_only_module() {
 }
 
 #[test]
-fn a_bare_consumer_gets_the_with_cfg_patch_the_llvm_runtimes_need() {
+fn a_bare_consumer_gets_the_llvm_patches() {
     let (_dir, plan) = plan_for(CONSUMER, MODULES);
     assert!(
-        included(&plan)
-            .single_version_override("with_cfg.bzl")
-            .is_ok(),
+        included(&plan).single_version_override("llvm").is_ok(),
         "{plan:?}"
     );
 }
@@ -507,6 +505,28 @@ fn keeps_a_prebuilt_runtimes_tag_the_consumer_has() {
     let include = llvm_include(&module);
     let tags = runtimes_tags(&include);
     assert!(tags.is_empty(), "{tags:?}");
+}
+
+fn imports(include: &ModuleFile) -> Vec<Option<&str>> {
+    include
+        .calls_named("use_repo")
+        .map(|call| first_str(call, 1, "repo_name"))
+        .collect()
+}
+
+#[test]
+fn imports_the_repository_the_llvm_extension_asks_the_root_module_for() {
+    assert_eq!(imports(&llvm_include(CONSUMER)), [Some("llvm-project")]);
+}
+
+#[test]
+fn leaves_the_llvm_import_to_a_consumer_that_uses_the_extension() {
+    let module = format!(
+        "{CONSUMER}bazel_dep(name = \"llvm\", version = \"0.8.27\")\nllvm = use_extension(\"@llvm//extensions:llvm.bzl\", \"llvm\")\nuse_repo(llvm, \"llvm-project\")\n"
+    );
+    let include = llvm_include(&module);
+    assert_eq!(runtimes_tags(&include).len(), 1);
+    assert_eq!(imports(&include), []);
 }
 
 #[test]

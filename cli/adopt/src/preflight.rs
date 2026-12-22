@@ -15,10 +15,9 @@ use crate::preset_fragment::{PRESET_FILE, collision_lines, render};
 pub const RULES_DX_DEPS: &[(&str, &str)] = &[
     ("rules_rs", "0.2.7"),
     ("package_metadata", "0.0.15"),
-    ("rules_cc", "0.2.30"),
+    ("rules_cc", "0.2.31"),
     ("rules_cc_autoconf", "0.39.0"),
-    ("llvm", "0.8.27"),
-    ("with_cfg.bzl", "0.12.0"),
+    ("llvm", "0.8.28"),
     ("windows_support", "0.5.0"),
     ("google_benchmark", "1.10.0"),
     ("libpfm", "4.11.0.bcr.2"),
@@ -30,7 +29,7 @@ pub const RULES_DX_DEPS: &[(&str, &str)] = &[
     ("rules_apple", "5.5.0"),
     ("platforms", "1.1.0"),
     ("bazel_skylib", "1.9.2"),
-    ("protobuf", "37.0-rc3"),
+    ("protobuf", "37.1"),
     ("rules_java", "10.0.0"),
     ("rules_android", "0.8.2"),
     ("rules_kotlin", "2.5.0"),
@@ -448,7 +447,7 @@ fn toolchain_conflicts(sources: &[Source<'_>], snippet: Option<&ModuleFile>) -> 
                     before: format!("{binding}.toolchain ({}:{})", source.file, call.line),
                     file: source.file.clone(),
                     hard: false,
-                    hint: "root-module toolchains win over dependency modules, so yours is used; nothing to change".to_owned(),
+                    hint: "rules_dx uses its own Python: name its version with python.toolchain of @rules_dx//python:extensions.bzl, or keep yours with register_toolchains(\"@pythons_hub//:all\")".to_owned(),
                     kind: Kind::ToolchainConflict,
                     line: call.line,
                     subject: "python".to_owned(),
@@ -816,6 +815,7 @@ mod tests {
         let found = toolchain_findings(module);
         assert_eq!(found.len(), 1, "{found:?}");
         assert!(!found[0].hard && found[0].subject == "python");
+        assert!(found[0].hint.contains("@pythons_hub//:all"));
     }
 
     #[test]

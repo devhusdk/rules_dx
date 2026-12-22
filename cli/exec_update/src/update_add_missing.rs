@@ -262,6 +262,7 @@ mod tests {
                 locks: vec![lock.to_owned()],
                 scopes: Vec::new(),
                 repository: None,
+                unread: None,
             }),
             request: Selection::Full,
         }

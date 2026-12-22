@@ -8,7 +8,6 @@ use crate::ToolSeverity;
 
 #[derive(Debug, Deserialize)]
 struct KeepSortedLines {
-    end: u64,
     start: u64,
 }
 
@@ -76,12 +75,6 @@ pub fn parse_keep_sorted_lint(
         if report.message.trim().is_empty() {
             return Err(ParseError::Shape {
                 detail: "finding with empty message".to_owned(),
-                tool: TOOL,
-            });
-        }
-        if report.lines.start < 1 || report.lines.end < report.lines.start {
-            return Err(ParseError::Shape {
-                detail: format!("bad lines {}:{}", report.lines.start, report.lines.end),
                 tool: TOOL,
             });
         }

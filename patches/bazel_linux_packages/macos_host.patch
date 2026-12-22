@@ -1,0 +1,52 @@
+Upstream: held (lukasoyen/bazel_linux_packages)
+diff --git a/MODULE.bazel b/MODULE.bazel
+index f031c2c..63e387a 100644
+--- a/MODULE.bazel
++++ b/MODULE.bazel
+@@ -44,6 +44,8 @@ http_archive(
+ )
+ 
+ bazel_lib_toolchains = use_extension("@bazel_lib//lib:extensions.bzl", "toolchains")
++use_repo(bazel_lib_toolchains, "zstd_darwin_amd64")
++use_repo(bazel_lib_toolchains, "zstd_darwin_arm64")
+ use_repo(bazel_lib_toolchains, "zstd_linux_amd64")
+ use_repo(bazel_lib_toolchains, "zstd_linux_arm64")
+ 
+diff --git a/apt/private/deb_install.bzl b/apt/private/deb_install.bzl
+index 7907b38..d8e5f2b 100644
+--- a/apt/private/deb_install.bzl
++++ b/apt/private/deb_install.bzl
+@@ -261,8 +261,8 @@ def is_install_reproducible(attrs):
+     return not (absolute_interpreter or attrs.add_files or attrs.post_install_cmd)
+ 
+ def _deb_install_impl(rctx):
+-    busybox = util.get_host_tool(rctx, "busybox", "bin/busybox")
+-    patchelf = util.get_host_tool(rctx, "patchelf", "bin/patchelf")
++    busybox = util.get_applet_runner(rctx)
++    patchelf = util.get_host_tool(rctx, "patchelf", "bin/patchelf") if rctx.attr.fix_rpath_with_patchelf else None
+     zstd = util.get_host_tool(rctx, "zstd", "zstd")
+     index = json.decode(rctx.read(util.get_repo_path(rctx, rctx.attr.source, "index.json")))
+     interpreter_path = None
+diff --git a/apt/private/util.bzl b/apt/private/util.bzl
+index a4d8618..dc27419 100644
+--- a/apt/private/util.bzl
++++ b/apt/private/util.bzl
+@@ -54,11 +54,18 @@ def _get_host_tool(rctx, repo, name):
+         name,
+     ))))
+ 
++def _get_applet_runner(rctx):
++    """Returns the program that runs `tar`, `ln` and `find` by name: the pinned busybox, or on macOS, which busybox has no build for, `env` with the tools of the system."""
++    if repo_utils.is_darwin(rctx):
++        return "/usr/bin/env"
++    return _get_host_tool(rctx, "busybox", "bin/busybox")
++
+ util = struct(
+     sanitize = _sanitize,
+     set_dict = _set_dict,
+     get_dict = _get_dict,
+     warning = _warning,
+     get_repo_path = _get_repo_path,
++    get_applet_runner = _get_applet_runner,
+     get_host_tool = _get_host_tool,
+ )

@@ -36,6 +36,13 @@ and `dx update` read `cabal.project.freeze`.
 sublibrary of another package is recorded as `lib:<sub>`. Depend on it as
 `<pkg>:<sub>`; the hub builds it as `<pkg>-lib-<sub>`.
 
+The lock covers every platform that rules_dx has a GHC for, and it is the same
+on every host. A package that only some platforms need lists them in
+`cabal_platforms`. Dependencies and tools that differ between platforms are in
+`cabal_platform_deps` and `cabal_platform_tools`. All platforms use one version
+of a package. If the packages cannot be resolved for a platform, `dx generate`
+prints the reason and the hub has no targets for that platform.
+
 rules_dx does not resolve `stack.yaml.lock`. `dx update` on a set whose only
 lock is `stack.yaml.lock` tells you to resolve it first.
 

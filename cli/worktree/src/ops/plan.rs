@@ -635,20 +635,19 @@ pub(super) fn drop_config(
     .unwrap_or(Some("busy"))
 }
 
+pub(super) fn install_base_in_use(servers: &[Server], dir: &Path) -> bool {
+    servers.iter().any(|server| {
+        server
+            .install_base
+            .as_deref()
+            .is_none_or(|used| same_path(used, dir))
+    })
+}
+
 pub(super) fn unused_install_bases(servers: &[Server], roots: &[PathBuf]) -> Vec<PathBuf> {
-    if servers.iter().any(|server| server.install_base.is_none()) {
-        return Vec::new();
-    }
     scan_install_bases(roots)
         .into_iter()
-        .filter(|dir| {
-            !servers.iter().any(|server| {
-                server
-                    .install_base
-                    .as_deref()
-                    .is_some_and(|used| same_path(used, dir))
-            })
-        })
+        .filter(|dir| !install_base_in_use(servers, dir))
         .collect()
 }
 

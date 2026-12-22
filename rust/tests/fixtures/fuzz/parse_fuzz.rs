@@ -1,6 +1,3 @@
-//! Fuzz target of the parse fixture. It calls the C runtime's `abort`, which libFuzzer catches on
-//! every OS: on Windows `std::process::abort` ends the process without a signal.
-
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;

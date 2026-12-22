@@ -161,6 +161,13 @@ impl Failure {
             } => {
                 failure.status = *status;
                 failure.excerpt = excerpt.clone().map(Box::new);
+                if let Some(hint) = excerpt
+                    .as_ref()
+                    .and_then(|kept| bazel_hint::starlark_fail(&kept.text))
+                {
+                    hint.code.clone_into(&mut failure.code);
+                    failure.next = Some(plain_step(&hint.next).to_owned());
+                }
             }
             ResolveError::QueryFailed {
                 failure:
@@ -625,6 +632,25 @@ mod tests {
         assert_eq!(scope.code, "invalid_scope");
         assert_eq!(scope.cause(), Cause::Input);
         assert_eq!(scope.exit, pre_exec_code());
+    }
+
+    #[test]
+    fn a_query_that_a_macro_stops_names_the_macro_call() {
+        let excerpt = Excerpt {
+            text: "ERROR: Traceback (most recent call last):\n\tFile \"/w/a/BUILD.bazel\", line 7, column 8, in <toplevel>\n\t\tdx_app(name = \"app\")\n\tFile \"/w/defs.bzl\", line 5, column 13, in dx_app\n\t\tfail(\"set `main`\")\nError: set `main`".to_owned(),
+            truncated: false,
+        };
+        let failure = Failure::resolve(&query_error(QueryFailure::Exit {
+            status: Some(7i32),
+            excerpt: Some(excerpt.clone()),
+        }));
+        assert_eq!(failure.code, "starlark_fail");
+        assert_eq!(failure.excerpt.as_deref(), Some(&excerpt));
+        assert_eq!(failure.exit, pre_exec_code());
+        let event = error_event_of(&failure).expect("event");
+        let next = event["next"].as_str().expect("next");
+        assert!(next.contains("/w/a/BUILD.bazel:7:8"), "{next}");
+        assert!(!next.starts_with("next: "), "{next}");
     }
 
     #[test]

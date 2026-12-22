@@ -144,6 +144,14 @@ def launcher_descriptor(ocamlrun, bytecode):
     """Returns the native launcher descriptor that runs one bytecode file on the runfiles ocamlrun."""
     return "program={}\npath={}\n".format(ocamlrun, bytecode)
 
+def _launcher_providers(ctx, launcher, runfiles, run_environment, metadata_files = []):
+    return [
+        DefaultInfo(executable = launcher, files = depset([launcher]), runfiles = runfiles),
+        coverage_common.instrumented_files_info(ctx, dependency_attributes = ["upstream"], metadata_files = metadata_files),
+        dx_quality_sources(ctx.files.srcs, _OCAML, str(ctx.label)),
+        run_environment,
+    ]
+
 def _run_environment_info(ctx, upstream):
     return dx_run_environment(ctx, upstream[RunEnvironmentInfo] if RunEnvironmentInfo in upstream else None)
 
@@ -185,12 +193,8 @@ def _coverage_launcher(ctx, upstream, inner, files, native, runtime_runfiles = [
         to_lcov.default_runfiles,
         ctx.attr._bisect_collect[DefaultInfo].default_runfiles,
     ])
-    return [
-        DefaultInfo(executable = launcher, files = depset([launcher]), runfiles = runfiles),
-        coverage_common.instrumented_files_info(ctx, dependency_attributes = ["upstream"], metadata_files = native.metadata),
-        dx_quality_sources(ctx.files.srcs, _OCAML, str(ctx.label)),
-        RunEnvironmentInfo(environment = env, inherited_environment = _run_environment_info(ctx, upstream).inherited_environment),
-    ]
+    run_environment = RunEnvironmentInfo(environment = env, inherited_environment = _run_environment_info(ctx, upstream).inherited_environment)
+    return _launcher_providers(ctx, launcher, runfiles, run_environment, native.metadata)
 
 def _bytecode_coverage_launcher(ctx, upstream, bytecode):
     runtime = ctx.attr._ocamlrun[DefaultInfo]
@@ -218,24 +222,14 @@ def _launcher_impl(ctx):
         runfiles = ctx.runfiles([launcher, bytecode]).merge_all(
             [info.default_runfiles] + [dep[DefaultInfo].default_runfiles for dep in ctx.attr.data],
         )
-        return [
-            DefaultInfo(executable = launcher, files = depset([launcher]), runfiles = runfiles),
-            coverage_common.instrumented_files_info(ctx, dependency_attributes = ["upstream"]),
-            dx_quality_sources(ctx.files.srcs, _OCAML, str(ctx.label)),
-            _run_environment_info(ctx, upstream),
-        ]
+        return _launcher_providers(ctx, launcher, runfiles, _run_environment_info(ctx, upstream))
     runtime = ctx.attr._ocamlrun[DefaultInfo]
     ocamlrun = runtime.files.to_list()[0]
     launcher, _descriptor, launcher_runfiles = write_native_launcher(ctx, launcher_descriptor(runfiles_path(ctx.workspace_name, ocamlrun.short_path), runfiles_path(ctx.workspace_name, bytecode.short_path)))
     runfiles = ctx.runfiles([bytecode, ocamlrun]).merge_all(
         [launcher_runfiles, info.default_runfiles, runtime.default_runfiles] + [dep[DefaultInfo].default_runfiles for dep in ctx.attr.data],
     )
-    return [
-        DefaultInfo(executable = launcher, files = depset([launcher]), runfiles = runfiles),
-        coverage_common.instrumented_files_info(ctx, dependency_attributes = ["upstream"]),
-        dx_quality_sources(ctx.files.srcs, _OCAML, str(ctx.label)),
-        _run_environment_info(ctx, upstream),
-    ]
+    return _launcher_providers(ctx, launcher, runfiles, _run_environment_info(ctx, upstream))
 
 def _test_impl(ctx):
     """Runs _launcher_impl and reserves test_cpu CPUs for the test action."""

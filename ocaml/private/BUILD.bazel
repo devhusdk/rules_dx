@@ -47,6 +47,5 @@ module_srcs(
     srcs = glob([
         "*.BUILD.bazel",
         "*.bzl",
-        "*.BUILD.bazel",
     ]) + ["BUILD.bazel"],
 )

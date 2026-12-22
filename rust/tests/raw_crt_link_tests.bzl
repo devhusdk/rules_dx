@@ -4,6 +4,8 @@ load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_shared_library", "rust_test")
 load("//core:platform_analysistest.bzl", "platform_actions_test")
 
+visibility("private")
+
 _EXTRA_RUSTC_FLAG = str(Label("@rules_rust//rust/settings:extra_rustc_flag"))
 _STATIC_CRT = ["libcmt.lib", "libcmtd.lib"]
 _DYNAMIC_CRT = ["msvcrt.lib", "msvcrtd.lib"]

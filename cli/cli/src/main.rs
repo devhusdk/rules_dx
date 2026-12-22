@@ -278,7 +278,6 @@ fn main() {
     process::exit(code);
 }
 
-// LCOV_EXCL_START - reason: thin multicall shim, issue: 6517
 fn run_as_tool() -> Option<i32> {
     use dx_cli::multicall::{Tool, subcommand_for, tool_for};
     use dx_path::host::Os;
@@ -390,7 +389,6 @@ fn run_as_tool() -> Option<i32> {
         Tool::ApplePostAction => apple_post::run_process(&lossy(args)),
     })
 }
-// LCOV_EXCL_STOP - reason: end thin multicall shim, issue: 6517
 
 fn apply_bazel_sh(invocation: &Invocation) {
     use dx_process::bazel_sh::{BazelSh, explicit};
@@ -487,7 +485,6 @@ fn report_reaped(invocation: &Invocation, reaped: &[Reaped], err: &mut dyn Write
     pending
 }
 
-// LCOV_EXCL_START - reason: thin run shim, issue: 1055
 fn parse_invocation(
     env_get: &dyn Fn(&str) -> Option<String>,
     is_ci: bool,
@@ -538,7 +535,6 @@ fn parse_invocation(
     invocation.piped = !dx_output::stdout_is_terminal();
     Ok(invocation)
 }
-// LCOV_EXCL_STOP - reason: end thin run shim, issue: 1055
 
 fn init_run(invocation: &Invocation) -> Option<i32> {
     exec::set_usage_command(invocation.command);

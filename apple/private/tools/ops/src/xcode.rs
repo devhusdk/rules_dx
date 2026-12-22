@@ -1,8 +1,10 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use dx_error::tool::{Failure, missing, usage};
+
 use crate::signing::app_bundles;
-use crate::util::{Cmd, Env, Failure, Output, Runner, missing, usage};
+use crate::util::{Cmd, Env, Output, Runner};
 
 pub const XCRUN: &str = "/usr/bin/xcrun";
 pub const CODESIGN: &str = "/usr/bin/codesign";
@@ -89,6 +91,16 @@ pub(crate) fn components(version: &str) -> [u64; 3] {
         }
     }
     found
+}
+
+pub(crate) fn newest(versions: &[String]) -> &str {
+    versions.iter().fold("", |best, version| {
+        if best.is_empty() || components(version) > components(best) {
+            version
+        } else {
+            best
+        }
+    })
 }
 
 #[must_use]

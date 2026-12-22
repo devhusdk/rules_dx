@@ -3,6 +3,8 @@
 load("//cc/private/toolchain:unavailable.bzl", "GCC_UNSUPPORTED")
 load("//core:failure_test.bzl", "failure_test")
 
+visibility("private")
+
 def gcc_unsupported_tests(name):
     """Declares the test that the stub toolchain fails when used."""
     failure_test(

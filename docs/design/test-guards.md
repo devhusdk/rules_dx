@@ -17,6 +17,7 @@ The guards check the rules of `docs/design/tests.md`.
 - Flags precede `--`, patterns follow, so `-//pkg/...` excludes.
 - `action_replay_test` in `//tools/testing:action_replay.bzl` collects the spawn actions of its `targets` and their `deps` with an aspect and runs each one once in a scratch root, comparing the output bytes with the outputs Bazel wrote, so a replay that differs from the build, its remote cache hits included, fails. On macOS it selects the Xcode that the action's `XCODE_VERSION_OVERRIDE` names, as Bazel does. It is a cached test keyed on those actions and inputs. It lists the actions it does not replay: a tree artifact output, a param file, a tool runfiles tree input, or two inputs on one runfiles path.
 - `rebuilt_identical_test` in `//tools/testing:rebuilt_identical.bzl` builds its `target` in two configurations that differ only in `TZ`, so each build has its own output tree, and fails when an output file differs. With `in_exec`, the exec configuration differs in `TZ` too. `prebuilt_reproducible_test` in `//tools/prebuilt:reproducible.bzl` is one with `in_exec`, and `//tools/prebuilt:recipes_reproducible` holds one per prebuilt recipe.
+- `action_replay_test` with `mnemonics` replays only the actions with one of those mnemonics and builds only their inputs and outputs, as `//tools/testing:android_manifest_action_replay_test` does for the manifest merge of an APK.
 - `//tools/testing:action_replay_tests` holds one replay test per release language: C++, Go, Haskell, Java, Kotlin, Python, Rust and Scala.
 
 ## Prebuilt guards

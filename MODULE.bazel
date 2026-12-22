@@ -660,6 +660,7 @@ single_version_override(
         "//patches/rules_android:r8_globals_deterministic.patch",
         "//patches/rules_android:registered_toolchains_lazy.patch",
         "//patches/rules_android:sdk_from_toolchain.patch",
+        "//patches/rules_android:unread_manifest_merger_log.patch",
         "//patches/rules_android:zipper_genrules.patch",
     ],
     version = "0.8.2",

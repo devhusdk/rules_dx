@@ -1,24 +1,21 @@
 """Python real quality aspects."""
 
 load("@rules_py//py:defs.bzl", _PyInfo = "PyInfo")
-load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_context", "real_make_aspect", "real_member", "real_resolve_list", "real_search_list")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member", "real_resolve_list", "real_search_list")
 
 visibility(["//core/quality/testdata", "//python/tests", "//tools/testing/conformance", "@dx_quality//..."])
 
 TOOLS = {
     "pydoclint": {
-        "config": real_config_flag("//config:config_pydoclint"),
         "kind": "executable",
         "resources": "medium",
     },
     "ruff": {
         "capabilities": ["format", "lint"],
-        "config": real_config_flag("//config:config_ruff"),
         "kind": "file",
         "resources": "tiny",
     },
     "ty": {
-        "config": real_config_flag("//config:config_ty"),
         "kind": "file",
         "resources": "tiny",
     },

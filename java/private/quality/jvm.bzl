@@ -4,7 +4,7 @@ load("@rules_java//java/common:java_common.bzl", "java_common")
 load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load("//core/quality:family_hooks.bzl", "default_files_hook", "stage", "without")
 load("//core/quality:quality_tool.bzl", "quality_tool_binary")
-load("//core/quality:real_core.bzl", "real_classpath", "real_config", "real_config_flag", "real_context", "real_jvm_entry", "real_make_aspect", "real_member")
+load("//core/quality:real_core.bzl", "real_classpath", "real_config", "real_context", "real_jvm_entry", "real_make_aspect", "real_member")
 load("//java/private/quality:jvm_check.bzl", "JvmCheckInfo", "jvm_check_aspect")
 load("//java/private/quality:jvm_info.bzl", "JvmAndroidSdkInfo", "android_sdk_jars")
 load("//java/private/quality/tools:jar_lsp_tool.bzl", "PklLspToolInfo")
@@ -27,7 +27,6 @@ TOOLS = {
     },
     "pmd": {
         "capabilities": ["lint"],
-        "config": real_config_flag("//config:config_pmd"),
         "jvm_entry": real_jvm_entry("net.sourceforge.pmd.cli.PmdCli.mainWithoutExit", _runtime_classpath),
         "kind": "executable",
         "resources": "jvm_lint",
@@ -39,7 +38,6 @@ TOOLS = {
         "shard": "pkl",
     },
     "spotbugs": {
-        "config": real_config_flag("//config:config_spotbugs"),
         "capabilities": ["lint"],
         "jvm_entry": real_jvm_entry("edu.umd.cs.findbugs.LaunchAppropriateUI.main", _runtime_classpath),
         "kind": "executable",

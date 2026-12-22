@@ -1,17 +1,15 @@
 """Yaml real quality aspects."""
 
-load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_context", "real_make_aspect", "real_member")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 
 visibility("public")
 
 TOOLS = {
     "yamlfmt": {
-        "config": real_config_flag("//config:config_yamlfmt"),
         "kind": "file",
         "resources": "tiny",
     },
     "yamllint": {
-        "config": real_config_flag("//config:config_yamllint"),
         "kind": "executable",
         "resources": "tiny",
     },

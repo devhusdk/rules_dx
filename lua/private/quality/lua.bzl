@@ -1,25 +1,22 @@
 """Lua real quality aspects."""
 
 load("//core/quality:family_hooks.bzl", "stage")
-load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_context", "real_make_aspect", "real_member")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 load("//lua/private:providers.bzl", "LuaInfo")
 
 visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quality//..."])
 
 TOOLS = {
     "luals": {
-        "config": real_config_flag("//config:config_luals"),
         "fallback": "@rules_dx//config:tool_luals_default",
         "kind": "setting",
         "resources": "medium",
     },
     "selene": {
-        "config": real_config_flag("//config:config_selene"),
         "kind": "executable",
         "resources": "tiny",
     },
     "stylua": {
-        "config": real_config_flag("//config:config_stylua"),
         "kind": "file",
         "resources": "light",
     },

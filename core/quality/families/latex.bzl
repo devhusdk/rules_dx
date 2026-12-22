@@ -1,12 +1,11 @@
 """Latex real quality aspects."""
 
-load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_make_aspect", "real_member")
+load("//core/quality:real_core.bzl", "real_config", "real_make_aspect", "real_member")
 
 visibility("public")
 
 TOOLS = {
     "latexindent": {
-        "config": real_config_flag("//config:config_latexindent"),
         "fallback": "a latexindent executable",
         "kind": "file",
         "resources": "light",

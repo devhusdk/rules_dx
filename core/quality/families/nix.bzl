@@ -1,12 +1,11 @@
 """Nix real quality aspects."""
 
-load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_make_aspect", "real_member")
+load("//core/quality:real_core.bzl", "real_config", "real_make_aspect", "real_member")
 
 visibility("public")
 
 TOOLS = {
     "deadnix": {
-        "config": real_config_flag("//config:config_deadnix"),
         "kind": "executable",
         "resources": "light",
     },

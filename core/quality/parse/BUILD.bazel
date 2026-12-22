@@ -1,5 +1,5 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//core/quality/exec:crate_allowlist_tests.bzl", "QUALITY_PLAN_CRATES", "crate_allowlist_test")
+load("//core/quality/exec:crate_allowlist_tests.bzl", "QUALITY_PARSE_CRATES", "crate_allowlist_test")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:binary_exit_test.bzl", "binary_exit_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -8,13 +8,19 @@ load("//tools/visibility:visibility.bzl", "VIS_QUALITY")
 rust_library(
     name = "quality_parse_lib",
     srcs = [
+        "src/action.rs",
         "src/delegated.rs",
+        "src/entry.rs",
         "src/lib.rs",
+        "src/outcome.rs",
+        "src/session.rs",
     ],
     crate_name = "quality_parse",
     crate_root = "src/lib.rs",
-    visibility = VIS_QUALITY,
+    visibility = VIS_QUALITY + ["//cli/cli:__pkg__"],
     deps = [
+        "//cli/atomic_fs_core:dx_atomic_fs_core",
+        "//cli/digest:dx_digest",
         "//core/quality/adapter:quality_adapter",
         "//core/quality/adapter/common:quality_finding",
         "//core/quality/adapter/markup:quality_parsers_markup",
@@ -25,6 +31,7 @@ rust_library(
         "//core/quality/notebook:quality_notebook_lib",
         "//core/quality/result:quality_result",
         "@dx_crates//serde_json",
+        "@dx_crates//thiserror",
     ],
 )
 
@@ -32,14 +39,20 @@ rust_test(
     name = "quality_parse_lib_test",
     size = "small",
     srcs = [
+        "src/action.rs",
         "src/delegated.rs",
+        "src/entry.rs",
         "src/lib.rs",
+        "src/outcome.rs",
+        "src/session.rs",
         "src/tests.rs",
     ],
     coverage_lib = ":quality_parse_lib",
     crate_name = "quality_parse",
     crate_root = "src/lib.rs",
     deps = [
+        "//cli/atomic_fs_core:dx_atomic_fs_core",
+        "//cli/digest:dx_digest",
         "//cli/path_core:dx_path_core",
         "//cli/test_scratch:dx_test_scratch",
         "//core/quality/adapter:quality_adapter",
@@ -52,6 +65,7 @@ rust_test(
         "//core/quality/notebook:quality_notebook_lib",
         "//core/quality/result:quality_result",
         "@dx_crates//serde_json",
+        "@dx_crates//thiserror",
     ],
 )
 
@@ -62,7 +76,7 @@ rust_binary(
     crate_root = "src/main.rs",
     visibility = ["//visibility:public"],
     deps = [
-        "//core/quality/runner:quality_runner_lib",
+        ":quality_parse_lib",
         "//core/quality/worker:quality_worker",
     ],
 )
@@ -79,10 +93,10 @@ binary_exit_test(
 
 crate_allowlist_test(
     name = "crate_allowlist_test",
-    allowed = QUALITY_PLAN_CRATES,
+    allowed = QUALITY_PARSE_CRATES,
     required = [
         "quality_exec_schema",
-        "quality_runner",
+        "quality_parse",
     ],
     target_under_test = ":quality_parse",
 )

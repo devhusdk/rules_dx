@@ -308,7 +308,7 @@ fn run_as_tool() -> Option<i32> {
         Tool::QualityExec => quality_exec::run_cli(&lossy(args)),
         Tool::QualityParse => quality_worker::main_with(
             "quality_parse",
-            quality_runner::split::parse_args,
+            quality_parse::action::parse_args,
             &lossy(args),
         ),
         Tool::QualityPlan => quality_worker::main_with(

@@ -56,7 +56,7 @@ QUALITY_EXEC_CRATES = [
     "zmij",
 ]
 
-QUALITY_PLAN_CRATES = [
+QUALITY_PARSE_CRATES = [
     "adler2",
     "aho_corasick",
     "allocator_api2",
@@ -85,7 +85,6 @@ QUALITY_PLAN_CRATES = [
     "ctutils",
     "digest",
     "displaydoc",
-    "dx_archive",
     "dx_atomic_fs_core",
     "dx_digest",
     "dx_os_sys_core",
@@ -93,7 +92,6 @@ QUALITY_PLAN_CRATES = [
     "equivalent",
     "errno",
     "fastrand",
-    "filetime",
     "flate2",
     "fnv",
     "foldhash",
@@ -154,7 +152,6 @@ QUALITY_PLAN_CRATES = [
     "prost",
     "prost_derive",
     "quality_adapter",
-    "quality_commands",
     "quality_exec_schema",
     "quality_finding",
     "quality_manifest",
@@ -163,9 +160,7 @@ QUALITY_PLAN_CRATES = [
     "quality_parsers_markup",
     "quality_parsers_scripting",
     "quality_preflight",
-    "quality_real_tools",
     "quality_result",
-    "quality_runner",
     "quality_worker",
     "quality_xml_check",
     "quick_xml",
@@ -192,7 +187,6 @@ QUALITY_PLAN_CRATES = [
     "strum",
     "strum_macros",
     "sync_wrapper",
-    "tar",
     "tempfile",
     "text_size",
     "thiserror",
@@ -226,7 +220,6 @@ QUALITY_PLAN_CRATES = [
     "windows_sys",
     "winnow",
     "writeable",
-    "xattr",
     "yoke",
     "yoke_derive",
     "zerofrom",
@@ -237,6 +230,16 @@ QUALITY_PLAN_CRATES = [
     "zip",
     "zlib_rs",
     "zmij",
+]
+
+QUALITY_PLAN_CRATES = QUALITY_PARSE_CRATES + [
+    "dx_archive",
+    "filetime",
+    "quality_commands",
+    "quality_real_tools",
+    "quality_runner",
+    "tar",
+    "xattr",
 ]
 
 def _crate_allowlist_impl(ctx):

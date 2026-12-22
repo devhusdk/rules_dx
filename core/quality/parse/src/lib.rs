@@ -2,7 +2,11 @@
 
 extern crate alloc;
 
+pub mod action;
 pub mod delegated;
+pub mod entry;
+pub mod outcome;
+pub mod session;
 
 #[cfg(test)]
 mod tests;

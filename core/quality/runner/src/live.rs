@@ -1,6 +1,8 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-use quality_runner::entry::{self, RunnerError};
+use quality_parse::action::{ParseInputs, parse_request};
+use quality_parse::entry::{RunnerError, read_sources};
+use quality_runner::entry;
 use quality_runner::split;
 use std::env;
 use std::fs;
@@ -33,7 +35,7 @@ pub fn run_request(
     shard: Option<&str>,
 ) -> Result<(), RunnerError> {
     let request = entry::read_request(request_path)?;
-    let files = entry::read_sources(&request.sources)?;
+    let files = read_sources(&request.sources)?;
     let scratch_parent = request
         .scratch_parent
         .as_deref()
@@ -47,7 +49,7 @@ pub fn run_request(
         parse_plan: &parse_plan_path,
         plan: &plan_path,
     };
-    let inputs = split::ParseInputs {
+    let inputs = ParseInputs {
         capture: &capture_path,
         parse_plan: &parse_plan_path,
         scratch_parent: &scratch_parent,
@@ -62,7 +64,7 @@ pub fn run_request(
             )
             .map_err(|error| RunnerError::ExecFailed(error.0))
         })
-        .and_then(|()| split::parse_request(&inputs, output, shard, Some(&files)));
+        .and_then(|()| parse_request(&inputs, output, shard, Some(&files)));
     drop(fs::remove_file(&plan_path));
     drop(fs::remove_file(&parse_plan_path));
     drop(fs::remove_file(&capture_path));

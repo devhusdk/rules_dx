@@ -21,6 +21,7 @@ load(
     "//ocaml/private/rules:providers.bzl",
     _OCamlArchiveInfo = "OCamlArchiveInfo",
     _OCamlDepsInfo = "OCamlDepsInfo",
+    _OCamlExecutableInfo = "OCamlExecutableInfo",
     _OCamlLibraryInfo = "OCamlLibraryInfo",
     _OCamlModuleInfo = "OCamlModuleInfo",
     _OCamlSignatureInfo = "OCamlSignatureInfo",
@@ -201,6 +202,10 @@ def _launcher_impl(ctx):
     )
     return _launcher_providers(ctx, launcher, runfiles, _run_environment_info(ctx, upstream))
 
+def _binary_impl(ctx):
+    """Runs _launcher_impl and forwards the provider that lets a module name the binary in ppx."""
+    return _launcher_impl(ctx) + [dx_upstream(ctx)[_OCamlExecutableInfo]]
+
 def _test_impl(ctx):
     """Runs _launcher_impl and reserves test_cpu CPUs for the test action."""
     return _launcher_impl(ctx) + dx_test_cpu_execution_info(ctx)
@@ -216,11 +221,11 @@ def _launcher_attrs(extra = None, upstream_aspects = None):
     return attrs
 
 _ocaml_forward_binary = rule(
-    implementation = _launcher_impl,
+    implementation = _binary_impl,
     doc = "Runs one OCaml executable, bytecode on the pinned ocamlrun.",
     executable = True,
     cfg = moved_platform_transition(),
-    provides = [DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo],
+    provides = [DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo, _OCamlExecutableInfo],
     attrs = _launcher_attrs(),
 )
 

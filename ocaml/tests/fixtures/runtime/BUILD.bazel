@@ -80,6 +80,53 @@ ocaml_test(
 )
 
 ocaml_module(
+    name = "threads_test_main",
+    testonly = True,
+    struct = "threads_test.ml",
+    deps = ["@dx_ocaml_toolchains//:threads"],
+)
+
+ocaml_test(
+    name = "threads_test",
+    size = "small",
+    main = ":threads_test_main",
+    visibility = ["//ocaml/tests/fixtures/native:__pkg__"],
+)
+
+ocaml_module(
+    name = "rewriter_main",
+    struct = "rewriter.ml",
+)
+
+ocaml_binary(
+    name = "rewriter",
+    main = ":rewriter_main",
+)
+
+ocaml_module(
+    name = "rewritten",
+    ppx = ":rewriter",
+    ppx_args = [
+        "-add",
+        "rewriter",
+    ],
+    struct = "rewritten.ml",
+)
+
+ocaml_module(
+    name = "rewritten_test_main",
+    testonly = True,
+    struct = "rewritten_test.ml",
+    deps = [":rewritten"],
+)
+
+ocaml_test(
+    name = "rewritten_test",
+    size = "small",
+    main = ":rewritten_test_main",
+)
+
+ocaml_module(
     name = "no_annot",
     opts = ["-no-bin-annot"],
     struct = "shout.ml",

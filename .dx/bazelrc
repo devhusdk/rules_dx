@@ -182,6 +182,9 @@ build --experimental_worker_sandbox_inmemory_tracking=DxQualityParse
 # Drop the configuration from output paths of actions that support it.
 common --experimental_output_paths=strip
 
+# Under --config=rules_xcodeproj, keep the configuration in output paths, since that config builds without a sandbox.
+common:rules_xcodeproj --experimental_output_paths=off
+
 # Compress remote cache transfers with zstd.
 common --remote_cache_compression
 

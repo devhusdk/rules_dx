@@ -783,7 +783,7 @@ mod tests {
             ),
             "{err3:?}"
         );
-        assert!(Error::source(&err3).is_some());
+        assert!(core::error::Error::source(&err3).is_some());
         assert!(
             err3.to_string().contains("notice not readable"),
             "got {err3}"
@@ -850,13 +850,10 @@ mod tests {
     }
 }
 
-use core::fmt;
 use dx_error::stdio::counted;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use core::error::Error;
-use core::fmt::Display;
 use core::time::Duration;
 use dx_atomic_fs::path_io::{self, PathIoError};
 use dx_deploy_tools::Env;
@@ -885,42 +882,42 @@ pub struct VerifyArgs {
     pub sbom_bundle: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("{0}")]
 pub struct ArgsError(pub String);
 
-impl Display for ArgsError {
-    #[inline]
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}", self.0)
-    }
-}
-
-impl Error for ArgsError {}
-
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 pub enum InstallError {
+    #[error("dx_verify: attestation verification failed (fail closed before install)")]
     AttestationFailed,
+    #[error("dx_verify: bundle is empty: {0}")]
     BundleEmpty(String),
+    #[error(
+        "dx_verify: cosign verification failed (tampered bytes, replaced binary/bundle, or unapproved signer fail closed)"
+    )]
     CosignFailed,
+    #[error("dx_verify: {subject} verification needs {cosign} (unavailable)")]
     CosignUnavailable {
         subject: &'static str,
         cosign: String,
     },
-    InputNotFound {
-        input: &'static str,
-        path: String,
-    },
-    NoVerifier {
-        cosign: String,
-        gh: String,
-    },
-    Notice(dx_release_tools::NoticeTextError),
+    #[error("dx_verify: {input} not found: {path}{}", missing_note(.input))]
+    InputNotFound { input: &'static str, path: String },
+    #[error(
+        "dx_verify: no verifier available (want {cosign} verify-blob or {gh} attestation verify); missing, invalid, or unavailable verification inputs fail closed"
+    )]
+    NoVerifier { cosign: String, gh: String },
+    #[error("dx_verify: {0}")]
+    Notice(#[source] dx_release_tools::NoticeTextError),
+    #[error("dx_verify: notice is empty: {0}")]
     NoticeEmpty(String),
-    NoticeManifest(dx_error::DxError),
+    #[error("dx_verify: {0}")]
+    NoticeManifest(#[source] dx_error::DxError),
+    #[error("dx_verify: --owner OWNER is required with --attestation (GitHub attestation path)")]
     OwnerRequired,
-    SignatureFailed {
-        subject: &'static str,
-    },
+    #[error("dx_verify: {subject} verification failed (fail closed before install)")]
+    SignatureFailed { subject: &'static str },
+    #[error("dx_verify: {input} not readable: {path}")]
     Unreadable {
         input: &'static str,
         path: String,
@@ -928,65 +925,11 @@ pub enum InstallError {
     },
 }
 
-impl Display for InstallError {
-    #[inline]
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("dx_verify: ")?;
-        match self {
-            Self::InputNotFound { input, path } => {
-                write!(f, "{input} not found: {path}")?;
-                if *input == "bundle" {
-                    f.write_str(
-                        " (missing, invalid, or unavailable verification inputs fail closed)",
-                    )?;
-                }
-                Ok(())
-            }
-            Self::BundleEmpty(path) => write!(f, "bundle is empty: {path}"),
-            Self::CosignFailed => f.write_str(
-                "cosign verification failed (tampered bytes, replaced binary/bundle, or unapproved signer fail closed)",
-            ),
-            Self::OwnerRequired => f.write_str(
-                "--owner OWNER is required with --attestation (GitHub attestation path)",
-            ),
-            Self::AttestationFailed => {
-                f.write_str("attestation verification failed (fail closed before install)")
-            }
-            Self::NoVerifier { cosign, gh } => write!(
-                f,
-                "no verifier available (want {cosign} verify-blob or {gh} attestation verify); missing, invalid, or unavailable verification inputs fail closed"
-            ),
-            Self::CosignUnavailable { subject, cosign } => {
-                write!(f, "{subject} verification needs {cosign} (unavailable)")
-            }
-            Self::SignatureFailed { subject } => {
-                write!(f, "{subject} verification failed (fail closed before install)")
-            }
-            Self::Unreadable { input, path, .. } => write!(f, "{input} not readable: {path}"),
-            Self::NoticeEmpty(path) => write!(f, "notice is empty: {path}"),
-            Self::NoticeManifest(error) => error.fmt(f),
-            Self::Notice(source) => source.fmt(f),
-        }
-    }
-}
-
-impl Error for InstallError {
-    #[inline]
-    fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match self {
-            Self::Unreadable { source, .. } => Some(source),
-            Self::InputNotFound { .. }
-            | Self::BundleEmpty(_)
-            | Self::CosignFailed
-            | Self::OwnerRequired
-            | Self::AttestationFailed
-            | Self::NoVerifier { .. }
-            | Self::CosignUnavailable { .. }
-            | Self::SignatureFailed { .. }
-            | Self::NoticeEmpty(_)
-            | Self::NoticeManifest(_) => None,
-            Self::Notice(source) => Some(source),
-        }
+fn missing_note(input: &str) -> &'static str {
+    if input == "bundle" {
+        " (missing, invalid, or unavailable verification inputs fail closed)"
+    } else {
+        ""
     }
 }
 

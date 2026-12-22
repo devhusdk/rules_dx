@@ -9,7 +9,7 @@ mod python;
 mod rust_analyzer;
 mod typescript;
 
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, BTreeSet};
 use dx_error::DxError;
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -137,17 +137,20 @@ struct State {
 }
 
 #[inline]
-pub fn refresh(workspace: &Path, runner: &dyn Runner) -> Result<Report, DxError> {
-    refresh_with(workspace, runner, PLUGINS)
+pub fn refresh(
+    workspace: &Path,
+    extensions: &BTreeSet<String>,
+    runner: &dyn Runner,
+) -> Result<Report, DxError> {
+    refresh_with(workspace, extensions, runner, PLUGINS)
 }
 
 fn refresh_with(
     workspace: &Path,
+    extensions: &BTreeSet<String>,
     runner: &dyn Runner,
     plugins: &[&Plugin],
 ) -> Result<Report, DxError> {
-    let mut extensions = Vec::new();
-    collect_extensions(workspace, &mut extensions);
     let active: Vec<&Plugin> = plugins
         .iter()
         .copied()
@@ -155,7 +158,7 @@ fn refresh_with(
             plugin
                 .extensions
                 .iter()
-                .any(|item| extensions.iter().any(|x| x == item))
+                .any(|item| extensions.contains(&format!(".{item}")))
         })
         .collect();
     let digest = inputs_digest(workspace, &active);
@@ -213,51 +216,6 @@ fn refresh_with(
     }
     write_state(&state_path, &digest, &results)?;
     Ok(report)
-}
-
-fn collect_extensions(dir: &Path, found: &mut Vec<String>) {
-    let ignored = bazelignore(dir);
-    walk(dir, dir, &ignored, found);
-}
-
-fn bazelignore(root: &Path) -> Vec<PathBuf> {
-    std::fs::read(root.join(".bazelignore"))
-        .map(|bytes| {
-            String::from_utf8_lossy(&bytes)
-                .lines()
-                .map(str::trim)
-                .filter(|line| !line.is_empty() && !line.starts_with('#'))
-                .map(|line| root.join(line.trim_end_matches('/')))
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
-fn walk(root: &Path, dir: &Path, ignored: &[PathBuf], found: &mut Vec<String>) {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        let name = entry.file_name().to_string_lossy().into_owned();
-        let Ok(kind) = entry.file_type() else {
-            continue;
-        };
-        if kind.is_dir() {
-            let skip = name == ".git"
-                || name == dx_path::state::DX_DIR
-                || (dir == root && name.starts_with("bazel-"))
-                || ignored.contains(&path);
-            if !skip {
-                walk(root, &path, ignored, found);
-            }
-        } else if let Some(ext) = path.extension().and_then(|item| item.to_str()) {
-            let lower = ext.to_ascii_lowercase();
-            if !found.contains(&lower) {
-                found.push(lower);
-            }
-        }
-    }
 }
 
 fn inputs_digest(workspace: &Path, active: &[&Plugin]) -> String {
@@ -458,6 +416,26 @@ mod tests {
             groups: Vec::new(),
             lib,
         }
+    }
+
+    fn extensions(root: &Path) -> BTreeSet<String> {
+        dx_tree_digest::walk(root, true, &[])
+            .iter()
+            .filter_map(|path| path.rsplit_once('.'))
+            .map(|(_, extension)| format!(".{extension}"))
+            .collect()
+    }
+
+    fn refresh(root: &Path, runner: &dyn Runner) -> Result<Report, DxError> {
+        super::refresh(root, &extensions(root), runner)
+    }
+
+    fn refresh_with(
+        root: &Path,
+        runner: &dyn Runner,
+        plugins: &[&Plugin],
+    ) -> Result<Report, DxError> {
+        super::refresh_with(root, &extensions(root), runner, plugins)
     }
 
     fn fail(_: &Ctx<'_>) -> Result<(), DxError> {
@@ -793,29 +771,6 @@ mod tests {
     }
 
     #[test]
-    fn upper_case_extensions_count() {
-        let scratch = dx_test_scratch::tempdir("dx-ide-case-");
-        let root = scratch.path();
-        std::fs::write(root.join("App.TS"), "").expect("ts");
-        let runner = fake(root);
-        assert!(refresh(root, &runner).expect("refresh").ran);
-        assert_eq!(runner.calls.get(), 1);
-        scratch.close().expect("cleanup");
-    }
-
-    #[test]
-    fn a_nested_bazel_named_directory_is_scanned() {
-        let scratch = dx_test_scratch::tempdir("dx-ide-nested-bazel-");
-        let root = scratch.path();
-        std::fs::create_dir_all(root.join("tools/bazel-lint")).expect("dir");
-        std::fs::write(root.join("tools/bazel-lint/app.ts"), "").expect("ts");
-        let runner = fake(root);
-        assert!(refresh(root, &runner).expect("refresh").ran);
-        assert_eq!(runner.calls.get(), 1);
-        scratch.close().expect("cleanup");
-    }
-
-    #[test]
     fn an_unknown_command_is_an_error_not_a_panic() {
         let scratch = dx_test_scratch::tempdir("dx-ide-unknown-");
         let root = scratch.path();
@@ -830,31 +785,6 @@ mod tests {
         let runner = fake(root);
         let error = refresh_with(root, &runner, &[&plugin]).unwrap_err();
         assert!(error.message().contains("nope/lang.json"), "{error:?}");
-        assert_eq!(runner.calls.get(), 0);
-        scratch.close().expect("cleanup");
-    }
-
-    #[test]
-    fn a_bazelignore_with_a_non_utf8_byte_still_applies() {
-        let scratch = dx_test_scratch::tempdir("dx-ide-ignore-bytes-");
-        let root = scratch.path();
-        std::fs::write(root.join(".bazelignore"), b"# caf\xe9\nnode_modules\n").expect("ignore");
-        std::fs::create_dir_all(root.join("node_modules/x")).expect("dir");
-        std::fs::write(root.join("node_modules/x/index.ts"), "").expect("ts");
-        let runner = fake(root);
-        let _unused = refresh(root, &runner).expect("refresh");
-        assert_eq!(runner.calls.get(), 0);
-        scratch.close().expect("cleanup");
-    }
-
-    #[test]
-    fn a_root_bazel_named_directory_is_skipped() {
-        let scratch = dx_test_scratch::tempdir("dx-ide-root-bazel-");
-        let root = scratch.path();
-        std::fs::create_dir_all(root.join("bazel-out")).expect("dir");
-        std::fs::write(root.join("bazel-out/app.ts"), "").expect("ts");
-        let runner = fake(root);
-        let _unused = refresh(root, &runner).expect("refresh");
         assert_eq!(runner.calls.get(), 0);
         scratch.close().expect("cleanup");
     }

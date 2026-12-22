@@ -9,7 +9,6 @@ use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 
 use dx_path_resolve::Resolver;
-use dx_process_core::lifecycle::run_command_streamed;
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Item {
@@ -299,16 +298,13 @@ pub(crate) fn plan(
 ) -> io::Result<Plan> {
     let mut program = locate(resolver, &descriptor.program)?;
     if descriptor.real_program {
-        // Windows binds a program to its side-by-side assemblies (swift-format.exe to the Swift
-        // runtime) only through real files on paths shorter than MAX_PATH; through runfiles
-        // symlinks or deep paths it fails to start with os error 14001. A sandbox stages the
-        // runfiles tree as hardlinks or copies deep below its worker directory, and canonicalize
-        // stays there. An action that takes the tool's runfiles as inputs also stages them at
-        // their exec paths, a shorter real location with the assemblies beside the program.
-        if let Some(staged) = exec_path_copy(resolver.source(), &descriptor.program) {
-            program = staged;
-        }
-        program = dx_path::without_verbatim(&program.canonicalize()?);
+        let short_real_path_beside_its_assemblies =
+            exec_path_copy(resolver.source(), &descriptor.program);
+        program = dx_path::without_verbatim(
+            &short_real_path_beside_its_assemblies
+                .unwrap_or(program)
+                .canonicalize()?,
+        );
     }
     let mut args: Vec<OsString> = Vec::new();
     for item in &descriptor.items {
@@ -422,19 +418,34 @@ pub(crate) fn run_with(
     let mut plan = plan(&found, &descriptor, &|name| var_os(name))?;
     plan.args = arguments(&descriptor, mem::take(&mut plan.args), user_args);
     let child = child_env(&found, &descriptor, &|name| var_os(name))?;
-    let exit = run_command_streamed(&command(
-        &plan,
-        &descriptor.unset,
-        &child,
-        runfiles_env(&found),
-        &[],
-    ))
-    .map_err(|error| {
+    start(&plan, &descriptor.unset, &child, runfiles_env(&found)).map_err(|error| {
         io::Error::new(
             error.kind(),
             format!("cannot run {}: {error}", plan.program.display()),
         )
-    })?;
+    })
+}
+
+#[cfg(unix)]
+fn start(
+    plan: &Plan,
+    unset: &[String],
+    env: &[(String, String)],
+    runfiles: (&str, PathBuf),
+) -> io::Result<i32> {
+    use std::os::unix::process::CommandExt as _;
+    Err(command(plan, unset, env, runfiles, &[]).exec())
+}
+
+#[cfg(windows)]
+fn start(
+    plan: &Plan,
+    unset: &[String],
+    env: &[(String, String)],
+    runfiles: (&str, PathBuf),
+) -> io::Result<i32> {
+    use dx_process_core::lifecycle::run_command_streamed;
+    let exit = run_command_streamed(&command(plan, unset, env, runfiles, &[]))?;
     Ok(exit.code().unwrap_or(1))
 }
 

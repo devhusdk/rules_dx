@@ -10,6 +10,7 @@ use dx_audit::secrets;
 use dx_audit::secrets::IGNORED_QUERY;
 use dx_audit::secrets::TOOL_ENV_VAR;
 use dx_cli::exec::execute;
+use dx_error::code::ErrorCode;
 use serde_sarif::sarif::Sarif;
 use std::fs;
 use std::io;
@@ -321,7 +322,7 @@ fn an_internal_license_scope_skips_the_review_and_notice_tables() {
 }
 
 #[test]
-fn a_repo_wide_internal_policy_covers_sub_scopes_and_affected_labels() {
+fn a_repo_wide_internal_policy_covers_sub_scopes_and_named_labels() {
     let policy = "[policy]\nblocked = [\"AGPL-3.0-only\"]\n[policy.distributed]\nallow = []\nreview = []\ndeny = []\n[distribution]\ninternal = [\"//...\"]\n";
     let mut actual: Vec<(&str, &str, i32, Vec<String>)> = Vec::new();
     for scope in [
@@ -1107,7 +1108,8 @@ fn audit_text_prints_one_line_per_vulnerability_and_license_finding() {
                 "dx security/license: 0 clean, 1 failed".to_owned()
             ],
             vec![
-                "dx: audit_failed: audit security: 0 secret findings, 1 vulnerability finding, 0 lock files without a dependency set"
+                "dx: audit_failed: audit security: 0 secret findings, 1 vulnerability finding, 0 lock files without a dependency set",
+                ErrorCode::AuditFailed.next()
             ]
         )
     );
@@ -1130,7 +1132,8 @@ fn audit_text_prints_one_line_per_vulnerability_and_license_finding() {
                 "cc/private/tools/context/{}: error: demo@1.0.0 license AGPL-3.0-only denied in distributed [license/AGPL-3.0-only]",
                 dx_ecosystems::Ecosystem::Cargo.lockfiles()[0]
             ),
-            "dx: audit_failed: audit license: 1 license finding".to_owned()
+            "dx: audit_failed: audit license: 1 license finding".to_owned(),
+            ErrorCode::AuditFailed.next().to_owned()
         ]
     );
 }
@@ -1540,20 +1543,21 @@ fn audit_sarif_write_failures_are_fail_closed() {
         .expect("parse");
         let (code, out_text, err_text) = harness.execute_with(&invocation, &runner);
         assert_eq!(code, 1i32, "{out_text}{err_text} {format}");
+        let parent = harness.workspace.join("missing-dir");
         assert_eq!(
             stderr_diagnostics(&err_text),
             [(
                 "report_failed",
                 format!(
                     "failed to write sarif report to {}: parent directory {} does not exist",
-                    harness.workspace.join(path).display(),
-                    harness.workspace.join("missing-dir").display()
+                    parent.join("out.sarif").display(),
+                    parent.display()
                 )
                 .as_str()
             )]
         );
         assert!(
-            !harness.workspace.join("missing-dir").exists(),
+            !parent.exists(),
             "missing parent is never created: {format}"
         );
     }

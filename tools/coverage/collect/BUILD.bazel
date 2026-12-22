@@ -58,6 +58,28 @@ dx_subcommand(
 )
 
 rust_test(
+    name = "collect_process_test",
+    size = "small",
+    srcs = ["tests/collect_process_test.rs"],
+    crate_name = "collect_process_test",
+    crate_root = "tests/collect_process_test.rs",
+    data = [
+        ":apple_post_action_subcommand",
+        ":collect_native",
+        "//tools/testing/stub_tool",
+    ],
+    env = {
+        "DX_APPLE_POST_ACTION": "$(rlocationpath :apple_post_action_subcommand)",
+        "DX_COLLECT_NATIVE": "$(rlocationpath :collect_native)",
+        "DX_STUB_TOOL": "$(rlocationpath //tools/testing/stub_tool)",
+    },
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
+)
+
+rust_test(
     name = "gcov_native_test",
     size = "small",
     srcs = ["tests/gcov_native_test.rs"],

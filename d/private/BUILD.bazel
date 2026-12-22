@@ -1,6 +1,6 @@
-load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("//core:cells.bzl", "tool_cases")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core/quality:unavailable_tool.bzl", "dx_unavailable_tool")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":kwargs.bzl", "PLATFORM_SUPPORT")
 
@@ -33,10 +33,9 @@ alias(
     )),
 )
 
-write_file(
+dx_unavailable_tool(
     name = "dscanner_unsupported",
-    out = "dscanner_unsupported.txt",
-    content = ["dscanner needs a D toolchain, which this host has none of"],
+    tool = "dscanner",
 )
 
 real_source_target(

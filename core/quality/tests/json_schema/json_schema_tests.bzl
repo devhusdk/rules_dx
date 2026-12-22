@@ -5,6 +5,8 @@ load("//core/quality:native_config.bzl", "DxNativeConfigInfo")
 load("//core/testing:defs.bzl", "target_test")
 load("//tools/testing:analysis_actions.bzl", "sole_file_write")
 
+visibility("private")
+
 def _schemas_config_impl(env, target):
     info = target[DxNativeConfigInfo]
     asserts.equals(env, "check_jsonschema", info.tool_id)

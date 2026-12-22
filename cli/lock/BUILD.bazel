@@ -52,7 +52,6 @@ rust_test(
         "@dx_crates//globset",
         "@dx_crates//serde",
         "@dx_crates//serde_json",
-        "@dx_crates//tempfile",
     ],
 )
 
@@ -129,7 +128,10 @@ rust_test(
 
 real_source_target(
     name = "corpus_starlark",
-    starlark_srcs = ["BUILD.bazel"],
+    starlark_srcs = [
+        "BUILD.bazel",
+        "lock_tool.bzl",
+    ],
     tags = ["corpus"],
 )
 

@@ -22,12 +22,14 @@ A few Bazel words this page uses:
 Build targets.
 
 ```text
-dx build [--offline] [--here] [--plan-only] [--debug|--release] [--timings] [--report failures=<path>] [scope...] [-- bazel-options...]
+dx build [--offline] [--here] [--plan-only] [--platform <name>|--all-platforms] [--debug|--release] [--timings] [--report failures=<path>] [scope...] [-- bazel-options...]
 ```
 
 ```sh
 dx build //...
 dx build --release //app -- --local_resources=cpu=4
+dx build --platform linux_arm64 //app
+dx build --all-platforms //...
 ```
 
 ## `dx test`
@@ -35,7 +37,7 @@ dx build --release //app -- --local_resources=cpu=4
 Build and run tests.
 
 ```text
-dx test [--offline] [--here] [--plan-only] [--debug|--release] [--timings] [--report junit|failures|results=<path>] [scope...] [-- bazel-options...]
+dx test [--offline] [--here] [--plan-only] [--platform <name>] [--debug|--release] [--timings] [--report junit|failures|results=<path>] [scope...] [-- bazel-options...]
 ```
 
 ```sh
@@ -48,7 +50,7 @@ dx test //pkg:test -- --test_filter=case_name
 Run tests and collect LCOV coverage. With a `dx.toml [coverage]` table, also fail below its minimums, see [Coverage minimums](#coverage-minimums).
 
 ```text
-dx coverage [--here] [--plan-only] [--timings] [--fail-on info|warning|error] [--report lcov|sources|failures|results=<path>] [scope...] [-- bazel-options...]
+dx coverage [--here] [--plan-only] [--platform <name>] [--timings] [--fail-on info|warning|error] [--report lcov|sources|failures|results=<path>] [scope...] [-- bazel-options...]
 ```
 
 ```sh
@@ -61,7 +63,7 @@ dx coverage --report lcov=lcov.info
 Build runnable targets, then run them one after another.
 
 ```text
-dx run [--debug|--release] [--timings] [--bazel-option <token>]... <label...> [-- app-args...]
+dx run [--platform <name>] [--debug|--release] [--timings] [--bazel-option <token>]... <label...> [-- app-args...]
 ```
 
 ```sh
@@ -85,6 +87,8 @@ dx run --release //app -- --port 8080
 | `--offline` | `build`, `test` | Never download. Use only what [`dx fetch`](fetch.md) fetched. Passes `--repository_disable_download` to Bazel and to the scope queries. |
 | `--here` | `build`, `test`, `coverage` | Use the current directory tree: `//path/...`, or `//...` at the workspace root. |
 | `--plan-only` | `build`, `test`, `coverage` | Print the targets that would run and exit `0` without building or running tests. Works with file and label scopes, so `dx test src/lib.rs --plan-only` shows what that file runs. Without a scope, exits `2`. |
+| `--platform <name>` | all four | Build for this platform instead of the host. See [Platforms](#platforms). |
+| `--all-platforms` | `build` | Also build each target for every other platform in its `platforms` list. See [Platforms](#platforms). |
 | `--debug` | `build`, `test`, `run` | Compile with the `dx_build_debug` build mode. |
 | `--release` | `build`, `test`, `run` | Compile with the `dx_build_release` build mode. |
 | `--timings` | all four | Print where build time went. For `run`, it reports on the build step. |
@@ -99,6 +103,8 @@ dx run --release //app -- --port 8080
 | `--bazel-startup-option <token>` | all four | Pass one Bazel startup option. Repeatable. |
 
 With neither `--debug` nor `--release`, dx uses the `dx_build_dev` build mode. `--debug` and `--release` conflict. Both change compilation only.
+
+`dx generate`, `format`, `lint`, `typecheck`, `check`, `docs` and `sync` also build with `dx_build_dev` when a `.bazelrc` file defines it, unless you pass another dx build mode after `--`. Bazel then keeps its analysis from `dx check` to `dx test`. `dx coverage` sets no build mode.
 
 `--timings` passes `--profile` to Bazel and prints:
 
@@ -129,6 +135,32 @@ A scope picks what to run. Pass labels, patterns, files, or directories. With no
 
 For more on scopes, read [Scope defaults](scope-defaults.md).
 
+## Platforms
+
+`--platform` takes a platform name, such as `linux_arm64` or `android_arm64`, or the label of your own `platform` target:
+
+```sh
+dx build --platform windows_x86_64 //app
+dx build --platform //tools:board //firmware/...
+```
+
+- An unknown name exits `2` and lists the names dx knows.
+- A target that sets [`platforms`](https://github.com/devhusdk/rules_dx/blob/main/platforms/README.md) keeps its own choice when the platform is not on its list.
+- dx skips the targets that cannot build for the platform and prints how many.
+- Tests and `dx run` start the program they built, so they need a machine that can run it.
+- The run does not refresh `.dx/local`, which is for the host.
+
+A target with several entries in its `platforms` list builds for one of them. `--all-platforms` builds the others too:
+
+```sh
+dx build --all-platforms //...
+```
+
+- dx runs one Bazel build for the whole scope, then one more for each other platform, with only the targets that list it. A target without `platforms` builds once.
+- It stops at the first platform that fails. It prints the skipped targets for each platform.
+- Each extra platform takes about as long as a build of its own. Use it in CI, not for each edit.
+- It does not combine with `--platform`, `--timings` or the Bazel option `--platforms`.
+
 ## Bazel options
 
 Args after `--` go to Bazel, except on `dx run`. Bazel startup options after `--` exit `2`. Use `--bazel-startup-option` for those.
@@ -143,7 +175,7 @@ On Windows, when stderr is a terminal, dx passes `--ui_event_filters=-info,-debu
 
 `build`, `test` and `coverage` also pass `--skip_incompatible_explicit_targets`, so targets that cannot build on this platform are skipped.
 
-When Bazel skips targets this way, dx prints `dx: skipped N targets incompatible with this platform (docs/support-matrix.md)`. With `--output=json` the `targets_skipped` notice also has a `labels` field: the sorted, unique labels of the skipped targets.
+When Bazel skips targets this way, dx prints `dx: skipped N targets incompatible with this platform; dx status lists what it lacks`. With `--output=json` the `targets_skipped` notice also has a `labels` field: the sorted, unique labels of the skipped targets. With `--all-platforms` the message names the platform instead of `this platform`.
 
 On Linux outside CI, `build`, `test`, `coverage` and `run` also pass `--sandbox_base=/dev/shm` when `/dev/shm` has at least 8 GiB free, which speeds up sandboxed actions. In a `dx worktree` slot it also needs room in the slot's memory share; see [`dx worktree`](worktree.md). dx leaves it out when any rc file sets `--sandbox_base` or `--experimental_sandbox_base` (in any section, `--config` ones included) or when you pass either after `--`. If a run fails with `No space left on device` under `/dev/shm`, free it or pass `-- --sandbox_base=`.
 
@@ -228,7 +260,7 @@ After `dx build`, `dx test`, `dx coverage`, `dx run` or `dx check` succeeds in a
 
 A failed sync prints `dx: warning: sync_failed: <reason>; next: dx sync` and keeps the exit code.
 
-CI, `--quiet` and `--here` skip this sync.
+CI, `--quiet`, `--here` and `--platform` skip this sync.
 
 ## Test details
 

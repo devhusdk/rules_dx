@@ -20,19 +20,6 @@ def _fixpoint_case(name, tool, binary, source_class, paths, config = None, **ext
         path = sources,
         config = config,
         platforms = _NO_PLATFORMS,
-        expected_file = None,
-        expected = "\n".join([
-            "producer //core/quality/testdata:" + name,
-            "capability FORMAT",
-            "stages 1",
-            "stage %s classes=%s sources=%s" % (tool, source_class, sources),
-            "completed_rounds 1",
-            "convergence STABLE",
-            "initial 0",
-            "terminal 0",
-            "replacements 0",
-            "",
-        ]),
         **extra
     )
 

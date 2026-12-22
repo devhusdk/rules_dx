@@ -1,19 +1,7 @@
 # Fortran
 
 This directory helps you build, run and test Fortran code with rules_dx.
-
-Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
-builds, from `@rules_dx//fortran:defs.bzl`.
-`extensions.bzl` holds the module extension: the part you call from
-`MODULE.bazel` to set up toolchains and dependencies.
-The tests live in `tests/`. The [Fortran page](https://devhusdk.github.io/rules_dx/docs/languages/fortran.html) shows
-setup, every rule and the tools dx runs.
-
-Run the Fortran tests from a rules_dx checkout:
-
-```sh
-dx test //fortran/...
-```
+The [Fortran page](https://devhusdk.github.io/rules_dx/docs/languages/fortran.html) shows setup, every rule and the tools dx runs.
 
 ## Dependencies
 
@@ -48,20 +36,22 @@ List git dependencies in `fpm.toml`. Each one needs a
 `https://github.com/<owner>/<repo>` URL pinned with `tag` or `rev`. Path
 dependencies are skipped.
 
-1. Run `dx update --apply`. It reads the git dependencies of `fpm.toml` and
-   of every archive they name, and writes `fpm.lock.json`.
-2. Call `fpm.lock(name, lock)` in `MODULE.bazel`. It creates the hub `name`:
-   one Bazel repository with a `fortran_library` per locked package.
-3. Depend on a package as `@<name>//<package>`.
+1. In `MODULE.bazel`, declare the lock that step 2 writes:
 
-```python
-fpm = use_extension("@rules_dx//fortran:extensions.bzl", "fpm")
-fpm.lock(
-    name = "fpm",
-    lock = "//:fpm.lock.json",
-)
-use_repo(fpm, "fpm")
-```
+   ```starlark
+   fpm = use_extension("@rules_dx//fortran:extensions.bzl", "fpm")
+   fpm.lock(
+       name = "fpm",
+       lock = "//:fpm.lock.json",
+   )
+   use_repo(fpm, "fpm")
+   ```
+
+   `@fpm` is a hub: one Bazel repository that holds a target for every
+   locked package.
+2. Run `dx generate --apply`. It reads the git dependencies of `fpm.toml` and
+   of every archive they name, and writes `fpm.lock.json`.
+3. Depend on a package as `@fpm//<package>`.
 
 Each package compiles the Fortran sources under its `src` tree and depends on
 the packages its own `fpm.toml` lists. `dx security` and `dx license` list

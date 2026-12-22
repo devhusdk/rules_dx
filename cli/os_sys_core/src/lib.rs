@@ -1,3 +1,4 @@
+pub mod args;
 pub mod fs;
 #[cfg(windows)]
 pub mod job_object;
@@ -8,6 +9,9 @@ pub mod sysctl;
 #[cfg(windows)]
 pub mod win32;
 
+#[cfg(test)]
+#[path = "args_tests.rs"]
+mod args_tests;
 #[cfg(test)]
 #[path = "fs_tests.rs"]
 mod fs_tests;

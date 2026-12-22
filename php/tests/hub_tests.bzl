@@ -5,6 +5,8 @@ load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "load_tests")
 load("//php/private/lock:hub.bzl", "build_file")
 load("//php/private/lock:repo.bzl", "composer_problems")
 
+visibility("private")
+
 _WITH_DEPS = build_file({
     "deps": ["psr/http-message", "symfony/deprecation-contracts"],
     "extra": {"composer_manifest": {"name": "psr/http-factory", "type": "library"}},

@@ -66,12 +66,12 @@ mod tests {
         let (script, text) = if cfg!(windows) {
             (
                 "generate.bat",
-                r#"@echo {"mode":"default","result":"clean"}>"%DX_GENERATE_INTENDED%"\r\n"#,
+                r#"@echo {"mode":"default","result":"clean","scopes":[{"value":"//...","results_complete":true}]}>"%DX_GENERATE_INTENDED%"\r\n"#,
             )
         } else {
             (
                 "generate.sh",
-                r#"#!/bin/sh\necho '{"mode":"default","result":"clean"}' >"$DX_GENERATE_INTENDED"\n"#,
+                r#"#!/bin/sh\necho '{"mode":"default","result":"clean","scopes":[{"value":"//...","results_complete":true}]}' >"$DX_GENERATE_INTENDED"\n"#,
             )
         };
         case.write(

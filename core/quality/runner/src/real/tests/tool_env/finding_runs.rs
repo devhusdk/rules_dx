@@ -41,6 +41,7 @@ use quality_adapter::parsers::scalafix::parse_scalafix;
 use quality_adapter::parsers::scalafmt::parse_scalafmt;
 use quality_adapter::parsers::sqlfluff::parse_sqlfluff;
 use quality_adapter::parsers::staticcheck::parse_staticcheck;
+use quality_adapter::parsers::swiftlint::parse_swiftlint;
 use quality_adapter::parsers::terraform::parse_terraform;
 use quality_adapter::parsers::tflint::parse_tflint;
 use quality_adapter::parsers::weeder::parse_weeder;
@@ -974,6 +975,14 @@ const RUNS: &[Run] = &[
         code: 2,
         files: &["/s/a.css"],
         stdout: r#"[{"source":"/s/a.css","warnings":[{"line":1,"column":4,"rule":"r","text":"m","severity":"error"}]}]"#,
+        stderr: "",
+    },
+    Run {
+        tool: "swiftlint",
+        parse: Parse::Both(parse_swiftlint),
+        code: 2,
+        files: &["/s/a.swift"],
+        stdout: r#"[{"character":8,"file":"/s/a.swift","line":2,"reason":"Comparing two identical operands is likely a mistake","rule_id":"identical_operands","severity":"Error","type":"Identical Operands"}]"#,
         stderr: "",
     },
     Run {

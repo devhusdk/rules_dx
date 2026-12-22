@@ -290,7 +290,7 @@ pub(super) fn check_results(tool_id: &str) -> Results {
         | "psscriptanalyzer" | "qmlformat" | "spotbugs" | "trivy_config" | "trivy_image_config"
         | "xml_check" | "zanuda" => &[0],
         "ansible_lint" | "detekt" | "dialyzer" | "jsonnet_lint" | "lychee" | "perlcritic"
-        | "stylelint" | "typos" => &[0, 2],
+        | "stylelint" | "swiftlint" | "typos" => &[0, 2],
         "buf" | "sorbet" => &[0, 100],
         "erlfmt" => &[0, 1, 4],
         "cfn_lint" => &[0, 2, 4, 6, 8, 10, 12, 14],

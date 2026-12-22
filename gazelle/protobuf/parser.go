@@ -79,6 +79,11 @@ func (c fileCache) get(path string) (File, error) {
 	return file, nil
 }
 
+func (c fileCache) has(path string) bool {
+	_, ok := c[path]
+	return ok
+}
+
 func (c fileCache) library(dir string, lib *rule.Rule) File {
 	var all File
 	for _, src := range lib.AttrStrings("srcs") {

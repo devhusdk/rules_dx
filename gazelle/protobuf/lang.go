@@ -16,6 +16,7 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/bazelbuild/bazel-gazelle/repo"
 	"github.com/bazelbuild/bazel-gazelle/resolve"
+	"github.com/bazelbuild/buildtools/build"
 )
 
 const (
@@ -47,7 +48,7 @@ var kinds = withBindings(map[string]rule.KindInfo{
 })
 
 func libraryKindInfo() rule.KindInfo {
-	info := common.LibraryKindInfo("data", "strip_import_prefix", optionDeps)
+	info := common.LibraryKindInfo("data", "strip_import_prefix")
 	info.ResolveAttrs[optionDeps] = true
 	return info
 }
@@ -85,6 +86,13 @@ func extraKindDefs() map[string]string {
 	defs[tsKind] = tsDefs
 	defs[csKind] = csDefs
 	return defs
+}
+
+const writtenKey = "dx_written_library"
+
+type writtenLibrary struct {
+	file *rule.File
+	rule *rule.Rule
 }
 
 type protoLang struct {
@@ -145,7 +153,23 @@ func (l *protoLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Rem
 		spec.Attr = optionDeps
 		options := l.files.library(filepath.Join(c.RepoRoot, from.Pkg), r).OptionImports
 		common.ResolveSingle(c, ix, r, common.WrapImportSet(options), from, spec)
+		l.keepUnreadOptionDeps(c, r, from)
 	}
+}
+
+func (l *protoLang) keepUnreadOptionDeps(c *config.Config, r *rule.Rule, from label.Label) {
+	old, ok := r.PrivateAttr(writtenKey).(writtenLibrary)
+	if !ok || old.rule.Attr(optionDeps) == nil {
+		return
+	}
+	srcs, unread := common.ReadItems(old.file, old.rule.Attr("srcs"))
+	if len(unread) == 0 && !slices.ContainsFunc(srcs, func(src *build.StringExpr) bool {
+		name, local := common.LocalSource(from.Pkg, src.Value)
+		return !local || !l.files.has(filepath.Join(c.RepoRoot, from.Pkg, name))
+	}) {
+		return
+	}
+	r.SetAttr(optionDeps, common.KeepListed(from, old.file, optionDeps, r.Attr(optionDeps)))
 }
 
 func (l *protoLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
@@ -264,6 +288,9 @@ func setLibraryData(args language.GenerateArgs, result language.GenerateResult, 
 		var data []string
 		if tonic && files.library(args.Dir, lib).HasService {
 			data = append(data, tonicRuntime)
+		}
+		if old := entries.Existing(lib); old != nil {
+			lib.SetPrivateAttr(writtenKey, writtenLibrary{file: args.File, rule: old})
 		}
 		entries.Set(lib, "data", data, func(entry string, _ common.EntryKind) bool { return tonic && entry == tonicRuntime })
 	}

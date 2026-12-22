@@ -67,7 +67,7 @@ java_library(
     testonly = True,
     srcs = ["app/com/example/dxapp/App.java"],
     platforms = ["android"],
-    visibility = ["//visibility:private"],
+    visibility = ["//core/quality/testdata:__pkg__"],
     deps = [
         ":app_resources",
         ":java_screen",

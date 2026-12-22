@@ -2,6 +2,7 @@
 
 load("@rules_java//java/common:java_common.bzl", "java_common")
 load("@rules_java//java/common:java_info.bzl", "JavaInfo")
+load("//core:platform_key.bzl", "target_is_os")
 load("//core/quality:family_hooks.bzl", "default_files_hook", "stage", "without")
 load("//core/quality:quality_tool.bzl", "quality_tool_binary")
 load("//core/quality:real_core.bzl", "real_classpath", "real_config", "real_config_flag", "real_context", "real_jvm_entry", "real_make_aspect", "real_member")
@@ -56,6 +57,15 @@ SHARD_SPECS = {
         "capability": "lint",
         "doc": "Additive JVM lint family aspect (PMD, SpotBugs).",
         "extra_attrs": {
+            "_android_os": attr.label(
+                default = "@platforms//os:android",
+                doc = "Marks the targets whose android.jar replaces the JDK classes.",
+            ),
+            "_jdk_classes": attr.label(
+                cfg = "exec",
+                default = "@rules_java//toolchains:platformclasspath",
+                doc = "JDK classes for Android targets: SpotBugs skips those of its own JVM once android.jar supplies java.lang.Object, but its detectors look up classes that Android lacks.",
+            ),
             "_jacoco_runtime": attr.label(
                 default = "@bazel_tools//tools/jdk:JacocoCoverage",
                 providers = [JavaInfo],
@@ -95,7 +105,10 @@ def _spotbugs_hook(target, ctx, resolved, _capability, _what, _shared):
     if len(owned) == 0:
         return without(resolved, "spotbugs")
     owned = sorted(owned.values(), key = lambda f: f.short_path)
-    extra = [android_sdk_jars(target)]
+    android_jars = android_sdk_jars(target)
+    extra = [android_jars]
+    if android_jars or target_is_os(ctx, "_android_os"):
+        extra.append(ctx.attr._jdk_classes[DefaultInfo].files)
     if ctx.configuration.coverage_enabled and hasattr(ctx.attr, "_jacoco_runtime"):
         classes_that_instrumented_code_calls = ctx.attr._jacoco_runtime[JavaInfo].transitive_runtime_jars
         extra.append(classes_that_instrumented_code_calls)

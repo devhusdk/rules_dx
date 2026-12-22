@@ -376,7 +376,7 @@ def plan_python_tools(version, pins, url_template, overrides):
         for tool in PYTHON_BUNDLE_TOOLS
     }
 
-_BUNDLE_LOAD = 'load("@rules_dx//cli/prebuilt:bundle.bzl", "dx_bundle_tool", "dx_bundle_tree")'
+_BUNDLE_LOAD = 'load("@rules_dx//cli/prebuilt:bundle.bzl", "dx_bundle_tool")'
 
 _UNAVAILABLE_LOAD = 'load("@rules_dx//core/quality:unavailable_tool.bzl", "dx_unavailable_tool")'
 
@@ -414,15 +414,10 @@ def with_python_tools(build, python_tools):
             keys[a.key] = a
             lines += [
                 "",
-                "dx_bundle_tree(",
-                '    name = "python_tools_{}_{}",'.format(name, a.key),
-                '    srcs = ["@{}//:files"],'.format(a.repo),
-                ")",
-                "",
                 "dx_bundle_tool(",
                 '    name = "python_tool_{}_{}",'.format(name, a.key),
-                '    launcher = "bin/{}{}",'.format(PYTHON_BUNDLE_TOOLS[name].launcher, ".cmd" if a.os == "windows" else ""),
-                '    tree = ":python_tools_{}_{}",'.format(name, a.key),
+                '    srcs = ["@{}//:files"],'.format(a.repo),
+                '    main = "site-packages/{}_main.py",'.format(PYTHON_BUNDLE_TOOLS[name].launcher),
                 ")",
             ]
     if keys:

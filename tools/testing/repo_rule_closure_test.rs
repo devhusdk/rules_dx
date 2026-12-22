@@ -121,6 +121,7 @@ mod tests {
                 "core/cell_archive.bzl",
                 "core/ghcr.bzl",
                 "core/modules/platform_keys.bzl",
+                "core/modules/versions.bzl",
                 "core/platform_table.bzl",
                 "core/private/toolchain_target.bzl",
                 "core/toolchain_hub.bzl",

@@ -93,7 +93,7 @@ cc_toolchain_test(
         size = "small",
         soabi = soabi,
         target_compatible_with = platform_constraints(host),
-        target_under_test = "@dx_python_toolchains//:python_3_12_{}_py_cc_toolchain".format(repo),
+        target_under_test = "@dx_python_toolchains//:python_{}_py_cc_toolchain".format(repo),
     )
     for name, host, repo, soabi in [
         ("linux_x86_64", "linux_x86_64", "x86_64_unknown_linux_gnu", "cpython-312-x86_64-linux-gnu"),
@@ -134,7 +134,7 @@ rust_test(
     name = "interpreter_dylibs_test",
     size = "small",
     srcs = ["interpreter_dylibs_test.rs"],
-    data = ["@python_3_12_aarch64_apple_darwin//:files"],
+    data = ["@python_aarch64_apple_darwin//:files"],
     target_compatible_with = platform_constraints("macos_arm64"),
     deps = [
         "//tools/testing:dx_testing",
@@ -232,9 +232,9 @@ dx_wrapper_contract_tests(
     size = "small",
     extra_checks = [
         expect_equal(
-            "rules_python registers hub toolchains for 3.12 only",
-            PYTHON_VERSIONS,
-            ["3.12.16"],
+            "PYTHON_VERSION is the only version rules_python has available",
+            [version.rpartition(".")[0] for version in PYTHON_VERSIONS],
+            [PYTHON_VERSION],
         ),
         expect_equal(
             "main rejection names pytest",

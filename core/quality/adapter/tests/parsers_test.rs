@@ -966,7 +966,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        zanuda::parse_zanuda(input, code, files)
+        zanuda::parse_zanuda(input, input, code, files)
     }
 
     fn fuzz_zig_compile(

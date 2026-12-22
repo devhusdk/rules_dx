@@ -3,7 +3,6 @@ use quality_adapter::parsers::pkl::parse_pkl_eval;
 use quality_adapter::parsers::terraform_validate::{
     parse_terraform_init, parse_terraform_validate,
 };
-use quality_adapter::parsers::zanuda::parse_zanuda;
 use quality_finding::common::FileFinding;
 use std::path::{Path, PathBuf};
 
@@ -12,7 +11,7 @@ use quality_commands::commands;
 use super::{
     ChildOutput, Invocation, RealBackend, RealTool, RunnerError, Scratch, StagedScratch,
     TERRAFORM_EMPTY_MIRROR_REL, TERRAFORM_PLUGIN_DIRS_ENV, ZANUDA_SHIPPED, config_lines,
-    dependency_failure, execution, parsed, spawn_argv,
+    dependency_failure, execution, parse_staged, parsed, spawn_argv,
 };
 
 pub(super) const TOOL_DEFS: &[&ToolDef] = &[
@@ -343,13 +342,17 @@ impl RealBackend {
 
     pub(super) fn check_zanuda(
         &self,
-        tool_id: &str,
-        tool: &RealTool,
-        scratch: &Scratch,
-        pairs: &[(String, PathBuf)],
-        config: Option<&Path>,
+        call: &CheckCall<'_>,
     ) -> Result<Vec<FileFinding>, RunnerError> {
         use std::fs;
+        let CheckCall {
+            config,
+            staged,
+            tool,
+            tool_id,
+            ..
+        } = *call;
+        let StagedScratch { scratch, pairs, .. } = staged;
         let enabled = config_lines(tool_id, config, ZANUDA_SHIPPED)?;
         let known = config_lines(tool_id, None, ZANUDA_SHIPPED)?;
         let disabled: Vec<&str> = known
@@ -395,26 +398,7 @@ impl RealBackend {
             .map_err(|err| execution(tool_id, format!("write {}: {err}", list.display())))?;
         let invocation = commands::zanuda_check(&tool.binary, &list, &report, &disabled);
         let out = self.run(tool_id, tool, &invocation, scratch)?;
-        if out.code != Some(0i32) {
-            let tail = String::from_utf8_lossy(&out.stderr);
-            return Err(execution(
-                tool_id,
-                format!(
-                    "exit {}: {}",
-                    out.code
-                        .map_or_else(|| "by signal".to_owned(), |ch| ch.to_string()),
-                    tail.trim()
-                ),
-            ));
-        }
-        let bytes = fs::read(&report)
-            .map_err(|err| execution(tool_id, format!("read {}: {err}", report.display())))?;
-        let names: Vec<String> = pairs
-            .iter()
-            .map(|row| row.1.to_string_lossy().into_owned())
-            .collect();
-        let strs: Vec<&str> = names.iter().map(String::as_str).collect();
-        parsed(tool_id, parse_zanuda(&bytes, out.code, &strs))
+        parse_staged(call, tool_id, out, false)
     }
 
     pub(super) fn run_check(

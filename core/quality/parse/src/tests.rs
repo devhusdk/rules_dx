@@ -1,6 +1,7 @@
 use crate::{
-    Batch, Failed, Failure, Output, TOMBI_REPORT_REL, clamp_to_text, diagnose, parse_output,
-    replayed, without_scratch_root,
+    Batch, Failed, Failure, JET_REPORT_REL, JULIALINT_REPORT_REL, LUALS_REPORT_REL, Output,
+    TOMBI_REPORT_REL, ZANUDA_REPORT_REL, clamp_to_text, diagnose, parse_output, replayed,
+    without_scratch_root,
 };
 use core::slice;
 use dx_path_core::host::Os;
@@ -1439,4 +1440,72 @@ fn sqlfluff_refuses_a_file_whose_inline_config_loads_code() {
         matches!(&refused, Err(Failed { failure: Failure::Execution { detail, .. }, .. }) if detail.contains("library_path") && detail.contains("a.sql")),
         "{refused:?}"
     );
+}
+
+#[test]
+fn a_report_file_places_its_findings_and_its_absence_fails_the_run() {
+    let staged = staged();
+    let files = texts(&[("src/a.txt", "a\nb\n"), ("src/b.txt", "a\nb\n")]);
+    let checked = staged.scratch.resolve(Path::new("src/b.txt")).unwrap();
+    let file = checked.to_str().unwrap();
+    let uri = format!(
+        "file:///{}",
+        file.replace('\\', "/").trim_start_matches('/')
+    );
+    let start = serde_json::json!({"line": 1, "character": 0, "column": 1});
+    let cases = [
+        (
+            "jet",
+            JET_REPORT_REL,
+            serde_json::json!({"v": 1, "kind": "UndefVarError", "message": "found", "frames": [{"file": file, "line": 2}]}),
+        ),
+        (
+            "julialint",
+            JULIALINT_REPORT_REL,
+            serde_json::json!({"v": 1, "file": file, "line": 2, "col": 1, "severity": "error", "rule": "lint", "message": "found"}),
+        ),
+        (
+            "luals",
+            LUALS_REPORT_REL,
+            serde_json::json!({uri: [{"code": "x", "message": "found", "range": {"start": start}, "severity": 1}]}),
+        ),
+        (
+            "zanuda",
+            ZANUDA_REPORT_REL,
+            serde_json::json!({"message": "found", "location": {"path": file, "range": {"start": start}}, "code": {"value": "if_bool"}}),
+        ),
+    ];
+    for (tool_id, rel, report) in cases {
+        let target = staged.scratch.resolve(Path::new(rel)).unwrap();
+        let wrote = Run {
+            batch: batch(&["src/a.txt", "src/b.txt"]),
+            code: Some(0),
+            files: BTreeMap::from([(
+                String::from_utf8(staged.recorded(target.to_str().unwrap().as_bytes())).unwrap(),
+                staged.recorded(report.to_string().as_bytes()),
+            )]),
+            ..Run::default()
+        };
+        assert_eq!(
+            paths(staged.diagnosed(&[tool_id], slice::from_ref(&wrote), &files)),
+            Ok(vec!["src/b.txt".to_owned()]),
+            "{tool_id}"
+        );
+        fs::remove_file(target).unwrap();
+        let silent = Run {
+            code: Some(2),
+            files: BTreeMap::new(),
+            stderr: b"panicked\n".to_vec(),
+            ..wrote
+        };
+        let missing = staged.diagnosed(&[tool_id], &[silent], &files);
+        assert!(
+            matches!(
+                &missing,
+                Err(Failed { failure: Failure::Execution { detail, .. }, .. })
+                    if detail.starts_with("no report (exit Some(2)): ") && detail.ends_with(": panicked")
+            ),
+            "{tool_id}: {missing:?}"
+        );
+    }
 }

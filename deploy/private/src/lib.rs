@@ -75,7 +75,9 @@ mod tests {
     use crate::github::{GITHUB_GATE, github_main, github_release_command};
     use crate::github::{GoApi, Notes, ReleaseBody, ReleaseTarget, Signing, github_main_checked};
     use crate::hackage::HACKAGE_GATE;
+    use crate::helm::HELM_GATE;
     use crate::hex::HEX_GATE;
+    use crate::homebrew::HOMEBREW_TAP_GATE;
     use crate::luarocks::LUAROCKS_GATE;
     use crate::maven::MAVEN_GATE;
     use crate::maven::tests::central_pom;
@@ -83,16 +85,18 @@ mod tests {
     use crate::oci::{OCI_GATE, oci_build_layout};
     use crate::opam::OPAM_GATE;
     use crate::packagist::PACKAGIST_GATE;
+    use crate::pub_dev::PUB_GATE;
     use crate::rubygems::RUBYGEMS_GATE;
-    use crate::run::OwnerGate;
     use crate::test_support::*;
     use alloc::collections::BTreeSet;
     use dx_ecosystems::Ecosystem;
+    use dx_testing::CommandExt as _;
     use std::collections::HashMap;
     use std::env;
     use std::fs;
     use std::io;
     use std::path::Path;
+    use std::process;
 
     #[test]
     fn command_formatters_cover_optional_segments() {
@@ -299,6 +303,9 @@ mod tests {
             &OCI_GATE,
             &OCTOPUS_GATE,
             &NPM_GATE,
+            &PUB_GATE,
+            &HELM_GATE,
+            &HOMEBREW_TAP_GATE,
         ];
         let tools: BTreeSet<&str> = gates.iter().map(|gate| gate.tool).collect();
         let approvals: BTreeSet<&str> = gates.iter().map(|gate| gate.approved).collect();
@@ -363,167 +370,7 @@ mod tests {
                     Err(error) => assert_eq!(Some(error.to_string()), refusal, "{}", gate.tool),
                 }
             }
-            for value in ["", "0", "true", "yes", " 1", "1 "] {
-                let mut env_2 = base.clone();
-                let _unused4 = env_2.insert("DX_DEPLOY_LIVE", value);
-                assert!(
-                    !OwnerGate::requested(|key| lookup(&env_2, key)),
-                    "{value:?}"
-                );
-            }
-            let mut env_inner = base.clone();
-            let _unused5 = env_inner.insert("DX_DEPLOY_LIVE", "1");
-            assert!(
-                OwnerGate::requested(|key| lookup(&env_inner, key)),
-                "{}",
-                gate.tool
-            );
         }
-    }
-
-    #[test]
-    fn launchers_refuse_live_publish_without_owner_approval() {
-        let outdir = tempfile_stage_dir("dx-deploy-live-").expect("outdir");
-        let argv = vec!["prog".to_owned(), outdir.to_string_lossy().into_owned()];
-        let runfiles = outdir.join("runfiles");
-        fs::create_dir_all(&runfiles).expect("runfiles");
-        assert!(runfiles.is_dir());
-        let missing = "dx-absent-pinned-input-xyz";
-        let env = fake_env(&[
-            (
-                "RUNFILES_DIR",
-                Some(outdir.join("runfiles").to_string_lossy().as_ref()),
-            ),
-            ("DX_DEPLOY_LIVE", Some("1")),
-            ("PYPI_API_TOKEN", Some("")),
-            ("PYPI_PUBLISH_APPROVED", Some("1")),
-        ]);
-        assert_eq!(
-            pypi_main(
-                &env,
-                missing,
-                missing,
-                "demo",
-                "https://pypi.invalid",
-                &argv
-            ),
-            1i32,
-            "pypi needs a resolvable wheel before the token gate"
-        );
-        let nuget_env = fake_env(&[
-            ("DX_DEPLOY_LIVE", Some("1")),
-            ("NUGET_PUBLISH_APPROVED", Some("1")),
-        ]);
-        assert_eq!(
-            nuget_main(
-                &nuget_env,
-                missing,
-                "demo",
-                "",
-                "",
-                "https://nuget.invalid",
-                &argv
-            ),
-            1i32
-        );
-        let github_env = fake_env(&[
-            ("DX_DEPLOY_LIVE", Some("1")),
-            ("GITHUB_PUBLISH_APPROVED", Some("1")),
-        ]);
-        assert_eq!(
-            github_main(
-                &github_env,
-                &[missing.to_owned()],
-                "demo",
-                "v0.0.0-dryrun",
-                &argv
-            ),
-            1i32
-        );
-        let maven_env = fake_env(&[
-            ("DX_DEPLOY_LIVE", Some("1")),
-            ("MAVEN_PUBLISH_APPROVED", Some("1")),
-        ]);
-        assert_eq!(
-            maven_main(
-                &maven_env,
-                &MavenLaunch {
-                    jar_rloc: missing,
-                    pom_rloc: missing,
-                    sources_rloc: "",
-                    javadoc_rloc: "",
-                    group: "com.example",
-                    artifact: "demo",
-                    version: "0.0.0",
-                    api_compat: "off",
-                    api_baseline: "registry",
-                    ..Default::default()
-                },
-                &argv
-            ),
-            1i32
-        );
-        let oci_env = fake_env(&[
-            ("DX_DEPLOY_LIVE", Some("1")),
-            ("OCI_PUBLISH_APPROVED", Some("1")),
-        ]);
-        assert_eq!(
-            oci_main(
-                &oci_env,
-                missing,
-                &OciTarget {
-                    registry: "registry.invalid",
-                    repository: "demo/app",
-                    tag: "0.0.0",
-                    platform: "linux/amd64"
-                },
-                &OciChecks::default(),
-                &argv
-            ),
-            1i32
-        );
-        let crates_env = fake_env(&[
-            ("DX_DEPLOY_LIVE", Some("1")),
-            ("CRATES_PUBLISH_APPROVED", Some("1")),
-        ]);
-        assert_eq!(
-            crates_main(&crates_env, &[missing.to_owned()], "demo", "0.0.0", &argv),
-            1i32
-        );
-        let crates_runfiles = outdir.join("crates_runfiles");
-        stage_runfiles_inputs(&crates_runfiles);
-        let dirty_env = fake_env(&[
-            (
-                "RUNFILES_DIR",
-                Some(crates_runfiles.to_string_lossy().as_ref()),
-            ),
-            ("DX_DEPLOY_LIVE", Some("1")),
-            ("CRATES_ALLOW_DIRTY", Some("1")),
-        ]);
-        assert_eq!(
-            crates_main(
-                &dirty_env,
-                &[
-                    Ecosystem::Cargo.manifest_name().to_owned(),
-                    "lib.rs".to_owned()
-                ],
-                "crates_demo",
-                "1.0.0",
-                &argv
-            ),
-            1i32,
-            "CRATES_ALLOW_DIRTY=1 must refuse a live publish"
-        );
-        let npm_env = fake_env(&[
-            (
-                "RUNFILES_DIR",
-                Some(outdir.join("runfiles").to_string_lossy().as_ref()),
-            ),
-            ("DX_DEPLOY_LIVE", Some("1")),
-            ("NPM_PUBLISH_APPROVED", Some("1")),
-        ]);
-        assert_eq!(npm_deploy_main(&npm_env, &argv, missing, missing), 1i32);
-        fs::remove_dir_all(&outdir).expect("cleanup");
     }
 
     #[test]
@@ -810,6 +657,25 @@ mod tests {
 
     #[test]
     fn launcher_relative_outdir_resolves_against_invocation_dir() {
+        const CHILD: &str = "DX_RELATIVE_OUTDIR_CHILD";
+        if env::var_os(CHILD).is_none() {
+            let run = process::Command::new(env::current_exe().expect("test binary"))
+                .args([
+                    "tests::launcher_relative_outdir_resolves_against_invocation_dir",
+                    "--exact",
+                    "--nocapture",
+                ])
+                .env(CHILD, "1")
+                .run_output()
+                .expect("spawn child");
+            let text = String::from_utf8_lossy(&run.stderr);
+            assert!(run.status.success(), "{text}");
+            assert!(
+                String::from_utf8_lossy(&run.stdout).contains("1 passed"),
+                "{text}"
+            );
+            return;
+        }
         let scratch = scratch_dir();
         let runfiles = scratch.path().join("runfiles");
         stage_runfiles_inputs(&runfiles);

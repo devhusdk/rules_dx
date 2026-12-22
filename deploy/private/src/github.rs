@@ -1211,6 +1211,73 @@ mod tests {
         assert_eq!(calls, want);
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn live_run_creates_the_release_only_when_every_gate_passes() {
+        let scratch = scratch_dir();
+        let dir = scratch.path();
+        let gh = dir.join("gh");
+        logging_script(&gh, "exit 0");
+        for asset in ["a/app.tar.gz", "b/app.tar.gz"] {
+            drop(dx_testing::write_at(dir, asset, asset));
+        }
+        let argv = ["prog".to_owned(), dx_testing::path_text(&dir.join("out"))];
+        let launch = |tag: &str, assets: &[&str], gh_rloc: &str, env: &Env| {
+            github_main_checked(
+                env,
+                &ReleaseTarget {
+                    asset_rlocs: &assets
+                        .iter()
+                        .copied()
+                        .map(str::to_owned)
+                        .collect::<Vec<_>>(),
+                    deploy_name: "demo",
+                    tag,
+                },
+                &ReleaseBody {
+                    notes: &Notes::None,
+                    attestations: &[],
+                    gh_rloc,
+                },
+                &GoApi {
+                    mode: "off",
+                    baseline: "registry",
+                    apidiff_rloc: "",
+                    go_rloc: "",
+                    modules: &[],
+                },
+                &Signing {
+                    mode: "off",
+                    cosign_rloc: "",
+                    cosign_version: "",
+                    cosign_sha256: "",
+                },
+                &argv,
+            )
+        };
+        let one = ["a/app.tar.gz"];
+        let approved = [("GITHUB_PUBLISH_APPROVED", "1")];
+        let calls =
+            calls_once_approved(&gh, dir, &approved, |env| launch("v1.2.3", &one, "gh", env));
+        assert_eq!(calls.len(), 1, "{calls:?}");
+        let env = live_env(dir, dir, &approved);
+        for (name, tag, assets, gh_rloc) in [
+            ("placeholder tag", "v0.0.0-dryrun", &one[..], "gh"),
+            (
+                "same asset name twice",
+                "v1.2.3",
+                &["a/app.tar.gz", "b/app.tar.gz"],
+                "gh",
+            ),
+            ("no pinned gh", "v1.2.3", &one, ""),
+        ] {
+            assert_eq!(launch(tag, assets, gh_rloc, &env), 1, "{name}");
+            assert_eq!(script_calls(&gh), calls, "{name}");
+        }
+        logging_script(&gh, "exit 1");
+        assert_eq!(launch("v1.2.3", &one, "gh", &env), 1);
+    }
+
     #[test]
     fn github_asset_lines_name_each_asset_with_its_sha256() {
         let scratch = scratch_dir();

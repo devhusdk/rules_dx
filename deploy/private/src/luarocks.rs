@@ -438,7 +438,7 @@ mod tests {
     }
 
     #[test]
-    fn default_run_stages_the_rockspec_and_live_run_needs_approval() {
+    fn default_run_stages_the_rockspec() {
         let scratch = scratch_dir();
         let runfiles = scratch.path().join("runfiles");
         fs::create_dir_all(&runfiles).expect("runfiles");
@@ -446,11 +446,8 @@ mod tests {
         let outdir = scratch.path().join("out");
         let argv = vec!["prog".to_owned(), outdir.to_string_lossy().into_owned()];
         let runfiles_dir = runfiles.to_string_lossy().into_owned();
-        let launch = |live: Option<&str>| {
-            let env = fake_env(&[
-                ("RUNFILES_DIR", Some(runfiles_dir.as_str())),
-                ("DX_DEPLOY_LIVE", live),
-            ]);
+        let env = fake_env(&[("RUNFILES_DIR", Some(runfiles_dir.as_str()))]);
+        assert_eq!(
             luarocks_main(
                 &env,
                 "demo-1.2.0-1.rockspec",
@@ -458,10 +455,46 @@ mod tests {
                 "demo",
                 "1.2.0",
                 &argv,
+            ),
+            0i32
+        );
+        assert!(outdir.join("demo-rock/demo-1.2.0-1.rockspec").is_file());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn live_run_uploads_the_pinned_rockspec_only_when_every_gate_passes() {
+        let scratch = scratch_dir();
+        let dir = scratch.path();
+        let luarocks = dir.join("luarocks");
+        logging_script(&luarocks, "exit 0");
+        let approved = [
+            ("LUAROCKS_PUBLISH_APPROVED", "1"),
+            ("LUAROCKS_API_TOKEN", "fake"),
+        ];
+        let argv = ["prog".to_owned(), dx_testing::path_text(&dir.join("out"))];
+        let launch = |version: &str, env: &Env| {
+            let rockspec = dx_testing::write_at(
+                dir,
+                &format!("demo-{version}-1.rockspec"),
+                ROCKSPEC.replace("1.2.0", version),
+            );
+            luarocks_main(
+                env,
+                &dx_testing::path_text(&rockspec),
+                "demo",
+                "demo",
+                version,
+                &argv,
             )
         };
-        assert_eq!(launch(None), 0i32);
-        assert!(outdir.join("demo-rock/demo-1.2.0-1.rockspec").is_file());
-        assert_eq!(launch(Some("1")), 1i32);
+        let calls = calls_once_approved(&luarocks, dir, &approved, |env| launch("1.2.0", env));
+        let rockspec = dx_testing::path_text(&dir.join("demo-1.2.0-1.rockspec"));
+        assert_eq!(calls, [format!("upload {rockspec}")]);
+        let env = live_env(dir, dir, &approved);
+        assert_eq!(launch("0.0.0", &env), 1);
+        assert_eq!(script_calls(&luarocks), calls);
+        logging_script(&luarocks, "exit 1");
+        assert_eq!(launch("1.2.0", &env), 1);
     }
 }

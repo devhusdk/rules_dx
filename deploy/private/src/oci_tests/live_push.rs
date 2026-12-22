@@ -1,10 +1,14 @@
 use super::fixtures::{FAKE_SECRET, oci_save};
 use super::layout::oci_layout_json;
+use crate::Env;
 use crate::http;
+use crate::oci::OciChecks;
 use crate::oci::OciPush;
+use crate::oci::OciTarget;
 use crate::oci::oci_build_layout;
 use crate::oci::oci_declared_image_id;
 use crate::oci::oci_live_push_to;
+use crate::oci::oci_main;
 use crate::registry;
 use crate::test_support::FAKE_TOKEN;
 use crate::test_support::FakeChallenge;
@@ -12,12 +16,16 @@ use crate::test_support::FakeConfig;
 use crate::test_support::FakeRegistry;
 use crate::test_support::oci_test_layer;
 use crate::test_support::scratch_dir;
+use alloc::sync::Arc;
+use core::sync::atomic::{AtomicUsize, Ordering};
 use dx_testing::CommandExt as _;
 use std::env;
 use std::fs;
 use std::io;
+use std::net::TcpListener;
 use std::path::Path;
 use std::process;
+use std::thread;
 
 fn fake_live_push(fake: &FakeRegistry, image: &Path, outdir: &Path, platform: &str) -> i32 {
     let target = registry::RegistryRef {
@@ -174,6 +182,62 @@ fn oci_live_push_stops_before_manifest_on_blob_failure() {
             .iter()
             .all(|request| !request.path.contains("/manifests/"))
     );
+}
+
+#[test]
+fn a_live_run_reaches_the_registry_only_when_every_gate_passes() {
+    let scratch = scratch_dir();
+    let layers = [oci_test_layer(false)];
+    drop(oci_save(
+        scratch.path(),
+        "image.tar",
+        &layers,
+        "linux/amd64",
+    ));
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+    let host = listener.local_addr().expect("addr").to_string();
+    let connections = Arc::new(AtomicUsize::new(0));
+    let seen = Arc::clone(&connections);
+    drop(thread::spawn(move || {
+        for stream in listener.incoming() {
+            let _ = seen.fetch_add(1, Ordering::SeqCst);
+            drop(stream);
+        }
+    }));
+    let runfiles = dx_testing::path_text(scratch.path());
+    let argv = [
+        "prog".to_owned(),
+        dx_testing::path_text(&scratch.path().join("out")),
+    ];
+    let approved = [
+        ("OCI_PUBLISH_APPROVED", "1"),
+        ("OCI_API_USER", "me"),
+        ("OCI_API_TOKEN", FAKE_SECRET),
+    ];
+    let launch = |tag: &str, vars: &[(&str, &str)]| {
+        let env: Env = [("DX_DEPLOY_LIVE", "1"), ("RUNFILES_DIR", runfiles.as_str())]
+            .iter()
+            .chain(vars)
+            .copied()
+            .collect();
+        let target = OciTarget {
+            registry: &host,
+            repository: "demo/app",
+            tag,
+            platform: "linux/amd64",
+        };
+        oci_main(&env, "image.tar", &target, &OciChecks::default(), &argv)
+    };
+    for missing in 0..approved.len() {
+        let mut vars = approved.to_vec();
+        let (name, _) = vars.remove(missing);
+        assert_eq!(launch("1.2.3", &vars), 1, "without {name}");
+        assert_eq!(connections.load(Ordering::SeqCst), 0, "without {name}");
+    }
+    assert_eq!(launch("0.0.0", &approved), 1);
+    assert_eq!(connections.load(Ordering::SeqCst), 0);
+    assert_eq!(launch("1.2.3", &approved), 1);
+    assert_ne!(connections.load(Ordering::SeqCst), 0);
 }
 
 #[test]

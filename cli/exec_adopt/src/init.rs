@@ -21,8 +21,8 @@ use alloc::collections::BTreeMap;
 use alloc::collections::BTreeSet;
 use dx_adopt::AdoptError;
 use dx_adopt::Applied;
-use dx_error::DxError;
 use dx_error::code::ErrorCode;
+use dx_error::{DxError, Location};
 use dx_exec_core::failure::{Failure, report_failure};
 use dx_module_bazel::ModuleFile;
 use dx_plan::args::Ci;
@@ -126,13 +126,12 @@ fn invalid_module_code(
     invocation: &Invocation,
     out: &mut dyn Write,
     err: &mut dyn Write,
-    error: &AdoptError,
+    failure: &DxError,
 ) -> i32 {
-    let failure = from_adopt("", error);
     if failure.kind() == ErrorKind::Usage {
         return refusal(invocation.output, out, err, failure.message());
     }
-    report_dx_error(invocation.output, out, err, ErrorCode::InitFailed, &failure)
+    report_dx_error(invocation.output, out, err, ErrorCode::InitFailed, failure)
 }
 
 const fn ci_name(ci: Ci) -> &'static str {
@@ -147,16 +146,23 @@ fn license_ids(
     given: &[String],
     root: &Path,
     platform: Option<&str>,
-) -> Result<BTreeSet<String>, String> {
+) -> Result<BTreeSet<String>, DxError> {
+    let place = Location::new("MODULE.bazel");
     let module = dx_module_bazel::read_module(&root.join("MODULE.bazel"))
-        .map_err(|error| error.to_string())?;
-    let parsed = ModuleFile::parse(&module).map_err(|error| format!("MODULE.bazel: {error}"))?;
+        .map_err(|error| DxError::failure(error.to_string()).with_location(Some(place.clone())))?;
+    let parsed = ModuleFile::parse(&module).map_err(|error| {
+        DxError::failure(format!("MODULE.bazel: {error}"))
+            .with_location(Some(place.with_line(error.line())))
+    })?;
     let accepted = dx_adopt::accepted_license_ids(&parsed);
     let given_ids: BTreeSet<String> = given.iter().cloned().collect();
     let missing: Vec<String> = platform
         .map(|platform| dx_adopt::needed_licenses(&dx_adopt::SourceTree::changing(root), platform))
         .transpose()
-        .map_err(|error| error.to_string())?
+        .map_err(|error| {
+            DxError::failure(error.to_string())
+                .with_location(Some(Location::within(root, error.path())))
+        })?
         .unwrap_or_default()
         .into_iter()
         .filter(|needed| !given_ids.contains(&needed.id) && !accepted.contains(&needed.id))
@@ -168,7 +174,7 @@ fn license_ids(
         })
         .collect();
     if !missing.is_empty() {
-        return Err(missing.join("; "));
+        return Err(DxError::failure(missing.join("; ")));
     }
     Ok(given_ids.difference(&accepted).cloned().collect())
 }
@@ -183,7 +189,8 @@ fn write_license_accept(root: &Path, ids: &BTreeSet<String>) -> Result<bool, Ado
         new.push('\n');
     }
     let parsed = ModuleFile::parse(&old).map_err(|error| AdoptError::ModulePin {
-        detail: error.to_string(),
+        detail: DxError::failure(error.to_string())
+            .with_location(Some(Location::new("MODULE.bazel").with_line(error.line()))),
         path: "MODULE.bazel".to_owned(),
     })?;
     new.push_str(&dx_adopt::render_license_accept(&parsed, ids));
@@ -267,6 +274,11 @@ fn collect_init_notes(root: &Path) -> Vec<String> {
         .collect()
 }
 
+fn placed_under(prefix: &str, error: DxError) -> DxError {
+    let place = error.location().map(|place| place.clone().under(prefix));
+    error.with_location(place)
+}
+
 fn locked_pin(root: &Path) -> Option<Vec<u8>> {
     if !root.join(ROOT_LOCK).exists() {
         return None;
@@ -285,7 +297,9 @@ pub(crate) fn execute_init(invocation: &Invocation, env: AdoptEnv<'_>) -> i32 {
     } = env;
     let target = match Target::resolve(invocation, workspace) {
         Ok(target) => target,
-        Err(error) => return invalid_module_code(invocation, out, err, &error),
+        Err(error) => {
+            return invalid_module_code(invocation, out, err, &from_adopt("", &error));
+        }
     };
     let root = target.root.as_path();
     if let Some(code) = validate_init_args(invocation, out, err) {
@@ -296,19 +310,25 @@ pub(crate) fn execute_init(invocation: &Invocation, env: AdoptEnv<'_>) -> i32 {
     }
     let licenses = match license_ids(&invocation.accept_license, root, dx_adopt::host_platform()) {
         Ok(ids) => ids,
-        Err(message) => {
+        Err(error) => {
             return report_dx_error(
                 invocation.output,
                 out,
                 err,
                 ErrorCode::InitFailed,
-                &DxError::failure(format!("dx init: {message}")),
+                &placed_under(
+                    &target.prefix,
+                    error.reworded(format!("dx init: {}", error.message())),
+                ),
             );
         }
     };
     let planned = match target.plan() {
         Ok(files) => files,
-        Err(error) => return invalid_module_code(invocation, out, err, &error),
+        Err(error) => {
+            let failure = from_adopt(&target.prefix, &error);
+            return invalid_module_code(invocation, out, err, &failure);
+        }
     };
     if let Err(error) = init_files::preflight(root, &target.prefix, &planned) {
         return report_dx_error(invocation.output, out, err, ErrorCode::InitFailed, &error);
@@ -343,6 +363,7 @@ pub(crate) fn execute_init(invocation: &Invocation, env: AdoptEnv<'_>) -> i32 {
             .and_then(|()| {
                 refresh_with_pinned_bazel(invocation, root, runner, query_runner, &mut refreshed)
                     .map(drop)
+                    .map_err(|error| placed_under(&target.prefix, error))
             })
             .map_err(|error| put_back(root, BAZEL_PIN, &old, None, &error));
         let written = |rel: &str| format!("{}{rel}", target.prefix);
@@ -546,7 +567,10 @@ fn check_init(
     let workspace = target.root.as_path();
     let files = match target.plan() {
         Ok(files) => files,
-        Err(error) => return invalid_module_code(invocation, out, err, &error),
+        Err(error) => {
+            let failure = from_adopt(&target.prefix, &error);
+            return invalid_module_code(invocation, out, err, &failure);
+        }
     };
     let wiring = init_files::drift(workspace, &files);
     let missing: Vec<String> = prefixed(&target.prefix, wiring.missing).collect();
@@ -631,16 +655,17 @@ fn check_init(
 #[cfg(test)]
 mod tests {
 
-    use super::{BAZEL_PIN, DX_RUNNER, license_ids, next_steps};
+    use super::{BAZEL_PIN, DX_RUNNER, license_ids, next_steps, placed_under};
     use crate::agents;
     use crate::execute_adoption;
+    use crate::pinned_lock::refresh_with_pinned_bazel;
     use crate::test_support::{
         APPLIED_LOCK, Bazels, STALE_BAZEL, Truncated, env, invocation, run, run_bazels,
     };
     use alloc::collections::BTreeSet;
     use dx_adopt::licenses;
     use dx_adopt::licenses::LICENSE_EXTENSION_LINE;
-    use dx_error::ErrorKind;
+    use dx_error::{DxError, ErrorKind, Location};
     use dx_process::pre_exec_code;
     use dx_process::root_lock::ROOT_LOCK;
     use dx_testing::cli::next_steps as next_lines;
@@ -685,15 +710,15 @@ mod tests {
         );
         assert_eq!(
             license_ids(&[], root, Some("windows_x86_64")),
-            Err(format!(
+            Err(DxError::failure(format!(
                 "cc needs license {vs}; accept it with --accept-license {vs}"
-            ))
+            )))
         );
         assert_eq!(license_ids(&[], root, Some("linux_x86_64")), Ok(ids(&[])));
         let module = root.join("MODULE.bazel");
         fs::create_dir_all(&module).expect("module folder");
         let unreadable = license_ids(&[], root, Some("windows_x86_64")).expect_err("unreadable");
-        assert!(unreadable.contains("MODULE.bazel"), "{unreadable}");
+        assert_eq!(unreadable.location(), Some(&Location::new("MODULE.bazel")));
         fs::remove_dir(&module).expect("remove module folder");
         let accepts = format!("{LICENSE_EXTENSION_LINE}\ndx_licenses.accept(ids = [\"{vs}\"])\n");
         for comment in [&b""[..], b"# caf\xe9\n"] {
@@ -1796,6 +1821,21 @@ mod tests {
         assert_eq!(code, 0i32, "{err}");
         assert_eq!(wrote(&out), [".github/workflows/ci.yml"], "{out}");
         assert_eq!(fs::read_to_string(&ci).expect("read"), fresh);
+    }
+
+    #[test]
+    fn a_lock_problem_in_a_subdirectory_names_the_lock_there() {
+        let scratch = dx_test_scratch::tempdir("dx-adopt-init-lock-place-");
+        let root = scratch.path().join("demo");
+        fs::create_dir_all(root.join(ROOT_LOCK)).expect("a directory in place of the lock");
+        let bazels = Bazels::only("bazel");
+        let inv = invocation(&["init", "--apply", "demo"]);
+        let error = refresh_with_pinned_bazel(&inv, &root, &bazels, &bazels, &mut Vec::new())
+            .expect_err("the lock is a directory");
+        assert_eq!(
+            placed_under("demo/", error).location(),
+            Some(&Location::new("demo/MODULE.bazel.lock"))
+        );
     }
 
     #[test]

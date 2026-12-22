@@ -1,6 +1,7 @@
 use dx_error::code::ErrorCode;
 use dx_error::docs_url;
 use dx_module_bazel::RULES_DX;
+use dx_process::bazel_place::{toplevel_call, without_colour};
 
 const PROXY_DOCS: &str = docs_url!("proxy-and-ca");
 
@@ -92,10 +93,7 @@ fn rule_place(line: &str) -> Option<String> {
 }
 
 fn toplevel_place(line: &str) -> Option<String> {
-    let (file, at) = line
-        .strip_prefix("\tFile \"")?
-        .strip_suffix(", in <toplevel>")?
-        .split_once("\", line ")?;
+    let (file, at) = toplevel_call(line)?;
     Some(format!("{file}:{}", at.replace(", column ", ":")))
 }
 
@@ -246,20 +244,6 @@ fn without_warnings(stderr: &str) -> String {
 
 fn is_warning(line: &str) -> bool {
     without_colour(line).starts_with("WARNING: ")
-}
-
-fn without_colour(line: &str) -> &str {
-    let mut rest = line.trim_start_matches('\r');
-    while let Some(sequence) = rest.strip_prefix("\u{1b}[") {
-        let end = sequence
-            .find(|ch: char| ('@'..='~').contains(&ch))
-            .map_or(sequence.len(), |at| at + 1);
-        rest = sequence
-            .get(end..)
-            .unwrap_or_default()
-            .trim_start_matches('\r');
-    }
-    rest
 }
 
 fn untrusted_certificate(stderr: &str) -> Option<Hint> {

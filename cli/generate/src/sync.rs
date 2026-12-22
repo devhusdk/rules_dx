@@ -6,6 +6,7 @@ use core::time::Duration;
 use dx_atomic_fs::lease;
 use dx_atomic_fs::path_io::PathIoError;
 use dx_config::config;
+use dx_error::{DxError, Location};
 use dx_path::state;
 use std::fs;
 use std::io;
@@ -37,6 +38,20 @@ pub enum SyncError {
     Load(#[from] LoadProblem),
     #[error(transparent)]
     Module(#[from] PathIoError),
+}
+
+impl SyncError {
+    #[inline]
+    #[must_use]
+    pub fn in_workspace(self, root: &Path) -> DxError {
+        let place = match self {
+            Self::Generate(problem) => return problem.into(),
+            Self::Io { ref path, .. } => Location::within(root, path),
+            Self::Load(problem) => return problem.into(),
+            Self::Module(ref error) => Location::within(root, error.path()),
+        };
+        DxError::failure(self.to_string()).with_location(Some(place))
+    }
 }
 
 struct Stale<'input> {

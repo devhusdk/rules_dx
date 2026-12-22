@@ -1,7 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::config::{DxConfig, FamilyConfig};
+use crate::config::{DxConfig, FILE, FamilyConfig};
 use crate::curated_defaults_gen::{FAMILIES, OPT_IN_FAMILIES, OVERLAPS, SUPPORTED, TOOLS};
+use dx_error::{DxError, Location};
 
 #[derive(Clone, Copy, Debug)]
 pub struct FamilyTools {
@@ -98,6 +99,12 @@ fn choices(supported: &[&str]) -> String {
     }
     let names: Vec<String> = supported.iter().map(|tool| format!("`{tool}`")).collect();
     format!("choose from {}", names.join(", "))
+}
+
+impl From<SelectionProblem> for DxError {
+    fn from(problem: SelectionProblem) -> Self {
+        Self::failure(problem.to_string()).with_location(Some(Location::new(FILE)))
+    }
 }
 
 fn suggestion(closest: Option<&str>) -> String {

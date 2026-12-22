@@ -3,7 +3,7 @@ use super::update_version_add;
 use dx_ecosystems::UpdateSet;
 use dx_error::code::ErrorCode;
 use dx_error::notice::NoticeCode;
-use dx_error::{DxError, ErrorKind};
+use dx_error::{DxError, ErrorKind, Location};
 use dx_exec_core::common::{
     Env, Failure, check_stdout_write, emit_built, emit_event, frozen_summary, offline_summary,
     pre_exec, report_dx_error, report_failure,
@@ -252,10 +252,9 @@ fn finish_pins(
             out,
             err,
             ErrorCode::UpdateWidenFailed,
-            &DxError::new(
-                error.kind(),
-                format!("{current}, but the files made from it are not current: {error}"),
-            ),
+            &error.reworded(format!(
+                "{current}, but the files made from it are not current: {error}"
+            )),
         ),
     }
 }
@@ -567,6 +566,7 @@ fn plan_widens(
     let targets = widen_targets(request, workspace)?;
     for manifest in &targets {
         let manifest_owned = manifest.clone();
+        let place = || Some(Location::new(manifest.as_str()));
         let original = workspace::resolve_in_workspace(workspace, &manifest_owned)
             .and_then(fs::read)
             .map_err(|error| {
@@ -584,6 +584,7 @@ fn plan_widens(
                         &error,
                     )
                 }
+                .with_location(place())
             })?;
         let text = String::from_utf8(original).map_err(|error| {
             tracing::info!(%error, "manifest is not valid UTF-8");
@@ -591,6 +592,7 @@ fn plan_widens(
                 "failed to widen {}: {manifest_owned} is not valid UTF-8",
                 request.selector()
             ))
+            .with_location(place())
         })?;
         match request.plan_edit_outcome(&manifest_owned, &text) {
             Ok(EditPlanOutcome::Changed(widened)) => {
@@ -611,6 +613,7 @@ fn plan_widens(
                     "failed to widen {}: {error}",
                     request.selector()
                 ))
+                .with_location(error.manifest().map(Location::new))
                 .into());
             }
         }

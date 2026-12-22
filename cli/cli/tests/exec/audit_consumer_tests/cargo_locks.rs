@@ -3,7 +3,9 @@ use super::{
     manifest_of, package_licenses, results_complete, run_with, uv_module,
 };
 use crate::audit_live_tests::{AuditRunner, seed_yanked, write_advisory};
-use crate::test_support::{Harness, LAST_EVENT, UV_LOCK, encode_bep, write_bep_artifact};
+use crate::test_support::{
+    Harness, LAST_EVENT, UV_LOCK, encode_bep, json_events, write_bep_artifact,
+};
 use dx_adopt::dependency_sets::Ecosystem;
 use std::fs;
 
@@ -221,4 +223,39 @@ fn consumer_cargo_license_is_built_through_bazel_without_a_cached_crate() {
         build.contains(&"@crates//smallvec-1.6.0".to_owned()),
         "{build:?}"
     );
+}
+
+#[test]
+fn an_audit_error_event_names_the_broken_file_and_its_line() {
+    let lock = format!("apps/rs/{}", Ecosystem::Cargo.lockfile());
+    let expired = "\n[[exception]]\nadvisory = \"RUSTSEC-2021-0003\"\npackage = \"smallvec\"\nset = \"crates\"\nversions = \">=1.6.0\"\nreason = \"reviewed\"\nexpires = \"2000-01-01\"\n";
+    for (command, file, text, line) in [
+        ("security", lock.as_str(), "not a lock\n", None),
+        ("license", lock.as_str(), "not a lock\n", None),
+        (
+            "security",
+            "security.toml",
+            "\nextends = \"base.toml\"\n",
+            Some(2u64),
+        ),
+        ("security", "security.toml", expired, Some(2u64)),
+        ("license", "license.toml", "\nbroken\n", Some(2u64)),
+    ] {
+        let harness = cargo_harness("broken-place");
+        write_advisory(&harness, "cargo", NO_ADVISORIES);
+        harness.write_source(file, text);
+        let (code, out, err) = run_with(
+            &[command, "--output=json", "crates"],
+            &clean_runner(),
+            &harness,
+        );
+        assert_eq!(code, 1i32, "{command} {file}: {out}{err}");
+        let errors: Vec<serde_json::Value> = json_events(&out)
+            .into_iter()
+            .filter(|event| event["event"] == "error")
+            .collect();
+        assert_eq!(errors.len(), 1, "{command} {file}: {out}");
+        assert_eq!(errors[0]["file"], file, "{command}: {out}");
+        assert_eq!(errors[0]["line"].as_u64(), line, "{command} {file}: {out}");
+    }
 }

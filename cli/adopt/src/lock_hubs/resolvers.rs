@@ -1,9 +1,10 @@
 use super::ResolverSet;
-use super::lookup::refuse;
+use super::lookup::refuse_at;
 use crate::AdoptError;
 use crate::dependency_sets;
 use crate::source_tree::SourceTree;
 use dx_atomic_fs::path_io::if_exists;
+use dx_error::DxError;
 use std::fs;
 use std::path::Path;
 
@@ -19,7 +20,10 @@ pub(crate) fn pinned_by_rules_jvm_external(root: &Path, locks: &[String]) -> boo
 
 #[inline]
 pub fn resolver_sets(tree: &SourceTree) -> Result<Vec<ResolverSet>, AdoptError> {
-    let Some(registry) = tree.dependency_sets().map_err(refuse)? else {
+    let Some(registry) = tree.dependency_sets().map_err(|error| {
+        refuse_at(DxError::failure(error.to_string()).with_location(error.location()))
+    })?
+    else {
         return Ok(Vec::new());
     };
     let root = tree.root();

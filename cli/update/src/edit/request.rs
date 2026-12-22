@@ -138,6 +138,27 @@ pub enum EditError {
     Version(#[from] VersionError),
 }
 
+impl EditError {
+    #[inline]
+    #[must_use]
+    pub const fn manifest(&self) -> Option<&str> {
+        match *self {
+            Self::Ambiguous { ref manifest, .. }
+            | Self::NotFound { ref manifest, .. }
+            | Self::UnsupportedManifest { ref manifest, .. } => Some(manifest.as_str()),
+            Self::BareSet { .. }
+            | Self::Empty
+            | Self::Hubs { .. }
+            | Self::InvalidPackage { .. }
+            | Self::NeedsSha { .. }
+            | Self::NotAPackage { .. }
+            | Self::PinsUnresolved { .. }
+            | Self::UnknownSelector { .. }
+            | Self::Version(_) => None,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct DepTarget {
     pub configured: Option<ConfiguredSet>,

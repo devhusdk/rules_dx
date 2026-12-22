@@ -3,8 +3,8 @@ use std::io::Write;
 use std::path::Path;
 
 use dx_diff::{FilePatch, PatchKind, render_patch};
-use dx_error::DxError;
 use dx_error::code::ErrorCode;
+use dx_error::{DxError, Location};
 use dx_generate::tools_gen::{TOOL_CONFIGS, ToolConfig};
 use dx_output::{
     ConfigFileEvent, FinishedCounts, OutputMode, command_finished, command_started,
@@ -75,12 +75,14 @@ fn entry(workspace: &Path, config: &ToolConfig, root_files: &BTreeSet<String>) -
 }
 
 fn selected(workspace: &Path) -> Result<Vec<Entry>, DxError> {
-    let config = dx_config::load(workspace).map_err(|error| DxError::failure(error.to_string()))?;
+    let config = dx_config::load(workspace)?;
     let families = dx_adopt::detected_families(&dx_adopt::SourceTree::changing(workspace))
-        .map_err(|error| DxError::failure(error.to_string()))?;
+        .map_err(|error| {
+            DxError::failure(error.to_string())
+                .with_location(Some(Location::within(workspace, error.path())))
+        })?;
     let root_files = root_names(workspace);
-    let tools = dx_generate::selected_configs(config.as_ref(), &families)
-        .map_err(|error| DxError::failure(error.to_string()))?;
+    let tools = dx_generate::selected_configs(config.as_ref(), &families)?;
     let mut entries: Vec<Entry> = tools
         .into_iter()
         .filter_map(|tool| entry(workspace, tool, &root_files))

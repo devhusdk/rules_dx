@@ -4,6 +4,7 @@ use super::types::{
 };
 use super::{BUILD_FAILURE_RECORD_VERSION, EVENT_MESSAGE_LIMIT, FAILING_CASE_LIMIT};
 use crate::validation::{OutputError, check_path};
+use dx_error::Location;
 use dx_error::code::ErrorCode;
 use serde_json::{Value, json};
 
@@ -105,11 +106,37 @@ pub fn failure_event(
         let _unused95 = map.insert("excerpt".to_owned(), Value::String(excerpt.text.clone()));
         let _unused96 = map.insert("truncated".to_owned(), Value::Bool(excerpt.truncated));
     }
+    if let Some(location) = facts.location {
+        let _file = map.insert("file".to_owned(), Value::String(location.file().to_owned()));
+        if let Some(line) = location.line() {
+            let _line = map.insert("line".to_owned(), Value::from(line));
+        }
+    }
     if let Some(next) = facts.next {
         nonempty("next", next)?;
         let _unused97 = map.insert("next".to_owned(), Value::String(next.to_owned()));
     }
     Ok(Value::Object(map))
+}
+
+#[inline]
+pub fn located_event(
+    code: ErrorCode,
+    message: &str,
+    location: Option<&Location>,
+) -> Result<Value, OutputError> {
+    failure_event(
+        code,
+        message,
+        Some("execute"),
+        &FailureFacts {
+            cause: code.cause().name(),
+            excerpt: None,
+            location,
+            next: Some(code.step()),
+            status: None,
+        },
+    )
 }
 
 pub(crate) fn opt_str(

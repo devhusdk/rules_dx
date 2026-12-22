@@ -121,7 +121,7 @@ pub fn plan_init_files_at(
     let (branch, extensions, tools) = if root.is_dir() {
         (
             detect_default_branch(root),
-            families::file_extensions(&tree)?,
+            families::file_extensions(&tree).map_err(|error| AdoptError::path_io(root, &error))?,
             EditorTools::detect(&tree)?,
         )
     } else {

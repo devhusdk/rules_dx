@@ -1,21 +1,22 @@
 use super::update_unused::{self, Missing, Unused};
 use alloc::collections::BTreeMap;
+use core::slice;
 use core::sync::atomic::{AtomicUsize, Ordering};
 use core::time::Duration;
 use dx_adopt::dependency_sets::{self, DependencySetsError, Ecosystem, Selection};
 use dx_adopt::loaded_deps::included_modules;
 use dx_atomic_fs::path_io::if_exists;
 use dx_audit::locks;
-use dx_error::DxError;
 use dx_error::code::ErrorCode;
 use dx_error::notice::NoticeCode;
+use dx_error::{DxError, Location};
 use dx_exec_core::common::{
     Env, check_stdout_write, dependency_sets_failed, emit_built, operational, report_dx_error,
 };
 use dx_exec_core::failure::{report_failure, report_problems};
-use dx_module_bazel::ModuleFile;
+use dx_module_bazel::{ModuleError, ModuleFile};
 use dx_output::{
-    FinishedCounts, NoticeEvent, OutputMode, command_finished, command_started, error_event,
+    FinishedCounts, NoticeEvent, OutputMode, command_finished, command_started, located_event,
     notice_event,
 };
 use dx_path_resolve::workspace;
@@ -424,7 +425,7 @@ fn hub_name(
     match lookup {
         Ok(name) => Some(name),
         Err(error) => {
-            reads.fail(set, "", &DxError::failure(error.to_string()));
+            reads.fail(set, "", &DxError::from(&DependencySetsError::from(error)));
             None
         }
     }
@@ -683,7 +684,10 @@ fn collect_maven(acc: &mut Acc, cx: &Ctx<'_>) {
             .extension()
             .is_some_and(|ext| ext.eq_ignore_ascii_case("toml"));
         let parsed = fs::read_to_string(workspace.join(manifest))
-            .map_err(|error| DxError::from_io(error.to_string(), &error))
+            .map_err(|error| {
+                DxError::from_io(error.to_string(), &error)
+                    .with_location(Some(Location::new(manifest.as_str())))
+            })
             .and_then(|text| {
                 if catalog {
                     return Ok(maven::outdated_catalog(
@@ -697,7 +701,7 @@ fn collect_maven(acc: &mut Acc, cx: &Ctx<'_>) {
                     ));
                 }
                 ModuleFile::parse(&text)
-                    .map_err(|error| DxError::failure(error.to_string()))
+                    .map_err(|error| invalid_module(manifest, &error))
                     .map(|module| {
                         maven::outdated(
                             name,
@@ -922,14 +926,18 @@ fn collect_luarocks(acc: &mut Acc, cx: &Ctx<'_>) {
         .cloned()
         .collect();
     let mut pins = Vec::new();
-    for text in read_texts(workspace, name, &locks, &mut acc.reads) {
-        match locks::parse_luarocks_lock(&text) {
-            Ok(parsed) => {
-                pins.extend(parsed.into_iter().map(|part| (part.name, part.version)));
+    for lock in &locks {
+        for text in read_texts(workspace, name, slice::from_ref(lock), &mut acc.reads) {
+            match locks::parse_luarocks_lock(&text) {
+                Ok(parsed) => {
+                    pins.extend(parsed.into_iter().map(|part| (part.name, part.version)));
+                }
+                Err(error) => acc.reads.fail(
+                    name,
+                    lock_name,
+                    &error.with_location(Some(Location::new(lock.as_str()))),
+                ),
             }
-            Err(error) => acc
-                .reads
-                .fail(name, lock_name, &DxError::failure(error.message())),
         }
     }
     acc.found.merge(luarocks::outdated(
@@ -1025,6 +1033,12 @@ fn read_texts(
 
 fn unreadable(path: &str, error: &io::Error) -> DxError {
     DxError::from_io(format!("cannot read {path}: {error}"), error)
+        .with_location(Some(Location::new(path)))
+}
+
+fn invalid_module(path: &str, error: &ModuleError) -> DxError {
+    DxError::failure(error.to_string())
+        .with_location(Some(Location::new(path).with_line(error.line())))
 }
 
 fn optional<T>(set: &str, path: &str, read: io::Result<T>, reads: &mut Findings) -> Option<T> {
@@ -1038,8 +1052,10 @@ fn optional<T>(set: &str, path: &str, read: io::Result<T>, reads: &mut Findings)
 }
 
 fn root_module(workspace: &Path) -> Result<String, DxError> {
-    dx_module_bazel::read_module(&workspace.join(MODULE_BAZEL))
-        .map_err(|error| DxError::infra(error.to_string()))
+    dx_module_bazel::read_module(&workspace.join(MODULE_BAZEL)).map_err(|error| {
+        DxError::infra(error.to_string())
+            .with_location(Some(Location::within(workspace, error.path())))
+    })
 }
 
 fn module_files(workspace: &Path) -> Result<Vec<ModuleFile>, DxError> {
@@ -1070,7 +1086,7 @@ fn run_builtins(
     }
     if let Some(ref only) = builtins.containers {
         let parsed = root_module(workspace).and_then(|text| {
-            ModuleFile::parse(&text).map_err(|error| DxError::failure(error.to_string()))
+            ModuleFile::parse(&text).map_err(|error| invalid_module(MODULE_BAZEL, &error))
         });
         match parsed {
             Ok(module) => found.merge(containers::outdated(&module, only, fetch)),
@@ -1131,17 +1147,17 @@ fn write_bcr_newest(workspace: &Path, fetch: &dyn Fetch, found: &mut Findings) {
     };
     let module = match ModuleFile::parse(&text) {
         Ok(module) => module,
-        Err(error) => return fail(&DxError::failure(error.to_string())),
+        Err(error) => return fail(&invalid_module(MODULE_BAZEL, &error)),
     };
     match bcr::newest_snapshot(&module, bcr::DEFAULT_BASE, fetch) {
         Ok(snapshot) => {
             if let Err(error) =
                 dx_atomic_fs::write_atomic(&workspace.join(BCR_NEWEST_FILE), snapshot.as_bytes())
             {
-                fail(&DxError::from_io(
-                    format!("cannot write {BCR_NEWEST_FILE}: {error}"),
-                    &error,
-                ));
+                fail(
+                    &DxError::from_io(format!("cannot write {BCR_NEWEST_FILE}: {error}"), &error)
+                        .with_location(Some(Location::new(BCR_NEWEST_FILE))),
+                );
             }
         }
         Err(error) => fail(&DxError::failure(error.to_string())),
@@ -1239,12 +1255,10 @@ fn emit_json(
     for error in &found.errors {
         emit_built(
             out,
-            error_event(
+            located_event(
                 ErrorCode::UpdateOutdatedLookupFailed,
                 &format!("{}:{}: {}", error.set, error.package, error.reason),
-                None,
-                None,
-                Some("execute"),
+                error.location.as_ref(),
             ),
         )?;
     }
@@ -1347,6 +1361,7 @@ fn stack_lock_errors(set: &str, locks: &[String]) -> Vec<LookupError> {
         .iter()
         .filter(|line| line.ends_with("stack.yaml.lock"))
         .map(|lock| LookupError {
+            location: Some(Location::new(lock.as_str())),
             set: set.to_owned(),
             package: lock.clone(),
             reason: format!(
@@ -1430,6 +1445,10 @@ pub(crate) mod tests {
         let errors = stack_lock_errors("hackage", &locks);
         assert_eq!(errors.len(), 1);
         assert_eq!(errors[0].package, "app/stack.yaml.lock");
+        assert_eq!(
+            errors[0].location,
+            Some(Location::new("app/stack.yaml.lock"))
+        );
         assert!(errors[0].reason.starts_with("dx does not run stack"));
     }
 
@@ -1714,6 +1733,7 @@ pub(crate) mod tests {
         let dir = dx_test_scratch::tempdir("dx-exec-update-");
         let unread = DependencySetsError::InvalidToml {
             detail: "line 1".to_owned(),
+            line: Some(1),
             rel: "rs/Cargo.toml".to_owned(),
         };
         let target =
@@ -1747,6 +1767,30 @@ pub(crate) mod tests {
             .map(|error| (error.set.as_str(), error.reason == unread.to_string()))
             .collect();
         assert_eq!(errors, [("rs", true), ("web", false)]);
+        let mut out = Vec::new();
+        emit_json(
+            &mut out,
+            &collected.found,
+            &[],
+            &BTreeMap::new(),
+            (&[], &[]),
+            1,
+        )
+        .expect("json");
+        let places: Vec<_> = String::from_utf8(out)
+            .expect("UTF-8")
+            .lines()
+            .map(|line| serde_json::from_str::<serde_json::Value>(line).expect("event"))
+            .filter(|event| event["event"] == "error")
+            .map(|event| (event["file"].clone(), event["line"].clone()))
+            .collect();
+        assert_eq!(
+            places,
+            [
+                ("rs/Cargo.toml".into(), 1i32.into()),
+                ("web/package.json".into(), serde_json::Value::Null),
+            ]
+        );
     }
 
     #[test]
@@ -2204,6 +2248,7 @@ pub(crate) mod tests {
     fn text_output_shows_unknown_pins() {
         let found = Findings {
             unknown: vec![LookupError {
+                location: None,
                 set: "github-actions".into(),
                 package: "o/r".into(),
                 reason: "no GitHub release".into(),

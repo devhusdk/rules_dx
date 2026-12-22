@@ -11,7 +11,8 @@ use crate::{
     assert_exit_code, assert_success, assert_valid_json, copy_tree, expect_absent, expect_contains,
     fake_generate_bazel_path, for_each_parallel, forking, holding, parse_rootpaths, process_probe,
     read, read_json, resolve_runfiles, rlocation, rlocation_key, rules_dx_source, rules_dx_version,
-    run, snapshot_diff, starlark_const, wait_armed, workflow_paths, write, write_at, write_json,
+    run, runfiles_manifest, snapshot_diff, starlark_const, wait_armed, workflow_paths, write,
+    write_at, write_json,
 };
 #[cfg(unix)]
 use core::fmt::Write as _;
@@ -118,6 +119,7 @@ fn a_manifest_resolves_escaped_keys() {
         assert_eq!(read(&resolve_runfiles("pkg/a b.txt")), "spaced\n");
         assert_eq!(read(&resolve_runfiles("pkg/c\nd")), "escaped\n");
         assert_eq!(read(&resolve_runfiles("_main/pkg/plain.txt")), "plain\n");
+        assert_eq!(runfiles_manifest(), read(&dir.join("MANIFEST")));
         let raw = rlocation("_main/pkg/a\\sb.txt").expect_err("an escape is not a key");
         assert_eq!(
             raw.to_string(),

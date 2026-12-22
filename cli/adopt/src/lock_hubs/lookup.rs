@@ -1,6 +1,7 @@
 use super::MODULE_FILE;
 use crate::AdoptError;
 use core::fmt;
+use dx_error::DxError;
 use dx_families::Hub;
 
 pub(super) fn hub_of(ecosystem: &str) -> Result<&'static Hub, AdoptError> {
@@ -22,9 +23,13 @@ pub fn manifest_of(ecosystem: &str) -> Result<&'static str, AdoptError> {
 }
 
 pub(super) fn refuse(detail: impl fmt::Display) -> AdoptError {
+    refuse_at(DxError::failure(detail.to_string()))
+}
+
+pub(super) fn refuse_at(detail: DxError) -> AdoptError {
     AdoptError::ModulePin {
+        detail,
         path: MODULE_FILE.to_owned(),
-        detail: detail.to_string(),
     }
 }
 

@@ -166,7 +166,7 @@ pub fn parse_python_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, D
 #[inline]
 pub fn parse_python_lock(path: &Path) -> Result<crate::LockVersions, DepcheckError> {
     let text = dx_conflict::read_to_string(path).map_err(DepcheckError::LockIo)?;
-    let data: toml::Value = toml::from_str(&text).map_err(DepcheckError::LockToml)?;
+    let data: toml::Value = toml::from_str(&text).map_err(DepcheckError::lock_toml(&text))?;
     let mut pkgs = crate::LockVersions::new();
     if let Some(list) = data.get("package").and_then(toml::Value::as_array) {
         for item in list {

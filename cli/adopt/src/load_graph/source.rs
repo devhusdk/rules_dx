@@ -3,7 +3,7 @@ use alloc::collections::BTreeMap;
 use alloc::sync::Arc;
 use core::str;
 use core::time::Duration;
-use dx_error::DxError;
+use dx_error::{DxError, Location};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -64,7 +64,8 @@ pub(super) fn read(workspace: &Path, rel: &str) -> Result<Option<String>, DxErro
         Ok(text) => Ok(Some(text)),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(error) if error.kind() == io::ErrorKind::IsADirectory => Ok(None),
-        Err(error) => Err(DxError::infra(format!("cannot read {rel}: {error}"))),
+        Err(error) => Err(DxError::infra(format!("cannot read {rel}: {error}"))
+            .with_location(Some(Location::new(rel)))),
     }
 }
 

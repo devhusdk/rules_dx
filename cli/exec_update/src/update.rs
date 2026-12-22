@@ -7,15 +7,15 @@ use dx_adopt::dependency_sets;
 use dx_adopt::dependency_sets::Registry;
 use dx_error::code::ErrorCode;
 use dx_error::notice::NoticeCode;
-use dx_error::{DxError, ErrorKind};
+use dx_error::{DxError, ErrorKind, Location};
 use dx_exec_core::common::{
     Env, check_stdout_write, dependency_sets_failed, emit_built, emit_event, pre_exec,
     report_dx_error,
 };
 use dx_exec_core::failure::{Failure, report_failure};
 use dx_output::{
-    FinishedCounts, NoticeEvent, OutputMode, command_finished, error_event, notice_event,
-    with_correlation,
+    FinishedCounts, NoticeEvent, OutputMode, command_finished, error_event, located_event,
+    notice_event, with_correlation,
 };
 use dx_plan::args::{Command, Invocation};
 use dx_plan::reports::plan_reports;
@@ -97,6 +97,7 @@ struct FinishUpdate<'input> {
 pub(super) struct SetDetail {
     failure_code: Option<ErrorCode>,
     infra: bool,
+    location: Option<Location>,
     message: String,
 }
 
@@ -376,6 +377,7 @@ fn finish_update(finish: FinishUpdate<'_>) -> i32 {
                 message: failure.message().to_owned(),
                 failure_code: None,
                 infra: failure.kind() == ErrorKind::Infra,
+                location: failure.location().cloned(),
             },
         );
     }
@@ -425,6 +427,7 @@ pub(super) fn record_named(
             message,
             failure_code: None,
             infra: false,
+            location: None,
         },
     );
 }
@@ -442,10 +445,11 @@ pub(super) fn record_backend_error(
     if let Some(detail) = details.get_mut(name) {
         detail.failure_code = failure_code;
         detail.infra = matches!(*error, BackendError::Read { .. });
+        detail.location = error.location().cloned();
     }
 }
 
-fn unavailable_message(name: &str) -> String {
+pub(super) fn unavailable_message(name: &str) -> String {
     format!(
         "cannot check {name}: no check tool is set up for it; refresh with `dx update --apply {name}`"
     )
@@ -574,9 +578,12 @@ fn emit_outcome_json(
                 .get(set_name)
                 .and_then(|detail| detail.failure_code)
                 .unwrap_or(ErrorCode::UpdateFailed);
+            let location = details
+                .get(set_name)
+                .and_then(|detail| detail.location.as_ref());
             emit_built(
                 out,
-                error_event(code, &message, None, None, Some("execute"))
+                located_event(code, &message, location)
                     .map(|event| with_correlation(event.clone(), &correlation).unwrap_or(event)),
             )?;
             dx_output::write_stderr(err, format_args!("dx: {}: {message}\n", code.name()));

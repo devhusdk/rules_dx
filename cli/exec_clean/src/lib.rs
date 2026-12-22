@@ -389,6 +389,29 @@ mod tests {
     }
 
     #[test]
+    fn clean_removes_a_link_and_keeps_what_it_points_at() {
+        let harness = Harness::new("clean-links");
+        let outside = harness.workspace.join("my files");
+        dx_testing::write(&outside.join("data"), "keep");
+        fill(&harness, "ide");
+        for link in [local(&harness, "bin"), local(&harness, "ide").join("deep")] {
+            dx_os_sys_core::fs::link_dir(&outside, &link).expect("link");
+        }
+        let (code, out, err) = harness.run(&["clean"]);
+        assert_eq!(code, 0i32, "{out}{err}");
+        for name in ["bin", "ide"] {
+            assert!(
+                fs::symlink_metadata(local(&harness, name)).is_err(),
+                "{name} survived"
+            );
+        }
+        assert_eq!(
+            fs::read_to_string(outside.join("data")).expect("linked file"),
+            "keep"
+        );
+    }
+
+    #[test]
     fn clean_keeps_a_lease_a_live_holder_has() {
         let harness = Harness::new("clean-leases");
         let root = local(&harness, "");

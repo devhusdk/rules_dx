@@ -1,5 +1,6 @@
 use super::*;
-use crate::test_env::Released;
+use crate::test_env::{CannotStart, LAUNCH_ERRORS, Released};
+use dx_error::ErrorKind;
 use dx_test_scratch::read_file;
 
 pub(crate) const MODULE_TEXT: &str = "bazel_dep(name = \"m\", version = \"1.0.0\")\n\nsingle_version_override(\n    module_name = \"m\",\n    patch_strip = 1,\n    patches = [\n        \"//patches/m:a.patch\",\n        \"//patches/m:b.patch\",\n    ],\n    version = \"1.0.0\",\n)\n";
@@ -135,6 +136,20 @@ fn a_failed_check_keeps_the_patches_and_names_the_failure() {
     let (drops_next, checked_next) = find(&runner_next, &[], dir.path(), dir.path(), &[&bumped]);
     assert!(checked_next.is_err());
     assert!(!drops_next.patched(&bumped));
+}
+
+#[test]
+fn a_check_that_does_not_run_exits_by_cause() {
+    let dir = patched_workspace(MODULE_TEXT);
+    let bumped = module_candidate("m", "1.1.0");
+    let exit = |runner: &dyn Runner| {
+        let (_, checked) = find(runner, &[], dir.path(), dir.path(), &[&bumped]);
+        checked.expect_err("fails").kind()
+    };
+    for (kind, expected) in LAUNCH_ERRORS {
+        assert_eq!(exit(&CannotStart(kind)).exit_code(), expected, "{kind:?}");
+    }
+    assert_eq!(exit(&Released::new(RELEASED, 3)), ErrorKind::Failure);
 }
 
 #[test]

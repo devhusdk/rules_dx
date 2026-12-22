@@ -99,7 +99,7 @@ fn format_errors(stderr: &str, files: &[&str], os: Os) -> Result<Vec<FileFinding
             text.to_owned(),
             ToolSeverity::Error,
             start,
-            ColumnEncoding::Scalars,
+            ColumnEncoding::Utf16,
         ));
     }
     if !closed {
@@ -179,7 +179,7 @@ fn eval_error(stderr: &str, module: &str, known: &[&str]) -> Result<FileFinding,
         message,
         ToolSeverity::Error,
         TextPosition { column, line: row },
-        ColumnEncoding::Scalars,
+        ColumnEncoding::Utf16,
     ))
 }
 
@@ -254,6 +254,7 @@ mod tests {
         assert_eq!(findings[0].finding.message, "Unexpected end of file");
         assert_eq!(findings[0].finding.start.line, 4);
         assert_eq!(findings[0].finding.start.column, 29);
+        assert_eq!(findings[0].finding.encoding, ColumnEncoding::Utf16);
     }
 
     #[test]
@@ -340,6 +341,7 @@ mod tests {
         assert_eq!(found[0].file, OWNED);
         assert_eq!(found[0].finding.start.line, 1);
         assert_eq!(found[0].finding.start.column, 4);
+        assert_eq!(found[0].finding.encoding, ColumnEncoding::Utf16);
         assert!(
             found[0]
                 .finding

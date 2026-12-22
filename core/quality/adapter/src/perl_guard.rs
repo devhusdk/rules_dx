@@ -207,6 +207,8 @@ mod tests {
         perl_guard("a.pl", source)
             .into_iter()
             .map(|entry| {
+                assert_eq!(entry.finding.severity, ToolSeverity::Error);
+                assert_eq!(entry.finding.encoding, ColumnEncoding::Utf8);
                 (
                     entry.finding.rule_id,
                     entry.finding.start.line,
@@ -236,6 +238,11 @@ mod tests {
             ("use warnings FATAL => \"all\", NONFATAL => 'once';\n", None),
             ("use warnings qw(FATAL all);\n", None),
             ("use warnings\n    FATAL => 'all';\n", None),
+            ("my $n = $#list; use warnings;\n", Some((1, 17))),
+            ("use warnings;\r\n", Some((1, 1))),
+            ("print 'use warnings';\n", None),
+            ("1; # use warnings;\n", None),
+            ("use warnings FATAL => 'all'\r\n;\r\n", None),
             ("use warnings::register;\n", None),
             ("no warnings 'once';\n", None),
         ] {

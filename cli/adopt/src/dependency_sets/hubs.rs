@@ -1,6 +1,6 @@
 use super::MODULE_BAZEL;
 use super::discovery::{cargo_manifests, subdirs};
-use super::file_checks::{in_dir, read_failed};
+use super::file_checks::{in_dir, read_failed, read_or};
 use super::lock_files::cargo_lock;
 use super::types::{DependencySetsError, ResolvedSet};
 use crate::lock_hubs::{pinned_by_rules_jvm_external, root_match};
@@ -24,6 +24,24 @@ pub fn cargo_fetch_repository(workspace: &Path, set: &ResolvedSet) -> Option<Str
     check_cargo_hub(workspace, set).ok()
 }
 
+fn load_modules(
+    workspace: &Path,
+    unsupported: &dyn Fn(String) -> DependencySetsError,
+) -> Result<Vec<dx_module_bazel::ModuleFile>, DependencySetsError> {
+    let root = fs::read_to_string(workspace.join(MODULE_BAZEL))
+        .map_err(read_or(MODULE_BAZEL, |error| {
+            unsupported(format!("cannot read {MODULE_BAZEL}: {error}"))
+        }))?;
+    let read_include = |label: &str| {
+        let rel = dx_module_bazel::include_rel("", label).map_err(unsupported)?;
+        fs::read_to_string(workspace.join(&rel)).map_err(read_or(&rel, |error| {
+            unsupported(format!("cannot read included {label}: {error}"))
+        }))
+    };
+    dx_module_bazel::load_with_includes(&root, &read_include)
+        .map_err(|error| error.into_error(unsupported))
+}
+
 pub(super) fn check_cargo_hub(
     workspace: &Path,
     set: &ResolvedSet,
@@ -34,16 +52,7 @@ pub(super) fn check_cargo_hub(
         name: set.name.clone(),
         repository: repository.clone(),
     };
-    let root = fs::read_to_string(workspace.join(MODULE_BAZEL))
-        .map_err(|error| unsupported(format!("cannot read {MODULE_BAZEL}: {error}")))?;
-    let read_include = |label: &str| -> Result<String, dx_error::DxError> {
-        let rel = dx_module_bazel::include_rel("", label).map_err(dx_error::DxError::failure)?;
-        fs::read_to_string(workspace.join(rel)).map_err(|error| {
-            dx_error::DxError::failure(format!("cannot read included {label}: {error}"))
-        })
-    };
-    let modules = dx_module_bazel::load_with_includes(&root, &read_include)
-        .map_err(|error| unsupported(error.to_string()))?;
+    let modules = load_modules(workspace, &unsupported)?;
     let mut hubs = Vec::new();
     for (index, module) in modules.iter().enumerate() {
         let found = module
@@ -173,16 +182,7 @@ pub(super) fn check_maven_hub(
         name: set.name.clone(),
         repository: repository.clone(),
     };
-    let root = fs::read_to_string(workspace.join(MODULE_BAZEL))
-        .map_err(|error| unsupported(format!("cannot read {MODULE_BAZEL}: {error}")))?;
-    let read_include = |label: &str| -> Result<String, dx_error::DxError> {
-        let rel = dx_module_bazel::include_rel("", label).map_err(dx_error::DxError::failure)?;
-        fs::read_to_string(workspace.join(rel)).map_err(|error| {
-            dx_error::DxError::failure(format!("cannot read included {label}: {error}"))
-        })
-    };
-    let modules = dx_module_bazel::load_with_includes(&root, &read_include)
-        .map_err(|error| unsupported(error.to_string()))?;
+    let modules = load_modules(workspace, &unsupported)?;
     let mut found = Vec::new();
     let mut used = false;
     for module in &modules {
@@ -259,7 +259,9 @@ pub fn check_lock_ready(workspace: &Path, set: &ResolvedSet) -> Result<(), Depen
                 }
             }
             let text = fs::read_to_string(workspace.join(&hub.lock))
-                .map_err(|error| unsupported(format!("cannot read {}: {error}", hub.lock)))?;
+                .map_err(read_or(&hub.lock, |error| {
+                    unsupported(format!("cannot read {}: {error}", hub.lock))
+                }))?;
             let signed = serde_json::from_str::<serde_json::Value>(&text)
                 .ok()
                 .and_then(|json| {

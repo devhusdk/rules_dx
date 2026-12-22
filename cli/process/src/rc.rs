@@ -949,10 +949,11 @@ pub fn repository_caches(
     env_get: &dyn Fn(&str) -> Option<String>,
     workspace: &Path,
     read_file: &dyn Fn(&Path) -> Option<String>,
+    read_user_rc: bool,
     startup_options: &[String],
     os: Os,
 ) -> Vec<PathBuf> {
-    let lines = dx_rc::load_rc(env_get, workspace, read_file, true, startup_options);
+    let lines = dx_rc::load_rc(env_get, workspace, read_file, read_user_rc, startup_options);
     let mut flagged = Vec::new();
     let mut rc_user_roots = Vec::new();
     for line in &lines {

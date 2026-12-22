@@ -683,6 +683,15 @@ name = "ci_input_validation"
 version = "0.0.0"
 
 [[package]]
+name = "ci_outside_repos"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "ci_producers"
 version = "0.0.0"
 

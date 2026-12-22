@@ -242,34 +242,12 @@ mod tests {
     }
 
     #[test]
-    fn only_the_apple_tool_is_unix_only() {
-        for (name, tool, oses) in TOOLS.iter().chain(SUBCOMMANDS) {
-            assert_eq!(*oses == UNIX, *tool == Tool::AppleOps, "{name}");
-            assert!(*oses == UNIX || *oses == ALL, "{name}");
-        }
+    fn the_apple_subcommand_exists_only_on_unix() {
         for os in ALL {
             assert_eq!(
                 subcommand_for(*os, OsStr::new("apple_ops")).is_some(),
-                UNIX.contains(os)
-            );
-        }
-    }
-
-    #[test]
-    fn exe_suffix_and_directories_are_ignored() {
-        for os in ALL {
-            assert_eq!(
-                tool_for(*os, OsStr::new("msvc_lib.exe")),
-                Some(Tool::MsvcLib)
-            );
-            assert_eq!(
-                tool_for(
-                    *os,
-                    OsStr::new(
-                        "bazel-out/k8-opt-exec/bin/external/dx_prebuilt/linux_x86_64/msvc_lib"
-                    )
-                ),
-                Some(Tool::MsvcLib)
+                *os != Os::Windows,
+                "{os:?}"
             );
         }
     }

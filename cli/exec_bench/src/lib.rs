@@ -738,6 +738,45 @@ mod tests {
     }
 
     #[test]
+    fn only_a_benchmark_slower_than_its_own_baseline_is_a_regression() {
+        let baseline = Baseline {
+            rows: vec![
+                (None, row("shared", 10.0)),
+                (Some("//a:b".to_owned()), row("own", 10.0)),
+                (Some("//a:b".to_owned()), row("shared", 40.0)),
+                (Some("//a:b".to_owned()), row("zero", 0.0)),
+                (Some("//a:c".to_owned()), row("other", 10.0)),
+            ],
+        };
+        for (name, label, bench, mean, want) in [
+            ("slower", "//a:b", "own", 15.0, Some("50.0")),
+            ("at the limit", "//a:b", "own", 12.0, None),
+            ("faster", "//a:b", "own", 5.0, None),
+            ("new", "//a:b", "new", 90.0, None),
+            ("of another target", "//a:b", "other", 90.0, None),
+            ("without a baseline time", "//a:b", "zero", 90.0, None),
+            ("own row first", "//a:b", "shared", 41.0, None),
+            (
+                "row without a target",
+                "//a:d",
+                "shared",
+                15.0,
+                Some("50.0"),
+            ),
+        ] {
+            let targets = [TargetResults {
+                label: label.to_owned(),
+                results: vec![row(bench, mean)],
+            }];
+            let expected: Vec<String> = want
+                .iter()
+                .map(|percent| format!("{label}: {bench} is {percent}% slower than the baseline"))
+                .collect();
+            assert_eq!(regressions(&targets, &baseline, 20), expected, "{name}");
+        }
+    }
+
+    #[test]
     fn the_baseline_is_read_from_the_artifact_zip() {
         let dir = dx_test_scratch::tempdir("dx-exec-bench-");
         let archive = dir.path().join("baseline.zip");

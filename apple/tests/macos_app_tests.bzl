@@ -33,7 +33,6 @@ def _app(**kwargs):
         "resources",
         "srcs",
         "version",
-        "xcode_version",
     ]
     values = {key: kwargs.get(key, getattr(base, key)) for key in fields}
     defaults = {
@@ -41,7 +40,6 @@ def _app(**kwargs):
         "library": "//ledger:ledger_rust",
         "srcs": ["main.m"],
         "version": "1.0",
-        "xcode_version": "16.2",
     }
     for key, value in defaults.items():
         if key not in kwargs:
@@ -51,7 +49,7 @@ def _app(**kwargs):
 def _app_checks():
     checks = []
     checks.append(expect_equal("clean app has no errors", macos_app_errors(_app()), []))
-    checks.append(expect_equal("min_os at the ceiling is clean", macos_app_errors(_app(min_os = {"macos": "15.0"})), []))
+    checks.append(expect_equal("min_os above the floor is clean", macos_app_errors(_app(min_os = {"macos": "15.0"})), []))
     checks.append(expect_equal("an app without min_os builds for the floor", min_os_version("macos", {}), MIN_OS_FLOOR["macos"]))
     checks.append(expect_equal("min_os sets the version an app builds for", min_os_version("macos", {"macos": "15"}), "15.0"))
     checks.append(expect_equal(
@@ -101,11 +99,6 @@ def _app_checks():
         ["apple_macos_app: min_os macos 13.0 is below 14.0"],
     ))
     checks.append(expect_equal(
-        "min_os above the ceiling fails",
-        macos_app_errors(_app(min_os = {"macos": "16.0"})),
-        ["apple_macos_app: min_os macos 16.0 is above the Xcode 16 'macosx' ceiling 15.0"],
-    ))
-    checks.append(expect_equal(
         "x86_64 fails",
         macos_app_errors(_app(arch = "x86_64")),
         ["apple_macos_app: arch 'x86_64' is outside macos: want arm64"],
@@ -119,16 +112,6 @@ def _app_checks():
         "entitlements fail",
         macos_app_errors(_app(entitlements = "ledger.entitlements")),
         ["apple_macos_app: building signs ad hoc only; signing is a separate operation"],
-    ))
-    checks.append(expect_equal(
-        "Xcode 15.4 fails",
-        macos_app_errors(_app(xcode_version = "15.4")),
-        ["apple_macos_app: xcode '15.4' is outside 16"],
-    ))
-    checks.append(expect_equal(
-        "freeform Xcode fails",
-        macos_app_errors(_app(xcode_version = "latest")),
-        ["apple_macos_app: xcode_version 'latest' is not a dotted version"],
     ))
     checks.append(expect_equal("named plugins are clean", macos_plugin_errors(["Share.appex", "Helper.xpc"]), []))
     checks.append(expect_equal(

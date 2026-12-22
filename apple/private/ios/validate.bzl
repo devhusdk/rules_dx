@@ -1,7 +1,5 @@
 """Validation of the iOS attributes."""
 
-load("//apple/private/provisioning:defs.bzl", _XCODE_LINEAGE = "XCODE_LINEAGE")
-load("//apple/private/provisioning:validate.bzl", "provisioning_version_is_dotted")
 load("//core:platform.bzl", "PLATFORM_LABELS")
 
 visibility(["//apple/tests"])
@@ -62,13 +60,3 @@ def ios_arch_errors(environment, arch):
     if environment == _DEVICE_ENV:
         return ["apple_ios: device builds need arch 'arm64'; '" + arch + "' runs on the simulator"]
     return ["apple_ios: arch '" + arch + "' is outside " + environment + ": want " + ", ".join(ios_arches(environment))]
-
-def ios_xcode_errors(version):
-    """Returns one error string when the Xcode version leaves the lineage."""
-    if version == "":
-        return []
-    if not provisioning_version_is_dotted(version):
-        return ["apple_ios: xcode_version '" + version + "' is not a dotted version"]
-    if not version.startswith(_XCODE_LINEAGE):
-        return ["apple_ios: xcode '" + version + "' is outside " + _XCODE_LINEAGE.rstrip(".")]
-    return []

@@ -1,8 +1,6 @@
 """Checks for macOS application declarations."""
 
 load("//apple/private/bundle:validate.bzl", "bundle_id_errors", "bundle_version_errors", "min_os_errors")
-load("//apple/private/provisioning:defs.bzl", "XCODE_LINEAGE")
-load("//apple/private/provisioning:validate.bzl", "provisioning_version_is_dotted")
 load("//core:cells.bzl", "compat_cases", "unsupported")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS", "PLATFORMS")
 
@@ -33,7 +31,6 @@ def macos_default_app():
         resources = [],
         srcs = [],
         version = "",
-        xcode_version = "",
     )
 
 def macos_plugin_errors(plugins):
@@ -53,12 +50,7 @@ def macos_app_errors(config):
     errors = []
     if config.arch not in MACOS_ARCHES:
         errors.append("apple_macos_app: arch '" + config.arch + "' is outside macos: want " + ", ".join(MACOS_ARCHES))
-    errors.extend(min_os_errors("apple_macos_app", "macos", "macosx", config.min_os))
-    if config.xcode_version != "":
-        if not provisioning_version_is_dotted(config.xcode_version):
-            errors.append("apple_macos_app: xcode_version '" + config.xcode_version + "' is not a dotted version")
-        elif not config.xcode_version.startswith(XCODE_LINEAGE):
-            errors.append("apple_macos_app: xcode '" + config.xcode_version + "' is outside " + XCODE_LINEAGE.rstrip("."))
+    errors.extend(min_os_errors("apple_macos_app", "macos", config.min_os))
     errors.extend(bundle_id_errors("apple_macos_app", config.bundle_id))
     errors.extend(bundle_version_errors("apple_macos_app", config.version))
     errors.extend(macos_plugin_errors(config.plugins))

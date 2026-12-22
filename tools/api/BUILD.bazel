@@ -123,6 +123,7 @@ _UPSTREAM_BZL = [
     "@aspect_rules_ts//ts:defs",
     "@bazel_skylib//rules:copy_file",
     "@bazel_skylib//rules:run_binary",
+    "@dx_apple_xcode//:version.bzl",
     "@dx_lang_settings//:defs.bzl",
     "@dx_platforms//:host.bzl",
     "@dx_windows_support//windows:extensions",

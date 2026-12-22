@@ -335,6 +335,23 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			},
 		},
 		{
+			name: "a binary keeps an entry point that is not a string", lang: "javascript",
+			build: "MAIN = \"cli.js\"\n\njavascript_binary(\n    name = \"main_bin\",\n    data = [\":main\"],\n    main = MAIN,\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"main.js": "export {};\n", "cli.js": "export {};\n"}, Want: files{"main": "javascript_library", "main_bin.main": "MAIN"}},
+				{Replace: "main = MAIN", New: "main = \"cli\" + \".js\"", Want: files{"main_bin.main": `"cli"+".js"`}},
+				{Remove: []string{"main.js"}, Want: files{"main": "", "main_bin.main": `"cli"+".js"`}},
+			},
+		},
+		{
+			name: "a binary keeps an entry point that is not a string", lang: "typescript",
+			build: "MAIN = \"cli.ts\"\n\ntypescript_binary(\n    name = \"main_bin\",\n    srcs = [\"main.ts\"],\n    main = MAIN,\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"../../tsconfig.json": "{}\n", "main.ts": "export {};\n"}, Want: files{"main_bin.srcs": `["main.ts"]`, "main_bin.main": "MAIN"}},
+				{Remove: []string{"main.ts"}, Want: files{"main_bin.srcs": `["main.ts"]`, "main_bin.main": "MAIN"}},
+			},
+		},
+		{
 			name: "an entry point that a macro may write counts as there", lang: "javascript",
 			build: "bundle(name = \"b\")\n\njavascript_binary(\n    name = \"main_bin\",\n    data = [\":b\", \":main\"],\n    main = \"main.mjs\",\n)\n",
 			steps: []fixture.Step{{Write: files{"main.js": "export {};\n"}, Want: files{"main": "javascript_library", "main_bin.main": `"main.mjs"`, "main_bin.data": `[":b",":main"]`}}},

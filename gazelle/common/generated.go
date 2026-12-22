@@ -103,7 +103,11 @@ func HasOwnMain(args language.GenerateArgs, kinds map[string]rule.KindInfo, r *r
 	if r == nil {
 		return false
 	}
-	srcs := ExprSources(args.File, r.Attr("main"))
+	main := r.Attr("main")
+	if _, literal := main.(*build.StringExpr); main != nil && !literal {
+		return true
+	}
+	srcs := ExprSources(args.File, main)
 	if len(srcs) == 0 {
 		srcs = ExprSources(args.File, r.Attr("srcs"))
 	}

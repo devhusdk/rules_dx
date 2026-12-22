@@ -530,12 +530,8 @@ fn octopus_live_main(env: &Env, package: &Path, spec: &OctopusDrop<'_>) -> i32 {
         drop(writeln!(io::stderr(), "{refusal}"));
         return 1;
     }
-    let secrets = match OCTOPUS_GATE.authorize(|key: &str| env.or_empty(key)) {
-        Ok(secrets) => secrets,
-        Err(error) => {
-            drop(writeln!(io::stderr(), "{error}"));
-            return 1;
-        }
+    let Some(secrets) = OCTOPUS_GATE.live_secrets(|key: &str| env.or_empty(key), None) else {
+        return 1;
     };
     let client = match http::client() {
         Ok(client) => client,

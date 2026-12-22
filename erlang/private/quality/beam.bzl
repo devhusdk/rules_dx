@@ -12,45 +12,36 @@ visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quali
 TOOLS = {
     "credo": {
         "config": real_config_flag("//config:config_credo"),
-        "engine": "split",
         "fallback": "@rules_dx//config:tool_credo_default",
         "kind": "setting",
         "resources": "medium",
         "shard": "elixir",
     },
     "dialyzer": {
-        "engine": "split",
         "fallback": "@rules_dx//config:tool_dialyzer_default",
         "kind": "setting",
         "resources": "heavy",
         "shard": "erlang",
-        "split_typecheck": True,
     },
     "elixirc": {
-        "engine": "split",
         "kind": "upstream",
         "resources": "medium",
         "shard": "erlang",
-        "split_typecheck": True,
     },
     "elvis": {
         "config": real_config_flag("//config:config_elvis"),
-        "engine": "split",
         "fallback": "@rules_dx//config:tool_elvis_default",
         "kind": "setting",
         "resources": "medium",
         "shard": "erlang",
     },
     "erlc": {
-        "engine": "split",
         "kind": "upstream",
         "resources": "medium",
         "shard": "erlang",
-        "split_typecheck": True,
     },
     "erlfmt": {
         "fallback": "@rules_dx//config:tool_erlfmt_default",
-        "engine": "split",
         "kind": "setting",
         "resources": "medium",
         "shard": "erlang",
@@ -58,7 +49,6 @@ TOOLS = {
     "mix_format": {
         "config": real_config_flag("//config:config_mix_format"),
         "fallback": "@rules_dx//config:tool_mix_format_default",
-        "engine": "split",
         "kind": "setting",
         "resources": "medium",
         "shard": "elixir",

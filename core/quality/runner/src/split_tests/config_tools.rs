@@ -187,11 +187,14 @@ fn trivy_config_scans_the_arm_template_of_each_bicep_file_that_compiles() {
     assert_eq!(checks.len(), 2 * files.len(), "a build and a scan per file");
     let mut runs = Vec::new();
     for (index, steps) in checks.chunks(2).enumerate() {
-        let template = scratch_path(SCRATCH, &format!("dx-bicep-arm/{index}.json"));
+        let template = format!("dx-bicep-arm/{index}.json");
         let (build, scan) = (&steps[0], &steps[1]);
         assert!(!build.if_ok && scan.if_ok, "{steps:?}");
-        assert_eq!(build.stdout_to.as_ref(), Some(&template));
-        assert_eq!(scan.command.argv.last(), Some(&template));
+        assert_eq!(build.stdout_to, Some(format!("{SCRATCH}/{template}")));
+        assert_eq!(
+            scan.command.argv.last(),
+            Some(&scratch_path(SCRATCH, &template))
+        );
         if index == 1 {
             runs.push(run(
                 build.command.argv[1..].to_vec(),

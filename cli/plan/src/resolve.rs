@@ -44,7 +44,7 @@ pub use query::quote_set;
 pub(crate) use query::run_label_query;
 pub use query::run_label_query_file;
 pub use repository_query::{RepositoryOptionsQuery, with_analysis_query};
-pub use rule_graph::RuleGraph;
+pub use rule_graph::{RuleGraph, direct_inputs};
 pub use run_deploy::{
     DeployInfo, DeployTarget, ReleaseDeployments, check_deployable, deploy_label_hint,
     release_deployments, resolve_deploy, resolve_run,

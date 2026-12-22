@@ -137,8 +137,6 @@ pub(crate) fn reconcile(workspace: &Path, mut producers: Vec<Producer>) -> Recon
         }
     }
     let paths: BTreeSet<String> = changes.keys().chain(digests.keys()).cloned().collect();
-    // Indexed once so the observer test per changed path is a lookup, not a
-    // scan of every file the producer read.
     let held_originals: Vec<BTreeSet<(&str, [u8; 32])>> = producers
         .iter()
         .map(|producer| {

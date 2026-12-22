@@ -2,6 +2,8 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 
+visibility("private")
+
 _CLIPPY_TOML = str(Label("@rules_rust//rust/settings:clippy.toml"))
 
 def _bound_file_impl(ctx):

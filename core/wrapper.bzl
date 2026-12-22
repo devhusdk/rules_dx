@@ -1,11 +1,13 @@
 """Shared wrapper-forwarder plumbing for language rules."""
 
+load("//core:platform.bzl", "PLATFORMS_ATTRS", "moved_platform_transition")
 load("//core:resources.bzl", "dx_test_cpu", "dx_test_execution_info", "dx_without_cpu_tags")
 load("//core:rlocation.bzl", "rlocation_path")
 load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE", "coreutils_copy")
 load("//core/quality:pipeline.bzl", "upstream_tags")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "QualityToolsInfo", "quality_sources_info", "single_target")
 load("//core/quality:unavailable_tool.bzl", "DxUnavailableToolInfo")
+load("//platforms/private:target.bzl", "platforms_kwargs")
 
 visibility("public")
 
@@ -23,27 +25,8 @@ def dx_forwarded_runtime_providers(upstream, what):
         out.append(upstream[RunEnvironmentInfo])
     return out
 
-def dx_optional_forward_warning(what, upstream_label, requested_names, missing_names):
-    """Returns the skip warning for an optional forward."""
-    forwarded = len(requested_names) - len(missing_names)
-    suffix = "; empty forward is expected when upstream omits the surface" if forwarded == 0 else ""
-    return what + ": upstream " + upstream_label + " omits optional provider(s) " + ", ".join(missing_names) + " (forwarded " + str(forwarded) + " of " + str(len(requested_names)) + ")" + suffix
-
-def dx_forwarded_optional(upstream, providers, what = "dx wrapper"):
-    """Forwards the upstream providers that are present, warning on each skip."""
-    missing = [p for p in providers if p not in upstream]
-    if len(missing) > 0:
-        # buildifier: disable=print
-        print(dx_optional_forward_warning(
-            what,
-            str(upstream.label),
-            [str(p) for p in providers],
-            [str(p) for p in missing],
-        ))
-    return [upstream[p] for p in providers if p in upstream]
-
 def dx_forwarded_quiet(upstream, providers):
-    """Forwards the upstream providers that are present without warning on absence."""
+    """Forwards the upstream providers that are present."""
     return [upstream[p] for p in providers if p in upstream]
 
 def dx_private_dep_rule(dep, providers, doc):
@@ -97,18 +80,20 @@ def _drop_run_env(out):
     for key in _RUN_ENV_KEYS:
         out.pop(key, None)
 
+def dx_pick_kwargs(kwargs, keys):
+    """Returns the entries of kwargs at keys that are not None."""
+    return {key: kwargs[key] for key in keys if kwargs.get(key) != None}
+
+def _run_kwargs(kwargs):
+    """Returns args, env and env_inherit, plus data and toolchains only when args or env is set."""
+    out = dx_pick_kwargs(kwargs, ("args",) + _RUN_ENV_KEYS)
+    if "args" in out or "env" in out:
+        out.update(dx_pick_kwargs(kwargs, ("data", "toolchains")))
+    return out
+
 def dx_forwarded_test_kwargs(kwargs):
     """Extracts the standard test attributes a test forwarder preserves."""
-    out = {}
-    if "tags" in kwargs and kwargs["tags"] != None:
-        out["tags"] = list(kwargs["tags"])
-    for key in ("timeout", "shard_count", "size", "local", "exec_compatible_with", "flaky", "args") + _RUN_ENV_KEYS:
-        if key in kwargs and kwargs[key] != None:
-            out[key] = kwargs[key]
-    if ("args" in out or "env" in out) and kwargs.get("data", None) != None:
-        out["data"] = kwargs["data"]
-    if ("args" in out or "env" in out) and kwargs.get("toolchains", None) != None:
-        out["toolchains"] = kwargs["toolchains"]
+    out = dx_pick_kwargs(kwargs, ("tags", "timeout", "shard_count", "size", "local", "exec_compatible_with", "flaky")) | _run_kwargs(kwargs)
     if kwargs.get("exec_properties", None) != None:
         props = _dx_test_exec_properties(kwargs["exec_properties"])
         if props != None:
@@ -178,6 +163,15 @@ def dx_upstream_executable(upstream, what, allow_file = False):
     if len(files) != 1:
         fail("%s: upstream %s has no executable and %d files; want an executable target or a single executable file" % (what, upstream.label, len(files)))
     return files[0]
+
+def dx_runtime_dlls_attr():
+    """Returns the attribute dx_runtime_dlls() reads."""
+    return {
+        "runtime_dlls": attr.label_list(
+            doc = "Shared libraries symlinked next to the executable, such as the Swift runtime DLLs of a linked swift_library.",
+            allow_files = [".dll"],
+        ),
+    }
 
 def dx_runtime_dlls(ctx):
     """Returns the runtime_dlls files, failing when two would land on the same name next to the executable."""
@@ -369,7 +363,6 @@ def dx_forward_spec(
         provides = DX_EXEC_PROVIDES,
         required_providers = [],
         upstream_providers = None,
-        optional_providers = [],
         quiet_providers = [],
         extra_providers = None,
         extra_attrs = None,
@@ -391,7 +384,6 @@ def dx_forward_spec(
         provides = provides,
         required_providers = required_providers,
         upstream_providers = upstream_providers,
-        optional_providers = optional_providers,
         quiet_providers = quiet_providers,
         extra_providers = extra_providers,
         extra_attrs = extra_attrs,
@@ -411,7 +403,7 @@ def dx_forward_spec(
     )
 
 _DX_LIBRARY_ONLY_FIELDS = ["instrument_srcs"]
-_DX_EXECUTABLE_ONLY_FIELDS = ["upstream_allow_files", "optional_providers", "coverage_runfiles", "coverage_providers", "cfg", "sibling_files", "launcher"]
+_DX_EXECUTABLE_ONLY_FIELDS = ["upstream_allow_files", "coverage_runfiles", "coverage_providers", "cfg", "sibling_files", "launcher"]
 
 def dx_forward_spec_error(spec, kind):
     """Returns why spec cannot build a forward rule of kind ("library", "executable" or "test"), or "" when it can."""
@@ -439,6 +431,7 @@ def _dx_forward_rule_attrs(language, spec):
         upstream_allow_files = spec.upstream_allow_files,
     )
     attrs.update(_dx_tool_attrs(language.quality_tools))
+    attrs.update(PLATFORMS_ATTRS)
     return attrs
 
 def dx_library_forward_rule(language, spec):
@@ -473,6 +466,7 @@ def dx_library_forward_rule(language, spec):
     return rule(
         implementation = _impl,
         doc = "Forwards one " + what + " target with dx quality sources.",
+        cfg = moved_platform_transition(),
         provides = spec.provides,
         attrs = _dx_forward_rule_attrs(language, spec),
         toolchains = language.toolchains + spec.toolchains,
@@ -563,14 +557,13 @@ def dx_executable_forward_rule(language, kind, spec):
     runtime = spec.runtime or "besteffort"
     validate = spec.validate
     required_providers = spec.required_providers
-    optional_providers = spec.optional_providers
     quiet_providers = spec.quiet_providers
     extra_quality_attrs = spec.extra_quality_attrs
     coverage_runfiles = spec.coverage_runfiles
     coverage_providers = spec.coverage_providers
     extra_providers = spec.extra_providers
     sibling_files = spec.sibling_files
-    cfg = spec.cfg
+    cfg = spec.cfg or moved_platform_transition()
     launcher = spec.launcher
 
     def _impl(ctx):
@@ -594,7 +587,6 @@ def dx_executable_forward_rule(language, kind, spec):
         providers = (
             [default_info] +
             dx_preserved_providers(upstream, required_providers, what) +
-            dx_forwarded_optional(upstream, optional_providers, what) +
             dx_forwarded_quiet(upstream, quiet_providers) +
             _dx_coverage_runtime_providers(ctx, upstream, what, runtime, extra_quality_attrs, coverage) +
             [dx_quality_sources(_dx_quality_files(ctx, extra_quality_attrs), quality_specs, str(ctx.label))] +
@@ -613,8 +605,6 @@ def dx_executable_forward_rule(language, kind, spec):
     attrs.update(dx_run_env_attrs())
     if kind == "test":
         attrs.update(dx_test_cpu_attr())
-    if cfg != None:
-        attrs["_allowlist_function_transition"] = attr.label(default = Label("@bazel_tools//tools/allowlists/function_transition_allowlist"))
     toolchains = language.toolchains + spec.toolchains
     if sibling_files != None:
         toolchains = toolchains + [COREUTILS_TOOLCHAIN_TYPE]
@@ -631,6 +621,7 @@ def dx_executable_forward_rule(language, kind, spec):
     return rule(
         implementation = _impl,
         test = True,
+        cfg = cfg,
         provides = spec.provides,
         attrs = attrs,
         toolchains = toolchains,
@@ -689,31 +680,11 @@ def dx_language_kwargs(kwargs, skip_tags = [], compatible_with = []):
 
 def dx_wrap_forward_kwargs(kwargs):
     """Returns the forwarder kwargs for one library shape."""
-    out = {}
-    for key in ("aspect_hints", "tags", "testonly", "target_compatible_with"):
-        if kwargs.get(key, None) != None:
-            out[key] = kwargs[key]
-    return out
-
-def dx_binary_run_kwargs(kwargs):
-    """Returns args, env and env_inherit, plus data and toolchains only when args or env is set, for a binary forwarder."""
-    out = {}
-    for key in ("args",) + _RUN_ENV_KEYS:
-        if kwargs.get(key, None) != None:
-            out[key] = kwargs[key]
-    if ("args" in out or "env" in out) and kwargs.get("data", None) != None:
-        out["data"] = kwargs["data"]
-    if ("args" in out or "env" in out) and kwargs.get("toolchains", None) != None:
-        out["toolchains"] = kwargs["toolchains"]
-    return out
+    return dx_pick_kwargs(kwargs, ("aspect_hints", "tags", "testonly", "target_compatible_with")) | platforms_kwargs(kwargs.get("platforms"))
 
 def dx_binary_forward_kwargs(kwargs):
     """Returns the forwarder kwargs for one binary shape: the library keys plus run kwargs."""
-    out = dx_wrap_forward_kwargs(kwargs)
-    if kwargs.get("exec_compatible_with", None) != None:
-        out["exec_compatible_with"] = kwargs["exec_compatible_with"]
-    out.update(dx_binary_run_kwargs(kwargs))
-    return out
+    return dx_wrap_forward_kwargs(kwargs) | dx_pick_kwargs(kwargs, ("exec_compatible_with",)) | _run_kwargs(kwargs)
 
 DX_UPSTREAM_TAG = "manual"
 
@@ -750,6 +721,7 @@ def dx_test_upstream_kwargs(kwargs, srcs = None, upstream_visibility = None, ups
     out["visibility"] = upstream_visibility if upstream_visibility != None else ["//visibility:private"]
     out.setdefault("size", "small")
     out.pop("shard_count", None)
+    out.pop("platforms", None)
     if not upstream_env:
         _drop_run_env(out)
     if srcs != None:
@@ -765,12 +737,13 @@ def dx_binary_upstream_kwargs(kwargs, srcs, upstream_visibility = None):
         out.pop("srcs")
     out["tags"] = dx_upstream_tags(kwargs.get("tags", None))
     out["visibility"] = upstream_visibility if upstream_visibility != None else ["//visibility:private"]
+    out.pop("platforms", None)
     _drop_run_env(out)
     return out
 
 def dx_wrap_upstream_kwargs(kwargs, srcs = None, upstream_visibility = None):
     """Returns the private upstream kwargs for one library shape."""
-    out = {key: value for key, value in kwargs.items() if key not in ("tags", "srcs")}
+    out = {key: value for key, value in kwargs.items() if key not in ("tags", "srcs", "platforms")}
     if srcs != None:
         out["srcs"] = srcs
     out["tags"] = dx_upstream_tags(kwargs.get("tags", None))
@@ -789,11 +762,7 @@ def dx_test_forward_kwargs(kwargs, run_env = True):
     cpu = dx_test_cpu(kwargs.get("size", None), kwargs.get("tags", None))
     if cpu:
         out["test_cpu"] = cpu
-    if kwargs.get("aspect_hints", None) != None:
-        out["aspect_hints"] = kwargs["aspect_hints"]
-    if kwargs.get("target_compatible_with", None) != None:
-        out["target_compatible_with"] = kwargs["target_compatible_with"]
-    return out
+    return out | dx_pick_kwargs(kwargs, ("aspect_hints", "target_compatible_with")) | platforms_kwargs(kwargs.get("platforms"))
 
 def dx_wrap_binary(name, upstream_rule, forward_rule, srcs, visibility = None, upstream_kwargs = None, extra_forward_kwargs = None, quality_srcs = None, upstream_visibility = None, **kwargs):
     """Instantiates one private upstream binary plus its public forwarder."""

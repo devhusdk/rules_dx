@@ -4,6 +4,8 @@ load("//core:cell_archive.bzl", "cell_archive_rule", "cell_repo")
 load("//core:repo.bzl", "hub_repo")
 load(":repos.bzl", "CELL_BUILD", "REPOSITORY_NAME", "hub_files")
 
+visibility("private")
+
 def _doxygen_impl(module_ctx):
     if len(module_ctx.modules) == 0:
         fail("doxygen: the extension is only reachable from a module graph")

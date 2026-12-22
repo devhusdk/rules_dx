@@ -1,6 +1,6 @@
 """Fetches the license texts that license.toml [[inventory]] texts entries pin by url and sha256."""
 
-load("//core:fetch.bzl", "fetch_pinned")
+load("//core:fetch_files.bzl", "fetch_files")
 
 visibility("private")
 
@@ -138,8 +138,10 @@ def _inventory_texts_repo_impl(rctx):
     pins, errors = inventory_text_pins(rctx.read(rctx.attr.license_toml))
     if errors:
         fail("\n".join(errors))
-    for sha256, urls in sorted(pins.items()):
-        fetch_pinned(rctx, urls, sha256 = sha256, download_as = "texts/" + sha256)
+    fetch_files(rctx, [
+        struct(canonical_id = " ".join(urls), path = "texts/" + sha256, sha256 = sha256, urls = urls)
+        for sha256, urls in pins.items()
+    ])
     rctx.file("REPO.bazel", "")
     rctx.file("BUILD.bazel", _BUILD)
     return rctx.repo_metadata(reproducible = True)

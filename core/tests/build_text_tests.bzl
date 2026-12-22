@@ -1,7 +1,9 @@
 """The checks on reading generated BUILD text back into calls."""
 
 load("//core/testing:build_text.bzl", "build_strings", "build_targets", "parse_build")
-load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//core/testing:defs.bzl", "expect_equal", "load_tests")
+
+visibility("private")
 
 _TEXT = """load("@bazel_skylib//rules:native_binary.bzl", "native_binary")
 
@@ -83,11 +85,4 @@ def _checks():
         ),
     ]
 
-def build_text_tests(name):
-    """Declares the test that runs the BUILD text reader checks."""
-    starlark_test(
-        name = name,
-        mode = "load",
-        checks = _checks(),
-        size = "small",
-    )
+build_text_tests = load_tests(_checks)

@@ -51,7 +51,7 @@ func writeConfig(t *testing.T, body string) string {
 
 func TestConfigExcludesFindingsPerAnalyzer(t *testing.T) {
 	path := writeConfig(t, `{"shadow": {"exclude_files": {"gen_.*\\.go$": "generated"}}}`)
-	if err := configure([]string{"-config=" + path}); err != nil {
+	if err := configure(path); err != nil {
 		t.Fatal(err)
 	}
 	finding := func(file string) json.RawMessage {
@@ -63,7 +63,7 @@ func TestConfigExcludesFindingsPerAnalyzer(t *testing.T) {
 		"shadow2":  finding("pkg/gen_a.go"),
 		"copylock": finding("pkg/b.go"),
 	}}
-	got := filter(nil, tree)["p"]
+	got := filter(tree)["p"]
 	if _, ok := got["shadow"]; ok {
 		t.Error("shadow finding in gen_a.go should be dropped")
 	}
@@ -76,18 +76,18 @@ func TestConfigExcludesFindingsPerAnalyzer(t *testing.T) {
 
 func TestShadowKeptOutsideExcludedFiles(t *testing.T) {
 	path := writeConfig(t, `{"shadow": {"exclude_files": {"gen_.*": "generated"}}}`)
-	if err := configure([]string{"-config=" + path}); err != nil {
+	if err := configure(path); err != nil {
 		t.Fatal(err)
 	}
 	tree := unit.Tree{"p": {"shadow": json.RawMessage(`[{"posn":"pkg/b.go:3:4","message":"m"}]`)}}
-	if _, ok := filter(nil, tree)["p"]["shadow"]; !ok {
+	if _, ok := filter(tree)["p"]["shadow"]; !ok {
 		t.Error("shadow finding in b.go must stay")
 	}
 }
 
 func TestConfigRejectsUnknownAnalyzer(t *testing.T) {
 	path := writeConfig(t, `{"nosuch": {}}`)
-	err := configure([]string{"-config=" + path})
+	err := configure(path)
 	if err == nil || !strings.Contains(err.Error(), "valid names:") {
 		t.Errorf("err = %v", err)
 	}

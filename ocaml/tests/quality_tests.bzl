@@ -2,9 +2,11 @@
 
 load("//core:quality_pins.bzl", "ZANUDA_OCAML_RANGES", "ZANUDA_VERSION")
 load("//core/quality/artifacts:ocaml_duniverse.bzl", "PACKAGES", "PATCHES")
-load("//core/testing:defs.bzl", "expect_equal", "expect_true", "starlark_test")
+load("//core/testing:defs.bzl", "expect_equal", "expect_true", "load_tests")
 load("//ocaml/private/quality:repos.bzl", "patch_package")
 load("//ocaml/private/toolchain:pins.bzl", "OCAML_VERSION")
+
+visibility("private")
 
 def _version(text):
     return tuple([int(part) for part in text.split(".")])
@@ -27,11 +29,4 @@ def _checks():
         expect_true("patches name packages", all([patch_package(p.split("/")[-1]) in dirs for p in PATCHES])),
     ]
 
-def ocaml_tools_tests(name, **kwargs):
-    """Declares the pin tests."""
-    starlark_test(
-        name = name,
-        mode = "load",
-        checks = _checks(),
-        **kwargs
-    )
+ocaml_tools_tests = load_tests(_checks)

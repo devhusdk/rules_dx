@@ -4,6 +4,8 @@ load("//core/testing:defs.bzl", "starlark_test")
 load("//java/private/quality:jvm_check.bzl", "JvmCheckInfo")
 load("//scala/private/quality:scalac_check.bzl", "scalac_check_aspect")
 
+visibility("private")
+
 def _log_impl(ctx):
     return [DefaultInfo(files = depset([ctx.attr.target[JvmCheckInfo].log]))]
 

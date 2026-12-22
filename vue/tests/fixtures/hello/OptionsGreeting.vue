@@ -2,11 +2,11 @@
   <p class="options">{{ greeting }}</p>
 </template>
 
-<script>
+<script lang="ts">
 import { defineComponent } from "vue";
 
 export default defineComponent({
-  data() {
+  data(): { greeting: string } {
     return { greeting: "hello options" };
   },
 });

@@ -1,7 +1,7 @@
 use super::Machine;
 use crate::rc::{
     BazelRcColor, BazelRcPolicy, CacheGc, DISK_CACHE_GC_MAX_AGE, DISK_CACHE_GC_MAX_SIZE,
-    build_verb_options, configure_real, current, sections, sets_flag,
+    build_verb_options, configure_real, current,
 };
 use crate::{
     ArgvPolicy, SharedSettingGuards, WORKFLOW_STARTUP_OPTS, WorkflowArgv, build_workflow_argv_with,
@@ -115,14 +115,14 @@ fn the_vendored_preset_bounds_the_repository_cache() {
     let machine = Machine::local()
         .file("/ws/.bazelrc", &format!("import %workspace%/{file}\n"))
         .file(&format!("/ws/{file}"), &preset);
-    let lines = sections::load_rc(
+    let lines = dx_rc::load_rc(
         &|name| machine.env.get(name).cloned(),
         Path::new("/ws"),
         &|path| machine.files.get(path).cloned(),
         true,
         &[],
     );
-    let options = sections::effective_options(&lines, "build", &[]);
+    let options = dx_rc::effective_options(&lines, "build", &[]);
     for flag in [
         "--experimental_repository_cache_gc_max_size=30G",
         "--experimental_repository_cache_gc_max_age=30d",
@@ -174,19 +174,19 @@ fn the_preset_remote_cache_defaults_yield_to_the_home_rc() {
             .file("/ws/.bazelrc", &format!("import %workspace%/{file}\n"))
             .file(&format!("/ws/{file}"), &preset)
             .file("/home/u/.bazelrc", home);
-        let lines = sections::load_rc(
+        let lines = dx_rc::load_rc(
             &|name| machine.env.get(name).cloned(),
             Path::new("/ws"),
             &|path| machine.files.get(path).cloned(),
             true,
             &[],
         );
-        let options = sections::effective_options(&lines, "build", &strings(args));
+        let options = dx_rc::effective_options(&lines, "build", &strings(args));
         let last = |names: &[&str]| {
             options
                 .iter()
                 .rev()
-                .find(|option| names.iter().any(|name| sets_flag(option, name)))
+                .find(|option| names.iter().any(|name| dx_rc::sets_flag(option, name)))
                 .cloned()
         };
         assert_eq!(

@@ -1,5 +1,6 @@
 #[cfg(test)]
 mod tests {
+    use shapes_rs::color::Color;
     use shapes_rs::common::Point;
     use shapes_rs::shape::Shape;
     use thrift::protocol::{TBinaryInputProtocol, TBinaryOutputProtocol, TSerializable as _};
@@ -10,6 +11,7 @@ mod tests {
         let shape = Shape::new(
             "circle".to_owned(),
             Point::new(Some(1.5f64.into()), Some((-2.0f64).into())),
+            Color::BLUE,
         );
         let mut channel = TBufferChannel::with_capacity(0, 256);
         shape
@@ -21,6 +23,7 @@ mod tests {
         let read = Shape::read_from_in_protocol(&mut TBinaryInputProtocol::new(&mut input, true))
             .expect("read");
         assert_eq!(read.name.as_deref(), Some("circle"));
+        assert_eq!(read.tint, Some(Color::BLUE));
         let origin = read.origin.expect("origin");
         assert_eq!(origin.x.map(f64::from), Some(1.5f64));
         assert_eq!(origin.y.map(f64::from), Some(-2.0f64));

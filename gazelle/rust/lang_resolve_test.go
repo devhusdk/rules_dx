@@ -1,10 +1,11 @@
 package rust
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
-	"sort"
+	"slices"
 	"strings"
 	"testing"
 
@@ -21,7 +22,7 @@ import (
 func TestResolveMirrorPaths(t *testing.T) {
 	l := &rustLang{}
 	index := resolverIndex(l, struct{ pkg, name string }{"lib/b", "b"})
-	cfg := resolverConfig(t, nil)
+	cfg := fixture.ResolverConfig(t, nil)
 	cfg.Exts[languageName] = &rustConfig{}
 	mirrored := rule.NewRule(binaryKind, "app")
 	l.Resolve(cfg, index, nil, mirrored, targetImports{mirrorPaths: []string{"b"}}, label.New("", "app", "app"))
@@ -53,7 +54,7 @@ func TestResolveMirrorPaths(t *testing.T) {
 func TestResolvePathRefs(t *testing.T) {
 	l := &rustLang{}
 	index := resolverIndex(l, struct{ pkg, name string }{"lib/b", "b"}, struct{ pkg, name string }{"lib/t", "t"})
-	cfg := resolverConfig(t, nil)
+	cfg := fixture.ResolverConfig(t, nil)
 	cfg.Exts[languageName] = &rustConfig{}
 	lib := rule.NewRule(libraryKind, "a")
 	l.Resolve(cfg, index, nil, lib, targetImports{pathRefs: []string{"b", "missing"}, pathRefsTest: []string{"t"}}, label.New("", "app", "a"))
@@ -116,12 +117,14 @@ func TestSourceFilesBoundaries(t *testing.T) {
 	fixture.Write(t, root, "pkg/src/nested/no.rs", "")
 	fixture.Write(t, root, "pkg/src/plain/BUILD", "")
 	fixture.Write(t, root, "pkg/src/plain/no.rs", "")
+	fixture.Write(t, root, "pkg/src/dir/BUILD/notes.txt", "")
+	fixture.Write(t, root, "pkg/src/dir/yes.rs", "")
 	fixture.Write(t, root, "pkg/tests/smoke.rs", "")
-	files, err := sourceFiles(&config.Config{RepoRoot: root}, "pkg")
+	files, err := sourceFiles(&config.Config{RepoRoot: root, ValidBuildFileNames: config.DefaultValidBuildFileNames}, "pkg")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Join(files, ","); got != "pkg/src/lib.rs,pkg/tests/smoke.rs" {
+	if got := strings.Join(files, ","); got != "pkg/src/dir/yes.rs,pkg/src/lib.rs,pkg/tests/smoke.rs" {
 		t.Errorf("source files = %q", got)
 	}
 }
@@ -288,7 +291,7 @@ func TestCargoImportValidationAndExpressions(t *testing.T) {
 }
 
 func TestLibNameImportsNeedAnUnimportedExternalDep(t *testing.T) {
-	cfg := resolverConfig(t, nil)
+	cfg := fixture.ResolverConfig(t, nil)
 	manifest := &cargoManifest{
 		packageName: "app",
 		normalDeps:  map[string]cargoDependency{"md_5": {external: true, label: "md-5"}, "anyhow": {external: true, label: "anyhow"}},
@@ -431,7 +434,7 @@ libc = "0.2"
 	l := &rustLang{}
 	r := rule.NewRule(libraryKind, "app")
 	r.SetAttr("aliases", cargoCall("aliases", false))
-	l.Resolve(resolverConfig(t, nil), resolverIndex(l), nil, r, targetImports{crateLabels: map[string]string{"@crates//serde_json": "json", "@crates//anyhow": ""}}, label.New("", "app", "app"))
+	l.Resolve(fixture.ResolverConfig(t, nil), resolverIndex(l), nil, r, targetImports{crateLabels: map[string]string{"@crates//serde_json": "json", "@crates//anyhow": ""}}, label.New("", "app", "app"))
 	if got := exprString(r.Attr("deps")); got != `["@crates//anyhow", "@crates//serde_json"]` {
 		t.Errorf("resolved deps = %s", got)
 	}
@@ -490,7 +493,7 @@ func TestCargoImportResolveOverrides(t *testing.T) {
 		normalDeps:  map[string]cargoDependency{},
 		devDeps:     map[string]cargoDependency{},
 	}
-	c := resolverConfig(t, []rule.Directive{{Key: "resolve", Value: "rust mapped //pkg:target"}})
+	c := fixture.ResolverConfig(t, []rule.Directive{{Key: "resolve", Value: "rust mapped //pkg:target"}})
 	mapped := targetImports{production: []string{"mapped"}}
 	if err := validateCargoImports(c, manifest, libraryKind, mapped); err != nil {
 		t.Errorf("mapped import rejected: %v", err)
@@ -514,7 +517,7 @@ func TestCargoImportResolveOverrides(t *testing.T) {
 func TestResolvePreservesCrateDeps(t *testing.T) {
 	l := &rustLang{}
 	resolveSibling := func(r *rule.Rule) {
-		l.Resolve(resolverConfig(t, nil), resolverIndex(l), nil, r,
+		l.Resolve(fixture.ResolverConfig(t, nil), resolverIndex(l), nil, r,
 			targetImports{siblingLib: "core"}, label.New("", "pkg", "tool"))
 	}
 	fresh := rule.NewRule(binaryKind, "tool")
@@ -553,7 +556,7 @@ func TestResolvePreservesCrateDeps(t *testing.T) {
 
 func TestResolveDedupesSiblingLibDuplicate(t *testing.T) {
 	l := &rustLang{}
-	cfg := resolverConfig(t, []rule.Directive{{Key: "resolve", Value: "rust quality_result //core/quality/result:quality_result"}})
+	cfg := fixture.ResolverConfig(t, []rule.Directive{{Key: "resolve", Value: "rust quality_result //core/quality/result:quality_result"}})
 	r := rule.NewRule(binaryKind, "print_result")
 	l.Resolve(cfg, resolverIndex(l), nil, r,
 		targetImports{production: []string{"quality_result"}, siblingLib: "quality_result"},
@@ -568,11 +571,7 @@ func TestResolveDedupesSiblingLibDuplicate(t *testing.T) {
 		"//core/quality/result:quality_result": true,
 	}
 	addLocalDep(deps, from, "quality_result")
-	var got []string
-	for dep := range deps {
-		got = append(got, dep)
-	}
-	sort.Strings(got)
+	got := slices.Sorted(maps.Keys(deps))
 	want := "//other/pkg:quality_result,:quality_result,@third//core/quality/result:tool"
 	if strings.Join(got, ",") != want {
 		t.Errorf("deps = %q, want %q", strings.Join(got, ","), want)
@@ -714,7 +713,7 @@ func TestLangCoverageClosure(t *testing.T) {
 		struct{ pkg, name string }{"lib/prod", "prod"},
 		struct{ pkg, name string }{"lib/helpers", "helpers"},
 	)
-	cfg := resolverConfig(t, nil)
+	cfg := fixture.ResolverConfig(t, nil)
 	cfg.Exts[languageName] = &rustConfig{}
 	r := rule.NewRule(testKind, "app_test")
 	l.Resolve(cfg, index, nil, r, targetImports{production: []string{"prod"}, test: []string{"helpers"}}, label.New("", "app", "app_test"))
@@ -870,18 +869,6 @@ func TestOwnershipAndExistingClaimsFail(t *testing.T) {
 	}
 }
 
-func resolverConfig(t *testing.T, directives []rule.Directive) *config.Config {
-	t.Helper()
-	cfg := config.New()
-	resolver := &resolve.Configurer{}
-	resolver.RegisterFlags(nil, "update", cfg)
-	if err := resolver.CheckFlags(nil, cfg); err != nil {
-		t.Fatal(err)
-	}
-	resolver.Configure(cfg, "app", &rule.File{Directives: directives})
-	return cfg
-}
-
 func resolverIndex(lang *rustLang, entries ...struct {
 	pkg  string
 	name string
@@ -907,7 +894,7 @@ func TestResolveBranches(t *testing.T) {
 		struct{ pkg, name string }{"lib/b", "b"},
 		struct{ pkg, name string }{"lib/a", "a"},
 	)
-	cfg := resolverConfig(t, nil)
+	cfg := fixture.ResolverConfig(t, nil)
 	cfg.Exts[languageName] = &rustConfig{}
 	r := rule.NewRule(binaryKind, "app")
 	l.Resolve(cfg, index, nil, r, targetImports{production: []string{"b", "a"}}, label.New("", "app", "app"))
@@ -939,7 +926,7 @@ func TestResolveExactMappingForTestImports(t *testing.T) {
 	imports := targetImports{test: []string{"serde", "serde_json"}}
 
 	l := &rustLang{}
-	cfg := resolverConfig(t, []rule.Directive{
+	cfg := fixture.ResolverConfig(t, []rule.Directive{
 		{Key: "resolve", Value: "rust serde @crates//:serde"},
 		{Key: "resolve", Value: "rust serde_json @crates//:serde_json"},
 	})
@@ -955,7 +942,7 @@ func TestResolveExactMappingForTestImports(t *testing.T) {
 	}
 
 	unmapped := &rustLang{}
-	bare := resolverConfig(t, nil)
+	bare := fixture.ResolverConfig(t, nil)
 	bare.Exts[languageName] = &rustConfig{}
 	unmapped.Resolve(bare, resolverIndex(unmapped), nil, rule.NewRule(testKind, "app_test"), targetImports{test: []string{"serde"}}, from)
 	if len(unmapped.errors) != 1 || !strings.Contains(unmapped.errors[0].Message, `unresolved import "serde"`) {
@@ -966,7 +953,7 @@ func TestResolveExactMappingForTestImports(t *testing.T) {
 func TestResolveRenamedImports(t *testing.T) {
 	l := &rustLang{}
 	index := resolverIndex(l, struct{ pkg, name string }{"crates/api", "api"})
-	cfg := resolverConfig(t, nil)
+	cfg := fixture.ResolverConfig(t, nil)
 	cfg.Exts[languageName] = &rustConfig{}
 	from := label.New("", "app", "app")
 	renames := map[string]string{"apiv": "api"}
@@ -1011,7 +998,7 @@ func TestResolveRenamedImports(t *testing.T) {
 	}
 
 	l.errors = nil
-	ocfg := resolverConfig(t, []rule.Directive{{Key: "resolve", Value: "rust apiv //other:x"}})
+	ocfg := fixture.ResolverConfig(t, []rule.Directive{{Key: "resolve", Value: "rust apiv //other:x"}})
 	ocfg.Exts[languageName] = &rustConfig{}
 	over := rule.NewRule(libraryKind, "over")
 	l.Resolve(ocfg, index, nil, over, targetImports{production: []string{"apiv"}, renames: renames}, from)
@@ -1098,7 +1085,7 @@ func TestBuiltinRunfilesImport(t *testing.T) {
 
 	l := &rustLang{}
 	newCfg := func() *config.Config {
-		c := resolverConfig(t, nil)
+		c := fixture.ResolverConfig(t, nil)
 		c.Exts[languageName] = &rustConfig{}
 		return c
 	}
@@ -1145,7 +1132,7 @@ use_repo(rules_rust_prost, "rules_rust_prost")
 `
 	newCfg := func(t *testing.T, root, repoName string, apparent map[string]string, directives []rule.Directive) *config.Config {
 		t.Helper()
-		c := resolverConfig(t, directives)
+		c := fixture.ResolverConfig(t, directives)
 		c.RepoRoot = root
 		c.RepoName = repoName
 		c.ModuleToApparentName = func(m string) string { return apparent[m] }
@@ -1227,7 +1214,7 @@ use_repo(rules_rust_prost, "rules_rust_prost")
 func TestResolveAndroidCfgPathDepSelect(t *testing.T) {
 	l := &rustLang{}
 	index := resolverIndex(l, struct{ pkg, name string }{"lib/droid", "droid"}, struct{ pkg, name string }{"lib/plain", "plain"})
-	cfg := resolverConfig(t, nil)
+	cfg := fixture.ResolverConfig(t, nil)
 	cfg.Exts[languageName] = &rustConfig{}
 	r := rule.NewRule(libraryKind, "app")
 	imports := targetImports{
@@ -1258,7 +1245,7 @@ func TestDepsConcatSelectMergeIsStable(t *testing.T) {
 func TestResolveWindowsCfgPathDepSelect(t *testing.T) {
 	l := &rustLang{}
 	index := resolverIndex(l, struct{ pkg, name string }{"lib/win", "win"})
-	cfg := resolverConfig(t, nil)
+	cfg := fixture.ResolverConfig(t, nil)
 	cfg.Exts[languageName] = &rustConfig{}
 	r := rule.NewRule(libraryKind, "app")
 	imports := targetImports{
@@ -1307,7 +1294,7 @@ func TestWithoutExcludedDropsUnlistedSubdirs(t *testing.T) {
 }
 
 func TestCargoExternalCrateSkipsResolveMapping(t *testing.T) {
-	cfg := resolverConfig(t, []rule.Directive{{Key: "resolve", Value: "rust tempfile @crates//:tempfile"}})
+	cfg := fixture.ResolverConfig(t, []rule.Directive{{Key: "resolve", Value: "rust tempfile @crates//:tempfile"}})
 	manifest := &cargoManifest{
 		packageName: "scratch",
 		normalDeps:  map[string]cargoDependency{"tempfile": {external: true, label: "tempfile"}},
@@ -1326,22 +1313,22 @@ func TestDropListedCrates(t *testing.T) {
 	}
 	used := map[string]bool{"serde_json": true, "quick_xml": true, "tempfile": true, "dx_testing": true}
 	dropListedCrates(used, rule.ExprFromValue([]string{":dx_testing", "@crates//:serde_json", "@crates//:quick-xml"}), manifest, hubCrates{})
-	if strings.Join(sortedKeys(used), ",") != "dx_testing,tempfile" {
-		t.Errorf("used = %v, want the listed crates dropped", sortedKeys(used))
+	if strings.Join(slices.Sorted(maps.Keys(used)), ",") != "dx_testing,tempfile" {
+		t.Errorf("used = %v, want the listed crates dropped", slices.Sorted(maps.Keys(used)))
 	}
 	dropListedCrates(used, nil, manifest, hubCrates{})
 	if len(used) != 2 {
-		t.Errorf("used = %v, want no change without deps", sortedKeys(used))
+		t.Errorf("used = %v, want no change without deps", slices.Sorted(maps.Keys(used)))
 	}
 	dropListedCrates(used, rule.ExprFromValue([]string{"@crates//tempfile"}), manifest, hubCrates{})
-	if strings.Join(sortedKeys(used), ",") != "dx_testing" {
-		t.Errorf("used = %v, want the package-form hub label dropped", sortedKeys(used))
+	if strings.Join(slices.Sorted(maps.Keys(used)), ",") != "dx_testing" {
+		t.Errorf("used = %v, want the package-form hub label dropped", slices.Sorted(maps.Keys(used)))
 	}
 	libName := &cargoManifest{normalDeps: map[string]cargoDependency{"md_5": {external: true, label: "md-5"}}}
 	used = map[string]bool{"md5": true}
 	dropListedCrates(used, rule.ExprFromValue([]string{"@crates//md-5"}), libName, hubCrates{})
 	if len(used) != 0 {
-		t.Errorf("used = %v, want the crate imported under its lib name dropped", sortedKeys(used))
+		t.Errorf("used = %v, want the crate imported under its lib name dropped", slices.Sorted(maps.Keys(used)))
 	}
 }
 

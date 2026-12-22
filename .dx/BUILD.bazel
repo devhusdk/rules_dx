@@ -16,21 +16,19 @@ dx_tool_config(
 dx_tool_config(
     name = "buildifier",
     src = "//:.buildifier.json",
-    data = ["config/buildifier/base.json"],
     tool = "buildifier",
 )
 
 dx_tool_config(
     name = "lychee",
     src = "//:lychee.toml",
-    data = ["config/lychee/base.toml"],
     tool = "lychee",
 )
 
 dx_tool_config(
     name = "ruff",
     src = "//:ruff.toml",
-    data = ["config/ruff/base.toml"],
+    data = ["//core/quality/configs/ruff:config.toml"],
     tool = "ruff",
 )
 
@@ -43,7 +41,6 @@ dx_tool_config(
 dx_tool_config(
     name = "typos",
     src = "//:typos.toml",
-    data = ["config/typos/base.toml"],
     tool = "typos",
 )
 

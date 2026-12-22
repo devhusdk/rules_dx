@@ -306,36 +306,6 @@ fn bytestream_configuration_mnemonic_keeps_the_run_layout() {
     }
 }
 
-#[test]
-fn bytestream_path_prefix_wins_over_the_configuration_mnemonic() {
-    let locations = configuration_locations();
-    let output = serde_json::json!({
-        "name": "test.xml",
-        "uri": "bytestream://remote.buildbuddy.io/blobs/abc/25",
-        "pathPrefix": ["bazel-out", "k8-fastbuild-ST-y", "testlogs"],
-    });
-    let stream = [
-        configuration_event("cfgST", "k8-fastbuild-ST-x"),
-        configured_result("//a:t", "cfgST", 1, &output),
-    ]
-    .join("\n");
-    let got = outputs(bep(&stream), || Some(locations.clone())).expect("prefix");
-    assert_eq!(
-        got[0].exec_path,
-        want_path(
-            "/out/execroot",
-            &[
-                "bazel-out",
-                "k8-fastbuild-ST-y",
-                "testlogs",
-                "a",
-                "t",
-                "test.xml"
-            ]
-        )
-    );
-}
-
 fn prefixed_xml(prefix: &[&str]) -> Value {
     serde_json::json!({
         "name": "test.xml",
@@ -345,18 +315,32 @@ fn prefixed_xml(prefix: &[&str]) -> Value {
 }
 
 #[test]
-fn bytestream_path_prefix_keeps_the_shard_layout() {
-    let locations = configuration_locations();
-    let prefix = ["bazel-out", "k8-fastbuild-ST-y", "testlogs"];
-    let stream = [
-        test_summary("//a:t", Some(2)),
-        configured_result("//a:t", "cfgST", 1, &prefixed_xml(&prefix)),
-    ]
-    .join("\n");
-    let got = outputs(bep(&stream), || Some(locations.clone())).expect("shards");
-    assert_eq!(
-        got[0].exec_path,
-        want_path(
+fn bytestream_path_prefix_places_the_file_unless_it_leaves_the_execution_root() {
+    let st_config = || configuration_event("cfgST", "k8-fastbuild-ST-x");
+    let result = |label: &str, configuration: &str, prefix: &[&str]| {
+        configured_result(label, configuration, 1, &prefixed_xml(prefix))
+    };
+    let st_prefix = ["bazel-out", "k8-fastbuild-ST-y", "testlogs"];
+    let cases: [(&str, Vec<String>, &str, &[&str]); 5] = [
+        (
+            "the prefix wins over the configuration mnemonic",
+            vec![st_config(), result("//a:t", "cfgST", &st_prefix)],
+            "/out/execroot",
+            &[
+                "bazel-out",
+                "k8-fastbuild-ST-y",
+                "testlogs",
+                "a",
+                "t",
+                "test.xml",
+            ],
+        ),
+        (
+            "the prefix keeps the shard layout",
+            vec![
+                test_summary("//a:t", Some(2)),
+                result("//a:t", "cfgST", &st_prefix),
+            ],
             "/out/execroot",
             &[
                 "bazel-out",
@@ -365,21 +349,16 @@ fn bytestream_path_prefix_keeps_the_shard_layout() {
                 "a",
                 "t",
                 "shard_1_of_2",
-                "test.xml"
-            ]
-        )
-    );
-}
-
-#[test]
-fn bytestream_path_prefix_keeps_the_external_repository_layout() {
-    let locations = configuration_locations();
-    let prefix = ["bazel-out", "k8-fastbuild", "testlogs"];
-    let stream = configured_result("@@repo//p:t", "cfgTop", 1, &prefixed_xml(&prefix));
-    let got = outputs(bep(&stream), || Some(locations.clone())).expect("external");
-    assert_eq!(
-        got[0].exec_path,
-        want_path(
+                "test.xml",
+            ],
+        ),
+        (
+            "the prefix keeps the external repository layout",
+            vec![result(
+                "@@repo//p:t",
+                "cfgTop",
+                &["bazel-out", "k8-fastbuild", "testlogs"],
+            )],
             "/out/execroot",
             &[
                 "bazel-out",
@@ -389,21 +368,16 @@ fn bytestream_path_prefix_keeps_the_external_repository_layout() {
                 "repo",
                 "p",
                 "t",
-                "test.xml"
-            ]
-        )
-    );
-}
-
-#[test]
-fn bytestream_path_prefix_naming_the_repository_skips_the_external_segments() {
-    let locations = configuration_locations();
-    let prefix = ["bazel-out", "k8-fastbuild", "testlogs", "repo"];
-    let stream = configured_result("@@repo//p:t", "cfgTop", 1, &prefixed_xml(&prefix));
-    let got = outputs(bep(&stream), || Some(locations.clone())).expect("sibling");
-    assert_eq!(
-        got[0].exec_path,
-        want_path(
+                "test.xml",
+            ],
+        ),
+        (
+            "a prefix that names the repository skips the external segments",
+            vec![result(
+                "@@repo//p:t",
+                "cfgTop",
+                &["bazel-out", "k8-fastbuild", "testlogs", "repo"],
+            )],
             "/out/execroot",
             &[
                 "bazel-out",
@@ -412,29 +386,24 @@ fn bytestream_path_prefix_naming_the_repository_skips_the_external_segments() {
                 "repo",
                 "p",
                 "t",
-                "test.xml"
-            ]
-        )
-    );
-}
-
-#[test]
-fn bytestream_path_prefix_with_a_parent_segment_falls_back_to_the_configuration() {
-    let locations = configuration_locations();
-    let prefix = ["bazel-out", "..", "testlogs"];
-    let stream = [
-        configuration_event("cfgST", "k8-fastbuild-ST-x"),
-        configured_result("//a:t", "cfgST", 1, &prefixed_xml(&prefix)),
-    ]
-    .join("\n");
-    let got = outputs(bep(&stream), || Some(locations.clone())).expect("fallback");
-    assert_eq!(
-        got[0].exec_path,
-        want_path(
+                "test.xml",
+            ],
+        ),
+        (
+            "a prefix with a parent segment falls back to the configuration",
+            vec![
+                st_config(),
+                result("//a:t", "cfgST", &["bazel-out", "..", "testlogs"]),
+            ],
             "/out",
-            &["k8-fastbuild-ST-x", "testlogs", "a", "t", "test.xml"]
-        )
-    );
+            &["k8-fastbuild-ST-x", "testlogs", "a", "t", "test.xml"],
+        ),
+    ];
+    let locations = configuration_locations();
+    for (name, events, root, segments) in cases {
+        let got = outputs(bep(&events.join("\n")), || Some(locations.clone())).expect(name);
+        assert_eq!(got[0].exec_path, want_path(root, segments), "{name}");
+    }
 }
 
 #[test]

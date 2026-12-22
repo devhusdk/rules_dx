@@ -3,9 +3,10 @@ package common
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"sync"
 )
 
@@ -77,11 +78,7 @@ func (s *BuildSnapshot) RecordDir(dir string, names []string) error {
 func (s *BuildSnapshot) Restore() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	paths := make([]string, 0, len(s.files))
-	for p := range s.files {
-		paths = append(paths, p)
-	}
-	sort.Strings(paths)
+	paths := slices.Sorted(maps.Keys(s.files))
 	var errs []error
 	for _, p := range paths {
 		e := s.files[p]

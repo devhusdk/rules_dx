@@ -1,10 +1,12 @@
+use crate::shared;
 use crate::signal;
 use core::time::Duration;
-use dx_os_sys::exit;
+use dx_os_sys::exit::Running;
 use dx_path::host::Os;
 #[cfg(unix)]
 use dx_process_core::procs;
 use std::fs;
+use std::io;
 use std::path::Path;
 use std::process;
 use std::time::Instant;
@@ -126,17 +128,54 @@ fn servers_from(processes: &Processes, user_root: &Path) -> Vec<u32> {
     pids
 }
 
-fn wait_gone(pids: &[u32], limit: Duration) -> Vec<u32> {
+#[derive(Debug)]
+pub(crate) struct Watched {
+    pid: u32,
+    running: Option<Running>,
+}
+
+pub(crate) fn watch(pids: Vec<u32>) -> Vec<Watched> {
+    pids.into_iter()
+        .filter_map(|pid| watched(pid, Running::open(pid)))
+        .collect()
+}
+
+fn watched(pid: u32, running: io::Result<Option<Running>>) -> Option<Watched> {
+    let running = match running {
+        Ok(running) => Some(running?),
+        Err(error) => {
+            shared::warn(&format!("nested bazel: cannot watch server {pid}: {error}"));
+            None
+        }
+    };
+    Some(Watched { pid, running })
+}
+
+fn still_running(servers: Vec<Watched>, limit: Duration) -> Vec<Watched> {
     let deadline = Instant::now()
         .checked_add(limit)
         .unwrap_or_else(Instant::now);
-    pids.iter()
-        .copied()
-        .filter(|pid| {
-            let left = deadline.saturating_duration_since(Instant::now());
-            !exit::wait_gone(*pid, left).unwrap_or(false) && alive(*pid)
+    servers
+        .into_iter()
+        .filter_map(|server| match server.running {
+            Some(running) => {
+                let left = deadline.saturating_duration_since(Instant::now());
+                watched(server.pid, running.wait(left))
+            }
+            None => Some(server),
         })
         .collect()
+}
+
+pub(crate) fn end(servers: Vec<Watched>) -> Vec<u32> {
+    let mut left = still_running(servers, Duration::ZERO);
+    for signal in [signal::SIGTERM, signal::SIGKILL] {
+        for server in &left {
+            let _sent = signal::send(server.pid, signal);
+        }
+        left = still_running(left, Duration::from_secs(5));
+    }
+    left.into_iter().map(|server| server.pid).collect()
 }
 
 fn workspace_prefixes(workspaces: &Path) -> Vec<String> {
@@ -212,23 +251,14 @@ pub(crate) const fn rechecks_command_line(os: Os) -> bool {
 fn kill_pids(mut pids: Vec<u32>, still_ours: &dyn Fn(&str) -> bool) -> Vec<u32> {
     pids.sort_unstable();
     pids.dedup();
-    if pids.is_empty() {
-        return pids;
-    }
-    if rechecks_command_line(Os::host()) {
+    let mut servers = watch(pids);
+    if !servers.is_empty() && rechecks_command_line(Os::host()) {
         let processes = Processes::snapshot();
-        pids.retain(|pid| {
+        servers.retain(|server| {
             processes
-                .command_line(*pid)
+                .command_line(server.pid)
                 .is_some_and(|line| still_ours(&line))
         });
     }
-    for pid in &pids {
-        let _sent = signal::send(*pid, signal::SIGTERM);
-    }
-    let left = wait_gone(&pids, Duration::from_secs(5));
-    for pid in &left {
-        let _sent = signal::send(*pid, signal::SIGKILL);
-    }
-    wait_gone(&left, Duration::from_secs(5))
+    end(servers)
 }

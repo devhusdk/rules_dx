@@ -50,9 +50,9 @@ with zipfile.ZipFile(path, "w") as z:
 
     const FRONTEND_STALE: &str = "Running update --check for pypi-frontend, pypi-worker\npypi-worker lockfile current (services/worker/uv.lock)\ndx update: 1 current, 1 failed\n";
 
-    const FRONTEND_CHECK_FAILED: &str = "dx: update_failed: failed to check pypi-frontend: updater exited 1; if the lock is stale, refresh it with `dx update --apply pypi-frontend`\ndx: update_recovery: recovery: rerun `dx update pypi-frontend` for 1 not-updated set(s) (1 succeeded, 1 failed); retry is idempotent; nothing to roll back\n";
+    const FRONTEND_CHECK_FAILED: &str = "dx: update_failed: failed to check pypi-frontend: `uv lock` exited 1; if the lock is stale, refresh it with `dx update --apply pypi-frontend`\ndx: update_recovery: recovery: rerun `dx update pypi-frontend` for 1 not-updated set(s) (1 succeeded, 1 failed); retry is idempotent; nothing to roll back\n";
 
-    const FRONTEND_OFFLINE_CHECK_FAILED: &str = "dx: update_failed: failed to check pypi-frontend: updater exited 1; if the lock is stale, refresh it with `dx update --apply pypi-frontend`; if --offline left its inputs uncached, rerun the check without --offline\ndx: update_recovery: recovery: rerun `dx update pypi-frontend` for 1 not-updated set(s) (1 succeeded, 1 failed); retry is idempotent; nothing to roll back\n";
+    const FRONTEND_OFFLINE_CHECK_FAILED: &str = "dx: update_failed: failed to check pypi-frontend: `uv lock` exited 1; if the lock is stale, refresh it with `dx update --apply pypi-frontend`; if --offline left its inputs uncached, rerun the check without --offline\ndx: update_recovery: recovery: rerun `dx update pypi-frontend` for 1 not-updated set(s) (1 succeeded, 1 failed); retry is idempotent; nothing to roll back\n";
 
     const UV_STALE: &str = "error: The lockfile at `uv.lock` needs to be updated, but `--check` was provided.\n\nhint: To update the lockfile, run `uv lock`.\n";
 

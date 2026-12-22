@@ -4,7 +4,7 @@ load("@rules_oci//oci:defs.bzl", "oci_image", "oci_image_index", "oci_load")
 load("@rules_pkg//pkg:mappings.bzl", "pkg_files", "strip_prefix")
 load("@rules_pkg//pkg:providers.bzl", "PackageFilesInfo")
 load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
-load("//core:platform.bzl", "msvc_crt_static_flag")
+load("//core:platform.bzl", "msvc_crt_static_flag", "platform_labels")
 load("//core/quality:sources.bzl", "single_target")
 load(":image_quality.bzl", "oci_image_quality")
 load(":validate_image.bzl", "IMAGE_BASES", "IMAGE_LABEL_PLATFORMS", "IMAGE_RUNTIMES", "image_options_error")
@@ -211,12 +211,12 @@ _jars_for_platform = rule(
     },
 )
 
-def oci_image_from_binary(name, binary, base = "static", platforms = ["@rules_dx//tools/platforms:linux_x86_64"], tags = None, main = None, main_class = None, runtime = False, structure_tests = [], visibility = None, testonly = None, target_compatible_with = None):
+def oci_image_from_binary(name, binary, base = "static", platforms = ["linux_x86_64"], tags = None, main = None, main_class = None, runtime = False, structure_tests = [], visibility = None, testonly = None, target_compatible_with = None):
     """Builds an OCI image holding binary and its runfiles under /app."""
     if not main and type(binary) == "string":
         main = image_default_main(base, binary, native.package_name())
     if type(platforms) == "list":
-        platforms = [str(native.package_relative_label(platform)) for platform in platforms]
+        platforms = [str(label) for label in platform_labels(platforms)]
     error = image_options_error(binary, base, platforms, main, main_class, runtime)
     if error != "":
         fail(error + " (in " + native.package_name() + ":" + name + ")")

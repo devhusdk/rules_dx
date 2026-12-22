@@ -4,7 +4,9 @@ load("//appimage/private:pins.bzl", "RUNTIMES", "TOOLS")
 load("//appimage/private:repos.bzl", "host_arch", "host_error", "hub_build", "tools_build", "unsupported_build")
 load("//appimage/private:validate.bzl", "appimage_name_errors")
 load("//core:host.bzl", "host_cell_of")
-load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_true", "starlark_test")
+load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_true", "load_tests")
+
+visibility("private")
 
 def _pin_checks():
     checks = []
@@ -30,7 +32,7 @@ def _checks():
         expect_equal("mac attrs select the unsupported hub", tools_build("Mac OS X", "aarch64"), unsupported_build()),
         expect_equal("windows attrs select the unsupported hub", tools_build("Windows 11", "amd64"), unsupported_build()),
         expect_contains("hub exposes the tools", hub_build(), '"bin/appimagetool"'),
-        expect_contains("other hosts mark the tools incompatible", unsupported_build(), 'target_compatible_with = ["@platforms//:incompatible"]'),
+        expect_contains("other hosts mark the tools unsupported", unsupported_build(), 'target_compatible_with = ["@platforms//:incompatible", "{}"]'.format(Label("//core/platforms:appimage_unsupported"))),
         expect_contains("other hosts expose every hub target", unsupported_build(), '["tools", "runtime_x86_64", "runtime_aarch64"]'),
         expect_contains("hub exposes the x86_64 runtime", hub_build(), 'name = "runtime_x86_64"'),
         expect_contains("hub exposes the aarch64 runtime", hub_build(), 'name = "runtime_aarch64"'),
@@ -40,11 +42,4 @@ def _checks():
         expect_true("wrong icon name", len(appimage_name_errors("app", "app.desktop", "other.png")) == 1),
     ]
 
-def appimage_metadata_tests(name, size):
-    """Declares the AppImage metadata test."""
-    starlark_test(
-        name = name,
-        size = size,
-        mode = "load",
-        checks = _checks(),
-    )
+appimage_metadata_tests = load_tests(_checks)

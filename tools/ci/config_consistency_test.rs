@@ -5,13 +5,13 @@ mod tests {
     use alloc::collections::BTreeMap;
     use configparser::ini::Ini;
     use dx_path::state::{DX_DIR, PRESET};
-    use dx_process::rc::sections::{Line, load_rc};
+    use dx_rc::{Line, load_rc};
     use dx_testing::{read_runfiles, runfiles_root};
     use dx_tool_configs::{TOOL_CONFIGS, ToolConfig};
     use starlark_syntax as _;
     use std::{fs, path::Path};
 
-    const RUFF_BASE: &str = ".dx/config/ruff/base.toml";
+    const RUFF_BASE: &str = "core/quality/configs/ruff/config.toml";
     const STARTER_CONFIGS: &[&str] = &["android"];
     const BAZELRC_COMMANDS: &[&str] = &["common", "always", "build", "test", "coverage", "run"];
     const WORKSPACE: &str = "/workspace";
@@ -135,12 +135,12 @@ mod tests {
             ["B"]
         );
         assert_eq!(
-            ruff_effective_ignore("extend = \".dx/config/ruff/base.toml\"\n", base),
+            ruff_effective_ignore(&format!("extend = \"{RUFF_BASE}\"\n"), base),
             ["S101"]
         );
         assert_eq!(
             ruff_effective_ignore(
-                "extend = \".dx/config/ruff/base.toml\"\n",
+                &format!("extend = \"{RUFF_BASE}\"\n"),
                 "[lint]\nselect = [\"F401\"]\n"
             ),
             Vec::<String>::new()
@@ -155,7 +155,7 @@ mod tests {
     fn ruff_policy_matches_the_hinted_fixture() {
         let workspace = read_runfiles("ruff.toml");
         let fixture = read_runfiles("core/quality/testdata/ruff.toml");
-        let base = read_runfiles("core/quality/configs/ruff/config.toml");
+        let base = read_runfiles(RUFF_BASE);
         assert_eq!(
             toml_str(&workspace, "target-version"),
             toml_str(&fixture, "target-version"),

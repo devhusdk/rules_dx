@@ -14,7 +14,7 @@ func parseOTP(text string) map[string]string {
 	out := make(map[string]string)
 	for _, line := range strings.Split(text, "\n") {
 		fields := strings.Fields(line)
-		if len(fields) == 2 && !strings.HasPrefix(fields[0], "#") {
+		if len(fields) == 2 {
 			out[fields[0]] = fields[1]
 		}
 	}

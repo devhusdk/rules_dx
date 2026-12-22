@@ -227,3 +227,13 @@ fn dict_arguments_keep_literal_keys_and_values() {
     assert_eq!(platforms[1].0, Value::Ident("KEY".to_owned()));
     assert_eq!(platforms[1].1, Value::Computed { line: 3 });
 }
+
+#[test]
+fn tabs_in_strings_are_kept() {
+    let source = "module(\n\tname\t=\t\"a\tb\",\n\tversion = '''\t1''',\n)\n";
+    let file = parse(source);
+    let call = file.calls_named("module").next().expect("module");
+    assert_eq!(call.str("name"), Some("a\tb"));
+    assert_eq!(call.str("version"), Some("\t1"));
+    assert_eq!(file.source(), source);
+}

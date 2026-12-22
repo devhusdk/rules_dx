@@ -2,6 +2,7 @@
 
 load("@bazel_skylib//lib:dicts.bzl", "dicts")
 load("//core:failure_test.bzl", "failure_test_rule")
+load("//core/platforms:limits.bzl", "LIMITS")
 
 visibility("private")
 
@@ -10,19 +11,19 @@ _WINDOWS = "x86_64-pc-windows-msvc"
 _CASES = {
     "clang_cl": (
         "//cc/tests/fixtures/external_toolchain:clang_cl_toolchain",
-        "cgo needs a GCC/Clang-style driver, but the C++ toolchain is clang-cl for " + _WINDOWS + ".",
+        "The C++ toolchain is clang-cl for " + _WINDOWS + ".",
     ),
     "clang_msvc": (
         "//cc/tests/fixtures/external_toolchain:clang_msvc_toolchain",
-        "Go cgo on Windows needs the MinGW (GNU) ABI, but the C++ toolchain is clang for " + _WINDOWS + ".",
+        "The C++ toolchain is clang for " + _WINDOWS + ".",
     ),
     "msvc_cl": (
         "//cc/tests/fixtures/external_toolchain:msvc_cl_toolchain",
-        "cgo needs a GCC/Clang-style driver, but the C++ toolchain is msvc-cl for " + _WINDOWS + ".",
+        "The C++ toolchain is msvc-cl for " + _WINDOWS + ".",
     ),
 }
 
-_DEFAULT_MESSAGE = "Go cgo on Windows needs the MinGW (GNU) ABI"
+_DEFAULT_MESSAGE = LIMITS["go_cgo"]["reason"]
 
 _PROBE = {str(Label("//go/tests/fixtures/cgo:unsupported_probe")): True}
 

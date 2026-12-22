@@ -1,8 +1,9 @@
-use crate::exec::print_actions;
-use crate::exec::test_support::{
-    Harness, build_metrics_line, event_codes, event_kinds, finished_actions, finished_event,
-    json_events, test_result_line, write_bep_artifact,
+use crate::test_support::Harness;
+use dx_cli_testing::{
+    build_metrics_line, event_codes, event_kinds, finished_actions, finished_event, json_events,
+    test_result_line, write_bep_artifact,
 };
+use dx_exec_core::common::print_actions;
 use dx_output::OutputMode;
 use std::fs;
 

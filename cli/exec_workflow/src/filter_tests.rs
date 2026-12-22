@@ -1,5 +1,6 @@
-use crate::exec::test_support::{Harness, invocation};
+use crate::test_support::Harness;
 use core::fmt::Write as _;
+use dx_cli_testing::invocation;
 
 fn queried_rules(rules: &[(&str, &str, Option<&str>, Option<bool>)]) -> String {
     rules

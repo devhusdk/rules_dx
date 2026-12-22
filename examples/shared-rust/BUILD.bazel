@@ -182,8 +182,8 @@ rust_binary(
     srcs = ["cli/main.rs"],
     crate_name = "shared_tasks_cli",
     crate_root = "cli/main.rs",
+    platforms = ["wasip1_wasm32"],
     visibility = ["//visibility:public"],
-    wasm = "wasi",
     deps = [":tasks_core"],
 )
 

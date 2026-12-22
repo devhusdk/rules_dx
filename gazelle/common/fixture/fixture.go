@@ -18,6 +18,7 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/bazelbuild/bazel-gazelle/merger"
 	"github.com/bazelbuild/bazel-gazelle/resolve"
+	bzl "github.com/bazelbuild/buildtools/build"
 )
 
 func Write(t testing.TB, root, name, content string) {
@@ -73,10 +74,71 @@ func Merge(t testing.TB, newLanguage func() language.Language, args language.Gen
 	}
 	merged := run(build)
 	once := string(merged.Format())
-	if again := string(run(once).Format()); again != once {
-		t.Errorf("a second run changed\n%s\nto\n%s", once, again)
+	for _, count := range []string{"second", "third"} {
+		if again := string(run(once).Format()); again != once {
+			t.Errorf("a %s run changed\n%s\nto\n%s", count, once, again)
+			break
+		}
 	}
 	return merged
+}
+
+type Step struct {
+	Write        map[string]string
+	Remove       []string
+	Replace, New string
+	Want         map[string]string
+}
+
+func Rerun(t *testing.T, newLanguage func() language.Language, build string, steps ...Step) {
+	t.Helper()
+	const rel = "pkg/demo"
+	root := t.TempDir()
+	dir := filepath.Join(root, filepath.FromSlash(rel))
+	format := func(expr bzl.Expr) string {
+		return strings.NewReplacer(",\n]", "]", ",\n}", "}", "\n", "", " ", "").Replace(bzl.FormatString(expr))
+	}
+	for i, step := range steps {
+		WriteAll(t, dir, step.Write)
+		for _, name := range step.Remove {
+			if err := os.Remove(filepath.Join(dir, filepath.FromSlash(name))); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if !strings.Contains(build, step.Replace) {
+			t.Fatalf("step %d: %q is not in\n%s", i, step.Replace, build)
+		}
+		build = strings.Replace(build, step.Replace, step.New, 1)
+		Write(t, dir, "BUILD.bazel", build)
+		args := Args(t, rel, nil, nil)
+		args.Config.RepoRoot, args.Dir = root, dir
+		args.Config.Exts = map[string]any{}
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, entry := range entries {
+			if entry.IsDir() {
+				args.Subdirs = append(args.Subdirs, entry.Name())
+			} else {
+				args.RegularFiles = append(args.RegularFiles, entry.Name())
+			}
+		}
+		merged := Merge(t, newLanguage, args, build)
+		build = string(merged.Format())
+		got := map[string]string{}
+		for _, r := range merged.Rules {
+			got[r.Name()] = r.Kind()
+			for _, key := range r.AttrKeys() {
+				got[r.Name()+"."+key] = format(r.Attr(key))
+			}
+		}
+		for key, want := range step.Want {
+			if got[key] != want {
+				t.Errorf("step %d: %s = %s, want %s in\n%s", i, key, got[key], want, build)
+			}
+		}
+	}
 }
 
 func Generate(t testing.TB, lang language.Language, files map[string]string, regular []string) language.GenerateResult {

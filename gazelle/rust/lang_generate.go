@@ -1218,7 +1218,7 @@ func mergeStale(args language.GenerateArgs, files []string, result language.Gene
 			unclaimed[name] = true
 		}
 	}
-	stale := staleRules(args, desired, func(r *rule.Rule) bool {
+	stale := staleRules(args, desired, result.Gen, func(r *rule.Rule) bool {
 		for _, src := range r.AttrStrings("srcs") {
 			if unclaimed[path.Join(args.Rel, src)] {
 				return true
@@ -1230,7 +1230,7 @@ func mergeStale(args language.GenerateArgs, files []string, result language.Gene
 	return result
 }
 
-func staleRules(args language.GenerateArgs, desired map[string]bool, keep func(*rule.Rule) bool) language.GenerateResult {
+func staleRules(args language.GenerateArgs, desired map[string]bool, gen []*rule.Rule, keep func(*rule.Rule) bool) language.GenerateResult {
 	var result language.GenerateResult
 	file := args.File
 	if file == nil {
@@ -1252,7 +1252,7 @@ func staleRules(args language.GenerateArgs, desired map[string]bool, keep func(*
 		if existing.Kind() == corpusKind && !isGeneratedCorpusName(existing.Name()) {
 			return true
 		}
-		if hasHandwrittenAttr(existing) || common.HasComputedSources(existing) || keep(existing) || consumesGenerated(existing) {
+		if hasHandwrittenAttr(existing) || existing.Attr(compileDataAttr) != nil && !couldHaveIncluded(args, existing, gen) || common.HasComputedSources(existing) || keep(existing) || consumesGenerated(existing) {
 			return true
 		}
 		crate := existing.AttrString("crate")
@@ -1352,7 +1352,7 @@ func importedCrates(imports targetImports, test bool) map[string]bool {
 }
 
 func hasHandwrittenAttr(r *rule.Rule) bool {
-	for _, attr := range []string{"env", "rustc_env", "data", "compile_data", "rustc_flags", "args"} {
+	for _, attr := range []string{"env", "rustc_env", "data", "rustc_flags", "args"} {
 		if r.Attr(attr) != nil {
 			return true
 		}

@@ -19,6 +19,7 @@ go_library(
     deps = [
         "//gazelle/common",
         "//gazelle/common/treetest",
+        "@com_github_bazelbuild_buildtools//build",
         "@gazelle//config",
         "@gazelle//language",
         "@gazelle//merger",

@@ -406,7 +406,10 @@ func (l *rustLang) finish(args language.GenerateArgs, walked []string, result la
 		l.fail(common.InPackage(args.Rel), "%v", err)
 		return language.GenerateResult{}
 	}
-	setIncludes(args, result.Gen)
+	if err := setIncludes(args, result.Gen); err != nil {
+		l.fail(common.InPackage(args.Rel), "%v", err)
+		return language.GenerateResult{}
+	}
 	for i, r := range result.Gen {
 		if labels := inherited[r]; len(labels) > 0 && i < len(result.Imports) {
 			if current, ok := result.Imports[i].(targetImports); ok {
@@ -611,7 +614,7 @@ func adoptExistingCrateNames(file *rule.File, gen []*rule.Rule) {
 	}
 }
 
-var crateInheritedAttrs = []string{compileDataAttr, "crate_features", "edition", "proc_macro_deps", "rustc_env", "rustc_env_files", "rustc_flags"}
+var crateInheritedAttrs = []string{"crate_features", "edition", "proc_macro_deps", "rustc_env", "rustc_env_files", "rustc_flags"}
 
 func inheritCrateAttrs(file *rule.File, gen []*rule.Rule) (map[*rule.Rule][]string, error) {
 	if file == nil {
@@ -645,12 +648,8 @@ func inheritCrateAttrs(file *rule.File, gen []*rule.Rule) (map[*rule.Rule][]stri
 			}
 			if old != nil {
 				if have := old.Attr(attr); have != nil {
-					if attr == compileDataAttr && containsAll(have, value, includesOf(t)) {
-						continue
-					}
 					if bzl.FormatString(have) != bzl.FormatString(value) {
-						return nil, fmt.Errorf("rust: %s: unit test %s sets %s = %s but its crate %s sets %s; a self-contained unit test does not inherit it, so make them equal",
-							file.Path, t.Name(), attr, bzl.FormatString(have), of, bzl.FormatString(value))
+						return nil, unequalCrateAttr(file, t.Name(), of, attr, have, value)
 					}
 					continue
 				}
@@ -661,24 +660,9 @@ func inheritCrateAttrs(file *rule.File, gen []*rule.Rule) (map[*rule.Rule][]stri
 	return deps, nil
 }
 
-func containsAll(have, want bzl.Expr, known []string) bool {
-	haveSet := map[string]bool{}
-	for _, s := range known {
-		haveSet[s] = true
-	}
-	for _, s := range plainStrings(have) {
-		haveSet[s] = true
-	}
-	wantList := plainStrings(want)
-	if wantList == nil {
-		return false
-	}
-	for _, s := range wantList {
-		if !haveSet[s] {
-			return false
-		}
-	}
-	return true
+func unequalCrateAttr(file *rule.File, test, crate, attr string, have, want bzl.Expr) error {
+	return fmt.Errorf("rust: %s: unit test %s sets %s = %s but its crate %s sets %s; a self-contained unit test does not inherit it, so make them equal",
+		file.Path, test, attr, bzl.FormatString(have), crate, bzl.FormatString(want))
 }
 
 func plainStrings(e bzl.Expr) []string {

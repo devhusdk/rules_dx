@@ -334,6 +334,19 @@ func TestGenerateIncludedFiles(t *testing.T) {
 	}
 }
 
+func TestGenerateRefusesUnequalComputedCompileData(t *testing.T) {
+	const crate = "(\n    name = %q,\n    compile_data = select({\"//os:windows\": [%q]}),\n    crate_root = \"src/lib.rs\",\n)\n"
+	args := fixture.Args(t, "pkg/demo", map[string]string{"pkg/demo/src/lib.rs": "#[cfg(test)]\nmod checks;\n", "pkg/demo/src/checks.rs": "#[test]\nfn t() {}\n"}, nil)
+	file, err := rule.LoadData("BUILD.bazel", args.Rel, []byte("rust_library"+fmt.Sprintf(crate, "demo", "//x:new.txt")+"rust_test"+fmt.Sprintf(crate, "demo_test", "//x:old.txt")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	args.File = file
+	lang := NewLanguage()
+	lang.GenerateRules(withSubdirs(args))
+	fixture.WantRefusal(t, fixture.Refusal(t, lang), "make them equal")
+}
+
 func TestGenerateKeepsLibraryWithGeneratedSrcs(t *testing.T) {
 	f := rule.EmptyFile("BUILD.bazel", "crates/demo")
 	gen := rule.NewRule(libraryKind, "demo_tools")
@@ -622,16 +635,16 @@ func TestGenerateMigratesUnitTestShape(t *testing.T) {
 }
 
 func TestSelfContainedUnitTestInheritsCrateAttrs(t *testing.T) {
-	setup := func(testData []string) (*rule.File, []*rule.Rule) {
+	setup := func(features []string) (*rule.File, []*rule.Rule) {
 		f := rule.EmptyFile("BUILD.bazel", "pkg")
 		lib := rule.NewRule(libraryKind, "demo")
-		lib.SetAttr("compile_data", []string{"data.txt"})
+		lib.SetAttr("crate_features", []string{"std"})
 		lib.SetAttr("rustc_env", map[string]string{"K": "v"})
 		lib.SetAttr("deps", []string{"//hand:dep"})
 		f.Rules = append(f.Rules, lib)
-		if testData != nil {
+		if features != nil {
 			old := rule.NewRule(testKind, "demo_test")
-			old.SetAttr("compile_data", testData)
+			old.SetAttr("crate_features", features)
 			f.Rules = append(f.Rules, old)
 		}
 		gen := unitTestRule("demo_test", "demo", "demo", "pkg/src/lib.rs", map[string]*FileFacts{"pkg/src/lib.rs": {}}, "pkg", true)
@@ -646,26 +659,19 @@ func TestSelfContainedUnitTestInheritsCrateAttrs(t *testing.T) {
 	if got := strings.Join(deps[gen[0]], ","); got != "//hand:dep" || len(deps[gen[1]]) != 0 {
 		t.Errorf("inherited deps = %v, want //hand:dep for the self-contained test only", deps)
 	}
-	if got := strings.Join(gen[0].AttrStrings("compile_data"), ","); got != "data.txt" || gen[0].Attr("rustc_env") == nil {
-		t.Errorf("self-contained compile_data = %q rustc_env = %v, want copied from the crate", got, gen[0].Attr("rustc_env"))
+	if got := strings.Join(gen[0].AttrStrings("crate_features"), ","); got != "std" || gen[0].Attr("rustc_env") == nil {
+		t.Errorf("self-contained crate_features = %q rustc_env = %v, want copied from the crate", got, gen[0].Attr("rustc_env"))
 	}
-	if gen[1].Attr("compile_data") != nil {
-		t.Errorf("crate= wrapper got compile_data copied")
+	if gen[1].Attr("crate_features") != nil {
+		t.Errorf("crate= wrapper got crate_features copied")
 	}
-	f, gen = setup([]string{"data.txt"})
+	f, gen = setup([]string{"std"})
 	if _, err := inheritCrateAttrs(f, gen); err != nil {
 		t.Errorf("equal value rejected: %v", err)
 	}
-	f, gen = setup([]string{"data.txt", "extra.txt"})
-	if _, err := inheritCrateAttrs(f, gen); err != nil {
-		t.Errorf("superset compile_data rejected: %v", err)
-	}
-	if gen[0].Attr("compile_data") != nil {
-		t.Errorf("superset compile_data overwritten with the crate's")
-	}
-	f, gen = setup([]string{"other.txt"})
-	if _, err := inheritCrateAttrs(f, gen); err == nil || !strings.Contains(err.Error(), "compile_data") {
-		t.Errorf("mismatch error = %v, want a compile_data error", err)
+	f, gen = setup([]string{"alloc"})
+	if _, err := inheritCrateAttrs(f, gen); err == nil || !strings.Contains(err.Error(), "crate_features") {
+		t.Errorf("mismatch error = %v, want a crate_features error", err)
 	}
 }
 

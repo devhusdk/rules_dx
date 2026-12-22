@@ -112,13 +112,11 @@ func includesOf(r *rule.Rule) []string {
 	return files
 }
 
-func setIncludes(args language.GenerateArgs, gen []*rule.Rule) {
+func setIncludes(args language.GenerateArgs, gen []*rule.Rule) error {
 	entries := common.NewEntries(args, rustKinds)
-	for _, r := range gen {
-		files := slices.DeleteFunc(slices.Clone(includesOf(r)), func(file string) bool { return !ownsFile(args, file) })
-		if len(files) == 0 {
-			continue
-		}
+	missing := func(_ string, kind common.EntryKind) bool { return kind == common.MissingEntry }
+	selfContained := func(r *rule.Rule) bool { return unitTestOf(r) != "" && r.AttrString("crate_root") != "" }
+	set := func(r *rule.Rule) error {
 		target := r
 		if args.File != nil {
 			if prior := matchingRule(args.File.Rules, r); prior != nil && prior.Attr(compileDataAttr) != nil {
@@ -126,14 +124,66 @@ func setIncludes(args language.GenerateArgs, gen []*rule.Rule) {
 			}
 		}
 		if keptAttr(target, compileDataAttr) {
-			continue
+			return nil
 		}
 		old := target.Attr(compileDataAttr)
-		merged := entries.Merge(old, files, func(_ string, kind common.EntryKind) bool { return kind == common.MissingEntry })
-		if old == nil || bzl.FormatString(merged) != bzl.FormatString(old) {
+		var inherited bzl.Expr
+		if selfContained(r) {
+			inherited = crateCompileData(args.File, unitTestOf(r))
+		}
+		files := slices.DeleteFunc(slices.Clone(includesOf(r)), func(file string) bool { return !ownsFile(args, file) })
+		merged, ok := entries.Inherit(old, inherited, files, missing)
+		switch {
+		case !ok:
+			return unequalCrateAttr(args.File, r.Name(), unitTestOf(r), compileDataAttr, old, inherited)
+		case merged == nil:
+			target.DelAttr(compileDataAttr)
+		case old == nil || bzl.FormatString(merged) != bzl.FormatString(old):
 			target.SetAttr(compileDataAttr, merged)
 		}
+		return nil
 	}
+	for _, inherits := range []bool{false, true} {
+		for _, r := range gen {
+			if selfContained(r) != inherits {
+				continue
+			}
+			if err := set(r); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func crateCompileData(file *rule.File, name string) bzl.Expr {
+	for _, kind := range []string{libraryKind, binaryKind} {
+		if crate := common.ExistingRule(file, kind, name); crate != nil {
+			return crate.Attr(compileDataAttr)
+		}
+	}
+	return nil
+}
+
+func couldHaveIncluded(args language.GenerateArgs, r *rule.Rule, gen []*rule.Rule) bool {
+	entries := common.NewEntries(args, rustKinds)
+	root := effectiveCrateRoot(r)
+	var crates []bzl.Expr
+	lost := root != "" && entries.Gone(root)
+	for _, crate := range args.File.Rules {
+		if crate.Kind() != libraryKind && crate.Kind() != binaryKind || r.Kind() != testKind {
+			continue
+		}
+		if r.AttrString("crate") == ":"+crate.Name() || root != "" && effectiveCrateRoot(crate) == root {
+			lost = lost || r.Name() == common.UnitTestName(crate.Name())
+			crates = append(crates, crate.Attr(compileDataAttr))
+		}
+	}
+	return entries.CouldHaveWritten(r.Attr(compileDataAttr), crates, func(file string) bool {
+		return lost || slices.ContainsFunc(gen, func(from *rule.Rule) bool {
+			return from.Kind() == r.Kind() && root != "" && effectiveCrateRoot(from) == root && slices.Contains(includesOf(from), file)
+		})
+	})
 }
 
 func ownsFile(args language.GenerateArgs, file string) bool {

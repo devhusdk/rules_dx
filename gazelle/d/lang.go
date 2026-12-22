@@ -316,11 +316,22 @@ func libraryTest(args language.GenerateArgs, lib *rule.Rule, imports []string, s
 	}
 	test := rule.NewRule(TestKind, lib.Name()+"_test")
 	common.SizeSmall(test)
-	for _, attr := range []string{"srcs", "imports", "string_srcs"} {
+	for _, attr := range []string{"srcs", "imports"} {
 		if v := lib.AttrStrings(attr); len(v) > 0 {
 			test.SetAttr(attr, v)
 		}
 	}
+	entries := common.NewEntries(args, dKinds)
+	files := lib.AttrStrings("string_srcs")
+	owns := common.OwnsFileRef(lib.AttrStrings("srcs"))
+	inherited := lib.Attr("string_srcs")
+	if old := entries.Existing(lib); old != nil && old.Attr("string_srcs") != nil {
+		inherited = old.Attr("string_srcs")
+		if !common.KeptAttr(old, "string_srcs") {
+			inherited = entries.Merge(inherited, files, owns)
+		}
+	}
+	entries.SetInherited(test, "string_srcs", inherited, files, owns)
 	var external []string
 	for _, imp := range imports {
 		if !own[imp] {
@@ -435,18 +446,26 @@ func checkDubRoot(rel, dubRoot, root string) error {
 }
 
 func trackStringImports(args language.GenerateArgs, r *rule.Rule, contents map[string][]byte, srcs *dirSources) error {
+	entries := common.NewEntries(args, dKinds)
+	if entries.Kept(r, "string_srcs") {
+		return nil
+	}
+	binary := r.Kind() == BinaryKind
 	refs := make(map[string][]string, len(contents))
 	for _, src := range slices.Sorted(maps.Keys(contents)) {
 		info, err := srcs.analyze(contents[src])
-		if err == nil {
+		if err == nil && !binary {
 			err = info.StringImportErr
 		}
 		if err != nil {
 			return fmt.Errorf("%s: %v; use a string literal or write this %s by hand and add # gazelle:exclude", src, err, r.Kind())
 		}
 		refs[src] = info.StringImports
+		if binary {
+			refs[src] = slices.DeleteFunc(slices.Clone(info.StringImports), func(ref string) bool { return strings.ContainsAny(path.Clean(ref), "/\\") })
+		}
 	}
-	return common.NewEntries(args, dKinds).SetFileRefs(r, "string_srcs", nil, refs)
+	return entries.SetFileRefs(r, "string_srcs", nil, refs)
 }
 
 func init() { common.RegisterLanguage(NewLanguage) }

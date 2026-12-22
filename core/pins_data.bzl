@@ -1761,14 +1761,6 @@ ARCHIVES = {
         ],
         "version": "0.10.0",
     },
-    "rules_ocaml": {
-        "sha256": "a23ad90cff101aa9d0cea279462dad72dddf597fc23be7748fbb1bb63143705c",
-        "strip_prefix": "rules_ocaml-24fa272c7b59ad902c5c82e71aae397b63f05467",
-        "urls": [
-            "https://github.com/obazl/rules_ocaml/archive/24fa272c7b59ad902c5c82e71aae397b63f05467.tar.gz",
-        ],
-        "version": "24fa272c7b59ad902c5c82e71aae397b63f05467",
-    },
     "rules_perl": {
         "sha256": "290996e890f787ff60a3d0f830b26950b2f04a06d2a4c675ebbd24555ab68c84",
         "urls": [

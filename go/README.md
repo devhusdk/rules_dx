@@ -41,7 +41,7 @@ rules_dx registers no Go SDK. To pick the Go version, download one in your
 bazel_dep(name = "rules_go", version = "<version>")
 
 go_sdk = use_extension("@rules_go//go:extensions.bzl", "go_sdk")
-go_sdk.download(version = "1.27.4")
+go_sdk.download(version = "1.27.5")
 ```
 
 Without it, Bazel uses the SDK that `rules_go` registers.

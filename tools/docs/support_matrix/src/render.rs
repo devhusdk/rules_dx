@@ -437,6 +437,12 @@ pub fn render(facts: &Facts, platforms: &BTreeMap<String, RowPlatforms>) -> Stri
         "Pick a compiler with `--@rules_dx//cc:compiler=<value>`, for example `--@rules_dx//cc:compiler=gcc`. \
          \"Blocked on\" names a platform the compiler is meant to support but is not yet proven on, with the reason.\n\n",
     );
+    writeln!(
+        out,
+        "Linux programs you build with LLVM or GCC run on glibc {} or newer.\n",
+        facts.glibc_floor
+    )
+    .unwrap_or_default();
     out.push_str(&compiler_table(facts, platforms));
     out.push_str("\n## Quality\n\n");
     out.push_str(
@@ -512,6 +518,7 @@ mod tests {
       ],
       "sections": ["languages", "targets", "compilers", "formats"],
       "bench": {"go": "go_bench"},
+      "glibc_floor": "2.17",
       "conformance": {
         "platforms": {"go": ["linux_x86_64"]},
         "entries": [
@@ -584,6 +591,7 @@ mod tests {
             "{page}"
         );
         assert!(page.contains("`macos_x86_64` (reason: unknown)"), "{page}");
+        assert!(page.contains("glibc 2.17 or newer"), "{page}");
         assert!(
             page.contains(
                 "| `ios_arm64` | `macos_arm64`: no toolchain |\n| `web_wasm32` | none |\n"

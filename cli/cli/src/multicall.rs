@@ -82,9 +82,6 @@ const UNIX: &[Os] = &[Os::Linux, Os::Macos];
 type Table = &'static [(&'static str, Tool, &'static [Os])];
 
 const TOOLS: Table = &[
-    ("quality_markdown", Tool::Markdown, ALL),
-    ("quality_notebook", Tool::Notebook, ALL),
-    ("quality_xml", Tool::Xml, ALL),
     ("lsp_check", Tool::LspCheck, ALL),
     ("collect_native", Tool::CollectNative, ALL),
     ("deploy_tool", Tool::DeployTool, ALL),
@@ -118,9 +115,12 @@ const SUBCOMMANDS: Table = &[
     ("compile_check", Tool::CompileCheck, ALL),
     ("env_shard_writer", Tool::EnvShardWriter, ALL),
     ("quality_exec", Tool::QualityExec, ALL),
+    ("quality_markdown", Tool::Markdown, ALL),
+    ("quality_notebook", Tool::Notebook, ALL),
     ("quality_parse", Tool::QualityParse, ALL),
     ("quality_plan", Tool::QualityPlan, ALL),
     ("quality_runner", Tool::Runner, ALL),
+    ("quality_xml", Tool::Xml, ALL),
     ("release_tree", Tool::ReleaseTree, ALL),
     ("api_spec_preflight", Tool::ApiSpecPreflight, ALL),
     ("oapi_codegen", Tool::OapiCodegen, ALL),
@@ -201,12 +201,12 @@ mod tests {
     fn plain_names_pick_their_tool() {
         for os in ALL {
             assert_eq!(
-                tool_for(*os, OsStr::new("quality_markdown")),
-                Some(Tool::Markdown)
+                tool_for(*os, OsStr::new("deploy_tool")),
+                Some(Tool::DeployTool)
             );
             assert_eq!(
-                tool_for(*os, OsStr::new("quality_xml.exe")),
-                Some(Tool::Xml)
+                tool_for(*os, OsStr::new("lsp_check.exe")),
+                Some(Tool::LspCheck)
             );
             assert_eq!(
                 tool_for(*os, OsStr::new("x/bin/msvc_lib.exe")),
@@ -274,17 +274,17 @@ mod tests {
     fn exe_suffix_and_directories_are_ignored() {
         for os in ALL {
             assert_eq!(
-                tool_for(*os, OsStr::new("quality_markdown.exe")),
-                Some(Tool::Markdown)
+                tool_for(*os, OsStr::new("deploy_tool.exe")),
+                Some(Tool::DeployTool)
             );
             assert_eq!(
                 tool_for(
                     *os,
                     OsStr::new(
-                        "bazel-out/k8-opt-exec/bin/external/dx_prebuilt/linux_x86_64/quality_notebook"
+                        "bazel-out/k8-opt-exec/bin/external/dx_prebuilt/linux_x86_64/collect_native"
                     )
                 ),
-                Some(Tool::Notebook)
+                Some(Tool::CollectNative)
             );
         }
     }
@@ -297,7 +297,7 @@ mod tests {
                 "dx.exe",
                 "/usr/local/bin/dx",
                 "",
-                "quality_markdown_lib",
+                "deploy_tool_lib",
                 "quality",
                 "conda-ocaml",
                 "conda-ocaml-strip",

@@ -23,9 +23,6 @@ SOURCE_TOOLS = {
     "collect_native": "@rules_dx//tools/coverage/collect:collect_native",
     "deploy_tool": "@rules_dx//deploy/private:deploy_tool",
     "lsp_check": "@rules_dx//core/quality/lsp_check:lsp_check",
-    "quality_markdown": "@rules_dx//core/quality/markdown:quality_markdown",
-    "quality_notebook": "@rules_dx//core/quality/notebook:quality_notebook",
-    "quality_xml": "@rules_dx//core/quality/tools/xml:quality_xml",
 }
 
 _GO_PACKAGE = "@rules_dx//go/private/tools/analysis/dx_go:"

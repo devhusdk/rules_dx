@@ -199,6 +199,8 @@ dx lint -- --@rules_dx//config:tool_<name>=//tools:my_tool
 
 A flag that names any other target fails analysis and says how to wrap it.
 
+dx runs `markdown_check`, `notebook_outputs` and `xml_check` with `quality_markdown`, `quality_notebook` and `quality_xml` as the first argument.
+
 An override applies to the targets dx checks. Tools that a build runs on the execution platform, such as code generators, are built with the pinned default, so an override does not rebuild them.
 
 rules_dx ships ready-made wrappers. `@rules_dx//config:tool_<name>_default` is each flag's default. For `dart`, `julia_format`, `perltidy`, `qmlformat`, `swift_format`, `swift_lint`, `zig_ast_check` and `zig_fmt`, `@rules_dx//config:tool_<name>_fallback` is the rules_dx build of the tool.

@@ -226,6 +226,18 @@ pub(super) fn last_file(argv: &[OsString]) -> String {
         .unwrap_or_default()
 }
 
+pub(super) fn subcommand_args(argv: &[OsString], subcommand: &str) -> Vec<String> {
+    assert_eq!(
+        argv.get(1).map(OsString::as_os_str),
+        Some(OsStr::new(subcommand)),
+        "dx picks the tool by its first argument"
+    );
+    argv.iter()
+        .skip(2)
+        .map(|arg| arg.to_string_lossy().into_owned())
+        .collect()
+}
+
 pub(super) fn trim_end(line: &[u8]) -> &[u8] {
     let mut end = line.len();
     while end > 0 && (line[end - 1] == b' ' || line[end - 1] == b'\t') {
@@ -1556,11 +1568,7 @@ pub(super) fn ruff_notebook_behavior(
 }
 
 fn notebook_outputs_cli(argv: &[OsString]) -> ChildOutput {
-    let words: Vec<String> = argv
-        .iter()
-        .map(|arg| arg.to_string_lossy().into_owned())
-        .skip_while(|arg| arg != "outputs")
-        .collect();
+    let words = subcommand_args(argv, "quality_notebook");
     let mut stdout = String::new();
     let mut stderr = String::new();
     let code = quality_notebook::run_cli(

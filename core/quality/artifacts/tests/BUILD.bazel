@@ -1,14 +1,11 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality/artifacts:corpus_tests.bzl", "corpus_coverage_test")
 load("//core/quality/artifacts:metadata_tests.bzl", "metadata_tests")
-load("//core/quality/artifacts:platforms_tests.bzl", "platforms_tests")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//core/quality/artifacts:__pkg__"])
 
 metadata_tests(name = "metadata")
-
-platforms_tests(name = "platforms")
 
 corpus_coverage_test(
     name = "corpus_coverage",

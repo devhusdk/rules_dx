@@ -38,7 +38,11 @@ pub fn write_executable(path: &Path, bytes: &[u8]) -> io::Result<()> {
     }
     let mut file = options.open(path)?;
     io::Write::write_all(&mut file, bytes)?;
-    dx_os_sys_core::fs::set_file_executable(&file, true)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        file.set_permissions(std::fs::Permissions::from_mode(0o755))?;
+    }
     Ok(())
 }
 

@@ -4,7 +4,7 @@ load("@bazel_lib//lib:transitions.bzl", "platform_transition_filegroup")
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 
-visibility(["//cli/os_sys", "//cli/os_sys_core", "//cli/worktree", "//haskell/private/tools/ghc_musl"])
+visibility(["//cli/os_sys", "//cli/os_sys_core", "//cli/worktree", "//core/quality/tool_sys", "//haskell/private/tools/ghc_musl"])
 
 def _host_build_test_impl(name, visibility, targets):
     tests = []

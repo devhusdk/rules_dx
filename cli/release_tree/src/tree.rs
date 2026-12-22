@@ -52,7 +52,7 @@ fn copy(source: &Path, dest: &Path) -> Result<(), String> {
         fs::create_dir_all(parent).map_err(|error| format!("{}: {error}", parent.display()))?;
     }
     if fs::symlink_metadata(dest).is_ok() {
-        dx_os_sys_core::fs::make_writable(dest);
+        dx_tool_sys::fs::make_writable(dest);
         fs::remove_file(dest).map_err(|error| format!("{}: {error}", dest.display()))?;
     }
     let _bytes =

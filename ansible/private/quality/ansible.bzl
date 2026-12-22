@@ -15,17 +15,6 @@ TOOLS = {
     },
 }
 
-SHARD_SPECS = {
-    "real_ansible_format": {
-        "capability": "format",
-        "doc": "Additive Ansible format family aspect (yamlfmt).",
-    },
-    "real_ansible_lint": {
-        "capability": "lint",
-        "doc": "Additive Ansible lint family aspect (ansible-lint).",
-    },
-}
-
 def _yamlfmt_hook(_target, _ctx, resolved, _capability, _what, shared):
     ansible = {f.short_path: True for f in shared.direct_files.get("ansible", [])}
     kept = []
@@ -46,7 +35,6 @@ HOOKS = {"yamlfmt": _yamlfmt_hook}
 
 _CFG = real_config(
     tools = TOOLS,
-    shard_specs = SHARD_SPECS,
     shard = "ansible",
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,

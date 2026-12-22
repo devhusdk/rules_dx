@@ -19,17 +19,6 @@ TOOLS = {
     },
 }
 
-SHARD_SPECS = {
-    "real_bicep_format": {
-        "capability": "format",
-        "doc": "Additive Bicep format family aspect (bicep format).",
-    },
-    "real_bicep_lint": {
-        "capability": "lint",
-        "doc": "Additive Bicep lint family aspect (bicep lint).",
-    },
-}
-
 def _registry_line(f):
     """Stages a restored registry module file in the home directory whose cache Bicep reads."""
     rel = f.short_path.partition("/home/.bicep/")[2]
@@ -68,7 +57,6 @@ HOOKS = {
 
 _CFG = real_config(
     tools = TOOLS,
-    shard_specs = SHARD_SPECS,
     shard = "bicep",
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,

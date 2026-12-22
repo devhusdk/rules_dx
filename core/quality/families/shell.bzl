@@ -15,20 +15,8 @@ TOOLS = {
     },
 }
 
-SHARD_SPECS = {
-    "real_shell_lint": {
-        "capability": "lint",
-        "doc": "Additive shell lint family aspect (ShellCheck).",
-    },
-    "real_shell_format": {
-        "capability": "format",
-        "doc": "Additive shell format family aspect (shfmt).",
-    },
-}
-
 _CFG = real_config(
     tools = TOOLS,
-    shard_specs = SHARD_SPECS,
     shard = "shell",
 )
 

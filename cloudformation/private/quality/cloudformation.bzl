@@ -17,16 +17,8 @@ TOOLS = {
     },
 }
 
-SHARD_SPECS = {
-    "real_cloudformation_lint": {
-        "capability": "lint",
-        "doc": "Additive CloudFormation lint family aspect (cfn-lint).",
-    },
-}
-
 _CFG = real_config(
     tools = TOOLS,
-    shard_specs = SHARD_SPECS,
     shard = "cloudformation",
 )
 

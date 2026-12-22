@@ -19,16 +19,8 @@ TOOLS = {
     },
 }
 
-SHARD_SPECS = {
-    "real_text_lint": {
-        "capability": "lint",
-        "doc": "Additive text lint family aspect (ast-grep, keep-sorted, typos).",
-    },
-}
-
 _CFG = real_config(
     tools = TOOLS,
-    shard_specs = SHARD_SPECS,
     shard = "text",
 )
 

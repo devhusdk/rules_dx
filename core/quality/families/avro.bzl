@@ -14,17 +14,6 @@ TOOLS = {
     },
 }
 
-SHARD_SPECS = {
-    "real_avro_lint": {
-        "capability": "lint",
-        "doc": "Additive Avro lint family aspect (avro-tools).",
-    },
-    "real_avro_typecheck": {
-        "capability": "typecheck",
-        "doc": "Additive Avro typecheck family aspect (avro-tools errors only).",
-    },
-}
-
 def _avro_tools_hook(target, _ctx, _resolved, _capability, _what, _shared):
     if AvroInfo not in target:
         return real_context()
@@ -36,7 +25,6 @@ HOOKS = {"avro_tools": _avro_tools_hook}
 
 _CFG = real_config(
     tools = TOOLS,
-    shard_specs = SHARD_SPECS,
     shard = "avro",
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,

@@ -24,13 +24,6 @@ TOOLS = {
     },
 }
 
-SHARD_SPECS = {
-    "real_kubernetes_lint": {
-        "capability": "lint",
-        "doc": "Additive Kubernetes lint family aspect (kubeconform, helm).",
-    },
-}
-
 def _chart_context(target, ctx, what, tool, inputs = [], options = {}):
     """Stages the chart context file and the vendored subcharts of one helm_library target for a tool."""
     if HelmChartInfo not in target:
@@ -72,7 +65,6 @@ HOOKS = {"helm": _helm_hook, "trivy_config": _trivy_hook}
 
 _CFG = real_config(
     tools = TOOLS,
-    shard_specs = SHARD_SPECS,
     shard = "kubernetes",
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,

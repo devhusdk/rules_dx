@@ -28,21 +28,6 @@ TOOLS = {
     },
 }
 
-SHARD_SPECS = {
-    "real_julia_typecheck": {
-        "capability": "typecheck",
-        "doc": "Additive Julia typecheck family aspect (JET).",
-    },
-    "real_julia_format": {
-        "capability": "format",
-        "doc": "Additive Julia format family aspect (JuliaFormatter).",
-    },
-    "real_julia_lint": {
-        "capability": "lint",
-        "doc": "Additive Julia lint family aspect (JuliaWorkspaces).",
-    },
-}
-
 _JET_RF = "dx-jet/rf/"
 
 def jet_source_line(f):
@@ -103,7 +88,6 @@ HOOKS = {"jet": _jet_hook}
 
 _CFG = real_config(
     tools = TOOLS,
-    shard_specs = SHARD_SPECS,
     shard = "julia",
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,

@@ -105,13 +105,13 @@ def _merged_groups(groups):
     merged = real_merged_output_groups([{k: depset(v) for k, v in group.items()} for group in groups])
     return {k: v.to_list() for k, v in merged.items()}
 
+_CORE_SHARDS = real_config(_CORE_TOOLS, _CORE_SHARD_SPECS).shards
+
 def _always_on_tool_attrs(names):
-    shards = real_config(_CORE_TOOLS, _CORE_SHARD_SPECS).shards
-    return sorted([attr for shard in ["real_format", "real_lint", "real_typecheck"] for attr in shards[shard]["attrs"] if attr in names])
+    return sorted([attr for shard in ["real_format", "real_lint", "real_typecheck"] for attr in _CORE_SHARDS[shard]["attrs"] if attr in names])
 
 def _core_tool_attrs(shard):
-    attrs = real_config(_CORE_TOOLS, _CORE_SHARD_SPECS).shards[shard]["attrs"]
-    return sorted([attr for attr in attrs if attr.removeprefix("_") in _CORE_TOOLS])
+    return sorted([attr for attr in _CORE_SHARDS[shard]["attrs"] if attr.removeprefix("_") in _CORE_TOOLS])
 
 def real_pipeline_unit_tests(name):
     starlark_test(
@@ -124,7 +124,7 @@ def real_pipeline_unit_tests(name):
                     (shard, attr)
                     for shard in ["real_format", "real_lint", "real_typecheck"]
                     for attr in _core_tool_attrs(shard)
-                    if not REAL_ADAPTERS[attr.removeprefix("_")].get(_CORE_SHARD_SPECS[shard]["capability"])
+                    if not REAL_ADAPTERS[attr.removeprefix("_")].get(_CORE_SHARDS[shard]["capability"])
                 ],
                 [],
             ),
@@ -132,6 +132,29 @@ def real_pipeline_unit_tests(name):
                 "the core shards every scoped check attaches carry no biome, docstrfmt, typos or vale attr",
                 _always_on_tool_attrs(["_biome", "_docstrfmt", "_typos", "_vale"]),
                 [],
+            ),
+            expect_equal(
+                "each capability of a tool runs in a shard: a spec with that capability or a derived one, which a spec of its name extends",
+                {
+                    name: (shard["tools"], shard["suffix"], shard.get("requires", []))
+                    for name, shard in real_config(
+                        {
+                            "biome": {"capabilities": ["format", "lint"], "kind": "file", "resources": "light"},
+                            "taplo": _FILE_TOOL | {"capabilities": ["format", "lint"], "shard": "toml"},
+                        },
+                        {
+                            "main_lint": {"capability": "lint", "suffix": ""},
+                            "real_web_format": {"requires": ["other"]},
+                        },
+                        shard = "web",
+                    ).shards.items()
+                },
+                {
+                    "main_lint": (["biome"], "", []),
+                    "real_toml_format": (["taplo"], "-toml", []),
+                    "real_toml_lint": (["taplo"], "-toml", []),
+                    "real_web_format": (["biome"], "-web", ["other"]),
+                },
             ),
             expect_equal(
                 "a shard carries the config attr of each tool that reads a native config, its own or its source's",

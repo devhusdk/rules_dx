@@ -33,18 +33,11 @@ TOOLS = {
 }
 
 SHARD_SPECS = {
-    "real_haskell_format": {
-        "capability": "format",
-        "doc": "Additive Haskell format family aspect (ormolu).",
-    },
     "real_haskell_typecheck": {
-        "capability": "typecheck",
         "doc": "Additive Haskell typecheck family aspect (ghc -fno-code replay of the compile action).",
         "requires": [compile_check_aspect],
     },
     "real_haskell_lint": {
-        "capability": "lint",
-        "doc": "Additive Haskell lint family aspect (hlint, weeder).",
         "requires": [compile_check_aspect],
     },
 }

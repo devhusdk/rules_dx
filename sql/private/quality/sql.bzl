@@ -12,17 +12,6 @@ TOOLS = {
     },
 }
 
-SHARD_SPECS = {
-    "real_sql_format": {
-        "capability": "format",
-        "doc": "Additive SQL format family aspect (sqlfluff).",
-    },
-    "real_sql_lint": {
-        "capability": "lint",
-        "doc": "Additive SQL lint family aspect (sqlfluff).",
-    },
-}
-
 def _sqlfluff_hook(target, _ctx, _resolved, _capability, _what, _shared):
     if SqlDialectInfo not in target:
         return real_context()
@@ -34,7 +23,6 @@ HOOKS = {"sqlfluff": _sqlfluff_hook}
 
 _CFG = real_config(
     tools = TOOLS,
-    shard_specs = SHARD_SPECS,
     shard = "sql",
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,

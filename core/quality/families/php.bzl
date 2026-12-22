@@ -26,13 +26,7 @@ _PHPSTAN_ATTRS = {
 }
 
 SHARD_SPECS = {
-    "real_php_lint": {
-        "capability": "lint",
-        "doc": "Additive PHP lint family aspect (phpcs).",
-    },
     "real_php_typecheck": {
-        "capability": "typecheck",
-        "doc": "Additive PHP typecheck family aspect (phpstan).",
         "extra_attrs": _PHPSTAN_ATTRS,
     },
 }

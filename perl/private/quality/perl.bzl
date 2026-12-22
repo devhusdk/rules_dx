@@ -17,20 +17,8 @@ TOOLS = {
     },
 }
 
-SHARD_SPECS = {
-    "real_perl_format": {
-        "capability": "format",
-        "doc": "Additive Perl format family aspect (perltidy).",
-    },
-    "real_perl_lint": {
-        "capability": "lint",
-        "doc": "Additive Perl lint family aspect (perlcritic).",
-    },
-}
-
 _CFG = real_config(
     tools = TOOLS,
-    shard_specs = SHARD_SPECS,
     shard = "perl",
 )
 

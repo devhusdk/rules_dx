@@ -11,16 +11,8 @@ TOOLS = {
     },
 }
 
-SHARD_SPECS = {
-    "real_xml_lint": {
-        "capability": "lint",
-        "doc": "Additive XML lint family aspect (xml_check).",
-    },
-}
-
 _CFG = real_config(
     tools = TOOLS,
-    shard_specs = SHARD_SPECS,
     shard = "xml",
 )
 

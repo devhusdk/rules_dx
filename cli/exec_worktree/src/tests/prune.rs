@@ -15,6 +15,34 @@ type PruneRow<'a> = (
 );
 
 #[test]
+fn a_listed_slot_says_which_work_prune_deletes_with_it() {
+    for (reason, line) in [
+        (None, "slot 3 idle 40 days, 100 B: /cache/slots/3"),
+        (
+            Some("dirty"),
+            "slot 3 idle 40 days, 100 B, with work that `release --force` gave up (dirty): /cache/slots/3",
+        ),
+    ] {
+        let mut pruned = ops::Pruned::default();
+        pruned.plan.slots.push(ops::PruneSlot::new(
+            100,
+            40,
+            PathBuf::from("/cache/slots/3"),
+            reason,
+            3,
+        ));
+        assert_eq!(prune_lines(&pruned.plan), [line]);
+        let events = prune_events(&pruned);
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0]["state"], "free");
+        assert_eq!(
+            events[0].get("reason").and_then(|value| value.as_str()),
+            reason
+        );
+    }
+}
+
+#[test]
 fn prune_lines_name_free_slot_and_orphaned_output_bases() {
     let plan = built(|item0: &mut PrunePlan| {
         item0.bases = vec![
@@ -170,6 +198,7 @@ pub(super) fn pruned() -> ops::Pruned {
                 100,
                 40,
                 PathBuf::from("/cache/slots/3"),
+                None,
                 3,
             )];
             item1.caches = Vec::new();

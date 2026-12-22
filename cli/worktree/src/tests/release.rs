@@ -165,7 +165,11 @@ fn release_refuses_uncommitted_changes_unless_forced() {
 
 #[test]
 fn only_prune_deletes_the_work_that_a_forced_release_gave_up() {
-    for blocker in [Blocker::Dirty, Blocker::Ignored, Blocker::Unpushed] {
+    for (blocker, reason) in [
+        (Blocker::Dirty, "dirty"),
+        (Blocker::Ignored, "ignored files"),
+        (Blocker::Unpushed, "unpushed"),
+    ] {
         for held in [true, false] {
             let fixture = Fixture::new();
             let pool = fixture.pool();
@@ -180,15 +184,25 @@ fn only_prune_deletes_the_work_that_a_forced_release_gave_up() {
                 ops::prune_plan(&pool, on, ops::Trigger::LowDisk)
                     .expect("plan")
                     .slots
-                    .iter()
-                    .any(|slot| slot.slot == old.slot)
+                    .into_iter()
+                    .find(|slot| slot.slot == old.slot)
+                    .map(|slot| slot.reason)
             };
-            assert!(!listed(&host));
+            let row_reason = || {
+                ops::list(&pool, &host, false)
+                    .expect("list")
+                    .rows
+                    .into_iter()
+                    .find(|row| row.slot == Some(old.slot))
+                    .and_then(|row| row.reason)
+            };
+            assert_eq!(listed(&host), None);
 
             let forced = ops::release(&pool, &host, &me, &old.path, true).expect("forced");
             assert_eq!(forced.already_free, !held);
             assert_eq!(forced.warnings.len(), 1, "{:?}", forced.warnings);
-            assert!(listed(&host));
+            assert_eq!(listed(&host), Some(Some(reason)));
+            assert_eq!(row_reason(), Some(reason));
 
             host.advance(31 * 24 * 60 * 60);
             let other = ops::add(&pool, &host, &me, &create("feature/b")).expect("another slot");

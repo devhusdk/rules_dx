@@ -127,7 +127,7 @@ The columns are slot, branch, holder, state, server, disk use and path.
 | State | Meaning |
 | --- | --- |
 | `held` | A holder leases it. |
-| `free` | `add` can reuse it. |
+| `free` | `add` can reuse it. With a reason after it, such as `free (dirty)`, it holds work that `release --force` gave up, and `add` passes over it. |
 | `reclaimable` | Its holder is gone, so others can take or release it. |
 | `external` | A worktree outside the pool. |
 
@@ -159,7 +159,8 @@ Lists what can be deleted, and exits `1` when it found something. `--apply` dele
 Bazel and Bazelisk download or rebuild a deleted item when a build needs it.
 
 `prune` never deletes a checkout that a process works in, or one with [work to keep](#work-dx-keeps) unless
-`release --force` gave that work up. It checks
+`release --force` gave that work up. The line of such a slot says
+``with work that `release --force` gave up (<reason>)``, and its JSON event has a `reason`. `prune` checks
 each item again right before it deletes it. A kept item prints its reason:
 `in use`, `dirty`, `unpushed`, `ignored files`, `operation in progress` or `no checkout` for a slot,
 `server`, `recent` or `busy` for a config directory, and `pinned` for a Bazel version. A kept external worktree prints
@@ -184,10 +185,14 @@ each item again right before it deletes it. A kept item prints its reason:
 | Code | The checkout |
 | --- | --- |
 | `dirty_slot` | has uncommitted changes, here or in a submodule, or a file marked `--assume-unchanged` or `--skip-worktree`, whose changes git hides. `git ls-files -v` marks such a file with a small letter or `S`. |
-| `unpushed_commits` | has a commit on no remote, also with a detached `HEAD`, or a submodule with a stash or a commit on no remote. |
+| `unpushed_commits` | has a commit on no remote, also with a detached `HEAD`, or a submodule with a stash or a commit on no remote branch. |
 | `ignored_files` | has ignored files that dx cannot restore, here or in a submodule, or files in a submodule directory that is not checked out. |
 | `operation_in_progress` | is in a rebase, merge, cherry-pick, revert or bisect. |
 | `not_a_checkout` | has no `.git`. |
+
+A submodule commit that only a tag holds counts as unpushed, because git does not record which tags the
+remote has. So a submodule whose remote has a tag outside its branches always keeps the slot. A commit
+that no branch holds counts as pushed only when the last `git fetch` in the submodule got it from `origin`.
 
 These ignored files do not count: `bazel-*` links, files `.worktreeinclude` copied that you did not change, and
 `.dx/local/`, except your data in `advisory/`, `bench/`, `fuzz/`, `launcher/`, `timings/` and

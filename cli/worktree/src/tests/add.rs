@@ -619,6 +619,30 @@ fn an_edit_that_an_index_flag_hides_keeps_the_slot() {
     }
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn a_hidden_edit_of_a_file_whose_name_is_not_utf8_keeps_the_slot() {
+    let fixture = Fixture::new();
+    let name = odd_file(&fixture);
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let me = who("s1", 10);
+    let slot = ops::add(&pool, &host, &me, &from_head("feature/a")).expect("slot");
+    let _marked = git::run_with_input(
+        &slot.path,
+        &["update-index", "--assume-unchanged", "-z", "--stdin"],
+        name.as_encoded_bytes(),
+    )
+    .expect("mark");
+    fs::write(slot.path.join(&name), "mine\n").expect("edit");
+    assert_eq!(
+        dx_test_git::git_ok(&slot.path, &slot.path, &["status", "--porcelain"]),
+        ""
+    );
+    let refused = ops::release(&pool, &host, &me, &slot.path, false).expect_err("hidden edit");
+    assert_eq!(refused.code, "dirty_slot");
+}
+
 #[test]
 fn a_sparse_slot_is_reused() {
     let fixture = Fixture::new();

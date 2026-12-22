@@ -64,7 +64,7 @@ impl Keep {
                 "has ignored files, here or in a submodule, that would be deleted; move them out or pass --force"
             }
             Self::Unpushed => {
-                "has commits on no remote, or a submodule with unpushed commits or a stash; push or drop them, or pass --force"
+                "has commits on no remote, or a submodule with a stash or with commits on no remote branch; push or drop them, or pass --force"
             }
         }
     }

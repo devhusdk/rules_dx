@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 
 use super::apply::{prune_apply, stale_downloads};
 use super::hold::holder_running;
-use super::list::{measure, prunable_slots};
+use super::list::{given_up, measure, prunable_slots};
 use super::reclaim::disk_low;
 use super::release::{bases_of, external_plan_reason, server_in};
 use super::{
@@ -138,7 +138,7 @@ pub(super) fn plan_slots(
         if record.held || !(record.health.broken || prunable.contains(&record.slot)) {
             continue;
         }
-        slots.push(prune_slot(pool, host, bases, record.slot, idle)?);
+        slots.push(prune_slot(pool, host, bases, &record, idle)?);
     }
     Ok(slots)
 }
@@ -147,10 +147,10 @@ pub(super) fn prune_slot(
     pool: &Pool,
     host: &dyn Host,
     bases: &[OutputBase],
-    slot: u32,
+    record: &Record,
     idle: u64,
 ) -> Result<PruneSlot, WorktreeError> {
-    let path = pool.slot_path(slot);
+    let path = pool.slot_path(record.slot);
     let mut bytes = measure(host, &path)?;
     for base in bases_of(bases, &path) {
         bytes = bytes.saturating_add(measure(host, &base.dir)?);
@@ -159,7 +159,8 @@ pub(super) fn prune_slot(
         bytes,
         idle_days: idle.div_euclid(86_400),
         path,
-        slot,
+        reason: given_up(pool, host, record),
+        slot: record.slot,
     })
 }
 

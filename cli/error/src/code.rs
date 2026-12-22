@@ -687,7 +687,7 @@ error_codes! {
     UnpushedCommits = "unpushed_commits" {
         cause: Input,
         summary: "The worktree has commits that are on no remote.",
-        explanation: "Those commits are only on this machine, so dx keeps the worktree. The commits and stashes of its submodules count too, because they are deleted with it. With `--force`, `dx worktree release` frees it anyway. Commits on a branch stay on that branch, but commits on a detached `HEAD` are then hard to find.",
+        explanation: "Those commits are only on this machine, so dx keeps the worktree. The commits and stashes of its submodules count too, because they are deleted with it, and so does a submodule commit that only a tag holds. With `--force`, `dx worktree release` frees it anyway. Commits on a branch stay on that branch, but commits on a detached `HEAD` are then hard to find.",
         next: "push the commits and run the command again.",
     }
     UnreadableBep = "unreadable_bep" {

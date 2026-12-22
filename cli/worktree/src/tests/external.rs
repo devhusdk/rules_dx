@@ -588,6 +588,21 @@ fn prune_keeps_an_external_worktree_on_a_branch_touched_within_the_grace_period(
     }
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn prune_keeps_an_external_worktree_with_a_recent_file_whose_name_is_not_utf8() {
+    let fixture = Fixture::new();
+    let name = odd_file(&fixture);
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    outlive_grace(&host);
+    let hand = upstream_deleted_checkout(&fixture);
+    let plan = || ops::prune_plan(&pool, &host, ops::Trigger::LowDisk).expect("plan");
+    assert_eq!(plan().externals.len(), 1);
+    set_time(&hand.join(&name), host.now() - 60);
+    assert_eq!(kept_reason(&plan(), &hand), Some("recent"));
+}
+
 #[test]
 fn prune_keeps_an_external_worktree_that_turns_dirty_while_its_server_stops() {
     let fixture = Fixture::new();

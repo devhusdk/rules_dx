@@ -17,10 +17,14 @@ use dx_path::state;
 #[cfg(target_os = "linux")]
 use dx_process_core::procs;
 use dx_test_wait::time_left;
+#[cfg(target_os = "linux")]
+use std::ffi::OsString;
 use std::fs;
 use std::fs::File;
 #[cfg(unix)]
 use std::fs::Permissions;
+#[cfg(target_os = "linux")]
+use std::os::unix::ffi::OsStringExt as _;
 #[cfg(unix)]
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
@@ -1065,6 +1069,19 @@ pub(crate) fn with_slot_settings(user: &str) -> String {
     format!(
         "# dx: worktree slot settings begin\n{SLOT_RC_LINE}\n# dx: worktree slot settings end\n{user}"
     )
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) fn odd_file(fixture: &Fixture) -> OsString {
+    let name = OsString::from_vec(b"odd\xff.txt".to_vec());
+    fs::write(fixture.main.join(&name), "n\n").expect("odd file");
+    dx_test_git::commit_all(&fixture.main, &fixture.main, "odd file");
+    drop(dx_test_git::git_ok(
+        &fixture.main,
+        &fixture.main,
+        &["push", "--quiet", "origin", "HEAD:main"],
+    ));
+    name
 }
 
 pub(crate) fn hand_checkout(fixture: &Fixture, name: &str) -> PathBuf {

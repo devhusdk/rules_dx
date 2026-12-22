@@ -266,17 +266,25 @@ pub struct PruneSlot {
     pub bytes: u64,
     pub idle_days: u64,
     pub path: PathBuf,
+    pub reason: Option<&'static str>,
     pub slot: u32,
 }
 
 impl PruneSlot {
     #[must_use]
     #[inline]
-    pub const fn new(bytes: u64, idle_days: u64, path: PathBuf, slot: u32) -> Self {
+    pub const fn new(
+        bytes: u64,
+        idle_days: u64,
+        path: PathBuf,
+        reason: Option<&'static str>,
+        slot: u32,
+    ) -> Self {
         Self {
             bytes,
             idle_days,
             path,
+            reason,
             slot,
         }
     }

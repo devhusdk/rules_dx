@@ -24,8 +24,11 @@ pub(crate) fn prune_lines(plan: &PrunePlan) -> Vec<String> {
         ));
     }
     for slot in &plan.slots {
+        let given_up = slot.reason.map_or_else(String::new, |reason| {
+            format!(", with work that `release --force` gave up ({reason})")
+        });
         lines.push(format!(
-            "slot {} idle {} days, {}: {}",
+            "slot {} idle {} days, {}{given_up}: {}",
             slot.slot,
             slot.idle_days,
             size(slot.bytes),
@@ -223,6 +226,9 @@ pub(crate) fn prune_events(pruned: &ops::Pruned) -> Vec<serde_json::Value> {
     for slot in &plan.slots {
         let mut event = simple_event("prune", Some(slot.slot), &slot.path, None, "free");
         set_field(&mut event, "disk_bytes", slot.bytes);
+        if let Some(reason) = slot.reason {
+            set_field(&mut event, "reason", reason);
+        }
         events.push(event);
     }
     for slot in skipped_slots {

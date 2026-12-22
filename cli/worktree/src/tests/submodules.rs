@@ -1,4 +1,5 @@
 use crate::WorktreeError;
+use crate::git::fetched_from;
 use crate::keep::{Keep, keep_on_reuse};
 use crate::ops;
 use crate::pool::Pool;
@@ -7,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use super::*;
 
-type SlotCase = (&'static str, fn(&Path));
+type SlotCase = (&'static str, fn(&Parent, &Path));
 type ParentCase = (&'static str, fn(&Parent));
 
 /// A main checkout with the submodule `libs/sub` at `sub`. Git gives a submodule in a subdirectory such a name with a slash.
@@ -93,18 +94,63 @@ impl Parent {
     }
 }
 
+fn push_pin(slot: &Path) {
+    dx_test_git::commit_all(slot, slot, "pin mine");
+    drop(git_in(
+        slot,
+        &["push", "--quiet", "-u", "origin", "feature/a"],
+    ));
+}
+
+fn leave_in_a_tag(sub: &Path) {
+    commit_in(sub, "mine.txt");
+    drop(git_in(sub, &["tag", "mine"]));
+    drop(git_in(
+        sub,
+        &["checkout", "--quiet", "--detach", "origin/main"],
+    ));
+}
+
 #[test]
 fn release_keeps_a_slot_whose_submodule_has_the_only_copy_of_a_commit() {
-    let cases: [SlotCase; 4] = [
-        ("pinned by a pushed commit", |slot| {
+    let cases: [SlotCase; 8] = [
+        ("pinned by a pushed commit", |_, slot| {
             commit_in(&slot.join("sub"), "mine.txt");
-            dx_test_git::commit_all(slot, slot, "pin mine");
+            push_pin(slot);
+        }),
+        (
+            "pinned by a pushed commit and in a packed tag",
+            |_, slot| {
+                let sub = slot.join("sub");
+                commit_in(&sub, "mine.txt");
+                drop(git_in(&sub, &["tag", "mine"]));
+                drop(git_in(&sub, &["pack-refs", "--all"]));
+                push_pin(slot);
+            },
+        ),
+        ("in a tag", |_, slot| leave_in_a_tag(&slot.join("sub"))),
+        ("in a packed tag", |_, slot| {
+            let sub = slot.join("sub");
+            leave_in_a_tag(&sub);
+            drop(git_in(&sub, &["pack-refs", "--all"]));
+        }),
+        ("fetched from another clone", |parent, slot| {
+            let other = parent.library.with_file_name("other");
+            let to = other.to_string_lossy();
             drop(git_in(
                 slot,
-                &["push", "--quiet", "-u", "origin", "feature/a"],
+                &["clone", "--quiet", &parent.library.to_string_lossy(), &to],
             ));
+            commit_in(&other, "mine.txt");
+            let sub = slot.join("sub");
+            drop(git_in(&sub, &["fetch", "--quiet", &to, "main"]));
+            drop(git_in(
+                &sub,
+                &["checkout", "--quiet", "--detach", "FETCH_HEAD"],
+            ));
+            push_pin(slot);
         }),
-        ("on another branch", |slot| {
+        ("on another branch", |_, slot| {
             let sub = slot.join("sub");
             drop(git_in(&sub, &["checkout", "--quiet", "-b", "mine"]));
             commit_in(&sub, "mine.txt");
@@ -113,12 +159,12 @@ fn release_keeps_a_slot_whose_submodule_has_the_only_copy_of_a_commit() {
                 &["checkout", "--quiet", "--detach", "origin/main"],
             ));
         }),
-        ("in a stash", |slot| {
+        ("in a stash", |_, slot| {
             let sub = slot.join("sub");
             fs::write(sub.join("lib.txt"), "mine\n").expect("edit");
             drop(git_in(&sub, &["stash", "--quiet"]));
         }),
-        ("not checked out any more", |slot| {
+        ("not checked out any more", |_, slot| {
             let sub = slot.join("sub");
             drop(git_in(&sub, &["checkout", "--quiet", "-b", "mine"]));
             commit_in(&sub, "mine.txt");
@@ -128,7 +174,7 @@ fn release_keeps_a_slot_whose_submodule_has_the_only_copy_of_a_commit() {
     for (name, work) in cases {
         let parent = Parent::new();
         let slot = parent.slot(true);
-        work(&slot.path);
+        work(&parent, &slot.path);
         assert_eq!(git_in(&slot.path, &["status", "--porcelain"]), "", "{name}");
         assert_eq!(
             git_in(
@@ -146,13 +192,19 @@ fn release_keeps_a_slot_whose_submodule_has_the_only_copy_of_a_commit() {
 }
 
 #[test]
+fn release_keeps_a_slot_whose_submodule_pin_only_a_tag_holds() {
+    let parent = Parent::new();
+    drop(git_in(&parent.library, &["tag", "v1", "side"]));
+    parent.pin_side();
+    let slot = parent.slot(true);
+    let refused = parent.release(&slot).expect_err("only a tag");
+    assert_eq!(refused.code, "unpushed_commits");
+}
+
+#[test]
 fn release_frees_a_slot_whose_submodule_commits_are_all_on_the_remote() {
-    let cases: [ParentCase; 3] = [
+    let cases: [ParentCase; 2] = [
         ("on a branch", |_| {}),
-        ("held by a tag", |parent| {
-            drop(git_in(&parent.library, &["tag", "v1", "side"]));
-            parent.pin_side();
-        }),
         ("held by nothing", Parent::pin_side),
     ];
     for (name, pin) in cases {
@@ -172,6 +224,34 @@ fn release_frees_a_slot_whose_submodule_commits_are_all_on_the_remote() {
             keep_on_reuse(&parent.host, &parent.pool.main, &slot.path),
             Some(Keep::Unpushed),
             "{name}"
+        );
+    }
+}
+
+#[test]
+fn a_fetch_counts_as_one_from_origin_only_when_git_recorded_the_url_of_origin() {
+    let origin = "https://example.com/org/lib.git";
+    for (source, url, same) in [
+        ("https://example.com/org/lib", origin, true),
+        (
+            "https://example.com/org/lib",
+            "https://me@example.com/org/lib/",
+            true,
+        ),
+        (
+            "'ab12' of example.com:org/lib",
+            "git@example.com:org/lib.git",
+            true,
+        ),
+        ("branch 'main' of /src/my lib", "/src/my lib", true),
+        ("branch 'main' of /home/me/src/lib", "/src/lib", false),
+        ("branch 'main' of ../other", origin, false),
+        ("branch 'main' of .", origin, false),
+    ] {
+        assert_eq!(
+            fetched_from(&format!("ab12\t\t{source}"), url),
+            same,
+            "{source} {url}"
         );
     }
 }

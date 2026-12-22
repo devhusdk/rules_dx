@@ -12,7 +12,7 @@ use dx_process_core::lifecycle::{
     CapturePolicy, ChildOutcome, CleanupBudget, Descendants, Exit, run_command_until,
 };
 
-use dx_path::state;
+use dx_path::{path_from_bytes, state};
 
 use super::WorktreeError;
 use super::host::is_gone;
@@ -88,6 +88,19 @@ pub(super) fn run_until<S>(
 where
     S: AsRef<OsStr>,
 {
+    output_until(cwd, args, timeout, stop)
+        .map(|stdout| String::from_utf8_lossy(&stdout).into_owned())
+}
+
+fn output_until<S>(
+    cwd: &Path,
+    args: &[S],
+    timeout: Duration,
+    stop: &dyn Fn() -> Option<i32>,
+) -> Result<Vec<u8>, WorktreeError>
+where
+    S: AsRef<OsStr>,
+{
     let mut cmd = command(cwd);
     let _unused4 = cmd.args(args);
     let capture = CapturePolicy::new(64 << 20u32);
@@ -107,7 +120,7 @@ where
             stdout,
         } => {
             if exit == Exit::Code(0) {
-                Ok(String::from_utf8_lossy(&stdout).into_owned())
+                Ok(stdout)
             } else {
                 Err(WorktreeError::git(
                     args,
@@ -303,20 +316,25 @@ pub(super) fn tracked(
     checkout: &Path,
     stop: &dyn Fn() -> Option<i32>,
 ) -> Result<Vec<PathBuf>, WorktreeError> {
-    let listing = run_until(checkout, &["ls-files", "-z"], READ_TIMEOUT, stop)?;
-    Ok(listing
-        .split('\0')
+    let args = ["ls-files", "-z"];
+    output_until(checkout, &args, READ_TIMEOUT, stop)?
+        .split(|byte| *byte == 0)
         .filter(|name| !name.is_empty())
-        .map(|name| checkout.join(name))
-        .collect())
+        .map(|name| listed_path(&args, name).map(|path| checkout.join(path)))
+        .collect()
+}
+
+fn listed_path(args: &[&str], name: &[u8]) -> Result<PathBuf, WorktreeError> {
+    path_from_bytes(name.to_vec())
+        .ok_or_else(|| WorktreeError::git(args, "a file name that is not UTF-8"))
 }
 
 /// Index entries that `git status` does not tell the whole truth about.
 #[derive(Debug, Default)]
 pub(super) struct Unwatched {
     /// Files marked assume-unchanged or skip-worktree, whose edits `git status` hides.
-    pub files: Vec<String>,
-    pub submodules: Vec<String>,
+    pub files: Vec<PathBuf>,
+    pub submodules: Vec<PathBuf>,
 }
 
 pub(super) fn unwatched(
@@ -332,17 +350,18 @@ pub(super) fn unwatched(
         return Ok(found);
     }
     let args = ["ls-files", "-z", "-v", "--stage"];
-    for entry in run_until(checkout, &args, READ_TIMEOUT, stop)?.split('\0') {
-        let Some((info, name)) = entry.split_once('\t') else {
+    for entry in output_until(checkout, &args, READ_TIMEOUT, stop)?.split(|byte| *byte == 0) {
+        let mut parts = entry.splitn(2, |byte| *byte == b'\t');
+        let (Some(info), Some(name)) = (parts.next(), parts.next()) else {
             continue;
         };
-        // A line is "<tag> <mode> <id> <stage>", and a small letter as the tag means assume-unchanged.
-        let mut fields = info.split(' ');
+        let mut fields = info.split(|byte| *byte == b' ');
         let tag = fields.next().unwrap_or_default();
-        if fields.next() == Some("160000") {
-            found.submodules.push(name.to_owned());
-        } else if tag == "S" || tag.starts_with(|letter: char| letter.is_ascii_lowercase()) {
-            found.files.push(name.to_owned());
+        let assume_unchanged = tag.first().is_some_and(u8::is_ascii_lowercase);
+        if fields.next().is_some_and(|mode| mode == b"160000") {
+            found.submodules.push(listed_path(&args, name)?);
+        } else if assume_unchanged || tag == b"S" {
+            found.files.push(listed_path(&args, name)?);
         }
     }
     Ok(found)
@@ -445,30 +464,29 @@ pub(super) fn submodules_pushed(
     stop: &dyn Fn() -> Option<i32>,
 ) -> Result<bool, WorktreeError> {
     for repo in submodule_repositories(git_dir)? {
-        let mut args = vec![
-            // Why: the repository can name a checkout that is gone, and git does not start then.
-            "--git-dir=.",
-            "--work-tree=.",
-            "rev-list",
-            "--count",
-            "--exclude=refs/tags/*",
-            "--all",
-            "--not",
-            "--remotes",
-        ];
-        if has_only_cloned_tags(&repo) {
-            args.push("--tags");
+        let mut left = beyond_remotes(&repo, &[], stop)?;
+        if left > 0 && fetched_from_origin(&repo, stop)? {
+            left = beyond_remotes(&repo, &["FETCH_HEAD"], stop)?;
         }
-        if fetched_from_elsewhere(&repo) {
-            args.push("FETCH_HEAD");
-        }
-        // Why: git runs inside the repository, where FETCH_HEAD is also the name of a file.
-        args.push("--");
-        if count(&repo, &args, stop)? > 0 {
+        if left > 0 {
             return Ok(false);
         }
     }
     Ok(true)
+}
+
+const WITHOUT_CHECKOUT: [&str; 2] = ["--git-dir=.", "--work-tree=."];
+
+fn beyond_remotes(
+    repo: &Path,
+    pushed: &[&str],
+    stop: &dyn Fn() -> Option<i32>,
+) -> Result<u64, WorktreeError> {
+    let mut args = WITHOUT_CHECKOUT.to_vec();
+    args.extend(["rev-list", "--count", "--all", "--not", "--remotes"]);
+    args.extend_from_slice(pushed);
+    args.push("--");
+    count(repo, &args, stop)
 }
 
 /// Finds `modules/<name>`, where a name can have slashes, and the submodules of submodules in their own `modules`.
@@ -497,21 +515,40 @@ fn submodule_repositories(git_dir: &Path) -> io::Result<Vec<PathBuf>> {
     Ok(found)
 }
 
-// Why: a submodule can be pinned to a commit that only a tag holds. A clone packs the tags it gets, while `git tag`
-// writes a file, so without such files every tag is on the remote.
-fn has_only_cloned_tags(repo: &Path) -> bool {
-    fs::read_dir(repo.join("refs/tags")).is_ok_and(|mut tags| tags.next().is_none())
+fn fetched_from_origin(repo: &Path, stop: &dyn Fn() -> Option<i32>) -> Result<bool, WorktreeError> {
+    let Ok(fetched) = fs::read_to_string(repo.join("FETCH_HEAD")) else {
+        return Ok(false);
+    };
+    let mut args = WITHOUT_CHECKOUT.to_vec();
+    args.extend(["ls-remote", "--get-url", "origin"]);
+    let origin = run_until(repo, &args, READ_TIMEOUT, stop)?;
+    Ok(fetched
+        .lines()
+        .next()
+        .is_some_and(|line| fetched_from(line, origin.trim_end_matches(['\r', '\n']))))
 }
 
-// Why: git fetches a pinned commit that no branch holds by its id, and only FETCH_HEAD tells that it came from the
-// remote. A fetch from "." copied it from the submodule itself.
-fn fetched_from_elsewhere(repo: &Path) -> bool {
-    fs::read_to_string(repo.join("FETCH_HEAD")).is_ok_and(|text| {
-        text.lines()
-            .next()
-            .and_then(|line| line.rsplit([' ', '\t']).next())
-            .is_some_and(|source| source != ".")
-    })
+pub(super) fn fetched_from(line: &str, url: &str) -> bool {
+    let source = line.rsplit('\t').next().unwrap_or_default();
+    source
+        .strip_suffix(url_in_fetch_head(url).as_str())
+        .is_some_and(|name| name.is_empty() || name.ends_with("' of "))
+}
+
+fn url_in_fetch_head(url: &str) -> String {
+    let (scheme, rest) = url
+        .split_once("://")
+        .map_or((String::new(), url), |(scheme, rest)| {
+            (format!("{scheme}://"), rest)
+        });
+    let host_end = rest.find('/').unwrap_or(rest.len());
+    let (authority, path) = rest.split_at(host_end);
+    let host = authority
+        .split_once('@')
+        .map_or(authority, |(_, host)| host);
+    let full = format!("{scheme}{host}{path}");
+    let trimmed = full.trim_end_matches('/');
+    trimmed.strip_suffix(".git").unwrap_or(trimmed).to_owned()
 }
 
 pub(super) fn remote_heads(

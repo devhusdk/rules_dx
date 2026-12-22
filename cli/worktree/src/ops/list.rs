@@ -1,6 +1,7 @@
 use crate::WorktreeError;
 use crate::git::{self, Checkout};
 use crate::host::{Host, OutputBase, Server, Snapshot, same_path, scan_output_bases};
+use crate::keep::{Keep, keep_on_reuse};
 
 use crate::pool::{Pool, Record};
 use std::path::{Path, PathBuf};
@@ -9,6 +10,15 @@ use super::hold::{holds_of, surplus_slots};
 
 use super::release::server_in;
 use super::{Capacity, Hold, Listing, Row, STALE_AFTER_SECS, State, SurplusLimit};
+
+pub(super) fn given_up(pool: &Pool, host: &dyn Host, record: &Record) -> Option<&'static str> {
+    record
+        .health
+        .discard
+        .then(|| keep_on_reuse(host, &pool.main, &pool.slot_path(record.slot)))
+        .flatten()
+        .map(Keep::reason)
+}
 
 #[inline]
 pub(super) fn prunable_slots(
@@ -101,7 +111,8 @@ pub(super) fn slot_rows(
             prunable: is_prunable,
             reason: match held {
                 Hold::Waiting(reason) => Some(reason),
-                Hold::Free | Hold::Alive | Hold::Reclaimable => None,
+                Hold::Free => given_up(pool, host, &record),
+                Hold::Alive | Hold::Reclaimable => None,
             },
             server,
             slot: Some(record.slot),

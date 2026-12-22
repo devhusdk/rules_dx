@@ -83,7 +83,7 @@ pub fn own_group() -> i32 {
 
 #[inline]
 pub fn owner_only_files() {
-    let _previous: Mode = process::umask(Mode::RWXG | Mode::RWXO);
+    let _previous = process::umask(Mode::RWXG | Mode::RWXO);
 }
 
 #[inline]

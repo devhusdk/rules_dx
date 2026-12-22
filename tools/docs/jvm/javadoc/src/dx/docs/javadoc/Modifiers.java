@@ -31,11 +31,11 @@ final class Modifiers {
       List.of(PUBLIC, PROTECTED, ABSTRACT, STATIC, FINAL, "sealed", "non-sealed");
 
   /** The modifiers a method or constructor shows, in order. */
-  /* default */ static final List<String> MEMBER =
+  static final List<String> MEMBER =
       List.of(PUBLIC, PROTECTED, ABSTRACT, STATIC, FINAL, "default", "synchronized", "native");
 
   /** The modifiers a field shows, in order. */
-  /* default */ static final List<String> FIELD =
+  static final List<String> FIELD =
       List.of(PUBLIC, PROTECTED, STATIC, FINAL, "transient", "volatile");
 
   /** The modifiers an interface member has without writing them. */
@@ -43,8 +43,7 @@ final class Modifiers {
 
   private Modifiers() {}
 
-  /** The modifiers of an element that are in {@code allowed}, each followed by a space. */
-  /* default */ static String render(
+  static String render(
       final Element element, final List<String> allowed, final boolean inInterface) {
     final Set<String> present = new HashSet<>();
     for (final Modifier modifier : Model.modifiersOf(element)) {
@@ -59,8 +58,7 @@ final class Modifiers {
     return out.toString();
   }
 
-  /** The modifiers a type of the given kind shows. */
-  /* default */ static List<String> allowedForType(final ElementKind kind) {
+  static List<String> allowedForType(final ElementKind kind) {
     final List<String> allowed = new ArrayList<>(TYPE);
     if (kind == ElementKind.INTERFACE || kind == ElementKind.ANNOTATION_TYPE) {
       allowed.remove(ABSTRACT);

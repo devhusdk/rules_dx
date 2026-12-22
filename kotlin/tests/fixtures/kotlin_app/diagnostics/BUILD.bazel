@@ -94,7 +94,7 @@ dx_format_test(
         "--kotlinlang-style",
         "--dry-run",
         "--set-exit-if-changed",
-        "{src}",
+        "{srcs}",
     ],
     tool = "@rules_dx//java/private/quality/tools:ktfmt",
 )

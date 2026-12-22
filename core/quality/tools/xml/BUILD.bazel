@@ -50,17 +50,7 @@ binary_exit_test(
 
 crate_allowlist_test(
     name = "crate_allowlist_test",
-    allowed = [
-        "itoa",
-        "memchr",
-        "quality_xml_check",
-        "quick_xml",
-        "serde",
-        "serde_core",
-        "serde_derive",
-        "serde_json",
-        "zmij",
-    ],
+    allowed = ["quality_xml_check"],
     required = ["quality_xml_check"],
     target_under_test = ":quality_xml",
 )

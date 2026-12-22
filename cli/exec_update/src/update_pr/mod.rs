@@ -208,7 +208,14 @@ fn run(
         registries,
         ecosystems,
         unsupported: _unsupported,
-    } = collect(workspace, &resolved, &builtins, false, fetch);
+    } = collect(
+        workspace,
+        &invocation.bazel_startup_options,
+        &resolved,
+        &builtins,
+        false,
+        fetch,
+    );
     let min_age = invocation.min_age.unwrap_or(DEFAULT_MIN_AGE);
     let cutoff = cutoff_date(min_age, audit_today);
     let policy = Policy {
@@ -292,7 +299,7 @@ fn run(
                 invocation.output,
                 out,
                 err,
-                ErrorCode::UpdatePrFailed.name(),
+                ErrorCode::UpdatePrFailed,
                 &reason,
             );
         }

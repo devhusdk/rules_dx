@@ -308,6 +308,43 @@ mod tests {
     }
 
     #[test]
+    fn self_version_in_a_requirement_is_the_version_of_the_requirer() {
+        let forms = ["3.4.0", "3.3.0", "3.2.0"].map(|version| release(version, json!({})));
+        let panel = ["3.3.0", "3.2.0"]
+            .map(|version| release(version, json!({"require": {"acme/forms": "self.version"}})));
+        let catalog = Catalog(&[("acme/forms", json!(forms)), ("acme/panel", json!(panel))]);
+        for (manifest, want) in [
+            (
+                json!({"require": {"acme/panel": "^3.2"}}),
+                &[("acme/forms", "3.3.0"), ("acme/panel", "3.3.0")][..],
+            ),
+            (
+                json!({"require": {"acme/panel": "3.2.0"}}),
+                &[("acme/forms", "3.2.0"), ("acme/panel", "3.2.0")],
+            ),
+            (
+                json!({"require": {"acme/forms": "self.version"}, "version": "3.3.0"}),
+                &[("acme/forms", "3.3.0")],
+            ),
+        ] {
+            let dir = set(&manifest.to_string());
+            assert_eq!(
+                lock(dir.path(), &catalog),
+                Ok(Outcome::Written),
+                "{manifest}"
+            );
+            let want: Vec<(String, String, bool)> = want
+                .iter()
+                .map(|(name, version)| ((*name).to_owned(), (*version).to_owned(), false))
+                .collect();
+            assert_eq!(locked(dir.path()), want, "{manifest}");
+            if want.len() > 1 {
+                assert_eq!(deps(dir.path(), "acme/panel"), ["acme/forms"], "{manifest}");
+            }
+        }
+    }
+
+    #[test]
     fn an_offered_package_that_exists_is_locked_only_when_composer_allows_both() {
         let catalog = |key: &str| {
             [

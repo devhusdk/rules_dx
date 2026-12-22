@@ -215,7 +215,7 @@ impl<'download> Php<'download> {
                 if visited.insert(name.clone())
                     && let Some(package) = chosen.get(&name)
                 {
-                    for (dep, dep_requirement) in string_map(&package.entry, "require") {
+                    for (dep, dep_requirement) in links(&package.entry, "require") {
                         queue.push((name.clone(), dep, dep_requirement));
                     }
                 }
@@ -266,14 +266,13 @@ impl Resolver for Php<'_> {
             .map_err(|error| Error::new(format!("{}: {error}", self.manifest)))?;
         let document: Value = serde_json::from_str(&text)
             .map_err(|error| Error::new(format!("{}: {error}", self.manifest)))?;
-        let production = read_requires(&document, "require");
+        let root = document.as_object().cloned().unwrap_or_default();
+        let production = links(&root, "require");
         let mut roots = production.clone();
-        for (name, constraint) in read_requires(&document, "require-dev") {
+        for (name, constraint) in links(&root, "require-dev") {
             let _slot = roots.entry(name).or_insert(constraint);
         }
-        let root_offers = document
-            .as_object()
-            .map_or_else(Vec::new, |entry| offers(None, entry));
+        let root_offers = offers(None, &root);
         let chosen = self.select(&roots, &root_offers, old)?;
         for (name, package) in &chosen {
             if package.entry.get("type").and_then(Value::as_str) == Some("composer-plugin") {
@@ -504,7 +503,7 @@ fn edges(
     let mut out = BTreeSet::new();
     let requires = chosen
         .get(name)
-        .map(|package| string_map(&package.entry, "require"))
+        .map(|package| links(&package.entry, "require"))
         .unwrap_or_default();
     for (dep, requirement) in requires {
         if is_platform(&dep) {
@@ -575,6 +574,27 @@ fn last_part(count: usize) -> Result<usize, String> {
     count
         .checked_sub(1)
         .ok_or_else(|| "a wildcard version needs a leading part".to_owned())
+}
+
+fn links(entry: &Map<String, Value>, key: &str) -> BTreeMap<String, String> {
+    let version = entry
+        .get("version")
+        .and_then(Value::as_str)
+        .unwrap_or("1.0.0");
+    entry
+        .get(key)
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+        .filter_map(|(name, value)| {
+            let constraint = value.as_str()?;
+            let own = constraint == "self.version";
+            Some((
+                name.clone(),
+                if own { version } else { constraint }.to_owned(),
+            ))
+        })
+        .collect()
 }
 
 fn lock_state(document: &Value, stability: &str, locked: &[Value], locked_dev: &[Value]) -> Value {
@@ -673,25 +693,17 @@ pub fn namespaces(entry: &Map<String, Value>) -> Vec<String> {
 }
 
 fn offers(by: Option<&str>, entry: &Map<String, Value>) -> Vec<Offer> {
-    let version = entry
-        .get("version")
-        .and_then(Value::as_str)
-        .unwrap_or("1.0.0");
     [("replace", true), ("provide", false)]
         .into_iter()
         .flat_map(|(key, replaces)| {
-            string_map(entry, key)
+            links(entry, key)
                 .into_iter()
                 .map(move |(name, constraint)| (name, constraint, replaces))
         })
         .filter(|link| by != Some(link.0.as_str()))
         .map(|(name, constraint, replaces)| Offer {
             by: by.map(str::to_owned),
-            constraint: if constraint == "self.version" {
-                version.to_owned()
-            } else {
-                constraint
-            },
+            constraint,
             name,
             replaces,
         })
@@ -801,7 +813,7 @@ fn production_closure(
             && reached.insert(name.clone())
             && let Some(found) = chosen.get(&name)
         {
-            for (dep, requirement) in string_map(&found.entry, "require") {
+            for (dep, requirement) in links(&found.entry, "require") {
                 queue.push((name.clone(), dep, requirement));
             }
         }
@@ -869,18 +881,6 @@ fn state_entry(entry: &Map<String, Value>) -> Value {
     drop(out.remove("uid"));
     drop(out.remove("version_normalized"));
     Value::Object(out)
-}
-
-fn string_map(entry: &Map<String, Value>, key: &str) -> BTreeMap<String, String> {
-    entry
-        .get(key)
-        .and_then(Value::as_object)
-        .map(|map| {
-            map.iter()
-                .filter_map(|(name, value)| Some((name.clone(), value.as_str()?.to_owned())))
-                .collect()
-        })
-        .unwrap_or_default()
 }
 
 fn to_php_json(value: &Value) -> String {

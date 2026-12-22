@@ -1,3 +1,4 @@
+load("@dx_crates//dx_adopt:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -65,7 +66,6 @@ rust_library(
         "src/watch.rs",
     ],
     compile_data = [
-        "//core/quality/configs:all",
         "//core/quality/configs/gopls:gopls.json",
         "templates/dx-update.yml",
         "//core:licenses/pins.json",
@@ -75,7 +75,6 @@ rust_library(
     rustc_env_files = ["//rust:build_script_cc_env_rustc_env"],
     visibility = VIS_CLI + [
         "//.devcontainer:__pkg__",
-        "//core/modules:__pkg__",
         "//core/quality:__pkg__",
         "//core/quality/tests:__pkg__",
         "//deploy/private/release:__pkg__",
@@ -86,7 +85,7 @@ rust_library(
         "//tools/testing/consumer:__pkg__",
         "//tools/testing/nested:__pkg__",
     ],
-    deps = [
+    deps = all_crate_deps(normal = True) + [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/depcheck:depcheck_lib",
         "//cli/dx_config",
@@ -109,13 +108,6 @@ rust_library(
         "//core/modules:dx_versions",
         "//patches:dx_user_patches",
         "//tools/bazelrc:dx_preset",
-        "@dx_crates//globset",
-        "@dx_crates//notify",
-        "@dx_crates//notify-debouncer-mini",
-        "@dx_crates//semver",
-        "@dx_crates//serde_json",
-        "@dx_crates//thiserror",
-        "@dx_crates//toml",
     ],
 )
 
@@ -184,6 +176,7 @@ rust_test(
         "src/lock_hubs/tests/lookups.rs",
         "src/lock_hubs/tests/mod.rs",
         "src/lock_hubs/tests/pnpm_tooling.rs",
+        "src/lock_hubs/tests/repo_names.rs",
         "src/lock_hubs/tests/resolver_sets.rs",
         "src/lock_hubs/tests/unlocked_manifests.rs",
         "src/lock_hubs/unlocked.rs",
@@ -217,7 +210,6 @@ rust_test(
         "src/watch.rs",
     ],
     compile_data = [
-        "//core/quality/configs:all",
         "//core/quality/configs/gopls:gopls.json",
         "templates/dx-update.yml",
         "//core:licenses/pins.json",
@@ -253,11 +245,13 @@ rust_test(
     },
     rustc_env_files = ["//rust:build_script_cc_env_rustc_env"],
     visibility = VIS_CLI + [
-        "//core/modules:__pkg__",
         "//tools/ci:__pkg__",
         "//tools/docs/support_matrix:__pkg__",
     ],
-    deps = [
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ) + [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/depcheck:depcheck_lib",
         "//cli/digest:dx_digest",
@@ -279,19 +273,13 @@ rust_test(
         "//cli/semver:dx_semver",
         "//cli/test_git:dx_test_git",
         "//cli/test_scratch:dx_test_scratch",
+        "//cli/test_wait:dx_test_wait",
         "//cli/tree_digest:dx_tree_digest",
         "//core/modules:dx_platforms",
         "//core/modules:dx_versions",
         "//patches:dx_user_patches",
         "//tools/bazelrc:dx_preset",
         "//tools/testing:dx_testing",
-        "@dx_crates//globset",
-        "@dx_crates//notify",
-        "@dx_crates//notify-debouncer-mini",
-        "@dx_crates//semver",
-        "@dx_crates//serde_json",
-        "@dx_crates//thiserror",
-        "@dx_crates//toml",
     ],
 )
 

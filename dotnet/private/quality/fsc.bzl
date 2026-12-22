@@ -34,14 +34,21 @@ def _targetprofile(tfm):
         return "--targetprofile:netcore"
     return "--targetprofile:mscorlib"
 
+_WARNON = [
+    "1182",
+    "3390",
+    "3559",
+    "3560",
+    "3582",
+]
+
 def fsc_warnon_args(nowarn, compiler_options):
-    """Returns the warnings dx turns on beyond the real build: FS1182, unused values. A target that silences 1182 itself through nowarn or compiler_options keeps it off."""
-    if "1182" in nowarn or "FS1182" in nowarn:
-        return []
-    for option in compiler_options:
-        if "1182" in option:
-            return []
-    return ["--warnon:1182"]
+    """Returns flags for the off-by-default warnings dx turns on: unused value, malformed XML doc comment, type inferred as obj, copy-and-update of every field, function shadowing a union case. A code the target names in nowarn or compiler_options is left to the target."""
+    return [
+        "--warnon:" + code
+        for code in _WARNON
+        if code not in nowarn and "FS" + code not in nowarn and not any([code in option for option in compiler_options])
+    ]
 
 def _fsc_impl(target, ctx):
     attrs = ctx.rule.attr

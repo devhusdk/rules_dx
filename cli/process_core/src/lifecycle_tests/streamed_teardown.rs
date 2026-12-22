@@ -1,5 +1,3 @@
-#[cfg(unix)]
-use super::support::blocked;
 use super::support::{
     STREAM_BUDGET, Sink, assert_cut_short, lock_and_marker, never, probe_argv, stop_once_exited,
     stop_when_armed, streamed, streamed_both, withdraw_when_armed,
@@ -289,28 +287,26 @@ fn streamed_exit_before_withdraw_reports_the_exit() {
     );
 }
 
-#[cfg(unix)]
 #[test]
 fn streamed_self_exit_stops_the_rest_of_the_owned_group() {
     let _fork = dx_testing::forking();
     let scratch = dx_test_scratch::tempdir("dx-stream-self-exit-group");
     let (lock, marker) = lock_and_marker(scratch.path(), "leftover");
     let sink = Sink::default();
-    let script = format!(
-        "mkfifo '{up}' || exit 9; '{probe}' --alive-lock='{lock}' --marker='{marker}' --stdout-text=up --hold >'{up}' 2>/dev/null & head -c 2 '{up}' >/dev/null; exit 0",
-        probe = dx_testing::process_probe().display(),
-        lock = lock.display(),
-        marker = marker.display(),
-        up = scratch.path().join("up.fifo").display(),
-    );
     let spec = streamed(
         scratch.path(),
-        vec!["/bin/sh".into(), "-c".into(), script.into()],
+        probe_argv(&[
+            "--detached-descendant",
+            "--descendant-quiet",
+            "--descendant-hold",
+            &format!("--descendant-alive-lock={}", lock.display()),
+            &format!("--descendant-marker={}", marker.display()),
+        ]),
         &sink,
         StreamGroup::Owned,
     );
     assert_eq!(
-        run_streamed(spec, STREAM_BUDGET, &never).expect("shell runs"),
+        run_streamed(spec, STREAM_BUDGET, &never).expect("probe runs"),
         StreamOutcome::Exited(Exit::Code(0))
     );
     assert_cut_short(&lock, &marker);
@@ -403,15 +399,14 @@ fn streamed_withdraw_kills_a_tree_that_ignores_sigterm() {
     let scratch = dx_test_scratch::tempdir("dx-stream-withdraw-ignored");
     let (lock, marker) = lock_and_marker(scratch.path(), "child");
     let sink = Sink::default();
-    let script = format!(
-        "trap '' TERM; exec '{probe}' --alive-lock='{lock}' --marker='{marker}' --hold",
-        probe = dx_testing::process_probe().display(),
-        lock = lock.display(),
-        marker = marker.display(),
-    );
     let spec = streamed(
         scratch.path(),
-        vec!["/bin/sh".into(), "-c".into(), script.into()],
+        probe_argv(&[
+            "--ignore-sigterm",
+            "--hold",
+            &format!("--alive-lock={}", lock.display()),
+            &format!("--marker={}", marker.display()),
+        ]),
         &sink,
         StreamGroup::Owned,
     );
@@ -429,17 +424,20 @@ fn streamed_stop_during_withdraw_is_a_cancel() {
     let _fork = dx_testing::forking();
     let scratch = dx_test_scratch::tempdir("dx-lifecycle-");
     let sink = Sink::default();
-    let script = format!("trap '' TERM; {}", blocked(scratch.path()));
+    let lock = scratch.path().join("child.alive");
     let spec = streamed(
         scratch.path(),
-        vec!["/bin/sh".into(), "-c".into(), script.into()],
+        probe_argv(&[
+            "--ignore-sigterm",
+            "--hold",
+            &format!("--alive-lock={}", lock.display()),
+        ]),
         &sink,
         StreamGroup::Owned,
     );
     let consulted = AtomicBool::new(false);
-    let fifo = scratch.path().join("blocked.fifo");
     let withdraw = || {
-        let due = fifo.exists();
+        let due = lock.exists();
         if due {
             consulted.store(true, Ordering::SeqCst);
         }

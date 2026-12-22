@@ -3,7 +3,7 @@ mod tests {
     use dx_test_scratch::KillOnDrop;
     use dx_testing::assert_exit_code;
     use std::env;
-    use std::fs;
+    use std::fs::{self, File};
     use std::io::{self, Write as _};
     #[cfg(unix)]
     use std::path::Path;
@@ -65,9 +65,14 @@ mod tests {
             "--print-argv",
             "--print-cwd",
             "--print-exe",
+            "--print-group",
+            "--count-stdin",
             "--spawn-descendant",
             "--detached-descendant",
             "--descendant-own-group",
+            "--descendant-quiet",
+            "--descendant-ignore-sigterm",
+            "--ignore-sigterm",
             "--descendant-exit",
             "--descendant-sleep-ms",
             "--descendant-hold",
@@ -279,17 +284,60 @@ mod tests {
         assert_eq!(printed, expected);
     }
 
+    fn spawned_output(command: &mut Command) -> (u32, String) {
+        let scratch = dx_test_scratch::tempdir("dx-probe-output");
+        let path = scratch.path().join("output");
+        let mut child = KillOnDrop::new(
+            command
+                .stdout(File::create(&path).expect("create the output"))
+                .spawn()
+                .expect("probe starts"),
+        );
+        let status = child.wait().expect("probe ends");
+        assert_eq!(status.code(), Some(0i32));
+        (child.id(), fs::read_to_string(&path).expect("output"))
+    }
+
+    #[test]
+    fn count_stdin_reports_the_bytes_before_the_end_of_input() {
+        let scratch = dx_test_scratch::tempdir("dx-probe-stdin");
+        let input = scratch.path().join("input");
+        for (text, expected) in [("", "0\n"), ("abc", "3\n")] {
+            fs::write(&input, text).expect("input");
+            let (_, output) = spawned_output(
+                Command::new(probe())
+                    .arg("--count-stdin")
+                    .stdin(File::open(&input).expect("open the input")),
+            );
+            assert_eq!(output, expected, "{text:?}");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn print_group_reports_the_pid_and_the_process_group() {
+        use std::os::unix::process::CommandExt as _;
+        let (pid, output) =
+            spawned_output(Command::new(probe()).arg("--print-group").process_group(0));
+        assert_eq!(output, format!("{pid} {pid}\n"));
+    }
+
     #[test]
     fn a_descendant_contributes_bytes_and_status() {
-        let run = run(&[
+        let waited = [
             "--spawn-descendant",
             "--stdout-bytes=2",
             "--descendant-stdout-bytes=3",
             "--descendant-exit=9",
-        ]);
-        assert_exit_code(&run, 9);
-        assert_eq!(run.stdout.len(), 5, "both generations write to one pipe");
-        assert_eq!(run.stdout, "\0\0\0\0\0");
+        ];
+        for (quiet, expected) in [
+            ([].as_slice(), "\0\0\0\0\0"),
+            (["--descendant-quiet"].as_slice(), "\0\0"),
+        ] {
+            let run = run(&[waited.as_slice(), quiet].concat());
+            assert_exit_code(&run, 9);
+            assert_eq!(run.stdout, expected, "{quiet:?}");
+        }
     }
 
     #[test]
@@ -407,6 +455,48 @@ mod tests {
         assert_exit_code(&run, 0);
         let status = target.wait().expect("target ends");
         assert_eq!(status.signal(), Some(15i32));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_ignored_sigterm_spares_the_probe_that_ignores_it() {
+        use dx_os_sys::process::{SIGTERM, signal};
+        use std::os::unix::process::{CommandExt as _, ExitStatusExt as _};
+        for (flags, survivor, leader_signal) in [
+            (["--ignore-sigterm", "--hold"].as_slice(), "--", None),
+            (
+                [
+                    "--detached-descendant",
+                    "--descendant-ignore-sigterm",
+                    "--descendant-hold",
+                    "--hold",
+                ]
+                .as_slice(),
+                "--descendant-",
+                Some(SIGTERM),
+            ),
+        ] {
+            let scratch = dx_test_scratch::tempdir("dx-probe-sigterm");
+            let lock = scratch.path().join("alive");
+            let marker = scratch.path().join("finished");
+            let release = Release(scratch.path().join("release"));
+            let mut leader = KillOnDrop::new(
+                Command::new(probe())
+                    .args(flags)
+                    .arg(format!("{survivor}alive-lock={}", lock.display()))
+                    .arg(format!("{survivor}marker={}", marker.display()))
+                    .arg(format!("{survivor}gate={}", release.0.display()))
+                    .process_group(0)
+                    .spawn()
+                    .expect("probe starts"),
+            );
+            dx_testing::wait_armed(&lock);
+            signal(leader.id().cast_signed().saturating_neg(), SIGTERM).expect("signal the group");
+            release.fire();
+            dx_test_wait::path_appears(&marker, dx_test_wait::time_left()).unwrap();
+            let status = leader.wait().expect("probe ends");
+            assert_eq!(status.signal(), leader_signal, "{flags:?}");
+        }
     }
 
     #[cfg(unix)]

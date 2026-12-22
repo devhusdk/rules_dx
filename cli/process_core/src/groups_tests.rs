@@ -14,7 +14,7 @@ use std::io::Read as _;
 #[cfg(unix)]
 use std::os::unix::process::{CommandExt as _, ExitStatusExt as _};
 #[cfg(unix)]
-use std::process::{Child, ExitStatus, Stdio};
+use std::process::{Child, ExitStatus};
 use std::sync::Mutex;
 
 #[cfg(unix)]
@@ -39,14 +39,11 @@ fn sleeper() -> KillOnDrop {
 
 #[cfg(unix)]
 fn reap_and_wait(dir: &Path, child: &mut Child) -> (Vec<Reaped>, ExitStatus) {
-    let stdin = child.stdin.take();
-    let outcome = thread::scope(|scope| {
+    thread::scope(|scope| {
         let waiter = scope.spawn(|| child.wait().expect("child exits"));
         let reaped = reap_in(dir);
         (reaped, waiter.join().expect("waiter"))
-    });
-    drop(stdin);
-    outcome
+    })
 }
 
 #[cfg(unix)]
@@ -514,14 +511,13 @@ fn a_group_that_ignores_the_first_signal_is_killed() {
     let dir = scratch.path().join("groups");
     fs::create_dir_all(&dir).expect("dir");
     let armed = scratch.path().join("armed");
-    let script = format!("trap '' TERM; : > '{}'; read -r line", armed.display());
     let mut child = KillOnDrop::new(
-        Command::new("/bin/sh")
-            .args(["-c", &script])
-            .stdin(Stdio::piped())
+        Command::new(dx_testing::process_probe())
+            .args(["--ignore-sigterm", "--hold"])
+            .arg(format!("--alive-lock={}", armed.display()))
             .process_group(0)
             .spawn()
-            .expect("shell starts"),
+            .expect("probe starts"),
     );
     dx_testing::wait_armed(&armed);
     let pgid = child.id().cast_signed();

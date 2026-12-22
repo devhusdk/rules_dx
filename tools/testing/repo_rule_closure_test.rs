@@ -116,10 +116,6 @@ mod tests {
             ],
         ),
         (
-            "php/private/toolchain/archives.bzl",
-            &["core/package_metadata.bzl"],
-        ),
-        (
             "python/private/interpreters.bzl",
             &[
                 "core/cell_archive.bzl",
@@ -193,11 +189,6 @@ mod tests {
             "core/repo.bzl",
             "hub_repo",
             "hubs are read while other repositories fetch, so they stay uncached",
-        ),
-        (
-            "tools/testing/hermetic/host_facts.bzl",
-            "dx_isolation_host",
-            "lists host directories, which are environment inputs",
         ),
         (
             "haskell/private/toolchain/hub.bzl",

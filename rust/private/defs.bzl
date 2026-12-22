@@ -300,6 +300,21 @@ def rust_build_script(name, build_script_env = None, toolchains = None, use_cc_t
         **kwargs
     )
 
+def _wrap_crate(wrap, what, upstream_rule, forward_rule, name, srcs, crate_name, edition, visibility, allow_unsafe_code, kwargs, link = False, extra_forward_kwargs = {}):
+    """Declares one crate through wrap with the lint, crate name, libstdc++ and warning settings every crate macro shares."""
+    kwargs = cross_lint_compile_only(rust_allow_unsafe_code(what, name, kwargs, allow_unsafe_code))
+    rust_target_lint(name, kwargs.get("tags"))
+    wrap(
+        name,
+        upstream_rule,
+        forward_rule,
+        srcs,
+        visibility = visibility,
+        upstream_kwargs = rust_libstdcxx_upstream(dict(kwargs, crate_name = rust_crate_name(name, crate_name), edition = edition), link = link),
+        extra_forward_kwargs = _libstdcxx_forward(kwargs.get("rustc_flags")) | extra_forward_kwargs,
+        **kwargs
+    )
+
 def rust_library(
         name,
         srcs,
@@ -309,18 +324,7 @@ def rust_library(
         allow_unsafe_code = False,
         **kwargs):
     """Minimal wrapper over rust_library. allow_unsafe_code = True lets the crate use unsafe code."""
-    kwargs = cross_lint_compile_only(rust_allow_unsafe_code("rust_library", name, kwargs, allow_unsafe_code))
-    rust_target_lint(name, kwargs.get("tags"))
-    dx_wrap(
-        name,
-        _rust_library,
-        _rust_forward,
-        srcs,
-        visibility = visibility,
-        upstream_kwargs = rust_libstdcxx_upstream(dict(kwargs, crate_name = rust_crate_name(name, crate_name), edition = edition), link = False),
-        extra_forward_kwargs = _libstdcxx_forward(kwargs.get("rustc_flags")),
-        **kwargs
-    )
+    _wrap_crate(dx_wrap, "rust_library", _rust_library, _rust_forward, name, srcs, crate_name, edition, visibility, allow_unsafe_code, kwargs)
 
 def rust_binary(
         name,
@@ -338,18 +342,7 @@ def rust_binary(
         fail("rust_binary //" + native.package_name() + ":" + name + " needs srcs")
     if wasm not in (None, "wasi"):
         fail("rust_binary: wasm must be \"wasi\", got " + repr(wasm))
-    kwargs = cross_lint_compile_only(rust_allow_unsafe_code("rust_binary", name, kwargs, allow_unsafe_code))
-    rust_target_lint(name, kwargs.get("tags"))
-    dx_wrap_binary(
-        name,
-        _rust_binary,
-        _rust_forward_binary,
-        srcs,
-        visibility = visibility,
-        upstream_kwargs = rust_libstdcxx_upstream(dict(kwargs, crate_name = rust_crate_name(name, crate_name), edition = edition), link = True),
-        extra_forward_kwargs = _libstdcxx_forward(kwargs.get("rustc_flags")) | {"wasm": wasm or ""} | ({"runtime_dlls": runtime_dlls} if runtime_dlls != None else {}),
-        **kwargs
-    )
+    _wrap_crate(dx_wrap_binary, "rust_binary", _rust_binary, _rust_forward_binary, name, srcs, crate_name, edition, visibility, allow_unsafe_code, kwargs, link = True, extra_forward_kwargs = {"wasm": wasm or ""} | ({"runtime_dlls": runtime_dlls} if runtime_dlls != None else {}))
 
 def _manifest_dir_env(name):
     """CARGO_MANIFEST_DIR as the package path, so env!("CARGO_MANIFEST_DIR") does not embed the sandbox path."""
@@ -450,27 +443,15 @@ def rust_proc_macro(
         allow_unsafe_code = False,
         **kwargs):
     """Minimal wrapper over rust_proc_macro. allow_unsafe_code = True lets the crate use unsafe code."""
-    kwargs = cross_lint_compile_only(rust_allow_unsafe_code("rust_proc_macro", name, kwargs, allow_unsafe_code))
-    rust_target_lint(name, kwargs.get("tags"))
-    libstdcxx = _libstdcxx_forward(kwargs.get("rustc_flags"))
     _rust_proc_macro_exec(
         name = name + "_exec",
         actual = name + "_upstream",
         tags = dx_upstream_tags(kwargs.get("tags")),
         testonly = kwargs.get("testonly"),
         visibility = ["//visibility:private"],
-        **libstdcxx
+        **_libstdcxx_forward(kwargs.get("rustc_flags"))
     )
-    dx_wrap(
-        name,
-        _rust_proc_macro_upstream,
-        _rust_proc_macro_forward,
-        srcs,
-        visibility = visibility,
-        upstream_kwargs = rust_libstdcxx_upstream(dict(kwargs, crate_name = rust_crate_name(name, crate_name), edition = edition), link = False),
-        extra_forward_kwargs = dict(libstdcxx, actual = name + "_exec"),
-        **kwargs
-    )
+    _wrap_crate(dx_wrap, "rust_proc_macro", _rust_proc_macro_upstream, _rust_proc_macro_forward, name, srcs, crate_name, edition, visibility, allow_unsafe_code, kwargs, extra_forward_kwargs = {"actual": name + "_exec"})
 
 def rust_shared_library(
         name,
@@ -481,18 +462,7 @@ def rust_shared_library(
         allow_unsafe_code = False,
         **kwargs):
     """Minimal wrapper over rust_shared_library. allow_unsafe_code = True lets the crate use unsafe code."""
-    kwargs = cross_lint_compile_only(rust_allow_unsafe_code("rust_shared_library", name, kwargs, allow_unsafe_code))
-    rust_target_lint(name, kwargs.get("tags"))
-    dx_wrap(
-        name,
-        _rust_shared_library,
-        _rust_forward_cc,
-        srcs,
-        visibility = visibility,
-        upstream_kwargs = rust_libstdcxx_upstream(dict(kwargs, crate_name = rust_crate_name(name, crate_name), edition = edition), link = True),
-        extra_forward_kwargs = _libstdcxx_forward(kwargs.get("rustc_flags")),
-        **kwargs
-    )
+    _wrap_crate(dx_wrap, "rust_shared_library", _rust_shared_library, _rust_forward_cc, name, srcs, crate_name, edition, visibility, allow_unsafe_code, kwargs, link = True)
 
 def rust_static_library(
         name,
@@ -503,18 +473,7 @@ def rust_static_library(
         allow_unsafe_code = False,
         **kwargs):
     """Minimal wrapper over rust_static_library. allow_unsafe_code = True lets the crate use unsafe code."""
-    kwargs = cross_lint_compile_only(rust_allow_unsafe_code("rust_static_library", name, kwargs, allow_unsafe_code))
-    rust_target_lint(name, kwargs.get("tags"))
-    dx_wrap(
-        name,
-        _rust_static_library,
-        _rust_forward_cc,
-        srcs,
-        visibility = visibility,
-        upstream_kwargs = rust_libstdcxx_upstream(dict(kwargs, crate_name = rust_crate_name(name, crate_name), edition = edition), link = False),
-        extra_forward_kwargs = _libstdcxx_forward(kwargs.get("rustc_flags")),
-        **kwargs
-    )
+    _wrap_crate(dx_wrap, "rust_static_library", _rust_static_library, _rust_forward_cc, name, srcs, crate_name, edition, visibility, allow_unsafe_code, kwargs)
 
 _WASMTIME = Label("//rust:wasmtime")
 

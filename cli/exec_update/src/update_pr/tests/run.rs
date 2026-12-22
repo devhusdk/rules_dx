@@ -5,6 +5,7 @@ use crate::test_env::Released;
 use crate::test_env::{Content, HUBS, TestEnv, UNUSABLE_MANIFESTS};
 use crate::update_outdated::tests::DirFetch;
 use crate::update_pr::Advisories;
+use crate::update_pr::pull_request::BaseCheck;
 use crate::update_pr::pull_request::apply_updates;
 use crate::update_pr::report::emit;
 use crate::update_pr::run;
@@ -130,11 +131,14 @@ fn a_policy_skip_keeps_the_open_pull_request() {
 
 fn failed_branches(err: &str) -> Vec<&str> {
     let prefix = format!("dx: {}: ", ErrorCode::UpdatePrFailed.name());
-    err.lines()
+    let mut branches: Vec<&str> = err
+        .lines()
         .filter_map(|line| line.strip_prefix(&prefix)?.split_once(": "))
         .map(|(branch, _)| branch)
         .filter(|branch| branch.starts_with("dx-update/"))
-        .collect()
+        .collect();
+    branches.sort_unstable();
+    branches
 }
 
 fn run_pr_with(files: &[(&str, &str)], mirror: &[(&str, &str)]) -> (i32, String, String) {
@@ -437,7 +441,7 @@ fn an_edit_of_module_bazel_refreshes_its_lock_before_the_check() {
             &groups[0],
             &PatchDrops::default(),
             &mut step,
-            &mut Vec::new(),
+            (&mut BaseCheck::default(), &mut Vec::new()),
         );
         assert_eq!(applied, Ok(groups[0].clone()));
         seen
@@ -520,7 +524,7 @@ fn a_patched_module_drops_its_released_patches_and_renders_the_readme() {
         &groups[0],
         &drops,
         &mut step,
-        &mut Vec::new(),
+        (&mut BaseCheck::default(), &mut Vec::new()),
     );
     assert_eq!(applied, Ok(groups[0].clone()));
     let runs: Vec<_> = seen.iter().filter(|words| words[0] == "run").collect();

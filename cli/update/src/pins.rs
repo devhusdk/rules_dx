@@ -29,6 +29,8 @@ pub const QUALITY_LOCK: &str = "core/quality/artifacts/lock.json";
 
 pub const QUALITY_LOCK_TARGET: &str = "//core/quality/artifacts:update";
 
+const ARCHIVE_KEYS: [&str; 2] = ["archives", "tools"];
+
 const GITHUB_DIGEST: &str = "GitHub digest";
 
 const OWN_DOWNLOAD: &str = "own download compared with nothing";
@@ -179,16 +181,15 @@ pub fn outdated(
             return found;
         }
     };
-    let archives = pins.get("archives").and_then(Value::as_object);
     let quality = quality_tools(path, &pins);
-    if pins.get("cells").is_some() || (archives.is_none() && quality.is_none()) {
+    if pins.get("cells").is_some() || (pins.get("archives").is_none() && quality.is_none()) {
         let newest = version_of(&pins).and_then(|current| {
             newest_version(&pins, github_base, rubygems_base, fetch).map(|newest| (current, newest))
         });
         push_newer(&mut found, path, newest);
     }
     let asked = asked_once(fetch);
-    for (name, archive) in archives.into_iter().flatten() {
+    for (name, archive) in archives(path, &pins) {
         let package = format!("{path}#{name}");
         let tags = match archive_tags(archive) {
             Ok(tags) => tags,
@@ -233,7 +234,58 @@ pub fn outdated(
         });
         push_newer(&mut found, &package, newest);
     }
+    for key in unread(path, &pins) {
+        let reason = "dx does not follow this key, change it by hand".to_owned();
+        found
+            .unknown
+            .push(problem(&format!("{path}#{key}"), reason));
+    }
     found
+}
+
+fn archives<'pins>(
+    path: &str,
+    pins: &'pins Value,
+) -> impl Iterator<Item = (&'pins String, &'pins Value)> + use<'pins> {
+    let holders = if path == QUALITY_FILE {
+        &ARCHIVE_KEYS[..1]
+    } else {
+        &ARCHIVE_KEYS[..]
+    };
+    holders
+        .iter()
+        .filter_map(|key| pins.get(key)?.as_object())
+        .flatten()
+}
+
+fn unread<'pins>(path: &str, pins: &'pins Value) -> Vec<&'pins str> {
+    let versioned = pins.get("cells").is_some() || ubuntu::suite(pins).is_some();
+    let in_archives = |text: &str| archives(path, pins).any(|(_, entry)| entry["version"] == text);
+    pins.as_object()
+        .into_iter()
+        .flatten()
+        .filter(|&(key, value)| match key.as_str() {
+            "archives" | "cells" | "tools" => false,
+            "packages" | "suite" | "version" if versioned => false,
+            _ => match *value {
+                Value::String(ref text) => {
+                    text.starts_with(|first: char| first.is_ascii_digit()) && !in_archives(text)
+                }
+                _ => holds_digest(value),
+            },
+        })
+        .map(|(key, _)| key.as_str())
+        .collect()
+}
+
+fn holds_digest(value: &Value) -> bool {
+    match *value {
+        Value::Object(ref members) => {
+            members.contains_key("sha256") || members.values().any(holds_digest)
+        }
+        Value::String(ref text) => text.starts_with("sha256-"),
+        Value::Array(_) | Value::Bool(_) | Value::Null | Value::Number(_) => false,
+    }
 }
 
 fn asked_once(fetch: &dyn Fetch) -> impl Fn(&str) -> Result<String, DxError> {
@@ -376,8 +428,9 @@ fn sources_of(
         return Ok(found);
     }
     let (holder, entries): (&Value, Vec<&Value>) = if let Some(archive) = name {
-        let entry = member("archives")
-            .and_then(|archives| archives.get(archive))
+        let entry = ARCHIVE_KEYS
+            .iter()
+            .find_map(|key| pins.get(key)?.get(archive))
             .ok_or_else(|| DxError::failure(format!("pins.json has no archive {archive}")))?;
         (entry, vec![entry])
     } else {
@@ -518,10 +571,10 @@ fn rewrite_archive(
     latest: &str,
     download: &Download<'_>,
 ) -> Result<Option<Value>, DxError> {
-    let entry = pins
-        .get_mut("archives")
-        .and_then(|archives| archives.get_mut(name))
-        .and_then(Value::as_object_mut)
+    let entry = ARCHIVE_KEYS
+        .iter()
+        .find(|key| pins.get(key).is_some_and(|held| held.get(name).is_some()))
+        .and_then(|key| pins.get_mut(key)?.get_mut(name)?.as_object_mut())
         .ok_or_else(|| DxError::failure(format!("pins.json has no archive {name}")))?;
     let old = entry
         .get("version")
@@ -1020,7 +1073,7 @@ mod tests {
     }
 
     #[test]
-    fn tools_outside_the_quality_file_leave_its_cells_in_charge() {
+    fn tools_outside_the_quality_file_are_followed_like_archives() {
         let php = PINS.replacen(
             "\n  },\n  \"version\"",
             r#"
@@ -1029,9 +1082,9 @@ mod tests {
     "phpstan": {
       "sha256": "cc",
       "urls": [
-        "https://github.com/phpstan/phpstan/releases/download/2.3.5/phpstan.phar"
+        "https://github.com/Org/Tool/releases/download/v1.1.0/phpstan.phar"
       ],
-      "version": "2.3.5"
+      "version": "1.1.0"
     }
   },
   "version""#,
@@ -1050,7 +1103,7 @@ mod tests {
             .iter()
             .map(|cand| cand.package.as_str())
             .collect();
-        assert_eq!(packages, [path]);
+        assert_eq!(packages, [path, "php/pins.json#phpstan"]);
         assert_eq!((found.errors, found.unknown), (vec![], vec![]));
         let digest = |_: &str| Ok("bb".repeat(32));
         let download = Downloads(&digest);
@@ -1061,8 +1114,54 @@ mod tests {
             php.replace("1.0.0", "1.2.0")
                 .replace("\"aa\"", &format!("\"{}\"", "bb".repeat(32)))
         );
-        let error = rewrite(path, &php, Some("phpstan"), "2.3.6", &download).unwrap_err();
-        assert!(error.to_string().contains("no archive phpstan"), "{error}");
+        assert_eq!(
+            rewrite(path, &php, Some("phpstan"), "1.2.0", &download)
+                .unwrap()
+                .unwrap(),
+            php.replace("1.1.0", "1.2.0")
+                .replace("\"cc\"", &format!("\"{}\"", "bb".repeat(32)))
+        );
+    }
+
+    #[test]
+    fn a_pin_under_a_key_dx_does_not_follow_is_named() {
+        let entry = json!({"sha256": "aa", "urls": ["https://example.com/x-1.zip"]});
+        let archives = json!({"lib": {"version": "2.0.0"}});
+        for (path, key, value, named) in [
+            ("a/pins.json", "pcre2", entry.clone(), true),
+            ("a/pins.json", "hosts", json!({"linux": {"x": entry}}), true),
+            (
+                "a/pins.json",
+                "sdk",
+                json!({"integrity": "sha256-qOhU="}),
+                true,
+            ),
+            ("a/pins.json", "playwright", json!("1.66.0"), true),
+            ("a/pins.json", "version", json!("6.12.0"), true),
+            ("a/pins.json", "version", json!("2.0.0"), false),
+            (
+                "a/pins.json",
+                "mirror",
+                json!("https://example.com/6.12.0"),
+                false,
+            ),
+            ("a/pins.json", "versions", json!(["3.12"]), false),
+            (QUALITY_FILE, "sources", json!({"x": entry}), true),
+        ] {
+            let text = json!({"archives": archives, key: value}).to_string();
+            let found = outdated(path, &text, "", "", &fake);
+            let package = format!("{path}#{key}");
+            let skipped = found.unknown.iter().any(|pin| pin.package == package);
+            assert_eq!(skipped, named, "{text}: {found:?}");
+        }
+        let cells = PINS.replacen("{\n", "{\"playwright\": \"1.66.0\",\n", 1);
+        let found = outdated("a/pins.json", &cells, "https://api.github.com", "", &fake);
+        let named: Vec<&str> = found
+            .unknown
+            .iter()
+            .map(|pin| pin.package.as_str())
+            .collect();
+        assert_eq!(named, ["a/pins.json#playwright"]);
     }
 
     #[test]

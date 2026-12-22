@@ -4,10 +4,11 @@ mod tests;
 mod wiring;
 
 use core::ops::Range;
+use dx_error::code::ErrorCode;
 use dx_exec_core::common::{
-    CODE_DIFF_FAILED, CODE_GENERATION_FAILED, CODE_INVALID_RESULT, Env, PhaseEffects, PhaseKind,
-    PhaseRun, bazel_failure_code, check_stdout_write, emit_bazel_exit, emit_built, emit_event,
-    kept_child, operational_output, pre_exec, resolve_failed, run_bazel_output,
+    CODE_GENERATION_FAILED, Env, PhaseEffects, PhaseKind, PhaseRun, bazel_failure_code,
+    check_stdout_write, emit_bazel_exit, emit_built, emit_event, kept_child, operational_output,
+    pre_exec, resolve_failed, run_bazel_output,
 };
 use dx_output::{
     FinishedCounts, NoticeEvent, OutputMode, change_value, command_finished, command_started,
@@ -459,7 +460,7 @@ fn read_generated(
             request.common.output,
             env.out,
             env.err,
-            CODE_INVALID_RESULT,
+            ErrorCode::InvalidResult,
             "generate completed without a result manifest",
         ));
     };
@@ -496,7 +497,7 @@ fn read_generated(
                 request.common.output,
                 env.out,
                 env.err,
-                CODE_INVALID_RESULT,
+                ErrorCode::InvalidResult,
                 &format!("invalid generation manifest: {error}"),
             ));
         }
@@ -585,7 +586,7 @@ fn emit_generate_report(
                     request.common.output,
                     env.out,
                     env.err,
-                    CODE_DIFF_FAILED,
+                    ErrorCode::DiffFailed,
                     &format!("failed to render generate patch: {error}"),
                 ));
             }

@@ -101,7 +101,7 @@ reports `COMPILE_TIME_ERROR` and `SYNTACTIC_ERROR` diagnostics. Lint reports
 
 To configure the analyzer and formatter, edit `analysis_options.yaml` at the
 workspace root; `dx generate` binds it to every Dart target. Start it with
-`include: .dx/config/dart/base.yaml` to keep the shipped config. Without the
+`dx config override dart`, which copies the shipped config there. Without the
 file, the shipped config applies.
 
 An `include: package:...` needs that package in Bazel. Wrap that config in a

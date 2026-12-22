@@ -49,6 +49,12 @@ pub fn parse_markdown_findings(
                 tool: TOOL,
             });
         }
+        if parsed.line == 0 {
+            return Err(ParseError::Shape {
+                detail: format!("zero line for {}", parsed.kind),
+                tool: TOOL,
+            });
+        }
         let checked = known(TOOL, files, &parsed.path)?;
         findings.push(finding(
             TOOL,
@@ -115,7 +121,7 @@ mod tests {
     }
 
     #[test]
-    fn markdown_rejects_exits_kinds_and_files() {
+    fn markdown_rejects_exits_kinds_lines_and_files() {
         let clean = "{\"path\":\"doc/guide.md\",\"line\":1,\"kind\":\"heading-hierarchy\",\"message\":\"m\"}";
         assert!(
             parse_markdown_findings(clean.as_bytes(), Some(1i32), &["doc/guide.md"])
@@ -151,6 +157,13 @@ mod tests {
         let unknown_kind = r#"{"path":"doc/guide.md","line":1,"kind":"bad-kind","message":"m"}"#;
         assert!(
             parse_markdown_findings(unknown_kind.as_bytes(), Some(0i32), &["doc/guide.md"])
+                .err()
+                .is_some()
+        );
+        let zero_line =
+            r#"{"path":"doc/guide.md","line":0,"kind":"heading-hierarchy","message":"m"}"#;
+        assert!(
+            parse_markdown_findings(zero_line.as_bytes(), Some(0i32), &["doc/guide.md"])
                 .err()
                 .is_some()
         );

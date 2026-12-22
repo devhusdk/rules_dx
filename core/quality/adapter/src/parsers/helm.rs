@@ -3,6 +3,18 @@ use crate::{ColumnEncoding, TextPosition, ToolSeverity};
 use quality_manifest::rendered::RenderedFile;
 
 const TOOL: &str = "helm";
+const CHART_ERRORS: [&str; 10] = [
+    "an error occurred while checking for chart dependencies",
+    "cannot load Chart.lock: ",
+    "cannot load Chart.yaml: ",
+    "cannot load requirements.lock: ",
+    "cannot load requirements.yaml: ",
+    "cannot load values.yaml: ",
+    "failed to parse ",
+    "unsupported chart version",
+    "validation: ",
+    "values don't meet the specifications of the schema(s)",
+];
 
 fn join(chart_dir: &str, rel: &str) -> String {
     if chart_dir.is_empty() {
@@ -171,6 +183,12 @@ pub fn parse_helm_lint(
     Ok(findings)
 }
 
+fn blames_the_chart(text: &str, message: &str) -> bool {
+    location(message).is_some()
+        || text.lines().any(|line| line.starts_with("Use --debug"))
+        || CHART_ERRORS.iter().any(|lead| message.starts_with(lead))
+}
+
 #[inline]
 pub fn parse_helm_template_error(
     stderr: &[u8],
@@ -198,6 +216,12 @@ pub fn parse_helm_template_error(
             message.push('\n');
         }
         message.push_str(body);
+    }
+    if !blames_the_chart(text, &message) {
+        return Err(ParseError::shape(
+            TOOL,
+            format!("helm template failed before rendering: {message}"),
+        ));
     }
     Ok(vec![one(
         "template",
@@ -293,13 +317,30 @@ mod tests {
             found_bare[0].finding.start,
             TextPosition { line: 1, column: 0 }
         );
-        for unplaced in [
-            "no such thing",
-            "execution error at (demo/templates/gone.yaml:40:6): boom",
+        for (unplaced, rest) in [
+            (
+                "execution error at (demo/templates/gone.yaml:40:6): boom",
+                "",
+            ),
+            (
+                "chart requires kubeVersion: >=99.0.0 which is incompatible with Kubernetes v1.34.0",
+                "\nUse --debug flag to render out invalid YAML\n",
+            ),
+            (
+                "values don't meet the specifications of the schema(s) in the following chart(s):\ndemo:\n- at '/x': got string, want integer",
+                "",
+            ),
+            (
+                "cannot load Chart.yaml: error converting YAML to JSON: yaml: mapping values are not allowed in this context",
+                "",
+            ),
         ] {
-            let found_chart =
-                parse_helm_template_error(format!("Error: {unplaced}\n").as_bytes(), "c", FILES)
-                    .expect("parses");
+            let found_chart = parse_helm_template_error(
+                format!("Error: {unplaced}\n{rest}").as_bytes(),
+                "c",
+                FILES,
+            )
+            .expect("parses");
             assert_eq!(found_chart[0].file, "c/Chart.yaml");
             assert_eq!(found_chart[0].finding.message, unplaced);
             assert_eq!(found_chart[0].finding.start, TextPosition::FILE);
@@ -308,7 +349,20 @@ mod tests {
 
     #[test]
     fn helm_template_error_fails_closed() {
-        assert!(parse_helm_template_error(b"", "c", FILES).err().is_some());
+        for stderr in [
+            "",
+            "Error: no such thing\n",
+            "Error: unknown flag: --frobnicate\n",
+            "Error: open /work/c/values.yaml: no such file or directory\n",
+            "Error: path \"/work/c\" not found\n",
+        ] {
+            assert!(
+                parse_helm_template_error(stderr.as_bytes(), "c", FILES)
+                    .err()
+                    .is_some(),
+                "{stderr}"
+            );
+        }
         let other = b"Error: execution error at (demo/templates/gone.yaml:1:6): boom\n";
         assert!(
             parse_helm_template_error(other, "c", &["c/templates/a.yaml"])

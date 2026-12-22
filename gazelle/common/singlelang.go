@@ -62,7 +62,7 @@ type SingleLangSpec struct {
 	IsStdLib            func(name string) bool
 	UnresolvedHint      string
 	MissingExternalHint func(c *config.Config, pkg, name string) string
-	QualifiedIDs        func(path string) []string
+	QualifiedIDs        func(path string) ([]string, error)
 	Candidates          func(name string) []string
 	Fallback            []string
 	ImplicitDeps        []string
@@ -76,7 +76,7 @@ type SingleLangSpec struct {
 	IsIndexSource func(name string) bool
 	Directives    []string
 	External      string
-	Source        func(path string) ([]string, SourceAPI)
+	Source        func(path string) ([]string, SourceAPI, error)
 	ConfigureExt  func(c *config.Config, rel string, f *rule.File, rep Reporter)
 }
 
@@ -228,15 +228,19 @@ func (l *SingleLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []res
 		if f == nil {
 			continue
 		}
-		path := filepath.Join(filepath.Dir(f.Path), src)
+		index := l.spec.QualifiedIDs
 		if l.spec.Source != nil {
-			for _, id := range l.indexSource(path) {
-				add(id)
-			}
-		} else if l.spec.QualifiedIDs != nil {
-			for _, id := range l.spec.QualifiedIDs(path) {
-				add(id)
-			}
+			index = l.indexSource
+		}
+		if index == nil {
+			continue
+		}
+		ids, err := index(filepath.Join(filepath.Dir(f.Path), src))
+		if err != nil {
+			l.FailRead(f.Pkg, src, err)
+		}
+		for _, id := range ids {
+			add(id)
 		}
 	}
 	return specs
@@ -288,6 +292,10 @@ func ShouldSetVisibility(args language.GenerateArgs) bool {
 
 func (l *SingleLang) Fail(pkg PackageRef, format string, args ...interface{}) {
 	l.fail(pkg, format, args...)
+}
+
+func (l *SingleLang) FailRead(pkg, file string, err error) {
+	l.fail(InPackage(pkg), "%s: %s: read %s: %v", l.spec.LanguageName, pkg, file, err)
 }
 
 func (l *SingleLang) Failed() bool { return len(l.errors) > 0 }

@@ -164,7 +164,7 @@ def _dx_ocaml_toolchain_impl(ctx):
 
 dx_ocaml_toolchain = rule(
     implementation = _dx_ocaml_toolchain_impl,
-    doc = "Adds the bytecode stub libraries and ocamlrun to one rules_ocaml toolchain.",
+    doc = "Adds the bytecode stub libraries and ocamlrun to one OCaml toolchain.",
     attrs = {
         "adapter": attr.label(mandatory = True, providers = [platform_common.ToolchainInfo], doc = "The ocaml_toolchain_adapter target."),
         "compiler": attr.label(allow_single_file = True, mandatory = True, doc = "The compiler; the lib directory beside its bin directory is searched when linking."),

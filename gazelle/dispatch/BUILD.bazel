@@ -32,6 +32,7 @@ go_test(
         "build_loads_test.go",
         "conformance_test.go",
         "lang_test.go",
+        "rerun_test.go",
         ":all_languages_test_go",
     ],
     data = [
@@ -43,6 +44,7 @@ go_test(
     env = {"GAZELLE_SUBPACKAGES": "$(rlocationpath //gazelle:subpackages)"},
     deps = ["//gazelle/%s" % name for name in GAZELLE_LANGUAGES] + [
         "//gazelle/common",
+        "//gazelle/common/fixture",
         "@gazelle//config",
         "@gazelle//language",
         "@gazelle//merger",

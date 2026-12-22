@@ -304,7 +304,7 @@ fn record_check_wrote(
         format!("failed to {verb} {}: {wrote}{hint}", set.name),
     );
     if let Some(detail) = details.get_mut(&set.name) {
-        detail.failure_code = Some(ErrorCode::CheckWrote.name());
+        detail.failure_code = Some(ErrorCode::CheckWrote);
     }
 }
 

@@ -2,6 +2,7 @@ package golang
 
 import (
 	"reflect"
+	"slices"
 	"testing"
 )
 
@@ -181,8 +182,37 @@ func TestHasBenchmarks(t *testing.T) {
 		{"package p\nfunc Other() {}\n", false},
 	}
 	for _, c := range cases {
-		if got := HasBenchmarks([]byte(c.src)); got != c.want {
-			t.Errorf("HasBenchmarks(%q) = %v, want %v", c.src, got, c.want)
+		if got, err := HasBenchmarks([]byte(c.src)); got != c.want || err != nil {
+			t.Errorf("HasBenchmarks(%q) = %v, %v; want %v", c.src, got, err, c.want)
 		}
+	}
+}
+
+func TestParseFileEmbeds(t *testing.T) {
+	const embeds = "package p\n\nimport _ \"embed\"\n\n"
+	cases := []struct {
+		name    string
+		src     string
+		want    []string
+		wantErr bool
+	}{
+		{"words", embeds + "//go:embed a.txt all:static\nvar a string\n", []string{"a.txt", "all:static"}, false},
+		{"several directives", embeds + "//go:embed a.txt\n//go:embed b.txt\nvar a string\n", []string{"a.txt", "b.txt"}, false},
+		{"quoted", embeds + "//go:embed \"a b.txt\" `c d.txt` e.txt\nvar a string\n", []string{"a b.txt", "c d.txt", "e.txt"}, false},
+		{"unterminated quote", embeds + "//go:embed \"a b.txt\nvar a string\n", nil, true},
+		{"inside a string", embeds + "var a = `\n//go:embed a.txt\n`\n", nil, false},
+		{"syntax error elsewhere", embeds + "func broken( {\n\n//go:embed a.txt\nvar a string\n", []string{"a.txt"}, false},
+		{"embed not imported", "package p\n\n//go:embed a.txt\nvar a string\n", nil, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := ParseFile([]byte(tc.src))
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("ParseFile error = %v, wantErr %v", err, tc.wantErr)
+			}
+			if !slices.Equal(got.Embeds, tc.want) {
+				t.Errorf("ParseFile embeds = %q, want %q", got.Embeds, tc.want)
+			}
+		})
 	}
 }

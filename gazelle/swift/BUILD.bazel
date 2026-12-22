@@ -42,6 +42,8 @@ go_test(
     embed = [":swift"],
     deps = [
         "//gazelle/common",
+        "//gazelle/common/fixture",
+        "@gazelle//language",
         "@gazelle//resolve",
         "@gazelle//v2/rule",
     ],

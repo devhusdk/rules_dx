@@ -24,10 +24,8 @@ enum Capability {
   CAPABILITY_TYPECHECK = 2;
   // Formatting.
   CAPABILITY_FORMAT = 3;
-  // Dependency and security audit.
-  CAPABILITY_AUDIT = 4;
   // Unused dependency detection.
-  CAPABILITY_UNUSED = 5;
+  CAPABILITY_UNUSED = 4;
 }
 
 // How a pipeline that completed its analysis ended.

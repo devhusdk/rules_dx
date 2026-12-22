@@ -104,7 +104,6 @@ quality_family(
 quality_family(
     name = "typst_lint_family",
     disabled = [
-        "audit",
         "format",
         "typecheck",
     ],

@@ -545,7 +545,6 @@ fn each_stage_runs_once_per_round_without_hidden_passes() {
 
 #[test]
 fn per_capability_round_caps_short_circuit_check_only() {
-    assert_eq!(max_rounds_for_capability("audit"), 1);
     assert_eq!(max_rounds_for_capability("typecheck"), 1);
     assert_eq!(max_rounds_for_capability("lint"), MAX_COMPLETED_ROUNDS);
     assert_eq!(max_rounds_for_capability("format"), MAX_COMPLETED_ROUNDS);

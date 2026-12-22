@@ -11,8 +11,6 @@ load(":languages.bzl", "API_COMPAT_TOOLS", "BENCH", "COMPILER_BLOCKERS", "COMPIL
 
 visibility("private")
 
-_CAPABILITIES = ["lint", "format", "typecheck"]
-
 _ROW_KEYS = ["compiler", "families", "name", "section", "title", "workflows"]
 
 def _doc(name):
@@ -39,10 +37,7 @@ def _dead_code(row):
     return None
 
 def _quality():
-    return {
-        family: {capability: tools[capability] for capability in _CAPABILITIES}
-        for family, tools in family_tools(REAL_ADAPTERS, REAL_CLASS_TO_FAMILY).items()
-    }
+    return family_tools(REAL_ADAPTERS, REAL_CLASS_TO_FAMILY)
 
 def _identity(row):
     if "compiler" not in row:

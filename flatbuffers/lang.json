@@ -22,7 +22,6 @@
   "quality": {
     "bzl": "core/quality:families/flatbuffers.bzl",
     "defaults": {
-      "audit": [],
       "format": [],
       "lint": [
         "flatc",

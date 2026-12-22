@@ -32,7 +32,6 @@
   "quality": {
     "bzl": "scala/private/quality:scala.bzl",
     "defaults": {
-      "audit": [],
       "format": [
         "scalafmt"
       ],

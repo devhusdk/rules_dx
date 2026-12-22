@@ -22,7 +22,6 @@
   "quality": {
     "bzl": "core/quality:families/thrift.bzl",
     "defaults": {
-      "audit": [],
       "format": [],
       "lint": [
         "thrift",

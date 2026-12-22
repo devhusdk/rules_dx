@@ -285,7 +285,6 @@ fn selected_tools<'input>(
             .iter()
             .chain(&family.format)
             .chain(&family.typecheck)
-            .chain(&family.audit)
         {
             let _unused1 = selected.insert(tool.as_str());
         }
@@ -467,7 +466,6 @@ fn dx_build(
         for (id, family) in families {
             write!(text, "        \"{id}\": {{").unwrap_or_default();
             let capabilities = [
-                ("audit", &family.audit),
                 ("format", &family.format),
                 ("lint", &family.lint),
                 ("typecheck", &family.typecheck),

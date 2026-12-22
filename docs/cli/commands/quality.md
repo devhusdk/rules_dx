@@ -150,7 +150,7 @@ exclude = ["//third_party/..."]
 ```
 
 `[families.<id>]` replaces the tools of one
-capability (`lint`, `format`, `typecheck`, `audit`); a capability left out
+capability (`lint`, `format`, `typecheck`); a capability left out
 keeps the default tools. `disabled = true` turns the family off. `[scope]
 exclude` lists Bazel label patterns dx leaves out. Without `dx.toml`, every
 family found in the tree runs the default tools. See the
@@ -380,7 +380,7 @@ With warnings as errors on, `erlc` compiles with `-Werror`, `+warn_untyped_recor
 
 | Tool | Checks | Not on |
 | --- | --- | --- |
-| `ruff` | Format and lint Python and Jupyter; audit | |
+| `ruff` | Format and lint Python and Jupyter | |
 | `pydoclint` | Lint Python | |
 | `ty` | Typecheck Python and Jupyter | |
 | `rubocop` | Format and lint Ruby | |

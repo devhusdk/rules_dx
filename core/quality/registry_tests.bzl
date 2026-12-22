@@ -83,9 +83,9 @@ def registry_unit_tests(name):
                     {"c": "cc", "cpp": "cc", "toml": "toml", "yaml": "yaml"},
                 ),
                 {
-                    "cc": {"audit": [], "format": ["clang"], "lint": ["clang", "typos"], "typecheck": []},
-                    "toml": {"audit": [], "format": [], "lint": [], "typecheck": []},
-                    "yaml": {"audit": [], "format": [], "lint": ["typos"], "typecheck": []},
+                    "cc": {"format": ["clang"], "lint": ["clang", "typos"], "typecheck": []},
+                    "toml": {"format": [], "lint": [], "typecheck": []},
+                    "yaml": {"format": [], "lint": ["typos"], "typecheck": []},
                 },
             ),
             expect_equal(

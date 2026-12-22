@@ -132,7 +132,6 @@ workspace_policy(
     quality_family(
         name = "%s_family" % family,
         disabled = [
-            "audit",
             "format",
             "typecheck",
         ],
@@ -146,10 +145,7 @@ workspace_policy(
 
 quality_family(
     name = "sql_family",
-    disabled = [
-        "audit",
-        "typecheck",
-    ],
+    disabled = ["typecheck"],
     family_id = "sql",
     format = ["sqlfluff"],
     lint = ["sqlfluff"],
@@ -157,10 +153,7 @@ quality_family(
 
 quality_family(
     name = "java_pmd_family",
-    disabled = [
-        "audit",
-        "format",
-    ],
+    disabled = ["format"],
     family_id = "java",
     lint = ["pmd"],
     typecheck = ["javac"],
@@ -168,10 +161,7 @@ quality_family(
 
 quality_family(
     name = "kotlin_detekt_family",
-    disabled = [
-        "audit",
-        "format",
-    ],
+    disabled = ["format"],
     family_id = "kotlin",
     lint = ["detekt"],
     typecheck = ["kotlinc"],
@@ -216,7 +206,6 @@ workspace_policy(
 quality_family(
     name = "typechecked_erlang_family",
     disabled = [
-        "audit",
         "format",
         "lint",
     ],
@@ -232,7 +221,6 @@ workspace_policy(
 quality_family(
     name = "typechecked_graphql_family",
     disabled = [
-        "audit",
         "format",
         "lint",
     ],
@@ -248,7 +236,6 @@ workspace_policy(
 quality_family(
     name = "typechecked_rego_family",
     disabled = [
-        "audit",
         "format",
         "lint",
     ],
@@ -264,7 +251,6 @@ workspace_policy(
 quality_family(
     name = "typechecked_terraform_family",
     disabled = [
-        "audit",
         "format",
         "lint",
     ],
@@ -621,10 +607,7 @@ filegroup(
 
 quality_family(
     name = "jupyter_family",
-    disabled = [
-        "audit",
-        "typecheck",
-    ],
+    disabled = ["typecheck"],
     family_id = "jupyter",
     format = ["ruff"],
     lint = [
@@ -811,7 +794,6 @@ real_source_target(
 
 quality_family(
     name = "lua_family",
-    disabled = ["audit"],
     family_id = "lua",
     format = ["stylua"],
     lint = ["selene"],
@@ -825,7 +807,6 @@ real_source_target(
 
 quality_family(
     name = "avro_family",
-    disabled = ["audit"],
     family_id = "avro",
     format = ["prettier"],
     lint = ["avro_tools"],
@@ -834,10 +815,7 @@ quality_family(
 
 quality_family(
     name = "capnp_family",
-    disabled = [
-        "audit",
-        "format",
-    ],
+    disabled = ["format"],
     family_id = "capnp",
     lint = ["capnp"],
     typecheck = ["capnp"],
@@ -845,10 +823,7 @@ quality_family(
 
 quality_family(
     name = "flatbuffers_family",
-    disabled = [
-        "audit",
-        "format",
-    ],
+    disabled = ["format"],
     family_id = "flatbuffers",
     lint = ["flatc"],
     typecheck = ["flatc"],
@@ -856,10 +831,7 @@ quality_family(
 
 quality_family(
     name = "oci_image_family",
-    disabled = [
-        "audit",
-        "format",
-    ],
+    disabled = ["format"],
     family_id = "oci_image",
     lint = ["trivy_image_config"],
     typecheck = ["container_structure_test"],
@@ -867,10 +839,7 @@ quality_family(
 
 quality_family(
     name = "thrift_family",
-    disabled = [
-        "audit",
-        "format",
-    ],
+    disabled = ["format"],
     family_id = "thrift",
     lint = ["thrift"],
     typecheck = ["thrift"],
@@ -932,7 +901,6 @@ real_source_target(
 
 quality_family(
     name = "protobuf_family",
-    disabled = ["audit"],
     family_id = "protobuf",
     format = ["buf"],
     lint = ["buf"],

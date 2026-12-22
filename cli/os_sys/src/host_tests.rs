@@ -1,7 +1,5 @@
 use super::*;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
-use core::time::Duration;
-#[cfg(any(target_os = "linux", target_os = "macos"))]
 use std::env;
 use std::fs;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
@@ -11,8 +9,6 @@ use std::process::Stdio;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 use std::thread;
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
-const WAIT: Duration = Duration::from_secs(30);
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 const WATCH_DIR: &str = "DX_OS_SYS_WATCH_DIR";
 #[cfg(any(target_os = "linux", target_os = "macos"))]
@@ -88,21 +84,24 @@ fn park_forever() -> ! {
 #[test]
 fn a_watched_child_stops_when_its_parent_dies() {
     let dir = dx_test_scratch::tempdir("dx-os-sys-watch-");
-    let mut parent = Command::new(env::current_exe().expect("exe"))
-        .args(["--exact", WATCH_MAIN])
-        .env(WATCH_DIR, dir.path())
-        .stdin(Stdio::null())
-        .spawn()
-        .expect("spawn the parent");
-    dx_test_wait::path_appears(&dir.path().join("ready"), WAIT).expect("the child starts");
+    let mut parent = dx_test_scratch::KillOnDrop::new(
+        Command::new(env::current_exe().expect("exe"))
+            .args(["--exact", WATCH_MAIN])
+            .env(WATCH_DIR, dir.path())
+            .stdin(Stdio::null())
+            .spawn()
+            .expect("spawn the parent"),
+    );
+    dx_test_wait::path_appears(&dir.path().join("ready"), dx_test_wait::time_left())
+        .expect("the child starts");
     let alive = dir.path().join("alive.lock");
     let probe = File::open(&alive).expect("open alive");
     let held = probe.try_lock();
-    parent.kill().expect("kill the parent");
-    let _unused2 = parent.wait().expect("reap the parent");
+    parent.stop().expect("stop the parent");
     assert!(
         matches!(held, Err(TryLockError::WouldBlock)),
         "the child runs while its parent lives"
     );
-    dx_test_wait::lock_free(&alive, WAIT).expect("the child stops with its parent");
+    dx_test_wait::lock_free(&alive, dx_test_wait::time_left())
+        .expect("the child stops with its parent");
 }

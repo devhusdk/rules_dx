@@ -31,9 +31,8 @@ use dx_adopt::build_output;
 use dx_error::code::ErrorCode;
 use dx_exec_core::bazel_hint::{recorded, refine};
 use dx_exec_core::common::{
-    BuildReadout, CODE_ANALYSIS_FAILED, CODE_BAZEL_FAILED, CODE_DIFF_FAILED,
-    CODE_INVALID_ARGUMENTS, CODE_NOT_CONVERGED, CODE_UNREADABLE_BEP, Env, Failure, FileChange,
-    LatchedOut, PhaseEffects, PhaseKind, PhaseRun, SourceRead, bazel_exit_event,
+    BuildReadout, CODE_ANALYSIS_FAILED, CODE_BAZEL_FAILED, CODE_NOT_CONVERGED, Env, Failure,
+    FileChange, LatchedOut, PhaseEffects, PhaseKind, PhaseRun, SourceRead, bazel_exit_event,
     bazel_failure_code, bep_error_code, check_stdout_write, emit_built, emit_event,
     findings_summary, operational_output, own_account, pre_exec, preset_rewritten,
     read_build_metrics, read_output_events, remove_scratch, report_dx_error, report_failure,
@@ -175,13 +174,8 @@ pub fn execute_quality(invocation: &Invocation, env: Env<'_>) -> i32 {
             return pre_exec(invocation.output, out, err, message.message());
         }
     };
-    execute_quality_request(&request, env)
-}
-
-#[inline]
-pub fn execute_quality_request(request: &QualityRequest, env: Env<'_>) -> i32 {
     run_quality(
-        request,
+        &request,
         env,
         &dx_atomic_fs::write_atomic,
         &mut PhaseKind::Selection,
@@ -280,7 +274,7 @@ pub(crate) fn operational_build_output(
         output,
         out,
         err,
-        &Failure::new(ErrorCode::BuildOutputInChange.name(), &message, 1),
+        &Failure::new(ErrorCode::BuildOutputInChange, &message, 1),
     )
 }
 
@@ -300,7 +294,7 @@ pub fn guard_build_output(
                 out,
                 err,
                 &Failure::new(
-                    ErrorCode::BuildOutputGitFailed.name(),
+                    ErrorCode::BuildOutputGitFailed,
                     &message,
                     dx_process::pre_exec_code(),
                 )
@@ -402,7 +396,10 @@ fn run_quality_request(
     umbrella: Option<&mut UmbrellaChecks>,
 ) -> i32 {
     let mut alone = false;
-    let (mut shared, notified) = umbrella.map_or((None, &mut alone), UmbrellaChecks::split);
+    let (mut shared, notified) = umbrella.map_or((None, &mut alone), |checks| {
+        let (shared, notified) = checks.split();
+        (Some(shared), notified)
+    });
     let planned_reports = match plan_quality_reports(request, &mut env) {
         Ok(planned) => planned,
         Err(exit) => return exit,
@@ -416,7 +413,7 @@ fn run_quality_request(
             request.common.output,
             env.out,
             env.err,
-            CODE_UNREADABLE_BEP,
+            ErrorCode::UnreadableBep,
             &temp_path_not_utf8(Os::host()),
         );
     };
@@ -679,7 +676,8 @@ fn run_quality_build(
     build: &BuildPlan,
     (bep, host, printed): (&Path, Option<&str>, &RefCell<BTreeSet<String>>),
 ) -> Result<(BuildRun, dx_bep::Foreign, Option<Rc<dx_bep::OutputEvents>>), i32> {
-    let (bazel_code, readout) = run_build(request, env, kind, &build.argv, bep)?;
+    let (ran, readout) = run_build(request, env, kind, &build.argv, bep);
+    let bazel_code = ran?;
     let foreign = dx_bep::Foreign::default();
     let failures = if bazel_code == 0i32 {
         Vec::new()
@@ -744,8 +742,8 @@ pub(crate) fn run_build(
     kind: &mut PhaseKind,
     argv: &[String],
     bep: &Path,
-) -> Result<(i32, BuildReadout), i32> {
-    let code = run_bazel_output(
+) -> (Result<i32, i32>, BuildReadout) {
+    let ran = run_bazel_output(
         request.common.output,
         env.out,
         env.err,
@@ -754,12 +752,14 @@ pub(crate) fn run_build(
         argv,
         &[],
     );
-    let checked = code.inspect_err(|_| {
+    let readout = read_build_metrics(bep, env.actions);
+    if ran.is_ok() {
+        quality_set::remember(env.workspace, argv);
+    } else {
         remove_scratch(bep);
         *kind = PhaseKind::Host;
-    })?;
-    quality_set::remember(env.workspace, argv);
-    Ok((checked, read_build_metrics(bep, env.actions)))
+    }
+    (ran, readout)
 }
 
 fn shared_build_run(
@@ -852,7 +852,7 @@ fn rewrite_breaking_base(
             request.common.output,
             env.out,
             env.err,
-            CODE_INVALID_ARGUMENTS,
+            ErrorCode::InvalidArguments,
             &error,
         )),
     }
@@ -1173,7 +1173,7 @@ fn emit_results(
                     request.common.output,
                     out,
                     err,
-                    CODE_DIFF_FAILED,
+                    ErrorCode::DiffFailed,
                     &error.to_string(),
                 ));
             }

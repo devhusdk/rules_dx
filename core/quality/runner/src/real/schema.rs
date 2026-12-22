@@ -1,5 +1,5 @@
 use quality_adapter::parsers::avro::{avdl_imports, parse_avro};
-use quality_adapter::parsers::buf::{parse_buf_format, parse_buf_lint};
+use quality_adapter::parsers::buf::{parse_buf_breaking, parse_buf_format, parse_buf_lint};
 use quality_preflight::buf_preflight;
 
 use super::check::{CheckCall, ToolDef};
@@ -321,7 +321,7 @@ fn buf_lint(
         )?;
         found.extend(parsed(
             call.tool_id,
-            parse_buf_lint(&breaking_out.stdout, breaking_out.code, &names, &context),
+            parse_buf_breaking(&breaking_out.stdout, breaking_out.code, &names, &context),
         )?);
     }
     let mut owned = Vec::with_capacity(found.len());

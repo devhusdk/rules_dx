@@ -222,21 +222,13 @@ func protoLabel(c *config.Config, pkg, name string) string {
 }
 
 func bindingImports(c *config.Config, files fileCache, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
-	if f == nil {
-		return nil
-	}
 	var wrapped string
 	if r.Kind() == goKind {
 		wrapped = strings.TrimPrefix(r.AttrString("proto"), ":")
 	} else if deps := r.AttrStrings("deps"); len(deps) == 1 {
 		wrapped = strings.TrimPrefix(deps[0], ":")
 	}
-	var lib *rule.Rule
-	for _, other := range f.Rules {
-		if other.Kind() == LibraryKind && other.Name() == wrapped {
-			lib = other
-		}
-	}
+	lib := common.ExistingRule(f, LibraryKind, wrapped)
 	if lib == nil {
 		return nil
 	}

@@ -5,6 +5,7 @@ load("@rules_rust//cargo:defs.bzl", _cargo_build_script = "cargo_build_script")
 load("@rules_rust//rust:defs.bzl", _rust_common = "rust_common", _rust_library = "rust_library", _rust_static_library = "rust_static_library")
 load("@rules_rust//rust/private:providers.bzl", "LintsInfo", "ProcMacroExecInfo")
 load("@rules_rust//rust/private:rust.bzl", _rust_proc_macro_rule = "rust_proc_macro")
+load("//core:cells.bzl", "unsupported")
 load("//core:fuzz.bzl", "dx_fuzz_test")
 load("//core:fuzz_bench.bzl", "dx_bench_test")
 load("//core:msvc_crt.bzl", "dx_msvc_crt_aspect", "dx_msvc_crt_validate")
@@ -269,6 +270,7 @@ _rust_forward_test = dx_executable_forward_rule(
 
 _rust_wasi_forward_test = dx_wasi_test_rule(
     _RUST,
+    filter_argument = True,
     provides = _DX_FORWARD_PROVIDES,
     required_providers = _DX_RUST_CRATE_PROVIDERS,
     upstream_providers = [
@@ -497,6 +499,9 @@ def rust_fuzz_test(name, *, srcs, deps = None, visibility = None, tags = None, r
         "runtime_dlls": on_windows([Label("@dx_msvc_asan//:asan_dll_x64")], []),
         "rustc_flags": _FUZZ_RUSTC_FLAGS + on_windows(["-Clink-arg=/SUBSYSTEM:CONSOLE"], []) + (rustc_flags or []),
         "rustc_env": dict(rustc_env or {}, RUSTC_BOOTSTRAP = "1"),
-        "target_compatible_with": only_on([Label("//core/platforms:fuzz_sanitizer_runtime")]),
+        "target_compatible_with": only_on([Label("//core/platforms:fuzz_sanitizer_runtime")]) + select({
+            Label("//core/env:windows_arm64"): unsupported("rust_fuzz"),
+            "//conditions:default": [],
+        }),
     }
     dx_fuzz_test(name, rust_binary, binary_kwargs, tags = tags, visibility = visibility, **kwargs)

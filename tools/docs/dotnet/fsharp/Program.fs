@@ -590,14 +590,13 @@ let render' (context: Context) (items: Item list) =
     writer.Flush()
     Encoding.UTF8.GetString(stream.ToArray()) + "\n"
 
-let run (context: Context) (scratch: string) =
+let generate (context: Context) (root: string) =
     if context.Srcs.IsEmpty then
         fail "the library has no F# sources"
 
     let dll = Path.GetFullPath context.Dll
     let xml = Path.GetFullPath context.Xml
     let refDirs = context.DepRefs |> List.map (Path.GetFullPath >> Path.GetDirectoryName) |> List.distinct
-    let root = Path.GetFullPath scratch
     let temp = Path.Combine(root, "tmp")
     Directory.CreateDirectory temp |> ignore
 
@@ -634,6 +633,25 @@ let run (context: Context) (scratch: string) =
 
     let ordered = items.Values |> Seq.sortWith (fun a b -> String.CompareOrdinal(a.DocId, b.DocId)) |> List.ofSeq
     render' context ordered
+
+let removeDirectory (path: string) =
+    if Directory.Exists path then
+        Directory.Delete(path, true)
+
+let run (context: Context) (scratch: string) =
+    let root = Path.GetFullPath scratch
+    let cwd = Directory.GetCurrentDirectory()
+    removeDirectory root
+
+    try
+        generate context root
+    finally
+        Directory.SetCurrentDirectory cwd
+
+        try
+            removeDirectory root
+        with :? IOException ->
+            ()
 
 [<EntryPoint>]
 let main argv =

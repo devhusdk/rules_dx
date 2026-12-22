@@ -34,7 +34,7 @@ It also points these pins at a commit of `main`:
 - `examples/docs-ci/caller.yml` and `docs/github-ci.md`: the `reusable-docs.yml` commit
 - `reusable-consumer.yml` and `reusable-docs.yml`: the `assert-no-secret`, `remote-cache-helper` and `free-disk-report` action pins
 
-The commit is `origin/main` unless you pass `--workflow-ref <commit>`. If its reusable workflows or GitLab template differ from your checkout, the command changes nothing and names the file. Merge your version to `main`, or update your checkout, and run it again.
+The commit is `origin/main` unless you pass `--workflow-ref <commit>`. If its reusable workflows or GitLab template differ from your checkout, the command changes nothing and names the file. Merge your version to `main` or update your checkout, run `git fetch origin main` (or `git fetch origin <commit>`), then run it again.
 
 Open a pull request with the result and merge it to `main`.
 
@@ -49,6 +49,8 @@ git push origin v0.0.1
 ```
 
 The release workflow checks that `MODULE.bazel`, `cli/prebuilt/pins.bzl` and both constants in `cli/adopt/src/version.rs` say `0.0.1`. If one does not, it fails with `land the version bump first`.
+
+It also checks that the commit the starters pin has the same reusable workflows and GitLab template as the tag. If a file changed on `main` after you ran `bump_version`, the job fails and names it. Run step 2 again on the current `main`, merge the result and tag that commit.
 
 The `source` job also fails when `MODULE.bazel` overrides a `bazel_dep`, such as a rule-set module like `rules_php`, with `local_path_override` or `git_override`. The error names the module. Depend on its released version in the BCR before you tag.
 

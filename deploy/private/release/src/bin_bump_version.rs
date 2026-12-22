@@ -6,7 +6,12 @@ use dx_error::stdio::counted;
 use dx_process_core::capture::{DEFAULT_TIMEOUT, RunError, run_checked};
 use std::path::{Path, PathBuf};
 
-const USAGE: &str = "usage: bazel run //deploy/private/release:bump_version -- <version> [--workflow-ref <commit>]\n\nSets the rules_dx version, empties the PINS of the old version in cli/prebuilt/pins.bzl, sets the version in the rules_dx bazel_dep of every <dir>/tests/consumer/consumer.MODULE.bazel, sets the starter workflow pin and the assert-no-secret, remote-cache-helper and free-disk-report action pins in every file that carries them, then refreshes MODULE.bazel.lock.\n--workflow-ref defaults to origin/main and must carry the assert-no-secret, remote-cache-helper and free-disk-report actions and the same reusable workflows and GitLab template as the checkout.";
+const USAGE: &str = "usage: bazel run //deploy/private/release:bump_version -- <version> [--workflow-ref <commit>]\n       bazel run //deploy/private/release:bump_version -- --check\n\nSets the rules_dx version, empties the PINS of the old version in cli/prebuilt/pins.bzl, sets the version in the rules_dx bazel_dep of every <dir>/tests/consumer/consumer.MODULE.bazel, sets the starter workflow pin and the assert-no-secret, remote-cache-helper and free-disk-report action pins in every file that carries them, then refreshes MODULE.bazel.lock.\n--workflow-ref defaults to origin/main and must carry the assert-no-secret, remote-cache-helper and free-disk-report actions and the same reusable workflows and GitLab template as the checkout.\n--check changes nothing and fails when the reusable workflows or the GitLab template at the committed starter pin differ from the checkout.";
+const BUMP_FIX: &str = "merge the checkout's version to main or update the checkout, run `git fetch origin main` (or `git fetch origin <commit>`), then run this again";
+const CHECK_FIX: &str =
+    "run bump_version on the current main, merge the result and tag that commit";
+const STARTERS: &str = "cli/adopt/src/scaffold/workflow.rs";
+const STARTER_PIN: &str = "CONSUMER_WORKFLOW_PIN: &str = \"";
 const CONSUMER_WORKFLOW: &str = ".github/workflows/reusable-consumer.yml";
 const DOCS_WORKFLOW: &str = ".github/workflows/reusable-docs.yml";
 const RELEASE_WORKFLOW: &str = ".github/workflows/reusable-release.yml";
@@ -40,12 +45,12 @@ struct Edit {
 enum BumpError {
     #[error("`{commit}` is not a 40 character commit")]
     Commit { commit: String },
-    #[error(
-        "{file} at {commit} differs from this checkout; merge the checkout's version to main or update the checkout, then run this again"
-    )]
-    DifferentInput { commit: String, file: &'static str },
-    #[error("git {args}: {source}")]
-    Git { args: String, source: RunError },
+    #[error("{file} at {commit} differs from this checkout; {fix}")]
+    DifferentInput {
+        commit: String,
+        file: &'static str,
+        fix: &'static str,
+    },
     #[error("{0}")]
     Io(#[source] PathIoError),
     #[error("{}: {}", dx_process::root_lock::ROOT_LOCK, .0)]
@@ -60,6 +65,10 @@ enum BumpError {
     NoMarker { file: String, marker: &'static str },
     #[error("unexpected argument `{arg}`\n{USAGE}")]
     Unexpected { arg: String },
+    #[error(
+        "cannot find commit `{reference}`; run `git fetch origin main` (or `git fetch origin <commit>`), then run this again: {source}"
+    )]
+    UnknownCommit { reference: String, source: RunError },
     #[error("{USAGE}")]
     Usage,
     #[error("`{version}` is not a version like 1.2.3")]
@@ -108,10 +117,7 @@ fn targets() -> Vec<(&'static str, Vec<Edit>)> {
             "cli/shim/src/protocol.rs",
             vec![version("SHIM_VERSION: &str = \"")],
         ),
-        (
-            "cli/adopt/src/scaffold/workflow.rs",
-            vec![pin("CONSUMER_WORKFLOW_PIN: &str = \"")],
-        ),
+        (STARTERS, vec![pin(STARTER_PIN)]),
         (
             "examples/docs-ci/caller.yml",
             vec![pin("reusable-docs.yml@")],
@@ -274,17 +280,17 @@ fn git_output(root: &Path, args: &[&str]) -> Result<String, RunError> {
     Ok(out.stdout_text())
 }
 
-fn git(root: &Path, args: &[&str]) -> Result<String, BumpError> {
-    git_output(root, args).map_err(|source| BumpError::Git {
-        args: args.join(" "),
-        source,
-    })
-}
-
 fn resolve_commit(root: &Path, reference: &str) -> Result<String, BumpError> {
-    let commit = git(root, &["rev-parse", &format!("{reference}^{{commit}}")])?
-        .trim()
-        .to_owned();
+    let commit = git_output(
+        root,
+        &["rev-parse", "--verify", &format!("{reference}^{{commit}}")],
+    )
+    .map_err(|source| BumpError::UnknownCommit {
+        reference: reference.to_owned(),
+        source,
+    })?
+    .trim()
+    .to_owned();
     for file in [
         format!("{SCAN_ACTION}/action.yml"),
         format!("{HELPER_ACTION}/helper.cjs"),
@@ -309,7 +315,7 @@ fn repin(file: &str, text: String, commit: &str) -> Option<String> {
         .try_fold(text, |pinned, edit| rewrite(&pinned, &edit, commit))
 }
 
-fn require_the_checkout_at(root: &Path, commit: &str) -> Result<(), BumpError> {
+fn require_the_checkout_at(root: &Path, commit: &str, fix: &'static str) -> Result<(), BumpError> {
     for file in STARTER_CALLS {
         let at_commit = git_output(root, &["cat-file", "blob", &format!("{commit}:{file}")])
             .map_err(|source| BumpError::MissingInput {
@@ -322,15 +328,46 @@ fn require_the_checkout_at(root: &Path, commit: &str) -> Result<(), BumpError> {
             return Err(BumpError::DifferentInput {
                 commit: commit.to_owned(),
                 file,
+                fix,
             });
         }
     }
     Ok(())
 }
 
-fn run(args: &[String], workspace: Option<PathBuf>) -> Result<String, BumpError> {
+fn check(root: &Path) -> Result<String, BumpError> {
+    let text = path_io::read_to_string(&root.join(STARTERS)).map_err(BumpError::Io)?;
+    let pinned = text
+        .split_once(STARTER_PIN)
+        .and_then(|parts| parts.1.split_once('"'))
+        .map(|parts| parts.0)
+        .ok_or_else(|| BumpError::NoMarker {
+            file: STARTERS.to_owned(),
+            marker: STARTER_PIN,
+        })?;
+    let commit = resolve_commit(root, pinned)?;
+    require_the_checkout_at(root, &commit, CHECK_FIX)?;
+    Ok(format!(
+        "bump_version: the starter pin {commit} matches the checkout"
+    ))
+}
+
+fn absolute(workspace: Option<PathBuf>) -> Result<PathBuf, BumpError> {
+    workspace
+        .filter(|path| path.is_absolute())
+        .ok_or(BumpError::Workspace)
+}
+
+fn run(
+    args: &[String],
+    workspace: Option<PathBuf>,
+    refresh_lock: impl FnOnce(&Path) -> Result<(), BumpError>,
+) -> Result<String, BumpError> {
     if args.iter().any(|arg| arg == "--help" || arg == "-h") {
         return Ok(USAGE.to_owned());
+    }
+    if matches!(args, [only] if only == "--check") {
+        return check(&absolute(workspace)?);
     }
     let mut version = None;
     let mut reference = "origin/main".to_owned();
@@ -351,25 +388,23 @@ fn run(args: &[String], workspace: Option<PathBuf>) -> Result<String, BumpError>
         }
     }
     let version = version.ok_or(BumpError::Usage)?;
-    let root = workspace
-        .filter(|path| path.is_absolute())
-        .ok_or(BumpError::Workspace)?;
+    let root = absolute(workspace)?;
     if !valid_version(version) {
         return Err(BumpError::Version {
             version: version.to_owned(),
         });
     }
     let commit = resolve_commit(&root, &reference)?;
-    require_the_checkout_at(&root, &commit)?;
+    require_the_checkout_at(&root, &commit, BUMP_FIX)?;
     let count = bump(&root, version, &commit)?;
+    refresh_lock(&root)?;
     Ok(format!(
         "bump_version: {} changed, version {version}, workflow pin {commit}",
         counted(count, "file", "files")
     ))
 }
 
-fn refresh_lock(workspace: Option<&Path>) -> Result<(), BumpError> {
-    let root = workspace.ok_or(BumpError::Workspace)?;
+fn refresh_module_lock(root: &Path) -> Result<(), BumpError> {
     let head = dx_process::BazelHead::new(Vec::new(), Vec::new(), Vec::new());
     let runner = dx_process::runner::BinaryLauncher::new(true, |_| {});
     dx_process::root_lock::refresh(&runner, root, &head)
@@ -382,9 +417,7 @@ fn main() {
     let workspace = Env::process()
         .var_os("BUILD_WORKSPACE_DIRECTORY")
         .map(PathBuf::from);
-    match run(&args, workspace.clone())
-        .and_then(|message| refresh_lock(workspace.as_deref()).map(|()| message))
-    {
+    match run(&args, workspace, refresh_module_lock) {
         Ok(message) => println!("{message}"),
         Err(message) => {
             eprintln!("bump_version: {message}");
@@ -530,6 +563,34 @@ mod tests {
         );
     }
 
+    fn repository() -> dx_test_scratch::TempDir {
+        let dir = dx_test_scratch::tempdir("dx-release-");
+        fixture(dir.path());
+        init_git_program(dx_test_git::git_program());
+        dx_test_git::init_main(dir.path(), dir.path());
+        dx_test_git::commit_all(dir.path(), dir.path(), "starters");
+        dir
+    }
+
+    fn bump_to(root: &Path, reference: &str) -> Result<String, BumpError> {
+        run(
+            &["1.2.3", "--workflow-ref", reference].map(str::to_owned),
+            Some(root.to_path_buf()),
+            |_| Ok(()),
+        )
+    }
+
+    fn check_pin(root: &Path) -> Result<String, BumpError> {
+        run(&["--check".to_owned()], Some(root.to_path_buf()), |_| {
+            panic!("--check refreshed the lock")
+        })
+    }
+
+    fn append(root: &Path, file: &str) {
+        let edited = format!("{}# edited\n", read_file(root, file));
+        fs::write(root.join(file), edited).unwrap();
+    }
+
     fn quoted_after(text: &str, marker: &str) -> String {
         let at = text.find(marker).unwrap() + marker.len();
         text.get(at..)
@@ -636,30 +697,54 @@ mod tests {
 
     #[test]
     fn pins_only_a_commit_whose_starter_inputs_match_the_checkout() {
-        let dir = dx_test_scratch::tempdir("dx-release-");
+        let dir = repository();
         let root = dir.path();
-        fixture(root);
-        init_git_program(dx_test_git::git_program());
-        dx_test_git::init_main(root, root);
-        dx_test_git::commit_all(root, root, "starters");
-        let bump_to_main = || {
-            run(
-                &["1.2.3", "--workflow-ref", "main"].map(str::to_owned),
-                Some(root.to_path_buf()),
-            )
-        };
-        drop(bump_to_main().unwrap());
-        assert!(bump_to_main().unwrap().contains(" 0 files changed"));
+        drop(bump_to(root, "main").unwrap());
+        assert!(bump_to(root, "main").unwrap().contains(" 0 files changed"));
         for file in STARTER_CALLS {
-            let edited = format!("{}# edited\n", read_file(root, file));
-            fs::write(root.join(file), edited).unwrap();
-            let error = bump_to_main().unwrap_err();
+            append(root, file);
+            let error = bump_to(root, "main").unwrap_err();
             assert!(
                 matches!(error, BumpError::DifferentInput { file: named, .. } if named == file),
                 "{file}: {error}"
             );
+            assert!(error.to_string().contains(BUMP_FIX), "{error}");
             dx_test_git::commit_all(root, root, "land the edit");
-            drop(bump_to_main().unwrap());
+            drop(bump_to(root, "main").unwrap());
+        }
+    }
+
+    #[test]
+    fn check_compares_the_committed_pin_with_the_checkout() {
+        let dir = repository();
+        let root = dir.path();
+        for file in STARTER_CALLS {
+            drop(bump_to(root, "main").unwrap());
+            dx_test_git::commit_all(root, root, "bump");
+            drop(check_pin(root).unwrap());
+            append(root, file);
+            dx_test_git::commit_all(root, root, "edit after the bump");
+            let error = check_pin(root).unwrap_err();
+            assert!(
+                matches!(error, BumpError::DifferentInput { file: named, .. } if named == file),
+                "{file}: {error}"
+            );
+            assert!(error.to_string().contains(CHECK_FIX), "{error}");
+        }
+    }
+
+    #[test]
+    fn a_commit_the_checkout_lacks_names_the_fetch() {
+        let dir = repository();
+        for error in [
+            bump_to(dir.path(), NEW).unwrap_err(),
+            check_pin(dir.path()).unwrap_err(),
+        ] {
+            assert!(matches!(error, BumpError::UnknownCommit { .. }), "{error}");
+            assert!(
+                error.to_string().contains("`git fetch origin <commit>`"),
+                "{error}"
+            );
         }
     }
 
@@ -668,25 +753,26 @@ mod tests {
         let args = |list: &[&str]| list.iter().map(|arg| (*arg).to_owned()).collect::<Vec<_>>();
         let scratch = dx_test_scratch::tempdir("dx-release-");
         let root = Some(scratch.path().join("nonexistent-checkout"));
-        let error = run(&args(&["1.2.3", "--workflow-ref"]), root.clone()).unwrap_err();
+        let run = |list: &[&str], workspace| super::run(&args(list), workspace, |_| Ok(()));
+        let error = run(&["1.2.3", "--workflow-ref"], root.clone()).unwrap_err();
         assert!(matches!(error, BumpError::WorkflowRefValue));
         assert_eq!(error.to_string(), "--workflow-ref needs a commit");
-        let unexpected_error = run(&args(&["--bogus"]), root.clone()).unwrap_err();
+        let unexpected_error = run(&["--bogus"], root.clone()).unwrap_err();
         assert!(matches!(unexpected_error, BumpError::Unexpected { .. }));
         assert_eq!(
             unexpected_error.to_string(),
             format!("unexpected argument `--bogus`\n{USAGE}")
         );
-        let usage_error = run(&args(&[]), root.clone()).unwrap_err();
+        let usage_error = run(&[], root.clone()).unwrap_err();
         assert!(matches!(usage_error, BumpError::Usage));
         assert_eq!(usage_error.to_string(), USAGE);
-        let workspace_error = run(&args(&["1.2.3"]), Some(PathBuf::from("relative"))).unwrap_err();
+        let workspace_error = run(&["1.2.3"], Some(PathBuf::from("relative"))).unwrap_err();
         assert!(matches!(workspace_error, BumpError::Workspace));
         assert_eq!(
             workspace_error.to_string(),
             "BUILD_WORKSPACE_DIRECTORY must be an absolute path (run with bazel run)"
         );
-        let version_error = run(&args(&["1.2"]), root).unwrap_err();
+        let version_error = run(&["1.2"], root).unwrap_err();
         assert!(matches!(version_error, BumpError::Version { .. }));
         assert_eq!(
             version_error.to_string(),

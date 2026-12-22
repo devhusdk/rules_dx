@@ -86,6 +86,7 @@ exports_files(["{version_file}"])
 {libraries}
 haskell_toolchain(
     name = "toolchain-impl",
+    cross_compile = {cross_compile},
     docdir_path = "doc",
     fully_static_link = {fully_static_link},
     libdir = [":libdir"],
@@ -147,6 +148,7 @@ def stub_build(host, cell, llvm_backend, version):
     return _STUB_BUILD.format(
         cc = _MINGW_CC_BUILD.format(mingw = repr(["mingw/bin/clang.exe"])) if mingw_cc else "",
         cc_loads = _MINGW_CC_LOADS if mingw_cc else "",
+        cross_compile = host != cell,
         exe_suffix = host.exe_suffix,
         fully_static_link = bool(getattr(cell, "apks", [])),
         libdir = LIBDIR,
@@ -288,6 +290,7 @@ config_setting(
 
 haskell_toolchain(
     name = "toolchain-impl",
+    cross_compile = {cross_compile},
     docdir_path = "doc",
     fully_static_link = {fully_static_link},
     libdir = [":libdir"],{libdir_directories}
@@ -754,6 +757,7 @@ def _ghc_repo_impl(rctx):
         cc = _MINGW_CC_BUILD.format(mingw = 'glob(["mingw/**"])') if mingw_cc else "",
         cc_loads = _MINGW_CC_LOADS if mingw_cc else "",
         closure = CLOSURE_DIR,
+        cross_compile = host != cell,
         exe_suffix = host.exe_suffix,
         ghc_exe = "srcs = [\":musl_tools\"],\n    output_group = \"ghc\"," if apks else "srcs = [\"bin/ghc{}\"],".format(host.exe_suffix),
         gmp = (_GMP_IMPORT if cell.runtime or apks else _GMP_EMPTY).format(

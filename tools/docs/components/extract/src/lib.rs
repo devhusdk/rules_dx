@@ -3,95 +3,41 @@ extern crate alloc;
 mod convert;
 
 pub use convert::{SCHEMA, Settings, convert};
-use core::error;
-use core::fmt;
 use documentation_ir::tool;
 
 use documentation_ir::tool::{FlagError, PathIoError, WriteShardError, path_io};
 use std::path::Path;
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 pub enum ComponentExtractError {
-    BadName {
-        name: String,
-        what: &'static str,
-    },
+    #[error("{what} name '{name}' is empty or has whitespace")]
+    BadName { name: String, what: &'static str },
+    #[error("components must be an array")]
     ComponentsNotArray,
-    DottedName {
-        name: String,
-    },
-    DuplicateComponent {
-        name: String,
-    },
+    #[error("component name '{name}' must not contain '.'")]
+    DottedName { name: String },
+    #[error("duplicate component '{name}'")]
+    DuplicateComponent { name: String },
+    #[error("duplicate {what} '{member}' in component '{component}'")]
     DuplicateMember {
         component: String,
         member: String,
         what: &'static str,
     },
+    #[error("invalid IR: {0}")]
     InvalidIr(documentation_ir::Error),
-    Malformed(serde_json::Error),
+    #[error("invalid JSON: {0}")]
+    Malformed(#[source] serde_json::Error),
+    #[error("metadata has no components")]
     NoComponents,
+    #[error(transparent)]
     Read(PathIoError),
-    UnsupportedSchema {
-        found: String,
-    },
+    #[error("unsupported schema '{found}', expected '{SCHEMA}'")]
+    UnsupportedSchema { found: String },
+    #[error(transparent)]
     Write(WriteShardError),
-    WrongFramework {
-        expected: String,
-        found: String,
-    },
-}
-
-impl fmt::Display for ComponentExtractError {
-    #[inline]
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Read(error) => error.fmt(f),
-            Self::Malformed(error) => write!(f, "invalid JSON: {error}"),
-            Self::UnsupportedSchema { found } => {
-                write!(f, "unsupported schema '{found}', expected '{SCHEMA}'")
-            }
-            Self::WrongFramework { found, expected } => {
-                write!(f, "metadata is for framework '{found}', not '{expected}'")
-            }
-            Self::ComponentsNotArray => f.write_str("components must be an array"),
-            Self::NoComponents => f.write_str("metadata has no components"),
-            Self::BadName { what, name } => {
-                write!(f, "{what} name '{name}' is empty or has whitespace")
-            }
-            Self::DottedName { name } => {
-                write!(f, "component name '{name}' must not contain '.'")
-            }
-            Self::DuplicateComponent { name } => write!(f, "duplicate component '{name}'"),
-            Self::DuplicateMember {
-                what,
-                member,
-                component,
-            } => write!(f, "duplicate {what} '{member}' in component '{component}'"),
-            Self::InvalidIr(error) => write!(f, "invalid IR: {error}"),
-            Self::Write(error) => error.fmt(f),
-        }
-    }
-}
-
-impl error::Error for ComponentExtractError {
-    #[inline]
-    fn source(&self) -> Option<&(dyn error::Error + 'static)> {
-        match self {
-            Self::Read(error) => Some(error),
-            Self::Malformed(error) => Some(error),
-            Self::Write(error) => Some(error),
-            Self::UnsupportedSchema { .. }
-            | Self::WrongFramework { .. }
-            | Self::ComponentsNotArray
-            | Self::NoComponents
-            | Self::BadName { .. }
-            | Self::DottedName { .. }
-            | Self::DuplicateComponent { .. }
-            | Self::DuplicateMember { .. }
-            | Self::InvalidIr(_) => None,
-        }
-    }
+    #[error("metadata is for framework '{found}', not '{expected}'")]
+    WrongFramework { expected: String, found: String },
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

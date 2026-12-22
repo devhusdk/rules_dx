@@ -133,7 +133,7 @@ jobs:
           pattern: prebuilt-*
           merge-multiple: true
           path: ${{ runner.temp }}/dx-prebuilt
-      - name: Upload assets main's pins miss, push the pins to main and publish them
+      - name: Upload what the pinned releases miss, push the pins to main and publish them
         if: ${{ github.ref == 'refs/heads/main' }}
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}

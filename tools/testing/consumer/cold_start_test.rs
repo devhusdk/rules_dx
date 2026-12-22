@@ -110,9 +110,9 @@ mod tests {
                 ));
                 continue;
             };
-            let built = BTreeSet::from_iter(entries(build));
+            let known = BTreeSet::from_iter(entries(build));
             for repo in entries(text) {
-                if !built.contains(repo)
+                if !known.contains(repo)
                     && let Some(owner) = owners.canonical_owner(repo)
                     && owner != lang
                 {

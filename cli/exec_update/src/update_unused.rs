@@ -8,6 +8,7 @@ use dx_adopt::dependency_sets::{
 };
 use dx_atomic_fs::path_io::if_exists;
 use dx_ecosystems::Language;
+use dx_error::notice::NoticeCode;
 use dx_exec_core::common::{check_stdout_write, emit_built};
 use dx_output::{NoticeEvent, notice_event};
 use dx_path::label::Label;
@@ -16,9 +17,6 @@ use dx_plan::resolve::{QueryRunner, direct_inputs, run_label_query_file};
 use std::fs;
 use std::io::Write;
 use std::path::Path;
-
-pub(crate) const CODE_UPDATE_UNUSED: &str = "update_unused";
-pub(crate) const CODE_UPDATE_MISSING: &str = "update_missing";
 
 #[derive(Debug, Eq, PartialEq)]
 pub(super) struct Unused {
@@ -667,7 +665,7 @@ pub(super) fn emit_missing_json(out: &mut dyn Write, missing: &[Missing]) -> Res
             notice_event(&NoticeEvent {
                 scope: Some(vec![format!("{}:{}", item.set, item.name)]),
                 ..NoticeEvent::warning(
-                    CODE_UPDATE_MISSING,
+                    NoticeCode::UpdateMissing,
                     format!(
                         "{} is {} but not declared ({})",
                         item.name,
@@ -702,7 +700,7 @@ pub(super) fn emit_json(out: &mut dyn Write, unused: &[Unused]) -> Result<(), i3
             notice_event(&NoticeEvent {
                 scope: Some(vec![format!("{}:{}", item.set, item.name)]),
                 ..NoticeEvent::warning(
-                    CODE_UPDATE_UNUSED,
+                    NoticeCode::UpdateUnused,
                     format!(
                         "{} is unused (declared in {}:{})",
                         item.name, item.manifest, item.line

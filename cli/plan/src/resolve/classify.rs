@@ -1,5 +1,6 @@
 use std::io;
 use std::path::{Component, Path};
+use std::slice;
 
 use super::packages::PackageCache;
 use super::{QueryFailure, QueryRunner, ResolveError, RuleGraph};
@@ -330,33 +331,34 @@ pub(crate) fn files_graph(
     workspace: &Path,
     runner: &dyn QueryRunner,
     startup_options: &[String],
-) -> Result<RuleGraph, ResolveError> {
+) -> Result<(RuleGraph, Vec<String>), ResolveError> {
     let labels: Vec<String> = files.iter().map(|file| file.label.clone()).collect();
-    RuleGraph::load_packages(workspace, runner, startup_options, &labels)
+    let packages = RuleGraph::load_packages(workspace, runner, startup_options, &labels)?;
+    packages.require_loaded(labels.iter().map(String::as_str))?;
+    let mut owners = packages.file_owners(&labels);
+    let unowned = without_owner(files, &packages);
+    if unowned.is_empty() {
+        return Ok((packages, owners));
+    }
+    let main = RuleGraph::load_main(workspace, runner, startup_options)?;
+    let missing = without_owner(&unowned, &main);
+    if !missing.is_empty() {
+        let _complete = main.require_complete()?;
+        return Err(no_owner_error(&missing));
+    }
+    let unowned: Vec<String> = unowned.into_iter().map(|file| file.label).collect();
+    owners.extend(main.file_owners(&unowned));
+    owners.sort();
+    owners.dedup();
+    Ok((main, owners))
 }
 
-pub(crate) fn owners_in_graph(
-    files: &[FileScope],
-    graph: &RuleGraph,
-) -> Result<Vec<String>, ResolveError> {
-    let labels: Vec<String> = files.iter().map(|file| file.label.clone()).collect();
-    graph.require_loaded(labels.iter().map(String::as_str))?;
-    let owners = graph.file_owners(&labels);
-    if owners.is_empty() {
-        return Err(no_owner_error(files));
-    }
-    if files.len() > 1 {
-        let owned = graph.inputs_of(&owners);
-        let missing: Vec<FileScope> = files
-            .iter()
-            .filter(|file| !owned.contains(file.label.as_str()))
-            .cloned()
-            .collect();
-        if !missing.is_empty() {
-            return Err(no_owner_error(&missing));
-        }
-    }
-    Ok(owners)
+fn without_owner(files: &[FileScope], graph: &RuleGraph) -> Vec<FileScope> {
+    files
+        .iter()
+        .filter(|file| graph.file_owners(slice::from_ref(&file.label)).is_empty())
+        .cloned()
+        .collect()
 }
 
 #[cfg(test)]
@@ -632,7 +634,7 @@ mod tests {
         write(&workspace, "pkg/BUILD.bazel", "").unwrap();
         write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
         write(&workspace, "pkg/b.py", "x = 1\n").unwrap();
-        let query = FakeQuery::new(vec![FakeQuery::ok("\n")]);
+        let query = FakeQuery::new(vec![FakeQuery::ok("\n"), FakeQuery::ok("\n")]);
         let err = resolve(&strings(&["pkg/a.py", "pkg/b.py"]), &workspace, &query, &[])
             .expect_err("orphans");
         assert_eq!(
@@ -642,7 +644,7 @@ mod tests {
                 labels: strings(&["//pkg:a.py", "//pkg:b.py"]),
             }
         );
-        assert_eq!(query.calls().len(), 1);
+        assert_eq!(query.calls().len(), 2);
     }
 
     #[test]
@@ -653,10 +655,13 @@ mod tests {
         write(&workspace, "pkg/owned.py", "x = 1\n").unwrap();
         write(&workspace, "pkg/orphan.py", "x = 1\n").unwrap();
         write(&workspace, "pkg/my orphan.py", "x = 1\n").unwrap();
-        let query = FakeQuery::new(vec![FakeQuery::ok(&graph_stdout(&[
-            graph_rule("//pkg:lib", &["//pkg:owned.py", "//other:dep"], &[]),
-            graph_rule("//other:dep", &["//other:x.py"], &[]),
-        ]))]);
+        let rules = || {
+            FakeQuery::ok(&graph_stdout(&[
+                graph_rule("//pkg:lib", &["//pkg:owned.py", "//other:dep"], &[]),
+                graph_rule("//other:dep", &["//other:x.py"], &[]),
+            ]))
+        };
+        let query = FakeQuery::new(vec![rules(), rules()]);
         let err = resolve(
             &strings(&["pkg/owned.py", "pkg/orphan.py", "pkg/my orphan.py"]),
             &workspace,
@@ -673,7 +678,32 @@ mod tests {
         );
         assert!(err.to_string().contains("pkg/orphan.py"), "{err}");
         assert!(err.to_string().contains("pkg/my orphan.py"), "{err}");
-        assert_eq!(query.calls().len(), 1);
+        assert_eq!(query.calls().len(), 2);
+    }
+
+    #[test]
+    fn a_file_that_only_another_package_uses_has_that_owner() {
+        let scratch = dx_test_scratch::tempdir("dx-resolve-test-other-package-");
+        let workspace = scratch.path().to_path_buf();
+        write(&workspace, "BUILD.bazel", "").unwrap();
+        write(&workspace, "pkg/BUILD.bazel", "").unwrap();
+        write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
+        write(&workspace, "pkg/exported.json", "{}\n").unwrap();
+        let library = graph_rule("//pkg:lib", &["//pkg:a.py"], &[]);
+        let packages = FakeQuery::ok(&graph_stdout(slice::from_ref(&library)));
+        let main = FakeQuery::ok(&graph_stdout(&[
+            library,
+            graph_rule("//:exports", &["//pkg:exported.json"], &[]),
+        ]));
+        let query = FakeQuery::new(vec![packages, main]);
+        let got = resolve(
+            &strings(&["pkg/a.py", "pkg/exported.json"]),
+            &workspace,
+            &query,
+            &[],
+        )
+        .expect("resolve");
+        assert_eq!(got.targets, strings(&["//:exports", "//pkg:lib"]));
     }
 
     #[test]
@@ -699,7 +729,7 @@ mod tests {
         let workspace = scratch.path().to_path_buf();
         write(&workspace, "pkg/BUILD.bazel", "").unwrap();
         write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
-        let query = FakeQuery::new(vec![FakeQuery::ok("\n")]);
+        let query = FakeQuery::new(vec![FakeQuery::ok("\n"), FakeQuery::ok("\n")]);
         let err = resolve(&strings(&["pkg/a.py", "pkg/a.py"]), &workspace, &query, &[])
             .expect_err("orphans");
         assert_eq!(
@@ -709,7 +739,7 @@ mod tests {
                 labels: strings(&["//pkg:a.py"]),
             }
         );
-        assert_eq!(query.calls().len(), 1);
+        assert_eq!(query.calls().len(), 2);
     }
 
     #[test]
@@ -718,7 +748,7 @@ mod tests {
         let workspace = scratch.path().to_path_buf();
         write(&workspace, "pkg/BUILD.bazel", "").unwrap();
         write(&workspace, "pkg/orphan.py", "x = 1\n").unwrap();
-        let query = FakeQuery::new(vec![FakeQuery::ok("\n")]);
+        let query = FakeQuery::new(vec![FakeQuery::ok("\n"), FakeQuery::ok("\n")]);
         let err = resolve(
             &strings(&["//z:z", "pkg/orphan.py"]),
             &workspace,
@@ -733,7 +763,7 @@ mod tests {
                 labels: strings(&["//pkg:orphan.py"]),
             }
         );
-        assert_eq!(query.calls().len(), 1);
+        assert_eq!(query.calls().len(), 2);
     }
 
     #[test]
@@ -986,7 +1016,7 @@ mod tests {
         let workspace = scratch.path().to_path_buf();
         write(&workspace, "pkg/BUILD.bazel", "").unwrap();
         write(&workspace, "pkg/orphan.py", "x = 1\n").unwrap();
-        let query = FakeQuery::new(vec![FakeQuery::ok("\n")]);
+        let query = FakeQuery::new(vec![FakeQuery::ok("\n"), FakeQuery::ok("\n")]);
         let err =
             resolve(&strings(&["pkg/orphan.py"]), &workspace, &query, &[]).expect_err("orphan");
         assert_eq!(

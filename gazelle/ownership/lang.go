@@ -1,8 +1,8 @@
 package ownership
 
 import (
-	"encoding/xml"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -195,36 +195,52 @@ type fileHead struct {
 }
 
 type headCache struct {
-	dir   string
-	pkg   string
+	args  language.GenerateArgs
 	rep   common.Reporter
 	heads map[string]fileHead
 }
 
 func newHeadCache(args language.GenerateArgs, rep common.Reporter) *headCache {
-	return &headCache{dir: args.Dir, pkg: args.Rel, rep: rep, heads: map[string]fileHead{}}
+	return &headCache{args: args, rep: rep, heads: map[string]fileHead{}}
 }
 
 func (c *headCache) read(name string) fileHead {
 	if head, ok := c.heads[name]; ok {
 		return head
 	}
-	data, err := readHead(filepath.Join(c.dir, name))
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		common.FailRead(c.rep.Fail, languageName, c.pkg, name, err)
+	head, err := readHead(filepath.Join(c.args.Dir, name))
+	if err != nil {
+		if isYAML(name) && !listedInFamily(c.args.File, name) {
+			fmt.Fprintf(os.Stderr, "%s: %s: skipped %s: %v\n", languageName, c.args.Rel, name, err)
+		} else {
+			common.FailRead(c.rep.Fail, languageName, c.args.Rel, name, err)
+		}
 	}
-	head := fileHead{data: data, ok: err == nil}
 	c.heads[name] = head
 	return head
 }
 
-func readHead(name string) ([]byte, error) {
+func readHead(name string) (fileHead, error) {
+	info, err := os.Stat(name)
+	if errors.Is(err, fs.ErrNotExist) || err == nil && !info.Mode().IsRegular() {
+		return fileHead{}, nil
+	}
+	if err != nil {
+		return fileHead{}, err
+	}
 	file, err := os.Open(name)
 	if err != nil {
-		return nil, err
+		return fileHead{}, err
 	}
 	defer file.Close()
-	return io.ReadAll(io.LimitReader(file, sniffBytes))
+	data, err := io.ReadAll(io.LimitReader(file, sniffBytes))
+	return fileHead{data: data, ok: err == nil}, err
+}
+
+func listedInFamily(file *rule.File, name string) bool {
+	return file != nil && slices.ContainsFunc(file.Rules, func(r *rule.Rule) bool {
+		return slices.ContainsFunc(families, func(f family) bool { return f.kind == r.Kind() }) && slices.Contains(common.LocalSources(file, r, "srcs"), name)
+	})
 }
 
 func kinds() map[string]rule.KindInfo {
@@ -338,7 +354,7 @@ func msixRule(args language.GenerateArgs, read readFunc, rep common.Reporter) *r
 		return nil
 	}
 	binary := soleBinary(args)
-	if binary == "" {
+	if binary == "" || handwrittenMsix(args.File, binary) {
 		return nil
 	}
 	data, ok := read(msixManifest)
@@ -346,15 +362,12 @@ func msixRule(args language.GenerateArgs, read readFunc, rep common.Reporter) *r
 		return nil
 	}
 	var m appxManifest
-	if err := xml.Unmarshal(data, &m); err != nil {
+	if err := common.NewXMLDecoder(data).Decode(&m); err != nil {
 		rep.Fail(common.InPackage(args.Rel), "%s: %s: parse %s: %v", languageName, args.Rel, msixManifest, err)
 		return nil
 	}
 	logo := path.Clean(strings.ReplaceAll(m.Logo, `\`, "/"))
 	if m.Identity.Name == "" || m.Identity.Publisher == "" || m.Identity.Version == "" || !strings.HasSuffix(strings.ToLower(logo), ".png") || path.IsAbs(logo) || logo == ".." || strings.HasPrefix(logo, "../") {
-		return nil
-	}
-	if handwrittenMsix(args.File, binary, m.Identity.Name) {
 		return nil
 	}
 	r := rule.NewRule(msixKind, binary+msixSuffix)
@@ -370,10 +383,17 @@ func msixRule(args language.GenerateArgs, read readFunc, rep common.Reporter) *r
 	return r
 }
 
-func handwrittenMsix(file *rule.File, binary, identity string) bool {
-	return file != nil && slices.ContainsFunc(file.Rules, func(r *rule.Rule) bool {
-		return r.Kind() == msixKind && r.Name() != binary+msixSuffix && r.AttrString("identity_name") == identity
-	})
+func handwrittenMsix(file *rule.File, binary string) bool {
+	if file == nil {
+		return false
+	}
+	var names []string
+	for _, r := range file.Rules {
+		if r.Kind() == msixKind {
+			names = append(names, r.Name())
+		}
+	}
+	return len(names) > 0 && !slices.Contains(names, binary+msixSuffix)
 }
 
 func msixStale(existing *rule.Rule, files []string) bool {

@@ -1,11 +1,9 @@
-use dx_audit::advisory::CODE_ADVISORY_REFRESH_FAILED;
 use dx_audit::advisory_live::AdvisoryLoadError;
 use dx_audit::exception::SecurityProblem;
 use dx_audit::license_policy::PolicyProblem;
 use dx_error::DxError;
+use dx_error::code::ErrorCode;
 use dx_exec_core::audit_policy::PolicyError;
-use dx_exec_core::common::CODE_AUDIT_FAILED;
-use dx_exec_core::common::CODE_OFFLINE_REQUIRED;
 use std::io::Error;
 
 #[derive(Debug, thiserror::Error)]
@@ -92,13 +90,13 @@ impl From<AdvisoryLoadError> for AuditError {
 impl AuditError {
     #[inline]
     #[must_use]
-    pub const fn code(&self) -> &'static str {
+    pub const fn code(&self) -> ErrorCode {
         match *self {
             Self::AdvisoryUnsupported { .. }
             | Self::AdvisoryUtf8 { .. }
             | Self::AdvisoryParse { .. }
-            | Self::AdvisoryFetch { .. } => CODE_ADVISORY_REFRESH_FAILED,
-            Self::OfflineRequired { .. } => CODE_OFFLINE_REQUIRED,
+            | Self::AdvisoryFetch { .. } => ErrorCode::AdvisoryRefreshFailed,
+            Self::OfflineRequired { .. } => ErrorCode::OfflineRequired,
             Self::NoOwningSet { .. }
             | Self::Read { .. }
             | Self::NotUtf8 { .. }
@@ -107,7 +105,7 @@ impl AuditError {
             | Self::LockUnsupported { .. }
             | Self::LicenseInvalid { .. }
             | Self::SecurityInvalid(_)
-            | Self::Hub(_) => CODE_AUDIT_FAILED,
+            | Self::Hub(_) => ErrorCode::AuditFailed,
         }
     }
 }

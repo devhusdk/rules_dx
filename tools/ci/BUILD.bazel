@@ -566,6 +566,7 @@ rust_test(
         "disk_watch.sh",
         "test_timings.sh",
         "//.github:workflows",
+        "//tools/ci/evidence:scripts",
         "//tools/prebuilt:build.sh",
         "//tools/prebuilt:release.sh",
     ],

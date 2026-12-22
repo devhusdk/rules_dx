@@ -23,3 +23,5 @@ enable = false
 
 [output.html.search]
 enable = true
+boost-title = 1
+boost-hierarchy = 4

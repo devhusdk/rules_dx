@@ -5,15 +5,10 @@ load("@rules_dx//zig:defs.bzl", "zig_library", "zig_test")
 
 package(default_visibility = ["//zig/tests/fixtures/zig_app:__subpackages__"])
 
-exports_files(
-    [
-        "VERSION",
-        "catalog.zig",
-        "catalog_test.zig",
-        "items.tsv",
-    ],
-    visibility = ["//visibility:public"],
-)
+exports_files([
+    "catalog.zig",
+    "catalog_test.zig",
+])
 
 genrule(
     name = "schema_zig",

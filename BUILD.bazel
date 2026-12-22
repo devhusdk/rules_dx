@@ -42,11 +42,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 # gazelle:exclude haskell/tests/fixtures/bench/bench_src
 # gazelle:exclude haskell/private/coverage/src
 # gazelle:exclude haskell/tests/fixtures/stack/src
-# gazelle:exclude tools/testing/hermetic/consumers/proto_bindings
 # gazelle:exclude tools/testing/hermetic/consumers/cc_fixture
-# gazelle:exclude tools/testing/hermetic/consumers/cpp_rust
-# gazelle:exclude tools/testing/hermetic/consumers/python
-# gazelle:exclude tools/testing/hermetic/consumers/scala_scalafix
 # gazelle:exclude flutter/tests/fixtures/flutter_app/ios/Runner
 # gazelle:exclude java/private/jmh
 # gazelle:exclude go/tests/fixtures
@@ -705,15 +701,6 @@ real_source_target(
         "//toolchains/zig:BUILD.bazel",
         "//tools/docs/fortran/fixture:BUILD.bazel",
         "//tools/docs/python/fixture:BUILD.bazel",
-        "//tools/testing/hermetic:consumers/cpp_rust/cc_rs/crate.BUILD.bazel",
-        "//tools/testing/hermetic:consumers/proto_bindings/root.BUILD.bazel",
-        "//tools/testing/hermetic:consumers/proto_bindings/roundtrip/roundtrip.BUILD.bazel",
-        "//tools/testing/hermetic:consumers/python/cli.BUILD.bazel",
-        "//tools/testing/hermetic:consumers/python/core.BUILD.bazel",
-        "//tools/testing/hermetic:consumers/python/root.BUILD.bazel",
-        "//tools/testing/hermetic:consumers/python/service.BUILD.bazel",
-        "//tools/testing/hermetic:consumers/scala_scalafix/app.BUILD.bazel",
-        "//tools/testing/hermetic:consumers/scala_scalafix/root.BUILD.bazel",
         "//gazelle/common/fixture:BUILD.bazel",
         "//gazelle/common/linktest:BUILD.bazel",
         "//gazelle/common/treetest:BUILD.bazel",

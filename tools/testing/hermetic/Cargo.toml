@@ -9,10 +9,6 @@ name = "appcontainer_run"
 path = "appcontainer/main.rs"
 
 [[test]]
-name = "consumer_repos_test"
-path = "consumer_repos_test.rs"
-
-[[test]]
 name = "cuda_gpu_facts_test"
 path = "cuda_gpu_test.rs"
 

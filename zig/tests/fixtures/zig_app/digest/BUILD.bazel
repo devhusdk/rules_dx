@@ -6,15 +6,10 @@ load("//core:platform_key.bzl", "on_windows")
 
 package(default_visibility = ["//zig/tests/fixtures/zig_app:__subpackages__"])
 
-exports_files(
-    [
-        "digest.c",
-        "digest.h",
-        "digest.zig",
-        "digest_test.zig",
-    ],
-    visibility = ["//visibility:public"],
-)
+exports_files([
+    "digest.zig",
+    "digest_test.zig",
+])
 
 cc_library(
     name = "digest_c",

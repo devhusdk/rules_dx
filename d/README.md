@@ -87,6 +87,14 @@ d_binary(
 
 Packages from the `@dub` hub keep their warnings as warnings.
 
+`dscanner` and `typos` lint D by default. To typecheck with the D compiler,
+turn on `ldc` in `dx.toml`:
+
+```toml
+[families.d]
+typecheck = ["+ldc"]
+```
+
 `dx format` has no D formatter.
 
 ## Coverage

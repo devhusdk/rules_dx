@@ -99,7 +99,8 @@ dx lint
 and reports syntax and AST errors. It also fails on
 `catch unreachable`, `catch {}`, `std.debug.print` outside tests,
 `@panic("TODO...")`, and `@ptrCast`, `@alignCast` or `@intCast` without a
-`// SAFETY:` comment. `docs/cli/commands/quality.md` lists the rule IDs.
+`// SAFETY:` comment. [Quality](../docs/cli/commands/quality.md)
+lists the rule IDs.
 
 To typecheck, turn on `zig` in `dx.toml`:
 

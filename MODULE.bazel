@@ -424,6 +424,7 @@ single_version_override(
         "//patches/apple_support:registered_toolchains_lazy.patch",
         "//patches/apple_support:http_dmg_reproducible.patch",
         "//patches/apple_support:zip7_macos_x86_64.patch",
+        "//patches/apple_support:host_actions_path_mapping.patch",
     ],
     version = "2.14.0",
 )

@@ -54,7 +54,7 @@ mod tests {
     }
 
     fn assert_refused(done: &Output, reason: &str) {
-        let stderr = dx_testing::exit_codes::stderr(&done);
+        let stderr = dx_testing::exit_codes::stderr(done);
         assert_eq!(done.status.code(), Some(1i32), "{stderr}");
         assert!(stderr.contains(reason), "{stderr}");
     }

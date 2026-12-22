@@ -8,7 +8,6 @@ load("//cc/private/quality:cc.bzl", "real_cc_format_aspect", "real_cc_lint_aspec
 load("//cloudformation/private/quality:cloudformation.bzl", "real_cloudformation_lint_aspect")
 load("//cmake/private/quality:cmake.bzl", "real_cmake_format_aspect", "real_cmake_lint_aspect")
 load("//core/quality:families/protobuf.bzl", "real_protobuf_format_aspect", "real_protobuf_lint_aspect")
-load("//core/quality:families/thrift.bzl", "real_thrift_lint_aspect")
 load("//core/quality/testdata:config_subject.bzl", "config_subject_rule")
 load("//d/private/quality:d.bzl", "real_d_lint_aspect")
 load("//dart/private/quality:dart.bzl", "real_dart_format_aspect", "real_dart_lint_aspect")
@@ -38,6 +37,7 @@ load("//scala/private/quality:scala.bzl", "real_scala_format_aspect", "real_scal
 load("//sql/private/quality:sql.bzl", "real_sql_format_aspect", "real_sql_lint_aspect")
 load("//swift/private/quality:swift.bzl", "real_swift_format_aspect", "real_swift_lint_aspect")
 load("//terraform/private/quality:terraform.bzl", "real_terraform_format_aspect", "real_terraform_lint_aspect")
+load("//thrift/private/quality:thrift.bzl", "real_thrift_lint_aspect")
 load("//zig/private/quality:zig.bzl", "real_zig_format_aspect", "real_zig_lint_aspect")
 
 visibility(["//..."])

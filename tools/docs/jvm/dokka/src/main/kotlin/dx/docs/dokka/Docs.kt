@@ -33,27 +33,20 @@ import org.jetbrains.dokka.model.doc.Text
 import org.jetbrains.dokka.model.doc.Throws
 import org.jetbrains.dokka.model.doc.Ul
 
-/** The parts of one KDoc comment, as Markdown. */
 internal data class Doc(
-    /** The Markdown body. */
     val body: String,
-    /** The Markdown text of each parameter, by name. */
     val params: Map<String, String>,
-    /** The Markdown text of the return value, or null. */
     val returns: String?,
 ) {
     companion object {
-        /** The doc of a declaration without a comment. */
         val EMPTY = Doc("", emptyMap(), null)
     }
 }
 
-/** Converts Dokka's doc tags to the Markdown the shared site renders. */
 internal object Docs {
     private const val BREAK = "\n\n"
     private val MAX_BLANKS = Regex("\n{3,}")
 
-    /** Renders a documentation node; links become `jvm:` targets for the converter. */
     fun render(node: DocumentationNode?): Doc {
         if (node == null) {
             return Doc.EMPTY

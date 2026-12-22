@@ -74,6 +74,7 @@ rust_library(
     crate_root = "src/lib.rs",
     rustc_env_files = ["//rust:build_script_cc_env_rustc_env"],
     visibility = VIS_CLI + [
+        "//.devcontainer:__pkg__",
         "//core/modules:__pkg__",
         "//core/quality:__pkg__",
         "//core/quality/tests:__pkg__",
@@ -100,6 +101,7 @@ rust_library(
         "//cli/module_bazel:dx_module_bazel",
         "//cli/path:dx_path",
         "//cli/path_resolve:dx_path_resolve",
+        "//cli/portable_name:dx_portable_name",
         "//cli/process_core:dx_process_core",
         "//cli/semver:dx_semver",
         "//cli/tree_digest:dx_tree_digest",
@@ -272,6 +274,7 @@ rust_test(
         "//cli/os_sys_core:dx_os_sys_core",
         "//cli/path:dx_path",
         "//cli/path_resolve:dx_path_resolve",
+        "//cli/portable_name:dx_portable_name",
         "//cli/process_core:dx_process_core",
         "//cli/semver:dx_semver",
         "//cli/test_git:dx_test_git",

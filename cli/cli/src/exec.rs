@@ -1,30 +1,20 @@
 mod auto_sync;
 #[cfg(test)]
 mod changed_coverage_tests;
-mod clean;
 
 pub mod first_run;
-mod fuzz;
-mod generate;
 pub(crate) mod ide_refresh;
-mod lock;
-mod lock_tools;
 mod managed;
 mod managed_codegen;
 mod managed_env;
 mod managed_prepare;
 mod managed_staging;
 pub mod preset_sync;
-mod profile_report;
 pub mod remote_cache;
-mod run;
-mod security_verify;
 mod sync_prune;
-mod test_filter;
 #[cfg(test)]
 pub(crate) mod test_support;
 mod umbrella;
-mod workflow;
 #[cfg(test)]
 mod worktree_tests;
 use crate::adopt;
@@ -60,7 +50,7 @@ pub(crate) fn execute_until(
     withdraw: &dyn Fn() -> bool,
 ) -> i32 {
     if invocation.command == Command::Run && !invocation.here {
-        return run::execute_run_until(invocation, env, withdraw);
+        return dx_exec_workflow::execute_run_until(invocation, env, withdraw);
     }
     execute(invocation, env)
 }
@@ -325,7 +315,7 @@ fn init_then_generate(invocation: &Invocation, env: Env<'_>) -> i32 {
     let mut generate = invocation.clone();
     generate.command = Command::Generate;
     generate.targets = Vec::new();
-    let generate_code = generate::execute_generate(
+    let generate_code = dx_exec_generate::execute_generate(
         &generate,
         Env {
             workspace: &root,
@@ -405,17 +395,17 @@ fn dispatch_inner(invocation: &Invocation, env: Env<'_>) -> i32 {
         | Command::Coverage
         | Command::Run
         | Command::Deploy
-        | Command::Fetch => workflow::execute_workflow(invocation, env),
-        Command::Generate => generate::execute_generate(invocation, env),
-        Command::Clean => clean::execute_clean(
+        | Command::Fetch => dx_exec_workflow::execute_workflow(invocation, env),
+        Command::Generate => dx_exec_generate::execute_generate(invocation, env),
+        Command::Clean => dx_exec_clean::execute_clean(
             invocation,
             env,
             dx_atomic_fs::commit::DEFAULT_COMMIT_LOCK_TIMEOUT,
         ),
-        Command::Lock => lock::execute_lock(invocation, env),
+        Command::Lock => dx_exec_lock::execute_lock(invocation, env),
         Command::Sync => managed::execute_managed(invocation, env),
         Command::Security if invocation.verify.is_some() => {
-            security_verify::execute_verify(invocation, env)
+            dx_exec_security::execute_verify(invocation, env)
         }
         Command::Security | Command::License => dx_exec_audit::execute_audit(invocation, env),
         Command::Update => dx_exec_update::execute_update(invocation, env, &dispatch_inner),
@@ -424,7 +414,7 @@ fn dispatch_inner(invocation: &Invocation, env: Env<'_>) -> i32 {
             dx_exec_quality::execute_quality(invocation, env)
         }
         Command::Worktree => dx_exec_worktree::execute_worktree(invocation, env),
-        Command::Fuzz => fuzz::execute_fuzz(invocation, env),
+        Command::Fuzz => dx_exec_fuzz::execute_fuzz(invocation, env),
     }
 }
 

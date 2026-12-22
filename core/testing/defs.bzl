@@ -15,6 +15,14 @@ DxConfigInfo = provider(
     },
 )
 
+def coverage_subject_settings():
+    """Returns the settings of a `bazel coverage` run, which coverage tests share so their subjects share configurations."""
+    return {
+        "//command_line_option:collect_code_coverage": True,
+        "//command_line_option:instrument_test_targets": True,
+        "//command_line_option:instrumentation_filter": "^//",
+    }
+
 def fake_file(**fields):
     """Builds a stand-in File with the given fields for BUILD files."""
     return struct(**fields)

@@ -12,26 +12,22 @@ visibility(["//core/quality/testdata", "//scala/tests", "//tools/testing/conform
 TOOLS = {
     "scalac": {
         "capabilities": ["typecheck"],
-        "engine": "split",
         "kind": "upstream",
         "resources": "heavy",
         "shard": "scala",
-        "split_typecheck": True,
     },
     "scalafix": {
         "capabilities": ["lint"],
         "config": real_config_flag("//config:config_scalafix"),
-        "engine": "split",
         "kind": "executable",
-        "resources": "heavy",
+        "resources": "jvm_lint",
         "shard": "scala",
     },
     "scalafmt": {
         "capabilities": ["format"],
         "config": real_config_flag("//config:config_scalafmt"),
-        "engine": "split",
         "kind": "file",
-        "resources": "heavy",
+        "resources": "light",
         "shard": "scala",
     },
 }

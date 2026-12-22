@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use crate::protocol::LaunchError;
 use dx_atomic_fs::StagedFile;
-use dx_error::stdio;
+use dx_error::{docs_url, stdio};
 use dx_http::{Client, Error as HttpError, Settings};
 #[cfg(unix)]
 use dx_os_sys::signals;
@@ -15,7 +15,10 @@ const MAX_BINARY_BYTES: u64 = 512 * 1024 * 1024;
 const MAX_SIDECAR_BYTES: u64 = 4 * 1024;
 
 const NO_FALLBACK: &str = "; no other dx version runs instead";
-const NEXT_STEP: &str = "; check network and proxy settings, see https://github.com/devhusdk/rules_dx/blob/main/docs/proxy-and-ca.md";
+const NEXT_STEP: &str = concat!(
+    "; check network and proxy settings, see ",
+    docs_url!("proxy-and-ca")
+);
 
 #[cfg(windows)]
 static INTERRUPT_PATH: std::sync::Mutex<Option<PathBuf>> = std::sync::Mutex::new(None);
@@ -344,7 +347,7 @@ fn clear_interrupt() {
 mod tests {
     use super::{download_failed_message, http_status_message, mismatch_message};
 
-    const DOC: &str = "see https://github.com/devhusdk/rules_dx/blob/main/docs/proxy-and-ca.md";
+    const DOC: &str = "see https://devhusdk.github.io/rules_dx/docs/proxy-and-ca.html";
 
     #[test]
     fn mismatch_points_at_retry_and_proxies() {

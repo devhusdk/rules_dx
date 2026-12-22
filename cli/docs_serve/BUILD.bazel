@@ -12,7 +12,7 @@ rust_library(
     srcs = ["src/lib.rs"],
     crate_name = "dx_docs_serve",
     crate_root = "src/lib.rs",
-    deps = ["//cli/path:dx_path"],
+    deps = ["//cli/portable_name:dx_portable_name"],
 )
 
 rust_test(

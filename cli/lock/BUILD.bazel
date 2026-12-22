@@ -53,7 +53,6 @@ rust_test(
         "@dx_crates//globset",
         "@dx_crates//serde",
         "@dx_crates//serde_json",
-        "@dx_crates//tempfile",
     ],
 )
 

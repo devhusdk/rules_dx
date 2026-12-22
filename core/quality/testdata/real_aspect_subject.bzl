@@ -361,6 +361,7 @@ REAL_SUBJECT_BY_CLASS = {
     "fsharp": real_dotnet_aspect_subject,
     "go": real_go_aspect_subject,
     "haskell": real_haskell_aspect_subject,
+    "html_template": _real_aspect_subject,
     "java": real_jvm_aspect_subject,
     "kotlin": real_kotlin_aspect_subject,
     "objc": real_cc_aspect_subject,

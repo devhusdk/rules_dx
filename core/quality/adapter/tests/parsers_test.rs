@@ -1482,7 +1482,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        tombi::parse_tombi(input, input, code, files)
+        tombi::parse_tombi(input, input, code, files, Path::new("/"))
     }
 
     fn fuzz_typos(

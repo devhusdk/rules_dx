@@ -101,7 +101,7 @@ fn maven_lock_label() -> String {
                 .is_some_and(|ext| ext.eq_ignore_ascii_case("json"))
         })
         .unwrap_or_default();
-    format!("\"//third_party/jvm:{lock}\"")
+    format!("\"//java/private/deps:{lock}\"")
 }
 
 fn maven_install_artifacts(text: &str) -> Option<&str> {

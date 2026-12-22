@@ -263,7 +263,7 @@ mod tests {
     #[test]
     fn root_module_keeps_root_only_go_deps_tags_out() {
         let source = dx_testing::read_runfiles("MODULE.bazel");
-        let go_sum = dx_testing::read_runfiles("third_party/go/go.sum");
+        let go_sum = dx_testing::read_runfiles("go/private/deps/go.sum");
         let problems = go_deps_violations(&source, &go_sum);
         assert!(problems.is_empty(), "{}", problems.join("\n"));
     }

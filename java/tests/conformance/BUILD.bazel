@@ -96,7 +96,7 @@ dx_conformance_suite(
         "binary": ":lock_hello",
         "ecosystem": "java",
         "expected": "hello lock",
-        "lockfile": "//third_party/jvm:maven_install.json",
+        "lockfile": "//java/private/deps:maven_install.json",
         "manifest": "jvm_deps.toml",
         "package": "junit:junit",
         "stale": "maven_install.stale.json",

@@ -430,7 +430,7 @@ single_version_override(
 )
 
 gazelle_go_deps = use_extension("@gazelle//:extensions.bzl", "go_deps")
-gazelle_go_deps.from_file(go_mod = "//third_party/go:go.mod")
+gazelle_go_deps.from_file(go_mod = "//go/private/deps:go.mod")
 
 go_repository = use_repo_rule("@gazelle//internal:go_repository.bzl", "go_repository")
 
@@ -749,7 +749,7 @@ use_repo(
 nuget = use_extension("//csharp:extensions.bzl", "nuget")
 nuget.lock(
     name = "nuget",
-    lock = "//third_party/dotnet:nuget.lock.json",
+    lock = "//dotnet/private/deps:nuget.lock.json",
 )
 use_repo(
     nuget,
@@ -760,7 +760,7 @@ use_repo(
     "nuget.referencetrimmer",
 )
 
-paket = use_extension("//third_party/dotnet:extension.bzl", "paket")
+paket = use_extension("//dotnet/private/deps:extension.bzl", "paket")
 paket.parse(
     dependencies = "@rules_dotnet//:paket.dependencies",
     groups = ["rules_dotnet_nuget_packages"],
@@ -784,14 +784,14 @@ maven = use_extension(
     "maven",
     dev_dependency = True,
 )
-maven.from_toml(libs_versions_toml = "//third_party/jvm:libs.versions.toml")
+maven.from_toml(libs_versions_toml = "//java/private/deps:libs.versions.toml")
 maven.install(
     fail_if_repin_required = True,
     known_contributing_modules = [
         "grpc-java",
         "protobuf",
     ],
-    lock_file = "//third_party/jvm:maven_install.json",
+    lock_file = "//java/private/deps:maven_install.json",
     repositories = [
         "https://maven-central.storage-download.googleapis.com/maven2",
         "https://repo1.maven.org/maven2",
@@ -804,7 +804,7 @@ maven.install(
         "rules_android",
         "rules_flutter",
     ],
-    lock_file = "//third_party/jvm:rules_android_maven_install.json",
+    lock_file = "//java/private/deps:rules_android_maven_install.json",
     repositories = [
         "https://maven.google.com",
         "https://repo1.maven.org/maven2",
@@ -812,12 +812,12 @@ maven.install(
 )
 maven.from_toml(
     name = "dx_scala3_test",
-    libs_versions_toml = "//third_party/jvm:scala3_test/libs.versions.toml",
+    libs_versions_toml = "//java/private/deps:scala3_test/libs.versions.toml",
 )
 maven.install(
     name = "dx_scala3_test",
     fail_if_repin_required = True,
-    lock_file = "//third_party/jvm:scala3_test/maven_install.json",
+    lock_file = "//java/private/deps:scala3_test/maven_install.json",
     repositories = [
         "https://maven-central.storage-download.googleapis.com/maven2",
         "https://repo1.maven.org/maven2",
@@ -828,12 +828,12 @@ use_repo(maven, "dx_scala3_test", "maven", "rules_android_maven")
 maven_tools = use_extension("@rules_jvm_external//:extensions.bzl", "maven")
 maven_tools.from_toml(
     name = "dx_scalafix",
-    libs_versions_toml = "//third_party/jvm:scalafix/libs.versions.toml",
+    libs_versions_toml = "//java/private/deps:scalafix/libs.versions.toml",
 )
 maven_tools.install(
     name = "dx_scalafix",
     fail_if_repin_required = True,
-    lock_file = "//third_party/jvm:scalafix/maven_install.json",
+    lock_file = "//java/private/deps:scalafix/maven_install.json",
     repositories = [
         "https://maven-central.storage-download.googleapis.com/maven2",
         "https://repo1.maven.org/maven2",
@@ -841,7 +841,7 @@ maven_tools.install(
 )
 maven_tools.from_toml(
     name = "dx_dokka",
-    libs_versions_toml = "//third_party/jvm:dokka/libs.versions.toml",
+    libs_versions_toml = "//java/private/deps:dokka/libs.versions.toml",
 )
 maven_tools.install(
     name = "dx_dokka",
@@ -850,7 +850,7 @@ maven_tools.install(
         "org.jetbrains.kotlin:kotlin-stdlib-common",
     ],
     fail_if_repin_required = True,
-    lock_file = "//third_party/jvm:dokka/maven_install.json",
+    lock_file = "//java/private/deps:dokka/maven_install.json",
     repositories = [
         "https://maven-central.storage-download.googleapis.com/maven2",
         "https://repo1.maven.org/maven2",
@@ -2193,7 +2193,7 @@ ruby = use_extension("//ruby:extensions.bzl", "ruby")
 ruby.toolchain(name = "ruby")
 ruby.lock(
     name = "gems",
-    lock = "//third_party/ruby:ruby.lock.json",
+    lock = "//ruby/private/deps:ruby.lock.json",
 )
 use_repo(ruby, "dx_ruby_toolchains", "gems", "ruby")
 
@@ -3799,7 +3799,7 @@ use_repo(
 powershell = use_extension("//powershell:extensions.bzl", "powershell")
 powershell.lock(
     name = "psgallery",
-    lock = "//third_party/powershell:powershell.lock.json",
+    lock = "//powershell/private/deps:powershell.lock.json",
 )
 use_repo(powershell, "psgallery")
 

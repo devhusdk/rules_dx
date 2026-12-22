@@ -427,3 +427,31 @@ def ghc_profiling_inputs_tests(name, target, size, target_compatible_with):
     _ghc_profiling_inputs_off_test(name = name + "_off", size = size, target_under_test = target, target_compatible_with = target_compatible_with)
     _ghc_profiling_inputs_on_test(name = name + "_on", size = size, target_under_test = target, target_compatible_with = target_compatible_with)
     native.test_suite(name = name, tests = [name + "_off", name + "_on"])
+
+_MACH_O_TOOLS = ["llvm-install-name-tool", "llvm-nm", "llvm-otool"]
+
+_HOST_MACH_O_TOOLS = ["/usr/bin/codesign", "/usr/bin/install_name_tool", "/usr/bin/nm", "/usr/bin/otool"]
+
+def _ghc_mach_o_tools_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    text = "\n".join([part for a in analysistest.target_actions(env) for part in [a.content or ""] + (a.argv or [])])
+    asserts.equals(env, [], [tool for tool in _HOST_MACH_O_TOOLS if tool in text])
+    for mnemonic in ctx.attr.mnemonics:
+        actions = actions_with_mnemonic(env, mnemonic)
+        asserts.true(env, len(actions) > 0, "no %s action" % mnemonic)
+        for action in actions:
+            names = [f.basename for f in action.inputs.to_list()]
+            asserts.equals(env, [], [tool for tool in _MACH_O_TOOLS if tool not in names], "%s has no pinned tool" % mnemonic)
+    return analysistest.end(env)
+
+_ghc_mach_o_tools_test = analysistest.make(
+    _ghc_mach_o_tools_test_impl,
+    attrs = {"mnemonics": attr.string_list()},
+)
+
+def ghc_mach_o_tools_tests(name, library, binary, size, target_compatible_with):
+    """Asserts GHC actions on macOS read and change Mach-O files with the pinned LLVM tools, not with the host's Xcode."""
+    macos = target_compatible_with + ["@platforms//os:macos"]
+    _ghc_mach_o_tools_test(name = name + "_library", size = size, target_under_test = library, mnemonics = ["HaskellBuildLibrary", "HaskellLinkDynamicLibrary"], target_compatible_with = macos)
+    _ghc_mach_o_tools_test(name = name + "_binary", size = size, target_under_test = binary, mnemonics = ["HaskellBuildBinary", "HaskellLinkBinary"], target_compatible_with = macos)
+    native.test_suite(name = name, tests = [name + "_binary", name + "_library"])

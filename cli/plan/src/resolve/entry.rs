@@ -3,10 +3,15 @@ use std::path::Path;
 use dx_process::Scope;
 
 use super::{
-    PackageCache, QueryFailure, QueryRunner, ResolveError, ResolvedScope, SelectionContext,
-    classify_generate_scopes, classify_scopes, exclude, files_graph, owners_in_graph,
-    query::run_query_file, tests_for_owners,
+    PackageCache, QueryRunner, ResolveError, ResolvedScope, classify_generate_scopes,
+    classify_scopes, exclude, files_graph, owners_in_graph, run_label_query_file, tests_for_owners,
 };
+
+#[derive(Clone, Copy)]
+enum FileTargets {
+    Owners,
+    Tests,
+}
 
 #[inline]
 pub fn resolve(
@@ -16,7 +21,13 @@ pub fn resolve(
     startup_options: &[String],
 ) -> Result<ResolvedScope, ResolveError> {
     let excludes = exclude::load(workspace)?;
-    let resolved = expand(scopes, workspace, runner, startup_options)?;
+    let resolved = expand(
+        scopes,
+        workspace,
+        runner,
+        startup_options,
+        FileTargets::Owners,
+    )?;
     exclude::apply(resolved, &excludes, scopes)
 }
 
@@ -37,15 +48,20 @@ pub fn resolve_for_generate(
 }
 
 #[inline]
-pub fn resolve_for_test_with_selection(
+pub fn resolve_for_test(
     scopes: &[String],
     workspace: &Path,
     runner: &dyn QueryRunner,
     startup_options: &[String],
-    selection: &SelectionContext,
 ) -> Result<ResolvedScope, ResolveError> {
     let excludes = exclude::load(workspace)?;
-    let resolved = expand_for_test(scopes, workspace, runner, startup_options, selection)?;
+    let resolved = expand(
+        scopes,
+        workspace,
+        runner,
+        startup_options,
+        FileTargets::Tests,
+    )?;
     exclude::apply(resolved, &excludes, scopes)
 }
 
@@ -54,25 +70,18 @@ pub fn exclude_test_support(
     mut resolved: ResolvedScope,
     workspace: &Path,
     runner: &dyn QueryRunner,
-    selection: &SelectionContext,
+    startup_options: &[String],
 ) -> Result<ResolvedScope, ResolveError> {
     let Some(expression) = exclude::test_support_query(&resolved) else {
         return Ok(resolved);
     };
-    let label = "testonly support targets";
-    let support = run_query_file(&expression, label, workspace, runner, |file| {
-        selection
-            .selection_query_file_argv("query", &[], file)
-            .map_err(|error| {
-                ResolveError::query(
-                    label,
-                    QueryFailure::Prepare {
-                        detail: error.to_string(),
-                    },
-                )
-            })
-    })?;
-    resolved.excluded.extend(support);
+    resolved.excluded.extend(run_label_query_file(
+        &expression,
+        "testonly support targets",
+        workspace,
+        runner,
+        startup_options,
+    )?);
     Ok(resolved)
 }
 
@@ -108,6 +117,7 @@ fn expand(
     workspace: &Path,
     runner: &dyn QueryRunner,
     startup_options: &[String],
+    wanted: FileTargets,
 ) -> Result<ResolvedScope, ResolveError> {
     if scopes.is_empty() {
         return Ok(whole_repo());
@@ -120,42 +130,13 @@ fn expand(
     let mut targets = classified.labels;
     if !classified.files.is_empty() {
         let graph = files_graph(&classified.files, workspace, runner, startup_options)?;
-        targets.extend(owners_in_graph(&classified.files, &graph)?);
+        let file_owners = owners_in_graph(&classified.files, &graph)?;
+        targets.extend(match wanted {
+            FileTargets::Owners => file_owners,
+            FileTargets::Tests => tests_for_owners(file_owners, &graph)?,
+        });
     }
     targets.extend(classified.patterns);
-    targets.sort();
-    targets.dedup();
-    Ok(owners(targets))
-}
-
-fn expand_for_test(
-    scopes: &[String],
-    workspace: &Path,
-    runner: &dyn QueryRunner,
-    startup_options: &[String],
-    selection: &SelectionContext,
-) -> Result<ResolvedScope, ResolveError> {
-    if scopes.is_empty() {
-        return Ok(whole_repo());
-    }
-    let mut cache = PackageCache::default();
-    let classified = classify_scopes(scopes, workspace, &mut cache)?;
-    if classified.files.is_empty() {
-        if classified.patterns.is_empty() {
-            return Ok(labels(classified.labels));
-        }
-        let mut targets = classified.labels;
-        targets.extend(classified.patterns);
-        targets.sort();
-        targets.dedup();
-        return Ok(owners(targets));
-    }
-    let graph = files_graph(&classified.files, workspace, runner, startup_options)?;
-    let file_owners = owners_in_graph(&classified.files, &graph)?;
-    let tests = tests_for_owners(&file_owners, &graph, selection)?;
-    let mut targets = classified.labels;
-    targets.extend(classified.patterns);
-    targets.extend(tests);
     targets.sort();
     targets.dedup();
     Ok(owners(targets))
@@ -165,7 +146,7 @@ fn expand_for_test(
 mod tests {
     use super::*;
     use crate::resolve::rule_graph::packages_expression;
-    use crate::resolve::{BazelPackages, FakeQuery, NeverQuery, QueryResult};
+    use crate::resolve::{BazelPackages, FakeQuery, NeverQuery, QueryFailure, QueryResult};
     use core::cell::RefCell;
     use dx_test_scratch::write;
     use dx_testing::cli::{graph_rule, graph_rule_of_kind, graph_stdout, strings};
@@ -261,12 +242,11 @@ mod tests {
             graph_rule_of_kind("//pkg:unit", "py_test", &["//pkg:lib"], &[]),
         ]))]);
         write(&workspace, "other/BUILD.bazel", "").unwrap();
-        let got = resolve_for_test_with_selection(
+        let got = resolve_for_test(
             &strings(&["pkg/a.py", "//other/..."]),
             &workspace,
             &query,
             &[],
-            &SelectionContext::unconfigured(&[]),
         )
         .expect("resolve");
         assert_eq!(
@@ -293,12 +273,11 @@ mod tests {
             &["//pkg:a.py"],
             &[],
         )]))]);
-        let err = resolve_for_test_with_selection(
+        let err = resolve_for_test(
             &strings(&["pkg/a.py", "pkg/orphan.py"]),
             &workspace,
             &query,
             &[],
-            &SelectionContext::unconfigured(&[]),
         )
         .expect_err("partial ownership must fail");
         assert_eq!(
@@ -325,24 +304,9 @@ mod tests {
         let scope = strings(&["pkg/a.py"]);
         let owners = resolve(&scope, &workspace, &BazelPackages::new(&rules), &[]).expect("owners");
         assert_eq!(owners.targets, strings(&["//pkg:lib"]));
-        for selection in selections() {
-            let tests = resolve_for_test_with_selection(
-                &scope,
-                &workspace,
-                &BazelPackages::new(&rules),
-                &[],
-                &selection,
-            )
-            .expect("tests");
-            assert_eq!(tests.targets, strings(&["//pkg:unit"]));
-        }
-    }
-
-    fn selections() -> [SelectionContext; 2] {
-        [
-            SelectionContext::unconfigured(&[]),
-            SelectionContext::for_tests_configured(&[], &[]),
-        ]
+        let tests =
+            resolve_for_test(&scope, &workspace, &BazelPackages::new(&rules), &[]).expect("tests");
+        assert_eq!(tests.targets, strings(&["//pkg:unit"]));
     }
 
     #[test]
@@ -351,26 +315,14 @@ mod tests {
         let workspace = scratch.path().to_path_buf();
         write(&workspace, "pkg/BUILD.bazel", "").unwrap();
         write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
-        for selection in selections() {
-            let query = Routed {
-                expressions: RefCell::new(Vec::new()),
-            };
-            drop(
-                resolve_for_test_with_selection(
-                    &strings(&["pkg/a.py"]),
-                    &workspace,
-                    &query,
-                    &[],
-                    &selection,
-                )
-                .expect("resolve"),
-            );
-            let expressions = query.expressions.borrow();
-            assert_eq!(
-                *expressions,
-                [packages_expression(&strings(&["//pkg:a.py"]))]
-            );
-        }
+        let query = Routed {
+            expressions: RefCell::new(Vec::new()),
+        };
+        drop(resolve_for_test(&strings(&["pkg/a.py"]), &workspace, &query, &[]).expect("resolve"));
+        assert_eq!(
+            *query.expressions.borrow(),
+            [packages_expression(&strings(&["//pkg:a.py"]))]
+        );
     }
 
     #[test]
@@ -379,21 +331,13 @@ mod tests {
         let workspace = scratch.path().to_path_buf();
         write(&workspace, "pkg/BUILD.bazel", "").unwrap();
         write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
-        for selection in selections() {
-            let query = Routed {
-                expressions: RefCell::new(Vec::new()),
-            };
-            let got = resolve_for_test_with_selection(
-                &strings(&["pkg/a.py"]),
-                &workspace,
-                &query,
-                &[],
-                &selection,
-            )
-            .expect("resolve");
-            assert_eq!(got.targets, strings(&["//pkg:e2e", "//pkg:unit"]));
-            assert_eq!(got.scope, Scope::ResolvedOwners(got.targets.clone()));
-        }
+        let query = Routed {
+            expressions: RefCell::new(Vec::new()),
+        };
+        let got =
+            resolve_for_test(&strings(&["pkg/a.py"]), &workspace, &query, &[]).expect("resolve");
+        assert_eq!(got.targets, strings(&["//pkg:e2e", "//pkg:unit"]));
+        assert_eq!(got.scope, Scope::ResolvedOwners(got.targets.clone()));
     }
 
     #[test]
@@ -422,14 +366,8 @@ mod tests {
         let workspace = scratch.path().to_path_buf();
         let query = NeverQuery;
         write(&workspace, "b/BUILD.bazel", "").unwrap();
-        let got = resolve_for_test_with_selection(
-            &strings(&["//a:one", "//b/..."]),
-            &workspace,
-            &query,
-            &[],
-            &SelectionContext::unconfigured(&[]),
-        )
-        .expect("resolve");
+        let got = resolve_for_test(&strings(&["//a:one", "//b/..."]), &workspace, &query, &[])
+            .expect("resolve");
         assert_eq!(got.targets, strings(&["//a:one", "//b/..."]));
         assert_eq!(got.scope, Scope::Labels(strings(&["//a:one", "//b/..."])));
     }
@@ -440,14 +378,7 @@ mod tests {
         let workspace = scratch.path().to_path_buf();
         dx_test_scratch::write(&workspace, "app/BUILD.bazel", "").expect("build file");
         let query = NeverQuery;
-        let got = resolve_for_test_with_selection(
-            &strings(&["app"]),
-            &workspace,
-            &query,
-            &[],
-            &SelectionContext::unconfigured(&[]),
-        )
-        .expect("dir");
+        let got = resolve_for_test(&strings(&["app"]), &workspace, &query, &[]).expect("dir");
         assert_eq!(got.targets, strings(&["//app/..."]));
     }
 
@@ -460,12 +391,7 @@ mod tests {
             excluded: strings(&["//third_party/..."]),
             ..owners(strings(&["//...", "//pkg:named_lib"]))
         };
-        let selection = SelectionContext::unconfigured_with_options(
-            &strings(&["--override_repository=foo=/x", "--config=ci"]),
-            &[],
-        );
-        let got =
-            exclude_test_support(resolved, Path::new("/w"), &query, &selection).expect("query");
+        let got = exclude_test_support(resolved, Path::new("/w"), &query, &[]).expect("query");
         assert_eq!(
             got.excluded,
             strings(&[
@@ -485,29 +411,18 @@ mod tests {
                 "-//pkg:support_lib",
             ])
         );
-        let calls = query.calls();
-        let argv = &calls[0].0;
+        let expression = &query.expressions()[0];
         assert!(
-            argv.contains(&"--override_repository=foo=/x".to_owned()),
-            "{argv:?}"
-        );
-        assert!(argv.contains(&"--config=ci".to_owned()), "{argv:?}");
-        assert!(
-            query.expressions()[0].contains("except set(\"//pkg:named_lib\")"),
-            "{argv:?}"
+            expression.contains("except set(\"//pkg:named_lib\")"),
+            "{expression}"
         );
     }
 
     #[test]
     fn named_labels_skip_the_test_support_query() {
         let resolved = labels(strings(&["//pkg:unit", "//pkg:fixture_bin"]));
-        let got = exclude_test_support(
-            resolved.clone(),
-            Path::new("/w"),
-            &NeverQuery,
-            &SelectionContext::unconfigured(&[]),
-        )
-        .expect("no query");
+        let got = exclude_test_support(resolved.clone(), Path::new("/w"), &NeverQuery, &[])
+            .expect("no query");
         assert_eq!(got, resolved);
     }
 
@@ -523,7 +438,7 @@ mod tests {
                 owners(strings(&["//pkg/..."])),
                 Path::new("/w"),
                 &query,
-                &SelectionContext::unconfigured(&[]),
+                &[],
             )
             .map(|resolved| resolved.excluded)
         };

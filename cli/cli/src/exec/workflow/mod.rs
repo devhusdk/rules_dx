@@ -25,9 +25,7 @@ use dx_plan::plan::{WorkflowVerb, bep_path, plan_workflow, results_path, run_id}
 use dx_plan::reports::{Destination, PlannedReport, StandardFormat, plan_reports};
 use dx_plan::resolve::QueryRunner;
 use dx_plan::resolve::ResolvedScope;
-use dx_plan::resolve::{
-    ResolveError, SelectionContext, exclude_test_support, resolve, resolve_for_test_with_selection,
-};
+use dx_plan::resolve::{ResolveError, exclude_test_support, resolve, resolve_for_test};
 
 use std::fs;
 
@@ -64,7 +62,6 @@ struct OptionScope<'a> {
     query_runner: &'a dyn QueryRunner,
     resolved: &'a ResolvedScope,
     run_id: &'a str,
-    selection: Option<&'a SelectionContext>,
     verb: WorkflowVerb,
     workspace: &'a Path,
 }
@@ -151,15 +148,7 @@ fn execute_checked(
         Ok(reports) => reports,
         Err(message) => return pre_exec(invocation.output, out, err, &message),
     };
-    let selection = selection_context(invocation);
-    let resolved = match resolve_scope(
-        invocation,
-        selection.as_ref(),
-        workspace,
-        query_runner,
-        out,
-        err,
-    ) {
+    let resolved = match resolve_scope(invocation, workspace, query_runner, out, err) {
         Ok(resolved) => resolved,
         Err(exit) => return exit,
     };
@@ -192,7 +181,6 @@ fn execute_checked(
         query_runner,
         resolved: &resolved,
         run_id: &run_id,
-        selection: selection.as_ref(),
         verb,
         workspace,
     };
@@ -470,20 +458,19 @@ fn workflow_options(
 ) -> Result<(Vec<String>, Option<String>), i32> {
     let OptionScope {
         verb,
-        selection,
         resolved,
         workspace,
         query_runner,
         run_id,
     } = *scope;
     let mut bazel_options = invocation.quiet_bazel_options();
-    if let Some(active) = selection.filter(|_| verb != WorkflowVerb::Build)
+    if matches!(verb, WorkflowVerb::Test | WorkflowVerb::Coverage)
         && let Err(error) = test_filter::rust_filter_args(
             invocation.raw_bazel_options(),
             &resolved.targets,
             workspace,
             query_runner,
-            active,
+            &invocation.bazel_startup_options,
         )
         .map(|extra| bazel_options.extend(extra))
     {
@@ -493,75 +480,36 @@ fn workflow_options(
     Ok((bazel_options, trace))
 }
 
-fn selection_context(invocation: &Invocation) -> Option<SelectionContext> {
-    match invocation.command {
-        Command::Test => Some(SelectionContext::for_test_execution(
-            invocation.build_mode(),
-            invocation.raw_bazel_options(),
-            &invocation.bazel_startup_options,
-        )),
-        Command::Coverage => Some(SelectionContext::unconfigured_with_options(
-            invocation.raw_bazel_options(),
-            &invocation.bazel_startup_options,
-        )),
-        Command::Security
-        | Command::License
-        | Command::Lint
-        | Command::Typecheck
-        | Command::Format
-        | Command::Generate
-        | Command::Build
-        | Command::Bench
-        | Command::Run
-        | Command::Deploy
-        | Command::Check
-        | Command::Clean
-        | Command::Lock
-        | Command::Update
-        | Command::Sync
-        | Command::Init
-        | Command::Upgrade
-        | Command::Status
-        | Command::Watch
-        | Command::Completion
-        | Command::Docs
-        | Command::Worktree
-        | Command::Fuzz
-        | Command::Config
-        | Command::Fetch => None,
-    }
-}
-
 fn resolve_scope(
     invocation: &Invocation,
-    selection: Option<&SelectionContext>,
     workspace: &Path,
     query_runner: &dyn QueryRunner,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> Result<ResolvedScope, i32> {
-    let resolved = match (invocation.command, selection) {
-        (Command::Build | Command::Fetch, _) => resolve(
+    let startup_options = &invocation.bazel_startup_options;
+    let resolved = match invocation.command {
+        Command::Build | Command::Fetch => resolve(
             &invocation.targets,
             workspace,
             query_runner,
-            &invocation.bazel_startup_options,
+            startup_options,
         ),
-        (Command::Test, Some(active)) => resolve_for_test_with_selection(
+        Command::Test => resolve_for_test(
             &invocation.targets,
             workspace,
             query_runner,
-            &invocation.bazel_startup_options,
-            active,
+            startup_options,
         ),
-        (Command::Coverage, Some(active)) => resolve_for_test_with_selection(
+        Command::Coverage => resolve_for_test(
             &invocation.targets,
             workspace,
             query_runner,
-            &invocation.bazel_startup_options,
-            active,
+            startup_options,
         )
-        .and_then(|resolved| exclude_test_support(resolved, workspace, query_runner, active)),
+        .and_then(|resolved| {
+            exclude_test_support(resolved, workspace, query_runner, startup_options)
+        }),
         _ => {
             return Err(pre_exec(
                 invocation.output,

@@ -35,7 +35,7 @@ pub struct SharedChecks {
 #[derive(Debug)]
 pub struct UmbrellaChecks {
     notified: bool,
-    shared: Option<SharedChecks>,
+    shared: SharedChecks,
 }
 
 impl UmbrellaChecks {
@@ -44,23 +44,50 @@ impl UmbrellaChecks {
     pub fn new(request: &UmbrellaRequest) -> Self {
         Self {
             notified: false,
-            shared: (!request.applies()).then(|| SharedChecks::new(request)),
+            shared: SharedChecks::new(joined_phases(request)),
         }
     }
 
     #[inline]
     pub fn replan(&mut self, request: &UmbrellaRequest) {
-        self.shared = (!request.applies()).then(|| SharedChecks::new(request));
+        self.shared = SharedChecks::new(joined_phases(request));
     }
 
     #[inline]
-    pub fn take_timing(&mut self) -> Option<BuildTiming> {
-        self.shared.as_mut().and_then(SharedChecks::take_timing)
+    pub fn sources_changed(&mut self) {
+        self.shared.restart();
     }
 
-    pub(crate) const fn split(&mut self) -> (Option<&mut SharedChecks>, &mut bool) {
-        (self.shared.as_mut(), &mut self.notified)
+    pub(crate) const fn split(&mut self) -> (&mut SharedChecks, &mut bool) {
+        (&mut self.shared, &mut self.notified)
     }
+
+    #[inline]
+    pub const fn take_timing(&mut self) -> Option<BuildTiming> {
+        self.shared.take_timing()
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn verifying(request: &UmbrellaRequest, phases: &[Command]) -> Self {
+        Self {
+            notified: false,
+            shared: SharedChecks::new(
+                phases
+                    .iter()
+                    .filter_map(|phase| request.verify_quality_request(*phase).ok())
+                    .collect(),
+            ),
+        }
+    }
+}
+
+fn joined_phases(request: &UmbrellaRequest) -> Vec<QualityRequest> {
+    QUALITY_COMMANDS
+        .into_iter()
+        .filter(|phase| !request.applies() || *phase != Command::Format)
+        .filter_map(|phase| request.phase_quality_request(phase, Vec::new()).ok())
+        .collect()
 }
 
 const TOP_MNEMONICS: usize = 5;
@@ -68,7 +95,9 @@ const TOP_MNEMONICS: usize = 5;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BuildTiming {
     pub actions: Option<ActionCounts>,
+    pub configured_targets: Option<u64>,
     pub critical_path_ms: Option<u64>,
+    pub finished: bool,
     pub mnemonics: Vec<MnemonicCpu>,
     pub wall: Duration,
 }
@@ -84,6 +113,16 @@ pub(crate) struct ScopeMemo {
 }
 
 impl ScopeMemo {
+    fn ahead_of(pending: &[QualityRequest]) -> Self {
+        Self {
+            ahead: pending
+                .iter()
+                .map(|request| request.targets.clone())
+                .collect(),
+            ..Self::default()
+        }
+    }
+
     pub(crate) fn marks(
         &mut self,
         targets: &[String],
@@ -159,6 +198,7 @@ struct Member {
 }
 
 type Failing = (Option<String>, Option<String>);
+type SharedRun = (Result<SharedBuild, i32>, BuildReadout);
 
 pub(crate) struct SharedRead {
     pub actions: Option<ActionCounts>,
@@ -193,23 +233,24 @@ impl SharedChecks {
         &mut self.memo
     }
 
-    fn new(request: &UmbrellaRequest) -> Self {
-        let pending: Vec<QualityRequest> = QUALITY_COMMANDS
-            .into_iter()
-            .filter_map(|phase| request.phase_quality_request(phase, Vec::new()).ok())
-            .collect();
+    fn new(pending: Vec<QualityRequest>) -> Self {
         Self {
             build: None,
-            memo: ScopeMemo {
-                ahead: pending
-                    .iter()
-                    .map(|pending| pending.targets.clone())
-                    .collect(),
-                ..ScopeMemo::default()
-            },
+            memo: ScopeMemo::ahead_of(&pending),
             pending,
             timing: None,
         }
+    }
+
+    fn plans(&self, command: Command) -> bool {
+        self.pending
+            .iter()
+            .any(|pending| pending.command == command)
+    }
+
+    fn restart(&mut self) {
+        self.discard();
+        self.memo = ScopeMemo::ahead_of(&self.pending);
     }
 
     const fn take_timing(&mut self) -> Option<BuildTiming> {
@@ -224,6 +265,9 @@ impl SharedChecks {
         env: &mut Env<'_>,
         kind: &mut PhaseKind,
     ) -> Result<Option<SharedRead>, i32> {
+        if !self.plans(raw.command) {
+            return Ok(None);
+        }
         self.forget(raw.command);
         let mut actions = None;
         let joins = self
@@ -255,30 +299,32 @@ impl SharedChecks {
             let ran = SharedBuild::run(&members, request, env, kind, memo);
             let ran_actions = env.actions.take_phase();
             env.actions.restore_phase(prior);
-            match ran? {
-                Some((build, readout)) => {
-                    let totals = readout.totals.unwrap_or_default();
-                    self.timing = Some(BuildTiming {
-                        actions: ran_actions,
-                        critical_path_ms: totals.critical_path_ms,
-                        mnemonics: totals
-                            .mnemonics
-                            .into_iter()
-                            .filter(|row| row.cpu_ms > 0)
-                            .take(TOP_MNEMONICS)
-                            .map(|row| MnemonicCpu {
-                                cpu_ms: row.cpu_ms,
-                                executed: row.executed,
-                                mnemonic: row.mnemonic,
-                            })
-                            .collect(),
-                        wall: started.elapsed(),
-                    });
-                    self.build = Some(build);
-                    actions = readout.counts;
-                }
-                None => return Ok(None),
-            }
+            let Some((build, readout)) = ran? else {
+                return Ok(None);
+            };
+            let totals = readout.totals.unwrap_or_default();
+            self.timing = Some(BuildTiming {
+                actions: ran_actions,
+                configured_targets: totals.configured_targets,
+                critical_path_ms: totals.critical_path_ms,
+                finished: build
+                    .as_ref()
+                    .is_ok_and(|done| done.code != BAZEL_INTERRUPTED),
+                mnemonics: totals
+                    .mnemonics
+                    .into_iter()
+                    .filter(|row| row.cpu_ms > 0)
+                    .take(TOP_MNEMONICS)
+                    .map(|row| MnemonicCpu {
+                        cpu_ms: row.cpu_ms,
+                        executed: row.executed,
+                        mnemonic: row.mnemonic,
+                    })
+                    .collect(),
+                wall: started.elapsed(),
+            });
+            self.build = Some(build?);
+            actions = readout.counts;
         }
         Ok(self.build.as_ref().map(|build| SharedRead {
             bep: build.bep.clone(),
@@ -345,7 +391,7 @@ impl SharedBuild {
         env: &mut Env<'_>,
         kind: &mut PhaseKind,
         memo: &mut ScopeMemo,
-    ) -> Result<Option<(Self, BuildReadout)>, i32> {
+    ) -> Result<Option<SharedRun>, i32> {
         let commands: Vec<Command> = members.iter().map(|(command, _)| *command).collect();
         let Some(scope) = union_scope(members) else {
             return Ok(None);
@@ -390,7 +436,11 @@ impl SharedBuild {
         ) else {
             return Ok(None);
         };
-        let (code, readout) = run_build(request, env, kind, &plan.argv, &bep)?;
+        let (ran, readout) = run_build(request, env, kind, &plan.argv, &bep);
+        let code = match ran {
+            Ok(code) => code,
+            Err(exit) => return Ok(Some((Err(exit), readout))),
+        };
         let events = read_output_events(&bep).ok().map(Rc::new);
         let failing = failing_targets(events.as_deref(), code, env);
         let failures = (code != 0i32)
@@ -419,7 +469,7 @@ impl SharedBuild {
             failures,
             unread: commands.len(),
         };
-        Ok(Some((build, readout)))
+        Ok(Some((Ok(build), readout)))
     }
 
     fn serves(&self, request: &QualityRequest, resolved: &ResolvedScope) -> bool {

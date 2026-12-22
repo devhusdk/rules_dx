@@ -9,6 +9,7 @@ package(default_visibility = VIS_CLI)
 rust_library(
     name = "dx_exec_generate",
     srcs = [
+        "src/host_inputs.rs",
         "src/lib.rs",
         "src/locks.rs",
         "src/wiring.rs",
@@ -19,6 +20,7 @@ rust_library(
     deps = all_crate_deps(normal = True) + [
         "//cli/adopt:dx_adopt",
         "//cli/atomic_fs:dx_atomic_fs",
+        "//cli/digest:dx_digest",
         "//cli/error:dx_error",
         "//cli/exec_core:dx_exec_core",
         "//cli/exec_reports:dx_exec_reports",
@@ -29,6 +31,7 @@ rust_library(
         "//cli/plan:dx_plan",
         "//cli/process:dx_process",
         "//cli/source_stamp:dx_source_stamp",
+        "//cli/tool_resolve:dx_tool_resolve",
         "//cli/update:dx_update",
     ],
 )
@@ -37,11 +40,13 @@ rust_test(
     name = "dx_exec_generate_test",
     size = "small",
     srcs = [
+        "src/host_inputs.rs",
         "src/lib.rs",
         "src/locks.rs",
         "src/test_support.rs",
         "src/tests/differential.rs",
         "src/tests/exit_and_witness.rs",
+        "src/tests/host_inputs.rs",
         "src/tests/lock_resolvers.rs",
         "src/tests/lock_wiring.rs",
         "src/tests/mod.rs",
@@ -60,6 +65,7 @@ rust_test(
         "//cli/adopt:dx_adopt",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/cli:dx_cli_testing",
+        "//cli/digest:dx_digest",
         "//cli/error:dx_error",
         "//cli/exec_core:dx_exec_core",
         "//cli/exec_reports:dx_exec_reports",

@@ -250,6 +250,13 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	}
 	sort.Strings(sources)
 	ruff := ruffAt(args.Config)
+	if ruff != nil && ruff.err != nil {
+		if len(sources) > 0 || common.ExistingRule(args.File, ruffKind, ruffName) != nil {
+			rep.Fail(common.InPackage(ruff.rel), "python: %v", ruff.err)
+			return language.GenerateResult{}
+		}
+		ruff = nil
+	}
 	var result language.GenerateResult
 	if ruff != nil && ruff.rel == args.Rel && !ruff.initOwned {
 		result.Gen = append(result.Gen, ruffRule(ruff, args.Rel))

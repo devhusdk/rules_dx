@@ -1,5 +1,4 @@
 use super::*;
-use core::time::Duration;
 use std::env;
 use std::ffi::OsStr;
 use std::fs;
@@ -83,7 +82,7 @@ fn sigterm_removes_the_watched_path_and_exits_143() {
         .spawn()
         .expect("run the child");
     let exit =
-        dx_test_wait::exit_within(child, Duration::from_secs(30)).expect("wait for the child");
+        dx_test_wait::exit_within(child, dx_test_wait::time_left()).expect("wait for the child");
     let exited_143 =
         matches!(exit, dx_test_wait::Exit::Exited(ref status) if status.code() == Some(143i32));
     assert!(exited_143, "{exit:?}");

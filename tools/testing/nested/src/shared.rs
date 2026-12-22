@@ -160,6 +160,16 @@ fn read_record(path: &Path) -> Option<Holds> {
     })
 }
 
+pub(crate) fn outputs(root: &Path) -> Vec<PathBuf> {
+    fs::read_dir(root.join(LEASES))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|file| read_record(&file.path()))
+        .map(|held| held.output)
+        .collect()
+}
+
 #[must_use]
 #[inline]
 pub fn usage(root: &Path) -> u64 {
@@ -253,7 +263,7 @@ pub(crate) fn move_entry(from: &Path, to: &Path) -> io::Result<()> {
     }
 }
 
-pub(crate) fn empty_trash(root: &Path) {
+fn empty_trash(root: &Path) {
     for path in dirs(&root.join(TRASH)) {
         remove(&path);
     }

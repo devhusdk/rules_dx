@@ -10,6 +10,7 @@ use std::fs;
 use std::path;
 use std::path::Path;
 use std::path::PathBuf;
+use std::time::SystemTime;
 
 #[cfg(test)]
 mod tests {
@@ -167,7 +168,7 @@ link = rule(implementation = _impl)
         PathBuf::from(env::var_os("TEST_TMPDIR").expect("TEST_TMPDIR"))
     }
 
-    fn probe(shared: &str, limit: &str) -> dx_testing::Run {
+    fn probe(shared: &str) -> dx_testing::Run {
         let rel = env::var("DX_NESTED_PROBE")
             .unwrap_or_else(|_| panic!("DX_NESTED_PROBE must name the probe"));
         let version = read_runfiles(".bazelversion");
@@ -175,7 +176,7 @@ link = rule(implementation = _impl)
         let env = [
             ("TEST_TMPDIR", probe_tmp.to_string_lossy().into_owned()),
             (nested::SHARED_ENV, shared.to_owned()),
-            (nested::SHARED_LIMIT_ENV, limit.to_owned()),
+            (nested::SHARED_LIMIT_ENV, String::new()),
             ("DX_PROBE_BAZEL_VERSION", version.trim().to_owned()),
         ];
         let env: Vec<(&str, &str)> = env
@@ -196,16 +197,58 @@ link = rule(implementation = _impl)
             .unwrap_or_else(|| panic!("probe printed no {key}: {}", probe.combined()))
     }
 
+    fn config(overrides: &[(&str, &Path)]) -> nested::Config {
+        nested::Config::from_parts(
+            &|name| {
+                overrides
+                    .iter()
+                    .find(|(key, _)| *key == name)
+                    .map_or_else(|| env::var_os(name), |(_, value)| Some((*value).into()))
+            },
+            &nested::resolve_runfile,
+        )
+        .unwrap_or_else(|error| panic!("config: {error}"))
+    }
+
+    fn cached_repos(shared: &Path) -> Vec<PathBuf> {
+        fs::read_dir(shared.join("repo-contents/v3"))
+            .expect("repo contents")
+            .flatten()
+            .flat_map(|inputs| fs::read_dir(inputs.path()).into_iter().flatten().flatten())
+            .map(|file| file.path())
+            .filter(|file| file.extension().is_some_and(|ext| ext == "recorded_inputs"))
+            .collect()
+    }
+
+    fn collect_day_old_repos(shared: &Path) {
+        let yesterday = SystemTime::now()
+            .checked_sub(Duration::from_hours(24))
+            .expect("yesterday");
+        for repo in cached_repos(shared) {
+            dx_test_scratch::set_modified(&repo, yesterday).expect("mtime");
+        }
+        let scratch = dx_test_scratch::tempdir("full");
+        let full = config(&[
+            (nested::TMPDIR_ENV, scratch.path()),
+            (nested::SHARED_ENV, shared),
+            (nested::SHARED_LIMIT_ENV, Path::new("0")),
+        ]);
+        drop(nested::Server::acquire(full).expect("server"));
+    }
+
     #[test]
-    fn a_shared_root_extracts_the_install_base_once_and_reuses_a_repository_within_the_limit() {
-        let shared = tmpdir().join("shared");
-        let shared = shared.to_string_lossy();
-        for (limit, extracted, reused) in [
-            ("8", "true", false),
-            ("", "false", false),
-            ("", "false", true),
+    fn a_shared_root_extracts_the_install_base_once_and_reuses_a_repository_until_collected() {
+        let root = tmpdir().join("shared");
+        let shared = root.to_string_lossy();
+        for (collected, extracted, reused) in [
+            (false, "true", false),
+            (false, "false", true),
+            (true, "false", false),
         ] {
-            let probe = probe(&shared, limit);
+            if collected {
+                collect_day_old_repos(&root);
+            }
+            let probe = probe(&shared);
             let log = probe.combined();
             assert_eq!(probe_line(&probe, "extracted"), extracted, "{log}");
             let fetched = probe_line(&probe, "fetched");
@@ -215,8 +258,40 @@ link = rule(implementation = _impl)
     }
 
     #[test]
+    fn a_repository_that_a_query_linked_stays_until_its_server_ends() {
+        let shared = tmpdir().join("linked");
+        nested::release();
+        nested::configure(config(&[(nested::SHARED_ENV, &shared)]));
+        let case = nested::case("linked");
+        case.write("BUILD.bazel", "");
+        case.write(
+            "MODULE.bazel",
+            "module(name = \"linked\")\n\nlinked = use_repo_rule(\"//:linked.bzl\", \"linked\")\nlinked(name = \"linked_repo\")\n",
+        );
+        case.write(
+            "linked.bzl",
+            r#"def _impl(rctx):
+    rctx.file("BUILD.bazel", "filegroup(name = \"all\")\n")
+    return rctx.repo_metadata(reproducible = True)
+
+linked = repository_rule(implementation = _impl)
+"#,
+        );
+        let query = case.bazel(&["query", "@linked_repo//:all"]);
+        assert!(query.status.success(), "{}", query.combined());
+        let cached = cached_repos(&shared);
+        assert!(!cached.is_empty(), "{}", query.combined());
+        collect_day_old_repos(&shared);
+        assert!(cached.iter().all(|repo| repo.exists()), "{cached:?}");
+        drop(case);
+        nested::release();
+        collect_day_old_repos(&shared);
+        assert_eq!(cached_repos(&shared), Vec::<PathBuf>::new());
+    }
+
+    #[test]
     fn without_a_shared_root_a_test_extracts_fetches_and_stops_its_server() {
-        let probe = probe("", "");
+        let probe = probe("");
         assert_eq!(
             probe_line(&probe, "extracted"),
             "true",
@@ -308,19 +383,7 @@ probe = rule(
         let cache = FakeCache::start().expect("start the cache");
         let (shared, probe) = write_remote_root(&cache);
         nested::release();
-        nested::configure(
-            nested::Config::from_parts(
-                &|name| {
-                    if name == nested::SHARED_ENV {
-                        Some(shared.clone().into_os_string())
-                    } else {
-                        env::var_os(name)
-                    }
-                },
-                &nested::resolve_runfile,
-            )
-            .unwrap_or_else(|error| panic!("config: {error}")),
-        );
+        nested::configure(config(&[(nested::SHARED_ENV, &shared)]));
         let case = nested::case("remote");
         assert!(case.reads_remote_cache());
         write_remote_workspace(&case, &probe);

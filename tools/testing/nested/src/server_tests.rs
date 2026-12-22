@@ -8,12 +8,12 @@ use crate::server::Server;
 #[cfg(target_os = "linux")]
 use crate::testkit::outlives_its_main_thread;
 use crate::testkit::{bazel_wrapper_runfile, config, probe, recorder, stand_in, stop};
-#[cfg(target_os = "linux")]
 use core::time::Duration;
 use dx_path::host::Os;
 use std::env;
 use std::fs;
 use std::path::Path;
+use std::time::SystemTime;
 
 #[test]
 fn the_server_lives_in_its_root_and_commands_go_through_the_wrapper() {
@@ -142,6 +142,8 @@ fn a_dropped_server_leaves_the_shared_caches_within_the_limit() {
     for file in &cached {
         fs::create_dir_all(file.parent().expect("parent")).expect("mkdir");
         fs::write(file, [0u8; 100]).expect("write");
+        dx_test_scratch::set_modified(file, SystemTime::UNIX_EPOCH + Duration::from_hours(1))
+            .expect("mtime");
     }
     drop(server);
     assert_eq!(cached.iter().filter(|file| file.exists()).count(), 1);

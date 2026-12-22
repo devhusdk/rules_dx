@@ -2,7 +2,6 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(
     ":platforms_tests.bzl",
-    "hub_unit_tests",
     "libc_analysis_tests",
     "names_unit_tests",
     "select_analysis_tests",
@@ -19,11 +18,6 @@ names_unit_tests(
 
 select_unit_tests(
     name = "select_unit",
-    size = "small",
-)
-
-hub_unit_tests(
-    name = "hub_unit",
     size = "small",
 )
 

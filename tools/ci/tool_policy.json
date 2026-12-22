@@ -62,6 +62,9 @@
     "core/coreutils/pins.json": [
       "cells"
     ],
+    "core/git/pins.json": [
+      "archives/git_source"
+    ],
     "core/licenses/pins.json": [
       "android-sdk-license",
       "apple-xcode-license",

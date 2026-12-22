@@ -8,7 +8,7 @@ use dx_path::without_verbatim;
 use dx_process_core::capture;
 
 static PROGRAM: LazyLock<PathBuf> = LazyLock::new(|| {
-    let program = option_env!("DX_TEST_GIT").map_or_else(|| PathBuf::from("git"), pinned_git);
+    let program = pinned_git(env!("DX_TEST_GIT"));
     capture::init_git_program(program.clone());
     program
 });
@@ -68,15 +68,11 @@ pub fn path_with_git<I>(front: I) -> OsString
 where
     I: IntoIterator<Item = PathBuf>,
 {
-    let git_dir = git_program()
-        .parent()
-        .filter(|dir| !dir.as_os_str().is_empty())
-        .map(Path::to_path_buf);
+    let git_dir = git_program().parent().map(Path::to_path_buf);
     dx_testing::path_prepended(front.into_iter().chain(git_dir))
 }
 
-#[inline]
-pub fn git(root: &Path, sandbox: &Path, args: &[&str]) -> Result<String, String> {
+fn git_command(root: &Path, sandbox: &Path, args: &[&str]) -> Command {
     let mut cmd = Command::new(git_program());
     let _root: &mut Command = cmd.arg("-C").arg(root);
     let _isolated = isolate_git(&mut cmd, sandbox);
@@ -92,6 +88,12 @@ pub fn git(root: &Path, sandbox: &Path, args: &[&str]) -> Result<String, String>
             "tag.gpgsign=false",
         ])
         .args(args);
+    cmd
+}
+
+#[inline]
+pub fn git(root: &Path, sandbox: &Path, args: &[&str]) -> Result<String, String> {
+    let mut cmd = git_command(root, sandbox, args);
     match capture::run_git_command(&mut cmd, dx_test_wait::time_left()) {
         Ok(stdout) => Ok(String::from_utf8_lossy(&stdout).trim().to_owned()),
         Err(capture::GitError::Exit {
@@ -217,6 +219,25 @@ mod tests {
             capture::run_git_command(&mut cmd, dx_test_wait::time_left()).unwrap()
         };
         assert_eq!(version(Path::new("git")), version(git_program()));
+    }
+
+    #[test]
+    fn a_push_and_a_clone_need_no_program_from_the_path() {
+        let sandbox = scratch("git-no-path").unwrap();
+        let root = sandbox.path();
+        let run = |dir: &str, args: &[&str]| {
+            let mut cmd = git_command(&root.join(dir), root, args);
+            let _no_path: &mut Command = cmd.env("PATH", "");
+            capture::run_git_command(&mut cmd, dx_test_wait::time_left()).unwrap()
+        };
+        init_bare(&root.join("origin"), root);
+        drop(run("", &["clone", "--quiet", "origin", "work"]));
+        assert!(root.join("work/.git/info/exclude").is_file());
+        drop(run("work", &["commit", "-q", "--allow-empty", "-m", "x"]));
+        drop(run("work", &["push", "--quiet", "origin", "HEAD"]));
+        drop(run("", &["clone", "--quiet", "origin", "copy"]));
+        let head = ["rev-parse", "HEAD"];
+        assert_eq!(run("copy", &head), run("work", &head));
     }
 
     #[test]

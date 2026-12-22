@@ -42,6 +42,7 @@ filegroup(
 
 gazelle_generation_test(
     name = "generation_test",
+    size = "small",
     gazelle_binary = "@dx_gazelle//:gazelle",
     tags = ["no-coverage"],
     test_data = [":generation_testdata"],
@@ -49,6 +50,7 @@ gazelle_generation_test(
 
 go_test(
     name = "php_go_test",
+    size = "small",
     srcs = [
         "lang_test.go",
         "naming_test.go",

@@ -49,9 +49,10 @@ impl InitFile {
                 FileKind::WriteOnce if self.path == "MODULE.bazel" => Ownership::Lines,
                 FileKind::WriteOnce => Ownership::Once,
                 FileKind::Bazelignore => Ownership::Lines,
-                FileKind::CiPin(_) | FileKind::GitlabPin | FileKind::DevcontainerPins => {
-                    Ownership::Pin
-                }
+                FileKind::BazelPin
+                | FileKind::CiPin(_)
+                | FileKind::GitlabPin
+                | FileKind::DevcontainerPins => Ownership::Pin,
                 FileKind::Generated => Ownership::Whole,
             },
             Kind::Preset | Kind::ClaudeImport | Kind::CopilotInstructions => Ownership::Lines,
@@ -134,16 +135,10 @@ pub(super) fn plan_for(
         .flat_map(|agent| agent_paths(*agent).iter().copied())
         .collect();
     let wanted = |path: &str| selected.contains(&path) || root.join(path).exists();
-    let mut scaffold = if fresh {
-        dx_adopt::plan_fresh_files(module)
-    } else {
-        Vec::new()
-    };
-    scaffold.extend(dx_adopt::plan_init_files_at(
-        root,
-        module,
-        ci.map(provider),
-    )?);
+    let mut scaffold = dx_adopt::plan_init_files_at(root, module, ci.map(provider))?;
+    if fresh {
+        scaffold.insert(0, dx_adopt::fresh_module_file(module));
+    }
     let mut entries: Vec<(String, String, Kind)> = scaffold
         .into_iter()
         .map(|file| (file.path, file.content, Kind::Scaffold(file.kind)))
@@ -658,8 +653,10 @@ mod tests {
     fn a_workspace_with_only_the_fresh_files_is_still_fresh() {
         let scratch = dx_test_scratch::tempdir("dx-init-headers-fresh-");
         let root = scratch.path();
-        for file in dx_adopt::plan_fresh_files("demo") {
-            fs::write(root.join(&file.path), &file.content).expect("write");
+        let files = plan(root, "demo", true, &[]).expect("plan");
+        for path in ["MODULE.bazel", ".bazelversion"] {
+            let file = files.iter().find(|file| file.path == path).expect(path);
+            fs::write(root.join(path), &file.content).expect(path);
         }
         assert!(dx_adopt::is_fresh_dir(root));
         scratch.close().expect("cleanup");

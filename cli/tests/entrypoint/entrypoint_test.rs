@@ -481,12 +481,12 @@ fn consumer_init_writes_what_check_plans_and_rechecks_clean() {
     let kept: BTreeSet<&str> = planned
         .iter()
         .copied()
-        .filter(|path| !matches!(*path, "MODULE.bazel" | ".bazelversion"))
+        .filter(|path| *path != "MODULE.bazel")
         .collect();
     assert_eq!(
         (wrote(&apply), exits(&apply)),
         (kept, vec!["0"]),
-        "a tree with its own MODULE.bazel keeps it and its Bazel version: {apply}"
+        "a tree with its own MODULE.bazel keeps it and gets every other file: {apply}"
     );
     assert_eq!(
         read("DX_SCAFFOLD_MODULE").unwrap(),

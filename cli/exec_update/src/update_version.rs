@@ -238,7 +238,7 @@ fn apply_widen(
             request.selector(),
             request.version().display()
         ),
-        kept: format!("widen kept in {manifest}"),
+        kept: dep_edit::kept_note(&EDIT_VERB, &manifest, &target),
     };
     let io_inner = dep_edit::EditIo {
         err,

@@ -160,7 +160,7 @@ impl DepTarget {
             .and_then(|manifest| manifest.rsplit_once('/'))
             .map_or(".", |(dir, _)| dir);
         Ok(Some(format!(
-            "{} is not re-resolved: run `paket update` in {dir}, then `dx update {}`",
+            "{} is not re-resolved: run `paket update` in {dir}, then `dx update --apply {}`",
             lock_hubs::state_of("nuget")?,
             set.name
         )))
@@ -194,7 +194,7 @@ impl DepTarget {
         } else if self.is_configured_ruby() {
             "bazel run @rules_dx//ruby/private/tools/lock".to_owned()
         } else {
-            format!("dx update {}", self.refresh_selector())
+            format!("dx update --apply {}", self.refresh_selector())
         }
     }
 

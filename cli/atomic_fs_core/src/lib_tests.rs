@@ -1,6 +1,7 @@
 use super::*;
 #[cfg(unix)]
 use crate::test_util::chmod;
+use crate::test_util::make_read_only;
 
 fn dir_entries(dir: &Path) -> Vec<String> {
     fs::read_dir(dir)
@@ -462,9 +463,7 @@ fn copy_atomic_restages_a_read_only_source() {
     let scratch = dx_test_scratch::tempdir("dx-atomic-fs-copy-ro-");
     let src = scratch.path().join("src.txt");
     fs::write(&src, b"payload\n").expect("write src");
-    let mut permissions = fs::metadata(&src).expect("metadata").permissions();
-    permissions.set_readonly(true);
-    fs::set_permissions(&src, permissions).expect("read-only source");
+    make_read_only(&src);
     let out = scratch.path().join("out");
     let dest = out.join("dest.txt");
     copy_atomic(&src, &dest).expect("first copy");
@@ -492,34 +491,35 @@ fn copy_atomic_keeps_exec_bit_as_0755() {
 }
 
 #[test]
-#[cfg(unix)]
 fn copy_atomic_replaces_a_read_only_dest() {
     let scratch = dx_test_scratch::tempdir("dx-atomic-fs-copy-dest-");
     let src = scratch.path().join("src.txt");
     fs::write(&src, b"new\n").expect("write src");
     let dest = scratch.path().join("dest.txt");
     fs::write(&dest, b"old\n").expect("write dest");
-    chmod(&dest, 0o444);
+    make_read_only(&dest);
     copy_atomic(&src, &dest).expect("replace read-only dest");
     assert_eq!(fs::read(&dest).expect("read dest"), b"new\n");
+    #[cfg(unix)]
     assert_eq!(mode_of(&dest), 0o644);
     scratch.close().expect("cleanup");
 }
 
 #[test]
-#[cfg(unix)]
 fn copy_scratch_replaces_a_read_only_dest_and_keeps_the_exec_bit() {
     let scratch = dx_test_scratch::tempdir("dx-atomic-fs-copy-scratch-");
     let src = scratch.path().join("tool");
     fs::write(&src, b"tool\n").expect("write src");
+    #[cfg(unix)]
     chmod(&src, 0o555);
     let out = scratch.path().join("out");
     fs::create_dir_all(&out).expect("mkdir out");
     let dest = out.join("tool");
     fs::write(&dest, b"old\n").expect("write dest");
-    chmod(&dest, 0o444);
+    make_read_only(&dest);
     copy_scratch(&src, &dest).expect("replace read-only dest");
     assert_eq!(fs::read(&dest).expect("read dest"), b"tool\n");
+    #[cfg(unix)]
     assert_eq!(mode_of(&dest), 0o755);
     assert_eq!(names_in(&out), vec!["tool".to_owned()]);
     scratch.close().expect("cleanup");

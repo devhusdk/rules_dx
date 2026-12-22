@@ -4,44 +4,25 @@ pub(crate) use dx_sbom::{
     purl_version, sha256_of,
 };
 
-use core::fmt;
-
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum SpdxError {
+    #[error("sbom SPDX document id is not {DOCUMENT_ID}")]
     DocumentId,
+    #[error("sbom SPDX missing artifact digest {digest} for file {base}")]
     FileDigest { digest: String, base: String },
+    #[error("{0}")]
     License(String),
+    #[error("sbom SPDX does not name artifact {base}")]
     NoFile { base: String },
+    #[error("sbom SPDX names no package for artifact digest {digest}")]
     NoPackage { digest: String },
+    #[error("sbom SPDX missing artifact digest {digest} for package {package}")]
     PackageDigest { digest: String, package: String },
+    #[error("sbom SPDX names a package with no name")]
     UnnamedPackage,
+    #[error("sbom spdxVersion not SPDX-2.3")]
     Version,
 }
-
-impl fmt::Display for SpdxError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Version => f.write_str("sbom spdxVersion not SPDX-2.3"),
-            Self::DocumentId => write!(f, "sbom SPDX document id is not {DOCUMENT_ID}"),
-            Self::License(message) => f.write_str(message),
-            Self::UnnamedPackage => f.write_str("sbom SPDX names a package with no name"),
-            Self::NoFile { base } => write!(f, "sbom SPDX does not name artifact {base}"),
-            Self::FileDigest { digest, base } => write!(
-                f,
-                "sbom SPDX missing artifact digest {digest} for file {base}"
-            ),
-            Self::NoPackage { digest } => {
-                write!(f, "sbom SPDX names no package for artifact digest {digest}")
-            }
-            Self::PackageDigest { digest, package } => write!(
-                f,
-                "sbom SPDX missing artifact digest {digest} for package {package}"
-            ),
-        }
-    }
-}
-
-impl core::error::Error for SpdxError {}
 
 pub(crate) fn document_error(
     document: &SpdxDocument,

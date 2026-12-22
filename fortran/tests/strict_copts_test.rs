@@ -48,7 +48,7 @@ end program main
         let scratch = dx_test_scratch::tempdir(name);
         let file = scratch.path().join(format!("{name}.f90"));
         fs::write(&file, source).expect("write the source");
-        let output = Command::new(dx_testing::env_file("DX_FLANG"))
+        let output = Command::new(dx_testing::env_rlocation("DX_FLANG"))
             .arg("-fsyntax-only")
             .args(copts)
             .arg(&file)

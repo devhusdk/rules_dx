@@ -12,6 +12,7 @@ use crate::SourceTree;
 use crate::families;
 use alloc::collections::BTreeSet;
 use dx_path::state;
+use dx_preset::PRESET_BAZEL_PIN;
 use std::path::Path;
 
 pub(crate) const DEVCONTAINER_JSON: &str = concat!(
@@ -155,6 +156,11 @@ pub(super) fn plan_init_files_full(
 ) -> Result<Vec<ScaffoldFile>, AdoptError> {
     drop(validate_init_module(module_name)?);
     let mut files = vec![
+        ScaffoldFile {
+            content: format!("{PRESET_BAZEL_PIN}\n"),
+            kind: FileKind::BazelPin,
+            path: ".bazelversion".to_owned(),
+        },
         ScaffoldFile {
             content: DEVCONTAINER_JSON.to_owned(),
             kind: FileKind::DevcontainerPins,

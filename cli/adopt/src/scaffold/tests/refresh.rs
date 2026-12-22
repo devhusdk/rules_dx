@@ -218,3 +218,38 @@ fn ci_without_the_workflow_call_is_left_untouched() {
     );
     scratch.close().expect("cleanup");
 }
+
+#[test]
+fn init_pins_the_dx_bazel_and_keeps_another_bazel() {
+    let preset = format!("{}\n", dx_preset::PRESET_BAZEL_PIN);
+    let older = preset.replace(dx_preset::PRESET_BAZEL_VERSION, "0.0.1");
+    for (before, after) in [
+        (None, preset.clone()),
+        (Some(String::new()), preset.clone()),
+        (Some(older.clone()), preset.clone()),
+        (
+            Some(older.replace('\n', "\r\n")),
+            preset.replace('\n', "\r\n"),
+        ),
+        (Some("8.4.0\n".to_owned()), "8.4.0\n".to_owned()),
+        (Some("me/8.4.0\n".to_owned()), "me/8.4.0\n".to_owned()),
+    ] {
+        let scratch = dx_test_scratch::tempdir("dx-adopt-bazel-pin-");
+        let root = scratch.path();
+        let path = root.join(".bazelversion");
+        if let Some(text) = &before {
+            fs::write(&path, text).expect("write");
+        }
+        let changes = before.as_ref() != Some(&after);
+        for expected in [changes, false] {
+            let wrote = entries(|sink| apply_init(root, "demo", sink)).expect("init");
+            assert_eq!(
+                wrote.contains(&".bazelversion".to_owned()),
+                expected,
+                "{before:?}: {wrote:?}"
+            );
+            assert_eq!(fs::read_to_string(&path).expect("read"), after);
+        }
+        scratch.close().expect("cleanup");
+    }
+}

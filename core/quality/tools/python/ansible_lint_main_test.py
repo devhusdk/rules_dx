@@ -151,6 +151,7 @@ class TestAnsibleLintMain:
             with (
                 mock.patch.dict(os.environ, env, clear=True),
                 mock.patch.object(ansible_lint_main, "import_tool", return_value=entry),
+                mock.patch.object(ansible_lint_main, "name_modules_like_ansible"),
                 mock.patch.object(ansible_lint_main, "report_rule_errors"),
             ):
                 assert ansible_lint_main.main(argv) == 0

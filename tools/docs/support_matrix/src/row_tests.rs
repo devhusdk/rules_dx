@@ -116,43 +116,31 @@ fn label_of(rule: &Value) -> String {
         .to_owned()
 }
 
-fn macro_target(rule: &Value) -> String {
+// Why: a wrapper macro passes its tags on to a private target that it marks manual and names after
+// the public one. generator_name cannot tell them apart: a suite macro gives all its tests one
+// name, and a list comprehension gives each rule its own.
+fn is_private(rule: &Value, tagged: &BTreeSet<String>) -> bool {
     let label = label_of(rule);
-    let generator = attribute(rule, "generator_name")
-        .and_then(|attribute| attribute.get("stringValue"))
-        .and_then(Value::as_str)
-        .filter(|name| !name.is_empty());
-    match (generator, label.rsplit_once(':')) {
-        (Some(name), Some((package, _))) => format!("{package}:{name}"),
-        _ => label,
-    }
+    strings(rule, "tags").iter().any(|tag| tag == "manual")
+        && tagged
+            .iter()
+            .any(|public| *public != label && label.starts_with(public.as_str()))
 }
 
 fn labels_by_row(rules: &[Value], prefix: &str) -> BTreeMap<String, BTreeSet<String>> {
-    let mut macros: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
-    for rule in rules {
+    let tagged: BTreeSet<String> = rules.iter().map(label_of).collect();
+    let mut rows: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for rule in rules.iter().filter(|rule| !is_private(rule, &tagged)) {
         for tag in strings(rule, "tags") {
             if let Some(row) = tag.strip_prefix(prefix) {
-                let _previous = macros
+                let _new = rows
                     .entry(row.to_owned())
                     .or_default()
-                    .insert(label_of(rule), macro_target(rule));
+                    .insert(label_of(rule));
             }
         }
     }
-    macros
-        .into_iter()
-        .map(|(row, targets)| {
-            let is_helper =
-                |label: &str, owner: &str| label != owner && targets.contains_key(owner);
-            let labels = targets
-                .iter()
-                .filter(|(label, owner)| !is_helper(label, owner))
-                .map(|(label, _)| label.clone())
-                .collect();
-            (row, labels)
-        })
-        .collect()
+    rows
 }
 
 fn write_json(

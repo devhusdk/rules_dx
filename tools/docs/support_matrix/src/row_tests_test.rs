@@ -24,6 +24,10 @@ mod tests {
         "\n",
         r#"{"type":"RULE","rule":{"name":"//c:zig_consumer_test","attribute":[{"name":"generator_name","stringValue":"fixture_tests"},{"name":"tags","stringListValue":["consumer-row:zig"]}]}}"#,
         "\n",
+        r#"{"type":"RULE","rule":{"name":"//c:zig_consumer_test_upstream","attribute":[{"name":"generator_name","stringValue":"zig_consumer_test_upstream"},{"name":"tags","stringListValue":["consumer-row:zig","manual"]}]}}"#,
+        "\n",
+        r#"{"type":"RULE","rule":{"name":"//c:manual_consumer_test","attribute":[{"name":"generator_name","stringValue":"manual_consumer_test"},{"name":"tags","stringListValue":["consumer-row:zig","manual"]}]}}"#,
+        "\n",
     );
 
     fn run(workspace: Option<&Path>, args: &[&str]) -> Output {
@@ -95,7 +99,7 @@ mod tests {
     }
 
     #[test]
-    fn every_consumer_test_a_suite_macro_declares_is_listed() {
+    fn every_consumer_test_a_suite_declares_is_listed_without_its_private_upstream() {
         let scratch = dx_test_scratch::tempdir("row_tests_suite");
         let bazel = stub_bazel(scratch.path(), SUITE, "\n");
         let done = run(
@@ -105,7 +109,7 @@ mod tests {
         dx_testing::assert_success(&done);
         assert_eq!(
             dx_testing::read(&scratch.path().join(FILES).join("consumer_labels.json")),
-            "{\n  \"go\": [\n    \"//c:go_consumer_test\"\n  ],\n  \"zig\": [\n    \"//c:zig_consumer_test\"\n  ]\n}\n"
+            "{\n  \"go\": [\n    \"//c:go_consumer_test\"\n  ],\n  \"zig\": [\n    \"//c:manual_consumer_test\",\n    \"//c:zig_consumer_test\"\n  ]\n}\n"
         );
     }
 

@@ -8,9 +8,8 @@ exports_files([
     "in_process_resolve_test.patch",
     "julia_1_13.patch",
     "locate_installed_package.patch",
+    "rules_dx_aliases.patch",
     "sysimage_memory.patch",
-    "toolchain_type_alias.patch",
-    "version_alias.patch",
 ])
 
 real_source_target(

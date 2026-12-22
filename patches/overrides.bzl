@@ -128,10 +128,7 @@ OVERRIDES = json.decode("""[
       "windows_support/rules_dx_hosts.patch",
       "windows_support/hostarm64_packages.patch",
       "windows_support/dx_msvc_layout.patch",
-      "windows_support/pins.patch",
-      "windows_support/reproducible_extensions.patch",
       "windows_support/dx_cc_extension.patch",
-      "windows_support/license_ids.patch",
       "windows_support/asan_packages.patch",
       "windows_support/drop_downloads.patch"
     ],

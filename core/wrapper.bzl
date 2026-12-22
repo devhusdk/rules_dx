@@ -1,7 +1,7 @@
 """Shared wrapper-forwarder plumbing for language rules."""
 
 load("//cli/launcher:defs.bzl", "native_launch_descriptor_path")
-load("//core:platform.bzl", "PLATFORMS_ATTRS", "moved_platform_transition")
+load("//core:platform.bzl", "LIBRARY_MIN_OS_SUFFIX", "LIBRARY_PLATFORMS_ATTRS", "PLATFORMS_ATTRS", "check_library_min_os", "moved_platform_transition")
 load("//core:resources.bzl", "dx_test_cpu", "dx_test_execution_info", "dx_without_cpu_tags")
 load("//core:rlocation.bzl", "rlocation_path")
 load("//core:test_runner.bzl", "TEST_RUNNER_COMPATIBLE_WITH", "dx_test_runner", "dx_test_runner_error")
@@ -431,7 +431,7 @@ def _dx_validate(language, validate, ctx):
     if validate:
         validate(ctx)
 
-def _dx_forward_rule_attrs(language, spec):
+def _dx_forward_rule_attrs(language, spec, platforms_attrs):
     attrs = dx_forward_attrs(
         allow_files = language.allow_files,
         upstream_providers = spec.upstream_providers,
@@ -441,7 +441,7 @@ def _dx_forward_rule_attrs(language, spec):
         upstream_allow_files = spec.upstream_allow_files,
     )
     attrs.update(_dx_tool_attrs(language.quality_tools))
-    attrs.update(PLATFORMS_ATTRS)
+    attrs.update(platforms_attrs)
     attrs["_wasm"] = attr.bool(default = language.wasm)
     return attrs
 
@@ -462,6 +462,7 @@ def dx_library_forward_rule(language, spec):
     extra_providers = spec.extra_providers
 
     def _impl(ctx):
+        check_library_min_os(ctx)
         _dx_validate(language, validate, ctx)
         upstream = dx_upstream(ctx)
         return (
@@ -479,7 +480,7 @@ def dx_library_forward_rule(language, spec):
         doc = "Forwards one " + what + " target with dx quality sources.",
         cfg = moved_platform_transition(library = True),
         provides = spec.provides,
-        attrs = _dx_forward_rule_attrs(language, spec),
+        attrs = _dx_forward_rule_attrs(language, spec, LIBRARY_PLATFORMS_ATTRS),
         toolchains = language.toolchains + spec.toolchains,
     )
 
@@ -638,7 +639,7 @@ def dx_executable_forward_rule(language, kind, spec):
             providers += dx_test_execution_info(ctx.attr.test_cpu, test_runner.requirements if test_runner != None else {})
         return providers
 
-    attrs = _dx_forward_rule_attrs(language, spec)
+    attrs = _dx_forward_rule_attrs(language, spec, PLATFORMS_ATTRS)
     attrs.update(dx_forward_data_attr(spec.upstream_cfg))
     attrs.update(dx_run_env_attrs())
     if kind == "test":
@@ -716,9 +717,17 @@ def dx_language_kwargs(kwargs, skip_tags = [], compatible_with = []):
     out["target_compatible_with"] = (kwargs.get("target_compatible_with") or []) + compatible_with
     return out
 
+def dx_platform_kwargs(kwargs):
+    """Returns the kwargs that say what a macro builds for. They go to the public target only: its rule holds PLATFORMS_ATTRS, or Bazel rejects platforms and min_os at the name the user wrote."""
+    return dx_pick_kwargs(kwargs, ("target_compatible_with",)) | platforms_kwargs(kwargs.get("platforms")) | min_os_kwargs(kwargs.get("min_os"))
+
+def dx_without_platform_kwargs(kwargs):
+    """Returns the kwargs of the private targets of a macro, which build for the platform of its public target."""
+    return {key: value for key, value in kwargs.items() if key not in ("min_os", "platforms")}
+
 def dx_wrap_forward_kwargs(kwargs):
     """Returns the forwarder kwargs for one library shape."""
-    return dx_pick_kwargs(kwargs, ("aspect_hints", "tags", "testonly", "target_compatible_with")) | platforms_kwargs(kwargs.get("platforms")) | min_os_kwargs(kwargs.get("min_os"))
+    return dx_pick_kwargs(kwargs, ("aspect_hints", "tags", "testonly")) | dx_platform_kwargs(kwargs)
 
 def dx_binary_forward_kwargs(kwargs):
     """Returns the forwarder kwargs for one binary shape: the library keys plus run kwargs."""
@@ -754,13 +763,11 @@ def dx_src_path(package, src):
 
 def dx_test_upstream_kwargs(kwargs, srcs = None, upstream_visibility = None, upstream_env = False):
     """Returns the private upstream kwargs for one test shape."""
-    out = dict(kwargs)
+    out = dx_without_platform_kwargs(kwargs)
     out["tags"] = dx_upstream_tags(out.get("tags", None))
     out["visibility"] = upstream_visibility if upstream_visibility != None else ["//visibility:private"]
     out.setdefault("size", "small")
     out.pop("shard_count", None)
-    out.pop("platforms", None)
-    out.pop("min_os", None)
     if not upstream_env:
         _drop_run_env(out)
     if srcs != None:
@@ -769,21 +776,19 @@ def dx_test_upstream_kwargs(kwargs, srcs = None, upstream_visibility = None, ups
 
 def dx_binary_upstream_kwargs(kwargs, srcs, upstream_visibility = None):
     """Returns the private upstream kwargs for one binary shape."""
-    out = dict(kwargs)
+    out = dx_without_platform_kwargs(kwargs)
     if srcs:
         out["srcs"] = srcs
     elif "srcs" in out:
         out.pop("srcs")
     out["tags"] = dx_upstream_tags(kwargs.get("tags", None))
     out["visibility"] = upstream_visibility if upstream_visibility != None else ["//visibility:private"]
-    out.pop("platforms", None)
-    out.pop("min_os", None)
     _drop_run_env(out)
     return out
 
 def dx_wrap_upstream_kwargs(kwargs, srcs = None, upstream_visibility = None):
     """Returns the private upstream kwargs for one library shape."""
-    out = {key: value for key, value in kwargs.items() if key not in ("tags", "srcs", "platforms", "min_os")}
+    out = {key: value for key, value in dx_without_platform_kwargs(kwargs).items() if key not in ("tags", "srcs")}
     if srcs != None:
         out["srcs"] = srcs
     out["tags"] = dx_upstream_tags(kwargs.get("tags", None))
@@ -802,10 +807,10 @@ def dx_test_forward_kwargs(kwargs, run_env = True):
     cpu = dx_test_cpu(kwargs.get("size", None), kwargs.get("tags", None))
     if cpu:
         out["test_cpu"] = cpu
-    out = out | dx_pick_kwargs(kwargs, ("aspect_hints", "target_compatible_with"))
+    out = out | dx_pick_kwargs(kwargs, ("aspect_hints",)) | dx_platform_kwargs(kwargs)
     if kwargs.get("platforms"):
         out = dx_append_flags(out, "target_compatible_with", TEST_RUNNER_COMPATIBLE_WITH)
-    return out | platforms_kwargs(kwargs.get("platforms")) | min_os_kwargs(kwargs.get("min_os"))
+    return out
 
 def dx_wrap_binary(name, upstream_rule, forward_rule, srcs, visibility = None, upstream_kwargs = None, extra_forward_kwargs = None, quality_srcs = None, upstream_visibility = None, **kwargs):
     """Instantiates one private upstream binary plus its public forwarder."""
@@ -857,6 +862,13 @@ def dx_wrap_test(name, upstream_rule, forward_rule, srcs, visibility = None, ups
         **forward_kwargs
     )
 
+def dx_declare_library(forward_rule, name, **kwargs):
+    """Declares the public target of a wrapped library. One with min_os is manual, and <name>_min_os, the same library built for its min_os, stands in for it in //...."""
+    if "min_os" in kwargs:
+        forward_rule(name = name + LIBRARY_MIN_OS_SUFFIX, sets_min_os = True, **(kwargs | {"visibility": ["//visibility:private"]}))
+        kwargs = kwargs | {"tags": dx_with_tag(kwargs.get("tags"), "manual")}
+    forward_rule(name = name, **kwargs)
+
 def dx_wrap(name, upstream_rule, forward_rule, srcs = None, visibility = None, upstream_kwargs = None, extra_forward_kwargs = None, quality_srcs = None, upstream_visibility = None, **kwargs):
     """Instantiates one private upstream library target plus its public forwarder."""
     upstream_rule(
@@ -866,7 +878,8 @@ def dx_wrap(name, upstream_rule, forward_rule, srcs = None, visibility = None, u
     forward_kwargs = dx_wrap_forward_kwargs(kwargs)
     if extra_forward_kwargs:
         forward_kwargs.update(extra_forward_kwargs)
-    forward_rule(
+    dx_declare_library(
+        forward_rule,
         name = name,
         upstream = name + "_upstream",
         srcs = quality_srcs if quality_srcs != None else (srcs if srcs != None else []),

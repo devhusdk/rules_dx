@@ -1,8 +1,7 @@
 """Swift API reference shards from the symbol graphs of the toolchain's swift-symbolgraph-extract."""
 
-load("//core:rlocation.bzl", "repo_relative_path")
 load("//swift/private:providers.bzl", "SwiftDocsInfo")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "extract_shard_action", "srcs_manifest_line")
+load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "extract_shard_action", "srcs_manifest")
 
 visibility(["//..."])
 
@@ -12,8 +11,7 @@ def swift_shard_action(ctx, info, package, config, stem, extract_tool):
         fail("swift_doc_shard " + str(ctx.label) + ": want exactly one symbol graph, got " + str(len(info.graphs)))
     graph = info.graphs[0]
     own = sorted(info.srcs, key = lambda f: f.path)
-    manifest = ctx.actions.declare_file(stem + ".srcs.tsv")
-    ctx.actions.write(manifest, "".join([srcs_manifest_line(f.path, repo_relative_path(f.short_path), not f.is_source) for f in own]))
+    manifest = srcs_manifest(ctx, stem, own)
     flags = [
         ("--graphs", graph.symbol_graph_dir.path),
         ("--sources", manifest),

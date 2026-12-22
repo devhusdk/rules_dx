@@ -1,8 +1,7 @@
 """Perl API reference shards read from POD and package declarations by the pinned perl."""
 
 load("@rules_perl//perl:defs.bzl", "PerlInfo")
-load("//core:rlocation.bzl", "repo_relative_path")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "direct_srcs", "direct_srcs_aspect", "extract_shard_action", "srcs_manifest_line")
+load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "direct_srcs", "direct_srcs_aspect", "extract_shard_action", "srcs_manifest")
 
 visibility(["//..."])
 
@@ -30,8 +29,7 @@ def perl_shard_action(ctx, own, package, stem, driver, extract_tool):
     own = sorted(own, key = lambda f: f.path)
     if not own:
         fail("perl_doc_shard " + str(ctx.label) + ": lib lists no .pm or .pl srcs")
-    manifest = ctx.actions.declare_file(stem + ".srcs.tsv")
-    ctx.actions.write(manifest, "".join([srcs_manifest_line(f.path, repo_relative_path(f.short_path), not f.is_source) for f in own]))
+    manifest = srcs_manifest(ctx, stem, own)
     pod_json = ctx.actions.declare_file(stem + ".pod.json")
     args = ctx.actions.args()
     args.add_all(runtime.perlopt)

@@ -1,8 +1,7 @@
 """Go API reference shards built with go/doc from the pinned Go SDK."""
 
 load("@rules_go//go:def.bzl", "GoInfo")
-load("//core:rlocation.bzl", "repo_relative_path")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "extract_shard_action", "srcs_manifest_line")
+load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "extract_shard_action", "srcs_manifest")
 
 visibility(["//..."])
 
@@ -11,12 +10,8 @@ def go_shard_action(ctx, info, package, stem, driver_tool, extract_tool, goos = 
     importpath = package or info.importpath
     if not importpath:
         fail("go docs " + str(ctx.label) + ": the library has no importpath; set package")
-    lines = []
-    for src in info.srcs:
-        if src.extension == "go":
-            lines.append(srcs_manifest_line(src.path, repo_relative_path(src.short_path), not src.is_source))
-    manifest = ctx.actions.declare_file(stem + ".srcs.tsv")
-    ctx.actions.write(manifest, "".join(sorted(lines)))
+    srcs = [src for src in info.srcs if src.extension == "go"]
+    manifest = srcs_manifest(ctx, stem, srcs)
     json = ctx.actions.declare_file(stem + ".godoc.json")
     driver = ctx.actions.args()
     driver.add("--importpath", importpath)
@@ -28,7 +23,7 @@ def go_shard_action(ctx, info, package, stem, driver_tool, extract_tool, goos = 
     ctx.actions.run(
         executable = driver_tool,
         arguments = [driver],
-        inputs = [manifest] + [src for src in info.srcs if src.extension == "go"],
+        inputs = [manifest] + srcs,
         outputs = [json],
         mnemonic = "DxDocsGoDriver",
         progress_message = "Reading Go API docs for %{label}",

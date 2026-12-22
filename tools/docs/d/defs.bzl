@@ -1,8 +1,7 @@
 """D API reference shards from the pinned LDC compiler's ddoc JSON."""
 
 load("@rules_d//d/private:providers.bzl", "DInfo")
-load("//core:rlocation.bzl", "repo_relative_path")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "direct_srcs", "direct_srcs_aspect", "extract_shard_action", "srcs_manifest_line")
+load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "direct_srcs", "direct_srcs_aspect", "extract_shard_action", "srcs_manifest")
 
 visibility(["//..."])
 
@@ -13,8 +12,7 @@ def d_shard_action(ctx, info, own, package, config, stem, extract_tool):
     own = sorted(own, key = lambda f: f.path)
     toolchain = ctx.toolchains[D_TOOLCHAIN].d_toolchain_info
     compiler = toolchain.d_compiler[DefaultInfo].files_to_run
-    manifest = ctx.actions.declare_file(stem + ".srcs.tsv")
-    ctx.actions.write(manifest, "".join([srcs_manifest_line(f.path, repo_relative_path(f.short_path), not f.is_source) for f in own]))
+    manifest = srcs_manifest(ctx, stem, own)
 
     api_json = ctx.actions.declare_file(stem + ".api.json")
     html = ctx.actions.declare_file(stem + ".ddoc.html")

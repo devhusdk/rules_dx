@@ -1,9 +1,8 @@
 """C, C++ and CUDA API reference shards parsed from public headers by the pinned Doxygen."""
 
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
-load("//core:rlocation.bzl", "repo_relative_path")
 load("//tools/docs/cc:repos.bzl", "UNSUPPORTED_MARKER")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "extract_shard_action", "srcs_manifest_line")
+load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "extract_shard_action", "srcs_manifest")
 
 visibility(["//..."])
 
@@ -51,8 +50,7 @@ def cc_shard_action(ctx, language, headers, package, stem, doxygen, doxygen_file
     headers = sorted({f.path: f for f in headers}.values(), key = lambda f: f.path)
     if not headers:
         fail(_where(ctx) + ": lib lists no public headers")
-    manifest = ctx.actions.declare_file(stem + ".srcs.tsv")
-    ctx.actions.write(manifest, "".join(sorted([srcs_manifest_line(f.path, repo_relative_path(f.short_path), not f.is_source) for f in headers])))
+    manifest = srcs_manifest(ctx, stem, headers)
 
     tree = ctx.actions.declare_directory(stem + ".doxygen")
     config = ctx.actions.declare_file(stem + ".Doxyfile")

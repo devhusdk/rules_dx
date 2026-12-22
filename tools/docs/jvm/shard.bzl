@@ -2,8 +2,8 @@
 
 load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load("//core:resources.bzl", "dx_heavy_resources")
-load("//core:rlocation.bzl", "file_path", "repo_relative_path")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "extract_shard_action", "srcs_manifest_line")
+load("//core:rlocation.bzl", "file_path")
+load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "docs_shard_groups", "extract_shard_action", "srcs_manifest")
 
 JAVA_TOOLCHAIN = "@bazel_tools//tools/jdk:toolchain_type"
 KOTLIN_TOOLCHAIN = "@rules_kotlin//kotlin/internal:kt_toolchain_type"
@@ -30,11 +30,7 @@ def jvm_shard_action(ctx, language, java_info, own, package, dep_shards, stem, a
         jar_sets.append(ctx.toolchains[KOTLIN_TOOLCHAIN].jvm_stdlibs.transitive_compile_time_jars)
     classpath = depset(transitive = jar_sets)
 
-    manifest = ctx.actions.declare_file(stem + ".srcs.tsv")
-    ctx.actions.write(manifest, "".join(sorted([
-        srcs_manifest_line(f.path, repo_relative_path(f.short_path), not f.is_source)
-        for f in own
-    ])))
+    manifest = srcs_manifest(ctx, stem, own)
     classpath_file = ctx.actions.declare_file(stem + ".classpath.txt")
     classpath_lines = ctx.actions.args()
     classpath_lines.set_param_file_format("multiline")
@@ -88,4 +84,4 @@ def jvm_docs_aspect_result(target, ctx, language):
         return []
     adapter = getattr(ctx.executable, "_" + language + "_extract")
     action = jvm_shard_action(ctx, language, target[JavaInfo], srcs, ctx.label.name, [], "_dx_docs/" + ctx.label.name, adapter, ctx.executable._jvm_convert)
-    return [OutputGroupInfo(dx_results = depset([action.shard]), dx_docs_shards = depset([action.shard]))]
+    return docs_shard_groups(action.shard)

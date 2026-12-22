@@ -12,6 +12,8 @@ mod tests {
 
     const AGGREGATE_DOC: &str = "Generated from every ";
 
+    const AGGREGATE_REPO: &str = "@dx_langs//";
+
     const PINS_DATA: &str = "core/pins_data.bzl";
 
     const PIN_ENTRIES: &str = "core/pins";
@@ -65,6 +67,10 @@ mod tests {
         ("cli/bep/proto/repo.bzl", &["tools/bazelisk/release.bzl"]),
         ("cli/tests/entrypoint/repos.bzl", &["cli/prebuilt/pins.bzl"]),
         ("core/cell_archive.bzl", &["core/ghcr.bzl"]),
+        (
+            "core/modules/langs_repo.bzl",
+            &["core/modules/lang_data.bzl"],
+        ),
         (
             "core/pinned_archive.bzl",
             &["core/drop.bzl", "core/package_metadata.bzl"],
@@ -365,7 +371,10 @@ mod tests {
             };
             for stmt in top {
                 match stmt.node {
-                    StmtP::Load(ref load) => bzl.loads.push(load.module.node.clone()),
+                    StmtP::Load(ref load) => {
+                        bzl.aggregate |= load.module.node.starts_with(AGGREGATE_REPO);
+                        bzl.loads.push(load.module.node.clone());
+                    }
                     StmtP::Def(ref def) => {
                         let mut function = Function::default();
                         stmt_exprs(&def.body, &mut |expr| {
@@ -1153,7 +1162,7 @@ mod tests {
             ),
             (
                 "core/modules/langs.bzl",
-                "\"\"\"Generated from every <lang>/lang.json by //core/modules:lang_projections.\"\"\"\n",
+                "\"\"\"Languages.\"\"\"\n\nload(\"@dx_langs//:langs.bzl\", _LANGS = \"LANGS\")\n",
             ),
         ]));
         assert_eq!(

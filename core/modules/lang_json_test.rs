@@ -6,6 +6,7 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     use serde_json::Value;
+    use std::env;
     use std::fs;
 
     const NON_LANGUAGE: [&str; 1] = ["appimage"];
@@ -20,6 +21,19 @@ mod tests {
                     .then(|| PathBuf::from(name))
             })
             .collect()
+    }
+
+    #[test]
+    fn dx_langs_reads_every_directory_with_a_lang_json() {
+        let root = dx_testing::rules_dx_source().unwrap();
+        let mut found = language_dirs(&root);
+        found.extend(NON_LANGUAGE.map(PathBuf::from));
+        let listed: BTreeSet<PathBuf> = env::var("DX_LANGUAGES")
+            .expect("DX_LANGUAGES")
+            .split(' ')
+            .map(PathBuf::from)
+            .collect();
+        assert_eq!(listed, found, "update core/modules/languages.bzl");
     }
 
     fn lang_schema() -> Value {

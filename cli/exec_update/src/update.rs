@@ -89,6 +89,7 @@ struct FinishUpdate<'input> {
     packages: BTreeMap<String, Vec<String>>,
     refresh_failure: Option<String>,
     selected: Vec<String>,
+    unreadable: bool,
     verbose: bool,
 }
 
@@ -339,6 +340,7 @@ fn finish_update(finish: FinishUpdate<'_>) -> i32 {
         changed,
         packages,
         refresh_failure,
+        unreadable,
     } = finish;
     let depends: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let mut report = match outcome::aggregate(&selected, &attempted, &depends) {
@@ -369,8 +371,21 @@ fn finish_update(finish: FinishUpdate<'_>) -> i32 {
             },
         );
     }
-    if invocation.output == OutputMode::Json {
-        emit_update_json(out, err, &report, &details, verbose, recovery.as_ref())
+    let exit = if unreadable {
+        dx_error::EXIT_INFRA
+    } else {
+        report::exit_code(&report)
+    };
+    let emitted = if invocation.output == OutputMode::Json {
+        emit_update_json(
+            out,
+            err,
+            &report,
+            &details,
+            verbose,
+            recovery.as_ref(),
+            exit,
+        )
     } else {
         emit_update_text(
             out,
@@ -381,7 +396,8 @@ fn finish_update(finish: FinishUpdate<'_>) -> i32 {
             recovery.as_ref(),
             mode,
         )
-    }
+    };
+    emitted.err().unwrap_or(exit)
 }
 
 pub(super) fn record_named(
@@ -580,24 +596,20 @@ fn emit_update_json(
     details: &BTreeMap<String, SetDetail>,
     verbose: bool,
     recovery: Option<&RecoveryPlan>,
-) -> i32 {
-    let exit = report::exit_code(report);
+    exit: i32,
+) -> Result<(), i32> {
     for outcome in &report.outcomes {
-        if let Err(exit_5) = emit_outcome_json(out, err, outcome, details, verbose) {
-            return exit_5;
-        }
+        emit_outcome_json(out, err, outcome, details, verbose)?;
     }
     if let Some(plan) = recovery {
-        if let Err(exit_4) = emit_built(
+        emit_built(
             out,
             notice_event(&NoticeEvent {
                 related_command: Some("update".to_owned()),
                 scope: Some(plan.retry_sets.clone()),
                 ..NoticeEvent::warning(NoticeCode::UpdateRecovery, plan.message.clone())
             }),
-        ) {
-            return exit_4;
-        }
+        )?;
         dx_output::write_stderr(
             err,
             format_args!(
@@ -614,10 +626,7 @@ fn emit_update_json(
             ..FinishedCounts::default()
         },
     );
-    if let Err(exit_3) = emit_event(out, &finished) {
-        return exit_3;
-    }
-    exit
+    emit_event(out, &finished)
 }
 
 fn emit_update_text(
@@ -628,16 +637,13 @@ fn emit_update_text(
     verbose: bool,
     recovery: Option<&RecoveryPlan>,
     mode: RunMode,
-) -> i32 {
-    let exit = report::exit_code(report);
+) -> Result<(), i32> {
     for outcome in &report.outcomes {
         match outcome.status {
             ReportedStatus::Updated | ReportedStatus::Current | ReportedStatus::Pinned => {
                 if verbose && let Some(detail) = details.get(outcome.set.as_str()) {
                     let message = &detail.message;
-                    if let Err(exit_2) = check_stdout_write(writeln!(out, "{message}")) {
-                        return exit_2;
-                    }
+                    check_stdout_write(writeln!(out, "{message}"))?;
                 }
             }
             ReportedStatus::Unsupported => {
@@ -660,14 +666,12 @@ fn emit_update_text(
                 }
             }
             ReportedStatus::Blocked => {
-                if verbose
-                    && let Err(exit_inner) = check_stdout_write(writeln!(
+                if verbose {
+                    check_stdout_write(writeln!(
                         out,
                         "blocked {} (depends on a failed update)",
                         outcome.set
-                    ))
-                {
-                    return exit_inner;
+                    ))?;
                 }
             }
         }
@@ -682,13 +686,10 @@ fn emit_update_text(
             ),
         );
     }
-    if verbose
-        && let Err(exit_next) =
-            check_stdout_write(writeln!(out, "{}", status_summary(report, mode)))
-    {
-        return exit_next;
+    if verbose {
+        check_stdout_write(writeln!(out, "{}", status_summary(report, mode)))?;
     }
-    exit
+    Ok(())
 }
 
 fn status_summary(report: &UpdateReport, mode: RunMode) -> String {
@@ -718,6 +719,7 @@ mod update_check;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_env::{ExitZero, TestEnv, UNUSABLE_MANIFESTS};
     use dx_adopt::dependency_sets::{DependencySet, Ecosystem};
     use dx_error::DxError;
     use dx_plan::args::parse;
@@ -827,6 +829,30 @@ mod tests {
             )
             .expect_err("fails");
             assert_runtime_failure(code, expected, &out, &err);
+        }
+    }
+
+    #[test]
+    fn an_update_that_cannot_use_a_manifest_exits_by_cause() {
+        for flags in [&[][..], &["--apply"], &["--apply", "--prune"]] {
+            for (name, manifest, expected) in UNUSABLE_MANIFESTS {
+                let test = TestEnv::new("unusable-manifest");
+                test.cargo_set(&manifest, "version = 4\n");
+                let args: Vec<String> = ["update", "--output=json"]
+                    .iter()
+                    .chain(flags)
+                    .map(|&arg| arg.to_owned())
+                    .collect();
+                let invocation = parse(&args).expect("parse");
+                let (mut out, mut err) = (Vec::new(), Vec::new());
+                let code = execute_update(&invocation, test.env(&ExitZero, &mut out, &mut err));
+                let output = String::from_utf8_lossy(&out);
+                assert_runtime_failure(code, expected, &out, &err);
+                assert!(
+                    output.contains(&format!("\"exit_code\":{expected}")),
+                    "{name} {flags:?}: {output}"
+                );
+            }
         }
     }
 

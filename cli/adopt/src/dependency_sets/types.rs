@@ -82,6 +82,12 @@ impl ResolvedSet {
             unread: set.unread.clone(),
         }
     }
+
+    #[must_use]
+    #[inline]
+    pub const fn unreadable(&self) -> bool {
+        matches!(self.unread, Some(DependencySetsError::Read { .. }))
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

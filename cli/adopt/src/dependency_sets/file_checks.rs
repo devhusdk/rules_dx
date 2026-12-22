@@ -87,9 +87,13 @@ fn resolve_existing(
 }
 
 pub(super) fn read_failed(rel: &str) -> impl Fn(io::Error) -> DependencySetsError {
-    move |error| DependencySetsError::Read {
-        detail: error.to_string(),
-        rel: rel.to_owned(),
+    move |error| {
+        let (detail, rel) = (error.to_string(), rel.to_owned());
+        if error.kind() == ErrorKind::InvalidData {
+            DependencySetsError::NotUtf8 { detail, rel }
+        } else {
+            DependencySetsError::Read { detail, rel }
+        }
     }
 }
 

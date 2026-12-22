@@ -334,7 +334,11 @@ fn run(invocation: &Invocation, env: Env<'_>, fetch: &(dyn Fetch + Sync)) -> i32
     let findings_fail =
         dx_output::meets_threshold(dx_output::Severity::Warning, invocation.fail_on)
             && !(unused.is_empty() && missing.is_empty());
-    let exit = i32::from(!found.errors.is_empty() || findings_fail);
+    let exit = if resolved.iter().any(|target| target.set.unreadable()) {
+        dx_error::EXIT_INFRA
+    } else {
+        i32::from(!found.errors.is_empty() || findings_fail)
+    };
     if let Err(code) = if json {
         emit_json(
             out,
@@ -1386,7 +1390,7 @@ fn outdated_hint(ecosystem: Ecosystem) -> String {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use crate::test_env::{ExitZero, TestEnv};
+    use crate::test_env::{Content, ExitZero, TestEnv, UNUSABLE_MANIFESTS};
     use std::io::ErrorKind;
     use std::io::Read as _;
     use std::net::TcpListener;
@@ -2116,28 +2120,7 @@ pub(crate) mod tests {
         assert!(json.contains("\"maven:com.google.guava:guava\""), "{json}");
     }
 
-    #[test]
-    fn a_lock_outdated_cannot_parse_is_a_failed_update_not_bad_usage() {
-        let test = TestEnv::new("outdated-lock");
-        let (manifest, lock) = (
-            Ecosystem::Cargo.manifest_name(),
-            Ecosystem::Cargo.lockfile(),
-        );
-        for (rel, text) in [
-            (
-                "MODULE.bazel".to_owned(),
-                format!(
-                    "crate = use_extension(\"@rules_rs//rs:extensions.bzl\", \"crate\")\ncrate.from_cargo(name = \"dx_crates\", cargo_lock = \"//rs:{lock}\", cargo_toml = \"//rs:{manifest}\")\nuse_repo(crate, \"dx_crates\")\n"
-                ),
-            ),
-            (
-                format!("rs/{manifest}"),
-                "[package]\nname = \"x\"\nversion = \"0.1.0\"\n".to_owned(),
-            ),
-            (format!("rs/{lock}"), "[[package\n".to_owned()),
-        ] {
-            dx_test_scratch::write_file(&test.workspace, &rel, &text);
-        }
+    fn outdated_json(test: &TestEnv) -> (i32, String) {
         let invocation = dx_plan::args::parse(&dx_testing::cli::strings(&[
             "update",
             "--outdated",
@@ -2150,12 +2133,33 @@ pub(crate) mod tests {
             test.env(&ExitZero, &mut out, &mut err),
             &DirFetch(test.temp.clone()),
         );
-        let out_text = String::from_utf8_lossy(&out);
-        assert_eq!(code, dx_error::EXIT_FAILURE, "{out_text}");
-        assert!(
-            out_text.contains("\"code\":\"update_failed\""),
-            "{out_text}"
+        (code, String::from_utf8_lossy(&out).into_owned())
+    }
+
+    #[test]
+    fn a_lock_outdated_cannot_parse_is_a_failed_update_not_bad_usage() {
+        let test = TestEnv::new("outdated-lock");
+        test.cargo_set(
+            &Content::Bytes(b"[package]\nname = \"x\"\nversion = \"0.1.0\"\n"),
+            "[[package\n",
         );
+        let (code, out) = outdated_json(&test);
+        assert_eq!(code, dx_error::EXIT_FAILURE, "{out}");
+        assert!(out.contains("\"code\":\"update_failed\""), "{out}");
+    }
+
+    #[test]
+    fn a_manifest_outdated_cannot_use_exits_by_cause() {
+        for (name, manifest, expected) in UNUSABLE_MANIFESTS {
+            let test = TestEnv::new("outdated-manifest");
+            test.cargo_set(&manifest, "version = 4\n");
+            let (code, out) = outdated_json(&test);
+            assert_eq!(code, expected, "{name}: {out}");
+            assert!(
+                out.contains(&format!("\"exit_code\":{expected}")),
+                "{name}: {out}"
+            );
+        }
     }
 
     #[test]

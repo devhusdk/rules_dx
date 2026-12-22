@@ -27,7 +27,7 @@ jobs:
       pages: write
       id-token: write
     with:
-      docs_scope: "//docs/... //tools/docs/..."
+      docs_scope: ""
       site: "//tools/docs/site:user_site"
       site_check: "//tools/docs/site:user_site_check"
       landing: true

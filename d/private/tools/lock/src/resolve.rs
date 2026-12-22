@@ -212,6 +212,7 @@ impl fmt::Debug for Dub<'_> {
 
 #[derive(Clone)]
 struct Described {
+    kept: bool,
     nested: BTreeMap<String, Vec<Range>>,
     package: Package,
 }
@@ -291,6 +292,7 @@ impl<'input> Dub<'input> {
         let extra = library_extra(&imports, &srcs, &string_imports);
         let nested = parse_dependencies(&manifest).map_err(|error| failed(error.to_string()))?;
         Ok(Described {
+            kept: false,
             nested: nested.clone(),
             package: Package {
                 name: name.to_owned(),
@@ -431,6 +433,7 @@ impl Resolver for Dub<'_> {
                 if let Entry::Vacant(err) = described.entry(key) {
                     let entry = match old.and_then(|lock| unchanged(lock, name, &version)) {
                         Some(package) => Described {
+                            kept: true,
                             nested: package
                                 .deps
                                 .iter()
@@ -446,7 +449,19 @@ impl Resolver for Dub<'_> {
             }
             if next == chosen {
                 settled = true;
-                break;
+                for (key, entry) in &mut described {
+                    if entry.kept
+                        && next.get(&key.0) == Some(&key.1)
+                        && old.is_some_and(|lock| dependency_moved(lock, &entry.package, &next))
+                    {
+                        entry.nested = self.describe(&key.0, &key.1)?.nested;
+                        entry.kept = false;
+                        settled = false;
+                    }
+                }
+                if settled {
+                    break;
+                }
             }
             chosen = next;
         }
@@ -648,6 +663,13 @@ fn read_members(bytes: &[u8], manifest: &str) -> Result<Members, String> {
     )
     .map_err(|error| error.to_string())?;
     Ok(members)
+}
+
+fn dependency_moved(old: &Lock, package: &Package, chosen: &BTreeMap<String, String>) -> bool {
+    package.deps.iter().any(|dep| {
+        let locked = old.packages.iter().find(|locked| locked.name == *dep);
+        locked.map(|found| &found.version) != chosen.get(dep)
+    })
 }
 
 fn unchanged<'life_l>(old: &'life_l Lock, name: &str, version: &str) -> Option<&'life_l Package> {

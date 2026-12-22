@@ -313,6 +313,36 @@ mod tests {
     }
 
     #[test]
+    fn a_kept_package_still_limits_its_dependencies() {
+        const BASE_FILES: Files<'_> = &[("dub.json", "{}"), ("source/base.d", "")];
+        let catalog = Catalog(&[
+            ("base", "1.0.0", BASE_FILES),
+            ("base", "2.0.0", BASE_FILES),
+            (
+                "lib",
+                "1.0.0",
+                &[
+                    ("dub.json", "{\"dependencies\": {\"base\": \"~>1.0\"}}"),
+                    ("source/lib.d", ""),
+                ],
+            ),
+        ]);
+        let dir = set("{\"dependencies\": {\"lib\": \"1.0.0\"}}");
+        assert_eq!(lock(dir.path(), &catalog), Ok(Outcome::Written));
+        assert_eq!(locked(dir.path()), ["base 1.0.0", "lib 1.0.0"]);
+        fs::write(
+            dir.path().join("dub.json"),
+            "{\"dependencies\": {\"base\": \">=2.0.0\", \"lib\": \"1.0.0\"}}",
+        )
+        .expect("manifest");
+        let error = lock(dir.path(), &catalog).expect_err("conflict");
+        assert_eq!(
+            error.to_string(),
+            "no version of base satisfies >=2.0.0 and ~>1.0"
+        );
+    }
+
+    #[test]
     fn requirements_that_never_settle_write_no_lock() {
         let release = |dependencies: &str| format!("{{\"dependencies\": {{{dependencies}}}}}");
         let (needs_c, needs_b) = (release("\"c\": \"*\""), release("\"b\": \"*\""));

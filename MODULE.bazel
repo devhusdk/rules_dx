@@ -100,6 +100,12 @@ single_version_override(
 
 # floor: equals tested; 0.39.0 path maps its CcAutoconf actions
 bazel_dep(name = "rules_cc_autoconf", version = "0.39.0")
+single_version_override(
+    module_name = "rules_cc_autoconf",
+    patch_strip = 1,
+    patches = ["//patches/rules_cc_autoconf:cc_toolchain_type.patch"],
+    version = "0.39.0",
+)
 
 # floor: equals tested; dev only, consumers opt in through the avro_cc extension
 bazel_dep(name = "avro-cpp", version = "1.12.0.bcr.1", dev_dependency = True)
@@ -229,6 +235,7 @@ single_version_override(
     patches = [
         "//patches/rules_foreign_cc:cmake_4_1_to_4_5.patch",
         "//patches/rules_foreign_cc:deterministic_ar.patch",
+        "//patches/rules_foreign_cc:cmake_runtime_files.patch",
     ],
     version = "0.17.0",
 )
@@ -1744,6 +1751,11 @@ dx_pins.archive(
 dx_pins.archive(
     name = "dx_ocaml_dune",
     build = "//ocaml/private:dune.BUILD.bazel",
+    dropped = [
+        "bench",
+        "doc",
+        "test",
+    ],
     key = "dune",
     pins = "//ocaml:pins.json",
 )
@@ -3468,6 +3480,12 @@ crate.annotation(
     gen_binaries = ["deadnix"],
     repositories = ["dx_quality_crates"],
 )
+crate.annotation(
+    build_script_env = {"OPT_LEVEL": "3"},
+    crate = "tree-sitter",
+    repositories = ["dx_quality_crates"],
+    rustc_flags = ["-Copt-level=3"],
+)
 crate.annotation_select(
     build_script_env = {
         "AR_x86_64_pc_windows_msvc": "$(DX_BS_MSVC_LIB)",
@@ -3666,7 +3684,7 @@ _fixture_repo(
     path = "rust/tests/fixtures/wasm_bindgen/repo",
 )
 
-_android_ndk_toolchain_repo = use_repo_rule("//android:repositories.bzl", "android_ndk_toolchain_repo")
+_android_ndk_toolchain_repo = use_repo_rule("//android/private/toolchain:repos.bzl", "android_ndk_toolchain_repo")
 
 _android_ndk_toolchain_repo(
     name = "android_ndk_toolchain",

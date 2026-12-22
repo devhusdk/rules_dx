@@ -151,7 +151,10 @@ mod tests {
             "ruby/private/coverage/repos.bzl",
             &["core/pins/dx_ruby.bzl", "ruby/private/coverage/pins.bzl"],
         ),
-        ("ruby/private/gems_repo.bzl", &["core/pins/dx_ruby.bzl"]),
+        (
+            "ruby/private/gems_repo.bzl",
+            &["core/fetch_files.bzl", "core/pins/dx_ruby.bzl"],
+        ),
         (
             "scala/private/toolchain/config_extension.bzl",
             &[
@@ -233,10 +236,6 @@ mod tests {
         (
             "core/quality/families/avro.bzl",
             "avro/private/providers.bzl",
-        ),
-        (
-            "core/quality/families/capnproto.bzl",
-            "capnproto/private/providers.bzl",
         ),
         (
             "core/quality/families/flatbuffers.bzl",

@@ -5,6 +5,7 @@ load("@aspect_rules_js//js:defs.bzl", _js_binary = "js_binary", _js_test = "js_t
 load("@aspect_rules_js//js:providers.bzl", _JsInfo = "JsInfo")
 load("@aspect_rules_ts//ts:defs.bzl", _TsConfigInfo = "TsConfigInfo", _ts_config = "ts_config", _ts_project = "ts_project")
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load("//core:entry.bzl", "dx_infer_main", "dx_main_candidates")
 load("//core:fuzz.bzl", "dx_fuzz_test")
 load("//core:fuzz_bench.bzl", "merge_tags", "with_default_size")
 load("//core:node_test.bzl", "node_jest_upstream_attrs", "node_test_forward_rule", "node_test_runner_rejection", "node_test_wrap_args")
@@ -311,21 +312,8 @@ _typescript_binary_forward = dx_executable_forward_rule(
 
 _TS_ENTRY_EXTS = {".ts": ".js", ".mts": ".mjs", ".cts": ".cjs"}
 
-def typescript_binary_main(srcs, main):
-    """Returns the entry source of a typescript_binary: main, or the only src."""
-    if main != None:
-        return main
-    if len(srcs or []) == 1:
-        return srcs[0]
-    return None
-
-def typescript_binary_rejection(srcs, main):
-    """Returns the rejection for bad typescript_binary srcs or main, or None."""
-    if not srcs:
-        return "typescript_binary needs srcs"
-    entry = typescript_binary_main(srcs, main)
-    if entry == None:
-        return "typescript_binary needs main when srcs has more than one file"
+def typescript_binary_rejection(srcs, entry):
+    """Returns the rejection for a typescript_binary entry source, or None."""
     if entry not in srcs:
         return "typescript_binary main must be one of srcs: " + str(entry)
     if typescript_compiled_entry(entry) == None:
@@ -361,7 +349,7 @@ def typescript_binary_forward_kwargs(data, kwargs):
     return dx_binary_forward_kwargs(run_kwargs)
 
 def typescript_binary(name, *, srcs = None, main = None, deps = None, data = None, tsconfig = None, transpiler = None, declaration = None, size = "small", visibility = None, **kwargs):
-    """Minimal wrapper over js_binary for TypeScript sources: compiles srcs with a private ts_project and runs the compiled main. main defaults to the only src. size is the size of the typecheck test."""
+    """Minimal wrapper over js_binary for TypeScript sources: compiles srcs with a private ts_project and runs the compiled main. main is name.ts, name.mts or name.cts, else the only src. size is the size of the typecheck test."""
     kwargs = dx_without_warnings_attr(kwargs)
     srcs = list(srcs or [])
     rejection = typescript_binary_kwargs_rejection(kwargs)
@@ -370,10 +358,11 @@ def typescript_binary(name, *, srcs = None, main = None, deps = None, data = Non
     rejection = typescript_srcs_rejection(srcs, "typescript_binary")
     if rejection != None:
         fail(rejection)
-    rejection = typescript_binary_rejection(srcs, main)
+    candidates = [c for ext in _TS_ENTRY_EXTS for c in dx_main_candidates(name, ext)]
+    entry = dx_infer_main("typescript_binary", name, main, srcs, candidates, srcs_only = True)
+    rejection = typescript_binary_rejection(srcs, entry)
     if rejection != None:
         fail(rejection)
-    entry = typescript_binary_main(srcs, main)
     _typescript_test_project(name, srcs, deps, tsconfig, transpiler, declaration, None, kwargs, testonly = kwargs.get("testonly", None), size = size)
     upstream_kwargs = typescript_binary_upstream_kwargs(name, entry, deps, data, kwargs)
     _js_binary(

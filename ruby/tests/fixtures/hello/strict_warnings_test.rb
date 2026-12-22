@@ -25,5 +25,12 @@ library = $LOADED_FEATURES.find { |feature| feature.end_with?("/rbconfig.rb") }
 expect("a warning from a library does not raise", raised { Warning.warn("#{library}:1: warning: old\n", category: :deprecated) }.nil?)
 expect("a plain message does not raise", raised { warn "note" }.nil?)
 
-child = [RbConfig.ruby, "-e", "exit defined?(RulesDxStrictWarnings) ? 0 : 1"]
-expect("a child Ruby in another directory starts and is strict", system(*child, chdir: ENV.fetch("TEST_TMPDIR")))
+preload = ENV.fetch("RUBYOPT")[/-r\S*strict_warnings\S*/]
+elsewhere = ENV.fetch("TEST_TMPDIR")
+{
+  "with the same environment" => {},
+  "with its own RUBYLIB" => { "RUBYLIB" => elsewhere, "RUBYOPT" => preload },
+}.each do |what, env|
+  strict = system(env, RbConfig.ruby, "-e", "exit defined?(RulesDxStrictWarnings) ? 0 : 1", chdir: elsewhere)
+  expect("a child Ruby in another directory #{what} is strict", strict)
+end

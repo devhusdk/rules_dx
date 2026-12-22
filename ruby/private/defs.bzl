@@ -54,40 +54,41 @@ def ruby_coverage_lib_dirs(short_paths):
         dirs.append(found[0][:-len("/" + gem.entry)])
     return dirs
 
-def _ruby_test_environment(ctx, upstream, lib_dirs = [], preload = []):
-    """Returns the upstream run environment with lib_dirs on the load path of the test and its child Rubies, and strict warnings plus preload required first."""
-    strict = ctx.file._ruby_strict_warnings
-    upstream_env = dx_forwarded_run_environment(upstream).environment
-    dirs = lib_dirs + [strict.short_path.rpartition("/")[0]]
-    if upstream_env.get("RUBYLIB"):
-        dirs.append(upstream_env["RUBYLIB"])
-    options = ["-r" + f.basename.removesuffix(".rb") for f in [strict] + preload]
-    if upstream_env.get("RUBYOPT"):
-        options.append(upstream_env["RUBYOPT"])
-    return dx_forwarded_run_environment(upstream, {
-        "RUBYLIB": path_list_separator(target_is_windows(ctx)).join(dirs),
-        "RUBYOPT": " ".join(options),
-    })
+def _ruby_test_rubyopt(ctx, environment, preload = []):
+    """Returns RUBYOPT with strict warnings required by path, so that a test with its own RUBYLIB finds it, then preload, then the options in environment."""
+    strict = ctx.file._ruby_strict_warnings.short_path
+    options = ["-r" + (strict if strict.startswith("../") else "./" + strict)] + preload
+    if environment.get("RUBYOPT"):
+        options.append(environment["RUBYOPT"])
+    return " ".join(options)
 
 def _ruby_test_strict_runfiles(ctx):
     return ctx.runfiles(files = [ctx.file._ruby_strict_warnings])
 
 def _ruby_test_strict_environment(ctx, upstream):
     """Preloads strict warnings outside coverage; _ruby_test_coverage sets the environment under coverage."""
-    return [] if ctx.configuration.coverage_enabled else [_ruby_test_environment(ctx, upstream)]
+    if ctx.configuration.coverage_enabled:
+        return []
+    environment = dx_forwarded_run_environment(upstream).environment
+    return [dx_forwarded_run_environment(upstream, {"RUBYOPT": _ruby_test_rubyopt(ctx, environment)})]
 
 def _ruby_test_coverage(ctx, upstream):
     """Puts the pinned SimpleCov gems and the coverage path mapper on the load path of the test and its child Rubies."""
     gems = ctx.files._ruby_coverage_gems
     mapper = ctx.file._ruby_coverage_paths
-    dirs = ruby_coverage_lib_dirs([f.short_path for f in gems])
+    upstream_env = dx_forwarded_run_environment(upstream).environment
+    sep = path_list_separator(target_is_windows(ctx))
+    dirs = ruby_coverage_lib_dirs([f.short_path for f in gems]) + [mapper.short_path.rpartition("/")[0]]
+    if upstream_env.get("RUBYLIB"):
+        dirs.append(upstream_env["RUBYLIB"])
+    rubyopt = _ruby_test_rubyopt(ctx, upstream_env, ["-r" + mapper.basename.removesuffix(".rb")])
     return struct(
         instrumented = coverage_common.instrumented_files_info(
             ctx,
             source_attributes = ["srcs"],
             dependency_attributes = ["upstream"],
         ),
-        env = _ruby_test_environment(ctx, upstream, dirs, [mapper]),
+        env = dx_forwarded_run_environment(upstream, {"RUBYLIB": sep.join(dirs), "RUBYOPT": rubyopt}),
         runfiles = ctx.runfiles(files = gems + [mapper]),
     )
 

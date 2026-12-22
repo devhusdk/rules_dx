@@ -1,6 +1,7 @@
 #[cfg(test)]
 mod scope_exclude_tests {
     use super::*;
+    use dx_error::code::ErrorCode;
 
     const DX_TOML: &str = "[scope]\nexclude = [\"//third_party/...\"]\n";
 
@@ -63,7 +64,10 @@ mod scope_exclude_tests {
         assert_eq!(code, 2i32, "{err}");
         assert_eq!(
             err,
-            "dx: invalid_config: dx.toml: invalid label pattern \"oops\"\n"
+            format!(
+                "dx: invalid_config: dx.toml: invalid label pattern \"oops\"\n{}\n",
+                ErrorCode::InvalidConfig.next()
+            )
         );
         assert!(harness.build_argv.borrow().is_empty());
     }
@@ -71,6 +75,7 @@ mod scope_exclude_tests {
 
 pub(crate) use dx_cli_testing::*;
 use dx_plan::args::Invocation;
+use std::path::Path;
 
 #[derive(Debug)]
 pub(crate) enum Unit {}
@@ -78,6 +83,10 @@ pub(crate) enum Unit {}
 impl Cli for Unit {
     fn execute(invocation: &Invocation, env: super::Env<'_>) -> i32 {
         super::execute(invocation, env)
+    }
+
+    fn source_tree(invocation: &Invocation, workspace: &Path) -> SourceTree {
+        super::source_tree(invocation, workspace)
     }
 }
 

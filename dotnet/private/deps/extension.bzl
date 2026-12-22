@@ -2,4 +2,6 @@
 
 load("@rules_dotnet//dotnet:paket.bzl", _paket = "paket")
 
+visibility("private")
+
 paket = _paket

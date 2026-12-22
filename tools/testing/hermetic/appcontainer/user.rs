@@ -48,7 +48,7 @@ use windows_sys::core::GUID;
 
 use crate::args::{
     Config, HOST_GROUP, Mode, acl_waves, environment, logon_command_line, password, path_key,
-    stale_groups,
+    run_account, stale_groups,
 };
 use crate::sys::{
     CREATE_SUSPENDED, CREATE_UNICODE_ENVIRONMENT, DENY_ACCESS, GRANT_ACCESS, LocalMem, NamedLock,
@@ -741,7 +741,7 @@ pub(crate) fn run(config: &Config) -> Result<i32, String> {
         job: None,
         sid: Vec::new(),
         sid_text: String::new(),
-        user: wide(&hermetic::windows_run_account(&config.name)),
+        user: wide(&run_account(&config.name)),
     };
     let password = random_password()?;
     create_user(&mut session, &password)?;

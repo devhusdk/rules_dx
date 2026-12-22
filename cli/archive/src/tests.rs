@@ -183,36 +183,6 @@ fn unsafe_names_are_refused() {
 }
 
 #[test]
-fn windows_reserved_names_are_refused_everywhere() {
-    for name in [
-        "bin/CON.exe",
-        "NUL",
-        "aux.txt",
-        "COM1",
-        "lpt9.log",
-        "CONOUT$",
-    ] {
-        assert_eq!(
-            member_name_error(name),
-            Some(refused_name(name, "uses a Windows device name"))
-        );
-    }
-    for name in ["tool.", "tool ", "a/b."] {
-        assert_eq!(
-            member_name_error(name),
-            Some(refused_name(name, "must not end a segment with '.' or ' '"))
-        );
-    }
-}
-
-#[test]
-fn names_that_only_look_like_reserved_ones_are_accepted() {
-    for name in ["console.exe", "bin/tool", "com10", "tool.v2"] {
-        assert_eq!(member_name_error(name), None, "{name} must be accepted");
-    }
-}
-
-#[test]
 fn duplicates_are_refused_case_insensitively() {
     let dir = dx_test_scratch::tempdir("dx-archive-");
     let archive = dir.path().join("dup.tar.gz");
@@ -1472,4 +1442,17 @@ fn windows_links_become_junctions_and_copies_after_regular_entries() {
             .file_type()
             .is_symlink()
     );
+}
+
+#[test]
+fn top_dir_is_the_only_directory_every_member_is_below() {
+    let top = |names: &[&str]| {
+        let owned: Vec<String> = names.iter().map(|name| (*name).to_owned()).collect();
+        top_dir(&owned).map(str::to_owned)
+    };
+    assert_eq!(top(&["pkg/", "pkg/a", "pkg/b/c"]).as_deref(), Some("pkg"));
+    assert_eq!(top(&["pkg/a", "other/b"]), None);
+    assert_eq!(top(&["pkg/a", "README"]), None);
+    assert_eq!(top(&["pkg", "pkg/a"]), None);
+    assert_eq!(top(&[]), None);
 }

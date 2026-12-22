@@ -2,6 +2,8 @@
 
 load("//ocaml/private/rules:providers.bzl", "OCamlExecutableInfo")
 
+visibility("private")
+
 def _marker_impl(ctx):
     exe = ctx.actions.declare_file(ctx.label.name)
     ctx.actions.symlink(output = exe, target_file = ctx.executable.exe, is_executable = True)

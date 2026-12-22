@@ -11,6 +11,7 @@ rust_library(
     srcs = [
         "src/dep_edit.rs",
         "src/github.rs",
+        "src/guard.rs",
         "src/lib.rs",
         "src/patch_drop.rs",
         "src/staged.rs",
@@ -33,6 +34,7 @@ rust_library(
     crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
         "//cli/adopt:dx_adopt",
+        "//cli/archive:dx_archive",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/audit:dx_audit",
         "//cli/depcheck:depcheck_lib",
@@ -61,6 +63,8 @@ rust_test(
         "src/dep_edit.rs",
         "src/github.rs",
         "src/github_tests.rs",
+        "src/guard.rs",
+        "src/guard_tests.rs",
         "src/lib.rs",
         "src/patch_drop.rs",
         "src/patch_drop_tests.rs",
@@ -99,6 +103,7 @@ rust_test(
         normal_dev = True,
     ) + [
         "//cli/adopt:dx_adopt",
+        "//cli/archive:dx_archive",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/audit:dx_audit",
         "//cli/depcheck:depcheck_lib",
@@ -119,6 +124,7 @@ rust_test(
         "//cli/process_core:dx_process_core",
         "//cli/test_git:dx_test_git",
         "//cli/test_scratch:dx_test_scratch",
+        "//cli/test_wait:dx_test_wait",
         "//cli/update:dx_update",
         "//tools/testing:dx_testing",
     ],

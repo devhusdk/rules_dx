@@ -8,11 +8,7 @@ load(":mix_format.bzl", "mix_format")
 
 package(default_visibility = ["//:__subpackages__"])
 
-exports_files([
-    "elixir_driver.exs",
-    "launcher.bzl",
-    "mix_format.bzl",
-])
+exports_files(["elixir_driver.exs"])
 
 exports_files(["credo_driver.exs"])
 

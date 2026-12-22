@@ -23,6 +23,7 @@ fn init_plans_every_file() {
         .map(|file| file.path)
         .collect();
     let mut want = [
+        ".bazelversion",
         ".devcontainer/devcontainer.json",
         ".bazelignore",
         ".gitattributes",
@@ -72,7 +73,7 @@ fn release_caller_needs_a_deployment_in_the_tree() {
     assert!(!has_release(root));
     fs::write(
         root.join("BUILD.bazel"),
-        "load(\"@rules_dx//deploy:defs.bzl\", \"dx_deployment\")\n\ndx_deployment(name = \"npm\")\n",
+        "load(\"@rules_dx//deploy:defs.bzl\", \"deployment\")\n\ndeployment(name = \"npm\")\n",
     )
     .expect("build file");
     assert!(has_release(root));
@@ -91,7 +92,7 @@ fn release_caller_counts_deploy_macros_but_not_other_deploy_rules() {
     };
     fs::write(
         root.join("BUILD.bazel"),
-        "load(\"@rules_dx//deploy:defs.bzl\", \"consumer_archive\", \"dx_sbom\")\n\nconsumer_archive(name = \"a\")\n\ndx_sbom(name = \"b\")\n",
+        "load(\"@rules_dx//deploy:defs.bzl\", \"consumer_archive\", \"sbom\")\n\nconsumer_archive(name = \"a\")\n\nsbom(name = \"b\")\n",
     )
     .expect("build file");
     assert!(!has_release(root));

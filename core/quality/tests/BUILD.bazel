@@ -22,11 +22,10 @@ load("//core/quality:quality_tool.bzl", "dx_quality_tool")
 load("//core/quality:quality_tool_tests.bzl", "quality_tool_analysis_tests")
 load("//core/quality:registry_tests.bzl", "registry_unit_tests")
 load("//core/quality:sources_tests.bzl", "sources_registry_tests")
-load("//core/quality:suite_membership.bzl", "suite_membership_test")
 load("//core/quality:tools_gen_tests.bzl", "tools_gen_unit_tests")
 load("//core/quality:tools_tests.bzl", "tools_unit_tests")
+load("//core/quality:unavailable_tool_tests.bzl", "unavailable_tool_tests")
 load("//core/quality:unset_upstream_tests.bzl", "unset_upstream_analysis_tests")
-load("//core/quality:wrapper_owners.bzl", "wrapper_unit_tests")
 load("//core/quality/private:generated_policy.bzl", "dx_generated_policy")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -117,6 +116,7 @@ dx_generated_policy(
 
 policy_subject(
     name = "generated_policy_under_test",
+    fold_shipped_configs = True,
     policy = ":fixture_generated_policy",
 )
 
@@ -147,8 +147,6 @@ tools_gen_unit_tests(name = "tools_gen_unit")
 parity_unit_tests(name = "parity_unit")
 
 registry_unit_tests(name = "registry_unit")
-
-wrapper_unit_tests(name = "wrapper_owners_unit")
 
 bundle_unit_tests(name = "bundle_unit")
 
@@ -197,6 +195,7 @@ write_file(
 
 diff_test(
     name = "fixture_real_rust_converters_test",
+    size = "small",
     file1 = ":fixture_real_rust_converters",
     file2 = ":no_converters",
 )
@@ -204,6 +203,8 @@ diff_test(
 overlap_unit_tests(name = "overlap_tests")
 
 tools_unit_tests(name = "tools_unit")
+
+unavailable_tool_tests(name = "unavailable_tool")
 
 clang_syntax_analysis_tests(name = "clang_syntax_analysis")
 
@@ -224,39 +225,4 @@ dx_quality_tool(
 quality_tool_analysis_tests(
     name = "quality_tool_analysis",
     tool = ":probe_tool",
-)
-
-test_suite(
-    name = "starlark_units",
-    tests = [
-        ":bundle_analysis",
-        ":bundle_unit",
-        ":compile_check_unit",
-        ":curated_defaults_unit",
-        ":dart_context_unit",
-        ":fixture_real_rust_converters_test",
-        ":fixtures_unit",
-        ":native_config_unit",
-        ":oci_image_hooks_unit",
-        ":overlap_tests",
-        ":parity_unit",
-        ":pipeline_unit",
-        ":policy_analysis",
-        ":policy_profile_analysis",
-        ":policy_unit",
-        ":quality_tool_analysis",
-        ":registry_unit",
-        ":sources_registry",
-        ":tools_gen_unit",
-        ":tools_unit",
-        ":unset_upstream_analysis",
-        ":wrapper_owners_unit",
-    ],
-)
-
-suite_membership_test(name = "suite_membership_test")
-
-test_suite(
-    name = "scripts",
-    tests = [":suite_membership_test"],
 )

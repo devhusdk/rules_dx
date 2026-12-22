@@ -2,11 +2,13 @@ use alloc::collections::BTreeMap;
 use std::collections::HashMap;
 
 use starlark_syntax::codemap::Span;
+use starlark_syntax::lexer::TokenInt;
 use starlark_syntax::syntax::ast::{
     ArgumentP, AssignTargetP, AstExpr, AstLiteral, AstStmt, ExprP, StmtP,
 };
 use starlark_syntax::syntax::{AstModule, Dialect};
 
+use crate::text::spaces_for_tabs;
 use crate::types::{Call, ModuleError, Str, Value};
 use crate::{Dicts, ModuleFile};
 
@@ -20,7 +22,7 @@ const fn dialect() -> Dialect {
 }
 
 pub(crate) fn parse_starlark(source: &str) -> Result<AstModule, ModuleError> {
-    AstModule::parse("file.bzl", source.to_owned(), &Dialect::Extended).map_err(|error| {
+    AstModule::parse("file.bzl", spaces_for_tabs(source), &Dialect::Extended).map_err(|error| {
         ModuleError::StarlarkSyntax {
             line: error
                 .span()
@@ -277,6 +279,12 @@ fn read_value(ast: &AstModule, scope: &Scope<'_>, expr: &AstExpr) -> Value {
             span: offset(literal.span.begin().get())..offset(literal.span.end().get()),
             value: literal.node.clone(),
         }),
+        ExprP::Literal(AstLiteral::Int(ref number)) => match number.node {
+            TokenInt::I32(small) => Value::Int(small),
+            TokenInt::BigInt(_) => Value::Computed {
+                line: line_of(ast, expr.span),
+            },
+        },
         ExprP::List(ref items) => Value::List(
             items
                 .iter()
@@ -385,7 +393,7 @@ impl ModuleFile {
             ..dialect()
         };
         let mut dicts = Dicts::new();
-        if let Ok(ast) = AstModule::parse("BUILD.bazel", source.to_owned(), &build) {
+        if let Ok(ast) = AstModule::parse("BUILD.bazel", spaces_for_tabs(source), &build) {
             for load in ast.loads() {
                 let Some(text) = read_bzl(load.module_id) else {
                     continue;
@@ -402,15 +410,14 @@ impl ModuleFile {
     }
 
     fn parse_with(source: &str, dialect: &Dialect, dicts: &Dicts) -> Result<Self, ModuleError> {
-        let ast =
-            AstModule::parse("MODULE.bazel", source.to_owned(), dialect).map_err(|error| {
-                ModuleError::Syntax {
-                    line: error
-                        .span()
-                        .map_or(1, |span| span.resolve_span().begin.line + 1),
-                    message: error.without_diagnostic().to_string(),
-                }
-            })?;
+        let ast = AstModule::parse("MODULE.bazel", spaces_for_tabs(source), dialect).map_err(
+            |error| ModuleError::Syntax {
+                line: error
+                    .span()
+                    .map_or(1, |span| span.resolve_span().begin.line + 1),
+                message: error.without_diagnostic().to_string(),
+            },
+        )?;
         let mut calls = Vec::new();
         let scope = Scope {
             dicts,

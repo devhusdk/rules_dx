@@ -3,6 +3,8 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 
+visibility(["//capnproto/tests", "//flatbuffers/tests", "//thrift/tests"])
+
 def undeclared_input_test(mnemonic, extension, noun = "include"):
     """Returns an analysistest rule asserting the mnemonic action sees the declared lost schema and not the undeclared hidden one; noun names the dependency kind in failures."""
     lost = "lost." + extension

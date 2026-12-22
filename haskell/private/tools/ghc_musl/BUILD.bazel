@@ -42,6 +42,26 @@ rust_test(
     ],
 )
 
+rust_test(
+    name = "binary_test",
+    size = "small",
+    srcs = ["binary_test.rs"],
+    crate_name = "binary_test",
+    data = [
+        ":ghc_musl_tool",
+        "//tools/testing/stub_tool",
+    ],
+    env = {
+        "DX_GHC_MUSL": "$(rlocationpath :ghc_musl_tool)",
+        "DX_STUB_TOOL": "$(rlocationpath //tools/testing/stub_tool)",
+    },
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+        "@dx_crates//serde_json",
+    ],
+)
+
 host_build_test(
     name = "host_build_test",
     targets = [

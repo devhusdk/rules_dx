@@ -122,7 +122,7 @@ func MergeStaleOwned(file *rule.File, result language.GenerateResult, kinds map[
 	if file == nil {
 		return result
 	}
-	excluded := excludePatterns(file)
+	excluded := ExcludePatterns(file)
 	for _, existing := range file.Rules {
 		if _, owned := kinds[existing.Kind()]; !owned || desired[existing.Kind()+"\x00"+existing.Name()] {
 			continue
@@ -138,7 +138,10 @@ func MergeStaleOwned(file *rule.File, result language.GenerateResult, kinds map[
 	return result
 }
 
-func excludePatterns(file *rule.File) []string {
+func ExcludePatterns(file *rule.File) []string {
+	if file == nil {
+		return nil
+	}
 	var patterns []string
 	for _, d := range file.Directives {
 		if d.Key == "exclude" {
@@ -350,6 +353,21 @@ func ReadSource(path string) ([]byte, error) {
 		return nil, err
 	}
 	return StripBOM(content), nil
+}
+
+func ReadImports(args language.GenerateArgs, languageName string, files []string, parse func(content []byte) []string, rep Reporter) []string {
+	names := make(map[string]bool)
+	for _, file := range files {
+		content, err := ReadSource(filepath.Join(args.Dir, filepath.FromSlash(file)))
+		if err != nil {
+			rep.Fail(InPackage(args.Rel), "%s: %s: read %s: %v", languageName, args.Rel, file, err)
+			continue
+		}
+		for _, name := range parse(content) {
+			names[name] = true
+		}
+	}
+	return slices.Sorted(maps.Keys(names))
 }
 
 type KindAttr struct {
@@ -652,13 +670,13 @@ func handwrittenSources(file *rule.File, kinds map[string]rule.KindInfo, regener
 		if !ok {
 			return
 		}
-		attrs := []string{"srcs", "hdrs", "main", "struct"}
+		attrs := []string{"srcs", "hdrs", "moc_hdrs", "main", "struct"}
 		if fn, ok := call.X.(*build.Ident); ok {
 			if _, owned := kinds[fn.Name]; owned {
 				if regenerated(fn.Name, ruleName(call)) {
 					return
 				}
-				attrs = []string{"srcs", "hdrs"}
+				attrs = []string{"srcs", "hdrs", "moc_hdrs"}
 			} else if fn.Name == "filegroup" {
 				return
 			}

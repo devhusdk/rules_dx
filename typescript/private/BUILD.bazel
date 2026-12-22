@@ -10,15 +10,11 @@ package(default_visibility = [
     "//typescript:__subpackages__",
 ])
 
-exports_files([
-    "defs.bzl",
-    "kwargs.bzl",
-    "proto.bzl",
-])
+exports_files(["defs.bzl"])
 
 js_build_tool(
     name = "tsc",
-    tool = "@npm_typescript//:tsc",
+    tool = "//javascript/private/quality/typescript:tsc",
 )
 
 real_source_target(

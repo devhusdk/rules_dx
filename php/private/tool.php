@@ -38,13 +38,19 @@ function run(array $command, array $env): array
 
 function lint(array $args): void
 {
-    [$marker, $src] = $args + [null, null];
-    if ($marker === null || $src === null) {
-        fail('usage: tool.php lint <marker> <src>');
+    if (count($args) < 2) {
+        fail('usage: tool.php lint <marker> <src>...');
     }
-    [$code, $output] = run([PHP_BINARY, '-n', '-d', 'display_errors=stderr', '-l', $src], []);
-    if ($code !== 0) {
-        fail(trim($output));
+    $marker = array_shift($args);
+    $errors = [];
+    foreach (array_chunk($args, 100) as $srcs) {
+        [$code, $output] = run([PHP_BINARY, '-n', '-d', 'display_errors=stderr', '-l', ...$srcs], []);
+        if ($code !== 0) {
+            $errors[] = trim((string) preg_replace('/^No syntax errors detected in .*\R?/m', '', $output));
+        }
+    }
+    if ($errors !== []) {
+        fail(implode("\n", $errors));
     }
     file_put_contents($marker, "ok\n");
 }
@@ -226,7 +232,7 @@ function expandParamFile(array $args): array
 $command = $argv[1] ?? '';
 $rest = array_slice($argv, 2);
 match ($command) {
-    'lint' => lint($rest),
+    'lint' => lint(expandParamFile($rest)),
     'autoload' => autoload(expandParamFile($rest)),
     default => fail('usage: tool.php lint|autoload ...'),
 };

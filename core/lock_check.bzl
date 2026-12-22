@@ -49,16 +49,16 @@ _dx_lock_check = rule(
 def dx_lock_check(name, set, ecosystem, dir = "", **kwargs):
     """Checks the lock of dependency set `set` in `dir`, relative to this package."""
     entry = LOCK_REGISTRY.get(ecosystem)
-    if not entry or not entry["lock"]:
+    if not entry:
         fail("dx_lock_check {}: ecosystem {} has no lock".format(name, ecosystem))
     prefix = dir + "/" if dir else ""
-    patterns = [entry["manifest"]] + entry["sources"] + ([entry["state"]] if entry["state"] else [])
+    patterns = [entry["manifest"]] + entry.get("sources", []) + ([entry["state"]] if "state" in entry else [])
     locks = native.glob([prefix + entry["lock"]], allow_empty = True)
     _dx_lock_check(
         name = name,
         set = set,
         ecosystem = ecosystem,
-        inputs = native.glob([prefix + pattern for pattern in patterns], allow_empty = True) + [Label(label) for label in entry["toolchain_inputs"]],
+        inputs = native.glob([prefix + pattern for pattern in patterns], allow_empty = True) + [Label(label) for label in entry.get("toolchain_inputs", [])],
         lock = locks[0] if locks else None,
         **kwargs
     )

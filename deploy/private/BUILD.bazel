@@ -75,189 +75,11 @@ package(default_visibility = [
 ])
 
 exports_files([
-    "api_compat.bzl",
-    "api_compat_tests.bzl",
-    "archive.bzl",
-    "archive_tests.bzl",
-    "cloudflare.bzl",
-    "cloudflare_tests.bzl",
-    "config.bzl",
-    "conan.bzl",
-    "conan_tests.bzl",
-    "cpan.bzl",
-    "cpan_tests.bzl",
-    "crates.bzl",
-    "crates_tests.bzl",
     "defs.bzl",
     "deployment.bzl",
-    "debug_info.bzl",
-    "deploy_tests.bzl",
     "github.bzl",
-    "github_tests.bzl",
-    "go_sdk.bzl",
-    "hackage.bzl",
-    "hackage_tests.bzl",
-    "opam.bzl",
-    "opam_tests.bzl",
-    "helm.bzl",
-    "helm_tests.bzl",
-    "hex.bzl",
-    "hex_tests.bzl",
-    "homebrew.bzl",
-    "homebrew_tests.bzl",
-    "linux_package.bzl",
-    "linux_package_tests.bzl",
-    "luarocks.bzl",
-    "luarocks_tests.bzl",
-    "maven.bzl",
-    "maven_tests.bzl",
-    "native_probe.bzl",
     "native_runtime.bzl",
-    "native_runtime_tests.bzl",
-    "npm.bzl",
-    "npm_tests.bzl",
-    "nuget.bzl",
-    "nuget_tests.bzl",
-    "image.bzl",
-    "image_providers.bzl",
-    "image_quality.bzl",
-    "image_tests.bzl",
-    "oci.bzl",
-    "oci_tests.bzl",
-    "octopus.bzl",
-    "octopus_tests.bzl",
-    "packagist.bzl",
-    "packagist_tests.bzl",
-    "pub.bzl",
-    "pub_tests.bzl",
-    "pypi.bzl",
-    "pypi_tests.bzl",
-    "rubygems.bzl",
-    "rubygems_tests.bzl",
-    "src/api_compat.rs",
-    "src/archive.rs",
-    "src/bin_deploy_tool.rs",
-    "src/cloudflare/deploy.rs",
-    "src/cloudflare/error.rs",
-    "src/cloudflare/identity.rs",
-    "src/cloudflare/invoke.rs",
-    "src/cloudflare/mod.rs",
-    "src/cloudflare/scan.rs",
-    "src/cloudflare/tests/deploy.rs",
-    "src/cloudflare/tests/identity.rs",
-    "src/cloudflare/tests/invoke.rs",
-    "src/cloudflare/tests/mod.rs",
-    "src/cloudflare/tests/scan.rs",
-    "src/cloudflare/tests/unix.rs",
-    "src/cloudflare/tests/verify.rs",
-    "src/cloudflare/tests/wrangler.rs",
-    "src/cloudflare/verify.rs",
-    "src/cloudflare/wrangler.rs",
-    "src/config.rs",
-    "src/conan.rs",
-    "src/cpan.rs",
-    "src/crates/api_check.rs",
-    "src/crates/cargo.rs",
-    "src/crates/deploy.rs",
-    "src/crates/error.rs",
-    "src/crates/manifest.rs",
-    "src/crates/mod.rs",
-    "src/crates/registry.rs",
-    "src/crates/tests/api_check.rs",
-    "src/crates/tests/cargo.rs",
-    "src/crates/tests/manifest.rs",
-    "src/crates/tests/mod.rs",
-    "src/crates/tests/registry.rs",
-    "src/crates/tests/vendor.rs",
-    "src/crates/vendor.rs",
-    "src/entry.rs",
-    "src/github.rs",
-    "src/go_api.rs",
-    "src/hackage.rs",
-    "src/helm.rs",
-    "src/hex.rs",
-    "src/homebrew.rs",
-    "src/http.rs",
-    "src/imports.rs",
-    "src/lib.rs",
-    "src/luarocks.rs",
-    "src/maven/api.rs",
-    "src/maven/coordinates.rs",
-    "src/maven/error.rs",
-    "src/maven/launch.rs",
-    "src/maven/live.rs",
-    "src/maven/mod.rs",
-    "src/maven/pom.rs",
-    "src/maven/repo.rs",
-    "src/maven/signing.rs",
-    "src/maven/tests/api.rs",
-    "src/maven/tests/classified.rs",
-    "src/maven/tests/coordinates.rs",
-    "src/maven/tests/gate.rs",
-    "src/maven/tests/launch.rs",
-    "src/maven/tests/mod.rs",
-    "src/maven/tests/pom.rs",
-    "src/maven/tests/repo.rs",
-    "src/maven/tests/signing.rs",
-    "src/maven/tests/upload.rs",
-    "src/nuget.rs",
-    "src/oci.rs",
-    "src/octopus.rs",
-    "src/opam.rs",
-    "src/packagist.rs",
-    "src/pub_dev.rs",
-    "src/pypi/api_check.rs",
-    "src/pypi/auth.rs",
-    "src/pypi/deploy.rs",
-    "src/pypi/error.rs",
-    "src/pypi/mod.rs",
-    "src/pypi/tests/api_check.rs",
-    "src/pypi/tests/auth.rs",
-    "src/pypi/tests/mod.rs",
-    "src/pypi/tests/upload.rs",
-    "src/pypi/tests/wheelhouse.rs",
-    "src/pypi/tests/wheel.rs",
-    "src/pypi/upload.rs",
-    "src/pypi/wheel.rs",
-    "src/registry.rs",
-    "src/rubygems.rs",
-    "src/run.rs",
-    "src/signing.rs",
-    "src/stage.rs",
-    "src/test_support.rs",
-    "validate.bzl",
-    "validate_archive.bzl",
-    "validate_cloudflare.bzl",
-    "validate_conan.bzl",
-    "validate_cpan.bzl",
-    "validate_crates.bzl",
-    "validate_github.bzl",
-    "validate_hackage.bzl",
-    "validate_helm.bzl",
-    "validate_hex.bzl",
-    "validate_homebrew.bzl",
-    "validate_image.bzl",
-    "validate_linux_package.bzl",
-    "validate_luarocks.bzl",
-    "validate_maven.bzl",
-    "validate_native_runtime.bzl",
-    "validate_npm.bzl",
-    "validate_nuget.bzl",
-    "validate_oci.bzl",
-    "validate_octopus.bzl",
-    "validate_opam.bzl",
-    "validate_packagist.bzl",
-    "validate_pub.bzl",
-    "validate_pypi.bzl",
-    "validate_resources.bzl",
-    "validate_rubygems.bzl",
-    "validate_tests.bzl",
 ])
-
-filegroup(
-    name = "gate_sources",
-    srcs = glob(["src/*.rs"]),
-)
 
 rust_library(
     name = "dx_deploy_tools",
@@ -349,6 +171,7 @@ rust_library(
         "//cli/output:dx_output",
         "//cli/path:dx_path",
         "//cli/path_resolve:dx_path_resolve",
+        "//cli/portable_name:dx_portable_name",
         "//cli/process_core:dx_process_core",
         "//cli/sbom:dx_sbom",
         "//cli/semver:dx_semver",
@@ -383,6 +206,25 @@ rust_binary(
     deps = [
         ":dx_deploy_tools",
         "//cli/process_core:dx_process_core",
+    ],
+)
+
+rust_test(
+    name = "nfpm_stage_test",
+    size = "small",
+    srcs = ["nfpm_stage_test.rs"],
+    crate_name = "nfpm_stage_test",
+    data = [
+        ":nfpm_stage",
+        "//tools/testing/stub_tool",
+    ],
+    env = {
+        "DX_NFPM_STAGE": "$(rlocationpath :nfpm_stage)",
+        "DX_STUB_TOOL": "$(rlocationpath //tools/testing/stub_tool)",
+    },
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
     ],
 )
 
@@ -614,6 +456,7 @@ rust_test(
         "//cli/output:dx_output",
         "//cli/path:dx_path",
         "//cli/path_resolve:dx_path_resolve",
+        "//cli/portable_name:dx_portable_name",
         "//cli/process_core:dx_process_core",
         "//cli/sbom:dx_sbom",
         "//cli/semver:dx_semver",
@@ -622,11 +465,6 @@ rust_test(
         "//tools/testing:dx_testing",
     ],
 )
-
-exports_files([
-    "BUILD.bazel",
-    "Cargo.toml",
-])
 
 rust_binary(
     name = "deploy_program",
@@ -798,24 +636,6 @@ diff_test(
     file2 = ":release_tag_query",
 )
 
-failure_test(
-    name = "deploy_empty_artifact_fails",
-    expected_failure_substring = "provides no files",
-    target = ":deploy_empty_artifact",
-)
-
-failure_test(
-    name = "deploy_budget_without_artifacts_fails",
-    expected_failure_substring = "size_budget '25MB' has nothing to measure",
-    target = ":deploy_budget_without_artifacts",
-)
-
-failure_test(
-    name = "deploy_non_executable_tool_fails",
-    expected_failure_substring = "has no executable",
-    target = ":deploy_non_executable_tool",
-)
-
 deploy_config_tests(name = "deploy_config")
 
 config_runfiles_tests(
@@ -856,12 +676,6 @@ deployment(
     config = ":web_dir",
     deploy = ":deploy_program",
     tags = ["manual"],
-)
-
-failure_test(
-    name = "deploy_untyped_config_fails",
-    expected_failure_substring = "DxDeployConfigInfo",
-    target = ":deploy_untyped_config",
 )
 
 rust_binary(
@@ -978,42 +792,6 @@ resources(
     tags = ["manual"],
 )
 
-failure_test(
-    name = "resources_collision_fails",
-    expected_failure_substring = "collides with",
-    target = ":resources_bad_collision",
-)
-
-failure_test(
-    name = "resources_duplicate_fails",
-    expected_failure_substring = "duplicate path",
-    target = ":resources_bad_duplicate",
-)
-
-failure_test(
-    name = "resources_empty_source_fails",
-    expected_failure_substring = "provides no files",
-    target = ":resources_bad_empty",
-)
-
-failure_test(
-    name = "resources_escape_fails",
-    expected_failure_substring = "invalid path",
-    target = ":resources_bad_escape",
-)
-
-failure_test(
-    name = "resources_multi_source_fails",
-    expected_failure_substring = "must provide exactly one file",
-    target = ":resources_bad_multi",
-)
-
-failure_test(
-    name = "resources_processor_fails",
-    expected_failure_substring = "has no executable",
-    target = ":resources_bad_processor",
-)
-
 archive_deploy(
     name = "release_demo",
     app = ":deploy_program",
@@ -1069,6 +847,7 @@ rust_test(
     deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
+        "//tools/testing:dx_testing_artifacts",
         "@dx_crates//flate2",
         "@dx_crates//serde_json",
         "@dx_crates//tar",
@@ -1118,117 +897,6 @@ deploy_verify_test(
     mode = "archive",
 )
 
-test_suite(
-    name = "all",
-    tests = [
-        ":archive_analysis",
-        ":archive_debug_analysis",
-        ":archive_unit",
-        ":cloudflare_analysis",
-        ":cloudflare_demo_verify",
-        ":cloudflare_not_a_directory_fails",
-        ":cloudflare_program_closure",
-        ":cloudflare_unit",
-        ":conan_analysis",
-        ":conan_demo_verify",
-        ":conan_unit",
-        ":config_runfiles",
-        ":consumer_archive_unit",
-        ":cpan_analysis",
-        ":cpan_demo_verify",
-        ":cpan_unit",
-        ":crates_analysis",
-        ":crates_config_content",
-        ":crates_demo_verify",
-        ":crates_unit",
-        ":deploy_analysis",
-        ":deploy_app_analysis",
-        ":deploy_config",
-        ":deploy_debug_analysis",
-        ":deploy_empty_artifact_fails",
-        ":deploy_non_executable_tool_fails",
-        ":deploy_untyped_config_fails",
-        ":deploy_web_analysis",
-        ":dx_deploy_tools_test",
-        ":github_analysis",
-        ":github_demo_verify",
-        ":github_duplicate_basename_fails",
-        ":github_sbom_demo_verify",
-        ":github_unit",
-        ":hackage_alias_analysis",
-        ":hackage_analysis",
-        ":hackage_demo_verify",
-        ":hackage_unit",
-        ":helm_demo_verify",
-        ":helm_unit",
-        ":hex_analysis",
-        ":hex_demo_verify",
-        ":hex_unit",
-        ":homebrew_analysis",
-        ":homebrew_demo_verify",
-        ":homebrew_unit",
-        ":image_unit",
-        ":linux_package_demo_verify",
-        ":linux_package_unit",
-        ":luarocks_alias_analysis",
-        ":luarocks_analysis",
-        ":luarocks_demo_verify",
-        ":luarocks_unit",
-        ":maven_analysis",
-        ":maven_demo_verify",
-        ":maven_unit",
-        ":npm_alias_analysis",
-        ":npm_analysis",
-        ":npm_demo_verify",
-        ":npm_unit",
-        ":nuget_alias_analysis",
-        ":nuget_analysis",
-        ":nuget_config_content",
-        ":nuget_demo_verify",
-        ":nuget_unit",
-        ":oci_analysis",
-        ":oci_demo_layout_verify",
-        ":oci_demo_verify",
-        ":oci_layout_analysis",
-        ":oci_unit",
-        ":octopus_analysis",
-        ":octopus_demo_verify",
-        ":octopus_unit",
-        ":opam_analysis",
-        ":opam_demo_verify",
-        ":opam_unit",
-        ":packagist_analysis",
-        ":packagist_demo_verify",
-        ":packagist_unit",
-        ":pub_analysis",
-        ":pub_config_content",
-        ":pub_unit",
-        ":pypi_analysis",
-        ":pypi_attestations_tool",
-        ":pypi_native_linked_verify",
-        ":pypi_native_verify",
-        ":pypi_probe_verify",
-        ":pypi_unit",
-        ":release_demo_debug_verify",
-        ":release_demo_verify",
-        ":release_tag_query_test",
-        ":resources_collision_fails",
-        ":resources_demo_verify",
-        ":resources_duplicate_fails",
-        ":resources_empty_source_fails",
-        ":resources_escape_fails",
-        ":resources_multi_source_fails",
-        ":resources_plain_analysis",
-        ":resources_processed_analysis",
-        ":resources_processor_fails",
-        ":resources_unit",
-        ":rubygems_analysis",
-        ":rubygems_unit",
-        ":rubygems_verify",
-        ":validate_unit",
-    ],
-)
-
 github_deploy(
     name = "github_demo",
     artifacts = [
@@ -1253,15 +921,6 @@ github_attestation_tests(
     size = "small",
 )
 
-deploy_analysis_test(
-    name = "github_analysis",
-    artifacts = [
-        "//deploy/private:release_demo_archive",
-        "//deploy/private:release_demo_checksum",
-    ],
-    subject = "github_demo",
-)
-
 genrule(
     name = "github_dup_a",
     outs = ["github_dup/a/app.txt"],
@@ -1282,12 +941,6 @@ github_deploy(
     ],
     release_tag = "v0.0.0-dryrun",
     tags = ["manual"],
-)
-
-failure_test(
-    name = "github_duplicate_basename_fails",
-    expected_failure_substring = "share the asset name 'app.txt'",
-    target = ":github_dup_config",
 )
 
 deploy_verify_test(
@@ -1368,11 +1021,6 @@ homebrew_tap_deploy(
 )
 
 homebrew_unit_tests(name = "homebrew_unit")
-
-deploy_analysis_test(
-    name = "homebrew_analysis",
-    subject = "homebrew_demo",
-)
 
 deploy_verify_test(
     name = "homebrew_demo_verify",
@@ -1761,12 +1409,6 @@ cloudflare_pages_deploy(
     wrangler = ":cloudflare_demo_wrangler",
 )
 
-failure_test(
-    name = "cloudflare_not_a_directory_fails",
-    expected_failure_substring = "must provide exactly one directory",
-    target = ":cloudflare_not_a_directory_config",
-)
-
 deploy_verify_test(
     name = "cloudflare_demo_verify",
     files = {
@@ -1782,12 +1424,6 @@ deploy_verify_test(
 
 cloudflare_unit_tests(name = "cloudflare_unit")
 
-deploy_analysis_test(
-    name = "cloudflare_analysis",
-    artifacts = ["//deploy/private:cloudflare_demo_site"],
-    subject = "cloudflare_demo",
-)
-
 cloudflare_program_closure_tests(name = "cloudflare_program_closure")
 
 pypi_unit_tests(name = "pypi_unit")
@@ -1795,15 +1431,6 @@ pypi_unit_tests(name = "pypi_unit")
 pypi_attestations_tool_tests(
     name = "pypi_attestations_tool",
     size = "small",
-)
-
-deploy_analysis_test(
-    name = "pypi_analysis",
-    artifacts = [
-        "//deploy/private:pypi_demo_wheel",
-        "//deploy/private:pypi_demo_sdist",
-    ],
-    subject = "pypi_demo",
 )
 
 genrule(
@@ -1844,12 +1471,6 @@ crates_deploy(
     crate = ":crates_demo_crate",
 )
 
-failure_test(
-    name = "crates_git_generated_manifest_fails",
-    expected_failure_substring = "needs a checked-in Cargo.toml",
-    target = ":crates_git_generated_config",
-)
-
 api_compat_unit_tests(name = "api_compat_unit")
 
 genrule(
@@ -1887,22 +1508,6 @@ pub_unit_tests(name = "pub_unit")
 
 pub_config_content_tests(name = "pub_config_content")
 
-deploy_analysis_test(
-    name = "pub_analysis",
-    artifacts = [
-        "//deploy/private:pub_demo_package",
-    ],
-    subject = "pub_demo",
-)
-
-deploy_analysis_test(
-    name = "pub_alias_analysis",
-    artifacts = [
-        "//deploy/private:pub_demo_package",
-    ],
-    subject = "pub-demo-alias",
-)
-
 crates_unit_tests(name = "crates_unit")
 
 crates_config_content_tests(name = "crates_config_content")
@@ -1914,14 +1519,6 @@ rubygems_deploy(
 
 rubygems_unit_tests(name = "rubygems_unit")
 
-deploy_analysis_test(
-    name = "rubygems_analysis",
-    artifacts = [
-        "//deploy/tests/fixtures/ruby_gem:rubygems_demo_gem",
-    ],
-    subject = "rubygems_demo",
-)
-
 deploy_verify_test(
     name = "rubygems_verify",
     files = {
@@ -1932,28 +1529,12 @@ deploy_verify_test(
     tags = ["block-network"],
 )
 
-deploy_analysis_test(
-    name = "crates_analysis",
-    artifacts = [
-        "//deploy/private:crates_demo_crate",
-    ],
-    subject = "crates_demo",
-)
-
 hex_deploy(
     name = "hex_demo",
     srcs = ["//deploy/tests/fixtures/hex_package"],
 )
 
 hex_unit_tests(name = "hex_unit")
-
-deploy_analysis_test(
-    name = "hex_analysis",
-    artifacts = [
-        "//deploy/tests/fixtures/hex_package:hex_package",
-    ],
-    subject = "hex_demo",
-)
 
 npm_deploy(
     name = "npm_demo",
@@ -1964,24 +1545,10 @@ npm_deploy(
 
 npm_unit_tests(name = "npm_unit")
 
-deploy_analysis_test(
-    name = "npm_analysis",
-    artifacts = [
-        "//deploy/private:npm_demo.tgz",
-    ],
-    subject = "npm_demo",
-)
-
 npm_deploy(
     name = "npm+alias",
     srcs = ["npm_demo/package.json"],
     package = "npm-demo",
-)
-
-deploy_analysis_test(
-    name = "npm_alias_analysis",
-    artifacts = ["//deploy/private:npm+alias.tgz"],
-    subject = "npm+alias",
 )
 
 genrule(
@@ -2007,24 +1574,10 @@ nuget_unit_tests(name = "nuget_unit")
 
 nuget_config_content_tests(name = "nuget_config_content")
 
-deploy_analysis_test(
-    name = "nuget_analysis",
-    artifacts = [
-        "//deploy/private:nuget_demo_nupkg",
-    ],
-    subject = "nuget_demo",
-)
-
 nuget_deploy(
     name = "nuget+alias",
     nupkg = ":nuget_demo_nupkg",
     package = "nuget_demo",
-)
-
-deploy_analysis_test(
-    name = "nuget_alias_analysis",
-    artifacts = ["//deploy/private:nuget_demo_nupkg"],
-    subject = "nuget+alias",
 )
 
 write_file(
@@ -2051,12 +1604,6 @@ cpan_deploy(
 
 cpan_unit_tests(name = "cpan_unit")
 
-deploy_analysis_test(
-    name = "cpan_analysis",
-    artifacts = ["//deploy/private:cpan_demo_dist"],
-    subject = "cpan-demo",
-)
-
 genrule(
     name = "conan_demo_recipe",
     outs = ["conanfile.py"],
@@ -2071,12 +1618,6 @@ conan_deploy(
 )
 
 conan_unit_tests(name = "conan_unit")
-
-deploy_analysis_test(
-    name = "conan_analysis",
-    artifacts = ["//deploy/private:conan_demo_recipe"],
-    subject = "conan_demo",
-)
 
 write_file(
     name = "hackage_demo_cabal",
@@ -2105,24 +1646,10 @@ hackage_deploy(
 
 hackage_unit_tests(name = "hackage_unit")
 
-deploy_analysis_test(
-    name = "hackage_analysis",
-    artifacts = [
-        "//deploy/private:hackage_demo_sdist",
-    ],
-    subject = "hackage-demo",
-)
-
 hackage_deploy(
     name = "hackage_alias",
     package = "hackage-demo",
     sdist = ":hackage_demo_sdist",
-)
-
-deploy_analysis_test(
-    name = "hackage_alias_analysis",
-    artifacts = ["//deploy/private:hackage_demo_sdist"],
-    subject = "hackage_alias",
 )
 
 genrule(
@@ -2140,12 +1667,6 @@ opam_deploy(
 
 opam_unit_tests(name = "opam_unit")
 
-deploy_analysis_test(
-    name = "opam_analysis",
-    artifacts = ["//deploy/private:opam_demo_file"],
-    subject = "opam-demo",
-)
-
 genrule(
     name = "packagist_demo_dir",
     outs = ["packagist_demo/composer.json"],
@@ -2161,12 +1682,6 @@ packagist_deploy(
 
 packagist_unit_tests(name = "packagist_unit")
 
-deploy_analysis_test(
-    name = "packagist_analysis",
-    artifacts = ["//deploy/private:packagist_demo_dir"],
-    subject = "packagist-demo",
-)
-
 genrule(
     name = "luarocks_demo_rockspec",
     outs = ["luarocks_demo-0.0.0-1.rockspec"],
@@ -2180,24 +1695,10 @@ luarocks_deploy(
 
 luarocks_unit_tests(name = "luarocks_unit")
 
-deploy_analysis_test(
-    name = "luarocks_analysis",
-    artifacts = [
-        "//deploy/private:luarocks_demo_rockspec",
-    ],
-    subject = "luarocks_demo",
-)
-
 luarocks_deploy(
     name = "luarocks+alias",
     package = "luarocks_demo",
     rockspec = ":luarocks_demo_rockspec",
-)
-
-deploy_analysis_test(
-    name = "luarocks_alias_analysis",
-    artifacts = ["//deploy/private:luarocks_demo_rockspec"],
-    subject = "luarocks+alias",
 )
 
 dx_go_binary_file(name = "go_binary")
@@ -2258,26 +1759,6 @@ maven_deploy(
 
 maven_unit_tests(name = "maven_unit")
 
-deploy_analysis_test(
-    name = "maven_analysis",
-    artifacts = [
-        "//deploy/private:maven_demo_lib",
-        "//deploy/private:testdata/maven/maven_demo-0.0.0.pom",
-        "//deploy/private:maven_demo_sources_jar",
-        "//deploy/private:maven_demo_javadoc_jar",
-    ],
-    subject = "maven_demo",
-)
-
-deploy_analysis_test(
-    name = "maven_plain_analysis",
-    artifacts = [
-        "//deploy/private:maven_demo_lib",
-        "//deploy/private:testdata/maven/maven_demo-0.0.0.pom",
-    ],
-    subject = "maven_demo_plain",
-)
-
 genrule(
     name = "oci_demo_files",
     outs = [
@@ -2317,21 +1798,13 @@ genrule(
 oci_deploy(
     name = "oci_demo",
     image_tar = ":oci_demo_tar",
-    platform = "//tools/platforms:linux_x86_64",
+    platforms = ["linux_x86_64"],
     scan = "off",
 )
 
 image_unit_tests(name = "image_unit")
 
 oci_unit_tests(name = "oci_unit")
-
-deploy_analysis_test(
-    name = "oci_analysis",
-    artifacts = [
-        "//deploy/private:oci_demo_tar",
-    ],
-    subject = "oci_demo",
-)
 
 oci_layout_fixture(
     name = "oci_demo_layout_dir",
@@ -2342,16 +1815,8 @@ oci_layout_fixture(
 oci_deploy(
     name = "oci_demo_layout",
     image_tar = ":oci_demo_layout_dir",
-    platform = "//tools/platforms:linux_x86_64",
+    platforms = ["linux_x86_64"],
     scan = "off",
-)
-
-deploy_analysis_test(
-    name = "oci_layout_analysis",
-    artifacts = [
-        "//deploy/private:oci_demo_layout_dir",
-    ],
-    subject = "oci_demo_layout",
 )
 
 genrule(
@@ -2371,14 +1836,6 @@ octopus_deploy(
 )
 
 octopus_unit_tests(name = "octopus_unit")
-
-deploy_analysis_test(
-    name = "octopus_analysis",
-    artifacts = [
-        "//deploy/private:octopus_demo_package",
-    ],
-    subject = "octopus_demo",
-)
 
 real_source_target(
     name = "corpus_starlark",
@@ -2472,6 +1929,7 @@ real_source_target(
         "packagist.bzl",
         "packagist_tests.bzl",
         "sbom.bzl",
+        "single_file.bzl",
         "standard_attrs_tests.bzl",
         "image_providers.bzl",
         "image_quality.bzl",
@@ -2545,6 +2003,73 @@ standard_attrs_unit_tests(
     ],
 )
 
+[deploy_analysis_test(
+    name = subject.replace("-", "_").replace("+", "_") + "_analysis",
+    artifacts = artifacts,
+    subject = subject,
+) for subject, artifacts in {
+    "cloudflare_demo": ["//deploy/private:cloudflare_demo_site"],
+    "conan_demo": ["//deploy/private:conan_demo_recipe"],
+    "cpan-demo": ["//deploy/private:cpan_demo_dist"],
+    "crates_demo": ["//deploy/private:crates_demo_crate"],
+    "github_demo": [
+        "//deploy/private:release_demo_archive",
+        "//deploy/private:release_demo_checksum",
+    ],
+    "hackage-demo": ["//deploy/private:hackage_demo_sdist"],
+    "hackage_alias": ["//deploy/private:hackage_demo_sdist"],
+    "hex_demo": ["//deploy/tests/fixtures/hex_package:hex_package"],
+    "homebrew_demo": [],
+    "luarocks+alias": ["//deploy/private:luarocks_demo_rockspec"],
+    "luarocks_demo": ["//deploy/private:luarocks_demo_rockspec"],
+    "maven_demo": [
+        "//deploy/private:maven_demo_lib",
+        "//deploy/private:testdata/maven/maven_demo-0.0.0.pom",
+        "//deploy/private:maven_demo_sources_jar",
+        "//deploy/private:maven_demo_javadoc_jar",
+    ],
+    "maven_demo_plain": [
+        "//deploy/private:maven_demo_lib",
+        "//deploy/private:testdata/maven/maven_demo-0.0.0.pom",
+    ],
+    "npm+alias": ["//deploy/private:npm+alias.tgz"],
+    "npm_demo": ["//deploy/private:npm_demo.tgz"],
+    "nuget+alias": ["//deploy/private:nuget_demo_nupkg"],
+    "nuget_demo": ["//deploy/private:nuget_demo_nupkg"],
+    "oci_demo": ["//deploy/private:oci_demo_tar"],
+    "oci_demo_layout": ["//deploy/private:oci_demo_layout_dir"],
+    "octopus_demo": ["//deploy/private:octopus_demo_package"],
+    "opam-demo": ["//deploy/private:opam_demo_file"],
+    "packagist-demo": ["//deploy/private:packagist_demo_dir"],
+    "pub-demo-alias": ["//deploy/private:pub_demo_package"],
+    "pub_demo": ["//deploy/private:pub_demo_package"],
+    "pypi_demo": [
+        "//deploy/private:pypi_demo_wheel",
+        "//deploy/private:pypi_demo_sdist",
+    ],
+    "rubygems_demo": ["//deploy/tests/fixtures/ruby_gem:rubygems_demo_gem"],
+}.items()]
+
+[failure_test(
+    name = target + "_fails",
+    expected_failure_substring = substring,
+    target = target,
+) for target, substring in {
+    "cloudflare_not_a_directory_config": "must provide exactly one directory",
+    "crates_git_generated_config": "needs a checked-in Cargo.toml",
+    "deploy_budget_without_artifacts": "size_budget '25MB' has nothing to measure",
+    "deploy_empty_artifact": "provides no files",
+    "deploy_non_executable_tool": "has no executable",
+    "deploy_untyped_config": "DxDeployConfigInfo",
+    "github_dup_config": "share the asset name 'app.txt'",
+    "resources_bad_collision": "collides with",
+    "resources_bad_duplicate": "duplicate path",
+    "resources_bad_empty": "provides no files",
+    "resources_bad_escape": "invalid path",
+    "resources_bad_multi": "must provide exactly one file",
+    "resources_bad_processor": "has no executable",
+}.items()]
+
 [deploy_verify_test(
     name = demo.replace("-", "_") + "_verify",
     env = {"DX_DEMO_WANT": want},
@@ -2562,7 +2087,7 @@ standard_attrs_unit_tests(
     "hex_demo": "hex_deploy: staged hex_demo 0.0.0 (build_mode: <unset>)",
     "luarocks_demo": "luarocks_deploy: staged luarocks_demo 0.0.0-1 (build_mode: <unset>)",
     "maven_demo": "maven_deploy: staged com.example:maven_demo:0.0.0 (build_mode: <unset>)",
-    "npm_demo": "npm_deploy: released npm-demo (tag latest, access public, build_mode: <unset>)",
+    "npm_demo": "npm_deploy: staged npm-demo (tag latest, access public, build_mode: <unset>)",
     "nuget_demo": "nuget_deploy: staged nuget_demo 0.0.0 (build_mode: <unset>)",
     "octopus_demo": "octopus_deploy: staged octopus_demo 0.0.0 (build_mode: <unset>)",
     "opam-demo": "opam_deploy: would open a pull request to ocaml/opam-repository adding packages/demo/demo.1.0.0/opam (build_mode: <unset>)",

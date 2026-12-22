@@ -7,18 +7,13 @@ visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quali
 
 TOOLS = {
     "flang": {
-        "engine": "split",
         "kind": "upstream",
         "resources": "heavy",
-        "shard": "fortran",
-        "split_typecheck": True,
     },
     "fortitude": {
         "config": real_config_flag("//config:config_fortitude"),
-        "engine": "split",
         "kind": "file",
         "resources": "tiny",
-        "shard": "fortran",
     },
 }
 
@@ -26,19 +21,18 @@ SHARD_SPECS = {
     "real_fortran_lint": {
         "capability": "lint",
         "doc": "Additive Fortran lint family aspect (fortitude).",
-        "shard": "fortran",
     },
     "real_fortran_typecheck": {
         "capability": "typecheck",
         "doc": "Additive Fortran typecheck family aspect (flang replay of the compile action).",
         "requires": [compile_check_aspect],
-        "shard": "fortran",
     },
 }
 
 _CFG = real_config(
     tools = TOOLS,
     shard_specs = SHARD_SPECS,
+    shard = "fortran",
     hook_order = ["flang"],
     context_hooks = {"flang": compile_check_hook("flang")},
 )

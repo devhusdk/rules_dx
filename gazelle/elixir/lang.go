@@ -1,7 +1,6 @@
 package elixir
 
 import (
-	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -74,46 +73,14 @@ func (l *elixirLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []res
 	return l.SingleLang.Imports(c, r, f)
 }
 
-func listSources(args language.GenerateArgs, dir string, keep func(string) bool) ([]string, error) {
-	var out []string
-	err := common.WalkFollow(os.DirFS(args.Dir), dir, func(p string, isDir bool) error {
-		if !isDir {
-			if keep(p) {
-				out = append(out, p)
-			}
-			return nil
-		}
-		nested := path.Join(args.Rel, p)
-		if common.IsFile(args.Config, path.Join(nested, MixFile)) || common.HasBuildFile(args.Config, nested) {
-			return fs.SkipDir
-		}
-		return nil
+func inMixOutput(c *config.Config, rel string) bool {
+	return common.InsideProject(rel, []string{"deps", "_build"}, func(dir string) bool {
+		return common.IsFile(c, path.Join(dir, MixFile))
 	})
-	sort.Strings(out)
-	return out, err
-}
-
-var mixOutputDirs = []string{"deps", "_build"}
-
-func inMixOutput(root, rel string) bool {
-	if rel == "" {
-		return false
-	}
-	parts := strings.Split(rel, "/")
-	for i, part := range parts {
-		if !slices.Contains(mixOutputDirs, part) {
-			continue
-		}
-		parent := filepath.Join(append([]string{root}, parts[:i]...)...)
-		if _, err := os.Stat(filepath.Join(parent, MixFile)); err == nil {
-			return true
-		}
-	}
-	return false
 }
 
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
-	if !slices.Contains(args.RegularFiles, MixFile) || inMixOutput(args.Config.RepoRoot, args.Rel) {
+	if !slices.Contains(args.RegularFiles, MixFile) || inMixOutput(args.Config, args.Rel) {
 		return language.GenerateResult{}
 	}
 	fail := func(format string, a ...any) language.GenerateResult {
@@ -128,11 +95,11 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	if mix.Umbrella {
 		return common.MergeStaleOwned(args.File, language.GenerateResult{}, kinds, Owns)
 	}
-	lib, err := listSources(args, LibDir, IsLibSource)
+	lib, err := common.ProjectFiles(args, LibDir, MixFile, IsLibSource)
 	if err != nil {
 		return fail("%v", err)
 	}
-	tests, err := listSources(args, TestDir, IsTestSource)
+	tests, err := common.ProjectFiles(args, TestDir, MixFile, IsTestSource)
 	if err != nil {
 		return fail("%v", err)
 	}
@@ -202,9 +169,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		if mix.Mod != "" {
 			r.SetAttr("app_module", mix.Mod)
 		}
-		if common.FixtureTestonly(args.Config, args.Rel) {
-			r.SetAttr("testonly", true)
-		}
+		common.MarkFixtureTestonly(args, r)
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, common.WrapImportSet(imports))
 	}
@@ -228,7 +193,7 @@ func underTestDir(r *rule.Rule) bool {
 		return false
 	}
 	for _, src := range srcs {
-		if !isLocal(src) || !strings.HasPrefix(src, TestDir+"/") {
+		if !common.IsLocalPath(src) || !strings.HasPrefix(src, TestDir+"/") {
 			return false
 		}
 	}

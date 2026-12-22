@@ -69,10 +69,7 @@ func (l *rustLang) resolveWorkspaceRoot(repoRoot, rel string, m *cargoManifest) 
 		}
 		return rootRel, root, nil
 	}
-	for dir := rel; ; dir = path.Dir(dir) {
-		if dir == "." {
-			dir = ""
-		}
+	for dir := range common.Ancestors(rel) {
 		root, err := lookup(dir)
 		if err != nil {
 			return "", nil, err
@@ -80,10 +77,8 @@ func (l *rustLang) resolveWorkspaceRoot(repoRoot, rel string, m *cargoManifest) 
 		if root != nil && root.workspaceRoot {
 			return dir, root, nil
 		}
-		if dir == "" {
-			return "", nil, nil
-		}
 	}
+	return "", nil, nil
 }
 
 func (l *rustLang) cargoManifestAt(repoRoot, rel string) (*cargoManifest, error) {
@@ -331,6 +326,7 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 	}
 	result = l.finish(args, walked, result)
 	dropStaleAliasesCall(args.File, result.Gen)
+	followManifest(args.File, result.Gen, manifest)
 	loadCratesHub(args.File, hub, manifest.packageName, crateDataUse(args.File, result.Gen, dropsCall))
 	return result
 }
@@ -415,6 +411,26 @@ func dropStaleAliasesCall(f *rule.File, gen []*rule.Rule) {
 		markHubCalls(prior.Attr("aliases"), hub)
 		if hub["aliases"] {
 			prior.DelAttr("aliases")
+		}
+	}
+}
+
+func followManifest(f *rule.File, gen []*rule.Rule, manifest *cargoManifest) {
+	for _, r := range gen {
+		prior := matchingRule(f.Rules, r)
+		if prior == nil || prior.ShouldKeep() || prior.Kind() != r.Kind() || r.Attr("crate_root") == nil {
+			continue
+		}
+		for _, key := range []string{"edition", "pkg_name", "version"} {
+			old, value := prior.AttrString(key), r.AttrString(key)
+			if old == "" || old == value || keptAttr(prior, key) || key == "edition" && !manifest.declaresEdition {
+				continue
+			}
+			if value != "" {
+				prior.SetAttr(key, value)
+			} else if key == "edition" && manifest.edition == rulesDxEdition {
+				prior.DelAttr(key)
+			}
 		}
 	}
 }
@@ -861,7 +877,7 @@ func (c depsConcatExpr) Merge(other bzl.Expr) bzl.Expr {
 	selects := handSelects(other, c.gatedLabels())
 	gated := selectLabels(selects)
 	var extra []string
-	for _, dep := range unionStrings(c.extra, hand) {
+	for _, dep := range common.UnionStrings(c.extra, hand) {
 		if !gated[dep] {
 			extra = append(extra, dep)
 		}

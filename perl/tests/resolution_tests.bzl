@@ -3,6 +3,8 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//tools/testing/conformance:resolution.bzl", "resolution_forward_args", "resolution_suite")
 
+visibility("private")
+
 _TARGET_TYPE = str(Label("//perl:toolchain_type"))
 _EXEC_TYPE = str(Label("//perl:exec_toolchain_type"))
 

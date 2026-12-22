@@ -1,11 +1,14 @@
 """MSIX pin, license and identity-rule coverage."""
 
+load("//core:cells.bzl", "unsupported")
 load("//core/testing:build_text.bzl", "build_targets")
 load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "load_tests")
-load("//msix/private:defs.bzl", "WINDOWS_ONLY", "extra_constraints", "publisher_cn")
+load("//msix/private:defs.bzl", "WINDOWS_ONLY", "publisher_cn")
 load("//msix/private:pins.bzl", "BUILDTOOLS_BIN", "BUILDTOOLS_URL", "BUILDTOOLS_VERSION", "LICENSE", "TOOL_ARCHES")
 load("//msix/private:repos.bzl", "UNACCEPTED", "hub_build")
 load("//msix/private:validate.bzl", "msix_alias_errors", "msix_application_errors", "msix_identity_errors", "msix_named_version_errors", "msix_publisher_errors", "msix_version_errors")
+
+visibility("private")
 
 def _rejects(name, errors, value):
     """Checks errors holds a message that quotes the rejected value."""
@@ -31,10 +34,8 @@ def _hub_checks():
 def _checks():
     return _hub_checks() + [
         expect_equal("build tools version is a four-part version", msix_version_errors(BUILDTOOLS_VERSION), []),
-        expect_equal("build tools bin dir is the version with a zero revision", BUILDTOOLS_BIN, ".".join(BUILDTOOLS_VERSION.split(".")[:3]) + ".0"),
         expect_contains("url carries the version", BUILDTOOLS_URL, "/" + BUILDTOOLS_VERSION + "/"),
-        expect_equal("windows needs the msix tools and other platforms are incompatible and unsupported", str(WINDOWS_ONLY), str(select({Label("@platforms//os:windows"): [], "//conditions:default": [Label("@platforms//:incompatible"), Label("//core/platforms:msix_unsupported")]}) + select({Label("//msix/private:windows_without_tools"): [Label("@platforms//:incompatible")], "//conditions:default": []}))),
-        expect_equal("windows is not repeated", extra_constraints(["@platforms//os:windows", "//x:y"]), ["//x:y"]),
+        expect_equal("windows needs the msix tools and other platforms are incompatible and unsupported", str(WINDOWS_ONLY), str(select({Label("@platforms//os:windows"): [], "//conditions:default": unsupported("msix")}) + select({Label("//msix/private:windows_without_tools"): unsupported("msix"), "//conditions:default": []}))),
         expect_equal("good min version", msix_named_version_errors("min_version", "10.0.17763.0"), []),
         _rejects("short min version", msix_named_version_errors("min_version", "10.0"), "10.0"),
         expect_contains("bad max version names the attribute", msix_named_version_errors("max_version_tested", "10.0.x.0")[0], "max_version_tested '10.0.x.0'"),

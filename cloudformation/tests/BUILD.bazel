@@ -1,15 +1,15 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//cloudformation:defs.bzl", "cloudformation_library")
-load(":defs_tests.bzl", "owns_cloudformation_class_test")
+load("//core/tests:direct_sources.bzl", "dx_direct_sources_test")
 
 cloudformation_library(
     name = "app",
     srcs = ["fixtures/template/template.yaml"],
 )
 
-owns_cloudformation_class_test(
+dx_direct_sources_test(
     name = "owns_cloudformation_class_test",
-    size = "small",
+    expected = {"cloudformation": ["template.yaml"]},
     target_under_test = ":app",
 )
 
@@ -18,7 +18,6 @@ real_source_target(
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
-        "defs_tests.bzl",
     ],
     tags = ["corpus"],
 )

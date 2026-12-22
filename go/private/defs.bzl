@@ -5,6 +5,8 @@ load("//cc/private/toolchain:bindings.bzl", "CC_TOOLCHAIN_TYPE", "cc_toolchain_i
 load("//core:fuzz.bzl", "dx_fuzz_test")
 load("//core:fuzz_bench.bzl", "dx_bench_test")
 load("//core:native_test.bzl", "native_test")
+load("//core:platform_key.bzl", "target_has")
+load("//core:wasi_test.bzl", "dx_is_wasi_test", "dx_wasi_test_rule", "dx_wrap_wasi_test")
 load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_warnings_flags", "dx_without_warnings_attr", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "UPSTREAM_CC_CLASS_EXTENSIONS")
 load(":cgo.bzl", "cgo_toolchain_error")
@@ -21,12 +23,24 @@ _DX_GO_LIBRARY_PROVIDES = [
 
 _DX_GO_SOURCE_SPECS = [("go", "go")] + [(k, UPSTREAM_CC_CLASS_EXTENSIONS[k]) for k in ("c", "cpp")]
 
-_CGO_ATTRS = {"cgo": attr.bool(doc = "Whether the target uses cgo.")}
+_CGO_ATTRS = {
+    "cgo": attr.bool(doc = "Whether the target uses cgo."),
+    "_wasm32": attr.label(default = Label("@platforms//cpu:wasm32")),
+}
 _CGO_TOOLCHAINS = [config_common.toolchain_type(CC_TOOLCHAIN_TYPE, mandatory = False)]
+
+def _fail_cgo_on_wasm(ctx):
+    fail(str(ctx.label) + ": Go cannot use cgo on WebAssembly; remove cgo = True or build for another platform")
+
+def _validate_wasi_cgo(ctx):
+    if ctx.attr.cgo:
+        _fail_cgo_on_wasm(ctx)
 
 def _validate_cgo(ctx):
     if not ctx.attr.cgo:
         return
+    if target_has(ctx, ctx.attr._wasm32):
+        _fail_cgo_on_wasm(ctx)
     info = cc_toolchain_info(ctx)
     if info == None:
         return
@@ -51,7 +65,7 @@ _go_binary_forward = dx_executable_forward_rule(
     "executable",
     dx_forward_spec(
         upstream_providers = [[_GoArchive]],
-        optional_providers = [_GoArchive],
+        quiet_providers = [_GoArchive],
         extra_attrs = _CGO_ATTRS,
     ),
 )
@@ -62,9 +76,18 @@ _go_forward_test = dx_executable_forward_rule(
     dx_forward_spec(
         upstream_providers = [[_GoArchive]],
         extra_attrs = dict(dx_lcov_merger_attr(), **_CGO_ATTRS),
-        optional_providers = [_GoArchive],
+        quiet_providers = [_GoArchive],
         runtime = "mandatory",
     ),
+)
+
+_go_wasi_forward_test = dx_wasi_test_rule(
+    _GO,
+    upstream_providers = [[_GoArchive]],
+    extra_attrs = _CGO_ATTRS,
+    quiet_providers = [_GoArchive],
+    runtime = "mandatory",
+    validate = _validate_wasi_cgo,
 )
 
 def _warn(kwargs):
@@ -88,6 +111,9 @@ def go_binary(name, *, srcs = None, visibility = None, **kwargs):
 def go_test(name, *, srcs = None, visibility = None, **kwargs):
     """Minimal wrapper over go_test. cgo is off unless set; passing cases are reported."""
     kwargs = _warn(kwargs)
+    if dx_is_wasi_test("go_test", name, kwargs.get("platforms")):
+        dx_wrap_wasi_test(name, _go_test, _go_wasi_forward_test, srcs, visibility = visibility, extra_forward_kwargs = _cgo_kwargs(kwargs), **kwargs)
+        return
     kwargs["env"] = {"GO_TEST_WRAP_TESTV": "1"} | kwargs.get("env", {})
     dx_wrap_test(name, _go_test, _go_forward_test, srcs, visibility = visibility, extra_forward_kwargs = _cgo_kwargs(kwargs), **kwargs)
 

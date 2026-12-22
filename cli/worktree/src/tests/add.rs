@@ -438,6 +438,102 @@ fn a_missing_branch_starts_from_the_default_base() {
     assert_eq!(taken.code, "branch_exists");
 }
 
+fn push_from(clone: &Path, file: (&str, &str), target: &str) -> String {
+    fs::write(clone.join(file.0), file.1).expect("write");
+    dx_test_git::commit_all(clone, clone, file.0);
+    let refspec = format!("HEAD:refs/heads/{target}");
+    drop(dx_test_git::git_ok(
+        clone,
+        clone,
+        &["push", "--quiet", "origin", &refspec],
+    ));
+    dx_test_git::git_ok(clone, clone, &["rev-parse", "HEAD"])
+}
+
+#[test]
+fn a_start_ref_that_moves_during_the_checkout_leaves_a_clean_slot() {
+    for (remote, request, upstream) in [
+        ("main", create("feature/a"), ""),
+        ("feature/r", existing("feature/r"), "origin/feature/r"),
+    ] {
+        let fixture = Fixture::new();
+        let pool = fixture.pool();
+        let host = FakeHost::new();
+        let me = who("s1", 10);
+        let in_main = |args: &[&str]| dx_test_git::git_ok(&fixture.main, &fixture.main, args);
+        let old = ops::add(&pool, &host, &me, &create("feature/old")).expect("old slot");
+        let _released = ops::release(&pool, &host, &me, &old.path, false).expect("release");
+        let clone = fixture.clone_origin();
+        let _attributes = push_from(
+            &clone,
+            (".gitattributes", "moved.txt filter=move\n"),
+            remote,
+        );
+        let start = push_from(&clone, ("moved.txt", "m\n"), remote);
+        let later = push_from(&clone, ("later.txt", "l\n"), "later");
+        let tracking = format!("refs/remotes/origin/{remote}");
+        let smudge = format!("git update-ref {tracking} {later} && cat");
+        drop(in_main(&["config", "filter.move.smudge", &smudge]));
+
+        let added = ops::add(&pool, &host, &me, &request).expect("add");
+
+        let in_slot = |args: &[&str]| dx_test_git::git_ok(&added.path, &added.path, args);
+        assert_eq!(in_main(&["rev-parse", &tracking]), later, "{remote}");
+        assert_eq!(in_slot(&["status", "--porcelain"]), "", "{remote}");
+        assert_eq!(in_slot(&["rev-parse", "HEAD"]), start, "{remote}");
+        let head = format!("refs/heads/{}", request.branch);
+        assert_eq!(
+            in_slot(&["for-each-ref", "--format=%(upstream:short)", &head]),
+            upstream
+        );
+    }
+}
+
+#[test]
+fn a_remote_branch_that_cannot_be_tracked_is_not_left_behind() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let me = who("s1", 10);
+    let old = ops::add(&pool, &host, &me, &create("feature/old")).expect("old slot");
+    let _released = ops::release(&pool, &host, &me, &old.path, false).expect("release");
+    let start = push_from(&fixture.clone_origin(), ("r.txt", "r\n"), "feature/r");
+    let lock = fixture.main.join(".git/config.lock");
+    fs::write(&lock, "").expect("lock");
+    let refused = ops::add(&pool, &host, &me, &existing("feature/r")).expect_err("config locked");
+    assert_eq!(refused.code, "git_failed");
+    fs::remove_file(&lock).expect("unlock");
+    let added = ops::add(&pool, &host, &me, &existing("feature/r")).expect("retry");
+    let in_slot = |args: &[&str]| dx_test_git::git_ok(&added.path, &added.path, args);
+    assert_eq!(in_slot(&["rev-parse", "HEAD"]), start);
+    assert_eq!(
+        in_slot(&["rev-parse", "--abbrev-ref", "feature/r@{upstream}"]),
+        "origin/feature/r"
+    );
+}
+
+#[test]
+fn a_reused_slot_starts_from_the_head_of_the_main_checkout() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let me = who("s1", 10);
+    let old = ops::add(&pool, &host, &me, &create("feature/old")).expect("old slot");
+    let _released = ops::release(&pool, &host, &me, &old.path, false).expect("release");
+    fs::write(fixture.main.join("b.txt"), "b\n").expect("write");
+    dx_test_git::commit_all(&fixture.main, &fixture.main, "b");
+    let from_head = AddRequest {
+        create: Some("HEAD".to_owned()),
+        ..existing("feature/a")
+    };
+    let added = ops::add(&pool, &host, &me, &from_head).expect("add");
+    assert_eq!(added.path, old.path);
+    assert_eq!(
+        dx_test_git::git_ok(&added.path, &added.path, &["rev-parse", "HEAD"]),
+        dx_test_git::git_ok(&fixture.main, &fixture.main, &["rev-parse", "HEAD"])
+    );
+}
+
 #[test]
 fn default_base_skips_an_origin_head_whose_target_is_gone() {
     let fixture = Fixture::new();
@@ -451,7 +547,7 @@ fn default_base_skips_an_origin_head_whose_target_is_gone() {
         ],
     ));
     let base = git::default_base(&fixture.main).expect("falls back to main");
-    assert_eq!(base, "origin/main");
+    assert_eq!(base.name, "origin/main");
 }
 
 #[test]
@@ -551,7 +647,10 @@ fn an_add_that_fails_before_picking_a_slot_drops_nothing() {
         ..create("feature/b")
     };
     let _refusal = ops::add(&pool, &host, &me, &request).expect_err("refused");
-    assert!(base.exists(), "no slot was picked, so nothing is reclaimed");
+    assert!(
+        !emptied(&base),
+        "no slot was picked, so nothing is reclaimed"
+    );
 }
 
 #[test]
@@ -1064,7 +1163,7 @@ fn an_add_during_a_slot_deletion_waits_for_the_pool() {
         "{:?}",
         applied.skipped_bases
     );
-    assert!(!base.exists());
+    assert!(emptied(&base));
     assert_eq!(receiver.recv().expect("raced"), Err("pool_busy"));
     assert!(!slot_held(&pool, &added.path));
 }
@@ -1246,9 +1345,6 @@ fn leave_dx_state(slot: &Path) {
     let local = state::local_dir(slot);
     fs::create_dir_all(local.join("a_cache_dx_adds_later").join("digest")).expect("dx cache");
     fs::write(local.join("fingerprint"), "x").expect("old dx cache");
-    let memo = local.join(state::QUERY_MEMO).join("stamp");
-    fs::create_dir_all(&memo).expect("query memo");
-    fs::write(memo.join("query"), "x").expect("query answer");
 }
 
 #[test]
@@ -1466,7 +1562,7 @@ fn add_trims_the_oldest_clean_free_slot_and_its_base_past_older_kept_ones() {
     assert_eq!(leased.slot, newest_clean.slot);
     assert!(!oldest_clean.path.exists());
     assert!(pool.record(oldest_clean.slot).is_none());
-    assert!(!base.exists());
+    assert!(emptied(&base));
     for added in &kept {
         assert!(added.path.join("work.txt").exists(), "{}", added.slot);
     }
@@ -1492,7 +1588,7 @@ fn add_deletes_a_trimmed_slot_after_it_releases_the_pool() {
     }
     host.max_slots.store(1, Ordering::SeqCst);
     let mut racer = pool.clone();
-    racer.lock_wait = Duration::from_secs(1);
+    racer.lock_wait = dx_test_wait::time_left();
     let trimmed = old.path.clone();
     let (sender, receiver) = mpsc::channel();
     *host.on_remove.lock().expect("hook") = Some(Box::new(move || {
@@ -1502,7 +1598,7 @@ fn add_deletes_a_trimmed_slot_after_it_releases_the_pool() {
     let leased = ops::add(&pool, &host, &me, &create("feature/z")).expect("z");
     assert_eq!(leased.slot, new.slot);
     assert_eq!(receiver.try_recv().expect("deleted"), (true, true));
-    assert!(!base.exists());
+    assert!(emptied(&base));
     let trash = state::dx_dir(&pool.base).join("trash");
     assert!(fs::read_dir(&trash).expect("trash").next().is_none());
 }
@@ -1531,7 +1627,7 @@ fn add_deletes_a_trimmed_slot_in_place_when_it_cannot_move_it_to_the_trash() {
     assert_eq!(leased.slot, new.slot);
     assert!(!old.path.exists());
     assert!(pool.record(old.slot).is_none());
-    assert!(!base.exists());
+    assert!(emptied(&base));
     assert!(listed(&fixture.main, &old.path).is_none());
     assert!(trash.is_file());
 }

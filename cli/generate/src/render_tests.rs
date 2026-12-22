@@ -1,6 +1,7 @@
 use crate::tools_gen;
 use alloc::collections::{BTreeMap, BTreeSet};
 use dx_config::config;
+use dx_shipped_configs::SHIPPED_CONFIGS;
 use dx_testing::CommandExt as _;
 use std::env;
 use std::fs;
@@ -161,13 +162,21 @@ fn exported_to_dx(out: &BTreeMap<String, Vec<u8>>) -> BTreeSet<String> {
 }
 
 fn rendered(inputs: &Inputs) -> BTreeMap<String, Vec<u8>> {
-    let once = render(inputs).expect("renders");
+    let once = render(inputs, SHIPPED_CONFIGS).expect("renders");
     assert_eq!(
-        render(inputs).expect("renders"),
+        render(inputs, SHIPPED_CONFIGS).expect("renders"),
         once,
         "rendering is stable"
     );
     once
+}
+
+fn shipped(path: &str) -> &'static str {
+    SHIPPED_CONFIGS
+        .iter()
+        .find(|entry| entry.0 == path)
+        .map(|entry| entry.1)
+        .expect("a shipped config")
 }
 
 fn case(name: &str) -> Inputs {
@@ -212,15 +221,14 @@ fn each_case_ships_the_bases_of_the_tools_its_policy_runs_and_exports_its_bound_
             })
             .collect();
         assert!(!run.is_empty(), "{name}: {policy:?}");
-        let mut want: BTreeMap<String, &str> = tools_gen::TOOL_CONFIGS
+        let want: BTreeMap<String, &str> = tools_gen::TOOL_CONFIGS
             .iter()
             .filter(|config| run.contains(config.id))
-            .filter_map(|config| Some((crate::base_path(config)?, config.shipped)))
+            .filter_map(|config| Some((crate::base_path(config)?, shipped(config.shipped))))
             .collect();
-        let _unused = want.insert(crate::GITLEAKS_BASE_PATH.to_owned(), crate::GITLEAKS_CONFIG);
         let shipped: BTreeMap<String, &str> = out
             .iter()
-            .filter(|entry| entry.0.starts_with(".dx/config/"))
+            .filter(|entry| entry.0.starts_with(&crate::bases_dir()))
             .map(|(path, bytes)| {
                 let text = core::str::from_utf8(bytes).expect("utf-8");
                 (path.clone(), text)
@@ -293,7 +301,7 @@ fn a_narrower_export_is_an_error() {
         name: "BUILD".to_owned(),
         text: "exports_files([\"ruff.toml\"], visibility = [\"//tools:__pkg__\"])\n".to_owned(),
     });
-    let error = render(&case).expect_err("narrow visibility");
+    let error = render(&case, SHIPPED_CONFIGS).expect_err("narrow visibility");
     assert_eq!(
         error,
         GenerateError::NarrowExport {
@@ -316,7 +324,7 @@ fn a_glob_export_is_an_error() {
         name: "BUILD.bazel".to_owned(),
         text: "exports_files(glob([\"*.toml\"]))\n".to_owned(),
     });
-    let error = render(&case).expect_err("glob export");
+    let error = render(&case, SHIPPED_CONFIGS).expect_err("glob export");
     assert_eq!(
         error,
         GenerateError::NonLiteralExport {
@@ -373,11 +381,9 @@ fn gazelle_leaves_generated_files_alone() {
 fn unused_families_are_left_out() {
     let out = rendered(&inputs(None, &[], &["ruff.toml"]));
     let paths: BTreeSet<&str> = out.keys().map(String::as_str).collect();
+    let bases = crate::bases_dir();
     assert!(
-        paths
-            .iter()
-            .filter(|path| path.starts_with(".dx/config/"))
-            .eq([&".dx/config/gitleaks/base.toml"]),
+        !paths.iter().any(|path| path.starts_with(&bases)),
         "{paths:?}"
     );
     assert!(!paths.contains("BUILD.bazel"), "{paths:?}");
@@ -410,7 +416,8 @@ fn a_disabled_family_is_dropped() {
     assert_eq!(policy.disabled, ["python"], "{policy:?}");
     assert!(!policy.families.contains_key("python"), "{policy:?}");
     assert!(
-        !out.keys().any(|path| path.starts_with(".dx/config/ruff/")),
+        !out.keys()
+            .any(|path| path.starts_with(".dx/local/config/ruff/")),
         "{:?}",
         out.keys()
     );
@@ -437,7 +444,7 @@ fn a_glob_export_needs_nothing() {
             name: "BUILD.bazel".to_owned(),
             text: build.to_owned(),
         });
-        let out = render(&case).expect("nothing to export");
+        let out = render(&case, SHIPPED_CONFIGS).expect("nothing to export");
         assert!(!out.contains_key("BUILD.bazel"), "{build}");
     }
 }
@@ -463,7 +470,7 @@ fn a_positional_visibility_is_read_as_visibility() {
         text: "exports_files([\"ruff.toml\"], [\"//tools:__pkg__\"])\n".to_owned(),
     });
     assert_eq!(
-        render(&case).expect_err("narrow visibility"),
+        render(&case, SHIPPED_CONFIGS).expect_err("narrow visibility"),
         GenerateError::NarrowExport {
             build: "BUILD".to_owned(),
             file: "ruff.toml".to_owned(),
@@ -544,6 +551,10 @@ fn a_reference_that_cannot_be_bound_is_an_error() {
     for (path, problem) in [
         ("../base.toml", "it points outside the repo"),
         ("missing.toml", "no such file or directory in the workspace"),
+        (
+            ".dx/local/config/ruff/base.toml",
+            "it is local state that a fresh clone does not have; run `dx config override`",
+        ),
     ] {
         let config = format!("extend = \"{path}\"\n");
         let case = with_files(
@@ -552,7 +563,7 @@ fn a_reference_that_cannot_be_bound_is_an_error() {
             &["ruff.toml"],
         );
         assert_eq!(
-            render(&case).expect_err("unbindable reference"),
+            render(&case, SHIPPED_CONFIGS).expect_err("unbindable reference"),
             GenerateError::Reference {
                 tool: "ruff".to_owned(),
                 file: "ruff.toml".to_owned(),
@@ -621,7 +632,7 @@ fn the_policy_target_lists_the_selected_tools_of_each_family() {
                     .map(|entry| entry.0.to_owned())
                     .collect();
                 if !off.is_empty() {
-                    fields.insert("disabled".to_owned(), off);
+                    let _replaced = fields.insert("disabled".to_owned(), off);
                 }
                 (id.clone(), fields)
             })
@@ -702,6 +713,15 @@ const fn rc_case(
 }
 
 #[test]
+fn a_selected_tool_without_its_shipped_config_is_an_error() {
+    let error = render(&case("rust"), &[]).expect_err("no contents");
+    assert!(
+        matches!(error, GenerateError::MissingConfig { .. }),
+        "{error}"
+    );
+}
+
+#[test]
 fn the_rc_holds_the_policy_and_the_flags_of_the_detected_families() {
     let clippy = tools_gen::TOOL_CONFIGS
         .iter()
@@ -754,8 +774,7 @@ fn the_rc_holds_the_policy_and_the_flags_of_the_detected_families() {
         }
         if case.clippy {
             expected.extend(
-                clippy
-                    .shipped
+                shipped(clippy.shipped)
                     .lines()
                     .map(str::trim)
                     .filter(|line| !line.is_empty())
@@ -830,6 +849,18 @@ fn a_flagged_tool_is_off_exactly_when_no_detected_family_runs_it() {
     }
 }
 
+#[test]
+fn every_flagged_tool_has_a_config_flag() {
+    let declared = dx_testing::env_text("DX_TOOL_FLAGS");
+    let declared: BTreeSet<&str> = declared.split_whitespace().collect();
+    let missing: Vec<String> = crate::FLAGGED_TOOLS
+        .iter()
+        .map(|entry| format!("tool_{}", entry.0))
+        .filter(|flag| !declared.contains(flag.as_str()))
+        .collect();
+    assert!(missing.is_empty(), "//config has no {missing:?}");
+}
+
 struct OffCase {
     toml: Option<&'static str>,
     families: &'static [&'static str],
@@ -844,6 +875,12 @@ fn dx_toml_tool_choices_decide_which_tools_are_off() {
             toml: None,
             families: &["helm"],
             on: &["kubeconform"],
+            off: &["golint"],
+        },
+        OffCase {
+            toml: Some("[families.go]\nlint = [\"staticcheck\"]\n"),
+            families: &[],
+            on: &["golint"],
             off: &[],
         },
         OffCase {

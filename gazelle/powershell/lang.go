@@ -1,7 +1,9 @@
 package powershell
 
 import (
+	"maps"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -150,9 +152,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	if len(modules) > 0 {
 		r := rule.NewRule(LibraryKind, name)
 		r.SetAttr("srcs", libSrcs)
-		if common.FixtureTestonly(args.Config, args.Rel) {
-			r.SetAttr("testonly", true)
-		}
+		common.MarkFixtureTestonly(args, r)
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, common.WrapImportSet(libImports))
 	}
@@ -197,7 +197,7 @@ func scanLibrary(args language.GenerateArgs, modules []string, present, own map[
 			queue = append(queue, helper)
 		}
 	}
-	return sortedKeys(inLib), sortedKeys(set), true
+	return slices.Sorted(maps.Keys(inLib)), slices.Sorted(maps.Keys(set)), true
 }
 
 func readScript(args language.GenerateArgs, file string, rep common.Reporter) (Script, bool) {

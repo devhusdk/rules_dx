@@ -1,19 +1,20 @@
 use std::thread;
 
+use dx_shipped_configs::SHIPPED_CONFIGS;
 use dx_test_scratch::{TempDir, read_file, tempdir, write};
 
 use super::*;
 use crate::render_tests::policy_in;
 
 const DX_TOML: &str = "";
-const RUFF_BASE: &str = ".dx/config/ruff/base.toml";
+const RUFF_BASE: &str = ".dx/local/config/ruff/base.toml";
 
 fn sync_with(root: &Path, families: &[&str], count: &mut usize) -> Result<SyncReport, SyncError> {
     let mut detect = || {
         *count += 1;
         families.iter().map(|family| (*family).to_owned()).collect()
     };
-    sync(root, &mut detect)
+    sync(root, SHIPPED_CONFIGS, &mut detect)
 }
 
 fn try_run(root: &Path, count: &mut usize) -> Result<SyncReport, SyncError> {
@@ -95,7 +96,7 @@ fn removing_a_tool_deletes_its_base() {
         "{report:?}"
     );
     assert!(!dir.path().join(RUFF_BASE).exists());
-    assert!(!dir.path().join(".dx/config/ruff").exists());
+    assert!(!dir.path().join(".dx/local/config/ruff").exists());
 }
 
 #[test]
@@ -234,6 +235,30 @@ fn a_referenced_dx_file_dx_does_not_render_is_kept_with_a_warning() {
 }
 
 #[test]
+fn a_kept_base_a_root_ruff_toml_extends_is_bound_from_the_first_run() {
+    let dir = workspace();
+    let root = dir.path();
+    write(root, ".dx/config/ruff/base.toml", "line-length = 100\n").unwrap();
+    write(
+        root,
+        "ruff.toml",
+        "extend = \".dx/config/ruff/base.toml\"\n",
+    )
+    .unwrap();
+    let report = run(root, &mut 0);
+    assert_eq!(report.deleted, Vec::<String>::new());
+    assert_eq!(
+        report.warnings,
+        [
+            "dx: warning: ruff.toml references .dx/config/ruff/base.toml, which dx does not render; kept it"
+        ]
+    );
+    let build = read_file(root, DX_BUILD);
+    assert!(build.contains("\"//.dx:config/ruff/base.toml\""), "{build}");
+    assert_eq!(run(root, &mut 0).written, Vec::<String>::new());
+}
+
+#[test]
 fn reference_files_cover_the_targets_and_the_build_files_above_them() {
     let dir = tempdir("references");
     let root = dir.path();
@@ -341,7 +366,7 @@ fn concurrent_full_syncs_both_succeed() {
 fn plan_writes_nothing() {
     let dir = workspace();
     let mut detect = || BTreeSet::from(["python".to_owned()]);
-    let files = plan(dir.path(), &mut detect).expect("plan");
+    let files = plan(dir.path(), SHIPPED_CONFIGS, &mut detect).expect("plan");
     assert!(files.contains_key(RUFF_BASE), "{:?}", files.keys());
     assert!(!dir.path().join(".dx").exists());
 }
@@ -363,11 +388,12 @@ fn planning_over_unwritten_files_matches_planning_after_writing_them() {
     .map(|(path, text)| (path.to_owned(), text.to_owned()))
     .collect();
     let mut detect = || BTreeSet::from(["python".to_owned()]);
-    let before = plan_with(&root, &planned, &mut detect).expect("plan before writing");
+    let before =
+        plan_with(&root, &planned, SHIPPED_CONFIGS, &mut detect).expect("plan before writing");
     for (path, text) in &planned {
         write(&root, path, text).expect("write");
     }
-    let after = plan(&root, &mut detect).expect("plan after writing");
+    let after = plan(&root, SHIPPED_CONFIGS, &mut detect).expect("plan after writing");
     assert_eq!(
         before.keys().collect::<Vec<_>>(),
         after.keys().collect::<Vec<_>>()

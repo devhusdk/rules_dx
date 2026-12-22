@@ -33,6 +33,7 @@ use dx_output::{OutputMode, write_stderr};
 use dx_path::state;
 use dx_plan::args;
 use dx_plan::args::ArgsError;
+use dx_plan::args::Command;
 use dx_plan::args::Invocation;
 use dx_plan::args::help;
 use dx_plan::args::{is_discovery_exempt, json_output_intent, parse_with_ci};

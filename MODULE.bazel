@@ -100,6 +100,12 @@ single_version_override(
 
 # floor: equals tested; 0.39.0 path maps its CcAutoconf actions
 bazel_dep(name = "rules_cc_autoconf", version = "0.39.0")
+single_version_override(
+    module_name = "rules_cc_autoconf",
+    patch_strip = 1,
+    patches = ["//patches/rules_cc_autoconf:cc_toolchain_type.patch"],
+    version = "0.39.0",
+)
 
 # floor: equals tested; dev only, consumers opt in through the avro_cc extension
 bazel_dep(name = "avro-cpp", version = "1.12.0.bcr.1", dev_dependency = True)
@@ -229,6 +235,7 @@ single_version_override(
     patches = [
         "//patches/rules_foreign_cc:cmake_4_1_to_4_5.patch",
         "//patches/rules_foreign_cc:deterministic_ar.patch",
+        "//patches/rules_foreign_cc:cmake_runtime_files.patch",
     ],
     version = "0.17.0",
 )
@@ -365,8 +372,8 @@ single_version_override(
     version = "0.3.2",
 )
 
-# floor: equals tested; libz-sys and the kcov source build link it; 1.4 fixes CVE-2026-85091 and six other memory-safety bugs
-bazel_dep(name = "zlib", version = "1.4")
+# floor: equals tested; dev only, the kcov source build links it; 1.4 fixes CVE-2026-85091 and six other memory-safety bugs
+bazel_dep(name = "zlib", version = "1.4", dev_dependency = True)
 
 # floor: equals tested
 bazel_dep(name = "rules_go", version = "0.66.0")
@@ -382,6 +389,8 @@ single_version_override(
         "//patches/rules_go:stdlib_unrecorded_ldflags.patch",
         "//patches/rules_go:stdlib_without_tools.patch",
         "//patches/rules_go:package_metadata.patch",
+        "//patches/rules_go:wasm_platforms.patch",
+        "//patches/rules_go:cc_common_bzl_library.patch",
     ],
     version = "0.66.0",
 )
@@ -428,6 +437,7 @@ single_version_override(
     patches = [
         "//patches/rules_apple:llvm_coverage_map.patch",
         "//patches/rules_apple:registered_toolchains_lazy.patch",
+        "//patches/rules_apple:python_explicit_init.patch",
     ],
     version = "5.5.0",
 )
@@ -632,6 +642,7 @@ single_version_override(
     patches = [
         "//patches/grpc-java:proto_lang_toolchain.patch",
         "//patches/grpc-java:prebuilt_plugin.patch",
+        "//patches/grpc-java:register_toolchains_dev.patch",
     ],
     version = "1.84.0",
 )
@@ -649,6 +660,8 @@ single_version_override(
         "//patches/rules_android:public_bzl_library.patch",
         "//patches/rules_android:python_explicit_init.patch",
         "//patches/rules_android:r8_globals_deterministic.patch",
+        "//patches/rules_android:registered_toolchains_lazy.patch",
+        "//patches/rules_android:sdk_from_toolchain.patch",
         "//patches/rules_android:zipper_genrules.patch",
     ],
     version = "0.8.2",
@@ -680,10 +693,6 @@ use_repo(scala_config, "dx_scala_toolchains", "rules_scala_config")
 dx_rust_settings = use_repo_rule("//config:rust_settings.bzl", "dx_rust_settings")
 
 dx_rust_settings(name = "dx_rust_settings")
-
-dx_isolation_host = use_repo_rule("//tools/testing/hermetic:host_facts.bzl", "dx_isolation_host")
-
-dx_isolation_host(name = "dx_isolation_host")
 
 scala = use_extension("//scala/private/toolchain:deps_extension.bzl", "scala")
 use_repo(
@@ -1692,7 +1701,6 @@ dx_pins.archive(
         "//patches/rules_cuda:bazel_tools_bzl_srcs.patch",
         "//patches/rules_cuda:dlink_external_includes.patch",
         "//patches/rules_cuda:msvc_external_include_paths.patch",
-        "//patches/rules_cuda:link_variant_outputs.patch",
         "//patches/rules_cuda:component_closure.patch",
         "//patches/rules_cuda:msvc_action_tmp.patch",
     ],
@@ -1744,6 +1752,11 @@ dx_pins.archive(
 dx_pins.archive(
     name = "dx_ocaml_dune",
     build = "//ocaml/private:dune.BUILD.bazel",
+    dropped = [
+        "bench",
+        "doc",
+        "test",
+    ],
     key = "dune",
     pins = "//ocaml:pins.json",
 )
@@ -1825,11 +1838,6 @@ dx_pins.archive(
     key = "apicompat",
     pins = "//deploy/private/pins:pins.json",
     required = ["tools/net8.0/any"],
-)
-dx_pins.archive(
-    name = "c_app_cjson",
-    build = "//cc/tests/fixtures/c_app:cjson.BUILD.bazel",
-    pins = "//cc:pins.json",
 )
 dx_pins.archive(
     name = "cargo_semver_checks_linux_arm64",
@@ -1948,11 +1956,6 @@ dx_pins.archive(
     pins = "//deploy/private/release:pins.json",
 )
 dx_pins.archive(
-    name = "cpp_app_fmt",
-    build = "//cc/tests/fixtures/cpp_app:fmt.BUILD.bazel",
-    pins = "//cc:pins.json",
-)
-dx_pins.archive(
     name = "dx_selene_src",
     build = "//rust/private:selene.BUILD.bazel",
     license = "MPL-2.0",
@@ -2036,15 +2039,9 @@ dx_pins.archive(
     name = "opam_windows_x86_64",
     pins = "//deploy/private/pins:pins.json",
 )
-dx_pins.archive(
-    name = "shared_tasks_adler2",
-    build = "//examples/shared-rust:adler2.BUILD.bazel",
-    pins = "//rust:pins.json",
-)
 use_repo(
     dx_pins,
     "apicompat_tool",
-    "c_app_cjson",
     "cargo_semver_checks_linux_arm64",
     "cargo_semver_checks_linux_x86_64",
     "cargo_semver_checks_macos_arm64",
@@ -2059,7 +2056,6 @@ use_repo(
     "cosign_linux_x86_64",
     "cosign_macos_arm64",
     "cosign_windows_x86_64",
-    "cpp_app_fmt",
     "cuda_redistrib_json",
     "dx_archive_starlark",
     "dx_coreutils__linux_arm64",
@@ -2160,10 +2156,19 @@ use_repo(
     "rules_ruby",
     "rules_scala",
     "rules_zig",
-    "shared_tasks_adler2",
 )
 
 dx_pins_dev = use_extension("//core:extensions.bzl", "dx_pins", dev_dependency = True)
+dx_pins_dev.archive(
+    name = "c_app_cjson",
+    build = "//cc/tests/fixtures/c_app:cjson.BUILD.bazel",
+    pins = "//cc:pins.json",
+)
+dx_pins_dev.archive(
+    name = "cpp_app_fmt",
+    build = "//cc/tests/fixtures/cpp_app:fmt.BUILD.bazel",
+    pins = "//cc:pins.json",
+)
 dx_pins_dev.archive(
     name = "erlang_app_thoas",
     build = "//erlang/tests/fixtures/erlang_app:thoas.BUILD.bazel",
@@ -2190,16 +2195,24 @@ dx_pins_dev.archive(
     pins = "//lua:pins.json",
 )
 dx_pins_dev.archive(
+    name = "shared_tasks_adler2",
+    build = "//examples/shared-rust:adler2.BUILD.bazel",
+    pins = "//rust:pins.json",
+)
+dx_pins_dev.archive(
     name = "zig_app_xxhash",
     build = "//zig/tests/fixtures/zig_app:xxhash.BUILD.bazel",
     pins = "//zig:pins.json",
 )
 use_repo(
     dx_pins_dev,
+    "c_app_cjson",
+    "cpp_app_fmt",
     "erlang_app_thoas",
     "foreign_cmake_zlib",
     "kcov",
     "lua_app_inspect",
+    "shared_tasks_adler2",
     "zig_app_xxhash",
 )
 
@@ -2217,7 +2230,9 @@ single_version_override(
     module_name = "rules_swift",
     patch_strip = 1,
     patches = [
+        "//patches/rules_swift:windows_installer_extraction.patch",
         "//patches/rules_swift:windows_standalone_toolchain.patch",
+        "//patches/rules_swift:windows_toolchain_registration.patch",
         "//patches/rules_swift:windows_msvc_runtime_library.patch",
     ],
     version = "4.5.0",
@@ -3083,42 +3098,6 @@ dx_prebuilt = use_extension("//core:extensions.bzl", "dx_prebuilt")
 use_repo(dx_prebuilt, "dx_prebuilt")
 
 dx_gazelle = use_extension("//core:extensions.bzl", "dx_gazelle")
-dx_gazelle.language(library = "//gazelle/astro")
-dx_gazelle.language(library = "//gazelle/avro")
-dx_gazelle.language(library = "//gazelle/capnproto")
-dx_gazelle.language(library = "//gazelle/cc")
-dx_gazelle.language(library = "//gazelle/csharp")
-dx_gazelle.language(library = "//gazelle/d")
-dx_gazelle.language(library = "//gazelle/dart")
-dx_gazelle.language(library = "//gazelle/elixir")
-dx_gazelle.language(library = "//gazelle/erlang")
-dx_gazelle.language(library = "//gazelle/flatbuffers")
-dx_gazelle.language(library = "//gazelle/fsharp")
-dx_gazelle.language(library = "//gazelle/go")
-dx_gazelle.language(library = "//gazelle/haskell")
-dx_gazelle.language(library = "//gazelle/java")
-dx_gazelle.language(library = "//gazelle/javascript")
-dx_gazelle.language(library = "//gazelle/julia")
-dx_gazelle.language(library = "//gazelle/kotlin")
-dx_gazelle.language(library = "//gazelle/lua")
-dx_gazelle.language(library = "//gazelle/mdx")
-dx_gazelle.language(library = "//gazelle/ocaml")
-dx_gazelle.language(library = "//gazelle/ownership")
-dx_gazelle.language(library = "//gazelle/perl")
-dx_gazelle.language(library = "//gazelle/php")
-dx_gazelle.language(library = "//gazelle/powershell")
-dx_gazelle.language(library = "//gazelle/protobuf")
-dx_gazelle.language(library = "//gazelle/python")
-dx_gazelle.language(library = "//gazelle/rego")
-dx_gazelle.language(library = "//gazelle/ruby")
-dx_gazelle.language(library = "//gazelle/rust")
-dx_gazelle.language(library = "//gazelle/scala")
-dx_gazelle.language(library = "//gazelle/svelte")
-dx_gazelle.language(library = "//gazelle/swift")
-dx_gazelle.language(library = "//gazelle/thrift")
-dx_gazelle.language(library = "//gazelle/typescript")
-dx_gazelle.language(library = "//gazelle/vue")
-dx_gazelle.language(library = "//gazelle/zig")
 use_repo(dx_gazelle, "dx_gazelle")
 
 python_interpreters = use_extension("@rules_py//py:extensions.bzl", "python_interpreters")
@@ -3379,12 +3358,6 @@ crate.annotation(
     crate = "heapless",
     gen_build_script = "on",
     repositories = ["dx_crates"],
-)
-crate.annotation(
-    crate = "libz-sys",
-    gen_build_script = "off",
-    repositories = ["dx_crates"],
-    deps = ["@zlib"],
 )
 crate.annotation_select(
     build_script_env = {
@@ -3672,7 +3645,7 @@ _fixture_repo(
     path = "rust/tests/fixtures/wasm_bindgen/repo",
 )
 
-_android_ndk_toolchain_repo = use_repo_rule("//android:repositories.bzl", "android_ndk_toolchain_repo")
+_android_ndk_toolchain_repo = use_repo_rule("//android/private/toolchain:repos.bzl", "android_ndk_toolchain_repo")
 
 _android_ndk_toolchain_repo(
     name = "android_ndk_toolchain",
@@ -3680,9 +3653,7 @@ _android_ndk_toolchain_repo(
     cxx_runtime = "static",
 )
 
-register_toolchains(
-    "@android_ndk_toolchain//:all",
-)
+register_toolchains("//android/private/toolchain:all")
 
 avro_cc = use_extension("//avro:extensions.bzl", "avro_cc")
 use_repo(avro_cc, "dx_avro_cpp")
@@ -3691,8 +3662,6 @@ override_repo(
     avro_cc,
     dx_avro_cpp = "avro-cpp",
 )
-
-_android_sdk_extension = use_extension("@rules_android//rules/android_sdk_repository:rule.bzl", "android_sdk_repository_extension")
 
 android = use_extension("//android:extensions.bzl", "android")
 android.configure(extra_packages = ["platform-tools"])
@@ -3703,11 +3672,6 @@ use_repo(
     "dx_android_ndk_windows_x86_64",
     "dx_android_sdk",
     "dx_androidsdk",
-)
-
-override_repo(
-    _android_sdk_extension,
-    androidsdk = "dx_androidsdk",
 )
 
 rules_java_toolchains = use_extension("@rules_java//java:extensions.bzl", "toolchains")

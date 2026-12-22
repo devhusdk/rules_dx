@@ -9,8 +9,6 @@ use crate::run::{
 };
 use crate::signing::{CosignPin, SignMode, bundle_name, plan_identity, sign_assets};
 use crate::stage::copy_verified;
-use alloc::fmt;
-use core::error;
 use core::fmt::Write as _;
 use core::num;
 use dx_atomic_fs::path_io::{self, PathIoError};
@@ -53,64 +51,35 @@ const GH_CHILD_ENV_EXTRA: &[&str] = &[
 const PREVIOUS_RELEASE_JQ: &str =
     r#""tag\t\(.tagName)", (.assets[] | "asset\t\(.name)\t\(.size)")"#;
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 pub(crate) enum GithubError {
+    #[error("asset {name} size: {source}")]
     AssetSize {
         name: String,
         source: num::ParseIntError,
     },
-    CrateVersion(crates::CratesError),
-    Gh(RunError),
+    #[error("{0}")]
+    CrateVersion(#[source] crates::CratesError),
+    #[error("{0}")]
+    Gh(#[source] RunError),
+    #[error("gh release view failed with {0}")]
     GhFailed(String),
-    Git(RunError),
+    #[error("{0}")]
+    Git(#[source] RunError),
+    #[error("{} has no file name", .0.display())]
     NoFileName(PathBuf),
+    #[error("gh returned no release")]
     NoRelease,
+    #[error("tag = \"current\" but no tag points at HEAD")]
     NoTagAtHead,
-    Notes(PathIoError),
+    #[error("release notes: {0}")]
+    Notes(#[source] PathIoError),
+    #[error("unexpected gh output: {0}")]
     UnexpectedGhOutput(String),
+    #[error("unknown attestation registry '{0}'")]
     UnknownRegistry(String),
+    #[error("cannot resolve {0}")]
     Unresolved(String),
-}
-
-impl fmt::Display for GithubError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Unresolved(ref rloc) => write!(f, "cannot resolve {rloc}"),
-            Self::CrateVersion(ref source) => write!(f, "{source}"),
-            Self::NoFileName(ref path) => write!(f, "{} has no file name", path.display()),
-            Self::UnknownRegistry(ref registry) => {
-                write!(f, "unknown attestation registry '{registry}'")
-            }
-            Self::Git(ref source) | Self::Gh(ref source) => write!(f, "{source}"),
-            Self::NoTagAtHead => f.write_str("tag = \"current\" but no tag points at HEAD"),
-            Self::GhFailed(ref exit) => write!(f, "gh release view failed with {exit}"),
-            Self::AssetSize {
-                ref name,
-                ref source,
-            } => write!(f, "asset {name} size: {source}"),
-            Self::UnexpectedGhOutput(ref line) => write!(f, "unexpected gh output: {line}"),
-            Self::NoRelease => f.write_str("gh returned no release"),
-            Self::Notes(ref source) => write!(f, "release notes: {source}"),
-        }
-    }
-}
-
-impl error::Error for GithubError {
-    fn source(&self) -> Option<&(dyn error::Error + 'static)> {
-        match *self {
-            Self::CrateVersion(ref source) => Some(source),
-            Self::Git(ref source) | Self::Gh(ref source) => Some(source),
-            Self::AssetSize { ref source, .. } => Some(source),
-            Self::Notes(ref source) => Some(source),
-            Self::Unresolved(_)
-            | Self::NoFileName(_)
-            | Self::UnknownRegistry(_)
-            | Self::NoTagAtHead
-            | Self::GhFailed(_)
-            | Self::UnexpectedGhOutput(_)
-            | Self::NoRelease => None,
-        }
-    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

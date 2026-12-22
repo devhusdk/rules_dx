@@ -1,0 +1,13 @@
+producer //core/quality/testdata:matrix_dart_lint_guards
+capability LINT
+stages 1
+stage dart classes=dart sources=matrix/dart_lint_guards.dart
+completed_rounds 1
+convergence STABLE
+initial 2
+initial ERROR dart guard/ignore_for_file matrix/dart_lint_guards.dart 0 0 fixable=false "`ignore_for_file` hides a diagnostic in the whole file: put `// ignore: <code>` on the line it applies to"
+initial ERROR dart guard/ignore_type matrix/dart_lint_guards.dart 59 59 fixable=false "`// ignore: type=` hides every diagnostic of that type: name the diagnostic codes"
+terminal 2
+terminal ERROR dart guard/ignore_for_file matrix/dart_lint_guards.dart 0 0 fixable=false "`ignore_for_file` hides a diagnostic in the whole file: put `// ignore: <code>` on the line it applies to"
+terminal ERROR dart guard/ignore_type matrix/dart_lint_guards.dart 59 59 fixable=false "`// ignore: type=` hides every diagnostic of that type: name the diagnostic codes"
+replacements 0

@@ -319,7 +319,7 @@ mod tests {
         ("ruff.toml", "[lint]\nignore = [\"E501\"]\n"),
         (".dx/local/config/ruff/base.toml", "[lint]\n"),
         (".dx/local/config/hlint/base.yaml", "- warn: {name: x}\n"),
-        (".dx/local/config/biome/base.json", "{}\n"),
+        (".dx/local/config/stylelint/base.json", "{}\n"),
     ];
 
     fn workspace(files: &[(&str, &str)]) -> dx_test_scratch::TempDir {
@@ -515,7 +515,7 @@ mod tests {
     #[test]
     fn override_of_a_format_without_comments_is_the_bare_base() {
         let scratch = workspace(FILES);
-        let (code, out) = run(scratch.path(), &["config", "override", "biome"]);
+        let (code, out) = run(scratch.path(), &["config", "override", "stylelint"]);
         assert_eq!(code, 0i32, "{out}");
         let root = scratch.path().join(out.trim());
         assert_eq!(fs::read_to_string(root).expect("root"), "{}\n");

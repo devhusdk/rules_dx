@@ -5,6 +5,7 @@ use crate::schema::{Capture, FILES, SCRATCH};
 use crate::spawn::Output;
 use core::cell::RefCell;
 use core::time::Duration;
+use dx_test_wait::time_left;
 use dx_testing::fake_tool;
 use std::ffi::OsString;
 use std::fs;
@@ -12,8 +13,6 @@ use std::io::{self, BufReader, Cursor, Read as _, Write as _};
 use std::path::MAIN_SEPARATOR;
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
-
-const LIMIT: Duration = Duration::from_secs(60);
 
 fn args(items: &[&str]) -> Vec<OsString> {
     items.iter().map(OsString::from).collect()
@@ -23,7 +22,7 @@ fn args(items: &[&str]) -> Vec<OsString> {
 fn a_ran_answer_is_the_tool_output() {
     let mut sent = Vec::new();
     let out = Piped::new(Cursor::new(b"ran 3 2 1\nabe".to_vec()), &mut sent)
-        .call(&args(&["/bin/tool", "a \"b\""]), LIMIT)
+        .call(&args(&["/bin/tool", "a \"b\""]), time_left())
         .expect("call")
         .expect("ran");
     assert_eq!(out.code, Some(3i32));
@@ -38,7 +37,7 @@ fn a_ran_answer_is_the_tool_output() {
 #[test]
 fn a_spawn_answer_leaves_the_tool_to_be_spawned() {
     let answer = Piped::new(Cursor::new(b"spawn\n".to_vec()), io::sink())
-        .call(&args(&["/bin/tool"]), LIMIT)
+        .call(&args(&["/bin/tool"]), time_left())
         .expect("call");
     assert!(answer.is_none(), "{answer:?}");
 }
@@ -47,7 +46,7 @@ fn a_spawn_answer_leaves_the_tool_to_be_spawned() {
 fn a_bad_or_short_answer_is_an_error() {
     for answer in [&b"what\n"[..], b"ran x 0 0\n", b"ran 0 4 0\nab", b""] {
         let err = Piped::new(Cursor::new(answer.to_vec()), io::sink())
-            .call(&args(&["/bin/tool"]), LIMIT)
+            .call(&args(&["/bin/tool"]), time_left())
             .expect_err("bad answer");
         assert!(
             matches!(
@@ -132,7 +131,7 @@ fn the_host_runs_what_it_answers_and_the_rest_is_spawned() {
     };
     let scratch = root.join("scratch");
     fs::create_dir_all(&scratch).expect("scratch parent");
-    let capture = execute(&planned, &root, &scratch, LIMIT, Some(&host)).expect("execute");
+    let capture = execute(&planned, &root, &scratch, time_left(), Some(&host)).expect("execute");
     let runs: Vec<_> = capture
         .runs
         .iter()

@@ -86,7 +86,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		structFile := r.AttrString("struct")
 		return !strings.ContainsAny(structFile, ":/@") && !present[structFile] && !outs[structFile]
 	}
-	return common.MergeStaleOwned(args.File, result, kinds, owns)
+	return common.MergeStaleOwned(args, result, kinds, owns)
 }
 
 func sourceClaimed(args language.GenerateArgs, file string) bool {

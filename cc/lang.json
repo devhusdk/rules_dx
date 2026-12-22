@@ -47,7 +47,7 @@
         "linux_arm64",
         "linux_x86_64"
       ],
-      "reason": "the pinned GCC runs on and builds for Linux x86_64 and Linux arm64 only"
+      "reason": "the pinned GCC runs on and builds for glibc Linux on x86_64 and arm64 only"
     },
     "cc_split_debug_info": {
       "title": "split_debug_info",

@@ -3,6 +3,7 @@
 import json
 import os
 import re
+from itertools import pairwise
 from pathlib import Path
 
 RULES_DX_LABEL = re.compile(r'["\']@@?rules_dx\+?//')
@@ -24,6 +25,26 @@ def rules_dx_dependencies(patch_text: str) -> list[str]:
     return found
 
 
+def edited_files(patch_text: str) -> list[str]:
+    """Return the files a patch needs to find before it is applied."""
+    old_names = [
+        old.removeprefix("--- ").partition("\t")[0]
+        for old, new in pairwise(patch_text.splitlines())
+        if old.startswith("--- ") and new.startswith("+++ ")
+    ]
+    return [name.partition("/")[2] for name in old_names if name != "/dev/null"]
+
+
+def missing_files(patch_text: str, dropped: list[str], written: list[str]) -> list[str]:
+    """Return the files a patch edits that its archive drops and does not write."""
+    return [
+        path
+        for path in edited_files(patch_text)
+        if path not in written
+        and any(path == gone or path.startswith(f"{gone}/") for gone in dropped)
+    ]
+
+
 class TestAppliedPatches:
     """Tests for the patches MODULE.bazel applies."""
 
@@ -41,6 +62,40 @@ class TestAppliedPatches:
         assert sorted(used - directories) == [], (
             "labels into patches/ directories without a BUILD.bazel"
         )
+
+    def test_no_patch_edits_a_dropped_file(self) -> None:
+        """Check no patch edits a file its archive drops."""
+        found = json.loads(
+            Path(os.environ["MODULE_PATCHES"]).read_text(encoding="utf-8")
+        )
+        assert found["pruned"], "MODULE.bazel patches no archive that drops files"
+        patches = Path(os.environ["PATCHES_README"]).parent
+        missing = [
+            f"{archive['name']}: {patch} edits {path}"
+            for archive in found["pruned"]
+            for patch in archive["patches"]
+            for path in missing_files(
+                (patches / patch).read_text(encoding="utf-8"),
+                archive["dropped"],
+                archive["written"],
+            )
+        ]
+        assert missing == [], (
+            "an archive's dropped files are deleted before its patches are applied; "
+            "remove these files from the patch or from dropped"
+        )
+
+    def test_missing_files(self) -> None:
+        """Check which files of a patch are missing."""
+        patch = (
+            "--- a/lib/x.bzl\n+++ b/lib/x.bzl\n@@ -1 +1 @@\n-old\n+new\n"
+            "--- a/docs/y.md\t2026-01-01\n+++ /dev/null\n@@ -1 +0,0 @@\n-old\n"
+            "--- /dev/null\n+++ b/docs/z.md\n@@ -0,0 +1 @@\n+new\n"
+        )
+        assert missing_files(patch, ["docs", "lib/x"], []) == ["docs/y.md"]
+        assert missing_files(patch, ["docs", "lib/x.bzl"], ["docs/y.md"]) == [
+            "lib/x.bzl"
+        ]
 
     def test_consumer_patches_do_not_depend_on_rules_dx(self) -> None:
         """Check consumer patches do not depend on rules dx."""

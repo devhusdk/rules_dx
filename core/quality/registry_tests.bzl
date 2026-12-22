@@ -63,13 +63,13 @@ def registry_unit_tests(name):
                 [],
             ),
             expect_equal(
-                "every curated tool has a real adapter",
+                "every curated tool has an adapter for a class of its family",
                 [
                     family + " " + capability + " " + tool
                     for family, capabilities in CURATED_DEFAULTS.items()
                     for capability, tools in capabilities.items()
                     for tool in tools
-                    if tool not in REAL_ADAPTERS
+                    if not [class_id for class_id in REAL_ADAPTERS.get(tool, {}).get(capability, []) if CLASS_TO_FAMILY[class_id] == family]
                 ],
                 [],
             ),

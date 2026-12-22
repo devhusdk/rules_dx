@@ -21,7 +21,6 @@ load(
     "real_cmake_lint_aspect",
     "real_cue_format_aspect",
     "real_cue_typecheck_aspect",
-    "real_d_format_aspect",
     "real_d_lint_aspect",
     "real_d_typecheck_aspect",
     "real_dart_format_aspect",
@@ -217,7 +216,6 @@ _REAL_ASPECTS = [
     real_dart_format_aspect,
     real_dart_lint_aspect,
     real_dart_typecheck_aspect,
-    real_d_format_aspect,
     real_d_lint_aspect,
     real_perl_format_aspect,
     real_perl_lint_aspect,
@@ -294,7 +292,7 @@ real_rust_aspect_subject = real_subject_rule(_CORE_ASPECTS + [real_rust_lint_asp
 
 real_go_aspect_subject = real_subject_rule(_CORE_ASPECTS + [real_go_lint_aspect, real_go_format_aspect, real_go_typecheck_aspect])
 
-real_d_aspect_subject = real_subject_rule(_CORE_ASPECTS + [real_d_lint_aspect, real_d_format_aspect, real_d_typecheck_aspect])
+real_d_aspect_subject = real_subject_rule(_CORE_ASPECTS + [real_d_lint_aspect, real_d_typecheck_aspect])
 
 real_zig_aspect_subject = real_subject_rule(_CORE_ASPECTS + [real_zig_lint_aspect, real_zig_format_aspect, real_zig_typecheck_aspect])
 

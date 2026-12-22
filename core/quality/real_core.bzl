@@ -1168,6 +1168,8 @@ def real_bundle_error(capability, members):
     suffixes = {}
     for (cfg, shard_name) in pairs:
         shard = cfg.shards[shard_name]
+        if not shard["tools"]:
+            return shard_name + " runs no tool"
         if shard["suffix"] in suffixes:
             return shard_name + " and " + suffixes[shard["suffix"]] + " share the output suffix " + shard["suffix"]
         suffixes[shard["suffix"]] = shard_name

@@ -27,7 +27,7 @@ load("//core/quality:families/typst.bzl", _TYPST_MEMBER = "MEMBER", _real_typst_
 load("//core/quality:families/xml.bzl", _XML_MEMBER = "MEMBER", _real_xml_lint_aspect = "real_xml_lint_aspect")
 load("//core/quality:families/yaml.bzl", _YAML_MEMBER = "MEMBER", _real_yaml_format_aspect = "real_yaml_format_aspect", _real_yaml_lint_aspect = "real_yaml_lint_aspect")
 load("//core/quality:real_core.bzl", "real_merged_config", "real_upstream_direct_sources", _real_policy_error = "real_policy_error", _real_shard_result_stems = "real_shard_result_stems", _real_skip_notes = "real_skip_notes", _real_tool_table_error = "real_tool_table_error", _real_tool_table_shape_error = "real_tool_table_shape_error", _real_unavailable_tools = "real_unavailable_tools", _real_wired_capabilities = "real_wired_capabilities")
-load("//d/private/quality:d.bzl", _D_MEMBER = "MEMBER", _real_d_format_aspect = "real_d_format_aspect", _real_d_lint_aspect = "real_d_lint_aspect", _real_d_typecheck_aspect = "real_d_typecheck_aspect")
+load("//d/private/quality:d.bzl", _D_MEMBER = "MEMBER", _real_d_lint_aspect = "real_d_lint_aspect", _real_d_typecheck_aspect = "real_d_typecheck_aspect")
 load("//dart/private/quality:dart.bzl", _DART_MEMBER = "MEMBER", _real_dart_format_aspect = "real_dart_format_aspect", _real_dart_lint_aspect = "real_dart_lint_aspect", _real_dart_typecheck_aspect = "real_dart_typecheck_aspect")
 load("//dockerfile/private/quality:dockerfile.bzl", _DOCKERFILE_MEMBER = "MEMBER", _real_dockerfile_lint_aspect = "real_dockerfile_lint_aspect")
 load("//dotnet/private/quality:dotnet.bzl", _DOTNET_MEMBER = "MEMBER", _real_dotnet_format_aspect = "real_dotnet_format_aspect", _real_dotnet_lint_aspect = "real_dotnet_lint_aspect", _real_dotnet_typecheck_aspect = "real_dotnet_typecheck_aspect")
@@ -192,8 +192,6 @@ real_xml_lint_aspect = _real_xml_lint_aspect
 real_yaml_format_aspect = _real_yaml_format_aspect
 
 real_yaml_lint_aspect = _real_yaml_lint_aspect
-
-real_d_format_aspect = _real_d_format_aspect
 
 real_d_lint_aspect = _real_d_lint_aspect
 
@@ -501,7 +499,6 @@ _SHARD_ASPECTS = {
     "real_cmake_lint": _real_cmake_lint_aspect,
     "real_cue_format": _real_cue_format_aspect,
     "real_cue_typecheck": _real_cue_typecheck_aspect,
-    "real_d_format": _real_d_format_aspect,
     "real_d_lint": _real_d_lint_aspect,
     "real_d_typecheck": _real_d_typecheck_aspect,
     "real_dart_format": _real_dart_format_aspect,

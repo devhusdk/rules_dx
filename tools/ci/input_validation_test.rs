@@ -716,7 +716,6 @@ mod tests {
         let axis = format!("platform: ${{{{ fromJSON({every_host}) }}}}");
         let fanned_out = [
             (".github/workflows/ci.yml", "check"),
-            (".github/workflows/ci.yml", "check-update"),
             (".github/workflows/prebuilt.yml", "build"),
             (".github/workflows/release-cells.yml", "cell"),
             (".github/workflows/release-consumer.yml", "consumer"),
@@ -740,7 +739,7 @@ mod tests {
         );
         let mut mapped = jobs("maps platforms to runners itself");
         mapped.insert(
-            2,
+            1,
             ".github/workflows/evidence.yml job evidence maps platforms to runners itself"
                 .to_owned(),
         );

@@ -6,7 +6,7 @@ This repository uses Bazel. Treat warnings as errors. Read `docs/AGENTS.md` befo
 
 - Follow `docs/design/layout.md`. Root holds only language directories and the shared directories it lists. Never add a family module.
 - Language code goes in `<lang>/`: public API only in `defs.bzl` and `extensions.bzl`, implementation in `private/`, tests in `tests/`. No label points into `private/`.
-- `core/` never loads a language `.bzl` file, except `core/quality/tools.bzl` loading the `_tools.bzl` files.
+- Outside tests, no `.bzl` file in `core/` loads one from a language directory. Pass the value in, or read it from `lang.json`.
 - Every fact has one source. Language facts live in `<lang>/lang.json` and `<lang>/pins.json`; code derives languages, registries, owners and patches from them. Write only the exceptions to a default.
 - Wire a new language or tool through its registry (`<lang>/lang.json`, `tool()` in `core/quality/tool_defs.bzl`). Code two families share goes in a shared crate or `.bzl` file, never a copy.
 - Rules that choose what to build for take `platforms`, a string list. `target_compatible_with` only marks compatibility.

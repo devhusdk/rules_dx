@@ -37,7 +37,7 @@ mod tests {
                 .arg(script())
                 .current_dir(work)
                 .env_clear()
-                .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
+                .env("PATH", dx_testing::path_with_system_tools(&bin))
                 .env("BAZEL_SH", shell)
                 .env("SYSTEMROOT", system)
                 .env("DX_WINDOWS_MOUNTS", &mounts)

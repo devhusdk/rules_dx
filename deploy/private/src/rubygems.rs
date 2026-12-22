@@ -691,7 +691,7 @@ mod tests {
     ];
 
     #[cfg(unix)]
-    fn run_main(dir: &Path, version: &str, env: &Env, push_exit: i32) -> (i32, Vec<String>) {
+    fn run_main(dir: &Path, version: &str, env: &Env, failing: &str) -> (i32, Vec<String>) {
         let runfiles = dir.join("runfiles");
         drop(dx_testing::write_at(
             &runfiles,
@@ -706,7 +706,7 @@ mod tests {
             &gem,
             &format!(
                 "case $1 in\nbuild) cp \"$0.payload\" \"$4\" ;;\n\
-                 push) cp \"$2\" \"$0.pushed\"; exit {push_exit} ;;\nesac"
+                 push) cp \"$2\" \"$0.pushed\" ;;\nesac\n[ \"$1\" != '{failing}' ]"
             ),
         );
         let code = rubygems_main(
@@ -727,24 +727,32 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn live_run_pushes_the_built_gem_only_when_every_gate_passes() {
-        for (case, version, vars, push_exit, want, want_steps) in [
+        for (case, version, vars, failing, want, want_steps) in [
             (
                 "approved",
                 "1.2.3",
                 APPROVED,
-                0i32,
+                "",
                 0i32,
                 &["build", "push"][..],
             ),
-            ("push fails", "1.2.3", APPROVED, 2, 1, &["build", "push"]),
-            ("placeholder", "0.0.0", APPROVED, 0, 1, &["build"]),
-            ("no approval", "1.2.3", &APPROVED[..1], 0, 1, &[]),
-            ("no token", "1.2.3", &APPROVED[1..], 0, 1, &[]),
+            (
+                "push fails",
+                "1.2.3",
+                APPROVED,
+                "push",
+                1,
+                &["build", "push"],
+            ),
+            ("build fails", "1.2.3", APPROVED, "build", 1, &["build"]),
+            ("placeholder", "0.0.0", APPROVED, "", 1, &["build"]),
+            ("no approval", "1.2.3", &APPROVED[..1], "", 1, &[]),
+            ("no token", "1.2.3", &APPROVED[1..], "", 1, &[]),
         ] {
             let scratch = scratch_dir();
             let dir = scratch.path();
             let env = live_env(&dir.join("runfiles"), dir, vars);
-            let (code, steps) = run_main(dir, version, &env, push_exit);
+            let (code, steps) = run_main(dir, version, &env, failing);
             assert_eq!(
                 (code, steps.as_slice()),
                 (want, &*own(want_steps)),
@@ -773,7 +781,7 @@ mod tests {
         let dir = scratch.path();
         let runfiles = dir.join("runfiles");
         let env = launch_env(&runfiles, dir, APPROVED);
-        let (code, steps) = run_main(dir, "1.2.3", &env, 0);
+        let (code, steps) = run_main(dir, "1.2.3", &env, "");
         assert_eq!((code, steps), (0i32, own(&["build"])));
         assert_eq!(
             fs::read(dir.join("out/demo-1.2.3.gem")).expect("staged"),

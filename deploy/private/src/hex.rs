@@ -602,22 +602,24 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn dry_run_builds_the_package_without_the_key() {
-        let scratch = scratch_dir();
-        let dir = scratch.path();
-        let (code, calls, seen) = run_main(dir, ("mix", "1.2.3", 0), |runfiles, bin| {
-            launch_env(runfiles, bin, APPROVED)
-        });
-        let house = dir.join("out/demo-hex");
-        assert_eq!(code, 0i32);
-        assert_eq!(
-            calls,
-            [format!(
-                "hex.build -o {}",
-                house.join("demo-1.2.3.tar").display()
-            )]
-        );
-        assert_eq!(seen, "./lib/demo.ex\n./mix.exs\n\n");
-        assert!(house.join("package/lib/demo.ex").is_file());
+    fn dry_run_builds_the_package_without_the_key_and_passes_on_a_failed_build() {
+        for (exit, want) in [(0, 0), (3, 1)] {
+            let scratch = scratch_dir();
+            let dir = scratch.path();
+            let (code, calls, seen) = run_main(dir, ("mix", "1.2.3", exit), |runfiles, bin| {
+                launch_env(runfiles, bin, APPROVED)
+            });
+            let house = dir.join("out/demo-hex");
+            assert_eq!(code, want, "mix exits {exit}");
+            assert_eq!(
+                calls,
+                [format!(
+                    "hex.build -o {}",
+                    house.join("demo-1.2.3.tar").display()
+                )]
+            );
+            assert_eq!(seen, "./lib/demo.ex\n./mix.exs\n\n");
+            assert!(house.join("package/lib/demo.ex").is_file());
+        }
     }
 }

@@ -1045,20 +1045,15 @@ API breaking changes found. If those are intentional, the APICompat suppression 
     fn nuget_identity_rejects_bad_packages() {
         let scratch = scratch_dir();
         let path = scratch.path().join("bad.nupkg");
+        let error = |package: &Path| {
+            nuget_read_identity(package)
+                .expect_err("refused")
+                .to_string()
+        };
         fs::write(&path, b"not a zip").expect("write");
-        assert!(
-            nuget_read_identity(&path)
-                .expect_err("zip")
-                .to_string()
-                .contains("not a valid nupkg")
-        );
+        assert!(error(&path).contains("not a valid nupkg"));
         write_nupkg(&path, &[("lib/a.dll", "x")]);
-        assert!(
-            nuget_read_identity(&path)
-                .expect_err("none")
-                .to_string()
-                .contains("no root .nuspec")
-        );
+        assert!(error(&path).contains("no root .nuspec"));
         write_nupkg(
             &path,
             &[
@@ -1066,54 +1061,38 @@ API breaking changes found. If those are intentional, the APICompat suppression 
                 ("b.nuspec", &nuspec("B", "1.0.0")),
             ],
         );
-        assert!(
-            nuget_read_identity(&path)
-                .expect_err("two")
-                .to_string()
-                .contains("more than one root .nuspec")
-        );
-        write_nupkg(
-            &path,
-            &[(
-                "a.nuspec",
-                "<package><metadata><id>A</id></metadata></package>",
-            )],
-        );
-        assert!(
-            nuget_read_identity(&path)
-                .expect_err("no version")
-                .to_string()
-                .contains("no <version>")
-        );
-        write_nupkg(
-            &path,
-            &[(
-                "a.nuspec",
-                "<package><metadata><id>A</id><id>B</id><version>1.0.0</version></metadata></package>",
-            )],
-        );
-        assert!(
-            nuget_read_identity(&path)
-                .expect_err("dup")
-                .to_string()
-                .contains("more than one <id>")
-        );
-        write_nupkg(&path, &[("a.nuspec", "<package><metadata><id>A</id>")]);
-        let _failure = nuget_read_identity(&path).expect_err("expected an error");
-        write_nupkg(&path, &[("a.nuspec", &nuspec("A/../B", "1.0.0"))]);
-        assert!(
-            nuget_read_identity(&path)
-                .expect_err("id chars")
-                .to_string()
-                .contains("invalid NuGet package id")
-        );
-        write_nupkg(&path, &[("a.nuspec", &nuspec("A", "one"))]);
-        assert!(
-            nuget_read_identity(&path)
-                .expect_err("version")
-                .to_string()
-                .contains("invalid NuGet version")
-        );
+        assert!(error(&path).contains("more than one root .nuspec"));
+        for (metadata, want) in [
+            ("<id>A</id>", "no <version>"),
+            (
+                "<version>1.0.0</version><group><id>A</id></group>",
+                "no <id>",
+            ),
+            (
+                "<id>A</id><id>B</id><version>1.0.0</version>",
+                "more than one <id>",
+            ),
+            (
+                "<id>A</id><id/><version>1.0.0</version>",
+                "more than one <id>",
+            ),
+            ("<id> </id><version>1.0.0</version>", "<id> is empty"),
+            ("<id>A</id><version>1.0&dot;0</version>", "entity reference"),
+            (
+                "<id>A</id><version><![CDATA[one]]></version>",
+                "invalid NuGet version",
+            ),
+            (
+                "<id>A/../B</id><version>1.0.0</version>",
+                "invalid NuGet package id",
+            ),
+            ("<id>A</id></package>", "not valid XML"),
+        ] {
+            let text = format!("<package><metadata>{metadata}</metadata></package>");
+            write_nupkg(&path, &[("a.nuspec", &text)]);
+            let got = error(&path);
+            assert!(got.contains(want), "{metadata}: {got}");
+        }
     }
 
     #[test]

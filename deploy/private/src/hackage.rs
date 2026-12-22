@@ -596,6 +596,11 @@ mod tests {
         assert_eq!(calls, [format!("upload --publish {sdist}")]);
         let env = live_env(dir, dir, &approved);
         assert_eq!(launch("0.0.0", &env), 1);
+        let unsafe_token = [
+            approved[0],
+            ("HACKAGE_API_TOKEN", "a\nurl: https://evil.invalid"),
+        ];
+        assert_eq!(launch("1.2.0", &live_env(dir, dir, &unsafe_token)), 1);
         assert_eq!(script_calls(&cabal), calls);
         logging_script(&cabal, "exit 1");
         assert_eq!(launch("1.2.0", &env), 1);

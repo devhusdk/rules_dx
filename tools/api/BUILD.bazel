@@ -238,7 +238,10 @@ write_file(
     name = "public_labels",
     out = "public_labels.txt",
     content = _STARLARK_SRCS + [""],
-    visibility = ["//docs:__pkg__"],
+    visibility = [
+        "//docs:__pkg__",
+        "//tools/ci:__pkg__",
+    ],
 )
 
 filegroup(

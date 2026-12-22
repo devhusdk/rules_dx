@@ -615,7 +615,7 @@ rust_test(
     data = [
         "//.github:rulesets/main.json",
         "//.github:workflows",
-        "//tools/docs/site:user/api.bzl",
+        "//tools/api:public_labels.txt",
     ],
     env = {
         "DX_MAIN_RULESET": "$(rootpath //.github:rulesets/main.json)",

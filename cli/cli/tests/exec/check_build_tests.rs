@@ -482,7 +482,13 @@ fn by_phase<'event>(
     events
         .iter()
         .filter(|event| event["event"] == kind)
-        .map(|event| (event["phase"].as_str().unwrap_or_default(), &event[field]))
+        .map(|event| {
+            let phase = event["correlation"]
+                .as_str()
+                .and_then(|correlation| correlation.strip_prefix("check/"))
+                .unwrap_or_default();
+            (phase, &event[field])
+        })
         .collect()
 }
 

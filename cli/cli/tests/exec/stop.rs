@@ -71,12 +71,12 @@ fn pass_deadline() {
     .expect("stop");
 }
 
-fn stopped_check(name: &str, stop: fn()) -> (Vec<String>, Vec<String>, String) {
-    let (harness, events) = mixed_findings::<Dx>(name, true);
+fn expect_stopped(name: &str, stop: fn(), phases: &[&str], findings: &[&str]) {
+    let (harness, aspects): (Harness, _) = mixed_findings(name, true);
     let runner = StoppedDuringBuild {
         inner: AspectRunner {
             inner: harness.runner(),
-            events,
+            events: aspects,
             builds: RefCell::new(Vec::new()),
         },
         late: RefCell::new(Vec::new()),
@@ -104,25 +104,19 @@ fn stopped_check(name: &str, stop: fn()) -> (Vec<String>, Vec<String>, String) {
     };
     let finished = events.last().expect("last event");
     assert_eq!(finished["results_complete"], Value::Bool(false), "{out}");
-    (
-        texts("phase_finished", "phase"),
-        texts("diagnostic", "message"),
-        out,
-    )
+    assert_eq!(texts("phase_finished", "phase"), phases, "{out}");
+    assert_eq!(texts("diagnostic", "message"), findings, "{out}");
 }
 
 #[test]
 fn a_deadline_keeps_the_finished_findings_and_a_cancel_ends_the_run() {
-    let (phases, findings, out) = stopped_check("stop-cancel", cancel);
-    assert_eq!(phases, ["generate", "format"], "{out}");
-    assert_eq!(findings, Vec::<String>::new(), "{out}");
+    expect_stopped("stop-cancel", cancel, &["generate", "format"], &[]);
 
     record_interrupt(0);
-    let (phases, findings, out) = stopped_check("stop-deadline", pass_deadline);
-    assert_eq!(
-        phases,
-        ["generate", "format", "lint", "typecheck", "test"],
-        "{out}"
+    expect_stopped(
+        "stop-deadline",
+        pass_deadline,
+        &["generate", "format", "lint", "typecheck", "test"],
+        &["format finding", "lint finding"],
     );
-    assert_eq!(findings, ["format finding", "lint finding"], "{out}");
 }

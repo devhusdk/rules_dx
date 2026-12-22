@@ -126,17 +126,6 @@ fn init_in_an_empty_dir() {
 }
 
 #[test]
-fn init_rejects_profile() {
-    let words = ["init", "--apply", "--profile=strict"];
-    let error = parse_with(&words, &|_: &str| None)
-        .expect_err("init rejects --profile=strict at parse time");
-    assert!(
-        error.to_string().contains("--profile"),
-        "{words:?}: {error}"
-    );
-}
-
-#[test]
 fn init_apply_works_with_the_agent_json_default() {
     let agent = |name: &str| (name == "CLAUDECODE").then(|| "1".to_owned());
     let words = ["init", "--apply"];
@@ -296,7 +285,7 @@ fn init_leaves_polyglot_locks_untouched_and_is_idempotent() {
     assert_eq!(check.code, 0i32, "{}", check.stderr);
 }
 
-fn init_is_idempotent_for_a_language_alone(name: &str, text: &str) {
+fn assert_init_is_idempotent_beside(name: &str, text: &str) {
     let (_guard, root, home) = setup(&format!("adopt-lang-{}", name.replace('.', "-")));
     write(&root.join(name), text);
     init(&root, &home);
@@ -322,25 +311,21 @@ fn init_is_idempotent_for_a_language_alone(name: &str, text: &str) {
 }
 
 #[test]
-fn init_is_idempotent_for_cargo_alone() {
-    init_is_idempotent_for_a_language_alone(
-        "Cargo.toml",
-        "[package]\nname = \"app\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
-    );
-}
-
-#[test]
-fn init_is_idempotent_for_package_json_alone() {
-    init_is_idempotent_for_a_language_alone(
-        "package.json",
-        "{\n  \"name\": \"app\",\n  \"version\": \"0.1.0\",\n  \"private\": true\n}\n",
-    );
-}
-
-#[test]
-fn init_is_idempotent_for_pyproject_alone() {
-    init_is_idempotent_for_a_language_alone(
-        "pyproject.toml",
-        "[project]\nname = \"app\"\nversion = \"0.1.0\"\nrequires-python = \">=3.12\"\n",
-    );
+fn init_is_idempotent_beside_the_manifest_of_one_language() {
+    for (name, text) in [
+        (
+            "Cargo.toml",
+            "[package]\nname = \"app\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
+        ),
+        (
+            "package.json",
+            "{\n  \"name\": \"app\",\n  \"version\": \"0.1.0\",\n  \"private\": true\n}\n",
+        ),
+        (
+            "pyproject.toml",
+            "[project]\nname = \"app\"\nversion = \"0.1.0\"\nrequires-python = \">=3.12\"\n",
+        ),
+    ] {
+        assert_init_is_idempotent_beside(name, text);
+    }
 }

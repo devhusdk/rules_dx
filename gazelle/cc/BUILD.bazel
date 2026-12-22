@@ -32,6 +32,7 @@ go_library(
     deps = [
         "//gazelle/common",
         "//gazelle/common/treesitter",
+        "@com_github_bazelbuild_buildtools//build",
         "@com_github_odvcencio_gotreesitter//grammars/cpp",
         "@gazelle//config",
         "@gazelle//language",
@@ -39,6 +40,7 @@ go_library(
         "@gazelle//resolve",
         "@gazelle//rule",
         "@gazelle//v2/label",
+        "@gazelle//v2/merger",
         "@gazelle//v2/rule",
     ],
 )
@@ -50,6 +52,7 @@ filegroup(
 
 gazelle_generation_test(
     name = "generation_test",
+    size = "small",
     gazelle_binary = "@dx_gazelle//:gazelle",
     tags = ["no-coverage"],
     test_data = [":generation_testdata"],
@@ -57,6 +60,7 @@ gazelle_generation_test(
 
 go_test(
     name = "cc_test",
+    size = "small",
     srcs = [
         "lang_test.go",
         "naming_test.go",

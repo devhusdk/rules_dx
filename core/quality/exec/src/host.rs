@@ -63,7 +63,7 @@ fn read_answer(reader: &mut impl BufRead) -> Answer {
             let stdout = read_exact(reader, out_len)?;
             let stderr = read_exact(reader, err_len)?;
             Ok(Some(Output {
-                code: Some(number(code)?),
+                exit: Ok(number(code)?),
                 stderr,
                 stdout,
             }))

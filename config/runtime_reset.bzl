@@ -1,6 +1,7 @@
 """Settings the llvm runtime transitions pin to their exec configuration value, and a different value targets carry for each."""
 
-load("@dx_lang_settings//:defs.bzl", "SCALA_VERSION", "SCALA_VERSIONS", "SETTINGS_OFF")
+load("@dx_lang_settings//:defs.bzl", "SETTINGS_OFF")
+load("@dx_lang_settings//:scala.bzl", "SCALA_VERSION", "SCALA_VERSIONS")
 load("//core/modules:versions.bzl", "PYTHON_VERSION")
 load("//core/quality/configs/clippy:flags.bzl", "CLIPPY_FLAGS")
 load(":config_flag.bzl", "config_flag_default")

@@ -13,6 +13,7 @@ use dx_output::error_event;
 use dx_output::notice_event;
 use dx_update::discover::Candidate;
 use dx_update::discover::LookupError;
+use dx_update::pr::change;
 use std::io::Write;
 
 pub(super) fn report_outcomes(
@@ -46,10 +47,7 @@ pub(super) fn emit_skip(
     ch: &Candidate,
     reason: &dyn Display,
 ) -> Result<(), i32> {
-    let line = format!(
-        "skipped {}:{} {} -> {}: {}",
-        ch.set, ch.package, ch.current, ch.latest, reason
-    );
+    let line = format!("skipped {}: {reason}", change(ch));
     if json {
         emit_built(
             out,

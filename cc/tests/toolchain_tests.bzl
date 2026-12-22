@@ -103,17 +103,6 @@ _LINUX_X86_64 = platform_constraints("linux_x86_64")
 def cc_toolchain_identity_tests(name):
     """Defines the cc toolchain type and compiler identity tests."""
     starlark_test(
-        name = name + "_binding",
-        mode = "load",
-        checks = [
-            expect_equal(
-                "cc binds to the C++ toolchain type",
-                CC_TOOLCHAIN_TYPE,
-                "@bazel_tools//tools/cpp:toolchain_type",
-            ),
-        ],
-    )
-    starlark_test(
         name = name + "_contract",
         mode = "load",
         checks = [

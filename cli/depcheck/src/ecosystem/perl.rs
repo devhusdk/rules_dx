@@ -1,6 +1,5 @@
 use alloc::collections::BTreeMap;
 use regex::Regex;
-use std::fs;
 use std::path::Path;
 
 use crate::{DepInfo, DepcheckError};
@@ -9,7 +8,7 @@ use super::put;
 
 #[inline]
 pub fn parse_perl_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    let text = fs::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
+    let text = dx_conflict::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
     let on_re = Regex::new(r#"^on\s*\(?\s*['"]?(\w+)"#).map_err(DepcheckError::ManifestRegex)?;
     let req_re = Regex::new(
         r#"^(requires|recommends|suggests|test_requires|build_requires|configure_requires)\s*\(?\s*['"]([\w:]+)['"]\s*(?:(?:,|=>)\s*(?:['"]([^'"]*)['"]|([\w.]+)))?"#,
@@ -79,7 +78,7 @@ fn perl_spec(raw: &str) -> String {
 
 #[inline]
 pub fn parse_perl_lock(path: &Path) -> Result<BTreeMap<String, String>, DepcheckError> {
-    let text = fs::read_to_string(path).map_err(DepcheckError::LockIo)?;
+    let text = dx_conflict::read_to_string(path).map_err(DepcheckError::LockIo)?;
     let mut modules = BTreeMap::new();
     let mut provides = false;
     for line in text.lines() {

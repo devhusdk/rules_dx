@@ -1,10 +1,34 @@
 Upstream: bazelbuild/rules_android#524, held (bazelbuild/rules_android)
 
+diff --git a/rules/aar_import/attrs.bzl b/rules/aar_import/attrs.bzl
+index e36ed73..ef785bc 100644
+--- a/rules/aar_import/attrs.bzl
++++ b/rules/aar_import/attrs.bzl
+@@ -76,6 +76,11 @@ ATTRS = _attrs.add(
+             cfg = "exec",
+             default = Label("//tools/jdk:current_java_runtime"),
+         ),
++        _zipper = attr.label(
++            cfg = "exec",
++            default = Label("@bazel_tools//third_party/ijar:zipper"),
++            executable = True,
++        ),
+         _manifest_merge_order = attr.label(
+             default = "//rules/flags:manifest_merge_order",
+         ),
 diff --git a/rules/aar_import/impl.bzl b/rules/aar_import/impl.bzl
-index 7faa899..9ecfbe5 100644
+index 7faa899..9d285cf 100644
 --- a/rules/aar_import/impl.bzl
 +++ b/rules/aar_import/impl.bzl
-@@ -72,25 +72,28 @@ def extract_single_file(
+@@ -34,7 +34,6 @@ load(
+ )
+ load(
+     "//rules:utils.bzl",
+-    "ANDROID_TOOLCHAIN_TYPE",
+     _get_android_sdk = "get_android_sdk",
+     _get_android_toolchain = "get_android_toolchain",
+     _utils = "utils",
+@@ -72,27 +71,30 @@ def extract_single_file(
          filename,
          unzip_tool,
          create_empty_file = False):
@@ -20,8 +44,8 @@ index 7faa899..9ecfbe5 100644
              """
 -            if ! {create_empty_file} || {unzip_tool} -l {aar} | grep -q {file}; then
 -              {unzip_tool} -q {aar} {file} -d {dirname};
-+            if ! {create_empty_file} || "$1" -l "$2" | grep -q {file}; then
-+              "$1" -q "$2" {file} -d "${{3%/*}}";
++            if ! {create_empty_file} || "$1" v "$2" | grep -q {file}; then
++              "$1" xf "$2" -d "${{3%/*}}" {file};
             else
 -               touch {dirname}/{file};
 +               touch "$3";
@@ -37,9 +61,12 @@ index 7faa899..9ecfbe5 100644
          mnemonic = "AarFileExtractor",
 +        execution_requirements = {"supports-path-mapping": "1"},
          progress_message = "Extracting %s from %%{input}" % filename,
-         toolchain = ANDROID_TOOLCHAIN_TYPE,
+-        toolchain = ANDROID_TOOLCHAIN_TYPE,
++        toolchain = None,
      )
-@@ -103,14 +106,15 @@ def _extract_resources(
+ 
+ def _extract_resources(
+@@ -103,14 +105,15 @@ def _extract_resources(
          aar_resources_extractor_tool):
      args = ctx.actions.args()
      args.add("--input_aar", aar)
@@ -57,7 +84,7 @@ index 7faa899..9ecfbe5 100644
          progress_message = "Extracting resources and assets from %{input}",
          toolchain = None,
      )
-@@ -193,7 +197,7 @@ def _extract_jars(
+@@ -193,7 +196,7 @@ def _extract_jars(
          aar_embedded_jars_extractor_tool):
      args = ctx.actions.args()
      args.add("--input_aar", aar)
@@ -66,7 +93,7 @@ index 7faa899..9ecfbe5 100644
      args.add("--build_target", ctx.label)
      args.add("--output_singlejar_param_file", out_jars_params_file)
      ctx.actions.run(
-@@ -202,6 +206,7 @@ def _extract_jars(
+@@ -202,6 +205,7 @@ def _extract_jars(
          inputs = [aar],
          outputs = [out_jars_tree_artifact, out_jars_params_file],
          mnemonic = "AarEmbeddedJarsExtractor",
@@ -74,7 +101,7 @@ index 7faa899..9ecfbe5 100644
          progress_message = "Extracting classes.jar and libs/*.jar from %{input}",
          toolchain = None,
      )
-@@ -216,13 +221,14 @@ def _merge_jars(
+@@ -216,13 +220,14 @@ def _merge_jars(
      args.add("--output", out_jar)
      args.add("--dont_change_compression")
      args.add("--normalize")
@@ -90,7 +117,7 @@ index 7faa899..9ecfbe5 100644
          progress_message = "Merging AAR embedded jars",
          toolchain = None,
      )
-@@ -291,6 +297,7 @@ def _create_import_deps_check(
+@@ -291,6 +296,7 @@ def _create_import_deps_check(
          ),
          outputs = [jdeps_output],
          mnemonic = "ImportDepsChecker",
@@ -98,7 +125,7 @@ index 7faa899..9ecfbe5 100644
          progress_message = "Checking the completeness of the deps for %{label}",
      )
  
-@@ -405,6 +412,7 @@ def _validate_rule(
+@@ -405,6 +411,7 @@ def _validate_rule(
          inputs = [aar, manifest],
          outputs = [validation_output],
          mnemonic = "ValidateAAR",
@@ -106,7 +133,7 @@ index 7faa899..9ecfbe5 100644
          progress_message = "Validating aar_import %{label}",
          toolchain = None,
      )
-@@ -457,6 +465,7 @@ def _collect_proguard(
+@@ -457,6 +464,7 @@ def _collect_proguard(
          inputs = [aar],
          outputs = [out_proguard],
          mnemonic = "AarEmbeddedProguardExtractor",
@@ -114,6 +141,15 @@ index 7faa899..9ecfbe5 100644
          progress_message = "Extracting proguard spec from %{input}",
          toolchain = None,
      )
+@@ -482,7 +490,7 @@ def impl(ctx):
+     validation_outputs = []
+ 
+     aar = _utils.only(ctx.files.aar)
+-    unzip_tool = _get_android_toolchain(ctx).unzip_tool.files_to_run
++    unzip_tool = ctx.attr._zipper.files_to_run
+     package = _java.resolve_package_from_label(ctx.label, ctx.attr.package)
+ 
+     # Extract the AndroidManifest.xml from the AAR.
 diff --git a/rules/busybox.bzl b/rules/busybox.bzl
 index 1f5fae9..90cc5a5 100644
 --- a/rules/busybox.bzl

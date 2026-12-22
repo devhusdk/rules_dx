@@ -8,11 +8,8 @@ pub mod request;
 pub mod split;
 
 #[cfg(test)]
-#[path = "lib_determinism.rs"]
-mod lib_determinism;
-#[cfg(test)]
-#[path = "lib_gates.rs"]
-mod lib_gates;
+#[path = "lib_convergence.rs"]
+mod lib_convergence;
 #[cfg(test)]
 #[path = "lib_pipeline.rs"]
 mod lib_pipeline;

@@ -860,6 +860,49 @@ mod tests {
     }
 
     #[test]
+    fn a_conflicted_input_stops_the_run_before_the_resolver() {
+        let paket = "NUGET\n  remote: https://api.nuget.org/v3/index.json\n    Serilog (3.0)\n";
+        let gems = "GEM\r\n  specs:\r\n    rake (13.0.6)\r\n";
+        for (name, before, marker, line) in [
+            ("fixture.json", "", "<<<<<<< HEAD\n{}\n", 1),
+            ("paket.part", paket, "||||||| 1a2b3c4\n", 4),
+            ("fixture.state", gems, "<<<<<<<\r\n", 4),
+            ("fixture.state", "=======\n", ">>>>>>> branch", 2),
+        ] {
+            let set = dx_lock_testing::dir_with(&[
+                ("fixture.json", "{}"),
+                ("paket.part", paket),
+                ("fixture.state", gems),
+            ]);
+            fs::write(set.path().join(name), format!("{before}{marker}")).expect(name);
+            let parts = Parts::default();
+            assert_eq!(
+                run(
+                    &spec(),
+                    &args(set.path(), false),
+                    &parts,
+                    &Archives::default()
+                ),
+                Err(Error::new(format!(
+                    "{name} has a merge conflict marker on line {line}; resolve the conflict first"
+                )))
+            );
+            assert_eq!(*parts.0.borrow(), Vec::<String>::new(), "{name}: resolved");
+            assert!(!set.path().join("fixture.lock.json").exists(), "{name}");
+        }
+        let titled = dx_lock_testing::dir_with(&[("fixture.json", "Title\n=======\n")]);
+        assert_eq!(
+            run(
+                &spec(),
+                &args(titled.path(), false),
+                &Parts::default(),
+                &Archives::default()
+            ),
+            Ok(Outcome::Written)
+        );
+    }
+
+    #[test]
     fn the_schema_accepts_swift_extra() {
         let mut lock: serde_json::Value =
             serde_json::from_str(&text(&dx_testing::env_file("GOLDEN"))).expect("golden is JSON");

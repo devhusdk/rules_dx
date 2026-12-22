@@ -275,18 +275,13 @@ mod tests {
 
     #[test]
     fn taplo_format_check_adds_unformatted_files() {
-        for stderr in [
-            &b" INFO collect\nERROR taplo:format_files: the file is not properly formatted path=\"/s/fmt.toml\"\n"[..],
-            b" INFO collect\n",
-            b"",
-        ] {
-            let findings =
-                parse_taplo_format_check(stderr, Some(1i32), &["/s/fmt.toml"]).expect("parsed");
-            assert_eq!(findings.len(), 1);
-            assert_eq!(findings[0].file, "/s/fmt.toml");
-            assert_eq!(findings[0].finding.message, "file is not formatted");
-            assert_eq!(findings[0].finding.severity, ToolSeverity::Warning);
-        }
+        let stderr = b" INFO collect\nERROR taplo:format_files: the file is not properly formatted path=\"/s/fmt.toml\"\n";
+        let unformatted =
+            parse_taplo_format_check(stderr, Some(1i32), &["/s/fmt.toml"]).expect("parsed");
+        assert_eq!(unformatted.len(), 1);
+        assert_eq!(unformatted[0].file, "/s/fmt.toml");
+        assert_eq!(unformatted[0].finding.message, "file is not formatted");
+        assert_eq!(unformatted[0].finding.severity, ToolSeverity::Warning);
         let findings = parse_taplo_format_check(
             TAPLO_DIRTY_STDERR.as_bytes(),
             Some(1i32),

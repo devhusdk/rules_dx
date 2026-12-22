@@ -1,6 +1,5 @@
 use alloc::collections::BTreeMap;
 use regex::Regex;
-use std::fs;
 use std::path::Path;
 
 use crate::{DepInfo, DepcheckError};
@@ -40,7 +39,7 @@ fn mix_deps_block(text: &str) -> Option<String> {
 
 #[inline]
 pub fn parse_elixir_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    let text = fs::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
+    let text = dx_conflict::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
     let entry_re = Regex::new(r#"\{\s*:([A-Za-z_][A-Za-z0-9_]*)\s*(?:,\s*"([^"]*)")?([^{}]*)\}"#)
         .map_err(DepcheckError::ManifestRegex)?;
     let optional_re = Regex::new(r"\boptional:\s*true\b").map_err(DepcheckError::ManifestRegex)?;
@@ -125,7 +124,7 @@ fn split_elements(body: &str) -> Vec<&str> {
 
 #[inline]
 pub fn parse_erlang_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    let raw = fs::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
+    let raw = dx_conflict::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
     let text: String = raw
         .lines()
         .map(|line| line.split('%').next().unwrap_or(""))

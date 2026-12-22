@@ -1,8 +1,8 @@
-Upstream: none (rules_dx only: the licence file names come from //core:package_metadata.bzl)
+Upstream: none (rules_dx only: the licence file names come from //core:license_text.bzl)
 --- a/rs/private/rust_crate.bzl
 +++ b/rs/private/rust_crate.bzl
 @@ -1,3 +1,4 @@
-+load("@@//core:package_metadata.bzl", "license_text_path")
++load("@@//core:license_text.bzl", "license_text_path")
  load("@package_metadata//licenses:defs.bzl", "license", "license_kind")
  load("@package_metadata//rules:package_metadata.bzl", "package_metadata")
  load(

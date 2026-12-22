@@ -17,6 +17,7 @@ for v in JS_BINARY__EXECROOT JS_BINARY__RUNFILES JS_BINARY__NODE_BINARY JS_BINAR
     printf 'E %s=%s\n' "$v" "$val" >>"$out"
 done
 printf 'P %s\n' "$PATH" >>"$out"
+[ -z "${PROBE_SIGNAL-}" ] || kill -s "$PROBE_SIGNAL" $$
 exit "${PROBE_EXIT:-0}"
 "#;
 
@@ -290,18 +291,19 @@ exit "${PROBE_EXIT:-0}"
     }
 
     #[test]
-    fn a_launcher_passes_the_runtime_exit_code_through() {
-        let scratch = dx_test_scratch::tempdir("exit");
-        let dir = scratch.path();
-        let (run, _, _) = run_launcher(
-            dir,
-            "tool",
-            "_main/pkg/bin/tool.mjs",
-            &[],
-            &[("PROBE_EXIT", "3")],
-            None,
-        );
-        assert_eq!(run.status, 3i32);
+    fn a_launcher_passes_the_runtime_exit_code_and_signal_through() {
+        for (ending, status) in [(("PROBE_EXIT", "3"), 3i32), (("PROBE_SIGNAL", "KILL"), 137)] {
+            let scratch = dx_test_scratch::tempdir("exit");
+            let (run, _, _) = run_launcher(
+                scratch.path(),
+                "tool",
+                "_main/pkg/bin/tool.mjs",
+                &[],
+                &[ending],
+                None,
+            );
+            assert_eq!(run.status, status, "{ending:?}");
+        }
     }
 
     #[test]

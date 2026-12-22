@@ -208,6 +208,7 @@ BUILD files before it runs anything, and says why.
 | `@dx_qt//:quick` | `qtdeclarative` | QtQuick headers and library |
 | `@dx_qt//:quick_test` | `qtdeclarative` | QtQuickTest headers and library |
 | `@dx_qt//:qml_imports` | `qtdeclarative` | QML import tree |
+| `@dx_qt//:qml_meta` | `qtdeclarative` | QtQmlMeta headers and library, which the QtQml import plugin loads |
 | `@dx_qt//:qtqml_qmldir` | `qtdeclarative` | `qml/QtQml/qmldir`, two levels below the import root |
 | `@dx_qt//:qmlformat` | `qtdeclarative` | `qmlformat` launcher |
 | `@dx_qt//:qmllint` | `qtdeclarative` | `qmllint` launcher |

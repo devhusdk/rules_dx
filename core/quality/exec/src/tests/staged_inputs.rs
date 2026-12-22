@@ -1,5 +1,6 @@
 use super::{plan, run_plan, running, stage, step, temp};
 use crate::engine::without_verbatim;
+use crate::execute;
 use crate::schema::{Capture, EXECROOT, SCRATCH, SCRATCH_JSON};
 use alloc::collections::BTreeMap;
 use dx_testing::fake_tool;
@@ -43,6 +44,20 @@ fn a_command_captures_the_files_it_wrote_from_the_files_the_plan_made() {
         run.files,
         BTreeMap::from([(report, format!("raw {SCRATCH} json {json}").into_bytes())])
     );
+}
+
+#[test]
+fn an_output_that_cannot_be_read_fails_the_check() {
+    let root = temp("unreadable_output");
+    let mut check = running(vec![fake_tool(), "stat".to_owned()]);
+    check.make_dirs = vec!["${scratch}/out".to_owned()];
+    check.outputs = vec!["${scratch}/out".to_owned()];
+    let mut only = stage(&["a.toml"], None);
+    only.checks = vec![step(check)];
+    let planned = plan(&root, &[("a.toml", "x")], vec![only]);
+    let err = execute(&planned, &root, &root, dx_test_wait::time_left(), None)
+        .expect_err("a directory is not an output file");
+    assert!(err.0.starts_with("fake: read output "), "{}", err.0);
 }
 
 #[test]

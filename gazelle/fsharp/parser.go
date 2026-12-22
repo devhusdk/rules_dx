@@ -1,6 +1,7 @@
 package fsharp
 
 import (
+	"bytes"
 	"maps"
 	"regexp"
 	"slices"
@@ -21,13 +22,23 @@ type sourceFacts struct {
 	opens   []string
 }
 
-func treeOpenPaths(tree *treesitter.Tree) []string {
+func blankOpenTypeArgs(content, masked []byte) []byte {
+	out := bytes.Clone(content)
+	for _, m := range openTypeArgsRe.FindAllSubmatchIndex(masked, -1) {
+		for i := m[2]; i < m[3]; i++ {
+			out[i] = ' '
+		}
+	}
+	return out
+}
+
+func treeOpenPaths(tree *treesitter.Tree, masked []byte) []string {
 	var out []string
 	tree.Walk(tree.Root, func(n *treesitter.Node) bool {
 		if tree.Type(n) != "import_decl" {
 			return true
 		}
-		if path := tree.FirstChild(n, "long_identifier"); path != nil {
+		if path := tree.FirstChild(n, "long_identifier"); path != nil && masked[n.StartByte()] != ' ' {
 			out = append(out, tree.Dotted(path))
 		}
 		return false
@@ -35,7 +46,7 @@ func treeOpenPaths(tree *treesitter.Tree) []string {
 	return out
 }
 
-func treeTopDecl(tree *treesitter.Tree, content []byte) (topDecl, bool) {
+func treeTopDecl(tree *treesitter.Tree, masked []byte) (topDecl, bool) {
 	if tree.Root == nil {
 		return topDecl{}, false
 	}
@@ -49,24 +60,27 @@ func treeTopDecl(tree *treesitter.Tree, content []byte) (topDecl, bool) {
 		}
 		break
 	}
-	return parseTopDecl(maskedLines(content))
+	return parseTopDecl(strings.Split(string(masked), "\n"))
 }
 
 const GlobalPackage = "global"
 
 var (
-	attrPrefixRe = regexp.MustCompile(`^\[<.*?>\]\s*`)
-	namespaceRe  = regexp.MustCompile(`^namespace\s+(?:rec\s+)?([A-Za-z_]\w*(?:\.\w+)*)\s*$`)
-	topModuleRe  = regexp.MustCompile(`^module\s+(?:(?:public|internal|private)\s+)?(?:rec\s+)?([A-Za-z_]\w*(?:\.\w+)*)\s*$`)
-	declRe       = regexp.MustCompile(`^(type|and|exception|module|let|open|namespace)\b\s*(?:\[<.*?>\]\s*)?(?:(?:public|internal|private)\s+)?(?:rec\s+)?(?:\[<.*?>\]\s*)?([A-Za-z_]\w*)?(.*)$`)
-	headerSkipRe = regexp.MustCompile(`(?m)^\s*(?:open|namespace)\b.*$|^module\s+(?:(?:public|internal|private)\s+)?(?:rec\s+)?[A-Za-z_]\w*(?:\.\w+)*\s*$`)
+	attrPrefixRe   = regexp.MustCompile(`^\[<.*?>\]\s*`)
+	namespaceRe    = regexp.MustCompile(`^namespace\s+(?:rec\s+)?([A-Za-z_]\w*(?:\.\w+)*)\s*$`)
+	topModuleRe    = regexp.MustCompile(`^module\s+(?:(?:public|internal|private)\s+)?(?:rec\s+)?([A-Za-z_]\w*(?:\.\w+)*)\s*$`)
+	declRe         = regexp.MustCompile(`^(type|and|exception|module|let|open|namespace)\b\s*(?:\[<.*?>\]\s*)?(?:(?:public|internal|private)\s+)?(?:rec\s+)?(?:\[<.*?>\]\s*)?([A-Za-z_]\w*)?(.*)$`)
+	openTypeArgsRe = regexp.MustCompile(`(?m)^[ \t]*open[ \t]+type[ \t]+[^<\n]+(<.*>)`)
+	headerSkipRe   = regexp.MustCompile(`(?m)^\s*(?:open|namespace)\b.*$|^module\s+(?:(?:public|internal|private)\s+)?(?:rec\s+)?[A-Za-z_]\w*(?:\.\w+)*\s*$`)
 )
 
 func Parse(content []byte) common.ParsedSource {
-	tree := treesitter.Parse(grammar(), content)
+	content = common.StripBOM(content)
+	masked := common.MaskFSharpStyle(content)
+	tree := treesitter.Parse(grammar(), blankOpenTypeArgs(content, masked))
 	defer tree.Release()
-	decl, ok := treeTopDecl(tree, content)
-	facts := sourceFacts{decl: decl, hasDecl: ok, opens: treeOpenPaths(tree)}
+	decl, ok := treeTopDecl(tree, masked)
+	facts := sourceFacts{decl: decl, hasDecl: ok, opens: treeOpenPaths(tree, masked)}
 	return common.ParsedSource{
 		Package: facts.pkg(),
 		Main:    treeDefinesMain(tree),

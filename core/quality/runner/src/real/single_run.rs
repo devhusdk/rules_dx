@@ -1,6 +1,8 @@
 use super::check::{CheckCall, ToolDef};
 use super::split::{SplitCheck, required_config};
-use super::{Invocation, Path, RealBackend, RunnerError, commands, execution, parse_child};
+use super::{
+    Invocation, Path, RealBackend, RunnerError, commands, execution, parse_child, parse_staged,
+};
 use quality_finding::common::FileFinding;
 
 pub(super) const TOOLS: &[ToolDef] = &[
@@ -56,7 +58,8 @@ pub(super) const TOOLS: &[ToolDef] = &[
             };
             let (refs, _) = paths(call);
             let invocation = commands::perlcritic_check(&call.tool.binary, &refs, config);
-            parse(backend, call, &invocation)
+            let out = backend.run(call.tool_id, call.tool, &invocation, &call.staged.scratch)?;
+            parse_staged(call, call.tool_id, out, true)
         },
     },
     ToolDef {

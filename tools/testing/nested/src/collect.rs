@@ -123,7 +123,15 @@ fn collect_pausing(root: &Path, limit: u64, pause: &mut dyn FnMut(Duration) -> D
     }
 }
 
-fn start(root: &Path, now: SystemTime) -> Result<Option<File>, String> {
+struct Running(File);
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        drop(self.0.unlock());
+    }
+}
+
+fn start(root: &Path, now: SystemTime) -> Result<Option<Running>, String> {
     let path = root.join(STAMP);
     let failed = |error: io::Error| format!("cannot stamp {}: {error}", path.display());
     let stamp = shared::open(&path)?;
@@ -132,15 +140,17 @@ fn start(root: &Path, now: SystemTime) -> Result<Option<File>, String> {
         Err(TryLockError::WouldBlock) => return Ok(None),
         Err(TryLockError::Error(error)) => return Err(failed(error)),
     }
-    let last = stamp
+    let running = Running(stamp);
+    let last = running
+        .0
         .metadata()
         .and_then(|meta| meta.modified())
         .map_err(failed)?;
     if now.duration_since(last).is_ok_and(|age| age < INTERVAL) {
         return Ok(None);
     }
-    stamp.set_modified(now).map_err(failed)?;
-    Ok(Some(stamp))
+    running.0.set_modified(now).map_err(failed)?;
+    Ok(Some(running))
 }
 
 fn repos(root: &Path) -> PathBuf {
@@ -628,6 +638,21 @@ mod tests {
         drop(running);
         assert!(start_after(INTERVAL).is_none());
         assert!(start_after(INTERVAL * 2).is_some());
+    }
+
+    #[test]
+    fn a_finished_collection_frees_the_stamp_that_a_child_process_inherited() {
+        let dir = dx_test_scratch::tempdir("dx-nested-collect-");
+        let root = dir.path();
+        let last = SystemTime::UNIX_EPOCH + Duration::from_hours(24);
+        write(&root.join(STAMP), 0, 0);
+        dx_test_scratch::set_modified(&root.join(STAMP), last).expect("mtime");
+        let running = start(root, last + INTERVAL).expect("stamp").expect("due");
+        let inherited = running.0.try_clone().expect("clone");
+        assert!(start(root, last + INTERVAL * 2).expect("stamp").is_none());
+        drop(running);
+        assert!(start(root, last + INTERVAL * 2).expect("stamp").is_some());
+        drop(inherited);
     }
 
     #[derive(Debug, Clone, Copy)]

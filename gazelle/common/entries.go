@@ -255,6 +255,21 @@ func (e *Entries) Gone(file string) bool {
 	return e.classify(file) == MissingEntry && !e.computedOutputs && !e.mayBeOutput(file)
 }
 
+func SameAttrs(existing, want *rule.Rule) bool {
+	keys := existing.AttrKeys()
+	return len(keys) == len(want.AttrKeys()) && !slices.ContainsFunc(keys, func(key string) bool {
+		return key != "name" && (KeptAttr(existing, key) || !sameExpr(existing.Attr(key), want.Attr(key)))
+	})
+}
+
+func sameExpr(a, b build.Expr) bool {
+	if list, ok := a.(*build.ListExpr); ok {
+		other, ok := b.(*build.ListExpr)
+		return ok && slices.EqualFunc(list.List, other.List, sameExpr)
+	}
+	return !rule.ShouldKeep(a) && build.FormatString(a) == build.FormatString(b)
+}
+
 func (e *Entries) SetInherited(r *rule.Rule, attr string, from build.Expr, files []string, owns EntryOwner) {
 	var have build.Expr
 	if old := e.Existing(r); old != nil {

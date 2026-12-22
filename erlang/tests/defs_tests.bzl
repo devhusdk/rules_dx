@@ -133,7 +133,10 @@ def erlang_escript_nif_refusal_test(name, target, message, **kwargs):
 def _check_macos_nif_coverage(env, target):
     environment = target[RunEnvironmentInfo].environment
     metadata = [f.path for f in target[InstrumentedFilesInfo].metadata_files.to_list()]
-    for key in ["CC_CODE_COVERAGE_SCRIPT", "DX_CC_LLVM_COV", "DX_CC_LLVM_PROFDATA", "LLVM_COV", "LLVM_PROFDATA"]:
+    collector, _, subcommand = environment.get("CC_CODE_COVERAGE_SCRIPT", "").partition(" ")
+    asserts.true(env, collector in metadata, "CC_CODE_COVERAGE_SCRIPT must name a coverage tool the test ships: %s" % environment)
+    asserts.equals(env, "collect_native", subcommand)
+    for key in ["DX_CC_LLVM_COV", "DX_CC_LLVM_PROFDATA", "LLVM_COV", "LLVM_PROFDATA"]:
         asserts.true(env, environment.get(key) in metadata, "%s must name a coverage tool the test ships: %s" % (key, environment))
     asserts.false(env, "DX_COVERAGE_CLANG_OBJECTS" in environment, "the test executable is a launcher without coverage data")
 

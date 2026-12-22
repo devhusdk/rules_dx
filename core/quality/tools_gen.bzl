@@ -38,7 +38,7 @@ pub const TOOL_CONFIGS: &[ToolConfig] = &[
 """
 
 _CONFIG_STRUCT = """
-#[derive(Debug)]
+#[derive(Clone, Copy, Debug)]
 pub struct ToolConfig {
     pub binds_base: bool,
     pub comment: &'static str,

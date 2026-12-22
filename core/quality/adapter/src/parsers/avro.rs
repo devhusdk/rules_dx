@@ -3,7 +3,7 @@ use crate::{ColumnEncoding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "avro_tools";
 const EXCEPTION: &str = "Exception in thread \"main\" ";
-const NO_SCHEMA: &str = "Error: ";
+const NO_SCHEMA: &str = "the IDL file does not contain a schema nor a protocol.";
 const WARNING: &str = "Warning: Line ";
 
 fn number(text: &str) -> Option<u64> {
@@ -88,10 +88,10 @@ pub fn parse_avro(
             );
             continue;
         }
-        let Some(text) = line
-            .strip_prefix(EXCEPTION)
-            .or_else(|| line.strip_prefix(NO_SCHEMA))
-        else {
+        let Some(text) = line.strip_prefix(EXCEPTION).or_else(|| {
+            line.strip_prefix("Error: ")
+                .filter(|&text| text == NO_SCHEMA)
+        }) else {
             continue;
         };
         let message = strip_class(text).trim();
@@ -255,7 +255,14 @@ mod tests {
 
     #[test]
     fn unreadable_failure_is_a_shape_error() {
-        assert!(parse("garbage\n", Some(1i32)).err().is_some());
+        for stderr in [
+            "garbage\n",
+            "Error: Unable to access jarfile avro-tools.jar\n",
+            "Error: Could not find or load main class org.apache.avro.tool.Main\nCaused by: java.lang.ClassNotFoundException: org.apache.avro.tool.Main\n",
+            "Error: Could not create the Java Virtual Machine.\nError: A fatal exception has occurred. Program will exit.\n",
+        ] {
+            assert!(parse(stderr, Some(1i32)).err().is_some(), "{stderr}");
+        }
         assert!(parse("", Some(1i32)).err().is_some());
         assert!(parse("", None).err().is_some());
         assert!(parse("", Some(2i32)).err().is_some());

@@ -20,8 +20,8 @@ PLATFORMS = {
 
 _PBS_BASE_URL = "https://github.com/astral-sh/python-build-standalone/releases/download"
 
-def _repo_name(version, triple):
-    return "python_{}_{}".format(version.replace(".", "_"), triple.replace("-", "_"))
+def _repo_name(triple):
+    return "python_" + triple.replace("-", "_")
 
 _RULES_PYTHON_EXEC_TOOLS = """
 py_exec_tools_toolchain(
@@ -39,7 +39,6 @@ dx_py_cc_toolchain(
 )"""
 
 def _hub_impl(rctx):
-    version = rctx.attr.python_version
     lines = [
         'load("{}", "dx_py_cc_toolchain")'.format(str(Label("//python/private:py_cc_toolchain.bzl"))),
         'load("{}", "py_exec_tools_toolchain")'.format(str(Label("@rules_python//python:py_exec_tools_toolchain.bzl"))),
@@ -47,7 +46,7 @@ def _hub_impl(rctx):
         _RULES_PYTHON_EXEC_TOOLS.format(precompiler = str(Label("@rules_python//tools/precompiler:precompiler"))),
     ]
     for triple, platform in sorted(PLATFORMS.items()):
-        repo = _repo_name(version, triple)
+        repo = _repo_name(triple)
         constraints = [
             "@platforms//os:" + platform.os,
             "@platforms//cpu:" + platform.cpu,
@@ -79,7 +78,6 @@ def _hub_impl(rctx):
 
 _hub = repository_rule(
     implementation = _hub_impl,
-    attrs = {"python_version": attr.string(mandatory = True, doc = "Pinned Python version the hub registers toolchains for.")},
 )
 
 def _impl(module_ctx):
@@ -99,7 +97,7 @@ def _impl(module_ctx):
             fail("python-build-standalone {} has no stripped {} in python/private/pbs_stripped.bzl".format(pins["release"], key))
         filename, sha256 = index[key]
         python_interpreter(
-            name = _repo_name(version, triple),
+            name = _repo_name(triple),
             abi_flags = "",
             platform = triple,
             python_version = filename[len("cpython-"):filename.find("+")],
@@ -107,7 +105,7 @@ def _impl(module_ctx):
             strip_prefix = "python",
             url = "{}/{}/{}".format(_PBS_BASE_URL, pins["release"], filename),
         )
-    _hub(name = "dx_python_toolchains", python_version = version)
+    _hub(name = "dx_python_toolchains")
     return module_ctx.extension_metadata(reproducible = True)
 
 python = module_extension(

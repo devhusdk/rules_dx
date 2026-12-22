@@ -3153,12 +3153,12 @@ dx_python = use_extension("//python:extensions.bzl", "python")
 use_repo(
     dx_python,
     "dx_python_toolchains",
-    "python_3_12_aarch64_apple_darwin",
-    "python_3_12_aarch64_pc_windows_msvc",
-    "python_3_12_aarch64_unknown_linux_gnu",
-    "python_3_12_x86_64_apple_darwin",
-    "python_3_12_x86_64_pc_windows_msvc",
-    "python_3_12_x86_64_unknown_linux_gnu",
+    "python_aarch64_apple_darwin",
+    "python_aarch64_pc_windows_msvc",
+    "python_aarch64_unknown_linux_gnu",
+    "python_x86_64_apple_darwin",
+    "python_x86_64_pc_windows_msvc",
+    "python_x86_64_unknown_linux_gnu",
 )
 
 register_toolchains(

@@ -1,4 +1,4 @@
-use super::{Batch, Failure, failure};
+use super::{Batch, Failure, failure, place};
 use quality_adapter::dockerfile_guard::dockerfile_guard;
 use quality_adapter::parsers::checkmake::parse_checkmake;
 use quality_adapter::parsers::clang_syntax::parse_clang_syntax;
@@ -29,6 +29,8 @@ use quality_adapter::parsers::staticcheck::parse_staticcheck;
 use quality_adapter::parsers::swiftc::parse_swiftc;
 use quality_adapter::parsers::zig_compile::parse_zig_compile;
 use quality_adapter::parsers::{jvm_unused_deps, rust_unused_deps};
+use quality_exec_schema::schema::UpstreamReports;
+use quality_exec_schema::scratch::Scratch;
 use quality_finding::common::{FileFinding, ParseError};
 use quality_manifest::kubernetes_preflight::{self, Document};
 use quality_parsers_markup::djlint::parse_djlint;
@@ -37,6 +39,7 @@ use quality_parsers_markup::yamllint::parse_yamllint;
 use quality_parsers_scripting::rubocop::parse_rubocop;
 use quality_parsers_scripting::shellcheck::parse_shellcheck;
 use quality_result::proto::{BuildDep, Diagnostic, Severity};
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -153,6 +156,75 @@ impl Report {
 }
 
 #[inline]
+#[must_use]
+pub fn reads_file(rel: &str) -> bool {
+    [
+        "dx-clang-syntax/",
+        "dx-compile-check/",
+        "dx-elixirc/",
+        "dx-erlc/",
+        "dx-fsc/",
+        "dx-nvcc-syntax/",
+        "dx-roslyn/",
+        "dx-tsc/",
+    ]
+    .iter()
+    .any(|dir| rel.starts_with(dir))
+}
+
+#[inline]
+pub fn diagnose(
+    tool_id: &str,
+    capability: &str,
+    planned: &UpstreamReports,
+    files: &BTreeMap<String, String>,
+    scratch: &Scratch,
+) -> Result<Vec<Diagnostic>, Failure> {
+    let tool_files = planned
+        .files
+        .iter()
+        .map(|(rel, exec)| {
+            fs::read(exec)
+                .map(|bytes| (rel.clone(), bytes))
+                .map_err(|err| execution(tool_id, format!("read {rel}: {err}")))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let paths: Vec<PathBuf> = planned.reports.iter().map(PathBuf::from).collect();
+    let upstream = Upstream::read(tool_id, &paths, &tool_files)?;
+    let pairs = files
+        .keys()
+        .map(|rel| {
+            scratch
+                .resolve(Path::new(rel))
+                .map(|absolute| (rel.clone(), absolute))
+                .map_err(|err| execution(tool_id, format!("scratch file: {err}")))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let staged: Vec<String> = pairs
+        .iter()
+        .map(|pair| pair.1.to_string_lossy().into_owned())
+        .collect();
+    let names: Vec<&str> = staged.iter().map(String::as_str).collect();
+    let rels: Vec<&str> = files.keys().map(String::as_str).collect();
+    let texts: Vec<&[u8]> = files.values().map(String::as_bytes).collect();
+    let batch = Batch {
+        around: &[],
+        config: None,
+        cwd: scratch.root(),
+        docs: &[],
+        names: &names,
+        rels: &rels,
+        staged: &names,
+        subject: None,
+        texts: &texts,
+    };
+    let found = findings(tool_id, capability, &upstream, &batch)?;
+    let mut diagnostics = place(tool_id, &found, &pairs, files)?;
+    diagnostics.extend(build_dep_diagnostics(tool_id, &upstream)?);
+    Ok(diagnostics)
+}
+
+#[inline]
 pub fn clippy(
     tool_id: &str,
     upstream: &Upstream<'_>,
@@ -193,11 +265,16 @@ pub fn findings(
                 msvc: parse_msvc_syntax,
             },
         ),
-        "clang_tidy" => upstream.each(tool_id, |bytes| parse_clang_tidy(bytes, Some(0i32), rels)),
+        "clang_tidy" => {
+            supplied(tool_id, upstream)?;
+            upstream.each(tool_id, |bytes| parse_clang_tidy(bytes, Some(0i32), rels))
+        }
         "clippy" => clippy(tool_id, upstream, rels),
         "csc" => pivots(&PivotLog::csc_sarif(parse_csc)),
         "deadnix" => upstream.each(tool_id, |bytes| parse_deadnix(bytes, &[], Some(0i32), rels)),
-        "djlint" => upstream.each(tool_id, |bytes| parse_djlint(bytes, Some(0i32), rels)),
+        "djlint" if capability != "format" => {
+            upstream.each(tool_id, |bytes| parse_djlint(bytes, Some(0i32), rels))
+        }
         "elixirc" => pivots(&PivotLog {
             aspect: "Elixir",
             compiler: "elixirc",
@@ -248,26 +325,29 @@ pub fn findings(
             upstream.each(tool_id, |bytes| parse_qmllint_report(bytes, rels, view))
         }
         "roslyn" => pivots(&PivotLog::csc_sarif(parse_roslyn)),
-        "rubocop" => upstream.each(tool_id, |bytes| {
+        "rubocop" if capability != "format" => upstream.each(tool_id, |bytes| {
             parse_rubocop(bytes, &[], Some(0i32), rels, Path::new(""))
         }),
         "rustc" => upstream.each(tool_id, |bytes| parse_rustc(bytes, Some(0i32), rels)),
         "scalac" => jvm_log(tool_id, "scalac", upstream, rels),
         "shellcheck" => upstream.each(tool_id, |bytes| parse_shellcheck(bytes, Some(0i32), rels)),
-        "staticcheck" => upstream.each(tool_id, |bytes| {
-            if is_unit_report(bytes) {
-                parse_go_analysis("staticcheck", bytes, Some(0i32), rels)
-            } else {
-                parse_staticcheck(bytes, Some(0i32), rels)
-            }
-        }),
+        "staticcheck" => {
+            supplied(tool_id, upstream)?;
+            upstream.each(tool_id, |bytes| {
+                if is_unit_report(bytes) {
+                    parse_go_analysis("staticcheck", bytes, Some(0i32), rels)
+                } else {
+                    parse_staticcheck(bytes, Some(0i32), rels)
+                }
+            })
+        }
         "swiftc" => compile_check(parse_swiftc),
         "tsc" => tsc(tool_id, upstream, rels),
         "yamllint" => upstream.each(tool_id, |bytes| parse_yamllint(bytes, Some(0i32), rels)),
         "zig" => compile_check(parse_zig_compile),
         _ => Err(execution(
             tool_id,
-            format!("{tool_id} has no delegated mode"),
+            format!("{tool_id} has no delegated mode for {capability}"),
         )),
     }?;
     for each in &mut found {
@@ -290,13 +370,7 @@ pub fn findings(
     Ok(found)
 }
 
-fn compile_logs(
-    tool_id: &str,
-    upstream: &Upstream<'_>,
-    rels: &[&str],
-    prefix: &str,
-    parser: CompileParser,
-) -> Result<Vec<FileFinding>, Failure> {
+fn supplied(tool_id: &str, upstream: &Upstream<'_>) -> Result<(), Failure> {
     if upstream.reports.is_empty() {
         return Err(execution(
             tool_id,
@@ -305,6 +379,17 @@ fn compile_logs(
             ),
         ));
     }
+    Ok(())
+}
+
+fn compile_logs(
+    tool_id: &str,
+    upstream: &Upstream<'_>,
+    rels: &[&str],
+    prefix: &str,
+    parser: CompileParser,
+) -> Result<Vec<FileFinding>, Failure> {
+    supplied(tool_id, upstream)?;
     let mut findings = Vec::new();
     for report in &upstream.reports {
         let stem = report.stem().ok_or_else(|| {

@@ -606,14 +606,10 @@ mod tests {
         let cached: Vec<PathBuf> = (0..MOST_ENTRIES)
             .map(|index| download(root, &index.to_string(), 1, 4))
             .collect();
+        dx_test_scratch::obey_permissions();
         while_undeletable(&stuck, || collect_when_due(root, 0));
-        let left = cached.iter().filter(|path| path.exists()).count();
-        let expected = if dx_test_scratch::running_as_root() {
-            (false, 1)
-        } else {
-            (true, 0)
-        };
-        assert_eq!((stuck.exists(), left), expected);
+        assert!(stuck.exists());
+        assert!(!cached.iter().any(|path| path.exists()));
     }
 
     #[test]

@@ -4429,6 +4429,16 @@ LANGS = json.decode("""{
               }
             }
           }
+        },
+        {
+          "name": "wasm",
+          "platforms": [
+            "wasip1_wasm32",
+            "web_wasm32"
+          ],
+          "side": "target",
+          "target": "@rules_dx//zig/private/wasm:{platform}",
+          "type": "@rules_dx//zig:target_toolchain_type"
         }
       ],
       "platforms": [

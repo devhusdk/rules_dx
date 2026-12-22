@@ -670,6 +670,14 @@ action_replay_test(
 )
 
 action_replay_test(
+    name = "ruby_install_relocated_test",
+    size = "medium",
+    relocated = True,
+    target_compatible_with = ["@platforms//os:linux"],
+    targets = ["@gems"],
+)
+
+action_replay_test(
     name = "haskell_action_replay_test",
     shard_count = 4,
     targets = ["//haskell/tests/fixtures/runtime:probe_bin"],

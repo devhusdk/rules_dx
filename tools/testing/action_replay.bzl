@@ -74,11 +74,11 @@ _replay_aspect = aspect(
     attr_aspects = _EDGES,
 )
 
-def _skip_reason(record, tools):
+def _skip_reason(record, tools, relocated):
     """Returns why the action cannot be replayed, or an empty string."""
     if any([tree not in tools for tree in record["runfiles_trees"]]):
         return "runfiles tree of a tool missing from tools"
-    if any([out[1] for out in record["outputs"]]):
+    if not relocated and any([out[1] for out in record["outputs"]]):
         return "tree artifact output"
     return ""
 
@@ -104,7 +104,7 @@ def _action_replay_impl(ctx):
     replay = []
     skipped = []
     for record in actions:
-        reason = _skip_reason(record, tools)
+        reason = _skip_reason(record, tools, ctx.attr.relocated)
         if reason:
             skipped.append({"label": record["label"], "mnemonic": record["mnemonic"], "output": record["outputs"][0][0] if record["outputs"] else "", "reason": reason})
         else:
@@ -112,6 +112,7 @@ def _action_replay_impl(ctx):
     manifest = ctx.actions.declare_file(ctx.label.name + ".json")
     ctx.actions.write(manifest, json.encode({
         "actions": replay,
+        "relocated": ctx.attr.relocated,
         "skipped": skipped,
         "staged": ctx.workspace_name + "/" + _STAGED,
         "tools": tools,
@@ -132,6 +133,9 @@ _action_replay = rule(
             mandatory = True,
             doc = "Targets whose spawn actions are replayed, built without coverage because gcov objects embed the absolute path of their .gcda file.",
         ),
+        "relocated": attr.bool(
+            doc = "Replay each action twice, the second time with its external repositories copied to another directory, and compare the two runs instead of the outputs Bazel wrote.",
+        ),
         "tools": attr.label_list(
             cfg = "exec",
             doc = "Executables whose runfiles trees the replayed actions read.",
@@ -139,13 +143,14 @@ _action_replay = rule(
     },
 )
 
-def action_replay_test(name, targets, tools = [], size = "small", **kwargs):
-    """Replays the spawn actions of targets once and fails when an output differs from the one Bazel wrote."""
+def action_replay_test(name, targets, relocated = False, tools = [], size = "small", **kwargs):
+    """Replays the spawn actions of targets once and fails when an output differs from the one Bazel wrote, or with relocated from a replay with the external repositories elsewhere."""
     _action_replay(
         name = name + "_actions",
         testonly = True,
         targets = targets,
         tools = tools,
+        relocated = relocated,
     )
     rust_test(
         name = name,
@@ -157,6 +162,7 @@ def action_replay_test(name, targets, tools = [], size = "small", **kwargs):
             Label("//cli/os_sys_core:dx_os_sys_core"),
             Label("//cli/process_core:dx_process_core"),
             Label("//cli/test_scratch:dx_test_scratch"),
+            Label("//cli/test_wait:dx_test_wait"),
             Label("//tools/testing:dx_testing"),
             Label("@dx_crates//serde_json"),
         ] + select({

@@ -1013,8 +1013,8 @@ fn read_texts(
 ) -> Vec<String> {
     let mut texts = Vec::new();
     for manifest in manifests {
-        let read =
-            workspace::resolve_in_workspace(workspace, manifest).and_then(fs::read_to_string);
+        let read = workspace::resolve_in_workspace(workspace, manifest)
+            .and_then(dx_conflict::read_to_string);
         match read {
             Ok(text) => texts.push(text),
             Err(error) => reads.fail(set, manifest, &unreadable(manifest, &error)),
@@ -1061,7 +1061,7 @@ fn run_builtins(
         let paths = optional(set, gha::WORKFLOW_DIR, listed, found);
         let mut flows = Vec::new();
         for path in paths.unwrap_or_default() {
-            let read = fs::read_to_string(workspace.join(&path));
+            let read = dx_conflict::read_to_string(workspace.join(&path));
             if let Some(text) = optional(set, &path, read, found) {
                 flows.push((path, text));
             }
@@ -1097,8 +1097,8 @@ fn run_builtins(
             only.clone()
         };
         for path in paths {
-            let read =
-                workspace::resolve_in_workspace(workspace, &path).and_then(fs::read_to_string);
+            let read = workspace::resolve_in_workspace(workspace, &path)
+                .and_then(dx_conflict::read_to_string);
             match read {
                 Ok(text) => found.merge(pins::outdated(
                     &path,
@@ -1650,6 +1650,51 @@ pub(crate) mod tests {
         assert_eq!(collected.found.errors.len(), 1);
         assert_eq!(collected.found.errors[0].set, "web");
         assert_eq!(collected.found.errors[0].package, gone);
+    }
+
+    #[test]
+    fn a_conflicted_manifest_is_a_lookup_error() {
+        let dir = dx_test_scratch::tempdir("dx-exec-update-");
+        let gemfile = Ecosystem::Ruby.manifest_name().to_owned();
+        dx_testing::write(
+            &dir.path().join(&gemfile),
+            "gem \"rack\", \"3.0.0\"\n<<<<<<< HEAD\ngem \"rake\", \"13.0.6\"\n=======\ngem \"rake\", \"13.1.0\"\n>>>>>>> branch\n",
+        );
+        let target = dependency_sets::ResolvedTarget {
+            set: dependency_sets::ResolvedSet {
+                name: "gems".into(),
+                ecosystem: Ecosystem::Ruby,
+                dir: ".".into(),
+                manifests: vec![gemfile.clone()],
+                locks: Vec::new(),
+                repository: None,
+                unread: None,
+            },
+            request: Selection::Full,
+        };
+        let collected = collect(
+            dir.path(),
+            &[],
+            &[target],
+            &Builtins::default(),
+            false,
+            &DirFetch(dir.path().to_owned()),
+        );
+        let errors: Vec<_> = collected
+            .found
+            .errors
+            .into_iter()
+            .map(|error| (error.set, error.reason))
+            .collect();
+        assert_eq!(
+            errors,
+            [(
+                "gems".to_owned(),
+                format!(
+                    "cannot read {gemfile}: merge conflict marker on line 2; resolve the conflict first"
+                )
+            )]
+        );
     }
 
     #[test]

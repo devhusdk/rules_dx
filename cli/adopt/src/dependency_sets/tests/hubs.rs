@@ -185,7 +185,9 @@ struct Manifest {
 
 fn blamed(error: DependencySetsError) -> String {
     match error {
-        DependencySetsError::InvalidToml { rel, .. } | DependencySetsError::Read { rel, .. } => rel,
+        DependencySetsError::InvalidToml { rel, .. }
+        | DependencySetsError::NotUtf8 { rel, .. }
+        | DependencySetsError::Read { rel, .. } => rel,
         other => format!("{other:?}"),
     }
 }
@@ -229,7 +231,7 @@ fn uv_parents(root: &Path) -> Paths {
 
 fn pnpm_settings(root: &Path) -> Paths {
     plan_pnpm_settings(&SourceTree::changing(root)).map_err(|error| match error {
-        AdoptError::ReadFile { path, .. } => path,
+        AdoptError::ParseFile { path, .. } | AdoptError::ReadFile { path, .. } => path,
         other => format!("{other:?}"),
     })
 }
@@ -431,7 +433,7 @@ fn a_pubspec_dx_cannot_read_marks_only_its_own_set() {
             let error = set.unread.as_ref()?;
             Some((
                 set.name.as_str(),
-                matches!(*error, DependencySetsError::Read { ref rel, .. } if rel == "app/pubspec.yaml"),
+                matches!(*error, DependencySetsError::NotUtf8 { ref rel, .. } if rel == "app/pubspec.yaml"),
             ))
         })
         .collect();

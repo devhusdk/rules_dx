@@ -152,6 +152,7 @@ fn the_helper_script_reads_the_variables_then_the_key_files_and_holds_no_key() {
 
 #[test]
 fn the_written_helper_prints_the_header_bazel_reads() {
+    let _fork = dx_testing::forking();
     let scratch = dx_test_scratch::tempdir("dx-remote-helper-");
     let key = scratch.path().join("key");
     fs::write(&key, "fr0m-file\n").unwrap();

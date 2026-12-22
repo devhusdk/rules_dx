@@ -2,6 +2,7 @@
 #[path = "root_lock_tests.rs"]
 mod root_lock_tests;
 use crate::{BazelHead, Runner};
+use dx_error::ErrorKind;
 use std::fs;
 use std::io;
 use std::path::Path;
@@ -45,13 +46,33 @@ pub enum RefreshError {
     #[error("`{argv}` exited {code}")]
     Exited { argv: String, code: i32 },
     #[error("cannot read {path}: {message}")]
-    Read { message: String, path: String },
+    Read {
+        kind: ErrorKind,
+        message: String,
+        path: String,
+    },
     #[error("cannot restore {path}: {message}")]
     Restore { message: String, path: String },
     #[error("`{argv}` was stopped by a signal")]
     Signaled { argv: String },
     #[error("cannot run `{argv}`: {message}")]
-    Spawn { argv: String, message: String },
+    Spawn {
+        argv: String,
+        kind: ErrorKind,
+        message: String,
+    },
+}
+
+impl RefreshError {
+    #[inline]
+    #[must_use]
+    pub fn kind(&self) -> ErrorKind {
+        match *self {
+            Self::Read { kind, .. } | Self::Spawn { kind, .. } => kind,
+            Self::Restore { .. } => ErrorKind::Infra,
+            Self::Exited { .. } | Self::Signaled { .. } => ErrorKind::Failure,
+        }
+    }
 }
 
 #[must_use]
@@ -71,6 +92,7 @@ fn read(path: &Path) -> Result<Option<Vec<u8>>, RefreshError> {
         Ok(bytes) => Ok(Some(bytes)),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(RefreshError::Read {
+            kind: ErrorKind::of_io(&error),
             message: error.to_string(),
             path: path.display().to_string(),
         }),
@@ -93,6 +115,7 @@ pub fn refresh(
         .run(&argv, workspace, &[])
         .map_err(|error| RefreshError::Spawn {
             argv: joined.clone(),
+            kind: ErrorKind::of_io(&error),
             message: error.to_string(),
         })?;
     match status.code {
@@ -129,6 +152,7 @@ fn freshness(
         .run(argv, workspace, &[])
         .map_err(|error| RefreshError::Spawn {
             argv: joined.clone(),
+            kind: ErrorKind::of_io(&error),
             message: error.to_string(),
         })?;
     match status.code {
@@ -158,6 +182,7 @@ fn module_files(workspace: &Path) -> Result<Vec<PathBuf>, RefreshError> {
     let files =
         dx_module_bazel::load_with_includes_labeled(&text, &read_include).map_err(|error| {
             RefreshError::Read {
+                kind: ErrorKind::Failure,
                 message: error.to_string(),
                 path: root.display().to_string(),
             }
@@ -165,6 +190,7 @@ fn module_files(workspace: &Path) -> Result<Vec<PathBuf>, RefreshError> {
     let mut paths = vec![root];
     for label in files.iter().filter_map(|entry| entry.0.as_deref()) {
         let rel = dx_module_bazel::label_path(label).map_err(|message| RefreshError::Read {
+            kind: ErrorKind::Failure,
             message,
             path: label.to_owned(),
         })?;
@@ -213,6 +239,7 @@ pub fn tidy(
     }
     let status = ran.map_err(|error| RefreshError::Spawn {
         argv: joined.clone(),
+        kind: ErrorKind::of_io(&error),
         message: error.to_string(),
     })?;
     match status.code {

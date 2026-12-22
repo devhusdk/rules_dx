@@ -152,7 +152,9 @@ func addIncludes(args language.GenerateArgs, r *rule.Rule, files []string) {
 	if !ok {
 		return
 	}
+	mayBeOutput := common.MayBeOutput(args, rustKinds)
 	listed := make(map[string]bool)
+	kept := make([]bzl.Expr, 0, len(list.List))
 	for _, item := range list.List {
 		str, ok := item.(*bzl.StringExpr)
 		if !ok {
@@ -163,15 +165,21 @@ func addIncludes(args language.GenerateArgs, r *rule.Rule, files []string) {
 			return
 		}
 		if l = l.Abs(args.Config.RepoName, args.Rel); l.Pkg != args.Rel || l.Repo != "" && l.Repo != args.Config.RepoName {
+			kept = append(kept, item)
 			continue
 		}
-		if !common.IsFile(args.Config, path.Join(args.Rel, l.Name)) {
+		if common.IsFile(args.Config, path.Join(args.Rel, l.Name)) {
+			listed[l.Name] = true
+		} else if slices.ContainsFunc(args.File.Rules, func(r *rule.Rule) bool { return r.Name() == l.Name }) {
 			return
+		} else if !rule.ShouldKeep(item) && !mayBeOutput(l.Name) {
+			continue
 		}
-		listed[l.Name] = true
+		kept = append(kept, item)
 	}
 	updated := *list
-	updated.List = slices.Clone(list.List)
+	updated.List = kept
+	changed := len(kept) < len(list.List)
 	for _, file := range files {
 		if listed[file] {
 			continue
@@ -181,8 +189,9 @@ func addIncludes(args language.GenerateArgs, r *rule.Rule, files []string) {
 			at = len(updated.List)
 		}
 		updated.List = slices.Insert(updated.List, at, bzl.Expr(&bzl.StringExpr{Value: file}))
+		changed = true
 	}
-	if len(updated.List) > len(list.List) {
+	if changed {
 		r.SetAttr(compileDataAttr, &updated)
 	}
 }

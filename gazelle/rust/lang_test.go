@@ -268,8 +268,27 @@ func TestGenerateIncludedFiles(t *testing.T) {
 		{
 			name:  "lists with targets stay as written",
 			lib:   "const A: &str = include_str!(\"../a.txt\");\n",
-			build: fmt.Sprintf(kinds, "    compile_data = [\":texts\"],\n", ""),
+			build: fmt.Sprintf(kinds, "    compile_data = [\":texts\"],\n", "") + "\nfilegroup(\n    name = \"texts\",\n    srcs = [\"a.txt\"],\n)\n",
 			demo:  "[\":texts\"]",
+		},
+		{
+			name:  "a renamed file replaces its old name",
+			lib:   "const A: &str = include_str!(\"../a.txt\");\n#[cfg(test)]\nmod checks;\n",
+			build: fmt.Sprintf(kinds, "    compile_data = [\":old.txt\", \"z.txt\"],\n", "    compile_data = [\":old.txt\", \"t.txt\", \"z.txt\"],\n"),
+			demo:  "[\"a.txt\",\"z.txt\"]",
+			test:  "[\"a.txt\",\"t.txt\",\"z.txt\"]",
+		},
+		{
+			name:  "missing files marked keep stay",
+			lib:   "const A: &str = include_str!(\"../a.txt\");\n",
+			build: fmt.Sprintf(kinds, "    compile_data = [\n        \"old.txt\",  # keep\n    ],\n", ""),
+			demo:  "[\"a.txt\",\"old.txt\",#keep]",
+		},
+		{
+			name:  "generated files stay",
+			lib:   "const A: &str = include_str!(\"../a.txt\");\n",
+			build: fmt.Sprintf(kinds, "    compile_data = [\"made.txt\", \"old.txt\"],\n", "") + "\ngenrule(\n    name = \"make\",\n    outs = [\"made.txt\"],\n)\n",
+			demo:  "[\"a.txt\",\"made.txt\"]",
 		},
 	}
 	oneLine := strings.NewReplacer(",\n]", "]", "\n", "", " ", "")

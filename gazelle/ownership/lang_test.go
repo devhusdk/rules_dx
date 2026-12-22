@@ -8,6 +8,7 @@ import (
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
+	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 )
 
 func TestNames(t *testing.T) {
@@ -231,4 +232,54 @@ func TestOCIQualityNamesTheBuildFileByBaseName(t *testing.T) {
 		}
 	}
 	t.Fatalf("generated %d rules, want an %s", len(result.Gen), ociQualityKind)
+}
+
+const testMsixManifest = `<Package><Identity Name="Demo" Publisher="CN=Demo" Version="1.0.0.0"/><Properties><Logo>logo.png</Logo></Properties></Package>`
+
+func msixArgs(t *testing.T, manifest string) language.GenerateArgs {
+	t.Helper()
+	args := fixture.Args(t, "pkg/demo", map[string]string{"pkg/demo/" + msixManifest: manifest}, []string{"LICENSE", msixManifest, "logo.png"})
+	args.OtherGen = []*rule.Rule{rule.NewRule("rust_binary", "demo")}
+	return args
+}
+
+func TestGenerateReportsUnreadableFiles(t *testing.T) {
+	for file, content := range map[string]string{"site.yaml": "- hosts: all\n", "greet.f90": "module greet\nend module greet\n"} {
+		t.Run(file, func(t *testing.T) {
+			fixture.CheckReads(t, NewLanguage, "pkg/demo/"+file, func(t *testing.T) language.GenerateArgs {
+				return fixture.Args(t, "pkg/demo", map[string]string{"pkg/demo/" + file: content}, []string{file})
+			})
+		})
+	}
+	t.Run(msixManifest, func(t *testing.T) {
+		fixture.CheckReads(t, NewLanguage, "pkg/demo/"+msixManifest, func(t *testing.T) language.GenerateArgs {
+			return msixArgs(t, testMsixManifest)
+		})
+	})
+}
+
+func TestGenerateReportsAMalformedMsixManifest(t *testing.T) {
+	lang := NewLanguage()
+	lang.GenerateRules(msixArgs(t, "<Package>"))
+	fixture.WantRefusal(t, fixture.Refusal(t, lang), "ownership: pkg/demo: parse "+msixManifest+": ")
+}
+
+func TestFortranSelfContainedNeedsEverySource(t *testing.T) {
+	sources := map[string]string{"plain.f90": "module plain\nend module plain\n", "uses.f90": "module uses\n  use other\nend module uses\n"}
+	read := func(name string) ([]byte, bool) {
+		content, ok := sources[name]
+		return []byte(content), ok
+	}
+	for _, tc := range []struct {
+		srcs []string
+		want bool
+	}{
+		{[]string{"plain.f90"}, true},
+		{[]string{"plain.f90", "uses.f90"}, false},
+		{[]string{"plain.f90", "unread.f90"}, false},
+	} {
+		if got := fortranSelfContained(tc.srcs, read); got != tc.want {
+			t.Errorf("fortranSelfContained(%v) = %v, want %v", tc.srcs, got, tc.want)
+		}
+	}
 }

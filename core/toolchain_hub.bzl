@@ -15,7 +15,7 @@ def _exec_constraints(cells, os_constraints, cell_constraints):
         if cell not in cell_constraints
     } | {cell: cell_constraints[cell].exec_compatible_with for cell in cells if cell in cell_constraints}
 
-def pins_hub(name, cells, toolchain_type, compatible_with = "exec", os_constraints = {}, exec_toolchain_type = None, variants = {}, companion_types = {}, repository = None, target = "toolchain", target_settings = None, cell_constraints = {}):
+def pins_hub(name, cells, toolchain_type, compatible_with = "exec", os_constraints = {}, exec_toolchain_type = None, variants = {}, repository = None, target = "toolchain", target_settings = None, cell_constraints = {}):
     """Returns the hub BUILD file of a pin: one toolchain() per cell, or per cell and variant with the variant's target_settings."""
     constraints = _exec_constraints(cells, os_constraints, cell_constraints)
     target_constraints = constraints | {cell: cell_constraints[cell].target_compatible_with for cell in cells if cell in cell_constraints}
@@ -29,27 +29,14 @@ def pins_hub(name, cells, toolchain_type, compatible_with = "exec", os_constrain
         }
         for variant in sorted(variants) or [""]:
             settings = (target_settings or []) + variants[variant] if variant else target_settings
-            toolchain = cell_repo(name, cell) + ("_" + variant if variant else "")
-            cell_target = variant or target
             parts.append(toolchain_target(
-                name = toolchain,
-                toolchain = "@{}//:{}".format(repo, cell_target),
+                name = cell_repo(name, cell) + ("_" + variant if variant else ""),
+                toolchain = "@{}//:{}".format(repo, variant or target),
                 toolchain_type = toolchain_type,
                 target_settings = settings,
                 visibility = ["//visibility:public"],
                 **compatible
             ))
-            parts.extend([
-                toolchain_target(
-                    name = toolchain + "_" + suffix,
-                    toolchain = "@{}//:{}_{}".format(repo, cell_target, suffix),
-                    toolchain_type = companion_types[suffix],
-                    target_settings = settings,
-                    visibility = ["//visibility:public"],
-                    **compatible
-                )
-                for suffix in sorted(companion_types)
-            ])
     if exec_toolchain_type:
         parts.extend([
             toolchain_target(

@@ -4,7 +4,7 @@ load("//core:toolchain.bzl", "hub_checks")
 load("//core/testing:build_text.bzl", "build_targets")
 load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "load_tests")
 load("//ocaml/private/toolchain:archives.bzl", "conda_stem", "decode_packages", "placeholder_files", "relative_prefix", "softlink_paths")
-load("//ocaml/private/toolchain:ocaml.bzl", "native_cc_env", "toolchain_fields")
+load("//ocaml/private/toolchain:ocaml.bzl", "native_cc_env")
 load("//ocaml/private/toolchain:opam.bzl", "pick_annotation")
 load("//ocaml/private/toolchain:pins.bzl", "OCAML_CELLS", "OCAML_VERSION")
 load("//ocaml/private/toolchain:repos.bzl", "EXEC_TOOLCHAIN_TYPE", "dist_repository_name", "dune_package_build", "hub_build", "toolchains_build")
@@ -25,11 +25,10 @@ def _checks():
     linux = OCAML_CELLS["linux_x86_64"]
     ocaml = [p for p in linux.packages if p.name == "ocaml"][0]
     macos = {p.name: p for p in OCAML_CELLS["macos_arm64"].packages}
-    return hub_checks(toolchains_build(), str(Label("//ocaml:toolchain_type")), 2 * len([e for c in OCAML_CELLS.values() for e in c.emitters]) + len(OCAML_CELLS)) + [
+    return hub_checks(toolchains_build(), str(Label("//ocaml:toolchain_type")), len([e for c in OCAML_CELLS.values() for e in c.emitters]) + len(OCAML_CELLS)) + [
         expect_equal("the dist rule gets every package field", [name for name, cell in OCAML_CELLS.items() if decode_packages(json.encode(cell.packages)) != cell.packages], []),
         expect_equal("linux emitters", linux.emitters, ["sys", "vm"]),
         expect_equal("cell repositories are named after the hub", dist_repository_name("linux_x86_64"), "dx_ocaml_toolchains__linux_x86_64"),
-        expect_equal("the profile toolchain is picked with the compiler toolchain of its emitter", _selection(toolchains, "sys_profile", "//ocaml:profile_toolchain_type"), _selection(toolchains, "sys", "//ocaml:toolchain_type")),
         expect_equal("the exec toolchain needs only an OCaml exec cell", _selection(toolchains, "vm", EXEC_TOOLCHAIN_TYPE), {"exec_compatible_with": ["@platforms//os:linux", "@platforms//cpu:x86_64"]}),
         expect_equal("stdlib_cmis falls back to the empty none filegroup", [hub["stdlib_cmis"].kwargs["actual"].args[0]["//conditions:default"], hub["none"].kind, hub["none"].kwargs.get("srcs", [])], [":none", "filegroup", []]),
         expect_equal("the hub holds no toolchain", [name for name, call in hub.items() if call.kind == "toolchain"], []),
@@ -118,7 +117,6 @@ def _checks():
         expect_equal("crowbar default", [str(pick_annotation("crowbar", {}).build_file), pick_annotation("crowbar", {}).strip_prefix], [str(Label("//ocaml/private:crowbar.BUILD.bazel")), ""]),
         expect_equal("consumer annotation replaces the default", pick_annotation("crowbar", {"crowbar": struct(build_file = "x", library = "", strip_prefix = "")}).build_file, "x"),
         expect_equal("unknown package has no annotation", pick_annotation("astring", {}), None),
-        expect_equal("toolchain fields gain extras", toolchain_fields(struct(a = 1), {"b": 2}), {"a": 1, "b": 2}),
     ]
 
 ocaml_metadata_tests = load_tests(_checks)

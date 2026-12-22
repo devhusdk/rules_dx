@@ -9,7 +9,7 @@ load("//core:wrapper.bzl", "dx_language_kwargs")
 load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE", "coreutils")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//ocaml/private/rules:deps.bzl", "DEPS_ORDER")
-load("//ocaml/private/rules:providers.bzl", "OCamlArchiveInfo", "OCamlDepsInfo", "OCamlImportInfo")
+load("//ocaml/private/rules:providers.bzl", "OCamlArchiveInfo", "OCamlDepsInfo")
 load("//ocaml/private/toolchain:ocaml.bzl", "cc_drivers", "native_cc_env")
 load("//ocaml/private/toolchain:repos.bzl", "EXEC_TOOLCHAIN_TYPE")
 load(":defs.bzl", "OCAML_COMPATIBLE_WITH")
@@ -225,7 +225,6 @@ def _dune_library_impl(ctx):
             paths = merge("paths", [tree.path]),
         ),
         OCamlArchiveInfo(archive = archive),
-        OCamlImportInfo(name = ctx.label.name),
         cc_info,
         OutputGroupInfo(archive = depset([archive])),
         QualitySourcesInfo(direct_sources = {}),

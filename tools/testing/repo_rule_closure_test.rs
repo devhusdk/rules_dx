@@ -294,14 +294,6 @@ mod tests {
 
     const PENDING_LANGUAGE_LOADS: &[(&str, &str)] = &[
         (
-            "core/quality/artifacts/extension.bzl",
-            "ocaml/private/quality/repos.bzl",
-        ),
-        (
-            "core/quality/artifacts/ocaml_duniverse.bzl",
-            "ocaml/private/toolchain/pins.bzl",
-        ),
-        (
             "core/quality/families/avro.bzl",
             "avro/private/providers.bzl",
         ),

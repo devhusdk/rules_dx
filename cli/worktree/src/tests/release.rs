@@ -6,6 +6,7 @@ use alloc::sync::Arc;
 use core::sync::atomic::{AtomicBool, Ordering};
 use core::time::Duration;
 use dx_atomic_fs::lease;
+use dx_error::code::ErrorCode;
 use dx_path::state;
 use dx_process_core::capture;
 use dx_test_wait::time_left;
@@ -140,7 +141,7 @@ fn release_of_a_record_less_slot_keeps_the_holder_check() {
     fs::write(added.path.join("b.txt"), "new\n").expect("write");
     dx_test_git::commit_all(&added.path, &added.path, "local");
     let err = ops::release(&pool, &host, &other, &added.path, false).expect_err("refused");
-    assert_eq!(err.code, "slot_leased");
+    assert_eq!(err.code, ErrorCode::SlotLeased);
     assert_eq!(
         dx_test_git::git_ok(&added.path, &added.path, &["branch", "--show-current"]),
         "feature/a"
@@ -157,7 +158,7 @@ fn release_refuses_uncommitted_changes_unless_forced() {
     let added = ops::add(&pool, &host, &me, &create("feature/a")).expect("add");
     fs::write(added.path.join("a.txt"), "changed\n").expect("edit");
     let refused = ops::release(&pool, &host, &me, &added.path, false).expect_err("dirty");
-    assert_eq!(refused.code, "dirty_slot");
+    assert_eq!(refused.code, ErrorCode::DirtySlot);
     assert!(!refused.usage);
     let forced = ops::release(&pool, &host, &me, &added.path, true).expect("forced");
     assert!(!forced.already_free);
@@ -173,7 +174,7 @@ fn release_refuses_commits_that_are_on_no_remote_unless_forced() {
     fs::write(added.path.join("b.txt"), "new\n").expect("write");
     dx_test_git::commit_all(&added.path, &added.path, "local");
     let refused = ops::release(&pool, &host, &me, &added.path, false).expect_err("unpushed");
-    assert_eq!(refused.code, "unpushed_commits");
+    assert_eq!(refused.code, ErrorCode::UnpushedCommits);
     drop(dx_test_git::git_ok(
         &added.path,
         &added.path,
@@ -193,7 +194,7 @@ fn release_of_a_slot_leased_to_another_live_session_is_a_usage_error() {
     let refused =
         ops::release(&pool, &host, &who("s2", 20), &added.path, false).expect_err("not yours");
     assert!(refused.usage);
-    assert_eq!(refused.code, "slot_leased");
+    assert_eq!(refused.code, ErrorCode::SlotLeased);
     assert_eq!(
         refused.message,
         "slot 1 is leased to session s1 pid 10; only that holder can release it unless it is reclaimable, or pass --force"
@@ -217,7 +218,7 @@ fn a_stale_lease_does_not_release_the_slot_leased_again_after_it() {
     assert_eq!(again.slot, first.slot);
     let shutdowns = host.shutdown_count();
     let refused = ops::release_lease(&pool, &host, &me, &snapshot).expect_err("stale");
-    assert_eq!(refused.code, "lease_changed");
+    assert_eq!(refused.code, ErrorCode::LeaseChanged);
     assert!(!refused.usage);
     assert_eq!(
         refused.message,
@@ -250,13 +251,13 @@ fn another_live_agent_in_the_same_session_cannot_release_or_reuse_the_slot_witho
     let mine = ops::add(&pool, &host, &first, &existing("feature/a")).expect("mine");
     assert!(mine.reused);
     let refused = ops::release(&pool, &host, &second, &added.path, false).expect_err("not yours");
-    assert_eq!(refused.code, "slot_leased");
+    assert_eq!(refused.code, ErrorCode::SlotLeased);
     assert_eq!(
         refused.message,
         "slot 1 is leased to session s1 agent a1 pid 10; only that holder can release it unless it is reclaimable, or pass --force"
     );
     let taken = ops::add(&pool, &host, &second, &existing("feature/a")).expect_err("not yours");
-    assert_eq!(taken.code, "branch_held");
+    assert_eq!(taken.code, ErrorCode::BranchHeld);
     assert_eq!(
         taken.message,
         format!(
@@ -269,7 +270,7 @@ fn another_live_agent_in_the_same_session_cannot_release_or_reuse_the_slot_witho
         ops::release(&pool, &host, &main_thread, &added.path, false)
             .expect_err("not the main thread's")
             .code,
-        "slot_leased"
+        ErrorCode::SlotLeased
     );
     let other = ops::add(&pool, &host, &second, &create("feature/b")).expect("own slot");
     assert_ne!(other.slot, added.slot);
@@ -309,7 +310,7 @@ fn release_refuses_user_data_under_dx_local() {
     commit_in(&added.path, ".dx/bazelrc");
     fs::write(added.path.join(".dx/local/notes/todo.txt"), "x\n").expect("notes");
     let refused = ops::release(&pool, &host, &me, &added.path, false).expect_err("kept");
-    assert_eq!(refused.code, "dirty_slot");
+    assert_eq!(refused.code, ErrorCode::DirtySlot);
 }
 
 #[test]
@@ -332,7 +333,7 @@ fn release_treats_an_interrupted_dx_state_write_as_its_own() {
     let user = local.join(format!(".{}.p6WcEf.tmp", state::TIMINGS));
     fs::write(&user, "x").expect("user");
     let refused = ops::release(&pool, &host, &me, &added.path, false).expect_err("kept");
-    assert_eq!(refused.code, "ignored_files");
+    assert_eq!(refused.code, ErrorCode::IgnoredFiles);
     fs::remove_file(&user).expect("remove user");
     let released = ops::release(&pool, &host, &me, &added.path, false).expect("released");
     assert_eq!(released.slot, Some(added.slot));
@@ -353,7 +354,7 @@ fn a_process_in_a_slot_with_a_gone_holder_blocks_a_release_by_another_session() 
     host.occupy(&first.path);
     let other = who("s2", 20);
     let refused = ops::release(&pool, &host, &other, &first.path, false).expect_err("pinned");
-    assert_eq!(refused.code, "slot_leased");
+    assert_eq!(refused.code, ErrorCode::SlotLeased);
     host.vacate();
     let _unused75 = ops::release(&pool, &host, &other, &first.path, false).expect("released");
 }
@@ -397,7 +398,7 @@ fn release_of_a_slot_waits_for_the_pool_lock() {
     let added = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
     let _held = pool.lock().expect("lock");
     let refused = ops::release(&pool, &host, &me, &added.path, true).expect_err("busy");
-    assert_eq!(refused.code, "pool_busy");
+    assert_eq!(refused.code, ErrorCode::PoolBusy);
     assert_eq!(
         refused.message,
         "another dx worktree command holds the pool lock; run the command again"
@@ -417,7 +418,7 @@ fn release_rejects_paths_that_are_not_worktrees() {
     let host = FakeHost::new();
     let refused =
         ops::release(&pool, &host, &who("s1", 10), &fixture.main, true).expect_err("main checkout");
-    assert_eq!(refused.code, "not_a_slot");
+    assert_eq!(refused.code, ErrorCode::NotASlot);
     assert_eq!(
         refused.message,
         format!(
@@ -435,7 +436,7 @@ fn refusals_name_the_next_step() {
     let host = FakeHost::new();
     let me = who("s1", 10);
     let invalid = ops::add(&pool, &host, &me, &existing("x y")).expect_err("invalid");
-    assert_eq!(invalid.code, "invalid_branch");
+    assert_eq!(invalid.code, ErrorCode::InvalidBranch);
     assert_eq!(
         invalid.message,
         "\"x y\" is not a branch name; pick a name that git check-ref-format --branch accepts"
@@ -445,7 +446,7 @@ fn refusals_name_the_next_step() {
         ..existing("feature/n")
     };
     let unknown = ops::add(&pool, &host, &me, &unknown_request).expect_err("unknown");
-    assert_eq!(unknown.code, "unknown_ref");
+    assert_eq!(unknown.code, ErrorCode::UnknownRef);
     assert_eq!(
         unknown.message,
         "--create base nope does not name a commit; pass --create=origin/<branch> or a commit"
@@ -453,13 +454,13 @@ fn refusals_name_the_next_step() {
     let empty = pool.slot_path(9);
     fs::create_dir_all(&empty).expect("slot dir");
     let missing = ops::release(&pool, &host, &me, &empty, false).expect_err("no lease");
-    assert_eq!(missing.code, "not_a_slot");
+    assert_eq!(missing.code, ErrorCode::NotASlot);
     assert_eq!(
         missing.message,
         "slot 9 has no lease record; pass a path from dx worktree list"
     );
     let unheld = ops::path_of(&pool, "feature/none").expect_err("unheld");
-    assert_eq!(unheld.code, "branch_not_held");
+    assert_eq!(unheld.code, ErrorCode::BranchNotHeld);
     assert_eq!(
         unheld.message,
         "no checkout holds branch feature/none; run dx worktree add feature/none"
@@ -470,7 +471,7 @@ fn refusals_name_the_next_step() {
         &["remote", "remove", "origin"],
     ));
     let no_default = ops::add(&pool, &host, &me, &existing("feature/fresh")).expect_err("no base");
-    assert_eq!(no_default.code, "no_default_branch");
+    assert_eq!(no_default.code, ErrorCode::NoDefaultBranch);
     assert_eq!(
         no_default.message,
         "cannot find the default branch: origin/HEAD, origin/main and origin/master are all missing; pass --create=<ref>"
@@ -638,7 +639,7 @@ fn add_reuses_the_released_slot_its_callers_shell_sits_in_and_never_grows_past_t
     );
     let full = ops::add(&pool, &host, &me, &create("feature/c")).expect_err("full");
     neighbour.stop().expect("stop");
-    assert_eq!(full.code, "pool_full");
+    assert_eq!(full.code, ErrorCode::PoolFull);
     assert_eq!(pool.records().len(), 2);
     assert!(!pool.slot_path(3).exists());
     let again = ops::add(&pool, &host, &me, &create("feature/c")).expect("c");
@@ -722,7 +723,7 @@ fn release_names_the_process_that_stays_in_the_slot() {
     let path = leased_to_a_gone_holder(&host, &pool);
     host.occupy(&path);
     let refused = ops::release(&pool, &host, &who("s2", 20), &path, false).expect_err("occupied");
-    assert_eq!(refused.code, "slot_leased");
+    assert_eq!(refused.code, ErrorCode::SlotLeased);
     assert_eq!(
         refused.message,
         "slot 1 is leased to session s1 pid 10 (gone); only that holder can release it unless it is reclaimable, or pass --force (a process is still running inside the slot)"

@@ -4,6 +4,7 @@ use std::io::{self, BufRead as _, BufReader, ErrorKind, Read as _};
 use std::path::{Component, Path};
 use std::time;
 
+use dx_error::code::ErrorCode;
 use dx_path::state;
 
 use super::WorktreeError;
@@ -24,13 +25,13 @@ pub(crate) enum Keep {
 }
 
 impl Keep {
-    pub(crate) const fn code(self) -> &'static str {
+    pub(crate) const fn code(self) -> ErrorCode {
         match self {
-            Self::NoCheckout => "not_a_checkout",
-            Self::Operation => "operation_in_progress",
-            Self::Dirty => "dirty_slot",
-            Self::Ignored => "ignored_files",
-            Self::Unpushed => "unpushed_commits",
+            Self::NoCheckout => ErrorCode::NotACheckout,
+            Self::Operation => ErrorCode::OperationInProgress,
+            Self::Dirty => ErrorCode::DirtySlot,
+            Self::Ignored => ErrorCode::IgnoredFiles,
+            Self::Unpushed => ErrorCode::UnpushedCommits,
         }
     }
 

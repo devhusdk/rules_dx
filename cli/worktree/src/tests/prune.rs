@@ -10,6 +10,7 @@ use crate::ops::PruneSkippedSlot;
 use alloc::sync::Arc;
 use core::sync::atomic::Ordering;
 use core::time::Duration;
+use dx_error::code::ErrorCode;
 use std::fs;
 use std::fs::File;
 use std::path::{Path, PathBuf};
@@ -249,7 +250,7 @@ fn prune_apply_deletes_nothing_when_the_pool_lock_is_held_elsewhere() {
     let measured = host.disk_paths().len();
     let _held = pool.lock().expect("lock");
     let refused = ops::prune(&pool, &host, true, false, None);
-    assert_eq!(refused.expect_err("busy").code, "pool_busy");
+    assert_eq!(refused.expect_err("busy").code, ErrorCode::PoolBusy);
     assert!(first.path.exists());
     assert_eq!(
         host.disk_paths().len(),

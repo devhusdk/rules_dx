@@ -2,6 +2,7 @@
 load("@rules_dx//cc:defs.bzl", "cc_library")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//zig:defs.bzl", "zig_library", "zig_test")
+load("@rules_dx//zig/tests:translate_c_tests.bzl", "zig_translate_c_include_dirs_test")
 load("//core:platform_key.bzl", "on_windows")
 
 package(default_visibility = ["//zig/tests/fixtures/zig_app:__subpackages__"])
@@ -38,6 +39,12 @@ zig_test(
     name = "digest_test",
     main = "digest_test.zig",
     deps = [":digest"],
+)
+
+zig_translate_c_include_dirs_test(
+    name = "translate_c_include_dirs_test",
+    size = "small",
+    target_under_test = ":digest_test",
 )
 
 real_source_target(

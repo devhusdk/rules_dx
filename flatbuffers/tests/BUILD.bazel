@@ -334,6 +334,17 @@ build_test(
     targets = [":chain_cc"],
 )
 
+flatbuffers_cc_library(
+    name = "multi_cc",
+    deps = ["//flatbuffers/tests/fixtures/multi"],
+)
+
+build_test(
+    name = "multi_cc_test",
+    size = "small",
+    targets = [":multi_cc"],
+)
+
 flatbuffers_library(
     name = "chain_group",
     deps = [":chain_c"],

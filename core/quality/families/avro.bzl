@@ -8,12 +8,9 @@ visibility("public")
 TOOLS = {
     "avro_tools": {
         "flag": "avro",
-        "engine": "split",
         "fallback": "an avro-tools binary",
         "kind": "setting",
         "resources": "light",
-        "shard": "avro",
-        "split_typecheck": True,
     },
 }
 
@@ -21,12 +18,10 @@ SHARD_SPECS = {
     "real_avro_lint": {
         "capability": "lint",
         "doc": "Additive Avro lint family aspect (avro-tools).",
-        "shard": "avro",
     },
     "real_avro_typecheck": {
         "capability": "typecheck",
         "doc": "Additive Avro typecheck family aspect (avro-tools errors only).",
-        "shard": "avro",
     },
 }
 
@@ -42,6 +37,7 @@ HOOKS = {"avro_tools": _avro_tools_hook}
 _CFG = real_config(
     tools = TOOLS,
     shard_specs = SHARD_SPECS,
+    shard = "avro",
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,
 )

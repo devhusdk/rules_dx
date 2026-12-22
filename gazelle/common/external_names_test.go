@@ -7,11 +7,12 @@ import (
 
 func TestNamedLockResolvesImports(t *testing.T) {
 	cases := []struct {
-		eco, lockText string
-		imports       map[string]string
-		unknown       string
+		name, eco, lockText string
+		imports             map[string]string
+		unknown, manifest   string
 	}{
 		{
+			name:     "hex",
 			eco:      "hex",
 			lockText: `{"ecosystem": "hex", "packages": [{"name": "jason", "provides": ["jason"]}, {"name": "phoenix_live_view", "provides": ["phoenix_live_view"]}], "schema": 1}`,
 			imports: map[string]string{
@@ -19,9 +20,34 @@ func TestNamedLockResolvesImports(t *testing.T) {
 				"Jason.Encoder":           "@hex//jason",
 				"Phoenix.LiveView.Router": "@hex//phoenix_live_view",
 			},
-			unknown: "Local",
+			unknown:  "Local",
+			manifest: ManifestName("hex"),
 		},
 		{
+			name:     "hex from rebar",
+			eco:      "hex",
+			lockText: `{"ecosystem": "hex", "inputs": {"rebar.config": "0", "rebar.lock": "0"}, "packages": [{"name": "cowboy"}, {"name": "cowlib"}]}`,
+			imports: map[string]string{
+				"cowboy":                   "@hex//cowboy",
+				"cowboy_req":               "@hex//cowboy",
+				ErlangAppImport + "cowlib": "@hex//cowlib",
+			},
+			unknown:  "cow_http",
+			manifest: RebarConfig,
+		},
+		{
+			name:     "julia",
+			eco:      "julia",
+			lockText: `{"Example": {"version": "0.5.5"}, "OrderedCollections": {"version": "1.8.1"}}`,
+			imports: map[string]string{
+				"Example":            "@julia//:Example",
+				"OrderedCollections": "@julia//:OrderedCollections",
+			},
+			unknown:  "Ordered",
+			manifest: ManifestName("julia"),
+		},
+		{
+			name:     "nuget",
 			eco:      "nuget",
 			lockText: `{"ecosystem": "nuget", "groups": {"main": [{"name": "Newtonsoft.Json"}, {"name": "Azure.Core"}], "docs": [{"name": "Newtonsoft.Json"}, {"name": "Docfx.Common"}]}, "schema": 1}`,
 			imports: map[string]string{
@@ -30,14 +56,14 @@ func TestNamedLockResolvesImports(t *testing.T) {
 				"Azure.Core":           "@nuget//azure.core",
 				"Docfx.Common":         "@nuget.docs//docfx.common",
 			},
-			unknown: "Missing.Namespace",
+			unknown:  "Missing.Namespace",
+			manifest: ManifestName("nuget"),
 		},
 	}
 	for _, tc := range cases {
-		t.Run(tc.eco, func(t *testing.T) {
-			e := registryEntry(tc.eco)
+		t.Run(tc.name, func(t *testing.T) {
 			cfg, root := externalConfig(t)
-			dotFile(t, root, e.Lock, tc.lockText)
+			dotFile(t, root, LockName(tc.eco), tc.lockText)
 			if errs := ConfigureExternal(cfg, "", nil); errs != nil {
 				t.Fatal(errs)
 			}
@@ -48,8 +74,8 @@ func TestNamedLockResolvesImports(t *testing.T) {
 				}
 			}
 			got, hint := ExternalLabels(cfg, tc.eco, tc.unknown)
-			if got != nil || !strings.Contains(hint, e.Manifest) {
-				t.Errorf("%s = %v, %q; want a hint naming %s", tc.unknown, got, hint, e.Manifest)
+			if got != nil || !strings.Contains(hint, tc.manifest) {
+				t.Errorf("%s = %v, %q; want a hint naming %s", tc.unknown, got, hint, tc.manifest)
 			}
 		})
 	}

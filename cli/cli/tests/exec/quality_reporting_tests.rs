@@ -6,8 +6,8 @@ use dx_testing::cli::{next_steps, stderr_diagnostics};
 use quality_result::assert_all_equal;
 use quality_result::proto;
 use quality_result::proto::FileSnapshot;
-use std::fs;
 use std::path::Path;
+use std::{fs, io};
 
 #[test]
 fn json_clean_check_succeeds() {
@@ -30,7 +30,7 @@ struct SnapshotCase {
     name: &'static str,
     bytes: &'static [u8],
     change: fn(&Path),
-    message: &'static str,
+    message: String,
     next: &'static str,
 }
 
@@ -41,21 +41,27 @@ fn sarif_snapshot_failures_name_their_cause_and_fix() {
             name: "sarif-unreadable",
             bytes: b"x = 1\n",
             change: |path| fs::remove_file(path).expect("remove"),
-            message: "failed to render SARIF report: cannot read src/a.py: No such file or directory (os error 2)",
+            message: format!(
+                "failed to render SARIF report: cannot read src/a.py: {}",
+                io::Error::from_raw_os_error(2i32)
+            ),
             next: "make the source file readable, or run the command again if it was removed.",
         },
         SnapshotCase {
             name: "sarif-stale",
             bytes: b"x = 1\n",
             change: |path| fs::write(path, "changed = true\n").expect("rewrite"),
-            message: "failed to render SARIF report: src/a.py changed after the tools read it",
+            message: "failed to render SARIF report: src/a.py changed after the tools read it"
+                .to_owned(),
             next: "a source file changed while dx ran; run the command again.",
         },
         SnapshotCase {
             name: "sarif-nonutf8",
             bytes: b"x = 1\n\xff",
             change: |_| {},
-            message: "failed to render SARIF report: src/a.py is not UTF-8 (invalid byte at offset 6)",
+            message:
+                "failed to render SARIF report: src/a.py is not UTF-8 (invalid byte at offset 6)"
+                    .to_owned(),
             next: "save the source file as UTF-8, or drop the SARIF report, and run the command again.",
         },
     ];
@@ -80,7 +86,7 @@ fn sarif_snapshot_failures_name_their_cause_and_fix() {
         assert_eq!(code, 1i32, "{name}");
         assert_eq!(
             (stderr_diagnostics(&err), next_steps(&err)),
-            (vec![("report_failed", message)], vec![next]),
+            (vec![("report_failed", message.as_str())], vec![next]),
             "{name}: {err}"
         );
     }
@@ -590,8 +596,9 @@ fn unwritable_report_destination_fails_with_cause() {
     let (code, _, err) = harness.run(&["lint", "--output=text", &format!("--report=sarif={name}")]);
     assert_eq!(code, 1i32, "{err}");
     let destination = harness.workspace.join(&name);
+    let too_long = fs::File::create(&destination).expect_err("the name is too long");
     let message = format!(
-        "failed to write sarif report to {}: File name too long (os error 36)",
+        "failed to write sarif report to {}: {too_long}",
         destination.display()
     );
     assert_eq!(
@@ -618,15 +625,11 @@ fn failed_report_write_keeps_stale_report_bytes() {
     let mut permissions = fs::metadata(&reports).expect("metadata").permissions();
     permissions.set_readonly(true);
     fs::set_permissions(&reports, permissions).expect("readonly");
+    dx_test_scratch::obey_permissions();
     let (code, _, err) =
         harness.run(&["lint", "--output=text", "--report=sarif=reports/out.sarif"]);
     dx_os_sys::fs::make_writable(&reports);
     let report = fs::read_to_string(harness.workspace.join("reports/out.sarif")).expect("report");
-    if dx_test_scratch::running_as_root() {
-        assert_eq!(code, 0i32, "{err}");
-        assert_ne!(report, "stale\n");
-        return;
-    }
     assert_eq!(code, 1i32, "{err}");
     let message = format!(
         "failed to write sarif report to {}: Permission denied (os error 13)",

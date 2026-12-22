@@ -69,7 +69,7 @@ rust_library(
     crate_name = "dx_unsupported",
     crate_root = ":unsupported_rs",
     visibility = [
-        "//cli/cli:__pkg__",
+        "//cli/exec_adopt:__pkg__",
         "//cli/exec_reports:__pkg__",
     ],
 )
@@ -102,12 +102,6 @@ rust_test(
         "//cli/plan:dx_plan",
         "//tools/bazelrc:dx_preset",
     ],
-)
-
-filegroup(
-    name = "family_bzls",
-    srcs = ["core_aspects.json"] + glob(["families/*.bzl"]),
-    visibility = ["//core/quality/tests:__pkg__"],
 )
 
 module_srcs(name = "module_srcs")

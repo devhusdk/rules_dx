@@ -1,11 +1,15 @@
 """Analysis tests for the link flags and platform support of rust_fuzz_test."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
-load("//core:platform_analysistest.bzl", "platform_analysistest", "platform_target_test")
+load("//core:cells.bzl", "unsupported")
+load("//core:platform_analysistest.bzl", "platform_analysistest")
+load("//core/testing:gate_test.bzl", "gate_probe", "gate_test_rule")
+load("//rust/private:defs.bzl", "FUZZ_COMPATIBLE_WITH")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 
 visibility(["//rust/tests/fixtures/fuzz"])
 
+_ASAN = str(Label("@llvm//config:asan"))
 _SUBSYSTEM = "-Clink-arg=/SUBSYSTEM:CONSOLE"
 
 def _rustc_args(env):
@@ -25,43 +29,30 @@ def _platform(name):
 
 _windows_subsystem_test = platform_analysistest(_subsystem_impl, config_settings = _platform("windows_x86_64"))
 
-SupportInfo = provider(doc = "Whether the fuzz sanitizer runtime is available.", fields = ["available"])
-
-def _support_probe_impl(ctx):
-    return [SupportInfo(available = ctx.attr.available)]
-
-_support_probe = rule(
-    implementation = _support_probe_impl,
-    attrs = {"available": attr.bool()},
-)
-
-def _available_impl(env, target):
-    asserts.true(env, target[SupportInfo].available)
-
-def _unavailable_impl(env, target):
-    asserts.false(env, target[SupportInfo].available)
-
-_windows_x86_64_test = platform_target_test(_available_impl, config_settings = _platform("windows_x86_64"))
-_windows_arm64_test = platform_target_test(_unavailable_impl, config_settings = _platform("windows_arm64"))
+_linux_test = gate_test_rule(_platform("linux_x86_64") | {_ASAN: False})
+_linux_asan_test = gate_test_rule(_platform("linux_x86_64") | {_ASAN: True})
+_windows_x86_64_test = gate_test_rule(_platform("windows_x86_64") | {_ASAN: False})
+_windows_arm64_test = gate_test_rule(_platform("windows_arm64") | {_ASAN: False})
+_windows_arm64_asan_test = gate_test_rule(_platform("windows_arm64") | {_ASAN: True})
 
 def fuzz_link_tests(name, fuzz_target):
-    """Checks rust_fuzz_test links as a console program on Windows x86_64 and that Windows arm64 has no fuzz sanitizer runtime."""
+    """Checks rust_fuzz_test links as a console program on Windows x86_64 and which reason its program gives where it cannot build."""
     probe = name + "_probe"
-    _support_probe(
-        name = probe,
-        available = select({
-            Label("//core/platforms:fuzz_sanitizer_runtime"): True,
-            "//conditions:default": False,
-        }),
-    )
-    _windows_subsystem_test(name = name + "_windows_subsystem", target_under_test = fuzz_target)
-    _windows_x86_64_test(name = name + "_windows_x86_64", target_under_test = ":" + probe)
-    _windows_arm64_test(name = name + "_windows_arm64", target_under_test = ":" + probe)
+    gate_probe(name = probe, gate = FUZZ_COMPATIBLE_WITH, tags = ["manual"])
+    _windows_subsystem_test(name = name + "_windows_subsystem", size = "small", target_under_test = fuzz_target)
+    _linux_test(name = name + "_linux", target_under_test = ":" + probe, expected = unsupported("rust_fuzz_without_asan"))
+    _linux_asan_test(name = name + "_linux_asan", target_under_test = ":" + probe, expected = [])
+    _windows_x86_64_test(name = name + "_windows_x86_64", target_under_test = ":" + probe, expected = [])
+    _windows_arm64_test(name = name + "_windows_arm64", target_under_test = ":" + probe, expected = unsupported("rust_fuzz"))
+    _windows_arm64_asan_test(name = name + "_windows_arm64_asan", target_under_test = ":" + probe, expected = unsupported("rust_fuzz"))
     native.test_suite(
         name = name,
         tests = [
             ":" + name + "_windows_subsystem",
+            ":" + name + "_linux",
+            ":" + name + "_linux_asan",
             ":" + name + "_windows_x86_64",
             ":" + name + "_windows_arm64",
+            ":" + name + "_windows_arm64_asan",
         ],
     )

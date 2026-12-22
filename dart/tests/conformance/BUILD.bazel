@@ -23,6 +23,11 @@ dart_package_metadata(
     package_name = "conformance_format_dirty",
 )
 
+dart_package_metadata(
+    name = "conformance_type_dirty-metadata",
+    package_name = "conformance_type_dirty",
+)
+
 dart_library(
     name = "conformance",
     srcs = ["lib/greet.dart"],
@@ -40,6 +45,13 @@ dart_library(
     name = "format_dirty",
     srcs = ["lib/format_dirty.dart"],
     package = ":conformance_format_dirty-metadata",
+    tags = ["manual"],
+)
+
+dart_library(
+    name = "type_dirty",
+    srcs = ["lib/type_dirty.dart"],
+    package = ":conformance_type_dirty-metadata",
     tags = ["manual"],
 )
 

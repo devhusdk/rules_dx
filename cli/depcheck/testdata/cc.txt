@@ -1,0 +1,256 @@
+-- cc/category/cc_deps.toml --
+-- cc/category_ok/cc_deps.toml --
+[[dep]]
+name = "greet"
+version = "1.0.0"
+sha256 = "fixture-sha256-greet-1.0.0"
+scope = "prod"
+optional = false
+platform = false
+
+[[dep]]
+name = "testhelper"
+version = "1.0.0"
+sha256 = "fixture-sha256-testhelper-1.0.0"
+scope = "test"
+optional = false
+platform = false
+-- cc/category/cc_lock.json --
+-- cc/category_ok/cc_lock.json --
+{
+  "packages": {
+    "greet": {
+      "version": "1.0.0",
+      "sha256": "fixture-sha256-greet-1.0.0"
+    },
+    "testhelper": {
+      "version": "1.0.0",
+      "sha256": "fixture-sha256-testhelper-1.0.0"
+    }
+  }
+}
+-- cc/category/src/hello.cc --
+#include "hello.h"
+int Hello() { return 0; }
+-- cc/category/src/hello.h --
+-- cc/category_ok/src/hello.h --
+-- cc/exception/src/hello.h --
+-- cc/ok_used/src/hello.h --
+-- cc/platform_optional/src/hello.h --
+-- cc/platform_optional_unused/src/hello.h --
+-- cc/stale/src/hello.h --
+-- cc/unused/src/hello.h --
+#pragma once
+int Hello();
+-- cc/category/test/hello_test.cc --
+-- cc/category_ok/test/hello_test.cc --
+#include <cassert>
+#include <greet/greet.h>
+#include <testhelper/helper.h>
+
+int main() { assert(greet::hello() == 0); assert(testhelper::check() == 0); return 0; }
+-- cc/category_ok/src/hello.cc --
+#include "hello.h"
+#include <greet/greet.h>
+#include <testhelper/helper.h>
+
+int Hello() { return greet::hello() + testhelper::check(); }
+-- cc/exception/cc_deps.toml --
+[[dep]]
+name = "greet"
+version = "1.0.0"
+sha256 = "fixture-sha256-greet-1.0.0"
+scope = "prod"
+optional = false
+platform = false
+
+[[dep]]
+name = "build-plugin"
+version = "0.3.0"
+sha256 = "fixture-sha256-build-plugin-0.3.0"
+scope = "prod"
+optional = false
+platform = false
+-- cc/exception/cc_lock.json --
+{
+  "packages": {
+    "greet": {
+      "version": "1.0.0",
+      "sha256": "fixture-sha256-greet-1.0.0"
+    },
+    "build-plugin": {
+      "version": "0.3.0",
+      "sha256": "fixture-sha256-build-plugin-0.3.0"
+    }
+  }
+}
+-- cc/exception/src/hello.cc --
+-- cc/ok_used/src/hello.cc --
+-- cc/platform_optional_unused/src/hello.cc --
+-- cc/stale/src/hello.cc --
+-- cc/unused/src/hello.cc --
+#include "hello.h"
+#include <greet/greet.h>
+
+int Hello() { return greet::hello(); }
+-- cc/ok_used/cc_deps.toml --
+-- cc/stale/cc_deps.toml --
+-- cc/transitive_shared/cc_deps.toml --
+[[dep]]
+name = "greet"
+version = "1.0.0"
+sha256 = "fixture-sha256-greet-1.0.0"
+scope = "prod"
+optional = false
+platform = false
+-- cc/ok_used/cc_lock.json --
+{
+  "packages": {
+    "greet": {
+      "version": "1.0.0",
+      "sha256": "fixture-sha256-greet-1.0.0"
+    }
+  }
+}
+-- cc/ok_used/src/main.cc --
+-- cc/stale/src/main.cc --
+#include <iostream>
+#include <greet/greet.h>
+
+int main() { std::cout << greet::hello() << "\n"; return 0; }
+-- cc/platform_optional/cc_deps.toml --
+[[dep]]
+name = "greet"
+version = "1.0.0"
+sha256 = "fixture-sha256-greet-1.0.0"
+scope = "prod"
+optional = false
+platform = false
+
+[[dep]]
+name = "winonly"
+version = "1.0.0"
+sha256 = "fixture-sha256-winonly-1.0.0"
+scope = "prod"
+optional = false
+platform = true
+
+[[dep]]
+name = "optionalfeat"
+version = "1.0.0"
+sha256 = "fixture-sha256-optionalfeat-1.0.0"
+scope = "prod"
+optional = true
+platform = false
+-- cc/platform_optional/cc_lock.json --
+{
+  "packages": {
+    "greet": {
+      "version": "1.0.0",
+      "sha256": "fixture-sha256-greet-1.0.0"
+    },
+    "winonly": {
+      "version": "1.0.0",
+      "sha256": "fixture-sha256-winonly-1.0.0"
+    },
+    "optionalfeat": {
+      "version": "1.0.0",
+      "sha256": "fixture-sha256-optionalfeat-1.0.0"
+    }
+  }
+}
+-- cc/platform_optional/src/hello.cc --
+#include "hello.h"
+#include <greet/greet.h>
+#include <optionalfeat/feat.h>
+
+int Hello() { return greet::hello() + optionalfeat::label(); }
+-- cc/platform_optional/src/hello_windows.cc --
+#include <winonly/winonly.h>
+int Platform() { return winonly::label(); }
+-- cc/platform_optional_unused/cc_deps.toml --
+[[dep]]
+name = "greet"
+version = "1.0.0"
+sha256 = "fixture-sha256-greet-1.0.0"
+scope = "prod"
+optional = false
+platform = false
+
+[[dep]]
+name = "winonly"
+version = "1.0.0"
+sha256 = "fixture-sha256-winonly-1.0.0"
+scope = "prod"
+optional = false
+platform = true
+-- cc/platform_optional_unused/cc_lock.json --
+{
+  "packages": {
+    "greet": {
+      "version": "1.0.0",
+      "sha256": "fixture-sha256-greet-1.0.0"
+    },
+    "winonly": {
+      "version": "1.0.0",
+      "sha256": "fixture-sha256-winonly-1.0.0"
+    }
+  }
+}
+-- cc/stale/cc_lock.json --
+{
+  "packages": {
+    "greet": {
+      "version": "0.9.0",
+      "sha256": "fixture-sha256-greet-0.9.0"
+    }
+  }
+}
+-- cc/transitive_shared/cc_lock.json --
+{
+  "packages": {
+    "greet": {
+      "version": "1.0.0",
+      "sha256": "fixture-sha256-greet-1.0.0"
+    },
+    "transitive": {
+      "version": "2.0.0",
+      "sha256": "fixture-sha256-transitive-2.0.0"
+    }
+  }
+}
+-- cc/transitive_shared/pkg_a/a.cc --
+#include <greet/greet.h>
+int A() { return greet::hello(); }
+-- cc/transitive_shared/pkg_b/b.cc --
+#include <greet/greet.h>
+int B() { return greet::hello(); }
+-- cc/unused/cc_deps.toml --
+[[dep]]
+name = "greet"
+version = "1.0.0"
+sha256 = "fixture-sha256-greet-1.0.0"
+scope = "prod"
+optional = false
+platform = false
+
+[[dep]]
+name = "unused-extra"
+version = "9.0.0"
+sha256 = "fixture-sha256-unused-extra-9.0.0"
+scope = "prod"
+optional = false
+platform = false
+-- cc/unused/cc_lock.json --
+{
+  "packages": {
+    "greet": {
+      "version": "1.0.0",
+      "sha256": "fixture-sha256-greet-1.0.0"
+    },
+    "unused-extra": {
+      "version": "9.0.0",
+      "sha256": "fixture-sha256-unused-extra-9.0.0"
+    }
+  }
+}

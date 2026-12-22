@@ -65,7 +65,7 @@ dx generate [--apply] [--here] [--diff] [scope ...] [-- bazel-options ...]
 
 Arguments after `--` go to Bazel unchanged, also in the Bazel runs of the lock steps.
 
-A check that found nothing to change does not run again until a workspace file, a Bazel or dx setting, an environment variable or the `bazel` or `dx` binary changes. When `DX_DOWNLOADER_CONFIG`, `SSL_CERT_FILE` or `NETRC` holds a relative path, every check runs.
+A check that found nothing to change does not run again until a workspace file, a Bazel or dx setting, an environment variable or the `bazel` or `dx` binary changes. It also runs again when a host file or directory changes that Bazel recorded for a repository rule or a module extension. When `DX_DOWNLOADER_CONFIG`, `SSL_CERT_FILE` or `NETRC` holds a relative path, every check runs.
 
 ## Scopes
 
@@ -145,6 +145,7 @@ For a manifest at the workspace root, `dx generate --apply` can also write the f
 - A `zig.lock.json`, `swiftpm.lock.json`, `hex.lock.json`, `cabal.lock.json`, `opam.lock.json`, `cpan.lock.json` or `ruby.lock.json` that already sits at the root beside its manifest gets its hub without that step.
 - In another directory, `uv.lock`, `pnpm-lock.yaml` and `pubspec.lock` files that exist get a hub too, `pubspec.lock` for one directory only. Declare every other lock yourself.
 - A stanza you wrote is left alone.
+- When `MODULE.bazel` already has another repository with the name in the Hub column, dx adds no hub and prints which name is taken. Remove or rename that repository, then run `dx generate --apply` again.
 - Without `--apply`, dx prints what it would create or add, such as `dx: would create <lock>; run dx generate --apply`, and exits `1`.
 - Each wiring step is also a `notice` in JSON, with code `wiring`, `wiring_pending`, or `wiring_failed`.
 
@@ -156,11 +157,11 @@ When a `BUILD` file has an `avro_cc_library`, or `MODULE.bazel` has `bazel_dep(n
 
 ## Patches from rules_dx
 
-Some modules rules_dx depends on need a fix their newest release lacks. `dx generate --apply` gives your build the same patches rules_dx tests with:
+Some modules rules_dx depends on need a fix their newest release lacks. `dx generate --apply` and `dx init --apply` give your build the same patches rules_dx tests with. Without them Bazel fails to load rules_dx, for example with `unknown attribute 'target_settings' provided`. The commands do this:
 
-- It copies each patch into `third_party/rules_dx/`, next to a `BUILD.bazel` that exports it and a `.gitattributes` that keeps the patch bytes as they are.
-- It writes `third_party/rules_dx/rules_dx.MODULE.bazel` with one `single_version_override` per module your `MODULE.bazel` depends on. Each pins the module to the version rules_dx tests and applies the patches.
-- It adds `include("//third_party/rules_dx:rules_dx.MODULE.bazel")` after the rules_dx `bazel_dep` in `MODULE.bazel`.
+- They copy each patch into `third_party/rules_dx/`, next to a `BUILD.bazel` that exports it and a `.gitattributes` that keeps the patch bytes as they are.
+- They write `third_party/rules_dx/rules_dx.MODULE.bazel` with one `single_version_override` per module your `MODULE.bazel` depends on. Each pins the module to the version rules_dx tests and applies the patches.
+- They add `include("//third_party/rules_dx:rules_dx.MODULE.bazel")` after the rules_dx `bazel_dep` in `MODULE.bazel`.
 - For `rules_go`, the included file also gives your root module a Go SDK at the version rules_dx tests, unless you download one yourself, and calls `ignore_shadowed_dependency_sdks()`. Bazel then registers one set of Go toolchains, not one per module that downloads an SDK.
 
 `dx upgrade --apply` writes the patches of the new rules_dx. When a module's release has the fix, its patch and override go away, and the directory and the `include` go away with the last one. `dx update` leaves these overrides alone. `dx check` fails while `third_party/rules_dx` or the `include` differ from what the installed rules_dx gives; run `dx generate --apply`.
@@ -216,16 +217,18 @@ Most repositories need no `dx_external`. Each file below applies to its own dire
 | `dub` | `dub.lock.json` | `dub` |
 | `go` | `go.mod` | none; the directive takes no `<repo>` |
 | `hex` | `hex.lock.json` | `hex` |
+| `julia` | `Manifest.bazel.json` | `julia` |
 | `luarocks` | `luarocks.lock.json` | `rocks` |
 | `maven` | `maven_install.json` | `maven` |
 | `npm` | `package.json` at the root, beside a `pnpm-lock.yaml` or in a pnpm workspace member | none; the directive takes no `<repo>` |
 | `nuget` | `nuget.lock.json` | `nuget` |
 | `pub` | `pubspec.lock` | `pub_deps` |
 | `python` | `uv.lock` | `pypi` |
+| `ruby` | `ruby.lock.json` | `gems` |
 | `swiftpm` | `swiftpm.lock.json` | `swiftpkg` |
 | `zig` | `zig.lock.json` | `zig` |
 
-A lock of `composer`, `cpan`, `dub`, `luarocks`, `swiftpm` or `zig` below the root has the default `<repo>_<directory>`, with `/` written as `.`, such as `dub_tools.app`.
+A lock below the root, except one of `go`, `maven`, `npm`, `pub` or `python`, has the default `<repo>_<directory>`, with `/` written as `.`, such as `dub_tools.app`.
 
 Use `dx_external` when the file is in another directory or your hub has another name. Repeat the line to use several files. `off` drops an inherited file. When an import is unresolved but such a file in another directory provides it, the error names the `dx_external` line to add.
 
@@ -262,10 +265,11 @@ An import resolves in this order:
 | `rust` | `Cargo.toml`. A target that uses every crate in its scope, or a crate from a `[target.*]` table, gets `all_crate_deps`; otherwise it lists the crates it uses as `@<hub>//<package>`. An undeclared `runfiles` resolves to `@rules_rust//rust/runfiles`. When the root `MODULE.bazel` imports `rules_rust_prost` with `use_repo`, an undeclared `prost`, `prost_types` or `tonic` resolves to `@rules_dx//rust:<crate>`. |
 | `python` | `uv.lock`, as `@pypi//<name>`. Lowercase the name and replace `-`, `_`, `.` with `_`. A different import name needs a `resolve` mapping. |
 | `javascript`, `typescript` | `package.json`, as `//<its directory>:node_modules/<package>`. |
-| `julia` | `[deps]` of `Project.toml`. Anything else needs a `resolve` line. |
+| `julia` | `Manifest.bazel.json`, as `@<repo>//:<package>`, for the `[deps]` of `Project.toml`. |
 | `dart` | `pubspec.lock`, as `@pub_deps//:<package>`. |
-| `csharp`, `d`, `elixir`, `lua`, `perl`, `php`, `swift`, `zig` | The lock of the language in the table above, as `@<repo>//<package>`. |
-| `erlang`, `fsharp`, `haskell`, `powershell`, `ruby` | One `resolve` line per import. |
+| `csharp`, `d`, `elixir`, `fsharp`, `lua`, `perl`, `php`, `ruby`, `swift`, `zig` | The lock of the language in the table above, as `@<repo>//<package>`. |
+| `erlang` | `hex.lock.json`, as `@<repo>//<package>`. The package has the name of the module, or the part before one of its underscores. Any other module needs a `resolve` line. |
+| `haskell`, `powershell` | One `resolve` line per import. |
 
 ## Generated targets by language
 

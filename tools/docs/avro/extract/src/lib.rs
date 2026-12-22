@@ -1,9 +1,8 @@
 #[cfg(test)]
 mod lib_tests;
 use std::collections::BTreeMap;
-use std::fmt::{self, Write as _};
+use std::fmt::Write as _;
 
-use core::error::Error;
 use documentation_ir::is_valid_package;
 use documentation_ir::proto::{
     DocIr, Extension, Param, Relations, Returns, SourceRef, Symbol, SymbolKind, Visibility,
@@ -16,85 +15,33 @@ const LANGUAGE: &str = "avro";
 
 const KEY_INCOMPLETE: &str = "avro.incomplete";
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 pub enum ArgsError {
-    Flag(FlagError),
+    #[error(transparent)]
+    Flag(#[from] FlagError),
+    #[error("at least one --schema or --schema-dir is required")]
     NoSchema,
+    #[error("{flag} '{value}' is not INPUT=SRC")]
     NotPair { flag: String, value: String },
 }
 
-impl fmt::Display for ArgsError {
-    #[inline]
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Flag(error) => error.fmt(f),
-            Self::NotPair { flag, value } => write!(f, "{flag} '{value}' is not INPUT=SRC"),
-            Self::NoSchema => f.write_str("at least one --schema or --schema-dir is required"),
-        }
-    }
-}
-
-impl Error for ArgsError {
-    #[inline]
-    fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match self {
-            Self::Flag(error) => Some(error),
-            Self::NotPair { .. } | Self::NoSchema => None,
-        }
-    }
-}
-
-impl From<FlagError> for ArgsError {
-    #[inline]
-    fn from(error: FlagError) -> Self {
-        Self::Flag(error)
-    }
-}
-
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 pub enum AvroExtractError {
+    #[error("invalid IR: {0}")]
     InvalidIr(documentation_ir::Error),
+    #[error("{file} is not valid JSON: {source}")]
     InvalidJson {
         file: String,
         source: serde_json::Error,
     },
-    InvalidPackage {
-        package: String,
-    },
-    NoNamedType {
-        package: String,
-    },
+    #[error("invalid package '{package}'")]
+    InvalidPackage { package: String },
+    #[error("the schemas declare no named Avro type of package '{package}'")]
+    NoNamedType { package: String },
+    #[error(transparent)]
     Read(PathIoError),
+    #[error(transparent)]
     Write(WriteShardError),
-}
-
-impl fmt::Display for AvroExtractError {
-    #[inline]
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Read(error) => error.fmt(f),
-            Self::InvalidPackage { package } => write!(f, "invalid package '{package}'"),
-            Self::InvalidJson { file, source } => write!(f, "{file} is not valid JSON: {source}"),
-            Self::NoNamedType { package } => write!(
-                f,
-                "the schemas declare no named Avro type of package '{package}'"
-            ),
-            Self::InvalidIr(error) => write!(f, "invalid IR: {error}"),
-            Self::Write(error) => error.fmt(f),
-        }
-    }
-}
-
-impl Error for AvroExtractError {
-    #[inline]
-    fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match self {
-            Self::Read(error) => Some(error),
-            Self::InvalidJson { source, .. } => Some(source),
-            Self::Write(error) => Some(error),
-            Self::InvalidPackage { .. } | Self::NoNamedType { .. } | Self::InvalidIr(_) => None,
-        }
-    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

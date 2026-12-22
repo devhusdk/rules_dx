@@ -1293,6 +1293,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "d_compile"
+version = "0.0.0"
+
+[[package]]
 name = "d_coverage_launcher"
 version = "0.0.0"
 

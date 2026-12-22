@@ -49,10 +49,9 @@ def _checks():
             "lib/druntime-ldc.lib",
         ]), ["bin/rdmd.exe", "lib/druntime-ldc-shared.dll", "lib/druntime-ldc.lib"]),
         expect_equal("a cross compiler gets only its own triple", {name: [flag for flag in _cross_toolchain(cross)["compiler_flags"] if flag.startswith("-mtriple=")] for name, cross in LDC_CROSS_CELLS.items()}, {name: ["-mtriple=" + cross.triple] for name, cross in LDC_CROSS_CELLS.items()}),
-        expect_equal("a library for Linux is one object, so LDC cannot carry the retained strings of one module into the next", {name: "-singleobj" in cell.compiler_flags for name, cell in LDC_CELLS.items()} | {name: "-singleobj" in _cross_toolchain(cross)["compiler_flags"] for name, cross in LDC_CROSS_CELLS.items()}, {name: name.startswith("linux_") for name in LDC_CELLS} | {name: cross.target.startswith("linux_") for name, cross in LDC_CROSS_CELLS.items()}),
         expect_equal("a cross cell runs its host's compiler and links its target's runtime", {name: (_cross_toolchain(cross)["d_compiler"], _cross_toolchain(cross)["druntime"]) for name, cross in LDC_CROSS_CELLS.items()}, {name: _cross_labels(name) for name in LDC_CROSS_CELLS}),
-        expect_equal("descriptor with closure", ldmd2_descriptor("k", "c"), "program=k\ncwd=-fdebug-prefix-map=\t=.\nenv_dir=LD_LIBRARY_PATH\tc\n"),
-        expect_equal("descriptor without closure", ldmd2_descriptor("k", ""), "program=k\ncwd=-fdebug-prefix-map=\t=.\n"),
+        expect_equal("descriptor with closure", ldmd2_descriptor("dx", "k", "c"), "program=dx\narg=d_compile\nprefixed=--compiler=\tk\ncwd=-fdebug-prefix-map=\t=.\nenv_dir=LD_LIBRARY_PATH\tc\n"),
+        expect_equal("descriptor without closure", ldmd2_descriptor("dx", "k", ""), "program=dx\narg=d_compile\nprefixed=--compiler=\tk\ncwd=-fdebug-prefix-map=\t=.\n"),
     ]
 
 d_metadata_tests = load_tests(_checks)

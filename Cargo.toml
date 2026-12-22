@@ -31,6 +31,7 @@ members = [
   "dotnet/private/tools/coverage",
   "csharp/tests/fixtures/roslyn",
   "cuda/tests",
+  "d/private/tools/compile",
   "d/private/tools/coverage",
   "tools/docs/d/extract",
   "tools/docs/dart/extract",

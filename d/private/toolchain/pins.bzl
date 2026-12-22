@@ -24,12 +24,12 @@ def _ldc_cell(cell, constraints = [], **fields):
         **fields
     )
 
-def _unix_cell(cell, linkopts, runtime, compiler_flags = []):
+def _unix_cell(cell, linkopts, runtime):
     return _ldc_cell(
         cell,
         addon = None,
         compiler = "bin/ldmd2",
-        compiler_flags = compiler_flags,
+        compiler_flags = [],
         data_globs = [],
         druntime = "lib/libdruntime-ldc.a",
         dub = "bin/dub",
@@ -61,13 +61,11 @@ def _windows_cell(cell, lib, compiler_flags = [], data_globs = [], addon = None)
 
 _LINUX_RUNTIME = ["gcc-12-base", "libgcc-s1", "zlib1g"]
 
-_ONE_OBJECT_PER_LIBRARY = ["-singleobj"]
-
 _WINDOWS_ARM64_LIB = "lib-windows-arm64"
 
 LDC_CELLS = {
-    "linux_x86_64": _unix_cell("linux_x86_64", ["-lrt"], _LINUX_RUNTIME, _ONE_OBJECT_PER_LIBRARY),
-    "linux_arm64": _unix_cell("linux_arm64", ["-lrt"], _LINUX_RUNTIME, _ONE_OBJECT_PER_LIBRARY),
+    "linux_x86_64": _unix_cell("linux_x86_64", ["-lrt"], _LINUX_RUNTIME),
+    "linux_arm64": _unix_cell("linux_arm64", ["-lrt"], _LINUX_RUNTIME),
     "macos_arm64": _unix_cell("macos_arm64", [], []),
     "windows_arm64": _windows_cell(
         "windows_arm64",

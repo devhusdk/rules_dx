@@ -314,6 +314,7 @@ fn run_as_tool() -> Option<i32> {
         Tool::OapiCodegen => oapi_codegen::run_process(&lossy(args)),
         Tool::CapnpcRustDx => capnpc_rust_dx::run_process(&lossy(args)),
         Tool::AvroExtract => dx_docs_avro_extract::run_process(&lossy(args)),
+        Tool::DCompile => d_compile::run_process(&lossy(args)),
         Tool::DExtract => dx_docs_d_extract::run_process(&lossy(args)),
         Tool::FortranExtract => dx_docs_fortran_extract::run_process(&lossy(args)),
         Tool::LuaExtract => dx_docs_lua_extract::run_process(&lossy(args)),

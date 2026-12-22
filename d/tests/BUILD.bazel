@@ -122,7 +122,10 @@ dx_wrapper_contract_tests(
 test_suite(
     name = "fixture_tests",
     testonly = True,
-    tests = ["//d/tests/fixtures/cc_interop:cc_interop_output_test"],
+    tests = [
+        "//d/tests/fixtures/cc_interop:cc_interop_output_test",
+        "//d/tests/fixtures/library_main:library_main_output_test",
+    ],
 )
 
 dub_hub_tests(

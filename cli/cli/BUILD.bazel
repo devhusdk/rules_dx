@@ -160,6 +160,7 @@ rust_binary(
         "//core/quality/tools/diff:diff_lib",
         "//core/quality/tools/xml:quality_xml_check",
         "//core/quality/worker:quality_worker",
+        "//d/private/tools/compile:d_compile",
         "//deploy/private:dx_deploy_tools",
         "//deploy/private/release:dx_release_tools",
         "//deploy/private/symbols:dx_symbols",

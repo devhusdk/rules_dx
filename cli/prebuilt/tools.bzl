@@ -103,6 +103,7 @@ DX_SUBCOMMANDS = {
     "cloudflare_verify": "@rules_dx//deploy/private:cloudflare_verify",
     "codegen_shard_writer": "@rules_dx//cli/codegen_shard:codegen_shard_writer",
     "compile_check": "@rules_dx//cli/compile_check:compile_check",
+    "d_compile": "@rules_dx//d/private/tools/compile:d_compile_subcommand",
     "env_shard_writer": "@rules_dx//core/env/private/tools/env_shard:env_shard_writer",
     "hasher": "@rules_dx//deploy/private:hasher",
     "lock_check": "@rules_dx//cli/lock:lock_check",

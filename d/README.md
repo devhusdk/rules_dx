@@ -105,7 +105,3 @@ API reference.
 
 The [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html) lists the platforms. On
 Windows arm64, the x64 LDC runs under emulation.
-
-On Linux, LDC writes each `d_library` as one object file. A binary that uses
-one module of a library links all its modules, and their module constructors
-run.

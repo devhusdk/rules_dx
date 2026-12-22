@@ -1,0 +1,41 @@
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//d:defs.bzl", "d_binary", "d_library")
+load("//d/private:defs.bzl", "D_COMPATIBLE_WITH")
+load("//tools/testing:hello_output.bzl", "dx_hello_output_test")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//:__subpackages__"],
+)
+
+d_library(
+    name = "shapes",
+    srcs = [
+        "app.d",
+        "area/util.d",
+        "square.d",
+        "text/util.d",
+    ],
+    target_compatible_with = D_COMPATIBLE_WITH,
+)
+
+d_binary(
+    name = "library_main",
+    srcs = ["main.d"],
+    target_compatible_with = D_COMPATIBLE_WITH,
+    deps = [":shapes"],
+)
+
+dx_hello_output_test(
+    name = "library_main_output_test",
+    binary = ":library_main",
+    expected = "area 9",
+    target_compatible_with = D_COMPATIBLE_WITH,
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    testonly = True,
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

@@ -187,6 +187,19 @@ fn removes_files_it_did_not_write() {
 }
 
 #[test]
+fn a_managed_file_it_cannot_read_stops_the_plan() {
+    for name in [".gitattributes", "BUILD.bazel", "foo.fix.patch"] {
+        let dir = tempdir("user_patches_unreadable");
+        write(dir.path(), MODULE_FILE, CONSUMER).unwrap();
+        let path = format!("{DIR}/{name}");
+        write(dir.path(), &path, "").unwrap();
+        fs::write(dir.path().join(&path), b"caf\xe9\n").unwrap();
+        let error = plan_with(dir.path(), &[FOO]).expect_err(name);
+        assert!(error.to_string().contains(&path), "{error}");
+    }
+}
+
+#[test]
 fn plans_nothing_outside_a_consumer() {
     let (_dir, plan) = plan_for("module(name = \"rules_dx\")\n", &[FOO]);
     assert_eq!(plan, UserPatches::default());

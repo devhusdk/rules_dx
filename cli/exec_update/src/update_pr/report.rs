@@ -1,9 +1,8 @@
-use super::CODE_UPDATE_PR;
-use super::CODE_UPDATE_PR_SKIPPED;
 use super::Outcome;
 use crate::update_outdated::report_lookups;
 use core::fmt::Display;
 use dx_error::code::ErrorCode;
+use dx_error::notice::NoticeCode;
 use dx_exec_core::common::check_stdout_write;
 use dx_exec_core::common::emit_built;
 use dx_exec_core::failure::report_problems;
@@ -54,7 +53,7 @@ pub(super) fn emit_skip(
             out,
             notice_event(&NoticeEvent {
                 scope: Some(vec![format!("{}:{}", ch.set, ch.package)]),
-                ..NoticeEvent::info(CODE_UPDATE_PR_SKIPPED, line)
+                ..NoticeEvent::info(NoticeCode::UpdatePrSkipped, line)
             }),
         )
     } else {
@@ -77,13 +76,16 @@ pub(super) fn emit(
                 out,
                 notice_event(&NoticeEvent {
                     scope: Some(vec![outcome.branch.clone()]),
-                    ..NoticeEvent::info(CODE_UPDATE_PR, format!("{}: {message}", outcome.branch))
+                    ..NoticeEvent::info(
+                        NoticeCode::UpdatePr,
+                        format!("{}: {message}", outcome.branch),
+                    )
                 }),
             )?,
             (Err(reason), true) => emit_built(
                 out,
                 error_event(
-                    ErrorCode::UpdatePrFailed.name(),
+                    ErrorCode::UpdatePrFailed,
                     &format!("{}: {reason}", outcome.branch),
                     None,
                     None,

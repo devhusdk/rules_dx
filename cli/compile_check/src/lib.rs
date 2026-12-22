@@ -12,8 +12,7 @@ use std::sync::Mutex;
 mod lib_tests;
 
 const PREFIX: &str = "compile_check: ";
-const NEXT: &str = "--dx-next--";
-const USAGE: &str = "usage: LOG STATUS [OPTION]... -- STEP [--dx-next-- STEP]...";
+const USAGE: &str = "usage: LOG STATUS [OPTION]... -- STEP";
 
 #[derive(Debug, Default, PartialEq, Eq)]
 struct Replay {
@@ -22,7 +21,7 @@ struct Replay {
     log: String,
     scratch: Option<String>,
     status: String,
-    steps: Vec<Vec<String>>,
+    step: Vec<String>,
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -94,10 +93,7 @@ fn parse(args: &[String]) -> Result<Replay, String> {
         }
     }
     replay.append = append.map(|(idx, dest)| Append { dest, idx, lines });
-    replay.steps = rest
-        .split(|arg| arg == NEXT)
-        .map(<[String]>::to_vec)
-        .collect();
+    replay.step = rest.to_vec();
     Ok(replay)
 }
 
@@ -188,28 +184,20 @@ fn create_scratch(dir: Option<&str>) -> Result<(), String> {
 
 fn run(replay: &Replay) -> Result<(), String> {
     let mut raw = Vec::new();
-    let mut code = 0i32;
-    let steps: &[Vec<String>] = match create_scratch(replay.scratch.as_deref()) {
-        Ok(()) => &replay.steps,
+    let mut step = replay.step.clone();
+    let prepared = create_scratch(replay.scratch.as_deref()).and_then(|()| {
+        replay
+            .append
+            .as_ref()
+            .map_or(Ok(()), |append| apply_append(&mut step, append))
+    });
+    let code = match prepared {
+        Ok(()) => run_step(&step, &mut raw),
         Err(message) => {
             raw.extend_from_slice(format!("{PREFIX}{message}\n").as_bytes());
-            code = 2i32;
-            &[]
+            2i32
         }
     };
-    for (n, step) in steps.iter().enumerate() {
-        let mut current = step.clone();
-        let first_append = replay.append.as_ref().filter(|_| n == 0);
-        if let Some(Err(message)) = first_append.map(|append| apply_append(&mut current, append)) {
-            raw.extend_from_slice(format!("{PREFIX}{message}\n").as_bytes());
-            code = 2i32;
-            break;
-        }
-        code = run_step(&current, &mut raw);
-        if code != 0i32 {
-            break;
-        }
-    }
     let log = aliased(&String::from_utf8_lossy(&raw), &replay.aliases);
     fs::write(&replay.log, log).map_err(|error| format!("{}: {error}", replay.log))?;
     fs::write(&replay.status, format!("{code}\n"))

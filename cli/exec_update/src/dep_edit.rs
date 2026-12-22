@@ -10,9 +10,9 @@ use dx_adopt::module_lock::LockCheckError;
 use dx_ecosystems::UpdateSet;
 use dx_error::DxError;
 use dx_error::code::ErrorCode;
+use dx_error::notice::NoticeCode;
 use dx_exec_core::common::{
-    CODE_UPDATE_SET_SUCCESS, check_stdout_write, dependency_sets_failed, emit_built, emit_event,
-    operational,
+    check_stdout_write, dependency_sets_failed, emit_built, emit_event, operational,
 };
 use dx_exec_core::failure::{Failure, report_failure};
 use dx_exec_reports::uv_tools;
@@ -40,7 +40,7 @@ pub(crate) struct EditVerb {
     pub command: &'static str,
     pub failure_code: ErrorCode,
     pub noop_note: &'static str,
-    pub notice_code: &'static str,
+    pub notice_code: NoticeCode,
     pub noun: &'static str,
 }
 
@@ -856,7 +856,7 @@ fn emit_refreshed(
             notice_event(&NoticeEvent {
                 related_command: Some("update".to_owned()),
                 scope: Some(vec![set_name.to_owned()]),
-                ..NoticeEvent::info(CODE_UPDATE_SET_SUCCESS, refreshed_message)
+                ..NoticeEvent::info(NoticeCode::UpdateSetSuccess, refreshed_message)
             }),
         )?;
         let finished = command_finished(
@@ -1256,7 +1256,6 @@ mod tests {
         }
     }
     use super::*;
-    use dx_exec_core::common::CODE_INVALID_RESULT;
     use dx_plan::args;
     use dx_testing::cli;
     #[cfg(unix)]
@@ -1267,7 +1266,7 @@ mod tests {
     const VERB: EditVerb = EditVerb {
         command: "update",
         noun: "widen",
-        notice_code: "update_widened",
+        notice_code: NoticeCode::UpdateWidened,
         failure_code: ErrorCode::UpdateWidenFailed,
         noop_note: "pinned module lock; no-op success",
     };
@@ -1326,7 +1325,7 @@ mod tests {
             .map(|event| event["event"].as_str().unwrap())
             .collect();
         assert_eq!(kinds, ["notice", "error", "command_finished"], "{events:?}");
-        assert_eq!(events[1]["code"], CODE_INVALID_RESULT);
+        assert_eq!(events[1]["code"], ErrorCode::InvalidResult.name());
     }
 
     #[test]

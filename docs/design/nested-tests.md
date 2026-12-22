@@ -23,6 +23,7 @@ This page fixes which tests may run Bazel inside a test, and how they run.
 - `HOME` and every workspace are under `TEST_TMPDIR`. With a shared root on Linux and macOS, the output user root is `<shared>/out/<hash>`, because `TEST_TMPDIR` can be in memory there. Otherwise it is under `TEST_TMPDIR`.
 - The nested Bazel reads the rc file that the harness writes and `remote.bazelrc` in the shared root. It reads no home, system or workspace rc.
 - Nested actions run with `--spawn_strategy=local`. The test sandbox is the boundary.
+- Only the `e2e` consumer tests in `//tools/ci` pass `--spawn_strategy=processwrapper-sandbox` and the `PATH` of the test. The stage0 C runtime and path mapping need a sandbox, and Gazelle runs `env` from the host.
 - rules_dx reaches the consumer through `local_path_override` on the `module_srcs` runfiles.
 
 ## Shared root

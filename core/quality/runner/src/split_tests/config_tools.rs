@@ -184,7 +184,7 @@ fn scalafix_fixer_reads_the_semanticdb_jars_the_plan_stages() {
 }
 
 #[test]
-fn trivy_config_scans_the_arm_templates_of_the_bicep_files_that_compile() {
+fn trivy_config_scans_the_arm_template_of_each_bicep_file_that_compiles() {
     let bicep = Tool {
         class: "bicep",
         file: "infra/a.bicep",
@@ -193,6 +193,7 @@ fn trivy_config_scans_the_arm_templates_of_the_bicep_files_that_compile() {
     let files = [
         ("infra/a.bicep", "param a string\n"),
         ("infra/b.bicep", "param b\n"),
+        ("infra/c.bicep", "param c string\n"),
     ];
     let fixture = batched_fixture(&bicep, "lint", &files);
     edited(&fixture.request, |doc| {
@@ -207,35 +208,67 @@ fn trivy_config_scans_the_arm_templates_of_the_bicep_files_that_compile() {
     .unwrap();
     let planned = Plan::from_json(&fs::read(&plan_path).unwrap()).unwrap();
     let checks = &planned.stages[0].checks;
-    assert_eq!(checks.len(), 3, "a build per file, then one scan");
-    let arm = |index: usize| format!("{SCRATCH}/dx-bicep-arm/{index}.json");
-    assert_eq!(checks[0].stdout_to.as_deref(), Some(arm(0).as_str()));
-    assert_eq!(checks[1].stdout_to.as_deref(), Some(arm(1).as_str()));
-    assert!(
-        checks[2].optional && checks[2].stdout_to.is_none(),
-        "{:?}",
-        checks[2]
-    );
-    assert_eq!(
-        checks[2].command.argv.last().map(String::as_str),
-        Some(scratch_path(SCRATCH, "dx-bicep-arm").as_str())
-    );
-    let args = |at: usize| checks[at].command.argv[1..].to_vec();
-    let mut built = run(args(0), 0i32, Vec::new());
-    built.stdout = b"{}".to_vec();
-    let broken = run(
-        args(1),
-        1i32,
-        b"/b.bicep(1,1) : Error BCP018: Expected the \"=\" character.".to_vec(),
-    );
-    let mut scanned = run(args(2), 0i32, Vec::new());
-    scanned.stdout = br#"{"Results":[{"Target":"0.json","Misconfigurations":[{"ID":"AVD-AZU-0001","Title":"open","Severity":"HIGH","CauseMetadata":{"StartLine":9}}]}]}"#.to_vec();
-    let mut found = capture(vec![built, broken, scanned]);
+    assert_eq!(checks.len(), 2 * files.len(), "a build and a scan per file");
+    let mut runs = Vec::new();
+    for (index, steps) in checks.chunks(2).enumerate() {
+        let template = format!("dx-bicep-arm/{index}.json");
+        let [build, scan] = steps else {
+            panic!("a build without its scan: {steps:?}");
+        };
+        assert!(!build.if_ok && scan.if_ok, "{steps:?}");
+        assert_eq!(build.stdout_to, Some(format!("{SCRATCH}/{template}")));
+        assert_eq!(
+            scan.command.argv.last(),
+            Some(&scratch_path(SCRATCH, &template))
+        );
+        if index == 1 {
+            runs.push(run(
+                build.command.argv[1..].to_vec(),
+                1i32,
+                b"/b.bicep(1,1) : Error BCP018: Expected the \"=\" character.".to_vec(),
+            ));
+            continue;
+        }
+        let mut built = run(build.command.argv[1..].to_vec(), 0i32, Vec::new());
+        built.stdout = b"{}".to_vec();
+        let mut scanned = run(scan.command.argv[1..].to_vec(), 0i32, Vec::new());
+        scanned.stdout = json!({"Results": [
+            {"Target": "", "Misconfigurations": [{
+                "ID": format!("AZU-000{index}"),
+                "Title": "a default value",
+                "Severity": "HIGH",
+                "CauseMetadata": {"Provider": "Azure", "Service": "storage"},
+            }]},
+            {"Target": format!("{index}.json"), "Misconfigurations": [{
+                "ID": format!("AZU-001{index}"),
+                "Title": "a written value",
+                "Severity": "HIGH",
+                "CauseMetadata": {"StartLine": 9},
+            }]},
+        ]})
+        .to_string()
+        .into_bytes();
+        runs.extend([built, scanned]);
+    }
+    let mut found = capture(runs);
     found.convergence = Convergence::Stable;
     found.rounds = 1;
     let result = parsed(&fixture, &found).unwrap();
-    assert_eq!(result.initial_diagnostics.len(), 1, "{result:?}");
-    assert_eq!(result.initial_diagnostics[0].path, "infra/a.bicep");
+    let placed: Vec<(&str, &str)> = result
+        .initial_diagnostics
+        .iter()
+        .map(|diagnostic| (diagnostic.path.as_str(), diagnostic.rule_id.as_str()))
+        .collect();
+    assert_eq!(
+        placed,
+        [
+            ("infra/a.bicep", "AZU-0000"),
+            ("infra/a.bicep", "AZU-0010"),
+            ("infra/c.bicep", "AZU-0002"),
+            ("infra/c.bicep", "AZU-0012"),
+        ],
+        "{result:?}"
+    );
 }
 
 #[test]

@@ -1,7 +1,7 @@
 use quality_adapter::parsers::bicep::bicep_build_compile_error;
 use quality_adapter::parsers::container_structure_test::parse_container_structure_test;
 use quality_adapter::parsers::opa::parse_opa_check;
-use quality_adapter::parsers::trivy_config::{parse_trivy_config, parse_trivy_report};
+use quality_adapter::parsers::trivy_config::{parse_trivy_report, parse_trivy_source};
 use quality_adapter::parsers::trivy_image_config::parse_trivy_image_config;
 use quality_commands::commands;
 use quality_finding::common::{FileFinding, ParseError};
@@ -282,15 +282,10 @@ pub(super) const TOOLS: &[ToolDef] = &[
                     &severities,
                 );
                 let out = backend.run(tool_id, tool, &invocation, scratch)?;
-                let base = Path::new(name)
-                    .file_name()
-                    .map_or(name.as_str(), |base| base.to_str().unwrap_or(name));
-                let report =
-                    parse_trivy_config(&out.stdout, &out.stderr, out.code, &[name.as_str(), base]);
-                for mut found in parsed(tool_id, report)? {
-                    found.file.clone_from(name);
-                    findings.push(found);
-                }
+                findings.extend(parsed(
+                    tool_id,
+                    parse_trivy_source(&out.stdout, &out.stderr, out.code, name),
+                )?);
             }
             Ok(findings)
         },
@@ -1101,7 +1096,7 @@ fn scan_bicep(
     let scratch = &call.staged.scratch;
     let arm_dir = scratch.root().join(ARM_DIR_REL);
     fs::create_dir_all(&arm_dir).map_err(|err| execution(tool_id, format!("arm dir: {err}")))?;
-    let mut built: Vec<(String, &Path)> = Vec::new();
+    let mut findings = Vec::new();
     for (index, pair) in call.staged.pairs.iter().enumerate() {
         let (workspace, absolute) = (&pair.0, &pair.1);
         let invocation = commands::bicep_build_stdout(bicep, absolute);
@@ -1119,24 +1114,18 @@ fn scan_bicep(
             ));
         }
         let name = format!("{index}.json");
-        fs::write(arm_dir.join(&name), &out.stdout)
+        let template = arm_dir.join(&name);
+        fs::write(&template, &out.stdout)
             .map_err(|err| execution(tool_id, format!("write {name}: {err}")))?;
-        built.push((name, absolute.as_path()));
-    }
-    if built.is_empty() {
-        return Ok(Vec::new());
-    }
-    let names: Vec<&str> = built.iter().map(|entry| entry.0.as_str()).collect();
-    let invocation = commands::trivy_config_check(&call.tool.binary, &arm_dir, cache, severities);
-    let out = backend.run(tool_id, call.tool, &invocation, scratch)?;
-    let report = parse_trivy_config(&out.stdout, &out.stderr, out.code, &names);
-    let mut findings = parsed(tool_id, report)?;
-    for found in &mut findings {
-        if let Some(entry) = built.iter().find(|entry| entry.0 == found.file) {
-            found.file = entry.1.to_string_lossy().into_owned();
+        let scan = commands::trivy_config_check(&call.tool.binary, &template, cache, severities);
+        let scanned = backend.run(tool_id, call.tool, &scan, scratch)?;
+        let report = parse_trivy_source(&scanned.stdout, &scanned.stderr, scanned.code, &name);
+        for mut found in parsed(tool_id, report)? {
+            found.file = absolute.to_string_lossy().into_owned();
+            found.finding.start = TextPosition { line: 1, column: 1 };
+            found.finding.end = None;
+            findings.push(found);
         }
-        found.finding.start = TextPosition { line: 1, column: 1 };
-        found.finding.end = None;
     }
     Ok(findings)
 }

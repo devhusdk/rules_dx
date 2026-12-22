@@ -1,5 +1,7 @@
 use super::common::{FileFinding, ParseError, as_text, code_name, known_spelled, point};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
+use std::ffi::OsStr;
+use std::path::Path;
 
 const TOOL: &str = "trivy_config";
 
@@ -18,11 +20,28 @@ pub fn parse_trivy_config(
     code: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
-    let mut findings = parse_trivy_report(stdout, stderr, code)?;
-    for found in &mut findings {
-        known_spelled(TOOL, files, &found.file)?.clone_into(&mut found.file);
-    }
-    Ok(findings)
+    parse_report(stdout, stderr, code, |target| {
+        known_spelled(TOOL, files, target).map(str::to_owned)
+    })
+}
+
+#[inline]
+pub fn parse_trivy_source(
+    stdout: &[u8],
+    stderr: &[u8],
+    code: Option<i32>,
+    source: &str,
+) -> Result<Vec<FileFinding>, ParseError> {
+    let base = Path::new(source)
+        .file_name()
+        .and_then(OsStr::to_str)
+        .unwrap_or(source);
+    parse_report(stdout, stderr, code, |target| {
+        if !target.is_empty() {
+            let _known = known_spelled(TOOL, &[source, base], target)?;
+        }
+        Ok(source.to_owned())
+    })
 }
 
 #[inline]
@@ -30,6 +49,15 @@ pub fn parse_trivy_report(
     stdout: &[u8],
     stderr: &[u8],
     code: Option<i32>,
+) -> Result<Vec<FileFinding>, ParseError> {
+    parse_report(stdout, stderr, code, |target| Ok(target.to_owned()))
+}
+
+fn parse_report(
+    stdout: &[u8],
+    stderr: &[u8],
+    code: Option<i32>,
+    file_of: impl Fn(&str) -> Result<String, ParseError>,
 ) -> Result<Vec<FileFinding>, ParseError> {
     if code != Some(0i32) {
         return Err(ParseError::shape(
@@ -54,13 +82,17 @@ pub fn parse_trivy_report(
     };
     let mut findings = Vec::new();
     for result in results {
-        let target = text(result, "Target")?;
+        let target = result
+            .get("Target")
+            .and_then(serde_json::Value::as_str)
+            .ok_or_else(|| ParseError::shape(TOOL, "missing Target"))?;
         let misconfigurations = match result.get("Misconfigurations") {
             None | Some(&serde_json::Value::Null) => continue,
             Some(list) => list
                 .as_array()
                 .ok_or_else(|| ParseError::shape(TOOL, "Misconfigurations is not an array"))?,
         };
+        let file = file_of(target)?;
         for entry in misconfigurations {
             let severity = match text(entry, "Severity")? {
                 "CRITICAL" | "HIGH" => ToolSeverity::Error,
@@ -89,7 +121,7 @@ pub fn parse_trivy_report(
                     column: 1,
                 });
             findings.push(FileFinding {
-                file: target.to_owned(),
+                file: file.clone(),
                 finding: Finding {
                     tool_id: TOOL.to_owned(),
                     rule_id: text(entry, "ID")?.to_owned(),
@@ -112,6 +144,8 @@ mod tests {
     use super::*;
 
     const DIRTY: &str = r#"{"SchemaVersion":2,"Results":[{"Target":"Dockerfile","Class":"config","Type":"dockerfile","MisconfSummary":{"Successes":0,"Failures":2},"Misconfigurations":[{"ID":"DS-0002","Title":"Image user should not be 'root'","Severity":"HIGH","CauseMetadata":{"StartLine":1,"EndLine":3}},{"ID":"DS-0026","Title":"No HEALTHCHECK defined","Severity":"LOW","CauseMetadata":{}}]}]}"#;
+
+    const STORAGE_ACCOUNT_WITHOUT_PROPERTIES: &str = r#"{"SchemaVersion":2,"Results":[{"Target":"","Class":"config","Type":"azure-arm","MisconfSummary":{"Successes":0,"Failures":4},"Misconfigurations":[{"ID":"AZU-0011","Title":"The minimum TLS version for Storage Accounts should be TLS1_2 or higher","Severity":"CRITICAL","Status":"FAIL","CauseMetadata":{"Provider":"Azure","Service":"storage"}},{"ID":"AZU-0057","Title":"Storage account should have logging enabled","Severity":"MEDIUM","Status":"FAIL","CauseMetadata":{"Provider":"Azure","Service":"storage"}},{"ID":"AZU-0058","Title":"Storage account should use geo-redundant replication","Severity":"LOW","Status":"FAIL","CauseMetadata":{"Provider":"Azure","Service":"storage"}},{"ID":"AZU-0059","Title":"Storage account should have secure transfer and minimum TLS version configured","Severity":"HIGH","Status":"FAIL","CauseMetadata":{"Provider":"Azure","Service":"storage"}}]},{"Target":"0.json","Class":"config","Type":"azure-arm","MisconfSummary":{"Successes":6,"Failures":2},"Misconfigurations":[{"ID":"AZU-0012","Title":"The default action on Storage account network rules should be set to deny","Severity":"CRITICAL","Status":"FAIL","CauseMetadata":{"Provider":"Azure","Service":"storage","StartLine":12,"EndLine":21,"Occurrences":[{"Filename":"0.json","Location":{"StartLine":1,"EndLine":23}},{"Filename":"0.json","Location":{}}]}},{"ID":"AZU-0061","Title":"Storage account should have infrastructure encryption enabled","Severity":"MEDIUM","Status":"FAIL","CauseMetadata":{"Provider":"Azure","Service":"storage","StartLine":12,"EndLine":21,"Occurrences":[{"Filename":"0.json","Location":{"StartLine":1,"EndLine":23}},{"Filename":"0.json","Location":{}}]}}]}]}"#;
 
     #[test]
     fn a_clean_run_has_no_results() {
@@ -145,6 +179,61 @@ mod tests {
         let findings = parse_trivy_config(medium.as_bytes(), b"", Some(0i32), &["Dockerfile"])
             .expect("parsed");
         assert_eq!(findings[0].finding.severity, ToolSeverity::Warning);
+    }
+
+    #[test]
+    fn a_result_without_a_file_name_belongs_to_the_only_source() {
+        let report = STORAGE_ACCOUNT_WITHOUT_PROPERTIES.as_bytes();
+        let findings =
+            parse_trivy_source(report, b"", Some(0i32), "dx-bicep-arm/0.json").expect("parsed");
+        let found: Vec<(&str, &str, ToolSeverity, u64)> = findings
+            .iter()
+            .map(|found| {
+                let finding = &found.finding;
+                (
+                    found.file.as_str(),
+                    finding.rule_id.as_str(),
+                    finding.severity,
+                    finding.start.line,
+                )
+            })
+            .collect();
+        assert_eq!(
+            found,
+            [
+                ("dx-bicep-arm/0.json", "AZU-0011", ToolSeverity::Error, 1),
+                ("dx-bicep-arm/0.json", "AZU-0057", ToolSeverity::Warning, 1),
+                ("dx-bicep-arm/0.json", "AZU-0058", ToolSeverity::Info, 1),
+                ("dx-bicep-arm/0.json", "AZU-0059", ToolSeverity::Error, 1),
+                ("dx-bicep-arm/0.json", "AZU-0012", ToolSeverity::Error, 12),
+                ("dx-bicep-arm/0.json", "AZU-0061", ToolSeverity::Warning, 12),
+            ]
+        );
+        for files in [&["0.json"][..], &["0.json", "1.json"]] {
+            assert!(
+                parse_trivy_config(report, b"", Some(0i32), files).is_err(),
+                "{files:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_target_that_is_missing_or_not_the_source_is_an_error() {
+        let target = |value: &str| {
+            format!(r#"{{"Results":[{{{value}"Misconfigurations":[]}}]}}"#).into_bytes()
+        };
+        for (value, accepted) in [
+            (r#""Target":"","#, true),
+            (r#""Target":"main.tf","#, true),
+            (r#""Target":"infra/main.tf","#, true),
+            (r#""Target":"other/main.tf","#, false),
+            (r#""Target":null,"#, false),
+            (r#""Target":[],"#, false),
+            ("", false),
+        ] {
+            let parsed = parse_trivy_source(&target(value), b"", Some(0i32), "infra/main.tf");
+            assert_eq!(parsed.is_ok(), accepted, "{value}: {parsed:?}");
+        }
     }
 
     #[test]

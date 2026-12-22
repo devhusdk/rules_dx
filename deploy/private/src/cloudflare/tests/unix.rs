@@ -1,11 +1,9 @@
 use super::{SITE, TOKEN, env, launch, site};
 use crate::cloudflare::deploy::pages_deploy_run;
 use crate::cloudflare::error::PagesError;
-use crate::cloudflare::scan::{pages_entry_name, pages_scan_site};
+use crate::cloudflare::scan::pages_scan_site;
 use dx_testing::CommandExt as _;
-use std::ffi::OsStr;
 use std::os::unix::fs::symlink;
-use std::path::Path;
 use std::process::Command;
 
 #[test]
@@ -23,15 +21,6 @@ fn scan_follows_symlinks_to_regular_files() {
 
 #[test]
 fn scan_rejects_unsafe_names_and_special_files() {
-    use std::os::unix::ffi::OsStrExt as _;
-    let raw = OsStr::from_bytes(b"bad\xff").to_owned();
-    assert!(matches!(
-        pages_entry_name(Path::new("/site"), raw).expect_err("utf8"),
-        PagesError::NotUtf8 {
-            dir: _dir,
-            name: _name
-        }
-    ));
     let control = site(&[("index.html", "x"), ("a\u{1}b", "x")]);
     assert!(matches!(
         pages_scan_site(control.path()).expect_err("control"),

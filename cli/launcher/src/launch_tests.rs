@@ -2,6 +2,7 @@ use crate::launch::{
     Item, Plan, arguments, child_env, command, copy_into, descriptor_candidates, descriptor_keys,
     descriptor_path, exec_path_copy, parse, plan, run, run_with, runfiles_env,
 };
+use core::slice;
 use dx_path_resolve::Resolver;
 use dx_testing::CommandExt as _;
 use std::env::current_dir;
@@ -449,25 +450,21 @@ fn command_sets_descriptor_env() {
     );
 }
 
-#[cfg(unix)]
 #[test]
 fn command_forwards_non_utf8_arguments() {
-    use std::os::unix::ffi::{OsStrExt as _, OsStringExt as _};
     let plan = Plan {
         args: Vec::new(),
         program: PathBuf::from("prog"),
     };
-    let raw = OsString::from_vec(vec![0x66, 0xff, 0x6f]);
+    let raw = dx_test_scratch::non_utf8_name("f", "o");
     let built = command(
         &plan,
         &[],
         &[],
         ("RUNFILES_DIR", PathBuf::from("/r")),
-        &[raw],
+        slice::from_ref(&raw),
     );
-    let args: Vec<_> = built.get_args().collect();
-    assert_eq!(args.len(), 1);
-    assert_eq!(args[0].as_bytes(), &[0x66, 0xff, 0x6f]);
+    assert_eq!(built.get_args().collect::<Vec<_>>(), [raw.as_os_str()]);
 }
 
 #[test]

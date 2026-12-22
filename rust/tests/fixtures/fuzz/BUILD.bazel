@@ -13,7 +13,6 @@ package(
 rust_fuzz_test(
     name = "parse_fuzz",
     srcs = ["parse_fuzz.rs"],
-    allow_unsafe_code = True,
     crate_root = "parse_fuzz.rs",
     libfuzzer_sys = "@dx_rust_fixture_crates//libfuzzer-sys",
 )

@@ -1517,6 +1517,7 @@ crates_config_content_tests(name = "crates_config_content")
 
 rubygems_deploy(
     name = "rubygems_demo",
+    testonly = True,
     gem = "//deploy/tests/fixtures/ruby_gem:rubygems_demo_gem",
 )
 
@@ -1534,6 +1535,7 @@ deploy_verify_test(
 
 hex_deploy(
     name = "hex_demo",
+    testonly = True,
     srcs = ["//deploy/tests/fixtures/hex_package"],
 )
 

@@ -42,7 +42,7 @@ This page fixes which tests may run Bazel inside a test, and how they run.
 - `remote.bazelrc` is no input of the test. A read-only cache cannot change a result, so CI and local runs share test cache keys.
 - The credential helper reads the key from a file next to it. No key reaches the rc, the test environment, the logs or the build events.
 - With a remote cache the server starts with `--experimental_remote_repo_contents_cache`, so it takes the external repositories that the outer CI builds uploaded.
-- An `--incompatible_*` flag that changes Starlark semantics goes in the preset, not in the root `.bazelrc`. It is part of the repo contents cache key, which must be the same in the outer and the nested Bazel.
+- The repo contents cache key must be the same in the outer and the nested Bazel, or the nested server fetches every repository again. The key holds each flag that changes Starlark semantics and each `--repo_env` value that the repository rule declares. An `--incompatible_*` flag that changes Starlark semantics therefore goes in the preset, not in the root `.bazelrc`, and a nested command passes no such flag, `--nocheck_bzl_visibility` included.
 
 ## Logs
 

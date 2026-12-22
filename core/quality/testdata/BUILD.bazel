@@ -97,7 +97,6 @@ exports_files(
     ],
     visibility = [
         "//core/modules:__pkg__",
-        "//core/modules/tests:__pkg__",
         "//core/quality:__pkg__",
         "//core/quality:__subpackages__",
         "//tools/ci:__pkg__",
@@ -108,6 +107,14 @@ copy_file(
     name = "vale_profile",
     src = "//core/quality/configs/vale:config.ini",
     out = "vale_profile/.vale.ini",
+)
+
+copy_file(
+    name = "prebuilt_guard",
+    testonly = True,
+    src = "//tools/testing/consumer:generated/prebuilt_guard.bzl",
+    out = "prebuilt_guard.bzl",
+    visibility = ["//tools/testing/consumer:__pkg__"],
 )
 
 genrule(
@@ -1320,13 +1327,11 @@ quality_family(
 
 quality_family(
     name = "tool_override_dart_family",
-    disabled = [
-        "audit",
-        "typecheck",
-    ],
+    disabled = ["audit"],
     family_id = "dart",
     format = ["dart"],
     lint = ["dart"],
+    typecheck = ["dart"],
 )
 
 quality_family(
@@ -1783,6 +1788,7 @@ quality_exec_key_workspace_test(
 
 quality_typecheck_runner_test(
     name = "quality_typecheck_runner_test",
+    size = "small",
     target_under_test = "//core/quality/tests/fixtures/consumer_policy:clean_toml",
 )
 

@@ -7,7 +7,9 @@
 
 constexpr int kDxBlock = 256;
 
-inline int dx_grid(int n) { return (n + kDxBlock - 1) / kDxBlock; }
+inline unsigned int dx_grid(int n) {
+  return static_cast<unsigned int>((n + kDxBlock - 1) / kDxBlock);
+}
 
 inline size_t dx_bytes(int n) { return static_cast<size_t>(n) * sizeof(int); }
 
@@ -19,17 +21,16 @@ __host__ __device__ inline int dx_stencil_at(int n, const int *in, int i) {
   return left + in[i] + right;
 }
 
-inline int *dx_device_copy(int n, const int *host) {
-  int *device = nullptr;
-  if (cudaMalloc(&device, dx_bytes(n)) != cudaSuccess) {
-    return nullptr;
-  }
-  if (host != nullptr && cudaMemcpy(device, host, dx_bytes(n),
-                                    cudaMemcpyHostToDevice) != cudaSuccess) {
-    cudaFree(device);
-    return nullptr;
-  }
-  return device;
+// Allocates `*device` and fills it from `host` unless that is null. Free
+// `*device` with dx_device_free, also after a failure.
+inline bool dx_device_copy(int n, const int *host, int **device) {
+  return cudaMalloc(device, dx_bytes(n)) == cudaSuccess &&
+         (host == nullptr || cudaMemcpy(*device, host, dx_bytes(n),
+                                        cudaMemcpyHostToDevice) == cudaSuccess);
+}
+
+inline bool dx_device_free(void *device) {
+  return cudaFree(device) == cudaSuccess;
 }
 
 #endif

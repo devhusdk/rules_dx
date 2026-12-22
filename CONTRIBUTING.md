@@ -152,7 +152,6 @@ Use these steps when you or an agent start from a fresh Linux checkout, such as 
    ```sh
    ~/.cache/dx/bazelisk/*/bazel shutdown
    cd "$(dx worktree add <branch> --create=origin/main --path-only)"
-   dx --version
    ```
 
    The slot gets a copy of your `user.bazelrc`. The copy leaves out `startup` lines that set `--output_base`.

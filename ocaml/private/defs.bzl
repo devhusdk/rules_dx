@@ -294,6 +294,11 @@ def _library_shape(name, upstream_rule, forward_rule, srcs, visibility, kwargs, 
     upstream_rule(name = name + "_upstream", visibility = ["//visibility:private"], **upstream)
     forward_rule(name = name, upstream = ":" + name + "_upstream", srcs = srcs, visibility = visibility, **dict(dx_wrap_forward_kwargs(kwargs), **forward_extra))
 
+def _strict_kwargs(kwargs):
+    opts = warning_opts(bin_annot_opts(kwargs.get("opts")), kwargs.get("warnings_as_errors"))
+    kwargs, warning_flags = dx_warnings_as_errors(kwargs, WARNINGS_AS_ERRORS_OPTS)
+    return dict(kwargs, opts = opts + warning_flags)
+
 def ocaml_module(name, struct, sig = None, visibility = None, instrument_coverage = True, coverage_ppx = False, **kwargs):
     """Thin wrapper over the rules_ocaml ocaml_module rule with bisect_ppx coverage unless instrument_coverage is False."""
     if sig != None:
@@ -302,16 +307,14 @@ def ocaml_module(name, struct, sig = None, visibility = None, instrument_coverag
         module_name = ocaml_default_module_name(name, sig)
         if module_name != None:
             kwargs["module_name"] = module_name
-    kwargs, warning_flags = dx_warnings_as_errors(kwargs, WARNINGS_AS_ERRORS_OPTS)
-    kwargs["opts"] = warning_opts(bin_annot_opts(kwargs.get("opts"))) + warning_flags
+    kwargs = _strict_kwargs(kwargs)
     if instrument_coverage:
         kwargs = ocaml_coverage_kwargs(kwargs, struct, native.package_name(), coverage_ppx)
     _library_shape(name, _ocaml_module, _module_forward, owned_sources(struct, sig), visibility, dict(kwargs, struct = struct), {"instrument_coverage": instrument_coverage})
 
 def ocaml_signature(name, src, visibility = None, **kwargs):
     """Thin wrapper over the rules_ocaml ocaml_signature rule."""
-    kwargs, warning_flags = dx_warnings_as_errors(kwargs, WARNINGS_AS_ERRORS_OPTS)
-    kwargs["opts"] = warning_opts(bin_annot_opts(kwargs.get("opts"))) + warning_flags
+    kwargs = _strict_kwargs(kwargs)
     _library_shape(name, _ocaml_signature, _signature_forward, owned_sources(src), visibility, dict(kwargs, src = src))
 
 def ocaml_library(name, visibility = None, **kwargs):

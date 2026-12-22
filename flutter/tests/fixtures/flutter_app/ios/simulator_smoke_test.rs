@@ -139,7 +139,7 @@ fn the_app_launches_on_the_booted_template() {
     let udid = template(&tools, &env("DX_SIMCTL_DEVICE_TYPE"), &runtime)
         .unwrap_or_else(|failure| panic!("{}", failure.message));
     step(start, "find");
-    let deadline = Instant::now() + Duration::from_secs(40);
+    let deadline = Instant::now() + dx_test_wait::time_left();
 
     let scratch = dx_test_scratch::tempdir("simulator_app");
     let app = bundle(&env("DX_SIMCTL_APP"), scratch.path());

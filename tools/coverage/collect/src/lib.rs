@@ -137,7 +137,7 @@ impl Context {
 fn collect_all() -> Result<(), String> {
     let coverage_dir = PathBuf::from(required("COVERAGE_DIR")?);
     let execroot = PathBuf::from(required("ROOT")?);
-    let runfiles_dir = env::var("RUNFILES_DIR").ok().map(|dir| {
+    let runfiles_dir = env::var("TEST_SRCDIR").ok().map(|dir| {
         let path = PathBuf::from(dir);
         if path.is_absolute() {
             path

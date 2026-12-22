@@ -80,7 +80,7 @@ func (l *phpLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolv
 	for _, s := range specs {
 		seen[s.Imp] = true
 	}
-	for _, src := range r.AttrStrings("autoload_files") {
+	for _, src := range common.LocalSources(f, r, "autoload_files") {
 		if !isSupported(src) {
 			continue
 		}

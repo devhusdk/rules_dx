@@ -10,8 +10,8 @@ use quality_adapter::line_col_to_byte;
 use quality_exec_schema::schema::{ParseStage, Run, UpstreamReports};
 use quality_exec_schema::scratch::Scratch;
 use quality_exec_schema::{Root, tokenized};
-use quality_finding::common::{FileFinding, ParseError};
-use quality_finding::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
+use quality_finding::common::{FileFinding, ParseError, unplaced};
+use quality_finding::{ColumnEncoding, Finding, Place, TextPosition, ToolSeverity};
 use std::collections::BTreeMap;
 use std::env;
 use std::fs;
@@ -655,6 +655,20 @@ fn clamp_lands_past_a_non_ascii_last_line_in_every_column_encoding() {
             "{encoding:?}"
         );
     }
+}
+
+#[test]
+fn clamp_leaves_a_finding_on_the_whole_file() {
+    let mut found = unplaced(
+        "buildifier",
+        &["BUILD.bazel"],
+        String::new(),
+        "unreadable".to_owned(),
+        ToolSeverity::Error,
+    )
+    .unwrap();
+    clamp_to_text(&mut found.finding, "x = 1\n");
+    assert_eq!(found.finding.place(), Place::File);
 }
 
 #[test]
@@ -1640,12 +1654,12 @@ fn helm_places_rendered_findings_on_templates_and_subcharts_on_chart_yaml() {
         Ok(vec![
             (
                 "c/templates/a.yaml".to_owned(),
-                Some(0),
+                None,
                 "/spec: missing".to_owned()
             ),
             (
                 "c/Chart.yaml".to_owned(),
-                Some(0),
+                None,
                 "rendered charts/sub/templates/b.yaml: /spec: missing".to_owned()
             ),
         ])
@@ -1983,29 +1997,35 @@ fn only_a_failure_in_dependencies_alone_fails_the_stage() {
     };
     let broken = "import failed:\n    ./lib/g.cue:2:5\n";
     let conflict = "conflict:\n    ./b.cue:1:1\n";
-    let found = |second: &str| {
+    let diagnosed = |runs: &[Run]| {
         diagnose(
             &stage,
-            &[run(0, "m/a.cue", broken), run(1, "m/b.cue", second)],
+            runs,
             &files,
             &BTreeMap::from([(&module, &String::new()), (&dependency, &String::new())]),
             &staged.scratch,
             &staged.execroot,
         )
     };
-    let owned: Vec<String> = found(conflict)
+    let owned: Vec<String> = diagnosed(&[run(0, "m/a.cue", broken), run(1, "m/b.cue", conflict)])
         .unwrap()
         .into_iter()
         .map(|diagnostic| diagnostic.path)
         .collect();
     assert_eq!(owned, ["m/b.cue"]);
-    assert_eq!(
-        found(broken).unwrap_err().failure,
-        Failure::Execution {
-            detail: "cue failed in dependencies before the owned files were checked: m/lib/g.cue:2:5: import failed".to_owned(),
-            tool_id: "cue".to_owned(),
-        }
-    );
+    for (place, shown) in [("2:5", "m/lib/g.cue:2:5"), ("0:0", "m/lib/g.cue")] {
+        let failed = format!("import failed:\n    ./lib/g.cue:{place}\n");
+        let runs = [run(0, "m/a.cue", &failed), run(1, "m/b.cue", &failed)];
+        assert_eq!(
+            diagnosed(&runs).unwrap_err().failure,
+            Failure::Execution {
+                detail: format!(
+                    "cue failed in dependencies before the owned files were checked: {shown}: import failed"
+                ),
+                tool_id: "cue".to_owned(),
+            }
+        );
+    }
 }
 
 #[test]

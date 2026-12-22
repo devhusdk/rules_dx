@@ -99,7 +99,7 @@ use quality_exec_schema::schema::{ParseStage, Run};
 use quality_exec_schema::scratch::Scratch;
 use quality_exec_schema::{Root, detokenized};
 use quality_finding::common::{FileFinding, ParseError, known_lexical};
-use quality_finding::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
+use quality_finding::{ColumnEncoding, Finding, Place, TextPosition, ToolSeverity};
 use quality_manifest::kubernetes_preflight::{self, Document};
 use quality_manifest::problem::Problem;
 use quality_manifest::rendered::join_rel;
@@ -613,7 +613,9 @@ fn buildifier(
 }
 
 fn clamp_to_text(finding: &mut Finding, text: &str) {
-    let start = finding.start;
+    let Place::Range { start, .. } = finding.place() else {
+        return;
+    };
     let encoding = finding.encoding;
     if line_col_to_byte(text, start.line, start.column, encoding).is_some() {
         return;
@@ -884,6 +886,9 @@ fn ty(tool_id: &str, out: &Output, batch: &Batch<'_>) -> Result<Vec<FileFinding>
 }
 
 fn in_cell(tool_id: &str, rel: &str, text: &[u8], finding: &mut Finding) -> Result<(), Failure> {
+    let Place::Range { end, start } = finding.place() else {
+        return Ok(());
+    };
     let unreadable = |detail: String| Failure::Execution {
         detail: format!("{rel}: {detail}"),
         tool_id: tool_id.to_owned(),
@@ -897,7 +902,7 @@ fn in_cell(tool_id: &str, rel: &str, text: &[u8], finding: &mut Finding) -> Resu
     let script: PythonScript = notebook
         .python_script()
         .ok_or_else(|| unreadable("unreadable cell source".to_owned()))?;
-    let (cell, row) = script.cell_row(finding.start.line).ok_or_else(unplaced)?;
+    let (cell, row) = script.cell_row(start.line).ok_or_else(unplaced)?;
     let place = |position: TextPosition| {
         let (end_cell, end_row) = script.cell_row(position.line).ok_or_else(unplaced)?;
         let (target_row, target_column) = if end_cell == cell {
@@ -910,8 +915,8 @@ fn in_cell(tool_id: &str, rel: &str, text: &[u8], finding: &mut Finding) -> Resu
             .map(|(line, column)| TextPosition { column, line })
             .ok_or_else(unplaced)
     };
-    finding.start = place(finding.start)?;
-    finding.end = finding.end.map(place).transpose()?;
+    finding.start = place(start)?;
+    finding.end = end.map(place).transpose()?;
     finding.message = format!("cell {cell}, line {row}: {}", finding.message);
     Ok(())
 }
@@ -923,12 +928,11 @@ pub fn remote_schema(text: &[u8]) -> Option<String> {
         .filter(|url| url.starts_with("https://") || url.starts_with("http://"))
 }
 
-fn at_start(mut found: FileFinding, rendered: Option<&str>) -> FileFinding {
+fn on_file(mut found: FileFinding, rendered: Option<&str>) -> FileFinding {
     if let Some(path) = rendered {
         found.finding.message = format!("rendered {path}: {}", found.finding.message);
     }
-    found.finding.start = TextPosition { line: 1, column: 1 };
-    found.finding.end = None;
+    found.finding.start = TextPosition::FILE;
     found
 }
 
@@ -978,7 +982,7 @@ pub fn parse_helm(
         } else if !batch.names.contains(&each.file.as_str()) {
             each.finding.message = format!("{} ({})", each.finding.message, each.file);
             fallback.clone_into(&mut each.file);
-            each.finding.start = TextPosition { line: 1, column: 1 };
+            each.finding.start = TextPosition::FILE;
         }
     }
     Ok(found)
@@ -1006,7 +1010,7 @@ fn rendered_findings<'a>(
             checked
                 .problems
                 .into_iter()
-                .map(|problem| at_start(preflight_finding(VALIDATOR, name, problem), moved)),
+                .map(|problem| on_file(preflight_finding(VALIDATOR, name, problem), moved)),
         );
         if moved.is_some() {
             alone.push((moved, vec![(name, checked.documents)]));
@@ -1032,7 +1036,7 @@ fn rendered_findings<'a>(
         found.extend(
             document_findings(VALIDATOR, out, cwd, files)?
                 .into_iter()
-                .map(|each| at_start(each, *moved)),
+                .map(|each| on_file(each, *moved)),
         );
     }
     Ok(found)
@@ -1129,11 +1133,11 @@ fn bicep_syntax(
         parse_bicep_lint(&out.stdout, out.code, &known).map_err(|err| failure(tool_id, err))?;
     match bicep_syntax_error(&linted, name) {
         Some(error) => {
-            let start = error.finding.start;
+            let shown = error.finding.start.shown_in(rel);
             Err(Failure::Execution {
                 detail: format!(
-                    "{rel}:{}:{} does not parse: {} {}",
-                    start.line, start.column, error.finding.rule_id, error.finding.message
+                    "{shown} does not parse: {} {}",
+                    error.finding.rule_id, error.finding.message
                 ),
                 tool_id: tool_id.to_owned(),
             })
@@ -1216,7 +1220,7 @@ fn terraform_preflight(
                     .replace('\\', "/");
                 let first = batch.names.first().copied().unwrap_or_default();
                 let message = format!("{shown}:{}: {}", problem.line, problem.message);
-                (first, 1, 1, message)
+                (first, 0, 0, message)
             };
             preflight_finding(
                 tool_id,
@@ -1243,7 +1247,7 @@ fn trivy_arm(tool_id: &str, out: &Output, batch: &Batch<'_>) -> Result<Vec<FileF
         .into_iter()
         .map(|Reported { mut found, .. }| {
             name.clone_into(&mut found.file);
-            at_start(found, None)
+            on_file(found, None)
         })
         .collect())
 }
@@ -1282,7 +1286,7 @@ fn trivy_chart(
                 )
             })?;
             name.clone_into(&mut found.file);
-            Ok(at_start(found, rendered.then_some(target.as_str())))
+            Ok(on_file(found, rendered.then_some(target.as_str())))
         })
         .collect()
 }
@@ -1322,7 +1326,7 @@ fn trivy_terraform(
                 found.finding.message =
                     format!("{} (Trivy names no file in {place})", found.finding.message);
             }
-            findings.push(found);
+            findings.push(on_file(found, None));
             continue;
         }
         if !terraform_preflight::is_terraform(Path::new(&found.file)) {
@@ -1348,10 +1352,11 @@ fn trivy_terraform(
                 .unwrap_or(path)
                 .to_string_lossy()
                 .replace('\\', "/");
-            found.finding.message = format!(
-                "{shown}:{}: {}",
-                found.finding.start.line, found.finding.message
-            );
+            let shown = match found.finding.place() {
+                Place::File => shown,
+                Place::Range { start, .. } => format!("{shown}:{}", start.line),
+            };
+            found.finding.message = format!("{shown}: {}", found.finding.message);
             found.finding.start = at.start;
             found.finding.end = at.end;
             name.clone_into(&mut found.file);
@@ -1428,10 +1433,10 @@ pub fn owned_findings(
             .iter()
             .find(|pair| pair.0 == each.file && !staged.contains(&pair.0));
         if let Some((_, rel)) = dependency {
-            let start = each.finding.start;
             let _unused = dependencies.insert(format!(
-                "{rel}:{}:{}: {}",
-                start.line, start.column, each.finding.message
+                "{}: {}",
+                each.finding.start.shown_in(rel),
+                each.finding.message
             ));
         } else if !owned.contains(&each) {
             owned.push(each);

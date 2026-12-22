@@ -114,6 +114,7 @@ fn positioned(row: u64, message: &str) -> (u64, &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use quality_finding::Place;
 
     const DIRTY: &str = "src/sub/dirty.erl:5:no_debug_call:At line 5, column 12, an unexpected debug call to 'io:format/2' was found.\nsrc/sub/dirty.erl:5:function_naming_convention:At line 5, column 1, the name of function \"myFun\" is not acceptable by regular expression '^[a-z](_?[a-z0-9]+)*(_test_)?$'.\n";
 
@@ -193,12 +194,12 @@ mod tests {
             &files,
         )
         .expect("parsed");
-        assert_eq!(other_line[0].finding.start.line, 1);
+        assert_eq!(other_line[0].finding.place(), Place::File);
         assert_eq!(other_line[0].finding.message, "At line 9, column 4, far");
     }
 
     #[test]
-    fn elvis_shows_a_whole_file_finding_on_the_first_line() {
+    fn elvis_shows_a_whole_file_finding_on_the_file() {
         let files = ["src/BadName.erl", "src/god.erl"];
         let out = "src/god.erl:-1:no_god_modules:This module's function count (30) is higher than the configured limit (limit: 25).\nsrc/BadName.erl:-1:module_naming_convention:The name of this module is not acceptable by regular expression '^[a-z](_?[a-z0-9]+)*(_SUITE)?$'.\n";
         let findings =
@@ -208,8 +209,7 @@ mod tests {
             .map(|entry| {
                 (
                     entry.file.as_str(),
-                    entry.finding.start.line,
-                    entry.finding.start.column,
+                    entry.finding.place(),
                     entry.finding.rule_id.as_str(),
                 )
             })
@@ -217,8 +217,8 @@ mod tests {
         assert_eq!(
             shown,
             [
-                ("src/BadName.erl", 1, 1, "module_naming_convention"),
-                ("src/god.erl", 1, 1, "no_god_modules"),
+                ("src/BadName.erl", Place::File, "module_naming_convention"),
+                ("src/god.erl", Place::File, "no_god_modules"),
             ]
         );
         assert_eq!(

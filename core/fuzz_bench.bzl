@@ -1,5 +1,7 @@
 """Shared argument handling for the fuzz and bench macros."""
 
+load("//core:wrapper.bzl", "dx_upstream_tags")
+
 visibility(["//cc/...", "//core/...", "//csharp/...", "//d/...", "//dart/...", "//elixir/...", "//erlang/...", "//fsharp/...", "//go/...", "//haskell/...", "//java/...", "//javascript/...", "//julia/...", "//lua/...", "//ocaml/...", "//perl/...", "//php/...", "//python/...", "//ruby/...", "//rust/...", "//swift/...", "//typescript/...", "//zig/..."])
 
 DEFAULT_SIZE = "small"
@@ -28,6 +30,26 @@ def merge_tags(tags, *extra):
         if tag not in out:
             out.append(tag)
     return out
+
+def dx_bench_lib(name, lib_rule, tags):
+    """Declares the private <name>_dx_bench harness library with `lib_rule` and returns its label."""
+    lib = name + "_dx_bench"
+    lib_rule(
+        name = lib,
+        testonly = True,
+        tags = dx_upstream_tags(tags),
+        visibility = ["//visibility:private"],
+    )
+    return ":" + lib
+
+def dx_lib_bench_test(name, lib_rule, test, kwargs, tags = None, deps_attr = "deps"):
+    """Declares the `test` that dx bench runs, with the harness library of `lib_rule` added to its `deps_attr`."""
+    deps = (kwargs.get(deps_attr) or []) + [dx_bench_lib(name, lib_rule, tags)]
+    test(
+        name = name,
+        tags = merge_tags(tags, "dx-bench"),
+        **with_default_size(kwargs | {deps_attr: deps})
+    )
 
 def dx_bench_test(
         name,

@@ -74,18 +74,6 @@ exports_files(
     ],
 )
 
-test_suite(
-    name = "all",
-    tests = [
-        ":update_unit_test",
-        "//core/quality/artifacts/acquire_test",
-        "//core/quality/artifacts/tests:corpus_coverage",
-        "//core/quality/artifacts/tests:metadata",
-        "//core/quality/artifacts/tests/hub:hub_selection_analysis",
-        "//core/quality/artifacts/tests/hub:hub_selection_unit",
-    ],
-)
-
 real_source_target(
     name = "corpus_python",
     python_srcs = ["update.py"],
@@ -102,7 +90,6 @@ real_source_target(
         "hub.bzl",
         "hub_render.bzl",
         "metadata_tests.bzl",
-        "ocaml_duniverse.bzl",
         "tool_repo.bzl",
     ],
     tags = ["corpus"],

@@ -5,6 +5,8 @@ load("//core:rlocation.bzl", "repo_relative_path")
 load("//core/quality:sources.bzl", "language_helper_admits")
 load("//tools/docs/ir:shard.bzl", "extract_shard_action")
 
+visibility("private")
+
 def _source_row(file):
     """Returns the candidate row of one source for the griffe driver, or None for other files."""
     if file.extension not in ("py", "pyi"):

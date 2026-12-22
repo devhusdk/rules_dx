@@ -11,7 +11,7 @@ type ClassLangSpec struct {
 	LanguageName   string
 	LibraryKind    string
 	MainRule       string
-	Variant        *KindVariant
+	Android        bool
 	DefsPackage    string
 	UnresolvedHint string
 	Exts           []string
@@ -85,19 +85,13 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 				Candidates:   s.Candidates,
 				OrderSrcs:    s.OrderSrcs,
 				MakeRule:     s.MakeRule,
-				Variant:      s.Variant,
+				Android:      s.Android,
 				OwnsByName:   s.OwnsByName,
 				Wrap:         WrapImportSet,
 				Tests:        tests,
 				Parsed:       parsed,
 			}, rep)
 		},
-	}
-	if v := s.Variant; v != nil {
-		spec.Kinds[v.Kind] = LibraryKindInfo()
-		spec.ExtraKinds = []string{v.Kind}
-		spec.IndexKinds = []string{v.Kind}
-		spec.KindDefs = map[string]string{v.Kind: v.DefsPackage}
 	}
 	if tests != nil {
 		if s.TestClass {
@@ -111,21 +105,21 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 		spec.Identity = identity
 	}
 	if s.PackageIDs {
-		spec.Source = func(path string) ([]string, SourceAPI) {
+		spec.Source = func(path string) ([]string, SourceAPI, error) {
 			src, ok := parsed[path]
 			if ok {
 				delete(parsed, path)
 			} else {
-				content, err := ReadSource(path)
-				if err != nil {
-					return nil, SourceAPI{}
+				content, err := ReadOptional(path)
+				if content == nil {
+					return nil, SourceAPI{}, err
 				}
 				src = s.Parse(content)
 			}
 			if src.PackageErr != nil || src.Package == "" {
-				return nil, src.API
+				return nil, src.API, nil
 			}
-			return []string{src.Package, src.Package + "." + identity(filepath.Base(path))}, src.API
+			return []string{src.Package, src.Package + "." + identity(filepath.Base(path))}, src.API, nil
 		}
 	}
 	return spec

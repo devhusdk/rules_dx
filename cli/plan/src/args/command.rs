@@ -1,3 +1,5 @@
+use dx_error::docs_url;
+
 #[cfg(test)]
 pub(crate) mod owners {
     use super::Command::{self, *};
@@ -728,7 +730,7 @@ static BUILD: CommandMeta = CommandMeta {
     name: "build",
     scope_policy: "default-//...",
     describe: "run Bazel build over resolved targets",
-    usage: "Usage: dx build [--offline] [--here] [--plan-only] [--debug|--release] [--timings] [scope ...] [-- bazel-options ...]",
+    usage: "Usage: dx build [--offline] [--here] [--plan-only] [--platform <name>|--all-platforms] [--debug|--release] [--timings] [scope ...] [-- bazel-options ...]",
     scopes: "Scopes: explicit Bazel labels/patterns (//..., //pkg:target), or workspace-relative files/dirs resolved via Bazel query. With no scope, this command runs //.... Pass --here for the current directory tree instead (//path/...; //... at the root); --here cannot be combined with explicit scopes.",
     is_managed: false,
     is_adoption: false,
@@ -743,7 +745,7 @@ static TEST: CommandMeta = CommandMeta {
     name: "test",
     scope_policy: "default-//...",
     describe: "run Bazel test over resolved targets",
-    usage: "Usage: dx test [--offline] [--here] [--plan-only] [--debug|--release] [--timings] [scope ...] [-- bazel-options ...]",
+    usage: "Usage: dx test [--offline] [--here] [--plan-only] [--platform <name>] [--debug|--release] [--timings] [scope ...] [-- bazel-options ...]",
     scopes: "Scopes: explicit Bazel labels/patterns (//..., //pkg:target), or workspace-relative files/dirs resolved via Bazel query. With no scope, this command runs //.... Pass --here for the current directory tree instead (//path/...; //... at the root); --here cannot be combined with explicit scopes.",
     is_managed: false,
     is_adoption: false,
@@ -758,7 +760,7 @@ static COVERAGE: CommandMeta = CommandMeta {
     name: "coverage",
     scope_policy: "default-//...",
     describe: "collect LCOV coverage and check the dx.toml [coverage] minimums",
-    usage: "Usage: dx coverage [--here] [--plan-only] [--timings] [scope ...] [-- bazel-options ...]",
+    usage: "Usage: dx coverage [--here] [--plan-only] [--platform <name>] [--timings] [scope ...] [-- bazel-options ...]",
     scopes: "Scopes: explicit Bazel labels/patterns (//..., //pkg:target), or workspace-relative files/dirs resolved via Bazel query. With no scope, this command runs //.... Pass --here for the current directory tree instead (//path/...; //... at the root); --here cannot be combined with explicit scopes.",
     is_managed: false,
     is_adoption: false,
@@ -788,7 +790,7 @@ static RUN: CommandMeta = CommandMeta {
     name: "run",
     scope_policy: "require",
     describe: "build and run runnable targets sequentially (labels/patterns; file/dir scopes need exactly one runnable)",
-    usage: "Usage: dx run [--debug|--release] [--timings] [--bazel-option <token>]... <label> ... [-- app-args ...]",
+    usage: "Usage: dx run [--platform <name>] [--debug|--release] [--timings] [--bazel-option <token>]... <label> ... [-- app-args ...]",
     scopes: "Scopes: explicit Bazel labels/patterns (//..., //pkg:target, @repo//...), or workspace-relative files/dirs resolved via Bazel query. With no scope, runs the only executable target in the repo or lists up to 10 to choose from; file/dir scopes need exactly one runnable. With several targets, dx skips each one incompatible with this platform and prints one line per skip; it fails when every target is incompatible.",
     is_managed: false,
     is_adoption: false,
@@ -864,7 +866,11 @@ static SYNC: CommandMeta = CommandMeta {
     scope_policy: "default-repo|exact-label",
     describe: "select the managed tools and generated source and refresh the IDE files",
     usage: "Usage: dx sync [<label>] [-- bazel-options ...]",
-    scopes: "Scopes: none for repository-wide canonical selection, or exactly one exact // or @ label; patterns, paths, relative labels, empty values, and multiple labels are usage failures (see docs/cli/commands/sync.md).",
+    scopes: concat!(
+        "Scopes: none for repository-wide canonical selection, or exactly one exact // or @ label; patterns, paths, relative labels, empty values, and multiple labels are usage failures (see ",
+        docs_url!("cli/commands/sync"),
+        ")."
+    ),
     is_managed: true,
     is_adoption: false,
     default_release: false,

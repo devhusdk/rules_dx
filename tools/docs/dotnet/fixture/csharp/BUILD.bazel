@@ -11,6 +11,7 @@ exports_files(
     [
         "core/Currency.cs",
         "ledger/Account.cs",
+        "ledger/Aliases.cs",
         "ledger/Nullable.cs",
         "ledger/Types.cs",
     ],
@@ -44,6 +45,19 @@ csharp_library(
     defines = ["DX_EXTRA"],
     target_frameworks = ["net10.0"],
     deps = [":core"],
+)
+
+csharp_library(
+    name = "aliases",
+    srcs = ["ledger/Aliases.cs"],
+    nullable = "enable",
+    target_frameworks = ["net10.0"],
+)
+
+csharp_doc_shard(
+    name = "aliases_docs",
+    library = ":aliases",
+    package = "Dx.Fixture.Ledger",
 )
 
 csharp_doc_shard(

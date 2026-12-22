@@ -1,19 +1,7 @@
 # Erlang
 
 This directory helps you build, run and test Erlang code with rules_dx.
-
-Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
-builds, from `@rules_dx//erlang:defs.bzl`.
-`extensions.bzl` holds the module extension: the part you call from
-`MODULE.bazel` to set up toolchains and dependencies.
-The tests live in `tests/`. The [Erlang page](https://devhusdk.github.io/rules_dx/docs/languages/erlang.html) shows
-setup, every rule and the tools dx runs.
-
-Run the Erlang tests from a rules_dx checkout:
-
-```sh
-dx test //erlang/...
-```
+The [Erlang page](https://devhusdk.github.io/rules_dx/docs/languages/erlang.html) shows setup, every rule and the tools dx runs.
 
 ## Dependencies
 
@@ -54,13 +42,31 @@ The lock is also a `hex` dependency set for `dx security`, `dx license` and
   The build writes `ebin/<app>.app` from the `.app.src`, keeps all of its
   keys and fills in `modules` and `applications`.
 - Remote calls, `-behaviour`, `-import` and `-parse_transform` resolve to
-  other `erlang_app` rules.
+  other `erlang_app` rules, then to the package in `hex.lock.json` with the
+  name of the module or the part before one of its underscores: `cowboy_req`
+  gives `@hex//cowboy`. Any other module needs a line such as
+  `# gazelle:resolve erlang cow_http @hex//cowlib`.
 - OTP applications other than kernel and stdlib go to `extra_apps`.
 - Sources under `c_src` become one `erlang_nif` in the same package, wired
   through `nifs`.
 
-`dx generate` writes no test rules and does not read `rebar.config`
-dependencies. Write those by hand.
+`dx generate` writes one `erlang_eunit_test` from `test/*_tests.erl`. Write
+other test rules by hand.
+
+## Move from rules_erlang
+
+[Rule names](https://devhusdk.github.io/rules_dx/docs/supported-surface.html#rule-names)
+lists the dx rule for each rules_erlang rule. These rules_erlang attributes have
+no dx attribute of the same name:
+
+| Upstream rule | Attribute | Use instead |
+| --- | --- | --- |
+| `escript_archive` | `flat` | `beam`, which puts modules at the top of the archive. `app` packs an application under `<app>/ebin`. |
+| `escript_archive` | `drop_hrl` | Leave `hdrs` empty. The escript holds only those headers and the public headers of `app`. |
+| `escript_archive` | `out` | The target name. The escript file is named after the target. |
+| `ct_suite` | `ez_deps` | The application's `erlang_app`, or its `@hex` target, in `deps`. |
+| `ct_suite` | `additional_beam` | `additional_srcs`, which compiles more modules with the suite, or an `erlang_app` in `deps`. |
+| `eunit` | `ez_deps` | The application's `erlang_app`, or its `@hex` target, in `deps`. |
 
 ## Quality
 

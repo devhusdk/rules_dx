@@ -1,11 +1,11 @@
-use super::CODE_UPDATE_PR;
-use super::CODE_UPDATE_PR_FAILED;
-use super::CODE_UPDATE_PR_LOOKUP;
-use super::CODE_UPDATE_PR_SKIPPED;
 use super::Outcome;
+use crate::update_outdated::report_lookups;
 use core::fmt::Display;
+use dx_error::code::ErrorCode;
+use dx_error::notice::NoticeCode;
 use dx_exec_core::common::check_stdout_write;
 use dx_exec_core::common::emit_built;
+use dx_exec_core::failure::report_problems;
 use dx_output::FinishedCounts;
 use dx_output::NoticeEvent;
 use dx_output::command_finished;
@@ -22,19 +22,20 @@ pub(super) fn report_outcomes(
     errors: &[LookupError],
     json: bool,
 ) -> i32 {
-    let failed = outcomes.iter().any(|outcome| outcome.result.is_err());
-    let exit = i32::from(failed || !errors.is_empty());
-    for error in errors {
-        dx_output::write_stderr(
-            err,
-            format_args!(
-                "dx: {CODE_UPDATE_PR_LOOKUP}: {}:{} ({})\n",
-                error.set, error.package, error.reason
-            ),
-        );
-    }
+    let failures: Vec<String> = outcomes
+        .iter()
+        .filter_map(|outcome| {
+            let reason = outcome.result.as_ref().err()?;
+            Some(format!("{}: {reason}", outcome.branch))
+        })
+        .collect();
+    let exit = i32::from(!failures.is_empty() || !errors.is_empty());
+    report_lookups(err, ErrorCode::UpdatePrLookupFailed, errors);
     if let Err(code) = emit(out, outcomes, json, exit) {
         return code;
+    }
+    if !json {
+        report_problems(err, ErrorCode::UpdatePrFailed, &failures);
     }
     exit
 }
@@ -54,7 +55,7 @@ pub(super) fn emit_skip(
             out,
             notice_event(&NoticeEvent {
                 scope: Some(vec![format!("{}:{}", ch.set, ch.package)]),
-                ..NoticeEvent::info(CODE_UPDATE_PR_SKIPPED, line)
+                ..NoticeEvent::info(NoticeCode::UpdatePrSkipped, line)
             }),
         )
     } else {
@@ -77,13 +78,16 @@ pub(super) fn emit(
                 out,
                 notice_event(&NoticeEvent {
                     scope: Some(vec![outcome.branch.clone()]),
-                    ..NoticeEvent::info(CODE_UPDATE_PR, format!("{}: {message}", outcome.branch))
+                    ..NoticeEvent::info(
+                        NoticeCode::UpdatePr,
+                        format!("{}: {message}", outcome.branch),
+                    )
                 }),
             )?,
             (Err(reason), true) => emit_built(
                 out,
                 error_event(
-                    CODE_UPDATE_PR_FAILED,
+                    ErrorCode::UpdatePrFailed,
                     &format!("{}: {reason}", outcome.branch),
                     None,
                     None,
@@ -93,9 +97,7 @@ pub(super) fn emit(
             (Ok(message), false) => {
                 check_stdout_write(writeln!(out, "{}: {message}", outcome.branch))?;
             }
-            (Err(reason), false) => {
-                check_stdout_write(writeln!(out, "{}: failed: {reason}", outcome.branch))?;
-            }
+            (Err(_), false) => {}
         }
     }
     if json {

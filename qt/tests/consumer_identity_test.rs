@@ -8,6 +8,8 @@ mod tests {
     use std::{env, fs};
 
     #[cfg(target_os = "macos")]
+    use dx_apple_ops::xcode::CODESIGN;
+    #[cfg(target_os = "macos")]
     use std::path::Path;
 
     fn archives() -> Vec<PathBuf> {
@@ -108,10 +110,8 @@ mod tests {
         let mut files = Vec::new();
         collect(dir, &mut files);
         for file in files {
-            let mut mode = fs::metadata(&file).expect("metadata").permissions();
-            std::os::unix::fs::PermissionsExt::set_mode(&mut mode, 0o755);
-            fs::set_permissions(&file, mode).expect("chmod");
-            let out = Command::new("codesign")
+            dx_os_sys_core::fs::set_executable(&file).expect("chmod");
+            let out = Command::new(CODESIGN)
                 .args(["--force", "--sign", "-"])
                 .arg(&file)
                 .run_output()

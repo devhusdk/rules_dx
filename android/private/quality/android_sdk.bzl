@@ -4,7 +4,7 @@ load("@rules_android//providers:providers.bzl", "AndroidIdeInfo")
 load("//core/quality:real_core.bzl", "real_config", "real_member")
 load("//java/private/quality:jvm_info.bzl", "JvmAndroidSdkInfo")
 
-visibility(["//android/tests/conformance", "//android/tests/fixtures/android_library", "//core/quality/testdata"])
+visibility(["//android/tests/fixtures/android_library", "//core/quality/testdata"])
 
 _ANDROID_SDK_TOOLCHAIN_TYPE = "@rules_android//toolchains/android_sdk:toolchain_type"
 _ANDROID_KINDS = ["android_library", "kt_android_library"]

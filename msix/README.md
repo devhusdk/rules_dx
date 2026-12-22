@@ -1,19 +1,7 @@
 # MSIX
 
 This directory helps you package a Windows binary as an MSIX with rules_dx.
-
-Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
-builds, from `@rules_dx//msix:defs.bzl`.
-`extensions.bzl` holds the module extension: the part you call from
-`MODULE.bazel` to set up toolchains and dependencies.
-The tests live in `tests/`. The [MSIX page](https://devhusdk.github.io/rules_dx/docs/languages/msix.html) shows
-setup, every rule and the tools dx runs.
-
-Run the MSIX tests from a rules_dx checkout:
-
-```sh
-dx test //msix/...
-```
+The [MSIX page](https://devhusdk.github.io/rules_dx/docs/languages/msix.html) shows setup, every rule and the tools dx runs.
 
 ## Packaging
 
@@ -52,7 +40,8 @@ when a directory holds:
 
 - a `Package.appxmanifest` whose `Logo` is a PNG path in the directory;
 - a `NOTICE`, `LICENSE` or `COPYING` file;
-- exactly one `*_binary` target.
+- exactly one `*_binary` target;
+- no other `msix_package`, unless `<binary>_msix` is already there.
 
 The target takes the `Identity` `Name`, `Publisher` and `Version` and the
 `DisplayName` from the manifest.
@@ -106,8 +95,8 @@ Every `.exe` and `.dll` must match the package arch, or the build fails with
 ### Build
 
 ```sh
-bazel build //pkg:app
-bazel build //pkg:app --platforms=@rules_dx//tools/platforms:windows_arm64_no_msvc
+dx build //pkg:app
+dx build --platform windows_arm64 //pkg:app
 ```
 
 The package digest changes between builds. The digests of the packaged
@@ -210,9 +199,8 @@ and `signtool.exe` for x64 and arm64 hosts.
 ## Platforms
 
 MSIX packages build for `windows_x86_64` and `windows_arm64` targets, on a
-Windows x64 or arm64 host. `msix_package` and `msix_sign` add
-`@platforms//os:windows` to `target_compatible_with`, so `bazel build //...`
-skips them on Linux and macOS.
+Windows x64 or arm64 host. `msix_package` and `msix_sign` are incompatible off
+Windows, so `bazel build //...` skips them on Linux and macOS.
 
 - A Windows target with another CPU fails analysis with
   `target platform is unsupported`.

@@ -3,6 +3,8 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//tools/testing/conformance:resolution.bzl", "resolution_forward_args", "resolution_suite")
 
+visibility("private")
+
 _TARGET_TYPE = str(Label("//perl:toolchain_type"))
 _EXEC_TYPE = str(Label("//perl:exec_toolchain_type"))
 
@@ -10,8 +12,8 @@ _ResolvedInfo = provider(doc = "The Perl toolchains a platform resolves to.", fi
 
 def _resolved_impl(ctx):
     return [_ResolvedInfo(
-        exec = ctx.toolchains[_EXEC_TYPE].probe.distribution,
-        target = ctx.toolchains[_TARGET_TYPE].probe.distribution,
+        exec = ctx.toolchains[_EXEC_TYPE].probe,
+        target = ctx.toolchains[_TARGET_TYPE].probe,
     )]
 
 _resolved = rule(

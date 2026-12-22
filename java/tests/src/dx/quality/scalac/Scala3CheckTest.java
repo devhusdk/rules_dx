@@ -18,12 +18,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Self-checking test for the Scala 3 frontend of {@link ScalacCheck}; exits non-zero on the first
- * failed expectation.
- *
- * <p>Each argument is the runfiles path of one Scala 3 compiler jar.
- */
+/** Tests {@link ScalacCheck} with the Scala 3 compiler jars given as arguments. */
 public final class Scala3CheckTest {
   /** The jars. */
   private static final List<String> JARS = new ArrayList<>();

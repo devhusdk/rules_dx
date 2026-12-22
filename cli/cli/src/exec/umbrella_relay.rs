@@ -1,7 +1,8 @@
 use super::{phase_correlation, selection_stop_message};
-use core::mem;
-use dx_exec_core::common::{CODE_COLLECTION_FAILED, emit_built, emit_event};
-use dx_exec_core::failure::CODE_INVALID_SCOPE;
+use core::{mem, slice};
+use dx_error::code::ErrorCode;
+use dx_exec_core::common::{emit_built, emit_event};
+use dx_exec_core::failure::report_problems;
 use dx_output::{
     FinishedCounts, OutputMode, command_finished, command_started, error_event, nest_phase_event,
     read_event, with_correlation,
@@ -38,7 +39,7 @@ impl<'input> Relay<'input> {
         if self.output != OutputMode::Json {
             if let Some(phase_err) = selection_stop.filter(|phase_err| phase_err.is_empty()) {
                 let message = selection_stop_message(self.phase, code, phase_err);
-                dx_output::write_stderr(err, format_args!("dx: {CODE_INVALID_SCOPE}: {message}\n"));
+                report_problems(err, ErrorCode::InvalidScope, &[message]);
             }
             return Ok(true);
         }
@@ -47,7 +48,7 @@ impl<'input> Relay<'input> {
         if let Some(phase_err) = selection_stop.filter(|_| !self.saw_error) {
             let message = selection_stop_message(self.phase, code, phase_err);
             if let Ok(event) = self.nest(error_event(
-                CODE_INVALID_SCOPE,
+                ErrorCode::InvalidScope,
                 &message,
                 None,
                 None,
@@ -64,15 +65,12 @@ impl<'input> Relay<'input> {
         }
         if !self.readable {
             let message = format!("{} wrote an unreadable event", self.phase);
-            dx_output::write_stderr(
-                err,
-                format_args!("dx: {CODE_COLLECTION_FAILED}: {message}\n"),
-            );
+            report_problems(err, ErrorCode::CollectionFailed, slice::from_ref(&message));
             let correlation = phase_correlation(self.command, self.phase);
             emit_built(
                 self.out,
                 error_event(
-                    CODE_COLLECTION_FAILED,
+                    ErrorCode::CollectionFailed,
                     &message,
                     None,
                     None,

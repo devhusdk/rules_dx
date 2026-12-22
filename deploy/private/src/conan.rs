@@ -1,7 +1,7 @@
 use crate::Env;
 use crate::config::{stderr_line, stdout_line};
 use crate::run::{
-    DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, deploy_build_mode, exit_text,
+    DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, Refusal, deploy_build_mode, exit_text,
     placeholder_refusal, print_redacted, resolve_version, run_publish, scrubbed_command,
 };
 use crate::stage::{
@@ -32,7 +32,7 @@ pub(crate) enum ConanError {
     NoConan,
     NoVersion,
     Paths(io::Error),
-    Refused(String),
+    Refused(Refusal),
     Run(RunError),
     Stage(StageError),
     TempDir(io::Error),
@@ -67,7 +67,7 @@ impl fmt::Display for ConanError {
             Self::NoVersion => f.write_str(
                 "conan_deploy: conanfile.py declares no plain version and BUILD sets none",
             ),
-            Self::Refused(ref message) => f.write_str(message),
+            Self::Refused(ref source) => write!(f, "{source}"),
             Self::ConanFailed {
                 ref step,
                 ref status,
@@ -87,6 +87,7 @@ impl Error for ConanError {
             }
             Self::Stage(ref source) => Some(source),
             Self::Io(ref source) => Some(source),
+            Self::Refused(ref source) => Some(source),
             Self::Run(ref source) => Some(source),
             Self::NameMismatch {
                 declared: ref _declared,
@@ -96,7 +97,7 @@ impl Error for ConanError {
                 step: ref _step,
                 status: ref _status,
             } => None,
-            Self::NoVersion | Self::Refused(_) | Self::NoConan => None,
+            Self::NoVersion | Self::NoConan => None,
         }
     }
 }

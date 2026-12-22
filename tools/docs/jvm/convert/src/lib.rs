@@ -1,7 +1,7 @@
 extern crate alloc;
 
 use alloc::collections::{BTreeMap, BTreeSet};
-use core::fmt::{self, Write as _};
+use core::fmt::Write as _;
 use std::path::Path;
 
 use documentation_ir::escape_segment;
@@ -56,224 +56,77 @@ const SCALA_KINDS: &[&str] = &[
 ];
 const LANGUAGES: [&str; 3] = ["java", "kotlin", "scala"];
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 enum JvmConvertError {
+    #[error("cannot decode dep shard {path}: {error}")]
     BadDepShard {
         path: String,
         error: documentation_ir::Error,
     },
-    BadReceiver {
-        at: String,
-    },
+    #[error("{at} 'receiver' is not a non-empty string")]
+    BadReceiver { at: String },
+    #[error("duplicate id {id}: '{first}' and '{second}'")]
     DuplicateId {
         first: String,
         id: String,
         second: String,
     },
-    Flag(FlagError),
-    ForeignDepShard {
-        language: String,
-    },
-    ForeignLanguage {
-        found: String,
-        language: String,
-    },
+    #[error(transparent)]
+    Flag(#[from] FlagError),
+    #[error("dep shard language '{language}' is not a JVM language")]
+    ForeignDepShard { language: String },
+    #[error("JVM doc JSON language '{found}' does not match '{language}'")]
+    ForeignLanguage { found: String, language: String },
+    #[error("invalid IR: {0}")]
     InvalidIr(documentation_ir::Error),
-    InvalidName {
-        at: String,
-        qualified: String,
-    },
-    InvalidPackage {
-        package: String,
-    },
-    Json(JsonError),
+    #[error("{at} has an invalid name '{qualified}'")]
+    InvalidName { at: String, qualified: String },
+    #[error("invalid package '{package}'")]
+    InvalidPackage { package: String },
+    #[error(transparent)]
+    Json(#[from] JsonError),
+    #[error("{at} has kind '{kind}', not valid for {language}")]
     KindNotForLanguage {
         at: String,
         kind: String,
         language: String,
     },
-    Malformed(serde_json::Error),
-    MemberOfNotString {
-        at: String,
-    },
-    NoPositiveLine {
-        at: String,
-        qualified: String,
-    },
+    #[error("JVM doc JSON is malformed: {0}")]
+    Malformed(#[source] serde_json::Error),
+    #[error("{at} 'member_of' is not a string")]
+    MemberOfNotString { at: String },
+    #[error("{at} '{qualified}' has no positive line")]
+    NoPositiveLine { at: String, qualified: String },
+    #[error("JVM doc JSON lists no public symbols")]
     NoSymbols,
-    NotObject {
-        at: String,
-    },
-    OverloadMismatch {
-        at: String,
-        qualified: String,
-    },
-    ParamNotObject {
-        at: String,
-    },
+    #[error("{at} is not an object")]
+    NotObject { at: String },
+    #[error("{at} '{qualified}' has an overload list that does not match its kind")]
+    OverloadMismatch { at: String, qualified: String },
+    #[error("{at} 'params' holds a non-object")]
+    ParamNotObject { at: String },
+    #[error(transparent)]
     Read(PathIoError),
-    ReceiverNotAllowed {
-        at: String,
-        qualified: String,
-    },
-    ScalaObjectName {
-        at: String,
-        qualified: String,
-    },
+    #[error("{at} '{qualified}' has a receiver, valid only for a kotlin property")]
+    ReceiverNotAllowed { at: String, qualified: String },
+    #[error("{at} '{qualified}' must end in '$' exactly when it is a scala object")]
+    ScalaObjectName { at: String, qualified: String },
+    #[error(transparent)]
     Sources(SourcesError),
-    UnknownKind {
-        at: String,
-        kind: String,
-    },
+    #[error("{at} has unknown kind '{kind}'")]
+    UnknownKind { at: String, kind: String },
+    #[error("{at} '{qualified}' names {file}, not in the srcs manifest")]
     UnlistedSource {
         at: String,
         file: String,
         qualified: String,
     },
-    UnsupportedFormat {
-        found: Option<u64>,
-    },
-    UnsupportedLanguage {
-        language: String,
-    },
+    #[error("JVM doc JSON format {found:?} is not supported, expected {FORMAT}")]
+    UnsupportedFormat { found: Option<u64> },
+    #[error("--language '{language}' is not supported")]
+    UnsupportedLanguage { language: String },
+    #[error(transparent)]
     Write(WriteShardError),
-}
-
-impl fmt::Display for JvmConvertError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::BadDepShard {
-                ref path,
-                ref error,
-            } => write!(f, "cannot decode dep shard {path}: {error}"),
-            Self::BadReceiver { ref at } => {
-                write!(f, "{at} 'receiver' is not a non-empty string")
-            }
-            Self::DuplicateId {
-                ref first,
-                ref id,
-                ref second,
-            } => write!(f, "duplicate id {id}: '{first}' and '{second}'"),
-            Self::Flag(ref error) => error.fmt(f),
-            Self::ForeignDepShard { ref language } => {
-                write!(f, "dep shard language '{language}' is not a JVM language")
-            }
-            Self::ForeignLanguage {
-                ref found,
-                ref language,
-            } => write!(
-                f,
-                "JVM doc JSON language '{found}' does not match '{language}'"
-            ),
-            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error}"),
-            Self::InvalidName {
-                ref at,
-                ref qualified,
-            } => write!(f, "{at} has an invalid name '{qualified}'"),
-            Self::InvalidPackage { ref package } => write!(f, "invalid package '{package}'"),
-            Self::Json(ref error) => error.fmt(f),
-            Self::KindNotForLanguage {
-                ref at,
-                ref kind,
-                ref language,
-            } => write!(f, "{at} has kind '{kind}', not valid for {language}"),
-            Self::Malformed(ref error) => write!(f, "JVM doc JSON is malformed: {error}"),
-            Self::MemberOfNotString { ref at } => write!(f, "{at} 'member_of' is not a string"),
-            Self::NoPositiveLine {
-                ref at,
-                ref qualified,
-            } => write!(f, "{at} '{qualified}' has no positive line"),
-            Self::NoSymbols => f.write_str("JVM doc JSON lists no public symbols"),
-            Self::NotObject { ref at } => write!(f, "{at} is not an object"),
-            Self::OverloadMismatch {
-                ref at,
-                ref qualified,
-            } => write!(
-                f,
-                "{at} '{qualified}' has an overload list that does not match its kind"
-            ),
-            Self::ParamNotObject { ref at } => write!(f, "{at} 'params' holds a non-object"),
-            Self::Read(ref error) => error.fmt(f),
-            Self::ReceiverNotAllowed {
-                ref at,
-                ref qualified,
-            } => write!(
-                f,
-                "{at} '{qualified}' has a receiver, valid only for a kotlin property"
-            ),
-            Self::ScalaObjectName {
-                ref at,
-                ref qualified,
-            } => write!(
-                f,
-                "{at} '{qualified}' must end in '$' exactly when it is a scala object"
-            ),
-            Self::Sources(ref error) => error.fmt(f),
-            Self::UnknownKind { ref at, ref kind } => write!(f, "{at} has unknown kind '{kind}'"),
-            Self::UnlistedSource {
-                ref at,
-                ref file,
-                ref qualified,
-            } => write!(
-                f,
-                "{at} '{qualified}' names {file}, not in the srcs manifest"
-            ),
-            Self::UnsupportedFormat { found } => write!(
-                f,
-                "JVM doc JSON format {found:?} is not supported, expected {FORMAT}"
-            ),
-            Self::UnsupportedLanguage { ref language } => {
-                write!(f, "--language '{language}' is not supported")
-            }
-            Self::Write(ref error) => error.fmt(f),
-        }
-    }
-}
-
-impl core::error::Error for JvmConvertError {
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        match *self {
-            Self::Flag(ref error) => Some(error),
-            Self::Json(ref error) => Some(error),
-            Self::Malformed(ref error) => Some(error),
-            Self::Read(ref error) => Some(error),
-            Self::Sources(ref error) => Some(error),
-            Self::Write(ref error) => Some(error),
-            Self::BadDepShard { .. }
-            | Self::BadReceiver { .. }
-            | Self::DuplicateId { .. }
-            | Self::ForeignDepShard { .. }
-            | Self::ForeignLanguage { .. }
-            | Self::InvalidIr(_)
-            | Self::InvalidName { .. }
-            | Self::InvalidPackage { .. }
-            | Self::KindNotForLanguage { .. }
-            | Self::MemberOfNotString { .. }
-            | Self::NoPositiveLine { .. }
-            | Self::NoSymbols
-            | Self::NotObject { .. }
-            | Self::OverloadMismatch { .. }
-            | Self::ParamNotObject { .. }
-            | Self::ReceiverNotAllowed { .. }
-            | Self::ScalaObjectName { .. }
-            | Self::UnknownKind { .. }
-            | Self::UnlistedSource { .. }
-            | Self::UnsupportedFormat { .. }
-            | Self::UnsupportedLanguage { .. } => None,
-        }
-    }
-}
-
-impl From<FlagError> for JvmConvertError {
-    fn from(error: FlagError) -> Self {
-        Self::Flag(error)
-    }
-}
-
-impl From<JsonError> for JvmConvertError {
-    fn from(error: JsonError) -> Self {
-        Self::Json(error)
-    }
 }
 
 struct Kind {

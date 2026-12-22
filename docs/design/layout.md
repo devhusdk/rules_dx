@@ -68,7 +68,6 @@ ci/         CI templates consumers include by URL
 tools/      maintainer-only scripts and generators
 patches/    upstream patches
 platforms/  platform names, flags and hub
-third_party/ dependency manifests and lock files
 e2e/        the consumer workspace CI tests against this checkout, and the BCR presubmit module
 docs/       user docs
 examples/   tested examples

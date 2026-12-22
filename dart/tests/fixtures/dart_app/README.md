@@ -20,6 +20,6 @@ bazel run //dart/tests/fixtures/dart_app/cli:inventory -- get cable
 
 Exit codes: `0` ok, `2` usage, `4` unknown item. `exit_codes_test` runs the binary through each code.
 
-A `genrule` in `model` runs `gen_schema` as a tool, so Bazel builds the tool for the execution platform. The app uses the `dx_dart_deps` hub from `third_party/dart/pubspec.lock`. `ledger_test` covers malformed input.
+A `genrule` in `model` runs `gen_schema` as a tool, so Bazel builds the tool for the execution platform. The app uses the `dx_dart_deps` hub from `dart/private/deps/pubspec.lock`. `ledger_test` covers malformed input.
 
 `analysis_options.yaml` turns on `strict-casts`, `strict-raw-types` and two lints. A `dart_config` binds it to every target through `aspect_hints`.

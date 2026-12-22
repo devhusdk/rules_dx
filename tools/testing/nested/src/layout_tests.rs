@@ -9,14 +9,20 @@ use std::path::Path;
 #[test]
 fn nested_root_is_hashed_only_on_windows() {
     let tmpdir = Path::new("/t/tmp");
-    assert_eq!(nested_root(Os::Linux, tmpdir, None), tmpdir.join("nested"));
-    assert_eq!(nested_root(Os::Macos, tmpdir, None), tmpdir.join("nested"));
     assert_eq!(
-        nested_root(Os::Windows, tmpdir, None),
+        nested_root(Os::Linux, tmpdir, None, &|_| true),
+        tmpdir.join("nested")
+    );
+    assert_eq!(
+        nested_root(Os::Macos, tmpdir, None, &|_| true),
+        tmpdir.join("nested")
+    );
+    assert_eq!(
+        nested_root(Os::Windows, tmpdir, None, &|_| true),
         windows_root(tmpdir, None)
     );
     assert_ne!(
-        nested_root(Os::Windows, tmpdir, None),
+        nested_root(Os::Windows, tmpdir, None, &|_| true),
         tmpdir.join("nested")
     );
 }
@@ -33,18 +39,16 @@ fn the_windows_root_sits_on_the_shared_drive_when_there_is_one() {
 }
 
 #[test]
-fn the_windows_root_leaves_the_shared_drive_when_the_shared_root_cannot_be_made() {
-    let dir = dx_test_scratch::tempdir("nested-drive-");
-    let tmpdir = Path::new("Z:/bz/x/_tmp/abc");
-    let file = dir.path().join("file");
-    fs::write(&file, "").expect("write");
-    let usable = dir.path().join("shared");
-    let unusable = file.join("shared");
-    let on_shared = windows_root(tmpdir, Some(&usable));
+fn the_windows_root_leaves_the_shared_drive_when_it_cannot_be_made_there() {
+    let tmpdir = Path::new("C:/bz/x/_tmp/abc");
+    let shared = Path::new("D:/dx-nested");
+    let on_shared = windows_root(tmpdir, Some(shared));
     let on_tmp = windows_root(tmpdir, None);
     assert_ne!(on_shared, on_tmp);
-    assert_eq!(nested_root(Os::Windows, tmpdir, Some(&usable)), on_shared);
-    assert_eq!(nested_root(Os::Windows, tmpdir, Some(&unusable)), on_tmp);
+    let root =
+        |refused: &Path| nested_root(Os::Windows, tmpdir, Some(shared), &|dir| dir != refused);
+    assert_eq!(root(shared), on_shared);
+    assert_eq!(root(&on_shared), on_tmp);
 }
 
 #[test]

@@ -57,7 +57,7 @@ fn the_config_derives_the_root_from_the_test_tmpdir_and_fails_without_one() {
     let tmpdir = fixture.tmpdir();
     assert_eq!(
         fixture.config(&[]).root,
-        nested_root(Os::host(), &tmpdir, None)
+        nested_root(Os::host(), &tmpdir, None, &|_| true)
     );
     let bazel = fixture.dir.path().join("bazel").into_os_string();
     let error =
@@ -210,7 +210,6 @@ fn env_names_from_parts() -> Vec<String> {
         Some(match name {
             TMPDIR_ENV => dir.path().join("tmp").into_os_string(),
             PINNED_ENV => bazel.clone().into_os_string(),
-            SHARED_ENV => dir.path().join("shared").into_os_string(),
             WINDOWS_SYMLINKS_ENV => OsString::from("off"),
             _ => OsString::from("1"),
         })

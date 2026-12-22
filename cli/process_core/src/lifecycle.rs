@@ -145,9 +145,7 @@ impl Exit {
     #[inline]
     #[must_use]
     pub fn byte(&self) -> u8 {
-        self.code()
-            .and_then(|code| u8::try_from(code).ok())
-            .unwrap_or(1)
+        dx_error::exit_byte(self.code())
     }
 
     #[inline]

@@ -122,7 +122,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		return fail("%v", err)
 	}
 	if len(srcs) == 0 {
-		return common.MergeStaleOwned(args.File, language.GenerateResult{}, kinds, Owns)
+		return common.MergeStaleOwned(args, language.GenerateResult{}, kinds, Owns)
 	}
 	entry := SrcDir + "/" + project.Name + ".jl"
 	if !slices.Contains(srcs, entry) {
@@ -188,7 +188,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		result.Gen = append(result.Gen, test)
 		result.Imports = append(result.Imports, common.WrapImportSet(append([]string{name}, slices.Sorted(maps.Keys(testDeps))...)))
 	}
-	return common.MergeStaleOwned(args.File, result, kinds, Owns)
+	return common.MergeStaleOwned(args, result, kinds, Owns)
 }
 
 func path(rel string, parts ...string) string {

@@ -151,7 +151,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		if member {
 			result = addPackage(result, nil)
 		}
-		return mergeStale(args.File, result)
+		return mergeStale(args, result)
 	}
 
 	type plan struct {
@@ -239,7 +239,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	common.MarkFixtureTestonly(args, slices.DeleteFunc(slices.Clone(result.Gen), func(r *rule.Rule) bool {
 		return r.Kind() == linkKind
 	})...)
-	return mergeStale(args.File, result)
+	return mergeStale(args, result)
 }
 
 func addPackage(result language.GenerateResult, libraries []string) language.GenerateResult {
@@ -267,8 +267,8 @@ func servesEntry(entry string) func(*rule.Rule) bool {
 	return func(r *rule.Rule) bool { return r.AttrString("main") == entry }
 }
 
-func mergeStale(file *rule.File, result language.GenerateResult) language.GenerateResult {
-	return common.MergeStaleOwned(file, result, javascriptKinds, func(r *rule.Rule) bool {
+func mergeStale(args language.GenerateArgs, result language.GenerateResult) language.GenerateResult {
+	return common.MergeStaleOwned(args, result, javascriptKinds, func(r *rule.Rule) bool {
 		switch r.Kind() {
 		case linkKind:
 			return false

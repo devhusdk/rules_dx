@@ -97,6 +97,13 @@ def test_needed_glibc(tmp_path: Path, content: bytes, expected: str | None) -> N
     assert host_glibc.needed_glibc(path) == expected
 
 
+def test_deb_data_has_no_padding(tmp_path: Path) -> None:
+    """The byte that pads an odd part is not read as part of it."""
+    path = tmp_path / "archive"
+    path.write_bytes(deb(b"odd data."))
+    assert [part.read() for part in host_glibc.deb_data(path)] == [b"odd data."]
+
+
 def test_unknown_format_is_an_error(tmp_path: Path) -> None:
     """An archive that cannot be read is not recorded as needing no glibc."""
     path = tmp_path / "archive"

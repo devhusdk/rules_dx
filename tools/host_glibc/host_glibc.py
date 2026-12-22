@@ -48,7 +48,8 @@ def _version(text: str) -> tuple[int, ...]:
     return tuple(int(part) for part in text.split("."))
 
 
-def _deb_data(path: Path) -> Iterator[IO[bytes]]:
+def deb_data(path: Path) -> Iterator[IO[bytes]]:
+    """Yield the data part of a Debian package without its padding byte."""
     with path.open("rb") as handle:
         handle.seek(len(_DEB))
         while header := handle.read(_AR_HEADER_SIZE):
@@ -60,7 +61,7 @@ def _deb_data(path: Path) -> Iterator[IO[bytes]]:
 
 def _members(path: Path, magic: bytes) -> Iterator[IO[bytes]]:
     if magic == _DEB:
-        yield from _deb_data(path)
+        yield from deb_data(path)
     elif magic.startswith(_ZIP):
         with zipfile.ZipFile(path) as archive:
             for name in archive.namelist():

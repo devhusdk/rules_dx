@@ -30,6 +30,8 @@ A few Bazel words you will see on this page:
   `//...` is every target in the workspace.
 
 `dx <command> --help` prints the full flag list for one command.
+[Command flags](https://devhusdk.github.io/rules_dx/docs/command-flags.html) lists
+the flags of every command on one page.
 
 ## Commands
 

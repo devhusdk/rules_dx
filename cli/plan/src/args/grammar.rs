@@ -1227,7 +1227,7 @@ fn fuzz_duration(raw: &str) -> Result<String, dx_error::DxError> {
     }
 }
 
-fn usage_of(command: super::command::Command) -> String {
+pub(crate) fn usage_of(command: super::command::Command) -> String {
     let usage = command.meta().usage;
     usage.strip_prefix("Usage: ").unwrap_or(usage).to_owned()
 }

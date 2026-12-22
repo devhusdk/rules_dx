@@ -313,14 +313,17 @@ pub(crate) fn output_line(command: Command) -> String {
     )
 }
 
+pub(crate) fn examples(command: Command) -> impl Iterator<Item = &'static str> {
+    EXAMPLES
+        .iter()
+        .filter(move |entry| entry.0 == command)
+        .flat_map(|entry| entry.1.iter().copied())
+}
+
 fn examples_text(command: Command) -> String {
     let mut out = String::from("Examples:\n");
-    for entry in EXAMPLES {
-        if entry.0 == command {
-            for line in entry.1 {
-                writeln!(out, "  dx {line}").unwrap_or_default();
-            }
-        }
+    for line in examples(command) {
+        writeln!(out, "  dx {line}").unwrap_or_default();
     }
     out
 }

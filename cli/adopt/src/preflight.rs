@@ -428,7 +428,7 @@ fn toolchain_conflicts(sources: &[Source<'_>], snippet: Option<&ModuleFile>) -> 
                     before: format!("{binding}.toolchain ({}:{})", source.file, call.line),
                     file: source.file.clone(),
                     hard: false,
-                    hint: "root-module toolchains win over dependency modules, so yours is used; nothing to change".to_owned(),
+                    hint: "rules_dx uses its own Python: name its version with python.toolchain of @rules_dx//python:extensions.bzl, or keep yours with register_toolchains(\"@pythons_hub//:all\")".to_owned(),
                     kind: Kind::ToolchainConflict,
                     line: call.line,
                     subject: "python".to_owned(),
@@ -750,6 +750,7 @@ mod tests {
         let found = toolchain_findings(module);
         assert_eq!(found.len(), 1, "{found:?}");
         assert!(!found[0].hard && found[0].subject == "python");
+        assert!(found[0].hint.contains("@pythons_hub//:all"));
     }
 
     #[test]

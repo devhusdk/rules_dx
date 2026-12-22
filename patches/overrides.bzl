@@ -145,7 +145,8 @@ OVERRIDES = json.decode("""[
       "rules_python/install_name_tool.patch",
       "rules_python/lock_extension.patch",
       "rules_python/host_independent.patch",
-      "rules_python/cc_common_bzl_library.patch"
+      "rules_python/cc_common_bzl_library.patch",
+      "rules_python/registered_toolchains_lazy.patch"
     ],
     "version": "2.5.2"
   },
@@ -400,7 +401,8 @@ OVERRIDES = json.decode("""[
     "patches": [
       "rules_py/pinned_pbs_index.patch",
       "rules_py/windows_venv_launcher.patch",
-      "rules_py/cc_layer_path_mapping.patch"
+      "rules_py/cc_layer_path_mapping.patch",
+      "rules_py/registered_toolchains_lazy.patch"
     ],
     "version": "2.0.0-rc1"
   },

@@ -1,7 +1,7 @@
 use dx_path_core::host::Os;
 use quality_finding::ToolSeverity;
 use quality_finding::common::{
-    FileFinding, ParseError, code_name, finding, known_native, row_col, unformatted_at,
+    FileFinding, ParseError, code_name, finding, known_native, row_col, unformatted_file,
 };
 use quality_finding::{ColumnEncoding, TextPosition};
 
@@ -63,7 +63,7 @@ fn parse_prettier_check_for(
         }
         let normalized = path.strip_prefix("./").unwrap_or(path);
         let checked = known_native(TOOL, files, normalized)?;
-        findings.push(unformatted_at(TOOL, checked, 1, 1, ColumnEncoding::Scalars));
+        findings.push(unformatted_file(TOOL, checked));
     }
     place_svelte_error(frame.take(), &mut findings, &source);
     if findings.is_empty() && code != Some(0i32) {

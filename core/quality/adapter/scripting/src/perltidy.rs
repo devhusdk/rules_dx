@@ -19,7 +19,7 @@ pub fn parse_perltidy(
     let stderr = as_text(TOOL, stderr)?;
     match code {
         Some(2) => Ok(vec![syntax_finding(stderr, file)]),
-        Some(0 | 1) => rewrite_format(TOOL, stdout, Some(0), input, file, ColumnEncoding::Utf8),
+        Some(0 | 1) => rewrite_format(TOOL, stdout, Some(0), input, file),
         other => Err(ParseError::Shape {
             detail: format!("exit {} (want 0, 1 or 2)", code_name(other)),
             tool: TOOL,
@@ -48,7 +48,7 @@ fn syntax_finding(stderr: &str, file: &str) -> FileFinding {
     }
     let (row, message) = first.unwrap_or_else(|| {
         (
-            1,
+            0,
             format!("perltidy could not parse the file: {}", excerpt(stderr)),
         )
     });
@@ -69,6 +69,7 @@ fn syntax_finding(stderr: &str, file: &str) -> FileFinding {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use quality_finding::Place;
 
     const FILE: &str = "/s/a.pm";
     const TIDY: &[u8] = b"sub f {\n    return 1;\n}\n1;\n";
@@ -111,10 +112,10 @@ mod tests {
     }
 
     #[test]
-    fn perltidy_reports_a_syntax_error_with_unparseable_stderr_at_line_one() {
+    fn perltidy_reports_a_syntax_error_with_unparseable_stderr_on_the_file() {
         let findings = run(BROKEN, b"boom\n", 2, BROKEN).expect("parsed");
         assert_eq!(findings.len(), 1);
-        assert_eq!(findings[0].finding.start.line, 1);
+        assert_eq!(findings[0].finding.place(), Place::File);
     }
 
     #[test]

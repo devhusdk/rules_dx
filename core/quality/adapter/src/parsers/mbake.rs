@@ -1,5 +1,4 @@
-use super::common::{FileFinding, ParseError, as_text, code_name, known_native, unformatted_at};
-use crate::ColumnEncoding;
+use super::common::{FileFinding, ParseError, as_text, code_name, known_native, unformatted_file};
 
 const TOOL: &str = "mbake";
 
@@ -55,7 +54,7 @@ pub fn parse_mbake(
     }
     Ok(dirty
         .into_iter()
-        .map(|file| unformatted_at(TOOL, file, 1, 1, ColumnEncoding::Scalars))
+        .map(|file| unformatted_file(TOOL, file))
         .collect())
 }
 
@@ -91,7 +90,6 @@ mod tests {
         let findings = parse_mbake(DIRTY.as_bytes(), b"", Some(1i32), &FILES).expect("ok");
         assert_eq!(findings.len(), 2);
         assert_eq!(findings[0].file, "/w/Makefile");
-        assert_eq!(findings[0].finding.start.line, 1);
         assert_eq!(findings[0].finding.message, "file is not formatted");
         assert_eq!(findings[1].file, "/w/sp ace/c.mk");
     }

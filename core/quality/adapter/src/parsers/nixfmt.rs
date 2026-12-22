@@ -1,5 +1,5 @@
 use super::common::{
-    FileFinding, ParseError, as_text, code_name, finding, known_native, unformatted_at,
+    FileFinding, ParseError, as_text, code_name, finding, known_native, unformatted_file,
 };
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
@@ -44,13 +44,7 @@ fn records(stderr: &str, files: &[&str]) -> Result<Vec<FileFinding>, ParseError>
                 match next {
                     Header::Unformatted(file) => {
                         if !findings.iter().any(|entry| entry.file == file) {
-                            findings.push(unformatted_at(
-                                TOOL,
-                                file,
-                                1,
-                                1,
-                                ColumnEncoding::Scalars,
-                            ));
+                            findings.push(unformatted_file(TOOL, file));
                         }
                     }
                     Header::Located(file, row, column) => {

@@ -3,7 +3,7 @@ use std::path::Path;
 
 use super::common::{
     FileFinding, ParseError, as_text, code_name, finding, known_relative, strip_ansi,
-    unformatted_at,
+    unformatted_file,
 };
 use crate::ToolSeverity;
 
@@ -48,7 +48,7 @@ pub fn parse_mix_format(
         if listing && is_listed_path(*styled, line) {
             let file = known_relative(TOOL, files, cwd, line.trim())?;
             if !findings.iter().any(|found| found.file == file) {
-                findings.push(unformatted_at(TOOL, file, 1, 1, ColumnEncoding::Scalars));
+                findings.push(unformatted_file(TOOL, file));
             }
         }
     }

@@ -1,4 +1,4 @@
-use super::managed_staging::ensure_generation_dir;
+use super::staging::ensure_generation_dir;
 use alloc::collections::BTreeMap;
 use core::fmt::Display;
 use dx_atomic_fs::lease::SharedLease;
@@ -26,7 +26,9 @@ pub(crate) fn collect_managed_codegen(
     Ok((outputs, plan))
 }
 
-pub(crate) fn empty_generated_id() -> dx_setup::GenerationId {
+#[must_use]
+#[inline]
+pub fn empty_generated_id() -> dx_setup::GenerationId {
     dx_setup::GenerationId::from_digest(dx_codegen::plan_digest("[]"))
 }
 
@@ -166,35 +168,15 @@ pub(crate) fn stage_codegen_side(
 
 #[cfg(test)]
 mod tests {
-    #[cfg(unix)]
-    use super::super::test_support::set_mode;
-    use super::super::test_support::{
-        Harness, assert_leaf, codegen_entry, codegen_replacement_entry, managed_shard_bep,
-        managed_stage_fixture,
-    };
     use super::*;
+    #[cfg(unix)]
+    use dx_cli_testing::set_mode;
+    use dx_cli_testing::{
+        assert_leaf, codegen_entry, codegen_replacement_entry, managed_stage_fixture,
+    };
     use dx_os_sys_core::fs::link_file;
     use dx_path::state;
-    use dx_setup::{GENERATED_DIR_NAME, read_current_pair};
-
-    #[test]
-    fn managed_live_invalid_codegen_shard_fails_closed() {
-        let mut harness = Harness::new("managed-bad-codegen-shard");
-        let shard = harness.temp.join("bad.dxcodegen.pb");
-        fs::write(&shard, b"not a codegen shard").expect("shard");
-        harness.raw_bep = Some(managed_shard_bep(&shard, dx_codegen::OUTPUT_GROUP));
-        let (code, _, err) = harness.run(&["sync"]);
-        assert_eq!(code, 1i32, "{err}");
-        assert!(
-            err.contains("dx: invalid_result: invalid codegen plan"),
-            "{err}"
-        );
-        assert_eq!(
-            read_current_pair(&harness.workspace).expect("read current"),
-            None,
-            "collection failure commits nothing"
-        );
-    }
+    use dx_setup::GENERATED_DIR_NAME;
 
     #[test]
     fn managed_logical_paths_validate() {

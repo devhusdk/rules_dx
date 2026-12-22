@@ -80,6 +80,7 @@ members = [
   "cli/exec_docs",
   "cli/exec_quality",
   "cli/exec_reports",
+  "cli/exec_sync",
   "cli/exec_test_reports",
   "cli/exec_update",
   "cli/exec_worktree",

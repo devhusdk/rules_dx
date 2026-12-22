@@ -32,10 +32,10 @@ mod tests {
     fn origin_head_names_the_first_parent_of_the_merge() {
         let work = dx_test_scratch::tempdir("pin-base");
         let root = work.path();
-        git(root, &["init", "-q", "-b", "topic"]);
-        git(root, &["commit", "-q", "--allow-empty", "-m", "base"]);
+        drop(git(root, &["init", "-q", "-b", "topic"]));
+        drop(git(root, &["commit", "-q", "--allow-empty", "-m", "base"]));
         let base = git(root, &["rev-parse", "HEAD"]);
-        git(root, &["commit", "-q", "--allow-empty", "-m", "merge"]);
+        drop(git(root, &["commit", "-q", "--allow-empty", "-m", "merge"]));
         run("DX_PIN_BASE_SH", &work);
         assert_eq!(git(root, &["rev-parse", "origin/HEAD"]), base);
         assert_eq!(

@@ -13,12 +13,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
-/**
- * Runs dotc, the Scala 3 compiler, through its documented {@code Driver.process} entry point.
- *
- * <p>Nothing is compiled against dotty: diagnostics arrive in a {@link Proxy} of the stable {@code
- * dotty.tools.dotc.interfaces} types, and every call goes through those interface methods.
- */
+/** Runs dotc through its stable {@code dotty.tools.dotc.interfaces} types. */
 final class Scala3Frontend {
   /** The dotc level of an error. */
   private static final int ERROR = 2;
@@ -31,13 +26,11 @@ final class Scala3Frontend {
 
   private Scala3Frontend() {}
 
-  /** Whether the compiler jars hold dotc. */
-  /* default */ static boolean present(final ClassLoader loader) {
+  static boolean present(final ClassLoader loader) {
     return loader.getResource("dotty/tools/dotc/Driver.class") != null;
   }
 
-  /** Compiles the inputs and adds every diagnostic to {@code entries}. */
-  /* default */ static void compile(
+  static void compile(
       final ClassLoader loader,
       final List<String> options,
       final List<String> inputs,
@@ -76,7 +69,7 @@ final class Scala3Frontend {
     final String severity = severityOf(((Number) methods.level().invoke(diagnostic)).intValue());
     final String text = String.valueOf(methods.message().invoke(diagnostic));
     final Optional<?> pos = (Optional<?>) methods.position().invoke(diagnostic);
-    final Place place = pos.isPresent() ? locate(pos.get(), methods, names) : new Place("", 0, 0);
+    final Place place = pos.isPresent() ? locate(pos.get(), methods, names) : Place.nowhere();
     String code = ScalacCheck.GENERIC_CODE;
     if (Objects.equals(severity, "error") && place.file().isEmpty() && text.contains("-Werror")) {
       code = ScalacCheck.WERROR_CODE;
@@ -106,22 +99,24 @@ final class Scala3Frontend {
     final char[] chars = (char[]) methods.content().invoke(src);
     final int offset = ((Number) methods.point().invoke(location)).intValue();
     if (offset < 0 || offset > chars.length) {
-      return new Place("", 0, 0);
+      return Place.nowhere();
     }
     int start = offset;
     while (start > 0 && chars[start - 1] != '\n') {
       start--;
     }
     return new Place(
-        names.getOrDefault(name, ScalacCheck.relative(name)),
+        names.getOrDefault(name, ScalacCheck.relativeToWorkingDirectory(name)),
         ((Number) methods.line().invoke(location)).longValue() + 1,
         (long) offset - start + 1);
   }
 
-  /** Where a diagnostic points; the empty file means nowhere. */
-  private record Place(String file, long line, long column) {}
+  private record Place(String file, long line, long column) {
+    private static Place nowhere() {
+      return new Place("", 0, 0);
+    }
+  }
 
-  /** The dotc interface methods the diagnostics are read through. */
   private record Methods(
       Method level,
       Method message,
@@ -131,8 +126,7 @@ final class Scala3Frontend {
       Method source,
       Method path,
       Method content) {
-    /* default */ static Methods load(final ClassLoader loader)
-        throws ReflectiveOperationException {
+    static Methods load(final ClassLoader loader) throws ReflectiveOperationException {
       final Class<?> diagnosticType = loader.loadClass("dotty.tools.dotc.interfaces.Diagnostic");
       final Class<?> positionType = loader.loadClass("dotty.tools.dotc.interfaces.SourcePosition");
       final Class<?> sourceType = loader.loadClass("dotty.tools.dotc.interfaces.SourceFile");

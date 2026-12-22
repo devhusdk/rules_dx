@@ -10,20 +10,8 @@ This page fixes the shape of every language directory. A language directory is a
 
 ## Entries
 
-A language directory holds only these entries.
-
-Entry | Required | Holds
---- | --- | ---
-`BUILD.bazel` | yes | `toolchain_type`, public flags, public platforms
-`defs.bzl` | yes | public rules, macros and providers
-`extensions.bzl` | no | public module extensions
-`lang.json` | yes | manifest
-`pins.json` | no | tool pins
-`README.md` | no | guide
-`private/` | yes | implementation
-`repositories.bzl` | no | public repository rules
-`tests/` | yes | tests and fixtures
-
+- `docs/design/layout.md` lists the entries of a language directory.
+- `defs.bzl` and `extensions.bzl` hold the public API, and `repositories.bzl` public repository rules.
 - A language has at most one pin file. The manifest `pins` field is `["pins.json"]` or empty.
 - A repository `BUILD` template is `<lang>/private/<repo>.BUILD.bazel`.
 - A public platform, constraint value or flag is a target in `<lang>/BUILD.bazel`. No public package sits below it.
@@ -78,13 +66,12 @@ Name | Holds
 ## Toolchains
 
 - A language that defines its own toolchain declares `//<lang>:toolchain_type`.
-- The hub repository is `dx_<lang>_toolchains`. `MODULE.bazel` registers it with one line: `register_toolchains("@dx_<lang>_toolchains//:all")`.
-- Only `dx_pins` in `//core:extensions.bzl` uses `pins.json`, through one `dx_pins.pin` tag per file in `MODULE.bazel`. It loads the checked-in `//core:pins_data.bzl` and `//core:quality_pins_data.bzl` (the `dx_quality_*` data) instead of reading the files, so it records no file input. `dx update` regenerates it when it bumps a pin. After editing a `pins.json` or a `dx_pins` tag by hand, run `dx run //core/modules:update_pins_data`.
-- Without consumer tags, that tag is named `dx_<lang>_toolchains` and sets `build` and `toolchain_type`. `dx_pins` creates the hub. No `<lang>` extension exists.
-- With consumer tags, that tag is named `dx_<lang>` and sets no `build`. The `<lang>` extension loads `PINS["dx_<lang>"]` from `//core:pins_data.bzl` and creates the hub with `pins_hub`.
+- The manifest `toolchains` field describes the `toolchain()` targets. `dx run //core/modules:update_lang_projections` writes them to `toolchains/<lang>/BUILD.bazel`, so Bazel picks a toolchain without fetching a repository.
+- A `toolchain()` that the field cannot describe stands in `<lang>/private/toolchain`, or in a template that a `dx_toolchains.package` tag adds to `@dx_toolchains`. An extension writes `toolchain()` targets to a hub of its own only when consumer tags or an upstream table decide which targets exist, as in `@dx_scala_toolchains`.
 - A language that uses an upstream rule set's toolchain registers the upstream repository instead.
-- `register_toolchains` never takes a `//` label and never sets `dev_dependency`.
-- Where order matters, the hub names its targets so name order is registration order.
+- `MODULE.bazel` registers whole packages, such as `//toolchains/<lang>:all`. Bazel registers the targets of a package in name order, so where order matters the names carry it.
+- Only `dx_pins` in `//core:extensions.bzl` uses `pins.json`, through one `dx_pins.pin` tag per file in `MODULE.bazel`. It loads the checked-in `//core:pins_data.bzl` and `//core:quality_pins_data.bzl` (the `dx_quality_*` data) instead of reading the files, so it records no file input. `dx update` regenerates it when it bumps a pin. After editing a `pins.json` or a `dx_pins` tag by hand, run `dx run //core/modules:update_pins_data`.
+- A `dx_pins.pin` tag with `build` declares one repository per platform. When the `<lang>` extension declares the repositories, the tag leaves `build` out and the extension reads the pins from `//core:pins_data.bzl`.
 - Every `use_extension` on a rules_dx label names `//<dir>:extensions.bzl`.
 - Every toolchain and SDK a public rule resolves is declared without `dev_dependency`. A consumer adds no `register_toolchains` line.
 - The `<lang>` extension declares the default repos when no module sets a tag. Its consumer tag only picks another pinned version.
@@ -121,9 +108,8 @@ Name | Holds
 
 A new language takes these steps only.
 
-1. Add `<lang>/lang.json`.
-2. Add `<lang>/BUILD.bazel`, `<lang>/defs.bzl`, `<lang>/private/defs.bzl` and `<lang>/tests/BUILD.bazel`. List `<lang>/defs.bzl` and `<lang>/extensions.bzl` in `_STARLARK_SRCS` in `tools/api/BUILD.bazel`.
+1. Run `dx run //tools/new_language -- <lang>` and fill in `<lang>/lang.json`. Delete `pins.json` or `extensions.bzl` if the language needs none.
+2. List `<lang>/defs.bzl` and `<lang>/extensions.bzl` in `_STARLARK_SRCS` in `tools/api/BUILD.bazel`.
 3. Add `<lang>/tests/conformance/BUILD.bazel`, and `<lang>/tests/consumer/` when the manifest has `entry_points`.
-4. Add `<lang>/pins.json` when the language pins a toolchain, and `<lang>/extensions.bzl` when the toolchain takes consumer tags.
-5. Add the `dx_pins.pin`, `use_extension` and `register_toolchains` lines to `MODULE.bazel`.
-6. Run the generators.
+4. Add the `dx_pins.pin`, `use_extension` and `register_toolchains` lines to `MODULE.bazel`.
+5. Run the generators.

@@ -15,15 +15,7 @@ import java.util.Properties;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.LogManager;
 
-/**
- * A JVM tool run in this process: a static {@code String[]} entry method, loaded from the tool's
- * classpath by a class loader kept for later runs.
- *
- * <p>A run sees what a fresh JVM would: its own standard streams, the system properties and the
- * default logging setup. Tools that keep a standard stream from an earlier run still write to the
- * current one, and between runs both standard streams discard, so a tool thread that outlives its
- * run writes nowhere.
- */
+/** A JVM tool that runs in this process and sees what a fresh JVM would give it. */
 public final class HostedTool {
   /** Whether the hosted print streams flush on every line. */
   private static final boolean AUTO_FLUSH = true;
@@ -31,10 +23,7 @@ public final class HostedTool {
   /** Whether loading the entry class runs its static initializers, as a fresh JVM's launch does. */
   private static final boolean INITIALIZE = true;
 
-  /**
-   * {@link MethodHandle#invokeWithArguments(Object...)}, called reflectively so that whatever the
-   * entry throws arrives wrapped in an {@link InvocationTargetException}.
-   */
+  /** Wraps whatever the entry throws in an {@link InvocationTargetException}. */
   private static final Method INVOKE_WITH_ARGUMENTS;
 
   /** Standard output as every hosted run sees it. */
@@ -75,11 +64,7 @@ public final class HostedTool {
     return new HostedTool(entry.substring(0, dot), entry.substring(dot + 1), classpath);
   }
 
-  /**
-   * Runs the tool on {@code args} with {@code stdout} and {@code stderr} as its standard streams
-   * and returns its exit code: an int entry's result, else 0, and 1 with the trace on standard
-   * error for a throw, as from a fresh JVM.
-   */
+  /** Runs the tool on {@code args} and returns the exit code a fresh JVM would. */
   public int run(final List<String> args, final OutputStream stdout, final OutputStream stderr)
       throws IOException {
     final Properties savedProperties = (Properties) System.getProperties().clone();

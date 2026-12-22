@@ -1,4 +1,0 @@
-example.com/greet v1.0.0 h1:fixture-hash-example-com-greet-v1.0.0
-example.com/greet v1.0.0/go.mod h1:fixture-mod-hash-example.com-greet-v1.0.0
-example.com/transitive v2.0.0 h1:fixture-hash-example-com-transitive-v2.0.0
-example.com/transitive v2.0.0/go.mod h1:fixture-mod-hash-example.com-transitive-v2.0.0

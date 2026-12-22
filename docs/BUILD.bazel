@@ -15,15 +15,19 @@ _EXPORTED = [
     "bazel-for-dx-users.md",
     "cli/commands/README.md",
     "cli/commands/audit-update.md",
+    "cli/commands/build-test-coverage.md",
     "cli/commands/config.md",
     "cli/commands/deploy.md",
+    "cli/commands/fuzz.md",
     "cli/commands/generate.md",
     "cli/commands/init.md",
     "cli/commands/quality.md",
     "cli/commands/upgrade.md",
+    "design/layout.md",
     "github-ci.md",
     "own-cc-toolchain.md",
     "proxy-and-ca.md",
+    "remote-cache.md",
     "tutorial.md",
 ]
 
@@ -138,6 +142,25 @@ copy_file(
     name = "bazel_preset",
     src = "//tools/bazelrc:page.md",
     out = "bazel-preset.md",
+)
+
+genrule(
+    name = "supported_surface",
+    testonly = True,
+    srcs = [
+        "//tools/api:public_labels.txt",
+        "//tools/docs/supported_surface:upstream.json",
+        "@dx_test_tags_sources//:sources.json",
+    ],
+    outs = ["supported-surface.md"],
+    cmd = " ".join([
+        "$(execpath //tools/docs/supported_surface:supported_surface_bin)",
+        "--public $(execpath //tools/api:public_labels.txt)",
+        "--sources $(execpath @dx_test_tags_sources//:sources.json)",
+        "--upstream $(execpath //tools/docs/supported_surface:upstream.json)",
+        "$@",
+    ]),
+    tools = ["//tools/docs/supported_surface:supported_surface_bin"],
 )
 
 genrule(

@@ -1,11 +1,11 @@
 """Minimal Java wrappers."""
 
 load("@rules_java//java:defs.bzl", _java_binary = "java_binary", _java_library = "java_library", _java_test = "java_test")
-load("//core:wrapper.bzl", "dx_language_spec", "dx_upstream_tags", "dx_without_warnings_attr", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
+load("//core:wrapper.bzl", "dx_language_spec", "dx_pick_kwargs", "dx_upstream_tags", "dx_without_warnings_attr", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//java/private:forward.bzl", "jvm_binary_forward_rule", "jvm_library_forward_rule", "jvm_test_forward_rule")
 load("//java/private:jazzer.bzl", "jazzer_fuzz", "jazzer_target_class")
 load("//java/private:jmh.bzl", "jmh_bench")
-load(":kwargs.bzl", "java_entry_error", "java_entry_kwargs", "java_javacopts_with_warnings_as_errors", "java_test_main_class")
+load(":kwargs.bzl", "java_android_kwargs", "java_entry_error", "java_entry_kwargs", "java_javacopts_with_warnings_as_errors", "java_test_main_class")
 
 visibility(["//java", "//kotlin/private", "//scala/private"])
 
@@ -32,12 +32,12 @@ def _java_entry_kwargs_or_fail(name, srcs, kwargs, attr):
 
 def java_library(name, srcs = None, visibility = None, **kwargs):
     """Minimal wrapper over java_library."""
-    upstream_kwargs = java_javacopts_with_warnings_as_errors(kwargs)
+    upstream_kwargs = java_android_kwargs(srcs, java_javacopts_with_warnings_as_errors(kwargs))
     dx_wrap(name, _java_library, _java_library_forward, srcs, visibility = visibility, upstream_kwargs = upstream_kwargs, **dx_without_warnings_attr(kwargs))
 
 def java_deploy_jar_target(name, visibility, kwargs, from_runtime_deps = False):
     """Declares <name>_deploy.jar for a wrapped JVM binary whose real rule is <name>_upstream."""
-    common = {key: kwargs[key] for key in ("testonly", "target_compatible_with") if kwargs.get(key) != None}
+    common = dx_pick_kwargs(kwargs, ("testonly", "target_compatible_with"))
     actual = name + "_upstream"
 
     if from_runtime_deps:

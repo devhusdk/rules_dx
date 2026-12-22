@@ -929,7 +929,7 @@ fn report_failed_writes_the_line_and_only_json_emits_the_event() {
     let json_text = String::from_utf8(json_err).unwrap();
     assert_eq!(json_text, text);
     let event: serde_json::Value = serde_json::from_slice(&json_out).unwrap();
-    assert_eq!(event["code"], CODE_REPORT_FAILED);
+    assert_eq!(event["code"], ErrorCode::ReportFailed.name());
     assert_eq!(event["message"], "boom");
     let step = event["next"].as_str().expect("next");
     assert_eq!(format!("next: {step}"), EVIDENCE_GAP_NEXT);
@@ -992,7 +992,7 @@ fn emit_built_ends_the_stream_when_an_event_fails_to_build() {
         .collect();
     assert_eq!(lines.len(), 2, "{lines:?}");
     assert_eq!(lines[0]["event"], "error");
-    assert_eq!(lines[0]["code"], CODE_INVALID_RESULT);
+    assert_eq!(lines[0]["code"], ErrorCode::InvalidResult.name());
     assert_eq!(lines[1]["event"], "command_finished");
     assert_eq!(lines[1]["results_complete"], false);
     assert_eq!(lines[1]["exit_code"], operational_code());
@@ -1082,11 +1082,12 @@ fn report_write_failures_name_the_destination_and_one_fix_per_kind() {
     #[cfg(unix)]
     let mut cases = cases;
     #[cfg(unix)]
-    if !dx_test_scratch::running_as_root() {
+    {
         use std::os::unix::fs::PermissionsExt as _;
         let locked = root.join("locked");
         fs::create_dir_all(&locked).expect("mkdir");
         fs::set_permissions(&locked, fs::Permissions::from_mode(0o500)).expect("chmod");
+        dx_test_scratch::obey_permissions();
         cases.push((
             Destination::File("locked/out.sarif".to_owned()),
             format!(
@@ -1125,7 +1126,7 @@ fn report_write_failures_name_the_destination_and_one_fix_per_kind() {
         .collect();
     left.sort();
     let mut expected = vec!["taken"];
-    if cfg!(unix) && !dx_test_scratch::running_as_root() {
+    if cfg!(unix) {
         expected.insert(0, "locked");
     }
     assert_eq!(left, expected, "no report or staging file is left");
@@ -1185,7 +1186,7 @@ fn collect_targets_names_the_failure_by_stage() {
     let error = collect_targets(&bep, "dx_results", dir.path()).expect_err("absent");
     let message = error.message();
     assert_eq!(error.exit_code(), 1i32);
-    assert_eq!(bep_error_code(&error), CODE_UNREADABLE_BEP);
+    assert_eq!(bep_error_code(&error), ErrorCode::UnreadableBep);
     assert_eq!(
         message,
         format!(
@@ -1264,50 +1265,13 @@ fn frozen_summary_marks_only_frozen_invocations() {
 }
 
 #[test]
-fn startup_outcome_emits_error_then_finished_with_incomplete_results() {
-    let mut out = Vec::new();
-    emit_startup_outcome(&mut out, "invalid_arguments", "boom", 2).expect("events");
-    let text = String::from_utf8(out).expect("utf8");
-    let mut lines = text.lines();
-    let first: serde_json::Value =
-        serde_json::from_str(lines.next().expect("error")).expect("json");
-    assert_eq!(first["event"], "error");
-    assert_eq!(first["code"], "invalid_arguments");
-    assert_eq!(first["message"], "boom");
-    let second: serde_json::Value =
-        serde_json::from_str(lines.next().expect("finished")).expect("json");
-    assert_eq!(second["event"], "command_finished");
-    assert_eq!(second["exit_code"], 2i32);
-    assert_eq!(second["results_complete"], false);
-    assert!(lines.next().is_none(), "nothing follows the terminal event");
-}
-
-#[test]
-fn startup_outcome_still_finishes_when_the_code_is_empty() {
-    let mut out = Vec::new();
-    emit_startup_outcome(&mut out, "", "boom", 2).expect("finished anyway");
-    let lines: Vec<serde_json::Value> = String::from_utf8(out)
-        .unwrap()
-        .lines()
-        .map(|line| serde_json::from_str(line).expect("json"))
-        .collect();
-    assert_eq!(lines.len(), 2, "{lines:?}");
-    assert_eq!(lines[0]["event"], "error");
-    assert_eq!(lines[0]["code"], CODE_INVALID_RESULT);
-    assert_eq!(lines[1]["event"], "command_finished");
-    assert_eq!(lines[1]["exit_code"], 2i32);
-}
-
-#[test]
-fn startup_outcome_reports_a_broken_stdout() {
+fn failure_events_report_a_broken_stdout() {
+    let failure = Failure::new(ErrorCode::InvalidArguments, "boom", 2);
     assert_eq!(
-        emit_startup_outcome(&mut BrokenPipeWriter, "invalid_arguments", "boom", 2),
+        emit_failure_events(&mut BrokenPipeWriter, &failure),
         Err(128i32 + 13i32)
     );
-    assert_eq!(
-        emit_startup_outcome(&mut FailingWriter, "invalid_arguments", "boom", 2),
-        Err(1i32)
-    );
+    assert_eq!(emit_failure_events(&mut FailingWriter, &failure), Err(1i32));
 }
 
 #[test]
@@ -1319,7 +1283,7 @@ fn operational_returns_broken_pipe_on_truncated_stdout() {
         &invocation,
         &mut BrokenPipeWriter,
         &mut err,
-        "launch_failed",
+        ErrorCode::LaunchFailed,
         "boom",
     );
     assert_eq!(code, 128i32 + 13i32);
@@ -1334,7 +1298,13 @@ fn report_dx_error_exits_by_kind_and_keeps_the_code() {
     ];
     for (error, exit, cause) in table {
         let (mut out, mut err) = (Vec::new(), Vec::new());
-        let got = report_dx_error(OutputMode::Json, &mut out, &mut err, "update.test", &error);
+        let got = report_dx_error(
+            OutputMode::Json,
+            &mut out,
+            &mut err,
+            ErrorCode::UpdateFailed,
+            &error,
+        );
         assert_eq!(got, exit, "{error}");
         let events: Vec<serde_json::Value> = String::from_utf8(out)
             .unwrap()
@@ -1352,9 +1322,10 @@ fn report_dx_error_exits_by_kind_and_keeps_the_code() {
             [
                 serde_json::json!({
                     "cause": cause,
-                    "code": "update.test",
+                    "code": "update_failed",
                     "event": "error",
                     "message": error.message(),
+                    "next": ErrorCode::UpdateFailed.step(),
                 }),
                 serde_json::json!({
                     "event": "command_finished",

@@ -7,19 +7,15 @@ visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quali
 TOOLS = {
     "cfn_lint": {
         "config": real_config_flag("//config:config_cfn_lint"),
-        "engine": "split",
         "kind": "executable",
         "resources": "medium",
-        "shard": "cloudformation",
     },
     "trivy_config": {
         "flag": "trivy",
         "classes": ["cloudformation"],
         "config": real_config_flag("//config:config_trivy_config"),
-        "engine": "split",
         "kind": "file",
         "resources": "light",
-        "shard": "cloudformation",
     },
 }
 
@@ -27,13 +23,13 @@ SHARD_SPECS = {
     "real_cloudformation_lint": {
         "capability": "lint",
         "doc": "Additive CloudFormation lint family aspect (cfn-lint).",
-        "shard": "cloudformation",
     },
 }
 
 _CFG = real_config(
     tools = TOOLS,
     shard_specs = SHARD_SPECS,
+    shard = "cloudformation",
 )
 
 MEMBER = real_member(_CFG)

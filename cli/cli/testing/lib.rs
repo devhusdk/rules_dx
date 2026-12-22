@@ -69,7 +69,11 @@ pub type SeenEnv = Rc<RefCell<Vec<Vec<(String, String)>>>>;
 
 pub trait Cli {
     fn execute(invocation: &Invocation, env: Env<'_>) -> i32;
-    fn source_tree(invocation: &Invocation, workspace: &Path) -> SourceTree;
+    #[must_use]
+    #[inline]
+    fn source_tree(_invocation: &Invocation, workspace: &Path) -> SourceTree {
+        SourceTree::changing(workspace)
+    }
 }
 
 #[derive(Debug)]
@@ -122,6 +126,7 @@ pub struct ScriptQuery {
     pub images_outputs: RefCell<Vec<QueryResult>>,
     pub info: RefCell<Option<QueryResult>>,
     pub info_calls: RefCell<Vec<Vec<String>>>,
+    pub output_base: PathBuf,
     pub outputs: RefCell<Vec<QueryResult>>,
     pub standing_sources: RefCell<Option<QueryResult>>,
     pub test_support_expressions: RefCell<Vec<String>>,
@@ -211,10 +216,15 @@ impl QueryRunner for ScriptQuery {
 
     fn run_info(&self, argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
         self.info_calls.borrow_mut().push(argv.to_vec());
+        let stdout = if argv.last().is_some_and(|key| key == "output_base") {
+            self.output_base.display().to_string().into_bytes()
+        } else {
+            Vec::new()
+        };
         Ok(self.info.borrow().clone().unwrap_or(QueryResult {
             code: Some(0),
             stderr: Vec::new(),
-            stdout: Vec::new(),
+            stdout,
         }))
     }
 
@@ -419,6 +429,8 @@ impl<C: Cli> Harness<C> {
         let temp = temp_guard.path().to_path_buf();
         let cwd = workspace.clone();
         dx_testing::empty_git_repo(&workspace);
+        let output_base = temp.join("output-base");
+        std::fs::create_dir_all(output_base.join("external")).expect("output base");
         Self {
             temp_guard,
             workspace_guard,
@@ -461,6 +473,7 @@ impl<C: Cli> Harness<C> {
                 images_outputs: RefCell::new(Vec::new()),
                 info: RefCell::new(None),
                 info_calls: RefCell::new(Vec::new()),
+                output_base,
                 outputs: RefCell::new(Vec::new()),
                 standing_sources: RefCell::new(None),
                 test_support_expressions: RefCell::new(Vec::new()),
@@ -717,6 +730,38 @@ impl<C: Cli> Harness<C> {
             staged.push((self.temp.join(format!("{safe}.pb")), bytes.clone()));
         }
         staged
+    }
+
+    #[must_use]
+    pub fn composer_lock(name: &str) -> (Self, &'static dx_families::Hub) {
+        let mut harness = Self::new(name);
+        let hub = dx_families::hub("composer").expect("setup.hubs entry");
+        harness.write_source(
+            "MODULE.bazel",
+            &format!(
+                "{e} = use_extension(\"{x}\", \"{e}\")\n{e}.{tag}(name = \"web\", lock = \"//php:{lock}\")\n",
+                e = hub.ecosystem,
+                x = hub.extension,
+                tag = hub.tag.as_deref().expect("tag"),
+                lock = hub.lock.as_deref().expect("lock"),
+            ),
+        );
+        harness.write_source(&format!("php/{}", hub.manifest), "{}");
+        harness.write_source("BUILD.bazel", "");
+        harness.intended = Some(intended_witness("check", true, "", ""));
+        harness.generate_code = Some(0i32);
+        (harness, hub)
+    }
+
+    #[must_use]
+    pub fn resolver_runs(&self, resolver: &str) -> Vec<Vec<String>> {
+        self.build_argv
+            .borrow()
+            .iter()
+            .filter(|argv| argv.iter().any(|arg| arg == resolver))
+            .filter(|argv| argv.iter().any(|arg| arg == "--dir"))
+            .cloned()
+            .collect()
     }
 
     #[must_use]
@@ -1233,6 +1278,32 @@ pub fn write_manifest_sources<C: Cli>(harness: &Harness<C>, manifest: &str) {
         std::fs::create_dir_all(file.parent().expect("parent")).expect("source dir");
         std::fs::write(file, "x\n".repeat(5)).expect("source");
     }
+}
+
+#[must_use]
+pub fn bazel_argv(verb: &str, options: &[&str], tail: &[&str]) -> Vec<String> {
+    [
+        &[
+            "bazel",
+            "--nohome_rc",
+            "--nosystem_rc",
+            verb,
+            "--config=dx_build_dev",
+        ],
+        options,
+        &[
+            "--track_incremental_state",
+            "--keep_state_after_build",
+            "--nodiscard_analysis_cache",
+            "--@rules_dx//config:clippy_output_diagnostics=true",
+            "--@rules_dx//config:rustc_output_diagnostics=true",
+        ],
+        tail,
+    ]
+    .concat()
+    .into_iter()
+    .map(str::to_owned)
+    .collect()
 }
 
 #[must_use]

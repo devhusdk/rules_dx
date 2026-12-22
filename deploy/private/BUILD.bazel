@@ -69,7 +69,6 @@ load(":validate_tests.bzl", "validate_unit_tests")
 load(":verify_test.bzl", "deploy_verify_test")
 
 package(default_visibility = [
-    "//:__pkg__",
     "//deploy:__subpackages__",
     "//tools/ci:__pkg__",
 ])
@@ -171,6 +170,7 @@ rust_library(
         "//cli/output:dx_output",
         "//cli/path:dx_path",
         "//cli/path_resolve:dx_path_resolve",
+        "//cli/portable_name:dx_portable_name",
         "//cli/process_core:dx_process_core",
         "//cli/sbom:dx_sbom",
         "//cli/semver:dx_semver",
@@ -455,6 +455,7 @@ rust_test(
         "//cli/output:dx_output",
         "//cli/path:dx_path",
         "//cli/path_resolve:dx_path_resolve",
+        "//cli/portable_name:dx_portable_name",
         "//cli/process_core:dx_process_core",
         "//cli/sbom:dx_sbom",
         "//cli/semver:dx_semver",
@@ -845,6 +846,7 @@ rust_test(
     deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
+        "//tools/testing:dx_testing_artifacts",
         "@dx_crates//flate2",
         "@dx_crates//serde_json",
         "@dx_crates//tar",
@@ -1926,6 +1928,7 @@ real_source_target(
         "packagist.bzl",
         "packagist_tests.bzl",
         "sbom.bzl",
+        "single_file.bzl",
         "standard_attrs_tests.bzl",
         "image_providers.bzl",
         "image_quality.bzl",

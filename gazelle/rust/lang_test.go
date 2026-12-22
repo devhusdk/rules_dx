@@ -241,6 +241,94 @@ func TestGenerateSkipsExcludedCrateRoots(t *testing.T) {
 	}
 }
 
+func TestExcludedLibraryLinksHandwrittenOne(t *testing.T) {
+	const excludes = "# gazelle:exclude src/lib.rs\n# gazelle:exclude build.rs\n"
+	for _, tc := range []struct {
+		name, manifest, build, other string
+		script                       bool
+		want                         []string
+		fail                         string
+	}{
+		{
+			name:  "another name",
+			build: `rust_library(name = "core", srcs = ["src/lib.rs"], crate_name = "demo")`,
+			want:  []string{":core"},
+		},
+		{
+			name: "the default name beside a variant",
+			build: `rust_library(name = "demo", srcs = ["src/lib.rs"])
+rust_library(name = "demo_full", srcs = ["src/lib.rs"], crate_name = "demo")`,
+			want: []string{":demo"},
+		},
+		{
+			name:  "another package",
+			other: `rust_library(name = "demo", srcs = ["lib.rs"])`,
+			want:  []string{"//other:demo"},
+		},
+		{
+			name:     "a declared build script",
+			manifest: "build = \"build.rs\"\n",
+			script:   true,
+			build: `rust_library(name = "core", srcs = ["src/lib.rs"], crate_name = "demo")
+rust_build_script(name = "generate", srcs = ["build.rs"])`,
+			want: []string{":core", ":generate"},
+		},
+		{
+			name:   "a build script without a manifest key",
+			script: true,
+			build:  `rust_library(name = "core", srcs = ["src/lib.rs"], crate_name = "demo")`,
+			want:   []string{":core"},
+		},
+		{name: "no library", fail: `add a local rust_library with crate_name "demo"`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			files := map[string]string{
+				"demo/Cargo.toml":   "[package]\nname = \"demo\"\n" + tc.manifest + "[[bin]]\nname = \"tool\"\npath = \"src/tool.rs\"\n",
+				"demo/src/lib.rs":   "",
+				"demo/src/tool.rs":  "#[cfg(test)] mod tests;\nfn main() { demo::run(); }\n",
+				"demo/src/tests.rs": "#[test]\nfn works() {}\n",
+				"demo/tests/api.rs": "use demo::run;\n",
+			}
+			if tc.script {
+				files["demo/build.rs"] = "fn main() {}\n"
+			}
+			args := fixture.Args(t, "demo", files, []string{"Cargo.toml"})
+			args.Config = fixture.ResolverConfig(t, nil)
+			args.Config.RepoRoot = strings.TrimSuffix(args.Dir, "/demo")
+			load := func(pkg, content string) *rule.File {
+				f, err := rule.LoadData(filepath.Join(pkg, "BUILD.bazel"), pkg, []byte(content))
+				if err != nil {
+					t.Fatal(err)
+				}
+				return f
+			}
+			args.File = load("demo", excludes+tc.build)
+			l := &rustLang{}
+			l.Configure(args.Config, "demo", args.File)
+			result := l.GenerateRules(withSubdirs(args))
+			if len(l.errors) != 0 {
+				t.Fatalf("errors = %v", l.errors)
+			}
+			index := fileIndex(l, args.File, load("other", tc.other))
+			got := map[string][]string{}
+			for i, r := range result.Gen {
+				l.Resolve(args.Config, index, nil, r, result.Imports[i], label.New("", "demo", r.Name()))
+				got[r.Name()] = r.AttrStrings("deps")
+			}
+			want := map[string][]string{"tool": tc.want, "tool_bin_test": tc.want, "api_test": tc.want}
+			if tc.fail != "" {
+				if len(l.errors) != len(want) || !strings.Contains(l.errors[0].Message, tc.fail) {
+					t.Errorf("errors = %v, want %q", l.errors, tc.fail)
+				}
+				return
+			}
+			if len(l.errors) != 0 || !reflect.DeepEqual(got, want) {
+				t.Errorf("deps = %v, want %v (errors %v)", got, want, l.errors)
+			}
+		})
+	}
+}
+
 func TestGenerateStaleRules(t *testing.T) {
 	f := rule.EmptyFile("BUILD.bazel", "crates/demo")
 	f.Rules = append(f.Rules,

@@ -186,6 +186,9 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 	for _, name := range files {
 		existsSet[name] = true
 	}
+	if manifest.build == nil && common.Excluded(args.Config, path.Join(args.Rel, "build.rs")) {
+		manifest.build = &cargoBuild{path: "build.rs"}
+	}
 	if err := manifest.withImplicitTargets(existsSet, args.Rel); err != nil {
 		l.fail(common.InPackage(args.Rel), "rust: %s: %v", manifestPath, err)
 		return language.GenerateResult{}
@@ -212,6 +215,8 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 	owned := manifestHubCrates(hub, manifest)
 	owners := make(map[string]sourceOwner)
 	publicLibs := common.ShouldSetVisibility(args)
+	lib := siblingLib(manifest)
+	libName := siblingLibName(args, lib, existsSet)
 	for _, target := range manifest.targets {
 		root := path.Join(args.Rel, target.path)
 		if common.Excluded(args.Config, root) {
@@ -265,10 +270,9 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 		}
 		resultImports.crateLabels = crateLabels
 		resultImports.cargoDeps = policy
-		if dxKindFor(target) == binaryKind || dxKindFor(target) == benchmarkKind || target.kind == testKind {
-			if lib := siblingLib(manifest); lib != nil && used[lib.crate()] {
-				resultImports.siblingLib = lib.name
-			}
+		linksLib := lib != nil && used[lib.crate()] && (dxKindFor(target) == binaryKind || dxKindFor(target) == benchmarkKind || target.kind == testKind)
+		if linksLib {
+			resultImports.linkLib(lib, libName)
 		}
 		if target.kind == testKind && !target.harness {
 			r.SetAttr("use_libtest_harness", false)
@@ -296,7 +300,9 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 					t.SetAttr("edition", manifest.edition)
 				}
 				testImports = localCargoImports(args.Config, manifest, imports, true)
-				testImports.siblingLib = resultImports.siblingLib
+				if linksLib {
+					testImports.linkLib(lib, libName)
+				}
 			} else {
 				testImports = localCargoImports(args.Config, manifest, targetImports{test: imports.test}, true)
 				testImports.mirrorPaths = nil
@@ -540,6 +546,12 @@ func (l *rustLang) emitBuildScript(args language.GenerateArgs, manifestPath stri
 		return
 	}
 	root := path.Join(args.Rel, manifest.build.path)
+	if common.Excluded(args.Config, root) {
+		if script := existingRule(args.File, scriptKind, manifest.build.path); script != nil {
+			linkScript(result.Imports, script.Name())
+		}
+		return
+	}
 	if !existsSet[root] {
 		l.fail(common.InPackage(args.Rel), "rust: %s: build script %s does not exist", manifestPath, manifest.build.path)
 		return
@@ -573,14 +585,18 @@ func (l *rustLang) emitBuildScript(args language.GenerateArgs, manifestPath stri
 	r.SetAttr("use_cc_toolchain", 1)
 	r.SetAttr("use_default_shell_env", 0)
 	setScriptAttrs(r, manifest)
-	for i, raw := range result.Imports {
-		if current, ok := raw.(targetImports); ok {
-			current.scriptDep = scriptName
-			result.Imports[i] = current
-		}
-	}
+	linkScript(result.Imports, scriptName)
 	result.Gen = append(result.Gen, r)
 	result.Imports = append(result.Imports, localCargoBuildImports(args.Config, manifest, imports))
+}
+
+func linkScript(imports []interface{}, name string) {
+	for i, raw := range imports {
+		if current, ok := raw.(targetImports); ok {
+			current.scriptDep = name
+			imports[i] = current
+		}
+	}
 }
 
 type sourceOwner struct {
@@ -1283,14 +1299,49 @@ func siblingLib(manifest *cargoManifest) *cargoTarget {
 	return nil
 }
 
-func existingDeps(file *rule.File, kind, root string) bzl.Expr {
+func siblingLibName(args language.GenerateArgs, lib *cargoTarget, existsSet map[string]bool) string {
+	if lib == nil {
+		return ""
+	}
+	root := path.Join(args.Rel, lib.path)
+	if !common.Excluded(args.Config, root) {
+		if existsSet[root] {
+			return lib.name
+		}
+		return ""
+	}
+	if args.File != nil && slices.ContainsFunc(args.File.Rules, func(r *rule.Rule) bool {
+		return r.Name() == lib.name && isLibraryKind(r.Kind()) && effectiveCrateName(r) == lib.crate()
+	}) {
+		return lib.name
+	}
+	return ""
+}
+
+func (t *targetImports) linkLib(lib *cargoTarget, name string) {
+	if name != "" {
+		t.siblingLib = name
+		return
+	}
+	t.production = append(t.production, lib.crate())
+	noteDeferred(t, lib.crate())
+}
+
+func existingRule(file *rule.File, kind, root string) *rule.Rule {
 	if file == nil {
 		return nil
 	}
 	for _, r := range file.Rules {
 		if r.Kind() == kind && effectiveCrateRoot(r) == root {
-			return r.Attr("deps")
+			return r
 		}
+	}
+	return nil
+}
+
+func existingDeps(file *rule.File, kind, root string) bzl.Expr {
+	if r := existingRule(file, kind, root); r != nil {
+		return r.Attr("deps")
 	}
 	return nil
 }

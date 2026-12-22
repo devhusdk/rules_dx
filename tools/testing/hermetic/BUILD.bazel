@@ -67,27 +67,6 @@ rust_test(
     ],
 )
 
-rust_binary(
-    name = "appcontainer_run",
-    testonly = True,
-    srcs = [
-        "appcontainer/args.rs",
-        "appcontainer/main.rs",
-        "appcontainer/sys.rs",
-        "appcontainer/user.rs",
-    ],
-    allow_unsafe_code = True,
-    crate_name = "appcontainer_run",
-    crate_root = "appcontainer/main.rs",
-    target_compatible_with = WINDOWS,
-    deps = [
-        "//cli/atomic_fs:dx_atomic_fs",
-        "//cli/os_sys:dx_os_sys",
-        "//cli/path:dx_path",
-        "@dx_crates//windows-sys",
-    ],
-)
-
 hermetic_qualification(
     name = "cpp_rust",
     consumer_rows = ["rust"],
@@ -993,14 +972,6 @@ real_source_target(
         "host_facts.bzl",
     ],
     tags = ["corpus"],
-)
-
-rust_test(
-    name = "appcontainer_run_bin_test",
-    size = "small",
-    allow_unsafe_code = True,
-    crate = ":appcontainer_run",
-    deps = ["@dx_crates//windows-sys"],
 )
 
 real_source_target(

@@ -1958,13 +1958,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "dx_floor"
-version = "0.0.0"
-dependencies = [
- "serde_json",
-]
-
-[[package]]
 name = "dx_generate"
 version = "0.0.0"
 dependencies = [
@@ -2246,7 +2239,6 @@ dependencies = [
  "object",
  "serde_json",
  "starlark_syntax",
- "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2867,8 +2859,6 @@ name = "hermetic"
 version = "0.0.0"
 dependencies = [
  "serde_json",
- "tempfile",
- "windows-sys 0.61.2",
 ]
 
 [[package]]

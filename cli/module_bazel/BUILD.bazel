@@ -9,7 +9,6 @@ package(default_visibility = VIS_CLI_TOOLS + [
     "//core/modules/tests:__pkg__",
     "//deploy/private/release:__pkg__",
     "//patches:__pkg__",
-    "//tools/testing/floor:__pkg__",
 ])
 
 real_source_target(

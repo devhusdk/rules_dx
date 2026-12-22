@@ -12,9 +12,13 @@ rust_binary(
 )
 ```
 
-`bazel build //:agent` now builds for Linux on arm64 from any host. Dependencies build for the same platform.
+`dx build //:agent` now builds for Linux on arm64 from any host. Dependencies build for the same platform.
 
-Each entry is a platform name like `linux_x86_64`, an OS name like `linux`, or the label of your own `platform` target. A target without `platforms` builds for the platform of the build.
+Each entry is a platform name like `linux_x86_64`, an OS name like `linux`, or the label of your own `platform` target. A target without `platforms` builds for the platform of the build: the host, or the one you pass to `dx`:
+
+```sh
+dx build --platform linux_arm64 //:agent
+```
 
 When the build is for none of the listed platforms, the target builds for the first entry. If that entry is an OS name, the target builds for the first full name in the list with that OS, or else for this default:
 

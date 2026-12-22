@@ -2,10 +2,11 @@ use std::collections::BTreeSet;
 use std::ffi::OsString;
 
 use clap::{Args, Parser, ValueEnum};
+use dx_platform_names::PLATFORM_NAMES;
+use dx_platforms::HOST_PLATFORMS;
 
 use super::command::COMMANDS;
 use super::invocation::ReportRequest;
-use crate::platform::supported_execution_keys;
 use std::env;
 use std::io;
 use std::path::PathBuf;
@@ -210,6 +211,7 @@ pub(crate) struct Flags {
     pub output: Option<String>,
     pub path_only: bool,
     pub plan_only: bool,
+    pub platform: Option<String>,
     pub platforms: Vec<String>,
     pub poll: bool,
     pub port: Option<u16>,
@@ -476,6 +478,19 @@ flag_group! {
     UnsafeFlag, {
         #[arg(long = "unsafe", overrides_with = "unsafe_fixes", help = "With --apply or --diff, include fixes the tool marks unsafe")]
         unsafe_fixes: bool,
+    }
+}
+
+flag_group! {
+    PlatformFlag, {
+        #[arg(
+            long,
+            value_name = "NAME|LABEL",
+            value_parser = target_platform,
+            overrides_with = "platform",
+            help = "Build for this platform, such as linux_arm64, or for the label of your own"
+        )]
+        platform: Option<String>,
     }
 }
 
@@ -980,6 +995,7 @@ command_args! {
         output: OutputFlag,
         offline: BazelOfflineFlag,
         own: BuildModeArgs,
+        platform: PlatformFlag,
         timings: TimingsFlag,
         report: ReportFlag,
         here: HereFlag,
@@ -989,6 +1005,7 @@ command_args! {
         output: OutputFlag,
         offline: BazelOfflineFlag,
         own: BuildModeArgs,
+        platform: PlatformFlag,
         timings: TimingsFlag,
         report: ReportFlag,
         here: HereFlag,
@@ -997,6 +1014,7 @@ command_args! {
     Coverage => 8, BazelTail, {
         output: OutputFlag,
         fail_on: FailOnFlag,
+        platform: PlatformFlag,
         timings: TimingsFlag,
         report: ReportFlag,
         here: HereFlag,
@@ -1011,6 +1029,7 @@ command_args! {
     Run => 10, AppTail, {
         output: OutputFlag,
         own: BuildModeArgs,
+        platform: PlatformFlag,
         timings: TimingsFlag,
         bazel_option: BazelOptionFlag,
     };
@@ -1121,13 +1140,23 @@ fn report_request(raw: &str) -> Result<ReportRequest, dx_error::DxError> {
 }
 
 fn host_key(raw: &str) -> Result<String, dx_error::DxError> {
-    let keys = supported_execution_keys();
-    if keys.iter().any(|key| key == raw) {
+    if HOST_PLATFORMS.contains(&raw) {
         Ok(raw.to_owned())
     } else {
         Err(dx_error::DxError::usage(format!(
             "unknown host {raw:?}: want {}",
-            keys.join("|")
+            HOST_PLATFORMS.join("|")
+        )))
+    }
+}
+
+fn target_platform(raw: &str) -> Result<String, dx_error::DxError> {
+    if PLATFORM_NAMES.contains(&raw) || raw.contains([':', '/']) {
+        Ok(raw.to_owned())
+    } else {
+        Err(dx_error::DxError::usage(format!(
+            "unknown platform {raw:?}: want {} or the label of your own platform",
+            PLATFORM_NAMES.join("|")
         )))
     }
 }

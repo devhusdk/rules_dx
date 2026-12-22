@@ -451,20 +451,23 @@ pub(crate) fn write_and_refresh(
     )
 }
 
-fn regenerate_pins(
+pub(crate) fn regenerate_pins(
     runner: &dyn dx_process::Runner,
     workspace: &Path,
     head: &dx_process::BazelHead,
     package: &str,
-) -> Result<(), DxError> {
+) -> Result<bool, DxError> {
+    let mut generators = Vec::new();
     if let (pins::QUALITY_FILE, Some(tool)) = pins::split(package) {
-        let args = [pins::QUALITY_LOCK_TARGET, "--", "--tool", tool];
-        run_generator(runner, workspace, head, &args)?;
+        generators.push(vec![pins::QUALITY_LOCK_TARGET, "--", "--tool", tool]);
     }
     if workspace.join(pins::DATA_FILE).is_file() {
-        run_generator(runner, workspace, head, &[pins::DATA_TARGET])?;
+        generators.push(vec![pins::DATA_TARGET]);
     }
-    Ok(())
+    for args in &generators {
+        run_generator(runner, workspace, head, args)?;
+    }
+    Ok(!generators.is_empty())
 }
 
 fn run_generator(
@@ -474,10 +477,10 @@ fn run_generator(
     args: &[&str],
 ) -> Result<(), DxError> {
     let generator = args.join(" ");
-    let mut argv = head.argv("run");
-    argv.extend(args.iter().map(|&arg| arg.to_owned()));
+    let mut command = head.argv("run");
+    command.extend(args.iter().map(|&arg| arg.to_owned()));
     let status = runner
-        .run(&argv, workspace, &[])
+        .run(&command, workspace, &[])
         .map_err(|error| DxError::from_io(format!("cannot run {generator}"), &error))?;
     match status.code {
         Some(0) => Ok(()),
@@ -1050,6 +1053,7 @@ mod tests {
         use super::*;
         use crate::test_env::NoQuery;
         use crate::test_env::TestEnv;
+        use crate::test_env::generator_of;
         use core::cell::RefCell;
         use std::fs;
 
@@ -1172,10 +1176,9 @@ mod tests {
             };
             let package = format!("{}#ruff", pins::QUALITY_FILE);
             let exit = bump(&env.workspace, &runner, &package);
-            let head = dx_process::BazelHead::default().argv("run").len();
-            let runs = runner.seen.into_inner();
-            let args = runs.into_iter().map(|(argv, _)| argv[head..].to_vec());
-            (exit, args.collect())
+            let runs = runner.seen.into_inner().into_iter();
+            let generators = runs.map(|(command, _)| generator_of(&command));
+            (exit, generators.collect())
         }
 
         #[test]

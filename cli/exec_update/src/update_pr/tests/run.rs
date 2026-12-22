@@ -284,7 +284,15 @@ fn an_edit_of_module_bazel_refreshes_its_lock_before_the_check() {
             seen.push(words.join(" "));
             Ok(())
         };
-        apply_updates(dir.path(), &groups[0], &PatchDrops::default(), &mut step).expect("applied");
+        let applied = apply_updates(
+            dir.path(),
+            &|_| Ok(String::new()),
+            &groups[0],
+            &PatchDrops::default(),
+            &mut step,
+            &mut Vec::new(),
+        );
+        assert_eq!(applied, Ok(groups[0].clone()));
         seen
     };
     let widen = "update bazel:rules_x 1.1.0 --apply";
@@ -359,7 +367,15 @@ fn a_patched_module_drops_its_released_patches_and_renders_the_readme() {
         seen.push(words.to_vec());
         Ok(())
     };
-    apply_updates(root, &groups[0], &drops, &mut step).expect("applied");
+    let applied = apply_updates(
+        root,
+        &|_| Ok(String::new()),
+        &groups[0],
+        &drops,
+        &mut step,
+        &mut Vec::new(),
+    );
+    assert_eq!(applied, Ok(groups[0].clone()));
     let runs: Vec<_> = seen.iter().filter(|words| words[0] == "run").collect();
     assert_eq!(
         runs,

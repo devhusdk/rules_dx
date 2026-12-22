@@ -1,4 +1,4 @@
-use super::{render, version_of};
+use super::{Newest, render, version_of};
 use crate::discover::Fetch;
 use alloc::collections::BTreeMap;
 use dx_error::DxError;
@@ -19,14 +19,18 @@ pub(super) fn suite(pins: &Value) -> Option<&str> {
     pins.get("suite").and_then(Value::as_str)
 }
 
-pub(super) fn latest(pins: &Value, suite: &str, fetch: &dyn Fetch) -> Result<String, DxError> {
+pub(super) fn latest(pins: &Value, suite: &str, fetch: &dyn Fetch) -> Result<Newest, DxError> {
     let current = version_of(pins)?;
     let newest = newest_snapshot(suite, fetch)?;
     let moved = move_packages(pins, suite, &newest, fetch)?;
-    Ok(if moved.get("packages") == pins.get("packages") {
+    let version = if moved.get("packages") == pins.get("packages") {
         current.to_owned()
     } else {
         newest
+    };
+    Ok(Newest {
+        published: snapshot_day(&version),
+        version,
     })
 }
 
@@ -72,6 +76,12 @@ fn snapshot_id(date: &str) -> Option<String> {
         .position(|name| *name == month)?
         .checked_add(1)?;
     Some(format!("{year}{number:02}{day}T{}Z", time.replace(':', "")))
+}
+
+fn snapshot_day(snapshot: &str) -> Option<String> {
+    let (year, rest) = snapshot.split_at_checked(4)?;
+    let (month, day) = rest.get(..4)?.split_at_checked(2)?;
+    Some(format!("{year}-{month}-{day}"))
 }
 
 fn move_packages(
@@ -243,6 +253,7 @@ Description: foo
         assert_eq!(found.candidates[0].package, "core/jammy/pins.json");
         assert_eq!(found.candidates[0].current, "20260301T000000Z");
         assert_eq!(found.candidates[0].latest, "20260406T090507Z");
+        assert_eq!(found.candidates[0].published.as_deref(), Some("2026-04-06"));
     }
 
     #[test]

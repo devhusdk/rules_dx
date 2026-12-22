@@ -181,10 +181,10 @@ mod tests {
     fn upstream(url: &str) -> Result<String, DxError> {
         match url {
             "https://api.github.com/repos/Org/Zlint/releases/latest" => {
-                Ok(r#"{"tag_name":"zlint-v1.2.0"}"#.to_owned())
+                Ok(r#"{"tag_name":"zlint-v1.2.0","published_at":"2026-01-01T00:00:00Z"}"#.to_owned())
             }
             "https://pypi.org/pypi/a-lint/json" => {
-                Ok(r#"{"releases":{"1.0.0":[{}],"1.3.0":[{}],"2.0.0rc1":[{}]}}"#.to_owned())
+                Ok(r#"{"releases":{"1.0.0":[{}],"1.3.0":[{"upload_time_iso_8601":"2026-01-01T00:00:00Z"}],"2.0.0rc1":[{}]}}"#.to_owned())
             }
             "https://pypi.org/pypi/a-lint/1.3.0/json" => Ok(r#"{"urls":[
                 {"url":"https://files.pythonhosted.org/packages/77/88/99/a_lint-1.3.0-linux2014.linux_2_17.whl"},
@@ -246,7 +246,7 @@ mod tests {
     #[test]
     fn outdated_reports_each_failed_lookup() {
         let found = outdated(&|_: &str| Err(DxError::failure("HTTP 500")));
-        assert!(found.candidates.is_empty());
+        assert_eq!(found.candidates, []);
         assert_eq!(found.errors.len(), 2);
     }
 

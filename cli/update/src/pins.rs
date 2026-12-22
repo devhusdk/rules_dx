@@ -1,14 +1,18 @@
+mod tags;
 mod tools;
 mod ubuntu;
 
-use crate::discover::{Candidate, Fetch, Findings, LookupError, github, pypi, release_cmp, ruby};
+use crate::discover::{Candidate, Fetch, Findings, LookupError, pypi, release_cmp, ruby};
+use crate::policy;
 use alloc::collections::BTreeMap;
+use core::cell::RefCell;
 use core::cmp::Ordering;
 use dx_error::DxError;
 use serde_json::{Map, Value};
 use std::fs;
 use std::path::Component;
 use std::path::Path;
+use tags::Tags;
 
 pub const SET: &str = "pins";
 
@@ -22,18 +26,14 @@ pub const QUALITY_LOCK: &str = "core/quality/artifacts/lock.json";
 
 pub const QUALITY_LOCK_TARGET: &str = "//core/quality/artifacts:update";
 
-struct FollowedArchive<'input> {
-    repo: String,
-    tag_prefix: String,
-    version: &'input str,
+struct Newest {
+    published: Option<String>,
+    version: String,
 }
 
 #[inline]
 pub fn listed(workspace: &Path) -> Vec<String> {
     let mut found = Vec::new();
-    if workspace.join(QUALITY_FILE).is_file() {
-        found.push(QUALITY_FILE.to_owned());
-    }
     let Ok(entries) = fs::read_dir(workspace) else {
         return found;
     };
@@ -77,11 +77,6 @@ pub fn outdated(
     fetch: &dyn Fetch,
 ) -> Findings {
     let mut found = Findings::default();
-    let problem = |package: &str, reason: String| LookupError {
-        package: package.to_owned(),
-        reason,
-        set: SET.to_owned(),
-    };
     let pins: Value = match serde_json::from_str(text) {
         Ok(pins) => pins,
         Err(error) => {
@@ -92,54 +87,68 @@ pub fn outdated(
     let archives = pins.get("archives").and_then(Value::as_object);
     let quality = quality_tools(path, &pins);
     if pins.get("cells").is_some() || (archives.is_none() && quality.is_none()) {
-        match version_of(&pins) {
-            Ok(current) => match newest_version(&pins, github_base, rubygems_base, fetch) {
-                Ok(latest) => push_newer(&mut found, path, current, latest),
-                Err(error) => found.errors.push(problem(path, error.to_string())),
-            },
-            Err(error) => found.errors.push(problem(path, error.to_string())),
-        }
+        let newest = version_of(&pins).and_then(|current| {
+            newest_version(&pins, github_base, rubygems_base, fetch).map(|newest| (current, newest))
+        });
+        push_newer(&mut found, path, newest);
     }
-    let mut tags: BTreeMap<(String, String), Result<String, String>> = BTreeMap::new();
-    let mut latest_tag = |repo: &str, prefix: &str| {
-        tags.entry((repo.to_owned(), prefix.to_owned()))
-            .or_insert_with(|| {
-                github::latest_tag(repo, prefix, github_base, fetch)
-                    .map_err(|error| error.to_string())
-            })
+    let answers: RefCell<BTreeMap<String, Result<String, DxError>>> = RefCell::default();
+    let asked_once = |url: &str| {
+        answers
+            .borrow_mut()
+            .entry(url.to_owned())
+            .or_insert_with(|| fetch.get(url))
             .clone()
     };
     for (name, archive) in archives.into_iter().flatten() {
-        let Some(followed) = followed_archive(archive) else {
+        let Some(tags) = archive_tags(archive) else {
             continue;
         };
-        let package = format!("{path}#{name}");
-        match latest_tag(&followed.repo, &followed.tag_prefix) {
-            Ok(latest) => push_newer(&mut found, &package, followed.version, latest),
-            Err(reason) => found.errors.push(problem(&package, reason)),
-        }
+        let newest = tags.newest(github_base, &asked_once);
+        push_newer(
+            &mut found,
+            &format!("{path}#{name}"),
+            newest.map(|newest| (tags.version, newest)),
+        );
     }
     for (name, tool) in quality.into_iter().flatten() {
         let package = format!("{path}#{name}");
-        let newest = match tools::release(tool) {
-            Some(tools::Release::GitHub { repo, tag_prefix }) => latest_tag(repo, tag_prefix),
-            Some(tools::Release::PyPi { project }) => {
-                pypi::latest_stable(project, pypi::DEFAULT_BASE, fetch)
-                    .map_err(|error| error.to_string())
-            }
-            None => {
-                let reason = "its release_page is not on GitHub or PyPI".to_owned();
-                found.unknown.push(problem(&package, reason));
-                continue;
-            }
+        let Some(release) = tools::release(tool) else {
+            let reason = "its release_page is not on GitHub or PyPI".to_owned();
+            found.unknown.push(problem(&package, reason));
+            continue;
         };
-        let current = version_of(tool).map_err(|error| error.to_string());
-        match current.and_then(|version| Ok((version, newest?))) {
-            Ok((version, latest)) => push_newer(&mut found, &package, version, latest),
-            Err(reason) => found.errors.push(problem(&package, reason)),
-        }
+        let newest = version_of(tool).and_then(|current| {
+            let newest = match release {
+                tools::Release::GitHub { repo, tag_prefix } => Tags {
+                    prefix: tag_prefix,
+                    repo: repo.to_owned(),
+                    version: current,
+                    written: current,
+                }
+                .newest(github_base, &asked_once)?,
+                tools::Release::PyPi { project } => {
+                    let body = fetch.get(&format!("{}/{project}/json", pypi::DEFAULT_BASE))?;
+                    let (version, published) = pypi::newest(&body, false)?;
+                    Newest {
+                        published,
+                        version: version.to_string(),
+                    }
+                }
+            };
+            Ok((current, newest))
+        });
+        push_newer(&mut found, &package, newest);
     }
     found
+}
+
+fn problem(package: &str, reason: String) -> LookupError {
+    LookupError {
+        package: package.to_owned(),
+        reason,
+        set: SET.to_owned(),
+    }
 }
 
 fn quality_tools<'pins>(path: &str, pins: &'pins Value) -> Option<&'pins Map<String, Value>> {
@@ -150,45 +159,37 @@ fn quality_tools<'pins>(path: &str, pins: &'pins Value) -> Option<&'pins Map<Str
     }
 }
 
-fn push_newer(found: &mut Findings, package: &str, current: &str, latest: String) {
-    if release_cmp(&latest, current) == Ordering::Greater {
-        found.candidates.push(Candidate {
-            current: current.to_owned(),
-            latest,
-            package: package.to_owned(),
-            prerelease: false,
-            published: None,
-            repo: None,
-            set: SET.to_owned(),
-            tags: None,
-        });
+fn push_newer(found: &mut Findings, package: &str, newest: Result<(&str, Newest), DxError>) {
+    let (current, Newest { published, version }) = match newest {
+        Ok(newest) => newest,
+        Err(error) => {
+            found.errors.push(problem(package, error.to_string()));
+            return;
+        }
+    };
+    if release_cmp(&version, current) != Ordering::Greater {
+        return;
     }
+    if published.as_deref().and_then(policy::day).is_none() {
+        let reason = format!("{version} has no publish date");
+        found.errors.push(problem(package, reason));
+        return;
+    }
+    found.candidates.push(Candidate {
+        current: current.to_owned(),
+        latest: version,
+        package: package.to_owned(),
+        prerelease: false,
+        published,
+        repo: None,
+        set: SET.to_owned(),
+        tags: None,
+    });
 }
 
-fn followed_archive(archive: &Value) -> Option<FollowedArchive<'_>> {
+fn archive_tags(archive: &Value) -> Option<Tags<'_>> {
     let version = archive.get("version").and_then(Value::as_str)?;
-    let url = first_url(archive).ok()?;
-    let path = url.strip_prefix("https://github.com/")?;
-    let parts: Vec<&str> = path.split('/').collect();
-    let tag = match *parts.as_slice() {
-        [_, _, "releases", "download", tag, _] => tag,
-        [_, _, "archive", "refs", "tags", file] | [_, _, "archive", file] => {
-            [".tar.gz", ".tar.xz", ".tar.bz2", ".tgz", ".zip"]
-                .iter()
-                .find_map(|ext| file.strip_suffix(ext))?
-        }
-        _ => return None,
-    };
-    let (owner, repo) = (parts.first()?, parts.get(1)?);
-    let tag_prefix = tag.strip_suffix(version)?;
-    if version.is_empty() || github::is_commit(version) || owner.is_empty() || repo.is_empty() {
-        return None;
-    }
-    Some(FollowedArchive {
-        repo: format!("{owner}/{repo}"),
-        tag_prefix: tag_prefix.to_owned(),
-        version,
-    })
+    Tags::of_url(first_url(archive.get("urls")).ok()?, version)
 }
 
 #[inline]
@@ -201,26 +202,45 @@ pub fn split(package: &str) -> (&str, Option<&str>) {
 }
 
 #[inline]
-pub fn newest_version(
+#[must_use]
+pub fn lock_holds(lock: &str, tool: &str, version: &str) -> bool {
+    let locked: Value = serde_json::from_str(lock).unwrap_or_default();
+    locked
+        .get(tool)
+        .and_then(Value::as_object)
+        .is_some_and(|platforms| {
+            !platforms.is_empty()
+                && platforms
+                    .values()
+                    .all(|entry| entry["upstream_version"] == version)
+        })
+}
+
+fn newest_version(
     pins: &Value,
     github_base: &str,
     rubygems_base: &str,
     fetch: &dyn Fetch,
-) -> Result<String, DxError> {
+) -> Result<Newest, DxError> {
     if let Some(suite) = ubuntu::suite(pins) {
         return ubuntu::latest(pins, suite, fetch);
     }
     let (_, cell) = first_cell(pins)?;
-    let url = first_url(cell)?;
+    let url = first_url(cell.get("urls"))?;
+    let version = version_of(pins)?;
     if cell["type"] == "gem" {
-        let version = version_of(pins)?;
         let name = gem_name(url, version)?;
         let body = fetch.get(&format!("{rubygems_base}/api/v1/versions/{name}.json"))?;
-        return ruby::newest(&body, false).map(|(number, _, _)| number);
+        return ruby::newest(&body, false).map(|(number, published, _)| Newest {
+            published,
+            version: number,
+        });
     }
-    let repo = github_repo(url)?;
-    let tag = github::latest_tag(&repo, "", github_base, fetch)?;
-    Ok(tag.strip_prefix('v').unwrap_or(&tag).to_owned())
+    Tags::of_url(url, version)
+        .ok_or_else(|| {
+            DxError::failure(format!("the first url names no GitHub release {version}"))
+        })?
+        .newest(github_base, fetch)
 }
 
 #[inline]
@@ -296,22 +316,32 @@ fn move_entry(
     digests: &mut BTreeMap<String, String>,
     download: &dyn Fn(&str) -> Result<String, DxError>,
 ) -> Result<(), DxError> {
+    let pinned = first_url(entry.get("urls"))?;
+    let mut spellings = vec![(old.to_owned(), latest.to_owned())];
+    if let Some(tags) = Tags::of_url(pinned, old)
+        && tags.written != old
+    {
+        spellings.push((tags.written.to_owned(), tags.write(latest)?));
+    }
+    let moved = |text: &str| {
+        spellings.iter().fold(text.to_owned(), |text, spelling| {
+            text.replace(&spelling.0, &spelling.1)
+        })
+    };
     let urls: Vec<String> = entry
         .get("urls")
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
         .filter_map(Value::as_str)
-        .map(|url| url.replace(old, latest))
+        .map(&moved)
         .collect();
-    let first = urls
-        .first()
-        .ok_or_else(|| DxError::failure("an entry lists no url"))?;
-    let digest = if let Some(digest) = digests.get(first) {
+    let first = moved(pinned);
+    let digest = if let Some(digest) = digests.get(&first) {
         digest.clone()
     } else {
-        let digest = download(first)?;
-        drop(digests.insert(first.clone(), digest.clone()));
+        let digest = download(&first)?;
+        drop(digests.insert(first, digest.clone()));
         digest
     };
     drop(entry.insert("sha256".to_owned(), Value::String(digest)));
@@ -320,8 +350,8 @@ fn move_entry(
         Value::Array(urls.into_iter().map(Value::String).collect()),
     ));
     if let Some(prefix) = entry.get("strip_prefix").and_then(Value::as_str) {
-        let moved = prefix.replace(old, latest);
-        drop(entry.insert("strip_prefix".to_owned(), Value::String(moved)));
+        let prefix = moved(prefix);
+        drop(entry.insert("strip_prefix".to_owned(), Value::String(prefix)));
     }
     Ok(())
 }
@@ -367,24 +397,10 @@ fn first_cell(pins: &Value) -> Result<(&String, &Value), DxError> {
         .ok_or_else(|| DxError::failure("pins.json has no downloadable cell"))
 }
 
-fn first_url(cell: &Value) -> Result<&str, DxError> {
-    cell.get("urls")
-        .and_then(|urls| urls.get(0))
+fn first_url(urls: Option<&Value>) -> Result<&str, DxError> {
+    urls.and_then(|list| list.get(0))
         .and_then(Value::as_str)
         .ok_or_else(|| DxError::failure("an entry lists no url"))
-}
-
-fn github_repo(url: &str) -> Result<String, DxError> {
-    let path = url
-        .strip_prefix("https://github.com/")
-        .ok_or_else(|| DxError::failure("the first url is not on github.com"))?;
-    let mut parts = path.split('/');
-    match (parts.next(), parts.next()) {
-        (Some(owner), Some(repo)) if !owner.is_empty() && !repo.is_empty() => {
-            Ok(format!("{owner}/{repo}"))
-        }
-        _ => Err(DxError::failure("the first url names no GitHub repository")),
-    }
 }
 
 fn gem_name<'input>(url: &'input str, version: &str) -> Result<&'input str, DxError> {
@@ -479,10 +495,13 @@ mod tests {
                 Ok(r#"{"tag_name":"v1.2.0","published_at":"2026-01-01T00:00:00Z"}"#.to_owned())
             }
             "https://api.github.com/repos/Org/Lib/releases/latest" => {
-                Ok(r#"{"tag_name":"lib-v2.1.0"}"#.to_owned())
+                Ok(r#"{"tag_name":"lib-v2.1.0","published_at":"2026-01-01T00:00:00Z"}"#.to_owned())
             }
             "https://api.github.com/repos/Org/Odd/releases/latest" => {
                 Ok(r#"{"tag_name":"3.0.0"}"#.to_owned())
+            }
+            "https://api.github.com/repos/Org/Odd/releases" => {
+                Ok(r#"[{"tag_name":"3.0.0"}]"#.to_owned())
             }
             "https://rubygems.org/api/v1/versions/sorbet-static.json" => Ok(
                 r#"[{"number":"0.7.0.pre","prerelease":true},{"number":"0.6.9","prerelease":false},{"number":"0.6.1","prerelease":false}]"#
@@ -516,7 +535,7 @@ mod tests {
             "https://rubygems.org",
             &fake,
         );
-        assert_eq!(found.unwrap(), "1.2.0");
+        assert_eq!(found.unwrap().version, "1.2.0");
     }
 
     #[test]
@@ -527,7 +546,7 @@ mod tests {
             "https://rubygems.org",
             &fake,
         );
-        assert_eq!(found.unwrap(), "0.6.9");
+        assert_eq!(found.unwrap().version, "0.6.9");
     }
 
     #[test]
@@ -682,12 +701,23 @@ mod tests {
     }
 
     #[test]
-    fn listed_adds_the_quality_tools_when_the_workspace_has_them() {
-        let scratch = dx_test_scratch::tempdir("pins_quality");
-        let file = scratch.path().join(QUALITY_FILE);
-        fs::create_dir_all(file.parent().unwrap()).unwrap();
-        fs::write(file, "{}").unwrap();
-        assert_eq!(listed(scratch.path()), vec![QUALITY_FILE]);
+    fn a_lock_holds_a_tool_when_every_platform_has_the_version() {
+        for (lock, holds) in [
+            (
+                r#"{"jq": {"a": {"upstream_version": "2"}, "b": {"upstream_version": "2"}}}"#,
+                true,
+            ),
+            (
+                r#"{"jq": {"a": {"upstream_version": "2"}, "b": {"upstream_version": "1"}}}"#,
+                false,
+            ),
+            (r#"{"jq": {"a": {}}}"#, false),
+            (r#"{"jq": {}}"#, false),
+            ("{}", false),
+            ("", false),
+        ] {
+            assert_eq!(lock_holds(lock, "jq", "2"), holds, "{lock}");
+        }
     }
 
     #[test]
@@ -768,8 +798,15 @@ mod tests {
         );
         assert_eq!(found.errors.len(), 1);
         assert_eq!(found.errors[0].package, "a/pins.json#odd");
-        assert!(found.errors[0].reason.contains("does not start with \"v\""));
-        assert_eq!(seen.borrow().len(), 2);
+        assert!(found.errors[0].reason.contains("3.0.0"));
+        assert_eq!(
+            *seen.borrow(),
+            [
+                "https://api.github.com/repos/Org/Lib/releases/latest",
+                "https://api.github.com/repos/Org/Odd/releases/latest",
+                "https://api.github.com/repos/Org/Odd/releases",
+            ]
+        );
     }
 
     #[test]
@@ -793,6 +830,107 @@ mod tests {
             .collect();
         assert_eq!(packages, vec!["a/pins.json", "a/pins.json#lib"]);
         assert_eq!(found.errors, []);
+    }
+
+    #[test]
+    fn an_update_is_offered_with_its_publish_date_or_not_at_all() {
+        let quality = r#"{"tools":{
+            "hub":{"release_page":"https://github.com/o/r/releases/tag/v{version}","version":"1.0.0"},
+            "wheel":{"release_page":"https://pypi.org/project/wheel/{version}/","version":"1.0.0"}
+        }}"#;
+        let archives = r#"{"archives":{"lib":{"urls":["https://github.com/o/r/archive/v1.0.0.zip"],"version":"1.0.0"}}}"#;
+        let day = "2026-01-01T00:00:00Z";
+        for (path, text, packages) in [
+            ("a/pins.json", PINS, ["a/pins.json"].as_slice()),
+            ("a/pins.json", GEM, &["a/pins.json"]),
+            ("a/pins.json", archives, &["a/pins.json#lib"]),
+            (
+                QUALITY_FILE,
+                quality,
+                &[
+                    "core/quality/artifacts/pins.json#hub",
+                    "core/quality/artifacts/pins.json#wheel",
+                ],
+            ),
+        ] {
+            for published in [Some(day), Some("soon"), None] {
+                let date = |key: &str| {
+                    published.map_or_else(String::new, |at| format!(",\"{key}\":\"{at}\""))
+                };
+                let found = outdated(path, text, "hub", "gems", &|url: &str| {
+                    Ok(match url {
+                        "gems/api/v1/versions/sorbet-static.json" => {
+                            format!("[{{\"number\":\"2.0.0\"{}}}]", date("created_at"))
+                        }
+                        "https://pypi.org/pypi/wheel/json" => format!(
+                            "{{\"releases\":{{\"2.0.0\":[{{\"filename\":\"w\"{}}}]}}}}",
+                            date("upload_time_iso_8601")
+                        ),
+                        _ => format!("{{\"tag_name\":\"v2.0.0\"{}}}", date("published_at")),
+                    })
+                });
+                let offered: Vec<(&str, Option<&str>)> = found
+                    .candidates
+                    .iter()
+                    .map(|cand| (cand.package.as_str(), cand.published.as_deref()))
+                    .collect();
+                let failed: Vec<&str> = found
+                    .errors
+                    .iter()
+                    .map(|error| error.package.as_str())
+                    .collect();
+                if published == Some(day) {
+                    let want: Vec<(&str, Option<&str>)> =
+                        packages.iter().map(|name| (*name, published)).collect();
+                    assert_eq!((offered, failed), (want, vec![]), "{text}");
+                } else {
+                    assert_eq!((offered, failed), (vec![], packages.to_vec()), "{text}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_tag_in_another_spelling_than_the_version_is_followed_and_rewritten() {
+        for (tag, version, listed, latest, moved_tag) in [
+            (
+                "2026-09-27",
+                "20260927",
+                "2026-12-16",
+                "20261216",
+                "2026-12-16",
+            ),
+            (
+                "Release_1_18_0",
+                "1.18.0",
+                "Release_1_19_0",
+                "1.19.0",
+                "Release_1_19_0",
+            ),
+        ] {
+            let pins = |tag: &str, version: &str, digest: &str| {
+                format!(
+                    r#"{{"cells":{{"linux_x86_64":{{"sha256":"{digest}","strip_prefix":"tool-{version}","urls":["https://github.com/o/r/releases/download/{tag}/tool-{version}.tar.gz"]}}}},"version":"{version}"}}"#
+                )
+            };
+            let text = pins(tag, version, "aa");
+            let found = outdated("a/pins.json", &text, "hub", "", &|_: &str| {
+                Ok(format!(
+                    "{{\"tag_name\":\"{listed}\",\"published_at\":\"2026-01-01T00:00:00Z\"}}"
+                ))
+            });
+            assert_eq!(found.errors, [], "{tag}");
+            assert_eq!(found.candidates[0].latest, latest, "{tag}");
+            let digest = |_: &str| Ok("bb".to_owned());
+            let moved = rewrite("a/pins.json", &text, None, latest, &Downloads(&digest))
+                .unwrap()
+                .unwrap();
+            assert_eq!(
+                parse(&moved),
+                parse(&pins(moved_tag, latest, "bb")),
+                "{tag}"
+            );
+        }
     }
 
     #[test]

@@ -418,7 +418,7 @@ Built-in selectors also run with no selector, except `bcr:newest`:
 - `github-actions` checks every remote `uses:` pin in `.github/workflows`. `github-actions:<owner>/<repo>` checks one repo. A pin is read from its tag (`@v4`) or from a trailing comment (`@<sha> # v4.1.0`).
 - `bazel` checks the Bazel modules and `.bazelversion`. `bazel:<module>` checks one module, and `bazel:.bazelversion` only `.bazelversion`. Both skip the patched Bazel that `dx init` pins, which `dx upgrade` moves.
 - `containers` compares each `oci.pull` digest in `MODULE.bazel` with the current digest of the image's `latest` tag. `containers:<name>` checks one pull. Apply a new digest with `dx update containers:<name> sha256:<digest> --apply`.
-- `pins` checks each `pins.json` a top-level `<dir>/lang.json` lists. A file with `cells` is one package, `pins:<path>`, against the latest GitHub release or gem. Each `archives` entry whose GitHub URL names a release tag holding its `version` is one package, `pins:<path>#<archive>`; other entries are skipped. A file with a `suite` pins Ubuntu packages, and its version is the date of the `snapshot.ubuntu.com` archive they come from; it is listed when a pinned package changed since. `pins:<path>` also checks a `pins.json` that no `lang.json` lists, such as `core/jammy/pins.json`. In a rules_dx checkout, `pins` also checks `core/quality/artifacts/pins.json`: each tool is one package, `pins:<path>#<tool>`, against the latest release on GitHub or PyPI, whichever its `release_page` names.
+- `pins` checks each `pins.json` a top-level `<dir>/lang.json` lists. A file with `cells` is one package, `pins:<path>`, against the latest GitHub release or gem. Each `archives` entry whose GitHub URL names a release tag holding its `version` is one package, `pins:<path>#<archive>`; other entries are skipped. A file with a `suite` pins Ubuntu packages, and its version is the date of the `snapshot.ubuntu.com` archive they come from; it is listed when a pinned package changed since. `pins:<path>` also checks a `pins.json` that no `lang.json` lists, such as `core/jammy/pins.json`. In a rules_dx checkout, `pins:core/quality/artifacts/pins.json` checks the quality tools: each tool is one package, `pins:<path>#<tool>`, against the latest release on GitHub or PyPI, whichever its `release_page` names. A tag may write the version with another separator or with none, such as `2026-09-27` for `20260927`. A newer version with no publish date is a failed lookup.
 - `bcr:newest` is for a rules_dx checkout. It writes `core/modules/bcr_newest.json`: the newest stable version in the Bazel Central Registry (BCR) of each `bazel_dep` in `MODULE.bazel`. Modules with a `local_path_override`, `git_override` or `archive_override` are left out.
 - Pins with no readable version, repos with no release, modules that are not in the Bazel Central Registry, and quality tools released elsewhere print `<set>:<package>: unknown (<reason>)` and an `update_outdated_unknown` warning. The exit code is unchanged.
 - Set `GH_TOKEN` or `GITHUB_TOKEN` to raise GitHub's limit of 60 requests an hour. The token goes to `api.github.com` only.
@@ -473,21 +473,23 @@ For each set, dx:
 
 1. Resets the branch to the base commit.
 2. Drops released patches in a workspace with `patches/upstream.py`, as in rules_dx itself. See [Patches](#patches).
-3. Widens each package, then runs `dx update --apply <set>`. Built-in sets are only widened. When that changes `MODULE.bazel`, dx also refreshes `MODULE.bazel.lock`.
+3. Widens each package. One that fails is undone and left out. Then runs `dx update --apply <set>`. Built-in sets are only widened. When that changes `MODULE.bazel`, dx also refreshes `MODULE.bazel.lock`.
 4. Runs `dx check`, which also runs the tests.
 5. Commits. If `origin` has the same files on the same base and a pull request is open, it prints `unchanged #<n>` and stops.
 6. Pushes with `--force-with-lease`. If the base moved or a newer version appeared, it rebuilds and pushes again.
 7. Edits the open pull request or creates one.
 8. Sets auto-merge by `--automerge`.
 
-A set that fails any step is reset and not pushed; the next set runs. The base branch is checked out again at the end.
+A left-out package prints `<set>:<package> <old> -> <new> was not applied: <reason>`, the body lists it, and the exit code is `1`. The rest of the set is still published.
+
+A set in which every package fails, or that fails a later step, is reset and not pushed; the next set runs. When one package makes `dx check` fail, give it its own pull request with `dx update --pr <set>:<package>`; the set then leaves it out. The base branch is checked out again at the end.
 
 Auto-merge:
 
 - It turns on auto-merge with the squash method. The repository must allow auto-merge, or the line ends with `auto-merge not enabled: ...` and the exit code is unchanged.
 - For a `0.x` version, a minor bump counts as major.
 - A refresh that raises a pull request above the level turns auto-merge off.
-- A version with no publish date is kept, and the body says `age unknown`.
+- A version with no publish date is kept, and the body says `age unknown`. For `pins` it is a failed lookup instead.
 
 The body lists each package as `old -> new` with:
 
@@ -510,7 +512,7 @@ After the sets, dx closes open `dx-update/<set>` pull requests on the base branc
 | Code | Meaning |
 | --- | --- |
 | `0` | Every set published, unchanged or closed, or nothing outdated. |
-| `1` | A set, close or lookup failed. |
+| `1` | A set, a package, a close or a lookup failed. |
 | `2` | Usage error. |
 
 #### Patches
@@ -536,7 +538,7 @@ dx update --apply web:left-pad
 One `set:package` and one version widen that requirement, or declare the package when the set lacks it. A version starts with a digit, or with `v` and a digit, or is a commit SHA. The set is a [dependency set](#dependency-sets) or a built-in: `bazel`, `containers`, `github-actions` or `pins`. Any other set exits `2` and lists the valid names.
 
 - Without `--apply`, it exits `0` when the manifest already declares the version, and `1` with `update drift` (widen) or `update pending` (add).
-- A version already declared reports `update_no_change`, writes nothing and exits `0`, also under `--frozen` or `--offline`.
+- A version already declared reports `update_no_change`, writes nothing and exits `0`, also under `--frozen` or `--offline`. `pins` is the exception: `--apply` runs its refresh again, so it finishes an update that was stopped. For a quality tool, a run without `--apply` reports `update drift` while `lock.json` holds another version.
 - `github-actions` and `bazel:.bazelversion` cannot add.
 - `--apply set:package` with no version declares a missing `cargo`, `npm`, `uv` or `ruby` package at its latest stable version, prints `dx: update_added: ...` and locks it. A package the set already declares stays a plain selector. `--offline` and `--frozen` skip the add.
 

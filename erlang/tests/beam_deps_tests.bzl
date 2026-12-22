@@ -3,6 +3,8 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//erlang/private:providers.bzl", "BeamInfo")
 
+visibility(["//erlang/tests/fixtures/erlang_app"])
+
 def _beam_deps_impl(ctx):
     env = analysistest.begin(ctx)
     deps = analysistest.target_under_test(env)[BeamInfo].deps.to_list()

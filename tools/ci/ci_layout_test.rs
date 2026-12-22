@@ -7,6 +7,7 @@ mod tests {
     const EXPECTED: &[&str] = &[
         ".github/workflows/ci.yml:check",
         ".github/workflows/docs.yml:docs",
+        ".github/workflows/prebuilt.yml:app",
         ".github/workflows/prebuilt.yml:build",
         ".github/workflows/prebuilt.yml:prune",
         ".github/workflows/prebuilt.yml:publish",

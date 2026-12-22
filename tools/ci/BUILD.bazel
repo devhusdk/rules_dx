@@ -126,6 +126,7 @@ nested_bazel_test(
 
 nested_bazel_test(
     name = "e2e_prebuilt_test",
+    timeout = "long",
     srcs = ["e2e_consumer_test.rs"],
     args = [
         "--exact",

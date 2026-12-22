@@ -262,6 +262,8 @@ pub struct Facts {
     pub support: Vec<Support>,
     #[serde(default)]
     pub tool_not_applicable: ToolNotApplicable,
+    #[serde(default)]
+    pub unsupported_hosts: BTreeMap<String, String>,
 }
 
 pub trait Source {

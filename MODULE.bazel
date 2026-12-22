@@ -73,6 +73,7 @@ rules_rust.patch(
         "//patches/rules_rust:prost_path_mapping.patch",
         "//patches/rules_rust:clippy_metadata_output.patch",
         "//patches/rules_rust:std_libraries_shared.patch",
+        "//patches/rules_rust:clippy_config_no_default.patch",
         "//patches/rules_rust:package_metadata.patch",
         "//patches/rules_rust:msvc_strip_no_pdb.patch",
         "//patches/rules_rust:env_path_mapping.patch",

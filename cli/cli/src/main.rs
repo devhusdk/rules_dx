@@ -295,7 +295,7 @@ fn run_as_tool() -> Option<i32> {
         Tool::Notebook => quality_notebook::entry::run_process(&lossy(args)),
         Tool::Xml => xml_check::run_process(&lossy(args)),
         Tool::LspCheck => lsp_check::entry::run_process(&lossy(args)),
-        Tool::CollectNative => collect_native::run_process(lossy(args)),
+        Tool::CollectNative => collect_native::run_process(&lossy(args)),
         Tool::EnvShardWriter => writer::run_process(&lossy(args)),
         Tool::CodegenShardWriter => codegen_shard::writer::run_process(&lossy(args)),
         Tool::DeployTool => dx_deploy_tools::deploy_tool_main(&named("deploy_tool", args)),

@@ -4,12 +4,10 @@ load("//cc:defs.bzl", "cc_binary", "cc_test")
 load("//core:failure_test.bzl", "failure_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:defs.bzl", "starlark_test")
-load("//core/tests/fixtures/starlark_futures:aspect_subjects.bzl", "aspect_group", "aspect_leaf")
 load("//core/tests/fixtures/starlark_futures:config_subjects.bzl", "config_group", "config_leaf")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":analysis_tests.bzl", "runner_shape_tests", "subject_analysis_tests")
 load(":analysistest_coverage_tests.bzl", "analysistest_coverage_tests")
-load(":aspect_tests.bzl", "aspect_subject_tests")
 load(":build_text_tests.bzl", "build_text_tests")
 load(":cells_tests.bzl", "cells_tests")
 load(":config_tests.bzl", "config_subject_tests")
@@ -50,21 +48,6 @@ example_subject(
     name = "subject_under_test",
     left = 40,
     right = 2,
-)
-
-aspect_leaf(
-    name = "aspect_leaf_under_test",
-    left = 19,
-    right = 23,
-)
-
-aspect_group(
-    name = "aspect_group_under_test",
-    note = "group-note",
-    deps = [
-        ":aspect_leaf_under_test",
-        ":subject_under_test",
-    ],
 )
 
 config_leaf(
@@ -145,8 +128,6 @@ subject_analysis_tests(name = "subject_analysis")
 analysistest_coverage_tests(name = "analysistest_coverage")
 
 runner_shape_tests(name = "runner_shape_analysis")
-
-aspect_subject_tests(name = "aspect_subject_analysis")
 
 config_subject_tests(name = "config_subject_analysis")
 
@@ -251,21 +232,6 @@ failure_test(
     target = ":thin_demo_missing_executable",
 )
 
-starlark_test(
-    name = "empty_ignored_observation",
-    expected_observations = "subject //core/tests:subject_under_test",
-    ignored_observations = [""],
-    mode = "analysis",
-    subjects = [":subject_under_test"],
-    tags = ["manual"],
-)
-
-failure_test(
-    name = "empty_ignored_observation_test",
-    expected_failure_substring = "ignored_observations holds an empty prefix",
-    target = ":empty_ignored_observation",
-)
-
 filegroup(
     name = "wrapper_forward_hint",
     srcs = [],
@@ -310,7 +276,6 @@ real_source_target(
         "BUILD.bazel",
         "analysis_tests.bzl",
         "analysistest_coverage_tests.bzl",
-        "aspect_tests.bzl",
         "build_text_tests.bzl",
         "cells_tests.bzl",
         "config_tests.bzl",

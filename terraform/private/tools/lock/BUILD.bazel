@@ -6,7 +6,6 @@ load("//cli/lock:lock_tool.bzl", "lock_tool")
 lock_tool(
     name = "terraform_lock",
     all_crate_deps = all_crate_deps,
-    deps = ["//cli/semver:dx_semver"],
     test_deps = ["//tools/testing:dx_testing"],
     test_files = {
         "DOWNLOAD_DARWIN_ARM64": "testdata/download_darwin_arm64.json",
@@ -15,4 +14,5 @@ lock_tool(
         "GOLDEN_STATE": "testdata/golden.terraform.lock.hcl",
         "VERSIONS": "testdata/versions.json",
     },
+    deps = ["//cli/semver:dx_semver"],
 )

@@ -304,7 +304,8 @@ fn an_output_mode_is_gated_exactly_where_the_registry_declares_it() {
                 | Command::Worktree
                 | Command::Fuzz
                 | Command::Config
-                | Command::Fetch => owned_option_words(command_second, &[flag]),
+                | Command::Fetch
+                | Command::Explain => owned_option_words(command_second, &[flag]),
             };
             match parse(&words) {
                 Ok(got) => {
@@ -980,6 +981,22 @@ fn completion_takes_exactly_one_shell() {
 }
 
 #[test]
+fn explain_takes_at_most_one_code() {
+    let bare = parse(&strings(&["explain"])).expect("no code lists them all");
+    assert_eq!(bare.targets, Vec::<String>::new());
+    let one = parse(&strings(&["explain", "lock_stale"])).expect("one code");
+    assert_eq!(one.command, Command::Explain);
+    assert_eq!(one.targets, vec!["lock_stale".to_owned()]);
+    assert_eq!(
+        parse(&strings(&["explain", "lock_stale", "disk_full"])),
+        Err(ArgsError::UnsupportedOption {
+            command: "explain",
+            option: "disk_full".to_owned(),
+        })
+    );
+}
+
+#[test]
 fn build_and_test_offline_disable_bazel_downloads_and_never_use_nofetch() {
     for command in ["build", "test"] {
         let got = parse(&strings(&[
@@ -1288,9 +1305,8 @@ fn timings_parses_on_build_test_coverage_and_run() {
 }
 
 #[test]
-fn explain_is_not_a_command_or_a_flag() {
+fn explain_is_not_a_flag() {
     for words in [
-        vec!["explain"],
         vec!["build", "--explain"],
         vec!["test", "--explain"],
         vec!["coverage", "--explain"],

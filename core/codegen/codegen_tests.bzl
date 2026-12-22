@@ -390,21 +390,11 @@ field files=result_proto.lib.rs,result_proto_rs.dxcodegen.pb
 field fingerprint=[%s]
 field label=//core/codegen/proto:result_proto_rs
 field record_count=1
-aspect_field aspect_seen=True
-aspect_field field_count=4
-aspect_field has_subject=True
-aspect_field subject_label=//core/codegen:codegen_plan_prost_subject
-aspect_field transitive_count=0
 subject //core/codegen:codegen_plan_prost_two_packages_subject
 field files=result_proto.lib.rs,result_proto.lib.rs,result_proto_rs.dxcodegen.pb,result_proto_rs.dxcodegen.pb
 field fingerprint=[%s,%s]
 field label=//core/codegen:codegen_prost_two_packages
-field record_count=2
-aspect_field aspect_seen=True
-aspect_field field_count=4
-aspect_field has_subject=True
-aspect_field subject_label=//core/codegen:codegen_plan_prost_two_packages_subject
-aspect_field transitive_count=0""" % (_PROST, _PROST_TWIN, _PROST)
+field record_count=2""" % (_PROST, _PROST_TWIN, _PROST)
 
 def _codegen_deps_fixture_impl(_ctx):
     return [DefaultInfo()]

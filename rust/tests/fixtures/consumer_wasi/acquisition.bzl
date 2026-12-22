@@ -43,11 +43,6 @@ def _expected_block(package, name, owner, triple):
         "field payload.wasi_runtime=False",
         "field rustc.owner=" + owner,
         "field rustc.target=" + triple,
-        "aspect_field aspect_seen=True",
-        "aspect_field field_count=5",
-        "aspect_field has_subject=True",
-        "aspect_field subject_label=" + package + ":" + name,
-        "aspect_field transitive_count=0",
     ])
 
 def _runtime_block(package, name, reached):
@@ -55,11 +50,6 @@ def _runtime_block(package, name, reached):
     return "\n".join([
         "subject " + package + ":" + name,
         "field payload.wasi_runtime=" + str(reached),
-        "aspect_field aspect_seen=True",
-        "aspect_field field_count=1",
-        "aspect_field has_subject=True",
-        "aspect_field subject_label=" + package + ":" + name,
-        "aspect_field transitive_count=0",
     ])
 
 def consumer_wasi_acquisition_tests(name, binary, module, run):

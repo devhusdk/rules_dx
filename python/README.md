@@ -22,7 +22,7 @@ Add the package to `pyproject.toml`, then run `dx generate --apply`. dx writes
 is a Bazel repository that holds one target per locked package:
 
 ```starlark
-uv = use_extension("@rules_py//uv:extensions.bzl", "uv")
+uv = use_extension("@rules_dx//python:extensions.bzl", "uv")
 uv.declare_hub(hub_name = "pypi")
 uv.project(
     hub_name = "pypi",

@@ -751,6 +751,8 @@ fn rust_triples_include_libc_variants() {
          pub const HOST_PLATFORMS: [&str; 2] = [\"linux_arm64\", \"linux_x86_64\"];\n\
          /// Platforms the rules support.\n\
          pub const SUPPORTED_PLATFORMS: [&str; 2] = [\"linux_arm64\", \"linux_x86_64\"];\n\
+         /// Hosts that no language supports, with the reason.\n\
+         pub const UNSUPPORTED_HOSTS: [(&str, &str); 0] = [];\n\
          /// Rust target triples of every platform and libc variant, sorted.\n\
          pub const RUST_TRIPLES: [&str; 3] = [\"aarch64-unknown-linux-gnu\", \"r\", \"wasm32-unknown-unknown\"];\n"
     );

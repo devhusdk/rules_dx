@@ -31,7 +31,6 @@ load(":pins_tests.bzl", "pins_tests")
 load(":platform_tests.bzl", "host_build_tests", "platform_constraints_tests", "platform_labels_tests", "platform_probe_tests", "platforms_transition_tests")
 load(":proto_tests.bzl", "proto_unit_tests")
 load(":repo_tests.bzl", "repo_unit_tests")
-load(":root_only_tests.bzl", "root_only_tests")
 load(":seven_zip_tests.bzl", "seven_zip_tests")
 load(":sh_launcher_tests.bzl", "sh_launcher_tests")
 load(":subject.bzl", "example_subject")
@@ -94,11 +93,6 @@ entry_tests(name = "entry")
 exec_gate_tests(name = "exec_gate")
 
 license_tests(name = "license")
-
-root_only_tests(
-    name = "root_only",
-    size = "small",
-)
 
 seven_zip_tests(name = "seven_zip")
 
@@ -296,7 +290,6 @@ real_source_target(
         "pins_tests.bzl",
         "proto_tests.bzl",
         "repo_tests.bzl",
-        "root_only_tests.bzl",
         "seven_zip_tests.bzl",
         "sh_launcher_tests.bzl",
         "subject.bzl",

@@ -29,14 +29,6 @@ fn rows_in<'input>(facts: &'input Facts, section: &str) -> Vec<&'input Row> {
         .collect()
 }
 
-fn lang_supports(facts: &Facts, row: &Row, platform: &str) -> bool {
-    facts
-        .conformance
-        .platforms
-        .get(&row.name)
-        .is_none_or(|ids| ids.is_empty() || ids.iter().any(|id| id == platform))
-}
-
 fn suite_cell(facts: &Facts, row: &Row, test: &str) -> String {
     let entries: Vec<_> = facts
         .conformance
@@ -100,16 +92,23 @@ pub(crate) fn not_supported_on(
 ) -> Vec<(String, Vec<String>)> {
     let tested = platforms.get(&row.name).cloned().unwrap_or_default();
     let declared = facts.platform_not_applicable.get(&row.name);
+    platforms_by_reason(facts, |id| {
+        match declared.and_then(|reasons| reasons.get(id)) {
+            Some(reason) => Some(reason.clone()),
+            None if row.section == "languages" || tested.build.iter().any(|on| on == id) => None,
+            None => Some("not tested yet".to_owned()),
+        }
+    })
+}
+
+fn platforms_by_reason<F>(facts: &Facts, reason_on: F) -> Vec<(String, Vec<String>)>
+where
+    F: Fn(&str) -> Option<String>,
+{
     let mut groups: Vec<(String, Vec<String>)> = Vec::new();
     for platform in &facts.platforms {
-        let reason = match declared.and_then(|dir| dir.get(&platform.id)) {
-            Some(reason) => reason.clone(),
-            None if row.section == "languages" && lang_supports(facts, row, &platform.id) => {
-                continue;
-            }
-            None if row.section == "languages" => "not in lang.json platforms".to_owned(),
-            None if tested.build.contains(&platform.id) => continue,
-            None => "not tested yet".to_owned(),
+        let Some(reason) = reason_on(&platform.id) else {
+            continue;
         };
         match groups.iter_mut().find(|group| group.0 == reason) {
             Some(group) => group.1.push(platform.id.clone()),
@@ -124,7 +123,10 @@ fn unsupported_cell(
     platforms: &BTreeMap<String, RowPlatforms>,
     row: &Row,
 ) -> String {
-    let groups = not_supported_on(facts, platforms, row);
+    reasons_cell(not_supported_on(facts, platforms, row))
+}
+
+fn reasons_cell(groups: Vec<(String, Vec<String>)>) -> String {
     if groups.is_empty() {
         "none".to_owned()
     } else {
@@ -188,6 +190,21 @@ fn language_table(facts: &Facts, platforms: &BTreeMap<String, RowPlatforms>) -> 
     .chain(SUITE_TESTS)
     .collect();
     table(&header, &rows)
+}
+
+fn target_platform_table(facts: &Facts) -> String {
+    let rows: Vec<Vec<String>> = facts
+        .target_platforms
+        .iter()
+        .map(|(name, owner)| {
+            let declared = facts.platform_not_applicable.get(owner);
+            let groups = platforms_by_reason(facts, |id| {
+                declared.and_then(|reasons| reasons.get(id)).cloned()
+            });
+            vec![format!("`{name}`"), reasons_cell(groups)]
+        })
+        .collect();
+    table(&["Target platform", "Not built on"], &rows)
 }
 
 fn compiler_table(facts: &Facts, platforms: &BTreeMap<String, RowPlatforms>) -> String {
@@ -388,8 +405,9 @@ pub fn render(facts: &Facts, platforms: &BTreeMap<String, RowPlatforms>) -> Stri
     );
     writeln!(
         out,
-        "rules_dx supports these platforms: {}. CI also runs on `macos_x86_64`, which no language claims yet.\n",
-        ids.join(", ")
+        "rules_dx supports these platforms: {}.{}\n",
+        ids.join(", "),
+        unsupported_hosts(facts)
     )
     .unwrap_or_default();
     out.push_str("## How to read the tables\n\n");
@@ -408,11 +426,23 @@ pub fn render(facts: &Facts, platforms: &BTreeMap<String, RowPlatforms>) -> Stri
     out.push_str(&language_table(facts, platforms));
     out.push_str("\n## Targets\n\n");
     out.push_str(&build_table(facts, platforms, "targets", "Target"));
+    out.push_str("\n## Target platforms\n\n");
+    out.push_str(
+        "Besides the platforms above, `platforms` on a rule and `dx build --platform` take these names. \
+         \"Not built on\" names the platforms you can't build for it on.\n\n",
+    );
+    out.push_str(&target_platform_table(facts));
     out.push_str("\n## Compilers\n\n");
     out.push_str(
         "Pick a compiler with `--@rules_dx//cc:compiler=<value>`, for example `--@rules_dx//cc:compiler=gcc`. \
          \"Blocked on\" names a platform the compiler is meant to support but is not yet proven on, with the reason.\n\n",
     );
+    writeln!(
+        out,
+        "Linux programs you build with LLVM or GCC run on glibc {} or newer.\n",
+        facts.glibc_floor
+    )
+    .unwrap_or_default();
     out.push_str(&compiler_table(facts, platforms));
     out.push_str("\n## Quality\n\n");
     out.push_str(
@@ -423,6 +453,14 @@ pub fn render(facts: &Facts, platforms: &BTreeMap<String, RowPlatforms>) -> Stri
     out.push_str(&quality_table(facts));
     out.push_str(&not_applicable_section(facts));
     out.push_str(&api_compat_section(facts));
+    out
+}
+
+fn unsupported_hosts(facts: &Facts) -> String {
+    let mut out = String::new();
+    for (host, reason) in &facts.unsupported_hosts {
+        write!(out, " No language supports `{host}` (reason: {reason}).").unwrap_or_default();
+    }
     out
 }
 
@@ -471,7 +509,7 @@ fn not_applicable_section(facts: &Facts) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::parse_facts;
+    use crate::{SupportMatrixError, check_lang_platforms, parse_facts};
 
     const FACTS: &str = r#"{
       "platforms": [
@@ -480,6 +518,7 @@ mod tests {
       ],
       "sections": ["languages", "targets", "compilers", "formats"],
       "bench": {"go": "go_bench"},
+      "glibc_floor": "2.17",
       "conformance": {
         "platforms": {"go": ["linux_x86_64"]},
         "entries": [
@@ -503,6 +542,9 @@ mod tests {
       "support": [{"family": "yaml", "capability": "lint", "tool": "yamllint", "platforms": ["linux_x86_64"]}],
       "tool_not_applicable": {"yaml": {"lint": {"yamllint": {"macos_arm64": "no build"}}}},
       "not_applicable": {"typecheck": {"yaml": "data format"}},
+      "platform_not_applicable": {"go": {"macos_arm64": "no toolchain"}},
+      "target_platforms": {"ios_arm64": "go", "web_wasm32": "core"},
+      "unsupported_hosts": {"macos_x86_64": "unknown"},
       "not_languages": []
     }"#;
 
@@ -535,7 +577,7 @@ mod tests {
         assert_eq!(page, render(&facts, &platforms));
         assert!(page.is_ascii());
         assert!(
-            page.contains("| Go | `macos_arm64`: not in lang.json platforms | none | `go_bench` | n/a | `linux_x86_64` | pending | pending | pending | pending | n/a: no lockfile |\n"),
+            page.contains("| Go | `macos_arm64`: no toolchain | none | `go_bench` | n/a | `linux_x86_64` | pending | pending | pending | pending | n/a: no lockfile |\n"),
             "{page}"
         );
         assert!(
@@ -548,7 +590,28 @@ mod tests {
             ),
             "{page}"
         );
+        assert!(page.contains("`macos_x86_64` (reason: unknown)"), "{page}");
+        assert!(page.contains("glibc 2.17 or newer"), "{page}");
+        assert!(
+            page.contains(
+                "| `ios_arm64` | `macos_arm64`: no toolchain |\n| `web_wasm32` | none |\n"
+            ),
+            "{page}"
+        );
         assert!(!page.to_lowercase().contains("experimental"));
+    }
+
+    #[test]
+    fn a_language_gap_without_a_reason_fails() {
+        let mut facts = parse_facts(FACTS).expect("facts");
+        let platforms = BTreeMap::new();
+        check_lang_platforms(&facts, &platforms).expect("every gap has a reason");
+        facts.platform_not_applicable.clear();
+        let error = check_lang_platforms(&facts, &platforms).expect_err("a gap without a reason");
+        assert!(
+            matches!(&error, SupportMatrixError::LangPlatforms { row, .. } if row == "go"),
+            "{error}"
+        );
     }
 
     #[test]

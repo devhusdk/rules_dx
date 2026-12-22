@@ -3,6 +3,8 @@
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core:platform_analysistest.bzl", "platform_actions_test")
 
+visibility("private")
+
 def _native_plugin_impl(env, actions):
     inputs = [f.short_path for action in actions for f in action.inputs.to_list()]
     asserts.true(env, len(inputs) > 0, "the plugin genrule must copy a binary")

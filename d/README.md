@@ -1,19 +1,7 @@
 # D
 
 This directory helps you build, run and test D code with rules_dx.
-
-Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
-builds, from `@rules_dx//d:defs.bzl`.
-`extensions.bzl` holds the module extension: the part you call from
-`MODULE.bazel` to set up toolchains and dependencies.
-The tests live in `tests/`. The [D page](https://devhusdk.github.io/rules_dx/docs/languages/d.html) shows
-setup, every rule and the tools dx runs.
-
-Run the D tests from a rules_dx checkout:
-
-```sh
-dx test //d/...
-```
+The [D page](https://devhusdk.github.io/rules_dx/docs/languages/d.html) shows setup, every rule and the tools dx runs.
 
 ## Dependencies
 
@@ -52,13 +40,12 @@ Next to a `dub.json`:
   different root.
 - With `"targetType": "executable"`, the package of the root that defines
   `main` becomes a `d_binary`.
-- An import resolves to `@dub//<package>` when its first segment names a
-  dependency in `dub.json` (with `-` read as `_`) and `dub.selections.json`
-  pins it.
+- An import resolves to the `@dub//<package>` that provides it in
+  `dub.lock.json`.
 
 Two directives change resolution. Put them in a BUILD file:
 
-- `# gazelle:dx_external dub dub.json <repo>` names the hub something other
+- `# gazelle:dx_external dub dub.lock.json <repo>` names the hub something other
   than `dub`, for example `dub_packages`.
 - `# gazelle:resolve d <module> <label>` overrides one import.
 
@@ -86,6 +73,14 @@ d_binary(
 ```
 
 Packages from the `@dub` hub keep their warnings as warnings.
+
+`dscanner` and `typos` lint D by default. To typecheck with the D compiler,
+turn on `ldc` in `dx.toml`:
+
+```toml
+[families.d]
+typecheck = ["+ldc"]
+```
 
 `dx format` has no D formatter.
 

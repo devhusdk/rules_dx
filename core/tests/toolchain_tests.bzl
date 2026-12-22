@@ -7,6 +7,8 @@ load("//core/msys2/sh:extensions.bzl", "sh_toolchain_build")
 load("//core/testing:build_text.bzl", "build_targets")
 load("//core/testing:defs.bzl", "expect_equal", "expect_false", "expect_true", "load_tests")
 
+visibility(["//dotnet/tests"])
+
 _DIGEST = "0123456789abcdef" * 4
 
 def _checks():

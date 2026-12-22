@@ -12,7 +12,6 @@ load(":fetch.bzl", "output_error")
 load(":license.bzl", "LICENSE_IDS", "TERMS_LABEL", "accepted_terms", "terms_errors", "unknown_ids")
 load(":pinned_archive.bzl", "ARCHIVE_TYPES", "pinned_archive")
 load(":repo.bzl", "hub_repo")
-load(":root_only.bzl", "warn_dropped_tags")
 load(":toolchain_hub.bzl", "exec_alias_hub")
 
 _FILE_BUILD = """package(default_visibility = ["//visibility:public"])
@@ -148,7 +147,6 @@ dx_pins = module_extension(
 def _dx_licenses_impl(mctx):
     ids = []
     tags = []
-    warn_dropped_tags("dx_licenses", mctx.modules, ["accept"])
     for mod in mctx.modules:
         if not mod.is_root:
             continue

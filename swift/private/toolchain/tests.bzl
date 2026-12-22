@@ -44,13 +44,13 @@ _cross_runtime_test = analysistest.make(
 
 def swift_cross_runtime_test(name, exec_cpu, target_cpu, **kwargs):
     """Asserts a cross toolchain links the target runtime and runs exec tools, under --//config:cross_tests only."""
+    host_of_target_cpu = "linux_" + arch_name(target_cpu)
     _cross_runtime_test(
         name = name,
         size = "small",
         exec_root = Label("@dx_swift_linux_%s//:files" % exec_cpu).repo_root,
         target_root = Label("@dx_swift_linux_%s//:files" % target_cpu).repo_root,
-        # The test needs a host of the target cpu, so the Linux host of that cpu runs it.
-        target_compatible_with = ["@platforms//os:linux", "@platforms//cpu:" + target_cpu] + cross_tests_compatible_with(runner = "linux_" + arch_name(target_cpu)),
+        target_compatible_with = ["@platforms//os:linux", "@platforms//cpu:" + target_cpu] + cross_tests_compatible_with(runner = host_of_target_cpu),
         target_under_test = "@dx_swift_toolchain_impl//:swift_toolchain_%s_%s" % (exec_cpu, target_cpu),
         **kwargs
     )

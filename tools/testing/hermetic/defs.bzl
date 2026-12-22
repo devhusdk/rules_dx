@@ -5,6 +5,8 @@ load("//core:platform_support.bzl", "compatible_with", "platform_support")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:nested_bazel.bzl", "NESTED_BAZEL_DATA", "NESTED_BAZEL_ENV", "NESTED_BAZEL_HEAP_MB", "NESTED_BAZEL_NETWORK_TAGS", "nested_bazel_memory_tag", "nested_bazel_size")
 
+visibility(["//core/quality/artifacts/acquire_test", "//patches/llvm/tests", "//tools/bazelrc", "//tools/ci", "//tools/testing", "//tools/testing/consumer"])
+
 COMPILER_PRODUCERS = {
     "gcc": "GCC: (GNU) " + GCC_VERSION,
     "llvm": "clang version " + LLVM_CLANG_VERSION,
@@ -84,9 +86,6 @@ hermetic_manifest = rule(
 )
 
 PLATFORM_SUPPORT = platform_support(
-    "//tools/testing/hermetic:defs.bzl",
-    "HERMETIC_COMPATIBLE_WITH",
-    [["@platforms//os:linux"], ["@platforms//os:macos"], ["@platforms//os:windows"]],
     [Label("@platforms//os:linux"), Label("@platforms//os:macos"), Label("@platforms//os:windows")],
 )
 

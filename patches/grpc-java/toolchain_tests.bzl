@@ -4,6 +4,8 @@ load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("@protobuf//bazel/common:proto_lang_toolchain_info.bzl", "ProtoLangToolchainInfo")
 load("//core:platform_analysistest.bzl", "platform_target_test")
 
+visibility("private")
+
 def _prebuilt_tools_impl(env, target):
     info = target[ProtoLangToolchainInfo]
     asserts.equals(env, env.ctx.attr._plugin[DefaultInfo].files_to_run.executable, info.plugin.executable)

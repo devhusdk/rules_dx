@@ -3,6 +3,8 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//tools/testing:analysis_actions.bzl", "file_writes_named")
 
+visibility("private")
+
 def _keystore_properties_impl(ctx):
     env = analysistest.begin(ctx)
     actions = file_writes_named(env, "keystore.properties")

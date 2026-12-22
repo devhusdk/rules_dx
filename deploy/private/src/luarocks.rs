@@ -312,7 +312,7 @@ pub(crate) fn luarocks_main(
         let Some(luarocks) = which_on_path(env, "luarocks") else {
             drop(writeln!(
                 io::stderr(),
-                "luarocks_deploy: 'luarocks' CLI not found on PATH"
+                "luarocks_deploy: 'luarocks' CLI not found on PATH; install it, or run dx deploy without --apply to only stage the files"
             ));
             return 1;
         };

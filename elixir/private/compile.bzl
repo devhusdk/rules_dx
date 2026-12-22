@@ -62,13 +62,15 @@ def _elixir_stdlib_impl(ctx):
     ebin = home + "/lib/elixir/ebin"
     coreutils_copy_tree(ctx, ebin, [f for f in runfiles.files.to_list() if f.dirname == ebin], out, "DxElixirStdlib")
     lib = app_lib(ctx, "elixir", [], [out], [])
+    beams = depset([out])
     return [
-        DefaultInfo(files = depset([out]), runfiles = ctx.runfiles([out])),
+        DefaultInfo(files = beams, runfiles = ctx.runfiles([out])),
         ErlangAppInfo(
             app_name = "elixir",
             extra_apps = [],
             include = [],
             beam = [out],
+            beams = beams,
             priv = [],
             license_files = [],
             srcs = [],
@@ -89,12 +91,14 @@ elixir_stdlib = rule(
 def _elixir_app_info_impl(ctx):
     runfiles = ctx.runfiles(ctx.files.beam + ctx.files.priv).merge_all([dep[DefaultInfo].default_runfiles for dep in ctx.attr.deps])
     lib = app_lib(ctx, ctx.attr.app_name, [], ctx.files.beam, ctx.files.priv)
+    beams = depset(ctx.files.beam)
     return [
         ErlangAppInfo(
             app_name = ctx.attr.app_name,
             extra_apps = ctx.attr.extra_apps,
             include = [],
             beam = ctx.files.beam,
+            beams = beams,
             priv = ctx.files.priv,
             license_files = ctx.files.license_files,
             srcs = ctx.files.srcs,
@@ -103,7 +107,7 @@ def _elixir_app_info_impl(ctx):
             lib_runfiles_root = lib.lib_runfiles_root,
             lib = lib.lib,
         ),
-        DefaultInfo(files = depset(ctx.files.beam), runfiles = runfiles),
+        DefaultInfo(files = beams, runfiles = runfiles),
     ]
 
 elixir_app_info = rule(

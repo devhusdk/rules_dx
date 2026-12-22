@@ -27,6 +27,7 @@ QUALITY_PLAN_CRATES = _SHARED_CRATES + [
     "dx_atomic_fs_core",
     "dx_digest",
     "dx_path_core",
+    "dx_sarif",
     "quality_adapter",
     "quality_commands",
     "quality_finding",

@@ -11,7 +11,7 @@ use dx_audit::secrets::IGNORED_QUERY;
 use dx_audit::secrets::TOOL_ENV_VAR;
 use dx_cli::exec::execute;
 use dx_error::code::ErrorCode;
-use serde_sarif::sarif::Sarif;
+use dx_sarif::Sarif;
 use std::fs;
 use std::io;
 use std::io::ErrorKind;

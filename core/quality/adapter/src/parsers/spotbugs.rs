@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use serde_sarif::sarif::{Location, Region};
+use dx_sarif::{Location, Region, SarifResult};
 
 use super::common::{FileFinding, ParseError};
 use super::sarif::{read_sarif, sarif_findings};
@@ -35,7 +35,10 @@ fn relocate(locations: Option<&mut Vec<Location>>, files: &[&str]) {
         if let Some(physical) = location.physical_location.as_mut()
             && physical.region.is_none()
         {
-            physical.region = Some(Region::builder().start_line(1i64).build());
+            physical.region = Some(Region {
+                start_line: Some(1i64),
+                ..Region::default()
+            });
         }
         let Some(artifact) = location
             .physical_location
@@ -57,7 +60,7 @@ fn relocate(locations: Option<&mut Vec<Location>>, files: &[&str]) {
     }
 }
 
-fn in_generated_source(result: &serde_sarif::sarif::Result, files: &[&str]) -> bool {
+fn in_generated_source(result: &SarifResult, files: &[&str]) -> bool {
     let uris: Vec<&str> = result
         .locations
         .iter()

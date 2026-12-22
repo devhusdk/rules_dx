@@ -7,7 +7,7 @@ use crate::test_support::Harness;
 use crate::test_support::event;
 use crate::test_support::event_kinds;
 use crate::test_support::json_events;
-use dx_exec_core::common::CODE_UPDATE_WIDEN_FAILED;
+use dx_error::code::ErrorCode;
 use std::fs;
 
 const CARGO_TREE: [(&str, &str); 3] = [
@@ -263,7 +263,10 @@ fn default_check_json_reports_drift_without_writing() {
         "check must not write"
     );
     let events = json_events(&out);
-    assert_eq!(event(&events, "error")["code"], CODE_UPDATE_WIDEN_FAILED);
+    assert_eq!(
+        event(&events, "error")["code"],
+        ErrorCode::UpdateWidenFailed.name()
+    );
     assert_eq!(
         events.last().expect("finished")["exit_code"],
         serde_json::json!(1i32)

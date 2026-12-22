@@ -13,6 +13,7 @@ rust_library(
         "src/compiler_stderr.rs",
         "src/failure_reports.rs",
         "src/lib.rs",
+        "src/lock_tools.rs",
         "src/pinned_tool.rs",
         "src/rustc_stderr.rs",
         "src/skipped_targets.rs",

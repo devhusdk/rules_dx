@@ -34,6 +34,7 @@ rust_library(
         "//cli/os_sys_core:dx_os_sys_core",
         "//cli/path:dx_path",
         "//deploy/private:dx_deploy_tools",
+        "@dx_crates//thiserror",
     ],
 )
 
@@ -55,6 +56,7 @@ rust_test(
         "//cli/path:dx_path",
         "//cli/test_scratch:dx_test_scratch",
         "//deploy/private:dx_deploy_tools",
+        "@dx_crates//thiserror",
     ],
 )
 

@@ -309,7 +309,7 @@ static RUN: CommandMeta = CommandMeta {
 static DEPLOY: CommandMeta = CommandMeta {
     command: Command::Deploy,
     name: "deploy",
-    scope_policy: "require-label",
+    scope_policy: "require-label|pattern",
     describe: "dry run one deploy target or every release deployment in a pattern; --apply publishes one",
     usage: "Usage: dx deploy [--apply] [--debug|--release] <label> [-- app-args ...]\n       dx deploy [--debug|--release] <pattern> [-- app-args ...]",
     scopes: "Scopes: exactly one main-workspace label (//pkg:target), or one pattern (//...) without --apply to dry run every deployment tagged release in it, skipping [scope] exclude in dx.toml; multiple scopes, a pattern with --apply, and file/path scopes are usage failures.",

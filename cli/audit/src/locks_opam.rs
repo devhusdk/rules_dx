@@ -136,6 +136,11 @@ fn tokenize(text: &str) -> Result<Vec<Token>, DxError> {
                 }) {
                     word.push(next);
                 }
+                if locks::is_conflict_marker(&word) {
+                    return Err(DxError::failure(format!(
+                        "invalid opam.locked: merge conflict marker {word}"
+                    )));
+                }
                 out.push(Token::Word(word));
             }
         }
@@ -179,6 +184,12 @@ mod tests {
                 ("zarith".to_owned(), "1.13".to_owned())
             ]
         );
+    }
+
+    #[test]
+    fn an_underlined_title_in_a_description_is_not_a_conflict_marker() {
+        let text = "description: \"\"\"\nAstring\n=======\nStrings.\"\"\"\ndepends: [ \"fmt\" {= \"0.9.0\"} ]\n";
+        assert_eq!(pins(text), [("fmt".to_owned(), "0.9.0".to_owned())]);
     }
 
     #[test]

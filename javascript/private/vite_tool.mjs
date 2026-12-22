@@ -185,7 +185,11 @@ async function buildAstro(prefix, outDir, config) {
 			cacheDir: path.join(scratch, "astro"),
 			logLevel: "warn",
 			telemetry: false,
-			vite: { cacheDir: path.join(scratch, "vite") },
+			vite: {
+				cacheDir: path.join(scratch, "vite"),
+				plugins: [keepBuildTreePaths(root.split(path.sep).join("/"))],
+				build: { rolldownOptions: { cwd: root } },
+			},
 		}),
 	);
 }

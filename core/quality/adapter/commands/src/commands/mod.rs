@@ -200,10 +200,9 @@ fn cwd_invocation(
 #[must_use]
 pub fn transport_for(tool_id: &str) -> ArgTransport {
     match tool_id {
-        "actionlint" | "keep_sorted" | "typos" | "lychee" | "notebook_outputs" | "ruff"
-        | "pydoclint" | "buildifier" | "deadnix" | "check_jsonschema" | "xml_check" | "selene" => {
-            ArgTransport::Batched
-        }
+        "actionlint" | "ast_grep" | "keep_sorted" | "typos" | "lychee" | "notebook_outputs"
+        | "ruff" | "pydoclint" | "buildifier" | "deadnix" | "check_jsonschema" | "xml_check"
+        | "selene" => ArgTransport::Batched,
         _ => ArgTransport::Single,
     }
 }

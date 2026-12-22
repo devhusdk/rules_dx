@@ -177,6 +177,7 @@ def policy_analysis_tests(name):
 
 EXPECTED_PROFILE_OBSERVATIONS = """subject //core/quality/tests:generated_policy_under_test
 field config.ansible_lint=core/quality/configs/ansible_lint/config.yaml
+field config.ast_grep=core/quality/configs/ast_grep/config.yml
 field config.bicep=core/quality/configs/bicep/config.bicepconfig.json
 field config.biome=core/quality/configs/biome/config.json
 field config.buf=core/quality/configs/buf/config.yaml

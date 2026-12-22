@@ -477,6 +477,24 @@ pub(super) const TOOLS: &[ToolDef] = &[
         },
     },
     ToolDef {
+        id: "ast_grep",
+        run: |backend, call| {
+            let tool_id = call.tool_id;
+            let tool = call.tool;
+            let pairs = &call.staged.pairs;
+            let scratch = &call.staged.scratch;
+            let rules = ast_grep_rules(call.config)?;
+            backend.check_files(
+                tool_id,
+                tool,
+                scratch,
+                pairs,
+                |files| Ok(commands::ast_grep_check(&tool.binary, files, rules)),
+                |out, names| parse_child(tool_id, "ast_grep", out.clone(), names, scratch.root()),
+            )
+        },
+    },
+    ToolDef {
         id: "typos",
         run: |backend, call| {
             let tool_id = call.tool_id;
@@ -585,6 +603,7 @@ pub(super) const DOCKER_ARCHIVE_REL: &str = "dx-oci-image.tar";
 const PARSED: &[&str] = &[
     "actionlint",
     "ansible_lint",
+    "ast_grep",
     "cue",
     "deadnix",
     "keep_sorted",
@@ -743,6 +762,18 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
     },
     SplitCheck {
         each_file: false,
+        id: "ast_grep",
+        invocation: Some(|input| {
+            Ok(commands::ast_grep_check(
+                &input.tool.binary,
+                input.refs,
+                ast_grep_rules(input.config)?,
+            ))
+        }),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
         id: "typos",
         invocation: Some(|input| {
             Ok(commands::typos_check(
@@ -772,6 +803,10 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
         per_file_on_failure: |_| false,
     },
 ];
+
+fn ast_grep_rules(config: Option<&Path>) -> Result<&Path, RunnerError> {
+    config.ok_or_else(|| execution("ast_grep", "ast_grep needs a rule file".to_owned()))
+}
 
 pub(super) fn trivy_severities(
     tool_id: &str,

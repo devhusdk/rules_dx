@@ -5,6 +5,13 @@ load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_ma
 visibility("public")
 
 TOOLS = {
+    "ast_grep": {
+        "config": real_config_flag("//config:config_ast_grep"),
+        "engine": "split",
+        "kind": "file",
+        "resources": "tiny",
+        "shard": "text",
+    },
     "keep_sorted": {
         "engine": "split",
         "kind": "file",
@@ -23,7 +30,7 @@ TOOLS = {
 SHARD_SPECS = {
     "real_text_lint": {
         "capability": "lint",
-        "doc": "Additive text lint family aspect (keep-sorted, typos).",
+        "doc": "Additive text lint family aspect (ast-grep, keep-sorted, typos).",
         "shard": "text",
     },
 }

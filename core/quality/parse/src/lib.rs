@@ -53,6 +53,7 @@ use quality_adapter::parsers::pmd::parse_pmd;
 use quality_adapter::parsers::qmlformat::parse_qmlformat;
 use quality_adapter::parsers::regal::parse_regal;
 use quality_adapter::parsers::rustfmt::parse_rustfmt;
+use quality_adapter::parsers::sarif::parse_sarif;
 use quality_adapter::parsers::scalafix::parse_scalafix;
 use quality_adapter::parsers::scalafmt::parse_scalafmt;
 use quality_adapter::parsers::spotbugs::parse_spotbugs;
@@ -186,6 +187,13 @@ pub fn parse_output(
     let cwd = batch.cwd;
     let found = match parser {
         "actionlint" => parse_actionlint(&out.stdout, &out.stderr, out.code, names, cwd),
+        "ast_grep" => parse_sarif(
+            "ast_grep",
+            &out.stdout,
+            out.code,
+            names,
+            ColumnEncoding::Scalars,
+        ),
         "ansible_lint" => parse_ansible_lint(&out.stdout, &out.stderr, out.code, names),
         "bicep" => return bicep_lint(tool_id, out, batch),
         "bicep_format" => {

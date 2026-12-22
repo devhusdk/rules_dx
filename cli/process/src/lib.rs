@@ -85,6 +85,7 @@ pub mod stderr_tail;
 extern crate alloc;
 
 use dx_error::DxError;
+use dx_error::code::ErrorCode;
 use dx_error::stdio::counted;
 use dx_os_sys::fs::{is_remote, make_writable, space as disk_usage};
 use std::ffi::{OsStr, OsString};
@@ -164,17 +165,27 @@ const VERSION_CLEANUP: lifecycle::CleanupBudget = lifecycle::CleanupBudget::new(
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum DiscoverError {
-    #[error("--workspace {path} has no MODULE.bazel (workspace_not_found)", path = path.display())]
+    #[error("--workspace {path} has no MODULE.bazel", path = path.display())]
     InvalidOverride { path: PathBuf },
-    #[error(
-        "no MODULE.bazel in {directories}; run inside a workspace, pass --workspace <path>, or run dx init here to start one (workspace_not_found)",
-        directories = counted(searched.len(), "directory", "directories")
-    )]
+    #[error("no MODULE.bazel in {}", counted(searched.len(), "directory", "directories"))]
     NotFound { searched: Vec<PathBuf> },
-    #[error("{path}/MODULE.bazel is unreadable ({reason}); check the symlink target or permissions (workspace_unreadable)", path = path.display())]
+    #[error("{path}/MODULE.bazel is unreadable: {reason}", path = path.display())]
     UnreadableMarker { path: PathBuf, reason: String },
-    #[error("--workspace {path}: MODULE.bazel is unreadable ({reason}); check the symlink target or permissions (workspace_unreadable)", path = path.display())]
+    #[error("--workspace {path}: MODULE.bazel is unreadable: {reason}", path = path.display())]
     UnreadableOverride { path: PathBuf, reason: String },
+}
+
+impl DiscoverError {
+    #[must_use]
+    #[inline]
+    pub const fn code(&self) -> ErrorCode {
+        match *self {
+            Self::InvalidOverride { .. } | Self::NotFound { .. } => ErrorCode::UnresolvedWorkspace,
+            Self::UnreadableMarker { .. } | Self::UnreadableOverride { .. } => {
+                ErrorCode::UnreadableWorkspace
+            }
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -478,7 +489,7 @@ fn broken_marker_hint(dir: &Path) -> Option<String> {
         return None;
     }
     match fs::metadata(&marker) {
-        Ok(_) => Some("symlink target is not a regular file".to_owned()),
+        Ok(_) => Some("it is not a regular file".to_owned()),
         Err(err) => Some(err.to_string()),
     }
 }
@@ -626,17 +637,6 @@ pub fn output_base_of_execroot(execroot: &Path) -> Option<PathBuf> {
         return None;
     }
     parent.parent().map(Path::to_path_buf)
-}
-
-#[must_use]
-#[inline]
-pub fn run_output_base() -> Option<PathBuf> {
-    output_base_of_value(env::var_os("BUILD_EXECROOT"))
-}
-
-fn output_base_of_value(value: Option<OsString>) -> Option<PathBuf> {
-    let execroot = value.filter(|raw| !raw.is_empty())?;
-    output_base_of_execroot(Path::new(&execroot))
 }
 
 #[must_use]

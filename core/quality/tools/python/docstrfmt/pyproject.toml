@@ -1,7 +1,4 @@
-# Separate project from ../pyproject.toml: sphinx caps docutils below 0.23 while
-# the shared tools need 0.23 or newer, so the two cannot share one resolution.
-# Update flow: bump the bound here, then regenerate with `uv lock` in this
-# directory.
+# Why: sphinx caps docutils below 0.23, and ../pyproject.toml needs 0.23 or newer.
 [project]
 name = "dx-docstrfmt"
 version = "0.0.0"

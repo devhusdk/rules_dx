@@ -1,6 +1,5 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-// LCOV_EXCL_START - reason: thin wrapper, issue: 1055
 use core::time::Duration;
 use std::env;
 use std::fs;
@@ -31,7 +30,6 @@ fn run(argv: &[String]) -> i32 {
         return usage();
     };
     let stage = Path::new(stage_arg);
-    // LCOV_EXCL_STOP - reason: end thin wrapper, issue: 1055
     if let Err(error) = stage_regular_files(stage, srcs) {
         return bin_cannot("nfpm_stage", "stage files into", stage, error);
     }

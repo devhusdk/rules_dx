@@ -5,6 +5,7 @@ load("//cc/private/toolchain:select.bzl", "cc_toolchain_test")
 load("//core:platform_key.bzl", "on_windows", "only_on", "platform_constraints")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//python:defs.bzl", "python_library", "python_test")
+load(":rejected_tests.bzl", "rejected_compiler_tests")
 
 # gazelle:resolve python dxlinked :stubs
 # gazelle:resolve python dxnative :stubs
@@ -97,10 +98,18 @@ cc_toolchain_test(
     test = ":native_ext_test",
 )
 
+rejected_compiler_tests(
+    name = "rejected",
+    target_under_test = ":dxnative",
+)
+
 real_source_target(
     name = "corpus_starlark",
     testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
+    starlark_srcs = [
+        "BUILD.bazel",
+        "rejected_tests.bzl",
+    ],
     tags = ["corpus"],
     visibility = ["//:__pkg__"],
 )

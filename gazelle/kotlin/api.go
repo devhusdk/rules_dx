@@ -8,21 +8,21 @@ import (
 	"github.com/devhusdk/rules_dx/gazelle/common/treesitter"
 )
 
-var APISpec = &common.ClassAPISpec{Scan: Scan, Uses: Uses}
-
 const constructor = "<init>"
 
-func Scan(content []byte) (string, map[string]map[string][]string, error) {
-	tree := treesitter.Parse(grammar(), content)
-	defer tree.Release()
+func treeAPI(tree *treesitter.Tree, pkg string, pkgErr error) common.SourceAPI {
 	if tree.Root == nil {
-		return "", nil, nil
-	}
-	pkg, err := packageOf(tree)
-	if err != nil {
-		return "", nil, err
+		return common.SourceAPI{}
 	}
 	imports := explicitImports(tree)
+	api := common.SourceAPI{Uses: treeUses(tree, imports)}
+	if pkgErr == nil {
+		api.Exposed = treeExposed(tree, pkg, imports)
+	}
+	return api
+}
+
+func treeExposed(tree *treesitter.Tree, pkg string, imports map[string]string) map[string]map[string][]string {
 	out := make(map[string]map[string][]string)
 	for _, c := range tree.Root.Children() {
 		kind := tree.Type(c)
@@ -43,17 +43,11 @@ func Scan(content []byte) (string, map[string]map[string][]string, error) {
 		}
 		out[name] = members
 	}
-	return pkg, out, nil
+	return out
 }
 
-func Uses(content []byte) map[string]map[string]bool {
-	tree := treesitter.Parse(grammar(), content)
-	defer tree.Release()
+func treeUses(tree *treesitter.Tree, imports map[string]string) map[string]map[string]bool {
 	out := make(map[string]map[string]bool)
-	if tree.Root == nil {
-		return out
-	}
-	imports := explicitImports(tree)
 	key := func(segs []string) string {
 		if len(segs) == 1 {
 			if fqn, ok := imports[segs[0]]; ok {
@@ -100,7 +94,7 @@ func Uses(content []byte) map[string]map[string]bool {
 				}
 			}
 		case "callable_reference":
-			if t := firstChild(tree, n, "type_identifier"); t != nil {
+			if t := tree.FirstChild(n, "type_identifier"); t != nil {
 				add(key([]string{tree.Text(t)}), firstChildText(tree, n, "simple_identifier"))
 			}
 		}
@@ -126,9 +120,9 @@ func declaredTypes(tree *treesitter.Tree, key func([]string) string) map[string]
 		case "parameter", "class_parameter", "variable_declaration":
 			declare(firstChildText(tree, n, "simple_identifier"), declaredClass(tree, n, key))
 		case "property_declaration":
-			if v := firstChild(tree, n, "variable_declaration"); v != nil {
+			if v := tree.FirstChild(n, "variable_declaration"); v != nil {
 				class := declaredClass(tree, v, key)
-				if init := firstChild(tree, n, "call_expression"); class == "" && init != nil {
+				if init := tree.FirstChild(n, "call_expression"); class == "" && init != nil {
 					if callee := init.Child(0); tree.Type(callee) == "simple_identifier" {
 						class = key([]string{tree.Text(callee)})
 					}
@@ -151,10 +145,10 @@ func declaredTypes(tree *treesitter.Tree, key func([]string) string) map[string]
 }
 
 func declaredClass(tree *treesitter.Tree, n *treesitter.Node, key func([]string) string) string {
-	t := firstChild(tree, n, "user_type")
+	t := tree.FirstChild(n, "user_type")
 	if t == nil {
-		if nullable := firstChild(tree, n, "nullable_type"); nullable != nil {
-			t = firstChild(tree, nullable, "user_type")
+		if nullable := tree.FirstChild(n, "nullable_type"); nullable != nil {
+			t = tree.FirstChild(nullable, "user_type")
 		}
 	}
 	if t == nil {
@@ -217,7 +211,7 @@ func typeName(tree *treesitter.Tree, n *treesitter.Node) string {
 }
 
 func isPublic(tree *treesitter.Tree, n *treesitter.Node) bool {
-	mods := firstChild(tree, n, "modifiers")
+	mods := tree.FirstChild(n, "modifiers")
 	if mods == nil {
 		return true
 	}
@@ -272,7 +266,7 @@ func collectBody(tree *treesitter.Tree, body *treesitter.Node, imports map[strin
 				}
 			}
 		case "companion_object":
-			if inner := firstChild(tree, m, "class_body"); inner != nil {
+			if inner := tree.FirstChild(m, "class_body"); inner != nil {
 				collectBody(tree, inner, imports, into)
 			}
 		}
@@ -317,21 +311,12 @@ func importedType(tree *treesitter.Tree, t *treesitter.Node, imports map[string]
 	return ""
 }
 
-func firstChild(tree *treesitter.Tree, n *treesitter.Node, kind string) *treesitter.Node {
-	for _, c := range n.Children() {
-		if tree.Type(c) == kind {
-			return c
-		}
-	}
-	return nil
-}
-
 func hasChild(tree *treesitter.Tree, n *treesitter.Node, kind string) bool {
-	return firstChild(tree, n, kind) != nil
+	return tree.FirstChild(n, kind) != nil
 }
 
 func firstChildText(tree *treesitter.Tree, n *treesitter.Node, kind string) string {
-	if c := firstChild(tree, n, kind); c != nil {
+	if c := tree.FirstChild(n, kind); c != nil {
 		return tree.Text(c)
 	}
 	return ""

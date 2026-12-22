@@ -1,5 +1,8 @@
+use alloc::fmt;
+use core::error::Error;
+use dx_atomic_fs::path_io::{self, PathIoError};
 use dx_path::host::Os;
-use std::fs;
+use std::path::Path;
 
 const SYSTEM_IMPORTS: [(&str, &[&str]); 3] = [
     (
@@ -127,7 +130,71 @@ fn missing_imports(image_bytes: &[u8], members: &[String], provides: &[String]) 
     missing
 }
 
-pub(crate) fn check_imports(args: &[String]) -> Result<(), String> {
+#[derive(Debug)]
+pub(crate) enum ImportsError {
+    Findings(Vec<ImportFinding>),
+    NoMembers,
+    NotNamePath(String),
+    Read(PathIoError),
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum ImportFinding {
+    NotImage {
+        member: String,
+        source: dx_binfmt::Error,
+    },
+    NotShipped {
+        imports: Vec<String>,
+        member: String,
+    },
+}
+
+impl fmt::Display for ImportFinding {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::NotImage {
+                ref member,
+                ref source,
+            } => write!(f, "{member}: not a readable binary image: {source}"),
+            Self::NotShipped {
+                ref imports,
+                ref member,
+            } => write!(
+                f,
+                "{member}: not shipped and not a system import: {imports:?}"
+            ),
+        }
+    }
+}
+
+impl fmt::Display for ImportsError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::Findings(ref findings) => {
+                for (index, finding) in findings.iter().enumerate() {
+                    let separator = if index == 0 { "" } else { "\n" };
+                    write!(f, "{separator}{finding}")?;
+                }
+                Ok(())
+            }
+            Self::NoMembers => f.write_str("need at least one <member=path>"),
+            Self::NotNamePath(ref pair) => write!(f, "member {pair:?} must be <name=path>"),
+            Self::Read(ref source) => source.fmt(f),
+        }
+    }
+}
+
+impl Error for ImportsError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match *self {
+            Self::Read(ref source) => Some(source),
+            Self::Findings(_) | Self::NoMembers | Self::NotNamePath(_) => None,
+        }
+    }
+}
+
+pub(crate) fn check_imports(args: &[String]) -> Result<(), ImportsError> {
     let mut checks: Vec<&str> = Vec::new();
     let mut provides: Vec<String> = Vec::new();
     let mut rest = args;
@@ -145,40 +212,44 @@ pub(crate) fn check_imports(args: &[String]) -> Result<(), String> {
     for pair in rest {
         let (name, path) = pair
             .split_once('=')
-            .ok_or_else(|| format!("member {pair:?} must be <name=path>"))?;
+            .ok_or_else(|| ImportsError::NotNamePath(pair.clone()))?;
         members.push((name, path));
     }
     if members.is_empty() {
-        return Err("need at least one <member=path>".to_owned());
+        return Err(ImportsError::NoMembers);
     }
     let shipped: Vec<String> = members
         .iter()
         .map(|member| member.0.rsplit('/').next().unwrap_or_default().to_owned())
         .collect();
-    let mut problems = Vec::new();
+    let mut findings = Vec::new();
     for member in &members {
         let (name, path) = *member;
         if !checks.is_empty() && !checks.contains(&name) {
             continue;
         }
-        let bytes = fs::read(path).map_err(|error| format!("cannot read {path}: {error}"))?;
+        let bytes = path_io::read(Path::new(path)).map_err(ImportsError::Read)?;
         if !checks.is_empty()
-            && let Err(error) = dx_binfmt::inspect(&bytes)
+            && let Err(source) = dx_binfmt::inspect(&bytes)
         {
-            problems.push(format!("{name}: not a readable binary image: {error}"));
+            findings.push(ImportFinding::NotImage {
+                member: name.to_owned(),
+                source,
+            });
             continue;
         }
         let missing = missing_imports(&bytes, &shipped, &provides);
         if !missing.is_empty() {
-            problems.push(format!(
-                "{name}: not shipped and not a system import: {missing:?}"
-            ));
+            findings.push(ImportFinding::NotShipped {
+                imports: missing,
+                member: name.to_owned(),
+            });
         }
     }
-    if problems.is_empty() {
+    if findings.is_empty() {
         Ok(())
     } else {
-        Err(problems.join("\n"))
+        Err(ImportsError::Findings(findings))
     }
 }
 
@@ -186,7 +257,7 @@ pub(crate) fn check_imports(args: &[String]) -> Result<(), String> {
 mod tests {
     use super::*;
     use dx_testing::cli::strings;
-    use std::path::Path;
+    use std::fs;
 
     fn le(value: u64, width: usize) -> Vec<u8> {
         (0..width)
@@ -394,11 +465,42 @@ mod tests {
         ])
         .unwrap_err();
         assert!(
-            error.starts_with("_core.pyd: not a readable binary image: "),
-            "{error}"
+            matches!(
+                &error,
+                ImportsError::Findings(findings)
+                    if matches!(findings.as_slice(), [ImportFinding::NotImage { member: named, .. }] if named == "_core.pyd")
+            ),
+            "{error:?}"
         );
-        assert!(!error.contains("NOTICE"), "{error}");
-        assert_eq!(check_imports(&[member("NOTICE", &notes)]), Ok(()));
+        check_imports(&[member("NOTICE", &notes)]).expect("a plain file passes unchecked");
+    }
+
+    #[test]
+    fn imports_errors_name_the_member_and_its_imports() {
+        let findings = ImportsError::Findings(vec![
+            ImportFinding::NotImage {
+                member: "a.so".to_owned(),
+                source: dx_binfmt::Error("cut short".to_owned()),
+            },
+            ImportFinding::NotShipped {
+                imports: strings(&["libqt.so.6"]),
+                member: "app".to_owned(),
+            },
+        ]);
+        assert_eq!(
+            findings.to_string(),
+            "a.so: not a readable binary image: cut short\napp: not shipped and not a system import: [\"libqt.so.6\"]"
+        );
+        assert_eq!(
+            check_imports(&strings(&["NOTICE"]))
+                .unwrap_err()
+                .to_string(),
+            "member \"NOTICE\" must be <name=path>"
+        );
+        assert_eq!(
+            check_imports(&[]).unwrap_err().to_string(),
+            "need at least one <member=path>"
+        );
     }
 
     #[test]

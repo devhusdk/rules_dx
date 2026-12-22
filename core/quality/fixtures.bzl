@@ -10,6 +10,11 @@ _GO_MOD = LOCK_REGISTRY["go"]["manifest"]
 
 def markdown_sibling_error(what, siblings, markdown_srcs):
     """Returns the validation error for markdown_siblings, or "" when valid."""
+    generated = [sibling.short_path for sibling in siblings if not sibling.is_source]
+    if len(generated) > 0:
+        return ("real_source_target (" + what + "): markdown_siblings holds " +
+                "generated files, which are missing when the source is read on " +
+                "GitHub; link to the page's site URL instead of " + ", ".join(generated))
     if len(siblings) > 0 and len(markdown_srcs) == 0:
         return ("real_source_target (" + what + "): markdown_siblings needs " +
                 "markdown_srcs; siblings are link targets for checked markdown, " +
@@ -131,7 +136,7 @@ def _real_source_target_impl(ctx):
     check_direct_sources(direct_sources, str(ctx.label))
     sibling_error = markdown_sibling_error(
         str(ctx.label),
-        ctx.attr.markdown_siblings,
+        ctx.files.markdown_siblings,
         ctx.files.markdown_srcs,
     )
     if sibling_error != "":

@@ -1,9 +1,9 @@
 # gazelle:exclude tests
+load("//cli/launcher:subcommand_binary.bzl", "subcommand_binary")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality/exec:crate_allowlist_tests.bzl", "crate_allowlist_test")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-load("//tools/testing:subcommand_test.bzl", "subcommand_test")
 
 package(default_visibility = ["//visibility:private"])
 
@@ -16,19 +16,11 @@ rust_library(
     deps = ["//cli/path_core:dx_path_core"],
 )
 
-rust_binary(
+subcommand_binary(
     name = "capture",
-    srcs = ["src/main.rs"],
-    crate_name = "capture",
-    crate_root = "src/main.rs",
-    visibility = ["//visibility:public"],
-    deps = [":capture_lib"],
-)
-
-subcommand_test(
-    name = "capture_subcommand_test",
-    binary = ":capture",
-    subcommand = "capture",
+    args_as = "os",
+    entry = "capture::run_process",
+    lib = ":capture_lib",
 )
 
 rust_binary(
@@ -60,40 +52,8 @@ rust_test(
 crate_allowlist_test(
     name = "crate_allowlist_test",
     allowed = [
-        "bytes",
         "capture",
-        "displaydoc",
         "dx_path_core",
-        "form_urlencoded",
-        "icu_collections",
-        "icu_locale_core",
-        "icu_normalizer",
-        "icu_normalizer_data",
-        "icu_properties",
-        "icu_properties_data",
-        "icu_provider",
-        "idna",
-        "idna_adapter",
-        "litemap",
-        "percent_encoding",
-        "potential_utf",
-        "prost",
-        "prost_derive",
-        "smallvec",
-        "stable_deref_trait",
-        "thiserror",
-        "thiserror_impl",
-        "tinystr",
-        "url",
-        "utf8_iter",
-        "writeable",
-        "yoke",
-        "yoke_derive",
-        "zerofrom",
-        "zerofrom_derive",
-        "zerotrie",
-        "zerovec",
-        "zerovec_derive",
     ],
     required = ["capture"],
     target_under_test = ":capture",

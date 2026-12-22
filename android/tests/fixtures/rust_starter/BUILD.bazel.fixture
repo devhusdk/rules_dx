@@ -1,5 +1,5 @@
 # gazelle:ignore
-load("@rules_dx//android:defs.bzl", "android_check", "android_adb_install", "android_adb_log", "android_adb_start", "android_sign", "android_rust_apk")
+load("@rules_dx//android:defs.bzl", "android_adb_install", "android_adb_log", "android_adb_start", "android_apk", "android_check", "android_sign")
 load("@rules_dx//cc:defs.bzl", "cc_library")
 load("@rules_dx//rust:defs.bzl", "rust_static_library", "rust_test")
 
@@ -29,13 +29,13 @@ cc_library(
     alwayslink = True,
 )
 
-android_rust_apk(
+android_apk(
     name = "demo-app_apk",
     platforms = [
-        "@rules_dx//android:arm64-v8a",
-        "@rules_dx//android:x86_64",
+        "android_arm64",
+        "android_x86_64",
     ],
-    api_level = 31,
+    min_os = {"android": "31"},
     app_id = "com.example.demo_app",
     resource_files = ["res/values/strings.xml"],
     version_code = 1,

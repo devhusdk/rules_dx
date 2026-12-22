@@ -7,7 +7,6 @@ exports_files([
 dx_tool_config(
     name = "ruff_config",
     src = "ruff.toml",
-    data = [".dx/config/ruff/config.toml"],
     tool = "ruff",
     visibility = ["//:__subpackages__"],
 )

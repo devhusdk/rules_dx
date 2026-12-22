@@ -19,6 +19,8 @@ const (
 
 var testDirs = []string{"tests", "test"}
 
+var treeDirs = append([]string{srcDir}, testDirs...)
+
 func DirTargetName(dir string) (string, error) { return common.DirTargetName(dir) }
 
 func TestTargetName(src string) (string, error) {

@@ -1,26 +1,11 @@
 """CloudFormation template ownership for dx lint."""
 
-load("//core:wrapper.bzl", "dx_quality_sources")
+load("//core:wrapper.bzl", "dx_source_library")
 
 visibility(["//cloudformation"])
 
-def _cloudformation_library_impl(ctx):
-    return [
-        DefaultInfo(files = depset(
-            ctx.files.srcs,
-            transitive = [dep[DefaultInfo].files for dep in ctx.attr.deps],
-        )),
-        dx_quality_sources(ctx.files.srcs, [("cloudformation", ["yaml", "yml", "json", "template"])], str(ctx.label)),
-    ]
-
-cloudformation_library = rule(
-    implementation = _cloudformation_library_impl,
-    doc = "Owns the CloudFormation templates of one package for dx lint.",
-    attrs = {
-        "srcs": attr.label_list(
-            allow_files = [".yaml", ".yml", ".json", ".template"],
-            doc = "CloudFormation template files of this package; each needs a top-level Resources section.",
-        ),
-        "deps": attr.label_list(providers = [DefaultInfo], doc = "Other template libraries this package depends on."),
-    },
+cloudformation_library = dx_source_library(
+    "cloudformation",
+    ["yaml", "yml", "json", "template"],
+    "CloudFormation template",
 )

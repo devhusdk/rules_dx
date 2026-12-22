@@ -1,7 +1,9 @@
 """macOS signing bundle checks."""
 
 load("//apple/private/signing:validate.bzl", "macos_bundle_errors")
-load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//core/testing:defs.bzl", "expect_equal", "load_tests")
+
+visibility("private")
 
 def _checks():
     kind = "apple_macos_sign"
@@ -24,11 +26,4 @@ def _checks():
         ),
     ]
 
-def apple_signing_tests(name, size):
-    """Declares the macOS signing bundle check test."""
-    starlark_test(
-        name = name,
-        size = size,
-        mode = "load",
-        checks = _checks(),
-    )
+apple_signing_tests = load_tests(_checks)

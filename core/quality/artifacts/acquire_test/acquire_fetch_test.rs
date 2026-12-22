@@ -1,6 +1,6 @@
 #[cfg(test)]
 mod tests {
-    use dx_nested as nested;
+    use dx_nested_core as nested;
     use std::collections::{BTreeMap, BTreeSet};
     use std::fs;
     use std::path::Path;

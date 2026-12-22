@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
+	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
@@ -95,17 +96,16 @@ func TestGenerateLeavesBinarySourcesOut(t *testing.T) {
 	}
 }
 
-func TestGenerateLeavesBenchSourcesOut(t *testing.T) {
-	build := `lua_bench(
-    name = "sum_bench",
-)
-`
-	result := generate(t, "app", build, map[string]string{
-		"app/hello.lua":     "return {}\n",
-		"app/sum_bench.lua": "return {}\n",
-	}, []string{"hello.lua", "sum_bench.lua"})
-	if len(result.Gen) != 1 || strings.Join(result.Gen[0].AttrStrings("srcs"), ",") != "hello.lua" {
-		t.Fatalf("generated %v, want one library over hello.lua", result.Gen)
+func TestGenerateLeavesDefaultMainOut(t *testing.T) {
+	for _, kind := range []string{BinaryKind, benchKind} {
+		result := generate(t, "app", kind+`(name = "tool", srcs = ["extra.lua"])`, map[string]string{
+			"app/hello.lua": "return {}\n",
+			"app/tool.lua":  "return {}\n",
+			"app/extra.lua": "return {}\n",
+		}, []string{"hello.lua", "tool.lua", "extra.lua"})
+		if len(result.Gen) != 1 || strings.Join(result.Gen[0].AttrStrings("srcs"), ",") != "hello.lua" {
+			t.Errorf("%s: generated %v, want one library over hello.lua", kind, result.Gen)
+		}
 	}
 }
 
@@ -144,13 +144,7 @@ func resolveImports(t *testing.T, index *resolve.RuleIndex, names []string) (*lu
 	t.Helper()
 	lang := NewLanguage().(*luaLang)
 	lang.Before(context.Background())
-	cfg := config.New()
-	resolver := &resolve.Configurer{}
-	resolver.RegisterFlags(nil, "update", cfg)
-	if err := resolver.CheckFlags(nil, cfg); err != nil {
-		t.Fatal(err)
-	}
-	resolver.Configure(cfg, "app", &rule.File{})
+	cfg := fixture.ResolverConfig(t, nil)
 	if index == nil {
 		index = resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return nil })
 	}

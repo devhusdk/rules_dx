@@ -82,6 +82,7 @@ rust_binary(
     name = "nested_probe",
     testonly = True,
     srcs = ["probe/main.rs"],
+    allow_unsafe_code = True,
     crate_name = "nested_probe",
     crate_root = "probe/main.rs",
 )
@@ -146,7 +147,6 @@ rust_test(
     ) + [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
-        "//cli/module_bazel:dx_module_bazel",
         "//cli/os_sys:dx_os_sys",
         "//cli/path:dx_path",
         "//cli/process_core:dx_process_core",

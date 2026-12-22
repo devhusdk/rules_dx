@@ -7,8 +7,6 @@ load(":toolchain_tests.bzl", "elixir_metadata_tests")
 
 package(default_visibility = ["//visibility:private"])
 
-exports_files(["defs_tests.bzl"])
-
 elixir_metadata_tests(
     name = "metadata",
     size = "small",
@@ -19,6 +17,7 @@ elixir_wrapper_contract_tests(name = "wrapper_contract_tests")
 test_suite(
     name = "fixture_tests",
     tests = [
+        "//elixir/tests/fixtures/bench:sum_bench_default_size",
         "//elixir/tests/fixtures/negative:app_file_in_ebin_test",
         "//elixir/tests/fixtures/negative:declared_dep_is_an_input_test",
         "//elixir/tests/fixtures/negative:undeclared_dep_is_not_an_input_test",

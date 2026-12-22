@@ -14,7 +14,7 @@ const (
 	IOSAppKind   = "apple_ios_app"
 	MacOSAppKind = "apple_macos_app"
 	appleDefs    = "apple:defs.bzl"
-	iosPlatform  = "@rules_dx//apple:ios_sim_arm64"
+	iosPlatform  = "ios_sim_arm64"
 	appVersion   = "1.0"
 )
 

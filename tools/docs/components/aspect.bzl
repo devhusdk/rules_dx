@@ -1,9 +1,12 @@
 """Vue, Svelte, Astro and MDX documentation shard aspect."""
 
 load("@aspect_rules_js//js:providers.bzl", _JsInfo = "JsInfo")
+load("//core/quality:sources.bzl", "language_helper_admits")
 load("//tools/docs/components:shard.bzl", "COMPONENT_LANGUAGES", "component_config", "component_shard_action")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo")
+load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "docs_shard_groups")
 load("//tools/docs/javascript:tsconfig.bzl", "js_docs_tsconfig_aspect", "js_docs_tsconfigs")
+
+visibility(["//core/quality/testdata"])
 
 def _component_docs_shard(target, ctx):
     if _JsInfo not in target or DocsShardInfo in target:
@@ -43,9 +46,7 @@ def _component_shard(js, tsconfigs, ctx, language, srcs):
         env = {"JS_BINARY__CHDIR": package, "JS_BINARY__PATCH_NODE_FS": "1"},
         resource_set = _mem_2g,
     )
-    shard = ctx.actions.declare_file(stem + ".ir.pb")
-    component_shard_action(ctx, ctx.executable._component_extract, meta, shard, language, ctx.label.name, package, component_config(language, tsconfig, entry_points))
-    return shard
+    return component_shard_action(ctx, ctx.executable._component_extract, stem, meta, language, ctx.label.name, package, component_config(language, tsconfig, entry_points))
 
 def _mem_2g(_os, _inputs):
     return {"memory": 2048}
@@ -58,14 +59,12 @@ def _component_meta_attr(language):
     )
 
 def _real_components_docs_aspect_impl(target, ctx):
-    shard = _component_docs_shard(target, ctx)
-    if not shard:
-        return []
-    return [OutputGroupInfo(dx_results = depset([shard]), dx_docs_shards = depset([shard]))]
+    return docs_shard_groups(_component_docs_shard(target, ctx))
 
 real_components_docs_aspect = aspect(
     implementation = _real_components_docs_aspect_impl,
     doc = "Puts the Vue, Svelte, Astro and MDX docs shard of a target in dx_results and dx_docs_shards.",
+    propagation_predicate = language_helper_admits("javascript"),
     attrs = {
         "_astro_meta": _component_meta_attr("astro"),
         "_component_extract": attr.label(

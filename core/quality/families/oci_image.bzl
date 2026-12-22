@@ -8,15 +8,12 @@ visibility("public")
 
 TOOLS = {
     "container_structure_test": {
-        "engine": "split",
         "kind": "file",
         "resources": "light",
         "shard": "oci_image",
-        "split_typecheck": True,
     },
     "trivy_image_config": {
         "flag": "trivy",
-        "engine": "split",
         "kind": "file",
         "resources": "light",
         "shard": "oci_image",

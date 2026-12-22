@@ -127,7 +127,10 @@ impl fmt::Display for PubError {
                 Ok(())
             }
             Self::ToolNotFound { tool } => {
-                write!(f, "pub_deploy: '{tool}' CLI not found on PATH")
+                write!(
+                    f,
+                    "pub_deploy: '{tool}' CLI not found on PATH; install it, or run dx deploy without --apply to only stage the files"
+                )
             }
             Self::InvalidBaseline { ref baseline } => {
                 write!(f, "pub_deploy: invalid api_baseline '{baseline}'")

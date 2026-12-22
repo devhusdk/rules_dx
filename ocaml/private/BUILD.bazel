@@ -9,9 +9,7 @@ package(default_visibility = [
 
 exports_files([
     "dune.bzl",
-    "providers.bzl",
     "defs.bzl",
-    "kwargs.bzl",
 ])
 
 exports_files(
@@ -47,6 +45,5 @@ module_srcs(
     srcs = glob([
         "*.BUILD.bazel",
         "*.bzl",
-        "*.BUILD.bazel",
     ]) + ["BUILD.bazel"],
 )

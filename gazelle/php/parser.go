@@ -2,7 +2,8 @@ package php
 
 import (
 	"bytes"
-	"sort"
+	"maps"
+	"slices"
 	"strings"
 	"sync"
 
@@ -31,7 +32,7 @@ func Parse(content []byte) (declares, imports []string) {
 			p.statement(c)
 		}
 	}
-	return keys(p.decl), keys(p.imps)
+	return slices.Sorted(maps.Keys(p.decl)), slices.Sorted(maps.Keys(p.imps))
 }
 
 type parser struct {
@@ -40,15 +41,6 @@ type parser struct {
 	aliases map[string]string
 	decl    map[string]struct{}
 	imps    map[string]struct{}
-}
-
-func keys(m map[string]struct{}) []string {
-	out := make([]string, 0, len(m))
-	for k := range m {
-		out = append(out, k)
-	}
-	sort.Strings(out)
-	return out
 }
 
 func (p *parser) resetScope(ns string) {

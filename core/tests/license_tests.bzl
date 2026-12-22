@@ -1,7 +1,9 @@
 """Shared license gate tests."""
 
 load("//core:license.bzl", "CUDA_EULA", "LICENSE_IDS", "accept_line", "accepted_terms", "terms_errors", "unaccepted", "unknown_ids")
-load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//core/testing:defs.bzl", "expect_equal", "load_tests")
+
+visibility("private")
 
 _CURRENT = "1" * 64
 _OLD = "0" * 64
@@ -37,10 +39,4 @@ def _checks():
         ),
     ]
 
-def license_tests(name):
-    """Declares the shared license gate test."""
-    starlark_test(
-        name = name,
-        mode = "load",
-        checks = _checks(),
-    )
+license_tests = load_tests(_checks)

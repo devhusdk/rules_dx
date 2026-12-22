@@ -9,11 +9,12 @@ load("//core:platform_key.bzl", "strip_exe")
 load("//core/quality:sources.bzl", "KNOWN_SEMANTIC_FILE_CLASSES", "RUST")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
 
+visibility(["//cli/...", "//rust/..."])
+
 def rust_wrapper_registry_tests(name, size):
     """Instantiates Rust wrapper registry tests."""
     dx_wrapper_contract_tests(
         name,
-        include_forwarder_checks = True,
         size = size,
         wrappers = {
             "binary": "//rust/tests/fixtures/hello:hello",
@@ -54,11 +55,6 @@ field upstream_has_quality_sources=False
 field wrapper=//rust/tests/fixtures/hello:hello_cdylib
 field wrapper_has_instrumented_files=True
 field wrapper_has_quality_sources=True
-aspect_field aspect_seen=True
-aspect_field field_count=27
-aspect_field has_subject=True
-aspect_field subject_label=//rust/tests/fixtures/hello:hello_cdylib_subject
-aspect_field transitive_count=0
 subject //rust/tests/fixtures/hello:hello_derive_subject
 file hello_derive_subject.txt
 field cargo_tool=cargo
@@ -86,11 +82,6 @@ field upstream_has_quality_sources=False
 field wrapper=//rust/tests/fixtures/hello:hello_derive
 field wrapper_has_instrumented_files=True
 field wrapper_has_quality_sources=True
-aspect_field aspect_seen=True
-aspect_field field_count=25
-aspect_field has_subject=True
-aspect_field subject_label=//rust/tests/fixtures/hello:hello_derive_subject
-aspect_field transitive_count=0
 subject //rust/tests/fixtures/hello:hello_lib_subject
 file hello_lib_subject.txt
 field cargo_tool=cargo
@@ -118,11 +109,6 @@ field upstream_has_quality_sources=False
 field wrapper=//rust/tests/fixtures/hello:hello_lib
 field wrapper_has_instrumented_files=True
 field wrapper_has_quality_sources=True
-aspect_field aspect_seen=True
-aspect_field field_count=25
-aspect_field has_subject=True
-aspect_field subject_label=//rust/tests/fixtures/hello:hello_lib_subject
-aspect_field transitive_count=0
 subject //rust/tests/fixtures/hello:hello_staticlib_subject
 file hello_staticlib_subject.txt
 field cargo_tool=cargo
@@ -152,11 +138,6 @@ field upstream_has_quality_sources=False
 field wrapper=//rust/tests/fixtures/hello:hello_staticlib
 field wrapper_has_instrumented_files=True
 field wrapper_has_quality_sources=True
-aspect_field aspect_seen=True
-aspect_field field_count=27
-aspect_field has_subject=True
-aspect_field subject_label=//rust/tests/fixtures/hello:hello_staticlib_subject
-aspect_field transitive_count=0
 subject //rust/tests/fixtures/hello:hello_subject
 file hello_subject.txt
 field cargo_tool=cargo
@@ -184,11 +165,6 @@ field upstream_has_quality_sources=False
 field wrapper=//rust/tests/fixtures/hello:hello
 field wrapper_has_instrumented_files=True
 field wrapper_has_quality_sources=True
-aspect_field aspect_seen=True
-aspect_field field_count=25
-aspect_field has_subject=True
-aspect_field subject_label=//rust/tests/fixtures/hello:hello_subject
-aspect_field transitive_count=0
 subject //rust/tests/fixtures/hello:hello_test_subject
 file hello_test_subject.txt
 field cargo_tool=cargo
@@ -215,12 +191,7 @@ field upstream_has_instrumented_files=True
 field upstream_has_quality_sources=False
 field wrapper=//rust/tests/fixtures/hello:hello_test
 field wrapper_has_instrumented_files=True
-field wrapper_has_quality_sources=True
-aspect_field aspect_seen=True
-aspect_field field_count=25
-aspect_field has_subject=True
-aspect_field subject_label=//rust/tests/fixtures/hello:hello_test_subject
-aspect_field transitive_count=0"""
+field wrapper_has_quality_sources=True"""
 
 def rust_wrapper_conformance_tests(name, subjects):
     """Instantiates Rust wrapper conformance tests."""
@@ -367,7 +338,7 @@ def _wasi_binary_impl(env, target):
 _wasi_binary_test = target_test(_wasi_binary_impl)
 
 def rust_wasi_binary_tests(name, target):
-    """Asserts a wasm = "wasi" rust_binary outputs one .wasm file."""
+    """Asserts a WASI rust_binary outputs one .wasm file."""
     _wasi_binary_test(
         name = name,
         size = "small",
@@ -379,13 +350,14 @@ def _wasi_test_impl(env, target):
     asserts.true(env, executable.basename.startswith(target.label.name), "{} is not the test's own executable".format(executable.path))
     asserts.true(env, rust_common.crate_info in target or rust_common.test_crate_info in target, "no crate providers for fmt and lint")
     run_env = target[RunEnvironmentInfo].environment
-    asserts.true(env, run_env.get("DX_WASI_MODULE", "").endswith(".wasm"), "DX_WASI_MODULE is not a .wasm file")
+    asserts.true(env, run_env.get("DX_TEST_BINARY", "").endswith(".wasm"), "DX_TEST_BINARY is not a .wasm file")
     asserts.true(env, "DX_WASI_RUNTIME" in run_env, "DX_WASI_RUNTIME is not set")
+    asserts.equals(env, "TESTBRIDGE_TEST_ONLY", run_env.get("DX_WASI_FILTER_ARGUMENT"))
 
 _wasi_test_test = target_test(_wasi_test_impl)
 
 def rust_wasi_test_tests(name, target, size = "small", tags = []):
-    """Asserts a wasm = "wasi" rust_test runs one .wasm module through the shared runner."""
+    """Asserts a WASI rust_test runs one .wasm module through the shared runner."""
     _wasi_test_test(
         name = name,
         size = size,

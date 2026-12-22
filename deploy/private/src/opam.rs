@@ -10,6 +10,7 @@ use base64::engine::general_purpose;
 use core::error::Error;
 use core::time::Duration;
 use dx_atomic_fs::path_io;
+use dx_process_core::capture::RunError;
 use std::io;
 use std::io::Write as _;
 use std::path::Path;
@@ -32,6 +33,8 @@ pub(crate) enum OpamError {
     ForkNotReady {
         fork: String,
     },
+    Lint(RunError),
+    LintFailed(String),
     NoField {
         pointer: String,
     },
@@ -78,6 +81,8 @@ impl fmt::Display for OpamError {
                 "version mismatch: opam file declares {declared}, BUILD declares {expected}"
             ),
             Self::Client(ref source) => write!(f, "{source}"),
+            Self::Lint(ref source) => write!(f, "{source}"),
+            Self::LintFailed(ref exit) => write!(f, "opam lint failed with {exit}"),
             Self::Transport { ref message } => f.write_str(message),
             Self::Status {
                 ref method,
@@ -96,7 +101,9 @@ impl Error for OpamError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match *self {
             Self::Client(ref source) => Some(source),
-            Self::PackageMismatch { .. }
+            Self::Lint(ref source) => Some(source),
+            Self::LintFailed(_)
+            | Self::PackageMismatch { .. }
             | Self::VersionMismatch { .. }
             | Self::Transport { .. }
             | Self::Status { .. }
@@ -215,7 +222,7 @@ pub(crate) fn opam_branch_name(package: &str, version: &str) -> String {
     branch_owned
 }
 
-fn opam_lint(env: &Env, opam: &Path, file: &Path, home: &Path) -> Result<(), String> {
+fn opam_lint(env: &Env, opam: &Path, file: &Path, home: &Path) -> Result<(), OpamError> {
     let home_text = home.to_string_lossy().into_owned();
     let mut cmd = scrubbed_command(
         env,
@@ -227,7 +234,7 @@ fn opam_lint(env: &Env, opam: &Path, file: &Path, home: &Path) -> Result<(), Str
             ("OPAMYES", "1"),
         ],
     );
-    let out = run_publish(cmd.arg("lint").arg(file)).map_err(|error| error.to_string())?;
+    let out = run_publish(cmd.arg("lint").arg(file)).map_err(OpamError::Lint)?;
     drop(write!(
         io::stdout(),
         "{}",
@@ -241,7 +248,7 @@ fn opam_lint(env: &Env, opam: &Path, file: &Path, home: &Path) -> Result<(), Str
     if out.success() {
         Ok(())
     } else {
-        Err(format!("opam lint failed with {}", exit_text(&out)))
+        Err(OpamError::LintFailed(exit_text(&out)))
     }
 }
 
@@ -427,10 +434,10 @@ pub(crate) fn opam_main(
         ));
         return 1;
     }
-    if let Err(reason) = opam_lint(env, &opam, &file, &home) {
+    if let Err(error) = opam_lint(env, &opam, &file, &home) {
         drop(writeln!(
             io::stderr(),
-            "opam_deploy: {target_name}: {reason}"
+            "opam_deploy: {target_name}: {error}"
         ));
         return 1;
     }
@@ -573,14 +580,13 @@ mod tests {
         let file = scratch.path().join("demo.opam");
         let failing = stub_opam(scratch.path(), "lint-fails");
         assert_eq!(
-            opam_lint(&Env::default(), &failing, &file, scratch.path()),
-            Err("opam lint failed with exit status: 3".to_owned())
+            opam_lint(&Env::default(), &failing, &file, scratch.path())
+                .expect_err("lint fails")
+                .to_string(),
+            "opam lint failed with exit status: 3"
         );
         let passing = stub_opam(scratch.path(), "succeed");
-        assert_eq!(
-            opam_lint(&Env::default(), &passing, &file, scratch.path()),
-            Ok(())
-        );
+        opam_lint(&Env::default(), &passing, &file, scratch.path()).expect("lint passes");
     }
 
     #[cfg(unix)]
@@ -591,8 +597,10 @@ mod tests {
         let file = scratch.path().join("demo.opam");
         dx_testing::executable_script(&fake, "#!/bin/sh\nkill -9 $$\n");
         assert_eq!(
-            opam_lint(&Env::default(), &fake, &file, scratch.path()),
-            Err("opam lint failed with signal".to_owned())
+            opam_lint(&Env::default(), &fake, &file, scratch.path())
+                .expect_err("lint dies")
+                .to_string(),
+            "opam lint failed with signal"
         );
     }
 

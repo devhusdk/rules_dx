@@ -3,6 +3,8 @@ package fsharp
 import (
 	"reflect"
 	"testing"
+
+	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 )
 
 func TestParseImportsSingleType(t *testing.T) {
@@ -78,9 +80,9 @@ func TestParsePackage(t *testing.T) {
 		{"bom", "\xEF\xBB\xBFmodule Acme.Demo\n", "Acme"},
 		{"open first", "open System\nlet x = 1\n", GlobalPackage},
 	} {
-		got, err := ParsePackage([]byte(tc.src))
+		got, err := fixture.ParsedPackage(Parse([]byte(tc.src)))
 		if err != nil || got != tc.want {
-			t.Errorf("%s: ParsePackage = %q, %v; want %q", tc.name, got, err, tc.want)
+			t.Errorf("%s: package = %q, %v; want %q", tc.name, got, err, tc.want)
 		}
 	}
 }

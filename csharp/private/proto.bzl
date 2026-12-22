@@ -2,8 +2,8 @@
 
 load("@protobuf//bazel/common:proto_info.bzl", "ProtoInfo")
 load("//cli/exec_os:defs.bzl", "ExecOsInfo")
-load("//core:platform_key.bzl", "path_list_separator")
-load("//core:rlocation.bzl", "file_path")
+load("//core/proto:paths.bzl", "proto_import_paths")
+load("//core/proto:protoc.bzl", "run_protoc")
 load(":defs.bzl", "csharp_library")
 
 visibility(["//csharp", "//csharp/tests"])
@@ -32,31 +32,18 @@ def pascal_case(name):
         out = "_" + out
     return out
 
-def _paths(proto_info):
-    """Returns the proto path, relative to the import root, of each direct source."""
-    root = proto_info.proto_source_root
-    paths = []
-    for src in proto_info.direct_sources:
-        path = src.path
-        if root and path.startswith(root + "/"):
-            path = path[len(root) + 1:]
-        paths.append(path)
-    return paths
-
 def _csharp_proto_srcs_impl(ctx):
     proto_info = ctx.attr.proto[ProtoInfo]
-    protos = _paths(proto_info)
-    outs = [ctx.actions.declare_file(ctx.label.name + "/" + pascal_case(path.rsplit("/", 1)[-1][:-len(".proto")]) + ".cs") for path in protos]
-    descriptors = proto_info.transitive_descriptor_sets
+    outs = [ctx.actions.declare_file(ctx.label.name + "/" + pascal_case(path.rsplit("/", 1)[-1][:-len(".proto")]) + ".cs") for path in proto_import_paths(proto_info)]
     args = ctx.actions.args()
-    args.add("--csharp_out=" + "/".join([ctx.bin_dir.path, ctx.label.package, ctx.label.name]).replace("//", "/"))
-    args.add_joined("--descriptor_set_in", descriptors, join_with = path_list_separator(ctx.attr._exec_os[ExecOsInfo].windows), format_each = "%s", omit_if_empty = True, map_each = file_path)
-    args.add_all(protos)
-    ctx.actions.run(
+    args.add("--csharp_out=" + "/".join([part for part in [ctx.bin_dir.path, ctx.label.repo_root, ctx.label.package, ctx.label.name] if part]))
+    run_protoc(
+        ctx.actions,
+        proto_info,
+        args,
+        windows = ctx.attr._exec_os[ExecOsInfo].windows,
         executable = ctx.toolchains[_PROTO_TOOLCHAIN].proto.proto_compiler,
         toolchain = None,
-        arguments = [args],
-        inputs = descriptors,
         outputs = outs,
         mnemonic = "CsharpProto",
         progress_message = "Generating C# for %{label}",
@@ -78,7 +65,7 @@ csharp_proto_srcs = rule(
 )
 
 def csharp_proto_library(name, proto, deps = None, visibility = None, **kwargs):
-    """Compiles a proto_library to C# with protoc; deps should hold Google.Protobuf."""
+    """Compiles a proto_library to C# with protoc; deps should hold Google.Protobuf; proto can be in any package."""
     csharp_proto_srcs(
         name = name + "_srcs",
         proto = proto,

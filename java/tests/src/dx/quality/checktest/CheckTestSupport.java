@@ -81,11 +81,7 @@ public final class CheckTestSupport {
     return text.split(Pattern.quote(what), -1).length - 1;
   }
 
-  /**
-   * Turns runfiles jar paths into {@code compiler=} request lines.
-   *
-   * <p>A jar whose runfiles path matches {@code isLibrary} is also put on the {@code classpath=}.
-   */
+  /** The {@code compiler=} lines for runfiles jars, plus {@code classpath=} for libraries. */
   public static List<String> compilerRequest(
       final List<String> args, final Predicate<String> isLibrary) {
     final String runfiles = System.getenv("TEST_SRCDIR");

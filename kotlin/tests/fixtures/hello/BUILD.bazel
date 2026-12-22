@@ -12,8 +12,6 @@ package(
     default_visibility = ["//:__subpackages__"],
 )
 
-exports_files(["toolchain_tests.bzl"])
-
 kotlin_library(
     name = "hello_lib",
     srcs = ["Hello.kt"],

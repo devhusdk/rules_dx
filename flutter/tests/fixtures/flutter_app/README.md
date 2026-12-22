@@ -33,7 +33,7 @@ The evidence workflow with `android=true` boots the emulator on a `linux_x86_64`
 | Item | Value |
 | --- | --- |
 | Host | Ubuntu 26.04.1 LTS, Linux 7.0.0-1019-azure, x86_64 |
-| KVM | enabled through the udev rule in `evidence.yml` |
+| KVM | enabled through the udev rule in `tools/ci/evidence/android/enable_kvm.sh` |
 | System image | `system-images;android-34;google_apis;x86_64` |
 | Emulator | 37.2.13.0 |
 | adb | 1.0.41, platform-tools 37.0.1 |

@@ -275,7 +275,7 @@ def _import_paths(target, kind):
     if kind == "capnp":
         return [i.path for i in target[CapnprotoInfo].transitive_imports.to_list()]
     if kind == "thrift":
-        return [i.path for i in target[ThriftInfo].transitive_includes.to_list()]
+        return [i.path for i in target[ThriftInfo].transitive_imports.to_list()]
     return [f.short_path for f in target[AvroInfo].transitive_srcs.to_list() if ".." not in f.short_path.split("/")]
 
 def _strip_root(line, roots):

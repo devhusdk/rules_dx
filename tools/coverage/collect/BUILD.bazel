@@ -1,10 +1,10 @@
 load("@dx_crates//collect_native:data.bzl", "all_crate_deps")
 load("//cli/launcher:defs.bzl", "dx_subcommand")
+load("//cli/launcher:subcommand_binary.bzl", "subcommand_binary")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-load("//tools/testing:subcommand_test.bzl", "subcommand_test")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
 package(default_visibility = VIS_TOOLS)
@@ -40,18 +40,10 @@ rust_binary(
     deps = [":collect_native_lib"],
 )
 
-rust_binary(
+subcommand_binary(
     name = "apple_post_action_subcommand",
-    srcs = ["src/bin_apple_post_action_subcommand.rs"],
-    crate_name = "apple_post_action_subcommand",
-    crate_root = "src/bin_apple_post_action_subcommand.rs",
-    visibility = ["//visibility:public"],
-    deps = [":collect_native_lib"],
-)
-
-subcommand_test(
-    name = "apple_post_action_subcommand_test",
-    binary = ":apple_post_action_subcommand",
+    entry = "collect_native::apple_post::run_process",
+    lib = ":collect_native_lib",
     subcommand = "apple_post_action",
 )
 
@@ -63,6 +55,28 @@ dx_subcommand(
     },
     subcommand = "apple_post_action",
     visibility = ["//visibility:public"],
+)
+
+rust_test(
+    name = "collect_process_test",
+    size = "small",
+    srcs = ["tests/collect_process_test.rs"],
+    crate_name = "collect_process_test",
+    crate_root = "tests/collect_process_test.rs",
+    data = [
+        ":apple_post_action_subcommand",
+        ":collect_native",
+        "//tools/testing/stub_tool",
+    ],
+    env = {
+        "DX_APPLE_POST_ACTION": "$(rlocationpath :apple_post_action_subcommand)",
+        "DX_COLLECT_NATIVE": "$(rlocationpath :collect_native)",
+        "DX_STUB_TOOL": "$(rlocationpath //tools/testing/stub_tool)",
+    },
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
 )
 
 rust_test(

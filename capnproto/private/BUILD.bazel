@@ -9,9 +9,7 @@ package(default_visibility = [
 ])
 
 exports_files([
-    "codegen.bzl",
     "defs.bzl",
-    "providers.bzl",
     "root.BUILD.bazel",
 ])
 

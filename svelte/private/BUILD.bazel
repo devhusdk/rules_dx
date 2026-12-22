@@ -1,7 +1,6 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
-
 # gazelle:ignore
-load("//javascript/private:frameworks.bzl", "dx_framework_jest_files")
+load("@bazel_lib//lib:copy_to_bin.bzl", "copy_to_bin")
+load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = [
@@ -12,13 +11,12 @@ package(default_visibility = [
 
 exports_files([
     "defs.bzl",
-    "jest.config.cjs",
     "jest_transform.cjs",
 ])
 
-dx_framework_jest_files(
-    name = "jest_config",
-    transform = "jest_transform.cjs",
+copy_to_bin(
+    name = "jest_transform",
+    srcs = ["jest_transform.cjs"],
 )
 
 real_source_target(

@@ -333,7 +333,7 @@ fn symbols_are_sorted_and_the_shard_validates() {
     let mut sorted = ids(&shard);
     sorted.sort_unstable();
     assert_eq!(ids(&shard), sorted);
-    validate_shard(&shard).unwrap();
+    documentation_ir::validate_shard(&shard).unwrap();
 }
 
 #[test]

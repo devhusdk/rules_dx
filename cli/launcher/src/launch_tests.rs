@@ -1,5 +1,5 @@
 use crate::launch::{
-    Item, Plan, arguments, child_env, command, copy_into, descriptor_candidates, descriptor_keys,
+    Item, Plan, arguments, child_env, command, descriptor_candidates, descriptor_keys,
     descriptor_path, exec_path_copy, parse, plan, run, run_with, runfiles_env,
 };
 use dx_path_resolve::Resolver;
@@ -17,6 +17,11 @@ fn stub_program(dir: &Path, mode: &str) -> String {
         .expect("stub file name")
         .to_string_lossy()
         .into_owned()
+}
+
+fn launcher(app: &Path) -> Command {
+    dx_testing::copy_executable(&dx_testing::env_file("DX_EXEC_LAUNCHER"), app);
+    Command::new(app)
 }
 
 const GOOD: &str = "program=_main/bin/php\narg=-n\narg=-d\narg=memory_limit=64M\npath=_main/x.phar\nprefixed=auto_prepend_file=\t_main/t.php/vendor/autoload.php\nenv_flag=--log-junit\tXML_OUTPUT_FILE\n";
@@ -71,14 +76,6 @@ fn rejects_bad_descriptors() {
         "fail=a\nfail=b\n",
         "program=x\nfail=a\n",
         "fail=a\narg=b\n",
-        "fail=a\ncopy=k\tp\n",
-        "program=x\ncopy=k\tp\n",
-        "copy=k\tp\nenv=A\tv\n",
-        "copy=k\n",
-        "copy=\tp\n",
-        "copy=k\t/abs\n",
-        "copy=k\t../up\n",
-        "copy=k\ta/../../up\n",
         "program=x\nverb=\n",
         "program=x\nverb=a\tb\n",
         "program=x\ndefault_arg=-v\n",
@@ -208,8 +205,9 @@ fn runs_from_the_descriptor_in_the_runfiles() {
             format!("program=_main/{prog}\narg=one\n"),
         )
         .unwrap();
-        let code = run(&dir.join(name), &[OsString::from("two")]).unwrap();
-        assert_eq!(code, 6i32, "{name}");
+        let app = dir.join(dx_path::host::host_filename(name));
+        let status = launcher(&app).arg("two").run_status().unwrap();
+        assert_eq!(status.code(), Some(6i32), "{name}");
     }
 }
 
@@ -340,8 +338,44 @@ fn runs_the_program_and_passes_the_exit_code() {
         format!("program=_main/{prog}\narg=one\n"),
     )
     .unwrap();
-    let code = run(&dir.join("app.exe"), &[OsString::from("two")]).unwrap();
-    assert_eq!(code, 6i32);
+    let status = launcher(&dir.join("app.exe"))
+        .arg("two")
+        .run_status()
+        .unwrap();
+    assert_eq!(status.code(), Some(6i32));
+}
+
+#[cfg(unix)]
+#[test]
+fn the_signal_that_ends_the_program_reaches_the_caller() {
+    use std::os::unix::process::ExitStatusExt as _;
+    let scratch = dx_test_scratch::tempdir("exec_launcher_signal_");
+    let dir = scratch.path();
+    let main = dir.join("app.runfiles/_main");
+    fs::create_dir_all(&main).unwrap();
+    dx_testing::copy_executable(&dx_testing::process_probe(), &main.join("probe"));
+    fs::write(
+        dir.join("app.launch"),
+        "program=_main/probe\narg=--raise-signal=15\n",
+    )
+    .unwrap();
+    let status = launcher(&dir.join("app")).run_status().unwrap();
+    assert_eq!(status.signal(), Some(15i32), "{status}");
+}
+
+#[test]
+fn names_a_program_that_cannot_start() {
+    let scratch = dx_test_scratch::tempdir("exec_launcher_not_a_program_");
+    let dir = scratch.path();
+    let main = dir.join("app.runfiles/_main");
+    fs::create_dir_all(&main).unwrap();
+    fs::write(main.join("prog.exe"), "").unwrap();
+    fs::write(dir.join("app.launch"), "program=_main/prog.exe\n").unwrap();
+    let out = launcher(&dir.join("app.exe")).run_output().unwrap();
+    let stderr = String::from_utf8(out.stderr).unwrap();
+    assert_eq!(out.status.code(), Some(1i32), "{stderr}");
+    assert!(stderr.starts_with("exec_launcher: cannot run "), "{stderr}");
+    assert!(stderr.contains("prog.exe: "), "{stderr}");
 }
 
 #[test]
@@ -417,10 +451,7 @@ fn run_scrubs_unset_variables() {
         ),
     )
     .unwrap();
-    let launcher = dx_testing::env_file("DX_EXEC_LAUNCHER");
-    let app = dir.join("app.exe");
-    dx_testing::copy_executable(&launcher, &app);
-    let status = Command::new(&app)
+    let status = launcher(&dir.join("app.exe"))
         .env("EXEC_LAUNCHER_UNSET_PROBE", "1")
         .run_status()
         .unwrap();
@@ -624,39 +655,6 @@ fn a_copy_without_a_descriptor_or_runfiles_names_the_missing_runfiles() {
     }
 }
 
-#[test]
-fn copy_lines_write_runfiles_below_the_workspace() {
-    let scratch = dx_test_scratch::tempdir("exec_launcher_copy_");
-    let dir = scratch.path().to_path_buf();
-    let tree = dir.join("update.runfiles");
-    fs::create_dir_all(tree.join("_main/pkg")).unwrap();
-    fs::write(tree.join("_main/pkg/a_cell.json"), "{\"a\": 1}\n").unwrap();
-    fs::write(tree.join("_main/pkg/b_cell.json"), "{\"b\": 2}\n").unwrap();
-    let descriptor =
-        parse("copy=_main/pkg/a_cell.json\tpkg/data/a.json\ncopy=_main/pkg/b_cell.json\tpkg/data/b.json\n")
-            .unwrap();
-    assert_eq!(descriptor.program, "");
-    let workspace = dir.join("workspace");
-    fs::create_dir_all(workspace.join("pkg/data")).unwrap();
-    fs::write(
-        workspace.join("pkg/data/a.json"),
-        "stale and longer than the new text\n",
-    )
-    .unwrap();
-    let resolver = Resolver::for_tree(&tree).unwrap();
-    copy_into(&resolver, &descriptor.copy, &workspace).unwrap();
-    assert_eq!(
-        fs::read_to_string(workspace.join("pkg/data/a.json")).unwrap(),
-        "{\"a\": 1}\n"
-    );
-    assert_eq!(
-        fs::read_to_string(workspace.join("pkg/data/b.json")).unwrap(),
-        "{\"b\": 2}\n"
-    );
-    let missing = parse("copy=_main/pkg/none.json\tpkg/data/none.json\n").unwrap();
-    assert!(copy_into(&resolver, &missing.copy, &workspace).is_err());
-}
-
 fn os(values: &[&str]) -> Vec<OsString> {
     values.iter().map(OsString::from).collect()
 }
@@ -712,6 +710,9 @@ fn run_places_the_named_verb_before_the_listed_arguments() {
         format!("program=_main/{prog}\nverb=update\nverb=fix\narg=-c\ndefault_arg=-d\n"),
     )
     .unwrap();
-    let code = run(&dir.join("app.exe"), &os(&["fix", "x"])).unwrap();
-    assert_eq!(code, 7i32);
+    let status = launcher(&dir.join("app.exe"))
+        .args(["fix", "x"])
+        .run_status()
+        .unwrap();
+    assert_eq!(status.code(), Some(7i32));
 }

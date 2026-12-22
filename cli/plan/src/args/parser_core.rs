@@ -811,23 +811,111 @@ fn accept_needs_a_reason_and_an_expiry() {
         assert_eq!(got.accept, ["GHSA-1", "GHSA-2:pkg"]);
         assert_eq!(got.reason.as_deref(), Some("reviewed"));
         assert_eq!(got.expires.as_deref(), Some("2999-01-01"));
-        for words in [
-            vec![command, "--accept", "x"],
-            vec![command, "--accept", "x", "--reason", "r"],
-            vec![command, "--accept", "x", "--expires", "2999-01-01"],
+        for (flags, option) in [
+            (&["--accept=x"][..], "--reason <text>"),
+            (&["--accept=x", "--reason=r"], "--expires <YYYY-MM-DD>"),
+            (&["--accept=x", "--expires=2999-01-01"], "--reason <text>"),
         ] {
-            assert!(
-                matches!(
-                    parse(&strings(&words)),
-                    Err(ArgsError::MissingValue { option: _option })
-                ),
-                "{words:?}"
+            assert_eq!(
+                parse(&strings(&[&[command], flags].concat())),
+                Err(ArgsError::MissingValue {
+                    option: option.to_owned(),
+                }),
+                "{command} {flags:?}"
             );
         }
-        drop(parse(&strings(&[command, "--reason", "r"])).unwrap_err());
-        drop(parse(&strings(&[command, "--expires", "2999-01-01"])).unwrap_err());
+        for (flag, option) in [
+            ("--reason=r", "--reason without --accept"),
+            ("--expires=2999-01-01", "--expires without --accept"),
+        ] {
+            assert_eq!(
+                parse(&strings(&[command, flag])),
+                Err(ArgsError::UnsupportedOption {
+                    command,
+                    option: option.to_owned(),
+                }),
+                "{command} {flag}"
+            );
+        }
     }
-    drop(parse(&strings(&["lint", "--accept", "x"])).unwrap_err());
+}
+
+#[test]
+fn verify_takes_a_repository_and_nothing_to_scan() {
+    let verify = ["security", "--verify=dx.tar.gz", "--repo=owner/name"];
+    let got = parse(&strings(
+        &[&verify[..], &["--bundle=dx.sigstore.json"]].concat(),
+    ))
+    .expect("verify parses");
+    assert_eq!(got.verify.as_deref(), Some("dx.tar.gz"));
+    assert_eq!(got.repo.as_deref(), Some("owner/name"));
+    assert_eq!(got.bundle.as_deref(), Some("dx.sigstore.json"));
+    assert_eq!(
+        parse(&strings(&["security", "--verify=dx.tar.gz"])),
+        Err(ArgsError::MissingValue {
+            option: "--repo <owner/name>".to_owned(),
+        })
+    );
+    let scanning = "--verify with scopes, --here or --report";
+    for (words, option) in [
+        (
+            vec!["security", "--repo=owner/name"],
+            "--repo without --verify",
+        ),
+        (
+            vec!["security", "--bundle=dx.sigstore.json"],
+            "--bundle without --verify",
+        ),
+        (
+            [
+                &verify[..],
+                &["--accept=x", "--reason=r", "--expires=2999-01-01"],
+            ]
+            .concat(),
+            "--verify with --accept",
+        ),
+        ([&verify[..], &["//pkg:target"]].concat(), scanning),
+        ([&verify[..], &["--here"]].concat(), scanning),
+        (
+            [&verify[..], &["--report=sarif=out.sarif"]].concat(),
+            scanning,
+        ),
+        (
+            [&verify[..], &["--", "--jobs=4"]].concat(),
+            "--verify with -- bazel-options",
+        ),
+    ] {
+        assert_eq!(
+            parse(&strings(&words)),
+            Err(ArgsError::UnsupportedOption {
+                command: "security",
+                option: option.to_owned(),
+            }),
+            "{words:?}"
+        );
+    }
+}
+
+#[test]
+fn check_writes_a_coverage_report_only_with_coverage() {
+    for format in ["lcov", "sources"] {
+        let report = format!("--report={format}=out");
+        assert_eq!(
+            parse(&strings(&["check", "--report=sarif=out.sarif", &report])),
+            Err(ArgsError::ReportNeedsCoverage {
+                format: format.to_owned(),
+            }),
+            "{format}"
+        );
+        for words in [
+            vec!["check", "--coverage", &report],
+            vec!["coverage", &report],
+        ] {
+            let got = parse(&strings(&words)).unwrap_or_else(|error| panic!("{words:?}: {error}"));
+            assert_eq!(got.reports[0].format, format, "{words:?}");
+        }
+    }
+    drop(parse(&strings(&["check", "--report=sarif=out.sarif"])).expect("no coverage in sarif"));
 }
 
 #[test]

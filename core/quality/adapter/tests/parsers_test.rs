@@ -12,8 +12,8 @@ mod tests {
         modfmt, msvc_syntax, nixfmt, nvcc_syntax, ocaml_compile, opa, ormolu, pkl, pkl_lsp, pmd,
         qmlformat, qmllint, redocly, regal, roslyn, rust, rust_unused_deps, rustfmt, sarif,
         scalafix, scalafmt, spotbugs, sqlfluff, staticcheck, swift_format, swift_lint, swiftc,
-        terraform, terraform_validate, tflint, thrift, topiary, trivy_config, trivy_image_config,
-        weeder, zanuda, zig_ast_check, zig_compile, zig_fmt, zizmor,
+        swiftlint, terraform, terraform_validate, tflint, thrift, topiary, trivy_config,
+        trivy_image_config, weeder, zanuda, zig_ast_check, zig_compile, zig_fmt, zizmor,
     };
     use quality_adapter::{PlaceError, place_finding};
     use quality_finding::ColumnEncoding;
@@ -261,6 +261,7 @@ mod tests {
         ("swift_format", fuzz_swift_format),
         ("swift_lint", fuzz_swift_lint),
         ("swiftc", fuzz_swiftc),
+        ("swiftlint", fuzz_swiftlint),
         ("taplo_lint", fuzz_taplo_lint),
         ("taplo_format_check", fuzz_taplo_format_check),
         ("terraform", fuzz_terraform),
@@ -1068,6 +1069,14 @@ mod tests {
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
         swift_lint::parse_swift_lint(input, input, code, files)
+    }
+
+    fn fuzz_swiftlint(
+        input: &[u8],
+        code: Option<i32>,
+        files: &[&str],
+    ) -> Result<Vec<FileFinding>, ParseError> {
+        swiftlint::parse_swiftlint(input, b"", code, files)
     }
 
     fn fuzz_zig_fmt(

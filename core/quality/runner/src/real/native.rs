@@ -95,6 +95,7 @@ const PARSED: &[&str] = &[
     "staticcheck",
     "swift_format",
     "swift_lint",
+    "swiftlint",
     "tinymist",
     "zig_ast_check",
     "zig_fmt",
@@ -291,6 +292,26 @@ pub(super) const TOOLS: &[ToolDef] = &[
             parse_child(
                 call.tool_id,
                 "swift_lint",
+                out,
+                &strs,
+                call.staged.scratch.root(),
+            )
+        },
+    },
+    ToolDef {
+        id: "swiftlint",
+        run: |backend, call| {
+            let (refs, names) = paths(call);
+            let strs: Vec<&str> = names.iter().map(String::as_str).collect();
+            let config = RealBackend::config_abs(call.tool_id, call.tool, &call.staged.scratch)?;
+            let out = run(
+                backend,
+                call,
+                &commands::swiftlint(&call.tool.binary, &refs, config.as_deref()),
+            )?;
+            parse_child(
+                call.tool_id,
+                "swiftlint",
                 out,
                 &strs,
                 call.staged.scratch.root(),
@@ -602,6 +623,18 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
         id: "swift_lint",
         invocation: Some(|input| {
             Ok(commands::swift_lint(
+                &input.tool.binary,
+                input.refs,
+                input.config,
+            ))
+        }),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "swiftlint",
+        invocation: Some(|input| {
+            Ok(commands::swiftlint(
                 &input.tool.binary,
                 input.refs,
                 input.config,

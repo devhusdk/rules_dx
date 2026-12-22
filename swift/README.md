@@ -36,14 +36,15 @@ A package must be on github.com and must not depend on other packages.
 `swift_format` formats and `swift_lint` lints Swift sources with `swift-format`
 from the pinned toolchain. Both are on by default and enable every
 `swift-format` rule in both tools, including `AllPublicDeclarationsHaveDocumentation`
-and `OmitExplicitReturns`.
+and `OmitExplicitReturns`. `swiftlint` is on by default too and reports likely
+bugs that `swift-format` and the compiler miss.
 The compiler runs with `-warnings-as-errors` and `-strict-concurrency=complete`.
 Turn them off in `dx.toml`:
 
 ```toml
 [families.swift]
 format = ["-swift_format"]
-lint = ["-swift_lint"]
+lint = ["-swift_lint", "-swiftlint"]
 ```
 
 Then run them:

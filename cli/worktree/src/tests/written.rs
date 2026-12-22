@@ -98,6 +98,15 @@ impl Slot {
         assert_eq!((wrote.expect("write"), text.as_str()), (None, "# mine\n"));
     }
 
+    fn save_before_first_copy(&self, name: &str) {
+        self.forget_copies();
+        let file = self.path.join(name);
+        fs::write(&file, "# mine\n").expect("save");
+        let _copied = ops::copy_includes(&self.host, &self.fixture.main, &self.path).expect("copy");
+        assert_eq!(fs::read_to_string(&file).expect("read"), "# mine\n");
+        assert_eq!(written::copies(&self.path).get(name), None);
+    }
+
     fn set_slot_rc(&self, lines: &[&str]) {
         *self.host.slot_rc.lock().expect("slot rc") =
             lines.iter().map(|line| (*line).to_owned()).collect();
@@ -298,7 +307,13 @@ fn release_names_each_file_a_person_made_or_changed() {
 
 #[test]
 fn release_names_a_file_edited_while_add_ran() {
-    let cases: [(&str, &str, Arrange); 7] = [
+    let cases: [(&str, &str, Arrange); 9] = [
+        ("before add first copies it", ".env", |slot| {
+            slot.save_before_first_copy(".env");
+        }),
+        ("before add first writes it", "user.bazelrc", |slot| {
+            slot.save_before_first_copy("user.bazelrc");
+        }),
         (
             "before add refreshes the settings",
             "user.bazelrc",

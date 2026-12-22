@@ -3,10 +3,9 @@ use crate::git;
 use crate::host::Host;
 use crate::keep::unchanged_bazelrc;
 use crate::written;
-use std::fs;
-use std::fs::File;
-use std::io::Read as _;
+use std::fs::{self, File};
 use std::io::{self, ErrorKind};
+use std::io::{Read as _, Write as _};
 use std::path::Path;
 
 use super::{
@@ -54,8 +53,7 @@ pub(crate) fn copy_includes(
             if let Some(text) = write_slot_bazelrc(host, dest, &user)? {
                 copied.push((relative, dx_digest::sha256_hex(text.as_bytes())));
             }
-        } else {
-            let digest = written::copy(&from, &to).map_err(WorktreeError::from)?;
+        } else if let Some(digest) = written::copy(&from, &to).map_err(WorktreeError::from)? {
             copied.push((relative, digest));
         }
     }
@@ -88,14 +86,7 @@ pub(super) fn refresh_slot_bazelrc(
                 let recorded = copies.get(USER_BAZELRC).map(String::as_str);
                 let ours = unchanged_bazelrc(host, &main.join(USER_BAZELRC), dest, &text, recorded);
                 let next = with_slot_block(&host.slot_rc(dest), &user);
-                if !dx_atomic_fs::holds(&to, text.as_bytes()) {
-                    return Ok(());
-                }
-                if next != text {
-                    dx_atomic_fs::write_scratch(&to, next.as_bytes())
-                        .map_err(WorktreeError::from)?;
-                }
-                if ours {
+                if written::replace(&to, &text, &next).map_err(WorktreeError::from)? && ours {
                     remember_bazelrc(dest, &next)?;
                 }
             }
@@ -123,10 +114,8 @@ pub(crate) fn write_only_slot_settings(
     takes: &dyn Fn() -> bool,
 ) -> Result<Option<String>, WorktreeError> {
     let to = dest.join(USER_BAZELRC);
-    match File::create_new(&to) {
-        Ok(_) => {}
-        Err(error) if error.kind() == ErrorKind::AlreadyExists => return Ok(None),
-        Err(error) => return Err(WorktreeError::from(error)),
+    if written::create(&to).map_err(WorktreeError::from)?.is_none() {
+        return Ok(None);
     }
     if takes()
         && let Some(text) = add_slot_settings(host, dest, "")?.filter(|wrote| !wrote.is_empty())
@@ -145,7 +134,12 @@ fn write_slot_bazelrc(
     user: &str,
 ) -> Result<Option<String>, WorktreeError> {
     let to = dest.join(USER_BAZELRC);
-    dx_atomic_fs::write_scratch(&to, user.as_bytes()).map_err(WorktreeError::from)?;
+    let Some(mut file) = written::create(&to).map_err(WorktreeError::from)? else {
+        return Ok(None);
+    };
+    file.write_all(user.as_bytes())
+        .map_err(WorktreeError::from)?;
+    drop(file);
     add_slot_settings(host, dest, user)
 }
 
@@ -156,11 +150,8 @@ fn add_slot_settings(
 ) -> Result<Option<String>, WorktreeError> {
     let to = dest.join(USER_BAZELRC);
     let text = with_slot_block(&host.slot_rc(dest), user);
-    if !dx_atomic_fs::holds(&to, user.as_bytes()) {
-        return Ok(None);
-    }
-    dx_atomic_fs::write_scratch(&to, text.as_bytes()).map_err(WorktreeError::from)?;
-    Ok(Some(text))
+    let wrote = written::replace(&to, user, &text).map_err(WorktreeError::from)?;
+    Ok(wrote.then_some(text))
 }
 
 pub(super) fn slot_takes_user_bazelrc(dest: &Path, patterns: &Path) -> bool {

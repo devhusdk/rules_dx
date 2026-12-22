@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 use std::fs::{self, File};
-use std::io::{self, Read, Write as _};
+use std::io::{self, ErrorKind, Read, Write as _};
 use std::path::Path;
 
 use dx_path::state;
@@ -35,11 +35,31 @@ impl Read for Tee {
     }
 }
 
-pub(crate) fn copy(from: &Path, to: &Path) -> io::Result<String> {
+pub(crate) fn create(file: &Path) -> io::Result<Option<File>> {
+    match File::create_new(file) {
+        Ok(created) => Ok(Some(created)),
+        Err(error) if error.kind() == ErrorKind::AlreadyExists => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+pub(crate) fn replace(file: &Path, before: &str, after: &str) -> io::Result<bool> {
+    if !dx_atomic_fs::holds(file, before.as_bytes()) {
+        return Ok(false);
+    }
+    if before != after {
+        dx_atomic_fs::write_scratch(file, after.as_bytes())?;
+    }
+    Ok(true)
+}
+
+pub(crate) fn copy(from: &Path, to: &Path) -> io::Result<Option<String>> {
     let source = File::open(from)?;
-    let target = File::create(to)?;
+    let Some(target) = create(to)? else {
+        return Ok(None);
+    };
     target.set_permissions(source.metadata()?.permissions())?;
-    dx_digest::sha256_reader_hex(Tee { source, target })
+    dx_digest::sha256_reader_hex(Tee { source, target }).map(Some)
 }
 
 pub(crate) fn remember(checkout: &Path, files: &[(&str, String)]) -> io::Result<()> {

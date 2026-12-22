@@ -607,7 +607,7 @@ pub(crate) use self::add::{check_branch, held_on, lease_locked, refresh};
 #[cfg(test)]
 pub(crate) use self::apply::prune_apply;
 #[cfg(test)]
-pub(crate) use self::bazelrc::write_only_slot_settings;
+pub(crate) use self::bazelrc::{copy_includes, write_only_slot_settings};
 pub(crate) use self::bazelrc::{
     open_regular, read_bounded, split_slot_block, user_bazelrc, without_slot_block,
 };

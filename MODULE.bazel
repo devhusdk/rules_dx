@@ -2249,6 +2249,7 @@ single_version_override(
         "//patches/rules_swift:windows_standalone_toolchain.patch",
         "//patches/rules_swift:windows_toolchain_registration.patch",
         "//patches/rules_swift:windows_msvc_runtime_library.patch",
+        "//patches/rules_swift:windows_unused_files.patch",
     ],
     version = "4.5.0",
 )

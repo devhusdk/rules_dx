@@ -191,12 +191,19 @@ fn an_unreadable_include_matters_only_if_the_root_file_does_not_name_rules_dx() 
     );
 }
 
+type RepoCase<'input> = (
+    &'input str,
+    Option<&'input [u8]>,
+    Option<&'input [u8]>,
+    &'input str,
+);
+
 #[test]
 fn the_repo_name_survives_odd_bytes_and_absent_files() {
     let include = "include(\"//deps:dx.MODULE.bazel\")\n";
     let latin1 = [b"# caf\xe9\n".as_slice(), DX_DEP.as_bytes()].concat();
     let bom = ["\u{feff}", DX_DEP].concat();
-    let cases: [(&str, Option<&[u8]>, Option<&[u8]>, &str); 7] = [
+    let cases: [RepoCase<'_>; 7] = [
         ("no MODULE.bazel", None, None, "rules_dx"),
         ("plain", Some(DX_DEP.as_bytes()), None, "my_dx"),
         ("not UTF-8", Some(&latin1), None, "my_dx"),
@@ -218,7 +225,7 @@ fn the_repo_name_survives_odd_bytes_and_absent_files() {
     for (case, module, included, want) in cases {
         let scratch = tempdir("module-repo-");
         let root = scratch.path();
-        fs::create_dir(root.join("deps")).expect(case);
+        fs::create_dir_all(root.join("deps")).expect(case);
         for (name, content) in [("MODULE.bazel", module), ("deps/dx.MODULE.bazel", included)] {
             if let Some(bytes) = content {
                 fs::write(root.join(name), bytes).expect(case);

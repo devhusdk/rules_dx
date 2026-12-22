@@ -102,10 +102,7 @@ def configs_prefix(workspace_root, package):
 
 def _shipped(tool):
     config = tool.config
-    ext = config.ext
-    if not ext and config.kind == "flags":
-        ext = "txt"
-    return "%s/config.%s" % (config.config_dir or tool.id, ext) if ext else ""
+    return "%s/config.%s" % (config.config_dir or tool.id, config.ext) if config.ext else ""
 
 def _config_row(tool):
     config = tool.config

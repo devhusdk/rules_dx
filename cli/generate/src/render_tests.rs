@@ -1,4 +1,3 @@
-use crate::tools_gen;
 use alloc::collections::{BTreeMap, BTreeSet};
 use dx_config::config;
 use dx_shipped_configs::SHIPPED_CONFIGS;
@@ -31,7 +30,7 @@ fn rc_pairs(text: &str) -> Vec<(String, String)> {
 
 fn generated_rc(out: &BTreeMap<String, Vec<u8>>) -> Vec<(String, String)> {
     let rc = core::str::from_utf8(&out[dx_preset::PRESET_FILE]).expect("utf-8");
-    let preset = dx_preset::render_with("rules_dx", Some(true));
+    let preset = dx_preset::render("rules_dx");
     rc_pairs(
         rc.strip_prefix(preset.as_str())
             .expect("the rc starts with its preset"),
@@ -217,61 +216,39 @@ struct RcCase {
     families: &'static [&'static str],
     cc_off: bool,
     settings_off: &'static [&'static str],
-    clippy: bool,
 }
 
 const fn rc_case(
     families: &'static [&'static str],
     cc_off: bool,
     settings_off: &'static [&'static str],
-    clippy: bool,
 ) -> RcCase {
     RcCase {
         toml: None,
         families,
         cc_off,
         settings_off,
-        clippy,
     }
 }
 
 #[test]
 fn the_rc_holds_the_detected_families_and_their_flags() {
-    let clippy = tools_gen::TOOL_CONFIGS
-        .iter()
-        .find(|config| config.kind == "flags")
-        .expect("clippy is the flags tool");
     let cases = [
-        rc_case(&["python"], true, &["go", "rust", "scala"], false),
-        rc_case(
-            &["java", "python", "core"],
-            true,
-            &["go", "rust", "scala"],
-            false,
-        ),
-        rc_case(&["go"], true, &["python", "rust", "scala"], false),
-        rc_case(&["go", "yaml"], true, &["python", "rust", "scala"], false),
-        rc_case(&["cc"], false, &["go", "python", "rust", "scala"], false),
-        rc_case(
-            &["go", "haskell"],
-            false,
-            &["python", "rust", "scala"],
-            false,
-        ),
-        rc_case(
-            &["python", "core", "cc"],
-            false,
-            &["go", "rust", "scala"],
-            false,
-        ),
-        rc_case(&["rust"], false, &["go", "python", "scala"], true),
-        rc_case(&["cc", "rust"], false, &["go", "python", "scala"], true),
-        rc_case(&["python", "core", "rust"], false, &["go", "scala"], true),
-        rc_case(&[], false, &[], false),
-        rc_case(&["core", "json", "markdown"], false, &[], false),
+        rc_case(&["python"], true, &["go", "rust", "scala"]),
+        rc_case(&["java", "python", "core"], true, &["go", "rust", "scala"]),
+        rc_case(&["go"], true, &["python", "rust", "scala"]),
+        rc_case(&["go", "yaml"], true, &["python", "rust", "scala"]),
+        rc_case(&["cc"], false, &["go", "python", "rust", "scala"]),
+        rc_case(&["go", "haskell"], false, &["python", "rust", "scala"]),
+        rc_case(&["python", "core", "cc"], false, &["go", "rust", "scala"]),
+        rc_case(&["rust"], false, &["go", "python", "scala"]),
+        rc_case(&["cc", "rust"], false, &["go", "python", "scala"]),
+        rc_case(&["python", "core", "rust"], false, &["go", "scala"]),
+        rc_case(&[], false, &[]),
+        rc_case(&["core", "json", "markdown"], false, &[]),
         RcCase {
             toml: Some("[families.cc]\n"),
-            ..rc_case(&["python"], false, &["go", "rust", "scala"], false)
+            ..rc_case(&["python"], false, &["go", "rust", "scala"])
         },
     ];
     for case in cases {
@@ -307,34 +284,10 @@ fn the_rc_holds_the_detected_families_and_their_flags() {
         if case.cc_off {
             expected.extend(rc_pairs(&dx_preset::render_cc_off("rules_dx")));
         }
-        if case.clippy {
-            expected.extend(
-                shipped(clippy.shipped)
-                    .lines()
-                    .map(str::trim)
-                    .filter(|line| !line.is_empty())
-                    .chain(["-Dwarnings"])
-                    .map(|line| {
-                        (
-                            "common".to_owned(),
-                            format!("--@rules_dx//config:clippy_flag={line}"),
-                        )
-                    }),
-            );
-        }
-        let found = generated_rc(&rendered(&inputs(case.toml, case.families, &[])));
-        let clippy_flags: Vec<&str> = found
-            .iter()
-            .filter_map(|pair| setting(&pair.1))
-            .filter(|entry| entry.0 == "clippy_flag")
-            .map(|entry| entry.1)
-            .collect();
-        assert_eq!(
-            clippy_flags.last().copied(),
-            case.clippy.then_some("-Dwarnings"),
-            "{detected:?}"
-        );
-        let found: BTreeSet<(String, String)> = found.into_iter().collect();
+        let found: BTreeSet<(String, String)> =
+            generated_rc(&rendered(&inputs(case.toml, case.families, &[])))
+                .into_iter()
+                .collect();
         assert_eq!(found, expected, "{detected:?}");
     }
 }

@@ -1,4 +1,3 @@
-load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":binary_check.bzl", "fake_binary_check")
@@ -21,7 +20,6 @@ real_source_target(
         "BUILD.bazel",
         "binary_check.bzl",
         "build_text.bzl",
-        "clippy_flags.bzl",
         "config_subject.bzl",
         "configured_srcs.bzl",
         "defs.bzl",
@@ -42,25 +40,4 @@ module_srcs(
     srcs = glob([
         "*.bzl",
     ]) + ["BUILD.bazel"],
-)
-
-genrule(
-    name = "clippy_flags_generated",
-    srcs = ["//core/quality/configs/clippy:config.txt"],
-    outs = ["clippy_flags.gen.bzl"],
-    cmd_bash = """{
-echo '\"\"\"Clippy flags of the shipped config, generated from core/quality/configs/clippy.\"\"\"'
-echo
-echo 'visibility(\"private\")'
-echo
-echo 'CLIPPY_FLAGS = ['
-tr -d '\\r' < $(execpath //core/quality/configs/clippy:config.txt) | sed 's/.*/    "&",/'
-echo ']'
-} > $@""",
-)
-
-write_source_files(
-    name = "update_clippy_flags",
-    files = {"clippy_flags.bzl": ":clippy_flags_generated"},
-    visibility = ["//visibility:private"],
 )

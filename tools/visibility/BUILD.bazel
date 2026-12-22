@@ -1,4 +1,5 @@
 load("//core:failure_test.bzl", "failure_test")
+load("//core/modules:lock_tools.bzl", "LOCK_TOOLS")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -55,11 +56,9 @@ package_group(
     ],
 )
 
-exports_files(
-    [
-        "visibility.bzl",
-    ],
-    visibility = ["//visibility:public"],
+package_group(
+    name = "lock_tools",
+    packages = [package.removeprefix("@rules_dx") + "/..." for package in LOCK_TOOLS.values()],
 )
 
 filegroup(

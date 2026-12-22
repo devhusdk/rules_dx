@@ -157,6 +157,12 @@ impl Case {
 
     #[must_use]
     #[inline]
+    pub fn reads_remote_cache(&self) -> bool {
+        self.server().config.remote.is_some()
+    }
+
+    #[must_use]
+    #[inline]
     pub fn repository_cache(&self) -> PathBuf {
         self.server().repository_cache()
     }

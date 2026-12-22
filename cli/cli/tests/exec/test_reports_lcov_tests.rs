@@ -39,41 +39,24 @@ fn coverage_invalid_tracefile_fails() {
 }
 
 #[test]
-fn coverage_empty_tracefile_skipped_when_valid_present() {
-    let harness = Harness::new("cov-empty-skipped");
-    let empty_uri = write_bep_artifact(&harness, "empty.dat", b"");
-    let valid_uri = write_bep_artifact(&harness, "valid.dat", MINIMAL_LCOV.as_bytes());
-    let harness_111 = Harness {
-        raw_bep: Some(vec![
-            test_result_line("//a:empty", &[(String::from("test.lcov"), empty_uri)]),
-            test_result_line("//a:valid", &[(String::from("test.lcov"), valid_uri)]),
-        ]),
-        ..harness
-    };
-    let harness_110 = owning_a(harness_111);
-    coverage_minimums(&harness_110, "min = 100");
-    let run = coverage_run(&harness_110, &[]);
-    assert_eq!(run.code, 0i32, "{}", run.out);
-    assert_eq!(run.verdicts, [verdict("pass", 1, 1, Some(100))]);
-}
-
-#[test]
-fn coverage_whitespace_only_tracefile_skipped() {
-    let harness = Harness::new("cov-ws-skipped");
-    let ws_uri = write_bep_artifact(&harness, "ws.dat", b"  \n\t\n");
-    let valid_uri = write_bep_artifact(&harness, "valid.dat", MINIMAL_LCOV.as_bytes());
-    let harness_109 = Harness {
-        raw_bep: Some(vec![
-            test_result_line("//a:ws", &[(String::from("test.lcov"), ws_uri)]),
-            test_result_line("//a:valid", &[(String::from("test.lcov"), valid_uri)]),
-        ]),
-        ..harness
-    };
-    let harness_108 = owning_a(harness_109);
-    coverage_minimums(&harness_108, "min = 100");
-    let run = coverage_run(&harness_108, &[]);
-    assert_eq!(run.code, 0i32, "{}", run.out);
-    assert_eq!(run.verdicts, [verdict("pass", 1, 1, Some(100))]);
+fn coverage_skips_a_blank_tracefile_beside_a_valid_one() {
+    for (name, blank) in [("empty", &b""[..]), ("whitespace", &b"  \n\t\n"[..])] {
+        let harness = Harness::new(&format!("cov-{name}-skipped"));
+        let blank_uri = write_bep_artifact(&harness, "blank.dat", blank);
+        let valid_uri = write_bep_artifact(&harness, "valid.dat", MINIMAL_LCOV.as_bytes());
+        let harness_111 = Harness {
+            raw_bep: Some(vec![
+                test_result_line("//a:blank", &[(String::from("test.lcov"), blank_uri)]),
+                test_result_line("//a:valid", &[(String::from("test.lcov"), valid_uri)]),
+            ]),
+            ..harness
+        };
+        let harness_110 = owning_a(harness_111);
+        coverage_minimums(&harness_110, "min = 100");
+        let run = coverage_run(&harness_110, &[]);
+        assert_eq!(run.code, 0i32, "{name}: {}", run.out);
+        assert_eq!(run.verdicts, [verdict("pass", 1, 1, Some(100))], "{name}");
+    }
 }
 
 #[test]

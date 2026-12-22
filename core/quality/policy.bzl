@@ -1,10 +1,10 @@
 """Workspace quality-policy providers (freeze)."""
 
+load(":adapters.bzl", "REAL_ADAPTERS")
 load(":native_config.bzl", "DxNativeConfigInfo")
+load(":sources.bzl", "CAPABILITIES")
 
 visibility(["//cc/private", "//config/...", "//core/quality/...", "//dart/private/quality", "//dotnet/private/quality", "//go/private"])
-
-CAPABILITIES = ["lint", "typecheck", "format", "audit"]
 
 FamilyPolicyInfo = provider(
     doc = "Tool-ID selection per capability for one quality policy family.",
@@ -25,7 +25,9 @@ QualityPolicyInfo = provider(
         "configs": "Dict[str, Target]: tool ID to the native config target every target uses.",
         "declared": "Dict[str, Target]: tool ID to the declared config target.",
         "families": "Dict[str, FamilyPolicyInfo]: family ID to its section.",
+        "selections": "Dict[str, Dict[str, List[str]]]: capability to family ID to its selected tool IDs.",
         "shipped_bases": "Bool: whether tools without a config use the shipped flag.",
+        "tool_errors": "Dict[str, str]: capability to the error for a selected tool without an adapter, else empty.",
     },
 )
 
@@ -99,6 +101,14 @@ quality_family = rule(
     },
 )
 
+def pipeline_tool_error(family_selections, adapters):
+    """Returns the error for a selected tool missing from the adapter registry, else empty."""
+    for family_id in family_selections:
+        for tool in family_selections[family_id]:
+            if tool not in adapters:
+                return "pipeline: unknown tool '" + tool + "': not in the ruleset adapter registry"
+    return ""
+
 def merge_policy(base, sections, disabled, has_base):
     """Merges family sections over a base policy."""
     if disabled and not has_base:
@@ -158,7 +168,19 @@ def _workspace_policy_impl(ctx):
         fail(config_error)
     configs = dict(bases)
     configs.update(declared)
-    return [QualityPolicyInfo(families = families, configs = configs, bases = bases, declared = declared, shipped_bases = shipped_bases)]
+    selections = {
+        capability: {family_id: getattr(section, capability) for family_id, section in families.items()}
+        for capability in CAPABILITIES
+    }
+    return [QualityPolicyInfo(
+        families = families,
+        configs = configs,
+        bases = bases,
+        declared = declared,
+        selections = selections,
+        shipped_bases = shipped_bases,
+        tool_errors = {capability: pipeline_tool_error(selections[capability], REAL_ADAPTERS) for capability in CAPABILITIES},
+    )]
 
 workspace_policy = rule(
     implementation = _workspace_policy_impl,

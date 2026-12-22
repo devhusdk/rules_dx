@@ -53,6 +53,7 @@ go_test(
     embed = [":elixir"],
     deps = [
         "//gazelle/common",
+        "//gazelle/common/fixture",
         "//gazelle/common/linktest",
         "//gazelle/common/treetest",
         "@gazelle//config",

@@ -19,13 +19,6 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/resolve"
 )
 
-func wantRefusal(t *testing.T, got, want string) {
-	t.Helper()
-	if !strings.Contains(got, want) {
-		t.Fatalf("refusal = %q, want it to contain %q", got, want)
-	}
-}
-
 func TestGeneratePackageLevelLibrary(t *testing.T) {
 	regular := []string{"demo.rb", "helper.rb", "notes.txt"}
 	result := fixture.Generate(t, NewLanguage(), map[string]string{
@@ -91,7 +84,7 @@ func TestGenerateMainFails(t *testing.T) {
 		"pkg/demo/demo.rb": "module Demo\n",
 		"pkg/demo/main.rb": "puts Hello.hello(\"world\") if __FILE__ == $0\n",
 	}, regular)
-	wantRefusal(t, got, "ruby: pkg/demo: main.rb defines main;")
+	fixture.WantRefusal(t, got, "ruby: pkg/demo: main.rb defines main;")
 }
 
 func TestImportsIndexNonTestSources(t *testing.T) {
@@ -117,13 +110,7 @@ func TestImportsIndexNonTestSources(t *testing.T) {
 func TestResolveSkipsStdlibImports(t *testing.T) {
 	lang := NewLanguage().(*rubyLang)
 	lang.Before(context.Background())
-	cfg := config.New()
-	resolver := &resolve.Configurer{}
-	resolver.RegisterFlags(nil, "update", cfg)
-	if err := resolver.CheckFlags(nil, cfg); err != nil {
-		t.Fatal(err)
-	}
-	resolver.Configure(cfg, "app", &rule.File{})
+	cfg := fixture.ResolverConfig(t, nil)
 	index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return nil })
 	r := rule.NewRule(LibraryKind, "app")
 	lang.Resolve(cfg, index, nil, r, common.WrapImportSet([]string{"json"}), label.New("", "app", "app"))
@@ -240,13 +227,7 @@ func TestGenerateRootPackage(t *testing.T) {
 func TestResolveLoadPath(t *testing.T) {
 	lang := NewLanguage().(*rubyLang)
 	lang.Before(context.Background())
-	cfg := config.New()
-	resolver := &resolve.Configurer{}
-	resolver.RegisterFlags(nil, "update", cfg)
-	if err := resolver.CheckFlags(nil, cfg); err != nil {
-		t.Fatal(err)
-	}
-	resolver.Configure(cfg, "app", &rule.File{})
+	cfg := fixture.ResolverConfig(t, nil)
 	index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return lang })
 	for _, pkg := range []string{"lib/acme", "tools/lib"} {
 		lib := rule.NewRule(LibraryKind, path.Base(pkg))

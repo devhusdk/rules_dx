@@ -1,6 +1,6 @@
 "use strict";
 
-const { createRequire } = require("node:module");
+const { createRequire, stripTypeScriptTypes } = require("node:module");
 const path = require("node:path");
 
 function withSources(map, filename, src) {
@@ -10,6 +10,19 @@ function withSources(map, filename, src) {
 	map.sources = [filename];
 	map.sourcesContent = [src];
 	return map;
+}
+
+function isTypeScript(descriptor) {
+	return (descriptor.scriptSetup ?? descriptor.script)?.lang === "ts";
+}
+
+function compileScriptSetup(sfc, descriptor, id) {
+	const script = sfc.compileScript(descriptor, {
+		id,
+		inlineTemplate: true,
+		sourceMap: true,
+	});
+	return { code: script.content, map: script.map };
 }
 
 function compileWithoutScriptSetup(sfc, descriptor, id, filename) {
@@ -27,7 +40,10 @@ function compileWithoutScriptSetup(sfc, descriptor, id, filename) {
 			filename,
 			id,
 			scoped: descriptor.styles.some((style) => style.scoped),
-			compilerOptions: { bindingMetadata: script ? script.bindings : undefined },
+			compilerOptions: {
+				bindingMetadata: script ? script.bindings : undefined,
+				expressionPlugins: isTypeScript(descriptor) ? ["typescript"] : [],
+			},
 		});
 		if (template.errors.length > 0) {
 			const [error] = template.errors;
@@ -46,16 +62,13 @@ function process(src, filename, options) {
 		throw errors[0];
 	}
 	const id = path.basename(filename);
-	if (!descriptor.scriptSetup) {
-		const compiled = compileWithoutScriptSetup(sfc, descriptor, id, filename);
-		return { code: compiled.code, map: withSources(compiled.map, filename, src) };
-	}
-	const script = sfc.compileScript(descriptor, {
-		id,
-		inlineTemplate: true,
-		sourceMap: true,
-	});
-	return { code: script.content, map: withSources(script.map, filename, src) };
+	const compiled = descriptor.scriptSetup
+		? compileScriptSetup(sfc, descriptor, id)
+		: compileWithoutScriptSetup(sfc, descriptor, id, filename);
+	return {
+		code: isTypeScript(descriptor) ? stripTypeScriptTypes(compiled.code) : compiled.code,
+		map: withSources(compiled.map, filename, src),
+	};
 }
 
 module.exports = { process };

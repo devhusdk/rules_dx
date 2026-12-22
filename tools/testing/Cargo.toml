@@ -17,6 +17,10 @@ name = "nested_bazel_shim"
 path = "nested_bazel_shim.rs"
 
 [[bin]]
+name = "nested_remote_probe"
+path = "nested_remote_probe.rs"
+
+[[bin]]
 name = "starlark_harness"
 path = "starlark_harness.rs"
 

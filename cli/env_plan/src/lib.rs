@@ -2,11 +2,9 @@ extern crate alloc;
 
 use alloc::collections::{BTreeMap, BTreeSet};
 use std::collections::{HashMap, HashSet};
-use std::path::Path;
 
 use dx_bep::TargetOutput;
 use dx_digest::blake3 as digest;
-use dx_roots::{ExactScopeError, resolve_exact_target};
 use env_shard::{Error, decode_validated};
 use serde::Serialize;
 
@@ -22,22 +20,6 @@ type Claim<'src> = (&'src str, &'src str, &'src str, &'src str, &'src str);
 
 type MergeIndex<'src> =
     BTreeMap<(&'src str, &'src str), BTreeMap<(&'src str, &'src str, &'src str), &'src EnvEntry>>;
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum EnvScope {
-    Exact(String),
-    Repository,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum ScopeError {
-    #[error("expected at most one target, found {count}")]
-    MultipleTargets { count: usize },
-    #[error("invalid target {value:?}: want an exact // or @ label")]
-    NotTargetLabel { value: String },
-    #[error("invalid target {value:?}: patterns never select env")]
-    TargetPattern { value: String },
-}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EnvEntry {
@@ -107,19 +89,6 @@ struct FingerprintRecord<'src> {
     producer: &'src str,
 }
 
-#[inline]
-pub fn resolve_scope(targets: &[String]) -> Result<EnvScope, ScopeError> {
-    match resolve_exact_target(targets) {
-        Ok(None) => Ok(EnvScope::Repository),
-        Ok(Some(label)) => Ok(EnvScope::Exact(label)),
-        Err(ExactScopeError::MultipleTargets { count }) => {
-            Err(ScopeError::MultipleTargets { count })
-        }
-        Err(ExactScopeError::TargetPattern { value }) => Err(ScopeError::TargetPattern { value }),
-        Err(ExactScopeError::NotTargetLabel { value }) => Err(ScopeError::NotTargetLabel { value }),
-    }
-}
-
 #[must_use]
 #[inline]
 pub fn aspect_label(repo: &str) -> String {
@@ -132,33 +101,12 @@ pub fn repository_target(repo: &str) -> String {
     format!("@{repo}//{}", dx_families::repo_relative(dx_families::ENV))
 }
 
-#[must_use]
-#[inline]
-pub fn scope_targets(scope: &EnvScope, repo: &str) -> Vec<String> {
-    match scope.clone() {
-        EnvScope::Repository => vec![repository_target(repo)],
-        EnvScope::Exact(label) => vec![label],
-    }
-}
-
-#[must_use]
-#[inline]
-pub fn is_shard_artifact(path: &Path) -> bool {
-    dx_bep::is_shard_artifact(path, SHARD_SUFFIX)
-}
-
-#[must_use]
-#[inline]
-pub fn exec_matches(artifact_path: &Path, exec_path: &str) -> bool {
-    dx_bep::exec_matches(artifact_path, exec_path)
-}
-
 #[inline]
 pub fn decode_shards(outputs: &[TargetOutput]) -> Result<Vec<EnvRecord>, CollectError> {
     let mut records = Vec::new();
     for output in outputs {
         for artifact in &output.artifacts {
-            if !is_shard_artifact(&artifact.exec_path) {
+            if !dx_bep::is_shard_artifact(&artifact.exec_path, SHARD_SUFFIX) {
                 continue;
             }
             let shard = decode_validated(&artifact.bytes).map_err(|error| CollectError::Shard {

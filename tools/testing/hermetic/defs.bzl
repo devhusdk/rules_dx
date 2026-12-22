@@ -1,9 +1,11 @@
 """No-install, network-denied consumer qualification targets."""
 
 load("//cc/private/toolchain:pins.bzl", "GCC_VERSION", "LLVM_CLANG_VERSION", "MSVC_CL_BUILD")
-load("//core:platform_support.bzl", "compatible_with", "platform_support")
+load("//core:platform_key.bzl", "only_on")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:nested_bazel.bzl", "NESTED_BAZEL_DATA", "NESTED_BAZEL_ENV", "NESTED_BAZEL_HEAP_MB", "NESTED_BAZEL_NETWORK_TAGS", "nested_bazel_memory_tag", "nested_bazel_size")
+
+visibility(["//core/quality/artifacts/acquire_test", "//patches/llvm/tests", "//tools/bazelrc", "//tools/ci", "//tools/testing", "//tools/testing/consumer"])
 
 COMPILER_PRODUCERS = {
     "gcc": "GCC: (GNU) " + GCC_VERSION,
@@ -83,14 +85,7 @@ hermetic_manifest = rule(
     },
 )
 
-PLATFORM_SUPPORT = platform_support(
-    "//tools/testing/hermetic:defs.bzl",
-    "HERMETIC_COMPATIBLE_WITH",
-    [["@platforms//os:linux"], ["@platforms//os:macos"], ["@platforms//os:windows"]],
-    [Label("@platforms//os:linux"), Label("@platforms//os:macos"), Label("@platforms//os:windows")],
-)
-
-HERMETIC_COMPATIBLE_WITH = compatible_with(PLATFORM_SUPPORT)
+HERMETIC_COMPATIBLE_WITH = only_on([Label("@platforms//os:linux"), Label("@platforms//os:macos"), Label("@platforms//os:windows")])
 
 def hermetic_qualification(
         name,
@@ -167,7 +162,7 @@ def nested_bazel_test(name, *, data = None, env = None, env_inherit = None, heap
         size = nested_bazel_size(name, size),
         data = (data or []) + NESTED_BAZEL_DATA,
         env = {"RUST_TEST_THREADS": "1"} | NESTED_BAZEL_ENV | heap_env | (env or {}),
-        env_inherit = ["DX_NESTED_BAZEL_FLAGS"] + (env_inherit or []),
+        env_inherit = env_inherit or [],
         tags = network_tags + (tags or []),
         target_compatible_with = target_compatible_with or [],
         **kwargs

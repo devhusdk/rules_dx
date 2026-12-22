@@ -1,11 +1,13 @@
 use core::time::Duration;
 
-use dx_nested as nested;
-use dx_testing::{read_runfiles, resolve_runfiles, rlocation, run};
+use dx_nested_core as nested;
+use dx_path::host::host_filename;
+use dx_testing::http::FakeCache;
+use dx_testing::{copy_executable, env_file, read_runfiles, resolve_runfiles, rlocation, run};
+use serde_json::Value;
 use std::env;
 use std::fs;
 use std::path;
-#[cfg(target_os = "linux")]
 use std::path::Path;
 use std::path::PathBuf;
 
@@ -241,5 +243,136 @@ link = rule(implementation = _impl)
         if let Err(error) = dx_test_wait::pid_gone(pid, Duration::ZERO) {
             panic!("nested Bazel server {pid} outlived its test binary: {error}");
         }
+    }
+
+    const REMOTE_KEY: &str = "nested-harness-k3y";
+
+    fn write_remote_root(cache: &FakeCache) -> (PathBuf, PathBuf) {
+        let root = dx_test_scratch::tempdir("remote").keep();
+        let shared = root.join("shared");
+        fs::create_dir_all(&shared).expect("shared root");
+        let probe = root.join(host_filename("helper"));
+        copy_executable(&env_file("DX_NESTED_REMOTE_PROBE"), &probe);
+        fs::write(root.join("header"), format!("x-test-key={REMOTE_KEY}\n")).expect("header");
+        let helper = probe.display().to_string().replace('\\', "/");
+        fs::write(
+            shared.join(nested::REMOTE_RC),
+            format!(
+                "common --remote_cache={}\ncommon --credential_helper=127.0.0.1={helper}\n",
+                cache.url()
+            ),
+        )
+        .expect("remote rc");
+        (shared, probe)
+    }
+
+    fn write_remote_workspace(case: &nested::Case, probe: &Path) {
+        case.write("MODULE.bazel", "module(name = \"remote\")\n");
+        case.write(
+            "probe.bzl",
+            r#"def _impl(ctx):
+    out = ctx.actions.declare_file(ctx.label.name + ".txt")
+    ctx.actions.run(
+        outputs = [out],
+        executable = ctx.executable.tool,
+        arguments = ["write", out.path],
+    )
+    return DefaultInfo(files = depset([out]))
+
+probe = rule(
+    implementation = _impl,
+    attrs = {"tool": attr.label(allow_single_file = True, cfg = "exec", executable = True)},
+)
+"#,
+        );
+        let tool = host_filename("probe_tool");
+        copy_executable(probe, &case.join(&tool));
+        case.write(
+            "BUILD.bazel",
+            &format!(
+                "load(\":probe.bzl\", \"probe\")\n\nprobe(name = \"written\", tool = \"{tool}\")\n"
+            ),
+        );
+    }
+
+    fn remote_hits(events: &str) -> u64 {
+        events
+            .lines()
+            .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+            .filter_map(|event| {
+                event
+                    .pointer("/buildMetrics/actionSummary/runnerCount")?
+                    .as_array()
+                    .cloned()
+            })
+            .flatten()
+            .filter(|runner| runner["name"] == "remote cache hit")
+            .filter_map(|runner| runner["count"].as_u64())
+            .sum()
+    }
+
+    #[test]
+    fn a_nested_build_reads_the_remote_cache_and_neither_writes_it_nor_shows_the_key() {
+        let cache = FakeCache::start().expect("start the cache");
+        let (shared, probe) = write_remote_root(&cache);
+        nested::release();
+        nested::configure(
+            nested::Config::from_parts(
+                &|name| {
+                    if name == nested::SHARED_ENV {
+                        Some(shared.clone().into_os_string())
+                    } else {
+                        env::var_os(name)
+                    }
+                },
+                &nested::resolve_runfile,
+            )
+            .unwrap_or_else(|error| panic!("config: {error}")),
+        );
+        let case = nested::case("remote");
+        assert!(case.reads_remote_cache());
+        write_remote_workspace(&case, &probe);
+        let events = case.join("events.json");
+        let flag = format!("--build_event_json_file={}", events.display());
+        let build = |extra: &[&str]| {
+            let clean = case.bazel(&["clean"]);
+            assert!(clean.status.success(), "{}", clean.combined());
+            let args = [&["build", "//:written", "--disk_cache=", &flag], extra].concat();
+            let run = case.bazel(&args);
+            assert!(run.status.success(), "{}", run.combined());
+            let text = dx_testing::read(&events);
+            for shown in [&run.combined(), &text] {
+                assert!(!shown.contains(REMOTE_KEY), "the key shows in {shown}");
+            }
+            let requests = cache.take_requests();
+            assert!(!requests.is_empty(), "{}", run.combined());
+            for request in &requests {
+                assert_eq!(
+                    request.header("x-test-key"),
+                    Some(REMOTE_KEY),
+                    "{} {}",
+                    request.method,
+                    request.target
+                );
+            }
+            let puts = requests
+                .iter()
+                .filter(|request| request.method == "PUT")
+                .count();
+            (remote_hits(&text), puts)
+        };
+        assert_eq!(build(&[]), (0, 0), "an empty cache stays empty");
+        let (hits, puts) = build(&["--remote_upload_local_results"]);
+        assert_eq!(hits, 0);
+        assert!(puts > 0, "the seeding build uploads");
+        assert_eq!(build(&[]), (1, 0), "the rebuild reads and does not write");
+        #[cfg(target_os = "linux")]
+        {
+            let environ =
+                fs::read(format!("/proc/{}/environ", case.servers()[0])).expect("environ");
+            assert!(!String::from_utf8_lossy(&environ).contains(REMOTE_KEY));
+        }
+        drop(case);
+        nested::release();
     }
 }

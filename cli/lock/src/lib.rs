@@ -333,6 +333,7 @@ use std::path::{Path, PathBuf};
 use globset::{Glob, GlobSetBuilder};
 
 use dx_error::stdio;
+use dx_families::Hub;
 pub use http::HttpFetch;
 pub use model::{Archive, Lock, Package, Resolution, SCHEMA};
 pub use scratch::{RESOLVER_TIMEOUT, Scratch};
@@ -381,6 +382,17 @@ impl Spec {
     #[inline]
     pub fn lock_name(&self) -> String {
         format!("{}.lock.json", self.ecosystem)
+    }
+}
+
+impl From<&Hub> for Spec {
+    #[inline]
+    fn from(hub: &Hub) -> Self {
+        Self {
+            ecosystem: hub.ecosystem.clone(),
+            manifest: vec![hub.manifest.clone()],
+            state: hub.state.iter().cloned().collect(),
+        }
     }
 }
 

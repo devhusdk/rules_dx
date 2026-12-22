@@ -31,7 +31,7 @@ const REGISTRY_STATES: [&str; 1] = ["composer"];
 
 pub const BUILD_OUTPUT_DIRS: [&str; 4] = ["target", "node_modules", "__pycache__", ".gradle"];
 
-pub const IGNORE_LINES: [&str; 10] = [
+pub const IGNORE_LINES: [&str; 9] = [
     "target/",
     "/bazel-*",
     "node_modules/",
@@ -39,7 +39,6 @@ pub const IGNORE_LINES: [&str; 10] = [
     "*.pyc",
     ".gradle/",
     "/build/",
-    "/.dx/bazelrc",
     "/.dx/local/",
     "/.vscode/.rules_rust_analyzer/",
 ];
@@ -453,19 +452,22 @@ mod tests {
     #[test]
     fn a_nested_bazel_convenience_symlink_is_rejected() {
         let root = temp();
-        fs::create_dir_all(root.join("e2e/internal_bzl")).expect("dir");
+        fs::create_dir_all(root.join("e2e/root_only_tag")).expect("dir");
         fs::create_dir_all(root.join("execroot/bazel-out")).expect("execroot");
         dx_os_sys_core::fs::link_dir(
             &root.join("execroot/bazel-out"),
-            &root.join("e2e/internal_bzl/bazel-out"),
+            &root.join("e2e/root_only_tag/bazel-out"),
         )
         .expect("link");
-        fs::write(root.join("e2e/internal_bzl/bazel-notes"), b"x").expect("file");
+        fs::write(root.join("e2e/root_only_tag/bazel-notes"), b"x").expect("file");
         let found = names(
             &root,
-            &["e2e/internal_bzl/bazel-out", "e2e/internal_bzl/bazel-notes"],
+            &[
+                "e2e/root_only_tag/bazel-out",
+                "e2e/root_only_tag/bazel-notes",
+            ],
         );
-        assert_eq!(found, ["e2e/internal_bzl/bazel-out"]);
+        assert_eq!(found, ["e2e/root_only_tag/bazel-out"]);
     }
 
     #[test]
@@ -828,11 +830,7 @@ mod tests {
         for dir in ["target", "node_modules", "__pycache__", ".gradle"] {
             assert!(IGNORE_LINES.contains(&format!("{dir}/").as_str()), "{dir}");
         }
-        for line in [
-            "/.dx/bazelrc",
-            "/.dx/local/",
-            "/.vscode/.rules_rust_analyzer/",
-        ] {
+        for line in ["/.dx/local/", "/.vscode/.rules_rust_analyzer/"] {
             assert!(IGNORE_LINES.contains(&line), "{line}");
         }
     }

@@ -1,12 +1,11 @@
 use alloc::collections::BTreeMap;
-use serde_json::Value;
 use std::fs;
 use std::path::Path;
 
 use crate::toml_util::{toml_bool, toml_string};
 use crate::{DepInfo, DepcheckError};
 
-use super::normalize_snake;
+use super::{keyed_strings, lock_json, normalize_snake};
 
 #[inline]
 pub fn parse_cc_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
@@ -70,41 +69,18 @@ pub fn parse_cc_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, Depch
 
 #[inline]
 pub fn parse_cc_lock(path: &Path) -> Result<BTreeMap<String, String>, DepcheckError> {
-    let text = fs::read_to_string(path).map_err(DepcheckError::LockIo)?;
-    let data: Value = serde_json::from_str(&text).map_err(DepcheckError::LockJson)?;
-    let mut pkgs = BTreeMap::new();
-    if let Some(map) = data.get("packages").and_then(|found| found.as_object()) {
-        for (name, info) in map {
-            let ver = info
-                .get("version")
-                .and_then(|found| found.as_str())
-                .unwrap_or("")
-                .to_owned();
-            let _previous = pkgs.insert(normalize_snake(name), ver);
-        }
-    }
-    Ok(pkgs)
+    Ok(keyed_strings(
+        &lock_json(path)?,
+        "packages",
+        "version",
+        normalize_snake,
+    ))
 }
 
 #[inline]
 #[must_use]
 pub fn parse_cc_lock_sha(path: &Path) -> BTreeMap<String, String> {
-    let Ok(text) = fs::read_to_string(path) else {
-        return BTreeMap::new();
-    };
-    let Ok(data): Result<Value, _> = serde_json::from_str(&text) else {
-        return BTreeMap::new();
-    };
-    let mut out = BTreeMap::new();
-    if let Some(map) = data.get("packages").and_then(|found| found.as_object()) {
-        for (name, info) in map {
-            let sha = info
-                .get("sha256")
-                .and_then(|found| found.as_str())
-                .unwrap_or("")
-                .to_owned();
-            let _previous = out.insert(normalize_snake(name), sha);
-        }
-    }
-    out
+    lock_json(path)
+        .map(|data| keyed_strings(&data, "packages", "sha256", normalize_snake))
+        .unwrap_or_default()
 }

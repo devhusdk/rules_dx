@@ -4,6 +4,7 @@ load("@llvm_prebuilt_runtimes//:index.bzl", "PREBUILT_RUNTIMES_KEY")
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_shared_library")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core:platform_key.bzl", "platform_constraints")
+load("//core/modules:platforms.bzl", "GLIBC_FLOOR")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing/hermetic:defs.bzl", "nested_bazel_test")
 load(
@@ -61,6 +62,14 @@ fuzzer_build(
 platform_transition_filegroup(
     name = "aarch64_builtins",
     srcs = ["@llvm-project//compiler-rt:clang_rt.builtins.static"],
+    tags = ["manual"],
+    target_compatible_with = ["@platforms//os:linux"],
+    target_platform = "//tools/platforms:linux_arm64",
+)
+
+platform_transition_filegroup(
+    name = "aarch64_selected_builtins",
+    srcs = ["@llvm//runtimes/compiler-rt:clang_rt.builtins.static"],
     target_compatible_with = ["@platforms//os:linux"],
     target_platform = "//tools/platforms:linux_arm64",
 )
@@ -93,6 +102,7 @@ constraint_value(
     platform_transition_filegroup(
         name = "aarch64_builtins_" + name,
         srcs = ["@llvm-project//compiler-rt:clang_rt.builtins.static"],
+        tags = ["manual"],
         target_compatible_with = ["@platforms//os:linux"],
         target_platform = platform,
     )
@@ -109,6 +119,7 @@ runtime_roots(
         ":aarch64_builtins",
         ":aarch64_builtins_same_name",
     ],
+    tags = ["manual"],
     target_compatible_with = ["@platforms//os:linux"],
 )
 
@@ -132,6 +143,7 @@ runtime_roots(
         ":aarch64_builtins",
         ":aarch64_builtins_gnu_2_39",
     ],
+    tags = ["manual"],
     target_compatible_with = ["@platforms//os:linux"],
 )
 
@@ -148,6 +160,7 @@ runtime_roots(
         ":aarch64_builtins",
         ":aarch64_builtins_unread_by_runtimes",
     ],
+    tags = ["manual"],
     target_compatible_with = ["@platforms//os:linux"],
 )
 
@@ -162,6 +175,7 @@ shared_roots_test(
     platform_transition_filegroup(
         name = "mingw_import_libraries_" + name,
         srcs = ["@llvm//runtimes/mingw:mingw_import_libraries_windows_x86_64"],
+        tags = ["manual"],
         target_compatible_with = ["@platforms//os:linux"],
         target_platform = platform,
     )
@@ -177,6 +191,7 @@ runtime_roots(
         ":mingw_import_libraries_llvm_platform",
         ":mingw_import_libraries_no_msvc_platform",
     ],
+    tags = ["manual"],
     target_compatible_with = ["@platforms//os:linux"],
 )
 
@@ -213,8 +228,8 @@ rust_test(
     name = "lse_atomic_sources_test",
     size = "small",
     srcs = ["lse_atomic_sources_test.rs"],
-    data = [":aarch64_builtins"],
-    env = {"DX_AARCH64_BUILTINS": "$(rootpath :aarch64_builtins)"},
+    data = [":aarch64_selected_builtins"],
+    env = {"DX_AARCH64_BUILTINS": "$(rootpath :aarch64_selected_builtins)"},
     target_compatible_with = ["@platforms//os:linux"],
     deps = ["//tools/testing:dx_testing"],
 )
@@ -300,8 +315,10 @@ test_suite(
     tests = ["@llvm//tests/internal_symbolizer_linkmode:internal_symbolizer_linkmode_test"],
 )
 
+_LINUX_RUNTIMES = "linux_x86_64_gnu." + GLIBC_FLOOR
+
 _PARITY_BUILTINS = {
-    "linux_x86_64_gnu.2.28": "lib/libclang_rt.builtins.a",
+    _LINUX_RUNTIMES: "lib/libclang_rt.builtins.a",
     "windows_aarch64_msvc": "lib/clang_rt.builtins.lib",
     "windows_x86_64_msvc": "lib/clang_rt.builtins.lib",
     "windows_x86_64_msvc_static_crt": "lib/clang_rt.builtins.lib",
@@ -349,11 +366,12 @@ nested_bazel_test(
     srcs = ["prebuilt_runtimes_consumer_test.rs"],
     data = [
         "//tools/testing/consumer:guard_module_srcs",
-        "@llvm//prebuilt/runtimes:linux_x86_64_gnu.2.28",
+        "@llvm//prebuilt/runtimes:" + _LINUX_RUNTIMES,
     ],
     env = {
-        "DX_RUNTIMES_ARCHIVE": "$(rootpath @llvm//prebuilt/runtimes:linux_x86_64_gnu.2.28)",
+        "DX_RUNTIMES_ARCHIVE": "$(rootpath @llvm//prebuilt/runtimes:{})".format(_LINUX_RUNTIMES),
         "DX_RUNTIMES_KEY": PREBUILT_RUNTIMES_KEY,
+        "DX_RUNTIMES_PLATFORM": _LINUX_RUNTIMES,
     },
     target_compatible_with = [
         "@platforms//cpu:x86_64",

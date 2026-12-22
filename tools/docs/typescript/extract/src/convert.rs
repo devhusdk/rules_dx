@@ -8,6 +8,7 @@ use core::mem;
 use documentation_ir::proto::{
     DocIr, Extension, Param, Relations, Returns, SourceRef, Symbol, SymbolKind, Visibility,
 };
+use documentation_ir::sorted_shard;
 use serde_json::Value;
 use std::collections::BTreeMap;
 
@@ -430,15 +431,8 @@ pub fn convert(json: &str, settings: &Settings) -> Result<DocIr, TypescriptExtra
     if walker.symbols.is_empty() {
         return Err(TypescriptExtractError::NoPublicApi);
     }
-    let mut symbols = walker.symbols;
-    symbols.sort_by(|left_value, second| left_value.id.cmp(&second.id));
-    let shard = DocIr {
-        language: LANGUAGE.to_owned(),
-        package: settings.package.clone(),
-        symbols,
-    };
-    documentation_ir::validate_shard(&shard).map_err(TypescriptExtractError::InvalidIr)?;
-    Ok(shard)
+    sorted_shard(LANGUAGE, &settings.package, walker.symbols)
+        .map_err(TypescriptExtractError::InvalidIr)
 }
 
 fn index_names(node: &Value, parent: &str, names: &mut BTreeMap<i64, String>) {

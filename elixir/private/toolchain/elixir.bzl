@@ -36,8 +36,6 @@ def _dx_elixir_impl(ctx):
         DefaultInfo(files = tree),
         ctx.toolchains[_ERLANG_EXEC_TOOLCHAIN_TYPE].otpinfo,
         ElixirInfo(
-            release_dir = None,
-            elixir_home = None,
             version_file = ctx.file.root,
             tree = tree,
             launch_root = _launch_root(ctx),

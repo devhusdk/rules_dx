@@ -13,6 +13,7 @@ apple_ios_app(
     name = "phone_app",
     bundle_id = "com.example.phone",
     entry = ":phone",
-    platforms = ["@rules_dx//apple:ios_sim_arm64"],
+    library = "//share",
+    platforms = ["ios_sim_arm64"],
     version = "1.0",
 )

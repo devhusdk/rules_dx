@@ -1,3 +1,4 @@
+use dx_error::code::ErrorCode;
 use dx_plan::args::QualityRequest;
 use dx_plan::plan::quality;
 
@@ -6,11 +7,9 @@ use dx_plan::plan::shell_quote;
 pub const EVIDENCE_GAP_NEXT: &str =
     "next: fix the test or coverage problem reported above and run the command again.";
 
-pub const REPORT_WRITABLE_NEXT: &str =
-    "next: make the report destination writable and run the command again.";
+pub const REPORT_WRITABLE_NEXT: &str = ErrorCode::ReportFailed.next();
 
-pub const DISK_FULL_NEXT: &str =
-    "next: free disk space (try `dx worktree prune --apply`) and run the command again.";
+pub const DISK_FULL_NEXT: &str = ErrorCode::DiskFull.next();
 
 pub const REPORT_BUG_NEXT: &str =
     "next: dx built an inconsistent report; file a dx bug with the error above.";
@@ -146,36 +145,7 @@ pub fn rerun_hint(request: &QualityRequest, action: &str) -> String {
 #[inline]
 #[must_use]
 pub fn next_action(code: &str) -> Option<&'static str> {
-    Some(match code {
-        "bazel_failed" => "next: fix the Bazel error above and run the command again.",
-        "analysis_failed" => "next: fix the Bazel analysis error above and run the command again.",
-        "query_failed" => {
-            "next: check the scope in the query error above and run the command again."
-        }
-        "invalid_scope" | "no_owner" | "no_tests" => {
-            "next: check the target or path scope and run the command again."
-        }
-        "report_failed" => REPORT_WRITABLE_NEXT,
-        "disk_full" => DISK_FULL_NEXT,
-        "server_out_of_memory" => {
-            "next: the Bazel server ran out of its heap; narrow the scope (one package instead of `//...`) and run the command again, or free memory."
-        }
-        "server_crashed" => "next: the Bazel server crashed; run the command again.",
-        "invalid_bep" | "unreadable_bep" | "collection_failed" | "invalid_result" => {
-            "next: results are incomplete; run the command again."
-        }
-        "no_capability" => {
-            "next: pick a target that has a dx environment or codegen and run the command again."
-        }
-        "clean_failed" => {
-            "next: check that the workspace and .dx are readable and writable and run the command again."
-        }
-        "launch_failed" => "next: install Bazelisk as `bazel` and put it on PATH.",
-        "managed_commit_failed" => {
-            "next: run `dx sync` again; if it still fails, check that .dx is writable."
-        }
-        _ => return None,
-    })
+    ErrorCode::parse(code).map(ErrorCode::next)
 }
 
 #[cfg(test)]
@@ -353,44 +323,5 @@ mod tests {
             "{line}"
         );
         assert!(!line.contains("--apply"), "{line}");
-    }
-
-    #[test]
-    fn the_out_of_memory_hint_names_the_heap() {
-        let text = next_action("server_out_of_memory").expect("hint");
-        assert!(text.contains("ran out of its heap"), "{text}");
-        assert!(text.contains("narrow the scope"), "{text}");
-    }
-
-    #[test]
-    fn next_actions_cover_failures_with_a_supported_fix() {
-        for code in [
-            "bazel_failed",
-            "analysis_failed",
-            "query_failed",
-            "report_failed",
-            "invalid_bep",
-            "disk_full",
-            "no_capability",
-            "clean_failed",
-            "managed_commit_failed",
-            "launch_failed",
-        ] {
-            let text = next_action(code).expect(code);
-            assert!(text.starts_with("next: "), "{text}");
-            for banned in [
-                "dry-run",
-                "dx bazel",
-                "dx verify",
-                "rerun",
-                "hooks",
-                "setup",
-                "clean",
-                "reset",
-            ] {
-                assert!(!text.contains(banned), "{text}");
-            }
-        }
-        assert_eq!(next_action("tests_failed"), None);
     }
 }

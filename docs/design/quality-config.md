@@ -24,7 +24,7 @@ This page fixes the rules for the lint and format configuration that dx ships. T
 - `error`: type errors, compile errors, security findings and certain bugs.
 - `warning`: likely bugs, suspicious code, performance, maintainability and style (naming, readability, pedantic, codestyle).
 - `info`: only what the tool itself labels a suggestion or hint, such as hlint `Suggestion`, staticcheck `QF` and vale `suggestion`.
-- Severity is mapped once per tool in `core/quality/tools.bzl`. A mapping never soft-disables a rule.
+- Severity is mapped once per tool, in its `tool()` row. A mapping never soft-disables a rule.
 
 ## Profiles
 
@@ -58,9 +58,9 @@ This page fixes the rules for the lint and format configuration that dx ships. T
 ## Files
 
 - A native root config file, when the user has one, wins.
-- Otherwise dx writes the base config to `.dx/config/<tool>/base.*`.
-- A user override is a copy next to the base. On `dx upgrade` the copy is merged with the new base using a 3-way merge.
-- `.dx/` is committed. `.dx/local/` is gitignored and holds machine-local settings.
+- Otherwise dx writes the base config to `.dx/local/config/<tool>/base.*`.
+- A user override is a copy of the base in the workspace root. On `dx upgrade` the copy is merged with the new base using a 3-way merge.
+- `.dx/BUILD.bazel` and `.dx/bazelrc` are committed. `.dx/local/` is gitignored and holds the base configs and machine-local settings.
 
 ## Security scope and advisory data
 

@@ -6,6 +6,7 @@ mod cli;
 pub mod entry;
 
 use alloc::fmt;
+pub use cli::CliError;
 use core::error::Error;
 use dx_atomic_fs::path_io::{self, PathIoError};
 use object::{

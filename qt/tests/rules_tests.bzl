@@ -11,11 +11,13 @@ load("//core/quality:native_config.bzl", "DxClangTidyProfileInfo")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//qt/private:defs.bzl", "QT_BUNDLE_COMPATIBLE_WITH", "QT_BUNDLE_MACOS_RUNPATH", "QT_COMPATIBLE_WITH", "QT_CONF", "qt_bundle_members", "qt_consumer_identity", "qt_framework_path", "qt_identifier", "qt_library_stem", "qt_module_path", "qt_package_path", "qt_qmldir", "qt_qrc", "qt_runtime_members")
-load("//qt/private:platform.bzl", "QT_PLATFORMS", "qt_host_cell", "qt_platform_settings", "qt_platforms")
+load("//qt/private:platform.bzl", "QT_PLATFORMS", "qt_host_cell", "qt_platform_labels", "qt_platform_settings", "qt_platforms")
 load("//qt/private:providers.bzl", "QtInfo")
 load("//qt/private:validate.bzl", "qt_uri_error")
 load("//qt/private/toolchain:pins.bzl", "CELLS")
 load("//tools/platforms:defs.bzl", "HOST_PLATFORM")
+
+visibility("private")
 
 _LINUX = select({
     "@platforms//cpu:aarch64": ["@platforms//os:linux"],
@@ -45,6 +47,7 @@ def _unit_checks():
         expect_equal("host cell macos aarch64", qt_host_cell(["@platforms//cpu:aarch64", "@platforms//os:osx"]), "macos_arm64"),
         expect_equal("host cell unqualified os", qt_host_cell(["@platforms//os:freebsd", "@platforms//cpu:x86_64"]), ""),
         expect_equal("platforms attribute wins", qt_platforms(struct(platforms = [Label("//tools/platforms:macos_arm64")]), True, "linux_x86_64"), [str(Label("//tools/platforms:macos_arm64"))]),
+        expect_equal("a name takes its Qt platform", qt_platform_labels(["linux_x86_64", "macos_arm64"]), [QT_PLATFORMS["linux_x86_64"], str(Label("//tools/platforms:macos_arm64"))]),
         expect_equal("non-host build keeps", qt_platforms(struct(platforms = []), False, "linux_x86_64"), []),
         expect_equal("host build takes the host cell", qt_platforms(struct(platforms = []), True, "windows_x86_64"), [QT_PLATFORMS["windows_x86_64"]]),
         expect_equal("host without a cell keeps", qt_platforms(struct(platforms = []), True, ""), []),

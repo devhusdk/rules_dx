@@ -11,7 +11,7 @@ use std::fs::File;
 use std::fs::OpenOptions;
 use std::io::{self, Read, Seek, Write as _};
 use std::path::{MAIN_SEPARATOR_STR, Path};
-pub use write::{TarStream, TarWriter, ZipWriter, fits_ustar, gzip};
+pub use write::{TarStream, TarWriter, ZipWriter, fits_ustar, gzip, gzip_writer};
 use zip::result::ZipError;
 
 const GZIP_MAGIC: &[u8] = &[0x1f, 0x8b];
@@ -804,6 +804,19 @@ pub fn read_zip_member(archive: &Path, name: &str, max_bytes: u64) -> io::Result
         )));
     }
     Ok(Some(bytes))
+}
+
+#[must_use]
+#[inline]
+pub fn top_dir<'name, Names>(names: Names) -> Option<&'name str>
+where
+    Names: IntoIterator<Item = &'name String>,
+{
+    let mut tops = names
+        .into_iter()
+        .map(|name| name.split_once('/').map(|(top, _)| top));
+    let first = tops.next()??;
+    tops.all(|top| top == Some(first)).then_some(first)
 }
 
 #[inline]

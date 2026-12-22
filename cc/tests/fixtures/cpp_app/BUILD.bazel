@@ -20,16 +20,6 @@ dx_tool_config(
     tool = "clang_tidy",
 )
 
-filegroup(
-    name = "consumer_srcs",
-    srcs = [
-        "fmt.BUILD.bazel",
-        "//cc/tests/fixtures/cpp_app/app:consumer_srcs",
-        "//cc/tests/fixtures/cpp_app/core:consumer_srcs",
-    ],
-    visibility = ["//cc/tests/consumer:__pkg__"],
-)
-
 real_source_target(
     name = "corpus_markdown",
     markdown_srcs = ["README.md"],

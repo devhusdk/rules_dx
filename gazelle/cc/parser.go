@@ -2,9 +2,10 @@ package cc
 
 import (
 	"fmt"
+	"maps"
 	"path"
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/devhusdk/rules_dx/gazelle/common/treesitter"
@@ -85,12 +86,7 @@ func lex(content []byte) lexed {
 		}
 	}
 	visit(tree.Root, false, true)
-	includes := make([]string, 0, len(set))
-	for name := range set {
-		includes = append(includes, name)
-	}
-	sort.Strings(includes)
-	return lexed{code: code, quoted: includes, systems: systems, main: hasMain}
+	return lexed{code: code, quoted: slices.Sorted(maps.Keys(set)), systems: systems, main: hasMain}
 }
 
 var topLevelContainers = map[string]bool{
@@ -163,12 +159,7 @@ var qtModuleTargets = map[string]string{
 
 func qtModules(parsed lexCache, contents map[string][]byte) ([]string, error) {
 	set := map[string]bool{"core": true}
-	names := make([]string, 0, len(contents))
-	for name := range contents {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	for _, name := range names {
+	for _, name := range slices.Sorted(maps.Keys(contents)) {
 		for _, inc := range parsed.get(contents[name]).systems {
 			if !IsQtInclude(inc.Path) {
 				continue
@@ -181,11 +172,7 @@ func qtModules(parsed lexCache, contents map[string][]byte) ([]string, error) {
 			set[target] = true
 		}
 	}
-	modules := make([]string, 0, len(set))
-	for m := range set {
-		modules = append(modules, m)
-	}
-	sort.Strings(modules)
+	modules := slices.Sorted(maps.Keys(set))
 	return modules, nil
 }
 

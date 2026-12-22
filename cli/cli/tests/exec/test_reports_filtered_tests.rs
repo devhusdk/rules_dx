@@ -355,7 +355,7 @@ fn skipped_targets_print_a_summary_line_and_keep_the_exit_code() {
     assert_eq!(code, 0i32, "{err}");
     assert_eq!(
         skipped_lines(&err),
-        ["skipped 1 target incompatible with this platform (docs/support-matrix.md)"],
+        ["skipped 1 target incompatible with this platform; dx status lists what it lacks"],
         "{err}"
     );
 }
@@ -432,7 +432,7 @@ fn json_lists_sorted_unique_skipped_labels_for_test_and_build() {
             [(
                 serde_json::json!(["//a:x", "//b:z"]),
                 serde_json::json!(
-                    "skipped 2 targets incompatible with this platform (docs/support-matrix.md)"
+                    "skipped 2 targets incompatible with this platform; dx status lists what it lacks"
                 ),
                 None
             )],
@@ -449,7 +449,7 @@ fn text_prints_one_skipped_line_for_test_and_build() {
         assert_eq!(code, 0i32, "{verb}: {err}");
         assert_eq!(
             skipped_lines(&err),
-            ["skipped 2 targets incompatible with this platform (docs/support-matrix.md)"],
+            ["skipped 2 targets incompatible with this platform; dx status lists what it lacks"],
             "{verb}: {err}"
         );
     }

@@ -1,5 +1,5 @@
 use crate::config::{
-    Config, PINNED_ENV, SHARED_ENV, TMPDIR_ENV, WINDOWS_SYMLINKS_ENV, WindowsSymlinks,
+    Config, PINNED_ENV, REMOTE_RC, SHARED_ENV, TMPDIR_ENV, WINDOWS_SYMLINKS_ENV, WindowsSymlinks,
     pinned_bazel, resolve_runfile,
 };
 use crate::layout::nested_root;
@@ -49,11 +49,7 @@ fn resolve(_name: &str, key: &str) -> Result<PathBuf, String> {
     Ok(PathBuf::from(key))
 }
 
-const TARGET_SET_ENV: &[&str] = &[
-    "DX_NESTED_BAZEL_FLAGS",
-    "DX_NESTED_BAZEL_PINNED",
-    "DX_NESTED_BAZEL_SHIM",
-];
+const TARGET_SET_ENV: &[&str] = &["DX_NESTED_BAZEL_PINNED", "DX_NESTED_BAZEL_SHIM"];
 
 #[test]
 fn the_config_derives_the_root_from_the_test_tmpdir_and_fails_without_one() {
@@ -88,6 +84,19 @@ fn the_config_shares_the_cache_root_only_when_one_is_named() {
     assert_eq!(fixture.config(&[]).shared, None);
     assert_eq!(fixture.config(&[(SHARED_ENV, "")]).shared, None);
     assert_eq!(fixture.config(&[(SHARED_ENV, &root)]).shared, Some(shared));
+}
+
+#[test]
+fn the_config_reads_the_remote_rc_only_when_the_shared_root_holds_one() {
+    let fixture = Fixture::new();
+    let shared = fixture.dir.path().join("shared");
+    let root = shared.to_string_lossy().into_owned();
+    fs::create_dir_all(&shared).expect("shared root");
+    assert_eq!(fixture.config(&[(SHARED_ENV, &root)]).remote, None);
+    let rc = shared.join(REMOTE_RC);
+    fs::write(&rc, "").expect("write the remote rc");
+    assert_eq!(fixture.config(&[(SHARED_ENV, &root)]).remote, Some(rc));
+    assert_eq!(fixture.config(&[]).remote, None);
 }
 
 #[test]

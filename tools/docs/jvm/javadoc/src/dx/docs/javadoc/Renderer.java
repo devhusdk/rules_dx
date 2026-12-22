@@ -34,8 +34,7 @@ final class Renderer {
   /** Writes the HTML tags of the comment. */
   private final HtmlTags tags = new HtmlTags(buffer);
 
-  /** Creates a renderer for the comment at {@code root}. */
-  /* default */ Renderer(
+  Renderer(
       final DocTrees trees,
       final Names names,
       final DocTreePath root,
@@ -46,8 +45,7 @@ final class Renderer {
     this.inherited = inherited;
   }
 
-  /** Renders a list of inline nodes as tidy Markdown. */
-  /* default */ String render(final List<? extends DocTree> nodes) {
+  String render(final List<? extends DocTree> nodes) {
     final String saved = buffer.swap("");
     for (final DocTree node : nodes) {
       node(node);
@@ -75,9 +73,7 @@ final class Renderer {
     switch (DocFacts.kindOf(node)) {
       case START_ELEMENT -> tags.start(DocFacts.nameOf((StartElementTree) node), node.toString());
       case END_ELEMENT -> tags.end(DocFacts.nameOf((EndElementTree) node));
-      case COMMENT -> {
-        // Comments do not render.
-      }
+      case COMMENT -> {}
       default -> buffer.append(Markdown.escape(node.toString()));
     }
   }

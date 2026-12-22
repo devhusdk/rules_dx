@@ -50,10 +50,6 @@ runs:
       if: ${{ runner.os == 'Windows' && inputs.windows-symlinks == 'off' }}
       shell: pwsh
       run: ./tools/ci/without_symlinks/install.ps1
-    - name: Show free space on C and D
-      if: ${{ runner.os == 'Windows' }}
-      shell: pwsh
-      run: Get-PSDrive C,D | Format-Table Name,@{n='UsedGB';e={[math]::Round($_.Used/1GB,1)}},@{n='FreeGB';e={[math]::Round($_.Free/1GB,1)}}
     - name: Prepare Windows paths and Bazel flags
       if: ${{ runner.os == 'Windows' }}
       shell: bash
@@ -68,8 +64,6 @@ runs:
         if [ -e "$knob" ] && sudo -n test -w "$knob"; then
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
         fi
-    - name: Configure the remote cache credential helper
-      uses: ./.github/actions/remote-cache-helper
     - name: Pick the Linux disk with the most free space for Bazel
       id: disk-root
       if: ${{ inputs.free-disk == 'true' && runner.os == 'Linux' }}
@@ -118,6 +112,10 @@ runs:
           fi
           echo "DX_DISK_WATCH_PATHS=$user_root ${contents:+$contents }$nested" >> "$GITHUB_ENV"
         fi
+    - name: Configure the remote cache credential helper
+      uses: ./.github/actions/remote-cache-helper
+      with:
+        nested-root: ${{ runner.os == 'Windows' && 'D:/dx-nested' || '/var/tmp/dx-nested' }}
     - name: Split runner memory between the Bazel server and local actions
       shell: bash
       run: bash tools/ci/memory_budget.sh

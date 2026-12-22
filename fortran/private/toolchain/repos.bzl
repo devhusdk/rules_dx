@@ -2,7 +2,7 @@
 
 load("//core:fetch.bzl", "fetch_pin", "fetch_pinned")
 
-visibility(["//fortran/tests"])
+visibility("private")
 
 HUB_NAME = "dx_fortran_toolchains"
 
@@ -13,10 +13,6 @@ _FLANG_TREES = [
     "lib/Decimal",
     "module",
 ]
-
-def flang_major(version):
-    """Returns the major version of one LLVM release."""
-    return version.split(".")[0]
 
 def flang_rt_build(template, hub):
     """Returns the flang-rt BUILD file wired to the hub's exec Flang."""

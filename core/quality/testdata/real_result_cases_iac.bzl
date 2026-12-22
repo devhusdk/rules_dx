@@ -38,6 +38,7 @@ IAC_CASES = [
     split_case("trivy_image_config", "lint", "oci_image", "dirty", "//core/quality/testdata/oci_image:dirty", "core/quality/testdata/oci_image/BUILD.bazel", "root"),
     split_case("opa", "typecheck", "rego", "clean", "//rego/tests/conformance:conformance", "rego/tests/conformance/clean.rego", "unsafe"),
     split_case("opa", "typecheck", "rego", "dirty", "//rego/tests/conformance:type_dirty", "rego/tests/conformance/type_dirty.rego", "unsafe"),
+    split_case("opa", "typecheck", "rego", "strict_dirty", "//rego/tests/conformance:strict_dirty", "rego/tests/conformance/strict_dirty.rego", "unused"),
     split_case("regal", "lint", "rego", "clean", "//rego/tests/conformance:conformance", "rego/tests/conformance/clean.rego", "prefer-snake-case"),
     split_case("regal", "lint", "rego", "dirty", "//rego/tests/conformance:lint_dirty", "rego/tests/conformance/lint_dirty.rego", "prefer-snake-case"),
     split_case("tflint", "lint", "terraform", "clean", "//terraform/tests/conformance:conformance", "terraform/tests/conformance/clean/main.tf", "terraform_unused_declarations"),

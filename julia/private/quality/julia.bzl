@@ -15,19 +15,16 @@ TOOLS = {
         "fallback": "@rules_dx//config:tool_jet_default",
         "kind": "setting",
         "resources": "heavy",
-        "shard": "julia",
     },
     "julialint": {
         "config": real_config_flag("//config:config_julialint"),
         "fallback": "@rules_dx//config:tool_julialint_default",
         "kind": "setting",
         "resources": "medium",
-        "shard": "julia",
     },
     "julia_format": {
         "kind": "setting",
         "resources": "medium",
-        "shard": "julia",
         "target_tool": real_target_tool("julia_library, julia_binary or julia_test", "@rules_dx//julia:defs.bzl", "@rules_dx//config:tool_julia_format_fallback"),
     },
 }
@@ -36,17 +33,14 @@ SHARD_SPECS = {
     "real_julia_typecheck": {
         "capability": "typecheck",
         "doc": "Additive Julia typecheck family aspect (JET).",
-        "shard": "julia",
     },
     "real_julia_format": {
         "capability": "format",
         "doc": "Additive Julia format family aspect (JuliaFormatter).",
-        "shard": "julia",
     },
     "real_julia_lint": {
         "capability": "lint",
         "doc": "Additive Julia lint family aspect (JuliaWorkspaces).",
-        "shard": "julia",
     },
 }
 
@@ -111,6 +105,7 @@ HOOKS = {"jet": _jet_hook}
 _CFG = real_config(
     tools = TOOLS,
     shard_specs = SHARD_SPECS,
+    shard = "julia",
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,
 )

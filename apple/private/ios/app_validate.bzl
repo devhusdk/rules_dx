@@ -1,7 +1,7 @@
 """Checks for iOS application, test and XCFramework declarations."""
 
 load("//apple/private/bundle:validate.bzl", "bundle_id_errors", "bundle_version_errors")
-load("//apple/private/provisioning:validate.bzl", "provisioning_version_below")
+load("//apple/private/provisioning:validate.bzl", "provisioning_version_below", "provisioning_version_is_dotted")
 load(":validate.bzl", "IOS_PLATFORMS", "ios_arch_errors", "ios_deployment_errors", "ios_environment_errors", "ios_xcode_errors")
 
 visibility(["//apple/tests"])
@@ -98,11 +98,8 @@ def ios_test_errors(device_type, os_version, deployment):
         errors.append("apple_app_test: device_type names the simulator device, like 'iPhone 16'")
     if os_version == "":
         errors.append("apple_app_test: os_version names the installed simulator runtime, like '18.5'")
-    else:
-        for part in os_version.split("."):
-            if part == "" or not part.isdigit():
-                errors.append("apple_app_test: os_version '" + os_version + "' is not a dotted version")
-                break
+    elif not provisioning_version_is_dotted(os_version):
+        errors.append("apple_app_test: os_version '" + os_version + "' is not a dotted version")
     if deployment == "":
         errors.append("apple_app_test: deployment names the minimum iOS version of the host app")
     else:

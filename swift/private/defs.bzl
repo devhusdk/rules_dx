@@ -14,7 +14,7 @@ load("//core:msvc_crt.bzl", "dx_msvc_crt_reset_transition")
 load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_toolchains", "dx_native_test_coverage")
 load("//core:native_test.bzl", "native_test", "native_test_rule")
 load("//core:platform.bzl", "platforms_transition")
-load("//core:wrapper.bzl", "DX_EXEC_PROVIDES", "DxProfileToolsInfo", "dx_append_flags", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream_tags", "dx_warnings_as_errors", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
+load("//core:wrapper.bzl", "DX_EXEC_PROVIDES", "DxProfileToolsInfo", "dx_append_flags", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_runtime_dlls", "dx_upstream_tags", "dx_warnings_as_errors", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "QualityToolsInfo")
 load("//swift/private:providers.bzl", "SwiftDocsInfo")
 load("//swift/private/platforms:settings.bzl", "SWIFT_PLATFORM_SETTINGS", "swift_linux_platforms", "swift_platform_settings")
@@ -57,14 +57,6 @@ SWIFT_QUALITY_TOOLS = {
     "swift_lint": Label("//swift/private/tools:swift_format"),
 }
 _EXEC_PROVIDES = DX_EXEC_PROVIDES + [QualityToolsInfo]
-
-def _swift_runtime_dlls(ctx):
-    seen = {}
-    for dll in ctx.files.runtime_dlls:
-        if dll.basename in seen:
-            fail("runtime_dlls: {} and {} share the basename {}".format(seen[dll.basename].path, dll.path, dll.basename))
-        seen[dll.basename] = dll
-    return seen.values()
 
 def _swift_docs_providers(ctx, upstream):
     graphs = upstream[SwiftSymbolGraphInfo].direct_symbol_graphs if SwiftSymbolGraphInfo in upstream else []
@@ -115,7 +107,7 @@ _swift_binary_forward = dx_executable_forward_rule(
         extra_providers = _swift_profile_tools,
         upstream_cfg = swift_platforms_transition,
         cfg = dx_msvc_crt_reset_transition,
-        sibling_files = _swift_runtime_dlls,
+        sibling_files = dx_runtime_dlls,
     ),
 )
 
@@ -139,7 +131,7 @@ _swift_forward_test = dx_executable_forward_rule(
         coverage_providers = _swift_test_coverage,
         toolchains = dx_native_coverage_toolchains(),
         cfg = dx_msvc_crt_reset_transition,
-        sibling_files = _swift_runtime_dlls,
+        sibling_files = dx_runtime_dlls,
     ),
 )
 

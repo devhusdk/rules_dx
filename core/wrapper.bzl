@@ -179,6 +179,15 @@ def dx_upstream_executable(upstream, what, allow_file = False):
         fail("%s: upstream %s has no executable and %d files; want an executable target or a single executable file" % (what, upstream.label, len(files)))
     return files[0]
 
+def dx_runtime_dlls(ctx):
+    """Returns the runtime_dlls files, failing when two would land on the same name next to the executable."""
+    seen = {}
+    for dll in ctx.files.runtime_dlls:
+        if dll.basename in seen:
+            fail("runtime_dlls: {} and {} share the basename {}".format(seen[dll.basename].path, dll.path, dll.basename))
+        seen[dll.basename] = dll
+    return seen.values()
+
 def dx_symlink_default_info(ctx, what, extra_runfiles = None, executable = None, sibling_files = [], allow_file = False):
     """Builds the executable DefaultInfo symlinking the upstream binary, or with allow_file its only file, or a replacement executable, with sibling_files symlinked next to it."""
     upstream = dx_upstream(ctx)

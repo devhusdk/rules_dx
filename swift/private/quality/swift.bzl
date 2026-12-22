@@ -20,6 +20,10 @@ TOOLS = {
         "kind": "upstream",
         "resources": "heavy",
     },
+    "swiftlint": {
+        "kind": "file",
+        "resources": "tiny",
+    },
 }
 
 SHARD_SPECS = {

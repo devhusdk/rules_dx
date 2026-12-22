@@ -1,9 +1,10 @@
 use core::fmt::Display;
 use core::slice;
-use std::fs::{create_dir_all, read_to_string};
+use std::fs::{self, create_dir_all, read_to_string};
 use std::io::Error as IoError;
 use std::path::Path;
 
+use dx_atomic_fs::path_io::if_exists;
 use dx_atomic_fs::{write_atomic, write_atomic_all};
 use dx_error::DxError;
 use dx_module_bazel::{ModuleFile, include_rel, load_with_includes_labeled};
@@ -23,6 +24,27 @@ fn refuse(path: &str, detail: impl Display) -> AdoptError {
     AdoptError::ModulePin {
         path: path.to_owned(),
         detail: detail.to_string(),
+    }
+}
+
+pub(crate) fn read_error(rel: &str) -> impl Fn(IoError) -> AdoptError + '_ {
+    move |error| AdoptError::ReadFile {
+        path: rel.to_owned(),
+        detail: error.to_string(),
+    }
+}
+
+pub(crate) fn read_if_exists(root: &Path, rel: &str) -> Result<Option<String>, AdoptError> {
+    if_exists(read_to_string(root.join(rel))).map_err(read_error(rel))
+}
+
+pub(crate) fn read_listed(root: &Path, rel: &str) -> Result<Option<String>, AdoptError> {
+    let path = root.join(rel);
+    match fs::read(&path) {
+        Err(_) if path.is_dir() => Ok(None),
+        result => if_exists(result)
+            .map(|bytes| bytes.map(|text| String::from_utf8_lossy(&text).into_owned()))
+            .map_err(read_error(rel)),
     }
 }
 
@@ -153,10 +175,7 @@ pub fn write_edits_or_create(root: &Path, edits: &[ModuleEdit]) -> Result<(), Ad
 }
 
 fn unchanged(full: &Path, edit: &ModuleEdit) -> Result<(), AdoptError> {
-    let current = read_to_string(full).map_err(|error| AdoptError::ReadFile {
-        path: edit.path.clone(),
-        detail: error.to_string(),
-    })?;
+    let current = read_to_string(full).map_err(read_error(&edit.path))?;
     if current == edit.old {
         Ok(())
     } else {
@@ -181,6 +200,28 @@ mod tests {
     use dx_test_scratch::{TempDir, tempdir, write};
 
     use super::*;
+    use crate::avro_cpp::{AvroCpp, plan_avro_cpp};
+    use crate::loaded_deps::plan_loaded_deps;
+    use crate::lock_hubs::{LockHubs, plan_lock_hubs};
+    use crate::source_tree::SourceTree;
+    use crate::user_patches::{UserPatches, plan_user_patches};
+
+    type PlansNothing = fn(&SourceTree) -> Result<bool, AdoptError>;
+
+    const PLANNERS: [(&str, PlansNothing); 4] = [
+        ("avro_cpp", |tree| {
+            plan_avro_cpp(tree).map(|plan| plan == AvroCpp::default())
+        }),
+        ("loaded_deps", |tree| {
+            plan_loaded_deps(tree).map(|plan| plan == LockHubs::default())
+        }),
+        ("lock_hubs", |tree| {
+            plan_lock_hubs(tree).map(|plan| plan == LockHubs::default())
+        }),
+        ("user_patches", |tree| {
+            plan_user_patches(tree.root()).map(|plan| plan == UserPatches::default())
+        }),
+    ];
 
     const DEP: &str = "bazel_dep(name = \"rules_dx\", version = \"1.0.0\")\n";
 
@@ -199,6 +240,59 @@ mod tests {
 
     fn message(result: Result<ModuleEdit, AdoptError>) -> String {
         result.expect_err("refused").to_string()
+    }
+
+    #[test]
+    fn only_an_absent_file_reads_as_none() {
+        let dir = fixture(&[("text", "a\n")]);
+        let root = dir.path();
+        fs::write(root.join("latin1"), b"caf\xe9").expect("latin1");
+        fs::create_dir(root.join("folder")).expect("folder");
+        for (rel, want) in [
+            ("text", Some("a\n")),
+            ("absent", None),
+            ("text/below", None),
+        ] {
+            for read in [read_if_exists(root, rel), read_listed(root, rel)] {
+                assert_eq!(read.expect(rel).as_deref(), want, "{rel}");
+            }
+        }
+        for (rel, listed) in [("latin1", Some("caf\u{fffd}")), ("folder", None)] {
+            let error = read_if_exists(root, rel).expect_err(rel);
+            assert!(
+                matches!(error, AdoptError::ReadFile { ref path, .. } if path == rel),
+                "{error}"
+            );
+            assert_eq!(
+                read_listed(root, rel).expect(rel).as_deref(),
+                listed,
+                "{rel}"
+            );
+        }
+    }
+
+    #[test]
+    fn planners_skip_an_absent_module_file_and_report_an_unreadable_one() {
+        let absent = fixture(&[]);
+        let latin1 = fixture(&[]);
+        fs::write(
+            latin1.path().join(MODULE_FILE),
+            b"# caf\xe9\nbazel_dep(name = \"rules_dx\", version = \"1.0.0\")\n",
+        )
+        .expect("latin1");
+        let folder = fixture(&[]);
+        fs::create_dir(folder.path().join(MODULE_FILE)).expect("folder");
+        for (name, plans_nothing) in PLANNERS {
+            let run = |dir: &TempDir| plans_nothing(&SourceTree::changing(dir.path()));
+            assert_eq!(run(&absent), Ok(true), "{name}");
+            for dir in [&latin1, &folder] {
+                let error = run(dir).expect_err(name);
+                assert!(
+                    matches!(error, AdoptError::ReadFile { ref path, .. } if path == MODULE_FILE),
+                    "{name}: {error}"
+                );
+            }
+        }
     }
 
     #[test]

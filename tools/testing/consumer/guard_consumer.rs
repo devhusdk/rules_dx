@@ -42,7 +42,7 @@ fn guard_consumer(snapshot: &str, langs: &[&str], scratch: &Path) -> Result<Valu
     }
     let tree = dx_adopt::SourceTree::settled(scratch);
     let mut marks = dx_adopt::file_extensions(&tree);
-    marks.extend(dx_adopt::content_marks(&tree));
+    marks.extend(dx_adopt::content_marks(&tree).map_err(|error| error.to_string())?);
     Ok(json!({
         "commands": commands(langs),
         "consumer": composed.to_value(),

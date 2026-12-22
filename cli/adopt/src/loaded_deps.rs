@@ -10,7 +10,7 @@ use crate::AdoptError;
 use crate::load_graph::build_file_labels;
 use crate::lock_hubs::LockHubs;
 use crate::module_deps::{is_rules_dx_root, module_deps};
-use crate::module_pin::ModuleEdit;
+use crate::module_pin::{ModuleEdit, read_if_exists};
 use crate::preflight::RULES_DX_DEPS;
 use crate::source_tree::SourceTree;
 
@@ -34,7 +34,7 @@ fn refuse(detail: impl Display) -> AdoptError {
 #[inline]
 pub fn plan_loaded_deps(tree: &SourceTree) -> Result<LockHubs, AdoptError> {
     let root = tree.root();
-    let Ok(text) = read_to_string(root.join(MODULE_FILE)) else {
+    let Some(text) = read_if_exists(root, MODULE_FILE)? else {
         return Ok(LockHubs::default());
     };
     let declared = module_deps(root);

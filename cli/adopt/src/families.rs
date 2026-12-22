@@ -3,11 +3,11 @@ extern crate alloc;
 use crate::AdoptError;
 use crate::licenses;
 use crate::module_deps;
+use crate::module_pin::read_listed;
 use crate::source_tree::SourceTree;
 use alloc::collections::BTreeSet;
 use alloc::sync::Arc;
 use core::cell::RefCell;
-use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
@@ -260,16 +260,11 @@ fn extensions_of(paths: &[String]) -> BTreeSet<String> {
         .collect()
 }
 
-#[must_use]
 #[inline]
-pub fn quality_marks(tree: &SourceTree) -> BTreeSet<String> {
-    with_licenses(tree.root(), file_extensions(tree))
-}
-
-fn with_licenses(root: &Path, mut marks: BTreeSet<String>) -> BTreeSet<String> {
-    let module = fs::read_to_string(root.join("MODULE.bazel")).unwrap_or_default();
-    marks.extend(license_marks(&module));
-    marks
+pub fn quality_marks(tree: &SourceTree) -> Result<BTreeSet<String>, AdoptError> {
+    let mut marks = file_extensions(tree);
+    marks.extend(license_marks(&module_deps::module_text(tree.root())?));
+    Ok(marks)
 }
 
 fn license_marks(module: &str) -> impl Iterator<Item = String> {
@@ -319,22 +314,21 @@ pub fn owned_quality_marks(
 }
 
 fn quality_marks_of(root: &Path, files: &[String]) -> Result<BTreeSet<String>, AdoptError> {
-    let module = fs::read_to_string(root.join("MODULE.bazel")).unwrap_or_default();
+    let module = module_deps::module_text(root)?;
     let config = dx_config::load(root).map_err(|error| AdoptError::DxConfig {
         detail: error.to_string(),
     })?;
     let mut marks = project_quality_marks(files, &module, config.as_ref())?;
-    marks.extend(content_marks_of(root, files));
+    marks.extend(content_marks_of(root, files)?);
     Ok(marks)
 }
 
-#[must_use]
 #[inline]
-pub fn content_marks(tree: &SourceTree) -> BTreeSet<String> {
+pub fn content_marks(tree: &SourceTree) -> Result<BTreeSet<String>, AdoptError> {
     content_marks_of(tree.root(), &tree.listing().files)
 }
 
-fn content_marks_of(root: &Path, paths: &[String]) -> BTreeSet<String> {
+fn content_marks_of(root: &Path, paths: &[String]) -> Result<BTreeSet<String>, AdoptError> {
     let mut pending: Vec<&[String]> = dx_families::quality_languages()
         .iter()
         .map(|language| language.aspect_yaml_keys.as_slice())
@@ -349,7 +343,7 @@ fn content_marks_of(root: &Path, paths: &[String]) -> BTreeSet<String> {
         if pending.is_empty() {
             break;
         }
-        let Ok(text) = fs::read_to_string(root.join(path)) else {
+        let Some(text) = read_listed(root, path)? else {
             continue;
         };
         let (found, rest): (Vec<&[String]>, Vec<&[String]>) = pending
@@ -358,7 +352,7 @@ fn content_marks_of(root: &Path, paths: &[String]) -> BTreeSet<String> {
         marks.extend(found.into_iter().map(dx_families::yaml_keys_mark));
         pending = rest;
     }
-    marks
+    Ok(marks)
 }
 
 fn has_top_level_keys(text: &str, keys: &[String]) -> bool {
@@ -461,12 +455,17 @@ pub fn consumer_file_extensions(tree: &SourceTree) -> Option<BTreeSet<String>> {
 pub(crate) fn has_deployment(tree: &SourceTree) -> Result<bool, AdoptError> {
     let root = tree.root();
     let repo = module_deps::rules_dx_repo(root)?;
-    Ok(tree.listing().files.iter().any(|path| {
+    let listing = tree.listing();
+    let build_files = listing.files.iter().filter(|path| {
         let name = path.rsplit('/').next().unwrap_or(path);
         matches!(name, "BUILD" | "BUILD.bazel")
-            && fs::read_to_string(root.join(path))
-                .is_ok_and(|text| declares_deployment(&text, &repo))
-    }))
+    });
+    for path in build_files {
+        if read_listed(root, path)?.is_some_and(|text| declares_deployment(&text, &repo)) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 fn declares_deployment(text: &str, repo: &str) -> bool {
@@ -495,6 +494,7 @@ mod tests {
     use alloc::collections::BTreeMap;
     use dx_config::{config, schema};
     use dx_test_scratch::{tempdir, write};
+    use std::fs;
 
     const MODULE_FILE: &str = "MODULE.bazel";
 
@@ -751,6 +751,7 @@ mod tests {
         let dir = workspace(&["app/Main.java"], false);
         assert!(
             !quality_marks(&SourceTree::changing(dir.path()))
+                .expect("marks")
                 .contains("license:android-sdk-license")
         );
         write(
@@ -759,7 +760,7 @@ mod tests {
             "lic = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx_licenses\")\nlic.accept(ids = [\"android-sdk-license\"])\n",
         )
         .unwrap();
-        let marks = quality_marks(&SourceTree::changing(dir.path()));
+        let marks = quality_marks(&SourceTree::changing(dir.path())).expect("marks");
         assert!(marks.contains(".java"), "{marks:?}");
         assert!(marks.contains("license:android-sdk-license"), "{marks:?}");
     }
@@ -816,7 +817,11 @@ mod tests {
         let found =
             consumer_quality_marks(&SourceTree::changing(dir.path()), &whole).expect("dx.toml");
         assert!(found.contains(&manifest), "{found:?}");
-        assert!(content_marks(&SourceTree::changing(dir.path())).contains(&manifest));
+        assert!(
+            content_marks(&SourceTree::changing(dir.path()))
+                .expect("marks")
+                .contains(&manifest)
+        );
     }
 
     #[test]
@@ -1016,6 +1021,48 @@ mod tests {
         )
         .unwrap();
         assert!(!file_extensions(&SourceTree::changing(dir.path())).contains(".ts"));
+    }
+
+    #[test]
+    fn a_non_utf8_byte_does_not_hide_what_a_file_declares() {
+        let dir = workspace(&[], false);
+        for (path, bytes) in [
+            (
+                MODULE_FILE,
+                &b"# caf\xe9\nlic = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx_licenses\")\nlic.accept(ids = [\"android-sdk-license\"])\n"[..],
+            ),
+            ("app.yaml", b"# caf\xe9\napiVersion: v1\nkind: ConfigMap\n"),
+            (
+                "BUILD.bazel",
+                b"# caf\xe9\nload(\"@rules_dx//deploy:defs.bzl\", \"deployment\")\n\ndeployment(name = \"npm\")\n",
+            ),
+        ] {
+            fs::write(dir.path().join(path), bytes).unwrap();
+        }
+        let tree = SourceTree::changing(dir.path());
+        let whole = ["//...".to_owned()];
+        for marks in [
+            quality_marks(&tree).expect("marks"),
+            consumer_quality_marks(&tree, &whole).expect("marks"),
+        ] {
+            assert!(marks.contains("license:android-sdk-license"), "{marks:?}");
+        }
+        let manifest = dx_families::yaml_keys_mark(&["apiVersion".to_owned(), "kind".to_owned()]);
+        let found = content_marks(&tree).expect("marks");
+        assert!(found.contains(&manifest), "{found:?}");
+        assert!(has_deployment(&tree).expect("deployment"));
+    }
+
+    #[test]
+    fn an_unreadable_module_file_is_an_error_and_not_a_missing_license() {
+        let dir = tempdir("families");
+        fs::create_dir(dir.path().join(MODULE_FILE)).unwrap();
+        let tree = SourceTree::changing(dir.path());
+        let whole = ["//...".to_owned()];
+        for result in [quality_marks(&tree), consumer_quality_marks(&tree, &whole)] {
+            let error = result.expect_err("unreadable module file");
+            assert!(error.to_string().contains(MODULE_FILE), "{error}");
+        }
     }
 
     #[test]

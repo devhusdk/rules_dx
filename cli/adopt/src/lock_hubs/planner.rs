@@ -5,7 +5,7 @@ use super::unlocked::declares_dependency;
 use super::{LockHubs, MODULE_FILE};
 use crate::AdoptError;
 use crate::module_deps::rules_dx_repo;
-use crate::module_pin::ModuleEdit;
+use crate::module_pin::{ModuleEdit, read_if_exists};
 use crate::source_tree::{Listing, SourceTree};
 use alloc::sync::Arc;
 use core::cell::OnceCell;
@@ -569,7 +569,7 @@ fn plan_with(
     run: impl FnOnce(&mut Planner<'_>) -> Result<(), AdoptError>,
 ) -> Result<LockHubs, AdoptError> {
     let root = tree.root();
-    let Ok(text) = fs::read_to_string(root.join(MODULE_FILE)) else {
+    let Some(text) = read_if_exists(root, MODULE_FILE)? else {
         return Ok(LockHubs::default());
     };
     let read_include = |label: &str| -> Result<String, DxError> {

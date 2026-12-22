@@ -552,7 +552,9 @@ fn init_plan_check(root: &Path) -> StatusCheck {
         .hard()
         .map(|finding| format!("{} ({}:{})", finding.subject, finding.file, finding.line))
         .collect();
-    if hard.is_empty() {
+    if hard.is_empty() && !plan.notes.is_empty() {
+        check("init_plan", "warn", plan.notes.join("; "), hint)
+    } else if hard.is_empty() {
         check(
             "init_plan",
             "ok",
@@ -1182,6 +1184,12 @@ node.toolchain(node_version = pinned)
         assert!(
             adopted.status == "ok" && adopted.detail.starts_with("none"),
             "{adopted:?}"
+        );
+        fs::write(dir.join("MODULE.bazel"), b"# caf\xe9\n").expect("module");
+        let unread = init_plan_check(dir);
+        assert!(
+            unread.status == "warn" && unread.detail.starts_with("MODULE.bazel not compared"),
+            "{unread:?}"
         );
     }
 }

@@ -144,7 +144,8 @@ fn license_ids(
     root: &Path,
     platform: Option<&str>,
 ) -> Result<BTreeSet<String>, String> {
-    let module = fs::read_to_string(root.join("MODULE.bazel")).unwrap_or_default();
+    let module = dx_module_bazel::read_module(&root.join("MODULE.bazel"))
+        .map_err(|error| error.to_string())?;
     let parsed = ModuleFile::parse(&module).map_err(|error| format!("MODULE.bazel: {error}"))?;
     let accepted = dx_adopt::accepted_license_ids(&parsed);
     let given_ids: BTreeSet<String> = given.iter().cloned().collect();
@@ -685,12 +686,16 @@ mod tests {
             ))
         );
         assert_eq!(license_ids(&[], root, Some("linux_x86_64")), Ok(ids(&[])));
-        fs::write(
-            root.join("MODULE.bazel"),
-            format!("{LICENSE_EXTENSION_LINE}\ndx_licenses.accept(ids = [\"{vs}\"])\n"),
-        )
-        .expect("module");
-        assert_eq!(license_ids(&[], root, Some("windows_x86_64")), Ok(ids(&[])));
+        let module = root.join("MODULE.bazel");
+        fs::create_dir(&module).expect("module folder");
+        let unreadable = license_ids(&[], root, Some("windows_x86_64")).expect_err("unreadable");
+        assert!(unreadable.contains("MODULE.bazel"), "{unreadable}");
+        fs::remove_dir(&module).expect("remove module folder");
+        let accepts = format!("{LICENSE_EXTENSION_LINE}\ndx_licenses.accept(ids = [\"{vs}\"])\n");
+        for comment in [&b""[..], b"# caf\xe9\n"] {
+            fs::write(&module, [comment, accepts.as_bytes()].concat()).expect("module");
+            assert_eq!(license_ids(&[], root, Some("windows_x86_64")), Ok(ids(&[])));
+        }
         assert_eq!(
             license_ids(slice::from_ref(&vs), root, Some("windows_x86_64")),
             Ok(ids(&[]))

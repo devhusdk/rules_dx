@@ -2222,6 +2222,7 @@ LANGS = json.decode("""{
       "julia_test",
       "julia_standalone_binary",
       "julia_bench",
+      "julia_package_test",
       "julia_doc_shard"
     ],
     "family": "core",

@@ -2469,6 +2469,11 @@ julia_pkg.from_manifest(
     lockfile = "//julia/private/tools/lint:Manifest.bazel.json",
     platforms = JULIA_PLATFORMS,
 )
+julia_pkg.from_manifest(
+    name = "dx_julia_package_test",
+    lockfile = "//julia/private/package_test:Manifest.bazel.json",
+    platforms = JULIA_PLATFORMS,
+)
 julia_pkg.pkg_annotation(
     dep = "Preferences",
     patch_args = ["-p1"],
@@ -2525,7 +2530,7 @@ julia_pkg.pkg_annotation(
     patch_args = ["-p1"],
     patches = ["//julia/private/tools/lint/patches:JSON.patch"],
 )
-use_repo(julia_pkg, "dx_julia_coverage", "dx_julia_docs", "dx_julia_format", "dx_julia_jet", "dx_julia_lint")
+use_repo(julia_pkg, "dx_julia_coverage", "dx_julia_docs", "dx_julia_format", "dx_julia_jet", "dx_julia_lint", "dx_julia_package_test")
 
 single_version_override(
     module_name = "rules_perl",

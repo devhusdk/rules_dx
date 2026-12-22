@@ -608,6 +608,7 @@ upstream modules in `MODULE.bazel`.
 |  |  | `@rules_dx//javascript:defs.bzl` | `javascript_web_bundle` |
 |  |  | `@rules_dx//julia:defs.bzl` | `julia_bench` |
 |  |  | `@rules_dx//julia:defs.bzl` | `julia_doc_shard` |
+|  |  | `@rules_dx//julia:defs.bzl` | `julia_package_test` |
 |  |  | `@rules_dx//julia:defs.bzl` | `julia_standalone_binary` |
 |  |  | `@rules_dx//kotlin:defs.bzl` | `kotlin_bench` |
 |  |  | `@rules_dx//kotlin:defs.bzl` | `kotlin_doc_shard` |

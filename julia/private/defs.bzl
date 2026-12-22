@@ -10,7 +10,7 @@ load("//core/quality:sources.bzl", "QualitySourcesInfo", "QualityToolsInfo")
 load("//julia/private:platforms.bzl", JULIA_SUPPORT = "PLATFORM_SUPPORT")
 load("//julia/private/coverage:coverage.bzl", "dx_julia_coverage_aspect", "dx_julia_coverage_attrs", "dx_julia_test_coverage")
 
-visibility(["//gazelle/julia", "//julia", "//julia/private/bench", "//julia/private/coverage", "//julia/private/runtime", "//julia/private/tools", "//julia/private/tools/docs", "//julia/private/tools/jet", "//julia/private/tools/lint", "//julia/tests", "//julia/tests/fixtures/hello", "//julia/tests/fixtures/julia_app/diagnostics", "//julia/tests/fixtures/julia_app/third_party", "//tools/docs/julia"])
+visibility(["//gazelle/julia", "//julia", "//julia/private/bench", "//julia/private/coverage", "//julia/private/package_test", "//julia/private/runtime", "//julia/private/tools", "//julia/private/tools/docs", "//julia/private/tools/jet", "//julia/private/tools/lint", "//julia/tests", "//julia/tests/fixtures/hello", "//julia/tests/fixtures/julia_app/diagnostics", "//julia/tests/fixtures/julia_app/third_party", "//tools/docs/julia"])
 
 JuliaInfo = _JuliaInfo
 
@@ -129,4 +129,30 @@ def julia_bench(name, *, srcs = None, main = None, deps = None, tags = None, **k
         deps = (deps or []) + [":" + name + "_dx_bench"],
         tags = merge_tags(tags, "dx-bench"),
         **with_default_size(kwargs)
+    )
+
+_julia_package_checks_lib = dx_private_dep_rule(
+    Label("//julia/private/package_test:DxPackageTest"),
+    [_JuliaInfo, DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo, QualityToolsInfo, OutputGroupInfo],
+    "Provides the DxPackageTest library julia_package_test links.",
+)
+
+def julia_package_test(name, lib, *, module = None, size = "medium", tags = None, **kwargs):
+    """A julia_test that runs the Aqua and ExplicitImports checks on lib, a julia_library with its Project.toml in data. module defaults to the name of lib."""
+    _julia_package_checks_lib(
+        name = name + "_dx_package_checks",
+        testonly = True,
+        tags = dx_upstream_tags(tags),
+        visibility = ["//visibility:private"],
+    )
+    main = Label("//julia/private/package_test:main.jl")
+    julia_test(
+        name = name,
+        size = size,
+        srcs = [main],
+        main = main,
+        args = [module or native.package_relative_label(lib).name],
+        deps = [lib, ":" + name + "_dx_package_checks"],
+        tags = tags,
+        **kwargs
     )

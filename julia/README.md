@@ -82,6 +82,40 @@ typecheck = ["jet"]
 The [quality commands page](../docs/cli/commands/quality.md) covers the
 flags and family setup.
 
+### Package checks
+
+`julia_package_test` loads a library and runs the
+[Aqua](https://juliatesting.github.io/Aqua.jl/) and
+[ExplicitImports](https://juliatesting.github.io/ExplicitImports.jl/) checks
+on it:
+
+```python
+load("@rules_dx//julia:defs.bzl", "julia_library", "julia_package_test")
+
+julia_library(
+    name = "Stats",
+    srcs = ["src/Stats.jl"],
+    data = ["Project.toml"],
+)
+
+julia_package_test(
+    name = "stats_package_test",
+    lib = ":Stats",
+)
+```
+
+The library needs its `Project.toml` in `data`. Set `module` when the library
+is not named after its module. The test fails on:
+
+- ambiguous methods and type parameters that no argument binds
+- an exported name that is not defined
+- a method added to a function and types the package does not own
+- a dependency that is never loaded, or that has no `[compat]` entry
+- a task or timer that still runs after the package has loaded
+- a `using Foo` whose names are used without `using Foo: name`
+- an explicit import that is never used
+- a name taken from a module that does not own it
+
 ## API docs
 
 `dx docs` documents every `julia_library` with no setup. It loads the library

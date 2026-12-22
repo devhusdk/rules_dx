@@ -80,8 +80,80 @@ impl Secrets {
     }
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Refusal {
+    NoApproval {
+        action: &'static str,
+        approved: &'static str,
+        tool: &'static str,
+    },
+    NoCredentials {
+        action: &'static str,
+        approved: &'static str,
+        credentials: &'static [&'static str],
+        tool: &'static str,
+    },
+    NoVersion {
+        file: String,
+        tool: &'static str,
+    },
+    Placeholder {
+        tool: &'static str,
+        version: String,
+    },
+    VersionMismatch {
+        declared: String,
+        expected: String,
+        file: String,
+        tool: &'static str,
+    },
+}
+
+impl fmt::Display for Refusal {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::NoApproval {
+                action,
+                approved,
+                tool,
+            } => write!(
+                f,
+                "{tool}: live {action} needs {approved}=1 (owner approval); refusing"
+            ),
+            Self::NoCredentials {
+                action,
+                approved,
+                credentials,
+                tool,
+            } => write!(
+                f,
+                "{tool}: live {action} needs {} plus explicit owner approval ({approved}=1); refusing",
+                credentials.join(" plus ")
+            ),
+            Self::NoVersion { ref file, tool } => {
+                write!(f, "{tool}: {file} declares no plain version")
+            }
+            Self::Placeholder { tool, ref version } => write!(
+                f,
+                "{tool}: live publish refuses placeholder version {version}; set a real version"
+            ),
+            Self::VersionMismatch {
+                ref declared,
+                ref expected,
+                ref file,
+                tool,
+            } => write!(
+                f,
+                "{tool}: {file} declares version {declared}, BUILD declares {expected}; refusing"
+            ),
+        }
+    }
+}
+
+impl Error for Refusal {}
+
 impl OwnerGate {
-    pub(crate) fn authorize(&self, var: impl Fn(&str) -> String) -> Result<Secrets, String> {
+    pub(crate) fn authorize(&self, var: impl Fn(&str) -> String) -> Result<Secrets, Refusal> {
         if let Some(error) = self.refusal(&var) {
             return Err(error);
         }
@@ -93,18 +165,27 @@ impl OwnerGate {
         ))
     }
 
-    pub(crate) fn refusal(&self, var: impl Fn(&str) -> String) -> Option<String> {
-        let (tool, action, approved) = (self.tool, self.action, self.approved);
-        if self.credentials.iter().any(|key| var(key).is_empty()) {
-            let creds = self.credentials.join(" plus ");
-            return Some(format!(
-                "{tool}: live {action} needs {creds} plus explicit owner approval ({approved}=1); refusing"
-            ));
+    pub(crate) fn refusal(&self, var: impl Fn(&str) -> String) -> Option<Refusal> {
+        let Self {
+            action,
+            approved,
+            credentials,
+            tool,
+        } = *self;
+        if credentials.iter().any(|key| var(key).is_empty()) {
+            return Some(Refusal::NoCredentials {
+                action,
+                approved,
+                credentials,
+                tool,
+            });
         }
         if var(approved) != "1" {
-            return Some(format!(
-                "{tool}: live {action} needs {approved}=1 (owner approval); refusing"
-            ));
+            return Some(Refusal::NoApproval {
+                action,
+                approved,
+                tool,
+            });
         }
         None
     }
@@ -207,28 +288,35 @@ impl DeployRun {
     }
 }
 
-pub(crate) fn placeholder_refusal(tool: &str, value: &str) -> Option<String> {
+pub(crate) fn placeholder_refusal(tool: &'static str, value: &str) -> Option<Refusal> {
     let bare = value.strip_prefix('v').unwrap_or(value);
-    (bare == "0.0.0" || bare == "0.0.0-dryrun").then(|| {
-        format!("{tool}: live publish refuses placeholder version {value}; set a real version")
+    (bare == "0.0.0" || bare == "0.0.0-dryrun").then(|| Refusal::Placeholder {
+        tool,
+        version: value.to_owned(),
     })
 }
 
 pub(crate) fn resolve_version(
-    tool: &str,
+    tool: &'static str,
     file: &str,
     declared: Option<&str>,
     expected: &str,
-) -> Result<String, String> {
+) -> Result<String, Refusal> {
     let Some(declared_next) = declared else {
-        return Err(format!("{tool}: {file} declares no plain version"));
+        return Err(Refusal::NoVersion {
+            file: file.to_owned(),
+            tool,
+        });
     };
     if expected.is_empty() || declared_next == expected {
         return Ok(declared_next.to_owned());
     }
-    Err(format!(
-        "{tool}: {file} declares version {declared_next}, BUILD declares {expected}; refusing"
-    ))
+    Err(Refusal::VersionMismatch {
+        declared: declared_next.to_owned(),
+        expected: expected.to_owned(),
+        file: file.to_owned(),
+        tool,
+    })
 }
 
 fn keeps(os: Os, keep: &[&str], name: &str) -> bool {
@@ -434,11 +522,13 @@ mod tests {
     #[test]
     fn placeholder_refusal_covers_all_placeholders() {
         for value in ["0.0.0", "v0.0.0", "0.0.0-dryrun", "v0.0.0-dryrun"] {
-            let message = placeholder_refusal("demo", value).expect("refused");
-            assert!(message.starts_with("demo: "), "{message}");
-            assert!(
-                message.contains(&format!("placeholder version {value}")),
-                "{message}"
+            assert_eq!(
+                placeholder_refusal("demo", value)
+                    .expect("refused")
+                    .to_string(),
+                format!(
+                    "demo: live publish refuses placeholder version {value}; set a real version"
+                )
             );
         }
         for value in ["1.0.0", "v1.0.0", "0.0.1", "0.0.0-rc1"] {
@@ -457,11 +547,15 @@ mod tests {
             Ok("1.2.3".to_owned())
         );
         assert_eq!(
-            resolve_version("t", "f", Some("1.2.3"), "9.9.9").expect_err("mismatch"),
+            resolve_version("t", "f", Some("1.2.3"), "9.9.9")
+                .expect_err("mismatch")
+                .to_string(),
             "t: f declares version 1.2.3, BUILD declares 9.9.9; refusing"
         );
         assert_eq!(
-            resolve_version("t", "f", None, "").expect_err("missing"),
+            resolve_version("t", "f", None, "")
+                .expect_err("missing")
+                .to_string(),
             "t: f declares no plain version"
         );
     }

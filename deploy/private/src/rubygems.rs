@@ -2,7 +2,7 @@ use crate::Env;
 use crate::archive;
 use crate::run;
 use crate::run::{
-    DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, deploy_build_mode, exit_text,
+    DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, Refusal, deploy_build_mode, exit_text,
     placeholder_refusal, resolve_version, run_publish, scrubbed_command,
 };
 use crate::stage::{
@@ -53,7 +53,7 @@ pub(crate) enum RubygemsError {
         gem: PathBuf,
     },
     Paths(io::Error),
-    Refused(String),
+    Refused(Refusal),
     Run(RunError),
     Stage(StageError),
     TempDir(io::Error),
@@ -76,7 +76,7 @@ impl fmt::Display for RubygemsError {
                 "rubygems_deploy: gemspec is {}, target is {target}; refusing",
                 found.as_deref().unwrap_or("(not a plain value)")
             ),
-            Self::Refused(ref message) => f.write_str(message),
+            Self::Refused(ref source) => write!(f, "{source}"),
             Self::NoDataArchive { ref gem } => {
                 write!(f, "rubygems_deploy: {} has no data.tar.gz", gem.display())
             }
@@ -110,9 +110,9 @@ impl error::Error for RubygemsError {
             }
             Self::Stage(ref source) => Some(source),
             Self::Io(ref source) => Some(source),
+            Self::Refused(ref source) => Some(source),
             Self::Run(ref source) => Some(source),
             Self::NameMismatch { .. }
-            | Self::Refused(_)
             | Self::NoDataArchive { .. }
             | Self::FileListMismatch { .. }
             | Self::GemFailed { .. } => None,

@@ -59,38 +59,19 @@
   "pins": [
     "pins.json"
   ],
-  "entry_points": [
-    "elixir_app",
-    "elixir_bench",
-    "elixir_escript_archive",
-    "elixir_escript_headers",
-    "elixir_test",
-    "elixir_doc_shard"
-  ],
   "quality": {
     "bzl": "erlang/private/quality:beam.bzl",
-    "classes": [
-      "elixir"
-    ],
     "file_extensions": [
       ".ex",
       ".exs"
     ],
-    "aspects": {
-      "format": [
-        "real_elixir_format_aspect"
-      ],
-      "lint": [
-        "real_elixir_lint_aspect"
-      ]
-    }
+    "capabilities": [
+      "format",
+      "lint"
+    ]
   },
   "docs": {
     "bzl": "tools/docs/beam:aspect.bzl",
-    "file_extensions": [
-      ".ex",
-      ".exs"
-    ],
     "aspects": [
       "real_beam_docs_aspect"
     ]

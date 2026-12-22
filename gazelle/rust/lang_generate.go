@@ -326,6 +326,7 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 	}
 	result = l.finish(args, walked, result)
 	dropStaleAliasesCall(args.File, result.Gen)
+	followManifest(args.File, result.Gen, manifest)
 	loadCratesHub(args.File, hub, manifest.packageName, crateDataUse(args.File, result.Gen, dropsCall))
 	return result
 }
@@ -410,6 +411,26 @@ func dropStaleAliasesCall(f *rule.File, gen []*rule.Rule) {
 		markHubCalls(prior.Attr("aliases"), hub)
 		if hub["aliases"] {
 			prior.DelAttr("aliases")
+		}
+	}
+}
+
+func followManifest(f *rule.File, gen []*rule.Rule, manifest *cargoManifest) {
+	for _, r := range gen {
+		prior := matchingRule(f.Rules, r)
+		if prior == nil || prior.ShouldKeep() || prior.Kind() != r.Kind() || r.Attr("crate_root") == nil {
+			continue
+		}
+		for _, key := range []string{"edition", "pkg_name", "version"} {
+			old, value := prior.AttrString(key), r.AttrString(key)
+			if old == "" || old == value || keptAttr(prior, key) || key == "edition" && !manifest.declaresEdition {
+				continue
+			}
+			if value != "" {
+				prior.SetAttr(key, value)
+			} else if key == "edition" && manifest.edition == rulesDxEdition {
+				prior.DelAttr(key)
+			}
 		}
 	}
 }

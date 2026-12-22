@@ -6,10 +6,10 @@ use crate::scaffold::Applied;
 use crate::scaffold::FileKind;
 use crate::scaffold::apply::apply_scaffold;
 use crate::scaffold::entries;
-use crate::scaffold::plan::DEVCONTAINER_JSON;
 use crate::scaffold::plan::ENVRC_CONTENT;
 use crate::scaffold::plan::bazelignore_content;
 use crate::scaffold::plan::bazelignore_covers_dx;
+use crate::scaffold::plan::devcontainer_json;
 use crate::scaffold::plan::plan_init_files;
 use crate::scaffold::plan::plan_init_files_at;
 use crate::scaffold::plan::validate_init_module;
@@ -72,7 +72,7 @@ fn devcontainer_scaffold_is_pinned_and_thin() {
         .iter()
         .find(|file| file.path == ".devcontainer/devcontainer.json")
         .expect("devcontainer scaffold");
-    assert_eq!(scaffold.content, DEVCONTAINER_JSON);
+    assert_eq!(scaffold.content, devcontainer_json());
     let parsed: Value = from_str(&scaffold.content).expect("valid JSON");
     let image = parsed["image"].as_str().expect("image string");
     let (_, digest) = image
@@ -91,7 +91,34 @@ fn devcontainer_scaffold_is_pinned_and_thin() {
             .expect("cache mount")
             .contains("type=volume")
     );
-    assert_eq!(parsed["postCreateCommand"], "dx sync");
+}
+
+#[cfg(unix)]
+#[test]
+fn devcontainer_setup_needs_only_bazel() {
+    let parsed: Value = from_str(&devcontainer_json()).expect("valid JSON");
+    let scratch = dx_test_scratch::tempdir("dx-adopt-devcontainer-setup-");
+    let root = scratch.path();
+    let bin = root.join("bin");
+    fs::create_dir_all(&bin).expect("bin");
+    dx_testing::executable_script(
+        &bin.join("bazel"),
+        "#!/bin/sh\nprintf '%s\\n' \"$@\" > args\n",
+    );
+    let output = Command::new("/bin/sh")
+        .arg("-c")
+        .arg(parsed["postCreateCommand"].as_str().expect("command"))
+        .current_dir(root)
+        .env("PATH", &bin)
+        .run_output()
+        .expect("sh runs");
+    dx_testing::assert_success(&output);
+    let args = fs::read_to_string(root.join("args")).expect("bazel ran");
+    scratch.close().expect("cleanup");
+    assert_eq!(
+        args.lines().collect::<Vec<_>>(),
+        ["run", dx_families::DX, "--", "sync"]
+    );
 }
 
 fn root_builds(files: &[(&str, &str)]) -> Vec<(String, FileKind)> {

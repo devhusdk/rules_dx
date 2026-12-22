@@ -56,7 +56,7 @@ func TestParseCargoDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(manifest.targets) != 0 || manifest.edition != "2021" {
+	if len(manifest.targets) != 0 || manifest.edition != "2015" {
 		t.Fatalf("defaults = %+v", manifest)
 	}
 	if err := manifest.withImplicitTargets(map[string]bool{"src/lib.rs": true}, ""); err != nil {
@@ -585,10 +585,10 @@ func TestParseCargoWorkspacePackage(t *testing.T) {
 		inheritVersion, inheritEdition bool
 		version, edition, path         string
 	}{
-		{"[package]\nname = \"a\"\nversion.workspace = true\nedition.workspace = true\n", true, true, "", "2021", ""},
-		{"[package]\nname = \"a\"\nversion = { workspace = true }\nedition = {workspace=true}\n", true, true, "", "2021", ""},
+		{"[package]\nname = \"a\"\nversion.workspace = true\nedition.workspace = true\n", true, true, "", "2015", ""},
+		{"[package]\nname = \"a\"\nversion = { workspace = true }\nedition = {workspace=true}\n", true, true, "", "2015", ""},
 		{"[package]\nname = \"a\"\nversion = \"1.2.3\"\nedition = \"2018\"\nworkspace = \"../root/\"\n", false, false, "1.2.3", "2018", "../root"},
-		{"[package]\nname = \"a\"\n\"version\".workspace = true\n", true, false, "", "2021", ""},
+		{"[package]\nname = \"a\"\n\"version\".workspace = true\n", true, false, "", "2015", ""},
 	}
 	for _, tc := range cases {
 		m, err := parseCargoManifest("Cargo.toml", []byte(tc.manifest))

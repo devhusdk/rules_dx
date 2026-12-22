@@ -296,6 +296,14 @@ The Kubernetes lint (`kubeconform`, `helm` and `trivy_config` on manifests and c
 
 `psscriptanalyzer` takes its config from `core/quality/configs/psscriptanalyzer/`. It names every rule it runs in `IncludeRules`: the default rules of the pinned PSScriptAnalyzer except `PSAvoidTrailingWhitespace`, which is layout, and `PSUseCompatibleCmdlets`, which needs a target platform profile from the project, plus the formatting and consistency rules it turns on under `Rules`. `PSAvoidLongLines`, the `PSUseCompatible*` rules and `PSUseConstrainedLanguageMode` stay off.
 
+`psscriptanalyzer` also fails on these patterns, each as an error.
+
+| Rule | Pattern |
+| --- | --- |
+| `guard/script_preamble` | A `.ps1` file that does not start with `Set-StrictMode -Version Latest` (or `3.0`) and `$ErrorActionPreference = 'Stop'`. Files that only define functions, types or Pester blocks pass |
+| `guard/reasonless_suppression` | `SuppressMessageAttribute` with no `Justification`, or an empty one |
+| `guard/silenced_error` | `-ErrorAction SilentlyContinue` or `-ErrorAction Ignore` with no comment on the same line or the line above |
+
 `shfmt` takes its config from `core/quality/configs/shfmt/`, which indents with two spaces. It also simplifies code unless your own config sets `simplify = false`. It picks the shell dialect from the shebang or the file extension.
 
 `vale` takes its config from `core/quality/configs/vale/`. It turns on 8 rules at `MinAlertLevel = suggestion` and bases on no style: `Vale.Repetition`, `write-good.Cliches`, `write-good.Passive`, `write-good.TooWordy`, `write-good.Weasel`, `Dx.Filler`, `Dx.Markers` and `Dx.Placeholders`. `typos` checks spelling. `Dx` findings are errors: the markers `TODO`, `FIXME`, `TBD` and `XXX`; the placeholders `lorem ipsum`, `your-*-here`, `<placeholder>` and `as an AI`; and the filler words `it is worth noting`, `delve`, `seamless`, `robust`, `leverage`, `comprehensive` and `game-changer`. Other `vale` findings are warnings.

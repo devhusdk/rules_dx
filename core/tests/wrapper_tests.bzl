@@ -10,6 +10,8 @@ visibility("private")
 
 _OWN_PLATFORM = str(Label("//tools/platforms:linux_riscv64"))
 
+_MIN_OS = {"ios": "99.0"}
+
 _PARITY_KWARGS = {
     "aspect_hints": ["//core/quality:hint"],
     "tags": ["cpu:4"],
@@ -544,6 +546,20 @@ def wrapper_shape_kwargs_tests(name):
                     dx_wrap_upstream_kwargs({"platforms": [_OWN_PLATFORM]}),
                     dx_binary_upstream_kwargs({"platforms": [_OWN_PLATFORM]}, []),
                     dx_test_upstream_kwargs({"platforms": [_OWN_PLATFORM]}),
+                ]],
+                [False] * 3,
+            ),
+            expect_equal(
+                "every forward carries min_os",
+                [forward({"min_os": _MIN_OS})["min_os"] for forward in [dx_wrap_forward_kwargs, dx_binary_forward_kwargs, dx_test_forward_kwargs]],
+                [_MIN_OS] * 3,
+            ),
+            expect_equal(
+                "no upstream takes min_os",
+                ["min_os" in upstream for upstream in [
+                    dx_wrap_upstream_kwargs({"min_os": _MIN_OS}),
+                    dx_binary_upstream_kwargs({"min_os": _MIN_OS}, []),
+                    dx_test_upstream_kwargs({"min_os": _MIN_OS}),
                 ]],
                 [False] * 3,
             ),

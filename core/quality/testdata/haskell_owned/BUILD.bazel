@@ -23,7 +23,6 @@ exports_files(
 quality_family(
     name = "haskell_family",
     testonly = False,
-    disabled = ["audit"],
     family_id = "haskell",
     format = ["ormolu"],
     lint = [

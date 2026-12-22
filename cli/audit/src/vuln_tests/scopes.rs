@@ -33,6 +33,19 @@ fn go_comparators_respect_partial_versions_and_zero_major_caret() {
         ("^0.2.3", "0.3.0", false),
         ("^0.0.3", "0.0.4", false),
         ("^0.0.3", "0.0.3", true),
+        ("^0.0.3", "0.1.3", false),
+        ("^0.2.3", "0.2.3", true),
+        ("^0.2.3", "0.2.2", false),
+        ("^1.2", "1.2.0", true),
+        ("^1.2", "1.1.9", false),
+        ("^1.2.3", "1.2.2", false),
+        ("^1.2.3", "1.2.4", true),
+        ("^1.2.3", "1.1.9", false),
+        ("^1.2.3", "1.3.0", true),
+        ("~1", "2.0.0", false),
+        ("~1.2.3", "1.2.2", false),
+        ("=1.2", "1.2.9", true),
+        ("=1.2", "2.2.0", false),
     ] {
         assert_eq!(
             version_affected("go", scope, version),
@@ -110,6 +123,29 @@ fn go_scopes_normalize_v_prefix_and_order_pseudo_versions() {
         ">=v1.0.0, <v2.0.0",
         "v1.2.4-0.20240101120000-abcdef123456"
     ));
+}
+
+#[test]
+fn every_comparison_operator_is_read_by_the_shared_and_the_pypi_matcher() {
+    for set in ["hex", "packagist", "opam", "cpan", "uv"] {
+        for (scope, below, equal, above) in [
+            (">=1.2.0", false, true, true),
+            ("<=1.2.0", true, true, false),
+            ("!=1.2.0", true, false, true),
+            (">1.2.0", false, false, true),
+            ("<1.2.0", true, false, false),
+            ("==1.2.0", false, true, false),
+            (">1.0.0,!=1.2.0", true, false, true),
+        ] {
+            for (version, want) in [("1.1.9", below), ("1.2.0", equal), ("1.2.1", above)] {
+                assert_eq!(
+                    version_affected(set, scope, version),
+                    want,
+                    "{set}: {scope} against {version}"
+                );
+            }
+        }
+    }
 }
 
 #[test]

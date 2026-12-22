@@ -39,6 +39,27 @@ fn scratch_resolve_rejects_escapes_and_normalizes_dots() {
 }
 
 #[test]
+fn scratch_copy_places_a_writable_file_and_rejects_escapes() {
+    let root = temp("copy");
+    let source = root.join("tool.plt");
+    fs::write(&source, "table").expect("source");
+    let mut locked = fs::metadata(&source).expect("metadata").permissions();
+    locked.set_readonly(true);
+    fs::set_permissions(&source, locked).expect("read-only source");
+    let scratch = Scratch::create(&root).expect("scratch");
+    let staged = scratch.copy("a/b/tool.plt", &source).expect("copy");
+    assert_eq!(staged, scratch.root().join("a/b/tool.plt"));
+    assert_eq!(fs::read_to_string(&staged).expect("staged"), "table");
+    fs::write(&staged, "changed").expect("the copy is writable");
+    assert_eq!(fs::read_to_string(&source).expect("source"), "table");
+    assert_eq!(
+        scratch.copy("../x", &source).expect_err("escape").kind(),
+        ErrorKind::InvalidInput
+    );
+    scratch.close().expect("close");
+}
+
+#[test]
 fn scratch_names_are_distinct_prefixed_and_under_the_parent() {
     let root = temp("names");
     let canonical = root.canonicalize().expect("canonical parent");
@@ -94,7 +115,26 @@ fn scratch_close_removes_a_read_only_tree() {
     fs::create_dir_all(&locked).expect("locked dir");
     fs::write(locked.join("file"), b"x").expect("file");
     fs::set_permissions(&locked, fs::Permissions::from_mode(0o500)).expect("chmod");
+    dx_test_scratch::obey_permissions();
     scratch.close().expect("close clears read-only entries");
+    assert!(!tree.exists());
+}
+
+#[test]
+fn a_dropped_scratch_takes_its_read_only_tree_along() {
+    let root = temp("dropped_read_only");
+    let scratch = Scratch::create(&root).expect("scratch");
+    let tree = scratch.root().to_owned();
+    let locked = tree.join("locked");
+    fs::create_dir_all(&locked).expect("locked dir");
+    fs::write(locked.join("file"), b"x").expect("file");
+    for entry in [locked.join("file"), locked] {
+        let mut permissions = fs::metadata(&entry).expect("entry").permissions();
+        permissions.set_readonly(true);
+        fs::set_permissions(&entry, permissions).expect("read-only");
+    }
+    dx_test_scratch::obey_permissions();
+    drop(scratch);
     assert!(!tree.exists());
 }
 

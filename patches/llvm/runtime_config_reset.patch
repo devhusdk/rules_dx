@@ -1,4 +1,5 @@
 Upstream: hermeticbuild/hermetic-llvm#1000
+Why: The runtimes build in one configuration whatever the coverage settings or `--allow_analysis_failures` of the targets that reach them, and the crt and other stage0 objects build once for the static and the shared runtimes, since the bootstrap transition pins the runtime linkmode (upstream: hermeticbuild/hermetic-llvm#1000; drop when an llvm release has it)
 
 diff --git a/tests/runtime_reset/BUILD.bazel b/tests/runtime_reset/BUILD.bazel
 new file mode 100644
@@ -36,7 +37,7 @@ index 0000000..5a9af27
 +)
 diff --git a/tests/runtime_reset/runtime_reset_test.bzl b/tests/runtime_reset/runtime_reset_test.bzl
 new file mode 100644
-index 0000000..890c708
+index 0000000..dab3e45
 --- /dev/null
 +++ b/tests/runtime_reset/runtime_reset_test.bzl
 @@ -0,0 +1,98 @@
@@ -139,7 +140,7 @@ index 0000000..890c708
 +
 +runtime_reset_test = analysistest.make(_runtime_reset_test_impl)
 diff --git a/toolchain/runtimes/cc_stage0_object.bzl b/toolchain/runtimes/cc_stage0_object.bzl
-index 64f0265..086a584 100644
+index eca8191..c0cbde0 100644
 --- a/toolchain/runtimes/cc_stage0_object.bzl
 +++ b/toolchain/runtimes/cc_stage0_object.bzl
 @@ -1,4 +1,4 @@
@@ -148,13 +149,12 @@ index 64f0265..086a584 100644
  load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
  load("@rules_cc//cc:find_cc_toolchain.bzl", "CC_TOOLCHAIN_TYPE", "find_cc_toolchain", "use_cc_toolchain")
  load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
-@@ -11,10 +11,14 @@ def _bootstrap_transition_impl(settings, _attr):
+@@ -12,10 +12,13 @@ def _bootstrap_transition_impl(settings, _attr):
      if features[-len(RUNTIME_RESET_FEATURES):] != RUNTIME_RESET_FEATURES:
          features = features + RUNTIME_RESET_FEATURES
  
--    return {
-+    settings = runtime_reset_transition_settings()
-+    settings.update({
+-    return FDO_RESETS | {
++    return FDO_RESETS | runtime_reset_transition_settings() | {
          "//command_line_option:features": features,
          # we are compiling runtimes without any kind of other dependencies
          "//toolchain:runtime_stage": "stage0",
@@ -164,19 +164,12 @@ index 64f0265..086a584 100644
          # Stage0 objects (crtbegin/crtend) are linked into every binary and
          # shared library, so user flags must never leak into them. In
          # particular -fsanitize-coverage would give each shared object its own
-@@ -57,14 +61,16 @@ def _bootstrap_transition_impl(settings, _attr):
-         "//config:host_xray": False,
-         "//config:host_fuzzer": False,
-         "//config:host_profile": False,
--    }
-+    })
-+    return settings
- 
+@@ -61,9 +64,10 @@ def _bootstrap_transition_impl(settings, _attr):
  bootstrap_transition = transition(
      implementation = _bootstrap_transition_impl,
      inputs = ["//command_line_option:features"],
--    outputs = [
-+    outputs = runtime_reset_transition_settings().keys() + [
+-    outputs = FDO_RESETS.keys() + [
++    outputs = FDO_RESETS.keys() + runtime_reset_transition_settings().keys() + [
          "//command_line_option:features",
          "//toolchain:runtime_stage",
 +        "//runtimes:linkmode",
@@ -184,10 +177,10 @@ index 64f0265..086a584 100644
          "//command_line_option:cxxopt",
          "//command_line_option:conlyopt",
 diff --git a/toolchain/runtimes/with_cfg_runtimes_common.bzl b/toolchain/runtimes/with_cfg_runtimes_common.bzl
-index bad7bb1..4cc43c2 100644
+index ae28b77..41784b6 100644
 --- a/toolchain/runtimes/with_cfg_runtimes_common.bzl
 +++ b/toolchain/runtimes/with_cfg_runtimes_common.bzl
-@@ -8,6 +8,24 @@ RUNTIME_RESET_FEATURES = [
+@@ -15,6 +15,24 @@ RUNTIME_RESET_FEATURES = [
      "-omit_frame_pointer",
  ]
  
@@ -209,12 +202,12 @@ index bad7bb1..4cc43c2 100644
 +        for setting, value in RUNTIME_RESET_SETTINGS.items()
 +    }
 +
- def configure_builder_for_runtimes(builder, runtime_stage, linkmode = "static", sanitizers = False, inherit_asan = False, inherit_msan = False):
+ def configure_builder_for_runtimes(builder, runtime_stage, linkmode = "static", inherit_sanitizers = []):
      # The problem is that compiler-rt and start libs can only be compiled with
      # a specific set of flags and compilation mode. It is not safe to let the user
-@@ -24,6 +40,9 @@ def configure_builder_for_runtimes(builder, runtime_stage, linkmode = "static",
- 
-     builder.extend("features", RUNTIME_RESET_FEATURES)
+@@ -39,6 +57,9 @@ def configure_builder_for_runtimes(builder, runtime_stage, linkmode = "static",
+     builder.set(Label("//runtimes:cxx_exceptions"), True)
+     builder.set(Label("//runtimes:cxx_rtti"), True)
  
 +    for setting, value in RUNTIME_RESET_SETTINGS.items():
 +        builder.set(setting, value)

@@ -164,15 +164,19 @@ pub(super) fn deletable(
 }
 
 pub(super) fn delete_surplus(pool: &Pool, host: &dyn Host, keep: u32, low_disk: bool) {
-    let records = pool.records();
+    let Ok(records) = pool.read_records() else {
+        return;
+    };
     let total = records
+        .readable
         .iter()
         .filter(|record| !record.health.broken)
-        .count();
+        .count()
+        .saturating_add(records.unreadable.len());
     let picked = surplus_slots(
         pool,
         host,
-        &records,
+        &records.readable,
         &SurplusLimit {
             keep,
             low_disk,
@@ -197,7 +201,7 @@ pub(super) fn delete_surplus(pool: &Pool, host: &dyn Host, keep: u32, low_disk: 
             continue;
         };
         if slot != keep && deletable(pool, host, &record, &procs, &servers) {
-            drop(delete_slot(pool, host, slot, &bases, Some(&trash)));
+            drop(delete_slot(pool, host, slot, &bases, Some(&trash), None));
         }
     }
 }

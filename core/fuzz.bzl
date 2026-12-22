@@ -1,6 +1,8 @@
 """The libFuzzer binary rule and runner shared by the fuzz macros."""
 
 load("//core:platform_key.bzl", "except_on", "exe_name", "on_windows", "only_on")
+load("//core:wrapper.bzl", "dx_runtime_dlls", "dx_runtime_dlls_attr", "dx_symlink_with_siblings")
+load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE")
 load(":fuzz_bench.bzl", "merge_tags", "split_runner_kwargs", "split_test_kwargs", "with_default_size")
 load(":no_coverage.bzl", "no_coverage_transition")
 
@@ -25,9 +27,8 @@ DxFuzzBinaryInfo = provider(
 
 def _dx_fuzz_binary_impl(ctx):
     binary = ctx.attr.binary
-    executable = ctx.actions.declare_file(ctx.label.name)
-    ctx.actions.symlink(output = executable, target_file = binary[DefaultInfo].files_to_run.executable, is_executable = True)
-    runfiles = ctx.runfiles(files = [executable]).merge(binary[DefaultInfo].default_runfiles)
+    executable, dlls = dx_symlink_with_siblings(ctx, binary[DefaultInfo].files_to_run.executable, dx_runtime_dlls(ctx))
+    runfiles = ctx.runfiles(files = [executable] + dlls).merge(binary[DefaultInfo].default_runfiles)
     return [
         DefaultInfo(executable = executable, runfiles = runfiles),
         DxFuzzBinaryInfo(asan = ctx.attr.asan, fuzzer = ctx.attr.pinned_libfuzzer),
@@ -35,13 +36,14 @@ def _dx_fuzz_binary_impl(ctx):
 
 dx_fuzz_binary = rule(
     implementation = _dx_fuzz_binary_impl,
-    attrs = {
+    attrs = dx_runtime_dlls_attr() | {
         "binary": attr.label(doc = "Binary the runner executes.", executable = True, cfg = "target", mandatory = True),
         "asan": attr.bool(default = True, doc = "Build `binary` with AddressSanitizer."),
         "pinned_libfuzzer": attr.bool(default = True, doc = "Link the pinned LLVM's libFuzzer. Off when the binary brings its own."),
     },
     cfg = _asan_fuzzer_transition,
     executable = True,
+    toolchains = [COREUTILS_TOOLCHAIN_TYPE],
     doc = "Builds `binary` with the pinned LLVM's AddressSanitizer runtime when `asan` is on and, unless `pinned_libfuzzer` is off, its libFuzzer.",
 )
 
@@ -59,7 +61,7 @@ def dx_fuzz_binary_select(name, *, tags = None, visibility = None, testonly = Tr
         tags = inner_tags,
         target_compatible_with = (target_compatible_with or []) + not_windows,
         visibility = ["//visibility:private"],
-        **kwargs
+        **kwargs,
     )
     dx_fuzz_binary(
         name = name + "_noasan",
@@ -68,7 +70,7 @@ def dx_fuzz_binary_select(name, *, tags = None, visibility = None, testonly = Tr
         tags = inner_tags,
         target_compatible_with = (target_compatible_with or []) + windows,
         visibility = ["//visibility:private"],
-        **noasan_kwargs
+        **noasan_kwargs,
     )
     native.alias(
         name = name,
@@ -118,7 +120,7 @@ def dx_fuzz_target(name, rule, *, tags = None, visibility = None, engine = "libf
         testonly = True,
         tags = merge_tags(tags, "dx-fuzz"),
         visibility = visibility,
-        **attrs
+        **attrs,
     )
     dx_fuzz_runner(name, fuzz or ":" + name, engine = engine, target = target, harness = harness, visibility = visibility)
 
@@ -133,7 +135,7 @@ def dx_libfuzzer_inputs(name, driver_rule, driver_tags, **driver_kwargs):
         testonly = True,
         tags = driver_tags,
         visibility = ["//visibility:private"],
-        **driver_kwargs
+        **driver_kwargs,
     )
     driver = select({
         Label("@llvm//config:fuzzer_enabled"): [],
@@ -165,9 +167,9 @@ def dx_fuzz_test(
         visibility = ["//visibility:private"],
         testonly = True,
         tags = tags,
-        **(build | binary_kwargs)
+        **(build | binary_kwargs),
     )
     if fuzz_rule == None:
         fuzz_rule = dx_fuzz_binary_select
-        fuzz_kwargs = {"binary": ":" + name + "_bin", "pinned_libfuzzer": pinned_libfuzzer}
+        fuzz_kwargs = {"binary": ":" + name + "_bin", "pinned_libfuzzer": pinned_libfuzzer} | (fuzz_kwargs or {})
     dx_fuzz_target(name, fuzz_rule, tags = tags, visibility = visibility, engine = engine, target = target, **(run | (fuzz_kwargs or {})))

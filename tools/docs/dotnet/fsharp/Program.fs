@@ -9,6 +9,7 @@ open System.Text.Encodings.Web
 open System.Text.Json
 open System.Text.RegularExpressions
 open System.Xml.Linq
+open Dx.Docs.DotnetSdk
 open FSharp.Compiler.Symbols
 open FSharp.Formatting.ApiDocs
 
@@ -22,6 +23,7 @@ type Context =
       Dll: string
       Xml: string
       DepRefs: string list
+      FrameworkRefs: string list
       Srcs: string list }
 
 type Item =
@@ -62,6 +64,7 @@ let readContext (path: string) =
       Dll = root.GetProperty("dll").GetString()
       Xml = root.GetProperty("xml").GetString()
       DepRefs = sortedNonFrameworkRefs root
+      FrameworkRefs = strings root "framework_refs"
       Srcs = strings root "srcs" }
 
 let displayContext = FSharpDisplayContext.Empty.WithShortTypeNames true
@@ -510,17 +513,14 @@ let crossCheck (assembly: FSharpAssembly) (items: Dictionary<string, Item>) =
                 (String.Join(", ", extra))
         )
 
-let checkFramework (seen: HashSet<FSharpAssembly>) =
-    let runtime = Path.GetDirectoryName(typeof<obj>.Assembly.Location)
-    let root = Path.GetFullPath(Path.Combine(runtime, "..", "..", ".."))
-
+let checkFramework (sdk: string) (seen: HashSet<FSharpAssembly>) =
     for assembly in seen do
         let name = assembly.SimpleName
 
         if frameworkPrefixes |> List.exists (fun p -> name.StartsWith(p, StringComparison.Ordinal)) then
             match assembly.FileName with
-            | Some file when not (Path.GetFullPath(file).StartsWith(root, StringComparison.Ordinal)) ->
-                fail (sprintf "the framework assembly '%s' resolved to '%s', outside the toolchain root '%s'" name file root)
+            | Some file when not (Path.GetFullPath(file).StartsWith(sdk, StringComparison.Ordinal)) ->
+                fail (sprintf "the framework assembly '%s' resolved to '%s', outside the declared targeting pack in '%s'" name file sdk)
             | _ -> ()
 
 let render' (context: Context) (items: Item list) =
@@ -590,21 +590,21 @@ let render' (context: Context) (items: Item list) =
     writer.Flush()
     Encoding.UTF8.GetString(stream.ToArray()) + "\n"
 
-let run (context: Context) (scratch: string) =
+let generate (context: Context) (root: string) =
     if context.Srcs.IsEmpty then
         fail "the library has no F# sources"
 
     let dll = Path.GetFullPath context.Dll
     let xml = Path.GetFullPath context.Xml
     let refDirs = context.DepRefs |> List.map (Path.GetFullPath >> Path.GetDirectoryName) |> List.distinct
-    let root = Path.GetFullPath scratch
     let temp = Path.Combine(root, "tmp")
     Directory.CreateDirectory temp |> ignore
 
     for name in [ "TMPDIR"; "TEMP"; "TMP" ] do
         Environment.SetEnvironmentVariable(name, temp)
 
-    Environment.SetEnvironmentVariable("DOTNET_CLI_HOME", Path.Combine(root, "home"))
+    let sdk = Path.Combine(root, "sdk")
+    Environment.SetEnvironmentVariable("DOTNET_HOST_PATH", ReferenceSdk.Create(sdk, context.FrameworkRefs))
     Directory.SetCurrentDirectory root
 
     let errors = List<string>()
@@ -629,11 +629,31 @@ let run (context: Context) (scratch: string) =
     | Some entity ->
         let symbol = box entity.Symbol :?> FSharpEntity
         seen.Add symbol.Assembly |> ignore
-        checkFramework seen
+        checkFramework sdk seen
         crossCheck symbol.Assembly items
 
     let ordered = items.Values |> Seq.sortWith (fun a b -> String.CompareOrdinal(a.DocId, b.DocId)) |> List.ofSeq
     render' context ordered
+
+let removeDirectory (path: string) =
+    if Directory.Exists path then
+        Directory.Delete(path, true)
+
+let run (context: Context) (scratch: string) =
+    let root = Path.GetFullPath scratch
+    let cwd = Directory.GetCurrentDirectory()
+    removeDirectory root
+
+    try
+        generate context root
+    finally
+        Directory.SetCurrentDirectory cwd
+
+        try
+            removeDirectory root
+        with
+        | :? IOException
+        | :? UnauthorizedAccessException -> ()
 
 [<EntryPoint>]
 let main argv =

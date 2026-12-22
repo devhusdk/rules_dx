@@ -9,12 +9,14 @@ load("//core:wrapper.bzl", "dx_language_kwargs")
 load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE", "coreutils")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//ocaml/private/rules:deps.bzl", "DEPS_ORDER")
-load("//ocaml/private/rules:providers.bzl", "OCamlArchiveInfo", "OCamlCcInfo", "OCamlDepsInfo", "OCamlImportInfo")
+load("//ocaml/private/rules:providers.bzl", "OCamlArchiveInfo", "OCamlDepsInfo")
 load("//ocaml/private/toolchain:ocaml.bzl", "cc_drivers", "native_cc_env")
 load("//ocaml/private/toolchain:repos.bzl", "EXEC_TOOLCHAIN_TYPE")
 load(":defs.bzl", "OCAML_COMPATIBLE_WITH")
 
 visibility("public")
+
+_RESOURCE_DIR = "-resource-dir="
 
 _TOOLCHAINS = use_cc_toolchain() + [COREUTILS_TOOLCHAIN_TYPE, EXEC_TOOLCHAIN_TYPE]
 
@@ -55,6 +57,15 @@ def sdk_root(files):
             return head + "/sysroot"
     fail("the C toolchain has neither an Xcode SDK env nor the @macos_sdk sysroot")
 
+def _resource_dir_flags(features, cc):
+    """Returns the C toolchain's `-resource-dir` flags, which name the declared directory with clang's own headers."""
+    line = cc_common.get_memory_inefficient_command_line(
+        feature_configuration = features,
+        action_name = ACTION_NAMES.c_compile,
+        variables = cc_common.create_compile_variables(feature_configuration = features, cc_toolchain = cc),
+    )
+    return [_RESOURCE_DIR + _abs(arg.removeprefix(_RESOURCE_DIR)) for arg in line if arg.startswith(_RESOURCE_DIR)]
+
 def _env(ctx, tree):
     cc = find_cc_toolchain(ctx)
     features = cc_common.configure_features(
@@ -78,7 +89,7 @@ def _env(ctx, tree):
     xcode = macos and xcode_env(link_env)
     applets = coreutils(ctx)
     env = native_cc_env(
-        cc = tool(ACTION_NAMES.c_compile),
+        cc = " ".join([tool(ACTION_NAMES.c_compile)] + _resource_dir_flags(features, cc)),
         assembler = tool(ACTION_NAMES.assemble),
         linker = tool(ACTION_NAMES.cpp_link_executable),
         archiver = tool(ACTION_NAMES.cpp_link_static_library),
@@ -86,6 +97,7 @@ def _env(ctx, tree):
         macos = macos,
         link_env = link_env,
         lld = not xcode,
+        reproducible = cc_common.is_enabled(feature_configuration = features, feature_name = "reproducible_linker_flag"),
     )
     if macos and not xcode:
         env["SDKROOT"] = _abs(sdk_root(cc.all_files.to_list()))
@@ -201,7 +213,6 @@ def _dune_library_impl(ctx):
     afiles = archives[1:]
     deps = [dep[OCamlDepsInfo] for dep in ctx.attr.deps if OCamlDepsInfo in dep]
     merge = lambda field, direct: depset(direct, transitive = [getattr(d, field) for d in deps], order = DEPS_ORDER)
-    empty = lambda field: merge(field, [])
     cc_infos = [dep[CcInfo] for dep in ctx.attr.deps if CcInfo in dep]
     if stubs:
         cc_infos.append(CcInfo(linking_context = cc_common.create_linking_context(linker_inputs = depset([
@@ -220,28 +231,20 @@ def _dune_library_impl(ctx):
         OCamlDepsInfo(
             sigs = merge("sigs", [tree]),
             cli_link_deps = merge("cli_link_deps", [archive]),
-            link_archives_deps = merge("link_archives_deps", [archive]),
             archives = merge("archives", [archive]),
-            structs = empty("structs"),
-            astructs = empty("astructs"),
             afiles = merge("afiles", afiles),
-            ofiles = empty("ofiles"),
-            cmxs = empty("cmxs"),
-            cmts = empty("cmts"),
-            cmtis = empty("cmtis"),
+            ofiles = merge("ofiles", []),
             paths = merge("paths", [tree.path]),
         ),
         OCamlArchiveInfo(archive = archive),
-        OCamlImportInfo(name = ctx.label.name),
         cc_info,
-        OCamlCcInfo(direct = cc_info, archived = cc_info),
         OutputGroupInfo(archive = depset([archive])),
         QualitySourcesInfo(direct_sources = {}),
     ]
 
 _dx_dune_library = rule(
     implementation = _dune_library_impl,
-    doc = "Builds one library package of a dune workspace and exposes it to rules_ocaml deps.",
+    doc = "Builds one library package of a dune workspace and exposes it to the deps of OCaml targets.",
     attrs = _WORKSPACE_ATTRS | {
         "deps": attr.label_list(providers = [OCamlDepsInfo], doc = "Other OCaml libraries the package needs."),
         "library": attr.string(doc = "The dune (name) of the library whose archive is linked; defaults to the package."),

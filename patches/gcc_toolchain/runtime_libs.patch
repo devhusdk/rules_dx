@@ -1,4 +1,5 @@
 Upstream: f0rmiga/gcc-toolchain#256
+Why: Exposes the GCC runtime libraries (libstdc++, libgcc) to link actions (upstream f0rmiga/gcc-toolchain#253)
 --- a/toolchain/defs.bzl
 +++ b/toolchain/defs.bzl
 @@ -982,6 +982,8 @@

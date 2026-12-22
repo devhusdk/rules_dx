@@ -47,6 +47,7 @@ type dubConfig struct {
 	rel     string
 	project *dubProject
 	roots   []string
+	err     error
 }
 
 func dubOf(c *config.Config) *dubConfig {
@@ -57,16 +58,23 @@ func dubOf(c *config.Config) *dubConfig {
 const dubExt = "d.dub"
 
 func configureDub(c *config.Config, rel string, f *rule.File, rep common.Reporter) {
-	cfg := dubOf(c)
-	if project := readDubProject(c, rel); project != nil {
-		next := &dubConfig{rel: rel, project: project}
-		for _, root := range project.Roots(filepath.Join(c.RepoRoot, filepath.FromSlash(rel))) {
-			next.roots = append(next.roots, path.Join(rel, root))
-		}
-		cfg = next
+	manifest := path.Join(rel, common.ManifestName("dub"))
+	if !common.IsFile(c, manifest) {
+		return
 	}
-	if cfg != nil {
-		c.Exts[dubExt] = cfg
+	cfg := &dubConfig{rel: rel}
+	c.Exts[dubExt] = cfg
+	var project *dubProject
+	cfg.err = common.ReadManifest(c.RepoRoot, manifest, func(content []byte) (err error) {
+		project, err = parseDubProject(content)
+		return err
+	})
+	if project == nil {
+		return
+	}
+	cfg.project = project
+	for _, root := range project.Roots(filepath.Join(c.RepoRoot, filepath.FromSlash(rel))) {
+		cfg.roots = append(cfg.roots, path.Join(rel, root))
 	}
 }
 
@@ -117,11 +125,11 @@ func (l *dLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []resolve.
 	}
 	var specs []resolve.ImportSpec
 	seen := make(map[string]bool)
-	for _, src := range r.AttrStrings("srcs") {
+	for _, src := range common.LocalSources(f, r, "srcs") {
 		if !isSupported(src) {
 			continue
 		}
-		declared, ok := l.declaredModule(filepath.Join(filepath.Dir(f.Path), filepath.FromSlash(src)))
+		declared, ok := l.declaredModule(f, src)
 		if !ok {
 			continue
 		}
@@ -135,13 +143,17 @@ func (l *dLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []resolve.
 	return specs
 }
 
-func (l *dLang) declaredModule(file string) (string, bool) {
+func (l *dLang) declaredModule(f *rule.File, src string) (string, bool) {
+	file := filepath.Join(filepath.Dir(f.Path), filepath.FromSlash(src))
 	if module, ok := l.declared[file]; ok {
 		delete(l.declared, file)
 		return module, true
 	}
-	content, err := common.ReadSource(file)
+	content, err := common.ReadOptional(file)
 	if err != nil {
+		l.FailRead(f.Pkg, src, err)
+	}
+	if content == nil {
 		return "", false
 	}
 	info, err := Analyze(content)
@@ -203,6 +215,10 @@ func (s *dirSources) declaredModules(into map[string]string) {
 
 func (l *dLang) generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
 	dub := dubOf(args.Config)
+	if dub != nil && dub.err != nil && slices.ContainsFunc(args.RegularFiles, isSupported) {
+		rep.Fail(common.InPackage(dub.rel), "d: %v", dub.err)
+		return language.GenerateResult{}
+	}
 	dubRoot, underDub := dub.importRootOf(args.Rel)
 	srcs := newDirSources(args.Dir)
 	defer srcs.declaredModules(l.declared)
@@ -248,12 +264,15 @@ func addBinariesAndTest(args language.GenerateArgs, res language.GenerateResult,
 		if err == nil {
 			root, err = ImportRoot(args.Rel, file, info.Module)
 		}
+		r := rule.NewRule(BinaryKind, stem(file))
+		r.SetAttr("srcs", []string{file})
+		if err == nil {
+			err = trackStringImports(args, r, map[string][]byte{file: mains[file]}, srcs)
+		}
 		if err != nil {
 			rep.Fail(common.InPackage(args.Rel), "d: %s: %s: %v", args.Rel, file, err)
 			return language.GenerateResult{}
 		}
-		r := rule.NewRule(BinaryKind, stem(file))
-		r.SetAttr("srcs", []string{file})
 		if root != "." {
 			r.SetAttr("imports", []string{root})
 		}
@@ -297,11 +316,22 @@ func libraryTest(args language.GenerateArgs, lib *rule.Rule, imports []string, s
 	}
 	test := rule.NewRule(TestKind, lib.Name()+"_test")
 	common.SizeSmall(test)
-	for _, attr := range []string{"srcs", "imports", "string_srcs"} {
+	for _, attr := range []string{"srcs", "imports"} {
 		if v := lib.AttrStrings(attr); len(v) > 0 {
 			test.SetAttr(attr, v)
 		}
 	}
+	entries := common.NewEntries(args, dKinds)
+	files := lib.AttrStrings("string_srcs")
+	owns := common.OwnsFileRef(lib.AttrStrings("srcs"))
+	inherited := lib.Attr("string_srcs")
+	if old := entries.Existing(lib); old != nil && old.Attr("string_srcs") != nil {
+		inherited = old.Attr("string_srcs")
+		if !common.KeptAttr(old, "string_srcs") {
+			inherited = entries.Merge(inherited, files, owns)
+		}
+	}
+	entries.SetInherited(test, "string_srcs", inherited, files, owns)
 	var external []string
 	for _, imp := range imports {
 		if !own[imp] {
@@ -391,14 +421,14 @@ func generateDir(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep
 			}
 			return sources, err
 		},
-		Extend: func(r *rule.Rule, files []string, contents map[string][]byte) error {
+		Extend: func(r *rule.Rule, _ []string, contents map[string][]byte) error {
 			if root != "." {
 				r.SetAttr("imports", []string{root})
 			}
 			if isBinary {
 				r.SetKind(BinaryKind)
 			}
-			return trackStringImports(r, files, contents, args.File, srcs)
+			return trackStringImports(args, r, contents, srcs)
 		},
 		Wrap: common.WrapImportSet,
 	}, rep)
@@ -415,61 +445,27 @@ func checkDubRoot(rel, dubRoot, root string) error {
 	return nil
 }
 
-func trackStringImports(r *rule.Rule, files []string, contents map[string][]byte, build *rule.File, srcs *dirSources) error {
-	tracked := make(map[string]bool)
-	for _, src := range r.AttrStrings("srcs") {
-		tracked[src] = true
+func trackStringImports(args language.GenerateArgs, r *rule.Rule, contents map[string][]byte, srcs *dirSources) error {
+	entries := common.NewEntries(args, dKinds)
+	if entries.Kept(r, "string_srcs") {
+		return nil
 	}
-	present := make(map[string]bool, len(files))
-	for _, file := range files {
-		present[file] = true
-	}
-	genOuts := common.GenruleOutputs(build)
-	sources := slices.Sorted(maps.Keys(contents))
-	extra := make(map[string]bool)
-	for _, src := range sources {
+	binary := r.Kind() == BinaryKind
+	refs := make(map[string][]string, len(contents))
+	for _, src := range slices.Sorted(maps.Keys(contents)) {
 		info, err := srcs.analyze(contents[src])
-		if err == nil {
+		if err == nil && !binary {
 			err = info.StringImportErr
 		}
 		if err != nil {
-			return fmt.Errorf("%s: %v; use a string literal or write this d_library by hand and add # gazelle:exclude", src, err)
+			return fmt.Errorf("%s: %v; use a string literal or write this %s by hand and add # gazelle:exclude", src, err, r.Kind())
 		}
-		for _, raw := range info.StringImports {
-			ref := path.Clean(raw)
-			switch {
-			case strings.ContainsAny(ref, "/\\"):
-				return fmt.Errorf("%s reads %q outside this directory; move it here or write this d_library by hand and add # gazelle:exclude", src, raw)
-			case tracked[ref]:
-			case genOuts[ref], present[ref]:
-				extra[ref] = true
-			default:
-				return fmt.Errorf("%s reads %q, which is missing from this directory and is not a genrule output here", src, raw)
-			}
+		refs[src] = info.StringImports
+		if binary {
+			refs[src] = slices.DeleteFunc(slices.Clone(info.StringImports), func(ref string) bool { return strings.ContainsAny(path.Clean(ref), "/\\") })
 		}
 	}
-	for _, old := range existingStringSrcs(build, r.Name()) {
-		if !tracked[old] && (present[old] || genOuts[old] || strings.Contains(old, ":")) {
-			extra[old] = true
-		}
-	}
-	if len(extra) == 0 {
-		return nil
-	}
-	r.SetAttr("string_srcs", slices.Sorted(maps.Keys(extra)))
-	return nil
-}
-
-func existingStringSrcs(build *rule.File, name string) []string {
-	if build == nil {
-		return nil
-	}
-	for _, r := range build.Rules {
-		if r.Kind() == LibraryKind && r.Name() == name {
-			return r.AttrStrings("string_srcs")
-		}
-	}
-	return nil
+	return entries.SetFileRefs(r, "string_srcs", nil, refs)
 }
 
 func init() { common.RegisterLanguage(NewLanguage) }

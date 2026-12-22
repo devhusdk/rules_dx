@@ -1,7 +1,7 @@
-use quality_finding::{ColumnEncoding, TextPosition, ToolSeverity};
+use quality_finding::{ColumnEncoding, ToolSeverity};
 
 use quality_finding::common::{
-    FileFinding, ParseError, as_text, code_name, excerpt, finding, require_findings,
+    FileFinding, ParseError, as_text, code_name, excerpt, finding, json_position, require_findings,
 };
 
 const TOOL: &str = "phpstan";
@@ -98,11 +98,6 @@ fn one(path: &str, message: &serde_json::Value) -> Result<FileFinding, ParseErro
         .get("message")
         .and_then(serde_json::Value::as_str)
         .ok_or_else(|| ParseError::shape(TOOL, format!("{path} message is not text")))?;
-    let line = message
-        .get("line")
-        .and_then(serde_json::Value::as_u64)
-        .unwrap_or(1)
-        .max(1);
     let rule = message
         .get("identifier")
         .and_then(serde_json::Value::as_str)
@@ -128,7 +123,7 @@ fn one(path: &str, message: &serde_json::Value) -> Result<FileFinding, ParseErro
         rule,
         full,
         severity,
-        TextPosition { line, column: 1 },
+        json_position(message),
         ColumnEncoding::Scalars,
     ))
 }

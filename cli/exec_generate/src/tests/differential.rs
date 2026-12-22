@@ -2,7 +2,6 @@ use super::*;
 use core::cell::Cell;
 use dx_testing::Seeded;
 use std::collections::BTreeMap;
-use std::ffi::OsString;
 use std::path::PathBuf;
 
 const STEPS: usize = 30;
@@ -120,14 +119,14 @@ impl World {
             ),
             ("ex/lib/ex.ex".to_owned(), "defmodule Ex do\nend\n".to_owned()),
             ("proto/m.proto".to_owned(), "syntax = \"proto3\";\npackage p;\nmessage M {}\n".to_owned()),
-            (".dx/local/scratch/seed".to_owned(), String::new()),
+            (".cache/dx/scratch/seed".to_owned(), String::new()),
         ] {
             put(&workspace, &rel, &text);
         }
         for (target, link) in [
             (root.join("shared"), "ex/lib/shared"),
             (workspace.clone(), "ex/lib/loop"),
-            (workspace.join(".dx/local"), "py/state"),
+            (workspace.join(".cache/dx"), "py/state"),
             (workspace.join(".git"), "py/gitdir"),
         ] {
             dx_os_sys_core::fs::link_dir(&target, &workspace.join(link)).expect("link a tree");
@@ -376,8 +375,8 @@ impl World {
             }
             15 => {
                 let word = self.word();
-                self.write(&format!(".dx/local/scratch/{word}"), &word);
-                (format!("write .dx/local/scratch/{word}"), Expect::Hit)
+                self.write(&format!(".cache/dx/scratch/{word}"), &word);
+                (format!("write .cache/dx/scratch/{word}"), Expect::Hit)
             }
             16 => {
                 let word = self.word();
@@ -470,7 +469,7 @@ fn tree(root: &Path) -> BTreeMap<String, String> {
         };
         for entry in entries.filter_map(Result::ok) {
             let rel = dir.join(entry.file_name());
-            if rel == Path::new(".git") || rel == Path::new(".dx/local") {
+            if rel == Path::new(".git") || rel == Path::new(".cache/dx") {
                 continue;
             }
             let kind = entry.file_type().expect("file type");

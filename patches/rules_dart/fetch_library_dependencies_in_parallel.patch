@@ -1,4 +1,5 @@
 Upstream: none (rules_dx only: needs the parallel `watch` of our Bazel)
+Why: A pub package's library repository fetches the source repositories of each level of its dependency graph together (`ctx.watch` with several labels) instead of one after the other, so our Bazel also checks them together when the library repository comes from the remote repo contents cache. Not posted upstream: the second part needs our Bazel. `//patches/rules_dart/tests:dependency_graph_levels_test` and `:fetch_pubspec_dependencies_test` check the order of the walk
 
 diff -ruN a/dart/private/sdk_source_repo.bzl b/dart/private/sdk_source_repo.bzl
 --- a/dart/private/sdk_source_repo.bzl

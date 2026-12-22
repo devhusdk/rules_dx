@@ -9,6 +9,7 @@ use serde::Deserialize;
 
 use crate::base::base_text;
 use crate::vuln::{AdvisoryKind, VersionScope};
+use dx_error::line_at;
 use toml::de;
 
 pub use exception_apply::*;
@@ -91,7 +92,10 @@ impl SecurityPolicy {
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
 pub enum SecurityProblem {
     #[error("security.toml is invalid: {message}")]
-    InvalidToml { message: String },
+    InvalidToml {
+        line: Option<usize>,
+        message: String,
+    },
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -186,18 +190,6 @@ impl SecurityFile {
 #[must_use]
 pub(crate) fn or_unknown(value: &str) -> &str {
     if value.trim().is_empty() { "?" } else { value }
-}
-
-#[must_use]
-#[inline]
-pub fn line_of(text: &str, offset: usize) -> usize {
-    let end = offset.min(text.len());
-    1 + text
-        .as_bytes()
-        .iter()
-        .take(end)
-        .filter(|byte| **byte == b'\n')
-        .count()
 }
 
 #[inline]
@@ -323,24 +315,30 @@ pub(crate) fn cargo_assess(scope: &str, version: &str) -> VersionScope {
 }
 
 fn parse_file(text: &str) -> Result<SecurityFile, SecurityProblem> {
-    toml::from_str(text).map_err(|error: de::Error| SecurityProblem::InvalidToml {
-        message: toml_message(text, &error, error.message().to_owned()),
+    toml::from_str(text).map_err(|error: de::Error| {
+        let line = toml_line(text, &error);
+        SecurityProblem::InvalidToml {
+            line,
+            message: toml_message(line, error.message()),
+        }
     })
 }
 
-pub(crate) fn toml_message(text: &str, error: &de::Error, message: String) -> String {
-    match error.span() {
-        Some(span) => format!(
-            "invalid TOML at line {}: {message}",
-            line_of(text, span.start)
-        ),
-        None => message,
+pub(crate) fn toml_line(text: &str, error: &de::Error) -> Option<usize> {
+    error.span().map(|span| line_at(text, span.start))
+}
+
+pub(crate) fn toml_message(line: Option<usize>, message: &str) -> String {
+    match line {
+        Some(line) => format!("invalid TOML at line {line}: {message}"),
+        None => message.to_owned(),
     }
 }
 
 #[inline]
 pub fn load_security(text: Option<&str>) -> Result<SecurityPolicy, SecurityProblem> {
     let base_body = base_text("security").ok_or_else(|| SecurityProblem::InvalidToml {
+        line: None,
         message: "the security base is missing".to_owned(),
     })?;
     let base = parse_file(base_body)?;
@@ -360,7 +358,7 @@ fn build_policy(text: &str, file: SecurityFile, base: SecurityFile) -> SecurityP
             .exception
             .into_iter()
             .map(|entry| {
-                let line = line_of(text, entry.span().start);
+                let line = line_at(text, entry.span().start);
                 RiskException {
                     line,
                     ..entry.into_inner()
@@ -372,7 +370,7 @@ fn build_policy(text: &str, file: SecurityFile, base: SecurityFile) -> SecurityP
             .uncovered
             .into_iter()
             .map(|entry| {
-                let line = line_of(text, entry.span().start);
+                let line = line_at(text, entry.span().start);
                 UncoveredAcceptance {
                     line,
                     ..entry.into_inner()

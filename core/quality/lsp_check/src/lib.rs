@@ -39,7 +39,6 @@ struct Link {
 #[non_exhaustive]
 pub struct Options {
     pub language_id: String,
-    pub quiet: Duration,
     pub timeout: Duration,
 }
 
@@ -59,18 +58,16 @@ impl Diagnostic {
 }
 
 impl Link {
-    fn recv(&self, wait: Duration) -> Result<Option<Value>, String> {
-        let left = self.timeout.saturating_sub(self.started.elapsed());
-        match self.receiver.recv_timeout(wait.min(left)) {
+    fn recv(&self) -> Result<Option<Value>, String> {
+        let Some(left) = self.timeout.checked_sub(self.started.elapsed()) else {
+            return Ok(None);
+        };
+        match self.receiver.recv_timeout(left) {
             Ok(Ok(message)) => Ok(Some(message)),
             Ok(Err(error)) => Err(format!("read from server: {error}")),
             Err(RecvTimeoutError::Timeout) => Ok(None),
             Err(RecvTimeoutError::Disconnected) => Err("server closed its output".to_owned()),
         }
-    }
-
-    fn timed_out(&self) -> bool {
-        self.started.elapsed() >= self.timeout
     }
 }
 
@@ -106,7 +103,7 @@ where
     };
     handshake(&link, &mut server_in)?;
     let opened = open_files(&mut server_in, files, &options.language_id)?;
-    let latest = collect(&link, &mut server_in, &opened, options.quiet)?;
+    let latest = collect(&link, &mut server_in, &opened)?;
     drop(send(
         &mut server_in,
         &json!({"jsonrpc": "2.0", "id": 2i32, "method": "shutdown"}),
@@ -122,27 +119,18 @@ fn collect<W>(
     link: &Link,
     server_in: &mut W,
     opened: &BTreeMap<PathBuf, PathBuf>,
-    quiet: Duration,
 ) -> Result<BTreeMap<PathBuf, Vec<Diagnostic>>, String>
 where
     W: Write,
 {
     let mut latest: BTreeMap<PathBuf, Vec<Diagnostic>> = BTreeMap::new();
-    let mut last_publish = Instant::now();
-    loop {
-        let all_published = latest.len() == opened.len();
-        if all_published && last_publish.elapsed() >= quiet {
-            break;
-        }
-        if link.timed_out() {
+    while latest.len() < opened.len() {
+        let Some(message) = link.recv()? else {
             return Err(format!(
                 "timed out: diagnostics published for {} of {} files",
                 latest.len(),
                 opened.len()
             ));
-        }
-        let Some(message) = link.recv(Duration::from_millis(50u64))? else {
-            continue;
         };
         if message.get("method") == Some(&json!("textDocument/publishDiagnostics")) {
             let params = message.get("params").unwrap_or(&Value::Null);
@@ -151,7 +139,6 @@ where
                 && let Some(file) = opened.get(&path)
             {
                 drop(latest.insert(path, diagnostics_from(file, params)));
-                last_publish = Instant::now();
             }
         } else {
             answer_request(server_in, &message)?;
@@ -232,7 +219,7 @@ where
         }}),
     )?;
     loop {
-        match link.recv(Duration::from_millis(100u64))? {
+        match link.recv()? {
             Some(message)
                 if message.get("id") == Some(&json!(1i32)) && message.get("method").is_none() =>
             {
@@ -245,10 +232,7 @@ where
                 break;
             }
             Some(message) => answer_request(server_in, &message)?,
-            None if link.timed_out() => {
-                return Err("timed out waiting for initialize".to_owned());
-            }
-            None => {}
+            None => return Err("timed out waiting for initialize".to_owned()),
         }
     }
     send(

@@ -355,8 +355,14 @@ mod tests {
                 stamp: PathBuf::from("out/ok"),
             }
         );
-        for bad in [&["--set=a", "--set=b"][..], &["--bogus=1"], &["--set"]] {
-            assert!(CheckArgs::parse(strings(bad)).is_err(), "{bad:?}");
+        for (bad, want) in [
+            (&["--set=a", "--set=b"][..], "--set is given twice"),
+            (&["--bogus=1"], "unknown argument --bogus=1"),
+            (&["--set"], "unknown argument --set"),
+            (&["--set=a", "--stamp=ok"], "--ecosystem is missing"),
+        ] {
+            let error = CheckArgs::parse(strings(bad)).unwrap_err().to_string();
+            assert_eq!(error.lines().next(), Some(want));
         }
     }
 }

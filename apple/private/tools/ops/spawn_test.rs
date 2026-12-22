@@ -6,10 +6,15 @@ use dx_apple_ops::spawn::run;
 use dx_apple_ops::util::{Cmd, Output, Runner as _, System};
 use dx_apple_ops::xcode::{Tools, XCRUN};
 use dx_apple_ops_fake::{Fake, args, fail, ok};
+use dx_error::tool::Outcome;
 
 const UDID: &str = "6B1E0A62-37C2-4E4D-9E27-0A4C1E2F3B10";
 
 const BINARY: &str = "/bazel/bin/pkg/unit_test.runfiles/_main/pkg/unit_test";
+
+const DIRECTORY: &str = "/bazel/bin/pkg/unit_test.runfiles/_main";
+
+const ENTER: &str = "/bazel/bin/pkg/unit_test.runfiles/rules_dx/simulator_enter";
 
 fn devices(lines: &[&str]) -> String {
     format!("== Devices ==\n-- iOS 18.5 --\n{}\n", lines.join("\n"))
@@ -44,11 +49,25 @@ fn tools(fake: &Fake) -> Tools<'_> {
 }
 
 fn request() -> Vec<String> {
-    args(&["18.5", "iPhone 16"])
+    args(&[ENTER, "18.5", "iPhone 16"])
+}
+
+fn start(
+    fake: &Fake,
+    request: &[String],
+    vars: impl IntoIterator<Item = (OsString, OsString)>,
+) -> Outcome {
+    run(
+        &tools(fake),
+        Path::new(BINARY),
+        Path::new(DIRECTORY),
+        request,
+        vars,
+    )
 }
 
 #[test]
-fn a_test_gets_its_arguments_and_whole_environment_in_the_booted_template() {
+fn a_test_gets_its_directory_arguments_and_whole_environment_in_the_booted_template() {
     let fake = booted(|| ok(""));
     let vars = [
         ("TEST_TMPDIR", "/tmp/unit_test"),
@@ -57,16 +76,33 @@ fn a_test_gets_its_arguments_and_whole_environment_in_the_booted_template() {
         ("RUNFILES_DIR", "/bazel/bin/pkg/unit_test.runfiles"),
         ("GREETING", "hello = world\nagain"),
         ("EMPTY", ""),
+        ("PATH", ".:/usr/bin:/bin"),
     ];
-    let outcome = run(
-        &tools(&fake),
-        Path::new(BINARY),
-        &args(&["18.5", "iPhone 16", "--exact", "two words", ""]),
+    let outcome = start(
+        &fake,
+        &args(&[ENTER, "18.5", "iPhone 16", "--exact", "two words", ""]),
         vars.map(|(name, value)| (OsString::from(name), OsString::from(value))),
     );
     assert_eq!(outcome, Ok(0));
     let mut env = vec![("DEVELOPER_DIR".to_owned(), "/x/Developer".to_owned())];
-    env.extend(vars.map(|(name, value)| (format!("SIMCTL_CHILD_{name}"), value.to_owned())));
+    env.extend(
+        [
+            ("DYLD_INSERT_LIBRARIES", ENTER),
+            ("DX_SIMULATOR_DIRECTORY", DIRECTORY),
+            ("DX_SIMULATOR_PATH", ".:/usr/bin:/bin"),
+            (
+                "DYLD_LIBRARY_PATH",
+                "/x/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib",
+            ),
+            (
+                "DYLD_FALLBACK_FRAMEWORK_PATH",
+                "/x/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks:/x/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/PrivateFrameworks",
+            ),
+        ]
+        .into_iter()
+        .chain(vars)
+        .map(|(name, value)| (format!("SIMCTL_CHILD_{name}"), value.to_owned())),
+    );
     assert_eq!(
         fake.calls.borrow().last(),
         Some(&Cmd {
@@ -81,10 +117,7 @@ fn a_test_gets_its_arguments_and_whole_environment_in_the_booted_template() {
 fn the_exit_code_of_the_test_is_returned() {
     for code in [0u8, 1, 101, 139, 255] {
         let fake = booted(move || fail(i32::from(code), ""));
-        assert_eq!(
-            run(&tools(&fake), Path::new(BINARY), &request(), []),
-            Ok(code)
-        );
+        assert_eq!(start(&fake, &request(), []), Ok(code));
     }
 }
 
@@ -98,7 +131,7 @@ fn a_spawn_killed_by_a_signal_fails() {
         }),
         ..Output::default()
     });
-    let failure = run(&tools(&fake), Path::new(BINARY), &request(), []).unwrap_err();
+    let failure = start(&fake, &request(), []).unwrap_err();
     assert_eq!(failure.code, 1);
     assert!(failure.message.contains(BINARY), "{}", failure.message);
 }
@@ -121,7 +154,7 @@ fn a_test_never_runs_without_one_booted_template() {
         ),
     ] {
         let fake = simulator(devices(&lines), || ok(""));
-        let failure = run(&tools(&fake), Path::new(BINARY), &request(), []).unwrap_err();
+        let failure = start(&fake, &request(), []).unwrap_err();
         assert_eq!(failure.code, 2);
         assert!(failure.message.contains(wanted), "{}", failure.message);
         assert_eq!(fake.log(), ["simctl list devices"]);
@@ -131,9 +164,8 @@ fn a_test_never_runs_without_one_booted_template() {
 #[test]
 fn a_variable_that_is_not_utf8_is_named_instead_of_dropped() {
     let fake = booted(|| ok(""));
-    let failure = run(
-        &tools(&fake),
-        Path::new(BINARY),
+    let failure = start(
+        &fake,
         &request(),
         [(OsString::from("RAW"), OsString::from_vec(vec![0xff]))],
     )
@@ -144,10 +176,10 @@ fn a_variable_that_is_not_utf8_is_named_instead_of_dropped() {
 }
 
 #[test]
-fn a_request_names_the_runtime_and_the_device_type() {
+fn a_request_names_the_entry_library_the_runtime_and_the_device_type() {
     let fake = booted(|| ok(""));
-    for partial in [args(&[]), args(&["18.5"])] {
-        let failure = run(&tools(&fake), Path::new(BINARY), &partial, []).unwrap_err();
+    for partial in [args(&[]), args(&[ENTER]), args(&[ENTER, "18.5"])] {
+        let failure = start(&fake, &partial, []).unwrap_err();
         assert_eq!(failure.code, 2);
     }
     assert_eq!(fake.log(), Vec::<String>::new());

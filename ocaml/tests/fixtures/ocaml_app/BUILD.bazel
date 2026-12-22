@@ -4,7 +4,6 @@ package(default_visibility = ["//:__subpackages__"])
 
 exports_files(
     [
-        "BUILD.bazel",
         "README.md",
         "astring.BUILD.bazel",
         "ocaml_app.opam",

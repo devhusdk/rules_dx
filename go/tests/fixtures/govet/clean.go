@@ -1,4 +1,3 @@
-/* Package govet is a govet fixture. */
 package govet
 
 import "fmt"

@@ -48,7 +48,7 @@ def _validate_cgo(ctx):
     if err:
         fail(str(ctx.label) + ": " + err)
 
-_GO = dx_language_spec(what = "go_*", quality_specs = _DX_GO_SOURCE_SPECS, allow_files = True, toolchains = _CGO_TOOLCHAINS, validate = _validate_cgo)
+_GO = dx_language_spec(what = "go_*", quality_specs = _DX_GO_SOURCE_SPECS, allow_files = True, toolchains = _CGO_TOOLCHAINS, validate = _validate_cgo, wasm = True)
 
 _go_library_forward = dx_library_forward_rule(
     _GO,
@@ -130,7 +130,7 @@ def go_fuzz_test(name, *, srcs = None, target, visibility = None, tags = None, *
         engine = "go",
         target = target,
         test = True,
-        **kwargs
+        **kwargs,
     )
 
 def go_bench(name, *, srcs = None, visibility = None, tags = None, **kwargs):

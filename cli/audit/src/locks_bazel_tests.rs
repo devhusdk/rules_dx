@@ -620,3 +620,29 @@ fn bazel_input_failures_name_the_input_and_the_cause() {
     let expected: Vec<(&str, String)> = cases.iter().map(|case| (case.0, case.3.clone())).collect();
     assert_eq!(actual, expected);
 }
+
+#[test]
+fn problems_name_the_file_and_line_they_are_in() {
+    let bare_override = "\ngit_override(module_name = \"rules_bar\", remote = \"r\")\n";
+    let twice =
+        "bazel_dep(name = \"a\", version = \"1\")\nbazel_dep(name = \"a\", version = \"1\")\n";
+    let archive = "http_archive = use_repo_rule(\"@bazel_tools//tools/build_defs/repo:http.bzl\", \"http_archive\")\n\nhttp_archive(name = \"x\")\n";
+    let include = "include(\"//tools:deps.MODULE.bazel\")\n";
+    let dep = "bazel_dep(name = \"rules_cc\", version = \"2.0\")\n";
+    let root = |line| Location::new("MODULE.bazel").with_line(Some(line));
+    let included = Location::new("tools/deps.MODULE.bazel").with_line(Some(2));
+    let in_lock = Location::new("MODULE.bazel.lock");
+    let good = lock(&[]);
+    for (module, lock_text, want) in [
+        (bare_override, good.as_str(), root(2)),
+        (twice, good.as_str(), root(2)),
+        (archive, good.as_str(), root(3)),
+        (include, good.as_str(), included),
+        (dep, good.as_str(), in_lock.clone()),
+        ("", "{\n  broken", in_lock.with_line(Some(2))),
+    ] {
+        let read = |_: &str| -> Result<String, DxError> { Ok(bare_override.to_owned()) };
+        let error = parse_bazel_inputs(module, lock_text, &read).expect_err(module);
+        assert_eq!(error.location(), Some(&want), "{module}: {error}");
+    }
+}

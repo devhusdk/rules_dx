@@ -43,15 +43,22 @@ func TestScanJSTestConfig(t *testing.T) {
 		{"serializers", "{ snapshotSerializers: ['enzyme-to-json/serializer'] }\n", []string{"enzyme-to-json/serializer"}},
 		{"otherKeys", "{ testMatch: ['./a'], reporters: ['./r'] }\n", nil},
 		{"inString", "const s = 'setupFiles: [\"./a\"]';\n", nil},
+		{"inTemplate", "{ banner: `setupFiles: ['./no'] ${x ? `}` : '`'}`, setupFiles: ['./a'] }\n", []string{"./a"}},
+		{"afterQuotesInRegex", "{ testRegex: [/[/'\"`]/], setupFiles: ['./a'] }\n", []string{"./a"}},
+		{"afterDivision", "{ testTimeout: a / b, setupFiles: ['./a'] }\n", []string{"./a"}},
+		{"valueInComment", "{ setupFiles /* c */: [/* './no', */ './a'] }\n", []string{"./a"}},
+		{"cutShort", "{ globalSetup: './g', setupFiles: ['./a'", []string{"./g"}},
 		{"inComment", "// setupFiles: ['./a']\n/* globalSetup: './g' */\n", nil},
 		{"empty string", "{ globalSetup: '' }\n", nil},
 	}
 	for _, tc := range cases {
-		var got []string
-		ScanJSTestConfig([]byte(tc.source), func(s string) { got = append(got, s) })
-		if !reflect.DeepEqual(got, tc.want) {
-			t.Errorf("%s: ScanJSTestConfig = %q, want %q", tc.name, got, tc.want)
-		}
+		t.Run(tc.name, func(t *testing.T) {
+			var got []string
+			ScanJSTestConfig([]byte(tc.source), func(s string) { got = append(got, s) })
+			if !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("ScanJSTestConfig = %q, want %q", got, tc.want)
+			}
+		})
 	}
 }
 
@@ -71,8 +78,8 @@ func TestParseSourceImportRefs(t *testing.T) {
 
 func TestNewJestSetup(t *testing.T) {
 	root := t.TempDir()
-	if setup, msg := NewJestSetup(&config.Config{RepoRoot: t.TempDir()}, "app"); setup != nil || msg == "" {
-		t.Fatalf("NewJestSetup without a root package.json = %v, %q, want a preflight message", setup, msg)
+	if setup, err := NewJestSetup(&config.Config{RepoRoot: t.TempDir()}, "app"); setup != nil || err == nil {
+		t.Fatalf("NewJestSetup without a root package.json = %v, %v, want a preflight message", setup, err)
 	}
 	writeFiles(t, root, map[string]string{
 		"package.json":           `{"devDependencies": {"jest-cli": "1", "jest-junit": "1"}}`,
@@ -89,9 +96,9 @@ func TestNewJestSetup(t *testing.T) {
 		{"plain", "jest.config.json", false},
 		{"other", "", false},
 	} {
-		setup, msg := NewJestSetup(c, tc.pkg)
-		if setup == nil {
-			t.Fatalf("%s: NewJestSetup = %q", tc.pkg, msg)
+		setup, err := NewJestSetup(c, tc.pkg)
+		if err != nil {
+			t.Fatalf("%s: NewJestSetup: %v", tc.pkg, err)
 		}
 		r := rule.NewRule("typescript_test", "t")
 		setup.Apply(r)

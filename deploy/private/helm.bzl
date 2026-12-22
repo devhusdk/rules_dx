@@ -82,7 +82,7 @@ def helm_chart_deploy(name, chart, registry, version = "", repository = "", buil
         registry = registry,
         repository = repository,
         version = version,
-        **attrs
+        **attrs,
     )
 
     tool_deployment(name, [chart], build_mode, sbom, size_budget, attrs)

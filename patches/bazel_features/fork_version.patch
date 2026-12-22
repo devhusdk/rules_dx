@@ -1,4 +1,5 @@
 Upstream: none (rules_dx only: reads the version suffix of the devhusdk/bazel fork)
+Why: A `10.0.0-dxN` release of the `devhusdk/bazel` fork counts as Bazel 10.0.0. SemVer orders `dx9` before `pre`, so bazel_features turned off every feature that a `10.0.0-pre` build introduced; rules_cc then wrote toolchain include directories that path mapping could not rewrite, and compiles did not find the libc++ headers
 diff --git a/private/parse.bzl b/private/parse.bzl
 --- a/private/parse.bzl
 +++ b/private/parse.bzl

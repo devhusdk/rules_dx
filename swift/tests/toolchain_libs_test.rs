@@ -70,12 +70,7 @@ mod tests {
         for entry in fs::read_dir(&bin).unwrap_or_else(|error| panic!("{}: {error}", bin.display()))
         {
             let path = entry.expect("usr/bin entry").path();
-            let name = path
-                .file_name()
-                .unwrap_or_default()
-                .to_string_lossy()
-                .into_owned();
-            if name.starts_with("lldb") || name == "repl_swift" || !path.is_file() {
+            if !path.is_file() {
                 continue;
             }
             let resolved = canonical(&path);

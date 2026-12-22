@@ -113,6 +113,10 @@ FUNCTIONAL_CASES = [
         "absent": [],
         "windows_x86_64": True,
     },
+    split_case("hlint", "lint", "haskell", "clean", "//core/quality/testdata/split_sources:haskell_clean", "core/quality/testdata/split_sources/Clean.hs", "Avoid partial function"),
+    split_case("hlint", "lint", "haskell", "dirty", "//core/quality/testdata/split_sources:haskell_dirty", "core/quality/testdata/split_sources/Dirty.hs", "Avoid partial function"),
+    split_case("ormolu", "format", "haskell", "clean", "//core/quality/testdata/split_sources:haskell_clean", "core/quality/testdata/split_sources/Clean.hs", "file is not formatted"),
+    split_case("ormolu", "format", "haskell", "unformatted", "//core/quality/testdata/split_sources:haskell_unformatted", "core/quality/testdata/split_sources/Unformatted.hs", "file is not formatted"),
     split_case("topiary", "format", "ocaml", "clean", "//ocaml/tests/conformance:greet", "ocaml/tests/conformance/greet.ml", "file is not formatted", config = "default"),
     split_case("topiary", "format", "ocaml", "unformatted", "//ocaml/tests/conformance:format_dirty", "ocaml/tests/conformance/format_dirty.ml", "file is not formatted", config = "default"),
 ]

@@ -610,11 +610,7 @@ pub(super) fn scalafix_classpath(staged: &[&str], root: &Path) -> ScalafixClassp
 }
 
 fn extract_semanticdb(jar: &Path, into: &Path) -> Result<(), String> {
-    match std::fs::remove_dir_all(into) {
-        Ok(()) => {}
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
-        Err(err) => return Err(format!("clearing {}: {err}", into.display())),
-    }
+    dx_tool_sys::fs::remove_tree(into).map_err(|err| err.to_string())?;
     dx_archive::extract_matching(
         jar,
         dx_archive::Format::Zip,

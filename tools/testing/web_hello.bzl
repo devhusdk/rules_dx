@@ -40,7 +40,7 @@ def dx_web_app(build, library, library_srcs, srcs, tests, size, library_name = "
         name = "site",
         srcs = srcs + [":logo"],
         node_modules = "//:node_modules",
-        **kwargs
+        **kwargs,
     )
     for built in ["site", "site_ssr"] if kwargs.get("ssr_entry") else ["site"]:
         rebuilt_identical_test(

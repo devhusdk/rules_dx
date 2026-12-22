@@ -1,10 +1,8 @@
-"""Analysis tests for the clippy config dx binds in .dx/bazelrc."""
+"""Analysis test for the clippy config dx binds in .dx/bazelrc."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 
 visibility("private")
-
-_CLIPPY_TOML = str(Label("@rules_rust//rust/settings:clippy.toml"))
 
 def _bound_file_impl(ctx):
     env = analysistest.begin(ctx)
@@ -17,14 +15,8 @@ _bound_file_test = analysistest.make(
     attrs = {"expected": attr.string()},
 )
 
-_bound_dx_export_test = analysistest.make(
-    _bound_file_impl,
-    attrs = {"expected": attr.string()},
-    config_settings = {_CLIPPY_TOML: str(Label("//:typos.toml"))},
-)
-
 def clippy_config_tests(name):
-    """Checks the clippy setting reads the root clippy.toml, and can read a file exported only to //.dx."""
+    """Checks the clippy setting reads the root clippy.toml."""
     native.filegroup(
         name = name + "_setting",
         testonly = True,
@@ -34,15 +26,9 @@ def clippy_config_tests(name):
         name = name + "_root",
         size = "small",
         target_under_test = name + "_setting",
-        expected = str(Label("//:clippy.toml")),
-    )
-    _bound_dx_export_test(
-        name = name + "_dx_export",
-        size = "small",
-        target_under_test = name + "_setting",
-        expected = str(Label("//:typos.toml")),
+        expected = str(Label("@dx_workspace//:clippy.toml")),
     )
     native.test_suite(
         name = name,
-        tests = [name + "_root", name + "_dx_export"],
+        tests = [name + "_root"],
     )

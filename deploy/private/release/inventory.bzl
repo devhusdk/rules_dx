@@ -16,14 +16,10 @@ ShippedCratesInfo = provider(
 
 INVENTORY_SCHEMA = "shipped-inventory/v1"
 
-_BUNDLED_TEXTS = {"libz-sys": ["src/zlib/LICENSE"]}
-
 _WALKED_ATTRS = ["deps", "upstream"]
 
-def license_text_member(name, crate = ""):
+def license_text_member(name):
     """Returns whether a crate file path is a license text: LICENSE* at the root."""
-    if name in _BUNDLED_TEXTS.get(crate, []):
-        return True
     if "/" not in name:
         return license_text_name(name)
     return name.startswith("LICENSES/") and name.count("/") == 1
@@ -63,7 +59,7 @@ def _shipped_crates_aspect_impl(target, ctx):
         texts = [
             f
             for f in getattr(ctx.rule.files, "compile_data", [])
-            if f.owner.package == "" and license_text_member(f.owner.name, crate)
+            if f.owner.package == "" and license_text_member(f.owner.name)
         ]
         manifests = [
             f
@@ -194,11 +190,11 @@ def shipped_inventory(name, app, runtimes = [], **kwargs):
             name = name + "_runtimes",
             srcs = [":" + name],
             output_group = "runtimes",
-            **kwargs
+            **kwargs,
         )
     native.filegroup(
         name = name + "_texts",
         srcs = [":" + name],
         output_group = "texts",
-        **kwargs
+        **kwargs,
     )

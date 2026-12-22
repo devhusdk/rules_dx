@@ -68,6 +68,7 @@ Read [Scope defaults](scope-defaults.md) for details.
 - Without `--apply`, `format`, `lint` and `typecheck` share one Bazel build. Each phase still reports only its own targets, findings and exit code.
 - A check of `//...` in CI, or on a Bazel server with a heap below 8.5 GB, drops Bazel's analysis cache in the phases after `generate` to save memory. With a larger heap, a rerun on the same server reuses the cache.
 - The run stops when the scope is bad, `generate` fails, Bazel cannot run, or you cancel.
+- When something stops Bazel during the build that `format`, `lint` and `typecheck` share, such as the [`DX_STOP_AT`](README.md) time, each of them still reports what the build finished and fails. The `test` and `coverage` phases are skipped.
 - With `--apply`, the run also stops when a phase fails to compile. The remaining phases are skipped.
 - With `--apply`, dx runs `generate` again after `typecheck` when a phase wrote a file.
 - A check of `//...`, named or by default, ends with a `test` phase that runs every test. A check of a narrower scope has no `test` phase. `--apply` skips it.
@@ -109,7 +110,7 @@ To keep such a path, list it in `dx.toml`. An entry ending in `/` keeps everythi
 allow = ["assets/video.mp4", "testdata/big/"]
 ```
 
-A path the check finds fails the run with `build_output_in_change` and exit `1`, before Bazel starts. When `git` fails, dx exits `2` with `build_output_git_failed`. Outside a Git checkout, this check is skipped.
+A path the check finds fails the run with `build_output_in_change` and exit `1`, before Bazel starts. When `git` fails, dx exits `3` with `build_output_git_failed`. Outside a Git checkout, this check is skipped.
 
 ## Output
 
@@ -141,7 +142,8 @@ JSON has one `command_started` and one `command_finished` event. `command_finish
 | --- | --- |
 | `0` | Success. |
 | `1` | A phase failed or found changes, a capture was lost, verification failed, a commit subject failed, the change adds build output or a large file, or a report could not be written. |
-| `2` | Usage or scope error, or `git` failed in the build output check. |
+| `2` | Usage or scope error. |
+| `3` | `git` failed in the build output check, or dx could not read a path in the scope or create a temporary directory. |
 | Bazel's code | The phase that stopped the run keeps Bazel's code. |
 
 The `test` and `coverage` phases keep Bazel's code:

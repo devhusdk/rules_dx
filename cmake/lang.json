@@ -23,7 +23,6 @@
   "quality": {
     "bzl": "cmake/private/quality:cmake.bzl",
     "defaults": {
-      "audit": [],
       "format": [],
       "lint": [
         "cmakelint",

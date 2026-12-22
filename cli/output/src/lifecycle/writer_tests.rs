@@ -263,21 +263,16 @@ fn init_plan_event_shape() {
         hint: "h".to_owned(),
         kind: "override_conflict".to_owned(),
         line: 3,
-        strength: "advisory".to_owned(),
         subject: "rules_rust".to_owned(),
     };
     let event = init_plan_event(&finding).expect("event");
     assert_eq!(event["event"], "init_plan");
     assert_eq!(event["schema"], schema());
     assert_eq!(event["line"], 3u64);
-    assert_eq!(event["strength"], "advisory");
     assert_eq!(event["path"], "MODULE.bazel");
     assert_eq!(event.get("file"), None);
     finding.line = 0;
     assert_eq!(init_plan_event(&finding).expect("event").get("line"), None);
-    finding.strength = "bogus".to_owned();
-    let _error17 = init_plan_event(&finding).expect_err("expected an error");
-    finding.strength = "hard".to_owned();
     finding.file = String::new();
     let _error18 = init_plan_event(&finding).expect_err("expected an error");
 }
@@ -339,29 +334,4 @@ fn correlation_attaches_and_validates() {
     let _error22 = with_correlation(update, "has space").expect_err("expected an error");
     let prose = Value::String("Running lint".to_owned());
     let _error23 = with_correlation(prose, "update:cargo").expect_err("expected an error");
-}
-
-#[test]
-fn schema_is_four_eight_with_forward_compat() {
-    assert_eq!(SCHEMA_MAJOR, 4);
-    assert_eq!(SCHEMA_MINOR, 8);
-    assert_eq!(schema(), serde_json::json!({"major": 4u64, "minor": 8u64}));
-    assert!(!EVENTS.contains(&"test_case"));
-    assert!(!EVENTS.contains(&"mutation"));
-    let correlated = with_correlation(
-        operation_event("run", "execute", None).expect("op"),
-        "run://a:bin",
-    )
-    .expect("correlation");
-    let reparsed: serde_json::Map<String, Value> = serde_json::from_value(correlated).expect("map");
-    assert_eq!(
-        reparsed.get("command"),
-        Some(&Value::String("run".to_owned()))
-    );
-    assert_eq!(
-        reparsed.get("correlation"),
-        Some(&Value::String("run://a:bin".to_owned()))
-    );
-    let bare = operation_event("run", "execute", None).expect("bare");
-    assert_eq!(bare.get("correlation"), None);
 }

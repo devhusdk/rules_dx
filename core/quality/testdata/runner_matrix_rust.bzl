@@ -13,7 +13,7 @@ def _rust_case(name, edition = "2021", **kwargs):
         rustfmt_from_toolchain = True,
         edition_tools = ["rustfmt"],
         edition_values = [edition],
-        **kwargs
+        **kwargs,
     )
 
 _EDITION_GATE = "pub fn edition_gate() -> i32 {\n    let async = 1;\n    async\n}\n"

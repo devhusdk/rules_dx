@@ -6,7 +6,10 @@ use dx_adopt::dependency_sets::{
     Ecosystem, HexBackend, ResolvedSet, ResolvedTarget, Selection, cargo_fetch_repository,
     hex_backend,
 };
+use dx_atomic_fs::path_io::if_exists;
 use dx_ecosystems::Language;
+use dx_error::notice::NoticeCode;
+use dx_error::{DxError, Location};
 use dx_exec_core::common::{check_stdout_write, emit_built};
 use dx_output::{NoticeEvent, notice_event};
 use dx_path::label::Label;
@@ -15,9 +18,6 @@ use dx_plan::resolve::{QueryRunner, direct_inputs, run_label_query_file};
 use std::fs;
 use std::io::Write;
 use std::path::Path;
-
-pub(crate) const CODE_UPDATE_UNUSED: &str = "update_unused";
-pub(crate) const CODE_UPDATE_MISSING: &str = "update_missing";
 
 #[derive(Debug, Eq, PartialEq)]
 pub(super) struct Unused {
@@ -111,8 +111,12 @@ impl<'q> Graph<'q> {
     }
 }
 
-fn depcheck_language(set: &ResolvedSet) -> Result<Option<Language>, dx_adopt::AdoptError> {
-    let prefer = match (set.ecosystem, hex_backend(set)?) {
+fn depcheck_language(set: &ResolvedSet) -> Result<Option<Language>, DxError> {
+    let prefer = match (
+        set.ecosystem,
+        hex_backend(set)
+            .map_err(|error| DxError::failure(error.to_string()).with_location(error.location()))?,
+    ) {
         (Ecosystem::Hex, Some(HexBackend::Rebar3)) => Some(Language::Erlang),
         _ => None,
     };
@@ -146,9 +150,15 @@ fn graph_only(ecosystem: Ecosystem) -> bool {
     ecosystem.graph_only()
 }
 
-fn uv_hub(workspace: &Path, manifest: &str) -> Option<String> {
-    let text = fs::read_to_string(workspace.join("MODULE.bazel")).ok()?;
-    let module = dx_module_bazel::ModuleFile::parse(&text).ok()?;
+fn module_text(workspace: &Path) -> Result<String, DxError> {
+    dx_module_bazel::read_module(&workspace.join("MODULE.bazel")).map_err(|error| {
+        DxError::infra(error.to_string())
+            .with_location(Some(Location::within(workspace, error.path())))
+    })
+}
+
+fn uv_hub(module_text: &str, manifest: &str) -> Option<String> {
+    let module = dx_module_bazel::ModuleFile::parse(module_text).ok()?;
     let projects = module.uv_projects().ok()?;
     let project = projects.iter().find(|project| {
         dx_module_bazel::label_path(project.pyproject)
@@ -157,21 +167,26 @@ fn uv_hub(workspace: &Path, manifest: &str) -> Option<String> {
     Some(project.hub_name.to_owned())
 }
 
-fn nuget_hubs(workspace: &Path, set: &ResolvedSet) -> Vec<String> {
+fn nuget_hubs(workspace: &Path, set: &ResolvedSet) -> Result<Vec<String>, DxError> {
     let Some(lock) = set.locks.iter().find(|lock| lock.ends_with(".lock.json")) else {
-        return Vec::new();
+        return Ok(Vec::new());
     };
-    let Ok(text) = fs::read_to_string(workspace.join(lock)) else {
-        return Vec::new();
-    };
-    let Ok(serde_json::Value::Object(root)) = serde_json::from_str::<serde_json::Value>(&text)
+    let Some(text) = if_exists(fs::read_to_string(workspace.join(lock))).map_err(|error| {
+        DxError::from_io(format!("read {lock}: {error}"), &error)
+            .with_location(Some(Location::new(lock.as_str())))
+    })?
     else {
-        return Vec::new();
+        return Ok(Vec::new());
     };
+    let root: serde_json::Value = serde_json::from_str(&text).map_err(|error| {
+        DxError::failure(format!("read {lock}: {error}")).with_location(Some(
+            Location::new(lock.as_str()).with_line(Some(error.line())),
+        ))
+    })?;
     let Some(groups) = root.get("groups").and_then(serde_json::Value::as_object) else {
-        return Vec::new();
+        return Ok(Vec::new());
     };
-    groups
+    Ok(groups
         .keys()
         .map(|group| {
             if group == "main" {
@@ -180,7 +195,7 @@ fn nuget_hubs(workspace: &Path, set: &ResolvedSet) -> Vec<String> {
                 format!("@{}.{group}", set.name)
             }
         })
-        .collect()
+        .collect())
 }
 
 fn label_key(label: &str) -> Option<String> {
@@ -203,30 +218,28 @@ fn manifest_dir(manifest: &str) -> &str {
     manifest.rsplit_once('/').map_or("", |(dir, _)| dir)
 }
 
-fn used_labels(
-    target: &ResolvedTarget,
+fn hub_scope(
+    workspace: &Path,
+    set: &ResolvedSet,
     manifest: &str,
-    graph: &Graph<'_>,
-) -> Option<BTreeMap<String, String>> {
-    let workspace = graph.workspace;
-    let scope = match target.set.ecosystem {
+) -> Result<Option<String>, DxError> {
+    Ok(match set.ecosystem {
         Ecosystem::Cargo => {
-            format!("@{}//...", cargo_fetch_repository(workspace, &target.set)?)
+            cargo_fetch_repository(workspace, set).map(|hub| format!("@{hub}//..."))
         }
-        Ecosystem::Maven => {
-            format!("@{}//:*", target.set.repository.as_deref()?)
+        Ecosystem::Maven => set.repository.as_deref().map(|hub| format!("@{hub}//:*")),
+        Ecosystem::Uv => {
+            uv_hub(&module_text(workspace)?, manifest).map(|hub| format!("@{hub}//..."))
         }
-        Ecosystem::Uv => format!("@{}//...", uv_hub(workspace, manifest)?),
-        Ecosystem::Npm => format!("//{}:*", manifest_dir(manifest)),
+        Ecosystem::Npm => Some(format!("//{}:*", manifest_dir(manifest))),
         Ecosystem::Nuget => {
-            let hubs = nuget_hubs(workspace, &target.set);
-            if hubs.is_empty() {
-                return None;
-            }
-            hubs.iter()
-                .map(|hub| format!("{hub}//..."))
-                .collect::<Vec<_>>()
-                .join(" + ")
+            let hubs = nuget_hubs(workspace, set)?;
+            (!hubs.is_empty()).then(|| {
+                hubs.iter()
+                    .map(|hub| format!("{hub}//..."))
+                    .collect::<Vec<_>>()
+                    .join(" + ")
+            })
         }
         Ecosystem::Bazel
         | Ecosystem::Ruby
@@ -245,10 +258,17 @@ fn used_labels(
         | Ecosystem::SwiftPm
         | Ecosystem::Cabal
         | Ecosystem::Ansible
-        | Ecosystem::Bicep => return None,
-    };
+        | Ecosystem::Bicep => None,
+    })
+}
+
+fn used_labels(
+    target: &ResolvedTarget,
+    scope: &str,
+    graph: &Graph<'_>,
+) -> Option<BTreeMap<String, String>> {
     let deps = graph.direct_deps()?;
-    let mut labels = graph.labels(&scope)?;
+    let mut labels = graph.labels(scope)?;
     labels.retain(|label| deps.contains(label.as_str()));
     if target.set.ecosystem == Ecosystem::Cargo {
         let mut used = BTreeMap::new();
@@ -270,9 +290,8 @@ fn used_labels(
     Some(used)
 }
 
-fn maven_declared(workspace: &Path, repository: &str) -> Option<Vec<dx_depcheck::DeclaredDep>> {
-    let text = fs::read_to_string(workspace.join("MODULE.bazel")).ok()?;
-    let module = dx_module_bazel::ModuleFile::parse(&text).ok()?;
+fn maven_declared(text: &str, repository: &str) -> Option<Vec<dx_depcheck::DeclaredDep>> {
+    let module = dx_module_bazel::ModuleFile::parse(text).ok()?;
     let mut out = Vec::new();
     for artifact in module.maven_artifacts_of(repository).ok()? {
         let mut parts = artifact.value.split(':');
@@ -340,17 +359,23 @@ fn find_unused_in_graph(
     path: &Path,
     workspace: &Path,
     used: &BTreeMap<String, String>,
-) -> Option<Vec<dx_depcheck::UnusedDep>> {
+) -> Result<Option<Vec<dx_depcheck::UnusedDep>>, DxError> {
     let ecosystem = target.set.ecosystem;
     let declared = if ecosystem == Ecosystem::Maven {
-        maven_declared(workspace, target.set.repository.as_deref()?)?
+        let text = module_text(workspace)?;
+        target
+            .set
+            .repository
+            .as_deref()
+            .and_then(|repository| maven_declared(&text, repository))
     } else {
-        dx_depcheck::declared(eco, path).ok()?
+        let declared = dx_depcheck::declared(eco, path)
+            .map_err(|error| depcheck_failed(workspace, manifest, None, error))?;
+        Some(declared)
     };
     let dir = manifest_dir(manifest);
-    Some(
-        declared
-            .into_iter()
+    Ok(declared.map(|deps| {
+        deps.into_iter()
             .filter(|dep| {
                 !dep_keys(ecosystem, dir, dep)
                     .iter()
@@ -360,8 +385,8 @@ fn find_unused_in_graph(
                 name: dep.name,
                 line: dep.line,
             })
-            .collect(),
-    )
+            .collect()
+    }))
 }
 
 fn go_repo_name(module: &str) -> String {
@@ -401,15 +426,19 @@ fn named_in_deps(
         .collect()
 }
 
+fn readable(resolved: &[ResolvedTarget]) -> impl Iterator<Item = &ResolvedTarget> {
+    resolved.iter().filter(|target| target.set.unread.is_none())
+}
+
 pub(super) fn find(
     workspace: &Path,
     resolved: &[ResolvedTarget],
     query: &dyn QueryRunner,
     startup: &[String],
-) -> Result<Vec<Unused>, dx_adopt::AdoptError> {
+) -> Result<Vec<Unused>, DxError> {
     let graph = Graph::new(workspace, query, startup);
     let mut out = Vec::new();
-    for target in resolved {
+    for target in readable(resolved) {
         let Some(eco) = depcheck_language(&target.set)? else {
             continue;
         };
@@ -417,9 +446,12 @@ pub(super) fn find(
         for manifest in &target.set.manifests {
             let path = workspace.join(manifest);
             let root = path.parent().unwrap_or(workspace);
-            let from_graph = used_labels(target, manifest, &graph).and_then(|used| {
-                find_unused_in_graph(target, eco, manifest, &path, workspace, &used)
-            });
+            let used = hub_scope(workspace, &target.set, manifest)?
+                .and_then(|scope| used_labels(target, &scope, &graph));
+            let from_graph = match used {
+                Some(used) => find_unused_in_graph(target, eco, manifest, &path, workspace, &used)?,
+                None => None,
+            };
             let found = match from_graph {
                 Some(found) => found,
                 None if graph_only(target.set.ecosystem) => continue,
@@ -429,7 +461,7 @@ pub(super) fn find(
                     root,
                     &named_in_deps(target, eco, &path, &graph),
                 )
-                .map_err(|error| depcheck_failed(workspace, manifest, None, &error))?,
+                .map_err(|error| depcheck_failed(workspace, manifest, None, error))?,
             };
             for dep in found {
                 let wanted = match target.request {
@@ -458,25 +490,32 @@ fn depcheck_failed(
     workspace: &Path,
     manifest: &str,
     lock: Option<&str>,
-    error: &dx_depcheck::DepcheckError,
-) -> dx_adopt::AdoptError {
+    error: dx_depcheck::DepcheckError,
+) -> DxError {
     use dx_depcheck::DepcheckError::{LockIo, LockJson, LockParse, LockRegex, LockToml, SourcesIo};
-    let (path, detail) = match (error, lock) {
+    let (path, detail) = match (&error, lock) {
         (SourcesIo { path, source }, _) => (
             posix(path.strip_prefix(workspace).unwrap_or(path)),
             format!("unreadable sources: {source}"),
         ),
-        (&(LockIo(_) | LockJson(_) | LockParse(_) | LockRegex(_) | LockToml(_)), Some(lock)) => {
-            (lock.to_owned(), error.to_string())
-        }
+        (
+            &(LockIo(_) | LockJson(_) | LockParse(_) | LockRegex(_) | LockToml { .. }),
+            Some(lock),
+        ) => (lock.to_owned(), error.to_string()),
         _ => (manifest.to_owned(), error.to_string()),
     };
-    dx_adopt::AdoptError::ReadFile { detail, path }
+    let line = error.line();
+    DxError::new(
+        DxError::from(error).kind(),
+        format!("read {path}: {detail}"),
+    )
+    .with_location(Some(Location::new(path).with_line(line)))
 }
 
-fn lock_file_name(set: &ResolvedSet) -> Result<&'static str, dx_adopt::AdoptError> {
+fn lock_file_name(set: &ResolvedSet) -> Result<&'static str, DxError> {
     if set.ecosystem == Ecosystem::Hex {
-        return dx_adopt::lock_hubs::lock_of("hex");
+        return dx_adopt::lock_hubs::lock_of("hex")
+            .map_err(|error| DxError::failure(error.to_string()).with_location(error.location()));
     }
     Ok(set.ecosystem.lockfiles().first().map_or("", String::as_str))
 }
@@ -486,10 +525,10 @@ pub(super) fn find_missing(
     resolved: &[ResolvedTarget],
     query: &dyn QueryRunner,
     startup: &[String],
-) -> Result<Vec<Missing>, dx_adopt::AdoptError> {
+) -> Result<Vec<Missing>, DxError> {
     let graph = Graph::new(workspace, query, startup);
     let mut out = Vec::new();
-    for target in resolved {
+    for target in readable(resolved) {
         let Some(eco) = depcheck_language(&target.set)? else {
             continue;
         };
@@ -497,7 +536,7 @@ pub(super) fn find_missing(
         let set = target.set.name.as_str();
         let excepted: Vec<String> = Vec::new();
         if ecosystem == Ecosystem::Cargo {
-            missing_hubs(&graph, target, eco, &excepted, &mut out);
+            missing_hubs(&graph, target, eco, &excepted, &mut out)?;
         }
         let lock_name = lock_file_name(&target.set)?;
         let lock = target.set.locks.iter().find(|lock| {
@@ -525,7 +564,7 @@ pub(super) fn find_missing(
                 _ => dx_depcheck::find_missing_go(&path, root, &excepted),
             };
             let found_next = found.map_err(|error| {
-                depcheck_failed(workspace, manifest, lock.map(String::as_str), &error)
+                depcheck_failed(workspace, manifest, lock.map(String::as_str), error)
             })?;
             let dir = Path::new(manifest)
                 .parent()
@@ -568,18 +607,19 @@ fn missing_hubs(
     eco: Language,
     excepted: &[String],
     out: &mut Vec<Missing>,
-) {
+) -> Result<(), DxError> {
     let workspace = graph.workspace;
     let ecosystem = target.set.ecosystem;
     let mut used = BTreeMap::new();
     let mut known = BTreeSet::new();
     for manifest in &target.set.manifests {
-        let Some(labels) = used_labels(target, manifest, graph) else {
+        let Some(labels) = hub_scope(workspace, &target.set, manifest)?
+            .and_then(|scope| used_labels(target, &scope, graph))
+        else {
             continue;
         };
-        let Ok(declared) = dx_depcheck::declared(eco, &workspace.join(manifest)) else {
-            continue;
-        };
+        let declared = dx_depcheck::declared(eco, &workspace.join(manifest))
+            .map_err(|error| depcheck_failed(workspace, manifest, None, error))?;
         let dir = manifest_dir(manifest);
         known.extend(
             declared
@@ -615,6 +655,7 @@ fn missing_hubs(
             via: Via::Label(consumer.to_owned()),
         });
     }
+    Ok(())
 }
 
 pub(super) fn emit_missing_text(out: &mut dyn Write, missing: &[Missing]) -> Result<(), i32> {
@@ -637,7 +678,7 @@ pub(super) fn emit_missing_json(out: &mut dyn Write, missing: &[Missing]) -> Res
             notice_event(&NoticeEvent {
                 scope: Some(vec![format!("{}:{}", item.set, item.name)]),
                 ..NoticeEvent::warning(
-                    CODE_UPDATE_MISSING,
+                    NoticeCode::UpdateMissing,
                     format!(
                         "{} is {} but not declared ({})",
                         item.name,
@@ -672,7 +713,7 @@ pub(super) fn emit_json(out: &mut dyn Write, unused: &[Unused]) -> Result<(), i3
             notice_event(&NoticeEvent {
                 scope: Some(vec![format!("{}:{}", item.set, item.name)]),
                 ..NoticeEvent::warning(
-                    CODE_UPDATE_UNUSED,
+                    NoticeCode::UpdateUnused,
                     format!(
                         "{} is unused (declared in {}:{})",
                         item.name, item.manifest, item.line
@@ -687,8 +728,9 @@ pub(super) fn emit_json(out: &mut dyn Write, unused: &[Unused]) -> Result<(), i3
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dx_adopt::dependency_sets::DependencySet;
+    use dx_adopt::dependency_sets::{DependencySet, DependencySetsError};
     use dx_adopt::lock_hubs;
+    use dx_error::ErrorKind;
     use dx_plan::resolve::QueryResult;
     use dx_test_scratch::write_file;
     use std::io;
@@ -772,6 +814,7 @@ mod tests {
                 locks: Vec::new(),
                 scopes: Vec::new(),
                 repository: None,
+                unread: None,
             }),
             request: Selection::Full,
         }
@@ -974,15 +1017,13 @@ mod tests {
     fn uv_set_asks_its_pip_hub() {
         let dir = dx_test_scratch::tempdir("dx-exec-update-");
         let root = dir.path();
-        write_file(
-            root,
-            "MODULE.bazel",
-            &format!(
-                "uv = use_extension(\"@rules_py//uv:extensions.bzl\", \"uv\")\nuv.project(hub_name = \"pypi\", lock = \"//py:{}\", pyproject = \"//py:{}\")\n",
-                Ecosystem::Uv.lockfile(),
-                manifest_of(Ecosystem::Uv)
-            ),
+        let module = format!(
+            "uv = use_extension(\"@rules_py//uv:extensions.bzl\", \"uv\")\nuv.project(hub_name = \"pypi\", lock = \"//py:{}\", pyproject = \"//py:{}\")\n",
+            Ecosystem::Uv.lockfile(),
+            manifest_of(Ecosystem::Uv)
         );
+        let bytes = [b"# caf\xe9\n".as_slice(), module.as_bytes()].concat();
+        fs::write(root.join("MODULE.bazel"), bytes).expect("module");
         write_file(
             root,
             &format!("py/{}", manifest_of(Ecosystem::Uv)),
@@ -1080,6 +1121,43 @@ mod tests {
             ),
             ["Serilog"]
         );
+    }
+
+    type NugetCase<'input> = (&'input [u8], Option<&'input [u8]>, Option<&'input str>);
+
+    #[test]
+    fn a_nuget_file_it_cannot_read_fails_and_an_absent_lock_does_not() {
+        let manifest = format!("dn/{}", manifest_of(Ecosystem::Nuget));
+        let lock = format!("dn/{}", Ecosystem::Nuget.lockfiles()[0]);
+        let good_manifest = "source https://api.nuget.org/v3/index.json\nnuget Serilog 3.0.0\n";
+        let good_lock = "{\"groups\": {\"main\": {}}}\n";
+        let cases: [NugetCase<'_>; 4] = [
+            (good_manifest.as_bytes(), None, None),
+            (
+                good_manifest.as_bytes(),
+                Some(b"<<<<<<< ours\n"),
+                Some(&lock),
+            ),
+            (good_manifest.as_bytes(), Some(b"\xff"), Some(&lock)),
+            (b"\xff", Some(good_lock.as_bytes()), Some(&manifest)),
+        ];
+        for (manifest_bytes, lock_bytes, want) in cases {
+            let dir = dx_test_scratch::tempdir("dx-exec-update-");
+            let root = dir.path();
+            write_file(root, &manifest, "");
+            fs::write(root.join(&manifest), manifest_bytes).expect("manifest");
+            if let Some(bytes) = lock_bytes {
+                fs::write(root.join(&lock), bytes).expect("lock");
+            }
+            let mut resolved = [target("nuget", Ecosystem::Nuget, &manifest)];
+            resolved[0].set.locks = vec![lock.clone()];
+            let labels = at_hub("nuget", "@{hub}//newtonsoft.json:newtonsoft.json\n");
+            let found = find(root, &resolved, &Labels(&labels), &[]);
+            match want {
+                Some(path) => assert_unread(found, ErrorKind::Failure, path),
+                None => assert_eq!(found.expect("no lock"), []),
+            }
+        }
     }
 
     #[test]
@@ -1235,31 +1313,97 @@ mod tests {
         assert!(matches!(found[0].via, Via::Label(_)));
     }
 
-    fn unreadable_path<T: core::fmt::Debug>(result: Result<T, dx_adopt::AdoptError>) -> String {
-        match result {
-            Err(dx_adopt::AdoptError::ReadFile { path, .. }) => path,
-            other => panic!("want a ReadFile error, got {other:?}"),
-        }
+    fn assert_unread<T>(result: Result<T, DxError>, kind: ErrorKind, path: &str)
+    where
+        T: core::fmt::Debug,
+    {
+        let error = result.expect_err("a file dx cannot use");
+        assert_eq!(error.kind(), kind, "{error:?}");
+        assert!(
+            error.message().starts_with(&format!("read {path}: ")),
+            "{error:?}"
+        );
     }
 
     #[test]
-    fn an_unparsable_manifest_or_lock_fails_naming_the_file() {
-        let cargo = manifest_of(Ecosystem::Cargo);
-        let lock = Ecosystem::Cargo.lockfile();
+    fn a_file_dx_cannot_use_is_named_and_exits_by_cause() {
+        enum Content {
+            Directory,
+            Missing,
+            Text(&'static str),
+        }
+        let manifest = format!("rs/{}", manifest_of(Ecosystem::Cargo));
+        let lock = format!("rs/{}", Ecosystem::Cargo.lockfile());
+        for (content, kind) in [
+            (Content::Text("[[package\n"), ErrorKind::Failure),
+            (Content::Missing, ErrorKind::Failure),
+            (Content::Directory, ErrorKind::Infra),
+        ] {
+            let dir = dx_test_scratch::tempdir("dx-exec-update-");
+            let root = dir.path();
+            let resolved = cargo_set(root, "[package]\nname = \"x\"\n");
+            write_file(root, &lock, "version = 3\n");
+            let path = root.join(&manifest);
+            fs::remove_file(&path).unwrap();
+            match content {
+                Content::Directory => fs::create_dir_all(&path).unwrap(),
+                Content::Missing => {}
+                Content::Text(text) => fs::write(&path, text).unwrap(),
+            }
+            assert_unread(find(root, &resolved, &NoQuery, &[]), kind, &manifest);
+            assert_unread(
+                find_missing(root, &resolved, &NoQuery, &[]),
+                kind,
+                &manifest,
+            );
+        }
         let dir = dx_test_scratch::tempdir("dx-exec-update-");
         let root = dir.path();
-        let resolved = cargo_set(root, "[package\n");
-        assert_eq!(
-            unreadable_path(find(root, &resolved, &NoQuery, &[])),
-            format!("rs/{cargo}")
+        let resolved = cargo_set(root, "[package]\nname = \"x\"\n");
+        write_file(root, &lock, "[[package\n");
+        assert_unread(
+            find_missing(root, &resolved, &NoQuery, &[]),
+            ErrorKind::Failure,
+            &lock,
         );
-        let lock_dir = dx_test_scratch::tempdir("dx-exec-update-");
-        let lock_root = lock_dir.path();
-        let lock_resolved = cargo_set(lock_root, "[package]\nname = \"x\"\n");
-        write_file(lock_root, &format!("rs/{lock}"), "[[package\n");
+    }
+
+    #[test]
+    fn a_set_dx_could_not_read_leaves_the_others_checked() {
+        let dir = dx_test_scratch::tempdir("dx-exec-update-");
+        let root = dir.path();
+        let mut resolved = cargo_set(root, "[package\n");
+        resolved[0].set.unread = Some(DependencySetsError::InvalidToml {
+            detail: "line 1".to_owned(),
+            line: Some(1),
+            rel: "rs/Cargo.toml".to_owned(),
+        });
+        write_file(root, &format!("rs/{}", Ecosystem::Cargo.lockfile()), "");
+        let go = format!("svc/{}", manifest_of(Ecosystem::Go));
+        write_file(
+            root,
+            &go,
+            "module example.com/svc\n\ngo 1.22\n\nrequire github.com/a/b v1.0.0\n",
+        );
+        write_file(
+            root,
+            "svc/main.go",
+            "package main\n\nimport \"github.com/c/d\"\n",
+        );
+        resolved.push(target("go", Ecosystem::Go, &go));
+        let unused = find(root, &resolved, &NoQuery, &[]).expect("unused");
+        let missing = find_missing(root, &resolved, &NoQuery, &[]).expect("missing");
         assert_eq!(
-            unreadable_path(find_missing(lock_root, &lock_resolved, &NoQuery, &[])),
-            format!("rs/{lock}")
+            unused
+                .iter()
+                .map(|dep| (dep.set.as_str(), dep.name.as_str()))
+                .chain(
+                    missing
+                        .iter()
+                        .map(|dep| (dep.set.as_str(), dep.name.as_str()))
+                )
+                .collect::<Vec<_>>(),
+            [("go", "github.com/a/b"), ("go", "github.com/c/d")]
         );
     }
 
@@ -1270,13 +1414,11 @@ mod tests {
             path: workspace.join("rs").join("src").join("lib.rs"),
             source: io::Error::other("denied"),
         };
-        match depcheck_failed(workspace, "rs/Cargo.toml", Some("rs/Cargo.lock"), &error) {
-            dx_adopt::AdoptError::ReadFile { path, detail } => {
-                assert_eq!(path, "rs/src/lib.rs");
-                assert_eq!(detail, "unreadable sources: denied");
-            }
-            other => panic!("want a ReadFile error, got {other:?}"),
-        }
+        assert_eq!(
+            depcheck_failed(workspace, "rs/Cargo.toml", Some("rs/Cargo.lock"), error),
+            DxError::infra("read rs/src/lib.rs: unreadable sources: denied")
+                .with_location(Some(Location::new("rs/src/lib.rs")))
+        );
     }
 
     #[test]

@@ -1,4 +1,5 @@
 Upstream: held (bazelbuild/rules_java)
+Why: `remotejdk_25` downloads the Eclipse Temurin build of the same OpenJDK version, which has no `jmods/`, instead of the Azul Zulu build, whose 88 MB `jmods/` directory no Java toolchain reads; Windows arm64 keeps Zulu, because Temurin has no build for it
 --- a/java/repositories.bzl
 +++ b/java/repositories.bzl
 @@ -342,34 +342,34 @@

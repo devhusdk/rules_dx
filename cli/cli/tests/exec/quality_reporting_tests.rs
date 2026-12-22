@@ -625,15 +625,11 @@ fn failed_report_write_keeps_stale_report_bytes() {
     let mut permissions = fs::metadata(&reports).expect("metadata").permissions();
     permissions.set_readonly(true);
     fs::set_permissions(&reports, permissions).expect("readonly");
+    dx_test_scratch::obey_permissions();
     let (code, _, err) =
         harness.run(&["lint", "--output=text", "--report=sarif=reports/out.sarif"]);
-    dx_os_sys::fs::make_writable(&reports);
+    dx_tool_sys::fs::make_writable(&reports);
     let report = fs::read_to_string(harness.workspace.join("reports/out.sarif")).expect("report");
-    if dx_test_scratch::running_as_root() {
-        assert_eq!(code, 0i32, "{err}");
-        assert_ne!(report, "stale\n");
-        return;
-    }
     assert_eq!(code, 1i32, "{err}");
     let message = format!(
         "failed to write sarif report to {}: Permission denied (os error 13)",

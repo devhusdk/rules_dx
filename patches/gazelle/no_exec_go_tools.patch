@@ -1,0 +1,113 @@
+Upstream: held (bazel-contrib/bazel-gazelle)
+Why: A `gazelle_binary` builds without Go programs that run in the build. `language/go` got its standard library list, `language/proto` its known imports and `github.com/bazelbuild/buildtools` its parser from one, so a cold build compiled the Go standard library for the exec platform as well, and `go_deps` fetched `golang.org/x/tools` for `goyacc`. The list is now written from the SDK's sources in Starlark, and the other files are the checked in copies. `go_deps` generates the build files of `github.com/bazelbuild/buildtools` for that, so targets that only its own build files define are gone unless a `gazelle_override` keeps them (held for bazel-contrib/bazel-gazelle)
+--- a/internal/bzlmod/default_gazelle_overrides.bzl
++++ b/internal/bzlmod/default_gazelle_overrides.bzl
+@@ -16,6 +16,9 @@
+ 
+ DEFAULT_BUILD_FILE_GENERATION_BY_PATH = {
+     "cel.dev/expr": "on",
++    # The checked in build files run goyacc from golang.org/x/tools to generate a
++    # parser that is also checked in.
++    "github.com/bazelbuild/buildtools": "clean",
+     "github.com/bazelbuild/remote-apis-sdks": "on",
+     "github.com/cncf/xds/go": "on",
+     "github.com/envoyproxy/protoc-gen-validate": "on",
+@@ -177,6 +180,10 @@
+ }
+ 
+ DEFAULT_BUILD_EXTRA_ARGS_BY_PATH = {
++    "github.com/bazelbuild/buildtools": [
++        # Don't look up the modules of imports that only its tools have.
++        "-external=static",
++    ],
+     "github.com/census-instrumentation/opencensus-proto": [
+         "-exclude=src",
+     ],
+--- a/language/go/def.bzl
++++ b/language/go/def.bzl
+@@ -8,26 +8,31 @@
+ 
+ def _std_package_list_impl(ctx):
+     go = go_context(ctx)
+-    args = ctx.actions.args()
+-    args.add_all([go.sdk.package_list, ctx.outputs.out])
+-    ctx.actions.run(
+-        inputs = [go.sdk.package_list],
+-        outputs = [ctx.outputs.out],
+-        executable = ctx.executable._gen_std_package_list,
+-        arguments = [args],
+-        mnemonic = "GoStdPackageList",
++    src_dir = go.sdk.root_file.dirname + "/src/"
++
++    def package_path(src):
++        return src.dirname[len(src_dir):] if src.dirname.startswith(src_dir) else None
++
++    # Written without a Go tool, which would need the standard library built for
++    # the exec platform too.
++    content = ctx.actions.args()
++    content.set_param_file_format("multiline")
++    content.add_all(["package golang", "var stdPackages = map[string]bool{"])
++    content.add_all(
++        go.sdk.srcs,
++        allow_closure = True,
++        format_each = "\t\"%s\": true,",
++        map_each = package_path,
++        uniquify = True,
+     )
++    content.add("}")
++    ctx.actions.write(ctx.outputs.out, content)
+     return [DefaultInfo(files = depset([ctx.outputs.out]))]
+ 
+ std_package_list = rule(
+     implementation = _std_package_list_impl,
+     attrs = {
+         "out": attr.output(mandatory = True),
+-        "_gen_std_package_list": attr.label(
+-            default = "//language/go/gen_std_package_list",
+-            cfg = "exec",
+-            executable = True,
+-        ),
+         "_go_context_data": attr.label(
+             default = "@io_bazel_rules_go//:go_context_data",
+         ),
+--- a/language/proto/BUILD.bazel
++++ b/language/proto/BUILD.bazel
+@@ -1,38 +1,7 @@
+ load("@io_bazel_rules_go//go:def.bzl", "go_library", "go_test")
+-load("//language/proto/gen:def.bzl", "known_imports")
+ 
+ # gazelle:exclude testdata
+ 
+-known_imports(
+-    name = "known_imports",
+-    src = "proto.csv",
+-    out = "known_imports.go",
+-    key = 0,
+-    package = "proto",
+-    value = 1,
+-    var = "knownImports",
+-)
+-
+-known_imports(
+-    name = "known_proto_imports",
+-    src = "proto.csv",
+-    out = "known_proto_imports.go",
+-    key = 0,
+-    package = "proto",
+-    value = 3,
+-    var = "knownProtoImports",
+-)
+-
+-known_imports(
+-    name = "known_go_imports",
+-    src = "proto.csv",
+-    out = "known_go_imports.go",
+-    key = 2,
+-    package = "proto",
+-    value = 3,
+-    var = "knownGoProtoImports",
+-)
+-
+ go_library(
+     name = "proto",
+     srcs = [

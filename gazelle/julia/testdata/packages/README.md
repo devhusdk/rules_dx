@@ -1,7 +1,8 @@
 # Julia Packages
 
 Each `Project.toml` with a `name` and a `src/<name>.jl` gets one
-`julia_library` named after the package, from `src/**/*.jl`, and a
+`julia_library` named after the package, from `src/**/*.jl` and the package
+extensions in `ext/**/*.jl`, and a
 `julia_test` when `test/runtests.jl` exists.
 
 A dependency resolves to the `julia_library` with its name. Standard

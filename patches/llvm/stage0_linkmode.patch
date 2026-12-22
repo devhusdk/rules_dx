@@ -1,5 +1,128 @@
 Upstream: hermeticbuild/hermetic-llvm#1000, hermeticbuild/hermetic-llvm#1055
+Why: Every stage0 runtime builds in the static linkmode, so the stage0 shared runtimes (glibc, musl, sanitizer `.shared` libraries) and the stage0 static ones share one configuration; linkmode changes only Windows stage0 builds, which have no stage0 shared runtimes. The stage1 shared libc++ and libunwind link objects compiled in stage0, so outside Windows they share one compile with the static runtimes (upstream: hermeticbuild/hermetic-llvm#1000, hermeticbuild/hermetic-llvm#1055; drop when an llvm release has them)
 
+diff --git a/3rd_party/llvm-project/x.x/libcxx/libcxx.BUILD.bazel b/3rd_party/llvm-project/x.x/libcxx/libcxx.BUILD.bazel
+index 29b8877..23938df 100644
+--- a/3rd_party/llvm-project/x.x/libcxx/libcxx.BUILD.bazel
++++ b/3rd_party/llvm-project/x.x/libcxx/libcxx.BUILD.bazel
+@@ -7,6 +7,7 @@ load("@llvm//3rd_party/llvm-project/22.x/libcxx:libcxx_headers.bzl", "LIBCXX_HEA
+ load("@llvm//3rd_party/llvm-project/23.x/libcxx:libcxx_headers.bzl", "LIBCXX_HEADERS_FILES_23")
+ load("@llvm//runtimes/cxxstdlib:libcxx_headers.bzl", "split_libcxx_headers")
+ load("@llvm//toolchain/runtimes:cc_runtime_shared_library.bzl", "cc_runtime_stage1_cxxstdlib_shared_library")
++load("@llvm//toolchain/runtimes:cc_runtime_stage0_deps.bzl", "cc_runtime_stage0_deps")
+ load("@llvm//toolchain/runtimes:cc_runtime_static_library.bzl", "cc_runtime_stage0_cxxstdlib_static_library", "cc_runtime_stage0_static_library")
+ load("@llvm-project//:vars.bzl", "LLVM_VERSION_MAJOR")
+ load("@rules_cc//cc:cc_library.bzl", "cc_library")
+@@ -664,6 +665,19 @@ copy_file(
+     visibility = ["//visibility:public"],
+ )
+ 
++cc_runtime_stage0_deps(
++    # Only :windows_static reads the linkmode, so elsewhere the shared runtime
++    # links the objects of the static one.
++    name = "libcxx.stage0_deps",
++    linkmode = select({
++        "@platforms//os:windows": "dynamic",
++        "//conditions:default": "static",
++    }),
++    deps = [
++        ":libcxx",
++    ],
++)
++
+ cc_runtime_stage1_cxxstdlib_shared_library(
+     name = "libcxx.shared.default",
+     shared_lib_name = "libc++.so.1",
+@@ -672,7 +686,7 @@ cc_runtime_stage1_cxxstdlib_shared_library(
+     ],
+     visibility = ["//visibility:public"],
+     deps = [
+-        ":libcxx",
++        ":libcxx.stage0_deps",
+     ],
+ )
+ 
+diff --git a/3rd_party/llvm-project/x.x/libcxxabi/libcxxabi.BUILD.bazel b/3rd_party/llvm-project/x.x/libcxxabi/libcxxabi.BUILD.bazel
+index da6322e..91d08a1 100644
+--- a/3rd_party/llvm-project/x.x/libcxxabi/libcxxabi.BUILD.bazel
++++ b/3rd_party/llvm-project/x.x/libcxxabi/libcxxabi.BUILD.bazel
+@@ -2,6 +2,7 @@ load("@bazel_lib//lib:copy_to_directory.bzl", "copy_to_directory")
+ load("@bazel_skylib//lib:selects.bzl", "selects")
+ load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
+ load("@llvm//toolchain/runtimes:cc_runtime_shared_library.bzl", "cc_runtime_libcxxabi_shared_library")
++load("@llvm//toolchain/runtimes:cc_runtime_stage0_deps.bzl", "cc_runtime_stage0_deps")
+ load("@llvm//toolchain/runtimes:cc_runtime_static_library.bzl", "cc_runtime_stage0_cxxstdlib_static_library")
+ load("@llvm-project//:vars.bzl", "LLVM_VERSION_MAJOR")
+ load("@rules_cc//cc:cc_library.bzl", "cc_library")
+@@ -191,6 +192,19 @@ copy_file(
+     visibility = ["//visibility:public"],
+ )
+ 
++cc_runtime_stage0_deps(
++    # Only :windows_static reads the linkmode, so elsewhere the shared runtime
++    # links the objects of the static one.
++    name = "libcxxabi.stage0_deps",
++    linkmode = select({
++        "@platforms//os:windows": "dynamic",
++        "//conditions:default": "static",
++    }),
++    deps = [
++        ":libcxxabi",
++    ],
++)
++
+ cc_runtime_libcxxabi_shared_library(
+     name = "libcxxabi.shared",
+     shared_lib_name = "libc++abi.so.1",
+@@ -199,5 +213,5 @@ cc_runtime_libcxxabi_shared_library(
+         "//conditions:default": [],
+     }),
+     visibility = ["//visibility:public"],
+-    deps = [":libcxxabi"],
++    deps = [":libcxxabi.stage0_deps"],
+ )
+diff --git a/3rd_party/llvm-project/x.x/libunwind/libunwind.BUILD.bazel b/3rd_party/llvm-project/x.x/libunwind/libunwind.BUILD.bazel
+index 1d5a3f5..2b0c988 100644
+--- a/3rd_party/llvm-project/x.x/libunwind/libunwind.BUILD.bazel
++++ b/3rd_party/llvm-project/x.x/libunwind/libunwind.BUILD.bazel
+@@ -1,6 +1,7 @@
+ load("@bazel_skylib//lib:selects.bzl", "selects")
+ load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
+ load("@llvm//toolchain/runtimes:cc_runtime_shared_library.bzl", "cc_runtime_stage1_shared_library")
++load("@llvm//toolchain/runtimes:cc_runtime_stage0_deps.bzl", "cc_runtime_stage0_deps")
+ load("@llvm//toolchain/runtimes:cc_runtime_static_library.bzl", "cc_runtime_stage0_static_library")
+ load("@rules_cc//cc:cc_library.bzl", "cc_library")
+ 
+@@ -191,6 +192,19 @@ copy_file(
+     visibility = ["//visibility:public"],
+ )
+ 
++cc_runtime_stage0_deps(
++    # Only :windows_static reads the linkmode, so elsewhere the shared runtime
++    # links the objects of the static one.
++    name = "libunwind.stage0_deps",
++    linkmode = select({
++        "@platforms//os:windows": "dynamic",
++        "//conditions:default": "static",
++    }),
++    deps = [
++        ":libunwind",
++    ],
++)
++
+ # Stage1 because libunwind.so must have CRTs
+ cc_runtime_stage1_shared_library(
+     name = "libunwind.shared",
+@@ -206,6 +220,6 @@ cc_runtime_stage1_shared_library(
+     }),
+     visibility = ["//visibility:public"],
+     deps = [
+-        ":libunwind",
++        ":libunwind.stage0_deps",
+     ],
+ )
+diff --git a/tests/runtime_reset/BUILD.bazel b/tests/runtime_reset/BUILD.bazel
+index 5a9af27..b7b8553 100644
 --- a/tests/runtime_reset/BUILD.bazel
 +++ b/tests/runtime_reset/BUILD.bazel
 @@ -1,4 +1,4 @@
@@ -8,7 +131,7 @@ Upstream: hermeticbuild/hermetic-llvm#1000, hermeticbuild/hermetic-llvm#1055
  
  bin_dir_probe(name = "probe")
  
-@@ -9,15 +9,21 @@
+@@ -9,15 +9,21 @@ stage0_bin_dir_probe(
      probe = ":probe",
  )
  
@@ -30,9 +153,11 @@ Upstream: hermeticbuild/hermetic-llvm#1000, hermeticbuild/hermetic-llvm#1055
      ],
      tags = ["manual"],
  )
+diff --git a/tests/runtime_reset/runtime_reset_test.bzl b/tests/runtime_reset/runtime_reset_test.bzl
+index aef4683..9a2e237 100644
 --- a/tests/runtime_reset/runtime_reset_test.bzl
 +++ b/tests/runtime_reset/runtime_reset_test.bzl
-@@ -20,6 +20,17 @@
+@@ -20,6 +20,17 @@ runtime_bin_dir_probe, _runtime_bin_dir_probe_internal = configure_builder_for_r
      "stage1",
  ).build()
  
@@ -50,101 +175,6 @@ Upstream: hermeticbuild/hermetic-llvm#1000, hermeticbuild/hermetic-llvm#1055
  def _stage0_bin_dir_probe_impl(ctx):
      return [DefaultInfo(files = depset([ctx.file.probe]))]
  
---- a/toolchain/runtimes/with_cfg_runtimes_common.bzl
-+++ b/toolchain/runtimes/with_cfg_runtimes_common.bzl
-@@ -56,9 +56,10 @@
-         runtime_stage,
-     )
- 
-+    # Linkmode changes only Windows stage0 builds, which have no stage0 shared runtimes.
-     builder.set(
-         Label("//runtimes:linkmode"),
--        linkmode,
-+        "static" if runtime_stage == "stage0" else linkmode,
-     )
- 
-     if sanitizers == False:
-diff --git a/3rd_party/llvm-project/x.x/libcxx/libcxx.BUILD.bazel b/3rd_party/llvm-project/x.x/libcxx/libcxx.BUILD.bazel
-index 498dee7..c901eb3 100644
---- a/3rd_party/llvm-project/x.x/libcxx/libcxx.BUILD.bazel
-+++ b/3rd_party/llvm-project/x.x/libcxx/libcxx.BUILD.bazel
-@@ -7,6 +7,7 @@ load("@llvm//3rd_party/llvm-project/22.x/libcxx:libcxx_headers.bzl", "LIBCXX_HEA
- load("@llvm//3rd_party/llvm-project/23.x/libcxx:libcxx_headers.bzl", "LIBCXX_HEADERS_FILES_23")
- load("@llvm//runtimes/cxxstdlib:libcxx_headers.bzl", "split_libcxx_headers")
- load("@llvm//toolchain/runtimes:cc_runtime_shared_library.bzl", "cc_runtime_stage1_asan_shared_library")
-+load("@llvm//toolchain/runtimes:cc_runtime_stage0_deps.bzl", "cc_runtime_stage0_deps")
- load("@llvm//toolchain/runtimes:cc_runtime_static_library.bzl", "cc_runtime_stage0_asan_static_library", "cc_runtime_stage0_static_library")
- load("@llvm-project//:vars.bzl", "LLVM_VERSION_MAJOR")
- load("@rules_cc//cc:cc_library.bzl", "cc_library")
-@@ -588,6 +589,19 @@ copy_file(
-     visibility = ["//visibility:public"],
- )
- 
-+cc_runtime_stage0_deps(
-+    # Only :windows_static reads the linkmode, so elsewhere the shared runtime
-+    # links the objects of the static one.
-+    name = "libcxx.stage0_deps",
-+    linkmode = select({
-+        "@platforms//os:windows": "dynamic",
-+        "//conditions:default": "static",
-+    }),
-+    deps = [
-+        ":libcxx",
-+    ],
-+)
-+
- cc_runtime_stage1_asan_shared_library(
-     name = "libcxx.shared.default",
-     shared_lib_name = "libc++.so.1",
-@@ -596,7 +610,7 @@ cc_runtime_stage1_asan_shared_library(
-     ],
-     visibility = ["//visibility:public"],
-     deps = [
--        ":libcxx",
-+        ":libcxx.stage0_deps",
-     ],
- )
- 
-diff --git a/3rd_party/llvm-project/x.x/libunwind/libunwind.BUILD.bazel b/3rd_party/llvm-project/x.x/libunwind/libunwind.BUILD.bazel
-index a197ba5..5d2a44a 100644
---- a/3rd_party/llvm-project/x.x/libunwind/libunwind.BUILD.bazel
-+++ b/3rd_party/llvm-project/x.x/libunwind/libunwind.BUILD.bazel
-@@ -1,6 +1,7 @@
- load("@bazel_skylib//lib:selects.bzl", "selects")
- load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
- load("@llvm//toolchain/runtimes:cc_runtime_shared_library.bzl", "cc_runtime_stage1_shared_library")
-+load("@llvm//toolchain/runtimes:cc_runtime_stage0_deps.bzl", "cc_runtime_stage0_deps")
- load("@llvm//toolchain/runtimes:cc_runtime_static_library.bzl", "cc_runtime_stage0_static_library")
- load("@rules_cc//cc:cc_library.bzl", "cc_library")
- 
-@@ -180,6 +181,19 @@ copy_file(
-     visibility = ["//visibility:public"],
- )
- 
-+cc_runtime_stage0_deps(
-+    # Only :windows_static reads the linkmode, so elsewhere the shared runtime
-+    # links the objects of the static one.
-+    name = "libunwind.stage0_deps",
-+    linkmode = select({
-+        "@platforms//os:windows": "dynamic",
-+        "//conditions:default": "static",
-+    }),
-+    deps = [
-+        ":libunwind",
-+    ],
-+)
-+
- # Stage1 because libunwind.so must have CRTs
- cc_runtime_stage1_shared_library(
-     name = "libunwind.shared",
-@@ -189,6 +203,6 @@ cc_runtime_stage1_shared_library(
-     ],
-     visibility = ["//visibility:public"],
-     deps = [
--        ":libunwind",
-+        ":libunwind.stage0_deps",
-     ],
- )
 diff --git a/tests/stage0_deps/BUILD.bazel b/tests/stage0_deps/BUILD.bazel
 new file mode 100644
 index 0000000..0b04793
@@ -254,10 +284,10 @@ index 0000000..d9c50b3
 +
 +stage0_deps_test = analysistest.make(_stage0_deps_test_impl)
 diff --git a/toolchain/runtimes/BUILD.bazel b/toolchain/runtimes/BUILD.bazel
-index f0c2534..4c5a1e2 100644
+index fef659a..c0b4b27 100644
 --- a/toolchain/runtimes/BUILD.bazel
 +++ b/toolchain/runtimes/BUILD.bazel
-@@ -323,6 +323,13 @@ bzl_library(
+@@ -319,6 +319,13 @@ bzl_library(
      ],
  )
  
@@ -312,3 +342,19 @@ index 0000000..318a60a
 +    },
 +    provides = [CcInfo],
 +)
+diff --git a/toolchain/runtimes/with_cfg_runtimes_common.bzl b/toolchain/runtimes/with_cfg_runtimes_common.bzl
+index 684a6d8..a6826bd 100644
+--- a/toolchain/runtimes/with_cfg_runtimes_common.bzl
++++ b/toolchain/runtimes/with_cfg_runtimes_common.bzl
+@@ -71,9 +71,10 @@ def configure_builder_for_runtimes(builder, runtime_stage, linkmode = "static",
+         runtime_stage,
+     )
+ 
++    # Linkmode changes only Windows stage0 builds, which have no stage0 shared runtimes.
+     builder.set(
+         Label("//runtimes:linkmode"),
+-        linkmode,
++        "static" if runtime_stage == "stage0" else linkmode,
+     )
+ 
+     for sanitizer in inherit_sanitizers:

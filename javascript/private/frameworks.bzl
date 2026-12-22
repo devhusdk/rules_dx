@@ -16,7 +16,7 @@ visibility(["//..."])
 _vite_tool_entry = dx_private_dep_rule(
     Label("//javascript/private:vite_tool_entry"),
     [DefaultInfo],
-    "Provides the script that runs one Vite build.",
+    "Provides the script that runs one Vite or Astro build.",
 )
 
 def dx_framework_jest_config_rule(ext, transform, doc):
@@ -121,12 +121,12 @@ _dx_framework_web_app = rule(
     },
 )
 
-def _dx_framework_tool(name, entry, tags, testonly):
-    """Declares the build tool of one framework build from its entry script forwarder and returns its label."""
+def _dx_framework_tool(name, tags, testonly):
+    """Declares the build tool of one framework build and returns its label."""
     entry_name = name + "_dx_tool_entry"
     tool = name + "_dx_tool"
     upstream = dx_upstream_tags(tags)
-    entry(
+    _vite_tool_entry(
         name = entry_name,
         tags = upstream,
         testonly = testonly,
@@ -148,14 +148,14 @@ def _dx_framework_tool(name, entry, tags, testonly):
     )
     return ":" + tool + "_build"
 
-def _dx_framework_vite_run(name, out, srcs, config, node_modules, packages, mnemonic, package_json, public, deps, visibility, tags, testonly, target_compatible_with, tool, ssr_entry = None):
+def _dx_framework_run(name, builder, out, srcs, config, node_modules, packages, mnemonic, package_json, public, deps, visibility, tags, testonly, target_compatible_with, tool, ssr_entry = None):
     env = {"VITE_TOOL_PACKAGE": native.package_name()}
     js_run_binary(
         resource_set = "mem_2g",
         name = name,
         srcs = list(srcs) + [config] + ([package_json] if package_json else []) + (public or []) + (deps or []) +
                [node_modules + "/" + package for package in packages],
-        args = ["build", out, config] + ([ssr_entry] if ssr_entry else []),
+        args = [builder, out, config] + ([ssr_entry] if ssr_entry else []),
         chdir = native.package_name(),
         env = env,
         mnemonic = mnemonic + "SsrBuild" if ssr_entry else mnemonic + "Build",
@@ -167,14 +167,14 @@ def _dx_framework_vite_run(name, out, srcs, config, node_modules, packages, mnem
         target_compatible_with = target_compatible_with,
     )
 
-def dx_framework_build(name, what, mnemonic, packages, srcs, config, node_modules, package_json = None, public = None, ssr_entry = None, deps = None, visibility = None, entry = _vite_tool_entry, **kwargs):
-    """Builds a framework app into `<name>`, plus `<name>_ssr` when `ssr_entry` is set."""
+def dx_framework_build(name, what, mnemonic, packages, srcs, config, node_modules, package_json = None, public = None, ssr_entry = None, deps = None, visibility = None, builder = "vite", **kwargs):
+    """Builds a framework app into `<name>`, plus `<name>_ssr` when `ssr_entry` is set. `builder` is the vite_tool builder, `vite` or `astro`."""
     tags = kwargs.get("tags", [])
-    testonly = kwargs.get("testonly", False)
+    testonly = kwargs.get("testonly")
     compatible = kwargs.get("target_compatible_with", None)
     dist = name + "_dist"
-    tool = _dx_framework_tool(name, entry, tags, testonly)
-    _dx_framework_vite_run(dist, dist + ".out", srcs, config, node_modules, packages, mnemonic, package_json, public, deps, ["//visibility:private"], tags, testonly, compatible, tool)
+    tool = _dx_framework_tool(name, tags, testonly)
+    _dx_framework_run(dist, builder, dist + ".out", srcs, config, node_modules, packages, mnemonic, package_json, public, deps, ["//visibility:private"], tags, testonly, compatible, tool)
     _dx_framework_web_app(name = name, dist = ":" + dist, what = what, visibility = visibility, **kwargs)
     if ssr_entry:
-        _dx_framework_vite_run(name + "_ssr", name + "_ssr", srcs, config, node_modules, packages, mnemonic, package_json, public, deps, visibility, tags, testonly, compatible, tool, ssr_entry = ssr_entry)
+        _dx_framework_run(name + "_ssr", builder, name + "_ssr", srcs, config, node_modules, packages, mnemonic, package_json, public, deps, visibility, tags, testonly, compatible, tool, ssr_entry = ssr_entry)

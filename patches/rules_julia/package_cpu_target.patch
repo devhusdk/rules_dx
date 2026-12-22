@@ -1,0 +1,134 @@
+Upstream: held (periareon/rules_julia)
+Why: `julia_library` and `pkg.from_manifest` take `cpu_target`, so the packages of the Julia tools rules_dx ships are precompiled for `generic` alone and not once more for each CPU target of the toolchain, which makes their `JuliaPrecompile` actions shorter
+--- a/julia/pkg/extensions.bzl
++++ b/julia/pkg/extensions.bzl
+@@ -6,6 +6,9 @@ load("//julia/pkg/private:version_spec.bzl", "parse_version", "parse_version_spe
+ _DEFAULT_PKG_SERVER = "https://pkg.julialang.org"
+ 
+ _FROM_MANIFEST_ATTRS = {
++    "cpu_target": attr.string(
++        doc = "The `cpu_target` of every package's `julia_library`. Defaults to the toolchain's.",
++    ),
+     "lockfile": attr.label(
+         doc = "A `Manifest.bazel.json` lockfile produced by `julia_pkg_resolve`. Mutually exclusive with `manifests`.",
+         allow_files = ["Manifest.bazel.json", ".json"],
+--- a/julia/pkg/private/pkg.bzl
++++ b/julia/pkg/private/pkg.bzl
+@@ -64,6 +64,7 @@ julia_library(
+         "@{prefix}__" + dep
+         for dep in DEPENDENCIES
+     ] + ARTIFACTS,
++    cpu_target = "{cpu_target}",
+     tags = [
+         "julia_pkg_version={version}",
+         "julia_pkg_uuid={uuid}",
+@@ -554,6 +555,7 @@ def _define_graph(*, attrs, prefix, minor, packages, annotations, config_setting
+         http_archive_args = {
+             "build_file_content": _PKG_BUILD_FILE.format(
+                 name = package_name,
++                cpu_target = attrs.cpu_target,
+                 dependencies = deps,
+                 artifact_deps = artifacts.deps,
+                 compatible_with = " + ".join([compatible_with] + artifacts.compatible),
+--- a/julia/private/julia.bzl
++++ b/julia/private/julia.bzl
+@@ -59,6 +59,7 @@ def _julia_library_impl(ctx):
+             toolchain_info = toolchain_info,
+             exec_toolchain_info = ctx.attr._julia_toolchain_exec[platform_common.ToolchainInfo],
+             artifact_depots = artifact_depots,
++            cpu_target = ctx.attr.cpu_target,
+         )
+         depots = depset([depot], transitive = [dep_depots])
+         runfiles = runfiles.merge(ctx.runfiles(files = [depot]))
+@@ -118,6 +119,13 @@ julia_library = rule(
+     ),
+     implementation = _julia_library_impl,
+     attrs = {
++        "cpu_target": attr.string(
++            doc = (
++                "The `JULIA_CPU_TARGET` to precompile the library for. Defaults to the " +
++                "toolchain's portable multi-versioned target for its architecture. A single " +
++                "target such as `generic` compiles faster."
++            ),
++        ),
+         "data": attr.label_list(
+             doc = "Additional files needed at runtime",
+             allow_files = True,
+--- a/julia/private/julia_common.bzl
++++ b/julia/private/julia_common.bzl
+@@ -618,7 +618,7 @@ def _run_driver(
+         **kwargs
+     )
+ 
+-def _precompile(ctx, *, name, includes, runfiles, dep_depots, toolchain_info, exec_toolchain_info, artifact_depots = None):
++def _precompile(ctx, *, name, includes, runfiles, dep_depots, toolchain_info, exec_toolchain_info, artifact_depots = None, cpu_target = None):
+     """Precompile a Julia package into a depot directory.
+ 
+     Args:
+@@ -631,6 +631,8 @@ def _precompile(ctx, *, name, includes, runfiles, dep_depots, toolchain_info, ex
+         exec_toolchain_info (ToolchainInfo): The Julia toolchain of the execution
+             platform, which runs the action.
+         artifact_depots (depset[str]): Artifact depots of dependencies.
++        cpu_target (str): The CPU targets of the package image, or None for the
++            toolchain's.
+ 
+     Returns:
+         File: The depot directory containing the package's compile cache.
+@@ -664,7 +666,7 @@ def _precompile(ctx, *, name, includes, runfiles, dep_depots, toolchain_info, ex
+         # Package images otherwise target the build host's CPU, which a
+         # machine with a different CPU (e.g. a remote executor) rejects.
+         env = {
+-            "JULIA_CPU_TARGET": toolchain_info.cpu_target,
++            "JULIA_CPU_TARGET": cpu_target or toolchain_info.cpu_target,
+             # An image is split into one object per compile thread, and Julia
+             # takes their number from the CPUs of the host.
+             "JULIA_IMAGE_THREADS": "1",
+--- a/julia/private/tests/library/BUILD.bazel
++++ b/julia/private/tests/library/BUILD.bazel
+@@ -18,6 +18,22 @@ precompile_cpu_target_test(
+     target_under_test = ":writelib",
+ )
+ 
++julia_library(
++    name = "one_target_lib",
++    srcs = ["src/one_target_lib.jl"],
++    cpu_target = "generic",
++)
++
++precompile_cpu_target_test(
++    name = "precompile_set_cpu_target_test",
++    cpu_target = "generic",
++    target_compatible_with = select({
++        "//julia/settings:version_1.10": ["@platforms//:incompatible"],
++        "//conditions:default": [],
++    }),
++    target_under_test = ":one_target_lib",
++)
++
+ precompile_cross_platform_test(
+     name = "precompile_cross_platform_test",
+     target_under_test = ":writelib",
+--- a/julia/private/tests/library/precompile_action_test.bzl
++++ b/julia/private/tests/library/precompile_action_test.bzl
+@@ -12,9 +12,14 @@ def _precompile_cpu_target_impl(ctx):
+     target = actions[0].env.get("JULIA_CPU_TARGET", "")
+     asserts.true(env, target, "JuliaPrecompile does not set JULIA_CPU_TARGET")
+     asserts.false(env, target == "native", "package images must not target the host CPU")
++    if ctx.attr.cpu_target:
++        asserts.equals(env, ctx.attr.cpu_target, target)
+     return analysistest.end(env)
+ 
+-precompile_cpu_target_test = analysistest.make(_precompile_cpu_target_impl)
++precompile_cpu_target_test = analysistest.make(
++    _precompile_cpu_target_impl,
++    attrs = {"cpu_target": attr.string()},
++)
+ 
+ def _precompile_cross_platform_impl(ctx):
+     env = analysistest.begin(ctx)
+--- /dev/null
++++ b/julia/private/tests/library/src/one_target_lib.jl
+@@ -0,0 +1,3 @@
++module one_target_lib
++
++end

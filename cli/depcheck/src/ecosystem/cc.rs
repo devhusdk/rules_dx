@@ -1,5 +1,4 @@
 use alloc::collections::BTreeMap;
-use std::fs;
 use std::path::Path;
 
 use crate::toml_util::{toml_bool, toml_string};
@@ -9,8 +8,8 @@ use super::{keyed_strings, lock_json, normalize_snake};
 
 #[inline]
 pub fn parse_cc_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    let text = fs::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
-    let data: toml::Value = toml::from_str(&text).map_err(DepcheckError::ManifestToml)?;
+    let text = dx_conflict::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
+    let data: toml::Value = toml::from_str(&text).map_err(DepcheckError::manifest_toml(&text))?;
     let mut deps = BTreeMap::new();
     let items = data
         .get("dep")

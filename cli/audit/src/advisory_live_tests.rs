@@ -1,6 +1,8 @@
 use super::{AdvisoryLoadError, load_advisories};
 use crate::advisory;
+use dx_error::{DxError, ErrorKind};
 use std::fs;
+use std::io;
 use std::path::Path;
 
 const TODAY: &str = "2026-01-15";
@@ -25,7 +27,7 @@ fn advisories_are_fetched_once_per_day_and_older_days_are_pruned() {
     let (workspace, upstream) = (temp.path().join("ws"), temp.path().join("mirror"));
     let source = advisory::advisory_source("cargo").expect("cargo source");
     mirror(&upstream, source, &osv_zip());
-    let stale = workspace.join(".dx/local/advisory/2026-01-14/cargo.json");
+    let stale = workspace.join(".cache/dx/advisory/2026-01-14/cargo.json");
     fs::create_dir_all(stale.parent().expect("parent")).expect("stale dir");
     fs::write(&stale, "[]").expect("stale");
     let base = advisory::file_url(&upstream).expect("file url");
@@ -35,7 +37,7 @@ fn advisories_are_fetched_once_per_day_and_older_days_are_pruned() {
     assert_eq!(first[0].package, "serde");
     assert!(
         workspace
-            .join(format!(".dx/local/advisory/{TODAY}/cargo.json"))
+            .join(format!(".cache/dx/advisory/{TODAY}/cargo.json"))
             .is_file()
     );
     assert!(!stale.exists());
@@ -66,4 +68,53 @@ fn advisories_are_fetched_once_per_day_and_older_days_are_pruned() {
         matches!(refused, AdvisoryLoadError::Fetch { .. }),
         "{refused}"
     );
+}
+
+#[test]
+fn a_load_error_keeps_the_kind_of_its_cause() {
+    let set = || "cargo".to_owned();
+    let read = |kind: io::ErrorKind| AdvisoryLoadError::Read {
+        rel: "cargo.json".to_owned(),
+        error: io::Error::from(kind),
+    };
+    let cases = [
+        (read(io::ErrorKind::PermissionDenied), ErrorKind::Infra),
+        (read(io::ErrorKind::NotFound), ErrorKind::Failure),
+        (
+            AdvisoryLoadError::Fetch {
+                set: set(),
+                family: set(),
+                detail: "offline".to_owned(),
+            },
+            ErrorKind::Infra,
+        ),
+        (
+            AdvisoryLoadError::OfflineRequired {
+                set: set(),
+                detail: "none".to_owned(),
+            },
+            ErrorKind::Infra,
+        ),
+        (
+            AdvisoryLoadError::Parse {
+                set: set(),
+                detail: "bad".to_owned(),
+            },
+            ErrorKind::Failure,
+        ),
+        (
+            AdvisoryLoadError::Unsupported { set: set() },
+            ErrorKind::Failure,
+        ),
+        (
+            AdvisoryLoadError::Utf8 {
+                set: set(),
+                rel: "cargo.json".to_owned(),
+            },
+            ErrorKind::Failure,
+        ),
+    ];
+    for (error, kind) in cases {
+        assert_eq!(DxError::from(&error).kind(), kind, "{error:?}");
+    }
 }

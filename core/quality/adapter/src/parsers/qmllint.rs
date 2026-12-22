@@ -131,7 +131,7 @@ fn convert(
                     format!("{}: {}", file.filename, record.message),
                 ));
             }
-            if record.id.is_empty() || record.line == Some(0) || record.column == Some(0) {
+            if record.id.is_empty() {
                 return Err(ParseError::shape(
                     TOOL,
                     format!("malformed record for {}", file.filename),
@@ -147,10 +147,7 @@ fn convert(
                     rule_id: record.id.clone(),
                     message: record.message.clone(),
                     severity,
-                    start: TextPosition {
-                        column: record.column.unwrap_or(1),
-                        line: record.line.unwrap_or(1),
-                    },
+                    start: TextPosition::reported(record.line, record.column),
                     end: None,
                     suggestions: Vec::new(),
                     encoding: ColumnEncoding::Utf16,
@@ -380,7 +377,7 @@ mod tests {
             let found = parse_qmllint(report.as_bytes(), Some(255i32), &["a.qml"], view)
                 .expect("parsed")
                 .remove(0);
-            assert_eq!(found.finding.start, TextPosition { column: 1, line: 1 });
+            assert_eq!(found.finding.start, TextPosition::FILE);
             assert_eq!(found.finding.rule_id, id);
             assert_eq!(found.finding.message, message);
         }
@@ -439,12 +436,6 @@ mod tests {
         assert!(lint(b"", Some(255i32), &["clean.qml"]).err().is_some());
         assert!(lint(b"not json", Some(255i32), &["x"]).err().is_some());
         assert!(lint(&[0xff], Some(255i32), &["x"]).err().is_some());
-        let zero = warning().replace("\"line\":3", "\"line\":0");
-        assert!(
-            lint(zero.as_bytes(), Some(255i32), &["warn.qml"])
-                .err()
-                .is_some()
-        );
         let unknown = warning().replace("\"warning\"", "\"loud\"");
         assert!(
             lint(unknown.as_bytes(), Some(255i32), &["warn.qml"])

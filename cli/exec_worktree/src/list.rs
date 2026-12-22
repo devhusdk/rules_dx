@@ -8,11 +8,15 @@ use dx_plan::args::Invocation;
 use dx_worktree::host::Host;
 use dx_worktree::ops::{self, Listing, size};
 
-use crate::event::{row_event, simple_event, start, summary, write_line};
+use crate::event::{row_event, simple_event, start, summary, warning_events, write_line};
 use crate::{Failed, open_pool};
 
 pub(crate) fn list_lines(listing: &Listing) -> Vec<String> {
-    let mut lines = Vec::new();
+    let mut lines: Vec<String> = listing
+        .warnings
+        .iter()
+        .map(|warning| format!("dx worktree: {}", warning.message))
+        .collect();
     for row in &listing.rows {
         let slot = row
             .slot
@@ -72,6 +76,7 @@ pub(crate) fn list(
 }
 
 pub(crate) fn list_events(out: &mut dyn Write, listing: &Listing) -> Result<(), Failed> {
+    warning_events(out, &listing.warnings)?;
     for row in &listing.rows {
         emit_event(out, &row_event("list", row))?;
     }

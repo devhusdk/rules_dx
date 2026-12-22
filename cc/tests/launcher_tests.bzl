@@ -4,6 +4,8 @@ load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core:platform_analysistest.bzl", "platform_target_test")
 load("//core:platform_key.bzl", "target_has")
 
+visibility("private")
+
 _LAUNCHER_TYPE = "@bazel_tools//tools/launcher:launcher_toolchain_type"
 
 _EDGES = ["upstream", "_launcher", "binary"]

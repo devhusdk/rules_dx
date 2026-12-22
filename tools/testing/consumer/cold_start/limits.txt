@@ -1,0 +1,24 @@
+# The repositories that the .bzl files of a scope may load although the
+# scope's language does not own them. //tools/testing/consumer:cold_start_test
+# reads this file.
+# `<repo> <scope>:<lang>...  # reason`, or `<repo> *  # reason` for any scope.
+# build is <lang>/defs.bzl, for `dx build` and `dx test`. check and docs are the
+# quality.bzl and docs.bzl files that <lang>/lang.json names. The label of a
+# target that dx adds to a command (COMMAND_TARGETS) is a scope of no language.
+apple_support *  # every build fetches it, see go.txt
+aspect_rules_jest build:astro build:javascript build:mdx build:svelte build:typescript build:vue  # the test rule of these languages runs Jest
+aspect_rules_js build:astro build:mdx build:svelte build:typescript build:vue check:astro check:mdx check:svelte check:typescript check:vue docs:astro docs:mdx docs:svelte docs:typescript docs:vue  # their targets are JavaScript libraries
+aspect_rules_ts check:astro check:javascript check:mdx check:svelte check:vue  # tsc checks these languages too
+bazel_skylib *  # every build fetches it, see go.txt
+dx_platforms *  # generated from the host, no download
+protobuf docs:api_spec  # an api_spec library can be a proto_library
+rules_apple build:flutter  # a Flutter app for iOS or macOS is an Apple bundle
+rules_cc *  # every build fetches it, see go.txt
+rules_dart build:flutter  # Flutter is Dart
+rules_dotnet build:csharp build:fsharp check:csharp check:fsharp  # the rule set of both languages
+rules_java *  # every build fetches it, see go.txt
+rules_kotlin build:android  # android_library compiles Kotlin sources
+rules_powershell build:msix  # msix_package runs a PowerShell script
+rules_py *  # every build fetches it, see go.txt
+rules_rust *  # every build fetches it, see go.txt
+rules_rust_wasm_bindgen build:astro build:javascript build:mdx build:svelte build:typescript build:vue  # these rules take wasm_bindgen targets

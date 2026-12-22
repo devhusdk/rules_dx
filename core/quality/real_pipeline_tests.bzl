@@ -438,7 +438,7 @@ def real_pipeline_unit_tests(name):
             ),
             expect_equal(
                 "skip notes name the tool and the stub's message or the reason when known",
-                real_skip_notes(["hlint", "kubeconform", "zanuda"], {"zanuda": "windows_arm64: no build"}, {"hlint": "", "kubeconform": "off here"}),
+                real_skip_notes(["hlint", "kubeconform", "zanuda"], {"zanuda": "windows_arm64: no build"}, {"kubeconform": "off here"}),
                 [
                     "hlint: skipped, no pinned artifact for this execution platform",
                     "kubeconform: skipped, off here",

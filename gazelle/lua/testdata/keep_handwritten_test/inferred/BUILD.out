@@ -1,0 +1,11 @@
+load("@rules_dx//lua:defs.bzl", "lua_test")
+
+lua_test(
+    name = "by_name_test",
+    data = ["data.txt"],
+)
+
+lua_test(
+    name = "renamed",
+    srcs = ["only_src_test.lua"],
+)

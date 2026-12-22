@@ -3,10 +3,7 @@ package dx.quality.host;
 import dx.quality.worker.Worker;
 import java.util.List;
 
-/**
- * Entry point: {@code HostMain @params}, or a Bazel persistent worker with {@code
- * --persistent_worker}.
- */
+/** Runs the tool host once or as a Bazel persistent worker. */
 public final class HostMain {
   private HostMain() {}
 

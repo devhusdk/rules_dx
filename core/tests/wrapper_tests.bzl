@@ -6,6 +6,8 @@ load("//core:wrapper.bzl", "DX_UPSTREAM_TAG", "dx_append_flags", "dx_binary_forw
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//tools/testing:nested_bazel.bzl", "NESTED_BAZEL_TAGS", "nested_bazel_size")
 
+visibility("private")
+
 _OWN_PLATFORM = str(Label("//tools/platforms:linux_riscv64"))
 
 _PARITY_KWARGS = {

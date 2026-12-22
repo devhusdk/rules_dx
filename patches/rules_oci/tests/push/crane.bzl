@@ -1,5 +1,7 @@
 """The crane binary of the resolved rules_oci toolchain."""
 
+visibility("private")
+
 _TOOLCHAIN = "@rules_oci//oci:crane_toolchain_type"
 
 def _crane_impl(ctx):

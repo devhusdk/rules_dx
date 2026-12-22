@@ -30,6 +30,9 @@ fn symbolize(
         hint.push(bundle);
         args.push(hint);
     }
+    if cfg!(windows) {
+        args.push("--relative-address".into());
+    }
     let mut addresses = String::new();
     for address in pcs
         .lines()

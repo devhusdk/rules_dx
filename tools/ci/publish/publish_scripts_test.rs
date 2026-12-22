@@ -294,16 +294,24 @@ mod tests {
         }
     }
 
-    fn consumer(golint: &str) -> (Harness, Output) {
+    const DOWNLOADED_DRIVER: &str = "x/dx_prebuilt/linux_aarch64/gopackagesdriver";
+
+    fn consumer(golint: &str, driver: &str, answer: &str) -> (Harness, Output) {
         let harness = Harness::new("consumer")
             .with(
                 "bazel",
                 &format!(
-                    "*' -- --version') echo dx 1.2.3 ;;\n'info execution_root') echo \"$PWD\" ;;\n*:tool_modfmt) echo modfmt ;;\n*:dx) echo x/dx_prebuilt/linux_aarch64/dx ;;\n*:topiary_tool) echo x/dx_prebuilt/linux_aarch64/topiary ;;\n*:progenitor_tool) echo x/dx_prebuilt/linux_aarch64/progenitor ;;\n*:tool_golint) echo {golint} ;;\n*:kcov_or_none) echo x/dx_prebuilt/linux_aarch64/kcov ;;\n*:to_lcov_or_none) echo x/dx_prebuilt/linux_aarch64/runtime ;;"
+                    "*' -- --version') echo dx 1.2.3 ;;\n'info execution_root' | 'info workspace') echo \"$PWD\" ;;\n*:tool_modfmt) echo modfmt ;;\n*:dx) echo x/dx_prebuilt/linux_aarch64/dx ;;\n*:topiary_tool) echo x/dx_prebuilt/linux_aarch64/topiary ;;\n*:progenitor_tool) echo x/dx_prebuilt/linux_aarch64/progenitor ;;\n*:tool_golint) echo {golint} ;;\n*:gopackagesdriver) echo {driver} ;;\n*:kcov_or_none) echo x/dx_prebuilt/linux_aarch64/kcov ;;\n*:to_lcov_or_none) echo x/dx_prebuilt/linux_aarch64/runtime ;;"
                 ),
             )
             .file("consumer/MODULE.bazel", "");
         dx_testing::shell_script(&harness.work().join("consumer/modfmt"), "");
+        dx_testing::shell_script(
+            &harness.work().join("consumer").join(DOWNLOADED_DRIVER),
+            &format!(
+                "read -r request\ncase \"$request $BUILD_WORKSPACE_DIRECTORY $*\" in\n\"{{}} $PWD file=$PWD/greet.go\") {answer} ;;\nesac\n"
+            ),
+        );
         let done = harness.run(
             "DX_CONSUMER_RUN_SH",
             &[
@@ -318,14 +326,66 @@ mod tests {
 
     #[test]
     fn a_consumer_must_run_the_published_downloads() {
-        let (harness, done) = consumer("x/dx_prebuilt/linux_aarch64/dx_golint");
+        const GOLINT: &str = "x/dx_prebuilt/linux_aarch64/dx_golint";
+        const PACKAGES: &str =
+            r#"echo '{"Packages":[{"PkgPath":"example.com/greet"},{"PkgPath":"fmt"}]}'"#;
+        let (harness, done) = consumer(GOLINT, DOWNLOADED_DRIVER, PACKAGES);
         dx_testing::assert_success(&done);
-        assert_eq!(harness.read("summary").lines().count(), 9);
-        let (_, built) = consumer("bazel-out/bin/dx_golint");
-        assert_refused(
-            &built,
-            "@rules_dx//config:tool_golint is not the dx_prebuilt/linux_aarch64/dx_golint download",
-        );
+        let summary = harness.read("summary");
+        for (name, file) in [
+            ("dx", "dx"),
+            ("topiary", "topiary"),
+            ("progenitor", "progenitor"),
+            ("dx_golint", "dx_golint"),
+            ("gopackagesdriver", "gopackagesdriver"),
+            ("kcov", "kcov"),
+            ("to_lcov", "runtime"),
+        ] {
+            assert!(
+                summary.contains(&format!("- {name}: x/dx_prebuilt/linux_aarch64/{file}\n")),
+                "{name}: {summary}"
+            );
+        }
+        for (golint, driver, answer, reason) in [
+            (
+                "bazel-out/bin/dx_golint",
+                DOWNLOADED_DRIVER,
+                PACKAGES,
+                "@rules_dx//config:tool_golint is not the dx_prebuilt/linux_aarch64/dx_golint download",
+            ),
+            (
+                GOLINT,
+                "bazel-out/bin/gopackagesdriver",
+                PACKAGES,
+                "@rules_dx//go/private/ide:gopackagesdriver is not the dx_prebuilt/linux_aarch64/gopackagesdriver download",
+            ),
+            (
+                GOLINT,
+                DOWNLOADED_DRIVER,
+                "echo 'error: unable to load JSON files' >&2",
+                "does not list example.com/greet",
+            ),
+            (
+                GOLINT,
+                DOWNLOADED_DRIVER,
+                r#"echo '{"Packages":[]}'"#,
+                "does not list example.com/greet",
+            ),
+            (
+                GOLINT,
+                DOWNLOADED_DRIVER,
+                r#"echo '{"Packages":[{"PkgPath":"example.com/greet"}]}'"#,
+                "does not list fmt",
+            ),
+            (
+                GOLINT,
+                DOWNLOADED_DRIVER,
+                "echo 'the driver crashed' >&2; exit 1",
+                "the driver crashed",
+            ),
+        ] {
+            assert_refused(&consumer(golint, driver, answer).1, reason);
+        }
     }
 
     #[test]

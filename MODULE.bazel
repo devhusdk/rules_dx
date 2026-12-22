@@ -1744,6 +1744,11 @@ dx_pins.archive(
 dx_pins.archive(
     name = "dx_ocaml_dune",
     build = "//ocaml/private:dune.BUILD.bazel",
+    dropped = [
+        "bench",
+        "doc",
+        "test",
+    ],
     key = "dune",
     pins = "//ocaml:pins.json",
 )

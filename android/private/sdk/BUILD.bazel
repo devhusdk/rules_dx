@@ -4,10 +4,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 package(default_visibility = ["//:__subpackages__"])
 
 exports_files([
-    "archives.bzl",
-    "emulator.bzl",
     "extensions.bzl",
-    "repos.bzl",
     "unavailable.bzl",
 ])
 

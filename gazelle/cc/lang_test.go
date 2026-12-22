@@ -2,6 +2,7 @@ package cc
 
 import (
 	"context"
+	"maps"
 	"path"
 	"path/filepath"
 	"slices"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
 	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
+	"github.com/devhusdk/rules_dx/gazelle/common/treetest"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
@@ -18,13 +20,6 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/resolve"
 	bzl "github.com/bazelbuild/buildtools/build"
 )
-
-func wantRefusal(t *testing.T, got, want string) {
-	t.Helper()
-	if !strings.Contains(got, want) {
-		t.Fatalf("refusal = %q, want it to contain %q", got, want)
-	}
-}
 
 func TestGeneratePackageLevelLibrary(t *testing.T) {
 	regular := []string{"demo.cc", "helper.cc", "helper.h", "notes.txt"}
@@ -99,7 +94,7 @@ func TestGenerateMainFails(t *testing.T) {
 		"pkg/demo/demo.cc": "#include <string>\n",
 		"pkg/demo/main.cc": "#include <iostream>\nint main() { return 0; }\n",
 	}, regular)
-	wantRefusal(t, got, "cc: pkg/demo: main.cc defines main;")
+	fixture.WantRefusal(t, got, "cc: pkg/demo: main.cc defines main;")
 }
 
 func TestImportsIndexNonTestHeaders(t *testing.T) {
@@ -143,12 +138,7 @@ func TestResolveSameNamedHeadersByPath(t *testing.T) {
 		index.AddRule(config.New(), r, rule.EmptyFile(path.Join(lib.pkg, "BUILD.bazel"), lib.pkg))
 	}
 	index.Finish()
-	cfg := config.New()
-	resolver := &resolve.Configurer{}
-	resolver.RegisterFlags(nil, "update", cfg)
-	if err := resolver.CheckFlags(nil, cfg); err != nil {
-		t.Fatal(err)
-	}
+	cfg := fixture.ResolverConfig(t, nil)
 	resolveDeps := func(pkg string, includes ...string) string {
 		r := rule.NewRule(LibraryKind, path.Base(pkg))
 		l.Resolve(cfg, index, nil, r, common.WrapImportSet(includes), label.New("", pkg, path.Base(pkg)))
@@ -179,11 +169,8 @@ func TestGenerateRootPackage(t *testing.T) {
 func cudaFixture(t *testing.T, build string, archs []string, files map[string]string) (language.Language, language.GenerateResult) {
 	t.Helper()
 	root := t.TempDir()
-	var regular []string
-	for name, content := range files {
-		fixture.Write(t, root, "pkg/demo/"+name, content)
-		regular = append(regular, name)
-	}
+	dir := filepath.Join(root, "pkg", "demo")
+	regular := treetest.Write(t, dir, files)
 	cfg := &config.Config{RepoRoot: root, Exts: map[string]interface{}{}}
 	if archs != nil {
 		cfg.Exts[archsDirective] = archs
@@ -203,7 +190,7 @@ func cudaFixture(t *testing.T, build string, archs []string, files map[string]st
 		resolver.Configure(cfg, "pkg/demo", f)
 	}
 	lang := NewLanguage()
-	res := lang.GenerateRules(language.GenerateArgs{Config: cfg, Dir: filepath.Join(root, "pkg", "demo"), Rel: "pkg/demo", File: f, RegularFiles: regular})
+	res := lang.GenerateRules(language.GenerateArgs{Config: cfg, Dir: dir, Rel: "pkg/demo", File: f, RegularFiles: regular})
 	return lang, res
 }
 
@@ -241,12 +228,12 @@ func TestCudaMissingDirectiveUsesDefault(t *testing.T) {
 
 func TestCudaMainRefuses(t *testing.T) {
 	lang, _ := cudaFixture(t, "", []string{"sm_89"}, map[string]string{"k.cu": "int main() { return 0; }\n"})
-	wantRefusal(t, fixture.Refusal(t, lang), "k.cu defines main")
+	fixture.WantRefusal(t, fixture.Refusal(t, lang), "k.cu defines main")
 }
 
 func TestCudaBinaryNameClashRefuses(t *testing.T) {
 	lang, _ := cudaFixture(t, "cuda_binary(name = \"demo\", srcs = [\"main.cu\"], gpu_archs = [\"sm_89\"])\n", []string{"sm_89"}, map[string]string{"main.cu": "int main() {}\n", "k.cu": "\n"})
-	wantRefusal(t, fixture.Refusal(t, lang), "already creates demo_cuda")
+	fixture.WantRefusal(t, fixture.Refusal(t, lang), "already creates demo_cuda")
 }
 
 func TestCudaOwnedFilesProduceNothing(t *testing.T) {
@@ -292,12 +279,10 @@ func TestImportsIndexCudaLibraryHeaders(t *testing.T) {
 func androidLib(t *testing.T, files map[string]string) *rule.Rule {
 	t.Helper()
 	full := make(map[string]string, len(files))
-	regular := make([]string, 0, len(files))
 	for name, content := range files {
 		full["pkg/demo/"+name] = content
-		regular = append(regular, name)
 	}
-	result := fixture.Generate(t, NewLanguage(), full, regular)
+	result := fixture.Generate(t, NewLanguage(), full, slices.Sorted(maps.Keys(files)))
 	if len(result.Gen) != 1 {
 		t.Fatalf("generated %d rules, want 1", len(result.Gen))
 	}

@@ -1,0 +1,32 @@
+Upstream: none (rules_dx only: each capnproto_library writes its headers to its own directory, so the header of a relative import is included by its path below --src-prefix; upstream writes the headers of one build to one directory)
+--- a/src/capnp/compiler/capnpc-c++.c++
++++ b/src/capnp/compiler/capnpc-c++.c++
+@@ -3043,10 +3043,11 @@
+ 
+     kj::String separator = kj::str("// ", kj::repeat('=', 87), "\n");
+ 
+-    kj::Vector<kj::StringPtr> includes;
++    auto schemaDir = kj::Path::parse(displayName).parent();
++    kj::Vector<kj::String> includes;
+     for (auto import: request.getImports()) {
+       if (usedImports.count(import.getId()) > 0) {
+-        includes.add(import.getName());
++        includes.add(schemaDir.eval(import.getName()).toString());
+       }
+     }
+ 
+@@ -3075,13 +3076,7 @@
+               "use the same version of the Cap'n Proto compiler and library.\"\n"
+           "#endif\n"
+           "\n",
+-          KJ_MAP(path, includes) {
+-            if (path.startsWith("/")) {
+-              return kj::strTree("#include <", path.slice(1), ".h>\n");
+-            } else {
+-              return kj::strTree("#include \"", path, ".h\"\n");
+-            }
+-          },
++          KJ_MAP(path, includes) { return kj::strTree("#include <", path, ".h>\n"); },
+           "\n"
+           "CAPNP_BEGIN_HEADER\n"
+           "\n"

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
+	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 	"github.com/devhusdk/rules_dx/gazelle/common/linktest"
 	"github.com/devhusdk/rules_dx/gazelle/common/treetest"
 
@@ -22,7 +23,7 @@ func generate(t *testing.T, lang language.Language, rel string, file *rule.File,
 	root := t.TempDir()
 	dir := filepath.Join(root, filepath.FromSlash(rel))
 	regular := treetest.Write(t, dir, files)
-	c := &config.Config{RepoRoot: root}
+	c := &config.Config{RepoRoot: root, ValidBuildFileNames: config.DefaultValidBuildFileNames}
 	common.SetFixtureTestonly(c, true)
 	return lang.GenerateRules(language.GenerateArgs{
 		Config:       c,
@@ -168,7 +169,7 @@ func TestGenerateErrors(t *testing.T) {
 		{"invalid toml", map[string]string{"Project.toml": "name = \n"}, "", "pkg/Project.toml: invalid TOML"},
 		{"bad identifier", map[string]string{"Project.toml": "name = \"a-b\"\n"}, "", "not a Julia identifier"},
 		{"missing entry", map[string]string{"Project.toml": project("Demo"), "src/Other.jl": ""}, "", "no src/Demo.jl"},
-		{"nested build", map[string]string{"Project.toml": project("Demo"), "src/Demo.jl": "", "src/sub/BUILD.bazel": "", "src/sub/x.jl": ""}, "", "src/sub has its own BUILD.bazel"},
+		{"nested build", map[string]string{"Project.toml": project("Demo"), "src/Demo.jl": "", "src/sub/BUILD.bazel": "", "src/sub/x.jl": ""}, "", "src/sub has its own BUILD file"},
 		{"foreign stdlib uuid", map[string]string{"Project.toml": project("Demo", "Test", testUUID), "src/Demo.jl": ""}, "", "standard library Test has"},
 		{"bad test target", map[string]string{"Project.toml": project("Demo") + "[targets]\ntest = [\"Test\"]\n", "src/Demo.jl": ""}, "", "not in [extras]"},
 		{"bad test project", map[string]string{"Project.toml": project("Demo"), "src/Demo.jl": "", "test/runtests.jl": "", "test/Project.toml": "[deps]\nX = 1\n"}, "", "test/Project.toml: [deps] X"},
@@ -196,12 +197,14 @@ func TestGenerateSkipsNestedPackage(t *testing.T) {
 	result := generate(t, NewLanguage(), "pkg", nil, map[string]string{
 		"Project.toml":           project("Demo"),
 		"src/Demo.jl":            "",
+		"src/util/Util.jl":       "",
+		"src/util/BUILD/a.txt":   "",
 		"src/inner/Project.toml": project("Inner"),
 		"src/inner/src/Inner.jl": "",
 		"src/inner/BUILD.bazel":  "",
 	})
-	if got := summary(result); got != "julia_library:Demo:src/Demo.jl" {
-		t.Fatalf("rules = %s, want the nested package left out", got)
+	if got := summary(result); got != "julia_library:Demo:src/Demo.jl+src/util/Util.jl" {
+		t.Fatalf("rules = %s, want only the nested package left out", got)
 	}
 }
 
@@ -239,17 +242,8 @@ func TestImportsIndexByRuleName(t *testing.T) {
 func resolveDeps(t *testing.T, directives string, libs []string, imports []string) (*rule.Rule, string) {
 	t.Helper()
 	lang := NewLanguage().(*juliaLang)
-	cfg := config.New()
-	resolver := &resolve.Configurer{}
-	resolver.RegisterFlags(nil, "update", cfg)
-	if err := resolver.CheckFlags(nil, cfg); err != nil {
-		t.Fatal(err)
-	}
-	f, err := rule.LoadData("BUILD.bazel", "", []byte(directives))
-	if err != nil {
-		t.Fatal(err)
-	}
-	resolver.Configure(cfg, "", f)
+	f := fixture.DirectivesFile(t, directives)
+	cfg := fixture.ResolverConfig(t, f.Directives)
 	lang.Configure(cfg, "", f)
 	index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return lang })
 	for _, name := range libs {
@@ -274,4 +268,14 @@ func TestResolveUnresolved(t *testing.T) {
 	if !strings.Contains(msg, `unresolved import "Missing"`) || !strings.Contains(msg, "# gazelle:resolve julia <Name> <label>") {
 		t.Errorf("errors = %q", msg)
 	}
+}
+
+func TestResolveLockedPackage(t *testing.T) {
+	fixture.CheckLockedImports(t, NewLanguage(), fixture.LockedImports{
+		Kind:    LibraryKind,
+		Lock:    common.LockName("julia"),
+		Content: `{"Example": {"version": "0.5.5"}}`,
+		Imports: common.WrapImportSet([]string{"Example"}),
+		Deps:    "@julia//:Example",
+	})
 }

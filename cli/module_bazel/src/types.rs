@@ -13,6 +13,7 @@ pub enum Value {
     Computed { line: usize },
     Dict(Vec<(Self, Self)>),
     Ident(String),
+    Int(i32),
     List(Vec<Self>),
     Str(Str),
 }
@@ -32,6 +33,15 @@ impl Value {
     pub fn as_ident(&self) -> Option<&str> {
         match *self {
             Self::Ident(ref word) => Some(word),
+            _ => None,
+        }
+    }
+
+    #[must_use]
+    #[inline]
+    pub const fn as_int(&self) -> Option<i32> {
+        match *self {
+            Self::Int(number) => Some(number),
             _ => None,
         }
     }

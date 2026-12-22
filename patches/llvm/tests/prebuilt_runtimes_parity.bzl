@@ -3,6 +3,8 @@
 load("@bazel_skylib//rules/directory:providers.bzl", "DirectoryInfo")
 load("@llvm//prebuilt/runtimes:layout.bzl", "prebuilt_runtimes_entries")
 
+visibility("private")
+
 _TAR_TOOLCHAIN_TYPE = "@tar.bzl//tar/toolchain:type"
 
 def _from_source_impl(settings, attr):

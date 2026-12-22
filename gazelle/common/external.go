@@ -2,11 +2,11 @@ package common
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -21,9 +21,17 @@ const ExternalDirective = "dx_external"
 type externalParser struct {
 	Discover    string
 	DefaultRepo string
+	HubPerSet   bool
 	Below       func(c *config.Config, rel string) bool
 	Place       func(m externalManifest, rel string) externalManifest
 	Parse       func(content []byte, path string) (externalManifest, error)
+}
+
+func (p externalParser) hubAt(rel string) string {
+	if !p.HubPerSet || rel == "" {
+		return p.DefaultRepo
+	}
+	return p.DefaultRepo + "_" + strings.ReplaceAll(rel, "/", ".")
 }
 
 type externalManifest interface {
@@ -53,11 +61,19 @@ var externalParsers = map[string]externalParser{
 	"hex": {
 		Discover:    registryEntry("hex").Lock,
 		DefaultRepo: registryEntry("hex").Hub,
+		HubPerSet:   true,
 		Parse:       parseHexLockManifest,
+	},
+	"julia": {
+		Discover:    registryEntry("julia").Lock,
+		DefaultRepo: registryEntry("julia").Hub,
+		HubPerSet:   true,
+		Parse:       parseJuliaLockManifest,
 	},
 	"nuget": {
 		Discover:    registryEntry("nuget").Lock,
 		DefaultRepo: registryEntry("nuget").Hub,
+		HubPerSet:   true,
 		Parse:       parseNugetLockManifest,
 	},
 	"npm": {
@@ -137,11 +153,7 @@ func ConfigureExternal(c *config.Config, rel string, f *rule.File) []string {
 		}
 		sources[eco] = list
 	}
-	ecos := make([]string, 0, len(externalParsers))
-	for eco := range externalParsers {
-		ecos = append(ecos, eco)
-	}
-	sort.Strings(ecos)
+	ecos := slices.Sorted(maps.Keys(externalParsers))
 	for _, eco := range ecos {
 		parser := externalParsers[eco]
 		if rel != "" && parser.Below != nil && !parser.Below(c, rel) {
@@ -158,7 +170,7 @@ func ConfigureExternal(c *config.Config, rel string, f *rule.File) []string {
 		if parser.Place != nil {
 			manifest = parser.Place(manifest, rel)
 		}
-		src := externalSource{Repo: parser.DefaultRepo, Path: relPath, Manifest: manifest}
+		src := externalSource{Repo: parser.hubAt(rel), Path: relPath, Manifest: manifest}
 		known.add(eco, src)
 		set(eco, []externalSource{src})
 	}
@@ -213,11 +225,6 @@ func ConfigureExternal(c *config.Config, rel string, f *rule.File) []string {
 	}
 	c.Exts[ExternalDirective] = &externalIndex{rel: rel, sources: sources, known: known}
 	return errs
-}
-
-func HasFile(root, rel string) bool {
-	info, err := os.Stat(filepath.Join(root, filepath.FromSlash(rel)))
-	return err == nil && !info.IsDir()
 }
 
 func ExternalLabels(c *config.Config, ecosystem, name string) ([]label.Label, string) {

@@ -16,12 +16,8 @@ package(default_visibility = [
 
 exports_files([
     "defs.bzl",
-    "dev_hub.bzl",
-    "framework_jest_config.cjs",
-    "frameworks.bzl",
     "vite_tool.mjs",
     "web.bzl",
-    "windows_tool.bzl",
 ])
 
 javascript_library(
@@ -32,11 +28,6 @@ javascript_library(
 js_library(
     name = "fuzz_driver",
     srcs = ["fuzz_driver.cjs"],
-)
-
-copy_to_bin(
-    name = "framework_jest_config",
-    srcs = ["framework_jest_config.cjs"],
 )
 
 copy_to_bin(
@@ -64,7 +55,6 @@ module_srcs(
     srcs = glob(["*.bzl"]) + [
         "BUILD.bazel",
         "bench_driver.mjs",
-        "framework_jest_config.cjs",
         "fuzz_driver.cjs",
         "vite_tool.mjs",
     ],

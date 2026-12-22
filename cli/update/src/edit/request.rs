@@ -8,11 +8,11 @@ pub(crate) mod plans;
 pub(crate) mod pyproject;
 
 use super::gha::WORKFLOW_DIR;
-use super::sets::UpdateSet;
 use super::version::{self, VersionError, WidenVersion};
 use crate::pins;
 use cargo::plan_cargo_toml;
 use dx_adopt::lock_hubs;
+use dx_ecosystems::UpdateSet;
 use opam::plan_opam;
 use plans::{
     is_target_shape, plan_bazelversion, plan_cabal, plan_composer_json, plan_cpanfile,
@@ -160,7 +160,7 @@ impl DepTarget {
             .and_then(|manifest| manifest.rsplit_once('/'))
             .map_or(".", |(dir, _)| dir);
         Ok(Some(format!(
-            "{} is not re-resolved: run `paket update` in {dir}, then `dx update {}`",
+            "{} is not re-resolved: run `paket update` in {dir}, then `dx update --apply {}`",
             lock_hubs::state_of("nuget")?,
             set.name
         )))
@@ -194,7 +194,7 @@ impl DepTarget {
         } else if self.is_configured_ruby() {
             "bazel run @rules_dx//ruby/private/tools/lock".to_owned()
         } else {
-            format!("dx update {}", self.refresh_selector())
+            format!("dx update --apply {}", self.refresh_selector())
         }
     }
 

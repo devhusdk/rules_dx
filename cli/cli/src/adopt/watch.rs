@@ -22,6 +22,7 @@ use super::{from_adopt, pre_exec, summaries_suppressed};
 use crate::exec;
 use dx_adopt::watch::WatchSession;
 use dx_error::DxError;
+use dx_error::code::ErrorCode;
 use dx_plan::args::{Command, Invocation};
 use dx_plan::reports;
 use dx_plan::resolve::QueryRunner;
@@ -161,7 +162,7 @@ fn watch_failed(
         invocation.output,
         out,
         err,
-        "watch_failed",
+        ErrorCode::WatchFailed,
         &DxError::infra(message),
     )
 }

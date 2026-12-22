@@ -13,7 +13,7 @@ const languageName = "ruby"
 
 var rubyKinds = map[string]rule.KindInfo{
 	LibraryKind: common.LibraryKindInfo(),
-	TestKind:    common.TestKindInfo(),
+	TestKind:    common.LibraryKindInfo(),
 }
 
 type rubyLang struct{ *common.SingleLang }
@@ -30,6 +30,7 @@ func NewLanguage() language.Language {
 		IsImportSource: isSupported,
 		IsTestSource:   IsTestSource,
 		IsStdLib:       IsStdLib,
+		External:       "ruby",
 		UnresolvedHint: "add a local one-source library or an exact # gazelle:resolve mapping",
 		Generate:       generateRules,
 	})}

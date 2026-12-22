@@ -2,13 +2,23 @@ use alloc::collections::BTreeSet;
 use std::fs;
 
 use dx_adopt::SourceTree;
+use dx_adopt::preset::BAZELRC;
 use dx_output::{DiagnosticEvent, Severity};
+use dx_path::state::{LOCAL_DIR, PRESET};
 use dx_plan::resolve::QueryRunner;
 
 use dx_exec_core::common::git_output;
 
 const TOOL: &str = "dx";
 const DRIFT_RULE: &str = "dx/generated-drift";
+const STATE_RULE: &str = "dx/tracked-local-state";
+const UNSTAGED: &str = "C";
+
+#[derive(Default)]
+struct Index {
+    tracked: BTreeSet<String>,
+    unstaged: BTreeSet<String>,
+}
 
 pub(crate) fn findings(
     tree: &SourceTree,
@@ -19,63 +29,92 @@ pub(crate) fn findings(
     if !workspace.join("MODULE.bazel").is_file() {
         return Vec::new();
     }
-    let Ok(tracked) = git_output(
+    let Ok(listed) = git_output(
         runner,
         workspace,
         "ls-files",
-        &["ls-files", "-z", "--", ".dx"],
+        &[
+            "ls-files",
+            "-z",
+            "-t",
+            "--cached",
+            "--modified",
+            "--",
+            ".dx",
+            BAZELRC,
+        ],
     ) else {
         return Vec::new();
     };
-    let tracked_paths = paths(&tracked);
+    let Index { tracked, unstaged } = index_of(&listed);
     let mut found = Vec::new();
-    let Ok(planned) = dx_generate::plan(workspace, &mut || dx_adopt::detected_families(tree))
-    else {
+    if tracked.iter().any(|path| dx_adopt::is_dx_state(path)) {
+        found.push(finding(
+            STATE_RULE,
+            LOCAL_DIR,
+            format!("{LOCAL_DIR} is committed; run `git rm -r --cached {LOCAL_DIR}`"),
+        ));
+    }
+    let Ok(planned) = tree.generated() else {
         return found;
     };
-    let unstaged = git_output(
-        runner,
-        workspace,
-        "diff",
-        &["diff", "--relative", "--name-only", "-z", "--", ".dx"],
-    )
-    .ok()
-    .map(|out| paths(&out));
-    for path in &tracked_paths {
+    for path in &tracked {
         let Some(bytes) = planned.get(path) else {
             if rewritten.contains(path) {
                 found.push(drift(path, "is not rendered by the generator any more"));
             }
             continue;
         };
-        let staged = unstaged
-            .as_ref()
-            .is_some_and(|listed| !listed.contains(path));
         let on_disk = fs::read(workspace.join(path)).ok();
-        if !staged || on_disk.as_ref() != Some(bytes) || rewritten.contains(path) {
+        if unstaged.contains(path) || on_disk.as_ref() != Some(bytes) || rewritten.contains(path) {
             found.push(drift(path, "differs from the generator output"));
         }
+    }
+    if tracked.contains(BAZELRC)
+        && !tracked.contains(PRESET)
+        && dx_adopt::inspect_preset(workspace).is_ok_and(|state| state.is_imported())
+    {
+        found.push(finding(
+            DRIFT_RULE,
+            PRESET,
+            format!(
+                "{PRESET} is not committed, but {BAZELRC} imports it; commit it, and remove any .gitignore line that matches it"
+            ),
+        ));
     }
     found
 }
 
-fn paths(listing: &[u8]) -> BTreeSet<String> {
-    listing
-        .split(|byte| *byte == 0)
-        .filter(|raw| !raw.is_empty())
-        .map(|raw| String::from_utf8_lossy(raw).into_owned())
-        .collect()
+fn index_of(listing: &[u8]) -> Index {
+    let mut index = Index::default();
+    for record in listing.split(|byte| *byte == 0) {
+        let text = String::from_utf8_lossy(record);
+        let Some((tag, path)) = text.split_once(' ') else {
+            continue;
+        };
+        let paths = if tag == UNSTAGED {
+            &mut index.unstaged
+        } else {
+            &mut index.tracked
+        };
+        let _inserted = paths.insert(path.to_owned());
+    }
+    index
 }
 
 fn drift(path: &str, what: &str) -> DiagnosticEvent {
+    finding(
+        DRIFT_RULE,
+        path,
+        format!("{path} {what}; run `dx check --apply` and commit it"),
+    )
+}
+
+fn finding(rule: &str, path: &str, message: String) -> DiagnosticEvent {
     DiagnosticEvent {
-        rule: Some(DRIFT_RULE.to_owned()),
+        rule: Some(rule.to_owned()),
         path: Some(path.to_owned()),
-        ..DiagnosticEvent::new(
-            Severity::Error,
-            TOOL,
-            format!("{path} {what}; run `dx upgrade` or commit .dx/"),
-        )
+        ..DiagnosticEvent::new(Severity::Error, TOOL, message)
     }
 }
 
@@ -90,7 +129,7 @@ mod tests {
     use std::path::Path;
     use std::process::Command;
 
-    const BASE: &str = ".dx/config/ruff/base.toml";
+    const GENERATED: &str = ".dx/BUILD.bazel";
 
     #[derive(Default)]
     struct Git {
@@ -129,6 +168,7 @@ mod tests {
             dx_test_scratch::write(&root, "MODULE.bazel", "").unwrap();
             dx_test_scratch::write(&root, "dx.toml", "").unwrap();
             dx_test_scratch::write(&root, "pkg/a.py", "").unwrap();
+            dx_test_scratch::write(&root, ".gitignore", "/.dx/local/\n").unwrap();
             let _unused2 = dx_generate::sync(&root, &mut || {
                 dx_adopt::detected_families(&SourceTree::changing(&root))
             })
@@ -162,8 +202,8 @@ mod tests {
     fn a_workspace_below_the_repository_root_reads_its_own_dx() {
         let scratch = committed_in("e2e");
         let repo = scratch.path();
-        dx_test_scratch::write(repo, BASE, "root\n").unwrap();
-        drop(dx_test_git::git_ok(repo, repo, &["add", BASE]));
+        dx_test_scratch::write(repo, GENERATED, "root\n").unwrap();
+        drop(dx_test_git::git_ok(repo, repo, &["add", GENERATED]));
         drop(dx_test_git::git_ok(
             repo,
             repo,
@@ -171,8 +211,8 @@ mod tests {
         ));
         let root = repo.join("e2e");
         assert!(rules(&root, &[]).is_empty(), "{:?}", rules(&root, &[]));
-        dx_test_scratch::write(&root, BASE, "edited\n").unwrap();
-        let want = vec![(Some(DRIFT_RULE.to_owned()), Some(BASE.to_owned()))];
+        dx_test_scratch::write(&root, GENERATED, "edited\n").unwrap();
+        let want = vec![(Some(DRIFT_RULE.to_owned()), Some(GENERATED.to_owned()))];
         assert_eq!(rules(&root, &[]), want);
     }
 
@@ -180,8 +220,8 @@ mod tests {
     fn a_hand_edit_is_drift() {
         let scratch = committed();
         let root = scratch.path();
-        dx_test_scratch::write(root, BASE, "edited\n").unwrap();
-        let want = vec![(Some(DRIFT_RULE.to_owned()), Some(BASE.to_owned()))];
+        dx_test_scratch::write(root, GENERATED, "edited\n").unwrap();
+        let want = vec![(Some(DRIFT_RULE.to_owned()), Some(GENERATED.to_owned()))];
         assert_eq!(rules(root, &[]), want);
     }
 
@@ -189,32 +229,41 @@ mod tests {
     fn a_staged_edit_the_disk_no_longer_shows_is_drift() {
         let scratch = committed();
         let root = scratch.path();
-        let planned = fs::read(root.join(BASE)).unwrap();
-        dx_test_scratch::write(root, BASE, "edited\n").unwrap();
-        drop(dx_test_git::git_ok(root, root, &["add", BASE]));
-        fs::write(root.join(BASE), planned).unwrap();
-        let want = vec![(Some(DRIFT_RULE.to_owned()), Some(BASE.to_owned()))];
+        let planned = fs::read(root.join(GENERATED)).unwrap();
+        dx_test_scratch::write(root, GENERATED, "edited\n").unwrap();
+        drop(dx_test_git::git_ok(root, root, &["add", GENERATED]));
+        fs::write(root.join(GENERATED), planned).unwrap();
+        let want = vec![(Some(DRIFT_RULE.to_owned()), Some(GENERATED.to_owned()))];
         assert_eq!(rules(root, &[]), want);
     }
 
     #[test]
-    fn the_check_runs_git_twice_whatever_the_file_count() {
+    fn the_check_runs_git_once_whatever_the_file_count() {
         let scratch = committed();
         let root = scratch.path();
         let runner = Git::default();
         let found = findings(&SourceTree::changing(root), &runner, &[]);
         assert!(found.is_empty(), "{found:?}");
         let tracked = dx_test_git::git_ok(root, root, &["ls-files", "--", ".dx"]);
-        assert!(tracked.lines().count() > 2, "{tracked}");
-        assert_eq!(*runner.verbs.borrow(), ["ls-files", "diff"]);
+        assert!(tracked.lines().count() > 1, "{tracked}");
+        assert_eq!(*runner.verbs.borrow(), ["ls-files"]);
+    }
+
+    #[test]
+    fn a_deleted_file_is_drift() {
+        let scratch = committed();
+        let root = scratch.path();
+        fs::remove_file(root.join(GENERATED)).unwrap();
+        let want = vec![(Some(DRIFT_RULE.to_owned()), Some(GENERATED.to_owned()))];
+        assert_eq!(rules(root, &[]), want);
     }
 
     #[test]
     fn a_committed_edit_the_hook_rewrote_is_drift() {
         let scratch = committed();
         let root = scratch.path();
-        dx_test_scratch::write(root, BASE, "edited\n").unwrap();
-        drop(dx_test_git::git_ok(root, root, &["add", BASE]));
+        dx_test_scratch::write(root, GENERATED, "edited\n").unwrap();
+        drop(dx_test_git::git_ok(root, root, &["add", GENERATED]));
         drop(dx_test_git::git_ok(
             root,
             root,
@@ -224,8 +273,8 @@ mod tests {
             dx_adopt::detected_families(&SourceTree::changing(root))
         })
         .expect("hook");
-        let want = vec![(Some(DRIFT_RULE.to_owned()), Some(BASE.to_owned()))];
-        assert_eq!(rules(root, &[BASE.to_owned()]), want);
+        let want = vec![(Some(DRIFT_RULE.to_owned()), Some(GENERATED.to_owned()))];
+        assert_eq!(rules(root, &[GENERATED.to_owned()]), want);
     }
 
     #[test]
@@ -237,11 +286,54 @@ mod tests {
             root,
             &["rm", "--quiet", "--cached", "-r", ".dx"],
         ));
-        dx_test_scratch::write(root, BASE, "edited\n").unwrap();
+        dx_test_scratch::write(root, GENERATED, "edited\n").unwrap();
         assert!(
-            rules(root, &[BASE.to_owned()]).is_empty(),
+            rules(root, &[GENERATED.to_owned()]).is_empty(),
             "{:?}",
-            rules(root, &[BASE.to_owned()])
+            rules(root, &[GENERATED.to_owned()])
         );
+    }
+
+    #[test]
+    fn committed_local_state_is_one_error() {
+        let scratch = committed();
+        let root = scratch.path();
+        for name in ["one", "two"] {
+            dx_test_scratch::write(root, &format!("{LOCAL_DIR}/{name}"), "").unwrap();
+        }
+        drop(dx_test_git::git_ok(root, root, &["add", "-f", LOCAL_DIR]));
+        let want = vec![(Some(STATE_RULE.to_owned()), Some(LOCAL_DIR.to_owned()))];
+        assert_eq!(rules(root, &[]), want);
+    }
+
+    #[test]
+    fn an_imported_preset_must_be_committed() {
+        let import = dx_adopt::preset_files()
+            .into_iter()
+            .find_map(|(path, text)| (path == BAZELRC).then_some(text))
+            .unwrap();
+        let missing = vec![(Some(DRIFT_RULE.to_owned()), Some(PRESET.to_owned()))];
+        for (rc, add, want) in [
+            (import.clone(), true, missing),
+            (import.clone(), false, Vec::new()),
+            (
+                import.replace("try-import", "# try-import"),
+                true,
+                Vec::new(),
+            ),
+        ] {
+            let scratch = committed();
+            let root = scratch.path();
+            drop(dx_test_git::git_ok(
+                root,
+                root,
+                &["rm", "--quiet", "--cached", PRESET],
+            ));
+            dx_test_scratch::write(root, BAZELRC, &rc).unwrap();
+            if add {
+                drop(dx_test_git::git_ok(root, root, &["add", BAZELRC]));
+            }
+            assert_eq!(rules(root, &[]), want, "{rc:?} added: {add}");
+        }
     }
 }

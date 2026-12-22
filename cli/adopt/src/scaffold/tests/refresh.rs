@@ -1,12 +1,10 @@
-use super::{OLD_SHA, OLD_SHA_FOR_GITLAB, all_families, apply_init, tree};
+use super::{OLD_SHA, OLD_SHA_FOR_GITLAB, all_families, apply_init};
 use crate::scaffold::Applied;
 use crate::scaffold::FileKind;
 use crate::scaffold::ScaffoldFile;
 use crate::scaffold::apply::owned_file_drift;
 use crate::scaffold::apply::refresh_scaffold;
 use crate::scaffold::editor::EditorTools;
-use crate::scaffold::editor::editor_settings_value;
-use crate::scaffold::editor::render_editor_recommendations;
 use crate::scaffold::entries;
 use crate::scaffold::merge::merge_owned;
 use crate::scaffold::plan::DEVCONTAINER_JSON;
@@ -17,8 +15,6 @@ use crate::scaffold::workflow::CiProvider;
 use crate::scaffold::workflow::render_consumer_caller;
 use crate::scaffold::workflow::render_gitlab_caller;
 use crate::scaffold::workflow::render_release_caller;
-use dx_merge::jsonc;
-use serde_json::{Value, from_str, json};
 use std::fs;
 use std::path::Path;
 
@@ -28,15 +24,15 @@ fn owned_file_drift_reports_an_unreadable_file() {
     let root = scratch.path();
     let file = ScaffoldFile {
         content: "{}\n".to_owned(),
-        kind: FileKind::VscodeKeys,
-        path: ".vscode/settings.json".to_owned(),
+        kind: FileKind::DevcontainerPins,
+        path: ".devcontainer/devcontainer.json".to_owned(),
     };
     assert_eq!(owned_file_drift(root, &file), Ok(false));
-    fs::create_dir_all(root.join(".vscode")).expect("dir");
+    fs::create_dir_all(root.join(".devcontainer")).expect("dir");
     fs::write(root.join(&file.path), b"\xff\xfe").expect("bytes");
     let error = owned_file_drift(root, &file).expect_err("not UTF-8");
     assert!(
-        error.message().contains(".vscode/settings.json"),
+        error.message().contains(".devcontainer/devcontainer.json"),
         "{error:?}"
     );
     scratch.close().expect("cleanup");
@@ -47,42 +43,6 @@ fn a_gitlab_pin_moves_only_the_commit() {
     let old = render_gitlab_caller().replace(CONSUMER_WORKFLOW_PIN, OLD_SHA_FOR_GITLAB);
     let merged = merge_owned(FileKind::GitlabPin, &old, &render_gitlab_caller()).expect("merge");
     assert_eq!(merged, render_gitlab_caller());
-}
-
-#[test]
-fn deselected_tools_leave_the_recommendations_on_merge() {
-    let files = tree(&[".py", ".ts", ".css"]);
-    let all = render_editor_recommendations(&files, &EditorTools::default());
-    let only_ruff = EditorTools {
-        selected: Some(["ruff".to_owned()].into()),
-        ..EditorTools::default()
-    };
-    let after = render_editor_recommendations(&files, &only_ruff);
-    let user = all.replacen('[', "[\"mine.ext\",", 1);
-    let merged = merge_owned(FileKind::VscodeRecommendations, &user, &after).expect("merge");
-    assert!(merged.contains("mine.ext"), "{merged}");
-    assert!(merged.contains("charliermarsh.ruff"), "{merged}");
-    for gone in ["eslint", "stylelint", "biome"] {
-        assert!(!merged.contains(gone), "{gone} in {merged}");
-    }
-    assert_eq!(
-        merge_owned(FileKind::VscodeRecommendations, &merged, &after).expect("merge"),
-        merged
-    );
-}
-
-#[test]
-fn gopls_analyses_merge_without_dropping_user_entries() {
-    let existing = "{\"ui.diagnostic.analyses\": {\"mine\": true, \"ST1000\": true}}";
-    let generated = "{\"ui.diagnostic.analyses\": {\"ST1000\": false}}";
-    let merged = merge_owned(FileKind::VscodeKeys, existing, generated).expect("merge");
-    let parsed: Value = from_str(&merged).expect("json");
-    assert_eq!(parsed["ui.diagnostic.analyses"]["mine"], true);
-    assert_eq!(parsed["ui.diagnostic.analyses"]["ST1000"], false);
-    assert_eq!(
-        merge_owned(FileKind::VscodeKeys, &merged, generated).expect("merge"),
-        merged
-    );
 }
 
 fn old_ci() -> String {
@@ -143,69 +103,30 @@ fn devcontainer_refresh_leaves_other_images_alone() {
 }
 
 #[test]
-fn recommendations_gain_detected_ids_and_respect_unwanted() {
-    let scratch = dx_test_scratch::tempdir("dx-adopt-owned-recs-");
+fn existing_vscode_files_are_never_rewritten() {
+    let scratch = dx_test_scratch::tempdir("dx-adopt-owned-vscode-");
     let root = scratch.path();
     fs::create_dir_all(root.join(".vscode")).expect("dir");
     fs::write(root.join("main.go"), "package main\n").expect("go");
-    fs::write(root.join("a.rs"), "").expect("rs");
-    let mine = "{\n  // mine\n  \"recommendations\": [\"me.mine\", \"ms-python.python\"],\n  \"unwantedRecommendations\": [\"rust-lang.rust-analyzer\"]\n}\n";
-    fs::write(root.join(".vscode/extensions.json"), mine).expect("write");
-    let files = plan_init_files_at(root, "refresh", None).expect("plan");
-    let mut applied = Applied::default();
-    refresh_scaffold(root, &files, &mut applied).expect("refresh");
-    let text = fs::read_to_string(root.join(".vscode/extensions.json")).expect("read");
-    assert!(text.contains("// mine"), "{text}");
-    let ids = jsonc::parse(&text).expect("json")["recommendations"].clone();
-    assert_eq!(
-        ids,
-        json!([
-            "me.mine",
-            "ms-python.python",
-            "bazelbuild.vscode-bazel",
-            "tamasfe.even-better-toml",
-            "golang.go"
-        ])
-    );
-    scratch.close().expect("cleanup");
-}
-
-#[test]
-fn owned_settings_keep_comments_and_user_keys() {
-    let scratch = dx_test_scratch::tempdir("dx-adopt-owned-json-");
-    let root = scratch.path();
-    fs::create_dir_all(root.join(".vscode")).expect("dir");
-    let mine = "{\n  // mine\n  \"editor.tabSize\": 2,\n  \"go.toolsManagement.checkForUpdates\": \"on\",\n  \"search.exclude\": {\"**/mine\": true,},\n}\n";
-    fs::write(root.join(".vscode/settings.json"), mine).expect("write");
-    let wrote = refreshed(root);
-    assert_eq!(wrote, [".vscode/settings.json"]);
-    let text = fs::read_to_string(root.join(".vscode/settings.json")).expect("read");
-    assert!(text.contains("// mine"), "{text}");
-    assert!(text.contains("\"editor.tabSize\": 2"), "{text}");
-    assert!(text.contains("\"**/mine\": true"), "{text}");
-    assert!(
-        text.contains("\"go.toolsManagement.checkForUpdates\": \"off\""),
-        "{text}"
-    );
-    assert!(text.contains("clangd.path"), "{text}");
-    assert!(!root.join(".github").exists());
-    scratch.close().expect("cleanup");
-}
-
-#[test]
-fn an_old_bazel_run_rust_command_is_replaced_by_the_launcher() {
-    let scratch = dx_test_scratch::tempdir("dx-adopt-owned-rust-");
-    let root = scratch.path();
-    fs::create_dir_all(root.join(".vscode")).expect("dir");
-    let old = "{\"rust-analyzer.check.overrideCommand\": [\"bazel\", \"run\", \"@rules_rust//tools/rust_analyzer:flycheck\", \"--\", \"--saved-file\", \"$saved_file\"]}\n";
-    fs::write(root.join(".vscode/settings.json"), old).expect("write");
-    drop(refreshed(root));
-    let text = fs::read_to_string(root.join(".vscode/settings.json")).expect("read");
-    let parsed: Value = from_str(&text).expect("json");
-    assert_eq!(
-        parsed["rust-analyzer.check.overrideCommand"],
-        editor_settings_value(&all_families(), &EditorTools::default())["rust-analyzer.check.overrideCommand"]
-    );
+    let mine = [
+        (
+            ".vscode/settings.json",
+            "{\n  // mine\n  \"go.toolsManagement.checkForUpdates\": \"on\",\n}\n",
+        ),
+        (
+            ".vscode/extensions.json",
+            "{\n  // mine\n  \"recommendations\": [\"me.mine\"]\n}\n",
+        ),
+    ];
+    for (path, text) in mine {
+        fs::write(root.join(path), text).expect("write");
+    }
+    assert_eq!(refreshed(root), Vec::<String>::new());
+    let init = entries(|sink| apply_init(root, "demo", sink)).expect("init");
+    for (path, text) in mine {
+        assert!(init.contains(&format!("refused:{path}")), "{init:?}");
+        assert_eq!(fs::read_to_string(root.join(path)).expect("read"), text);
+    }
     scratch.close().expect("cleanup");
 }
 
@@ -226,7 +147,7 @@ fn second_apply_changes_nothing() {
         "{second:?}"
     );
     assert!(
-        !second.contains(&"refused:.vscode/settings.json".to_owned()),
+        second.contains(&"refused:.vscode/settings.json".to_owned()),
         "{second:?}"
     );
     assert_eq!(

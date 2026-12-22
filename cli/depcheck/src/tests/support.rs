@@ -1,28 +1,9 @@
-use crate::{cmd_consistency, cmd_usage, find_missing, find_unused};
+use crate::{MissingDep, UnusedDep, cmd_consistency, cmd_usage, find_missing, find_unused};
 use core::fmt::Write as _;
 use dx_ecosystems::Language;
 use dx_error::DxError;
+use std::fs;
 use std::path::{Path, PathBuf};
-
-pub(super) fn assert_unused_and_missing(
-    eco: Language,
-    unused: &[&str],
-    missing: &[(&str, &str, usize)],
-) {
-    let base = testdata_root().join(eco_dir(eco)).join("mixed");
-    let manifest = base.join(manifest_name(eco));
-    let lock = base.join(lock_name(eco));
-    assert_eq!(consistency(eco, "mixed"), 0);
-    let unused_found = find_unused(eco, &manifest, &base, &[]).expect("unused");
-    let names: Vec<&str> = unused_found.iter().map(|dep| dep.name.as_str()).collect();
-    assert_eq!(names, unused);
-    let missing_found = find_missing(eco, &manifest, &lock, &base, &[]).expect("missing");
-    let got: Vec<(&str, &str, usize)> = missing_found
-        .iter()
-        .map(|dep| (dep.name.as_str(), dep.file.as_str(), dep.line))
-        .collect();
-    assert_eq!(got, missing);
-}
 
 fn lock_root(root: &Path, eco: Language) -> PathBuf {
     match eco {
@@ -34,22 +15,10 @@ fn lock_root(root: &Path, eco: Language) -> PathBuf {
 pub(super) fn consistency(eco: Language, case: &str) -> i32 {
     let root = testdata_root();
     let man = root.join(eco_dir(eco)).join(case).join(manifest_name(eco));
-    let lock = lock_root(&root, eco).join(case).join(lock_name(eco));
+    let lock = lock_root(root, eco).join(case).join(lock_name(eco));
     let mut out = String::new();
     let mut err = String::new();
     exit_code(cmd_consistency(eco, &man, &lock, &mut out, &mut err))
-}
-
-pub(super) fn consistency_code(manifest: &Path, lock: &Path) -> i32 {
-    let mut out = String::new();
-    let mut err = String::new();
-    exit_code(cmd_consistency(
-        Language::Dart,
-        manifest,
-        lock,
-        &mut out,
-        &mut err,
-    ))
 }
 
 fn eco_dir(eco: Language) -> &'static str {
@@ -206,19 +175,70 @@ fn manifest_name(eco: Language) -> &'static str {
     }
 }
 
-pub(super) fn testdata_root() -> PathBuf {
-    dx_testing::resolve_runfiles("cli/depcheck/testdata")
+pub(super) fn testdata_root() -> &'static Path {
+    dx_testing::cached_tree("dx-depcheck-testdata", |root| {
+        let archives = dx_testing::resolve_runfiles("cli/depcheck/testdata");
+        for entry in fs::read_dir(archives).expect("testdata") {
+            let archive = entry.expect("testdata entry").path();
+            if archive.is_file() {
+                unpack(&fs::read_to_string(archive).expect("archive"), root);
+            }
+        }
+    })
 }
 
-pub(super) fn unused_and_missing(eco: Language) -> (Vec<String>, Vec<String>) {
-    let base = testdata_root().join(eco_dir(eco)).join("mixed");
+fn unpack(archive: &str, root: &Path) {
+    let mut paths: Vec<&str> = Vec::new();
+    let mut body = String::new();
+    for line in archive.split_inclusive('\n') {
+        let header = line
+            .trim_end()
+            .strip_prefix("-- ")
+            .and_then(|rest| rest.strip_suffix(" --"));
+        let Some(path) = header else {
+            body.push_str(line);
+            continue;
+        };
+        if !body.is_empty() {
+            write_all(&paths, &body, root);
+            paths.clear();
+            body.clear();
+        }
+        paths.push(path);
+    }
+    write_all(&paths, &body, root);
+}
+
+fn write_all(paths: &[&str], body: &str, root: &Path) {
+    for path in paths {
+        dx_testing::write(&root.join(path), body);
+    }
+}
+
+#[test]
+fn an_archive_writes_one_body_to_every_path_above_it() {
+    let dir = dx_test_scratch::tempdir("dx-depcheck-");
+    unpack(
+        "-- a/x.toml --\n-- b/x.toml --\n[dep]\n-- a comment\n\n-- a/src/y.rs --\nuse y;\n",
+        dir.path(),
+    );
+    for (path, want) in [
+        ("a/x.toml", "[dep]\n-- a comment\n\n"),
+        ("b/x.toml", "[dep]\n-- a comment\n\n"),
+        ("a/src/y.rs", "use y;\n"),
+    ] {
+        let text = fs::read_to_string(dir.path().join(path)).expect(path);
+        assert_eq!(text, want, "{path}");
+    }
+}
+
+pub(super) fn unused_and_missing(eco: Language, case: &str) -> (Vec<UnusedDep>, Vec<MissingDep>) {
+    let base = testdata_root().join(eco_dir(eco)).join(case);
     let manifest = base.join(manifest_name(eco));
-    let unused = find_unused(eco, &manifest, &base, &[]).expect("unused");
-    let missing =
-        find_missing(eco, &manifest, &base.join(lock_name(eco)), &base, &[]).expect("missing");
+    let lock = base.join(lock_name(eco));
     (
-        unused.into_iter().map(|dep| dep.name).collect(),
-        missing.into_iter().map(|dep| dep.name).collect(),
+        find_unused(eco, &manifest, &base, &[]).expect("unused"),
+        find_missing(eco, &manifest, &lock, &base, &[]).expect("missing"),
     )
 }
 

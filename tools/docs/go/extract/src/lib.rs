@@ -4,10 +4,9 @@ use documentation_ir::tool;
 use std::path::Path;
 
 use documentation_ir::json::{JsonError, array, boolean, number, string, strings};
-use documentation_ir::proto::{
-    DocIr, Extension, Relations, SourceRef, Symbol, SymbolKind, Visibility,
-};
+use documentation_ir::proto::{DocIr, Relations, SourceRef, Symbol, SymbolKind, Visibility};
 use documentation_ir::tool::{FlagError, PathIoError, WriteShardError, path_io};
+use documentation_ir::{extension, sorted_shard};
 use serde_json::{Map, Value};
 
 const LANGUAGE: &str = "go";
@@ -138,13 +137,6 @@ fn source(object: &Map<String, Value>, at: &str) -> Result<SourceRef, JsonError>
     })
 }
 
-fn extension(key: &str, value: &str) -> Extension {
-    Extension {
-        key: key.to_owned(),
-        value: value.as_bytes().to_vec(),
-    }
-}
-
 fn kind_of(kind: &str, type_kind: &str, at: &str) -> Result<SymbolKind, GoExtractError> {
     Ok(match (kind, type_kind) {
         ("func", _) => SymbolKind::Function,
@@ -257,14 +249,7 @@ pub fn convert(json: &str) -> Result<DocIr, GoExtractError> {
     for (index, item) in items.iter().enumerate() {
         symbols.push(item_symbol(index, item, &prefix, &config)?);
     }
-    symbols.sort_by(|item, right| item.id.cmp(&right.id));
-    let shard = DocIr {
-        language: LANGUAGE.to_owned(),
-        package: importpath,
-        symbols,
-    };
-    documentation_ir::validate_shard(&shard).map_err(GoExtractError::InvalidIr)?;
-    Ok(shard)
+    sorted_shard(LANGUAGE, &importpath, symbols).map_err(GoExtractError::InvalidIr)
 }
 
 #[cfg(test)]

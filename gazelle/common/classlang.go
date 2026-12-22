@@ -1,6 +1,8 @@
 package common
 
 import (
+	"path/filepath"
+
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/language"
 )
@@ -18,7 +20,6 @@ type ClassLangSpec struct {
 	OwnsByName     bool
 	PackageIDs     bool
 	Parse          func(content []byte) ParsedSource
-	ParsePackage   func(content []byte) (string, error)
 	IsStdLib       func(name string) bool
 	Candidates     func(name string) []string
 	OrderSrcs      func(name string, sources []string, contents map[string][]byte, parsed map[string]ParsedSource) ([]string, error)
@@ -26,16 +27,15 @@ type ClassLangSpec struct {
 	External       string
 	Tests          *TestSpec
 	TestClass      bool
-	API            *ClassAPISpec
 }
 
 func (s ClassLangSpec) Spec() SingleLangSpec {
 	isSource := func(name string) bool { return HasExt(name, s.Exts) }
 	isTest := func(name string) bool { return IsTestSource(name, s.Exts, s.TestSuffixes) }
 	identity := func(name string) string { return ClassIdentity(name, s.Exts) }
-	var sourcePackages map[string]string
-	if s.PackageIDs && s.API == nil {
-		sourcePackages = make(map[string]string)
+	var parsed map[string]ParsedSource
+	if s.PackageIDs {
+		parsed = make(map[string]ParsedSource)
 	}
 	var tests *TestSpec
 	if s.Tests != nil {
@@ -74,22 +74,22 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 		External:       s.External,
 		Generate: func(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep Reporter) language.GenerateResult {
 			return GenerateSingleDir(args, kinds, SingleDirSpec{
-				LanguageName:   s.LanguageName,
-				LibraryKind:    s.LibraryKind,
-				IsSource:       func(name string) bool { return isSource(name) && !isTest(name) },
-				DirName:        DirTargetName,
-				Parse:          s.Parse,
-				MainRule:       s.MainRule,
-				MainPhrase:     "main-bearing sources",
-				IsStdLib:       s.IsStdLib,
-				Candidates:     s.Candidates,
-				OrderSrcs:      s.OrderSrcs,
-				MakeRule:       s.MakeRule,
-				Variant:        s.Variant,
-				OwnsByName:     s.OwnsByName,
-				Wrap:           WrapImportSet,
-				Tests:          tests,
-				SourcePackages: sourcePackages,
+				LanguageName: s.LanguageName,
+				LibraryKind:  s.LibraryKind,
+				IsSource:     func(name string) bool { return isSource(name) && !isTest(name) },
+				DirName:      DirTargetName,
+				Parse:        s.Parse,
+				MainRule:     s.MainRule,
+				MainPhrase:   "main-bearing sources",
+				IsStdLib:     s.IsStdLib,
+				Candidates:   s.Candidates,
+				OrderSrcs:    s.OrderSrcs,
+				MakeRule:     s.MakeRule,
+				Variant:      s.Variant,
+				OwnsByName:   s.OwnsByName,
+				Wrap:         WrapImportSet,
+				Tests:        tests,
+				Parsed:       parsed,
 			}, rep)
 		},
 	}
@@ -101,9 +101,9 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 	}
 	if tests != nil {
 		if s.TestClass {
-			spec.Kinds[tests.Kind] = TestKindInfo("test_class")
+			spec.Kinds[tests.Kind] = LibraryKindInfo("test_class")
 		} else {
-			spec.Kinds[tests.Kind] = TestKindInfo()
+			spec.Kinds[tests.Kind] = LibraryKindInfo()
 		}
 		spec.ExtraKinds = append(spec.ExtraKinds, tests.Kind)
 	}
@@ -111,16 +111,22 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 		spec.Identity = identity
 	}
 	if s.PackageIDs {
-		spec.QualifiedIDs = func(path string) []string {
-			if pkg, ok := sourcePackages[path]; ok {
-				delete(sourcePackages, path)
-				return jvmIDs(path, pkg, identity)
+		spec.Source = func(path string) ([]string, SourceAPI) {
+			src, ok := parsed[path]
+			if ok {
+				delete(parsed, path)
+			} else {
+				content, err := ReadSource(path)
+				if err != nil {
+					return nil, SourceAPI{}
+				}
+				src = s.Parse(content)
 			}
-			return JVMQualifiedIDs(path, s.ParsePackage, identity)
+			if src.PackageErr != nil || src.Package == "" {
+				return nil, src.API
+			}
+			return []string{src.Package, src.Package + "." + identity(filepath.Base(path))}, src.API
 		}
-	}
-	if s.API != nil {
-		spec.API = s.API.spec(s.PackageIDs, identity)
 	}
 	return spec
 }

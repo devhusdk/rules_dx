@@ -143,19 +143,22 @@ fn source_overrides_of_rules_dx_build_from_source() {
 }
 
 #[test]
-fn no_module_needs_dx_version() {
-    let dir = dx_test_scratch::tempdir("dx-shim-");
-    if find_module_file(dir.path()).is_some() {
-        return;
+fn no_module_runs_the_shim_version_unless_dx_version_is_set() {
+    let outside = Path::new("/dx-no-module/here");
+    let cache = dx_test_scratch::tempdir("dx-shim-");
+    let cache_dir = ("DX_CACHE_DIR", cache.path().to_str().expect("utf8"));
+    let linux = platform("linux", "x86_64").expect("supported");
+    for (vars, version) in [
+        (&[cache_dir][..], SHIM_VERSION),
+        (&[cache_dir, ("DX_VERSION", "1.2.3")][..], "1.2.3"),
+    ] {
+        let Launch::Release(resolved) =
+            resolve_on(&env(vars), outside, ("linux", "x86_64")).expect("resolves")
+        else {
+            panic!("{version}: not a release");
+        };
+        assert_eq!(resolved.bin(), bin_path(cache.path(), version, linux));
     }
-    let error = resolve_version(&env(&[]), dir.path()).expect_err("no module");
-    assert_eq!(
-        error.to_string(),
-        "dx: no MODULE.bazel in this directory or above; set DX_VERSION=<v> to run dx init"
-    );
-    assert_eq!(error.code, EXIT_USAGE);
-    let route = resolve_version(&env(&[("DX_VERSION", "1.2.3")]), dir.path()).expect("env");
-    assert_eq!(route, Route::Env("1.2.3".into()));
 }
 
 #[test]
@@ -417,14 +420,8 @@ fn shim_version_tracks_dx_version() {
     assert_eq!(SHIM_VERSION, dx_adopt::DX_VERSION);
 }
 
-fn sysctl_with<'set>(
-    set: &'set [(&'set str, &'set str)],
-) -> impl Fn(&str) -> Option<String> + 'set {
-    move |key| {
-        set.iter()
-            .find(|&&(name, _)| name == key)
-            .map(|&(_, value)| value.to_owned())
-    }
+fn flags_set(set: &[&CStr]) -> impl Fn(&CStr) -> bool {
+    move |name| set.contains(&name)
 }
 
 #[test]
@@ -432,11 +429,8 @@ fn rosetta_on_apple_silicon_resolves_the_arm64_asset() {
     let dir = workspace(&module("1.2.3"));
     let cache = dx_test_scratch::tempdir("dx-shim-");
     let cache_dir = cache.path().to_str().expect("utf8");
-    for set in [
-        &[("hw.optional.arm64", "1\n")][..],
-        &[("hw.optional.arm64", "0"), ("sysctl.proc_translated", "1")][..],
-    ] {
-        let arch = effective_arch("macos", "x86_64", &sysctl_with(set));
+    for set in [&[c"hw.optional.arm64"], &[c"sysctl.proc_translated"]] {
+        let arch = effective_arch("macos", "x86_64", &flags_set(set));
         let Launch::Release(resolved) = resolve_on(
             &env(&[("DX_CACHE_DIR", cache_dir), ("DX_VERSION", "1.2.3")]),
             dir.path(),
@@ -452,19 +446,14 @@ fn rosetta_on_apple_silicon_resolves_the_arm64_asset() {
 
 #[test]
 fn intel_mac_resolves_the_x86_64_asset() {
-    for set in [
-        &[][..],
-        &[("hw.optional.arm64", "0"), ("sysctl.proc_translated", "0")][..],
-    ] {
-        let arch = effective_arch("macos", "x86_64", &sysctl_with(set));
-        let resolved = platform("macos", arch).expect("intel mac is supported");
-        assert_eq!(asset_name(resolved), "dx-macos-x86_64");
-    }
+    let arch = effective_arch("macos", "x86_64", &flags_set(&[]));
+    let resolved = platform("macos", arch).expect("intel mac is supported");
+    assert_eq!(asset_name(resolved), "dx-macos-x86_64");
 }
 
 #[test]
 fn other_hosts_skip_sysctl() {
-    let never = |key: &str| -> Option<String> { panic!("sysctl {key} probed") };
+    let never = |name: &CStr| -> bool { panic!("sysctl {name:?} probed") };
     for (os, arch) in [
         ("linux", "x86_64"),
         ("linux", "aarch64"),

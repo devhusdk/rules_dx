@@ -1,5 +1,7 @@
 """Builds `deps` with the pinned LLVM's libFuzzer runtime enabled."""
 
+visibility("private")
+
 def _fuzzer_transition_impl(_settings, _attr):
     return {"@llvm//config:fuzzer": True}
 

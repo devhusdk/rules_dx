@@ -5,7 +5,7 @@ load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core:node_test.bzl", "node_jest_upstream_attrs", "node_test_env", "node_test_upstream_data", "node_test_wrap_args")
 load("//core:wrapper.bzl", "dx_args_label_error", "dx_args_label_references")
 load("//core/testing:defs.bzl", "expect_equal", "target_test")
-load("//javascript/private:defs.bzl", "javascript_binary_upstream_data", "javascript_test_rejection")
+load("//javascript/private:defs.bzl", "javascript_binary_rejection", "javascript_binary_upstream_data", "javascript_test_rejection")
 
 visibility(["//..."])
 
@@ -21,8 +21,17 @@ def javascript_wrapper_contract_tests(name):
     """Instantiates JavaScript wrapper contract tests."""
     dx_wrapper_contract_tests(
         name,
-        include_forwarder_checks = False,
         extra_checks = [
+            expect_equal(
+                "binary rejects entry_point",
+                javascript_binary_rejection({"entry_point": "main.js"}),
+                "javascript_binary sets entry_point from main; set main instead of entry_point.",
+            ),
+            expect_equal(
+                "binary with ordinary kwargs is clean",
+                javascript_binary_rejection({"args": ["--x"], "data": ["a.txt"]}),
+                None,
+            ),
             expect_equal(
                 "unknown runner is rejected",
                 javascript_test_rejection("vitest", "//:nm", None, {}),

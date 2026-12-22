@@ -4,9 +4,11 @@ load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_cc//cc/common:cc_shared_library_info.bzl", "CcSharedLibraryInfo")
 load(":providers.bzl", "OCamlCcInfo", "OCamlCodepsInfo", "OCamlDepsInfo", "OCamlImportInfo", "OCamlLibraryInfo", "OCamlSignatureInfo")
 
-visibility("private")
+visibility(["//ocaml/private"])
 
 DEPS_ORDER = "postorder"
+
+LINKED_PROVIDERS = [[OCamlDepsInfo], [CcInfo], [CcSharedLibraryInfo]]
 
 _DEPS_FIELDS = [
     "sigs",

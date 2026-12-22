@@ -14,6 +14,7 @@ use quick_xml::events::BytesStart;
 use documentation_ir::proto::{
     DocIr, Extension, Param, Relations, Returns, SourceRef, Symbol, SymbolKind, Visibility,
 };
+use documentation_ir::{extension, is_valid_package, sorted_shard};
 use quick_xml::events::Event;
 use std::path::Path;
 
@@ -582,13 +583,6 @@ fn qualified(parts: &[String]) -> String {
         .join(".")
 }
 
-fn extension(key: &str, value: &str) -> Extension {
-    Extension {
-        key: key.to_owned(),
-        value: value.as_bytes().to_vec(),
-    }
-}
-
 fn type_text(node: Option<&Node>) -> String {
     node.map(|n| squeeze(&n.text())).unwrap_or_default()
 }
@@ -1103,7 +1097,7 @@ pub fn convert(
     package: &str,
     language: &str,
 ) -> Result<DocIr, CcExtractError> {
-    if package.is_empty() || package.contains(':') || package.chars().any(char::is_whitespace) {
+    if !is_valid_package(package) {
         return Err(CcExtractError::InvalidPackage {
             package: package.to_owned(),
         });
@@ -1170,12 +1164,5 @@ pub fn convert(
         draft.symbol.id = if *n == 1 { base } else { format!("{base}@{n}") };
         symbols.push(draft.symbol);
     }
-    symbols.sort_by(|item, right| item.id.cmp(&right.id));
-    let shard = DocIr {
-        language: language.to_owned(),
-        package: package.to_owned(),
-        symbols,
-    };
-    documentation_ir::validate_shard(&shard).map_err(CcExtractError::InvalidIr)?;
-    Ok(shard)
+    sorted_shard(language, package, symbols).map_err(CcExtractError::InvalidIr)
 }

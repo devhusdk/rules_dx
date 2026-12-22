@@ -1,9 +1,9 @@
 use alloc::collections::BTreeMap;
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-const CORE_FAMILY_KEYS: [&str; 3] = ["owner", "classes", "defaults"];
+const CORE_FAMILY_KEYS: [&str; 2] = ["classes", "defaults"];
 
 const NON_LANGUAGE: [&str; 1] = ["appimage"];
 
@@ -23,33 +23,62 @@ fn lang_dir(path: &Path) -> Result<&str, String> {
         .ok_or_else(|| format!("{}: no language directory", path.display()))
 }
 
-pub(super) fn manifests(paths: &[PathBuf]) -> Result<BTreeMap<String, Value>, String> {
-    let mut found = BTreeMap::new();
-    for path in paths {
-        let dir = lang_dir(path)?;
-        if NON_LANGUAGE.contains(&dir) {
-            continue;
-        }
-        let _previous = found.insert(dir.to_owned(), read_manifest(path)?);
-    }
-    Ok(found)
+pub(super) struct Manifests {
+    pub(super) languages: BTreeMap<String, Value>,
+    pub(super) non_languages: BTreeMap<String, Value>,
 }
 
-pub(super) fn non_language_platforms(paths: &[PathBuf]) -> Result<Map<String, Value>, String> {
-    let mut found = Map::new();
+pub(super) fn manifests(paths: &[PathBuf]) -> Result<Manifests, String> {
+    let mut languages = BTreeMap::new();
+    let mut non_languages = BTreeMap::new();
     for path in paths {
         let dir = lang_dir(path)?;
-        if !NON_LANGUAGE.contains(&dir) {
-            continue;
-        }
-        let platforms = read_manifest(path)?
-            .get_mut("platforms")
-            .map(Value::take)
-            .filter(Value::is_array)
-            .ok_or_else(|| format!("{}: platforms is not a list", path.display()))?;
-        let _previous = found.insert(dir.to_owned(), platforms);
+        let found = if NON_LANGUAGE.contains(&dir) {
+            &mut non_languages
+        } else {
+            &mut languages
+        };
+        let _previous = found.insert(dir.to_owned(), with_defaults(read_manifest(path)?)?);
     }
-    Ok(found)
+    Ok(Manifests {
+        languages,
+        non_languages,
+    })
+}
+
+pub(super) fn with_defaults(mut manifest: Value) -> Result<Value, String> {
+    let name = manifest["name"].as_str().unwrap_or_default().to_owned();
+    let extensions = manifest["quality"].get("file_extensions").cloned();
+    if let Some(docs) = manifest.get_mut("docs").and_then(Value::as_object_mut) {
+        if let Some(marks) = extensions {
+            let _extensions = docs.entry("file_extensions").or_insert(marks);
+        }
+        let _aspects = docs
+            .entry("aspects")
+            .or_insert_with(|| json!([format!("real_{name}_docs_aspect")]));
+    }
+    if let Some(quality) = manifest.get_mut("quality").and_then(Value::as_object_mut) {
+        let family = quality
+            .get("family")
+            .and_then(Value::as_str)
+            .unwrap_or(&name)
+            .to_owned();
+        let _classes = quality.entry("classes").or_insert_with(|| json!([family]));
+        if let Some(Value::Array(capabilities)) = quality.remove("capabilities")
+            && let Some(aspects) = quality
+                .entry("aspects")
+                .or_insert_with(|| json!({}))
+                .as_object_mut()
+        {
+            for value in &capabilities {
+                let capability = str_at(value, "quality.capabilities entry")?;
+                let _aspects = aspects
+                    .entry(capability)
+                    .or_insert_with(|| json!([format!("real_{family}_{capability}_aspect")]));
+            }
+        }
+    }
+    Ok(manifest)
 }
 
 pub(super) fn str_at<'text>(value: &'text Value, what: &str) -> Result<&'text str, String> {
@@ -97,10 +126,8 @@ pub(super) fn core_families(core: &Value) -> Result<Map<String, Value>, String> 
                 let _previous = entry.insert(key.to_owned(), value.clone());
             }
         }
-        if !entry.contains_key("owner") || !entry.contains_key("classes") {
-            return Err(format!(
-                "core_aspects family {family} needs an owner and classes"
-            ));
+        if !entry.contains_key("classes") {
+            return Err(format!("core_aspects family {family} needs classes"));
         }
         if families
             .insert(family.to_owned(), Value::Object(entry))
@@ -114,6 +141,18 @@ pub(super) fn core_families(core: &Value) -> Result<Map<String, Value>, String> 
 
 pub(super) fn json_decode_line(name: &str, value: &Value) -> Result<String, String> {
     let body = serde_json::to_string_pretty(value).map_err(|error| error.to_string())?;
+    json_decode(name, &body)
+}
+
+pub(super) fn json_decode_rows(name: &str, rows: &Map<String, Value>) -> Result<String, String> {
+    let lines: Vec<String> = rows
+        .iter()
+        .map(|(key, row)| format!("\n  {}: {row}", Value::from(key.as_str())))
+        .collect();
+    json_decode(name, &format!("{{{}\n}}", lines.join(",")))
+}
+
+fn json_decode(name: &str, body: &str) -> Result<String, String> {
     if body.contains('\\') || body.contains("\"\"\"") {
         return Err("langs.bzl cannot embed escapes or triple quotes".to_owned());
     }

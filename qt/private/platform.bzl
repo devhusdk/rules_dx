@@ -1,6 +1,6 @@
 """The Qt platform an executable or bundle builds for."""
 
-load("//core:platform.bzl", "HOST_BUILD_SETTINGS", "host_build", "single_platform_error")
+load("//core:platform.bzl", "HOST_BUILD_SETTINGS", "host_build", "platform_labels", "single_platform_error")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//qt/private/toolchain:pins.bzl", "CELLS")
 load("//qt/private/toolchain:repos.bzl", "qualified_cells")
@@ -27,6 +27,10 @@ QT_PLATFORMS = {
 QT_MSVC_PLATFORM_FLAGS = ["--{}=msvc".format(_COMPILER)]
 
 _PLATFORM_COMPILERS = {QT_PLATFORMS[cell]: CELLS[cell].layout.compiler for cell in QT_PLATFORMS}
+
+def qt_platform_labels(platforms):
+    """Returns the platform labels a Qt macro's platforms list names, using the Qt platform of a name that has one."""
+    return [QT_PLATFORMS.get(platform) or str(platform_labels([platform])[0]) for platform in platforms]
 
 def qt_host_cell(constraints):
     """Returns the qualified Qt cell of a host with constraints, or ""."""
@@ -69,6 +73,6 @@ QT_PLATFORM_TRANSITION = transition(
 
 QT_PLATFORMS_ATTR = {
     "platforms": attr.string_list(
-        doc = "Platform label to build for. Defaults to the Qt platform of the host on a host build, else the current target platform.",
+        doc = "Label of the one platform to build for. Defaults to the Qt platform of the host on a host build, else the current target platform.",
     ),
 }

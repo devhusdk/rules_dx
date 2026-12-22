@@ -3,37 +3,12 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core/testing:defs.bzl", "expect_equal")
 load("//dotnet/private:symbols.bzl", "fsharp_compile_defines")
-load("//fsharp/private:kwargs.bzl", "FSHARP_CORE", "fsharp_tfm_with_defaults", "fsharp_with_core")
+load("//fsharp/private:kwargs.bzl", "FSHARP_CORE", "fsharp_with_core")
 
 dx_wrapper_contract_tests(
     name = "wrapper_contract_tests",
     size = "small",
     extra_checks = [
-        expect_equal(
-            "empty gains net10 tfm",
-            fsharp_tfm_with_defaults({})["target_frameworks"],
-            ["net10.0"],
-        ),
-        expect_equal(
-            "empty follows the warnings flag",
-            type(fsharp_tfm_with_defaults({})["treat_warnings_as_errors"]),
-            "select",
-        ),
-        expect_equal(
-            "explicit tfm wins",
-            fsharp_tfm_with_defaults({"target_frameworks": ["net9.0"]})["target_frameworks"],
-            ["net9.0"],
-        ),
-        expect_equal(
-            "explicit warnings setting wins",
-            fsharp_tfm_with_defaults({"warnings_as_errors": False})["treat_warnings_as_errors"],
-            False,
-        ),
-        expect_equal(
-            "other kwargs survive",
-            fsharp_tfm_with_defaults({"deps": [":hello_lib"]})["deps"],
-            [":hello_lib"],
-        ),
         expect_equal(
             "empty deps gains core",
             [str(d) for d in fsharp_with_core({})["deps"]],
@@ -115,9 +90,14 @@ test_suite(
     tests = [
         "//fsharp/tests/fixtures/adopt_fsharp/greet:greet_test",
         "//fsharp/tests/fixtures/adopt_fsharp/solo:pure_test",
+        "//fsharp/tests/fixtures/bench:sum_bench_default_size",
+        "//fsharp/tests/fixtures/hello:hello_test",
+        "//fsharp/tests/fixtures/layouts:layouts_test",
         "//fsharp/tests/fixtures/nuget:docs_fsharp_group_test",
         "//fsharp/tests/fixtures/nuget:fsharplint_group_test",
         "//fsharp/tests/fixtures/nuget:main_group_test",
+        "//fsharp/tests/fixtures/order:order_test",
+        "//fsharp/tests/fixtures/select:select_build_test",
     ],
 )
 

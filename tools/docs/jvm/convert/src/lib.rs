@@ -9,6 +9,7 @@ use documentation_ir::json::{JsonError, array, field, string, strings};
 use documentation_ir::proto::{
     DocIr, Param, Relations, Returns, SourceRef, Symbol, SymbolKind, Visibility,
 };
+use documentation_ir::sorted_shard;
 use documentation_ir::tool::{
     self, FlagError, PathIoError, SourcesError, WriteShardError, path_io,
 };
@@ -750,14 +751,7 @@ fn convert(
         record.symbol.doc_markdown = resolver.rewrite(&record.doc);
         symbols.push(record.symbol);
     }
-    symbols.sort_by(|left, right| left.id.cmp(&right.id));
-    let shard = DocIr {
-        language: language.to_owned(),
-        package: package.to_owned(),
-        symbols,
-    };
-    documentation_ir::validate_shard(&shard).map_err(JvmConvertError::InvalidIr)?;
-    Ok(shard)
+    sorted_shard(language, package, symbols).map_err(JvmConvertError::InvalidIr)
 }
 
 #[cfg(test)]

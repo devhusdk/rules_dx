@@ -7,14 +7,12 @@ visibility("public")
 TOOLS = {
     "yamlfmt": {
         "config": real_config_flag("//config:config_yamlfmt"),
-        "engine": "split",
         "kind": "file",
         "resources": "tiny",
         "shard": "yaml",
     },
     "yamllint": {
         "config": real_config_flag("//config:config_yamllint"),
-        "engine": "split",
         "kind": "executable",
         "resources": "tiny",
         "shard": "yaml",

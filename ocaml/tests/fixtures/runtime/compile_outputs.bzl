@@ -2,6 +2,8 @@
 
 load("//ocaml:defs.bzl", "OCamlCmtInfo")
 
+visibility("private")
+
 _EMITTER = "//ocaml/private/toolchain:emitter"
 
 def _emitter_impl(_settings, attr):

@@ -3,6 +3,8 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@rules_go//go:def.bzl", "GoSDK")
 
+visibility("private")
+
 _CGO_PLATFORM = {"//command_line_option:platforms": str(Label("//tools/platforms:linux_x86_64"))}
 
 def _impl(ctx):

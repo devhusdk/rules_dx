@@ -42,6 +42,27 @@ fn a_missing_file_is_no_config() {
 }
 
 #[test]
+fn every_load_sees_the_file_as_it_is_now() {
+    let scratch = dx_test_scratch::tempdir("dx_config_");
+    let dir = scratch.path().to_path_buf();
+    let file = dir.join("dx.toml");
+    for _ in 0..2 {
+        for tool in ["typos", "ruff"] {
+            std::fs::write(&file, format!("skip_tools = [\"{tool}\"]\n")).unwrap();
+            for _ in 0..2 {
+                assert_eq!(load(&dir).unwrap().unwrap().skip_tools, [tool]);
+            }
+        }
+        std::fs::write(&file, "skip_tools = 1\n").unwrap();
+        for _ in 0..2 {
+            assert!(matches!(load(&dir), Err(LoadProblem::Invalid { .. })));
+        }
+    }
+    std::fs::remove_file(&file).unwrap();
+    assert_eq!(load(&dir).unwrap(), None);
+}
+
+#[test]
 fn large_files_allow_parses() {
     let config = parse("[large_files]\nallow = [\"data/\"]\n").unwrap();
     assert_eq!(config.large_files.allow, ["data/"]);

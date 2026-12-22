@@ -4,10 +4,9 @@ load("@rules_cc//cc:defs.bzl", _cc_binary = "cc_binary")
 load("//cc:defs.bzl", _cc_library = "cc_library")
 load("//cc/private:defs.bzl", "CC_COVERAGE_TRANSITION")
 load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS", "write_native_launcher")
-load("//core:cells.bzl", "cells_compatible_with")
-load("//core:fuzz_bench.bzl", "merge_tags", "with_default_size")
+load("//core:fuzz_bench.bzl", "dx_lib_bench_test")
 load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_tool_env", "dx_native_coverage_toolchains", "dx_native_test_coverage")
-load("//core:platform.bzl", "platforms_transition")
+load("//core:platform.bzl", "PLATFORMS_ATTRS", "moved_platform_transition", "platforms_transition")
 load("//core:platform_key.bzl", "SHARED_LIBRARY_SUFFIXES", "on_windows", "target_is_windows", "windows_os_attr")
 load("//core:rlocation.bzl", "runfiles_path")
 load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_executable_forward_rule", "dx_forward_data_attr", "dx_forward_spec", "dx_forwarded_run_environment", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_quality_sources", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_upstream_tags", "dx_wrap", "dx_wrap_test")
@@ -15,13 +14,12 @@ load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//erlang/private:beam.bzl", "NIFS_ATTR", "beam_providers")
 load("//erlang/private:providers.bzl", "BeamInfo", "ErlangNifInfo", "OtpToolInfo", "flat_deps", _ErlangAppInfo = "ErlangAppInfo")
 load("//erlang/private/toolchain:otp.bzl", "otp_runfiles")
-load("//erlang/private/toolchain:pins.bzl", "CELLS", "OTP_DIALYZER_UNPORTED_CELLS", "OTP_NIF_UNPORTED_CELLS")
 load(":app.bzl", _erlang_app = "erlang_app", _test_erlang_app = "test_erlang_app")
 load(":compile.bzl", _DEFAULT_ERLC_OPTS = "DEFAULT_ERLC_OPTS", _DEFAULT_TEST_ERLC_OPTS = "DEFAULT_TEST_ERLC_OPTS", _ErlcOptsInfo = "ErlcOptsInfo", _erlang_bytecode = "erlang_bytecode", _erlc_opts = "erlc_opts")
 load(":ct.bzl", _ct_test = "ct_test")
 load(":escript.bzl", _escript_archive = "escript_archive")
 load(":eunit.bzl", _eunit_test = "eunit_test")
-load(":kwargs.bzl", "beam_app_forward_kwargs", "erlang_bytecode_kwargs", "erlang_erlc_kwargs", "erlang_kwargs", "is_label", "nif_library_name", "nif_priv", "release_priv_path", _ERLANG_CELLS = "ERLANG_CELLS", _ERLANG_COMPATIBLE_WITH = "ERLANG_COMPATIBLE_WITH")
+load(":kwargs.bzl", "beam_app_forward_kwargs", "erlang_bytecode_kwargs", "erlang_erlc_kwargs", "erlang_kwargs", "is_label", "nif_library_name", "nif_priv", "release_priv_path", _ERLANG_COMPATIBLE_WITH = "ERLANG_COMPATIBLE_WITH")
 load(":launch.bzl", _otp_launch_descriptor = "otp_launch_descriptor")
 load(":xrl_yrl.bzl", _erlang_xrl_yrl = "erlang_xrl_yrl")
 
@@ -31,14 +29,9 @@ _RUNTIME_TOOLCHAIN_TYPE = Label("//erlang:toolchain_type")
 
 _EXEC_TOOLCHAIN_TYPE = Label("//erlang:exec_toolchain_type")
 
-ERLANG_CELLS = _ERLANG_CELLS
 ERLANG_COMPATIBLE_WITH = _ERLANG_COMPATIBLE_WITH
 
 ErlangAppInfo = _ErlangAppInfo
-
-ERLANG_NIF_COMPATIBLE_WITH = cells_compatible_with(CELLS, "//erlang/private/toolchain", [cell for cell in ERLANG_CELLS if cell not in OTP_NIF_UNPORTED_CELLS], "erlang")
-
-ERLANG_DIALYZER_COMPATIBLE_WITH = cells_compatible_with(CELLS, "//erlang/private/toolchain", [cell for cell in ERLANG_CELLS if cell not in OTP_DIALYZER_UNPORTED_CELLS], "erlang")
 
 DEFAULT_TEST_ERLC_OPTS = _DEFAULT_TEST_ERLC_OPTS
 
@@ -91,7 +84,7 @@ def otp_tool_binary_impl(ctx):
     script_runfiles = ctx.runfiles([script]) if script else ctx.runfiles()
     launcher, _, launcher_runfiles = write_native_launcher(ctx, otp_launch_descriptor(otp_root, ctx.attr.tool, script_key, target_is_windows(ctx), version_key))
     return [
-        DefaultInfo(executable = launcher, files = depset([launcher]), runfiles = launcher_runfiles.merge(erlang_runfiles).merge(script_runfiles)),
+        DefaultInfo(executable = launcher, files = depset([launcher]), runfiles = launcher_runfiles.merge_all([erlang_runfiles, script_runfiles])),
         OtpToolInfo(files = erlang_runfiles.files),
     ]
 
@@ -131,10 +124,12 @@ def _escript_binary_impl(ctx):
     otp_root = version_key.rpartition("/")[0]
     archive_key = runfiles_path(ctx.workspace_name, archive.short_path)
     launcher, _, launcher_runfiles = write_native_launcher(ctx, otp_launch_descriptor(otp_root, "escript", archive_key, target_is_windows(ctx), version_key))
-    runfiles = launcher_runfiles.merge(ctx.runfiles([archive])).merge(erlang_runfiles)
-    for dep in ctx.attr.data:
-        runfiles = runfiles.merge(dep[DefaultInfo].default_runfiles)
-        runfiles = runfiles.merge(ctx.runfiles(transitive_files = dep[DefaultInfo].files))
+    data_runfiles = [
+        runfiles
+        for dep in ctx.attr.data
+        for runfiles in (dep[DefaultInfo].default_runfiles, ctx.runfiles(transitive_files = dep[DefaultInfo].files))
+    ]
+    runfiles = launcher_runfiles.merge_all([ctx.runfiles([archive]), erlang_runfiles] + data_runfiles)
     return [
         DefaultInfo(executable = launcher, files = depset([launcher]), runfiles = runfiles),
         coverage_common.instrumented_files_info(ctx, source_attributes = ["srcs"], dependency_attributes = ["upstream"]),
@@ -145,11 +140,12 @@ _escript_binary = rule(
     implementation = _escript_binary_impl,
     doc = "Runs one escript archive on the resolved OTP runtime.",
     executable = True,
+    cfg = moved_platform_transition(),
     attrs = dict({
         "srcs": attr.label_list(allow_files = _EXTS, doc = "Direct Erlang sources owned by this binary."),
         "upstream": attr.label(executable = True, cfg = "target", mandatory = True, doc = "The escript archive."),
         "apps": attr.label_list(providers = [_ErlangAppInfo], doc = "The apps bundled into the archive; none may ship a NIF."),
-    }, **dict(NATIVE_LAUNCHER_ATTRS, **dx_forward_data_attr())),
+    }, **(NATIVE_LAUNCHER_ATTRS | dx_forward_data_attr() | PLATFORMS_ATTRS)),
     provides = [DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo],
     toolchains = [_RUNTIME_TOOLCHAIN_TYPE],
 )
@@ -324,7 +320,7 @@ def erlang_nif(name, srcs, hdrs = [], deps = None, copts = [], visibility = None
     deps = deps or []
     if "/" in name:
         fail("erlang_nif " + name + ": the name is a file name, not a path")
-    kwargs = dx_language_kwargs(kwargs, [], ERLANG_NIF_COMPATIBLE_WITH)
+    kwargs = dx_language_kwargs(kwargs, [], ERLANG_COMPATIBLE_WITH)
     compatible = kwargs["target_compatible_with"]
     tags = kwargs.get("tags", None)
     testonly = kwargs.get("testonly", False)
@@ -549,16 +545,4 @@ _erlang_benchmark_lib = dx_private_dep_rule(
 
 def erlang_bench(name, *, suite_name = "", tags = None, runtime_deps = None, **kwargs):
     """ct_suite run by dx bench: dx_bench:run in the suite runs erlperf and writes dx-bench.json."""
-    _erlang_benchmark_lib(
-        name = name + "_dx_bench",
-        testonly = True,
-        tags = dx_upstream_tags(tags),
-        visibility = ["//visibility:private"],
-    )
-    erlang_ct_suite_test(
-        name = name,
-        suite_name = suite_name,
-        tags = merge_tags(tags, "dx-bench"),
-        runtime_deps = (runtime_deps or []) + [":" + name + "_dx_bench"],
-        **with_default_size(kwargs)
-    )
+    dx_lib_bench_test(name, _erlang_benchmark_lib, erlang_ct_suite_test, dict(kwargs, suite_name = suite_name, runtime_deps = runtime_deps), tags = tags, deps_attr = "runtime_deps")

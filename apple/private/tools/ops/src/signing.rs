@@ -1,12 +1,13 @@
 use crate::xcode::CODESIGN;
 use alloc::collections::BTreeSet;
+use dx_error::exit_byte;
+use dx_error::tool::{Failure, missing, reject, usage};
 use std::collections::HashMap;
-use std::env;
 use std::fs;
 use std::fs::File;
 use std::path::{Path, PathBuf};
 
-use crate::util::{Env, Failure, exit_code, usage};
+use crate::util::Env;
 use crate::xcode::{OPENSSL, PLUTIL, SECURITY, Tools};
 
 #[derive(Debug)]
@@ -174,37 +175,10 @@ impl Drop for Keychain<'_> {
     }
 }
 
-#[inline]
-pub fn private_files() {
-    // SAFETY: umask has no failure mode and only changes the creation mask of this process.
-    unsafe {
-        let _unused1 = libc::umask(0o077);
-    }
-}
-
 #[must_use]
 #[inline]
 pub fn text(path: &Path) -> String {
     path.to_string_lossy().into_owned()
-}
-
-#[inline]
-pub fn caller(env: Env<'_>) -> PathBuf {
-    env("BUILD_WORKING_DIRECTORY")
-        .map(PathBuf::from)
-        .or_else(|| env::current_dir().ok())
-        .unwrap_or_default()
-}
-
-#[must_use]
-#[inline]
-pub fn absolute(path: &str, base: &Path) -> PathBuf {
-    let candidate = Path::new(path);
-    if candidate.is_absolute() {
-        candidate.to_path_buf()
-    } else {
-        base.join(candidate)
-    }
 }
 
 #[inline]
@@ -275,6 +249,14 @@ pub fn entries(dir: &Path) -> Vec<PathBuf> {
 
 #[must_use]
 #[inline]
+pub fn app_bundles(dir: &Path) -> Vec<PathBuf> {
+    let mut found = entries(dir);
+    found.retain(|path| path.extension().is_some_and(|end| end == "app"));
+    found
+}
+
+#[must_use]
+#[inline]
 pub fn is_link(path: &Path) -> bool {
     path.symlink_metadata()
         .is_ok_and(|meta| meta.file_type().is_symlink())
@@ -318,6 +300,21 @@ pub fn value(tools: &Tools<'_>, key: &str, file: &Path) -> Option<String> {
     let out = tools.tool(PLUTIL, &["-extract", key, "raw", "-o", "-", &text(file)]);
     out.success()
         .then(|| out.stdout.trim_end_matches('\n').to_owned())
+}
+
+#[inline]
+pub fn archs(tools: &Tools<'_>, binary: &str, executable: &str) -> Result<String, Failure> {
+    let out = tools.xcrun(&["lipo", "-archs", binary]);
+    if out.code.is_none() {
+        return Err(missing(format!(
+            "cannot start xcrun: {}",
+            out.stderr.trim()
+        )));
+    }
+    if !out.success() {
+        return Err(reject(format!("{executable} is not a Mach-O file")));
+    }
+    Ok(out.stdout.trim_end_matches('\n').to_owned())
 }
 
 #[must_use]
@@ -554,7 +551,7 @@ pub fn codesign(tools: &Tools<'_>, args: &[&str]) -> Result<(), Failure> {
         });
     }
     Err(Failure {
-        code: exit_code(out.code),
+        code: exit_byte(out.code),
         message: "codesign failed".to_owned(),
     })
 }

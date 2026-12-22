@@ -1,10 +1,9 @@
 """Tests for reproducible repos."""
 
+import json
 import os
 import re
 from pathlib import Path
-
-import users
 
 AUDITED_MODULES = [
     "bazel_linux_packages",
@@ -27,8 +26,12 @@ def read(path: str) -> str:
 
 def audited_patches() -> set[tuple[str, str]]:
     """Return (module, patch) for each patch MODULE.bazel applies to an audited module."""
-    root = read(os.environ["ROOT_MODULE"])
-    return {label for label in users.patch_labels(root) if label[0] in AUDITED_MODULES}
+    found = json.loads(read(os.environ["MODULE_PATCHES"]))
+    return {
+        (module, patch)
+        for module, _, patch in (path.rpartition("/") for path in found["applied"])
+        if module in AUDITED_MODULES
+    }
 
 
 def patch_files() -> dict[tuple[str, ...], str]:

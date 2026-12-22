@@ -77,12 +77,59 @@ Upstream: held (periareon/rules_julia)
  # The process id a launcher directory was made by, or `nothing`.
  function launcher_owner(launcher::String)
      try
-@@ -221,3 +246,3 @@
+@@ -222,7 +247,7 @@
+ 
+ A directory left by a killed run is replaced. One in use, by the same action
  in another build that shares the temporary directory, leaves this run a random
 -name of the same length, and an image that differs from the other build's.
 +name of the same length, so the heap has the same layout.
  """
-@@ -280,7 +305,10 @@
+ function make_launcher(args::Vector{String}, root::String, cwd::String)
+     launcher = launcher_path(hash(join(args, '\0')))
+@@ -274,6 +299,42 @@
+ end
+ 
+ """
++    number_configurations(args, launcher) -> Vector{String}
++
++Return the command line `args` for a run in `<launcher>/cwd`, with a number in
++place of each configuration that Bazel names in a path (`bazel-out/<number>/bin`),
++also in the file that `--manifest` names.
++
++The names of two configurations can differ in length, and a string of another
++length moves the objects that are allocated after it.
++"""
++function number_configurations(args::Vector{String}, launcher::String)
++    out = joinpath(launcher, "cwd", "bazel-out")
++    islink(out) || return args
++    target = readlink(out)
++    rm(out)
++    mkdir(out)
++    names = String[]
++    function number(path)
++        name = String(split(path, '/')[2])
++        if name ∉ names
++            push!(names, name)
++            symlink(joinpath(target, name), joinpath(out, string(length(names); pad = 4)))
++        end
++        return "bazel-out/" * string(findfirst(==(name), names); pad = 4) * "/"
++    end
++    numbered(text) = replace(text, r"bazel-out/[^/]+/" => number)
++    args = numbered.(args)
++    i = findfirst(==("--manifest"), args)
++    if i !== nothing
++        manifest = joinpath(launcher, "manifest")
++        write(manifest, numbered(read(joinpath(launcher, "cwd", args[i+1]), String)))
++        args[i+1] = joinpath("..", "manifest")
++    end
++    return args
++end
++
++"""
+     fixed_heap_addresses!()
+ 
+ On Linux, re-run the current process with address space randomization off,
+@@ -287,7 +348,10 @@
  lengths. The installation path and the working directory are among those
  strings and lie in Bazel's output base, so the run is from `make_launcher`.
  Child processes, such as the one `Base.require` starts to precompile a
@@ -94,7 +141,9 @@ Upstream: held (periareon/rules_julia)
  
  The collector picks its next heap target from allocation and collection rates
  it measures in time, so the run gets `COLLECTOR_FLAGS`, which make it collect
-@@ -313,4 +341,7 @@
+@@ -318,8 +382,11 @@
+     # element is the empty string after the final one.
+     argv = String.(split(read("/proc/self/cmdline", String), '\0'))
      pop!(argv)
 -    args = argv[2:end]
 +    # Images store the path of the driver, which is relative to the launcher.
@@ -103,6 +152,18 @@ Upstream: held (periareon/rules_julia)
 +    # The launcher is named after `args`.
 +    args = without_configuration(args)
      launcher = try
+         make_launcher(args, dirname(Sys.BINDIR), pwd())
+     catch err
+@@ -339,7 +406,8 @@
+     end
+     status = try
+         julia = joinpath(launcher, "julia", "bin", "julia")
+-        cmd = Cmd(Cmd([julia; argv[2:end]]); dir = joinpath(launcher, "cwd"))
++        args = number_configurations(argv[2:end], launcher)
++        cmd = Cmd(Cmd([julia; args]); dir = joinpath(launcher, "cwd"))
+         process = run(ignorestatus(cmd))
+         process.termsignal == 0 ? process.exitcode : 128 + process.termsignal
+     finally
 --- a/julia/private/sysimage.jl
 +++ b/julia/private/sysimage.jl
 @@ -56,6 +56,27 @@
@@ -226,13 +287,32 @@ Upstream: held (periareon/rules_julia)
              @test all(contains("_rules."), files)
          finally
              rm(dir_a; force = true, recursive = true)
-@@ -79,6 +84,11 @@
+@@ -79,6 +84,30 @@
          end
      end
  
 +    @testset "without_configuration" begin
 +        args = ["--output-o=bazel-out/k8-fastbuild-ST-0a1b2c3d4e5f/bin/a.o", "src/a.jl"]
 +        @test without_configuration(args) == ["--output-o=bazel-out/bin/a.o", "src/a.jl"]
++    end
++
++    @testset "number_configurations" begin
++        numbered(configuration) = mktempdir() do root
++            file = "bazel-out/$configuration/bin/a.jl"
++            mkpath(joinpath(root, "exec", dirname(file)))
++            write(joinpath(root, "exec", file), "a")
++            write(joinpath(root, "exec", "in"), "a.jl $file\n")
++            mkpath(joinpath(root, "cwd"))
++            symlink(joinpath(root, "exec", "in"), joinpath(root, "cwd", "in"))
++            symlink(joinpath(root, "exec", "bazel-out"), joinpath(root, "cwd", "bazel-out"))
++            args = number_configurations(["--out=$file", "--manifest", "in"], root)
++            manifest = read(joinpath(root, "cwd", args[3]), String)
++            @test read(joinpath(root, "cwd", split(manifest)[2]), String) == "a"
++            return args, manifest
++        end
++        if Sys.islinux()
++            @test numbered("k8-fastbuild") == numbered("k8-fastbuild-ST-0a1b2c3d4e5f")
++        end
 +    end
 +
      @testset "fixed_slug!" begin

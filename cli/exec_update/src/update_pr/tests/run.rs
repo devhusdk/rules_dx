@@ -17,10 +17,14 @@ use dx_adopt::lock_hubs;
 use dx_audit::advisory;
 use dx_error::DxError;
 use dx_error::code::ErrorCode;
+use dx_exec_core::common::Env;
 use dx_plan::args;
+use dx_plan::args::{Command, Invocation};
+use dx_process::Runner;
 use dx_process::root_lock::ROOT_LOCK;
 use dx_testing::cli;
 use dx_update::discover::Candidate;
+use dx_update::discover::Findings;
 use dx_update::discover::Registry;
 use dx_update::pr::Item;
 use dx_update::pr::plan;
@@ -160,6 +164,15 @@ fn run_pr_for(
 }
 
 fn run_pr_in(harness: &TestEnv, selectors: &[&str]) -> (i32, String, String) {
+    run_pr_steps(harness, selectors, &TestEnv::runner(), &test_env::dispatch)
+}
+
+fn run_pr_steps(
+    harness: &TestEnv,
+    selectors: &[&str],
+    runner: &dyn Runner,
+    dispatch: &dyn Fn(&Invocation, Env<'_>) -> i32,
+) -> (i32, String, String) {
     let fx = fixture("[]");
     let root = &harness.workspace;
     dx_test_git::init_main(root, root);
@@ -187,14 +200,13 @@ fn run_pr_in(harness: &TestEnv, selectors: &[&str]) -> (i32, String, String) {
         .map(|word| (*word).to_owned())
         .collect();
     let inv = args::parse(&words).expect("parse");
-    let runner = TestEnv::runner();
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let code = run(
         &inv,
-        harness.env(&runner, &mut out, &mut err),
+        harness.env(runner, &mut out, &mut err),
         &DirFetch(harness.temp.join("registry")),
         &fx.tools,
-        &test_env::dispatch,
+        dispatch,
     );
     let out_owned = String::from_utf8_lossy(&out).into_owned();
     let err_owned = String::from_utf8_lossy(&err).into_owned();
@@ -227,6 +239,77 @@ fn a_cargo_manifest_dx_cannot_use_exits_by_cause() {
         harness.cargo_set(&manifest, "version = 4\n");
         let (code, out, err) = run_pr_in(&harness, &[]);
         assert_eq!(code, expected, "{name}: {out}{err}");
+    }
+}
+
+#[test]
+fn a_failed_check_exits_1_unless_dx_itself_could_not_run_it() {
+    let checks: [(&str, i32, i32); 4] = [
+        ("Bazel's code for failed tests", 3, dx_error::EXIT_FAILURE),
+        ("Bazel's code for a failed build", 1, dx_error::EXIT_FAILURE),
+        ("a host failure in dx", 0, dx_error::EXIT_INFRA),
+        ("a passing check", 0, 0),
+    ];
+    for (name, bazel, expected) in checks {
+        let harness = TestEnv::new("update-pr-check");
+        let root = &harness.workspace;
+        dx_test_scratch::write_file(
+            root,
+            "MODULE.bazel",
+            "bazel_dep(name = \"rules_x\", version = \"1.0.0\")\n",
+        );
+        dx_test_scratch::write_file(
+            &harness.temp,
+            "registry/bcr.bazel.build/modules/rules_x/metadata.json",
+            "{\"versions\":[\"1.0.0\",\"1.1.0\"]}",
+        );
+        let (code, out, err) = run_pr_steps(
+            &harness,
+            &["bazel:rules_x"],
+            &Released::new("", bazel),
+            &|invocation, env| {
+                if invocation.command != Command::Check {
+                    dx_test_scratch::write_file(env.workspace, "MODULE.bazel", "\n");
+                    return 0;
+                }
+                let child = env.runner.run(&[], env.workspace, &[]).expect("child").code;
+                if expected == dx_error::EXIT_INFRA {
+                    expected
+                } else {
+                    child.expect("code")
+                }
+            },
+        );
+        assert_eq!(code, expected, "{name}: {out}{err}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn an_advisory_file_dx_cannot_use_exits_by_cause() {
+    use std::os::unix::fs::PermissionsExt as _;
+    dx_test_scratch::obey_permissions();
+    for (mode, expected) in [
+        (0o000, dx_error::EXIT_INFRA),
+        (0o644, dx_error::EXIT_FAILURE),
+    ] {
+        let harness = TestEnv::new("update-pr-advisory-file");
+        harness.cargo_set(
+            &Content::Bytes(b"[dependencies]\nserde = \"=1.0.0\"\n"),
+            "version = 4\n",
+        );
+        dx_test_scratch::write_file(&harness.workspace, ".gitignore", ".cache/\n");
+        dx_test_scratch::write_file(
+            &harness.temp,
+            "registry/index.crates.io/se/rd/serde",
+            "{\"vers\":\"1.0.0\",\"yanked\":false}\n{\"vers\":\"1.0.1\",\"yanked\":false,\"pubtime\":\"2026-01-14T00:00:00Z\"}\n",
+        );
+        let file = advisory::day_dir(&harness.workspace, "2026-01-15").join("cargo.json");
+        fs::create_dir_all(file.parent().expect("parent")).expect("mkdir");
+        fs::write(&file, "not json").expect("write");
+        fs::set_permissions(&file, fs::Permissions::from_mode(mode)).expect("mode");
+        let (code, out, err) = run_pr_in(&harness, &[]);
+        assert_eq!(code, expected, "{mode:o}: {out}{err}");
     }
 }
 
@@ -430,7 +513,7 @@ fn an_update_that_fixes_an_advisory_is_urgent() {
         today: "2026-01-15".to_owned(),
         ecosystems: &ecosystems,
         loaded: BTreeMap::new(),
-        errors: Vec::new(),
+        found: Findings::default(),
     };
     let candidate = |set: &str, current: &str, latest: &str| Candidate {
         set: set.into(),
@@ -446,11 +529,16 @@ fn an_update_that_fixes_an_advisory_is_urgent() {
     assert!(!advisories.fixed(&candidate("cargo", "1.0.100", "1.0.150")));
     assert!(!advisories.fixed(&candidate("docker", "1.0.100", "1.0.200")));
     assert!(!advisories.fixed(&candidate("other", "1.0.100", "1.0.200")));
-    assert_eq!(advisories.errors.len(), 0);
+    assert_eq!(advisories.found.errors.len(), 0);
     assert!(!advisories.fixed(&candidate("npm", "1.0.100", "1.0.200")));
     assert!(!advisories.fixed(&candidate("npm", "1.0.100", "1.0.200")));
-    assert_eq!(advisories.errors.len(), 1, "{:?}", advisories.errors);
-    assert_eq!(advisories.errors[0].set, "npm");
+    assert_eq!(
+        advisories.found.errors.len(),
+        1,
+        "{:?}",
+        advisories.found.errors
+    );
+    assert_eq!(advisories.found.errors[0].set, "npm");
 }
 
 #[test]

@@ -7,6 +7,7 @@ use dx_adopt::dependency_sets;
 use dx_adopt::dependency_sets::Registry;
 use dx_error::code::ErrorCode;
 use dx_error::notice::NoticeCode;
+use dx_error::{DxError, ErrorKind};
 use dx_exec_core::common::{
     Env, check_stdout_write, dependency_sets_failed, emit_built, emit_event, pre_exec,
     report_dx_error,
@@ -88,7 +89,7 @@ struct FinishUpdate<'input> {
     mode: RunMode,
     out: &'input mut dyn Write,
     packages: BTreeMap<String, Vec<String>>,
-    refresh_failure: Option<String>,
+    refresh_failure: Option<DxError>,
     selected: Vec<String>,
     verbose: bool,
 }
@@ -307,7 +308,7 @@ fn add_named(
 
 fn report_added(
     invocation: &Invocation,
-    added: Result<Vec<update_add_missing::Added>, dx_error::DxError>,
+    added: Result<Vec<update_add_missing::Added>, DxError>,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> Result<(), i32> {
@@ -357,12 +358,12 @@ fn finish_update(finish: FinishUpdate<'_>) -> i32 {
                 out,
                 err,
                 ErrorCode::UpdateFailed,
-                &dx_error::DxError::failure(error.to_string()),
+                &DxError::failure(error.to_string()),
             );
         }
     };
     let recovery = recovery::plan(&report, mode.retry_mode(), &changed, &packages);
-    if let Some(message) = refresh_failure {
+    if let Some(failure) = refresh_failure {
         let set = root_lock::ROOT_LOCK.to_owned();
         report.outcomes.push(ReportedOutcome {
             set: set.clone(),
@@ -372,9 +373,9 @@ fn finish_update(finish: FinishUpdate<'_>) -> i32 {
         let _unused1 = details.insert(
             set,
             SetDetail {
-                message,
+                message: failure.message().to_owned(),
                 failure_code: None,
-                infra: false,
+                infra: failure.kind() == ErrorKind::Infra,
             },
         );
     }
@@ -729,11 +730,13 @@ mod update_check;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_env::{Content, ExitZero, HUBS, TestEnv, UNUSABLE_MANIFESTS, UV};
+    use crate::test_env::{
+        CannotStart, Content, ExitZero, HUBS, Hub, LAUNCH_ERRORS, TestEnv, UNUSABLE_MANIFESTS, UV,
+    };
     use dx_adopt::dependency_sets::{DependencySet, Ecosystem};
-    use dx_error::DxError;
     use dx_plan::args::parse;
     use dx_plan::resolve::QueryResult;
+    use dx_process::{BazelHead, ChildStatus, Runner};
     use std::fs;
     #[cfg(unix)]
     use std::fs::Permissions;
@@ -872,22 +875,62 @@ mod tests {
             for (name, manifest, expected) in UNUSABLE_MANIFESTS {
                 let test = TestEnv::new("unusable-uv");
                 test.hub_set(&UV, &manifest);
-                let (code, output) = update_json(&test, flags);
+                let (code, output) = update_json(&test, &ExitZero, flags);
                 assert_eq!(code, expected, "{name} {flags:?}: {output}");
             }
             let test = TestEnv::new("unusable-uv-parent");
             test.uv_set_below_a_directory_manifest();
-            let (code, output) = update_json(&test, flags);
+            let (code, output) = update_json(&test, &ExitZero, flags);
             assert_eq!(code, dx_error::EXIT_INFRA, "parent {flags:?}: {output}");
         }
     }
 
-    fn update_json(test: &TestEnv, flags: &[&str]) -> (i32, String) {
+    fn update_json(test: &TestEnv, runner: &dyn Runner, flags: &[&str]) -> (i32, String) {
         let args = [&["update", "--output=json"], flags].concat();
         let invocation = parse(&dx_testing::cli::strings(&args)).expect("parse");
         let (mut out, mut err) = (Vec::new(), Vec::new());
-        let code = execute_update(&invocation, test.env(&ExitZero, &mut out, &mut err));
+        let code = execute_update(&invocation, test.env(runner, &mut out, &mut err));
         (code, String::from_utf8_lossy(&out).into_owned())
+    }
+
+    struct CannotRefreshRootLock(io::ErrorKind);
+
+    impl Runner for CannotRefreshRootLock {
+        fn run(
+            &self,
+            argv: &[String],
+            _cwd: &Path,
+            _env: &[(&str, &str)],
+        ) -> io::Result<ChildStatus> {
+            if argv == root_lock::argv(&BazelHead::default()) {
+                return Err(io::Error::from(self.0));
+            }
+            Ok(ChildStatus::exited(0))
+        }
+    }
+
+    #[test]
+    fn an_update_that_cannot_start_a_tool_exits_by_cause() {
+        let bazel_only = |hub: &&Hub| !matches!(hub.ecosystem, Ecosystem::Julia | Ecosystem::Uv);
+        for (kind, expected) in LAUNCH_ERRORS {
+            let runners: [(&str, &dyn Runner); 2] = [
+                ("tool", &CannotStart(kind)),
+                ("root lock", &CannotRefreshRootLock(kind)),
+            ];
+            for hub in HUBS.iter().filter(bazel_only) {
+                for (name, runner) in runners {
+                    let test = TestEnv::new("cannot-start");
+                    test.hub_set(hub, &Content::Bytes(b""));
+                    dx_test_scratch::write_file(&test.workspace, root_lock::ROOT_LOCK, "{}");
+                    let (code, output) = update_json(&test, runner, &["--apply"]);
+                    assert_eq!(
+                        code, expected,
+                        "{name} {:?} {kind:?}: {output}",
+                        hub.ecosystem
+                    );
+                }
+            }
+        }
     }
 
     #[test]
@@ -896,7 +939,7 @@ mod tests {
             for flags in [&[][..], &["--apply"], &["--apply", "--prune"]] {
                 let test = TestEnv::new("unreadable-manifest");
                 test.hub_set(hub, &Content::Directory);
-                let (code, output) = update_json(&test, flags);
+                let (code, output) = update_json(&test, &ExitZero, flags);
                 assert_eq!(
                     code,
                     dx_error::EXIT_INFRA,

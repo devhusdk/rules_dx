@@ -388,15 +388,7 @@ fn opam_snapshot_dir(workspace: &Path, startup: &[String]) -> Result<PathBuf, Dx
         BAZEL_TIMEOUT,
         RunOptions::default().with_foreground(),
     )
-    .map_err(|error| match error {
-        RunError::Spawn { source, .. } => {
-            DxError::infra(format!("cannot run bazel for the opam snapshot: {source}"))
-        }
-        RunError::Failed { .. }
-        | RunError::OutputTooLarge { .. }
-        | RunError::TimedOut { .. }
-        | _ => DxError::failure("bazel could not provide the opam-repository snapshot"),
-    })?;
+    .map_err(snapshot_error)?;
     let text = output.stdout_text();
     match text
         .lines()
@@ -408,6 +400,19 @@ fn opam_snapshot_dir(workspace: &Path, startup: &[String]) -> Result<PathBuf, Dx
         None => Err(DxError::failure(
             "the opam wrapper printed no snapshot directory",
         )),
+    }
+}
+
+fn snapshot_error(error: RunError) -> DxError {
+    match error {
+        RunError::Spawn { source, .. } => DxError::from_io(
+            format!("cannot run bazel for the opam snapshot: {source}"),
+            &source,
+        ),
+        RunError::Failed { .. }
+        | RunError::OutputTooLarge { .. }
+        | RunError::TimedOut { .. }
+        | _ => DxError::failure("bazel could not provide the opam-repository snapshot"),
     }
 }
 
@@ -827,8 +832,7 @@ fn collect_opam(acc: &mut Acc, cx: &Ctx<'_>) {
         Ok(snapshot) => acc
             .found
             .merge(opam::outdated(name, &texts, only, prereleases, &snapshot)),
-        // Why: a Bazel that does not run is a failed lookup, not a failed read.
-        Err(error) => acc.found.fail(name, "", &DxError::failure(error.message())),
+        Err(error) => acc.found.fail(name, "", &error),
     }
 }
 
@@ -1355,7 +1359,7 @@ fn outdated_hint(ecosystem: Ecosystem) -> String {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use crate::test_env::{Content, ExitZero, HUBS, TestEnv, UNUSABLE_MANIFESTS};
+    use crate::test_env::{Content, ExitZero, HUBS, LAUNCH_ERRORS, TestEnv, UNUSABLE_MANIFESTS};
     use std::io::ErrorKind;
     use std::io::Read as _;
     use std::net::TcpListener;
@@ -2158,5 +2162,22 @@ pub(crate) mod tests {
             "edit the dependencies in *.rockspec, then run dx update"
         );
         assert!(!outdated_hint(Ecosystem::Cargo).contains("dub"));
+    }
+
+    #[test]
+    fn a_bazel_that_cannot_start_keeps_its_cause() {
+        for (kind, expected) in LAUNCH_ERRORS {
+            let error = RunError::Spawn {
+                command: "bazel".to_owned(),
+                source: io::Error::from(kind),
+            };
+            assert_eq!(snapshot_error(error).exit_code(), expected, "{kind:?}");
+        }
+        let error = RunError::Failed {
+            code: Some(3),
+            command: "bazel".to_owned(),
+            stderr: String::new(),
+        };
+        assert_eq!(snapshot_error(error).exit_code(), dx_error::EXIT_FAILURE);
     }
 }

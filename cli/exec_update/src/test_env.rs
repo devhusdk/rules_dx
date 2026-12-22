@@ -30,6 +30,19 @@ impl Runner for ExitZero {
     }
 }
 
+pub(crate) const LAUNCH_ERRORS: [(io::ErrorKind, i32); 2] = [
+    (io::ErrorKind::NotFound, dx_error::EXIT_FAILURE),
+    (io::ErrorKind::PermissionDenied, dx_error::EXIT_INFRA),
+];
+
+pub(crate) struct CannotStart(pub io::ErrorKind);
+
+impl Runner for CannotStart {
+    fn run(&self, _argv: &[String], _cwd: &Path, _env: &[(&str, &str)]) -> io::Result<ChildStatus> {
+        Err(io::Error::from(self.0))
+    }
+}
+
 pub(crate) enum Content {
     Bytes(&'static [u8]),
     Directory,

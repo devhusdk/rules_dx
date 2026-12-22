@@ -95,7 +95,7 @@ pub(super) fn run_staged_core(
         });
     }
     if let Some(failure) = step::failure(run.tool_name(), &ran.launched) {
-        return Err(failed(DxError::failure(failure.text)));
+        return Err(failed(DxError::new(failure.kind, failure.text)));
     }
     let mut generated = read_generated(&scratch.0).map_err(failed)?;
     let declared: BTreeMap<&str, &String> = run

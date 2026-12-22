@@ -34,6 +34,7 @@ use dx_update::edit::ConfiguredKind;
 use dx_update::edit::DepTarget;
 use dx_update::pins;
 use std::env;
+use std::io;
 use std::io::Write;
 use std::path::Path;
 
@@ -326,15 +327,19 @@ fn write_failure(
     err: &mut dyn Write,
     edit: &DepEdit<'_>,
     manifest: &str,
+    error: &io::Error,
 ) -> i32 {
-    operational(
-        invocation,
+    report_dx_error(
+        invocation.output,
         out,
         err,
         edit.verb.failure_code,
-        &format!(
-            "failed to {} {}: cannot write {manifest}",
-            edit.verb.noun, edit.selector
+        &DxError::from_io(
+            format!(
+                "failed to {} {}: cannot write {manifest}: {error}",
+                edit.verb.noun, edit.selector
+            ),
+            error,
         ),
     )
 }
@@ -359,8 +364,8 @@ pub(crate) fn write_and_refresh(
     for (manifest, text) in planned {
         match workspace::resolve_target_in_workspace(workspace, manifest) {
             Ok(target) => targets.push((target, text.as_bytes(), manifest)),
-            Err(_) => {
-                return write_failure(invocation, out, err, edit, manifest);
+            Err(error) => {
+                return write_failure(invocation, out, err, edit, manifest, &error);
             }
         }
     }
@@ -368,24 +373,27 @@ pub(crate) fn write_and_refresh(
         .iter()
         .map(|(target, bytes, _)| (target.as_path(), *bytes))
         .collect();
-    if let Err((failed, _)) = dx_atomic_fs::write_atomic_all(&batch) {
+    if let Err((failed, error)) = dx_atomic_fs::write_atomic_all(&batch) {
         let manifest = targets
             .iter()
             .find(|(target, _, _)| *target == failed)
             .map_or("the manifests", |&(_, _, name)| name.as_str());
-        return write_failure(invocation, out, err, edit, manifest);
+        return write_failure(invocation, out, err, edit, manifest, &error);
     }
     if request.set == UpdateSet::Pins
         && let Err(error) = regenerate_pins_data(runner, workspace, &invocation.bazel_head())
     {
-        return operational(
-            invocation,
+        return report_dx_error(
+            invocation.output,
             out,
             err,
             verb.failure_code,
-            &format!(
-                "failed to {} {}: {error} ({})",
-                verb.noun, edit.selector, edit.kept
+            &DxError::new(
+                error.kind(),
+                format!(
+                    "failed to {} {}: {error} ({})",
+                    verb.noun, edit.selector, edit.kept
+                ),
             ),
         );
     }
@@ -810,10 +818,10 @@ fn launch_refresh(
         })
         .collect();
     step::failure(tool, &runner.run(argv, cwd, &env_refs)).map_or(Ok(()), |failure| {
-        Err(DxError::failure(format!(
-            "failed to refresh {subject}: {} ({kept})",
-            failure.text
-        )))
+        Err(DxError::new(
+            failure.kind,
+            format!("failed to refresh {subject}: {} ({kept})", failure.text),
+        ))
     })
 }
 
@@ -1039,8 +1047,7 @@ fn manifest_need(ecosystem: Ecosystem, kind: ConfiguredKind) -> String {
 mod tests {
     mod pins_regeneration {
         use super::*;
-        use crate::test_env::NoQuery;
-        use crate::test_env::TestEnv;
+        use crate::test_env::{CannotStart, ExitZero, LAUNCH_ERRORS, NoQuery, TestEnv};
         use core::cell::RefCell;
         use std::fs;
 
@@ -1071,7 +1078,7 @@ mod tests {
             }
         }
 
-        fn bump(workspace: &Path, runner: &Regenerates) -> i32 {
+        fn bump(workspace: &Path, runner: &dyn dx_process::Runner) -> i32 {
             let target = pins_target();
             let invocation =
                 args::parse(&cli::strings(&["update", "pins:php", "9.9.9", "--apply"]))
@@ -1147,6 +1154,42 @@ mod tests {
         }
 
         #[test]
+        fn a_generator_that_cannot_start_exits_by_cause() {
+            for (kind, expected) in LAUNCH_ERRORS {
+                let env = TestEnv::new("pins-regenerate-cannot-start");
+                dx_test_scratch::write_file(&env.workspace, pins::DATA_FILE, "");
+                dx_test_scratch::write_file(&env.workspace, "pins.json", "{}\n");
+                assert_eq!(
+                    bump(&env.workspace, &CannotStart(kind)),
+                    expected,
+                    "{kind:?}"
+                );
+            }
+        }
+
+        #[cfg(unix)]
+        #[test]
+        fn a_manifest_dx_cannot_write_exits_by_cause() {
+            use std::os::unix::fs::{PermissionsExt as _, symlink};
+            dx_test_scratch::obey_permissions();
+            let env = TestEnv::new("pins-read-only");
+            dx_test_scratch::write_file(&env.workspace, "pins.json", "{}\n");
+            let mode = |bits| fs::set_permissions(&env.workspace, fs::Permissions::from_mode(bits));
+            mode(0o555).unwrap();
+            let code = bump(&env.workspace, &ExitZero);
+            mode(0o755).unwrap();
+            assert_eq!(code, dx_error::EXIT_INFRA);
+
+            let outside = TestEnv::new("pins-outside");
+            symlink(
+                env.workspace.join("pins.json"),
+                outside.workspace.join("pins.json"),
+            )
+            .unwrap();
+            assert_eq!(bump(&outside.workspace, &ExitZero), dx_error::EXIT_FAILURE);
+        }
+
+        #[test]
         fn a_workspace_without_pins_data_regenerates_nothing() {
             let env = TestEnv::new("pins-no-data");
             fs::write(env.workspace.join("pins.json"), "{}\n").unwrap();
@@ -1161,7 +1204,7 @@ mod tests {
     use super::*;
     use dx_plan::args;
     use dx_testing::cli;
-    use std::io::{self, ErrorKind};
+    use std::io::ErrorKind;
 
     const VERB: EditVerb = EditVerb {
         command: "update",

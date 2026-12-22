@@ -74,7 +74,11 @@ fn secrets_launch_or_report_failure_is_incomplete_without_a_clean_result() {
         };
         assert!(findings.is_empty(), "{findings:?}");
         assert!(diagnostics.is_empty(), "{diagnostics:?}");
-        assert_eq!(incomplete, Some(expected), "{spawns}");
+        assert_eq!(
+            incomplete.map(|error| error.message().to_owned()),
+            Some(expected),
+            "{spawns}"
+        );
     }
 }
 
@@ -568,7 +572,7 @@ fn secrets_process_status_and_report_content_are_both_authoritative() {
                     .iter()
                     .map(|found| found.rule.as_str())
                     .collect::<Vec<_>>(),
-                outcome
+                outcome.map(|error| error.message().to_owned())
             ),
             (rules, incomplete),
             "status={status:?} sarif={sarif:?}"
@@ -644,7 +648,7 @@ fn run_secrets_with(
     runner: &dyn dx_process::Runner,
 ) -> (
     Vec<secrets::SecretFinding>,
-    Option<String>,
+    Option<dx_error::DxError>,
     Vec<dx_output::DiagnosticEvent>,
 ) {
     let bazel = dx_exec_reports::pinned_tool::QueryBazel {
@@ -769,9 +773,14 @@ fn secrets_scan_fails_on_an_allowlist_without_a_description() {
     );
     let runner = AuditRunner::with_sarif(Some(0i32), CLEAN_SARIF);
     let (_, incomplete, _) = run_secrets_with(&harness, &runner);
+    let error = incomplete.expect("an invalid config");
     assert_eq!(
-        incomplete.as_deref(),
-        Some(".gitleaks.toml:4: every allowlist needs a non-empty description")
+        error.message(),
+        ".gitleaks.toml:4: every allowlist needs a non-empty description"
+    );
+    assert_eq!(
+        error.location(),
+        Some(&dx_error::Location::new(".gitleaks.toml"))
     );
     assert!(runner.calls.borrow().is_empty());
 }
@@ -1466,7 +1475,7 @@ fn audit_errors_stay_typed_with_stable_display() {
     assert_eq!(
         AuditError::LockParse {
             rel: dx_ecosystems::Ecosystem::Npm.lockfiles()[0].clone(),
-            detail: "boom".to_owned(),
+            detail: dx_error::DxError::failure("boom"),
         }
         .to_string(),
         format!(

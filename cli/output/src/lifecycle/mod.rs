@@ -19,8 +19,8 @@ pub use events::{
     selection_event, slot_event, status_event, summary_event, with_correlation,
 };
 pub use failures::{
-    build_failure_event, error_event, failure_event, generation_error_event, test_outcome_event,
-    test_result_record,
+    build_failure_event, error_event, failure_event, generation_error_event, located_event,
+    test_outcome_event, test_result_record,
 };
 pub use finished::{command_finished, write_event};
 pub use types::{

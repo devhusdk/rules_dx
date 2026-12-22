@@ -1,3 +1,4 @@
+use core::fmt::Display;
 use dx_audit::advisory_live::AdvisoryLoadError;
 use dx_audit::exception::SecurityProblem;
 use dx_audit::license_policy::PolicyProblem;
@@ -21,7 +22,7 @@ pub enum AuditError {
     #[error("could not read {rel}: no such file")]
     LockMissing { rel: String },
     #[error("could not parse {rel}: {detail}")]
-    LockParse { rel: String, detail: String },
+    LockParse { rel: String, detail: DxError },
     #[error("dependency set {set} has no lock dx can read; expected {expected}")]
     LockUnsupported { set: String, expected: &'static str },
     #[error("no owning dependency set for {scope:?}; audited sets: {sets}")]
@@ -76,8 +77,14 @@ impl AuditError {
 
     fn location(&self) -> Option<Location> {
         match *self {
+            Self::LockParse {
+                ref rel,
+                ref detail,
+            } => detail
+                .location()
+                .cloned()
+                .or_else(|| Some(Location::new(rel.as_str()))),
             Self::LockMissing { ref rel }
-            | Self::LockParse { ref rel, .. }
             | Self::NotUtf8 { ref rel }
             | Self::Read { ref rel, .. } => Some(Location::new(rel.as_str())),
             Self::Hub(ref error) => error.location(),
@@ -94,6 +101,23 @@ impl AuditError {
             _ => None,
         }
     }
+}
+
+pub(crate) fn entry_problem(
+    file: &str,
+    line: usize,
+    entry: &str,
+    problem: &dyn Display,
+) -> DxError {
+    DxError::failure(format!("{file}:{line}: {entry}: {problem}"))
+        .with_location(Some(Location::new(file).with_line(Some(line))))
+}
+
+pub(crate) fn joined(problems: &[DxError]) -> Option<DxError> {
+    let lines: Vec<&str> = problems.iter().map(DxError::message).collect();
+    problems
+        .first()
+        .map(|first| first.reworded(lines.join("\n")))
 }
 
 impl From<&AuditError> for DxError {

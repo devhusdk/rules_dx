@@ -37,7 +37,7 @@ pub use version::compare_module_versions;
 
 pub const FLOOR_MARKER: &str = "# floor: ";
 
-const MODULE_BAZEL: &str = "MODULE.bazel";
+pub const MODULE_BAZEL: &str = "MODULE.bazel";
 
 const MAVEN_MODULE: &str = "rules_jvm_external";
 

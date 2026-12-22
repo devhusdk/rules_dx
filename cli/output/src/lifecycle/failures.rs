@@ -4,6 +4,7 @@ use super::types::{
 };
 use super::{BUILD_FAILURE_RECORD_VERSION, EVENT_MESSAGE_LIMIT, FAILING_CASE_LIMIT};
 use crate::validation::{OutputError, check_path};
+use dx_error::Location;
 use dx_error::code::ErrorCode;
 use serde_json::{Value, json};
 
@@ -116,6 +117,26 @@ pub fn failure_event(
         let _unused97 = map.insert("next".to_owned(), Value::String(next.to_owned()));
     }
     Ok(Value::Object(map))
+}
+
+#[inline]
+pub fn located_event(
+    code: ErrorCode,
+    message: &str,
+    location: Option<&Location>,
+) -> Result<Value, OutputError> {
+    failure_event(
+        code,
+        message,
+        Some("execute"),
+        &FailureFacts {
+            cause: code.cause().name(),
+            excerpt: None,
+            location,
+            next: Some(code.step()),
+            status: None,
+        },
+    )
 }
 
 fn opt_str(map: &mut serde_json::Map<String, Value>, field: &str, value: Option<&String>) {

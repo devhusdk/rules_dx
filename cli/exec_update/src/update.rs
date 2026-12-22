@@ -14,8 +14,8 @@ use dx_exec_core::common::{
 };
 use dx_exec_core::failure::{Failure, report_failure};
 use dx_output::{
-    FailureFacts, FinishedCounts, NoticeEvent, OutputMode, command_finished, error_event,
-    failure_event, notice_event, with_correlation,
+    FinishedCounts, NoticeEvent, OutputMode, command_finished, error_event, located_event,
+    notice_event, with_correlation,
 };
 use dx_plan::args::{Command, Invocation};
 use dx_plan::reports::plan_reports;
@@ -447,25 +447,6 @@ pub(super) fn record_backend_error(
         detail.infra = matches!(*error, BackendError::Read { .. });
         detail.location = error.location().cloned();
     }
-}
-
-pub(super) fn located_event(
-    code: ErrorCode,
-    message: &str,
-    location: Option<&Location>,
-) -> Result<serde_json::Value, dx_output::OutputError> {
-    failure_event(
-        code,
-        message,
-        Some("execute"),
-        &FailureFacts {
-            cause: code.cause().name(),
-            excerpt: None,
-            location,
-            next: Some(code.step()),
-            status: None,
-        },
-    )
 }
 
 pub(super) fn unavailable_message(name: &str) -> String {

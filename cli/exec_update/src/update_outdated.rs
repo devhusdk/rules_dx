@@ -1,4 +1,3 @@
-use super::update::located_event;
 use super::update_unused::{self, Missing, Unused};
 use alloc::collections::BTreeMap;
 use core::slice;
@@ -17,7 +16,8 @@ use dx_exec_core::common::{
 use dx_exec_core::failure::{report_failure, report_problems};
 use dx_module_bazel::{ModuleError, ModuleFile};
 use dx_output::{
-    FinishedCounts, NoticeEvent, OutputMode, command_finished, command_started, notice_event,
+    FinishedCounts, NoticeEvent, OutputMode, command_finished, command_started, located_event,
+    notice_event,
 };
 use dx_path_resolve::workspace;
 use dx_plan::args::Invocation;
@@ -1360,7 +1360,8 @@ fn stack_lock_errors(set: &str, locks: &[String]) -> Vec<LookupError> {
     locks
         .iter()
         .filter(|line| line.ends_with("stack.yaml.lock"))
-        .map(|lock| LookupError { location: None,
+        .map(|lock| LookupError {
+            location: Some(Location::new(lock.as_str())),
             set: set.to_owned(),
             package: lock.clone(),
             reason: format!(
@@ -1440,6 +1441,10 @@ pub(crate) mod tests {
         let errors = stack_lock_errors("hackage", &locks);
         assert_eq!(errors.len(), 1);
         assert_eq!(errors[0].package, "app/stack.yaml.lock");
+        assert_eq!(
+            errors[0].location,
+            Some(Location::new("app/stack.yaml.lock"))
+        );
         assert!(errors[0].reason.starts_with("dx does not run stack"));
     }
 

@@ -274,6 +274,11 @@ fn collect_init_notes(root: &Path) -> Vec<String> {
         .collect()
 }
 
+fn placed_under(prefix: &str, error: DxError) -> DxError {
+    let place = error.location().map(|place| place.clone().under(prefix));
+    error.with_location(place)
+}
+
 fn locked_pin(root: &Path) -> Option<Vec<u8>> {
     if !root.join(ROOT_LOCK).exists() {
         return None;
@@ -306,15 +311,15 @@ pub(crate) fn execute_init(invocation: &Invocation, env: AdoptEnv<'_>) -> i32 {
     let licenses = match license_ids(&invocation.accept_license, root, dx_adopt::host_platform()) {
         Ok(ids) => ids,
         Err(error) => {
-            let place = error
-                .location()
-                .map(|place| place.clone().under(&target.prefix));
             return report_dx_error(
                 invocation.output,
                 out,
                 err,
                 ErrorCode::InitFailed,
-                &DxError::failure(format!("dx init: {error}")).with_location(place),
+                &placed_under(
+                    &target.prefix,
+                    error.reworded(format!("dx init: {}", error.message())),
+                ),
             );
         }
     };
@@ -358,6 +363,7 @@ pub(crate) fn execute_init(invocation: &Invocation, env: AdoptEnv<'_>) -> i32 {
             .and_then(|()| {
                 refresh_with_pinned_bazel(invocation, root, runner, query_runner, &mut refreshed)
                     .map(drop)
+                    .map_err(|error| placed_under(&target.prefix, error))
             })
             .map_err(|error| put_back(root, BAZEL_PIN, &old, None, &error));
         let written = |rel: &str| format!("{}{rel}", target.prefix);
@@ -649,9 +655,10 @@ fn check_init(
 #[cfg(test)]
 mod tests {
 
-    use super::{BAZEL_PIN, DX_RUNNER, license_ids, next_steps};
+    use super::{BAZEL_PIN, DX_RUNNER, license_ids, next_steps, placed_under};
     use crate::agents;
     use crate::execute_adoption;
+    use crate::pinned_lock::refresh_with_pinned_bazel;
     use crate::test_support::{
         APPLIED_LOCK, Bazels, STALE_BAZEL, Truncated, env, invocation, run, run_bazels,
     };
@@ -1814,6 +1821,21 @@ mod tests {
         assert_eq!(code, 0i32, "{err}");
         assert_eq!(wrote(&out), [".github/workflows/ci.yml"], "{out}");
         assert_eq!(fs::read_to_string(&ci).expect("read"), fresh);
+    }
+
+    #[test]
+    fn a_lock_problem_in_a_subdirectory_names_the_lock_there() {
+        let scratch = dx_test_scratch::tempdir("dx-adopt-init-lock-place-");
+        let root = scratch.path().join("demo");
+        fs::create_dir_all(root.join(ROOT_LOCK)).expect("a directory in place of the lock");
+        let bazels = Bazels::only("bazel");
+        let inv = invocation(&["init", "--apply", "demo"]);
+        let error = refresh_with_pinned_bazel(&inv, &root, &bazels, &bazels, &mut Vec::new())
+            .expect_err("the lock is a directory");
+        assert_eq!(
+            placed_under("demo/", error).location(),
+            Some(&Location::new("demo/MODULE.bazel.lock"))
+        );
     }
 
     #[test]

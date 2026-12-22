@@ -9,7 +9,7 @@ use crate::module_pin::{ModuleEdit, read_error, read_if_exists, read_listed};
 use crate::source_tree::{Listing, SourceTree};
 use alloc::sync::Arc;
 use core::cell::OnceCell;
-use dx_error::DxError;
+use dx_error::{DxError, Location};
 use dx_families::Hub;
 use dx_module_bazel::{Arg, ModuleFile, NewTag, Value};
 use dx_platforms::RUST_TRIPLES;
@@ -587,8 +587,10 @@ fn plan_with(
     };
     let read_include = |label: &str| -> Result<String, DxError> {
         let rel = dx_module_bazel::include_rel("", label).map_err(DxError::failure)?;
-        fs::read_to_string(root.join(&rel))
-            .map_err(|error| DxError::failure(format!("cannot read {rel}: {error}")))
+        fs::read_to_string(root.join(&rel)).map_err(|error| {
+            DxError::failure(format!("cannot read {rel}: {error}"))
+                .with_location(Some(Location::new(rel)))
+        })
     };
     let loaded = dx_module_bazel::load_with_includes_labeled(&text, &read_include)
         .map_err(|error| refuse_at(error.into_error(|problem| problem)))?;

@@ -203,6 +203,12 @@ impl DependencySetsError {
     #[must_use]
     pub fn location(&self) -> Option<Location> {
         match *self {
+            Self::ConflictingOwnership { .. }
+            | Self::DuplicateName { .. }
+            | Self::EscapingPath { .. }
+            | Self::InvalidManifest { .. }
+            | Self::InvalidName { .. }
+            | Self::InvalidRepository { .. } => Some(Location::new(MODULE_BAZEL)),
             Self::Hubs { ref detail }
             | Self::Module { ref detail }
             | Self::UnsupportedCargoHub { ref detail, .. }

@@ -32,12 +32,14 @@ fn hub_problems_fail_closed() {
     let duplicate = format!(
         "{UV_EXT}uv.project(hub_name = \"pypi\", lock = \"//a/api:uv.lock\", pyproject = \"//a/api:pyproject.toml\")\nuv.project(hub_name = \"pypi\", lock = \"//b/api:uv.lock\", pyproject = \"//b/api:pyproject.toml\")\n"
     );
+    let twice = discovered(&duplicate, &[]).expect_err("one name twice");
     assert_eq!(
-        discovered(&duplicate, &[]),
-        Err(DependencySetsError::DuplicateName {
+        twice,
+        DependencySetsError::DuplicateName {
             name: "pypi-api".to_owned()
-        })
+        }
     );
+    assert_eq!(twice.location(), Some(Location::new(MODULE_BAZEL)));
     let shared = format!(
         "{NPM_EXT}npm.npm_translate_lock(name = \"a\", pnpm_lock = \"//:pnpm-lock.yaml\")\nnpm.npm_translate_lock(name = \"b\", pnpm_lock = \"//:pnpm-lock.yaml\")\n"
     );

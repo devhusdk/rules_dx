@@ -324,11 +324,11 @@ impl<'download> Php<'download> {
         let mut last: BTreeMap<String, Version> = BTreeMap::new();
         let mut moved = None;
         let mut stuck = None;
-        for round in 0..ROUNDS {
+        for pass in 0..ROUNDS {
             let offers = all_offers(root_offers, &chosen);
-            let wanted = match wanted(roots, &offers, &chosen, round >= ROUNDS / 2) {
+            let wanted = match wanted(roots, &offers, &chosen, pass >= ROUNDS / 2) {
                 Ok(wanted) => wanted,
-                Err(unread) => return Ok(Err(search.unread(unread))),
+                Err(unread) => return Ok(Err(search.unread(*unread))),
             };
             let mut next = Chosen::new();
             let mut misses = BTreeMap::new();
@@ -1355,7 +1355,7 @@ fn wanted(
     offers: &[Offer],
     chosen: &Chosen,
     keep_offering: bool,
-) -> Result<Wanted, Unread> {
+) -> Result<Wanted, Box<Unread>> {
     let mut wanted = Wanted::new();
     let mut queue: Vec<(String, String, String)> = roots
         .iter()
@@ -1366,12 +1366,14 @@ fn wanted(
         if is_platform(&name) {
             continue;
         }
-        let unread = |offer: Option<&Offer>, error| Unread {
-            error,
-            from: from.clone(),
-            name: name.clone(),
-            offer: offer.cloned(),
-            requirement: requirement.clone(),
+        let unread = |offer: Option<&Offer>, error| {
+            Box::new(Unread {
+                error,
+                from: from.clone(),
+                name: name.clone(),
+                offer: offer.cloned(),
+                requirement: requirement.clone(),
+            })
         };
         let constraint =
             required(&from, &name, &requirement).map_err(|error| unread(None, error))?;

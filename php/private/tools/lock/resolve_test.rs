@@ -1,6 +1,7 @@
 #[cfg(test)]
 mod tests {
     use core::cell::RefCell;
+    use core::iter;
     use dx_semver as _;
     use md5 as _;
     use serde_json::{Value, json};
@@ -1144,14 +1145,15 @@ mod tests {
         }
 
         fn needs(&mut self, names: &[&str]) -> Needs {
-            (0..self.below(3))
-                .map(|_| {
-                    let name = names[self.below(names.len())].to_owned();
-                    (name, self.below(RANGES.len()))
-                })
-                .collect::<BTreeMap<_, _>>()
-                .into_iter()
-                .collect()
+            let count = self.below(3);
+            iter::repeat_with(|| {
+                let name = names[self.below(names.len())].to_owned();
+                (name, self.below(RANGES.len()))
+            })
+            .take(count)
+            .collect::<BTreeMap<_, _>>()
+            .into_iter()
+            .collect()
         }
     }
 

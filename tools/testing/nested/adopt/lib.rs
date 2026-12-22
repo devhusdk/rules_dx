@@ -17,7 +17,9 @@ pub mod compose {
     #[inline]
     pub fn write_user_patches(workspace: &Path) -> Result<String, String> {
         let plan = plan_user_patches(workspace).map_err(|error| error.to_string())?;
-        drop(apply(workspace, &plan).map_err(|error| error.to_string())?);
+        let mut wrote = Vec::new();
+        apply(workspace, &plan, &mut wrote)
+            .map_err(|error| format!("{error}; changed before the failure: {wrote:?}"))?;
         let include = workspace.join(USER_PATCHES_INCLUDE);
         fs::read_to_string(&include).map_err(|error| {
             format!(

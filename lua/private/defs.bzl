@@ -1,8 +1,8 @@
 """Thin dx wrappers over the core Lua rules."""
 
 load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_candidates")
-load("//core:fuzz_bench.bzl", "merge_tags", "with_default_size")
-load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream", "dx_upstream_tags", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
+load("//core:fuzz_bench.bzl", "dx_lib_bench_test")
+load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//lua/private:lua.bzl", "write_entry", _core_lua_binary = "lua_binary", _core_lua_library = "lua_library", _core_lua_test = "lua_test")
 load("//lua/private:providers.bzl", "LUA_COVERAGE_MODULE", _LUA_ENTRY_FORMAT = "LUA_ENTRY_FORMAT", _LUA_ENTRY_SUFFIX = "LUA_ENTRY_SUFFIX", _LuaEntryInfo = "LuaEntryInfo", _LuaInfo = "LuaInfo")
@@ -94,17 +94,4 @@ _lua_runner_lib = dx_private_dep_rule(
 
 def lua_bench(name, *, srcs = None, main = None, deps = None, tags = None, **kwargs):
     """A lua_test run by dx bench: main calls require("dx_bench").run({{name, fn}, ...}), which times each function with os.clock and writes dx-bench.json."""
-    _lua_runner_lib(
-        name = name + "_dx_bench",
-        testonly = True,
-        tags = dx_upstream_tags(tags),
-        visibility = ["//visibility:private"],
-    )
-    lua_test(
-        name = name,
-        srcs = srcs,
-        main = main,
-        deps = (deps or []) + [":" + name + "_dx_bench"],
-        tags = merge_tags(tags, "dx-bench"),
-        **with_default_size(kwargs)
-    )
+    dx_lib_bench_test(name, _lua_runner_lib, lua_test, dict(kwargs, srcs = srcs, main = main, deps = deps), tags = tags)

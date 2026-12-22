@@ -15,8 +15,6 @@ def _avro_library_impl(ctx):
     return [
         DefaultInfo(files = depset(direct)),
         AvroInfo(
-            label = ctx.label,
-            direct_deps = [dep.label for dep in ctx.attr.deps],
             direct_srcs = direct,
             transitive_srcs = transitive,
         ),

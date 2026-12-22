@@ -6,9 +6,9 @@ mod tests {
     use dx_archive::gzip;
     use dx_archive_testing::RawTar;
     use dx_families::hub;
-    use dx_lock::{Download, Error, Outcome};
+    use dx_lock::{Download, Error, Outcome, Spec};
     use dx_lock_testing::{FixtureFetch, NoFetch};
-    use fpm_lock::{Fpm, read_archive};
+    use fortran_lock::{Fpm, read_archive};
     use std::fs;
     use std::path::Path;
 
@@ -51,7 +51,7 @@ local = { path = \"../local\" }
 
     fn lock(dir: &Path, archives: &Archives) -> Result<Outcome, Error> {
         let family = hub("fpm").expect("fpm is registered");
-        let spec = Fpm::spec(family);
+        let spec = Spec::from(family);
         dx_lock_testing::lock(&spec, dir, &Fpm::new(&spec, archives), &NoFetch)
     }
 

@@ -1,5 +1,7 @@
 """Builds one deployment for a chosen target platform."""
 
+visibility("private")
+
 def _platform_transition_impl(_settings, attr):
     return {"//command_line_option:platforms": str(attr.platform)}
 

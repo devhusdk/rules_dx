@@ -1,4 +1,4 @@
-use dx_lock::{Error, Outcome};
+use dx_lock::{Error, Outcome, Spec};
 use dx_lock_testing::FixtureFetch;
 use perl_lock::{Cpan, packages, parse_requires, parse_snapshot};
 
@@ -40,7 +40,7 @@ fn set() -> dx_lock_testing::TempDir {
 
 fn lock(dir: &std::path::Path, archives: &FixtureFetch) -> Result<Outcome, Error> {
     let hub = dx_families::hub("cpan").expect("cpan is registered");
-    dx_lock_testing::lock(&Cpan::spec(hub), dir, &Cpan::default(), archives)
+    dx_lock_testing::lock(&Spec::from(hub), dir, &Cpan::default(), archives)
 }
 
 #[test]

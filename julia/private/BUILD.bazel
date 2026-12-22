@@ -13,7 +13,6 @@ exports_files([
     "libllvm.BUILD.bazel",
     "libunwind.BUILD.bazel",
     "libuv.BUILD.bazel",
-    "platforms.bzl",
     "utf8proc.BUILD.bazel",
     "zstd.BUILD.bazel",
 ])

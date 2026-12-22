@@ -12,6 +12,7 @@ use crate::test_support::Harness;
 use crate::update_live::Launch;
 use crate::update_live::ScriptRunner;
 use crate::update_live::fake_pinned;
+use dx_error::code::ErrorCode;
 use dx_plan::args::help::usage_banner;
 
 const CARGO_MANIFEST: &str =
@@ -373,7 +374,10 @@ fn module_config_errors_skip_the_usage_banner_that_selector_errors_print() {
             "cargo-manifest",
             wrong_manifest,
             "update",
-            "dx: invalid_config: invalid MODULE.bazel: dependency set \"crates\" manifest \"rs/cargo.toml\" must be named Cargo.toml for ecosystem cargo\n".to_owned(),
+            format!(
+                "dx: invalid_config: invalid MODULE.bazel: dependency set \"crates\" manifest \"rs/cargo.toml\" must be named Cargo.toml for ecosystem cargo\n{}\n",
+                ErrorCode::InvalidConfig.next()
+            ),
         ),
         (
             "unknown-selector",

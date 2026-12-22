@@ -88,9 +88,7 @@ struct World {
 
 impl World {
     fn new(seed: u64) -> Self {
-        let mut harness = Harness::new(&format!("generate-differential-{seed}"));
-        let generate = harness.parse_words(&["generate"], false).expect("parse");
-        harness.tree = crate::exec::source_tree(&generate, &harness.workspace);
+        let harness = Harness::new(&format!("generate-differential-{seed}"));
         let outside = dx_test_scratch::tempdir("dx-generate-differential-outside-");
         let root = outside.path();
         put(root, "shared/deep/a.ex", "defmodule Shared.A do\nend\n");
@@ -160,7 +158,6 @@ impl World {
 
     fn generate(&self, words: &[&str]) -> (i32, String, String) {
         let inv = self.harness.parse_words(words, false).expect("parse");
-        self.harness.tree.forget();
         self.harness.execute_with(&inv, &self.runner)
     }
 
@@ -489,15 +486,22 @@ fn differential(seed: u64) {
         let label = format!("seed {seed} step {step} ({edit})");
         let before = (tree(world.workspace()), tree(world.outside.path()));
         let launched = world.runner.launched.get();
-        let skipped = world.generate(&["generate", "--output=json"]);
+        let first = world.generate(&["generate", "--output=json"]);
         let hit = world.runner.launched.get() == launched;
-        hits += usize::from(hit);
-        world.forget();
-        let full = world.generate(&["generate", "--output=json"]);
-        assert!(
-            world.runner.launched.get() > launched + usize::from(!hit),
-            "{label}: the full run launches generate"
-        );
+        // Why: a run that launched generate is the full run, so only a skipped one needs a second run to compare with.
+        let full = if hit {
+            hits += 1;
+            world.forget();
+            let full = world.generate(&["generate", "--output=json"]);
+            assert!(
+                world.runner.launched.get() > launched,
+                "{label}: the full run launches generate"
+            );
+            assert_eq!(first, full, "{label}: the skipped run matches the full run");
+            full
+        } else {
+            first
+        };
         let after = (tree(world.workspace()), tree(world.outside.path()));
         let mut edits = changed(&before.0, &after.0);
         edits.extend(changed(&before.1, &after.1));
@@ -505,7 +509,6 @@ fn differential(seed: u64) {
             edits.is_empty(),
             "{label}: a check writes no file: {edits:#?}"
         );
-        assert_eq!(skipped, full, "{label}: hit={hit}");
         match expect {
             _ if unkeyed => assert!(!hit, "{label}: a link into the output base always reruns"),
             Expect::Miss => assert!(!hit, "{label}: an edit the run reads reruns generate"),
@@ -515,6 +518,10 @@ fn differential(seed: u64) {
             Expect::Any | Expect::Hit => {}
         }
         clean = full.0 == 0i32;
+        if unkeyed || !clean {
+            // Why: such a run stores nothing, and an edit back to an earlier step would hit what that step stored.
+            world.forget();
+        }
         if clean && unkeyed {
             let before_again = world.runner.launched.get();
             let _again = world.generate(&["generate", "--output=json"]);

@@ -162,7 +162,7 @@ func treePackage(tree *treesitter.Tree) (string, error) {
 		}
 		consumed[c] = true
 		parts = append(parts, clauseName(tree, c))
-		if body := child(tree, c, "template_body"); body != nil {
+		if body := tree.FirstChild(c, "template_body"); body != nil {
 			scope = body.Children()
 		}
 	}
@@ -175,17 +175,8 @@ func treePackage(tree *treesitter.Tree) (string, error) {
 	return name, nil
 }
 
-func child(tree *treesitter.Tree, n *treesitter.Node, kind string) *treesitter.Node {
-	for _, c := range n.Children() {
-		if tree.Type(c) == kind {
-			return c
-		}
-	}
-	return nil
-}
-
 func clauseName(tree *treesitter.Tree, clause *treesitter.Node) string {
-	if id := child(tree, clause, "package_identifier"); id != nil {
+	if id := tree.FirstChild(clause, "package_identifier"); id != nil {
 		return named(tree, id)
 	}
 	return ""
@@ -208,8 +199,8 @@ func treeDefinesMain(tree *treesitter.Tree) bool {
 			return false
 		}
 		if tree.Type(n) == "function_definition" {
-			if a := child(tree, n, "annotation"); a != nil {
-				if t := child(tree, a, "type_identifier"); t != nil && tree.Text(t) == "main" {
+			if a := tree.FirstChild(n, "annotation"); a != nil {
+				if t := tree.FirstChild(a, "type_identifier"); t != nil && tree.Text(t) == "main" {
 					found = true
 				}
 			}
@@ -229,7 +220,7 @@ func treeDefinesMain(tree *treesitter.Tree) bool {
 			if extendsApp(tree, n) {
 				return true
 			}
-			if body := child(tree, n, "template_body"); body != nil {
+			if body := tree.FirstChild(n, "template_body"); body != nil {
 				for _, m := range body.Children() {
 					if tree.Type(m) == "function_definition" && isMainDef(tree, m) {
 						return true
@@ -246,7 +237,7 @@ func topLevel(tree *treesitter.Tree, root *treesitter.Node) []*treesitter.Node {
 	for _, n := range root.Children() {
 		out = append(out, n)
 		if tree.Type(n) == "package_clause" {
-			if body := child(tree, n, "template_body"); body != nil {
+			if body := tree.FirstChild(n, "template_body"); body != nil {
 				out = append(out, body.Children()...)
 			}
 		}
@@ -255,8 +246,8 @@ func topLevel(tree *treesitter.Tree, root *treesitter.Node) []*treesitter.Node {
 }
 
 func isMainDef(tree *treesitter.Tree, fn *treesitter.Node) bool {
-	id := child(tree, fn, "identifier")
-	params := child(tree, fn, "parameters")
+	id := tree.FirstChild(fn, "identifier")
+	params := tree.FirstChild(fn, "parameters")
 	if id == nil || params == nil || tree.Text(id) != "main" {
 		return false
 	}
@@ -274,7 +265,7 @@ func isMainDef(tree *treesitter.Tree, fn *treesitter.Node) bool {
 }
 
 func extendsApp(tree *treesitter.Tree, obj *treesitter.Node) bool {
-	ext := child(tree, obj, "extends_clause")
+	ext := tree.FirstChild(obj, "extends_clause")
 	if ext == nil {
 		return false
 	}

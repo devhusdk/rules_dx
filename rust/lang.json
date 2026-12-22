@@ -20,7 +20,6 @@
       "build --@rules_dx//config:clippy_output_diagnostics=true",
       "build --@rules_dx//config:rustc_output_diagnostics=true",
       "build:windows --@rules_dx//config:toolchain_linker_preference=rust",
-      "build --@rules_dx//config:pipelined_compilation=true",
       "build --@rules_dx//config:transitive_srcs_in_inputs=true",
       "build --@rules_dx//config:extra_rustc_flags=--deny=warnings",
       "build --@rules_dx//config:extra_exec_rustc_flags=--deny=warnings",
@@ -56,6 +55,29 @@
     "windows_arm64",
     "windows_x86_64"
   ],
+  "limits": {
+    "rust_browser_test": {
+      "title": "rust_wasm_bindgen_test",
+      "platforms": [
+        "linux_x86_64"
+      ],
+      "reason": "rules_dx runs browser tests in Firefox on Linux x86_64 only"
+    },
+    "rust_fuzz": {
+      "title": "rust_fuzz_test",
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64",
+        "windows_x86_64"
+      ],
+      "reason": "rules_dx links the Microsoft AddressSanitizer runtime for Windows x86_64 only"
+    },
+    "rust_fuzz_without_asan": {
+      "title": "The _bin program of a rust_fuzz_test without AddressSanitizer",
+      "reason": "AddressSanitizer is off; build the rust_fuzz_test itself, which turns it on, or pass --@@llvm+//config:asan"
+    }
+  },
   "pins": [
     "pins.json"
   ],
@@ -69,7 +91,9 @@
     "rust_static_library",
     "rust_fuzz_test",
     "rust_build_script",
-    "rust_docs_site"
+    "rust_docs_site",
+    "rust_wasm_bindgen_binary",
+    "rust_wasm_bindgen_test"
   ],
   "quality": {
     "bzl": "rust/private/quality:rust.bzl",

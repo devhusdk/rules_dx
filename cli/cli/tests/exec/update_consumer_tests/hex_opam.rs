@@ -4,6 +4,8 @@ use super::harness::run_with;
 use super::harness::stage;
 use crate::test_support::Harness;
 use crate::update_live::ScriptRunner;
+use std::fs;
+use std::path::Path;
 
 const HEX_MODULE: &str = "hex = use_extension(\"//elixir:extensions.bzl\", \"hex\")\nhex.lock(name = \"deps\", lock = \"//third_party/elixir:hex.lock.json\")\n";
 const OPAM_MODULE: &str = "opam = use_extension(\"//ocaml:extensions.bzl\", \"opam\")\nopam.lock(name = \"ocaml_app\", lock = \"//ocaml/app:opam.lock.json\")\n";
@@ -95,6 +97,22 @@ fn consumer_opam_edits_the_constraint_and_runs_upgrade_then_lock() {
         launches
             .iter()
             .any(|run| run.argv.iter().any(|arg| arg == "lock"))
+    );
+}
+
+#[test]
+fn consumer_opam_apply_creates_a_missing_lock_beside_its_manifest() {
+    let harness = opam_harness("opam-first-lock");
+    fs::remove_file(harness.workspace.join("ocaml/app/opam.lock.json")).expect("remove lock");
+    let runner = ScriptRunner::new(&[]);
+    let (code, out, err) = run_with(&["update", "--apply", "ocaml_app"], &runner, &harness);
+    assert_eq!(code, 0i32, "{out}{err}");
+    let launches = runner.launches.borrow();
+    assert_eq!(launches.len(), 1, "{launches:?}");
+    let dir = harness.workspace.join("ocaml/app");
+    assert!(
+        launches[0].argv.iter().any(|arg| Path::new(arg) == dir),
+        "{launches:?}"
     );
 }
 

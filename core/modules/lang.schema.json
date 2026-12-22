@@ -81,6 +81,19 @@
         "windows_x86_64": {"type": "string", "minLength": 1}
       }
     },
+    "limits": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["title", "reason"],
+        "properties": {
+          "title": {"type": "string", "minLength": 1},
+          "platforms": {"$ref": "#/$defs/strings"},
+          "reason": {"type": "string", "minLength": 1}
+        }
+      }
+    },
     "pins": {"$ref": "#/$defs/strings"},
     "entry_points": {"$ref": "#/$defs/strings"},
     "quality": {

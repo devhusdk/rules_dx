@@ -1,6 +1,7 @@
 use super::step;
 use alloc::collections::BTreeMap;
 use dx_error::DxError;
+use dx_error::code::ErrorCode;
 use dx_path_resolve::workspace;
 use dx_update::backend::StagedRun;
 use std::fs;
@@ -121,7 +122,7 @@ pub(super) fn run_staged_core(
                 "failed to {verb} {name}: {wrote}; {} must only write into its scratch output folder",
                 run.tool_name()
             ),
-            code: Some("check_wrote"),
+            code: Some(ErrorCode::CheckWrote.name()),
         });
     }
     if let Some(failure) = step::failure(run.tool_name(), &ran.launched) {

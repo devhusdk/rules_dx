@@ -1,0 +1,5 @@
+namespace dx.dup.a;
+
+struct A {
+  x: int;
+}

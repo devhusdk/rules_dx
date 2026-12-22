@@ -10,7 +10,10 @@ rust_library(
     srcs = ["src/lib.rs"],
     crate_name = "dx_host_env",
     crate_root = "src/lib.rs",
-    visibility = VIS_CLI_PLATFORM + VIS_TOOLS_CLI_TEST,
+    visibility = VIS_CLI_PLATFORM + VIS_TOOLS_CLI_TEST + [
+        "//android/private/packaging/ops:__pkg__",
+        "//apple/private/tools/ops:__pkg__",
+    ],
     deps = ["//cli/path:dx_path"],
 )
 

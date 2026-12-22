@@ -6,6 +6,7 @@ use crate::staged::{StagedError, ToolRun, run_staged_core, write_outputs};
 use crate::step;
 use alloc::collections::BTreeMap;
 use dx_adopt::dependency_sets::{self, Ecosystem, ResolvedSet, ResolvedTarget, Selection};
+use dx_error::code::ErrorCode;
 use dx_exec_core::common::{
     Env, check_stdout_write, dependency_sets_failed, emit_built, frozen_summary, network_env,
     offline_summary, windows_env,
@@ -303,7 +304,7 @@ fn record_check_wrote(
         format!("failed to {verb} {}: {wrote}{hint}", set.name),
     );
     if let Some(detail) = details.get_mut(&set.name) {
-        detail.failure_code = Some("check_wrote");
+        detail.failure_code = Some(ErrorCode::CheckWrote.name());
     }
 }
 
@@ -359,7 +360,13 @@ fn precheck(workspace: &Path, set: &ResolvedSet, mode: RunMode) -> Option<(SetSt
             format!("failed to {verb} {}: {error}{create}", set.name),
         ));
     }
-    if let Err(error) = dependency_sets::check_backend_settings(workspace, set) {
+    if let Err(error) = dependency_sets::check_backend_settings(workspace, set)
+        && (mode == RunMode::Check
+            || !matches!(
+                error,
+                dependency_sets::DependencySetsError::StaleLock { .. }
+            ))
+    {
         return Some((
             settings_status(&error),
             format!("cannot {verb} {}: {error}", set.name),
@@ -400,9 +407,7 @@ const fn settings_status(error: &dependency_sets::DependencySetsError) -> SetSta
         | dependency_sets::DependencySetsError::NoOwningSet { .. }
         | dependency_sets::DependencySetsError::MissingFile { .. }
         | dependency_sets::DependencySetsError::OutsideWorkspace { .. }
-        | dependency_sets::DependencySetsError::StaleJuliaLock { .. }
-        | dependency_sets::DependencySetsError::StaleCpanLock { .. }
-        | dependency_sets::DependencySetsError::StaleCabalLock { .. }
+        | dependency_sets::DependencySetsError::StaleLock { .. }
         | dependency_sets::DependencySetsError::InvalidRepository { .. }
         | dependency_sets::DependencySetsError::Hubs { .. } => SetStatus::Failed,
     }

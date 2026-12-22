@@ -1,70 +1,20 @@
-load("//cli/launcher:defs.bzl", "dx_subcommand")
-load("//cli/launcher:subcommand_binary.bzl", "subcommand_binary")
-load("//core/quality:fixtures.bzl", "real_source_target")
+# gazelle:ignore
+
+load("//cli/lock:lock_tool.bzl", "lock_tool")
 load("//dart/private:defs.bzl", "DART_COMPATIBLE_WITH")
-load("//rust:defs.bzl", "rust_library", "rust_test")
-load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-package(default_visibility = ["//:__subpackages__"])
-
-rust_library(
-    name = "pub_lock_lib",
-    srcs = ["src/resolve.rs"],
-    crate_name = "pub_lock",
-    crate_root = "src/resolve.rs",
-    deps = [
-        "//cli/digest:dx_digest",
-        "//cli/families:dx_families",
-        "//cli/lock:dx_lock",
-    ],
-)
-
-subcommand_binary(
+lock_tool(
     name = "dart_lock",
-    entry = "pub_lock::run_process",
-    lib = ":pub_lock_lib",
-    stderr = "--dart is missing",
-)
-
-dx_subcommand(
-    name = "lock",
+    launcher_compatible_with = DART_COMPATIBLE_WITH,
     path_args = {
-        "--chmod": "//core/coreutils:chmod",
         "--dart": "//dart/private/tools:dart",
+        "--chmod": "//core/coreutils:chmod",
     },
-    subcommand = "dart_lock",
-    target_compatible_with = DART_COMPATIBLE_WITH,
-    visibility = ["//:__subpackages__"],
-)
-
-rust_test(
-    name = "resolve_test",
-    size = "small",
-    srcs = ["resolve_test.rs"],
-    crate_name = "resolve_test",
-    crate_root = "resolve_test.rs",
-    data = ["//dart/private/tools:dart"],
-    env = {"DX_DART": "$(rlocationpath //dart/private/tools:dart)"},
-    tags = ["block-network"],
-    target_compatible_with = DART_COMPATIBLE_WITH,
-    deps = [
-        ":pub_lock_lib",
+    test_compatible_with = DART_COMPATIBLE_WITH,
+    test_deps = [
         "//cli/digest:dx_digest",
-        "//cli/lock:dx_lock_testing",
         "//tools/testing:dx_testing",
     ],
-)
-
-real_source_target(
-    name = "corpus_starlark",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-)
-
-module_srcs(name = "module_srcs")
-
-real_source_target(
-    name = "corpus_toml",
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
+    test_files = {"DX_DART": "//dart/private/tools:dart"},
+    deps = ["//cli/digest:dx_digest"],
 )

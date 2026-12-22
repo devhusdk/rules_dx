@@ -585,7 +585,7 @@ fn signal_group_of(plan: &Plan) -> Result<(), Failure> {
 // Why: a test that fails neither opens the gate nor kills a detached probe, but its scratch directory goes away.
 fn sleep_until_gate(plan: &Plan) {
     let gate = plan.gate.as_ref().map(Path::new);
-    let Some(scratch_file) = gate.or(plan.alive_lock.as_ref().map(Path::new)) else {
+    let Some(scratch_file) = gate.or_else(|| plan.alive_lock.as_ref().map(Path::new)) else {
         thread::sleep(plan.sleep);
         return;
     };

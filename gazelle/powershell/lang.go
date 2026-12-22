@@ -152,9 +152,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	if len(modules) > 0 {
 		r := rule.NewRule(LibraryKind, name)
 		r.SetAttr("srcs", libSrcs)
-		if common.FixtureTestonly(args.Config, args.Rel) {
-			r.SetAttr("testonly", true)
-		}
+		common.MarkFixtureTestonly(args, r)
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, common.WrapImportSet(libImports))
 	}

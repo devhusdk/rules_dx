@@ -169,9 +169,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		if mix.Mod != "" {
 			r.SetAttr("app_module", mix.Mod)
 		}
-		if common.FixtureTestonly(args.Config, args.Rel) {
-			r.SetAttr("testonly", true)
-		}
+		common.MarkFixtureTestonly(args, r)
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, common.WrapImportSet(imports))
 	}

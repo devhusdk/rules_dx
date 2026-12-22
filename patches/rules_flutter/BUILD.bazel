@@ -6,6 +6,7 @@ exports_files([
     "fetch_spokes_in_parallel.patch",
     "lock_extension.patch",
     "registered_toolchains_lazy.patch",
+    "web_sdk_without_dart_bin.patch",
 ])
 
 real_source_target(

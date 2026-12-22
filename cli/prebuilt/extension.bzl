@@ -47,7 +47,7 @@ def declare_downloads(assets):
 
 _BUNDLE_BUILD = """filegroup(
     name = "files",
-    srcs = glob(["**"], exclude = ["BUILD.bazel", "REPO.bazel", "WORKSPACE"]),
+    srcs = glob(["**"], exclude = ["**/__pycache__/**", "BUILD.bazel", "REPO.bazel", "WORKSPACE"]),
     visibility = ["//visibility:public"],
 )
 """

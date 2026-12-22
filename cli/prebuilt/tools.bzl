@@ -2,7 +2,7 @@
 
 load("//core/modules:lock_tools.bzl", "LOCK_TOOLS")
 load("//core/modules:platforms.bzl", "EMULATED_BY", "GLIBC_FLOOR", "HOST_PLATFORMS", "PLATFORMS")
-load("//core/modules:versions.bzl", "ERROR_PRONE_JVM_FLAGS", "JVM_CHECK_HEAP_FLAGS", "JVM_HOST_FLAGS")
+load("//core/modules:versions.bzl", "ERROR_PRONE_JVM_FLAGS", "JVM_CHECK_HEAP_FLAGS", "JVM_HOST_FLAGS", "PYTHON_VERSION")
 
 visibility(["//cli/...", "//core/quality", "//core/quality/tools/python_bundle", "//tools/ci", "//tools/prebuilt"])
 
@@ -51,8 +51,8 @@ PYTHON_BUNDLE_TOOLS = {
 }
 
 def _python(name, tool):
-    """The bundles carry wheels for _PYTHON_BUNDLE_HOSTS only; a consumer gets an unavailable stub elsewhere."""
-    return _tool(name, tool.source, asset = "dx-" + tool.launcher.replace("_", "-") + "-{os}-{cpu}.tar.gz", platforms = [key for key in _PYTHON_BUNDLE_HOSTS if key not in tool.missing], fallbacks = {})
+    """The bundles carry wheels for _PYTHON_BUNDLE_HOSTS and for PYTHON_VERSION only, so the asset names both; a consumer gets an unavailable stub elsewhere."""
+    return _tool(name, tool.source, asset = "dx-" + tool.launcher.replace("_", "-") + "-cp" + PYTHON_VERSION.replace(".", "") + "-{os}-{cpu}.tar.gz", platforms = [key for key in _PYTHON_BUNDLE_HOSTS if key not in tool.missing], fallbacks = {})
 
 _DOCS_SUBCOMMANDS = {
     "avro_extract": "@rules_dx//tools/docs/avro/extract:avro_extract",

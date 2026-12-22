@@ -351,17 +351,16 @@ mod tests {
 
     #[test]
     fn refuses_an_asset_listed_twice_across_manifests() {
-        let gazelle = format!(
-            "{}{}",
-            gazelle_manifest(),
-            manifest().lines().last().unwrap()
-        );
+        let manifest = manifest();
+        let twice = manifest.lines().last().unwrap();
+        let (_, asset) = twice.split_once("  ").unwrap();
+        let gazelle = format!("{}{twice}", gazelle_manifest());
         let error =
-            fill_pins::fill_from_manifests("v1.2.3", &manifests(&manifest(), &gazelle), PINS, REPO)
+            fill_pins::fill_from_manifests("v1.2.3", &manifests(&manifest, &gazelle), PINS, REPO)
                 .unwrap_err();
         assert_eq!(
             error,
-            "dx-gazelle-sha256sums.txt: dx-yamllint-windows-x86_64.tar.gz is listed twice"
+            format!("dx-gazelle-sha256sums.txt: {asset} is listed twice")
         );
     }
 

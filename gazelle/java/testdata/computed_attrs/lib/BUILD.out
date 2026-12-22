@@ -1,0 +1,7 @@
+load("@rules_dx//java:defs.bzl", "java_library")
+
+java_library(
+    name = "lib",
+    srcs = glob(["*.java"]),
+    visibility = ["//visibility:public"],
+)

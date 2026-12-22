@@ -16,7 +16,7 @@ test("svelte_build fails on a compile error and names the file", () => {
 	);
 	const child = spawnSync(
 		process.execPath,
-		[tool, "build", out, "vite.config.mjs"],
+		[tool, "vite", out, "vite.config.mjs"],
 		{ cwd: path.join(here, "build_fail"), encoding: "utf8" },
 	);
 	expect(child.status).not.toBe(0);

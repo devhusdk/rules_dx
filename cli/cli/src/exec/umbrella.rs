@@ -4,23 +4,20 @@ mod relay;
 #[path = "umbrella_tests/mod.rs"]
 mod tests;
 
-use super::generate::execute_generate_phase;
-use super::generate::execute_generate_request;
 use core::{mem, slice};
 use dx_adopt::{FileSnapshot, SourceTree};
 use dx_conventional as conventional;
 use dx_conventional::LOG_ARGS;
 use dx_error::code::ErrorCode;
 use dx_exec_core::common::{
-    ActionTally, BAZEL_TESTS_FAILED, CODE_COLLECTION_FAILED, CODE_COMMIT_NOT_CONVENTIONAL,
-    CODE_COMMITS_UNAVAILABLE, CODE_PATCH_UPSTREAM_RELEASED, CODE_UMBRELLA_PHASE_FINDINGS,
-    CODE_UMBRELLA_PHASE_SKIPPED, CODE_VERIFICATION_FAILED, Env, LatchedOut, PhaseEffects,
+    ActionTally, BAZEL_TESTS_FAILED, CODE_COMMIT_NOT_CONVENTIONAL, CODE_PATCH_UPSTREAM_RELEASED,
+    CODE_UMBRELLA_PHASE_FINDINGS, CODE_UMBRELLA_PHASE_SKIPPED, Env, LatchedOut, PhaseEffects,
     PhaseKind, PhaseRun, check_stdout_write, emit_built, emit_event, kept_child, pre_exec,
     print_phase, report_write_failed, write_report_file,
 };
-use dx_exec_core::failure::{CODE_INVALID_SCOPE, report_problems};
+use dx_exec_core::failure::report_problems;
+use dx_exec_generate::{execute_generate_phase, execute_generate_request};
 use dx_exec_quality::check_build::UmbrellaChecks;
-use dx_exec_quality::execute_quality_request;
 use dx_exec_quality::{execute_quality_phase, guard_build_output};
 use dx_output::{
     FinishedCounts, NoticeEvent, OutputMode, PhaseWall, command_finished, command_started,
@@ -440,11 +437,12 @@ impl Run {
         (phase, label): (Command, &'static str),
         code: i32,
         kind: PhaseKind,
+        build_finished: bool,
     ) -> Option<Step> {
         let failed_rerun = kind == PhaseKind::GenerateFailed && label == RERUN_GENERATE;
         if !kind.continues(fix_apply) && !failed_rerun {
             self.stop_code = Some(code);
-            self.skip_cause = format!("{label} {}", kind.stop_reason());
+            self.skip_cause = stop_cause(label, kind, build_finished);
             if kind == PhaseKind::Compile && self.rerun_due(fix_apply) {
                 self.collector.skip_remaining(self.skip_cause.clone());
                 self.plan_rerun();
@@ -542,7 +540,7 @@ fn explain_selection_stop(
         report_problems(phase_err, ErrorCode::InvalidScope, &[message]);
         return;
     }
-    let Ok(event) = error_event(CODE_INVALID_SCOPE, &message, None, None, Some(phase)) else {
+    let Ok(event) = error_event(ErrorCode::InvalidScope, &message, None, None, Some(phase)) else {
         return;
     };
     let mut line = Vec::new();
@@ -634,8 +632,14 @@ fn forward_phase(
         report_problems(err, ErrorCode::CollectionFailed, slice::from_ref(&message));
         emit_built(
             out,
-            error_event(CODE_COLLECTION_FAILED, &message, None, None, Some(phase))
-                .and_then(|event| with_correlation(event, &correlation)),
+            error_event(
+                ErrorCode::CollectionFailed,
+                &message,
+                None,
+                None,
+                Some(phase),
+            )
+            .and_then(|event| with_correlation(event, &correlation)),
         )?;
     }
     if !finished {
@@ -733,7 +737,13 @@ fn announce_collection_failure(
     emit_built(
         out,
         correlated(
-            error_event(CODE_COLLECTION_FAILED, message, None, None, Some(phase)),
+            error_event(
+                ErrorCode::CollectionFailed,
+                message,
+                None,
+                None,
+                Some(phase),
+            ),
             command,
             phase,
         ),
@@ -817,14 +827,19 @@ fn verify_fix(
         verified: Vec::new(),
     };
     let command = request.command.name();
-    let through_2 = through.min(UMBRELLA_PHASES.len() - 1);
-    for (index, phase) in UMBRELLA_PHASES.iter().enumerate().take(through_2 + 1) {
-        if failed_during_apply
-            .iter()
-            .any(|&(failed, _)| failed == *phase)
-        {
-            continue;
-        }
+    let phases: Vec<(usize, Command)> = UMBRELLA_PHASES
+        .into_iter()
+        .enumerate()
+        .take(through.saturating_add(1))
+        .filter(|(_, phase)| {
+            !failed_during_apply
+                .iter()
+                .any(|(failed, _)| failed == phase)
+        })
+        .collect();
+    let quality: Vec<Command> = phases.iter().map(|&(_, phase)| phase).collect();
+    let mut shared = UmbrellaChecks::verifying(request, &quality);
+    for (index, phase) in phases {
         if outcome.failed_phase.is_some() {
             outcome.skipped.push(phase.name());
             continue;
@@ -851,11 +866,13 @@ fn verify_fix(
                 proc_root: context.proc_root,
                 edit_commit_json: context.edit_commit_json,
             };
-            if *phase == Command::Generate {
+            if phase == Command::Generate {
                 execute_generate_request(&request.verify_generate_request(), phase_env)
             } else {
-                match request.verify_quality_request(*phase) {
-                    Ok(phase_request) => execute_quality_request(&phase_request, phase_env),
+                match request.verify_quality_request(phase) {
+                    Ok(phase_request) => {
+                        execute_quality_phase(&phase_request, phase_env, Some(&mut shared)).code
+                    }
                     Err(message) => pre_exec(
                         request.common.output,
                         phase_env.out,
@@ -961,7 +978,13 @@ fn announce_verification_failure(
     emit_built(
         out,
         correlated(
-            error_event(CODE_VERIFICATION_FAILED, &message, None, None, Some(phase)),
+            error_event(
+                ErrorCode::VerificationFailed,
+                &message,
+                None,
+                None,
+                Some(phase),
+            ),
             command,
             phase,
         ),
@@ -1288,7 +1311,9 @@ fn run_step(
         )
     };
     let mut elapsed = started.elapsed();
+    let mut build_finished = true;
     if let Some(build) = run.shared.take_timing() {
+        build_finished = build.finished;
         elapsed = elapsed.saturating_sub(build.wall);
         let counts = print_phase(
             output,
@@ -1298,8 +1323,11 @@ fn run_step(
             err,
         );
         run.walls.push(
-            PhaseWall::new(SHARED_BUILD.to_owned(), wall_ms(build.wall), counts)
-                .with_build(build.critical_path_ms, build.mnemonics),
+            PhaseWall::new(SHARED_BUILD.to_owned(), wall_ms(build.wall), counts).with_build(
+                build.configured_targets,
+                build.critical_path_ms,
+                build.mnemonics,
+            ),
         );
     }
     run.walls.push(PhaseWall::new(
@@ -1326,6 +1354,9 @@ fn run_step(
     {
         memo.invalidate();
     }
+    if base.fix_apply && effects.touched() {
+        run.shared.sources_changed();
+    }
     if phase == Command::Generate {
         run.generate_clean |= code == 0i32 && label == phase.name();
     } else {
@@ -1342,7 +1373,7 @@ fn run_step(
     }
     run.index = run.index.saturating_add(1);
     if code != 0i32
-        && let Some(step) = run.on_failure(base.fix_apply, current, code, kind)
+        && let Some(step) = run.on_failure(base.fix_apply, current, code, kind, build_finished)
     {
         return step;
     }
@@ -1350,6 +1381,15 @@ fn run_step(
         run.plan_rerun();
     }
     Step::Next
+}
+
+fn stop_cause(label: &str, kind: PhaseKind, build_finished: bool) -> String {
+    let stopped = if kind == PhaseKind::Cancelled && !build_finished {
+        SHARED_BUILD
+    } else {
+        label
+    };
+    format!("{stopped} {}", kind.stop_reason())
 }
 
 fn settled_kind(code: i32, kind: PhaseKind) -> PhaseKind {
@@ -1685,6 +1725,7 @@ fn flag_released_patches(
     };
     let flagged = match dx_exec_update::released_in_bumps(
         base.runner,
+        &base.request.bazel_startup_options,
         base.workspace,
         base.temp_dir,
         &before,
@@ -1780,7 +1821,7 @@ fn report_unavailable_base(
     if output == OutputMode::Json {
         emit_built(
             out,
-            error_event(CODE_COMMITS_UNAVAILABLE, &message, None, None, None),
+            error_event(ErrorCode::CommitsUnavailable, &message, None, None, None),
         )
     } else {
         report_problems(err, ErrorCode::CommitsUnavailable, &[message]);

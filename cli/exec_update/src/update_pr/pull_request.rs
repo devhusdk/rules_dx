@@ -13,11 +13,11 @@ use super::command::push;
 use crate::github::Forge;
 use crate::github::OpenPr;
 use crate::patch_drop::PatchDrops;
+use crate::update_outdated::builtin_registry;
 use dx_error::DxError;
-use dx_update::discover::containers;
-use dx_update::discover::github;
+use dx_process::root_lock::ROOT_LOCK;
+use dx_update::discover::Registry;
 use dx_update::patch_fix;
-use dx_update::pins;
 use dx_update::policy::automerge;
 use dx_update::pr::GroupPlan;
 use dx_update::pr::Scope;
@@ -153,6 +153,7 @@ pub(super) fn apply_updates(
     step: &mut Step<'_>,
 ) -> Result<(), DxError> {
     let mut sets: Vec<&str> = Vec::new();
+    let mut edits_module = false;
     for item in &group.items {
         let ch = &item.candidate;
         patches.drop_fixed(root, ch)?;
@@ -162,13 +163,16 @@ pub(super) fn apply_updates(
             ch.latest.clone(),
             "--apply".to_owned(),
         ])?;
-        let builtin = ch.set == github::ACTIONS_SET
-            || ch.set == pins::SET
-            || ch.set == containers::SET
-            || (ch.set == github::BAZELVERSION_SET && ch.package == github::BAZELVERSION_PACKAGE);
-        if !builtin && !sets.contains(&ch.set.as_str()) {
-            sets.push(&ch.set);
+        match builtin_registry(ch) {
+            Some(registry) => {
+                edits_module |= matches!(registry, Registry::Bcr | Registry::Image);
+            }
+            None if sets.contains(&ch.set.as_str()) => {}
+            None => sets.push(&ch.set),
         }
+    }
+    if edits_module && root.join(ROOT_LOCK).is_file() {
+        step(&["lock".to_owned()])?;
     }
     for set in sets {
         step(&["update".to_owned(), "--apply".to_owned(), set.to_owned()])?;

@@ -57,6 +57,9 @@ fsharp_library(
 fsharp_library(
     name = "lint_dirty",
     testonly = True,
-    srcs = ["LintDirty.fs"],
+    srcs = [
+        "Blocking.fs",
+        "LintDirty.fs",
+    ],
     deps = ["@nuget//fsharp.core"],
 )

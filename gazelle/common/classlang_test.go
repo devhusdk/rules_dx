@@ -204,12 +204,53 @@ func TestClassLangIndexReusesTheGeneratedParse(t *testing.T) {
 		for _, imp := range l.Imports(config.New(), result.Gen[0], f) {
 			got = append(got, imp.Imp)
 		}
-		if !l.sourceUses(filepath.Join(dir, "Demo.cls"))["demo"]["used"] || !l.sourceUses(filepath.Join(dir, "DemoTest.cls"))["demo.test"]["used"] {
-			t.Errorf("index %d: the uses of a parsed source are missing: %v", i, l.uses)
+		for src, pkg := range map[string]string{"Demo.cls": "demo", "DemoTest.cls": "demo.test"} {
+			if uses, err := l.sourceUses(filepath.Join(dir, src)); err != nil || !uses[pkg]["used"] {
+				t.Errorf("index %d: the uses of %s are missing: %v, %v", i, src, l.uses, err)
+			}
 		}
 		if !reflect.DeepEqual(got, want) || parses[lib] != wantParses || parses[test] != 1 {
 			t.Errorf("index %d = %v after %v parses, want %v after %d of the library and 1 of the test", i, got, parses, want, wantParses)
 		}
+	}
+}
+
+func TestRuleUsesReadsOnlyLocalFiles(t *testing.T) {
+	for _, tc := range []struct {
+		src  string
+		want []string
+	}{
+		{"Gen.cls", []string{"app/Gen.cls"}},
+		{"sub/Gen.cls", []string{"app/sub/Gen.cls"}},
+		{":Gen.cls", []string{"app/Gen.cls"}},
+		{"//app:Gen.cls", []string{"app/Gen.cls"}},
+		{"//other:Gen.cls", nil},
+		{"@repo//app:Gen.cls", nil},
+		{":gen", nil},
+	} {
+		t.Run(tc.src, func(t *testing.T) {
+			root := t.TempDir()
+			var read []string
+			l := NewSingleLang(SingleLangSpec{
+				ImportAttr:     "srcs",
+				IsImportSource: func(name string) bool { return HasExt(name, []string{".cls"}) },
+				Source: func(path string) ([]string, SourceAPI, error) {
+					rel, err := filepath.Rel(root, path)
+					if err != nil {
+						t.Fatal(err)
+					}
+					read = append(read, filepath.ToSlash(rel))
+					_, err = ReadOptional(path)
+					return nil, SourceAPI{}, err
+				},
+			})
+			r := rule.NewRule(clsKind, "app")
+			r.SetAttr("srcs", []string{tc.src})
+			l.ruleUses(&config.Config{RepoRoot: root}, r, "app")
+			if !slices.Equal(read, tc.want) || l.Failed() {
+				t.Errorf("read %q with errors %q, want %q without errors", read, l.Errors(), tc.want)
+			}
+		})
 	}
 }
 
@@ -227,8 +268,8 @@ func TestClassLangSourceIDs(t *testing.T) {
 		return src
 	}
 	for name, want := range map[string][]string{"Foo.cls": {"com.a", "com.a.Foo"}, "Bare.cls": nil, "Bad.cls": nil, "Missing.cls": nil} {
-		if got, _ := spec.Spec().Source(filepath.Join(root, name)); !reflect.DeepEqual(got, want) {
-			t.Errorf("Source(%s) ids = %v, want %v", name, got, want)
+		if got, _, err := spec.Spec().Source(filepath.Join(root, name)); err != nil || !reflect.DeepEqual(got, want) {
+			t.Errorf("Source(%s) ids = %v, %v, want %v", name, got, err, want)
 		}
 	}
 }
@@ -434,19 +475,11 @@ func TestClassLangSpecRoundTrip(t *testing.T) {
 	}
 }
 
-const clsAndroidKind = "cls_android_library"
-
-func clsAndroidSpec() ClassLangSpec {
-	spec := clsSpec()
-	v := AndroidVariant(clsAndroidKind)
-	v.DefsPackage = "cls:defs.bzl"
-	spec.Variant = v
-	return spec
-}
-
-func clsAndroidGenerate(t *testing.T, existing *rule.Rule, files map[string]string) (*SingleLang, language.GenerateResult) {
+func clsAndroidGenerate(t *testing.T, files map[string]string) (*SingleLang, language.GenerateResult) {
 	t.Helper()
-	l := NewClassLang(clsAndroidSpec())
+	spec := clsSpec()
+	spec.Android = true
+	l := NewClassLang(spec)
 	l.Before(context.Background())
 	root := t.TempDir()
 	var regular []string
@@ -455,98 +488,49 @@ func clsAndroidGenerate(t *testing.T, existing *rule.Rule, files map[string]stri
 		regular = append(regular, name)
 	}
 	slices.Sort(regular)
-	var file *rule.File
-	if existing != nil {
-		file = rule.EmptyFile(filepath.Join(root, "pkg", "demo", "BUILD.bazel"), "pkg/demo")
-		existing.Insert(file)
-	}
 	return l, l.GenerateRules(language.GenerateArgs{
 		Config:       &config.Config{RepoRoot: root},
 		Dir:          filepath.Join(root, "pkg", "demo"),
 		Rel:          "pkg/demo",
-		File:         file,
 		RegularFiles: regular,
 	})
 }
 
-func TestAndroidVariantSelected(t *testing.T) {
-	l, res := clsAndroidGenerate(t, nil, map[string]string{"A.cls": "package com.x\nimport android.app.Activity\nimport org.json.JSONObject\nimport other.Thing\n"})
+func TestAndroidImportSetsPlatforms(t *testing.T) {
+	l, res := clsAndroidGenerate(t, map[string]string{"A.cls": "package com.x\nimport android.app.Activity\nimport org.json.JSONObject\nimport other.Thing\n"})
 	if l.Failed() || len(res.Gen) != 1 {
 		t.Fatalf("failed = %v errors = %v", l.Failed(), l.Errors())
 	}
 	r := res.Gen[0]
-	if r.Kind() != clsAndroidKind || r.AttrString("custom_package") != "com.x" || !reflect.DeepEqual(r.AttrStrings("target_compatible_with"), AndroidSDKHosts) || r.Attr("tags") != nil {
-		t.Fatalf("rule = %s %v %v", r.Kind(), r.AttrStrings("target_compatible_with"), r.AttrStrings("tags"))
+	if r.Kind() != clsKind || !reflect.DeepEqual(r.AttrStrings("platforms"), []string{"android"}) {
+		t.Fatalf("rule = %s platforms = %v", r.Kind(), r.AttrStrings("platforms"))
 	}
 	if got, _ := UnwrapImportSet(res.Imports[0]); !reflect.DeepEqual(got, []string{"other.Thing"}) {
 		t.Fatalf("imports = %v", got)
 	}
 }
 
-func TestAndroidVariantHostUnchanged(t *testing.T) {
-	l, res := clsAndroidGenerate(t, nil, map[string]string{"A.cls": "package com.x\nimport org.json.JSONObject\n"})
-	if l.Failed() || res.Gen[0].Kind() != clsKind || res.Gen[0].AttrString("custom_package") != "" {
-		t.Fatalf("kind = %s errors = %v", res.Gen[0].Kind(), l.Errors())
+func TestAndroidHostLibraryHasNoPlatforms(t *testing.T) {
+	l, res := clsAndroidGenerate(t, map[string]string{"A.cls": "package com.x\nimport org.json.JSONObject\n"})
+	if l.Failed() || res.Gen[0].Attr("platforms") != nil {
+		t.Fatalf("platforms = %v errors = %v", res.Gen[0].AttrStrings("platforms"), l.Errors())
 	}
 	if got, _ := UnwrapImportSet(res.Imports[0]); !reflect.DeepEqual(got, []string{"org.json.JSONObject"}) {
 		t.Fatalf("imports = %v", got)
 	}
 }
 
-func TestAndroidVariantKeepsAndroidxImport(t *testing.T) {
-	_, res := clsAndroidGenerate(t, nil, map[string]string{"A.cls": "package com.x\nimport android.os.Bundle\nimport androidx.core.Foo\n"})
+func TestAndroidKeepsAndroidxImport(t *testing.T) {
+	_, res := clsAndroidGenerate(t, map[string]string{"A.cls": "package com.x\nimport android.os.Bundle\nimport androidx.core.Foo\n"})
 	if got, _ := UnwrapImportSet(res.Imports[0]); !reflect.DeepEqual(got, []string{"androidx.core.Foo"}) {
 		t.Fatalf("imports = %v", got)
 	}
 }
 
-func TestAndroidVariantSupportLibNotSelected(t *testing.T) {
-	_, res := clsAndroidGenerate(t, nil, map[string]string{"A.cls": "package com.x\nimport android.support.v4.View\n"})
-	if res.Gen[0].Kind() != clsKind {
-		t.Fatalf("kind = %s", res.Gen[0].Kind())
-	}
-}
-
-func TestAndroidVariantKindSwitchReplaces(t *testing.T) {
-	l, res := clsAndroidGenerate(t, rule.NewRule(clsKind, "demo"), map[string]string{"A.cls": "package com.x\nimport android.os.Bundle\n"})
-	if l.Failed() {
-		t.Fatal("kind switch to the Android kind must not fail")
-	}
-	if res.Gen[0].Kind() != clsAndroidKind || len(res.Empty) != 1 || res.Empty[0].Kind() != clsKind || res.Empty[0].Name() != "demo" {
-		t.Fatalf("gen = %s, empty = %v; want %s replacing %s", res.Gen[0].Kind(), res.Empty, clsAndroidKind, clsKind)
-	}
-}
-
-func TestAndroidVariantReverseSwitchReplaces(t *testing.T) {
-	l, res := clsAndroidGenerate(t, rule.NewRule(clsAndroidKind, "demo"), map[string]string{"A.cls": "package com.x\nimport other.Thing\n"})
-	if l.Failed() {
-		t.Fatal("kind switch back to the host kind must not fail")
-	}
-	if res.Gen[0].Kind() != clsKind || len(res.Empty) != 1 || res.Empty[0].Kind() != clsAndroidKind || res.Empty[0].Name() != "demo" {
-		t.Fatalf("gen = %s, empty = %v; want %s replacing %s", res.Gen[0].Kind(), res.Empty, clsKind, clsAndroidKind)
-	}
-}
-
-func TestAndroidVariantNeedsPackage(t *testing.T) {
-	l, _ := clsAndroidGenerate(t, nil, map[string]string{"A.cls": "import android.os.Bundle\n"})
-	if !l.Failed() || !strings.Contains(strings.Join(l.Errors(), "\n"), "package declaration") {
-		t.Fatalf("errors = %v", l.Errors())
-	}
-}
-
-func TestAndroidVariantLoads(t *testing.T) {
-	l := NewClassLang(clsAndroidSpec())
-	if _, ok := l.Kinds()[clsAndroidKind]; !ok {
-		t.Fatalf("kinds = %v", l.Kinds())
-	}
-	var got []string
-	for _, load := range l.Loads() {
-		got = append(got, load.Name+":"+strings.Join(load.Symbols, ","))
-	}
-	slices.Sort(got)
-	want := []string{"@rules_dx//cls:defs.bzl:cls_library,cls_android_library"}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("loads = %v", got)
+func TestAndroidSupportLibHasNoPlatforms(t *testing.T) {
+	_, res := clsAndroidGenerate(t, map[string]string{"A.cls": "package com.x\nimport android.support.v4.View\n"})
+	if res.Gen[0].Attr("platforms") != nil {
+		t.Fatalf("platforms = %v", res.Gen[0].AttrStrings("platforms"))
 	}
 }
 
@@ -593,5 +577,17 @@ func TestClassLangTestClass(t *testing.T) {
 	spec.TestClass = false
 	if NewClassLang(spec).Kinds()["cls_test"].MergeableAttrs["test_class"] {
 		t.Error("cls_test merges test_class without TestClass")
+	}
+}
+
+func TestClassLangImportsReportUnreadableSource(t *testing.T) {
+	root := t.TempDir()
+	dotFile(t, root, "pkg/Unreadable.cls/child", "")
+	lang := NewClassLang(clsSpec())
+	r := rule.NewRule(clsKind, "pkg")
+	r.SetAttr("srcs", []string{"Missing.cls", "Unreadable.cls"})
+	lang.Imports(config.New(), r, &rule.File{Path: filepath.Join(root, "pkg", "BUILD.bazel"), Pkg: "pkg"})
+	if got := lang.Errors(); len(got) != 1 || !strings.Contains(got[0], "read Unreadable.cls: ") {
+		t.Errorf("errors = %q, want one for Unreadable.cls", got)
 	}
 }

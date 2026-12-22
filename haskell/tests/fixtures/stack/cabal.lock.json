@@ -3,7 +3,7 @@
   "inputs": {
     "cabal.project": "03bf61c0d93b74d46d8c8b438be67ad93cd7a62f61768c2ff132066c7d7a7d32",
     "cabal.project.freeze": "2ca17c602935826f62b6bd757c148de7bfe63c2376f4b3fa1a14dd782bb6085b",
-    "ghc_version": "17f2a65162fb15e8ea6071fcd3271ba8e09a28a0bed204c44a23bef08df34ba0",
+    "ghc_version": "23cce1d8550369e28017a6e050262939408782e0a5c1e162a75d0957a01c9ddc",
     "stack.yaml.lock": "bbbdc0bb45f5909eef5e5a0e4521786e2f08c4c04f17404f00504b74f1981267",
     "stack_app.cabal": "6d9fa7c5eacbabff88f9009268dd42977955096ed92885cd4d47bfa9f74bd137"
   },

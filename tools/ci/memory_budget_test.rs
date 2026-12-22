@@ -81,7 +81,7 @@ mod tests {
             .arg(dx_testing::env_file("DX_MEMORY_BUDGET_SH"))
             .current_dir(work)
             .env_clear()
-            .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
+            .env("PATH", dx_testing::path_with_system_tools(&bin))
             .env("RUNNER_OS", host.os)
             .env("RUNNER_ARCH", host.arch)
             .env("DX_MEMINFO", &meminfo)

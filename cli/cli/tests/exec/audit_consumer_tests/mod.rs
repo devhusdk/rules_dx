@@ -1,5 +1,7 @@
 mod cargo_locks;
 mod image_findings;
+mod license_sets;
+mod no_hubs;
 mod npm_locks;
 mod pinned_locks;
 mod python_findings;
@@ -145,7 +147,7 @@ fn assert_unassessed(out: &str, set: &str, family: &str, offline: bool) {
         assert_eq!(
             detail,
             format!(
-                "no advisory data on disk for {set}: no {family} advisories under .dx/local/advisory (run once without --offline to download it)"
+                "no advisory data on disk for {set}: no {family} advisories under .cache/dx/advisory (run once without --offline to download it)"
             )
         );
     } else {

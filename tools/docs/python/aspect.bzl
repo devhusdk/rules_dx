@@ -2,25 +2,25 @@
 
 load("@rules_py//py:defs.bzl", _PyInfo = "PyInfo")
 load("//core/quality:sources.bzl", "language_helper_admits")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo")
+load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "docs_package", "docs_shard_groups")
 load("//tools/docs/python:shard.bzl", "PythonDocsImportsInfo", "python_docs_imports_aspect", "python_owns_package", "python_package_name_ok", "python_shard_action")
+
+visibility(["//core/quality/testdata"])
 
 def _python_docs_shard(target, ctx):
     if _PyInfo not in target or DocsShardInfo in target:
         return None
     if ctx.rule.kind.endswith("_test") or ctx.rule.kind.endswith("_binary"):
         return None
-    if not python_package_name_ok(ctx.label.name):
+    package = docs_package(ctx)
+    if not python_package_name_ok(package):
         return None
-    if not python_owns_package(getattr(ctx.rule.files, "srcs", []), target[PythonDocsImportsInfo].roots, ctx.label.name):
+    if not python_owns_package(getattr(ctx.rule.files, "srcs", []), target[PythonDocsImportsInfo].roots, package):
         return None
-    return python_shard_action(ctx, target[_PyInfo], ctx.label.name, "google", "_dx_docs/" + ctx.label.name, ctx.executable._py_driver, ctx.executable._py_extract, ctx.label).shard
+    return python_shard_action(ctx, target[_PyInfo], package, "google", "_dx_docs/" + ctx.label.name, ctx.executable._py_driver, ctx.executable._py_extract, ctx.label).shard
 
 def _real_python_docs_aspect_impl(target, ctx):
-    shard = _python_docs_shard(target, ctx)
-    if not shard:
-        return []
-    return [OutputGroupInfo(dx_results = depset([shard]), dx_docs_shards = depset([shard]))]
+    return docs_shard_groups(_python_docs_shard(target, ctx))
 
 real_python_docs_aspect = aspect(
     implementation = _real_python_docs_aspect_impl,

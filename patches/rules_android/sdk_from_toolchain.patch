@@ -1,0 +1,546 @@
+Upstream: held (bazelbuild/rules_android)
+Why: The core jar of `//tools/jdk:bootclasspath_android_only`, the `aapt2` and `adb` of the default Android toolchain and the mobile-install tools come from the resolved Android SDK toolchain instead of fixed `@androidsdk` labels, `android_sdk` takes the core jar as `core_jar`, and the toolchain's placeholder tools are `//tools/android:fail`, so Android builds use the SDK that rules_dx registers without an `override_repo` in the root module
+
+diff --git a/mobile_install/BUILD b/mobile_install/BUILD
+index e77a8b6..c6e4208 100644
+--- a/mobile_install/BUILD
++++ b/mobile_install/BUILD
+@@ -71,6 +71,7 @@ bzl_library(
+     deps = [
+         ":constants",
+         ":utils",
++        "//rules:utils_bzl",
+         "//rules:visibility_bzl",
+     ],
+ )
+@@ -92,6 +93,7 @@ bzl_library(
+     deps = [
+         ":constants",
+         "//rules:min_sdk_version_bzl",
++        "//rules:utils_bzl",
+         "//rules:visibility_bzl",
+         "//rules/flags:bzl",
+         "@rules_java//java/common",
+diff --git a/mobile_install/apks.bzl b/mobile_install/apks.bzl
+index f5c5e6f..a0ee9dd 100644
+--- a/mobile_install/apks.bzl
++++ b/mobile_install/apks.bzl
+@@ -23,11 +23,12 @@ visibility(PROJECT_VISIBILITY)
+ 
+ def _compile_android_manifest(ctx, manifest, resources_zip, out_manifest):
+     """Compile AndroidManifest.xml."""
+-    android_jar = get_android_sdk(ctx).android_jar
++    android_sdk = get_android_sdk(ctx)
++    android_jar = android_sdk.android_jar
+     args = ctx.actions.args()
+     args.use_param_file(param_file_arg = "-flagfile=%s", use_always = True)
+     args.set_param_file_format("multiline")
+-    args.add("-aapt2", ctx.executable._aapt2)
++    args.add("-aapt2", android_sdk.aapt2.executable)
+     args.add("-manifest", manifest)
+     args.add("-out", out_manifest)
+     args.add("-sdk_jar", android_jar)
+@@ -38,7 +39,7 @@ def _compile_android_manifest(ctx, manifest, resources_zip, out_manifest):
+     ctx.actions.run(
+         executable = ctx.executable._android_kit,
+         arguments = ["manifest", args],
+-        tools = [ctx.executable._aapt2],
++        tools = [android_sdk.aapt2],
+         inputs = [manifest, resources_zip, android_jar],
+         outputs = [out_manifest],
+         mnemonic = "CompileAndroidManifest",
+@@ -245,10 +246,11 @@ tmp_apk="${tmp_dir}/zipaligned.apk"
+ ${zipalign} -P 16 ${zipalign_alignment} ${unsigned_apk} ${tmp_apk}
+ ${jvm} -jar ${apk_signer} sign ${signing_params} --alignment-preserved true --out ${signed_apk} ${tmp_apk}
+ """
++    zipalign = get_android_sdk(ctx).zip_align
+     ctx.actions.run_shell(
+         command = cmd,
+         arguments = [
+-            ctx.executable._zipalign.path,
++            zipalign.executable.path,
+             unsigned_apk.path,
+             utils.host_jvm_path(ctx),
+             utils.first(ctx.attr._apk_signer[DefaultInfo].files.to_list()).path,
+@@ -256,7 +258,7 @@ ${jvm} -jar ${apk_signer} sign ${signing_params} --alignment-preserved true --ou
+             signed_apk.path,
+             str(zipalign_alignment),
+         ],
+-        tools = [ctx.executable._zipalign],
++        tools = [zipalign],
+         inputs = ([unsigned_apk] +
+                   debug_signing_keys +
+                   ([debug_signing_lineage_file] if debug_signing_lineage_file else []) +
+diff --git a/mobile_install/resources.bzl b/mobile_install/resources.bzl
+index 499d569..2a09a6b 100644
+--- a/mobile_install/resources.bzl
++++ b/mobile_install/resources.bzl
+@@ -13,6 +13,7 @@
+ # limitations under the License.
+ """Methods to process Android resources."""
+ 
++load("//rules:utils.bzl", "get_android_sdk")
+ load("//rules:visibility.bzl", "PROJECT_VISIBILITY")
+ load(":constants.bzl", "constants")
+ load(":utils.bzl", "utils")
+@@ -178,6 +179,8 @@ def _compile_bucketized_resources(ctx, data):
+     if not data:
+         return constants.EMPTY_LIST
+ 
++    aapt2 = get_android_sdk(ctx).aapt2
++
+     # TODO(mauriciogg): use no-crunch. We are using crunch to process 9-patch
+     # pngs should be disabled in general either by having a more granular flag
+     # in aapt2 or bucketizing 9patch pngs. See (b/70578281)
+@@ -194,11 +197,12 @@ def _compile_bucketized_resources(ctx, data):
+                 executable = ctx.executable._android_kit,
+                 arguments = [
+                     "compile",
+-                    "--aapt2=" + utils.first(ctx.attr._aapt2[DefaultInfo].files).path,
++                    "--aapt2=" + aapt2.executable.path,
+                     "--in=" + res_bucket.path,
+                     "--out=" + out.path,
+                 ],
+-                inputs = [res_bucket] + ctx.attr._aapt2[DefaultInfo].files.to_list(),
++                inputs = [res_bucket],
++                tools = [aapt2],
+                 outputs = [out],
+                 mnemonic = "CompileRes",
+                 progress_message = "MI Compiling resources for %{input}",
+@@ -221,6 +225,8 @@ def _compile_library_resouces(ctx, data):
+     if not data:
+         return constants.EMPTY_LIST
+ 
++    aapt2 = get_android_sdk(ctx).aapt2
++
+     # TODO(mauriciogg): use no-crunch. We are using crunch to process 9-patch
+     # pngs should be disabled in general either by having a more granular flag
+     # in aapt2 or bucketizing 9patch pngs. See (b/70578281)
+@@ -237,13 +243,14 @@ def _compile_library_resouces(ctx, data):
+             args = ctx.actions.args()
+             args.use_param_file(param_file_arg = "--flagfile=%s", use_always = True)
+             args.set_param_file_format("multiline")
+-            args.add("-aapt2", ctx.file._aapt2)
++            args.add("-aapt2", aapt2.executable)
+             args.add("-in", res_dir)
+             args.add("-out", out)
+             ctx.actions.run(
+                 executable = ctx.executable._android_kit,
+                 arguments = ["compile", args],
+-                inputs = data[res_type][res_dir] + ctx.attr._aapt2[DefaultInfo].files.to_list(),
++                inputs = data[res_type][res_dir],
++                tools = [aapt2],
+                 outputs = [out],
+                 mnemonic = "CompileRes",
+                 progress_message = "MI Compiling resources for %{input}",
+@@ -280,7 +287,8 @@ def link_resources(
+ 
+     args = ctx.actions.args()
+     args.use_param_file(param_file_arg = "-flagfile=%s", use_always = True)
+-    args.add("-aapt2", ctx.executable._aapt2)
++    aapt2 = get_android_sdk(ctx).aapt2
++    args.add("-aapt2", aapt2.executable)
+     args.add("-sdk_jar", android_jar)
+     args.add("-manifest", manifest)
+     args.add("-pkg", java_package)
+@@ -293,9 +301,10 @@ def link_resources(
+         executable = ctx.executable._android_kit,
+         arguments = ["link", args],
+         inputs = depset(
+-            [manifest, android_jar, ctx.executable._aapt2] + resource_archives,
++            [manifest, android_jar] + resource_archives,
+             transitive = [assets],
+         ),
++        tools = [aapt2],
+         outputs = [resource_apk, rjava_zip],
+         mnemonic = "LinkRes",
+         progress_message = "MI Linking resources for %{label}",
+diff --git a/mobile_install/tools_common.bzl b/mobile_install/tools_common.bzl
+index 7a5312e..0904773 100644
+--- a/mobile_install/tools_common.bzl
++++ b/mobile_install/tools_common.bzl
+@@ -52,14 +52,6 @@ TOOL_ATTRS = dict(
+     ),
+ 
+     # Host Attrs
+-    _aapt2 = attr.label(
+-        default = Label(
+-            "@androidsdk//:aapt2_binary",
+-        ),
+-        allow_files = True,
+-        cfg = "exec",
+-        executable = True,
+-    ),
+     _apk_signer = attr.label(
+         default = Label("@apksig//:apksigner_deploy.jar"),
+         allow_files = True,
+@@ -104,14 +96,6 @@ TOOL_ATTRS = dict(
+         cfg = "exec",
+         executable = True,
+     ),
+-    _zipalign = attr.label(
+-        default = Label(
+-            "@androidsdk//:zipalign_binary",
+-        ),
+-        allow_files = True,
+-        cfg = "exec",
+-        executable = True,
+-    ),
+ 
+ 
+     # Versioned Host Attrs
+diff --git a/mobile_install/utils.bzl b/mobile_install/utils.bzl
+index 45c948a..1c6d50c 100644
+--- a/mobile_install/utils.bzl
++++ b/mobile_install/utils.bzl
+@@ -14,6 +14,7 @@
+ """Utilities for by the Mobile-Install aspect."""
+ 
+ load("//rules:min_sdk_version.bzl", _min_sdk_version = "min_sdk_version")
++load("//rules:utils.bzl", "get_android_sdk")
+ load("//rules:visibility.bzl", "PROJECT_VISIBILITY")
+ load("//rules/flags:flags.bzl", "flags")
+ load("@rules_java//java/common:java_common.bzl", "java_common")
+@@ -335,15 +336,16 @@ def _extract_package_name(ctx, apk, package_name_output_file):
+       package_name_output_file:  The file to output the package_name.
+     """
+ 
++    aapt2 = get_android_sdk(ctx).aapt2
+     cmd = _PACKAGE_NAME_EXTRACTION_SCRIPT.format(
+         apk_path = apk.path,
+-        aapt_tool = ctx.executable._aapt2.path,
++        aapt_tool = aapt2.executable.path,
+         output_file = package_name_output_file.path,
+     )
+ 
+     ctx.actions.run_shell(
+         command = cmd,
+-        tools = [ctx.executable._aapt2],
++        tools = [aapt2],
+         inputs = [apk],
+         outputs = [package_name_output_file],
+         mnemonic = "ExtractPackageName",
+diff --git a/providers/providers.bzl b/providers/providers.bzl
+index e62b3ca..cd987eb 100644
+--- a/providers/providers.bzl
++++ b/providers/providers.bzl
+@@ -349,6 +349,7 @@ def _AndroidSdkInfo_init(
+         framework_aidl,
+         aidl_lib,
+         android_jar,
++        core_jar,
+         source_properties,
+         shrinked_android_jar,
+         main_dex_classes,
+@@ -366,6 +367,7 @@ def _AndroidSdkInfo_init(
+         legacy_main_dex_list_generator):
+     return {
+         "android_jar": android_jar,
++        "core_jar": core_jar,
+         "legacy_main_dex_list_generator": legacy_main_dex_list_generator,
+         "zip_align": zip_align,
+         "proguard": proguard,
+@@ -394,6 +396,7 @@ AndroidSdkInfo, _AndroidSdkInfo_raw = provider(
+         framework_aidl = "",
+         aidl_lib = "",
+         android_jar = "",
++        core_jar = "",
+         source_properties = "",
+         shrinked_android_jar = "",
+         main_dex_classes = "",
+diff --git a/rules/android_sdk.bzl b/rules/android_sdk.bzl
+index e490cbb..4ff0c9d 100644
+--- a/rules/android_sdk.bzl
++++ b/rules/android_sdk.bzl
+@@ -26,6 +26,7 @@ def _impl(ctx):
+         framework_aidl = ctx.file.framework_aidl,
+         aidl_lib = None,
+         android_jar = ctx.file.android_jar,
++        core_jar = ctx.file.core_jar,
+         source_properties = ctx.file.source_properties,
+         shrinked_android_jar = None,
+         main_dex_classes = ctx.file.main_dex_classes,
+@@ -44,7 +45,11 @@ def _impl(ctx):
+     )
+     return [
+         android_sdk_info,
+-        platform_common.ToolchainInfo(android_sdk_info = android_sdk_info),
++        platform_common.ToolchainInfo(
++            aapt2 = ctx.attr.aapt2,
++            adb = ctx.attr.adb,
++            android_sdk_info = android_sdk_info,
++        ),
+     ]
+ 
+ android_sdk = rule(
+diff --git a/rules/android_sdk_repository/helper.bzl b/rules/android_sdk_repository/helper.bzl
+index 66822e6..c05cebb 100644
+--- a/rules/android_sdk_repository/helper.bzl
++++ b/rules/android_sdk_repository/helper.bzl
+@@ -221,6 +221,7 @@ def create_android_sdk_rules(
+             android_jar = "platforms/android-%s/android.jar" % api_level,
+             apksigner = ":apksigner",
+             build_tools_version = build_tools_version,
++            core_jar = "platforms/android-%s/core-for-system-modules.jar" % api_level,
+             dx = select({
+                 "d8_standalone_dexer": ":d8_compat_dx",
+                 "dx_standalone_dexer": ":dx_binary",
+@@ -595,6 +596,7 @@ def create_dummy_sdk_toolchain():
+         aidl = ":empty-binary",
+         android_jar = ":jar-filegroup",
+         apksigner = ":empty-binary",
++        core_jar = ":jar-filegroup",
+         dx = ":empty-binary",
+         framework_aidl = "dummy.jar",
+         main_dex_classes = "dummy.jar",
+diff --git a/rules/attrs.bzl b/rules/attrs.bzl
+index d80a0a0..cfadbd7 100644
+--- a/rules/attrs.bzl
++++ b/rules/attrs.bzl
+@@ -440,6 +440,11 @@ ANDROID_SDK_ATTRS = dict(
+         mandatory = True,
+     ),
+     build_tools_version = attr.string(),
++    core_jar = attr.label(
++        allow_single_file = [".jar"],
++        cfg = "exec",
++        mandatory = True,
++    ),
+     dexdump = attr.label(
+         allow_files = True,
+         cfg = "exec",
+diff --git a/toolchains/android/BUILD b/toolchains/android/BUILD
+index b70cc56..6eef023 100644
+--- a/toolchains/android/BUILD
++++ b/toolchains/android/BUILD
+@@ -34,6 +34,7 @@ toolchain(
+ bzl_library(
+     name = "bzl",
+     srcs = glob(["*.bzl"]),
++    deps = ["//rules:utils_bzl"],
+ )
+ 
+ genrule(
+diff --git a/toolchains/android/toolchain.bzl b/toolchains/android/toolchain.bzl
+index fa13806..9280134 100644
+--- a/toolchains/android/toolchain.bzl
++++ b/toolchains/android/toolchain.bzl
+@@ -13,11 +13,12 @@
+ # limitations under the License.
+ """Android toolchain."""
+ 
++load("//rules:utils.bzl", "ANDROID_SDK_TOOLCHAIN_TYPE")
++
+ _ATTRS = dict(
+     aapt2 = attr.label(
+         allow_files = True,
+         cfg = "exec",
+-        default = "@androidsdk//:aapt2",
+     ),
+     aar_import_checks = attr.label(
+         allow_single_file = True,
+@@ -60,7 +61,6 @@ _ATTRS = dict(
+     adb = attr.label(
+         allow_files = True,
+         cfg = "exec",
+-        default = "@androidsdk//:platform-tools/adb",
+         executable = True,
+     ),
+     add_g3itr_xslt = attr.label(
+@@ -70,13 +70,13 @@ _ATTRS = dict(
+     ),
+     android_archive_jar_optimization_inputs_validator = attr.label(
+         allow_files = True,
+-        default = "@androidsdk//:fail",
++        default = "//tools/android:fail",
+         cfg = "exec",
+         executable = True,
+     ),
+     android_archive_packages_validator = attr.label(
+         allow_files = True,
+-        default = "@androidsdk//:fail",
++        default = "//tools/android:fail",
+         cfg = "exec",
+         executable = True,
+     ),
+@@ -95,7 +95,7 @@ _ATTRS = dict(
+     apk_to_bundle_tool = attr.label(
+         allow_files = True,
+         cfg = "exec",
+-        default = "@androidsdk//:fail",
++        default = "//tools/android:fail",
+         executable = True,
+     ),
+     bundletool = attr.label(
+@@ -113,7 +113,7 @@ _ATTRS = dict(
+     centralize_r_class_tool = attr.label(
+         allow_files = True,
+         cfg = "exec",
+-        default = "@androidsdk//:fail",
++        default = "//tools/android:fail",
+         executable = True,
+     ),
+     data_binding_annotation_processor = attr.label(
+@@ -158,7 +158,7 @@ _ATTRS = dict(
+     ),
+     desugar_globals_jar = attr.label(
+         cfg = "exec",
+-        default = Label("@androidsdk//:fail"),
++        default = Label("//tools/android:fail"),
+     ),
+     dexbuilder = attr.label(
+         cfg = "exec",
+@@ -208,14 +208,14 @@ _ATTRS = dict(
+         executable = True,
+     ),
+     merge_baseline_profiles_tool = attr.label(
+-        default = "@androidsdk//:fail",
++        default = "//tools/android:fail",
+         cfg = "exec",
+         executable = True,
+     ),
+     object_method_rewriter = attr.label(
+         allow_files = True,
+         cfg = "exec",
+-        default = "@androidsdk//:fail",
++        default = "//tools/android:fail",
+         executable = True,
+     ),
+     proguard_allowlister = attr.label(
+@@ -230,13 +230,13 @@ _ATTRS = dict(
+         allow_files = True,
+     ),
+     profgen = attr.label(
+-        default = "@androidsdk//:fail",
++        default = "//tools/android:fail",
+         cfg = "exec",
+         executable = True,
+     ),
+     proto_map_generator = attr.label(
+         cfg = "exec",
+-        default = "@androidsdk//:fail",
++        default = "//tools/android:fail",
+         allow_files = True,
+         executable = True,
+     ),
+@@ -338,18 +338,21 @@ _ATTRS = dict(
+     ),
+     translation_merger = attr.label(
+         cfg = "exec",
+-        default = "@androidsdk//:fail",
++        default = "//tools/android:fail",
+         allow_files = True,
+         executable = True,
+     ),
+ )
+ 
+ def _impl(ctx):
+-    return [platform_common.ToolchainInfo(
+-        **{name: getattr(ctx.attr, name) for name in _ATTRS.keys()}
+-    )]
++    sdk = ctx.toolchains[ANDROID_SDK_TOOLCHAIN_TYPE]
++    tools = {name: getattr(ctx.attr, name) for name in _ATTRS.keys()}
++    tools["aapt2"] = tools["aapt2"] or sdk.aapt2
++    tools["adb"] = tools["adb"] or sdk.adb
++    return [platform_common.ToolchainInfo(**tools)]
+ 
+ android_toolchain = rule(
+     implementation = _impl,
+     attrs = _ATTRS,
++    toolchains = [ANDROID_SDK_TOOLCHAIN_TYPE],
+ )
+diff --git a/toolchains/android_sdk/BUILD b/toolchains/android_sdk/BUILD
+index d3b360f..161e673 100644
+--- a/toolchains/android_sdk/BUILD
++++ b/toolchains/android_sdk/BUILD
+@@ -37,6 +37,5 @@ toolchain(
+ 
+ dummy_toolchain_dep(
+     name = "dummy_sdk_tools",
+-    sdk_toolchain = "@androidsdk//:sdk",
+     visibility = ["//visibility:public"],
+ )
+diff --git a/toolchains/android_sdk/rule.bzl b/toolchains/android_sdk/rule.bzl
+index 816ce77..36371cb 100644
+--- a/toolchains/android_sdk/rule.bzl
++++ b/toolchains/android_sdk/rule.bzl
+@@ -13,6 +13,7 @@
+ # limitations under the License.
+ """Starlark rules to include sdk toolchain into dep graph without actually utilize it."""
+ 
++load("//rules:utils.bzl", "ANDROID_SDK_TOOLCHAIN_TYPE")
+ load("//rules:visibility.bzl", "PROJECT_VISIBILITY")
+ 
+ visibility(PROJECT_VISIBILITY)
+@@ -28,9 +29,5 @@ def _dummy_toolchain_dep(_ctx):
+ # continues to correctly identify affected targets.
+ dummy_toolchain_dep = rule(
+     implementation = _dummy_toolchain_dep,
+-    attrs = {
+-        "sdk_toolchain": attr.label(
+-            mandatory = True,
+-        ),
+-    },
++    toolchains = [ANDROID_SDK_TOOLCHAIN_TYPE],
+ )
+diff --git a/tools/android/BUILD b/tools/android/BUILD
+index acc0389..5e2d703 100644
+--- a/tools/android/BUILD
++++ b/tools/android/BUILD
+@@ -2,7 +2,7 @@ load("@rules_java//java:defs.bzl", "java_binary", "java_import", "java_library",
+ load("@rules_python//python:defs.bzl", "py_binary", "py_library", "py_test")
+ load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
+ load("//rules:min_sdk_version.bzl", "min_sdk_version")
+-load(":defs.bzl", "android_jar", "run_ijar", "run_singlejar")
++load(":defs.bzl", "android_core_jar", "android_jar", "run_ijar", "run_singlejar")
+ 
+ package(
+     default_applicable_licenses = ["//:license"],
+@@ -33,6 +33,11 @@ android_jar(
+     visibility = ["//visibility:public"],
+ )
+ 
++android_core_jar(
++    name = "android_core_jar",
++    visibility = ["//visibility:public"],
++)
++
+ genrule(
+     name = "android_jar_for_test",
+     testonly = 1,
+diff --git a/tools/android/defs.bzl b/tools/android/defs.bzl
+index a50d861..5bec12a 100644
+--- a/tools/android/defs.bzl
++++ b/tools/android/defs.bzl
+@@ -33,6 +33,18 @@ android_jar = rule(
+     ],
+ )
+ 
++def _android_core_jar_impl(ctx):
++    return DefaultInfo(
++        files = depset([get_android_sdk(ctx).core_jar]),
++    )
++
++android_core_jar = rule(
++    implementation = _android_core_jar_impl,
++    toolchains = [
++        ANDROID_SDK_TOOLCHAIN_TYPE,
++    ],
++)
++
+ def _run_singlejar_impl(ctx):
+     _java.singlejar(
+         ctx,
+diff --git a/tools/jdk/BUILD b/tools/jdk/BUILD
+index 1ddaf9f..4a38527 100644
+--- a/tools/jdk/BUILD
++++ b/tools/jdk/BUILD
+@@ -75,7 +75,7 @@ android_system(
+         "//tools/android:desugar_java8_extra_bootclasspath",
+     ],
+     core_jars = [
+-        "@androidsdk//:core-for-system-modules-jar",
++        "//tools/android:android_core_jar",
+     ],
+ )
+ 

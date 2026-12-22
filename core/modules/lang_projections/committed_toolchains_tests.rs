@@ -1,4 +1,4 @@
-use crate::manifests::{manifests, read_manifest};
+use crate::manifests::{read_languages, read_manifest};
 use crate::platforms::{PlatformTable, platform_table};
 use crate::toolchains::{ToolchainRow, toolchain_rows, toolchains_build};
 use alloc::collections::{BTreeMap, BTreeSet};
@@ -23,21 +23,18 @@ fn committed() -> Committed {
     ))
     .expect("platforms.json");
     let platforms = platform_table(&table).expect("platform table");
-    let paths: Vec<PathBuf> = env::var("DX_LANG_JSON")
-        .expect("DX_LANG_JSON")
-        .split(' ')
-        .map(runfile)
-        .collect();
-    let toolchains: BTreeMap<String, (Value, Vec<ToolchainRow>)> = manifests(&paths)
-        .expect("lang.json")
-        .into_iter()
-        .filter(|(_, manifest)| manifest.get("toolchains").is_some())
-        .map(|(lang, manifest)| {
-            let rows = toolchain_rows(&lang, &manifest, &platforms)
-                .unwrap_or_else(|error| panic!("{error}"));
-            (lang, (manifest, rows))
-        })
-        .collect();
+    let toolchains: BTreeMap<String, (Value, Vec<ToolchainRow>)> = read_languages(&runfile(
+        &env::var("DX_LANGUAGES_JSON").expect("DX_LANGUAGES_JSON"),
+    ))
+    .expect("languages.json")
+    .into_iter()
+    .filter(|(_, manifest)| manifest.get("toolchains").is_some())
+    .map(|(lang, manifest)| {
+        let rows =
+            toolchain_rows(&lang, &manifest, &platforms).unwrap_or_else(|error| panic!("{error}"));
+        (lang, (manifest, rows))
+    })
+    .collect();
     assert!(
         !toolchains.is_empty(),
         "no lang.json has a toolchains block"

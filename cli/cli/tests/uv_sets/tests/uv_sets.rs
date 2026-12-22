@@ -50,9 +50,9 @@ with zipfile.ZipFile(path, "w") as z:
 
     const FRONTEND_STALE: &str = "Running update --check for pypi-frontend, pypi-worker\npypi-worker lockfile current (services/worker/uv.lock)\ndx update: 1 current, 1 failed\n";
 
-    const FRONTEND_CHECK_FAILED: &str = "dx: update_failed: failed to check pypi-frontend: updater exited 1; if the lock is stale, refresh it with `dx update --apply pypi-frontend`\ndx: update_recovery: recovery: rerun `dx update pypi-frontend` for 1 not-updated set(s) (1 succeeded, 1 failed); retry is idempotent; nothing to roll back\n";
+    const FRONTEND_CHECK_FAILED: &str = "dx: update_failed: failed to check pypi-frontend: `uv lock` exited 1; if the lock is stale, refresh it with `dx update --apply pypi-frontend`\ndx: update_recovery: recovery: rerun `dx update pypi-frontend` for 1 not-updated set(s) (1 succeeded, 1 failed); retry is idempotent; nothing to roll back\n";
 
-    const FRONTEND_OFFLINE_CHECK_FAILED: &str = "dx: update_failed: failed to check pypi-frontend: updater exited 1; if the lock is stale, refresh it with `dx update --apply pypi-frontend`; if --offline left its inputs uncached, rerun the check without --offline\ndx: update_recovery: recovery: rerun `dx update pypi-frontend` for 1 not-updated set(s) (1 succeeded, 1 failed); retry is idempotent; nothing to roll back\n";
+    const FRONTEND_OFFLINE_CHECK_FAILED: &str = "dx: update_failed: failed to check pypi-frontend: `uv lock` exited 1; if the lock is stale, refresh it with `dx update --apply pypi-frontend`; if --offline left its inputs uncached, rerun the check without --offline\ndx: update_recovery: recovery: rerun `dx update pypi-frontend` for 1 not-updated set(s) (1 succeeded, 1 failed); retry is idempotent; nothing to roll back\n";
 
     const UV_STALE: &str = "error: The lockfile at `uv.lock` needs to be updated, but `--check` was provided.\n\nhint: To update the lockfile, run `uv lock`.\n";
 
@@ -459,7 +459,7 @@ with zipfile.ZipFile(path, "w") as z:
                 "frontend",
                 ">=3.9",
                 Some(&consumer.index.url),
-                &[WHEEL, EXTRA_WHEEL],
+                &[EXTRA_WHEEL],
             ),
         );
         let stale = consumer.dx(&["update"], None);
@@ -478,7 +478,7 @@ with zipfile.ZipFile(path, "w") as z:
                 1,
                 &FRONTEND_STALE.replacen("pypi-worker\n", "pypi-worker (offline, cache-only)\n", 1),
                 &format!(
-                    "error: Failed to download `dxprobe @ <index>/{WHEEL}`\n  cause: Network connectivity is disabled, but the requested data wasn't found in the cache: <index>/{WHEEL}\n{FRONTEND_OFFLINE_CHECK_FAILED}"
+                    "error: Failed to download `dxextra @ <index>/{EXTRA_WHEEL}`\n  cause: Network connectivity is disabled, but the requested data wasn't found in the cache: <index>/{EXTRA_WHEEL}\n{FRONTEND_OFFLINE_CHECK_FAILED}"
                 )
             )
         );

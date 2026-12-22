@@ -22,14 +22,9 @@ mod tests {
         let _configured = command
             .arg(dx_testing::env_file("DX_CLEAN_CJS"))
             .current_dir(root)
-            .env("INPUT_PATH", "e2e");
+            .env("INPUT_PATH", "e2e")
+            .env("PATH", dx_test_git::path_with_git([]));
         let _isolated = dx_test_git::isolate_git(&mut command, sandbox);
-        if let Some(dir) = dx_test_git::git_program()
-            .parent()
-            .filter(|dir| !dir.as_os_str().is_empty())
-        {
-            let _with_path = command.env("PATH", dx_testing::path_prepended([dir]));
-        }
         let done = command.run_output().expect("run node");
         let mut output = String::from_utf8_lossy(&done.stdout).into_owned();
         output.push_str(&String::from_utf8_lossy(&done.stderr));

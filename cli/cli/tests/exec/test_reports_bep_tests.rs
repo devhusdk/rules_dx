@@ -1,9 +1,10 @@
 use super::test_reports_shared_tests::{
-    MINIMAL_LCOV, MINIMAL_TEST_XML, infrastructure_detail, junit_file, missing_uri, suite_names,
+    MINIMAL_LCOV, MINIMAL_TEST_XML, infrastructure_detail, junit_file, missing_uri,
+    missing_uri_error, suite_names,
 };
 use super::test_support::{
-    Harness, cut_off_bep, event, event_codes, events_of_kind, json_events, test_result_line,
-    write_bep_artifact,
+    Harness, cut_off_bep, event, event_codes, events_of_kind, json_events, next_steps,
+    stderr_diagnostics, test_result_line, write_bep_artifact,
 };
 use std::fs;
 
@@ -176,12 +177,19 @@ fn coverage_missing_bep_keeps_bazel_code() {
     harness.bazel_code = 2i32;
     let (code, _, err) = harness.run(&["coverage", "--output=text"]);
     assert_eq!(code, 2i32, "{err}");
+    let reason = not_found(&harness);
     assert_eq!(
-        err,
-        format!(
-            "dx: build_events_incomplete: build failures are unknown: {0}\ndx: incomplete_results: build events are unavailable: {0}\n",
-            not_found(&harness)
-        )
+        stderr_diagnostics(&err),
+        [
+            (
+                "build_events_incomplete",
+                format!("build failures are unknown: {reason}").as_str()
+            ),
+            (
+                "incomplete_results",
+                format!("build events are unavailable: {reason}").as_str()
+            ),
+        ]
     );
 }
 
@@ -217,98 +225,62 @@ fn unreadable_artifact_is_incomplete() {
     let (code, _, err) = harness.run(&["test", "--output=text"]);
     assert_eq!(code, 1i32, "{err}");
     assert_eq!(
-        err,
-        format!(
-            "dx: incomplete_results: unreadable test.xml for //a:t (run 1, shard 1, attempt 1) at a.xml: {}\n",
-            not_found(&harness)
-        )
+        stderr_diagnostics(&err),
+        [(
+            "incomplete_results",
+            format!(
+                "unreadable test.xml for //a:t (run 1, shard 1, attempt 1) at a.xml: {}",
+                missing_uri_error("a.xml")
+            )
+            .as_str()
+        )]
     );
 }
 
 #[test]
-fn small_missing_fraction_fails_when_bazel_passed() {
-    let harness = Harness::new("test-partial-fraction");
-    let raw = (0i32..6i32)
-        .map(|index| {
+fn missing_results_fail_whatever_their_share_when_bazel_passed() {
+    for (present, missing) in [(6u32, 2u32), (2u32, 5u32)] {
+        let harness = Harness::new(&format!("test-{missing}-missing"));
+        let mut lines: Vec<String> = (0..present)
+            .map(|index| {
+                let uri = write_bep_artifact(
+                    &harness,
+                    &format!("ok-{index}.xml"),
+                    MINIMAL_TEST_XML.as_bytes(),
+                );
+                test_result_line(
+                    &format!("//a:ok{index}"),
+                    &[(String::from("test.xml"), uri)],
+                )
+            })
+            .collect();
+        lines.extend((0..missing).map(|index| {
             test_result_line(
-                &format!("//a:ok{index}"),
+                &format!("//a:missing{index}"),
                 &[(
                     String::from("test.xml"),
-                    write_bep_artifact(
-                        &harness,
-                        &format!("ok5-{index}.xml"),
-                        MINIMAL_TEST_XML.as_bytes(),
-                    ),
+                    missing_uri(&format!("absent{index}.xml")),
                 )],
             )
-        })
-        .collect::<Vec<_>>();
-    let mut lines = raw;
-    for index in 0i32..2i32 {
-        lines.push(test_result_line(
-            &format!("//a:missing{index}"),
-            &[(
-                String::from("test.xml"),
-                missing_uri(&format!("fraction{index}.xml")),
-            )],
-        ));
+        }));
+        let harness_88 = Harness {
+            raw_bep: Some(lines),
+            ..harness
+        };
+        let (code, _, err) = harness_88.run(&["test", "--output=text"]);
+        assert_eq!(code, 1i32, "{err}");
+        assert_eq!(
+            stderr_diagnostics(&err),
+            [(
+                "incomplete_results",
+                format!(
+                    "{missing} missing or invalid results: unreadable test.xml for //a:missing0 (run 1, shard 1, attempt 1) at absent0.xml: {}",
+                    missing_uri_error("absent0.xml")
+                )
+                .as_str()
+            )]
+        );
     }
-    let harness_88 = Harness {
-        raw_bep: Some(lines),
-        ..harness
-    };
-    let (code, _, err) = harness_88.run(&["test", "--output=text"]);
-    assert_eq!(code, 1i32, "{err}");
-    assert_eq!(
-        err,
-        format!(
-            "dx: incomplete_results: 2 missing or invalid results: unreadable test.xml for //a:missing0 (run 1, shard 1, attempt 1) at fraction0.xml: {}\n",
-            not_found(&harness_88)
-        )
-    );
-}
-
-#[test]
-fn large_missing_fraction_fails_when_bazel_passed() {
-    let harness = Harness::new("test-partial-majority");
-    let raw = (0i32..2i32)
-        .map(|index| {
-            test_result_line(
-                &format!("//a:ok{index}"),
-                &[(
-                    String::from("test.xml"),
-                    write_bep_artifact(
-                        &harness,
-                        &format!("ok6-{index}.xml"),
-                        MINIMAL_TEST_XML.as_bytes(),
-                    ),
-                )],
-            )
-        })
-        .collect::<Vec<_>>();
-    let mut lines = raw;
-    for index in 0i32..5i32 {
-        lines.push(test_result_line(
-            &format!("//a:missing{index}"),
-            &[(
-                String::from("test.xml"),
-                missing_uri(&format!("majority{index}.xml")),
-            )],
-        ));
-    }
-    let harness_87 = Harness {
-        raw_bep: Some(lines),
-        ..harness
-    };
-    let (code, _, err) = harness_87.run(&["test", "--output=text"]);
-    assert_eq!(code, 1i32, "{err}");
-    assert_eq!(
-        err,
-        format!(
-            "dx: incomplete_results: 5 missing or invalid results: unreadable test.xml for //a:missing0 (run 1, shard 1, attempt 1) at majority0.xml: {}\n",
-            not_found(&harness_87)
-        )
-    );
 }
 
 #[test]
@@ -348,8 +320,11 @@ fn one_missing_and_one_invalid_xml_fails_when_bazel_passed() {
     let (code, _, err) = harness_86.run(&["test", "--output=text"]);
     assert_eq!(code, 1i32, "{err}");
     assert_eq!(
-        err,
-        "dx: incomplete_results: 2 missing or invalid results: invalid test.xml for //a:bad (run 1, shard 1, attempt 1) at bad2.xml: invalid Bazel test XML artifact: test XML has no elements\n"
+        stderr_diagnostics(&err),
+        [(
+            "incomplete_results",
+            "2 missing or invalid results: invalid test.xml for //a:bad (run 1, shard 1, attempt 1) at bad2.xml: invalid Bazel test XML artifact: test XML has no elements"
+        )]
     );
 }
 
@@ -371,11 +346,15 @@ fn single_missing_xml_fails_when_bazel_failed() {
     let (code, _, err) = harness_85.run(&["test", "--output=text"]);
     assert_eq!(code, 1i32, "{err}");
     assert_eq!(
-        err,
-        format!(
-            "dx: incomplete_results: unreadable test.xml for //a:missing (run 1, shard 1, attempt 1) at missing2.xml: {}\n",
-            not_found(&harness_85)
-        )
+        stderr_diagnostics(&err),
+        [(
+            "incomplete_results",
+            format!(
+                "unreadable test.xml for //a:missing (run 1, shard 1, attempt 1) at missing2.xml: {}",
+                missing_uri_error("missing2.xml")
+            )
+            .as_str()
+        )]
     );
 }
 
@@ -393,7 +372,11 @@ fn invalid_xml_is_incomplete() {
     let (code, _, err) = harness_84.run(&["test", "--output=text"]);
     assert_eq!(code, 1i32, "{err}");
     assert_eq!(
-        err,
-        "dx: incomplete_results: invalid test.xml for //a:t (run 1, shard 1, attempt 1) at bad.xml: invalid Bazel test XML artifact: test XML has no elements\n"
+        stderr_diagnostics(&err),
+        [(
+            "incomplete_results",
+            "invalid test.xml for //a:t (run 1, shard 1, attempt 1) at bad.xml: invalid Bazel test XML artifact: test XML has no elements"
+        )]
     );
+    assert_eq!(next_steps(&err).len(), 1, "{err}");
 }

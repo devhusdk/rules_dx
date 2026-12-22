@@ -1,7 +1,7 @@
 load("@dx_crates//dx_process:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
-load("//rust/tests:defs_tests.bzl", "rust_test_srcs_split_tests")
+load("//tools/testing:crate_tests.bzl", "rust_test_srcs_split_tests")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI_DEPLOY_QUALITY_TOOLS")
 
@@ -10,10 +10,10 @@ package(default_visibility = VIS_CLI_DEPLOY_QUALITY_TOOLS)
 rust_library(
     name = "dx_process",
     srcs = [
+        "src/bazel_place.rs",
         "src/bazel_sh.rs",
         "src/lib.rs",
         "src/rc.rs",
-        "src/rc_sections.rs",
         "src/remote_cache.rs",
         "src/root_lock.rs",
         "src/runner.rs",
@@ -33,6 +33,8 @@ rust_library(
         "//cli/os_sys:dx_os_sys",
         "//cli/path:dx_path",
         "//cli/process_core:dx_process_core",
+        "//cli/rc:dx_rc",
+        "//core/quality/tool_sys:dx_tool_sys",
     ],
 )
 
@@ -40,13 +42,13 @@ rust_test(
     name = "dx_process_test",
     size = "small",
     srcs = [
+        "src/bazel_place.rs",
+        "src/bazel_place_tests.rs",
         "src/bazel_sh.rs",
         "src/bazel_sh_tests.rs",
         "src/lib.rs",
         "src/lib_tests.rs",
         "src/rc.rs",
-        "src/rc_sections.rs",
-        "src/rc_sections_tests.rs",
         "src/rc_tests/disk_cache.rs",
         "src/rc_tests/disk_cache_gc.rs",
         "src/rc_tests/mod.rs",
@@ -94,8 +96,10 @@ rust_test(
         "//cli/os_sys_core:dx_os_sys_core",
         "//cli/path:dx_path",
         "//cli/process_core:dx_process_core",
+        "//cli/rc:dx_rc",
         "//cli/test_scratch:dx_test_scratch",
         "//cli/test_wait:dx_test_wait",
+        "//core/quality/tool_sys:dx_tool_sys",
         "//tools/bazelrc:dx_preset",
         "//tools/testing:dx_testing",
     ],

@@ -1,7 +1,5 @@
 use alloc::collections::BTreeMap;
 use regex::Regex;
-use serde_json::Value;
-use std::fs;
 use std::path::Path;
 use toml::Value as TomlValue;
 
@@ -10,12 +8,12 @@ use dx_ecosystems::Ecosystem;
 use crate::toml_util::{toml_bool, toml_string};
 use crate::{DepInfo, DepcheckError};
 
-use super::normalize_lower;
+use super::{keyed_strings, lock_json, normalize_lower};
 
 #[inline]
 pub fn parse_jvm_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    let text = fs::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
-    let data: TomlValue = toml::from_str(&text).map_err(DepcheckError::ManifestToml)?;
+    let text = dx_conflict::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
+    let data: TomlValue = toml::from_str(&text).map_err(DepcheckError::manifest_toml(&text))?;
     let mut deps = BTreeMap::new();
     let items = data
         .get("dep")
@@ -73,22 +71,24 @@ pub fn parse_jvm_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, Depc
     Ok(deps)
 }
 
+pub(crate) fn declares(path: &Path) -> Result<bool, DepcheckError> {
+    let text = dx_conflict::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
+    let data: TomlValue = toml::from_str(&text).map_err(DepcheckError::manifest_toml(&text))?;
+    let has_library = data
+        .get("libraries")
+        .and_then(TomlValue::as_table)
+        .is_some_and(|libraries| !libraries.is_empty());
+    Ok(has_library || !parse_jvm_manifest(path)?.is_empty())
+}
+
 #[inline]
 pub fn parse_jvm_lock(path: &Path) -> Result<BTreeMap<String, String>, DepcheckError> {
-    let text = fs::read_to_string(path).map_err(DepcheckError::LockIo)?;
-    let data: Value = serde_json::from_str(&text).map_err(DepcheckError::LockJson)?;
-    let mut pkgs = BTreeMap::new();
-    if let Some(arts) = data.get("artifacts").and_then(|found| found.as_object()) {
-        for (coord, info) in arts {
-            let ver = info
-                .get("version")
-                .and_then(|found| found.as_str())
-                .unwrap_or("")
-                .to_owned();
-            let _previous = pkgs.insert(normalize_lower(coord), ver);
-        }
-    }
-    Ok(pkgs)
+    Ok(keyed_strings(
+        &lock_json(path)?,
+        "artifacts",
+        "version",
+        normalize_lower,
+    ))
 }
 
 fn maven_lock_label() -> String {
@@ -136,7 +136,7 @@ fn maven_install_artifacts(text: &str) -> Option<&str> {
 }
 
 fn catalog_coords(text: &str) -> Result<Vec<String>, DepcheckError> {
-    let data: TomlValue = toml::from_str(text).map_err(DepcheckError::ManifestToml)?;
+    let data: TomlValue = toml::from_str(text).map_err(DepcheckError::manifest_toml(text))?;
     let versions = data.get("versions").and_then(TomlValue::as_table);
     let Some(libraries) = data.get("libraries").and_then(TomlValue::as_table) else {
         return Ok(Vec::new());
@@ -170,7 +170,7 @@ fn catalog_coords(text: &str) -> Result<Vec<String>, DepcheckError> {
 
 #[inline]
 pub fn parse_maven_artifacts_list(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    let text = fs::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
+    let text = dx_conflict::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
     let coords = if path.extension().is_some_and(|ext| ext == "toml") {
         catalog_coords(&text)?
     } else {

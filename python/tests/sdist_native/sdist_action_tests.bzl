@@ -5,6 +5,8 @@ load("@rules_py//py/private:transitions.bzl", "python_transition")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//tools/testing:analysis_actions.bzl", "single_action")
 
+visibility("private")
+
 _COMPILER = str(Label("//cc:compiler"))
 _DEP_GROUP = str(Label("@rules_py//uv/private/constraints/dep_group:dep_group"))
 _BASELINE = str(Label("@rules_py//uv/private/constraints/dep_group:baseline"))
@@ -86,7 +88,7 @@ def sdist_action_tests(name, target):
             testonly = True,
             target_compatible_with = constraints,
             target_under_test = target,
-            **attrs
+            **attrs,
         )
         tests.append(test)
     native.test_suite(name = name, tests = tests, testonly = True)

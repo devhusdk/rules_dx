@@ -8,7 +8,8 @@ calls a function from a shared library in another package.
 | `app` | `dxappimage`, `greeting.txt`, desktop file, icon, notice, the `app` image and `run_test` |
 | `greet` | `libgreet_shared.so` |
 
-Build on a Linux host:
+Build on a Linux host. On macOS and Windows add `--platform linux_x86_64` to
+`dx build`:
 
 ```sh
 bazel build //appimage/tests/fixtures/appimage_app/app
@@ -52,7 +53,7 @@ missing library and a truncated image.
 Build for arm64:
 
 ```sh
-bazel build //appimage/tests/fixtures/appimage_app/app --platforms=//tools/platforms:linux_arm64
+dx build --platform linux_arm64 //appimage/tests/fixtures/appimage_app/app
 ```
 
-Supported hosts and run routes: [AppImage supported tuples](https://github.com/devhusdk/rules_dx/blob/main/appimage/README.md#supported-tuples).
+For the supported hosts, see [Supported tuples](https://github.com/devhusdk/rules_dx/blob/main/appimage/README.md#supported-tuples).

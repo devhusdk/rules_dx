@@ -1,10 +1,12 @@
 """Elixir toolchain pin and launcher tests."""
 
-load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "starlark_test")
+load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "load_tests")
 load("//elixir/private/toolchain:pins.bzl", "CREDO_PACKAGES", "ELIXIR_OTP_MAJOR")
 load("//elixir/private/toolchain:repos.bzl", "CREDO_REWRITES", "DROPPED_PATHS", "credo_build", "credo_rewrites", "elixir_bat", "elixir_script")
 load("//elixir/private/tools:launcher.bzl", "MIX_FORMAT_ENV", "elixir_descriptor")
 load("//erlang/private/toolchain:pins.bzl", "OTP_VERSION")
+
+visibility("private")
 
 _BAT_SOURCE = """if x (
   echo "%ERTS_BIN%erl.exe" %ELIXIR_ERL_OPTIONS% %*
@@ -114,11 +116,4 @@ def _checks():
         expect_contains("launcher converts the script path on msys", script, '[ "$OSTYPE" = "msys" ]; then SCRIPT_PATH'),
     ] + _credo_checks() + _launcher_checks()
 
-def elixir_metadata_tests(name, size):
-    """Declares the Elixir toolchain metadata test."""
-    starlark_test(
-        name = name,
-        mode = "load",
-        checks = _checks(),
-        size = size,
-    )
+elixir_metadata_tests = load_tests(_checks)

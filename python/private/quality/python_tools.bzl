@@ -38,7 +38,6 @@ TOOLS = [
     tool(
         id = "ruff",
         adapters = {
-            "audit": ["python", "python_stub"],
             "format": ["python", "python_stub", "jupyter"],
             "lint": ["python", "python_stub", "jupyter"],
         },
@@ -46,7 +45,6 @@ TOOLS = [
             suffixes = [".toml"],
             files = ["ruff.toml", ".ruff.toml"],
             ext = "toml",
-            extends_syntax = "# Repo settings go here, after the extend line.\nextend = \"{base}\"\n",
             comment = "#",
             pyproject_table = "ruff",
             references = ["toml:extend"],

@@ -1,8 +1,9 @@
 package ownership
 
 import (
-	"encoding/xml"
-	"io"
+	"errors"
+	"fmt"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -39,13 +40,15 @@ const (
 	ociQualitySuffix = "_quality"
 )
 
+type readFunc func(name string) ([]byte, bool)
+
 type family struct {
 	kind      string
 	target    string
 	defs      string
 	isSource  func(name string) bool
 	sniff     func(head []byte) bool
-	buildable func(dir string, srcs []string) bool
+	buildable func(srcs []string, read readFunc) bool
 }
 
 const sniffBytes = 4096
@@ -149,10 +152,10 @@ func isAPISpec(head []byte) bool { return apiSpecRoot.Match(head) }
 
 func isFortranModule(head []byte) bool { return !fortranProgram.Match(head) }
 
-func fortranSelfContained(dir string, srcs []string) bool {
+func fortranSelfContained(srcs []string, read readFunc) bool {
 	for _, name := range srcs {
-		data, err := os.ReadFile(filepath.Join(dir, name))
-		if err != nil || !fortranUsesOnlyIntrinsics(data) {
+		data, ok := read(name)
+		if !ok || !fortranUsesOnlyIntrinsics(data) {
 			return false
 		}
 	}
@@ -191,31 +194,43 @@ type fileHead struct {
 }
 
 type headCache struct {
-	dir   string
+	args  language.GenerateArgs
+	rep   common.Reporter
 	heads map[string]fileHead
 }
 
-func newHeadCache(dir string) *headCache {
-	return &headCache{dir: dir, heads: map[string]fileHead{}}
+func newHeadCache(args language.GenerateArgs, rep common.Reporter) *headCache {
+	return &headCache{args: args, rep: rep, heads: map[string]fileHead{}}
 }
 
 func (c *headCache) read(name string) fileHead {
 	if head, ok := c.heads[name]; ok {
 		return head
 	}
-	data, err := readHead(filepath.Join(c.dir, name))
-	head := fileHead{data: data, ok: err == nil}
+	head, err := readHead(filepath.Join(c.args.Dir, name))
+	switch {
+	case err == nil:
+	case listedInFamily(c.args, name):
+		common.FailRead(c.rep.Fail, languageName, c.args.Rel, name, err)
+	case errors.Is(err, fs.ErrNotExist) || errors.Is(err, common.ErrNotRegular):
+	case isYAML(name):
+		fmt.Fprintf(os.Stderr, "%s: %s: skipped %s: %v\n", languageName, c.args.Rel, name, err)
+	default:
+		common.FailRead(c.rep.Fail, languageName, c.args.Rel, name, err)
+	}
 	c.heads[name] = head
 	return head
 }
 
-func readHead(name string) ([]byte, error) {
-	file, err := os.Open(name)
-	if err != nil {
-		return nil, err
-	}
-	defer file.Close()
-	return io.ReadAll(io.LimitReader(file, sniffBytes))
+func readHead(name string) (fileHead, error) {
+	data, err := common.ReadHead(name, sniffBytes)
+	return fileHead{data: data, ok: err == nil}, err
+}
+
+func listedInFamily(args language.GenerateArgs, name string) bool {
+	return args.File != nil && slices.ContainsFunc(args.File.Rules, func(r *rule.Rule) bool {
+		return slices.ContainsFunc(families, func(f family) bool { return f.kind == r.Kind() }) && slices.Contains(common.ListedFiles(args, r, "srcs"), name)
+	})
 }
 
 func kinds() map[string]rule.KindInfo {
@@ -246,7 +261,10 @@ func generate(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep co
 	var result language.GenerateResult
 	var claimants []common.Claimant
 	unbuildable := map[string]bool{}
-	heads := newHeadCache(args.Dir)
+	heads := newHeadCache(args, rep)
+	read := func(name string) ([]byte, bool) {
+		return common.ReadReported(rep.Fail, languageName, args.Dir, args.Rel, name)
+	}
 	for _, f := range families {
 		var srcs []string
 		for _, name := range args.RegularFiles {
@@ -257,7 +275,7 @@ func generate(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep co
 		if len(srcs) == 0 || handwritten(args.File, f, srcs) {
 			continue
 		}
-		if f.buildable != nil && !f.buildable(args.Dir, srcs) {
+		if f.buildable != nil && !f.buildable(srcs, read) {
 			unbuildable[f.kind] = true
 			continue
 		}
@@ -279,7 +297,7 @@ func generate(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep co
 	for range appimages {
 		result.Imports = append(result.Imports, nil)
 	}
-	if r := msixRule(args); r != nil {
+	if r := msixRule(args, read, rep); r != nil {
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, nil)
 	}
@@ -300,7 +318,7 @@ func generate(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep co
 		rep.Fail(common.InPackage(args.Rel), "%s: %s: %v", languageName, args.Rel, err)
 		return language.GenerateResult{}
 	}
-	return common.MergeStaleOwned(args.File, result, kinds, func(existing *rule.Rule) bool {
+	return common.MergeStaleOwned(args, result, kinds, func(existing *rule.Rule) bool {
 		return !unbuildable[existing.Kind()] && slices.ContainsFunc(families, func(f family) bool {
 			return f.kind == existing.Kind() && f.target == existing.Name()
 		}) || ociStale(existing, images) || appimageStale(existing, args.RegularFiles) || msixStale(existing, args.RegularFiles) || lockCheckStale(existing, authoritative)
@@ -317,7 +335,7 @@ type appxManifest struct {
 	Logo        string `xml:"Properties>Logo"`
 }
 
-func msixRule(args language.GenerateArgs) *rule.Rule {
+func msixRule(args language.GenerateArgs, read readFunc, rep common.Reporter) *rule.Rule {
 	if !slices.Contains(args.RegularFiles, msixManifest) {
 		return nil
 	}
@@ -325,20 +343,21 @@ func msixRule(args language.GenerateArgs) *rule.Rule {
 	if len(notices) == 0 {
 		return nil
 	}
-	data, err := os.ReadFile(filepath.Join(args.Dir, msixManifest))
-	if err != nil {
+	binary := soleBinary(args)
+	if binary == "" || handwrittenMsix(args.File, binary) {
+		return nil
+	}
+	data, ok := read(msixManifest)
+	if !ok {
 		return nil
 	}
 	var m appxManifest
-	if xml.Unmarshal(data, &m) != nil {
+	if err := common.NewXMLDecoder(data).Decode(&m); err != nil {
+		rep.Fail(common.InPackage(args.Rel), "%s: %s: parse %s: %v", languageName, args.Rel, msixManifest, err)
 		return nil
 	}
 	logo := path.Clean(strings.ReplaceAll(m.Logo, `\`, "/"))
 	if m.Identity.Name == "" || m.Identity.Publisher == "" || m.Identity.Version == "" || !strings.HasSuffix(strings.ToLower(logo), ".png") || path.IsAbs(logo) || logo == ".." || strings.HasPrefix(logo, "../") {
-		return nil
-	}
-	binary := soleBinary(args)
-	if binary == "" || handwrittenMsix(args.File, binary, m.Identity.Name) {
 		return nil
 	}
 	r := rule.NewRule(msixKind, binary+msixSuffix)
@@ -354,10 +373,17 @@ func msixRule(args language.GenerateArgs) *rule.Rule {
 	return r
 }
 
-func handwrittenMsix(file *rule.File, binary, identity string) bool {
-	return file != nil && slices.ContainsFunc(file.Rules, func(r *rule.Rule) bool {
-		return r.Kind() == msixKind && r.Name() != binary+msixSuffix && r.AttrString("identity_name") == identity
-	})
+func handwrittenMsix(file *rule.File, binary string) bool {
+	if file == nil {
+		return false
+	}
+	var names []string
+	for _, r := range file.Rules {
+		if r.Kind() == msixKind {
+			names = append(names, r.Name())
+		}
+	}
+	return len(names) > 0 && !slices.Contains(names, binary+msixSuffix)
 }
 
 func msixStale(existing *rule.Rule, files []string) bool {
@@ -472,7 +498,7 @@ func ociStale(existing *rule.Rule, images []string) bool {
 
 func handwritten(file *rule.File, f family, srcs []string) bool {
 	return file != nil && slices.ContainsFunc(file.Rules, func(r *rule.Rule) bool {
-		return r.Kind() == f.kind && r.Name() != f.target && slices.ContainsFunc(r.AttrStrings("srcs"), func(s string) bool { return slices.Contains(srcs, s) })
+		return r.Kind() == f.kind && r.Name() != f.target && slices.ContainsFunc(common.LocalSources(file, r, "srcs"), func(s string) bool { return slices.Contains(srcs, s) })
 	})
 }
 

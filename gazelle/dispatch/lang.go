@@ -108,7 +108,7 @@ func (l *dispatchLang) Configure(c *config.Config, rel string, f *rule.File) {
 	if f == nil {
 		return
 	}
-	if c != nil && len(c.Langs) > 0 && !containsString(c.Langs, languageName) {
+	if c != nil && len(c.Langs) > 0 && !slices.Contains(c.Langs, languageName) {
 		for _, d := range f.Directives {
 			if d.Key == "lang" {
 				l.fail(common.InPackage(rel), "lang: //%s: # gazelle:lang %s drops %s; add %s to the list", rel, strings.Join(c.Langs, ","), languageName, languageName)
@@ -145,20 +145,10 @@ func (l *dispatchLang) Configure(c *config.Config, rel string, f *rule.File) {
 			l.fail(common.InPackage(rel), "dx_ignore_import: //%s: malformed # gazelle:dx_ignore_import %s; want <language> <import>", rel, d.Value)
 			continue
 		}
-		idx := sort.SearchStrings(known, fields[0])
-		if idx == len(known) || known[idx] != fields[0] {
+		if !slices.Contains(known, fields[0]) {
 			l.fail(common.InPackage(rel), "dx_ignore_import: //%s: unknown language %q in # gazelle:dx_ignore_import %s; use one of: %s", rel, fields[0], d.Value, strings.Join(known, ", "))
 		}
 	}
-}
-
-func containsString(list []string, want string) bool {
-	for _, v := range list {
-		if v == want {
-			return true
-		}
-	}
-	return false
 }
 
 func (l *dispatchLang) fail(pkg common.PackageRef, format string, args ...interface{}) {
@@ -242,9 +232,8 @@ func (l *dispatchLang) GenerateRules(args language.GenerateArgs) language.Genera
 	if args.Config != nil {
 		l.configs = append(l.configs, args.Config)
 	}
-	for _, msg := range checkAndroid(args) {
-		l.fail(common.InPackage(args.Rel), "%s", msg)
-	}
+	checkAndroid(args, l.fail)
+	checkRemoved(args, l.fail)
 	if args.Config != nil {
 		if err := l.snapshot.RecordDir(args.Dir, args.Config.ValidBuildFileNames); err != nil {
 			l.fail(common.InPackage(args.Rel), "%v", err)
@@ -254,4 +243,25 @@ func (l *dispatchLang) GenerateRules(args language.GenerateArgs) language.Genera
 		l.manifest.Record(args, language.GenerateResult{})
 	}
 	return language.GenerateResult{}
+}
+
+func checkRemoved(args language.GenerateArgs, fail common.FailFunc) {
+	if args.File == nil {
+		return
+	}
+	kinds := make(map[string]rule.KindInfo)
+	removed := make(map[string]bool)
+	for _, r := range args.OtherEmpty {
+		kinds[r.Kind()] = rule.KindInfo{}
+		removed[r.Kind()+"\x00"+r.Name()] = true
+	}
+	defer common.OriginalKinds(args, kinds)()
+	for _, r := range args.File.Rules {
+		if !removed[r.Kind()+"\x00"+r.Name()] || r.ShouldKeep() {
+			continue
+		}
+		for _, src := range common.BrokenSourceLinks(args, r) {
+			fail(common.InPackage(args.Rel), "%s: //%s:%s lists %s, a link that leads to no file; repair the link, or delete it with the rule", languageName, args.Rel, r.Name(), src)
+		}
+	}
 }

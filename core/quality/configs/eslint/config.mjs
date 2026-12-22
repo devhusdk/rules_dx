@@ -1,7 +1,17 @@
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
+import astro from "eslint-plugin-astro";
+import svelte from "eslint-plugin-svelte";
+import vue from "eslint-plugin-vue";
 import { defineConfig } from "eslint/config";
 import globals from "globals";
 import tseslint from "typescript-eslint";
-import frameworks, { strict as frameworkRules } from "./frameworks.mjs";
+
+const require = createRequire(import.meta.url);
+const loadOnFirstUse = (name) =>
+	require(fileURLToPath(import.meta.resolve(name)));
+
+const mdxPreset = () => loadOnFirstUse("eslint-plugin-mdx").flat;
 
 const typed = process.env.DX_ESLINT_TYPED === "1";
 const typescriptFiles = ["**/*.ts", "**/*.tsx", "**/*.mts", "**/*.cts"];
@@ -258,7 +268,18 @@ const typescript = {
 	"@typescript-eslint/no-explicit-any": "error",
 	"@typescript-eslint/no-extra-non-null-assertion": "error",
 	"@typescript-eslint/no-extraneous-class": "error",
-	"@typescript-eslint/no-floating-promises": "error",
+	"@typescript-eslint/no-floating-promises": [
+		"error",
+		{
+			allowForKnownSafeCalls: [
+				{
+					from: "package",
+					name: ["describe", "it", "suite", "test"],
+					package: "node:test",
+				},
+			],
+		},
+	],
 	"@typescript-eslint/no-for-in-array": "error",
 	"@typescript-eslint/no-generated-empty-object-type": "error",
 	"no-implied-eval": "off",
@@ -346,6 +367,418 @@ const typescript = {
 	"@typescript-eslint/use-unknown-in-catch-callback-variable": "error",
 };
 
+const astroRules = [
+	...astro.configs.base,
+	{
+		rules: {
+			"astro/missing-client-only-directive-value": "error",
+			"astro/no-conflict-set-directives": "error",
+			"astro/no-deprecated-astro-canonicalurl": "error",
+			"astro/no-deprecated-astro-fetchcontent": "error",
+			"astro/no-deprecated-astro-resolve": "error",
+			"astro/no-deprecated-getentrybyslug": "error",
+			"astro/no-exports-from-components": "error",
+			"astro/no-prerender-export-outside-pages": "error",
+			"astro/no-unused-define-vars-in-style": "error",
+		},
+	},
+	{
+		files: ["**/*.astro"],
+		languageOptions: { parserOptions: { parser: "@typescript-eslint/parser" } },
+	},
+	{
+		files: ["**/*.astro"],
+		plugins: { "@typescript-eslint": tseslint.plugin },
+		rules: {
+			"no-unused-vars": "off",
+			"@typescript-eslint/no-unused-vars": "error",
+		},
+	},
+];
+
+const astroStrict = [
+	{
+		files: ["**/*.astro"],
+		rules: {
+			"astro/no-set-html-directive": "error",
+			"astro/no-set-text-directive": "error",
+			"astro/no-unsafe-inline-scripts": "error",
+			"astro/no-unused-css-selector": "error",
+			"astro/prefer-class-list-directive": "error",
+			"astro/prefer-object-class-list": "error",
+			"astro/prefer-split-class-list": "error",
+			"astro/sort-attributes": "error",
+		},
+	},
+];
+
+const mdxFiles = ["**/*.mdx"];
+
+const mdxRules = [
+	{
+		files: mdxFiles,
+		get plugins() {
+			return mdxPreset().plugins;
+		},
+		get processor() {
+			return mdxPreset().processor;
+		},
+		get languageOptions() {
+			const { languageOptions } = mdxPreset();
+			return {
+				...languageOptions,
+				parserOptions: {
+					...languageOptions.parserOptions,
+					ignoreRemarkConfig: true,
+				},
+			};
+		},
+		rules: { "no-unused-expressions": "error" },
+	},
+];
+
+const mdxStrict = [
+	{
+		files: mdxFiles,
+		rules: { "no-unused-vars": "error" },
+	},
+];
+
+const reactFiles = ["**/*.jsx", "**/*.tsx"];
+
+const reactRules = [
+	{
+		files: reactFiles,
+		get plugins() {
+			const { default: react } = loadOnFirstUse("@eslint-react/eslint-plugin");
+			return { "@eslint-react": react };
+		},
+		languageOptions: { parserOptions: { ecmaFeatures: { jsx: true } } },
+		rules: {
+			"@eslint-react/dom-no-dangerously-set-innerhtml": "error",
+			"@eslint-react/dom-no-dangerously-set-innerhtml-with-children": "error",
+			"@eslint-react/dom-no-find-dom-node": "error",
+			"@eslint-react/dom-no-flush-sync": "error",
+			"@eslint-react/dom-no-hydrate": "error",
+			"@eslint-react/dom-no-render": "error",
+			"@eslint-react/dom-no-render-return-value": "error",
+			"@eslint-react/dom-no-script-url": "error",
+			"@eslint-react/dom-no-unsafe-iframe-sandbox": "error",
+			"@eslint-react/dom-no-use-form-state": "error",
+			"@eslint-react/dom-no-void-elements-with-children": "error",
+			"@eslint-react/jsx-no-children-prop": "error",
+			"@eslint-react/jsx-no-children-prop-with-children": "error",
+			"@eslint-react/jsx-no-comment-textnodes": "error",
+			"@eslint-react/jsx-no-key-after-spread": "error",
+			"@eslint-react/jsx-no-leaked-dollar": "error",
+			"@eslint-react/jsx-no-leaked-semicolon": "error",
+			"@eslint-react/jsx-no-namespace": "error",
+			"@eslint-react/no-access-state-in-setstate": "error",
+			"@eslint-react/no-array-index-key": "error",
+			"@eslint-react/no-children-count": "error",
+			"@eslint-react/no-children-for-each": "error",
+			"@eslint-react/no-children-map": "error",
+			"@eslint-react/no-children-only": "error",
+			"@eslint-react/no-children-to-array": "error",
+			"@eslint-react/no-clone-element": "error",
+			"@eslint-react/no-component-will-mount": "error",
+			"@eslint-react/no-component-will-receive-props": "error",
+			"@eslint-react/no-component-will-update": "error",
+			"@eslint-react/no-context-provider": "error",
+			"@eslint-react/no-create-ref": "error",
+			"@eslint-react/no-direct-mutation-state": "error",
+			"@eslint-react/no-forward-ref": "error",
+			"@eslint-react/no-missing-key": "error",
+			"@eslint-react/no-nested-component-definitions": "error",
+			"@eslint-react/no-nested-lazy-component-declarations": "error",
+			"@eslint-react/no-set-state-in-component-did-mount": "error",
+			"@eslint-react/no-set-state-in-component-did-update": "error",
+			"@eslint-react/no-set-state-in-component-will-update": "error",
+			"@eslint-react/no-unnecessary-use-prefix": "error",
+			"@eslint-react/no-unsafe-component-will-mount": "error",
+			"@eslint-react/no-unsafe-component-will-receive-props": "error",
+			"@eslint-react/no-unsafe-component-will-update": "error",
+			"@eslint-react/no-unused-class-component-members": "error",
+			"@eslint-react/no-use-context": "error",
+			"@eslint-react/rsc-function-definition": "error",
+			"@eslint-react/web-api-no-leaked-event-listener": "error",
+			"@eslint-react/web-api-no-leaked-fetch": "error",
+			"@eslint-react/web-api-no-leaked-intersection-observer": "error",
+			"@eslint-react/web-api-no-leaked-interval": "error",
+			"@eslint-react/web-api-no-leaked-resize-observer": "error",
+			"@eslint-react/web-api-no-leaked-timeout": "error",
+		},
+	},
+	{
+		files: reactFiles,
+		get plugins() {
+			return { "react-hooks": loadOnFirstUse("eslint-plugin-react-hooks") };
+		},
+		rules: {
+			"react-hooks/config": "error",
+			"react-hooks/error-boundaries": "error",
+			"react-hooks/exhaustive-deps": "error",
+			"react-hooks/gating": "error",
+			"react-hooks/globals": "error",
+			"react-hooks/immutability": "error",
+			"react-hooks/incompatible-library": "error",
+			"react-hooks/preserve-manual-memoization": "error",
+			"react-hooks/purity": "error",
+			"react-hooks/refs": "error",
+			"react-hooks/rules-of-hooks": "error",
+			"react-hooks/set-state-in-effect": "error",
+			"react-hooks/set-state-in-render": "error",
+			"react-hooks/static-components": "error",
+			"react-hooks/unsupported-syntax": "error",
+			"react-hooks/use-memo": "error",
+		},
+	},
+];
+
+const reactStrict = [
+	{
+		files: reactFiles,
+		rules: {
+			"@eslint-react/no-class-component": "error",
+			"@eslint-react/no-misused-capture-owner-stack": "error",
+			"@eslint-react/no-unstable-context-value": "error",
+			"@eslint-react/no-unstable-default-props": "error",
+			"@eslint-react/jsx-no-useless-fragment": "error",
+			"@eslint-react/dom-no-missing-button-type": "error",
+			"@eslint-react/dom-no-missing-iframe-sandbox": "error",
+			"@eslint-react/dom-no-unsafe-target-blank": "error",
+		},
+	},
+];
+
+const svelteRules = [
+	...svelte.configs.base,
+	{
+		rules: {
+			"svelte/infinite-reactive-loop": "error",
+			"svelte/no-at-debug-tags": "error",
+			"svelte/no-at-html-tags": "error",
+			"svelte/no-dom-manipulating": "error",
+			"svelte/no-dupe-else-if-blocks": "error",
+			"svelte/no-dupe-on-directives": "error",
+			"svelte/no-dupe-style-properties": "error",
+			"svelte/no-dupe-use-directives": "error",
+			"svelte/no-export-load-in-svelte-module-in-kit-pages": "error",
+			"svelte/no-immutable-reactive-statements": "error",
+			"svelte/no-inner-declarations": "error",
+			"svelte/no-inspect": "error",
+			"svelte/no-navigation-without-resolve": "error",
+			"svelte/no-not-function-handler": "error",
+			"svelte/no-object-in-text-mustaches": "error",
+			"svelte/no-raw-special-elements": "error",
+			"svelte/no-reactive-functions": "error",
+			"svelte/no-reactive-literals": "error",
+			"svelte/no-reactive-reassign": "error",
+			"svelte/no-shorthand-style-property-overrides": "error",
+			"svelte/no-store-async": "error",
+			"svelte/no-svelte-internal": "error",
+			"svelte/no-unknown-style-directive-property": "error",
+			"svelte/no-unnecessary-state-wrap": "error",
+			"svelte/no-unused-props": "error",
+			"svelte/no-unused-svelte-ignore": "error",
+			"svelte/no-useless-children-snippet": "error",
+			"svelte/prefer-svelte-reactivity": "error",
+			"svelte/prefer-writable-derived": "error",
+			"svelte/require-each-key": "error",
+			"svelte/require-event-dispatcher-types": "error",
+			"svelte/require-store-reactive-access": "error",
+			"svelte/valid-each-key": "error",
+			"svelte/valid-prop-names-in-kit-pages": "error",
+		},
+	},
+	{
+		files: ["**/*.svelte"],
+		languageOptions: { parserOptions: { parser: "@typescript-eslint/parser" } },
+	},
+	{
+		files: ["**/*.svelte"],
+		plugins: { "@typescript-eslint": tseslint.plugin },
+		rules: {
+			"no-unused-vars": "off",
+			"@typescript-eslint/no-unused-vars": "error",
+		},
+	},
+];
+
+const svelteStrict = [
+	{
+		files: ["**/*.svelte"],
+		rules: {
+			"svelte/button-has-type": "error",
+			"svelte/derived-has-same-inputs-outputs": "error",
+			"svelte/no-add-event-listener": "error",
+			"svelte/no-at-const-tags": "error",
+			"svelte/no-bind-value-on-checkable-inputs": "error",
+			"svelte/no-conflicting-module-names": "error",
+			"svelte/no-extra-reactive-curlies": "error",
+			"svelte/no-ignored-unsubscribe": "error",
+			"svelte/no-nested-style-tag": "error",
+			"svelte/no-target-blank": "error",
+			"svelte/no-top-level-browser-globals": "error",
+			"svelte/prefer-attribute-interpolation": "error",
+			"svelte/prefer-class-directive": "error",
+			"svelte/prefer-const": "error",
+			"svelte/prefer-derived-over-derived-by": "error",
+			"svelte/prefer-destructured-store-props": "error",
+			"svelte/prefer-style-directive": "error",
+			"svelte/require-event-prefix": "error",
+			"svelte/require-optimized-style-attribute": "error",
+			"svelte/require-store-callbacks-use-set-param": "error",
+			"svelte/require-stores-init": "error",
+			"svelte/valid-compile": "error",
+			"svelte/valid-style-parse": "error",
+		},
+	},
+];
+
+const vueRules = [
+	...vue.configs["flat/base"],
+	{
+		rules: {
+			"vue/multi-word-component-names": "error",
+			"vue/no-arrow-functions-in-watch": "error",
+			"vue/no-async-in-computed-properties": "error",
+			"vue/no-child-content": "error",
+			"vue/no-computed-properties-in-data": "error",
+			"vue/no-deprecated-data-object-declaration": "error",
+			"vue/no-deprecated-delete-set": "error",
+			"vue/no-deprecated-destroyed-lifecycle": "error",
+			"vue/no-deprecated-dollar-listeners-api": "error",
+			"vue/no-deprecated-dollar-scopedslots-api": "error",
+			"vue/no-deprecated-events-api": "error",
+			"vue/no-deprecated-filter": "error",
+			"vue/no-deprecated-functional-template": "error",
+			"vue/no-deprecated-html-element-is": "error",
+			"vue/no-deprecated-inline-template": "error",
+			"vue/no-deprecated-model-definition": "error",
+			"vue/no-deprecated-props-default-this": "error",
+			"vue/no-deprecated-router-link-tag-prop": "error",
+			"vue/no-deprecated-scope-attribute": "error",
+			"vue/no-deprecated-slot-attribute": "error",
+			"vue/no-deprecated-slot-scope-attribute": "error",
+			"vue/no-deprecated-v-bind-sync": "error",
+			"vue/no-deprecated-v-is": "error",
+			"vue/no-deprecated-v-on-native-modifier": "error",
+			"vue/no-deprecated-v-on-number-modifiers": "error",
+			"vue/no-deprecated-vue-config-keycodes": "error",
+			"vue/no-dupe-keys": "error",
+			"vue/no-dupe-v-else-if": "error",
+			"vue/no-duplicate-attributes": "error",
+			"vue/no-export-in-script-setup": "error",
+			"vue/no-expose-after-await": "error",
+			"vue/no-lifecycle-after-await": "error",
+			"vue/no-lone-template": "error",
+			"vue/no-multiple-slot-args": "error",
+			"vue/no-mutating-props": "error",
+			"vue/no-parsing-error": "error",
+			"vue/no-ref-as-operand": "error",
+			"vue/no-required-prop-with-default": "error",
+			"vue/no-reserved-component-names": "error",
+			"vue/no-reserved-keys": "error",
+			"vue/no-reserved-props": "error",
+			"vue/no-shared-component-data": "error",
+			"vue/no-side-effects-in-computed-properties": "error",
+			"vue/no-template-key": "error",
+			"vue/no-template-shadow": "error",
+			"vue/no-textarea-mustache": "error",
+			"vue/no-unused-components": "error",
+			"vue/no-unused-vars": "error",
+			"vue/no-use-computed-property-like-method": "error",
+			"vue/no-use-v-if-with-v-for": "error",
+			"vue/no-useless-template-attributes": "error",
+			"vue/no-v-for-template-key-on-child": "error",
+			"vue/no-v-html": "error",
+			"vue/no-v-text-v-html-on-component": "error",
+			"vue/no-watch-after-await": "error",
+			"vue/one-component-per-file": "error",
+			"vue/prefer-import-from-vue": "error",
+			"vue/require-component-is": "error",
+			"vue/require-default-prop": "error",
+			"vue/require-explicit-emits": "error",
+			"vue/require-prop-type-constructor": "error",
+			"vue/require-prop-types": "error",
+			"vue/require-render-return": "error",
+			"vue/require-slots-as-functions": "error",
+			"vue/require-toggle-inside-transition": "error",
+			"vue/require-v-for-key": "error",
+			"vue/require-valid-default-prop": "error",
+			"vue/return-in-computed-property": "error",
+			"vue/return-in-emits-validator": "error",
+			"vue/use-v-on-exact": "error",
+			"vue/valid-attribute-name": "error",
+			"vue/valid-define-emits": "error",
+			"vue/valid-define-options": "error",
+			"vue/valid-define-props": "error",
+			"vue/valid-next-tick": "error",
+			"vue/valid-template-root": "error",
+			"vue/valid-v-bind": "error",
+			"vue/valid-v-cloak": "error",
+			"vue/valid-v-else": "error",
+			"vue/valid-v-else-if": "error",
+			"vue/valid-v-for": "error",
+			"vue/valid-v-html": "error",
+			"vue/valid-v-if": "error",
+			"vue/valid-v-is": "error",
+			"vue/valid-v-memo": "error",
+			"vue/valid-v-model": "error",
+			"vue/valid-v-on": "error",
+			"vue/valid-v-once": "error",
+			"vue/valid-v-pre": "error",
+			"vue/valid-v-show": "error",
+			"vue/valid-v-slot": "error",
+			"vue/valid-v-text": "error",
+		},
+	},
+	{
+		files: ["**/*.vue"],
+		languageOptions: { parserOptions: { parser: "@typescript-eslint/parser" } },
+	},
+	{
+		files: ["**/*.vue"],
+		plugins: { "@typescript-eslint": tseslint.plugin },
+		rules: {
+			"no-unused-vars": "off",
+			"@typescript-eslint/no-unused-vars": "error",
+		},
+	},
+];
+
+const vueStrict = [
+	{
+		files: ["**/*.vue"],
+		rules: {
+			"vue/block-lang": ["error", { script: { lang: "ts" } }],
+			"vue/match-component-import-name": "error",
+			"vue/max-props": "error",
+			"vue/max-template-depth": "error",
+			"vue/no-constant-condition": "error",
+			"vue/no-content-outside-block": "error",
+			"vue/no-custom-modifiers-on-v-model": "error",
+			"vue/no-define-model-default": "error",
+			"vue/no-empty-pattern": "error",
+			"vue/no-import-compiler-macros": "error",
+			"vue/no-irregular-whitespace": "error",
+			"vue/no-loss-of-precision": "error",
+			"vue/no-multiple-template-root": "error",
+			"vue/no-props-shadow": "error",
+			"vue/no-ref-object-reactivity-loss": "error",
+			"vue/no-shadow-native-events": "error",
+			"vue/no-sparse-arrays": "error",
+			"vue/no-template-target-blank": "error",
+			"vue/no-this-in-before-route-enter": "error",
+			"vue/prefer-prop-type-boolean-first": "error",
+			"vue/require-default-export": "error",
+			"vue/require-explicit-slots": "error",
+			"vue/v-if-else-key": "error",
+		},
+	},
+];
+
 export default defineConfig(
 	{ languageOptions: { globals: { ...globals.browser, ...globals.node } } },
 	{
@@ -368,7 +801,15 @@ export default defineConfig(
 				}
 			: {},
 	},
-	frameworks,
-	frameworkRules,
+	astroRules,
+	mdxRules,
+	reactRules,
+	svelteRules,
+	vueRules,
+	astroStrict,
+	mdxStrict,
+	reactStrict,
+	svelteStrict,
+	vueStrict,
 	{ linterOptions: { reportUnusedDisableDirectives: "error" } },
 );

@@ -14,9 +14,11 @@
   "lockfiles": [
     "maven_install.json"
   ],
+  "unmanaged_lockfiles": {
+    "gradle.lockfile": "maven"
+  },
   "setup": {
     "flags": [
-      "build --experimental_strict_java_deps=error",
       "build --javacopt=-Xlint:all"
     ],
     "hubs": [
@@ -52,21 +54,9 @@
   "pins": [
     "pins.json"
   ],
-  "entry_points": [
-    "java_library",
-    "java_binary",
-    "java_test",
-    "java_fuzz_test",
-    "java_bench",
-    "java_doc_shard"
-  ],
   "quality": {
     "bzl": "java/private/quality:jvm.bzl",
-    "classes": [
-      "java"
-    ],
     "defaults": {
-      "audit": [],
       "format": [
         "google_java_format"
       ],
@@ -97,9 +87,6 @@
   },
   "docs": {
     "bzl": "tools/docs/jvm:aspect.bzl",
-    "file_extensions": [
-      ".java"
-    ],
     "aspects": [
       "real_jvm_docs_aspect"
     ]

@@ -1,9 +1,11 @@
-"""Analysis tests for the SOABI of the rules_dx python_3_12 py_cc toolchains."""
+"""Analysis tests for the SOABI of the py_cc toolchains of rules_dx."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:platform_analysistest.bzl", "platform_analysistest")
 load("//core:platform_key.bzl", "platform_constraints")
-load("//core/modules:python.bzl", "PYTHON_VERSION")
+load("//core/modules:versions.bzl", "PYTHON_VERSION")
+
+visibility("private")
 
 _PY_CC_TOOLCHAIN_TYPE = "@rules_python//python/cc:toolchain_type"
 

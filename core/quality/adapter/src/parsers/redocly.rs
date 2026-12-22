@@ -1,7 +1,7 @@
 use std::path::{Component, Path, PathBuf};
 
-use super::common::{FileFinding, ParseError, code_name, point};
-use crate::{ColumnEncoding, Finding, ToolSeverity};
+use super::common::{FileFinding, ParseError, code_name, finding};
+use crate::{ColumnEncoding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "redocly";
 
@@ -76,8 +76,8 @@ fn problem_finding(
         .get("location")
         .and_then(serde_json::Value::as_array)
         .and_then(|items| items.first());
-    let (line, column, detail) = match location {
-        None => (1, 1, message.to_owned()),
+    let (position, detail) = match location {
+        None => (TextPosition::FILE, message.to_owned()),
         Some(location) => {
             let reference = location
                 .get("source")
@@ -94,36 +94,28 @@ fn problem_finding(
                 start
                     .and_then(|start| start.get(field))
                     .and_then(serde_json::Value::as_u64)
-                    .unwrap_or(1)
-                    .max(1)
             };
-            let (line, column) = (at("line"), at("col"));
-            if display(cwd, file) == root_display {
-                (line, column, message.to_owned())
+            let position = TextPosition::reported(at("line"), at("col"));
+            let shown = display(cwd, file);
+            if shown == root_display {
+                (position, message.to_owned())
             } else {
                 (
-                    1,
-                    1,
-                    format!("{}:{line}:{column}: {message}", display(cwd, file)),
+                    TextPosition::FILE,
+                    format!("{}: {message}", position.shown_in(&shown)),
                 )
             }
         }
     };
-    let (start, end) = point(line, column);
-    Ok(FileFinding {
-        file: root.to_owned(),
-        finding: Finding {
-            tool_id: TOOL.to_owned(),
-            rule_id: rule.to_owned(),
-            message: detail,
-            severity,
-            start,
-            end,
-            suggestions: Vec::new(),
-            encoding: ColumnEncoding::Utf16,
-            related: Vec::new(),
-        },
-    })
+    Ok(finding(
+        TOOL,
+        root,
+        rule.to_owned(),
+        detail,
+        severity,
+        position,
+        ColumnEncoding::Utf16,
+    ))
 }
 
 #[inline]
@@ -189,6 +181,7 @@ pub fn parse_redocly(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Place;
 
     const ROOT: &str = "/s/api/openapi.yaml";
     const FRAGMENT: &str = "/s/api/schemas/pet.yaml";
@@ -237,14 +230,17 @@ mod tests {
 
     #[test]
     fn redocly_fragment_findings_land_on_the_root() {
-        let body = problem("struct", "error", "api/schemas/pet.yaml", 4, 11);
-        let findings = parse(&report(1, 0, &body), Some(1i32)).expect("parsed");
-        assert_eq!(findings[0].file, ROOT);
-        assert_eq!(findings[0].finding.start.line, 1);
-        assert_eq!(
-            findings[0].finding.message,
-            "api/schemas/pet.yaml:4:11: bad struct"
-        );
+        let placed = problem("struct", "error", "api/schemas/pet.yaml", 4, 11);
+        let unplaced = placed.replace(r#""start":{"line":4,"col":11},"#, "");
+        for (body, want) in [
+            (placed, "api/schemas/pet.yaml:4:11: bad struct"),
+            (unplaced, "api/schemas/pet.yaml: bad struct"),
+        ] {
+            let findings = parse(&report(1, 0, &body), Some(1i32)).expect("parsed");
+            assert_eq!(findings[0].file, ROOT);
+            assert_eq!(findings[0].finding.place(), Place::File);
+            assert_eq!(findings[0].finding.message, want);
+        }
     }
 
     #[test]
@@ -328,10 +324,10 @@ mod tests {
     }
 
     #[test]
-    fn redocly_problems_without_a_location_land_on_line_one() {
+    fn redocly_problems_without_a_location_are_on_the_whole_file() {
         let body =
             r#"{"ruleId":"info-contact","severity":"warn","message":"no contact","location":[]}"#;
         let findings = parse(&report(0, 1, body), Some(0i32)).expect("parsed");
-        assert_eq!(findings[0].finding.start.line, 1);
+        assert_eq!(findings[0].finding.place(), Place::File);
     }
 }

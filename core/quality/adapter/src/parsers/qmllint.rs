@@ -55,13 +55,12 @@ pub enum QmllintView {
     Typecheck,
 }
 
-fn is_fatal(record: &QmlLintRecord) -> bool {
-    record.id == "syntax"
-        || (record.id == "import" && record.message.starts_with("Failed to open file"))
+fn is_unread(record: &QmlLintRecord) -> bool {
+    record.id == "import" && record.message.starts_with("Failed to open file")
 }
 
 fn in_view(record: &QmlLintRecord, view: QmllintView) -> bool {
-    if is_fatal(record) {
+    if record.id == "syntax" {
         return true;
     }
     let typed = TYPECHECK_IDS.contains(&record.id.as_str());
@@ -126,13 +125,13 @@ fn convert(
         for record in &file.warnings {
             let severity = qmllint_severity(&record.severity)?;
             failing |= severity != ToolSeverity::Info;
-            let (Some(line), Some(column)) = (record.line, record.column) else {
+            if is_unread(record) {
                 return Err(ParseError::shape(
                     TOOL,
-                    format!("{}: {} [{}]", file.filename, record.message, record.id),
+                    format!("{}: {}", file.filename, record.message),
                 ));
-            };
-            if record.id.is_empty() || line == 0 || column == 0 {
+            }
+            if record.id.is_empty() {
                 return Err(ParseError::shape(
                     TOOL,
                     format!("malformed record for {}", file.filename),
@@ -148,7 +147,7 @@ fn convert(
                     rule_id: record.id.clone(),
                     message: record.message.clone(),
                     severity,
-                    start: TextPosition { column, line },
+                    start: TextPosition::reported(record.line, record.column),
                     end: None,
                     suggestions: Vec::new(),
                     encoding: ColumnEncoding::Utf16,
@@ -343,9 +342,51 @@ mod tests {
     }
 
     #[test]
-    fn a_record_without_a_location_is_an_infrastructure_failure() {
+    fn a_record_without_a_location_is_reported_at_the_start_of_the_file() {
+        for (id, message, view) in [
+            (
+                "recursion-depth-errors",
+                "Maximum statement or expression depth exceeded",
+                QmllintView::Lint,
+            ),
+            (
+                "import",
+                "Warnings occurred while importing base modules:",
+                QmllintView::Typecheck,
+            ),
+            (
+                "import",
+                "Type warnings occurred while evaluating file:",
+                QmllintView::Typecheck,
+            ),
+        ] {
+            let report = serde_json::json!({
+                "files": [{
+                    "filename": "a.qml",
+                    "success": false,
+                    "warnings": [{
+                        "id": id,
+                        "message": message,
+                        "suggestions": [],
+                        "type": "warning",
+                    }],
+                }],
+                "revision": REVISION,
+            })
+            .to_string();
+            let found = parse_qmllint(report.as_bytes(), Some(255i32), &["a.qml"], view)
+                .expect("parsed")
+                .remove(0);
+            assert_eq!(found.finding.start, TextPosition::FILE);
+            assert_eq!(found.finding.rule_id, id);
+            assert_eq!(found.finding.message, message);
+        }
+    }
+
+    #[test]
+    fn a_file_qmllint_cannot_open_is_an_infrastructure_failure() {
         let err = lint(MISSING_FILE.as_bytes(), Some(255i32), &["nonexist.qml"])
-            .expect_err("no location");
+            .expect_err("unread file");
         assert!(
             err.to_string().contains("Failed to open file nonexist.qml"),
             "{err}"
@@ -395,12 +436,6 @@ mod tests {
         assert!(lint(b"", Some(255i32), &["clean.qml"]).err().is_some());
         assert!(lint(b"not json", Some(255i32), &["x"]).err().is_some());
         assert!(lint(&[0xff], Some(255i32), &["x"]).err().is_some());
-        let zero = warning().replace("\"line\":3", "\"line\":0");
-        assert!(
-            lint(zero.as_bytes(), Some(255i32), &["warn.qml"])
-                .err()
-                .is_some()
-        );
         let unknown = warning().replace("\"warning\"", "\"loud\"");
         assert!(
             lint(unknown.as_bytes(), Some(255i32), &["warn.qml"])

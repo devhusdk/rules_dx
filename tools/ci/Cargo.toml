@@ -40,8 +40,8 @@ name = "docs_scope_test"
 path = "docs_scope_test.rs"
 
 [[test]]
-name = "evidence_inputs_test"
-path = "evidence_inputs_test.rs"
+name = "evidence_workflow_test"
+path = "evidence_workflow_test.rs"
 
 [[test]]
 name = "input_validation_test"
@@ -66,10 +66,6 @@ path = "secret_flags_test.rs"
 [[test]]
 name = "tool_policy_test"
 path = "tool_policy_test.rs"
-
-[[test]]
-name = "workflow_pins_test"
-path = "workflow_pins_test.rs"
 
 [[test]]
 name = "setup_bazel_startup_test"

@@ -1,10 +1,10 @@
-use dx_process_core::lifecycle::{self, CleanupBudget, EnvPolicy, Exit, StreamOutcome, StreamSpec};
+use dx_process_core::lifecycle::{Exit, run_command_streamed};
 use dx_testing_exec_log as exec_log;
 use std::env;
-use std::ffi::OsString;
 use std::fs;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::time::Instant;
 
 const TOP: usize = 20;
@@ -32,15 +32,9 @@ fn build_argv(bazel: &str, out: &Path, name: &str, patterns: &[String]) -> Vec<S
 
 fn run(argv: &[String], workspace: &Path) -> Result<(), String> {
     let (program, tail) = argv.split_first().ok_or("empty command")?;
-    let spec = StreamSpec::new(
-        argv.iter().map(OsString::from).collect(),
-        workspace.to_path_buf(),
-        EnvPolicy::Inherited { extra: Vec::new() },
-        lifecycle::stream_group(),
-    );
-    match lifecycle::run_streamed(spec, CleanupBudget::STANDARD, &|| None) {
-        Ok(StreamOutcome::Exited(Exit::Code(0))) => Ok(()),
-        Ok(outcome) => Err(format!("`{}` ended with {outcome:?}", tail.join(" "))),
+    match run_command_streamed(Command::new(program).args(tail).current_dir(workspace)) {
+        Ok(Exit::Code(0)) => Ok(()),
+        Ok(exit) => Err(format!("`{}` ended with {exit:?}", tail.join(" "))),
         Err(err) => Err(format!("{program}: {err}")),
     }
 }
@@ -65,11 +59,7 @@ fn build(
         ],
         workspace,
     )?;
-    if dx_process::remove_tree(&base) {
-        Ok(())
-    } else {
-        Err(format!("cannot remove {}", base.display()))
-    }
+    dx_tool_sys::fs::remove_tree(&base).map_err(|error| error.to_string())
 }
 
 fn diff_mode(args: &[String], cwd: &Path) -> Result<Vec<String>, String> {
@@ -148,21 +138,16 @@ fn relocated_mode(args: &[String], cwd: &Path) -> Result<Vec<String>, String> {
 
 fn main() -> Result<(), String> {
     let argv: Vec<String> = env::args().skip(1).collect();
-    let cwd = || {
-        env::var_os("BUILD_WORKING_DIRECTORY").map_or_else(
-            || env::current_dir().map_err(|err| err.to_string()),
-            |dir| Ok(PathBuf::from(dir)),
-        )
-    };
+    let caller = dx_host_env::caller_dir(|name| env::var_os(name));
     match argv.split_first().map(|(mode, rest)| (mode.as_str(), rest)) {
         Some(("diff", rest)) => {
-            for line in diff_mode(rest, &cwd()?)? {
+            for line in diff_mode(rest, &caller)? {
                 writeln!(io::stdout(), "{line}").map_err(|err| err.to_string())?;
             }
             Ok(())
         }
         Some(("relocated", rest)) => {
-            let found = relocated_mode(rest, &cwd()?)?;
+            let found = relocated_mode(rest, &caller)?;
             for line in &found {
                 writeln!(io::stderr(), "{line}").map_err(|err| err.to_string())?;
             }

@@ -103,7 +103,7 @@ mod tests {
         assert!(recorded.check.iter().any(|word| word == "--config=ci"));
     }
 
-    fn build_dx_flags(env: &[(&str, &str)], extra: &str) -> Vec<String> {
+    fn build_dx_words(env: &[(&str, &str)]) -> Vec<String> {
         let dir = dx_test_scratch::tempdir("check-build-dx");
         let work = dir.path();
         let out = work.join("out");
@@ -113,7 +113,7 @@ mod tests {
         dx_testing::shell_script(
             &work.join("bazel"),
             &format!(
-                "case \"$1\" in\n  build) shift; printf '%s\\n' \"$@\" > '{calls}' ;;\n  info) echo '{out}' ;;\nesac\n",
+                "shift\nprintf '%s\\n' \"$@\" > '{calls}'\nln -s '{out}' bazel-bin\n",
                 calls = calls.display(),
                 out = out.display()
             ),
@@ -121,12 +121,12 @@ mod tests {
         let mut command = Command::new("bash");
         let _unused = command
             .arg(dx_testing::env_file("DX_BUILD_DX_SH"))
+            .current_dir(work)
             .env_clear()
             .env("PATH", env::var_os("PATH").unwrap_or_default())
             .env("BAZEL_BIN", work.join("bazel"))
             .env("RUNNER_TEMP", work)
-            .env("GITHUB_PATH", work.join("github_path"))
-            .env("DX_BUILD_DX_FLAGS", extra);
+            .env("GITHUB_PATH", work.join("github_path"));
         for &(key, value) in env {
             let _with_env = command.env(key, value);
         }
@@ -134,9 +134,19 @@ mod tests {
         dx_testing::assert_success(&done);
         dx_testing::read(&calls)
             .lines()
-            .filter(|&word| word != "//cli/cli:dx")
             .map(str::to_owned)
             .collect()
+    }
+
+    #[test]
+    fn the_dx_build_also_makes_the_targets_of_the_first_dx_command() {
+        let built = build_dx_words(&[("DX_BUILD_DX_TARGETS", "//dx:generate_check //a:b")]);
+        let targets: Vec<&str> = built
+            .iter()
+            .map(String::as_str)
+            .filter(|word| word.starts_with("//"))
+            .collect();
+        assert_eq!(targets, ["//cli/cli:dx", "//dx:generate_check", "//a:b"]);
     }
 
     #[test]
@@ -156,13 +166,14 @@ mod tests {
         dx_testing::shell_script(
             &work.join("bazel"),
             &format!(
-                "case \"$1\" in\n  build) shift; printf '%s\\n' \"$@\" > '{calls}' ;;\n  info) echo '{out}' ;;\nesac\n",
+                "shift\nprintf '%s\\n' \"$@\" > '{calls}'\nln -s '{out}' bazel-bin\n",
                 calls = calls.display(),
                 out = out.display()
             ),
         );
         let done = Command::new("bash")
             .arg(dx_testing::env_file("DX_BUILD_DX_SH"))
+            .current_dir(work)
             .env_clear()
             .env("PATH", env::var_os("PATH").unwrap_or_default())
             .env("BAZEL_BIN", work.join("bazel"))
@@ -223,7 +234,11 @@ mod tests {
                 .filter(|word| word != "--lockfile_mode=error" && !is_selection(word))
                 .chain(dx_process::BAZEL_SETTINGS.map(str::to_owned))
                 .collect();
-            let built: BTreeSet<String> = build_dx_flags(env, &extra).into_iter().collect();
+            let built: BTreeSet<String> =
+                build_dx_words(&[*env, &[("DX_BUILD_DX_FLAGS", extra.as_str())]].concat())
+                    .into_iter()
+                    .filter(|word| !word.starts_with("//"))
+                    .collect();
             assert_eq!(built, check, "{env:?}");
         }
     }

@@ -2,9 +2,13 @@ module(name = "e2e_consumer")
 
 bazel_dep(name = "apple_support", version = "2.14.0")
 bazel_dep(name = "platforms", version = "1.1.0")
+
 bazel_dep(name = "rules_dx", dev_dependency = True)
+
 bazel_dep(name = "aspect_rules_js", version = "3.6.1")
-include("//third_party/rules_dx:rules_dx.MODULE.bazel")
+
+include("//third_party/rules_dx:rules_dx.MODULE.bazel", dev_dependency = True)
+
 local_path_override(
     module_name = "rules_dx",
     path = "..",
@@ -57,8 +61,8 @@ uv.declare_hub(
 )
 uv.project(
     hub_name = "pypi",
-    pyproject = "//:pyproject.toml",
     lock = "//:uv.lock",
+    pyproject = "//:pyproject.toml",
 )
 use_repo(uv, "pypi")
 

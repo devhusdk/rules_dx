@@ -1,5 +1,5 @@
-use super::{merge_base, missing_base_shallow_error, shallow_clone};
-use crate::resolve::{FakeQuery, QueryResult};
+use super::{commit_of, merge_base, missing_base_shallow_error, shallow_clone};
+use crate::resolve::{FakeQuery, GitRunner, QueryResult};
 use std::path::Path;
 
 #[test]
@@ -110,4 +110,42 @@ fn a_git_failure_without_output_keeps_its_exit_status() {
         git_failure_message(None, ""),
         "git merge-base failed: no Git diagnostic (ended by a signal)"
     );
+}
+
+#[test]
+fn a_name_that_is_no_commit_is_a_usage_error_and_a_git_failure_is_not() {
+    use dx_error::ErrorKind;
+    let git = dx_test_git::git_program();
+    let checkout = dx_test_scratch::tempdir("dx-commit-of-");
+    let root = checkout.path();
+    dx_test_git::init_main(root, root);
+    dx_test_scratch::write(root, "a.txt", "a\n").expect("file");
+    dx_test_git::commit_all(root, root, "base");
+    let head = dx_test_git::git_ok(root, root, &["rev-parse", "HEAD"]);
+    for name in ["HEAD", "main", head.trim()] {
+        let commit = commit_of(git, root, &GitRunner, name).expect(name);
+        assert_eq!(commit, head.trim(), "{name}");
+    }
+    for name in [
+        "gone",
+        "origin/gone",
+        "-x",
+        "--all",
+        "^HEAD",
+        "HEAD:a.txt",
+        "",
+    ] {
+        let error = commit_of(git, root, &GitRunner, name).expect_err(name);
+        assert_eq!(error.kind(), ErrorKind::Usage, "{name}: {error}");
+        assert!(error.message().contains(&format!("{name:?}")), "{error}");
+    }
+    let bare_dir = dx_test_scratch::tempdir("dx-commit-of-none-");
+    let missing = bare_dir.path().join("no-git");
+    for (case, program) in [("no repository", git), ("no git", missing.as_path())] {
+        let error = commit_of(program, bare_dir.path(), &GitRunner, "main").expect_err(case);
+        assert_eq!(error.kind(), ErrorKind::Infra, "{case}: {error}");
+    }
+    dx_test_scratch::write(root, ".git/shallow", "").expect("shallow");
+    let error = commit_of(git, root, &GitRunner, "gone").expect_err("shallow");
+    assert_eq!(error.kind(), ErrorKind::Failure, "{error}");
 }

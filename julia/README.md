@@ -1,76 +1,94 @@
 # Julia
 
 This directory helps you build, run and test Julia code with rules_dx.
-
-Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
-builds, from `@rules_dx//julia:defs.bzl`.
-`extensions.bzl` holds the module extension: the part you call from
-`MODULE.bazel` to set up toolchains and dependencies.
-The tests live in `tests/`. The [Julia page](https://devhusdk.github.io/rules_dx/docs/languages/julia.html) shows
-setup, every rule and the tools dx runs.
-
-Run the Julia tests from a rules_dx checkout:
-
-```sh
-dx test //julia/...
-```
+The [Julia page](https://devhusdk.github.io/rules_dx/docs/languages/julia.html) shows setup, every rule and the tools dx runs.
 
 ## Dependencies
 
 ### Packages
 
-Pin your packages in a `Manifest.bazel.json` and load it in `MODULE.bazel`:
+1. List your packages in the `[deps]` of a `Project.toml`. Beside it, create an
+   empty `Manifest.toml` and a `Manifest.bazel.json` that holds `{}`.
+2. Add the resolver to the `BUILD.bazel` file in the same directory. The value
+   in `manifests` is the minor version of the Julia that rules_dx runs:
 
-```python
-julia = use_extension("@rules_dx//julia:extensions.bzl", "julia")
-julia.from_manifest(
-    name = "app_pkgs",
-    lockfile = "//:Manifest.bazel.json",
-)
-use_repo(julia, "app_pkgs")
-```
+   ```python
+   load("@rules_dx//julia:defs.bzl", "julia_pkg_resolve", "julia_pkg_resolve_test")
+
+   julia_pkg_resolve(
+       name = "resolve",
+       manifest_bazel_json = "Manifest.bazel.json",
+       manifests = {"Manifest.toml": "1.13"},
+       project_toml = "Project.toml",
+   )
+
+   julia_pkg_resolve_test(
+       name = "resolve_test",
+       resolver = ":resolve",
+   )
+   ```
+
+3. Run `bazel run //:resolve`. It writes both manifests. Run it again after you
+   change `Project.toml`. `resolve_test` fails when the manifests are out of date.
+4. Load the packages in `MODULE.bazel`:
+
+   ```python
+   julia = use_extension("@rules_dx//julia:extensions.bzl", "julia")
+   julia.from_manifest(
+       name = "julia",
+       lockfile = "//:Manifest.bazel.json",
+   )
+   use_repo(julia, "julia")
+   ```
+
+5. Depend on a package as `@julia//:<Name>`.
 
 Add `platforms = ["x86_64-linux", "aarch64-macos"]` to fetch artifacts only for those `<arch>-<os>` pairs. On other platforms a package that needs a non-lazy artifact is incompatible.
 
+A package precompiles without the extensions of its dependencies, unless it fails without them. So a constant such as `const X = Foo.has(1)` keeps the value that `Foo` gives without its extension. Call `Foo.has(1)` in a function instead.
+
 ## Generate
 
-`dx generate` reads `Project.toml` only.
+`dx generate` reads `Project.toml` and the nearest `Manifest.bazel.json`
+at or above it.
 
 - A `Project.toml` with a `name` and a `src/<name>.jl` gets a
-  `julia_library` named `<name>` from `src/**/*.jl`. `Project.toml` becomes
-  `data`, and `[deps]` become dependencies.
+  `julia_library` named `<name>` from `src/**/*.jl` and the package extensions
+  in `ext/**/*.jl`. `Project.toml` becomes `data`, and `[deps]` become
+  dependencies.
 - When `test/runtests.jl` exists, it also gets a `julia_test` named
   `<name>_test`.
 - It leaves a `Project.toml` without a `name` alone.
-- It never generates a `julia_binary`, and it ignores `ext/` and
-  `[weakdeps]`.
-- A third-party package needs a `# gazelle:resolve julia` line.
+- It never generates a `julia_binary`, and it ignores `[weakdeps]`.
+- A package that the `Manifest.bazel.json` lists resolves to
+  `@julia//:<Name>`. For a manifest elsewhere, or a hub with another name, add
+  `# gazelle:dx_external julia <path> <hub>` to a `BUILD.bazel` above the
+  package.
 
 ## Quality
 
 `julia_binary` and `julia_test` run with `--depwarn=error` and
-`--warn-overwrite=yes`, so a deprecated call throws and a redefined method
-warns. Set `warnings_as_errors = False` on one target to drop both, or turn
-them off for the whole build in `.bazelrc`:
+`--warn-overwrite=yes`, so a deprecated call throws, and a program that
+redefines a method exits with 1. Set `warnings_as_errors = False` on one target
+to drop both, or turn them off for the whole build in `.bazelrc`:
 
 ```text
 common --@rules_dx//config:warnings_as_errors=false
 ```
 
-Select the tools in a `julia` family in `dx.toml`:
+`julialint` and `typos` run by default. Turn on the others in `dx.toml`:
 
 ```toml
 [families.julia]
-format = ["julia_format"]
-lint = ["julialint"]
-typecheck = ["jet"]
+format = ["+julia_format"]
+typecheck = ["+jet"]
 ```
 
 | Command | Tool | Override flag |
 | --- | --- | --- |
-| `dx format` | JuliaFormatter 2.2.0 | |
-| `dx lint` | the Julia VS Code linter (JuliaWorkspaces.jl 13.5.0) | `--@rules_dx//config:tool_julialint` |
-| `dx typecheck` | JET 0.13.1 | `--@rules_dx//config:tool_jet` |
+| `dx format` | JuliaFormatter | |
+| `dx lint` | the Julia VS Code linter (JuliaWorkspaces.jl) | `--@rules_dx//config:tool_julialint` |
+| `dx typecheck` | JET | `--@rules_dx//config:tool_jet` |
 
 - The formatter and its packages are fetched only for Julia targets.
 - A syntax error is reported with its line and column, and the file is never
@@ -81,6 +99,40 @@ typecheck = ["jet"]
 
 The [quality commands page](../docs/cli/commands/quality.md) covers the
 flags and family setup.
+
+### Package checks
+
+`julia_package_test` loads a library and runs the
+[Aqua](https://juliatesting.github.io/Aqua.jl/) and
+[ExplicitImports](https://juliatesting.github.io/ExplicitImports.jl/) checks
+on it:
+
+```python
+load("@rules_dx//julia:defs.bzl", "julia_library", "julia_package_test")
+
+julia_library(
+    name = "Stats",
+    srcs = ["src/Stats.jl"],
+    data = ["Project.toml"],
+)
+
+julia_package_test(
+    name = "stats_package_test",
+    lib = ":Stats",
+)
+```
+
+The library needs its `Project.toml` in `data`. Set `module` when the library
+is not named after its module. The test fails on:
+
+- ambiguous methods and type parameters that no argument binds
+- an exported name that is not defined
+- a method added to a function and types the package does not own
+- a dependency that is never loaded, or that has no `[compat]` entry
+- a task or timer that still runs after the package has loaded
+- a `using Foo` whose names are used without `using Foo: name`
+- an explicit import that is never used
+- a name taken from a module that does not own it
 
 ## API docs
 
@@ -95,11 +147,14 @@ names through the pinned Documenter.jl 1.20.0, and writes a DocIr shard.
 
 ## Platforms
 
-The [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html) lists the platforms. There is
-no Julia build for `windows_arm64`.
+The [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html) lists the platforms. On
+`windows_arm64`, the x64 Julia runs under emulation.
 
 On Linux x86_64, Julia runs on a source-built `libjulia-internal` that
 consumers download as the prebuilt `dx-julia-internal-linux-x86_64.so`
 release asset. With that download, a Linux x86_64 target gets the
 source-built library from any exec host. A source build of the library
 needs a Linux exec host.
+
+Linux arm64, macOS and Windows run stock Julia, so two builds of the same
+package can differ in bytes, which can only cost extra rebuilds.

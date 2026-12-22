@@ -1,34 +1,28 @@
 load("@dx_crates//dx_lock:data.bzl", "all_crate_deps")
+load("//cli/launcher:subcommand_binary.bzl", "subcommand_binary")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-load("//tools/testing:subcommand_test.bzl", "subcommand_test")
-load("//tools/visibility:visibility.bzl", "VIS_CLI")
+load("//tools/visibility:visibility.bzl", "VIS_CLI", "VIS_LOCK_TOOLS")
 
-package(default_visibility = VIS_CLI + [
-    "//ansible/private/tools/lock:__pkg__",
-    "//bicep/private/tools/lock:__pkg__",
-    "//csharp/private/tools/lock:__pkg__",
-    "//d/private/tools/lock:__pkg__",
-    "//dart/private/tools/lock:__pkg__",
-    "//elixir/private/tools/lock:__pkg__",
-    "//fortran/private/tools/lock:__pkg__",
-    "//haskell/private/tools/lock:__pkg__",
-    "//java/private/tools/lock/src:__pkg__",
-    "//lua/private/tools/lock:__pkg__",
-    "//ocaml/private/tools/lock:__pkg__",
-    "//perl/private/tools/lock:__pkg__",
-    "//php/private/tools/lock:__pkg__",
-    "//powershell/private/tools/lock:__pkg__",
-    "//ruby/private/tools/lock:__pkg__",
-    "//swift/private/tools/lock:__pkg__",
-    "//terraform/private/tools/lock:__pkg__",
-    "//zig/private/tools/lock:__pkg__",
-])
+package(default_visibility = VIS_CLI + VIS_LOCK_TOOLS)
 
 exports_files([
     "src/lib.rs",
 ])
+
+rust_library(
+    name = "dx_conflict",
+    srcs = ["src/conflict.rs"],
+    crate_name = "dx_conflict",
+    crate_root = "src/conflict.rs",
+)
+
+rust_test(
+    name = "dx_conflict_test",
+    size = "small",
+    crate = ":dx_conflict",
+)
 
 rust_library(
     name = "dx_lock",
@@ -42,28 +36,21 @@ rust_library(
     crate_name = "dx_lock",
     crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
+        ":dx_conflict",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
         "//cli/error:dx_error",
+        "//cli/families:dx_families",
         "//cli/http:dx_http",
         "//cli/process_core:dx_process_core",
         "//core/modules:dx_platforms",
     ],
 )
 
-rust_binary(
+subcommand_binary(
     name = "lock_check",
-    srcs = ["src/bin_lock_check.rs"],
-    crate_name = "lock_check",
-    crate_root = "src/bin_lock_check.rs",
-    visibility = ["//visibility:public"],
-    deps = [":dx_lock"],
-)
-
-subcommand_test(
-    name = "lock_check_subcommand_test",
-    binary = ":lock_check",
-    subcommand = "lock_check",
+    entry = "dx_lock::check::run_check_process",
+    lib = ":dx_lock",
 )
 
 rust_test(
@@ -71,15 +58,16 @@ rust_test(
     size = "small",
     crate = ":dx_lock",
     deps = [
+        ":dx_conflict",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
         "//cli/http:dx_http",
         "//cli/test_scratch:dx_test_scratch",
+        "//cli/test_wait:dx_test_wait",
         "//tools/testing:dx_testing",
         "@dx_crates//globset",
         "@dx_crates//serde",
         "@dx_crates//serde_json",
-        "@dx_crates//tempfile",
     ],
 )
 
@@ -156,7 +144,10 @@ rust_test(
 
 real_source_target(
     name = "corpus_starlark",
-    starlark_srcs = ["BUILD.bazel"],
+    starlark_srcs = [
+        "BUILD.bazel",
+        "lock_tool.bzl",
+    ],
     tags = ["corpus"],
 )
 

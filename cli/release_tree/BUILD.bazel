@@ -1,7 +1,7 @@
+load("//cli/launcher:subcommand_binary.bzl", "subcommand_binary")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-load("//tools/testing:subcommand_test.bzl", "subcommand_test")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -16,27 +16,19 @@ rust_library(
     visibility = ["//cli/cli:__pkg__"],
     deps = [
         "//cli/error:dx_error",
-        "//cli/os_sys_core:dx_os_sys_core",
+        "//core/quality/tool_sys:dx_tool_sys",
     ],
 )
 
-rust_binary(
+subcommand_binary(
     name = "release_tree_subcommand",
-    srcs = ["src/bin_release_tree_subcommand.rs"],
-    crate_name = "release_tree_subcommand",
-    crate_root = "src/bin_release_tree_subcommand.rs",
-    visibility = ["//visibility:public"],
-    deps = [":release_tree"],
-)
-
-subcommand_test(
-    name = "release_tree_subcommand_test",
-    args = [
+    entry = "release_tree::run_process",
+    lib = ":release_tree",
+    subcommand = "release_tree",
+    test_args = [
         ".",
         "--dx-unknown-flag",
     ],
-    binary = ":release_tree_subcommand",
-    subcommand = "release_tree",
 )
 
 rust_test(
@@ -52,8 +44,8 @@ rust_test(
     crate_root = "src/lib.rs",
     deps = [
         "//cli/error:dx_error",
-        "//cli/os_sys_core:dx_os_sys_core",
         "//cli/test_scratch:dx_test_scratch",
+        "//core/quality/tool_sys:dx_tool_sys",
     ],
 )
 

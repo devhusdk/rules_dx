@@ -3,7 +3,6 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = [
-    "//:__pkg__",
     "//rust:__subpackages__",
     "//tools/ci:__pkg__",
 ])
@@ -66,21 +65,11 @@ cc_import(
 )
 
 exports_files([
-    "build_script_cc_env.bzl",
     "crate_licenses.bzl",
     "crate_licenses_repo.bzl",
     "defs.bzl",
     "selene.BUILD.bazel",
-    "wasm_bindgen.bzl",
 ])
-
-exports_files(
-    [
-        "edition.bzl",
-        "probe.bzl",
-    ],
-    visibility = ["//:__subpackages__"],
-)
 
 exports_files(
     ["wasi_run.rs"],

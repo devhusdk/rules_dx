@@ -1,9 +1,10 @@
 """Shared actions of the Elixir and Erlang API doc shards: the pinned runtime reads the docs, beam_extract writes DocIr."""
 
-load("//core:rlocation.bzl", "repo_relative_path")
 load("//core/coreutils:defs.bzl", "coreutils")
 load("//erlang/private:providers.bzl", "ErlangAppInfo")
-load("//tools/docs/ir:shard.bzl", "srcs_manifest_line")
+load("//tools/docs/ir:shard.bzl", "extract_shard_action", "scratch_path", "srcs_manifest")
+
+visibility(["//tools/docs/elixir", "//tools/docs/erlang"])
 
 OTP_TOOLCHAIN = Label("//erlang:exec_toolchain_type")
 ELIXIR_TOOLCHAIN = Label("//elixir:toolchain_type")
@@ -23,27 +24,18 @@ def beam_dirs(app):
         files.extend(dep[ErlangAppInfo].beam)
     return files
 
-def _manifest(ctx, stem, files):
-    manifest = ctx.actions.declare_file(stem + ".srcs.tsv")
-    ctx.actions.write(manifest, "".join(sorted([srcs_manifest_line(f.path, repo_relative_path(f.short_path), not f.is_source) for f in files])))
-    return manifest
-
 def beam_shard_action(ctx, language, srcs, dep_beams, package, stem, runner, extract_tool, driver = None):
     """Runs the pinned runtime over the sources and the extractor over its JSON."""
-    manifest = _manifest(ctx, stem, srcs)
+    manifest = srcs_manifest(ctx, stem, srcs)
     json = ctx.actions.declare_file(stem + ".dump.json")
     applets = coreutils(ctx)
     args = ctx.actions.args()
     inputs = srcs + dep_beams + [manifest]
-    outputs = [json]
-    scratch = None
     if language == "elixir":
-        scratch = ctx.actions.declare_directory(stem + ".beam_scratch")
-        outputs.append(scratch)
         for f in dep_beams:
             args.add("--pa", f.path if f.is_directory else f.dirname)
         args.add("--srcs", manifest)
-        args.add("--scratch", scratch.path + "/beams")
+        args.add("--scratch", scratch_path(json, stem, ".beam_scratch"))
         args.add("--out", json)
     else:
         inputs.append(driver)
@@ -54,26 +46,12 @@ def beam_shard_action(ctx, language, srcs, dep_beams, package, stem, runner, ext
         executable = runner,
         arguments = [args],
         inputs = depset(inputs, transitive = [applets.files]),
-        outputs = outputs,
+        outputs = [json],
         env = {"LANG": "C.UTF-8", "LC_ALL": "C.UTF-8", "PATH": applets.path},
         mnemonic = "DxDocs" + language.capitalize(),
         progress_message = "Reading " + language.capitalize() + " API docs for %{label}",
         use_default_shell_env = False,
         toolchain = None,
     )
-    shard = ctx.actions.declare_file(stem + ".ir.pb")
-    extract = ctx.actions.args()
-    extract.add("beam_extract")
-    extract.add("--json", json)
-    extract.add("--package", package)
-    extract.add("--out", shard)
-    ctx.actions.run(
-        executable = extract_tool,
-        arguments = [extract],
-        inputs = [json],
-        outputs = [shard],
-        mnemonic = "DxDocsBeamExtract",
-        toolchain = None,
-        progress_message = "Extracting " + language.capitalize() + " API docs for %{label}",
-    )
-    return struct(shard = shard, json = json, manifest = manifest, scratch = scratch)
+    shard = extract_shard_action(ctx, extract_tool, stem, "beam_extract", language.capitalize(), [("--json", json), ("--package", package)], [json])
+    return struct(shard = shard, json = json, manifest = manifest)

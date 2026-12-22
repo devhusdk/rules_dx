@@ -6,12 +6,7 @@ load("//core:platform_key.bzl", "exe_name", "strip_exe", "target_is_windows", "w
 load("//core:rlocation.bzl", "rlocation_path")
 load(":providers.bzl", "DxSubjectInfo", "display_label")
 
-DxAspectInfo = provider(
-    doc = "Aspect observations derived without subject cooperation.",
-    fields = {
-        "fields": "Observations the aspect saw.",
-    },
-)
+visibility(["//..."])
 
 DxConfigInfo = provider(
     doc = "Configuration observations a subject rule exposes to starlark_test.",
@@ -20,34 +15,13 @@ DxConfigInfo = provider(
     },
 )
 
-def _dx_aspect_note_impl(target, ctx):
-    """Derives one aspect note without subject cooperation."""
-    fields = {
-        "aspect_seen": "True",
-        "subject_label": display_label(target.label),
+def coverage_subject_settings():
+    """Returns the settings of a `bazel coverage` run, which coverage tests share so their subjects share configurations."""
+    return {
+        "//command_line_option:collect_code_coverage": True,
+        "//command_line_option:instrument_test_targets": True,
+        "//command_line_option:instrumentation_filter": "^//",
     }
-    if DxSubjectInfo in target:
-        fields["field_count"] = str(len(target[DxSubjectInfo].fields.keys()))
-        fields["has_subject"] = "True"
-    else:
-        fields["field_count"] = "0"
-        fields["has_subject"] = "False"
-    seen = []
-    for dep in getattr(ctx.rule.attr, "deps", []):
-        if DxAspectInfo in dep:
-            label = dep[DxAspectInfo].fields.get("subject_label", "")
-            if label != "":
-                seen.append(label)
-    if len(seen) > 0:
-        fields["transitive"] = ",".join(sorted(seen))
-    fields["transitive_count"] = str(len(seen))
-    return [DxAspectInfo(fields = fields)]
-
-dx_aspect_note = aspect(
-    implementation = _dx_aspect_note_impl,
-    doc = "Derives one aspect note for a target.",
-    attr_aspects = ["deps"],
-)
 
 def fake_file(**fields):
     """Builds a stand-in File with the given fields for BUILD files."""
@@ -302,10 +276,6 @@ def _observe_subjects(subjects):
             fields = target[DxSubjectInfo].fields
             for key in sorted(fields.keys()):
                 lines.append("field " + key + "=" + fields[key])
-        if DxAspectInfo in target:
-            aspect_fields = target[DxAspectInfo].fields
-            for key in sorted(aspect_fields.keys()):
-                lines.append("aspect_field " + key + "=" + aspect_fields[key])
         if DxConfigInfo in target:
             config_fields = target[DxConfigInfo].fields
             for key in sorted(config_fields.keys()):
@@ -317,22 +287,14 @@ def _analysis_test_impl(ctx):
     if len(ctx.attr.subjects) == 0:
         fail("starlark_test (analysis mode): subjects must be non-empty: " +
              "analysis tests observe subject targets")
-    if "" in ctx.attr.ignored_observations:
-        fail("starlark_test (analysis mode): ignored_observations holds an empty prefix: " +
-             "it would leave every observed line out of the comparison")
     observed = _observe_subjects(ctx.attr.subjects)
     records = _check_records(ctx)
     if ctx.attr.expected_observations != "":
         expected = ctx.attr.expected_observations
         if target_is_windows(ctx) and ctx.attr.windows_expected_observations != "":
             expected = ctx.attr.windows_expected_observations
-        compared = [
-            line
-            for line in observed
-            if not any([line.startswith(prefix) for prefix in ctx.attr.ignored_observations])
-        ]
         records.append({
-            "actual": "\n".join(compared),
+            "actual": "\n".join(observed),
             "expected": expected.strip(),
             "kind": "equal",
             "name": "observations",
@@ -367,9 +329,6 @@ _common_attrs = {
         doc = "Expected observation text used instead on Windows targets.",
         default = "",
     ),
-    "ignored_observations": attr.string_list(
-        doc = "Observed lines starting with any of these prefixes are left out of the comparison.",
-    ),
     "file_blocks": attr.label_keyed_string_dict(
         doc = "Map from file targets to JSON lists of multi-line blocks each file must contain.",
         allow_files = True,
@@ -384,7 +343,6 @@ _common_attrs = {
     ),
     "subjects": attr.label_list(
         doc = "Analysis subject targets whose fields and files are observed.",
-        aspects = [dx_aspect_note],
     ),
 }
 
@@ -454,7 +412,7 @@ _MODES = {
     "unit": _starlark_unit_test,
 }
 
-def starlark_test(name, *, mode, checks = [], subjects = [], expected_observations = "", windows_expected_observations = "", ignored_observations = [], file_checks = {}, file_blocks = {}, file_line_endings = {}, **kwargs):
+def starlark_test(name, *, mode, checks = [], subjects = [], expected_observations = "", windows_expected_observations = "", file_checks = {}, file_blocks = {}, file_line_endings = {}, **kwargs):
     """Instantiates one test target in the given mode."""
     if mode not in _MODES:
         fail("starlark_test: unknown mode '" + mode + "': want one of " +
@@ -466,14 +424,26 @@ def starlark_test(name, *, mode, checks = [], subjects = [], expected_observatio
         subjects = subjects,
         expected_observations = expected_observations,
         windows_expected_observations = windows_expected_observations,
-        ignored_observations = ignored_observations,
         file_checks = file_checks,
         file_line_endings = file_line_endings,
         file_blocks = {label: json.encode(blocks) for label, blocks in file_blocks.items()},
-        **kwargs
+        **kwargs,
     )
 
-def starlark_binary(name, *, mode, checks = [], subjects = [], expected_observations = "", windows_expected_observations = "", ignored_observations = [], file_checks = {}, file_blocks = {}, file_line_endings = {}, **kwargs):
+def load_tests(*check_functions):
+    """Makes a macro that declares one load-mode starlark_test over the checks the functions return."""
+
+    def tests(name, **kwargs):
+        starlark_test(
+            name = name,
+            mode = "load",
+            checks = [check for function in check_functions for check in function()],
+            **kwargs,
+        )
+
+    return tests
+
+def starlark_binary(name, *, mode, checks = [], subjects = [], expected_observations = "", windows_expected_observations = "", file_checks = {}, file_blocks = {}, file_line_endings = {}, **kwargs):
     """Instantiates the harness of starlark_test as a non-test executable."""
     if mode not in _BINARIES:
         fail("starlark_binary: unknown mode '" + mode + "': want one of " +
@@ -485,11 +455,10 @@ def starlark_binary(name, *, mode, checks = [], subjects = [], expected_observat
         subjects = subjects,
         expected_observations = expected_observations,
         windows_expected_observations = windows_expected_observations,
-        ignored_observations = ignored_observations,
         file_checks = file_checks,
         file_line_endings = file_line_endings,
         file_blocks = {label: json.encode(blocks) for label, blocks in file_blocks.items()},
-        **kwargs
+        **kwargs,
     )
 
 def target_test(check, **kwargs):

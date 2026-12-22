@@ -3,8 +3,11 @@ use std::fs;
 use std::io::Error;
 use std::path::{Path, PathBuf};
 
-use crate::util::{Failure, Outcome, reject, unzip, usage};
-use crate::xcode::{CODESIGN, PLUTIL, Tools, components};
+use dx_error::tool::{Failure, Outcome, reject, usage};
+
+use crate::signing::value;
+use crate::util::{in_work_dir, unzip};
+use crate::xcode::{CODESIGN, Tools, components, newest};
 
 pub const PREFIX: &str = "apple_macos_app";
 
@@ -26,7 +29,7 @@ pub struct Loads {
 struct Check<'a> {
     arch: &'a str,
     contents: PathBuf,
-    deployment: &'a str,
+    min_os: &'a str,
     name: String,
     root: PathBuf,
     tools: &'a Tools<'a>,
@@ -34,7 +37,7 @@ struct Check<'a> {
 
 impl Check<'_> {
     fn expect(&self, key: &str, plist: &Path, want: &str) -> Result<(), Failure> {
-        let got = self.value(key, plist).unwrap_or_default();
+        let got = value(self.tools, key, plist).unwrap_or_default();
         if got == want {
             Ok(())
         } else {
@@ -67,7 +70,7 @@ impl Check<'_> {
                 "framework {framework}.framework has no Info.plist"
             )));
         };
-        let inner = self.value("CFBundleExecutable", &plist).unwrap_or_default();
+        let inner = value(self.tools, "CFBundleExecutable", &plist).unwrap_or_default();
         if inner.is_empty() || !base.join(&inner).is_file() {
             return Err(reject(format!(
                 "framework {framework}.framework has no executable '{inner}'"
@@ -114,10 +117,10 @@ impl Check<'_> {
         if minos.is_empty() {
             return Err(reject(format!("{rel} declares no minimum macOS version")));
         }
-        if components(minos) > components(self.deployment) {
+        if components(minos) > components(self.min_os) {
             return Err(reject(format!(
-                "{rel} needs macOS {minos}, above the app deployment {}",
-                self.deployment
+                "{rel} needs macOS {minos}, above the app min_os {}",
+                self.min_os
             )));
         }
         for rpath in &found.rpaths {
@@ -151,15 +154,6 @@ impl Check<'_> {
         }
         Ok(Some(minos.to_owned()))
     }
-
-    fn value(&self, key: &str, plist: &Path) -> Option<String> {
-        let out = self.tools.tool(
-            PLUTIL,
-            &["-extract", key, "raw", "-o", "-", &plist.to_string_lossy()],
-        );
-        out.success()
-            .then(|| out.stdout.trim_end_matches('\n').to_owned())
-    }
 }
 
 #[must_use]
@@ -186,16 +180,6 @@ pub fn parse_loads(text: &str) -> Loads {
         }
     }
     found
-}
-
-fn newest(versions: &[String]) -> &str {
-    versions.iter().fold("", |best, version| {
-        if best.is_empty() || components(version) > components(best) {
-            version
-        } else {
-            best
-        }
-    })
 }
 
 fn quote(text: &str) -> String {
@@ -255,13 +239,13 @@ fn check_plist(
     bundle_id: &str,
     executable: &str,
     version: &str,
-    deployment: &str,
+    min_os: &str,
 ) -> Result<(), Failure> {
     check.expect("CFBundleIdentifier", plist, bundle_id)?;
     check.expect("CFBundleExecutable", plist, executable)?;
     check.expect("CFBundleShortVersionString", plist, version)?;
     check.expect("CFBundleVersion", plist, version)?;
-    check.expect("LSMinimumSystemVersion", plist, deployment)?;
+    check.expect("LSMinimumSystemVersion", plist, min_os)?;
     check.expect("CFBundlePackageType", plist, "APPL")?;
     check.expect("CFBundleSupportedPlatforms.0", plist, "MacOSX")
 }
@@ -355,7 +339,7 @@ fn verify(tools: &Tools<'_>, args: &[String], scratch: &Path) -> Result<(), Fail
         executable,
         bundle_id,
         version,
-        deployment,
+        min_os,
         arch,
         xcode,
         sdk_version,
@@ -365,7 +349,7 @@ fn verify(tools: &Tools<'_>, args: &[String], scratch: &Path) -> Result<(), Fail
     ] = args
     else {
         return Err(usage(
-            "usage: apple_ops macos-app-check <identity> <zip> <archive> <name> <extension> <executable> <bundle-id> <version> <deployment> <arch> <xcode> <sdk-version> <frameworks> <plugins> <resources>",
+            "usage: apple_ops macos-app-check <identity> <zip> <archive> <name> <extension> <executable> <bundle-id> <version> <min-os> <arch> <xcode> <sdk-version> <frameworks> <plugins> <resources>",
         ));
     };
     let tree = scratch.join("tree");
@@ -386,14 +370,14 @@ fn verify(tools: &Tools<'_>, args: &[String], scratch: &Path) -> Result<(), Fail
     let check = Check {
         arch,
         contents: contents.clone(),
-        deployment,
+        min_os,
         name: bundle,
         root,
         tools,
     };
-    check_plist(&check, &plist, bundle_id, executable, version, deployment)?;
+    check_plist(&check, &plist, bundle_id, executable, version, min_os)?;
     check_members(&check, executable, frameworks, plugins, resources)?;
-    let (minos, rpaths, loads) = scan_mach_o(&check)?;
+    let (linked_min, rpaths, loads) = scan_mach_o(&check)?;
     check_signature(&check)?;
     let main = contents.join("MacOS").join(executable);
     let bytes = fs::read(&main)
@@ -401,15 +385,15 @@ fn verify(tools: &Tools<'_>, args: &[String], scratch: &Path) -> Result<(), Fail
     let sha = dx_digest::sha256_hex(&bytes);
 
     let text = format!(
-        "{{\n  \"identity\": {{\n    \"bundle_id\": {},\n    \"executable\": {},\n    \"version\": {},\n    \"deployment\": {}\n  }},\n  \"target\": {{\n    \"arch\": {},\n    \"platform\": \"macosx\",\n    \"sdk_version\": {},\n    \"xcode\": {},\n    \"minos\": {}\n  }},\n  \"linkage\": {{\n    \"rpaths\": {},\n    \"loads\": {}\n  }},\n  \"contents\": {{\n    \"frameworks\": {},\n    \"plugins\": {},\n    \"resources\": {}\n  }},\n  \"signing\": {{\n    \"signature\": \"adhoc\",\n    \"executable_sha256\": {}\n  }}\n}}\n",
+        "{{\n  \"identity\": {{\n    \"bundle_id\": {},\n    \"executable\": {},\n    \"version\": {},\n    \"min_os\": {}\n  }},\n  \"target\": {{\n    \"arch\": {},\n    \"platform\": \"macosx\",\n    \"sdk_version\": {},\n    \"xcode\": {},\n    \"minos\": {}\n  }},\n  \"linkage\": {{\n    \"rpaths\": {},\n    \"loads\": {}\n  }},\n  \"contents\": {{\n    \"frameworks\": {},\n    \"plugins\": {},\n    \"resources\": {}\n  }},\n  \"signing\": {{\n    \"signature\": \"adhoc\",\n    \"executable_sha256\": {}\n  }}\n}}\n",
         quote(bundle_id),
         quote(executable),
         quote(version),
-        quote(deployment),
+        quote(min_os),
         quote(arch),
         quote(sdk_version),
         quote(xcode),
-        quote(&minos),
+        quote(&linked_min),
         array(rpaths.iter().map(String::as_str)),
         array(loads.iter().map(String::as_str)),
         array(names(frameworks)),
@@ -429,15 +413,5 @@ fn verify(tools: &Tools<'_>, args: &[String], scratch: &Path) -> Result<(), Fail
 
 #[inline]
 pub fn run(tools: &Tools<'_>, args: &[String]) -> Outcome {
-    let identity = args.first().map_or("", String::as_str);
-    let scratch = PathBuf::from(format!("{identity}.scratch"));
-    dx_atomic_fs::discard_dir(&scratch);
-    let result = verify(tools, args, &scratch);
-    dx_atomic_fs::discard_dir(&scratch);
-    if result.is_err()
-        && let Some(out) = args.get(1)
-    {
-        dx_atomic_fs::discard_file(out);
-    }
-    result.map(|()| 0)
+    in_work_dir(args, |scratch| verify(tools, args, scratch))
 }

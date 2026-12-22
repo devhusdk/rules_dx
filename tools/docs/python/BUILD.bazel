@@ -6,10 +6,7 @@ load("//tools/visibility:visibility.bzl", "VIS_TOOLS", "VIS_TOOLS_PUBLIC")
 package(default_visibility = VIS_TOOLS_PUBLIC)
 
 exports_files(
-    [
-        "defs.bzl",
-        "shard.bzl",
-    ],
+    ["defs.bzl"],
     visibility = VIS_TOOLS,
 )
 
@@ -42,6 +39,7 @@ real_source_target(
         "BUILD.bazel",
         "aspect.bzl",
         "defs.bzl",
+        "min_os_tests.bzl",
         "shard.bzl",
     ],
     tags = ["corpus"],

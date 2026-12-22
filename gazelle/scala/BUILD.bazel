@@ -1,6 +1,6 @@
-load("@gazelle//:def.bzl", "gazelle_generation_test")
 load("@rules_go//go:def.bzl", "go_library", "go_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//gazelle:generation.bzl", "language_generation_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:private"])
@@ -33,21 +33,14 @@ exports_files(
     visibility = ["//gazelle/scala/tests:__pkg__"],
 )
 
-filegroup(
-    name = "generation_testdata",
-    srcs = glob(["testdata/**"]),
-    visibility = ["//gazelle/scala/tests:__pkg__"],
-)
-
-gazelle_generation_test(
+language_generation_test(
     name = "generation_test",
-    gazelle_binary = "@dx_gazelle//:gazelle",
-    tags = ["no-coverage"],
-    test_data = [":generation_testdata"],
+    testdata_visibility = ["//gazelle/scala/tests:__pkg__"],
 )
 
 go_test(
     name = "scala_test",
+    size = "small",
     srcs = [
         "lang_test.go",
         "parser_test.go",
@@ -56,8 +49,6 @@ go_test(
     deps = [
         "//gazelle/common/fixture",
         "@gazelle//config",
-        "@gazelle//resolve",
-        "@gazelle//v2/label",
         "@gazelle//v2/rule",
     ],
 )

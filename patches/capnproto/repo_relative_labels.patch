@@ -1,4 +1,5 @@
 Upstream: capnproto/capnproto#2965, capnproto/capnproto#2967
+Why: Replaces the `@capnp-cpp//` labels in the Bazel files with repository-relative ones.
 diff --git a/src/capnp/BUILD.bazel b/src/capnp/BUILD.bazel
 --- a/src/capnp/BUILD.bazel
 +++ b/src/capnp/BUILD.bazel

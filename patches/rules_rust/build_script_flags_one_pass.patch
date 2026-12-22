@@ -1,0 +1,233 @@
+Upstream: held (hermeticbuild/rules_rust)
+Why: `cargo_build_script` puts `${pwd}` before the relative paths in its C, C++ and linker flags in one pass over the flags instead of ten, one per kind of flag. The flags stay the same
+diff --git a/cargo/private/cargo_build_script.bzl b/cargo/private/cargo_build_script.bzl
+--- a/cargo/private/cargo_build_script.bzl
++++ b/cargo/private/cargo_build_script.bzl
+@@ -142,26 +142,58 @@ def _should_prefix_pwd(path):
+ 
+     return True
+ 
+-def _expects_space_separated_arg(flag):
+-    return not (flag.endswith("=") or flag.endswith(":"))
+-
+ _CLANG_FORWARDING_FLAGS = ("-Xclang", "-Xpreprocessor")
+ 
+-def _prefix_pwd_to_flag(args, flag_variations):
+-    """Prefix execroot-relative paths for flags that support both concatenated and space-separated forms (unless it ends with `=` or `:`).
++# The value follows the flag directly or, unless the flag ends with `=` or `:`, as the next argument.
++_PWD_FLAGS = tuple(sorted([
++    "--sysroot=",
++    "--sysroot",
++    "-isysroot",
++    "-resource-dir=",
++    "-resource-dir",
++    "-B",
++    "-LIBPATH=",
++    "-LIBPATH:",
++    "-LIBPATH",
++    "/LIBPATH:",
++    "/LIBPATH",
++    "-L",
++    # Only the path *to* the response file is fixed. Its contents are left untouched
++    # and won't be resolved by the compiler if they contain execroot-relative paths.
++    # Fixing its content requires reading the file at exec time from cargo_build_script_runner/bin.rs.
++    "@",
++    "-isystem",
++    "-isystem-after",
++    "-internal-isystem",
++    "-internal-externc-isystem",
++    "-cxx-isystem",
++    "-stdlib++-isystem",
++    "/imsvc",
++    "-fsanitize-ignorelist=",
++    "-imacros",
++    "-ivfsoverlay",
++    "-vfsoverlay=",
++    "-vfsoverlay",
++    "/vfsoverlay:",
++    "/vfsoverlay",
++], key = len, reverse = True))
++
++# Some cc toolchains pass object and library files to the linker without a flag
++# (e.g. hermetic LLVM passes the compiler-rt builtins archive as a positional input).
++_DIRECT_LIB_EXTENSIONS = (".a", ".o", ".so", ".dylib")
++
++def _prefix_pwd_to_flags(args):
++    """Prefix execroot-relative paths in tool arguments with ${pwd}.
+ 
+-    Handles flags like:
+-    * `-L /path` (space-separated) or `-L/path` (concatenated).
+-    * `-LIBPATH /path` (space-separated) or `-LIBPATH/path` (concatenated) or `-LIBPATH=/path` or `-LIBPATH:/path`
++    Handles the values of `_PWD_FLAGS`, such as `-L path`, `-Lpath` or `-LIBPATH:path`,
++    and object and library files passed without a flag.
+ 
+     Args:
+         args (list): List of tool arguments.
+-        flag_variations (list[str]): The flag variants to look for (e.g., ["-LIBPATH", "-L"], ["-B"], ["-isystem"], ["-resource-dir"]).
+ 
+     Returns:
+         list: The modified argument list with relative paths prefixed with ${pwd}.
+     """
+-    flags = [(flag, _expects_space_separated_arg(flag)) for flag in sorted(flag_variations, key = len, reverse = True)]
+     res = []
+     prefix_next_arg = False
+     for arg in args:
+@@ -173,43 +205,22 @@ def _prefix_pwd_to_flag(args, flag_variations):
+             res.append(arg)
+             continue
+ 
+-        handled = False
+-        new_prefix_next_arg = False
+-
+-        for flag, expects_space_separated_arg in flags:
+-            # Check for exact match first
++        is_flag_value = prefix_next_arg
++        prefix_next_arg = False
++        if arg.startswith(_PWD_FLAGS):
++            flag = [flag for flag in _PWD_FLAGS if arg.startswith(flag)][0]
++            path = arg[len(flag):].strip()
+             if arg == flag:
+-                if expects_space_separated_arg:
+-                    # Flag without '=' or ':': next arg might be space-separated path
+-                    new_prefix_next_arg = True
+-
+-                res.append(arg)
+-                handled = True
+-                break
+-
+-            # Check for concatenated form (flag with path)
+-            if arg.startswith(flag):
+-                path = arg[len(flag):].strip()
+-
+-                if _should_prefix_pwd(path):
+-                    res.append("{}${{pwd}}/{}".format(flag, path))
+-                else:
+-                    res.append(arg)
+-                handled = True
+-                break
+-
+-            # Check for space-separated form (only for flags without '=' or ':').
++                prefix_next_arg = not flag.endswith(("=", ":"))
++            elif _should_prefix_pwd(path):
++                arg = "{}${{pwd}}/{}".format(flag, path)
++        elif is_flag_value or arg.endswith(_DIRECT_LIB_EXTENSIONS):
+             # A leading '-' means the flag's value was omitted and this is
+             # actually the next flag, not a path; leave it untouched.
+-            if expects_space_separated_arg and prefix_next_arg and not arg.strip().startswith("-") and _should_prefix_pwd(arg.strip()):
+-                res.append("${{pwd}}/{}".format(arg.strip()))
+-                handled = True
+-                break
+-
+-        if not handled:
+-            res.append(arg)
+-
+-        prefix_next_arg = new_prefix_next_arg
++            path = arg.strip()
++            if not path.startswith("-") and _should_prefix_pwd(path):
++                arg = "${{pwd}}/{}".format(path)
++        res.append(arg)
+ 
+     return res
+ 
+@@ -233,90 +244,10 @@ def _prefix_pwd_to_paths(args):
+             res.append(path)
+     return res
+ 
+-def _pwd_flags_sysroot(args):
+-    """Prefix execroot-relative paths in --sysroot= arguments with ${pwd}."""
+-    return _prefix_pwd_to_flag(args, ["--sysroot=", "--sysroot", "-isysroot"])
+-
+-def _pwd_flags_fsanitize_ignorelist(args):
+-    """Prefix execroot-relative paths in -fsanitize-ignorelist= arguments with ${pwd}."""
+-    return _prefix_pwd_to_flag(args, ["-fsanitize-ignorelist="])
+-
+-def _pwd_flags_isystem(args):
+-    """Prefix execroot-relative paths in -isystem-like arguments with ${pwd}."""
+-    return _prefix_pwd_to_flag(args, ["-isystem", "-isystem-after", "-internal-isystem", "-internal-externc-isystem", "-cxx-isystem", "-stdlib++-isystem", "/imsvc"])
+-
+-def _pwd_flags_L(args):
+-    """Prefix execroot-relative paths in -L arguments with ${pwd}."""
+-    return _prefix_pwd_to_flag(args, ["-LIBPATH=", "-LIBPATH:", "-LIBPATH", "/LIBPATH:", "/LIBPATH", "-L"])
+-
+-def _pwd_flags_B(args):
+-    """Prefix execroot-relative paths in -B arguments with ${pwd}."""
+-    return _prefix_pwd_to_flag(args, ["-B"])
+-
+-def _pwd_flags_compiler_response_file(args):
+-    """Prefix execroot-relative compiler response file paths with ${pwd}."""
+-
+-    # Only the path *to* the response file is fixed. Its contents are left untouched
+-    # and won't be resolved by the compiler if they contain execroot-relative paths.
+-    # Fixing its content requires reading the file at exec time from cargo_build_script_runner/bin.rs.
+-    return _prefix_pwd_to_flag(args, ["@"])
+-
+-def _pwd_flags_resource_dir(args):
+-    """Prefix execroot-relative paths in -resource-dir arguments with ${pwd}."""
+-    return _prefix_pwd_to_flag(args, ["-resource-dir=", "-resource-dir"])
+-
+-def _pwd_flags_imacros(args):
+-    """Prefix execroot-relative paths in -imacros arguments with ${pwd}."""
+-    return _prefix_pwd_to_flag(args, ["-imacros"])
+-
+-def _pwd_flags_vfsoverlay(args):
+-    """Prefix execroot-relative paths in VFS overlay arguments with ${pwd}."""
+-    return _prefix_pwd_to_flag(args, ["-ivfsoverlay", "-vfsoverlay=", "-vfsoverlay", "/vfsoverlay:", "/vfsoverlay"])
+-
+-_DIRECT_LIB_EXTENSIONS = (".a", ".o", ".so", ".dylib")
+-
+-def _pwd_flags_direct_libs(args):
+-    """Prefix execroot-relative object/library file arguments with ${pwd}.
+-
+-    Handles bare object and library file paths passed directly to the linker
+-    without any associated flag (e.g. a positional path to
+-    libclang_rt.builtins.a, or a positional .o/.so/.dylib). These are emitted
+-    by some cc toolchains (e.g. hermetic LLVM passing the compiler-rt builtins
+-    archive as a positional input) and would otherwise stay execroot-relative
+-    and fail to resolve from the build script's working directory.
+-
+-    Args:
+-        args (list): List of tool arguments.
+-
+-    Returns:
+-        list: The modified argument list with relative object/library file
+-            paths prefixed with ${pwd}.
+-    """
+-    res = []
+-    for arg in args:
+-        if not arg.startswith("-") and _should_prefix_pwd(arg) and arg.endswith(_DIRECT_LIB_EXTENSIONS):
+-            res.append("${{pwd}}/{}".format(arg))
+-        else:
+-            res.append(arg)
+-    return res
+-
+ def _pwd_paths(args):
+     """Prefix execroot-relative paths with ${pwd}."""
+     return _prefix_pwd_to_paths(args)
+ 
+-_PWD_FLAG_PASSES = [
+-    _pwd_flags_sysroot,
+-    _pwd_flags_resource_dir,
+-    _pwd_flags_B,
+-    _pwd_flags_L,
+-    _pwd_flags_compiler_response_file,
+-    _pwd_flags_isystem,
+-    _pwd_flags_fsanitize_ignorelist,
+-    _pwd_flags_imacros,
+-    _pwd_flags_vfsoverlay,
+-    _pwd_flags_direct_libs,
+-]
+-
+ def _rebase_json_vfs_flags(args, overlays, runfiles_dir):
+     """Copy JSON overlays at execution time before changing the working directory."""
+     result = []
+@@ -350,9 +281,7 @@ def _pwd_flags(args, overlays = None, runfiles_dir = None):
+     clang_cl_prefix = "/clang:"
+     clang_cl_wrapped = [arg.startswith(clang_cl_prefix) for arg in args]
+     args = [arg[len(clang_cl_prefix):] if clang_cl_wrapped[i] else arg for i, arg in enumerate(args)]
+-
+-    for pwd_flags_pass in _PWD_FLAG_PASSES:
+-        args = pwd_flags_pass(args)
++    args = _prefix_pwd_to_flags(args)
+ 
+     if overlays != None:
+         args = _rebase_json_vfs_flags(args, overlays, runfiles_dir)

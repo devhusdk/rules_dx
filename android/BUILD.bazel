@@ -1,4 +1,4 @@
-load("@bazel_skylib//rules:common_settings.bzl", "int_setting", "string_flag")
+load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//android/private/sdk:emulator.bzl", "declared_emulator")
 load("//core:platform_key.bzl", "platform_constraints")
@@ -10,7 +10,6 @@ exports_files([
     "README.md",
     "defs.bzl",
     "extensions.bzl",
-    "repositories.bzl",
     "lang.json",
     "pins.json",
 ])
@@ -18,12 +17,6 @@ exports_files([
 alias(
     name = "llvm_readelf",
     actual = "@android_ndk_toolchain//:llvm_readelf",
-)
-
-int_setting(
-    name = "api_level",
-    build_setting_default = 0,
-    visibility = ["//android:__subpackages__"],
 )
 
 string_flag(
@@ -42,32 +35,12 @@ declared_emulator(
 )
 
 platform(
-    name = "android_device",
-    constraint_values = platform_constraints("android_arm64"),
-)
-
-platform(
-    name = "android_emulator",
-    constraint_values = platform_constraints("android_x86_64"),
-)
-
-platform(
     name = "arm64-v8a",
     constraint_values = platform_constraints("android_arm64"),
 )
 
 platform(
     name = "x86_64",
-    constraint_values = platform_constraints("android_x86_64"),
-)
-
-config_setting(
-    name = "is_device",
-    constraint_values = platform_constraints("android_arm64"),
-)
-
-config_setting(
-    name = "is_emulator",
     constraint_values = platform_constraints("android_x86_64"),
 )
 
@@ -85,6 +58,7 @@ real_source_target(
     name = "corpus_markdown",
     markdown_siblings = [
         "//android/tests/fixtures/adopt_android:README.md",
+        "//platforms:README.md",
     ],
     markdown_srcs = ["README.md"],
     tags = ["corpus"],
@@ -97,7 +71,6 @@ real_source_target(
         "BUILD.bazel",
         "defs.bzl",
         "extensions.bzl",
-        "repositories.bzl",
     ],
     tags = ["corpus"],
     visibility = ["//:__subpackages__"],

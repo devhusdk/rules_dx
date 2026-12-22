@@ -185,20 +185,9 @@
   "pins": [
     "pins.json"
   ],
-  "entry_points": [
-    "perl_library",
-    "perl_binary",
-    "perl_test",
-    "perl_bench",
-    "perl_doc_shard"
-  ],
   "quality": {
     "bzl": "perl/private/quality:perl.bzl",
-    "classes": [
-      "perl"
-    ],
     "defaults": {
-      "audit": [],
       "format": [],
       "lint": [
         "perlcritic",
@@ -210,23 +199,12 @@
       ".pl",
       ".pm"
     ],
-    "aspects": {
-      "format": [
-        "real_perl_format_aspect"
-      ],
-      "lint": [
-        "real_perl_lint_aspect"
-      ]
-    }
+    "capabilities": [
+      "format",
+      "lint"
+    ]
   },
   "docs": {
-    "bzl": "tools/docs/perl:aspect.bzl",
-    "file_extensions": [
-      ".pl",
-      ".pm"
-    ],
-    "aspects": [
-      "real_perl_docs_aspect"
-    ]
+    "bzl": "tools/docs/perl:aspect.bzl"
   }
 }

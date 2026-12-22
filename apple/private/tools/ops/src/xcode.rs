@@ -1,9 +1,13 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::util::{Cmd, Env, Failure, Output, Runner, missing, usage};
+use dx_error::tool::{Failure, missing, usage};
+
+use crate::signing::app_bundles;
+use crate::util::{Cmd, Env, Output, Runner};
 
 pub const XCRUN: &str = "/usr/bin/xcrun";
+pub const XCODE_SELECT: &str = "/usr/bin/xcode-select";
 pub const CODESIGN: &str = "/usr/bin/codesign";
 pub const SECURITY: &str = "/usr/bin/security";
 pub const PLUTIL: &str = "/usr/bin/plutil";
@@ -66,7 +70,15 @@ impl Tools<'_> {
     #[must_use]
     #[inline]
     pub fn xcrun_inherit(&self, args: &[&str]) -> Option<i32> {
-        self.runner.inherit(&self.cmd(XCRUN, args))
+        self.xcrun_inherit_with(args, Vec::new())
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn xcrun_inherit_with(&self, args: &[&str], env: Vec<(String, String)>) -> Option<i32> {
+        let mut cmd = self.cmd(XCRUN, args);
+        cmd.env.extend(env);
+        self.runner.inherit(&cmd)
     }
 }
 
@@ -88,6 +100,16 @@ pub(crate) fn components(version: &str) -> [u64; 3] {
         }
     }
     found
+}
+
+pub(crate) fn newest(versions: &[String]) -> &str {
+    versions.iter().fold("", |best, version| {
+        if best.is_empty() || components(version) > components(best) {
+            version
+        } else {
+            best
+        }
+    })
 }
 
 #[must_use]
@@ -122,22 +144,13 @@ pub fn developer_dir(
     {
         return Ok(preset);
     }
-    let mut apps: Vec<PathBuf> = fs::read_dir(applications)
-        .map(|entries| {
-            entries
-                .filter_map(Result::ok)
-                .map(|entry| entry.path())
-                .filter(|path| path.extension().is_some_and(|end| end == "app"))
-                .collect()
-        })
-        .unwrap_or_default();
-    apps.sort();
-    apps.into_iter()
+    app_bundles(applications)
+        .into_iter()
         .map(|app| app.join("Contents/Developer"))
         .find(|dir| installed(dir, version))
         .ok_or_else(|| {
             missing(format!(
-                "Xcode {version} is not installed under {}; install it or select another xcode_version",
+                "Xcode {version} is not installed under {}; install it or select another one with apple.xcode",
                 applications.display()
             ))
         })

@@ -1,7 +1,7 @@
 load("@rules_dx//php:defs.bzl", "php_binary", "php_library", "php_test")
 load("@rules_dx//php/private:defs.bzl", "PHP_COMPATIBLE_WITH")
 load("@rules_dx//php/private:php.bzl", "php_autoload_tree")
-load("//php/private/quality:corpus.bzl", "php_corpus")
+load("//core/quality:fixtures.bzl", "real_source_target")
 
 # gazelle:exclude bin
 # gazelle:dx_external composer //php/tests/fixtures/composer/composer.lock.json php_fixture_vendor
@@ -35,6 +35,17 @@ php_library(
     deps = [
         ":factory",
         "@php_fixture_vendor//symfony/deprecation-contracts",
+    ],
+)
+
+php_library(
+    name = "factory_type_dirty",
+    testonly = True,
+    srcs = ["src/Fixture/FactoryTypeDirty.php"],
+    tags = ["manual"],
+    deps = [
+        "@php_fixture_vendor//psr/http-factory",
+        "@php_fixture_vendor//psr/http-message",
     ],
 )
 
@@ -90,7 +101,7 @@ php_test(
     for copy in ("a", "b")
 ]
 
-php_corpus(
+real_source_target(
     name = "corpus_starlark",
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],

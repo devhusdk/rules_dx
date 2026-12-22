@@ -1,16 +1,17 @@
 package swift
 
 import (
+	"maps"
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
 )
 
 var (
-	importLine = regexp.MustCompile(`(?m)^[ \t]*(?:@\w+(?:\([^)]*\))?[ \t]+|(?:public|internal|package|private|fileprivate)[ \t]+)*import[ \t]+(?:(?:typealias|struct|class|enum|protocol|let|var|func)[ \t]+)?([A-Za-z_][A-Za-z0-9_]*)`)
-	mainAttr   = regexp.MustCompile(`(?m)^[ \t]*(?:@\w+(?:\([^)]*\))?[ \t]+)*@main\b`)
+	importLine = regexp.MustCompile(`(?m)(?:^|;)[ \t]*(?:@\w+(?:\([^)]*\))?[ \t]+|(?:public|internal|package|private|fileprivate)[ \t]+)*import[ \t]+(?:(?:typealias|struct|class|enum|protocol|let|var|func)[ \t]+)?\x60?([\p{L}_][\p{L}\p{N}_]*)`)
+	mainAttr   = regexp.MustCompile(`(?m)(?:^|;)[ \t]*(?:@\w+(?:\([^)]*\))?[ \t]+)*@main\b`)
 )
 
 func codeOnly(content []byte) string {
@@ -142,12 +143,7 @@ func Parse(content []byte) common.ParsedSource {
 	for _, m := range importLine.FindAllStringSubmatch(code, -1) {
 		set[m[1]] = struct{}{}
 	}
-	out := make([]string, 0, len(set))
-	for name := range set {
-		out = append(out, name)
-	}
-	sort.Strings(out)
-	return common.ParsedSource{Main: mainAttr.MatchString(code), Imports: out}
+	return common.ParsedSource{Main: mainAttr.MatchString(code), Imports: slices.Sorted(maps.Keys(set))}
 }
 
 func IsEntryFile(name string) bool { return strings.EqualFold(name, "main.swift") }

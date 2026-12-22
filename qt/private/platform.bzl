@@ -1,13 +1,13 @@
 """The Qt platform an executable or bundle builds for."""
 
-load("//core:platform.bzl", "HOST_BUILD_SETTINGS", "host_build", "single_platform_error")
+load("//core:platform.bzl", "HOST_BUILD_SETTINGS", "host_build", "platform_labels", "single_platform_error")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//qt/private/toolchain:pins.bzl", "CELLS")
 load("//qt/private/toolchain:repos.bzl", "qualified_cells")
 
 visibility("public")
 
-_COMPILER = str(Label("//cc:compiler"))
+_TARGET_COMPILER = str(Label("//cc:target_compiler"))
 
 _FEATURES = "//command_line_option:features"
 
@@ -24,9 +24,13 @@ QT_PLATFORMS = {
     for cell in qualified_cells()
 }
 
-QT_MSVC_PLATFORM_FLAGS = ["--{}=msvc".format(_COMPILER)]
+QT_MSVC_PLATFORM_FLAGS = ["--{}=msvc".format(_TARGET_COMPILER)]
 
 _PLATFORM_COMPILERS = {QT_PLATFORMS[cell]: CELLS[cell].layout.compiler for cell in QT_PLATFORMS}
+
+def qt_platform_labels(platforms):
+    """Returns the platform labels a Qt macro's platforms list names, using the Qt platform of a name that has one."""
+    return [QT_PLATFORMS.get(platform) or str(platform_labels([platform])[0]) for platform in platforms]
 
 def qt_host_cell(constraints):
     """Returns the qualified Qt cell of a host with constraints, or ""."""
@@ -47,7 +51,7 @@ def qt_platform_settings(settings, platforms):
     """Returns the compiler a Qt platform in platforms builds with, and the features with libstdc++ runtime linking restored."""
     compiler = _PLATFORM_COMPILERS.get(platforms[0], "") if platforms else ""
     return {
-        _COMPILER: compiler or settings[_COMPILER],
+        _TARGET_COMPILER: compiler or settings[_TARGET_COMPILER],
         _FEATURES: [f for f in settings[_FEATURES] if f != _NO_STATIC_RUNTIMES],
     }
 
@@ -63,12 +67,12 @@ def _qt_platform_transition_impl(settings, attr):
 
 QT_PLATFORM_TRANSITION = transition(
     implementation = _qt_platform_transition_impl,
-    inputs = HOST_BUILD_SETTINGS + [_COMPILER, _FEATURES, _HOST_CELL],
-    outputs = [_PLATFORMS, _COMPILER, _FEATURES],
+    inputs = HOST_BUILD_SETTINGS + [_TARGET_COMPILER, _FEATURES, _HOST_CELL],
+    outputs = [_PLATFORMS, _TARGET_COMPILER, _FEATURES],
 )
 
 QT_PLATFORMS_ATTR = {
     "platforms": attr.string_list(
-        doc = "Platform label to build for. Defaults to the Qt platform of the host on a host build, else the current target platform.",
+        doc = "Label of the one platform to build for. Defaults to the Qt platform of the host on a host build, else the current target platform.",
     ),
 }

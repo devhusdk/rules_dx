@@ -4,9 +4,11 @@ use std::{env, fs, thread};
 pub use dx_adopt::platform_key;
 use dx_host_env::Arch;
 use dx_path::host::Os;
+use dx_platforms::HOST_PLATFORMS;
 use dx_shim::protocol;
 
-fn display_host(os: &str, arch: &str) -> String {
+fn display_host(key: &str) -> String {
+    let (os, arch) = key.split_once('_').unwrap_or((key, ""));
     let label = Os::parse(os).map_or(os, |known| known.label());
     let cpu = Arch::parse(arch).map_or(arch, |known| known.as_str());
     format!("{label} {cpu}")
@@ -20,10 +22,7 @@ pub fn host_refusal() -> Option<String> {
 }
 
 fn qualified_host_list() -> String {
-    let names: Vec<String> = qualified_hosts()
-        .iter()
-        .map(|&(os, arch)| display_host(os, arch))
-        .collect();
+    let names = HOST_PLATFORMS.map(display_host);
     match names.split_last() {
         Some((last, rest)) if !rest.is_empty() => format!("{}, and {last}", rest.join(", ")),
         Some((last, _)) => last.clone(),
@@ -32,35 +31,14 @@ fn qualified_host_list() -> String {
 }
 
 #[must_use]
-pub(crate) const fn qualified_hosts() -> &'static [(&'static str, &'static str)] {
-    &[
-        ("linux", "x86_64"),
-        ("linux", "aarch64"),
-        ("macos", "aarch64"),
-        ("macos", "x86_64"),
-        ("windows", "x86_64"),
-        ("windows", "aarch64"),
-    ]
-}
-
-#[must_use]
 #[inline]
 pub fn refusal(os: &str, arch: &str) -> Option<String> {
-    match platform_key(os, arch) {
-        Some(key) if supported_execution_keys().iter().any(|known| known == key) => None,
-        _ => Some(format!(
-            "{os}/{arch} is not a supported host; dx runs on {} (unsupported_platform)",
+    platform_key(os, arch).is_none().then(|| {
+        format!(
+            "{os}/{arch} is not a supported host; dx runs on {}",
             qualified_host_list()
-        )),
-    }
-}
-
-#[must_use]
-pub(crate) fn supported_execution_keys() -> Vec<String> {
-    qualified_hosts()
-        .iter()
-        .filter_map(|&(os, arch)| platform_key(os, arch).map(str::to_owned))
-        .collect()
+        )
+    })
 }
 
 #[must_use]
@@ -68,7 +46,7 @@ pub(crate) fn supported_execution_keys() -> Vec<String> {
 pub fn bench_host() -> String {
     let (os, arch) = protocol::host_platform();
     let model = match os {
-        "macos" => dx_process_core::host::read_sysctl("machdep.cpu.brand_string"),
+        "macos" => dx_os_sys::host::cpu_brand(),
         "windows" => env::var("PROCESSOR_IDENTIFIER").ok(),
         _ => fs::read_to_string("/proc/cpuinfo")
             .ok()
@@ -111,6 +89,7 @@ fn bench_host_class(os: &str, arch: &str, model: &str, cores: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use core::ffi::CStr;
     use dx_adopt::status;
     use dx_shim::protocol::effective_arch;
 
@@ -149,8 +128,14 @@ mod tests {
     }
 
     #[test]
-    fn bench_host_is_a_plain_slug() {
+    fn bench_host_is_a_plain_slug_that_starts_with_the_platform() {
         let host = bench_host();
+        let (os, arch) = protocol::host_platform();
+        let key = platform_key(os, arch).expect("a qualified host");
+        assert!(
+            host.starts_with(&format!("{}-", key.replacen('_', "-", 1))),
+            "{host}"
+        );
         assert!(
             host.chars().all(|ch| ch.is_ascii_lowercase()
                 || ch.is_ascii_digit()
@@ -161,69 +146,23 @@ mod tests {
 
     #[test]
     fn adopt_status_accepts_every_qualified_host() {
-        for &(os, arch) in qualified_hosts() {
-            assert_eq!(
-                status::host_check(os, arch).status,
-                "ok",
-                "dx status must accept qualified host {os}/{arch}"
-            );
+        for host in HOST_PLATFORMS {
+            let (os, arch) = host.split_once('_').expect("os and arch");
+            assert_eq!(refusal(os, arch), None, "{host}");
+            assert_eq!(status::host_check(os, arch).status, "ok", "{host}");
         }
     }
 
     #[test]
-    fn arm64_host_is_qualified() {
-        assert_eq!(refusal("linux", "aarch64"), None);
-    }
-
-    #[test]
-    fn canonical_keys_match_supported_execution_set() {
-        assert_eq!(
-            supported_execution_keys(),
-            vec![
-                "linux_x86_64".to_owned(),
-                "linux_arm64".to_owned(),
-                "macos_arm64".to_owned(),
-                "macos_x86_64".to_owned(),
-                "windows_x86_64".to_owned(),
-                "windows_arm64".to_owned()
-            ]
-        );
+    fn platform_key_reads_the_names_other_tools_give_a_host() {
         assert_eq!(platform_key("linux", "aarch64"), Some("linux_arm64"));
         assert_eq!(platform_key("darwin", "arm64"), Some("macos_arm64"));
         assert_eq!(platform_key("solaris", "sparc"), None);
     }
 
     #[test]
-    fn host_refusal_agrees_with_host_refusal_contract() {
-        let (os, arch) = protocol::host_platform();
-        assert_eq!(host_refusal(), refusal(os, arch));
-    }
-
-    #[test]
-    fn intel_mac_runs_as_x86_64() {
-        for set in [
-            &[][..],
-            &[("hw.optional.arm64", "0"), ("sysctl.proc_translated", "0")][..],
-        ] {
-            let arch = effective_arch("macos", "x86_64", &sysctl_with(set));
-            assert_eq!(arch, "x86_64");
-            assert_eq!(refusal("macos", arch), None);
-        }
-    }
-
-    #[test]
-    fn macos_arm64_host_is_qualified() {
-        assert_eq!(refusal("macos", "aarch64"), None);
-    }
-
-    #[test]
-    fn macos_x86_64_host_is_qualified() {
-        assert_eq!(refusal("macos", "x86_64"), None);
-    }
-
-    #[test]
     fn other_hosts_ignore_sysctl() {
-        let never = |key: &str| -> Option<String> { panic!("sysctl {key} probed") };
+        let never = |name: &CStr| -> bool { panic!("sysctl {name:?} probed") };
         for (os, arch) in [
             ("linux", "x86_64"),
             ("linux", "aarch64"),
@@ -235,75 +174,33 @@ mod tests {
     }
 
     #[test]
-    fn qualified_set_matches_released_hosts() {
-        assert_eq!(
-            qualified_hosts(),
-            &[
-                ("linux", "x86_64"),
-                ("linux", "aarch64"),
-                ("macos", "aarch64"),
-                ("macos", "x86_64"),
-                ("windows", "x86_64"),
-                ("windows", "aarch64")
-            ]
-        );
-    }
-
-    #[test]
-    fn refusal_names_every_qualified_host() {
-        let message = refusal("linux", "riscv64").expect("riscv64 must be refused");
-        assert!(
-            message.ends_with(
-                "dx runs on Linux x86_64, Linux arm64, macOS arm64, macOS x86_64, Windows x86_64, and Windows arm64 (unsupported_platform)"
-            ),
-            "{message}"
-        );
-        for &(os, arch) in qualified_hosts() {
-            assert!(message.contains(&display_host(os, arch)), "{message}");
-        }
-    }
-
-    #[test]
-    fn rosetta_on_apple_silicon_is_accepted() {
-        for set in [
-            &[("hw.optional.arm64", "1\n")][..],
-            &[("hw.optional.arm64", "0"), ("sysctl.proc_translated", "1")][..],
+    fn a_translated_process_on_apple_silicon_counts_as_arm64() {
+        for (set, want) in [
+            (&[][..], "x86_64"),
+            (&[c"hw.optional.arm64"], "aarch64"),
+            (&[c"sysctl.proc_translated"], "aarch64"),
         ] {
-            let arch = effective_arch("macos", "x86_64", &sysctl_with(set));
-            assert_eq!(arch, "aarch64");
-            assert_eq!(refusal("macos", arch), None);
+            assert_eq!(
+                effective_arch("macos", "x86_64", &flags_set(set)),
+                want,
+                "{set:?}"
+            );
         }
     }
 
     #[test]
-    fn seed_host_is_qualified() {
-        assert_eq!(refusal("linux", "x86_64"), None);
-    }
-
-    fn sysctl_with<'a>(set: &'a [(&'a str, &'a str)]) -> impl Fn(&str) -> Option<String> + 'a {
-        move |key| {
-            set.iter()
-                .find(|&&(name, _)| name == key)
-                .map(|&(_, value)| value.to_owned())
-        }
-    }
-
-    #[test]
-    fn unqualified_hosts_are_refused_with_pointer() {
+    fn an_unqualified_host_is_refused_with_the_hosts_that_work() {
         for (os, arch) in [("linux", "riscv64"), ("macos", "powerpc")] {
             let message = refusal(os, arch).expect("unqualified host must be refused");
-            assert!(message.ends_with("(unsupported_platform)"), "{message}");
             assert!(message.contains(&format!("{os}/{arch}")), "{message}");
+            let shown = message.to_lowercase();
+            for host in HOST_PLATFORMS {
+                assert!(shown.contains(&host.replacen('_', " ", 1)), "{message}");
+            }
         }
     }
 
-    #[test]
-    fn windows_arm64_host_is_qualified() {
-        assert_eq!(refusal("windows", "aarch64"), None);
-    }
-
-    #[test]
-    fn windows_x86_64_host_is_qualified() {
-        assert_eq!(refusal("windows", "x86_64"), None);
+    fn flags_set(set: &[&CStr]) -> impl Fn(&CStr) -> bool {
+        move |name| set.contains(&name)
     }
 }

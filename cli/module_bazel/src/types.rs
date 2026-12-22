@@ -13,6 +13,7 @@ pub enum Value {
     Computed { line: usize },
     Dict(Vec<(Self, Self)>),
     Ident(String),
+    Int(i32),
     List(Vec<Self>),
     Str(Str),
 }
@@ -32,6 +33,15 @@ impl Value {
     pub fn as_ident(&self) -> Option<&str> {
         match *self {
             Self::Ident(ref word) => Some(word),
+            _ => None,
+        }
+    }
+
+    #[must_use]
+    #[inline]
+    pub const fn as_int(&self) -> Option<i32> {
+        match *self {
+            Self::Int(number) => Some(number),
             _ => None,
         }
     }
@@ -137,12 +147,51 @@ pub enum ModuleError {
     OverrideMissingVersion { line: usize, name: String },
     #[error("no single_version_override for {name:?} in MODULE.bazel")]
     OverrideNotFound { name: String },
-    #[error("Starlark file does not parse at line {line}: {message}")]
-    StarlarkSyntax { line: usize, message: String },
-    #[error("MODULE.bazel does not parse at line {line}: {message}")]
-    Syntax { line: usize, message: String },
+    #[error("Starlark file does not parse{}: {message}", at_line(*line))]
+    StarlarkSyntax {
+        line: Option<usize>,
+        message: String,
+    },
+    #[error("MODULE.bazel does not parse{}: {message}", at_line(*line))]
+    Syntax {
+        line: Option<usize>,
+        message: String,
+    },
     #[error("{value:?} cannot be written into a Starlark string literal")]
     UnsafeString { value: String },
+}
+
+fn at_line(line: Option<usize>) -> String {
+    line.map(|line| format!(" at line {line}"))
+        .unwrap_or_default()
+}
+
+impl ModuleError {
+    #[inline]
+    #[must_use]
+    pub const fn line(&self) -> Option<usize> {
+        match *self {
+            Self::ComputedArtifacts { line }
+            | Self::ComputedCargoHub { line }
+            | Self::ComputedHub { line, .. }
+            | Self::ComputedMavenHub { line }
+            | Self::ComputedName { line }
+            | Self::ComputedVersion { line, .. }
+            | Self::MissingVersion { line, .. }
+            | Self::OverrideComputedName { line }
+            | Self::OverrideComputedVersion { line, .. }
+            | Self::OverrideMissingVersion { line, .. } => Some(line),
+            Self::StarlarkSyntax { line, .. } | Self::Syntax { line, .. } => line,
+            Self::AlreadyDeclared { .. }
+            | Self::Ambiguous { .. }
+            | Self::ItemNotListed { .. }
+            | Self::NoInsertPoint { .. }
+            | Self::NotFound { .. }
+            | Self::OverrideAmbiguous { .. }
+            | Self::OverrideNotFound { .. }
+            | Self::UnsafeString { .. } => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

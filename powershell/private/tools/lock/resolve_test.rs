@@ -1,7 +1,7 @@
 #[cfg(test)]
 mod tests {
 
-    use dx_lock::{Error, Outcome};
+    use dx_lock::{Error, Outcome, Spec};
     use dx_lock_testing::FixtureFetch;
     use powershell_lock::{Powershell, parse_requirements};
     use std::path::Path;
@@ -13,11 +13,6 @@ mod tests {
 }
 ";
 
-    fn assert_refused(text: &str) {
-        let refusal = parse_requirements(text).unwrap_err();
-        assert_ne!(format!("{refusal:?}"), "");
-    }
-
     fn archives() -> FixtureFetch {
         FixtureFetch::new(&[
             ("/Pester/5.7.1", "PESTER"),
@@ -27,12 +22,7 @@ mod tests {
 
     fn lock(dir: &Path, archives: &FixtureFetch) -> Result<Outcome, Error> {
         let hub = dx_families::hub("powershell").expect("powershell is registered");
-        dx_lock_testing::lock(
-            &Powershell::spec(hub),
-            dir,
-            &Powershell::default(),
-            archives,
-        )
+        dx_lock_testing::lock(&Spec::from(hub), dir, &Powershell::default(), archives)
     }
 
     #[test]
@@ -60,9 +50,36 @@ mod tests {
     }
 
     #[test]
-    fn a_line_that_is_not_an_entry_is_refused() {
-        assert_refused("@{\n    Pester = 5.7.1\n}\n");
-        assert_refused("@{\n}\n");
-        assert_refused("@{\n Pester = '1'\n Pester = '2'\n}\n");
+    fn requirements_that_cannot_be_locked_say_why() {
+        for (text, want) in [
+            (
+                "@{\n    Pester = 5.7.1\n}\n",
+                "\"Pester = 5.7.1\" is not a Name = 'version' entry",
+            ),
+            (
+                "@{\n    Pester = '5.7.1\n}\n",
+                "\"Pester = '5.7.1\" is not a Name = 'version' entry",
+            ),
+            (
+                "@{\n    Pester = ''\n}\n",
+                "\"Pester = ''\" is not a Name = 'version' entry",
+            ),
+            (
+                "@{\n    '../Pester' = '5.7.1'\n}\n",
+                "\"'../Pester' = '5.7.1'\" is not a Name = 'version' entry",
+            ),
+            (
+                "@{\n    Pester\n}\n",
+                "\"Pester\" is not a Name = 'version' entry",
+            ),
+            ("@{\n    # Pester = '5.7.1'\n}\n", "no module is listed"),
+            (
+                "@{\n    Pester = '1'\n    'Pester' = '2'\n}\n",
+                "Pester is listed twice",
+            ),
+        ] {
+            let error = parse_requirements(text).expect_err(want);
+            assert_eq!(error.to_string(), want);
+        }
     }
 }

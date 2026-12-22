@@ -1,8 +1,8 @@
 # gazelle:ignore
+load("//cli/launcher:subcommand_binary.bzl", "subcommand_binary")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-load("//tools/testing:subcommand_test.bzl", "subcommand_test")
 
 package(default_visibility = ["//api_spec/private:__pkg__"])
 
@@ -19,30 +19,23 @@ rust_library(
     deps = [
         "//cli/process_core:dx_process_core",
         "//core/quality/adapter/preflight:quality_preflight",
+        "//core/quality/tool_sys:dx_tool_sys",
     ],
 )
 
-[rust_binary(
-    name = name,
-    srcs = ["bin_{}.rs".format(name)],
-    crate_name = name,
-    crate_root = "bin_{}.rs".format(name),
-    visibility = ["//visibility:public"],
-    deps = [":codegen"],
-) for name in [
-    "api_spec_preflight",
-    "oapi_codegen",
-]]
+subcommand_binary(
+    name = "api_spec_preflight",
+    entry = "api_spec_codegen::preflight::run_process",
+    lib = ":codegen",
+    stderr = "--dx-unknown-flag needs a value",
+)
 
-[subcommand_test(
-    name = name + "_subcommand_test",
-    binary = ":" + name,
-    stderr = stderr,
-    subcommand = name,
-) for name, stderr in {
-    "api_spec_preflight": "--dx-unknown-flag needs a value",
-    "oapi_codegen": "usage: dx oapi_codegen",
-}.items()]
+subcommand_binary(
+    name = "oapi_codegen",
+    entry = "api_spec_codegen::oapi_codegen::run_process",
+    lib = ":codegen",
+    stderr = "usage: dx oapi_codegen",
+)
 
 rust_test(
     name = "codegen_test",

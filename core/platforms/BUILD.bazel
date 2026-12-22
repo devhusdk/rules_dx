@@ -1,9 +1,12 @@
 load("@bazel_skylib//lib:selects.bzl", "selects")
+load("@dx_langs//:langs.bzl", "LANGS", "NON_LANGUAGES")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core:platform_key.bzl", "platform_settings")
+load("//core:test_runner.bzl", "test_runner_flag")
+load("//core/quality/artifacts:hub.bzl", "UNSUPPORTED_TOOLS")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
+load(":limits.bzl", "LIMITS")
 load(":settings.bzl", "lang_platform_setting", "lang_unsupported")
-load(":unsupported.bzl", "unsupported_json")
 
 lang_platform_setting(name = "dart")
 
@@ -13,38 +16,12 @@ lang_platform_setting(name = "julia")
 
 lang_platform_setting(name = "perl")
 
-lang_unsupported(name = "android_unsupported")
+[lang_unsupported(name = lang + "_unsupported") for lang in LANGS | NON_LANGUAGES | LIMITS]
 
-lang_unsupported(name = "d_unsupported")
-
-lang_unsupported(name = "dart_unsupported")
-
-lang_unsupported(name = "elixir_unsupported")
-
-lang_unsupported(name = "erlang_unsupported")
-
-lang_unsupported(name = "flutter_unsupported")
-
-lang_unsupported(name = "fortran_unsupported")
-
-lang_unsupported(name = "haskell_unsupported")
-
-lang_unsupported(name = "julia_unsupported")
-
-lang_unsupported(name = "msix_unsupported")
-
-lang_unsupported(name = "ocaml_unsupported")
-
-lang_unsupported(name = "perl_unsupported")
-
-lang_unsupported(name = "php_unsupported")
-
-lang_unsupported(name = "qt_unsupported")
-
-unsupported_json(
-    name = "unsupported",
-    visibility = ["//cli/exec_reports:__pkg__"],
-)
+[
+    lang_unsupported(name = "tool_" + tool + "_unsupported")
+    for tool in {tool: None for tools in UNSUPPORTED_TOOLS.values() for tool in tools}
+]
 
 config_setting(
     name = "coverage_linux",
@@ -89,23 +66,20 @@ config_setting(
 )
 
 config_setting(
-    name = "clang_cl",
+    name = "msvc_libcxx",
     constraint_values = [
+        "@llvm//constraints/cxxstdlib:libcxx",
         "@llvm//constraints/windows/abi:msvc",
         "@platforms//os:windows",
     ],
-    flag_values = {"//cc:compiler": "llvm"},
-    visibility = ["//visibility:public"],
 )
 
-config_setting(
-    name = "clang_cl_msvcstl",
-    constraint_values = [
-        "@llvm//constraints/cxxstdlib:msvcstl",
-        "@llvm//constraints/windows/abi:msvc",
-        "@platforms//os:windows",
+selects.config_setting_group(
+    name = "clang_cl_libcxx",
+    match_all = [
+        ":msvc_libcxx",
+        "//cc:llvm_selected",
     ],
-    flag_values = {"//cc:compiler": "llvm"},
     visibility = ["//visibility:public"],
 )
 
@@ -148,14 +122,23 @@ selects.config_setting_group(
     visibility = ["//visibility:public"],
 )
 
+test_runner_flag(name = "test_runner_flag")
+
+config_setting(
+    name = "ios_without_test_runner",
+    constraint_values = ["@platforms//os:ios"],
+    flag_values = {":test_runner_flag": "false"},
+    visibility = ["//visibility:public"],
+)
+
 module_srcs(name = "module_srcs")
 
 real_source_target(
     name = "corpus_starlark",
     starlark_srcs = [
         "BUILD.bazel",
+        "limits.bzl",
         "settings.bzl",
-        "unsupported.bzl",
     ],
     tags = ["corpus"],
 )

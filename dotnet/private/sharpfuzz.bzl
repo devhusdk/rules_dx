@@ -2,8 +2,8 @@
 
 load("@rules_dotnet//dotnet/private:providers.bzl", "DotnetAssemblyCompileInfo", "DotnetAssemblyRuntimeInfo")
 load("//core:fuzz.bzl", "dx_fuzz_target")
-load("//core:platform_key.bzl", "only_on")
 load("//core:wrapper.bzl", "dx_private_dep_rule")
+load("//core/platforms:limits.bzl", "limit_by_os")
 
 visibility(["//csharp/private", "//fsharp/private"])
 
@@ -11,7 +11,7 @@ SHARPFUZZ = [
     Label("@nuget//sharpfuzz"),
 ]
 
-_SUPPORTED = only_on([Label("@platforms//os:linux"), Label("@platforms//os:macos")])
+_SUPPORTED = limit_by_os("dotnet_fuzz")
 
 DxSharpFuzzInfo = provider(
     doc = "A target's runtime info with first-party assemblies instrumented by SharpFuzz.",
@@ -148,5 +148,5 @@ def sharpfuzz_fuzz(name, binary, srcs, deps, visibility, tags, kwargs):
         deps = instrumented + SHARPFUZZ,
         tags = tags,
         visibility = visibility,
-        **kwargs
+        **kwargs,
     )

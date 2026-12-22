@@ -2,7 +2,7 @@
 
 load("//core/quality:tools.bzl", "TOOLS")
 
-visibility(["//cc/private", "//cc/private/quality", "//config/...", "//core/quality/...", "//dart/private/quality", "//dotnet/private/quality", "//go/private", "//javascript/private/quality"])
+visibility(["//cc/private", "//cc/private/quality", "//config/...", "//core/quality/...", "//dart/private/quality", "//dotnet/private/quality", "//flatbuffers/private/quality", "//go/private", "//javascript/private/quality"])
 
 DxNativeConfigInfo = provider(
     doc = "One tool-owned native config file plus its checked-in closure.",
@@ -38,17 +38,6 @@ CONFIG_TOOL_ALIASES = {"helm": "kubeconform"}
 
 _NATIVE_CONFIG_SUFFIXES = {tool.id: tool.config.suffixes for tool in TOOLS if tool.config.suffixes}
 
-def native_config_extensions(tool_id):
-    """Returns the accepted config suffixes for a real tool ID."""
-    if tool_id not in _NATIVE_CONFIG_SUFFIXES:
-        fail("native_config: unknown tool '" + tool_id +
-             "': want one of " + ", ".join(sorted(_NATIVE_CONFIG_SUFFIXES.keys())))
-    return _NATIVE_CONFIG_SUFFIXES[tool_id]
-
-def native_config_extension(tool_id):
-    """Returns the canonical config suffix for a real tool ID."""
-    return native_config_extensions(tool_id)[0]
-
 def _native_config_suffix_error(tool_id, config_path, wants):
     if len(wants) == 1:
         return ("native_config (" + tool_id + "): src must end in '" + wants[0] +
@@ -82,9 +71,11 @@ def staged_config_rel(tool_id, config_rel):
     directory, slash, _ = config_rel.rpartition("/")
     return directory + slash + name
 
+WORKSPACE_FILES_ROOT = "../%s/" % Label("@dx_workspace//:BUILD.bazel").repo_name
+
 def native_config_scratch_rel(short_path):
-    """Maps a short_path to a scratch-relative path ('../repo/p' -> '_external/repo/p'), or None if it still escapes."""
-    rel = short_path
+    """Maps a short_path to a scratch-relative path ('../repo/p' -> '_external/repo/p', a file of @dx_workspace to its workspace path), or None if it still escapes."""
+    rel = short_path.removeprefix(WORKSPACE_FILES_ROOT)
     if rel.startswith("../"):
         rel = "_external/" + rel[3:]
     if ".." in rel.split("/"):

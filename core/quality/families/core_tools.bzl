@@ -12,8 +12,8 @@ _TYPOS_EXCLUDED_CLASSES = ["api_spec_ref"]
 _AST_GREP_FAMILIES = ["css", "javascript", "json", "python", "ruby", "typescript"]
 
 _TYPOS_FAMILY_CLASSES = {
-    family: [class_id for class_id in entry.classes if class_id not in _TYPOS_EXCLUDED_CLASSES]
-    for family, entry in TAXONOMY.items()
+    family: [class_id for class_id in classes if class_id not in _TYPOS_EXCLUDED_CLASSES]
+    for family, classes in TAXONOMY.items()
     if family not in _TYPOS_EXCLUDED_FAMILIES
 }
 
@@ -32,8 +32,22 @@ TOOLS = [
         ],
     ),
     tool(
+        id = "asciidoctor",
+        adapters = {"lint": ["asciidoc"]},
+        config = config(kind = "none", ships_config = True),
+        support = [
+            row(
+                capability = "lint",
+                classes = ["asciidoc"],
+                family = "asciidoc",
+                fix = "check_only",
+                transport = "single",
+            ),
+        ],
+    ),
+    tool(
         id = "ast_grep",
-        adapters = {"lint": sorted([c for family in _AST_GREP_FAMILIES for c in TAXONOMY[family].classes])},
+        adapters = {"lint": sorted([c for family in _AST_GREP_FAMILIES for c in TAXONOMY[family]])},
         concerns = {"lint": "suppression"},
         config = config(
             suffixes = [".yml"],
@@ -44,7 +58,7 @@ TOOLS = [
         support = [
             row(
                 capability = "lint",
-                classes = TAXONOMY[family].classes,
+                classes = TAXONOMY[family],
                 family = family,
                 fix = "check_only",
             )
@@ -466,7 +480,7 @@ TOOLS = [
     ),
     tool(
         id = "trivy_config",
-        adapters = {"lint": ["bicep", "cloudformation", "helm", "kubernetes", "terraform"]},
+        adapters = {"lint": ["bicep", "cloudformation", "dockerfile", "helm", "kubernetes", "terraform"]},
         concerns = {"lint": "security"},
         config = config(suffixes = [".txt"], ships_config = True),
         support = [
@@ -481,6 +495,13 @@ TOOLS = [
                 capability = "lint",
                 classes = ["cloudformation"],
                 family = "cloudformation",
+                fix = "check_only",
+                transport = "single",
+            ),
+            row(
+                capability = "lint",
+                classes = ["dockerfile"],
+                family = "dockerfile",
                 fix = "check_only",
                 transport = "single",
             ),

@@ -1,7 +1,7 @@
 use crate::edit::request::EditError;
-use crate::edit::request::UpdateSet;
 use crate::pins;
 use dx_adopt::lock_hubs::manifest_of;
+use dx_ecosystems::UpdateSet;
 use dx_module_bazel::identity;
 
 const BAZEL_CHARSET: &str = "bazel modules use [A-Za-z0-9_.-] only (or .bazelversion)";
@@ -58,11 +58,7 @@ pub(crate) fn validate_package(set: UpdateSet, package: &str) -> Result<(), Edit
             |ch: char| ch.is_ascii_alphanumeric() || ch == '-',
             "cabal package names use letters, digits and '-'",
         ),
-        UpdateSet::SwiftPm => all_chars(
-            package,
-            |ch: char| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.'),
-            "swiftpm package identities use letters, digits, '-', '_' and '.'",
-        ),
+        UpdateSet::SwiftPm => swiftpm_reason(package),
         UpdateSet::Julia => julia_reason(package),
         UpdateSet::Pub => lower_snake(
             package,
@@ -123,6 +119,25 @@ fn composer_reason(package: &str) -> Result<(), &'static str> {
     match package.split_once('/') {
         Some((vendor, name)) if part(vendor) && part(name) => Ok(()),
         _ => Err("composer packages are vendor/name"),
+    }
+}
+
+fn swiftpm_reason(package: &str) -> Result<(), &'static str> {
+    let named = package.split('/').all(|part| {
+        !part.is_empty()
+            && part
+                .chars()
+                .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.'))
+    });
+    let hosted = package
+        .split_once('/')
+        .is_none_or(|(host, _)| host.contains('.'));
+    if named && hosted {
+        Ok(())
+    } else {
+        Err(
+            "swiftpm packages are the last part of the URL or the URL without its scheme, in letters, digits, '-', '_' and '.'",
+        )
     }
 }
 

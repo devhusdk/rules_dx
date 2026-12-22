@@ -2,9 +2,10 @@ package powershell
 
 import (
 	"bytes"
+	"maps"
 	"path"
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
 	"sync"
 
@@ -17,6 +18,7 @@ var (
 	moduleFileRE  = regexp.MustCompile(`(?i)([A-Za-z0-9_][A-Za-z0-9_.\-]*)\.ps[dm]1\b`)
 	moduleIdentRE = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.\-]*$`)
 	requiresRE    = regexp.MustCompile(`(?i)^#requires\b`)
+	variablePath  = regexp.MustCompile(`\s\$(?:[\w:]+|\{[\w:]+\})[/\\][\w.*$]`)
 	joinPathRE    = regexp.MustCompile(`(?i)^\(\s*join-path\s+(?:-path\s+)?(?:\$psscriptroot|\$\{psscriptroot\})\s+(?:-childpath\s+)?(?:'([^']*)'|"([^"]*)"|([^\s'"()]+))\s*\)`)
 )
 
@@ -44,7 +46,7 @@ type token struct {
 }
 
 type Script struct {
-	Imports []string
+	Imports  []string
 	Siblings []string
 }
 
@@ -55,7 +57,7 @@ func ParseImports(content []byte, manifest bool) []string {
 func ParseScript(content []byte, manifest bool) Script {
 	imports := make(map[string]bool)
 	siblings := make(map[string]bool)
-	tree := treesitter.Parse(grammar(), content)
+	tree := treesitter.Parse(grammar(), maskVariablePaths(content))
 	defer tree.Release()
 	if tree.Root != nil {
 		add := func(names []string) {
@@ -67,11 +69,7 @@ func ParseScript(content []byte, manifest bool) Script {
 			switch tree.Type(n) {
 			case "command":
 				collectCommand(tree, n, add)
-				if file := siblingScript(tree.Text(n)); file != "" {
-					siblings[file] = true
-				}
-			case "ERROR":
-				if file := siblingScript(tree.Text(n)); file != "" {
+				if file := siblingScript(treesitter.Text(n, content)); file != "" {
 					siblings[file] = true
 				}
 			case "comment":
@@ -84,16 +82,19 @@ func ParseScript(content []byte, manifest bool) Script {
 			return true
 		})
 	}
-	return Script{Imports: sortedKeys(imports), Siblings: sortedKeys(siblings)}
+	return Script{Imports: slices.Sorted(maps.Keys(imports)), Siblings: slices.Sorted(maps.Keys(siblings))}
 }
 
-func sortedKeys(set map[string]bool) []string {
-	out := make([]string, 0, len(set))
-	for k := range set {
-		out = append(out, k)
-	}
-	sort.Strings(out)
-	return out
+func maskVariablePaths(content []byte) []byte {
+	return variablePath.ReplaceAllFunc(content, func(m []byte) []byte {
+		masked := slices.Clone(m)
+		for i, c := range m[:len(m)-2] {
+			if strings.IndexByte("${:}", c) >= 0 {
+				masked[i] = '_'
+			}
+		}
+		return masked
+	})
 }
 
 func siblingScript(cmd string) string {
@@ -116,7 +117,7 @@ func siblingScript(cmd string) string {
 		case strings.HasPrefix(target, "'"):
 			return ""
 		default:
-			if end := strings.IndexAny(target, " \t\r\n;|)}"); end >= 0 {
+			if end := strings.IndexAny(target, " \t\r\n;|)"); end >= 0 {
 				target = target[:end]
 			}
 		}
@@ -173,7 +174,7 @@ func collectCommand(tree *treesitter.Tree, n *treesitter.Node, add func([]string
 	}
 	args := commandTokens(tree, elems[0])
 	switch strings.ToLower(strings.TrimSpace(tree.Text(names[0]))) {
-	case "import-module":
+	case "import-module", "ipmo":
 		add(importModuleNames(args))
 	case "using":
 		if len(args) >= 2 && args[0].kind == 'b' && strings.EqualFold(args[0].text, "module") {

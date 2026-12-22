@@ -1,4 +1,5 @@
 Upstream: bazelbuild/bazel#31151
+Why: With `build_request_work_dir.patch`, makes JavaBuilder read the `*-paths-for-coverage.txt` file of an instrumented compile from the request's sandbox directory, so `bazel coverage` works with multiplex sandboxing (bazelbuild/bazel#31153). `MODULE.bazel` pins three JavaBuilder sources from the java_tools release that rules_java uses and patches them, and `//java/private/toolchain:JavaBuilder_deploy` compiles them into a copy of the prebuilt `JavaBuilder_deploy.jar` that the registered Java toolchains run. Drop a patch and its `dx_javabuilder_*` pin when rules_java ships a java_tools release with the fix, and the `javabuilder` override with the last one. `//java/private/toolchain:javabuilder_pins_test` fails when a rules_java bump changes the java_tools release, so re-pin the sources to its `source_revision` then.
 Fixes bazelbuild/bazel#31153: JavaBuilder reads the --post_processor jacoco *-paths-for-coverage.txt
 file relative to the worker's working directory, so an instrumented compile in a multiplex sandbox fails
 with FileNotFoundException. Resolve it against the request's work directory instead.

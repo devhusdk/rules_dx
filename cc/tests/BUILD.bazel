@@ -10,11 +10,12 @@ load("//config:cross_tests.bzl", "cross_tests_compatible_with")
 load("//core:platform_key.bzl", "only_on", "platform_constraints")
 load("//core/exec:defs.bzl", "exec_only")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core/testing:binary_check.bzl", "program_check_tests")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs", "module_srcs_glob")
 load("//tools/testing/conformance:defs.bzl", "dx_coverage_test")
 load(":clang_syntax_tests.bzl", "clang_syntax_unit_tests")
-load(":defs_tests.bzl", "cc_wrapper_contract_tests", "objc_library_tests", "objc_warnings_tests")
+load(":defs_tests.bzl", "cc_exec_tool_shared_test", "cc_selected_compiler_shared_test", "cc_wrapper_contract_tests", "objc_library_tests", "objc_warnings_tests")
 load(":failure_tests.bzl", "gcc_unsupported_tests")
 load(":header_language_tests.bzl", "header_language_analysis_tests")
 load(":hub_tests.bzl", "cc_hub_tests")
@@ -264,14 +265,14 @@ cc_toolchain_identity_subject(
     name = "identity_under_test_gcc_arm64",
     compiler = "gcc",
     platforms = ["//tools/platforms:linux_arm64"],
-    target_compatible_with = exec_only("linux_x86_64"),
+    target_compatible_with = exec_only("linux_x86_64", "cc"),
 )
 
 cc_toolchain_identity_subject(
     name = "identity_under_test_gcc_x86_64_cross",
     compiler = "gcc",
     platforms = ["//tools/platforms:linux_x86_64"],
-    target_compatible_with = exec_only("linux_arm64"),
+    target_compatible_with = exec_only("linux_arm64", "cc"),
 )
 
 cc_toolchain_identity_subject(
@@ -302,6 +303,14 @@ cc_toolchain_identity_subject(
 cc_toolchain_identity_tests(name = "identity")
 
 gcc_unsupported_tests(name = "gcc_unsupported_test")
+
+program_check_tests(
+    name = "binary_check",
+    programs = [
+        "//cc/tests/conformance:hello",
+        "//cc/tests/conformance:pass_subject_test",
+    ],
+)
 
 [
     cc_toolchain_test(
@@ -342,6 +351,19 @@ cc_toolchain_test(
     tags = ["row:cc_gcc"],
     target_compatible_with = platform_constraints("linux_x86_64"),
     test = "//cc/tests/fixtures/hello:hello_private_header_test",
+)
+
+cc_exec_tool_shared_test(
+    name = "gcc_exec_tool_shared_test",
+    compiler = "gcc",
+    platform = "//tools/platforms:linux_x86_64",
+    target_compatible_with = platform_constraints("linux_x86_64"),
+    tool = "//cc/tests/fixtures/hello",
+)
+
+cc_selected_compiler_shared_test(
+    name = "selected_compiler_shared_test",
+    test = "//cc/tests/fixtures/hello:hello_test",
 )
 
 cc_toolchain_test(
@@ -760,8 +782,12 @@ test_suite(
         ":xcode_ubsan_test",
         "//cc/tests/fixtures/hello:toolchain_action_tests",
         "//cc/tests/fixtures/msvc_shared:toolchain_action_tests",
-        "//cc/tests/gcc_linux_x86_64:all",
-        "//cc/tests/msvc_x86_64:all",
+        "//cc/tests/gcc_linux_x86_64:archive_test",
+        "//cc/tests/gcc_linux_x86_64:artifacts_test",
+        "//cc/tests/gcc_linux_x86_64:imports_test",
+        "//cc/tests/msvc_x86_64:archive_test",
+        "//cc/tests/msvc_x86_64:imports_test",
+        "//cc/tests/msvc_x86_64:producer_test",
         "//tools/coverage/collect:gcov_native_test",
     ],
 )
@@ -836,6 +862,7 @@ resolved_cc_toolchain(
     expected = APPLE_SUPPORT_TOOLCHAIN_ID,
     target_compatible_with = exec_only(
         "macos",
+        "cc",
         platform_constraints("macos_arm64"),
     ),
 )
@@ -901,12 +928,12 @@ cc_library(
 
 path_mapping_tests(
     name = "path_mapping",
+    consumer = ":mapped_consumer",
     runtimes = [
         "@llvm-project//compiler-rt:clang_rt.builtins.static",
         "@llvm-project//libcxx:libcxx.static",
         "@llvm-project//libcxxabi:libcxxabi.static",
         "@llvm-project//libunwind:libunwind.static",
-        ":mapped_consumer",
     ],
 )
 

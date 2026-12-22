@@ -103,9 +103,6 @@ fn init_in_an_empty_dir() {
     ] {
         assert!(root.join(file).is_file(), "missing {file}");
     }
-    for file in [".dx/pins", "dx", "tools/dx.cmd"] {
-        assert!(!root.join(file).exists(), "init wrote {file}");
-    }
     for file in [
         "dx.toml",
         "security.toml",
@@ -126,17 +123,6 @@ fn init_in_an_empty_dir() {
     let before = snapshot(&root);
     init(&root, &home);
     assert_eq!(before, snapshot(&root));
-}
-
-#[test]
-fn init_rejects_profile() {
-    let words = ["init", "--apply", "--profile=strict"];
-    let error = parse_with(&words, &|_: &str| None)
-        .expect_err("init rejects --profile=strict at parse time");
-    assert!(
-        error.to_string().contains("--profile"),
-        "{words:?}: {error}"
-    );
 }
 
 #[test]
@@ -233,12 +219,12 @@ fn fresh_clone_regenerates_dx_on_first_command() {
     let generated = || {
         let mut files = BTreeMap::new();
         tree(&dot_dx, &root, &mut files);
-        files.retain(|path, _| !path.starts_with(".dx/local"));
+        files.retain(|path, _| !path.starts_with(".cache/dx"));
         files
     };
     let before = generated();
     assert!(
-        before.contains_key(Path::new(".dx/BUILD.bazel")),
+        before.contains_key(Path::new(".dx/bazelrc")),
         "{:?}",
         before.keys()
     );
@@ -259,19 +245,7 @@ fn fresh_clone_regenerates_dx_on_first_command() {
         assert!(!text.trim().is_empty(), "{} is empty", path.display());
     }
     let paths: Vec<String> = after.keys().map(|path| dx_path::posix(path)).collect();
-    assert_eq!(
-        paths,
-        [
-            ".dx/BUILD.bazel",
-            ".dx/bazelrc",
-            ".dx/config/buildifier/base.json",
-            ".dx/config/gitleaks/base.toml",
-            ".dx/config/lychee/base.toml",
-            ".dx/config/typos/base.toml",
-            ".dx/config/yamlfmt/base.yaml",
-            ".dx/config/yamllint/base.yaml",
-        ]
-    );
+    assert_eq!(paths, [".dx/bazelrc"]);
 }
 
 #[test]
@@ -311,7 +285,7 @@ fn init_leaves_polyglot_locks_untouched_and_is_idempotent() {
     assert_eq!(check.code, 0i32, "{}", check.stderr);
 }
 
-fn init_is_idempotent_for_a_language_alone(name: &str, text: &str) {
+fn assert_init_is_idempotent_beside(name: &str, text: &str) {
     let (_guard, root, home) = setup(&format!("adopt-lang-{}", name.replace('.', "-")));
     write(&root.join(name), text);
     init(&root, &home);
@@ -325,7 +299,7 @@ fn init_is_idempotent_for_a_language_alone(name: &str, text: &str) {
     let after = snapshot(&root);
     let changed: Vec<_> = after
         .iter()
-        .filter(|&(path, bytes)| !path.starts_with(".dx/local") && before.get(path) != Some(bytes))
+        .filter(|&(path, bytes)| !path.starts_with(".cache/dx") && before.get(path) != Some(bytes))
         .map(|(path, _)| path)
         .collect();
     assert!(
@@ -337,25 +311,21 @@ fn init_is_idempotent_for_a_language_alone(name: &str, text: &str) {
 }
 
 #[test]
-fn init_is_idempotent_for_cargo_alone() {
-    init_is_idempotent_for_a_language_alone(
-        "Cargo.toml",
-        "[package]\nname = \"app\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
-    );
-}
-
-#[test]
-fn init_is_idempotent_for_package_json_alone() {
-    init_is_idempotent_for_a_language_alone(
-        "package.json",
-        "{\n  \"name\": \"app\",\n  \"version\": \"0.1.0\",\n  \"private\": true\n}\n",
-    );
-}
-
-#[test]
-fn init_is_idempotent_for_pyproject_alone() {
-    init_is_idempotent_for_a_language_alone(
-        "pyproject.toml",
-        "[project]\nname = \"app\"\nversion = \"0.1.0\"\nrequires-python = \">=3.12\"\n",
-    );
+fn init_is_idempotent_beside_the_manifest_of_one_language() {
+    for (name, text) in [
+        (
+            "Cargo.toml",
+            "[package]\nname = \"app\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
+        ),
+        (
+            "package.json",
+            "{\n  \"name\": \"app\",\n  \"version\": \"0.1.0\",\n  \"private\": true\n}\n",
+        ),
+        (
+            "pyproject.toml",
+            "[project]\nname = \"app\"\nversion = \"0.1.0\"\nrequires-python = \">=3.12\"\n",
+        ),
+    ] {
+        assert_init_is_idempotent_beside(name, text);
+    }
 }

@@ -6,8 +6,8 @@ load("//ansible:defs.bzl", "ansible_library")
 load("//core:failure_test.bzl", "failure_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:native_config.bzl", "dx_tool_config")
+load("//core/tests:direct_sources.bzl", "dx_direct_sources_test")
 load("//rust:defs.bzl", "rust_test")
-load(":defs_tests.bzl", "mixed_split_test", "plain_yaml_test")
 load(":layout_tests.bzl", "layout_unit_tests")
 load(":lock_tests.bzl", "lock_unit_tests")
 
@@ -34,9 +34,12 @@ ansible_library(
     aspect_hints = [":yamlfmt_document_start"],
 )
 
-mixed_split_test(
+dx_direct_sources_test(
     name = "mixed_split_test",
-    size = "small",
+    expected = {
+        "ansible": ["main.yml"],
+        "yaml": ["data.yml"],
+    },
     target_under_test = ":mixed",
 )
 
@@ -46,9 +49,9 @@ ansible_library(
     aspect_hints = [":yamlfmt_document_start"],
 )
 
-plain_yaml_test(
+dx_direct_sources_test(
     name = "plain_yaml_test",
-    size = "small",
+    expected = {"yaml": ["data.yml"]},
     target_under_test = ":plain",
 )
 
@@ -86,7 +89,6 @@ real_source_target(
         "BUILD.bazel",
         "layout_corpus.bzl",
         "layout_tests.bzl",
-        "defs_tests.bzl",
         "lock_tests.bzl",
     ],
     tags = ["corpus"],
@@ -96,6 +98,14 @@ ansible_library(
     name = "dirty",
     srcs = ["fixtures/dirty/site.yml"],
     playbooks = ["fixtures/dirty/site.yml"],
+    visibility = ["//core/quality/testdata:__pkg__"],
+)
+
+ansible_library(
+    name = "become_method",
+    srcs = ["fixtures/become_method/site.yml"],
+    playbooks = ["fixtures/become_method/site.yml"],
+    tags = ["manual"],
     visibility = ["//core/quality/testdata:__pkg__"],
 )
 

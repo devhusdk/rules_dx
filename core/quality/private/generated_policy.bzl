@@ -1,8 +1,9 @@
-"""The policy macro generated .dx/config/BUILD.bazel files call."""
+"""The policy macro that //config and @dx_workspace call."""
 
-load("//core/quality:policy.bzl", "CAPABILITIES", "quality_family", "workspace_policy")
+load("//core/quality:policy.bzl", "quality_family", "workspace_policy")
+load("//core/quality:sources.bzl", "CAPABILITIES")
 
-visibility(["//core", "//core/quality/..."])
+visibility(["//config", "//core", "//core/quality/..."])
 
 _SPEC_KEYS = CAPABILITIES + ["disabled"]
 
@@ -36,7 +37,7 @@ def dx_generated_policy(name, families = None, defaults = True, disabled = [], c
             quality_family(
                 name = family_name,
                 family_id = family_id,
-                **families[family_id]
+                **families[family_id],
             )
             family_labels.append(":" + family_name)
 

@@ -1,12 +1,11 @@
 """The repository rule that downloads and unpacks the pinned Qt archives of one cell and Qt module."""
 
 load("//core:fetch.bzl", "fetch_pinned")
-load("//core:seven_zip.bzl", "seven_zip_fetch", "seven_zip_host", "seven_zip_host_unsupported", "seven_zip_reads_rpm")
-load(":sdk.bzl", "LAYOUTS", "MODULES", "QT_MIRROR", "QT_VERSION", "RUNTIME_MIRROR", "WINDOWS_FONT")
+load("//core:fetch_files.bzl", "fetch_files")
+load("//core:seven_zip.bzl", "decode_seven_zip", "seven_zip_fetch", "seven_zip_host", "seven_zip_host_error", "seven_zip_reads_rpm")
+load(":modules.bzl", "LAYOUTS", "MODULES")
 
 visibility(["//qt/tests"])
-
-VC_REDIST_VERSION = "14.50.35710"
 
 VCRUNTIME_FILES = ["vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll", "msvcp140_1.dll", "msvcp140_2.dll"]
 
@@ -26,7 +25,7 @@ _CELL_PREFIX = "dx_qt_"
 
 _EXTRACT = "_extract"
 
-_SEVEN_ZIP = "_dx_7zip"
+_SEVEN_ZIP = _EXTRACT + "/7zip"
 
 _KINDS = {
     "list": "a list",
@@ -222,15 +221,13 @@ def cell_from_json(name, data, layout):
         runtime = runtime,
     ), []
 
-def url_for(entry, key, mirror = ""):
+def url_for(entry, key, mirror):
     """Returns the download URL of one Qt archive of one cell entry."""
-    base = mirror if mirror != "" else QT_MIRROR
-    return base + "/" + entry.directory + "/" + entry.archives[key].archive
+    return mirror + "/" + entry.directory + "/" + entry.archives[key].archive
 
-def runtime_url_for(runtime, package, mirror = ""):
+def runtime_url_for(runtime, package, mirror):
     """Returns the download URL of one package of one runtime closure."""
-    base = mirror if mirror != "" else RUNTIME_MIRROR
-    return base + "/" + runtime.release + "/" + package.repository + "/" + runtime.arch + "/os/Packages/" + package.file.replace("+", "%2B")
+    return mirror + "/" + runtime.release + "/" + package.repository + "/" + runtime.arch + "/os/Packages/" + package.file.replace("+", "%2B")
 
 def canonical_id_for(url):
     """Returns the stable cache identity for one download URL."""
@@ -450,22 +447,31 @@ def _move_real(ctx, source, destination):
         fail("qt: '" + destination + "' is provided twice")
     ctx.rename(path.realpath, destination)
 
-def _acquire_rpm(ctx, extractor, package, runtime):
-    root = _EXTRACT + "/rpm/" + package.name
-    rpm = root + "/" + package.file
-    url = runtime_url_for(runtime, package, ctx.attr.runtime_mirror)
-    fetch_pinned(ctx, urls = url, download_as = rpm, sha256 = package.sha256, canonical_id = canonical_id_for(url))
-    _extract(ctx, extractor, rpm, root)
+def _file(url, sha256, path):
+    return struct(canonical_id = canonical_id_for(url), path = path, sha256 = sha256, urls = [url])
+
+def _rpm_root(package):
+    return _EXTRACT + "/rpm/" + package.name
+
+def _rpms(ctx, runtime):
+    return [
+        _file(runtime_url_for(runtime, package, ctx.attr.runtime_mirror), package.sha256, _rpm_root(package) + "/" + package.file)
+        for package in runtime.packages + [runtime.font]
+    ]
+
+def _unpack_rpm(ctx, extractor, package):
+    root = _rpm_root(package)
+    _extract(ctx, extractor, root + "/" + package.file, root)
     _extract(ctx, extractor, root + "/" + package.file.removesuffix(".rpm") + ".cpio", root + "/root", links = True)
     return root + "/root"
 
-def _acquire_runtime(ctx, extractor, runtime):
+def _place_runtime(ctx, extractor, runtime):
     roots = {}
     for package in runtime.packages:
-        roots[package.name] = _acquire_rpm(ctx, extractor, package, runtime)
+        roots[package.name] = _unpack_rpm(ctx, extractor, package)
         for library in package.libraries + getattr(package, "display_libraries", []):
             _move_real(ctx, roots[package.name] + "/" + library, "lib/" + library.split("/")[-1])
-    fonts = _acquire_rpm(ctx, extractor, runtime.font, runtime)
+    fonts = _unpack_rpm(ctx, extractor, runtime.font)
     for font in runtime.font.fonts:
         _move_real(ctx, fonts + "/" + font, "fonts/" + font.split("/")[-1])
     ctx.file("fonts/fonts.conf", _FONTS_CONF)
@@ -473,24 +479,36 @@ def _acquire_runtime(ctx, extractor, runtime):
     for package in runtime.packages:
         if package.license_from == package.name:
             ctx.rename(roots[package.name] + "/" + package.license_dir, "licenses/" + package.name)
-    for key in sorted(runtime.license_texts.keys()):
-        text = runtime.license_texts[key]
-        fetch_pinned(ctx, urls = text.url, download_as = "licenses/" + key, sha256 = text.sha256, canonical_id = canonical_id_for(text.url))
+    fetch_files(ctx, [
+        _file(text.url, text.sha256, "licenses/" + key)
+        for key, text in runtime.license_texts.items()
+    ])
     for package in runtime.packages:
         if package.license_from != "" and package.license_from != package.name:
             for text in ctx.path("licenses/" + package.license_from).readdir():
                 ctx.symlink(text, "licenses/" + package.name + "/" + text.basename)
 
+def vcruntime_dlls(ctx, runtime):
+    """Returns the VCRUNTIME_FILES in the MSVC repository whose BUILD.bazel file is runtime, and an error when it lacks one."""
+    versions = runtime.same_package_label("versions.bzl")
+    found = [line.partition(" = ")[2].strip("\"") for line in ctx.read(versions).splitlines() if line.startswith("VC_REDIST_VERSION = ")]
+    if len(found) != 1:
+        return [], "qt: " + str(versions) + " names " + str(len(found)) + " VC_REDIST_VERSION values, not one"
+    arch = "arm64" if "arm64" in ctx.attr.cell else "x64"
+    redist = ctx.path(runtime).dirname.get_child("sysroot/Contents/VC/Redist/MSVC/{}/{}".format(found[0], arch))
+    dlls = {dll.basename.lower(): dll for directory in (redist.readdir() if redist.exists else []) for dll in directory.readdir()}
+    missing = [name for name in VCRUNTIME_FILES if name not in dlls]
+    if missing:
+        return [], "qt: the " + ctx.attr.cell + " Qt cell ships the MSVC runtime, but " + str(redist) + " of the selected MSVC lacks " + ", ".join(missing)
+    return [dlls[name] for name in VCRUNTIME_FILES], ""
+
 def _place_vcruntime(ctx, runtime):
     """Copies the MSVC runtime DLLs from the repository whose BUILD.bazel file is runtime."""
-    arch = "arm64" if "arm64" in ctx.attr.cell else "x64"
-    redist = ctx.path(runtime).dirname.get_child("sysroot/Contents/VC/Redist/MSVC/{}/{}".format(VC_REDIST_VERSION, arch))
-    if not redist.exists:
-        return
-    for directory in redist.readdir():
-        for dll in directory.readdir():
-            if dll.basename.lower() in VCRUNTIME_FILES:
-                ctx.copy(dll, "bin/" + dll.basename)
+    dlls, error = vcruntime_dlls(ctx, runtime)
+    if error:
+        fail(error)
+    for dll in dlls:
+        ctx.copy(dll, "bin/" + dll.basename)
 
 def _normalize_frameworks(ctx):
     if not ctx.path("lib").exists:
@@ -512,6 +530,24 @@ def _drop_build_system_files(ctx):
         name = entry.basename
         if name in ["cmake", "pkgconfig"] or name.startswith("objects-") or name.endswith((".a", ".la", ".prl")):
             ctx.delete(entry)
+
+def _keep_sonames(ctx, version):
+    """Keeps each Qt library under its soname only: a copy of a link holds the whole library and nothing loads the other names."""
+    if not ctx.path("lib").exists:
+        return
+    for library in ctx.path("lib").readdir():
+        if library.basename.endswith(".so." + version):
+            link = "lib/" + library.basename.removesuffix("." + version)
+            soname = link + "." + version.partition(".")[0]
+            ctx.delete(link)
+            ctx.delete(soname)
+            ctx.rename(library, soname)
+
+def _drop_other_sboms(ctx):
+    """Deletes the SBOM formats beside the SPDX JSON files the sbom target serves."""
+    for sbom in ctx.path("sbom").readdir():
+        if not sbom.basename.endswith(".spdx.json"):
+            ctx.delete(sbom)
 
 def _drop_windows_unlinked(ctx):
     """Deletes each Windows debug build file beside its release twin and each static library under lib with no DLL in bin."""
@@ -550,13 +586,17 @@ def _copy_required(ctx, root):
             pending.extend([relative + "/" + child.basename for child in source.readdir()])
     fail("qt: '" + str(root) + "' holds too many entries to copy")
 
-def _check_module(ctx, name):
+def _release_version(entry):
+    """Returns the Qt version of one cell entry, which its release starts with."""
+    return entry.release.partition("-")[0]
+
+def _check_module(ctx, name, want):
     path = ctx.path("modules/" + name + ".json")
     if not path.exists:
         fail("qt: the pinned archives carry no modules/" + name + ".json")
     version = json.decode(ctx.read(path)).get("version", "")
-    if version != QT_VERSION:
-        fail("qt: modules/" + name + ".json is version '" + version + "', want " + QT_VERSION)
+    if version != want:
+        fail("qt: modules/" + name + ".json is version '" + version + "', want " + want)
 
 def _cell_entry(ctx):
     data = json.decode(ctx.attr.entry)
@@ -566,42 +606,50 @@ def _cell_entry(ctx):
     return entry
 
 def _place_font(ctx):
+    font = json.decode(ctx.attr.font)
     fetch_pinned(
         ctx,
-        urls = WINDOWS_FONT.url,
+        urls = font["url"],
         output = _EXTRACT + "/dejavu",
-        sha256 = WINDOWS_FONT.sha256,
-        canonical_id = canonical_id_for(WINDOWS_FONT.url),
+        sha256 = font["sha256"],
+        canonical_id = canonical_id_for(font["url"]),
     )
     root = _EXTRACT + "/dejavu/dejavu-fonts-ttf-2.37"
     _move_real(ctx, root + "/ttf/DejaVuSans.ttf", "fonts/DejaVuSans.ttf")
     _move_real(ctx, root + "/LICENSE", "licenses/dejavu-sans-fonts/LICENSE")
 
-def _qt_cell_repo_impl(ctx):
+def qt_cell(ctx):
+    """Unpacks one Qt module of a cell and then merges in its required modules, so all modules unpack at the same time."""
     module = ctx.attr.module
     if module not in MODULES:
         fail("qt: module '" + module + "' is not one of " + ", ".join(sorted(MODULES.keys())))
     entry = _cell_entry(ctx)
-    no_extractor = seven_zip_host_unsupported(ctx)
+    extractors = decode_seven_zip(ctx.attr.seven_zip)
+    no_extractor = seven_zip_host_error(extractors, ctx.os.name, ctx.os.arch)
     if no_extractor:
         ctx.file("BUILD.bazel", stub_build(module, str(Label("//qt/private/toolchain:unsupported.bzl")), no_extractor))
         return ctx.repo_metadata(reproducible = True)
-    if entry.runtime != None and not seven_zip_reads_rpm(seven_zip_host(ctx)):
+    if entry.runtime != None and not seven_zip_reads_rpm(seven_zip_host(ctx, extractors)):
         ctx.file("BUILD.bazel", stub_build(
             module,
             str(Label("//qt/private/toolchain:unsupported.bzl")),
             "the " + ctx.attr.cell + " Qt cell needs rpm runtime packages, which the pinned 7-Zip of this host cannot unpack",
         ))
         return ctx.repo_metadata(reproducible = True)
-    required = [ctx.path(label).dirname for label in ctx.attr.requires]
     base = is_base_module(module)
     layout = entry.layout
-    extractor = seven_zip_fetch(ctx, _SEVEN_ZIP)
-    for key in (archive_keys(entry) if base else []) + [module]:
-        url = url_for(entry, key, ctx.attr.mirror)
-        archive = _EXTRACT + "/" + entry.archives[key].archive
-        fetch_pinned(ctx, urls = url, download_as = archive, sha256 = entry.archives[key].sha256, canonical_id = canonical_id_for(url))
-        kept = [layout.tool(path) if path.startswith("bin/") else path for path in MODULES[key].files] if key in MODULES else []
+    version = _release_version(entry)
+    extractor = seven_zip_fetch(ctx, extractors, _SEVEN_ZIP)
+    archives = {
+        key: _EXTRACT + "/" + entry.archives[key].archive
+        for key in (archive_keys(entry) if base else []) + [module]
+    }
+    fetch_files(ctx, [
+        _file(url_for(entry, key, ctx.attr.mirror), entry.archives[key].sha256, archive)
+        for key, archive in archives.items()
+    ] + (_rpms(ctx, entry.runtime) if base and entry.runtime != None else []))
+    for key, archive in archives.items():
+        kept = [layout.tool(path) if path.startswith("bin/") else path.format(version = version) for path in MODULES[key].files] if key in MODULES else []
         _extract(ctx, extractor, archive, _EXTRACT + "/" + key if key == "icu" or len(kept) > 0 else ".", links = True)
         for path in kept:
             _move_real(ctx, _EXTRACT + "/" + key + "/" + path, path)
@@ -609,12 +657,13 @@ def _qt_cell_repo_impl(ctx):
         for library in layout.icu_libraries:
             _move_real(ctx, _EXTRACT + "/icu/" + library, "lib/" + library)
         texts = json.decode(ctx.attr.license_texts)
-        for key in sorted(texts.keys()):
-            if key.startswith("icu/") and len(layout.icu_libraries) == 0:
-                continue
-            fetch_pinned(ctx, urls = [texts[key]["url"]], download_as = "licenses/" + key, sha256 = texts[key]["sha256"], canonical_id = texts[key]["canonical_id"])
+        fetch_files(ctx, [
+            struct(canonical_id = text["canonical_id"], path = "licenses/" + key, sha256 = text["sha256"], urls = [text["url"]])
+            for key, text in texts.items()
+            if not key.startswith("icu/") or len(layout.icu_libraries) > 0
+        ])
         if entry.runtime != None:
-            _acquire_runtime(ctx, extractor, entry.runtime)
+            _place_runtime(ctx, extractor, entry.runtime)
         if layout.os == "windows":
             if ctx.attr.msvc_runtime == None or ctx.attr.msvc_notice == None:
                 fail("qt: the " + ctx.attr.cell + " Qt cell ships the MSVC runtime; declare it with qt.msvc_runtime(runtime = ..., notice = ...)")
@@ -623,17 +672,20 @@ def _qt_cell_repo_impl(ctx):
             ctx.file("licenses/msvc-redistributable/NOTICE.txt", ctx.read(ctx.attr.msvc_notice))
     if layout.link == "framework":
         _normalize_frameworks(ctx)
-    _check_module(ctx, _MODULE_FILES[module])
-    if not ctx.path("sbom/" + module + "-" + QT_VERSION + ".spdx.json").exists:
-        fail("qt: the pinned archives carry no sbom/" + module + "-" + QT_VERSION + ".spdx.json")
+    _check_module(ctx, _MODULE_FILES[module], version)
+    if not ctx.path("sbom/" + module + "-" + version + ".spdx.json").exists:
+        fail("qt: the pinned archives carry no sbom/" + module + "-" + version + ".spdx.json")
     ctx.delete(_EXTRACT)
     _drop_build_system_files(ctx)
+    _drop_other_sboms(ctx)
+    if layout.os == "linux":
+        _keep_sonames(ctx, version)
     if layout.os == "windows":
         _drop_windows_unlinked(ctx)
     if not base:
         ctx.file("bin/qt.conf", "[Paths]\nPrefix = ..\n")
-    for root in required:
-        _copy_required(ctx, root)
+    for label in ctx.attr.requires:
+        _copy_required(ctx, ctx.path(label).dirname)
     ctx.file("BUILD.bazel", cell_build(
         ctx.attr.cell,
         entry,
@@ -647,7 +699,7 @@ def _qt_cell_repo_impl(ctx):
     return ctx.repo_metadata(reproducible = True)
 
 qt_cell_repo = repository_rule(
-    implementation = _qt_cell_repo_impl,
+    implementation = qt_cell,
     attrs = {
         "cell": attr.string(
             doc = "Qt platform cell whose pinned archives are acquired.",
@@ -657,13 +709,16 @@ qt_cell_repo = repository_rule(
             doc = "JSON of the cell's spec and layout name.",
             mandatory = True,
         ),
+        "font": attr.string(
+            doc = "JSON with the url and sha256 of the fallback font the Windows base module ships.",
+        ),
         "license_texts": attr.string(
             doc = "JSON of the license texts a base module ships, keyed by path under licenses/, each with url, sha256 and canonical_id.",
             default = "{}",
         ),
         "mirror": attr.string(
-            doc = "Optional https mirror of the Qt online repository.",
-            default = "",
+            doc = "Https address of the Qt online repository or a mirror of it.",
+            mandatory = True,
         ),
         "module": attr.string(
             doc = "Qt module whose archive this repository extracts.",
@@ -684,8 +739,12 @@ qt_cell_repo = repository_rule(
             default = [],
         ),
         "runtime_mirror": attr.string(
-            doc = "Optional https mirror for the Qt runtime packages.",
-            default = "",
+            doc = "Https address of the Qt runtime packages or a mirror of them.",
+            mandatory = True,
+        ),
+        "seven_zip": attr.string(
+            doc = "JSON of the pinned 7-Zip extractor of every host, from seven_zip_extractors.",
+            mandatory = True,
         ),
     },
 )

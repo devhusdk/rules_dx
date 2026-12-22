@@ -1,9 +1,22 @@
+pub mod code;
+mod location;
+pub mod notice;
 pub mod stdio;
+pub mod tool;
 
 use core::error::Error;
 use core::fmt;
 use std::io;
 use std::process::ExitCode;
+
+pub use location::{Location, line_at};
+
+#[macro_export]
+macro_rules! docs_url {
+    ($page:literal) => {
+        concat!("https://devhusdk.github.io/rules_dx/docs/", $page, ".html")
+    };
+}
 
 pub const EXIT_SUCCESS: i32 = 0;
 pub const EXIT_FAILURE: i32 = 1;
@@ -28,11 +41,23 @@ impl ErrorKind {
             Self::Infra => EXIT_INFRA,
         }
     }
+
+    #[inline]
+    #[must_use]
+    pub fn of_io(error: &io::Error) -> Self {
+        match error.kind() {
+            io::ErrorKind::NotFound | io::ErrorKind::InvalidInput | io::ErrorKind::InvalidData => {
+                Self::Failure
+            }
+            _ => Self::Infra,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct DxError {
     kind: ErrorKind,
+    location: Option<Location>,
     message: String,
 }
 
@@ -56,12 +81,7 @@ impl DxError {
     where
         M: Into<String>,
     {
-        match error.kind() {
-            io::ErrorKind::NotFound | io::ErrorKind::InvalidInput | io::ErrorKind::InvalidData => {
-                Self::failure(message)
-            }
-            _ => Self::infra(message),
-        }
+        Self::new(ErrorKind::of_io(error), message)
     }
 
     #[inline]
@@ -80,6 +100,12 @@ impl DxError {
 
     #[inline]
     #[must_use]
+    pub const fn location(&self) -> Option<&Location> {
+        self.location.as_ref()
+    }
+
+    #[inline]
+    #[must_use]
     pub fn message(&self) -> &str {
         &self.message
     }
@@ -91,8 +117,18 @@ impl DxError {
     {
         Self {
             kind,
+            location: None,
             message: message.into(),
         }
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn reworded<M>(&self, message: M) -> Self
+    where
+        M: Into<String>,
+    {
+        Self::new(self.kind, message).with_location(self.location.clone())
     }
 
     #[inline]
@@ -110,9 +146,15 @@ impl DxError {
         C: fmt::Display,
     {
         Self {
-            kind: self.kind,
             message: format!("{context}: {}", self.message),
+            ..self
         }
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn with_location(self, location: Option<Location>) -> Self {
+        Self { location, ..self }
     }
 }
 
@@ -142,7 +184,13 @@ impl From<DxError> for ExitCode {
 #[inline]
 #[must_use]
 pub fn exit_code(code: i32) -> ExitCode {
-    ExitCode::from(u8::try_from(code).unwrap_or(1))
+    ExitCode::from(exit_byte(Some(code)))
+}
+
+#[inline]
+#[must_use]
+pub fn exit_byte(code: Option<i32>) -> u8 {
+    code.and_then(|code| u8::try_from(code).ok()).unwrap_or(1)
 }
 
 #[cfg(test)]
@@ -168,10 +216,24 @@ mod tests {
     }
 
     #[test]
-    fn with_context_prefixes_the_message_and_keeps_the_kind() {
-        let error = DxError::infra("disk full").with_context("failed to write");
+    fn with_context_prefixes_the_message_and_keeps_the_rest() {
+        let place = Location::new("dx.toml").with_line(Some(3));
+        let error = DxError::infra("disk full")
+            .with_location(Some(place.clone()))
+            .with_context("failed to write");
         assert_eq!(error.kind(), ErrorKind::Infra);
+        assert_eq!(error.location(), Some(&place));
         assert_eq!(error.message(), "failed to write: disk full");
+    }
+
+    #[test]
+    fn reworded_changes_only_the_message() {
+        let place = Location::new("dx.toml").with_line(Some(3));
+        let error = DxError::infra("disk full").with_location(Some(place.clone()));
+        assert_eq!(
+            error.reworded("no space"),
+            DxError::infra("no space").with_location(Some(place))
+        );
     }
 
     #[test]
@@ -192,12 +254,18 @@ mod tests {
     }
 
     #[test]
-    fn exit_code_falls_back_to_failure_outside_u8() {
-        assert_eq!(exit_code(0), ExitCode::from(0));
-        assert_eq!(exit_code(2), ExitCode::from(2));
-        assert_eq!(exit_code(3), ExitCode::from(3));
-        assert_eq!(exit_code(300), ExitCode::from(1));
-        assert_eq!(exit_code(-1), ExitCode::from(1));
+    fn a_failed_exit_never_becomes_a_zero_byte() {
+        for (code, byte) in [
+            (Some(0), 0),
+            (Some(3), 3),
+            (Some(255), 255),
+            (Some(256), 1),
+            (Some(-0x4000_0000), 1),
+            (None, 1),
+        ] {
+            assert_eq!(exit_byte(code), byte, "{code:?}");
+        }
+        assert_eq!(exit_code(256), ExitCode::from(1));
         assert_eq!(ExitCode::from(ErrorKind::Usage), ExitCode::from(2));
     }
 

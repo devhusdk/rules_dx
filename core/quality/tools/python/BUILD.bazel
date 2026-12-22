@@ -1,5 +1,5 @@
 load("@rules_py//py:defs.bzl", "py_binary", "py_unittest_test")
-load("//core:platform_key.bzl", "except_on", "platform_settings")
+load("//core:platform_key.bzl", "except_on", "only_on", "platform_settings")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:unavailable_tool.bzl", "dx_unavailable_tool")
 load("//python:defs.bzl", "python_library", "python_test")
@@ -36,6 +36,20 @@ py_binary(
     deps = ["@dx_quality_pypi//pydoclint"],
 )
 
+python_test(
+    name = "pydoclint_main_test",
+    srcs = [
+        "pydoclint_main.py",
+        "pydoclint_main_test.py",
+        "tool_bootstrap.py",
+    ],
+    dep_group = "dx-python-tools-test",
+    deps = [
+        "@dx_quality_pypi//pydoclint",
+        "@dx_quality_pypi//pytest",
+    ],
+)
+
 py_binary(
     name = "rst2html",
     srcs = [
@@ -50,6 +64,7 @@ py_binary(
 
 py_unittest_test(
     name = "rst2html_main_test",
+    size = "small",
     srcs = [
         "rst2html_main.py",
         "rst2html_main_test.py",
@@ -123,6 +138,10 @@ alias(
 
 dx_unavailable_tool(
     name = "pypi_attestations_unsupported",
+    reasons = {
+        "macos_x86_64": "cryptography, which pypi-attestations needs, ships no Intel macOS wheel",
+        "windows_arm64": "cryptography, which pypi-attestations needs, ships no Windows arm64 wheel",
+    },
     tool = "pypi_attestations",
 )
 
@@ -151,6 +170,7 @@ py_binary(
 
 py_unittest_test(
     name = "check_jsonschema_main_test",
+    size = "small",
     srcs = [
         "check_jsonschema_main.py",
         "check_jsonschema_main_test.py",
@@ -269,6 +289,20 @@ python_test(
         "tool_bootstrap.py",
     ],
     dep_group = "dx-python-tools-test",
+    deps = ["@dx_quality_pypi//pytest"],
+)
+
+python_test(
+    name = "ansible_lint_run_test",
+    srcs = ["ansible_lint_run_test.py"],
+    data = [":ansible_lint"],
+    dep_group = "dx-python-tools-test",
+    env = {"ANSIBLE_LINT": "$(rlocationpath :ansible_lint)"},
+    target_compatible_with = only_on([
+        "//core/env:linux_arm64",
+        "//core/env:linux_x86_64",
+        "//core/env:macos_arm64",
+    ]),
     deps = ["@dx_quality_pypi//pytest"],
 )
 

@@ -1,6 +1,6 @@
 """Explicit tool support records."""
 
-load("//core:quality_pins_data.bzl", "QUALITY_DATA")
+load("//core:quality_pins_data.bzl", "quality_data")
 load("//core/quality/artifacts:hub.bzl", "EMULATED_TOOLS", "PLATFORM_FALLBACKS", "TOOL_PLATFORMS")
 load(":adapters.bzl", "REAL_ADAPTERS", "REAL_CLASS_TO_FAMILY")
 load(":tool_defs.bzl", "is_canonical_token")
@@ -8,52 +8,45 @@ load(":tools.bzl", "TOOLS")
 
 visibility(["//core/...", "//tools/..."])
 
-SUPPORT_DEFAULTS = {
+_DEFAULTS = {
     "artifact": "pinned",
     "execution": "direct",
 }
 
 def support(**overrides):
     """Returns one support record with the shared defaults filled in."""
-    return dict(SUPPORT_DEFAULTS, **overrides)
+    return dict(_DEFAULTS, **overrides)
 
 _RAW_RECORDS = [support(**record) for tool in TOOLS for record in tool.support]
-
-def _record(family, tool, capability):
-    for record in _RAW_RECORDS:
-        if (record["family"], record["tool"], record["capability"]) == (family, tool, capability):
-            return record
-    fail("support: no record for %s %s %s" % (family, tool, capability))
-
-TERRAFORM_FORMAT_SUPPORT = _record("terraform", "terraform", "format")
-TERRAFORM_TYPECHECK_SUPPORT = _record("terraform", "terraform", "typecheck")
-TEXT_KEEP_SORTED_SUPPORT = _record("text", "keep_sorted", "lint")
 
 SUPPORT_PLATFORMS = TOOL_PLATFORMS + sorted(PLATFORM_FALLBACKS.keys())
 
 def _pinned_platforms():
     """Maps each tool to the platforms of its pinned artifacts."""
     pinned = {}
-    for artifact in [a for t in QUALITY_DATA["dx_quality_tools"].values() for a in t.values()]:
+    for artifact in [a for t in quality_data()["dx_quality_tools"].values() for a in t.values()]:
         pinned.setdefault(artifact["tool"], []).append(artifact["os"] + "_" + artifact["cpu"])
     return pinned
 
 _PINNED_PLATFORMS = _pinned_platforms()
 
-def with_platforms(record):
-    """Fills in the platforms of a record from the tool artifact table."""
-    if "platforms" in record:
-        return record
-    tool = record["tool"]
+def tool_platforms(tool):
+    """Returns the platforms the pinned artifacts of a tool run on, natively or emulated."""
     pinned = _PINNED_PLATFORMS.get(tool, [])
     platforms = [p for p in pinned if p in SUPPORT_PLATFORMS]
     for platform, source in PLATFORM_FALLBACKS.items():
         if source in pinned and platform not in platforms and tool in EMULATED_TOOLS.get(platform, []):
             platforms.append(platform)
-    unsupported = record.get("unsupported", {}).keys()
-    return dict(record, platforms = sorted([p for p in platforms if p not in unsupported]))
+    return sorted(platforms)
 
-SUPPORT_RECORDS = [with_platforms(record) for record in _RAW_RECORDS]
+def _with_platforms(record):
+    """Fills in the platforms of a record from the tool artifact table."""
+    if "platforms" in record:
+        return record
+    unsupported = record.get("unsupported", {}).keys()
+    return dict(record, platforms = [p for p in tool_platforms(record["tool"]) if p not in unsupported])
+
+SUPPORT_RECORDS = [_with_platforms(record) for record in _RAW_RECORDS]
 
 def _is_unbuilt(record):
     """Reports whether a record names a tool with no pinned build on any platform."""
@@ -92,7 +85,7 @@ def support_record_error(record):
     family = record["family"]
     if not is_canonical_token(tool):
         return "support: non-canonical tool '" + str(tool) + "'"
-    if capability not in ["audit", "format", "lint", "typecheck"]:
+    if capability not in ["format", "lint", "typecheck"]:
         return "support: unknown capability '" + str(capability) + "' for tool '" + tool + "'"
     if not is_canonical_token(family):
         return "support: non-canonical family '" + str(family) + "'"
@@ -165,25 +158,3 @@ def support_record_gap_error(record, wired):
     if record["artifact"] != "pinned":
         return prefix + " but has no pinned artifact"
     return ""
-
-def support_gap_error(wired):
-    """Returns the first wiring or pin gap across every support record."""
-    for record in SUPPORT_RECORDS:
-        err = support_record_gap_error(record, wired)
-        if err != "":
-            return err
-    return ""
-
-def is_support_tool(tool_id):
-    """Reports whether a tool carries an explicit support record."""
-    for record in SUPPORT_RECORDS:
-        if tool_id == record["tool"]:
-            return True
-    return False
-
-def support_state(tool_id):
-    """Returns the recorded support state for one tool, or unknown."""
-    for record in SUPPORT_RECORDS:
-        if tool_id == record["tool"]:
-            return record["state"]
-    return "unknown"

@@ -1,20 +1,14 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use std::env;
-use std::io::{self, Write as _};
+use std::ffi::OsString;
 use std::process;
-
-const SUBCOMMAND: &str = "capture";
-const EXIT_USAGE: i32 = 2i32;
 
 fn main() {
     let mut args = env::args_os().skip(1);
-    if args.next().is_none_or(|arg| arg != SUBCOMMAND) {
-        drop(writeln!(
-            io::stderr(),
-            "{SUBCOMMAND}: the first argument must be {SUBCOMMAND}"
-        ));
-        process::exit(EXIT_USAGE);
+    if args.next().is_none_or(|arg| arg != "capture") {
+        eprintln!("capture: the first argument must be capture");
+        process::exit(2);
     }
-    process::exit(capture::run_process(args));
+    process::exit(capture::run_process(&args.collect::<Vec<OsString>>()));
 }

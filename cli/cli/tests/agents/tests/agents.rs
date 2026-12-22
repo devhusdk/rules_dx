@@ -1,5 +1,6 @@
 #[cfg(test)]
 mod tests {
+    use dx_testing::cli::next_steps;
     use dx_testing::env_file;
     use dx_testing::{read, write};
     use serde_json::Value;
@@ -23,14 +24,9 @@ mod tests {
         session: &'static str,
     }
 
-    fn on_path(env: &Env) -> std::ffi::OsString {
-        let bin = env.base.join("dx-on-path");
-        fs::create_dir_all(&bin).expect("dx bin dir");
-        let link = bin.join(dx_path::host::host_filename("dx"));
-        if !link.exists() {
-            dx_testing::copy_executable(&dx_testing::dx_binary(), &link);
-        }
-        dx_testing::path_prepended([bin])
+    fn on_path() -> std::ffi::OsString {
+        let dx = dx_testing::dx_binary();
+        dx_test_git::path_with_git([dx.parent().expect("dx is in a directory").to_path_buf()])
     }
 
     fn run_hook(command: &str, cwd: &Path, env: &Env, stdin: &str) -> Out {
@@ -62,7 +58,7 @@ mod tests {
         let mut child = dx_testing::hermetic_env(&mut command, &env.home)
             .args(args)
             .current_dir(cwd)
-            .env("PATH", on_path(env))
+            .env("PATH", on_path())
             .env("CLAUDE_CODE_SESSION_ID", env.session)
             .env("CLAUDE_PROJECT_DIR", &env.project)
             .env("GIT_CEILING_DIRECTORIES", &env.base)
@@ -529,11 +525,19 @@ mod tests {
             bad_create.stdout, bad_create.stderr
         );
         assert_eq!(
-            (bad_create.stdout.as_str(), bad_create.stderr.as_str()),
+            (bad_create.stdout.as_str(), bad_create.stderr.lines().next()),
             (
                 "",
-                "dx worktree: hook input: EOF while parsing a value at line 1 column 0; pass the agent's hook JSON on stdin\n"
+                Some(
+                    "dx: bad_hook_input: hook input: EOF while parsing a value at line 1 column 0; pass the agent's hook JSON on stdin"
+                )
             )
+        );
+        assert_eq!(
+            next_steps(&bad_create.stderr).len(),
+            1,
+            "{}",
+            bad_create.stderr
         );
 
         let created = run(

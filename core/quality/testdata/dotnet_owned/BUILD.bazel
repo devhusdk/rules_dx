@@ -17,10 +17,10 @@ exports_files(
 
 quality_family(
     name = "csharp_family",
-    disabled = ["audit"],
     family_id = "csharp",
     format = ["csharpier"],
     lint = ["roslyn"],
+    typecheck = ["csc"],
 )
 
 csharp_library(
@@ -41,6 +41,19 @@ csharp_library(
     testonly = True,
     srcs = ["Clean.cs"],
     out = "Clean",
+)
+
+csharp_library(
+    name = "nullable_clean",
+    testonly = True,
+    srcs = ["NullableClean.cs"],
+)
+
+csharp_library(
+    name = "nullable_dirty",
+    testonly = True,
+    srcs = ["NullableDirty.cs"],
+    tags = ["manual"],
 )
 
 csharp_library(

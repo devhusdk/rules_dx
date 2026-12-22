@@ -23,19 +23,9 @@
     "windows_x86_64"
   ],
   "pins": [],
-  "entry_points": [
-    "astro_library",
-    "astro_build",
-    "astro_test",
-    "astro_doc_shard"
-  ],
   "quality": {
     "bzl": "javascript/private/quality:js.bzl",
-    "classes": [
-      "astro"
-    ],
     "defaults": {
-      "audit": [],
       "format": [
         "prettier"
       ],
@@ -53,9 +43,6 @@
   },
   "docs": {
     "bzl": "tools/docs/components:aspect.bzl",
-    "file_extensions": [
-      ".astro"
-    ],
     "aspects": []
   }
 }

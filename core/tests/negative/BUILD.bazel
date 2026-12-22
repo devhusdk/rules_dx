@@ -4,8 +4,6 @@ load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs", "module_srcs_glob")
 load(":negative_tests.bzl", "empty_file_blocks_demo", "red_failing_checks", "red_missing_fragment", "red_missing_observation", "wrong_phase_demo")
 
-exports_files(["negative_tests.bzl"])
-
 example_subject(
     name = "negative_subject",
 )

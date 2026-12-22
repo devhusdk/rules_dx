@@ -29,14 +29,13 @@
       "//core/quality:policy.bzl",
       "//core/quality:policy_subject.bzl",
       "//core/quality:quality_tool.bzl",
-      "//core/quality/testdata:config_subject.bzl",
       "//core/quality/testdata:runner_matrix_tests.bzl",
+      "//core/testing:config_subject.bzl",
       "//core/testing:defs.bzl",
       "//deploy/private:deployment.bzl",
       "//deploy/private:github.bzl",
       "//erlang/tests:escript_tool_tests.bzl",
       "//julia/private/runtime:defs.bzl",
-      "//patches/with_cfg:fixed_values_tests.bzl",
       "//platforms/tests:subject.bzl",
       "//rust/private/quality:lint_test.bzl",
       "//tools/ci:foreign_repos.bzl",
@@ -65,12 +64,10 @@
     {
       "bzl": "core/quality:families/core.bzl",
       "family": "core",
-      "owner": "other",
       "classes": [
         "github_workflow"
       ],
       "defaults": {
-        "audit": [],
         "format": [
           "yamlfmt"
         ],
@@ -93,6 +90,22 @@
         ],
         "typecheck": [
           "real_typecheck_aspect"
+        ]
+      }
+    },
+    {
+      "bzl": "core/quality:families/core.bzl",
+      "file_extensions": [
+        ".adoc",
+        ".asc",
+        ".asciidoc"
+      ],
+      "tools": [
+        "asciidoctor"
+      ],
+      "aspects": {
+        "lint": [
+          "real_asciidoctor_lint_aspect"
         ]
       }
     },
@@ -159,7 +172,6 @@
     {
       "bzl": "core/quality:families/cue.bzl",
       "family": "cue",
-      "owner": "core",
       "classes": [
         "cue"
       ],
@@ -178,7 +190,6 @@
     {
       "bzl": "core/quality:families/html_template.bzl",
       "family": "html_template",
-      "owner": "core",
       "classes": [
         "html_template"
       ],
@@ -205,7 +216,6 @@
     {
       "bzl": "core/quality:families/jsonnet.bzl",
       "family": "jsonnet",
-      "owner": "core",
       "classes": [
         "jsonnet"
       ],
@@ -225,7 +235,6 @@
     {
       "bzl": "core/quality:families/latex.bzl",
       "family": "latex",
-      "owner": "core",
       "classes": [
         "latex"
       ],
@@ -246,12 +255,10 @@
     {
       "bzl": "core/quality:families/nix.bzl",
       "family": "nix",
-      "owner": "core",
       "classes": [
         "nix"
       ],
       "defaults": {
-        "audit": [],
         "format": [],
         "lint": [
           "deadnix",
@@ -277,12 +284,10 @@
     {
       "bzl": "core/quality:families/oci_image.bzl",
       "family": "oci_image",
-      "owner": "deploy",
       "classes": [
         "oci_image"
       ],
       "defaults": {
-        "audit": [],
         "format": [],
         "lint": [
           "trivy_image_config"
@@ -306,7 +311,6 @@
     {
       "bzl": "core/quality:families/pkl.bzl",
       "family": "pkl",
-      "owner": "core",
       "classes": [
         "pkl"
       ],
@@ -325,12 +329,10 @@
     {
       "bzl": "core/quality:families/shell.bzl",
       "family": "shell",
-      "owner": "other",
       "classes": [
         "shell"
       ],
       "defaults": {
-        "audit": [],
         "format": [
           "shfmt"
         ],
@@ -360,12 +362,10 @@
     {
       "bzl": "core/quality:families/text.bzl",
       "family": "text",
-      "owner": "other",
       "classes": [
         "text"
       ],
       "defaults": {
-        "audit": [],
         "format": [],
         "lint": [
           "keep_sorted",
@@ -385,7 +385,6 @@
     {
       "bzl": "core/quality:families/typst.bzl",
       "family": "typst",
-      "owner": "core",
       "classes": [
         "typst"
       ],
@@ -404,12 +403,10 @@
     {
       "bzl": "core/quality:families/xml.bzl",
       "family": "xml",
-      "owner": "core",
       "classes": [
         "xml"
       ],
       "defaults": {
-        "audit": [],
         "format": [],
         "lint": [
           "typos",
@@ -433,12 +430,10 @@
     {
       "bzl": "core/quality:families/yaml.bzl",
       "family": "yaml",
-      "owner": "core",
       "classes": [
         "yaml"
       ],
       "defaults": {
-        "audit": [],
         "format": [
           "yamlfmt"
         ],
@@ -468,7 +463,6 @@
     {
       "bzl": "core/quality:families/core.bzl",
       "family": "css",
-      "owner": "javascript",
       "classes": [
         "css",
         "less",
@@ -478,7 +472,6 @@
     {
       "bzl": "core/quality:families/core.bzl",
       "family": "gherkin",
-      "owner": "core",
       "classes": [
         "gherkin"
       ]
@@ -486,12 +479,10 @@
     {
       "bzl": "core/quality:families/core.bzl",
       "family": "go_module",
-      "owner": "other",
       "classes": [
         "go_module"
       ],
       "defaults": {
-        "audit": [],
         "format": [
           "modfmt"
         ],
@@ -504,12 +495,10 @@
     {
       "bzl": "core/quality:families/core.bzl",
       "family": "graphql",
-      "owner": "javascript",
       "classes": [
         "graphql"
       ],
       "defaults": {
-        "audit": [],
         "format": [
           "prettier"
         ],
@@ -526,12 +515,10 @@
     {
       "bzl": "core/quality:families/core.bzl",
       "family": "html",
-      "owner": "javascript",
       "classes": [
         "html"
       ],
       "defaults": {
-        "audit": [],
         "format": [
           "prettier"
         ],
@@ -548,14 +535,12 @@
     {
       "bzl": "core/quality:families/core.bzl",
       "family": "json",
-      "owner": "other",
       "classes": [
         "json",
         "json5",
         "jsonc"
       ],
       "defaults": {
-        "audit": [],
         "format": [
           "biome"
         ],
@@ -571,16 +556,13 @@
     {
       "bzl": "core/quality:families/core.bzl",
       "family": "jupyter",
-      "owner": "core",
       "classes": [
         "jupyter"
       ],
       "defaults": {
-        "audit": [],
         "format": [],
         "lint": [
-          "notebook_outputs",
-          "typos"
+          "notebook_outputs"
         ],
         "typecheck": []
       }
@@ -588,12 +570,10 @@
     {
       "bzl": "core/quality:families/core.bzl",
       "family": "markdown",
-      "owner": "other",
       "classes": [
         "markdown"
       ],
       "defaults": {
-        "audit": [],
         "format": [],
         "lint": [
           "lychee",
@@ -609,13 +589,11 @@
     {
       "bzl": "core/quality:families/core.bzl",
       "family": "objc",
-      "owner": "cc",
       "classes": [
         "objc",
         "objcpp"
       ],
       "defaults": {
-        "audit": [],
         "format": [
           "clang_format"
         ],
@@ -630,12 +608,10 @@
     {
       "bzl": "core/quality:families/core.bzl",
       "family": "protobuf",
-      "owner": "other",
       "classes": [
         "protobuf"
       ],
       "defaults": {
-        "audit": [],
         "format": [
           "buf"
         ],
@@ -649,7 +625,6 @@
     {
       "bzl": "core/quality:families/core.bzl",
       "family": "rst",
-      "owner": "rst",
       "classes": [
         "rst"
       ]
@@ -657,12 +632,10 @@
     {
       "bzl": "core/quality:families/core.bzl",
       "family": "starlark",
-      "owner": "other",
       "classes": [
         "starlark"
       ],
       "defaults": {
-        "audit": [],
         "format": [
           "buildifier"
         ],
@@ -685,12 +658,10 @@
     {
       "bzl": "core/quality:families/core.bzl",
       "family": "toml",
-      "owner": "other",
       "classes": [
         "toml"
       ],
       "defaults": {
-        "audit": [],
         "format": [
           "tombi"
         ],

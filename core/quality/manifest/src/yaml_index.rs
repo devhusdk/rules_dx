@@ -165,7 +165,7 @@ pub fn scan_yaml(text: &str, captured: &[&str]) -> Result<Vec<Raw>, SyntaxAt> {
         let (event, span) =
             item.map_err(|err| SyntaxAt::new(err.marker().line(), err.marker().col(), err.info()))?;
         let (line, col) = (span.start.line(), span.start.col());
-        let at = (line.max(1) as u64, col as u64 + 1);
+        let at = (line as u64, col as u64 + 1);
         let node = match &event {
             &Event::DocumentStart(explicit) => {
                 current = Some(Raw {

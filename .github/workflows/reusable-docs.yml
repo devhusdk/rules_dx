@@ -4,7 +4,7 @@ on:
   workflow_call:
     inputs:
       docs_scope:
-        description: "dx scope covered by docs check and lint (e.g. //...)."
+        description: "Target patterns dx lint covers, such as //... Empty skips the lint, for a repository whose own CI already lints them."
         required: false
         default: "//..."
         type: string
@@ -69,6 +69,7 @@ concurrency:
 
 jobs:
   docs-check:
+    name: docs-check
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -102,6 +103,7 @@ jobs:
       - name: Configure the remote cache credential helper
         uses: devhusdk/rules_dx/.github/actions/remote-cache-helper@2c79d159c4a695e38d8aa9554c605a29983877a4 # main
       - name: Lint the docs scope
+        if: inputs.docs_scope != ''
         env:
           DX_DOCS_SCOPE: ${{ inputs.docs_scope }}
         run: |

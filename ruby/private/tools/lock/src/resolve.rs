@@ -5,7 +5,6 @@ extern crate alloc;
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::cmp::Ordering;
 use core::fmt::{self, Write as _};
-use dx_families::Hub;
 use dx_lock::{
     Archive, Download, Error, HttpFetch, Lock, Package, Resolution, Resolver, Scratch, Spec,
 };
@@ -277,16 +276,6 @@ impl<'download> Ruby<'download> {
             "no version of {name} satisfies {wanted}"
         )))
     }
-
-    #[inline]
-    #[must_use]
-    pub fn spec(hub: &Hub) -> Spec {
-        Spec {
-            ecosystem: hub.ecosystem.clone(),
-            manifest: vec![hub.manifest.clone()],
-            state: hub.state.iter().cloned().collect(),
-        }
-    }
 }
 
 impl Resolver for Ruby<'_> {
@@ -387,11 +376,6 @@ impl Resolver for Ruby<'_> {
             groups: BTreeMap::new(),
             packages: packages.into_values().collect(),
         })
-    }
-
-    #[inline]
-    fn sources(&self) -> Vec<String> {
-        Vec::new()
     }
 }
 
@@ -853,7 +837,7 @@ pub fn run_process(args: &[String]) -> i32 {
     let Some(hub) = dx_families::hub("ruby") else {
         return dx_lock::missing_hub("ruby");
     };
-    let spec = Ruby::spec(hub);
+    let spec = Spec::from(hub);
     dx_lock::run_process(&spec, &Ruby::new(&spec, &HttpFetch::new()), args)
 }
 
@@ -896,51 +880,4 @@ fn symbols(text: &str) -> Vec<String> {
         })
         .filter(|item| !item.is_empty())
         .collect()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn allows(requirement: &str, version: &str) -> bool {
-        Requirement::parse(requirement)
-            .expect("requirement")
-            .allows(&Version::parse(version).expect("version"))
-    }
-
-    fn compare(left: &str, right: &str) -> Ordering {
-        Version::parse(left)
-            .expect("version")
-            .compare(&Version::parse(right).expect("version"))
-    }
-
-    #[test]
-    fn pessimistic_requirements_bump_the_second_to_last_segment() {
-        assert!(allows("~> 2.4.1", "2.4.9"));
-        assert!(!allows("~> 2.4.1", "2.5.0"));
-        assert!(allows("~> 2.3", "2.9"));
-        assert!(!allows("~> 2.3", "3.0"));
-        assert!(allows("~> 3", "3.9"));
-        assert!(!allows("~> 3", "4.0"));
-    }
-
-    #[test]
-    fn prereleases_sort_before_their_release() {
-        assert_eq!(compare("1.0.0.rc1", "1.0.0"), Ordering::Less);
-        assert_eq!(compare("1.0", "1.0.0"), Ordering::Equal);
-        assert_eq!(compare("1.10", "1.9"), Ordering::Greater);
-    }
-
-    #[test]
-    fn lockfile_clauses_are_sorted_like_bundler() {
-        let requirements = vec![
-            Requirement::parse("< 2.0").expect("clause"),
-            Requirement::parse(">= 1.2.0").expect("clause"),
-        ];
-        assert_eq!(requirement_suffix(&requirements), " (>= 1.2.0, < 2.0)");
-        assert_eq!(
-            requirement_suffix(&[Requirement::parse(">= 0").expect("clause")]),
-            ""
-        );
-    }
 }

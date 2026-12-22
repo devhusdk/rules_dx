@@ -1,17 +1,16 @@
 use super::audit_live_tests::*;
 use super::test_support::*;
 use alloc::collections::BTreeMap;
-use core::iter;
-use dx_audit::advisory::CODE_ADVISORY_REFRESH_FAILED;
+use dx_audit::advisory_live::{AdvisoryLoadError, load_advisories};
 use dx_audit::exception::SecurityProblem;
 use dx_audit::license_expr::Tier;
 use dx_audit::license_policy;
 use dx_audit::secrets;
-use dx_audit::secrets::BASE_CONFIG_PATH;
 use dx_audit::secrets::IGNORED_QUERY;
 use dx_audit::secrets::TOOL_ENV_VAR;
 use dx_cli::exec::execute;
-use serde_sarif::sarif::Sarif;
+use dx_error::code::ErrorCode;
+use dx_sarif::Sarif;
 use std::fs;
 use std::io;
 use std::io::ErrorKind;
@@ -20,7 +19,7 @@ use std::path::PathBuf;
 
 const TRUST_WARNING: &str = "using committed config '.gitleaks.toml' without a hash pin; review it before trusting this scan";
 
-const USER_CONFIG: &str = "[extend]\npath = \".dx/config/gitleaks/base.toml\"\n\n[[allowlists]]\ndescription = \"fixtures\"\nregexes = [\"example\"]\n";
+const USER_CONFIG: &str = "[extend]\nuseDefault = true\n\n[[allowlists]]\ndescription = \"fixtures\"\nregexes = [\"example\"]\n";
 
 #[test]
 fn secrets_launch_or_report_failure_is_incomplete_without_a_clean_result() {
@@ -75,7 +74,11 @@ fn secrets_launch_or_report_failure_is_incomplete_without_a_clean_result() {
         };
         assert!(findings.is_empty(), "{findings:?}");
         assert!(diagnostics.is_empty(), "{diagnostics:?}");
-        assert_eq!(incomplete, Some(expected), "{spawns}");
+        assert_eq!(
+            incomplete.map(|error| error.message().to_owned()),
+            Some(expected),
+            "{spawns}"
+        );
     }
 }
 
@@ -322,7 +325,7 @@ fn an_internal_license_scope_skips_the_review_and_notice_tables() {
 }
 
 #[test]
-fn a_repo_wide_internal_policy_covers_sub_scopes_and_affected_labels() {
+fn a_repo_wide_internal_policy_covers_sub_scopes_and_named_labels() {
     let policy = "[policy]\nblocked = [\"AGPL-3.0-only\"]\n[policy.distributed]\nallow = []\nreview = []\ndeny = []\n[distribution]\ninternal = [\"//...\"]\n";
     let mut actual: Vec<(&str, &str, i32, Vec<String>)> = Vec::new();
     for scope in [
@@ -569,7 +572,7 @@ fn secrets_process_status_and_report_content_are_both_authoritative() {
                     .iter()
                     .map(|found| found.rule.as_str())
                     .collect::<Vec<_>>(),
-                outcome
+                outcome.map(|error| error.message().to_owned())
             ),
             (rules, incomplete),
             "status={status:?} sarif={sarif:?}"
@@ -645,7 +648,7 @@ fn run_secrets_with(
     runner: &dyn dx_process::Runner,
 ) -> (
     Vec<secrets::SecretFinding>,
-    Option<String>,
+    Option<dx_error::DxError>,
     Vec<dx_output::DiagnosticEvent>,
 ) {
     let bazel = dx_exec_reports::pinned_tool::QueryBazel {
@@ -686,30 +689,15 @@ fn written_config(argv: &[String]) -> serde_json::Value {
     toml::from_str(&text).expect("the written config is TOML")
 }
 
-fn absolute_base(harness: &Harness) -> String {
-    std::path::absolute(harness.workspace.join(BASE_CONFIG_PATH))
-        .expect("absolute base")
-        .to_string_lossy()
-        .into_owned()
-}
-
-fn ignored_query_argv() -> Vec<String> {
-    iter::once("git")
-        .chain(IGNORED_QUERY)
-        .map(ToOwned::to_owned)
-        .collect()
-}
-
 #[test]
 fn secrets_scan_skips_git_ignored_paths() {
     let harness = Harness::new("audit-secrets-ignored");
     harness.query.script_git(0, "ign/\0local.env\0");
     harness.write_source(".gitleaks.toml", USER_CONFIG);
     let (argv, diagnostics) = scan_secrets(&harness);
-    assert_eq!(
-        *harness.query.git_calls.borrow(),
-        vec![ignored_query_argv()]
-    );
+    let git_calls = harness.query.git_calls.borrow();
+    assert_eq!(git_calls.len(), 1usize, "{git_calls:?}");
+    assert_eq!(git_calls[0][1..], IGNORED_QUERY);
     assert!(harness.query.calls.borrow().is_empty());
     let config = config_arg(&argv).expect("--config");
     let config_2 = PathBuf::from(config);
@@ -720,10 +708,7 @@ fn secrets_scan_skips_git_ignored_paths() {
         config_2.display()
     );
     let written = written_config(&argv);
-    assert_eq!(
-        written["extend"],
-        serde_json::json!({"path": absolute_base(&harness)})
-    );
+    assert_eq!(written["extend"], serde_json::json!({"useDefault": true}));
     let allowlists = written["allowlists"].as_array().expect("allowlists");
     assert_eq!(
         allowlists.first(),
@@ -760,10 +745,7 @@ fn secrets_scan_without_user_config_scopes_the_default_rules() {
     harness.query.script_git(0, "ign/\0");
     let (argv, diagnostics) = scan_secrets(&harness);
     let written = written_config(&argv);
-    assert_eq!(
-        written["extend"],
-        serde_json::json!({"path": absolute_base(&harness)})
-    );
+    assert_eq!(written["extend"], serde_json::json!({"useDefault": true}));
     assert!(diagnostics.is_empty(), "{diagnostics:?}");
 }
 
@@ -787,19 +769,24 @@ fn secrets_scan_fails_on_an_allowlist_without_a_description() {
     harness.query.script_git(0, "");
     harness.write_source(
         ".gitleaks.toml",
-        "[extend]\npath = \".dx/config/gitleaks/base.toml\"\n\n[[allowlists]]\npaths = [\"a\"]\n",
+        "[extend]\nuseDefault = true\n\n[[allowlists]]\npaths = [\"a\"]\n",
     );
     let runner = AuditRunner::with_sarif(Some(0i32), CLEAN_SARIF);
     let (_, incomplete, _) = run_secrets_with(&harness, &runner);
+    let error = incomplete.expect("an invalid config");
     assert_eq!(
-        incomplete.as_deref(),
-        Some(".gitleaks.toml:4: every allowlist needs a non-empty description")
+        error.message(),
+        ".gitleaks.toml:4: every allowlist needs a non-empty description"
+    );
+    assert_eq!(
+        error.location(),
+        Some(&dx_error::Location::new(".gitleaks.toml"))
     );
     assert!(runner.calls.borrow().is_empty());
 }
 
 #[test]
-fn secrets_scan_writes_the_base_config_when_git_gives_nothing() {
+fn secrets_scan_extends_the_default_rules_when_git_gives_nothing() {
     for case in ["exit-128", "empty", "unscripted"] {
         for user_config in [true, false] {
             let harness = Harness::new(&format!("audit-secrets-fallback-{case}-{user_config}"));
@@ -809,15 +796,12 @@ fn secrets_scan_writes_the_base_config_when_git_gives_nothing() {
                 _ => {}
             }
             if user_config {
-                harness.write_source(
-                    ".gitleaks.toml",
-                    "[extend]\npath = \".dx/config/gitleaks/base.toml\"\n",
-                );
+                harness.write_source(".gitleaks.toml", "[extend]\nuseDefault = true\n");
             }
             let (argv, _) = scan_secrets(&harness);
             assert_eq!(
                 written_config(&argv),
-                serde_json::json!({"extend": {"path": absolute_base(&harness)}}),
+                serde_json::json!({"extend": {"useDefault": true}}),
                 "{case} {user_config}"
             );
         }
@@ -834,10 +818,7 @@ fn committed_gitleaks_config_produces_a_trust_warning() {
         );
         let (code, out, err) = run_with(&["security", "--report=sarif=-"], &runner, &|harness| {
             clean_workspace_with_advisories(harness);
-            harness.write_source(
-                config,
-                "[extend]\npath = \".dx/config/gitleaks/base.toml\"\n",
-            );
+            harness.write_source(config, "[extend]\nuseDefault = true\n");
         });
         assert_eq!(code, 0i32, "{out}{err}");
         let typed: Sarif = serde_json::from_str(&out).expect("sarif");
@@ -866,14 +847,14 @@ fn advisory_loader_rejects_unusable_advisory_data() {
         let harness = Harness::new(&format!("advisory-unusable-{variant}"));
         let cached = harness
             .workspace
-            .join(format!(".dx/local/advisory/{TEST_AUDIT_TODAY}/cargo.json"));
+            .join(format!(".cache/dx/advisory/{TEST_AUDIT_TODAY}/cargo.json"));
         match variant {
             "directory" => fs::create_dir_all(&cached).expect("directory snapshot"),
             "invalid-json" => write_advisory(&harness, "cargo", "{"),
             _ => {}
         }
         let error = AuditError::from(
-            dx_audit::advisory_live::load_advisories(
+            load_advisories(
                 &harness.workspace,
                 "cargo",
                 "cargo",
@@ -884,11 +865,13 @@ fn advisory_loader_rejects_unusable_advisory_data() {
             .expect_err(variant),
         );
         let expected = match variant {
-            "invalid-json" => matches!(error, AuditError::AdvisoryParse { .. }),
-            _ => matches!(error, AuditError::AdvisoryFetch { .. }),
+            "invalid-json" => {
+                matches!(error, AuditError::Advisory(AdvisoryLoadError::Parse { .. }))
+            }
+            _ => matches!(error, AuditError::Advisory(AdvisoryLoadError::Fetch { .. })),
         };
         assert!(expected, "{variant}: {error}");
-        assert_eq!(error.code(), CODE_ADVISORY_REFRESH_FAILED, "{variant}");
+        assert_eq!(error.code(), ErrorCode::AdvisoryRefreshFailed, "{variant}");
     }
 }
 
@@ -1127,7 +1110,8 @@ fn audit_text_prints_one_line_per_vulnerability_and_license_finding() {
                 "dx security/license: 0 clean, 1 failed".to_owned()
             ],
             vec![
-                "dx: audit_failed: audit security: 0 secret findings, 1 vulnerability finding, 0 lock files without a dependency set"
+                "dx: audit_failed: audit security: 0 secret findings, 1 vulnerability finding, 0 lock files without a dependency set",
+                ErrorCode::AuditFailed.next()
             ]
         )
     );
@@ -1150,7 +1134,8 @@ fn audit_text_prints_one_line_per_vulnerability_and_license_finding() {
                 "cc/private/tools/context/{}: error: demo@1.0.0 license AGPL-3.0-only denied in distributed [license/AGPL-3.0-only]",
                 dx_ecosystems::Ecosystem::Cargo.lockfiles()[0]
             ),
-            "dx: audit_failed: audit license: 1 license finding".to_owned()
+            "dx: audit_failed: audit license: 1 license finding".to_owned(),
+            ErrorCode::AuditFailed.next().to_owned()
         ]
     );
 }
@@ -1455,25 +1440,25 @@ fn audit_errors_stay_typed_with_stable_display() {
         )
     );
     assert_eq!(
-        AuditError::AdvisoryUnsupported {
+        AuditError::Advisory(AdvisoryLoadError::Unsupported {
             set: "cargo".to_owned(),
-        }
+        })
         .to_string(),
         "could not obtain current advisory data for cargo: unsupported set"
     );
     assert_eq!(
-        AuditError::AdvisoryUtf8 {
+        AuditError::Advisory(AdvisoryLoadError::Utf8 {
             set: "cargo".to_owned(),
-            rel: ".dx/local/advisory/cargo.json".to_owned(),
-        }
+            rel: ".cache/dx/advisory/cargo.json".to_owned(),
+        })
         .to_string(),
-        "could not obtain current advisory data for cargo: .dx/local/advisory/cargo.json is not valid UTF-8"
+        "could not obtain current advisory data for cargo: .cache/dx/advisory/cargo.json is not valid UTF-8"
     );
     assert_eq!(
-        AuditError::AdvisoryParse {
+        AuditError::Advisory(AdvisoryLoadError::Parse {
             set: "cargo".to_owned(),
             detail: "boom".to_owned(),
-        }
+        })
         .to_string(),
         "could not obtain current advisory data for cargo: boom"
     );
@@ -1490,7 +1475,7 @@ fn audit_errors_stay_typed_with_stable_display() {
     assert_eq!(
         AuditError::LockParse {
             rel: dx_ecosystems::Ecosystem::Npm.lockfiles()[0].clone(),
-            detail: "boom".to_owned(),
+            detail: dx_error::DxError::failure("boom"),
         }
         .to_string(),
         format!(
@@ -1504,6 +1489,7 @@ fn audit_errors_stay_typed_with_stable_display() {
 fn audit_security_and_offline_errors_are_typed() {
     use dx_exec_audit::AuditError;
     let security = AuditError::SecurityInvalid(SecurityProblem::InvalidToml {
+        line: None,
         message: "unknown field `extends`".to_owned(),
     });
     assert_eq!(
@@ -1512,7 +1498,7 @@ fn audit_security_and_offline_errors_are_typed() {
     );
     let harness = Harness::new("audit-typed-missing");
     let missing = AuditError::from(
-        dx_audit::advisory_live::load_advisories(
+        load_advisories(
             &harness.workspace,
             "cargo",
             "cargo",
@@ -1522,24 +1508,27 @@ fn audit_security_and_offline_errors_are_typed() {
         )
         .expect_err("offline without data fails"),
     );
-    assert!(matches!(missing, AuditError::OfflineRequired { .. }));
+    assert!(matches!(
+        missing,
+        AuditError::Advisory(AdvisoryLoadError::OfflineRequired { .. })
+    ));
     assert_eq!(
         missing.to_string(),
-        "no advisory data on disk for cargo: no cargo advisories under .dx/local/advisory (run once without --offline to download it)"
+        "no advisory data on disk for cargo: no cargo advisories under .cache/dx/advisory (run once without --offline to download it)"
     );
     let lock_missing = AuditError::LockMissing {
         rel: dx_ecosystems::Ecosystem::Cargo.lockfiles()[0].clone(),
     };
-    assert_eq!(missing.code(), "offline_required");
-    assert_eq!(lock_missing.code(), "audit_failed");
-    assert_eq!(security.code(), "audit_failed");
+    assert_eq!(missing.code(), ErrorCode::OfflineRequired);
+    assert_eq!(lock_missing.code(), ErrorCode::AuditFailed);
+    assert_eq!(security.code(), ErrorCode::AuditFailed);
     assert_eq!(
-        AuditError::OfflineRequired {
+        AuditError::Advisory(AdvisoryLoadError::OfflineRequired {
             set: "cargo".to_owned(),
             detail: missing.to_string(),
-        }
+        })
         .code(),
-        "offline_required"
+        ErrorCode::OfflineRequired
     );
 }
 
@@ -1560,20 +1549,21 @@ fn audit_sarif_write_failures_are_fail_closed() {
         .expect("parse");
         let (code, out_text, err_text) = harness.execute_with(&invocation, &runner);
         assert_eq!(code, 1i32, "{out_text}{err_text} {format}");
+        let parent = harness.workspace.join("missing-dir");
         assert_eq!(
             stderr_diagnostics(&err_text),
             [(
                 "report_failed",
                 format!(
                     "failed to write sarif report to {}: parent directory {} does not exist",
-                    harness.workspace.join(path).display(),
-                    harness.workspace.join("missing-dir").display()
+                    parent.join("out.sarif").display(),
+                    parent.display()
                 )
                 .as_str()
             )]
         );
         assert!(
-            !harness.workspace.join("missing-dir").exists(),
+            !parent.exists(),
             "missing parent is never created: {format}"
         );
     }
@@ -1604,7 +1594,7 @@ fn audit_report_write_failure_json_reports_error_event() {
 
 #[test]
 fn offline_live_missing_advisory_fails_with_offline_required() {
-    let message = "audit security: failed to assess cargo: no advisory data on disk for cargo: no cargo advisories under .dx/local/advisory (run once without --offline to download it)";
+    let message = "audit security: failed to assess cargo: no advisory data on disk for cargo: no cargo advisories under .cache/dx/advisory (run once without --offline to download it)";
     let (code, out, err) = run_with(
         &["security", "--offline"],
         &AuditRunner::clean(),

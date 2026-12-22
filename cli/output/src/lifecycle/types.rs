@@ -1,5 +1,6 @@
 use crate::diagnostics::Excerpt;
 use core::ops::Add;
+use dx_error::Location;
 use std::collections::BTreeMap;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -42,7 +43,6 @@ pub struct PlanFindingEvent {
     pub hint: String,
     pub kind: String,
     pub line: usize,
-    pub strength: String,
     pub subject: String,
 }
 
@@ -139,6 +139,7 @@ pub struct GenerationDetail<'a> {
 pub struct FailureFacts<'a> {
     pub cause: &'a str,
     pub excerpt: Option<&'a Excerpt>,
+    pub location: Option<&'a Location>,
     pub next: Option<&'a str>,
     pub status: Option<i32>,
 }
@@ -247,6 +248,7 @@ pub struct FinishedCounts {
 #[non_exhaustive]
 pub struct PhaseWall {
     pub actions: Option<ActionCounts>,
+    pub configured_targets: Option<u64>,
     pub critical_path_ms: Option<u64>,
     pub mnemonics: Vec<MnemonicCpu>,
     pub phase: String,
@@ -259,6 +261,7 @@ impl PhaseWall {
     pub const fn new(phase: String, wall_ms: u64, actions: Option<ActionCounts>) -> Self {
         Self {
             actions,
+            configured_targets: None,
             critical_path_ms: None,
             mnemonics: Vec::new(),
             phase,
@@ -270,9 +273,11 @@ impl PhaseWall {
     #[inline]
     pub fn with_build(
         mut self,
+        configured_targets: Option<u64>,
         critical_path_ms: Option<u64>,
         mnemonics: Vec<MnemonicCpu>,
     ) -> Self {
+        self.configured_targets = configured_targets;
         self.critical_path_ms = critical_path_ms;
         self.mnemonics = mnemonics;
         self

@@ -1,34 +1,17 @@
 # gazelle:ignore
 # gazelle:exclude src
 
-load("@rules_dx//android:defs.bzl", "android_adb_install", "android_adb_log", "android_adb_start", "android_check", "android_rust_apk")
+load("@rules_dx//android:defs.bzl", "android_adb_install", "android_adb_log", "android_adb_start", "android_apk", "android_check")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//java:defs.bzl", "java_library", "java_test")
 load("@rules_dx//rust:defs.bzl", "rust_test")
 load("//core:platform_key.bzl", "platform_constraints")
 
-package(default_visibility = [
-    "//android:__subpackages__",
-    "@rules_dx//tools/testing/hermetic:__pkg__",
-])
+package(default_visibility = ["//android:__subpackages__"])
 
 java_library(
     name = "report",
     srcs = ["src/main/java/org/example/adoptandroid/Report.java"],
-)
-
-exports_files(
-    [
-        "inspect_apk_test.rs",
-        "src/main/AndroidManifest.xml",
-        "src/main/assets/greeting.txt",
-        "src/main/java/org/example/adoptandroid/MainActivity.java",
-        "src/main/java/org/example/adoptandroid/NativeBridge.java",
-        "src/main/java/org/example/adoptandroid/Report.java",
-        "src/main/res/values/strings.xml",
-        "src/test/java/org/example/adoptandroid/ReportCheck.java",
-    ],
-    visibility = ["@rules_dx//tools/testing/hermetic:__pkg__"],
 )
 
 java_test(
@@ -39,17 +22,17 @@ java_test(
     deps = [":report"],
 )
 
-android_rust_apk(
+android_apk(
     name = "adopt_apk",
     srcs = [
         "src/main/java/org/example/adoptandroid/MainActivity.java",
         "src/main/java/org/example/adoptandroid/NativeBridge.java",
     ],
-    api_level = 33,
     app_id = "org.example.adoptandroid",
     assets = ["src/main/assets/greeting.txt"],
     assets_dir = "src/main/assets",
     manifest = "src/main/AndroidManifest.xml",
+    min_os = {"android": "33"},
     resource_files = glob(["src/main/res/**"]),
     deps = [
         ":report",
@@ -108,7 +91,10 @@ rust_test(
         "INSPECT_SYMBOL": "Java_org_example_adoptandroid_NativeBridge_summarize",
     },
     toolchains = ["@rules_java//toolchains:current_java_runtime"],
-    deps = ["@rules_dx//tools/testing:dx_testing"],
+    deps = [
+        "@rules_dx//tools/testing:dx_testing",
+        "@rules_dx//tools/testing:dx_testing_artifacts",
+    ],
 )
 
 real_source_target(

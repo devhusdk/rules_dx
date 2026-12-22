@@ -1,6 +1,6 @@
 load("//core:platform_key.bzl", "platform_constraints", "platform_settings")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//deploy:defs.bzl", "native_runtime")
+load("//deploy/private:native_runtime.bzl", "native_runtime")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":pins.bzl", "GCC_GLIBC", "GCC_VERSION")
 load(":runtime_libs.bzl", "gcc_runtime_libs")
@@ -8,24 +8,6 @@ load(":select.bzl", "gcov_tool")
 load(":unavailable.bzl", "GCC_UNSUPPORTED", "cc_toolchain_unavailable")
 
 package(default_visibility = ["//:__subpackages__"])
-
-config_setting(
-    name = "gcc_selected",
-    flag_values = {"//cc:compiler": "gcc"},
-    visibility = [
-        "//:__subpackages__",
-        "@dx_cc_toolchains//:__pkg__",
-    ],
-)
-
-config_setting(
-    name = "msvc_selected",
-    flag_values = {"//cc:compiler": "msvc"},
-    visibility = [
-        "//:__subpackages__",
-        "@dx_cc_toolchains//:__pkg__",
-    ],
-)
 
 cc_toolchain_unavailable(
     name = "gcc_unsupported_impl",
@@ -60,16 +42,6 @@ real_source_target(
         "runtime_notice.bzl",
     ],
     tags = ["corpus"],
-)
-
-exports_files(
-    ["pins.bzl"],
-    visibility = ["//cc/tests/gcc_linux_x86_64:__pkg__"],
-)
-
-exports_files(
-    ["windows_extensions.bzl"],
-    visibility = ["//cli/prebuilt:__pkg__"],
 )
 
 native_runtime(

@@ -18,14 +18,6 @@
     "windows_x86_64"
   ],
   "pins": [],
-  "entry_points": [
-    "api_spec_go_client",
-    "api_spec_library",
-    "api_spec_python_client",
-    "api_spec_rust_client",
-    "api_spec_typescript_client",
-    "api_spec_protobuf_doc_shard"
-  ],
   "quality": {
     "bzl": "core/quality:families/protobuf.bzl",
     "classes": [
@@ -33,7 +25,6 @@
       "api_spec_ref"
     ],
     "defaults": {
-      "audit": [],
       "format": [],
       "lint": [
         "redocly",
@@ -58,9 +49,6 @@
   },
   "docs": {
     "bzl": "tools/docs/protobuf:aspect.bzl",
-    "file_extensions": [
-      ".proto"
-    ],
     "aspects": [
       "real_protobuf_docs_aspect"
     ]

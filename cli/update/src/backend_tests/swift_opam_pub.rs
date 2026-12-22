@@ -3,6 +3,7 @@ use crate::backend::{
     BackendError, BackendPlan, CheckPlan, UvClosure, check_configured, plan_configured, strings,
 };
 use dx_adopt::dependency_sets::{Ecosystem, ResolvedSet, Selection};
+use std::fs;
 use std::path::Path;
 
 const FLUTTER_PUBSPEC: &str = "dependencies:\n  flutter:\n    sdk: flutter\n";
@@ -15,6 +16,7 @@ fn swift_set() -> ResolvedSet {
         manifests: vec!["app/Package.swift".to_owned()],
         locks: vec!["app/Package.resolved".to_owned()],
         repository: None,
+        unread: None,
     }
 }
 
@@ -26,6 +28,7 @@ fn opam_set() -> ResolvedSet {
         manifests: vec!["app/app.opam".to_owned()],
         locks: vec!["app/app.opam.locked".to_owned()],
         repository: None,
+        unread: None,
     }
 }
 
@@ -238,6 +241,7 @@ fn pub_set() -> ResolvedSet {
         manifests: vec!["app/pubspec.yaml".to_owned()],
         locks: vec!["app/pubspec.lock".to_owned()],
         repository: None,
+        unread: None,
     }
 }
 
@@ -315,6 +319,32 @@ fn pub_update_refuses_frozen_and_offline() {
         pub_plan(flutter.path(), &Selection::Full, false, true),
         Err(BackendError::FrozenLocked { .. })
     ));
+}
+
+#[test]
+fn a_pubspec_it_cannot_read_fails_the_update_and_the_check() {
+    let dir = pub_workspace("");
+    fs::write(dir.path().join("app/pubspec.yaml"), b"\xff").expect("bytes");
+    let update = pub_plan(dir.path(), &Selection::Full, false, false).map(|_| ());
+    let check = check_configured(
+        dir.path(),
+        &pub_set(),
+        &Selection::Full,
+        false,
+        false,
+        &no_head(),
+        &UvClosure::default(),
+    )
+    .map(|_| ());
+    for (verb, result) in [("update", update), ("check", check)] {
+        let error = result.expect_err(verb);
+        assert!(
+            error
+                .to_string()
+                .contains("could not read app/pubspec.yaml"),
+            "{verb}: {error}"
+        );
+    }
 }
 
 #[test]

@@ -3,10 +3,8 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":corpora.bzl", "CONFIG_JAVASCRIPT", "CONFIG_JSON", "CONFIG_TOML", "CONFIG_YAML", "config_labels")
 
 # gazelle:exclude buildifier
-# gazelle:exclude djlint
 # gazelle:exclude docstrfmt
 # gazelle:exclude eslint
-# gazelle:exclude gitleaks
 # gazelle:exclude graphql_eslint
 # gazelle:exclude julialint
 # gazelle:exclude lychee
@@ -19,7 +17,6 @@ load(":corpora.bzl", "CONFIG_JAVASCRIPT", "CONFIG_JSON", "CONFIG_TOML", "CONFIG_
 # gazelle:exclude vale
 _VISIBILITY = [
     "//docs:__pkg__",
-    "//cli/adopt:__subpackages__",
     "//cli/generate:__subpackages__",
     "//core/quality/runner:__subpackages__",
     "//go/tests:__subpackages__",
@@ -27,11 +24,10 @@ _VISIBILITY = [
     "//core/quality/testdata:__subpackages__",
     "//core/quality/tests/fixtures:__subpackages__",
     "//typescript/tests:__subpackages__",
-    "//tools/testing/hermetic:__subpackages__",
 ]
 
 filegroup(
-    name = "all",
+    name = "files",
     srcs = [
         "//core/quality/configs/ansible_lint:files",
         "//core/quality/configs/ast_grep:files",
@@ -58,7 +54,6 @@ filegroup(
         "//core/quality/configs/fortitude:files",
         "//core/quality/configs/fsharplint:files",
         "//core/quality/configs/gersemi:files",
-        "//core/quality/configs/gitleaks:files",
         "//core/quality/configs/govet:files",
         "//core/quality/configs/gplint:files",
         "//core/quality/configs/graphql_eslint:files",
@@ -98,6 +93,7 @@ filegroup(
         "//core/quality/configs/stylua:files",
         "//core/quality/configs/swift_format:files",
         "//core/quality/configs/swift_lint:files",
+        "//core/quality/configs/swiftlint:files",
         "//core/quality/configs/taplo:files",
         "//core/quality/configs/tflint:files",
         "//core/quality/configs/tombi:files",

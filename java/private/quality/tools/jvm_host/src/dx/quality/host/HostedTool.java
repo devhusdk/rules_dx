@@ -9,21 +9,15 @@ import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Properties;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.LogManager;
 
-/**
- * A JVM tool run in this process: a static {@code String[]} entry method, loaded from the tool's
- * classpath by a class loader kept for later runs.
- *
- * <p>A run sees what a fresh JVM would: its own standard streams, the system properties and the
- * default logging setup. Tools that keep a standard stream from an earlier run still write to the
- * current one, and between runs both standard streams discard, so a tool thread that outlives its
- * run writes nowhere.
- */
+/** A JVM tool that runs in this process and sees what a fresh JVM would give it. */
 public final class HostedTool {
   /** Whether the hosted print streams flush on every line. */
   private static final boolean AUTO_FLUSH = true;
@@ -31,10 +25,7 @@ public final class HostedTool {
   /** Whether loading the entry class runs its static initializers, as a fresh JVM's launch does. */
   private static final boolean INITIALIZE = true;
 
-  /**
-   * {@link MethodHandle#invokeWithArguments(Object...)}, called reflectively so that whatever the
-   * entry throws arrives wrapped in an {@link InvocationTargetException}.
-   */
+  /** Wraps whatever the entry throws in an {@link InvocationTargetException}. */
   private static final Method INVOKE_WITH_ARGUMENTS;
 
   /** Standard output as every hosted run sees it. */
@@ -57,7 +48,7 @@ public final class HostedTool {
   /** The entry method's name. */
   private final String method;
 
-  /** The tool's jars. */
+  /** The tool's jars, as {@link ToolJars} wrote them. */
   private final List<String> classpath;
 
   private HostedTool(final String owner, final String method, final List<String> classpath) {
@@ -75,11 +66,7 @@ public final class HostedTool {
     return new HostedTool(entry.substring(0, dot), entry.substring(dot + 1), classpath);
   }
 
-  /**
-   * Runs the tool on {@code args} with {@code stdout} and {@code stderr} as its standard streams
-   * and returns its exit code: an int entry's result, else 0, and 1 with the trace on standard
-   * error for a throw, as from a fresh JVM.
-   */
+  /** Runs the tool on {@code args} and returns the exit code a fresh JVM would. */
   public int run(final List<String> args, final OutputStream stdout, final OutputStream stderr)
       throws IOException {
     final Properties savedProperties = (Properties) System.getProperties().clone();
@@ -89,7 +76,11 @@ public final class HostedTool {
     System.setErr(ERR.stream);
     try {
       LogManager.getLogManager().readConfiguration();
-      return CompilerLoader.within(classpath, loader -> invoke(loader, args));
+      return CompilerLoader.within(
+          classpath,
+          loader -> invoke(loader, args),
+          (urls, jdk) ->
+              URLClassLoader.newInstance(urls.toArray(new URL[0]), new ExitCallLoader(jdk)));
     } catch (ReflectiveOperationException err) {
       throw new IOException("cannot run " + owner + "." + method, err);
     } finally {
@@ -113,6 +104,9 @@ public final class HostedTool {
           ? code
           : 0;
     } catch (InvocationTargetException thrown) {
+      if (thrown.getCause() instanceof ExitCall exit) {
+        return exit.code();
+      }
       ERR.stream.print("Exception in thread \"" + Thread.currentThread().getName() + "\" ");
       thrown.getCause().printStackTrace(ERR.stream);
       return 1;

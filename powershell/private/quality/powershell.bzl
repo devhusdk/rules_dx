@@ -2,31 +2,15 @@
 
 load("@rules_powershell//powershell:defs.bzl", "PwshInfo")
 load("//core/quality:pipeline.bzl", "real_request_tool_env")
-load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_context", "real_make_aspect", "real_member", "real_resolve_list")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member", "real_resolve_list")
 
 visibility(["//core/quality/testdata", "//powershell/tests/quality", "//tools/testing/conformance", "@dx_quality//..."])
 
 TOOLS = {
     "psscriptanalyzer": {
-        "config": real_config_flag("//config:config_psscriptanalyzer"),
         "env": [["DOTNET_CLI_TELEMETRY_OPTOUT", "1"], ["POWERSHELL_TELEMETRY_OPTOUT", "1"], ["POWERSHELL_UPDATECHECK", "Off"]],
-        "engine": "split",
         "kind": "executable",
         "resources": "light",
-        "shard": "powershell",
-    },
-}
-
-SHARD_SPECS = {
-    "real_powershell_format": {
-        "capability": "format",
-        "doc": "Additive PowerShell format family aspect (PSScriptAnalyzer Invoke-Formatter).",
-        "shard": "powershell",
-    },
-    "real_powershell_lint": {
-        "capability": "lint",
-        "doc": "Additive PowerShell lint family aspect (PSScriptAnalyzer).",
-        "shard": "powershell",
     },
 }
 
@@ -84,7 +68,7 @@ HOOKS = {"psscriptanalyzer": _hook}
 
 _CFG = real_config(
     tools = TOOLS,
-    shard_specs = SHARD_SPECS,
+    shard = "powershell",
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,
 )

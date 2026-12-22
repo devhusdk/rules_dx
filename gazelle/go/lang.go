@@ -1,9 +1,11 @@
 package golang
 
 import (
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -22,10 +24,10 @@ var goManifestFile = common.ManifestName("go")
 const languageName = "go"
 
 var goKinds = map[string]rule.KindInfo{
-	LibraryKind:   common.LibraryKindInfo("importpath"),
-	BinaryKind:    common.LibraryKindInfo(),
-	TestKind:      common.LibraryKindInfo("embed"),
-	BenchmarkKind: common.LibraryKindInfo("embed"),
+	LibraryKind:   common.LibraryKindInfo("importpath", "embedsrcs"),
+	BinaryKind:    common.LibraryKindInfo("embedsrcs"),
+	TestKind:      common.LibraryKindInfo("embed", "embedsrcs"),
+	BenchmarkKind: common.LibraryKindInfo("embed", "embedsrcs"),
 }
 
 type goLang struct {
@@ -59,22 +61,13 @@ func (*goLang) Imports(_ *config.Config, r *rule.Rule, _ *rule.File) []resolve.I
 	return []resolve.ImportSpec{{Lang: languageName, Imp: importpath}}
 }
 
-func isSupported(name string) bool {
-	for _, ext := range SupportedExts {
-		if strings.HasSuffix(name, ext) {
-			return true
-		}
-	}
-	return false
-}
-
 func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
 	var sources []string
 	var testSources []string
-	var benchSources []string
+	hasBench := false
 	files := make(map[string]File)
 	for _, name := range args.RegularFiles {
-		if !isSupported(name) {
+		if !common.HasExt(name, SupportedExts) || ignoredByGo(name) {
 			continue
 		}
 		content, err := os.ReadFile(filepath.Join(args.Dir, name))
@@ -93,9 +86,8 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		files[name] = file
 		if IsTestSource(name) {
 			testSources = append(testSources, name)
-			if HasBenchmarks(content) {
-				benchSources = append(benchSources, name)
-			}
+			bench, err := HasBenchmarks(content)
+			hasBench = hasBench || bench || err != nil && hasKind(args.File, BenchmarkKind)
 			continue
 		}
 		sources = append(sources, name)
@@ -106,14 +98,14 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		return language.GenerateResult{}
 	}
 	if len(sources) == 0 && len(testSources) == 0 {
-		return mergeStale(args.File, language.GenerateResult{})
+		return mergeStale(args, language.GenerateResult{})
 	}
 	if len(sources) == 0 {
 		rep.Fail(common.InPackage(args.Rel), "go: %s: test sources %s without non-test sources; add the package sources to this directory or split the tests before adopting generation", args.Rel, strings.Join(testSources, ", "))
 		return language.GenerateResult{}
 	}
 
-	name, err := common.PackageTargetName(args, goRootHint(args))
+	name, err := common.PackageTargetName(args, goRootHint(args, rep))
 	if err != nil {
 		rep.Fail(common.InPackage(args.Rel), "go: %s: %v", args.Rel, err)
 		return language.GenerateResult{}
@@ -154,11 +146,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		return language.GenerateResult{}
 	}
 	if len(packages) > 1 {
-		names := make([]string, 0, len(packages))
-		for pkg := range packages {
-			names = append(names, pkg)
-		}
-		sort.Strings(names)
+		names := slices.Sorted(maps.Keys(packages))
 		rep.Fail(common.InPackage(args.Rel), "go: %s: mixed packages %s in one directory; split the directory before adopting generation", args.Rel, strings.Join(names, ", "))
 		return language.GenerateResult{}
 	}
@@ -191,7 +179,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	if len(testSources) > 0 {
 		claimants = append(claimants, Claimant{Name: testName, Source: args.Rel, Kind: TestKind})
 	}
-	if len(benchSources) > 0 {
+	if hasBench {
 		claimants = append(claimants, Claimant{Name: benchName, Source: args.Rel, Kind: BenchmarkKind})
 	}
 	if err := checkClaims(args.File, args.OtherGen, claimants); err != nil {
@@ -200,44 +188,48 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	}
 
 	result := language.GenerateResult{}
-	if !handwrittenBinary {
-		r := rule.NewRule(kind, name)
-		r.SetAttr("srcs", sources)
-		if importpath, ok := goImportPath(args.Config.RepoRoot, args.Dir); ok && !isMain {
-			r.SetAttr("importpath", importpath)
+	add := func(r *rule.Rule, srcs, imports []string) {
+		r.SetAttr("srcs", srcs)
+		if err := setEmbedSources(args, r, files, srcs); err != nil {
+			rep.Fail(common.InPackage(args.Rel), "go: %s: list //go:embed files: %v", args.Rel, err)
 		}
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, common.WrapImportSet(imports))
 	}
+	if !handwrittenBinary {
+		r := rule.NewRule(kind, name)
+		if !isMain {
+			if importpath, ok := goImportPath(args.Config, args.Rel, rep); ok {
+				r.SetAttr("importpath", importpath)
+			}
+		}
+		add(r, sources, imports)
+	}
 	if len(testSources) > 0 {
 		t := rule.NewRule(TestKind, testName)
 		common.SizeSmall(t)
-		t.SetAttr("srcs", testSrcs)
 		if !isMain {
 			t.SetAttr("embed", []string{":" + name})
 		}
-		result.Gen = append(result.Gen, t)
-		result.Imports = append(result.Imports, common.WrapImportSet(testImports))
+		add(t, testSrcs, testImports)
 	}
-	if len(benchSources) > 0 {
+	if hasBench {
 		b := rule.NewRule(BenchmarkKind, benchName)
-		b.SetAttr("srcs", testSrcs)
 		if !isMain {
 			b.SetAttr("embed", []string{":" + name})
 		}
-		result.Gen = append(result.Gen, b)
-		result.Imports = append(result.Imports, common.WrapImportSet(testImports))
+		add(b, testSrcs, testImports)
 	}
 	common.MarkFixtureTestonly(args, result.Gen...)
-	return mergeStale(args.File, result)
+	return mergeStale(args, result)
 }
 
 func checkClaims(file *rule.File, other []*rule.Rule, claimants []Claimant) error {
 	return common.CheckClaims(file, other, claimants)
 }
 
-func mergeStale(file *rule.File, result language.GenerateResult) language.GenerateResult {
-	return common.MergeStaleOwned(file, result, goKinds, func(r *rule.Rule) bool { return r.Kind() != BinaryKind })
+func mergeStale(args language.GenerateArgs, result language.GenerateResult) language.GenerateResult {
+	return common.MergeStaleOwned(args, result, goKinds, func(r *rule.Rule) bool { return r.Kind() != BinaryKind })
 }
 
 func hasKind(file *rule.File, kind string) bool {
@@ -258,33 +250,26 @@ func mergeSorted(a, b []string) []string {
 	return out
 }
 
-func goImportPath(repoRoot, dir string) (string, bool) {
-	cleanDir := filepath.Clean(dir)
-	cleanRoot := filepath.Clean(repoRoot)
-	for cur := cleanDir; ; cur = filepath.Dir(cur) {
-		candidate := filepath.Join(cur, goManifestFile)
-		if content, err := os.ReadFile(candidate); err == nil {
-			module := modfile.ModulePath(content)
-			if module == "" {
-				return "", false
-			}
-			rel, err := filepath.Rel(cur, cleanDir)
-			if err != nil {
-				return "", false
-			}
-			slash := filepath.ToSlash(rel)
-			if slash == "." || slash == "" {
-				return module, true
-			}
-			return module + "/" + slash, true
-		}
-		if cur == cleanRoot || cur == filepath.Dir(cur) {
-			return "", false
-		}
-		if len(cur) < len(cleanRoot) || !strings.HasPrefix(cur, cleanRoot) {
-			return "", false
-		}
+func goImportPath(c *config.Config, rel string, rep common.Reporter) (string, bool) {
+	dir, ok := common.NearestDir(c, rel, goManifestFile)
+	if !ok {
+		return "", false
 	}
+	type goModule struct {
+		path string
+		err  error
+	}
+	module := common.Cached(c, "go.mod", dir, func() goModule {
+		content, err := common.ReadOptional(filepath.Join(c.RepoRoot, filepath.FromSlash(dir), goManifestFile))
+		return goModule{modfile.ModulePath(content), err}
+	})
+	if module.err != nil {
+		common.FailRead(rep.Fail, languageName, dir, goManifestFile, module.err)
+	}
+	if module.path == "" {
+		return "", false
+	}
+	return path.Join(module.path, strings.TrimPrefix(rel, dir)), true
 }
 
 func embeds(r *rule.Rule, from, dep label.Label) bool {

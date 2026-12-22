@@ -72,9 +72,6 @@ pub fn parse_sqlfluff(
             ));
         }
         for violation in &entry.violations {
-            if violation.start_line_no == 0 || violation.start_line_pos == 0 {
-                return Err(ParseError::shape(TOOL, "zero start position"));
-            }
             if violation.code.is_empty() {
                 return Err(ParseError::shape(TOOL, "violation without a code"));
             }
@@ -83,12 +80,6 @@ pub fn parse_sqlfluff(
             } else {
                 errors += 1usize;
                 ToolSeverity::Error
-            };
-            let end = match (violation.end_line_no, violation.end_line_pos) {
-                (Some(line), Some(column)) if line > 0 && column > 0 => {
-                    Some(TextPosition { column, line })
-                }
-                _ => None,
             };
             findings.push(FileFinding {
                 file: checked.to_owned(),
@@ -101,7 +92,10 @@ pub fn parse_sqlfluff(
                         line: violation.start_line_no,
                         column: violation.start_line_pos,
                     },
-                    end,
+                    end: Some(TextPosition::reported(
+                        violation.end_line_no,
+                        violation.end_line_pos,
+                    )),
                     suggestions: Vec::new(),
                     encoding: ColumnEncoding::Scalars,
                     related: Vec::new(),
@@ -129,6 +123,7 @@ pub fn parse_sqlfluff(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Place;
 
     const FILES: [&str; 2] = ["/s/sql/a.sql", "/s/sql/b.sql"];
 
@@ -177,6 +172,22 @@ mod tests {
     }
 
     #[test]
+    fn sqlfluff_shows_a_template_error_without_a_column() {
+        let report = CLEAN.replacen(
+            r#""violations":[]"#,
+            r#""violations":[{"start_line_no":1,"start_line_pos":0,"code":"TMP","description":"Failed to parse Jinja syntax. Correct the syntax or select an alternative templater.","name":"","warning":false,"fixes":[]}]"#,
+            1,
+        );
+        let findings = parse_sqlfluff(report.as_bytes(), b"", Some(1i32), &FILES).expect("parsed");
+        assert_eq!(findings.len(), 1);
+        assert_eq!(findings[0].finding.rule_id, "TMP");
+        assert_eq!(
+            findings[0].finding.start,
+            TextPosition { line: 1, column: 0 }
+        );
+    }
+
+    #[test]
     fn sqlfluff_warnings_keep_exit_zero() {
         let report = CLEAN.replacen(
             r#""violations":[]"#,
@@ -186,7 +197,13 @@ mod tests {
         let findings = parse_sqlfluff(report.as_bytes(), b"", Some(0i32), &FILES).expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].finding.severity, ToolSeverity::Warning);
-        assert_eq!(findings[0].finding.end, None);
+        assert_eq!(
+            findings[0].finding.place(),
+            Place::Range {
+                end: None,
+                start: TextPosition { line: 2, column: 3 }
+            }
+        );
     }
 
     #[test]
@@ -238,12 +255,6 @@ mod tests {
         let twice = CLEAN.replace("b.sql", "a.sql");
         assert!(
             parse_sqlfluff(twice.as_bytes(), b"", Some(0i32), &FILES)
-                .err()
-                .is_some()
-        );
-        let zero = DIRTY.replace(r#""start_line_pos":10"#, r#""start_line_pos":0"#);
-        assert!(
-            parse_sqlfluff(zero.as_bytes(), b"", Some(1i32), &FILES)
                 .err()
                 .is_some()
         );

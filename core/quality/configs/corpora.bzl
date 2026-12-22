@@ -2,15 +2,7 @@
 
 visibility(["//core/..."])
 
-CONFIG_JAVASCRIPT = [
-    "eslint/frameworks.mjs",
-    "eslint/frameworks/astro.mjs",
-    "eslint/frameworks/mdx.mjs",
-    "eslint/frameworks/react.mjs",
-    "eslint/frameworks/svelte.mjs",
-    "eslint/frameworks/vue.mjs",
-    "eslint/config.mjs",
-]
+CONFIG_JAVASCRIPT = ["eslint/config.mjs"]
 
 CONFIG_JSON = [
     "bicep/config.bicepconfig.json",
@@ -29,7 +21,6 @@ CONFIG_JSON = [
 ]
 
 CONFIG_TOML = [
-    "gitleaks/config.toml",
     "fortitude/config.toml",
     "pydoclint/config.toml",
     "lychee/config.toml",
@@ -59,6 +50,7 @@ CONFIG_YAML = [
     "redocly/config.yaml",
     "regal/config.yaml",
     "rubocop/config.yml",
+    "swiftlint/config.yml",
     "yamlfmt/config.yaml",
     "yamllint/config.yaml",
 ]

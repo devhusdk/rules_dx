@@ -88,12 +88,12 @@ def image_unit_tests(name):
             expect_equal(
                 "image_options_error rejects an empty platform list",
                 image_options_error(":server", "static", []),
-                "oci_image_from_binary: want at least one platform, one of @rules_dx//tools/platforms:linux_x86_64, @rules_dx//tools/platforms:linux_arm64",
+                "oci_image_from_binary: want at least one platform, one of linux_arm64, linux_x86_64",
             ),
             expect_equal(
                 "image_options_error rejects an unknown platform",
                 image_options_error(":server", "static", ["//other:windows"]),
-                "oci_image_from_binary: invalid platform '//other:windows': want one of @rules_dx//tools/platforms:linux_x86_64, @rules_dx//tools/platforms:linux_arm64",
+                "oci_image_from_binary: invalid platform '//other:windows': want one of linux_arm64, linux_x86_64",
             ),
             expect_equal(
                 "image_options_error rejects a repeated platform",
@@ -246,22 +246,22 @@ def image_unit_tests(name):
             ),
             expect_equal(
                 "image_app_runfile leaves out the managed runtime repository",
-                image_app_runfile("../+python+python_3_12_x86_64_unknown_linux_gnu/bin/python3", "+python+python_3_12_x86_64_unknown_linux_gnu"),
+                image_app_runfile("../+python+python_x86_64_unknown_linux_gnu/bin/python3", "+python+python_x86_64_unknown_linux_gnu"),
                 False,
             ),
             expect_equal(
                 "image_app_runfile keeps a repository that only shares the runtime's name prefix",
-                image_app_runfile("../+python+python_3_12_x86_64_unknown_linux_gnu_extra/x.py", "+python+python_3_12_x86_64_unknown_linux_gnu"),
+                image_app_runfile("../+python+python_x86_64_unknown_linux_gnu_extra/x.py", "+python+python_x86_64_unknown_linux_gnu"),
                 True,
             ),
             expect_equal(
                 "image_app_runfile keeps the main repository",
-                image_app_runfile("app/server.py", "+python+python_3_12_x86_64_unknown_linux_gnu"),
+                image_app_runfile("app/server.py", "+python+python_x86_64_unknown_linux_gnu"),
                 True,
             ),
             expect_equal(
                 "image_app_runfile keeps everything without a runtime repository",
-                image_app_runfile("../+python+python_3_12_x86_64_unknown_linux_gnu/bin/python3", ""),
+                image_app_runfile("../+python+python_x86_64_unknown_linux_gnu/bin/python3", ""),
                 True,
             ),
         ],

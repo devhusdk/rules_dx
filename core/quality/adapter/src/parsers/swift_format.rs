@@ -25,7 +25,7 @@ pub fn parse_swift_format(
     let _: &str = as_text(TOOL, input)?;
     let _: &str = as_text(TOOL, stderr)?;
     match code {
-        Some(0) => rewrite_format(TOOL, stdout, Some(0), input, file, ColumnEncoding::Utf8),
+        Some(0) => rewrite_format(TOOL, stdout, Some(0), input, file),
         Some(1) => syntax_errors(stderr, code, file),
         other => Err(ParseError::Shape {
             detail: format!("exit {} (want 0 or 1)", code_name(other)),

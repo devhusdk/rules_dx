@@ -1,6 +1,6 @@
 use serde::Deserialize;
 
-use super::common::{FileFinding, ParseError, finding, known, unformatted_at};
+use super::common::{FileFinding, ParseError, excerpt, finding, known, unformatted_file};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 #[derive(Debug, Deserialize)]
@@ -47,23 +47,25 @@ pub fn parse_buildifier(
     })?;
     let stderr_text = String::from_utf8_lossy(stderr);
     let mut findings = Vec::new();
+    let mut reported = Vec::with_capacity(report.files.len());
     for file in &report.files {
         let checked = known(TOOL, files, &file.filename)?;
+        reported.push(checked);
         if !file.valid {
-            let (line, column, message) = buildifier_syntax(&stderr_text, &file.filename);
+            let (start, message) = buildifier_syntax(&stderr_text, &file.filename);
             findings.push(finding(
                 TOOL,
                 checked,
                 String::new(),
                 message,
                 ToolSeverity::Error,
-                TextPosition { column, line },
+                start,
                 ColumnEncoding::Scalars,
             ));
             continue;
         }
         if !file.formatted {
-            findings.push(unformatted_at(TOOL, checked, 1, 1, ColumnEncoding::Scalars));
+            findings.push(unformatted_file(TOOL, checked));
         }
         for warning in &file.warnings {
             findings.push(FileFinding {
@@ -88,20 +90,24 @@ pub fn parse_buildifier(
             });
         }
     }
+    if let Some(missing) = files.iter().find(|file| !reported.contains(file)) {
+        return Err(ParseError::shape(
+            TOOL,
+            format!("no result for {missing}: {}", excerpt(&stderr_text)),
+        ));
+    }
     Ok(findings)
 }
 
-fn buildifier_syntax(stderr: &str, filename: &str) -> (u64, u64, String) {
+fn buildifier_syntax(stderr: &str, filename: &str) -> (TextPosition, String) {
     let prefix = format!("{filename}:");
     for line in stderr.lines() {
         if let Some(rest) = line.strip_prefix(&prefix) {
             let mut parts = rest.splitn(3, ':');
             if let (Some(line_text), Some(column_text), Some(message)) =
                 (parts.next(), parts.next(), parts.next())
-                && let (Ok(line_no), Ok(column_no)) =
+                && let (Ok(row), Ok(column)) =
                     (line_text.parse::<u64>(), column_text.parse::<u64>())
-                && line_no >= 1
-                && column_no >= 1
             {
                 let trimmed = message.trim();
                 let text = if trimmed.is_empty() {
@@ -109,16 +115,20 @@ fn buildifier_syntax(stderr: &str, filename: &str) -> (u64, u64, String) {
                 } else {
                     trimmed.to_owned()
                 };
-                return (line_no, column_no, text);
+                return (TextPosition { column, line: row }, text);
             }
         }
     }
-    (1, 1, "syntax error".to_owned())
+    (
+        TextPosition::FILE,
+        format!("syntax error: {}", excerpt(stderr)),
+    )
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Place;
 
     const BUILDIFIER_DIRTY: &str = r#"{"success":false,"files":[{"filename":"/s/dirty.bzl","formatted":false,"valid":true,"warnings":[{"start":{"line":1,"column":1},"end":{"line":1,"column":2},"category":"module-docstring","actionable":true,"autoFixable":false,"message":"The file has no module docstring.","url":"https://example.com"}]}]}"#;
 
@@ -134,6 +144,7 @@ mod tests {
         assert_eq!(findings[0].file, "/s/dirty.bzl");
         assert_eq!(findings[0].finding.rule_id, "");
         assert_eq!(findings[0].finding.message, "file is not formatted");
+        assert_eq!(findings[0].finding.place(), Place::File);
         assert_eq!(findings[0].finding.severity, ToolSeverity::Warning);
         assert_eq!(findings[1].finding.rule_id, "module-docstring");
         assert_eq!(
@@ -176,6 +187,22 @@ mod tests {
     }
 
     #[test]
+    fn buildifier_fails_on_a_file_it_left_out_of_the_report() {
+        let stderr = b"buildifier: open /s/gone.bzl: no such file or directory\n";
+        let err = parse_buildifier(
+            BUILDIFIER_CLEAN.as_bytes(),
+            stderr,
+            &["/s/clean.bzl", "/s/gone.bzl"],
+        )
+        .expect_err("one file has no result")
+        .to_string();
+        assert!(
+            err.contains("no result for /s/gone.bzl") && err.contains("no such file or directory"),
+            "{err}"
+        );
+    }
+
+    #[test]
     fn buildifier_rejects_bytes_and_positions_outside_the_grammar() {
         assert!(
             parse_buildifier(b"\xff\xfe", b"", &["/s/x.bzl"])
@@ -183,17 +210,22 @@ mod tests {
                 .is_some()
         );
         let broken = r#"{"success":false,"files":[{"filename":"/s/broken.bzl","formatted":false,"valid":false,"warnings":[]}]}"#;
-        let fallback = parse_buildifier(
-            broken.as_bytes(),
-            b"/s/broken.bzl:0:5: bad line\nnoise without prefix\n/s/broken.bzl:a:b: bad numbers\n/s/broken.bzl:nocolons",
-            &["/s/broken.bzl"],
-        )
-        .expect("parsed");
-        assert_eq!(fallback.len(), 1);
-        assert_eq!(
-            (fallback[0].finding.start, fallback[0].finding.end),
-            (TextPosition { line: 1, column: 1 }, None)
-        );
+        for (stderr, message) in [
+            (
+                "noise without prefix\n/s/broken.bzl:0:5: bad line\n",
+                "bad line",
+            ),
+            (
+                "/s/broken.bzl:a:b: bad numbers\n/s/broken.bzl:nocolons",
+                "bad numbers",
+            ),
+        ] {
+            let found = parse_buildifier(broken.as_bytes(), stderr.as_bytes(), &["/s/broken.bzl"])
+                .expect("parsed");
+            assert_eq!(found.len(), 1, "{stderr}");
+            assert_eq!(found[0].finding.place(), Place::File, "{stderr}");
+            assert!(found[0].finding.message.contains(message), "{found:?}");
+        }
         let empty = parse_buildifier(broken.as_bytes(), b"/s/broken.bzl:3:1:", &["/s/broken.bzl"])
             .expect("parsed");
         assert_eq!(empty[0].finding.message, "syntax error");

@@ -1,19 +1,7 @@
 # PowerShell
 
 This directory helps you build, run and test PowerShell code with rules_dx.
-
-Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
-builds, from `@rules_dx//powershell:defs.bzl`.
-`extensions.bzl` holds the module extension: the part you call from
-`MODULE.bazel` to set up toolchains and dependencies.
-The tests live in `tests/`. The [PowerShell page](https://devhusdk.github.io/rules_dx/docs/languages/powershell.html) shows
-setup, every rule and the tools dx runs.
-
-Run the PowerShell tests from a rules_dx checkout:
-
-```sh
-dx test //powershell/...
-```
+The [PowerShell page](https://devhusdk.github.io/rules_dx/docs/languages/powershell.html) shows setup, every rule and the tools dx runs.
 
 ## Dependencies
 
@@ -28,16 +16,21 @@ List each PowerShell Gallery module with its exact version in
 }
 ```
 
-1. Run `dx update --apply`. It writes `powershell.lock.json` with the digest
-   of each package. Nothing runs `Install-Module`.
-2. Load the lock in `MODULE.bazel`:
+1. In `MODULE.bazel`, declare the lock that step 2 writes:
 
-   ```python
+   ```starlark
    powershell = use_extension("@rules_dx//powershell:extensions.bzl", "powershell")
-   powershell.lock(name = "psgallery", lock = "//:powershell.lock.json")
+   powershell.lock(
+       name = "psgallery",
+       lock = "//:powershell.lock.json",
+   )
    use_repo(powershell, "psgallery")
    ```
 
+   `@psgallery` is a hub: one Bazel repository that holds a target for every
+   locked package.
+2. Run `dx generate --apply`. It writes `powershell.lock.json` with the
+   digest of each package.
 3. Depend on a module as `@psgallery//Pester`.
 
 A wrong digest fails the fetch.
@@ -83,14 +76,7 @@ Import-Module Pester -RequiredVersion 5.7.1
 ### Formatting and linting
 
 The default policy formats and lints the `powershell` family with
-`psscriptanalyzer` and lints it with `typos`. To select the tools yourself,
-list them in your `dx.toml`:
-
-```toml
-[families.powershell]
-format = ["psscriptanalyzer"]
-lint = ["psscriptanalyzer"]
-```
+`psscriptanalyzer` and lints it with `typos`:
 
 ```sh
 bazel run @rules_dx//dx/launch:dx -- format //scripts/...
@@ -102,8 +88,8 @@ bazel run @rules_dx//dx/launch:dx -- lint //scripts/...
 - A script that does not parse is reported and never rewritten.
 - Lint only checks; it never rewrites.
 
-The [quality commands page](../docs/cli/commands/quality.md) covers the
-config rules.
+[Quality tools](../docs/cli/commands/quality-tools.md#powershell) covers the
+extra rules.
 
 ## Coverage
 

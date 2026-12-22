@@ -60,6 +60,8 @@ func TestLoadTSPaths(t *testing.T) {
 		"bomext/tsconfig.json":                      `{"extends": "./base.json"}`,
 		"bomext/base.json":                          "\ufeff" + `{"compilerOptions": {"paths": {"@/*": ["./lib/*"]}}}`,
 		"broken/tsconfig.json":                      `{"compilerOptions": `,
+		"number/tsconfig.json":                      `{"extends": 1}`,
+		"blank/tsconfig.json":                       `{"extends": ""}`,
 	})
 	for _, tc := range []struct{ rel, spec, want string }{
 		{"str", "@/x", "str/src/x"},
@@ -79,7 +81,7 @@ func TestLoadTSPaths(t *testing.T) {
 			t.Errorf("%s %q = %q, want %q", tc.rel, tc.spec, got, tc.want)
 		}
 	}
-	for _, rel := range []string{"missing", "cycle", "broken"} {
+	for _, rel := range []string{"missing", "cycle", "broken", "number", "blank"} {
 		if _, found, err := LoadTSPaths(&config.Config{RepoRoot: root}, rel); err == nil || !found {
 			t.Errorf("%s: found %v, err %v; want an error", rel, found, err)
 		} else if !strings.HasPrefix(err.Error(), "tsconfig: //"+rel+"/tsconfig.json: ") {
@@ -255,13 +257,14 @@ func TestNpmConfigsWithBOM(t *testing.T) {
 		"tsconfig.base.json": "{}",
 		"app/tsconfig.json":  "\xEF\xBB\xBF" + `{"extends": "../tsconfig.base.json"}`,
 	})
-	if !IsESMPackage(root, "app/src") {
-		t.Error("IsESMPackage ignored a package.json with a BOM")
+	c := cachedConfig(root)
+	if esm, err := IsESMPackage(c, "app/src"); !esm || err != nil {
+		t.Errorf("IsESMPackage ignored a package.json with a BOM: %v", err)
 	}
-	if !RootDeclares(root, "jest-cli", "jest-junit") {
-		t.Error("RootDeclares ignored a package.json with a BOM")
+	if declared, err := RootDeclares(c, "jest-cli", "jest-junit"); !declared || err != nil {
+		t.Errorf("RootDeclares ignored a package.json with a BOM: %v", err)
 	}
-	parents, err := TSConfigParents(root, "app")
+	parents, err := TSConfigParents(c, "app")
 	if err != nil || len(parents) != 1 || parents[0] != "//:tsconfig.base.json" {
 		t.Errorf("TSConfigParents = %q, %v, want [//:tsconfig.base.json]", parents, err)
 	}

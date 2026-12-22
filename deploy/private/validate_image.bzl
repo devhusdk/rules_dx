@@ -1,5 +1,6 @@
 """Validators for the image deploy rule."""
 
+load("//core:platform.bzl", "PLATFORM_LABELS")
 load("//core/modules:versions.bzl", "DOTNET_VERSION")
 
 visibility("private")
@@ -45,17 +46,17 @@ IMAGE_RUNTIMES = {
         "linux/arm64": "@nodejs_linux_arm64//:node_bin",
     },
     "python": {
-        "linux/amd64": "@python_3_12_x86_64_unknown_linux_gnu//:files",
-        "linux/arm64": "@python_3_12_aarch64_unknown_linux_gnu//:files",
+        "linux/amd64": "@python_x86_64_unknown_linux_gnu//:files",
+        "linux/arm64": "@python_aarch64_unknown_linux_gnu//:files",
     },
 }
 
-IMAGE_PLATFORM_LABELS = {
-    "linux/amd64": "@rules_dx//tools/platforms:linux_x86_64",
-    "linux/arm64": "@rules_dx//tools/platforms:linux_arm64",
+_IMAGE_PLATFORMS = {
+    "linux_arm64": "linux/arm64",
+    "linux_x86_64": "linux/amd64",
 }
 
-IMAGE_LABEL_PLATFORMS = {str(Label(label)): platform for platform, label in IMAGE_PLATFORM_LABELS.items()}
+IMAGE_LABEL_PLATFORMS = {str(PLATFORM_LABELS[name]): platform for name, platform in _IMAGE_PLATFORMS.items()}
 
 def image_options_error(binary, base, platforms, main = None, main_class = None, runtime = False):
     """Validates the oci_image_from_binary arguments."""
@@ -65,11 +66,11 @@ def image_options_error(binary, base, platforms, main = None, main_class = None,
         return ("oci_image_from_binary: invalid base '" + str(base) +
                 "': want one of " + ", ".join(sorted(IMAGE_BASES)))
     if type(platforms) != "list" or len(platforms) == 0:
-        return "oci_image_from_binary: want at least one platform, one of " + ", ".join(IMAGE_PLATFORM_LABELS.values())
+        return "oci_image_from_binary: want at least one platform, one of " + ", ".join(_IMAGE_PLATFORMS)
     for platform in platforms:
         if platform not in IMAGE_LABEL_PLATFORMS:
             return ("oci_image_from_binary: invalid platform '" + str(platform) +
-                    "': want one of " + ", ".join(IMAGE_PLATFORM_LABELS.values()))
+                    "': want one of " + ", ".join(_IMAGE_PLATFORMS))
     if len(depset(platforms).to_list()) != len(platforms):
         return "oci_image_from_binary: want each platform once, got " + ", ".join(platforms)
     if runtime and base not in IMAGE_RUNTIMES:

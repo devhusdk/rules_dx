@@ -1,11 +1,13 @@
 package golang
 
 import (
+	"bytes"
 	"go/ast"
 	"go/build/constraint"
 	"go/parser"
 	"go/token"
-	"sort"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -16,6 +18,7 @@ import (
 type File struct {
 	Package  string
 	Imports  []string
+	Embeds   []string
 	Excluded bool
 }
 
@@ -42,19 +45,18 @@ func ParseFile(content []byte) (File, error) {
 		}
 		set[raw] = struct{}{}
 	}
-	out := make([]string, 0, len(set))
-	for name := range set {
-		out = append(out, name)
+	file := File{Package: f.Name.Name, Imports: slices.Sorted(maps.Keys(set))}
+	if _, embeds := set["embed"]; embeds {
+		file.Embeds, err = embedPatterns(content)
 	}
-	sort.Strings(out)
-	return File{Package: f.Name.Name, Imports: out}, nil
+	return file, err
 }
 
-func HasBenchmarks(content []byte) bool {
-	f, err := parser.ParseFile(token.NewFileSet(), "source.go", content, parser.SkipObjectResolution)
-	if err != nil {
-		return false
+func HasBenchmarks(content []byte) (bool, error) {
+	if !bytes.Contains(content, []byte("Benchmark")) {
+		return false, nil
 	}
+	f, err := parser.ParseFile(token.NewFileSet(), "source.go", content, parser.SkipObjectResolution)
 	for _, decl := range f.Decls {
 		fn, ok := decl.(*ast.FuncDecl)
 		if !ok || fn.Recv != nil || !strings.HasPrefix(fn.Name.Name, "Benchmark") || len(fn.Type.Params.List) != 1 {
@@ -69,10 +71,10 @@ func HasBenchmarks(content []byte) bool {
 			continue
 		}
 		if sel, ok := star.X.(*ast.SelectorExpr); ok && sel.Sel.Name == "B" {
-			return true
+			return true, nil
 		}
 	}
-	return false
+	return false, err
 }
 
 func buildConstraint(f *ast.File) (constraint.Expr, error) {

@@ -1,7 +1,9 @@
 use super::harness::UV_MODULE;
 use super::harness::consumer_harness;
+use super::harness::outcomes;
 use super::harness::read_bytes;
 use super::harness::run_with;
+use super::harness::set_outcomes;
 use super::harness::uv_call;
 use super::npm::MIXED_MODULE;
 use super::npm::PACKAGE_JSON;
@@ -12,6 +14,7 @@ use crate::test_support::Harness;
 use crate::update_live::Launch;
 use crate::update_live::ScriptRunner;
 use crate::update_live::fake_pinned;
+use dx_error::code::ErrorCode;
 use dx_plan::args::help::usage_banner;
 
 const CARGO_MANIFEST: &str =
@@ -135,6 +138,46 @@ fn consumer_mixed_check_runs_uv_npm_and_cargo_each_their_own_way() {
 }
 
 #[test]
+fn consumer_update_reports_a_broken_cargo_manifest_and_runs_the_other_sets() {
+    for (argv, done) in [
+        (["update", "--output=json"].as_slice(), "update_set_current"),
+        (
+            ["update", "--apply", "--output=json"].as_slice(),
+            "update_set_success",
+        ),
+    ] {
+        let harness = cargo_harness("cargo-broken-manifest");
+        harness.write_source("consumer-rs/crates/Cargo.toml", "[workspace\n");
+        let runner = ScriptRunner::new(&[]);
+        let (code, out, err) = run_with(argv, &runner, &harness);
+        assert_eq!(code, 1i32, "{argv:?}: {out}{err}");
+        assert_eq!(
+            set_outcomes(&out),
+            outcomes(&[
+                ("update_failed", "crates"),
+                (done, "deps-frontend"),
+                (done, "jobs"),
+                (done, "tool_crates"),
+                (done, "web"),
+                ("update_recovery", "crates"),
+            ]),
+            "{argv:?}: {out}"
+        );
+        assert!(
+            out.contains("consumer-rs/crates/Cargo.toml"),
+            "{argv:?}: {out}"
+        );
+        let (web_code, web_out, web_err) =
+            run_with(&["update", "--output=json", "web"], &runner, &harness);
+        assert_eq!(web_code, 0i32, "{web_out}{web_err}");
+        assert_eq!(
+            set_outcomes(&web_out),
+            outcomes(&[("update_set_current", "web")])
+        );
+    }
+}
+
+#[test]
 fn consumer_cargo_apply_updates_one_set_and_leaves_the_others() {
     let harness = cargo_harness("cargo-apply");
     let others = [
@@ -218,6 +261,10 @@ fn consumer_cargo_package_and_full_sets_in_one_run() {
 fn consumer_cargo_package_failure_stays_with_its_own_set() {
     let harness = cargo_harness("cargo-package-fail");
     let runner = ScriptRunner::new(&[("consumer-cargo:crates", Some(1i32))]);
+    runner.writes.borrow_mut().push((
+        harness.workspace.join("consumer-rs/tools/Cargo.lock"),
+        b"refreshed\n".to_vec(),
+    ));
     let (code, out, err) = run_with(
         &["update", "--apply", "crates:serde", "tool_crates"],
         &runner,
@@ -228,7 +275,7 @@ fn consumer_cargo_package_failure_stays_with_its_own_set() {
         (
             1i32,
             "Running update for crates:serde, tool_crates\nupdated tool_crates (consumer-rs/tools/Cargo.lock)\ndx update: 1 updated, 1 failed\n",
-            "dx: update_failed: failed to update crates: updater exited 1\ndx: update_recovery: recovery: rerun `dx update --apply crates:serde` for 1 not-updated set(s) (1 succeeded, 1 failed); retry is idempotent; to discard kept successes run `git checkout -- consumer-rs/tools/Cargo.lock`\n"
+            "dx: update_failed: failed to update crates: `cargo update` exited 1\ndx: update_recovery: recovery: rerun `dx update --apply crates:serde` for 1 not-updated set(s) (1 succeeded, 1 failed); retry is idempotent; to discard kept successes run `git checkout -- consumer-rs/tools/Cargo.lock`\n"
         )
     );
     assert_eq!(runner.calls.borrow().len(), 2);
@@ -244,7 +291,7 @@ fn consumer_cargo_failure_stays_with_its_own_set() {
         (
             1i32,
             "Running update --check for crates, deps-frontend, jobs, tool_crates, web\ncrates lockfile current (consumer-rs/crates/Cargo.lock)\ndeps-frontend lockfile current (apps/frontend/uv.lock)\njobs lockfile current (consumer-npm/jobs/pnpm-lock.yaml)\nweb lockfile current (consumer-npm/web/pnpm-lock.yaml)\ndx update: 4 current, 1 failed\n",
-            "dx: update_failed: failed to check tool_crates: updater exited 1; if the lock is stale, refresh it with `dx update --apply tool_crates`\ndx: update_recovery: recovery: rerun `dx update tool_crates` for 1 not-updated set(s) (4 succeeded, 1 failed); retry is idempotent; nothing to roll back\n"
+            "dx: update_failed: failed to check tool_crates: `bazel fetch` exited 1; if the lock is stale, refresh it with `dx update --apply tool_crates`\ndx: update_recovery: recovery: rerun `dx update tool_crates` for 1 not-updated set(s) (4 succeeded, 1 failed); retry is idempotent; nothing to roll back\n"
         )
     );
     assert_eq!(runner.calls.borrow().len(), 5);
@@ -369,7 +416,10 @@ fn module_config_errors_skip_the_usage_banner_that_selector_errors_print() {
             "cargo-manifest",
             wrong_manifest,
             "update",
-            "dx: invalid_config: invalid MODULE.bazel: dependency set \"crates\" manifest \"rs/cargo.toml\" must be named Cargo.toml for ecosystem cargo\n".to_owned(),
+            format!(
+                "dx: invalid_config: invalid MODULE.bazel: dependency set \"crates\" manifest \"rs/cargo.toml\" must be named Cargo.toml for ecosystem cargo\n{}\n",
+                ErrorCode::InvalidConfig.next()
+            ),
         ),
         (
             "unknown-selector",

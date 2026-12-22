@@ -6,13 +6,7 @@ pub const UPSTREAM_SCRIPT: &str = "patches/upstream.py";
 
 pub const UPSTREAM_TARGET: &str = "//patches:upstream";
 
-pub const README: &str = "patches/README.md";
-
 pub const GENERATED_TARGET: &str = "//patches:update_generated";
-
-pub const USERS: &str = "patches/users.bzl";
-
-const MODULE_LIST: &str = "USER_MODULES";
 
 const BCR_MERGED: &str = "the BCR";
 
@@ -21,23 +15,6 @@ pub struct Patch {
     pub label: String,
     pub module: String,
     pub path: String,
-}
-
-impl Patch {
-    #[must_use]
-    #[inline]
-    pub fn file(&self) -> &str {
-        self.path
-            .rsplit_once('/')
-            .map_or(&self.path, |(_, file)| file)
-    }
-    #[must_use]
-    #[inline]
-    pub fn package(&self) -> &str {
-        self.path
-            .rsplit_once('/')
-            .map_or("", |(package, _)| package)
-    }
 }
 
 fn patches(module: &ModuleFile) -> Vec<Patch> {
@@ -106,74 +83,6 @@ pub fn drop_patch(module: &str, patch: &Patch) -> Result<String, ModuleError> {
     ModuleFile::parse(module)?.without_override_patch(&patch.module, &patch.label)
 }
 
-#[inline]
-pub fn drop_export(build: &str, patch: &Patch) -> Result<String, ModuleError> {
-    ModuleFile::parse_build(build)?.without_exported_file(patch.file())
-}
-
-#[must_use]
-#[inline]
-pub fn drop_readme_row(readme: &str, patch: &Patch) -> String {
-    let module = format!("| `{}` |", patch.module);
-    let file = format!("| `{}` |", patch.file());
-    readme
-        .split_inclusive('\n')
-        .filter(|line| !(line.starts_with(&module) && line.contains(&file)))
-        .collect()
-}
-
-#[must_use]
-#[inline]
-pub fn drop_users_module(users: &str, module: &str) -> String {
-    without_entry(users, &[MODULE_LIST], module)
-}
-
-fn without_entry(text: &str, lists: &[&str], key: &str) -> String {
-    let quoted = format!("\"{key}\"");
-    let mut out = String::with_capacity(text.len());
-    let mut block: Option<(&str, &str, Vec<&str>)> = None;
-    for line in text.split_inclusive('\n') {
-        if let Some((ref mut header, ref mut close, ref mut kept)) = block {
-            if line.trim_end() == *close {
-                if kept.is_empty() {
-                    let (name, _) = header.split_once(" = ").unwrap_or((header, ""));
-                    out.push_str(name);
-                    out.push_str(if *close == "}" { " = {}\n" } else { " = []\n" });
-                } else {
-                    out.push_str(header);
-                    for entry in kept.iter() {
-                        out.push_str(entry);
-                    }
-                    out.push_str(line);
-                }
-                block = None;
-            } else {
-                let entry = line.trim_start();
-                let listed = entry
-                    .strip_prefix(quoted.as_str())
-                    .is_some_and(|rest| rest.starts_with(',') || rest.starts_with(':'));
-                if !listed {
-                    kept.push(line);
-                }
-            }
-            continue;
-        }
-        let opened = lists.iter().find_map(|name| {
-            let rest = line.trim_end().strip_prefix(name)?.strip_prefix(" = ")?;
-            match rest {
-                "[" => Some("]"),
-                "{" => Some("}"),
-                _ => None,
-            }
-        });
-        match opened {
-            Some(close) => block = Some((line, close, Vec::new())),
-            None => out.push_str(line),
-        }
-    }
-    out
-}
-
 #[must_use]
 #[inline]
 pub fn overrides_with_patches(module: &ModuleFile) -> BTreeMap<String, Vec<Patch>> {
@@ -202,8 +111,6 @@ mod tests {
 
     const MODULE: &str = "bazel_dep(name = \"m\", version = \"1.0.0\")\n\nsingle_version_override(\n    module_name = \"m\",\n    patch_strip = 1,\n    patches = [\n        \"//patches/m:a.patch\",\n        \"//patches/m:b.patch\",\n        \"@other//patches:c.patch\",\n    ],\n    version = \"1.0.0\",\n)\n\nsingle_version_override(\n    module_name = \"plain\",\n    version = \"2.0.0\",\n)\n";
 
-    const USERS_BZL: &str = "USER_MODULES = {\n    \"m\": \"m\",\n    \"mm\": \"mm\",\n}\n\ndef _impl(ctx):\n    \"m\",\n";
-
     fn module() -> ModuleFile {
         ModuleFile::parse(MODULE).expect("parses")
     }
@@ -217,8 +124,6 @@ mod tests {
         let found = overrides_with_patches(&module());
         let paths: Vec<_> = found["m"].iter().map(|patch| patch.path.as_str()).collect();
         assert_eq!(paths, ["patches/m/a.patch", "patches/m/b.patch"]);
-        assert_eq!(found["m"][0].package(), "patches/m");
-        assert_eq!(found["m"][0].file(), "a.patch");
         assert!(!found.contains_key("plain"));
         let versions = override_versions(&module());
         assert_eq!(versions["m"], "1.0.0");
@@ -233,8 +138,6 @@ mod tests {
         .expect("parses");
         let patch = &overrides_with_patches(&module)["r"][0];
         assert_eq!(patch.path, "root.patch");
-        assert_eq!(patch.package(), "");
-        assert_eq!(patch.file(), "root.patch");
     }
 
     #[test]
@@ -261,32 +164,9 @@ mod tests {
     }
 
     #[test]
-    fn dropping_a_patch_edits_the_override_the_build_and_the_readme() {
+    fn dropping_a_patch_edits_the_override() {
         let patch = &overrides_with_patches(&module())["m"][0];
         let module = drop_patch(MODULE, patch).expect("drops");
         assert!(!module.contains("a.patch") && module.contains("b.patch"));
-        let build = drop_export(
-            "exports_files([\n    \"a.patch\",\n    \"b.patch\",\n])\n",
-            patch,
-        )
-        .expect("drops");
-        assert_eq!(build, "exports_files([\n    \"b.patch\",\n])\n");
-        let readme = "| Module | Version | Patches | Why |\n| `m` | 1.0.0 | `a.patch` | a |\n| `m` | 1.0.0 | `b.patch` | b |\n| `n` | 1.0.0 | `a.patch` | n |\n";
-        assert_eq!(
-            drop_readme_row(readme, patch),
-            "| Module | Version | Patches | Why |\n| `m` | 1.0.0 | `b.patch` | b |\n| `n` | 1.0.0 | `a.patch` | n |\n",
-        );
-    }
-
-    #[test]
-    fn dropping_a_module_takes_it_off_the_users_list() {
-        assert_eq!(
-            drop_users_module(USERS_BZL, "m"),
-            "USER_MODULES = {\n    \"mm\": \"mm\",\n}\n\ndef _impl(ctx):\n    \"m\",\n",
-        );
-        assert_eq!(
-            drop_users_module("USER_MODULES = {\n    \"m\": \"m\",\n}\n", "m"),
-            "USER_MODULES = {}\n",
-        );
     }
 }

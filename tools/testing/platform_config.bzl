@@ -4,6 +4,8 @@ load("//core:platform_key.bzl", "target_has")
 load("//core/testing:defs.bzl", "starlark_test")
 load("//core/testing:providers.bzl", "DxSubjectInfo")
 
+visibility(["//android/tests", "//apple/tests", "//rust/tests", "//swift/tests"])
+
 _ConstraintsSeenInfo = provider(
     doc = "Constraint values the target platform of one configuration holds.",
     fields = {"names": "Names of the held constraint values, in attr order."},
@@ -60,16 +62,11 @@ def platform_config_test(name, size, subject_rule, constraints, subjects):
             name = subject,
             probe = ":" + name + "_probe",
             testonly = True,
-            **kwargs
+            **kwargs,
         )
         label = "//" + native.package_name() + ":" + subject
         blocks.append("""subject {l}
-field configurations={e}
-aspect_field aspect_seen=True
-aspect_field field_count=1
-aspect_field has_subject=True
-aspect_field subject_label={l}
-aspect_field transitive_count=0""".format(l = label, e = expected))
+field configurations={e}""".format(l = label, e = expected))
     starlark_test(
         name = name,
         size = size,

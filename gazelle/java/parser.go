@@ -1,7 +1,9 @@
 package java
 
 import (
-	"sort"
+	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"sync"
 
@@ -44,12 +46,7 @@ func treeImports(tree *treesitter.Tree) []string {
 			}
 		}
 	}
-	out := make([]string, 0, len(set))
-	for name := range set {
-		out = append(out, name)
-	}
-	sort.Strings(out)
-	return out
+	return slices.Sorted(maps.Keys(set))
 }
 
 func treePackage(tree *treesitter.Tree) (string, error) {
@@ -67,21 +64,13 @@ func treePackage(tree *treesitter.Tree) (string, error) {
 		}
 	}
 	if len(names) > 1 {
-		return "", errDuplicatePackage(names[0])
+		return "", fmt.Errorf("java: duplicate package clause %s", names[0])
 	}
 	if len(names) == 0 {
 		return "", nil
 	}
 	return names[0], nil
 }
-
-type duplicatePackageError struct{ first string }
-
-func (e *duplicatePackageError) Error() string {
-	return "java: duplicate package clause " + e.first
-}
-
-func errDuplicatePackage(first string) error { return &duplicatePackageError{first: first} }
 
 func treeDefinesMain(tree *treesitter.Tree) bool {
 	found := false

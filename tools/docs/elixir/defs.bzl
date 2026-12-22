@@ -22,11 +22,11 @@ def _impl(ctx):
         fail("elixir_doc_shard " + str(ctx.label) + ": app lists no .ex srcs")
     return [
         DefaultInfo(files = depset([action.shard])),
-        OutputGroupInfo(srcs_manifest = depset([action.manifest]), dump_json = depset([action.json]), scratch = depset([action.scratch])),
+        OutputGroupInfo(srcs_manifest = depset([action.manifest]), dump_json = depset([action.json])),
         DocsShardInfo(language = "elixir", package = package, shard = action.shard),
     ]
 
-docs_elixir_shard = rule(
+elixir_doc_shard = rule(
     doc = "Converts one Elixir app's public API into a DocIr shard with Code.fetch_docs on the pinned Elixir.",
     implementation = _impl,
     attrs = {
@@ -38,7 +38,3 @@ docs_elixir_shard = rule(
     provides = [DocsShardInfo],
     toolchains = [COREUTILS_TOOLCHAIN_TYPE],
 )
-
-def elixir_doc_shard(name, app, package = "", **kwargs):
-    """Declares the DocIr shard of one Elixir app."""
-    docs_elixir_shard(name = name, app = app, package = package, **kwargs)

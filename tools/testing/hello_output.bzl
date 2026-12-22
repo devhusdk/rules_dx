@@ -2,6 +2,8 @@
 
 load("//rust:defs.bzl", "rust_test")
 
+visibility(["//..."])
+
 def dx_hello_output_test(name, binary, expected, exit_code = 0, size = "small", timeout = "short", condition_env = {}, condition_data = {}, **kwargs):
     """Declares one fixture-binary output assertion over the shared helper."""
     env = {
@@ -22,5 +24,5 @@ def dx_hello_output_test(name, binary, expected, exit_code = 0, size = "small", 
         env = env,
         size = size,
         timeout = timeout,
-        **kwargs
+        **kwargs,
     )

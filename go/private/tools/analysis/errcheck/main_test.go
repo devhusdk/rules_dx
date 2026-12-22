@@ -11,12 +11,12 @@ import (
 
 func TestMain(m *testing.M) {
 	if os.Getenv(unit.ChildEnv) != "" {
-		os.Exit(Main(os.Args[1:], os.Stdout, os.Stderr))
+		os.Exit(unit.Run("golint", []unit.Tool{Tool}, os.Args[1:], os.Stderr))
 	}
 	os.Exit(m.Run())
 }
 
-func TestMainReportsOnlyUncheckedErrors(t *testing.T) {
+func TestToolReportsOnlyUncheckedErrors(t *testing.T) {
 	cases := []struct {
 		name     string
 		source   string
@@ -41,13 +41,18 @@ func TestMainReportsOnlyUncheckedErrors(t *testing.T) {
 			if err = os.WriteFile(cfgPath, cfg, 0o644); err != nil {
 				t.Fatal(err)
 			}
-			var out, errOut bytes.Buffer
-			if code := Main([]string{cfgPath}, &out, &errOut); code != 0 {
+			reportPath := filepath.Join(dir, "report.json")
+			var errOut bytes.Buffer
+			if code := unit.Run("golint", []unit.Tool{Tool}, []string{"-errcheck", reportPath, cfgPath}, &errOut); code != 0 {
 				t.Fatalf("exit %d: %s", code, errOut.String())
 			}
+			out, err := os.ReadFile(reportPath)
+			if err != nil {
+				t.Fatal(err)
+			}
 			var report map[string]map[string]json.RawMessage
-			if err = json.Unmarshal(out.Bytes(), &report); err != nil {
-				t.Fatalf("bad report %q: %v", out.String(), err)
+			if err = json.Unmarshal(out, &report); err != nil {
+				t.Fatalf("bad report %q: %v", out, err)
 			}
 			raw, found := report["example.com/hello/main"]["errcheck"]
 			if tc.findings == 0 {

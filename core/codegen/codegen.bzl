@@ -34,21 +34,6 @@ DxCodegenPlanCollectedInfo = provider(
 
 DX_CODEGEN_PLAN_OUTPUT_GROUP = "dx_codegen_plans"
 
-CODEGEN_RUST_EDITION = "2021"
-
-def codegen_rust_library_kwargs(name, generated, crate_name, runtime, deps, kwargs):
-    """Arguments of the rust_library wrapping a generated crate."""
-    args = {
-        "crate_name": (crate_name or name).replace("-", "_"),
-        "crate_root": None,
-        "edition": CODEGEN_RUST_EDITION,
-        "rustc_flags": ["--cap-lints=allow"],
-    } | kwargs
-    args["name"] = name
-    args["srcs"] = [generated] + kwargs.get("srcs", [])
-    args["deps"] = runtime + deps + kwargs.get("deps", [])
-    return args
-
 DX_CODEGEN_SHARD_SUFFIX = ".dxcodegen.pb"
 
 DX_CODEGEN_ADMITTED_PAIRS = (
@@ -223,7 +208,7 @@ def _checked_record(producer, language, entry_structs):
         fail("codegen " + producer + ": " + record_error)
     return record
 
-CODEGEN_SHARD_WRITER_LABEL = Label("@dx_prebuilt//:codegen_shard_writer")
+CODEGEN_SHARD_WRITER_LABEL = Label("@dx_prebuilt//dx:codegen_shard_writer")
 
 CODEGEN_LIBRARY_ROOT = "gen"
 
@@ -318,17 +303,17 @@ def codegen_library_providers(ctx, schema_kind, language, generated, namespace =
         OutputGroupInfo(dx_codegen_plans = depset(plan.files)),
     ]
 
-def codegen_srcjar(ctx, tree, srcjar_name, mnemonic):
-    """Packs one generated tree artifact into a .srcjar and returns the File."""
+def codegen_srcjar(ctx, trees, srcjar_name, mnemonic):
+    """Packs generated tree artifacts into one .srcjar and returns the File."""
     srcjar = ctx.actions.declare_file(srcjar_name)
     zip_args = ctx.actions.args()
     zip_args.add("c")
     zip_args.add(srcjar)
-    zip_args.add_all([tree], expand_directories = True, map_each = _zip_entry)
+    zip_args.add_all(trees, expand_directories = True, map_each = _zip_entry)
     ctx.actions.run(
         executable = ctx.executable._zipper,
         toolchain = None,
-        inputs = [tree],
+        inputs = trees,
         outputs = [srcjar],
         arguments = [zip_args],
         mnemonic = mnemonic,

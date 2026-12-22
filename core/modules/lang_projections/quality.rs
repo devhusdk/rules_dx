@@ -51,10 +51,7 @@ pub(super) fn conformance_quality_bzl(
         }
     }
     let _previous = loads
-        .entry((
-            "core/quality/testdata".to_owned(),
-            "config_subject.bzl".to_owned(),
-        ))
+        .entry(("core/testing".to_owned(), "config_subject.bzl".to_owned()))
         .or_default()
         .insert("config_subject_rule".to_owned());
     let mut text = format!("\"\"\"{REFRESH}\"\"\"\n\n");
@@ -69,6 +66,7 @@ pub(super) fn conformance_quality_bzl(
         )
         .map_err(|error| error.to_string())?;
     }
+    text.push_str("\nvisibility([\"//...\"])\n");
     for subject in &subjects {
         let lang = subject.0;
         for entry in &subject.1 {

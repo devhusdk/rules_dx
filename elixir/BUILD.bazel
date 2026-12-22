@@ -30,9 +30,9 @@ exports_files([
     "README.md",
     "defs.bzl",
     "extensions.bzl",
-    "repositories.bzl",
     "lang.json",
     "pins.json",
+    "repositories.bzl",
 ])
 
 module_srcs(

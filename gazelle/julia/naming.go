@@ -12,6 +12,7 @@ const (
 	LibraryKind  = "julia_library"
 	TestKind     = "julia_test"
 	SrcDir       = "src"
+	ExtDir       = "ext"
 	TestDir      = "test"
 	TestEntry    = "test/runtests.jl"
 	languageName = "julia"
@@ -20,15 +21,11 @@ const (
 var ProjectFile = common.ManifestName("julia")
 
 func IsSrc(src string) bool {
-	return isLocal(src) && strings.HasPrefix(src, SrcDir+"/") && strings.HasSuffix(src, ".jl")
+	return common.IsLocalPath(src) && (strings.HasPrefix(src, SrcDir+"/") || strings.HasPrefix(src, ExtDir+"/")) && strings.HasSuffix(src, ".jl")
 }
 
 func IsTestSrc(src string) bool {
-	return isLocal(src) && strings.HasPrefix(src, TestDir+"/") && strings.HasSuffix(src, ".jl")
-}
-
-func isLocal(src string) bool {
-	return src != "" && !strings.ContainsAny(src, ":\\") && !strings.HasPrefix(src, "/") && !strings.Contains("/"+src+"/", "/../")
+	return common.IsLocalPath(src) && strings.HasPrefix(src, TestDir+"/") && strings.HasSuffix(src, ".jl")
 }
 
 func Owns(r *rule.Rule) bool {

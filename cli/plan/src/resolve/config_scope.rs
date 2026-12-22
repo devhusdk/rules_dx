@@ -2,12 +2,13 @@ use std::path::Path;
 
 use alloc::collections::{BTreeMap, BTreeSet};
 use dx_path::label::Label;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 
 use super::classify::normalize_rel;
+use super::exclude::covered;
 use super::inert::{Inert, query_inert};
 use super::packages::PackageCache;
-use super::query::remembered_partial_query_file;
+use super::query::run_partial_query_file;
 use super::{QueryFailure, QueryRunner, ResolveError, quote_set};
 
 const EVERYTHING: &str = "//...";
@@ -15,6 +16,8 @@ const EVERYTHING: &str = "//...";
 const SOURCES_LABEL: &str = "scoped sources";
 
 const WILDCARDS: [&str; 3] = ["all", "*", "all-targets"];
+
+const RULE_WILDCARDS: [&str; 2] = ["/...", ":all"];
 
 const FORWARDING_CLASSES: [&str; 3] = ["alias", "filegroup", "genrule"];
 
@@ -57,15 +60,13 @@ pub fn bound_config_files(scopes: &[String], workspace: &Path) -> Vec<String> {
     if files.is_empty() {
         return Vec::new();
     }
-    let Ok(flagged) = dx_adopt::bazelrc_flag_targets(workspace) else {
+    let Ok(mut bound) = dx_adopt::bazelrc_flag_targets(workspace) else {
         return Vec::new();
     };
-    if flagged.is_empty() {
-        return Vec::new();
-    }
+    bound.extend(dx_generate::root_config_names().map(|name| format!("//:{name}")));
     files
         .into_iter()
-        .filter(|(_, label)| flagged.contains(label))
+        .filter(|(_, label)| bound.contains(label))
         .map(|(scope, _)| scope.clone())
         .collect()
 }
@@ -156,18 +157,14 @@ impl ScopedSources {
             sources: unique,
         };
         let mut inert = Inert::default();
-        if !patterns.is_empty() {
-            let group = patterns.join("\n");
-            if let Some((known, known_inert)) = self.patterns.get(&group) {
+        let unknown = match self.patterns.get(&patterns.join("\n")) {
+            Some((known, known_inert)) => {
                 widened.add(known);
                 inert.clone_from(known_inert);
-            } else {
-                let found = scoped_sources(&patterns, workspace, runner, startup_options)?;
-                widened.add(&found.scoped());
-                inert.clone_from(&found.inert);
-                self.record(Some(group), found);
+                Vec::new()
             }
-        }
+            None => patterns,
+        };
         let missing: Vec<String> = targets
             .into_iter()
             .filter(|target| match self.targets.get(target) {
@@ -178,10 +175,14 @@ impl ScopedSources {
                 None => true,
             })
             .collect();
-        if !missing.is_empty() {
-            let found = scoped_sources(&missing, workspace, runner, startup_options)?;
-            widened.add(&found.scoped());
-            self.record(None, found);
+        let asked: Vec<String> = unknown.iter().chain(&missing).cloned().collect();
+        if !asked.is_empty() {
+            let found = scoped_sources(&asked, workspace, runner, startup_options)?;
+            widened.add(&found.scoped(|_| true));
+            if !unknown.is_empty() {
+                inert.clone_from(&found.inert);
+            }
+            self.record(&unknown, &missing, found);
         }
         Ok(Widened {
             inert,
@@ -197,14 +198,16 @@ impl ScopedSources {
         })
     }
 
-    fn record(&mut self, group: Option<String>, found: Found) {
+    fn record(&mut self, patterns: &[String], labels: &[String], found: Found) {
         if !found.resolved {
             return;
         }
-        if let Some(group) = group.filter(|_| found.loaded) {
+        if found.loaded && !patterns.is_empty() {
+            let group =
+                found.scoped(|name| !labels.contains(name) || found.is_listed(patterns, name));
             drop(
                 self.patterns
-                    .insert(group, (found.scoped(), found.inert.clone())),
+                    .insert(patterns.join("\n"), (group, found.inert.clone())),
             );
         }
         self.targets.extend(found.targets);
@@ -221,6 +224,7 @@ pub(crate) fn names_one_target(scope: &str) -> bool {
 
 #[derive(Debug, Default)]
 struct Found {
+    files: BTreeSet<String>,
     inert: Inert,
     loaded: bool,
     resolved: bool,
@@ -228,14 +232,28 @@ struct Found {
 }
 
 impl Found {
-    fn scoped(&self) -> Scoped {
+    fn is_listed(&self, patterns: &[String], name: &str) -> bool {
+        let is_file = self.files.contains(name);
+        let listing: Vec<String> = patterns
+            .iter()
+            .filter(|pattern| {
+                !is_file || !RULE_WILDCARDS.iter().any(|wild| pattern.ends_with(wild))
+            })
+            .cloned()
+            .collect();
+        covered(&listing, name)
+    }
+
+    fn scoped(&self, is_member: impl Fn(&String) -> bool) -> Scoped {
         let mut all = Scoped {
             kinds: self.loaded.then(BTreeSet::new),
             owned: self.loaded.then(BTreeSet::new),
             sources: BTreeSet::new(),
         };
-        for scoped in self.targets.values() {
-            all.add(scoped);
+        for (name, scoped) in &self.targets {
+            if is_member(name) {
+                all.add(scoped);
+            }
         }
         all
     }
@@ -248,22 +266,22 @@ fn scoped_sources(
     startup_options: &[String],
 ) -> Result<Found, ResolveError> {
     let rules_dx_root = dx_adopt::is_rules_dx_root(workspace);
-    let query = |expression: String| {
-        remembered_partial_query_file(
+    let query = |expression: String| -> Result<(bool, Records), ResolveError> {
+        let result = run_partial_query_file(
             &expression,
             &INPUT_FLAGS,
             SOURCES_LABEL,
             workspace,
             runner,
             startup_options,
-            |stdout| Records::parse(stdout, rules_dx_root),
-        )
+        )?;
+        let records = Records::parse(&result.stdout, rules_dx_root)?;
+        Ok((result.code == Some(0i32), records))
     };
-    let mut in_scope = query(format!("set({})", quote_set(scopes)))?;
-    let loaded = in_scope.complete;
-    let inert = core::mem::take(&mut in_scope.value.inert);
-    let mut members = in_scope.value.names.clone();
-    let mut graph = vec![in_scope.value];
+    let (loaded, mut in_scope) = query(format!("set({})", quote_set(scopes)))?;
+    let inert = core::mem::take(&mut in_scope.inert);
+    let mut members = in_scope.names.clone();
+    let mut graph = vec![in_scope];
     let mut asked = BTreeSet::new();
     let mut resolved = true;
     loop {
@@ -278,16 +296,27 @@ fn scoped_sources(
         if pending.is_empty() {
             break;
         }
-        let found = query(format!("set({})", quote_set(&pending)))?;
-        resolved &= found.complete;
+        let (complete, records) = query(format!("set({})", quote_set(&pending)))?;
+        resolved &= complete;
         asked.extend(pending);
-        graph.push(found.value);
+        graph.push(records);
     }
     let sources: BTreeSet<String> = graph
         .iter()
         .flat_map(|records| records.sources.iter().cloned())
         .collect();
     let known: Vec<&Records> = graph.iter().collect();
+    let files = graph
+        .first()
+        .into_iter()
+        .flat_map(|direct| {
+            direct
+                .names
+                .iter()
+                .filter(|name| !direct.classes.contains_key(*name))
+        })
+        .cloned()
+        .collect();
     let targets = graph
         .first()
         .into_iter()
@@ -306,6 +335,7 @@ fn scoped_sources(
         })
         .collect();
     Ok(Found {
+        files,
         inert,
         loaded,
         resolved,
@@ -455,7 +485,7 @@ fn is_local(label: &str) -> bool {
     label.starts_with("//")
 }
 
-#[derive(Debug, Default, Deserialize, Serialize)]
+#[derive(Debug, Default)]
 struct Records {
     classes: BTreeMap<String, String>,
     data_only: BTreeMap<String, BTreeSet<String>>,
@@ -671,13 +701,13 @@ mod tests {
         write(
             scratch,
             ".bazelrc",
-            "build --@rules_rust//rust/settings:clippy.toml=//tools/workspace:clippy.toml\nbuild --@rules_dx//:policy=//.dx:policy\n",
+            "build --@rules_rust//rust/settings:clippy.toml=//tools/workspace:clippy.toml\n",
         )
         .unwrap();
+        write(scratch, "BUILD.bazel", "").unwrap();
+        write(scratch, "ruff.toml", "").unwrap();
         write(scratch, "tools/workspace/BUILD.bazel", "").unwrap();
         write(scratch, "tools/workspace/clippy.toml", "").unwrap();
-        write(scratch, ".dx/BUILD.bazel", "").unwrap();
-        write(scratch, ".dx/ruff.toml", "").unwrap();
         write(scratch, "pkg/BUILD.bazel", "").unwrap();
         write(scratch, "pkg/a.py", "").unwrap();
     }
@@ -690,6 +720,18 @@ mod tests {
         assert_eq!(
             bound_config_files(&strings(&["pkg", "tools/workspace/clippy.toml"]), root),
             strings(&["tools/workspace/clippy.toml"])
+        );
+    }
+
+    #[test]
+    fn a_root_tool_config_is_bound() {
+        let scratch = dx_test_scratch::tempdir("dx-config-scope-root-");
+        let root = scratch.path();
+        workspace(root);
+        write(root, "pkg/ruff.toml", "").unwrap();
+        assert_eq!(
+            bound_config_files(&strings(&["pkg/ruff.toml", "ruff.toml"]), root),
+            strings(&["ruff.toml"])
         );
     }
 

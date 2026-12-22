@@ -1,17 +1,20 @@
 package haskell
 
 import (
+	"maps"
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
 )
 
+const moduleName = `\p{Lu}[\p{L}\p{N}_']*(?:\.\p{Lu}[\p{L}\p{N}_']*)*`
+
 var (
-	importRe = regexp.MustCompile(`^import\s+(?:safe\s+)?(?:qualified\s+)?(?:"[^"]*"\s+)?(?:qualified\s+)?([A-Z][A-Za-z0-9_']*(?:\.[A-Z][A-Za-z0-9_']*)*)`)
-	moduleRe = regexp.MustCompile(`^[ \t]*module\s+([A-Z][A-Za-z0-9_']*(?:\.[A-Z][A-Za-z0-9_']*)*)`)
+	importRe = regexp.MustCompile(`^import\s+(?:safe\s+)?(?:qualified\s+)?(?:"[^"]*"\s+)?(?:qualified\s+)?(` + moduleName + `)`)
+	moduleRe = regexp.MustCompile(`^[ \t]*module\s+(` + moduleName + `)`)
 	mainSig  = regexp.MustCompile(`^main\s*(?:::|=)`)
 )
 
@@ -35,13 +38,19 @@ func parse(content []byte) source {
 	if line >= len(lines) {
 		return src
 	}
-	src.decls = append(src.decls, lines[line][col:])
+	decl := []string{lines[line][col:]}
 	for _, l := range lines[line+1:] {
 		rest := strings.TrimLeft(l, " \t")
-		if rest != "" && len(l)-len(rest) == col {
-			src.decls = append(src.decls, rest)
+		if rest == "" {
+			continue
 		}
+		if len(l)-len(rest) <= col {
+			src.decls = append(src.decls, strings.Join(decl, "\n"))
+			decl = decl[:0]
+		}
+		decl = append(decl, rest)
 	}
+	src.decls = append(src.decls, strings.Join(decl, "\n"))
 	return src
 }
 
@@ -187,12 +196,7 @@ func Parse(content []byte) common.ParsedSource {
 			main = true
 		}
 	}
-	out := make([]string, 0, len(set))
-	for name := range set {
-		out = append(out, name)
-	}
-	sort.Strings(out)
-	return common.ParsedSource{Main: main, Imports: out}
+	return common.ParsedSource{Main: main, Imports: slices.Sorted(maps.Keys(set))}
 }
 
 func ParseModule(content []byte) string { return parse(content).module }

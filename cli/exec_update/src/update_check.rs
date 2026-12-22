@@ -1,37 +1,13 @@
-use std::io;
+use crate::step;
+use dx_error::ErrorKind;
+
 #[test]
 fn check_summary_names_the_plain_update_command() {
     assert_eq!(super::RunMode::Check.command_text(), "dx update");
 }
 
 #[test]
-fn backend_error_codes_match_the_shared_constants() {
-    use dx_exec_core::common::{
-        CODE_BACKEND_UNAVAILABLE, CODE_FROZEN_LOCKED, CODE_OFFLINE_REQUIRED,
-    };
-    use dx_update::backend::BackendError;
-    let set = "s".to_owned();
-    let unavailable = BackendError::BackendUnavailable {
-        set: set.clone(),
-        tool: "uv",
-        var: "DX_UV_BIN",
-        what: "uv",
-        detail: None,
-    };
-    assert_eq!(
-        BackendError::OfflineRequired { set: set.clone() }.code(),
-        CODE_OFFLINE_REQUIRED
-    );
-    assert_eq!(
-        BackendError::FrozenLocked { set }.code(),
-        CODE_FROZEN_LOCKED
-    );
-    assert_eq!(unavailable.code(), CODE_BACKEND_UNAVAILABLE);
-}
-
-#[test]
 fn backend_and_runner_failures_pick_status_and_lead() {
-    use dx_process::ChildStatus;
     use dx_update::backend::BackendError as BackendFailure;
     use dx_update::outcome::SetStatus as SetOutcome;
 
@@ -85,30 +61,17 @@ fn backend_and_runner_failures_pick_status_and_lead() {
     }
 
     let ok = || (SetOutcome::Updated, "ok".to_owned());
-    let launch = Err(io::Error::other("boom"));
+    assert_eq!(super::runner_status(None, "update", "go", ok()), ok());
+    let exited = step::Failure {
+        exited: true,
+        kind: ErrorKind::Failure,
+        text: "`uv lock` exited 3".to_owned(),
+    };
     assert_eq!(
-        super::runner_status(launch, "check", "go", ok()),
+        super::runner_status(Some(&exited), "update", "go", ok()),
         (
             SetOutcome::Failed,
-            "failed to check go: failed to launch updater: boom".to_owned()
-        )
-    );
-    assert_eq!(
-        super::runner_status(Ok(ChildStatus::exited(0)), "update", "go", ok()),
-        ok()
-    );
-    assert_eq!(
-        super::runner_status(Ok(ChildStatus::exited(3)), "update", "go", ok()),
-        (
-            SetOutcome::Failed,
-            "failed to update go: updater exited 3".to_owned()
-        )
-    );
-    assert_eq!(
-        super::runner_status(Ok(ChildStatus::signalled(None)), "check", "go", ok()),
-        (
-            SetOutcome::Failed,
-            "failed to check go: updater terminated by signal".to_owned()
+            "failed to update go: `uv lock` exited 3".to_owned()
         )
     );
 }

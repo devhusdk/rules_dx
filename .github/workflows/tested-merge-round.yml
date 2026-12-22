@@ -1,0 +1,150 @@
+name: tested-merge-round
+
+on:
+  workflow_call:
+    inputs:
+      number:
+        description: "Pull request to test together with main and merge."
+        type: number
+        required: true
+      sha:
+        description: "The commit that CI pushed as the head of the pull request, or the commit that the round before tested. The round stops when the head is another commit."
+        type: string
+        required: true
+      last:
+        description: "Leave the pull request open with a comment when main changes a file of it during this round."
+        type: boolean
+        required: true
+    secrets:
+      BUILDBUDDY_API_KEY:
+        required: false
+      DX_UPDATE_APP_ID:
+        required: false
+      DX_UPDATE_APP_PRIVATE_KEY:
+        required: false
+    outputs:
+      main_moved:
+        description: "true when the checks passed but main changed a file of the pull request, so it needs another round."
+        value: ${{ jobs.merge.outputs.main_moved }}
+      sha:
+        description: "The commit that this round tested, which is the head of the pull request."
+        value: ${{ jobs.prepare.outputs.sha }}
+
+permissions:
+  contents: read
+
+env:
+  MSYS2_ARG_CONV_EXCL: "//"
+  GIT_CONFIG_COUNT: "2"
+  GIT_CONFIG_KEY_0: init.defaultBranch
+  GIT_CONFIG_VALUE_0: main
+  GIT_CONFIG_KEY_1: checkout.workers
+  GIT_CONFIG_VALUE_1: "0"
+
+jobs:
+  prepare:
+    name: merge main into the pull request
+    runs-on: ubuntu-slim
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      sha: ${{ steps.start.outputs.sha }}
+      main: ${{ steps.start.outputs.main }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github/actions
+            tools/ci/maintenance
+      - uses: ./.github/actions/update-app-token
+        id: app
+        with:
+          app-id: ${{ secrets.DX_UPDATE_APP_ID }}
+          private-key: ${{ secrets.DX_UPDATE_APP_PRIVATE_KEY }}
+      - name: Merge main into the pull request and record both commits
+        id: start
+        env:
+          BASE: ${{ github.ref_name }}
+          EXPECTED: ${{ inputs.sha }}
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          PR: ${{ inputs.number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: bash tools/ci/maintenance/start_round.sh
+  check:
+    name: check (${{ matrix.platform }}${{ matrix.symlinks == 'off' && ', symlinks off' || '' }})
+    needs: [prepare]
+    if: ${{ needs.prepare.outputs.sha != '' }}
+    timeout-minutes: 80
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: ${{ fromJSON('["linux_x86_64","linux_arm64","macos_arm64","macos_x86_64","windows_x86_64","windows_arm64"]') }}
+        symlinks: ["on"]
+        include:
+          - platform: windows_x86_64
+            symlinks: "off"
+          - platform: windows_arm64
+            symlinks: "off"
+    runs-on: ${{ fromJSON('{"linux_x86_64":"ubuntu-latest","linux_arm64":"ubuntu-24.04-arm","macos_arm64":"macos-15","macos_x86_64":"macos-15-intel","windows_x86_64":"windows-latest","windows_arm64":"windows-11-arm"}')[matrix.platform] }}
+    env:
+      BAZEL_CONFIG: ${{ secrets.BUILDBUDDY_API_KEY != '' && '--config=ci' || '' }}
+      BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup-check
+        with:
+          windows-symlinks: ${{ matrix.symlinks }}
+      - name: dx check
+        env:
+          SCOPE: ${{ matrix.platform == 'linux_x86_64' && '--coverage --output=json //...' || '--output=json //...' }}
+        run: exec tools/ci/disk_watch.sh tools/ci/check.sh
+      - name: Fail if building rewrote the committed .dx
+        uses: ./.github/actions/assert-clean-tree
+        with:
+          path: .dx
+  merge:
+    name: merge the checked commit
+    needs: [prepare, check]
+    if: ${{ always() && needs.prepare.outputs.sha != '' }}
+    runs-on: ubuntu-slim
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      main_moved: ${{ steps.merge.outputs.main_moved }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github/actions
+            tools/ci/maintenance
+      - uses: ./.github/actions/update-app-token
+        id: app
+        with:
+          app-id: ${{ secrets.DX_UPDATE_APP_ID }}
+          private-key: ${{ secrets.DX_UPDATE_APP_PRIVATE_KEY }}
+      - name: Merge the commit if every check on it passed and main changed no file of it
+        id: merge
+        env:
+          BASE: ${{ github.ref_name }}
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          LAST: ${{ inputs.last }}
+          MAIN: ${{ needs.prepare.outputs.main }}
+          PR: ${{ inputs.number }}
+          RESULT: ${{ needs.check.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          SHA: ${{ needs.prepare.outputs.sha }}
+        run: bash tools/ci/maintenance/merge_tested.sh

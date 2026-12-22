@@ -3,31 +3,45 @@ use dx_error::DxError;
 use super::{Candidate, Fetch, Findings, LookupError, wanted};
 use alloc::collections::BTreeMap;
 use core::cmp::Ordering;
-use dx_module_bazel::{ModuleFile, Value, compare_module_versions};
+use dx_module_bazel::{ModuleFile, RULES_DX, Value, compare_module_versions};
 
 pub const DEFAULT_BASE: &str = "https://bcr.bazel.build";
 
+pub const SET: &str = "bazel";
+
+const NOT_LISTED: &str = "not in the Bazel Central Registry";
+
 const SKIPPED_OVERRIDES: [&str; 3] = ["local_path_override", "git_override", "archive_override"];
+
+const VERSION_OVERRIDES: [&str; 2] = ["single_version_override", "multiple_version_override"];
 
 #[inline]
 pub fn outdated(
-    set: &str,
-    module: &ModuleFile,
+    files: &[ModuleFile],
     only: &[String],
     prereleases: bool,
     base: &str,
     fetch: &dyn Fetch,
 ) -> Findings {
     let mut found = Findings::default();
+    let Some((module, included)) = files.split_first() else {
+        return found;
+    };
     for call in module.calls_named("bazel_dep") {
         let Some(name) = call.str("name") else {
             continue;
         };
-        if !wanted(only, name) || is_skipped(module, name) {
+        let held = name == RULES_DX
+            || is_skipped(module, name)
+            || included.iter().any(|file| {
+                is_skipped(file, name) || is_overridden(file, name, &VERSION_OVERRIDES)
+            });
+        if held || !wanted(only, name) {
             continue;
         }
         let error = |reason: String| LookupError {
-            set: set.to_owned(),
+            location: None,
+            set: SET.to_owned(),
             package: name.to_owned(),
             reason,
         };
@@ -48,7 +62,7 @@ pub fn outdated(
                 if compare_module_versions(&current, &latest) == Ordering::Less {
                     let prerelease = latest.contains('-');
                     found.candidates.push(Candidate {
-                        set: set.to_owned(),
+                        set: SET.to_owned(),
                         package: name.to_owned(),
                         current,
                         latest,
@@ -58,6 +72,9 @@ pub fn outdated(
                         tags: None,
                     });
                 }
+            }
+            Err(reason) if reason.message() == "HTTP 404" => {
+                found.unknown.push(error(NOT_LISTED.to_owned()));
             }
             Err(reason) => found.errors.push(error(reason.to_string())),
         }
@@ -108,7 +125,11 @@ fn repo(body: &str) -> Option<String> {
 }
 
 fn is_skipped(module: &ModuleFile, name: &str) -> bool {
-    SKIPPED_OVERRIDES.iter().any(|kind| {
+    is_overridden(module, name, &SKIPPED_OVERRIDES)
+}
+
+fn is_overridden(module: &ModuleFile, name: &str, kinds: &[&str]) -> bool {
+    kinds.iter().any(|kind| {
         module.calls_named(kind).any(|call| {
             matches!(call.arg("module_name"), Some(Value::Str(literal)) if literal.value == name)
         })
@@ -139,6 +160,8 @@ fn newest(body: &str, prereleases: bool) -> Result<String, DxError> {
 mod tests {
     use super::*;
 
+    const RULES_X: &str = "bazel_dep(name = \"rules_x\", version = \"1.0.0\")\n";
+
     const METADATA: &str = r#"{"versions":["1.0.0","1.2.0","2.0.0-rc1"],"yanked_versions":{}}"#;
 
     #[test]
@@ -153,26 +176,16 @@ mod tests {
     }
 
     fn run(text: &str, body: &'static str) -> Findings {
-        outdated(
-            "bazel",
-            &module(text),
-            &[],
-            false,
-            DEFAULT_BASE,
-            &|_: &str| Ok(body.to_owned()),
-        )
+        outdated(&[module(text)], &[], false, DEFAULT_BASE, &|_: &str| {
+            Ok(body.to_owned())
+        })
     }
 
     #[test]
     fn prereleases_on_lists_the_newest_prerelease() {
-        let found = outdated(
-            "bazel",
-            &module("bazel_dep(name = \"rules_x\", version = \"1.0.0\")\n"),
-            &[],
-            true,
-            DEFAULT_BASE,
-            &|_: &str| Ok(METADATA.to_owned()),
-        );
+        let found = outdated(&[module(RULES_X)], &[], true, DEFAULT_BASE, &|_: &str| {
+            Ok(METADATA.to_owned())
+        });
         assert_eq!(found.candidates[0].latest, "2.0.0-rc1");
         assert!(found.candidates[0].prerelease);
     }
@@ -264,24 +277,46 @@ mod tests {
 
     #[test]
     fn lookup_failures_are_reported_per_module() {
-        let found = outdated(
-            "bazel",
-            &module("bazel_dep(name = \"rules_x\", version = \"1.0.0\")\n"),
-            &[],
-            false,
-            DEFAULT_BASE,
-            &|_: &str| Err(DxError::failure("HTTP 404")),
-        );
+        let found = outdated(&[module(RULES_X)], &[], false, DEFAULT_BASE, &|_: &str| {
+            Err(DxError::failure("HTTP 503"))
+        });
         assert_eq!(found.candidates, Vec::<Candidate>::new());
         assert_eq!(found.errors[0].package, "rules_x");
-        assert_eq!(found.errors[0].reason, "HTTP 404");
+        assert_eq!(found.errors[0].reason, "HTTP 503");
+    }
+
+    #[test]
+    fn a_module_the_registry_does_not_have_is_unknown() {
+        let found = outdated(&[module(RULES_X)], &[], false, DEFAULT_BASE, &|_: &str| {
+            Err(DxError::failure("HTTP 404"))
+        });
+        assert_eq!(found.unknown[0].package, "rules_x");
+        assert_eq!(found.errors, Vec::<LookupError>::new());
+    }
+
+    #[test]
+    fn modules_that_dx_moves_or_an_include_pins_are_left_alone() {
+        let root = module(&format!(
+            "bazel_dep(name = \"rules_dx\", version = \"0.0.1\")\nbazel_dep(name = \"rules_y\", version = \"1.0.0\")\n{RULES_X}"
+        ));
+        let included = module(
+            "single_version_override(\n    module_name = \"rules_x\",\n    version = \"1.0.0\",\n)\n",
+        );
+        let found = outdated(&[root, included], &[], false, DEFAULT_BASE, &|_: &str| {
+            Ok(METADATA.to_owned())
+        });
+        let listed: Vec<&str> = found
+            .candidates
+            .iter()
+            .map(|candidate| candidate.package.as_str())
+            .collect();
+        assert_eq!(listed, ["rules_y"]);
     }
 
     #[test]
     fn the_package_filter_limits_lookups() {
         let found = outdated(
-            "bazel",
-            &module("bazel_dep(name = \"rules_x\", version = \"1.0.0\")\n"),
+            &[module(RULES_X)],
             &["other".to_owned()],
             false,
             DEFAULT_BASE,

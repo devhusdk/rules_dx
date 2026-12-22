@@ -19,31 +19,14 @@ FROM_SOURCE = "@rules_dx//config:from_source"
 
 PREBUILT_URL = "https://github.com/devhusdk/rules_dx/releases/download/{version}/{asset}"
 
-SOURCE_TOOLS = {
-    "codegen_shard_writer": "@rules_dx//cli/codegen_shard:codegen_shard_writer",
-    "collect_native": "@rules_dx//tools/coverage/collect:collect_native",
-    "deploy_tool": "@rules_dx//deploy/private:deploy_tool",
-    "env_shard_writer": "@rules_dx//core/env/private/tools/env_shard:env_shard_writer",
-    "lsp_check": "@rules_dx//core/quality/lsp_check:lsp_check",
-    "quality_exec": "@rules_dx//core/quality/exec:quality_exec",
-    "quality_markdown": "@rules_dx//core/quality/markdown:quality_markdown",
-    "quality_notebook": "@rules_dx//core/quality/notebook:quality_notebook",
-    "quality_parse": "@rules_dx//core/quality/parse:quality_parse",
-    "quality_plan": "@rules_dx//core/quality/plan:quality_plan",
-    "quality_runner": "@rules_dx//core/quality/runner:quality_runner",
-    "quality_xml": "@rules_dx//core/quality/tools/xml:quality_xml",
-}
-
 _GO_PACKAGE = "@rules_dx//go/private/tools/analysis/dx_go:"
 
 GO_TOOLS = {tool: _GO_PACKAGE + tool for tool in [
-    "dx_errcheck",
     "dx_godoc_json",
     "dx_gofumpt",
+    "dx_golint",
     "dx_gotype",
-    "dx_govet",
     "dx_modfmt",
-    "dx_staticcheck",
 ]}
 
 def _override_key(tag):
@@ -111,8 +94,13 @@ def release_pins(plan, pins):
         return {}
     return {tool: entry for tool, entry in pins.items() if tool not in PREBUILT_TOOLS}
 
+def dx_facts(version, assets):
+    """Returns {version: {asset: sha256}} of the pinned release binaries of dx, or {} without one: the lock file facts the global dx shim checks its download against."""
+    pinned = {a.asset: a.sha256 for a in assets if a.asset and a.sha256}
+    return {version: pinned} if pinned else {}
+
 def plan_hub(plan, version, pins, url_template, prebuilt):
-    """Returns struct(downloads, jars, bundles, files): the @dx_prebuilt downloads to declare and the hub files; prebuilt is read_prebuilt of prebuilt.json."""
+    """Returns struct(downloads, jars, bundles, facts, files): the @dx_prebuilt downloads to declare, the lock file facts and the hub files; prebuilt is read_prebuilt of prebuilt.json."""
     pins = release_pins(plan, pins) | prebuilt.pins
     assets = plan_assets("dx", version, pins, url_template, plan.overrides.get("dx", {}))
     go_assets = plan_assets("go", version, pins, url_template, plan.overrides.get("go", {}), exe = "dx-go", repo_prefix = "dx_go_prebuilt_")
@@ -126,6 +114,7 @@ def plan_hub(plan, version, pins, url_template, prebuilt):
         downloads = [a for a in assets + go_assets + [a for tool in sorted(native_tools) for a in native_tools[tool]] if a.repo],
         jars = [jar for jar in jars if jar.repo],
         bundles = [a for tool in sorted(python_tools) for a in python_tools[tool] if a.repo],
+        facts = dx_facts(version, assets),
         files = {
             "BUILD.bazel": with_jars(build, jars),
             "downloads.bzl": downloads_bzl(native_tools),
@@ -340,7 +329,7 @@ def downloads_bzl(native_tools):
 def alias_build(actual):
     """Returns the hub BUILD text that points dx at one label and the tools at their sources."""
     lines = []
-    for name, label in [("dx", actual)] + sorted(SOURCE_TOOLS.items()) + sorted(GO_TOOLS.items()):
+    for name, label in [("dx", actual)] + sorted(GO_TOOLS.items()):
         lines += [
             "alias(",
             '    name = "{}",'.format(name),
@@ -380,7 +369,7 @@ def plan_python_tools(version, pins, url_template, overrides):
         for tool in PYTHON_BUNDLE_TOOLS
     }
 
-_BUNDLE_LOAD = 'load("@rules_dx//cli/prebuilt:bundle.bzl", "dx_bundle_tool", "dx_bundle_tree")'
+_BUNDLE_LOAD = 'load("@rules_dx//cli/prebuilt:bundle.bzl", "dx_bundle_tool")'
 
 _UNAVAILABLE_LOAD = 'load("@rules_dx//core/quality:unavailable_tool.bzl", "dx_unavailable_tool")'
 
@@ -418,15 +407,10 @@ def with_python_tools(build, python_tools):
             keys[a.key] = a
             lines += [
                 "",
-                "dx_bundle_tree(",
-                '    name = "python_tools_{}_{}",'.format(name, a.key),
-                '    srcs = ["@{}//:files"],'.format(a.repo),
-                ")",
-                "",
                 "dx_bundle_tool(",
                 '    name = "python_tool_{}_{}",'.format(name, a.key),
-                '    launcher = "bin/{}{}",'.format(PYTHON_BUNDLE_TOOLS[name].launcher, ".cmd" if a.os == "windows" else ""),
-                '    tree = ":python_tools_{}_{}",'.format(name, a.key),
+                '    srcs = ["@{}//:files"],'.format(a.repo),
+                '    main = "site-packages/{}_main.py",'.format(PYTHON_BUNDLE_TOOLS[name].launcher),
                 ")",
             ]
     if keys:
@@ -461,14 +445,6 @@ def consumer_build(assets, go_assets = []):
         "    actual = " + (render_select([(FROM_SOURCE, SOURCE_LABEL)] + [(":" + a.key, ":dx_" + a.key if a.repo else SOURCE_LABEL) for a in assets], ":unsupported") if dx_pinned else json.encode(SOURCE_LABEL)) + ",",
         ")",
     ]
-    for tool, label in sorted(SOURCE_TOOLS.items()):
-        lines += [
-            "",
-            "alias(",
-            '    name = "{}",'.format(tool),
-            "    actual = " + (render_select([(FROM_SOURCE, label)] + [(":" + a.key, ":{}_{}".format(tool, a.key) if a.repo else label) for a in assets], ":unsupported") if dx_pinned else json.encode(label)) + ",",
-            ")",
-        ]
     for tool, label in sorted(GO_TOOLS.items()):
         lines += [
             "",
@@ -502,15 +478,6 @@ def consumer_build(assets, go_assets = []):
                 '    out = "{}/{}",'.format(a.key, a.exe),
                 ")",
             ]
-            for tool in sorted(SOURCE_TOOLS.keys()):
-                lines += [
-                    "",
-                    "native_binary(",
-                    '    name = "{}_{}",'.format(tool, a.key),
-                    '    src = "@{}//file:{}",'.format(a.repo, a.exe),
-                    '    out = "{}/{}",'.format(a.key, exe_name(tool, a.os == "windows")),
-                    ")",
-                ]
     lines += [
         "",
         "dx_unavailable(",

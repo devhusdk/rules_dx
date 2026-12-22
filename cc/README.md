@@ -1,19 +1,7 @@
 # C and C++
 
 This directory helps you build, run and test C and C++ code with rules_dx.
-
-Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
-builds, from `@rules_dx//cc:defs.bzl`.
-`extensions.bzl` holds the module extension: the part you call from
-`MODULE.bazel` to set up toolchains and dependencies.
-The tests live in `tests/`. The [C and C++ page](https://devhusdk.github.io/rules_dx/docs/languages/cc.html) shows
-setup, every rule and the tools dx runs.
-
-Run the C and C++ tests from a rules_dx checkout:
-
-```sh
-dx test //cc/...
-```
+The [C and C++ page](https://devhusdk.github.io/rules_dx/docs/languages/cc.html) shows setup, every rule and the tools dx runs.
 
 ## Dependencies
 
@@ -141,8 +129,8 @@ cc_doc_shard(
 )
 ```
 
-Doxygen has no Linux arm64 or Windows arm64 build, so those hosts get no C or
-C++ API docs.
+The [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html)
+lists the hosts that get no C or C++ API docs, and why.
 
 ## Toolchain
 
@@ -154,6 +142,28 @@ LLVM is the default compiler. To use your own compiler instead, see
 `copts`, `defines`, `features`, `includes` and `linkopts` reach the compiler
 exactly as you write them, `select()` values included. The language standard
 is never rewritten: `-std=c++23` compiles as C++23.
+
+### Builds without a sandbox
+
+Bazel normally runs each command in a sandbox, a separate directory with only
+the files the command declares. The way it runs a command is called a strategy,
+and the `local` strategy uses no sandbox.
+
+On Linux and macOS, a compile with LLVM or Xcode fails if `local` is the only
+strategy Bazel can use for it. This can happen with `--spawn_strategy=local`, or
+with `no-sandbox` but not `no-remote` in the `tags` of the target:
+
+```text
+CppCompile spawn, which requires sandboxing due to path mapping, cannot be executed with any of the available strategies
+```
+
+To fix it, add this line to `.bazelrc`:
+
+```text
+common --experimental_output_paths=off
+```
+
+You do not need this line for rules_xcodeproj.
 
 ### GCC
 
@@ -169,7 +179,7 @@ Or pass the flag to one build:
 bazel build --@rules_dx//cc:compiler=gcc //pkg/...
 ```
 
-GCC 16.2.0 builds for Linux x86_64 and Linux arm64, with a glibc 2.26 floor.
+GCC 16.2.0 builds for Linux x86_64 and Linux arm64, with a glibc 2.28 floor.
 Any other target fails at analysis, the step where Bazel reads BUILD files
 before it runs anything. It never falls back to LLVM.
 
@@ -229,6 +239,9 @@ dx_licenses = use_extension("@rules_dx//core:extensions.bzl", "dx_licenses")
 dx_licenses.accept(ids = ["visual-studio-build-tools"])
 ```
 
+Only the root module's `dx_licenses.accept` tags count. A tag in a dependency's
+`MODULE.bazel` is ignored.
+
 Any other host or target fails with a message that names the supported pair.
 It never falls back to clang-cl.
 Tools that Bazel builds to run during the build also use MSVC.
@@ -255,3 +268,43 @@ common --host_action_env=MACOSX_DEPLOYMENT_TARGET=15.0
 rules_apple resources and frameworks, and the rules_swift `module_name`,
 work exactly as upstream. dx sorts `srcs`, `non_arc_srcs` and `hdrs` into
 quality checks by their file paths.
+
+## Platforms
+
+### WebAssembly
+
+To build C for WASI, set `platforms`:
+
+```starlark
+load("@rules_dx//cc:defs.bzl", "cc_binary", "cc_test")
+
+cc_binary(
+    name = "tool",
+    srcs = ["main.c"],
+    platforms = ["wasip1_wasm32"],
+)
+
+cc_test(
+    name = "tool_test",
+    srcs = ["tool_test.c"],
+    args = ["/$(rlocationpath input.txt)"],
+    data = ["input.txt"],
+    platforms = ["wasip1_wasm32"],
+)
+```
+
+`tool` is a WebAssembly module that links wasi-libc. `tool_test` runs under the
+pinned Wasmtime. It sees only the `args`, `env` entries, `env_inherit` variables
+and `data` files you declare. Read a data file at `/` plus its
+`$(rlocationpath)`.
+
+A test is for WASI or for other platforms, not both: write one `cc_test` for
+each. It measures no coverage.
+
+C++ has no standard library for WebAssembly yet, so `#include <string>` fails
+with `'string' file not found`. C++ code that needs no standard header builds.
+`web_wasm32` has no C library either, so only freestanding code builds for it,
+and no `cc_test` runs there.
+
+LLVM is the only compiler for WebAssembly. With
+`--@rules_dx//cc:compiler=gcc` the build fails.

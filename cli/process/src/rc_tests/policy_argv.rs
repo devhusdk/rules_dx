@@ -1,7 +1,7 @@
 use super::Machine;
 use crate::rc::{
-    BazelRcColor, BazelRcPolicy, CacheGc, DISK_CACHE_GC_MAX_AGE, DISK_CACHE_GC_MAX_SIZE,
-    build_verb_options, configure_real, current, sections, sets_flag,
+    BazelRcColor, BazelRcPolicy, CURRENT, CacheGc, DISK_CACHE_GC_MAX_AGE, DISK_CACHE_GC_MAX_SIZE,
+    build_verb_options, configure, current, read_file,
 };
 use crate::{
     ArgvPolicy, SharedSettingGuards, WORKFLOW_STARTUP_OPTS, WorkflowArgv, build_workflow_argv_with,
@@ -13,10 +13,36 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 #[test]
-fn configure_real_under_bazel_test_stays_hermetic() {
+fn a_bazel_test_is_configured_without_the_user_rc() {
     let _guard = dx_testing::serial();
-    configure_real(Path::new("/nonexistent-dx-workspace"));
-    assert_eq!(current(), &BazelRcPolicy::hermetic());
+    let home = dx_test_scratch::tempdir("dx-rc-home-");
+    fs::write(
+        home.path().join(".bazelrc"),
+        "build --disk_cache=/planted\n",
+    )
+    .expect("rc");
+    let policy = |bazel_test: &str| {
+        BazelRcPolicy::from_env(
+            &|name| match name {
+                "BAZEL_TEST" => Some(bazel_test.to_owned()),
+                "HOME" => Some(home.path().to_string_lossy().into_owned()),
+                _ => None,
+            },
+            &home.path().join("ws"),
+            &|path| {
+                path.starts_with(home.path())
+                    .then(|| read_file(path))
+                    .flatten()
+            },
+        )
+    };
+    assert_eq!(
+        policy("").bazel_disk_cache,
+        Some(PathBuf::from("/planted")),
+        "the planted rc is read outside a Bazel test"
+    );
+    configure(policy("1"));
+    assert_eq!(CURRENT.get(), Some(&BazelRcPolicy::hermetic()));
     assert_eq!(build_verb_options("build", &[]), <[String; 0]>::default());
 }
 
@@ -115,14 +141,14 @@ fn the_vendored_preset_bounds_the_repository_cache() {
     let machine = Machine::local()
         .file("/ws/.bazelrc", &format!("import %workspace%/{file}\n"))
         .file(&format!("/ws/{file}"), &preset);
-    let lines = sections::load_rc(
+    let lines = dx_rc::load_rc(
         &|name| machine.env.get(name).cloned(),
         Path::new("/ws"),
         &|path| machine.files.get(path).cloned(),
         true,
         &[],
     );
-    let options = sections::effective_options(&lines, "build", &[]);
+    let options = dx_rc::effective_options(&lines, "build", &[]);
     for flag in [
         "--experimental_repository_cache_gc_max_size=30G",
         "--experimental_repository_cache_gc_max_age=30d",
@@ -174,19 +200,19 @@ fn the_preset_remote_cache_defaults_yield_to_the_home_rc() {
             .file("/ws/.bazelrc", &format!("import %workspace%/{file}\n"))
             .file(&format!("/ws/{file}"), &preset)
             .file("/home/u/.bazelrc", home);
-        let lines = sections::load_rc(
+        let lines = dx_rc::load_rc(
             &|name| machine.env.get(name).cloned(),
             Path::new("/ws"),
             &|path| machine.files.get(path).cloned(),
             true,
             &[],
         );
-        let options = sections::effective_options(&lines, "build", &strings(args));
+        let options = dx_rc::effective_options(&lines, "build", &strings(args));
         let last = |names: &[&str]| {
             options
                 .iter()
                 .rev()
-                .find(|option| names.iter().any(|name| sets_flag(option, name)))
+                .find(|option| names.iter().any(|name| dx_rc::sets_flag(option, name)))
                 .cloned()
         };
         assert_eq!(

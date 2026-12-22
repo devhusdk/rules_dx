@@ -5,7 +5,7 @@ load("//qt/private/toolchain:needs.bzl", "QtNeedsInfo")
 load("//qt/private/toolchain:pins.bzl", "RUNTIME_PLUGINS")
 load(":cells.bzl", "QT_BUNDLE_COMPATIBLE_WITH")
 load(":constants.bzl", "QT_REPOSITORY")
-load(":platform.bzl", "QT_PLATFORMS_ATTR", "QT_PLATFORM_TRANSITION")
+load(":platform.bzl", "QT_PLATFORMS_ATTR", "QT_PLATFORM_TRANSITION", "qt_platform_labels")
 load(":text.bzl", "qt_framework_path", "qt_module_path")
 
 visibility(["//deploy/private", "//deploy/private/qt"])
@@ -143,7 +143,7 @@ def qt_bundle(name, binary, qml_modules = [], licenses = [], display = [], plugi
             fail("qt_bundle: plugin '" + plugin + "' is not one of " + ", ".join(sorted(RUNTIME_PLUGINS.keys())))
     compatible = kwargs.pop("target_compatible_with", None)
     kwargs["target_compatible_with"] = (compatible or []) + QT_BUNDLE_COMPATIBLE_WITH
-    kwargs["platforms"] = [str(native.package_relative_label(p)) for p in kwargs.get("platforms", [])]
+    kwargs["platforms"] = qt_platform_labels(kwargs.get("platforms", []))
     _qt_bundle(
         name = name,
         binary = binary,
@@ -152,5 +152,5 @@ def qt_bundle(name, binary, qml_modules = [], licenses = [], display = [], plugi
         needs = qt + "//:needs",
         qml_modules = qml_modules,
         runtime_plugins = [qt + "//:plugins_" + plugin for plugin in plugins],
-        **kwargs
+        **kwargs,
     )

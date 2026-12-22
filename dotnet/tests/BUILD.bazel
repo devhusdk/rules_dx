@@ -1,7 +1,9 @@
 load("//core:pins_data.bzl", "ARCHIVES")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//core/tests:toolchain_tests.bzl", "toolchain_tests")
 load("//deploy/private:nuget_tests.bzl", "nuget_unit_tests")
+load("//dotnet/private:wrapper.bzl", "dotnet_tfm_forward_kwargs", "dotnet_with_defaults")
 load("//rust:defs.bzl", "rust_test")
 load(":fsc_tests.bzl", "fsc_unit_tests")
 
@@ -18,6 +20,75 @@ nuget_unit_tests(
 fsc_unit_tests(
     name = "fsc_unit",
     size = "small",
+)
+
+starlark_test(
+    name = "wrapper_defaults",
+    checks = [
+        expect_equal(
+            "empty kwargs gain net10.0",
+            dotnet_with_defaults({})["target_frameworks"],
+            ["net10.0"],
+        ),
+        expect_equal(
+            "empty kwargs follow the warnings flag",
+            type(dotnet_with_defaults({})["treat_warnings_as_errors"]),
+            "select",
+        ),
+        expect_equal(
+            "explicit kwargs win",
+            dotnet_with_defaults({
+                "deps": [":hello_lib"],
+                "target_frameworks": [
+                    "net8.0",
+                    "net10.0",
+                ],
+                "warnings_as_errors": False,
+            }),
+            {
+                "deps": [":hello_lib"],
+                "target_frameworks": [
+                    "net8.0",
+                    "net10.0",
+                ],
+                "treat_warnings_as_errors": False,
+            },
+        ),
+        expect_equal(
+            "one tfm adds no fan-out edge",
+            dotnet_tfm_forward_kwargs(
+                "lib",
+                {"target_frameworks": ["net10.0"]},
+            ),
+            {},
+        ),
+        expect_equal(
+            "tfm matrix fans out over the upstream",
+            dotnet_tfm_forward_kwargs(
+                "lib",
+                {"target_frameworks": [
+                    "net8.0",
+                    "net10.0",
+                ]},
+            ),
+            {
+                "dx_target_frameworks": [
+                    "net8.0",
+                    "net10.0",
+                ],
+                "dx_tfm_variants": ":lib_upstream",
+            },
+        ),
+        expect_equal(
+            "non-list tfm adds no fan-out edge",
+            dotnet_tfm_forward_kwargs(
+                "lib",
+                {"target_frameworks": "net8.0"},
+            ),
+            {},
+        ),
+    ],
+    mode = "unit",
 )
 
 [
@@ -45,6 +116,7 @@ real_source_target(
         "BUILD.bazel",
         "fsc_logs.bzl",
         "fsc_tests.bzl",
+        "rid_tests.bzl",
     ],
     tags = ["corpus"],
 )

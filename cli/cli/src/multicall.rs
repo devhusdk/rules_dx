@@ -6,16 +6,13 @@ use dx_path::host::Os;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tool {
     AndroidOps,
-    AnsibleLock,
     ApiSpecPreflight,
-    AppimageFile,
     AppimagePacker,
     AppleOps,
     ApplePostAction,
     Archiver,
     AvroExtract,
     BeamExtract,
-    BicepLock,
     BufDiff,
     CapnpcRustDx,
     Capture,
@@ -25,31 +22,22 @@ pub enum Tool {
     CollectNative,
     CompileCheck,
     ComponentExtract,
-    CsharpLock,
     DExtract,
-    DLock,
     DartDoc,
     DartExtract,
-    DartLock,
     DeployTool,
     DotnetExtract,
-    ElixirLock,
     EnvShardWriter,
     FortranExtract,
-    FortranLock,
     GhcMusl,
     GoExtract,
     Hasher,
     HaskellExtract,
-    HaskellLock,
-    JavaLock,
     JuliaExtract,
     JvmConvert,
     LockCheck,
-    LockMerge,
     LspCheck,
     LuaExtract,
-    LuaLock,
     Markdown,
     MsvcLib,
     Notebook,
@@ -58,13 +46,9 @@ pub enum Tool {
     OcamlCcDriver,
     OcamlDune,
     OcamlExtract,
-    OcamlLock,
     PerlExtract,
-    PerlLock,
     PhpExtract,
-    PhpLock,
     PowershellExtract,
-    PowershellLock,
     ProtobufExtract,
     PythonExtract,
     QtRustBridge,
@@ -74,7 +58,6 @@ pub enum Tool {
     ReleaseTool,
     ReleaseTree,
     RubyExtract,
-    RubyLock,
     Runner,
     RustExtract,
     SiteAggregate,
@@ -82,17 +65,14 @@ pub enum Tool {
     SiteCheck,
     SizeChecker,
     SwiftExtract,
-    SwiftLock,
     SymbolsDsym,
     SymbolsPdb,
     SymbolsSplit,
-    TerraformLock,
     TerraformPreflight,
     ToolResolve,
     TypescriptExtract,
     Xml,
     ZigExtract,
-    ZigLock,
 }
 
 const ALL: &[Os] = &[Os::Linux, Os::Macos, Os::Windows];
@@ -101,18 +81,6 @@ const UNIX: &[Os] = &[Os::Linux, Os::Macos];
 type Table = &'static [(&'static str, Tool, &'static [Os])];
 
 const TOOLS: Table = &[
-    ("quality_runner", Tool::Runner, ALL),
-    ("quality_exec", Tool::QualityExec, ALL),
-    ("quality_parse", Tool::QualityParse, ALL),
-    ("quality_plan", Tool::QualityPlan, ALL),
-    ("quality_markdown", Tool::Markdown, ALL),
-    ("quality_notebook", Tool::Notebook, ALL),
-    ("quality_xml", Tool::Xml, ALL),
-    ("lsp_check", Tool::LspCheck, ALL),
-    ("collect_native", Tool::CollectNative, ALL),
-    ("env_shard_writer", Tool::EnvShardWriter, ALL),
-    ("codegen_shard_writer", Tool::CodegenShardWriter, ALL),
-    ("deploy_tool", Tool::DeployTool, ALL),
     ("conda-ocaml-ar", Tool::OcamlCcDriver, ALL),
     ("conda-ocaml-as", Tool::OcamlCcDriver, ALL),
     ("conda-ocaml-cc", Tool::OcamlCcDriver, ALL),
@@ -121,7 +89,6 @@ const TOOLS: Table = &[
     ("conda-ocaml-mkexe", Tool::OcamlCcDriver, ALL),
     ("conda-ocaml-ranlib", Tool::OcamlCcDriver, ALL),
     ("dx-ocaml-compile", Tool::OcamlCcDriver, ALL),
-    ("file", Tool::AppimageFile, UNIX),
     ("msvc_lib", Tool::MsvcLib, ALL),
     ("ghc", Tool::GhcMusl, ALL),
     ("ghc-iserv", Tool::GhcMusl, ALL),
@@ -139,7 +106,19 @@ const TOOLS: Table = &[
 
 const SUBCOMMANDS: Table = &[
     ("capture", Tool::Capture, ALL),
+    ("codegen_shard_writer", Tool::CodegenShardWriter, ALL),
+    ("collect_native", Tool::CollectNative, ALL),
     ("compile_check", Tool::CompileCheck, ALL),
+    ("deploy_tool", Tool::DeployTool, ALL),
+    ("env_shard_writer", Tool::EnvShardWriter, ALL),
+    ("lsp_check", Tool::LspCheck, ALL),
+    ("quality_exec", Tool::QualityExec, ALL),
+    ("quality_markdown", Tool::Markdown, ALL),
+    ("quality_notebook", Tool::Notebook, ALL),
+    ("quality_parse", Tool::QualityParse, ALL),
+    ("quality_plan", Tool::QualityPlan, ALL),
+    ("quality_runner", Tool::Runner, ALL),
+    ("quality_xml", Tool::Xml, ALL),
     ("release_tree", Tool::ReleaseTree, ALL),
     ("api_spec_preflight", Tool::ApiSpecPreflight, ALL),
     ("oapi_codegen", Tool::OapiCodegen, ALL),
@@ -158,7 +137,7 @@ const SUBCOMMANDS: Table = &[
     ("zig_extract", Tool::ZigExtract, ALL),
     ("android_ops", Tool::AndroidOps, ALL),
     ("apple_ops", Tool::AppleOps, UNIX),
-    ("appimage_packer", Tool::AppimagePacker, UNIX),
+    ("appimage_packer", Tool::AppimagePacker, ALL),
     ("qt_rust_bridge", Tool::QtRustBridge, ALL),
     ("beam_extract", Tool::BeamExtract, ALL),
     ("cc_extract", Tool::CcExtract, ALL),
@@ -184,27 +163,8 @@ const SUBCOMMANDS: Table = &[
     ("site_check", Tool::SiteCheck, ALL),
     ("buf_diff", Tool::BufDiff, ALL),
     ("lock_check", Tool::LockCheck, ALL),
-    ("lock_merge", Tool::LockMerge, ALL),
-    ("lua_lock", Tool::LuaLock, ALL),
-    ("d_lock", Tool::DLock, ALL),
-    ("zig_lock", Tool::ZigLock, ALL),
-    ("bicep_lock", Tool::BicepLock, ALL),
-    ("terraform_lock", Tool::TerraformLock, ALL),
     ("terraform_preflight", Tool::TerraformPreflight, ALL),
     ("tool_resolve", Tool::ToolResolve, ALL),
-    ("ansible_lock", Tool::AnsibleLock, ALL),
-    ("elixir_lock", Tool::ElixirLock, ALL),
-    ("fortran_lock", Tool::FortranLock, ALL),
-    ("ocaml_lock", Tool::OcamlLock, ALL),
-    ("perl_lock", Tool::PerlLock, ALL),
-    ("php_lock", Tool::PhpLock, ALL),
-    ("powershell_lock", Tool::PowershellLock, ALL),
-    ("ruby_lock", Tool::RubyLock, ALL),
-    ("java_lock", Tool::JavaLock, ALL),
-    ("csharp_lock", Tool::CsharpLock, ALL),
-    ("dart_lock", Tool::DartLock, ALL),
-    ("haskell_lock", Tool::HaskellLock, ALL),
-    ("swift_lock", Tool::SwiftLock, ALL),
     ("symbols_split", Tool::SymbolsSplit, ALL),
     ("symbols_dsym", Tool::SymbolsDsym, ALL),
     ("symbols_pdb", Tool::SymbolsPdb, ALL),
@@ -239,16 +199,8 @@ mod tests {
     fn plain_names_pick_their_tool() {
         for os in ALL {
             assert_eq!(
-                tool_for(*os, OsStr::new("quality_runner")),
-                Some(Tool::Runner)
-            );
-            assert_eq!(
-                tool_for(*os, OsStr::new("quality_parse.exe")),
-                Some(Tool::QualityParse)
-            );
-            assert_eq!(
-                tool_for(*os, OsStr::new("quality_xml.exe")),
-                Some(Tool::Xml)
+                tool_for(*os, OsStr::new("conda-ocaml-cc")),
+                Some(Tool::OcamlCcDriver)
             );
             assert_eq!(
                 tool_for(*os, OsStr::new("x/bin/msvc_lib.exe")),
@@ -290,43 +242,12 @@ mod tests {
     }
 
     #[test]
-    fn appimage_and_apple_tools_are_unix_only() {
-        for (name, tool, oses) in TOOLS.iter().chain(SUBCOMMANDS) {
-            let unix_only = matches!(
-                tool,
-                Tool::AppimageFile | Tool::AppimagePacker | Tool::AppleOps
-            );
-            assert_eq!(*oses == UNIX, unix_only, "{name}");
-            assert!(*oses == UNIX || *oses == ALL, "{name}");
-        }
+    fn the_apple_subcommand_exists_only_on_unix() {
         for os in ALL {
-            let expected = UNIX.contains(os);
-            assert_eq!(
-                tool_for(*os, OsStr::new("work/path/file")).is_some(),
-                expected
-            );
             assert_eq!(
                 subcommand_for(*os, OsStr::new("apple_ops")).is_some(),
-                expected
-            );
-        }
-    }
-
-    #[test]
-    fn exe_suffix_and_directories_are_ignored() {
-        for os in ALL {
-            assert_eq!(
-                tool_for(*os, OsStr::new("quality_runner.exe")),
-                Some(Tool::Runner)
-            );
-            assert_eq!(
-                tool_for(
-                    *os,
-                    OsStr::new(
-                        "bazel-out/k8-opt-exec/bin/external/dx_prebuilt/linux_x86_64/quality_notebook"
-                    )
-                ),
-                Some(Tool::Notebook)
+                *os != Os::Windows,
+                "{os:?}"
             );
         }
     }
@@ -339,7 +260,7 @@ mod tests {
                 "dx.exe",
                 "/usr/local/bin/dx",
                 "",
-                "quality_runner_lib",
+                "msvc_library",
                 "quality",
                 "conda-ocaml",
                 "conda-ocaml-strip",
@@ -364,9 +285,11 @@ mod tests {
                 assert_eq!(subcommand_for(*os, OsStr::new(name)), None, "{name}");
             }
         }
+        for (name, _, _) in TOOLS.iter().chain(SUBCOMMANDS) {
+            assert!(dx_lock_tools::lock_tool(name).is_none(), "{name}");
+        }
     }
 
-    #[cfg(not(windows))]
     #[test]
     fn every_hub_subcommand_is_a_dx_subcommand() {
         let key = dx_testing::env_text("DX_HUB_TARGETS");
@@ -381,7 +304,12 @@ mod tests {
         let unknown: Vec<&str> = names
             .iter()
             .copied()
-            .filter(|name| subcommand_for(Os::host(), OsStr::new(name)).is_none())
+            .filter(|name| {
+                dx_lock_tools::lock_tool(name).is_none()
+                    && UNIX
+                        .iter()
+                        .any(|os| subcommand_for(*os, OsStr::new(name)).is_none())
+            })
             .collect();
         assert_eq!(unknown, Vec::<&str>::new(), "dx runs no such subcommand");
     }

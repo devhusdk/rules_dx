@@ -31,7 +31,7 @@ fn checked_path<'input>(name: &'input str, files: &[&'input str]) -> &'input str
 fn normalized(text: &str, files: &[&str]) -> String {
     let mut out = String::with_capacity(text.len());
     for line in text.lines() {
-        match located(line) {
+        match located(line).or_else(|| whole_file(line, files)) {
             Some((file, position, rest)) => {
                 out.push_str(checked_path(file, files));
                 out.push_str(position);
@@ -45,6 +45,16 @@ fn normalized(text: &str, files: &[&str]) -> String {
         out.push('\n');
     }
     out
+}
+
+fn whole_file<'input>(
+    line: &'input str,
+    files: &[&str],
+) -> Option<(&'input str, &'input str, &'input str)> {
+    let (file, text) = line.split_once(": ")?;
+    files
+        .contains(&checked_path(file, files))
+        .then_some((file, ":0: ", text))
 }
 
 fn located(line: &str) -> Option<(&str, &str, &str)> {
@@ -83,6 +93,7 @@ pub fn parse_erlc(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Place;
 
     const FILE: &str = "src/a.erl";
 
@@ -126,6 +137,31 @@ mod tests {
         let found = parse_erlc(text.as_bytes(), Some(0i32), &[FILE]).expect("parsed");
         assert_eq!(found[0].finding.start.line, 7);
         assert_eq!(found[0].finding.start.column, 1);
+    }
+
+    #[test]
+    fn erlc_shows_a_message_without_a_line_on_the_file() {
+        for (text, code, severity, message) in [
+            (
+                "a.erl: undefined parse transform 'nope'\n",
+                1i32,
+                ToolSeverity::Error,
+                "undefined parse transform 'nope'",
+            ),
+            (
+                "src/a.erl: Warning: the file has a problem\n",
+                0i32,
+                ToolSeverity::Warning,
+                "the file has a problem",
+            ),
+        ] {
+            let found = parse_erlc(text.as_bytes(), Some(code), &[FILE]).expect("parsed");
+            assert_eq!(found.len(), 1, "{text}");
+            assert_eq!(found[0].file, FILE, "{text}");
+            assert_eq!(found[0].finding.severity, severity, "{text}");
+            assert_eq!(found[0].finding.message, message, "{text}");
+            assert_eq!(found[0].finding.place(), Place::File, "{text}");
+        }
     }
 
     #[test]

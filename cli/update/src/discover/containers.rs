@@ -48,6 +48,7 @@ fn manifest_url(image: &str) -> Option<String> {
 
 fn problem(package: &str, reason: String) -> LookupError {
     LookupError {
+        location: None,
         set: SET.to_owned(),
         package: package.to_owned(),
         reason,

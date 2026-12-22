@@ -3,8 +3,11 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use crate::util::{Failure, Outcome, reject, unzip, usage};
-use crate::xcode::{PLUTIL, Tools, components};
+use dx_error::tool::{Failure, Outcome, reject, usage};
+
+use crate::signing::value;
+use crate::util::{in_work_dir, unzip};
+use crate::xcode::{Tools, components};
 
 pub const PREFIX: &str = "apple_ios_xcframework";
 
@@ -20,17 +23,17 @@ struct Library<'a> {
     binary: PathBuf,
     code: &'static str,
     entry: String,
-    environment: &'static str,
     identifier: &'a str,
     index_plist: PathBuf,
+    platform_prefix: &'static str,
     sdk: &'static str,
     what: String,
 }
 
 struct Check<'a> {
     bundle_id: &'a str,
-    deployment: &'a str,
     headers: &'a [String],
+    min_os: &'a str,
     name: &'a str,
     resources: &'a [&'a str],
     tools: &'a Tools<'a>,
@@ -39,7 +42,7 @@ struct Check<'a> {
 
 impl Check<'_> {
     fn expect(&self, key: &str, plist: &Path, want: &str, what: &str) -> Result<(), Failure> {
-        let got = self.value(key, plist).unwrap_or_default();
+        let got = value(self.tools, key, plist).unwrap_or_default();
         if got == want {
             Ok(())
         } else {
@@ -94,29 +97,34 @@ impl Check<'_> {
         let name = self.name;
         let index_plist = root.join("Info.plist");
         let entry = format!("AvailableLibraries.{index}");
-        let platform = self
-            .value(&format!("{entry}.SupportedPlatform"), &index_plist)
-            .unwrap_or_default();
+        let platform = value(
+            self.tools,
+            &format!("{entry}.SupportedPlatform"),
+            &index_plist,
+        )
+        .unwrap_or_default();
         if platform != "ios" {
             return Err(reject(format!(
                 "library {identifier} is for '{platform}', want ios"
             )));
         }
-        let variant = self
-            .value(&format!("{entry}.SupportedPlatformVariant"), &index_plist)
-            .unwrap_or_default();
-        let (environment, sdk, code, supported) = match variant.as_str() {
-            "" => ("device", "iphoneos", "2", "iPhoneOS"),
-            "simulator" => ("simulator", "iphonesimulator", "7", "iPhoneSimulator"),
+        let variant = value(
+            self.tools,
+            &format!("{entry}.SupportedPlatformVariant"),
+            &index_plist,
+        )
+        .unwrap_or_default();
+        let (platform_prefix, sdk, code, supported) = match variant.as_str() {
+            "" => ("ios", "iphoneos", "2", "iPhoneOS"),
+            "simulator" => ("ios_sim", "iphonesimulator", "7", "iPhoneSimulator"),
             _ => {
                 return Err(reject(format!(
                     "library {identifier} has variant '{variant}', want device or simulator"
                 )));
             }
         };
-        let path = self
-            .value(&format!("{entry}.LibraryPath"), &index_plist)
-            .unwrap_or_default();
+        let path =
+            value(self.tools, &format!("{entry}.LibraryPath"), &index_plist).unwrap_or_default();
         if path != format!("{name}.framework") {
             return Err(reject(format!(
                 "library {identifier} has path '{path}', want {name}.framework"
@@ -149,7 +157,7 @@ impl Check<'_> {
         self.expect("CFBundleExecutable", &plist, name, &what)?;
         self.expect("CFBundlePackageType", &plist, "FMWK", &what)?;
         self.expect("CFBundleShortVersionString", &plist, self.version, &what)?;
-        self.expect("MinimumOSVersion", &plist, self.deployment, &what)?;
+        self.expect("MinimumOSVersion", &plist, self.min_os, &what)?;
         self.expect("CFBundleSupportedPlatforms.0", &plist, supported, &what)?;
         self.layout(&framework, &path, identifier)?;
         let lib = Library {
@@ -157,9 +165,9 @@ impl Check<'_> {
             binary,
             code,
             entry,
-            environment,
             identifier,
             index_plist,
+            platform_prefix,
             sdk,
             what,
         };
@@ -194,10 +202,10 @@ impl Check<'_> {
                 "slice {cell} declares no minimum iOS version"
             )));
         }
-        if components(&slice.minos) > components(self.deployment) {
+        if components(&slice.minos) > components(self.min_os) {
             return Err(reject(format!(
-                "slice {cell} needs iOS {}, above the framework deployment {}",
-                slice.minos, self.deployment
+                "slice {cell} needs iOS {}, above the framework min_os {}",
+                slice.minos, self.min_os
             )));
         }
         let want = format!("@rpath/{0}.framework/{0}", self.name);
@@ -218,11 +226,12 @@ impl Check<'_> {
     ) -> Result<(), Failure> {
         let mut listed: Vec<String> = Vec::new();
         let mut position = 0usize;
-        while let Some(arch) = self.value(
+        while let Some(arch) = value(
+            self.tools,
             &format!("{}.SupportedArchitectures.{position}", lib.entry),
             &lib.index_plist,
         ) {
-            let cell = format!("{}/{arch}", lib.environment);
+            let cell = format!("{}_{arch}", lib.platform_prefix);
             if found.contains(&cell) {
                 return Err(reject(format!(
                     "slice {cell} appears in more than one library"
@@ -260,15 +269,6 @@ impl Check<'_> {
             }
         }
         Ok(())
-    }
-
-    fn value(&self, key: &str, plist: &Path) -> Option<String> {
-        let out = self.tools.tool(
-            PLUTIL,
-            &["-extract", key, "raw", "-o", "-", &plist.to_string_lossy()],
-        );
-        out.success()
-            .then(|| out.stdout.trim_end_matches('\n').to_owned())
     }
 }
 
@@ -315,7 +315,7 @@ fn verify(tools: &Tools<'_>, args: &[String], work: &Path) -> Result<(), Failure
         ref name,
         ref bundle_id,
         ref version,
-        ref deployment,
+        ref min_os,
         ref xcode,
         ref slices,
         ref resources,
@@ -323,7 +323,7 @@ fn verify(tools: &Tools<'_>, args: &[String], work: &Path) -> Result<(), Failure
     ] = args
     else {
         return Err(usage(
-            "usage: apple_ops xcframework-check <report> <out> <archive> <name> <bundle-id> <version> <deployment> <xcode> <slices> <resources> <header>...",
+            "usage: apple_ops xcframework-check <report> <out> <archive> <name> <bundle-id> <version> <min-os> <xcode> <slices> <resources> <header>...",
         ));
     };
     let archive_path = Path::new(archive);
@@ -345,20 +345,21 @@ fn verify(tools: &Tools<'_>, args: &[String], work: &Path) -> Result<(), Failure
     let resource_names: Vec<&str> = resources.split('\n').collect();
     let check = Check {
         bundle_id,
-        deployment,
         headers,
+        min_os,
         name,
         resources: &resource_names,
         tools,
         version,
     };
     let mut text = format!(
-        "xcframework={name}\nbundle_id={bundle_id}\nversion={version}\ndeployment={deployment}\nxcode={xcode}\nresources={}\n",
+        "xcframework={name}\nbundle_id={bundle_id}\nversion={version}\nmin_os={min_os}\nxcode={xcode}\nresources={}\n",
         resource_names.join(",")
     );
     let mut found: Vec<String> = Vec::new();
     let mut index = 0usize;
-    while let Some(identifier) = check.value(
+    while let Some(identifier) = value(
+        check.tools,
         &format!("AvailableLibraries.{index}.LibraryIdentifier"),
         &index_plist,
     ) {
@@ -394,15 +395,5 @@ fn verify(tools: &Tools<'_>, args: &[String], work: &Path) -> Result<(), Failure
 
 #[inline]
 pub fn run(tools: &Tools<'_>, args: &[String]) -> Outcome {
-    let report = args.first().map_or("", String::as_str);
-    let work = PathBuf::from(format!("{report}.unpacked"));
-    dx_atomic_fs::discard_dir(&work);
-    let result = verify(tools, args, &work);
-    dx_atomic_fs::discard_dir(&work);
-    if result.is_err()
-        && let Some(out) = args.get(1)
-    {
-        dx_atomic_fs::discard_file(out);
-    }
-    result.map(|()| 0)
+    in_work_dir(args, |work| verify(tools, args, work))
 }

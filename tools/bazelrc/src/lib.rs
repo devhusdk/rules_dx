@@ -26,7 +26,7 @@ const UPSTREAM_FLAGS: [Flag; 3] = [
     ),
 ];
 
-const TOOLCHAIN_FLAGS: [Flag; 3] = [
+const TOOLCHAIN_FLAGS: [Flag; 4] = [
     (
         "common --@rules_dx//config:toolchains=true",
         "Resolve the toolchains rules_dx registers for shared toolchain types.",
@@ -39,17 +39,11 @@ const TOOLCHAIN_FLAGS: [Flag; 3] = [
         "build --host_features=external_include_paths",
         "Do the same for tools built in the exec configuration.",
     ),
+    (
+        "common --repo_env=RULES_ZIG_CACHE_PREFIX=bazel-out/zig-cache",
+        "Keep the Zig cache in the execution root, not in a host directory that every build shares.",
+    ),
 ];
-
-const PYTHON_FLAGS: [Flag; 1] = [(
-    "common --@rules_dx//config:python_version=3.12",
-    "Pick Python wheels for the interpreter rules_dx registers, not rules_python's default.",
-)];
-
-const CUDA_FLAGS: [Flag; 1] = [(
-    "common --@rules_dx//config:cuda_runtime=@rules_dx//cuda:runtime",
-    "Link CUDA code against the static CUDA runtime in every configuration, so tools built for the exec configuration below a CUDA target share one build.",
-)];
 
 const MODULE_FLAGS: [Flag; 2] = [
     (
@@ -110,16 +104,16 @@ const COVERAGE_FLAGS: [Flag; 6] = [
 
 const LINUX_FLAGS: [Flag; 4] = [
     (
+        "common:linux --action_env=PATH=/bin:/usr/bin",
+        "On Linux, give actions only the system directories, so a program installed in /usr/local/bin cannot change a result.",
+    ),
+    (
+        "common:linux --host_action_env=PATH=/bin:/usr/bin",
+        "On Linux, give host-tool actions that PATH too.",
+    ),
+    (
         "common:linux --host_platform=@rules_dx//tools/platforms:host_platform",
         "On Linux, make the host the rules_dx platform of this host, so host and per-platform builds of a target share one configuration.",
-    ),
-    (
-        "build:linux --linkopt=-Wno-unused-command-line-argument",
-        "On Linux, keep clang quiet about compile flags it ignores at link time.",
-    ),
-    (
-        "build:linux --host_linkopt=-Wno-unused-command-line-argument",
-        "On Linux, keep it quiet for host tools too.",
     ),
     (
         "build:linux --sandbox_default_allow_network=false",
@@ -159,7 +153,7 @@ const RUNFILES_FLAGS: [Flag; 1] = [(
     "Build a runfiles tree only when an action or bazel run reads it, not for every target.",
 )];
 
-const WINDOWS_FLAGS: [Flag; 7] = [
+const WINDOWS_FLAGS: [Flag; 6] = [
     (
         r"common:windows --action_env=PATH=/usr/bin;C:\\Windows;C:\\Windows\\System32;C:\\Windows\\System32\\WindowsPowerShell\\v1.0",
         "On Windows, give actions the same PATH on every host, the shell's own /usr/bin and then the system directories.",
@@ -167,10 +161,6 @@ const WINDOWS_FLAGS: [Flag; 7] = [
     (
         r"common:windows --host_action_env=PATH=/usr/bin;C:\\Windows;C:\\Windows\\System32;C:\\Windows\\System32\\WindowsPowerShell\\v1.0",
         "On Windows, give host-tool actions that PATH too.",
-    ),
-    (
-        "common:windows --repo_env=RULES_ZIG_CACHE_PREFIX_WINDOWS=bazel-out/zig-cache",
-        "On Windows, keep the Zig cache in the execution root.",
     ),
     (
         "build:windows --enable_runfiles",
@@ -190,7 +180,15 @@ const WINDOWS_FLAGS: [Flag; 7] = [
     ),
 ];
 
-const MACOS_FLAGS: [Flag; 6] = [
+const MACOS_FLAGS: [Flag; 8] = [
+    (
+        "common:macos --action_env=PATH=/bin:/usr/bin",
+        "On macOS, give actions only the system directories, so a Homebrew program in /usr/local/bin cannot change a result.",
+    ),
+    (
+        "common:macos --host_action_env=PATH=/bin:/usr/bin",
+        "On macOS, give host-tool actions that PATH too.",
+    ),
     (
         "common:macos --host_platform=@rules_dx//tools/platforms:host_platform",
         "On macOS, make the host the rules_dx platform of this host too.",
@@ -407,8 +405,8 @@ const OUTPUT_PATH_FLAGS: [Flag; 2] = [
         "Drop the configuration from output paths of actions that support it.",
     ),
     (
-        "common --noexperimental_use_platforms_in_output_dir_legacy_heuristic",
-        "Name a platform's output directory after its whole label, so two platforms with the same name never share one.",
+        "common:rules_xcodeproj --experimental_output_paths=off",
+        "Under --config=rules_xcodeproj, keep the configuration in output paths, since that config builds without a sandbox.",
     ),
 ];
 
@@ -501,8 +499,6 @@ const SECTIONS: [(&str, &[&[Flag]]); 3] = [
             &MODULE_FLAGS,
             &STRICTNESS_FLAGS,
             &TOOLCHAIN_FLAGS,
-            &PYTHON_FLAGS,
-            &CUDA_FLAGS,
             &COVERAGE_FLAGS,
             &LINUX_FLAGS,
             &RUNFILES_FLAGS,
@@ -532,8 +528,6 @@ const SECTIONS: [(&str, &[&[Flag]]); 3] = [
 
 pub const DEFAULT_REPO: &str = "rules_dx";
 
-const WARNINGS_COMMENT: &str = "Compiler warnings fail the build.";
-
 const CC_OFF_FLAGS: [&str; 5] = [
     "common:linux --repo_env=DX_CC_TOOLCHAINS=off",
     "common:linux --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1",
@@ -542,7 +536,7 @@ const CC_OFF_FLAGS: [&str; 5] = [
     "common:macos --repo_env=BAZEL_NO_APPLE_CPP_TOOLCHAIN=1",
 ];
 
-const RUST_OFF_FLAG: &str = "common --repo_env=DX_RUST_SETTINGS=off";
+const SETTINGS_OFF_FLAG: &str = "common --repo_env=DX_LANG_SETTINGS_OFF=";
 
 const USER_BAZELRC: &str = "user.bazelrc";
 
@@ -580,16 +574,6 @@ impl core::error::Error for PresetError {}
 #[must_use]
 #[inline]
 pub fn render(repo: &str) -> String {
-    render_with(repo, None)
-}
-
-fn warnings_flag(repo: &str, on: bool) -> String {
-    format!("common --@{repo}//config:warnings_as_errors={on}")
-}
-
-#[must_use]
-#[inline]
-pub fn render_with(repo: &str, warnings_as_errors: Option<bool>) -> String {
     let mut out = format!(
         "{HEADER_MARKER}, do not edit.\n\
          # Regenerate: `dx init --apply`.\n"
@@ -605,9 +589,6 @@ pub fn render_with(repo: &str, warnings_as_errors: Option<bool>) -> String {
             )
             .unwrap_or_default();
         }
-    }
-    if let Some(on) = warnings_as_errors {
-        writeln!(out, "\n# {WARNINGS_COMMENT}\n{}", warnings_flag(repo, on)).unwrap_or_default();
     }
     out
 }
@@ -656,30 +637,20 @@ pub fn render_cc_off(repo: &str) -> String {
 
 #[must_use]
 #[inline]
-pub fn render_rust_off() -> String {
-    format!("\n# No family sets a rules_rust setting.\n{RUST_OFF_FLAG}\n")
-}
-
-#[must_use]
-#[inline]
-pub fn warnings_as_errors(text: &str) -> Option<bool> {
-    normalized(text).lines().find_map(|line| {
-        let (flag, value) = line.split_once("config:warnings_as_errors=")?;
-        flag.starts_with("common --@").then_some(())?;
-        value.trim().parse().ok()
-    })
+pub fn render_build_settings_off(languages: &[String]) -> String {
+    if languages.is_empty() {
+        return String::new();
+    }
+    format!(
+        "\n# No family uses the rule sets of these languages.\n{SETTINGS_OFF_FLAG}{}\n",
+        languages.join(",")
+    )
 }
 
 #[must_use]
 #[inline]
 pub fn import_line() -> String {
     format!("try-import %workspace%/{PRESET_FILE}")
-}
-
-fn normalized(text: &str) -> String {
-    text.strip_prefix('\u{feff}')
-        .unwrap_or(text)
-        .replace('\r', "")
 }
 
 #[must_use]
@@ -914,24 +885,51 @@ mod tests {
     }
 
     #[test]
-    fn output_paths_are_stripped_on_every_host() {
-        let flags = rendered_flag_lines(&render("my_dx"));
-        assert!(flags.contains("common --experimental_output_paths=strip"));
-        assert!(!flags.iter().any(
-            |flag| flag.starts_with("common:") && flag.contains("--experimental_output_paths")
-        ));
+    fn every_host_keeps_the_zig_cache_in_the_execution_root() {
+        let rendered = render("my_dx");
+        let zig_cache: Vec<&str> = flag_sequence(&rendered)
+            .into_iter()
+            .filter(|flag| flag.contains("RULES_ZIG_CACHE_PREFIX"))
+            .collect();
+        assert_eq!(
+            zig_cache,
+            ["common --repo_env=RULES_ZIG_CACHE_PREFIX=bazel-out/zig-cache"]
+        );
     }
 
     #[test]
-    fn warnings_pin_is_rendered_read_back_and_absent_by_default() {
-        let plain = render("my_dx");
-        assert_eq!(warnings_as_errors(&plain), None);
-        for on in [true, false] {
-            let text = render_with("my_dx", Some(on));
-            assert_eq!(warnings_as_errors(&text), Some(on));
-            let flags = rendered_flag_lines(&text);
-            assert!(flags.contains(&format!("common --@my_dx//config:warnings_as_errors={on}")));
+    fn every_host_fixes_the_path_of_its_actions_to_system_directories() {
+        let flags = rendered_flag_lines(&render("my_dx"));
+        for os in ["linux", "macos", "windows"] {
+            for name in ["action_env", "host_action_env"] {
+                let start = format!("common:{os} --{name}=PATH=");
+                let paths: Vec<&str> = flags
+                    .iter()
+                    .filter_map(|flag| flag.strip_prefix(&start))
+                    .collect();
+                let [path] = paths[..] else {
+                    panic!("{os} sets {name} PATH {} times", paths.len());
+                };
+                assert!(!path.contains("local"), "{os} {name}: {path}");
+            }
         }
+    }
+
+    #[test]
+    fn output_paths_are_stripped_on_every_host() {
+        let flags = rendered_flag_lines(&render("my_dx"));
+        let output_paths: Vec<&str> = flags
+            .iter()
+            .map(String::as_str)
+            .filter(|flag| flag.contains("--experimental_output_paths"))
+            .collect();
+        assert_eq!(
+            output_paths,
+            [
+                "common --experimental_output_paths=strip",
+                "common:rules_xcodeproj --experimental_output_paths=off",
+            ]
+        );
     }
 
     fn flag_sequence(rendered: &str) -> Vec<&str> {
@@ -1033,14 +1031,36 @@ mod tests {
     }
 
     #[test]
-    fn python_version_is_the_pinned_interpreter() {
-        let pins = include_str!("../../../python/pins.json");
-        let [(line, _)] = PYTHON_FLAGS;
-        let version = line.rsplit('=').next().unwrap_or_default();
-        assert!(
-            pins.contains(&format!("\"default_version\": \"{version}\"")),
-            "{line} does not match python/pins.json"
-        );
+    fn the_setting_repos_test_covers_every_preset_setting() {
+        let rendered = render(DEFAULT_REPO);
+        let preset: BTreeSet<&str> = rendered
+            .lines()
+            .filter(|line| !line.starts_with('#'))
+            .filter_map(|line| line.split_once("--@rules_dx"))
+            .filter_map(|(_, setting)| setting.split('=').next())
+            .collect();
+        let covered = std::env::var("DX_PRESET_SETTINGS").expect("DX_PRESET_SETTINGS");
+        assert_eq!(preset, covered.split(' ').collect());
+    }
+
+    #[test]
+    fn macos_flags_build_for_the_minimum_macos() {
+        let table = include_str!("../../../platforms/platforms.json");
+        let versions: BTreeSet<&str> = MACOS_FLAGS
+            .iter()
+            .filter_map(|(line, _)| line.rsplit_once('='))
+            .filter(|(name, _)| {
+                name.ends_with("macos_minimum_os") || name.ends_with("MACOSX_DEPLOYMENT_TARGET")
+            })
+            .map(|(_, version)| version)
+            .collect();
+        assert_eq!(versions.len(), 1, "{versions:?}");
+        for version in versions {
+            assert!(
+                table.contains(&format!("\"macos\": \"{version}\"")),
+                "macOS {version} does not match min_os in platforms/platforms.json"
+            );
+        }
     }
 
     #[test]
@@ -1182,28 +1202,24 @@ mod tests {
 
     #[test]
     fn no_rc_the_preset_writes_or_the_repo_uses_defines_a_remote_executor() {
-        let mut rendered = vec![render(DEFAULT_REPO), render_cc_off(DEFAULT_REPO)];
-        for warnings in [true, false] {
-            rendered.push(render_with(DEFAULT_REPO, Some(warnings)));
-        }
-        rendered.push(include_str!("../../../.bazelrc").to_owned());
-        for rc in rendered {
+        for rc in [
+            render(DEFAULT_REPO),
+            render_cc_off(DEFAULT_REPO),
+            include_str!("../../../.bazelrc").to_owned(),
+        ] {
             assert_eq!(executor_settings(&rc), Vec::<String>::new());
         }
     }
 
     #[test]
     fn the_preset_sets_no_jvm_option() {
-        for warnings in [None, Some(true), Some(false)] {
-            let rendered = render_with(DEFAULT_REPO, warnings);
-            for line in rendered_flag_lines(&rendered) {
-                for word in line.split_whitespace() {
-                    let option = word.split('=').next().unwrap_or(word);
-                    assert!(
-                        option != "--jvmopt" && option != "--test_jvmopt",
-                        "{line} sets a JVM option"
-                    );
-                }
+        for line in rendered_flag_lines(&render(DEFAULT_REPO)) {
+            for word in line.split_whitespace() {
+                let option = word.split('=').next().unwrap_or(word);
+                assert!(
+                    option != "--jvmopt" && option != "--test_jvmopt",
+                    "{line} sets a JVM option"
+                );
             }
         }
     }

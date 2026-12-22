@@ -1,0 +1,66 @@
+-- elixir/mixed/hex.lock.json --
+{
+  "ecosystem": "hex",
+  "inputs": {},
+  "packages": [
+    {
+      "archives": [],
+      "deps": [],
+      "name": "ex_doc",
+      "provides": [
+        "ex_doc"
+      ],
+      "version": "0.31.0"
+    },
+    {
+      "archives": [],
+      "deps": [],
+      "name": "jason",
+      "provides": [
+        "jason"
+      ],
+      "version": "1.4.1"
+    },
+    {
+      "archives": [],
+      "deps": [],
+      "name": "plug",
+      "provides": [
+        "plug"
+      ],
+      "version": "1.15.0"
+    },
+    {
+      "archives": [],
+      "deps": [],
+      "name": "telemetry",
+      "provides": [
+        "telemetry"
+      ],
+      "version": "1.2.1"
+    }
+  ]
+}
+-- elixir/mixed/lib/mixed.ex --
+defmodule Mixed do
+  use Plug.Builder
+
+  def encode(value), do: Jason.encode!(value)
+  def doc, do: ExDoc.version()
+end
+-- elixir/mixed/mix.exs --
+defmodule Mixed.MixProject do
+  use Mix.Project
+
+  def project do
+    [app: :mixed, version: "0.1.0", deps: deps()]
+  end
+
+  defp deps do
+    [
+      {:jason, "~> 1.4"},
+      {:telemetry, "~> 1.2"},
+      {:ex_doc, "~> 0.31", only: :dev, runtime: false}
+    ]
+  end
+end

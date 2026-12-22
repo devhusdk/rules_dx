@@ -1,5 +1,6 @@
 """Quality tool rows for the julia family."""
 
+load("@dx_langs//:langs.bzl", "LANGS")
 load("//core/quality:tool_defs.bzl", "config", "row", "tool")
 
 visibility(["//tools/quality"])
@@ -19,11 +20,8 @@ TOOLS = [
                 context = "target_coupled",
                 family = "julia",
                 fix = "supported",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_x86_64"],
+                platforms = LANGS["julia"]["platforms"],
                 transport = "single",
-                unsupported = {
-                    "windows_arm64": "Julia ships no windows_arm64 runtime",
-                },
             ),
         ],
     ),
@@ -37,11 +35,8 @@ TOOLS = [
                 classes = ["julia"],
                 family = "julia",
                 fix = "check_only",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_x86_64"],
+                platforms = LANGS["julia"]["platforms"],
                 transport = "single",
-                unsupported = {
-                    "windows_arm64": "Julia ships no windows_arm64 runtime",
-                },
             ),
         ],
     ),

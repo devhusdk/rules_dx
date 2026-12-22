@@ -93,7 +93,6 @@ impl Consumer {
             .env("FAKE_PROBE", dx_testing::process_probe())
             .envs(dx_testing::hermetic_vars(&self.base))
             .env("TMPDIR", self.base.join("tmp"))
-            .env("BAZEL_SH", "bash")
             .env("FAKE_LOG", self.log())
             .env("FAKE_BEPS", &self.base)
             .stdin(Stdio::null());
@@ -112,7 +111,6 @@ impl Consumer {
         let base = scratch.path().to_path_buf();
         let workspace = base.join("ws");
         for dir in [
-            workspace.join(".dx"),
             workspace.join("src"),
             base.join("bin"),
             base.join("nobin"),
@@ -121,7 +119,6 @@ impl Consumer {
             fs::create_dir_all(dir).expect("dir");
         }
         fs::write(workspace.join("MODULE.bazel"), MODULE).expect("module");
-        fs::write(workspace.join(".dx/pins"), "0.0.0\n").expect("pin");
         fs::write(workspace.join("BUILD.bazel"), "").expect("build file");
         fs::write(workspace.join("src/main.rs"), "fn main() {}\n").expect("source");
         dx_testing::empty_git_repo(&workspace);
@@ -511,7 +508,7 @@ fn assert_bazel_exit_kept(outcome: &Outcome, results: &Path, code: i32, absent: 
 #[test]
 fn a_missing_event_file_keeps_bazels_usage_exit() {
     let consumer = Consumer::new();
-    let results = consumer.workspace().join(".dx/local/results.json");
+    let results = consumer.workspace().join(".cache/dx/results.json");
     fs::create_dir_all(results.parent().expect("parent")).expect("dx dir");
     for (flags, env) in JSON_MODES {
         fs::write(&results, "stale").expect("stale results");
@@ -525,7 +522,7 @@ fn a_missing_event_file_keeps_bazels_usage_exit() {
 #[test]
 fn a_cut_off_event_file_keeps_bazels_crash_exit() {
     let consumer = Consumer::new();
-    let results = consumer.workspace().join(".dx/local/results.json");
+    let results = consumer.workspace().join(".cache/dx/results.json");
     fs::create_dir_all(results.parent().expect("parent")).expect("dx dir");
     for (flags, env) in JSON_MODES {
         fs::write(&results, "stale").expect("stale results");
@@ -587,7 +584,7 @@ fn check_keeps_every_phase_finding_when_the_report_cannot_be_written() {
     let consumer = Consumer::new();
     let workspace = consumer.workspace();
     let plan = dx_adopt::plan_user_patches(&workspace).expect("plan");
-    drop(dx_adopt::user_patches::apply(&workspace, &plan).expect("patches"));
+    dx_adopt::user_patches::apply(&workspace, &plan, &mut Vec::new()).expect("patches");
     let witness = consumer.stage_findings();
     fs::create_dir_all(consumer.workspace().join("rep.sarif")).expect("destination dir");
     let outcome = consumer.run(

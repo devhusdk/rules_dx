@@ -3,11 +3,6 @@ use alloc::collections::BTreeSet;
 use super::*;
 
 #[test]
-fn shipped_table_has_every_ecosystem() {
-    assert_eq!(rows().len(), Ecosystem::ALL.len());
-}
-
-#[test]
 fn rows_are_complete_and_unique() {
     let mut seen = BTreeSet::new();
     for row in rows() {
@@ -24,11 +19,6 @@ fn rows_are_complete_and_unique() {
         assert!(
             !row.lock_required || !row.locks.is_empty(),
             "{} requires a lock it does not name",
-            row.name
-        );
-        assert!(
-            !row.license_audit || row.audit,
-            "{} audits licenses but not advisories",
             row.name
         );
         assert!(
@@ -212,34 +202,47 @@ fn pep503_name_folds_separator_runs() {
 }
 
 #[test]
-fn ecosystem_order_follows_the_published_sequence() {
-    let published = [
-        Ecosystem::Uv,
-        Ecosystem::Npm,
-        Ecosystem::Bazel,
-        Ecosystem::Ruby,
-        Ecosystem::PowerShell,
-        Ecosystem::Cargo,
-        Ecosystem::Maven,
-        Ecosystem::Nuget,
-        Ecosystem::Go,
-        Ecosystem::Cpan,
-        Ecosystem::Pub,
-        Ecosystem::Julia,
-        Ecosystem::Hex,
-        Ecosystem::Composer,
-        Ecosystem::Dub,
-        Ecosystem::Fpm,
-        Ecosystem::Zig,
-        Ecosystem::LuaRocks,
-        Ecosystem::Opam,
-        Ecosystem::SwiftPm,
-        Ecosystem::Cabal,
-        Ecosystem::Ansible,
-        Ecosystem::Bicep,
-    ];
-    let mut shuffled = published;
+fn ecosystems_sort_in_the_order_of_all() {
+    let mut shuffled = Ecosystem::ALL;
     shuffled.reverse();
     shuffled.sort();
-    assert_eq!(shuffled, published);
+    assert_eq!(shuffled, Ecosystem::ALL);
+}
+
+#[test]
+fn a_file_name_finds_the_ecosystem_it_belongs_to() {
+    for (name, lock, manifests, unmanaged) in [
+        ("app.opam.locked", Some("opam"), &[][..], None),
+        ("rebar.lock", Some("hex"), &[], None),
+        ("mix.lock", Some("hex"), &[], None),
+        ("poetry.lock", Some("pypi"), &[], None),
+        ("app.opam", None, &[Ecosystem::Opam], None),
+        ("rebar.config", None, &[Ecosystem::Hex], None),
+        ("requirements-dev.txt", None, &[], Some("pypi")),
+        ("requirements.md", None, &[], None),
+        ("demo.cabal", None, &[], Some("hackage")),
+        ("MODULE.bazel", None, &[], None),
+        ("MODULE.bazel.lock", None, &[], None),
+    ] {
+        assert_eq!(lock_owner(name), lock, "{name}");
+        assert_eq!(
+            manifest_ecosystems(name).collect::<Vec<_>>(),
+            manifests,
+            "{name}"
+        );
+        assert_eq!(unmanaged_manifest(name), unmanaged, "{name}");
+        assert_eq!(pin_owner(name), lock, "{name}");
+    }
+}
+
+#[test]
+fn pin_owner_covers_pinned_manifests_and_skips_unaudited_ecosystems() {
+    for (name, owner) in [
+        (Ecosystem::Cargo.lockfile(), Some("cargo")),
+        (Ecosystem::Zig.manifest_name(), Some("zig")),
+        (Ecosystem::Cargo.manifest_name(), None),
+        (Ecosystem::PowerShell.lockfile(), None),
+    ] {
+        assert_eq!(pin_owner(name), owner, "{name}");
+    }
 }

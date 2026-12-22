@@ -1,5 +1,6 @@
 """Shared Jest and plain Node test core for the JavaScript and TypeScript wrappers."""
 
+load("//core:platform.bzl", "PLATFORMS_ATTRS", "moved_platform_transition")
 load("//core:platform_key.bzl", "on_windows")
 load("//core:wrapper.bzl", "dx_args_label_error", "dx_forward_attrs", "dx_forward_data_attr", "dx_forwarded_quiet", "dx_lcov_merger_attr", "dx_quality_sources", "dx_run_env_attrs", "dx_run_environment", "dx_symlink_default_info", "dx_test_cpu_attr", "dx_test_cpu_execution_info")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
@@ -74,7 +75,7 @@ def node_test_env(env_inherit):
 
 _COMPONENT_EXTENSIONS = ["astro", "mdx", "svelte", "vue"]
 
-def node_test_forward_rule(what, allow_files, quality_specs):
+def node_test_forward_rule(what, allow_files, quality_specs, extra_attrs = {}):
     """Creates the test forwarder rule for one Node test wrapper family."""
 
     def _impl(ctx):
@@ -93,11 +94,12 @@ def node_test_forward_rule(what, allow_files, quality_specs):
     return rule(
         implementation = _impl,
         test = True,
+        cfg = moved_platform_transition(),
         provides = [DefaultInfo, RunEnvironmentInfo, QualitySourcesInfo],
         attrs = dx_forward_attrs(
             allow_files = allow_files,
             upstream_providers = [[DefaultInfo]],
-            extra_attrs = dx_lcov_merger_attr() | dx_forward_data_attr() | dx_run_env_attrs() | dx_test_cpu_attr(),
+            extra_attrs = dx_lcov_merger_attr() | dx_forward_data_attr() | dx_run_env_attrs() | dx_test_cpu_attr() | PLATFORMS_ATTRS | extra_attrs,
         ),
     )
 

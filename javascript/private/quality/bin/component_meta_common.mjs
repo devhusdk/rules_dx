@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import Module, { createRequire } from "node:module";
 import path from "node:path";
+import { inspect } from "node:util";
 
 const SCHEMA = "dx-component-meta/1";
 
@@ -13,10 +14,39 @@ export class Failure extends Error {
 
 export const posix = (p) => p.split(path.sep).join("/");
 
-export const byName = (a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+export const byName = (a, b) => {
+  if (a.name === b.name) {
+    return 0;
+  }
+  return a.name < b.name ? -1 : 1;
+};
 
 export function clean(text) {
   return String(text ?? "").replace(/\r\n?/g, "\n");
+}
+
+export function toolVersion(name) {
+  return JSON.parse(fs.readFileSync(createRequire(import.meta.url).resolve(`${name}/package.json`), "utf8")).version;
+}
+
+export function entryFile(entry) {
+  const file = posix(path.resolve(entry));
+  if (!fs.existsSync(file)) {
+    throw new Failure(2, `entry ${entry} does not exist`);
+  }
+  return file;
+}
+
+export function componentNames() {
+  const seen = new Set();
+  return (entry) => {
+    const name = path.basename(entry).replace(/\.[^.]+$/, "");
+    if (seen.has(name)) {
+      throw new Failure(2, `${entry}: duplicate component name ${name}`);
+    }
+    seen.add(name);
+    return name;
+  };
 }
 
 export function lineOf(text, offset) {
@@ -43,10 +73,7 @@ export function installLoadGuard(packageName) {
   Module._resolveFilename = function (request, parent, ...rest) {
     const filename = original.call(this, request, parent, ...rest);
     if (path.isAbsolute(filename)) {
-      let real = filename;
-      try {
-        real = fs.realpathSync(filename);
-      } catch {}
+      const real = fs.existsSync(filename) ? fs.realpathSync(filename) : filename;
       if (real !== launcher && !real.startsWith(root + path.sep)) {
         throw new Error(`refusing to load ${filename} from outside the launcher node_modules`);
       }
@@ -109,6 +136,75 @@ export function readConfig(ts, tsconfigPath) {
   return { json: read.config, files };
 }
 
+export function checkTypes(ts, program, { source, entry, lineAt }) {
+  const errors = [...program.getSyntacticDiagnostics(source), ...program.getSemanticDiagnostics(source)].filter(
+    (d) => d.category === ts.DiagnosticCategory.Error,
+  );
+  if (errors.length > 0) {
+    const lines = errors.map((d) => {
+      const where = lineAt ? `${entry}:${lineAt(d.start)}` : entry;
+      return `${where}: TS${d.code}: ${ts.flattenDiagnosticMessageText(d.messageText, "\n")}`;
+    });
+    throw new Failure(2, lines.join("\n"));
+  }
+}
+
+export function docText(ts, checker, symbol) {
+  return clean(ts.displayPartsToString(symbol.getDocumentationComment(checker)));
+}
+
+export function docTags(ts, checker, symbol) {
+  return symbol.getJsDocTags(checker).map((t) => ({ name: t.name, text: clean(ts.displayPartsToString(t.text)) }));
+}
+
+function unwrap(text) {
+  if (!text.startsWith("(") || !text.endsWith(")")) {
+    return text;
+  }
+  let depth = 0;
+  for (let i = 0; i < text.length - 1; i++) {
+    if (text[i] === "(") {
+      depth++;
+    } else if (text[i] === ")") {
+      depth--;
+    }
+    if (depth === 0) {
+      return text;
+    }
+  }
+  return text.slice(1, -1);
+}
+
+export function propMember(ts, checker, symbol, where) {
+  const text = checker.typeToString(checker.getTypeOfSymbol(symbol), undefined, ts.TypeFormatFlags.NoTruncation);
+  const required = (symbol.flags & ts.SymbolFlags.Optional) === 0;
+  const member = {
+    name: symbol.name,
+    description: docText(ts, checker, symbol),
+    type: clean(required ? text : unwrap(text.replace(/ \| undefined$/, ""))),
+    tags: docTags(ts, checker, symbol),
+    file: where.file,
+    line: where.line,
+  };
+  return { member, required };
+}
+
+export function propDefaults(ts, source, isProps) {
+  const found = new Map();
+  const visit = (node) => {
+    if (ts.isVariableDeclaration(node) && ts.isObjectBindingPattern(node.name) && node.initializer && isProps(node.initializer)) {
+      for (const element of node.name.elements) {
+        if (element.initializer) {
+          found.set((element.propertyName ?? element.name).getText(source), clean(element.initializer.getText(source)));
+        }
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return found;
+}
+
 export function relative(file, cwd) {
   const rel = posix(path.relative(cwd, file));
   if (rel === "" || rel.startsWith("..") || path.isAbsolute(rel) || rel.split("/").includes("node_modules")) {
@@ -120,7 +216,7 @@ export function relative(file, cwd) {
 export function writeMeta(out, framework, tools, components) {
   components.sort(byName);
   const output = { schema: SCHEMA, framework, tools, components };
-  fs.writeFileSync(out, JSON.stringify(output, null, 2) + "\n");
+  fs.writeFileSync(out, `${JSON.stringify(output, null, 2)}\n`);
 }
 
 export async function run(name, main) {
@@ -129,11 +225,10 @@ export async function run(name, main) {
     process.exit(0);
   } catch (error) {
     if (error instanceof Failure) {
-      console.error(`${name}: ${error.message}`);
+      process.stderr.write(`${name}: ${error.message}\n`);
       process.exit(error.code);
     }
-    console.error(`${name}: unexpected error`);
-    console.error(error);
+    process.stderr.write(`${name}: unexpected error\n${inspect(error)}\n`);
     process.exit(2);
   }
 }

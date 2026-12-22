@@ -1,7 +1,7 @@
 package erlang
 
 import (
-	"io/fs"
+	"errors"
 	"os"
 	"path"
 	"path/filepath"
@@ -17,16 +17,16 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/resolve"
 )
 
-const UnresolvedHint = "add an erlang_app that defines that module, a # gazelle:resolve erlang mapping on the module (for example # gazelle:resolve erlang thoas @erlang_app_thoas//:erlang_app) or a dx_ignore_import"
+const UnresolvedHint = "add an erlang_app that defines that module, a # gazelle:resolve erlang mapping on the module (for example # gazelle:resolve erlang cow_http @hex//cowlib) or a dx_ignore_import"
 
 const unnamedHint = "name the handwritten erlang_app, for example name = \"erlang_app\", so dx generate can merge into it"
 
-func ruleKind(mergeable ...string) rule.KindInfo {
-	merge := map[string]bool{}
+func ruleKind(nonEmpty string, mergeable ...string) rule.KindInfo {
+	merge := map[string]bool{nonEmpty: true}
 	for _, a := range mergeable {
 		merge[a] = true
 	}
-	return rule.KindInfo{NonEmptyAttrs: map[string]bool{"srcs": true}, MergeableAttrs: merge}
+	return rule.KindInfo{NonEmptyAttrs: map[string]bool{nonEmpty: true}, MergeableAttrs: merge}
 }
 
 func kinds() map[string]rule.KindInfo {
@@ -35,10 +35,10 @@ func kinds() map[string]rule.KindInfo {
 	return map[string]rule.KindInfo{
 		AppKind:      app,
 		NifKind:      ruleKind("srcs", "hdrs"),
-		TestAppKind:  {MergeableAttrs: map[string]bool{"app_name": true, "app_version": true}},
-		OptsKind:     {MergeableAttrs: map[string]bool{"values": true}},
+		TestAppKind:  ruleKind("app_name", "app_version"),
+		OptsKind:     ruleKind("values"),
 		BytecodeKind: ruleKind("srcs", "outs", "erlc_opts", "deps"),
-		EunitKind:    {MergeableAttrs: map[string]bool{"compiled_suites": true, "target": true}},
+		EunitKind:    ruleKind("compiled_suites", "target"),
 	}
 }
 
@@ -57,12 +57,13 @@ func NewLanguage() language.Language {
 		Identity:       ModuleName,
 		IsImportSource: IsErlSource,
 		IsStdLib:       IsStdLib,
+		External:       "hex",
 		UnresolvedHint: UnresolvedHint,
 		Generate:       generateRules,
 	})}
 }
 
-func appImport(app string) string { return "app:" + app }
+func appImport(app string) string { return common.ErlangAppImport + app }
 
 func (l *erlangLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
 	if r.Name() == "" {
@@ -75,23 +76,6 @@ func (l *erlangLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []res
 	return specs
 }
 
-func listSources(root, dir string) ([]string, error) {
-	var out []string
-	err := common.WalkFollow(os.DirFS(root), dir, func(p string, isDir bool) error {
-		if !isDir {
-			out = append(out, p)
-			return nil
-		}
-		full := filepath.Join(root, filepath.FromSlash(p))
-		if _, err := os.Stat(filepath.Join(full, RebarConfig)); err == nil || hasBuildFile(full) {
-			return fs.SkipDir
-		}
-		return nil
-	})
-	sort.Strings(out)
-	return out, err
-}
-
 func matching(files []string, keep func(string) bool) []string {
 	var out []string
 	for _, f := range files {
@@ -102,35 +86,19 @@ func matching(files []string, keep func(string) bool) []string {
 	return out
 }
 
-func hasBuildFile(dir string) bool {
-	for _, n := range []string{"BUILD", "BUILD.bazel"} {
-		if _, err := os.Stat(filepath.Join(dir, n)); err == nil {
-			return true
-		}
-	}
-	return false
-}
-
-var buildOutputDirs = []string{"deps", "_build"}
-
-func inBuildOutput(root, rel string) bool {
-	parts := strings.Split(rel, "/")
-	for i, part := range parts {
-		if rel == "" || !slices.Contains(buildOutputDirs, part) {
-			continue
-		}
-		parent := filepath.Join(append([]string{root}, parts[:i]...)...)
-		if _, err := os.Stat(filepath.Join(parent, RebarConfig)); err == nil {
-			return true
-		}
-	}
-	return false
+func inBuildOutput(c *config.Config, rel string) bool {
+	return common.InsideProject(rel, []string{"deps", "_build"}, func(dir string) bool {
+		return common.IsFile(c, path.Join(dir, RebarConfig))
+	})
 }
 
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
-	appSrcPath := common.AppSrcFile(args.Dir)
-	if (appSrcPath == "" && !slices.Contains(args.RegularFiles, RebarConfig)) || inBuildOutput(args.Config.RepoRoot, args.Rel) {
+	appSrcPath := common.AppSrcFile(args.Config, args.Rel)
+	if inBuildOutput(args.Config, args.Rel) {
 		return language.GenerateResult{}
+	}
+	if appSrcPath == "" && !slices.Contains(args.RegularFiles, RebarConfig) {
+		return mergeStale(args, language.GenerateResult{}, kinds)
 	}
 	fail := func(format string, a ...any) language.GenerateResult {
 		rep.Fail(common.InPackage(args.Rel), "erlang: %s: "+format, append([]any{args.Rel}, a...)...)
@@ -138,14 +106,14 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	}
 	var meta AppSrc
 	if appSrcPath != "" {
-		content, err := common.ReadSource(appSrcPath)
+		content, err := common.ReadSource(filepath.Join(args.Config.RepoRoot, filepath.FromSlash(appSrcPath)))
 		if err != nil {
-			return fail("read %s: %v", filepath.Base(appSrcPath), err)
+			return fail("read %s: %v", path.Base(appSrcPath), err)
 		}
 		meta = ParseAppSrc(content)
 	}
 	if meta.Name == "" && appSrcPath != "" {
-		meta.Name = strings.TrimSuffix(filepath.Base(appSrcPath), ".app.src")
+		meta.Name = strings.TrimSuffix(path.Base(appSrcPath), ".app.src")
 	}
 	if meta.Name == "" {
 		meta.Name = filepath.Base(args.Dir)
@@ -155,7 +123,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	}
 	listed := make(map[string][]string, 4)
 	for _, dir := range []string{SrcDir, IncludeDir, NifDir, TestDir} {
-		files, err := listSources(args.Dir, dir)
+		files, err := common.ProjectFiles(args, dir, RebarConfig, common.IsLocalPath)
 		if err != nil {
 			return fail("%v", err)
 		}
@@ -163,14 +131,14 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	}
 	erls := matching(listed[SrcDir], IsAppSource)
 	generated := matching(listed[SrcDir], func(s string) bool {
-		return isLocal(s) && (strings.HasSuffix(s, ".xrl") || strings.HasSuffix(s, ".yrl"))
+		return strings.HasSuffix(s, ".xrl") || strings.HasSuffix(s, ".yrl")
 	})
 	hdrs := matching(listed[IncludeDir], IsAppHeader)
 	nifSrcs := matching(listed[NifDir], IsNifSource)
 	nifHdrs := matching(listed[NifDir], IsNifHeader)
 	eunits := matching(listed[TestDir], IsEunitSource)
 	if !slices.ContainsFunc(erls, IsErlSource) {
-		return common.MergeStaleOwned(args.File, language.GenerateResult{}, kinds, func(r *rule.Rule) bool { return Owns(r, meta.Name) })
+		return mergeStale(args, language.GenerateResult{}, kinds)
 	}
 	name := AppTarget
 	if args.File != nil {
@@ -267,9 +235,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	if nifName != "" {
 		r.SetAttr("nifs", []string{":" + nifName})
 	}
-	if common.FixtureTestonly(args.Config, args.Rel) {
-		r.SetAttr("testonly", true)
-	}
+	common.MarkFixtureTestonly(args, r)
 	if nifName != "" {
 		n := rule.NewRule(NifKind, nifName)
 		n.SetAttr("srcs", nifSrcs)
@@ -282,17 +248,59 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	result.Gen = append(result.Gen, r)
 	result.Imports = append(result.Imports, common.WrapRefImportSet(imports))
 	if len(eunits) > 0 {
-		for _, t := range eunitRules(meta, name, eunits) {
+		for _, t := range eunitRules(meta, eunits) {
 			result.Gen = append(result.Gen, t)
 			result.Imports = append(result.Imports, common.WrapImportSet(nil))
 		}
 	}
-	return common.MergeStaleOwned(args.File, result, kinds, func(r *rule.Rule) bool { return Owns(r, meta.Name) })
+	return mergeStale(args, result, kinds)
+}
+
+func mergeStale(args language.GenerateArgs, result language.GenerateResult, kinds map[string]rule.KindInfo) language.GenerateResult {
+	gone, written := common.OwnsByName(args, ""), writtenTests(args.File)
+	return common.MergeStaleOwned(args, result, kinds, func(r *rule.Rule) bool {
+		switch r.Kind() {
+		case AppKind:
+			return gone(r)
+		case NifKind:
+			return gone(r) || slices.ContainsFunc(result.Gen, func(gen *rule.Rule) bool {
+				return gen.Kind() == NifKind && common.SameAttrs(args.File, r, gen)
+			})
+		case TestAppKind, BytecodeKind:
+			return (gone(r) || r.Kind() == TestAppKind && !compilesApp(args)) && slices.ContainsFunc(written, func(want *rule.Rule) bool {
+				return want.Kind() == r.Kind() && want.Name() == r.Name() && common.SameAttrs(args.File, r, want)
+			})
+		}
+		return false
+	}, written...)
+}
+
+func writtenTests(file *rule.File) []*rule.Rule {
+	app := common.ExistingRule(file, TestAppKind, TestAppTarget)
+	if app == nil {
+		return nil
+	}
+	var tests []string
+	if code := common.ExistingRule(file, BytecodeKind, TestModules); code != nil {
+		tests = code.AttrStrings("srcs")
+	}
+	return eunitRules(AppSrc{Name: app.AttrString("app_name"), Version: app.AttrString("app_version")}, tests)
+}
+
+var errCompiles = errors.New("compiles")
+
+func compilesApp(args language.GenerateArgs) bool {
+	return common.WalkFollow(os.DirFS(args.Dir), SrcDir, func(name string, _ bool) error {
+		if IsErlSource(name) {
+			return errCompiles
+		}
+		return nil
+	}) != nil
 }
 
 var testErlcOpts = []string{"+deterministic", "+debug_info", "+warn_export_vars", "+warn_shadow_vars", "+warn_obsolete_guard", "-DTEST=1"}
 
-func eunitRules(meta AppSrc, app string, tests []string) []*rule.Rule {
+func eunitRules(meta AppSrc, tests []string) []*rule.Rule {
 	testApp := rule.NewRule(TestAppKind, TestAppTarget)
 	testApp.SetAttr("app_name", meta.Name)
 	if meta.Version != "" {

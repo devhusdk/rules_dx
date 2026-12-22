@@ -1,10 +1,12 @@
 package rust
 
 import (
+	"maps"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"reflect"
-	"sort"
+	"slices"
 	"strings"
 	"testing"
 
@@ -21,7 +23,7 @@ import (
 func TestResolveMirrorPaths(t *testing.T) {
 	l := &rustLang{}
 	index := resolverIndex(l, struct{ pkg, name string }{"lib/b", "b"})
-	cfg := resolverConfig(t, nil)
+	cfg := fixture.ResolverConfig(t, nil)
 	cfg.Exts[languageName] = &rustConfig{}
 	mirrored := rule.NewRule(binaryKind, "app")
 	l.Resolve(cfg, index, nil, mirrored, targetImports{mirrorPaths: []string{"b"}}, label.New("", "app", "app"))
@@ -53,7 +55,7 @@ func TestResolveMirrorPaths(t *testing.T) {
 func TestResolvePathRefs(t *testing.T) {
 	l := &rustLang{}
 	index := resolverIndex(l, struct{ pkg, name string }{"lib/b", "b"}, struct{ pkg, name string }{"lib/t", "t"})
-	cfg := resolverConfig(t, nil)
+	cfg := fixture.ResolverConfig(t, nil)
 	cfg.Exts[languageName] = &rustConfig{}
 	lib := rule.NewRule(libraryKind, "a")
 	l.Resolve(cfg, index, nil, lib, targetImports{pathRefs: []string{"b", "missing"}, pathRefsTest: []string{"t"}}, label.New("", "app", "a"))
@@ -116,12 +118,14 @@ func TestSourceFilesBoundaries(t *testing.T) {
 	fixture.Write(t, root, "pkg/src/nested/no.rs", "")
 	fixture.Write(t, root, "pkg/src/plain/BUILD", "")
 	fixture.Write(t, root, "pkg/src/plain/no.rs", "")
+	fixture.Write(t, root, "pkg/src/dir/BUILD/notes.txt", "")
+	fixture.Write(t, root, "pkg/src/dir/yes.rs", "")
 	fixture.Write(t, root, "pkg/tests/smoke.rs", "")
-	files, err := sourceFiles(&config.Config{RepoRoot: root}, "pkg")
+	files, err := sourceFiles(&config.Config{RepoRoot: root, ValidBuildFileNames: config.DefaultValidBuildFileNames}, "pkg", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Join(files, ","); got != "pkg/src/lib.rs,pkg/tests/smoke.rs" {
+	if got := strings.Join(files, ","); got != "pkg/src/dir/yes.rs,pkg/src/lib.rs,pkg/tests/smoke.rs" {
 		t.Errorf("source files = %q", got)
 	}
 }
@@ -137,7 +141,7 @@ func TestGenerateEmptyNoRootAndSourceError(t *testing.T) {
 		t.Errorf("no-root generation = %+v", result)
 	}
 	missing := filepath.Join(root, "gone")
-	if _, err := sourceFiles(&config.Config{RepoRoot: root}, "gone"); err == nil {
+	if _, err := sourceFiles(&config.Config{RepoRoot: root}, "gone", nil); err == nil {
 		t.Error("missing source directory accepted")
 	}
 	failed := &rustLang{}
@@ -146,7 +150,7 @@ func TestGenerateEmptyNoRootAndSourceError(t *testing.T) {
 		t.Errorf("GenerateRules source error = %v", failed.errors)
 	}
 	fixture.Write(t, root, "plain-file", "content")
-	if _, err := sourceFiles(&config.Config{RepoRoot: root}, "plain-file"); err != nil {
+	if _, err := sourceFiles(&config.Config{RepoRoot: root}, "plain-file", nil); err != nil {
 		t.Errorf("single-file scan failed: %v", err)
 	}
 	bad := t.TempDir()
@@ -288,7 +292,7 @@ func TestCargoImportValidationAndExpressions(t *testing.T) {
 }
 
 func TestLibNameImportsNeedAnUnimportedExternalDep(t *testing.T) {
-	cfg := resolverConfig(t, nil)
+	cfg := fixture.ResolverConfig(t, nil)
 	manifest := &cargoManifest{
 		packageName: "app",
 		normalDeps:  map[string]cargoDependency{"md_5": {external: true, label: "md-5"}, "anyhow": {external: true, label: "anyhow"}},
@@ -431,7 +435,7 @@ libc = "0.2"
 	l := &rustLang{}
 	r := rule.NewRule(libraryKind, "app")
 	r.SetAttr("aliases", cargoCall("aliases", false))
-	l.Resolve(resolverConfig(t, nil), resolverIndex(l), nil, r, targetImports{crateLabels: map[string]string{"@crates//serde_json": "json", "@crates//anyhow": ""}}, label.New("", "app", "app"))
+	l.Resolve(fixture.ResolverConfig(t, nil), resolverIndex(l), nil, r, targetImports{crateLabels: map[string]string{"@crates//serde_json": "json", "@crates//anyhow": ""}}, label.New("", "app", "app"))
 	if got := exprString(r.Attr("deps")); got != `["@crates//anyhow", "@crates//serde_json"]` {
 		t.Errorf("resolved deps = %s", got)
 	}
@@ -490,7 +494,7 @@ func TestCargoImportResolveOverrides(t *testing.T) {
 		normalDeps:  map[string]cargoDependency{},
 		devDeps:     map[string]cargoDependency{},
 	}
-	c := resolverConfig(t, []rule.Directive{{Key: "resolve", Value: "rust mapped //pkg:target"}})
+	c := fixture.ResolverConfig(t, []rule.Directive{{Key: "resolve", Value: "rust mapped //pkg:target"}})
 	mapped := targetImports{production: []string{"mapped"}}
 	if err := validateCargoImports(c, manifest, libraryKind, mapped); err != nil {
 		t.Errorf("mapped import rejected: %v", err)
@@ -514,7 +518,7 @@ func TestCargoImportResolveOverrides(t *testing.T) {
 func TestResolvePreservesCrateDeps(t *testing.T) {
 	l := &rustLang{}
 	resolveSibling := func(r *rule.Rule) {
-		l.Resolve(resolverConfig(t, nil), resolverIndex(l), nil, r,
+		l.Resolve(fixture.ResolverConfig(t, nil), resolverIndex(l), nil, r,
 			targetImports{siblingLib: "core"}, label.New("", "pkg", "tool"))
 	}
 	fresh := rule.NewRule(binaryKind, "tool")
@@ -553,7 +557,7 @@ func TestResolvePreservesCrateDeps(t *testing.T) {
 
 func TestResolveDedupesSiblingLibDuplicate(t *testing.T) {
 	l := &rustLang{}
-	cfg := resolverConfig(t, []rule.Directive{{Key: "resolve", Value: "rust quality_result //core/quality/result:quality_result"}})
+	cfg := fixture.ResolverConfig(t, []rule.Directive{{Key: "resolve", Value: "rust quality_result //core/quality/result:quality_result"}})
 	r := rule.NewRule(binaryKind, "print_result")
 	l.Resolve(cfg, resolverIndex(l), nil, r,
 		targetImports{production: []string{"quality_result"}, siblingLib: "quality_result"},
@@ -568,11 +572,7 @@ func TestResolveDedupesSiblingLibDuplicate(t *testing.T) {
 		"//core/quality/result:quality_result": true,
 	}
 	addLocalDep(deps, from, "quality_result")
-	var got []string
-	for dep := range deps {
-		got = append(got, dep)
-	}
-	sort.Strings(got)
+	got := slices.Sorted(maps.Keys(deps))
 	want := "//other/pkg:quality_result,:quality_result,@third//core/quality/result:tool"
 	if strings.Join(got, ",") != want {
 		t.Errorf("deps = %q, want %q", strings.Join(got, ","), want)
@@ -714,7 +714,7 @@ func TestLangCoverageClosure(t *testing.T) {
 		struct{ pkg, name string }{"lib/prod", "prod"},
 		struct{ pkg, name string }{"lib/helpers", "helpers"},
 	)
-	cfg := resolverConfig(t, nil)
+	cfg := fixture.ResolverConfig(t, nil)
 	cfg.Exts[languageName] = &rustConfig{}
 	r := rule.NewRule(testKind, "app_test")
 	l.Resolve(cfg, index, nil, r, targetImports{production: []string{"prod"}, test: []string{"helpers"}}, label.New("", "app", "app_test"))
@@ -859,43 +859,50 @@ func TestOwnershipAndExistingClaimsFail(t *testing.T) {
 	f := rule.EmptyFile("BUILD.bazel", "pkg")
 	f.Rules = append(f.Rules, rule.NewRule("filegroup", "collision"))
 	generated := []*rule.Rule{rule.NewRule(libraryKind, "collision")}
-	if err := common.CheckClaims(f, nil, generatedClaims(&config.Config{}, "pkg", generated)); err == nil || !strings.Contains(err.Error(), "existing filegroup") {
+	if err := common.CheckClaims(f, nil, generatedClaims("pkg", generated)); err == nil || !strings.Contains(err.Error(), "existing filegroup") {
 		t.Errorf("existing collision = %v", err)
 	}
-	if err := common.CheckClaims(nil, []*rule.Rule{rule.NewRule("py_library", "collision")}, generatedClaims(&config.Config{}, "pkg", generated)); err == nil {
+	if err := common.CheckClaims(nil, []*rule.Rule{rule.NewRule("py_library", "collision")}, generatedClaims("pkg", generated)); err == nil {
 		t.Error("other-language collision accepted")
 	}
-	if err := common.CheckClaims(nil, nil, generatedClaims(&config.Config{}, "pkg", generated)); err != nil {
+	if err := common.CheckClaims(nil, nil, generatedClaims("pkg", generated)); err != nil {
 		t.Errorf("unique generated target rejected: %v", err)
 	}
-}
-
-func resolverConfig(t *testing.T, directives []rule.Directive) *config.Config {
-	t.Helper()
-	cfg := config.New()
-	resolver := &resolve.Configurer{}
-	resolver.RegisterFlags(nil, "update", cfg)
-	if err := resolver.CheckFlags(nil, cfg); err != nil {
-		t.Fatal(err)
+	unit, integration := rule.NewRule(testKind, "app_test"), rule.NewRule(testKind, "app_test")
+	unit.SetAttr("crate", ":app")
+	integration.SetAttr("crate_root", "tests/app.rs")
+	err := common.CheckClaims(nil, nil, generatedClaims("pkg", []*rule.Rule{unit, integration}))
+	if err == nil || !strings.Contains(err.Error(), "claimed by unit tests of :app, pkg/tests/app.rs") {
+		t.Errorf("test name collision = %v", err)
 	}
-	resolver.Configure(cfg, "app", &rule.File{Directives: directives})
-	return cfg
 }
 
 func resolverIndex(lang *rustLang, entries ...struct {
 	pkg  string
 	name string
 }) *resolve.RuleIndex {
+	var files []*rule.File
+	for _, entry := range entries {
+		r := rule.NewRule(libraryKind, entry.name)
+		r.SetAttr("crate_name", entry.name)
+		f := rule.EmptyFile(filepath.Join(entry.pkg, "BUILD.bazel"), entry.pkg)
+		f.Rules = append(f.Rules, r)
+		files = append(files, f)
+	}
+	return fileIndex(lang, files...)
+}
+
+func fileIndex(lang *rustLang, files ...*rule.File) *resolve.RuleIndex {
 	index := resolve.NewRuleIndex(func(r *rule.Rule, _ string) resolve.Resolver {
 		if _, ok := rustKinds[r.Kind()]; ok {
 			return lang
 		}
 		return nil
 	})
-	for _, entry := range entries {
-		r := rule.NewRule(libraryKind, entry.name)
-		r.SetAttr("crate_name", entry.name)
-		index.AddRule(config.New(), r, rule.EmptyFile(filepath.Join(entry.pkg, "BUILD.bazel"), entry.pkg))
+	for _, f := range files {
+		for _, r := range f.Rules {
+			index.AddRule(config.New(), r, f)
+		}
 	}
 	index.Finish()
 	return index
@@ -907,7 +914,7 @@ func TestResolveBranches(t *testing.T) {
 		struct{ pkg, name string }{"lib/b", "b"},
 		struct{ pkg, name string }{"lib/a", "a"},
 	)
-	cfg := resolverConfig(t, nil)
+	cfg := fixture.ResolverConfig(t, nil)
 	cfg.Exts[languageName] = &rustConfig{}
 	r := rule.NewRule(binaryKind, "app")
 	l.Resolve(cfg, index, nil, r, targetImports{production: []string{"b", "a"}}, label.New("", "app", "app"))
@@ -939,7 +946,7 @@ func TestResolveExactMappingForTestImports(t *testing.T) {
 	imports := targetImports{test: []string{"serde", "serde_json"}}
 
 	l := &rustLang{}
-	cfg := resolverConfig(t, []rule.Directive{
+	cfg := fixture.ResolverConfig(t, []rule.Directive{
 		{Key: "resolve", Value: "rust serde @crates//:serde"},
 		{Key: "resolve", Value: "rust serde_json @crates//:serde_json"},
 	})
@@ -955,7 +962,7 @@ func TestResolveExactMappingForTestImports(t *testing.T) {
 	}
 
 	unmapped := &rustLang{}
-	bare := resolverConfig(t, nil)
+	bare := fixture.ResolverConfig(t, nil)
 	bare.Exts[languageName] = &rustConfig{}
 	unmapped.Resolve(bare, resolverIndex(unmapped), nil, rule.NewRule(testKind, "app_test"), targetImports{test: []string{"serde"}}, from)
 	if len(unmapped.errors) != 1 || !strings.Contains(unmapped.errors[0].Message, `unresolved import "serde"`) {
@@ -966,7 +973,7 @@ func TestResolveExactMappingForTestImports(t *testing.T) {
 func TestResolveRenamedImports(t *testing.T) {
 	l := &rustLang{}
 	index := resolverIndex(l, struct{ pkg, name string }{"crates/api", "api"})
-	cfg := resolverConfig(t, nil)
+	cfg := fixture.ResolverConfig(t, nil)
 	cfg.Exts[languageName] = &rustConfig{}
 	from := label.New("", "app", "app")
 	renames := map[string]string{"apiv": "api"}
@@ -1011,7 +1018,7 @@ func TestResolveRenamedImports(t *testing.T) {
 	}
 
 	l.errors = nil
-	ocfg := resolverConfig(t, []rule.Directive{{Key: "resolve", Value: "rust apiv //other:x"}})
+	ocfg := fixture.ResolverConfig(t, []rule.Directive{{Key: "resolve", Value: "rust apiv //other:x"}})
 	ocfg.Exts[languageName] = &rustConfig{}
 	over := rule.NewRule(libraryKind, "over")
 	l.Resolve(ocfg, index, nil, over, targetImports{production: []string{"apiv"}, renames: renames}, from)
@@ -1060,7 +1067,9 @@ func TestResolveRenamedProviders(t *testing.T) {
 		t.Fatal(err)
 	}
 	l := &rustLang{}
-	l.resolveRenamedProviders(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Rel: "app"}, m)
+	if err := l.resolveRenamedProviders(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Rel: "app"}, m); err != nil {
+		t.Fatal(err)
+	}
 	for key, want := range map[string]string{"apiv": "api_core", "missing": "nope_pkg", "escape": "esc", "plain": ""} {
 		if got := m.normalDeps[key].crate; got != want {
 			t.Errorf("%s crate = %q, want %q", key, got, want)
@@ -1098,7 +1107,7 @@ func TestBuiltinRunfilesImport(t *testing.T) {
 
 	l := &rustLang{}
 	newCfg := func() *config.Config {
-		c := resolverConfig(t, nil)
+		c := fixture.ResolverConfig(t, nil)
 		c.Exts[languageName] = &rustConfig{}
 		return c
 	}
@@ -1145,7 +1154,7 @@ use_repo(rules_rust_prost, "rules_rust_prost")
 `
 	newCfg := func(t *testing.T, root, repoName string, apparent map[string]string, directives []rule.Directive) *config.Config {
 		t.Helper()
-		c := resolverConfig(t, directives)
+		c := fixture.ResolverConfig(t, directives)
 		c.RepoRoot = root
 		c.RepoName = repoName
 		c.ModuleToApparentName = func(m string) string { return apparent[m] }
@@ -1227,7 +1236,7 @@ use_repo(rules_rust_prost, "rules_rust_prost")
 func TestResolveAndroidCfgPathDepSelect(t *testing.T) {
 	l := &rustLang{}
 	index := resolverIndex(l, struct{ pkg, name string }{"lib/droid", "droid"}, struct{ pkg, name string }{"lib/plain", "plain"})
-	cfg := resolverConfig(t, nil)
+	cfg := fixture.ResolverConfig(t, nil)
 	cfg.Exts[languageName] = &rustConfig{}
 	r := rule.NewRule(libraryKind, "app")
 	imports := targetImports{
@@ -1258,7 +1267,7 @@ func TestDepsConcatSelectMergeIsStable(t *testing.T) {
 func TestResolveWindowsCfgPathDepSelect(t *testing.T) {
 	l := &rustLang{}
 	index := resolverIndex(l, struct{ pkg, name string }{"lib/win", "win"})
-	cfg := resolverConfig(t, nil)
+	cfg := fixture.ResolverConfig(t, nil)
 	cfg.Exts[languageName] = &rustConfig{}
 	r := rule.NewRule(libraryKind, "app")
 	imports := targetImports{
@@ -1279,7 +1288,7 @@ func TestDepsMergeKeepsHandCrateDepsCall(t *testing.T) {
 	src := depsConcatExpr{extra: []string{":dx_preset"}}
 	dst := allCrateDepsFileExpr(":dx_preset", ":hand")
 	merged := src.Merge(dst)
-	if handCrateDepsCall(merged) == nil {
+	if splitDeps(nil, merged).call == nil {
 		t.Fatalf("merged deps lost the all_crate_deps call")
 	}
 	if got := tailStrings(t, merged); strings.Join(got, "\x00") != ":dx_preset\x00:hand" {
@@ -1307,7 +1316,7 @@ func TestWithoutExcludedDropsUnlistedSubdirs(t *testing.T) {
 }
 
 func TestCargoExternalCrateSkipsResolveMapping(t *testing.T) {
-	cfg := resolverConfig(t, []rule.Directive{{Key: "resolve", Value: "rust tempfile @crates//:tempfile"}})
+	cfg := fixture.ResolverConfig(t, []rule.Directive{{Key: "resolve", Value: "rust tempfile @crates//:tempfile"}})
 	manifest := &cargoManifest{
 		packageName: "scratch",
 		normalDeps:  map[string]cargoDependency{"tempfile": {external: true, label: "tempfile"}},
@@ -1326,22 +1335,22 @@ func TestDropListedCrates(t *testing.T) {
 	}
 	used := map[string]bool{"serde_json": true, "quick_xml": true, "tempfile": true, "dx_testing": true}
 	dropListedCrates(used, rule.ExprFromValue([]string{":dx_testing", "@crates//:serde_json", "@crates//:quick-xml"}), manifest, hubCrates{})
-	if strings.Join(sortedKeys(used), ",") != "dx_testing,tempfile" {
-		t.Errorf("used = %v, want the listed crates dropped", sortedKeys(used))
+	if strings.Join(slices.Sorted(maps.Keys(used)), ",") != "dx_testing,tempfile" {
+		t.Errorf("used = %v, want the listed crates dropped", slices.Sorted(maps.Keys(used)))
 	}
 	dropListedCrates(used, nil, manifest, hubCrates{})
 	if len(used) != 2 {
-		t.Errorf("used = %v, want no change without deps", sortedKeys(used))
+		t.Errorf("used = %v, want no change without deps", slices.Sorted(maps.Keys(used)))
 	}
 	dropListedCrates(used, rule.ExprFromValue([]string{"@crates//tempfile"}), manifest, hubCrates{})
-	if strings.Join(sortedKeys(used), ",") != "dx_testing" {
-		t.Errorf("used = %v, want the package-form hub label dropped", sortedKeys(used))
+	if strings.Join(slices.Sorted(maps.Keys(used)), ",") != "dx_testing" {
+		t.Errorf("used = %v, want the package-form hub label dropped", slices.Sorted(maps.Keys(used)))
 	}
 	libName := &cargoManifest{normalDeps: map[string]cargoDependency{"md_5": {external: true, label: "md-5"}}}
 	used = map[string]bool{"md5": true}
 	dropListedCrates(used, rule.ExprFromValue([]string{"@crates//md-5"}), libName, hubCrates{})
 	if len(used) != 0 {
-		t.Errorf("used = %v, want the crate imported under its lib name dropped", sortedKeys(used))
+		t.Errorf("used = %v, want the crate imported under its lib name dropped", slices.Sorted(maps.Keys(used)))
 	}
 }
 
@@ -1498,33 +1507,231 @@ func TestCargoDepsMergeKeepsHandGatedSelects(t *testing.T) {
 	}
 }
 
-func TestSrcsMergeKeepsHandSelects(t *testing.T) {
-	existing := &bzl.BinaryExpr{
-		X:  rule.ExprFromValue([]string{"src/lib.rs"}),
-		Op: "+",
-		Y: &bzl.CallExpr{X: &bzl.Ident{Name: "select"}, List: []bzl.Expr{&bzl.DictExpr{List: []*bzl.KeyValueExpr{
-			{Key: &bzl.StringExpr{Value: "@platforms//os:windows"}, Value: rule.ExprFromValue([]string{"src/win.rs"})},
-			{Key: &bzl.StringExpr{Value: "//conditions:default"}, Value: rule.ExprFromValue([]string{"src/unix.rs"})},
-		}}}},
+func TestDepsMergeMatchesWrittenLabels(t *testing.T) {
+	const (
+		written = "[\n    # Needed at run time.\n    \"//c/d:d\",\n    \"@//a/b:x\",  # keep\n]"
+		gated   = `select({"@platforms//os:linux": ["@@//c/d:d"], "//conditions:default": []})`
+	)
+	from := label.New("workspace", "a/b", "t")
+	policy := cargoDeps{from: from}
+	concat := depsConcatExpr{extra: []string{"//c/d", ":x"}, policy: policy}
+	platform := depsConcatExpr{extra: []string{":x"}, platform: map[string][]string{"@platforms//os:linux": {"//c/d"}}, policy: policy}
+	list := common.KeepSelects(from, []string{"//c/d", ":x"})
+	for _, tc := range []struct {
+		name string
+		src  rule.Merger
+		hand string
+		want string
+	}{
+		{"concat bare and full", concat, `["x", "//c/d:d"]`, `["//c/d:d", "x"]`},
+		{"concat main repository", concat, `["@//a/b:x", "@@//c/d"]`, `["@//a/b:x", "@@//c/d"]`},
+		{"concat module name", concat, `["@workspace//a/b:x", "@workspace//c/d"]`, `["@workspace//a/b:x", "@workspace//c/d"]`},
+		{"concat comments", concat, written, written},
+		{"concat written twice", concat, `[":x", "x", "//c/d", "//c/d:d", "//e", "//e:e"]`, `["//c/d", "//e", ":x"]`},
+		{"concat other targets", concat, `["//x", "@c//d", "//c/d:x"]`, `["//c/d", "//c/d:x", "//x", ":x", "@c//d"]`},
+		{"concat call", concat, `all_crate_deps() + ["x"]`, `all_crate_deps() + ["//c/d", "x"]`},
+		{"concat hand select", concat, `["x"] + ` + gated, `["x"] + ` + gated},
+		{"concat hand select only", concat, gated, `[":x"] + ` + gated},
+		{"concat label in list and select", concat, `["x", "//c/d:d"] + ` + gated, `["x"] + ` + gated},
+		{"platform select", platform, `["x"] + ` + gated, `["x"] + ` + gated},
+		{"platform label in list", platform, `["x", "@@//c/d:d"]`, `["x"] + ` + gated},
+		{"list bare and full", list, `["x", "//c/d:d"]`, `["x", "//c/d:d"]`},
+		{"list comments", list, written, written},
+		{"list hand select", list, `["x"] + ` + gated, `["x"] + ` + gated},
+		{"list drops unlisted", list, `["//e", "x"]`, `["x", "//c/d"]`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			parse := func(text string) bzl.Expr {
+				file, err := bzl.ParseBuild("BUILD.bazel", []byte("x = "+text+"\n"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				return file.Stmt[0].(*bzl.AssignExpr).RHS
+			}
+			format := func(e bzl.Expr) string { return strings.Join(strings.Fields(exprString(e)), " ") }
+			got := format(tc.src.Merge(parse(tc.hand)))
+			want := format(parse(tc.want))
+			loose := strings.NewReplacer("[ ", "[", ", ]", "]", "{ ", "{", ", }", "}")
+			if loose.Replace(got) != loose.Replace(want) {
+				t.Errorf("merged to %s, want %s", got, want)
+			}
+			if again := format(tc.src.Merge(tc.src.Merge(parse(tc.hand)))); again != got {
+				t.Errorf("second merge changed %s to %s", got, again)
+			}
+		})
 	}
-	got := exprString(selectKeepingList{items: []string{"src/lib.rs", "src/unix.rs", "src/util.rs", "src/win.rs"}}.Merge(existing))
-	for _, want := range []string{`"src/lib.rs"`, `"src/util.rs"`, "select("} {
-		if !strings.Contains(got, want) {
-			t.Errorf("srcs merge = %s, missing %s", got, want)
+}
+
+func TestResolvedDepsKeepHandwrittenEntries(t *testing.T) {
+	const (
+		loaded  = "load(\"//:x.bzl\", \"COMMON\")\n"
+		hub     = "load(\"@crates//app:data.bzl\", \"aliases\", \"all_crate_deps\")\n"
+		log     = "log = \"0.4\"\n"
+		call    = "all_crate_deps(normal = True)"
+		win     = `select({"@platforms//os:windows": ["//lib/win"], "//conditions:default": []})`
+		written = `select({"@platforms//os:windows": ["@//lib/win"], "//conditions:default": []})`
+		hand    = `select({"@platforms//os:windows": ["//hand:x"], "//conditions:default": []})`
+		both    = `select({"@platforms//os:windows": ["//hand:x", "@//lib/win"], "//conditions:default": []})`
+		kept    = "select({\n    \"@platforms//os:windows\": [\n        \"//hand:x\",  # keep\n    ],\n    \"//conditions:default\": [],\n})"
+		bothOne = "select({\n    \"@platforms//os:windows\": [\n        \"//hand:x\",  # keep\n        \"@//lib/win\",\n    ],\n    \"//conditions:default\": [],\n})"
+		bothTwo = "select({\n    \"@platforms//os:windows\": [\n        \"//hand:x\",\n        \"@//lib/win\",  # keep\n    ],\n    \"//conditions:default\": [],\n})"
+		branch  = "select({\n    \"@platforms//os:windows\": [\"@//lib/win\"],  # keep\n    \"//conditions:default\": [],\n})"
+		listed  = "[\n    \"//lib/dep\",\n    \"//lib/win\",  # keep\n]"
+	)
+	for _, tc := range []struct {
+		name, top, crates string
+		deps, want        string
+	}{
+		{"handwritten beside generated", "", "", both, `["//lib/dep"] + ` + written + " + " + hand},
+		{"kept beside generated", "", "", bothOne, `["//lib/dep"] + ` + written + " + " + kept},
+		{"kept generated label", "", "", bothTwo, `["//lib/dep"] + ` + bothTwo},
+		{"kept branch", "", "", branch, `["//lib/dep"] + ` + branch},
+		{"kept in the list", "", "", listed, listed},
+		{"no default", "", "", `select({"@platforms//os:windows": ["//lib/win"], "@platforms//os:linux": ["//hand:x"]})`,
+			`["//lib/dep"] + ` + win + ` + select({"@platforms//os:windows": [], "@platforms//os:linux": ["//hand:x"]})`},
+		{"parentheses", "", "", `(["//hand:y"]) + (` + both + `)`, `["//hand:y", "//lib/dep"] + ` + written + " + " + hand},
+		{"generated only", "", "", win, `["//lib/dep"] + ` + win},
+		{"constant", "COMMON = [\"//hand:x\"]\n", "", `COMMON`, `COMMON + ["//lib/dep"] + ` + win},
+		{"constant with a generated label", "COMMON = [\"//hand:x\", \"@//lib/win\"]\n", "", `["//hand:y"] + COMMON`, `COMMON + ["//hand:y", "//lib/dep"]`},
+		{"constant and select", "COMMON = [\"//hand:x\"]\n", "", `COMMON + ` + both, `COMMON + ["//lib/dep"] + ` + written + " + " + hand},
+		{"constant in a select", "WIN = [\"//lib/win\"]\n", "", `select({"@platforms//os:windows": WIN})`, `["//lib/dep"] + select({"@platforms//os:windows": WIN})`},
+		{"constant in another branch", "LINUX = [\"//hand:x\"]\n", "", `select({"@platforms//os:windows": ["//lib/win"], "@platforms//os:linux": LINUX})`,
+			`["//lib/dep"] + ` + win + ` + select({"@platforms//os:windows": [], "@platforms//os:linux": LINUX})`},
+		{"kept constant label", "X = \"//hand:x\"\n", "", "[\n    X,  # keep\n]", "[\n    X,  # keep\n] + [\"//lib/dep\"] + " + win},
+		{"constant and crates", "COMMON = [\"//hand:x\"]\n", log, `COMMON`, call + ` + COMMON + ["//lib/dep"] + ` + win},
+		{"constant with crates", hub + "COMMON = " + call + " + [\"//hand:x\"]\n", log, `COMMON`, `COMMON + ["//lib/dep"] + ` + win},
+		{"loaded constant", loaded, log, `COMMON`, `COMMON`},
+		{"loaded constant and list", loaded, "", `COMMON + ["//hand:y", "//lib/win"]`, `COMMON + ["//hand:y"] + ` + win},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			files := map[string]string{
+				"src/lib.rs": "use dep::a;\n#[cfg(windows)]\nuse win::b;\n",
+				"Cargo.toml": "[package]\nname = \"app\"\nversion = \"0.1.0\"\nedition = \"2021\"\n[dependencies]\ndep = { path = \"../dep\" }\n" +
+					tc.crates + "[target.'cfg(windows)'.dependencies]\nwin = { path = \"../win\" }\n",
+			}
+			if tc.crates != "" {
+				files["src/lib.rs"] += "use log::info;\n"
+			}
+			build := tc.top + "# gazelle:resolve rust dep //lib/dep\n# gazelle:resolve rust win //lib/win\n\n" +
+				"rust_library(\n    name = \"app\",\n    srcs = [\"src/lib.rs\"],\n    crate_root = \"src/lib.rs\",\n    deps = " + tc.deps + ",\n)\n"
+			merged := fixture.CheckMergedDeps(t, NewLanguage, files, build, tc.want)
+			if strings.HasPrefix(tc.top, hub) && !strings.Contains(merged, `"all_crate_deps"`) {
+				t.Errorf("the load of all_crate_deps is gone from\n%s", merged)
+			}
+		})
+	}
+}
+
+func TestDepsMergeSecondRunChangesNothing(t *testing.T) {
+	random := rand.New(rand.NewPCG(19722, 1))
+	labels := []string{"//lib/a", "@//lib/a:a", "//lib/b", "//hand:x", "//hand:y", "//hand:z"}
+	list := func(keep bool) string {
+		var out strings.Builder
+		for _, i := range random.Perm(len(labels))[:random.IntN(4)] {
+			out.WriteString("    \"" + labels[i] + "\",")
+			if keep && random.IntN(3) == 0 {
+				out.WriteString("  # keep")
+			}
+			out.WriteString("\n")
+		}
+		return "[\n" + out.String() + "]"
+	}
+	pieces := []func() string{
+		func() string { return list(true) },
+		func() string {
+			return "select({\n\"//os:windows\": " + list(true) + ",\n\"//os:linux\": " + list(true) + ",\n\"//conditions:default\": [],\n})"
+		},
+		func() string { return "COMMON" },
+		func() string { return "LOADED" },
+		func() string { return "all_crate_deps(normal = True)" },
+	}
+	from := label.New("", "app", "t")
+	handwritten := func(e bzl.Expr) []*bzl.StringExpr {
+		return slices.DeleteFunc(common.ExprStrings(nil, e), func(item *bzl.StringExpr) bool {
+			return !rule.ShouldKeep(item) && !strings.HasPrefix(item.Value, "//hand:")
+		})
+	}
+	for i := range 2000 {
+		var parts []string
+		for range 1 + random.IntN(3) {
+			parts = append(parts, pieces[random.IntN(len(pieces))]())
+		}
+		text := "COMMON = " + list(false) + "\nx(\n    name = \"t\",\n    deps = " + strings.Join(parts, " + ") + ",\n)\n"
+		parse := func(text string) (*rule.File, bzl.Expr) {
+			file, err := rule.LoadData("BUILD.bazel", "app", []byte(text))
+			if err != nil {
+				t.Fatalf("%v in\n%s", err, text)
+			}
+			return file, file.Rules[0].Attr("deps")
+		}
+		file, old := parse(text)
+		src := depsConcatExpr{extra: []string{"//lib/a"}, platform: map[string][]string{"//os:windows": {"//lib/b"}}, policy: cargoDeps{from: from, file: file}}
+		merged := src.Merge(old)
+		once := bzl.FormatString(merged)
+		if again := bzl.FormatString(src.Merge(merged)); again != once {
+			t.Fatalf("case %d: a second run changed\n%s\nto\n%s\nfrom\n%s", i, once, again, text)
+		}
+		_, original := parse(text)
+		left := common.ExprLabels(from, merged)
+		if inCommon, _ := common.ReadItems(file, &bzl.Ident{Name: "COMMON"}); strings.Contains(once, "COMMON") {
+			maps.Copy(left, labelSet(from, inCommon))
+		}
+		for _, item := range handwritten(original) {
+			if !left[common.CanonicalLabel(from, item.Value)] {
+				t.Fatalf("case %d: lost %s from\n%s\nin\n%s", i, item.Value, text, once)
+			}
 		}
 	}
-	if strings.Count(got, "src/unix.rs") != 1 || strings.Count(got, "src/win.rs") != 1 {
-		t.Errorf("srcs merge = %s, want select-owned files only inside the select", got)
-	}
-	if got := exprString(selectKeepingList{items: []string{"a.rs"}}.Merge(rule.ExprFromValue([]string{"b.rs"}))); got != `["a.rs"]` {
-		t.Errorf("plain srcs merge = %s", got)
+}
+
+func TestResolveDedupesInheritedLabels(t *testing.T) {
+	l := &rustLang{}
+	index := resolverIndex(l, struct{ pkg, name string }{"c/d", "d"}, struct{ pkg, name string }{"lib/win", "win"})
+	for _, tc := range []struct {
+		inherited string
+		want      string
+	}{
+		{"x", ":x,//c/d"},
+		{"@//a/b:x", ":x,//c/d"},
+		{"@@//a/b:x", ":x,//c/d"},
+		{"//c/d:d", ":x,//c/d"},
+		{"@@//c/d", ":x,//c/d"},
+		{"//lib/win:win", ":x,//c/d,//lib/win:win"},
+		{"@other//a/b:x", ":x,//c/d,@other//a/b:x"},
+	} {
+		cfg := fixture.ResolverConfig(t, nil)
+		cfg.Exts[languageName] = &rustConfig{}
+		r := rule.NewRule(testKind, "t")
+		l.Resolve(cfg, index, nil, r, targetImports{
+			production:    []string{"d", "win"},
+			gated:         map[string]bool{"win": true},
+			gateTarget:    map[string]string{"win": "@platforms//os:windows"},
+			siblingLib:    "x",
+			inheritedDeps: []string{tc.inherited},
+		}, label.New("", "a/b", "t"))
+		got := map[string]int{}
+		bzl.Walk(r.Attr("deps"), func(e bzl.Expr, stack []bzl.Expr) {
+			if str, ok := e.(*bzl.StringExpr); ok && !strings.Contains(str.Value, "//os:") && !strings.Contains(str.Value, "conditions") {
+				got[str.Value]++
+			}
+		})
+		want := map[string]int{"//lib/win": 1}
+		for _, dep := range strings.Split(tc.want, ",") {
+			want[dep] = 1
+		}
+		if tc.inherited == "//lib/win:win" {
+			delete(want, "//lib/win")
+		}
+		if !maps.Equal(got, want) {
+			t.Errorf("inherited %s: deps = %v, want %v", tc.inherited, got, want)
+		}
 	}
 }
 
 func TestCargoDepsMergeDedupsLocalAlias(t *testing.T) {
 	existing := rule.ExprFromValue([]string{"//cli/codegen_shard"})
-	got := exprString(depsConcatExpr{extra: []string{":codegen_shard"}, policy: cargoDeps{pkg: "cli/codegen_shard"}}.Merge(existing))
-	if got != `[":codegen_shard"]` {
-		t.Errorf("deps merge = %s, want the package-form label to collapse into the local one", got)
+	got := exprString(depsConcatExpr{extra: []string{":codegen_shard"}, policy: cargoDeps{from: label.New("", "cli/codegen_shard", "x")}}.Merge(existing))
+	if got != `["//cli/codegen_shard"]` {
+		t.Errorf("deps merge = %s, want only the written label", got)
 	}
 }

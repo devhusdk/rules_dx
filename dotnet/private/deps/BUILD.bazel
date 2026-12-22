@@ -5,7 +5,6 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 package(default_visibility = ["//:__subpackages__"])
 
 exports_files([
-    "framework.bzl",
     "dotnet-tools.json",
     "extension.bzl",
     "nuget.lock.json",
@@ -26,7 +25,7 @@ real_source_target(
 module_srcs(name = "module_srcs")
 
 dx_lock_check(
-    name = "nuget_lock_check",
+    name = "dx_nuget_lock_check",
     ecosystem = "nuget",
-    set = "nuget",
+    set = "dx_nuget",
 )

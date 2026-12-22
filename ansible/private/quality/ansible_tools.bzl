@@ -1,5 +1,6 @@
 """Quality tool rows for the ansible family."""
 
+load("@dx_langs//:langs.bzl", "LANGS")
 load("//core/quality:tool_defs.bzl", "config", "row", "severity", "tool")
 
 visibility(["//tools/quality"])
@@ -27,11 +28,8 @@ TOOLS = [
                 classes = ["ansible"],
                 family = "ansible",
                 fix = "supported",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64"],
-                unsupported = {
-                    "windows_arm64": "ansible-core does not run on Windows",
-                    "windows_x86_64": "ansible-core does not run on Windows",
-                },
+                platforms = LANGS["ansible"]["platforms"],
+                unsupported = LANGS["ansible"]["unsupported"],
             ),
         ],
     ),

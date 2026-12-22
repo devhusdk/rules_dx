@@ -7,15 +7,7 @@ load(":cells.bzl", "OCAML_PLATFORM_CELLS")
 
 package(default_visibility = ["//visibility:public"])
 
-exports_files([
-    "adapter.bzl",
-    "archives.bzl",
-    "cells.bzl",
-    "extensions.bzl",
-    "ocaml.bzl",
-    "pins.bzl",
-    "repos.bzl",
-])
+exports_files(["extensions.bzl"])
 
 cell_settings(
     name = "cell",
@@ -45,7 +37,6 @@ real_source_target(
     name = "corpus_starlark",
     starlark_srcs = [
         "BUILD.bazel",
-        "adapter.bzl",
         "archives.bzl",
         "cells.bzl",
         "extensions.bzl",

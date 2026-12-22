@@ -42,6 +42,10 @@ type yamlLine struct {
 	num    int
 }
 
+func (l yamlLine) isListItem() bool {
+	return l.text == "-" || strings.HasPrefix(l.text, "- ")
+}
+
 func stripComment(s string) string {
 	quote := byte(0)
 	for i := 0; i < len(s); i++ {
@@ -132,7 +136,7 @@ func ParsePubspec(content []byte) (*Pubspec, error) {
 			return nil, fmt.Errorf("line %d: expected a top-level key", l.num)
 		}
 		j := i + 1
-		for j < len(lines) && lines[j].indent > 0 {
+		for j < len(lines) && (lines[j].indent > 0 || lines[j].isListItem()) {
 			j++
 		}
 		children := lines[i+1 : j]

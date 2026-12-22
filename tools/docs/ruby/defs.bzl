@@ -1,8 +1,7 @@
 """Ruby API reference shards parsed by the pinned YARD on the registered Ruby toolchain."""
 
 load("@rules_ruby//ruby/private:providers.bzl", "RubyFilesInfo")
-load("//core:rlocation.bzl", "repo_relative_path")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "direct_srcs", "direct_srcs_aspect", "srcs_manifest_line", "srcs_manifest_row")
+load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "direct_srcs", "direct_srcs_aspect", "extract_shard_action", "scratch_path", "srcs_manifest", "srcs_manifest_row")
 
 visibility(["//..."])
 
@@ -18,12 +17,6 @@ _RubyDocShardInfo = provider(
 
 def _where(ctx):
     return "ruby_doc_shard " + str(ctx.label)
-
-def _manifest(ctx, stem, suffix, files):
-    manifest = ctx.actions.declare_file(stem + suffix)
-    lines = [srcs_manifest_line(f.path, repo_relative_path(f.short_path), not f.is_source) for f in files]
-    ctx.actions.write(manifest, "".join(sorted(lines)))
-    return manifest
 
 def _rb_row(file):
     return srcs_manifest_row(file) if file.extension == "rb" else None
@@ -45,7 +38,7 @@ def ruby_shard_action(ctx, own, transitive_srcs, dep_infos, package, stem, yard_
             dep_files.append(f)
             dep_lines.append(info.package + "\t" + f.path + "\n")
 
-    own_manifest = _manifest(ctx, stem, ".srcs.tsv", own)
+    own_manifest = srcs_manifest(ctx, stem, own)
     context_manifest = ctx.actions.declare_file(stem + ".context.tsv")
     context = ctx.actions.args()
     context.set_param_file_format("multiline")
@@ -57,7 +50,6 @@ def ruby_shard_action(ctx, own, transitive_srcs, dep_infos, package, stem, yard_
 
     toolchain = ctx.toolchains[_RUBY_TOOLCHAIN]
     yard_json = ctx.actions.declare_file(stem + ".yard.json")
-    home = ctx.actions.declare_directory(stem + ".yard_home")
     args = ctx.actions.args()
     args.add("--disable-gems")
     args.add("-I", yard_rb.dirname)
@@ -65,7 +57,7 @@ def ruby_shard_action(ctx, own, transitive_srcs, dep_infos, package, stem, yard_
     args.add("--own", own_manifest)
     args.add("--srcs", context_manifest)
     args.add("--deps", deps_manifest)
-    args.add("--scratch", home.path)
+    args.add("--scratch", scratch_path(yard_json, stem, ".yard_home"))
     args.add("--out", yard_json)
     env = dict(toolchain.env)
     env.update({
@@ -84,7 +76,7 @@ def ruby_shard_action(ctx, own, transitive_srcs, dep_infos, package, stem, yard_
             transitive = [transitive_srcs, yard_files],
         ),
         tools = toolchain.files,
-        outputs = [yard_json, home],
+        outputs = [yard_json],
         mnemonic = "DxDocsYard",
         toolchain = _RUBY_TOOLCHAIN,
         progress_message = "Reading Ruby API docs for %{label}",
@@ -92,21 +84,7 @@ def ruby_shard_action(ctx, own, transitive_srcs, dep_infos, package, stem, yard_
         env = env,
     )
 
-    shard = ctx.actions.declare_file(stem + ".ir.pb")
-    extract = ctx.actions.args()
-    extract.add("ruby_extract")
-    extract.add("--json", yard_json)
-    extract.add("--package", package)
-    extract.add("--out", shard)
-    ctx.actions.run(
-        executable = extract_tool,
-        arguments = [extract],
-        inputs = [yard_json],
-        outputs = [shard],
-        mnemonic = "DxDocsRubyExtract",
-        toolchain = None,
-        progress_message = "Extracting Ruby API docs for %{label}",
-    )
+    shard = extract_shard_action(ctx, extract_tool, stem, "ruby_extract", "Ruby", [("--json", yard_json), ("--package", package)], [yard_json])
     return struct(shard = shard, yard_json = yard_json, manifest = own_manifest, own = own)
 
 def _ruby_doc_shard_impl(ctx):
@@ -138,7 +116,7 @@ def _ruby_doc_shard_impl(ctx):
         _RubyDocShardInfo(files = own, package = package),
     ]
 
-docs_ruby_shard = rule(
+ruby_doc_shard = rule(
     doc = "Converts one Ruby library's public API into a DocIr shard with YARD.",
     implementation = _ruby_doc_shard_impl,
     attrs = {
@@ -173,16 +151,6 @@ docs_ruby_shard = rule(
     provides = [DocsShardInfo],
     toolchains = [_RUBY_TOOLCHAIN],
 )
-
-def ruby_doc_shard(name, lib, package = "", deps = [], **kwargs):
-    """Declares the DocIr shard of one Ruby library."""
-    docs_ruby_shard(
-        name = name,
-        lib = lib,
-        package = package,
-        deps = deps,
-        **kwargs
-    )
 
 def _ruby_doc_runtime_impl(ctx):
     toolchain = ctx.toolchains[_RUBY_TOOLCHAIN]

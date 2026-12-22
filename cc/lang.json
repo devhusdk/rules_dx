@@ -40,17 +40,58 @@
     "windows_arm64",
     "windows_x86_64"
   ],
+  "limits": {
+    "cc_gcc": {
+      "title": "GCC",
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64"
+      ],
+      "reason": "the pinned GCC runs on and builds for glibc Linux on x86_64 and arm64 only"
+    },
+    "cc_split_debug_info": {
+      "title": "split_debug_info",
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64"
+      ],
+      "reason": "it splits the debug info of Linux programs; use dsym on macOS and pdb on Windows"
+    },
+    "cc_dsym": {
+      "title": "dsym",
+      "platforms": [
+        "macos_arm64"
+      ],
+      "reason": "it keeps the dSYM bundle of macOS programs; use split_debug_info on Linux and pdb on Windows"
+    },
+    "cc_pdb": {
+      "title": "pdb",
+      "platforms": [
+        "windows_arm64",
+        "windows_x86_64"
+      ],
+      "reason": "it keeps the PDB file of Windows programs; use split_debug_info on Linux and dsym on macOS"
+    },
+    "cc_doxygen": {
+      "title": "Doxygen (C, C++ and CUDA API docs)",
+      "platforms": [
+        "linux_x86_64",
+        "macos_arm64",
+        "windows_x86_64"
+      ],
+      "reason": "Doxygen publishes no official build for Linux arm64 or Windows arm64"
+    },
+    "cc_msvc": {
+      "title": "MSVC",
+      "platforms": [
+        "windows_arm64",
+        "windows_x86_64"
+      ],
+      "reason": "Microsoft cl.exe runs on and builds for Windows x86_64 and Windows arm64 only"
+    }
+  },
   "pins": [
     "pins.json"
-  ],
-  "entry_points": [
-    "cc_library",
-    "cc_objc_library",
-    "cc_binary",
-    "cc_test",
-    "cc_fuzz_test",
-    "cc_bench",
-    "cc_doc_shard"
   ],
   "quality": {
     "bzl": "cc/private/quality:cc.bzl",
@@ -59,7 +100,6 @@
       "cpp"
     ],
     "defaults": {
-      "audit": [],
       "format": [
         "clang_format"
       ],
@@ -85,17 +125,11 @@
       ".m",
       ".mm"
     ],
-    "aspects": {
-      "format": [
-        "real_cc_format_aspect"
-      ],
-      "lint": [
-        "real_cc_lint_aspect"
-      ],
-      "typecheck": [
-        "real_cc_typecheck_aspect"
-      ]
-    }
+    "capabilities": [
+      "format",
+      "lint",
+      "typecheck"
+    ]
   },
   "docs": {
     "bzl": "tools/docs/cc:aspect.bzl",
@@ -112,9 +146,6 @@
       ".hxx",
       ".inl",
       ".ipp"
-    ],
-    "aspects": [
-      "real_cc_docs_aspect"
     ]
   }
 }

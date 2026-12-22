@@ -1,7 +1,7 @@
-use super::super::{Command, OperationMode};
-use super::parse_with;
+use super::super::{ArgsError, OperationMode};
+use super::{parse_with, parse_with_ci};
 use dx_adopt::defaults::ENV_DEFAULTS;
-use dx_output::{ColorMode, OutputMode, Threshold};
+use dx_output::OutputMode;
 use dx_testing::cli::strings;
 
 fn env_of<'pairs>(
@@ -16,46 +16,6 @@ fn env_of<'pairs>(
 }
 
 #[test]
-fn flag_only_parses_with_builtin_defaults() {
-    let got = parse_with(&strings(&["lint"]), &env_of(&[])).expect("parse");
-    assert_eq!(got.command, Command::Lint);
-    assert_eq!(got.workspace, None);
-    assert!(!got.verbose);
-    assert_eq!(got.color, ColorMode::Auto);
-    assert!(!got.quiet);
-    assert_eq!(got.output, OutputMode::Text { quiet: false });
-    assert_eq!(got.fail_on, Threshold::Warning);
-}
-
-#[test]
-fn env_supplies_output() {
-    let env = env_of(&[("DX_OUTPUT", "json")]);
-    let got = parse_with(&strings(&["lint"]), &env).expect("env parse");
-    assert_eq!(got.output, OutputMode::Json);
-}
-
-#[test]
-fn unsupported_defaults_fall_back_per_command() {
-    let env = env_of(&[("DX_OUTPUT", "json")]);
-    for words in [
-        &["build"][..],
-        &["clean"][..],
-        &["init"][..],
-        &["completion", "bash"][..],
-    ] {
-        let got = parse_with(&strings(words), &env)
-            .unwrap_or_else(|error| panic!("{words:?}: {error:?}"));
-        if got.command.supports_json() {
-            assert_eq!(got.output, OutputMode::Json, "{words:?}");
-        } else {
-            assert_eq!(got.output, OutputMode::Text { quiet: false }, "{words:?}");
-        }
-    }
-    let got = parse_with(&strings(&["lint"]), &env).expect("lint keeps defaults");
-    assert_eq!(got.output, OutputMode::Json);
-}
-
-#[test]
 fn path_only_is_a_worktree_add_flag() {
     let got = parse_with(
         &strings(&["worktree", "add", "topic", "--path-only"]),
@@ -67,69 +27,6 @@ fn path_only_is_a_worktree_add_flag() {
         parse_with(&strings(&["worktree", "add", "topic"]), &env_of(&[])).expect("add");
     assert!(!got_second.path_only);
     drop(parse_with(&strings(&["worktree", "list", "--path-only"]), &env_of(&[])).unwrap_err());
-}
-
-#[test]
-fn explicit_unsupported_flags_and_bad_output_default_stay_errors() {
-    use super::super::ArgsError;
-    assert_eq!(
-        parse_with(&strings(&["build", "--fail-on=error"]), &env_of(&[])),
-        Err(ArgsError::UnsupportedOption {
-            command: "build",
-            option: "--fail-on".to_owned(),
-        })
-    );
-    assert_eq!(
-        parse_with(&strings(&["build", "--diff"]), &env_of(&[])),
-        Err(ArgsError::UnsupportedOption {
-            command: "build",
-            option: "--diff".to_owned(),
-        })
-    );
-    assert_eq!(
-        parse_with(&strings(&["init"]), &env_of(&[("DX_OUTPUT", "yaml")])),
-        Err(ArgsError::BadOutput {
-            value: "yaml".to_owned(),
-        })
-    );
-}
-
-#[test]
-fn precedence_is_flag_over_env() {
-    let env = env_of(&[("DX_OUTPUT", "json")]);
-    let got = parse_with(&strings(&["lint", "--output=text"]), &env).expect("flag wins");
-    assert_eq!(got.output, OutputMode::Text { quiet: false });
-    let got_second = parse_with(&strings(&["lint"]), &env).expect("env wins");
-    assert_eq!(got_second.output, OutputMode::Json);
-}
-
-#[test]
-fn invalid_env_values_fail_closed() {
-    use super::super::ArgsError;
-    let env = env_of(&[("DX_OUTPUT", "yaml")]);
-    assert_eq!(
-        parse_with(&strings(&["lint"]), &env),
-        Err(ArgsError::BadOutput {
-            value: "yaml".to_owned(),
-        })
-    );
-    let env_second = env_of(&[("DX_OUTPUT", "")]);
-    let got = parse_with(&strings(&["lint"]), &env_second).expect("empty env absent");
-    assert_eq!(got.output, OutputMode::Text { quiet: false });
-}
-
-#[test]
-fn color_flag_is_validated() {
-    let got = parse_with(&strings(&["lint", "--color=never"]), &env_of(&[])).expect("flag");
-    assert_eq!(got.color, ColorMode::Never);
-    drop(parse_with(&strings(&["lint", "--color=bright"]), &env_of(&[])).unwrap_err());
-}
-
-#[test]
-fn quiet_flows_into_text_mode() {
-    let got = parse_with(&strings(&["lint", "--quiet"]), &env_of(&[])).expect("quiet");
-    assert!(got.quiet);
-    assert_eq!(got.output, OutputMode::Text { quiet: true });
 }
 
 #[test]
@@ -164,24 +61,7 @@ fn no_default_source_selects_apply() {
 }
 
 #[test]
-fn every_agent_has_a_marker_or_a_reason() {
-    use super::super::grammar::Agent;
-    for agent in Agent::ALL {
-        let marker = match agent {
-            Agent::Claude => Some("CLAUDECODE"),
-            Agent::Codex => Some("CODEX_THREAD_ID"),
-            Agent::Gemini => Some("GEMINI_CLI"),
-            Agent::Copilot => None,
-        };
-        if let Some(env_name) = marker {
-            assert!(dx_process::AGENT_ENVS.contains(&env_name), "{agent:?}");
-        }
-    }
-}
-
-#[test]
 fn agent_markers_default_json_and_explicit_choices_win() {
-    use super::parse_with_ci;
     for marker in dx_process::AGENT_ENVS {
         let pairs = [(marker, "1")];
         let env = env_of(&pairs);
@@ -219,14 +99,30 @@ fn init_apply_ignores_the_agent_json_default() {
 }
 
 #[test]
-fn ci_ignores_preference_env_but_keeps_flags() {
-    use super::parse_with_ci;
-    let env = env_of(&[("DX_OUTPUT", "json")]);
-    let got = parse_with_ci(&strings(&["lint"]), &env, true).expect("ci parses");
-    assert_eq!(got.output, OutputMode::Text { quiet: false });
-    let got_second =
-        parse_with_ci(&strings(&["lint", "--output=json"]), &env, true).expect("flags win in ci");
-    assert_eq!(got_second.output, OutputMode::Json);
-    let got_third = parse_with(&strings(&["lint"]), &env).expect("non-ci reads env");
-    assert_eq!(got_third.output, OutputMode::Json);
+fn the_output_flag_beats_the_environment_and_ci_reads_only_the_flag() {
+    const TEXT: OutputMode = OutputMode::Text { quiet: false };
+    const QUIET: OutputMode = OutputMode::Text { quiet: true };
+    for (words, dx_output, is_ci, want) in [
+        (&["lint"][..], None, false, Ok(TEXT)),
+        (&["lint", "--quiet"], None, false, Ok(QUIET)),
+        (&["lint"], Some("json"), false, Ok(OutputMode::Json)),
+        (&["build"], Some("json"), false, Ok(OutputMode::Json)),
+        (&["lint"], Some(""), false, Ok(TEXT)),
+        (&["lint", "--output=text"], Some("json"), false, Ok(TEXT)),
+        (&["completion", "bash"], Some("json"), false, Ok(TEXT)),
+        (&["lint"], Some("json"), true, Ok(TEXT)),
+        (&["lint"], Some("yaml"), true, Ok(TEXT)),
+        (&["lint", "--output=json"], None, true, Ok(OutputMode::Json)),
+        (&["init"], Some("yaml"), false, Err("yaml")),
+    ] {
+        let pairs: Vec<(&str, &str)> = dx_output
+            .map(|value| ("DX_OUTPUT", value))
+            .into_iter()
+            .collect();
+        let got = parse_with_ci(&strings(words), &env_of(&pairs), is_ci).map(|got| got.output);
+        let want = want.map_err(|value| ArgsError::BadOutput {
+            value: value.to_owned(),
+        });
+        assert_eq!(got, want, "{words:?} DX_OUTPUT={dx_output:?} ci={is_ci}");
+    }
 }

@@ -1,6 +1,7 @@
 """Release matrix for the dx standalone archives: one cell per OS and CPU."""
 
 load("//core:platform_key.bzl", "exe_name", "platform_constraints", "platform_cpu")
+load("//core/modules:platforms.bzl", "GLIBC_FLOOR")
 load("//deploy/private:archive.bzl", "archive_filenames", "consumer_archive")
 load(":inventory.bzl", "shipped_inventory")
 load(":notice.bzl", "notice_bundle")
@@ -26,17 +27,17 @@ RUNTIME_NOTICES = {
     "//cc/private/toolchain:windows_ucrt": [],
 }
 
-def _cell(os, arch, min_runtime):
-    """Returns one declared release cell; linkage and min_runtime are declared, not measured."""
+def _cell(platform, min_runtime):
+    """Returns the declared release cell of one platform; linkage and min_runtime are declared, not measured."""
+    os, arch = platform.split("_", 1)
     windows = os == "windows"
-    constraints = platform_constraints(os + "_" + arch)
     return {
         "arch": arch,
-        "constraints": constraints,
+        "constraints": platform_constraints(platform),
         "exe": exe_name("dx", windows),
         "format": "zip" if windows else "tar.gz",
         "linkage": "dynamic",
-        "machine": platform_cpu(os + "_" + arch),
+        "machine": platform_cpu(platform),
         "min_runtime": min_runtime,
         "name": "dx-" + os + "-" + arch,
         "os": os,
@@ -44,17 +45,13 @@ def _cell(os, arch, min_runtime):
     }
 
 RELEASE_MATRIX = [
-    _cell("linux", "x86_64", "glibc-2.28"),
-    _cell("linux", "arm64", "glibc-2.28"),
-    _cell("macos", "arm64", "macos-14.0"),
-    _cell("macos", "x86_64", "macos-14.0"),
-    _cell("windows", "x86_64", "windows-10"),
-    _cell("windows", "arm64", "windows-10"),
+    _cell("linux_x86_64", "glibc-" + GLIBC_FLOOR),
+    _cell("linux_arm64", "glibc-" + GLIBC_FLOOR),
+    _cell("macos_arm64", "macos-14.0"),
+    _cell("macos_x86_64", "macos-14.0"),
+    _cell("windows_x86_64", "windows-10"),
+    _cell("windows_arm64", "windows-10"),
 ]
-
-def release_matrix_names():
-    """Returns the ordered release cell names."""
-    return [cell["name"] for cell in RELEASE_MATRIX]
 
 def release_matrix_cell(name):
     """Returns one release cell by name, or None."""
@@ -62,13 +59,6 @@ def release_matrix_cell(name):
         if cell["name"] == name:
             return cell
     return None
-
-def release_matrix_error(name):
-    """Validates one matrix cell name."""
-    if release_matrix_cell(name) == None:
-        return ("release_matrix: unknown artifact '" + str(name) +
-                "': want one of " + ", ".join(release_matrix_names()))
-    return ""
 
 def release_cell_archive(cell):
     """Returns the archive file name of one release cell."""
@@ -180,27 +170,27 @@ def release_cells(name, cells = RELEASE_MATRIX, app = "//cli/cli:dx", pdb = "//c
         name = name,
         actual = select(dict(
             [(":" + cell["name"] + "_host", ":" + cell["name"] + "_archive") for cell in cells],
-            **{"//conditions:default": ":" + name + "_unsupported"}
+            **{"//conditions:default": ":" + name + "_unsupported"},
         )),
     )
     native.alias(
         name = name + "_sbom",
         actual = select(dict(
             [(":" + cell["name"] + "_host", ":" + cell["name"] + "_sbom_spdx") for cell in cells],
-            **{"//conditions:default": ":" + name + "_unsupported"}
+            **{"//conditions:default": ":" + name + "_unsupported"},
         )),
     )
     native.alias(
         name = name + "_pdb",
         actual = select(dict(
             [(":" + cell["name"] + "_host", ":" + cell["name"] + "_pdb_archive") for cell in cells if release_cell_symbols(cell)],
-            **{"//conditions:default": ":" + name + "_unsupported"}
+            **{"//conditions:default": ":" + name + "_unsupported"},
         )),
     )
     native.alias(
         name = name + "_pdb_sbom",
         actual = select(dict(
             [(":" + cell["name"] + "_host", ":" + cell["name"] + "_pdb_sbom_spdx") for cell in cells if release_cell_symbols(cell)],
-            **{"//conditions:default": ":" + name + "_unsupported"}
+            **{"//conditions:default": ":" + name + "_unsupported"},
         )),
     )

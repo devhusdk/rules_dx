@@ -1,4 +1,3 @@
-/* Package gotype provides the gotype analyzer. */
 package gotype
 
 import (
@@ -7,7 +6,6 @@ import (
 	"flag"
 	"fmt"
 	"go/ast"
-	"go/build"
 	"go/importer"
 	"go/parser"
 	"go/scanner"
@@ -16,24 +14,9 @@ import (
 	"io"
 	"log"
 	"os"
-	"path/filepath"
+	"rules_dx/go/private/tools/analysis/unit"
 	"strings"
 )
-
-type config struct {
-	ImportMap   map[string]string
-	PackageFile map[string]string
-	Standard    map[string]bool
-	ImportPath  string
-	GoVersion   string
-	GOOS        string
-	GOARCH      string
-	StdlibDir   string
-	GoFiles     []string
-	OwnedFiles  []string
-	Tags        []string
-	Cgo         bool
-}
 
 type diagnostic struct {
 	Posn    string `json:"posn"`
@@ -61,7 +44,7 @@ func (r result) MarshalJSON() ([]byte, error) {
 }
 
 type resolver struct {
-	cfg      *config
+	cfg      *unit.Config
 	inner    types.ImporterFrom
 	override map[string]*types.Package
 	missing  []string
@@ -88,24 +71,10 @@ func (r *resolver) ImportFrom(path, _ string, _ types.ImportMode) (*types.Packag
 	return pkg, err
 }
 
-func packageFile(cfg *config, path string) (string, bool) {
-	if file, ok := cfg.PackageFile[path]; ok {
-		return file, true
-	}
-	if cfg.StdlibDir == "" {
-		return "", false
-	}
-	file := filepath.Join(cfg.StdlibDir, filepath.FromSlash(path)+".a")
-	if _, err := os.Stat(file); err != nil {
-		return "", false
-	}
-	return file, true
-}
-
-func newResolver(fset *token.FileSet, cfg *config) *resolver {
+func newResolver(fset *token.FileSet, cfg *unit.Config) *resolver {
 	lookup := func(path string) (io.ReadCloser, error) {
-		file, ok := packageFile(cfg, path)
-		if !ok {
+		file := unit.ExportFile(cfg, path)
+		if file == "" {
 			return nil, fmt.Errorf("no export data for %q", path)
 		}
 		return os.Open(file)
@@ -115,26 +84,6 @@ func newResolver(fset *token.FileSet, cfg *config) *resolver {
 		panic("gc importer does not implement types.ImporterFrom")
 	}
 	return &resolver{cfg: cfg, inner: inner, override: map[string]*types.Package{}}
-}
-
-func matchedFiles(cfg *config) ([]string, error) {
-	ctxt := build.Default
-	ctxt.GOOS = cfg.GOOS
-	ctxt.GOARCH = cfg.GOARCH
-	ctxt.BuildTags = cfg.Tags
-	ctxt.CgoEnabled = cfg.Cgo
-	ctxt.UseAllFiles = false
-	var files []string
-	for _, path := range cfg.GoFiles {
-		ok, err := ctxt.MatchFile(filepath.Dir(path), filepath.Base(path))
-		if err != nil {
-			return nil, err
-		}
-		if ok {
-			files = append(files, path)
-		}
-	}
-	return files, nil
 }
 
 func position(fset *token.FileSet, pos token.Pos) string {
@@ -157,11 +106,11 @@ func syntaxDiagnostics(err error) []diagnostic {
 	return out
 }
 
-func check(cfg *config) result {
+func check(cfg *unit.Config) result {
 	if cfg.GoVersion != "" && !strings.HasPrefix(cfg.GoVersion, "go") {
 		return result{failure: fmt.Sprintf("invalid GoVersion %q", cfg.GoVersion)}
 	}
-	files, err := matchedFiles(cfg)
+	files, err := unit.MatchedFiles(cfg)
 	if err != nil {
 		return result{failure: err.Error()}
 	}
@@ -239,7 +188,7 @@ func run(configPath, outPath string) error {
 	if err != nil {
 		return err
 	}
-	var cfg config
+	var cfg unit.Config
 	if err = json.Unmarshal(raw, &cfg); err != nil {
 		return fmt.Errorf("parse config: %w", err)
 	}

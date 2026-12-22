@@ -1,1 +1,1 @@
-Puts the package's own sources and every source under src that has no BUILD file in one library, and adds one test per *Test.php under tests. A nested BUILD file under src makes its own library.
+Puts the package's own sources and every source under src that has no BUILD file in one library, and adds one test per *Test.php under tests. A nested BUILD file under src makes its own library. Scripts in any other directory, such as bin, make a library of their own.

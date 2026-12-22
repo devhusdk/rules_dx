@@ -1,7 +1,7 @@
 """Tests for the @dx_gazelle language list, source decision and hub BUILD text."""
 
 load("//core/testing:build_text.bzl", "build_targets", "parse_build")
-load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "starlark_test")
+load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "load_tests")
 load(":gazelle_hub.bzl", "DISPATCH", "builds_from_source", "hub_languages", "prebuilt_build", "render_hub_build")
 load(":hub.bzl", "FROM_SOURCE", "PREBUILT_FLAG", "plan_assets", "plan_root", "release_pins")
 load(":pins.bzl", "URL_TEMPLATE")
@@ -52,11 +52,11 @@ def _checks():
         expect_equal("dispatch stays last when listed", _names(hub_languages([DISPATCH, astro])), ["astro", "dispatch"]),
         expect_equal("the build is one gazelle binary of each language", {name: (call.kind, call.kwargs["languages"]) for name, call in build_targets(render_hub_build([python])).items()}, {"gazelle": ("gazelle_binary", [str(python), str(DISPATCH)])}),
         expect_equal("gazelle ships on every dx platform", TOOLS["gazelle"].platforms, TOOLS["dx"].platforms),
-        expect_true("rules_dx as root builds from source", _source([_mod("rules_dx", True, [python])])),
-        expect_equal("rules_dx as root drops the release pins", release_pins(plan_root([_mod("rules_dx", True, [python])], "dx_gazelle", ["gazelle"]), {"gazelle": {"linux_x86_64": _HASH}}), {}),
-        expect_false("a consumer of rules_dx languages uses the release", _source([_mod("app", True), _mod("rules_dx", False, [python])])),
-        expect_true("a consumer language forces source", _source([_mod("app", True, [Label("//gazelle/zig")]), _mod("rules_dx", False, [python])])),
-        expect_true("a language from a middle module forces source", _source([_mod("app", True), _mod("middle", False, [astro]), _mod("rules_dx", False, [python])])),
+        expect_true("rules_dx as root builds from source", _source([_mod("rules_dx", True)])),
+        expect_equal("rules_dx as root drops the release pins", release_pins(plan_root([_mod("rules_dx", True)], "dx_gazelle", ["gazelle"]), {"gazelle": {"linux_x86_64": _HASH}}), {}),
+        expect_false("a consumer that adds no language uses the release", _source([_mod("app", True), _mod("rules_dx", False)])),
+        expect_true("a consumer language forces source", _source([_mod("app", True, [Label("//gazelle/zig")]), _mod("rules_dx", False)])),
+        expect_true("a language from a middle module forces source", _source([_mod("app", True), _mod("middle", False, [astro]), _mod("rules_dx", False)])),
         expect_contains("a non-root module cannot set tags", plan_root([_mod("app", True), _mod("middle", False, assets = [struct(cpu = "x86_64", name = "gazelle", os = "linux", sha256 = _HASH, url = "file:///g")])], "dx_gazelle", ["gazelle"]).error, "dx_gazelle: only the root module"),
         expect_contains("a bad sha names the gazelle asset", badsha.error, 'dx_gazelle.asset(name = "gazelle", os = "linux", cpu = "x86_64")'),
         expect_equal("repo names drop the asset prefix", windows.repo, "dx_gazelle_windows_x86_64"),
@@ -78,10 +78,4 @@ def _checks():
         expect_true("a partial hub loads gazelle_binary", ["@gazelle//:def.bzl", "gazelle_binary"] in [call.args for call in parse_build(partial).calls if call.kind == "load"]),
     ]
 
-def dx_gazelle_hub_tests(name):
-    """Declares the @dx_gazelle hub test."""
-    starlark_test(
-        name = name,
-        mode = "load",
-        checks = _checks(),
-    )
+dx_gazelle_hub_tests = load_tests(_checks)

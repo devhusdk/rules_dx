@@ -1,15 +1,20 @@
 use crate::bazelrc::bazelrc;
 use crate::capture::capture;
+use crate::collect::STAMP;
 use crate::command::{HOST_SYSTEM_DIRS, NO_PATH};
 use crate::config::Config;
 use crate::layout::{OUTPUT_ROOTS, REPOSITORY_CACHE, USER_ROOT, reset};
 use crate::processes::{alive, kill_servers_in_workspaces, servers_in_workspaces};
 use crate::server::Server;
+#[cfg(target_os = "linux")]
+use crate::testkit::outlives_its_main_thread;
 use crate::testkit::{bazel_wrapper_runfile, config, probe, recorder, stand_in, stop};
+use core::time::Duration;
 use dx_path::host::Os;
 use std::env;
 use std::fs;
 use std::path::Path;
+use std::time::SystemTime;
 
 #[test]
 fn the_server_lives_in_its_root_and_commands_go_through_the_wrapper() {
@@ -123,6 +128,29 @@ fn a_shared_root_holds_the_output_user_root_until_the_server_drops() {
 }
 
 #[test]
+fn a_dropped_server_leaves_the_shared_caches_within_the_limit() {
+    let dir = dx_test_scratch::tempdir("nested-limit-");
+    let (bazel, _) = recorder(dir.path());
+    let shared = dir.path().join("shared");
+    let server = Server::acquire(Config {
+        limit: 800,
+        shared: Some(shared.clone()),
+        ..config(&dir.path().join("base"), &bazel)
+    })
+    .expect("server");
+    let downloads = server.repository_cache().join("content_addressable/sha256");
+    let cached = ["a", "b"].map(|digest| downloads.join(digest).join("file"));
+    for file in cached.iter().chain([&shared.join(STAMP)]) {
+        fs::create_dir_all(file.parent().expect("parent")).expect("mkdir");
+        fs::write(file, [0u8; 100]).expect("write");
+        dx_test_scratch::set_modified(file, SystemTime::UNIX_EPOCH + Duration::from_hours(1))
+            .expect("mtime");
+    }
+    drop(server);
+    assert_eq!(cached.iter().filter(|file| file.exists()).count(), 1);
+}
+
+#[test]
 fn commands_strip_the_test_environment_and_put_the_wrapper_first() {
     let dir = dx_test_scratch::tempdir("nested-env-");
     let (bazel, _) = recorder(dir.path());
@@ -213,6 +241,23 @@ fn shutdown_stops_a_server_outside_the_pinned_output_root() {
     assert!(!alive(pid));
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn shutdown_returns_only_after_every_thread_of_the_server_exits() {
+    let dir = dx_test_scratch::tempdir("nested-linger-");
+    let (bazel, log) = recorder(dir.path());
+    let mut server = Server::acquire(config(&dir.path().join("base"), &bazel)).expect("acquire");
+    let root = server.enter().expect("enter");
+    let mut lingering = outlives_its_main_thread(&root);
+    let pid = lingering.id();
+    assert_eq!(server.servers(), vec![pid]);
+    assert_eq!(server.shutdown(), Vec::<u32>::new());
+    dx_test_wait::pid_gone(pid, Duration::ZERO).expect("the server exited");
+    drop(lingering.wait());
+    let calls = fs::read_to_string(&log).expect("log");
+    assert!(calls.trim_end().ends_with(" shutdown"), "{calls}");
+}
+
 #[test]
 fn drop_stops_a_server_outside_the_pinned_output_root() {
     let dir = dx_test_scratch::tempdir("nested-drop-");
@@ -255,6 +300,7 @@ fn reset_empties_the_workspace_and_removes_links_without_following_them() {
         fs::set_permissions(root.join("pkg/locked"), fs::Permissions::from_mode(0o500))
             .expect("chmod");
     }
+    dx_test_scratch::obey_permissions();
     reset(&root).expect("reset");
     assert_eq!(fs::read_dir(&root).expect("list").count(), 0);
     assert!(outside.join("keep").exists());

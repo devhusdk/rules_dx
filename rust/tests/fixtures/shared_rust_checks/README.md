@@ -9,8 +9,8 @@ example itself. It lives in `rules_dx`.
 - `testdata/` holds logcat captures for `check_lifecycle.sh`. The `android`
   workflow runs it on the emulator log of `:install` and `:start`.
 - `repos.bzl` defines `@shared_consumer`, a separate workspace that owns its
-  HTML, board, notes, resources, features, `rustc` flags, and WASI runtime
-  wrapper while reusing `tasks_core`, `shared_tasks`, and `tasks_activity`.
+  HTML, board, notes, resources, features and `rustc` flags while reusing
+  `tasks_core`, `shared_tasks`, and `tasks_activity`.
 - `consumer_browser_test` and `consumer_native_test` run that consumer.
 
 ```sh
@@ -18,10 +18,6 @@ bazel test @shared_consumer//... \
   //rust/tests/fixtures/shared_rust_checks:consumer_browser_test \
   //rust/tests/fixtures/shared_rust_checks:consumer_native_test
 ```
-
-`//tools/testing/hermetic:rust_wasi` builds the core from a fresh module
-whose rules_rs `toolchains.toolchain` adds the flag
-`--cfg=consumer_toolchain`.
 
 The `Pending` items: a recorded emulator run in CI, multi-ABI install, and
 iOS signing and export, which need a consumer provisioning profile.

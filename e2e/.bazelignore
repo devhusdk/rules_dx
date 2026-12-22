@@ -1,4 +1,3 @@
 # dx: yours; dx adds its missing lines
-.dx/local
-internal_bzl
+.cache/dx
 root_only_tag

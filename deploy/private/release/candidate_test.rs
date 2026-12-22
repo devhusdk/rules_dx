@@ -32,22 +32,37 @@ single_version_override(
 ext = use_extension("//lib:defs.bzl", "ext")
 "#;
 
-    const UNSHIPPED: [&str; 5] = [
+    const UNSHIPPED: [&str; 14] = [
+        ".bcr/BUILD.bazel",
+        ".dx/bazelrc",
         ".github/workflows/ci.yml",
         "docs/guide.md",
         "examples/demo/BUILD.bazel",
         "MODULE.bazel.lock",
+        "core/quality/testdata/BUILD.bazel",
         "core/quality/testdata/case.txt",
+        "lib/load_test/BUILD.bazel",
+        "lib/tests/BUILD.bazel",
+        "lib/tests/cases/case.txt",
+        "tools/docs/dart/flutter_fixture/BUILD.bazel",
+        "tools/docs/fixture/BUILD",
+        "tools/prebuilt/BUILD.bazel",
     ];
 
     const CONSUMER_MODULE: &str = "module(name = \"e2e_consumer\")\n\
 bazel_dep(name = \"rules_dx\", dev_dependency = True)\n\
-include(\"//third_party/rules_dx:rules_dx.MODULE.bazel\")\n\
+include(\"//third_party/rules_dx:rules_dx.MODULE.bazel\", dev_dependency = True)\n\
 local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\n";
 
     const FILLED_PINS: &[u8] = b"SHA256 = {\"dx\": \"abc\"}\n";
 
+    const PACKAGE_TESTDATA: &str = "lib/testdata/case/BUILD.in";
+
+    const TEST_CRATE_MANIFEST: &str = "lib/tests/Cargo.toml";
+
     const DEFS_PATH: &str = "lib/defs.bzl";
+
+    const HEAD_FILE: &str = "head";
 
     const FILLED_DEFS: &[u8] = b"def hello():\n    return \"filled\"\n";
 
@@ -85,6 +100,8 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
             &repo.join("lib/defs.bzl"),
             "def hello():\n    return \"hello\"\n",
         );
+        dx_testing::write(&repo.join(PACKAGE_TESTDATA), "lib globs this\n");
+        dx_testing::write(&repo.join(TEST_CRATE_MANIFEST), "[package]\n");
         for unshipped in UNSHIPPED {
             dx_testing::write(&repo.join(unshipped), "consumers never load this\n");
         }
@@ -100,9 +117,30 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
             &repo,
             &["commit", "-q", "-m", "candidate"],
         ));
+        let head = dx_test_git::git_ok(&repo, &repo, &["rev-parse", "HEAD"]);
+        dx_testing::write(&root.join(HEAD_FILE), &head);
         for remote in [root.join("canonical.git"), root.join("foreign.git")] {
             dx_test_git::init_bare(&remote, root);
         }
+    }
+
+    fn base() -> &'static Path {
+        dx_testing::cached_tree("dx-candidate-base", build_base)
+    }
+
+    fn good_archive() -> PathBuf {
+        let base = base();
+        dx_testing::cached_tree("dx-candidate-good", |root| {
+            let head = dx_testing::read(&base.join(HEAD_FILE));
+            let _unused10 = build_source_archive(
+                &base.join("repo"),
+                &Candidate::new(VERSION, &head).expect("candidate"),
+                &root.join("good.tar.gz"),
+                &[],
+            )
+            .expect("good archive");
+        })
+        .join("good.tar.gz")
     }
 
     impl Fixture {
@@ -141,11 +179,10 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
         }
 
         fn new() -> Self {
-            let base = dx_testing::cached_tree("dx-candidate-base", build_base);
             let dir = dx_test_scratch::tempdir("dx-candidate-");
-            dx_testing::copy_tree(base, dir.path());
+            dx_testing::copy_tree(base(), dir.path());
             let repo = dir.path().join("repo");
-            let head = dx_test_git::git_ok(&repo, &repo, &["rev-parse", "HEAD"]);
+            let head = dx_testing::read(&dir.path().join(HEAD_FILE));
             Self {
                 canonical: dir.path().join("canonical.git"),
                 foreign: dir.path().join("foreign.git"),
@@ -172,19 +209,9 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
             ));
         }
 
-        fn refs(&self) -> (String, String) {
-            (
-                dx_test_git::git_ok(
-                    &self.repo,
-                    &self.repo,
-                    &["ls-remote", self.canonical.to_str().expect("utf8")],
-                ),
-                dx_test_git::git_ok(
-                    &self.repo,
-                    &self.repo,
-                    &["ls-remote", self.foreign.to_str().expect("utf8")],
-                ),
-            )
+        fn refs(&self) -> [String; 2] {
+            [&self.canonical, &self.foreign]
+                .map(|remote| dx_test_git::git_ok(remote, self.dir.path(), &["for-each-ref"]))
         }
     }
 
@@ -231,6 +258,12 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
         dx_testing::write(&consumer.join("MODULE.bazel"), CONSUMER_MODULE);
         dx_testing::write(&consumer.join("BUILD.bazel"), "");
         dx_testing::write(&consumer.join("tool.py"), "print(1)\n");
+        let configs = fixture.repo.join("core/quality/configs");
+        for config in dx_generate::tools_gen::TOOL_CONFIGS {
+            if !config.shipped.is_empty() {
+                dx_testing::write(&configs.join(config.shipped), "");
+            }
+        }
         for (path, data) in extra {
             dx_testing::write(&consumer.join(path), data);
         }
@@ -259,9 +292,7 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
         let member = |path: &str| format!("rules_dx-{VERSION}/e2e/{path}");
         for path in [
             "MODULE.bazel",
-            ".dx/BUILD.bazel",
             ".dx/bazelrc",
-            ".dx/config/ruff/base.toml",
             "third_party/rules_dx/BUILD.bazel",
             "third_party/rules_dx/rules_dx.MODULE.bazel",
         ] {
@@ -270,6 +301,11 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
                 "{path} missing: {names:?}"
             );
         }
+        let local = member(".cache/dx/");
+        assert!(
+            !names.iter().any(|name| name.starts_with(&local)),
+            "local state shipped: {names:?}"
+        );
         let include = dx_deploy_tools::archive_read_member(
             &archive,
             &member("third_party/rules_dx/rules_dx.MODULE.bazel"),
@@ -284,16 +320,12 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
             names.contains(&member(&format!("third_party/rules_dx/{patch}")).as_str()),
             "{patch} missing"
         );
-        assert!(
-            !names.contains(&member(".dx/pins").as_str()),
-            "the archive carries a version pin"
-        );
         source_archive_error(&archive, &fixture.repo, &fixture.candidate(), &[]).expect("verifies");
     }
 
     #[test]
-    fn a_committed_consumer_dx_file_is_refused_so_no_stale_pin_can_ship() {
-        for path in [".dx/pins", "third_party/rules_dx/rules_dx.MODULE.bazel"] {
+    fn a_committed_consumer_dx_file_is_refused() {
+        for path in [".dx/bazelrc", "third_party/rules_dx/rules_dx.MODULE.bazel"] {
             let mut fixture = Fixture::new();
             commit_consumer(&mut fixture, &[(path, "0.0.2\n")]);
             let error = build_source_archive(
@@ -385,7 +417,10 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
             let member = format!("rules_dx-{VERSION}/{path}");
             assert!(!names.contains(&member.as_str()), "{member} shipped");
         }
-        assert!(names.contains(&format!("rules_dx-{VERSION}/lib/defs.bzl").as_str()));
+        for path in [DEFS_PATH, PACKAGE_TESTDATA, TEST_CRATE_MANIFEST] {
+            let member = format!("rules_dx-{VERSION}/{path}");
+            assert!(names.contains(&member.as_str()), "{member} missing");
+        }
         let mut swollen = members(&archive);
         swollen.push((
             format!("rules_dx-{VERSION}/examples/demo/BUILD.bazel"),
@@ -462,7 +497,7 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
     fn archive_swaps_in_only_the_pins_file() {
         let fixture = Fixture::new();
         let candidate = fixture.candidate();
-        let plain = fixture.archive("plain.tar.gz");
+        let plain = good_archive();
         let filled = fixture.path("filled.tar.gz");
         let _unused16 = build_source_archive(
             &fixture.repo,
@@ -524,7 +559,7 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
                 .map_err(|error| error.to_string()),
             differs
         );
-        let plain = fixture.archive("plain.tar.gz");
+        let plain = good_archive();
         assert_eq!(
             source_archive_error(
                 &plain,
@@ -643,7 +678,7 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
     fn archive_rejects_a_dropped_member() {
         let fixture = Fixture::new();
         let before = fixture.refs();
-        let archive = fixture.archive("good.tar.gz");
+        let archive = good_archive();
         let mut kept = members(&archive);
         let dropped = format!("rules_dx-{VERSION}/patches/x.patch");
         kept.retain(|member| member.0 != dropped);
@@ -660,7 +695,7 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
     #[test]
     fn archive_rejects_a_changed_blob_and_mode() {
         let fixture = Fixture::new();
-        let archive = fixture.archive("good.tar.gz");
+        let archive = good_archive();
         let module = format!("rules_dx-{VERSION}/MODULE.bazel");
         let mut changed = members(&archive);
         for member in &mut changed {
@@ -714,7 +749,7 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
     #[test]
     fn archive_rejects_a_wrong_strip_prefix() {
         let fixture = Fixture::new();
-        let archive = fixture.archive("good.tar.gz");
+        let archive = good_archive();
         let renamed: Vec<(String, Vec<u8>, u32)> = members(&archive)
             .into_iter()
             .map(|(name, data, mode)| {
@@ -752,35 +787,20 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
         let foreign = dx_test_git::git_ok(&other, &other, &["rev-parse", "HEAD"]);
         let candidate = Candidate::new(VERSION, &foreign).expect("candidate");
         let dst = fixture.path("foreign.tar.gz");
-        let error = build_source_archive(&fixture.repo, &candidate, &dst, &[])
-            .expect_err("foreign sha")
-            .to_string();
-        assert!(!dst.exists());
         let missing = fixture.path("missing");
-        let non_repo_error = build_source_archive(&missing, &fixture.candidate(), &dst, &[])
-            .expect_err("non-repo")
-            .to_string();
-        let verify = |commit: &str| {
-            format!(
-                "git -c core.autocrlf=false -c core.eol=lf rev-parse --verify --quiet {commit}^{{commit}}"
-            )
-        };
-        assert_eq!(
-            [error, non_repo_error],
-            [
-                format!(
-                    "candidate: commit {foreign} is not in {}: {} failed: exit status: 1",
-                    fixture.repo.display(),
-                    verify(&foreign)
-                ),
-                format!(
-                    "candidate: commit {head} is not in {dir}: cannot run {}: working directory {dir} does not exist",
-                    verify(&fixture.head),
-                    head = fixture.head,
-                    dir = missing.display()
-                ),
-            ]
-        );
+        for (repo, wanted) in [
+            (&fixture.repo, &candidate),
+            (&missing, &fixture.candidate()),
+        ] {
+            let error = build_source_archive(repo, wanted, &dst, &[])
+                .expect_err("a commit the repository does not have");
+            assert!(
+                matches!(&error, CandidateError::CommitMissing { commit, repo: named, .. }
+                    if *commit == wanted.commit() && named == repo),
+                "{error:?}"
+            );
+            assert!(!dst.exists());
+        }
     }
 
     #[test]
@@ -871,7 +891,7 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
     fn registry_source_rejects_wrong_version_prefix_and_integrity() {
         let fixture = Fixture::new();
         let candidate = fixture.candidate();
-        let archive = fixture.archive("good.tar.gz");
+        let archive = good_archive();
         let digest = dx_digest::sha256_file_hex(&archive).expect("digest");
         let registry = fixture.path("registry");
         let _unused28 = stage_local_registry(&registry, &candidate, &archive).expect("registry");
@@ -931,7 +951,8 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
         let output = fixture.ls_remote(&fixture.canonical).expect("ls-remote");
         assert_eq!(output, format!("{}\trefs/tags/{TAG}\n", fixture.head));
         assert_eq!(
-            release_remote_error(&fixture.candidate(), Ok(output)).expect("remote tag"),
+            release_remote_error(&fixture.candidate(), RELEASE_REMOTE, Ok(output))
+                .expect("remote tag"),
             fixture.head
         );
         let state = read_git_state(Some(&fixture.repo), TAG).expect("state");
@@ -965,7 +986,8 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
             "{output}"
         );
         assert_eq!(
-            release_remote_error(&fixture.candidate(), Ok(output)).expect("remote tag"),
+            release_remote_error(&fixture.candidate(), RELEASE_REMOTE, Ok(output))
+                .expect("remote tag"),
             fixture.head
         );
         let state = read_git_state(Some(&fixture.repo), TAG).expect("state");
@@ -987,7 +1009,8 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
         let before = fixture.refs();
         let candidate = Candidate::new(VERSION, &newer).expect("candidate");
         let output = fixture.ls_remote(&fixture.canonical).expect("ls-remote");
-        let error = release_remote_error(&candidate, Ok(output)).expect_err("elsewhere");
+        let error =
+            release_remote_error(&candidate, RELEASE_REMOTE, Ok(output)).expect_err("elsewhere");
         assert!(matches!(error, TagError::RemoteMismatch { .. }));
         assert_eq!(
             error.to_string(),
@@ -1049,10 +1072,11 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
         ));
         fixture.push_tag(&fixture.foreign);
         let before = fixture.refs();
-        assert!(before.1.contains(TAG));
+        assert!(before[1].contains(TAG));
         let output = fixture.ls_remote(&fixture.canonical).expect("ls-remote");
         assert_eq!(output, "");
-        let error = release_remote_error(&fixture.candidate(), Ok(output)).expect_err("no tag");
+        let error = release_remote_error(&fixture.candidate(), RELEASE_REMOTE, Ok(output))
+            .expect_err("no tag");
         assert!(matches!(
             error,
             TagError::RemoteTag {
@@ -1076,8 +1100,8 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
         let missing = fixture.path("nowhere.git");
         let failed = fixture.ls_remote(&missing).expect_err("missing remote");
         let failed_text = failed.to_string();
-        let error =
-            release_remote_error(&fixture.candidate(), Err(failed)).expect_err("failed git");
+        let error = release_remote_error(&fixture.candidate(), RELEASE_REMOTE, Err(failed))
+            .expect_err("failed git");
         assert!(matches!(
             error,
             TagError::RemoteUnreadable {

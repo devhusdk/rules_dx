@@ -1,7 +1,6 @@
 """Curated quality defaults."""
 
-load("//core/modules:langs.bzl", "CORE_FAMILIES", "LANGS")
-load(":tool_defs.bzl", "is_canonical_token")
+load("@dx_langs//:langs.bzl", "CORE_FAMILIES", "LANGS")
 
 visibility(["//config/...", "//core/quality/..."])
 
@@ -31,17 +30,3 @@ CROSS_FAMILY_TOOLS = [
     "typos",
     "yamlfmt",
 ]
-
-def curated_schema_error():
-    """Validates the curated-defaults schema."""
-    for family in CURATED_DEFAULTS:
-        if not is_canonical_token(family):
-            return "curated defaults: non-canonical family '" + str(family) + "'"
-        entry = CURATED_DEFAULTS[family]
-        if sorted(entry.keys()) != ["audit", "format", "lint", "typecheck"]:
-            return "curated defaults: family '" + family + "' must carry exactly audit/format/lint/typecheck"
-        for capability in entry:
-            for tool in entry[capability]:
-                if not is_canonical_token(tool):
-                    return "curated defaults: non-canonical tool '" + str(tool) + "' for family '" + family + "'"
-    return ""

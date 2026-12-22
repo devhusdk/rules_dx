@@ -1,12 +1,14 @@
 use std::path::{Path, PathBuf};
 
 use super::{
-    BootstrapError, Command, Options, default_install_dir, host_launcher, installed_name,
-    is_plain_date, manifest_entry, parse_args, pinned, run,
+    BootstrapError, Command, Options, host_launcher, installed_name, is_plain_date, manifest_entry,
+    parse_args, pinned, run,
 };
 use core::error::Error;
 use core::time::Duration;
 use dx_deploy_tools::Env;
+use dx_os_sys_core::fs::link_entry;
+use dx_path::host::Os;
 use std::fs;
 use std::fs::File;
 use std::time::SystemTime;
@@ -296,43 +298,21 @@ fn flags_parse_into_bootstrap_options() {
 
 #[test]
 fn the_default_install_dir_is_under_home_then_userprofile() {
-    let bin = |base: &str| {
-        PathBuf::from(base)
-            .join(".local")
-            .join("bin")
-            .to_string_lossy()
-            .into_owned()
-    };
-    assert_eq!(
-        default_install_dir(Some("/home/a"), Some("/users/b")),
-        Some(bin("/home/a"))
-    );
-    assert_eq!(
-        default_install_dir(None, Some("/users/b")),
-        Some(bin("/users/b"))
-    );
-    assert_eq!(
-        default_install_dir(Some(""), Some("/users/b")),
-        Some(bin("/users/b"))
-    );
-    assert_eq!(default_install_dir(None, None), None);
-    assert_eq!(default_install_dir(Some(""), Some("")), None);
-}
-
-#[test]
-fn the_install_dir_defaults_from_the_given_env() {
-    let env = Env::from([("HOME", "/home/a"), ("USERPROFILE", "/users/b")]);
-    let Ok(Command::Bootstrap(options)) = parse_args(&args(&[]), &env) else {
-        panic!("bootstrap options");
-    };
-    assert_eq!(
-        options.install_dir,
-        default_install_dir(Some("/home/a"), None).expect("dir")
-    );
-    assert!(matches!(
-        parse_args(&args(&[]), &Env::default()),
-        Err(BootstrapError::NoInstallDir)
-    ));
+    for (home, profile, base) in [
+        ("/home/a", "/users/b", Some("/home/a")),
+        ("", "/users/b", Some("/users/b")),
+        ("", "", None),
+    ] {
+        let env = Env::from([("HOME", home), ("USERPROFILE", profile)]);
+        let expected = base.map(|base| Path::new(base).join(".local").join("bin"));
+        match parse_args(&args(&[]), &env) {
+            Ok(Command::Bootstrap(options)) => {
+                assert_eq!(Some(PathBuf::from(options.install_dir)), expected);
+            }
+            Err(BootstrapError::NoInstallDir) => assert_eq!(None, expected),
+            other => panic!("{other:?}"),
+        }
+    }
 }
 
 #[test]
@@ -391,8 +371,7 @@ fn fetched_day(root: &Path, day: &str) -> PathBuf {
 
 fn advisory_dir(options: &Options, day: &str) -> PathBuf {
     Path::new(&options.workspace)
-        .join(".dx")
-        .join("local")
+        .join(".cache/dx")
         .join("advisory")
         .join(day)
 }
@@ -402,7 +381,7 @@ fn bootstrap_without_advisory_data_installs_only_the_launcher() {
     let (root, options) = bundle_with_launcher("dx-bootstrap-launcher-only-", b"launcher");
     run(&options, "linux", "x86_64").expect("bootstrap");
     assert!(root.path().join("bin").join("bazel").is_file());
-    assert!(!Path::new(&options.workspace).join(".dx").exists());
+    assert!(!Path::new(&options.workspace).join(".cache").exists());
 }
 
 #[test]
@@ -432,6 +411,7 @@ fn read_only_advisory_data_copies_twice() {
         permissions.set_readonly(true);
         fs::set_permissions(&path, permissions).expect("read-only");
     }
+    dx_test_scratch::obey_permissions();
     options.advisory = Some(fetched.to_string_lossy().into_owned());
     run(&options, "linux", "x86_64").expect("bootstrap");
     run(&options, "linux", "x86_64").expect("bootstrap");
@@ -461,7 +441,7 @@ fn advisory_data_that_is_not_a_fetched_day_is_refused_before_install() {
     );
     assert_eq!(
         error.to_string(),
-        format!("advisory dir must be a .dx/local/advisory/YYYY-MM-DD day: {raw}")
+        format!("advisory dir must be a .cache/dx/advisory/YYYY-MM-DD day: {raw}")
     );
     assert!(!root.path().join("bin").exists());
     options.advisory = Some("/nonexistent/advisory/2026-01-01".to_owned());
@@ -472,20 +452,24 @@ fn advisory_data_that_is_not_a_fetched_day_is_refused_before_install() {
 }
 
 #[test]
-#[cfg(unix)]
-fn a_symlink_in_advisory_data_is_refused() {
-    use std::os::unix::fs::symlink;
-    let (root, mut options) = bundle_with_launcher("dx-bootstrap-symlink-", b"launcher");
-    let fetched = fetched_day(root.path(), "2026-01-01");
-    let link = fetched.join("npm.json");
-    symlink(fetched.join("cargo.json"), &link).expect("symlink");
-    options.advisory = Some(fetched.to_string_lossy().into_owned());
-    let error = refusal(&options, "linux", "x86_64");
-    assert!(
-        matches!(error, BootstrapError::AdvisoryEntry(_)),
-        "{error:?}"
-    );
-    assert!(error.to_string().ends_with("npm.json"), "{error}");
+fn a_link_in_advisory_data_is_refused() {
+    let targets: &[&str] = if Os::host() == Os::Windows {
+        &["trivy"]
+    } else {
+        &["trivy", "cargo.json"]
+    };
+    for target in targets {
+        let (root, mut options) = bundle_with_launcher("dx-bootstrap-link-", b"launcher");
+        let fetched = fetched_day(root.path(), "2026-01-01");
+        let link = fetched.join("npm.json");
+        link_entry(&fetched.join(target), &link).expect("link");
+        options.advisory = Some(fetched.to_string_lossy().into_owned());
+        let error = refusal(&options, "linux", "x86_64");
+        assert!(
+            matches!(error, BootstrapError::AdvisoryEntry(ref path) if *path == link),
+            "{target}: {error:?}"
+        );
+    }
 }
 
 #[test]

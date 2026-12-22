@@ -51,6 +51,23 @@ ocaml_import(
     }}),
     sigs = glob(["lib/ocaml/str/*.cmi", "lib/ocaml/str/*.cmx"]),
 )
+
+ocaml_import(
+    name = "threads",
+    afiles = select({{
+        "@rules_dx//ocaml/private/toolchain:emitter_sys": [
+            "lib/ocaml/libthreadsnat.a",
+            "lib/ocaml/threads/threads.a",
+        ],
+        "//conditions:default": [],
+    }}),
+    archive = select({{
+        "@rules_dx//ocaml/private/toolchain:emitter_sys": "lib/ocaml/threads/threads.cmxa",
+        "//conditions:default": "lib/ocaml/threads/threads.cma",
+    }}),
+    sigs = glob(["lib/ocaml/threads/*.cmi", "lib/ocaml/threads/*.cmx"]),
+    deps = [":unix"],
+)
 """
 
 def relative_prefix(path):

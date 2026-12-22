@@ -1,41 +1,9 @@
-use crate::manifests::{core_families, json_decode_line, pretty, str_at};
+use crate::manifests::{pretty, str_at};
 use alloc::collections::BTreeMap;
 use core::fmt::Write as _;
 use serde_json::{Map, Value};
 
 pub(super) const REFRESH: &str = "Generated from every <lang>/lang.json by //core/modules:lang_projections; refresh with `bazel run //core/modules:update_lang_projections`.";
-
-pub(super) fn langs_bzl(
-    manifests: &BTreeMap<String, Value>,
-    non_language_platforms: &Map<String, Value>,
-    core: &Value,
-) -> Result<String, String> {
-    let mut langs = Map::new();
-    for manifest in manifests.values() {
-        let mut language = manifest.clone();
-        let object = language
-            .as_object_mut()
-            .ok_or("lang.json is not an object")?;
-        let _previous_1 = object.remove("$schema");
-        let name = object
-            .get("name")
-            .and_then(Value::as_str)
-            .ok_or("lang.json has no name")?
-            .to_owned();
-        if langs.insert(name.clone(), language).is_some() {
-            return Err(format!("lang.json name {name} is used twice"));
-        }
-    }
-    let langs_line = json_decode_line("LANGS", &Value::Object(langs))?;
-    let core_line = json_decode_line("CORE_FAMILIES", &Value::Object(core_families(core)?))?;
-    let platforms_line = json_decode_line(
-        "NON_LANGUAGE_PLATFORMS",
-        &Value::Object(non_language_platforms.clone()),
-    )?;
-    Ok(format!(
-        "\"\"\"{REFRESH}\"\"\"\n\nvisibility([\"//core/...\", \"//haskell/...\", \"//ruby/...\", \"//tools/...\"])\n\n{langs_line}\n{core_line}\n{platforms_line}"
-    ))
-}
 
 pub(super) fn lock_registry_entries(
     manifests: &BTreeMap<String, Value>,
@@ -88,7 +56,8 @@ pub(super) fn lock_registry_bzl(entries: &[Value]) -> Result<String, String> {
             "toolchain_inputs",
         ] {
             let value = match &entry[key] {
-                Value::Null => "None".to_owned(),
+                Value::Null => continue,
+                Value::Array(items) if items.is_empty() => continue,
                 Value::Array(items) => format!(
                     "[{}]",
                     items
@@ -140,8 +109,10 @@ pub(super) fn ecosystems_languages_json(
         for key in ["name", "depcheck", "semver", "ecosystems"] {
             let _previous = row.insert(key.to_owned(), manifest[key].clone());
         }
-        if let Some(unmanaged) = manifest.get("unmanaged_lockfiles") {
-            let _previous = row.insert("unmanaged_lockfiles".to_owned(), unmanaged.clone());
+        for key in ["unmanaged_lockfiles", "unmanaged_manifests"] {
+            if let Some(unmanaged) = manifest.get(key) {
+                let _previous = row.insert(key.to_owned(), unmanaged.clone());
+            }
         }
         rows.push((
             str_at(&manifest["name"], "name")?.to_owned(),
@@ -176,7 +147,7 @@ pub(super) fn families_languages_json(
             }
         }
         if row.len() > 1 {
-            for key in ["platforms", "manifests", "lockfiles", "pins"] {
+            for key in ["ecosystems", "platforms", "manifests", "lockfiles", "pins"] {
                 if !manifest[key].is_null() {
                     let _previous_3 = row.insert(key.to_owned(), manifest[key].clone());
                 }

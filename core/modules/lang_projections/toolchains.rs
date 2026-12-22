@@ -201,7 +201,10 @@ fn toolchain_kind(
             .or_else(|| main.map(|primary| primary.settings.clone()))
             .unwrap_or_default(),
         platforms: match optional_list(&spec["platforms"], "toolchains platform")? {
-            Some(own) if own.is_empty() => None,
+            Some(own) if own.is_empty() && main.is_some() => None,
+            Some(own) if own.is_empty() => {
+                return Err(format!("{lang}: toolchains platforms is empty"));
+            }
             Some(own) => Some(own),
             None => main.and_then(|primary| primary.platforms.clone()),
         },

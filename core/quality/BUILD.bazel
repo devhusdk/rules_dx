@@ -1,38 +1,20 @@
 # gazelle:ignore
 load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
-load("//rust:defs.bzl", "rust_binary", "rust_test")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":fixtures.bzl", "real_source_target")
 load(":native_config.bzl", "dx_tool_config")
-load(":suite_membership.bzl", "suite_membership_test")
+load(":unsupported_rs.bzl", "unsupported_rs")
 
 package(default_visibility = ["//:__subpackages__"])
 
 exports_files([
     "BUILD.bazel",
-    "adapters.bzl",
     "core_aspects.json",
-    "coverage_sources.bzl",
-    "dart_context.bzl",
-    "family_hooks.bzl",
-    "fortran_flags.bzl",
-    "source_libraries.bzl",
-    "fixtures.bzl",
-    "native_config.bzl",
-    "pipeline.bzl",
-    "policy.bzl",
-    "quality_tool.bzl",
-    "real_core.bzl",
-    "registry.bzl",
-    "sources.bzl",
-    "support.bzl",
-    "taxonomy.bzl",
-    "tool_config_docs.bzl",
-    "tool_defs.bzl",
-    "tools.bzl",
-    "tools_registry.bzl",
-    "unavailable_tool.bzl",
-] + glob(["families/*.bzl"]))
+] + glob([
+    "*.bzl",
+    "families/*.bzl",
+]))
 
 exports_files([
     "corpus_vale.ini",
@@ -79,33 +61,16 @@ rust_binary(
     ],
 )
 
-rust_binary(
-    name = "suite_membership_check",
-    testonly = True,
-    srcs = ["suite_membership_check.rs"],
+unsupported_rs(name = "unsupported_rs")
+
+rust_library(
+    name = "dx_unsupported",
+    srcs = [":unsupported_rs"],
+    crate_name = "dx_unsupported",
+    crate_root = ":unsupported_rs",
     visibility = [
-        "//core/quality/testdata:__pkg__",
-        "//core/quality/tests:__pkg__",
-        "//core/quality/tests/adapters:__pkg__",
-        "//core/quality/tests/all_languages:__pkg__",
-    ],
-    deps = ["//tools/testing:dx_testing"],
-)
-
-test_suite(
-    name = "rust_policy",
-    tests = [
-        ":preset_settings_test",
-        ":preset_settings_test_upstream",
-    ],
-)
-
-test_suite(
-    name = "scripts",
-    tests = [
-        ":buildifier_config_test",
-        ":buildifier_config_test_upstream",
-        ":suite_membership_test",
+        "//cli/exec_adopt:__pkg__",
+        "//cli/exec_reports:__pkg__",
     ],
 )
 
@@ -121,99 +86,10 @@ dx_tool_config(
 
 real_source_target(
     name = "corpus_starlark",
-    starlark_srcs = [
-        "BUILD.bazel",
-        "adapters.bzl",
-        "buf_breaking_tests.bzl",
-        "bundle_repo.bzl",
-        "bundle_tests.bzl",
-        "bundles.bzl",
-        "clang_syntax_analysis_tests.bzl",
-        "compile_check.bzl",
-        "compile_check_tests.bzl",
-        "consumer_policy_tests.bzl",
-        "coverage_sources.bzl",
-        "coverage_sources_tests.bzl",
-        "curated_defaults.bzl",
-        "curated_defaults_tests.bzl",
-        "dart_context.bzl",
-        "dart_context_tests.bzl",
-        "default_policy.bzl",
-        "dx_config_gen.bzl",
-        "dx_quality_tests.bzl",
-        "families/core.bzl",
-        "families/core_tools.bzl",
-        "families/cue.bzl",
-        "families/cue_tools.bzl",
-        "families/generation.bzl",
-        "families/html_template.bzl",
-        "families/html_template_tools.bzl",
-        "families/jsonnet.bzl",
-        "families/jsonnet_tools.bzl",
-        "families/latex.bzl",
-        "families/latex_tools.bzl",
-        "families/nix.bzl",
-        "families/nix_tools.bzl",
-        "families/oci_image.bzl",
-        "families/oci_image_tools.bzl",
-        "families/php.bzl",
-        "families/php_tools.bzl",
-        "families/pkl.bzl",
-        "families/pkl_tools.bzl",
-        "families/protobuf.bzl",
-        "families/shell.bzl",
-        "families/shell_tools.bzl",
-        "families/text.bzl",
-        "families/text_tools.bzl",
-        "families/typst.bzl",
-        "families/typst_tools.bzl",
-        "families/xml.bzl",
-        "families/xml_tools.bzl",
-        "families/yaml.bzl",
-        "families/yaml_tools.bzl",
-        "family_hooks.bzl",
-        "fixtures.bzl",
-        "fixtures_tests.bzl",
-        "fortran_flags.bzl",
-        "json_schema.bzl",
-        "link_requests_tests.bzl",
-        "lint_results.bzl",
-        "native_config.bzl",
-        "native_config_tests.bzl",
-        "oci_image_hooks_tests.bzl",
-        "overlap_tests.bzl",
-        "overlaps.bzl",
-        "parity.bzl",
-        "parity_tests.bzl",
-        "pipeline.bzl",
-        "pipeline_tests.bzl",
-        "policy.bzl",
-        "policy_subject.bzl",
-        "policy_tests.bzl",
-        "quality_tool.bzl",
-        "quality_tool_tests.bzl",
-        "real_core.bzl",
-        "real_pipeline_tests.bzl",
-        "registry.bzl",
-        "registry_tests.bzl",
-        "source_libraries.bzl",
-        "sources.bzl",
-        "sources_tests.bzl",
-        "suite_membership.bzl",
-        "support.bzl",
-        "support_tests.bzl",
-        "taxonomy.bzl",
-        "tool_config_docs.bzl",
-        "tool_defs.bzl",
-        "tools.bzl",
-        "tools_gen.bzl",
-        "tools_gen_tests.bzl",
-        "tools_registry.bzl",
-        "tools_tests.bzl",
-        "unavailable_tool.bzl",
-        "unset_upstream_tests.bzl",
-        "wrapper_owners.bzl",
-    ],
+    starlark_srcs = ["BUILD.bazel"] + glob([
+        "*.bzl",
+        "families/*.bzl",
+    ]),
     tags = ["corpus"],
 )
 
@@ -228,12 +104,4 @@ rust_test(
     ],
 )
 
-filegroup(
-    name = "family_bzls",
-    srcs = ["core_aspects.json"] + glob(["families/*.bzl"]),
-    visibility = ["//core/quality/tests:__pkg__"],
-)
-
 module_srcs(name = "module_srcs")
-
-suite_membership_test(name = "suite_membership_test")

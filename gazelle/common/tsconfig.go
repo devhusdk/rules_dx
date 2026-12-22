@@ -4,10 +4,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/bazelbuild/bazel-gazelle/config"
@@ -92,22 +93,35 @@ func LoadTSPaths(c *config.Config, rel string) (*TSPaths, bool, error) {
 		return nil, false, nil
 	}
 	display := "//" + path.Join(rel, filepath.Base(file))
-	raw, err := loadTSConfig(c.RepoRoot, file, map[string]bool{})
+	raw, err := loadTSConfig(c, file, map[string]bool{})
 	if err != nil {
 		return nil, true, fmt.Errorf("tsconfig: %s: %w", display, err)
 	}
 	return buildTSPaths(c.RepoRoot, dir, raw, display), true, nil
 }
 
-func loadTSConfig(repoRoot, file string, stack map[string]bool) (tsRawOptions, error) {
-	if stack[file] {
-		return tsRawOptions{}, fmt.Errorf("extends cycle through %s", relDisplay(repoRoot, file))
+type tsConfigFile struct {
+	extends []string
+	baseURL *string
+	paths   map[string][]string
+}
+
+func readTSConfig(c *config.Config, file string) (tsConfigFile, error) {
+	type result struct {
+		config tsConfigFile
+		err    error
 	}
-	stack[file] = true
-	defer delete(stack, file)
+	r := Cached(c, "tsconfig", file, func() result {
+		parsed, err := parseTSConfig(c.RepoRoot, file)
+		return result{parsed, err}
+	})
+	return r.config, r.err
+}
+
+func parseTSConfig(repoRoot, file string) (tsConfigFile, error) {
 	data, err := ReadSource(file)
 	if err != nil {
-		return tsRawOptions{}, err
+		return tsConfigFile{}, err
 	}
 	var doc struct {
 		Extends         json.RawMessage `json:"extends"`
@@ -117,20 +131,34 @@ func loadTSConfig(repoRoot, file string, stack map[string]bool) (tsRawOptions, e
 		} `json:"compilerOptions"`
 	}
 	if err := unmarshalJSONC(data, &doc); err != nil {
-		return tsRawOptions{}, fmt.Errorf("%s: %v", relDisplay(repoRoot, file), err)
+		return tsConfigFile{}, fmt.Errorf("%s: %v", relDisplay(repoRoot, file), err)
 	}
-	var extends []string
+	out := tsConfigFile{baseURL: doc.CompilerOptions.BaseURL, paths: doc.CompilerOptions.Paths}
 	if len(doc.Extends) > 0 && string(doc.Extends) != "null" {
 		var one string
 		if err := json.Unmarshal(doc.Extends, &one); err == nil {
-			extends = []string{one}
-		} else if err := json.Unmarshal(doc.Extends, &extends); err != nil {
-			return tsRawOptions{}, fmt.Errorf("%s: extends must be a string or an array of strings", relDisplay(repoRoot, file))
+			out.extends = []string{one}
+		} else if err := json.Unmarshal(doc.Extends, &out.extends); err != nil {
+			return tsConfigFile{}, fmt.Errorf("%s: extends must be a string or an array of strings", relDisplay(repoRoot, file))
 		}
+	}
+	return out, nil
+}
+
+func loadTSConfig(c *config.Config, file string, stack map[string]bool) (tsRawOptions, error) {
+	repoRoot := c.RepoRoot
+	if stack[file] {
+		return tsRawOptions{}, fmt.Errorf("extends cycle through %s", relDisplay(repoRoot, file))
+	}
+	stack[file] = true
+	defer delete(stack, file)
+	doc, err := readTSConfig(c, file)
+	if err != nil {
+		return tsRawOptions{}, err
 	}
 	dir := filepath.Dir(file)
 	var out tsRawOptions
-	for _, ext := range extends {
+	for _, ext := range doc.extends {
 		parent, ok, err := resolveExtends(repoRoot, dir, ext)
 		if err != nil {
 			return tsRawOptions{}, fmt.Errorf("%s: %v", relDisplay(repoRoot, file), err)
@@ -138,18 +166,18 @@ func loadTSConfig(repoRoot, file string, stack map[string]bool) (tsRawOptions, e
 		if !ok {
 			continue
 		}
-		opts, err := loadTSConfig(repoRoot, parent, stack)
+		opts, err := loadTSConfig(c, parent, stack)
 		if err != nil {
 			return tsRawOptions{}, err
 		}
 		out.merge(opts)
 	}
 	var own tsRawOptions
-	if doc.CompilerOptions.BaseURL != nil {
-		own.hasBase, own.base, own.baseDir = true, *doc.CompilerOptions.BaseURL, dir
+	if doc.baseURL != nil {
+		own.hasBase, own.base, own.baseDir = true, *doc.baseURL, dir
 	}
-	if doc.CompilerOptions.Paths != nil {
-		own.hasPaths, own.paths, own.pathsDir = true, doc.CompilerOptions.Paths, dir
+	if doc.paths != nil {
+		own.hasPaths, own.paths, own.pathsDir = true, doc.paths, dir
 	}
 	out.merge(own)
 	return out, nil
@@ -244,12 +272,7 @@ func buildTSPaths(repoRoot, leafDir string, raw tsRawOptions, display string) *T
 	if !raw.hasPaths {
 		return out
 	}
-	keys := make([]string, 0, len(raw.paths))
-	for k := range raw.paths {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	for _, key := range keys {
+	for _, key := range slices.Sorted(maps.Keys(raw.paths)) {
 		var targets []string
 		for _, t := range raw.paths[key] {
 			if r, ok := resolveTSPath(repoRoot, pathsDir, leafDir, t); ok {

@@ -7,29 +7,12 @@ visibility("public")
 
 TOOLS = {
     "jsonnetfmt": {
-        "engine": "split",
         "kind": "file",
         "resources": "light",
-        "shard": "jsonnet",
     },
     "jsonnet_lint": {
-        "engine": "split",
         "kind": "file",
         "resources": "light",
-        "shard": "jsonnet",
-    },
-}
-
-SHARD_SPECS = {
-    "real_jsonnet_format": {
-        "capability": "format",
-        "doc": "Additive Jsonnet format family aspect (jsonnetfmt).",
-        "shard": "jsonnet",
-    },
-    "real_jsonnet_lint": {
-        "capability": "lint",
-        "doc": "Additive Jsonnet lint family aspect (jsonnet-lint).",
-        "shard": "jsonnet",
     },
 }
 
@@ -42,7 +25,7 @@ HOOKS = {
 
 _CFG = real_config(
     tools = TOOLS,
-    shard_specs = SHARD_SPECS,
+    shard = "jsonnet",
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,
 )

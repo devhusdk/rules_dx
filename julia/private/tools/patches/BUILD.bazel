@@ -2,8 +2,16 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 exports_files([
+    "CommonMark.patch",
+    "Documenter.patch",
+    "ExceptionUnwrapping.patch",
+    "JET.patch",
+    "JET_docs.patch",
+    "JSON.patch",
+    "JuliaWorkspaces.patch",
+    "MacroTools.patch",
     "Preferences.patch",
-    "Preferences_1_6.patch",
+    "StructUtils.patch",
 ])
 
 real_source_target(

@@ -4,7 +4,7 @@ use std::fs;
 use std::path::Path;
 
 use documentation_ir::encode_shard;
-use documentation_ir::proto::{DocIr, Symbol};
+use documentation_ir::proto::{DocIr, Relations, Symbol};
 
 use super::{
     ArgsError, CheckError, Inputs, anchor_name, check, first_field, has_empty_link_target,
@@ -112,6 +112,7 @@ fn routes_resolve_against_the_directory_of_the_page() {
     );
     assert_eq!(resolve_route("a.md", "../b.md"), None);
     assert_eq!(resolve_route("cli/a.md", "../../b.md"), None);
+    assert_eq!(resolve_route("a.md", "/b.md"), None);
 }
 
 #[test]
@@ -258,6 +259,188 @@ fn a_site_with_nothing_linked_holds_together() {
     write_file(dir, "guide.md", "# Guide\n\nPlain prose with no links.\n");
     let result = check(&inputs(dir));
     assert!(result.is_ok(), "{result:?}");
+}
+
+fn refusal(prose: &[&str], data: &[&str], files: &[(&str, &str)]) -> String {
+    let guard = dx_test_scratch::tempdir("refusal");
+    let dir = guard.path();
+    write_file(dir, "book.toml", "[book]\ntitle = \"demo\"\n");
+    write_file(
+        dir,
+        "api.md",
+        "# API Reference\n\n- [`Circle::area`](api/rust/docs_fixture/shapes.Circle.area.md)\n",
+    );
+    write_shard(dir, &["rust:docs_fixture:shapes.Circle.area"]);
+    write_file(dir, "guide.md", "# Guide\n\n## Getting Started\n\nText.\n");
+    for &(path, text) in files {
+        write_file(dir, path, text);
+    }
+    let root = format!("{}/", dir.to_string_lossy().replace('\\', "/"));
+    let under = |names: &[&str]| -> Vec<String> {
+        names.iter().map(|name| format!("{root}{name}")).collect()
+    };
+    let inputs = Inputs {
+        data: under(data),
+        prose: under(prose),
+        ..inputs(dir)
+    };
+    check(&inputs)
+        .err()
+        .map(|error| error.to_string().replace(&root, ""))
+        .unwrap_or_default()
+}
+
+#[test]
+fn every_link_form_a_real_site_uses_resolves() {
+    let guide = "# Guide\n\n## Getting Started\n\n\
+         [API index](api.md)\n\
+         [summary](SUMMARY.md)\n\
+         [the symbol page](api/rust/docs_fixture/shapes.Circle.area.md)\n\
+         [another guide](other.md)\n\
+         [a directory](cli/)\n\
+         [an anchor](#getting-started)\n\
+         [a fragment](other.md#usage)\n\
+         [remote](https://example.com/docs)\n\
+         [mail](mailto:docs@example.com)\n\
+         [reference style][symbol]\n";
+    let refused = refusal(
+        &["guide.md", "other.md", "cli/README.md", "symbol.md"],
+        &["LICENSE"],
+        &[
+            ("guide.md", guide),
+            ("other.md", "# Other\n\n## Usage\n\nText.\n"),
+            ("cli/README.md", "# CLI\n\n[the licence](../LICENSE)\n"),
+            ("LICENSE", "Apache 2.0\n"),
+            (
+                "symbol.md",
+                "# Symbols\n\n[symbol]: api/rust/docs_fixture/shapes.Circle.area.md\n",
+            ),
+        ],
+    );
+    assert_eq!(refused, "");
+}
+
+#[test]
+fn a_broken_site_is_refused_with_the_part_named() {
+    type Files<'text> = &'text [(&'text str, &'text str)];
+    let guide_only: &[&str] = &["guide.md"];
+    let cases: &[(&[&str], Files<'_>, &str)] = &[
+        (
+            guide_only,
+            &[("guide.md", "# Guide\n\nSee [gone](missing.md).\n")],
+            "dangling link 'missing.md'",
+        ),
+        (
+            guide_only,
+            &[(
+                "guide.md",
+                "# Guide\n\nSee [gone](api/rust/docs_fixture/shapes.Circle.gone.md).\n",
+            )],
+            "dangling link 'api/rust/docs_fixture/shapes.Circle.gone.md'",
+        ),
+        (
+            guide_only,
+            &[(
+                "guide.md",
+                "# Guide\n\nSee [gone][ref].\n\n[ref]: missing.md\n",
+            )],
+            "dangling link 'missing.md'",
+        ),
+        (
+            guide_only,
+            &[("guide.md", "# Guide\n\nSee [gone](#nothing-here).\n")],
+            "dangling anchor '#nothing-here'",
+        ),
+        (
+            guide_only,
+            &[(
+                "guide.md",
+                "# Guide\n\nSee [gone](guide.md#nothing-here).\n",
+            )],
+            "dangling fragment 'guide.md#nothing-here'",
+        ),
+        (
+            guide_only,
+            &[("guide.md", "# Guide\n\nSee [gone]().\n")],
+            "empty link target",
+        ),
+        (
+            guide_only,
+            &[("book.toml", "[book]\nauthors = [\"rules_dx\"]\n")],
+            "book has no title",
+        ),
+        (
+            guide_only,
+            &[("api.md", "# API Reference\n")],
+            "missing API page for rust:docs_fixture:shapes.Circle.area",
+        ),
+        (
+            &["guide.md", "other.md"],
+            &[("other.md", "No title here.\n")],
+            "prose missing title 'other.md'",
+        ),
+        (
+            &["docs/a/guide.md", "docs/b/setup.md"],
+            &[
+                ("docs/a/guide.md", "# Guide\n\n[setup](setup.md)\n"),
+                ("docs/b/setup.md", "# Setup\n"),
+            ],
+            "dangling link 'setup.md'",
+        ),
+        (
+            &["docs/guide.md", "docs/README.md", "top.md"],
+            &[
+                ("docs/guide.md", "# Guide\n\n[top](../README.md)\n"),
+                ("docs/README.md", "# Docs\n"),
+                ("top.md", "# Top\n"),
+            ],
+            "dangling link '../README.md'",
+        ),
+        (
+            &["guide.md", "other.md", "third.md"],
+            &[
+                ("guide.md", "# Guide\n\n[x](other.md#install)\n"),
+                ("other.md", "# Other\n"),
+                ("third.md", "# Third\n\n## Install\n"),
+            ],
+            "dangling fragment 'other.md#install'",
+        ),
+    ];
+    for &(prose, files, want) in cases {
+        assert_eq!(refusal(prose, &[], files), want, "{files:?}");
+    }
+}
+
+#[test]
+fn a_reexport_without_its_own_api_page_is_refused() {
+    let guard = dx_test_scratch::tempdir("reexport");
+    let dir = guard.path();
+    write_file(dir, "book.toml", "title = \"demo\"\n");
+    write_file(
+        dir,
+        "api.md",
+        "# API\n\n- [`demo::T`](api/rust/demo/T.md)\n",
+    );
+    write_file(dir, "guide.md", "# Guide\n");
+    let shard = DocIr {
+        language: "rust".to_owned(),
+        package: "demo".to_owned(),
+        symbols: vec![Symbol {
+            id: "rust:demo:T".to_owned(),
+            relations: Some(Relations {
+                reexported_as: vec!["rust:demo:U".to_owned()],
+                ..Relations::default()
+            }),
+            ..Symbol::default()
+        }],
+    };
+    fs::write(
+        dir.join("shard.ir.pb"),
+        encode_shard(&shard).expect("encode"),
+    )
+    .expect("write");
+    let error = check(&inputs(dir)).unwrap_err();
+    assert_eq!(error.to_string(), "missing API page for rust:demo:U");
 }
 
 #[test]

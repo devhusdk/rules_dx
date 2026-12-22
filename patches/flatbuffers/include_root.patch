@@ -1,0 +1,83 @@
+Upstream: held (google/flatbuffers)
+Why: Adds `flatc --include-root`, so with `--keep-prefix` the generated C++ includes the header of a schema under that root by its path from the root, also when the schema includes it by a relative path. Each `flatbuffers_library` writes its headers to its own directory, so a relative include does not find the header of another library.
+--- a/include/flatbuffers/idl.h
++++ b/include/flatbuffers/idl.h
+@@ -682,6 +682,7 @@
+   bool natural_utf8;
+   std::string include_prefix;
+   bool keep_prefix;
++  std::string include_root;
+   bool binary_schema_comments;
+   bool binary_schema_builtins;
+   bool binary_schema_gen_embed;
+--- a/src/flatc.cpp
++++ b/src/flatc.cpp
+@@ -216,6 +216,10 @@
+      "Prefix this PATH to any generated include statements."},
+     {"", "keep-prefix", "",
+      "Keep original prefix of schema include statement."},
++    {"", "include-root", "PATH",
++     "With --keep-prefix, include the header of a schema found under this PATH "
++     "by its path relative to PATH, also when the schema include statement is "
++     "relative to the including file (C++)."},
+     {"", "reflect-types", "",
+      "Add minimal type reflection to code generation."},
+     {"", "reflect-names", "", "Add minimal type/name reflection."},
+@@ -491,6 +495,10 @@
+             flatbuffers::PosixPath(argv[argi]), "");
+       } else if (arg == "--keep-prefix") {
+         opts.keep_prefix = true;
++      } else if (arg == "--include-root") {
++        if (++argi >= argc) Error("missing path following: " + arg, true);
++        opts.include_root = flatbuffers::ConCatPathFileName(
++            flatbuffers::PosixPath(argv[argi]), "");
+       } else if (arg == "--strict-json") {
+         opts.strict_json = true;
+       } else if (arg == "--allow-non-utf8") {
+--- a/src/idl_gen_cpp.cpp
++++ b/src/idl_gen_cpp.cpp
+@@ -259,6 +259,31 @@
+     code_ += "             \"Non-compatible flatbuffers version included\");";
+   }
+ 
++  // Returns the path of an included schema below opts_.include_root, or its
++  // name in the include statement if it is not there.
++  std::string IncludeName(const IncludedFile& included_file) const {
++    const std::string& root = opts_.include_root;
++    const std::string filename = PosixPath(included_file.filename);
++    if (root.empty() || filename.compare(0, root.size(), root) != 0) {
++      return included_file.schema_name;
++    }
++    std::vector<std::string> dirs;
++    size_t start = root.size();
++    for (size_t end = filename.find('/', start); end != std::string::npos;
++         start = end + 1, end = filename.find('/', start)) {
++      const std::string dir = filename.substr(start, end - start);
++      if (dir == "..") {
++        if (dirs.empty()) return included_file.schema_name;
++        dirs.pop_back();
++      } else if (!dir.empty() && dir != ".") {
++        dirs.push_back(dir);
++      }
++    }
++    std::string name;
++    for (const std::string& dir : dirs) name += dir + "/";
++    return name + filename.substr(start);
++  }
++
+   void GenIncludeDependencies() {
+     if (opts_.generate_object_based_api) {
+       for (const std::string& native_included_file :
+@@ -275,10 +300,9 @@
+     std::stable_sort(included_files.begin(), included_files.end());
+ 
+     for (const IncludedFile& included_file : included_files) {
+-      // Get the name of the included file as defined by the schema, and strip
+-      // the .fbs extension.
++      // Get the name to include the file by, and strip the .fbs extension.
+       const std::string name_without_ext =
+-          StripExtension(included_file.schema_name);
++          StripExtension(IncludeName(included_file));
+ 
+       // If we are told to keep the prefix of the included schema, leave it
+       // unchanged, otherwise strip the leading path off so just the "basename"

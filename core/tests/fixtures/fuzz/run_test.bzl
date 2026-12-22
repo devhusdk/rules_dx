@@ -2,6 +2,8 @@
 
 load("//rust:defs.bzl", "rust_test")
 
+visibility(["//..."])
+
 _RUNTIME = Label("//cli/runtime:dx_runtime")
 
 def dx_fuzz_run_test(name, commands, data = [], seed = None, options = ["--runs", "100000", "--seed", "1"], **kwargs):
@@ -28,5 +30,5 @@ def dx_fuzz_run_test(name, commands, data = [], seed = None, options = ["--runs"
             Label("//cli/test_scratch:dx_test_scratch"),
             Label("//tools/testing:dx_testing"),
         ],
-        **kwargs
+        **kwargs,
     )

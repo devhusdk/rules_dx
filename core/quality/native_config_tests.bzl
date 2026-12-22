@@ -5,13 +5,12 @@ load(
     "CONFIG_REQUIRED_TOOLS",
     "CONFIG_TOOL_ALIASES",
     "DxNativeConfigInfo",
+    "WORKSPACE_FILES_ROOT",
     "base_dirs",
     "bound_config_targets",
     "collect_native_configs",
     "missing_required_config_error",
     "native_config_error",
-    "native_config_extension",
-    "native_config_extensions",
     "native_config_scratch_rel",
 )
 load("//core/testing:defs.bzl", "expect_equal", "expect_match", "starlark_test")
@@ -45,14 +44,16 @@ def native_config_unit_tests(name):
                 [False, False, False, False, True, True],
             ),
             expect_equal(
-                "native_config_scratch_rel keeps in-repo paths and remaps external ones",
+                "native_config_scratch_rel keeps workspace paths and remaps external ones",
                 [
                     native_config_scratch_rel("pkg/.prettierrc.json"),
+                    native_config_scratch_rel(WORKSPACE_FILES_ROOT + ".vale/styles/Dx/Rule.yml"),
                     native_config_scratch_rel("../shared_prettier+/cfg/.prettierrc.json"),
                     native_config_scratch_rel("../+ext+x/a.json"),
                 ],
                 [
                     "pkg/.prettierrc.json",
+                    ".vale/styles/Dx/Rule.yml",
                     "_external/shared_prettier+/cfg/.prettierrc.json",
                     "_external/+ext+x/a.json",
                 ],
@@ -63,43 +64,6 @@ def native_config_unit_tests(name):
                 [None, None],
             ),
             expect_equal(
-                "native_config_extension pins the buildifier/biome JSON transport",
-                [
-                    native_config_extension("buildifier"),
-                    native_config_extension("biome"),
-                ],
-                [".json", ".json"],
-            ),
-            expect_equal(
-                "native_config_extension pins TOML for taplo/rustfmt/ruff",
-                [
-                    native_config_extension("taplo"),
-                    native_config_extension("rustfmt"),
-                    native_config_extension("ruff"),
-                ],
-                [".toml", ".toml", ".toml"],
-            ),
-            expect_equal(
-                "native_config_extension pins the vale INI transport",
-                native_config_extension("vale"),
-                ".ini",
-            ),
-            expect_equal(
-                "native_config_extension pins the eslint JS flat-config transport",
-                native_config_extension("eslint"),
-                ".js",
-            ),
-            expect_equal(
-                "native_config_extensions pins the eslint module transports",
-                native_config_extensions("eslint"),
-                [".js", ".mjs", ".cjs"],
-            ),
-            expect_equal(
-                "native_config_extension pins the Java XML transport",
-                [native_config_extension("pmd")],
-                [".xml"],
-            ),
-            expect_equal(
                 "native_config_error rejects a non-xml pmd ruleset",
                 native_config_error("pmd", "cfg/pmd.yaml", True, []),
                 "native_config (pmd): src must end in '.xml', got cfg/pmd.yaml",
@@ -108,60 +72,6 @@ def native_config_unit_tests(name):
                 "native_config_error accepts an xml pmd ruleset",
                 native_config_error("pmd", "cfg/pmd-ruleset.xml", True, []),
                 "",
-            ),
-            expect_equal(
-                "native_config_extension pins Scala/.NET transports",
-                [
-                    native_config_extension("scalafmt"),
-                    native_config_extension("scalafix"),
-                    native_config_extension("csharpier"),
-                    native_config_extension("fsharplint"),
-                ],
-                [".conf", ".conf", ".yaml", ".json"],
-            ),
-            expect_equal(
-                "native_config_extension pins native cohort transports",
-                [
-                    native_config_extension("clang_format"),
-                    native_config_extension("clang_tidy"),
-                    native_config_extension("staticcheck"),
-                ],
-                [".clang-format", ".clang-tidy", ".conf"],
-            ),
-            expect_equal(
-                "native_config_extension pins Structured transports",
-                [
-                    native_config_extension("buf"),
-                    native_config_extension("qmlformat"),
-                    native_config_extension("qmllint"),
-                ],
-                [".yaml", ".qmlformat.ini", ".qmllint.ini"],
-            ),
-            expect_equal(
-                "native_config_extension pins file-family transports",
-                [
-                    native_config_extension("stylelint"),
-                    native_config_extension("djlint"),
-                    native_config_extension("yamllint"),
-                    native_config_extension("redocly"),
-                    native_config_extension("remark"),
-                ],
-                [".json", "djlint.toml", ".yaml", ".yaml", ".json"],
-            ),
-            expect_equal(
-                "native_config_extension pins the gplint JSON transport",
-                native_config_extension("gplint"),
-                ".gplintrc",
-            ),
-            expect_equal(
-                "native_config_extension pins the graphql_eslint JSON transport",
-                native_config_extension("graphql_eslint"),
-                ".json",
-            ),
-            expect_equal(
-                "native_config_extension pins the shellcheck rc suffix",
-                native_config_extension("shellcheck"),
-                ".shellcheckrc",
             ),
             expect_equal(
                 "native_config_error accepts eslint module configs",
@@ -380,13 +290,12 @@ def native_config_unit_tests(name):
             expect_equal(
                 "prettier config names are accepted or rejected by suffix",
                 [
-                    native_config_extension("prettier"),
                     native_config_error("prettier", ".prettierrc", True, []),
                     native_config_error("prettier", "cfg/.prettierrc.json", True, []),
                     native_config_error("prettier", "cfg/prettier.config.mjs", True, []),
                     native_config_error("prettier", "cfg/prettier.config.ts", True, []) != "",
                 ],
-                [".prettierrc", "", "", "", True],
+                ["", "", "", True],
             ),
             expect_equal(
                 "missing_required_config_error leaves tools with a shipped config and bound tools alone",

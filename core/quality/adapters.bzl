@@ -1,39 +1,37 @@
-"""Deterministic synthetic adapter registry."""
+"""Which classes each quality tool handles, and which families have no tool."""
 
+load(":sources.bzl", "CAPABILITIES")
 load(":taxonomy.bzl", "CLASS_TO_FAMILY")
 load(":tool_defs.bzl", "is_canonical_token")
 load(":tools.bzl", "TOOLS")
 
 visibility(["//core/...", "//tools/..."])
 
-SYNTHETIC_ADAPTERS = {
-    "fmt-a": {"format": ["rust"]},
-    "lint-a": {"lint": ["python", "rust"]},
-    "lint-b": {"lint": ["rust"]},
-}
-
-SYNTHETIC_CLASS_TO_FAMILY = {
-    "python": "python",
-    "rust": "rust",
-}
-
-def adapter_supported_classes(tool_id, capability):
-    """Returns the sorted supported classes for one synthetic tool/capability."""
-    if tool_id not in SYNTHETIC_ADAPTERS:
-        fail("adapters: unknown tool '" + tool_id +
-             "': not in the synthetic adapter registry")
-    return sorted(SYNTHETIC_ADAPTERS[tool_id].get(capability, []))
-
 REAL_ADAPTERS = {tool.id: tool.adapters for tool in TOOLS}
 
 REAL_CLASS_TO_FAMILY = CLASS_TO_FAMILY
+
+def family_tools(adapters, class_to_family):
+    """Maps each family to the sorted tools with an adapter for one of its classes, per capability."""
+    families = {
+        family: {capability: {} for capability in CAPABILITIES}
+        for family in class_to_family.values()
+    }
+    for tool_id, capabilities in adapters.items():
+        for capability, classes in capabilities.items():
+            for class_id in classes:
+                families[class_to_family[class_id]][capability][tool_id] = True
+    return {
+        family: {capability: sorted(tools.keys()) for capability, tools in capabilities.items()}
+        for family, capabilities in families.items()
+    }
 
 NOT_APPLICABLE = {
     "lint": {
         "cue": "cue vet is the only CUE analysis and it is already the typecheck capability; the pinned cue binary has no separate linter",
     },
     "format": {
-        "asciidoc": "markup; no maintained AsciiDoc formatter exists, asciidoctor only converts",
+        "asciidoc": "markup; no maintained AsciiDoc formatter exists, asciidoctor only lints and converts",
         "capnp": "schema IDL; no maintained .capnp formatter exists, capnp only validates",
         "flatbuffers": "schema IDL; no maintained .fbs formatter exists, flatc only validates",
         "oci_image": "image config; an image is a tar of layers, not text",
@@ -70,8 +68,6 @@ NOT_APPLICABLE = {
     },
 }
 
-TYPECHECK_CANDIDATES = {}
-
 def not_applicable_error(not_applicable, adapters, class_to_family):
     """Validates a not-applicable declaration against the adapter registry."""
     families = {}
@@ -91,13 +87,6 @@ def not_applicable_error(not_applicable, adapters, class_to_family):
                         return "not applicable: " + capability + ":" + family + " contradicts tool '" + tool_id + "'"
     return ""
 
-def real_supported_classes(tool_id, capability):
-    """Returns the sorted supported classes for one real tool/capability."""
-    if tool_id not in REAL_ADAPTERS:
-        fail("adapters: unknown tool '" + tool_id +
-             "': not in the real adapter registry")
-    return sorted(REAL_ADAPTERS[tool_id].get(capability, []))
-
 def adapter_registry_schema_error():
     """Validates the adapter-registry schema."""
     for class_id in REAL_CLASS_TO_FAMILY:
@@ -110,7 +99,7 @@ def adapter_registry_schema_error():
         if not is_canonical_token(tool_id):
             return "adapter registry: non-canonical tool '" + str(tool_id) + "'"
         for capability in REAL_ADAPTERS[tool_id]:
-            if capability not in ["audit", "format", "lint", "typecheck"]:
+            if capability not in ["format", "lint", "typecheck"]:
                 return "adapter registry: unknown capability '" + capability + "' for tool '" + tool_id + "'"
             for class_id in REAL_ADAPTERS[tool_id][capability]:
                 if not is_canonical_token(class_id):

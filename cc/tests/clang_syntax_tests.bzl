@@ -4,6 +4,8 @@ load("//cc/private:clang_syntax.bzl", "clang_syntax_argv", "clang_syntax_source"
 load("//cc/private/toolchain:bindings.bzl", "cc_compiler_identity")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 
+visibility("private")
+
 _CLANG = "external/llvm/bin/clang"
 
 _LLVM = cc_compiler_identity("clang", "x86_64-unknown-linux-gnu")
@@ -45,10 +47,10 @@ def clang_syntax_unit_tests(name, **kwargs):
                 "CUDA: separated host flags keep their value from the next -Xcompiler argument",
                 [
                     _runs(argv, run)
-                    for argv in [cuda_tidy_argv("tidy", ["external/cuda/bin/nvcc", "-Xcompiler", "-target", "-Xcompiler", "x86_64-linux-gnu", "-Xcompiler", "-nostdlibinc", "-Xcompiler", "-isystem", "-Xcompiler", "libcxx/include", "-Xcompiler", "-Wall", "-Xcompiler", "--sysroot=/dev/null", "-c", "a.cu"], "a.cu").argv]
-                    for run in [["-target", "x86_64-linux-gnu"], ["-nostdlibinc"], ["-isystem", "libcxx/include"], ["--sysroot=/dev/null"]]
+                    for argv in [cuda_tidy_argv("tidy", ["external/cuda/bin/nvcc", "-Xcompiler", "-target", "-Xcompiler", "x86_64-linux-gnu", "-Xcompiler", "-nostdlibinc", "-Xcompiler", "-isystem", "-Xcompiler", "libcxx/include", "-Xcompiler", "-stdlib++-isystemlibcxx/include/c++/v1", "-Xcompiler", "-Xclang", "-Xcompiler", "-internal-externc-isystem", "-Xcompiler", "-Xclang", "-Xcompiler", "glibc/include", "-Xcompiler", "-Wall", "-Xcompiler", "--sysroot=/dev/null", "-c", "a.cu"], "a.cu").argv]
+                    for run in [["-target", "x86_64-linux-gnu"], ["-nostdlibinc"], ["-isystem", "libcxx/include"], ["-stdlib++-isystemlibcxx/include/c++/v1"], ["-Xclang", "-internal-externc-isystem", "-Xclang", "glibc/include"], ["--sysroot=/dev/null"]]
                 ],
-                [True, True, True, True],
+                [True, True, True, True, True, True],
             ),
             expect_equal(
                 "CUDA: extra header directories become -isystem flags",
@@ -314,5 +316,5 @@ def clang_syntax_unit_tests(name, **kwargs):
                 "",
             ),
         ],
-        **kwargs
+        **kwargs,
     )

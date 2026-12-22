@@ -1,6 +1,7 @@
 """Unit and analysis tests for the deploy boundary."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("//cli/launcher:defs.bzl", "native_launch_descriptor_path")
 load("//core:platform_key.bzl", "strip_exe")
 load("//core/testing:defs.bzl", "starlark_test", "target_test")
 
@@ -16,11 +17,6 @@ def deploy_observations(label, app = "", artifacts = [], build_mode = "release",
     lines = ["subject " + label, "file " + file]
     for key in sorted(fields.keys()):
         lines.append("field " + key + "=" + fields[key])
-    lines.append("aspect_field aspect_seen=True")
-    lines.append("aspect_field field_count=" + str(len(fields)))
-    lines.append("aspect_field has_subject=True")
-    lines.append("aspect_field subject_label=" + label)
-    lines.append("aspect_field transitive_count=0")
     return "\n".join(lines)
 
 def deploy_analysis_test(name, subject, app = "", artifacts = [], build_mode = "release", file = "deploy_tool"):
@@ -49,8 +45,13 @@ def _config_env_test_impl(env, target):
             target[RunEnvironmentInfo].environment,
         )
     exe = target[DefaultInfo].files_to_run.executable
-    asserts.equals(env, "deploy_tool", strip_exe(exe.basename), "a deployment runs dx under the deploy_tool name")
+    asserts.equals(env, "deploy_tool", strip_exe(exe.basename), "a deployment keeps the name of its deploy tool")
     runfiles = [f.short_path for f in target[DefaultInfo].default_runfiles.files.to_list()]
+    asserts.true(
+        env,
+        native_launch_descriptor_path(exe.short_path) in runfiles,
+        "the deploy tool must find its launch descriptor beside the deployment's executable",
+    )
     asserts.true(
         env,
         "deploy/private/release_demo_config.deploy.json" in runfiles,

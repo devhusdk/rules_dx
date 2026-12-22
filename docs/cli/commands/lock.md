@@ -56,3 +56,4 @@ With `--check`, Bazel exit `48` emits a `lock_stale` error. That includes a stal
 | `0` | The lock is current, or `dx lock` updated it. |
 | `1` | With `--check`, the lock is stale. There is no `MODULE.bazel.lock`. Bazel failed. |
 | `2` | Usage error, including any scope or `--apply`. |
+| `3` | dx could not lock the [worktree slot](worktree.md) it runs in. |

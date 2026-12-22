@@ -186,11 +186,6 @@ def dx_wrapper_forward_observations(package, name, kinds, overrides = None):
         lines.append("file " + label.split(":")[-1] + ".txt")
         for key in sorted(fields.keys()):
             lines.append("field " + key + "=" + fields[key])
-        lines.append("aspect_field aspect_seen=True")
-        lines.append("aspect_field field_count=" + str(len(fields)))
-        lines.append("aspect_field has_subject=True")
-        lines.append("aspect_field subject_label=" + label)
-        lines.append("aspect_field transitive_count=0")
     return "\n".join(lines)
 
 def dx_wrapper_contract_tests(name, file_classes = None, extra_checks = None, wrappers = None, known_gaps = None, **kwargs):
@@ -204,7 +199,7 @@ def dx_wrapper_contract_tests(name, file_classes = None, extra_checks = None, wr
         name = name,
         mode = "unit",
         checks = checks,
-        **kwargs
+        **kwargs,
     )
     if wrappers == None:
         return
@@ -224,5 +219,5 @@ def dx_wrapper_contract_tests(name, file_classes = None, extra_checks = None, wr
         testonly = True,
         subjects = [":" + name + "_" + kind for kind in kinds],
         expected_observations = dx_wrapper_forward_observations(native.package_name(), name, kinds, known_gaps),
-        **kwargs
+        **kwargs,
     )

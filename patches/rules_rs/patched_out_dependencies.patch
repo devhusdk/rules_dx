@@ -1,0 +1,177 @@
+Upstream: held (hermeticbuild/rules_rs)
+Why: A dependency that a crate annotation's patch removes from the crate's `Cargo.toml` is no longer in the `deps` and `aliases` of its generated target, so it is not built. rules_rs resolves dependencies from the registry index, which a patch does not change (upstream: held, hermeticbuild/rules_rs; drop when a rules_rs release has it)
+diff --git a/rs/private/BUILD.bazel b/rs/private/BUILD.bazel
+--- a/rs/private/BUILD.bazel
++++ b/rs/private/BUILD.bazel
+@@ -146,6 +146,7 @@ bzl_library(
+     visibility = ["//rs:__subpackages__"],
+     deps = [
+         ":cargo_credentials",
++        ":cargo_toml_utils",
+         ":registry_utils",
+         ":repository_utils",
+         ":toml2json",
+diff --git a/rs/private/cargo_toml_utils.bzl b/rs/private/cargo_toml_utils.bzl
+--- a/rs/private/cargo_toml_utils.bzl
++++ b/rs/private/cargo_toml_utils.bzl
+@@ -8,3 +8,25 @@ def cargo_toml_is_proc_macro(cargo_toml_json):
+ 
+     crate_types = lib.get("crate-type", lib.get("crate_type", [])) or []
+     return "proc-macro" in crate_types
++
++_DEPENDENCY_TABLES = ["dependencies", "build-dependencies", "build_dependencies"]
++
++def _dependency_packages(cargo_toml_json):
++    packages = set()
++    for tables in [cargo_toml_json] + cargo_toml_json.get("target", {}).values():
++        for table in _DEPENDENCY_TABLES:
++            for name, spec in tables.get(table, {}).items():
++                packages.add(spec.get("package", name) if type(spec) == "dict" else name)
++    return packages
++
++def removed_dependencies(cargo_toml_json, patched_cargo_toml_json):
++    """Returns the packages that only the unpatched manifest depends on."""
++    return _dependency_packages(cargo_toml_json) - _dependency_packages(patched_cargo_toml_json)
++
++def is_removed_dependency(label, removed):
++    """Whether a `//<package>-<version>` crate label names one of the removed packages."""
++    crate = str(label).rpartition("//")[2].partition(":")[0]
++    for package in removed:
++        if crate.startswith(package + "-") and crate.removeprefix(package + "-").partition(".")[0].isdigit():
++            return True
++    return False
+diff --git a/rs/private/cargo_toml_utils_test.bzl b/rs/private/cargo_toml_utils_test.bzl
+--- a/rs/private/cargo_toml_utils_test.bzl
++++ b/rs/private/cargo_toml_utils_test.bzl
+@@ -1,7 +1,7 @@
+ """Tests for Cargo.toml manifest helpers."""
+ 
+ load("@bazel_skylib//lib:unittest.bzl", "asserts", "unittest")
+-load(":cargo_toml_utils.bzl", "cargo_toml_is_proc_macro")
++load(":cargo_toml_utils.bzl", "cargo_toml_is_proc_macro", "is_removed_dependency", "removed_dependencies")
+ 
+ def _cargo_toml_is_proc_macro_test_impl(ctx):
+     env = unittest.begin(ctx)
+@@ -20,12 +20,42 @@ def _cargo_toml_is_proc_macro_test_impl(ctx):
+ 
+ _cargo_toml_is_proc_macro_test = unittest.make(_cargo_toml_is_proc_macro_test_impl)
+ 
++def _removed_dependencies_test_impl(ctx):
++    env = unittest.begin(ctx)
++
++    removed = removed_dependencies(
++        {
++            "dependencies": {"foo": "1", "kept": "1", "moved": "1", "renamed": {"package": "bar", "version": "2"}},
++            "target": {"cfg(unix)": {"dependencies": {"baz": "1"}}},
++        },
++        {
++            "build-dependencies": {"moved": "1"},
++            "dependencies": {"kept": "1"},
++        },
++    )
++    asserts.equals(env, ["bar", "baz", "foo"], sorted(removed))
++
++    asserts.true(env, is_removed_dependency("@crates//foo-1.2.3", removed))
++    asserts.true(env, is_removed_dependency("@@rules_rs++crate+crates//bar-2.0.0-rc.1:bar-2.0.0-rc.1", removed))
++    asserts.false(env, is_removed_dependency("@crates//foo-derive-1.2.3", removed))
++    asserts.false(env, is_removed_dependency("@crates//kept-1.0.0", removed))
++
++    return unittest.end(env)
++
++_removed_dependencies_test = unittest.make(_removed_dependencies_test_impl)
++
+ def cargo_toml_utils_tests():
+     _cargo_toml_is_proc_macro_test(
+         name = "cargo_toml_is_proc_macro_test",
+     )
++    _removed_dependencies_test(
++        name = "removed_dependencies_test",
++    )
+ 
+     native.test_suite(
+         name = "cargo_toml_utils_tests",
+-        tests = [":cargo_toml_is_proc_macro_test"],
++        tests = [
++            ":cargo_toml_is_proc_macro_test",
++            ":removed_dependencies_test",
++        ],
+     )
+diff --git a/rs/private/crate_repository.bzl b/rs/private/crate_repository.bzl
+--- a/rs/private/crate_repository.bzl
++++ b/rs/private/crate_repository.bzl
+@@ -2,6 +2,7 @@ load("@bazel_tools//tools/build_defs/repo:cache.bzl", "get_default_canonical_id"
+ load("@bazel_tools//tools/build_defs/repo:utils.bzl", "get_auth", "patch")
+ load("@toml2json//toml:defs.bzl", "toml")
+ load(":cargo_credentials.bzl", "repository_registry_auth_headers")
++load(":cargo_toml_utils.bzl", "is_removed_dependency", "removed_dependencies")
+ load(":registry_utils.bzl", "registry_download_url_from_template")
+ load(":repository_utils.bzl", "cargo_build_file_values", "common_attrs", "crate_exports_macros", "package_version", "render_build_file_content")
+ 
+@@ -14,7 +15,29 @@ def _cargo_purl(package_name, version, qualifiers = {}):
+         ])
+     return purl
+ 
+-def _generate_build_file(rctx, cargo_toml, purl_qualifiers = {}, package_path = ""):
++def _patched_cargo_toml(rctx):
++    """Applies the patches and returns the manifest and the attributes without the dependencies the patches remove."""
++    unpatched = toml.decode_file(rctx, "Cargo.toml") if rctx.attr.patches else None
++    patch(rctx)
++    cargo_toml = toml.decode_file(rctx, "Cargo.toml")
++    removed = removed_dependencies(unpatched, cargo_toml) if unpatched else set()
++    if not removed:
++        return cargo_toml, rctx.attr
++
++    values = {name: getattr(rctx.attr, name) for name in common_attrs}
++    for name in ["deps_select", "build_script_deps_select"]:
++        values[name] = {
++            triple: [label for label in labels if not is_removed_dependency(label, removed)]
++            for triple, labels in values[name].items()
++        }
++    values["aliases"] = {
++        label: alias
++        for label, alias in values["aliases"].items()
++        if not is_removed_dependency(label, removed)
++    }
++    return cargo_toml, struct(**values)
++
++def _generate_build_file(rctx, attrs, cargo_toml, purl_qualifiers = {}, package_path = ""):
+     cargo = cargo_build_file_values(rctx, cargo_toml, rctx.attr.gen_binaries, package_path = package_path)
+     package = cargo_toml["package"]
+     version = package_version(package)
+@@ -25,7 +48,7 @@ def _generate_build_file(rctx, cargo_toml, purl_qualifiers = {}, package_path =
+         "version": repr(version),
+         "exports_macros": crate_exports_macros(rctx),
+     })
+-    return render_build_file_content(rctx, rctx.attr, values, bazel_metadata = cargo.bazel_metadata)
++    return render_build_file_content(rctx, attrs, values, bazel_metadata = cargo.bazel_metadata)
+ 
+ def _crate_repository_impl(rctx):
+     headers = repository_registry_auth_headers(rctx)
+@@ -51,11 +74,9 @@ def _crate_repository_impl(rctx):
+         auth = auth,
+     )
+ 
+-    patch(rctx)
+-
+-    cargo_toml = toml.decode_file(rctx, "Cargo.toml")
++    cargo_toml, attrs = _patched_cargo_toml(rctx)
+ 
+-    rctx.file("BUILD.bazel", _generate_build_file(rctx, cargo_toml, purl_qualifiers = rctx.attr.sbom_extra_qualifiers))
++    rctx.file("BUILD.bazel", _generate_build_file(rctx, attrs, cargo_toml, purl_qualifiers = rctx.attr.sbom_extra_qualifiers))
+ 
+     return rctx.repo_metadata(reproducible = True)
+ 
+@@ -84,11 +105,9 @@ def _local_crate_repository_impl(rctx):
+     for entry in root.readdir():
+         rctx.symlink(entry, entry.basename)
+ 
+-    patch(rctx)
+-
+-    cargo_toml = toml.decode_file(rctx, "Cargo.toml")
++    cargo_toml, attrs = _patched_cargo_toml(rctx)
+ 
+-    rctx.file("BUILD.bazel", _generate_build_file(rctx, cargo_toml))
++    rctx.file("BUILD.bazel", _generate_build_file(rctx, attrs, cargo_toml))
+ 
+     # Symlinks into the main workspace get replanted by Bazel >= 9.0.1 as
+     # relative `..\_main\...` paths before reproducible repos enter the

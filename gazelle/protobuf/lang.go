@@ -1,10 +1,11 @@
 package protobuf
 
 import (
-	"os"
+	"context"
+	"maps"
 	"path"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
@@ -15,10 +16,12 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/bazelbuild/bazel-gazelle/repo"
 	"github.com/bazelbuild/bazel-gazelle/resolve"
+	"github.com/bazelbuild/buildtools/build"
 )
 
 const (
 	languageName = "protobuf"
+	optionDeps   = "option_deps"
 	rustKind     = "rust_prost_library"
 	rustSuffix   = "_rs"
 	rustRepo     = "rules_rust_prost"
@@ -38,11 +41,17 @@ const (
 var csRuntime = "@" + common.HubName("nuget") + "//google.protobuf"
 
 var kinds = withBindings(map[string]rule.KindInfo{
-	LibraryKind: common.LibraryKindInfo("data", "strip_import_prefix"),
+	LibraryKind: libraryKindInfo(),
 	rustKind:    protoRefKind(),
 	tsKind:      tsKindInfo(),
 	csKind:      csKindInfo(),
 })
+
+func libraryKindInfo() rule.KindInfo {
+	info := common.LibraryKindInfo("data", "strip_import_prefix")
+	info.ResolveAttrs[optionDeps] = true
+	return info
+}
 
 func protoRefKind() rule.KindInfo {
 	return rule.KindInfo{
@@ -71,10 +80,6 @@ func withBindings(kinds map[string]rule.KindInfo) map[string]rule.KindInfo {
 	return kinds
 }
 
-func extraKinds() []string {
-	return append(bindingExtraKinds(), rustKind, tsKind, csKind)
-}
-
 func extraKindDefs() map[string]string {
 	defs := bindingKindDefs()
 	defs[rustKind] = rustDefs
@@ -83,25 +88,43 @@ func extraKindDefs() map[string]string {
 	return defs
 }
 
+const writtenKey = "dx_written_library"
+
+type writtenLibrary struct {
+	file *rule.File
+	rule *rule.Rule
+}
+
 type protoLang struct {
 	*common.SingleLang
+	files fileCache
+}
+
+func (l *protoLang) Before(ctx context.Context) {
+	l.SingleLang.Before(ctx)
+	l.files = fileCache{}
 }
 
 func NewLanguage() language.Language {
-	return &protoLang{SingleLang: common.NewSingleLang(common.SingleLangSpec{
+	defs := extraKindDefs()
+	l := &protoLang{files: fileCache{}}
+	l.SingleLang = common.NewSingleLang(common.SingleLangSpec{
 		LanguageName:   languageName,
 		LibraryKind:    LibraryKind,
 		Kinds:          kinds,
 		DefsPackage:    "@protobuf//bazel:proto_library.bzl",
-		ExtraKinds:     extraKinds(),
-		KindDefs:       extraKindDefs(),
+		ExtraKinds:     slices.Sorted(maps.Keys(defs)),
+		KindDefs:       defs,
 		ImportAttr:     "srcs",
 		Identity:       func(name string) string { return name },
 		PathIdentity:   true,
 		IsImportSource: func(name string) bool { return common.HasExt(name, SupportedExts) },
 		UnresolvedHint: "add a proto_library that owns that file or an exact # gazelle:resolve protobuf mapping",
-		Generate:       generateRules,
-	})}
+		Generate: func(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
+			return generateRules(args, kinds, l.files, rep)
+		},
+	})
+	return l
 }
 
 func (l *protoLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.RemoteCache, r *rule.Rule, raw interface{}, from label.Label) {
@@ -126,6 +149,27 @@ func (l *protoLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Rem
 		return []label.Label{dep}, ""
 	}
 	common.ResolveSingle(c, ix, r, raw, from, spec)
+	if r.Kind() == LibraryKind {
+		spec.Attr = optionDeps
+		options := l.files.library(filepath.Join(c.RepoRoot, from.Pkg), r).OptionImports
+		common.ResolveSingle(c, ix, r, common.WrapImportSet(options), from, spec)
+		l.keepUnreadOptionDeps(c, r, from)
+	}
+}
+
+func (l *protoLang) keepUnreadOptionDeps(c *config.Config, r *rule.Rule, from label.Label) {
+	old, ok := r.PrivateAttr(writtenKey).(writtenLibrary)
+	if !ok || old.rule.Attr(optionDeps) == nil {
+		return
+	}
+	srcs, unread := common.ReadItems(old.file, old.rule.Attr("srcs"))
+	if len(unread) == 0 && !slices.ContainsFunc(srcs, func(src *build.StringExpr) bool {
+		name, local := common.LocalSource(from.Pkg, src.Value)
+		return !local || !l.files.has(filepath.Join(c.RepoRoot, from.Pkg, name))
+	}) {
+		return
+	}
+	r.SetAttr(optionDeps, common.KeepListed(from, old.file, optionDeps, r.Attr(optionDeps)))
 }
 
 func (l *protoLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
@@ -136,14 +180,22 @@ func (l *protoLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []reso
 		return tsImports(r, f)
 	}
 	if r.Kind() == csKind {
-		return csImports(c, r, f)
+		return l.csImports(c, r, f)
 	}
 	for _, b := range bindings {
 		if r.Kind() == b.kind {
-			return bindingImports(c, r, f)
+			return l.bindingImports(c, r, f)
 		}
 	}
 	return l.SingleLang.Imports(c, r, f)
+}
+
+func (l *protoLang) source(c *config.Config, pkg, src string) File {
+	file, err := l.files.get(filepath.Join(c.RepoRoot, pkg, src))
+	if err != nil {
+		l.FailRead(pkg, src, err)
+	}
+	return file
 }
 
 func (l *protoLang) resolveBinding(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw interface{}, from label.Label, key, hint string, base []string) {
@@ -151,6 +203,7 @@ func (l *protoLang) resolveBinding(c *config.Config, ix *resolve.RuleIndex, r *r
 	if !ok {
 		return
 	}
+	defer common.KeepComputed(r, from)
 	spec := l.ResolveSpecFor(c, r, from)
 	deps := map[string]bool{}
 	for _, dep := range base {
@@ -181,22 +234,22 @@ func (l *protoLang) resolveBinding(c *config.Config, ix *resolve.RuleIndex, r *r
 		r.DelAttr("deps")
 		return
 	}
-	labels := make([]string, 0, len(deps))
-	for dep := range deps {
-		labels = append(labels, dep)
-	}
-	sort.Strings(labels)
-	r.SetAttr("deps", labels)
+	r.SetAttr("deps", common.KeepSelects(from, slices.Sorted(maps.Keys(deps))))
 }
 
-func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
+func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, files fileCache, rep common.Reporter) language.GenerateResult {
+	parsed := map[string]common.ParsedSource{}
 	result := common.GenerateSingleDir(args, map[string]rule.KindInfo{LibraryKind: kinds[LibraryKind]}, common.SingleDirSpec{
 		LanguageName: languageName,
 		LibraryKind:  LibraryKind,
 		IsSource:     func(file string) bool { return common.HasExt(file, SupportedExts) },
 		IsMainFile:   func(string) bool { return false },
 		DirName:      DirTargetName,
-		ParseImports: ParseImports,
+		Parse: func(content []byte) common.ParsedSource {
+			file := Parse(content)
+			return common.ParsedSource{Imports: file.Imports, Facts: file}
+		},
+		Parsed: parsed,
 		MakeRule: func(name string, srcs []string, _ []string) *rule.Rule {
 			if !strings.HasSuffix(name, suffix) {
 				name += suffix
@@ -208,63 +261,39 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		},
 		Wrap: common.WrapImportSet,
 	}, rep)
-	setLibraryData(args, result)
+	for path, src := range parsed {
+		files[path] = src.Facts.(File)
+	}
+	if len(result.Gen) == 0 && len(result.Empty) == 0 {
+		return result
+	}
+	setLibraryData(args, result, files)
 	result = addRustLibraries(args, result)
 	result = addTypeScriptLibraries(args, result)
 	result = addCSharpLibraries(args, result)
-	return addBindings(args, result)
+	return addBindings(args, result, files)
 }
 
 func addRustLibraries(args language.GenerateArgs, result language.GenerateResult) language.GenerateResult {
 	return addProtoRefs(args, result, common.ModuleRepos(args.Config.RepoRoot)[rustRepo], rustKind, rustSuffix)
 }
 
-func setLibraryData(args language.GenerateArgs, result language.GenerateResult) {
+func setLibraryData(args language.GenerateArgs, result language.GenerateResult, files fileCache) {
 	tonic := common.ModuleRepos(args.Config.RepoRoot)[rustRepo] && common.ModuleDeps(args.Config.RepoRoot)["rules_dx"]
+	entries := common.NewEntries(args, kinds)
 	for _, lib := range result.Gen {
 		if lib.Kind() != LibraryKind {
 			continue
 		}
-		existing := existingLibrary(args.File, lib)
-		if existing != nil && existing.Attr("data") != nil && existing.AttrStrings("data") == nil {
-			lib.SetAttr("data", existing.Attr("data"))
-			continue
-		}
 		var data []string
-		if existing != nil {
-			for _, entry := range existing.AttrStrings("data") {
-				if !tonic || entry != tonicRuntime {
-					data = append(data, entry)
-				}
-			}
-		}
-		if tonic && hasService(args.Dir, lib.AttrStrings("srcs")) {
+		if tonic && files.library(args.Dir, lib).HasService {
 			data = append(data, tonicRuntime)
 		}
-		if len(data) > 0 {
-			lib.SetAttr("data", data)
+		if old := entries.Existing(lib); old != nil {
+			lib.SetPrivateAttr(writtenKey, writtenLibrary{file: args.File, rule: old})
 		}
+		entries.Set(lib, "data", data, func(entry string, _ common.EntryKind) bool { return tonic && entry == tonicRuntime })
 	}
-}
-
-func existingLibrary(f *rule.File, lib *rule.Rule) *rule.Rule {
-	if f == nil {
-		return nil
-	}
-	var bySrcs *rule.Rule
-	srcs := strings.Join(lib.AttrStrings("srcs"), "\x00")
-	for _, r := range f.Rules {
-		if r.Kind() != LibraryKind {
-			continue
-		}
-		if r.Name() == lib.Name() {
-			return r
-		}
-		if bySrcs == nil && strings.Join(r.AttrStrings("srcs"), "\x00") == srcs {
-			bySrcs = r
-		}
-	}
-	return bySrcs
 }
 
 func addTypeScriptLibraries(args language.GenerateArgs, result language.GenerateResult) language.GenerateResult {
@@ -284,7 +313,7 @@ func addProtoRefs(args language.GenerateArgs, result language.GenerateResult, en
 	}
 	var refs []*rule.Rule
 	var refImports []any
-	for _, lib := range result.Gen {
+	for i, lib := range result.Gen {
 		if lib.Kind() != LibraryKind {
 			continue
 		}
@@ -296,12 +325,13 @@ func addProtoRefs(args language.GenerateArgs, result language.GenerateResult, en
 		case csKind:
 			r.SetAttr("deps", []string{csRuntime})
 		}
+		common.InheritTestonly(args.File, kinds[LibraryKind], lib, r)
 		if common.ShouldSetVisibility(args) {
 			r.SetAttr("visibility", []string{"//visibility:public"})
 		}
 		var imp any
 		if kind == csKind {
-			imp = common.WrapImportSet(libImports(result, lib))
+			imp = result.Imports[i]
 		}
 		refs = append(refs, r)
 		refImports = append(refImports, imp)
@@ -325,7 +355,7 @@ func tsImports(r *rule.Rule, f *rule.File) []resolve.ImportSpec {
 		if ":"+lib.Name() != r.AttrString("proto") || lib.Kind() != LibraryKind {
 			continue
 		}
-		for _, src := range lib.AttrStrings("srcs") {
+		for _, src := range common.LocalSources(f, lib, "srcs") {
 			stem := strings.TrimSuffix(src, ".proto")
 			specs = append(specs, resolve.ImportSpec{Lang: "typescript", Imp: path.Join(f.Pkg, stem+"_pb")})
 		}
@@ -333,7 +363,7 @@ func tsImports(r *rule.Rule, f *rule.File) []resolve.ImportSpec {
 	return specs
 }
 
-func csImports(c *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
+func (l *protoLang) csImports(c *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
 	if f == nil {
 		return nil
 	}
@@ -344,12 +374,8 @@ func csImports(c *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpe
 			continue
 		}
 		specs = append(specs, resolve.ImportSpec{Lang: languageName, Imp: bindingKey(keyCSProto, protoLabel(c, f.Pkg, lib.Name()))})
-		for _, src := range lib.AttrStrings("srcs") {
-			content, err := os.ReadFile(filepath.Join(c.RepoRoot, f.Pkg, src))
-			if err != nil {
-				continue
-			}
-			if ns := CSharpNamespace(content); ns != "" && !seen[ns] {
+		for _, src := range common.LocalSources(f, lib, "srcs") {
+			if ns := l.source(c, f.Pkg, src).CSharpNamespace; ns != "" && !seen[ns] {
 				seen[ns] = true
 				specs = append(specs, resolve.ImportSpec{Lang: "csharp", Imp: ns})
 			}

@@ -2,8 +2,10 @@
 
 load("@rules_zig//zig/private/providers:zig_module_info.bzl", _ZigModuleInfo = "ZigModuleInfo")
 load("//core/quality:sources.bzl", "language_helper_admits")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo")
+load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "docs_package", "docs_shard_groups")
 load("//tools/docs/zig:defs.bzl", "zig_shard_action")
+
+visibility(["//core/quality/testdata"])
 
 def _zig_docs_shard(target, ctx):
     if _ZigModuleInfo not in target or DocsShardInfo in target:
@@ -13,13 +15,10 @@ def _zig_docs_shard(target, ctx):
     own = [f for f in getattr(ctx.rule.files, "srcs", []) if f.extension == "zig"]
     if not own:
         return None
-    return zig_shard_action(ctx, own, ctx.label.name, "", "_dx_docs/" + ctx.label.name, ctx.executable._zig_dump, ctx.executable._zig_extract).shard
+    return zig_shard_action(ctx, own, docs_package(ctx), "", "_dx_docs/" + ctx.label.name, ctx.executable._zig_dump, ctx.executable._zig_extract).shard
 
 def _real_zig_docs_aspect_impl(target, ctx):
-    shard = _zig_docs_shard(target, ctx)
-    if not shard:
-        return []
-    return [OutputGroupInfo(dx_results = depset([shard]), dx_docs_shards = depset([shard]))]
+    return docs_shard_groups(_zig_docs_shard(target, ctx))
 
 real_zig_docs_aspect = aspect(
     implementation = _real_zig_docs_aspect_impl,

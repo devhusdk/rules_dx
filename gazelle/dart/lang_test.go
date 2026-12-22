@@ -10,6 +10,7 @@ import (
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
 	"github.com/devhusdk/rules_dx/gazelle/common/linktest"
+	"github.com/devhusdk/rules_dx/gazelle/common/treetest"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
@@ -20,20 +21,8 @@ func generate(t *testing.T, files map[string]string, build string) (language.Gen
 	t.Helper()
 	root := t.TempDir()
 	dir := filepath.Join(root, "pkg", "greet")
-	var regular []string
-	for name, content := range files {
-		path := filepath.Join(dir, filepath.FromSlash(name))
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		if !strings.Contains(name, "/") {
-			regular = append(regular, name)
-		}
-	}
-	args := language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: dir, Rel: "pkg/greet", RegularFiles: regular}
+	regular := treetest.Write(t, dir, files)
+	args := language.GenerateArgs{Config: &config.Config{RepoRoot: root, ValidBuildFileNames: config.DefaultValidBuildFileNames, Exts: map[string]interface{}{}}, Dir: dir, Rel: "pkg/greet", RegularFiles: regular}
 	if build != "" {
 		f, err := rule.LoadData(filepath.Join(dir, "BUILD.bazel"), "pkg/greet", []byte(build))
 		if err != nil {
@@ -41,6 +30,7 @@ func generate(t *testing.T, files map[string]string, build string) (language.Gen
 		}
 		args.File = f
 	}
+	common.ConfigureExcludes(args.Config, args.Rel, args.File)
 	lang := NewLanguage()
 	lm := lang.(language.LifecycleManager)
 	lm.Before(context.Background())
@@ -134,6 +124,9 @@ func TestGenerateErrors(t *testing.T) {
 		"missing part": {map[string]string{"pubspec.yaml": pubspec, "lib/a.dart": "part 'a.g.dart';\n"}, "", "hand-write the generator rule"},
 		"nested build": {map[string]string{"pubspec.yaml": pubspec, "lib/a.dart": "", "lib/sub/BUILD.bazel": "", "lib/sub/b.dart": ""}, "", "own BUILD file"},
 		"bad scheme":   {map[string]string{"pubspec.yaml": pubspec, "lib/a.dart": "import 'https://x/y.dart';\n"}, "", "unsupported URI"},
+		"no path":      {map[string]string{"pubspec.yaml": pubspec, "lib/a.dart": "import 'package:/x.dart';\n"}, "", "malformed URI"},
+		"outside":      {map[string]string{"pubspec.yaml": pubspec, "lib/a.dart": "import '../../x.dart';\n"}, "", "leaves the package"},
+		"missing file": {map[string]string{"pubspec.yaml": pubspec, "lib/a.dart": "import 'gone.dart';\n"}, "", "does not exist"},
 		"syntax":       {map[string]string{"pubspec.yaml": pubspec, "lib/a.dart": "import ;;; @@\n"}, "", "lib/a.dart"},
 		"bad pubspec":  {map[string]string{"pubspec.yaml": "version: 1\n", "lib/a.dart": ""}, "", "no name"},
 	} {
@@ -175,6 +168,16 @@ func TestGenerateShipsRelativelyImportedPackageFiles(t *testing.T) {
 		if got := result.Imports[i].(common.ImportSet).Names; strings.Join(got, ",") != "greet" {
 			t.Errorf("%s imports %v, want the library that ships lib/src/a.dart", r.Name(), got)
 		}
+	}
+}
+
+func TestGenerateKeepsSourcesNextToADirectoryNamedBuild(t *testing.T) {
+	result, errs := generate(t, map[string]string{"pubspec.yaml": pubspec, "lib/a.dart": "", "lib/sub/b.dart": "", "lib/sub/BUILD/notes.txt": ""}, "")
+	if len(errs) > 0 {
+		t.Fatalf("errors: %v", errs)
+	}
+	if got := summary(result); strings.Join(got, "\n") != "dart_library greet main= srcs=lib/a.dart,lib/sub/b.dart" {
+		t.Errorf("got %v, want lib/sub in the library", got)
 	}
 }
 
@@ -311,7 +314,7 @@ func TestDartFilesFollowsSymlinks(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			root := linkTree(t, tc.files, tc.links)
-			got, err := dartFiles(filepath.Join(root, "pkg"), "lib", nil)
+			got, err := dartFiles(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, "pkg"), Rel: "pkg"}, "lib")
 			if err != nil {
 				t.Fatal(err)
 			}

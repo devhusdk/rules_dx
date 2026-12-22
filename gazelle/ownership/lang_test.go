@@ -3,11 +3,15 @@ package ownership
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"unicode/utf16"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
+	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
+	"github.com/devhusdk/rules_dx/gazelle/common/linktest"
 )
 
 func TestNames(t *testing.T) {
@@ -231,4 +235,181 @@ func TestOCIQualityNamesTheBuildFileByBaseName(t *testing.T) {
 		}
 	}
 	t.Fatalf("generated %d rules, want an %s", len(result.Gen), ociQualityKind)
+}
+
+const testMsixManifest = `<Package><Identity Name="Demo" Publisher="CN=Demo" Version="1.0.0.0"/><Properties><Logo>logo.png</Logo></Properties></Package>`
+
+func msixArgs(t *testing.T, manifest string) language.GenerateArgs {
+	t.Helper()
+	args := fixture.Args(t, "pkg/demo", map[string]string{"pkg/demo/" + msixManifest: manifest}, []string{"LICENSE", msixManifest, "logo.png"})
+	args.OtherGen = []*rule.Rule{rule.NewRule("rust_binary", "demo")}
+	return args
+}
+
+func TestGenerateReportsAnUnreadableMsixManifest(t *testing.T) {
+	fixture.CheckReads(t, NewLanguage, "pkg/demo/"+msixManifest, func(t *testing.T) language.GenerateArgs {
+		return msixArgs(t, testMsixManifest)
+	})
+}
+
+func TestGenerateSkipsDirectoriesNamedLikeSources(t *testing.T) {
+	for _, name := range []string{"conf.yaml", "greet.f90"} {
+		t.Run(name, func(t *testing.T) {
+			lang := NewLanguage()
+			result := fixture.Generate(t, lang, map[string]string{"pkg/demo/" + name + "/file": ""}, []string{name})
+			if len(result.Gen) != 0 {
+				t.Errorf("generated %d rules, want none", len(result.Gen))
+			}
+			fixture.WantRefusals(t, lang, nil)
+		})
+	}
+}
+
+func TestGenerateRefusesAListedSourceThatIsNotAFile(t *testing.T) {
+	const directory, missing = "charts", "missing"
+	for _, tc := range []struct {
+		name, build, file, target string
+		refused                   bool
+	}{
+		{"link to a directory", `kubernetes_library(name = "kubernetes", srcs = ["conf.yaml"])`, "conf.yaml", directory, true},
+		{"dangling link", `kubernetes_library(name = "kubernetes", srcs = ["conf.yaml"])`, "conf.yaml", missing, true},
+		{"next to another source", `kubernetes_library(name = "kubernetes", srcs = ["conf.yaml", "pod.yaml"])`, "conf.yaml", directory, true},
+		{"own label", `kubernetes_library(name = "kubernetes", srcs = [":conf.yaml"])`, "conf.yaml", directory, true},
+		{"own full label", `kubernetes_library(name = "kubernetes", srcs = ["//pkg/demo:conf.yaml"])`, "conf.yaml", directory, true},
+		{"rule with its own name", `kubernetes_library(name = "config", srcs = ["conf.yaml"])`, "conf.yaml", directory, true},
+		{"select", `kubernetes_library(name = "kubernetes", srcs = select({"//conditions:default": ["conf.yaml"]}))`, "conf.yaml", directory, true},
+		{"Fortran source", `fortran_library(name = "fortran", srcs = ["greet.f90"])`, "greet.f90", directory, true},
+		{"generated file", `genrule(name = "gen", outs = ["conf.yaml"], cmd = "")
+kubernetes_library(name = "kubernetes", srcs = ["conf.yaml"])`, "conf.yaml", missing, false},
+		{"own label of a missing file", `kubernetes_library(name = "kubernetes", srcs = [":conf.yaml"])`, "conf.yaml", missing, false},
+		{"target", `genrule(name = "conf.yaml", cmd = "")
+kubernetes_library(name = "kubernetes", srcs = [":conf.yaml"])`, "conf.yaml", directory, false},
+		{"label in another package", `kubernetes_library(name = "kubernetes", srcs = ["//other:conf.yaml"])`, "conf.yaml", directory, false},
+		{"glob", `kubernetes_library(name = "kubernetes", srcs = glob(["*.yaml"]))`, "conf.yaml", directory, false},
+		{"another kind", `filegroup(name = "config", srcs = ["conf.yaml"])`, "conf.yaml", directory, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			args := fixture.Args(t, "pkg/demo", map[string]string{
+				"pkg/demo/BUILD.bazel":         tc.build,
+				"pkg/demo/pod.yaml":            "apiVersion: v1\nkind: Pod\n",
+				"pkg/demo/" + directory + "/a": "",
+			}, []string{tc.file, "pod.yaml"})
+			linktest.Link(t, tc.target, filepath.Join(args.Dir, tc.file))
+			file, err := rule.LoadFile(filepath.Join(args.Dir, "BUILD.bazel"), args.Rel)
+			if err != nil {
+				t.Fatal(err)
+			}
+			args.File = file
+			lang := NewLanguage()
+			result := lang.GenerateRules(args)
+			var want []string
+			if tc.refused {
+				want = []string{"ownership: pkg/demo: read " + tc.file + ": "}
+			} else if len(result.Empty) != 0 {
+				t.Errorf("removed %d rules, want none", len(result.Empty))
+			}
+			fixture.WantRefusals(t, lang, want)
+		})
+	}
+}
+
+func utf16Text(text string, unit func(uint16) []byte) string {
+	var out strings.Builder
+	for _, u := range utf16.Encode([]rune("\ufeff" + text)) {
+		out.Write(unit(u))
+	}
+	return out.String()
+}
+
+func TestGenerateDecodesTheMsixManifest(t *testing.T) {
+	manifest := func(encoding, name string) string {
+		return `<?xml version="1.0" encoding="` + encoding + `"?><Package><Identity Name="Demo" Publisher="CN=` + name + `" Version="1.0.0.0"/><Properties><Logo>logo.png</Logo></Properties></Package>`
+	}
+	for _, tc := range []struct{ name, content string }{
+		{"UTF-8", manifest("utf-8", "Søren")},
+		{"UTF-8 with a BOM", "\ufeff" + manifest("utf-8", "Søren")},
+		{"UTF-16 little endian", utf16Text(manifest("utf-16", "Søren"), func(u uint16) []byte { return []byte{byte(u), byte(u >> 8)} })},
+		{"UTF-16 big endian", utf16Text(manifest("utf-16", "Søren"), func(u uint16) []byte { return []byte{byte(u >> 8), byte(u)} })},
+		{"windows-1252", manifest("windows-1252", "S\xf8ren")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			lang := NewLanguage()
+			result := lang.GenerateRules(msixArgs(t, tc.content))
+			fixture.WantRefusals(t, lang, nil)
+			if len(result.Gen) != 1 || result.Gen[0].AttrString("publisher") != "CN=Søren" {
+				t.Fatalf("generated %+v, want one %s published by CN=Søren", result.Gen, msixKind)
+			}
+		})
+	}
+}
+
+func TestHandwrittenMsixPackage(t *testing.T) {
+	const handwritten = "msix_package(name = \"installer\", binary = \":demo\", identity_name = \"Demo\")\n"
+	const generated = "msix_package(name = \"demo_msix\", binary = \":demo\", identity_name = \"Demo\")\n"
+	const malformed = "<Package>"
+	refusal := []string{"parse " + msixManifest + ": "}
+	for _, tc := range []struct {
+		name, build, manifest string
+		want                  string
+		refusals              []string
+	}{
+		{"none", "", testMsixManifest, "demo_msix", nil},
+		{"handwritten", handwritten, testMsixManifest, "", nil},
+		{"handwritten beside a malformed manifest", handwritten, malformed, "", nil},
+		{"generated", generated, testMsixManifest, "demo_msix", nil},
+		{"both", handwritten + generated, testMsixManifest, "demo_msix", nil},
+		{"generated beside a malformed manifest", generated, malformed, "", refusal},
+		{"both beside a malformed manifest", handwritten + generated, malformed, "", refusal},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			args := msixArgs(t, tc.manifest)
+			file, err := rule.LoadData(filepath.Join(args.Dir, "BUILD.bazel"), args.Rel, []byte(tc.build))
+			if err != nil {
+				t.Fatal(err)
+			}
+			args.File = file
+			lang := NewLanguage()
+			var names []string
+			for _, r := range lang.GenerateRules(args).Gen {
+				names = append(names, r.Name())
+			}
+			if got := strings.Join(names, " "); got != tc.want {
+				t.Errorf("generated %q, want %q", got, tc.want)
+			}
+			fixture.WantRefusals(t, lang, tc.refusals)
+		})
+	}
+}
+
+func TestGenerateReportsAMalformedMsixManifest(t *testing.T) {
+	for _, tc := range []struct{ name, content, problem string }{
+		{"unclosed", "<Package>", ""},
+		{"UTF-8 declared as UTF-16", `<?xml version="1.0" encoding="utf-16"?><Package/>`, `xml: opening charset "utf-16": the content is not UTF-16`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			lang := NewLanguage()
+			lang.GenerateRules(msixArgs(t, tc.content))
+			fixture.WantRefusal(t, fixture.Refusal(t, lang), "ownership: pkg/demo: parse "+msixManifest+": "+tc.problem)
+		})
+	}
+}
+
+func TestFortranSelfContainedNeedsEverySource(t *testing.T) {
+	sources := map[string]string{"plain.f90": "module plain\nend module plain\n", "uses.f90": "module uses\n  use other\nend module uses\n"}
+	read := func(name string) ([]byte, bool) {
+		content, ok := sources[name]
+		return []byte(content), ok
+	}
+	for _, tc := range []struct {
+		srcs []string
+		want bool
+	}{
+		{[]string{"plain.f90"}, true},
+		{[]string{"plain.f90", "uses.f90"}, false},
+		{[]string{"plain.f90", "unread.f90"}, false},
+	} {
+		if got := fortranSelfContained(tc.srcs, read); got != tc.want {
+			t.Errorf("fortranSelfContained(%v) = %v, want %v", tc.srcs, got, tc.want)
+		}
+	}
 }

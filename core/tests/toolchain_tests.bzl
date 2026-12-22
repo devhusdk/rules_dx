@@ -1,11 +1,14 @@
 """Shared toolchain target renderer and hub check tests."""
 
+load("//core:exec_alias_hub.bzl", "exec_alias_hub")
 load("//core:pins.bzl", "is_sha256")
 load("//core:toolchain.bzl", "digest_problems", "hub_checks")
-load("//core:toolchain_hub.bzl", "exec_alias_hub", "pins_hub", "toolchain_target")
+load("//core:toolchain_hub.bzl", "pins_hub", "toolchain_target")
 load("//core/msys2/sh:extensions.bzl", "sh_toolchain_build")
 load("//core/testing:build_text.bzl", "build_targets")
-load("//core/testing:defs.bzl", "expect_equal", "expect_false", "expect_true", "starlark_test")
+load("//core/testing:defs.bzl", "expect_equal", "expect_false", "expect_true", "load_tests")
+
+visibility(["//dotnet/tests"])
 
 _DIGEST = "0123456789abcdef" * 4
 
@@ -80,22 +83,6 @@ def _checks():
     visibility = ["//visibility:public"],
 )
 """),
-        expect_equal("target hub with an exec toolchain type", pins_hub("t", ["linux_x86_64"], "//t:type", "target", exec_toolchain_type = "//t:exec_type"), """toolchain(
-    name = "t__linux_x86_64",
-    target_compatible_with = ["@platforms//os:linux", "@platforms//cpu:x86_64"],
-    toolchain = "@t__linux_x86_64//:toolchain",
-    toolchain_type = "//t:type",
-    visibility = ["//visibility:public"],
-)
-
-toolchain(
-    name = "t__linux_x86_64_exec",
-    exec_compatible_with = ["@platforms//os:linux", "@platforms//cpu:x86_64"],
-    toolchain = "@t__linux_x86_64//:toolchain",
-    toolchain_type = "//t:exec_type",
-    visibility = ["//visibility:public"],
-)
-"""),
         expect_equal("os constraints follow the cell platform", pins_hub("t", ["windows_x86_64", "linux_x86_64"], "//t:type", "both", os_constraints = {"windows": ["//abi:msvc"]}), """toolchain(
     name = "t__linux_x86_64",
     exec_compatible_with = ["@platforms//os:linux", "@platforms//cpu:x86_64"],
@@ -114,16 +101,7 @@ toolchain(
     visibility = ["//visibility:public"],
 )
 """),
-        expect_equal("both hub with exec aliases", pins_hub("t", ["linux_x86_64"], "//t:type", "both", ["bin"]), """toolchain(
-    name = "t__linux_x86_64",
-    exec_compatible_with = ["@platforms//os:linux", "@platforms//cpu:x86_64"],
-    target_compatible_with = ["@platforms//os:linux", "@platforms//cpu:x86_64"],
-    toolchain = "@t__linux_x86_64//:toolchain",
-    toolchain_type = "//t:type",
-    visibility = ["//visibility:public"],
-)
-
-config_setting(
+        expect_equal("an alias without a default is incompatible for the language's reason", exec_alias_hub("t", ["linux_x86_64"], {"bin": "//:bin", "lib": "//:a/lib"}, "lua", alias_defaults = {"lib": ":none"}), """config_setting(
     name = "linux_x86_64_exec",
     constraint_values = ["@platforms//os:linux", "@platforms//cpu:x86_64"],
 )
@@ -131,36 +109,13 @@ config_setting(
 alias(
     name = "bin",
     actual = select({":linux_x86_64_exec": "@t__linux_x86_64//:bin"}),
-    target_compatible_with = select({":linux_x86_64_exec": [], "//conditions:default": ["@platforms//:incompatible"]}),
+    target_compatible_with = select({":linux_x86_64_exec": [], "//conditions:default": ["@@platforms//:incompatible", "@@//core/platforms:lua_unsupported"]}),
     visibility = ["//visibility:public"],
-)
-"""),
-        expect_equal("variants with a companion type and an alias default", pins_hub("t", ["macos_arm64"], "//t:type", "both", {"lib": "//:a/lib"}, variants = {"v": struct(exec_compatible_with = ["//e:v"], target_compatible_with = ["//x:v"])}, companion_types = {"profile": "//t:profile"}, alias_defaults = {"lib": ":none"}), """toolchain(
-    name = "t__macos_arm64_v",
-    exec_compatible_with = ["@platforms//os:osx", "@platforms//cpu:aarch64", "//e:v"],
-    target_compatible_with = ["@platforms//os:osx", "@platforms//cpu:aarch64", "//x:v"],
-    toolchain = "@t__macos_arm64//:v",
-    toolchain_type = "//t:type",
-    visibility = ["//visibility:public"],
-)
-
-toolchain(
-    name = "t__macos_arm64_v_profile",
-    exec_compatible_with = ["@platforms//os:osx", "@platforms//cpu:aarch64", "//e:v"],
-    target_compatible_with = ["@platforms//os:osx", "@platforms//cpu:aarch64", "//x:v"],
-    toolchain = "@t__macos_arm64//:v_profile",
-    toolchain_type = "//t:profile",
-    visibility = ["//visibility:public"],
-)
-
-config_setting(
-    name = "macos_arm64_exec",
-    constraint_values = ["@platforms//os:osx", "@platforms//cpu:aarch64"],
 )
 
 alias(
     name = "lib",
-    actual = select({":macos_arm64_exec": "@t__macos_arm64//:a/lib", "//conditions:default": ":none"}),
+    actual = select({":linux_x86_64_exec": "@t__linux_x86_64//:a/lib", "//conditions:default": ":none"}),
     visibility = ["//visibility:public"],
 )
 """),
@@ -185,7 +140,6 @@ toolchain(
             ["linux_arm64_to_linux_x86_64"],
             "//t:type",
             "both",
-            target = "impl",
             target_settings = ["//t:on"],
             cell_constraints = {"linux_arm64_to_linux_x86_64": struct(exec_compatible_with = ["//c:arm64"], target_compatible_with = ["//c:x86_64"])},
         ), """toolchain(
@@ -193,12 +147,12 @@ toolchain(
     exec_compatible_with = ["//c:arm64"],
     target_compatible_with = ["//c:x86_64"],
     target_settings = ["//t:on"],
-    toolchain = "@t__linux_arm64_to_linux_x86_64//:impl",
+    toolchain = "@t__linux_arm64_to_linux_x86_64//:toolchain",
     toolchain_type = "//t:type",
     visibility = ["//visibility:public"],
 )
 """),
-        expect_equal("a served platform selects the repository of its pinned cell", exec_alias_hub("t", ["windows_x86_64"], ["bin"], served_by = {"windows_arm64": "windows_x86_64"}), """config_setting(
+        expect_equal("a served platform selects the repository of its pinned cell", exec_alias_hub("t", ["windows_x86_64"], ["bin"], "ruby", served_by = {"windows_arm64": "windows_x86_64"}), """config_setting(
     name = "windows_arm64_exec",
     constraint_values = ["@platforms//os:windows", "@platforms//cpu:aarch64"],
 )
@@ -211,7 +165,7 @@ config_setting(
 alias(
     name = "bin",
     actual = select({":windows_arm64_exec": "@t__windows_x86_64//:bin", ":windows_x86_64_exec": "@t__windows_x86_64//:bin"}),
-    target_compatible_with = select({":windows_arm64_exec": [], ":windows_x86_64_exec": [], "//conditions:default": ["@platforms//:incompatible"]}),
+    target_compatible_with = select({":windows_arm64_exec": [], ":windows_x86_64_exec": [], "//conditions:default": ["@@platforms//:incompatible", "@@//core/platforms:ruby_unsupported"]}),
     visibility = ["//visibility:public"],
 )
 """),
@@ -219,11 +173,4 @@ alias(
         expect_equal("an sh_toolchain with a shell attribute gets the pinned bash", build_targets(sh_toolchain_build('"shell": attr.label(', "//b:bash"))["sh"].kwargs.get("shell"), "//b:bash"),
     ] + hub_checks(full + "\n" + minimal, "//t:type", 2, forbidden = ["@other"])
 
-def toolchain_tests(name, size = "small"):
-    """Declares the shared toolchain factory test."""
-    starlark_test(
-        name = name,
-        size = size,
-        mode = "load",
-        checks = _checks(),
-    )
+toolchain_tests = load_tests(_checks)

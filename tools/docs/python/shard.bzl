@@ -3,6 +3,9 @@
 load("@bazel_skylib//lib:paths.bzl", "paths")
 load("//core:rlocation.bzl", "repo_relative_path")
 load("//core/quality:sources.bzl", "language_helper_admits")
+load("//tools/docs/ir:shard.bzl", "extract_shard_action", "scratch_path")
+
+visibility("private")
 
 def _source_row(file):
     """Returns the candidate row of one source for the griffe driver, or None for other files."""
@@ -64,10 +67,9 @@ def python_shard_action(ctx, info, package, docstyle, stem, driver_tool, extract
     roots.set_param_file_format("multiline")
     roots.add_all(info.imports)
     ctx.actions.write(imports, roots)
-    pyroot = ctx.actions.declare_directory(stem + ".pyroot")
-    root = pyroot.path
     manifest = ctx.actions.declare_file(stem + ".srcs.tsv")
     json = ctx.actions.declare_file(stem + ".griffe.json")
+    root = scratch_path(json, stem, ".pyroot")
     driver = ctx.actions.args()
     driver.add("--root", root)
     driver.add("--package", package)
@@ -83,26 +85,16 @@ def python_shard_action(ctx, info, package, docstyle, stem, driver_tool, extract
         executable = driver_tool,
         arguments = [driver],
         inputs = depset([sources, imports], transitive = [info.transitive_sources]),
-        outputs = [json, manifest, pyroot],
+        outputs = [json, manifest],
         mnemonic = "DxDocsGriffe",
         progress_message = "Reading Python API docs for %{label}",
         use_default_shell_env = False,
     )
-    shard = ctx.actions.declare_file(stem + ".ir.pb")
-    extract = ctx.actions.args()
-    extract.add("python_extract")
-    extract.add("--json", json)
-    extract.add("--package", package)
-    extract.add("--root", root)
-    extract.add("--srcs", manifest)
-    extract.add("--out", shard)
-    ctx.actions.run(
-        executable = extract_tool,
-        arguments = [extract],
-        inputs = [json, manifest],
-        outputs = [shard],
-        mnemonic = "DxDocsPythonExtract",
-        progress_message = "Extracting Python API docs for %{label}",
-        use_default_shell_env = False,
-    )
+    flags = [
+        ("--json", json),
+        ("--package", package),
+        ("--root", root),
+        ("--srcs", manifest),
+    ]
+    shard = extract_shard_action(ctx, extract_tool, stem, "python_extract", "Python", flags, [json, manifest])
     return struct(json = json, manifest = manifest, package = package, shard = shard)

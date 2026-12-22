@@ -21,7 +21,7 @@ pub mod swiftpm;
 
 use alloc::collections::BTreeMap;
 use core::cmp::Ordering;
-use dx_error::DxError;
+use dx_error::{DxError, ErrorKind, Location};
 use dx_semver::Version;
 
 pub trait Fetch {
@@ -35,6 +35,11 @@ pub trait Fetch {
         Err(DxError::failure("this fetcher cannot download files"))
     }
     fn get(&self, url: &str) -> Result<String, DxError>;
+
+    #[inline]
+    fn get_gzip(&self, _url: &str) -> Result<String, DxError> {
+        Err(DxError::failure("this fetcher cannot read gzip files"))
+    }
 }
 
 impl<F: Fn(&str) -> Result<String, DxError>> Fetch for F {
@@ -50,6 +55,11 @@ impl<F: Fn(&str) -> Result<String, DxError>> Fetch for F {
 
     #[inline]
     fn get(&self, url: &str) -> Result<String, DxError> {
+        self(url)
+    }
+
+    #[inline]
+    fn get_gzip(&self, url: &str) -> Result<String, DxError> {
         self(url)
     }
 }
@@ -68,6 +78,7 @@ pub struct Candidate {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct LookupError {
+    pub location: Option<Location>,
     pub package: String,
     pub reason: String,
     pub set: String,
@@ -85,8 +96,38 @@ pub struct Overridden {
 pub struct Findings {
     pub candidates: Vec<Candidate>,
     pub errors: Vec<LookupError>,
+    pub io_failed: bool,
     pub overridden: Vec<Overridden>,
     pub unknown: Vec<LookupError>,
+}
+
+impl Findings {
+    #[inline]
+    pub fn fail(&mut self, set: &str, package: &str, error: &DxError) {
+        self.io_failed |= error.kind() == ErrorKind::Infra;
+        self.errors.push(LookupError {
+            location: error.location().cloned(),
+            package: package.to_owned(),
+            reason: error.message().to_owned(),
+            set: set.to_owned(),
+        });
+    }
+
+    #[inline]
+    pub fn merge(&mut self, from: Self) {
+        let Self {
+            candidates,
+            errors,
+            io_failed,
+            overridden,
+            unknown,
+        } = from;
+        self.candidates.extend(candidates);
+        self.errors.extend(errors);
+        self.io_failed |= io_failed;
+        self.overridden.extend(overridden);
+        self.unknown.extend(unknown);
+    }
 }
 
 pub(crate) struct Latest {
@@ -106,6 +147,7 @@ pub enum Registry {
     Go,
     Hackage,
     Hex,
+    Image,
     JuliaGeneral,
     LuaRocksOrg,
     Maven,
@@ -123,8 +165,9 @@ pub enum Registry {
 impl Registry {
     #[must_use]
     #[inline]
-    pub fn url(self, package: &str) -> String {
-        match self {
+    pub fn url(self, package: &str) -> Option<String> {
+        let url = match self {
+            Self::Image => return None,
             Self::Bcr => format!("https://registry.bazel.build/modules/{package}"),
             Self::Hackage => format!("https://hackage.haskell.org/package/{package}"),
             Self::Crates => format!("https://crates.io/crates/{package}"),
@@ -150,7 +193,8 @@ impl Registry {
             Self::LuaRocksOrg => format!("https://luarocks.org/search?q={package}"),
             Self::GitHub => format!("https://github.com/{package}/releases"),
             Self::BazelReleases => "https://github.com/bazelbuild/bazel/releases".to_owned(),
-        }
+        };
+        Some(url)
     }
 }
 
@@ -208,6 +252,7 @@ pub(crate) fn compare_declared(
             Ok(None) => continue,
             Err(reason) => {
                 found.errors.push(LookupError {
+                    location: None,
                     package,
                     reason: reason.to_string(),
                     set: set.to_owned(),
@@ -241,6 +286,10 @@ pub(crate) fn unquote(text: &str) -> Option<&str> {
     text.strip_prefix(quote)?
         .split_once(quote)
         .map(|(inside, _)| inside)
+}
+
+pub(crate) fn strip_build(version: &str) -> String {
+    version.split('+').next().unwrap_or(version).to_owned()
 }
 
 pub(crate) fn semver_cmp(left: &str, right: &str) -> Ordering {
@@ -321,7 +370,7 @@ mod tests {
 
     #[test]
     fn registry_urls_for_every_ecosystem() {
-        let url = |right: Registry, path: &str| right.url(path);
+        let url = |right: Registry, path: &str| right.url(path).expect("url");
         assert_eq!(
             url(Registry::Go, "golang.org/x/text"),
             "https://pkg.go.dev/golang.org/x/text"

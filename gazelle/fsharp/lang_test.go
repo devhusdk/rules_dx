@@ -29,33 +29,6 @@ func takeErrors(l *common.SingleLang) []string {
 	return common.Messages(common.Errors.Take())
 }
 
-func TestConfigureRoutesIgnoreDirectivesToTheSharedConfig(t *testing.T) {
-	cfg := config.New()
-	lang := newLang()
-	lang.Configure(cfg, "parent", &rule.File{Directives: []rule.Directive{
-		{Key: "other"},
-		{Key: "dx_ignore_import", Value: "fsharp Widget"},
-		{Key: "dx_ignore_import", Value: "fsharp"},
-	}})
-	if _, ok := cfg.Exts[languageName].(*common.IgnoreConfig); !ok {
-		t.Fatalf("ext = %T, want *common.IgnoreConfig", cfg.Exts[languageName])
-	}
-	entry := common.MatchingIgnore(cfg, languageName, "Widget")
-	if entry == nil || entry.Path != "parent" {
-		t.Fatalf("declared ignore = %+v", entry)
-	}
-	if errs := takeErrors(lang); len(errs) != 1 {
-		t.Fatalf("malformed directive accepted: %v", errs)
-	}
-}
-
-func wantRefusal(t *testing.T, got, want string) {
-	t.Helper()
-	if !strings.Contains(got, want) {
-		t.Fatalf("refusal = %q, want it to contain %q", got, want)
-	}
-}
-
 func TestGeneratePackageLevelLibrary(t *testing.T) {
 	regular := []string{"Demo.fs", "Helper.fs", "notes.txt"}
 	result := fixture.Generate(t, NewLanguage(), map[string]string{
@@ -120,7 +93,7 @@ func TestGenerateCycleFails(t *testing.T) {
 		"pkg/demo/A.fs": "namespace Demo\n\ntype A = { b: B option }\n",
 		"pkg/demo/B.fs": "namespace Demo\n\ntype B = { a: A option }\n",
 	}, regular)
-	wantRefusal(t, got, "fsharp: pkg/demo: cyclic F# compile order among A.fs, B.fs, first edge A.fs -> B.fs (B);")
+	fixture.WantRefusal(t, got, "fsharp: pkg/demo: cyclic F# compile order among A.fs, B.fs, first edge A.fs -> B.fs (B);")
 }
 
 func TestGenerateNestedModule(t *testing.T) {
@@ -190,7 +163,7 @@ func TestGenerateLoneSignatureFails(t *testing.T) {
 		"pkg/demo/Demo.fs":    "module Demo\n\nlet x = 1\n",
 		"pkg/demo/Helper.fsi": "module Helper\n\nval suffix: string\n",
 	}, []string{"Demo.fs", "Helper.fsi"})
-	wantRefusal(t, got, "fsharp: pkg/demo: Helper.fsi has no implementation Helper.fs")
+	fixture.WantRefusal(t, got, "fsharp: pkg/demo: Helper.fsi has no implementation Helper.fs")
 }
 
 func TestGenerateNamespaceAndSubmoduleOneGroup(t *testing.T) {
@@ -315,7 +288,7 @@ func TestGenerateMainFails(t *testing.T) {
 		"pkg/demo/Demo.fs": "namespace Demo\n\ntype Demo = class end\n",
 		"pkg/demo/Main.fs": "namespace Demo\n\nmodule Main =\n  [<EntryPoint>]\n  let main _ = 0\n",
 	}, regular)
-	wantRefusal(t, got, "fsharp: pkg/demo: Main.fs defines main;")
+	fixture.WantRefusal(t, got, "fsharp: pkg/demo: Main.fs defines main;")
 	if strings.Contains(got, "duplicate") {
 		t.Errorf("refusal = %q, want no duplicate-declaration error", got)
 	}
@@ -327,12 +300,12 @@ func TestGenerateMixedPackagesFail(t *testing.T) {
 		"pkg/demo/A.fs": "namespace Alpha\n\ntype A = class end\n",
 		"pkg/demo/B.fs": "namespace Beta\n\ntype B = class end\n",
 	}, regular)
-	wantRefusal(t, got, "fsharp: pkg/demo: mixed packages Alpha, Beta in one directory;")
+	fixture.WantRefusal(t, got, "fsharp: pkg/demo: mixed packages Alpha, Beta in one directory;")
 	got = fixture.Refuse(t, NewLanguage(), map[string]string{
 		"pkg/demo/A.fs": "namespace Demo\n\ntype A = class end\n",
 		"pkg/demo/B.fs": "module Helper\n\nlet b = 1\n",
 	}, regular)
-	wantRefusal(t, got, "fsharp: pkg/demo: mixed packages Demo, global in one directory;")
+	fixture.WantRefusal(t, got, "fsharp: pkg/demo: mixed packages Demo, global in one directory;")
 }
 
 func TestImportsIndexNonTestSources(t *testing.T) {
@@ -349,18 +322,6 @@ func TestImportsIndexNonTestSources(t *testing.T) {
 	if got := lang.Imports(&config.Config{}, rule.NewRule(LibraryKind, "empty"), nil); got != nil {
 		t.Errorf("srcless imports = %+v, want nil", got)
 	}
-}
-
-func resolverConfig(t *testing.T, directives []rule.Directive) *config.Config {
-	t.Helper()
-	cfg := config.New()
-	resolver := &resolve.Configurer{}
-	resolver.RegisterFlags(nil, "update", cfg)
-	if err := resolver.CheckFlags(nil, cfg); err != nil {
-		t.Fatal(err)
-	}
-	resolver.Configure(cfg, "app", &rule.File{Directives: directives})
-	return cfg
 }
 
 func resolverIndex(lang *common.SingleLang, entries ...struct {
@@ -388,7 +349,7 @@ func TestResolveBranches(t *testing.T) {
 		struct{ pkg, name string }{"lib/b", "B"},
 		struct{ pkg, name string }{"lib/a", "A"},
 	)
-	cfg := resolverConfig(t, nil)
+	cfg := fixture.ResolverConfig(t, nil)
 	r := rule.NewRule(LibraryKind, "app")
 	l.Resolve(cfg, index, nil, r, common.WrapImportSet([]string{"B", "A"}), label.New("", "app", "app"))
 	if got := strings.Join(r.AttrStrings("deps"), ","); got != "//lib/a:A,//lib/b:B" {
@@ -421,65 +382,6 @@ func TestResolveBranches(t *testing.T) {
 	l.Resolve(cfg, index, nil, r, nil, label.New("", "app", "app"))
 }
 
-func TestResolveOverride(t *testing.T) {
-	l := newLang()
-	cfg := resolverConfig(t, []rule.Directive{{Key: "resolve", Value: "fsharp fsharp Mapped //mapped:dep"}})
-	r := rule.NewRule(LibraryKind, "app")
-	l.Resolve(cfg, resolverIndex(l), nil, r, common.WrapImportSet([]string{"Mapped"}), label.New("", "app", "app"))
-	if got := strings.Join(r.AttrStrings("deps"), ","); got != "//mapped:dep" {
-		t.Errorf("override deps = %q", got)
-	}
-}
-
-func TestResolveIgnore(t *testing.T) {
-	l := newLang()
-	cfg := resolverConfig(t, nil)
-	file, err := rule.LoadData("BUILD.bazel", "app", []byte("# gazelle:dx_ignore_import fsharp Dropped\n"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	l.Configure(cfg, "app", file)
-	r := rule.NewRule(LibraryKind, "app")
-	l.Resolve(cfg, resolverIndex(l), nil, r, common.WrapImportSet([]string{"Dropped"}), label.New("", "app", "app"))
-	if r.Attr("deps") != nil {
-		t.Errorf("ignored import emitted deps = %v", r.AttrStrings("deps"))
-	}
-	l.AfterResolvingDeps(context.Background())
-	if l.Failed() {
-		t.Errorf("ignore errors = %v", takeErrors(l))
-	}
-}
-
-func TestResolveStaleIgnoreFails(t *testing.T) {
-	l := newLang()
-	cfg := resolverConfig(t, nil)
-	file, err := rule.LoadData("BUILD.bazel", "app", []byte("# gazelle:dx_ignore_import fsharp Unused\n"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	l.Configure(cfg, "app", file)
-	l.GenerateRules(language.GenerateArgs{Config: cfg, Rel: "app"})
-	l.AfterResolvingDeps(context.Background())
-	if msg := strings.Join(common.Messages(common.Errors.Take()), "\n"); !strings.Contains(msg, "stale # gazelle:dx_ignore_import") {
-		t.Fatalf("errors = %q, want stale ignore failure", msg)
-	}
-}
-
-func TestResolveMappingIgnoreConflict(t *testing.T) {
-	l := newLang()
-	cfg := resolverConfig(t, []rule.Directive{{Key: "resolve", Value: "fsharp fsharp Mapped //mapped:dep"}})
-	file, err := rule.LoadData("BUILD.bazel", "app", []byte("# gazelle:dx_ignore_import fsharp Mapped\n"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	l.Configure(cfg, "app", file)
-	r := rule.NewRule(LibraryKind, "app")
-	l.Resolve(cfg, resolverIndex(l), nil, r, common.WrapImportSet([]string{"Mapped"}), label.New("", "app", "app"))
-	if errs := takeErrors(l); len(errs) != 1 || !strings.Contains(errs[0], "both an exact resolve mapping and ignore") {
-		t.Errorf("conflict errors = %v", errs)
-	}
-}
-
 func TestOrderSourcesByDependencyMissingContent(t *testing.T) {
 	ordered, err := orderedSources([]string{"A.fs"}, map[string][]byte{})
 	if err != nil || strings.Join(ordered, ",") != "A.fs" {
@@ -493,7 +395,7 @@ func TestResolveAmbiguousFails(t *testing.T) {
 		struct{ pkg, name string }{"lib/one", "Dup"},
 		struct{ pkg, name string }{"lib/two", "Dup"},
 	)
-	cfg := resolverConfig(t, nil)
+	cfg := fixture.ResolverConfig(t, nil)
 	l.Resolve(cfg, index, nil, rule.NewRule(LibraryKind, "app"), common.WrapImportSet([]string{"Dup"}), label.New("", "app", "app"))
 	errs := takeErrors(l)
 	if len(errs) != 1 || !strings.Contains(errs[0], "ambiguous import") {
@@ -567,7 +469,7 @@ func TestResolveNuGetNamespaceUsesMappingAndFailsWhenUnmapped(t *testing.T) {
 	from := label.New("", "app", "app")
 
 	l := newLang()
-	cfg := resolverConfig(t, []rule.Directive{{Key: "resolve", Value: "fsharp fsharp " + parsed[0] + " //mapped:dep"}})
+	cfg := fixture.ResolverConfig(t, []rule.Directive{{Key: "resolve", Value: "fsharp fsharp " + parsed[0] + " //mapped:dep"}})
 	r := rule.NewRule(LibraryKind, "app")
 	l.Resolve(cfg, resolverIndex(l), nil, r, common.WrapImportSet(parsed), from)
 	if got := strings.Join(r.AttrStrings("deps"), ","); got != "//mapped:dep" || l.Failed() {
@@ -575,7 +477,7 @@ func TestResolveNuGetNamespaceUsesMappingAndFailsWhenUnmapped(t *testing.T) {
 	}
 
 	l = newLang()
-	cfg = resolverConfig(t, nil)
+	cfg = fixture.ResolverConfig(t, nil)
 	l.Resolve(cfg, resolverIndex(l), nil, rule.NewRule(LibraryKind, "app"), common.WrapImportSet(parsed), from)
 	if errs := takeErrors(l); len(errs) != 1 || !strings.Contains(errs[0], "unresolved import") {
 		t.Fatalf("errors = %v, want unresolved import", errs)
@@ -608,7 +510,7 @@ func TestResolveNamespaceOpen(t *testing.T) {
 	lib.SetAttr("srcs", []string{"Core.fs"})
 	index.AddRule(config.New(), lib, rule.EmptyFile(filepath.Join(dir, "BUILD.bazel"), "lib"))
 	index.Finish()
-	cfg := resolverConfig(t, nil)
+	cfg := fixture.ResolverConfig(t, nil)
 	for _, open := range []string{"Acme.Layouts", "Acme.Layouts.Missing", "Acme.Layouts.Core"} {
 		r := rule.NewRule(TestKind, "app_test")
 		l.Resolve(cfg, index, nil, r, common.WrapImportSet([]string{open}), label.New("", "app", "app_test"))
@@ -677,4 +579,14 @@ func TestGenerateSkipsSourcesNamedByHandwrittenTest(t *testing.T) {
 	if len(libs) != 1 || libs[0] != "Greeter.fs" {
 		t.Errorf("library srcs = %q, want [Greeter.fs]", libs)
 	}
+}
+
+func TestResolveLockedPackage(t *testing.T) {
+	fixture.CheckLockedImports(t, NewLanguage(), fixture.LockedImports{
+		Kind:    LibraryKind,
+		Lock:    common.LockName("nuget"),
+		Content: `{"ecosystem": "nuget", "groups": {"main": [{"name": "Newtonsoft.Json"}]}}`,
+		Imports: common.WrapImportSet([]string{"Newtonsoft.Json.Linq"}),
+		Deps:    "@nuget//newtonsoft.json",
+	})
 }

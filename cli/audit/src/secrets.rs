@@ -1,6 +1,6 @@
 use core::str;
 use dx_error::DxError;
-use serde_sarif::sarif;
+use dx_sarif::Sarif;
 
 pub const TOOL_ENV_VAR: &str = "DX_GITLEAKS_BIN";
 
@@ -20,7 +20,7 @@ pub(crate) const CONFIG_FLAG: &str = "--config";
 
 pub const CONFIG_FILE_NAME: &str = ".gitleaks.toml";
 
-pub const BASE_CONFIG_PATH: &str = ".dx/config/gitleaks/base.toml";
+const DEFAULT_CONFIG: &str = "[extend]\nuseDefault = true\n";
 
 pub(crate) const IGNORE_PATH_FLAG: &str = "--gitleaks-ignore-path";
 
@@ -73,32 +73,18 @@ pub fn ignored_path_patterns(paths: &[String]) -> Vec<String> {
 }
 
 #[inline]
-pub fn scoped_config(
-    user: Option<&str>,
-    patterns: &[String],
-    base: &str,
-) -> Result<String, DxError> {
-    let mut table = match user {
-        Some(text) => toml::from_str::<toml::Table>(text)
-            .map_err(|error| DxError::failure(format!("invalid {CONFIG_FILE_NAME}: {error}")))?,
-        None => toml::Table::new(),
-    };
-    match table.get("extend") {
-        None if user.is_none() => {}
-        Some(toml::Value::Table(extend))
-            if extend.get("path").and_then(toml::Value::as_str) == Some(BASE_CONFIG_PATH) => {}
-        _ => {
-            return Err(DxError::failure(format!(
-                "{CONFIG_FILE_NAME} must start with [extend] path = \"{BASE_CONFIG_PATH}\""
-            )));
-        }
+pub fn scoped_config(user: Option<&str>, patterns: &[String]) -> Result<String, DxError> {
+    let mut table = toml::from_str::<toml::Table>(user.unwrap_or(DEFAULT_CONFIG))
+        .map_err(|error| DxError::failure(format!("invalid {CONFIG_FILE_NAME}: {error}")))?;
+    let extends_default = table
+        .get("extend")
+        .and_then(|extend| extend.get("useDefault"))
+        .and_then(toml::Value::as_bool);
+    if extends_default != Some(true) {
+        return Err(DxError::failure(format!(
+            "{CONFIG_FILE_NAME} must start with [extend] useDefault = true"
+        )));
     }
-    let mut extend = match table.remove("extend") {
-        Some(toml::Value::Table(extend)) => extend,
-        _ => toml::Table::new(),
-    };
-    extend.extend([("path".to_owned(), toml::Value::String(base.to_owned()))]);
-    table.extend([("extend".to_owned(), toml::Value::Table(extend))]);
     let mut allowlists = match table.remove("allowlists") {
         Some(toml::Value::Array(entries)) => entries,
         Some(other) => {
@@ -165,7 +151,7 @@ fn require_descriptions(text: &str, allowlists: &[toml::Value]) -> Result<(), Dx
 
 #[inline]
 pub fn triage_sarif(text: &str) -> Result<Vec<SecretFinding>, DxError> {
-    let document: sarif::Sarif = serde_json::from_str(text)
+    let document: Sarif = serde_json::from_str(text)
         .map_err(|error| DxError::failure(format!("invalid gitleaks SARIF: {error}")))?;
     let mut findings = Vec::new();
     for run in &document.runs {
@@ -202,8 +188,6 @@ pub fn triage_sarif(text: &str) -> Result<Vec<SecretFinding>, DxError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    const BASE: &str = "/ws/.dx/config/gitleaks/base.toml";
 
     #[test]
     fn resolve_hint_runs_the_prebuilt_dx() {
@@ -283,10 +267,9 @@ mod tests {
     }
 
     #[test]
-    fn scoped_config_without_user_config_extends_the_base() {
-        let config =
-            table(&scoped_config(None, &["^ign(?:/|$)".to_owned()], BASE).expect("config"));
-        assert_eq!(config["extend"]["path"].as_str(), Some(BASE));
+    fn scoped_config_without_user_config_extends_the_default_rules() {
+        let config = table(&scoped_config(None, &["^ign(?:/|$)".to_owned()]).expect("config"));
+        assert_eq!(config["extend"]["useDefault"].as_bool(), Some(true));
         let entries = allowlists(&config);
         assert_eq!(entries.len(), 1);
         assert_eq!(ignored_entry_paths(&entries[0]), vec!["^ign(?:/|$)"]);
@@ -296,13 +279,13 @@ mod tests {
     fn scoped_config_rejects_the_allowlist_table() {
         let user = r#"
 [extend]
-path = ".dx/config/gitleaks/base.toml"
+useDefault = true
 
 [allowlist]
 description = "fixtures"
 regexes = ['''example''']
 "#;
-        let error = scoped_config(Some(user), &["^x$".to_owned()], BASE).expect_err("rejected");
+        let error = scoped_config(Some(user), &["^x$".to_owned()]).expect_err("rejected");
         assert!(error.to_string().contains("use [[allowlists]]"), "{error}");
     }
 
@@ -311,7 +294,7 @@ regexes = ['''example''']
         let user = r#"
 title = "mine"
 [extend]
-path = ".dx/config/gitleaks/base.toml"
+useDefault = true
 
 [[allowlists]]
 description = "fixtures"
@@ -319,7 +302,7 @@ regexTarget = "line"
 regexes = ['''example''']
 paths = ['''docs/.*\.md''']
 "#;
-        let config = table(&scoped_config(Some(user), &["^x$".to_owned()], BASE).expect("config"));
+        let config = table(&scoped_config(Some(user), &["^x$".to_owned()]).expect("config"));
         assert_eq!(config["title"].as_str(), Some("mine"));
         let entries = allowlists(&config);
         assert_eq!(entries.len(), 2);
@@ -332,7 +315,7 @@ paths = ['''docs/.*\.md''']
     fn scoped_config_keeps_user_rules_and_allowlists_and_appends_last() {
         let user = r#"
 [extend]
-path = ".dx/config/gitleaks/base.toml"
+useDefault = true
 disabledRules = ["generic-api-key"]
 
 [[rules]]
@@ -348,8 +331,8 @@ regexes = ['''custom-0''']
 description = "vendored"
 paths = ['''vendor/.*''']
 "#;
-        let config = table(&scoped_config(Some(user), &["^y$".to_owned()], BASE).expect("config"));
-        assert_eq!(config["extend"]["path"].as_str(), Some(BASE));
+        let config = table(&scoped_config(Some(user), &["^y$".to_owned()]).expect("config"));
+        assert_eq!(config["extend"]["useDefault"].as_bool(), Some(true));
         assert_eq!(
             config["extend"]["disabledRules"][0].as_str(),
             Some("generic-api-key")
@@ -365,31 +348,28 @@ paths = ['''vendor/.*''']
 
     #[test]
     fn scoped_config_rejects_invalid_user_config() {
-        let extend = "[extend]\npath = \".dx/config/gitleaks/base.toml\"\n";
+        let extend = "[extend]\nuseDefault = true\n";
         for text in ["[allowlist", "allowlists = 3\n", "allowlist = 3\n"] {
             let text_2 = format!("{text}\n{extend}");
-            drop(scoped_config(Some(&text_2), &["^x$".to_owned()], BASE).unwrap_err());
+            drop(scoped_config(Some(&text_2), &["^x$".to_owned()]).unwrap_err());
         }
     }
 
     #[test]
-    fn scoped_config_requires_the_base_extend() {
-        for text in ["title = \"x\"\n", "[extend]\nuseDefault = true\n"] {
-            let error = scoped_config(Some(text), &[], BASE).expect_err("no base");
-            assert!(
-                error.message().contains(".dx/config/gitleaks/base.toml"),
-                "{error}"
-            );
+    fn scoped_config_requires_the_default_rules() {
+        for text in ["title = \"x\"\n", "[extend]\npath = \"other.toml\"\n"] {
+            let error = scoped_config(Some(text), &[]).expect_err("no default rules");
+            assert!(error.message().contains("useDefault = true"), "{error}");
         }
     }
 
     #[test]
     fn scoped_config_names_the_line_of_an_allowlist_without_a_description() {
-        let user = "[extend]\npath = \".dx/config/gitleaks/base.toml\"\n\n[[allowlists]]\ndescription = \"ok\"\npaths = [\"a\"]\n\n[[allowlists]]\npaths = [\"b\"]\n";
-        let error = scoped_config(Some(user), &[], BASE).expect_err("missing description");
+        let user = "[extend]\nuseDefault = true\n\n[[allowlists]]\ndescription = \"ok\"\npaths = [\"a\"]\n\n[[allowlists]]\npaths = [\"b\"]\n";
+        let error = scoped_config(Some(user), &[]).expect_err("missing description");
         assert!(error.message().starts_with(".gitleaks.toml:8:"), "{error}");
         let blank = user.replace("paths = [\"b\"]", "description = \" \"");
-        let error_2 = scoped_config(Some(&blank), &[], BASE).expect_err("blank description");
+        let error_2 = scoped_config(Some(&blank), &[]).expect_err("blank description");
         assert!(
             error_2.message().starts_with(".gitleaks.toml:8:"),
             "{error_2}"
@@ -487,17 +467,15 @@ paths = ['''vendor/.*''']
     #[test]
     fn sarif_triage_handles_empty_and_multi_run_fixtures() {
         let empty_runs = r#"{"version": "2.1.0", "$schema": "https://json.schemastore.org/sarif-2.1.0.json", "runs": []}"#;
-        let typed: sarif::Sarif =
-            serde_json::from_str(empty_runs).expect("schema-valid empty runs");
-        assert_eq!(typed.runs, Vec::<sarif::Run>::new());
+        let typed: Sarif = serde_json::from_str(empty_runs).expect("schema-valid empty runs");
+        assert_eq!(typed.runs, Vec::<dx_sarif::Run>::new());
         assert_eq!(
             triage_sarif(empty_runs).expect("empty runs"),
             Vec::<SecretFinding>::new()
         );
 
         let multi = r#"{"version": "2.1.0", "runs": [{"tool": {"driver": {"name": "gitleaks"}}, "results": [{"ruleId": "gitleaks/a", "message": {"text": "A"}}]}, {"tool": {"driver": {"name": "gitleaks"}}, "results": [{"ruleId": "gitleaks/b", "message": {"text": "B"}, "locations": [{"physicalLocation": {"artifactLocation": {"uri": "src/b.py"}}}]}]}]}"#;
-        let typed_multi: sarif::Sarif =
-            serde_json::from_str(multi).expect("schema-valid multi-run");
+        let typed_multi: Sarif = serde_json::from_str(multi).expect("schema-valid multi-run");
         assert_eq!(typed_multi.runs.len(), 2);
         let findings = triage_sarif(multi).expect("multi-run");
         assert_eq!(findings.len(), 2);
@@ -507,8 +485,8 @@ paths = ['''vendor/.*''']
 
     #[test]
     fn description_errors_point_at_headers_with_trailing_comments() {
-        let text = "[extend]\npath = \".dx/config/gitleaks/base.toml\"\n\n[[allowlists]] # tests\npaths = [\"a\"]\n";
-        let error = scoped_config(Some(text), &[], "/base.toml").expect_err("needs description");
+        let text = "[extend]\nuseDefault = true\n\n[[allowlists]] # tests\npaths = [\"a\"]\n";
+        let error = scoped_config(Some(text), &[]).expect_err("needs description");
         assert!(error.to_string().contains(":4:"), "{error}");
     }
 

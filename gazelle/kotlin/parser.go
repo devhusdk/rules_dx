@@ -1,7 +1,9 @@
 package kotlin
 
 import (
-	"sort"
+	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"sync"
 
@@ -76,12 +78,7 @@ func treeImports(tree *treesitter.Tree) []string {
 			set[id] = struct{}{}
 		}
 	}
-	out := make([]string, 0, len(set))
-	for name := range set {
-		out = append(out, name)
-	}
-	sort.Strings(out)
-	return out
+	return slices.Sorted(maps.Keys(set))
 }
 
 func packageOf(tree *treesitter.Tree) (string, error) {
@@ -100,21 +97,13 @@ func packageOf(tree *treesitter.Tree) (string, error) {
 		}
 	}
 	if len(names) > 1 {
-		return "", errDuplicatePackage(names[0])
+		return "", fmt.Errorf("kotlin: duplicate package clause %s", names[0])
 	}
 	if len(names) == 0 {
 		return "", nil
 	}
 	return names[0], nil
 }
-
-type duplicatePackageError struct{ first string }
-
-func (e *duplicatePackageError) Error() string {
-	return "kotlin: duplicate package clause " + e.first
-}
-
-func errDuplicatePackage(first string) error { return &duplicatePackageError{first: first} }
 
 func startsWithPackage(tree *treesitter.Tree, n *treesitter.Node) bool {
 	for n.ChildCount() > 0 {

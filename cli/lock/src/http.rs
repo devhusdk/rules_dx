@@ -51,6 +51,7 @@ impl Fetch for HttpFetch {
 
 fn lock_error(error: dx_http::Error) -> Error {
     match error {
+        dx_http::Error::Status { code: 404, .. } => Error::missing("HTTP 404"),
         dx_http::Error::Status { code, .. } => Error::new(format!("HTTP {code}")),
         other @ (dx_http::Error::Config(_)
         | dx_http::Error::Blocked(_)
@@ -132,7 +133,7 @@ mod tests {
     #[test]
     fn a_missing_archive_names_the_status() {
         let url = serve(&[("404 Not Found", "gone")]);
-        assert_eq!(plain().sha256(&url), Err(Error::new("HTTP 404")));
+        assert_eq!(plain().sha256(&url), Err(Error::missing("HTTP 404")));
     }
 
     fn configured(text: &str) -> HttpFetch {

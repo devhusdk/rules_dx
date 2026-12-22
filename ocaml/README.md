@@ -1,19 +1,7 @@
 # OCaml
 
 This directory helps you build, run and test OCaml code with rules_dx.
-
-Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
-builds, from `@rules_dx//ocaml:defs.bzl`.
-`extensions.bzl` holds the module extension: the part you call from
-`MODULE.bazel` to set up toolchains and dependencies.
-The tests live in `tests/`. The [OCaml page](https://devhusdk.github.io/rules_dx/docs/languages/ocaml.html) shows
-setup, every rule and the tools dx runs.
-
-Run the OCaml tests from a rules_dx checkout:
-
-```sh
-dx test //ocaml/...
-```
+The [OCaml page](https://devhusdk.github.io/rules_dx/docs/languages/ocaml.html) shows setup, every rule and the tools dx runs.
 
 ## Dependencies
 
@@ -21,26 +9,22 @@ dx test //ocaml/...
 
 Pin versions in `*.opam.locked` files beside your `*.opam` manifest. Then:
 
-1. Run `dx update --apply`. It reads the `depends:` lists of the
-   `*.opam.locked` files and writes `opam.lock.json`. Sources and sha256
-   digests come from the opam-repository commit that `ocaml/pins.json` pins.
-   Nothing runs opam.
-2. Run `dx generate --apply`. With `opam.lock.json` beside the root
-   `<name>.opam`, it adds the `opam.lock` stanza for the `@opam` hub to
-   `MODULE.bazel`. A hub is one Bazel repository that holds a target for
-   every locked package.
+1. In `MODULE.bazel`, declare the lock that step 2 writes:
+
+   ```starlark
+   opam = use_extension("@rules_dx//ocaml:extensions.bzl", "opam")
+   opam.lock(
+       name = "opam",
+       lock = "//:opam.lock.json",
+   )
+   use_repo(opam, "opam")
+   ```
+
+   `@opam` is a hub: one Bazel repository that holds a target for every
+   locked package.
+2. Run `dx generate --apply`. It writes `opam.lock.json` from the
+   `depends:` lists of the `*.opam.locked` files.
 3. Depend on a package as `@opam//<package>`, for example `@opam//crowbar`.
-
-The stanza looks like this:
-
-```python
-opam = use_extension("@rules_dx//ocaml:extensions.bzl", "opam")
-opam.lock(
-    name = "opam",
-    lock = "//:opam.lock.json",
-)
-use_repo(opam, "opam")
-```
 
 The hub has one package per lock entry. Compiler packages, `base-*`
 packages and `dune` come from the toolchain and get no package.
@@ -56,9 +40,13 @@ How each package builds:
 - A package that does not build with dune needs
   `opam.annotation(package, build_file, strip_prefix)`.
 
-`@dx_ocaml_toolchains//:unix` and `:str` are the compiler's own `unix` and
-`str` libraries. Put them in the `deps` of your modules, or of packages you
-build by hand.
+The compiler comes with libraries you can put in the `deps` of your
+modules, or of packages you build by hand:
+
+- `@dx_ocaml_toolchains//:unix`: the `Unix` module.
+- `@dx_ocaml_toolchains//:str`: the `Str` module.
+- `@dx_ocaml_toolchains//:threads`: the `Thread` and `Event` modules. It
+  brings `unix` with it.
 
 ### Dune libraries
 
@@ -93,20 +81,25 @@ The package is copied to `<name>_ocamlpath/<package>` in findlib layout.
 
 ## Quality
 
-The default policy selects these tools for the `ocaml` family:
+`topiary` and `typos` run by default. Turn on the others in `dx.toml`:
+
+```toml
+[families.ocaml]
+lint = ["+zanuda"]
+typecheck = ["+ocaml"]
+```
 
 | Command | Tool | Notes |
 | --- | --- | --- |
 | `dx format` | `topiary` | `.ml` and `.mli` only. A `.ocamlformat` file is ignored, and the output differs from ocamlformat. |
 | `dx lint` | `typos`, `zanuda` | zanuda runs on linux_x86_64, linux_arm64 and macos_arm64 and skips with a note elsewhere. |
-| `dx typecheck` | `ocaml` | Only when the family sets `typecheck = ["ocaml"]`. |
+| `dx typecheck` | `ocaml` | Modules that use a ppx rewriter are not checked. |
 
 - `.mll` and `.mly` files are not formatted.
 - zanuda reads the typed trees (`.cmt` and `.cmti`) of `ocaml_module` and
   `ocaml_signature`. A target compiled with `-no-bin-annot` fails the lint.
 - `dx typecheck` replays each `ocaml_module` and `ocaml_signature` compile
-  with `-stop-after typing` and writes only to a scratch directory. Modules
-  that use a ppx rewriter are not checked.
+  with `-stop-after typing` and writes only to a scratch directory.
 
 ## Quality config
 
@@ -115,9 +108,12 @@ and every warning is an error.
 
 | Compiler warnings | `zanuda` |
 | --- | --- |
-| `+a` minus 4 (fragile match), 42 (disambiguated name) and 70 (missing interface) | Every lint except `top_file_license`, `on_offer_prologue`, `on_offer_epilogue`, `mutability_check` and `no_docs_parsetree` |
+| `+a` minus 4 (fragile match), 42 (disambiguated name) and 70 (missing interface) | Every lint except `top_file_license`, `on_offer_prologue` and `on_offer_epilogue` |
 
-A target that sets its own `-w` replaces the rules_dx warning set.
+A target whose `opts` list sets `-w`, `-warn-error` or `-alert` fails to load.
+To use your own warning flags, for example on third-party code, set
+`warnings_as_errors = False`. To turn off an option that the toolchain sets,
+add its `-no` form to `opts`, for example `-no-short-paths`.
 
 ## Coverage
 
@@ -127,7 +123,8 @@ bisect_ppx instrumenter on the hand-written `.ml` files of each
 
 A module that sets its own `ppx` is left alone. To cover such a module:
 
-1. Link `@rules_dx//ocaml:bisect_ppx_rewriter` into your ppxlib driver.
+1. Link `@rules_dx//ocaml:bisect_ppx_rewriter` into your ppxlib driver, the
+   `ocaml_binary` that `ppx` names.
 2. Set `coverage_ppx = True` on the module.
 
 Under coverage, the macro then adds only `-loc-filename <package>/<file>`
@@ -233,7 +230,7 @@ cc_library(
 ocaml_module(
     name = "binding",
     struct = "binding.ml",
-    cc_deps = {":stub": "static"},
+    cc_deps = [":stub"],
 )
 ```
 

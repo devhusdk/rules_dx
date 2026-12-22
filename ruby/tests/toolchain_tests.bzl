@@ -1,11 +1,16 @@
 """Ruby toolchain pin, host, line-ending and contract tests."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@rules_ruby//ruby:defs.bzl", "rb_bundle_install")
 load("@rules_ruby//ruby/private:download.bzl", "install_via_rubyinstaller", "is_reproducible")
 load("@rules_ruby//ruby/private:providers.bzl", "BundlerInfo")
 load("//core:pins_data.bzl", "DATA", "PINS")
 load("//core:platform_key.bzl", "on_windows")
-load("//core/testing:defs.bzl", "expect_equal", "expect_true", "starlark_test", "target_test")
+load("//core/testing:defs.bzl", "expect_equal", "expect_true", "load_tests", "starlark_test", "target_test")
+load("//tools/testing:analysis_actions.bzl", "single_action")
+
+visibility("private")
 
 _TOOLCHAIN_TYPE = "@rules_ruby//ruby:toolchain_type"
 
@@ -87,6 +92,41 @@ def ruby_gems_frozen_tests(name, size):
         size = size,
     )
 
+def _generated_path_env_impl(ctx):
+    env = analysistest.begin(ctx)
+    action = single_action(env, "BundleInstall")
+    if action:
+        asserts.equals(env, [], [arg for arg in action.argv if "bazel-out/cfg/" in arg], "BundleInstall is path mapped although its env names a generated file by its configuration path")
+    return analysistest.end(env)
+
+_generated_path_env_test = analysistest.make(
+    _generated_path_env_impl,
+    config_settings = {"//command_line_option:experimental_output_paths": "strip"},
+)
+
+def ruby_generated_path_env_tests(name, size):
+    """Asserts a bundle install whose env names a generated file keeps the real output paths."""
+    write_file(
+        name = name + "_file",
+        out = name + ".txt",
+        tags = ["manual"],
+    )
+    rb_bundle_install(
+        name = name + "_install",
+        testonly = True,
+        data = [name + "_file"],
+        env = {"GENERATED": "$(execpath %s_file)" % name},
+        gemfile = "//ruby/private/deps:Gemfile",
+        gemfile_lock = "//ruby/private/deps:Gemfile.lock",
+        gems = [],
+        tags = ["manual"],
+    )
+    _generated_path_env_test(
+        name = name,
+        target_under_test = name + "_install",
+        size = size,
+    )
+
 _SEVEN_ZIP = "@dx_ruby_seven_zip//:7z.exe"
 
 def _install_steps(platform):
@@ -147,14 +187,7 @@ def _reproducible(version, platform, is_windows_target = False, portable_ruby = 
         sha256 = sha256,
     )
 
-def ruby_metadata_tests(name, size):
-    """Declares the Sorbet pin and Ruby repository reproducibility test."""
-    starlark_test(
-        name = name,
-        size = size,
-        mode = "load",
-        checks = _checks(),
-    )
+ruby_metadata_tests = load_tests(_checks)
 
 def ruby_crlf_tests(name, size):
     """Declares the test that the patched rules_ruby batch template keeps CRLF endings."""

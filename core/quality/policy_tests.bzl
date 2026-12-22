@@ -1,6 +1,7 @@
 """Unit and analysis tests for workspace policy."""
 
 load("//core/quality/private:generated_policy.bzl", "generated_families_error")
+load("//core/quality/private:native_config_impl.bzl", "CONFIG_REQUIRED_TOOLS", "base_dirs")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":policy.bzl", "merge_configs", "merge_policy")
 
@@ -13,13 +14,18 @@ def policy_unit_tests(name):
         checks = [
             expect_equal(
                 "generated_families_error accepts capability and disabled keys",
-                generated_families_error("p", {"python": {"disabled": ["audit"], "lint": ["ruff"]}}),
+                generated_families_error("p", {"python": {"disabled": ["format"], "lint": ["ruff"]}}),
                 "",
             ),
             expect_equal(
                 "generated_families_error rejects an unknown spec key",
                 generated_families_error("p", {"python": {"lints": ["ruff"]}}),
-                "dx_generated_policy (p): family 'python' has unknown key 'lints'; use one of lint, typecheck, format, audit, disabled",
+                "dx_generated_policy (p): family 'python' has unknown key 'lints'; use one of lint, typecheck, format, disabled",
+            ),
+            expect_equal(
+                "generated_families_error rejects an audit key",
+                generated_families_error("p", {"python": {"audit": ["ruff"]}}),
+                "dx_generated_policy (p): family 'python' has unknown key 'audit'; use one of lint, typecheck, format, disabled",
             ),
             expect_equal(
                 "merge_policy keeps the base without sections",
@@ -85,81 +91,51 @@ def policy_unit_tests(name):
     )
 
 EXPECTED_POLICY_OBSERVATIONS = """subject //core/quality/tests:disable_policy_under_test
-field disabled.python.audit=False
 field disabled.python.format=False
 field disabled.python.lint=False
 field disabled.python.typecheck=False
-field family.python.audit=
 field family.python.format=
 field family.python.lint=lint-a
 field family.python.typecheck=
-aspect_field aspect_seen=True
-aspect_field has_subject=True
-aspect_field subject_label=//core/quality/tests:disable_policy_under_test
-aspect_field transitive_count=0
 subject //core/quality/tests:extends_policy_under_test
-field disabled.python.audit=False
 field disabled.python.format=False
 field disabled.python.lint=False
 field disabled.python.typecheck=False
-field disabled.rust.audit=False
 field disabled.rust.format=False
 field disabled.rust.lint=False
 field disabled.rust.typecheck=False
-field family.python.audit=
 field family.python.format=
 field family.python.lint=lint-a
 field family.python.typecheck=
-field family.rust.audit=
 field family.rust.format=fmt-a
 field family.rust.lint=lint-a,lint-b
 field family.rust.typecheck=
-aspect_field aspect_seen=True
-aspect_field has_subject=True
-aspect_field subject_label=//core/quality/tests:extends_policy_under_test
-aspect_field transitive_count=0
 subject //core/quality/tests:override_policy_under_test
-field disabled.python.audit=False
 field disabled.python.format=False
 field disabled.python.lint=False
 field disabled.python.typecheck=False
-field disabled.rust.audit=False
 field disabled.rust.format=False
 field disabled.rust.lint=False
 field disabled.rust.typecheck=False
-field family.python.audit=
 field family.python.format=
 field family.python.lint=lint-b
 field family.python.typecheck=
-field family.rust.audit=
 field family.rust.format=fmt-a
 field family.rust.lint=lint-a,lint-b
 field family.rust.typecheck=
-aspect_field aspect_seen=True
-aspect_field has_subject=True
-aspect_field subject_label=//core/quality/tests:override_policy_under_test
-aspect_field transitive_count=0
 subject //core/quality/tests:policy_under_test
-field disabled.python.audit=False
 field disabled.python.format=False
 field disabled.python.lint=False
 field disabled.python.typecheck=False
-field disabled.rust.audit=False
 field disabled.rust.format=False
 field disabled.rust.lint=False
 field disabled.rust.typecheck=False
-field family.python.audit=
 field family.python.format=
 field family.python.lint=lint-a
 field family.python.typecheck=
-field family.rust.audit=
 field family.rust.format=fmt-a
 field family.rust.lint=lint-a,lint-b
-field family.rust.typecheck=
-aspect_field aspect_seen=True
-aspect_field has_subject=True
-aspect_field subject_label=//core/quality/tests:policy_under_test
-aspect_field transitive_count=0"""
+field family.rust.typecheck="""
 
 def policy_analysis_tests(name):
     starlark_test(
@@ -172,113 +148,37 @@ def policy_analysis_tests(name):
             ":disable_policy_under_test",
         ],
         expected_observations = EXPECTED_POLICY_OBSERVATIONS,
-        ignored_observations = ["aspect_field field_count="],
     )
 
-EXPECTED_PROFILE_OBSERVATIONS = """subject //core/quality/tests:generated_policy_under_test
-field config.ansible_lint=core/quality/configs/ansible_lint/config.yaml
-field config.ast_grep=core/quality/configs/ast_grep/config.yml
-field config.bicep=core/quality/configs/bicep/config.bicepconfig.json
-field config.biome=core/quality/configs/biome/config.json
-field config.buf=core/quality/configs/buf/config.yaml
-field config.buildifier=core/quality/configs/buildifier/config.json
-field config.cfn_lint=core/quality/configs/cfn_lint/config.yaml
-field config.checkmake=core/quality/configs/checkmake/config.ini
-field config.clang_format=core/quality/configs/clang_format/config.clang-format
-field config.clang_tidy=core/quality/configs/clang_tidy/config.clang-tidy
-field config.cmakelint=core/quality/configs/cmakelint/config.cmakelintrc
-field config.credo=core/quality/configs/credo/config.exs
-field config.dart=core/quality/configs/dart/config.yaml
-field config.detekt=core/quality/configs/detekt/config.yml
-field config.docstrfmt=core/quality/configs/docstrfmt/config.toml
-field config.dscanner=core/quality/configs/dscanner/config.ini
-field config.elvis=core/quality/configs/elvis/config.config
-field config.errcheck=core/quality/configs/errcheck/config.txt
-field config.eslint=core/quality/configs/eslint/config.mjs
-field config.fortitude=core/quality/configs/fortitude/config.toml
-field config.fsharplint=core/quality/configs/fsharplint/config.json
-field config.gersemi=core/quality/configs/gersemi/config.yaml
-field config.govet=core/quality/configs/govet/config.json
-field config.gplint=core/quality/configs/gplint/config.json
-field config.graphql_eslint=core/quality/configs/graphql_eslint/config.json
-field config.hadolint=core/quality/configs/hadolint/config.yaml
-field config.hlint=core/quality/configs/hlint/config.yaml
-field config.julialint=core/quality/configs/julialint/config.toml
-field config.luals=core/quality/configs/luals/config.json
-field config.lychee=core/quality/configs/lychee/config.toml
-field config.markdown_check=core/quality/configs/markdown_check/config.txt
-field config.mbake=core/quality/configs/mbake/config.toml
-field config.mix_format=core/quality/configs/mix_format/config.exs
-field config.perlcritic=core/quality/configs/perlcritic/config.perlcriticrc
-field config.perltidy=core/quality/configs/perltidy/config.perltidyrc
-field config.phpcs=core/quality/configs/phpcs/config.xml
-field config.phpstan=core/quality/configs/phpstan/config.neon
-field config.pmd=core/quality/configs/pmd/config.xml
-field config.psscriptanalyzer=core/quality/configs/psscriptanalyzer/config.psd1
-field config.pydoclint=core/quality/configs/pydoclint/config.toml
-field config.qmlformat=core/quality/configs/qmlformat/config.qmlformat.ini
-field config.qmllint=core/quality/configs/qmllint/config.qmllint.ini
-field config.redocly=core/quality/configs/redocly/config.yaml
-field config.regal=core/quality/configs/regal/config.yaml
-field config.roslyn=core/quality/configs/roslyn/config.globalconfig
-field config.rubocop=core/quality/configs/rubocop/config.yml
-field config.ruff=core/quality/configs/ruff/config.toml
-field config.rustfmt=core/quality/configs/rustfmt/config.toml
-field config.scalafix=core/quality/configs/scalafix/config.conf
-field config.scalafmt=core/quality/configs/scalafmt/config.conf
-field config.selene=core/quality/configs/selene/config.toml
-field config.shellcheck=core/quality/configs/shellcheck/config.shellcheckrc
-field config.shfmt=core/quality/configs/shfmt/config.editorconfig
-field config.spotbugs=core/quality/configs/spotbugs/config.xml
-field config.sqlfluff=core/quality/configs/sqlfluff/config.cfg
-field config.staticcheck=core/quality/configs/staticcheck/config.conf
-field config.stylelint=core/quality/configs/stylelint/config.json
-field config.stylua=core/quality/configs/stylua/config.toml
-field config.swift_format=core/quality/configs/swift_format/config.json
-field config.swift_lint=core/quality/configs/swift_lint/config.json
-field config.taplo=core/quality/configs/taplo/config.toml
-field config.tflint=core/quality/configs/tflint/config.hcl
-field config.tombi=core/quality/configs/tombi/config.toml
-field config.trivy_config=core/quality/configs/trivy_config/config.txt
-field config.ty=core/quality/configs/ty/config.toml
-field config.typos=core/quality/configs/typos/config.toml
-field config.vale=core/quality/corpus_vale.ini
-field config.yamlfmt=core/quality/configs/yamlfmt/config.yaml
-field config.yamllint=core/quality/configs/yamllint/config.yaml
-field config.zizmor=core/quality/configs/zizmor/config.txt
-field disabled.python.audit=False
+_PROFILE_CONFIG_FIELDS = {
+    "config." + tool_id: "shipped:" + directory
+    for tool_id, directory in base_dirs().items()
+    if tool_id not in CONFIG_REQUIRED_TOOLS
+} | {"config.vale": "core/quality/corpus_vale.ini"}
+
+EXPECTED_PROFILE_OBSERVATIONS = "\n".join(
+    ["subject //core/quality/tests:generated_policy_under_test"] +
+    ["field %s=%s" % (key, _PROFILE_CONFIG_FIELDS[key]) for key in sorted(_PROFILE_CONFIG_FIELDS.keys())],
+) + """
 field disabled.python.format=False
 field disabled.python.lint=False
 field disabled.python.typecheck=False
-field family.python.audit=
 field family.python.format=
 field family.python.lint=lint-a
 field family.python.typecheck=
-aspect_field aspect_seen=True
-aspect_field has_subject=True
-aspect_field subject_label=//core/quality/tests:generated_policy_under_test
-aspect_field transitive_count=0
 subject //core/quality/tests:merged_generated_policy_under_test
-field disabled.python.audit=False
 field disabled.python.format=False
 field disabled.python.lint=False
 field disabled.python.typecheck=False
-field disabled.rust.audit=True
 field disabled.rust.format=False
 field disabled.rust.lint=False
 field disabled.rust.typecheck=False
-field family.python.audit=
 field family.python.format=
 field family.python.lint=ruff
 field family.python.typecheck=
-field family.rust.audit=
 field family.rust.format=rustfmt
 field family.rust.lint=clippy,typos
-field family.rust.typecheck=rustc
-aspect_field aspect_seen=True
-aspect_field has_subject=True
-aspect_field subject_label=//core/quality/tests:merged_generated_policy_under_test
-aspect_field transitive_count=0"""
+field family.rust.typecheck=rustc"""
 
 def policy_profile_analysis_tests(name):
     starlark_test(
@@ -289,5 +189,4 @@ def policy_profile_analysis_tests(name):
             ":merged_generated_policy_under_test",
         ],
         expected_observations = EXPECTED_PROFILE_OBSERVATIONS,
-        ignored_observations = ["aspect_field field_count="],
     )

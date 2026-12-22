@@ -1,14 +1,13 @@
+use crate::layout::output_base_flag;
 use crate::reaper::{REAP_ENV, reap};
 use crate::shared;
-#[cfg(windows)]
-use core::iter;
+use dx_path::host::Os;
 use std::env;
 use std::ffi::OsString;
 use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
 use std::process;
-#[cfg(unix)]
 use std::process::Command;
 
 #[inline]
@@ -61,7 +60,11 @@ pub fn shim_main() -> i32 {
     }) else {
         return 2;
     };
-    let forwarded: Vec<OsString> = env::args_os().skip(1).collect();
+    let forwarded: Vec<OsString> = own_output_base(&me)
+        .map(OsString::from)
+        .into_iter()
+        .chain(env::args_os().skip(1))
+        .collect();
     let Some((program, args)) = shim_argv(&text, &forwarded) else {
         shared::warn(&format!(
             "nested bazel shim: {} names no Bazel",
@@ -70,6 +73,11 @@ pub fn shim_main() -> i32 {
         return 2;
     };
     run_launcher(&program, &args)
+}
+
+fn own_output_base(wrapper: &Path) -> Option<String> {
+    let home = wrapper.parent()?.parent()?;
+    output_base_flag(Os::host(), home, &env::current_dir().ok()?)
 }
 
 #[cfg(unix)]
@@ -85,20 +93,8 @@ fn run_launcher(program: &std::ffi::OsStr, args: &[OsString]) -> i32 {
 
 #[cfg(not(unix))]
 fn run_launcher(program: &std::ffi::OsStr, args: &[OsString]) -> i32 {
-    use dx_process_core::lifecycle::{self, CleanupBudget, EnvPolicy, StreamOutcome, StreamSpec};
-    let cwd = env::current_dir().unwrap_or_default();
-    let command_line = iter::once(program.to_owned())
-        .chain(args.iter().cloned())
-        .collect();
-    let spec = StreamSpec::new(
-        command_line,
-        cwd,
-        EnvPolicy::Inherited { extra: Vec::new() },
-        lifecycle::stream_group(),
-    );
-    match lifecycle::run_streamed(spec, CleanupBudget::STANDARD, &|| None) {
-        Ok(StreamOutcome::Exited(exit)) => exit.code().unwrap_or(1),
-        Ok(_) => 1,
+    match dx_process_core::lifecycle::run_command_streamed(Command::new(program).args(args)) {
+        Ok(exit) => exit.code().unwrap_or(1),
         Err(error) => {
             shared::warn(&format!(
                 "nested bazel shim: cannot run {}: {error}",
@@ -122,7 +118,7 @@ pub fn install_shim(src: &Path, dst: &Path) -> Result<(), String> {
         clean_old_shims(parent, dst);
     }
     if fs::symlink_metadata(dst).is_ok() {
-        dx_os_sys::fs::make_writable(dst);
+        dx_tool_sys::fs::make_writable(dst);
         if fs::remove_file(dst).is_err() {
             let aside = old_shim(dst, process::id());
             fs::rename(dst, &aside)
@@ -130,7 +126,7 @@ pub fn install_shim(src: &Path, dst: &Path) -> Result<(), String> {
         }
     }
     copy_outside_this_process(src, dst)?;
-    dx_os_sys::fs::make_writable(dst);
+    dx_tool_sys::fs::make_writable(dst);
     dx_os_sys::fs::set_executable(dst)
         .map_err(|error| format!("cannot chmod {}: {error}", dst.display()))
 }
@@ -176,7 +172,7 @@ fn clean_old_shims(dir: &Path, dst: &Path) {
     };
     for entry in entries.filter_map(Result::ok) {
         if entry.file_name().to_string_lossy().starts_with(&name) {
-            dx_os_sys::fs::make_writable(&entry.path());
+            dx_tool_sys::fs::make_writable(&entry.path());
             dx_atomic_fs::discard_file(entry.path());
         }
     }

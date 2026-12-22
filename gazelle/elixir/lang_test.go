@@ -7,8 +7,9 @@ import (
 	"testing"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
-	"github.com/devhusdk/rules_dx/gazelle/common/treetest"
+	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 	"github.com/devhusdk/rules_dx/gazelle/common/linktest"
+	"github.com/devhusdk/rules_dx/gazelle/common/treetest"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
@@ -87,6 +88,8 @@ func TestGenerateLeavesNestedPackagesOut(t *testing.T) {
 		"lib/gen/BUILD.bazel":         "",
 		"lib/gen/schema.ex":           "defmodule Schema do\nend\n",
 		"lib/gen/deep/table.ex":       "defmodule Table do\nend\n",
+		"lib/util/util.ex":            "defmodule Util do\nend\n",
+		"lib/util/BUILD/notes.txt":    "",
 		"test/fixtures/BUILD":         "",
 		"test/fixtures/fake_test.exs": "defmodule FakeTest do\nend\n",
 	}
@@ -98,7 +101,7 @@ func TestGenerateLeavesNestedPackagesOut(t *testing.T) {
 	if lang.(*elixirLang).Failed() {
 		t.Fatal(errorsText(lang))
 	}
-	want := "elixir_app:app:lib/app.ex,elixir_test:app_test:test/app_test.exs+test/test_helper.exs"
+	want := "elixir_app:app:lib/app.ex+lib/util/util.ex,elixir_test:app_test:test/app_test.exs+test/test_helper.exs"
 	if got := summary(result); got != want {
 		t.Errorf("rules = %s, want %s without the sources of the nested packages", got, want)
 	}
@@ -136,7 +139,7 @@ func TestGenerateSkipsMixDepsAndBuild(t *testing.T) {
 			t.Errorf("%s: gen = %s, want nothing", rel, summary(result))
 		}
 	}
-	if inMixOutput(t.TempDir(), "deps/jason") {
+	if inMixOutput(&config.Config{RepoRoot: t.TempDir()}, "deps/jason") {
 		t.Error("deps/ without a sibling mix.exs must still generate")
 	}
 }
@@ -271,17 +274,8 @@ func TestImports(t *testing.T) {
 
 func TestResolvePrefixAndStdlib(t *testing.T) {
 	lang := NewLanguage().(*elixirLang)
-	cfg := config.New()
-	resolver := &resolve.Configurer{}
-	resolver.RegisterFlags(nil, "update", cfg)
-	if err := resolver.CheckFlags(nil, cfg); err != nil {
-		t.Fatal(err)
-	}
-	f, err := rule.LoadData("BUILD.bazel", "", []byte("# gazelle:resolve elixir Jason @jason//:erlang_app\n"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	resolver.Configure(cfg, "", f)
+	f := fixture.DirectivesFile(t, "# gazelle:resolve elixir Jason @jason//:erlang_app\n")
+	cfg := fixture.ResolverConfig(t, f.Directives)
 	lang.Configure(cfg, "", f)
 	index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return lang })
 	index.Finish()
@@ -294,4 +288,8 @@ func TestResolvePrefixAndStdlib(t *testing.T) {
 	if msg := errorsText(lang); !strings.Contains(msg, `unresolved import "String.Utils"`) || !strings.Contains(msg, UnresolvedHint) || !strings.Contains(msg, `add "# gazelle:dx_ignore_import elixir String.Utils" to app/BUILD.bazel`) {
 		t.Errorf("errors = %q", msg)
 	}
+}
+
+func TestImportsReportUnreadableSource(t *testing.T) {
+	fixture.CheckUnreadableSource(t, NewLanguage, AppKind, "srcs", "lib/a.ex")
 }

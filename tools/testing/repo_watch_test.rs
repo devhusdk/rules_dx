@@ -2,17 +2,17 @@ extern crate alloc;
 
 #[cfg(test)]
 mod tests {
-
     use alloc::collections::{BTreeMap, BTreeSet};
     use core::{iter, ptr};
+    use dx_starlark_source::{
+        bzl_files, parse, resolve_load, statements, string_literal, visit_exprs,
+    };
+    use starlark_syntax::syntax::AstModule;
     use starlark_syntax::syntax::ast::{
         ArgumentP, AssignTargetP, AstArgument, AstAssignTarget, AstExpr, AstLiteral, AstStmt,
         BinOp, ClauseP, ExprP, ParameterP, StmtP,
     };
     use starlark_syntax::syntax::uniplate::Visit;
-    use starlark_syntax::syntax::{AstModule, Dialect};
-    use std::fs;
-    use std::path::Path;
 
     const CASES: [Case; 25] = [
         Case {
@@ -180,8 +180,6 @@ mod tests {
     const DERIVED_LABEL_METHODS: [&str; 2] = ["relative", "same_package_label"];
 
     const ELEMENT_METHODS: [&str; 3] = ["get", "items", "pop"];
-
-    const SKIPPED_DIRS: [&str; 2] = ["fixtures", "testdata"];
 
     const TEXT_METHODS: [&str; 8] = [
         "format",
@@ -853,52 +851,11 @@ mod tests {
         }
     }
 
-    fn bzl_files(root: &Path, rel: &str, out: &mut BTreeMap<String, String>) {
-        let dir = root.join(rel);
-        let entries =
-            fs::read_dir(&dir).unwrap_or_else(|error| panic!("{}: {error}", dir.display()));
-        for item in entries {
-            let entry = item.unwrap_or_else(|error| panic!("{}: {error}", dir.display()));
-            let name = entry.file_name().to_string_lossy().into_owned();
-            let kind = entry
-                .file_type()
-                .unwrap_or_else(|error| panic!("{name}: {error}"));
-            let path = if rel.is_empty() {
-                name.clone()
-            } else {
-                format!("{rel}/{name}")
-            };
-            let descend = kind.is_dir()
-                && !name.starts_with('.')
-                && !name.starts_with("bazel-")
-                && !SKIPPED_DIRS.contains(&name.as_str());
-            if descend {
-                bzl_files(root, &path, out);
-            }
-            let bzl = !kind.is_dir()
-                && Path::new(&name)
-                    .extension()
-                    .is_some_and(|extension| extension == "bzl");
-            if bzl {
-                let text = fs::read_to_string(entry.path())
-                    .unwrap_or_else(|error| panic!("{path}: {error}"));
-                let _known = out.insert(path, text);
-            }
-        }
-    }
-
     fn consume(label: &AstExpr, module: &AstModule, uses: &mut Uses) {
         uses.consumed.push(Consumed {
             key: text(label),
             line: line(module, label),
         });
-    }
-
-    fn dialect() -> Dialect {
-        Dialect {
-            enable_keyword_only_arguments: true,
-            ..Dialect::Standard
-        }
     }
 
     fn direct_exprs<'ast>(stmt: &'ast AstStmt, visit: &mut impl FnMut(&'ast AstExpr)) {
@@ -912,9 +869,7 @@ mod tests {
     #[test]
     fn every_label_file_a_repository_rule_consumes_is_watched() {
         let root = dx_testing::rules_dx_source().unwrap();
-        let mut files = BTreeMap::new();
-        bzl_files(&root, "", &mut files);
-        let found = unwatched(&files);
+        let found = unwatched(&bzl_files(&root));
         assert!(
             found.is_empty(),
             "a repository rule or module extension passes a label file to path(), execute() or symlink() without watch() or read() on it, so editing the file does not refetch the repository:\n{}",
@@ -1012,17 +967,6 @@ mod tests {
             .then(|| (method.node.as_str(), args.args.as_slice()))
     }
 
-    fn parse(files: &BTreeMap<String, String>) -> Vec<(String, AstModule)> {
-        files
-            .iter()
-            .map(|(path, source)| {
-                let module = AstModule::parse(path, source.clone(), &dialect())
-                    .unwrap_or_else(|error| panic!("{path}: {error}"));
-                (path.clone(), module)
-            })
-            .collect()
-    }
-
     fn reads_unwatched(args: &[AstArgument]) -> bool {
         args.iter().any(|arg| {
             matches!(arg.node, ArgumentP::Named(ref key, ref value) if key.node == "watch" && string_literal(value) == Some("no"))
@@ -1037,30 +981,6 @@ mod tests {
         let _previous = out.insert(name.to_owned(), merged);
     }
 
-    fn resolve_load(module: &str, file: &str) -> Option<String> {
-        let (package, name) = module
-            .strip_prefix(':')
-            .map(|name| (file.rsplit_once('/').map_or("", |pair| pair.0), name))
-            .or_else(|| {
-                module
-                    .strip_prefix("@rules_dx//")
-                    .or_else(|| module.strip_prefix("//"))?
-                    .split_once(':')
-            })?;
-        Some(if package.is_empty() {
-            name.to_owned()
-        } else {
-            format!("{package}/{name}")
-        })
-    }
-
-    fn statements(stmt: &AstStmt) -> Vec<&AstStmt> {
-        if let StmtP::Statements(ref items) = stmt.node {
-            return items.iter().collect();
-        }
-        vec![stmt]
-    }
-
     fn stmt_exprs<'ast>(stmt: &'ast AstStmt, visit: &mut impl FnMut(&'ast AstExpr)) {
         visit_stmts(stmt, &mut |inner| {
             if !matches!(inner.node, StmtP::Def(_)) {
@@ -1069,25 +989,19 @@ mod tests {
         });
     }
 
-    fn string_literal(expr: &AstExpr) -> Option<&str> {
-        let ExprP::Literal(AstLiteral::String(ref value)) = expr.node else {
-            return None;
-        };
-        Some(value.node.as_str())
-    }
-
     fn text(expr: &AstExpr) -> String {
         expr.node.to_string()
     }
 
     fn unwatched(files: &BTreeMap<String, String>) -> Vec<String> {
-        let modules = parse(files);
+        let modules: Vec<(String, AstModule)> = files
+            .iter()
+            .map(|(path, source)| {
+                let module = parse(path, source).unwrap_or_else(|error| panic!("{path}: {error}"));
+                (path.clone(), module)
+            })
+            .collect();
         Program::new(&modules).unwatched()
-    }
-
-    fn visit_exprs<'ast>(expr: &'ast AstExpr, visit: &mut impl FnMut(&'ast AstExpr)) {
-        visit(expr);
-        expr.visit_expr(|child| visit_exprs(child, visit));
     }
 
     fn visit_stmts<'ast>(stmt: &'ast AstStmt, visit: &mut impl FnMut(&'ast AstStmt)) {

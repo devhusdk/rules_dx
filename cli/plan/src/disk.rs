@@ -103,7 +103,9 @@ pub fn shortage(
     tightest(probe, workspace, argv).filter(|&(_, free)| is_full(free))
 }
 
-fn tightest(
+#[must_use]
+#[inline]
+pub fn tightest(
     probe: &dyn Fn(&Path) -> Option<u64>,
     workspace: &Path,
     argv: &[String],

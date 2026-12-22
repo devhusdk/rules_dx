@@ -1,10 +1,9 @@
 """PHP API reference shards parsed by the pinned phpDocumentor on the registered PHP toolchain."""
 
 load("//core:pins_data.bzl", "PINS")
-load("//core:rlocation.bzl", "repo_relative_path")
 load("//php/private:providers.bzl", "PhpInfo")
 load("//php/private/toolchain:php.bzl", "EXEC_TOOLCHAIN_TYPE")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "direct_srcs", "direct_srcs_aspect", "srcs_manifest_line")
+load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "direct_srcs", "direct_srcs_aspect", "extract_shard_action", "scratch_path", "srcs_manifest")
 
 visibility(["//..."])
 
@@ -13,12 +12,10 @@ def php_shard_action(ctx, own, package, stem, phar, driver, extract_tool):
     own = sorted(own, key = lambda f: f.path)
     if not own:
         fail("php_doc_shard " + str(ctx.label) + ": lib lists no .php srcs")
-    manifest = ctx.actions.declare_file(stem + ".srcs.tsv")
-    ctx.actions.write(manifest, "".join(sorted([srcs_manifest_line(f.path, repo_relative_path(f.short_path), not f.is_source) for f in own])))
+    manifest = srcs_manifest(ctx, stem, own)
 
     php = ctx.toolchains[EXEC_TOOLCHAIN_TYPE].php
     php_json = ctx.actions.declare_file(stem + ".php.json")
-    scratch = ctx.actions.declare_directory(stem + ".php_home")
     args = ctx.actions.args()
     args.add("-n")
     args.add("-d", "memory_limit=2G")
@@ -28,14 +25,14 @@ def php_shard_action(ctx, own, package, stem, phar, driver, extract_tool):
     args.add("--phar", phar)
     args.add("--tool-version", PINS["dx_php"]["tools"]["phpdocumentor"]["version"])
     args.add("--own", manifest)
-    args.add("--scratch", scratch.path)
+    args.add("--scratch", scratch_path(php_json, stem, ".php_home"))
     args.add("--out", php_json)
     ctx.actions.run(
         executable = php.interpreter,
         arguments = [args],
         inputs = depset(own + [manifest, driver, phar]),
         tools = php.files,
-        outputs = [php_json, scratch],
+        outputs = [php_json],
         mnemonic = "DxDocsPhpDocumentor",
         toolchain = EXEC_TOOLCHAIN_TYPE,
         progress_message = "Reading PHP API docs for %{label}",
@@ -43,21 +40,7 @@ def php_shard_action(ctx, own, package, stem, phar, driver, extract_tool):
         env = {"LANG": "C.UTF-8", "LC_ALL": "C.UTF-8", "TZ": "UTC"},
     )
 
-    shard = ctx.actions.declare_file(stem + ".ir.pb")
-    extract = ctx.actions.args()
-    extract.add("php_extract")
-    extract.add("--json", php_json)
-    extract.add("--package", package)
-    extract.add("--out", shard)
-    ctx.actions.run(
-        executable = extract_tool,
-        arguments = [extract],
-        inputs = [php_json],
-        outputs = [shard],
-        mnemonic = "DxDocsPhpExtract",
-        toolchain = None,
-        progress_message = "Extracting PHP API docs for %{label}",
-    )
+    shard = extract_shard_action(ctx, extract_tool, stem, "php_extract", "PHP", [("--json", php_json), ("--package", package)], [php_json])
     return struct(shard = shard, php_json = php_json, manifest = manifest, own = own)
 
 def _php_doc_shard_impl(ctx):
@@ -80,7 +63,7 @@ def _php_doc_shard_impl(ctx):
         DocsShardInfo(language = "php", package = package, shard = action.shard),
     ]
 
-docs_php_shard = rule(
+php_doc_shard = rule(
     doc = "Converts one PHP library's public API into a DocIr shard with phpDocumentor.",
     implementation = _php_doc_shard_impl,
     attrs = {
@@ -108,12 +91,3 @@ docs_php_shard = rule(
     provides = [DocsShardInfo],
     toolchains = [EXEC_TOOLCHAIN_TYPE],
 )
-
-def php_doc_shard(name, lib, package = "", **kwargs):
-    """Declares the DocIr shard of one PHP library."""
-    docs_php_shard(
-        name = name,
-        lib = lib,
-        package = package,
-        **kwargs
-    )

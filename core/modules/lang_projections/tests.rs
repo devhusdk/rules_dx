@@ -2,18 +2,17 @@ use crate::aspects::{
     EXPORTS_BEGIN, EXPORTS_END, LOADS_BEGIN, LOADS_END, SHARDS_BEGIN, SHARDS_END, TABLES_BEGIN,
     TABLES_END, all_languages_bzl, aspect_names, load_lines, parse_loads, splice, table_symbols,
 };
-use crate::manifests::{core_families, manifests, non_language_platforms};
 use crate::platforms::{
     PLATFORMS_REFRESH, platform_keys_bzl, platform_table, platforms_bzl, platforms_rs,
 };
 use crate::quality::{QualityMember, conformance_quality_bzl, quality_members_bzl, quality_rows};
 use crate::registries::{
-    REFRESH, ecosystems_languages_json, families_languages_json, langs_bzl, lock_registry_bzl,
+    REFRESH, ecosystems_languages_json, families_languages_json, lock_registry_bzl,
     lock_registry_entries, lock_registry_json,
 };
 use crate::{parse, render};
 use alloc::collections::{BTreeMap, BTreeSet};
-use serde_json::{Map, Value};
+use serde_json::Value;
 use std::ffi::OsString;
 use std::path::PathBuf;
 
@@ -78,83 +77,6 @@ fn json_decodes(text: &str) -> (String, BTreeMap<String, Value>) {
     }
     skeleton.push_str(rest);
     (skeleton, decoded)
-}
-
-#[test]
-fn langs_bzl_drops_the_schema_key() {
-    let (skeleton, decoded) = json_decodes(&langs_bzl(&sample(), &Map::new(), &no_core()).unwrap());
-    assert_eq!(
-        skeleton,
-        format!(
-            "\"\"\"{REFRESH}\"\"\"\n\n\
-             visibility([\"//core/...\", \"//haskell/...\", \"//ruby/...\", \"//tools/...\"])\n\n\
-             LANGS = json.decode(...)\n\n\
-             CORE_FAMILIES = json.decode(...)\n\n\
-             NON_LANGUAGE_PLATFORMS = json.decode(...)\n"
-        )
-    );
-    let mut langs = sample();
-    let _py = langs.insert("py".to_owned(), without(langs["py"].clone(), &["$schema"]));
-    assert_eq!(
-        decoded,
-        BTreeMap::from([
-            ("CORE_FAMILIES".to_owned(), serde_json::json!({})),
-            ("LANGS".to_owned(), serde_json::to_value(langs).unwrap()),
-            ("NON_LANGUAGE_PLATFORMS".to_owned(), serde_json::json!({})),
-        ])
-    );
-}
-
-#[test]
-fn langs_bzl_writes_the_core_families() {
-    let core = serde_json::json!({"quality": [
-        {"bzl": "core/quality:families/core.bzl", "family": "core", "owner": "other",
-         "classes": ["github_workflow"], "file_extensions": [".yml"],
-         "aspects": {"lint": ["real_lint_aspect"]}},
-        {"bzl": "core/quality:families/core.bzl", "family": "toml", "owner": "other",
-         "classes": ["toml"], "defaults": {"lint": ["taplo"]}},
-    ], "docs": []});
-    let expected = serde_json::json!({
-        "core": {"owner": "other", "classes": ["github_workflow"]},
-        "toml": {"owner": "other", "classes": ["toml"], "defaults": {"lint": ["taplo"]}},
-    });
-    assert_eq!(Value::Object(core_families(&core).unwrap()), expected);
-    let text = langs_bzl(&sample(), &Map::new(), &core).unwrap();
-    assert_eq!(json_decodes(&text).1["CORE_FAMILIES"], expected);
-}
-
-#[test]
-fn core_families_need_an_owner_and_classes_once() {
-    let row = |family: &str, owner: Option<&str>| {
-        let mut row = serde_json::json!({"bzl": "core/quality:families/core.bzl", "family": family, "classes": ["x"]});
-        if let Some(owner) = owner {
-            row["owner"] = Value::from(owner);
-        }
-        row
-    };
-    let core = |rows: Vec<Value>| serde_json::json!({"quality": rows, "docs": []});
-    assert_eq!(
-        core_families(&core(vec![row("x", None)])).unwrap_err(),
-        "core_aspects family x needs an owner and classes"
-    );
-    assert_eq!(
-        core_families(&core(vec![
-            row("x", Some("other")),
-            row("x", Some("other"))
-        ]))
-        .unwrap_err(),
-        "core_aspects family x is listed twice"
-    );
-    let empty = serde_json::json!({"bzl": "core/quality:families/core.bzl"});
-    assert_eq!(
-        core_families(&core(vec![empty])).unwrap_err(),
-        "core_aspects row \"core/quality:families/core.bzl\" names no family or aspects"
-    );
-    let unmarked = serde_json::json!({"bzl": "core/quality:families/core.bzl", "aspects": {"lint": ["real_x_lint_aspect"]}});
-    assert_eq!(
-        core_families(&core(vec![unmarked])).unwrap_err(),
-        "core_aspects row \"core/quality:families/core.bzl\" names no family or file marks"
-    );
 }
 
 #[test]
@@ -295,7 +217,6 @@ fn lock_registry_skips_hubs_without_a_lock() {
              \"lock\": \"req.txt\",\n        \
              \"manifest\": \"req.in\",\n        \
              \"sources\": [\"*.cfg\", \"*.ini\"],\n        \
-             \"state\": None,\n        \
              \"toolchain_inputs\": [\"@rules_dx//py:interpreter_version\"],\n    \
              }},\n\
              }}\n"
@@ -319,42 +240,6 @@ fn lock_registry_rejects_an_ecosystem_locked_twice() {
 }
 
 #[test]
-fn langs_bzl_rejects_a_name_used_twice() {
-    let mut found = sample();
-    let _unused = found.insert("py2".to_owned(), found["py"].clone());
-    assert_eq!(
-        langs_bzl(&found, &Map::new(), &no_core()).unwrap_err(),
-        "lang.json name py is used twice"
-    );
-}
-
-#[test]
-fn manifests_skip_non_language_dirs() {
-    let found = manifests(&[PathBuf::from("appimage/lang.json")]).unwrap();
-    assert!(found.is_empty());
-}
-
-#[test]
-fn non_language_platforms_skip_language_dirs() {
-    let found = non_language_platforms(&[PathBuf::from("py/lang.json")]).unwrap();
-    assert!(found.is_empty());
-}
-
-#[test]
-fn langs_bzl_writes_the_non_language_platforms() {
-    let mut others = Map::new();
-    let _previous = others.insert(
-        "appimage".to_owned(),
-        serde_json::json!(["linux_arm64", "linux_x86_64"]),
-    );
-    let text = langs_bzl(&sample(), &others, &no_core()).unwrap();
-    assert_eq!(
-        json_decodes(&text).1["NON_LANGUAGE_PLATFORMS"],
-        serde_json::json!({"appimage": ["linux_arm64", "linux_x86_64"]})
-    );
-}
-
-#[test]
 fn languages_tables_keep_only_languages_with_entries() {
     let ecosystems: Value =
         serde_json::from_str(&ecosystems_languages_json(&sample()).unwrap()).unwrap();
@@ -370,7 +255,7 @@ fn languages_tables_keep_only_languages_with_entries() {
         families,
         serde_json::json!({
             "core": no_core(),
-            "languages": [without(sample()["py"].clone(), &["$schema", "depcheck", "ecosystems", "semver"])],
+            "languages": [without(sample()["py"].clone(), &["$schema", "depcheck", "semver"])],
         })
     );
 }
@@ -443,7 +328,8 @@ fn helper_aspects_get_no_shard_and_no_conformance_subject() {
         conformance_quality_bzl(&manifests).unwrap(),
         format!(
             "\"\"\"{REFRESH}\"\"\"\n\n\
-             load(\"//core/quality/testdata:config_subject.bzl\", \"config_subject_rule\")\n\n\
+             load(\"//core/testing:config_subject.bzl\", \"config_subject_rule\")\n\n\
+             visibility([\"//...\"])\n\n\
              QUALITY_SUBJECTS = {{\n}}\n"
         )
     );
@@ -560,8 +446,9 @@ fn conformance_quality_bzl_lists_format_and_lint_subjects() {
         conformance_quality_bzl(&sample()).unwrap(),
         format!(
             "\"\"\"{REFRESH}\"\"\"\n\n\
-             load(\"//core/quality/testdata:config_subject.bzl\", \"config_subject_rule\")\n\
+             load(\"//core/testing:config_subject.bzl\", \"config_subject_rule\")\n\
              load(\"//py/private/quality:py.bzl\", \"real_py_format_aspect\", \"real_py_lint_aspect\")\n\n\
+             visibility([\"//...\"])\n\n\
              py_format_subject = config_subject_rule([real_py_format_aspect])\n\n\
              py_lint_subject = config_subject_rule([real_py_lint_aspect])\n\n\
              QUALITY_SUBJECTS = {{\n    \
@@ -576,28 +463,36 @@ fn conformance_quality_bzl_lists_format_and_lint_subjects() {
 
 #[test]
 fn parse_rejects_unknown_kinds() {
-    let args: Vec<OsString> = ["nope=x", "--", "a/lang.json"].map(OsString::from).to_vec();
+    let args: Vec<OsString> = ["nope=x"].map(OsString::from).to_vec();
     assert_eq!(
         parse(&args).unwrap_err(),
         "nope=x: expected <kind>=<path>, kind one of all_languages.bzl, all_languages_src, \
          conformance_quality.bzl, core_aspects, ecosystems_languages.json, \
-         families_languages.json, langs.bzl, lock_registry.bzl, lock_registry.json, \
+         families_languages.json, languages_json, lock_registry.bzl, lock_registry.json, \
          quality_members.bzl, platform_keys.bzl, platforms.bzl, platforms.rs, platforms_json \
          or toolchains/<lang>"
     );
-    let twice: Vec<OsString> = ["langs.bzl=a", "langs.bzl=b"].map(OsString::from).to_vec();
-    assert_eq!(parse(&twice).unwrap_err(), "langs.bzl given twice");
-    let langs_args: Vec<OsString> = ["langs.bzl=out", "--", "a/lang.json"]
+    let twice: Vec<OsString> = ["platforms.bzl=a", "platforms.bzl=b"]
         .map(OsString::from)
         .to_vec();
-    let (named, inputs) = parse(&langs_args).unwrap();
-    assert_eq!(named.get("langs.bzl"), Some(&PathBuf::from("out")));
-    assert_eq!(inputs, vec![PathBuf::from("a/lang.json")]);
+    assert_eq!(parse(&twice).unwrap_err(), "platforms.bzl given twice");
+    let pair: Vec<OsString> = ["platforms.bzl=out", "languages_json=in"]
+        .map(OsString::from)
+        .to_vec();
+    assert_eq!(
+        parse(&pair).unwrap(),
+        BTreeMap::from([
+            ("languages_json", PathBuf::from("in")),
+            ("platforms.bzl", PathBuf::from("out")),
+        ])
+    );
 }
 pub(super) fn sample_platforms() -> Value {
     serde_json::json!({
         "os": {"linux": ["@platforms//os:linux"], "web": ["@platforms//os:none", "@platforms//cpu:wasm32"]},
         "cpu": {"arm64": "@platforms//cpu:aarch64", "wasm32": "@platforms//cpu:wasm32"},
+        "glibc": "2.17",
+        "min_os": {"linux": "5.4"},
         "platforms": {
             "linux_arm64": {"os": "linux", "cpu": "arm64", "owner": "core", "host": true, "supported": true, "rust": "aarch64-unknown-linux-gnu", "c": "aarch64-unknown-linux-gnu", "names": {"gnu": "gnu", "triple": "arm64-gnu"}},
             "web_wasm32": {"os": "web", "cpu": "wasm32", "owner": "core", "host": false, "supported": false, "rust": "wasm32-unknown-unknown", "c": "wasm32-unknown-unknown", "names": {"gnu": "mac", "triple": "aarch64-mac"}}
@@ -637,6 +532,8 @@ fn platforms_bzl_resolves_constraints_once_and_lists_hosts() {
              OS_CONSTRAINTS = json.decode(...)\n\n\
              CPU_CONSTRAINTS = json.decode(...)\n\n\
              EMULATED_BY = json.decode(...)\n\n\
+             GLIBC_FLOOR = \"2.17\"\n\n\
+             MIN_OS_FLOOR = json.decode(...)\n\n\
              HOST_PLATFORMS = [\"linux_arm64\"]\n\n\
              SUPPORTED_PLATFORMS = [\"linux_arm64\"]\n"
         )
@@ -664,6 +561,10 @@ fn platforms_bzl_resolves_constraints_once_and_lists_hosts() {
             ),
             ("EMULATED_BY".to_owned(), serde_json::json!({})),
             (
+                "MIN_OS_FLOOR".to_owned(),
+                sample_platforms()["min_os"].clone()
+            ),
+            (
                 "OS_CONSTRAINTS".to_owned(),
                 sample_platforms()["os"].clone()
             ),
@@ -672,7 +573,7 @@ fn platforms_bzl_resolves_constraints_once_and_lists_hosts() {
     );
     assert_eq!(
         platforms_rs(&sample_platforms()).unwrap(),
-        "//! Platforms the rules support and the ones that can host the toolchain.\n\n/// Platforms that can host the toolchain.\npub const HOST_PLATFORMS: [&str; 1] = [\"linux_arm64\"];\n/// Platforms the rules support.\npub const SUPPORTED_PLATFORMS: [&str; 1] = [\"linux_arm64\"];\n/// Rust target triples of every platform and libc variant, sorted.\npub const RUST_TRIPLES: [&str; 2] = [\"aarch64-unknown-linux-gnu\", \"wasm32-unknown-unknown\"];\n"
+        "//! Platforms the rules support and the ones that can host the toolchain.\n\n/// Platforms that can host the toolchain.\npub const HOST_PLATFORMS: [&str; 1] = [\"linux_arm64\"];\n/// Platforms the rules support.\npub const SUPPORTED_PLATFORMS: [&str; 1] = [\"linux_arm64\"];\n/// Hosts that no language supports, with the reason.\npub const UNSUPPORTED_HOSTS: [(&str, &str); 0] = [];\n/// Rust target triples of every platform and libc variant, sorted.\npub const RUST_TRIPLES: [&str; 2] = [\"aarch64-unknown-linux-gnu\", \"wasm32-unknown-unknown\"];\n"
     );
 }
 
@@ -705,22 +606,13 @@ fn platform_outputs_render_from_the_table_parsed_once_by_run() {
     let named = BTreeMap::new();
     let table = sample_platforms();
     assert_eq!(
-        render(
-            "platforms.rs",
-            &sample(),
-            &Map::new(),
-            &no_core(),
-            &named,
-            Some(&table)
-        )
-        .unwrap(),
+        render("platforms.rs", &sample(), &no_core(), &named, Some(&table)).unwrap(),
         platforms_rs(&table).unwrap()
     );
     assert_eq!(
         render(
             "platform_keys.bzl",
             &sample(),
-            &Map::new(),
             &no_core(),
             &named,
             Some(&table)
@@ -729,27 +621,11 @@ fn platform_outputs_render_from_the_table_parsed_once_by_run() {
         platform_keys_bzl(&table).unwrap()
     );
     assert_eq!(
-        render(
-            "platforms.bzl",
-            &sample(),
-            &Map::new(),
-            &no_core(),
-            &named,
-            None
-        )
-        .unwrap_err(),
+        render("platforms.bzl", &sample(), &no_core(), &named, None).unwrap_err(),
         "platforms outputs need platforms_json=<platforms.json>"
     );
     assert_eq!(
-        render(
-            "toolchains/py",
-            &sample(),
-            &Map::new(),
-            &no_core(),
-            &named,
-            None
-        )
-        .unwrap_err(),
+        render("toolchains/py", &sample(), &no_core(), &named, None).unwrap_err(),
         "toolchains outputs need platforms_json=<platforms.json>"
     );
 }
@@ -763,6 +639,8 @@ fn rust_triples_include_libc_variants() {
          pub const HOST_PLATFORMS: [&str; 2] = [\"linux_arm64\", \"linux_x86_64\"];\n\
          /// Platforms the rules support.\n\
          pub const SUPPORTED_PLATFORMS: [&str; 2] = [\"linux_arm64\", \"linux_x86_64\"];\n\
+         /// Hosts that no language supports, with the reason.\n\
+         pub const UNSUPPORTED_HOSTS: [(&str, &str); 0] = [];\n\
          /// Rust target triples of every platform and libc variant, sorted.\n\
          pub const RUST_TRIPLES: [&str; 3] = [\"aarch64-unknown-linux-gnu\", \"r\", \"wasm32-unknown-unknown\"];\n"
     );
@@ -778,6 +656,45 @@ fn platform_table_rejects_unknown_cpus_and_guest_support() {
     guest_table["platforms"]["web_wasm32"]["supported"] = serde_json::json!(true);
     let guest_error = platform_table(&guest_table).err().unwrap();
     assert_eq!(guest_error, "web_wasm32 is supported but not a host");
+}
+
+#[test]
+fn a_minimum_os_is_a_version_of_a_listed_os() {
+    for (floors, error) in [
+        (
+            serde_json::json!({"haiku": "1"}),
+            "platforms.json min_os haiku is not in the os table",
+        ),
+        (
+            serde_json::json!({"linux": 5}),
+            "platforms.json min_os linux is not a string",
+        ),
+        (
+            serde_json::json!("5.4"),
+            "platforms.json min_os is not an object",
+        ),
+    ] {
+        let mut table = sample_platforms();
+        table["min_os"] = floors;
+        assert_eq!(platform_table(&table).err().unwrap(), error);
+    }
+}
+
+#[test]
+fn an_unsupported_host_says_why() {
+    let mut table = sample_platforms();
+    table["platforms"]["linux_arm64"]["supported"] = serde_json::json!(false);
+    assert!(platform_table(&table).is_err());
+    table["platforms"]["linux_arm64"]["unsupported"] = serde_json::json!("");
+    assert!(platform_table(&table).is_err());
+    table["platforms"]["linux_arm64"]["unsupported"] = serde_json::json!("no runner");
+    let rendered = platforms_rs(&table).unwrap();
+    assert!(
+        rendered.contains("= [(\"linux_arm64\", \"no runner\")];"),
+        "{rendered}"
+    );
+    table["platforms"]["linux_arm64"]["supported"] = serde_json::json!(true);
+    assert!(platform_table(&table).is_err());
 }
 
 #[test]

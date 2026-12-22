@@ -1,4 +1,4 @@
-load("@rules_dx//android:defs.bzl", "android_adb_install", "android_adb_log", "android_adb_start", "android_rust_apk")
+load("@rules_dx//android:defs.bzl", "android_adb_install", "android_adb_log", "android_adb_start", "android_apk")
 load("//cc:defs.bzl", "cc_library", "cc_test")
 load("//cli/web_server:server.bzl", "javascript_web_server")
 load("//core:failure_test.bzl", "failure_test")
@@ -18,10 +18,6 @@ exports_files([
     "adler2.BUILD.bazel",
     "assets/board.txt",
     "assets/notes.txt",
-    "cli/main.rs",
-    "core/lib.rs",
-    "model/lib.rs",
-    "tests/wasi_test.rs",
 ])
 
 rust_library(
@@ -147,7 +143,7 @@ cc_library(
     alwayslink = True,
 )
 
-android_rust_apk(
+android_apk(
     name = "tasks_apk",
     app_id = "com.example.dxsharedtasks",
     assets = [
@@ -182,8 +178,8 @@ rust_binary(
     srcs = ["cli/main.rs"],
     crate_name = "shared_tasks_cli",
     crate_root = "cli/main.rs",
+    platforms = ["wasip1_wasm32"],
     visibility = ["//visibility:public"],
-    wasm = "wasi",
     deps = [":tasks_core"],
 )
 
@@ -259,6 +255,7 @@ rust_test(
     deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
+        "//tools/testing:dx_testing_artifacts",
         "@dx_crates//flate2",
         "@dx_crates//serde_json",
         "@dx_crates//tar",
@@ -341,6 +338,7 @@ rust_test(
     ],
     deps = [
         "//cli/test_scratch:dx_test_scratch",
+        "//cli/test_wait:dx_test_wait",
         "//tools/docs/site/browser:dx_site_browser",
         "//tools/testing:dx_testing",
     ],

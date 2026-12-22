@@ -2,7 +2,9 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//bicep:defs.bzl", "bicep_library", "bicep_registry_module")
 load("//core:failure_test.bzl", "failure_test")
-load(":defs_tests.bzl", "owns_bicep_class_test", "registry_deps_test", "registry_unit_tests", "transitive_context_test")
+load("//core/tests:direct_sources.bzl", "dx_direct_sources_test")
+load(":defs_tests.bzl", "registry_deps_test", "registry_unit_tests", "transitive_context_test")
+load(":registry_cache.bzl", "registry_cache")
 
 bicep_library(
     name = "lib",
@@ -16,9 +18,9 @@ bicep_library(
     deps = [":lib"],
 )
 
-owns_bicep_class_test(
+dx_direct_sources_test(
     name = "owns_bicep_class_test",
-    size = "small",
+    expected = {"bicep": ["app.bicep"]},
     target_under_test = ":app",
 )
 
@@ -54,14 +56,19 @@ failure_test(
 
 registry_unit_tests(name = "registry_unit")
 
-bicep_registry_module(
-    name = "registry_fixture",
+registry_cache(
+    name = "registry_cache",
     srcs = [
         "fixtures/registry/main.json",
         "fixtures/registry/manifest",
+        "fixtures/registry/metadata",
     ],
-    cache_root = "fixtures/registry",
-    ref = "br:example.invalid/m:1",
+    ref = "br:mcr.microsoft.com/bicep/dx/sized:1.0.0",
+)
+
+bicep_registry_module(
+    name = "registry_fixture",
+    srcs = [":registry_cache"],
 )
 
 bicep_library(
@@ -82,6 +89,7 @@ real_source_target(
     starlark_srcs = [
         "BUILD.bazel",
         "defs_tests.bzl",
+        "registry_cache.bzl",
     ],
     tags = ["corpus"],
 )
@@ -98,4 +106,15 @@ bicep_library(
     srcs = ["fixtures/module/strict_dirty.bicep"],
     tags = ["manual"],
     visibility = ["//core/quality/testdata:__pkg__"],
+)
+
+bicep_library(
+    name = "registry_dirty",
+    srcs = [
+        "fixtures/module/registry_mismatch.bicep",
+        "fixtures/module/registry_storage.bicep",
+    ],
+    tags = ["manual"],
+    visibility = ["//core/quality/testdata:__pkg__"],
+    deps = [":registry_fixture"],
 )

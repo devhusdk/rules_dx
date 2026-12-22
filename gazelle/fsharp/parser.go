@@ -1,8 +1,10 @@
 package fsharp
 
 import (
+	"bytes"
+	"maps"
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
 	"sync"
 
@@ -20,47 +22,31 @@ type sourceFacts struct {
 	opens   []string
 }
 
-func treeOpenPaths(tree *treesitter.Tree) []string {
+func blankOpenTypeArgs(content, masked []byte) []byte {
+	out := bytes.Clone(content)
+	for _, m := range openTypeArgsRe.FindAllSubmatchIndex(masked, -1) {
+		for i := m[2]; i < m[3]; i++ {
+			out[i] = ' '
+		}
+	}
+	return out
+}
+
+func treeOpenPaths(tree *treesitter.Tree, masked []byte) []string {
 	var out []string
 	tree.Walk(tree.Root, func(n *treesitter.Node) bool {
 		if tree.Type(n) != "import_decl" {
 			return true
 		}
-		for _, c := range n.Children() {
-			if tree.Type(c) != "long_identifier" {
-				continue
-			}
-			if tree.Text(c) != "type" {
-				out = append(out, tree.Dotted(c))
-			} else if p := openTypePath(tree, n.NextSibling()); p != "" {
-				out = append(out, p)
-			}
-			break
+		if path := tree.FirstChild(n, "long_identifier"); path != nil && masked[n.StartByte()] != ' ' {
+			out = append(out, tree.Dotted(path))
 		}
 		return false
 	})
 	return out
 }
 
-func openTypePath(tree *treesitter.Tree, n *treesitter.Node) string {
-	if n == nil {
-		return ""
-	}
-	switch tree.Type(n) {
-	case "dot_expression", "long_identifier_or_op", "long_identifier":
-		return tree.Dotted(n)
-	case "typed_expression":
-		for _, c := range n.Children() {
-			switch tree.Type(c) {
-			case "dot_expression", "long_identifier_or_op", "long_identifier":
-				return tree.Dotted(c)
-			}
-		}
-	}
-	return ""
-}
-
-func treeTopDecl(tree *treesitter.Tree, content []byte) (topDecl, bool) {
+func treeTopDecl(tree *treesitter.Tree, masked []byte) (topDecl, bool) {
 	if tree.Root == nil {
 		return topDecl{}, false
 	}
@@ -69,37 +55,32 @@ func treeTopDecl(tree *treesitter.Tree, content []byte) (topDecl, bool) {
 		if k != "namespace" && k != "named_module" {
 			continue
 		}
-		for _, c := range d.Children() {
-			switch tree.Type(c) {
-			case "long_identifier":
-				if tree.Text(c) == "rec" {
-					continue
-				}
-				return topDecl{namespace: k == "namespace", name: tree.Dotted(c)}, true
-			case "dot_expression", "long_identifier_or_op":
-				return topDecl{namespace: k == "namespace", name: tree.Dotted(c)}, true
-			}
+		if name := tree.FirstChild(d, "long_identifier"); name != nil {
+			return topDecl{namespace: k == "namespace", name: tree.Dotted(name)}, true
 		}
 		break
 	}
-	return parseTopDecl(maskedLines(content))
+	return parseTopDecl(strings.Split(string(masked), "\n"))
 }
 
 const GlobalPackage = "global"
 
 var (
-	attrPrefixRe = regexp.MustCompile(`^\[<.*?>\]\s*`)
-	namespaceRe  = regexp.MustCompile(`^namespace\s+(?:rec\s+)?([A-Za-z_]\w*(?:\.\w+)*)\s*$`)
-	topModuleRe  = regexp.MustCompile(`^module\s+(?:(?:public|internal|private)\s+)?(?:rec\s+)?([A-Za-z_]\w*(?:\.\w+)*)\s*$`)
-	declRe       = regexp.MustCompile(`^(type|and|exception|module|let|open|namespace)\b\s*(?:\[<.*?>\]\s*)?(?:(?:public|internal|private)\s+)?(?:rec\s+)?(?:\[<.*?>\]\s*)?([A-Za-z_]\w*)?(.*)$`)
-	headerSkipRe = regexp.MustCompile(`(?m)^\s*(?:open|namespace)\b.*$|^module\s+(?:(?:public|internal|private)\s+)?(?:rec\s+)?[A-Za-z_]\w*(?:\.\w+)*\s*$`)
+	attrPrefixRe   = regexp.MustCompile(`^\[<.*?>\]\s*`)
+	namespaceRe    = regexp.MustCompile(`^namespace\s+(?:rec\s+)?([A-Za-z_]\w*(?:\.\w+)*)\s*$`)
+	topModuleRe    = regexp.MustCompile(`^module\s+(?:(?:public|internal|private)\s+)?(?:rec\s+)?([A-Za-z_]\w*(?:\.\w+)*)\s*$`)
+	declRe         = regexp.MustCompile(`^(type|and|exception|module|let|open|namespace)\b\s*(?:\[<.*?>\]\s*)?(?:(?:public|internal|private)\s+)?(?:rec\s+)?(?:\[<.*?>\]\s*)?([A-Za-z_]\w*)?(.*)$`)
+	openTypeArgsRe = regexp.MustCompile(`(?m)^[ \t]*open[ \t]+type[ \t]+[^<\n]+(<.*>)`)
+	headerSkipRe   = regexp.MustCompile(`(?m)^\s*(?:open|namespace)\b.*$|^module\s+(?:(?:public|internal|private)\s+)?(?:rec\s+)?[A-Za-z_]\w*(?:\.\w+)*\s*$`)
 )
 
 func Parse(content []byte) common.ParsedSource {
-	tree := treesitter.Parse(grammar(), content)
+	content = common.StripBOM(content)
+	masked := common.MaskFSharpStyle(content)
+	tree := treesitter.Parse(grammar(), blankOpenTypeArgs(content, masked))
 	defer tree.Release()
-	decl, ok := treeTopDecl(tree, content)
-	facts := sourceFacts{decl: decl, hasDecl: ok, opens: treeOpenPaths(tree)}
+	decl, ok := treeTopDecl(tree, masked)
+	facts := sourceFacts{decl: decl, hasDecl: ok, opens: treeOpenPaths(tree, masked)}
 	return common.ParsedSource{
 		Package: facts.pkg(),
 		Main:    treeDefinesMain(tree),
@@ -115,7 +96,7 @@ func importSet(paths []string) []string {
 			set[dotted] = struct{}{}
 		}
 	}
-	return sortedKeys(set)
+	return slices.Sorted(maps.Keys(set))
 }
 
 func namespaceCandidates(name string) []string {
@@ -140,7 +121,7 @@ func (f sourceFacts) localOpens() []string {
 			set[dotted] = struct{}{}
 		}
 	}
-	return sortedKeys(set)
+	return slices.Sorted(maps.Keys(set))
 }
 
 func (f sourceFacts) topModule() string {
@@ -220,7 +201,7 @@ func ParseDeclaredNames(content []byte) []string {
 			name = name[i+1:]
 		}
 		set[name] = struct{}{}
-		return sortedKeys(set)
+		return slices.Sorted(maps.Keys(set))
 	} else if !ok {
 		return nil
 	}
@@ -255,7 +236,7 @@ func ParseDeclaredNames(content []byte) []string {
 			inType = false
 		}
 	}
-	return sortedKeys(set)
+	return slices.Sorted(maps.Keys(set))
 }
 
 func ParseReferencedNames(content []byte, pkg string) []string {
@@ -302,7 +283,7 @@ func ParseReferencedNames(content []byte, pkg string) []string {
 		}
 		set[chain[0]] = struct{}{}
 	}
-	return sortedKeys(set)
+	return slices.Sorted(maps.Keys(set))
 }
 
 func hasPrefix(chain, prefix []string) bool {
@@ -324,15 +305,6 @@ func isIdentStart(c byte) bool {
 }
 
 func isIdentByte(c byte) bool { return isIdentStart(c) || isDigit(c) || c == '\'' }
-
-func sortedKeys(set map[string]struct{}) []string {
-	out := make([]string, 0, len(set))
-	for name := range set {
-		out = append(out, name)
-	}
-	sort.Strings(out)
-	return out
-}
 
 func treeDefinesMain(tree *treesitter.Tree) bool {
 	found := false

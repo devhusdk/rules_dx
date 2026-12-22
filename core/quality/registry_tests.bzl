@@ -1,9 +1,9 @@
 """Unit tests for the single-sourced registry."""
 
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
-load(":adapters.bzl", "not_applicable_error")
-load(":registry.bzl", "is_curated_family", "is_registry_class", "is_registry_tool", "registry_classes", "registry_curated_families", "registry_families", "registry_schema_error", "registry_tools")
-load(":taxonomy.bzl", "CLASS_TO_FAMILY", "CORE_TAXONOMY", "FAMILY_OWNERS", "LANG_JSON_FAMILIES", "TAXONOMY", "TAXONOMY_CLASSES", "taxonomy_schema_error")
+load(":adapters.bzl", "REAL_ADAPTERS", "adapter_registry_schema_error", "family_tools", "not_applicable_error")
+load(":curated_defaults.bzl", "CURATED_DEFAULTS")
+load(":taxonomy.bzl", "CLASS_TO_FAMILY", "CORE_TAXONOMY", "LANG_JSON_FAMILIES", "TAXONOMY", "taxonomy_schema_error")
 
 visibility(["//core/quality/tests"])
 
@@ -17,23 +17,13 @@ def registry_unit_tests(name):
         checks = [
             expect_equal(
                 "taxonomy rejects a class under two families",
-                taxonomy_schema_error({"a": struct(owner = "o", classes = ["x"]), "b": struct(owner = "o", classes = ["x"])}),
+                taxonomy_schema_error({"a": ["x"], "b": ["x"]}),
                 "taxonomy: class 'x' listed under both 'a' and 'b'",
             ),
             expect_equal(
                 "taxonomy rejects a family without classes",
-                taxonomy_schema_error({"a": struct(owner = "o", classes = [])}),
+                taxonomy_schema_error({"a": []}),
                 "taxonomy: family 'a' has no classes",
-            ),
-            expect_equal(
-                "taxonomy rejects an empty owner",
-                taxonomy_schema_error({"a": struct(owner = "", classes = ["x"])}),
-                "taxonomy: family 'a' has an empty owner",
-            ),
-            expect_equal(
-                "taxonomy tables share key sets",
-                [sorted(CLASS_TO_FAMILY.keys()), sorted(FAMILY_OWNERS.keys())],
-                [TAXONOMY_CLASSES, sorted(TAXONOMY.keys())],
             ),
             expect_equal(
                 "lang.json taxonomy rows and the core families do not overlap",
@@ -42,59 +32,41 @@ def registry_unit_tests(name):
             ),
             expect_equal(
                 "taxonomy keys a lang.json row by its quality family",
-                [TAXONOMY["capnp"].owner, TAXONOMY["qml"].owner, TAXONOMY["qml"].classes, "capnproto" in TAXONOMY],
-                ["//capnproto:defs.bzl", "//qt:defs.bzl", ["qml"], False],
+                [TAXONOMY["qml"], "capnp" in TAXONOMY, "capnproto" in TAXONOMY],
+                [["qml"], True, False],
+            ),
+            expect_equal("taxonomy schema validates", taxonomy_schema_error(), ""),
+            expect_equal("adapter registry schema validates", adapter_registry_schema_error(), ""),
+            expect_equal(
+                "every curated family is in the taxonomy",
+                [family for family in CURATED_DEFAULTS if family not in TAXONOMY],
+                [],
             ),
             expect_equal(
-                "taxonomy keeps the lang.json classes and owner",
-                [TAXONOMY["cc"].classes, TAXONOMY["cc"].owner, TAXONOMY["go"].classes],
-                [["c", "cpp"], "//cc:defs.bzl", ["go"]],
-            ),
-            expect_equal(
-                "core taxonomy rows name their owner's defs.bzl or other",
-                [TAXONOMY["objc"].owner, TAXONOMY["yaml"].owner, TAXONOMY["json"].owner, TAXONOMY["json"].classes],
-                ["//cc:defs.bzl", "//core:defs.bzl", "other", ["json", "json5", "jsonc"]],
-            ),
-            expect_equal(
-                "csharp, cuda and fsharp taxonomy rows come from lang.json",
-                [TAXONOMY["csharp"].owner, TAXONOMY["cuda"].classes, "fsharp" in CORE_TAXONOMY],
-                ["//csharp:defs.bzl", ["cuda"], False],
-            ),
-            expect_equal(
-                "aggregated registry schemas validate",
-                registry_schema_error(),
-                "",
-            ),
-            expect_equal(
-                "registry queries stay non-empty",
+                "every curated tool has an adapter for a class of its family",
                 [
-                    len(registry_classes()) > 0,
-                    len(registry_families()) > 0,
-                    len(registry_tools()) > 0,
-                    len(registry_curated_families()) > 0,
+                    family + " " + capability + " " + tool
+                    for family, capabilities in CURATED_DEFAULTS.items()
+                    for capability, tools in capabilities.items()
+                    for tool in tools
+                    if not [class_id for class_id in REAL_ADAPTERS.get(tool, {}).get(capability, []) if CLASS_TO_FAMILY[class_id] == family]
                 ],
-                [True, True, True, True],
+                [],
             ),
             expect_equal(
-                "registry queries admit the frozen core",
-                [
-                    is_registry_class("rust"),
-                    is_registry_class("python"),
-                    is_registry_tool("ruff"),
-                    is_registry_tool("biome"),
-                    is_curated_family("python"),
-                    is_curated_family("rust"),
-                ],
-                [True, True, True, True, True, True],
-            ),
-            expect_equal(
-                "registry queries reject unknown IDs",
-                [
-                    is_registry_class("not_a_class"),
-                    is_registry_tool("not_a_tool"),
-                    is_curated_family("not_a_family"),
-                ],
-                [False, False, False],
+                "a family supports the tools with an adapter for one of its classes",
+                family_tools(
+                    {
+                        "typos": {"lint": ["c", "cpp", "yaml"]},
+                        "clang": {"format": ["cpp"], "lint": ["cpp"]},
+                    },
+                    {"c": "cc", "cpp": "cc", "toml": "toml", "yaml": "yaml"},
+                ),
+                {
+                    "cc": {"format": ["clang"], "lint": ["clang", "typos"], "typecheck": []},
+                    "toml": {"format": [], "lint": [], "typecheck": []},
+                    "yaml": {"format": [], "lint": ["typos"], "typecheck": []},
+                },
             ),
             expect_equal(
                 "not-applicable validation accepts and rejects",

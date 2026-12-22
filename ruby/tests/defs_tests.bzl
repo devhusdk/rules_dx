@@ -5,6 +5,8 @@ load("//core/testing:defs.bzl", "expect_equal")
 load("//ruby/private:defs.bzl", "ruby_coverage_lib_dirs")
 load("//ruby/private/coverage:pins.bzl", "RUBY_COVERAGE_GEMS", "gem_dir")
 
+visibility("private")
+
 _GEMS_ROOT = "../+ruby_coverage+dx_ruby_coverage_gems"
 
 def _entries(root):
@@ -22,5 +24,5 @@ def ruby_wrapper_contract_tests(name, **kwargs):
                 [_GEMS_ROOT + "/" + gem_dir(g) + "/lib" for g in RUBY_COVERAGE_GEMS],
             ),
         ],
-        **kwargs
+        **kwargs,
     )

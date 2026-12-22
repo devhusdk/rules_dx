@@ -1,33 +1,30 @@
 # Perl
 
 This directory helps you build, run and test Perl code with rules_dx.
-
-Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
-builds, from `@rules_dx//perl:defs.bzl`.
-`extensions.bzl` holds the module extension: the part you call from
-`MODULE.bazel` to set up toolchains and dependencies.
-The tests live in `tests/`. The [Perl page](https://devhusdk.github.io/rules_dx/docs/languages/perl.html) shows
-setup, every rule and the tools dx runs.
-
-Run the Perl tests from a rules_dx checkout:
-
-```sh
-dx test //perl/...
-```
+The [Perl page](https://devhusdk.github.io/rules_dx/docs/languages/perl.html) shows setup, every rule and the tools dx runs.
 
 ## Dependencies
 
 ### CPAN packages
 
-List your dependencies in `cpanfile` and pin them in `cpanfile.snapshot`.
-Then:
+List your dependencies in `cpanfile` and run `carton install`, which writes
+`cpanfile.snapshot`. Then:
 
-1. Run `dx update --apply`. It writes `cpan.lock.json`, which pins each
+1. In `MODULE.bazel`, declare the lock that step 2 writes:
+
+   ```starlark
+   cpan = use_extension("@rules_dx//perl:extensions.bzl", "cpan")
+   cpan.lock(
+       name = "cpan",
+       lock = "//:cpan.lock.json",
+   )
+   use_repo(cpan, "cpan")
+   ```
+
+   `@cpan` is a hub: one Bazel repository that holds a target for every
+   locked package.
+2. Run `dx generate --apply`. It writes `cpan.lock.json`, which pins each
    distribution of `cpanfile.snapshot` to a URL and a sha256.
-2. Run `dx generate --apply`. With `cpan.lock.json` beside the root
-   `cpanfile`, it adds the `cpan.lock` stanza for the `@cpan` hub to
-   `MODULE.bazel`. A hub is one Bazel repository that holds a target for
-   every locked package.
 3. Depend on a distribution as `@cpan//Text-CSV`, or on a script under its
    `bin/` or `script/` as `@cpan//Perl-Tidy:bin_perltidy`.
 
@@ -53,7 +50,13 @@ A wrong digest fails the fetch.
 
 ## Quality
 
-Perl sources form the `perl` class, so `dx check` sees them.
+`perlcritic` and `typos` lint Perl by default. Turn on the `perltidy`
+formatter in `dx.toml`:
+
+```toml
+[families.perl]
+format = ["+perltidy"]
+```
 
 | Role | Tool | Settings |
 | --- | --- | --- |
@@ -62,9 +65,9 @@ Perl sources form the `perl` class, so `dx check` sees them.
 
 perltidy reads no profile, and perlcritic reads only the profile dx binds:
 `.perltidyrc`, `$PERLTIDY`, `.perlcriticrc` and `$PERLCRITIC` are ignored.
-The [quality commands page](../docs/cli/commands/quality.md) lists what the
-profile turns on. To use another binary, wrap it in a `dx_quality_tool` and
-pass that to
+[Quality tools](../docs/cli/commands/quality-tools.md) shows where to find the
+shipped profile and how to change it. To use another binary, wrap it in a
+`dx_quality_tool` and pass that to
 `--@rules_dx//config:tool_perltidy` or `--@rules_dx//config:tool_perlcritic`.
 
 Perl has no type checker in dx, so the Perl rules tag every target

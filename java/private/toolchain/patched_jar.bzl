@@ -25,11 +25,11 @@ def _patched_jar_impl(ctx):
 
 patched_jar = rule(
     implementation = _patched_jar_impl,
-    doc = "Copies `jar` with the classes of `srcs` compiled against it, written as `<name>.jar`.",
+    doc = "Copies `jar` with the classes of `srcs` compiled against it and the JDK packages its manifest exports, written as `<name>.jar`.",
     executable = True,
     attrs = {
         "jar": attr.label(mandatory = True, allow_single_file = [".jar"], doc = "Prebuilt jar to patch."),
-        "release": attr.string(mandatory = True, doc = "javac --release of the classes in `jar`."),
+        "release": attr.string(mandatory = True, doc = "Java release that `srcs` are written in and compiled for."),
         "srcs": attr.label_list(mandatory = True, allow_files = [".java"], doc = "Sources whose classes replace the jar's."),
         # A pinned runtime, not current_java_runtime: in the exec configuration that follows
         # --tool_java_runtime_version, which defaults to a JDK older than `release`.

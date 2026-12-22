@@ -1,0 +1,157 @@
+use std::io::Write;
+
+use dx_adopt::SourceTree;
+use dx_exec_core::common;
+use dx_plan::args::{Command, Invocation};
+use dx_shipped_configs::SHIPPED_CONFIGS;
+
+#[inline]
+pub fn sync_preset(invocation: &Invocation, tree: &SourceTree, err: &mut dyn Write) {
+    let workspace = tree.root();
+    if matches!(
+        invocation.command,
+        Command::Init
+            | Command::Status
+            | Command::Upgrade
+            | Command::Completion
+            | Command::Explain
+            | Command::Worktree
+    ) || !workspace.join("MODULE.bazel").is_file()
+    {
+        return;
+    }
+    let (report, synced) = tree.sync_generated(SHIPPED_CONFIGS);
+    common::record_preset_rewritten(report.written.iter().chain(&report.deleted).cloned());
+    match synced {
+        Ok(()) => {
+            for warning in report.warnings {
+                dx_output::write_stderr(err, format_args!("{warning}\n"));
+            }
+        }
+        Err(error) => {
+            dx_output::write_stderr(
+                err,
+                format_args!("dx: warning: .dx not refreshed: {error}\n"),
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use dx_plan::args;
+    use std::fs;
+    use std::path::Path;
+
+    const PRESET: &str = ".dx/bazelrc";
+
+    fn workspace(module: bool) -> dx_test_scratch::TempDir {
+        let scratch = dx_test_scratch::tempdir("dx-preset-sync-");
+        let root = scratch.path();
+        if module {
+            fs::write(root.join("MODULE.bazel"), "").expect("module");
+        }
+        fs::write(root.join("dx.toml"), "").expect("dx.toml");
+        scratch
+    }
+
+    fn run(command: &str, root: &Path) -> String {
+        let argv: &[&str] = if command == "upgrade" {
+            &["upgrade", "--to", "1.0.0"]
+        } else if command == "completion" {
+            &["completion", "bash"]
+        } else if command == "worktree" {
+            &["worktree", "release"]
+        } else {
+            &[command]
+        };
+        let invocation = args::parse(argv).expect("parse");
+        let mut err = Vec::new();
+        sync_preset(&invocation, &SourceTree::changing(root), &mut err);
+        String::from_utf8(err).expect("utf8")
+    }
+
+    #[test]
+    fn a_fast_run_writes_the_preset_quietly() {
+        let scratch = workspace(true);
+        let root = scratch.path();
+        assert_eq!(run("build", root), "");
+        assert!(root.join(PRESET).is_file());
+    }
+
+    #[test]
+    fn init_status_upgrade_completion_explain_and_worktree_do_not_write() {
+        for command in [
+            "init",
+            "status",
+            "upgrade",
+            "completion",
+            "explain",
+            "worktree",
+        ] {
+            let scratch = workspace(true);
+            drop(run(command, scratch.path()));
+            assert!(!scratch.path().join(".dx").exists(), "{command}");
+        }
+    }
+
+    #[test]
+    fn worktree_add_hook_and_release_never_sync() {
+        for argv in [
+            &["worktree", "add", "branch"][..],
+            &["worktree", "release", "/slot"],
+            &["worktree", "hook", "guard"],
+            &["worktree", "hook", "bazel"],
+        ] {
+            let scratch = workspace(true);
+            let invocation = args::parse(argv).expect("parse");
+            let mut err = Vec::new();
+            sync_preset(&invocation, &SourceTree::changing(scratch.path()), &mut err);
+            assert!(err.is_empty(), "{argv:?}");
+            assert!(!scratch.path().join(".dx").exists(), "{argv:?}");
+        }
+        assert!(dx_exec_worktree::hook_kind(&["worktree", "hook", "guard"]).is_some());
+    }
+
+    #[test]
+    fn no_module_does_not_write() {
+        let scratch = workspace(false);
+        drop(run("build", scratch.path()));
+        assert!(!scratch.path().join(".dx").exists());
+    }
+
+    #[test]
+    fn every_syncing_command_wires_a_language_added_after_the_first_sync() {
+        for command in ["build", "generate"] {
+            let scratch = workspace(true);
+            let root = scratch.path();
+            dx_test_scratch::write(root, "pkg/notes.txt", "").unwrap();
+            assert_eq!(run("build", root), "");
+            let families = || {
+                let rc = fs::read_to_string(root.join(PRESET)).expect("rc");
+                rc.lines()
+                    .find_map(|line| line.strip_prefix("common --repo_env=DX_FAMILIES="))
+                    .expect("the families line")
+                    .split(',')
+                    .map(str::to_owned)
+                    .collect::<Vec<String>>()
+            };
+            let python = "python".to_owned();
+            assert!(!families().contains(&python), "{:?}", families());
+            dx_test_scratch::write(root, "pkg/a.py", "").unwrap();
+            assert_eq!(run(command, root), "");
+            assert!(families().contains(&python), "{command}: {:?}", families());
+        }
+    }
+
+    #[test]
+    fn a_failure_warns_once() {
+        let scratch = workspace(true);
+        let root = scratch.path();
+        fs::write(root.join(".dx"), "file").expect("blocker");
+        let err = run("build", root);
+        assert!(err.starts_with("dx: warning: .dx not refreshed: "), "{err}");
+        assert_eq!(err.lines().count(), 1);
+    }
+}

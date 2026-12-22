@@ -1,24 +1,64 @@
 """Names the tool a --@rules_dx//config:tool_<name> flag runs, built for the execution platform."""
 
-load("@rules_go//go/private/rules:transition.bzl", "non_go_transition")
+load("@dx_lang_settings//:defs.bzl", "SETTINGS_OFF")
 
 visibility("public")
 
+_GO_SETTINGS = {
+    str(Label("@rules_go//go/config:" + name)): str(Label("@rules_go//go/private/rules:original_" + name))
+    for name in ["linkmode", "msan", "pgoprofile", "pure", "race", "tags"]
+}
+
+_GO_PURE_ATTRIBUTE = str(Label("@rules_go//go/private/rules:pure_attribute"))
+
+def _before_go_transition_impl(settings, _attr):
+    """Matches non_go_transition of rules_go, whose .bzl file would make every //config user fetch rules_go."""
+    restored = {_GO_PURE_ATTRIBUTE: ""}
+    for setting, original in _GO_SETTINGS.items():
+        restored[setting] = json.decode(settings[original]) if settings[original] else settings[setting]
+        restored[original] = ""
+    return restored
+
+_before_go_transition = transition(
+    implementation = _before_go_transition_impl,
+    inputs = _GO_SETTINGS.keys() + _GO_SETTINGS.values(),
+    outputs = [_GO_PURE_ATTRIBUTE] + _GO_SETTINGS.keys() + _GO_SETTINGS.values(),
+)
+
 DxQualityToolInfo = provider(
     doc = "A quality tool a tool flag names.",
-    fields = {"binary": "The tool target, configured for the execution platform."},
+    fields = {
+        "binary": "The tool target, configured for the execution platform.",
+        "hosted_jars": "The depset of jars the JVM host runs the tool from, or None for a tool that runs in a process of its own.",
+    },
 )
 
 def _dx_quality_tool_impl(ctx):
-    return [DxQualityToolInfo(binary = ctx.attr.binary)]
+    return [DxQualityToolInfo(binary = ctx.attr.binary, hosted_jars = None)]
+
+_ATTRS = {
+    "binary": attr.label(allow_files = True, cfg = "exec", mandatory = True, doc = "The tool: an executable target or a single file."),
+}
+
+_CFG = None if "go" in SETTINGS_OFF else _before_go_transition
 
 dx_quality_tool = rule(
     implementation = _dx_quality_tool_impl,
-    attrs = {
-        "binary": attr.label(allow_files = True, cfg = "exec", mandatory = True, doc = "The tool: an executable target or a single file."),
-    },
-    cfg = non_go_transition,
+    attrs = _ATTRS,
+    cfg = _CFG,
     doc = "Wraps a tool so a --@rules_dx//config:tool_<name> flag can name it.",
+)
+
+def _hosted_quality_tool_impl(ctx):
+    return [DxQualityToolInfo(binary = ctx.attr.binary, hosted_jars = ctx.attr.jars[DefaultInfo].files)]
+
+hosted_quality_tool = rule(
+    implementation = _hosted_quality_tool_impl,
+    attrs = _ATTRS | {
+        "jars": attr.label(cfg = "exec", mandatory = True, doc = "The hosted_jars of the tool."),
+    },
+    cfg = _CFG,
+    doc = "A dx_quality_tool the JVM host can run in its own process.",
 )
 
 def quality_tool_binary(flag_target, tool):
@@ -26,6 +66,10 @@ def quality_tool_binary(flag_target, tool):
     if DxQualityToolInfo not in flag_target and flag_target[DefaultInfo].files.to_list():
         fail("--@rules_dx//config:tool_" + tool + " names " + str(flag_target.label) + ", which is not a dx_quality_tool; wrap it: dx_quality_tool(name = ..., binary = \"" + str(flag_target.label) + "\") from @rules_dx//core:defs.bzl")
     return flag_target[DxQualityToolInfo].binary if DxQualityToolInfo in flag_target else flag_target
+
+def quality_tool_hosted_jars(flag_target):
+    """Returns the jars the JVM host runs a flag's tool from, or None for a tool it cannot run."""
+    return flag_target[DxQualityToolInfo].hosted_jars if DxQualityToolInfo in flag_target else None
 
 def quality_tool_single_file(flag_target, tool):
     """Returns the one file the tool_<tool> flag's tool produces, or fails naming the flag."""

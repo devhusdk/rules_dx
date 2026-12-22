@@ -1,11 +1,12 @@
 use crate::bazelrc::{bazelrc, remote_report, wrapper_argv};
+use crate::collect::collect;
 use crate::command::{apply_env_at, bazel_command_at};
 use crate::config::{Config, SHIM_ENV};
 use crate::layout::{
     HOME_DIR, REPO_CONTENTS, REPOSITORY_CACHE, WORKSPACE, WORKSPACES, install_base,
     output_user_root, reset, resets_home, wrapper_at, write,
 };
-use crate::processes::{kill_slot_servers, slot_servers};
+use crate::processes::{end, kill_slot_servers, slot_servers, watch};
 use crate::reaper::{pid_list, reaper_log, spawn_reaper};
 use crate::shared;
 use crate::shim::{install_shim, shim_args};
@@ -156,12 +157,20 @@ impl Server {
     #[inline]
     pub fn shutdown(&mut self) -> Vec<u32> {
         let root = self.workspace();
-        if root.is_dir() && !self.servers().is_empty() {
+        let servers = watch(self.servers());
+        if root.is_dir() && !servers.is_empty() {
             drop(dx_testing::CommandExt::run_output(
                 &mut self.bazel_command(&root, &["shutdown"]),
             ));
         }
-        kill_slot_servers(&self.user_root(), &self.home.join(WORKSPACES))
+        let mut left = end(servers);
+        left.extend(kill_slot_servers(
+            &self.user_root(),
+            &self.home.join(WORKSPACES),
+        ));
+        left.sort_unstable();
+        left.dedup();
+        left
     }
 
     #[must_use]
@@ -189,13 +198,11 @@ impl Drop for Server {
             drop(reaper.kill());
             drop(reaper.wait());
         }
-        if self
-            .config
-            .shared
-            .as_ref()
-            .is_some_and(|root| self.user_root.starts_with(root))
-        {
-            shared::remove(&self.user_root);
+        if let Some(root) = self.config.shared.as_ref() {
+            if self.user_root.starts_with(root) {
+                shared::remove(&self.user_root);
+            }
+            collect(root, self.config.limit);
         }
         if left.is_empty()
             && resets_home(Os::host())

@@ -10,29 +10,22 @@ pub mod notarize;
 pub mod run_macos;
 pub mod signing;
 pub mod simctl;
+pub mod spawn;
 pub mod swift;
 pub mod test_sim;
 pub mod util;
 pub mod xcframework_check;
 pub mod xcode;
 
+use dx_error::tool::{report, usage};
+use dx_os_sys_core::process::{Presence, own_group, probe};
+use dx_path_resolve::launched_test_binary;
 use std::env;
-use std::io::Error;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use util::{Failure, Outcome, System, process_env};
+use util::{System, process_env};
 use xcode::Tools;
-
-fn report(prefix: &str, outcome: Outcome) -> u8 {
-    match outcome {
-        Ok(code) => code,
-        Err(Failure { code, message }) => {
-            eprintln!("{prefix}: {message}");
-            code
-        }
-    }
-}
 
 #[inline]
 #[must_use]
@@ -56,6 +49,20 @@ pub fn run(args: &[String]) -> u8 {
                     runner: &System,
                 };
                 simctl::run(&tools, rest, &process_env)
+            }),
+        ),
+        "spawn-test" => report(
+            spawn::PREFIX,
+            xcode::for_launcher(&process_env).and_then(|developer_dir| {
+                let tools = Tools {
+                    developer_dir: Some(developer_dir),
+                    runner: &System,
+                };
+                let binary = launched_test_binary().map_err(usage)?;
+                let directory = env::current_dir().map_err(|error| {
+                    usage(format!("cannot read the working directory: {error}"))
+                })?;
+                spawn::run(&tools, &binary, &directory, rest, env::vars_os())
             }),
         ),
         "swift" | "llvm-cov" | "llvm-profdata" => report(
@@ -127,22 +134,18 @@ pub fn run(args: &[String]) -> u8 {
         }
         _ => report(
             "dx-apple-ops",
-            Err(util::usage(
-                "usage: apple_ops <simctl|swift|run-macos-app|export|codesign|notarize|library-check|macos-app-check|xcframework-check|create-test-simulator|delete-test-simulator> ...",
+            Err(usage(
+                "usage: apple_ops <simctl|spawn-test|swift|run-macos-app|export|codesign|notarize|library-check|macos-app-check|xcframework-check|create-test-simulator|delete-test-simulator> ...",
             )),
         ),
     }
 }
 
-fn own_group() -> i32 {
-    // SAFETY: getpgrp has no arguments and cannot fail.
-    unsafe { libc::getpgrp() }
-}
-
 fn group_alive(group: i32) -> bool {
-    // SAFETY: kill with signal 0 only checks that the group exists.
-    let rc = unsafe { libc::kill(-group, 0) };
-    rc == 0 || Error::last_os_error().raw_os_error() == Some(libc::EPERM)
+    matches!(
+        probe(group.saturating_neg()),
+        Presence::Reachable | Presence::NotPermitted
+    )
 }
 
 fn create_test_simulator() -> u8 {

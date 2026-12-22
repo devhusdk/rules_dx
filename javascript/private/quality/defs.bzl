@@ -117,5 +117,5 @@ def js_tool(name, js_binary, entry_point, **kwargs):
         entry_point = entry_point,
         js_binary = js_binary,
         windows_launcher = on_windows("//javascript/private/quality/launcher:js_launcher", None),
-        **kwargs
+        **kwargs,
     )

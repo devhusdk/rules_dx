@@ -12,25 +12,29 @@ type AppSrc struct {
 	Module      string
 }
 
+const atomSource = `(?:'([A-Za-z0-9_@.\-]+)'|([a-z][A-Za-z0-9_@]*))`
+
 var (
-	appNamePattern = regexp.MustCompile(`\{\s*application\s*,\s*'?([a-z][A-Za-z0-9_@]*)'?`)
+	appNamePattern = regexp.MustCompile(`\{\s*application\s*,\s*` + atomSource)
 	descPattern    = regexp.MustCompile(`\{\s*description\s*,\s*"((?:[^"\\]|\\.)*)"`)
 	vsnPattern     = regexp.MustCompile(`\{\s*vsn\s*,\s*"([^"\\]*)"`)
-	modPattern     = regexp.MustCompile(`\{\s*mod\s*,\s*\{\s*'?([a-z][A-Za-z0-9_@]*)'?`)
+	modPattern     = regexp.MustCompile(`\{\s*mod\s*,\s*\{\s*` + atomSource)
 )
+
+var unescape = strings.NewReplacer(`\\`, `\`, `\"`, `"`, `\n`, "\n")
 
 func ParseAppSrc(content []byte) AppSrc {
 	text := stripComments(string(content))
 	first := func(re *regexp.Regexp) string {
 		if m := re.FindStringSubmatch(text); m != nil {
-			return m[1]
+			return strings.Join(m[1:], "")
 		}
 		return ""
 	}
 	return AppSrc{
 		Name:        first(appNamePattern),
 		Version:     first(vsnPattern),
-		Description: first(descPattern),
+		Description: unescape.Replace(first(descPattern)),
 		Module:      first(modPattern),
 	}
 }

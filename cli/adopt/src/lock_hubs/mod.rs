@@ -7,10 +7,12 @@ mod tags;
 mod tests;
 mod unlocked;
 
+use crate::dependency_sets::DependencySetsError;
 use crate::module_pin::ModuleEdit;
 
 pub use lookup::{lock_of, manifest_of, state_of};
 pub use paths::gazelle_excludes;
+pub(crate) use paths::root_match;
 pub use planner::{plan_lock_hubs, plan_pnpm_settings, plan_pnpm_tool};
 pub(crate) use resolvers::pinned_by_rules_jvm_external;
 pub use resolvers::resolver_sets;
@@ -35,4 +37,5 @@ pub struct ResolverSet {
     pub manifest: &'static str,
     pub name: String,
     pub resolver: &'static str,
+    pub unread: Option<DependencySetsError>,
 }

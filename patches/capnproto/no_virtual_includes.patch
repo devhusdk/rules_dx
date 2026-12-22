@@ -1,4 +1,5 @@
 Upstream: capnproto/capnproto#3009
+Why: Puts the source directory on the include path in place of `include_prefix`. `include_prefix` gives each header a second path, which without symlinks is a copy, and `#pragma once` then lets the header in twice.
 --- a/src/capnp/BUILD.bazel
 +++ b/src/capnp/BUILD.bazel
 @@ -54,7 +54,6 @@

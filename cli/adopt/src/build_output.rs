@@ -9,29 +9,16 @@ use dx_process_core::capture::{Captured, DEFAULT_TIMEOUT, RunError, run_captured
 use crate::AdoptError;
 use crate::SourceTree;
 use crate::git_changes::{ChangeKind, dedupe_changes, parse_name_status_nul};
-use crate::lock_hubs::{lock_of, manifest_of, state_of};
+use crate::lock_hubs::manifest_of;
+use crate::module_pin::read_listed;
 
 pub const MAX_FILE_BYTES: u64 = 0x10_0000;
 
-const LOCK_FILES: [&str; 9] = [
-    "MODULE.bazel.lock",
-    "poetry.lock",
-    "pdm.lock",
-    "Pipfile.lock",
-    "package-lock.json",
-    "npm-shrinkwrap.json",
-    "yarn.lock",
-    "bun.lock",
-    "gradle.lockfile",
-];
-
-const REGISTRY_LOCKS: [&str; 6] = ["cargo", "uv", "npm", "go", "maven", "ruby"];
-
-const REGISTRY_STATES: [&str; 1] = ["composer"];
+const BAZEL_LOCK: &str = "MODULE.bazel.lock";
 
 pub const BUILD_OUTPUT_DIRS: [&str; 4] = ["target", "node_modules", "__pycache__", ".gradle"];
 
-pub const IGNORE_LINES: [&str; 10] = [
+pub const IGNORE_LINES: [&str; 9] = [
     "target/",
     "/bazel-*",
     "node_modules/",
@@ -39,8 +26,7 @@ pub const IGNORE_LINES: [&str; 10] = [
     "*.pyc",
     ".gradle/",
     "/build/",
-    "/.dx/bazelrc",
-    "/.dx/local/",
+    "/.cache/dx/",
     "/.vscode/.rules_rust_analyzer/",
 ];
 
@@ -125,8 +111,8 @@ fn has_manifest(root: &Path, dir: &str) -> Result<bool, AdoptError> {
 }
 
 fn cargo_build_dir(root: &Path, parent: &[&str]) -> Result<bool, AdoptError> {
-    let Ok(manifest) = fs::read_to_string(root.join(parent.join("/")).join(manifest_of("cargo")?))
-    else {
+    let rel = [parent, &[manifest_of("cargo")?]].concat().join("/");
+    let Some(manifest) = read_listed(root, &rel)? else {
         return Ok(false);
     };
     Ok(manifest.lines().any(|line| {
@@ -160,30 +146,15 @@ fn output_dir(root: &Path, path: &str) -> Result<Option<String>, AdoptError> {
 }
 
 fn allowed(root: &Path) -> Result<Vec<String>, AdoptError> {
-    let config = dx_config::load(root).map_err(|error| AdoptError::DxConfig {
-        detail: error.to_string(),
-    })?;
+    let config = dx_config::load(root)?;
     Ok(config
         .map(|settings| settings.large_files.allow)
         .unwrap_or_default())
 }
 
-fn is_lock_file(path: &str) -> Result<bool, AdoptError> {
+fn is_lock_file(path: &str) -> bool {
     let name = path.rsplit('/').next().unwrap_or(path);
-    if LOCK_FILES.contains(&name) {
-        return Ok(true);
-    }
-    for eco in REGISTRY_LOCKS {
-        if lock_of(eco)? == name {
-            return Ok(true);
-        }
-    }
-    for eco in REGISTRY_STATES {
-        if state_of(eco)? == name {
-            return Ok(true);
-        }
-    }
-    Ok(false)
+    name == BAZEL_LOCK || dx_ecosystems::lock_owner(name).is_some()
 }
 
 fn is_allowed(allow: &[String], path: &str) -> bool {
@@ -239,7 +210,7 @@ fn classify_kinds(
         if let Ok(meta) = fs::symlink_metadata(root.join(path))
             && meta.is_file()
             && meta.len() > MAX_FILE_BYTES
-            && !is_lock_file(path)?
+            && !is_lock_file(path)
         {
             findings.push((
                 BuildOutputFinding {
@@ -453,19 +424,22 @@ mod tests {
     #[test]
     fn a_nested_bazel_convenience_symlink_is_rejected() {
         let root = temp();
-        fs::create_dir_all(root.join("e2e/internal_bzl")).expect("dir");
+        fs::create_dir_all(root.join("e2e/root_only_tag")).expect("dir");
         fs::create_dir_all(root.join("execroot/bazel-out")).expect("execroot");
         dx_os_sys_core::fs::link_dir(
             &root.join("execroot/bazel-out"),
-            &root.join("e2e/internal_bzl/bazel-out"),
+            &root.join("e2e/root_only_tag/bazel-out"),
         )
         .expect("link");
-        fs::write(root.join("e2e/internal_bzl/bazel-notes"), b"x").expect("file");
+        fs::write(root.join("e2e/root_only_tag/bazel-notes"), b"x").expect("file");
         let found = names(
             &root,
-            &["e2e/internal_bzl/bazel-out", "e2e/internal_bzl/bazel-notes"],
+            &[
+                "e2e/root_only_tag/bazel-out",
+                "e2e/root_only_tag/bazel-notes",
+            ],
         );
-        assert_eq!(found, ["e2e/internal_bzl/bazel-out"]);
+        assert_eq!(found, ["e2e/root_only_tag/bazel-out"]);
     }
 
     #[test]
@@ -534,6 +508,34 @@ mod tests {
         .expect("file");
         let found = names(&root, &["crate/build/script.rs"]);
         assert!(found.is_empty(), "{found:?}");
+    }
+
+    #[test]
+    fn a_cargo_manifest_that_is_not_utf_8_still_names_its_build_script() {
+        let root = temp();
+        let rel = format!("crate/{}", manifest_of("cargo").expect("hub"));
+        drop(dx_testing::write_at(
+            &root,
+            &rel,
+            b"[package]\nbuild = \"build/script.rs\"\ndescription = \"\xff\"\n",
+        ));
+        let found = names(&root, &["crate/build/script.rs"]);
+        assert!(found.is_empty(), "{found:?}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_unreadable_cargo_manifest_is_an_error_not_build_output() {
+        let root = temp();
+        let rel = format!("crate/{}", manifest_of("cargo").expect("hub"));
+        let manifest = root.join(&rel);
+        fs::create_dir_all(root.join("crate")).expect("dir");
+        std::os::unix::fs::symlink(&manifest, &manifest).expect("link to itself");
+        let found = classify(&root, &[("crate/build/script.rs".to_owned(), true)]);
+        assert!(
+            matches!(found, Err(AdoptError::ReadFile { ref path, .. }) if *path == rel),
+            "{found:?}"
+        );
     }
 
     #[test]
@@ -798,11 +800,7 @@ mod tests {
     #[test]
     fn scan_outside_git_finds_nothing() {
         let root = temp();
-        let _captured = run_checked(
-            dx_process_core::capture::git(&root).arg("--version"),
-            DEFAULT_TIMEOUT,
-        )
-        .expect("git is installed");
+        let _version = dx_test_git::git_ok(&root, sandbox_of(&root), &["--version"]);
         dx_testing::write(&root.join("target/x"), b"x");
         assert_eq!(scan_isolated(&root), Ok(ScanReport::default()));
     }
@@ -828,11 +826,7 @@ mod tests {
         for dir in ["target", "node_modules", "__pycache__", ".gradle"] {
             assert!(IGNORE_LINES.contains(&format!("{dir}/").as_str()), "{dir}");
         }
-        for line in [
-            "/.dx/bazelrc",
-            "/.dx/local/",
-            "/.vscode/.rules_rust_analyzer/",
-        ] {
+        for line in ["/.cache/dx/", "/.vscode/.rules_rust_analyzer/"] {
             assert!(IGNORE_LINES.contains(&line), "{line}");
         }
     }

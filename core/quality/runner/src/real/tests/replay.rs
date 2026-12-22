@@ -53,11 +53,10 @@ fn replay_batches_refuse_a_run_that_checks_none_of_the_next_files() {
     let scratch = dx_test_scratch::tempdir("replay-batches");
     let first = scratch.path().join("a.txt");
     let second = scratch.path().join("b.txt");
-    // The run has to name the first file as the host spells its path.
-    let checked = Path::new(SCRATCH).join("a.txt");
+    let first_in_host_spelling = Path::new(SCRATCH).join("a.txt");
     let replay = Replay::new(vec![
         Run {
-            args: vec![checked.to_str().expect("utf8").to_owned()],
+            args: vec![first_in_host_spelling.to_str().expect("utf8").to_owned()],
             ..Run::default()
         },
         Run {

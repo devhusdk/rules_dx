@@ -597,21 +597,23 @@ fn tools_parsed_from_plan_instructions_keep_their_exec_plan_bytes() {
         for command in checks.chain(stage.fix.as_mut().map(|fix| &mut fix.command)) {
             command.env.clear();
             if cfg!(windows) {
-                // Only a variable that is set on Windows alone names a folder
-                // beside the scratch folder, and `env` is not compared here.
                 command
                     .make_dirs
                     .retain(|dir| !dir.starts_with(SCRATCH_PARENT));
             }
         }
-        // The plan joins paths with the separator of the host.
-        let slashes = |json: &str| {
+        let with_forward_slashes = |json: &str| {
             if cfg!(windows) {
                 json.replace(r"\\", "/")
             } else {
                 json.to_owned()
             }
         };
-        assert_eq!(slashes(&planned.to_json()), slashes(golden), "{}", tool.id);
+        assert_eq!(
+            with_forward_slashes(&planned.to_json()),
+            with_forward_slashes(golden),
+            "{}",
+            tool.id
+        );
     }
 }

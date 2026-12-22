@@ -1,5 +1,5 @@
 use super::two_uv;
-use crate::dependency_sets::{DependencySetsError, ResolvedSet, check_files};
+use crate::dependency_sets::{DependencySetsError, MODULE_BAZEL, ResolvedSet, check_files, load};
 use std::fs;
 use std::os::unix::fs as unix_fs;
 use std::path::{Path, PathBuf};
@@ -81,4 +81,21 @@ fn lock_linking_inside_is_accepted() {
     fs::create_dir_all(at.parent().expect("parent")).expect("dirs");
     unix_fs::symlink(&real, at).expect("link");
     assert_eq!(check_files(&workspace, &set, true), Ok(()));
+}
+
+#[test]
+fn an_opam_directory_that_cannot_be_listed_is_reported() {
+    let scratch = dx_test_scratch::tempdir("dx-linkconf-opam-");
+    let root = scratch.path();
+    unix_fs::symlink("app", root.join("app")).expect("link to itself");
+    fs::write(
+        root.join(MODULE_BAZEL),
+        "opam = use_extension(\"//ocaml:extensions.bzl\", \"opam\")\nopam.lock(name = \"app_opam\", lock = \"//app:opam.lock.json\")\n",
+    )
+    .expect("module");
+    let error = load(root).expect_err("app cannot be listed");
+    assert!(
+        matches!(error, DependencySetsError::Read { ref rel, .. } if rel == "app"),
+        "{error}"
+    );
 }

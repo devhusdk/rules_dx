@@ -1,4 +1,4 @@
-use super::file_checks::{in_dir, opam_lock_inputs};
+use super::file_checks::in_dir;
 use super::lock_files::{
     cabal_freeze, composer_lock, cpanfile_snapshot, dub_manifests, dub_selections, gemfile_lock,
     julia_manifest, mix_lock, package_resolved, paket_lock,
@@ -9,10 +9,11 @@ use super::{MODULE_BAZEL, REBAR_CONFIG, REBAR_LOCK, STACK_LOCK};
 use crate::lock_hubs::{lock_of, manifest_of};
 use crate::source_tree::SourceTree;
 use core::slice;
+use dx_atomic_fs::path_io::if_exists;
 use dx_ecosystems::Ecosystem;
 use globset::GlobBuilder;
 use std::fs;
-use std::io::ErrorKind;
+use std::io::{self, ErrorKind};
 use std::path::Path;
 
 #[inline]
@@ -33,6 +34,7 @@ pub fn load(workspace: &Path) -> Result<Option<Registry>, DependencySetsError> {
             fs::read_to_string(workspace.join(rel)).map_err(|error| format!("{rel}: {error}"))
         },
         &subdirs(workspace),
+        &file_names(workspace),
     )
 }
 
@@ -41,7 +43,7 @@ pub fn discover(
     root: &str,
     read: &dyn Fn(&str) -> Result<String, String>,
 ) -> Result<Option<Registry>, DependencySetsError> {
-    discover_with_dirs(root, read, &|_: &str| Vec::new())
+    discover_with_dirs(root, read, &|_: &str| Vec::new(), &|_: &str| Ok(Vec::new()))
 }
 
 #[inline]
@@ -49,6 +51,7 @@ pub fn discover_with_dirs(
     root: &str,
     read: &dyn Fn(&str) -> Result<String, String>,
     dirs: &dyn Fn(&str) -> Vec<String>,
+    files: &dyn Fn(&str) -> io::Result<Vec<String>>,
 ) -> Result<Option<Registry>, DependencySetsError> {
     let module_error = |detail: String| DependencySetsError::Module { detail };
     let read_include = |label: &str| read(&dx_module_bazel::include_rel("", label)?);
@@ -56,7 +59,7 @@ pub fn discover_with_dirs(
         .map_err(|error| module_error(error.to_string()))?;
     let mut sets = Vec::new();
     for module in &modules {
-        module_sets(module, read, dirs, &mut sets)?;
+        module_sets(module, read, dirs, files, &mut sets)?;
     }
     if sets.is_empty() {
         return Ok(None);
@@ -70,13 +73,14 @@ fn module_sets(
     module: &dx_module_bazel::ModuleFile,
     read: &dyn Fn(&str) -> Result<String, String>,
     dirs: &dyn Fn(&str) -> Vec<String>,
+    files: &dyn Fn(&str) -> io::Result<Vec<String>>,
     sets: &mut Vec<DependencySet>,
 ) -> Result<(), DependencySetsError> {
     cargo_maven_sets(module, read, dirs, sets)?;
     npm_uv_go_ruby_sets(module, sets)?;
     cpan_pub_hex_composer_sets(module, read, sets)?;
     fpm_dub_zig_luarocks_sets(module, read, sets)?;
-    opam_cabal_ansible_bicep_sets(module, read, sets)?;
+    opam_cabal_ansible_bicep_sets(module, read, files, sets)?;
     julia_swiftpm_nuget_sets(module, sets)
 }
 
@@ -289,6 +293,7 @@ fn fpm_dub_zig_luarocks_sets(
 fn opam_cabal_ansible_bicep_sets(
     module: &dx_module_bazel::ModuleFile,
     read: &dyn Fn(&str) -> Result<String, String>,
+    files: &dyn Fn(&str) -> io::Result<Vec<String>>,
     sets: &mut Vec<DependencySet>,
 ) -> Result<(), DependencySetsError> {
     let path = |label: &str| dx_module_bazel::label_path(label).map_err(module_failure);
@@ -296,9 +301,23 @@ fn opam_cabal_ansible_bicep_sets(
     for opam in module.opam_packages().map_err(hub)? {
         let lock = path(opam.lock)?;
         let dir = manifest_dir(slice::from_ref(&lock));
-        let (manifests, mut locks) = opam_lock_inputs(&dir, &read(&lock).unwrap_or_default());
+        let names = files(&dir).map_err(|error| DependencySetsError::Read {
+            detail: error.to_string(),
+            rel: dir.clone(),
+        })?;
+        let ending = |suffix: &str| -> Vec<String> {
+            names
+                .iter()
+                .filter(|name| {
+                    name.strip_suffix(suffix)
+                        .is_some_and(|stem| !stem.is_empty())
+                })
+                .map(|name| in_dir(&dir, name))
+                .collect()
+        };
+        let mut locks = ending(".opam.locked");
         locks.push(lock);
-        sets.push(hub_set(opam.name, Ecosystem::Opam, manifests, locks)?);
+        sets.push(hub_set(opam.name, Ecosystem::Opam, ending(".opam"), locks)?);
     }
     for haskell in module.haskell_packages().map_err(hub)? {
         let deps = path(haskell.lock)?;
@@ -494,6 +513,23 @@ pub(super) fn subdirs(workspace: &Path) -> impl Fn(&str) -> Vec<String> + '_ {
             .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
             .filter_map(|entry| entry.file_name().into_string().ok())
             .collect()
+    }
+}
+
+fn file_names(workspace: &Path) -> impl Fn(&str) -> io::Result<Vec<String>> + '_ {
+    move |rel: &str| {
+        let Some(entries) = if_exists(fs::read_dir(workspace.join(rel)))? else {
+            return Ok(Vec::new());
+        };
+        let mut names = Vec::new();
+        for result in entries {
+            let entry = result?;
+            if entry.path().is_file() {
+                names.push(entry.file_name().to_string_lossy().into_owned());
+            }
+        }
+        names.sort();
+        Ok(names)
     }
 }
 

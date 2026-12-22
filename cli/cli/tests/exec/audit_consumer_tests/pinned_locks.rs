@@ -130,32 +130,37 @@ fn opam_module() -> String {
 
 #[test]
 fn consumer_opam_set_reads_its_opam_locked_and_the_opam_snapshot() {
-    let harness = consumer_harness("opam-vuln", &opam_module(), false);
-    harness.write_source("apps/ml/ocaml_app.opam", "opam-version: \"2.0\"\n");
-    harness.write_source(
-        &format!("apps/ml/{}", named(Ecosystem::Opam, ".json")),
+    for lock in [
         r#"{"ecosystem": "opam", "inputs": {"ocaml_app.opam": "00", "ocaml_app.opam.locked": "11"}, "packages": []}"#,
-    );
-    harness.write_source(
-        "apps/ml/ocaml_app.opam.locked",
-        "opam-version: \"2.0\"\ndepends: [\n  \"astring\" {= \"0.8.5\"}\n]\n",
-    );
-    write_advisory(&harness, "opam", OPAM_ADVISORY);
-    let runner = clean_runner();
-    let (code, out, err) = run_with(
-        &["security", "--output=json", "ocaml_app"],
-        &runner,
-        &harness,
-    );
-    assert_eq!(code, 1i32, "{out}{err}");
-    assert_eq!(
-        findings(&out),
-        [(
-            "vuln/OSV-OPAM-0001".to_owned(),
-            "apps/ml/ocaml_app.opam.locked".to_owned()
-        )],
-        "{out}"
-    );
+        "<<<<<<< HEAD\n",
+    ] {
+        let harness = consumer_harness("opam-vuln", &opam_module(), false);
+        harness.write_source("apps/ml/ocaml_app.opam", "opam-version: \"2.0\"\n");
+        harness.write_source(
+            &format!("apps/ml/{}", named(Ecosystem::Opam, ".json")),
+            lock,
+        );
+        harness.write_source(
+            "apps/ml/ocaml_app.opam.locked",
+            "opam-version: \"2.0\"\ndepends: [\n  \"astring\" {= \"0.8.5\"}\n]\n",
+        );
+        write_advisory(&harness, "opam", OPAM_ADVISORY);
+        let runner = clean_runner();
+        let (code, out, err) = run_with(
+            &["security", "--output=json", "ocaml_app"],
+            &runner,
+            &harness,
+        );
+        assert_eq!(code, 1i32, "{lock}: {out}{err}");
+        assert_eq!(
+            findings(&out),
+            [(
+                "vuln/OSV-OPAM-0001".to_owned(),
+                "apps/ml/ocaml_app.opam.locked".to_owned()
+            )],
+            "{lock}: {out}"
+        );
+    }
 }
 
 #[test]

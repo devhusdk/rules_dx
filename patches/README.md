@@ -315,7 +315,7 @@ rules_dx applies these patches in its own repository rules, so consumers get the
 - `rules_julia`: `in_process_resolve_test.patch`, `locate_installed_package.patch`, `julia_1_13.patch`, `artifact_platforms.patch`, `rules_dx_aliases.patch`, `cc_common_bzl_library.patch`, `deterministic_collector.patch`, `sysimage_memory.patch`
 - `rules_perl`: `manifest_runfiles_tree.patch`, `toolchain_type_alias.patch`
 - `rules_powershell`: `toolchain_type_alias.patch`
-- `rules_ruby`: `coverage.patch`, `reproducible_install.patch`, `root_dev_targets.patch`, `rubyinstaller_archive.patch`, `share_package.patch`, `toolchains_hub.patch`, `runfiles_dir_launcher.patch`
+- `rules_ruby`: `coverage.patch`, `reproducible_install.patch`, `reproducible_windows_install.patch`, `root_dev_targets.patch`, `rubyinstaller_archive.patch`, `share_package.patch`, `toolchains_hub.patch`, `runfiles_dir_launcher.patch`
 - `rules_scala`: `dependency_analyzer_exec.patch`, `dx_bzl_srcs.patch`, `manifest_only_wrapper.patch`, `protobuf_repo_name.patch`, `reproducible_jvm_import.patch`, `srcjar_sha256.patch`, `toolchain_type_alias.patch`, `windows_coverage_launcher.patch`, `sorted_sdeps.patch`
 - `rules_zig`: `toolchain_type_alias.patch`, `contents_cache.patch`, `auto_mode.patch`, `test_dsym.patch`, `zig_package_host_attrs.patch`, `translate_c_cache.patch`
 

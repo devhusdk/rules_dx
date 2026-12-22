@@ -101,6 +101,7 @@ fn unchecked() -> Batch<'static> {
         names: &[],
         rels: &[],
         staged: &[],
+        subject: None,
         texts: &[],
     }
 }
@@ -1417,6 +1418,7 @@ fn findings_by_scratch_relative_name_land_on_the_staged_file() {
                 names: &names,
                 rels: &["lib/a.ex", "lib/b.ex"],
                 staged: &names,
+                subject: None,
                 texts: &[],
             },
         )
@@ -1462,6 +1464,7 @@ fn findings_by_workspace_name_land_on_the_staged_file() {
                 names: &names,
                 rels: &["src/a.erl"],
                 staged: &names,
+                subject: None,
                 texts: &[],
             },
         )

@@ -93,6 +93,7 @@ impl RealBackend {
                 names: &names,
                 rels: &rels,
                 staged: &names,
+                subject: None,
                 texts: &texts,
             },
         )?);

@@ -115,7 +115,7 @@ fn chart_scan(file: &'static str, target: &str) -> QualityResult {
         request,
         root,
     };
-    let mut ran = run(argv[1..].to_vec(), 0i32, Vec::new());
+    let mut ran = step_run(&planned, 0, 0i32);
     ran.stdout = json!({"Results": [{"Target": target, "Misconfigurations": [{
         "ID": "KSV001",
         "Title": "privileged",
@@ -174,15 +174,17 @@ fn trivy_config_scans_a_terraform_module_with_its_dependency_module() {
     let (plan_path, planned) = planned_from(&root, &request);
     let checks = &planned.stages[0].checks;
     assert_eq!(checks.len(), 2, "one preflight, then one scan");
-    let args = |at: usize| checks[at].command.argv[1..].to_vec();
-    assert_eq!(args(1).last(), Some(&scratch_path(SCRATCH, "app")));
+    assert_eq!(
+        checks[1].command.argv.last(),
+        Some(&scratch_path(SCRATCH, "app"))
+    );
     let fixture = Fixture {
         _dir: dir,
         plan: plan_path,
         request,
         root,
     };
-    let mut scanned = run(args(1), 0i32, Vec::new());
+    let mut scanned = step_run(&planned, 1, 0i32);
     scanned.stdout = json!({"Results": [{"Target": "../bucket/main.tf", "Misconfigurations": [{
         "ID": "AWS-0092",
         "Title": "Public ACL",
@@ -195,7 +197,7 @@ fn trivy_config_scans_a_terraform_module_with_its_dependency_module() {
     }]}]})
     .to_string()
     .into_bytes();
-    let mut found = capture(vec![run(args(0), 0i32, Vec::new()), scanned]);
+    let mut found = capture(vec![step_run(&planned, 0, 0i32), scanned]);
     found.convergence = Convergence::Stable;
     found.rounds = 1;
     let result = parsed(&fixture, &found).unwrap();
@@ -284,16 +286,14 @@ fn trivy_config_scans_the_arm_template_of_each_bicep_file_that_compiles() {
             Some(&scratch_path(SCRATCH, &template))
         );
         if index == 1 {
-            runs.push(run(
-                build.command.argv[1..].to_vec(),
-                1i32,
-                b"/b.bicep(1,1) : Error BCP018: Expected the \"=\" character.".to_vec(),
-            ));
+            let mut broken = step_run(&planned, 2 * index, 1i32);
+            broken.stderr = b"/b.bicep(1,1) : Error BCP018: Expected the \"=\" character.".to_vec();
+            runs.push(broken);
             continue;
         }
-        let mut built = run(build.command.argv[1..].to_vec(), 0i32, Vec::new());
-        built.stdout = b"{}".to_vec();
-        let mut scanned = run(scan.command.argv[1..].to_vec(), 0i32, Vec::new());
+        let mut compiled = step_run(&planned, 2 * index, 0i32);
+        compiled.stdout = b"{}".to_vec();
+        let mut scanned = step_run(&planned, 2 * index + 1, 0i32);
         scanned.stdout = json!({"Results": [
             {"Target": "", "Misconfigurations": [{
                 "ID": format!("AZU-000{index}"),
@@ -310,7 +310,7 @@ fn trivy_config_scans_the_arm_template_of_each_bicep_file_that_compiles() {
         ]})
         .to_string()
         .into_bytes();
-        runs.extend([built, scanned]);
+        runs.extend([compiled, scanned]);
     }
     let mut found = capture(runs);
     found.convergence = Convergence::Stable;

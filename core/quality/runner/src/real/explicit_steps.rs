@@ -2,8 +2,8 @@ use super::check::{
     cue_module_file, cue_vet_group, cue_vet_spec, group_by_parent, pkl_load_only, terraform_mirrors,
 };
 use super::config_tools::{
-    ARM_DIR_REL, DOCKER_ARCHIVE_REL, OCI_LAYOUT_DIR_REL, helm_chart_root, preflight_binary,
-    preflight_invocation, structure_test_configs, terraform_scans, trivy_severities,
+    ARM_DIR_REL, DOCKER_ARCHIVE_REL, helm_chart_root, preflight_binary, preflight_invocation,
+    structure_test_configs, terraform_scans, trivy_severities,
 };
 use super::schema::{breaking_image, check_buf_config, matching_import};
 use super::split::{CheckInput, SplitCheck, tokenized};
@@ -17,7 +17,7 @@ use core::str::from_utf8;
 use quality_commands::commands;
 use quality_commands::launch::ResolvedTool;
 use quality_exec_schema::schema::{EXECROOT, Rendered, SCRATCH, SCRATCH_JSON, StdoutTo};
-use quality_parse::cue_module_roots;
+use quality_parse::{OCI_LAYOUT_DIR_REL, cue_module_roots};
 use quality_preflight::api_spec_preflight;
 use quality_preflight::terraform_preflight;
 use serde_json::Value;
@@ -1307,7 +1307,9 @@ fn terraform(
         .map(|name| (name.clone(), staged_path(input.scratch_root, name)))
         .collect();
     let mut explicit = Explicit::default();
-    for dir in group_by_parent(input.scratch_root, &sources).keys() {
+    for (dir, members) in &group_by_parent(input.scratch_root, &sources) {
+        let checked: Vec<String> = members.iter().map(|member| member.1.clone()).collect();
+        explicit.checked.extend(vec![Some(checked); 3]);
         let abs_dir = if dir == "." {
             input.scratch_root.to_path_buf()
         } else {
@@ -1354,6 +1356,7 @@ fn bicep_scan(
             &staged_path(input.scratch_root, name),
         ));
         explicit.gates.push(Gate::default());
+        explicit.checked.extend(vec![Some(vec![name.clone()]); 2]);
         let template = format!("{index}.json");
         explicit.stdout_to.push(Some(StdoutTo {
             arm_template: true,
@@ -1416,6 +1419,12 @@ fn trivy_config(
         .map(staged)
         .collect();
     for scan in terraform_scans(&paths, &around_paths) {
+        let checked: Vec<String> = files
+            .iter()
+            .filter(|name| scan.files.contains(&staged(name)))
+            .cloned()
+            .collect();
+        explicit.checked.extend(vec![Some(checked); 2]);
         let read: Vec<&Path> = scan.files.iter().map(PathBuf::as_path).collect();
         explicit.invocations.push(preflight_invocation(
             preflight_binary(TOOL, input.tool)?,
@@ -1435,10 +1444,12 @@ fn trivy_config(
             optional: false,
         });
     }
-    for file in paths
+    for (name, file) in files
         .iter()
-        .filter(|path| !terraform_preflight::is_terraform(path))
+        .zip(&paths)
+        .filter(|(_, path)| !terraform_preflight::is_terraform(path))
     {
+        explicit.checked.push(Some(vec![name.clone()]));
         explicit.invocations.push(commands::trivy_config_check(
             &input.tool.binary,
             file,

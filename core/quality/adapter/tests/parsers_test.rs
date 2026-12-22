@@ -142,7 +142,6 @@ mod tests {
         ("cmakelint", fuzz_cmakelint),
         ("tflint", fuzz_tflint),
         ("trivy_config", fuzz_trivy_config),
-        ("trivy_source", fuzz_trivy_source),
         ("container_structure_test", fuzz_container_structure_test),
         ("trivy_image_config", fuzz_trivy_image_config),
         ("thrift", fuzz_thrift),
@@ -1157,14 +1156,6 @@ mod tests {
     }
 
     fn fuzz_trivy_config(
-        input: &[u8],
-        code: Option<i32>,
-        files: &[&str],
-    ) -> Result<Vec<FileFinding>, ParseError> {
-        trivy_config::parse_trivy_config(input, input, code, files)
-    }
-
-    fn fuzz_trivy_source(
         input: &[u8],
         code: Option<i32>,
         files: &[&str],

@@ -290,6 +290,10 @@ pub fn plan_request(
                 &request.capability,
                 &planned.checks,
             )
+            .and_then(|parsers| {
+                let tool = backend.tool(&stage.tool_id)?;
+                Ok((parsers, real::parse_subject(&stage.tool_id, tool)))
+            })
             .map_err(|error| RunnerError::PipelineFailed {
                 detail: error.to_string(),
             })
@@ -306,7 +310,7 @@ pub fn plan_request(
             .iter()
             .zip(&stages)
             .zip(parsers)
-            .map(|((stage, planned), parsers)| ParseStage {
+            .map(|((stage, planned), (parsers, subject))| ParseStage {
                 classes: stage.class_ids.clone(),
                 config: request
                     .tools
@@ -315,6 +319,7 @@ pub fn plan_request(
                 files: stage.source_paths.clone(),
                 parsers,
                 per_file_on_failure: planned.per_file_on_failure,
+                subject,
                 tool: stage.tool_id.clone(),
             })
             .collect(),

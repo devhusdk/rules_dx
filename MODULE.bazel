@@ -1578,6 +1578,7 @@ dx_pins.archive(
         "//patches/rules_haskell:merge_objects_target.patch",
         "//patches/rules_haskell:cabal_output_root_paths.patch",
         "//patches/rules_haskell:cabal_ghc_directories.patch",
+        "//patches/rules_haskell:cabal_sandbox_inputs.patch",
     ],
     pins = "//haskell:pins.json",
     starlark = "BUILD.bazel",

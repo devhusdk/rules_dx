@@ -2,6 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts", "unittest")
 load("//core:cells.bzl", "unsupported")
+load("//core:platform_key.bzl", "strip_exe")
 load("//core/modules:platforms.bzl", "GLIBC_FLOOR")
 load("//core/pins:dx_haskell.bzl", "DATA")
 load("//core/testing:build_text.bzl", "build_strings", "build_targets")
@@ -466,7 +467,7 @@ def _cabal_ghc_inputs_test_impl(ctx):
 
 def _runghc_ghc_inputs_test_impl(ctx):
     env = analysistest.begin(ctx)
-    _check_ghc_inputs(env, analysistest.target_under_test(env)[DefaultInfo].default_runfiles.files.to_list())
+    _check_ghc_inputs(env, analysistest.target_under_test(env)[DefaultInfo].files.to_list())
     return analysistest.end(env)
 
 _GHC_INPUTS_ATTRS = {
@@ -501,3 +502,36 @@ def ghc_libdir_inputs_tests(name, library, **kwargs):
     _cabal_ghc_inputs_dbg_test(name = name + "_action_dbg", profiling = True, target_under_test = library, **kwargs)
     _runghc_ghc_inputs_test(name = name + "_runghc", profiling = False, target_under_test = runghc, **kwargs)
     _runghc_ghc_inputs_dbg_test(name = name + "_runghc_dbg", profiling = True, target_under_test = runghc, **kwargs)
+
+def _runfiles(target):
+    return target[DefaultInfo].default_runfiles.files.to_list()
+
+def _cabal_tool_inputs_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    cc_files = {f.short_path: True for f in ctx.files.cc_toolchain}
+    asserts.true(env, len(cc_files) > 0, "the C toolchain has no files")
+    asserts.equals(env, [], [f.path for f in _runfiles(ctx.attr.cc_wrapper) if f.short_path in cc_files][:10], "the C toolchain's files in cc_wrapper's runfiles")
+    action = single_action(env, "HaskellCabalLibrary")
+    if not action:
+        return analysistest.end(env)
+    inputs = [f.path for f in action.inputs.to_list()]
+    asserts.true(env, strip_exe(action.env["CC_WRAPPER_CC_PATH"]) in [strip_exe(path) for path in inputs], "the C compiler is no input")
+    wrapper, _, python_dir = action.env["PATH"].replace(";", ":").split(":")[0].partition(".runfiles/")
+    asserts.equals(env, "cabal_wrapper", strip_exe(wrapper).split("/")[-1], "the program whose runfiles hold python3")
+    asserts.true(env, python_dir in [f.short_path.removeprefix("../").rpartition("/")[0] for f in _runfiles(ctx.attr.cabal_wrapper)], "cabal_wrapper has no runfiles in %s" % python_dir)
+    python_repo = "external/%s/" % python_dir.split("/")[0]
+    asserts.equals(env, [], [path for path in inputs if path.startswith(python_repo)][:10], "Python's files among the inputs")
+    return analysistest.end(env)
+
+_cabal_tool_inputs_test = analysistest.make(
+    _cabal_tool_inputs_test_impl,
+    attrs = {
+        "cabal_wrapper": attr.label(cfg = "exec", default = "@rules_haskell//haskell:cabal_wrapper", doc = "The program that runs Cabal."),
+        "cc_toolchain": attr.label(cfg = "exec", default = "@rules_cc//cc:current_cc_toolchain", doc = "The C toolchain cc_wrapper falls back to."),
+        "cc_wrapper": attr.label(cfg = "exec", default = "@rules_haskell//haskell:cc_wrapper", doc = "The C compiler GHC runs."),
+    },
+)
+
+def cabal_tool_inputs_test(name, library, **kwargs):
+    """Asserts a Cabal action stages the C toolchain only as its own input and Python only as runfiles."""
+    _cabal_tool_inputs_test(name = name, size = "small", target_under_test = library, **kwargs)

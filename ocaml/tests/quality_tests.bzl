@@ -6,6 +6,8 @@ load("//core/testing:defs.bzl", "expect_equal", "expect_true", "load_tests")
 load("//ocaml/private/quality:repos.bzl", "patch_package")
 load("//ocaml/private/toolchain:pins.bzl", "OCAML_VERSION")
 
+visibility("private")
+
 def _version(text):
     return tuple([int(part) for part in text.split(".")])
 

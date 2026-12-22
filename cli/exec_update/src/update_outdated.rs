@@ -5,10 +5,11 @@ use core::time::Duration;
 use dx_adopt::dependency_sets::{self, Ecosystem, Selection};
 use dx_audit::locks;
 use dx_error::DxError;
+use dx_error::code::ErrorCode;
 use dx_exec_core::common::{
-    CODE_OFFLINE_REQUIRED, Env, check_stdout_write, dependency_sets_failed, emit_built,
-    operational, pre_exec,
+    Env, check_stdout_write, dependency_sets_failed, emit_built, operational, pre_exec,
 };
+use dx_exec_core::failure::report_problems;
 use dx_output::{
     FinishedCounts, NoticeEvent, OutputMode, command_finished, command_started, error_event,
     notice_event,
@@ -39,7 +40,6 @@ const OPAM_SNAPSHOT_ENV: &str = "DX_OPAM_SNAPSHOT_DIR";
 
 pub(crate) const CODE_UPDATE_OUTDATED: &str = "update_outdated";
 pub(crate) const CODE_UPDATE_OUTDATED_UNSUPPORTED: &str = "update_outdated_unsupported";
-pub(crate) const CODE_UPDATE_OUTDATED_LOOKUP: &str = "update_outdated_lookup_failed";
 pub(crate) const CODE_UPDATE_OUTDATED_UNKNOWN: &str = "update_outdated_unknown";
 pub(crate) const CODE_UPDATE_OUTDATED_OVERRIDDEN: &str = "update_outdated_overridden";
 
@@ -57,6 +57,8 @@ const MANIFEST_ACCEPT: &str = "application/vnd.oci.image.index.v1+json, applicat
 const ARCHIVE_LIMIT: u64 = 2 * 1024 * 1024 * 1024;
 
 const DOCUMENT_LIMIT: u64 = 10 * 1024 * 1024;
+
+const UNPACKED_LIMIT: u64 = 64 * 1024 * 1024;
 
 const COMMAND_MODE: &str = "default";
 
@@ -107,6 +109,7 @@ struct Ctx<'src> {
     name: &'src str,
     only: &'src [String],
     prereleases: bool,
+    startup: &'src [String],
     target: &'src dependency_sets::ResolvedTarget,
     workspace: &'src Path,
 }
@@ -159,6 +162,17 @@ impl Fetch for HttpFetch {
         self.client()?
             .text(url, &[], DOCUMENT_LIMIT)
             .map_err(http_error)
+    }
+
+    fn get_gzip(&self, url: &str) -> Result<String, DxError> {
+        let packed = self
+            .client()?
+            .bytes(url, &[], DOCUMENT_LIMIT)
+            .map_err(http_error)?;
+        let text = dx_archive::gunzip(packed.as_slice(), UNPACKED_LIMIT)
+            .map_err(|error| DxError::failure(format!("cannot unpack {url}: {error}")))?;
+        String::from_utf8(text)
+            .map_err(|error| DxError::failure(format!("{url} is not UTF-8: {error}")))
     }
 }
 
@@ -254,7 +268,7 @@ fn run(invocation: &Invocation, env: Env<'_>, fetch: &(dyn Fetch + Sync)) -> i32
             invocation,
             out,
             err,
-            CODE_OFFLINE_REQUIRED,
+            ErrorCode::OfflineRequired,
             "dx update --outdated reads package registries; drop --offline",
         );
     }
@@ -285,7 +299,14 @@ fn run(invocation: &Invocation, env: Env<'_>, fetch: &(dyn Fetch + Sync)) -> i32
         unsupported,
         ecosystems,
         ..
-    } = collect(workspace, &resolved, &builtins, false, fetch);
+    } = collect(
+        workspace,
+        &invocation.bazel_startup_options,
+        &resolved,
+        &builtins,
+        false,
+        fetch,
+    );
     let unused = match update_unused::find(
         workspace,
         &resolved,
@@ -322,26 +343,33 @@ fn run(invocation: &Invocation, env: Env<'_>, fetch: &(dyn Fetch + Sync)) -> i32
     } {
         return code;
     }
-    for error in &found.errors {
-        dx_output::write_stderr(
-            err,
-            format_args!(
-                "dx: {CODE_UPDATE_OUTDATED_LOOKUP}: {}:{} ({})\n",
-                error.set, error.package, error.reason
-            ),
-        );
-    }
+    report_lookups(err, ErrorCode::UpdateOutdatedLookupFailed, &found.errors);
     exit
 }
 
-fn opam_snapshot_dir(workspace: &Path) -> Result<PathBuf, DxError> {
+pub(crate) fn report_lookups(err: &mut dyn Write, code: ErrorCode, errors: &[LookupError]) {
+    let problems: Vec<String> = errors
+        .iter()
+        .map(|error| format!("{}:{} ({})", error.set, error.package, error.reason))
+        .collect();
+    report_problems(err, code, &problems);
+}
+
+fn opam_snapshot_argv(startup: &[String]) -> Result<Vec<String>, DxError> {
+    let opam = dx_families::command("ocaml", "opam")
+        .ok_or_else(|| DxError::infra("ocaml/lang.json names no opam command".to_owned()))?;
+    let mut argv = dx_process::BazelHead::default()
+        .with_startup(startup.to_vec())
+        .argv("run");
+    argv.extend([opam, "--", "snapshot-dir"].map(str::to_owned));
+    Ok(argv)
+}
+
+fn opam_snapshot_dir(workspace: &Path, startup: &[String]) -> Result<PathBuf, DxError> {
     if let Some(dir) = env::var_os(OPAM_SNAPSHOT_ENV) {
         return Ok(PathBuf::from(dir));
     }
-    let mut argv = dx_process::BazelHead::default().argv("run");
-    let opam = dx_families::command("ocaml", "opam")
-        .ok_or_else(|| DxError::infra("ocaml/lang.json names no opam command".to_owned()))?;
-    argv.extend([opam, "--", "snapshot-dir"].map(str::to_owned));
+    let argv = opam_snapshot_argv(startup)?;
     let Some((program, tail)) = argv.split_first() else {
         return Err(DxError::infra("bazel run has no program".to_owned()));
     };
@@ -393,6 +421,7 @@ fn hub_name(
 
 pub(super) fn collect(
     workspace: &Path,
+    startup: &[String],
     resolved: &[dependency_sets::ResolvedTarget],
     builtins: &Builtins,
     prereleases: bool,
@@ -422,7 +451,7 @@ pub(super) fn collect(
                     let Some(target) = resolved.get(index) else {
                         return;
                     };
-                    let part = collect_target(workspace, target, prereleases, fetch);
+                    let part = collect_target(workspace, startup, target, prereleases, fetch);
                     if let Ok(mut all) = done.lock() {
                         all.push((index + 1, part));
                     }
@@ -461,6 +490,7 @@ pub(super) fn collect(
 
 fn collect_target(
     workspace: &Path,
+    startup: &[String],
     target: &dependency_sets::ResolvedTarget,
     prereleases: bool,
     fetch: &(dyn Fetch + Sync),
@@ -477,6 +507,7 @@ fn collect_target(
         name,
         only,
         prereleases,
+        startup,
         target,
         workspace,
     };
@@ -492,6 +523,7 @@ fn collect_set(acc: &mut Acc, cx: &Ctx<'_>) {
         name,
         prereleases,
         fetch,
+        ..
     } = *cx;
     match target.set.ecosystem {
         Ecosystem::Cargo => {
@@ -585,6 +617,7 @@ fn collect_bazel(acc: &mut Acc, cx: &Ctx<'_>) {
         name,
         prereleases,
         fetch,
+        ..
     } = *cx;
     let _unused9 = acc.registries.insert(name.to_owned(), Registry::Bcr);
     for manifest in &target.set.manifests {
@@ -615,6 +648,7 @@ fn collect_maven(acc: &mut Acc, cx: &Ctx<'_>) {
         name,
         prereleases,
         fetch,
+        ..
     } = *cx;
     let _unused10 = acc.registries.insert(name.to_owned(), Registry::Maven);
     let resolved: BTreeMap<String, String> =
@@ -675,6 +709,7 @@ fn collect_composer(acc: &mut Acc, cx: &Ctx<'_>) {
         name,
         prereleases,
         fetch,
+        ..
     } = *cx;
     let _unused11 = acc.registries.insert(name.to_owned(), Registry::Packagist);
     let texts = read_texts(workspace, name, &target.set.manifests, &mut acc.read_errors);
@@ -746,6 +781,7 @@ fn collect_swiftpm(acc: &mut Acc, cx: &Ctx<'_>) {
         name,
         prereleases,
         fetch,
+        ..
     } = *cx;
     let _unused13 = acc.registries.insert(name.to_owned(), Registry::SwiftUrl);
     let Some(lock_name) = hub_name(
@@ -783,11 +819,12 @@ fn collect_opam(acc: &mut Acc, cx: &Ctx<'_>) {
         only,
         name,
         prereleases,
+        startup,
         ..
     } = *cx;
     let _unused14 = acc.registries.insert(name.to_owned(), Registry::Opam);
     let texts = read_texts(workspace, name, &target.set.locks, &mut acc.read_errors);
-    match opam_snapshot_dir(workspace) {
+    match opam_snapshot_dir(workspace, startup) {
         Ok(snapshot) => merge(
             &mut acc.found,
             opam::outdated(name, &texts, only, prereleases, &snapshot),
@@ -808,6 +845,7 @@ fn collect_julia(acc: &mut Acc, cx: &Ctx<'_>) {
         name,
         prereleases,
         fetch,
+        ..
     } = *cx;
     let _unused15 = acc
         .registries
@@ -841,6 +879,7 @@ fn collect_dub(acc: &mut Acc, cx: &Ctx<'_>) {
         name,
         prereleases,
         fetch,
+        ..
     } = *cx;
     let _unused16 = acc.registries.insert(name.to_owned(), Registry::CodeDlang);
     let Some(lock_name) = hub_name(
@@ -878,6 +917,7 @@ fn collect_luarocks(acc: &mut Acc, cx: &Ctx<'_>) {
         name,
         prereleases,
         fetch,
+        ..
     } = *cx;
     let _unused17 = acc
         .registries
@@ -927,6 +967,7 @@ fn collect_pub_dev(acc: &mut Acc, cx: &Ctx<'_>) {
         name,
         prereleases,
         fetch,
+        ..
     } = *cx;
     let _unused18 = acc.registries.insert(name.to_owned(), Registry::PubDev);
     let texts = read_texts(workspace, name, &target.set.locks, &mut acc.read_errors);
@@ -951,6 +992,7 @@ fn collect_hex(acc: &mut Acc, cx: &Ctx<'_>) {
         name,
         prereleases,
         fetch,
+        ..
     } = *cx;
     let _unused19 = acc.registries.insert(name.to_owned(), Registry::Hex);
     let texts = read_texts(workspace, name, &target.set.locks, &mut acc.read_errors);
@@ -1175,7 +1217,7 @@ fn emit_json(
         emit_built(
             out,
             error_event(
-                CODE_UPDATE_OUTDATED_LOOKUP,
+                ErrorCode::UpdateOutdatedLookupFailed.name(),
                 &format!("{}:{}: {}", error.set, error.package, error.reason),
                 None,
                 None,
@@ -1447,6 +1489,37 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn http_fetch_unpacks_a_gzip_file() {
+        let packed = dx_archive::gzip(b"Package: a\n").unwrap();
+        let (base, _) = dx_testing::http::serve(move |target| {
+            let body = match target {
+                "/packed.gz" => packed.clone(),
+                "/plain.gz" => b"Package: a\n".to_vec(),
+                _ => return None,
+            };
+            Some(dx_testing::http::Reply {
+                body,
+                content_type: "application/x-gzip",
+            })
+        })
+        .unwrap();
+        let fetch = plain_fetch();
+        assert_eq!(
+            fetch.get_gzip(&format!("{base}/packed.gz")),
+            Ok("Package: a\n".to_owned())
+        );
+        drop(
+            fetch
+                .get_gzip(&format!("{base}/plain.gz"))
+                .expect_err("not a gzip file"),
+        );
+        assert_eq!(
+            fetch.get_gzip(&format!("{base}/gone.gz")),
+            Err(DxError::failure("HTTP 404"))
+        );
+    }
+
+    #[test]
     fn http_fetch_digest_reads_header() {
         let url = serve_once(
             "HTTP/1.1 200 OK\r\nDocker-Content-Digest: sha256:abc\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
@@ -1508,7 +1581,14 @@ pub(crate) mod tests {
             })
             .collect();
         let fetch = Overlap::default();
-        let collected = collect(dir.path(), &resolved, &Builtins::default(), false, &fetch);
+        let collected = collect(
+            dir.path(),
+            &[],
+            &resolved,
+            &Builtins::default(),
+            false,
+            &fetch,
+        );
         assert_eq!(fetch.flight.lock().unwrap().1, 2);
         let sets: Vec<&str> = collected
             .found
@@ -1517,6 +1597,15 @@ pub(crate) mod tests {
             .map(|error| error.set.as_str())
             .collect();
         assert_eq!(sets, ["web", "api"]);
+    }
+
+    #[test]
+    fn the_opam_snapshot_comes_from_the_bazel_server_of_the_run() {
+        let startup = ["--output_base=/ob".to_owned()];
+        let argv = opam_snapshot_argv(&startup).expect("argv");
+        let verb = argv.iter().position(|arg| arg == "run").expect("verb");
+        assert!(argv[..verb].contains(&startup[0]), "{argv:?}");
+        assert_eq!(argv.last().map(String::as_str), Some("snapshot-dir"));
     }
 
     #[test]
@@ -1536,6 +1625,7 @@ pub(crate) mod tests {
         };
         let collected = collect(
             dir.path(),
+            &[],
             &[target],
             &Builtins::default(),
             false,
@@ -1735,7 +1825,7 @@ pub(crate) mod tests {
         let (builtins, rest) = split_builtin(&["containers".to_owned()]);
         assert!(builtins.selects_all_containers() && rest.is_empty());
         let fetch = DirFetch(root.join("mirror"));
-        let collected = collect(&root, &[], &builtins, false, &fetch);
+        let collected = collect(&root, &[], &[], &builtins, false, &fetch);
         let candidate = &collected.found.candidates[0];
         assert_eq!(candidate.set, "containers");
         assert_eq!(candidate.package, "distroless_static");
@@ -1766,7 +1856,14 @@ pub(crate) mod tests {
         .expect("module");
         let (builtins, rest) = split_builtin(&["bcr:newest".to_owned()]);
         assert!(builtins.bcr_newest && rest.is_empty());
-        let collected = collect(&root, &[], &builtins, false, &DirFetch(root.join("mirror")));
+        let collected = collect(
+            &root,
+            &[],
+            &[],
+            &builtins,
+            false,
+            &DirFetch(root.join("mirror")),
+        );
         let written = fs::read_to_string(root.join(BCR_NEWEST_FILE));
         assert!(
             collected.found.errors.is_empty(),

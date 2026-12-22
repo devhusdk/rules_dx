@@ -4,15 +4,12 @@ import org.jetbrains.dokka.model.Documentable
 import org.jetbrains.dokka.model.DocumentableSource
 import org.jetbrains.dokka.model.WithSources
 
-/** Locates declarations in the srcs and collects the reasons the run must fail. */
 internal class Problems(private val files: SourceMap) {
     private val found = ArrayList<String>()
 
-    /** The reasons found so far; the record is not written when any exist. */
     val messages: List<String>
         get() = found
 
-    /** Records that [where] uses an unresolved type, when [name] is set. */
     fun checkType(
         name: String?,
         where: String,
@@ -22,7 +19,6 @@ internal class Problems(private val files: SourceMap) {
         }
     }
 
-    /** The manifest path and line of [item], or null after recording why it has none. */
     fun locate(
         item: Documentable,
         qualified: String,

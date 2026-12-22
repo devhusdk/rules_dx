@@ -44,7 +44,7 @@ pub fn shallow_clone(workspace: &Path) -> bool {
 
 #[must_use]
 fn shallow_error() -> String {
-    "git history is shallow: fetch full history with `git fetch --unshallow` or pass explicit scopes".to_owned()
+    "git history is shallow: fetch full history with `git fetch --unshallow`".to_owned()
 }
 
 #[must_use]

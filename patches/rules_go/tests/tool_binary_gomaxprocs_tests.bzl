@@ -3,6 +3,8 @@
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core/testing:defs.bzl", "actions_test")
 
+visibility("private")
+
 def _gomaxprocs(actions):
     for action in actions:
         if action.mnemonic == "GoToolchainBinaryBuild" and "GOMAXPROCS" in action.env:

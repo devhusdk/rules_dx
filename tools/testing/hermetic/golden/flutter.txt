@@ -30,7 +30,7 @@ file flutter/tests/fixtures/flutter_app/l10n.yaml
 file flutter/tests/fixtures/flutter_app/profile.bzl
 file flutter/tests/fixtures/flutter_app/pubspec.lock
 file flutter/tests/fixtures/flutter_app/pubspec.yaml
-failure //flutter/tests/fixtures/flutter_app/failures:bad_abi
+failure //flutter/tests/fixtures/flutter_app/failures:bad_platform
 failure //flutter/tests/fixtures/flutter_app/failures:missing_asset
 failure //flutter/tests/fixtures/flutter_app/failures:missing_font
 failure //flutter/tests/fixtures/flutter_app/failures:type_error

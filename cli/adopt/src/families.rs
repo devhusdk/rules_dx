@@ -483,8 +483,7 @@ fn declares_deployment(text: &str, repo: &str) -> bool {
                         Repo::Apparent(name) => name.is_empty() || name == repo,
                         Repo::Canonical(_) => false,
                     }
-            }) && (matches!(symbol.as_str(), "deployment" | "dx_deployment")
-                || symbol.ends_with("_deploy"))
+            }) && (symbol == "deployment" || symbol.ends_with("_deploy"))
         })
     })
 }
@@ -618,10 +617,6 @@ mod tests {
                 "rules_dx",
             ),
             (
-                load(defs, "\"dx_deployment\"", "dx_deployment(name = \"a\")\n"),
-                "rules_dx",
-            ),
-            (
                 load(
                     "//deploy:defs.bzl",
                     "\"npm_deploy\"",
@@ -643,8 +638,8 @@ mod tests {
         for text in [
             load(
                 defs,
-                "\"consumer_archive\", \"dx_sbom\", \"sbom\"",
-                "consumer_archive(name = \"a\")\ndx_sbom(name = \"b\")\nsbom(name = \"c\")\n",
+                "\"consumer_archive\", \"sbom\"",
+                "consumer_archive(name = \"a\")\nsbom(name = \"b\")\n",
             ),
             load(
                 "@other//:defs.bzl",
@@ -1002,6 +997,25 @@ mod tests {
         assert!(extensions.contains("Dockerfile"));
         assert!(extensions.contains(".dockerfile"));
         assert!(!extensions.contains(".prod"));
+    }
+
+    #[test]
+    fn upper_case_extensions_and_nested_bazel_named_directories_count() {
+        let dir = workspace(&["App.TS", "tools/bazel-lint/a.go"], true);
+        let extensions = file_extensions(&SourceTree::changing(dir.path()));
+        assert!(extensions.contains(".ts"), "{extensions:?}");
+        assert!(extensions.contains(".go"), "{extensions:?}");
+    }
+
+    #[test]
+    fn a_bazelignore_with_a_non_utf8_byte_still_applies() {
+        let dir = workspace(&["node_modules/x/index.ts"], true);
+        fs::write(
+            dir.path().join(".bazelignore"),
+            b"# caf\xe9\nnode_modules\n",
+        )
+        .unwrap();
+        assert!(!file_extensions(&SourceTree::changing(dir.path())).contains(".ts"));
     }
 
     #[test]

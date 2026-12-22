@@ -1,5 +1,7 @@
 """Shared visibility scopes for BUILD files."""
 
+visibility(["//..."])
+
 VIS_PUBLIC = ["//visibility:public"]
 
 VIS_CLI = [

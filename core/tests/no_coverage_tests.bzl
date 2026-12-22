@@ -3,7 +3,9 @@
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS")
 load("//core:no_coverage.bzl", "no_coverage_transition")
-load("//core/testing:defs.bzl", "target_test")
+load("//core/testing:defs.bzl", "coverage_subject_settings", "target_test")
+
+visibility(["//core/...", "//d/...", "//fortran/...", "//rego/...", "//rust/...", "//swift/...", "//tools/...", "//zig/..."])
 
 _CoverageSeenInfo = provider(doc = "Coverage state a target was built with.", fields = ["enabled", "defaults"])
 
@@ -31,7 +33,7 @@ def _off_impl(env, target):
 
 _off_test = target_test(
     _off_impl,
-    config_settings = {"//command_line_option:collect_code_coverage": True},
+    config_settings = coverage_subject_settings(),
 )
 
 def _defaults_impl(env, target):
@@ -39,11 +41,7 @@ def _defaults_impl(env, target):
 
 _defaults_test = target_test(
     _defaults_impl,
-    config_settings = {
-        "//command_line_option:collect_code_coverage": True,
-        "//command_line_option:instrument_test_targets": True,
-        "//command_line_option:instrumentation_filter": "^//",
-    },
+    config_settings = coverage_subject_settings(),
 )
 
 _LauncherEdgeInfo = provider(doc = "Whether the native launcher attr went through a transition.", fields = ["transitioned"])
@@ -61,7 +59,7 @@ def _launcher_impl(env, target):
 
 _launcher_test = target_test(
     _launcher_impl,
-    config_settings = {"//command_line_option:collect_code_coverage": True},
+    config_settings = coverage_subject_settings(),
 )
 
 _CoveredBuildScriptsInfo = provider(doc = "cargo_build_script targets configured with coverage on.", fields = ["labels"])
@@ -94,7 +92,7 @@ def _build_scripts_impl(env, target):
 
 _build_scripts_test = target_test(
     _build_scripts_impl,
-    config_settings = {"//command_line_option:collect_code_coverage": True},
+    config_settings = coverage_subject_settings(),
     extra_target_under_test_aspects = [_covered_build_scripts_aspect],
 )
 
@@ -126,11 +124,7 @@ def _coverage_options_impl(env, target):
 
 _coverage_options_test = target_test(
     _coverage_options_impl,
-    config_settings = {
-        "//command_line_option:collect_code_coverage": True,
-        "//command_line_option:instrument_test_targets": True,
-        "//command_line_option:instrumentation_filter": "^//",
-    },
+    config_settings = coverage_subject_settings(),
     extra_target_under_test_aspects = [_coverage_options_kept_aspect],
 )
 

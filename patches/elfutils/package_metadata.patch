@@ -32,7 +32,7 @@ diff -ruN a/_dx_package_metadata/BUILD.bazel b/_dx_package_metadata/BUILD.bazel
 +        ":lgpl",
 +        ":tools",
 +    ],
-+    purl = "pkg:bazel/elfutils@0.195",
++    purl = "pkg:bazel/elfutils@0.195.bcr.1",
 +    visibility = ["//visibility:public"],
 +)
 +

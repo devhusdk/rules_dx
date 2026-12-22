@@ -25,7 +25,7 @@ mod tests {
         let checked = invoke(&["init"]);
         assert_eq!(checked.status.code(), Some(1i32), "{checked:?}");
         assert!(String::from_utf8_lossy(&checked.stderr).contains("init drift"));
-        assert!(!dir.join("tools/dx").exists());
+        assert!(!dir.join(".bazelignore").exists());
         let applied = invoke(&["init", "--apply", "--no-generate"]);
         assert_eq!(applied.status.code(), Some(0i32), "{applied:?}");
         for file in [".bazelignore", ".github/workflows/ci.yml"] {

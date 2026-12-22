@@ -9,7 +9,10 @@ package(default_visibility = VIS_CLI_DEPLOY_QUALITY_TOOLS)
 
 rust_library(
     name = "dx_ecosystems",
-    srcs = ["src/lib.rs"],
+    srcs = [
+        "src/lib.rs",
+        "src/update_set.rs",
+    ],
     compile_data = [
         "ecosystems.json",
         "languages.json",
@@ -25,6 +28,7 @@ rust_test(
     srcs = [
         "src/lib.rs",
         "src/tests.rs",
+        "src/update_set.rs",
     ],
     compile_data = [
         "ecosystems.json",

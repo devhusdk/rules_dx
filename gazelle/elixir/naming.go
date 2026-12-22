@@ -21,19 +21,15 @@ const (
 var MixFile = common.ManifestName("hex")
 
 func IsLibSource(src string) bool {
-	return isLocal(src) && strings.HasPrefix(src, LibDir+"/") && strings.HasSuffix(src, ".ex")
+	return common.IsLocalPath(src) && strings.HasPrefix(src, LibDir+"/") && strings.HasSuffix(src, ".ex")
 }
 
 func IsTestSource(src string) bool {
-	return isLocal(src) && strings.HasPrefix(src, TestDir+"/") && strings.HasSuffix(src, "_test.exs")
+	return common.IsLocalPath(src) && strings.HasPrefix(src, TestDir+"/") && strings.HasSuffix(src, "_test.exs")
 }
 
 func isTestHelper(src string) bool {
-	return isLocal(src) && strings.HasPrefix(src, TestDir+"/") && path.Base(src) == TestHelper
-}
-
-func isLocal(src string) bool {
-	return src != "" && !strings.ContainsAny(src, ":\\") && !strings.HasPrefix(src, "/") && !strings.Contains("/"+src+"/", "/../")
+	return common.IsLocalPath(src) && strings.HasPrefix(src, TestDir+"/") && path.Base(src) == TestHelper
 }
 
 type Mix struct {

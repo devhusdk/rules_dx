@@ -299,6 +299,7 @@ PATCHES = [
     "//ocaml/private/quality:patches/fmt.dune.patch",
     "//ocaml/private/quality:patches/fpath.dune.patch",
     "//ocaml/private/quality:patches/mtime.dune.patch",
+    "//ocaml/private/quality:patches/ocaml_intrinsics_kernel.clang-attribute.patch",
     "//ocaml/private/quality:patches/ppx_expect_nobase.static-version-check.patch",
     "//ocaml/private/quality:patches/ptime.dune.patch",
     "//ocaml/private/quality:patches/tyxml.no-seq.patch",

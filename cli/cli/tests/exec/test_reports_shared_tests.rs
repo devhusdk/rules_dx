@@ -246,12 +246,6 @@ pub(super) fn gap(target: &str, attempt: u64, kind: &str) -> (String, u64, Strin
     (target.to_owned(), attempt, kind.to_owned())
 }
 
-pub(super) fn missing_targets(count: usize) -> Vec<(String, u64, String)> {
-    (0..count)
-        .map(|index| gap(&format!("//a:missing{index}"), 1, "missing"))
-        .collect()
-}
-
 pub(super) fn verdict(result: &str, covered: u64, eligible: u64, minimum: Option<u64>) -> Verdict {
     (result.to_owned(), covered, eligible, minimum)
 }

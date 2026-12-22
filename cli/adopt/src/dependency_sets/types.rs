@@ -13,6 +13,18 @@ pub struct DependencySet {
     pub scopes: Vec<String>,
 }
 
+impl DependencySet {
+    #[must_use]
+    #[inline]
+    pub fn dir(&self) -> String {
+        manifest_dir(if self.manifests.is_empty() {
+            &self.locks
+        } else {
+            &self.manifests
+        })
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Registry {
     pub sets: Vec<DependencySet>,
@@ -59,7 +71,7 @@ impl ResolvedSet {
     #[inline]
     pub fn of(set: &DependencySet) -> Self {
         Self {
-            dir: manifest_dir(&set.manifests),
+            dir: set.dir(),
             ecosystem: set.ecosystem,
             locks: set.locks.clone(),
             manifests: set.manifests.clone(),
@@ -136,22 +148,8 @@ pub enum DependencySetsError {
     },
     #[error("could not read {rel}: {detail}")]
     Read { detail: String, rel: String },
-    #[error("dependency set {name:?} has a stale {lock}: {detail}; run the cabal lock step")]
-    StaleCabalLock {
-        detail: String,
-        lock: String,
-        name: String,
-    },
-    #[error("dependency set {name:?} has a stale {lock}: {detail}; run the cpan lock step")]
-    StaleCpanLock {
-        detail: String,
-        lock: String,
-        name: String,
-    },
-    #[error(
-        "dependency set {name:?} has a stale {lock}: {detail}; regenerate the Julia state and lock together"
-    )]
-    StaleJuliaLock {
+    #[error("dependency set {name:?} has a stale {lock}: {detail}; run `dx update --apply {name}`")]
+    StaleLock {
         detail: String,
         lock: String,
         name: String,

@@ -1,8 +1,4 @@
-"""Tests that a recipe's actions do not depend on the command line's target and host flags, that FAMILIES names prebuilt tools, and that source mode builds a prebuilt tool from source.
-
-The dirty command line sets what --config=ci-cov and a developer's own flags change, apart from a plain build's
-values, including the settings every recipe fixes.
-"""
+"""Tests that a recipe's actions do not depend on the command line's target and host flags, that FAMILIES names prebuilt tools, and that source mode builds a prebuilt tool from source."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//cli/prebuilt:tools.bzl", "PREBUILT_TOOLS")
@@ -82,12 +78,7 @@ def _same_actions(env, target):
 _same_actions_test = target_test(_same_actions)
 
 def recipe_config_tests(name, tools):
-    """Declares, per recipe of tools, a test that it runs the same actions under a plain and a dirty command line, and the FAMILIES test.
-
-    Args:
-        name: Name of the test suite.
-        tools: Prebuilt tools whose recipes the test builds.
-    """
+    """Declares, per recipe of tools, a test that it runs the same actions under a plain and a dirty command line, and the FAMILIES test."""
     tests = []
     for tool in tools:
         for key in recipe_keys(tool):
@@ -116,16 +107,11 @@ _source_mode_test = analysistest.make(
     },
 )
 
-def source_mode_tests(name, tools):
-    """Declares, per entry of tools, a test that the tool label a rule uses resolves to its from-source build on ANY_HOST in source mode.
-
-    Args:
-        name: Name of the test suite.
-        tools: Maps the tool label a rule uses, which goes through @dx_prebuilt, to the label of its from-source build.
-    """
+def source_mode_tests(name, tools, **kwargs):
+    """Declares, per entry of tools, a test that the tool label a rule uses resolves to its from-source build, the entry's value, on ANY_HOST in source mode. The kwargs go to each test."""
     tests = []
     for tool, source in sorted(tools.items()):
         test = tool.rpartition(":")[2] + "_source_mode_test"
-        _source_mode_test(name = test, source = source, target_under_test = tool)
+        _source_mode_test(name = test, source = source, target_under_test = tool, **kwargs)
         tests.append(":" + test)
     native.test_suite(name = name, tests = tests)

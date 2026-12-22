@@ -8,11 +8,7 @@ package(default_visibility = [
     "//tools/ci:__pkg__",
 ])
 
-exports_files([
-    "scala.bzl",
-    "scalac_check.bzl",
-    "scalac_jars.bzl",
-])
+exports_files(["scala.bzl"])
 
 module_srcs(name = "module_srcs")
 

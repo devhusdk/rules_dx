@@ -5,8 +5,6 @@ use core::time::Duration;
 use std::fs;
 use std::path::Path;
 
-const PENDING: &str = "tools/testing/consumer/pending.txt";
-
 const STORED_MODULE: &str = "consumer.MODULE.bazel";
 
 const WORKSPACE: &str = "consumer";
@@ -53,7 +51,7 @@ fn workspace(files: &BTreeMap<String, String>) -> dx_test_scratch::TempDir {
 fn accepted_ids(files: &BTreeMap<String, String>) -> Vec<String> {
     let module = files.get(STORED_MODULE).map_or("", String::as_str);
     module
-        .split(".accept(ids = [")
+        .split("ids = [")
         .skip(1)
         .filter_map(|tail| tail.split_once(']').map(|(ids, _)| ids))
         .flat_map(|ids| ids.split('"').skip(1).step_by(2))
@@ -132,28 +130,17 @@ mod tests {
         let scratch = workspace(&files);
         let root = scratch.path().join(WORKSPACE);
         let run = init(&root, &accepted_ids(&files)).expect("consumer init");
-        let line = format!("init {lang}");
-        let pending = dx_testing::read(&dx_testing::env_file("DX_CONSUMER_PENDING"))
-            .lines()
-            .any(|entry| entry == line);
         assert!(
-            pending || run.status.success(),
+            run.status.success(),
             "dx init --apply failed in a copy of {lang}/tests/consumer\n{}",
             run.combined()
         );
         let differences = differences(&files, &root);
-        if pending {
-            assert!(
-                !differences.is_empty(),
-                "dx init --apply writes every file of {lang}/tests/consumer; delete the line {line:?} from {PENDING}"
-            );
-        } else {
-            assert!(
-                differences.is_empty(),
-                "dx init --apply does not write {lang}/tests/consumer as checked in\n{}",
-                differences.join("\n")
-            );
-        }
+        assert!(
+            differences.is_empty(),
+            "dx init --apply does not write {lang}/tests/consumer as checked in\n{}",
+            differences.join("\n")
+        );
     }
 
     #[test]

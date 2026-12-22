@@ -7,10 +7,7 @@ load(":offline_tests.bzl", "offline_file_tests", "offline_unit_tests")
 
 package(default_visibility = ["//visibility:public"])
 
-exports_files([
-    "offline.bzl",
-    "offline_tests.bzl",
-])
+exports_files(["offline.bzl"])
 
 exports_files(
     [

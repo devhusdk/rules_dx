@@ -21,8 +21,6 @@ python_test(
     data = [
         ":fixture_module",
         ":fixtures",
-        "//core/quality/artifacts:acquire.bzl",
-        "//core/quality/artifacts:extension.bzl",
     ],
     dep_group = "hello",
     deps = ["@dx_pypi_fixtures//pytest"],
@@ -47,7 +45,7 @@ nested_bazel_test(
     deps = [
         "//cli/path:dx_path",
         "//tools/testing:dx_testing",
-        "//tools/testing/nested:dx_nested",
+        "//tools/testing/nested:dx_nested_core",
     ],
 )
 

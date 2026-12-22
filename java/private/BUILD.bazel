@@ -8,10 +8,7 @@ package(default_visibility = [
 ])
 
 exports_files([
-    "jazzer.bzl",
-    "jmh.bzl",
     "defs.bzl",
-    "forward.bzl",
     "kwargs.bzl",
 ])
 

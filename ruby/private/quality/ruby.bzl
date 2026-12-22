@@ -8,16 +8,13 @@ visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quali
 
 TOOLS = {
     "sorbet": {
-        "engine": "split",
         "fallback": "@rules_dx//config:tool_sorbet_default",
         "kind": "setting",
         "resources": "medium",
         "shard": "ruby",
-        "split_typecheck": True,
     },
     "rubocop": {
         "config": real_config_flag("//config:config_rubocop"),
-        "engine": "split",
         "kind": "executable",
         "resources": "medium",
         "shard": "ruby",

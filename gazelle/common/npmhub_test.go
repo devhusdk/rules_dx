@@ -100,20 +100,21 @@ func TestOwningPackageJSONAndHint(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	c := cachedConfig(root)
 	for pkg, want := range map[string]string{
 		"libs/greet/src": "libs/greet/package.json",
 		"libs/greet":     "libs/greet/package.json",
 		"apps/cli":       "package.json",
 		"":               "package.json",
 	} {
-		if got := OwningPackageJSON(root, pkg); got != want {
+		if got := OwningPackageJSON(c, pkg); got != want {
 			t.Errorf("OwningPackageJSON(%q) = %q, want %q", pkg, got, want)
 		}
 	}
-	if got := OwningPackageJSON(t.TempDir(), "a"); got != "" {
+	if got := OwningPackageJSON(cachedConfig(t.TempDir()), "a"); got != "" {
 		t.Errorf("OwningPackageJSON without a manifest = %q", got)
 	}
-	if got, want := NpmMissingHint(root, "libs/greet", "chalk/ansi"), `add "chalk" to libs/greet/package.json dependencies`; got != want {
+	if got, want := NpmMissingHint(c, "libs/greet", "chalk/ansi"), `add "chalk" to libs/greet/package.json dependencies`; got != want {
 		t.Errorf("hint = %q, want %q", got, want)
 	}
 }

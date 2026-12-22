@@ -41,7 +41,7 @@ dx_conformance_suite(
     not_applicable = {
         "build_test": "an APK runs on a device, not on the host",
         "coverage_test": "android has no host test rule",
-        "cross_test": "android_rust_apk builds every ABI it lists, whatever the host",
+        "cross_test": "android_apk builds every ABI it lists, whatever the host",
         "fail_test": "android has no host test rule",
         "lock_test": "android has no lockfile",
         "pass_test": "android has no host test rule",

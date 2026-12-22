@@ -113,7 +113,8 @@ pub(crate) const fn audit_family_of(command: Command) -> Option<dx_audit::AuditF
         | Command::Worktree
         | Command::Fuzz
         | Command::Config
-        | Command::Fetch => None,
+        | Command::Fetch
+        | Command::Explain => None,
     }
 }
 

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
+	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
@@ -143,13 +144,7 @@ func resolveImports(t *testing.T, index *resolve.RuleIndex, names []string) (*lu
 	t.Helper()
 	lang := NewLanguage().(*luaLang)
 	lang.Before(context.Background())
-	cfg := config.New()
-	resolver := &resolve.Configurer{}
-	resolver.RegisterFlags(nil, "update", cfg)
-	if err := resolver.CheckFlags(nil, cfg); err != nil {
-		t.Fatal(err)
-	}
-	resolver.Configure(cfg, "app", &rule.File{})
+	cfg := fixture.ResolverConfig(t, nil)
 	if index == nil {
 		index = resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return nil })
 	}

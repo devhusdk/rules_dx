@@ -15,17 +15,11 @@ import (
 )
 
 func AncestorOwner(c *config.Config, rel string) (string, bool) {
-	for dir := path.Dir(rel); rel != "" && rel != "."; dir = path.Dir(dir) {
-		if dir == "." {
-			dir = ""
-		}
+	for dir := range Parents(rel) {
 		for _, claim := range pathClaims(c, dir) {
 			if strings.HasPrefix(claim.path, rel+"/") {
 				return fmt.Sprintf("//%s:%s", dir, claim.rule), true
 			}
-		}
-		if dir == "" {
-			break
 		}
 	}
 	return "", false
@@ -37,18 +31,7 @@ type pathClaim struct {
 }
 
 func pathClaims(c *config.Config, dir string) []pathClaim {
-	d, ok := c.Exts[dirCacheKey].(*dirCache)
-	if !ok {
-		return loadPathClaims(c, dir)
-	}
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	claims, ok := d.claims[dir]
-	if !ok {
-		claims = loadPathClaims(c, dir)
-		d.claims[dir] = claims
-	}
-	return claims
+	return Cached(c, "claims", dir, func() []pathClaim { return loadPathClaims(c, dir) })
 }
 
 func loadPathClaims(c *config.Config, dir string) []pathClaim {

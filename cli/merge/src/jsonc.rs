@@ -123,23 +123,6 @@ pub fn remove_array_values(text: &str, path: &[&str], values: &[Value]) -> Resul
 }
 
 #[inline]
-pub fn remove_keys(text: &str, paths: &[&[&str]]) -> Result<String, Error> {
-    edit(text, false, |root| {
-        for path in paths {
-            let Some((last, parents)) = path.split_last() else {
-                continue;
-            };
-            if let Some(object) = walk_existing(root.clone(), parents) {
-                for prop in named_props(&object, last) {
-                    prop.remove();
-                }
-            }
-        }
-        Ok(())
-    })
-}
-
-#[inline]
 pub fn rename_key(
     text: &str,
     parents: &[&str],
@@ -301,12 +284,6 @@ mod tests {
     }
 
     #[test]
-    fn every_duplicate_key_is_removed() {
-        let out = remove_keys("{\"a\": 1, \"b\": 0, \"a\": 2}", &[&["a"]]).unwrap();
-        assert_eq!(parse(&out).unwrap(), json!({"b": 0i32}));
-    }
-
-    #[test]
     fn only_the_dx_key_changes() {
         let out = set_keys(USER, &[(&["dx.a"], json!("new"))]).unwrap();
         assert_eq!(out, USER.replace("\"old\"", "\"new\""));
@@ -335,14 +312,8 @@ mod tests {
     }
 
     #[test]
-    fn removing_from_an_empty_file_leaves_it_alone() {
-        assert_eq!(remove_keys("", &[&["a"]]).unwrap(), "");
-    }
-
-    #[test]
     fn removing_from_an_empty_or_comment_only_file_leaves_it_alone() {
         for text in ["", "\u{feff}", "// mine\n"] {
-            assert_eq!(remove_keys(text, &[&["a"]]).unwrap(), text);
             assert_eq!(
                 remove_array_values(text, &["l"], &[json!(1i32)]).unwrap(),
                 text

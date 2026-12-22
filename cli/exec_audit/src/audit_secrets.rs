@@ -58,9 +58,7 @@ fn scoped_secrets_config(
     pid: u32,
     nonce: u64,
 ) -> Result<String, DxError> {
-    use dx_audit::secrets::{
-        BASE_CONFIG_PATH, IGNORED_QUERY, ignored_path_patterns, parse_ignored, scoped_config,
-    };
+    use dx_audit::secrets::{IGNORED_QUERY, ignored_path_patterns, parse_ignored, scoped_config};
     let mut argv = vec![capture::git_program().to_string_lossy().into_owned()];
     argv.extend(IGNORED_QUERY.iter().map(ToString::to_string));
     let mut ignored = match query_runner.run_query(&argv, workspace) {
@@ -70,13 +68,6 @@ fn scoped_secrets_config(
     let excludes = exclude::load(workspace).map_err(|error| DxError::failure(error.to_string()))?;
     ignored.extend(excluded_dirs(&excludes));
     let patterns = ignored_path_patterns(&ignored);
-    let base = workspace.join(BASE_CONFIG_PATH);
-    if !base.is_file() {
-        return Err(DxError::failure(format!(
-            "{BASE_CONFIG_PATH} is missing; run `dx generate` to render it"
-        )));
-    }
-    let base_abs = path::absolute(&base).unwrap_or(base);
     let user_path = workspace.join(CONFIG_FILE_NAME);
     let user = if user_path.is_file() {
         Some(fs::read_to_string(&user_path).map_err(|error| {
@@ -85,7 +76,7 @@ fn scoped_secrets_config(
     } else {
         None
     };
-    let text = scoped_config(user.as_deref(), &patterns, &base_abs.to_string_lossy())?;
+    let text = scoped_config(user.as_deref(), &patterns)?;
     let path = temp_dir.join(format!("audit-gitleaks-{pid}-{nonce}.toml"));
     dx_atomic_fs::write_scratch(&path, text.as_bytes()).map_err(|error| {
         DxError::from_io(

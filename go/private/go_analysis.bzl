@@ -104,19 +104,12 @@ def _go_analysis_impl(target, ctx):
     exports = []
     own = []
     for dep in archive.direct:
-        if is_test and dep.data.label == own_label:
-            own.append(dep.data)
-            continue
-
         data = dep.data
+        if is_test and data.label == own_label:
+            own.append(data)
+            if data.importpath == importpath + "_test":
+                continue
         if not data.importmap or data.export_file == None:
-            continue
-        package_file[data.importmap] = data.export_file.path
-        exports.append(data.export_file)
-        if data.importpath and data.importpath != data.importmap:
-            import_map[data.importpath] = data.importmap
-    for data in own:
-        if not data.importmap or data.export_file == None or data.importpath == importpath + "_test":
             continue
         package_file[data.importmap] = data.export_file.path
         exports.append(data.export_file)

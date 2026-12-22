@@ -4,6 +4,7 @@ mod write;
 
 use core::fmt::Display;
 use dx_os_sys_core::fs::{link_dir, link_file, set_file_executable};
+use dx_portable_name::member_name_error;
 use flate2::read::GzDecoder;
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -391,51 +392,6 @@ fn context(what: impl Display) -> impl FnOnce(io::Error) -> io::Error {
 
 #[must_use]
 #[inline]
-pub fn member_name_error(name: &str) -> Option<String> {
-    if name.is_empty() {
-        return Some("archive member name must not be empty".to_owned());
-    }
-    if name.contains('\0') {
-        return Some(format!("archive member name {name:?} contains NUL"));
-    }
-    if name.starts_with('/') {
-        return Some(format!("archive member name {name:?} must be relative"));
-    }
-    if name.contains('\\') {
-        return Some(format!(
-            "archive member name {name:?} must use '/' separators"
-        ));
-    }
-    if name.contains(':') {
-        return Some(format!("archive member name {name:?} must not contain ':'"));
-    }
-    for segment in name.split('/') {
-        if segment.is_empty() {
-            return Some(format!(
-                "archive member name {name:?} must not contain empty segments"
-            ));
-        }
-        if segment == "." || segment == ".." {
-            return Some(format!(
-                "archive member name {name:?} must not contain '.' or '..'"
-            ));
-        }
-        if segment.ends_with(['.', ' ']) {
-            return Some(format!(
-                "archive member name {name:?} must not end a segment with '.' or ' '"
-            ));
-        }
-        if is_device_name(segment) {
-            return Some(format!(
-                "archive member name {name:?} uses a Windows device name"
-            ));
-        }
-    }
-    None
-}
-
-#[must_use]
-#[inline]
 pub fn link_target_error(name: &str, target: &str) -> Option<String> {
     let outside = || {
         Some(format!(
@@ -459,22 +415,6 @@ pub fn link_target_error(name: &str, target: &str) -> Option<String> {
         }
     }
     None
-}
-
-fn is_device_name(segment: &str) -> bool {
-    let stem = segment
-        .split('.')
-        .next()
-        .unwrap_or_default()
-        .trim_end_matches(' ')
-        .to_ascii_uppercase();
-    let numbered = stem
-        .strip_prefix("COM")
-        .or_else(|| stem.strip_prefix("LPT"));
-    matches!(
-        stem.as_str(),
-        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
-    ) || matches!(numbered, Some(digits) if digits.len() == 1 && digits.bytes().all(|byte| byte.is_ascii_digit()))
 }
 
 fn create_parent(path: &Path) -> io::Result<()> {
@@ -804,6 +744,19 @@ pub fn read_zip_member(archive: &Path, name: &str, max_bytes: u64) -> io::Result
         )));
     }
     Ok(Some(bytes))
+}
+
+#[must_use]
+#[inline]
+pub fn top_dir<'name, Names>(names: Names) -> Option<&'name str>
+where
+    Names: IntoIterator<Item = &'name String>,
+{
+    let mut tops = names
+        .into_iter()
+        .map(|name| name.split_once('/').map(|(top, _)| top));
+    let first = tops.next()??;
+    tops.all(|top| top == Some(first)).then_some(first)
 }
 
 #[inline]

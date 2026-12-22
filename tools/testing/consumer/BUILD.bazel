@@ -107,6 +107,31 @@ rust_test(
     deps = ["//tools/testing:dx_testing"],
 )
 
+ANALYSIS_TEST_PACKAGES = [
+    "//tools/bazelrc:__pkg__",
+    "//tools/ci:__pkg__",
+    "//tools/testing:__pkg__",
+]
+
+rust_library(
+    name = "repo_owners",
+    testonly = True,
+    srcs = ["repo_owners.rs"],
+    crate_name = "repo_owners",
+    crate_root = "repo_owners.rs",
+    deps = [
+        "//cli/module_bazel:dx_module_bazel",
+        "//cli/path:dx_path",
+        "@dx_crates//serde_json",
+    ],
+)
+
+rust_test(
+    name = "repo_owners_lib_test",
+    size = "small",
+    crate = ":repo_owners",
+)
+
 rust_library(
     name = "consumer_network",
     testonly = True,
@@ -116,7 +141,7 @@ rust_library(
     ],
     crate_name = "consumer_network",
     crate_root = "consumer_network.rs",
-    visibility = ["//tools/ci:__pkg__"],
+    visibility = ANALYSIS_TEST_PACKAGES,
     deps = [
         ":prebuilt_guard",
         "//tools/testing:dx_testing",
@@ -142,13 +167,22 @@ rust_test(
     size = "small",
     srcs = ["cold_start_test.rs"],
     data = COLD_START_LISTS + [
-        "//core/modules:cold_start_byte_budget.json",
+        "cold_start/limits.txt",
+        "@dx_test_tags_sources//:files.json",
+        "@dx_test_tags_sources//:sources.json",
     ],
     env = {
-        "DX_COLD_START_BYTE_BUDGET": "$(rlocationpath //core/modules:cold_start_byte_budget.json)",
+        "DX_COLD_START_LIMITS": "$(rlocationpath cold_start/limits.txt)",
         "DX_COLD_START_LISTS": " ".join(["$(rlocationpath %s)" % list for list in COLD_START_LISTS]),
+        "DX_FILES_JSON": "$(rlocationpath @dx_test_tags_sources//:files.json)",
+        "DX_SOURCES_JSON": "$(rlocationpath @dx_test_tags_sources//:sources.json)",
     },
     deps = [
+        ":prebuilt_guard",
+        ":repo_owners",
+        "//cli/families:dx_families",
+        "//cli/module_bazel:dx_module_bazel",
+        "//cli/path:dx_path",
         "//tools/testing:dx_testing",
         "@dx_crates//serde_json",
     ],
@@ -158,10 +192,7 @@ analysis_srcs(
     name = "guard_module_srcs",
     testonly = True,
     srcs = ["//:module_srcs"],
-    visibility = [
-        "//patches/llvm/tests:__pkg__",
-        "//tools/ci:__pkg__",
-    ],
+    visibility = ANALYSIS_TEST_PACKAGES + ["//patches/llvm/tests:__pkg__"],
 )
 
 filegroup(
@@ -169,7 +200,7 @@ filegroup(
     testonly = True,
     srcs = [":guard_module_srcs"],
     output_group = "placeholder",
-    visibility = ["//tools/ci:__pkg__"],
+    visibility = ANALYSIS_TEST_PACKAGES,
 )
 
 PREBUILT_GUARD_DATA = [
@@ -185,6 +216,8 @@ PREBUILT_GUARD_DATA = [
     "//cli/prebuilt:registry",
     "//cli/prebuilt:target_tools",
 ]
+
+PREBUILT_GUARD_DEPS = [":consumer_network"]
 
 PREBUILT_GUARD_ENV = {
     "DX_ANALYSIS_PLACEHOLDER": "$(rlocationpath :guard_placeholder)",
@@ -206,7 +239,7 @@ nested_bazel_test(
     crate_root = "prebuilt_guard_consumer_test.rs",
     data = PREBUILT_GUARD_DATA,
     env = PREBUILT_GUARD_ENV,
-    deps = [":consumer_network"],
+    deps = PREBUILT_GUARD_DEPS,
 )
 
 real_source_target(
@@ -219,7 +252,11 @@ real_source_target(
     tags = ["corpus"],
 )
 
-PREBUILT_GUARD_TESTS = ["//tools/testing/consumer:prebuilt_guard_consumer_test"]
+filegroup(
+    name = "prebuilt_guard_closure",
+    testonly = True,
+    srcs = PREBUILT_GUARD_DATA + PREBUILT_GUARD_DEPS + ["//tools/testing:nested_bazel_shim"],
+)
 
 GUARD_FREE_CRATES = [
     "//cli/adopt:dx_adopt",
@@ -229,13 +266,12 @@ GUARD_FREE_CRATES = [
 
 genquery(
     name = "prebuilt_guard_crate_deps",
-    expression = "kind('_rust_forward rule|rust_library rule', rdeps(deps(set(%s)), set(%s))) except set(%s)" % (
-        " ".join(PREBUILT_GUARD_TESTS),
+    expression = "kind('_rust_forward rule|rust_library rule', rdeps(deps(//tools/testing/consumer:prebuilt_guard_closure), set(%s))) except set(%s)" % (
         " ".join(GUARD_FREE_CRATES),
         " ".join(GUARD_FREE_CRATES),
     ),
     opts = ["--notool_deps"],
-    scope = PREBUILT_GUARD_TESTS,
+    scope = [":prebuilt_guard_closure"],
 )
 
 write_file(

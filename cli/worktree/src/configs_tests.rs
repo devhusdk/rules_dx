@@ -167,6 +167,32 @@ fn prune_keeps_stale_configs_while_the_slot_runs_a_server_or_servers_are_unknown
 }
 
 #[test]
+fn prune_keeps_a_stale_config_while_another_process_uses_its_output_base() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let (slot, path) = held_slot(&pool, &host, "feature/a");
+    let base = slot_base(&fixture, &host, &path, "own");
+    let stale = config(
+        &base,
+        "k8-fastbuild-ST-0123",
+        host.now(),
+        2 * STALE_CONFIG_SECS,
+    );
+    host.occupy(&base);
+    let pruned = ops::prune(&pool, &host, true, false, None).expect("apply");
+    assert_eq!(
+        pruned
+            .skipped_bases
+            .iter()
+            .map(|kept| (kept.owner, kept.reason))
+            .collect::<Vec<_>>(),
+        [(ops::BaseOwner::Config(slot), "server")]
+    );
+    assert!(stale.exists());
+}
+
+#[test]
 fn prune_skips_a_config_written_to_after_it_was_listed() {
     let fixture = Fixture::new();
     let pool = fixture.pool();

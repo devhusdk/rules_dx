@@ -1,6 +1,7 @@
 """Unit and analysis tests for the normalized codegen plans."""
 
-load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
+load("@bazel_skylib//lib:unittest.bzl", "asserts")
+load("//core/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
 load("//tools/testing:analysis_actions.bzl", "shard_argv_test")
 load(
     ":codegen.bzl",
@@ -389,21 +390,11 @@ field files=result_proto.lib.rs,result_proto_rs.dxcodegen.pb
 field fingerprint=[%s]
 field label=//core/codegen/proto:result_proto_rs
 field record_count=1
-aspect_field aspect_seen=True
-aspect_field field_count=4
-aspect_field has_subject=True
-aspect_field subject_label=//core/codegen:codegen_plan_prost_subject
-aspect_field transitive_count=0
 subject //core/codegen:codegen_plan_prost_two_packages_subject
 field files=result_proto.lib.rs,result_proto.lib.rs,result_proto_rs.dxcodegen.pb,result_proto_rs.dxcodegen.pb
 field fingerprint=[%s,%s]
 field label=//core/codegen:codegen_prost_two_packages
-field record_count=2
-aspect_field aspect_seen=True
-aspect_field field_count=4
-aspect_field has_subject=True
-aspect_field subject_label=//core/codegen:codegen_plan_prost_two_packages_subject
-aspect_field transitive_count=0""" % (_PROST, _PROST_TWIN, _PROST)
+field record_count=2""" % (_PROST, _PROST_TWIN, _PROST)
 
 def _codegen_deps_fixture_impl(_ctx):
     return [DefaultInfo()]
@@ -426,3 +417,14 @@ def codegen_plan_analysis_tests(name):
     )
 
 codegen_shard_argv_test = shard_argv_test("DxCodegenShard", "codegen_shard_writer", "language")
+
+def _shared_schema_impl(env, target):
+    suffix = "/" + env.ctx.attr.output
+    paths = {f.path: None for f in target[DefaultInfo].files.to_list() if f.path.endswith(suffix)}
+    asserts.equals(env, 2, len(paths), "one %s per library, got %s" % (env.ctx.attr.output, paths.keys()))
+
+codegen_shared_schema_test = target_test(
+    _shared_schema_impl,
+    doc = "Checks that two schema libraries of one package that own the same schema each generate it to their own path.",
+    attrs = {"output": attr.string(mandatory = True, doc = "Path suffix of the file generated for the shared schema.")},
+)

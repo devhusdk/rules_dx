@@ -179,12 +179,8 @@ pub(crate) fn packagist_main(
         }
     };
     if OwnerGate::requested(|key: &str| env.or_empty(key)) {
-        let secrets = match PACKAGIST_GATE.authorize(|key: &str| env.or_empty(key)) {
-            Ok(secrets) => secrets,
-            Err(error) => {
-                stderr_line(format_args!("{error}"));
-                return 1;
-            }
+        let Some(secrets) = PACKAGIST_GATE.live_secrets(|key: &str| env.or_empty(key), None) else {
+            return 1;
         };
         return packagist_live_update(
             &package,

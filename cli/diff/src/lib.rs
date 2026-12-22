@@ -162,12 +162,73 @@ mod tests {
     }
 
     #[test]
-    fn single_line_change() {
-        let got = render_patch(&[modify("a.txt", "one\ntwo\n", "one\nTWO\n")]).expect("patch");
-        assert_eq!(
-            got,
-            "--- a/a.txt\n+++ b/a.txt\n@@ -1,2 +1,2 @@\n one\n-two\n+TWO\n"
-        );
+    fn a_modified_file_renders_its_hunk() {
+        for (name, original, candidate, hunk) in [
+            ("a one-line file", "a\n", "b\n", "@@ -1,1 +1,1 @@\n-a\n+b\n"),
+            (
+                "one changed line",
+                "one\ntwo\n",
+                "one\nTWO\n",
+                "@@ -1,2 +1,2 @@\n one\n-two\n+TWO\n",
+            ),
+            (
+                "an insertion at the start",
+                "b\n",
+                "a\nb\n",
+                "@@ -1,1 +1,2 @@\n+a\n b\n",
+            ),
+            (
+                "a deleted line",
+                "a\nb\nc\n",
+                "a\nc\n",
+                "@@ -1,3 +1,2 @@\n a\n-b\n c\n",
+            ),
+            (
+                "every line deleted",
+                "a\nb\n",
+                "",
+                "@@ -1,2 +0,0 @@\n-a\n-b\n",
+            ),
+            (
+                "the final newline removed",
+                "one\n",
+                "one",
+                "@@ -1,1 +1,1 @@\n-one\n+one\n\\ No newline at end of file\n",
+            ),
+            (
+                "the final newline added",
+                "one",
+                "one\n",
+                "@@ -1,1 +1,1 @@\n-one\n\\ No newline at end of file\n+one\n",
+            ),
+            (
+                "no final newline on either side",
+                "one\ntwo",
+                "one\nTWO",
+                "@@ -1,2 +1,2 @@\n one\n-two\n\\ No newline at end of file\n+TWO\n\\ No newline at end of file\n",
+            ),
+            (
+                "no final newline on a context line",
+                "a\nb\nc\nd",
+                "a\nB\nc\nd",
+                "@@ -1,4 +1,4 @@\n a\n-b\n+B\n c\n d\n\\ No newline at end of file\n",
+            ),
+            (
+                "CRLF lines",
+                "a\r\nb\r\n",
+                "a\r\nB\r\n",
+                "@@ -1,2 +1,2 @@\n a\r\n-b\r\n+B\r\n",
+            ),
+            (
+                "only the line ending changed",
+                "a\n",
+                "a\r\n",
+                "@@ -1,1 +1,1 @@\n-a\n+a\r\n",
+            ),
+        ] {
+            let got = render_patch(&[modify("a.txt", original, candidate)]).expect(name);
+            assert_eq!(got, format!("--- a/a.txt\n+++ b/a.txt\n{hunk}"), "{name}");
+        }
     }
 
     #[test]
@@ -198,21 +259,6 @@ mod tests {
             DiffError::EmptyCreate {
                 path: "empty/BUILD.bazel".to_owned()
             }
-        );
-    }
-
-    #[test]
-    fn canonical_headers_always_carry_counts() {
-        let got = render_patch(&[modify("a.txt", "a\n", "b\n")]).expect("patch");
-        assert_eq!(got, "--- a/a.txt\n+++ b/a.txt\n@@ -1,1 +1,1 @@\n-a\n+b\n");
-    }
-
-    #[test]
-    fn removed_final_newline_marks_new_only() {
-        let got = render_patch(&[modify("a.txt", "one\n", "one")]).expect("patch");
-        assert_eq!(
-            got,
-            "--- a/a.txt\n+++ b/a.txt\n@@ -1,1 +1,1 @@\n-one\n+one\n\\ No newline at end of file\n"
         );
     }
 
@@ -275,24 +321,6 @@ mod tests {
     }
 
     #[test]
-    fn missing_final_newline_gets_marker() {
-        let got = render_patch(&[modify("a.txt", "one\ntwo", "one\nTWO")]).expect("patch");
-        assert_eq!(
-            got,
-            "--- a/a.txt\n+++ b/a.txt\n@@ -1,2 +1,2 @@\n one\n-two\n\\ No newline at end of file\n+TWO\n\\ No newline at end of file\n"
-        );
-    }
-
-    #[test]
-    fn added_final_newline_marks_old_only() {
-        let got = render_patch(&[modify("a.txt", "one", "one\n")]).expect("patch");
-        assert_eq!(
-            got,
-            "--- a/a.txt\n+++ b/a.txt\n@@ -1,1 +1,1 @@\n-one\n\\ No newline at end of file\n+one\n"
-        );
-    }
-
-    #[test]
     fn distant_changes_split_hunks() {
         let old: String = (0i32..20i32).fold(String::new(), |mut acc, index| {
             let _line = writeln!(acc, "line {index}");
@@ -316,36 +344,6 @@ mod tests {
     fn multibyte_lines_compare_by_bytes() {
         let got = render_patch(&[modify("a.txt", "h\u{e9}llo\n", "h\u{e9}llo!\n")]).expect("patch");
         assert!(got.contains("-h\u{e9}llo\n+h\u{e9}llo!\n"));
-    }
-
-    #[test]
-    fn insertion_at_start_uses_zero_head() {
-        let got = render_patch(&[modify("a.txt", "b\n", "a\nb\n")]).expect("patch");
-        assert_eq!(got, "--- a/a.txt\n+++ b/a.txt\n@@ -1,1 +1,2 @@\n+a\n b\n");
-    }
-
-    #[test]
-    fn deletion_renders_minus_only() {
-        let got = render_patch(&[modify("a.txt", "a\nb\nc\n", "a\nc\n")]).expect("patch");
-        assert_eq!(
-            got,
-            "--- a/a.txt\n+++ b/a.txt\n@@ -1,3 +1,2 @@\n a\n-b\n c\n"
-        );
-    }
-
-    #[test]
-    fn full_deletion_renders_zero_new_head() {
-        let got = render_patch(&[modify("a.txt", "a\nb\n", "")]).expect("patch");
-        assert_eq!(got, "--- a/a.txt\n+++ b/a.txt\n@@ -1,2 +0,0 @@\n-a\n-b\n");
-    }
-
-    #[test]
-    fn context_line_at_eof_gets_marker() {
-        let got = render_patch(&[modify("a.txt", "a\nb\nc\nd", "a\nB\nc\nd")]).expect("patch");
-        assert_eq!(
-            got,
-            "--- a/a.txt\n+++ b/a.txt\n@@ -1,4 +1,4 @@\n a\n-b\n+B\n c\n d\n\\ No newline at end of file\n"
-        );
     }
 
     #[test]
@@ -435,21 +433,6 @@ mod tests {
                 path: "f500.txt".to_owned()
             }
         );
-    }
-
-    #[test]
-    fn crlf_lines_keep_their_carriage_return() {
-        let got = render_patch(&[modify("a.txt", "a\r\nb\r\n", "a\r\nB\r\n")]).expect("patch");
-        assert_eq!(
-            got,
-            "--- a/a.txt\n+++ b/a.txt\n@@ -1,2 +1,2 @@\n a\r\n-b\r\n+B\r\n"
-        );
-    }
-
-    #[test]
-    fn line_ending_only_change_is_a_change() {
-        let got = render_patch(&[modify("a.txt", "a\n", "a\r\n")]).expect("patch");
-        assert_eq!(got, "--- a/a.txt\n+++ b/a.txt\n@@ -1,1 +1,1 @@\n-a\n+a\r\n");
     }
 
     #[test]

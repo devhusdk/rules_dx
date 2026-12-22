@@ -2,8 +2,10 @@
 
 load("//core/quality:sources.bzl", "language_helper_admits")
 load("//swift/private:providers.bzl", "SwiftDocsInfo")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo")
+load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "docs_shard_groups")
 load("//tools/docs/swift:defs.bzl", "swift_shard_action")
+
+visibility(["//core/quality/testdata"])
 
 def _swift_docs_shard(target, ctx):
     if SwiftDocsInfo not in target or DocsShardInfo in target or ctx.label.name.endswith("_upstream"):
@@ -14,10 +16,7 @@ def _swift_docs_shard(target, ctx):
     return swift_shard_action(ctx, info, ctx.label.name, "", "_dx_docs/" + ctx.label.name, ctx.executable._swift_extract).shard
 
 def _real_swift_docs_aspect_impl(target, ctx):
-    shard = _swift_docs_shard(target, ctx)
-    if not shard:
-        return []
-    return [OutputGroupInfo(dx_results = depset([shard]), dx_docs_shards = depset([shard]))]
+    return docs_shard_groups(_swift_docs_shard(target, ctx))
 
 real_swift_docs_aspect = aspect(
     implementation = _real_swift_docs_aspect_impl,

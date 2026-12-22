@@ -105,7 +105,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			owned[k] = v
 		}
 	}
-	if args.Config != nil && common.IsErlangNifDir(args.Config.RepoRoot, args.Rel) {
+	if args.Config != nil && common.IsErlangNifDir(args.Config, args.Rel) {
 		return language.GenerateResult{}
 	}
 	parsed := lexCache{}

@@ -4,8 +4,6 @@ load(":sorbet.bzl", "sorbet_tool")
 
 package(default_visibility = ["//:__subpackages__"])
 
-exports_files(["sorbet.bzl"])
-
 sorbet_tool(
     name = "sorbet",
     binary = "@dx_sorbet//:binary",

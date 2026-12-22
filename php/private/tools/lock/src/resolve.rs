@@ -5,7 +5,6 @@ extern crate alloc;
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::cmp::Ordering;
 use core::fmt::{self, Write as _};
-use dx_families::Hub;
 use dx_lock::{
     Archive, Download, Error, HttpFetch, Lock, Package, Resolution, Resolver, Scratch, Spec,
 };
@@ -126,25 +125,15 @@ impl<'download> Php<'download> {
             .map_err(|error| Error::new(format!("{name}: {url}: {error}")))?;
         if let Some(reason) = names
             .iter()
-            .find_map(|member| dx_archive::member_name_error(member.trim_end_matches('/')))
+            .find_map(|member| dx_portable_name::member_name_error(member.trim_end_matches('/')))
         {
             return Err(Error::new(format!("{name}: {url}: {reason}")));
         }
-        let tops: BTreeSet<&str> = names
-            .iter()
-            .filter_map(|member| member.split_once('/').map(|(top, _)| top))
-            .collect();
-        let strip_prefix = match tops.first() {
-            Some(top) if tops.len() == 1 && names.iter().all(|member| member.contains('/')) => {
-                (*top).to_owned()
-            }
-            _ => String::new(),
-        };
         Ok(Archive {
             kind: "zip".to_owned(),
             platform: String::new(),
             sha256: dx_digest::sha256_hex(&bytes),
-            strip_prefix,
+            strip_prefix: dx_archive::top_dir(&names).unwrap_or_default().to_owned(),
             urls: vec![url.to_owned()],
         })
     }
@@ -249,16 +238,6 @@ impl<'download> Php<'download> {
         ))
     }
 
-    #[inline]
-    #[must_use]
-    pub fn spec(hub: &Hub) -> Spec {
-        Spec {
-            ecosystem: hub.ecosystem.clone(),
-            manifest: vec![hub.manifest.clone()],
-            state: hub.state.iter().cloned().collect(),
-        }
-    }
-
     fn versions(
         &self,
         name: &str,
@@ -361,11 +340,6 @@ impl Resolver for Php<'_> {
             groups: BTreeMap::new(),
             packages,
         })
-    }
-
-    #[inline]
-    fn sources(&self) -> Vec<String> {
-        Vec::new()
     }
 }
 
@@ -720,7 +694,7 @@ pub fn run_process(args: &[String]) -> i32 {
     let Some(hub) = dx_families::hub("composer") else {
         return dx_lock::missing_hub("composer");
     };
-    let spec = Php::spec(hub);
+    let spec = Spec::from(hub);
     dx_lock::run_process(&spec, &Php::new(&spec, &HttpFetch::new()), args)
 }
 

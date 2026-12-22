@@ -238,6 +238,231 @@ fn trivy_config_reports_a_symbolic_name_template_on_its_bicep_file() {
     assert_eq!(findings[0].path, "infra/a.bicep");
 }
 
+fn trivy_terraform_tool(
+    argv: &[OsString],
+    _cwd: &Path,
+    env: &[(OsString, OsString)],
+) -> io::Result<ChildOutput> {
+    assert_hermetic(&without_path_tools(env)?);
+    let done = |code: i32, stdout: String| ChildOutput {
+        code: Some(code),
+        stdout: stdout.into_bytes(),
+        stderr: Vec::new(),
+    };
+    if argv.get(1).is_some_and(|arg| arg == "terraform_preflight") {
+        fake_check(argv[2] == "file", "preflight reads the listed files")?;
+        let mut problems = Vec::new();
+        for path in &argv[4..] {
+            if std::fs::read_to_string(path)?.contains("git::") {
+                let problem = serde_json::json!({
+                    "file": path.to_string_lossy(),
+                    "line": 4,
+                    "column": 3,
+                    "message": "remote module source",
+                });
+                problems.push(problem.to_string());
+            }
+        }
+        return Ok(done(i32::from(!problems.is_empty()), problems.join("\n")));
+    }
+    let dir = PathBuf::from(last_file(argv));
+    fake_check(dir.is_dir(), "trivy scans the module directory")?;
+    let text = std::fs::read_to_string(dir.join("main.tf"))?;
+    let results = text
+        .lines()
+        .find_map(|line| line.strip_prefix("# results "))
+        .unwrap_or("[]");
+    Ok(done(0, format!(r#"{{"Results":{results}}}"#)))
+}
+
+fn terraform_result(target: &str, line: u32, occurrences: &serde_json::Value) -> serde_json::Value {
+    serde_json::json!({"Target": target, "Misconfigurations": [{
+        "ID": "AWS-0092",
+        "Title": "Public ACL",
+        "Severity": "HIGH",
+        "CauseMetadata": {"StartLine": line, "EndLine": line, "Occurrences": occurrences},
+    }]})
+}
+
+fn module_call(name: &str, file: &str, line: u32) -> serde_json::Value {
+    serde_json::json!({
+        "Resource": name,
+        "Filename": file,
+        "Location": {"StartLine": line, "EndLine": line + 2},
+    })
+}
+
+fn root_module(results: &[serde_json::Value]) -> String {
+    format!(
+        "# results {}\n# two\n# three\n# four\n# five\n",
+        serde_json::Value::from(results.to_vec())
+    )
+}
+
+fn terraform_findings(
+    results: &[serde_json::Value],
+    owned: &[(&str, &str)],
+    modules: &[(&str, &str)],
+) -> Result<Vec<Diagnostic>, RunnerError> {
+    module_findings("app/main.tf", results, owned, modules)
+}
+
+fn module_findings(
+    root: &str,
+    results: &[serde_json::Value],
+    owned: &[(&str, &str)],
+    modules: &[(&str, &str)],
+) -> Result<Vec<Diagnostic>, RunnerError> {
+    let texts = |entries: &[(&str, &str)]| -> BTreeMap<String, String> {
+        entries
+            .iter()
+            .map(|&(path, text)| (path.to_owned(), text.to_owned()))
+            .collect()
+    };
+    let mut files = texts(owned);
+    let _unused = files.insert(root.to_owned(), root_module(results));
+    let mut tool = plain_tool();
+    tool.path_tools = vec![PathTool {
+        args: vec!["terraform_preflight".to_owned()],
+        binary: PathBuf::from("dx"),
+        name: "terraform_preflight".to_owned(),
+    }];
+    backend_for("trivy_config", tool, trivy_terraform_tool).diagnose_with_resolve(
+        "trivy_config",
+        "lint",
+        &files,
+        &BTreeMap::new(),
+        &texts(modules),
+    )
+}
+
+#[test]
+fn trivy_config_scans_a_terraform_module_as_a_whole() {
+    let results = [terraform_result("vars.tf", 2, &serde_json::json!([]))];
+    let findings =
+        terraform_findings(&results, &[("app/vars.tf", "# one\n# two\n")], &[]).expect("diagnosed");
+    assert_eq!(findings.len(), 1, "{findings:?}");
+    assert_eq!(findings[0].path, "app/vars.tf");
+    assert_eq!(findings[0].start_byte, Some(6));
+}
+
+#[test]
+fn trivy_config_reports_a_dependency_module_finding_on_the_module_call() {
+    let calls = serde_json::json!([
+        module_call("aws_s3_bucket_acl.b", "../bucket/main.tf", 1),
+        module_call("module.inner", "../bucket/main.tf", 1),
+        module_call("module.site", "main.tf", 3),
+    ]);
+    let results = [
+        terraform_result("../bucket/main.tf", 7, &calls),
+        terraform_result("../bucket/main.tf", 7, &calls),
+    ];
+    let modules = [("bucket/main.tf", "# bucket\n")];
+    let findings = terraform_findings(&results, &[], &modules).expect("diagnosed");
+    assert_eq!(findings.len(), 1, "{findings:?}");
+    assert_eq!(findings[0].path, "app/main.tf");
+    assert!(
+        findings[0].message.contains("bucket/main.tf:7"),
+        "{}",
+        findings[0].message
+    );
+    let called = root_module(&results).find("# three").expect("line 3");
+    assert_eq!(findings[0].start_byte, u64::try_from(called).ok());
+}
+
+#[test]
+fn trivy_config_reports_an_owned_module_finding_once_in_the_module() {
+    let called = |line| {
+        let calls = serde_json::json!([module_call("module.sub", "main.tf", line)]);
+        terraform_result("sub/main.tf", 1, &calls)
+    };
+    let owned = [("app/sub/main.tf", "# sub\n")];
+    let findings = terraform_findings(&[called(2), called(3)], &owned, &[]).expect("diagnosed");
+    assert_eq!(findings.len(), 1, "{findings:?}");
+    assert_eq!(findings[0].path, "app/sub/main.tf");
+}
+
+#[test]
+fn trivy_config_leaves_an_uncalled_dependency_module_to_its_own_target() {
+    let results = [terraform_result("sub/main.tf", 1, &serde_json::json!([]))];
+    let modules = [("app/sub/main.tf", "# sub\n")];
+    let findings = terraform_findings(&results, &[], &modules).expect("diagnosed");
+    assert_eq!(findings, []);
+}
+
+#[test]
+fn trivy_config_reports_a_result_without_a_file_on_the_first_owned_file() {
+    let results = [terraform_result("", 1, &serde_json::json!([]))];
+    let owned = [("app/sub/main.tf", "# sub\n")];
+    let findings = terraform_findings(&results, &owned, &[]).expect("diagnosed");
+    assert_eq!(findings.len(), 1);
+    assert_eq!(findings[0].path, "app/main.tf");
+    assert_eq!(findings[0].start_byte, Some(0));
+    assert_eq!(
+        findings[0].message,
+        "Public ACL (Trivy names no file in app)"
+    );
+    let at_root =
+        module_findings("main.tf", &results, &[("vars.tf", "# vars\n")], &[]).expect("diagnosed");
+    assert_eq!(at_root[0].path, "main.tf");
+    assert_eq!(
+        at_root[0].message,
+        "Public ACL (Trivy names no file in the workspace root)"
+    );
+    let alone = terraform_findings(&results, &[], &[]).expect("diagnosed");
+    assert_eq!(alone[0].message, "Public ACL");
+}
+
+#[test]
+fn trivy_config_refuses_a_dependency_finding_whose_call_has_no_resource() {
+    let calls = serde_json::json!([
+        module_call("aws_s3_bucket_acl.b", "../bucket/main.tf", 1),
+        {"Filename": "main.tf", "Location": {"StartLine": 3, "EndLine": 5}},
+    ]);
+    let modules = [("bucket/main.tf", "# bucket\n")];
+    let dependency = [terraform_result("../bucket/main.tf", 7, &calls)];
+    let err = terraform_findings(&dependency, &[], &modules).expect_err("no resource");
+    assert!(err.to_string().contains("missing Resource"), "{err}");
+    let mut named = calls.as_array().expect("calls").clone();
+    named.insert(0, module_call("module.site", "main.tf", 3));
+    let called = [terraform_result("../bucket/main.tf", 7, &named.into())];
+    let on_call = terraform_findings(&called, &[], &modules).expect("diagnosed");
+    assert_eq!(on_call.len(), 1, "{on_call:?}");
+    assert_eq!(on_call[0].path, "app/main.tf");
+    let own = [terraform_result("main.tf", 3, &calls)];
+    let findings = terraform_findings(&own, &[], &modules).expect("diagnosed");
+    assert_eq!(findings.len(), 1, "{findings:?}");
+}
+
+#[test]
+fn trivy_config_refuses_a_terraform_file_it_was_not_given() {
+    let results = [terraform_result(
+        "../bucket/main.tf",
+        1,
+        &serde_json::json!([]),
+    )];
+    let err = terraform_findings(&results, &[], &[]).expect_err("unknown file");
+    assert!(err.to_string().contains("bucket/main.tf"), "{err}");
+}
+
+#[test]
+fn trivy_config_reports_a_remote_source_below_the_module_instead_of_scanning() {
+    let results = [terraform_result("main.tf", 1, &serde_json::json!([]))];
+    let remote = "# one\n# two\nmodule \"x\" {\n  source = \"git::https://example.com/x\"\n}\n";
+    let owned = [("app/sub/main.tf", remote)];
+    let findings = terraform_findings(&results, &owned, &[]).expect("diagnosed");
+    assert_eq!(findings.len(), 1, "{findings:?}");
+    assert_eq!(findings[0].path, "app/sub/main.tf");
+    let from_dep = terraform_findings(&results, &[], &owned).expect("diagnosed");
+    assert_eq!(from_dep.len(), 1, "{from_dep:?}");
+    assert_eq!(from_dep[0].path, "app/main.tf");
+    assert!(
+        from_dep[0].message.contains("app/sub/main.tf:4"),
+        "{}",
+        from_dep[0].message
+    );
+}
+
 fn trivy_image_config_tool(
     argv: &[OsString],
     cwd: &Path,

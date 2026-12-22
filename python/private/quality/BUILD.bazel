@@ -5,7 +5,6 @@ package(default_visibility = [
     "//core/modules:__pkg__",
     "//core/quality:__subpackages__",
     "//python:__subpackages__",
-    "//tools/ci:__pkg__",
 ])
 
 exports_files(["python.bzl"])

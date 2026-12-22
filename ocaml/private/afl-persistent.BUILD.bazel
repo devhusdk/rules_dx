@@ -11,6 +11,7 @@ ocaml_signature(
     name = "afl_persistent_sig",
     src = "aflPersistent.mli",
     opts = _OPTS,
+    warnings_as_errors = False,
 )
 
 ocaml_module(
@@ -18,6 +19,7 @@ ocaml_module(
     opts = _OPTS,
     sig = ":afl_persistent_sig",
     struct = "aflPersistent.ml",
+    warnings_as_errors = False,
     deps = ["@dx_ocaml_toolchains//:unix"],
 )
 

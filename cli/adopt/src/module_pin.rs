@@ -235,7 +235,7 @@ mod tests {
         let dir = fixture(&[("text", "a\n")]);
         let root = dir.path();
         fs::write(root.join("latin1"), b"caf\xe9").expect("latin1");
-        fs::create_dir_all(root.join("folder")).expect("folder");
+        create_dir_all(root.join("folder")).expect("folder");
         for (rel, want) in [
             ("text", Some("a\n")),
             ("absent", None),
@@ -269,7 +269,7 @@ mod tests {
         )
         .expect("latin1");
         let folder = fixture(&[]);
-        fs::create_dir_all(folder.path().join(MODULE_FILE)).expect("folder");
+        create_dir_all(folder.path().join(MODULE_FILE)).expect("folder");
         for (name, plans_nothing) in PLANNERS {
             let run = |dir: &TempDir| plans_nothing(&SourceTree::changing(dir.path()));
             assert_eq!(run(&absent), Ok(true), "{name}");
@@ -370,14 +370,10 @@ mod tests {
         let edit = plan_rules_dx_version(dir.path(), "2.0.0").expect("plan");
         let root = dir.path();
         set_permissions(root, Permissions::from_mode(0o555)).expect("chmod");
+        dx_test_scratch::obey_permissions();
         let result = write_module_edit(root, &edit);
         set_permissions(root, Permissions::from_mode(0o755)).expect("chmod");
         let text = read_to_string(root.join("MODULE.bazel")).expect("read");
-        if dx_test_scratch::running_as_root() {
-            result.expect("root writes through the mode");
-            assert_eq!(text, edit.new);
-            return;
-        }
         assert!(
             result.is_err(),
             "write into a read-only directory must fail"

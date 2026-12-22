@@ -17,7 +17,10 @@ progenitor = { version = "=0.15.1", default-features = false }
 
 # Why: tree-sitter-ocaml must match the grammar rev in topiary-config/languages.ncl of this topiary version.
 topiary-core = "=0.8.0"
-topiary-queries = { version = "=0.8.0", default-features = false, features = ["ocaml", "ocaml_interface"] }
+topiary-queries = { version = "=0.8.0", default-features = false, features = [
+  "ocaml",
+  "ocaml_interface",
+] }
 tree-sitter = "=0.26.12"
 tree-sitter-ocaml = "=0.24.0"
 
@@ -67,8 +70,4 @@ threadpool = "1.8.1"
 toml07 = { package = "toml", version = "=0.7.2" }
 
 [workspace]
-members = [
-    ".",
-    "../../tools/progenitor",
-    "../../tools/topiary",
-]
+members = [".", "../../tools/progenitor", "../../tools/topiary"]

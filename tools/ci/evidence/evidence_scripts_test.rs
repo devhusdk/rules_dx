@@ -222,6 +222,166 @@ mod tests {
         }
     }
 
+    fn validate(harness: &Harness, inputs: &[(&str, &str)]) -> Output {
+        dx_test_scratch::write_file(
+            harness.work(),
+            "tools/ci/input_validation/hosts.txt",
+            "linux_x86_64 ubuntu-latest\nwindows_arm64 windows-11-arm\n",
+        );
+        let output = harness.work().join("output").display().to_string();
+        let mut env = vec![
+            ("DX_PLATFORMS", r#"["linux_x86_64"]"#),
+            ("DX_SCOPE", "//a:t"),
+            ("DX_TASK", "test"),
+            ("DX_TEST_TIMEOUT", "600"),
+            ("GITHUB_OUTPUT", output.as_str()),
+        ];
+        env.extend_from_slice(inputs);
+        harness.run("DX_VALIDATE_INPUTS_SH", &[], &env)
+    }
+
+    #[test]
+    fn accepted_inputs_become_normalized_step_outputs() {
+        type Case<'a> = (&'a [(&'a str, &'a str)], [&'a str; 4]);
+        let cases: [Case<'_>; 8] = [
+            (&[], ["//a:t", "test", "", "false"]),
+            (
+                &[("DX_SCOPE", "//a/...\t//b:t\n//c:*  //d/private/...")],
+                ["//a/... //b:t //c:* //d/private/...", "test", "", "false"],
+            ),
+            (
+                &[("DX_FLAGS", "--//cc:compiler=msvc  --config=ci")],
+                ["//a:t", "test", "--//cc:compiler=msvc --config=ci", "false"],
+            ),
+            (
+                &[
+                    ("DX_DISPLAYS", "xcb,wayland"),
+                    ("DX_PLATFORMS", r#"[ "linux_x86_64", "windows_arm64" ]"#),
+                    ("DX_RELOCATE", "true"),
+                    ("DX_TASK", "build"),
+                    ("DX_WINDOWS_SYMLINKS", "off"),
+                ],
+                ["//a:t", "build", "", "true"],
+            ),
+            (
+                &[("DX_RELOCATE", "true"), ("DX_WINDOWS_SYMLINKS", "on")],
+                ["//a:t", "test", "", "true"],
+            ),
+            (
+                &[("DX_RELOCATE", "false"), ("DX_TASK", "coverage")],
+                ["//a:t", "coverage", "", "false"],
+            ),
+            (
+                &[("DX_TASK", "build_scripts")],
+                ["//a:t", "build_scripts", "", "false"],
+            ),
+            (&[("DX_TASK", "check")], ["//a:t", "check", "", "false"]),
+        ];
+        for (inputs, [scope, name, flags, relocate]) in cases {
+            let harness = Harness::new("bazel", PASS);
+            dx_testing::assert_success(&validate(&harness, inputs));
+            assert_eq!(
+                harness.read("output"),
+                format!(
+                    "scope={scope}\ntask={name}\ntest_timeout=600\nflags={flags}\nrelocate={relocate}\n"
+                )
+            );
+            assert!(harness.calls().is_empty(), "{inputs:?}");
+        }
+    }
+
+    #[test]
+    fn a_rejected_input_is_named_and_writes_no_step_output() {
+        let cases: [(&str, &[(&str, &str)]); 8] = [
+            (
+                "DX_SCOPE",
+                &[
+                    ("", "at least one target pattern"),
+                    (" \t\n", "at least one target pattern"),
+                    ("//a/... b/...", "'b/...'"),
+                    ("//a/... //$(id)", "'//$(id)'"),
+                    ("//a`id`", "'//a`id`'"),
+                    ("//a;id", "'//a;id'"),
+                    ("//a|b", "'//a|b'"),
+                    ("//\"a\"", "'//\"a\"'"),
+                    ("@other//a", "'@other//a'"),
+                    ("-//a", "'-//a'"),
+                    ("//a:", "'//a:'"),
+                    ("//a:b:c", "'//a:b:c'"),
+                    ("//a:*b", "'//a:*b'"),
+                    ("*", "'*'"),
+                ],
+            ),
+            (
+                "DX_PLATFORMS",
+                &[
+                    ("", "JSON array"),
+                    ("[]", "JSON array"),
+                    ("[1]", "JSON array"),
+                    ("[linux", "JSON array"),
+                    ("{}", "JSON array"),
+                    (r#""linux_x86_64""#, "JSON array"),
+                    (r#"[["linux_x86_64"]]"#, "JSON array"),
+                    (r#"["linux_x86_64 windows_arm64"]"#, "JSON array"),
+                    (r#"["linux_x86_64","linux_x86_64"]"#, "twice"),
+                    (r#"["plan9_x86_64"]"#, "unknown platform 'plan9_x86_64'"),
+                ],
+            ),
+            (
+                "DX_TEST_TIMEOUT",
+                &[
+                    ("", "whole seconds"),
+                    ("1.5", "whole seconds"),
+                    ("10s", "whole seconds"),
+                    ("$(id)", "whole seconds"),
+                    ("10\ntask=x", "whole seconds"),
+                ],
+            ),
+            (
+                "DX_FLAGS",
+                &[
+                    ("--output_base=x", "'--output_base=x'"),
+                    ("--config=ci --//a:b", "'--//a:b'"),
+                    ("--//a:b=", "'--//a:b='"),
+                    ("--//=b", "'--//=b'"),
+                    ("--//a:b=$(id)", "'--//a:b=$(id)'"),
+                    ("--config=", "'--config='"),
+                    ("-c", "'-c'"),
+                ],
+            ),
+            (
+                "DX_TASK",
+                &[("deploy", "'deploy'"), ("test\nflags=x", "task must be")],
+            ),
+            ("DX_DISPLAYS", &[("mir", "'mir'")]),
+            ("DX_RELOCATE", &[("yes", "'yes'")]),
+            ("DX_WINDOWS_SYMLINKS", &[("OFF", "'OFF'")]),
+        ];
+        for (name, values) in cases {
+            for &(value, says) in values {
+                assert_rejected(&[(name, value)], says);
+            }
+        }
+        for name in ["coverage", "build_scripts", "check"] {
+            assert_rejected(
+                &[("DX_RELOCATE", "true"), ("DX_TASK", name)],
+                "relocate supports test and build",
+            );
+        }
+    }
+
+    fn assert_rejected(inputs: &[(&str, &str)], says: &str) {
+        let harness = Harness::new("bazel", PASS);
+        let done = validate(&harness, inputs);
+        assert_eq!(done.status.code(), Some(1i32), "{inputs:?}");
+        let error = String::from_utf8_lossy(&done.stderr);
+        assert!(
+            error.starts_with("evidence input rejected: ") && error.contains(says),
+            "{inputs:?}: {error}"
+        );
+        assert!(!harness.work().join("output").exists(), "{inputs:?}");
+    }
+
     fn task(harness: &Harness, env: &[(&str, &str)]) -> Output {
         let mut all = vec![
             ("DX_FLAGS", "--config=x --y"),

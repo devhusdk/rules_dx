@@ -111,9 +111,24 @@ def moved_platform(attr, current):
         return []
     return [target]
 
+_WASM_PLATFORMS = {str(PLATFORM_LABELS[name]): name for name in ["wasip1_wasm32", "web_wasm32"]}
+
+def wasm_error(attr, moved):
+    """Returns why a wrapper cannot build for the WebAssembly platform it moves to, or ""."""
+    if not moved or moved[0] not in _WASM_PLATFORMS or getattr(attr, "_wasm", False):
+        return ""
+    return "{}: rules_dx has no WebAssembly toolchain for this rule, so it cannot build for {}; platforms/README.md lists what builds WebAssembly".format(attr.name, _WASM_PLATFORMS[moved[0]])
+
+def _buildable_platform(attr, current):
+    moved = moved_platform(attr, current)
+    error = wasm_error(attr, moved)
+    if error:
+        fail(error)
+    return moved
+
 def moved_platform_transition(implementation = _no_settings, inputs = [], outputs = []):
     """Returns the rule transition of a wrapper holding PLATFORMS_ATTRS: it moves the target to its platform and applies implementation(settings, attr, platforms)."""
-    return platforms_transition(implementation, inputs = inputs, outputs = outputs, platforms = moved_platform)
+    return platforms_transition(implementation, inputs = inputs, outputs = outputs, platforms = _buildable_platform)
 
 platform_transition = platforms_transition(platforms = lambda attr, _current: [str(attr.platform)] if attr.platform else [])
 

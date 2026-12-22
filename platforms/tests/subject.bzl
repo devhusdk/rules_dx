@@ -16,7 +16,7 @@ _value_upstream = rule(
 )
 
 _value_forward = dx_library_forward_rule(
-    dx_language_spec(what = "moved_subject", quality_specs = [], allow_files = False),
+    dx_language_spec(what = "moved_subject", quality_specs = [], allow_files = False, wasm = True),
     dx_forward_spec(
         provides = [DefaultInfo, DxSubjectInfo, QualitySourcesInfo],
         required_providers = [(DxSubjectInfo, "DxSubjectInfo")],

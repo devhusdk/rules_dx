@@ -128,7 +128,7 @@ RUST_SOURCE_SPECS = [(RUST, "rs")]
 RUST_SOURCE_EXTS = [".rs"]
 _DX_RUST_CRATE_PROVIDERS = [(_rust_common.crate_info, "CrateInfo"), (_rust_common.dep_info, "DepInfo")]
 
-_RUST = dx_language_spec(what = "rust_*", quality_specs = RUST_SOURCE_SPECS, allow_files = RUST_SOURCE_EXTS)
+_RUST = dx_language_spec(what = "rust_*", quality_specs = RUST_SOURCE_SPECS, allow_files = RUST_SOURCE_EXTS, wasm = True)
 
 _rust_forward = dx_library_forward_rule(
     _RUST,

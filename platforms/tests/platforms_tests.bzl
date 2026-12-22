@@ -1,7 +1,7 @@
 """Unit and analysis tests for platform names, platform_select and the platforms list of a wrapper."""
 
 load("@dx_platforms//:host.bzl", "HOST")
-load("//core:platform.bzl", "PLATFORM_LABELS", "moved_platform")
+load("//core:platform.bzl", "PLATFORM_LABELS", "moved_platform", "wasm_error")
 load("//core:platform_support.bzl", "lang_cells")
 load("//core/modules:platforms.bzl", TABLE = "PLATFORMS")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
@@ -78,6 +78,8 @@ def move_unit_tests(name, size):
     """Checks which platforms lists a target takes and when it stays on the current platform."""
     own = str(Label("//tools/platforms:linux_riscv64"))
     moving = struct(platforms = [own], platforms_move_to = own)
+    wasi = [str(PLATFORM_LABELS["wasip1_wasm32"])]
+    web = [str(PLATFORM_LABELS["web_wasm32"])]
     starlark_test(
         name = name,
         size = size,
@@ -100,6 +102,10 @@ def move_unit_tests(name, size):
             expect_equal("a rule without the attributes stays", moved_platform(struct(), [own]), []),
             expect_equal("a target on its own platform stays", moved_platform(moving, [Label(own)]), []),
             expect_equal("a target on another platform moves", moved_platform(moving, [Label("//platforms:linux_x86_64")]), [own]),
+            expect_equal("a language without WebAssembly rejects WASI", wasm_error(struct(name = "tool", _wasm = False), wasi), "tool: rules_dx has no WebAssembly toolchain for this rule, so it cannot build for wasip1_wasm32; platforms/README.md lists what builds WebAssembly"),
+            expect_equal("a rule that does not say it builds WebAssembly rejects the browser", wasm_error(struct(name = "tool"), web).endswith("cannot build for web_wasm32; platforms/README.md lists what builds WebAssembly"), True),
+            expect_equal("a language with WebAssembly builds both", [wasm_error(struct(name = "tool", _wasm = True), moved) for moved in [wasi, web]], ["", ""]),
+            expect_equal("a language without WebAssembly stays or builds for another platform", [wasm_error(struct(name = "tool", _wasm = False), moved) for moved in [[], [own]]], ["", ""]),
         ],
     )
 

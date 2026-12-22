@@ -27,7 +27,7 @@ _DX_CC_LIBRARY_PROVIDES = [
 
 _DX_CC_SOURCE_SPECS = [(k, UPSTREAM_CC_CLASS_EXTENSIONS[k]) for k in ("c", "cpp")]
 
-_CC = dx_language_spec(what = "cc_*", quality_specs = _DX_CC_SOURCE_SPECS, allow_files = True)
+_CC = dx_language_spec(what = "cc_*", quality_specs = _DX_CC_SOURCE_SPECS, allow_files = True, wasm = True)
 
 _cc_library_forward = dx_library_forward_rule(
     _CC,

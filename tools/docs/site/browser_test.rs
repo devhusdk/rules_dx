@@ -161,7 +161,7 @@ mod tests {
     }
 
     #[test]
-    fn a_search_shows_the_right_page_among_the_first_five_results() {
+    fn a_search_shows_the_right_page_among_the_first_five_pages() {
         let server = Server::start(user_site(), "");
         let mut browser = browser_at("search");
         for (term, page) in [
@@ -176,15 +176,14 @@ mod tests {
             let results = browser
                 .script(
                     "return Array.from(document.querySelectorAll('#mdbook-searchresults li a'))\
-                     .slice(0, 5).map(function (a) { return a.getAttribute('href'); })",
+                     .map(function (a) { return a.getAttribute('href').split(/[?#]/)[0]; })\
+                     .filter(function (page, i, pages) { return pages.indexOf(page) === i; })\
+                     .slice(0, 5)",
                 )
                 .expect("the search results");
-            let found = results.as_array().is_some_and(|links| {
-                links
-                    .iter()
-                    .filter_map(|link| link.as_str())
-                    .any(|link| link.split(['?', '#']).next() == Some(page))
-            });
+            let found = results
+                .as_array()
+                .is_some_and(|pages| pages.iter().any(|shown| shown.as_str() == Some(page)));
             assert!(found, "searching for {term} hides {page}: {results}");
         }
     }

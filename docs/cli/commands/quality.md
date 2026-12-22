@@ -84,7 +84,15 @@ When the run completes, dx prints a summary on stderr. When files need changes, 
 JSON emits `command_started`, the events below and `command_finished`:
 
 - Each finding is a `diagnostic` event with `tool`, `rule`, `severity` and `message`. `count` and `origins` say how many targets reported it and which.
-- Each file with fixes is a `change` event. Its `effect` is `proposed`, `applied` or `refused`. A refused change has a `reason`.
+- Each file with fixes is a `change` event. Its `effect` is `proposed`, `applied` or `refused`. A refused change has a `reason`:
+  - `stale_source`: the file changed while dx ran.
+  - `unreadable_source`: dx could not read the file.
+  - `invalid_edits`: the edits do not fit the file.
+  - `write_failed`: dx could not write the file.
+  - `outside_workspace`: the file is a link to a file outside the workspace.
+  - `incomplete_collection`: the run did not complete.
+  - `conflicting_digests`: targets saw different versions of the file.
+  - `conflicting_candidates`: targets have fixes that disagree.
 - A check with fixes to apply emits a `changes_proposed` notice with the `--apply` command.
 - A tool that was skipped emits a `tool_skipped` notice with the reason.
 - When `--max-findings` leaves findings out, a `findings_truncated` notice says how many. `command_finished` still counts all of them.
@@ -132,7 +140,19 @@ Use the tool's own comment on the line. For example:
 
 Some shipped configs turn these comments off. See the notes in [Quality tools](quality-tools.md).
 
-To accept a `trivy_config` or `trivy_image_config` finding, add an exception to `security.toml`, with the tool as `set`, the rule as `advisory`, the file or `*` as `package`, and `versions = "*"`. See [Accept a finding](audit.md#accept-a-finding).
+To accept a `trivy_config` or `trivy_image_config` finding, add an exception to `security.toml`:
+
+```toml
+[[exception]]
+set = "trivy_config"
+advisory = "DS-0002"
+package = "app/Dockerfile"
+versions = "*"
+reason = "The base image needs root."
+expires = "2027-06-01"
+```
+
+`set` is the tool, `advisory` is the rule and `package` is the file. `package = "*"` covers every file. The finding comes back after `expires`. See the [`[[exception]]` table](config.md#securitytoml-exception).
 
 ## Choose tools
 
@@ -211,7 +231,7 @@ Without `--apply`, `dx lint` also fails when your change adds build output or a 
 
 ## Fix BUILD deps
 
-`--apply` can also fix the `deps` in your `BUILD` files. `dx lint --apply` removes `deps` that no Rust source uses. `dx typecheck --apply` does the same for Java, Kotlin and Scala, and adds missing ones. Targets tagged `dx-keep` stay as they are.
+`--apply` can also fix the `deps` in your `BUILD` files. `dx lint --apply` removes unused `deps` for Rust and C#. `dx typecheck --apply` does the same for Java, Kotlin and Scala, and also adds missing ones. Targets tagged `dx-keep` stay as they are.
 
 ## Bazel options
 

@@ -723,6 +723,7 @@ const vueStrict = [
 	{
 		files: ["**/*.vue"],
 		rules: {
+			"vue/block-lang": ["error", { script: { lang: "ts" } }],
 			"vue/match-component-import-name": "error",
 			"vue/max-props": "error",
 			"vue/max-template-depth": "error",

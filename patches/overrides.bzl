@@ -328,7 +328,8 @@ OVERRIDES = json.decode("""[
     "patch_strip": 1,
     "patches": [
       "rules_jvm_external/rules_java_defs.patch",
-      "rules_jvm_external/aar_import_on_demand.patch"
+      "rules_jvm_external/aar_import_on_demand.patch",
+      "rules_jvm_external/stamp_compile_jar.patch"
     ],
     "version": "7.2"
   },

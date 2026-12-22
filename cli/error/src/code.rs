@@ -398,7 +398,7 @@ error_codes! {
     }
     IoFailed = "io_failed" {
         cause: Host,
-        summary: "`dx worktree` could not read or write a file.",
+        summary: "dx could not read or write a file.",
         explanation: "The operating system refused the access. Common reasons are missing permissions and a disk that is full or read-only. The message has the reason it gave.",
         next: "fix the file error above and run the command again.",
     }

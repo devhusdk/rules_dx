@@ -1,4 +1,4 @@
-use super::file_checks::{in_dir, optional_toml, read_failed};
+use super::file_checks::{in_dir, optional_toml, read_failed, read_or};
 use super::lock_files::{
     cabal_freeze, composer_lock, cpanfile_snapshot, dub_manifests, dub_selections, gemfile_lock,
     julia_manifest, mix_lock, package_resolved, paket_lock,
@@ -44,11 +44,13 @@ pub fn discover_with_dirs(
 ) -> Result<Option<Registry>, DependencySetsError> {
     let module_error = |detail: String| DependencySetsError::Module { detail };
     let read_include = |label: &str| {
-        let rel = dx_module_bazel::include_rel("", label)?;
-        read(&rel).map_err(|error| format!("{rel}: {error}"))
+        let rel = dx_module_bazel::include_rel("", label).map_err(module_error)?;
+        read(&rel).map_err(read_or(&rel, |error| {
+            module_error(format!("{rel}: {error}"))
+        }))
     };
     let modules = dx_module_bazel::load_with_includes(root, &read_include)
-        .map_err(|error| module_error(error.to_string()))?;
+        .map_err(|error| error.into_error(module_error))?;
     let mut sets = Vec::new();
     for module in &modules {
         module_sets(module, read, dirs, files, &mut sets)?;

@@ -2,13 +2,13 @@ use super::RESOLVER_LOCKS;
 use super::lookup::{lock_of, manifest_of};
 use super::paths::root_match;
 use crate::AdoptError;
-use crate::module_pin::{read_error, read_if_exists, read_listed};
+use crate::module_pin::{parse_error, read_if_exists, read_listed};
 use serde_json::Value;
 use std::fs;
 use std::path::Path;
 
 pub(super) fn package_json(rel: &str, text: &str) -> Result<Value, AdoptError> {
-    serde_json::from_str(text.trim_start_matches('\u{feff}')).map_err(read_error(rel))
+    serde_json::from_str(text.trim_start_matches('\u{feff}')).map_err(parse_error(rel))
 }
 
 pub(super) fn declares_dependency(root: &Path, rel: &str) -> Result<bool, AdoptError> {
@@ -73,7 +73,7 @@ fn wants_uv_lock(root: &Path) -> Result<bool, AdoptError> {
     let Some(text) = read_if_exists(root, manifest)? else {
         return Ok(false);
     };
-    let table = text.parse::<toml::Table>().map_err(read_error(manifest))?;
+    let table = text.parse::<toml::Table>().map_err(parse_error(manifest))?;
     let other = table
         .get("tool")
         .and_then(|tool| tool.as_table())

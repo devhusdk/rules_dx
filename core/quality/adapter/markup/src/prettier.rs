@@ -1,3 +1,5 @@
+use std::path::Path;
+
 use dx_host::Os;
 use quality_finding::ToolSeverity;
 use quality_finding::common::{
@@ -75,6 +77,17 @@ fn parse_prettier_check_for(
     Ok(findings)
 }
 
+fn column_encoding(file: &str) -> ColumnEncoding {
+    if Path::new(file)
+        .extension()
+        .is_some_and(|extension| extension == "astro")
+    {
+        ColumnEncoding::Scalars
+    } else {
+        ColumnEncoding::Utf16
+    }
+}
+
 fn syntax_error(
     text: &str,
     files: &[&str],
@@ -113,7 +126,7 @@ fn syntax_error(
                 format!("{} {}", last.finding.message, text),
                 ToolSeverity::Error,
                 TextPosition { column, line },
-                ColumnEncoding::Scalars,
+                column_encoding(&last.file),
             );
             *last = relocated;
             return Ok(());
@@ -142,7 +155,7 @@ fn syntax_error(
         message.trim().to_owned(),
         ToolSeverity::Error,
         start,
-        ColumnEncoding::Scalars,
+        column_encoding(file),
     ));
     Ok(())
 }
@@ -263,7 +276,7 @@ fn place_svelte_error(
             line: row as u64 + 1,
             column: column as u64 + 1,
         },
-        ColumnEncoding::Scalars,
+        column_encoding(&last.file),
     );
 }
 

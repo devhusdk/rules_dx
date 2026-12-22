@@ -18,10 +18,11 @@ impl<'pin> Tags<'pin> {
             let written = release.tag.strip_prefix(self.prefix)?;
             let version = respell(written, self.written, self.version)?;
             let prerelease = version.contains('-') && !self.version.contains('-');
-            (!prerelease).then(|| Newest {
-                published: release.published.clone(),
-                version,
-            })
+            let published = release.published.as_ref().map(|date| {
+                let updated = release.assets_updated.as_ref().unwrap_or(date);
+                date.max(updated).clone()
+            });
+            (!prerelease).then_some(Newest { published, version })
         };
         let latest = github::latest_release(&self.repo, base, fetch)?;
         if let Some(newest) = read(&latest) {
@@ -127,6 +128,7 @@ fn separators(spelled: &str) -> BTreeSet<char> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::{Value, json};
 
     const DATE: &str = "2026-01-01T00:00:00Z";
 
@@ -171,6 +173,41 @@ mod tests {
             let found = newest(&asset(tag), version, latest, recent).expect(tag);
             assert_eq!(found.version, want, "{tag}");
             assert_eq!(found.published.as_deref(), Some(DATE), "{tag}");
+        }
+    }
+
+    #[test]
+    fn a_release_is_as_new_as_its_newest_asset() {
+        let (old, new) = ("2026-02-01T00:00:00Z", "2026-03-01T00:00:00Z");
+        for (published, assets, want) in [
+            (Some(DATE), [].as_slice(), Some(DATE)),
+            (Some(DATE), &[new, old], Some(new)),
+            (Some(new), &[DATE, old], Some(new)),
+            (None, &[old], None),
+        ] {
+            let uploads: Vec<Value> = assets
+                .iter()
+                .map(|date| json!({"name": "asset", "updated_at": date}))
+                .collect();
+            let release =
+                json!({"tag_name": "v1.2.0", "published_at": published, "assets": uploads});
+            for (latest, recent) in [
+                (release.clone(), json!([])),
+                (json!({"tag_name": "nightly"}), json!([release])),
+            ] {
+                let found = Tags::of_url(&asset("v1.0.0"), "1.0.0")
+                    .expect("tags")
+                    .newest("b", &|asked: &str| {
+                        let answer = if asked.ends_with("/latest") {
+                            &latest
+                        } else {
+                            &recent
+                        };
+                        Ok(answer.to_string())
+                    })
+                    .expect("newest");
+                assert_eq!(found.published.as_deref(), want, "{latest} {recent}");
+            }
         }
     }
 

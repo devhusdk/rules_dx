@@ -1,6 +1,6 @@
 use super::clean_runs::{
-    ansible_lint_clean, bicep_clean, biome_clean, dart_clean, no_findings, nothing, pmd_clean,
-    qmllint_clean, rubocop_clean,
+    ansible_lint_clean, bicep_clean, biome_clean, dart_clean, fantomas_clean, no_findings, nothing,
+    pmd_clean, qmllint_clean, rubocop_clean,
 };
 use super::{Case, RUNFILES_DIR};
 
@@ -27,7 +27,7 @@ pub(super) const FORMATTER_CASES: &[Case] = &[
     },
     Case {
         capability: "format",
-        clean_run: nothing,
+        clean_run: fantomas_clean,
         config: None,
         edition: None,
         file: "a/A.fs",

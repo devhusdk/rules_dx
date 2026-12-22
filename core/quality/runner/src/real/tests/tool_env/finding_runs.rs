@@ -1100,7 +1100,7 @@ const RUNS: &[Run] = &[
         parse: Parse::Both(parse_zizmor),
         code: 13,
         files: &[".github/workflows/ci.yml"],
-        stdout: r#"[{"ident":"unpinned-uses","desc":"unpinned action reference","url":"https://docs.zizmor.sh/audits/#unpinned-uses","determinations":{"confidence":"High","severity":"Medium"},"locations":[{"symbolic":{"key":{"Local":{"prefix":"/w","given_path":".github/workflows/ci.yml"}},"annotation":"action is not pinned","kind":"Primary"},"concrete":{"location":{"start_point":{"row":8,"column":14},"end_point":{"row":8,"column":35}},"feature":"actions/checkout@v4","comments":[]}}],"ignored":false}]"#,
+        stdout: r#"[{"ident":"unpinned-uses","desc":"unpinned action reference","url":"https://docs.zizmor.sh/audits/#unpinned-uses","determinations":{"confidence":"High","severity":"Medium"},"locations":[{"symbolic":{"key":{"Local":{"verbatim_path":".github/workflows/ci.yml"}},"annotation":"action is not pinned","kind":"Primary"},"concrete":{"location":{"start_point":{"row":8,"column":14},"end_point":{"row":8,"column":35}},"feature":"actions/checkout@v4","comments":[]}}],"ignored":false}]"#,
         stderr: "",
     },
 ];

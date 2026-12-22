@@ -102,7 +102,7 @@ Reports:
 | `0` | Success. |
 | `1` | A finding at or above `--fail-on`, an unassessed package, `offline_required`, an expired or unmatched exception, a `security.toml`, `license.toml` or `Cargo.toml` that dx cannot read or parse, a failed `--verify`, or another operational failure. |
 | `2` | Usage error, a scope that owns no set, an `--accept` that matches no finding, or an `invalid_config` error for dependency sets in `MODULE.bazel` that dx cannot load. |
-| `3` | `--accept` could not read or write `security.toml` or `license.toml`, for example because of file permissions. |
+| `3` | dx could not read `MODULE.bazel`, or `--accept` could not read or write `security.toml` or `license.toml`, for example because of file permissions. |
 
 ### Vulnerabilities
 
@@ -302,7 +302,7 @@ dx update --apply crates:anyhow 1.0.100
 ```text
 dx update [--apply [--prune] [--add-missing]] [--offline] [--frozen] [selector ...]
 dx update --outdated [--fail-on info|warning|error] [selector ...]
-dx update --pr [--automerge=none|patch|minor|all] [--min-age=<days>] [--allow-major] [--max-prs=<n>] [--frozen] [selector ...]
+dx update --pr [--automerge=none|patch|minor|all] [--min-age=<days>] [--allow-major] [--max-prs=<n>] [--export=<dir>] [--frozen] [selector ...]
 dx update [--apply] [--offline] [--frozen] <set:package> <version>
 dx update --apply <set:package>
 ```
@@ -320,6 +320,7 @@ dx update --apply <set:package>
 | `--min-age=<days>` | Skips versions published fewer than this many days ago. Default `7`. `0` turns it off. At most `36500`. Needs `--pr`. |
 | `--allow-major` | Includes major version updates. Needs `--pr`. |
 | `--max-prs=<n>` | Opens no new pull request once `n` `dx-update/` pull requests are open. Default `5`. Needs `--pr`. |
+| `--export=<dir>` | Writes each update to this directory and changes nothing on GitHub. Needs `--pr`. See [Export](#export). |
 | `--offline` | Runs without network. A set that needs a download fails with `offline_required`. |
 | `--frozen` | Keeps manifests and locks unchanged. `--apply` fails with `frozen_locked` when a resolver would write. |
 | `--fail-on info\|warning\|error` | Only `--outdated` reads it. Unused and missing dependencies are warnings, so `warning` (the default) and `info` exit `1` when any is listed. |
@@ -380,7 +381,7 @@ Text prints `dx: <code>: <message>` on stderr per failure, then a count of updat
 | `0` | Success. |
 | `1` | A set is unsupported, failed or blocked; a pending widen without `--apply`; a failed lookup; an unused or missing dependency at `--fail-on`; a refreshed `MODULE.bazel.lock` with an entry other than `general`; or another operational failure. |
 | `2` | Usage or scope error, an unknown set, or an `invalid_config` error for dependency sets in `MODULE.bazel` that dx cannot load. |
-| `3` | A read or write failure, or a `git` that cannot start or times out. |
+| `3` | A read or write failure, a tool that dx finds but cannot start, or a `git` that cannot start or times out. |
 
 A manifest that dx cannot parse, a missing or non-UTF-8 manifest, `.bazelversion`, workflow directory or commit JSON file, a refused edit, a dirty working tree, a `git` that exits nonzero, and a GitHub request that is refused all exit `1`.
 
@@ -421,7 +422,7 @@ Built-in selectors also run with no selector, except `bcr:newest`:
 - `github-actions` checks every remote `uses:` pin in `.github/workflows`. `github-actions:<owner>/<repo>` checks one repo. A pin is read from its tag (`@v4`) or from a trailing comment (`@<sha> # v4.1.0`).
 - `bazel` checks the Bazel modules and `.bazelversion`. `bazel:<module>` checks one module, and `bazel:.bazelversion` only `.bazelversion`. Both skip the patched Bazel that `dx init` pins, which `dx upgrade` moves.
 - `containers` compares each `oci.pull` digest in `MODULE.bazel` with the current digest of the image's `latest` tag. `containers:<name>` checks one pull. Apply a new digest with `dx update containers:<name> sha256:<digest> --apply`.
-- `pins` checks each `pins.json` a top-level `<dir>/lang.json` lists. A file with `cells` is one package, `pins:<path>`, against the latest GitHub release or gem. Each `archives` entry whose GitHub URL names a release tag holding its `version` is one package, `pins:<path>#<archive>`; other entries are skipped. A file with a `suite` pins Ubuntu packages, and its version is the date of the `snapshot.ubuntu.com` archive they come from; it is listed when a pinned package changed since. `pins:<path>` also checks a `pins.json` that no `lang.json` lists, such as `core/jammy/pins.json`. In a rules_dx checkout, `pins:core/quality/artifacts/pins.json` checks the quality tools: each tool is one package, `pins:<path>#<tool>`, against the latest release on GitHub or PyPI, whichever its `release_page` names. A tag may write the version with another separator or with none, such as `2026-09-27` for `20260927`. A newer version with no publish date is a failed lookup.
+- `pins` checks each `pins.json` a top-level `<dir>/lang.json` lists. A file with `cells` is one package, `pins:<path>`, against the latest GitHub release or gem. Each `archives` entry whose GitHub URL names a release tag holding its `version` is one package, `pins:<path>#<archive>`; other entries are skipped. A file with a `suite` pins Ubuntu packages, and its version is the date of the `snapshot.ubuntu.com` archive they come from; it is listed when a pinned package changed since. `pins:<path>` also checks a `pins.json` that no `lang.json` lists, such as `core/jammy/pins.json`. In a rules_dx checkout, `pins` also checks the quality tools in `core/quality/artifacts/pins.json`: each tool is one package, `pins:<path>#<tool>`, against the latest release on GitHub or PyPI, whichever its `release_page` names. A tag may write the version with another separator or with none, such as `2026-09-27` for `20260927`. A newer version with no publish date is a failed lookup. A GitHub release is as new as its newest asset, so an asset that is replaced starts `--min-age` again. A download must match the SHA-256 its publisher lists: the digest of a GitHub release asset, the checksum rubygems.org lists, the build list of `builds.hex.pm`, or the `.sha256` file of `archive.apache.org` and `dl.static-php.dev`. A download that does not match is an error. A download with no listed SHA-256 is pinned as it is, and the pull request names it.
 - `bcr:newest` is for a rules_dx checkout. It writes `core/modules/bcr_newest.json`: the newest stable version in the Bazel Central Registry (BCR) of each `bazel_dep` in `MODULE.bazel`. Modules with a `local_path_override`, `git_override` or `archive_override` are left out.
 - Pins with no readable version, repos with no release, modules that are not in the Bazel Central Registry, and quality tools released elsewhere print `<set>:<package>: unknown (<reason>)` and an `update_outdated_unknown` warning. The exit code is unchanged.
 - Set `GH_TOKEN` or `GITHUB_TOKEN` to raise GitHub's limit of 60 requests an hour. The token goes to `api.github.com` only.
@@ -452,8 +453,9 @@ Unused and missing dependencies:
 | Code | Meaning |
 | --- | --- |
 | `0` | Lookups finished, also with outdated packages. |
-| `1` | A lookup failed, or an unused or missing entry at `--fail-on`. |
-| `2` | Usage error. |
+| `1` | A lookup failed, dx could not parse a manifest or lock, or an unused or missing entry at `--fail-on`. |
+| `2` | Usage or scope error, or an `invalid_config` error for dependency sets in `MODULE.bazel` that dx cannot load. |
+| `3` | dx could not read a manifest, lock or source file, or could not start Bazel, for example because of file permissions. |
 
 ### Pull requests
 
@@ -477,22 +479,25 @@ For each set, dx:
 1. Resets the branch to the base commit.
 2. Drops released patches in a workspace with `patches/upstream.py`, as in rules_dx itself. See [Patches](#patches).
 3. Widens each package. One that fails is undone and left out. Then runs `dx update --apply <set>`. Built-in sets are only widened. When that changes `MODULE.bazel`, dx also refreshes `MODULE.bazel.lock`.
-4. Runs `dx check`, which also runs the tests.
-5. Commits. If `origin` has the same files on the same base and a pull request is open, it prints `unchanged #<n>` and stops.
+4. Runs `dx check`, which also runs the tests. When it fails and the set updates several packages, dx looks for the packages that break it by checking the updates in halves, and leaves those out.
+5. Commits. If `origin` has the same files on the same base and a pull request is open, it does not push. It edits the title and body when they differ and prints `updated the text of #<n>`, or else `unchanged #<n>`.
 6. Pushes with `--force-with-lease`. If the base moved or a newer version appeared, it rebuilds and pushes again.
 7. Edits the open pull request or creates one.
 8. Sets auto-merge by `--automerge`.
 
-A left-out package prints `<set>:<package> <old> -> <new> was not applied: <reason>`, the body lists it, and the exit code is `1`. The rest of the set is still published.
+A left-out package prints `<set>:<package> <old> -> <new> was not applied: <reason>` or `... failed the check: <reason>`, the body lists it, and the exit code is `1`. The rest of the set is still published.
 
-A set in which every package fails, or that fails a later step, is reset and not pushed; the next set runs. When one package makes `dx check` fail, give it its own pull request with `dx update --pr <set>:<package>`; the set then leaves it out. The base branch is checked out again at the end.
+A set in which every package fails, or whose base commit fails `dx check` without the updates, is reset and not pushed; the next set runs. The base branch is checked out again at the end.
 
 Auto-merge:
 
 - It turns on auto-merge with the squash method. The repository must allow auto-merge, or the line ends with `auto-merge not enabled: ...` and the exit code is unchanged.
+- The base branch must require a status check or a workflow, in branch protection or in a ruleset. When it requires none, or GitHub does not say, auto-merge is off, the line ends with `auto-merge left off: ...` and the exit code is unchanged.
+- It also sets auto-merge on an `unchanged` pull request, so one that was opened before the check was required gets it on the next run.
 - For a `0.x` version, a minor bump counts as major.
 - A refresh that raises a pull request above the level turns auto-merge off.
 - A version with no publish date is kept, and the body says `age unknown`. For `pins` it is a failed lookup instead.
+- A `pins` update is merged like any other package. The body names each download that was compared with no checksum or digest, and each quality tool whose checksum comes from another source than before. An update fails when the pinned download has a published checksum and the new one has none.
 
 The body lists each package as `old -> new` with:
 
@@ -510,13 +515,30 @@ Skips:
 - Skips do not change the exit code.
 - If the token may not create pull requests, the run fails and names the setting "Allow GitHub Actions to create and approve pull requests".
 
+#### Export
+
+`dx check` runs the code of the new versions, so a CI job that can write to the repository should not run it. With `--export=<dir>`, dx applies, checks and commits each set as above, then writes files instead of pushing. The token only needs to read. A later job, with a token that can write and without running the new code, can publish them:
+
+```bash
+dx update --pr --export=/tmp/updates
+```
+
+- `<dir>/<branch>/changes.patch` is the update as a patch on the base commit, for `git apply --index`.
+- `<dir>/<branch>/update.json` holds the `title` and `body` of the pull request, and `merge`: whether `--automerge` allows its merge. dx turns on no auto-merge.
+- For a pull request with no updates left, `update.json` only holds `close`, the comment to close it with.
+
+`<dir>` must be an absolute path outside the workspace. Each set prints `exported to <dir>/<branch>`. A set that fails writes nothing.
+
+#### Stale pull requests
+
 After the sets, dx closes open `dx-update/<set>` pull requests on the base branch for whole sets this run covers but that have no updates left. It deletes the branch, comments `dx update: no updates left for this group.` and prints `closed #<n>`. Pull requests from forks are left alone.
 
 | Code | Meaning |
 | --- | --- |
 | `0` | Every set published, unchanged or closed, or nothing outdated. |
-| `1` | A set, a package, a close or a lookup failed. |
-| `2` | Usage error. |
+| `1` | A set, a package, a check, a test, a close or a lookup failed, or dx could not parse a manifest or lock. |
+| `2` | Usage or scope error, or an `invalid_config` error for dependency sets in `MODULE.bazel` that dx cannot load. |
+| `3` | dx could not read or write a file or start Bazel, for example because of file permissions, could not start `git`, could not download the advisories, or could not reach GitHub. |
 
 #### Patches
 
@@ -526,7 +548,7 @@ In a workspace with `patches/upstream.py`, dx reads the `Upstream:` line of each
 - removes its label from the override's `patches` list, and drops `patches` and `patch_strip` when the list is empty;
 - removes its row from `patches/README.md`.
 
-Each pull request that bumps a patched module also runs `//patches:update_generated`, before `dx check`. When `//patches:upstream` fails, dx keeps every patch, reports a failed lookup and exits `1`.
+Each pull request that bumps a patched module also runs `//patches:update_generated`, before `dx check`. When `//patches:upstream` fails or dx does not find Bazel, dx keeps every patch, reports a failed lookup and exits `1`. When dx cannot start Bazel for another reason, such as file permissions, it does the same and exits `3`.
 
 ### Widen or add one package
 
@@ -550,7 +572,7 @@ One `set:package` and one version widen that requirement, or declare the package
 | `bazel` | The `bazel_dep` version and the `version` of its `single_version_override`, keeping patches and the `# floor:` lines. |
 | `containers` | The `oci.pull` digest. |
 | `github-actions` | A tag resolves to its commit SHA through `api.github.com` (`GH_TOKEN` or `GITHUB_TOKEN` when set). The SHA is written in every workflow that uses the action; a `# v4` comment becomes the tag. A step reused through a YAML anchor is edited once, at the anchor. A workflow that reaches the action through an alias of its `uses:` value, a merge key, or a `uses:` anchored outside a job or step is refused. `--offline` fails a tag with `offline_required`; pass a SHA. |
-| `pins` | A `pins.json` that a top-level `<dir>/lang.json` lists: version, URLs, `strip_prefix` and sha256 of every cell. `pins:<path>#<archive>` moves only that `archives` entry. In a file with a `suite`, the version is a snapshot such as `20261221T191031Z`, and every package moves to its file and sha256 in that snapshot. `pins:core/quality/artifacts/pins.json#<tool>` moves one quality tool, then runs `bazel run //core/quality/artifacts:update -- --tool <tool>`, which downloads the tool for every platform and writes `lock.json`. |
+| `pins` | A `pins.json` that a top-level `<dir>/lang.json` lists: version, URLs, `strip_prefix` and sha256 of every cell. `pins:<path>#<archive>` moves only that `archives` entry. In a file with a `suite`, the version is a snapshot such as `20261221T191031Z`, and every package moves to its file and sha256 in that snapshot. `pins:core/quality/artifacts/pins.json#<tool>` moves one quality tool, then runs `bazel run //core/quality/artifacts:update -- --tool <tool>`, which downloads the tool for every platform and writes `lock.json`. Each download is compared with the publisher's checksum, or else with the SHA-256 that GitHub, or the integrity that npm, lists for the file; a mismatch fails the update. |
 | `cabal` | Bound in `build-depends`, then resolves again. |
 | `cargo` | Crate in every manifest that declares it, then `dx update --apply <set>`. |
 | `composer` | Constraint in `require` or `require-dev` of `composer.json`, keeping the operator, then `composer update <package> --with-all-dependencies --no-install` and the digest refresh. |
@@ -572,9 +594,9 @@ A missing package goes into the same manifest in the same shape: a `bazel_dep` a
 
 Refresh:
 
-- `cargo`, `go`, `maven`, `npm` and `nuget` refresh through `dx update --apply <set>`. A failed refresh keeps the widen, puts the set's locks back, names the command that failed and the one to run next, and exits `1`.
+- `cargo`, `go`, `maven`, `npm` and `nuget` refresh through `dx update --apply <set>`. A failed refresh keeps the widen, puts the set's locks back, names the command that failed and the one to run next, and exits `1`. If dx could not start the command, for example because of file permissions, it exits `3`.
 - A set whose lock is a `MODULE.bazel.lock` refreshes it with `bazel mod deps --lockfile_mode=update`. When an extension then locks an entry other than `general`, so the lock would differ per host, the run names the extension, keeps the widen, puts the lock back and exits `1`.
-- `bazel`, `containers` and `github-actions` refresh nothing, and `pins` refreshes only what the table names. Review the diff and run `bazel build //...`. When the `pins` refresh fails, dx puts `pins.json` and `lock.json` back and exits `1`.
+- `bazel`, `containers` and `github-actions` refresh nothing, and `pins` refreshes only what the table names. Review the diff and run `bazel build //...`. When the `pins` refresh fails, dx puts `pins.json` and `lock.json` back and exits `1`, or `3` if it could not start Bazel.
 - When a widen is pending, a set that needs a refresh fails before widening: `offline_required` under `--offline`, `frozen_locked` under `--frozen`.
 
 Duplicate declarations, a missing or computed version or name, and a `MODULE.bazel` dx cannot parse fail without writing. Without a version or `--pr`, `dx update` never touches a `bazel_dep` or its override.
@@ -586,6 +608,7 @@ JSON emits an `add_declared` notice for an insert, an `update_widened` notice pe
 | `0` | Success. |
 | `1` | A pending widen without `--apply`, or an operational failure. |
 | `2` | Usage or scope error, an unknown set, or an `invalid_config` error for dependency sets in `MODULE.bazel` that dx cannot load. |
+| `3` | dx could not read or write a file, or could not start a tool, for example because of file permissions. |
 
 ## Dependency Sets
 

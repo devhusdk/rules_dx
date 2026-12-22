@@ -1024,7 +1024,7 @@ mod tests {
     fn watch_broken_pipe_on_the_summary_returns_141() {
         for words in [
             vec!["watch", "build", "//..."],
-            vec!["watch", "build", "//..."],
+            vec!["watch", "--output=json", "build", "//..."],
         ] {
             let harness = Harness::new("dx-watch-pipe-");
             assert_eq!(

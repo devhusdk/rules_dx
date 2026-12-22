@@ -19,7 +19,7 @@ use crate::audit_uncovered;
 use dx_adopt::dependency_sets::Ecosystem;
 use dx_adopt::dependency_sets::ResolvedSet;
 use dx_audit::advisory;
-use dx_audit::advisory_live::load_advisories;
+use dx_audit::advisory_live::{AdvisoryLoadError, load_advisories};
 use dx_audit::exception;
 use dx_audit::exception::RiskException;
 use dx_audit::exception::SecurityPolicy;
@@ -205,7 +205,8 @@ fn collect_target(
             DxError::failure(uncovered_message(&label, target.ecosystem_name())),
         ));
     }
-    let fail = |error: AuditError| {
+    let fail = |load_error: AdvisoryLoadError| {
+        let error = AuditError::from(load_error);
         (
             error.code(),
             DxError::from(&error).with_context(format!("failed to assess {label}")),
@@ -213,8 +214,8 @@ fn collect_target(
     };
     let source = advisory::source_base();
     let base = source.as_deref();
-    let mut advisories = load_advisories(workspace, &key, &label, today, offline, base)
-        .map_err(|error| fail(error.into()))?;
+    let mut advisories =
+        load_advisories(workspace, &key, &label, today, offline, base).map_err(fail)?;
     advisories.append(
         &mut advisory_live::load_yanked(workspace, &key, &label, &packages, today, offline, base)
             .map_err(fail)?,

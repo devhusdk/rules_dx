@@ -110,21 +110,19 @@ fn drops_only_vendored_dirs_lines() {
 }
 
 #[test]
-fn copy_tree_follows_links_and_writes_over_read_only_files() {
+fn a_copy_of_read_only_files_is_writable() {
     let scratch = dx_test_scratch::tempdir("dx_dune_test-");
     let base = scratch.path();
-    let src = base.join("src");
-    fs::create_dir_all(src.join("d")).unwrap();
-    fs::write(src.join("d/f"), "x").unwrap();
-    #[cfg(unix)]
-    std::os::unix::fs::symlink(src.join("d/f"), src.join("link")).unwrap();
-    let dst = base.join("dst");
-    copy_tree(&src, &dst).unwrap();
-    copy_tree(&src, &dst).unwrap();
-    assert_eq!(fs::read_to_string(dst.join("d/f")).unwrap(), "x");
-    #[cfg(unix)]
-    assert!(fs::symlink_metadata(dst.join("link")).unwrap().is_file());
-    fs::remove_dir_all(base).unwrap();
+    dx_test_scratch::write_file(base, "src/d/f", "x");
+    let source = base.join("src/d/f");
+    let mut permissions = fs::metadata(&source).unwrap().permissions();
+    permissions.set_readonly(true);
+    fs::set_permissions(&source, permissions).unwrap();
+    copy_tree(&base.join("src"), &base.join("dst")).unwrap();
+    dx_tool_sys::fs::make_writable(&source);
+    let copied = fs::metadata(base.join("dst/d/f")).unwrap().permissions();
+    assert!(!copied.readonly());
+    assert_eq!(dx_test_scratch::read_file(base, "dst/d/f"), "x");
 }
 
 #[test]

@@ -188,6 +188,7 @@
     {
       "name": "hex",
       "alt_manifests": ["rebar.config"],
+      "alt_lockfiles": ["rebar.lock"],
       "shared_manifest": false,
       "plan_backend": "hex",
       "check_backend": "hex",

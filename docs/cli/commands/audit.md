@@ -61,8 +61,8 @@ A scope is a dependency set name, a package or a target. A target is something B
 - Overlapping paths select every owner. `//...` and `MODULE.bazel` select every set.
 - Each set reads its whole lock file.
 - A scope that owns no set exits `2`.
-- With no dependency set in `MODULE.bazel`, and no lock file that dx knows in the workspace, a run on the whole workspace passes. `dx security` still scans for secrets. `MODULE.bazel.lock` does not count as such a lock file.
-- With no dependency set, but with such a lock file or another scope than `//...`, both commands exit `2` and print an example.
+- With no dependency set in `MODULE.bazel`, a run on the whole workspace passes if dx finds nothing to audit: no lock file it knows, no manifest that declares dependencies, such as `package.json`, and no hub without a lock file. `dx security` still scans for secrets. `MODULE.bazel.lock`, git-ignored files and the packages in `exclude` of [`dx.toml`](config.md) do not count.
+- Otherwise, or with another scope than `//...`, both commands exit `2`, name the file or hub they found and print an example.
 
 ## Output
 

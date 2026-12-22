@@ -9,26 +9,12 @@ use dx_process_core::capture::{Captured, DEFAULT_TIMEOUT, RunError, run_captured
 use crate::AdoptError;
 use crate::SourceTree;
 use crate::git_changes::{ChangeKind, dedupe_changes, parse_name_status_nul};
-use crate::lock_hubs::{lock_of, manifest_of, state_of};
+use crate::lock_hubs::manifest_of;
 use crate::module_pin::read_listed;
 
 pub const MAX_FILE_BYTES: u64 = 0x10_0000;
 
-const LOCK_FILES: [&str; 9] = [
-    "MODULE.bazel.lock",
-    "poetry.lock",
-    "pdm.lock",
-    "Pipfile.lock",
-    "package-lock.json",
-    "npm-shrinkwrap.json",
-    "yarn.lock",
-    "bun.lock",
-    "gradle.lockfile",
-];
-
-const REGISTRY_LOCKS: [&str; 6] = ["cargo", "uv", "npm", "go", "maven", "ruby"];
-
-const REGISTRY_STATES: [&str; 1] = ["composer"];
+const BAZEL_LOCK: &str = "MODULE.bazel.lock";
 
 pub const BUILD_OUTPUT_DIRS: [&str; 4] = ["target", "node_modules", "__pycache__", ".gradle"];
 
@@ -168,22 +154,9 @@ fn allowed(root: &Path) -> Result<Vec<String>, AdoptError> {
         .unwrap_or_default())
 }
 
-fn is_lock_file(path: &str) -> Result<bool, AdoptError> {
+fn is_lock_file(path: &str) -> bool {
     let name = path.rsplit('/').next().unwrap_or(path);
-    if LOCK_FILES.contains(&name) {
-        return Ok(true);
-    }
-    for eco in REGISTRY_LOCKS {
-        if lock_of(eco)? == name {
-            return Ok(true);
-        }
-    }
-    for eco in REGISTRY_STATES {
-        if state_of(eco)? == name {
-            return Ok(true);
-        }
-    }
-    Ok(false)
+    name == BAZEL_LOCK || dx_ecosystems::lock_owner(name).is_some()
 }
 
 fn is_allowed(allow: &[String], path: &str) -> bool {
@@ -239,7 +212,7 @@ fn classify_kinds(
         if let Ok(meta) = fs::symlink_metadata(root.join(path))
             && meta.is_file()
             && meta.len() > MAX_FILE_BYTES
-            && !is_lock_file(path)?
+            && !is_lock_file(path)
         {
             findings.push((
                 BuildOutputFinding {

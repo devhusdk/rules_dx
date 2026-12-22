@@ -50,6 +50,7 @@ use crate::audit_reports::run_summary_line;
 use crate::audit_reports::severity_counts;
 use crate::audit_reports::text_summary;
 use crate::audit_reports::write_reports;
+use crate::audit_uncovered::AuditTree;
 use core::mem;
 use dx_adopt::dependency_sets;
 use dx_adopt::dependency_sets::ResolvedSet;
@@ -69,7 +70,7 @@ use dx_plan::args::Invocation;
 use dx_plan::reports::Destination;
 use dx_plan::reports::PlannedReport;
 use dx_plan::reports::plan_reports;
-use dx_plan::resolve::exclude;
+use dx_plan::resolve::{QueryRunner, exclude};
 use std::io::Write;
 use std::path::Path;
 
@@ -89,16 +90,23 @@ fn load_audit(
     invocation: &Invocation,
     workspace: &Path,
     effective: &[String],
+    query_runner: &dyn QueryRunner,
 ) -> Result<LoadedAudit, Failure> {
     let maybe_registry =
         dependency_sets::load(workspace).map_err(|error| Failure::dependency_sets(&error))?;
     let excludes = exclude::load(workspace).map_err(|error| Failure::resolve(&error))?;
     let Some(registry) = maybe_registry else {
-        let whole_workspace = effective.iter().all(|scope| scope == DEFAULT_SCOPE);
-        let has_lock = audit_uncovered::has_lock(workspace)
-            .map_err(|error| Failure::invalid_arguments(&error.to_string()))?;
-        if !whole_workspace || has_lock {
+        if effective.iter().any(|scope| scope != DEFAULT_SCOPE) {
             return Err(Failure::invalid_arguments(&no_dependency_sets()));
+        }
+        let tree = AuditTree::new(workspace, &excludes, query_runner);
+        if let Some(found) = audit_uncovered::first_unaudited(&tree)
+            .map_err(|error| Failure::dependency_sets(&error))?
+        {
+            return Err(Failure::invalid_arguments(&format!(
+                "{found}\n\n{}",
+                no_dependency_sets()
+            )));
         }
         return Ok(LoadedAudit {
             configured_sets: Vec::new(),
@@ -115,8 +123,9 @@ fn load_audit(
         .map(String::as_str)
         .collect();
     let unowned = if invocation.command == Command::Security {
-        audit_uncovered::find_unowned(workspace, &owned)
-            .map_err(|error| Failure::invalid_arguments(&error.to_string()))?
+        let tree = AuditTree::new(workspace, &excludes, query_runner);
+        audit_uncovered::find_unowned(&tree, &owned)
+            .map_err(|error| Failure::dependency_sets(&error))?
     } else {
         Vec::new()
     };
@@ -166,7 +175,7 @@ pub fn execute_audit(invocation: &Invocation, env: Env<'_>) -> i32 {
         .iter()
         .any(|report| report.destination == Destination::Stdout);
     let verbose = invocation.chatty() && !stdout_report;
-    let loaded = match load_audit(invocation, workspace, &effective) {
+    let loaded = match load_audit(invocation, workspace, &effective, query_runner) {
         Ok(loaded) => loaded,
         Err(failure) => return report_failure(invocation.output, out, err, &failure),
     };

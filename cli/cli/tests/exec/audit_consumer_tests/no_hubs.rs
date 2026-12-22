@@ -58,16 +58,194 @@ fn a_lock_file_without_a_hub_is_an_error() {
     ];
     for ecosystem in locks {
         let harness = hubless(ecosystem.name());
-        harness.write_source(&format!("app/{}", ecosystem.lockfile()), "");
-        for family in ["security", "license"] {
-            let (code, out) = audit(&harness, &clean_runner(), &[family, "//..."]);
-            assert_eq!(
-                (code, error_event(&out).0.as_str()),
-                (2i32, ErrorCode::InvalidArguments.name()),
-                "{family} {ecosystem:?}: {out}"
-            );
+        let lock = format!("app/{}", ecosystem.lockfile());
+        harness.write_source(&lock, "");
+        assert_uncovered(&harness, &lock);
+    }
+}
+
+fn assert_uncovered(harness: &Harness, named: &str) {
+    for family in ["security", "license"] {
+        let (code, out) = audit(harness, &clean_runner(), &[family, "//..."]);
+        assert_eq!(code, 2i32, "{family} {named}: {out}");
+        let (name, message) = error_event(&out);
+        assert_eq!(name, ErrorCode::InvalidArguments.name(), "{family}: {out}");
+        assert!(message.contains(named), "{family} {named}: {message}");
+    }
+}
+
+fn assert_clean(harness: &Harness, case: &str) {
+    for family in [AuditFamily::Security, AuditFamily::License] {
+        let (code, out) = audit(harness, &clean_runner(), &[family.as_str(), "//..."]);
+        assert_eq!(reported(code, &out), Reported::clean(family), "{case}");
+    }
+}
+
+#[test]
+fn a_lock_file_of_any_package_manager_is_an_error() {
+    for lock in [
+        "Gemfile.lock",
+        "mix.lock",
+        "paket.lock",
+        "app.opam.locked",
+        "rebar.lock",
+        "pdm.lock",
+        "bun.lock",
+        "npm-shrinkwrap.json",
+        "gradle.lockfile",
+    ] {
+        let harness = hubless("state");
+        harness.write_source(&format!("app/{lock}"), "");
+        assert_uncovered(&harness, &format!("app/{lock}"));
+    }
+}
+
+#[test]
+fn a_hub_without_a_lock_is_an_error() {
+    let maven = "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\n";
+    let cargo = "crate = use_extension(\"@rules_rs//rs:extensions.bzl\", \"crate\")\n";
+    let npm = "npm = use_extension(\"@aspect_rules_js//npm:extensions.bzl\", \"npm\")\n";
+    let cases = [
+        (
+            format!(
+                "{maven}maven.install(name = \"jars\", artifacts = [\"junit:junit:4.13.2\"])\n"
+            ),
+            Some("jars"),
+        ),
+        (
+            format!("{maven}maven.install(name = \"jars\", artifacts = JARS)\n"),
+            Some("jars"),
+        ),
+        (
+            format!(
+                "{maven}maven.install(name = \"jars\")\nmaven.artifact(name = \"jars\", group = \"junit\", artifact = \"junit\", version = \"4.13.2\")\n"
+            ),
+            Some("jars"),
+        ),
+        (
+            format!(
+                "{maven}maven.from_toml(name = \"jars\", libs_versions_toml = \"//:libs.versions.toml\")\n"
+            ),
+            Some("jars"),
+        ),
+        (format!("{maven}maven.install(name = \"jars\")\n"), None),
+        (
+            format!("{cargo}crate.from_cargo(name = \"crates\", cargo_toml = \"//:Cargo.toml\")\n"),
+            Some("crates"),
+        ),
+        (
+            format!("{npm}npm.npm_translate_lock(name = \"modules\")\n"),
+            Some("modules"),
+        ),
+    ];
+    for (module, hub) in cases {
+        let harness = hubless("unlocked");
+        harness.write_source("MODULE.bazel", &module);
+        match hub {
+            Some(name) => assert_uncovered(&harness, name),
+            None => assert_clean(&harness, &module),
         }
     }
+}
+
+#[test]
+fn a_manifest_is_an_error_only_when_it_declares_dependencies() {
+    for (manifest, text, declares) in [
+        ("requirements.txt", "# pinned\nrequests==2.32.0\n", true),
+        ("requirements-dev.txt", "pytest\n", true),
+        ("requirements.txt", "# nothing yet\n\n", false),
+        (
+            "package.json",
+            "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}",
+            true,
+        ),
+        (
+            "package.json",
+            "{\"devDependencies\": {\"left-pad\": \"1.3.0\"}}",
+            true,
+        ),
+        ("package.json", "{\"name\": \"x\", \"prettier\": {}}", false),
+        (
+            "pyproject.toml",
+            "[project]\nname = \"x\"\ndependencies = [\"requests\"]\n",
+            true,
+        ),
+        (
+            "pyproject.toml",
+            "[dependency-groups]\ndev = [\"pytest\"]\n",
+            true,
+        ),
+        ("pyproject.toml", "[tool.ruff]\nline-length = 100\n", false),
+        ("Cargo.toml", "[dependencies]\nserde = \"1\"\n", true),
+        (
+            "Cargo.toml",
+            "[package.metadata.cargo-machete]\nignored = [\"serde\"]\n[dependencies]\nserde = \"1\"\n",
+            true,
+        ),
+        ("Cargo.toml", "[package]\nname = \"x\"\n", false),
+        (
+            "go.mod",
+            "module x\n\nrequire golang.org/x/text v0.14.0\n",
+            true,
+        ),
+        ("go.mod", "module x\n", false),
+        (
+            "libs.versions.toml",
+            "[libraries]\nguava = \"com.google.guava:guava:33.4.0-jre\"\n",
+            true,
+        ),
+        (
+            "libs.versions.toml",
+            "[versions]\nkotlin = \"2.0.0\"\n",
+            false,
+        ),
+        ("rebar.config", "{deps, [{cowboy, \"2.12.0\"}]}.\n", true),
+        ("rebar.config", "{erl_opts, [debug_info]}.\n", false),
+        ("package.json", "{", true),
+    ] {
+        let harness = hubless("manifest");
+        let path = format!("app/{manifest}");
+        harness.write_source(&path, text);
+        if declares {
+            assert_uncovered(&harness, &path);
+        } else {
+            assert_clean(&harness, text);
+        }
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_lock_dx_cannot_reach_directly_is_an_error() {
+    use std::os::unix::fs::symlink;
+    let lock = Ecosystem::Cargo.lockfile();
+
+    let linked = hubless("linked");
+    linked.write_source("locks/rust.txt", "");
+    symlink("locks/rust.txt", linked.workspace.join(lock)).expect("link");
+    assert_uncovered(&linked, lock);
+
+    let nested = hubless("nested");
+    nested.write_source(&format!("tools/bazel-helper/{lock}"), "");
+    assert_uncovered(&nested, &format!("tools/bazel-helper/{lock}"));
+}
+
+#[test]
+fn excluded_and_ignored_files_are_not_audited() {
+    let lock = Ecosystem::Cargo.lockfile();
+    let excluded = hubless("excluded");
+    excluded.write_source("dx.toml", "[scope]\nexclude = [\"//examples/...\"]\n");
+    excluded.write_source(&format!("examples/app/{lock}"), "");
+    assert_clean(&excluded, "excluded");
+    excluded.write_source(&format!("app/{lock}"), "");
+    assert_uncovered(&excluded, &format!("app/{lock}"));
+
+    let ignored = hubless("ignored");
+    ignored.write_source(&format!("out/{lock}"), "");
+    for _ in 0i32..4i32 {
+        ignored.query.script_git(0, "out/\0");
+    }
+    assert_clean(&ignored, "ignored");
 }
 
 #[test]

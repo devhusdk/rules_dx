@@ -1,9 +1,10 @@
 use crate::DepcheckError;
 use crate::consistency;
 use crate::dep_key::normalize_dep_key;
+use crate::ecosystem::jvm;
 use crate::usage;
 use alloc::collections::BTreeSet;
-use dx_ecosystems::Language;
+use dx_ecosystems::{Ecosystem, Language};
 use std::path::Path;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -51,6 +52,23 @@ pub fn declared(eco: Language, manifest: &Path) -> Result<Vec<DeclaredDep>, Depc
         });
     }
     Ok(out)
+}
+
+#[inline]
+pub fn declares_any(ecosystem: Ecosystem, manifest: &Path) -> Result<bool, DepcheckError> {
+    if ecosystem == Ecosystem::Maven {
+        return jvm::declares(manifest);
+    }
+    for language in Language::ALL {
+        if language.ecosystems().contains(&ecosystem)
+            && consistency::load_manifest(language, manifest)?
+                .values()
+                .any(|dep| !dep.peer)
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 #[inline]
@@ -163,7 +181,6 @@ fn string_list(value: Option<&toml::Value>) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dx_ecosystems::Ecosystem;
     use dx_test_scratch::write_file;
 
     #[test]

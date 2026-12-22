@@ -26,6 +26,46 @@ pub fn load(workspace: &Path) -> Result<Option<Registry>, DependencySetsError> {
 }
 
 #[inline]
+pub fn unlocked_hubs(workspace: &Path) -> Result<Vec<(Ecosystem, String)>, DependencySetsError> {
+    let read = |rel: &str| fs::read_to_string(workspace.join(rel));
+    let Some(root) = if_exists(read(MODULE_BAZEL)).map_err(read_failed(MODULE_BAZEL))? else {
+        return Ok(Vec::new());
+    };
+    let hub = |error: dx_module_bazel::ModuleError| module_failure(error.to_string());
+    let mut hubs = Vec::new();
+    for module in &modules_of(&root, &read)? {
+        for cargo in module.cargo_hubs().map_err(hub)? {
+            if cargo.cargo_lock.is_none() || cargo.cargo_toml.is_none() {
+                hubs.push((Ecosystem::Cargo, cargo.name.to_owned()));
+            }
+        }
+        for name in module.maven_unlocked().map_err(hub)? {
+            hubs.push((Ecosystem::Maven, name.to_owned()));
+        }
+        for npm in module.npm_translate_locks().map_err(hub)? {
+            if npm.pnpm_lock.is_none() {
+                hubs.push((Ecosystem::Npm, npm.name.to_owned()));
+            }
+        }
+    }
+    Ok(hubs)
+}
+
+fn modules_of(
+    root: &str,
+    read: &dyn Fn(&str) -> io::Result<String>,
+) -> Result<Vec<dx_module_bazel::ModuleFile>, DependencySetsError> {
+    let read_include = |label: &str| {
+        let rel = dx_module_bazel::include_rel("", label).map_err(module_failure)?;
+        read(&rel).map_err(read_or(&rel, |error| {
+            module_failure(format!("{rel}: {error}"))
+        }))
+    };
+    dx_module_bazel::load_with_includes(root, &read_include)
+        .map_err(|error| error.into_error(module_failure))
+}
+
+#[inline]
 pub fn discover(
     root: &str,
     read: &dyn Fn(&str) -> io::Result<String>,
@@ -42,15 +82,7 @@ pub fn discover_with_dirs(
     dirs: &dyn Fn(&str) -> io::Result<Vec<String>>,
     files: &dyn Fn(&str) -> io::Result<Vec<String>>,
 ) -> Result<Option<Registry>, DependencySetsError> {
-    let module_error = |detail: String| DependencySetsError::Module { detail };
-    let read_include = |label: &str| {
-        let rel = dx_module_bazel::include_rel("", label).map_err(module_error)?;
-        read(&rel).map_err(read_or(&rel, |error| {
-            module_error(format!("{rel}: {error}"))
-        }))
-    };
-    let modules = dx_module_bazel::load_with_includes(root, &read_include)
-        .map_err(|error| error.into_error(module_error))?;
+    let modules = modules_of(root, read)?;
     let mut sets = Vec::new();
     for module in &modules {
         module_sets(module, read, dirs, files, &mut sets)?;

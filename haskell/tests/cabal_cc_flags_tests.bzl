@@ -33,7 +33,6 @@ def _library_impl(env, actions):
     asserts.false(env, "--ghc-option=-optl" + _TRIPLE in args, "want no executable link flags for the shared library in %s" % args)
 
 _CONFIG = {
-    "//command_line_option:extra_execution_platforms": [str(Label("//tools/platforms:linux_x86_64"))],
     "//command_line_option:platforms": [str(Label("//tools/platforms:linux_x86_64_musl"))],
 }
 

@@ -7,7 +7,7 @@ use dx_path_resolve::lookup;
 use dx_plan::args::Invocation;
 use dx_plan::resolve::QueryRunner;
 use dx_process::Runner;
-use dx_process::root_lock::ROOT_LOCK;
+use dx_process::root_lock::{ROOT_LOCK, require_workspace_registries};
 use dx_process_core::{launcher_argv0, state_loss, with_program};
 use dx_worktree::bazelisk;
 use std::ffi::{OsStr, OsString};
@@ -36,6 +36,11 @@ pub(super) fn refresh_lock(
     locked: bool,
 ) -> Result<(), DxError> {
     let place = || Some(Location::new(ROOT_LOCK));
+    if locked {
+        require_workspace_registries(workspace).map_err(|error| {
+            DxError::new(error.kind(), format!("{ROOT_LOCK} not refreshed: {error}"))
+        })?;
+    }
     let mode = if locked { "update" } else { "off" };
     let head = invocation.bazel_head().with_options(Vec::new());
     let mut argv = with_program(bazel, head.argv("mod"));

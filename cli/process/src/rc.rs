@@ -36,6 +36,7 @@ const SHM_DIR: &str = "/dev/shm";
 const SHM_MIN_FREE_BYTES: u64 = 8 << 30u32;
 const WORKER_LIMIT_FLAG: &str = "--experimental_total_worker_memory_limit_mb";
 const PRESET_WORKER_LIMIT_MB: &str = "4096";
+const REGISTRY_FLAG: &str = "--registry";
 const PROFILE_FLAG: &str = "--profile";
 const EXECUTION_LOG_FLAG: &str = "--execution_log_compact_file";
 const EXECUTION_LOG_FLAGS: [&str; 3] = [
@@ -1043,6 +1044,44 @@ pub fn downloader_config(
         .map(|value| import_path(value, workspace))
 }
 
+fn registries(lines: &[dx_rc::Line]) -> Vec<String> {
+    let options = dx_rc::effective_options(lines, "mod", &[]);
+    options
+        .iter()
+        .enumerate()
+        .filter_map(|(index, option)| {
+            let next = options.get(index.saturating_add(1)).map(String::as_str);
+            flag_value(option, next, REGISTRY_FLAG).map(|url| unquote(url).to_owned())
+        })
+        .collect()
+}
+
+#[must_use]
+#[inline]
+pub fn outside_registry(
+    env_get: &dyn Fn(&str) -> Option<String>,
+    workspace: &Path,
+    read_file: &dyn Fn(&Path) -> Option<String>,
+) -> Option<String> {
+    let every = dx_rc::load_rc(env_get, workspace, read_file, true, &[]);
+    let own = dx_rc::load_rc(env_get, workspace, read_file, false, &[]);
+    let wanted = registries(&own);
+    let used = registries(&every);
+    if used == wanted || (!wanted.is_empty() && used.starts_with(&wanted)) {
+        return None;
+    }
+    let own_files: HashSet<&Path> = own.iter().map(dx_rc::Line::source).collect();
+    every
+        .iter()
+        .filter(|line| !own_files.contains(line.source()))
+        .find(|line| {
+            line.tokens()
+                .iter()
+                .any(|token| sets_flag(token, REGISTRY_FLAG))
+        })
+        .map(|line| format!("{}:{}", line.source().display(), line.number()))
+}
+
 const OVERRIDE_FLAGS: [&str; 3] = [
     "--override_module",
     "--override_repository",
@@ -1072,7 +1111,7 @@ pub fn resolution_paths(
                 return None;
             }
             let next = tokens.get(index.saturating_add(1)).map(String::as_str);
-            if flag_value(token, next, "--registry")
+            if flag_value(token, next, REGISTRY_FLAG)
                 .is_some_and(|url| unquote(url).starts_with("file:"))
             {
                 return None;

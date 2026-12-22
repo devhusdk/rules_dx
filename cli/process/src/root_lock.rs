@@ -1,8 +1,9 @@
 #[cfg(test)]
 #[path = "root_lock_tests.rs"]
 mod root_lock_tests;
-use crate::{BazelHead, Runner};
+use crate::{BazelHead, Runner, rc};
 use dx_error::ErrorKind;
+use std::env;
 use std::fs;
 use std::io;
 use std::path::Path;
@@ -45,6 +46,10 @@ pub enum Tidiness {
 pub enum RefreshError {
     #[error("`{argv}` exited {code}")]
     Exited { argv: String, code: i32 },
+    #[error(
+        "{at} sets --registry outside the workspace, and {ROOT_LOCK} would record that registry for everyone; list the registries this repository uses in its .bazelrc, such as `common --registry=https://bcr.bazel.build`"
+    )]
+    OutsideRegistry { at: String },
     #[error("cannot read {path}: {message}")]
     Read {
         kind: ErrorKind,
@@ -70,7 +75,9 @@ impl RefreshError {
         match *self {
             Self::Read { kind, .. } | Self::Spawn { kind, .. } => kind,
             Self::Restore { .. } => ErrorKind::Infra,
-            Self::Exited { .. } | Self::Signaled { .. } => ErrorKind::Failure,
+            Self::Exited { .. } | Self::OutsideRegistry { .. } | Self::Signaled { .. } => {
+                ErrorKind::Failure
+            }
         }
     }
 }
@@ -100,6 +107,15 @@ fn read(path: &Path) -> Result<Option<Vec<u8>>, RefreshError> {
 }
 
 #[inline]
+pub fn require_workspace_registries(workspace: &Path) -> Result<(), RefreshError> {
+    if !rc::current().read_user_rc {
+        return Ok(());
+    }
+    rc::outside_registry(&|name| env::var(name).ok(), workspace, &rc::read_file)
+        .map_or(Ok(()), |at| Err(RefreshError::OutsideRegistry { at }))
+}
+
+#[inline]
 pub fn refresh(
     runner: &dyn Runner,
     workspace: &Path,
@@ -109,6 +125,7 @@ pub fn refresh(
     let Some(before) = read(&path)? else {
         return Ok(RootLock::Absent);
     };
+    require_workspace_registries(workspace)?;
     let argv = argv(head);
     let joined = argv.join(" ");
     let status = runner
@@ -214,6 +231,9 @@ pub fn tidy(
     }
     if before.is_empty() {
         return Ok(Tidiness::Absent);
+    }
+    if apply {
+        require_workspace_registries(workspace)?;
     }
     let mut argv = head.argv("mod");
     argv.extend([

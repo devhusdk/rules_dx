@@ -1,6 +1,7 @@
-use super::{Machine, ws_policy};
+use super::{Machine, SYSTEM_RC, ws_policy};
 use crate::rc::{
-    ResolutionPaths, VerbMask, decode, downloader_config, read_file, resolution_paths,
+    ResolutionPaths, VerbMask, decode, downloader_config, outside_registry, read_file,
+    resolution_paths,
 };
 use dx_rc::import_path;
 use dx_testing::cli::strings;
@@ -361,5 +362,88 @@ fn a_config_is_defined_by_any_rc_file_bazel_reads_for_the_verb() {
             expected,
             "{files:?}"
         );
+    }
+}
+
+#[test]
+fn a_registry_from_outside_the_workspace_is_named_unless_the_workspace_lists_its_own_first() {
+    let mirror = "# mine\ncommon --registry=file:///mirror\n";
+    let private = "common --registry=file:///private\n";
+    let home_rc = Path::new("/home/u").join(".bazelrc");
+    let home_line = format!("{}:2", home_rc.display());
+    let system_line = format!("{SYSTEM_RC}:2");
+    let cases: [(&str, RcFiles<'_>, Option<&str>); 12] = [
+        (
+            "no registry",
+            &[("/home/u/.bazelrc", "common --jobs=4\n")],
+            None,
+        ),
+        (
+            "home mirror",
+            &[("/home/u/.bazelrc", mirror)],
+            Some(&home_line),
+        ),
+        (
+            "home mirror as two words",
+            &[("/home/u/.bazelrc", "\nmod --registry file:///mirror\n")],
+            Some(&home_line),
+        ),
+        ("system mirror", &[(SYSTEM_RC, mirror)], Some(&system_line)),
+        ("private registry", &[("/ws/.bazelrc", private)], None),
+        (
+            "private registry before the home mirror",
+            &[("/ws/.bazelrc", private), ("/home/u/.bazelrc", mirror)],
+            None,
+        ),
+        (
+            "private registry in user.bazelrc",
+            &[
+                ("/ws/.bazelrc", "try-import %workspace%/user.bazelrc\n"),
+                ("/ws/user.bazelrc", private),
+                ("/home/u/.bazelrc", mirror),
+            ],
+            None,
+        ),
+        (
+            "system mirror before the private registry",
+            &[("/ws/.bazelrc", private), (SYSTEM_RC, mirror)],
+            Some(&system_line),
+        ),
+        (
+            "the same registry in both",
+            &[("/ws/.bazelrc", private), (SYSTEM_RC, private)],
+            None,
+        ),
+        (
+            "a registry for build only",
+            &[("/home/u/.bazelrc", "build --registry=file:///mirror\n")],
+            None,
+        ),
+        (
+            "an unused config",
+            &[("/home/u/.bazelrc", "common:m --registry=file:///mirror\n")],
+            None,
+        ),
+        (
+            "a used config",
+            &[(
+                "/home/u/.bazelrc",
+                "common --config=m\ncommon:m --registry=file:///mirror\n",
+            )],
+            Some(&home_line),
+        ),
+    ];
+    for (name, files, expected) in cases {
+        let machine = files
+            .iter()
+            .fold(Machine::local(), |machine, (path, text)| {
+                machine.file(path, text)
+            });
+        let found = outside_registry(
+            &|key| machine.env.get(key).cloned(),
+            Path::new("/ws"),
+            &|path| machine.files.get(path).cloned(),
+        );
+        assert_eq!(found.as_deref(), expected, "{name}");
     }
 }

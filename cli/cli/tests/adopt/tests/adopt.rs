@@ -329,3 +329,50 @@ fn init_is_idempotent_beside_the_manifest_of_one_language() {
         assert_init_is_idempotent_beside(name, text);
     }
 }
+
+#[test]
+fn a_home_registry_never_reaches_the_lock_and_a_workspace_registry_stays() {
+    let mirror = "common --registry=file:///mirror\n";
+    let private = "common --registry=file:///private\n";
+    for (name, workspace_rc, words, written) in [
+        ("mirror", "", &["lock"][..], false),
+        ("mirror-generate", "", &["generate", "--apply"][..], false),
+        ("private", private, &["lock"][..], true),
+        (
+            "private-generate",
+            private,
+            &["generate", "--apply"][..],
+            true,
+        ),
+    ] {
+        let (_guard, root, home) = setup(&format!("adopt-registry-{name}"));
+        write(&root.join("MODULE.bazel"), "module(name = \"app\")\n");
+        write(&root.join("BUILD.bazel"), "");
+        write(&root.join("MODULE.bazel.lock"), "{}\n");
+        write(&root.join(".bazelrc"), workspace_rc);
+        write(&home.join(".bazelrc"), mirror);
+        let log = home.join("bazel.log");
+        write(&log, "");
+        let log_path = log.display().to_string();
+        let out = dx_with_env(
+            &root,
+            &home,
+            words,
+            &[("BAZEL_TEST", ""), ("DX_FAKE_BAZEL_LOG", &log_path)],
+        );
+        let updates = read(&log).contains("--lockfile_mode=update");
+        assert_eq!(updates, written, "{name}: {}", out.stderr);
+        let line = format!("{}:1", home.join(".bazelrc").display());
+        assert_eq!(
+            out.stderr.contains(&line),
+            !written,
+            "{name}: {}",
+            out.stderr
+        );
+        if !written {
+            assert_eq!(out.code, 1i32, "{name}: {}", out.stderr);
+        }
+        assert_eq!(read(&root.join("MODULE.bazel.lock")), "{}\n", "{name}");
+        assert_eq!(read(&root.join(".bazelrc")), workspace_rc, "{name}");
+    }
+}

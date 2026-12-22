@@ -18,6 +18,18 @@ dx lock [--check]
 
 `dx lock` runs `bazel mod deps --lockfile_mode=update` and keeps the refreshed file. `dx lock --check` runs `bazel mod deps --lockfile_mode=error`, never writes, and exits `1` when the lock is stale.
 
+### Registries
+
+The lock records the registry of every module, so it must not depend on one machine. When `~/.bazelrc`, the system `bazel.bazelrc` or a file in `BAZELRC` sets `--registry`, every dx command that would write `MODULE.bazel.lock` stops, leaves the lock alone and names the file and line. To go on, list the registries this repository uses in its `.bazelrc`:
+
+```text
+common --registry=https://bcr.bazel.build
+```
+
+- Bazel asks the registries in order, and a registry from `~/.bazelrc` comes after yours. dx then writes the lock as usual. A module that none of your registries has still comes from the one in `~/.bazelrc`.
+- A registry in the system file comes before yours. Remove it there, or list the same registries first in the repository's `.bazelrc`.
+- dx never adds a registry itself.
+
 ## Flags
 
 | Flag | What it does |
@@ -45,7 +57,7 @@ dx lock: MODULE.bazel.lock is current
 
 JSON emits `command_started`, one `notice` with `path` set to `MODULE.bazel.lock`, then `command_finished`. The notice code is `lock_updated` or `lock_current`.
 
-With `--check`, Bazel exit `48` emits a `lock_stale` error. That includes a stale lock and an error in `MODULE.bazel`. A missing lock emits `lock_missing`. Any other non-zero Bazel exit, such as a failed download or an unreachable registry, emits `lock_failed`, as does a Bazel that cannot start or is stopped by a signal. Without `--check`, any failed Bazel run emits `lock_failed`.
+With `--check`, Bazel exit `48` emits a `lock_stale` error. That includes a stale lock and an error in `MODULE.bazel`. A missing lock emits `lock_missing`. Any other non-zero Bazel exit, such as a failed download or an unreachable registry, emits `lock_failed`, as does a Bazel that cannot start or is stopped by a signal. Without `--check`, any failed Bazel run emits `lock_failed`, as does a [registry from outside the workspace](#registries).
 
 `dx lock` writes no reports.
 
@@ -54,6 +66,6 @@ With `--check`, Bazel exit `48` emits a `lock_stale` error. That includes a stal
 | Code | Meaning |
 | --- | --- |
 | `0` | The lock is current, or `dx lock` updated it. |
-| `1` | With `--check`, the lock is stale. There is no `MODULE.bazel.lock`. Bazel failed. |
+| `1` | With `--check`, the lock is stale. There is no `MODULE.bazel.lock`. Bazel failed. A file outside the workspace sets `--registry`. |
 | `2` | Usage error, including any scope or `--apply`. |
 | `3` | dx could not lock the [worktree slot](worktree.md) it runs in. |

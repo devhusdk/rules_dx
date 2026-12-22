@@ -87,6 +87,9 @@ there. To find where you started, read `BUILD_WORKING_DIRECTORY`:
 cd "$BUILD_WORKING_DIRECTORY"
 ```
 
+When you pipe or capture the stdout of `dx run`, you get only what the program
+writes. What the build writes goes to stderr.
+
 ## Outputs and logs
 
 - Build outputs: `bazel-bin/<package>/<target>`.

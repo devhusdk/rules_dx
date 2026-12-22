@@ -297,7 +297,8 @@ impl Runner for RealGitleaks {
         cwd: &Path,
         env: &[(&str, &str)],
     ) -> io::Result<ChildStatus> {
-        dx_process::runner::BinaryLauncher::new(false, |_| {}).run_hermetic(argv, cwd, env)
+        dx_process::runner::BinaryLauncher::new(dx_process::runner::InheritStdout::Never, |_| {})
+            .run_hermetic(argv, cwd, env)
     }
 }
 

@@ -2244,6 +2244,7 @@ single_version_override(
     patch_strip = 1,
     patches = [
         "//patches/bazel_linux_packages:compressed_downloads.patch",
+        "//patches/bazel_linux_packages:macos_host.patch",
     ],
     version = "0.5.0",
 )
@@ -2297,6 +2298,7 @@ use_repo(
     "dx_swift_libs_linux_x86_64",
     "dx_swift_linux_aarch64",
     "dx_swift_linux_x86_64",
+    "dx_swift_macos_aarch64",
     "dx_swift_toolchain_impl",
     "dx_swift_windows_aarch64",
     "dx_swift_windows_x86_64",

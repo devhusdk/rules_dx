@@ -63,6 +63,7 @@ def versions_contract_tests(name):
             expect_equal("cuda pin urls sit under their cell platform", cuda_pin_urls_match_platform, [True] * len(cuda_pin_urls_match_platform)),
             expect_equal("cuda redist url names the redist version", _DATA["dx_cuda"]["archives"]["redist_manifest"]["urls"][0].endswith("redistrib_" + _CUDA_REDIST_VERSION + ".json"), True),
             expect_equal("swift linux pins.json follows canonical", _PINS["dx_swift_format"]["swift_linux"]["version"], _SWIFT_VERSION),
+            expect_equal("swift macos pins.json follows canonical", _PINS["dx_swift_format"]["swift_macos"]["version"], _SWIFT_VERSION),
             expect_equal("swift windows pins.json follows canonical", _PINS["dx_swift_format"]["swift_windows"]["version"], _SWIFT_VERSION),
             expect_equal("ruby pins.json follows canonical", _DATA["dx_ruby"]["portable_ruby"]["version"], _RUBY_VERSION),
         ],

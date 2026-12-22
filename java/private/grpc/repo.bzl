@@ -2,6 +2,7 @@
 
 load("//core:deb_closure.bzl", "deb_closure")
 load("//core:fetch.bzl", "fetch_pin")
+load("//core:ghcr.bzl", "fetch_cell")
 load("//core:host.bzl", "host_cell")
 
 visibility("private")
@@ -35,7 +36,7 @@ def _link_closure(rctx, binary, packages):
     if host not in patchelf_pins:
         fail("{}: the Linux grpc-java plugin gets its RPATH from patchelf, which is pinned for {} hosts only, not {}".format(rctx.name, ", ".join(sorted(patchelf_pins)), host))
     patchelf_pin = patchelf_pins[host]
-    fetch_pin(rctx, patchelf_pin, output = _PATCHELF)
+    fetch_cell(rctx, patchelf_pin, output = _PATCHELF)
     deb_closure(rctx, lambda package: package.urls, packages, _CLOSURE_DIR)
     result = rctx.execute([rctx.path(_PATCHELF + "/" + patchelf_pin["binary"]), "--force-rpath", "--set-rpath", "$ORIGIN/" + _CLOSURE_LIB, binary])
     if result.return_code != 0:

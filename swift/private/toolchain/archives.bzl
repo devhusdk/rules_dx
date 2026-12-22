@@ -60,16 +60,9 @@ filegroup(
 )
 """
 
-SWIFT_LINUX_TOOLS = [
-    "ld",
-    "llvm-cov",
-    "llvm-objdump",
-    "llvm-profdata",
-    "swift",
-    "swift-autolink-extract",
-    "swift-symbolgraph-extract",
-    "swiftc",
-]
+SWIFT_DRIVER_TOOLS = ["swift-autolink-extract", "swift-symbolgraph-extract", "swiftc"]
+
+SWIFT_LINUX_TOOLS = ["ld", "llvm-cov", "llvm-objdump", "llvm-profdata", "swift"] + SWIFT_DRIVER_TOOLS
 
 _TARGET_ONLY_DELETED = ["usr/bin", "usr/include", "usr/lib/swift/host", "usr/libexec", "usr/local", "usr/share"]
 
@@ -79,7 +72,7 @@ _TARGET_ONLY_STUBS = SWIFT_LINUX_TOOLS + ["swift-driver", "swift-format", "swift
 
 def swift_target_only_stub(tool, cell):
     """Returns the script that stands in for one tool of a target-only repository and names why it cannot run."""
-    return "#!/bin/sh\necho '{tool}: the Swift toolchain of {cell} holds only its target runtime on a host of another cpu, so its tools are not fetched; run this action on a {cell} host.' >&2\nexit 1\n".format(
+    return "#!/bin/sh\necho '{tool}: the Swift toolchain of {cell} holds only its target runtime on this host, which cannot run its tools; run this action on a {cell} host.' >&2\nexit 1\n".format(
         tool = tool,
         cell = cell,
     )
@@ -167,9 +160,9 @@ swift_linux_repo = repository_rule(
         "cell": attr.string(mandatory = True, values = ["linux_arm64", "linux_x86_64"]),
         "libs": attr.label(mandatory = True, doc = "A file of the libraries repository whose `host_libs` are copied in for the tools to load."),
         "sha256": attr.string(mandatory = True),
-        "target_only": attr.bool(doc = "Keeps only the runtime, modules and clang resources a build for this cell reads, for a Linux host of the other cpu that cannot run the cell's tools; each tool is a script that fails naming that cause."),
+        "target_only": attr.bool(doc = "Keeps only the runtime, modules and clang resources a build for this cell reads, for a host that cannot run the cell's tools; each tool is a script that fails naming that cause."),
         "urls": attr.string_list(mandatory = True),
         "version": attr.string(mandatory = True),
     },
-    doc = "The sha256-pinned swift.org Ubuntu 22.04 toolchain, with the host libraries of its sysroot; target-only on a Linux host of the other cpu.",
+    doc = "The sha256-pinned swift.org Ubuntu 22.04 toolchain, with the host libraries of its sysroot; target-only on a host of another cell.",
 )

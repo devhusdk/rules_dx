@@ -90,6 +90,7 @@
       "sources/tree_sitter_pkl",
       "sources/write_good",
       "tools/actionlint",
+      "tools/ast_grep",
       "tools/bicep",
       "tools/biome",
       "tools/buf",
@@ -226,6 +227,7 @@
       "archives/dx_flatbuffers_rust"
     ],
     "fortran/pins.json": [
+      "archives/flang",
       "archives/flang_rt",
       "archives/rules_fortran",
       "cells"

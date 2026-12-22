@@ -50,7 +50,9 @@ Without it, Bazel uses the SDK that `rules_go` registers.
 
 cgo builds C sources, and C++ through `cdeps` behind a C ABI. It works with
 LLVM, the default, and with GCC on Linux x86_64 and arm64. Under GCC,
-libstdc++ links statically. cgo does not work on Windows or with MSVC.
+libstdc++ links statically. The
+[support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html)
+lists the platforms where cgo does not build, and why.
 
 cgo needs a GNU-style C++ driver. With `cgo = True`, an MSVC or clang-cl
 toolchain fails at analysis, the step where Bazel reads BUILD files before it

@@ -5,7 +5,7 @@ mod tests {
     use alloc::collections::{BTreeMap, BTreeSet};
 
     use dx_families as _;
-    use dx_lock::{Archive, Lock, Package, SCHEMA};
+    use dx_lock::{Archive, Error, Lock, Package, SCHEMA};
     use dx_lock_testing::TempDir;
     use haskell_lock::{
         Freeze, GhcTree, Revisions, StackLock, StackPackage, boot_versions, check_stack_pins,
@@ -17,6 +17,7 @@ mod tests {
     use std::env;
     use std::env::consts::EXE_SUFFIX;
     use std::fs;
+    use std::path::Path;
 
     const SPLITMIX: &[u8] = b"name: splitmix\nversion: 0.1.1\n";
     const RANDOM_0: &[u8] = b"name: random\nversion: 1.2.1\n";
@@ -37,6 +38,15 @@ mod tests {
             writer.add_file(path, bytes).expect("append");
         }
         writer.finish().expect("tar")
+    }
+
+    #[track_caller]
+    fn assert_refused<T>(case: &str, result: Result<T, Error>, wanted: &str) {
+        let error = result.err().map(|error| error.to_string());
+        assert!(
+            error.as_ref().is_some_and(|text| text.contains(wanted)),
+            "{case}: {error:?}"
+        );
     }
 
     const GHC: &str = r#"{"platforms": {
@@ -100,20 +110,27 @@ mod tests {
 
     #[test]
     fn a_hackage_package_without_a_revision_fails() {
-        let error = packages(
-            &BTreeMap::from(both(&plan()).map(|(cell, plan)| (cell.to_owned(), plan))),
-            &BTreeSet::from(["linux_x86_64", "windows_x86_64"]),
-            &Revisions::new(),
-        )
-        .expect_err("no revision");
-        assert!(error.to_string().contains("random-1.2.1"), "{error}");
+        let locked = |plan: Value| {
+            packages(
+                &BTreeMap::from([("linux_x86_64".to_owned(), plan)]),
+                &BTreeSet::from(["linux_x86_64"]),
+                &Revisions::new(),
+            )
+        };
+        assert_refused(
+            "no revision",
+            locked(plan()),
+            "no index entry matches the .cabal of random-1.2.1",
+        );
+        assert_refused("no plan", locked(json!({})), "no install-plan");
     }
 
     #[test]
     fn the_index_state_comes_from_the_project() {
         let project = "packages: .\nindex-state: 2026-10-01T00:00:00Z\n";
         assert_eq!(index_state(project).expect("state"), "2026-10-01T00:00:00Z");
-        assert!(index_state("packages: .\n").err().is_some());
+        let commented = "packages: .\n-- index-state: 2026-10-01T00:00:00Z\n";
+        assert_refused("commented", index_state(commented), "pins no index-state");
     }
 
     fn configured(name: &str, component: &str, depends: &[&str], tools: &[&str]) -> Value {
@@ -266,12 +283,27 @@ mod tests {
             Some(SETTINGS.replace("x86_64-unknown-linux", "aarch64-apple-darwin"))
         );
         assert_eq!(target_settings("[]", "aarch64-apple-darwin"), None);
+        let bindist = scratch();
+        write_bindist(bindist.path(), "[]");
+        let tree = GhcTree::new(
+            bindist.path().to_owned(),
+            "9.12.5",
+            bindist.path().join("tree"),
+        )
+        .expect("tree");
+        let platform = locked_ghc(GHC)
+            .expect("ghc")
+            .platforms
+            .remove("linux_x86_64")
+            .expect("cell");
+        assert_refused(
+            "settings without a target",
+            tree.target(&platform),
+            "names no target platform string",
+        );
     }
 
-    #[test]
-    fn a_ghc_tree_holds_one_platform_at_a_time() {
-        let scratch = scratch();
-        let bindist = scratch.path().join("bindist");
+    fn write_bindist(bindist: &Path, settings: &str) {
         let ghc = format!("ghc-9.12.5{EXE_SUFFIX}");
         let ghc_pkg = format!("ghc-pkg-9.12.5{EXE_SUFFIX}");
         for (path, text) in [
@@ -279,12 +311,17 @@ mod tests {
             (format!("bin/{ghc_pkg}"), "ghc-pkg"),
             ("lib/llvm-targets".to_owned(), "targets"),
             ("lib/package.conf.d/host-1.conf".to_owned(), "name: host"),
-            ("lib/settings".to_owned(), SETTINGS),
+            ("lib/settings".to_owned(), settings),
         ] {
-            let file = bindist.join(path);
-            fs::create_dir_all(file.parent().expect("parent")).expect("directory");
-            fs::write(file, text).expect("file");
+            dx_testing::write(&bindist.join(path), text);
         }
+    }
+
+    #[test]
+    fn a_ghc_tree_holds_one_platform_at_a_time() {
+        let scratch = scratch();
+        let bindist = scratch.path().join("bindist");
+        write_bindist(&bindist, SETTINGS);
         let root = scratch.path().join("tree");
         let tree = GhcTree::new(bindist, "9.12.5", root.clone()).expect("tree");
         let read = |path: &str| fs::read_to_string(root.join(path)).expect("file");
@@ -424,11 +461,39 @@ mod tests {
             }],
             schema: SCHEMA,
         };
-        let error = fetch_packages(PROJECT, scratch().path(), Some(&old), &|url| {
+        let fetched = fetch_packages(PROJECT, scratch().path(), Some(&old), &|url| {
             Ok(tarball(url))
-        })
-        .expect_err("sha256 mismatch");
-        assert!(error.to_string().contains("a-1.tar.gz"), "{error}");
+        });
+        assert_refused(
+            "sha256 mismatch",
+            fetched,
+            &format!(
+                "https://example.com/a-1.tar.gz has the sha256 {}, the lock has {}",
+                dx_digest::sha256_hex(&tarball("https://example.com/a-1.tar.gz")),
+                "0".repeat(64)
+            ),
+        );
+    }
+
+    #[test]
+    fn a_tarball_without_one_top_directory_names_its_url() {
+        let packed = |paths: &[&str]| {
+            let mut writer = dx_archive::TarWriter::new();
+            for path in paths {
+                writer.add_file(path, b"", 0o644).expect("append");
+            }
+            writer.finish().expect("tar.gz")
+        };
+        for (case, paths) in [
+            ("two directories", ["a-1/a.cabal", "b-1/b.cabal"].as_slice()),
+            ("no directory", ["a.cabal"].as_slice()),
+        ] {
+            assert_refused(
+                case,
+                fetch_packages(PROJECT, scratch().path(), None, &|_| Ok(packed(paths))),
+                "https://example.com/a-1.tar.gz: ",
+            );
+        }
     }
 
     #[test]
@@ -532,12 +597,33 @@ mod tests {
     }
 
     #[test]
-    fn a_stack_lock_without_sha256_pins_fails() {
-        let short_hash = stack_text("feed", &"1".repeat(64));
-        assert!(stack_lock(&short_hash).err().is_some());
-        let short_snapshot = stack_text(&"0".repeat(64), "abc");
-        assert!(stack_lock(&short_snapshot).err().is_some());
-        assert!(stack_lock("packages: []\nsnapshots: []\n").err().is_some());
+    fn a_stack_lock_without_usable_pins_names_the_entry() {
+        let digest = "0".repeat(64);
+        let cabal = "1".repeat(64);
+        for (case, text, wanted) in [
+            (
+                "a snapshot pin that is no sha256",
+                stack_text("feed", &cabal),
+                "https://example.invalid/lts.yaml has the pin \"feed\"",
+            ),
+            (
+                "an extra-dep pin that is no sha256",
+                stack_text(&digest, "abc"),
+                "split-0.2.5 has the pin \"abc\"",
+            ),
+            (
+                "an http snapshot",
+                stack_text(&digest, &cabal).replace("https:", "http:"),
+                "http://example.invalid/lts.yaml is not an https URL",
+            ),
+            (
+                "only the original of a snapshot",
+                "packages: []\nsnapshots:\n- original:\n    sha256: 0\n    url: https://example.invalid/lts.yaml\n".to_owned(),
+                "names no completed snapshot",
+            ),
+        ] {
+            assert_refused(case, stack_lock(&text), wanted);
+        }
     }
 
     #[test]
@@ -568,5 +654,148 @@ mod tests {
         let wanted = BTreeSet::from([("random".to_owned(), "1.2.1".to_owned())]);
         let error = revisions(index.as_slice(), &wanted).expect_err("dot dot");
         assert!(error.to_string().contains("'..'"), "{error}");
+    }
+
+    #[cfg(unix)]
+    mod resolver {
+        use super::*;
+        use dx_lock::{Resolution, Resolver as _, Scratch};
+        use haskell_lock::Cabal;
+
+        const FAKE_CABAL: &str = r#"#!/bin/sh
+here=${0%/*}
+case "$*" in
+  *update*)
+    /bin/mkdir -p "$CABAL_DIR/packages/hackage.haskell.org"
+    /bin/cp "$here/index.tar" "$CABAL_DIR/packages/hackage.haskell.org/01-index.tar"
+    printf '%s\n' "$4" > "$here/update"
+    exit 0 ;;
+esac
+cell=linux
+while read -r line; do
+  case $line in *mingw32*) cell=windows ;; esac
+done < "$PATH/../lib/settings"
+if [ -e "$here/$cell.error" ]; then
+  /bin/cat "$here/$cell.error" >&2
+  exit 1
+fi
+case "$*" in
+  *freeze)
+    if [ -e cabal.project.freeze ]; then /bin/cp cabal.project.freeze "$here/$cell.start"; fi
+    /bin/cp "$here/$cell.freeze" cabal.project.freeze ;;
+  *build*)
+    /bin/mkdir -p dist-newstyle/cache
+    /bin/cp "$here/$cell.json" dist-newstyle/cache/plan.json ;;
+esac
+"#;
+
+        const UNSOLVED: &str = "Error: [Cabal-7107]\nCould not resolve dependencies\n";
+
+        struct Run {
+            dir: TempDir,
+            result: Result<Resolution, Error>,
+            scratch: Scratch,
+        }
+
+        fn resolve(errors: &[(&str, &str)]) -> Run {
+            let dir = scratch();
+            let root = dir.path();
+            write_bindist(root, SETTINGS);
+            fs::write(root.join("index.tar"), index()).expect("index");
+            for (name, text) in [
+                ("ghc.json", GHC.to_owned()),
+                ("linux.freeze", FREEZE_LINUX.to_owned()),
+                ("linux.json", plan().to_string()),
+                ("windows.freeze", FREEZE_WINDOWS.to_owned()),
+                ("windows.json", plan().to_string()),
+            ]
+            .into_iter()
+            .chain(errors.iter().map(|&(name, text)| (name, text.to_owned())))
+            {
+                dx_testing::write(&root.join(name), text);
+            }
+            let cabal = root.join("cabal");
+            dx_testing::executable_script(&cabal, FAKE_CABAL);
+            let scratch = Scratch::new().expect("scratch");
+            fs::write(
+                scratch.set().join("cabal.project"),
+                "packages: .\nindex-state: 2026-10-01T00:00:00Z\n",
+            )
+            .expect("project");
+            let result = Cabal::new(
+                cabal,
+                root.join("bin/ghc"),
+                root.join("ghc.json"),
+                Vec::new(),
+            )
+            .resolve(&scratch, None);
+            Run {
+                dir,
+                result,
+                scratch,
+            }
+        }
+
+        fn platforms(resolution: &Resolution) -> Vec<(&str, Option<&Value>)> {
+            resolution
+                .packages
+                .iter()
+                .map(|package| (package.name.as_str(), package.extra.get("cabal_platforms")))
+                .collect()
+        }
+
+        #[test]
+        fn every_platform_is_solved_from_the_pins_of_the_ones_before() {
+            let run = resolve(&[]);
+            let resolution = run.result.expect("resolution");
+            assert_eq!(
+                platforms(&resolution),
+                [("happy", None), ("random", None), ("splitmix", None)]
+            );
+            let read = |name: &str| dx_testing::read(&run.dir.path().join(name));
+            assert_eq!(read("update").trim(), "--index-state=2026-10-01T00:00:00Z");
+            assert!(!run.dir.path().join("linux.start").exists());
+            assert_eq!(
+                read("windows.start").trim(),
+                Freeze::parse(FREEZE_LINUX).pins().trim()
+            );
+            let mut merged = Freeze::parse(FREEZE_LINUX);
+            merged.merge(Freeze::parse(FREEZE_WINDOWS));
+            assert_eq!(
+                dx_testing::read(&run.scratch.set().join("cabal.project.freeze")),
+                merged.text()
+            );
+            assert!(!run.scratch.set().join("dist-newstyle").exists());
+        }
+
+        #[test]
+        fn a_platform_that_cabal_cannot_solve_is_left_out_of_the_lock() {
+            let resolution = resolve(&[("windows.error", UNSOLVED)])
+                .result
+                .expect("resolution");
+            let linux = json!(["linux_x86_64"]);
+            assert_eq!(
+                platforms(&resolution),
+                ["happy", "random", "splitmix"].map(|name| (name, Some(&linux)))
+            );
+        }
+
+        #[test]
+        fn a_lock_without_any_plan_or_with_another_cabal_error_fails() {
+            for (case, errors, wanted) in [
+                (
+                    "no platform has a plan",
+                    [("linux.error", UNSOLVED), ("windows.error", UNSOLVED)].as_slice(),
+                    "Could not resolve dependencies",
+                ),
+                (
+                    "one platform fails otherwise",
+                    [("windows.error", "Error: [Cabal-7125]\nno network\n")].as_slice(),
+                    "no network",
+                ),
+            ] {
+                assert_refused(case, resolve(errors).result, wanted);
+            }
+        }
     }
 }

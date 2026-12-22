@@ -522,14 +522,14 @@ def _drop_build_system_files(ctx):
         if name in ["cmake", "pkgconfig"] or name.startswith("objects-") or name.endswith((".a", ".la", ".prl")):
             ctx.delete(entry)
 
-def _keep_sonames(ctx):
+def _keep_sonames(ctx, version):
     """Keeps each Qt library under its soname only: a copy of a link holds the whole library and nothing loads the other names."""
     if not ctx.path("lib").exists:
         return
     for library in ctx.path("lib").readdir():
-        if library.basename.endswith(".so." + QT_VERSION):
-            link = "lib/" + library.basename.removesuffix("." + QT_VERSION)
-            soname = link + "." + QT_VERSION.partition(".")[0]
+        if library.basename.endswith(".so." + version):
+            link = "lib/" + library.basename.removesuffix("." + version)
+            soname = link + "." + version.partition(".")[0]
             ctx.delete(link)
             ctx.delete(soname)
             ctx.rename(library, soname)
@@ -670,7 +670,7 @@ def qt_cell(ctx):
     _drop_build_system_files(ctx)
     _drop_other_sboms(ctx)
     if layout.os == "linux":
-        _keep_sonames(ctx)
+        _keep_sonames(ctx, version)
     if layout.os == "windows":
         _drop_windows_unlinked(ctx)
     if not base:

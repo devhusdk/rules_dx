@@ -30,6 +30,7 @@ workspace_policy(
         "//core/quality/configs/luals:config",
         "//core/quality/configs/mbake:config",
         "//core/quality/configs/staticcheck:config",
+        "//core/quality/configs/swiftlint:config",
     ],
     configs = [
         ":policy_rubocop_config",

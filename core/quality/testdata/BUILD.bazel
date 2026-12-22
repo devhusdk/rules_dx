@@ -1274,7 +1274,10 @@ quality_family(
     name = "tool_override_swift_family",
     family_id = "swift",
     format = ["swift_format"],
-    lint = ["swift_lint"],
+    lint = [
+        "swift_lint",
+        "swiftlint",
+    ],
     typecheck = ["swiftc"],
 )
 

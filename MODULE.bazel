@@ -2454,87 +2454,59 @@ use_repo(julia_pkg_dev, julia_app_deps = "julia_app_pkgs")
 
 julia_pkg = use_extension("//julia:extensions.bzl", "julia")
 julia_pkg.from_manifest(
-    name = "dx_julia_coverage",
-    lockfile = "//julia/private/coverage:Manifest.bazel.json",
-    platforms = JULIA_PLATFORMS,
-)
-julia_pkg.from_manifest(
-    name = "dx_julia_docs",
-    lockfile = "//julia/private/tools/docs:Manifest.bazel.json",
-    platforms = JULIA_PLATFORMS,
-)
-julia_pkg.from_manifest(
-    name = "dx_julia_format",
+    name = "dx_julia_tools",
     lockfile = "//julia/private/tools:Manifest.bazel.json",
-    platforms = JULIA_PLATFORMS,
-)
-julia_pkg.from_manifest(
-    name = "dx_julia_jet",
-    lockfile = "//julia/private/tools/jet:Manifest.bazel.json",
-    platforms = JULIA_PLATFORMS,
-)
-julia_pkg.from_manifest(
-    name = "dx_julia_lint",
-    lockfile = "//julia/private/tools/lint:Manifest.bazel.json",
     platforms = JULIA_PLATFORMS,
 )
 julia_pkg.pkg_annotation(
     dep = "Preferences",
     patch_args = ["-p1"],
     patches = ["//julia/private/tools/patches:Preferences.patch"],
-    version = "=1.5.0",
-)
-julia_pkg.pkg_annotation(
-    dep = "Preferences",
-    patch_args = ["-p1"],
-    patches = ["//julia/private/tools/patches:Preferences_1_6.patch"],
-    version = "=1.6.1",
 )
 julia_pkg.pkg_annotation(
     dep = "Documenter",
     patch_args = ["-p1"],
-    patches = ["//julia/private/tools/docs/patches:Documenter.patch"],
+    patches = ["//julia/private/tools/patches:Documenter.patch"],
 )
 julia_pkg.pkg_annotation(
     dep = "StructUtils",
     patch_args = ["-p1"],
-    patches = ["//julia/private/tools/docs/patches:StructUtils.patch"],
+    patches = ["//julia/private/tools/patches:StructUtils.patch"],
 )
 julia_pkg.pkg_annotation(
     dep = "JET",
     patch_args = ["-p1"],
     patches = [
-        "//julia/private/tools/jet/patches:JET.patch",
-        "//julia/private/tools/jet/patches:JET_docs.patch",
+        "//julia/private/tools/patches:JET.patch",
+        "//julia/private/tools/patches:JET_docs.patch",
     ],
 )
 julia_pkg.pkg_annotation(
     dep = "MacroTools",
     patch_args = ["-p1"],
-    patches = ["//julia/private/tools/jet/patches:MacroTools.patch"],
+    patches = ["//julia/private/tools/patches:MacroTools.patch"],
 )
 julia_pkg.pkg_annotation(
     dep = "ExceptionUnwrapping",
     patch_args = ["-p1"],
-    patches = ["//julia/private/tools/lint/patches:ExceptionUnwrapping.patch"],
+    patches = ["//julia/private/tools/patches:ExceptionUnwrapping.patch"],
 )
 julia_pkg.pkg_annotation(
     dep = "CommonMark",
     patch_args = ["-p1"],
-    patches = ["//julia/private/tools/lint/patches:CommonMark.patch"],
-    version = "=1.0.4",
+    patches = ["//julia/private/tools/patches:CommonMark.patch"],
 )
 julia_pkg.pkg_annotation(
     dep = "JuliaWorkspaces",
     patch_args = ["-p1"],
-    patches = ["//julia/private/tools/lint/patches:JuliaWorkspaces.patch"],
+    patches = ["//julia/private/tools/patches:JuliaWorkspaces.patch"],
 )
 julia_pkg.pkg_annotation(
     dep = "JSON",
     patch_args = ["-p1"],
-    patches = ["//julia/private/tools/lint/patches:JSON.patch"],
+    patches = ["//julia/private/tools/patches:JSON.patch"],
 )
-use_repo(julia_pkg, "dx_julia_coverage", "dx_julia_docs", "dx_julia_format", "dx_julia_jet", "dx_julia_lint")
+use_repo(julia_pkg, "dx_julia_tools")
 
 single_version_override(
     module_name = "rules_perl",

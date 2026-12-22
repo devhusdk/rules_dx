@@ -22,8 +22,8 @@ julia_binary(
     target_compatible_with = JULIA_COMPATIBLE_WITH,
     visibility = ["//visibility:private"],
     deps = [
-        "@dx_julia_format//:JuliaFormatter",
-        "@dx_julia_format//:JuliaSyntax",
+        "@dx_julia_tools//:JuliaFormatter",
+        "@dx_julia_tools//:JuliaSyntax",
     ],
 )
 

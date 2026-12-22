@@ -63,9 +63,24 @@ function buildMessages(prefix, error) {
 	return causes.map((cause) => formatMessage(prefix, undefined, cause));
 }
 
-function keepSourcePaths(root) {
+function* pathsInBuildTree(root, file) {
+	const modules = file.indexOf("/node_modules/");
+	if (modules >= 0) {
+		const parents = root.split("/");
+		for (let kept = parents.length; kept > 0; kept--) {
+			yield parents.slice(0, kept).join("/") + file.slice(modules);
+		}
+		return;
+	}
+	const segments = file.split("/");
+	for (let skipped = 1; skipped < segments.length; skipped++) {
+		yield path.posix.join(root, ...segments.slice(skipped));
+	}
+}
+
+function keepBuildTreePaths(root) {
 	return {
-		name: "vite-tool:keep-source-paths",
+		name: "vite-tool:keep-build-tree-paths",
 		enforce: "pre",
 		async resolveId(source, importer, options) {
 			const resolved = await this.resolve(source, importer, {
@@ -74,16 +89,10 @@ function keepSourcePaths(root) {
 			});
 			if (!resolved || resolved.external) return resolved;
 			const [file] = resolved.id.split(/[?#]/, 1);
-			if (
-				!path.isAbsolute(file) ||
-				file.startsWith(`${root}/`) ||
-				file.includes("/node_modules/")
-			) {
+			if (!path.isAbsolute(file) || file.startsWith(`${root}/`)) {
 				return resolved;
 			}
-			const segments = file.split("/");
-			for (let skipped = 1; skipped < segments.length; skipped++) {
-				const local = path.posix.join(root, ...segments.slice(skipped));
+			for (const local of pathsInBuildTree(root, file)) {
 				if (!fs.existsSync(local)) continue;
 				const target = await this.resolve(local, undefined, { skipSelf: true });
 				if (target?.id === file) {
@@ -108,7 +117,7 @@ async function build(out, config, ssrEntry) {
 	try {
 		await vite.build({
 			root,
-			plugins: [keepSourcePaths(vite.normalizePath(root))],
+			plugins: [keepBuildTreePaths(vite.normalizePath(root))],
 			configFile: path.resolve(root, config),
 			cacheDir,
 			logLevel: "warn",

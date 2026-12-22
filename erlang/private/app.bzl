@@ -1,8 +1,8 @@
 """erlang_app and test_erlang_app: compile an application, write its .app file and collect it."""
 
 load(":compile.bzl", "DEFAULT_ERLC_OPTS", "DEFAULT_TEST_ERLC_OPTS", "erlang_bytecode", _erlc_opts = "erlc_opts")
-load(":erl_libs.bzl", "app_lib")
-load(":providers.bzl", "ErlangAppInfo", "flat_deps")
+load(":erl_libs.bzl", "app_providers")
+load(":providers.bzl", "ErlangAppInfo")
 
 visibility("public")
 
@@ -104,25 +104,17 @@ app_file = rule(
 )
 
 def _erlang_app_info_impl(ctx):
-    compiled = ctx.files.app + ctx.files.beam
-    runfiles = ctx.runfiles(compiled + ctx.files.priv).merge_all([dep[DefaultInfo].default_runfiles for dep in ctx.attr.deps])
-    lib = app_lib(ctx, ctx.attr.app_name, ctx.files.hdrs, compiled, ctx.files.priv)
-    return [
-        ErlangAppInfo(
-            app_name = ctx.attr.app_name,
-            extra_apps = ctx.attr.extra_apps,
-            include = ctx.files.hdrs,
-            beam = compiled,
-            priv = ctx.files.priv,
-            license_files = ctx.files.license_files,
-            srcs = ctx.files.srcs,
-            deps = flat_deps(ctx.attr.deps),
-            lib_root = lib.lib_root,
-            lib_runfiles_root = lib.lib_runfiles_root,
-            lib = lib.lib,
-        ),
-        DefaultInfo(files = depset(compiled), runfiles = runfiles),
-    ]
+    return app_providers(
+        ctx,
+        ctx.attr.app_name,
+        ctx.files.app + ctx.files.beam,
+        include = ctx.files.hdrs,
+        priv = ctx.files.priv,
+        extra_apps = ctx.attr.extra_apps,
+        license_files = ctx.files.license_files,
+        srcs = ctx.files.srcs,
+        deps = ctx.attr.deps,
+    )
 
 _erlang_app_info = rule(
     implementation = _erlang_app_info_impl,

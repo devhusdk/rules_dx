@@ -25,7 +25,7 @@
     "avro_doc_shard"
   ],
   "quality": {
-    "bzl": "core/quality:families/generation.bzl",
+    "bzl": "core/quality:families/avro.bzl",
     "classes": [
       "avro"
     ],

@@ -75,20 +75,12 @@ jobs:
           JOB: ${{ github.job }}
           SHA: ${{ github.sha }}
           ACCEPT_LICENSES: ${{ runner.os == 'Windows' && inputs.windows_accept_licenses || '' }}
-        run: |
-          bazel build --noshow_progress //tools/ci/producers:producers_bin
-          "$(bazel info bazel-bin)/tools/ci/producers/producers_bin" --release-cell "$RUNNER_TEMP/cell-out"
-      - name: Collect the cell files
-        if: ${{ always() }}
-        shell: bash
-        run: |
-          mkdir -p cell-files
-          cp "$RUNNER_TEMP"/cell-out/* cell-files/ || true
+        run: bash tools/ci/release/qualify_cell.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ always() }}
         with:
           name: release-cell-${{ env.CELL }}
-          path: cell-files/*
+          path: ${{ runner.temp }}/cell-out/*
           if-no-files-found: warn
           retention-days: 7
       - name: Report the background disk cleanup
@@ -125,43 +117,7 @@ jobs:
         env:
           WORKFLOW_REF: ${{ job.workflow_ref }}
           SHA: ${{ github.sha }}
-        run: |
-          set -euo pipefail
-          if [ -z "$WORKFLOW_REF" ]; then
-            echo "job.workflow_ref is empty" >&2
-            exit 1
-          fi
-          bazel build --config=dx_build_release //cli/cli:dx //deploy/private/release:release_cell //deploy/private/release:release_matrix
-          root="$(bazel info --config=dx_build_release execution_root)"
-          dx="$root/$(bazel cquery --config=dx_build_release --output=files //cli/cli:dx)"
-          tool="$root/$(bazel cquery --config=dx_build_release --output=files //deploy/private/release:release_cell)"
-          matrix="$root/$(bazel cquery --config=dx_build_release --output=files //deploy/private/release:release_matrix)"
-          mkdir -p release-cells
-          version="$("$tool" version --exe "$dx")"
-          {
-            echo "version=$version"
-            echo "sha=$SHA"
-            echo "workflow_ref=$WORKFLOW_REF"
-          } >> "$GITHUB_OUTPUT"
-          status=0
-          "$tool" verify \
-            --matrix "$matrix" \
-            --records release-cells \
-            --archives release-cells \
-            --sha "$SHA" \
-            --version "$version" \
-            --workflow-ref "$WORKFLOW_REF" > release-cells/verification.txt || status=$?
-          cat release-cells/verification.txt
-          {
-            echo "## Release cells"
-            echo ""
-            echo "version \`$version\`, commit \`$SHA\`"
-            echo ""
-            echo '```'
-            cat release-cells/verification.txt
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
-          exit "$status"
+        run: bash tools/ci/release/verify_cells.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ always() }}
         with:

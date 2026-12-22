@@ -13,19 +13,15 @@ import javax.tools.JavaFileObject;
 final class SourceFacts {
   private SourceFacts() {}
 
-  /** The absolute, normalized path of the file a unit was parsed from. */
-  /* default */ static Path absolutePath(final CompilationUnitTree unit) {
+  static Path absolutePath(final CompilationUnitTree unit) {
     return Paths.get(fileOf(unit).toUri()).toAbsolutePath().normalize();
   }
 
-  /** The name of the file a unit was parsed from. */
-  /* default */ static String fileName(final CompilationUnitTree unit) {
+  static String fileName(final CompilationUnitTree unit) {
     return fileOf(unit).getName();
   }
 
-  /** The one-based line a path starts on, or zero when the position is unknown. */
-  /* default */ static long lineOf(
-      final DocTrees trees, final CompilationUnitTree unit, final TreePath path) {
+  static long lineOf(final DocTrees trees, final CompilationUnitTree unit, final TreePath path) {
     final long position = positionsOf(trees).getStartPosition(unit, path.getLeaf());
     return position < 0 ? 0 : lineMapOf(unit).getLineNumber(position);
   }

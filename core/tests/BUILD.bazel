@@ -8,6 +8,7 @@ load("//core/tests/fixtures/starlark_futures:config_subjects.bzl", "config_group
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":analysis_tests.bzl", "runner_shape_tests", "subject_analysis_tests")
 load(":analysistest_coverage_tests.bzl", "analysistest_coverage_tests")
+load(":binary_check_tests.bzl", "binary_check_tests")
 load(":build_text_tests.bzl", "build_text_tests")
 load(":cells_tests.bzl", "cells_tests")
 load(":config_tests.bzl", "config_subject_tests")
@@ -21,6 +22,7 @@ load(":hermetic_launcher_tests.bzl", "hermetic_launcher_tests")
 load(":hub_tests.bzl", "hub_tests")
 load(":jammy_runtime_tests.bzl", "jammy_runtime_tests")
 load(":license_tests.bzl", "license_tests")
+load(":limit_gate_tests.bzl", "limit_gate_tests")
 load(":lock_check_tests.bzl", "lock_check_tests")
 load(":lock_hub_tests.bzl", "lock_hub_tests")
 load(":native_coverage_tests.bzl", "native_coverage_tests")
@@ -74,6 +76,8 @@ repo_unit_tests(name = "repo_unit")
 
 hub_tests(name = "hub")
 
+binary_check_tests(name = "binary_check")
+
 build_text_tests(name = "build_text")
 
 ghcr_unit_tests(
@@ -93,6 +97,8 @@ lock_hub_tests(
 entry_tests(name = "entry")
 
 exec_gate_tests(name = "exec_gate")
+
+limit_gate_tests(name = "limit_gate")
 
 license_tests(name = "license")
 
@@ -276,10 +282,12 @@ real_source_target(
         "BUILD.bazel",
         "analysis_tests.bzl",
         "analysistest_coverage_tests.bzl",
+        "binary_check_tests.bzl",
         "build_text_tests.bzl",
         "cells_tests.bzl",
         "config_tests.bzl",
         "direct_sources.bzl",
+        "entry_point.bzl",
         "entry_tests.bzl",
         "exec_tests.bzl",
         "execution_tests.bzl",
@@ -287,6 +295,7 @@ real_source_target(
         "ghcr_tests.bzl",
         "jammy_runtime_tests.bzl",
         "license_tests.bzl",
+        "limit_gate_tests.bzl",
         "lock_check_tests.bzl",
         "lock_hub_tests.bzl",
         "native_coverage_tests.bzl",

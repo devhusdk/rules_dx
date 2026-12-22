@@ -67,6 +67,23 @@ ios_simulator_test_runner(
     ]
 ]
 
+[
+    toolchain(
+        name = "ios_binary_check_{}_toolchain".format(cpu),
+        exec_compatible_with = ["@platforms//os:osx"],
+        target_compatible_with = [
+            "@platforms//cpu:" + cpu,
+            "@platforms//os:ios",
+        ],
+        toolchain = "//apple/private/ios:binary_check",
+        toolchain_type = "//core/exec:binary_check_toolchain_type",
+    )
+    for cpu in [
+        "aarch64",
+        "x86_64",
+    ]
+]
+
 module_srcs(
     name = "module_srcs",
     srcs = [

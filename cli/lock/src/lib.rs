@@ -348,23 +348,47 @@ pub const USAGE: &str = "\
 const FETCH_JOBS: usize = 8;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct Error(String);
+pub struct Error {
+    message: String,
+    missing: bool,
+}
 
 impl Error {
+    #[must_use]
+    #[inline]
+    pub const fn is_missing(&self) -> bool {
+        self.missing
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn missing<M>(message: M) -> Self
+    where
+        M: Into<String>,
+    {
+        Self {
+            message: message.into(),
+            missing: true,
+        }
+    }
+
     #[must_use]
     #[inline]
     pub fn new<M>(message: M) -> Self
     where
         M: Into<String>,
     {
-        Self(message.into())
+        Self {
+            message: message.into(),
+            missing: false,
+        }
     }
 }
 
 impl fmt::Display for Error {
     #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
+        f.write_str(&self.message)
     }
 }
 

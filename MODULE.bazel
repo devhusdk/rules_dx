@@ -2983,6 +2983,7 @@ single_version_override(
         "//patches/rules_py:cc_layer_path_mapping.patch",
         "//patches/rules_py:default_python_version.patch",
         "//patches/rules_py:registered_toolchains_lazy.patch",
+        "//patches/rules_py:wheel_platform_floors.patch",
     ],
     version = "2.0.0-rc1",
 )

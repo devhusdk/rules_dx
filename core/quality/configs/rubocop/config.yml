@@ -513,6 +513,18 @@ Lint/UselessTimes:
   Enabled: true
 Lint/Void:
   Enabled: true
+Metrics/BlockNesting:
+  Enabled: true
+  Max: 3
+Metrics/CyclomaticComplexity:
+  Enabled: true
+  Max: 10
+Metrics/ParameterLists:
+  Enabled: true
+  Max: 5
+Metrics/PerceivedComplexity:
+  Enabled: true
+  Max: 10
 Migration/DepartmentName:
   Enabled: true
 Minitest/AssertWithExpectedArgument:

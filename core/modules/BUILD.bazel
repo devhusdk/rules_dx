@@ -3,13 +3,13 @@ load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@dx_crates//modules_tests:data.bzl", "all_crate_deps")
+load("@dx_langs//:langs.bzl", "LANGS", "NON_LANGUAGES")
 load("//core:platform.bzl", "PLATFORM_LABELS", "PLATFORM_LABEL_PREFIXES")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//platforms/private:names.bzl", "OS_NAMES", "PLATFORMS", "full_name")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":lang_data_tests.bzl", "lang_data_tests")
-load(":languages.bzl", "LANGUAGES", "NON_LANGUAGES")
 load(":versions_rs.bzl", "versions_rs")
 load(":versions_tests.bzl", "versions_contract_tests")
 
@@ -111,7 +111,6 @@ rust_test(
         "//platforms:platforms.json",
         "//tools/quality:family_tools.bzl",
     ],
-    env = {"DX_LANGUAGES": " ".join(LANGUAGES + NON_LANGUAGES)},
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,
@@ -124,7 +123,7 @@ rust_test(
 
 filegroup(
     name = "lang_json",
-    srcs = ["//{}:lang.json".format(name) for name in LANGUAGES + NON_LANGUAGES],
+    srcs = ["//{}:lang.json".format(name) for name in LANGS | NON_LANGUAGES],
 )
 
 TOOLCHAINS = [
@@ -449,7 +448,6 @@ write_source_files(
 )
 
 exports_files([
-    "langs.bzl",
     "lock.schema.json",
     "platforms.bzl",
     "toolchain_indexes.bzl",
@@ -464,9 +462,7 @@ real_source_target(
         "extensions.bzl",
         "lang_data.bzl",
         "lang_data_tests.bzl",
-        "langs.bzl",
         "langs_repo.bzl",
-        "languages.bzl",
         "lock_registry.bzl",
         "lock_tools.bzl",
         "quality_members.bzl",

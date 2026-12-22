@@ -1152,24 +1152,20 @@ mod tests {
     fn an_aggregate_reached_through_a_load_chain_is_found() {
         let repos =
             format!("\"\"\"Repos.\"\"\"\n\nload(\":names.bzl\", \"NAMES\")\n\n{CACHED_RULE}");
-        let uncached = "\"\"\"Uncached.\"\"\"\n\nload(\"//core/modules:langs.bzl\", \"LANGS\")\n\nother_repo = repository_rule(implementation = _impl)\n";
+        let uncached = "\"\"\"Uncached.\"\"\"\n\nload(\"@dx_langs//:langs.bzl\", \"LANGS\")\n\nother_repo = repository_rule(implementation = _impl)\n";
         let found = offenders(&texts(&[
             ("lang/private/repos.bzl", &repos),
             ("lang/private/uncached.bzl", uncached),
             (
                 "lang/private/names.bzl",
-                "\"\"\"Names.\"\"\"\n\nload(\n    \"@rules_dx//core/modules:langs.bzl\",\n    \"LANGS\",\n)\n",
-            ),
-            (
-                "core/modules/langs.bzl",
-                "\"\"\"Languages.\"\"\"\n\nload(\"@dx_langs//:langs.bzl\", _LANGS = \"LANGS\")\n",
+                "\"\"\"Names.\"\"\"\n\nload(\n    \"@dx_langs//:langs.bzl\",\n    \"LANGS\",\n)\n",
             ),
         ]));
         assert_eq!(
             found,
             (
                 1,
-                vec!["lang/private/repos.bzl loads core/modules/langs.bzl".to_owned()]
+                vec!["lang/private/repos.bzl loads lang/private/names.bzl".to_owned()]
             )
         );
     }

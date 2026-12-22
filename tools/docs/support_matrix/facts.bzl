@@ -1,8 +1,8 @@
 """Writes the support matrix facts JSON from the language list and the quality registry."""
 
+load("@dx_langs//:langs.bzl", "LANGS", "NON_LANGUAGES")
 load("//cc/private/toolchain:bindings.bzl", "CC_COMPILERS", "cc_compiler_identity")
 load("//cc/private/toolchain:pins.bzl", "CC_COMPILER_VERSIONS")
-load("//core/modules:langs.bzl", "LANGS", "NON_LANGUAGES")
 load("//core/modules:platforms.bzl", "GLIBC_FLOOR")
 load("//core/quality:adapters.bzl", "NOT_APPLICABLE", "REAL_ADAPTERS", "REAL_CLASS_TO_FAMILY", "family_tools")
 load("//core/quality:support.bzl", "SUPPORT_RECORDS")

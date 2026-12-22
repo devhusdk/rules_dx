@@ -119,7 +119,7 @@ examples/   tested examples
 - `quality.classes` lists the file classes of its quality taxonomy row, keyed by `quality.family` or else by `name`. Without it, the one class is that key. An empty list means no row.
 - `docs.file_extensions` defaults to `quality.file_extensions`, and `docs.aspects` to `real_<name>_docs_aspect`.
 - `core/modules/lang_data.bzl` fills in the defaults. A manifest writes only the exceptions.
-- The `dx_langs` extension reads the manifests that `core/modules/languages.bzl` lists. Starlark gets them through `core/modules/langs.bzl`, and the generators from `@dx_langs//:languages.json`.
+- The `dx_langs` extension reads the `lang.json` of every top-level directory that has one. Starlark gets them from `@dx_langs//:langs.bzl`, and the generators from `@dx_langs//:languages.json`.
 - Its `commands` entry maps a tool name to the `@rules_dx` label a dx command runs for the language.
 - `cli/families/languages.json` is generated at build time from the `quality`, `docs`, `setup` and `commands` entries, with `core/quality/core_aspects.json` as its `core` section, and read by the dx plan registry.
 

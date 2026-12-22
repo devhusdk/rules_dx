@@ -2,8 +2,6 @@
 
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":lang_data.bzl", "core_families", "core_families_error", "names_error", "starlark_langs", "with_defaults")
-load(":langs.bzl", "LANGS", _NON_LANGUAGES = "NON_LANGUAGES")
-load(":languages.bzl", "LANGUAGES", "NON_LANGUAGES")
 
 visibility("private")
 
@@ -84,6 +82,5 @@ def lang_data_tests(name):
                 _rows_error({"aspects": {"lint": ["real_x_lint_aspect"]}, "bzl": "b", "file_names": []}),
                 "core_aspects row b names no family or file marks",
             ),
-            expect_equal("the_repository_has_every_directory", [len(LANGS), len(_NON_LANGUAGES)], [len(LANGUAGES), len(NON_LANGUAGES)]),
         ],
     )

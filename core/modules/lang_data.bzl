@@ -15,6 +15,17 @@ _STARLARK_KEYS = [
 
 _CORE_FAMILY_KEYS = ["classes", "defaults"]
 
+_LANGS_VISIBILITY = [
+    "@rules_dx//ansible/...",
+    "@rules_dx//config/tests",
+    "@rules_dx//core/...",
+    "@rules_dx//haskell/...",
+    "@rules_dx//julia/...",
+    "@rules_dx//ocaml/...",
+    "@rules_dx//ruby/...",
+    "@rules_dx//tools/...",
+]
+
 def with_defaults(manifest):
     """Returns the manifest with the quality and docs entries it leaves out, and capabilities turned into aspects."""
     filled = dict(manifest)
@@ -86,6 +97,7 @@ def langs_bzl(languages, families, non_languages):
     """Returns the text of @dx_langs//:langs.bzl."""
     return "\n".join([
         '"""What Starlark reads from every lang.json and core_aspects.json."""\n',
+        "visibility({})\n".format(json.encode(_LANGS_VISIBILITY)),
         _rows("LANGS", starlark_langs(languages)),
         _rows("CORE_FAMILIES", families),
         _rows("NON_LANGUAGES", starlark_langs(non_languages)),

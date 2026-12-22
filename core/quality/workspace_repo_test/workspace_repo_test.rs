@@ -6,6 +6,9 @@ mod tests {
 
     const MODULE: &str = r#"module(name = "rules_dx")
 
+dx_langs = use_extension("//core/modules:extensions.bzl", "dx_langs")
+use_repo(dx_langs, "dx_langs")
+
 dx_workspace_repo = use_repo_rule("//core/quality:workspace_repo.bzl", "dx_workspace_repo")
 
 dx_workspace_repo(name = "dx_workspace")

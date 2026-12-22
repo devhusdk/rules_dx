@@ -1,9 +1,9 @@
 """Tests for the settings the llvm runtime transitions reset."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
+load("@dx_langs//:langs.bzl", "LANGS")
 load("//config:lang_settings.bzl", "lang_settings_bzl", "scala_versions_bzl")
 load("//config:runtime_reset.bzl", "LANG_CARRIED", "LANG_RESET", "RUNTIME_RESET_CARRIED", "RUNTIME_RESET_SETTINGS", "runtime_reset_langs", "runtime_reset_scala", "transition_settings", "unknown_langs")
-load("//core/modules:langs.bzl", "LANGS")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
 
 visibility("private")

@@ -53,10 +53,11 @@ def _chart_context(target, ctx, what, tool, inputs = [], options = {}):
     tool_files = []
     staged = []
     stage(tool_files, staged, "dx-helm/context.json", context)
+    for subchart in chart.subcharts:
+        stage(tool_files, staged, subchart.short_path, subchart)
     return real_context(
         tool_files = tool_files,
         inputs = staged + inputs,
-        resolve_pairs = [(f.short_path, f, False) for f in chart.subcharts],
         options = options,
     )
 

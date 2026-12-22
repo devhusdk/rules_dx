@@ -4,6 +4,7 @@ use super::fixtures::{
 };
 use super::tools::{CUE, FSHARPLINT, FSHARPLINT_CONTEXT, TAPLO};
 use quality_exec::schema::{Convergence, EXECROOT, Plan, SCRATCH, SCRATCH_JSON, SCRATCH_URL};
+use quality_result::proto::QualityResult;
 use serde_json::json;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -86,11 +87,10 @@ fn taplo_pins_the_local_stand_in_for_a_remote_schema_in_plan_and_parse() {
     );
 }
 
-#[test]
-fn trivy_config_scans_a_chart_directory_in_plan_and_parse() {
+fn chart_scan(file: &'static str, target: &str) -> QualityResult {
     let chart = Tool {
         class: "helm",
-        file: "charts/app/templates/pod.yaml",
+        file,
         id: "trivy_config",
     };
     let (dir, root, request) = tool_request(&chart, "lint", "kind: Pod\n");
@@ -114,15 +114,39 @@ fn trivy_config_scans_a_chart_directory_in_plan_and_parse() {
         root,
     };
     let mut ran = run(argv[1..].to_vec(), 0i32, Vec::new());
-    ran.stdout = br#"{"Results":[{"Target":"templates/pod.yaml","Misconfigurations":[{"ID":"KSV001","Title":"privileged","Severity":"HIGH","CauseMetadata":{"StartLine":3}}]}]}"#.to_vec();
+    ran.stdout = json!({"Results": [{"Target": target, "Misconfigurations": [{
+        "ID": "KSV001",
+        "Title": "privileged",
+        "Severity": "HIGH",
+        "CauseMetadata": {"StartLine": 3},
+    }]}]})
+    .to_string()
+    .into_bytes();
     let mut found = capture(vec![ran]);
     found.convergence = Convergence::Stable;
     found.rounds = 1;
-    let result = parsed(&fixture, &found).unwrap();
+    parsed(&fixture, &found).unwrap()
+}
+
+#[test]
+fn trivy_config_scans_a_chart_directory_in_plan_and_parse() {
+    let result = chart_scan("charts/app/templates/pod.yaml", "templates/pod.yaml");
     assert_eq!(result.initial_diagnostics.len(), 1, "{result:?}");
     assert_eq!(
         result.initial_diagnostics[0].path,
         "charts/app/templates/pod.yaml"
+    );
+}
+
+#[test]
+fn trivy_config_parse_reports_a_subchart_finding_on_chart_yaml() {
+    let result = chart_scan("charts/app/Chart.yaml", "charts/dep/templates/pod.yaml");
+    assert_eq!(result.initial_diagnostics.len(), 1, "{result:?}");
+    let found = &result.initial_diagnostics[0];
+    assert_eq!(found.path, "charts/app/Chart.yaml");
+    assert!(
+        found.message.contains("charts/dep/templates/pod.yaml"),
+        "{found:?}"
     );
 }
 

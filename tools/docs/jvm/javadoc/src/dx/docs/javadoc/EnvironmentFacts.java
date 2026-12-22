@@ -10,23 +10,19 @@ import jdk.javadoc.doclet.DocletEnvironment;
 final class EnvironmentFacts {
   private EnvironmentFacts() {}
 
-  /** The element utilities. */
-  /* default */ static Elements elementsOf(final DocletEnvironment environment) {
+  static Elements elementsOf(final DocletEnvironment environment) {
     return environment.getElementUtils();
   }
 
-  /** The type utilities. */
-  /* default */ static Types typesOf(final DocletEnvironment environment) {
+  static Types typesOf(final DocletEnvironment environment) {
     return environment.getTypeUtils();
   }
 
-  /** The doc tree utilities. */
-  /* default */ static DocTrees treesOf(final DocletEnvironment environment) {
+  static DocTrees treesOf(final DocletEnvironment environment) {
     return environment.getDocTrees();
   }
 
-  /** Whether the source wrote an element, as opposed to the compiler adding it. */
-  /* default */ static boolean isExplicit(final Elements elements, final Element element) {
+  static boolean isExplicit(final Elements elements, final Element element) {
     return originOf(elements, element) == Elements.Origin.EXPLICIT;
   }
 

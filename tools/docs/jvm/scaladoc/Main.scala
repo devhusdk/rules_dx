@@ -12,9 +12,6 @@ import scala.tools.nsc.doc
 import scala.tools.nsc.doc.DocFactory
 import scala.tools.nsc.reporters.StoreReporter
 
-/** Runs the Scala 2.13 Scaladoc model in-process and writes one API record
-  * file.
-  */
 object Main {
   private val ToolName = "scaladoc"
   private val Flags =
@@ -89,12 +86,10 @@ object Main {
         failure("the srcs manifest lists no sources")
       )
       ownJars = lines(flags("--own-jars-file")).toSet
-      // The classpath file lists every jar once in build order; sorting keeps the
-      // output stable.
-      classpath = lines(flags("--classpath-file"))
+      sortedClasspath = lines(flags("--classpath-file"))
         .filterNot(ownJars.contains)
         .sorted
-      _ <- classpath
+      _ <- sortedClasspath
         .find(entry => !Files.exists(Paths.get(entry)))
         .fold(Ok)(missing => failure(s"missing classpath entry $missing"))
       out = Paths.get(flags("--out"))
@@ -102,7 +97,7 @@ object Main {
       _ <- withScratch(scratch =>
         generate(
           sources,
-          classpath.map(entry => new File(entry).getAbsolutePath),
+          sortedClasspath.map(entry => new File(entry).getAbsolutePath),
           out,
           scratch
         )
@@ -137,23 +132,21 @@ object Main {
       collect(problems),
       collect(problems)
     )
-    // The compiler cannot run without scala-library; fall back to the one this adapter runs on.
-    val library = classOf[
+    val ownScalaLibrary = classOf[
       scala.Option[_]
     ].getProtectionDomain.getCodeSource.getLocation.toURI
-    val withLibrary =
+    val withScalaLibrary =
       if (
         classpath
           .exists(entry => new File(entry).getName.startsWith("scala-library"))
       ) classpath
-      else classpath ++ List(new File(library).getAbsolutePath)
-    settings.classpath.value = withLibrary.mkString(File.pathSeparator)
+      else classpath ++ List(new File(ownScalaLibrary).getAbsolutePath)
+    settings.classpath.value = withScalaLibrary.mkString(File.pathSeparator)
     settings.outdir.value = scratch.toString
-    // Every classpath jar is an "external" library, so links into dependencies resolve to
-    // their templates; the URL is never used.
-    settings.docExternalDoc.value = classpath
+    val dependencyLinksWithUnusedUrls = classpath
       .filter(_.endsWith(".jar"))
       .map(jar => s"$jar#https://dx.invalid/")
+    settings.docExternalDoc.value = dependencyLinksWithUnusedUrls
     val reporter = new StoreReporter(settings)
     val universe =
       new DocFactory(reporter, settings).makeUniverse(

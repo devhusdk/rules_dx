@@ -109,10 +109,10 @@ pages list the rest.
 | `--fail-on info\|warning\|error` | Lowest finding severity that fails the run. Default `warning`. | `lint`, `typecheck`, `format`, `check`, `security`, `license`, `coverage`, `update`. |
 | `--apply` | Write the changes instead of only checking. | `lint`, `typecheck`, `format`, `generate`, `check`, `update`, `deploy`, `init`, `upgrade`, `worktree`. |
 | `--diff` | Print the edits as a patch. | `lint`, `typecheck`, `format`, `generate`, `check`. |
-| `--here` | Scope to the current directory tree. | See [Scopes](#scopes). |
-| `--offline` | Use no network. | `security`, `license`, `update`. |
+| `--here` | Scope to the current directory tree. | See [Scope shapes](scope-defaults.md#scope-shapes). |
+| `--offline` | Use no network. `build` and `test` then use only what [`dx fetch`](fetch.md) downloaded. | `build`, `test`, `security`, `license`, `update`. |
 | `--frozen` | Change no manifest or lock file. | `security`, `license`, `update`. |
-| `--debug`, `--release` | Build in debug or release mode. | `build`, `test`, `run`, `deploy`, `watch`. |
+| `--debug`, `--release` | Build in debug or release mode. | `build`, `test`, `run`, `deploy`, `fetch`, `watch`. |
 | `--timings` | Print where build time went. | `build`, `test`, `coverage`, `run`. |
 
 `dx watch` takes the flags of the command it watches.
@@ -133,7 +133,8 @@ dx test //... --report junit=out/junit.xml --report failures=out/failures.json
 | `build` | `failures` |
 | `test` | `junit`, `failures`, `results` |
 | `coverage` | `lcov`, `sources`, `failures`, `results` |
-| `lint`, `typecheck`, `check`, `security` | `sarif` |
+| `lint`, `typecheck`, `security` | `sarif` |
+| `check` | `sarif`, `results`, and with `--coverage` also `lcov`, `sources` |
 | `license` | `sarif`, `spdx`, `cyclonedx` |
 
 ## Output
@@ -174,7 +175,7 @@ off. More for agents: [`dx worktree`](worktree.md).
 | `1` | A check failed, or the command failed. |
 | `2` | Usage error: a bad flag, scope or owner. |
 | `3` | Infrastructure failure, such as a host I/O error. |
-| Bazel's code | Bazel failed. `build`, `test`, `coverage`, `run` and the other commands whose help says so pass Bazel's code on. `lint`, `typecheck` and `format` exit `1` instead. |
+| Bazel's code | Bazel failed, and the command passes its code on. `dx <command> --help` lists the codes of each command. |
 | `1` after success | A dx-owned Bazel call lost Bazel state. See [Bazel State Loss](#bazel-state-loss). |
 | `101` | dx crashed. |
 | `128` plus the signal | A signal stopped dx. Ctrl-C gives `130`. |
@@ -195,49 +196,47 @@ stderr and, with `--output json`, a `diagnostic` event with `severity`
 
 The message names the Bazel command, such as `bazel build`.
 
-A finding fails the command with exit code `1` when dx caused it: any Bazel
-call after dx's first one in the run, and every call when the dx shim started
-dx through `bazel run`. dx's first Bazel call in a run only reports. A
-`bazel_analysis_discarded` finding fails only after an earlier `build`, `test`,
-`coverage`, `run`, `cquery` or `aquery` call of the run. `command_finished` then keeps `exit_code` `0`, and
-`diagnostics.error` counts the finding.
+A finding turns exit code `0` into `1` when dx caused it:
 
-A `dx lint --platforms` host build that discards the analysis cache when only
-`--platforms` changed is not a finding. Neither is a discard caused
-only by switching between coverage and plain runs, when the changed options are
-`--collect_code_coverage` and, at most, `--instrument_test_targets` and
-`--instrumentation_filter`.
+- It comes from any Bazel call after dx's first one in the run. When the dx shim
+  started dx through `bazel run`, the first call counts too.
+- A `bazel_analysis_discarded` finding also needs an earlier `build`, `test`,
+  `coverage`, `run`, `cquery` or `aquery` call in the run.
+
+Any other finding only reports, and the exit code stays as it was.
+`diagnostics.error` in `command_finished` counts both kinds.
+
+These discards are not findings:
+
+- a `dx lint --platforms` host build where only `--platforms` changed;
+- a switch between coverage and plain runs, when the changed options are
+  `--collect_code_coverage` and, at most, `--instrument_test_targets` and
+  `--instrumentation_filter`.
 
 ## Disk Space
 
-Before each Bazel run, dx checks free space on the workspace, the Bazel output
-base (where Bazel keeps its build outputs), the temp directory and your home
-directory. Under 20 GiB free, it prints a `disk_low` line to stderr and keeps
-going. Set `DX_DISK_WARN_BELOW_BYTES` to change the threshold. Free space with:
+Before each Bazel run outside CI, dx checks free space on the workspace, your
+home directory, `TMPDIR` when you set it, and an output base (where Bazel keeps
+its build outputs) that you pass. Under 20 GiB free, it prints a `disk_low` line
+to stderr and keeps going. Set `DX_DISK_WARN_BELOW_BYTES` to change the
+threshold. Free space with:
 
 ```sh
 dx worktree prune --apply
 ```
 
-Under `--config=ci`, the `.dx/bazelrc` preset of `dx init` drops repository
-contents cache entries unused for 60 days. The preset also bounds the repository
-cache downloads with
-`--experimental_repository_cache_gc_max_size=30G` and
-`--experimental_repository_cache_gc_max_age=30d`, and the repository contents
-cache with `--repo_contents_cache_gc_max_size=80G`. When `dx` runs Bazel, it
-replaces that limit with one sized to the filesystem that holds the repository
-contents cache, on Linux, macOS and Windows alike: a quarter of its total size,
-at least 1 GiB. Free space does not change the limit, so the flags `dx` passes
-stay the same from one command to the next. Bazel limits the file contents, and
-the many small files of fetched repositories take about 3% more on disk. It also
-sets `--repo_contents_cache_gc_idle_delay=2m` and
-`--experimental_repository_cache_gc_idle_delay=2m`, so both caches are
-collected once the server has idled for 2 minutes. `dx` skips the size limit
-when the cache is on a network filesystem or the filesystem does not answer
-within half a second, and a `--repo_contents_cache_gc_max_size` that you set in
-a bazelrc or on the command line wins. The flag is not part of the keys of the
-`dx` graph cache. `dx` passes the repository cache flags for its own
-build. The `disk_low` line is not printed under `CI=true`.
+The `.dx/bazelrc` preset of `dx init` limits Bazel's caches, and Bazel trims them
+once its server has idled for 2 minutes:
+
+- Repository cache downloads: 30 GB, and 30 days unused
+  (`--experimental_repository_cache_gc_max_size`,
+  `--experimental_repository_cache_gc_max_age`).
+- Repository contents cache, the unpacked downloads: 80 GB
+  (`--repo_contents_cache_gc_max_size`), and under `--config=ci` also 60 days
+  unused. When `dx` runs Bazel, the limit is a quarter of the size of the
+  filesystem that holds the cache, at least 1 GiB. A size you set in a bazelrc
+  or on the command line wins. The files take about 3% more on disk than the
+  limit. On a network filesystem, `dx` leaves the 80 GB limit in place.
 
 ## Environment
 
@@ -279,26 +278,15 @@ How it picks and runs dx:
 3. A missing binary is downloaded from the GitHub release and checked against
    the release `.sha256` file. A binary that does not match is deleted and
    never run.
-4. The shim builds dx from source and runs
-   `bazel run @rules_dx//:dx -- ...` when any `module_name = "rules_dx"`
-   `local_path_override`, `git_override` or `archive_override` exists, or
-   there is no `bazel_dep` line, or the dep spans several lines or is not a
-   literal. In the rules_dx repo itself it reads `dx/launch/shim.json`, which
-   names the target to build, the built binary, and a file where dx records
-   the Bazel flags of its own builds. It runs
-   `bazel <startup flags> build <flags> <target>` and then the binary. When a
-   build leaves the binary as it was, the shim stores a stamp of every
-   workspace file, the rc files, the environment, the Bazel binary and the shim
-   in `.dx/local/dx_build`, next to the binary's size, mtime, inode and ctime.
-   The next run skips Bazel only when the stamp and the binary both still
-   match. A file changed in the last two seconds stores no stamp. The one exception
-   is `dx worktree ...` in the main checkout, where `.git` is a directory:
-   the shim copies the committed `HEAD` tree to `<cache>/source/<id>/src`,
-   runs `bazel --max_idle_secs=600 build <target>` there, and runs
-   that binary. It rebuilds whenever `HEAD` changes. The Bazel server stays
-   up for 10 idle minutes, so a rebuild soon after a commit takes seconds.
-   `dx worktree prune` cleans these builds up. Bazel never runs in the main checkout itself.
-   This repo never uses a prebuilt dx.
+4. The shim builds dx from source with `bazel run @rules_dx//:dx -- ...` when a
+   `local_path_override`, `git_override` or `archive_override` names
+   `rules_dx`, or when there is no `bazel_dep` line for it, or the line spans
+   several lines or is not a literal.
+   In the rules_dx repo itself, the shim always builds dx from source, as
+   `dx/launch/shim.json` says, and skips Bazel when nothing changed since the
+   last build. For `dx worktree ...` in the main checkout, it builds a copy of
+   the committed `HEAD` under `<cache>/source/` instead, so Bazel never runs in
+   the main checkout. `dx worktree prune` cleans these builds up.
 5. The shim runs the binary with the same arguments, stdin, stdout and stderr,
    and sets `DX_SHIM=1`.
 

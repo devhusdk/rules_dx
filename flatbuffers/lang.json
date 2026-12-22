@@ -19,18 +19,8 @@
   "pins": [
     "pins.json"
   ],
-  "entry_points": [
-    "flatbuffers_library",
-    "flatbuffers_cc_library",
-    "flatbuffers_java_library",
-    "flatbuffers_rust_library",
-    "flatbuffers_conform_test"
-  ],
   "quality": {
     "bzl": "core/quality:families/flatbuffers.bzl",
-    "classes": [
-      "flatbuffers"
-    ],
     "defaults": {
       "audit": [],
       "format": [],
@@ -43,13 +33,9 @@
     "file_extensions": [
       ".fbs"
     ],
-    "aspects": {
-      "lint": [
-        "real_flatbuffers_lint_aspect"
-      ],
-      "typecheck": [
-        "real_flatbuffers_typecheck_aspect"
-      ]
-    }
+    "capabilities": [
+      "lint",
+      "typecheck"
+    ]
   }
 }

@@ -15,6 +15,7 @@ use super::{
     REPOSITORY_CACHES_FILE, ROOTS_FILE, SHUTDOWN_TIMEOUT, Server, System, UnseenServers,
 };
 use crate::bazelisk::Bazelisk;
+use crate::ops::{USER_BAZELRC, without_slot_block};
 use dx_os_sys::exit;
 use dx_path::host::Os;
 use dx_process::{rc, slot_pool};
@@ -282,12 +283,26 @@ impl Host for System {
 
     #[inline]
     fn slot_rc(&self, checkout: &Path) -> Vec<String> {
-        let lane = slot_pool::worktree_lane(&|name| env::var(name).ok());
-        rc::BazelRcPolicy::real(checkout, Some(lane), None).slot_rc()
+        slot_rc_in(&|name| env::var(name).ok(), checkout)
     }
 
     #[inline]
     fn unseen_servers(&self) -> UnseenServers {
         unseen_servers(Os::host(), sees_host_processes())
     }
+}
+
+pub(super) fn slot_rc_in(env_get: &dyn Fn(&str) -> Option<String>, checkout: &Path) -> Vec<String> {
+    let own = checkout.join(USER_BAZELRC);
+    // Why: read with its own settings in place, the policy would leave them all out as already made.
+    let read = |path: &Path| {
+        let text = rc::read_file(path)?;
+        if path == own {
+            without_slot_block(path, &text).ok()
+        } else {
+            Some(text)
+        }
+    };
+    let lane = slot_pool::worktree_lane(env_get);
+    rc::BazelRcPolicy::from_env_in(env_get, checkout, &read, Some(lane)).slot_rc()
 }

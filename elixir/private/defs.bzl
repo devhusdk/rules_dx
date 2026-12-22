@@ -131,7 +131,7 @@ def elixir_app(name, visibility = None, testonly = False, **kwargs):
         upstream = ":" + name + "_upstream",
         srcs = owned,
         visibility = visibility,
-        **beam_app_forward_kwargs(testonly, nifs, tags, kwargs)
+        **beam_app_forward_kwargs(testonly, nifs, tags, kwargs),
     )
 
 def helper_first(srcs):

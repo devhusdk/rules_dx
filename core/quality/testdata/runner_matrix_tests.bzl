@@ -551,7 +551,7 @@ def runner_matrix_suite(name, cases, extra_cases = []):
             size = matrix_case_size(case),
             tags = ["no-coverage", "block-network"],
             target_compatible_with = compatible(case),
-            **forwarded
+            **forwarded,
         )
         tests.append(":" + case["name"])
     if goldens:

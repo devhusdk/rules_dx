@@ -121,7 +121,7 @@ def rust_target_lint(name, tags = None):
         name = name + "_lint_test",
         tags = [CLIPPY_LINT_TAG, _NO_COVERAGE] + manual,
         target_compatible_with = except_on([_COVERAGE_ON]),
-        **common
+        **common,
     )
     for lint_host in CLIPPY_HOSTS:
         cross_lint_test(
@@ -129,5 +129,5 @@ def rust_target_lint(name, tags = None):
             lint_host = lint_host,
             tags = [CLIPPY_LINT_TAG, CLIPPY_ALL_HOSTS_TAG, _NO_COVERAGE] + manual,
             target_compatible_with = cross_lint_compatible_with(lint_host) + except_on([_COVERAGE_ON]),
-            **common
+            **common,
         )

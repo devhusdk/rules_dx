@@ -165,7 +165,7 @@ def rust_wasm_bindgen_binary(
     kwargs["deps"] = _with_wasm_bindgen(name + "_wasm_bindgen", kwargs.get("deps"), private)
     _rust_binary(
         name = upstream,
-        **dx_wrap_upstream_kwargs(rust_libstdcxx_upstream(dict(kwargs, crate_name = rust_crate_name(name, crate_name), edition = edition), link = True), srcs)
+        **dx_wrap_upstream_kwargs(rust_libstdcxx_upstream(dict(kwargs, crate_name = rust_crate_name(name, crate_name), edition = edition), link = True), srcs),
     )
     _rust_wasm_input(name = wasm_input, wasm_file = upstream, **private)
     _rust_wasm_bindgen(name = bindgen, wasm_file = wasm_input, target = "web", out_name = name, **private)
@@ -175,7 +175,7 @@ def rust_wasm_bindgen_binary(
         upstream = bindgen,
         wasm_file = wasm_input,
         visibility = visibility,
-        **dx_wrap_forward_kwargs(kwargs)
+        **dx_wrap_forward_kwargs(kwargs),
     )
 
 _TEST_BROWSER = str(Label("//rust/private/toolchain:test_browser"))
@@ -262,7 +262,7 @@ def _rust_browser_test(name, wasm, **kwargs):
         wasm = wasm,
         tags = dx_upstream_tags(user_tags),
         visibility = ["//visibility:private"],
-        **{k: v for k, v in upstream.items() if k != "visibility"}
+        **{k: v for k, v in upstream.items() if k != "visibility"},
     )
     compatible_with = _browser_compatible_with(kwargs)
     rust_browser_crate(
@@ -281,7 +281,7 @@ def _rust_browser_test(name, wasm, **kwargs):
         tags = dx_without_cpu_tags(user_tags),
         test_cpu = dx_test_cpu(forward["size"], user_tags),
         visibility = kwargs.get("visibility"),
-        **(forward | dx_platform_kwargs(dict(kwargs, target_compatible_with = compatible_with)))
+        **(forward | dx_platform_kwargs(dict(kwargs, target_compatible_with = compatible_with))),
     )
 
 def rust_wasm_bindgen_test(
@@ -313,7 +313,7 @@ def rust_wasm_bindgen_test(
             tags = dx_upstream_tags(None),
             visibility = ["//visibility:private"],
             target_compatible_with = kwargs.get("target_compatible_with"),
-            **binary
+            **binary,
         )
         crate = ":" + name + "_crate"
     elif "lint_config" in kwargs:

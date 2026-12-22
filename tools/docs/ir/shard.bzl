@@ -33,6 +33,10 @@ def extract_shard_action(ctx, extract_tool, stem, command, shown, flags, inputs)
     )
     return shard
 
+def scratch_path(output, stem, suffix):
+    """Returns the path of a directory beside output that is no output itself: the tool of the action makes and removes it."""
+    return output.dirname + "/" + stem.rpartition("/")[2] + suffix
+
 def docs_package(ctx):
     """Returns the package a docs aspect puts in symbol ids: the target's name, or the library's name when the target is its <name>_min_os."""
     name = ctx.label.name

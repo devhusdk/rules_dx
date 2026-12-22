@@ -26,5 +26,5 @@ def nested_bazel_test(name, *, data = None, env = None, env_inherit = None, size
         env_inherit = env_inherit or [],
         tags = NESTED_BAZEL_NETWORK_TAGS + (tags or []),
         target_compatible_with = target_compatible_with or [],
-        **kwargs
+        **kwargs,
     )

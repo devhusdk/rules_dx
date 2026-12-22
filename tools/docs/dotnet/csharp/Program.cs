@@ -157,6 +157,10 @@ public static class Program
             throw new Failure("the library has no C# sources");
         }
         string root = Path.GetFullPath(scratch);
+        if (Directory.Exists(root))
+        {
+            Directory.Delete(root, true);
+        }
         string work = Path.Combine(root, "work");
         string api = Path.Combine(root, "api");
         Directory.CreateDirectory(work);
@@ -198,8 +202,7 @@ public static class Program
                 {
                     Directory.Delete(fakeRoot, true);
                 }
-                Directory.Delete(work, true);
-                Directory.Delete(api, true);
+                Directory.Delete(root, true);
             }
             catch (IOException)
             {

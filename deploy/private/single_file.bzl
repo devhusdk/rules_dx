@@ -64,6 +64,6 @@ def single_file_deploy(name, kind, role, suffix, file, package, version, name_er
         role = role,
         suffix = suffix,
         version = version,
-        **attrs
+        **attrs,
     )
     tool_deployment(name, [file], build_mode, sbom, size_budget, attrs)

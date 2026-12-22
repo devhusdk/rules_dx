@@ -331,16 +331,30 @@ fn a_missing_slot_is_kept_for_what_git_holds_of_its_submodules() {
 
 #[test]
 fn ignored_files_in_a_submodule_count_like_those_in_the_checkout() {
-    for (file, code) in [
-        (".cache/dx/generated/out.txt", None),
-        (".cache/dx/launcher/mine", Some(ErrorCode::IgnoredFiles)),
-        ("k.env", Some(ErrorCode::IgnoredFiles)),
+    for (checked_out, file, named) in [
+        (true, ".cache/dx/generated/out.txt", None),
+        (
+            true,
+            ".cache/dx/launcher/mine",
+            Some("sub/.cache/dx/launcher/mine"),
+        ),
+        (true, "k.env", Some("sub/k.env")),
+        (false, "note.txt", Some("sub/")),
     ] {
         let parent = Parent::new();
-        let slot = parent.slot(true);
+        let slot = parent.slot(checked_out);
         dx_testing::write(&slot.path.join("sub").join(file), "x\n");
-        let refused = parent.release(&slot).err().map(|error| error.code);
-        assert_eq!(refused, code, "{file}");
+        let refused = parent.release(&slot).err();
+        assert_eq!(
+            refused.as_ref().map(|error| error.code),
+            named.map(|_| ErrorCode::IgnoredFiles),
+            "{file}"
+        );
+        let blocking = refused
+            .as_ref()
+            .and_then(|error| error.message.rsplit_once(": "))
+            .map(|(_, files)| files);
+        assert_eq!(blocking, named, "{file}");
     }
 }
 

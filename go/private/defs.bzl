@@ -130,7 +130,7 @@ def go_fuzz_test(name, *, srcs = None, target, visibility = None, tags = None, *
         engine = "go",
         target = target,
         test = True,
-        **kwargs
+        **kwargs,
     )
 
 def go_bench(name, *, srcs = None, visibility = None, tags = None, **kwargs):

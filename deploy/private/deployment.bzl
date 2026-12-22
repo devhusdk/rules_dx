@@ -189,5 +189,5 @@ def tool_deployment(name, artifacts, build_mode, sbom, size_budget, attrs, **kwa
         config = ":" + name + "_config",
         deploy = DEPLOY_TOOL,
         sbom = sbom,
-        **(deployment_budget(name, size_budget, artifacts) | attrs | kwargs)
+        **(deployment_budget(name, size_budget, artifacts) | attrs | kwargs),
     )

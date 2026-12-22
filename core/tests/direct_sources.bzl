@@ -28,5 +28,5 @@ def dx_direct_sources_test(name, target_under_test, expected, **kwargs):
         name = name,
         target_under_test = target_under_test,
         expected = expected,
-        **kwargs
+        **kwargs,
     )

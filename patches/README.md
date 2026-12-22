@@ -367,7 +367,7 @@ consumers get it too. Remove it once a cxx-qt-gen release carries the fix.
 
 ## gotreesitter (go_repository)
 
-`MODULE.bazel` patches the `com_github_odvcencio_gotreesitter` `go_repository` with `embed.patch`. It is applied to rules_dx's own build and needs nothing from consumers.
+`MODULE.bazel` patches the `com_github_odvcencio_gotreesitter` `go_repository` with `no_generated_package_info.patch`, which adds a `REPO.bazel` so that `go_repository` does not generate a `package_info` that loads `@rules_license`. It is applied to rules_dx's own build and needs nothing from consumers.
 
 ## gplint (npm package)
 

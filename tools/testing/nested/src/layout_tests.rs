@@ -33,6 +33,21 @@ fn the_windows_root_sits_on_the_shared_drive_when_there_is_one() {
 }
 
 #[test]
+fn the_windows_root_leaves_the_shared_drive_when_the_shared_root_cannot_be_made() {
+    let dir = dx_test_scratch::tempdir("nested-drive-");
+    let tmpdir = Path::new("Z:/bz/x/_tmp/abc");
+    let file = dir.path().join("file");
+    fs::write(&file, "").expect("write");
+    let usable = dir.path().join("shared");
+    let unusable = file.join("shared");
+    let on_shared = windows_root(tmpdir, Some(&usable));
+    let on_tmp = windows_root(tmpdir, None);
+    assert_ne!(on_shared, on_tmp);
+    assert_eq!(nested_root(Os::Windows, tmpdir, Some(&usable)), on_shared);
+    assert_eq!(nested_root(Os::Windows, tmpdir, Some(&unusable)), on_tmp);
+}
+
+#[test]
 fn only_windows_resets_the_home_and_pins_the_output_base() {
     let home = Path::new("/h");
     let root = Path::new("/h/w");

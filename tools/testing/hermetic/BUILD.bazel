@@ -28,6 +28,7 @@ exports_files(
 exports_files(
     [
         "BUILD.bazel",
+        "compile_failures_test.rs",
         "compiler_fixture_test.rs",
         "consumers/cuda/module_fragment.bazel",
         "consumers/cuda_unaccepted/module_fragment.bazel",
@@ -969,6 +970,7 @@ real_source_target(
     name = "corpus_starlark",
     starlark_srcs = [
         "BUILD.bazel",
+        "compile_log.bzl",
         "compilers.bzl",
         "defs.bzl",
         "consumers/cc_fixture/c_probe.BUILD.bazel",

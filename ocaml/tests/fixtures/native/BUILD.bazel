@@ -66,6 +66,12 @@ sys_cell_test(
 )
 
 sys_cell_test(
+    name = "threads_test",
+    size = "small",
+    target = "//ocaml/tests/fixtures/runtime:threads_test",
+)
+
+sys_cell_test(
     name = "example_checksum_test",
     size = "small",
     target = "//ocaml/tests/fixtures/ocaml_app/checksum:checksum_test",

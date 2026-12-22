@@ -4,6 +4,8 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:platform_analysistest.bzl", "platform_analysistest")
 load("//qt/private:defs.bzl", "QT_COMPATIBLE_WITH")
 
+visibility("private")
+
 _QT_WINDOWS = str(Label("//qt:qt_windows_x86_64"))
 _WINDOWS = str(Label("//tools/platforms:windows_x86_64"))
 

@@ -350,7 +350,7 @@ cc_exec_tool_shared_test(
     compiler = "gcc",
     platform = "//tools/platforms:linux_x86_64",
     target_compatible_with = platform_constraints("linux_x86_64"),
-    tool = "//cc/tests/fixtures/hello:hello",
+    tool = "//cc/tests/fixtures/hello",
 )
 
 cc_selected_compiler_shared_test(

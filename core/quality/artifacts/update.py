@@ -177,7 +177,7 @@ def _fetch_once(url: str, path: pathlib.Path) -> None:
         msg = f"refusing non-https fetch for {url!r}"
         raise ValueError(msg)
     headers = {"User-Agent": "rules_dx-artifact-update"}
-    token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
+    token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN", "")
     if token and location.startswith("api.github.com/"):
         headers["Authorization"] = f"Bearer {token}"
     with (

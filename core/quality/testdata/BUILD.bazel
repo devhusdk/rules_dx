@@ -1273,13 +1273,11 @@ quality_family(
 
 quality_family(
     name = "tool_override_swift_family",
-    disabled = [
-        "audit",
-        "typecheck",
-    ],
+    disabled = ["audit"],
     family_id = "swift",
     format = ["swift_format"],
     lint = ["swift_lint"],
+    typecheck = ["swiftc"],
 )
 
 quality_family(

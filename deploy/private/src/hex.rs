@@ -1,8 +1,8 @@
 use crate::Env;
 use crate::config::{stderr_line, stdout_line};
 use crate::run::{
-    DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, deploy_build_mode, exit_text, pages_redact,
-    placeholder_refusal, resolve_version, run_publish, scrubbed_command, tail_lines,
+    DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, Refusal, deploy_build_mode, exit_text,
+    pages_redact, placeholder_refusal, resolve_version, run_publish, scrubbed_command, tail_lines,
 };
 use crate::stage::{
     StageError, package_relative_paths, stage_mapped, tempfile_stage_dir, which_on_path,
@@ -33,7 +33,7 @@ pub(crate) enum HexError {
     Io(PathIoError),
     NoAppSrc,
     Paths(io::Error),
-    Refused(String),
+    Refused(Refusal),
     Run(RunError),
     Stage(StageError),
     TempDir(io::Error),
@@ -58,7 +58,7 @@ impl fmt::Display for HexError {
             }
             Self::Stage(ref source) => write!(f, "hex_deploy: {source}"),
             Self::NoAppSrc => f.write_str("hex_deploy: package has no .app.src file; refusing"),
-            Self::Refused(ref message) => f.write_str(message),
+            Self::Refused(ref source) => write!(f, "{source}"),
             Self::Io(ref source) => write!(f, "hex_deploy: {source}"),
             Self::Run(ref source) => write!(f, "hex_deploy: {source}"),
             Self::ToolFailed {
@@ -82,9 +82,10 @@ impl Error for HexError {
             Self::Paths(ref source) | Self::TempDir(ref source) => Some(source),
             Self::Stage(ref source) => Some(source),
             Self::Io(ref source) => Some(source),
+            Self::Refused(ref source) => Some(source),
             Self::Run(ref source) => Some(source),
             Self::UnknownTool { tool: ref _tool } => None,
-            Self::NoAppSrc | Self::Refused(_) => None,
+            Self::NoAppSrc => None,
             Self::ToolFailed {
                 command: ref _command,
                 status: ref _status,

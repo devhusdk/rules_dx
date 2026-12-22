@@ -266,9 +266,13 @@ fn consumer_status_reports_each_check_and_fails_on_errors() {
                 event["message"].as_str().unwrap_or_default()
             )
         });
+        let next = run
+            .error()
+            .and_then(|event| event["next"].as_str())
+            .unwrap_or_default();
         let stderr = error
             .as_ref()
-            .map(|error| format!("dx: {error}\n"))
+            .map(|error| format!("dx: {error}\nnext: {next}\n"))
             .unwrap_or_default();
         let availability = run
             .tools_record()

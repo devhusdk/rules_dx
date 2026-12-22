@@ -685,8 +685,7 @@ fn selections_text(versions: &BTreeMap<String, String>) -> String {
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {
     let Some(hub) = dx_families::hub("dub") else {
-        eprintln!("dub has no registry entry");
-        return 2;
+        return dx_lock::missing_hub("dub");
     };
     let spec = Spec::from(hub);
     dx_lock::run_process(&spec, &Dub::new(&spec, &HttpFetch::new()), args)

@@ -57,6 +57,7 @@ go_test(
         "//gazelle/common",
         "//gazelle/common/fixture",
         "//gazelle/common/treesitter",
+        "//gazelle/common/treetest",
         "@gazelle//config",
         "@gazelle//language",
         "@gazelle//resolve",

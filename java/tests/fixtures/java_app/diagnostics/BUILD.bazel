@@ -80,7 +80,7 @@ dx_format_test(
     args = [
         "--dry-run",
         "--set-exit-if-changed",
-        "{src}",
+        "{srcs}",
     ],
     tool = "@rules_dx//java/private/quality/tools:google_java_format",
 )

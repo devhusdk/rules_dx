@@ -16,10 +16,7 @@ import org.apache.avro.Schema;
 import org.apache.avro.SchemaParseException;
 import org.apache.avro.idl.IdlReader;
 
-/**
- * Writes every named type of the given .avsc and .avdl files once, as one union schema; .avdl
- * imports resolve relative to the importing file, as in the Avro IDL specification.
- */
+/** Writes every named type of the given .avsc and .avdl files once, as one union schema. */
 public final class AvroUnion {
   private AvroUnion() {}
 

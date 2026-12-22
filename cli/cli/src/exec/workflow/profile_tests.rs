@@ -1,5 +1,7 @@
 use crate::exec::test_support::{Harness, invocation};
+use dx_error::code::ErrorCode;
 use dx_plan::plan;
+use dx_testing::cli::{events_of_kind, json_events, next_steps, stderr_diagnostics};
 use flate2::Compression;
 use flate2::write::GzEncoder;
 use std::fs;
@@ -110,4 +112,35 @@ fn profile_reports_json_and_text_from_the_trace() {
         timing_text.contains("dx: timings, wall time 2.0s"),
         "{timing_text}"
     );
+}
+
+#[test]
+fn a_trace_directory_that_cannot_be_made_stops_before_bazel() {
+    for words in [["build", "--timings"], ["run", "--timings"]] {
+        let harness = Harness::new("timings-no-dir");
+        harness.write_source(".dx/local/timings", "a file");
+        let text = harness.probe_with(&invocation(&[words[0], words[1], "//app:bin"]), &[]);
+        assert_ne!(text.code, 0i32);
+        assert!(text.argv.is_empty(), "{:?}", text.argv);
+        let codes: Vec<&str> = stderr_diagnostics(&text.err)
+            .iter()
+            .map(|found| found.0)
+            .collect();
+        assert_eq!(codes, ["timings_unavailable"], "{}", text.err);
+        assert_eq!(
+            next_steps(&text.err),
+            [ErrorCode::TimingsUnavailable.step()],
+            "{}",
+            text.err
+        );
+        let json = harness.probe_with(
+            &invocation(&[words[0], words[1], "--output=json", "//app:bin"]),
+            &[],
+        );
+        assert_eq!(json.code, text.code);
+        let events = json_events(&json.out);
+        let errors = events_of_kind(&events, "error");
+        assert_eq!(errors.len(), 1, "{}", json.out);
+        assert_eq!(errors[0]["code"], "timings_unavailable");
+    }
 }

@@ -1,5 +1,3 @@
-//! Command-line front end for the shared task board.
-
 use std::env;
 use std::fs;
 use std::io::{self, Write as _};

@@ -240,8 +240,9 @@ fn paths(listed: &[u8]) -> impl Iterator<Item = String> {
 }
 
 fn bazelignore(root: &Path) -> Vec<String> {
-    let text = fs::read_to_string(root.join(".bazelignore")).unwrap_or_default();
-    text.lines()
+    let bytes = fs::read(root.join(".bazelignore")).unwrap_or_default();
+    String::from_utf8_lossy(&bytes)
+        .lines()
         .map(|line| line.trim().trim_end_matches('/'))
         .filter(|line| !line.is_empty() && !line.starts_with('#'))
         .map(|line| line.trim_start_matches("./").to_owned())

@@ -5,6 +5,8 @@ load("//swift/private:providers.bzl", "SwiftDocsInfo")
 load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "docs_shard_groups")
 load("//tools/docs/swift:defs.bzl", "swift_shard_action")
 
+visibility(["//core/quality/testdata"])
+
 def _swift_docs_shard(target, ctx):
     if SwiftDocsInfo not in target or DocsShardInfo in target or ctx.label.name.endswith("_upstream"):
         return None

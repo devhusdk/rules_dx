@@ -3,6 +3,8 @@
 load("//core/modules:lock_registry.bzl", "LOCK_REGISTRY")
 load(":sdist_cargo_vendor.bzl", "sdist_cargo_vendor_repo")
 
+visibility(["//tools/testing"])
+
 _CARGO_LOCK = LOCK_REGISTRY["cargo"]["lock"]
 _UV_LOCK = LOCK_REGISTRY["uv"]["lock"]
 

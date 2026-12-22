@@ -103,7 +103,7 @@ fn finish_collection(
         proc_root,
         runner: _runner,
         temp_dir: _temp_dir,
-        tree: _tree,
+        tree,
         pid: _pid,
         nonce: _nonce,
         ci: _ci,
@@ -120,7 +120,7 @@ fn finish_collection(
         err,
     );
     super::ide_refresh::refresh_and_warn(
-        workspace,
+        tree,
         query_runner,
         &invocation.bazel_startup_options,
         invocation.output,
@@ -408,6 +408,27 @@ mod tests {
             assert!(out_4.contains("already selected setup "), "{out_4}");
             assert_eq!(err_4, "", "{err_4}");
         }
+    }
+
+    #[test]
+    fn sync_builds_editor_files_for_sources_but_not_for_ignored_files() {
+        let harness = Harness::new("sync-editor-files");
+        let builds = || {
+            let calls = harness.query.calls.borrow();
+            calls
+                .iter()
+                .filter(|argv| argv.iter().any(|arg| arg == "build"))
+                .count()
+        };
+        dx_test_scratch::write_file(&harness.workspace, ".gitignore", "node_modules/\n");
+        dx_test_scratch::write_file(&harness.workspace, "node_modules/x/index.ts", "");
+        let (code, out, err) = harness.run(&["sync"]);
+        assert_eq!(code, 0i32, "{out}{err}");
+        assert_eq!(builds(), 0, "{err}");
+        dx_test_scratch::write_file(&harness.workspace, "app/main.ts", "");
+        let (code_2, out_2, err_2) = harness.run(&["sync"]);
+        assert_eq!(code_2, 0i32, "{out_2}{err_2}");
+        assert_eq!(builds(), 1, "{err_2}");
     }
 
     #[test]

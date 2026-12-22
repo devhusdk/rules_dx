@@ -66,9 +66,9 @@ type checkerConfig struct {
 }
 
 type childPayload struct {
-	GOOS   string
-	GOARCH string
-	Extra  []string
+	Configs map[string]string
+	GOOS    string
+	GOARCH  string
 }
 
 type diagnostic struct {
@@ -241,9 +241,9 @@ func filterOwned(tree map[string]map[string]json.RawMessage, owned []string, roo
 	return tree
 }
 
-func emit(out string, stdout io.Writer, cfg *Config, tree map[string]map[string]json.RawMessage) error {
+func emit(out string, cfg *Config, tree Tree) error {
 	if tree == nil {
-		tree = map[string]map[string]json.RawMessage{}
+		tree = Tree{}
 	}
 	if _, ok := tree[cfg.ImportPath]; !ok {
 		tree[cfg.ImportPath] = map[string]json.RawMessage{}
@@ -252,20 +252,26 @@ func emit(out string, stdout io.Writer, cfg *Config, tree map[string]map[string]
 	if err != nil {
 		return err
 	}
-	encoded = append(encoded, '\n')
-	if out == "" {
-		_, err = stdout.Write(encoded)
-		return err
-	}
-	return os.WriteFile(out, encoded, 0o644)
+	return os.WriteFile(out, append(encoded, '\n'), 0o644)
 }
 
-func emitError(out string, stdout io.Writer, cfg *Config, tool, msg string) error {
+func emitAll(requests []request, cfg *Config, tree func(r request) Tree) error {
+	for _, r := range requests {
+		if err := emit(r.report, cfg, tree(r)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func emitError(requests []request, cfg *Config, msg string) error {
 	raw, err := json.Marshal(failure{Error: strings.TrimSpace(msg)})
 	if err != nil {
 		return err
 	}
-	return emit(out, stdout, cfg, map[string]map[string]json.RawMessage{cfg.ImportPath: {tool: raw}})
+	return emitAll(requests, cfg, func(r request) Tree {
+		return Tree{cfg.ImportPath: {r.tool.Name: raw}}
+	})
 }
 
 const vetxMagic = "vetx"
@@ -383,13 +389,32 @@ func touch(path string) error {
 
 type Tree = map[string]map[string]json.RawMessage
 
-type Options struct {
-	Configure func(extra []string) error
-	Select    func(extra []string) []*analysis.Analyzer
-	Filter    func(cfg *Config, tree Tree) Tree
+/* Tool is one set of analyzers with its own config file and report. */
+type Tool struct {
+	Configure func(config string) error
+	Analyzers func() []*analysis.Analyzer
+	Filter    func(tree Tree) Tree
+	Name      string
 }
 
-func runChild(analyzers []*analysis.Analyzer, opts Options) {
+type request struct {
+	tool   Tool
+	report string
+	config string
+}
+
+func configured(requests []request) ([]*analysis.Analyzer, error) {
+	var analyzers []*analysis.Analyzer
+	for _, r := range requests {
+		if err := r.tool.Configure(r.config); err != nil {
+			return nil, err
+		}
+		analyzers = append(analyzers, r.tool.Analyzers()...)
+	}
+	return analyzers, nil
+}
+
+func runChild(tools []Tool) {
 	var payload childPayload
 	if err := json.Unmarshal([]byte(os.Getenv(ChildEnv)), &payload); err != nil {
 		fmt.Fprintln(os.Stderr, "bad child payload:", err)
@@ -397,30 +422,64 @@ func runChild(analyzers []*analysis.Analyzer, opts Options) {
 	}
 	build.Default.GOOS = payload.GOOS
 	build.Default.GOARCH = payload.GOARCH
-	if opts.Configure != nil {
-		if err := opts.Configure(payload.Extra); err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(2)
+	var requests []request
+	for _, tool := range tools {
+		if config, ok := payload.Configs[tool.Name]; ok {
+			requests = append(requests, request{tool: tool, config: config})
 		}
 	}
-	if opts.Select != nil {
-		analyzers = opts.Select(payload.Extra)
+	analyzers, err := configured(requests)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(2)
 	}
 	unitchecker.Main(analyzers...)
 }
 
-func run(tool string, analyzers []*analysis.Analyzer, opts Options, args []string, stdout, stderr io.Writer) (int, error) {
-	flags := flag.NewFlagSet(tool, flag.ContinueOnError)
+func parseRequests(name string, tools []Tool, args []string, stderr io.Writer) ([]request, string, error) {
+	flags := flag.NewFlagSet(name, flag.ContinueOnError)
 	flags.SetOutput(stderr)
-	out := flags.String("out", "", "write the JSON report to this file")
+	all := make([]request, len(tools))
+	for i, tool := range tools {
+		all[i].tool = tool
+		flags.StringVar(&all[i].report, tool.Name, "", "run "+tool.Name+" and write its JSON report to this file")
+		flags.StringVar(&all[i].config, tool.Name+"-config", "", "config file of "+tool.Name)
+	}
 	if err := flags.Parse(args); err != nil {
-		return 2, nil
+		return nil, "", err
 	}
-	if flags.NArg() < 1 {
-		return 2, errors.New("usage: " + tool + " [-out FILE] CONFIG [DRIVER FLAGS]")
+	var requests []request
+	for _, r := range all {
+		if r.report != "" {
+			requests = append(requests, r)
+		}
 	}
-	extra := flags.Args()[1:]
-	raw, err := os.ReadFile(flags.Arg(0))
+	if flags.NArg() != 1 || len(requests) == 0 {
+		return nil, "", errors.New("usage: " + name + " -TOOL REPORT [-TOOL-config FILE] ... CONFIG")
+	}
+	return requests, flags.Arg(0), nil
+}
+
+func ownedBy(r request, merged map[string]json.RawMessage) map[string]json.RawMessage {
+	names := map[string]bool{TypecheckRule: true}
+	for _, analyzer := range r.tool.Analyzers() {
+		names[analyzer.Name] = true
+	}
+	own := map[string]json.RawMessage{}
+	for name, raw := range merged {
+		if names[name] {
+			own[name] = raw
+		}
+	}
+	return own
+}
+
+func run(name string, tools []Tool, args []string, stderr io.Writer) (int, error) {
+	requests, cfgFile, err := parseRequests(name, tools, args, stderr)
+	if err != nil {
+		return 2, err
+	}
+	raw, err := os.ReadFile(cfgFile)
 	if err != nil {
 		return 1, err
 	}
@@ -431,10 +490,8 @@ func run(tool string, analyzers []*analysis.Analyzer, opts Options, args []strin
 	if cfg.ImportPath == "" {
 		return 1, errors.New("config has no ImportPath")
 	}
-	if opts.Configure != nil {
-		if err = opts.Configure(extra); err != nil {
-			return 1, err
-		}
+	if _, err = configured(requests); err != nil {
+		return 1, err
 	}
 	dir, err := os.MkdirTemp("", "dx-unit-*")
 	if err != nil {
@@ -442,7 +499,7 @@ func run(tool string, analyzers []*analysis.Analyzer, opts Options, args []strin
 	}
 	defer func() {
 		if removeErr := os.RemoveAll(dir); removeErr != nil {
-			log.New(stderr, "", 0).Println(tool+":", removeErr)
+			log.New(stderr, "", 0).Println(name+":", removeErr)
 		}
 	}()
 	root := ""
@@ -456,13 +513,13 @@ func run(tool string, analyzers []*analysis.Analyzer, opts Options, args []strin
 		files, err = cgoProcessed(files, cfg.CgoGoSrcs, dir, root)
 	}
 	if err != nil {
-		return 1, emitError(*out, stdout, &cfg, tool, err.Error())
+		return 1, emitError(requests, &cfg, err.Error())
 	}
 	if err = touch(cfg.VetxOutput); err != nil {
 		return 1, err
 	}
 	if len(files) == 0 {
-		return 0, emit(*out, stdout, &cfg, nil)
+		return 0, emitAll(requests, &cfg, func(request) Tree { return nil })
 	}
 	id := cfg.ID
 	if id == "" {
@@ -482,20 +539,23 @@ func run(tool string, analyzers []*analysis.Analyzer, opts Options, args []strin
 		if err = os.Mkdir(passDir, 0o755); err != nil {
 			return 1, err
 		}
-		byAnalyzer, msg, passErr := analyze(&cfg, p, extra, passDir)
+		byAnalyzer, msg, passErr := analyze(&cfg, p, requests, passDir)
 		if passErr != nil {
 			return 1, passErr
 		}
 		if msg != "" {
-			return 0, emitError(*out, stdout, &cfg, tool, msg)
+			return 0, emitError(requests, &cfg, msg)
 		}
 		merged = mergeDiagnostics(merged, byAnalyzer)
 	}
-	owned := filterOwned(map[string]map[string]json.RawMessage{cfg.ImportPath: merged}, cfg.OwnedFiles, root)
-	if opts.Filter != nil {
-		owned = opts.Filter(&cfg, owned)
-	}
-	return 0, emit(*out, stdout, &cfg, owned)
+	owned := filterOwned(Tree{cfg.ImportPath: merged}, cfg.OwnedFiles, root)
+	return 0, emitAll(requests, &cfg, func(r request) Tree {
+		tree := Tree{cfg.ImportPath: ownedBy(r, owned[cfg.ImportPath])}
+		if r.tool.Filter != nil {
+			tree = r.tool.Filter(tree)
+		}
+		return tree
+	})
 }
 
 type pass struct {
@@ -522,7 +582,7 @@ func splitExternal(files []string) ([]string, []string) {
 	return internal, external
 }
 
-func analyze(cfg *Config, p pass, extra []string, dir string) (map[string]json.RawMessage, string, error) {
+func analyze(cfg *Config, p pass, requests []request, dir string) (map[string]json.RawMessage, string, error) {
 	report := filepath.Join(dir, "report.json")
 	vetx, importMap, err := vetxForImports(cfg, p.files, dir)
 	if err != nil {
@@ -542,7 +602,11 @@ func analyze(cfg *Config, p pass, extra []string, dir string) (map[string]json.R
 	if err = os.WriteFile(cfgPath, encoded, 0o644); err != nil {
 		return nil, "", err
 	}
-	payload, err := json.Marshal(childPayload{Extra: extra, GOOS: cfg.GOOS, GOARCH: cfg.GOARCH})
+	configs := map[string]string{}
+	for _, r := range requests {
+		configs[r.tool.Name] = r.config
+	}
+	payload, err := json.Marshal(childPayload{Configs: configs, GOOS: cfg.GOOS, GOARCH: cfg.GOARCH})
 	if err != nil {
 		return nil, "", err
 	}
@@ -622,21 +686,15 @@ func mergeTools(dst, src map[string]json.RawMessage) map[string]json.RawMessage 
 	return dst
 }
 
-func Main(tool string, analyzers []*analysis.Analyzer, configure func([]string) error, args []string, stdout, stderr io.Writer) int {
-	return Run(tool, analyzers, Options{Configure: configure}, args, stdout, stderr)
-}
-
-func Run(tool string, analyzers []*analysis.Analyzer, opts Options, args []string, stdout, stderr io.Writer) int {
+/* Run analyzes one package once for every tool the arguments ask a report of. */
+func Run(name string, tools []Tool, args []string, stderr io.Writer) int {
 	if os.Getenv(ChildEnv) != "" {
-		runChild(analyzers, opts)
+		runChild(tools)
 		return 0
 	}
-	code, err := run(tool, analyzers, opts, args, stdout, stderr)
+	code, err := run(name, tools, args, stderr)
 	if err != nil {
-		log.New(stderr, "", 0).Println(tool+":", err)
-		if code == 0 {
-			code = 1
-		}
+		log.New(stderr, "", 0).Println(name+":", err)
 	}
 	return code
 }

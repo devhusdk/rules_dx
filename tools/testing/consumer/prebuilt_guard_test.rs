@@ -445,7 +445,7 @@ mod tests {
         );
         let names = HubNames {
             dx: "lua_lock\nperl_lock\n".to_owned(),
-            go: "dx_errcheck\ndx_govet\n".to_owned(),
+            go: "dx_golint\ndx_modfmt\n".to_owned(),
         };
         let bundle =
             bundle_tools("ansible_lint_tool ansible_lint\nyamllint yamllint\n").expect("parses");
@@ -472,8 +472,8 @@ mod tests {
         assert_eq!(
             hub_targets("go", &names, &bundle),
             [
-                "@@rules_dx++dx_prebuilt+dx_prebuilt//:dx_errcheck",
-                "@@rules_dx++dx_prebuilt+dx_prebuilt//:dx_govet",
+                "@@rules_dx++dx_prebuilt+dx_prebuilt//:dx_golint",
+                "@@rules_dx++dx_prebuilt+dx_prebuilt//:dx_modfmt",
             ]
         );
     }

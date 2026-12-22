@@ -1,5 +1,6 @@
 use core::cell::RefCell;
 use dx_adopt::SourceTree;
+use dx_adopt::dependency_sets::Ecosystem;
 use dx_exec_core::common::{ActionTally, Env};
 use dx_plan::args::{Command, Invocation};
 use dx_plan::resolve::{QueryResult, QueryRunner};
@@ -29,6 +30,25 @@ impl Runner for ExitZero {
     }
 }
 
+pub(crate) enum Content {
+    Bytes(&'static [u8]),
+    Directory,
+}
+
+pub(crate) const UNUSABLE_MANIFESTS: [(&str, Content, i32); 3] = [
+    ("directory", Content::Directory, dx_error::EXIT_INFRA),
+    (
+        "not TOML",
+        Content::Bytes(b"[package\n"),
+        dx_error::EXIT_FAILURE,
+    ),
+    (
+        "not UTF-8",
+        Content::Bytes(b"[package]\nname = \"\xff\"\n"),
+        dx_error::EXIT_FAILURE,
+    ),
+];
+
 pub(crate) struct TestEnv {
     _temp_guard: dx_test_scratch::TempDir,
     _workspace_guard: dx_test_scratch::TempDir,
@@ -41,6 +61,27 @@ pub(crate) struct TestEnv {
 }
 
 impl TestEnv {
+    pub(crate) fn cargo_set(&self, manifest: &Content, lock: &str) {
+        let (toml, lockfile) = (
+            Ecosystem::Cargo.manifest_name(),
+            Ecosystem::Cargo.lockfile(),
+        );
+        dx_test_scratch::write_file(
+            &self.workspace,
+            "MODULE.bazel",
+            &format!(
+                "crate = use_extension(\"@rules_rs//rs:extensions.bzl\", \"crate\")\ncrate.from_cargo(name = \"dx_crates\", cargo_lock = \"//rs:{lockfile}\", cargo_toml = \"//rs:{toml}\")\nuse_repo(crate, \"dx_crates\")\n"
+            ),
+        );
+        dx_test_scratch::write_file(&self.workspace, &format!("rs/{lockfile}"), lock);
+        let path = self.workspace.join("rs").join(toml);
+        match *manifest {
+            Content::Bytes(bytes) => fs::write(path, bytes),
+            Content::Directory => fs::create_dir_all(path),
+        }
+        .expect("manifest");
+    }
+
     pub(crate) fn env<'input>(
         &'input self,
         runner: &'input dyn Runner,

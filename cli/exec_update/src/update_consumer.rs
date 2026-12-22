@@ -123,6 +123,7 @@ pub(super) fn execute_configured(
         changed,
         packages,
         refresh_failure,
+        unreadable: resolved.iter().any(|target| target.set.unreadable()),
     })
 }
 
@@ -346,6 +347,12 @@ fn plan_target(
 
 fn precheck(workspace: &Path, set: &ResolvedSet, mode: RunMode) -> Option<(SetStatus, String)> {
     let verb = mode.verb();
+    if let Some(error) = set.unread.as_ref() {
+        return Some((
+            SetStatus::Failed,
+            format!("failed to {verb} {}: {error}", set.name),
+        ));
+    }
     if let Err(error) = dependency_sets::check_files(workspace, set, mode == RunMode::Check) {
         let create = if let dependency_sets::DependencySetsError::MissingFile { ref path, .. } =
             error

@@ -2,6 +2,7 @@ load("//cc:defs.bzl", "cc_binary")
 load("//cc/private/toolchain:pins.bzl", "GCC_VERSION")
 load("//cc/private/toolchain:select.bzl", "cc_toolchain_binary", "cc_toolchain_files")
 load("//core:platform_key.bzl", "platform_constraints")
+load("//core/modules:platforms.bzl", "GLIBC_FLOOR")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//deploy:defs.bzl", "consumer_archive")
 load("//rust:defs.bzl", "rust_test")
@@ -125,14 +126,11 @@ rust_test(
     srcs = ["artifacts_test.rs"],
     crate_name = "artifacts_test",
     crate_root = "artifacts_test.rs",
-    data = [
-        ":gcc_x86_64",
-        "//cc/private/toolchain:pins.bzl",
-    ],
+    data = [":gcc_x86_64"],
     env = {
         "GCC_VERSION": GCC_VERSION,
         "GCC_X86_64": "$(rootpaths :gcc_x86_64)",
-        "PINS": "$(rootpath //cc/private/toolchain:pins.bzl)",
+        "GLIBC_FLOOR": GLIBC_FLOOR,
     },
     target_compatible_with = platform_constraints("linux_x86_64"),
     deps = [

@@ -22,6 +22,7 @@ pub(crate) struct Param {
     pub(crate) kind: Option<&'static str>,
     pub(crate) name: String,
     pub(crate) required: bool,
+    pub(crate) values: Vec<String>,
 }
 
 #[derive(Debug)]
@@ -126,6 +127,7 @@ pub(crate) fn symbols(module: &ModuleInfo) -> Result<Vec<Symbol>, ApiError> {
                 kind: None,
                 name: field.name.clone(),
                 required: false,
+                values: Vec::new(),
             })
             .collect(),
         ..symbol(
@@ -198,6 +200,7 @@ fn parameter(param: &FunctionParamInfo) -> Param {
         kind: None,
         name: param.name.clone(),
         required: param.mandatory,
+        values: Vec::new(),
     }
 }
 
@@ -210,6 +213,7 @@ fn attributes(infos: &[AttributeInfo]) -> Vec<Param> {
             kind: Some(type_name(info.r#type())),
             name: info.name.clone(),
             required: info.mandatory,
+            values: info.values.clone(),
         })
         .collect();
     params.sort_by_key(|param| (param.name != "name", !param.required));

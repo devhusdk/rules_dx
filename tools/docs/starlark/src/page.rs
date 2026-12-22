@@ -272,7 +272,9 @@ pub(crate) fn symbol_page(group: &Group<'_>, symbol: &Symbol, sources: &Sources<
     if let Some(rest) = &symbol.rest {
         write!(
             text,
-            "\n{} also accepts other keyword arguments (`**{rest}`).\n",
+            "\n{} passes other keyword arguments (`**{rest}`) on to the rule it wraps. \
+             This page does not list the attributes of that rule yet, such as `deps` where the rule has it. \
+             [Common attributes](../common-attributes.md) explains the ones most rules share.\n",
             code(&symbol.name)
         )
         .unwrap_or_default();
@@ -358,6 +360,12 @@ fn push_params(text: &mut String, table: &Table<'_>) {
                 "\n### {} {{#{id}-details}}\n\n{more}\n",
                 code(&param.name)
             ));
+        }
+        if !param.values.is_empty() {
+            let separator = if summary.is_empty() { "" } else { " " };
+            let values: Vec<String> = param.values.iter().map(|value| code(value)).collect();
+            write!(summary, "{separator}Allowed values: {}.", values.join(", "))
+                .unwrap_or_default();
         }
         let mut row = cells(table, param, &id);
         if summary.is_empty() {

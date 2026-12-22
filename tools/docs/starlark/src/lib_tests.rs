@@ -206,7 +206,9 @@ fn a_macro_page_leaves_out_what_is_unknown() {
          | Name | Default |\n| --- | --- |\n\
          | <a id=\"name\"></a>`name` | required |\n\
          | <a id=\"size\"></a>`size` | `\"small\"` |\n\n\
-         `c_test` also accepts other keyword arguments (`**kwargs`).\n"
+         `c_test` passes other keyword arguments (`**kwargs`) on to the rule it wraps. \
+         This page does not list the attributes of that rule yet, such as `deps` where the rule has it. \
+         [Common attributes](../common-attributes.md) explains the ones most rules share.\n"
     );
 }
 
@@ -225,6 +227,27 @@ fn provider_fields_and_extension_tags_have_their_own_tables() {
          | Name | Type | Default | Description |\n| --- | --- | --- | --- |\n\
          | <a id=\"lock.srcs\"></a>`srcs` | list of labels | required | Lock files. |\n"
     ));
+}
+
+#[test]
+fn allowed_values_follow_the_description_or_stand_in_for_it() {
+    let choice = |name: &str, doc: &str| AttributeInfo {
+        values: vec!["\"\"".to_owned(), "\"a|b\"".to_owned()],
+        ..attribute(name, doc, "\"\"")
+    };
+    let mut choices = module();
+    choices.rule_info.push(rule(
+        "c_format",
+        "",
+        vec![choice("mode", "The mode."), choice("style", "")],
+    ));
+    let page = &rendered(&[choices]).pages["c/c_format.md"];
+    for row in [
+        "`mode` | list of labels | `\"\"` | The mode. Allowed values: `\"\"`, `\"a\\|b\"`. |\n",
+        "`style` | list of labels | `\"\"` | Allowed values: `\"\"`, `\"a\\|b\"`. |\n",
+    ] {
+        assert!(page.contains(row), "{row}\n{page}");
+    }
 }
 
 #[test]

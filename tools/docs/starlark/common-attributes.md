@@ -1,6 +1,6 @@
 # Common attributes
 
-Most rules take the attributes on this page, and they mean the same thing everywhere. Each rule's page lists what else it takes.
+Most rules take the attributes on this page, and they mean the same thing everywhere. Each rule's page lists the attributes that `rules_dx` adds or changes. Many rules also pass attributes on to a rule they wrap, and their pages say so.
 
 A _target_ is one thing Bazel can build, such as a library or a test. A _label_ is its address: `//app:server` is the target `server` in the directory `app`.
 

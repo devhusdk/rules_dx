@@ -142,12 +142,6 @@ pub fn rerun_hint(request: &QualityRequest, action: &str) -> String {
     line
 }
 
-#[inline]
-#[must_use]
-pub fn next_action(code: &str) -> Option<&'static str> {
-    ErrorCode::parse(code).map(ErrorCode::next)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

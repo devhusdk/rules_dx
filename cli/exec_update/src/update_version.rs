@@ -2,11 +2,11 @@ use super::dep_edit;
 use super::update_version_add;
 use dx_ecosystems::UpdateSet;
 use dx_error::code::ErrorCode;
+use dx_error::notice::NoticeCode;
 use dx_error::{DxError, ErrorKind};
 use dx_exec_core::common::{
-    CODE_UPDATE_NO_CHANGE, CODE_UPDATE_WIDENED, Env, Failure, check_stdout_write, emit_built,
-    emit_event, frozen_summary, offline_summary, operational, pre_exec, report_dx_error,
-    report_failure,
+    Env, Failure, check_stdout_write, emit_built, emit_event, frozen_summary, offline_summary,
+    operational, pre_exec, report_dx_error, report_failure,
 };
 use dx_output::{
     FinishedCounts, NoticeEvent, OutputMode, command_finished, command_started, notice_event,
@@ -30,7 +30,7 @@ use std::path::Path;
 const EDIT_VERB: dep_edit::EditVerb = dep_edit::EditVerb {
     command: "update",
     noun: "widen",
-    notice_code: CODE_UPDATE_WIDENED,
+    notice_code: NoticeCode::UpdateWidened,
     failure_code: ErrorCode::UpdateWidenFailed,
     noop_note: "pinned module lock; no-op success",
 };
@@ -240,7 +240,7 @@ fn finish_pins(
     ) {
         Ok(true) => {
             let message = format!("{current}; regenerated the files made from it");
-            let notice = done_notice(request, manifest, CODE_UPDATE_WIDENED, message);
+            let notice = done_notice(request, manifest, NoticeCode::UpdateWidened, message);
             emit_done(invocation, out, &notice, verbose)
         }
         Ok(false) => emit_update_no_change(invocation, out, request, planned, verbose),
@@ -475,7 +475,7 @@ fn check_edit(
             "update {} to {version} current in {manifest}",
             request.selector()
         );
-        let notice = done_notice(request, manifest, CODE_UPDATE_WIDENED, message);
+        let notice = done_notice(request, manifest, NoticeCode::UpdateWidened, message);
         return emit_done(invocation, out, &notice, verbose);
     }
     let message = format!(
@@ -728,14 +728,14 @@ fn emit_update_no_change(
         request.selector(),
         request.version().display()
     );
-    let notice = done_notice(request, manifest, CODE_UPDATE_NO_CHANGE, message);
+    let notice = done_notice(request, manifest, NoticeCode::UpdateNoChange, message);
     emit_done(invocation, out, &notice, verbose)
 }
 
 fn done_notice(
     request: &UpdateRequest,
     manifest: String,
-    code: &str,
+    code: NoticeCode,
     message: String,
 ) -> NoticeEvent {
     NoticeEvent {

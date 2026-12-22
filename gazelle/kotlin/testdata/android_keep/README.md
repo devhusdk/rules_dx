@@ -1,3 +1,3 @@
 # Android Keep
 
-Verifies generation keeps a handwritten custom_package and keeps handwritten tags and adds the Android SDK hosts on an existing android_kotlin_library.
+Verifies generation keeps handwritten `platforms` and tags on a library with an android import.

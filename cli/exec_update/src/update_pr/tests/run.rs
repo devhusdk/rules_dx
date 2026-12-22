@@ -352,7 +352,7 @@ fn a_patched_module_drops_its_released_patches_and_renders_the_readme() {
     let root = dir.path();
     let bumped = module_candidate("m", "1.1.0");
     let runner = Released::new(RELEASED, 0);
-    let (drops, _) = patch_drop::find(&runner, root, root, &[&bumped]);
+    let (drops, _) = patch_drop::find(&runner, &[], root, root, &[&bumped]);
     let groups = plan(
         &[Item {
             candidate: bumped,

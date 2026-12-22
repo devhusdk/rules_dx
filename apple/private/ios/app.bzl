@@ -6,10 +6,9 @@ load("@rules_apple//apple:ios.bzl", "ios_application", "ios_unit_test")
 load("@rules_apple//apple:providers.bzl", "AppleBundleInfo", "AppleDeviceTestRunnerInfo", "AppleTestRunnerInfo", "apple_provider")
 load("@rules_apple//apple:versioning.bzl", "apple_bundle_version")
 load("@rules_apple//apple/testing/default_runner:ios_xctestrun_runner.bzl", "ios_xctestrun_runner")
-load("@rules_cc//cc:objc_library.bzl", "objc_library")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
-load("//apple/private/bundle:defs.bzl", "CC_COMPILER", "NO_PATH", "SIGNING_CERTIFICATE", "XCODE_CC", "cell_providers", "check_cell", "display", "flat_resources", "framework_binaries", "info_plist", "label_text", "library_archives", "resolved_xcode")
+load("//apple/private/bundle:defs.bzl", "CC_COMPILER", "NO_PATH", "SIGNING_CERTIFICATE", "XCODE_CC", "app_objc_library", "cell_providers", "check_cell", "display", "flat_resources", "framework_binaries", "info_plist", "label_text", "library_archives", "resolved_xcode")
 load("//apple/private/bundle:pins.bzl", "XCODE_VERSION")
 load("//apple/private/xcode:license.bzl", "XCODE_LICENSE_ATTR")
 load("//core:no_coverage.bzl", "no_coverage_transition")
@@ -456,7 +455,7 @@ def apple_ios_app(
         visibility = ["//visibility:private"],
     )
     if entry == None:
-        objc_library(
+        app_objc_library(
             name = name + "_entry",
             srcs = srcs,
             hdrs = hdrs,
@@ -464,10 +463,8 @@ def apple_ios_app(
                 ":" + name + "_selection",
                 ":" + name + "_library",
             ] + frameworks + deps,
-            tags = ["manual"],
             testonly = testonly,
             target_compatible_with = APPLE_HOSTS,
-            visibility = ["//visibility:private"],
         )
         app_deps = [":" + name + "_entry"]
         upstream = ":" + name + "_entry"
@@ -667,14 +664,12 @@ def apple_ios_app_test(
         deps = deps,
     )
     if len(srcs) > 0:
-        objc_library(
+        app_objc_library(
             name = name + "_lib",
             srcs = srcs,
             deps = [":" + name + "_selection"] + deps,
-            tags = ["manual"],
             testonly = True,
             target_compatible_with = APPLE_HOSTS,
-            visibility = ["//visibility:private"],
         )
         test_deps = [":" + name + "_lib"]
     else:

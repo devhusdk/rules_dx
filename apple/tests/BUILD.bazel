@@ -18,7 +18,7 @@ load(":ios_app_tests.bzl", "apple_ios_app_tests")
 load(":launcher_tests.bzl", "apple_hook_test")
 load(":library_cell_tests.bzl", "library_cell_test", "stub_archive")
 load(":license_tests.bzl", "apple_license_tests")
-load(":macos_app_tests.bzl", "apple_macos_app_tests")
+load(":macos_app_tests.bzl", "apple_macos_app_tests", "entry_warnings_test")
 load(":macos_gate_tests.bzl", "apple_macos_gate_tests")
 load(":platform_config_tests.bzl", "apple_platform_config_test")
 load(":signing_tests.bzl", "apple_signing_tests")
@@ -1086,6 +1086,13 @@ apple_macos_app(
     bundle_id = "com.example.demo",
     deployment = "14.0",
     version = "1.0",
+)
+
+entry_warnings_test(
+    name = "demo_entry_warnings_test",
+    size = "small",
+    target_compatible_with = ["@platforms//os:macos"],
+    target_under_test = ":demo_entry",
 )
 
 objc_library(

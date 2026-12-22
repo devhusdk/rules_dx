@@ -1,4 +1,5 @@
 load("@dx_crates//dx_exec_notices:data.bzl", "all_crate_deps")
+load("//core:platform_key.bzl", "on_windows")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -47,9 +48,11 @@ rust_test(
         "//cli/path:dx_path",
         "//cli/plan:dx_plan",
         "//cli/process:dx_process",
-        "//cli/test_scratch:dx_test_scratch",
         "//cli/worktree:dx_worktree",
-    ],
+    ] + on_windows(
+        [],
+        ["//cli/test_scratch:dx_test_scratch"],
+    ),
 )
 
 filegroup(

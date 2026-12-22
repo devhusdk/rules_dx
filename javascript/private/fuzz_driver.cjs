@@ -3,7 +3,7 @@ const path = require("node:path");
 
 const target = process.argv[2];
 if (!target) {
-  console.error("usage: fuzz_driver.cjs <fuzz target> [libFuzzer arguments]");
+  process.stderr.write("usage: fuzz_driver.cjs <fuzz target> [libFuzzer arguments]\n");
   process.exit(2);
 }
 

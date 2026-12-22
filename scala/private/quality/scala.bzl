@@ -20,14 +20,14 @@ TOOLS = {
         "capabilities": ["lint"],
         "config": real_config_flag("//config:config_scalafix"),
         "kind": "executable",
-        "resources": "heavy",
+        "resources": "jvm_lint",
         "shard": "scala",
     },
     "scalafmt": {
         "capabilities": ["format"],
         "config": real_config_flag("//config:config_scalafmt"),
         "kind": "file",
-        "resources": "heavy",
+        "resources": "light",
         "shard": "scala",
     },
 }

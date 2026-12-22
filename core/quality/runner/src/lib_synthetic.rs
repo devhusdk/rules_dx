@@ -1,6 +1,6 @@
 use alloc::collections::BTreeMap;
 
-use quality_parse::outcome::{assemble, validate_request};
+use quality_parse::session::{StageCall, run_stages_with};
 use quality_result::proto::{Diagnostic, QualityResult, Severity};
 
 use super::{
@@ -8,133 +8,117 @@ use super::{
     run_convergence,
 };
 
-pub(crate) const SYNTHETIC_TOOLS: &[&str] = &["fmt-a", "lint-a", "lint-b"];
+pub(crate) const PRODUCER: &str = "//core/quality:test";
 
-pub(crate) fn trim_trailing_whitespace(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    for line in text.split_inclusive('\n') {
-        match line.strip_suffix('\n') {
-            Some(body) => {
-                out.push_str(body.trim_end_matches([' ', '\t']));
-                out.push('\n');
-            }
-            None => out.push_str(line.trim_end_matches([' ', '\t'])),
-        }
-    }
-    out
-}
-
-pub(crate) fn apply_synthetic(tool_id: &str, text: &str) -> String {
+pub(crate) fn apply_synthetic(tool_id: &str, _path: &str, text: &str) -> String {
     match tool_id {
         "lint-a" => text.replace("BAD", "GOOD"),
-        "fmt-a" => trim_trailing_whitespace(text),
+        "fmt-a" => text.replace(" \n", "\n"),
         _ => text.to_owned(),
     }
 }
 
-pub(crate) fn collect_diagnostics(tool_id: &str, path: &str, text: &str) -> Vec<Diagnostic> {
-    let mut out = Vec::new();
-    let (needle, severity, message) = match tool_id {
-        "lint-a" => (
-            "BAD",
-            i32::from(Severity::Warning),
-            "synthetic lint-a finding",
-        ),
-        "lint-b" => (
-            "FAIL",
-            i32::from(Severity::Error),
-            "synthetic lint-b finding",
-        ),
-        _ => return out,
+fn collect_diagnostics(tool_id: &str, files: &Texts) -> Vec<Diagnostic> {
+    let (needle, severity) = match tool_id {
+        "lint-a" => ("BAD", Severity::Warning),
+        "lint-b" => ("FAIL", Severity::Error),
+        _ => return Vec::new(),
     };
-    for (offset, _) in text.match_indices(needle) {
-        out.push(Diagnostic {
-            severity,
-            message: message.to_owned(),
-            tool_id: tool_id.to_owned(),
-            path: path.to_owned(),
-            start_byte: u64::try_from(offset).ok(),
-            end_byte: u64::try_from(offset + needle.len()).ok(),
-            fixable: false,
-            related: Vec::new(),
-            unfixable_reason: String::new(),
-            build_dep: None,
-            ..Diagnostic::default()
-        });
-    }
-    out
+    files
+        .iter()
+        .flat_map(|(path, text)| {
+            text.match_indices(needle)
+                .map(move |(offset, _)| Diagnostic {
+                    end_byte: u64::try_from(offset + needle.len()).ok(),
+                    message: format!("found {needle}"),
+                    path: path.clone(),
+                    severity: i32::from(severity),
+                    start_byte: u64::try_from(offset).ok(),
+                    tool_id: tool_id.to_owned(),
+                    ..Diagnostic::default()
+                })
+        })
+        .collect()
 }
 
-pub(crate) fn stage(tool: &str, classes: &[&str], sources: &[&str]) -> StageSpec {
+pub(crate) fn stage(tool: &str, sources: &[&str]) -> StageSpec {
     StageSpec {
-        tool_id: tool.to_owned(),
-        class_ids: classes.iter().map(ToString::to_string).collect(),
+        class_ids: vec!["rust".to_owned()],
         source_paths: sources.iter().map(ToString::to_string).collect(),
+        tool_id: tool.to_owned(),
     }
 }
 
-pub(crate) fn per_path<F: FnMut(&str, &str, &str) -> Result<String, RunnerError>>(
+pub(crate) fn texts(files: &[(&str, &str)]) -> Texts {
+    files
+        .iter()
+        .map(|&(path, body)| (path.to_owned(), body.to_owned()))
+        .collect()
+}
+
+pub(crate) fn file(path: &str, body: &str) -> FileInput {
+    FileInput {
+        bytes: body.as_bytes().to_vec(),
+        path: path.to_owned(),
+    }
+}
+
+pub(crate) fn per_path<F: FnMut(&str, &str, &str) -> String>(
     mut apply: F,
 ) -> impl FnMut(usize, &StageSpec, &Texts, &[String]) -> Result<Texts, RunnerError> {
     move |_, stage, current, targets| {
-        let mut out = BTreeMap::new();
-        for path in targets {
-            let body = current
-                .get(path)
-                .ok_or_else(|| RunnerError::MissingFile { path: path.clone() })?;
-            let _unused = out.insert(path.clone(), apply(&stage.tool_id, path, body)?);
-        }
-        Ok(out)
+        targets
+            .iter()
+            .map(|path| {
+                let body = current
+                    .get(path)
+                    .ok_or_else(|| RunnerError::MissingFile { path: path.clone() })?;
+                Ok((path.clone(), apply(&stage.tool_id, path, body)))
+            })
+            .collect::<Result<BTreeMap<_, _>, _>>()
     }
 }
 
+pub(crate) fn run_pipeline_with(
+    (producer, capability): (&str, &str),
+    stages: &[StageSpec],
+    files: &[FileInput],
+    fixer: impl FnMut(&str, &str, &str) -> String,
+    mut seen: impl FnMut(&StageCall<'_>),
+) -> Result<QualityResult, RunnerError> {
+    let seen = core::cell::RefCell::new(&mut seen);
+    run_stages_with(
+        producer,
+        capability,
+        stages,
+        (files, &[], &[]),
+        |tool| ["fmt-a", "lint-a", "lint-b"].contains(&tool),
+        |initial, _known| {
+            run_convergence(
+                initial,
+                stages,
+                max_rounds_for_capability(capability),
+                &full_selection(stages),
+                per_path(fixer),
+            )
+        },
+        |call| {
+            (seen.borrow_mut())(call);
+            Ok(collect_diagnostics(&call.stage.tool_id, call.files))
+        },
+    )
+}
+
 pub(crate) fn run_pipeline(
-    producer: &str,
     capability: &str,
     stages: &[StageSpec],
     files: &[FileInput],
 ) -> Result<QualityResult, RunnerError> {
-    let (capability_value, initial) =
-        validate_request(producer, capability, stages, files, |tool| {
-            SYNTHETIC_TOOLS.contains(&tool)
-        })?;
-    let mut initial_diagnostics = Vec::new();
-    for stage in stages {
-        for path in &stage.source_paths {
-            let body = initial
-                .get(path)
-                .ok_or_else(|| RunnerError::MissingFile { path: path.clone() })?;
-            initial_diagnostics.extend(collect_diagnostics(&stage.tool_id, path, body));
-        }
-    }
-    let (terminal, completed_rounds, convergence) = run_convergence(
-        &initial,
+    run_pipeline_with(
+        (PRODUCER, capability),
         stages,
-        max_rounds_for_capability(capability),
-        &full_selection(stages),
-        per_path(|tool, _path, text| Ok(apply_synthetic(tool, text))),
-    )?;
-    let terminal_diagnostics = if terminal == initial {
-        initial_diagnostics.clone()
-    } else {
-        let mut diagnostics = Vec::new();
-        for stage in stages {
-            for path in &stage.source_paths {
-                let body = terminal
-                    .get(path)
-                    .ok_or_else(|| RunnerError::MissingFile { path: path.clone() })?;
-                diagnostics.extend(collect_diagnostics(&stage.tool_id, path, body));
-            }
-        }
-        diagnostics
-    };
-    assemble(
-        producer,
-        capability_value,
-        stages,
-        &initial,
-        &terminal,
-        (initial_diagnostics, terminal_diagnostics),
-        (completed_rounds, convergence),
+        files,
+        apply_synthetic,
+        |_| {},
     )
 }

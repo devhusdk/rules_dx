@@ -480,6 +480,16 @@ mod tests {
             let mut result = sample();
             result.stages[0].source_paths = vec![path.to_owned()];
             assert!(validate(&result).is_err(), "path accepted: {path:?}");
+
+            result = sample();
+            result.replacements[0].path = path.to_owned();
+            assert!(
+                matches!(
+                    validate(&result),
+                    Err(Error::BadPath { at, path: found, .. }) if at == "replacements" && found == path
+                ),
+                "replacement path accepted: {path:?}"
+            );
         }
     }
 

@@ -32,8 +32,7 @@ TOOLS = {
         "shard": "jvm",
     },
     "pkl_lsp": {
-        "extra": "runfiles",
-        "kind": "executable",
+        "kind": "file",
         "resources": "heavy",
         "shard": "pkl",
     },

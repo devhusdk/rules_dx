@@ -110,8 +110,6 @@ def _real_tool_launch(cfg, target, ctx, stage_tools, delegated, has_toolchain, w
             binaries[tool] = quality_tool_executable(getattr(ctx.attr, "_" + tool), flag).executable
             if spec.get("extra") == "files":
                 extra[tool] = tool_target[DefaultInfo].files
-            elif spec.get("extra") == "runfiles":
-                extra[tool] = tool_target[DefaultInfo].default_runfiles.files
             if spec.get("run_tool", True):
                 run_tools.append((tool, tool_target[DefaultInfo].files_to_run))
             if "jvm_entry" in spec and tool_target.label == Label(TOOL_DEFAULTS["tool_" + flag]):
@@ -173,7 +171,7 @@ def real_tool_table_shape_error(table, toolchain_files = []):
             return prefix + "sets extra or run_tool outside the executable kind"
         if "jvm_entry" in spec and kind != "executable":
             return prefix + "sets jvm_entry outside the executable kind"
-        if spec.get("extra", "files") not in ["files", "runfiles"]:
+        if spec.get("extra", "files") != "files":
             return prefix + "names unknown extra '" + str(spec.get("extra")) + "'"
         if (kind == "toolchain") != ("toolchain_file" in spec) or ("toolchain_file" in spec and spec["toolchain_file"] not in toolchain_files):
             return prefix + "needs a known toolchain_file exactly when its kind is toolchain"

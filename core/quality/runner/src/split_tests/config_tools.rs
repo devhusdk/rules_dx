@@ -360,10 +360,10 @@ fn pkl_lsp_names_its_companions_and_makes_its_home_in_the_plan() {
         .to_str()
         .unwrap()
         .to_owned();
-    assert_eq!(command.argv[4], java);
+    assert_eq!(command.argv[5], java);
     assert_eq!(command.resolve_args, vec![java]);
     assert_eq!(
-        command.argv[5],
+        command.argv[6],
         format!("-Duser.home={}", joined(".dx-pkl-lsp/home"))
     );
     let fixture = Fixture {

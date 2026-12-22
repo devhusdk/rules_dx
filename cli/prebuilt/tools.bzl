@@ -106,6 +106,7 @@ DX_SUBCOMMANDS = {
     "env_shard_writer": "@rules_dx//core/env/private/tools/env_shard:env_shard_writer",
     "hasher": "@rules_dx//deploy/private:hasher",
     "lock_check": "@rules_dx//cli/lock:lock_check",
+    "lsp_check": "@rules_dx//core/quality/lsp_check:lsp_check",
     "npm_packer": "@rules_dx//deploy/private:npm_packer",
     "oapi_codegen": "@rules_dx//api_spec/private/codegen:oapi_codegen",
     "ocaml_dune": "@rules_dx//cli/ocaml_cc_driver:ocaml_dune",

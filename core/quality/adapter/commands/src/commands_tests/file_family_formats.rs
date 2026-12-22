@@ -386,6 +386,7 @@ fn file_family_format_checks_and_fixes_use_each_tool_own_flags_part6() {
         )
         .unwrap(),
         &[
+            "lsp_check",
             "--",
             "/jdk/bin/java",
             "-Duser.home=/scratch/home",

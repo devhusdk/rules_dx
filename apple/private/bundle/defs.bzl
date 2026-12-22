@@ -1,5 +1,7 @@
 """Shared Apple bundle checks for iOS and macOS rules."""
 
+load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
+load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//apple/private/provisioning:defs.bzl", "version_matches")
 load("//core:resources.bzl", "dx_heavy_resources")
 
@@ -27,14 +29,16 @@ def label_text(value):
     """Returns a label or None as a string."""
     return "" if value == None else str(value)
 
-def archives(cc_info):
-    """Returns the static archives one CcInfo links."""
+def library_archives(kind, library):
+    """Returns the static archives a library target links, failing when it links none."""
     found = []
-    for linker_input in cc_info.linking_context.linker_inputs.to_list():
+    for linker_input in library[CcInfo].linking_context.linker_inputs.to_list():
         for library in linker_input.libraries:
             archive = library.static_library or library.pic_static_library
             if archive != None:
                 found.append(archive)
+    if len(found) == 0:
+        fail("{}: library {} links no static archive; pass a Rust static library".format(kind, display(library.label)))
     return found
 
 def framework_binaries(cc_info):
@@ -109,6 +113,41 @@ def check_cell(ctx, kind, cell, sdk, mach_o_platform, platform, platform_type, m
         progress_message = "Checking the {} library cell of %{{label}}".format(cell),
     )
     return report
+
+def cell_providers(ctx, cc_infos, report):
+    """Returns the providers that forward cc_infos and make every link of them run the check that writes report."""
+    checked = CcInfo(linking_context = cc_common.create_linking_context(
+        linker_inputs = depset([cc_common.create_linker_input(
+            owner = ctx.label,
+            additional_inputs = depset([report]),
+        )]),
+    ))
+    return [
+        cc_common.merge_cc_infos(cc_infos = cc_infos + [checked]),
+        DefaultInfo(files = depset([report])),
+    ]
+
+def info_plist(package_type, extra = ""):
+    """Returns the Info.plist of a bundle, with the extra keys after the shared ones."""
+    return """<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleDevelopmentRegion</key>
+  <string>en</string>
+  <key>CFBundleExecutable</key>
+  <string>$(EXECUTABLE_NAME)</string>
+  <key>CFBundleIdentifier</key>
+  <string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+  <key>CFBundleInfoDictionaryVersion</key>
+  <string>6.0</string>
+  <key>CFBundleName</key>
+  <string>$(PRODUCT_NAME)</string>
+  <key>CFBundlePackageType</key>
+  <string>""" + package_type + """</string>
+""" + extra + """</dict>
+</plist>
+"""
 
 def _adhoc_signing_impl(_settings, _attr):
     return XCODE_CC | {SIGNING_CERTIFICATE: "-"}

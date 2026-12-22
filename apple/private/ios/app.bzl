@@ -9,7 +9,7 @@ load("@rules_apple//apple/testing/default_runner:ios_xctestrun_runner.bzl", "ios
 load("@rules_cc//cc:objc_library.bzl", "objc_library")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
-load("//apple/private/bundle:defs.bzl", "CC_COMPILER", "NO_PATH", "SIGNING_CERTIFICATE", "XCODE_CC", "archives", "check_cell", "display", "flat_resources", "framework_binaries", "label_text", "resolved_xcode")
+load("//apple/private/bundle:defs.bzl", "CC_COMPILER", "NO_PATH", "SIGNING_CERTIFICATE", "XCODE_CC", "cell_providers", "check_cell", "display", "flat_resources", "framework_binaries", "info_plist", "label_text", "library_archives", "resolved_xcode")
 load("//apple/private/bundle:pins.bzl", "IOS_DEPLOYMENT", "XCODE_VERSION")
 load("//apple/private/xcode:license.bzl", "XCODE_LICENSE_ATTR")
 load("//core:no_coverage.bzl", "no_coverage_transition")
@@ -33,49 +33,11 @@ visibility(["//apple", "//apple/tests"])
 
 _QUALITY_SPECS = [(k, UPSTREAM_CC_CLASS_EXTENSIONS[k]) for k in ("c", "cpp", "objc", "objcpp")]
 
-_INFO_PLIST = """<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>CFBundleDevelopmentRegion</key>
-  <string>en</string>
-  <key>CFBundleExecutable</key>
-  <string>$(EXECUTABLE_NAME)</string>
-  <key>CFBundleIdentifier</key>
-  <string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
-  <key>CFBundleInfoDictionaryVersion</key>
-  <string>6.0</string>
-  <key>CFBundleName</key>
-  <string>$(PRODUCT_NAME)</string>
-  <key>CFBundlePackageType</key>
-  <string>APPL</string>
-  <key>LSRequiresIPhoneOS</key>
+_INFO_PLIST = info_plist("APPL", """  <key>LSRequiresIPhoneOS</key>
   <true/>
   <key>UILaunchScreen</key>
   <dict/>
-</dict>
-</plist>
-"""
-
-_FRAMEWORK_INFO_PLIST = """<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>CFBundleDevelopmentRegion</key>
-  <string>en</string>
-  <key>CFBundleExecutable</key>
-  <string>$(EXECUTABLE_NAME)</string>
-  <key>CFBundleIdentifier</key>
-  <string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
-  <key>CFBundleInfoDictionaryVersion</key>
-  <string>6.0</string>
-  <key>CFBundleName</key>
-  <string>$(PRODUCT_NAME)</string>
-  <key>CFBundlePackageType</key>
-  <string>FMWK</string>
-</dict>
-</plist>
-"""
+""")
 
 def _app_selection_impl(ctx):
     selected = ios_platform_errors("apple_ios_app", ctx.attr.slices)
@@ -178,12 +140,8 @@ def _library_cell_impl(ctx):
     inputs = []
     cc_infos = []
     if library != None:
-        cc_info = library[CcInfo]
-        found = archives(cc_info)
-        if len(found) == 0:
-            fail("apple_ios_app: library {} links no static archive; pass a Rust static library".format(display(library.label)))
-        inputs.extend(found)
-        cc_infos.append(cc_info)
+        inputs.extend(library_archives("apple_ios_app", library))
+        cc_infos.append(library[CcInfo])
     for framework in ctx.attr.frameworks:
         binaries = framework_binaries(framework[CcInfo])
         if len(binaries) == 0:
@@ -202,16 +160,7 @@ def _library_cell_impl(ctx):
         xcode,
         inputs,
     )
-    checked = CcInfo(linking_context = cc_common.create_linking_context(
-        linker_inputs = depset([cc_common.create_linker_input(
-            owner = ctx.label,
-            additional_inputs = depset([report]),
-        )]),
-    ))
-    return [
-        cc_common.merge_cc_infos(cc_infos = cc_infos + [checked]),
-        DefaultInfo(files = depset([report])),
-    ]
+    return cell_providers(ctx, cc_infos, report)
 
 _library_cell = rule(
     implementation = _library_cell_impl,
@@ -276,10 +225,6 @@ def _framework_cell_impl(ctx):
             got,
         ))
     xcode_config, xcode = resolved_xcode(ctx, "apple_ios_xcframework", "framework")
-    cc_info = ctx.attr.library[CcInfo]
-    found = archives(cc_info)
-    if len(found) == 0:
-        fail("apple_ios_xcframework: library {} links no static archive; pass a Rust static library".format(display(ctx.attr.library.label)))
     environment = got.split("/")[0]
     report = check_cell(
         ctx,
@@ -292,18 +237,9 @@ def _framework_cell_impl(ctx):
         "AppleIosLibraryCell",
         xcode_config,
         xcode,
-        found,
+        library_archives("apple_ios_xcframework", library),
     )
-    checked = CcInfo(linking_context = cc_common.create_linking_context(
-        linker_inputs = depset([cc_common.create_linker_input(
-            owner = ctx.label,
-            additional_inputs = depset([report]),
-        )]),
-    ))
-    return [
-        cc_common.merge_cc_infos(cc_infos = [_forced(ctx, cc_info), checked]),
-        DefaultInfo(files = depset([report])),
-    ]
+    return cell_providers(ctx, [_forced(ctx, library[CcInfo])], report)
 
 _framework_cell = rule(
     implementation = _framework_cell_impl,
@@ -1041,7 +977,7 @@ def apple_ios_xcframework(
         write_file(
             name = name + "_infoplist",
             out = name + "_Info.plist",
-            content = [_FRAMEWORK_INFO_PLIST],
+            content = [info_plist("FMWK")],
             testonly = testonly,
             visibility = ["//visibility:private"],
         )

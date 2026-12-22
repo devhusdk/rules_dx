@@ -18,7 +18,7 @@ mod tests {
 
     fn bound_names<'module>(
         module: &'module ModuleFile,
-        function: &str,
+        function: &'module str,
         dev: bool,
     ) -> BTreeSet<&'module str> {
         module

@@ -295,7 +295,6 @@ fn lock_registry_skips_hubs_without_a_lock() {
              \"lock\": \"req.txt\",\n        \
              \"manifest\": \"req.in\",\n        \
              \"sources\": [\"*.cfg\", \"*.ini\"],\n        \
-             \"state\": None,\n        \
              \"toolchain_inputs\": [\"@rules_dx//py:interpreter_version\"],\n    \
              }},\n\
              }}\n"

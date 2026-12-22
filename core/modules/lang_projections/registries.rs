@@ -88,7 +88,8 @@ pub(super) fn lock_registry_bzl(entries: &[Value]) -> Result<String, String> {
             "toolchain_inputs",
         ] {
             let value = match &entry[key] {
-                Value::Null => "None".to_owned(),
+                Value::Null => continue,
+                Value::Array(items) if items.is_empty() => continue,
                 Value::Array(items) => format!(
                     "[{}]",
                     items

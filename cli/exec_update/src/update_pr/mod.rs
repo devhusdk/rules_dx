@@ -299,7 +299,7 @@ fn run(
                 invocation.output,
                 out,
                 err,
-                ErrorCode::UpdatePrFailed.name(),
+                ErrorCode::UpdatePrFailed,
                 &reason,
             );
         }

@@ -1,19 +1,7 @@
 # CUDA
 
 This directory helps you build and test CUDA code with rules_dx.
-
-Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
-builds, from `@rules_dx//cuda:defs.bzl`.
-`extensions.bzl` holds the module extension: the part you call from
-`MODULE.bazel` to set up toolchains and dependencies.
-The tests live in `tests/`. The [CUDA page](https://devhusdk.github.io/rules_dx/docs/languages/cuda.html) shows
-setup, every rule and the tools dx runs.
-
-Run the CUDA tests from a rules_dx checkout:
-
-```sh
-dx test //cuda/...
-```
+The [CUDA page](https://devhusdk.github.io/rules_dx/docs/languages/cuda.html) shows setup, every rule and the tools dx runs.
 
 ## Dependencies
 

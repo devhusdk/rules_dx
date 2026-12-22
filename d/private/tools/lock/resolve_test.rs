@@ -313,6 +313,27 @@ mod tests {
     }
 
     #[test]
+    fn requirements_that_never_settle_write_no_lock() {
+        let release = |dependencies: &str| format!("{{\"dependencies\": {{{dependencies}}}}}");
+        let (needs_c, needs_b) = (release("\"c\": \"*\""), release("\"b\": \"*\""));
+        let (old_a, new_a) = (release("\"a\": \"1.0.0\""), release("\"a\": \"2.0.0\""));
+        let source = ("source/lib.d", "");
+        let catalog = Catalog(&[
+            ("a", "1.0.0", &[("dub.json", needs_c.as_str()), source]),
+            ("a", "2.0.0", &[("dub.json", needs_b.as_str()), source]),
+            ("b", "1.0.0", &[("dub.json", old_a.as_str()), source]),
+            ("c", "1.0.0", &[("dub.json", new_a.as_str()), source]),
+        ]);
+        let dir = set("{\"dependencies\": {\"a\": \"*\"}}");
+        let error = lock(dir.path(), &catalog).expect_err("unsettled");
+        assert_eq!(
+            error.to_string(),
+            "the requirements do not settle on one version each"
+        );
+        assert!(!dir.path().join("dub.selections.json").exists());
+    }
+
+    #[test]
     fn an_oversized_archive_member_is_refused() {
         let dir = set(MANIFEST);
         let hub = dx_families::hub("dub").expect("dub is registered");

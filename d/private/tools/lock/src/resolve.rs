@@ -393,6 +393,7 @@ impl Resolver for Dub<'_> {
         let mut listed = BTreeMap::new();
         let mut described: BTreeMap<(String, String), Described> = BTreeMap::new();
         let mut chosen: BTreeMap<String, String> = BTreeMap::new();
+        let mut settled = false;
         for _ in 0..ROUNDS {
             let mut wanted: BTreeMap<String, Vec<Range>> = root.clone();
             let mut queue: Vec<String> = root.keys().cloned().collect();
@@ -444,9 +445,15 @@ impl Resolver for Dub<'_> {
                 let _unused12 = next.insert(name.clone(), version);
             }
             if next == chosen {
+                settled = true;
                 break;
             }
             chosen = next;
+        }
+        if !settled {
+            return Err(Error::new(
+                "the requirements do not settle on one version each",
+            ));
         }
         let state = selections_text(&chosen);
         fs::write(scratch.set().join(&self.state), state)

@@ -2,7 +2,7 @@
 
 load(":tools_registry.bzl", "FAMILY_TOOL_ROWS")
 
-visibility(["//core/...", "//tools/..."])
+visibility("//...")
 
 def _tool(row):
     return struct(
@@ -17,3 +17,5 @@ def _tool(row):
 FAMILY_TOOLS = {family: [_tool(row) for row in rows] for family, rows in FAMILY_TOOL_ROWS.items()}
 
 TOOLS = sorted([t for rows in FAMILY_TOOLS.values() for t in rows], key = lambda t: t.id)
+
+CONFIG_FILES = sorted({file: None for tool in TOOLS for file in tool.config.files}.keys())

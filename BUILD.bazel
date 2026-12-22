@@ -1,6 +1,7 @@
 load("@dx_npm_link//:defs.bzl", "npm_link_all_packages")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:json_schema.bzl", "json_schema", "json_schemas")
+load("//core/quality:tools.bzl", "CONFIG_FILES")
 load("//javascript:defs.bzl", "javascript_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -323,11 +324,8 @@ exports_files([
     ".bazelrc",
     ".bazelversion",
     ".buildifier.json",
-    ".clang-format",
     ".gitignore",
     ".npmrc",
-    ".scalafmt.conf",
-    ".shellcheckrc",
     "BUILD.bazel",
     "Cargo.lock",
     "Cargo.toml",
@@ -346,6 +344,16 @@ exports_files([
     "security.toml",
     "dx.toml",
 ])
+
+filegroup(
+    name = "tool_configs",
+    testonly = True,
+    srcs = glob(
+        CONFIG_FILES,
+        allow_empty = True,
+    ),
+    visibility = ["//tools/ci:__pkg__"],
+)
 
 filegroup(
     name = "audit_curator",

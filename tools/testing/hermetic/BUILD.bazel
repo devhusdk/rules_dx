@@ -770,7 +770,7 @@ hermetic_qualification(
     files = {
         "consumers/cuda/apps/format.BUILD.bazel": "cuda/tests/fixtures/cuda_app/format/BUILD.bazel",
         "consumers/cuda/apps/format_test.cc": "cuda/tests/fixtures/cuda_app/format/format_test.cc",
-        "//:.clang-format": "cuda/tests/fixtures/cuda_app/format/.clang-format",
+        "//core/quality/configs/clang_format:config.clang-format": "cuda/tests/fixtures/cuda_app/format/.clang-format",
         "//cuda/tests/fixtures/cuda_app/app:BUILD.bazel": "cuda/tests/fixtures/cuda_app/app/BUILD.bazel",
         "//cuda/tests/fixtures/cuda_app/app:main.cc": "cuda/tests/fixtures/cuda_app/app/main.cc",
         "//cuda/tests/fixtures/cuda_app/app:output_test.cc": "cuda/tests/fixtures/cuda_app/app/output_test.cc",

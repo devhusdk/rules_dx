@@ -21,12 +21,6 @@ dx_tool_config(
 )
 
 dx_tool_config(
-    name = "clang_format",
-    src = "//:.clang-format",
-    tool = "clang_format",
-)
-
-dx_tool_config(
     name = "lychee",
     src = "//:lychee.toml",
     data = ["config/lychee/base.toml"],
@@ -44,18 +38,6 @@ dx_tool_config(
     name = "rustfmt",
     src = "//:rustfmt.toml",
     tool = "rustfmt",
-)
-
-dx_tool_config(
-    name = "scalafmt",
-    src = "//:.scalafmt.conf",
-    tool = "scalafmt",
-)
-
-dx_tool_config(
-    name = "shellcheck",
-    src = "//:.shellcheckrc",
-    tool = "shellcheck",
 )
 
 dx_tool_config(

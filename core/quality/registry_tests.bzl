@@ -1,9 +1,9 @@
 """Unit tests for the single-sourced registry."""
 
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
-load(":adapters.bzl", "not_applicable_error")
-load(":registry.bzl", "is_curated_family", "is_registry_class", "is_registry_tool", "registry_classes", "registry_curated_families", "registry_families", "registry_schema_error", "registry_tools")
-load(":taxonomy.bzl", "CLASS_TO_FAMILY", "CORE_TAXONOMY", "FAMILY_OWNERS", "LANG_JSON_FAMILIES", "TAXONOMY", "TAXONOMY_CLASSES", "taxonomy_schema_error")
+load(":adapters.bzl", "REAL_ADAPTERS", "adapter_registry_schema_error", "not_applicable_error")
+load(":curated_defaults.bzl", "CURATED_DEFAULTS")
+load(":taxonomy.bzl", "CLASS_TO_FAMILY", "CORE_TAXONOMY", "LANG_JSON_FAMILIES", "TAXONOMY", "TAXONOMY_CLASSES", "taxonomy_schema_error")
 
 visibility(["//core/quality/tests"])
 
@@ -31,9 +31,9 @@ def registry_unit_tests(name):
                 "taxonomy: family 'a' has an empty owner",
             ),
             expect_equal(
-                "taxonomy tables share key sets",
-                [sorted(CLASS_TO_FAMILY.keys()), sorted(FAMILY_OWNERS.keys())],
-                [TAXONOMY_CLASSES, sorted(TAXONOMY.keys())],
+                "every taxonomy class maps to a family",
+                sorted(CLASS_TO_FAMILY.keys()),
+                TAXONOMY_CLASSES,
             ),
             expect_equal(
                 "lang.json taxonomy rows and the core families do not overlap",
@@ -60,41 +60,23 @@ def registry_unit_tests(name):
                 [TAXONOMY["csharp"].owner, TAXONOMY["cuda"].classes, "fsharp" in CORE_TAXONOMY],
                 ["//csharp:defs.bzl", ["cuda"], False],
             ),
+            expect_equal("taxonomy schema validates", taxonomy_schema_error(), ""),
+            expect_equal("adapter registry schema validates", adapter_registry_schema_error(), ""),
             expect_equal(
-                "aggregated registry schemas validate",
-                registry_schema_error(),
-                "",
+                "every curated family is in the taxonomy",
+                [family for family in CURATED_DEFAULTS if family not in TAXONOMY],
+                [],
             ),
             expect_equal(
-                "registry queries stay non-empty",
+                "every curated tool has a real adapter",
                 [
-                    len(registry_classes()) > 0,
-                    len(registry_families()) > 0,
-                    len(registry_tools()) > 0,
-                    len(registry_curated_families()) > 0,
+                    family + " " + capability + " " + tool
+                    for family, capabilities in CURATED_DEFAULTS.items()
+                    for capability, tools in capabilities.items()
+                    for tool in tools
+                    if tool not in REAL_ADAPTERS
                 ],
-                [True, True, True, True],
-            ),
-            expect_equal(
-                "registry queries admit the frozen core",
-                [
-                    is_registry_class("rust"),
-                    is_registry_class("python"),
-                    is_registry_tool("ruff"),
-                    is_registry_tool("biome"),
-                    is_curated_family("python"),
-                    is_curated_family("rust"),
-                ],
-                [True, True, True, True, True, True],
-            ),
-            expect_equal(
-                "registry queries reject unknown IDs",
-                [
-                    is_registry_class("not_a_class"),
-                    is_registry_tool("not_a_tool"),
-                    is_curated_family("not_a_family"),
-                ],
-                [False, False, False],
+                [],
             ),
             expect_equal(
                 "not-applicable validation accepts and rejects",

@@ -49,5 +49,3 @@ CLASS_TO_FAMILY = {
     for family, entry in TAXONOMY.items()
     for class_id in entry.classes
 }
-
-FAMILY_OWNERS = {family: entry.owner for family, entry in TAXONOMY.items()}

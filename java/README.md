@@ -73,8 +73,10 @@ overrides the shipped setting for that check.
 `-Xlint:all,-processing,-serial -parameters -Werror`. Error Prone runs with
 these checks as errors: `EmptyCatch`, `CatchAndPrintStackTrace`,
 `InterruptedExceptionSwallowed`, `ReturnValueIgnored`, `CheckReturnValue`,
-`FutureReturnValueIgnored`, `ReferenceEquality`, `UnusedVariable` and
-`UnusedMethod`.
+`FutureReturnValueIgnored`, `ReferenceEquality`, `UnusedVariable`,
+`UnusedMethod`, `MissingOverride`, `MissingCasesInEnumSwitch`,
+`StringSplitter`, `DefaultCharset`, `JdkObsolete`, `JavaUtilDate`,
+`FieldCanBeFinal` and `ThrowSpecificExceptions`.
 
 On one target, set `warnings_as_errors = False` to drop `-Werror` and report
 those checks as warnings. To do it for the whole repository, add this line to

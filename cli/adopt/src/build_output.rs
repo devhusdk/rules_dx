@@ -829,11 +829,7 @@ mod tests {
     #[test]
     fn scan_outside_git_finds_nothing() {
         let root = temp();
-        let _captured = run_checked(
-            dx_process_core::capture::git(&root).arg("--version"),
-            DEFAULT_TIMEOUT,
-        )
-        .expect("git is installed");
+        let _version = dx_test_git::git_ok(&root, sandbox_of(&root), &["--version"]);
         dx_testing::write(&root.join("target/x"), b"x");
         assert_eq!(scan_isolated(&root), Ok(ScanReport::default()));
     }

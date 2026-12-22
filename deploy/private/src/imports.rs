@@ -50,6 +50,7 @@ const SYSTEM_IMPORTS: [(&str, &[&str]); 3] = [
             "psapi.dll",
             "secur32.dll",
             "shell32.dll",
+            "shlwapi.dll",
             "synchronization.dll",
             "ucrtbase.dll",
             "user32.dll",
@@ -106,10 +107,12 @@ fn matches_pattern(os: &str, needed: &str, pattern: &str) -> bool {
     }
 }
 
-fn missing_imports(image_bytes: &[u8], members: &[String], provides: &[String]) -> Vec<String> {
-    let Ok(images) = dx_binfmt::inspect(image_bytes) else {
-        return Vec::new();
-    };
+fn missing_imports(
+    image_bytes: &[u8],
+    members: &[String],
+    provides: &[String],
+) -> Result<Vec<String>, dx_binfmt::Error> {
+    let images = dx_binfmt::inspect(image_bytes)?;
     let mut missing: Vec<String> = Vec::new();
     for image in images {
         let os = os_for(image.format.name());
@@ -125,7 +128,7 @@ fn missing_imports(image_bytes: &[u8], members: &[String], provides: &[String]) 
             }
         }
     }
-    missing
+    Ok(missing)
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -197,21 +200,18 @@ pub(crate) fn check_imports(args: &[String]) -> Result<(), ImportsError> {
             continue;
         }
         let bytes = path_io::read(Path::new(path)).map_err(ImportsError::Read)?;
-        if !checks.is_empty()
-            && let Err(source) = dx_binfmt::inspect(&bytes)
-        {
-            findings.push(ImportFinding::NotImage {
+        match missing_imports(&bytes, &shipped, &provides) {
+            Ok(imports) if !imports.is_empty() => findings.push(ImportFinding::NotShipped {
+                imports,
                 member: name.to_owned(),
-                source,
-            });
-            continue;
-        }
-        let missing = missing_imports(&bytes, &shipped, &provides);
-        if !missing.is_empty() {
-            findings.push(ImportFinding::NotShipped {
-                imports: missing,
-                member: name.to_owned(),
-            });
+            }),
+            Err(source) if !checks.is_empty() || dx_binfmt::machine(&bytes).is_some() => {
+                findings.push(ImportFinding::NotImage {
+                    member: name.to_owned(),
+                    source,
+                });
+            }
+            Ok(_) | Err(_) => {}
         }
     }
     if findings.is_empty() {
@@ -366,11 +366,11 @@ mod tests {
         let image = elf(62, &["libc.so.6", "libstdc++.so.6", "libqt.so.6"]);
         assert_eq!(
             missing_imports(&image, &[], &[]),
-            strings(&["libqt.so.6", "libstdc++.so.6"])
+            Ok(strings(&["libqt.so.6", "libstdc++.so.6"]))
         );
         assert_eq!(
             missing_imports(&image, &strings(&["libstdc++.so.6"]), &strings(&["libqt*"])),
-            Vec::<String>::new()
+            Ok(Vec::new())
         );
     }
 
@@ -409,12 +409,12 @@ mod tests {
         let app = pe_importing("VCRUNTIME140.dll");
         assert_eq!(
             missing_imports(&app, &strings(&["app.exe"]), &[]),
-            strings(&["VCRUNTIME140.dll"])
+            Ok(strings(&["VCRUNTIME140.dll"]))
         );
         let shipped = strings(&["app.exe", "vcruntime140.dll", "msvcp140.dll"]);
-        assert_eq!(missing_imports(&app, &shipped, &[]), Vec::<String>::new());
+        assert_eq!(missing_imports(&app, &shipped, &[]), Ok(Vec::new()));
         let ucrt = pe_importing("api-ms-win-crt-runtime-l1-1-0.dll");
-        assert_eq!(missing_imports(&ucrt, &[], &[]), Vec::<String>::new());
+        assert_eq!(missing_imports(&ucrt, &[], &[]), Ok(Vec::new()));
     }
 
     #[test]
@@ -444,6 +444,24 @@ mod tests {
     }
 
     #[test]
+    fn check_imports_reports_an_unreadable_image_without_a_check_list() {
+        let dir = dx_test_scratch::tempdir("dx-deploy-");
+        let app = dir.path().join("app.exe");
+        let mut image = pe_importing("KERNEL32.dll");
+        put_le(&mut image, 0x20c, 0x9040, 4);
+        fs::write(&app, image).expect("write app");
+        let error = check_imports(&[format!("app.exe={}", app.display())]).unwrap_err();
+        assert!(
+            matches!(
+                &error,
+                ImportsError::Findings(findings)
+                    if matches!(findings.as_slice(), [ImportFinding::NotImage { member, .. }] if member == "app.exe")
+            ),
+            "{error:?}"
+        );
+    }
+
+    #[test]
     fn imports_errors_name_the_member_and_its_imports() {
         let findings = ImportsError::Findings(vec![
             ImportFinding::NotImage {
@@ -468,14 +486,6 @@ mod tests {
         assert_eq!(
             check_imports(&[]).unwrap_err().to_string(),
             "need at least one <member=path>"
-        );
-    }
-
-    #[test]
-    fn missing_imports_skips_non_images() {
-        assert_eq!(
-            missing_imports(b"not a library", &[], &[]),
-            Vec::<String>::new()
         );
     }
 }

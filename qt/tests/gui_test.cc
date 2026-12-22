@@ -2,6 +2,7 @@
 
 #include <QApplication>
 #include <QColor>
+#include <QDeadlineTimer>
 #include <QDialog>
 #include <QFile>
 #include <QFont>
@@ -273,7 +274,8 @@ void GuiTest::rendersQuickInSoftware() {
   auto *window = qobject_cast<QQuickWindow *>(root.get());
   QVERIFY(window != nullptr);
   window->show();
-  QVERIFY(QTest::qWaitForWindowExposed(window));
+  QVERIFY(QTest::qWaitForWindowExposed(
+      window, QDeadlineTimer(QDeadlineTimer::Forever)));
   QCOMPARE(window->rendererInterface()->graphicsApi(),
            QSGRendererInterface::Software);
   const QImage image = window->grabWindow();

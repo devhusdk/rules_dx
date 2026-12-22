@@ -167,6 +167,43 @@ fn prune_keeps_stale_configs_while_the_slot_runs_a_server_or_servers_are_unknown
 }
 
 #[test]
+fn prune_keeps_a_stale_config_while_another_process_uses_its_output_base() {
+    prune_keeps_a_stale_config_of_a_base_in_use(FakeHost::occupy);
+}
+
+#[test]
+fn prune_in_a_container_keeps_a_stale_config_of_a_server_it_cannot_see() {
+    prune_keeps_a_stale_config_of_a_base_in_use(|host, base| {
+        host.contained
+            .store(true, core::sync::atomic::Ordering::SeqCst);
+        name_a_server(base);
+    });
+}
+
+fn prune_keeps_a_stale_config_of_a_base_in_use(take: impl Fn(&FakeHost, &Path)) {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let (slot, path) = held_slot(&pool, &host, "feature/a");
+    let base = slot_base(&fixture, &host, &path, "own");
+    let stale = config(
+        &base,
+        "k8-fastbuild-ST-0123",
+        host.now(),
+        2 * STALE_CONFIG_SECS,
+    );
+    take(&host, &base);
+    let pruned = ops::prune(&pool, &host, true, false, None).expect("apply");
+    let kept: Vec<_> = pruned
+        .skipped_bases
+        .iter()
+        .map(|kept| (kept.owner, kept.reason))
+        .collect();
+    assert_eq!(kept, [(ops::BaseOwner::Config(slot), "server")]);
+    assert!(stale.exists());
+}
+
+#[test]
 fn prune_skips_a_config_written_to_after_it_was_listed() {
     let fixture = Fixture::new();
     let pool = fixture.pool();
@@ -225,11 +262,10 @@ fn low_disk_reclaim_drops_stale_configs_of_other_slots_only() {
         .expect("low disk");
     assert!(
         reclaimed
-            .warning
             .message
             .contains("removed 1 stale config dir(s) inside a slot"),
         "{}",
-        reclaimed.warning.message
+        reclaimed.message
     );
     assert!(!other.exists());
     assert!(building.exists(), "the slot that builds keeps its configs");

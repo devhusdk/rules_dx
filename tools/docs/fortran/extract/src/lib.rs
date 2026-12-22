@@ -1,8 +1,6 @@
 extern crate alloc;
 
 use alloc::collections::BTreeSet;
-use core::error::Error;
-use core::fmt;
 use std::path::Path;
 
 use documentation_ir::json::{JsonError, array, field, number, string};
@@ -20,82 +18,34 @@ const FORMAT: u64 = 1;
 const KEY_CONFIG: &str = "fortran.config";
 const KEY_INCOMPLETE: &str = "fortran.incomplete";
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 pub enum FortranExtractError {
+    #[error("{at} has an empty path or name")]
     EmptyPathOrName { at: String },
+    #[error("invalid IR: {0}")]
     InvalidIr(documentation_ir::Error),
+    #[error("invalid package '{package}'")]
     InvalidPackage { package: String },
-    Json(JsonError),
-    Malformed(serde_json::Error),
+    #[error(transparent)]
+    Json(#[from] JsonError),
+    #[error("FORD JSON is malformed: {0}")]
+    Malformed(#[source] serde_json::Error),
+    #[error("FORD JSON lists no public Fortran API of package '{package}'")]
     NoPublicApi { package: String },
+    #[error("{at} is not an object")]
     NotObject { at: String },
+    #[error(transparent)]
     Read(PathIoError),
+    #[error("{at} repeats the path '{path}'")]
     RepeatedPath { at: String, path: String },
+    #[error("{at} 'returns' is neither null nor an object")]
     ReturnsNotObject { at: String },
+    #[error("{at} has unknown kind '{kind}'")]
     UnknownKind { at: String, kind: String },
+    #[error("FORD JSON format {found} is not supported, expected {FORMAT}")]
     UnsupportedFormat { found: u64 },
+    #[error(transparent)]
     Write(WriteShardError),
-}
-
-impl fmt::Display for FortranExtractError {
-    #[inline]
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Read(ref error) => error.fmt(f),
-            Self::InvalidPackage { ref package } => write!(f, "invalid package '{package}'"),
-            Self::Malformed(ref error) => write!(f, "FORD JSON is malformed: {error}"),
-            Self::NotObject { ref at } => write!(f, "{at} is not an object"),
-            Self::Json(ref error) => error.fmt(f),
-            Self::UnsupportedFormat { found } => write!(
-                f,
-                "FORD JSON format {found} is not supported, expected {FORMAT}"
-            ),
-            Self::UnknownKind { ref at, ref kind } => {
-                write!(f, "{at} has unknown kind '{kind}'")
-            }
-            Self::ReturnsNotObject { ref at } => {
-                write!(f, "{at} 'returns' is neither null nor an object")
-            }
-            Self::EmptyPathOrName { ref at } => write!(f, "{at} has an empty path or name"),
-            Self::RepeatedPath { ref at, ref path } => {
-                write!(f, "{at} repeats the path '{path}'")
-            }
-            Self::NoPublicApi { ref package } => write!(
-                f,
-                "FORD JSON lists no public Fortran API of package '{package}'"
-            ),
-            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error}"),
-            Self::Write(ref error) => error.fmt(f),
-        }
-    }
-}
-
-impl Error for FortranExtractError {
-    #[inline]
-    fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match *self {
-            Self::Read(ref error) => Some(error),
-            Self::Malformed(ref error) => Some(error),
-            Self::Json(ref error) => Some(error),
-            Self::Write(ref error) => Some(error),
-            Self::InvalidPackage { .. }
-            | Self::NotObject { .. }
-            | Self::UnsupportedFormat { .. }
-            | Self::UnknownKind { .. }
-            | Self::ReturnsNotObject { .. }
-            | Self::EmptyPathOrName { .. }
-            | Self::RepeatedPath { .. }
-            | Self::NoPublicApi { .. }
-            | Self::InvalidIr(_) => None,
-        }
-    }
-}
-
-impl From<JsonError> for FortranExtractError {
-    #[inline]
-    fn from(error: JsonError) -> Self {
-        Self::Json(error)
-    }
 }
 
 #[must_use]

@@ -54,9 +54,11 @@ The module name is the directory name, lowercased, with every run of other chara
 
 ## New and existing trees
 
-A directory is fresh when it is missing or holds only `.git`, `README*`, `LICENSE*`, `.gitignore`, `.gitattributes`, `.editorconfig`, `.github/` or `.gitlab-ci.yml`. In a fresh directory, init also writes a `MODULE.bazel` that depends on `rules_dx` and a `.bazelversion`. `MODULE.bazel` is the file where a Bazel module declares its name and dependencies.
+A directory is fresh when it is missing or holds only `.git`, `README*`, `LICENSE*`, `.gitignore`, `.gitattributes`, `.editorconfig`, `.github/` or `.gitlab-ci.yml`. In a fresh directory, init also writes a `MODULE.bazel` that depends on `rules_dx`. `MODULE.bazel` is the file where a Bazel module declares its name and dependencies.
 
-A tree with other files keeps its own `MODULE.bazel`. If it has none, init writes the same `MODULE.bazel` and `.bazelversion` as in a fresh directory.
+A tree with other files keeps its own `MODULE.bazel`. If it has none, init writes the same `MODULE.bazel` as in a fresh directory.
+
+rules_dx needs its own patched Bazel, which `.bazelversion` names. Init writes that file when it is missing. When it names another Bazel, init keeps it, and [`dx status`](status.md) prints the version to write.
 
 You choose no language up front. dx wires each language when its sources appear.
 
@@ -215,7 +217,7 @@ A file that dx creates and whose format has comments starts with a one-line `dx:
 | `.dx/bazelrc` | whole | Generated from `dx.toml`; commit it like a lockfile. [`dx check`](check.md) fails when the committed copy is missing or differs. Rewritten when it differs, by `dx init --apply`, `dx upgrade --apply` and every other dx command except `status`, `completion` and `worktree`. It sets `--@rules_dx//config:tool_<tool>=@rules_dx//config:off_tool` for each tool no selected family runs, so Bazel never fetches it. When the tree or `dx.toml` has a language and no language there needs a C or C++ toolchain, it also sets `--repo_env=DX_CC_TOOLCHAINS=off` and turns off Bazel's host C and C++ toolchain detection on Linux and macOS, so Bazel registers and fetches no C or C++ toolchain there. Add `[families.cc]` to `dx.toml` to keep them, for example for a Python sdist with native code. When the tree or `dx.toml` has a language and none is Rust, it sets `--repo_env=DX_RUST_SETTINGS=off`, so a C or C++ build does not fetch rules_rust. |
 | `.bazelrc` | lines | Created when missing. A `try-import %workspace%/.dx/bazelrc` line is added at the top when no line names it, and `try-import %workspace%/user.bazelrc` at the bottom when no line names it. Other lines stay. |
 | `MODULE.bazel` | lines | Written in a fresh directory. |
-| `.bazelversion` | once | Written in a fresh directory only. |
+| `.bazelversion` | pin | Written when missing. Only a `devhusdk/` version is updated. Another version is kept. |
 | `.gitignore` | lines | Written when missing. An existing file gets each line of the list above that no line covers appended. |
 | `.bazelignore` | lines | Written when missing. |
 | `.envrc` | once | Written when missing. Never rewritten. Holds `PATH_add .dx/local/bin` and `watch_file .dx/local/current`; it never runs dx. When the file exists, `dx init --apply` prints those two lines to add to it. |

@@ -1776,6 +1776,20 @@ FILE_FAMILY_CASES = [
         staged_siblings = {"//core/quality/configs:all": "core/quality/configs/:.dx/config/"},
     ),
     matrix_case(
+        name = "matrix_ruby_lint_leaves_layout_to_format",
+        capability = "lint",
+        tool = "rubocop",
+        binary = "@gems//bin:rubocop",
+        source_class = "ruby",
+        generated = {
+            "matrix/rubocop_layout.rb": "# frozen_string_literal: true\n# typed: strict\n\n# Greeter says hello.\nclass Greeter\n  # Returns the greeting.\n  def greeting\n      'hello'\n  end\nend\n",
+        },
+        platforms = ["linux_x86_64", "macos_arm64"],
+        config = ":rubocop_root.yml",
+        tool_env = ["rubocop=RUNFILES_DIR=$TEST_SRCDIR"],
+        staged_siblings = {"//core/quality/configs:all": "core/quality/configs/:.dx/config/"},
+    ),
+    matrix_case(
         name = "matrix_ruby_lint_guards",
         capability = "lint",
         tool = "rubocop",

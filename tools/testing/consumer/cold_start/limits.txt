@@ -3,7 +3,8 @@
 # reads this file.
 # `<repo> <scope>:<lang>...  # reason`, or `<repo> *  # reason` for any scope.
 # build is <lang>/defs.bzl, for `dx build` and `dx test`. check and docs are the
-# quality.bzl and docs.bzl files that <lang>/lang.json names.
+# quality.bzl and docs.bzl files that <lang>/lang.json names. The label of a
+# target that dx adds to a command (COMMAND_TARGETS) is a scope of no language.
 apple_support *  # every build fetches it, see go.txt
 aspect_rules_jest build:astro build:javascript build:mdx build:svelte build:typescript build:vue  # the test rule of these languages runs Jest
 aspect_rules_js build:astro build:mdx build:svelte build:typescript build:vue check:astro check:mdx check:svelte check:typescript check:vue docs:astro docs:mdx docs:svelte docs:typescript docs:vue  # their targets are JavaScript libraries

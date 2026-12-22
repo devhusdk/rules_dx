@@ -42,8 +42,7 @@ public final class CompilerLoader {
     return get(jars, URLClassLoader::new);
   }
 
-  /* default */ static ClassLoader get(final List<String> jars, final Factory factory)
-      throws IOException {
+  static ClassLoader get(final List<String> jars, final Factory factory) throws IOException {
     final List<String> wanted = new ArrayList<>();
     final List<String> paths = new ArrayList<>();
     final URL[] urls = new URL[jars.size()];
@@ -95,7 +94,7 @@ public final class CompilerLoader {
   }
 
   /** Opens the loader of a toolchain. */
-  /* default */ @FunctionalInterface
+  @FunctionalInterface
   interface Factory {
     /** Opens a loader over {@code urls} with {@code parent}. */
     ClassLoader open(URL[] urls, ClassLoader parent);

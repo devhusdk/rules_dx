@@ -1,7 +1,7 @@
 """platform_select: a select() keyed by platform names, OS names and groups."""
 
 load("//core/modules:platforms.bzl", "OS_CONSTRAINTS")
-load(":names.bzl", "GROUPS", "OS_NAMES", "PLATFORMS")
+load(":names.bzl", "GROUPS", "OS_NAMES", "PLATFORMS", "name_constraints")
 
 visibility(["//platforms/..."])
 
@@ -35,7 +35,7 @@ def resolve(branches):
             oses[os] = branches[groups[0]]
 
     for os in list(oses):
-        if all([name in names for name in PLATFORMS if PLATFORMS[name].os == os]):
+        if any([sorted(name_constraints(name)) == sorted(OS_CONSTRAINTS[os]) for name in names]):
             oses.pop(os)
     return struct(names = names, oses = oses)
 

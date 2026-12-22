@@ -234,10 +234,6 @@ mod tests {
             "avro/private/providers.bzl",
         ),
         (
-            "core/quality/families/capnproto.bzl",
-            "capnproto/private/providers.bzl",
-        ),
-        (
             "core/quality/families/flatbuffers.bzl",
             "flatbuffers/private/defs.bzl",
         ),

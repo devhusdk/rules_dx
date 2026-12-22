@@ -1,4 +1,9 @@
+#[cfg(test)]
+extern crate alloc;
+
 mod locks;
+#[cfg(test)]
+mod test_support;
 #[cfg(test)]
 mod tests;
 mod wiring;
@@ -134,7 +139,9 @@ fn finish_incomplete_generate(
     code
 }
 
-pub(crate) fn execute_generate(invocation: &Invocation, env: Env<'_>) -> i32 {
+#[inline]
+#[must_use]
+pub fn execute_generate(invocation: &Invocation, env: Env<'_>) -> i32 {
     let request = match invocation.generate_request() {
         Ok(request) => request,
         Err(message) => {
@@ -160,7 +167,9 @@ pub(crate) fn execute_generate(invocation: &Invocation, env: Env<'_>) -> i32 {
     execute_generate_request(&request, env)
 }
 
-pub(crate) fn execute_generate_request(request: &GenerateRequest, env: Env<'_>) -> i32 {
+#[inline]
+#[must_use]
+pub fn execute_generate_request(request: &GenerateRequest, env: Env<'_>) -> i32 {
     run_generate_request(
         request,
         env,
@@ -169,7 +178,9 @@ pub(crate) fn execute_generate_request(request: &GenerateRequest, env: Env<'_>) 
     )
 }
 
-pub(crate) fn execute_generate_phase(request: &GenerateRequest, env: Env<'_>) -> PhaseRun {
+#[inline]
+#[must_use]
+pub fn execute_generate_phase(request: &GenerateRequest, env: Env<'_>) -> PhaseRun {
     let mut kind = PhaseKind::Selection;
     let mut effects = PhaseEffects::default();
     let code = run_generate_request(request, env, &mut kind, &mut effects);

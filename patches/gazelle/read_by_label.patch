@@ -104,3 +104,61 @@ Upstream: held (bazel-contrib/bazel-gazelle)
  
      if go_mod.go[0] != 1 or go_mod.go[1] < 17:
          # go.mod files only include entries for all transitive dependencies as
+--- a/tests/bzlmod/go_mod_test.bzl
++++ b/tests/bzlmod/go_mod_test.bzl
+@@ -1,5 +1,5 @@
+ load("@bazel_skylib//lib:unittest.bzl", "asserts", "unittest")
+-load("//internal/bzlmod:go_mod.bzl", "parse_go_mod", "parse_go_sum", "parse_go_work", "use_spec_to_label")
++load("//internal/bzlmod:go_mod.bzl", "deps_from_go_mod", "go_work_from_label", "parse_go_mod", "parse_go_sum", "parse_go_work", "use_spec_to_label")
+ 
+ _GO_MOD_CONTENT = """ go 1.18
+ 
+@@ -250,6 +250,41 @@
+ 
+ go_work_in_package_test = unittest.make(_go_work_in_package_test_impl)
+ 
++_GO_MOD_LABEL = Label("//:go.mod")
++_GO_WORK_LABEL = Label("//:go.work")
++
++_GO_MOD_REQUIRE = "module example.com/a\ngo 1.24\nrequire example.com/b v1.2.3\n"
++_GO_MOD_REPLACE = "replace example.com/b => ./b\n"
++
++def _read_by_label_test_impl(ctx):
++    env = unittest.begin(ctx)
++
++    # This module_ctx has no path function, so resolving a path fails the test.
++    module_ctx = struct(read = {_GO_MOD_LABEL: _GO_MOD_REQUIRE, _GO_WORK_LABEL: "go 1.24\nuse .\n"}.get)
++
++    module_path, deps, _, _ = deps_from_go_mod(module_ctx, _GO_MOD_LABEL)
++    asserts.equals(env, "example.com/a", module_path)
++    asserts.equals(env, ["example.com/b"], [dep.path for dep in deps])
++
++    go_work = go_work_from_label(module_ctx, _GO_WORK_LABEL)
++    asserts.equals(env, [_GO_MOD_LABEL], [tag.go_mod for tag in go_work.from_file_tags])
++    return unittest.end(env)
++
++read_by_label_test = unittest.make(_read_by_label_test_impl)
++
++def _local_replace_test_impl(ctx):
++    env = unittest.begin(ctx)
++    module_ctx = struct(
++        path = {_GO_MOD_LABEL: struct(dirname = struct(get_child = "/module/{}".format))}.get,
++        read = {_GO_MOD_LABEL: _GO_MOD_REQUIRE + _GO_MOD_REPLACE}.get,
++    )
++
++    _, _, replace_map, _ = deps_from_go_mod(module_ctx, _GO_MOD_LABEL)
++    asserts.equals(env, ["/module/./b"], [replace.local_path for replace in replace_map.values()])
++    return unittest.end(env)
++
++local_replace_test = unittest.make(_local_replace_test_impl)
++
+ def go_mod_test_suite(name):
+     unittest.suite(
+         name,
+@@ -261,4 +296,6 @@
+         go_work_godebug_test,
+         go_work_in_package_test,
+         use_spec_test,
++        read_by_label_test,
++        local_replace_test,
+     )

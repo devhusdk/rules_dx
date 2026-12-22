@@ -96,13 +96,12 @@ pub fn reset(root: &Path) -> Result<(), String> {
     for entry in entries.filter_map(Result::ok) {
         let path = entry.path();
         let is_dir = fs::symlink_metadata(&path).is_ok_and(|meta| meta.is_dir());
-        let removed = if is_dir {
-            dx_tool_sys::fs::make_writable(&path);
-            fs::remove_dir_all(&path)
+        if is_dir {
+            dx_tool_sys::fs::remove_tree(&path).map_err(|error| error.to_string())?;
         } else {
             remove_entry(Os::host(), &path)
-        };
-        removed.map_err(|error| format!("cannot remove {}: {error}", path.display()))?;
+                .map_err(|error| format!("remove {}: {error}", path.display()))?;
+        }
     }
     Ok(())
 }

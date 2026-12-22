@@ -66,7 +66,7 @@ load(":rubygems.bzl", "rubygems_deploy")
 load(":rubygems_tests.bzl", "rubygems_unit_tests")
 load(":standard_attrs_tests.bzl", "PROBE_COMPATIBLE", "PROBE_TAG", "PROBE_VISIBILITY", "standard_attrs_unit_tests")
 load(":validate_tests.bzl", "validate_unit_tests")
-load(":verify_test.bzl", "deploy_demo_verify_test", "deploy_verify_test")
+load(":verify_test.bzl", "deploy_verify_test")
 
 package(default_visibility = [
     "//:__pkg__",
@@ -895,18 +895,11 @@ resources_processed_analysis_tests(name = "resources_processed_analysis")
 
 deploy_verify_test(
     name = "resources_demo_verify",
-    size = "small",
-    data = [
-        ":resources_demo_plain",
-        ":resources_demo_processed",
-    ],
-    env = {
-        "DX_RESOURCES_PLAIN": "$(rootpaths :resources_demo_plain)",
-        "DX_RESOURCES_PROCESSED": "$(rootpaths :resources_demo_processed)",
+    files = {
+        "DX_RESOURCES_PLAIN": ":resources_demo_plain",
+        "DX_RESOURCES_PROCESSED": ":resources_demo_processed",
     },
-    harness = ":helm_demo_verify",
     mode = "resources",
-    tags = ["no-coverage"],
 )
 
 filegroup(
@@ -1074,73 +1067,43 @@ helm_unit_tests(name = "helm_unit")
 
 deploy_verify_test(
     name = "oci_demo_verify",
-    size = "small",
-    data = [
-        ":oci_demo",
-        ":oci_demo_config",
-    ],
-    env = {
-        "DX_OCI_CONFIG": "$(rootpath :oci_demo_config)",
-        "DX_OCI_PROG": "$(rootpath :oci_demo)",
+    files = {
+        "DX_OCI_CONFIG": ":oci_demo_config",
+        "DX_OCI_PROG": ":oci_demo",
     },
-    harness = ":helm_demo_verify",
     mode = "oci",
-    tags = ["no-coverage"],
 )
 
 deploy_verify_test(
     name = "oci_demo_layout_verify",
-    size = "small",
-    data = [
-        ":oci_demo",
-        ":oci_demo_config",
-        ":oci_demo_layout",
-        ":oci_demo_layout_config",
-    ],
-    env = {
-        "DX_OCI_BASE_CONFIG": "$(rootpath :oci_demo_config)",
-        "DX_OCI_BASE_PROG": "$(rootpath :oci_demo)",
-        "DX_OCI_CONFIG": "$(rootpath :oci_demo_layout_config)",
-        "DX_OCI_PROG": "$(rootpath :oci_demo_layout)",
-        "DX_OCI_REF": "ghcr.io/oci_demo_layout:latest",
+    env = {"DX_OCI_REF": "ghcr.io/oci_demo_layout:latest"},
+    files = {
+        "DX_OCI_BASE_CONFIG": ":oci_demo_config",
+        "DX_OCI_BASE_PROG": ":oci_demo",
+        "DX_OCI_CONFIG": ":oci_demo_layout_config",
+        "DX_OCI_PROG": ":oci_demo_layout",
     },
-    harness = ":helm_demo_verify",
     mode = "oci",
-    tags = ["no-coverage"],
 )
 
 deploy_verify_test(
     name = "release_demo_verify",
-    size = "small",
-    data = [
-        ":release_demo_archive",
-        ":release_demo_checksum",
-    ],
-    env = {
-        "DX_ARCHIVE_CHECKSUM": "$(rootpath :release_demo_checksum)",
-        "DX_ARCHIVE_MEMBER": "deploy_program",
-        "DX_ARCHIVE_TARBALL": "$(rootpath :release_demo_archive)",
+    env = {"DX_ARCHIVE_MEMBER": "deploy_program"},
+    files = {
+        "DX_ARCHIVE_CHECKSUM": ":release_demo_checksum",
+        "DX_ARCHIVE_TARBALL": ":release_demo_archive",
     },
-    harness = ":helm_demo_verify",
     mode = "archive",
-    tags = ["no-coverage"],
 )
 
 deploy_verify_test(
     name = "release_demo_debug_verify",
-    size = "small",
-    data = [
-        ":release_demo_debug_archive",
-        ":release_demo_debug_checksum",
-    ],
-    env = {
-        "DX_ARCHIVE_CHECKSUM": "$(rootpath :release_demo_debug_checksum)",
-        "DX_ARCHIVE_MEMBER": "deploy_program",
-        "DX_ARCHIVE_TARBALL": "$(rootpath :release_demo_debug_archive)",
+    env = {"DX_ARCHIVE_MEMBER": "deploy_program"},
+    files = {
+        "DX_ARCHIVE_CHECKSUM": ":release_demo_debug_checksum",
+        "DX_ARCHIVE_TARBALL": ":release_demo_debug_archive",
     },
-    harness = ":helm_demo_verify",
     mode = "archive",
-    tags = ["no-coverage"],
 )
 
 test_suite(
@@ -1317,68 +1280,50 @@ failure_test(
 
 deploy_verify_test(
     name = "github_demo_verify",
-    size = "small",
-    data = [
-        ":github_demo",
-        ":github_demo_config",
-    ],
     env = {
         "DX_GITHUB_ASSETS": "release_demo.tar.gz release_demo.tar.gz.sha256",
-        "DX_GITHUB_CONFIG": "$(rootpath :github_demo_config)",
-        "DX_GITHUB_PROG": "$(rootpath :github_demo)",
         "DX_GITHUB_TAG": "v0.0.0-dryrun",
     },
-    harness = ":helm_demo_verify",
+    files = {
+        "DX_GITHUB_CONFIG": ":github_demo_config",
+        "DX_GITHUB_PROG": ":github_demo",
+    },
     mode = "github",
-    tags = ["no-coverage"],
 )
 
 deploy_verify_test(
     name = "github_sbom_demo_verify",
-    size = "small",
-    data = [
-        "//deploy/private/sbom_demo:app_release",
-        "//deploy/private/sbom_demo:app_release_config",
-    ],
     env = {
-        "DX_GITHUB_CONFIG": "$(rootpath //deploy/private/sbom_demo:app_release_config)",
-        "DX_GITHUB_PROG": "$(rootpath //deploy/private/sbom_demo:app_release)",
         "DX_GITHUB_SBOM_PACKAGES": "2",
         "DX_GITHUB_TAG": "v0.0.0-dryrun",
     } | on_windows(
         {"DX_GITHUB_ASSETS": "app.exe app.spdx.json"},
         {"DX_GITHUB_ASSETS": "app app.spdx.json"},
     ),
-    harness = ":helm_demo_verify",
+    files = {
+        "DX_GITHUB_CONFIG": "//deploy/private/sbom_demo:app_release_config",
+        "DX_GITHUB_PROG": "//deploy/private/sbom_demo:app_release",
+    },
     mode = "github",
-    tags = ["no-coverage"],
 )
 
 linux_package_unit_tests(name = "linux_package_unit")
 
 deploy_verify_test(
     name = "linux_package_demo_verify",
-    size = "small",
-    data = [
-        "//deploy/tests/fixtures/linux_package:demo",
-        "//deploy/tests/fixtures/linux_package:demo_apk",
-        "//deploy/tests/fixtures/linux_package:demo_config",
-        "//deploy/tests/fixtures/linux_package:demo_deb",
-        "//deploy/tests/fixtures/linux_package:demo_rpm",
-    ],
     env = {
         "DX_GITHUB_ASSETS": "demo_1.2.3_amd64.deb demo_1.2.3_amd64.rpm demo_1.2.3_amd64.apk",
-        "DX_GITHUB_CONFIG": "$(rootpath //deploy/tests/fixtures/linux_package:demo_config)",
-        "DX_GITHUB_PROG": "$(rootpath //deploy/tests/fixtures/linux_package:demo)",
         "DX_GITHUB_TAG": "v0.0.0-dryrun",
-        "DX_PKG_APK": "$(rootpath //deploy/tests/fixtures/linux_package:demo_apk)",
-        "DX_PKG_DEB": "$(rootpath //deploy/tests/fixtures/linux_package:demo_deb)",
         "DX_PKG_FILES": "usr/bin/demo etc/demo/demo.conf",
-        "DX_PKG_RPM": "$(rootpath //deploy/tests/fixtures/linux_package:demo_rpm)",
     },
-    harness = ":helm_demo_verify",
+    files = {
+        "DX_GITHUB_CONFIG": "//deploy/tests/fixtures/linux_package:demo_config",
+        "DX_GITHUB_PROG": "//deploy/tests/fixtures/linux_package:demo",
+        "DX_PKG_APK": "//deploy/tests/fixtures/linux_package:demo_apk",
+        "DX_PKG_DEB": "//deploy/tests/fixtures/linux_package:demo_deb",
+        "DX_PKG_RPM": "//deploy/tests/fixtures/linux_package:demo_rpm",
+    },
     mode = "linux_package",
-    tags = ["no-coverage"],
 )
 
 genrule(
@@ -1419,22 +1364,13 @@ deploy_analysis_test(
 
 deploy_verify_test(
     name = "homebrew_demo_verify",
-    size = "small",
-    data = [
-        ":homebrew_demo",
-        ":homebrew_demo_config",
-        ":homebrew_demo_linux",
-        ":homebrew_demo_mac",
-    ],
-    env = {
-        "DX_HOMEBREW_CONFIG": "$(rootpath :homebrew_demo_config)",
-        "DX_HOMEBREW_LINUX": "$(rootpath :homebrew_demo_linux)",
-        "DX_HOMEBREW_MAC": "$(rootpath :homebrew_demo_mac)",
-        "DX_HOMEBREW_PROG": "$(rootpath :homebrew_demo)",
+    files = {
+        "DX_HOMEBREW_CONFIG": ":homebrew_demo_config",
+        "DX_HOMEBREW_LINUX": ":homebrew_demo_linux",
+        "DX_HOMEBREW_MAC": ":homebrew_demo_mac",
+        "DX_HOMEBREW_PROG": ":homebrew_demo",
     },
-    harness = ":helm_demo_verify",
     mode = "homebrew",
-    tags = ["no-coverage"],
 )
 
 genrule(
@@ -1620,34 +1556,19 @@ pypi_deploy(
 
 deploy_verify_test(
     name = "pypi_native_verify",
-    size = "small",
-    data = [
-        ":dx_native_probe",
-        ":dx_native_probe_config",
-        ":native_probe_nocore",
-        ":native_probe_nocore_config",
-        ":native_probe_wrongabi",
-        ":native_probe_wrongabi_config",
-        "//cli/update:python_files",
-        "//cli/update:python_interpreter",
-        "@dx_tools//:uv",
-    ],
-    env = {
-        "DX_NATIVE_CONFIG": "$(rootpath :dx_native_probe_config)",
-        "DX_NATIVE_NOCORE_CONFIG": "$(rootpath :native_probe_nocore_config)",
-        "DX_NATIVE_NOCORE_PROG": "$(rootpath :native_probe_nocore)",
-        "DX_NATIVE_PROG": "$(rootpath :dx_native_probe)",
-        "DX_NATIVE_WRONGABI_CONFIG": "$(rootpath :native_probe_wrongabi_config)",
-        "DX_NATIVE_WRONGABI_PROG": "$(rootpath :native_probe_wrongabi)",
-        "DX_PYPI_PYTHON": "$(rootpath //cli/update:python_interpreter)",
-        "DX_PYPI_UV": "$(rootpath @dx_tools//:uv)",
+    data = ["//cli/update:python_files"],
+    files = {
+        "DX_NATIVE_CONFIG": ":dx_native_probe_config",
+        "DX_NATIVE_NOCORE_CONFIG": ":native_probe_nocore_config",
+        "DX_NATIVE_NOCORE_PROG": ":native_probe_nocore",
+        "DX_NATIVE_PROG": ":dx_native_probe",
+        "DX_NATIVE_WRONGABI_CONFIG": ":native_probe_wrongabi_config",
+        "DX_NATIVE_WRONGABI_PROG": ":native_probe_wrongabi",
+        "DX_PYPI_PYTHON": "//cli/update:python_interpreter",
+        "DX_PYPI_UV": "@dx_tools//:uv",
     },
-    harness = ":helm_demo_verify",
     mode = "pypi_native",
-    tags = [
-        "block-network",
-        "no-coverage",
-    ],
+    tags = ["block-network"],
     target_compatible_with = NATIVE_PROBE_COMPATIBLE,
 )
 
@@ -1681,30 +1602,17 @@ pypi_deploy(
 
 deploy_verify_test(
     name = "pypi_native_msvc_verify",
-    size = "small",
-    data = [
-        ":native_probe_msvc",
-        ":native_probe_msvc_config",
-        "//cli/update:python_files",
-        "//cli/update:python_interpreter",
-        "//deploy/private/native_probe/dx_native_probe:msvc_vcruntime_notice",
-        "@dx_prebuilt//dx:archiver",
-        "@dx_tools//:uv",
-    ],
-    env = {
-        "DX_ARCHIVER": "$(rootpath @dx_prebuilt//dx:archiver)",
-        "DX_MSVC_CONFIG": "$(rootpath :native_probe_msvc_config)",
-        "DX_MSVC_NOTICE": "$(rootpath //deploy/private/native_probe/dx_native_probe:msvc_vcruntime_notice)",
-        "DX_MSVC_PROG": "$(rootpath :native_probe_msvc)",
-        "DX_PYPI_PYTHON": "$(rootpath //cli/update:python_interpreter)",
-        "DX_PYPI_UV": "$(rootpath @dx_tools//:uv)",
+    data = ["//cli/update:python_files"],
+    files = {
+        "DX_ARCHIVER": "@dx_prebuilt//dx:archiver",
+        "DX_MSVC_CONFIG": ":native_probe_msvc_config",
+        "DX_MSVC_NOTICE": "//deploy/private/native_probe/dx_native_probe:msvc_vcruntime_notice",
+        "DX_MSVC_PROG": ":native_probe_msvc",
+        "DX_PYPI_PYTHON": "//cli/update:python_interpreter",
+        "DX_PYPI_UV": "@dx_tools//:uv",
     },
-    harness = ":helm_demo_verify",
     mode = "pypi_native_msvc",
-    tags = [
-        "block-network",
-        "no-coverage",
-    ],
+    tags = ["block-network"],
     target_compatible_with = _WINDOWS_X64,
 )
 
@@ -1753,73 +1661,40 @@ pypi_deploy(
 
 deploy_verify_test(
     name = "pypi_native_linked_verify",
-    size = "small",
-    data = [
-        ":native_probe_linked",
-        ":native_probe_linked_config",
-        ":native_probe_nolib",
-        ":native_probe_nolib_config",
-        "//cli/update:python_files",
-        "//cli/update:python_interpreter",
-        "//deploy/private/native_probe/dx_native_probe:dx_probe_helper_notice",
-        "@dx_tools//:uv",
-    ],
-    env = {
-        "DX_LINKED_CONFIG": "$(rootpath :native_probe_linked_config)",
-        "DX_LINKED_NOTICE": "$(rootpath //deploy/private/native_probe/dx_native_probe:dx_probe_helper_notice)",
-        "DX_LINKED_PROG": "$(rootpath :native_probe_linked)",
-        "DX_NOLIB_CONFIG": "$(rootpath :native_probe_nolib_config)",
-        "DX_NOLIB_PROG": "$(rootpath :native_probe_nolib)",
-        "DX_PYPI_PYTHON": "$(rootpath //cli/update:python_interpreter)",
-        "DX_PYPI_UV": "$(rootpath @dx_tools//:uv)",
+    data = ["//cli/update:python_files"],
+    files = {
+        "DX_LINKED_CONFIG": ":native_probe_linked_config",
+        "DX_LINKED_NOTICE": "//deploy/private/native_probe/dx_native_probe:dx_probe_helper_notice",
+        "DX_LINKED_PROG": ":native_probe_linked",
+        "DX_NOLIB_CONFIG": ":native_probe_nolib_config",
+        "DX_NOLIB_PROG": ":native_probe_nolib",
+        "DX_PYPI_PYTHON": "//cli/update:python_interpreter",
+        "DX_PYPI_UV": "@dx_tools//:uv",
     },
-    harness = ":helm_demo_verify",
     mode = "pypi_native_linked",
-    tags = [
-        "block-network",
-        "no-coverage",
-    ],
+    tags = ["block-network"],
     target_compatible_with = platform_constraints("linux_x86_64"),
 )
 
 deploy_verify_test(
     name = "pypi_probe_verify",
-    size = "small",
-    data = [
-        ":dx_pypi_probe",
-        ":dx_pypi_probe_config",
-        ":dx_typed_probe",
-        ":dx_typed_probe_config",
-        ":pypi_probe_mismatch",
-        ":pypi_probe_mismatch_config",
-        ":pypi_probe_release",
-        ":pypi_probe_release_config",
-        ":typed_probe_nodata",
-        ":typed_probe_nodata_config",
-        "//cli/update:python_files",
-        "//cli/update:python_interpreter",
-        "@dx_tools//:uv",
-    ],
-    env = {
-        "DX_PYPI_CONFIG": "$(rootpath :dx_pypi_probe_config)",
-        "DX_PYPI_MISMATCH_CONFIG": "$(rootpath :pypi_probe_mismatch_config)",
-        "DX_PYPI_MISMATCH_PROG": "$(rootpath :pypi_probe_mismatch)",
-        "DX_PYPI_PROG": "$(rootpath :dx_pypi_probe)",
-        "DX_PYPI_PYTHON": "$(rootpath //cli/update:python_interpreter)",
-        "DX_PYPI_RENAMED_CONFIG": "$(rootpath :pypi_probe_release_config)",
-        "DX_PYPI_RENAMED_PROG": "$(rootpath :pypi_probe_release)",
-        "DX_PYPI_UV": "$(rootpath @dx_tools//:uv)",
-        "DX_TYPED_CONFIG": "$(rootpath :dx_typed_probe_config)",
-        "DX_TYPED_NODATA_CONFIG": "$(rootpath :typed_probe_nodata_config)",
-        "DX_TYPED_NODATA_PROG": "$(rootpath :typed_probe_nodata)",
-        "DX_TYPED_PROG": "$(rootpath :dx_typed_probe)",
+    data = ["//cli/update:python_files"],
+    files = {
+        "DX_PYPI_CONFIG": ":dx_pypi_probe_config",
+        "DX_PYPI_MISMATCH_CONFIG": ":pypi_probe_mismatch_config",
+        "DX_PYPI_MISMATCH_PROG": ":pypi_probe_mismatch",
+        "DX_PYPI_PROG": ":dx_pypi_probe",
+        "DX_PYPI_PYTHON": "//cli/update:python_interpreter",
+        "DX_PYPI_RENAMED_CONFIG": ":pypi_probe_release_config",
+        "DX_PYPI_RENAMED_PROG": ":pypi_probe_release",
+        "DX_PYPI_UV": "@dx_tools//:uv",
+        "DX_TYPED_CONFIG": ":dx_typed_probe_config",
+        "DX_TYPED_NODATA_CONFIG": ":typed_probe_nodata_config",
+        "DX_TYPED_NODATA_PROG": ":typed_probe_nodata",
+        "DX_TYPED_PROG": ":dx_typed_probe",
     },
-    harness = ":helm_demo_verify",
     mode = "pypi",
-    tags = [
-        "block-network",
-        "no-coverage",
-    ],
+    tags = ["block-network"],
 )
 
 sh_binary(
@@ -1882,26 +1757,15 @@ failure_test(
 
 deploy_verify_test(
     name = "cloudflare_demo_verify",
-    size = "small",
-    data = [
-        ":cloudflare_default_wrangler",
-        ":cloudflare_default_wrangler_config",
-        ":cloudflare_demo",
-        ":cloudflare_demo_config",
-        ":cloudflare_demo_production",
-        ":cloudflare_demo_production_config",
-    ],
-    env = {
-        "DX_CLOUDFLARE_CONFIG": "$(rootpath :cloudflare_demo_config)",
-        "DX_CLOUDFLARE_DEFAULT_CONFIG": "$(rootpath :cloudflare_default_wrangler_config)",
-        "DX_CLOUDFLARE_DEFAULT_PROG": "$(rootpath :cloudflare_default_wrangler)",
-        "DX_CLOUDFLARE_PRODUCTION_CONFIG": "$(rootpath :cloudflare_demo_production_config)",
-        "DX_CLOUDFLARE_PRODUCTION_PROG": "$(rootpath :cloudflare_demo_production)",
-        "DX_CLOUDFLARE_PROG": "$(rootpath :cloudflare_demo)",
+    files = {
+        "DX_CLOUDFLARE_CONFIG": ":cloudflare_demo_config",
+        "DX_CLOUDFLARE_DEFAULT_CONFIG": ":cloudflare_default_wrangler_config",
+        "DX_CLOUDFLARE_DEFAULT_PROG": ":cloudflare_default_wrangler",
+        "DX_CLOUDFLARE_PRODUCTION_CONFIG": ":cloudflare_demo_production_config",
+        "DX_CLOUDFLARE_PRODUCTION_PROG": ":cloudflare_demo_production",
+        "DX_CLOUDFLARE_PROG": ":cloudflare_demo",
     },
-    harness = ":helm_demo_verify",
     mode = "cloudflare",
-    tags = ["no-coverage"],
 )
 
 cloudflare_unit_tests(name = "cloudflare_unit")
@@ -2048,21 +1912,12 @@ deploy_analysis_test(
 
 deploy_verify_test(
     name = "rubygems_verify",
-    size = "small",
-    data = [
-        ":rubygems_demo",
-        ":rubygems_demo_config",
-    ],
-    env = {
-        "DX_RUBYGEMS_CONFIG": "$(rootpath :rubygems_demo_config)",
-        "DX_RUBYGEMS_PROG": "$(rootpath :rubygems_demo)",
+    files = {
+        "DX_RUBYGEMS_CONFIG": ":rubygems_demo_config",
+        "DX_RUBYGEMS_PROG": ":rubygems_demo",
     },
-    harness = ":helm_demo_verify",
     mode = "rubygems",
-    tags = [
-        "block-network",
-        "no-coverage",
-    ],
+    tags = ["block-network"],
 )
 
 deploy_analysis_test(
@@ -2678,77 +2533,29 @@ standard_attrs_unit_tests(
     ],
 )
 
-deploy_demo_verify_test(
-    name = "crates_demo_verify",
-    demo = "crates_demo",
-    want = "crates_deploy: staged crates_demo 0.0.0 (build_mode: <unset>)",
-)
-
-deploy_demo_verify_test(
-    name = "hex_demo_verify",
-    demo = "hex_demo",
-    want = "hex_deploy: staged hex_demo 0.0.0 (build_mode: <unset>)",
-)
-
-deploy_demo_verify_test(
-    name = "maven_demo_verify",
-    demo = "maven_demo",
-    want = "maven_deploy: staged com.example:maven_demo:0.0.0 (build_mode: <unset>)",
-)
-
-deploy_demo_verify_test(
-    name = "npm_demo_verify",
-    demo = "npm_demo",
-    want = "npm_deploy: released npm-demo (tag latest, access public, build_mode: <unset>)",
-)
-
-deploy_demo_verify_test(
-    name = "nuget_demo_verify",
-    demo = "nuget_demo",
-    want = "nuget_deploy: staged nuget_demo 0.0.0 (build_mode: <unset>)",
-)
-
-deploy_demo_verify_test(
-    name = "octopus_demo_verify",
-    demo = "octopus_demo",
-    want = "octopus_deploy: staged octopus_demo 0.0.0 (build_mode: <unset>)",
-)
-
-deploy_demo_verify_test(
-    name = "conan_demo_verify",
-    demo = "conan_demo",
-    want = "conan_deploy: staged conan_demo/0.0.0 (build_mode: <unset>)",
-)
-
-deploy_demo_verify_test(
-    name = "cpan_demo_verify",
-    demo = "cpan-demo",
-    want = "cpan_deploy: staged Cpan-Demo 0.01 (build_mode: <unset>)",
-)
-
-deploy_demo_verify_test(
-    name = "hackage_demo_verify",
-    demo = "hackage-demo",
-    want = "hackage_deploy: staged hackage-demo 0.0.0 (build_mode: <unset>)",
-)
-
-deploy_demo_verify_test(
-    name = "luarocks_demo_verify",
-    demo = "luarocks_demo",
-    want = "luarocks_deploy: staged luarocks_demo 0.0.0-1 (build_mode: <unset>)",
-)
-
-deploy_demo_verify_test(
-    name = "opam_demo_verify",
-    demo = "opam-demo",
-    want = "opam_deploy: would open a pull request to ocaml/opam-repository adding packages/demo/demo.1.0.0/opam (build_mode: <unset>)",
-)
-
-deploy_demo_verify_test(
-    name = "packagist_demo_verify",
-    demo = "packagist-demo",
-    want = "packagist_deploy: would request an update of acme/demo from https://github.com/acme/demo (build_mode: <unset>)",
-)
+[deploy_verify_test(
+    name = demo.replace("-", "_") + "_verify",
+    env = {"DX_DEMO_WANT": want},
+    files = {
+        "DX_DEMO_CONFIG": ":" + demo + "_config",
+        "DX_DEMO_PROG": ":" + demo,
+    },
+    mode = "demo",
+    tags = ["block-network"],
+) for demo, want in {
+    "conan_demo": "conan_deploy: staged conan_demo/0.0.0 (build_mode: <unset>)",
+    "cpan-demo": "cpan_deploy: staged Cpan-Demo 0.01 (build_mode: <unset>)",
+    "crates_demo": "crates_deploy: staged crates_demo 0.0.0 (build_mode: <unset>)",
+    "hackage-demo": "hackage_deploy: staged hackage-demo 0.0.0 (build_mode: <unset>)",
+    "hex_demo": "hex_deploy: staged hex_demo 0.0.0 (build_mode: <unset>)",
+    "luarocks_demo": "luarocks_deploy: staged luarocks_demo 0.0.0-1 (build_mode: <unset>)",
+    "maven_demo": "maven_deploy: staged com.example:maven_demo:0.0.0 (build_mode: <unset>)",
+    "npm_demo": "npm_deploy: released npm-demo (tag latest, access public, build_mode: <unset>)",
+    "nuget_demo": "nuget_deploy: staged nuget_demo 0.0.0 (build_mode: <unset>)",
+    "octopus_demo": "octopus_deploy: staged octopus_demo 0.0.0 (build_mode: <unset>)",
+    "opam-demo": "opam_deploy: would open a pull request to ocaml/opam-repository adding packages/demo/demo.1.0.0/opam (build_mode: <unset>)",
+    "packagist-demo": "packagist_deploy: would request an update of acme/demo from https://github.com/acme/demo (build_mode: <unset>)",
+}.items()]
 
 real_source_target(
     name = "corpus_shell",

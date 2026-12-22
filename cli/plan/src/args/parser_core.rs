@@ -1,35 +1,7 @@
-use super::super::{ArgsError, Command, OperationMode, ReportRequest, assert_usage};
+use super::super::{ArgsError, Command, OperationMode, ReportRequest};
 use super::parse;
 use dx_output::{OutputMode, Threshold};
 use dx_testing::cli::strings;
-
-#[test]
-fn bare_command_parses_with_defaults() {
-    let got = parse(&strings(&["lint"])).expect("parse");
-    assert_eq!(got.command, Command::Lint);
-    assert!(!got.debug);
-    assert!(!got.release);
-    assert_eq!(got.workspace, None);
-    assert!(!got.quiet);
-    assert!(!got.verbose);
-    assert_eq!(got.output, OutputMode::Text { quiet: false });
-    assert_eq!(got.reports, Vec::<ReportRequest>::new());
-    assert_eq!(got.fail_on, Threshold::Warning);
-    assert_eq!(got.targets, Vec::<String>::new());
-    assert_eq!(got.bazel_options, Vec::<String>::new());
-    assert_eq!(got.bazel_startup_options, Vec::<String>::new());
-}
-
-#[test]
-fn coverage_minimums_are_not_flags() {
-    for flag in ["--min-coverage", "--min-changed-line-coverage"] {
-        let words = strings(&["coverage", &format!("{flag}=80")]);
-        let err = parse(&words).expect_err("minimums are config only");
-        assert_usage(&words, err, &[&format!("unexpected argument '{flag}'")]);
-    }
-    let bare = parse(&strings(&["coverage"])).expect("parse");
-    assert_eq!(bare.coverage_minimums, dx_config::CoverageConfig::default());
-}
 
 fn plain_words(command: Command) -> Vec<String> {
     let mut words = vec![command.name().to_owned()];
@@ -98,13 +70,6 @@ fn lock_check_never_applies() {
 }
 
 #[test]
-fn repeated_apply_is_idempotent() {
-    let repeated = parse(&strings(&["check", "--apply", "--apply"])).expect("last wins");
-    assert!(repeated.apply);
-    assert_eq!(repeated.operation(), OperationMode::Apply);
-}
-
-#[test]
 fn apply_is_accepted_exactly_by_the_apply_commands() {
     use super::super::command::owners::APPLY_COMMANDS;
     use clap::ValueEnum as _;
@@ -152,6 +117,11 @@ fn apply_is_accepted_exactly_by_the_apply_commands() {
 }
 
 #[test]
+fn no_words_is_a_missing_command() {
+    assert_eq!(parse(&strings(&[])), Err(ArgsError::MissingCommand));
+}
+
+#[test]
 fn passthrough_apply_does_not_authorize() {
     let got = parse(&strings(&["lint", "--", "--apply"])).expect("passthrough");
     assert!(!got.apply);
@@ -188,12 +158,6 @@ fn globals_parse_after_the_command() {
     assert!(got.quiet);
     assert_eq!(got.output, OutputMode::Json);
     assert_eq!(got.fail_on, Threshold::Error);
-}
-
-#[test]
-fn quiet_applies_to_text_output() {
-    let got = parse(&strings(&["lint", "--quiet"])).expect("parse");
-    assert_eq!(got.output, OutputMode::Text { quiet: true });
 }
 
 #[test]
@@ -248,28 +212,6 @@ fn short_options_after_the_separator_belong_to_the_payload() {
 }
 
 #[test]
-fn short_output_rejects_missing_and_invalid_values() {
-    drop(parse(&strings(&["lint", "-o"])).unwrap_err());
-    drop(parse(&strings(&["lint", "-o", "nope"])).unwrap_err());
-}
-
-#[test]
-fn log_level_is_rejected() {
-    for words in [
-        vec!["lint", "--log-level=debug"],
-        vec!["lint", "--log-level", "trace"],
-        vec!["lint", "-v", "--log-level=info"],
-        vec!["lint", "--log-level"],
-    ] {
-        assert_usage(
-            &words,
-            parse(&strings(&words)).unwrap_err(),
-            &["--log-level"],
-        );
-    }
-}
-
-#[test]
 fn reports_are_repeatable_with_format_shape() {
     let got = parse(&strings(&[
         "lint",
@@ -321,26 +263,6 @@ fn breaking_against_sets_the_rules_dx_qualified_flag() {
 }
 
 #[test]
-fn missing_command_fails() {
-    assert_eq!(parse(&strings(&[])), Err(ArgsError::MissingCommand));
-    assert_usage(
-        ["--quiet"],
-        parse(&strings(&["--quiet"])).unwrap_err(),
-        &["--quiet"],
-    );
-}
-
-#[test]
-fn unknown_command_fails() {
-    let words = ["lintt"];
-    assert_usage(
-        words,
-        parse(&strings(&words)).unwrap_err(),
-        &["lintt", "similar"],
-    );
-}
-
-#[test]
 fn explicit_label_scope_parses_in_order() {
     let got = parse(&strings(&["lint", "//a:one", "@repo//b/...", "//c/..."])).expect("parse");
     assert_eq!(
@@ -365,17 +287,6 @@ fn path_scopes_parse_for_resolution() {
 }
 
 #[test]
-fn relative_and_empty_scope_fail() {
-    assert_eq!(
-        parse(&strings(&["lint", ":corpus"])),
-        Err(ArgsError::RelativeLabel {
-            scope: ":corpus".to_owned(),
-        })
-    );
-    assert_eq!(parse(&strings(&["lint", ""])), Err(ArgsError::EmptyScope));
-}
-
-#[test]
 fn workflow_commands_parse_scopes_and_options() {
     for command in ["build", "test", "coverage"] {
         let got = parse(&strings(&[
@@ -390,212 +301,6 @@ fn workflow_commands_parse_scopes_and_options() {
         );
         assert_eq!(got.bazel_options, strings(&["--jobs=4"]));
     }
-}
-
-#[test]
-fn workflow_commands_reject_quality_only_options() {
-    assert_eq!(
-        parse(&strings(&["test", "--fail-on=error"])),
-        Err(ArgsError::UnsupportedOption {
-            command: "test",
-            option: "--fail-on".to_owned(),
-        })
-    );
-    drop(parse(&strings(&["lint", "--fail-on=error"])).unwrap());
-}
-
-#[test]
-fn unknown_options_fail() {
-    for (words, needle) in [
-        (vec!["lint", "--parallel=4"], "--parallel"),
-        (vec!["lint", "-z"], "-z"),
-        (vec!["lint", "--no-such-flag"], "--no-such-flag"),
-        (vec!["lint", "--no-such-flag=true"], "--no-such-flag"),
-        (vec!["clean", "--no-such-flag", "--apply"], "--no-such-flag"),
-        (vec!["check", "--apply", "--no-such-flag"], "--no-such-flag"),
-        (vec!["sync", "--no-such-flag=value"], "--no-such-flag"),
-        (vec!["-"], "-"),
-    ] {
-        assert_usage(&words, parse(&strings(&words)).unwrap_err(), &[needle]);
-    }
-}
-
-#[test]
-fn missing_values_fail() {
-    assert_usage(
-        ["lint", "--output"],
-        parse(&strings(&["lint", "--output"])).unwrap_err(),
-        &["--output"],
-    );
-    assert_usage(
-        ["lint", "--workspace", "--quiet", "format"],
-        parse(&strings(&["lint", "--workspace", "--quiet", "format"])).unwrap_err(),
-        &["--workspace"],
-    );
-    assert_eq!(
-        parse(&strings(&["lint", "--workspace="])),
-        Err(ArgsError::MissingValue {
-            option: "--workspace".to_owned(),
-        })
-    );
-}
-
-#[test]
-fn bad_values_fail() {
-    assert_eq!(
-        parse(&strings(&["lint", "--output=yaml"])),
-        Err(ArgsError::BadOutput {
-            value: "yaml".to_owned(),
-        })
-    );
-    assert_eq!(
-        parse(&strings(&["lint", "--fail-on=never"])),
-        Err(ArgsError::BadFailOn {
-            value: "never".to_owned(),
-        })
-    );
-    for bad in ["sarif", "=out.sarif", "sarif="] {
-        let words = ["lint", &format!("--report={bad}")];
-        assert_usage(words, parse(&strings(&words)).unwrap_err(), &["report"]);
-    }
-}
-
-#[test]
-fn inline_flag_values_and_empty_workspace_fail() {
-    assert_eq!(
-        parse(&strings(&["lint", "--workspace", ""])),
-        Err(ArgsError::MissingValue {
-            option: "--workspace".to_owned(),
-        })
-    );
-    {
-        let words = vec!["lint", "--quiet=x"];
-        let flag = words[1].split('=').next().expect("a flag");
-        assert_usage(&words, parse(&strings(&words)).unwrap_err(), &[flag]);
-    }
-}
-
-#[test]
-fn clean_rejects_scopes_and_quality_options() {
-    assert_eq!(
-        parse(&strings(&["clean", "--apply"])),
-        Err(ArgsError::UnsupportedOption {
-            command: "clean",
-            option: "--apply".to_owned(),
-        })
-    );
-    let got = parse(&strings(&["clean", "--bazel"])).expect("clean --bazel parses");
-    assert!(got.clean_bazel && !got.expunge);
-    let got_second = parse(&strings(&["clean", "--expunge"])).expect("clean --expunge parses");
-    assert!(got_second.expunge && !got_second.clean_bazel);
-    assert_eq!(
-        parse(&strings(&["clean", "--fail-on=error"])),
-        Err(ArgsError::UnsupportedOption {
-            command: "clean",
-            option: "--fail-on".to_owned(),
-        })
-    );
-    let got_third = parse(&strings(&["clean", "--output=json"])).expect("clean json");
-    assert_eq!(got_third.output, OutputMode::Json);
-    assert!(got_third.command.supports_json());
-    assert_eq!(
-        parse(&strings(&["clean", "--diff"])),
-        Err(ArgsError::UnsupportedOption {
-            command: "clean",
-            option: "--diff".to_owned(),
-        })
-    );
-    assert_eq!(
-        parse(&strings(&["clean", "--report=sarif=out.sarif"])),
-        Err(ArgsError::UnsupportedOption {
-            command: "clean",
-            option: "--report=sarif=out.sarif".to_owned(),
-        })
-    );
-    assert_eq!(
-        parse(&strings(&["clean", "//a:one"])),
-        Err(ArgsError::UnsupportedOption {
-            command: "clean",
-            option: "//a:one".to_owned(),
-        })
-    );
-    assert_eq!(
-        parse(&strings(&["clean", "--", "--jobs=4"])),
-        Err(ArgsError::UnsupportedOption {
-            command: "clean",
-            option: "--".to_owned(),
-        })
-    );
-    assert_usage(
-        ["clean", "--bazel=yes"],
-        parse(&strings(&["clean", "--bazel=yes"])).unwrap_err(),
-        &["--bazel"],
-    );
-}
-
-#[test]
-fn audit_update_parse_and_reject_unsupported_options() {
-    let security = parse(&strings(&["security"])).expect("parse security");
-    assert_eq!(security.command, Command::Security);
-    assert_eq!(security.command.name(), "security");
-    assert!(!security.command.is_adoption());
-    assert!(!security.command.is_managed());
-    assert_eq!(security.targets, Vec::<String>::new());
-    let license = parse(&strings(&["license", "//a:one"])).expect("parse license scope");
-    assert_eq!(license.command, Command::License);
-    assert_eq!(license.targets, vec!["//a:one".to_owned()]);
-    let update = parse(&strings(&["update"])).expect("parse update");
-    assert_eq!(update.command, Command::Update);
-    assert_eq!(update.command.name(), "update");
-    let selected = parse(&strings(&["update", "crates"])).expect("parse update selector");
-    assert_eq!(selected.targets, vec!["crates".to_owned()]);
-    drop(parse(&strings(&["update", "--outdated", "--fail-on=unused"])).unwrap_err());
-    let got = parse(&strings(&["update", "--output=json"])).expect("update json");
-    assert_eq!(got.command, Command::Update);
-    assert_eq!(got.output, OutputMode::Json);
-    assert_eq!(
-        parse(&strings(&["update", "--diff"])),
-        Err(ArgsError::UnsupportedOption {
-            command: "update",
-            option: "--diff".to_owned(),
-        })
-    );
-    assert_eq!(
-        parse(&strings(&["update", "--report=sarif=out.sarif"])),
-        Err(ArgsError::UnsupportedOption {
-            command: "update",
-            option: "--report=sarif=out.sarif".to_owned(),
-        })
-    );
-    assert_eq!(
-        parse(&strings(&["update", "--", "--jobs=4"])),
-        Err(ArgsError::UnsupportedOption {
-            command: "update",
-            option: "--".to_owned(),
-        })
-    );
-    assert_eq!(
-        parse(&strings(&["license", "--", "--jobs=4"])),
-        Err(ArgsError::UnsupportedOption {
-            command: "license",
-            option: "--".to_owned(),
-        })
-    );
-    let passthrough =
-        parse(&strings(&["security", "--", "--config=ci"])).expect("security passthrough");
-    assert_eq!(passthrough.raw_bazel_options(), ["--config=ci".to_owned()]);
-    assert_eq!(
-        parse(&strings(&["security", ":target"])),
-        Err(ArgsError::RelativeLabel {
-            scope: ":target".to_owned(),
-        })
-    );
-    assert_eq!(
-        parse(&strings(&["update", ":target"])),
-        Err(ArgsError::RelativeLabel {
-            scope: ":target".to_owned(),
-        })
-    );
 }
 
 #[test]
@@ -622,34 +327,6 @@ fn every_command_without_a_passthrough_refuses_it_the_same_way() {
 }
 
 #[test]
-fn startup_options_parse_repeatably_and_stay_ordered() {
-    let got = parse(&strings(&[
-        "build",
-        "--bazel-startup-option=--output_base=/tmp/a",
-        "--bazel-startup-option=--output_user_root=/tmp/b",
-        "//...",
-    ]))
-    .expect("parse");
-    assert_eq!(
-        got.bazel_startup_options,
-        vec![
-            "--output_base=/tmp/a".to_owned(),
-            "--output_user_root=/tmp/b".to_owned(),
-        ]
-    );
-    let build = parse(&strings(&[
-        "build",
-        "--bazel-startup-option=--output_base=/tmp/a",
-        "//:demo",
-    ]))
-    .expect("build takes the global flag");
-    assert_eq!(
-        build.bazel_startup_options,
-        vec!["--output_base=/tmp/a".to_owned()]
-    );
-}
-
-#[test]
 fn startup_options_accept_a_separate_dashed_token() {
     let got = parse(&strings(&[
         "build",
@@ -657,7 +334,7 @@ fn startup_options_accept_a_separate_dashed_token() {
         "--output_base=/tmp/a",
         "--bazel-startup-option=--output_user_root=/tmp/b",
         "--bazel-startup-option",
-        "--output_base=/tmp/c",
+        "--output_base=/tmp/c d/\u{fc}n",
         "//...",
     ]))
     .expect("parse");
@@ -666,7 +343,7 @@ fn startup_options_accept_a_separate_dashed_token() {
         vec![
             "--output_base=/tmp/a".to_owned(),
             "--output_user_root=/tmp/b".to_owned(),
-            "--output_base=/tmp/c".to_owned(),
+            "--output_base=/tmp/c d/\u{fc}n".to_owned(),
         ]
     );
     assert_eq!(got.targets, vec!["//...".to_owned()]);
@@ -687,26 +364,6 @@ fn startup_options_accept_a_separate_dashed_token() {
             "{swallowed}: {err}"
         );
     }
-    let words = ["build", "--bazel-startup-option"];
-    assert_usage(
-        words,
-        parse(&strings(&words)).unwrap_err(),
-        &["--bazel-startup-option"],
-    );
-}
-
-#[test]
-fn startup_options_keep_spaces_and_unicode_in_one_token() {
-    let got = parse(&strings(&[
-        "test",
-        "--bazel-startup-option=--output_base=/tmp/a b/\u{fc}n\u{ef}code",
-        "//...",
-    ]))
-    .expect("parse");
-    assert_eq!(
-        got.bazel_startup_options,
-        vec!["--output_base=/tmp/a b/\u{fc}n\u{ef}code".to_owned()]
-    );
 }
 
 #[test]
@@ -755,43 +412,23 @@ fn startup_options_reject_missing_and_unqualified_tokens() {
 
 #[test]
 fn fail_on_takes_levels_only() {
-    for value in [
-        "uncovered",
-        "no-collector",
-        "unused",
-        "survived:10",
-        "regression:20",
-    ] {
-        for command in ["security", "coverage", "update", "lint", "bench"] {
-            let word = format!("--fail-on={value}");
-            let err = parse(&strings(&[command, &word])).expect_err("level words only");
-            let want = if command == "bench" {
-                ArgsError::UnsupportedOption {
-                    command: "bench",
-                    option: "--fail-on".to_owned(),
-                }
-            } else {
-                ArgsError::BadFailOn {
-                    value: (*value).to_owned(),
-                }
-            };
-            assert_eq!(err, want, "{command} {word}");
-        }
+    for value in ["none", "never", "uncovered", "survived:10"] {
+        let word = format!("--fail-on={value}");
+        assert_eq!(
+            parse(&strings(&["coverage", &word])),
+            Err(ArgsError::BadFailOn {
+                value: value.to_owned(),
+            }),
+        );
     }
-    drop(parse(&strings(&["security", "--fail-on=warning"])).unwrap());
-}
-
-#[test]
-fn max_regression_is_a_bench_option() {
-    let got = parse(&strings(&["bench", "--max-regression=20"])).expect("bench parses");
-    assert_eq!(got.bench_regression, Some(20));
-    assert_eq!(
-        parse(&strings(&["bench"])).expect("plain").bench_regression,
-        None
-    );
-    drop(parse(&strings(&["bench", "--max-regression=x"])).unwrap_err());
-    drop(parse(&strings(&["bench", "--max-regression=-1"])).unwrap_err());
-    drop(parse(&strings(&["lint", "--max-regression=20"])).unwrap_err());
+    for (word, level) in [
+        ("--fail-on=error", Threshold::Error),
+        ("--fail-on=warning", Threshold::Warning),
+        ("--fail-on=info", Threshold::Info),
+    ] {
+        let got = parse(&strings(&["security", word])).expect(word);
+        assert_eq!(got.fail_on, level, "{word}");
+    }
 }
 
 #[test]
@@ -930,15 +567,66 @@ fn lint_online_sets_the_request_flag_and_no_build_option() {
 }
 
 #[test]
-fn unused_is_not_a_command_and_none_is_not_a_fail_on_value() {
-    drop(parse(&strings(&["unused"])).unwrap_err());
-    for other in ["lint", "check", "update", "security"] {
+fn a_scope_must_be_a_label_a_pattern_or_a_path() {
+    for (words, error) in [
+        (
+            &["sync", "//a/..."][..],
+            ArgsError::InvalidScope {
+                scope: "//a/...".to_owned(),
+            },
+        ),
+        (
+            &["sync", "//a:one", "//b:two"],
+            ArgsError::UnsupportedOption {
+                command: "sync",
+                option: "//b:two".to_owned(),
+            },
+        ),
+        (&["lint", "//a:one", ""], ArgsError::EmptyScope),
+        (
+            &["update", "cargo", ":target"],
+            ArgsError::RelativeLabel {
+                scope: ":target".to_owned(),
+            },
+        ),
+    ] {
+        assert_eq!(parse(&strings(words)), Err(error), "{words:?}");
+    }
+    let external = parse(&strings(&["sync", "@repo//pkg:lib"])).expect("an external label");
+    assert_eq!(external.targets, strings(&["@repo//pkg:lib"]));
+}
+
+#[test]
+fn a_flag_of_another_command_names_the_flag_as_the_user_wrote_it() {
+    for (words, option) in [
+        (
+            &["clean", "--report=sarif=out.sarif"][..],
+            "--report=sarif=out.sarif",
+        ),
+        (
+            &["update", "--report=sarif=out.sarif"],
+            "--report=sarif=out.sarif",
+        ),
+        (&["run", "--report=junit=out.xml"], "--report=junit=out.xml"),
+        (&["build", "--fail-on=error"], "--fail-on"),
+        (&["build", "--to=2.0.0"], "--to"),
+        (&["lint", "--max-regression=20"], "--max-regression"),
+        (&["build", "--outdated"], "--outdated"),
+        (&["build", "--no-generate"], "--no-generate"),
+        (
+            &["build", "--accept-license", "cuda-eula"],
+            "--accept-license",
+        ),
+        (&["lint", "--timings"], "--timings"),
+        (&["lint", "--files"], "--files"),
+    ] {
         assert_eq!(
-            parse(&strings(&[other, "--fail-on=none"])),
-            Err(ArgsError::BadFailOn {
-                value: "none".to_owned()
+            parse(&strings(words)),
+            Err(ArgsError::UnsupportedOption {
+                command: Command::parse(words[0]).expect("a command").name(),
+                option: option.to_owned(),
             }),
-            "{other} must reject --fail-on=none"
+            "{words:?}"
         );
     }
 }

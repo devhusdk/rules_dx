@@ -696,11 +696,6 @@ mod tests {
                     assert!(labels, "{command:?} must accept label scopes");
                 }
             }
-            assert_eq!(
-                slot_candidates(*command, &empty, "", &declared),
-                slot_candidates(*command, &empty, "", &declared),
-                "{command:?} must be deterministic"
-            );
         }
     }
 

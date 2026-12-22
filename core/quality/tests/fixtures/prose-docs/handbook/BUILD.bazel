@@ -5,11 +5,6 @@ _PUBLIC = ["//visibility:public"]
 
 package(default_visibility = _PUBLIC)
 
-exports_files(
-    glob(["*"]),
-    visibility = ["//tools/testing/hermetic:__pkg__"],
-)
-
 filegroup(
     name = "files",
     srcs = glob(["*"]),

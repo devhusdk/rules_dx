@@ -24,7 +24,6 @@ _VISIBILITY = [
     "//core/quality/testdata:__subpackages__",
     "//core/quality/tests/fixtures:__subpackages__",
     "//typescript/tests:__subpackages__",
-    "//tools/testing/hermetic:__subpackages__",
 ]
 
 filegroup(

@@ -82,8 +82,9 @@ rust_test(
         "//:MODULE.bazel.lock",
         "//dotnet/private/deps:paket.lock",
         "//go/private/deps:go.sum",
-        "//tools/testing/hermetic:module_fragments",
+        "@dx_consumer_fixtures//:e2e.json",
     ],
+    env = {"DX_E2E_JSON": "$(rlocationpath @dx_consumer_fixtures//:e2e.json)"},
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,

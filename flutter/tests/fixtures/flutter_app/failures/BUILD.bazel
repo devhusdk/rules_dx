@@ -10,11 +10,6 @@ dart_package_metadata(
     package_name = "flutter_app_failures",
 )
 
-exports_files(
-    glob(["lib/**"]) + ["BUILD.bazel"],
-    visibility = ["//tools/testing/hermetic:__pkg__"],
-)
-
 flutter_application(
     name = "type_error",
     main = "lib/type_error.dart",

@@ -259,6 +259,18 @@ mod tests {
             .unwrap_or_else(|| PathBuf::from(program))
     }
 
+    #[cfg(unix)]
+    fn program_command(root: &Path, program: &str) -> Command {
+        let mut command = Command::new(staged_program(root, program));
+        let _named = std::os::unix::process::CommandExt::arg0(&mut command, program);
+        command
+    }
+
+    #[cfg(not(unix))]
+    fn program_command(root: &Path, program: &str) -> Command {
+        Command::new(staged_program(root, program))
+    }
+
     fn replay(
         action: &Value,
         manifest: &Value,
@@ -303,7 +315,7 @@ mod tests {
             }
         }
         let (program, rest) = argv.split_first().ok_or("empty argv")?;
-        let mut command = Command::new(staged_program(root, program));
+        let mut command = program_command(root, program);
         let tmp = root.join("tmp");
         fs::create_dir_all(&tmp).map_err(|err| format!("{}: {err}", tmp.display()))?;
         let _unused = command
@@ -590,6 +602,19 @@ mod tests {
             assert_eq!(fs::read_to_string(&dest).unwrap(), exec_path);
             assert_eq!(is_link(&dest), linked, "{exec_path}");
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_staged_program_runs_under_the_path_bazel_gives_it() {
+        let scratch = dx_test_scratch::tempdir("replay-program");
+        let root = scratch.path();
+        let program = "external/tool/bin/sh";
+        link(Path::new("/bin/sh"), &root.join(program)).unwrap();
+        let mut command = program_command(root, program);
+        let _command = command.current_dir(root).args(["-c", "echo \"$0\""]);
+        let output = run_checked(&mut command, dx_test_wait::time_left()).unwrap();
+        assert_eq!(output.stdout_text().trim(), program);
     }
 
     #[test]

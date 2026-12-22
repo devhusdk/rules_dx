@@ -111,7 +111,7 @@ def _checks():
     edited = _walk(_with("tools/ci", _file("test.bzl")))
     rooted = _walk(_TREE, ["cli/entrypoint", "tools/ci"])
     return [
-        expect_equal("ignored paths", sorted(ignored.keys()), [".claude", ".cache/dx", ".tmp", "bin", "cli/entrypoint/consumer_sets/repo", "node_modules", "rules_dx"]),
+        expect_equal("ignored paths", sorted(ignored.keys()), [".cache/dx", ".claude", ".tmp", "bin", "cli/entrypoint/consumer_sets/repo", "node_modules", "rules_dx"]),
         expect_true("ignored path", skipped(".cache/dx", _dir("dx"), ignored)),
         expect_true("git directory", skipped(".git", _dir(".git"), ignored)),
         expect_true("output symlink", skipped("bazel-rules_dx", _link("bazel-rules_dx"), ignored)),
@@ -144,10 +144,10 @@ def _checks():
         ),
         expect_equal(
             "snapshot paths",
-            snapshot_paths([".bazelrc", "MODULE.bazel", "a/BUILD", "a/b.bzl", "a/x.rs", "docs/README.md", "go/README.md", "go/lang.json", "go/sub/lang.json", "rust/lang.json", "x.BUILD.bazel"]),
+            snapshot_paths([".bazelrc", ".dx/bazelrc", "MODULE.bazel", "a/BUILD", "a/b.bzl", "a/x.rs", "docs/README.md", "go/README.md", "go/lang.json", "go/sub/lang.json", "rust/lang.json", "x.BUILD.bazel"]),
             struct(
                 sources = ["a/BUILD", "a/b.bzl"],
-                files = [".bazelrc", "MODULE.bazel", "go/README.md", "go/lang.json", "rust/lang.json", "x.BUILD.bazel"],
+                files = [".bazelrc", ".dx/bazelrc", "MODULE.bazel", "go/README.md", "go/lang.json", "rust/lang.json", "x.BUILD.bazel"],
             ),
         ),
         expect_equal("linked files are not watched", _link_events(copies = False), ["link snap/a", "link snap/b", "link snap/c"]),

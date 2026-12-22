@@ -719,6 +719,7 @@ mod tests {
             (".github/workflows/prebuilt.yml", "build"),
             (".github/workflows/release-cells.yml", "cell"),
             (".github/workflows/release-consumer.yml", "consumer"),
+            (".github/workflows/release-tools.yml", "haskell"),
             (".github/workflows/release.yml", "prebuilt"),
         ];
         let jobs = |problem: &str| -> Vec<String> {

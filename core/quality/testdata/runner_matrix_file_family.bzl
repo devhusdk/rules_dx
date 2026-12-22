@@ -1885,7 +1885,7 @@ FILE_FAMILY_CASES = [
         binary = "//perl/private/tools:perlcritic",
         source_class = "perl",
         generated = {
-            "matrix/perlcritic_guards.pl": "package main;\nuse strict;\nuse warnings;\nour $VERSION = '1.0';\n\nsub run {\n    return 42;    ## no critic (ProhibitMagicNumbers)\n}\n\n1;\n",
+            "matrix/perlcritic_guards.pl": "package main;\nuse strict;\nuse warnings;\nour $VERSION = '1.0';\n\nsub run {\n    my $n = 42;   ## no critic (ProhibitMagicNumbers)\n    return $n;\n}\n\n1;\n",
         },
         platforms = ["linux_x86_64"],
         config = "//core/quality/configs/perlcritic:config.perlcriticrc",
@@ -1995,7 +1995,7 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/phpcs_clean.php": "<?php\n\ndeclare(strict_types=1);\n\nnamespace Dx\\Math;\n\nfinal class Calc\n{\n    public function add(int $a, int $b): int\n    {\n        return $a + $b;\n    }\n}\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
+        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"],
     ),
     matrix_case(
         name = "matrix_php_lint_fail",
@@ -2006,7 +2006,7 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/phpcs_dirty.php": "<?php\nnamespace Dx\\Math;\nfinal class Calc {\n    public function add($a,$b,$c){ return $a+$b; }\n}\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
+        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"],
     ),
     matrix_case(
         name = "matrix_php_typecheck_pass",
@@ -2017,7 +2017,7 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/phpstan_clean.php": "<?php\ndeclare(strict_types=1);\n\nnamespace Dx\\Math;\n\nfinal class Calc\n{\n    public function add(int $a, int $b): int\n    {\n        return $a + $b;\n    }\n}\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
+        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"],
         config_tools = ["phpstan"],
         config_files = [":phpstan_root.neon"],
         staged_siblings = {"//core/quality/configs:all": "core/quality/configs/:.dx/config/"},
@@ -2037,7 +2037,7 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/phpstan_dirty.php": "<?php\ndeclare(strict_types=1);\n\nnamespace Dx\\Math;\n\nfinal class Calc\n{\n    public function add(int $a, int $b): string\n    {\n        return $a + $b;\n    }\n}\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
+        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"],
         config_tools = ["phpstan"],
         config_files = [":phpstan_root.neon"],
         staged_siblings = {"//core/quality/configs:all": "core/quality/configs/:.dx/config/"},
@@ -2057,7 +2057,7 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/phpcs_profile_strict.php": "<?php\n\ndeclare(strict_types=1);\n\nnamespace Dx\\Math;\n\nfinal class Calc\n{\n    public function add(int $a, int $b): int\n    {\n        return $a;\n    }\n}\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
+        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"],
         config = "//core/quality/configs/phpcs:config.xml",
     ),
     matrix_case(

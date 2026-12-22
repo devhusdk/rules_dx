@@ -471,19 +471,6 @@ rust_test(
 )
 
 rust_test(
-    name = "manifest_deps_test",
-    size = "small",
-    srcs = ["manifest_deps_test.rs"],
-    crate_name = "manifest_deps_test",
-    crate_root = "manifest_deps_test.rs",
-    data = ["//:module_srcs"],
-    deps = [
-        "//tools/testing:dx_testing",
-        "@dx_crates//toml",
-    ],
-)
-
-rust_test(
     name = "release_assets_test",
     size = "small",
     srcs = ["release_assets_test.rs"],

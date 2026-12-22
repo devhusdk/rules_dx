@@ -12,7 +12,7 @@ mod tests {
         let file = scratch.path().join("empty.f90");
         fs::write(&file, "end\n").expect("write the source");
         // Why: -### prints the resolved target without a backend for it, so every host can run this.
-        let output = Command::new(dx_testing::env_file("DX_FLANG"))
+        let output = Command::new(dx_testing::env_rlocation("DX_FLANG"))
             .args(["--target=arm64-apple-macosx", "-###", "-c"])
             .args(flags.split(' '))
             .arg(&file)

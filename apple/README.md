@@ -45,6 +45,9 @@ yours, set `dev_dependency = True` in the `use_extension` call.
 another version, the build stops and names the `--xcode_version` flag to
 pass.
 
+C, C++, Rust and Swift programs for iOS build with any Xcode that Bazel
+selects.
+
 ## Packaging
 
 ### Simulator apps

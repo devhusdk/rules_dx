@@ -82,12 +82,16 @@ def flat_resources(files):
             names.append(file.basename)
     return sorted(names)
 
-def resolved_xcode(ctx, kind, owner):
-    """Returns the Xcode config and version, failing when none or another one resolved."""
+def any_xcode(ctx, kind, owner):
+    """Returns the Xcode config and version Bazel resolved, failing when it resolved none."""
     xcode_config = ctx.attr._xcode_config[apple_common.XcodeVersionConfig]
     if xcode_config.xcode_version() == None:
         fail("{}: no Xcode resolved for this build; building the {} needs a macOS host with Xcode".format(kind, owner))
-    xcode = str(xcode_config.xcode_version())
+    return xcode_config, str(xcode_config.xcode_version())
+
+def resolved_xcode(ctx, kind, owner):
+    """Returns the Xcode config and version, failing when none or another one than the selected resolved."""
+    xcode_config, xcode = any_xcode(ctx, kind, owner)
     if not version_matches(XCODE_VERSION, xcode):
         fail("{}: the {} builds with Xcode {} but Bazel resolved {}; pass --xcode_version={}".format(
             kind,

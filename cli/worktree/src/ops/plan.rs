@@ -4,7 +4,7 @@ use crate::cache;
 use crate::configs::{stale_configs, still_stale};
 use crate::git;
 use crate::host::{
-    Host, OutputBase, Server, Snapshot, download_stores, same_path, scan_install_bases,
+    Host, OutputBase, Server, Snapshot, download_stores, is_gone, same_path, scan_install_bases,
     scan_output_bases,
 };
 use crate::keep::keep;
@@ -293,7 +293,7 @@ pub(super) fn plan_orphans(
     let mut orphans = Vec::new();
     let mut kept = Vec::new();
     for base in bases {
-        if base.workspace.exists() {
+        if !is_gone(&base.workspace) {
             continue;
         }
         if base_in_use(servers, base) {
@@ -303,14 +303,14 @@ pub(super) fn plan_orphans(
                 reason: "server",
                 workspace: base.workspace.clone(),
             });
-            continue;
+        } else if orphaned(host, base, DAY_SECS) {
+            orphans.push(PruneBase {
+                bytes: measure(host, &base.dir)?,
+                dir: base.dir.clone(),
+                owner: BaseOwner::Orphan,
+                workspace: base.workspace.clone(),
+            });
         }
-        orphans.push(PruneBase {
-            bytes: measure(host, &base.dir)?,
-            dir: base.dir.clone(),
-            owner: BaseOwner::Orphan,
-            workspace: base.workspace.clone(),
-        });
     }
     Ok((orphans, kept))
 }
@@ -388,7 +388,7 @@ pub(super) fn plan_sources(
     let mut rows = Vec::new();
     let mut kept = Vec::new();
     for (dir, checkout) in source_builds(pool) {
-        let live = checkout.is_absolute() && checkout.join(".git").is_dir();
+        let live = checkout.is_absolute() && !is_gone(&checkout.join(".git"));
         if live && trigger == Trigger::LowDisk {
             continue;
         }
@@ -397,6 +397,13 @@ pub(super) fn plan_sources(
             .iter()
             .filter(|base| same_path(&base.workspace, &src))
             .collect();
+        if !live
+            && owned
+                .iter()
+                .any(|base| unused_secs(host, base).is_some_and(|secs| secs < DAY_SECS))
+        {
+            continue;
+        }
         if owned.iter().any(|base| base_in_use(servers, base)) {
             kept.extend(owned.iter().map(|base| PruneKeptBase {
                 dir: base.dir.clone(),
@@ -631,6 +638,15 @@ pub(super) fn unused_install_bases(servers: &[Server], roots: &[PathBuf]) -> Vec
             })
         })
         .collect()
+}
+
+fn unused_secs(host: &dyn Host, base: &OutputBase) -> Option<u64> {
+    let used = host.base_last_used(&base.dir)?;
+    Some(host.now().saturating_sub(used))
+}
+
+pub(super) fn orphaned(host: &dyn Host, base: &OutputBase, min_unused: u64) -> bool {
+    is_gone(&base.workspace) && unused_secs(host, base).is_some_and(|secs| secs >= min_unused)
 }
 
 pub(super) fn base_in_use(servers: &[Server], base: &OutputBase) -> bool {

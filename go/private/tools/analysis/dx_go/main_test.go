@@ -82,9 +82,9 @@ func TestSubcommandLintsOnceForEveryReport(t *testing.T) {
 		t.Fatalf("code = %d, stderr = %s", code, errOut.String())
 	}
 	for tool, rule := range map[string]string{"errcheck": "errcheck", "govet": "assign", "staticcheck": "SA4018"} {
-		raw, readErr := os.ReadFile(reports[tool])
-		if readErr != nil {
-			t.Fatal(readErr)
+		raw, err = os.ReadFile(reports[tool])
+		if err != nil {
+			t.Fatal(err)
 		}
 		var report map[string]map[string][]json.RawMessage
 		if err = json.Unmarshal(raw, &report); err != nil {

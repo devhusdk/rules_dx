@@ -104,15 +104,7 @@ pub(super) fn orphan_record(pool: &Pool, slot: u32) -> Option<Record> {
 
 pub(super) fn gone_slot(pool: &Pool, slot: u32, path: PathBuf, branch: Option<String>) -> Released {
     pool.remove(slot);
-    drop(git::run(
-        &pool.main,
-        &[
-            OsStr::new("worktree"),
-            OsStr::new("unlock"),
-            path.as_os_str(),
-        ],
-    ));
-    drop(git::run(&pool.main, &["worktree", "prune"]));
+    git::forget_worktree(&pool.main, &path);
     Released {
         already_free: true,
         branch,
@@ -360,7 +352,7 @@ pub(super) fn teardown(
         ));
         host.remove_tree(path)
     };
-    drop(git::run(&pool.main, &["worktree", "prune"]));
+    git::forget_worktree(&pool.main, path);
     let stuck = owned
         .into_iter()
         .filter(|base| !moved(&base.dir) && !host.remove_tree(&base.dir))

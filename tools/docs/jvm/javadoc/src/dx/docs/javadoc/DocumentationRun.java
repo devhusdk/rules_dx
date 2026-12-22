@@ -36,8 +36,7 @@ final class DocumentationRun {
   /** The classpath jars. */
   private final Set<String> classpath;
 
-  /** Creates a run over {@code sources} that writes {@code out}. */
-  /* default */ DocumentationRun(
+  DocumentationRun(
       final DocumentationTool tool,
       final String release,
       final String manifest,
@@ -52,8 +51,7 @@ final class DocumentationRun {
     this.classpath = classpath;
   }
 
-  /** Runs the tool; returns the exit code, deleting the record when the run failed. */
-  /* default */ int execute() throws IOException {
+  int execute() throws IOException {
     final Path output = Paths.get(out);
     Files.deleteIfExists(output);
     final DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<>();

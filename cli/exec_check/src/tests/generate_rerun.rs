@@ -22,6 +22,7 @@ use dx_plan::plan::GENERATE_ENV_INTENDED;
 use dx_process::ChildStatus;
 use dx_process::Runner;
 use serde_json::Value;
+use std::ffi::OsString;
 use std::fs;
 use std::io;
 use std::path::Path;
@@ -72,6 +73,10 @@ impl<R: Runner> Runner for StaleBuild<R> {
             )?;
         }
         Ok(ChildStatus::exited(1))
+    }
+
+    fn vars(&self) -> Vec<(OsString, OsString)> {
+        self.inner.vars()
     }
 }
 

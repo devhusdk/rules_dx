@@ -2844,9 +2844,9 @@ single_version_override(
         "//patches/rules_oci:windows_wrappers.patch",
         "//patches/rules_oci:windows_shell_runfiles.patch",
         "//patches/rules_oci:windows_exec_copy.patch",
-        "//patches/rules_oci:windows_wrapper_args.patch",
         "//patches/rules_oci:windows_push.patch",
         "//patches/rules_oci:windows_load.patch",
+        "//patches/rules_oci:windows_script_command.patch",
     ],
     version = "2.3.5",
 )
@@ -3020,7 +3020,10 @@ bazel_dep(name = "aspect_rules_ts", version = "3.10.1")
 single_version_override(
     module_name = "aspect_rules_ts",
     patch_strip = 1,
-    patches = ["//patches/aspect_rules_ts:exec_platform_os.patch"],
+    patches = [
+        "//patches/aspect_rules_ts:exec_platform_os.patch",
+        "//patches/aspect_rules_ts:validator_options_file.patch",
+    ],
     version = "3.10.1",
 )
 

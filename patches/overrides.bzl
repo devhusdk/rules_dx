@@ -396,7 +396,8 @@ OVERRIDES = json.decode("""[
       "rules_oci/windows_exec_copy.patch",
       "rules_oci/windows_push.patch",
       "rules_oci/windows_load.patch",
-      "rules_oci/windows_script_command.patch"
+      "rules_oci/windows_script_command.patch",
+      "rules_oci/registered_toolchains_lazy.patch"
     ],
     "version": "2.3.5"
   },

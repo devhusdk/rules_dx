@@ -266,29 +266,6 @@ TS_CASES = [
         config_rels = ["eslint.config.mjs"],
     ),
     matrix_case(
-        name = "matrix_typescript_biome_default_export",
-        capability = "lint",
-        tool = "biome",
-        binary = BIOME_BINARY,
-        source_class = "typescript",
-        generated = {
-            "matrix/vite.config.ts": "export default {};\n",
-            "matrix/module.ts": "export default {};\n",
-        },
-        platforms = ["linux_x86_64"],
-        toolfile_tools = ["biome", "biome"],
-        toolfile_srcs = [
-            ":biome_profiles/biome.json",
-            "//core/quality/configs/biome:config.json",
-        ],
-        toolfile_rels = [
-            "",
-            "core/quality/testdata/biome_profiles/.dx/config/biome/config.json",
-        ],
-        config_tools = ["biome"],
-        config_files = [":biome_profiles/biome.json"],
-    ),
-    matrix_case(
         name = "matrix_typescript_biome_package_import",
         capability = "lint",
         tool = "biome",

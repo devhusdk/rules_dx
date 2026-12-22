@@ -547,6 +547,29 @@ fn a_ruff_extend_in_the_root_package_is_bound_and_exported() {
 }
 
 #[test]
+fn a_biome_extends_file_is_bound_and_a_package_is_not() {
+    for config in [
+        "{ \"extends\": \"./configs/base.json\" }\n",
+        "{ \"extends\": [\"@acme/biome\", \"configs/base.json\"] }\n",
+    ] {
+        let case = with_files(
+            inputs(None, &["javascript"], &["biome.json"]),
+            &[("biome.json", config)],
+            &["biome.json", "configs/BUILD.bazel", "configs/base.json"],
+        );
+        assert_eq!(
+            tool_config_targets(&rendered(&case)).get("biome"),
+            Some(&ToolConfigTarget {
+                src: "//:biome.json".to_owned(),
+                data: vec!["//configs:base.json".to_owned()],
+                tool: "biome".to_owned(),
+            }),
+            "{config}"
+        );
+    }
+}
+
+#[test]
 fn a_reference_that_cannot_be_bound_is_an_error() {
     for (path, problem) in [
         ("../base.toml", "it points outside the repo"),

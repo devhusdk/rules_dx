@@ -1,8 +1,8 @@
 "use strict";
 
-const fs = require("fs");
-const path = require("path");
-const process = require("process");
+const fs = require("node:fs");
+const path = require("node:path");
+const process = require("node:process");
 
 function fail(message) {
   process.stdout.write(`::error::${message}\n`);
@@ -26,7 +26,7 @@ let args = process.env.DX_REMOTE_CACHE_ARG || "";
 const configured = process.env.REMOTE_CACHE_HEADER || "";
 const key = process.env.BUILDBUDDY_API_KEY || "";
 if (configured !== "" || key !== "") {
-  const header = configured !== "" ? configured : `${keyName}=${key}`;
+  const header = configured === "" ? `${keyName}=${key}` : configured;
   const at = header.indexOf("=");
   const name = at < 0 ? header : header.slice(0, at);
   const value = at < 0 ? header : header.slice(at + 1);

@@ -1,8 +1,8 @@
 "use strict";
 
-const fs = require("fs");
-const process = require("process");
-const zlib = require("zlib");
+const fs = require("node:fs");
+const process = require("node:process");
+const zlib = require("node:zlib");
 
 function fail(message) {
   process.stdout.write(`::error::${message}\n`);

@@ -189,6 +189,7 @@ dx_tool_config(
 dx_tool_config(
     name = "biome_cfg",
     src = "biome_cfg/biome.json",
+    data = ["//core/quality/configs/biome:config.json"],
     tool = "biome",
 )
 

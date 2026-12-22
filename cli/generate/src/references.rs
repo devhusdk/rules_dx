@@ -1,6 +1,7 @@
 use alloc::collections::BTreeSet;
 use std::path::Path;
 
+use dx_merge::jsonc;
 use dx_path::state;
 
 use crate::GenerateError;
@@ -141,6 +142,9 @@ fn normalize(value: &str) -> Option<String> {
 }
 
 fn values(syntax: &str, key: &str, text: &str) -> Vec<String> {
+    if syntax == "json" {
+        return json_paths(key, text);
+    }
     let mut out = Vec::new();
     for line in text.lines().map(str::trim) {
         if line.starts_with(['#', ';']) {
@@ -175,6 +179,31 @@ fn values(syntax: &str, key: &str, text: &str) -> Vec<String> {
         }
     }
     out
+}
+
+fn json_paths(key: &str, text: &str) -> Vec<String> {
+    let Ok(root) = jsonc::parse(text) else {
+        return Vec::new();
+    };
+    let Some(value) = root.get(key) else {
+        return Vec::new();
+    };
+    value
+        .as_array()
+        .into_iter()
+        .flatten()
+        .chain([value])
+        .filter_map(|item| item.as_str())
+        .filter(|item| is_json_path(item))
+        .map(str::to_owned)
+        .collect()
+}
+
+fn is_json_path(value: &str) -> bool {
+    value.starts_with('.')
+        || Path::new(value)
+            .extension()
+            .is_some_and(|extension| extension == "json" || extension == "jsonc")
 }
 
 #[cfg(test)]

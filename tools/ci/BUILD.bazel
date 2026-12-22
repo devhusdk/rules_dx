@@ -455,6 +455,7 @@ rust_test(
         "//cli/cli:BUILD.bazel",
         "//core/quality:corpus_styles/Dx/Markers.yml",
         "//core/quality:corpus_vale.ini",
+        "//core/quality/configs/biome:config.json",
         "//core/quality/configs/qmllint:config.qmllint.ini",
         "//core/quality/configs/ruff:config.toml",
         "//core/quality/configs/vale:config.ini",

@@ -8,7 +8,7 @@ mod tests {
     use dx_rc::{Line, load_rc};
     use dx_testing::{read_runfiles, runfiles_root};
     use starlark_syntax as _;
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
 
     const RUFF_BASE: &str = "core/quality/configs/ruff/config.toml";
     const STARTER_CONFIGS: &[&str] = &["android"];
@@ -243,10 +243,28 @@ mod tests {
         );
     }
 
+    fn biome_bases(path: &str) -> Vec<PathBuf> {
+        let file = runfiles_root().join(path);
+        json_strings(&json(path), "/extends")
+            .iter()
+            .map(|base| {
+                file.with_file_name(base)
+                    .canonicalize()
+                    .unwrap_or_else(|error| panic!("{path} extends {base}: {error}"))
+            })
+            .collect()
+    }
+
     #[test]
     fn biome_policy_matches_the_hinted_fixture() {
+        const FIXTURE: &str = "core/quality/testdata/biome_cfg/biome.json";
         let workspace = json("biome.json");
-        let fixture = json("core/quality/testdata/biome_cfg/biome.json");
+        let fixture = json(FIXTURE);
+        assert_eq!(
+            biome_bases("biome.json"),
+            biome_bases(FIXTURE),
+            "biome.json and the hinted fixture extend different configs"
+        );
         for key in ["linter", "formatter"] {
             assert_eq!(
                 workspace.get(key),

@@ -10,6 +10,7 @@ exports_files(["bazelrc"])
 dx_tool_config(
     name = "biome",
     src = "//:biome.json",
+    data = ["//core/quality/configs/biome:config.json"],
     tool = "biome",
 )
 

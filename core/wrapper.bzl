@@ -228,7 +228,7 @@ def dx_collect_cc_coverage_attr():
     """Returns the C/C++ coverage collector attribute for test forwarders."""
     return {
         "_collect_cc_coverage": attr.label(
-            default = Label("@dx_prebuilt//:collect_native"),
+            default = Label("@dx_prebuilt//dx:collect_native"),
             executable = True,
             cfg = config.exec(exec_group = "test"),
         ),

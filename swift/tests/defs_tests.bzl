@@ -63,7 +63,9 @@ def _coverage_impl(ctx):
     target = analysistest.target_under_test(env)
     run_env = target[RunEnvironmentInfo].environment
     script = run_env.get("CC_CODE_COVERAGE_SCRIPT", "")
-    asserts.true(env, strip_exe(script).endswith("/tools/coverage/collect/collect_native"), "CC_CODE_COVERAGE_SCRIPT=" + script)
+    collector, _, subcommand = script.partition(" ")
+    asserts.true(env, strip_exe(collector).endswith("/tools/coverage/collect/collect_native"), "CC_CODE_COVERAGE_SCRIPT=" + script)
+    asserts.equals(env, "collect_native", subcommand)
     paths = [f.path for f in target[DefaultInfo].default_runfiles.files.to_list()]
     for key, tool in [("LLVM_COV", "llvm-cov"), ("LLVM_PROFDATA", "llvm-profdata")]:
         value = run_env.get(key, "")

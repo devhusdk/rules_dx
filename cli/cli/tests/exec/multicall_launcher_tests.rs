@@ -4,12 +4,13 @@ use std::process::Command;
 
 const UNKNOWN_FLAG: &str = "--dx-unknown-flag";
 const UNIX_ONLY: [&str; 2] = ["apple_ops", "appimage_packer"];
-const OTHER_SIGNATURES: [(&str, &str); 22] = [
+const OTHER_SIGNATURES: [(&str, &str); 23] = [
     ("ansible_lock", "ansible.lock.json: "),
     ("api_spec_preflight", "openapi codegen preflight: "),
     ("appimage_packer", "dx_appimage: "),
     ("bicep_lock", "bicep.lock.json: "),
     ("buf_diff", "usage: diff -u "),
+    ("collect_native", "dx coverage collector: "),
     ("d_lock", "dub.lock.json: "),
     ("elixir_lock", "hex.lock.json: "),
     ("fortran_lock", "fpm.lock.json: "),
@@ -87,7 +88,6 @@ fn every_program_name_runs_its_own_tool() {
     let scratch = dx_test_scratch::tempdir("dx-multicall-names-");
     let dx = dx_testing::dx_binary();
     for (name, signature) in [
-        ("collect_native", Some("dx coverage collector: ")),
         ("conda-ocaml-cc", Some("ocaml_cc_driver: conda-ocaml-cc: ")),
         ("deploy_tool", None),
         (

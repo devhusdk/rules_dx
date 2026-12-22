@@ -302,6 +302,7 @@ OVERRIDES = json.decode("""[
       "rules_android/r8_globals_deterministic.patch",
       "rules_android/registered_toolchains_lazy.patch",
       "rules_android/sdk_from_toolchain.patch",
+      "rules_android/unread_manifest_merger_log.patch",
       "rules_android/zipper_genrules.patch"
     ],
     "version": "0.8.2"

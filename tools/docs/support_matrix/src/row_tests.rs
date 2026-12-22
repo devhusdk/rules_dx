@@ -116,26 +116,43 @@ fn label_of(rule: &Value) -> String {
         .to_owned()
 }
 
+fn macro_target(rule: &Value) -> String {
+    let label = label_of(rule);
+    let generator = attribute(rule, "generator_name")
+        .and_then(|attribute| attribute.get("stringValue"))
+        .and_then(Value::as_str)
+        .filter(|name| !name.is_empty());
+    match (generator, label.rsplit_once(':')) {
+        (Some(name), Some((package, _))) => format!("{package}:{name}"),
+        _ => label,
+    }
+}
+
 fn labels_by_row(rules: &[Value], prefix: &str) -> BTreeMap<String, BTreeSet<String>> {
-    let mut out: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    let mut macros: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
     for rule in rules {
-        let label = label_of(rule);
-        let short = label.rsplit(':').next().unwrap_or_default();
-        let generator = attribute(rule, "generator_name")
-            .and_then(|attribute| attribute.get("stringValue"))
-            .and_then(Value::as_str)
-            .filter(|name| !name.is_empty())
-            .unwrap_or(short);
-        if generator != short {
-            continue;
-        }
         for tag in strings(rule, "tags") {
             if let Some(row) = tag.strip_prefix(prefix) {
-                let _unused1 = out.entry(row.to_owned()).or_default().insert(label.clone());
+                let _previous = macros
+                    .entry(row.to_owned())
+                    .or_default()
+                    .insert(label_of(rule), macro_target(rule));
             }
         }
     }
-    out
+    macros
+        .into_iter()
+        .map(|(row, targets)| {
+            let is_helper =
+                |label: &str, owner: &str| label != owner && targets.contains_key(owner);
+            let labels = targets
+                .iter()
+                .filter(|(label, owner)| !is_helper(label, owner))
+                .map(|(label, _)| label.clone())
+                .collect();
+            (row, labels)
+        })
+        .collect()
 }
 
 fn write_json(

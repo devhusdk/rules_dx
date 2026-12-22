@@ -170,11 +170,9 @@ fn staged_bin_and_metadata_must_come_together() {
     }
 }
 
-#[cfg(unix)]
 #[test]
 fn non_utf8_paths_are_carried_through_unchanged() {
-    use std::os::unix::ffi::OsStringExt as _;
-    let raw = OsString::from_vec(b"/work/caf\xe9".to_vec());
+    let raw = dx_test_scratch::non_utf8_name("/work/caf", "");
     let args = [OsString::from("--workspace"), raw.clone()];
     match plan(&args).expect("plan accepts non-UTF-8") {
         Plan::Install { workspace, .. } => assert_eq!(workspace, Some(raw)),

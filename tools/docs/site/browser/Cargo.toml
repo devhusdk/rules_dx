@@ -11,3 +11,4 @@ path = "src/lib.rs"
 [dependencies]
 notify = "8"
 serde_json = "1"
+thiserror = "2"

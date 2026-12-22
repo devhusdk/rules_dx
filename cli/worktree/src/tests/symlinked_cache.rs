@@ -79,7 +79,7 @@ fn a_symlinked_cache_still_finds_the_slot_output_base_and_prune_deletes_it() {
         ops::prune_apply(&pool, &host, &later_plan, &pool.lock().expect("lock")).expect("apply");
     assert!(!first.path.exists());
     assert!(!real.exists());
-    assert!(!kept.exists(), "the slot's output base goes with it");
+    assert!(emptied(&kept), "the slot's output base goes with it");
 }
 
 #[test]

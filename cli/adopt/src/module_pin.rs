@@ -8,6 +8,7 @@ use dx_atomic_fs::path_io::if_exists;
 use dx_atomic_fs::{write_atomic, write_atomic_all};
 use dx_error::DxError;
 use dx_module_bazel::{ModuleFile, include_rel, load_with_includes_labeled};
+use dx_path::bazel_package::PACKAGE_FILES;
 
 use crate::AdoptError;
 
@@ -27,7 +28,7 @@ fn refuse(path: &str, detail: impl Display) -> AdoptError {
     }
 }
 
-pub(crate) fn read_error(rel: &str) -> impl Fn(IoError) -> AdoptError + '_ {
+pub(crate) fn read_error<E: Display>(rel: &str) -> impl Fn(E) -> AdoptError {
     move |error| AdoptError::ReadFile {
         path: rel.to_owned(),
         detail: error.to_string(),
@@ -48,6 +49,22 @@ pub(crate) fn listed_text(path: &Path) -> Result<Option<String>, IoError> {
 
 pub(crate) fn read_listed(root: &Path, rel: &str) -> Result<Option<String>, AdoptError> {
     listed_text(&root.join(rel)).map_err(read_error(rel))
+}
+
+pub(crate) fn read_build_file(
+    root: &Path,
+    dir: &str,
+) -> Result<Option<(String, String)>, AdoptError> {
+    for name in PACKAGE_FILES {
+        let rel = match dir {
+            "" | "." => name.to_owned(),
+            _ => format!("{dir}/{name}"),
+        };
+        if let Some(text) = read_listed(root, &rel)? {
+            return Ok(Some((rel, text)));
+        }
+    }
+    Ok(None)
 }
 
 fn is_one_line_dep(line: &str) -> bool {

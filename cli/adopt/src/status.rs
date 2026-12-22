@@ -21,6 +21,7 @@ use dx_versions::{
 use super::preflight::preflight;
 use super::{MODULE_VERSION, read_module_dependency, render_consumer_module_setup};
 use crate::AdoptError;
+use crate::module_pin::read_listed;
 use crate::version::version_move_hint;
 
 const LANGUAGE_TOOLCHAINS: &[LanguageToolchain] = &[
@@ -485,18 +486,31 @@ pub fn host_check(os: &str, arch: &str) -> StatusCheck {
     )
 }
 
-fn exec_tools_check(root: &Path) -> StatusCheck {
+fn imported_rc(root: &Path) -> Result<String, AdoptError> {
     let mut text = String::new();
-    let root_rc = fs::read_to_string(root.join(".bazelrc")).unwrap_or_default();
+    let root_rc = read_listed(root, ".bazelrc")?.unwrap_or_default();
     for line in root_rc.replace("\\\r\n", "").replace("\\\n", "").lines() {
         match workspace_import(line.trim()) {
-            Some(rel) => {
-                text.push_str(&fs::read_to_string(root.join(rel)).unwrap_or_default());
-            }
+            Some(rel) => text.push_str(&read_listed(root, &rel)?.unwrap_or_default()),
             None => text.push_str(line),
         }
         text.push('\n');
     }
+    Ok(text)
+}
+
+fn exec_tools_check(root: &Path) -> StatusCheck {
+    let text = match imported_rc(root) {
+        Ok(text) => text,
+        Err(error) => {
+            return check(
+                "exec_tools",
+                "warn",
+                format!("unknown: {error}"),
+                "make the file readable, then run dx status again",
+            );
+        }
+    };
     let mut mode: Option<&str> = None;
     for line in text.lines() {
         let mut words = line.split_whitespace();
@@ -1116,6 +1130,36 @@ node.toolchain(node_version = pinned)
         );
         fs::write(dir.join(".bazelrc"), format!("# {import}\n")).expect("rc");
         assert_eq!(super::exec_tools_check(&dir).status, "warn", "{preset}");
+    }
+
+    #[test]
+    fn exec_tools_check_reads_rc_files_that_are_not_utf8() {
+        let scratch = dx_test_scratch::tempdir("dx-status-exec-latin1-");
+        let dir = scratch.path();
+        let rc = b"# caf\xe9\nbuild --host_compilation_mode=fastbuild\n";
+        fs::write(dir.join(".bazelrc"), rc).expect("rc");
+        assert_eq!(super::exec_tools_check(dir).status, "ok");
+        fs::write(dir.join(".bazelrc"), "import %workspace%/more.bazelrc\n").expect("rc");
+        fs::write(dir.join("more.bazelrc"), rc).expect("imported");
+        assert_eq!(super::exec_tools_check(dir).status, "ok", "imported");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn exec_tools_check_names_an_rc_file_it_cannot_read() {
+        let scratch = dx_test_scratch::tempdir("dx-status-exec-unreadable-");
+        let dir = scratch.path();
+        let imported = dir.join("more.bazelrc");
+        std::os::unix::fs::symlink(&imported, &imported).expect("symlink loop");
+        fs::write(dir.join(".bazelrc"), "import %workspace%/more.bazelrc\n").expect("rc");
+        let found = super::exec_tools_check(dir);
+        assert_eq!(found.status, "warn");
+        assert!(
+            found.detail.contains("read more.bazelrc"),
+            "{}",
+            found.detail
+        );
+        assert!(!found.detail.contains("opt"), "{}", found.detail);
     }
 
     #[test]

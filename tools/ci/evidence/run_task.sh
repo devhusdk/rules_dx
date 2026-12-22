@@ -9,7 +9,7 @@ read -ra flags <<< "${DX_FLAGS-}"
 startup=()
 profile=("--profile=${evidence}/profile.gz" --noslim_profile --experimental_profile_include_target_label --experimental_profile_include_primary_output)
 common=(--noshow_progress --skip_incompatible_explicit_targets)
-downloads=(--remote_download_minimal "--remote_download_regex=.*/testlogs/.*")
+downloads=(--remote_download_outputs=minimal "--remote_download_regex=.*/testlogs/.*")
 stateless=(--notrack_incremental_state --nokeep_state_after_build)
 
 build_or_test() {

@@ -176,14 +176,12 @@ of plain `require` calls, found with a Lua parser.
 
 ## Quality
 
-Lua sources form the `lua` class, so `dx check` sees them. Select the tools
-in a `lua` family in `dx.toml`:
+`selene` and `typos` lint Lua and `luals` typechecks it by default. Turn on
+the `stylua` formatter in `dx.toml`:
 
 ```toml
 [families.lua]
-format = ["stylua"]
-lint = ["selene"]
-typecheck = ["luals"]
+format = ["+stylua"]
 ```
 
 The [config reference](../docs/cli/commands/config.md#dxtoml) covers

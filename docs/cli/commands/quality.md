@@ -170,7 +170,7 @@ To change a rule, edit the tool's root config file. See
 
 ### Default tools
 
-[Quality configs](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#default-tools) lists the format, lint and typecheck tools each family runs by default. Families outside that table are opt-in.
+[Quality configs](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#default-tools) lists the format, lint and typecheck tools each family runs by default. A family outside that table, such as `csharp` or `ruby`, runs no tool until you list some under `[families.<id>]`.
 
 ## Tools
 
@@ -225,10 +225,10 @@ The `actionlint`, `ruff`, `terraform`, `hadolint`, `opa`, `regal`, `ormolu` and 
 | `dscanner` | Lint D | |
 | `ldc` | Typecheck D | |
 | `fortitude` | Lint Fortran | |
-| `flang` | Typecheck Fortran (opt-in) | |
+| `flang` | Typecheck Fortran | |
 | `swift_format` | Format Swift | |
 | `swift_lint` | Lint Swift | |
-| `swiftc` | Typecheck Swift (opt-in) | |
+| `swiftc` | Typecheck Swift | |
 
 `clang_syntax` replays each compile action with `-fsyntax-only`, using the command line Bazel configured. A library with no compile action (header-only) has each workspace header parsed on its own, like `parse_headers` (`.h` as C, `.hh`, `.hpp` and `.hxx` as C++); other libraries check headers only through their compile actions (`--features=parse_headers` adds one per header). Toolchains without a readable command line (clang-cl, params files) fail with an explicit error. Select it with `typecheck = ["clang_syntax"]` on the `cc` family. It is the default typecheck of the `objc` family. It has no fix support.
 
@@ -384,7 +384,7 @@ With warnings as errors on, `erlc` compiles with `-Werror`, `+warn_untyped_recor
 | `ghc` | Typecheck Haskell | |
 | `topiary` | Format OCaml | |
 | `zanuda` | Lint OCaml | `windows_x86_64`, `windows_arm64` |
-| `ocaml` | Typecheck OCaml (opt-in) | |
+| `ocaml` | Typecheck OCaml | |
 | `dart` | Format, lint and typecheck Dart | |
 | `psscriptanalyzer` | Format and lint PowerShell | |
 | `shfmt` | Format shell | |
@@ -496,12 +496,7 @@ Schema languages have no formatter, so `--apply` has nothing to fix for them.
 
 ### FlatBuffers
 
-Select `flatc` in a `flatbuffers` family in `dx.toml`. The family is opt-in. See the [config reference](config.md#dxtoml).
-
-```toml
-[families.flatbuffers]
-lint = ["flatc"]
-```
+`flatc` lints `flatbuffers_library` schemas by default:
 
 ```python
 load("@rules_dx//flatbuffers:defs.bzl", "flatbuffers_library")

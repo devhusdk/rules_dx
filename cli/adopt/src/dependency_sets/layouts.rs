@@ -2,7 +2,9 @@ use super::MODULE_BAZEL;
 use super::file_checks::in_dir;
 use super::lock_files::{cabal_freeze, composer_lock, cpanfile_snapshot, julia_manifest};
 use super::types::{DependencySetsError, ResolvedSet};
+use crate::AdoptError;
 use crate::lock_hubs::lock_of;
+use crate::module_pin::{read_build_file, read_error};
 use alloc::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
@@ -105,22 +107,30 @@ fn cpan_json_lock(set: &ResolvedSet) -> Option<&String> {
     })
 }
 
-#[must_use]
 #[inline]
-pub fn julia_target_label(workspace: &Path, set: &ResolvedSet, rule: &str) -> Option<String> {
+pub fn julia_target_label(
+    workspace: &Path,
+    set: &ResolvedSet,
+    rule: &str,
+) -> Result<Option<String>, AdoptError> {
     target_label_in(workspace, &set.dir, rule)
 }
 
-#[must_use]
 #[inline]
-pub fn target_label_in(workspace: &Path, dir: &str, rule: &str) -> Option<String> {
+pub fn target_label_in(
+    workspace: &Path,
+    dir: &str,
+    rule: &str,
+) -> Result<Option<String>, AdoptError> {
     let package = if dir == "." { "" } else { dir };
-    let text = ["BUILD.bazel", "BUILD"]
-        .iter()
-        .find_map(|name| fs::read_to_string(workspace.join(package).join(name)).ok())?;
-    let build = dx_module_bazel::ModuleFile::parse_build(&text).ok()?;
-    let name = build.calls_named(rule).find_map(|call| call.str("name"))?;
-    Some(format!("//{package}:{name}"))
+    let Some((rel, text)) = read_build_file(workspace, package)? else {
+        return Ok(None);
+    };
+    let build = dx_module_bazel::ModuleFile::parse_build(&text).map_err(read_error(&rel))?;
+    Ok(build
+        .calls_named(rule)
+        .find_map(|call| call.str("name"))
+        .map(|name| format!("//{package}:{name}")))
 }
 
 pub(super) fn check_cpan_layout(

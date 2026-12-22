@@ -1,5 +1,6 @@
 load("@rules_dx//ocaml:defs.bzl", "ocaml_module")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/testing/hermetic:compile_log.bzl", "compile_failures_test")
 
 _PUBLIC = ["//visibility:public"]
 
@@ -17,6 +18,14 @@ ocaml_module(
     name = "syntax_error",
     struct = "syntax_error.ml",
     tags = ["manual"],
+)
+
+compile_failures_test(
+    name = "compile_failures_test",
+    cases = {
+        "//ocaml/tests/fixtures/ocaml_app/cli:report_without_astring": ("CompileOCamlModule", "Unbound module Astring"),
+        ":syntax_error": ("CompileOCamlModule", "Syntax error"),
+    },
 )
 
 real_source_target(

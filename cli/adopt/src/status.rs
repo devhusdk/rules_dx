@@ -18,10 +18,7 @@ use dx_versions::{
 };
 
 use super::preflight::preflight;
-use super::{
-    MODULE_VERSION, pin_is_valid, pin_rewrite_hint, read_module_dependency,
-    render_consumer_module_setup, version_pin_matches_module,
-};
+use super::{MODULE_VERSION, read_module_dependency, render_consumer_module_setup};
 use crate::AdoptError;
 use crate::version::version_move_hint;
 
@@ -99,37 +96,6 @@ pub fn render_status_text(checks: &[StatusCheck]) -> String {
         })
         .collect::<Vec<_>>()
         .join("\n")
-}
-
-fn pin_check(pinned: Result<String, AdoptError>) -> StatusCheck {
-    match pinned {
-        Ok(version) if version_pin_matches_module(&version, MODULE_VERSION) => check(
-            "pin",
-            "ok",
-            format!("MODULE.bazel pins rules_dx {version}, matching this dx"),
-            "dx status",
-        ),
-        Ok(version) if !pin_is_valid(&version) => check(
-            "pin",
-            "warn",
-            format!(
-                "MODULE.bazel pins rules_dx {version:?}, which is not semver; this dx is {MODULE_VERSION}"
-            ),
-            &pin_rewrite_hint(),
-        ),
-        Ok(version) => check(
-            "pin",
-            "warn",
-            format!("MODULE.bazel pins rules_dx {version}; this dx is {MODULE_VERSION}"),
-            "dx upgrade",
-        ),
-        Err(_) => check(
-            "pin",
-            "warn",
-            format!("MODULE.bazel pins no rules_dx version (this dx is {MODULE_VERSION})"),
-            "dx init --apply",
-        ),
-    }
 }
 
 fn check(name: &str, status: &str, detail: String, hint: &str) -> StatusCheck {
@@ -286,7 +252,7 @@ fn module_check(root: &Path) -> StatusCheck {
             "module",
             "error",
             format!(
-                "unavailable: MODULE.bazel declares rules_dx {version}, dx is {MODULE_VERSION}"
+                "unavailable: MODULE.bazel declares rules_dx {version:?}, dx is {MODULE_VERSION}"
             ),
             &version_move_hint(version, MODULE_VERSION),
         ),
@@ -632,11 +598,7 @@ fn ide_check(root: &Path) -> Option<StatusCheck> {
 
 #[must_use]
 #[inline]
-pub fn observed_status_checks(
-    root: &Path,
-    pinned: Result<String, AdoptError>,
-    tools: StatusCheck,
-) -> Vec<StatusCheck> {
+pub fn observed_status_checks(root: &Path, tools: StatusCheck) -> Vec<StatusCheck> {
     let mut checks = vec![toolchain_check(root)];
     checks.extend(language_toolchain_checks(root));
     checks.extend([
@@ -646,7 +608,6 @@ pub fn observed_status_checks(
         host_check(OS, host_arch().map_or(ARCH, Arch::as_str)),
         exec_tools_check(root),
         tools,
-        pin_check(pinned),
         shim_check(var_os("DX_SHIM").is_some()),
     ]);
     checks.extend(ide_check(root));
@@ -659,7 +620,7 @@ mod tests {
     use std::fs;
 
     use super::super::{MODULE_VERSION, StatusCheck};
-    use super::{init_plan_check, pin_check, render_status_text, toolchain_check};
+    use super::{init_plan_check, render_status_text, toolchain_check};
     use crate::preflight::full_consumer_setup;
 
     fn own_toolchain_setup() -> String {
@@ -726,13 +687,19 @@ mod tests {
         let scratch = dx_test_scratch::tempdir("dx-status-render-");
         let dir = scratch.path();
         fs::write(dir.join("MODULE.bazel"), own_toolchain_setup()).expect("module");
-        let checks = vec![
+        let checks = [
             toolchain_check(dir),
-            pin_check(Ok(MODULE_VERSION.to_owned())),
+            super::check("module", "warn", "a (b)".to_owned(), "dx init"),
         ];
-        let text = render_status_text(&checks);
-        assert!(text.contains("pin: ok"), "{text}");
-        assert!(text.contains("toolchain: ok"), "{text}");
+        let toolchain = &checks[0];
+        assert_eq!(toolchain.status, "ok", "{}", toolchain.detail);
+        assert_eq!(
+            render_status_text(&checks),
+            format!(
+                "toolchain: ok ({}) hint: {}\nmodule: warn (a (b)) hint: dx init",
+                toolchain.detail, toolchain.hint
+            )
+        );
     }
 
     #[test]
@@ -959,53 +926,24 @@ node.toolchain(node_version = pinned)
     }
 
     #[test]
-    fn pin_check_hints_the_rewrite_for_an_empty_or_invalid_pin() {
-        for pin in ["", "v1"] {
-            let check = pin_check(Ok(pin.to_owned()));
-            assert_eq!(check.status, "warn");
+    fn module_check_quotes_an_empty_or_invalid_version_and_hints_the_rewrite() {
+        let scratch = dx_test_scratch::tempdir("dx-status-modhint-");
+        for version in ["", "v1"] {
+            fs::write(
+                scratch.path().join("MODULE.bazel"),
+                format!("bazel_dep(name = \"rules_dx\", version = \"{version}\")\n"),
+            )
+            .expect("module");
+            let check = super::module_check(scratch.path());
+            assert_eq!(check.status, "error");
             assert_eq!(
                 check.detail,
                 format!(
-                    "MODULE.bazel pins rules_dx {pin:?}, which is not semver; this dx is {MODULE_VERSION}"
+                    "unavailable: MODULE.bazel declares rules_dx {version:?}, dx is {MODULE_VERSION}"
                 )
             );
             assert_eq!(check.hint, format!("dx upgrade --to {MODULE_VERSION}"));
         }
-    }
-
-    #[test]
-    fn pin_check_reports_a_missing_module_pin() {
-        let check = pin_check(Err(crate::AdoptError::MissingVersionPin {
-            command: "dx init --apply".to_owned(),
-        }));
-        assert_eq!(check.status, "warn");
-        assert_eq!(check.hint, "dx init --apply");
-        assert!(!check.detail.contains(".dx/pins"), "{}", check.detail);
-    }
-
-    #[test]
-    fn pin_check_holds_when_the_module_matches_this_dx() {
-        let check = pin_check(Ok(MODULE_VERSION.to_owned()));
-        assert_eq!(check.status, "ok", "{}", check.detail);
-        assert_eq!(
-            check.detail,
-            format!("MODULE.bazel pins rules_dx {MODULE_VERSION}, matching this dx")
-        );
-    }
-
-    #[test]
-    fn module_check_never_hints_the_pin_file_for_a_non_semver_module_version() {
-        let scratch = dx_test_scratch::tempdir("dx-status-modhint-");
-        let dir = scratch.path().to_path_buf();
-        fs::create_dir_all(&dir).expect("dir");
-        fs::write(
-            dir.join("MODULE.bazel"),
-            "bazel_dep(name = \"rules_dx\", version = \"garbage\")\n",
-        )
-        .expect("module");
-        let check = super::module_check(&dir);
-        assert_eq!(check.status, "error");
-        assert!(!check.hint.contains(".dx/pins"), "{}", check.hint);
     }
 
     #[test]
@@ -1118,8 +1056,7 @@ node.toolchain(node_version = pinned)
             detail: "unavailable: observed".to_owned(),
             hint: "dx sync".to_owned(),
         };
-        let checks =
-            super::observed_status_checks(&dir, Ok(MODULE_VERSION.to_owned()), tools.clone());
+        let checks = super::observed_status_checks(&dir, tools.clone());
         let names: Vec<&str> = checks.iter().map(|check| check.name.as_str()).collect();
         assert_eq!(
             names,
@@ -1131,7 +1068,6 @@ node.toolchain(node_version = pinned)
                 "host",
                 "exec_tools",
                 "tools",
-                "pin",
                 "shim"
             ]
         );

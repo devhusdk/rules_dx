@@ -85,23 +85,39 @@ The `ruby/tests/fixtures/adopt_ruby` tree shows a full run.
 
 ### Formatting and linting
 
-`rubocop` formats and lints:
+No tool checks Ruby until you turn it on. `rubocop` formats and lints, and it
+runs from your own gems:
+
+1. Add `rubocop` and the plugins that the shipped config loads to your
+   `Gemfile`: `rubocop-performance`, `rubocop-rspec`, `rubocop-minitest` and
+   `rubocop-sorbet`. Then run `dx update --apply`.
+2. Point dx at the gem in `.bazelrc`:
+
+   ```text
+   common --@rules_dx//ruby/private/quality:rubocop=@gems//bin:rubocop
+   ```
+
+3. Turn the tools on in `dx.toml`:
+
+   ```toml
+   [families.ruby]
+   format = ["rubocop"]
+   lint = ["rubocop", "typos"]
+   typecheck = ["sorbet"]
+   ```
+
+Then run them:
 
 ```sh
 bazel run @rules_dx//dx/launch:dx -- format //app/...
 bazel run @rules_dx//dx/launch:dx -- lint //app/...
 ```
 
-It runs from the gems of a bundle you declare, and you point `rubocop` at
-that bundle in `.bazelrc`. The
-[quality commands page](../docs/cli/commands/quality.md) covers the bundle,
-the flags and the family setup.
-
 ### Type checking with Sorbet
 
 `dx typecheck` runs the pinned Sorbet 0.6.13650 over `ruby_library`,
 `ruby_binary` and `ruby_test` sources. It comes from the `sorbet-static` gem,
-so it needs no Ruby. Select `sorbet` in a `ruby` family.
+so it needs no Ruby.
 
 - Sorbet follows the `# typed:` sigil of each file. A file without a sigil
   is `typed: false`, which still reports syntax errors and unresolved

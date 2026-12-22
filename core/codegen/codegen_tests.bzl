@@ -1,6 +1,7 @@
 """Unit and analysis tests for the normalized codegen plans."""
 
-load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
+load("@bazel_skylib//lib:unittest.bzl", "asserts")
+load("//core/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
 load("//tools/testing:analysis_actions.bzl", "shard_argv_test")
 load(
     ":codegen.bzl",
@@ -426,3 +427,14 @@ def codegen_plan_analysis_tests(name):
     )
 
 codegen_shard_argv_test = shard_argv_test("DxCodegenShard", "codegen_shard_writer", "language")
+
+def _shared_schema_impl(env, target):
+    suffix = "/" + env.ctx.attr.output
+    paths = {f.path: None for f in target[DefaultInfo].files.to_list() if f.path.endswith(suffix)}
+    asserts.equals(env, 2, len(paths), "one %s per library, got %s" % (env.ctx.attr.output, paths.keys()))
+
+codegen_shared_schema_test = target_test(
+    _shared_schema_impl,
+    doc = "Checks that two schema libraries of one package that own the same schema each generate it to their own path.",
+    attrs = {"output": attr.string(mandatory = True, doc = "Path suffix of the file generated for the shared schema.")},
+)

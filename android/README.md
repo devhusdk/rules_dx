@@ -87,13 +87,13 @@ register_toolchains("//:android_sdk")
 
 ### Application packaging
 
-`android_rust_apk` from `@rules_dx//android:defs.bzl` builds one installable
-APK from static native deps with `rules_android`:
+`android_apk` from `@rules_dx//android:defs.bzl` builds one installable APK
+from static native deps with `rules_android`:
 
 ```python
-load("@rules_dx//android:defs.bzl", "android_rust_apk")
+load("@rules_dx//android:defs.bzl", "android_apk")
 
-android_rust_apk(
+android_apk(
     name = "app_apk",
     app_id = "com.example.app",
     deps = [":app_jni"],
@@ -119,12 +119,16 @@ the APK with the debug key. Builds never use a release key.
   `android.app.lib_name` to `<name>_bin`.
 - Java `srcs` with a `manifest` that names your own activity package a
   Java bridge. Load the library with `System.loadLibrary("<name>_bin")`.
-- `app_id`, `permissions`, `api_level`, `version_code`, and
-  `version_name`: you set these.
+- `min_os`: the lowest Android API level the app runs on, such as
+  `{"android": "33"}`. The generated manifest and the native libraries use
+  it. The default is 31, the lowest supported. Your own `manifest` must
+  declare the same `minSdkVersion`.
+- `app_id`, `permissions`, `version_code`, and `version_name`: you set
+  these.
 
 Analysis, the step where Bazel reads BUILD files before it runs
 anything, fails on unknown ABIs, an empty ABI set, a malformed app ID, a
-downgraded API level, a non-positive version code, an empty launch
+`min_os` below 31, a non-positive version code, an empty launch
 activity, or an adb launcher without a serial.
 
 The unsigned package is `:app_apk_unsigned_file` and the App Bundle is
@@ -223,7 +227,7 @@ Exit codes:
 
 ### App Bundles
 
-`android_rust_apk` also declares `:<name>_aab_file`. It builds the
+`android_apk` also declares `:<name>_aab_file`. It builds the
 unsigned App Bundle `<name>_bundle_unsigned.aab` from the same app as the
 APK. The bundle keeps the APK's app ID, version, API floor, ABIs,
 resources, assets and native library. For the example above,
@@ -347,38 +351,39 @@ builds an APK from Rust, C++ and Java sources.
 
 ## Native libraries
 
-`android_native_library` builds one shared library from Rust and C sources
-for each platform:
+Set `platforms` on a [language rule](../platforms/README.md) to build it for
+Android. `cc_binary` with `linkshared` links Rust and C into one shared
+library:
 
 ```python
-load("@rules_dx//android:defs.bzl", "android_native_library")
+load("@rules_dx//cc:defs.bzl", "cc_binary", "cc_library")
+load("@rules_dx//rust:defs.bzl", "rust_static_library")
 
-android_native_library(
-    name = "native_lib",
-    rust_srcs = ["src/lib.rs"],
-    c_srcs = ["native.c"],
+cc_library(
+    name = "native",
+    srcs = ["native.c"],
     hdrs = ["native.h"],
+)
+
+rust_static_library(
+    name = "core",
+    srcs = ["src/lib.rs"],
+    alwayslink = True,
+    deps = [":native"],
+)
+
+cc_binary(
+    name = "core_arm64",
+    linkshared = True,
+    platforms = ["android_arm64"],
+    deps = [":core"],
 )
 ```
 
-| Target | Builds |
-| --- | --- |
-| `:native_lib_device` | The library for `android_arm64` |
-| `:native_lib_emulator` | The library for `android_x86_64` |
-| `:native_lib` | Both |
-
-- `platforms`: default `android_arm64` and `android_x86_64`, the only two
-  supported.
-- `api_level`: the NDK level to compile and link against. Default 31, the
-  lowest supported.
-- `edition`: defaults to the repo Rust edition.
-- `crate_features`, `rustc_flags`, `copts`, and `linkopts`: reach the
-  Rust and C actions. Build scripts stay on the host toolchain.
-- `compatible_with`, `deprecation`, `exec_compatible_with`, `features`,
-  `restricted_to`, `tags`, `target_compatible_with`, and `testonly`:
-  reach every generated target.
-
-An unknown platform or an `api_level` below 31 fails at analysis.
+`:core_arm64` is one `.so` for `android_arm64`. `alwayslink` keeps the
+`#[no_mangle]` functions of `:core` exported. Declare a second target with
+`android_x86_64` for the emulator. An APK needs neither: `android_apk` takes
+`:core` in `deps` and builds it for each of its own `platforms`.
 
 ## Work on these rules
 

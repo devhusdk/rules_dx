@@ -39,7 +39,8 @@
     "macos_arm64"
   ],
   "unsupported": {
-    "windows_arm64": "flang-releases v21.1.8 ships no Windows arm64 build"
+    "windows_arm64": "flang-releases v21.1.8 ships no Windows arm64 build",
+    "windows_x86_64": "the flang-releases v21.1.8 Windows x86_64 build ships no flang-21.exe, and flang-rt does not compile with clang-cl"
   },
   "toolchains": {
     "type": "@rules_dx//fortran:toolchain_type",

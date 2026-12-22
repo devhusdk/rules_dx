@@ -43,6 +43,14 @@ def _request_stage(entry):
         fail("runner_matrix_test: malformed stage '" + entry + "': want TOOL;classes;paths")
     return real_request_stage(tool, classes.split(","), paths.split(","))
 
+def _clean_report(producer, capability, stages):
+    """Returns the report of a run that finds and changes nothing."""
+    return "\n".join(
+        ["producer " + producer, "capability " + capability.upper(), "stages %d" % len(stages)] +
+        ["stage %s classes=%s sources=%s" % (s["tool"], ",".join(s["classes"]), ",".join(s["sources"])) for s in stages] +
+        ["completed_rounds 1", "convergence STABLE", "initial 0", "terminal 0", "replacements 0", ""],
+    )
+
 def _runner_matrix_test_impl(ctx):
     harness = ctx.executable._harness
     runner = ctx.executable._runner
@@ -135,18 +143,15 @@ def _runner_matrix_test_impl(ctx):
         ctx.actions.write(output = diagnostics, content = content)
         upstream.append((tool, diagnostics))
 
-    expected = ctx.file.expected_file
-    if expected == None:
-        if not ctx.attr.expected:
-            fail("runner_matrix_test: either expected or expected_file must be set")
-        expected = ctx.actions.declare_file(ctx.label.name + "_expected.txt")
-        ctx.actions.write(output = expected, content = ctx.attr.expected)
-    elif ctx.attr.expected:
-        fail("runner_matrix_test: expected and expected_file are mutually exclusive")
-
     producer = str(ctx.label)
     if is_canonical(producer):
         producer = strip_canonical(producer)
+    stages = [_request_stage(s) for s in ctx.attr.stages]
+
+    expected = ctx.file.golden
+    if expected == None:
+        expected = ctx.actions.declare_file(ctx.label.name + "_expected.txt")
+        ctx.actions.write(output = expected, content = _clean_report(producer, ctx.attr.capability, stages))
 
     manifest_sources = [_mapping(ctx, ws_path, f) for ws_path, f in staged.items()]
     manifest_siblings = [_mapping(ctx, ws_path, f) for ws_path, f in sibling_staged.items()]
@@ -224,7 +229,7 @@ def _runner_matrix_test_impl(ctx):
         "runner_key": rlocation_path(ctx, runner),
         "siblings": manifest_siblings,
         "sources": manifest_sources,
-        "stages": [_request_stage(s) for s in ctx.attr.stages],
+        "stages": stages,
         "tools": manifest_tools,
         "update_file": ctx.label.name + ".expected.update",
         "update_hint": "core/quality/testdata/matrix/" + ctx.label.name + ".expected.txt",
@@ -365,10 +370,8 @@ _runner_matrix_test = rule(
             allow_files = True,
         ),
         "upstream_generated": attr.string_dict(),
-        "expected": attr.string(
-            default = "",
-        ),
-        "expected_file": attr.label(
+        "golden": attr.label(
+            doc = "The report the run must print. Without it the run must find and change nothing.",
             allow_single_file = True,
         ),
         "rustfmt_from_toolchain": attr.bool(
@@ -481,7 +484,6 @@ _FORWARDED_DEFAULTS = {
     "upstream_tools": [],
     "upstream_srcs": [],
     "upstream_generated": {},
-    "expected": "",
     "runner_failure": False,
     "drop_messages": False,
     "ambient_files": {},
@@ -496,7 +498,6 @@ def matrix_case(name, capability, tool, source_class, binary = None, src = None,
     case = {
         "name": name,
         "capability": capability,
-        "expected_file": ":matrix/" + name + ".expected.txt",
         "linux_arm64": "linux_arm64" in platforms,
         "macos_arm64": "macos_arm64" in platforms,
         "windows_x86_64": "windows_x86_64" in platforms,
@@ -530,10 +531,15 @@ def matrix_case(name, capability, tool, source_class, binary = None, src = None,
     return case
 
 def runner_matrix_suite(name, cases, extra_cases = []):
-    """Instantiates one _runner_matrix_test per matrix case plus a suite; extra_cases are existing tests."""
+    """Instantiates one _runner_matrix_test per matrix case plus a suite; extra_cases are existing tests.
+
+    A case with a matrix/<case>.expected.txt file must report exactly that. Every other case must report nothing.
+    """
+    goldens = {path: True for path in native.glob(["matrix/*.expected.txt"])}
     tests = []
     for case in cases:
         base_tools = _base_tools(case)
+        golden = "matrix/" + case["name"] + ".expected.txt"
         forwarded = {key: case.get(key, default) for key, default in _FORWARDED_DEFAULTS.items()}
         _runner_matrix_test(
             name = case["name"],
@@ -541,13 +547,15 @@ def runner_matrix_suite(name, cases, extra_cases = []):
             stages = case["stages"],
             base_tools = base_tools,
             bases = ["//core/quality/configs/%s:config" % base_dirs()[t] for t in base_tools],
-            expected_file = case.get("expected_file"),
+            golden = golden if goldens.pop(golden, False) else None,
             size = matrix_case_size(case),
             tags = ["no-coverage", "block-network"],
             target_compatible_with = compatible(case),
             **forwarded
         )
         tests.append(":" + case["name"])
+    if goldens:
+        fail("runner_matrix_suite: no case is named after " + ", ".join(goldens.keys()))
     native.test_suite(name = name, tests = tests + [":" + case["name"] for case in extra_cases])
 
     for platform in SUPPORT_PLATFORMS:

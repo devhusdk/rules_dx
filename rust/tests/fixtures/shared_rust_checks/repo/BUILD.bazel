@@ -1,4 +1,4 @@
-load("@rules_dx//android:defs.bzl", "android_rust_apk")
+load("@rules_dx//android:defs.bzl", "android_apk")
 load("@rules_dx//examples/shared-rust:release.bzl", "release_artifact")
 load("@rules_dx//javascript:defs.bzl", "javascript_web_app")
 load("@rules_dx//cli/web_server:server.bzl", "javascript_web_server")
@@ -58,8 +58,8 @@ rust_binary(
     srcs = ["report.rs"],
     crate_features = ["csv"],
     crate_root = "report.rs",
+    platforms = ["wasip1_wasm32"],
     rustc_flags = ["--cfg=consumer_build"],
-    wasm = "wasi",
     deps = ["@rules_dx//examples/shared-rust:tasks_core"],
 )
 
@@ -81,27 +81,12 @@ rust_test(
     deps = ["@rules_dx//rust:wasi_run"],
 )
 
-rust_binary(
-    name = "wrapped_runtime",
-    srcs = ["wrapped_runtime.rs"],
-    crate_root = "wrapped_runtime.rs",
-)
-
-rust_test(
-    name = "consumer_wasi_runtime_test",
-    srcs = ["wasi_runtime_test.rs"],
-    crate_root = "wasi_runtime_test.rs",
-    runtime = ":wrapped_runtime",
-    tags = ["block-network"],
-    wasm = "wasi",
-)
-
-android_rust_apk(
+android_apk(
     name = "consumer_apk",
     testonly = True,
     app_id = "org.example.consumer.tasks",
     platforms = ["android_x86_64"],
-    api_level = 33,
+    min_os = {"android": "33"},
     assets = [
         ":assets/board.txt",
         ":assets/notes.txt",

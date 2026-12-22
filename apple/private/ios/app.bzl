@@ -27,7 +27,7 @@ load(
     "ios_platform",
     "target_cell",
 )
-load(":defs.bzl", "AppleIosLibInfo", "ios_cell_transition", "ios_platform_errors", "ios_platforms", "platform_slices", "single_cell")
+load(":defs.bzl", "ios_cell_transition", "ios_platform_errors", "ios_platforms", "platform_slices", "single_cell")
 load(":validate.bzl", "ios_arch_errors", "ios_environment_errors", "ios_sdk_for")
 
 visibility(["//apple", "//apple/tests"])
@@ -131,12 +131,6 @@ def _library_cell_impl(ctx):
     if got != want:
         fail("apple_ios_app: app declares {} but this build targets {}; build the app target, which selects its cell".format(want, got))
     library = ctx.attr.library[0] if ctx.attr.library else None
-    if library != None and AppleIosLibInfo in library and library[AppleIosLibInfo].cell != want:
-        fail("apple_ios_app: library {} declares {} but the app builds {}".format(
-            display(library.label),
-            library[AppleIosLibInfo].cell,
-            want,
-        ))
     xcode_config, xcode = resolved_xcode(ctx, "apple_ios_app", "app")
     inputs = []
     cc_infos = []
@@ -219,12 +213,6 @@ def _framework_cell_impl(ctx):
     if got not in ctx.attr.slices:
         fail("apple_ios_xcframework: this build targets {}, outside the framework slices {}".format(got, ", ".join(ctx.attr.slices)))
     library = ctx.attr.library
-    if AppleIosLibInfo in library and library[AppleIosLibInfo].cell != got:
-        fail("apple_ios_xcframework: library {} declares {} but this slice builds {}".format(
-            display(library.label),
-            library[AppleIosLibInfo].cell,
-            got,
-        ))
     xcode_config, xcode = resolved_xcode(ctx, "apple_ios_xcframework", "framework")
     environment = got.split("/")[0]
     report = check_cell(

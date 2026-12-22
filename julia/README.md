@@ -57,13 +57,12 @@ them off for the whole build in `.bazelrc`:
 common --@rules_dx//config:warnings_as_errors=false
 ```
 
-Select the tools in a `julia` family in `dx.toml`:
+`julialint` and `typos` run by default. Turn on the others in `dx.toml`:
 
 ```toml
 [families.julia]
-format = ["julia_format"]
-lint = ["julialint"]
-typecheck = ["jet"]
+format = ["+julia_format"]
+typecheck = ["+jet"]
 ```
 
 | Command | Tool | Override flag |

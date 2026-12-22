@@ -55,4 +55,4 @@ Build for arm64:
 bazel build //appimage/tests/fixtures/appimage_app/app --platforms=//tools/platforms:linux_arm64
 ```
 
-Supported hosts and run routes: [AppImage supported tuples](https://github.com/devhusdk/rules_dx/blob/main/appimage/README.md#supported-tuples).
+For the supported hosts, see [Supported tuples](https://github.com/devhusdk/rules_dx/blob/main/appimage/README.md#supported-tuples).

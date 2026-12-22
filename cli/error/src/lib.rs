@@ -1,3 +1,4 @@
+pub mod code;
 pub mod stdio;
 
 use core::error::Error;

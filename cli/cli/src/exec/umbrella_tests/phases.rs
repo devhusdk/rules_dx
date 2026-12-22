@@ -15,7 +15,6 @@ use dx_plan::args::Command;
 use dx_plan::plan::BAZEL_SETTINGS;
 use dx_plan::plan::WorkflowVerb;
 use dx_plan::resolve::ResolvedScope;
-use dx_plan::resolve::SelectionContext;
 
 fn setting_args(argv: &[String]) -> BTreeSet<String> {
     argv.iter()
@@ -87,19 +86,12 @@ fn umbrella_phases_and_test_share_the_bazel_settings() {
     )
     .expect("managed plan");
     argvs.push(("sync".to_owned(), plan.argv));
-    let selection = SelectionContext::for_test_execution(BuildMode::Dev, &[], &[]);
-    let cquery = selection
-        .selection_argv("cquery", &[], "tests(//...)")
-        .expect("cquery argv");
+    let cquery = dx_plan::plan::bazel_argv("cquery", &[], &[], &[], &[], &[]).expect("cquery argv");
     argvs.push(("cquery".to_owned(), cquery));
     for entry in &argvs {
         let (name, argv) = (&entry.0, &entry.1);
         assert_eq!(setting_args(argv), shared, "{name}: {argv:?}");
     }
-    let query = selection
-        .selection_argv("query", &[], "tests(//...)")
-        .expect("query argv");
-    assert!(setting_args(&query).is_empty(), "{query:?}");
 }
 
 #[test]

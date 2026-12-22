@@ -7,7 +7,6 @@ package(default_visibility = ["//visibility:public"])
 dx_tool_config(
     name = "ruff",
     src = "//:ruff.toml",
-    data = ["config/ruff/base.toml"],
     tool = "ruff",
 )
 

@@ -1,6 +1,7 @@
 #[cfg(test)]
 mod scope_exclude_tests {
     use super::*;
+    use dx_error::code::ErrorCode;
 
     const DX_TOML: &str = "[scope]\nexclude = [\"//third_party/...\"]\n";
 
@@ -63,7 +64,10 @@ mod scope_exclude_tests {
         assert_eq!(code, 2i32, "{err}");
         assert_eq!(
             err,
-            "dx: invalid_config: dx.toml: invalid label pattern \"oops\"\n"
+            format!(
+                "dx: invalid_config: dx.toml: invalid label pattern \"oops\"\n{}\n",
+                ErrorCode::InvalidConfig.next()
+            )
         );
         assert!(harness.build_argv.borrow().is_empty());
     }

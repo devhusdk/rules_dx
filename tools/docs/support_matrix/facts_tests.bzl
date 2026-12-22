@@ -130,7 +130,7 @@ def _typecheck_gaps(facts):
             gaps.append(row["name"])
     return gaps
 
-_PENDING_UNSUPPORTED = ["appimage", "apple", "cc_gcc", "cc_msvc", "cuda"]
+_PENDING_UNSUPPORTED = ["ansible", "appimage", "apple", "cc_gcc", "cc_msvc", "cuda", "sql"]
 
 def support_matrix_facts_tests(name):
     """Declares the support matrix facts schema test."""

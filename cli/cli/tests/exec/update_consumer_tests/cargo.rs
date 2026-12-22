@@ -219,6 +219,10 @@ fn consumer_cargo_package_and_full_sets_in_one_run() {
 fn consumer_cargo_package_failure_stays_with_its_own_set() {
     let harness = cargo_harness("cargo-package-fail");
     let runner = ScriptRunner::new(&[("consumer-cargo:crates", Some(1i32))]);
+    runner.writes.borrow_mut().push((
+        harness.workspace.join("consumer-rs/tools/Cargo.lock"),
+        b"refreshed\n".to_vec(),
+    ));
     let (code, out, err) = run_with(
         &["update", "--apply", "crates:serde", "tool_crates"],
         &runner,

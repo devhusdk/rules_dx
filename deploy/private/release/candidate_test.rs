@@ -790,35 +790,20 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
         let foreign = dx_test_git::git_ok(&other, &other, &["rev-parse", "HEAD"]);
         let candidate = Candidate::new(VERSION, &foreign).expect("candidate");
         let dst = fixture.path("foreign.tar.gz");
-        let error = build_source_archive(&fixture.repo, &candidate, &dst, &[])
-            .expect_err("foreign sha")
-            .to_string();
-        assert!(!dst.exists());
         let missing = fixture.path("missing");
-        let non_repo_error = build_source_archive(&missing, &fixture.candidate(), &dst, &[])
-            .expect_err("non-repo")
-            .to_string();
-        let verify = |commit: &str| {
-            format!(
-                "git -c core.autocrlf=false -c core.eol=lf rev-parse --verify --quiet {commit}^{{commit}}"
-            )
-        };
-        assert_eq!(
-            [error, non_repo_error],
-            [
-                format!(
-                    "candidate: commit {foreign} is not in {}: {} failed: exit status: 1",
-                    fixture.repo.display(),
-                    verify(&foreign)
-                ),
-                format!(
-                    "candidate: commit {head} is not in {dir}: cannot run {}: working directory {dir} does not exist",
-                    verify(&fixture.head),
-                    head = fixture.head,
-                    dir = missing.display()
-                ),
-            ]
-        );
+        for (repo, candidate) in [
+            (&fixture.repo, &candidate),
+            (&missing, &fixture.candidate()),
+        ] {
+            let error = build_source_archive(repo, candidate, &dst, &[])
+                .expect_err("a commit the repository does not have");
+            assert!(
+                matches!(&error, CandidateError::CommitMissing { commit, repo: named, .. }
+                    if *commit == candidate.commit() && named == repo),
+                "{error:?}"
+            );
+            assert!(!dst.exists());
+        }
     }
 
     #[test]

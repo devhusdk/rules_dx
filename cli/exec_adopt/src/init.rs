@@ -698,6 +698,7 @@ mod tests {
     use alloc::collections::BTreeSet;
     use dx_adopt::licenses;
     use dx_adopt::licenses::LICENSE_EXTENSION_LINE;
+    use dx_error::ErrorKind;
     use dx_process::pre_exec_code;
     use dx_process::root_lock::ROOT_LOCK;
     use dx_testing::cli::next_steps as next_lines;
@@ -1718,6 +1719,56 @@ mod tests {
         assert_eq!(code, 0i32, "{err}");
         assert!(wrote(&out).is_empty(), "{out}");
         assert_eq!(tree(&root), before);
+    }
+
+    #[test]
+    fn a_failed_apply_claims_no_unwritten_file_and_a_retry_finishes_it() {
+        let inv = invocation(&["init", "--apply"]);
+        let clean = dx_test_scratch::tempdir("dx-adopt-init-unbroken-");
+        assert_eq!(run(&inv, clean.path()).0, 0i32);
+        let scratch = dx_test_scratch::tempdir("dx-adopt-init-broken-");
+        let root = scratch.path();
+        let in_the_way = root.join(".bazelignore");
+        fs::create_dir_all(&in_the_way).expect("directory in the way");
+        let (failed, out, err) = run(&inv, root);
+        assert_eq!(failed, ErrorKind::Infra.exit_code(), "{err}");
+        let diagnostics = stderr_diagnostics(&err);
+        assert_eq!(diagnostics.len(), 1, "{err}");
+        assert_eq!(diagnostics[0].0, "init_failed", "{err}");
+        assert!(diagnostics[0].1.contains(".bazelignore"), "{err}");
+        let on_disk: Vec<String> = tree(root).into_iter().map(|(path, _)| path).collect();
+        assert_eq!(wrote(&out), on_disk, "{err}");
+        fs::remove_dir(&in_the_way).expect("clear the way");
+        let (retried, _, retry_err) = run(&inv, root);
+        assert_eq!(retried, 0i32, "{retry_err}");
+        assert_eq!(tree(root), tree(clean.path()));
+    }
+
+    #[test]
+    fn a_repo_with_its_own_rust_toolchain_is_adopted_and_keeps_it() {
+        let own = concat!(
+            "module(name = \"mine\")\n",
+            "bazel_dep(name = \"rules_rust\", version = \"0.60.0\")\n",
+            "my = use_extension(\"@rules_rust//rust:extensions.bzl\", \"rust\")\n",
+            "my.toolchain(versions = [\"1.80.0\"])\n",
+            "use_repo(my, \"rust_toolchains\")\n",
+            "register_toolchains(\"@rust_toolchains//:all\")\n",
+        );
+        let scratch = dx_test_scratch::tempdir("dx-adopt-init-own-rust-");
+        let root = scratch.path();
+        let module = root.join("MODULE.bazel");
+        fs::write(&module, own).expect("module");
+        let (applied, _, applied_err) = run(&invocation(&["init", "--apply"]), root);
+        assert_eq!(applied, 0i32, "{applied_err}");
+        let adopted = fs::read_to_string(&module).expect("adopted");
+        for line in own.lines() {
+            assert!(
+                adopted.lines().any(|kept| kept == line),
+                "{line}: {adopted}"
+            );
+        }
+        let (clean, _, clean_err) = run(&invocation(&["init"]), root);
+        assert_eq!(clean, 0i32, "{clean_err}");
     }
 
     #[test]

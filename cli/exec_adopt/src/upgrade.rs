@@ -940,47 +940,62 @@ mod tests {
 
     #[test]
     fn upgrade_merges_a_base_change_into_an_override_copy() {
-        let (_scratch, root, fresh, stale) = stale_typos("dx-adopt-upgrade-merge-");
-        let old = blob(&root, TYPOS_BASE);
-        let mine = "# mine\n";
-        let text = format!("# dx: override of base {old}\n{mine}{stale}");
-        fs::write(root.join("typos.toml"), text).expect("root");
-        let (code, out, err) = run(&upgrade(&["--apply"]), &root);
-        assert_eq!(code, 0i32, "{out}{err}");
-        let new = blob(&root, TYPOS_BASE);
-        assert_eq!(
-            fs::read_to_string(root.join("typos.toml")).expect("root"),
-            format!("# dx: override of base {new}\n{mine}{fresh}")
-        );
-        assert!(wrote(&out).contains(&"typos.toml"), "{out}");
+        for base_only_in_git in [false, true] {
+            let (_scratch, root, fresh, stale) = stale_typos("dx-adopt-upgrade-merge-");
+            dx_test_git::init_main(&root, &root);
+            let old = dx_test_git::git_ok(&root, &root, &["hash-object", "-w", "--", TYPOS_BASE]);
+            if base_only_in_git {
+                fs::write(root.join(TYPOS_BASE), "another base\n").expect("later base");
+            }
+            let mine = "# mine\n";
+            let text = format!("# dx: override of base {old}\n{mine}{stale}");
+            fs::write(root.join("typos.toml"), text).expect("root");
+            let (code, out, err) = run(&upgrade(&["--apply"]), &root);
+            assert_eq!(code, 0i32, "{out}{err}");
+            let new = blob(&root, TYPOS_BASE);
+            assert_eq!(
+                fs::read_to_string(root.join("typos.toml")).expect("root"),
+                format!("# dx: override of base {new}\n{mine}{fresh}")
+            );
+            assert!(wrote(&out).contains(&"typos.toml"), "{out}");
+        }
     }
 
     #[test]
     fn upgrade_leaves_markers_and_fails_on_an_override_conflict() {
-        let (_scratch, root, _fresh, stale) = stale_typos("dx-adopt-upgrade-conflict-");
-        let old = blob(&root, TYPOS_BASE);
-        let edited = stale.replace("# old\n", "# edited\n");
-        let text = format!("# dx: override of base {old}\n{edited}");
-        fs::write(root.join("typos.toml"), text).expect("root");
-        let (code, out, err) = run(&upgrade(&["--apply"]), &root);
-        assert_ne!(code, 0i32, "{out}{err}");
-        let merged = fs::read_to_string(root.join("typos.toml")).expect("root");
-        assert!(
-            merged.lines().any(|line| line == "<<<<<<< your file"),
-            "{merged}"
-        );
-        assert_eq!(
-            err.lines().next(),
-            Some("typos.toml: merge conflict, resolve the markers"),
-            "{err}"
-        );
-        failed(
-            &err,
-            &format!(
+        for json in [false, true] {
+            let (_scratch, root, _fresh, stale) = stale_typos("dx-adopt-upgrade-conflict-");
+            let old = blob(&root, TYPOS_BASE);
+            let edited = stale.replace("# old\n", "# edited\n");
+            let text = format!("# dx: override of base {old}\n{edited}");
+            fs::write(root.join("typos.toml"), text).expect("root");
+            let args: &[&str] = if json {
+                &["--apply", "--output=json"]
+            } else {
+                &["--apply"]
+            };
+            let (code, out, err) = run(&upgrade(args), &root);
+            assert_ne!(code, 0i32, "{out}{err}");
+            let merged = fs::read_to_string(root.join("typos.toml")).expect("root");
+            assert!(
+                merged.lines().any(|line| line == "<<<<<<< your file"),
+                "{merged}"
+            );
+            assert_eq!(
+                err.lines().next(),
+                Some("typos.toml: merge conflict, resolve the markers"),
+                "{err}"
+            );
+            let message = format!(
                 "pinned {} but 1 override(s) have merge conflicts; resolve the markers",
                 module()
-            ),
-        );
+            );
+            if json {
+                assert_eq!(event(&json_events(&out), "error")["message"], message);
+            } else {
+                failed(&err, &message);
+            }
+        }
     }
 
     #[test]

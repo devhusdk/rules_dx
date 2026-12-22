@@ -1013,7 +1013,21 @@ mod tests {
         fs::write(root.join("CLAUDE.md"), "# Mine\n").expect("claude");
         let path = dx_adopt::preset_paths().remove(0);
         fs::write(root.join(&path), "changed\n").expect("preset");
-        let stale = drift_of(root).stale.join("\n");
+        let generated: Vec<String> = plan(root, "my_project", false, &Agent::ALL)
+            .expect("plan")
+            .into_iter()
+            .filter(|file| file.kind == super::Kind::Generated)
+            .map(|file| file.path)
+            .collect();
+        assert!(!generated.is_empty(), "{path}");
+        for file in &generated {
+            fs::write(root.join(file), "changed\n").expect("generated");
+        }
+        let drift = drift_of(root);
+        for file in &generated {
+            assert!(drift.stale.contains(file), "{file}: {drift:?}");
+        }
+        let stale = drift.stale.join("\n");
         for want in [
             ".bazelignore",
             "AGENTS.md",

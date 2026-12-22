@@ -142,7 +142,8 @@ pub fn parse_biome_format(
                 tool: TOOL,
             });
         }
-        if !diagnostic.location.is_whole_file() {
+        let location = &diagnostic.location;
+        if [&location.start, &location.end].map(position) != [TextPosition::FILE; 2] {
             return Err(ParseError::Shape {
                 detail: "format diagnostic outside 0:0".to_owned(),
                 tool: TOOL,

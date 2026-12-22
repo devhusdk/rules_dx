@@ -257,7 +257,7 @@ jobs:
 
 | Input | Meaning |
 |---|---|
-| `docs_scope` | Space-separated target patterns for `dx lint`. Default `//...`. |
+| `docs_scope` | Space-separated target patterns for `dx lint`. Default `//...`. Empty skips the lint. |
 | `site` | Required. Target label whose output is the rendered mdBook tree. |
 | `site_check` | Target label for `dx docs`. Default empty, which skips it. |
 | `publish` | Deploy to Pages. Default `false`. Needs `pages: write` and `id-token: write`. |

@@ -157,16 +157,12 @@ func ownedDeclarations(file *rule.File, other []*rule.Rule) map[string]bool {
 }
 
 func carryDeclarationSrcs(file *rule.File, gen *rule.Rule) {
-	if file == nil {
+	existing := common.ExistingRule(file, gen.Kind(), gen.Name())
+	if existing == nil {
 		return
 	}
-	for _, r := range file.Rules {
-		if r.Kind() == gen.Kind() && r.Name() == gen.Name() {
-			if expr := r.Attr("declaration_srcs"); expr != nil {
-				gen.SetAttr("declaration_srcs", expr)
-			}
-			return
-		}
+	if expr := existing.Attr("declaration_srcs"); expr != nil {
+		gen.SetAttr("declaration_srcs", expr)
 	}
 }
 
@@ -208,7 +204,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		result.Imports = append(result.Imports, common.WrapRefImportSet(nil))
 	}
 	if len(sources) == 0 {
-		return mergeStale(args.File, result)
+		return mergeStale(args, result)
 	}
 	modules := make(map[string]bool, len(sources))
 	for _, src := range sources {
@@ -329,7 +325,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		result.Imports = append(result.Imports, common.WrapRefImportSet(nil))
 	}
 	common.MarkFixtureTestonly(args, result.Gen...)
-	return mergeStale(args.File, result)
+	return mergeStale(args, result)
 }
 
 func setTSConfig(r *rule.Rule, tsconfig string) {
@@ -386,8 +382,8 @@ func importedEntries(rel string, plans []plan) map[string]bool {
 	return out
 }
 
-func mergeStale(file *rule.File, result language.GenerateResult) language.GenerateResult {
-	return common.MergeStaleOwned(file, result, typescriptKinds, func(r *rule.Rule) bool {
+func mergeStale(args language.GenerateArgs, result language.GenerateResult) language.GenerateResult {
+	return common.MergeStaleOwned(args, result, typescriptKinds, func(r *rule.Rule) bool {
 		switch r.Kind() {
 		case configKind:
 			return r.Name() == configName

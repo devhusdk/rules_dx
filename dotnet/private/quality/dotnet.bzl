@@ -15,34 +15,28 @@ TOOLS = {
         "config": real_config_flag("//config:config_csharpier"),
         "kind": "executable",
         "resources": "light",
-        "shard": "dotnet",
     },
     "fantomas": {
         "kind": "executable",
         "resources": "light",
-        "shard": "dotnet",
     },
     "fsharplint": {
         "config": real_config_flag("//config:config_fsharplint"),
         "kind": "executable",
         "resources": "node",
-        "shard": "dotnet",
     },
     "csc": {
         "kind": "upstream",
         "resources": "heavy",
-        "shard": "dotnet",
     },
     "fsc": {
         "kind": "upstream",
         "resources": "heavy",
-        "shard": "dotnet",
     },
     "roslyn": {
         "config": real_config_flag("//config:config_roslyn"),
         "kind": "upstream",
         "resources": "heavy",
-        "shard": "dotnet",
     },
 }
 
@@ -50,19 +44,16 @@ SHARD_SPECS = {
     "real_dotnet_format": {
         "capability": "format",
         "doc": "Additive C#/F# format family aspect (CSharpier/Fantomas).",
-        "shard": "dotnet",
     },
     "real_dotnet_lint": {
         "capability": "lint",
         "doc": "Additive C#/F# lint family aspect (Roslyn/FSharpLint).",
         "requires": [roslyn_aspect],
-        "shard": "dotnet",
     },
     "real_dotnet_typecheck": {
         "capability": "typecheck",
         "doc": "Additive C#/F# typecheck family aspect (csc and fsc compiler diagnostics).",
         "requires": [fsc_aspect, roslyn_aspect],
-        "shard": "dotnet",
     },
 }
 
@@ -138,6 +129,7 @@ HOOKS = {
 _CFG = real_config(
     tools = TOOLS,
     shard_specs = SHARD_SPECS,
+    shard = "dotnet",
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,
 )

@@ -455,15 +455,29 @@ mod tests {
             assert_eq!(about, command.describe(), "{name}:\n{text}");
             assert!(!rest.contains(command.describe()), "{name}:\n{text}");
             let usage = format!("Usage: dx {name} ");
-            for section in [usage.as_str(), "Scopes:", "Exit codes:", "Output:"] {
+            for section in [
+                usage.as_str(),
+                "Scopes:",
+                "Exit codes:",
+                "Output:",
+                "NO_COLOR=",
+                "BUILD_WORKSPACE_DIRECTORY=",
+            ] {
                 assert!(rest.contains(section), "{name}: no {section:?}:\n{text}");
             }
         }
     }
 
     #[test]
-    fn top_help_environment_names_every_env_default() {
-        let text = render_top_help();
+    fn top_help_names_every_environment_variable() {
+        let text = help_of(&["--help"]);
+        for env in [
+            "NO_COLOR",
+            "BUILD_WORKSPACE_DIRECTORY",
+            "BUILD_WORKING_DIRECTORY",
+        ] {
+            assert!(text.contains(&format!("  {env}=<")), "{env}:\n{text}");
+        }
         for (env, flag, shape) in ENV_DEFAULTS {
             assert!(
                 text.contains(&format!("  {env}=<{shape}>")),

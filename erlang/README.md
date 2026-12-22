@@ -42,13 +42,16 @@ The lock is also a `hex` dependency set for `dx security`, `dx license` and
   The build writes `ebin/<app>.app` from the `.app.src`, keeps all of its
   keys and fills in `modules` and `applications`.
 - Remote calls, `-behaviour`, `-import` and `-parse_transform` resolve to
-  other `erlang_app` rules.
+  other `erlang_app` rules, then to the package in `hex.lock.json` with the
+  name of the module or the part before one of its underscores: `cowboy_req`
+  gives `@hex//cowboy`. Any other module needs a line such as
+  `# gazelle:resolve erlang cow_http @hex//cowlib`.
 - OTP applications other than kernel and stdlib go to `extra_apps`.
 - Sources under `c_src` become one `erlang_nif` in the same package, wired
   through `nifs`.
 
-`dx generate` writes no test rules and does not read `rebar.config`
-dependencies. Write those by hand.
+`dx generate` writes one `erlang_eunit_test` from `test/*_tests.erl`. Write
+other test rules by hand.
 
 ## Quality
 

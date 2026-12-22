@@ -1,0 +1,27 @@
+load("//core:platform_key.bzl", "platform_settings")
+load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+load(":defs.bzl", "dx_recorded_reasons")
+
+platform_settings(
+    name = "platform_settings",
+    names = HOST_PLATFORMS,
+)
+
+dx_recorded_reasons(
+    name = "reasons",
+    platform = select({":" + host: host for host in HOST_PLATFORMS} | {"//conditions:default": ""}),
+    visibility = ["//visibility:public"],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = [
+        "BUILD.bazel",
+        "defs.bzl",
+    ],
+    tags = ["corpus"],
+)
+
+module_srcs(name = "module_srcs")

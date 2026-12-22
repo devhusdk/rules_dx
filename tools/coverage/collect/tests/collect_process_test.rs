@@ -96,6 +96,7 @@ impl Exec {
     fn collector(&self) -> Command {
         let mut command = self.command("DX_COLLECT_NATIVE");
         let _command = command
+            .arg("collect_native")
             .env("COVERAGE_DIR", &self.coverage)
             .env("ROOT", &self.root);
         command
@@ -306,6 +307,7 @@ fn a_missing_setting_is_named() {
     let exec = Exec::new("collect-unset-");
     let output = exec
         .command("DX_COLLECT_NATIVE")
+        .arg("collect_native")
         .run_output()
         .expect("collect_native runs");
     assert_exit_code(&output, 1);

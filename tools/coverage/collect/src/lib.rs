@@ -427,7 +427,7 @@ fn required(name: &str) -> Result<String, String> {
 
 #[inline]
 #[must_use]
-pub fn run_process(_args: Vec<String>) -> i32 {
+pub fn run_process(_args: &[String]) -> i32 {
     match collect_all() {
         Ok(()) => 0,
         Err(message) => {

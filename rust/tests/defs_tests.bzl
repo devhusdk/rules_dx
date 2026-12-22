@@ -214,7 +214,9 @@ def _native_coverage_impl(ctx):
     )
     run_env = target[RunEnvironmentInfo].environment
     script = run_env.get("CC_CODE_COVERAGE_SCRIPT", "")
-    asserts.true(env, strip_exe(script).endswith("/tools/coverage/collect/collect_native"), "CC_CODE_COVERAGE_SCRIPT=" + script)
+    collector, _, subcommand = script.partition(" ")
+    asserts.true(env, strip_exe(collector).endswith("/tools/coverage/collect/collect_native"), "CC_CODE_COVERAGE_SCRIPT=" + script)
+    asserts.equals(env, "collect_native", subcommand)
     asserts.true(env, strip_exe(run_env.get("LLVM_COV", "")).endswith("llvm-cov"), "LLVM_COV=" + run_env.get("LLVM_COV", ""))
     asserts.true(env, strip_exe(run_env.get("LLVM_PROFDATA", "")).endswith("llvm-profdata"), "LLVM_PROFDATA=" + run_env.get("LLVM_PROFDATA", ""))
     return analysistest.end(env)

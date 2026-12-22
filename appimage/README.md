@@ -108,7 +108,7 @@ Images are unsigned. On macOS and Windows the targets are incompatible, so
 Build for arm64 from any Linux host:
 
 ```sh
-bazel build //pkg:app --platforms=@rules_dx//tools/platforms:linux_arm64
+dx build --platform linux_arm64 //pkg:app
 ```
 
 Or set `platforms = ["linux_arm64"]` on the target.

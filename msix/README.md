@@ -106,8 +106,8 @@ Every `.exe` and `.dll` must match the package arch, or the build fails with
 ### Build
 
 ```sh
-bazel build //pkg:app
-bazel build //pkg:app --platforms=@rules_dx//tools/platforms:windows_arm64_no_msvc
+dx build //pkg:app
+dx build --platform windows_arm64 //pkg:app
 ```
 
 The package digest changes between builds. The digests of the packaged

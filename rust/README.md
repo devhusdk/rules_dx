@@ -367,7 +367,7 @@ for `wasm32-wasip1`. Building it fetches no runtime. To build a plain
 `rust_binary` for WASI:
 
 ```sh
-bazel build --platforms=@rules_rust//rust/platform:wasip1 //pkg:tool
+dx build --platform wasip1_wasm32 //pkg:tool
 ```
 
 `rust_test` with the same `platforms` runs the test crate under Wasmtime.

@@ -205,10 +205,10 @@ dart_binary(
 
 ### Cross-compiling
 
-Build for another platform with `--platforms`:
+Build for another platform with `--platform`, or list it in `platforms` on the target:
 
 ```sh
-bazel build --platforms=//:linux_arm64 //app:cli
+dx build --platform linux_arm64 //app:cli
 ```
 
 `exe` and `aot-snapshot` outputs cross-compile. `dart_test` runs on the host.

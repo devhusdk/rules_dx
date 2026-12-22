@@ -18,6 +18,19 @@ pub fn parse_trivy_config(
     code: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
+    let mut findings = parse_trivy_report(stdout, stderr, code)?;
+    for found in &mut findings {
+        known_spelled(TOOL, files, &found.file)?.clone_into(&mut found.file);
+    }
+    Ok(findings)
+}
+
+#[inline]
+pub fn parse_trivy_report(
+    stdout: &[u8],
+    stderr: &[u8],
+    code: Option<i32>,
+) -> Result<Vec<FileFinding>, ParseError> {
     if code != Some(0i32) {
         return Err(ParseError::shape(
             TOOL,
@@ -48,7 +61,6 @@ pub fn parse_trivy_config(
                 .as_array()
                 .ok_or_else(|| ParseError::shape(TOOL, "Misconfigurations is not an array"))?,
         };
-        let file = known_spelled(TOOL, files, target)?;
         for entry in misconfigurations {
             let severity = match text(entry, "Severity")? {
                 "CRITICAL" | "HIGH" => ToolSeverity::Error,
@@ -77,7 +89,7 @@ pub fn parse_trivy_config(
                     column: 1,
                 });
             findings.push(FileFinding {
-                file: file.to_owned(),
+                file: target.to_owned(),
                 finding: Finding {
                     tool_id: TOOL.to_owned(),
                     rule_id: text(entry, "ID")?.to_owned(),

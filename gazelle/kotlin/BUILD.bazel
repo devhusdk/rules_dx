@@ -108,6 +108,7 @@ rust_test(
 
 go_test(
     name = "kotlin_test",
+    size = "small",
     srcs = [
         "api_test.go",
         "lang_test.go",

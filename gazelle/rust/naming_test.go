@@ -240,6 +240,14 @@ rust_test(
 			want:  map[string]string{"demo_checks": "src/lib.rs", "demo_test": "tests/demo.rs"},
 		})
 	}
+	for _, crate := range []string{"//crates/other", "//crates/demo:", "@alias//crates/demo"} {
+		cases = append(cases, testCase{
+			name:  "existing test of unrecognized crate " + crate,
+			files: map[string]string{lib: tested, integration: tested},
+			build: "rust_test(\n    name = \"demo_test\",\n    crate = \"" + crate + "\",\n)\n",
+			want:  map[string]string{"demo_test": crate, "demo_unit_test": ":demo", "demo_integration_test": "tests/demo.rs"},
+		})
+	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			root := t.TempDir()

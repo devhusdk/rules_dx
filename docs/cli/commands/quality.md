@@ -230,7 +230,7 @@ The `actionlint`, `ruff`, `terraform`, `hadolint`, `opa`, `regal`, `ormolu` and 
 | `fortitude` | Lint Fortran | |
 | `flang` | Typecheck Fortran | |
 | `swift_format` | Format Swift | |
-| `swift_lint` | Lint Swift | |
+| `swift_lint`, `swiftlint` | Lint Swift | |
 | `swiftc` | Typecheck Swift | |
 
 `clang_syntax` replays each compile action with `-fsyntax-only`, using the command line Bazel configured. A library with no compile action (header-only) has each workspace header parsed on its own, like `parse_headers` (`.h` as C, `.hh`, `.hpp` and `.hxx` as C++); other libraries check headers only through their compile actions (`--features=parse_headers` adds one per header). Toolchains without a readable command line (clang-cl, params files) fail with an explicit error. Select it with `typecheck = ["clang_syntax"]` on the `cc` family. It is the default typecheck of the `objc` family. It has no fix support.
@@ -254,6 +254,8 @@ The shipped clang-tidy config is `core/quality/configs/clang_tidy/config.clang-t
 Set `allow_unsafe_code = True` on a `rust_library`, `rust_binary`, `rust_test`, `rust_proc_macro`, `rust_shared_library`, `rust_static_library` or `rust_build_script` to let that crate use `unsafe` code. Clippy still requires a `// SAFETY:` comment on each `unsafe` block. Setting both `allow_unsafe_code` and `lint_config` is an error.
 
 `swift_format` and `swift_lint` enable every `swift-format` rule.
+
+`swiftlint` runs the rules that `core/quality/configs/swiftlint/config.yml` lists and turns each finding into an error. The list covers likely bugs that neither `swift-format` nor the compiler reports, such as identical operands, repeated `if` conditions and `unowned` captures. It leaves out layout rules, rules that repeat a `swift-format` rule and rules that need SourceKit. Bind your own file with `dx_tool_config(tool = "swiftlint")`; rules that need SourceKit do not run.
 
 `zig_ast_check` also fails on these patterns. Comments and strings never match.
 

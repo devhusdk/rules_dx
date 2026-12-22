@@ -12,7 +12,7 @@ use crate::commands::{
     perltidy_check, perltidy_fix, pkl_check, pkl_eval, pkl_fix, pkl_lsp_check, qmlformat_check,
     qmlformat_fix, qmllint_check, regal_lint, rubocop_format_check, rubocop_format_fix,
     rubocop_lint_fix, selene_check, shfmt_check, shfmt_fix, stylua_check, stylua_fix,
-    swift_format_check, swift_format_fix, swift_lint, terraform_check, terraform_fix,
+    swift_format_check, swift_format_fix, swift_lint, swiftlint, terraform_check, terraform_fix,
     tinymist_lint, topiary_check, topiary_fix, typstyle_check, typstyle_fix, xml_check,
     yamlfmt_check, yamlfmt_fix, yamllint_check, zanuda_check, zig_ast_check, zig_fmt_check,
     zig_fmt_fix,
@@ -591,6 +591,24 @@ fn file_family_format_checks_and_fixes_use_each_tool_own_flags_part9() {
         &["format", "--in-place"],
         &[("--configuration", "/scratch/.swift-format")],
     );
+}
+
+#[test]
+fn swiftlint_reports_json_without_sourcekit_or_a_cache() {
+    let files = [Path::new("/scratch/a.swift"), Path::new("/scratch/b.swift")];
+    let config = Path::new("/scratch/bound/swiftlint.yml");
+    for bound in [None, Some(config)] {
+        let invocation = swiftlint(Path::new(BIN), &files, bound);
+        assert_argv(
+            &invocation,
+            &["lint", "--strict", "--no-cache", "--disable-sourcekit"],
+            &[("--reporter", "json")],
+        );
+        assert_eq!(
+            argv_strings(&invocation).contains(&"--config".to_owned()),
+            bound.is_some()
+        );
+    }
 }
 
 #[test]

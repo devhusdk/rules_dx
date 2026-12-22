@@ -63,6 +63,7 @@ use quality_adapter::parsers::sqlfluff::parse_sqlfluff;
 use quality_adapter::parsers::staticcheck::parse_staticcheck;
 use quality_adapter::parsers::swift_format::parse_swift_format;
 use quality_adapter::parsers::swift_lint::parse_swift_lint;
+use quality_adapter::parsers::swiftlint::parse_swiftlint;
 use quality_adapter::parsers::terraform::parse_terraform;
 use quality_adapter::parsers::tflint::parse_tflint;
 use quality_adapter::parsers::thrift::parse_thrift;
@@ -398,6 +399,7 @@ pub fn parse_output(
             parse_swift_format(&out.stdout, &out.stderr, out.code, text, name)
         }
         "swift_lint" => parse_swift_lint(&out.stdout, &out.stderr, out.code, names),
+        "swiftlint" => parse_swiftlint(&out.stdout, &out.stderr, out.code, names),
         "taplo" => parse_taplo_lint(&out.stderr, out.code, names),
         "taplo_format" => parse_taplo_format_check(&out.stderr, out.code, names),
         "terraform" => parse_terraform(&out.stdout, &out.stderr, out.code, names, cwd),

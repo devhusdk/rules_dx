@@ -7,12 +7,10 @@ visibility("public")
 
 TOOLS = {
     "pkl": {
-        "engine": "split",
         "fallback": "a pkl executable",
         "kind": "file",
         "resources": "medium",
         "shard": "pkl",
-        "split_typecheck": True,
     },
 }
 

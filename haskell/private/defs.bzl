@@ -78,21 +78,19 @@ def haskell_library(name, srcs = None, visibility = None, **kwargs):
     kwargs = haskell_kwargs(kwargs)
     dx_wrap(name, _haskell_library, _haskell_library_forward, srcs or [], visibility = visibility, upstream_kwargs = haskell_upstream_kwargs(kwargs, library = True), extra_forward_kwargs = {"ghc_mingw": ghc_mingw_on_windows()}, **kwargs)
 
-def haskell_binary(name, *, srcs = None, visibility = None, **kwargs):
-    """Wraps the rules_haskell haskell_binary macro with strict ghcopts and GMP in deps."""
-    srcs = srcs or []
+def _wrap_executable(wrap, upstream_rule, forward_rule, name, srcs, visibility, kwargs):
     kwargs = haskell_kwargs(kwargs)
     upstream = haskell_upstream_kwargs(kwargs)
     upstream["deps"] = with_gmp(upstream.get("deps"))
-    dx_wrap_binary(name, _haskell_binary, _haskell_forward_binary, srcs, visibility = visibility, upstream_kwargs = upstream, extra_forward_kwargs = {"ghc_mingw": ghc_mingw_on_windows()}, **kwargs)
+    wrap(name, upstream_rule, forward_rule, srcs or [], visibility = visibility, upstream_kwargs = upstream, extra_forward_kwargs = {"ghc_mingw": ghc_mingw_on_windows()}, **kwargs)
+
+def haskell_binary(name, *, srcs = None, visibility = None, **kwargs):
+    """Wraps the rules_haskell haskell_binary macro with strict ghcopts and GMP in deps."""
+    _wrap_executable(dx_wrap_binary, _haskell_binary, _haskell_forward_binary, name, srcs, visibility, kwargs)
 
 def haskell_test(name, *, srcs = None, visibility = None, **kwargs):
     """Wraps the rules_haskell haskell_test macro with strict ghcopts and GMP in deps."""
-    srcs = srcs or []
-    kwargs = haskell_kwargs(kwargs)
-    upstream = haskell_upstream_kwargs(kwargs)
-    upstream["deps"] = with_gmp(upstream.get("deps"))
-    dx_wrap_test(name, _haskell_test, _haskell_forward_test, srcs, visibility = visibility, upstream_kwargs = upstream, extra_forward_kwargs = {"ghc_mingw": ghc_mingw_on_windows()}, **kwargs)
+    _wrap_executable(dx_wrap_test, _haskell_test, _haskell_forward_test, name, srcs, visibility, kwargs)
 
 def haskell_bench(name, *, srcs = None, visibility = None, tags = None, **kwargs):
     """A haskell_binary of tasty-bench benchmarks plus a `<name>` runner that writes dx-bench.json for `dx bench`."""

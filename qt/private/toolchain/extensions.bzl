@@ -1,10 +1,13 @@
 """The qt module extension."""
 
 load("//cli/prebuilt:launcher.bzl", "native_launcher_repos")
-load(":archives.bzl", "cell_repository_name", "effective_cells", "is_base_module", "qt_cell_repo")
+load("//core:seven_zip.bzl", "seven_zip_extractors")
+load("//core/pins:dx_seven_zip.bzl", "DATA")
+load(":archives.bzl", "cell_repository_name", "is_base_module", "qt_cell_repo")
 load(":hub_repo.bzl", "qt_hub")
-load(":pins.bzl", "MODULES", "QT_VERSION")
-load(":repos.bzl", "HUB_NAME", "LICENSE_TEXTS", "cell_constraints", "cell_spec", "consumer_cells", "default_request", "hub_build", "module_repository_name", "no_match_error", "pin_errors", "qualified_cells", "request_errors")
+load(":modules.bzl", "MODULES")
+load(":repos.bzl", "HUB_NAME", "LICENSE_TEXTS", "cell_constraints", "cell_spec", "consumer_cells", "default_request", "effective_cells", "hub_build", "module_repository_name", "no_match_error", "pin_errors", "qualified_cells", "request_errors")
+load(":sdk.bzl", "QT_VERSION", "WINDOWS_FONT")
 
 visibility(["//qt"])
 
@@ -22,13 +25,13 @@ string_setting(
 def _merge(requests):
     """Returns the one request the configure tags of every module add up to."""
     request = default_request()
-    fields = {"mirror": "", "runtime_mirror": "", "version": request.version}
+    fields = {field: getattr(request, field) for field in ["mirror", "runtime_mirror", "version"]}
     for tag in requests:
         for field in fields:
             value = getattr(tag, field)
             if value == "" or value == getattr(request, field):
                 continue
-            if fields[field] not in ["", getattr(request, field), value]:
+            if fields[field] not in [getattr(request, field), value]:
                 fail("qt: configure tags set " + field + " to both '" + fields[field] + "' and '" + value + "'")
             fields[field] = value
     return struct(
@@ -83,17 +86,11 @@ def _qt_impl(module_ctx):
     errors = errors + pin_errors(table)
     if len(errors) > 0:
         fail("qt: " + "; ".join(errors))
-    layouts = {tag.name: tag.layout for tag in tags}
     constraints = cell_constraints(tags)
     cells = {}
     for cell in qualified_cells(table):
         cells[cell] = cell_repository_name(cell)
-        entry = ""
-        if cell in consumer:
-            entry = json.encode({
-                "layout": layouts[cell],
-                "spec": cell_spec(consumer[cell]),
-            })
+        entry = json.encode({"layout": table[cell].layout.os, "spec": cell_spec(table[cell])})
         windows = {}
         if table[cell].layout.os == "windows" and msvc != None:
             windows = {"msvc_notice": msvc.notice, "msvc_runtime": msvc.runtime}
@@ -102,12 +99,14 @@ def _qt_impl(module_ctx):
                 name = module_repository_name(cell, module),
                 cell = cell,
                 entry = entry,
+                font = json.encode(WINDOWS_FONT) if table[cell].layout.os == "windows" and is_base_module(module) else "",
                 license_texts = json.encode(LICENSE_TEXTS) if is_base_module(module) else "{}",
                 mirror = request.mirror,
                 module = module,
                 prefix = cells[cell],
                 requires = ["@" + module_repository_name(cell, required) + "//:BUILD.bazel" for required in MODULES[module].requires],
                 runtime_mirror = request.runtime_mirror,
+                seven_zip = json.encode(seven_zip_extractors(DATA["cells"])),
                 **windows
             )
     qt_hub(

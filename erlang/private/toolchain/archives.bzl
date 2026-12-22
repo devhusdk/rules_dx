@@ -2,24 +2,20 @@
 
 load("//core:deb_closure.bzl", "deb_closure")
 load("//core:fetch.bzl", "fetch_pin")
-load(
-    ":pins.bzl",
-    "CELLS",
-    "DROPPED_APPLICATIONS",
-    "DROPPED_APPLICATION_DIRS",
-    "DROPPED_PATHS",
-    "ERTS_VERSION",
-    "OTP_RELEASE",
-    "OTP_VERSION",
-    "WINDOWS_DROPPED_PATHS",
-    "runtime_urls",
-)
 
 visibility(["//erlang/tests"])
 
 CLOSURE_DIR = "dx_closure"
 
 VERSION_FILE = "DX_OTP_VERSION"
+
+DROPPED_PATHS = ["Install", "misc"]
+
+WINDOWS_DROPPED_PATHS = ["doc", "vc_redist.exe"]
+
+DROPPED_APPLICATIONS = ["wx"]
+
+DROPPED_APPLICATION_DIRS = ["doc", "examples", "src"]
 
 BIN_TOOLS = ["ct_run", "dialyzer", "erl_call", "erlc", "escript", "typer"]
 
@@ -50,16 +46,22 @@ cc_library(
 )
 """
 
-def nif_include_dir():
-    """Returns the OTP-relative directory that holds erl_nif.h."""
-    return "erts-" + ERTS_VERSION + "/include"
+def decode_otp(pin):
+    """Returns the cell otp_pin encoded."""
+    fields = json.decode(pin)
+    fields["runtime"] = [struct(**package) for package in fields["runtime"]]
+    return struct(**fields)
 
-def erts_mismatch_message(expected, found_dirs):
+def nif_include_dir(erts_version):
+    """Returns the OTP-relative directory that holds erl_nif.h."""
+    return "erts-" + erts_version + "/include"
+
+def erts_mismatch_message(expected, found_dirs, otp_version):
     """Returns the error for an OTP archive whose erts directory differs from the ERTS_VERSION pin."""
     found = ", ".join(sorted(found_dirs)) if found_dirs else "none"
     return (
         "OTP archive ships no erts-" + expected + " directory (found: " + found + "); " +
-        "set ERTS_VERSION in erlang/private/toolchain/pins.bzl to match the erts-* directory of OTP " + OTP_VERSION
+        "set ERTS_VERSION in erlang/private/toolchain/pins.bzl to match the erts-* directory of OTP " + otp_version
     )
 
 RESTORE_VARIABLE = "DX_ERL_LOADER_RESTORE"
@@ -91,18 +93,18 @@ def _link(rctx, target, link):
     rctx.symlink(target, link)
 
 def _install(rctx, closure):
-    erts_bin = "erts-" + ERTS_VERSION + "/bin/"
+    erts_bin = "erts-" + rctx.attr.erts_version + "/bin/"
     erl = erl_script(rctx.read(erts_bin + "erl.src"), closure)
     rctx.file(erts_bin + "erl", erl, executable = True)
     rctx.file("bin/erl", erl, executable = True)
     for tool in BIN_TOOLS:
         _link(rctx, erts_bin + tool, "bin/" + tool)
-    release = "releases/" + OTP_RELEASE + "/"
+    release = "releases/" + rctx.attr.otp_release + "/"
     for boot in BOOT_FILES:
         _link(rctx, release + boot, "bin/" + boot)
     _link(rctx, release + "start_clean.boot", "bin/start.boot")
     _link(rctx, release + "start_clean.script", "bin/start.script")
-    rctx.file("releases/start_erl.data", ERTS_VERSION + " " + OTP_RELEASE + "\n")
+    rctx.file("releases/start_erl.data", rctx.attr.erts_version + " " + rctx.attr.otp_release + "\n")
     rctx.file("releases/RELEASES", rctx.read("releases/RELEASES.src").replace("%ERL_ROOT%/", ""))
 
 def is_windows_cell(cell):
@@ -120,31 +122,34 @@ def _prune(rctx, windows):
             rctx.delete(app.get_child(sub))
 
 def _otp_repo_impl(rctx):
-    cell = CELLS[rctx.attr.cell]
+    cell = decode_otp(rctx.attr.pin)
+    erts_version = rctx.attr.erts_version
+    otp_version = rctx.attr.otp_version
+    include = nif_include_dir(erts_version)
     fetch_pin(rctx, cell, strip_prefix = cell.strip_prefix)
-    if rctx.read("releases/" + OTP_RELEASE + "/OTP_VERSION").strip() != OTP_VERSION:
-        fail("OTP archive is not release " + OTP_VERSION)
+    if rctx.read("releases/" + rctx.attr.otp_release + "/OTP_VERSION").strip() != otp_version:
+        fail("OTP archive is not release " + otp_version)
     windows = is_windows_cell(cell)
     _prune(rctx, windows)
-    if not rctx.path(nif_include_dir() + "/erl_nif.h").exists:
+    if not rctx.path(include + "/erl_nif.h").exists:
         found = [p.basename for p in rctx.path(".").readdir() if p.basename.startswith("erts-")]
-        if "erts-" + ERTS_VERSION not in found:
-            fail(erts_mismatch_message(ERTS_VERSION, found))
-        fail("OTP archive ships no " + nif_include_dir() + "/erl_nif.h")
+        if "erts-" + erts_version not in found:
+            fail(erts_mismatch_message(erts_version, found, otp_version))
+        fail("OTP archive ships no " + include + "/erl_nif.h")
     if windows:
         if not rctx.path("bin/erl.exe").exists:
             fail("OTP archive ships no bin/erl.exe")
     else:
         _install(rctx, CLOSURE_DIR if cell.runtime else None)
     if cell.runtime:
-        deb_closure(rctx, runtime_urls, cell.runtime, CLOSURE_DIR)
-    rctx.file(VERSION_FILE, OTP_VERSION + "\n")
+        deb_closure(rctx, lambda package: package.urls, cell.runtime, CLOSURE_DIR)
+    rctx.file(VERSION_FILE, otp_version + "\n")
     rctx.file("REPO.bazel", "")
     rctx.file("BUILD.bazel", _OTP_BUILD.format(
         closure = CLOSURE_DIR,
-        version = OTP_VERSION,
+        version = otp_version,
         version_file = VERSION_FILE,
-        include = nif_include_dir(),
+        include = include,
     ))
     return rctx.repo_metadata(reproducible = True)
 
@@ -152,6 +157,9 @@ otp_repo = repository_rule(
     implementation = _otp_repo_impl,
     doc = "Acquires one relocatable OTP tree plus its native runtime closure.",
     attrs = {
-        "cell": attr.string(mandatory = True, doc = "Qualified host cell."),
+        "erts_version": attr.string(mandatory = True, doc = "ERTS version of the release."),
+        "otp_release": attr.string(mandatory = True, doc = "Major OTP release."),
+        "otp_version": attr.string(mandatory = True, doc = "Full OTP version."),
+        "pin": attr.string(mandatory = True, doc = "JSON of the host cell, from otp_pin."),
     },
 )

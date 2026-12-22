@@ -1,0 +1,58 @@
+-- erlang/mixed/hex.lock.json --
+{
+  "ecosystem": "hex",
+  "inputs": {},
+  "packages": [
+    {
+      "archives": [],
+      "deps": [],
+      "name": "cowlib",
+      "provides": [
+        "cowlib"
+      ],
+      "version": "2.12.1"
+    },
+    {
+      "archives": [],
+      "deps": [],
+      "name": "hackney",
+      "provides": [
+        "hackney"
+      ],
+      "version": "1.0.0"
+    },
+    {
+      "archives": [],
+      "deps": [],
+      "name": "jsx",
+      "provides": [
+        "jsx"
+      ],
+      "version": "3.1.0"
+    },
+    {
+      "archives": [],
+      "deps": [],
+      "name": "ranch",
+      "provides": [
+        "ranch"
+      ],
+      "version": "1.8.0"
+    }
+  ]
+}
+-- erlang/mixed/rebar.config --
+{erl_opts, [debug_info]}.
+{deps, [
+    jsx,
+    {cowlib, "2.12.1"},
+    {hackney, {git, "https://github.com/benoitc/hackney.git", {tag, "1.20.1"}}}
+]}.
+-- erlang/mixed/src/mixed.erl --
+-module(mixed).
+-include_lib("cowlib/include/cow_inets.hrl").
+-export([start/0]).
+
+start() ->
+    ranch:start_listener(mixed, ranch_tcp, #{}, mixed_protocol, []),
+    jsx:encode(#{}).

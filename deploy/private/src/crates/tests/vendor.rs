@@ -5,6 +5,7 @@ use crate::crates::vendor::{crates_build_vendor, crates_package_paths};
 use crate::stage::{resolve_runfile, stage_mapped};
 use crate::test_support::{runfiles_env, scratch_dir};
 use alloc::collections::BTreeMap;
+use core::error::Error as _;
 use dx_testing::CommandExt as _;
 use std::env;
 use std::fs;
@@ -91,9 +92,10 @@ fn stage_mapped_copies_and_verifies_each_file() {
     let missing = vec![(source.clone(), "missing.rs".to_owned())];
     let error = stage_mapped(&missing, &staging).expect_err("missing source");
     assert_eq!(error.path, source);
+    let cause = error.source().expect("source").to_string();
     assert_eq!(
         error.to_string(),
-        format!("cannot stage {}", source.display())
+        format!("cannot stage {}: {cause}", source.display())
     );
 }
 
@@ -209,10 +211,7 @@ fn crates_vendor_builds_with_cargo_consumer() {
             dirs.push(dir);
         }
     }
-    if let Some(old) = env::var_os("PATH") {
-        dirs.extend(env::split_paths(&old));
-    }
-    let path = env::join_paths(dirs).expect("PATH");
+    let path = dx_testing::path_prepended(dirs);
     let std_dir = env::var("DX_TEST_RUST_STDLIB")
         .unwrap_or_default()
         .split(' ')

@@ -3,7 +3,7 @@ use dx_adopt::dependency_sets;
 use dx_adopt::dependency_sets::Ecosystem;
 use dx_exec_core::common;
 use dx_exec_core::common::Env;
-use dx_exec_reports::uv_tools;
+use dx_exec_reports::{lock_tools, uv_tools};
 use dx_plan::args::GenerateRequest;
 use dx_update::backend;
 use std::fs;
@@ -307,8 +307,8 @@ pub(super) fn seed_resolver_lock(
         wiring.failed(env.err, format!("{lock} not created: non-UTF-8 path"));
         return;
     };
-    let head = crate::exec::lock_tools::keep_analysis_state(request.bazel_head());
-    if crate::exec::lock_tools::incompatible(env.query_runner, env.workspace, &head, resolver) {
+    let head = lock_tools::keep_analysis_state(request.bazel_head());
+    if lock_tools::incompatible(env.query_runner, env.workspace, &head, resolver) {
         wiring.info(
             env.err,
             format!("{lock} not created: {resolver} is incompatible with this platform"),
@@ -397,7 +397,7 @@ pub(super) fn seed_pnpm_lock(
     };
     let command = ["install".to_owned(), "--lockfile-only".to_owned()];
     let argv = backend::pnpm_run_argv(
-        &crate::exec::lock_tools::keep_analysis_state(request.bazel_head()),
+        &lock_tools::keep_analysis_state(request.bazel_head()),
         false,
         dir,
         false,
@@ -420,7 +420,7 @@ pub(super) fn fill_cargo_lock(
 ) {
     let manifest = env.workspace.join(manifest_of(Ecosystem::Cargo));
     let argv = backend::cargo_run_argv(
-        &crate::exec::lock_tools::keep_analysis_state(request.bazel_head()),
+        &lock_tools::keep_analysis_state(request.bazel_head()),
         &dx_module_bazel::rules_dx_repo(env.workspace),
         &manifest.display().to_string(),
         &["generate-lockfile"],

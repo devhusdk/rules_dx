@@ -1,6 +1,7 @@
 """The Erlang/OTP toolchain hub and cell repository names."""
 
 load("//core:cell_archive.bzl", "cell_repo")
+load("//core:cells.bzl", "compat_cases")
 load(":pins.bzl", "CELLS")
 
 visibility(["//erlang/tests"])
@@ -14,6 +15,11 @@ _HUB_NIF = """cc_library(
 )
 """
 
+def otp_pin(cell):
+    """Returns the JSON of one OTP cell and its runtime closure, as otp_repo reads it."""
+    info = CELLS[cell]
+    return json.encode({field: getattr(info, field) for field in dir(info)})
+
 def nif_header_cases(cells):
     """Returns the hub select cases that map each target cell to its erl_nif header library."""
     cases = {"@rules_dx//erlang/private/toolchain:cell_" + cell: ["@" + cell_repository_name(cell) + "//:erl_nif"] for cell in sorted(cells)}
@@ -22,9 +28,7 @@ def nif_header_cases(cells):
 
 def nif_compatible_cases(cells):
     """Returns the hub select cases that make erl_nif incompatible outside the pinned cells."""
-    cases = {"@rules_dx//erlang/private/toolchain:cell_" + cell: [] for cell in sorted(cells)}
-    cases["//conditions:default"] = ["@platforms//:incompatible"]
-    return cases
+    return compat_cases(["@rules_dx//erlang/private/toolchain:cell_" + cell for cell in sorted(cells)], "erlang")
 
 HEX_BUILD = """load("@rules_dx//erlang/private:app.bzl", "erlang_app")
 

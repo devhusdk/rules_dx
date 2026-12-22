@@ -1,5 +1,7 @@
 """Pure text builders for QML modules, qrc files and package paths."""
 
+load("//core:rlocation.bzl", "repo_relative_path")
+
 visibility("private")
 
 _PUNCTUATION = " !\"#$%&'()*+,.:;<=>?@[\\]^`{|}~"
@@ -59,16 +61,9 @@ def qt_qrc(prefix, entries):
     lines.extend(["  </qresource>", "</RCC>"])
     return "\n".join(lines) + "\n"
 
-def _repo_relative_path(short_path):
-    if short_path.startswith("../"):
-        rest = short_path[3:]
-        slash = rest.find("/")
-        return rest[slash + 1:] if slash >= 0 else ""
-    return short_path
-
 def qt_package_path(short_path, package):
     """Returns a short path relative to its package, or None outside it."""
-    path = _repo_relative_path(short_path)
+    path = repo_relative_path(short_path)
     if package == "":
         return path
     if not path.startswith(package + "/"):

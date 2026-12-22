@@ -1,11 +1,11 @@
 """The ocaml module extension."""
 
 load("//core:lock_repo.bzl", "lock_repo")
-load("//core:pins.bzl", "lock_problems")
+load("//core:pins.bzl", "read_lock")
 load("//core:repo.bzl", "hub_repo")
 load(":archives.bzl", "dist_repo")
 load(":opam.bzl", "pick_annotation")
-load(":pins.bzl", "OCAML_CELLS")
+load(":pins.bzl", "OCAML_CELLS", "OCAML_VERSION")
 load(":repos.bzl", "HUB_NAME", "dist_repository_name", "dune_package_build", "hub_build")
 
 visibility(["//ocaml"])
@@ -21,11 +21,7 @@ def _package_build(mctx, tag, package, annotation):
     return dune_package_build(name, library, str(Label("//ocaml/private/toolchain:dune")), str(Label("//ocaml/private:dune.bzl")), package.get("deps", []))
 
 def _declare_packages(mctx, tag, annotations):
-    text = mctx.read(tag.lock)
-    lock = json.decode(text)
-    problems = lock_problems(lock)
-    if problems:
-        fail("%s %s" % (tag.lock, "; ".join(problems)))
+    lock = read_lock(mctx, tag)
     builds = {}
     for package in lock["packages"]:
         annotation = pick_annotation(package["name"], annotations)
@@ -36,8 +32,13 @@ def _declare_packages(mctx, tag, annotations):
     lock_repo(name = tag.name, lock = json.encode(lock), builds = builds)
 
 def _ocaml_impl(mctx):
-    for cell in sorted(OCAML_CELLS.keys()):
-        dist_repo(name = dist_repository_name(cell), cell = cell)
+    for name, cell in sorted(OCAML_CELLS.items()):
+        dist_repo(
+            name = dist_repository_name(name),
+            emitters = cell.emitters,
+            packages = json.encode(cell.packages),
+            version = OCAML_VERSION,
+        )
     hub_repo(name = HUB_NAME, files = {"BUILD.bazel": hub_build()})
     return mctx.extension_metadata(reproducible = True)
 

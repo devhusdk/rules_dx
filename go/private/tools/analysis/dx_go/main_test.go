@@ -19,8 +19,8 @@ func TestMain(m *testing.M) {
 
 func TestToolName(t *testing.T) {
 	for argv0, want := range map[string]string{
-		"/bin/dx_govet":                   "dx_govet",
-		"out/dx_staticcheck.exe":          "dx_staticcheck",
+		"/bin/dx_golint":                  "dx_golint",
+		"out/dx_gotype.exe":               "dx_gotype",
 		"dx-modfmt":                       "dx_modfmt",
 		"bazel-out/k8-opt-exec/bin/dx_go": "dx_go",
 	} {
@@ -55,10 +55,10 @@ func TestDispatchesOnSubcommand(t *testing.T) {
 	}
 }
 
-func TestSubcommandReachesTheToolInItsChild(t *testing.T) {
+func TestSubcommandLintsOnceForEveryReport(t *testing.T) {
 	dir := t.TempDir()
 	src := filepath.Join(dir, "a.go")
-	if err := os.WriteFile(src, []byte("package p\n\nfunc F() {}\n"), 0o644); err != nil {
+	if err := os.WriteFile(src, []byte("package p\n\nfunc fails() error { return nil }\n\nfunc F(n int) int {\n\tfails()\n\tn = n\n\treturn n\n}\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := json.Marshal(unit.Config{ImportPath: "example.com/p", GoFiles: []string{src}, GOOS: "linux", GOARCH: "amd64"})
@@ -71,12 +71,28 @@ func TestSubcommandReachesTheToolInItsChild(t *testing.T) {
 	}
 	args := os.Args
 	t.Cleanup(func() { os.Args = args })
+	reports := map[string]string{}
+	argv := []string{"/x/dx_go", "dx_golint"}
+	for _, tool := range []string{"errcheck", "govet", "staticcheck"} {
+		reports[tool] = filepath.Join(dir, tool+".json")
+		argv = append(argv, "-"+tool, reports[tool])
+	}
 	var out, errOut bytes.Buffer
-	if code := run([]string{"/x/dx_go", "dx_govet", cfg}, &out, &errOut); code != 0 {
+	if code := run(append(argv, cfg), &out, &errOut); code != 0 {
 		t.Fatalf("code = %d, stderr = %s", code, errOut.String())
 	}
-	if strings.Contains(out.String(), `"error"`) {
-		t.Fatalf("child did not run dx_govet: %s", out.String())
+	for tool, rule := range map[string]string{"errcheck": "errcheck", "govet": "assign", "staticcheck": "SA4018"} {
+		raw, err = os.ReadFile(reports[tool])
+		if err != nil {
+			t.Fatal(err)
+		}
+		var report map[string]map[string][]json.RawMessage
+		if err = json.Unmarshal(raw, &report); err != nil {
+			t.Fatalf("%s report %s: %v", tool, raw, err)
+		}
+		if found := report["example.com/p"]; len(found) != 1 || len(found[rule]) != 1 {
+			t.Errorf("%s: want one %s finding alone, got %s", tool, rule, raw)
+		}
 	}
 }
 

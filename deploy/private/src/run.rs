@@ -1,7 +1,13 @@
+use crate::archive::basename;
+use crate::config::{stderr_line, stdout_line};
 use crate::env_source::names_match;
+use crate::stage::copy_verified;
 use crate::{Env, deploy_outdir, resolve_runfile, resolve_runfile_anchored};
 use alloc::collections::BTreeMap;
+use alloc::fmt;
+use core::error::Error;
 use core::time::Duration;
+use dx_atomic_fs::path_io;
 use dx_path::host::Os;
 use dx_process_core::capture;
 use dx_process_core::capture::Captured;
@@ -91,6 +97,24 @@ impl OwnerGate {
         ))
     }
 
+    pub(crate) fn live_secrets(
+        &self,
+        var: impl Fn(&str) -> String,
+        version: Option<&str>,
+    ) -> Option<Secrets> {
+        if let Some(refusal) = version.and_then(|value| placeholder_refusal(self.tool, value)) {
+            stderr_line(format_args!("{refusal}"));
+            return None;
+        }
+        match self.authorize(var) {
+            Ok(secrets) => Some(secrets),
+            Err(error) => {
+                stderr_line(format_args!("{error}"));
+                None
+            }
+        }
+    }
+
     pub(crate) fn refusal(&self, var: impl Fn(&str) -> String) -> Option<String> {
         let (tool, action, approved) = (self.tool, self.action, self.approved);
         if self.credentials.iter().any(|key| var(key).is_empty()) {
@@ -176,6 +200,37 @@ impl DeployRun {
         self.resolve(rloc).map(Some)
     }
 
+    pub(crate) fn stage_single(
+        &self,
+        file: &Path,
+        dir_name: &str,
+        role: &str,
+        (package, version): (&str, &str),
+    ) -> i32 {
+        let tool = self.tool;
+        let staged = basename(file).and_then(|base| {
+            let dir = self.outdir.join(dir_name);
+            fs::create_dir_all(&dir)?;
+            let dest = dir.join(base);
+            drop(copy_verified(file, &dest)?);
+            Ok(dest)
+        });
+        match staged {
+            Ok(dest) => {
+                stdout_line(format_args!(
+                    "{tool}: staged {package} {version} (build_mode: {})",
+                    deploy_build_mode(&self.env)
+                ));
+                stdout_line(format_args!("  {role}: {}", dest.display()));
+                0
+            }
+            Err(error) => {
+                stderr_line(format_args!("{tool}: {error}"));
+                1
+            }
+        }
+    }
+
     #[inline]
     #[must_use]
     pub fn start(env: &Env, tool: &'static str, pinned: &str, argv: &[String]) -> Option<Self> {
@@ -187,12 +242,8 @@ impl DeployRun {
             return None;
         }
         let outdir = deploy_outdir(env, argv);
-        if fs::create_dir_all(&outdir).is_err() {
-            drop(writeln!(
-                io::stderr(),
-                "{tool}: cannot create {}",
-                outdir.display()
-            ));
+        if let Err(error) = path_io::create_dir_all(&outdir) {
+            drop(writeln!(io::stderr(), "{tool}: {error}"));
             return None;
         }
         Some(Self::new(env.clone(), tool, outdir))
@@ -279,6 +330,34 @@ pub(crate) fn run_publish(cmd: &mut Command) -> Result<Captured, RunError> {
     capture::run_captured(cmd, PUBLISH_TIMEOUT)
 }
 
+pub(crate) fn upload_with_cli(
+    cmd: &mut Command,
+    (tool, cli): (&str, &str),
+    secret: &str,
+    (package, version): (&str, &str),
+) -> i32 {
+    let out = match run_publish(cmd) {
+        Ok(out) => out,
+        Err(error) => {
+            stderr_line(format_args!(
+                "{tool}: {}",
+                pages_redact(&error.to_string(), secret)
+            ));
+            return 1;
+        }
+    };
+    print_redacted(&out, secret);
+    if !out.success() {
+        stderr_line(format_args!(
+            "{tool}: {cli} failed with {}",
+            exit_text(&out)
+        ));
+        return 1;
+    }
+    stdout_line(format_args!("{tool}: uploaded {package} {version}"));
+    0
+}
+
 pub(crate) fn exit_text(out: &Captured) -> String {
     match out.code {
         Some(code) => format!("exit status: {code}"),
@@ -360,28 +439,50 @@ pub(crate) fn tree_bytes(path: &Path) -> io::Result<u64> {
     Ok(total)
 }
 
-pub(crate) fn check_size_budget(
-    tool: &str,
-    what: &str,
-    bytes: u64,
-    budget: u64,
-) -> Result<(), String> {
-    if budget == 0 || bytes <= budget {
-        return Ok(());
-    }
-    Err(format!(
-        "{tool}: {what} is {bytes} bytes, over the size_budget of {budget} bytes"
-    ))
+#[derive(Debug)]
+pub(crate) enum SizeBudgetError {
+    Over { budget: u64, bytes: u64 },
+    Unreadable { path: PathBuf, source: io::Error },
 }
 
-#[inline]
-pub fn check_files_size_budget(paths: &[PathBuf], budget: u64) -> Result<u64, String> {
+impl fmt::Display for SizeBudgetError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::Over { budget, bytes } => write!(
+                f,
+                "deployment: artifacts total is {bytes} bytes, over the size_budget of {budget} bytes"
+            ),
+            Self::Unreadable {
+                ref path,
+                ref source,
+            } => write!(f, "cannot size {}: {source}", path.display()),
+        }
+    }
+}
+
+impl Error for SizeBudgetError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match *self {
+            Self::Over { .. } => None,
+            Self::Unreadable { ref source, .. } => Some(source),
+        }
+    }
+}
+
+pub(crate) fn check_files_size_budget(
+    paths: &[PathBuf],
+    budget: u64,
+) -> Result<u64, SizeBudgetError> {
     let mut bytes = 0;
     for path in paths {
-        bytes +=
-            tree_bytes(path).map_err(|error| format!("cannot size {}: {error}", path.display()))?;
+        bytes += tree_bytes(path).map_err(|source| SizeBudgetError::Unreadable {
+            path: path.clone(),
+            source,
+        })?;
     }
-    check_size_budget("deployment", "artifacts total", bytes, budget)?;
+    if budget != 0 && bytes > budget {
+        return Err(SizeBudgetError::Over { budget, bytes });
+    }
     Ok(bytes)
 }
 
@@ -674,32 +775,33 @@ mod size_budget_tests {
     use core::slice;
 
     #[test]
-    fn check_size_budget_names_both_sizes() {
-        let error = check_size_budget("archive_deploy", "tarball", 2_000_000, 1_000_000)
-            .expect_err("over budget");
-        assert!(error.starts_with("archive_deploy: tarball"), "{error}");
-        assert!(error.contains("2000000 bytes"), "{error}");
-        assert!(error.contains("1000000 bytes"), "{error}");
+    fn check_files_size_budget_fails_a_file_over_the_budget() {
+        let scratch = scratch_dir();
+        let big = scratch.path().join("big.bin");
+        fs::write(&big, [0u8; 2_000]).expect("big");
+        let paths = slice::from_ref(&big);
         assert_eq!(
-            check_size_budget("archive_deploy", "tarball", 1_000_000, 1_000_000),
-            Ok(())
+            check_files_size_budget(paths, 1_000)
+                .expect_err("over budget")
+                .to_string(),
+            "deployment: artifacts total is 2000 bytes, over the size_budget of 1000 bytes"
         );
         assert_eq!(
-            check_size_budget("oci_deploy", "image", 2_000_000, 0),
-            Ok(())
+            check_files_size_budget(paths, 2_000).expect("at budget"),
+            2_000
         );
+        assert_eq!(check_files_size_budget(paths, 0).expect("no budget"), 2_000);
     }
 
     #[test]
-    fn check_files_size_budget_fails_a_two_megabyte_file_over_one_megabyte() {
+    fn check_files_size_budget_names_a_missing_file() {
         let scratch = scratch_dir();
-        let big = scratch.path().join("big.bin");
-        fs::write(&big, vec![0u8; 2_000_000]).expect("big");
-        let error =
-            check_files_size_budget(slice::from_ref(&big), 1_000_000).expect_err("over budget");
-        assert!(error.contains("2000000 bytes"), "{error}");
-        assert!(error.contains("1000000 bytes"), "{error}");
-        assert_eq!(check_files_size_budget(&[big], 2_000_000), Ok(2_000_000));
+        let absent = scratch.path().join("absent.bin");
+        let error = check_files_size_budget(slice::from_ref(&absent), 1).expect_err("absent");
+        assert!(
+            matches!(&error, SizeBudgetError::Unreadable { path, .. } if *path == absent),
+            "{error:?}"
+        );
     }
 
     #[test]

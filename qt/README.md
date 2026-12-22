@@ -1,19 +1,7 @@
 # Qt
 
 This directory helps you build Qt apps with a pinned Qt SDK with rules_dx.
-
-Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
-builds, from `@rules_dx//qt:defs.bzl`.
-`extensions.bzl` holds the module extension: the part you call from
-`MODULE.bazel` to set up toolchains and dependencies.
-The tests live in `tests/`. The [Qt page](https://devhusdk.github.io/rules_dx/docs/languages/qt.html) shows
-setup, every rule and the tools dx runs.
-
-Run the Qt tests from a rules_dx checkout:
-
-```sh
-dx test //qt/...
-```
+The [Qt page](https://devhusdk.github.io/rules_dx/docs/languages/qt.html) shows setup, every rule and the tools dx runs.
 
 ## Quality
 
@@ -384,8 +372,9 @@ and `qt.cell`.
 
 See the [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html).
 
-`qt_cc_binary`, `qt_cc_test` and `qt_bundle` take `platforms`. On a host
-build, they build for the Qt platform of the host, with
+`qt_cc_binary`, `qt_cc_test` and `qt_bundle` take one platform in
+`platforms`, such as `["linux_arm64"]`. Without it, on a host build,
+they build for the Qt platform of the host, with
 `--//cc:compiler=msvc` on Windows. Other Qt targets on Windows need
 `--//cc:compiler=msvc`. Without it, they are incompatible and skipped.
 Other platforms fail analysis and list the supported cells.

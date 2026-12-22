@@ -9,7 +9,7 @@ mod tests {
     use std::path::Path;
 
     use bicep_lock::{Bicep, Registry, references};
-    use dx_lock::{Error, Outcome};
+    use dx_lock::{Error, Outcome, Spec};
     use dx_lock_testing::NoFetch;
 
     const MAIN: &str = "// module old 'br:example.com/old:1'
@@ -39,7 +39,7 @@ module vnet 'br/public:avm/res/network/virtual-network:0.1.0' = {
 
     fn lock(dir: &Path, site: &Site) -> Result<Outcome, Error> {
         let family = hub("bicep").expect("bicep is registered");
-        dx_lock_testing::lock(&Bicep::spec(family), dir, &Bicep::new(site), &NoFetch)
+        dx_lock_testing::lock(&Spec::from(family), dir, &Bicep::new(site), &NoFetch)
     }
 
     #[test]

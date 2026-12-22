@@ -12,7 +12,7 @@ use super::support::merged_runs;
 use super::support::staged_runner;
 use super::support::umbrella_invocation;
 use super::support::umbrella_with_broken_capture;
-use super::support::without_phase_noise;
+use super::support::{collection_failed, without_phase_noise};
 use crate::exec::test_support::Harness;
 use crate::exec::test_support::TYPECHECK_ASPECT;
 use crate::exec::test_support::event;
@@ -102,7 +102,7 @@ fn check_unreadable_capture_fails_the_run() {
     assert_eq!(code, 1i32, "{out}{err}");
     assert_eq!(
         without_phase_noise(&err),
-        "dx: collection_failed: lint sarif capture is unreadable\n",
+        collection_failed("lint sarif capture is unreadable"),
         "{err}"
     );
     assert!(
@@ -143,7 +143,7 @@ fn fix_apply_mode_shares_the_same_capture_collector() {
     assert_eq!(code, 1i32, "{out}{err}");
     assert_eq!(
         without_phase_noise(&err),
-        "dx: collection_failed: lint wrote no sarif capture\n",
+        collection_failed("lint wrote no sarif capture"),
         "{err}"
     );
     assert!(
@@ -172,7 +172,7 @@ fn check_malformed_capture_fails_the_run() {
     assert_eq!(code, 1i32, "{out}{err}");
     assert_eq!(
         without_phase_noise(&err),
-        "dx: collection_failed: lint sarif capture is malformed\n",
+        collection_failed("lint sarif capture is malformed"),
         "{err}"
     );
     assert_eq!(merged_runs(&harness).len(), 1, "{out}");

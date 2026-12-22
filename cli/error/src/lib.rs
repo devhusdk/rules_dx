@@ -1,9 +1,18 @@
+pub mod code;
 pub mod stdio;
+pub mod tool;
 
 use core::error::Error;
 use core::fmt;
 use std::io;
 use std::process::ExitCode;
+
+#[macro_export]
+macro_rules! docs_url {
+    ($page:literal) => {
+        concat!("https://devhusdk.github.io/rules_dx/docs/", $page, ".html")
+    };
+}
 
 pub const EXIT_SUCCESS: i32 = 0;
 pub const EXIT_FAILURE: i32 = 1;
@@ -142,7 +151,13 @@ impl From<DxError> for ExitCode {
 #[inline]
 #[must_use]
 pub fn exit_code(code: i32) -> ExitCode {
-    ExitCode::from(u8::try_from(code).unwrap_or(1))
+    ExitCode::from(exit_byte(Some(code)))
+}
+
+#[inline]
+#[must_use]
+pub fn exit_byte(code: Option<i32>) -> u8 {
+    code.and_then(|code| u8::try_from(code).ok()).unwrap_or(1)
 }
 
 #[cfg(test)]
@@ -192,12 +207,18 @@ mod tests {
     }
 
     #[test]
-    fn exit_code_falls_back_to_failure_outside_u8() {
-        assert_eq!(exit_code(0), ExitCode::from(0));
-        assert_eq!(exit_code(2), ExitCode::from(2));
-        assert_eq!(exit_code(3), ExitCode::from(3));
-        assert_eq!(exit_code(300), ExitCode::from(1));
-        assert_eq!(exit_code(-1), ExitCode::from(1));
+    fn a_failed_exit_never_becomes_a_zero_byte() {
+        for (code, byte) in [
+            (Some(0), 0),
+            (Some(3), 3),
+            (Some(255), 255),
+            (Some(256), 1),
+            (Some(-0x4000_0000), 1),
+            (None, 1),
+        ] {
+            assert_eq!(exit_byte(code), byte, "{code:?}");
+        }
+        assert_eq!(exit_code(256), ExitCode::from(1));
         assert_eq!(ExitCode::from(ErrorKind::Usage), ExitCode::from(2));
     }
 

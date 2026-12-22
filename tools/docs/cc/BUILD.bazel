@@ -9,7 +9,6 @@ exports_files(
         "defs.bzl",
         "extensions.bzl",
         "pins.json",
-        "repos.bzl",
     ],
     visibility = VIS_TOOLS,
 )

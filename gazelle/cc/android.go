@@ -1,7 +1,8 @@
 package cc
 
 import (
-	"sort"
+	"maps"
+	"slices"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
 
@@ -11,11 +12,7 @@ import (
 const androidPlatform = "@platforms//os:android"
 
 func androidAttrs(r *rule.Rule, parsed lexCache, contents map[string][]byte) {
-	names := make([]string, 0, len(contents))
-	for name := range contents {
-		names = append(names, name)
-	}
-	sort.Strings(names)
+	names := slices.Sorted(maps.Keys(contents))
 	libs := make(map[string]bool)
 	unguarded := false
 	entry := false
@@ -37,11 +34,7 @@ func androidAttrs(r *rule.Rule, parsed lexCache, contents map[string][]byte) {
 			entry = true
 		}
 	}
-	linkopts := make([]string, 0, len(libs))
-	for opt := range libs {
-		linkopts = append(linkopts, opt)
-	}
-	sort.Strings(linkopts)
+	linkopts := slices.Sorted(maps.Keys(libs))
 	switch {
 	case unguarded:
 		r.SetAttr("target_compatible_with", []string{androidPlatform})

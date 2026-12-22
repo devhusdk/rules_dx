@@ -15,7 +15,9 @@ test_suite(
     name = "fixture_tests",
     tests = [
         "//flutter/tests/fixtures/negative:missing_font_fails_test",
-        "//flutter/tests/fixtures/negative:unknown_android_abi_fails_test",
+        "//flutter/tests/fixtures/negative:unsupported_android_platform_fails_test",
+        "//flutter/tests/fixtures/sdk_selection:other_sdk_resolves_test",
+        "//flutter/tests/fixtures/sdk_selection:other_sdk_unregistered_test",
     ],
 )
 

@@ -88,25 +88,15 @@ fn parse_eslint_json(
                     tool,
                 });
             }
-            let rule_id = match (message.rule_id.as_ref(), message.fatal) {
-                (Some(rule), _) if !rule.is_empty() => rule.clone(),
-                (Some(_) | None, _) if message.fatal == Some(true) => String::new(),
-                _ => {
-                    return Err(ParseError::Shape {
-                        detail: format!("ignored file {:?}", report.file_path),
-                        tool,
-                    });
-                }
-            };
-            if message.line < 1 || message.column < 1 {
+            if message.fatal == Some(false) {
                 return Err(ParseError::Shape {
-                    detail: format!("bad position {}:{}", message.line, message.column),
+                    detail: format!("ignored file {:?}", report.file_path),
                     tool,
                 });
             }
             let start = TextPosition {
-                line: message.line,
-                column: message.column,
+                line: message.line.max(1),
+                column: message.column.max(1),
             };
             let end = match (message.end_line, message.end_column) {
                 (Some(line), Some(column)) => {
@@ -130,7 +120,7 @@ fn parse_eslint_json(
                 file: checked.to_owned(),
                 finding: Finding {
                     tool_id: tool.to_owned(),
-                    rule_id,
+                    rule_id: message.rule_id.clone().unwrap_or_default(),
                     message: message.message.clone(),
                     severity: eslint_severity(tool, message.severity)?,
                     start,
@@ -213,12 +203,6 @@ mod tests {
                 .err()
                 .is_some()
         );
-        let bad_pos = ESLINT_DIRTY.replace("\"line\":1,\"column\":7", "\"line\":0,\"column\":7");
-        assert!(
-            parse_eslint(bad_pos.as_bytes(), Some(1i32), &["/s/dirty.js"])
-                .err()
-                .is_some()
-        );
         let bad_end = ESLINT_DIRTY.replace(
             "\"endLine\":1,\"endColumn\":16",
             "\"endLine\":0,\"endColumn\":16",
@@ -239,6 +223,38 @@ mod tests {
                 .err()
                 .is_some()
         );
+    }
+
+    #[test]
+    fn eslint_reports_messages_without_a_rule_or_a_full_position() {
+        for (message, expected) in [
+            (
+                r#"{"ruleId":null,"message":"Unused eslint-disable directive (no problems were reported from 'no-console').","line":4,"column":1,"severity":2}"#,
+                (4, 1),
+            ),
+            (
+                r#"{"ruleId":null,"fatal":true,"severity":2,"message":"Parsing error: Declaration or statement expected.","line":3,"column":0}"#,
+                (3, 1),
+            ),
+            (
+                r#"{"ruleId":null,"fatal":true,"severity":2,"message":"Parsing error: Maximum call stack size exceeded"}"#,
+                (1, 1),
+            ),
+            (
+                r#"{"ruleId":null,"fatal":true,"severity":2,"message":"Parsing error: Unexpected token","line":0,"column":7}"#,
+                (1, 7),
+            ),
+        ] {
+            let report = format!(r#"[{{"filePath":"/s/a.ts","messages":[{message}]}}]"#);
+            let findings =
+                parse_eslint(report.as_bytes(), Some(1i32), &["/s/a.ts"]).expect("parsed");
+            assert_eq!(findings.len(), 1, "{message}");
+            let finding = &findings[0].finding;
+            assert_eq!((finding.start.line, finding.start.column), expected);
+            assert_eq!(finding.rule_id, "");
+            assert_eq!(finding.severity, ToolSeverity::Error);
+            assert!(message.contains(&finding.message), "{}", finding.message);
+        }
     }
 
     #[test]

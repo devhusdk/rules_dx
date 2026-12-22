@@ -3,6 +3,7 @@ use dx_adopt::ResolverSet;
 use dx_adopt::SourceTree;
 use dx_adopt::dependency_sets::Ecosystem;
 use dx_exec_core::common::Env;
+use dx_exec_reports::lock_tools;
 use dx_plan::args::GenerateRequest;
 use dx_plan::plan::generate_scope_visits;
 use dx_plan::resolve::ResolvedScope;
@@ -107,7 +108,7 @@ pub(super) fn lock_sets(
     unlocked: &[&str],
     resolved: &ResolvedScope,
 ) {
-    let head = crate::exec::lock_tools::keep_analysis_state(request.bazel_head());
+    let head = lock_tools::keep_analysis_state(request.bazel_head());
     let run_env = backend::resolver_env(env.workspace, &head);
     let run_env_3: Vec<(&str, &str)> = run_env
         .iter()
@@ -123,7 +124,7 @@ pub(super) fn lock_sets(
     let mut resolvers: Vec<&str> = sets_2.iter().map(|set| set.resolver).collect();
     resolvers.sort_unstable();
     resolvers.dedup();
-    let readiness = crate::exec::lock_tools::ready(
+    let readiness = lock_tools::ready(
         env.query_runner,
         env.runner,
         env.workspace,
@@ -133,7 +134,7 @@ pub(super) fn lock_sets(
     );
     for set in sets_2 {
         let launcher = match readiness.get(set.resolver) {
-            Some(&crate::exec::lock_tools::Resolver::Incompatible) => {
+            Some(&lock_tools::Resolver::Incompatible) => {
                 wiring.info(
                     env.err,
                     format!(
@@ -143,14 +144,14 @@ pub(super) fn lock_sets(
                 );
                 continue;
             }
-            Some(crate::exec::lock_tools::Resolver::Unbuilt(detail)) => {
+            Some(lock_tools::Resolver::Unbuilt(detail)) => {
                 wiring.failed(
                     env.err,
                     format!("lock of {} not written: {detail}", set.name),
                 );
                 continue;
             }
-            Some(crate::exec::lock_tools::Resolver::Built(launcher)) => launcher.as_deref(),
+            Some(lock_tools::Resolver::Built(launcher)) => launcher.as_deref(),
             None => None,
         };
         let path = env.workspace.join(&set.dir);
@@ -161,10 +162,10 @@ pub(super) fn lock_sets(
             );
             continue;
         };
-        let argv = crate::exec::lock_tools::run_argv(&head, set.resolver, launcher, dir);
+        let argv = lock_tools::run_argv(&head, set.resolver, launcher, dir);
         let mut set_env = run_env_3.clone();
         if launcher.is_some() {
-            set_env.extend(crate::exec::lock_tools::launcher_env(workspace));
+            set_env.extend(lock_tools::launcher_env(workspace));
         }
         match env.runner.run(&argv, env.workspace, &set_env) {
             Ok(status) if status.code == Some(0i32) => wiring.wrote(),
@@ -174,7 +175,7 @@ pub(super) fn lock_sets(
                     "lock of {} not written: {} exited {}",
                     set.name,
                     set.resolver,
-                    exit_text(status.code)
+                    lock_tools::exit_text(status.code)
                 ),
             ),
             Err(error) => wiring.failed(
@@ -186,8 +187,4 @@ pub(super) fn lock_sets(
             ),
         }
     }
-}
-
-pub(crate) fn exit_text(code: Option<i32>) -> String {
-    code.map_or_else(|| "by signal".to_owned(), |code| code.to_string())
 }

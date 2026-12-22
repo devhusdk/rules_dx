@@ -5,6 +5,8 @@ load("//core/pins:dx_firefox.bzl", "DATA")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":repos.bzl", "artifact_errors", "hub_build")
 
+visibility("private")
+
 def repos_tests(name):
     """Declares the Firefox pin and hub tests."""
     pins = DATA

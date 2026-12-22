@@ -8,11 +8,9 @@ visibility("public")
 TOOLS = {
     "cue": {
         "env": [["CUE_REGISTRY", "none"]],
-        "engine": "split",
         "kind": "file",
         "resources": "light",
         "shard": "cue",
-        "split_typecheck": True,
     },
 }
 

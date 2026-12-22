@@ -3,7 +3,7 @@
 load("//core:canonical.bzl", "strip_canonical")
 load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:platform_key.bzl", "strip_exe")
-load("//core:wrapper.bzl", "DX_UPSTREAM_TAG", "dx_binary_forward_kwargs", "dx_forwarded_test_kwargs", "dx_merge_run_environment", "dx_symlink_executable_name")
+load("//core:wrapper.bzl", "dx_symlink_executable_name")
 load("//core/quality:sources.bzl", "KNOWN_SEMANTIC_FILE_CLASSES", "QualitySourcesInfo")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//core/testing:providers.bzl", "DxSubjectInfo")
@@ -16,41 +16,6 @@ def dx_file_class_checks(classes):
     for file_class in classes:
         checks.append(expect_equal(file_class + " class is known", file_class in KNOWN_SEMANTIC_FILE_CLASSES, True))
     return checks
-
-def dx_forwarder_checks():
-    """Builds shared visibility and test kwarg checks."""
-    return [
-        expect_equal("test kwargs keep manual", dx_forwarded_test_kwargs({"tags": [DX_UPSTREAM_TAG, "cpu:4"]}), {"tags": [DX_UPSTREAM_TAG, "cpu:4"]}),
-        expect_equal("test kwargs forward timeout and flaky", dx_forwarded_test_kwargs({"timeout": "short", "flaky": True}), {"timeout": "short", "flaky": True}),
-        expect_equal("test kwargs forward args", dx_forwarded_test_kwargs({"args": ["--x"]}), {"args": ["--x"]}),
-        expect_equal("test kwargs forward data with args", dx_forwarded_test_kwargs({"args": ["--x"], "data": [":d"]}), {"args": ["--x"], "data": [":d"]}),
-        expect_equal("test kwargs keep data upstream without args", dx_forwarded_test_kwargs({"data": [":d"]}), {}),
-        expect_equal("test kwargs forward env", dx_forwarded_test_kwargs({"env": {"K": "1"}}), {"env": {"K": "1"}}),
-        expect_equal("test kwargs forward env_inherit", dx_forwarded_test_kwargs({"env_inherit": ["HOME"]}), {"env_inherit": ["HOME"]}),
-        expect_equal("test kwargs forward data with env", dx_forwarded_test_kwargs({"env": {"K": "1"}, "data": [":d"]}), {"env": {"K": "1"}, "data": [":d"]}),
-        expect_equal("test kwargs forward toolchains with args", dx_forwarded_test_kwargs({"args": ["$(JAVA)"], "toolchains": [":t"]}), {"args": ["$(JAVA)"], "toolchains": [":t"]}),
-        expect_equal("test kwargs keep toolchains upstream without args or env", dx_forwarded_test_kwargs({"toolchains": [":t"]}), {}),
-        expect_equal(
-            "run environment: wrapper env wins, inherited names union in order",
-            dx_merge_run_environment({"A": "1", "B": "1"}, ["X", "Y"], {"B": "2"}, ["Y", "Z"]),
-            struct(environment = {"A": "1", "B": "2"}, inherited_environment = ["X", "Y", "Z"]),
-        ),
-        expect_equal("test kwargs forward exec_properties", dx_forwarded_test_kwargs({"exec_properties": {"Pool": "gpu"}}), {"exec_properties": {"Pool": "gpu"}}),
-        expect_equal("test kwargs drop other exec group properties", dx_forwarded_test_kwargs({"exec_properties": {"cpp_link.Pool": "c"}}), {}),
-        expect_equal("test kwargs keep test and unprefixed properties", dx_forwarded_test_kwargs({"exec_properties": {"Pool": "a", "test.Pool": "b", "cpp_link.Pool": "c"}}), {"exec_properties": {"Pool": "a", "test.Pool": "b"}}),
-        expect_equal("test kwargs forward exec_compatible_with", dx_forwarded_test_kwargs({"exec_compatible_with": ["@platforms//os:linux"]}), {"exec_compatible_with": ["@platforms//os:linux"]}),
-        expect_equal("test kwargs forward test exec group", dx_forwarded_test_kwargs({"exec_group_compatible_with": {"test": ["@platforms//os:linux"]}}), {"exec_group_compatible_with": {"test": ["@platforms//os:linux"]}}),
-        expect_equal("test kwargs keep other exec groups upstream", dx_forwarded_test_kwargs({"exec_group_compatible_with": {"cpp_link": ["@platforms//os:linux"]}}), {}),
-        expect_equal("test kwargs forward only test exec group", dx_forwarded_test_kwargs({"exec_group_compatible_with": {"test": ["@platforms//os:linux"], "cpp_link": ["@platforms//cpu:x86_64"]}}), {"exec_group_compatible_with": {"test": ["@platforms//os:linux"]}}),
-        expect_equal("test kwargs forward local", dx_forwarded_test_kwargs({"local": True}), {"local": True}),
-        expect_equal("test kwargs keep local False", dx_forwarded_test_kwargs({"local": False}), {"local": False}),
-        expect_equal("binary kwargs forward testonly", dx_binary_forward_kwargs({"testonly": True}), {"testonly": True}),
-        expect_equal("binary kwargs forward args with data", dx_binary_forward_kwargs({"args": ["--x"], "data": [":d"]}), {"args": ["--x"], "data": [":d"]}),
-        expect_equal("binary kwargs forward toolchains with args", dx_binary_forward_kwargs({"args": ["$(JAVA)"], "toolchains": [":t"]}), {"args": ["$(JAVA)"], "toolchains": [":t"]}),
-        expect_equal("binary kwargs keep data upstream without args", dx_binary_forward_kwargs({"data": [":d"]}), {}),
-        expect_equal("binary kwargs drop none args", dx_binary_forward_kwargs({"args": None}), {}),
-        expect_equal("test kwargs empty stays empty", dx_forwarded_test_kwargs({}), {}),
-    ]
 
 DX_COVERAGE_ENV = ["CC_CODE_COVERAGE_SCRIPT", "DX_CC_LLVM_COV", "DX_CC_LLVM_PROFDATA", "DX_COVERAGE_CLANG_OBJECTS", "DX_DATA_LLVM_COV", "DX_DATA_LLVM_OBJECTS", "DX_DATA_LLVM_PROFDATA", "LLVM_COV", "LLVM_PROFDATA"]
 
@@ -221,21 +186,14 @@ def dx_wrapper_forward_observations(package, name, kinds, overrides = None):
         lines.append("file " + label.split(":")[-1] + ".txt")
         for key in sorted(fields.keys()):
             lines.append("field " + key + "=" + fields[key])
-        lines.append("aspect_field aspect_seen=True")
-        lines.append("aspect_field field_count=" + str(len(fields)))
-        lines.append("aspect_field has_subject=True")
-        lines.append("aspect_field subject_label=" + label)
-        lines.append("aspect_field transitive_count=0")
     return "\n".join(lines)
 
-def dx_wrapper_contract_tests(name, file_classes = None, extra_checks = None, include_forwarder_checks = True, wrappers = None, known_gaps = None, **kwargs):
+def dx_wrapper_contract_tests(name, file_classes = None, extra_checks = None, wrappers = None, known_gaps = None, **kwargs):
     """Instantiates one wrapper contract test from shared checks."""
     classes = file_classes if file_classes != None else []
     extras = extra_checks if extra_checks != None else []
     checks = []
     checks.extend(dx_file_class_checks(classes))
-    if include_forwarder_checks:
-        checks.extend(dx_forwarder_checks())
     checks.extend(extras)
     starlark_test(
         name = name,

@@ -2,12 +2,14 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
-load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "target_test")
+load("//core/testing:defs.bzl", "coverage_subject_settings", "expect_contains", "expect_equal", "target_test")
 load("//elixir:repositories.bzl", "hex_package")
-load("//elixir/private:defs.bzl", "COVER_LOAD", "app_sources", "elixir_escript_headers", "helper_first", "nif_priv")
+load("//elixir/private:defs.bzl", "COVER_LOAD", "app_sources", "elixir_escript_headers", "helper_first")
 load("//elixir/private:hex.bzl", "hex_metadata_entry", "hex_tarball_url", _hex_package = "hex_package")
 load("//elixir/private:kwargs.bzl", "elixir_app_kwargs", "elixir_app_mod_entry", "elixir_kwargs")
 load("//elixir/private/lock:hex_repo.bzl", "build_file")
+
+visibility(["//elixir/tests/fixtures/elixir_app/catalog"])
 
 _HEX_PACKAGE = {"deps": ["telemetry"], "name": "plug", "version": "1.16.1"}
 
@@ -21,7 +23,7 @@ def _cover_sources_impl(env, target):
 elixir_cover_sources_test = target_test(
     _cover_sources_impl,
     attrs = {"expect": attr.string_list(doc = "Expected short paths of the covered sources.")},
-    config_settings = {"//command_line_option:collect_code_coverage": True},
+    config_settings = coverage_subject_settings(),
 )
 
 def elixir_wrapper_contract_tests(name):
@@ -52,8 +54,6 @@ def elixir_wrapper_contract_tests(name):
             expect_equal("a helper label is required first", helper_first(["//t:a_test.exs", "//t:test_helper.exs"]), ["//t:test_helper.exs", "//t:a_test.exs"]),
             expect_equal("the coverage load has no double quotes", COVER_LOAD.count('"'), 0),
             expect_equal("srcs without a helper keep their order", helper_first(["b.exs", "a.exs"]), ["b.exs", "a.exs"]),
-            expect_equal("nifs land in priv after globbed and extra files", nif_priv({"extra_priv": ["x.txt"]}, ["//n:nif"], _glob), ["priv/**/*!x.txt", "x.txt", "//n:nif"]),
-            expect_equal("label extra_priv is not excluded from the glob", nif_priv({"extra_priv": ["//p:f"]}, [], lambda patterns, exclude = [], **_k: exclude), ["//p:f"]),
             expect_equal("hex tarballs come from repo.hex.pm", hex_tarball_url("jason", "1.4.4"), "https://repo.hex.pm/tarballs/jason-1.4.4.tar"),
             expect_equal("hex metadata names the release", hex_metadata_entry("version", "1.4.4"), '{<<"version">>,<<"1.4.4">>}.'),
         ],

@@ -1,4 +1,4 @@
-"""Runs the errcheck, gotype, govet and staticcheck drivers over one rules_go package and records their reports."""
+"""Type-checks one rules_go package and lints it once for every errcheck, govet and staticcheck report the policy selects."""
 
 load("@rules_go//go:def.bzl", "GoArchive", "GoInfo")
 load("@rules_go//go/private:providers.bzl", "GoStdLib")
@@ -12,25 +12,7 @@ visibility(["//core/quality", "//go/private/quality"])
 
 GO_TOOLCHAIN_TYPE = "@rules_go//go:toolchain"
 
-_DRIVERS = {
-    "errcheck": "_errcheck",
-    "gotype": "_gotype",
-    "govet": "_govet",
-    "staticcheck": "_staticcheck",
-}
-
-_CONFIG_ARGS = {
-    "errcheck": lambda path: ["-exclude=" + path],
-    "govet": lambda path: ["-config=" + path],
-    "staticcheck": lambda path: ["-config", path],
-}
-
-_MNEMONICS = {
-    "errcheck": "GoErrcheck",
-    "gotype": "GoTypeCheck",
-    "govet": "GoVet",
-    "staticcheck": "GoStaticcheck",
-}
+_LINT_TOOLS = ["errcheck", "govet", "staticcheck"]
 
 GoAnalysisInfo = provider(
     doc = "Reports of the dx Go analysis drivers for one rules_go package.",
@@ -93,13 +75,12 @@ def _bound_configs(target, ctx):
     """Returns the native configs bound to the target, keyed by driver."""
     flags = [ctx.attr._errcheck_config, ctx.attr._govet_config, ctx.attr._staticcheck_config]
     targets = bound_config_targets(ctx.rule.attr, policy_config_targets(ctx.attr._policy[QualityPolicyInfo], flags), str(target.label))
-    return collect_native_configs([], sorted(_CONFIG_ARGS), str(target.label), {name: t[DxNativeConfigInfo] for name, t in targets.items()})
+    return collect_native_configs([], _LINT_TOOLS, str(target.label), {name: t[DxNativeConfigInfo] for name, t in targets.items()})
 
-def _tool_arguments(info, tool):
-    """Returns the driver arguments and extra inputs for one tool and its bound config."""
-    if info == None:
-        return [], depset()
-    return (_CONFIG_ARGS[tool](info.config.path), info.closure)
+def _selected_lint_tools(ctx):
+    """Returns the lint drivers some family of the workspace policy selects."""
+    families = ctx.attr._policy[QualityPolicyInfo].families.values()
+    return [tool for tool in _LINT_TOOLS if any([tool in family.lint for family in families])]
 
 def _go_analysis_impl(target, ctx):
     attrs = ctx.rule.attr
@@ -123,19 +104,12 @@ def _go_analysis_impl(target, ctx):
     exports = []
     own = []
     for dep in archive.direct:
-        if is_test and dep.data.label == own_label:
-            own.append(dep.data)
-            continue
-
         data = dep.data
+        if is_test and data.label == own_label:
+            own.append(data)
+            if data.importpath == importpath + "_test":
+                continue
         if not data.importmap or data.export_file == None:
-            continue
-        package_file[data.importmap] = data.export_file.path
-        exports.append(data.export_file)
-        if data.importpath and data.importpath != data.importmap:
-            import_map[data.importpath] = data.importmap
-    for data in own:
-        if not data.importmap or data.export_file == None or data.importpath == importpath + "_test":
             continue
         package_file[data.importmap] = data.export_file.path
         exports.append(data.export_file)
@@ -161,22 +135,36 @@ def _go_analysis_impl(target, ctx):
     }
     config_file = ctx.actions.declare_file("dx_go_analysis/%s.config.json" % target.label.name)
     ctx.actions.write(config_file, json.encode(config))
-    configs = _bound_configs(target, ctx)
-    reports = {}
-    for tool in sorted(_DRIVERS):
-        report = ctx.actions.declare_file("dx_go_analysis/%s/%s.json" % (tool, target.label.name))
-        (extra_args, extra_inputs) = _tool_arguments(configs.get(tool), tool)
+    package_inputs = depset(sources + [config_file] + ([cgo_go_srcs] if cgo_go_srcs else []), transitive = [depset(exports), stdlib.libs])
+    lint_tools = _selected_lint_tools(ctx)
+    reports = {tool: ctx.actions.declare_file("dx_go_analysis/%s/%s.json" % (tool, target.label.name)) for tool in lint_tools + ["gotype"]}
+    ctx.actions.run(
+        mnemonic = "GoTypeCheck",
+        progress_message = "gotype %{label}",
+        executable = quality_tool_executable(ctx.attr._gotype, "gotype"),
+        arguments = ["-out", reports["gotype"].path, config_file.path],
+        inputs = package_inputs,
+        outputs = [reports["gotype"]],
+        resource_set = dx_heavy_resources,
+        toolchain = None,
+    )
+    if lint_tools:
+        configs = _bound_configs(target, ctx)
+        lint_args = []
+        for tool in lint_tools:
+            lint_args += ["-" + tool, reports[tool].path]
+            if tool in configs:
+                lint_args += ["-" + tool + "-config", configs[tool].config.path]
         ctx.actions.run(
-            mnemonic = _MNEMONICS[tool],
-            progress_message = tool + " %{label}",
-            executable = quality_tool_executable(getattr(ctx.attr, _DRIVERS[tool]), tool),
-            arguments = ["-out", report.path, config_file.path] + extra_args,
-            inputs = depset(sources + [config_file] + ([cgo_go_srcs] if cgo_go_srcs else []), transitive = [depset(exports), stdlib.libs, extra_inputs]),
-            outputs = [report],
+            mnemonic = "GoLint",
+            progress_message = "golint %{label}",
+            executable = quality_tool_executable(ctx.attr._golint, "golint"),
+            arguments = lint_args + [config_file.path],
+            inputs = depset(transitive = [package_inputs] + [configs[tool].closure for tool in lint_tools if tool in configs]),
+            outputs = [reports[tool] for tool in lint_tools],
             resource_set = dx_heavy_resources,
             toolchain = None,
         )
-        reports[tool] = report
     return [GoAnalysisInfo(reports = reports), OutputGroupInfo(**{"dx_" + tool: depset([report]) for tool, report in reports.items()})]
 
 go_analysis_aspect = aspect(
@@ -189,12 +177,10 @@ go_analysis_aspect = aspect(
             default = "//config:workspace",
             providers = [QualityPolicyInfo],
         ),
-        "_errcheck": attr.label(default = "//config:tool_errcheck"),
         "_errcheck_config": attr.label(default = "//config:config_errcheck"),
+        "_golint": attr.label(default = "//config:tool_golint"),
         "_gotype": attr.label(default = "//config:tool_gotype"),
-        "_govet": attr.label(default = "//config:tool_govet"),
         "_govet_config": attr.label(default = "//config:config_govet"),
-        "_staticcheck": attr.label(default = "//config:tool_staticcheck"),
         "_staticcheck_config": attr.label(default = "//config:config_staticcheck"),
     },
     toolchains = [config_common.toolchain_type(GO_TOOLCHAIN_TYPE, mandatory = False)],

@@ -1,5 +1,6 @@
+use dx_atomic_fs::path_io::{self, PathIoError};
 use dx_path::host::Os;
-use std::fs;
+use std::path::Path;
 
 const SYSTEM_IMPORTS: [(&str, &[&str]); 3] = [
     (
@@ -127,7 +128,41 @@ fn missing_imports(image_bytes: &[u8], members: &[String], provides: &[String]) 
     missing
 }
 
-pub(crate) fn check_imports(args: &[String]) -> Result<(), String> {
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum ImportsError {
+    #[error("{}", finding_lines(.0))]
+    Findings(Vec<ImportFinding>),
+    #[error("need at least one <member=path>")]
+    NoMembers,
+    #[error("member {0:?} must be <name=path>")]
+    NotNamePath(String),
+    #[error("{0}")]
+    Read(#[source] PathIoError),
+}
+
+#[derive(Debug, PartialEq, Eq, thiserror::Error)]
+pub(crate) enum ImportFinding {
+    #[error("{member}: not a readable binary image: {source}")]
+    NotImage {
+        member: String,
+        source: dx_binfmt::Error,
+    },
+    #[error("{member}: not shipped and not a system import: {imports:?}")]
+    NotShipped {
+        imports: Vec<String>,
+        member: String,
+    },
+}
+
+fn finding_lines(findings: &[ImportFinding]) -> String {
+    findings
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+pub(crate) fn check_imports(args: &[String]) -> Result<(), ImportsError> {
     let mut checks: Vec<&str> = Vec::new();
     let mut provides: Vec<String> = Vec::new();
     let mut rest = args;
@@ -145,40 +180,44 @@ pub(crate) fn check_imports(args: &[String]) -> Result<(), String> {
     for pair in rest {
         let (name, path) = pair
             .split_once('=')
-            .ok_or_else(|| format!("member {pair:?} must be <name=path>"))?;
+            .ok_or_else(|| ImportsError::NotNamePath(pair.clone()))?;
         members.push((name, path));
     }
     if members.is_empty() {
-        return Err("need at least one <member=path>".to_owned());
+        return Err(ImportsError::NoMembers);
     }
     let shipped: Vec<String> = members
         .iter()
         .map(|member| member.0.rsplit('/').next().unwrap_or_default().to_owned())
         .collect();
-    let mut problems = Vec::new();
+    let mut findings = Vec::new();
     for member in &members {
         let (name, path) = *member;
         if !checks.is_empty() && !checks.contains(&name) {
             continue;
         }
-        let bytes = fs::read(path).map_err(|error| format!("cannot read {path}: {error}"))?;
+        let bytes = path_io::read(Path::new(path)).map_err(ImportsError::Read)?;
         if !checks.is_empty()
-            && let Err(error) = dx_binfmt::inspect(&bytes)
+            && let Err(source) = dx_binfmt::inspect(&bytes)
         {
-            problems.push(format!("{name}: not a readable binary image: {error}"));
+            findings.push(ImportFinding::NotImage {
+                member: name.to_owned(),
+                source,
+            });
             continue;
         }
         let missing = missing_imports(&bytes, &shipped, &provides);
         if !missing.is_empty() {
-            problems.push(format!(
-                "{name}: not shipped and not a system import: {missing:?}"
-            ));
+            findings.push(ImportFinding::NotShipped {
+                imports: missing,
+                member: name.to_owned(),
+            });
         }
     }
-    if problems.is_empty() {
+    if findings.is_empty() {
         Ok(())
     } else {
-        Err(problems.join("\n"))
+        Err(ImportsError::Findings(findings))
     }
 }
 
@@ -186,7 +225,7 @@ pub(crate) fn check_imports(args: &[String]) -> Result<(), String> {
 mod tests {
     use super::*;
     use dx_testing::cli::strings;
-    use std::path::Path;
+    use std::fs;
 
     fn le(value: u64, width: usize) -> Vec<u8> {
         (0..width)
@@ -394,11 +433,42 @@ mod tests {
         ])
         .unwrap_err();
         assert!(
-            error.starts_with("_core.pyd: not a readable binary image: "),
-            "{error}"
+            matches!(
+                &error,
+                ImportsError::Findings(findings)
+                    if matches!(findings.as_slice(), [ImportFinding::NotImage { member: named, .. }] if named == "_core.pyd")
+            ),
+            "{error:?}"
         );
-        assert!(!error.contains("NOTICE"), "{error}");
-        assert_eq!(check_imports(&[member("NOTICE", &notes)]), Ok(()));
+        check_imports(&[member("NOTICE", &notes)]).expect("a plain file passes unchecked");
+    }
+
+    #[test]
+    fn imports_errors_name_the_member_and_its_imports() {
+        let findings = ImportsError::Findings(vec![
+            ImportFinding::NotImage {
+                member: "a.so".to_owned(),
+                source: dx_binfmt::Error("cut short".to_owned()),
+            },
+            ImportFinding::NotShipped {
+                imports: strings(&["libqt.so.6"]),
+                member: "app".to_owned(),
+            },
+        ]);
+        assert_eq!(
+            findings.to_string(),
+            "a.so: not a readable binary image: cut short\napp: not shipped and not a system import: [\"libqt.so.6\"]"
+        );
+        assert_eq!(
+            check_imports(&strings(&["NOTICE"]))
+                .unwrap_err()
+                .to_string(),
+            "member \"NOTICE\" must be <name=path>"
+        );
+        assert_eq!(
+            check_imports(&[]).unwrap_err().to_string(),
+            "need at least one <member=path>"
+        );
     }
 
     #[test]

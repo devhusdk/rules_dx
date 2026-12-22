@@ -16,5 +16,9 @@ name = "collect_native"
 path = "src/main.rs"
 
 [[test]]
+name = "collect_process_test"
+path = "tests/collect_process_test.rs"
+
+[[test]]
 name = "gcov_native_test"
 path = "tests/gcov_native_test.rs"

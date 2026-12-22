@@ -45,7 +45,7 @@ _lint_platform_subject = platform_subject_rule([real_cc_lint_aspect], [OutputGro
 
 def _objc_header_tidy_impl(env, target):
     """Checks clang_tidy on an Objective-C target whose sources are not opted in drops its header-only stage."""
-    asserts.false(env, OutputGroupInfo in target and hasattr(target[OutputGroupInfo], "dx_results"), "a header-only clang_tidy stage has no diagnostics to plan")
+    asserts.equals(env, [], target[OutputGroupInfo].dx_results.to_list(), "a header-only clang_tidy stage has no diagnostics to plan")
 
 _objc_header_tidy_test = target_test(_objc_header_tidy_impl)
 

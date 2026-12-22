@@ -16,7 +16,7 @@ resolved_cc_toolchain(
     name = "android_device_cc",
     exec_host = "@rules_dx//android:llvm_readelf",
     expected = "ndk-device-android",
-    platform = "@rules_dx//android:android_device",
+    platform = "@rules_dx//platforms:android_arm64",
 )
 
 resolved_cc_toolchain(
@@ -34,7 +34,7 @@ resolved_cc_toolchain(
     name = "ios_sim_arm64_cc_without_preset",
     exec_host = ":macos_arm64_host",
     expected = APPLE_SUPPORT_TOOLCHAIN_ID,
-    platform = "@rules_dx//apple:ios_sim_arm64",
+    platform = "@rules_dx//platforms:ios_sim_arm64",
     preset = False,
     # Why: dx aspects on this target would inherit preset = False and find no Rust toolchain for their tools, so :without_preset builds it.
     tags = ["manual"],

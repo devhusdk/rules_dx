@@ -88,24 +88,14 @@ file logo.txt
 file sprite.bin
 field count=2
 field paths=generated/sprite.bin,logo.txt
-field processor=
-aspect_field aspect_seen=True
-aspect_field field_count=3
-aspect_field has_subject=True
-aspect_field subject_label=//deploy/private:resources_demo_plain
-aspect_field transitive_count=0"""
+field processor="""
 
 EXPECTED_RESOURCES_PROCESSED_OBSERVATIONS = """subject //deploy/private:resources_demo_processed
 file logo.txt
 file sprite.bin
 field count=2
 field paths=generated/sprite.bin,logo.txt
-field processor=//deploy/private:resources_demo_processor
-aspect_field aspect_seen=True
-aspect_field field_count=3
-aspect_field has_subject=True
-aspect_field subject_label=//deploy/private:resources_demo_processed
-aspect_field transitive_count=0"""
+field processor=//deploy/private:resources_demo_processor"""
 
 def resources_plain_analysis_tests(name):
     starlark_test(

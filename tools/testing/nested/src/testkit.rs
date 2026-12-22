@@ -78,8 +78,18 @@ pub(crate) fn exited_unreaped(pid: u32) {
 }
 
 pub(crate) fn held(args: &[&str]) -> Child {
+    held_by(&mut probe_command(&[&["hold"][..], args].concat()))
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) fn outlives_its_main_thread(workspace: &Path) -> Child {
+    let flag = format!("--workspace_directory={}", workspace.display());
+    held_by(probe_command(&["linger", &flag]).current_dir(workspace))
+}
+
+fn held_by(command: &mut Command) -> Child {
     use std::io::BufRead as _;
-    let mut child = probe_command(&[&["hold"][..], args].concat())
+    let mut child = command
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()

@@ -2,8 +2,10 @@ use super::{
     RunMode, SetDetail, record_backend_error, record_named, runner_status, unavailable_message,
 };
 use crate::staged::{StagedError, ToolRun, run_staged_core, write_outputs};
+use crate::step;
 use alloc::collections::BTreeMap;
 use dx_adopt::dependency_sets::{self, Ecosystem, ResolvedSet, ResolvedTarget, Selection};
+use dx_error::code::ErrorCode;
 use dx_exec_core::common::{
     Env, check_stdout_write, dependency_sets_failed, emit_built, frozen_summary, network_env,
     offline_summary, windows_env,
@@ -257,14 +259,14 @@ fn run_configured_target(
     };
     let bazel = runs.iter().any(|run| backend::runs_bazel(&run.argv));
     let guarded = (mode == RunMode::Check && bazel).then(|| CheckGuard::take(workspace, set));
-    let launched = launch_all(runner, workspace, &runs);
-    let check_exited_nonzero = mode == RunMode::Check
-        && matches!(&launched, Ok(status) if status.code.is_some_and(|code| code != 0i32));
+    let failure = launch_all(runner, workspace, &runs);
+    let check_exited_nonzero =
+        mode == RunMode::Check && failure.as_ref().is_some_and(|failed| failed.exited);
     let ok = match mode {
         RunMode::Update => (SetStatus::Updated, success_line(set, &target.request)),
         RunMode::Check => (SetStatus::Current, current_line(set)),
     };
-    let (status, mut message) = runner_status(launched, verb, &set.name, ok);
+    let (status, mut message) = runner_status(failure.as_ref(), verb, &set.name, ok);
     if let Some(wrote) = guarded.and_then(|guard| guard.restore(workspace)) {
         record_check_wrote(attempted, details, set, verb, &wrote);
         return;
@@ -295,15 +297,13 @@ fn launch_all(
     runner: &dyn dx_process::Runner,
     workspace: &Path,
     runs: &[Run],
-) -> io::Result<dx_process::ChildStatus> {
-    let mut launched = Ok(dx_process::ChildStatus::exited(0));
-    for run in runs {
-        launched = launch(runner, workspace, &run.argv, &run.env);
-        if !matches!(&launched, Ok(status) if status.code == Some(0i32)) {
-            break;
-        }
-    }
-    launched
+) -> Option<step::Failure> {
+    runs.iter().find_map(|run| {
+        step::failure(
+            &step::label(&run.argv),
+            &launch(runner, workspace, &run.argv, &run.env),
+        )
+    })
 }
 
 fn record_check_wrote(
@@ -326,7 +326,7 @@ fn record_check_wrote(
         ),
     );
     if let Some(detail) = details.get_mut(&set.name) {
-        detail.failure_code = Some("check_wrote");
+        detail.failure_code = Some(ErrorCode::CheckWrote.name());
     }
 }
 
@@ -382,7 +382,13 @@ fn precheck(workspace: &Path, set: &ResolvedSet, mode: RunMode) -> Option<(SetSt
             format!("failed to {verb} {}: {error}{create}", set.name),
         ));
     }
-    if let Err(error) = dependency_sets::check_backend_settings(workspace, set) {
+    if let Err(error) = dependency_sets::check_backend_settings(workspace, set)
+        && (mode == RunMode::Check
+            || !matches!(
+                error,
+                dependency_sets::DependencySetsError::StaleLock { .. }
+            ))
+    {
         return Some((
             settings_status(&error),
             format!("cannot {verb} {}: {error}", set.name),
@@ -423,9 +429,7 @@ const fn settings_status(error: &dependency_sets::DependencySetsError) -> SetSta
         | dependency_sets::DependencySetsError::NoOwningSet { .. }
         | dependency_sets::DependencySetsError::MissingFile { .. }
         | dependency_sets::DependencySetsError::OutsideWorkspace { .. }
-        | dependency_sets::DependencySetsError::StaleJuliaLock { .. }
-        | dependency_sets::DependencySetsError::StaleCpanLock { .. }
-        | dependency_sets::DependencySetsError::StaleCabalLock { .. }
+        | dependency_sets::DependencySetsError::StaleLock { .. }
         | dependency_sets::DependencySetsError::InvalidRepository { .. }
         | dependency_sets::DependencySetsError::Hubs { .. } => SetStatus::Failed,
     }
@@ -620,8 +624,8 @@ fn run_staged(
         },
     };
     let guarded = (mode == RunMode::Check).then(|| CheckGuard::take(workspace, set));
-    let launched = launch_all(runner, workspace, &run.refresh);
-    let (status, message) = runner_status(launched, verb, &set.name, ok);
+    let failure = launch_all(runner, workspace, &run.refresh);
+    let (status, message) = runner_status(failure.as_ref(), verb, &set.name, ok);
     if let Some(wrote) = guarded.and_then(|guard| guard.restore(workspace)) {
         record_check_wrote(attempted, details, set, verb, &wrote);
         return;

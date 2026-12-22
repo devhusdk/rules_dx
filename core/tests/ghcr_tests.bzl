@@ -1,7 +1,9 @@
 """Unit tests for the ghcr.io token helpers."""
 
-load("//core:ghcr.bzl", "ghcr_headers", "ghcr_pull_scope")
+load("//core:ghcr.bzl", "ghcr_headers")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
+
+visibility("private")
 
 def _fake_rctx(token_json):
     calls = []
@@ -36,16 +38,5 @@ def ghcr_unit_tests(name, size):
         name = name,
         size = size,
         mode = "unit",
-        checks = [
-            expect_equal(
-                "blob scope",
-                ghcr_pull_scope("https://ghcr.io/v2/homebrew/core/swift-format/blobs/sha256:a4890bc5"),
-                "repository:homebrew/core/swift-format:pull",
-            ),
-            expect_equal(
-                "manifest scope",
-                ghcr_pull_scope("https://ghcr.io/v2/o/app/manifests/1.0"),
-                "repository:o/app:pull",
-            ),
-        ] + _headers_checks(),
+        checks = _headers_checks(),
     )

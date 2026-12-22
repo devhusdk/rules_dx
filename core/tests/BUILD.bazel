@@ -4,12 +4,10 @@ load("//cc:defs.bzl", "cc_binary", "cc_test")
 load("//core:failure_test.bzl", "failure_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:defs.bzl", "starlark_test")
-load("//core/tests/fixtures/starlark_futures:aspect_subjects.bzl", "aspect_group", "aspect_leaf")
 load("//core/tests/fixtures/starlark_futures:config_subjects.bzl", "config_group", "config_leaf")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":analysis_tests.bzl", "runner_shape_tests", "subject_analysis_tests")
 load(":analysistest_coverage_tests.bzl", "analysistest_coverage_tests")
-load(":aspect_tests.bzl", "aspect_subject_tests")
 load(":build_text_tests.bzl", "build_text_tests")
 load(":cells_tests.bzl", "cells_tests")
 load(":config_tests.bzl", "config_subject_tests")
@@ -23,6 +21,7 @@ load(":hermetic_launcher_tests.bzl", "hermetic_launcher_tests")
 load(":hub_tests.bzl", "hub_tests")
 load(":jammy_runtime_tests.bzl", "jammy_runtime_tests")
 load(":license_tests.bzl", "license_tests")
+load(":limit_gate_tests.bzl", "limit_gate_tests")
 load(":lock_check_tests.bzl", "lock_check_tests")
 load(":lock_hub_tests.bzl", "lock_hub_tests")
 load(":native_coverage_tests.bzl", "native_coverage_tests")
@@ -30,18 +29,19 @@ load(":native_test_tests.bzl", "native_test_tests")
 load(":no_coverage_tests.bzl", "no_coverage_build_scripts_test", "no_coverage_tests")
 load(":packaging_tests.bzl", "packaging_unit_tests")
 load(":pins_tests.bzl", "pins_tests")
-load(":platform_tests.bzl", "host_build_tests", "platform_constraints_tests", "platform_probe_tests", "platforms_transition_tests")
+load(":platform_tests.bzl", "host_build_tests", "platform_constraints_tests", "platform_labels_tests", "platform_probe_tests", "platforms_transition_tests")
+load(":proto_tests.bzl", "proto_unit_tests")
 load(":repo_tests.bzl", "repo_unit_tests")
-load(":root_only_tests.bzl", "root_only_tests")
 load(":seven_zip_tests.bzl", "seven_zip_tests")
 load(":sh_launcher_tests.bzl", "sh_launcher_tests")
 load(":subject.bzl", "example_subject")
 load(":thin_compare.bzl", "thin_demo_executable_forward", "thin_demo_library_forward")
 load(":toolchain_tests.bzl", "toolchain_tests")
 load(":warnings_tests.bzl", "warnings_tests")
+load(":wasi_test_tests.bzl", "wasi_test_tests")
 load(":wrapper_data_cfg_tests.bzl", "wrapper_data_cfg_tests")
 load(":wrapper_forward_fixture.bzl", "wrapper_forward_fixtures", "wrapper_forward_tests")
-load(":wrapper_tests.bzl", "fuzz_bench_kwargs_tests", "wrapper_forward_spec_tests", "wrapper_kwarg_hooks_tests", "wrapper_optional_forward_tests", "wrapper_resource_tags_tests", "wrapper_shape_kwargs_tests", "wrapper_symlink_naming_tests")
+load(":wrapper_tests.bzl", "fuzz_bench_kwargs_tests", "wrapper_forward_spec_tests", "wrapper_kwarg_hooks_tests", "wrapper_resource_tags_tests", "wrapper_shape_kwargs_tests", "wrapper_symlink_naming_tests")
 
 fuzz_binary_tests(name = "fuzz_binary_tests")
 
@@ -49,21 +49,6 @@ example_subject(
     name = "subject_under_test",
     left = 40,
     right = 2,
-)
-
-aspect_leaf(
-    name = "aspect_leaf_under_test",
-    left = 19,
-    right = 23,
-)
-
-aspect_group(
-    name = "aspect_group_under_test",
-    note = "group-note",
-    deps = [
-        ":aspect_leaf_under_test",
-        ":subject_under_test",
-    ],
 )
 
 config_leaf(
@@ -109,12 +94,9 @@ entry_tests(name = "entry")
 
 exec_gate_tests(name = "exec_gate")
 
-license_tests(name = "license")
+limit_gate_tests(name = "limit_gate")
 
-root_only_tests(
-    name = "root_only",
-    size = "small",
-)
+license_tests(name = "license")
 
 seven_zip_tests(name = "seven_zip")
 
@@ -145,13 +127,13 @@ analysistest_coverage_tests(name = "analysistest_coverage")
 
 runner_shape_tests(name = "runner_shape_analysis")
 
-aspect_subject_tests(name = "aspect_subject_analysis")
-
 config_subject_tests(name = "config_subject_analysis")
 
 platform_constraints_tests(name = "platform_constraints_unit")
 
 host_build_tests(name = "host_build_unit")
+
+platform_labels_tests(name = "platform_labels_unit")
 
 platform_probe_tests(name = "platform_probe_analysis")
 
@@ -160,6 +142,8 @@ platforms_transition_tests(name = "platforms_transition_analysis")
 fixture_execution_tests(name = "fixture_execution")
 
 packaging_unit_tests(name = "packaging_unit")
+
+proto_unit_tests(name = "proto_unit")
 
 harness_link_tests(name = "harness_link")
 
@@ -176,13 +160,12 @@ starlark_test(
     name = "warnings_parity",
     file_checks = {
         "//cc/private:defs.bzl": "dx_warnings_as_errors(",
-        "//csharp/private:kwargs.bzl": "dx_warnings_as_errors(",
         "//d/private:kwargs.bzl": "dx_warnings_flags(",
         "//dart/private:defs.bzl": "dx_without_warnings_attr(",
+        "//dotnet/private:wrapper.bzl": "dx_warnings_as_errors(",
         "//elixir/private:kwargs.bzl": "dx_warnings_as_errors(",
         "//erlang/private:kwargs.bzl": "dx_warnings_as_errors(",
         "//fortran/private:kwargs.bzl": "dx_warnings_as_errors(",
-        "//fsharp/private:kwargs.bzl": "dx_warnings_as_errors(",
         "//go/private:defs.bzl": "dx_warnings_flags(",
         "//haskell/private:kwargs.bzl": "dx_warnings_as_errors(",
         "//java/private:kwargs.bzl": "dx_warnings_as_errors(",
@@ -207,8 +190,6 @@ wrapper_forward_spec_tests(
 fuzz_bench_kwargs_tests(name = "fuzz_bench_kwargs")
 
 wrapper_kwarg_hooks_tests(name = "wrapper_kwarg_hooks")
-
-wrapper_optional_forward_tests(name = "wrapper_optional_forward")
 
 wrapper_resource_tags_tests(name = "wrapper_resource_tags")
 
@@ -249,21 +230,6 @@ failure_test(
     target = ":thin_demo_missing_executable",
 )
 
-starlark_test(
-    name = "empty_ignored_observation",
-    expected_observations = "subject //core/tests:subject_under_test",
-    ignored_observations = [""],
-    mode = "analysis",
-    subjects = [":subject_under_test"],
-    tags = ["manual"],
-)
-
-failure_test(
-    name = "empty_ignored_observation_test",
-    expected_failure_substring = "ignored_observations holds an empty prefix",
-    target = ":empty_ignored_observation",
-)
-
 filegroup(
     name = "wrapper_forward_hint",
     srcs = [],
@@ -301,41 +267,7 @@ bool_flag(
 
 wrapper_data_cfg_tests(name = "wrapper_data_cfg")
 
-test_suite(
-    name = "all",
-    tests = [
-        ":aspect_subject_analysis",
-        ":config_subject_analysis",
-        ":empty_ignored_observation_test",
-        ":exec_group_forwarder_analysis",
-        ":fixture_execution",
-        ":fuzz_bench_kwargs",
-        ":fuzz_binary_tests",
-        ":harness_link",
-        ":hermetic_launcher",
-        ":license",
-        ":lock_check",
-        ":packaging_unit",
-        ":repo_unit",
-        ":runner_shape_analysis",
-        ":subject_analysis",
-        ":thin_demo_missing_executable_test",
-        ":thin_demo_missing_provider_test",
-        ":warnings",
-        ":wrapper_data_cfg",
-        ":wrapper_forward_contract",
-        ":wrapper_forward_contract_forward",
-        ":wrapper_forward_contract_golden_pin",
-        ":wrapper_forward_contract_lossy",
-        ":wrapper_forward_spec",
-        ":wrapper_forward_test",
-        ":wrapper_kwarg_hooks",
-        ":wrapper_optional_forward",
-        ":wrapper_resource_tags",
-        ":wrapper_shape_kwargs",
-        ":wrapper_symlink_naming",
-    ],
-)
+wasi_test_tests(name = "wasi_test")
 
 real_source_target(
     name = "corpus_starlark",
@@ -344,11 +276,11 @@ real_source_target(
         "BUILD.bazel",
         "analysis_tests.bzl",
         "analysistest_coverage_tests.bzl",
-        "aspect_tests.bzl",
         "build_text_tests.bzl",
         "cells_tests.bzl",
         "config_tests.bzl",
         "direct_sources.bzl",
+        "entry_point.bzl",
         "entry_tests.bzl",
         "exec_tests.bzl",
         "execution_tests.bzl",
@@ -356,6 +288,7 @@ real_source_target(
         "ghcr_tests.bzl",
         "jammy_runtime_tests.bzl",
         "license_tests.bzl",
+        "limit_gate_tests.bzl",
         "lock_check_tests.bzl",
         "lock_hub_tests.bzl",
         "native_coverage_tests.bzl",
@@ -363,14 +296,15 @@ real_source_target(
         "no_coverage_tests.bzl",
         "packaging_tests.bzl",
         "pins_tests.bzl",
+        "proto_tests.bzl",
         "repo_tests.bzl",
-        "root_only_tests.bzl",
         "seven_zip_tests.bzl",
         "sh_launcher_tests.bzl",
         "subject.bzl",
         "thin_compare.bzl",
         "toolchain_tests.bzl",
         "warnings_tests.bzl",
+        "wasi_test_tests.bzl",
         "wrapper_data_cfg_tests.bzl",
         "wrapper_forward_fixture.bzl",
         "wrapper_tests.bzl",
@@ -394,7 +328,7 @@ starlark_test(
         "//erlang/private/quality:erlc.bzl": "resource_set = dx_medium_resources",
         "//dotnet/private/quality:fsc.bzl": "resource_set = dx_heavy_resources",
         "//dotnet/private/quality:roslyn.bzl": "resource_set = dx_heavy_resources",
-        "//core/quality:real_core.bzl": "resource_set = real_quality_resource_set(",
+        "//core/quality:real_core.bzl": "resource_set = dx_quality_resource_set(",
     },
     mode = "execution",
 )

@@ -96,6 +96,26 @@ rust_binary(
     ],
 )
 
+rust_test(
+    name = "row_tests_test",
+    size = "small",
+    srcs = ["src/row_tests_test.rs"],
+    crate_name = "row_tests_test",
+    crate_root = "src/row_tests_test.rs",
+    data = [
+        ":row_tests",
+        "//tools/testing/stub_tool",
+    ],
+    env = {
+        "DX_ROW_TESTS": "$(rlocationpath :row_tests)",
+        "DX_STUB_TOOL": "$(rlocationpath //tools/testing/stub_tool)",
+    },
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
+)
+
 real_source_target(
     name = "corpus_starlark",
     starlark_srcs = [

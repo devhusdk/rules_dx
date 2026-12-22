@@ -1,9 +1,12 @@
 """Rust documentation shard aspect."""
 
 load("@rules_rust//rust:defs.bzl", _rust_common = "rust_common")
+load("//core/quality:sources.bzl", "language_helper_admits")
 load("//tools/docs:shard_files.bzl", "docs_shard_files_rule")
 load("//tools/docs/ir:shard.bzl", "DocsShardInfo")
 load("//tools/docs/rust:defs.bzl", "RUSTDOC_TOOLCHAIN_TYPE", "rust_doc_inputs_aspect", "rust_shard_action")
+
+visibility(["//core/quality/testdata", "//tools/docs/ir/ir"])
 
 _RUST_DOCS_TOOLCHAIN = str(Label("@rules_rust//rust:toolchain_type"))
 _CC_DOCS_TOOLCHAIN = "@bazel_tools//tools/cpp:toolchain_type"
@@ -32,6 +35,7 @@ def _real_rust_docs_aspect_impl(target, ctx):
 real_rust_docs_aspect = aspect(
     implementation = _real_rust_docs_aspect_impl,
     doc = "Puts the Rust docs shard of a target in dx_results and dx_docs_shards.",
+    propagation_predicate = language_helper_admits("rust"),
     attrs = {
         "_extract": attr.label(
             cfg = "exec",

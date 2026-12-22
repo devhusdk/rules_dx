@@ -152,7 +152,7 @@ impl Probe {
         let workspace = base.join("ws");
         let bin = base.join("bin");
         let tmp = base.join("tmp");
-        for dir in [&workspace, &bin, &tmp, &workspace.join(".dx")] {
+        for dir in [&workspace, &bin, &tmp] {
             fs::create_dir_all(dir).expect("probe dir");
         }
         fs::write(
@@ -160,7 +160,6 @@ impl Probe {
             dx_cli_testing::SAMPLE_MODULE,
         )
         .expect("module");
-        fs::write(workspace.join(".dx/pins"), "0.0.0\n").expect("pin");
         fs::write(workspace.join("BUILD.bazel"), "").expect("build file");
         fs::create_dir_all(workspace.join("src")).expect("src");
         fs::write(workspace.join("src/main.rs"), "fn main() {}\n").expect("source");

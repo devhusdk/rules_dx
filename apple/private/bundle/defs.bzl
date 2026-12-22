@@ -15,9 +15,10 @@ _GROUPED_RESOURCES = (".alticon", ".atlas", ".bundle", ".icon", ".lproj", ".mlpa
 
 SIGNING_CERTIFICATE = str(Label("@rules_apple//apple/build_settings:signing_certificate_name"))
 
-CC_COMPILER = str(Label("//cc:compiler"))
-
-XCODE_CC = {CC_COMPILER: "llvm"}
+XCODE_CC = {
+    str(Label("//cc:compiler")): "llvm",
+    str(Label("//cc:target_compiler")): "",
+}
 
 def display(label):
     """Returns a label as users write it in their own repository."""
@@ -160,5 +161,5 @@ def _adhoc_signing_impl(_settings, _attr):
 adhoc_signing_transition = transition(
     implementation = _adhoc_signing_impl,
     inputs = [],
-    outputs = [CC_COMPILER, SIGNING_CERTIFICATE],
+    outputs = XCODE_CC.keys() + [SIGNING_CERTIFICATE],
 )

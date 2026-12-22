@@ -791,6 +791,15 @@ mod tests {
         assert_eq!(validate(&result), Err(Error::BuildDepWithPath { index: 0 }));
 
         diagnostic = valid();
+        diagnostic.message.clear();
+        result = sample();
+        result.terminal_diagnostics = vec![diagnostic];
+        assert_eq!(
+            validate(&result),
+            Err(Error::EmptyDiagnosticMessage { index: 0 })
+        );
+
+        diagnostic = valid();
         diagnostic.tool_id.clear();
         result = sample();
         result.terminal_diagnostics = vec![diagnostic];

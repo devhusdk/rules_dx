@@ -161,7 +161,7 @@ fn docs_with_a_site_writes_no_index() {
     harness.raw_bep = Some(shards_bep(&harness, true));
     let (code, out, err) = harness.run(&["docs", "--output=text"]);
     assert_eq!(code, 0i32, "{out}{err}");
-    assert!(!harness.workspace.join(".dx/local/docs").exists());
+    assert!(!harness.workspace.join(".cache/dx/docs").exists());
 }
 
 #[test]
@@ -170,7 +170,7 @@ fn docs_without_shards_or_sites_exits_zero() {
     harness.raw_bep = Some(Vec::new());
     let (code, out, err) = harness.run(&["docs", "--output=text"]);
     assert_eq!(code, 0i32, "{out}{err}");
-    assert!(!harness.workspace.join(".dx/local/docs").exists());
+    assert!(!harness.workspace.join(".cache/dx/docs").exists());
 }
 
 fn script_site_tree(harness: &mut Harness, rel: &str) {

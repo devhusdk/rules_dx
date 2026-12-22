@@ -846,7 +846,7 @@ fn advisory_loader_rejects_unusable_advisory_data() {
         let harness = Harness::new(&format!("advisory-unusable-{variant}"));
         let cached = harness
             .workspace
-            .join(format!(".dx/local/advisory/{TEST_AUDIT_TODAY}/cargo.json"));
+            .join(format!(".cache/dx/advisory/{TEST_AUDIT_TODAY}/cargo.json"));
         match variant {
             "directory" => fs::create_dir_all(&cached).expect("directory snapshot"),
             "invalid-json" => write_advisory(&harness, "cargo", "{"),
@@ -1446,10 +1446,10 @@ fn audit_errors_stay_typed_with_stable_display() {
     assert_eq!(
         AuditError::AdvisoryUtf8 {
             set: "cargo".to_owned(),
-            rel: ".dx/local/advisory/cargo.json".to_owned(),
+            rel: ".cache/dx/advisory/cargo.json".to_owned(),
         }
         .to_string(),
-        "could not obtain current advisory data for cargo: .dx/local/advisory/cargo.json is not valid UTF-8"
+        "could not obtain current advisory data for cargo: .cache/dx/advisory/cargo.json is not valid UTF-8"
     );
     assert_eq!(
         AuditError::AdvisoryParse {
@@ -1507,7 +1507,7 @@ fn audit_security_and_offline_errors_are_typed() {
     assert!(matches!(missing, AuditError::OfflineRequired { .. }));
     assert_eq!(
         missing.to_string(),
-        "no advisory data on disk for cargo: no cargo advisories under .dx/local/advisory (run once without --offline to download it)"
+        "no advisory data on disk for cargo: no cargo advisories under .cache/dx/advisory (run once without --offline to download it)"
     );
     let lock_missing = AuditError::LockMissing {
         rel: dx_ecosystems::Ecosystem::Cargo.lockfiles()[0].clone(),
@@ -1587,7 +1587,7 @@ fn audit_report_write_failure_json_reports_error_event() {
 
 #[test]
 fn offline_live_missing_advisory_fails_with_offline_required() {
-    let message = "audit security: failed to assess cargo: no advisory data on disk for cargo: no cargo advisories under .dx/local/advisory (run once without --offline to download it)";
+    let message = "audit security: failed to assess cargo: no advisory data on disk for cargo: no cargo advisories under .cache/dx/advisory (run once without --offline to download it)";
     let (code, out, err) = run_with(
         &["security", "--offline"],
         &AuditRunner::clean(),

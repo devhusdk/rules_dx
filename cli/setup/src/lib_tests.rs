@@ -74,7 +74,7 @@ fn malformed_records_and_foreign_parent_files_fail_closed() {
         commit_prepared(&file, sides()),
         Err(CommitError::WorkspaceRoot { path: _path })
     ));
-    fs::write(scratch.path().join(".dx"), "foreign").expect("dx collision");
+    fs::write(scratch.path().join(".cache"), "foreign").expect("cache collision");
     assert!(matches!(
         commit_pair(scratch.path(), &setup),
         Err(CommitError::Install { reason: _reason })
@@ -726,10 +726,10 @@ fn commit_errors_display() {
         },
         CommitError::Busy {
             holder: None,
-            path: PathBuf::from("/ws/.dx/local/.commit.lock"),
+            path: PathBuf::from("/ws/.cache/dx/.commit.lock"),
         },
         CommitError::LockFailed {
-            path: PathBuf::from("/ws/.dx/local/.commit.lock"),
+            path: PathBuf::from("/ws/.cache/dx/.commit.lock"),
             reason: "r".to_owned(),
         },
         CommitError::CurrentInvalid {
@@ -785,7 +785,7 @@ fn current_links_outside_the_layout_fail_closed() {
 #[test]
 fn layout_targets_match_either_separator_only_on_windows() {
     let want = "../../environments/abc/";
-    let base = Path::new("/ws/.dx/local/setups/current");
+    let base = Path::new("/ws/.cache/dx/setups/current");
     let cases = [
         (Os::Linux, want, true),
         (Os::Macos, want, true),
@@ -809,7 +809,7 @@ fn layout_targets_match_either_separator_only_on_windows() {
 #[test]
 fn layout_targets_match_without_a_trailing_separator() {
     let want = "../../environments/abc/";
-    let base = Path::new("/ws/.dx/local/setups/current");
+    let base = Path::new("/ws/.cache/dx/setups/current");
     let cases = [
         (Os::Linux, "../../environments/abc", true),
         (Os::Macos, "../../environments/abc", true),
@@ -830,10 +830,10 @@ fn layout_targets_match_without_a_trailing_separator() {
 fn absolute_layout_targets_match_the_resolved_layout() {
     let want = "../../environments/abc/";
     let root = std::path::absolute("/").expect("root");
-    let base = root.join("ws/.dx/local/setups/current");
+    let base = root.join("ws/.cache/dx/setups/current");
     for (target, expected) in [
-        ("ws/.dx/local/environments/abc", true),
-        ("ws/.dx/local/environments/other", false),
+        ("ws/.cache/dx/environments/abc", true),
+        ("ws/.cache/dx/environments/other", false),
         ("elsewhere/environments/abc", false),
     ] {
         assert_eq!(

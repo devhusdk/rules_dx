@@ -692,19 +692,19 @@ mod tests {
         let scratch = dx_test_scratch::tempdir("dx-status-ide-");
         let root = scratch.path();
         assert!(super::ide_check(root).is_none());
-        fs::create_dir_all(root.join(".dx/local/ide")).expect("dir");
+        fs::create_dir_all(root.join(".cache/dx/ide")).expect("dir");
         let state = |text: &str| {
-            fs::write(root.join(".dx/local/ide/state.json"), text).expect("state");
+            fs::write(root.join(".cache/dx/ide/state.json"), text).expect("state");
         };
         state(r#"{"digest":"d","plugins":{"typescript":"ok"}}"#);
         let gone = super::ide_check(root).expect("missing");
         assert_eq!(gone.status, "error");
         assert!(
-            gone.detail.contains("missing .dx/local/ide/typescript/lib"),
+            gone.detail.contains("missing .cache/dx/ide/typescript/lib"),
             "{}",
             gone.detail
         );
-        fs::create_dir_all(root.join(".dx/local/ide/typescript/lib")).expect("lib");
+        fs::create_dir_all(root.join(".cache/dx/ide/typescript/lib")).expect("lib");
         assert_eq!(super::ide_check(root).expect("ok").status, "ok");
         state(r#"{"digest":"d","plugins":{"typescript":"boom"}}"#);
         let bad = super::ide_check(root).expect("error");

@@ -303,7 +303,7 @@ fn managed_live_malformed_current_fails_commit_without_mutation() {
     assert_eq!(code, 0i32);
     let generations = state::local_dir(&harness.workspace).join(GENERATED_DIR_NAME);
     assert!(generations.is_dir(), "first commit stages generations");
-    let pointer = harness.workspace.join(".dx/local/setups/current");
+    let pointer = harness.workspace.join(".cache/dx/setups/current");
     dx_test_scratch::remove_directory_link(&pointer).expect("remove pointer");
     fs::write(&pointer, "not a symlink").expect("file pointer");
     let (code_3, _, err) = harness.run(&["sync"]);

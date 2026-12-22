@@ -326,7 +326,7 @@ mod tests {
             browser
                 .text("return document.title")
                 .expect("a nested title"),
-            "Docs - rules_dx"
+            "dx docs - rules_dx"
         );
         assert!(
             browser

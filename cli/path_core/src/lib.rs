@@ -68,6 +68,25 @@ pub fn plain_relative(rel: &str) -> bool {
             .all(|part| !part.is_empty() && part != "." && part != "..")
 }
 
+#[must_use]
+#[inline]
+pub fn join_relative(dir: &str, relative: &str) -> Option<String> {
+    if relative.starts_with('/') {
+        return None;
+    }
+    let mut parts = Vec::new();
+    for part in dir.split('/').chain(relative.split('/')) {
+        match part {
+            "" | "." => {}
+            ".." => {
+                let _parent = parts.pop()?;
+            }
+            _ => parts.push(part),
+        }
+    }
+    Some(parts.join("/"))
+}
+
 #[inline]
 pub fn classify(path: &str) -> Option<PathProblem> {
     if path.is_empty() {
@@ -102,6 +121,27 @@ pub fn reject_reason(path: &str) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_relative_path_joins_its_folder_and_never_leaves_the_root() {
+        for (dir, relative, joined) in [
+            ("a", "b.rs", Some("a/b.rs")),
+            ("", "b.rs", Some("b.rs")),
+            ("a/b", "./../c//d.rs", Some("a/c/d.rs")),
+            ("a", "../b/..", Some("")),
+            ("a", "", Some("a")),
+            ("a", "..b/...", Some("a/..b/...")),
+            ("a", "../../a/b.rs", None),
+            ("", "..", None),
+            ("a", "/b.rs", None),
+        ] {
+            assert_eq!(
+                join_relative(dir, relative).as_deref(),
+                joined,
+                "{dir:?} {relative:?}"
+            );
+        }
+    }
 
     #[test]
     fn valid_workspace_paths_pass() {

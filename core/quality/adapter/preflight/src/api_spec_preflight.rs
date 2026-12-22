@@ -236,20 +236,10 @@ pub fn ref_target(from: &str, reference: &str) -> Result<Option<String>, String>
             "$ref {reference} is not a relative path with forward slashes"
         ));
     }
-    let mut parts: Vec<&str> = from.split('/').collect();
-    let _unused = parts.pop();
-    for part in path.split('/') {
-        match part {
-            "" | "." => {}
-            ".." => {
-                if parts.pop().is_none() {
-                    return Err(format!("$ref {reference} escapes the workspace"));
-                }
-            }
-            other => parts.push(other),
-        }
-    }
-    Ok(Some(parts.join("/")))
+    let dir = from.rsplit_once('/').map_or("", |(dir, _)| dir);
+    dx_path_core::join_relative(dir, path)
+        .map(Some)
+        .ok_or_else(|| format!("$ref {reference} escapes the workspace"))
 }
 
 #[must_use]

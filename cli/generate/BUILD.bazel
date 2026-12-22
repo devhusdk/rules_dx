@@ -46,6 +46,7 @@ rust_library(
         "//cli/merge:dx_merge",
         "//cli/module_bazel:dx_module_bazel",
         "//cli/path:dx_path",
+        "//cli/path_core:dx_path_core",
         "//tools/bazelrc:dx_preset",
     ],
 )
@@ -90,6 +91,7 @@ rust_test(
         "//cli/merge:dx_merge",
         "//cli/module_bazel:dx_module_bazel",
         "//cli/path:dx_path",
+        "//cli/path_core:dx_path_core",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/bazelrc:dx_preset",
         "//tools/testing:dx_testing",

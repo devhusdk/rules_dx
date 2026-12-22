@@ -28,6 +28,7 @@ rust_library(
     visibility = VIS_TOOLS_PUBLIC + ["//cli/cli:__pkg__"],
     deps = all_crate_deps(normal = True) + [
         "//cli/os_sys_core:dx_os_sys_core",
+        "//cli/path_core:dx_path_core",
         "//tools/docs/ir/ir:documentation_ir",
     ],
 )
@@ -57,6 +58,7 @@ rust_test(
         normal_dev = True,
     ) + [
         "//cli/os_sys_core:dx_os_sys_core",
+        "//cli/path_core:dx_path_core",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/docs/ir/ir:documentation_ir",
     ],

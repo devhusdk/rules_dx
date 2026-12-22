@@ -1,7 +1,10 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::util::{Cmd, Env, Failure, Output, Runner, missing, usage};
+use dx_error::tool::{Failure, missing, usage};
+
+use crate::signing::app_bundles;
+use crate::util::{Cmd, Env, Output, Runner};
 
 pub const XCRUN: &str = "/usr/bin/xcrun";
 pub const CODESIGN: &str = "/usr/bin/codesign";
@@ -90,6 +93,16 @@ pub(crate) fn components(version: &str) -> [u64; 3] {
     found
 }
 
+pub(crate) fn newest(versions: &[String]) -> &str {
+    versions.iter().fold("", |best, version| {
+        if best.is_empty() || components(version) > components(best) {
+            version
+        } else {
+            best
+        }
+    })
+}
+
 #[must_use]
 #[inline]
 pub fn version_matches(want: &str, have: &str) -> bool {
@@ -122,17 +135,8 @@ pub fn developer_dir(
     {
         return Ok(preset);
     }
-    let mut apps: Vec<PathBuf> = fs::read_dir(applications)
-        .map(|entries| {
-            entries
-                .filter_map(Result::ok)
-                .map(|entry| entry.path())
-                .filter(|path| path.extension().is_some_and(|end| end == "app"))
-                .collect()
-        })
-        .unwrap_or_default();
-    apps.sort();
-    apps.into_iter()
+    app_bundles(applications)
+        .into_iter()
         .map(|app| app.join("Contents/Developer"))
         .find(|dir| installed(dir, version))
         .ok_or_else(|| {

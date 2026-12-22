@@ -17,8 +17,8 @@ _TESTDATA = "//core/quality/testdata:"
 
 QUALITY_TOOL_WRAPPERS = {
     "alternate_ruff_tool": ":alternate_ruff",
-    "errcheck_as_govet_tool": "//go/private/tools/analysis/dx_go:dx_errcheck",
     "no_ruff_tool": ":no_ruff",
+    "silent_golint_tool": "//go/tests/fixtures/golint:silent",
     "stamped_shellcheck_tool": ":stamped_shellcheck",
     "two_ruffs_tool": ":two_ruffs",
 }
@@ -31,7 +31,7 @@ FOREIGN_EXEC_TOOLS = {
 
 _TOOL_OVERRIDES = dict(_TOOL_DEFAULTS, **{
     "//config:tool_dart": "//config:tool_dart_fallback",
-    "//config:tool_govet": _TESTDATA + "errcheck_as_govet_tool",
+    "//config:tool_golint": _TESTDATA + "silent_golint_tool",
     "//config:tool_julia_format": "//config:tool_julia_format_fallback",
     "//config:tool_perltidy": "//config:tool_perltidy_fallback",
     "//config:tool_qmlformat": "//config:tool_qmlformat_fallback",

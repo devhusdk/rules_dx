@@ -12,15 +12,7 @@ const preludeDep = "@dx_haskell_toolchains//lib:base"
 const languageName = "haskell"
 
 var haskellKinds = map[string]rule.KindInfo{
-	LibraryKind: {
-		MatchAttrs:    []string{"srcs"},
-		NonEmptyAttrs: map[string]bool{"srcs": true},
-		MergeableAttrs: map[string]bool{
-			"deps": true,
-			"srcs": true,
-		},
-		ResolveAttrs: map[string]bool{"deps": true},
-	},
+	LibraryKind: common.LibraryKindInfo(),
 }
 
 type haskellLang struct {

@@ -8,13 +8,7 @@ package(default_visibility = [
     "//tools/ci:__pkg__",
 ])
 
-exports_files([
-    "jvm.bzl",
-    "jvm_check.bzl",
-    "jvm_info.bzl",
-    "jvm_tools.bzl",
-    "strict_flags.bzl",
-])
+exports_files(["jvm.bzl"])
 
 real_source_target(
     name = "corpus_starlark",

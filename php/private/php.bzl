@@ -51,21 +51,25 @@ def _php_info(ctx, srcs):
     )
 
 def _lint(ctx, srcs):
+    if not srcs:
+        return []
     php = ctx.toolchains[EXEC_TOOLCHAIN_TYPE].php
-    markers = []
-    for src in srcs:
-        marker = ctx.actions.declare_file(ctx.label.name + ".lint/" + external_path(src.short_path) + ".ok")
-        ctx.actions.run(
-            executable = php.interpreter,
-            arguments = ["-n", ctx.file._tool.path, "lint", marker.path, src.path],
-            inputs = [src, ctx.file._tool],
-            outputs = [marker],
-            mnemonic = "PhpLint",
-            progress_message = "Linting PHP %{input}",
-            toolchain = EXEC_TOOLCHAIN_TYPE,
-        )
-        markers.append(marker)
-    return markers
+    marker = ctx.actions.declare_file(ctx.label.name + ".lint.ok")
+    args = ctx.actions.args()
+    args.add(marker)
+    args.add_all(srcs)
+    args.use_param_file("@%s")
+    args.set_param_file_format("multiline")
+    ctx.actions.run(
+        executable = php.interpreter,
+        arguments = ["-n", ctx.file._tool.path, "lint", args],
+        inputs = srcs + [ctx.file._tool],
+        outputs = [marker],
+        mnemonic = "PhpLint",
+        progress_message = "Linting the PHP sources of %{label}",
+        toolchain = EXEC_TOOLCHAIN_TYPE,
+    )
+    return [marker]
 
 def _autoload(ctx, info, suffix):
     """Stages every source under <name>.php/ and runs an offline composer dump-autoload."""
@@ -138,11 +142,10 @@ def _write_launcher(ctx, tokens):
 
 def _runfiles(ctx, files, transitive, base = None):
     runfiles = ctx.runfiles(files = files + ctx.files.data, transitive_files = depset(transitive = transitive))
-    if base:
-        runfiles = runfiles.merge(base)
-    for target in ctx.attr.data + ctx.attr.deps:
-        runfiles = runfiles.merge(target[DefaultInfo].default_runfiles)
-    return runfiles
+    return runfiles.merge_all(
+        ([base] if base else []) +
+        [target[DefaultInfo].default_runfiles for target in ctx.attr.data + ctx.attr.deps],
+    )
 
 def _instrumented(ctx, source_attributes = None):
     return coverage_common.instrumented_files_info(

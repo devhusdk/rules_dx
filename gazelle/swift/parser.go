@@ -1,8 +1,9 @@
 package swift
 
 import (
+	"maps"
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
@@ -142,12 +143,7 @@ func Parse(content []byte) common.ParsedSource {
 	for _, m := range importLine.FindAllStringSubmatch(code, -1) {
 		set[m[1]] = struct{}{}
 	}
-	out := make([]string, 0, len(set))
-	for name := range set {
-		out = append(out, name)
-	}
-	sort.Strings(out)
-	return common.ParsedSource{Main: mainAttr.MatchString(code), Imports: out}
+	return common.ParsedSource{Main: mainAttr.MatchString(code), Imports: slices.Sorted(maps.Keys(set))}
 }
 
 func IsEntryFile(name string) bool { return strings.EqualFold(name, "main.swift") }

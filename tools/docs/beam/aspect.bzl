@@ -5,7 +5,9 @@ load("//erlang/private:providers.bzl", "ErlangAppInfo")
 load("//tools/docs/beam:shard.bzl", "ELIXIR_DUMP_TOOL", "ELIXIR_TOOLCHAIN", "ESCRIPT_TOOL", "OTP_TOOLCHAIN")
 load("//tools/docs/elixir:defs.bzl", "elixir_shard_action")
 load("//tools/docs/erlang:defs.bzl", "erlang_shard_action")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo")
+load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "docs_shard_groups")
+
+visibility(["//core/quality/testdata"])
 
 def _beam_docs_shard(target, ctx):
     if ErlangAppInfo not in target or DocsShardInfo in target:
@@ -23,10 +25,7 @@ def _beam_docs_shard(target, ctx):
     return action.shard if action else None
 
 def _real_beam_docs_aspect_impl(target, ctx):
-    shard = _beam_docs_shard(target, ctx)
-    if not shard:
-        return []
-    return [OutputGroupInfo(dx_results = depset([shard]), dx_docs_shards = depset([shard]))]
+    return docs_shard_groups(_beam_docs_shard(target, ctx))
 
 real_beam_docs_aspect = aspect(
     implementation = _real_beam_docs_aspect_impl,

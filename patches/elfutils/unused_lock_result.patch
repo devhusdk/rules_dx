@@ -1,0 +1,24 @@
+Upstream: held (bazelbuild/bazel-central-registry)
+--- a/lib/locks.h
++++ b/lib/locks.h
+@@ -38,9 +38,9 @@
+ # define rwlock_define(class,name)      class pthread_rwlock_t name
+ # define once_define(class,name)  class pthread_once_t name = PTHREAD_ONCE_INIT
+ # define RWLOCK_CALL(call)              \
+-  ({ int _err = pthread_rwlock_ ## call; assert_perror (_err); })
++  ({ int _err = pthread_rwlock_ ## call; assert_perror (_err); (void) _err; })
+ # define ONCE_CALL(call)  \
+-  ({ int _err = pthread_ ## call; assert_perror (_err); })
++  ({ int _err = pthread_ ## call; assert_perror (_err); (void) _err; })
+ # define rwlock_init(lock)              RWLOCK_CALL (init (&lock, NULL))
+ # define rwlock_fini(lock)              RWLOCK_CALL (destroy (&lock))
+ # define rwlock_rdlock(lock)            RWLOCK_CALL (rdlock (&lock))
+@@ -48,7 +48,7 @@
+ # define rwlock_unlock(lock)            RWLOCK_CALL (unlock (&lock))
+ # define mutex_define(class,name)       class pthread_mutex_t name
+ # define MUTEX_CALL(call)		\
+-  ({ int _err = pthread_mutex_ ## call; assert_perror (_err); })
++  ({ int _err = pthread_mutex_ ## call; assert_perror (_err); (void) _err; })
+ # define mutex_init(lock)					   \
+   ({ pthread_mutexattr_t _attr;					   \
+      pthread_mutexattr_init (&_attr);				   \

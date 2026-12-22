@@ -9,6 +9,7 @@ import (
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
+	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 )
 
 func TestParseImportsSingleType(t *testing.T) {
@@ -66,34 +67,34 @@ func TestParseImportsKeepsCodeAfterMultiLineLiteral(t *testing.T) {
 }
 
 func TestParsePackage(t *testing.T) {
-	got, err := ParsePackage([]byte("namespace Acme.Demo;\n\nclass Demo {}\n"))
+	got, err := fixture.ParsedPackage(Parse([]byte("namespace Acme.Demo;\n\nclass Demo {}\n")))
 	if err != nil || got != "Acme.Demo" {
-		t.Errorf("ParsePackage = %q, %v; want Acme.Demo", got, err)
+		t.Errorf("package = %q, %v; want Acme.Demo", got, err)
 	}
-	if got, err := ParsePackage([]byte("namespace Demo;\n\nclass Demo {}\n")); err != nil || got != "Demo" {
-		t.Errorf("ParsePackage file-scoped = %q, %v; want Demo", got, err)
+	if got, err := fixture.ParsedPackage(Parse([]byte("namespace Demo;\n\nclass Demo {}\n"))); err != nil || got != "Demo" {
+		t.Errorf("package file-scoped = %q, %v; want Demo", got, err)
 	}
-	if got, err := ParsePackage([]byte("class Demo {}\n")); err != nil || got != "" {
-		t.Errorf("ParsePackage default = %q, %v; want empty", got, err)
+	if got, err := fixture.ParsedPackage(Parse([]byte("class Demo {}\n"))); err != nil || got != "" {
+		t.Errorf("package default = %q, %v; want empty", got, err)
 	}
-	if _, err := ParsePackage([]byte("namespace A {}\nnamespace B {}\n")); err == nil {
-		t.Fatal("ParsePackage succeeded on duplicate namespace declarations")
+	if _, err := fixture.ParsedPackage(Parse([]byte("namespace A {}\nnamespace B {}\n"))); err == nil {
+		t.Fatal("Parse succeeded on duplicate namespace declarations")
 	}
 }
 
 func TestParsePackageNestedNamespace(t *testing.T) {
-	got, err := ParsePackage([]byte("namespace A {\n  namespace B {\n    class C {}\n  }\n}\n"))
+	got, err := fixture.ParsedPackage(Parse([]byte("namespace A {\n  namespace B {\n    class C {}\n  }\n}\n")))
 	if err != nil || got != "A.B" {
-		t.Errorf("ParsePackage nested = %q, %v; want A.B", got, err)
+		t.Errorf("package nested = %q, %v; want A.B", got, err)
 	}
-	if _, err := ParsePackage([]byte("namespace A { namespace B {} }\nnamespace C {}\n")); err == nil {
-		t.Fatal("ParsePackage succeeded on a nested and a sibling namespace")
+	if _, err := fixture.ParsedPackage(Parse([]byte("namespace A { namespace B {} }\nnamespace C {}\n"))); err == nil {
+		t.Fatal("Parse succeeded on a nested and a sibling namespace")
 	}
-	if _, err := ParsePackage([]byte("namespace A {\n  class Y {}\n  namespace B {\n    class X {}\n  }\n}\n")); err == nil {
-		t.Fatal("ParsePackage succeeded on types in both an outer and a nested namespace")
+	if _, err := fixture.ParsedPackage(Parse([]byte("namespace A {\n  class Y {}\n  namespace B {\n    class X {}\n  }\n}\n"))); err == nil {
+		t.Fatal("Parse succeeded on types in both an outer and a nested namespace")
 	}
-	if _, err := ParsePackage([]byte("namespace A {\n  namespace B {\n    class X {}\n  }\n  enum E {}\n}\n")); err == nil {
-		t.Fatal("ParsePackage succeeded on an outer enum next to a nested namespace")
+	if _, err := fixture.ParsedPackage(Parse([]byte("namespace A {\n  namespace B {\n    class X {}\n  }\n  enum E {}\n}\n"))); err == nil {
+		t.Fatal("Parse succeeded on an outer enum next to a nested namespace")
 	}
 }
 
@@ -165,7 +166,7 @@ func TestTruncatedLiteralsAndCommentsAreInert(t *testing.T) {
 			t.Errorf("unexpected entry point: %q", source)
 		}
 	}
-	if _, err := ParsePackage([]byte("namespace A {}\nnamespace B {}\n")); err == nil || !strings.Contains(err.Error(), "duplicate namespace") {
+	if _, err := fixture.ParsedPackage(Parse([]byte("namespace A {}\nnamespace B {}\n"))); err == nil || !strings.Contains(err.Error(), "duplicate namespace") {
 		t.Fatalf("duplicate: %v", err)
 	}
 }

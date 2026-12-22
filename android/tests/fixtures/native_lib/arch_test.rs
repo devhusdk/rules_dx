@@ -1,56 +1,31 @@
 #[cfg(test)]
 mod tests {
-    use dx_testing::CommandExt as _;
-    use std::process::Command;
+    use dx_testing::package::elf_facts;
 
-    fn readelf(flag: &str, library: &str) -> String {
-        let tool = dx_testing::env_rlocation("DX_READELF");
-        let path = dx_testing::env_file(library);
-        let output = Command::new(tool)
-            .arg(flag)
-            .arg(&path)
-            .run_output()
-            .expect("run llvm-readelf");
-        assert!(
-            output.status.success(),
-            "llvm-readelf {flag} {} failed",
-            path.display()
-        );
-        String::from_utf8(output.stdout).expect("utf8 output")
-    }
-
-    fn machine(library: &str) -> String {
-        readelf("--file-header", library)
-            .lines()
-            .find(|line| line.contains("Machine:"))
-            .unwrap_or_default()
-            .to_owned()
+    fn assert_android_library(library: &str, machine: &str) {
+        let elf = elf_facts(&dx_testing::read_bytes(&dx_testing::env_file(library)));
+        assert_eq!(elf.machine, machine, "{library}");
+        assert_eq!(elf.android_api_level, Some(31), "{library}");
+        for symbol in [
+            "native_lib_add",
+            "native_lib_offset",
+            "native_lib_accelerated",
+        ] {
+            assert!(
+                elf.symbols.iter().any(|name| name == symbol),
+                "{library} does not export {symbol}: {:?}",
+                elf.symbols
+            );
+        }
     }
 
     #[test]
     fn device_library_is_aarch64() {
-        let machine = machine("DX_DEVICE_SO");
-        assert!(machine.contains("AArch64"), "device library: {machine}");
+        assert_android_library("DX_DEVICE_SO", "aarch64");
     }
 
     #[test]
     fn emulator_library_is_x86_64() {
-        let machine = machine("DX_EMULATOR_SO");
-        assert!(machine.contains("X86-64"), "emulator library: {machine}");
-    }
-
-    #[test]
-    fn api34_library_targets_api_level_34() {
-        let notes = readelf("--notes", "DX_API34_SO");
-        let data = notes
-            .lines()
-            .find_map(|line| line.trim().strip_prefix("description data:"))
-            .unwrap_or_else(|| panic!("no android ident note in {notes}"));
-        let level: Vec<u8> = data
-            .split_whitespace()
-            .take(4)
-            .map(|byte| u8::from_str_radix(byte, 16).expect("hex byte"))
-            .collect();
-        assert_eq!(level, [34u8, 0, 0, 0], "{notes}");
+        assert_android_library("DX_EMULATOR_SO", "x86_64");
     }
 }

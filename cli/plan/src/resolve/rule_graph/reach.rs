@@ -105,8 +105,4 @@ impl RuleGraph {
         seeds.sort();
         seeds
     }
-
-    pub(crate) fn users_of<'a>(&'a self, owners: &'a [String]) -> HashSet<&'a str> {
-        self.reach(owners)
-    }
 }

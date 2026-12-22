@@ -8,13 +8,6 @@ package(default_visibility = ["//visibility:public"])
 
 exports_files([
     "extensions.bzl",
-    "hackage_package.bzl",
-    "hub.bzl",
-    "lock.bzl",
-    "package_db.bzl",
-    "packages.bzl",
-    "pins.bzl",
-    "repos.bzl",
     "transition.bzl",
 ])
 

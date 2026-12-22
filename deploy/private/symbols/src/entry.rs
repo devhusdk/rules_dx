@@ -12,32 +12,30 @@ const SPLIT_TIMEOUT: Duration = Duration::from_secs(600);
 const DSYM_TIMEOUT: Duration = Duration::from_secs(120);
 
 #[inline]
-pub fn try_split(argv: &[String]) -> Result<(), String> {
+pub fn try_split(argv: &[String]) -> Result<(), CliError> {
     let rest = argv.get(1..).unwrap_or_default();
     let paths = parse_flags(
         rest,
         ["--objcopy", "--in", "--stripped", "--debug", "--manifest"],
-    )
-    .map_err(|error| error.to_string())?;
-    split_paths(&paths).map_err(|error| {
+    )?;
+    split_paths(&paths).inspect_err(|_| {
         let [_, _, ref stripped, ref debug, ref manifest] = paths;
         for path in [stripped, debug, manifest] {
             dx_atomic_fs::discard_file(path);
         }
-        error.to_string()
     })
 }
 
 #[inline]
-pub fn try_dsym(argv: &[String]) -> Result<(), String> {
+pub fn try_dsym(argv: &[String]) -> Result<(), CliError> {
     let rest = argv.get(1..).unwrap_or_default();
-    dsym_args(rest).map_err(|error| error.to_string())
+    dsym_args(rest)
 }
 
 #[inline]
-pub fn try_pdb(argv: &[String]) -> Result<(), String> {
+pub fn try_pdb(argv: &[String]) -> Result<(), CliError> {
     let rest = argv.get(1..).unwrap_or_default();
-    pdb_args(rest).map_err(|error| error.to_string())
+    pdb_args(rest)
 }
 
 #[inline]
@@ -58,7 +56,7 @@ pub fn pdb(argv: &[String]) -> i32 {
     finish("pdb", try_pdb(argv))
 }
 
-fn finish(tool: &str, result: Result<(), String>) -> i32 {
+fn finish(tool: &str, result: Result<(), CliError>) -> i32 {
     match result {
         Ok(()) => 0,
         Err(error) => {

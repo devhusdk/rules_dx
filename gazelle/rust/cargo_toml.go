@@ -3,8 +3,9 @@ package rust
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -127,12 +128,7 @@ func tomlKeyPath(parts ...string) string {
 func (doc *cargoTOML) cargoDepEntries(manifestPath string) (map[string]map[string]map[string]*cargoDepEntry, error) {
 	out := make(map[string]map[string]map[string]*cargoDepEntry)
 	add := func(table, cfg string, deps map[string]any, prefix ...string) error {
-		keys := make([]string, 0, len(deps))
-		for key := range deps {
-			keys = append(keys, key)
-		}
-		sort.Strings(keys)
-		for _, key := range keys {
+		for _, key := range slices.Sorted(maps.Keys(deps)) {
 			keyPath := tomlKeyPath(append(append([]string{}, prefix...), key)...)
 			entry, err := cargoDepEntryFrom(manifestPath, key, keyPath, deps[key])
 			if err != nil {
@@ -163,12 +159,7 @@ func (doc *cargoTOML) cargoDepEntries(manifestPath string) (map[string]map[strin
 			return nil, err
 		}
 	}
-	cfgs := make([]string, 0, len(doc.Target))
-	for cfg := range doc.Target {
-		cfgs = append(cfgs, cfg)
-	}
-	sort.Strings(cfgs)
-	for _, cfg := range cfgs {
+	for _, cfg := range slices.Sorted(maps.Keys(doc.Target)) {
 		for _, t := range plain {
 			if err := add(t.table, cfg, t.deps(doc.Target[cfg]), "target", cfg, t.table); err != nil {
 				return nil, err

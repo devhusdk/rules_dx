@@ -1,5 +1,7 @@
 """Repository rule that copies the Starlark files of pinned archives, so tests read them without loading their packages."""
 
+visibility("private")
+
 _BUILD = """exports_files(["archives.json"])
 
 filegroup(

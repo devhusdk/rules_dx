@@ -16,7 +16,7 @@ import (
 
 func TestResolveOverrideAndConflict(t *testing.T) {
 	l := &rustLang{}
-	cfg := resolverConfig(t, []rule.Directive{{Key: "resolve", Value: "rust rust mapped //mapped:dep"}})
+	cfg := fixture.ResolverConfig(t, []rule.Directive{{Key: "resolve", Value: "rust rust mapped //mapped:dep"}})
 	cfg.Exts[languageName] = &rustConfig{}
 	r := rule.NewRule(binaryKind, "app")
 	l.Resolve(cfg, resolverIndex(l), nil, r, targetImports{production: []string{"mapped"}}, label.New("", "app", "app"))
@@ -33,7 +33,7 @@ func TestResolveOverrideAndConflict(t *testing.T) {
 
 func TestResolveAmbiguous(t *testing.T) {
 	l := &rustLang{}
-	cfg := resolverConfig(t, nil)
+	cfg := fixture.ResolverConfig(t, nil)
 	cfg.Exts[languageName] = &rustConfig{}
 	index := resolverIndex(l,
 		struct{ pkg, name string }{"one", "same"},
@@ -49,7 +49,7 @@ func TestResolveAmbiguous(t *testing.T) {
 }
 
 func TestResolveDeferred(t *testing.T) {
-	cfg := resolverConfig(t, nil)
+	cfg := fixture.ResolverConfig(t, nil)
 	cfg.Exts[languageName] = &rustConfig{}
 	index := func(l *rustLang) *resolve.RuleIndex {
 		return resolverIndex(l,
@@ -79,7 +79,7 @@ func TestResolveDeferred(t *testing.T) {
 		t.Errorf("ambiguous deferred import errors = %v", l.errors)
 	}
 
-	ignored := resolverConfig(t, nil)
+	ignored := fixture.ResolverConfig(t, nil)
 	ignore := &common.IgnoreEntry{Value: "one"}
 	ignored.Exts[languageName] = &rustConfig{IgnoreConfig: common.IgnoreConfig{Ignores: []*common.IgnoreEntry{ignore}}}
 	l, r = resolveDeferred(ignored, "one")
@@ -96,7 +96,7 @@ func TestLookupOverrideNilConfig(t *testing.T) {
 
 func TestResolveScriptDepEdge(t *testing.T) {
 	l := &rustLang{}
-	cfg := resolverConfig(t, nil)
+	cfg := fixture.ResolverConfig(t, nil)
 	cfg.Exts[languageName] = &rustConfig{}
 	r := rule.NewRule(libraryKind, "scripted_lib")
 	l.Resolve(cfg, resolverIndex(l), nil, r, targetImports{scriptDep: "scripted_build_script"}, label.New("", "scripted", "scripted_lib"))
@@ -119,7 +119,7 @@ func TestValidateTestImportMapping(t *testing.T) {
 		normalDeps:  map[string]cargoDependency{},
 		devDeps:     map[string]cargoDependency{},
 	}
-	c := resolverConfig(t, []rule.Directive{{Key: "resolve", Value: "rust tmapped //pkg:target"}})
+	c := fixture.ResolverConfig(t, []rule.Directive{{Key: "resolve", Value: "rust tmapped //pkg:target"}})
 	mapped := targetImports{test: []string{"tmapped"}}
 	if err := validateCargoImports(c, manifest, testKind, mapped); err != nil {
 		t.Errorf("override-only test import rejected: %v", err)
@@ -136,7 +136,7 @@ func TestLocalTestImportResolveOverride(t *testing.T) {
 		normalDeps:  map[string]cargoDependency{},
 		devDeps:     map[string]cargoDependency{},
 	}
-	c := resolverConfig(t, []rule.Directive{{Key: "resolve", Value: "rust tmapped //pkg:target"}})
+	c := fixture.ResolverConfig(t, []rule.Directive{{Key: "resolve", Value: "rust tmapped //pkg:target"}})
 	local := localCargoImports(c, manifest, targetImports{test: []string{"tmapped"}}, true)
 	if strings.Join(local.test, ",") != "tmapped" {
 		t.Errorf("override-only local test imports = %+v, want [tmapped]", local.test)
@@ -195,7 +195,7 @@ func TestExampleBuildImportScopes(t *testing.T) {
 		devDeps:     map[string]cargoDependency{"tempfile": {external: true}},
 		buildDeps:   map[string]cargoDependency{"cc": {external: true}},
 	}
-	c := resolverConfig(t, nil)
+	c := fixture.ResolverConfig(t, nil)
 	if err := validateExampleImports(c, manifest, targetImports{production: []string{"serde_json", "tempfile"}}); err != nil {
 		t.Errorf("dev import in example rejected: %v", err)
 	}
@@ -253,7 +253,7 @@ func TestImportOverrideScopes(t *testing.T) {
 		devDeps:     map[string]cargoDependency{},
 		buildDeps:   map[string]cargoDependency{},
 	}
-	mapped := resolverConfig(t, []rule.Directive{{Key: "resolve", Value: "rust xmapped //pkg:target"}})
+	mapped := fixture.ResolverConfig(t, []rule.Directive{{Key: "resolve", Value: "rust xmapped //pkg:target"}})
 	if err := validateCargoImports(mapped, manifest, libraryKind, targetImports{production: []string{"xmapped"}}); err != nil {
 		t.Errorf("mapped production import rejected: %v", err)
 	}
@@ -269,7 +269,7 @@ func TestImportOverrideScopes(t *testing.T) {
 	if got := localCargoBuildImports(mapped, manifest, targetImports{production: []string{"xmapped"}, test: []string{"xmapped"}}); strings.Join(got.production, ",") != "xmapped" || strings.Join(got.test, ",") != "xmapped" {
 		t.Errorf("mapped build locals = %+v", got)
 	}
-	conflict := resolverConfig(t, []rule.Directive{{Key: "resolve", Value: "rust xmapped //pkg:target"}})
+	conflict := fixture.ResolverConfig(t, []rule.Directive{{Key: "resolve", Value: "rust xmapped //pkg:target"}})
 	conflict.Exts[languageName] = &rustConfig{IgnoreConfig: common.IgnoreConfig{Ignores: []*common.IgnoreEntry{{Value: "xmapped"}}}}
 	if err := validateCargoImports(conflict, manifest, libraryKind, targetImports{production: []string{"xmapped"}}); err == nil || !strings.Contains(err.Error(), "both") {
 		t.Errorf("production mapping/ignore conflict err = %v", err)

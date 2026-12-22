@@ -437,8 +437,9 @@ mod tests {
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt as _;
-            // Qt shows a blocking MessageBox when there is no console window.
-            let _command = command.creation_flags(0x0000_0010);
+            const CREATE_NEW_CONSOLE: u32 = 0x0000_0010;
+            let console_keeps_qt_from_blocking_on_a_message_box = CREATE_NEW_CONSOLE;
+            let _command = command.creation_flags(console_keeps_qt_from_blocking_on_a_message_box);
         }
         dx_testing::run_command(&mut command, Duration::from_secs(120)).expect("run gui check")
     }
@@ -485,6 +486,7 @@ mod tests {
     #[test]
     fn qt_cc_test_without_a_console_exits_on_a_missing_platform_plugin() {
         use std::os::windows::process::CommandExt as _;
+        const DETACHED_PROCESS: u32 = 0x0000_0008;
         let (_platforms_scratch, platforms) = pinned_platforms();
         let (_path_scratch, path) = runtime_path();
         let envs = [
@@ -494,8 +496,8 @@ mod tests {
         ];
         let (_scratch, fixture) = runnable("DX_QT_CONSOLE_FIXTURE");
         let mut command = dx_testing::command_for(&fixture, &envs).expect("command");
-        // DETACHED_PROCESS: the child has no console window, as under Bazel.
-        let _command = command.creation_flags(0x0000_0008);
+        let no_console_window_as_under_bazel = DETACHED_PROCESS;
+        let _command = command.creation_flags(no_console_window_as_under_bazel);
         let run =
             dx_testing::run_command(&mut command, Duration::from_secs(30)).expect("run fixture");
         assert!(!run.status.success(), "{}", run.combined());

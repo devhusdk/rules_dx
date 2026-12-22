@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"os"
 	"path"
-	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
@@ -64,27 +63,13 @@ func cleanDir(dir string) string {
 	return dir
 }
 
-func hasBuildFile(c *config.Config, dir string) bool {
-	for _, name := range c.ValidBuildFileNames {
-		if info, err := os.Stat(filepath.Join(c.RepoRoot, filepath.FromSlash(dir), name)); err == nil && !info.IsDir() {
-			return true
-		}
-	}
-	return false
-}
-
 func owningPackage(c *config.Config, dir string) (string, bool) {
-	for {
-		if hasBuildFile(c, dir) {
+	for dir := range common.Ancestors(dir) {
+		if common.HasBuildFile(c, dir) {
 			return dir, true
 		}
-		if dir == "" {
-			return "", false
-		}
-		if dir = path.Dir(dir); dir == "." {
-			dir = ""
-		}
 	}
+	return "", false
 }
 
 func lockCheckRules(args language.GenerateArgs, sets []lockSet) []*rule.Rule {

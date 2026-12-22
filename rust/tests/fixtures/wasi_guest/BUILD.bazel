@@ -1,7 +1,7 @@
-load("//core:failure_test.bzl", "failure_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_test")
+load("//rust:defs.bzl", "rust_binary", "rust_test")
 load("//rust/tests:defs_tests.bzl", "rust_wasi_test_tests")
+load("//tools/testing/hermetic:compile_log.bzl", "compile_failures_test")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -10,10 +10,13 @@ rust_test(
     size = "small",
     srcs = ["wasi_guest_test.rs"],
     crate_root = "wasi_guest_test.rs",
-    env = {"DX_WASI_DECLARED": "declared"},
-    preopens = {"/data": ":input.txt"},
+    data = ["input.txt"],
+    env = {
+        "DX_WASI_DECLARED": "declared",
+        "DX_WASI_INPUT": "$(rlocationpath input.txt)",
+    },
+    platforms = ["wasip1_wasm32"],
     tags = ["row:wasi"],
-    wasm = "wasi",
 )
 
 rust_wasi_test_tests(
@@ -23,32 +26,17 @@ rust_wasi_test_tests(
     target = ":wasi_guest_test",
 )
 
-filegroup(
-    name = "two_files",
-    srcs = [
-        "input.txt",
-        "wasi_guest_test.rs",
-    ],
+rust_binary(
+    name = "undeclared_dep",
+    srcs = ["undeclared_dep.rs"],
+    crate_root = "undeclared_dep.rs",
+    platforms = ["wasip1_wasm32"],
+    tags = ["manual"],
 )
 
-rust_test(
-    name = "multi_file_preopen_test",
-    size = "small",
-    srcs = ["wasi_guest_test.rs"],
-    crate_root = "wasi_guest_test.rs",
-    preopens = {"/data": ":two_files"},
-    tags = [
-        "manual",
-        "row:wasi",
-    ],
-    wasm = "wasi",
-)
-
-failure_test(
-    name = "multi_file_preopen_fails",
-    expected_failure_substring = "which provides 2 files, want exactly one",
-    tags = ["row:wasi"],
-    target = ":multi_file_preopen_test",
+compile_failures_test(
+    name = "compile_failures_test",
+    cases = {":undeclared_dep": ("Rustc", "error[E0432]: unresolved import `undeclared_report`")},
 )
 
 real_source_target(

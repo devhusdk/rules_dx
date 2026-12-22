@@ -1,8 +1,8 @@
 """Windows MSIX packaging for target binaries."""
 
-load("//core:cells.bzl", "unsupported_constraint")
+load("//core:cells.bzl", "unsupported")
 load("//core:packaging.bzl", "claim_dest", "data_path")
-load("//core:platform.bzl", "platform_identity", "platforms_transition", "single_platform_attrs")
+load("//core:platform.bzl", "platform_identity", "platform_labels", "platforms_transition", "single_platform_attrs")
 load("//core:platform_key.bzl", "arch_name", "on_windows")
 load("//powershell:defs.bzl", "powershell_binary")
 load(":pins.bzl", "MAX_VERSION_TESTED", "MIN_VERSION")
@@ -25,15 +25,7 @@ MsixInfo = provider(
 
 TOOLCHAIN_TYPE = str(Label("//msix:toolchain_type"))
 
-WINDOWS_ONLY = on_windows([], [Label("@platforms//:incompatible"), unsupported_constraint("msix")]) + NEEDS_TOOLS_ON_WINDOWS
-
-def extra_constraints(constraints):
-    """Returns the caller's target constraints without the Windows constraint."""
-    return [c for c in constraints if c != "@platforms//os:windows"]
-
-def compatible_with(constraints):
-    """Returns the target constraints of a msix_package target, always requiring Windows."""
-    return WINDOWS_ONLY + extra_constraints(constraints)
+WINDOWS_ONLY = on_windows([], unsupported("msix")) + NEEDS_TOOLS_ON_WINDOWS
 
 def publisher_cn(publisher):
     """Returns the unescaped CN value of a publisher distinguished name."""
@@ -201,25 +193,17 @@ _msix_package = rule(
     cfg = platforms_transition(single = "msix_package"),
 )
 
-def _windowsonly_chars(target_compatible_with):
-    """Adds the Windows constraint to a target_compatible_with value."""
-    if type(target_compatible_with) == "list":
-        return compatible_with(target_compatible_with)
-    return WINDOWS_ONLY + target_compatible_with
-
 def msix_package(name, platforms = [], target_compatible_with = None, **kwargs):
     """Packages one Windows target binary and its files as an unsigned MSIX."""
-    target_compatible_with = target_compatible_with or []
     _msix_package(
         name = name,
-        platforms = [str(native.package_relative_label(platform)) for platform in platforms],
-        target_compatible_with = _windowsonly_chars(target_compatible_with),
+        platforms = [str(label) for label in platform_labels(platforms)],
+        target_compatible_with = WINDOWS_ONLY + (target_compatible_with or []),
         **kwargs
     )
 
 def msix_sign(name, package, target_compatible_with = None, **kwargs):
     """Declares a run target that signs a copy of one MSIX package."""
-    target_compatible_with = target_compatible_with or []
     package = str(package)
     signtool = str(Label("//msix/private:signtool"))
     data = list(kwargs.pop("data", []))
@@ -234,6 +218,6 @@ def msix_sign(name, package, target_compatible_with = None, **kwargs):
         data = [package, signtool] + data,
         env = env,
         deps = [Label("@rules_powershell//powershell/runfiles")] + deps,
-        target_compatible_with = _windowsonly_chars(target_compatible_with),
+        target_compatible_with = WINDOWS_ONLY + (target_compatible_with or []),
         **kwargs
     )

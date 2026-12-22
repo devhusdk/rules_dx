@@ -11,7 +11,7 @@ dx_wrapper_contract_tests(
     }},
     wrappers = {
         "library": "//mdx/tests/conformance:conformance",
-        "test": "//mdx/tests/conformance:wrapper_test",
+        "test": "//mdx/tests/conformance:pass_subject_test",
     },
 )
 

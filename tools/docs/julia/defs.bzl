@@ -1,7 +1,7 @@
 """Julia API reference shards read from docstrings by the pinned Documenter.jl."""
 
 load("@rules_julia//julia:julia_info.bzl", "JuliaInfo")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "srcs_manifest_row")
+load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "extract_shard_action", "srcs_manifest_row")
 
 visibility(["//..."])
 
@@ -39,21 +39,7 @@ def julia_shard_action(ctx, own, transitive_srcs, module, package, stem, driver,
         use_default_shell_env = False,
     )
 
-    shard = ctx.actions.declare_file(stem + ".ir.pb")
-    extract = ctx.actions.args()
-    extract.add("julia_extract")
-    extract.add("--json", doc_json)
-    extract.add("--package", package)
-    extract.add("--out", shard)
-    ctx.actions.run(
-        executable = extract_tool,
-        arguments = [extract],
-        inputs = [doc_json],
-        outputs = [shard],
-        mnemonic = "DxDocsJuliaExtract",
-        toolchain = None,
-        progress_message = "Extracting Julia API docs for %{label}",
-    )
+    shard = extract_shard_action(ctx, extract_tool, stem, "julia_extract", "Julia", [("--json", doc_json), ("--package", package)], [doc_json])
     return struct(shard = shard, doc_json = doc_json, manifest = manifest)
 
 def _julia_doc_shard_impl(ctx):
@@ -80,7 +66,7 @@ def _julia_doc_shard_impl(ctx):
         DocsShardInfo(language = "julia", package = package, shard = action.shard),
     ]
 
-docs_julia_shard = rule(
+julia_doc_shard = rule(
     doc = "Converts one Julia library's public API into a DocIr shard with Documenter.jl.",
     implementation = _julia_doc_shard_impl,
     attrs = {
@@ -104,13 +90,3 @@ docs_julia_shard = rule(
     },
     provides = [DocsShardInfo],
 )
-
-def julia_doc_shard(name, lib, module = "", package = "", **kwargs):
-    """Declares the DocIr shard of one Julia library."""
-    docs_julia_shard(
-        name = name,
-        lib = lib,
-        module = module,
-        package = package,
-        **kwargs
-    )

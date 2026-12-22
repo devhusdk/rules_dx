@@ -1,4 +1,4 @@
-Upstream: grpc/grpc-java@c9ee3f8a7957660cdfe387a94805aafa269cb09e (released in 1.85.0, which the BCR does not carry yet)
+Upstream: grpc/grpc-java@c9ee3f8a7957660cdfe387a94805aafa269cb09e
 diff --git a/compiler/BUILD.bazel b/compiler/BUILD.bazel
 --- a/compiler/BUILD.bazel
 +++ b/compiler/BUILD.bazel

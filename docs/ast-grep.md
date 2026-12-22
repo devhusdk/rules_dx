@@ -26,7 +26,7 @@ Each suppression comment is a finding on its line, with the rule id `<tool>_supp
 
 ## Use your own rules
 
-[Quality configs](quality-configs.md) lists the shipped rules. To replace them, write an [ast-grep rule file](https://ast-grep.github.io/guide/rule-config.html) and bind it in a `BUILD.bazel` file:
+[Quality configs](https://devhusdk.github.io/rules_dx/docs/quality-configs.html) lists the shipped rules. To replace them, write an [ast-grep rule file](https://ast-grep.github.io/guide/rule-config.html) and bind it in a `BUILD.bazel` file:
 
 ```starlark
 load("@rules_dx//core:defs.bzl", "dx_tool_config")

@@ -10,7 +10,7 @@ load("//java/private/quality:strict_flags.bzl", "JAVAC_STRICT_FLAGS")
 
 visibility(["//android/...", "//java/...", "//kotlin/...", "//scala/..."])
 
-JVM_CHECK_WORKER = {
+_JVM_CHECK_WORKER = {
     "requires-worker-protocol": "json",
     "supports-path-mapping": "1",
     "supports-workers": "1",
@@ -49,9 +49,8 @@ def _classpath_line(jar):
         return None
     return json.encode({"jar": _config_free_path(jar), "label": str(jar.owner)})
 
-def unused_deps_map(target, ctx, attrs, known, known_infos = []):
+def unused_deps_map(target, ctx, attrs, known):
     """Writes the direct dependencies with their compile jars, the known jars and the transitive classpath."""
-    known = known + [info.transitive_compile_time_jars for info in known_infos]
     name = target.label.name.removesuffix("_upstream")
     header = {"package": target.label.package, "target": name, "label": str(target.label)}
 
@@ -69,12 +68,43 @@ def unused_deps_map(target, ctx, attrs, known, known_infos = []):
     ctx.actions.write(out, content)
     return out
 
-def _unused_deps_files(target, ctx, attrs):
+def unused_deps_files(target, ctx, attrs, known):
     """Files the runner reads to find direct deps whose jars the compiler never used."""
     jdeps = [o.jdeps for o in target[JavaInfo].java_outputs if o.jdeps]
     if not jdeps or "dx-keep" in attrs.tags:
         return []
-    return [unused_deps_map(target, ctx, attrs, [android_sdk_jars(target)]), jdeps[0]]
+    return [unused_deps_map(target, ctx, attrs, known), jdeps[0]]
+
+def upstream_check(attrs):
+    """Returns the check a wrapper forwards from its upstream target."""
+    upstream = single_target(attrs.upstream)
+    return [upstream[JvmCheckInfo]] if upstream != None and JvmCheckInfo in upstream else []
+
+def jvm_check_args(target, ctx, tool, sources, srcjars, classpath):
+    """Returns the log and the arguments every JVM compiler check starts with."""
+    log = ctx.actions.declare_file("dx_%s/%s.json" % (tool, target.label.name))
+    args = ctx.actions.args()
+    args.set_param_file_format("multiline")
+    args.use_param_file("@%s", use_always = True)
+    args.add(log, format = "output=%s")
+    args.add_all(sources, format_each = "source=%s")
+    args.add_all(srcjars, format_each = "srcjar=%s")
+    args.add_all(classpath, format_each = "classpath=%s")
+    return (log, args)
+
+def run_jvm_check(ctx, tool, log, args, inputs):
+    """Runs the check worker of one JVM compiler; its attribute is `_<tool>_check`."""
+    ctx.actions.run(
+        mnemonic = tool.capitalize() + "Check",
+        progress_message = tool + " check %{label}",
+        executable = getattr(ctx.attr, "_%s_check" % tool).files_to_run,
+        arguments = [args],
+        inputs = inputs,
+        outputs = [log],
+        execution_requirements = _JVM_CHECK_WORKER,
+        resource_set = dx_heavy_resources,
+        toolchain = None,
+    )
 
 def _depset(value):
     return value if type(value) == "depset" else depset(value)
@@ -91,10 +121,7 @@ def _plugin_data(target, attrs):
 def _jvm_check_impl(target, ctx):
     attrs = ctx.rule.attr
     if hasattr(attrs, "upstream"):
-        upstream = single_target(attrs.upstream)
-        if upstream == None or JvmCheckInfo not in upstream:
-            return []
-        return [upstream[JvmCheckInfo]]
+        return upstream_check(attrs)
     if ctx.rule.kind.startswith(("scala_", "kt_")):
         return []
     if JavaInfo not in target or target[JavaInfo].compilation_info == None or not hasattr(ctx.rule.files, "srcs"):
@@ -112,34 +139,17 @@ def _jvm_check_impl(target, ctx):
     error_prone_flags = ctx.file._error_prone_config
     error_prone_jars = depset(transitive = [dep[JavaInfo].transitive_runtime_jars for dep in ctx.attr._error_prone])
 
-    log = ctx.actions.declare_file("dx_javac/%s.json" % target.label.name)
-    args = ctx.actions.args()
-    args.set_param_file_format("multiline")
-    args.use_param_file("@%s", use_always = True)
-    args.add(log, format = "output=%s")
-    args.add_all(sources, format_each = "source=%s")
-    args.add_all(srcjars, format_each = "srcjar=%s")
-    args.add_all(classpath, format_each = "classpath=%s")
+    (log, args) = jvm_check_args(target, ctx, "javac", sources, srcjars, classpath)
     args.add_all(boot_classpath, format_each = "bootclasspath=%s")
     args.add_all(depset(transitive = [error_prone_jars, processor_jars], order = "preorder"), format_each = "processorpath=%s")
     args.add(error_prone_flags, format = "errorprone=%s")
     args.add_all(classes, format_each = "processor=%s")
     args.add_all(options, format_each = "javacopt=%s")
-    ctx.actions.run(
-        mnemonic = "JavacCheck",
-        progress_message = "javac check %{label}",
-        executable = ctx.attr._javac_check.files_to_run,
-        arguments = [args],
-        inputs = depset(
-            sources + srcjars + [error_prone_flags],
-            transitive = [classpath, boot_classpath, processor_jars, processor_data, error_prone_jars],
-        ),
-        outputs = [log],
-        execution_requirements = JVM_CHECK_WORKER,
-        resource_set = dx_heavy_resources,
-        toolchain = None,
-    )
-    return [JvmCheckInfo(log = log, tool = "javac", unused_deps = _unused_deps_files(target, ctx, attrs))]
+    run_jvm_check(ctx, "javac", log, args, depset(
+        sources + srcjars + [error_prone_flags],
+        transitive = [classpath, boot_classpath, processor_jars, processor_data, error_prone_jars],
+    ))
+    return [JvmCheckInfo(log = log, tool = "javac", unused_deps = unused_deps_files(target, ctx, attrs, [android_sdk_jars(target)]))]
 
 jvm_check_aspect = aspect(
     implementation = _jvm_check_impl,

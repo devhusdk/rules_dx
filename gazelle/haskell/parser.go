@@ -1,8 +1,9 @@
 package haskell
 
 import (
+	"maps"
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -187,12 +188,7 @@ func Parse(content []byte) common.ParsedSource {
 			main = true
 		}
 	}
-	out := make([]string, 0, len(set))
-	for name := range set {
-		out = append(out, name)
-	}
-	sort.Strings(out)
-	return common.ParsedSource{Main: main, Imports: out}
+	return common.ParsedSource{Main: main, Imports: slices.Sorted(maps.Keys(set))}
 }
 
 func ParseModule(content []byte) string { return parse(content).module }

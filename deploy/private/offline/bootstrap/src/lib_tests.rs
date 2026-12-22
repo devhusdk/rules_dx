@@ -453,7 +453,7 @@ fn advisory_data_that_is_not_a_fetched_day_is_refused_before_install() {
 
 #[test]
 fn a_link_in_advisory_data_is_refused() {
-    let targets: &[&str] = if Os::host().is_windows() {
+    let targets: &[&str] = if Os::host() == Os::Windows {
         &["trivy"]
     } else {
         &["trivy", "cargo.json"]

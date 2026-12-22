@@ -826,7 +826,7 @@ mod tests {
         fs::create_dir_all(root.join("real")).expect("real dir");
         link_dir(&root.join("real"), &root.join("link")).expect("directory link");
         let mut aliases = vec![["real/out.sarif", "link/out.sarif"]];
-        if !Os::host().is_windows() {
+        if Os::host() != Os::Windows {
             fs::write(root.join("real.sarif"), "{}\n").expect("real");
             link_file(&root.join("real.sarif"), &root.join("link.sarif")).expect("file link");
             aliases.push(["real.sarif", "link.sarif"]);

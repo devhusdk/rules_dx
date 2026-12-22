@@ -69,7 +69,7 @@ pub fn parse_elvis(
 fn located_finding(line: &str, files: &[&str]) -> Result<FileFinding, ParseError> {
     let (file, rest) = located(TOOL, line, files)?;
     let mut parts = rest.splitn(3, ':');
-    let row = numbered(TOOL, "line", line, parts.next())?.max(1);
+    let row = numbered(TOOL, "line", line, parts.next())?;
     let rule = parts.next().unwrap_or_default();
     if rule.is_empty()
         || !rule
@@ -195,6 +195,36 @@ mod tests {
         .expect("parsed");
         assert_eq!(other_line[0].finding.start.line, 1);
         assert_eq!(other_line[0].finding.message, "At line 9, column 4, far");
+    }
+
+    #[test]
+    fn elvis_shows_a_whole_file_finding_on_the_first_line() {
+        let files = ["src/BadName.erl", "src/god.erl"];
+        let out = "src/god.erl:-1:no_god_modules:This module's function count (30) is higher than the configured limit (limit: 25).\nsrc/BadName.erl:-1:module_naming_convention:The name of this module is not acceptable by regular expression '^[a-z](_?[a-z0-9]+)*(_SUITE)?$'.\n";
+        let findings =
+            parse_elvis(out.as_bytes(), FAILED.as_bytes(), Some(1i32), &files).expect("parsed");
+        let shown: Vec<_> = findings
+            .iter()
+            .map(|entry| {
+                (
+                    entry.file.as_str(),
+                    entry.finding.start.line,
+                    entry.finding.start.column,
+                    entry.finding.rule_id.as_str(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            shown,
+            [
+                ("src/BadName.erl", 1, 1, "module_naming_convention"),
+                ("src/god.erl", 1, 1, "no_god_modules"),
+            ]
+        );
+        assert_eq!(
+            findings[1].finding.message,
+            "This module's function count (30) is higher than the configured limit (limit: 25)."
+        );
     }
 
     #[test]

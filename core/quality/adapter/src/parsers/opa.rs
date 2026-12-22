@@ -75,7 +75,7 @@ pub fn parse_opa_fmt(
     let prefix = format!("{file}:");
     let mut findings = Vec::new();
     for line in errors.lines() {
-        let Some(rest) = line.strip_prefix(&prefix) else {
+        let Some((_, rest)) = line.split_once(&prefix) else {
             continue;
         };
         let Some((row, detail)) = rest.split_once(": ") else {
@@ -94,7 +94,7 @@ pub fn parse_opa_fmt(
             message.to_owned(),
             ToolSeverity::Error,
             TextPosition {
-                line: row_number,
+                line: row_number.max(1),
                 column: 1,
             },
             ColumnEncoding::Scalars,
@@ -153,8 +153,8 @@ pub fn parse_opa_check(
                     problem.message,
                     ToolSeverity::Error,
                     TextPosition {
-                        line: location.row,
-                        column: location.col,
+                        line: location.row.max(1),
+                        column: location.col.max(1),
                     },
                     ColumnEncoding::Scalars,
                 ));
@@ -216,6 +216,48 @@ mod tests {
         assert_eq!(found[0].finding.rule_id, "rego_parse_error");
         assert_eq!(found[0].finding.start.line, 2);
         assert_eq!(found[0].finding.severity, ToolSeverity::Error);
+    }
+
+    #[test]
+    fn fmt_reports_a_single_error_that_follows_the_lead() {
+        let found = parse_opa_fmt(
+            b"",
+            b"failed to format Rego source file: 1 error occurred: /s/a.rego:2: rego_parse_error: package expected\n",
+            Some(2i32),
+            b"# c\nallow = true\n",
+            "/s/a.rego",
+        )
+        .expect("ok");
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].finding.start.line, 2);
+        assert_eq!(found[0].finding.message, "package expected");
+    }
+
+    #[test]
+    fn an_empty_module_is_shown_on_the_first_line() {
+        let fmt = parse_opa_fmt(
+            b"",
+            b"failed to format Rego source file: /s/a.rego:0: rego_parse_error: empty module\n",
+            Some(2i32),
+            b"# c\n",
+            "/s/a.rego",
+        );
+        let check = parse_opa_check(
+            b"",
+            br#"{"errors":[{"message":"empty module","code":"rego_parse_error","location":{"file":"/s/a.rego","row":0,"col":0}}]}"#,
+            Some(1i32),
+            &FILES,
+        );
+        for (command, result) in [("fmt", fmt), ("check", check)] {
+            let found = result.unwrap_or_else(|err| panic!("{command}: {err}"));
+            assert_eq!(found.len(), 1, "{command}");
+            assert_eq!(found[0].finding.message, "empty module", "{command}");
+            assert_eq!(
+                found[0].finding.start,
+                TextPosition { line: 1, column: 1 },
+                "{command}"
+            );
+        }
     }
 
     #[test]

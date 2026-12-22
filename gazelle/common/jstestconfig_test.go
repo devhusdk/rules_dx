@@ -71,8 +71,8 @@ func TestParseSourceImportRefs(t *testing.T) {
 
 func TestNewJestSetup(t *testing.T) {
 	root := t.TempDir()
-	if setup, msg := NewJestSetup(&config.Config{RepoRoot: t.TempDir()}, "app"); setup != nil || msg == "" {
-		t.Fatalf("NewJestSetup without a root package.json = %v, %q, want a preflight message", setup, msg)
+	if setup, err := NewJestSetup(&config.Config{RepoRoot: t.TempDir()}, "app"); setup != nil || err == nil {
+		t.Fatalf("NewJestSetup without a root package.json = %v, %v, want a preflight message", setup, err)
 	}
 	writeFiles(t, root, map[string]string{
 		"package.json":           `{"devDependencies": {"jest-cli": "1", "jest-junit": "1"}}`,
@@ -89,9 +89,9 @@ func TestNewJestSetup(t *testing.T) {
 		{"plain", "jest.config.json", false},
 		{"other", "", false},
 	} {
-		setup, msg := NewJestSetup(c, tc.pkg)
-		if setup == nil {
-			t.Fatalf("%s: NewJestSetup = %q", tc.pkg, msg)
+		setup, err := NewJestSetup(c, tc.pkg)
+		if err != nil {
+			t.Fatalf("%s: NewJestSetup: %v", tc.pkg, err)
 		}
 		r := rule.NewRule("typescript_test", "t")
 		setup.Apply(r)

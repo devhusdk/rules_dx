@@ -25,15 +25,6 @@ impl RuleGraph {
         users
     }
 
-    pub(crate) fn inputs_of(&self, rules: &[String]) -> HashSet<&str> {
-        rules
-            .iter()
-            .filter_map(|rule| self.inputs.get(rule))
-            .flatten()
-            .map(|name| &**name)
-            .collect()
-    }
-
     #[must_use]
     #[inline]
     pub fn main_repo_input_paths(&self) -> HashSet<String> {

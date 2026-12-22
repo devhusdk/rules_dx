@@ -498,7 +498,9 @@ STRUCTURED_CASES = [
         binary = "//erlang/private/tools:elvis",
         source_class = "erlang",
         generated = {
+            "matrix/elvis_profile_strict/clean.erl": "-module(clean).\n-behaviour(gen_server).\n-export([run/1, wait/0]).\n-export([init/1, handle_call/3, handle_cast/2]).\n\nrun(Fun) ->\n    try Fun() of\n        Result -> {ok, Result}\n    catch\n        error:Reason -> {error, Reason}\n    end.\n\nwait() ->\n    receive\n        Message -> Message\n    after 1000 -> timeout\n    end.\n\ninit(Names) -> {ok, #{names => Names}}.\n\nhandle_call(names, _From, #{names := Names} = State) -> {reply, Names, State}.\n\nhandle_cast(clear, State) -> {noreply, State#{names := []}}.\n",
             "matrix/elvis_profile_strict/dirty.erl": "-module(dirty).\n-export([show/1, pair/1]).\n\nshow(X) -> io:format(\"~p~n\", [X]).\n\npair(X) -> {X, <<\"a\">>}.\n",
+            "matrix/elvis_profile_strict/guards.erl": "-module(guards).\n-export([run/1, stop/0, wait/0]).\n\nrun(Fun) ->\n    _Result = (catch Fun()),\n    _Result.\n\nstop() -> throw(stop).\n\nwait() ->\n    receive\n        Message -> Message\n    end.\n",
         },
         config = "//core/quality/configs/elvis:config.config",
     ),
@@ -529,7 +531,9 @@ STRUCTURED_CASES = [
         binary = "//elixir/private/tools:credo",
         source_class = "elixir",
         generated = {
+            "matrix/credo_profile_strict/clean.ex": "defmodule CredoClean do\n  @moduledoc \"Avoids every guard check.\"\n\n  @spec label(map(), String.t()) :: String.t()\n  def label(names, key) do\n    if Map.has_key?(names, key) do\n      String.trim(Map.fetch!(names, key))\n    else\n      key |> String.trim()\n    end\n  end\nend\n",
             "matrix/credo_profile_strict/dirty.ex": "defmodule CredoProfile do\n  def show(a), do: IO.inspect(a)\n\n  def run(a), do: Credo.Check.Params.get(a, :key)\nend\n",
+            "matrix/credo_profile_strict/guards.ex": "defmodule CredoGuards do\n  @moduledoc \"Breaks the guard checks.\"\n\n  @spec field(map(), String.t()) :: atom()\n  def field(map, name) do\n    dbg(map)\n    IO.puts(name)\n    Enum.map(map, &elem(&1, 0))\n    String.to_atom(name)\n  end\nend\n",
         },
         config = "//core/quality/configs/credo:config.exs",
     ),
@@ -574,6 +578,19 @@ STRUCTURED_CASES = [
         source_class = "dart",
         generated = {
             "matrix/dart_lint_dirty.dart": "class bad_name {}\n\nvoid main() {\n  var unused = 1;\n}\n",
+        },
+        toolfile_tools = ["dart", "dart"],
+        toolfile_srcs = ["//core/quality/tests/testdata:dart_cfg/analysis_options.yaml", "//core/quality/tests/testdata:dart_cfg/package_config.json"],
+        toolfile_rels = ["analysis_options.yaml", ".dart_tool/package_config.json"],
+    ),
+    matrix_case(
+        name = "matrix_dart_lint_guards",
+        capability = "lint",
+        tool = "dart",
+        binary = "//dart/private/tools:dart",
+        source_class = "dart",
+        generated = {
+            "matrix/dart_lint_guards.dart": "// ignore_for_file: unused_local_variable\n\nvoid main() {\n  // ignore: type=lint\n  print(1);\n}\n",
         },
         toolfile_tools = ["dart", "dart"],
         toolfile_srcs = ["//core/quality/tests/testdata:dart_cfg/analysis_options.yaml", "//core/quality/tests/testdata:dart_cfg/package_config.json"],

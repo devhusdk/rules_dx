@@ -25,7 +25,7 @@ already has the workflow files. Start at step 3.
    dx init --apply
    ```
 
-   Without `dx` installed, `bazel run @rules_dx//dx/launch:dx -- init --apply` does the same. Init writes:
+   Init writes:
 
    - `.github/workflows/ci.yml`. When it already exists, init only updates the rules_dx commit in `uses:`.
    - `.github/workflows/dx-update.yml`, when missing.

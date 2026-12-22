@@ -12,10 +12,10 @@ import {
 
 declare function test(name: string, fn: () => void): void;
 declare const expect: (actual: unknown) => {
-	toBe(expected: unknown): void;
-	toEqual(expected: unknown): void;
-	toBeUndefined(): void;
-	toThrow(expected?: unknown): void;
+	toBe: (expected: unknown) => void;
+	toEqual: (expected: unknown) => void;
+	toBeUndefined: () => void;
+	toThrow: (expected?: unknown) => void;
 };
 
 const core: Entry = {

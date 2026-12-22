@@ -487,6 +487,17 @@ fn parse_read(
     )
 }
 
+fn staged_texts(call: &check::CheckCall<'_>) -> Result<Vec<Vec<u8>>, RunnerError> {
+    call.staged
+        .pairs
+        .iter()
+        .map(|pair| {
+            std::fs::read(&pair.1)
+                .map_err(|err| execution(call.tool_id, format!("read {}: {err}", pair.0)))
+        })
+        .collect()
+}
+
 fn parse_staged(
     call: &check::CheckCall<'_>,
     parser: &str,
@@ -512,13 +523,7 @@ fn with_staged<T>(
     let names: Vec<&str> = owned.iter().map(String::as_str).collect();
     let rels: Vec<&str> = pairs.iter().map(|pair| pair.0.as_str()).collect();
     let inputs = if with_texts {
-        pairs
-            .iter()
-            .map(|pair| {
-                std::fs::read(&pair.1)
-                    .map_err(|err| execution(call.tool_id, format!("read {}: {err}", pair.0)))
-            })
-            .collect::<Result<Vec<_>, _>>()?
+        staged_texts(call)?
     } else {
         Vec::new()
     };
@@ -646,6 +651,8 @@ fn parse_resolved(
         .collect();
     let names: Vec<&str> = owned.iter().map(String::as_str).collect();
     let rels: Vec<&str> = pairs.iter().map(|pair| pair.0.as_str()).collect();
+    let inputs = staged_texts(call)?;
+    let texts: Vec<&[u8]> = inputs.iter().map(Vec::as_slice).collect();
     let mut found = parse_child_in(
         call.tool_id,
         parser,
@@ -659,7 +666,7 @@ fn parse_resolved(
             rels: &rels,
             staged: &names,
             subject: subject.as_deref(),
-            texts: &[],
+            texts: &texts,
         },
     )?;
     for each in &mut found {

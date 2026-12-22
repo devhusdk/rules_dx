@@ -1,9 +1,7 @@
 package perl
 
 import (
-	"context"
 	"os"
-	"path/filepath"
 	"sort"
 	"strings"
 
@@ -24,12 +22,10 @@ var perlKinds = map[string]rule.KindInfo{
 
 type perlLang struct {
 	*common.SingleLang
-	excludes []string
 }
 
 func NewLanguage() language.Language {
-	l := &perlLang{}
-	l.SingleLang = common.NewSingleLang(common.SingleLangSpec{
+	return &perlLang{SingleLang: common.NewSingleLang(common.SingleLangSpec{
 		LanguageName:   languageName,
 		LibraryKind:    LibraryKind,
 		ExtraKinds:     []string{TestKind},
@@ -40,19 +36,8 @@ func NewLanguage() language.Language {
 		IsStdLib:       IsStdLib,
 		External:       "cpan",
 		UnresolvedHint: "add a local one-source library or an exact # gazelle:resolve mapping",
-		Generate: func(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
-			return generateRules(args, kinds, rep, l.excludes)
-		},
-		ConfigureExt: func(_ *config.Config, rel string, f *rule.File, _ common.Reporter) {
-			l.excludes = common.AppendExcludes(l.excludes, rel, f)
-		},
-	})
-	return l
-}
-
-func (l *perlLang) Before(ctx context.Context) {
-	l.excludes = nil
-	l.SingleLang.Before(ctx)
+		Generate:       generateRules,
+	})}
 }
 
 func (l *perlLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
@@ -64,7 +49,7 @@ func (l *perlLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []resol
 		pkg = f.Pkg
 	}
 	var specs []resolve.ImportSpec
-	for _, src := range r.AttrStrings("srcs") {
+	for _, src := range common.LocalSources(f, r, "srcs") {
 		if isSupported(src) {
 			specs = append(specs, resolve.ImportSpec{Lang: languageName, Imp: ModuleName(pkg, src)})
 		}
@@ -74,11 +59,11 @@ func (l *perlLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []resol
 
 func isSupported(name string) bool { return common.HasExt(name, SupportedExts) }
 
-func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter, excludes []string) language.GenerateResult {
+func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
 	if common.OwnedByAncestor(args.Config, args.Rel, libDir, testDir) {
 		return language.GenerateResult{}
 	}
-	tree := common.SourceTree{FS: dirFS(args.Dir), Config: args.Config, Rel: args.Rel, Excludes: excludes}
+	tree := common.SourceTree{FS: dirFS(args.Dir), Config: args.Config, Rel: args.Rel}
 	srcs, err := moduleSources(args, tree)
 	if err != nil {
 		rep.Fail(common.InPackage(args.Rel), "%s: %s: %v", languageName, args.Rel, err)
@@ -90,7 +75,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		return language.GenerateResult{}
 	}
 	if len(srcs) == 0 && len(tests) == 0 {
-		return common.MergeStaleOwned(args.File, language.GenerateResult{}, kinds, ownsStale(args, ""))
+		return common.MergeStaleOwned(args, language.GenerateResult{}, kinds, common.OwnsByName(args, ""))
 	}
 	libName, err := common.PackageTargetName(args)
 	if args.Rel != "" {
@@ -139,7 +124,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		return language.GenerateResult{}
 	}
 	common.MarkFixtureTestonly(args, result.Gen...)
-	return common.MergeStaleOwned(args.File, result, kinds, ownsStale(args, libName))
+	return common.MergeStaleOwned(args, result, kinds, common.OwnsByName(args, libName))
 }
 
 func withoutOwned(file *rule.File, libName string, srcs []string) []string {
@@ -151,7 +136,7 @@ func withoutOwned(file *rule.File, libName string, srcs []string) []string {
 		if r.Kind() != LibraryKind || r.Name() == libName {
 			continue
 		}
-		for _, src := range r.AttrStrings("srcs") {
+		for _, src := range common.LocalSources(file, r, "srcs") {
 			owned[src] = true
 		}
 	}
@@ -162,20 +147,6 @@ func withoutOwned(file *rule.File, libName string, srcs []string) []string {
 		}
 	}
 	return kept
-}
-
-func ownsStale(args language.GenerateArgs, libName string) func(*rule.Rule) bool {
-	return func(r *rule.Rule) bool {
-		if r.Name() == libName {
-			return true
-		}
-		for _, src := range r.AttrStrings("srcs") {
-			if _, err := os.Stat(filepath.Join(args.Dir, filepath.FromSlash(src))); err == nil {
-				return false
-			}
-		}
-		return true
-	}
 }
 
 func moduleSources(args language.GenerateArgs, tree common.SourceTree) ([]string, error) {

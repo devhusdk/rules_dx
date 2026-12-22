@@ -115,15 +115,15 @@ fn langs_bzl_drops_the_schema_key() {
 #[test]
 fn langs_bzl_writes_the_core_families() {
     let core = serde_json::json!({"quality": [
-        {"bzl": "core/quality:families/core.bzl", "family": "core", "owner": "other",
+        {"bzl": "core/quality:families/core.bzl", "family": "core",
          "classes": ["github_workflow"], "file_extensions": [".yml"],
          "aspects": {"lint": ["real_lint_aspect"]}},
-        {"bzl": "core/quality:families/core.bzl", "family": "toml", "owner": "other",
+        {"bzl": "core/quality:families/core.bzl", "family": "toml",
          "classes": ["toml"], "defaults": {"lint": ["taplo"]}},
     ], "docs": []});
     let expected = serde_json::json!({
-        "core": {"owner": "other", "classes": ["github_workflow"]},
-        "toml": {"owner": "other", "classes": ["toml"], "defaults": {"lint": ["taplo"]}},
+        "core": {"classes": ["github_workflow"]},
+        "toml": {"classes": ["toml"], "defaults": {"lint": ["taplo"]}},
     });
     assert_eq!(Value::Object(core_families(&core).unwrap()), expected);
     let text = langs_bzl(&sample_manifests(), &core).unwrap();
@@ -131,25 +131,15 @@ fn langs_bzl_writes_the_core_families() {
 }
 
 #[test]
-fn core_families_need_an_owner_and_classes_once() {
-    let row = |family: &str, owner: Option<&str>| {
-        let mut row = serde_json::json!({"bzl": "core/quality:families/core.bzl", "family": family, "classes": ["x"]});
-        if let Some(owner) = owner {
-            row["owner"] = Value::from(owner);
-        }
-        row
-    };
+fn core_families_need_classes_once() {
+    let row = serde_json::json!({"bzl": "core/quality:families/core.bzl", "family": "x", "classes": ["x"]});
     let core = |rows: Vec<Value>| serde_json::json!({"quality": rows, "docs": []});
     assert_eq!(
-        core_families(&core(vec![row("x", None)])).unwrap_err(),
-        "core_aspects family x needs an owner and classes"
+        core_families(&core(vec![without(row.clone(), &["classes"])])).unwrap_err(),
+        "core_aspects family x needs classes"
     );
     assert_eq!(
-        core_families(&core(vec![
-            row("x", Some("other")),
-            row("x", Some("other"))
-        ]))
-        .unwrap_err(),
+        core_families(&core(vec![row.clone(), row])).unwrap_err(),
         "core_aspects family x is listed twice"
     );
     let empty = serde_json::json!({"bzl": "core/quality:families/core.bzl"});

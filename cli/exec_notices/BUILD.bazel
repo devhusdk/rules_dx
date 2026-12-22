@@ -20,6 +20,7 @@ rust_library(
     deps = all_crate_deps(normal = True) + [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/dx_config",
+        "//cli/error:dx_error",
         "//cli/exec_core:dx_exec_core",
         "//cli/host_env:dx_host_env",
         "//cli/output:dx_output",
@@ -42,6 +43,7 @@ rust_test(
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/cli:dx_cli_testing",
         "//cli/dx_config",
+        "//cli/error:dx_error",
         "//cli/exec_core:dx_exec_core",
         "//cli/host_env:dx_host_env",
         "//cli/output:dx_output",

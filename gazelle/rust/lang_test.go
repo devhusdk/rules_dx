@@ -351,6 +351,118 @@ func TestGenerateStaleRules(t *testing.T) {
 	}
 }
 
+func TestGenerateIncludedFiles(t *testing.T) {
+	const kinds = "rust_library(\n    name = \"demo\",\n    crate_root = \"src/lib.rs\",\n%s)\n\nrust_test(\n    name = \"demo_test\",\n    crate_root = \"src/lib.rs\",\n%s)\n"
+	const inner = "#[cfg(test)]\nmod tests {\n    const T: &str = include_str!(\"../t.txt\");\n    #[test]\n    fn t() {}\n}\n"
+	cases := []struct {
+		name, lib, build, demo, test string
+	}{
+		{name: "test includes go to the test", lib: "const A: &str = include_str!(\"../a.txt\");\n" + inner, demo: "[\"a.txt\"]", test: "[\"t.txt\"]"},
+		{name: "self-contained test lists every include", lib: "const A: &str = include_str!(\"../a.txt\");\n#[cfg(test)]\nmod checks;\n", demo: "[\"a.txt\"]", test: "[\"a.txt\",\"t.txt\"]"},
+		{name: "files outside the package are left to the user", lib: "const A: &str = include_str!(\"../sub/s.txt\");\nconst B: &str = include_str!(\"../../up.txt\");\nconst C: &str = include_str!(\"../gone.txt\");\n"},
+		{
+			name:  "missing files join the listed ones",
+			lib:   "const A: &str = include_str!(\"../a.txt\");\nconst M: &str = include_str!(\"../m.txt\");\n#[cfg(test)]\nmod checks;\n",
+			build: fmt.Sprintf(kinds, "    compile_data = [\":a.txt\", \"z.txt\"],\n", "    compile_data = [\":a.txt\", \"z.txt\"],\n"),
+			demo:  "[\":a.txt\",\"m.txt\",\"z.txt\"]",
+			test:  "[\":a.txt\",\"m.txt\",\"t.txt\",\"z.txt\"]",
+		},
+		{
+			name:  "test inherits the listed files of its crate",
+			lib:   "const A: &str = include_str!(\"../a.txt\");\n#[cfg(test)]\nmod checks;\n",
+			build: fmt.Sprintf(kinds, "    compile_data = [\"z.txt\"],\n", ""),
+			demo:  "[\"a.txt\",\"z.txt\"]",
+			test:  "[\"a.txt\",\"t.txt\",\"z.txt\"]",
+		},
+		{
+			name:  "computed lists stay as written",
+			lib:   "const A: &str = include_str!(\"../a.txt\");\n#[cfg(test)]\nmod checks;\n",
+			build: fmt.Sprintf(kinds, "    compile_data = [\"a.txt\"],\n", "    compile_data = glob([\"*.txt\"]),\n"),
+			demo:  "[\"a.txt\"]",
+			test:  "glob([\"*.txt\"])",
+		},
+		{
+			name:  "lists with targets stay as written",
+			lib:   "const A: &str = include_str!(\"../a.txt\");\n",
+			build: fmt.Sprintf(kinds, "    compile_data = [\":texts\"],\n", "") + "\nfilegroup(\n    name = \"texts\",\n    srcs = [\"a.txt\"],\n)\n",
+			demo:  "[\":texts\"]",
+		},
+		{
+			name:  "a renamed file replaces its old name",
+			lib:   "const A: &str = include_str!(\"../a.txt\");\n#[cfg(test)]\nmod checks;\n",
+			build: fmt.Sprintf(kinds, "    compile_data = [\"old.txt\", \"z.txt\"],\n", "    compile_data = [\"old.txt\", \"t.txt\", \"z.txt\"],\n"),
+			demo:  "[\"a.txt\",\"z.txt\"]",
+			test:  "[\"a.txt\",\"t.txt\",\"z.txt\"]",
+		},
+		{
+			name:  "directories stay and cover the files in them",
+			lib:   "const A: &str = include_str!(\"../a.txt\");\nconst D: &str = include_str!(\"../assets/d.txt\");\n",
+			build: fmt.Sprintf(kinds, "    compile_data = [\"assets\"],\n", ""),
+			demo:  "[\"a.txt\",\"assets\"]",
+		},
+		{
+			name:  "selected files stay beside the listed ones",
+			lib:   "const A: &str = include_str!(\"../a.txt\");\nconst M: &str = include_str!(\"../m.txt\");\n",
+			build: fmt.Sprintf(kinds, "    compile_data = [\"//x:y.txt\", \"assets\"] + select({\"//os:windows\": [\"m.txt\"]}),\n", ""),
+			demo:  "[\"//x:y.txt\",\"a.txt\",\"assets\"]+select({\"//os:windows\":[\"m.txt\"]})",
+		},
+		{
+			name:  "missing files marked keep stay",
+			lib:   "const A: &str = include_str!(\"../a.txt\");\n",
+			build: fmt.Sprintf(kinds, "    compile_data = [\n        \"old.txt\",  # keep\n    ],\n", ""),
+			demo:  "[\"a.txt\",\"old.txt\",#keep]",
+		},
+		{
+			name:  "generated files stay",
+			lib:   "const A: &str = include_str!(\"../a.txt\");\n",
+			build: fmt.Sprintf(kinds, "    compile_data = [\"made.txt\", \"old.txt\"],\n", "") + "\ngenrule(\n    name = \"make\",\n    outs = [\"made.txt\"],\n)\n",
+			demo:  "[\"a.txt\",\"made.txt\"]",
+		},
+	}
+	oneLine := strings.NewReplacer(",\n]", "]", "\n", "", " ", "")
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			args := fixture.Args(t, "pkg/demo", map[string]string{
+				"pkg/demo/src/lib.rs": tc.lib, "pkg/demo/src/checks.rs": "const T: &str = include_str!(\"../t.txt\");\n#[test]\nfn t() {}\n",
+				"pkg/demo/a.txt": "", "pkg/demo/assets/d.txt": "", "pkg/demo/m.txt": "", "pkg/demo/t.txt": "", "pkg/demo/z.txt": "",
+				"pkg/up.txt": "", "pkg/demo/sub/BUILD.bazel": "", "pkg/demo/sub/s.txt": "",
+			}, nil)
+			file, err := rule.LoadData("BUILD.bazel", args.Rel, []byte(tc.build))
+			if err != nil {
+				t.Fatal(err)
+			}
+			args.File = file
+			l := &rustLang{}
+			result := l.GenerateRules(withSubdirs(args))
+			if len(l.errors) != 0 {
+				t.Fatalf("errors = %v", l.errors)
+			}
+			got := map[string]string{}
+			for _, r := range slices.Concat(result.Gen, file.Rules) {
+				if value := r.Attr("compile_data"); value != nil {
+					got[r.Name()] = oneLine.Replace(bzl.FormatString(value))
+				}
+			}
+			if got["demo"] != tc.demo || got["demo_test"] != tc.test {
+				t.Errorf("compile_data = %v, want demo %s and demo_test %s", got, tc.demo, tc.test)
+			}
+		})
+	}
+}
+
+func TestGenerateRefusesUnequalComputedCompileData(t *testing.T) {
+	const crate = "(\n    name = %q,\n    compile_data = select({\"//os:windows\": [%q]}),\n    crate_root = \"src/lib.rs\",\n)\n"
+	args := fixture.Args(t, "pkg/demo", map[string]string{"pkg/demo/src/lib.rs": "#[cfg(test)]\nmod checks;\n", "pkg/demo/src/checks.rs": "#[test]\nfn t() {}\n"}, nil)
+	file, err := rule.LoadData("BUILD.bazel", args.Rel, []byte("rust_library"+fmt.Sprintf(crate, "demo", "//x:new.txt")+"rust_test"+fmt.Sprintf(crate, "demo_test", "//x:old.txt")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	args.File = file
+	lang := NewLanguage()
+	lang.GenerateRules(withSubdirs(args))
+	fixture.WantRefusal(t, fixture.Refusal(t, lang), "make them equal")
+}
+
 func TestGenerateKeepsLibraryWithGeneratedSrcs(t *testing.T) {
 	f := rule.EmptyFile("BUILD.bazel", "crates/demo")
 	gen := rule.NewRule(libraryKind, "demo_tools")
@@ -639,16 +751,16 @@ func TestGenerateMigratesUnitTestShape(t *testing.T) {
 }
 
 func TestSelfContainedUnitTestInheritsCrateAttrs(t *testing.T) {
-	setup := func(testData []string) (*rule.File, []*rule.Rule) {
+	setup := func(features []string) (*rule.File, []*rule.Rule) {
 		f := rule.EmptyFile("BUILD.bazel", "pkg")
 		lib := rule.NewRule(libraryKind, "demo")
-		lib.SetAttr("compile_data", []string{"data.txt"})
+		lib.SetAttr("crate_features", []string{"std"})
 		lib.SetAttr("rustc_env", map[string]string{"K": "v"})
 		lib.SetAttr("deps", []string{"//hand:dep"})
 		f.Rules = append(f.Rules, lib)
-		if testData != nil {
+		if features != nil {
 			old := rule.NewRule(testKind, "demo_test")
-			old.SetAttr("compile_data", testData)
+			old.SetAttr("crate_features", features)
 			f.Rules = append(f.Rules, old)
 		}
 		gen := unitTestRule("demo_test", "demo", "demo", "pkg/src/lib.rs", map[string]*FileFacts{"pkg/src/lib.rs": {}}, "pkg", true)
@@ -663,26 +775,19 @@ func TestSelfContainedUnitTestInheritsCrateAttrs(t *testing.T) {
 	if got := strings.Join(deps[gen[0]], ","); got != "//hand:dep" || len(deps[gen[1]]) != 0 {
 		t.Errorf("inherited deps = %v, want //hand:dep for the self-contained test only", deps)
 	}
-	if got := strings.Join(gen[0].AttrStrings("compile_data"), ","); got != "data.txt" || gen[0].Attr("rustc_env") == nil {
-		t.Errorf("self-contained compile_data = %q rustc_env = %v, want copied from the crate", got, gen[0].Attr("rustc_env"))
+	if got := strings.Join(gen[0].AttrStrings("crate_features"), ","); got != "std" || gen[0].Attr("rustc_env") == nil {
+		t.Errorf("self-contained crate_features = %q rustc_env = %v, want copied from the crate", got, gen[0].Attr("rustc_env"))
 	}
-	if gen[1].Attr("compile_data") != nil {
-		t.Errorf("crate= wrapper got compile_data copied")
+	if gen[1].Attr("crate_features") != nil {
+		t.Errorf("crate= wrapper got crate_features copied")
 	}
-	f, gen = setup([]string{"data.txt"})
+	f, gen = setup([]string{"std"})
 	if _, err := inheritCrateAttrs(f, gen); err != nil {
 		t.Errorf("equal value rejected: %v", err)
 	}
-	f, gen = setup([]string{"data.txt", "extra.txt"})
-	if _, err := inheritCrateAttrs(f, gen); err != nil {
-		t.Errorf("superset compile_data rejected: %v", err)
-	}
-	if gen[0].Attr("compile_data") != nil {
-		t.Errorf("superset compile_data overwritten with the crate's")
-	}
-	f, gen = setup([]string{"other.txt"})
-	if _, err := inheritCrateAttrs(f, gen); err == nil || !strings.Contains(err.Error(), "compile_data") {
-		t.Errorf("mismatch error = %v, want a compile_data error", err)
+	f, gen = setup([]string{"alloc"})
+	if _, err := inheritCrateAttrs(f, gen); err == nil || !strings.Contains(err.Error(), "crate_features") {
+		t.Errorf("mismatch error = %v, want a crate_features error", err)
 	}
 }
 

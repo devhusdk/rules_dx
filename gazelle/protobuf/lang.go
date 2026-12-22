@@ -244,50 +244,17 @@ func addRustLibraries(args language.GenerateArgs, result language.GenerateResult
 
 func setLibraryData(args language.GenerateArgs, result language.GenerateResult, files fileCache) {
 	tonic := common.ModuleRepos(args.Config.RepoRoot)[rustRepo] && common.ModuleDeps(args.Config.RepoRoot)["rules_dx"]
+	entries := common.NewEntries(args, kinds)
 	for _, lib := range result.Gen {
 		if lib.Kind() != LibraryKind {
 			continue
 		}
-		existing := existingLibrary(args.File, lib)
-		if existing != nil && existing.Attr("data") != nil && existing.AttrStrings("data") == nil {
-			lib.SetAttr("data", existing.Attr("data"))
-			continue
-		}
 		var data []string
-		if existing != nil {
-			for _, entry := range existing.AttrStrings("data") {
-				if !tonic || entry != tonicRuntime {
-					data = append(data, entry)
-				}
-			}
-		}
 		if tonic && files.library(args.Dir, lib).HasService {
 			data = append(data, tonicRuntime)
 		}
-		if len(data) > 0 {
-			lib.SetAttr("data", data)
-		}
+		entries.Set(lib, "data", data, func(entry string, _ common.EntryKind) bool { return tonic && entry == tonicRuntime })
 	}
-}
-
-func existingLibrary(f *rule.File, lib *rule.Rule) *rule.Rule {
-	if f == nil {
-		return nil
-	}
-	var bySrcs *rule.Rule
-	srcs := strings.Join(lib.AttrStrings("srcs"), "\x00")
-	for _, r := range f.Rules {
-		if r.Kind() != LibraryKind {
-			continue
-		}
-		if r.Name() == lib.Name() {
-			return r
-		}
-		if bySrcs == nil && strings.Join(r.AttrStrings("srcs"), "\x00") == srcs {
-			bySrcs = r
-		}
-	}
-	return bySrcs
 }
 
 func addTypeScriptLibraries(args language.GenerateArgs, result language.GenerateResult) language.GenerateResult {

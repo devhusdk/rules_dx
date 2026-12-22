@@ -99,6 +99,23 @@ def test_needed_glibc(tmp_path: Path, content: bytes, expected: str | None) -> N
     assert host_glibc.needed_glibc(path, BSDTAR) == expected
 
 
+def test_dropped_programs_do_not_count(tmp_path: Path) -> None:
+    """Only the dropped paths themselves and the files below them are left out."""
+    path = tmp_path / "archive"
+    path.write_bytes(
+        tar(
+            {
+                "t/bin/gui": elf("2.38"),
+                "t/extra/a.so": elf("2.37"),
+                "t/lib/bin/gui": elf("2.31"),
+                "t/bin/tool": elf("2.17"),
+            }
+        )
+    )
+    dropped = ["t/bin/gui", "t/extra"]
+    assert host_glibc.needed_glibc(path, BSDTAR, dropped) == "2.31"
+
+
 @pytest.mark.parametrize(
     "content",
     [b"not an archive", tar({"a": elf("2.31") + bytes(99_999)}, "w:")[:9_999]],
@@ -155,8 +172,8 @@ def test_refresh_measures_only_new_pins(tmp_path: Path) -> None:
     path.write_text('{"aa": "2.17", "cc": "2.31"}', encoding="utf-8")
     fetched = []
 
-    def measure(sha256: str, url: str) -> str | None:
-        fetched.append((sha256, url))
+    def measure(sha256: str, pin: host_glibc.Archive) -> str | None:
+        fetched.append((sha256, pin["url"]))
 
     host_glibc.refresh(PINS, path, measure)
     assert fetched == [("bb", "https://example.com/new")]
@@ -168,9 +185,9 @@ def test_refresh_keeps_what_it_measured_before_a_failure(tmp_path: Path) -> None
     path = tmp_path / "measured.json"
     path.write_text("{}", encoding="utf-8")
 
-    def measure(sha256: str, url: str) -> str | None:
+    def measure(sha256: str, pin: host_glibc.Archive) -> str | None:
         if sha256 == "bb":
-            sys.exit(f"cannot fetch {url}")
+            sys.exit(f"cannot fetch {pin['url']}")
         return "2.17"
 
     with pytest.raises(SystemExit):

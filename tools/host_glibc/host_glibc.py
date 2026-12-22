@@ -11,7 +11,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from pathlib import Path
 from typing import IO, NotRequired, TypedDict
 
@@ -37,10 +37,11 @@ class UnreadableError(Exception):
 
 
 class Archive(TypedDict):
-    """One pinned Linux archive, with a floor when it is not the host floor."""
+    """One pinned Linux archive, with its own floor and the paths we delete, if any."""
 
     name: str
     url: str
+    dropped: NotRequired[list[str]]
     floor: NotRequired[str]
 
 
@@ -55,8 +56,9 @@ def _version(text: str) -> tuple[int, ...]:
     return tuple(int(part) for part in text.split("."))
 
 
-def _members(path: Path, bsdtar: Path) -> Iterator[IO[bytes]]:
-    command = [str(bsdtar), "-cf", "-", f"@{path}"]
+def _members(path: Path, bsdtar: Path, dropped: Iterable[str]) -> Iterator[IO[bytes]]:
+    excludes = [f"--exclude=^{name}" for name in dropped]
+    command = [str(bsdtar), "-cf", "-", *excludes, f"@{path}"]
     intact = False
     with tempfile.TemporaryFile() as log:
         with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=log) as process:
@@ -75,15 +77,15 @@ def _members(path: Path, bsdtar: Path) -> Iterator[IO[bytes]]:
             raise UnreadableError(log.read().decode(errors="replace").strip())
 
 
-def needed_glibc(path: Path, bsdtar: Path) -> str | None:
-    """Return the newest glibc an ELF file, or any program in an archive, needs."""
+def needed_glibc(path: Path, bsdtar: Path, dropped: Iterable[str] = ()) -> str | None:
+    """Return the newest glibc an ELF file, or any program kept of an archive, needs."""
     with path.open("rb") as handle:
         if handle.read(_MAGIC_SIZE).startswith(update.ELF_MAGIC):
             return update.abi_floor(path)["libc"]
     found: list[str | None] = []
     with tempfile.TemporaryDirectory() as directory:
         member = Path(directory) / "member"
-        for stream in _members(path, bsdtar):
+        for stream in _members(path, bsdtar, dropped):
             head = stream.read(_MAGIC_SIZE)
             if not head.startswith(_MEASURED):
                 continue
@@ -124,7 +126,8 @@ def problems(pins: Pins, tools: update.Spec, record: Record) -> list[str]:
     return sorted(above) + sorted(unmeasured) + sorted(unpinned)
 
 
-def _measure(bsdtar: Path, sha256: str, url: str) -> str | None:
+def _measure(bsdtar: Path, sha256: str, pin: Archive) -> str | None:
+    url = pin["url"]
     with tempfile.TemporaryDirectory() as directory:
         path = Path(directory) / "archive"
         update.download(url, path)
@@ -132,7 +135,7 @@ def _measure(bsdtar: Path, sha256: str, url: str) -> str | None:
             found = hashlib.file_digest(handle, "sha256").hexdigest()
         if found != sha256:
             sys.exit(f"host_glibc: {url} has sha256 {found}, but the pin is {sha256}")
-        return needed_glibc(path, bsdtar)
+        return needed_glibc(path, bsdtar, pin.get("dropped", ()))
 
 
 def _save(path: Path, record: Record) -> None:
@@ -140,7 +143,9 @@ def _save(path: Path, record: Record) -> None:
     path.write_text(text + "\n", encoding="utf-8")
 
 
-def refresh(pins: Pins, path: Path, measure: Callable[[str, str], str | None]) -> None:
+def refresh(
+    pins: Pins, path: Path, measure: Callable[[str, Archive], str | None]
+) -> None:
     """Measure the pinned archives the record at path lacks and drop unpinned ones."""
     archives = pins["archives"]
     record: Record = json.loads(path.read_text(encoding="utf-8"))
@@ -148,7 +153,7 @@ def refresh(pins: Pins, path: Path, measure: Callable[[str, str], str | None]) -
     _save(path, kept)
     for sha256, pin in archives.items():
         if sha256 not in kept:
-            kept[sha256] = measure(sha256, pin["url"])
+            kept[sha256] = measure(sha256, pin)
             _save(path, kept)
 
 

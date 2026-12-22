@@ -10,7 +10,7 @@ def _pin(sha256, url):
 
 _TABLES = [
     {
-        "flat_linux_arm64": _pin("a", "flat"),
+        "flat_linux_arm64": _pin("a", "flat") | {"dropped": ["bin/gui"]},
         "flat_windows_x86_64": _pin("b", "flat.zip"),
         "source": _pin("c", "source.tar.gz"),
     },
@@ -28,7 +28,7 @@ _TABLES = [
         "dx_tool_toolchains": {
             "archives": {"linux_aarch64_to_x86_64": _pin("d", "cross-x86_64.tar.xz"), "one": _pin("e", "one-linux-musl.tar.gz")},
             "cells": {
-                "linux_x86_64": {"components": {"lib": _pin("f", "lib.tar.xz") | {"floor": "2.39"}}, "extras": [_pin("g", "extra.tar.xz")]},
+                "linux_x86_64": {"components": {"lib": _pin("f", "lib.tar.xz") | {"floor": "2.39"}}, "extras": [_pin("g", "extra.tar.xz") | {"dropped": ["html"], "strip_prefix": "extra-1.0"}]},
                 "macos_arm64": _pin("h", "tool.tar.xz"),
             },
             "version": "1.0",
@@ -51,6 +51,7 @@ def _checks():
         expect_equal("first URL", by_sha256["a"]["url"], "https://example.com/flat"),
         expect_equal("release URL", by_sha256["m"]["url"].split("/")[-2:], ["1.2.3-1", "ruby.arm64_linux.tar.gz"]),
         expect_equal("own floors", {digest: pin["floor"] for digest, pin in by_sha256.items() if "floor" in pin}, {"f": "2.39"}),
+        expect_equal("dropped paths", {digest: pin["dropped"] for digest, pin in by_sha256.items() if "dropped" in pin}, {"a": ["bin/gui"], "g": ["extra-1.0/html"]}),
         expect_equal("every Linux pin has a URL", linux.without_url, []),
         expect_equal("Linux pin without a URL", linux_archives([{"tool": {"linux_arm64": {"sha256": "n"}}}]).without_url, ["tool/linux_arm64"]),
     ]

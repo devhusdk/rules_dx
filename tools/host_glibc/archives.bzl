@@ -118,12 +118,16 @@ def linux_archives(tables):
         if not url:
             without_url.append(path)
             continue
+        optional = {key: node[key] for key in ["floor"] if key in node}
+        if "dropped" in node:
+            root = node["strip_prefix"] + "/" if node.get("strip_prefix") else ""
+            optional["dropped"] = [root + name for name in node["dropped"]]
         archives[sha256] = {
             "name": path,
             "platform": _platform(text),
             "tools": _JAMMY_TOOLS.get(sha256, [_tool(path)]),
             "url": url,
-        } | ({"floor": node["floor"]} if "floor" in node else {})
+        } | optional
     fail("more than {} nested pins".format(_WALK_LIMIT))
 
 def _pins():

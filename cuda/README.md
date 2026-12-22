@@ -182,6 +182,6 @@ reported against that `.cu` file.
 The CUDA Toolkit is licensed under the
 [NVIDIA CUDA EULA](https://docs.nvidia.com/cuda/eula/index.html).
 `dx_licenses.accept(ids = ["cuda-eula"])` accepts it for this build.
-Only the root module's tag counts. Without it, fetching the CUDA redistributables fails. `cuda-eula` is the only license name.
+Only the root module's tag counts. Without it, fetching the CUDA redistributables fails.
 
 Accepting the license here does not grant you one. You still need your own from NVIDIA.

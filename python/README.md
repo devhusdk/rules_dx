@@ -122,7 +122,7 @@ the hermetic MSVC runtime.
 ### Runfiles
 
 `python_binary` needs a runfiles directory; a runfiles manifest alone is not
-enough. The consumer preset sets `build:windows --enable_runfiles`.
+enough. On Windows, `.dx/bazelrc` turns the directory on.
 
 ## Platforms
 

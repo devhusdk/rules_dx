@@ -126,7 +126,7 @@ dx class, as ecosystem (languages): manifest; state; hub. The lock is `<ecosyste
 ## Imports
 
 - Gazelle resolves a third-party import through the lock of the nearest set at or above it.
-- `# gazelle:dx_external` only renames a hub or turns an ecosystem off.
+- `# gazelle:dx_external` names a lock in another directory, renames a hub or turns an ecosystem off.
 - `imports` is `name`, where the ecosystem's fixed rule maps an import to a package name, or `provides`, where the longest matching entry wins.
 - Every dx class ecosystem uses `provides`. One Gazelle parser reads every dx lock.
 - An import of a locked package needs no `# gazelle:resolve` line. An import no lock provides fails generation and names the manifest to edit.

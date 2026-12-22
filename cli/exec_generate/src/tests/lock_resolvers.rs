@@ -246,6 +246,90 @@ fn apply_reports_a_broken_cargo_manifest_once_and_does_the_other_steps() {
 }
 
 #[test]
+fn apply_runs_cargo_for_the_root_lock_unless_its_own_workspace_is_unread() {
+    let tools = "module(name = \"app\")\ncrate = use_extension(\"@rules_rs//rs:extensions.bzl\", \"crate\")\ncrate.from_cargo(name = \"tool_crates\", cargo_lock = \"//tools:Cargo.lock\", cargo_toml = \"//tools:Cargo.toml\")\nuse_repo(crate, \"tool_crates\")\n";
+    for (name, sources, blamed, cargo_runs) in [
+        (
+            "missing-lock",
+            vec![("Cargo.toml", "[package\n")],
+            "Cargo.toml",
+            0usize,
+        ),
+        (
+            "empty-lock",
+            vec![("Cargo.toml", "[package\n"), ("Cargo.lock", "")],
+            "Cargo.toml",
+            0usize,
+        ),
+        (
+            "member",
+            vec![
+                ("Cargo.toml", "[workspace]\nmembers = [\"a\"]\n"),
+                ("a/Cargo.toml", "[package\n"),
+            ],
+            "a/Cargo.toml",
+            0usize,
+        ),
+        (
+            "other-workspace",
+            vec![
+                ("MODULE.bazel", tools),
+                ("tools/Cargo.toml", "[package\n"),
+                ("tools/Cargo.lock", "version = 4\n"),
+            ],
+            "tools/Cargo.toml",
+            1usize,
+        ),
+    ] {
+        let harness = cargo_workspace(&format!("apply-unread-cargo-{name}"), "default");
+        for (rel, text) in sources {
+            harness.write_source(rel, text);
+        }
+        let (code, out, err) = harness.run(&["generate", "--apply"]);
+        assert_eq!(code, 1i32, "{name}: {out}{err}");
+        let naming = |part: &str| {
+            dx_notes(&err)
+                .iter()
+                .filter(|note| note.contains(part))
+                .count()
+        };
+        assert_eq!(naming(blamed), 1, "{name}: {err}");
+        assert_eq!(naming("Cargo.lock"), cargo_runs, "{name}: {err}");
+        let runs = harness
+            .build_argv
+            .borrow()
+            .iter()
+            .filter(|argv| argv.iter().any(|arg| arg == "generate-lockfile"))
+            .count();
+        assert_eq!(runs, cargo_runs, "{name}: {out}{err}");
+    }
+}
+
+#[test]
+fn apply_reports_a_broken_package_json_beside_a_wired_lock_once() {
+    let mut harness = Harness::new("apply-broken-package-json");
+    harness.intended = Some(intended_witness("default", true, "", ""));
+    for (rel, text) in [
+        (
+            "MODULE.bazel",
+            "npm = use_extension(\"@aspect_rules_js//npm:extensions.bzl\", \"npm\")\nnpm.npm_translate_lock(name = \"npm\", pnpm_lock = \"//:pnpm-lock.yaml\")\nuse_repo(npm, \"npm\")\n",
+        ),
+        ("BUILD.bazel", ""),
+        ("package.json", "{"),
+        ("pnpm-lock.yaml", ""),
+    ] {
+        harness.write_source(rel, text);
+    }
+    let (code, out, err) = harness.run(&["generate", "--apply"]);
+    assert_eq!(code, 1i32, "{out}{err}");
+    let blaming = dx_notes(&err)
+        .into_iter()
+        .filter(|note| note.contains("package.json"))
+        .count();
+    assert_eq!(blaming, 1, "{err}");
+}
+
+#[test]
 fn apply_reports_unusable_dependency_sets_once() {
     let (harness, resolver) = composer_beside_cargo("apply-unusable-sets", "web");
     harness.write_source("rs/Cargo.toml", "[package]\nname = \"a\"\n");

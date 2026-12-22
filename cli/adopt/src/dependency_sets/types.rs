@@ -84,6 +84,12 @@ impl ResolvedSet {
     }
 }
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct UnreadCargo {
+    pub error: DependencySetsError,
+    pub locks: Vec<String>,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
 pub enum DependencySetsError {
     #[error("invalid {MODULE_BAZEL}: {path:?} is owned by dependency sets {names}")]

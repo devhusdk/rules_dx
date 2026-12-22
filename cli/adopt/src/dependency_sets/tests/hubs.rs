@@ -216,7 +216,7 @@ fn unbuilt(root: &Path) -> Paths {
     unbuilt_cargo_packages(&SourceTree::changing(root))
         .map_err(blamed)?
         .into_iter()
-        .map(|package| package.map_err(blamed))
+        .map(|package| package.map_err(|unread| blamed(unread.error)))
         .collect()
 }
 

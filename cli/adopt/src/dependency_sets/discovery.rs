@@ -3,7 +3,7 @@ use super::lock_files::{
     cabal_freeze, composer_lock, cpanfile_snapshot, dub_manifests, dub_selections, gemfile_lock,
     julia_manifest, mix_lock, package_resolved, paket_lock,
 };
-use super::types::{DependencySet, DependencySetsError, Registry};
+use super::types::{DependencySet, DependencySetsError, Registry, UnreadCargo};
 use super::validation::{beside, check_conflicts, hub_set, manifest_dir};
 use super::{MODULE_BAZEL, REBAR_CONFIG, REBAR_LOCK, STACK_LOCK};
 use crate::lock_hubs::{lock_of, manifest_of};
@@ -540,7 +540,7 @@ fn names_in(
 #[inline]
 pub fn unbuilt_cargo_packages(
     tree: &SourceTree,
-) -> Result<Vec<Result<String, DependencySetsError>>, DependencySetsError> {
+) -> Result<Vec<Result<String, UnreadCargo>>, DependencySetsError> {
     let Some(registry) = tree.dependency_sets()? else {
         return Ok(Vec::new());
     };
@@ -551,8 +551,12 @@ pub fn unbuilt_cargo_packages(
         .iter()
         .filter(|set| set.ecosystem == Ecosystem::Cargo);
     for set in cargo_sets {
+        let unread = |error: DependencySetsError| UnreadCargo {
+            error,
+            locks: set.locks.clone(),
+        };
         if let Some(error) = set.unread.as_ref() {
-            packages.push(Err(error.clone()));
+            packages.push(Err(unread(error.clone())));
             continue;
         }
         for manifest in &set.manifests {
@@ -565,11 +569,9 @@ pub fn unbuilt_cargo_packages(
             }
             let package =
                 match optional_toml(manifest, fs::read_to_string(workspace.join(manifest))) {
-                    Ok(parsed) if parsed.is_some_and(|table| table.contains_key("package")) => {
-                        Ok(dir)
-                    }
+                    Ok(Some(table)) if table.contains_key("package") => Ok(dir),
                     Ok(_) => continue,
-                    Err(error) => Err(error),
+                    Err(error) => Err(unread(error)),
                 };
             if !packages.contains(&package) {
                 packages.push(package);

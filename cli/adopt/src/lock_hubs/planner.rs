@@ -286,21 +286,23 @@ impl Planner<'_> {
     fn npm(&mut self) -> Result<(), AdoptError> {
         let npm = hub_of("npm")?;
         let npm_manifest = manifest_of("npm")?;
+        let wired = self.wired_pnpm_locks();
         let mut dirs: Vec<String> = Vec::new();
         for dir in self.lock_dirs(lock_of("npm")?, npm_manifest)? {
+            let lock = in_dir(&dir, lock_of("npm")?);
+            if wired.contains(&lock) {
+                continue;
+            }
             match declares_dependency(self.root, &in_dir(&dir, npm_manifest)) {
                 Ok(true) => dirs.push(dir),
                 Ok(false) => {}
-                Err(error) => self.notes.push(format!(
-                    "{error}; {} not wired",
-                    in_dir(&dir, lock_of("npm")?)
-                )),
+                Err(error) => self.notes.push(format!("{error}; {lock} not wired")),
             }
         }
         if dirs.is_empty() {
             return Ok(());
         }
-        let mut existing: Vec<(String, Option<String>)> = Vec::new();
+        let mut existing: Vec<&str> = Vec::new();
         for file in self.files {
             let Ok(locks) = file.npm_translate_locks() else {
                 self.notes.push(format!(
@@ -309,11 +311,7 @@ impl Planner<'_> {
                 ));
                 return Ok(());
             };
-            existing.extend(
-                locks
-                    .iter()
-                    .map(|lock| (lock.name.to_owned(), lock.pnpm_lock.map(str::to_owned))),
-            );
+            existing.extend(locks.iter().map(|lock| lock.name));
         }
         let mut tags = Vec::new();
         let mut hubs = Vec::new();
@@ -324,13 +322,7 @@ impl Planner<'_> {
             } else {
                 format!("{}_{}", npm.hub, dir.replace('/', "_"))
             };
-            if existing
-                .iter()
-                .any(|entry| entry.1.as_deref() == Some(&lock))
-            {
-                continue;
-            }
-            if existing.iter().any(|entry| entry.0 == hub) {
+            if existing.contains(&hub.as_str()) {
                 self.notes.push(format!(
                     "npm.npm_translate_lock \"{hub}\" reads another lock; {} in {} not wired",
                     lock_of("npm")?,
@@ -360,28 +352,20 @@ impl Planner<'_> {
 
     fn pnpm_settings(&self) -> Result<Vec<String>, AdoptError> {
         let mut paths: Vec<String> = Vec::new();
-        for file in self.files {
-            for lock in file.npm_translate_locks().unwrap_or_default() {
-                let Some(path) = lock
-                    .pnpm_lock
-                    .and_then(|label| dx_module_bazel::label_path(label).ok())
-                else {
-                    continue;
-                };
-                let beside = |name: &str| match path.rsplit_once('/') {
-                    Some((dir, _)) => format!("{dir}/{name}"),
-                    None => name.to_owned(),
-                };
-                let workspace = beside("pnpm-workspace.yaml");
-                if !self.exists(&path)
-                    || self.exists(&workspace)
-                    || paths.contains(&workspace)
-                    || self.declares_pnpm_builds(&beside(manifest_of("npm")?))?
-                {
-                    continue;
-                }
-                paths.push(workspace);
+        for path in self.wired_pnpm_locks() {
+            let beside = |name: &str| match path.rsplit_once('/') {
+                Some((dir, _)) => format!("{dir}/{name}"),
+                None => name.to_owned(),
+            };
+            let workspace = beside("pnpm-workspace.yaml");
+            if !self.exists(&path)
+                || self.exists(&workspace)
+                || paths.contains(&workspace)
+                || self.declares_pnpm_builds(&beside(manifest_of("npm")?))?
+            {
+                continue;
             }
+            paths.push(workspace);
         }
         Ok(paths)
     }
@@ -508,6 +492,14 @@ impl Planner<'_> {
             tags.insert(0, tag("declare_hub", vec![("hub_name", string(&uv.hub))]));
         }
         self.add(uv, &tags, &[uv.hub.as_str()])
+    }
+
+    fn wired_pnpm_locks(&self) -> Vec<String> {
+        self.files
+            .iter()
+            .flat_map(|file| file.npm_translate_locks().unwrap_or_default())
+            .filter_map(|lock| dx_module_bazel::label_path(lock.pnpm_lock?).ok())
+            .collect()
     }
 }
 

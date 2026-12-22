@@ -131,10 +131,14 @@ pub(super) fn wire_module<'tree>(
         "stanzas for the lock files at the root",
         hubs,
     );
-    seed_cargo_builds(env.tree, apply, env.err, &mut wiring);
+    let unread_locks = seed_cargo_builds(env.tree, apply, env.err, &mut wiring);
     wire_pnpm_settings(env.tree, apply, env.err, &mut wiring);
     wire_avro_cpp(env.tree, apply, env.err, &mut wiring);
-    if seeded_cargo {
+    if seeded_cargo
+        && !unread_locks
+            .iter()
+            .any(|lock| lock == Ecosystem::Cargo.lockfile())
+    {
         fill_cargo_lock(request, env, &mut wiring);
     }
     (wiring, Some(unlocked))
@@ -145,17 +149,19 @@ pub(super) fn seed_cargo_builds(
     apply: bool,
     err: &mut dyn Write,
     wiring: &mut Wiring<'_>,
-) {
+) -> Vec<String> {
     let workspace = tree.root();
+    let mut unread_locks = Vec::new();
     let Ok(packages) = dependency_sets::unbuilt_cargo_packages(tree) else {
-        return;
+        return unread_locks;
     };
     for package in packages {
         let dir = match package {
             Ok(dir) if dir == "." => continue,
             Ok(dir) => dir,
-            Err(error) => {
-                wiring.failed(err, unread("Cargo packages", &error));
+            Err(broken) => {
+                wiring.failed(err, unread("Cargo packages", &broken.error));
+                unread_locks.extend(broken.locks);
                 continue;
             }
         };
@@ -171,6 +177,7 @@ pub(super) fn seed_cargo_builds(
             wiring.info(err, format!("wrote {build}"));
         }
     }
+    unread_locks
 }
 
 pub(super) fn wire_pnpm_settings(

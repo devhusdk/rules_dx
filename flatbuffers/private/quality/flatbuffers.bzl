@@ -4,7 +4,7 @@ load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_a
 load("//core/quality/private:native_config_impl.bzl", "native_config_scratch_rel")
 load("//flatbuffers/private:defs.bzl", "FlatBuffersInfo")
 
-visibility("public")
+visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quality//..."])
 
 TOOLS = {
     "flatc": {

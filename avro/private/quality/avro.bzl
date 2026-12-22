@@ -3,7 +3,7 @@
 load("//avro/private:providers.bzl", "AvroInfo")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member", "real_resolve_list")
 
-visibility("public")
+visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quality//..."])
 
 TOOLS = {
     "avro_tools": {

@@ -20,7 +20,7 @@
     "pins.json"
   ],
   "quality": {
-    "bzl": "core/quality:families/flatbuffers.bzl",
+    "bzl": "flatbuffers/private/quality:flatbuffers.bzl",
     "defaults": {
       "audit": [],
       "format": [],

@@ -27,5 +27,5 @@ module_srcs(name = "module_srcs")
 dx_lock_check(
     name = "nuget_lock_check",
     ecosystem = "nuget",
-    set = "nuget",
+    set = "dx_nuget",
 )

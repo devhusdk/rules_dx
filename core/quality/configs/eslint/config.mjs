@@ -11,18 +11,6 @@ const require = createRequire(import.meta.url);
 const loadOnFirstUse = (name) =>
 	require(fileURLToPath(import.meta.resolve(name)));
 
-const react = {
-	get rules() {
-		return loadOnFirstUse("@eslint-react/eslint-plugin").default.rules;
-	},
-};
-
-const reactHooks = {
-	get rules() {
-		return loadOnFirstUse("eslint-plugin-react-hooks").rules;
-	},
-};
-
 const mdxPreset = () => loadOnFirstUse("eslint-plugin-mdx").flat;
 
 const typed = process.env.DX_ESLINT_TYPED === "1";
@@ -450,7 +438,10 @@ const reactFiles = ["**/*.jsx", "**/*.tsx"];
 const reactRules = [
 	{
 		files: reactFiles,
-		plugins: { "@eslint-react": react },
+		get plugins() {
+			const { default: react } = loadOnFirstUse("@eslint-react/eslint-plugin");
+			return { "@eslint-react": react };
+		},
 		languageOptions: { parserOptions: { ecmaFeatures: { jsx: true } } },
 		rules: {
 			"@eslint-react/dom-no-dangerously-set-innerhtml": "error",
@@ -509,7 +500,9 @@ const reactRules = [
 	},
 	{
 		files: reactFiles,
-		plugins: { "react-hooks": reactHooks },
+		get plugins() {
+			return { "react-hooks": loadOnFirstUse("eslint-plugin-react-hooks") };
+		},
 		rules: {
 			"react-hooks/config": "error",
 			"react-hooks/error-boundaries": "error",

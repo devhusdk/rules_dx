@@ -1,7 +1,7 @@
 """Unit and analysis tests for platform names, platform_select, and the platforms list and min_os of a wrapper."""
 
 load("@dx_platforms//:host.bzl", "HOST")
-load("//core:platform.bzl", "PLATFORM_LABELS", "library_min_os_error", "min_os_settings", "moved_platform", "platform_os")
+load("//core:platform.bzl", "PLATFORM_LABELS", "library_min_os_unmet", "min_os_settings", "moved_platform", "platform_os")
 load("//core:platform_support.bzl", "lang_cells")
 load("//core/modules:platforms.bzl", "MIN_OS_FLOOR", TABLE = "PLATFORMS")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
@@ -10,7 +10,7 @@ load("//platforms/private:min_os.bzl", "min_os_below", "min_os_error", "min_os_k
 load("//platforms/private:names.bzl", "full_name", "host_name", "platforms_error")
 load("//platforms/private:select.bzl", "os_label", "resolve")
 load("//platforms/private:target.bzl", "move_error", "platforms_kwargs")
-load(":subject.bzl", "build_app", "build_leaf", "build_library", "forks_subject", "moved_subject", "platform_subject")
+load(":subject.bzl", "build_app", "build_leaf", "build_library", "forks_subject", "library_constraints_subject", "moved_subject", "platform_subject")
 
 visibility("private")
 
@@ -177,7 +177,7 @@ _UNSET = {_ANDROID: 0, _IOS: None, _MACOS: None}
 _NEWER = {"android": "99", "ios": "99.0", "macos": "99.0"}
 
 def min_os_unit_tests(name, size):
-    """Checks which min_os dicts are valid, the settings they give each OS, and when a library refuses its build."""
+    """Checks which min_os dicts are valid, the settings they give each OS, and which builds are too old for a library."""
     floor = MIN_OS_FLOOR["ios"]
     above = _UNSET | {_IOS: "98.0"}
     starlark_test(
@@ -212,13 +212,16 @@ def min_os_unit_tests(name, size):
             ),
             expect_equal("a platform of an unknown OS gets every version", min_os_settings(_UNSET, _NEWER, "linux", ""), {_ANDROID: 99, _IOS: "99.0", _MACOS: "99.0"}),
             expect_equal(
-                "a library that needs a newer version fails",
-                library_min_os_error(above, _NEWER, "ios"),
-                'min_os: the library needs ios 99.0, but builds for ios 98.0: set min_os = {"ios": "99.0"} on the app, binary or test that uses it, and tag the library manual so that //... skips it',
+                "a library needs a newer version than the build",
+                [
+                    library_min_os_unmet(above, _NEWER, "ios"),
+                    library_min_os_unmet(above, {"ios": "98"}, "ios"),
+                    library_min_os_unmet(above, {"ios": floor}, "ios"),
+                ],
+                [True, False, False],
             ),
-            expect_equal("a library compares an unset version as the floor", [library_min_os_error(_UNSET, _NEWER, os) != "" for os in MIN_OS_FLOOR], [True] * len(MIN_OS_FLOOR)),
-            expect_equal("a library that runs on the version builds", [library_min_os_error(above, {"ios": version}, "ios") for version in [floor, "98"]], ["", ""]),
-            expect_equal("a library is not checked for another OS", [library_min_os_error(_UNSET, _NEWER, os) for os in ["", "linux"]], ["", ""]),
+            expect_equal("a library compares an unset version as the floor", [library_min_os_unmet(_UNSET, _NEWER, os) for os in MIN_OS_FLOOR], [True] * len(MIN_OS_FLOOR)),
+            expect_equal("a library is not checked for another OS", [library_min_os_unmet(_UNSET, _NEWER, os) for os in ["", "linux"]], [False, False]),
         ],
     )
 
@@ -238,13 +241,15 @@ def min_os_analysis_tests(name, size):
     build_app(name = name + "_ios_app_with_library", deps = [":" + name + "_library"], platforms = ios)
     build_app(name = name + "_newer_ios_app", deps = below, min_os = {"ios": "99.0"}, platforms = ios)
     build_library(name = name + "_newer_ios_library", deps = below, min_os = {"ios": "99.0"}, platforms = ios)
+    build_library(name = name + "_needs_newer_ios", deps = below, min_os = {"ios": "99.0"})
+    build_app(name = name + "_newer_ios_app_with_library", deps = [":" + name + "_needs_newer_ios"], min_os = {"ios": "99.0"}, platforms = ios)
     build_library(name = name + "_web_library", deps = below, platforms = ["web"])
     build_app(name = name + "_ios_app_with_web", deps = [":" + name + "_web_library"], platforms = ios)
     cases = {
         "host": (["leaf", "library", "app", "app_for_newer_ios"], "none", "unset"),
         "ios": (["ios_library", "ios_app", "ios_app_at_floor", "ios_app_with_library"], "none", floor),
         "newer": (["ios_app", "newer_ios_app"], leaf, floor + ",99.0"),
-        "newer_library": (["newer_ios_app", "newer_ios_library"], "none", "99.0"),
+        "newer_library": (["newer_ios_app", "newer_ios_app_with_library", "newer_ios_library"], "none", "99.0"),
         "web": (["web_library", "ios_app_with_web"], "none", "unset"),
     }
     observations = []
@@ -262,6 +267,19 @@ def min_os_analysis_tests(name, size):
         subjects = [":{}_{}".format(name, case) for case in cases],
         expected_observations = "\n".join(observations),
     )
+
+def min_os_library_tests(name, size):
+    """Checks that a library on the platform of its consumer is incompatible exactly when the build is too old for its min_os."""
+    ios = ["ios_arm64"]
+    newer = {"ios": "99.0"}
+    library_constraints_subject(name = name + "_too_old", min_os = newer, platforms = ios)
+    library_constraints_subject(name = name + "_new_enough", app_min_os = newer, min_os = newer, platforms = ios)
+    library_constraints_subject(name = name + "_other_os", min_os = {"macos": "99.0"}, platforms = ios)
+    _value_test(name, size, {
+        "new_enough": "none",
+        "other_os": "none",
+        "too_old": "incompatible,library_min_os_unsupported",
+    })
 
 def libc_analysis_tests(name, size):
     """Checks each libc platform and its base platform match the rules_rs config_setting of their own Rust triple."""

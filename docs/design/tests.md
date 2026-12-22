@@ -5,7 +5,7 @@ Every test target and test macro follows these rules.
 ## Default set
 
 - Every test runs in the default set: `bazel test` on its package pattern selects it. A conformance subject is the one exception.
-- No test carries the `manual` tag, except a conformance subject.
+- No test carries the `manual` tag, except a conformance subject and the targets of `//tools/api/entry_macros`.
 - A test for only some platforms says so with `target_compatible_with`, not a tag.
 
 ## Sandbox and cache
@@ -96,7 +96,7 @@ Test | Passes when
 ## Wrapper upstream
 
 - A public test wrapper is the test. Its private `<name>_upstream` target is the executable the wrapper runs.
-- `native_test` has no `<name>_upstream` target. Its `upstream` is its `src`: an executable target, or a single executable file.
+- `native_test` has no `<name>_upstream` target. Its `upstream` is its `src`: an executable target or file.
 - `DX_UPSTREAM_TAG` in `core/wrapper.bzl` is `manual`. `dx_upstream_tags` is its only writer.
 - Every private upstream target carries `DX_UPSTREAM_TAG`. Nothing else does.
 - Expected-tag data names the upstream tag as `DX_UPSTREAM_TAG`, never as a string.
@@ -105,7 +105,7 @@ Test | Passes when
 ## Bench and fuzz
 
 - A bench target is a test tagged `dx-bench`. It runs a bounded run that fits its size.
-- `dx bench` runs the same test and reads its `dx-bench.json`.
+- `dx bench` runs it and reads its `dx-bench.json`.
 - A fuzz target is a `testonly` binary tagged `dx-fuzz`. `dx fuzz` runs its `<name>_run` runner for a time budget.
 - No bench or fuzz macro adds `manual` to a target it declares.
 

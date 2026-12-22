@@ -4,6 +4,7 @@ load(
     ":platforms_tests.bzl",
     "libc_analysis_tests",
     "min_os_analysis_tests",
+    "min_os_library_tests",
     "min_os_unit_tests",
     "move_analysis_tests",
     "move_unit_tests",
@@ -49,6 +50,11 @@ min_os_unit_tests(
 
 min_os_analysis_tests(
     name = "min_os_analysis",
+    size = "small",
+)
+
+min_os_library_tests(
+    name = "min_os_library",
     size = "small",
 )
 

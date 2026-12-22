@@ -517,7 +517,7 @@ pub(super) fn run_license(
     } = evaluate_licenses(&policy, &collected, tier, fail_on, today);
     let finding_count = diagnostics.len();
     let problems = exception_problems(&policy, sets, &collected.licensed_all, today);
-    let incomplete = joined(&problems).or(collected.incomplete.take());
+    let incomplete = joined(&problems).or_else(|| collected.incomplete.take());
     let status = if incomplete.is_some() {
         FamilyStatus::Incomplete
     } else if finding_count > 0 {

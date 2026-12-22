@@ -12,14 +12,8 @@ HUB_NAME = "dx_ocaml_toolchains"
 EXEC_TOOLCHAIN_TYPE = str(Label("//ocaml:exec_toolchain_type"))
 
 EMITTERS = {
-    "sys": struct(
-        exec_compatible_with = [],
-        target_compatible_with = [str(Label("//ocaml/private/toolchain/platform/executor:sys"))],
-    ),
-    "vm": struct(
-        exec_compatible_with = [],
-        target_compatible_with = [str(Label("//ocaml/private/toolchain/platform/executor:vm"))],
-    ),
+    "sys": [str(Label("//ocaml/private/toolchain:emitter_sys"))],
+    "vm": [str(Label("//ocaml/private/toolchain:emitter_vm"))],
 }
 
 EMPTY_DEFAULT_ALIASES = ["stdlib_cmis"]
@@ -35,6 +29,7 @@ CELL_ALIASES = {
     "stdlib_cmi": "//:lib/ocaml/stdlib.cmi",
     "stdlib_cmis": "//:stdlib_cmis",
     "str": "//:str",
+    "threads": "//:threads",
     "tree": "//:tree",
     "unix": "//:unix",
 }
@@ -51,7 +46,6 @@ def toolchains_build():
         str(Label("//ocaml:toolchain_type")),
         "both",
         variants = EMITTERS,
-        companion_types = {"profile": str(Label("//ocaml:profile_toolchain_type"))},
         exec_toolchain_type = EXEC_TOOLCHAIN_TYPE,
         target = "vm",
     )

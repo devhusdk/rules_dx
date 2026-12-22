@@ -1,5 +1,5 @@
 Upstream: held (hermeticbuild/hermetic-llvm)
-A runtime is built for a runtime platform that names only the constraints runtimes read, so consumers of platforms that differ only in other constraints, such as the rules_ocaml platforms, share each runtime.
+A runtime is built for a runtime platform that names only the constraints runtimes read, so consumers of platforms that differ only in other constraints share each runtime.
 
 diff --git a/platforms/declare_platforms.bzl b/platforms/declare_platforms.bzl
 index 257d53c..6e1680a 100644

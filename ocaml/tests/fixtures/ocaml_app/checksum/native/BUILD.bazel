@@ -25,7 +25,7 @@ cc_library(
 
 ocaml_module(
     name = "native",
-    cc_deps = {":checksum_c": "static"},
+    cc_deps = [":checksum_c"],
     sig = "//ocaml/tests/fixtures/ocaml_app/checksum:checksum_sig",
     struct = "checksum.ml",
     target_compatible_with = only_on(["@rules_dx//ocaml/private/toolchain:emitter_sys"]),

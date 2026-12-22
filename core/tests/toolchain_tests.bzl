@@ -135,21 +135,13 @@ alias(
     visibility = ["//visibility:public"],
 )
 """),
-        expect_equal("variants with a companion type", pins_hub("t", ["macos_arm64"], "//t:type", "both", variants = {"v": struct(exec_compatible_with = ["//e:v"], target_compatible_with = ["//x:v"])}, companion_types = {"profile": "//t:profile"}), """toolchain(
+        expect_equal("variants", pins_hub("t", ["macos_arm64"], "//t:type", "both", target_settings = ["//t:on"], variants = {"v": ["//x:v"]}), """toolchain(
     name = "t__macos_arm64_v",
-    exec_compatible_with = ["@platforms//os:osx", "@platforms//cpu:aarch64", "//e:v"],
-    target_compatible_with = ["@platforms//os:osx", "@platforms//cpu:aarch64", "//x:v"],
+    exec_compatible_with = ["@platforms//os:osx", "@platforms//cpu:aarch64"],
+    target_compatible_with = ["@platforms//os:osx", "@platforms//cpu:aarch64"],
+    target_settings = ["//t:on", "//x:v"],
     toolchain = "@t__macos_arm64//:v",
     toolchain_type = "//t:type",
-    visibility = ["//visibility:public"],
-)
-
-toolchain(
-    name = "t__macos_arm64_v_profile",
-    exec_compatible_with = ["@platforms//os:osx", "@platforms//cpu:aarch64", "//e:v"],
-    target_compatible_with = ["@platforms//os:osx", "@platforms//cpu:aarch64", "//x:v"],
-    toolchain = "@t__macos_arm64//:v_profile",
-    toolchain_type = "//t:profile",
     visibility = ["//visibility:public"],
 )
 """),

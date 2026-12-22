@@ -9,6 +9,7 @@ use serde_json::Value;
 use crate::families::file_extensions;
 use crate::source_tree::SourceTree;
 use crate::status::platform_key;
+use crate::user_patches::string_list;
 
 pub const LICENSE_EXTENSION_LINE: &str =
     "dx_licenses = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx_licenses\")";
@@ -95,6 +96,18 @@ pub fn accepted_license_ids(module: &ModuleFile) -> BTreeSet<String> {
         .collect()
 }
 
+fn ends_with_a_tag_of(module: &ModuleFile, binding: &str) -> bool {
+    module.calls().last().is_some_and(|call| {
+        let tag = call
+            .name
+            .strip_prefix(binding)
+            .is_some_and(|rest| rest.starts_with('.'));
+        let below = module.source().get(call.span.end..).unwrap_or_default();
+        (tag || call.binding.as_deref() == Some(binding))
+            && below.lines().skip(1).all(|line| line.trim().is_empty())
+    })
+}
+
 #[must_use]
 #[inline]
 pub fn render_license_accept(module: &ModuleFile, ids: &BTreeSet<String>) -> String {
@@ -105,24 +118,37 @@ pub fn render_license_accept(module: &ModuleFile, ids: &BTreeSet<String>) -> Str
         .into_iter()
         .min_by_key(|&(_, line)| line)
         .map(|(binding, _)| binding);
-    let list: Vec<String> = ids.iter().map(|id| format!("\"{id}\"")).collect();
+    let list: Vec<&str> = ids.iter().map(String::as_str).collect();
     let pins: Vec<String> = ids
         .iter()
         .filter_map(|id| terms_sha256(id).map(|hash| format!("\"{id}\": \"{hash}\"")))
         .collect();
     let name = bound.unwrap_or(LICENSE_EXTENSION);
     let accept = if pins.is_empty() {
-        format!("{name}.accept(ids = [{}])\n", list.join(", "))
+        format!("{name}.accept(ids = {})\n", string_list(&list, 0))
     } else {
+        let hashes = match pins.as_slice() {
+            [one] => format!("{{{one}}}"),
+            many => format!("{{\n        {},\n    }}", many.join(",\n        ")),
+        };
         format!(
-            "{name}.accept(ids = [{}], terms_sha256 = {{{}}})\n",
-            list.join(", "),
-            pins.join(", ")
+            "{name}.accept(\n    ids = {},\n    terms_sha256 = {hashes},\n)\n",
+            string_list(&list, 4)
         )
     };
+    let spaced = module
+        .source()
+        .lines()
+        .next_back()
+        .is_none_or(|line| line.trim().is_empty());
+    let gap = if spaced || bound.is_some_and(|binding| ends_with_a_tag_of(module, binding)) {
+        ""
+    } else {
+        "\n"
+    };
     match bound {
-        Some(_) => accept,
-        None => format!("{LICENSE_EXTENSION_LINE}\n{accept}"),
+        Some(_) => format!("{gap}{accept}"),
+        None => format!("{gap}{LICENSE_EXTENSION_LINE}\n{accept}"),
     }
 }
 
@@ -155,7 +181,7 @@ mod tests {
         assert_eq!(accepted_license_ids(&parsed(module)), set(&["cuda-eula"]));
         assert_eq!(
             render_license_accept(&parsed(module), &set(&["a"])),
-            "lic.accept(ids = [\"a\"])\n"
+            "\nlic.accept(ids = [\"a\"])\n"
         );
     }
 
@@ -197,7 +223,7 @@ mod tests {
         assert_eq!(
             render_license_accept(&parsed("module(name = \"m\")\n"), &set(&["cuda-eula"])),
             format!(
-                "{LICENSE_EXTENSION_LINE}\ndx_licenses.accept(ids = [\"cuda-eula\"], terms_sha256 = {{\"cuda-eula\": \"{}\"}})\n",
+                "\n{LICENSE_EXTENSION_LINE}\ndx_licenses.accept(\n    ids = [\"cuda-eula\"],\n    terms_sha256 = {{\"cuda-eula\": \"{}\"}},\n)\n",
                 terms_sha256("cuda-eula").expect("cuda-eula terms")
             )
         );
@@ -208,9 +234,45 @@ mod tests {
                 ),
                 &set(&["a", "b"])
             ),
-            "lic.accept(ids = [\"a\", \"b\"])\n"
+            "lic.accept(ids = [\n    \"a\",\n    \"b\",\n])\n"
         );
         assert_eq!(render_license_accept(&parsed(""), &BTreeSet::new()), "");
+    }
+
+    #[test]
+    fn render_lists_two_licenses_one_per_line() {
+        let hash = |id| terms_sha256(id).expect("known terms");
+        assert_eq!(
+            render_license_accept(
+                &parsed(""),
+                &set(&["cuda-eula", "visual-studio-build-tools"])
+            ),
+            format!(
+                "{LICENSE_EXTENSION_LINE}\ndx_licenses.accept(\n    ids = [\n        \"cuda-eula\",\n        \"visual-studio-build-tools\",\n    ],\n    terms_sha256 = {{\n        \"cuda-eula\": \"{}\",\n        \"visual-studio-build-tools\": \"{}\",\n    }},\n)\n",
+                hash("cuda-eula"),
+                hash("visual-studio-build-tools")
+            )
+        );
+    }
+
+    #[test]
+    fn render_leaves_a_blank_line_unless_a_tag_of_the_extension_is_last() {
+        for (last, gap) in [
+            ("lic.accept(ids = [\"b\"])  # gpu\n", ""),
+            ("\nuse_repo(x, \"y\")\n", "\n"),
+            ("\nuse_repo(x, \"y\")\n\n", ""),
+            ("lic.accept(ids = [\"b\"])\n# note\n", "\n"),
+            ("\nlicense.accept(ids = [\"b\"])\n", "\n"),
+        ] {
+            let module = format!(
+                "lic = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx_licenses\")\n{last}"
+            );
+            assert_eq!(
+                render_license_accept(&parsed(&module), &set(&["a"])),
+                format!("{gap}lic.accept(ids = [\"a\"])\n"),
+                "{module}"
+            );
+        }
     }
 
     #[test]

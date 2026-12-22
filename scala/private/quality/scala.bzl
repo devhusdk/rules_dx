@@ -14,21 +14,18 @@ TOOLS = {
         "capabilities": ["typecheck"],
         "kind": "upstream",
         "resources": "heavy",
-        "shard": "scala",
     },
     "scalafix": {
         "capabilities": ["lint"],
         "config": real_config_flag("//config:config_scalafix"),
         "kind": "executable",
-        "resources": "heavy",
-        "shard": "scala",
+        "resources": "jvm_lint",
     },
     "scalafmt": {
         "capabilities": ["format"],
         "config": real_config_flag("//config:config_scalafmt"),
         "kind": "file",
-        "resources": "heavy",
-        "shard": "scala",
+        "resources": "light",
     },
 }
 
@@ -36,18 +33,15 @@ SHARD_SPECS = {
     "real_scala_format": {
         "capability": "format",
         "doc": "Additive Scala format family aspect (scalafmt).",
-        "shard": "scala",
     },
     "real_scala_lint": {
         "capability": "lint",
         "doc": "Additive Scala lint family aspect (Scalafix; target-coupled via SemanticdbInfo and JavaInfo).",
-        "shard": "scala",
     },
     "real_scala_typecheck": {
         "capability": "typecheck",
         "doc": "Additive Scala typecheck family aspect (delegated scalac over Scala 2.13 and 3.3+ rules_scala targets).",
         "requires": [scalac_check_aspect],
-        "shard": "scala",
     },
 }
 
@@ -83,6 +77,7 @@ HOOKS = {
 _CFG = real_config(
     tools = TOOLS,
     shard_specs = SHARD_SPECS,
+    shard = "scala",
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,
     source_recognizers = [],

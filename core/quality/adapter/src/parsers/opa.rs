@@ -1,13 +1,13 @@
 use serde::Deserialize;
 
 use super::common::{
-    FileFinding, ParseError, as_text, code_name, finding, known_native, unformatted_at,
+    FileFinding, ParseError, as_text, code_name, extend_last, finding, known_native, unformatted_at,
 };
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
 
 const TOOL: &str = "opa";
-const PARSE_RULE: &str = "rego_parse_error";
+const FMT_FAILED: &str = "failed to format Rego source file: ";
 
 #[derive(Debug, Deserialize)]
 struct Report {
@@ -72,41 +72,43 @@ pub fn parse_opa_fmt(
     if code.is_none() {
         return Err(ParseError::shape(TOOL, "killed by a signal"));
     }
-    let prefix = format!("{file}:");
     let mut findings = Vec::new();
-    for line in errors.lines() {
-        let Some((_, rest)) = line.split_once(&prefix) else {
-            continue;
-        };
-        let Some((row, detail)) = rest.split_once(": ") else {
-            continue;
-        };
-        let Ok(row_number) = row.parse::<u64>() else {
-            continue;
-        };
-        let Some(message) = detail.strip_prefix(&format!("{PARSE_RULE}: ")) else {
-            continue;
-        };
-        findings.push(finding(
-            TOOL,
-            file,
-            PARSE_RULE.to_owned(),
-            message.to_owned(),
-            ToolSeverity::Error,
-            TextPosition {
-                line: row_number.max(1),
-                column: 1,
-            },
-            ColumnEncoding::Scalars,
-        ));
+    for line in errors.lines().filter(|line| !line.starts_with('\t')) {
+        let error = line.strip_prefix(FMT_FAILED).map_or(line, |rest| {
+            rest.split_once(" occurred:")
+                .map_or(rest, |(_, first)| first.trim_start())
+        });
+        if let Some(found) = fmt_error(error, file) {
+            findings.push(found);
+        } else {
+            extend_last(TOOL, &mut findings, error)?;
+        }
     }
     if findings.is_empty() {
         return Err(ParseError::shape(
             TOOL,
-            format!("exit {} without a located parse error", code_name(code)),
+            format!("exit {} without a located error", code_name(code)),
         ));
     }
     Ok(findings)
+}
+
+fn fmt_error(error: &str, file: &str) -> Option<FileFinding> {
+    let (row, detail) = error
+        .strip_prefix(file)?
+        .strip_prefix(':')?
+        .split_once(": ")?;
+    let (rule, message) = detail.split_once(": ")?;
+    let line = row.parse::<u64>().ok()?.max(1);
+    Some(finding(
+        TOOL,
+        file,
+        rule.to_owned(),
+        message.to_owned(),
+        ToolSeverity::Error,
+        TextPosition { line, column: 1 },
+        ColumnEncoding::Scalars,
+    ))
 }
 
 #[inline]
@@ -231,6 +233,60 @@ mod tests {
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].finding.start.line, 2);
         assert_eq!(found[0].finding.message, "package expected");
+    }
+
+    #[test]
+    fn fmt_loses_no_error() {
+        for (stderr, want) in [
+            (
+                "failed to format Rego source file: 2 errors occurred:\n/s/a.rego:4: rego_compile_error: import must not shadow import data.x\n/s/a.rego:6: rego_parse_error: `if` keyword is required before rule body\n",
+                Some(vec![
+                    (
+                        4,
+                        "rego_compile_error",
+                        "import must not shadow import data.x",
+                    ),
+                    (
+                        6,
+                        "rego_parse_error",
+                        "`if` keyword is required before rule body",
+                    ),
+                ]),
+            ),
+            (
+                "failed to format Rego source file: 1 error occurred: /s/a.rego:3: rego_parse_error: first\nsecond\n",
+                Some(vec![(3, "rego_parse_error", "first second")]),
+            ),
+            (
+                "failed to format Rego source file: 1 error occurred: 0:0: rego_format_error: negative indentation level\n",
+                None,
+            ),
+            (
+                "/s/a.rego was successfully formatted, but the result is invalid: 1 error occurred: formatted:2: rego_parse_error: x\n",
+                None,
+            ),
+        ] {
+            let found = parse_opa_fmt(
+                b"",
+                stderr.as_bytes(),
+                Some(2i32),
+                b"package a\n",
+                "/s/a.rego",
+            )
+            .ok();
+            let seen = found.as_ref().map(|all| {
+                all.iter()
+                    .map(|entry| {
+                        (
+                            entry.finding.start.line,
+                            entry.finding.rule_id.as_str(),
+                            entry.finding.message.as_str(),
+                        )
+                    })
+                    .collect::<Vec<_>>()
+            });
+            assert_eq!(seen, want, "{stderr}");
+        }
     }
 
     #[test]

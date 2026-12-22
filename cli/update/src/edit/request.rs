@@ -354,7 +354,11 @@ impl UpdateRequest {
             | ConfiguredKind::Julia => parse_foreign_selector(set_name, kind, selector)?,
         };
         let set = kind.grammar();
-        let parsed = version::parse(set, version)?;
+        let parsed = if kind == ConfiguredKind::Uv {
+            version::parse_python("uv", version)?
+        } else {
+            version::parse(set, version)?
+        };
         Ok(Self {
             configured: Some(ConfiguredSet {
                 kind,
@@ -378,7 +382,11 @@ impl UpdateRequest {
             return Err(EditError::Empty);
         }
         let (set, package) = parse_selector(selector)?;
-        let parsed = version::parse(set, version)?;
+        let parsed = if package == ".bazelversion" {
+            version::parse_semver(set.name(), version)?
+        } else {
+            version::parse(set, version)?
+        };
         Ok(Self {
             configured: None,
             manifest: None,

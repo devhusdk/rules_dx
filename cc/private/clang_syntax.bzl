@@ -22,7 +22,7 @@ ClangSyntaxInfo = provider(
     fields = {
         "compiles": "list: the replayed compile action (a Bazel Action or a header parse struct) per replay, whose argv is recomputed on read.",
         "diagnostics": "list of File: compiler stderr, one per replayed compile action.",
-        "drivers": "list of File: the compiler driver style (gnu, msvc or unknown), one per replayed action.",
+        "driver": "File: the compiler driver style (gnu, msvc or unknown), None without a replayed action.",
         "envs": "list of dict: the compile action environment per replayed action.",
         "inputs": "list of depset of File: the compile action inputs (plus declared headers) per replayed action.",
         "sources": "list of string: source path (execroot relative) per replayed action.",
@@ -313,6 +313,20 @@ def _failing_tidy(ctx, log, src, error):
 def _tidy_capture(log):
     return ["capture", "--stdout", log.path, "--stderr", log.path, "--ignore-exit", "--expand-bazel", "--relativize", "--"]
 
+def _syntax_command(replay):
+    """Returns the compiler command line of one ClangSyntax replay."""
+    return clang_syntax_argv(replay.action.argv, replay.src, replay.identity).argv
+
+def _tidy_command(replay):
+    """Returns the clang-tidy command line of one ClangTidy replay."""
+    return clang_tidy_argv(replay.tidy, replay.action.argv, replay.src, replay.identity, replay.config, replay.env, replay.resource_dir, replay.disabled_checks).argv
+
+def _replay_args(ctx, command, replay):
+    """Returns args that keep the replayed action and build its command line on each expansion."""
+    args = ctx.actions.args()
+    args.add_all([replay], map_each = command)
+    return args
+
 CcHeaderLanguageInfo = provider(
     doc = "Whether the .h headers of a C/C++ target are C++ headers.",
     fields = {"cpp": "bool: the target, its upstream, a main-repo dep whose headers reach it or a direct external dep holds a C++ file, an extensionless header or a C++ standard."},
@@ -474,6 +488,13 @@ def _tidy_profile(attrs, policy, tidy_target):
             return hint[DxClangTidyProfileInfo]
     return None
 
+def _syntax_outputs(info):
+    """Returns the output groups of a target's replays."""
+    return OutputGroupInfo(
+        clang_syntax = depset(info.diagnostics + info.statuses + ([info.driver] if info.driver else [])),
+        clang_tidy = depset(info.tidy_diagnostics),
+    )
+
 def _clang_syntax_impl(target, ctx):
     if platform_common.ToolchainInfo in target:
         toolchain = target[platform_common.ToolchainInfo]
@@ -487,7 +508,7 @@ def _clang_syntax_impl(target, ctx):
         upstream = forwarded_upstream(attrs, ClangSyntaxInfo)
         if upstream != None:
             info = upstream[ClangSyntaxInfo]
-            return [info, OutputGroupInfo(clang_syntax = depset(info.diagnostics + info.statuses + info.drivers), clang_tidy = depset(info.tidy_diagnostics))]
+            return [info, _syntax_outputs(info)]
         if CcInfo in target and target.label.repo_name == "":
             actions = _header_parse_actions(target, ctx, identity) + _cuda_header_actions(target, ctx)
     if len(actions) == 0:
@@ -527,7 +548,7 @@ def _clang_syntax_impl(target, ctx):
     tidy_diagnostics = []
     tidy_sources = []
     tidy_inputs = []
-    drivers = []
+    driver = None
     toolchain_env = _toolchain_compile_env(ctx) if identity.driver == "msvc" else {}
     cuda_indices = [i for i in range(len(actions)) if actions[i].mnemonic == "CudaCompile"]
     cuda_keep = [cuda_indices[j] for j in nvcc_syntax_select([actions[i].argv or [] for i in cuda_indices])]
@@ -582,8 +603,9 @@ def _clang_syntax_impl(target, ctx):
         log = ctx.actions.declare_file("dx_clang_syntax/%s.log" % stem)
         status = ctx.actions.declare_file("dx_clang_syntax/%s.exit" % stem)
         all_inputs = depset(transitive = [action.inputs, headers])
-        driver = ctx.actions.declare_file("dx_clang_syntax/%s.driver" % stem)
-        ctx.actions.write(output = driver, content = identity.driver)
+        if driver == None:
+            driver = ctx.actions.declare_file("dx_clang_syntax/%s.driver" % target.label.name)
+            ctx.actions.write(output = driver, content = identity.driver)
         base_env = toolchain_env | dict(action.env)
         requirements = {}
         if action.mnemonic == "ObjcCompile" or _uses_xcode(argv):
@@ -596,7 +618,7 @@ def _clang_syntax_impl(target, ctx):
             mnemonic = "ClangSyntax",
             progress_message = "Syntax check %{label}: " + src,
             executable = ctx.executable._capture,
-            arguments = ["capture"] + capture + rewritten.argv,
+            arguments = ["capture"] + capture + [_replay_args(ctx, _syntax_command, struct(action = action, src = src, identity = identity))],
             inputs = all_inputs,
             outputs = [log, status],
             env = base_env,
@@ -615,7 +637,16 @@ def _clang_syntax_impl(target, ctx):
                     mnemonic = "ClangTidy",
                     progress_message = "clang-tidy %{label}: " + src,
                     executable = ctx.executable._capture,
-                    arguments = _tidy_capture(tidy_log) + tidy_argv.argv,
+                    arguments = _tidy_capture(tidy_log) + [_replay_args(ctx, _tidy_command, struct(
+                        action = action,
+                        src = src,
+                        identity = identity,
+                        tidy = tidy.path,
+                        config = tidy_config,
+                        env = base_env,
+                        resource_dir = tidy_resources.path,
+                        disabled_checks = tidy_disabled,
+                    ))],
                     inputs = tidy_action_inputs,
                     outputs = [tidy_log],
                     env = base_env,
@@ -633,11 +664,8 @@ def _clang_syntax_impl(target, ctx):
         sources.append(src)
         diagnostics.append(log)
         statuses.append(status)
-        drivers.append(driver)
-    return [
-        ClangSyntaxInfo(compiles = compiles, envs = envs, inputs = inputs, sources = sources, diagnostics = diagnostics, drivers = drivers, statuses = statuses, tidy_config = tidy_config, tidy_diagnostics = tidy_diagnostics, tidy_sources = tidy_sources, tidy_disabled_checks = tidy_disabled, tidy_error = tidy_error, tidy_inputs = tidy_inputs),
-        OutputGroupInfo(clang_syntax = depset(diagnostics + statuses + drivers), clang_tidy = depset(tidy_diagnostics)),
-    ]
+    info = ClangSyntaxInfo(compiles = compiles, envs = envs, inputs = inputs, sources = sources, diagnostics = diagnostics, driver = driver, statuses = statuses, tidy_config = tidy_config, tidy_diagnostics = tidy_diagnostics, tidy_sources = tidy_sources, tidy_disabled_checks = tidy_disabled, tidy_error = tidy_error, tidy_inputs = tidy_inputs)
+    return [info, _syntax_outputs(info)]
 
 clang_syntax_aspect = aspect(
     implementation = _clang_syntax_impl,

@@ -27,38 +27,12 @@ func treeOpenPaths(tree *treesitter.Tree) []string {
 		if tree.Type(n) != "import_decl" {
 			return true
 		}
-		for _, c := range n.Children() {
-			if tree.Type(c) != "long_identifier" {
-				continue
-			}
-			if tree.Text(c) != "type" {
-				out = append(out, tree.Dotted(c))
-			} else if p := openTypePath(tree, n.NextSibling()); p != "" {
-				out = append(out, p)
-			}
-			break
+		if path := tree.FirstChild(n, "long_identifier"); path != nil {
+			out = append(out, tree.Dotted(path))
 		}
 		return false
 	})
 	return out
-}
-
-func openTypePath(tree *treesitter.Tree, n *treesitter.Node) string {
-	if n == nil {
-		return ""
-	}
-	switch tree.Type(n) {
-	case "dot_expression", "long_identifier_or_op", "long_identifier":
-		return tree.Dotted(n)
-	case "typed_expression":
-		for _, c := range n.Children() {
-			switch tree.Type(c) {
-			case "dot_expression", "long_identifier_or_op", "long_identifier":
-				return tree.Dotted(c)
-			}
-		}
-	}
-	return ""
 }
 
 func treeTopDecl(tree *treesitter.Tree, content []byte) (topDecl, bool) {
@@ -70,16 +44,8 @@ func treeTopDecl(tree *treesitter.Tree, content []byte) (topDecl, bool) {
 		if k != "namespace" && k != "named_module" {
 			continue
 		}
-		for _, c := range d.Children() {
-			switch tree.Type(c) {
-			case "long_identifier":
-				if tree.Text(c) == "rec" {
-					continue
-				}
-				return topDecl{namespace: k == "namespace", name: tree.Dotted(c)}, true
-			case "dot_expression", "long_identifier_or_op":
-				return topDecl{namespace: k == "namespace", name: tree.Dotted(c)}, true
-			}
+		if name := tree.FirstChild(d, "long_identifier"); name != nil {
+			return topDecl{namespace: k == "namespace", name: tree.Dotted(name)}, true
 		}
 		break
 	}

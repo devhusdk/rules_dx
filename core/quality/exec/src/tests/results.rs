@@ -28,6 +28,14 @@ fn a_crash_is_told_apart_from_a_result() {
             false,
         ),
         (&[0, 1], Report::Files, 1, b"would reformat b.toml", true),
+        (
+            &[0, 1],
+            Report::Files,
+            1,
+            b"done\n  [3 left unfixed]\n",
+            false,
+        ),
+        (&[0, 1], Report::Files, 2, b"  [3 left unfixed]\n", true),
         (&[0, 1], Report::Dirs, 0, b"", false),
         (&[0, 1], Report::Dirs, 1, TRACE, true),
         (&[0, 1], Report::Dirs, 1, b"in dir/other.toml", false),
@@ -74,6 +82,7 @@ fn a_crash_is_told_apart_from_a_result() {
     ] {
         let results = Results {
             codes: codes.to_vec(),
+            phrases: vec![" left unfixed]".to_owned()],
             report,
         };
         let files = ["dir/a.toml".to_owned()];

@@ -44,6 +44,7 @@ fn check_only_records_the_run_with_scratch_tokens() {
 fn a_check_that_crashed_fails_the_plan() {
     let results = |codes: &[i32], report| Results {
         codes: codes.to_vec(),
+        phrases: Vec::new(),
         report,
     };
     let mut cases = vec![

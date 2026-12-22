@@ -1700,6 +1700,37 @@ fn helm_reports_a_broken_values_file_with_and_without_a_template_run() {
 }
 
 #[test]
+fn helm_names_a_broken_values_file_that_is_not_linted() {
+    let staged = staged();
+    let files = texts(&[("c/Chart.yaml", "name: demo\n")]);
+    let around = texts(&[("v/prod.yaml", "a: [\n")]);
+    let values = staged.scratch.resolve(Path::new("v/prod.yaml")).unwrap();
+    let run = Run {
+        code: Some(1),
+        stderr: format!("Error: failed to parse {}: bad mapping\n", values.display()).into_bytes(),
+        ..Run::default()
+    };
+    let stage = ParseStage {
+        parsers: vec!["helm".to_owned()],
+        subject: Some("c".to_owned()),
+        tool: "helm".to_owned(),
+        ..ParseStage::default()
+    };
+    let found = diagnose(
+        &stage,
+        &[run],
+        &files,
+        &around.iter().collect(),
+        &staged.scratch,
+        &staged.execroot,
+    )
+    .unwrap();
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].path, "c/Chart.yaml");
+    assert!(found[0].message.contains("v/prod.yaml"), "{found:?}");
+}
+
+#[test]
 fn a_cue_module_error_shows_once_and_a_cycle_on_its_package() {
     let staged = staged();
     let module = "m/cue.mod/module.cue".to_owned();

@@ -292,6 +292,14 @@ pub(super) fn subcommand(argv: &[OsString]) -> &str {
         .unwrap_or_default()
 }
 
+fn results(codes: &[i32], phrases: &[&str], report: Report) -> Results {
+    Results {
+        codes: codes.to_vec(),
+        phrases: phrases.iter().map(|&phrase| phrase.to_owned()).collect(),
+        report,
+    }
+}
+
 pub(super) fn check_results(tool_id: &str, subcommand: &str) -> Results {
     let codes: &[i32] = match tool_id {
         "bicep" if subcommand == "format" => &[0],
@@ -336,10 +344,11 @@ pub(super) fn check_results(tool_id: &str, subcommand: &str) -> Results {
         | "terraform" | "tflint" | "vale" => Report::Json,
         _ => Report::None,
     };
-    Results {
-        codes: codes.to_vec(),
-        report,
-    }
+    let phrases: &[&str] = match tool_id {
+        "helm" if subcommand == "lint" => &["Error: failed to parse "],
+        _ => &[],
+    };
+    results(codes, phrases, report)
 }
 
 pub(super) fn fix_results(tool_id: &str) -> Results {
@@ -347,9 +356,10 @@ pub(super) fn fix_results(tool_id: &str) -> Results {
         "ansible_lint" => (&[0, 2, 8], Report::None),
         "bicep" => (&[0], Report::None),
         "csharpier" | "google_java_format" | "julia_format" | "ktfmt" | "mix_format"
-        | "rubocop" => (&[0, 1], Report::Files),
+        | "rubocop" | "sqlfluff" => (&[0, 1], Report::Files),
         "dart" => (&[0, 65], Report::Files),
         "djlint" => (&[0, 1], Report::None),
+        "erlfmt" => (&[0, 1, 4], Report::Files),
         "eslint" => (&[0, 1], Report::Json),
         "gersemi" => (&[0, 1, 123], Report::Files),
         "ormolu" => (&[0, 3, 4, 5, 6, 11, 102], Report::Files),
@@ -358,10 +368,11 @@ pub(super) fn fix_results(tool_id: &str) -> Results {
         "typos" => (&[0, 2], Report::None),
         _ => (&[0, 1, 2], Report::Files),
     };
-    Results {
-        codes: codes.to_vec(),
-        report,
-    }
+    let phrases: &[&str] = match tool_id {
+        "sqlfluff" => &[" unfixable linting violations found]"],
+        _ => &[],
+    };
+    results(codes, phrases, report)
 }
 
 pub(super) fn sort_json(tool_id: &str) -> bool {

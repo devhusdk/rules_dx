@@ -548,6 +548,26 @@ const RUNS: &[Run] = &[
         stderr: "Error: 1 chart(s) linted, 1 chart(s) failed\n",
     },
     Run {
+        tool: "helm lint",
+        parse: Parse::With(|run| {
+            let chart = Chart {
+                dir: "/s/c",
+                files: run.files,
+                values: &[("v/bad.yaml", "/s/v/bad.yaml")],
+            };
+            parse_helm_lint(
+                run.stdout.as_bytes(),
+                run.stderr.as_bytes(),
+                Some(run.code),
+                &chart,
+            )
+        }),
+        code: 1,
+        files: &["/s/c/Chart.yaml", "/s/c/templates/x.yaml"],
+        stdout: "",
+        stderr: "Error: failed to parse /s/v/bad.yaml: cannot unmarshal yaml document: error converting YAML to JSON: yaml: line 1: did not find expected node content\n",
+    },
+    Run {
         tool: "hlint",
         parse: Parse::Both(parse_hlint),
         code: 1,

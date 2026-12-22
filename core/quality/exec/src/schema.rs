@@ -253,6 +253,7 @@ fn starts_at_a_line(after_name: &str) -> bool {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Results {
     pub codes: Vec<i32>,
+    pub phrases: Vec<String>,
     pub report: Report,
 }
 
@@ -289,14 +290,22 @@ impl Results {
         let reported = exit == 0i32
             || outputs
                 .iter()
-                .any(|output| self.report.is_in(output, files));
+                .any(|output| self.report.is_in(output, files) || self.is_phrased(output));
         (!reported).then(|| format!("exited {exit} without a report"))
+    }
+
+    fn is_phrased(&self, output: &[u8]) -> bool {
+        let text = String::from_utf8_lossy(output);
+        self.phrases
+            .iter()
+            .any(|phrase| text.contains(phrase.as_str()))
     }
 
     fn from_value(value: &Value) -> Result<Self, Malformed> {
         let doc = object(value, "results")?;
         Ok(Self {
             codes: codes(field(doc, "codes")?, "codes")?,
+            phrases: texts(field(doc, "phrases")?, "phrases")?,
             report: Report::from_name(&text(field(doc, "report")?, "report")?)?,
         })
     }
@@ -304,6 +313,7 @@ impl Results {
     fn to_value(&self) -> Value {
         document(vec![
             ("codes", code_array(&self.codes)),
+            ("phrases", string_array(&self.phrases)),
             ("report", Value::String(self.report.name().to_owned())),
         ])
     }

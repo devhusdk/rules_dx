@@ -100,6 +100,7 @@ fn running(argv: Vec<String>) -> Command {
 fn results() -> Results {
     Results {
         codes: vec![0, 1, 2],
+        phrases: Vec::new(),
         report: Report::None,
     }
 }

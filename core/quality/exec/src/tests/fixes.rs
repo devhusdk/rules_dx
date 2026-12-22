@@ -83,6 +83,7 @@ fn a_fixer_that_crashed_fails_the_stage_and_one_that_refused_keeps_the_file() {
         let mut failing = fix(mode, 24_000);
         failing.results = Results {
             codes: codes.to_vec(),
+            phrases: Vec::new(),
             report,
         };
         let mut only = stage(&["a.toml"], Some(failing));

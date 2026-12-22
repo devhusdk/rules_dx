@@ -128,6 +128,12 @@ const REFUSED_FIXES: &[Failure] = &[
     ),
     stdout("djlint", 1, "/s/a.html", ""),
     stderr(
+        "erlfmt",
+        4,
+        "/s/a.erl",
+        "/s/a.erl:2:9: unterminated string starting with \"abc.\\n\"\n",
+    ),
+    stderr(
         "gersemi",
         123,
         "/s/CMakeLists.txt",
@@ -168,6 +174,18 @@ const REFUSED_FIXES: &[Failure] = &[
         2,
         "/s/br.scala",
         "/s/br.scala:1:16: error: `identifier` expected but `(` found\n",
+    ),
+    stdout(
+        "sqlfluff",
+        1,
+        "/s/a.sql",
+        "==== finding fixable violations ====\n==== no fixable linting violations found ====\nAll Finished!\n  [1 unfixable linting violations found]\n",
+    ),
+    stderr(
+        "sqlfluff",
+        1,
+        "/s/a.sql",
+        "  [1 templating/parsing errors found]\n  == [/s/a.sql] ==\n  L:   1 | P:  13 |  PRS | Couldn't find closing bracket for opening bracket.\n",
     ),
     stderr(
         "taplo",

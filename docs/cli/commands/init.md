@@ -318,7 +318,7 @@ The `MODULE.bazel` dep may carry only a literal version. With no such dep, two o
 
 In the rules_dx repository itself, and when `MODULE.bazel` has a `local_path_override`, `git_override` or `archive_override` for `rules_dx`, `dx` never downloads a release. It builds dx from source with `bazel run`. The [global shim](README.md#global-shim) section says which build each command runs in the rules_dx repository.
 
-With nothing installed, `bazel run @rules_dx//:dx -- <args>` runs dx.
+With nothing installed, `bazel run @rules_dx//dx/launch:dx -- <args>` runs dx.
 
 Set `DX_RELEASE_BASE_URL` to download from a mirror: `<url>/v<version>/dx-<os>-<arch>`, `https://` or `http://` to `127.0.0.1`, `[::1]` or `localhost`.
 

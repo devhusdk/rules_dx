@@ -3,6 +3,7 @@ extern crate alloc;
 #[cfg(test)]
 mod tests {
     use alloc::collections::{BTreeMap, BTreeSet, VecDeque};
+    use dx_families::COMMAND_TARGETS;
     use dx_module_bazel::load_labels;
     use dx_path::label::Label;
     use prebuilt_guard::{ANY_LANG, lazy_repos};
@@ -14,14 +15,8 @@ mod tests {
 
     struct Scope {
         file: String,
-        kind: &'static str,
-        lang: String,
-    }
-
-    impl Scope {
-        fn name(&self) -> String {
-            format!("{}:{}", self.kind, self.lang)
-        }
+        lang: Option<String>,
+        name: String,
     }
 
     fn entries(text: &str) -> Vec<&str> {
@@ -85,13 +80,28 @@ mod tests {
             .collect()
     }
 
-    fn scopes(manifests: &BTreeMap<String, Value>) -> Vec<Scope> {
-        let mut scopes = Vec::new();
+    fn scopes(manifests: &BTreeMap<String, Value>, command_targets: &[&str]) -> Vec<Scope> {
+        let mut scopes: Vec<Scope> = command_targets
+            .iter()
+            .map(|&target| {
+                let label =
+                    Label::parse(target).unwrap_or_else(|| panic!("{target} is not a label"));
+                Scope {
+                    file: Label {
+                        name: "BUILD.bazel",
+                        ..label
+                    }
+                    .file_path(),
+                    lang: None,
+                    name: target.to_owned(),
+                }
+            })
+            .collect();
         for (lang, manifest) in manifests {
             scopes.push(Scope {
                 file: format!("{lang}/defs.bzl"),
-                kind: "build",
-                lang: lang.clone(),
+                lang: Some(lang.clone()),
+                name: format!("build:{lang}"),
             });
             for (kind, key) in [("check", "quality"), ("docs", "docs")] {
                 if let Some(bzl) = manifest
@@ -100,8 +110,8 @@ mod tests {
                 {
                     scopes.push(Scope {
                         file: bzl.replacen(':', "/", 1),
-                        kind,
-                        lang: lang.clone(),
+                        lang: Some(lang.clone()),
+                        name: format!("{kind}:{lang}"),
                     });
                 }
             }
@@ -190,6 +200,7 @@ mod tests {
     fn limit_problems(
         files: &BTreeMap<String, String>,
         sources: &BTreeMap<String, String>,
+        command_targets: &[&str],
         limits: &str,
     ) -> Vec<String> {
         let manifests = manifests(files);
@@ -199,10 +210,10 @@ mod tests {
             .unwrap_or_else(|| panic!("files.json has no MODULE.bazel"));
         let owners = RepoOwners::new(module, &manifests).unwrap_or_else(|error| panic!("{error}"));
         let limits = lazy_repos(limits).unwrap_or_else(|error| panic!("limits.txt: {error}"));
-        let scopes = scopes(&manifests);
+        let scopes = scopes(&manifests, command_targets);
         let known: BTreeSet<String> = scopes
             .iter()
-            .map(Scope::name)
+            .map(|scope| scope.name.clone())
             .chain([ANY_LANG.to_owned()])
             .collect();
         let mut problems: Vec<String> = limits
@@ -215,13 +226,13 @@ mod tests {
             .collect();
         let graph = load_graph(sources, &scopes);
         for scope in &scopes {
-            let name = scope.name();
+            let name = &scope.name;
             for (repo, chain) in loaded_repos(&graph, &scope.file) {
                 let owner = owners.owner(&repo);
                 let listed = limits
                     .get(&repo)
-                    .is_some_and(|allowed| allowed.contains(ANY_LANG) || allowed.contains(&name));
-                if owner != Some(scope.lang.as_str()) && !listed {
+                    .is_some_and(|allowed| allowed.contains(ANY_LANG) || allowed.contains(name));
+                if (owner.is_none() || owner != scope.lang.as_deref()) && !listed {
                     problems.push(format!(
                         "{name} fetches @{repo} ({}): {chain}",
                         owner.unwrap_or("no language owns it")
@@ -263,6 +274,7 @@ mod tests {
         let problems = limit_problems(
             &snapshot("DX_FILES_JSON"),
             &snapshot("DX_SOURCES_JSON"),
+            COMMAND_TARGETS,
             &runfile(&dx_testing::env_text("DX_COLD_START_LIMITS")),
         );
         assert!(
@@ -291,7 +303,9 @@ mod tests {
                 "{\"quality\": {\"bzl\": \"go/private:quality.bzl\"}}",
             ),
         ]);
+        let command_targets = ["@rules_dx//:dx", "@rules_dx//go:env"];
         let sources = text(&[
+            ("BUILD.bazel", "load(\"//cuda:defs.bzl\", \"x\")\n"),
             ("core/BUILD.bazel", ""),
             (
                 "core/shared/all.bzl",
@@ -311,20 +325,24 @@ mod tests {
                 "load(\"//core:shared/all.bzl\", \"x\")\n",
             ),
         ]);
+        let by_command = "@rules_dx//:dx fetches @nvcc (cuda): BUILD.bazel -> cuda/defs.bzl -> core/shared/all.bzl -> @nvcc";
         let by_check =
             "check:go fetches @nvcc (cuda): go/private/quality.bzl -> core/shared/all.bzl -> @nvcc";
         assert_eq!(
-            limit_problems(&files, &sources, "plain *  # any\n"),
-            [by_check]
+            limit_problems(&files, &sources, &command_targets, "plain *  # any\n"),
+            [by_command, by_check]
         );
         assert_eq!(
             limit_problems(
                 &files,
                 &sources,
+                &command_targets,
                 "nvcc build:go docs:go  # why\nplain build:cuda  # why\n"
             ),
             [
                 "limits.txt: nvcc names no scope docs:go",
+                by_command,
+                "@rules_dx//:dx fetches @plain (no language owns it): BUILD.bazel -> cuda/defs.bzl -> core/shared/all.bzl -> core/other.bzl -> @plain",
                 by_check,
                 "check:go fetches @plain (no language owns it): go/private/quality.bzl -> core/shared/all.bzl -> core/other.bzl -> @plain",
             ]
@@ -333,7 +351,8 @@ mod tests {
             limit_problems(
                 &files,
                 &sources,
-                "nvcc check:go  # why\nplain *  # any\nunused build:go  # a ceiling, not a count\n"
+                &command_targets,
+                "nvcc check:go @rules_dx//:dx  # why\nplain *  # any\nunused build:go  # a ceiling, not a count\n"
             ),
             Vec::<String>::new()
         );

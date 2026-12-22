@@ -2,6 +2,7 @@
 mod tests {
     use dx_nested_core as nested;
     use dx_testing::cli::{events_of_kind, json_events};
+    use std::time::{SystemTime, UNIX_EPOCH};
 
     const WARNING: &str = "WARNING: dx_prints: module 'dep' sets dx_prints.tag(...), which only the root module may set";
 
@@ -19,13 +20,17 @@ mod tests {
         } else {
             ("tool.sh", format!("#!/bin/sh\necho '{PROGRAM_STDOUT}'\n"))
         };
+        let run = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("a clock after 1970")
+            .as_nanos();
         let case = nested::case(name);
         case.write("MODULE.bazel", &format!("module(name = \"{name}\")\n"));
         case.write("program.txt", &program);
         case.write(
             "BUILD.bazel",
             &format!(
-                "genrule(\n    name = \"tool\",\n    srcs = [\"program.txt\"],\n    outs = [\"{tool}\"],\n    cmd = \"echo '{ACTION_STDOUT}'; echo '{COMPILER_WARNING}' >&2; cp $< $@\",\n    executable = True,\n)\n"
+                "genrule(\n    name = \"tool\",\n    srcs = [\"program.txt\"],\n    outs = [\"{tool}\"],\n    cmd = \": {run}; echo '{ACTION_STDOUT}'; echo '{COMPILER_WARNING}' >&2; cp $< $@\",\n    executable = True,\n)\n"
             ),
         );
         case.write(

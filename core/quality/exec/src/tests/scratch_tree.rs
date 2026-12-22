@@ -39,6 +39,27 @@ fn scratch_resolve_rejects_escapes_and_normalizes_dots() {
 }
 
 #[test]
+fn scratch_copy_places_a_writable_file_and_rejects_escapes() {
+    let root = temp("copy");
+    let source = root.join("tool.plt");
+    fs::write(&source, "table").expect("source");
+    let mut locked = fs::metadata(&source).expect("metadata").permissions();
+    locked.set_readonly(true);
+    fs::set_permissions(&source, locked).expect("read-only source");
+    let scratch = Scratch::create(&root).expect("scratch");
+    let staged = scratch.copy("a/b/tool.plt", &source).expect("copy");
+    assert_eq!(staged, scratch.root().join("a/b/tool.plt"));
+    assert_eq!(fs::read_to_string(&staged).expect("staged"), "table");
+    fs::write(&staged, "changed").expect("the copy is writable");
+    assert_eq!(fs::read_to_string(&source).expect("source"), "table");
+    assert_eq!(
+        scratch.copy("../x", &source).expect_err("escape").kind(),
+        ErrorKind::InvalidInput
+    );
+    scratch.close().expect("close");
+}
+
+#[test]
 fn scratch_names_are_distinct_prefixed_and_under_the_parent() {
     let root = temp("names");
     let canonical = root.canonicalize().expect("canonical parent");

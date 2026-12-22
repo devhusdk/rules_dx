@@ -17,7 +17,6 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use core::fmt;
 use core::time::Duration;
 use core::{mem, slice};
-use quality_exec_schema::paths::directory_files;
 use quality_manifest::rendered::{document_batches, split_rendered};
 use std::env;
 use std::ffi::OsString;
@@ -1042,16 +1041,12 @@ fn read_tool_files(stage: &Stage) -> Result<Vec<(String, Vec<u8>)>, ExecError> {
     let mut out = Vec::with_capacity(stage.tool_files.len());
     for pair in &stage.tool_files {
         let (rel, path) = (&pair.0, Path::new(&pair.1));
-        let read = if path.is_dir() {
-            directory_files(rel, path).and_then(|files| {
-                for (child_rel, child) in files {
-                    out.push((child_rel, fs::read(child)?));
-                }
-                Ok(())
-            })
-        } else {
-            fs::read(path).map(|bytes| out.push((rel.clone(), bytes)))
-        };
+        let read = dx_os_sys_core::tree::files_as(rel, path).and_then(|files| {
+            for (name, file) in files {
+                out.push((name, fs::read(file)?));
+            }
+            Ok(())
+        });
         read.map_err(|err| {
             ExecError(format!(
                 "cannot read tool file {rel:?} for {:?}: {err}",

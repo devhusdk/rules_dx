@@ -181,27 +181,15 @@ fn add_path(
     entry: &str,
     path: &Path,
 ) -> Result<(), String> {
-    let failed = |err: io::Error| format!("{}: {err}", path.display());
-    if fs::metadata(path).map_err(failed)?.is_dir() {
-        let mut names = fs::read_dir(path)
-            .map_err(failed)?
-            .map(|child| child.map(|child| child.file_name()))
-            .collect::<Result<Vec<_>, _>>()
+    let files = dx_os_sys_core::tree::files_as(entry, path).map_err(|err| err.to_string())?;
+    for (name, file) in files {
+        let failed = |err: io::Error| format!("{}: {err}", file.display());
+        let mut opened = fs::File::open(&file).map_err(failed)?;
+        let size = opened.metadata().map_err(failed)?.len();
+        tar.add_file_from(&name, size, &mut opened, 0o644)
             .map_err(failed)?;
-        names.sort();
-        for name in names {
-            add_path(
-                tar,
-                &format!("{entry}/{}", name.to_string_lossy()),
-                &path.join(&name),
-            )?;
-        }
-        return Ok(());
     }
-    let mut file = fs::File::open(path).map_err(failed)?;
-    let size = file.metadata().map_err(failed)?.len();
-    tar.add_file_from(entry, size, &mut file, 0o644)
-        .map_err(failed)
+    Ok(())
 }
 
 fn tar_gz(members: &Members, root: &str) -> Result<Vec<u8>, String> {

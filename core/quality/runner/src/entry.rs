@@ -9,7 +9,6 @@ use crate::{
 };
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::cmp::Reverse;
-use quality_exec_schema::paths::directory_files;
 use quality_result::encode_validated;
 use std::env;
 use std::fs;
@@ -619,12 +618,8 @@ pub(crate) fn stage_tool_file(
         rel: rel.to_owned(),
         tool: tool_id.to_owned(),
     };
-    if Path::new(exec).is_dir() {
-        for (child_rel, child) in directory_files(rel, Path::new(exec)).map_err(unreadable)? {
-            out.push((child_rel, fs::read(child).map_err(unreadable)?));
-        }
-    } else {
-        out.push((rel.to_owned(), fs::read(exec).map_err(unreadable)?));
+    for (name, file) in dx_os_sys_core::tree::files_as(rel, Path::new(exec)).map_err(unreadable)? {
+        out.push((name, fs::read(file).map_err(unreadable)?));
     }
     Ok(())
 }

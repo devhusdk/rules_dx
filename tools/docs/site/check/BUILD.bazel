@@ -26,7 +26,10 @@ rust_library(
     crate_name = "dx_site_check",
     crate_root = "src/lib.rs",
     visibility = VIS_TOOLS_PUBLIC + ["//cli/cli:__pkg__"],
-    deps = all_crate_deps(normal = True) + ["//tools/docs/ir/ir:documentation_ir"],
+    deps = all_crate_deps(normal = True) + [
+        "//cli/os_sys_core:dx_os_sys_core",
+        "//tools/docs/ir/ir:documentation_ir",
+    ],
 )
 
 subcommand_binary(
@@ -53,6 +56,7 @@ rust_test(
         normal = True,
         normal_dev = True,
     ) + [
+        "//cli/os_sys_core:dx_os_sys_core",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/docs/ir/ir:documentation_ir",
     ],

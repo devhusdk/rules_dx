@@ -10,5 +10,8 @@ docs_extractor(
     name = "dx_docs_rust_extract",
     all_crate_deps = all_crate_deps,
     test_deps = ["//cli/test_scratch:dx_test_scratch"],
-    deps = ["//cli/path:dx_path"],
+    deps = [
+        "//cli/os_sys_core:dx_os_sys_core",
+        "//cli/path:dx_path",
+    ],
 )

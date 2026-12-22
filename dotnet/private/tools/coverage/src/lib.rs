@@ -263,26 +263,6 @@ const fn outcome(code: i32) -> Outcome {
     }
 }
 
-fn walk(root: &Path, dir: &Path, out: &mut Vec<Entry>) -> io::Result<()> {
-    for item in fs::read_dir(dir)? {
-        let path = item?.path();
-        if path.is_dir() {
-            walk(root, &path, out)?;
-            continue;
-        }
-        let rel = path.strip_prefix(root).unwrap_or(&path);
-        let rlocation = rel.to_string_lossy().replace('\\', "/");
-        if rlocation == "MANIFEST" {
-            continue;
-        }
-        out.push(Entry {
-            rlocation,
-            target: Some(path.to_string_lossy().into_owned()),
-        });
-    }
-    Ok(())
-}
-
 fn runfiles_entries() -> Result<(Vec<Entry>, Option<PathBuf>), String> {
     let dir = env::var_os("RUNFILES_DIR")
         .or_else(|| env::var_os("TEST_SRCDIR"))
@@ -303,9 +283,15 @@ fn runfiles_entries() -> Result<(Vec<Entry>, Option<PathBuf>), String> {
     let Some(root) = dir else {
         return Err("no runfiles: set RUNFILES_DIR or RUNFILES_MANIFEST_FILE".to_owned());
     };
-    let mut entries = Vec::new();
-    walk(&root, &root, &mut entries)
-        .map_err(|error| format!("cannot walk {}: {error}", root.display()))?;
+    let entries = dx_os_sys_core::tree::files(&root)
+        .map_err(|error| format!("cannot list the runfiles: {error}"))?
+        .into_iter()
+        .filter(|(name, _)| name != "MANIFEST")
+        .map(|(rlocation, path)| Entry {
+            rlocation,
+            target: Some(path.to_string_lossy().into_owned()),
+        })
+        .collect();
     Ok((entries, Some(root)))
 }
 

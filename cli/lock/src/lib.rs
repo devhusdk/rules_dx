@@ -6,7 +6,6 @@ mod scratch;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use core::time::Duration;
     use dx_testing::cli::strings;
     use std::sync::{Condvar, Mutex, PoisonError};
 
@@ -64,7 +63,7 @@ mod tests {
                 .changed
                 .wait_timeout_while(
                     self.flight.lock().unwrap_or_else(PoisonError::into_inner),
-                    Duration::from_secs(10),
+                    dx_test_wait::time_left(),
                     |state| state.peak < self.overlap,
                 )
                 .unwrap_or_else(PoisonError::into_inner);

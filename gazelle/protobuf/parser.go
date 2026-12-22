@@ -66,21 +66,23 @@ func unquote(literal string) string { return literal[1 : len(literal)-1] }
 
 type fileCache map[string]File
 
-func (c fileCache) get(path string) File {
+func (c fileCache) get(path string) (File, error) {
 	file, ok := c[path]
 	if !ok {
-		if content, err := common.ReadSource(path); err == nil {
-			file = Parse(content)
+		content, err := common.ReadOptional(path)
+		if err != nil {
+			return File{}, err
 		}
+		file = Parse(content)
 		c[path] = file
 	}
-	return file
+	return file, nil
 }
 
 func (c fileCache) library(dir string, lib *rule.Rule) File {
 	var all File
 	for _, src := range lib.AttrStrings("srcs") {
-		file := c.get(filepath.Join(dir, src))
+		file := c[filepath.Join(dir, src)]
 		all.OptionImports = common.UnionStrings(all.OptionImports, file.OptionImports)
 		all.HasService = all.HasService || file.HasService
 		all.GoImportPath = cmp.Or(all.GoImportPath, file.GoImportPath)

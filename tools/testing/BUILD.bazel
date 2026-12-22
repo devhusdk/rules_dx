@@ -664,6 +664,14 @@ action_replay_test(
 )
 
 action_replay_test(
+    name = "cuda_action_replay_test",
+    targets = [
+        "//cuda/tests/fixtures/rdc:axpy",
+        "//cuda/tests/fixtures/saxpy",
+    ],
+)
+
+action_replay_test(
     name = "python_action_replay_test",
     targets = ["//python/tests/fixtures/hello"],
 )

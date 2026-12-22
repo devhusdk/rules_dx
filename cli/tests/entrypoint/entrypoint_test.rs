@@ -368,13 +368,13 @@ fn consumer_dependency_sets_audit_and_reject_edit() {
         (
             "DX_SETS_EDIT_PINNED",
             "update_widen_failed",
-            "update pending: gems:rack 1.0 is not declared in apps/rb/Gemfile (run `dx update gems:rack 1.0 --apply`)",
+            "update pending: gems:rack 1.0 is not declared in apps/rb/Gemfile",
             1i32,
         ),
         (
             "DX_SETS_EDIT_CARGO",
             "update_widen_failed",
-            "update pending: crates:serde 2.0.0 is not declared in apps/rs/Cargo.toml (run `dx update crates:serde 2.0.0 --apply`)",
+            "update pending: crates:serde 2.0.0 is not declared in apps/rs/Cargo.toml",
             1i32,
         ),
         (

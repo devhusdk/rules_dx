@@ -1,6 +1,6 @@
 use core::time::Duration;
 
-use dx_nested as nested;
+use dx_nested_core as nested;
 use dx_path::host::host_filename;
 use dx_testing::http::FakeCache;
 use dx_testing::{copy_executable, env_file, read_runfiles, resolve_runfiles, rlocation, run};

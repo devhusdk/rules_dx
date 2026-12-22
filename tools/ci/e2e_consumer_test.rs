@@ -1,7 +1,7 @@
 #[cfg(test)]
 mod tests {
     use consumer_network::prebuilt_guard_test::placeholder_inputs;
-    use dx_nested::{Case, bazel_in, compose, shared_case};
+    use dx_nested::{Case, compose, shared_case};
     use dx_testing::Run;
     use std::collections::BTreeMap;
     use std::env;
@@ -14,7 +14,10 @@ mod tests {
 
     const NOT_VISIBLE: &str = "is not visible for loading";
 
-    const ROOT_ONLY_WARNING: &str = "python: module 'mid' sets python.toolchain(...)";
+    const ROOT_ONLY_PACKAGES: [&str; 2] = [
+        "@@rules_dx++dx_licenses+dx_licenses//:BUILD.bazel",
+        "@@rules_dx++python+dx_python_toolchains//:all",
+    ];
 
     const SPAWN_STRATEGY: &str = if cfg!(windows) {
         "--spawn_strategy=local,hardlink-sandbox"
@@ -284,30 +287,16 @@ genrule(
     }
 
     #[test]
-    fn a_dependency_that_sets_a_root_only_tag_warns_once() {
+    fn the_root_only_tags_of_a_dependency_are_ignored() {
         let consumer = Consumer::new(&PREBUILT);
-        let stopped = bazel_in(&consumer.case.join("root_only_tag"), &["shutdown"]);
-        assert!(stopped.status.success(), "{}", stopped.combined());
-        let queried = consumer.bazel(
-            "root_only_tag",
-            "query",
-            &[
-                "--color=no",
-                "--curses=no",
-                "@@rules_dx++python+dx_python_toolchains//:all",
-            ],
-        );
-        let output = queried.combined();
-        assert!(queried.status.success(), "the query must pass:\n{output}");
-        let from_mid: Vec<&str> = output
-            .lines()
-            .filter_map(|line| line.split_once("WARNING: ").map(|(_, warning)| warning))
-            .filter(|warning| warning.starts_with(ROOT_ONLY_WARNING))
-            .collect();
-        assert!(
-            matches!(from_mid.as_slice(), [_]),
-            "`{ROOT_ONLY_WARNING}` must be warned once:\n{output}"
-        );
+        for package in ROOT_ONLY_PACKAGES {
+            let queried = consumer.bazel("root_only_tag", "query", &[package]);
+            assert!(
+                queried.status.success(),
+                "bazel query {package}:\n{}",
+                queried.combined()
+            );
+        }
         consumer.assert_reads_only_analysis_inputs("root_only_tag");
     }
 

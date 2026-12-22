@@ -79,7 +79,7 @@ When files need changes, text prints `N file(s) need changes. Apply them with: d
 
 `--diff` prints the patch on stdout. `Not applied:` and `Conflict:` lines go to stderr.
 
-JSON prints one `change` per file with `path`, `kind`, `edit_count` and `effect` (`proposed`, `applied` or `refused`). A refused change has a `reason`: `stale_source`, `unreadable_source`, `invalid_edits`, `write_failed`, `incomplete_collection`, `conflicting_digests`, `conflicting_candidates` or `outside_workspace`. A fix to a linked file is written to the file the link points to; `outside_workspace` means the link points outside the workspace, so the fix is not written. A check with proposed changes adds an info `notice` with code `changes_proposed`; its `message` is the `--apply` command. A tool that was skipped on this host adds a warning `notice` with code `tool_skipped`; its `message` names the tool and the reason, as the text-mode `dx: note:` line does. Findings from several targets print once with a `count` and every target in `origins`.
+JSON prints one `change` per file with `path`, `kind`, `edit_count` and `effect` (`proposed`, `applied` or `refused`). A refused change has a `reason`: `stale_source`, `unreadable_source`, `invalid_edits`, `write_failed`, `incomplete_collection`, `conflicting_digests`, `conflicting_candidates` or `outside_workspace`. A fix to a linked file is written to the file the link points to; `outside_workspace` means the link points outside the workspace, so the fix is not written. A check with proposed changes adds an info `notice` with code `changes_proposed`; its `message` is the `--apply` command. A skipped tool adds a warning `notice` with code `tool_skipped`; its `message` names the tool and the reason, as the text-mode `dx: note:` line does. Findings from several targets print once with a `count` and every target in `origins`.
 
 A stdout SARIF report (`--report sarif=-`) works only with text output and moves findings to stderr. Relative destinations anchor at the workspace root. Colliding destinations and missing parent dirs exit `2`.
 
@@ -171,6 +171,8 @@ To change a rule, edit the tool's root config file. See
 ### Default tools
 
 [Quality configs](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#default-tools) lists the format, lint and typecheck tools each family runs by default. A family outside that table, such as `csharp` or `ruby`, runs no tool until you list some under `[families.<id>]`.
+
+dx finds a family by its file names and turns off every tool that no found family runs. Some families, such as `kubernetes`, have no file name of their own. Their targets skip the tools that are off, and dx prints a note for each. Add an empty `[families.kubernetes]` to `dx.toml` to run them, or set `disabled = true` there to drop the notes.
 
 ## Tools
 

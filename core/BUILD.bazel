@@ -81,7 +81,6 @@ real_source_target(
         "package_metadata.bzl",
         "node_test.bzl",
         "rlocation.bzl",
-        "root_only.bzl",
         "seven_zip.bzl",
         "ghcr.bzl",
         "deploy_pins.bzl",

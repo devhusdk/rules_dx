@@ -65,7 +65,7 @@ esac
                 dx: tools.join("dx"),
                 rules_dx: checkout,
                 out,
-                path: dx_testing::path_with_system_tools(&tools),
+                path: dx_test_git::path_with_git([tools]),
                 runner_environment: Some("github-hosted".into()),
                 scratch: None,
                 step_timeout: outside_repos::STEP_TIMEOUT,

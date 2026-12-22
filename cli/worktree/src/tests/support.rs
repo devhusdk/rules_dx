@@ -64,6 +64,8 @@ pub(crate) const STALE: u64 = 1_000_000;
 
 pub(crate) type Work = fn(&Path);
 
+pub(crate) type HostHook = Box<dyn FnOnce(&FakeHost) + Send>;
+
 pub(crate) struct FakeHost {
     pub alive: Mutex<BTreeSet<u32>>,
     pub base_used: Mutex<BTreeMap<PathBuf, u64>>,
@@ -89,6 +91,7 @@ pub(crate) struct FakeHost {
     pub slot_rc: Mutex<Vec<String>>,
     pub slot_rc_reads: Mutex<Vec<String>>,
     pub occupied: Arc<Mutex<Vec<PathBuf>>>,
+    pub on_alive_check: Mutex<Option<(u32, HostHook)>>,
     pub on_move: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     pub on_remove: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     pub on_scan: Mutex<Option<Box<dyn FnOnce() + Send>>>,
@@ -191,6 +194,7 @@ impl FakeHost {
             stopped: Mutex::new(Vec::new()),
             edit_on_scan: Mutex::new(None),
             occupied: Arc::new(Mutex::new(Vec::new())),
+            on_alive_check: Mutex::new(None),
             on_move: Mutex::new(None),
             on_remove: Mutex::new(None),
             on_scan: Mutex::new(None),
@@ -425,6 +429,14 @@ impl Host for FakeHost {
     }
 
     fn process_alive(&self, pid: u32) -> bool {
+        let pending = self
+            .on_alive_check
+            .lock()
+            .expect("hook")
+            .take_if(|(checked, _)| *checked == pid);
+        if let Some((_, hook)) = pending {
+            hook(self);
+        }
         self.alive.lock().expect("alive").contains(&pid)
     }
 

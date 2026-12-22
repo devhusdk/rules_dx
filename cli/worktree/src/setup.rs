@@ -1,7 +1,7 @@
 use dx_merge::jsonc;
 use dx_process_core::{WORKTREE_HOLDER_ENV, WORKTREE_SESSION_ENV};
 use std::fs;
-use std::io::{self, Write as _};
+use std::io;
 use std::path::Path;
 
 use serde_json::{Value, json};
@@ -258,18 +258,18 @@ pub fn workspace_missing(workspace: &Path) -> Vec<(&'static str, Vec<String>)> {
 
 #[inline]
 pub fn apply(workspace: &Path, create: &[&str], outcome: &mut Outcome) -> io::Result<()> {
-    sync(workspace, true, create, outcome)
+    sync(workspace, true, create, &read, outcome)
 }
 
 #[inline]
 pub fn refresh(workspace: &Path, outcome: &mut Outcome) -> io::Result<()> {
-    sync(workspace, true, &[], outcome)
+    sync(workspace, true, &[], &read, outcome)
 }
 
 #[inline]
 pub fn inspect(workspace: &Path, create: &[&str]) -> io::Result<Outcome> {
     let mut outcome = Outcome::default();
-    sync(workspace, false, create, &mut outcome)?;
+    sync(workspace, false, create, &read, &mut outcome)?;
     Ok(outcome)
 }
 
@@ -303,17 +303,20 @@ fn create_settings(path: &Path, file: &HookFile) -> io::Result<bool> {
         dx_atomic_fs::write_scratch(path, text.as_bytes())?;
         return Ok(true);
     }
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)?;
-    }
-    let Some(mut created) = written::create(path)? else {
-        return Ok(false);
-    };
-    created.write_all(text.as_bytes())?;
-    Ok(true)
+    written::create(path, &text)
 }
 
-fn sync(workspace: &Path, write: bool, create: &[&str], outcome: &mut Outcome) -> io::Result<()> {
+fn read(path: &Path) -> io::Result<String> {
+    fs::read_to_string(path)
+}
+
+fn sync(
+    workspace: &Path,
+    write: bool,
+    create: &[&str],
+    read: &dyn Fn(&Path) -> io::Result<String>,
+    outcome: &mut Outcome,
+) -> io::Result<()> {
     for file in HOOK_FILES {
         let path = workspace.join(file.path);
         if !path.exists() {
@@ -325,7 +328,7 @@ fn sync(workspace: &Path, write: bool, create: &[&str], outcome: &mut Outcome) -
                 continue;
             }
         }
-        let existing = fs::read_to_string(&path)?;
+        let existing = read(&path)?;
         if !matches!(jsonc::parse(&existing), Ok(Value::Object(_))) {
             outcome.unparsable.push(file.path);
             continue;
@@ -616,10 +619,20 @@ mod tests {
     #[test]
     fn a_settings_file_saved_meanwhile_is_kept() {
         let dir = tempdir("dx-worktree-setup-saved-");
-        let path = dir.path().join("hooks.json");
-        fs::write(&path, "mine\n").expect("save");
+        let path = dir.path().join(CODEX.path);
+        fs::create_dir_all(path.parent().expect("parent")).expect("dir");
+        fs::write(&path, "{}\n").expect("settings");
+        let read_then_save = |file: &Path| {
+            let text = read(file)?;
+            fs::write(file, "mine\n")?;
+            Ok(text)
+        };
+        let mut outcome = Outcome::default();
+        sync(dir.path(), true, &[], &read_then_save, &mut outcome).expect("sync");
+        assert_eq!(fs::read_to_string(&path).expect("read"), "mine\n");
+        assert_eq!(outcome.wrote, Vec::<String>::new());
+        assert_eq!(outcome.missing.len(), 1);
         assert!(!create_settings(&path, &CODEX).expect("create"));
-        assert!(!written::replace(&path, "{}\n", "{\"hooks\": {}}\n").expect("replace"));
         assert_eq!(fs::read_to_string(&path).expect("read"), "mine\n");
     }
 

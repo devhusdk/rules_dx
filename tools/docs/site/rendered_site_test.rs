@@ -293,7 +293,9 @@ mod tests {
             "docs/cli/commands/watch.html",
             "docs/cli/commands/completion.html",
             "docs/cli/commands/scope-defaults.html",
-            "docs/cli/commands/audit-update.html",
+            "docs/cli/commands/audit.html",
+            "docs/cli/commands/dependency-sets.html",
+            "docs/cli/commands/update.html",
             "docs/cli/commands/sync.html",
         ] {
             assert!(

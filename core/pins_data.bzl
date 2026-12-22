@@ -1566,6 +1566,15 @@ ARCHIVES = {
         ],
         "version": "2.106.0",
     },
+    "git_source": {
+        "sha256": "f0b0bf89264b9bd2e1c640363e7529643989da76281600473c50745cd34a607f",
+        "strip_prefix": "git-2.56.1",
+        "urls": [
+            "https://www.kernel.org/pub/software/scm/git/git-2.56.1.tar.xz",
+            "https://mirrors.edge.kernel.org/pub/software/scm/git/git-2.56.1.tar.xz",
+        ],
+        "version": "2.56.1",
+    },
     "japicmp_jar": {
         "path": "japicmp.jar",
         "sha256": "1b69870198a6d321139f3cfa9f47ccbf3eea4b91167fefd3c69c77e9cc213917",

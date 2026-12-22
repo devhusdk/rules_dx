@@ -23,13 +23,9 @@ SHARD_SPECS = {
         "doc": "Additive D typecheck family aspect (ldc replay of the compile action).",
         "requires": [compile_check_aspect],
     },
-    "real_d_format": {
-        "capability": "format",
-        "doc": "Additive D format family aspect (typos).",
-    },
     "real_d_lint": {
         "capability": "lint",
-        "doc": "Additive D lint family aspect (dscanner, typos).",
+        "doc": "Additive D lint family aspect (dscanner).",
     },
 }
 
@@ -42,8 +38,6 @@ _CFG = real_config(
 )
 
 MEMBER = real_member(_CFG)
-
-real_d_format_aspect = real_make_aspect(_CFG, "real_d_format")
 
 real_d_lint_aspect = real_make_aspect(_CFG, "real_d_lint")
 

@@ -99,7 +99,6 @@
       ".d"
     ],
     "capabilities": [
-      "format",
       "lint",
       "typecheck"
     ]

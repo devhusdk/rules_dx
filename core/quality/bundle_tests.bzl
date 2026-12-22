@@ -20,8 +20,13 @@ _FORMAT_BUNDLE = real_make_bundle_aspect("format", _FORMAT_MEMBERS)
 _LINT_BUNDLE = real_make_bundle_aspect("lint", _LINT_MEMBERS)
 _PRODUCER_BUNDLE = real_make_bundle_aspect("lint", [_CORE_MEMBER, _TEXT_MEMBER, _ZIG_MEMBER])
 
-def _fake_cfg(shard, suffix, attrs):
-    return real_config({}, {shard: {"capability": "lint", "doc": shard, "shard": shard, "suffix": suffix, "extra_attrs": attrs}})
+def _fake_cfg(shard, suffix, attrs, capability = "lint"):
+    """A config whose one tool lints, in a shard of the capability."""
+    return real_config(
+        {"ldc": {"capabilities": ["lint"], "kind": "upstream", "resources": "light"}},
+        {shard: {"capability": capability, "doc": shard, "suffix": suffix, "extra_attrs": attrs}},
+        shard = shard,
+    )
 
 _MEMBER_A = real_member(_fake_cfg("a", "-a", {"_dup": attr.label(), "unsafe_fixes": attr.label()}))
 _MEMBER_B = real_member(_fake_cfg("b", "-b", {"_dup": attr.label(), "unsafe_fixes": attr.label()}))
@@ -98,6 +103,7 @@ def bundle_unit_tests(name):
             expect_equal("each file gets exactly one yamlfmt run across both shards", ["plain.yaml", "play.yml"], sorted(_yamlfmt_runs(_YAML_HOOKS, _MIXED_STAGES, _MIXED_SHARED) + _yamlfmt_runs(_ANSIBLE_HOOKS, _MIXED_STAGES, _MIXED_SHARED))),
             expect_equal("the ansible shard drops its yamlfmt stage when no ansible file is present", [], _yamlfmt_runs(_ANSIBLE_HOOKS, [{"classes": ["yaml"], "sources": ["plain.yaml"], "tool": "yamlfmt"}], _YAML_ONLY_SHARED)),
             expect_equal("an empty bundle is rejected", "needs at least one lint shard", real_bundle_error("lint", [])),
+            expect_equal("a shard without a tool is rejected, also next to one that runs a tool", "e runs no tool", real_bundle_error("format", [_YAML_MEMBER, real_member(_fake_cfg("e", "-e", {}, "format"))])),
             expect_equal("every family that wires trivy_config keeps it in its own shard", {"real_bicep_lint": ["trivy_config"], "real_kubernetes_lint": ["trivy_config"], "real_terraform_lint": ["trivy_config"]}, _shard_tools(_TRIVY_MERGED)),
             expect_equal("a tool several families wire covers the union of their classes", ["bicep", "kubernetes", "terraform"], _TRIVY_MERGED.tools["trivy_config"]["classes"]),
             expect_equal("merged family configs pass the table check", "", real_tool_table_error(_TRIVY_MERGED)),

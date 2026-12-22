@@ -9,6 +9,8 @@ load("//core:platform_key.bzl", "strip_exe")
 load("//core/quality:sources.bzl", "KNOWN_SEMANTIC_FILE_CLASSES", "RUST")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
 
+visibility(["//cli/...", "//rust/..."])
+
 def rust_wrapper_registry_tests(name, size):
     """Instantiates Rust wrapper registry tests."""
     dx_wrapper_contract_tests(
@@ -348,7 +350,7 @@ def _wasi_test_impl(env, target):
     asserts.true(env, executable.basename.startswith(target.label.name), "{} is not the test's own executable".format(executable.path))
     asserts.true(env, rust_common.crate_info in target or rust_common.test_crate_info in target, "no crate providers for fmt and lint")
     run_env = target[RunEnvironmentInfo].environment
-    asserts.true(env, run_env.get("DX_WASI_MODULE", "").endswith(".wasm"), "DX_WASI_MODULE is not a .wasm file")
+    asserts.true(env, run_env.get("DX_TEST_BINARY", "").endswith(".wasm"), "DX_TEST_BINARY is not a .wasm file")
     asserts.true(env, "DX_WASI_RUNTIME" in run_env, "DX_WASI_RUNTIME is not set")
 
 _wasi_test_test = target_test(_wasi_test_impl)

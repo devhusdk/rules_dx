@@ -1,18 +1,14 @@
 mod auto_sync;
 #[cfg(test)]
 mod changed_coverage_tests;
-mod clean;
 
 pub mod first_run;
-mod fuzz;
 mod generate;
-mod lock;
 mod lock_tools;
 pub mod preset_sync;
 mod profile_report;
 pub mod remote_cache;
 mod run;
-mod security_verify;
 mod test_filter;
 #[cfg(test)]
 pub(crate) mod test_support;
@@ -399,15 +395,15 @@ fn dispatch_inner(invocation: &Invocation, env: Env<'_>) -> i32 {
         | Command::Deploy
         | Command::Fetch => workflow::execute_workflow(invocation, env),
         Command::Generate => generate::execute_generate(invocation, env),
-        Command::Clean => clean::execute_clean(
+        Command::Clean => dx_exec_clean::execute_clean(
             invocation,
             env,
             dx_atomic_fs::commit::DEFAULT_COMMIT_LOCK_TIMEOUT,
         ),
-        Command::Lock => lock::execute_lock(invocation, env),
+        Command::Lock => dx_exec_lock::execute_lock(invocation, env),
         Command::Sync => dx_exec_sync::execute_managed(invocation, env),
         Command::Security if invocation.verify.is_some() => {
-            security_verify::execute_verify(invocation, env)
+            dx_exec_security::execute_verify(invocation, env)
         }
         Command::Security | Command::License => dx_exec_audit::execute_audit(invocation, env),
         Command::Update => dx_exec_update::execute_update(invocation, env, &dispatch_inner),
@@ -416,7 +412,7 @@ fn dispatch_inner(invocation: &Invocation, env: Env<'_>) -> i32 {
             dx_exec_quality::execute_quality(invocation, env)
         }
         Command::Worktree => dx_exec_worktree::execute_worktree(invocation, env),
-        Command::Fuzz => fuzz::execute_fuzz(invocation, env),
+        Command::Fuzz => dx_exec_fuzz::execute_fuzz(invocation, env),
     }
 }
 
@@ -424,7 +420,7 @@ fn dispatch_inner(invocation: &Invocation, env: Env<'_>) -> i32 {
 mod tests {
     use super::test_support::{Fault, Sink};
     use super::test_support::{Harness, invocation};
-    use super::{hold_slot, lease_refusal_for, source_tree};
+    use super::{Env, execute, hold_slot, lease_refusal_for, source_tree};
     use core::time::Duration;
     use dx_atomic_fs::lease;
     use dx_ecosystems::Ecosystem;
@@ -506,22 +502,31 @@ mod tests {
         let fix = harness.replacement_in("svc/BUILD.bazel", b"a");
         let result = harness.paths_result(&["svc/BUILD.bazel"], vec![fix]);
         drop(harness.results.insert("//test:corpus".to_owned(), result));
-        harness.tree = source_tree(&invocation(&["lint", "--apply"]), &harness.workspace);
-        let edits = |ran: &Harness| {
-            dx_adopt::plan_avro_cpp(&ran.tree)
-                .expect("plan")
-                .edits
-                .len()
-        };
-        assert_eq!(edits(&harness), 0);
-        let (_, out, err) = harness.run(&["lint", "--apply", "--output=text"]);
+        let inv = invocation(&["lint", "--apply", "--output=text"]);
+        let tree = source_tree(&inv, &harness.workspace);
+        let edits = || dx_adopt::plan_avro_cpp(&tree).expect("plan").edits.len();
+        assert_eq!(edits(), 0);
+        let runner = harness.runner();
+        let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
+        let code = execute(
+            &inv,
+            Env {
+                tree: &tree,
+                ..harness.env(&runner, &mut stdout, &mut stderr)
+            },
+        );
+        let said = format!(
+            "exit {code}: {}{}",
+            String::from_utf8_lossy(&stdout),
+            String::from_utf8_lossy(&stderr)
+        );
         assert!(
             fs::read_to_string(harness.workspace.join("svc/BUILD.bazel"))
                 .expect("build file")
                 .starts_with("avro_cc_library("),
-            "{out}{err}"
+            "{said}"
         );
-        assert!(edits(&harness) > 0, "{out}{err}");
+        assert!(edits() > 0, "{said}");
     }
 
     #[test]

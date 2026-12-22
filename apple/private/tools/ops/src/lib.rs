@@ -16,23 +16,14 @@ pub mod util;
 pub mod xcframework_check;
 pub mod xcode;
 
+use dx_error::tool::{report, usage};
 use dx_os_sys_core::process::{Presence, own_group, probe};
 use std::env;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use util::{Failure, Outcome, System, process_env};
+use util::{System, process_env};
 use xcode::Tools;
-
-fn report(prefix: &str, outcome: Outcome) -> u8 {
-    match outcome {
-        Ok(code) => code,
-        Err(Failure { code, message }) => {
-            eprintln!("{prefix}: {message}");
-            code
-        }
-    }
-}
 
 #[inline]
 #[must_use]
@@ -127,7 +118,7 @@ pub fn run(args: &[String]) -> u8 {
         }
         _ => report(
             "dx-apple-ops",
-            Err(util::usage(
+            Err(usage(
                 "usage: apple_ops <simctl|swift|run-macos-app|export|codesign|notarize|library-check|macos-app-check|xcframework-check|create-test-simulator|delete-test-simulator> ...",
             )),
         ),

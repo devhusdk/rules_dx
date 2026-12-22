@@ -15,23 +15,7 @@ config_setting(
     visibility = ["//visibility:public"],
 )
 
-exports_files([
-    "conformance.bzl",
-    "defs.bzl",
-    "extensions.bzl",
-    "failure_test.bzl",
-    "license.bzl",
-    "licenses/pins.json",
-    "quality_pins_data.bzl",
-    "native_test.bzl",
-    "pins.bzl",
-    "pins_data.bzl",
-    "platform_key.bzl",
-    "fetch.bzl",
-    "repo.bzl",
-    "toolchain.bzl",
-    "wrapper.bzl",
-])
+exports_files(["licenses/pins.json"] + glob(["*.bzl"]))
 
 real_source_target(
     name = "corpus_starlark",
@@ -45,6 +29,7 @@ real_source_target(
         "deb_closure.bzl",
         "defs.bzl",
         "entry.bzl",
+        "exec_alias_hub.bzl",
         "extensions.bzl",
         "failure_test.bzl",
         "fuzz_bench.bzl",
@@ -75,13 +60,13 @@ real_source_target(
         "toolchain.bzl",
         "toolchain_flag.bzl",
         "toolchain_hub.bzl",
+        "wasi_test.bzl",
         "wrapper.bzl",
         "stage.bzl",
         "license.bzl",
         "package_metadata.bzl",
         "node_test.bzl",
         "rlocation.bzl",
-        "root_only.bzl",
         "seven_zip.bzl",
         "ghcr.bzl",
         "deploy_pins.bzl",

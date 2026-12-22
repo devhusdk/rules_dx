@@ -17,7 +17,8 @@ pub(crate) fn after_success(invocation: &Invocation, env: &mut Env<'_>) {
         invocation.command,
         Command::Build | Command::Test | Command::Coverage | Command::Run | Command::Check
     );
-    if !builds || env.ci || invocation.quiet || invocation.here {
+    let skips = env.ci || invocation.quiet || invocation.here || invocation.platform.is_some();
+    if !builds || skips {
         return;
     }
     let workspace = env.workspace;
@@ -186,13 +187,15 @@ mod tests {
     }
 
     #[test]
-    fn ci_quiet_quality_and_unsynced_workspaces_never_sync() {
+    fn ci_quiet_quality_other_platforms_and_unsynced_workspaces_never_sync() {
         let harness = Harness::new("auto-sync-ci");
         drop(commit_clean_pair(&harness, 'a', 'b'));
         let (code, _, err) = harness.run_with_ci(&["build"], true);
         assert_eq!(code, 0i32, "{err}");
         let (code_3, _, err_3) = harness.run(&["build", "--quiet"]);
         assert_eq!(code_3, 0i32, "{err_3}");
+        let (code_4, _, err_4) = harness.run(&["build", "--platform=linux_arm64"]);
+        assert_eq!(code_4, 0i32, "{err_4}");
         drop(harness.run(&["lint"]));
         assert_eq!(syncs(&harness), 0);
 

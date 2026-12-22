@@ -4,6 +4,8 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:platform_analysistest.bzl", "platform_analysistest", "platform_target_test")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 
+visibility(["//rust/tests/fixtures/fuzz"])
+
 _SUBSYSTEM = "-Clink-arg=/SUBSYSTEM:CONSOLE"
 
 def _rustc_args(env):

@@ -6,6 +6,8 @@ load("//csharp:proto.bzl", "csharp_proto_library")
 load("//python:grpc.bzl", "python_grpc_library")
 load("//typescript/tests:proto_srcs.bzl", "ts_proto_srcs")
 
+visibility("private")
+
 def proto_package_tests(name):
     """Instantiates the tests that generate C# from a proto_library in another package and reject one for Python and TypeScript."""
     python_grpc_library(

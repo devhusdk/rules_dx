@@ -1,6 +1,6 @@
 """Quality tool rows for the lua family."""
 
-load("//core/quality:tool_defs.bzl", "config", "row", "severity", "tool")
+load("//core/quality:tool_defs.bzl", "QUALITY_CRATES_UNSUPPORTED", "config", "row", "severity", "tool")
 
 visibility(["//tools/quality"])
 
@@ -29,9 +29,7 @@ TOOLS = [
                 family = "lua",
                 fix = "check_only",
                 platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_x86_64"],
-                unsupported = {
-                    "windows_arm64": "the dx_quality_crates hub has no windows_arm64 cell",
-                },
+                unsupported = QUALITY_CRATES_UNSUPPORTED,
                 state = "qualified",
             ),
         ],

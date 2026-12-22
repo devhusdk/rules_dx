@@ -6733,7 +6733,7 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
           "tool": "selene",
           "transport": "batched",
           "unsupported": {
-            "windows_arm64": "the dx_quality_crates hub has no windows_arm64 cell"
+            "windows_arm64": "rules_dx builds it for Windows x86_64 only; a Windows arm64 build is untested"
           }
         }
       ]
@@ -6965,7 +6965,7 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
           "tool": "deadnix",
           "transport": "batched",
           "unsupported": {
-            "windows_arm64": "the dx_quality_crates hub has no windows_arm64 cell"
+            "windows_arm64": "rules_dx builds it for Windows x86_64 only; a Windows arm64 build is untested"
           }
         }
       ]

@@ -2,12 +2,12 @@
 
 load("@rules_android//rules:rules.bzl", _android_library = "android_library")
 load("@rules_kotlin//kotlin:android.bzl", _kt_android_library = "kt_android_library")
-load("//core:cells.bzl", "unsupported_constraint")
+load("//core:cells.bzl", "unsupported")
 
 visibility(["//android", "//android/private/packaging", "//android/tests"])
 
 SDK_COMPATIBLE_WITH = select({
-    Label("//core/platforms:linux_arm64"): [Label("@platforms//:incompatible"), unsupported_constraint("android")],
+    Label("//core/platforms:linux_arm64"): unsupported("android"),
     "//conditions:default": [],
 })
 

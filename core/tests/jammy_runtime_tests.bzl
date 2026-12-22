@@ -1,27 +1,34 @@
-"""Pinned Ubuntu 22.04 runtime .deb download URL tests."""
+"""Pinned Ubuntu 22.04 runtime package tests."""
 
-load("//core:jammy_runtime.bzl", "JAMMY_LAUNCHPAD", "JAMMY_POOL_MIRRORS", "JAMMY_RUNTIME", "JAMMY_SNAPSHOT_POOL", "jammy_deb_urls")
+load("//core:jammy_runtime.bzl", "jammy_deb_urls", "jammy_packages")
+load("//core/pins:dx_jammy.bzl", "DATA")
 load("//core/testing:defs.bzl", "expect_equal", "load_tests")
 
+visibility("private")
+
+_ARCHES = {"linux_arm64": "arm64", "linux_x86_64": "amd64"}
+
 def _checks():
-    checks = []
-    for cell, arch in [("linux_x86_64", "amd64"), ("linux_arm64", "arm64")]:
-        for package in JAMMY_RUNTIME[cell]:
-            urls = jammy_deb_urls(package)
-            checks.append(expect_equal(
-                cell + " " + package.package + " mirrors",
-                [
-                    urls[0].startswith(JAMMY_POOL_MIRRORS[arch] + "/main/"),
-                    urls[1].startswith(JAMMY_SNAPSHOT_POOL + "/main/"),
-                    urls[2].startswith(JAMMY_LAUNCHPAD + "/"),
-                ],
-                [True, True, True],
-            ))
-            checks.append(expect_equal(
-                cell + " " + package.package + " files",
-                [url.rpartition("/")[2] for url in urls],
-                [package.deb, package.deb, package.deb],
-            ))
-    return checks
+    names = {cell: sorted(DATA["packages"][cell]) for cell in _ARCHES}
+    return [
+        expect_equal(
+            "a deb comes from the dated snapshot, then launchpad",
+            jammy_deb_urls("20260102T030405Z", "main/z/zlib", "zlib1g_1.2_arm64.deb"),
+            [
+                "https://snapshot.ubuntu.com/ubuntu/20260102T030405Z/pool/main/z/zlib/zlib1g_1.2_arm64.deb",
+                "https://launchpad.net/ubuntu/+archive/primary/+files/zlib1g_1.2_arm64.deb",
+            ],
+        ),
+        expect_equal("packages keep the asked order", [package.package for package in jammy_packages("linux_arm64", ["zlib1g", "libssl3"])], ["zlib1g", "libssl3"]),
+        expect_equal("a cell without packages needs no pins", jammy_packages("macos_arm64", []), []),
+        expect_equal("both cells pin the same packages", names["linux_arm64"], names["linux_x86_64"]),
+    ] + [
+        expect_equal(
+            cell + " pins its own architecture",
+            [package.deb for package in jammy_packages(cell, names[cell]) if not package.deb.endswith("_" + arch + ".deb")],
+            [],
+        )
+        for cell, arch in _ARCHES.items()
+    ]
 
 jammy_runtime_tests = load_tests(_checks)

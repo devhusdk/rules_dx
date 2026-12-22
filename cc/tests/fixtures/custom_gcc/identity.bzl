@@ -3,6 +3,8 @@
 load("//core:platform_key.bzl", "platform_constraints")
 load("//core/testing:defs.bzl", "starlark_test")
 
+visibility("private")
+
 EXPECTED_OBSERVATIONS = """subject //cc/tests/fixtures/custom_gcc:custom_gcc_subject
 field cc.abi=itanium
 field cc.builtin_includes=external/gcc_toolchain++gcc_toolchains+custom_gcc_x86_64_16_2_0/external/gcc_toolchain++gcc_toolchains+custom_gcc_x86_64_16_2_0/include/c++/16.2.0 | external/gcc_toolchain++gcc_toolchains+custom_gcc_x86_64_16_2_0/external/gcc_toolchain++gcc_toolchains+custom_gcc_x86_64_16_2_0/include/c++/16.2.0/backward | external/gcc_toolchain++gcc_toolchains+custom_gcc_x86_64_16_2_0/external/gcc_toolchain++gcc_toolchains+custom_gcc_x86_64_16_2_0/include/c++/16.2.0/x86_64-linux | external/gcc_toolchain++gcc_toolchains+custom_gcc_x86_64_16_2_0/external/gcc_toolchain++gcc_toolchains+custom_gcc_x86_64_16_2_0/lib/gcc/x86_64-linux/16.2.0/finclude | external/gcc_toolchain++gcc_toolchains+custom_gcc_x86_64_16_2_0/external/gcc_toolchain++gcc_toolchains+custom_gcc_x86_64_16_2_0/lib/gcc/x86_64-linux/16.2.0/include | external/gcc_toolchain++gcc_toolchains+custom_gcc_x86_64_16_2_0/external/gcc_toolchain++gcc_toolchains+custom_gcc_x86_64_16_2_0/lib/gcc/x86_64-linux/16.2.0/include-fixed | external/gcc_toolchain++gcc_toolchains+custom_gcc_x86_64_16_2_0/external/gcc_toolchain++gcc_toolchains+custom_gcc_x86_64_16_2_0/sysroot/usr/include

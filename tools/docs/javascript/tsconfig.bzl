@@ -3,6 +3,8 @@
 load("@aspect_rules_js//js:providers.bzl", _JsInfo = "JsInfo")
 load("//core/quality:sources.bzl", "forwarded_upstream", "language_helper_admits")
 
+visibility(["//tools/docs/components"])
+
 JsDocsTsconfigInfo = provider(
     doc = "The tsconfig.json files of the package that the direct deps of a JavaScript library provide.",
     fields = {"tsconfigs": "List of tsconfig.json files in the package of the library."},

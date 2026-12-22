@@ -298,11 +298,12 @@ mod tests {
                 );
                 assert_eq!(deps(dir.path(), "acme/app"), ["acme/log"], "{case}");
             } else {
-                assert_eq!(
-                    outcome,
-                    Err(Error::new("psr/log-implementation: not found")),
-                    "{case}"
-                );
+                let want = if key == "replace" {
+                    "acme/log 3.1.0 replaces psr/log-implementation 3.1.0, but acme/app 1.0.0 requires psr/log-implementation ^1.0"
+                } else {
+                    "psr/log-implementation: not found"
+                };
+                assert_eq!(outcome, Err(Error::new(want)), "{case}");
             }
         }
     }
@@ -405,6 +406,80 @@ mod tests {
                 .map(|package| package.0)
                 .collect();
             assert_eq!(names, want, "{key} {manifest}");
+        }
+    }
+
+    #[test]
+    fn an_older_release_is_locked_when_the_newest_conflicts_with_a_replacement() {
+        let whole =
+            |version: &str| release(version, json!({"replace": {"acme/part": "self.version"}}));
+        let addon =
+            |version: &str, part: &str| release(version, json!({"require": {"acme/part": part}}));
+        let suite =
+            |version: &str| release(version, json!({"require": {"acme/addon": "self.version"}}));
+        let catalog = Catalog(&[
+            (
+                "acme/addon",
+                json!([
+                    addon("4.2.0", "^12.0 || ^13.0"),
+                    addon("4.1.0", "^12.0"),
+                    addon("4.0.1", "^11.0"),
+                    addon("4.0.0", "^11.0"),
+                ]),
+            ),
+            (
+                "acme/part",
+                json!([release("12.0.0", json!({"require": {"acme/gone": "*"}}))]),
+            ),
+            (
+                "acme/suite",
+                json!([suite("4.2.0"), suite("4.1.0"), suite("4.0.1")]),
+            ),
+            (
+                "acme/whole",
+                json!([
+                    whole("14.0.0"),
+                    whole("12.1.0"),
+                    whole("11.5.0"),
+                    whole("11.0.0")
+                ]),
+            ),
+        ]);
+        let dir = set("{}");
+        for (require, want) in [
+            (
+                json!({"acme/addon": "^4.0", "acme/whole": "11.0.0"}),
+                &[("acme/addon", "4.0.1"), ("acme/whole", "11.0.0")][..],
+            ),
+            (
+                json!({"acme/addon": "^4.0", "acme/part": "^11.5", "acme/whole": "^11.0"}),
+                &[("acme/addon", "4.0.1"), ("acme/whole", "11.5.0")],
+            ),
+            (
+                json!({"acme/suite": "^4.0", "acme/whole": "^11.0"}),
+                &[
+                    ("acme/addon", "4.0.1"),
+                    ("acme/suite", "4.0.1"),
+                    ("acme/whole", "11.5.0"),
+                ],
+            ),
+            (
+                json!({"acme/addon": "4.2.0", "acme/whole": ">=11.0"}),
+                &[("acme/addon", "4.2.0"), ("acme/whole", "12.1.0")],
+            ),
+        ] {
+            let manifest = json!({"require": require}).to_string();
+            fs::write(dir.path().join("composer.json"), &manifest).expect("manifest");
+            assert_eq!(
+                lock(dir.path(), &catalog),
+                Ok(Outcome::Written),
+                "{manifest}"
+            );
+            let want: Vec<(String, String, bool)> = want
+                .iter()
+                .map(|(name, version)| ((*name).to_owned(), (*version).to_owned(), false))
+                .collect();
+            assert_eq!(locked(dir.path()), want, "{manifest}");
         }
     }
 
@@ -531,7 +606,27 @@ mod tests {
                     ("acme/part", json!([release("2.0.0", json!({}))])),
                     ("acme/whole", replaces("1.0.0")),
                 ],
-                "acme/whole replaces acme/part, so both cannot be locked",
+                "acme/whole 1.0.0 replaces acme/part 1.0.0, but acme/lib 1.0.0 requires acme/part ^2.0",
+            ),
+            (
+                vec![
+                    (
+                        "acme/lib",
+                        json!([release(
+                            "1.0.0",
+                            json!({"require": {"acme/addon": "^4.0", "acme/whole": "*"}})
+                        )]),
+                    ),
+                    (
+                        "acme/addon",
+                        json!([
+                            release("4.1.0", needs("acme/part", "^3.0")),
+                            release("4.0.0", needs("acme/part", "^2.0")),
+                        ]),
+                    ),
+                    ("acme/whole", replaces("1.0.0")),
+                ],
+                "acme/whole 1.0.0 replaces acme/part 1.0.0, but acme/addon 4.1.0 requires acme/part ^3.0",
             ),
             (
                 vec![

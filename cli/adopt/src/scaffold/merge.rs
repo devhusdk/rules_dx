@@ -5,6 +5,7 @@ use super::workflow::{
 use dx_merge::jsonc;
 use dx_merge::yaml_scalar;
 use dx_preset::PRESET_BAZEL_PIN;
+use dx_semver::Version;
 
 pub(super) fn merge_owned(
     kind: FileKind,
@@ -18,7 +19,7 @@ pub(super) fn merge_owned(
             let pin = existing.trim_start().lines().next().unwrap_or_default();
             Ok(if pin.is_empty() {
                 generated.to_owned()
-            } else if is_dx_bazel_pin(pin) {
+            } else if is_older_dx_bazel_pin(pin) {
                 existing.replacen(pin.trim_end(), generated.trim_end(), 1)
             } else {
                 existing.to_owned()
@@ -76,6 +77,20 @@ pub fn is_dx_bazel_pin(pin: &str) -> bool {
     PRESET_BAZEL_PIN
         .split_once('/')
         .is_some_and(|(owner, _)| pin.split_once('/').is_some_and(|(found, _)| found == owner))
+}
+
+pub(crate) fn is_older_dx_bazel_pin(pin: &str) -> bool {
+    match (dx_bazel_release(pin), dx_bazel_release(PRESET_BAZEL_PIN)) {
+        (Some(found), Some(preset)) => found < preset,
+        _ => false,
+    }
+}
+
+fn dx_bazel_release(pin: &str) -> Option<(Version, u64)> {
+    let (owner, _) = PRESET_BAZEL_PIN.split_once('/')?;
+    let release = pin.trim().strip_prefix(owner)?.strip_prefix('/')?;
+    let (version, patch) = release.split_once("-dx")?;
+    Some((Version::parse(version).ok()?, patch.parse().ok()?))
 }
 
 fn image_repository(image: &str) -> &str {

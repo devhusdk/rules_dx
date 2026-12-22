@@ -12,8 +12,8 @@ use dx_error::code::ErrorCode;
 use dx_error::notice::NoticeCode;
 use dx_exec_core::common::{
     ActionTally, BAZEL_TESTS_FAILED, Env, LatchedOut, PhaseEffects, PhaseKind, PhaseRun,
-    check_stdout_write, emit_built, emit_event, kept_child, pre_exec, print_phase,
-    report_write_failed, write_report_file,
+    check_stdout_write, emit_built, emit_event, kept_child, last_stderr_line, pre_exec,
+    print_phase, report_write_failed, write_report_file,
 };
 use dx_exec_core::failure::report_problems;
 use dx_exec_generate::{execute_generate_phase, execute_generate_request};
@@ -492,15 +492,6 @@ fn malformed(error: &serde_json::Error) -> CaptureState {
 
 fn phase_correlation(command: &str, phase: &str) -> String {
     format!("{command}/{phase}")
-}
-
-fn last_stderr_line(phase_err: &[u8]) -> String {
-    String::from_utf8_lossy(phase_err)
-        .lines()
-        .rev()
-        .map(str::trim)
-        .find(|line| !line.is_empty())
-        .map_or_else(|| "no stderr output".to_owned(), str::to_owned)
 }
 
 fn selection_stop_message(phase: &str, code: i32, phase_err: &[u8]) -> String {

@@ -2,6 +2,7 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 exports_files([
+    "ambiguous_lib_names.patch",
     "bootstrap_toolchain_type.patch",
     "build_script_debug_info.patch",
     "build_script_path_mapping.patch",
@@ -16,6 +17,7 @@ exports_files([
     "crate_hash_short_path.patch",
     "crt_static_msvc_features.patch",
     "dep_srcs_inputs.patch",
+    "env_path_mapping.patch",
     "exec_scope_universal.patch",
     "metadata_emit_obj.patch",
     "msvc_pdb_output.patch",
@@ -36,6 +38,7 @@ exports_files([
     "supports_path_mapping.patch",
     "tool_runfiles_sysroot_once.patch",
     "toolchain_linker_wrapper.patch",
+    "wasm_bindgen_path_mapping.patch",
 ])
 
 real_source_target(

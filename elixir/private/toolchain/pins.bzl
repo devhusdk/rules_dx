@@ -14,10 +14,6 @@ ELIXIR = _PINS["archives"]["elixir"]
 
 ELIXIR_CELLS = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"]
 
-ELIXIR_APPLICATIONS = ["eex", "elixir", "ex_unit", "iex", "logger", "mix"]
-
-DIALYZER_PLT_ELIXIR = ["elixir", "logger"]
-
 CREDO_PACKAGES = {
     name: struct(sha256 = pin["sha256"], version = pin["version"])
     for name, pin in _PINS["hex"].items()

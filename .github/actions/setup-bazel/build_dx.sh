@@ -4,6 +4,7 @@ bazel="${BAZEL_BIN:-bazel}"
 bin="${RUNNER_TEMP:?}/dx-path"
 read -ra options <<< "${BAZEL_CONFIG-} ${BB_ARGS-}"
 read -ra extra <<< "${DX_BUILD_DX_FLAGS-}"
+read -ra later <<< "${DX_BUILD_DX_TARGETS-}"
 flags=(
   --allow_analysis_cache_discard=false
   ${extra[@]+"${extra[@]}"}
@@ -15,7 +16,7 @@ targets=(//cli/cli:dx)
 if [[ ${DX_PREBUILT_DISTDIR-} == true ]]; then
   targets+=(//tools/prebuilt:release)
 fi
-"${bazel}" build "${flags[@]}" "${targets[@]}"
+"${bazel}" build "${flags[@]}" "${targets[@]}" ${later[@]+"${later[@]}"}
 mkdir -p "${bin}"
 suffix=""
 if [[ ${RUNNER_OS:-} == Windows ]]; then

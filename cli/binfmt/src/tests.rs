@@ -124,7 +124,15 @@ fn elf_comment(comment: Option<&[u8]>) -> Vec<u8> {
     image
 }
 
+const PE_IMAGE_BASE: u32 = 0x40_0000;
+
 fn pe(machine: u16, subsystem: u16, dll: Option<&str>, delayed: Option<&str>) -> Vec<u8> {
+    let (magic, base_at, directories) = if machine == pe::IMAGE_FILE_MACHINE_I386 {
+        (pe::IMAGE_NT_OPTIONAL_HDR32_MAGIC, 28, 96)
+    } else {
+        (pe::IMAGE_NT_OPTIONAL_HDR64_MAGIC, 24, 112)
+    };
+    let optional_size = directories + 16 * 8;
     let mut image = vec![0u8; 0x400];
     put(&mut image, 0, b"MZ");
     put(&mut image, 0x3c, &0x40u32.to_le_bytes());
@@ -132,17 +140,24 @@ fn pe(machine: u16, subsystem: u16, dll: Option<&str>, delayed: Option<&str>) ->
     let coff = 0x44;
     put(&mut image, coff, &machine.to_le_bytes());
     put(&mut image, coff + 2, &1u16.to_le_bytes());
-    put(&mut image, coff + 16, &240u16.to_le_bytes());
+    put(
+        &mut image,
+        coff + 16,
+        &u16::try_from(optional_size)
+            .expect("optional header size")
+            .to_le_bytes(),
+    );
     put(&mut image, coff + 18, &0x22u16.to_le_bytes());
     let optional = coff + 20;
-    put(&mut image, optional, &0x20bu16.to_le_bytes());
+    put(&mut image, optional, &magic.to_le_bytes());
+    put(&mut image, optional + base_at, &PE_IMAGE_BASE.to_le_bytes());
     put(&mut image, optional + 32, &0x1000u32.to_le_bytes());
     put(&mut image, optional + 36, &0x200u32.to_le_bytes());
     put(&mut image, optional + 56, &0x2000u32.to_le_bytes());
     put(&mut image, optional + 60, &0x200u32.to_le_bytes());
     put(&mut image, optional + 68, &subsystem.to_le_bytes());
-    put(&mut image, optional + 108, &16u32.to_le_bytes());
-    let section = optional + 240;
+    put(&mut image, optional + directories - 4, &16u32.to_le_bytes());
+    let section = optional + optional_size;
     put(&mut image, section, b".idata\0\0");
     put(&mut image, section + 8, &0x200u32.to_le_bytes());
     put(&mut image, section + 12, &0x1000u32.to_le_bytes());
@@ -150,14 +165,22 @@ fn pe(machine: u16, subsystem: u16, dll: Option<&str>, delayed: Option<&str>) ->
     put(&mut image, section + 20, &0x200u32.to_le_bytes());
     put(&mut image, section + 36, &0xc000_0040u32.to_le_bytes());
     if let Some(name) = dll {
-        put(&mut image, optional + 112 + 8, &0x1000u32.to_le_bytes());
-        put(&mut image, optional + 112 + 12, &40u32.to_le_bytes());
+        put(
+            &mut image,
+            optional + directories + 8,
+            &0x1000u32.to_le_bytes(),
+        );
+        put(
+            &mut image,
+            optional + directories + 12,
+            &40u32.to_le_bytes(),
+        );
         put(&mut image, 0x200 + 12, &0x1040u32.to_le_bytes());
         put(&mut image, 0x200 + 16, &0x1080u32.to_le_bytes());
         put(&mut image, 0x240, format!("{name}\0").as_bytes());
     }
     if let Some(name) = delayed {
-        let directory = optional + 112 + 8 * pe::IMAGE_DIRECTORY_ENTRY_DELAY_IMPORT;
+        let directory = optional + directories + 8 * pe::IMAGE_DIRECTORY_ENTRY_DELAY_IMPORT;
         put(&mut image, directory, &0x1100u32.to_le_bytes());
         put(&mut image, directory + 4, &64u32.to_le_bytes());
         put(&mut image, 0x300, &1u32.to_le_bytes());
@@ -281,6 +304,40 @@ fn pe_reads_machine_subsystem_and_imports() {
     assert_eq!(gui[0].needed, Vec::<String>::new());
     let odd = inspect(&pe(pe::IMAGE_FILE_MACHINE_AMD64, 10, None, None)).unwrap();
     assert_eq!(odd[0].abi.name(), "msvc subsystem-10");
+}
+
+#[test]
+fn pe_reads_delay_loads_by_rva_and_by_address() {
+    let cases = [
+        (pe::IMAGE_FILE_MACHINE_AMD64, 1, 0x1140, true),
+        (
+            pe::IMAGE_FILE_MACHINE_AMD64,
+            0,
+            PE_IMAGE_BASE + 0x1140,
+            true,
+        ),
+        (pe::IMAGE_FILE_MACHINE_I386, 1, 0x1140, true),
+        (pe::IMAGE_FILE_MACHINE_I386, 0, PE_IMAGE_BASE + 0x1140, true),
+        (pe::IMAGE_FILE_MACHINE_I386, 0, 0x1140, false),
+        (
+            pe::IMAGE_FILE_MACHINE_I386,
+            1,
+            PE_IMAGE_BASE + 0x1140,
+            false,
+        ),
+    ];
+    for (machine, attributes, name_at, readable) in cases {
+        let mut image = pe(machine, 3, Some("KERNEL32.dll"), Some("ADVAPI32.dll"));
+        put(&mut image, 0x300, &u32::to_le_bytes(attributes));
+        put(&mut image, 0x300 + 4, &u32::to_le_bytes(name_at));
+        let needed = inspect(&image).map(|images| images[0].needed.clone());
+        let want = ["ADVAPI32.dll".to_owned(), "KERNEL32.dll".to_owned()];
+        assert_eq!(
+            needed.ok(),
+            readable.then(|| want.to_vec()),
+            "{machine:#x} {attributes} {name_at:#x}"
+        );
+    }
 }
 
 #[test]

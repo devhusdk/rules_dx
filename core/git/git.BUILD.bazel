@@ -151,6 +151,7 @@ cc_binary(
         linux = ["compat/strlcpy.c"],
         macos = [
             "compat/memmem.c",
+            "compat/precompose_utf8.c",
             "compat/regcomp_enhanced.c",
         ],
     ),
@@ -162,6 +163,7 @@ cc_binary(
     linkopts = on_os(
         [],
         linux = ["-lpthread"],
+        macos = ["-liconv"],
     ),
     local_defines = [
         "FREAD_READS_DIRECTORIES",
@@ -169,7 +171,6 @@ cc_binary(
         "HAVE_GETDELIM",
         "NO_CURL",
         "NO_GETTEXT",
-        "NO_ICONV",
         "NO_OPENSSL",
         "RUNTIME_PREFIX",
         "SHA1DC_INIT_SAFE_HASH_DEFAULT=0",
@@ -194,6 +195,7 @@ cc_binary(
             "HAVE_PATHS_H",
             "HAVE_SYNC_FILE_RANGE",
             "HAVE_SYSINFO",
+            "NO_ICONV",
             "NO_STRLCPY",
             "PROCFS_EXECUTABLE_PATH='\"/proc/self/exe\"'",
         ],
@@ -201,8 +203,10 @@ cc_binary(
             "HAVE_ARC4RANDOM",
             "HAVE_BSD_SYSCTL",
             "HAVE_NS_GET_EXECUTABLE_PATH",
+            "ICONV_RESTART_RESET",
             "NO_MEMMEM",
             "OPEN_RETURNS_EINTR",
+            "PRECOMPOSE_UNICODE",
             "PROTECT_HFS_DEFAULT=1",
             "USE_ENHANCED_BASIC_REGULAR_EXPRESSIONS",
             "USE_ST_TIMESPEC",

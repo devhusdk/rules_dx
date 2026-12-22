@@ -36,7 +36,7 @@ impl Harness {
             .env_clear()
             .env(
                 "PATH",
-                format!("{}:/usr/bin:/bin", self.work().join("bin").display()),
+                dx_test_git::path_with_git([self.work().join("bin")]),
             )
             .env("DX_CALLS", self.work().join("calls"))
             .env("GIT_CONFIG_NOSYSTEM", "1")

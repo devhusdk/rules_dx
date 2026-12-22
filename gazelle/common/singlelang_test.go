@@ -277,9 +277,9 @@ func TestImportsWithoutIdentityIndexesQualifiedIDsOnly(t *testing.T) {
 	spec := dotSpec()
 	spec.Identity = nil
 	var paths []string
-	spec.QualifiedIDs = func(path string) []string {
+	spec.QualifiedIDs = func(path string) ([]string, error) {
 		paths = append(paths, path)
-		return []string{"Acme.Demo"}
+		return []string{"Acme.Demo"}, nil
 	}
 	l := NewSingleLang(spec)
 	tmp := t.TempDir()

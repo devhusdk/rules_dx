@@ -88,12 +88,16 @@ func (l *rustLang) cargoManifestAt(repoRoot, rel string) (*cargoManifest, error)
 	if l.workspaceRoots == nil {
 		l.workspaceRoots = make(map[string]*cargoManifest)
 	}
-	content, err := os.ReadFile(filepath.Join(repoRoot, filepath.FromSlash(rel), cargoManifestFile))
+	manifestPath := path.Join(rel, cargoManifestFile)
+	content, err := common.ReadOptional(filepath.Join(repoRoot, filepath.FromSlash(manifestPath)))
 	if err != nil {
+		return nil, fmt.Errorf("rust: %s: %w", manifestPath, err)
+	}
+	if content == nil {
 		l.workspaceRoots[rel] = nil
 		return nil, nil
 	}
-	m, err := parseCargoManifest(path.Join(rel, cargoManifestFile), content)
+	m, err := parseCargoManifest(manifestPath, content)
 	if err != nil {
 		return nil, err
 	}
@@ -109,15 +113,20 @@ func providerRelOf(rel, depPath string) string {
 	return providerRel
 }
 
-func (l *rustLang) resolveRenamedProviders(args language.GenerateArgs, m *cargoManifest) {
+func (l *rustLang) resolveRenamedProviders(args language.GenerateArgs, m *cargoManifest) error {
 	for _, depMap := range []map[string]cargoDependency{m.normalDeps, m.devDeps, m.buildDeps} {
-		for key, dep := range depMap {
+		for _, key := range slices.Sorted(maps.Keys(depMap)) {
+			dep := depMap[key]
 			if dep.external || !dep.renamed || dep.depPath == "" {
 				continue
 			}
 			providerRel := providerRelOf(args.Rel, dep.depPath)
 			if !escapesRepo(providerRel) {
-				if provider, _ := l.cargoManifestAt(args.Config.RepoRoot, providerRel); provider != nil {
+				provider, err := l.cargoManifestAt(args.Config.RepoRoot, providerRel)
+				if err != nil {
+					return err
+				}
+				if provider != nil {
 					dep.crate = provider.libCrateName()
 				}
 			}
@@ -127,6 +136,7 @@ func (l *rustLang) resolveRenamedProviders(args language.GenerateArgs, m *cargoM
 			depMap[key] = dep
 		}
 	}
+	return nil
 }
 
 func (l *rustLang) checkPathDepVersions(args language.GenerateArgs, manifestPath string, m *cargoManifest) error {
@@ -140,7 +150,10 @@ func (l *rustLang) checkPathDepVersions(args language.GenerateArgs, manifestPath
 			providerPath := path.Join(providerRel, cargoManifestFile)
 			var provider *cargoManifest
 			if !escapesRepo(providerRel) {
-				provider, _ = l.cargoManifestAt(args.Config.RepoRoot, providerRel)
+				var err error
+				if provider, err = l.cargoManifestAt(args.Config.RepoRoot, providerRel); err != nil {
+					return err
+				}
 			}
 			if provider == nil {
 				return fmt.Errorf("rust: path dependency %q points at %s without a readable %s; fix the path", key, providerPath, cargoManifestFile)
@@ -201,7 +214,10 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 		l.fail(common.InPackage(args.Rel), "%v", err)
 		return language.GenerateResult{}
 	}
-	l.resolveRenamedProviders(args, manifest)
+	if err := l.resolveRenamedProviders(args, manifest); err != nil {
+		l.fail(common.InPackage(args.Rel), "%v", err)
+		return language.GenerateResult{}
+	}
 	sources := newCrateSources(func(name string) ([]byte, error) {
 		return os.ReadFile(filepath.Join(args.Config.RepoRoot, filepath.FromSlash(name)))
 	})

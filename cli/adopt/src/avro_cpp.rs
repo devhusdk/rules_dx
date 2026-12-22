@@ -6,7 +6,7 @@ use std::path::Path;
 use dx_module_bazel::{Call, ModuleFile, Value, include_rel, load_with_includes};
 
 use crate::AdoptError;
-use crate::module_pin::ModuleEdit;
+use crate::module_pin::{ModuleEdit, read_if_exists};
 use crate::source_tree::SourceTree;
 
 const MODULE_FILE: &str = "MODULE.bazel";
@@ -129,7 +129,7 @@ fn is_rules_dx(file: &ModuleFile) -> bool {
 #[inline]
 pub fn plan_avro_cpp(tree: &SourceTree) -> Result<AvroCpp, AdoptError> {
     let root = tree.root();
-    let Ok(text) = read_to_string(root.join(MODULE_FILE)) else {
+    let Some(text) = read_if_exists(root, MODULE_FILE)? else {
         return Ok(AvroCpp::default());
     };
     let found = scan(tree);

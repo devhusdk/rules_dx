@@ -144,14 +144,22 @@ func (l *protoLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []reso
 		return tsImports(r, f)
 	}
 	if r.Kind() == csKind {
-		return csImports(c, l.files, r, f)
+		return l.csImports(c, r, f)
 	}
 	for _, b := range bindings {
 		if r.Kind() == b.kind {
-			return bindingImports(c, l.files, r, f)
+			return l.bindingImports(c, r, f)
 		}
 	}
 	return l.SingleLang.Imports(c, r, f)
+}
+
+func (l *protoLang) source(c *config.Config, pkg, src string) File {
+	file, err := l.files.get(filepath.Join(c.RepoRoot, pkg, src))
+	if err != nil {
+		l.FailRead(pkg, src, err)
+	}
+	return file
 }
 
 func (l *protoLang) resolveBinding(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw interface{}, from label.Label, key, hint string, base []string) {
@@ -219,6 +227,9 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, f
 	}, rep)
 	for path, src := range parsed {
 		files[path] = src.Facts.(File)
+	}
+	if len(result.Gen) == 0 && len(result.Empty) == 0 {
+		return result
 	}
 	setLibraryData(args, result, files)
 	result = addRustLibraries(args, result)
@@ -345,7 +356,7 @@ func tsImports(r *rule.Rule, f *rule.File) []resolve.ImportSpec {
 	return specs
 }
 
-func csImports(c *config.Config, files fileCache, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
+func (l *protoLang) csImports(c *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
 	if f == nil {
 		return nil
 	}
@@ -357,7 +368,7 @@ func csImports(c *config.Config, files fileCache, r *rule.Rule, f *rule.File) []
 		}
 		specs = append(specs, resolve.ImportSpec{Lang: languageName, Imp: bindingKey(keyCSProto, protoLabel(c, f.Pkg, lib.Name()))})
 		for _, src := range common.LocalSources(f, lib, "srcs") {
-			if ns := files.get(filepath.Join(c.RepoRoot, f.Pkg, src)).CSharpNamespace; ns != "" && !seen[ns] {
+			if ns := l.source(c, f.Pkg, src).CSharpNamespace; ns != "" && !seen[ns] {
 				seen[ns] = true
 				specs = append(specs, resolve.ImportSpec{Lang: "csharp", Imp: ns})
 			}

@@ -24,6 +24,14 @@ DxClippyInfo = provider(
     },
 )
 
+DxClippyFlagsInfo = provider(
+    doc = "The Clippy flags of the shipped config and the command line, by the kind of crate they lint.",
+    fields = {
+        "flags": "list of string: the flags of a crate that ships",
+        "test_flags": "list of string: flags without the lints in TEST_EXEMPT_LINTS, for a test or testonly crate",
+    },
+)
+
 UNUSED_CRATE_DEPENDENCIES = "--force-warn=unused_crate_dependencies"
 
 PRINT_FULL_TYPES = "--verbose"
@@ -56,6 +64,25 @@ def _flag_lint(flag):
 def test_crate_flags(flags):
     """Returns flags without those naming a lint in TEST_EXEMPT_LINTS."""
     return [flag for flag in flags if _flag_lint(flag) not in TEST_EXEMPT_LINTS]
+
+def _dx_clippy_flags_impl(ctx):
+    flags = (
+        ctx.attr._shipped_flags[BuildSettingInfo].value +
+        ctx.attr._clippy_flags[ClippyFlagsInfo].clippy_flags +
+        ctx.attr._clippy_flag[ClippyFlagsInfo].clippy_flags
+    )
+    return [DxClippyFlagsInfo(flags = flags, test_flags = test_crate_flags(flags))]
+
+dx_clippy_flags = rule(
+    implementation = _dx_clippy_flags_impl,
+    doc = "Reads the Clippy flags once per configuration, so the aspect does not filter them again for every test crate.",
+    attrs = {
+        "_clippy_flag": attr.label(default = "@rules_rust//rust/settings:clippy_flag"),
+        "_clippy_flags": attr.label(default = "@rules_rust//rust/settings:clippy_flags"),
+        "_shipped_flags": attr.label(default = "//rust/private/quality:shipped_clippy_flags"),
+    },
+    provides = [DxClippyFlagsInfo],
+)
 
 def _package_clippy_config(crate_info, label, default):
     """Returns the clippy.toml a non-test crate lists in compile_data from its own workspace, else default."""
@@ -147,9 +174,8 @@ def _dx_clippy_aspect_impl(target, ctx):
     clippy_crate_info = rust_common.create_crate_info(**fields)
     use_clippy_error_format = ctx.attr._incompatible_change_clippy_error_format[IncompatibleFlagInfo].enabled
     error_format = get_error_format(ctx.attr, "_clippy_error_format" if use_clippy_error_format else "_error_format")
-    flags = ctx.attr._shipped_flags[BuildSettingInfo].value + ctx.attr._clippy_flags[ClippyFlagsInfo].clippy_flags + ctx.attr._clippy_flag[ClippyFlagsInfo].clippy_flags
-    if crate_info.is_test or ctx.rule.attr.testonly:
-        flags = test_crate_flags(flags)
+    configured = ctx.attr._flags[DxClippyFlagsInfo]
+    flags = configured.test_flags if crate_info.is_test or ctx.rule.attr.testonly else configured.flags
     lint_config = getattr(ctx.rule.attr, "lint_config", None)
     if lint_config and lint_config.label == UNSAFE_CODE_ALLOWED:
         flags = flags + [ALLOW_UNSAFE_CODE]
@@ -179,15 +205,13 @@ dx_clippy_aspect = aspect(
     fragments = ["cpp"],
     attrs = {
         "_clippy_error_format": attr.label(default = "@rules_rust//rust/settings:clippy_error_format"),
-        "_clippy_flag": attr.label(default = "@rules_rust//rust/settings:clippy_flag"),
-        "_clippy_flags": attr.label(default = "@rules_rust//rust/settings:clippy_flags"),
         "_config": attr.label(allow_single_file = True, default = "@rules_rust//rust/settings:clippy.toml"),
         "_error_format": attr.label(default = "@rules_rust//rust/settings:error_format"),
         "_extra_rustc_flag": attr.label(default = "@rules_rust//rust/settings:extra_rustc_flag"),
+        "_flags": attr.label(default = "//rust/private/quality:clippy_flags"),
         "_incompatible_change_clippy_error_format": attr.label(default = "@rules_rust//rust/settings:incompatible_change_clippy_error_format"),
         "_per_crate_rustc_flag": attr.label(default = "@rules_rust//rust/settings:per_crate_rustc_flag"),
         "_process_wrapper": attr.label(default = "@rules_rust//util/process_wrapper", executable = True, cfg = "exec"),
-        "_shipped_flags": attr.label(default = "//rust/private/quality:shipped_clippy_flags"),
     },
     provides = [DxClippyInfo],
     required_providers = [

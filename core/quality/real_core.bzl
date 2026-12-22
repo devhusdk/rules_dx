@@ -565,13 +565,14 @@ def _expand_shard(tools_table, spec):
         "tools": tools,
     }
 
-def real_config(tools, shard_specs, hook_order = [], context_hooks = {}, source_recognizers = [], harness_sources = None, toolchain = None, check_policy = False):
-    """Bundles the tool table and the family hooks the engine runs."""
+def real_config(tools, shard_specs, shard = None, hook_order = [], context_hooks = {}, source_recognizers = [], harness_sources = None, toolchain = None, check_policy = False):
+    """Bundles the tool table and the family hooks the engine runs; `shard` is the shard of every tool and spec that names none."""
+    defaults = {"shard": shard} if shard != None else {}
     tools = {
-        tool: spec if "capabilities" in spec else spec | {"capabilities": sorted(REAL_ADAPTERS[tool].keys())}
+        tool: defaults | (spec if "capabilities" in spec else spec | {"capabilities": sorted(REAL_ADAPTERS[tool].keys())})
         for tool, spec in tools.items()
     }
-    shards = {name: _expand_shard(tools, spec) for name, spec in shard_specs.items()}
+    shards = {name: _expand_shard(tools, defaults | spec) for name, spec in shard_specs.items()}
     return _config_struct(tools, shards, hook_order, context_hooks, source_recognizers, harness_sources, toolchain, check_policy, "")
 
 def _config_struct(tools, shards, hook_order, context_hooks, source_recognizers, harness_sources, toolchain, check_policy, merge_error):

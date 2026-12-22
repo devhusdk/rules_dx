@@ -11,7 +11,6 @@ TOOLS = {
         "config": real_config_flag("//config:config_buf"),
         "kind": "file",
         "resources": "light",
-        "shard": "protobuf",
     },
 }
 
@@ -24,17 +23,14 @@ SHARD_SPECS = {
         "capability": "format",
         "doc": "Additive Protocol Buffers format family aspect (buf format).",
         "extra_attrs": _BUF_FORMAT_ATTRS,
-        "shard": "protobuf",
     },
     "real_protobuf_typecheck": {
         "capability": "typecheck",
         "doc": "Additive Protocol Buffers typecheck family aspect (buf build).",
-        "shard": "protobuf",
     },
     "real_protobuf_lint": {
         "capability": "lint",
         "doc": "Additive Protocol Buffers lint family aspect (buf lint).",
-        "shard": "protobuf",
     },
 }
 
@@ -67,6 +63,7 @@ RECOGNIZERS = [_proto_sources]
 _CFG = real_config(
     tools = TOOLS,
     shard_specs = SHARD_SPECS,
+    shard = "protobuf",
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,
     source_recognizers = RECOGNIZERS,

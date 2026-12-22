@@ -653,6 +653,28 @@ rust_test(
 )
 
 rust_test(
+    name = "exec_stop_test",
+    size = "small",
+    srcs = [
+        "tests/exec/stop.rs",
+        "tests/exec/test_support.rs",
+    ],
+    crate_name = "exec_stop_test",
+    crate_root = "tests/exec/stop.rs",
+    env = _EXEC_TEST_ENV,
+    deps = [
+        ":dx_cli",
+        ":dx_cli_testing",
+        "//cli/exec_core:dx_exec_core",
+        "//cli/plan:dx_plan",
+        "//cli/process:dx_process",
+        "//cli/process_core:dx_process_core",
+        "//cli/test_wait:dx_test_wait",
+        "@dx_crates//serde_json",
+    ],
+)
+
+rust_test(
     name = "exec_test_reports_test",
     size = "small",
     srcs = [

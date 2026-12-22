@@ -19,6 +19,7 @@ use dx_plan::plan::{
 use dx_plan::resolve::{
     QueryRunner, ResolveError, ResolvedScope, ScopedSources, exclude_inert, resolve,
 };
+use dx_process_core::{interrupted, lifecycle::deadline_passed};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -454,7 +455,8 @@ impl SharedBuild {
         };
         let (ran, readout) = launch_build(request, env, &plan.argv, &bep);
         let events = read_output_events(&bep).ok().map(Rc::new);
-        let stopped = ran == Ok(BazelEnd::Signalled) && events.is_some();
+        let cancelled = interrupted().is_some() && !deadline_passed();
+        let stopped = ran == Ok(BazelEnd::Signalled) && events.is_some() && !cancelled;
         let code = if stopped {
             stopped_bazel().exit
         } else {

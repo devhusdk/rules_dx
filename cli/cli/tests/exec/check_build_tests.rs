@@ -3,12 +3,10 @@ use core::cell::RefCell;
 use dx_exec_core::common::{PhaseKind, PhaseRun};
 use dx_exec_quality::check_build::UmbrellaChecks;
 use dx_exec_quality::execute_quality_phase;
-use dx_plan::args;
-use dx_plan::args::{Command, Invocation};
+use dx_plan::args::Command;
 use dx_plan::plan;
 use dx_plan::resolve::RepositoryOptionsQuery;
 use dx_process::{ChildStatus, Runner};
-use dx_testing::cli;
 use serde_json::Value;
 use std::fs;
 use std::io;
@@ -35,24 +33,6 @@ impl<R: Runner> Runner for KilledSharedBuild<R> {
         }
         Ok(status)
     }
-}
-
-fn mixed(name: &str, lint_succeeds: bool) -> (Harness, Events) {
-    let harness = Harness::umbrella_clean(name);
-    let mut events = aspect_events(&harness, FORMAT_ASPECT, "format finding", true);
-    events.extend(aspect_events(
-        &harness,
-        LINT_ASPECT,
-        "lint finding",
-        lint_succeeds,
-    ));
-    events.extend(aspect_events(&harness, TYPECHECK_ASPECT, "", true));
-    (harness, events)
-}
-
-fn umbrella_invocation(harness: &Harness, words: &[&str]) -> Invocation {
-    let parsed = args::parse_with_ci(&cli::strings(words), &|_| None, false).expect("parse");
-    args::apply_here(&parsed, &harness.workspace, &harness.cwd).expect("workspace")
 }
 
 fn both_ways(setup: impl Fn() -> (Harness, Events), words: &[&str]) -> BothWays {
@@ -106,7 +86,7 @@ fn leftover_events(harness: &Harness) -> Vec<String> {
 #[test]
 fn shared_phases_report_what_their_own_builds_report() {
     let (runs, builds) = both_ways(
-        || mixed("shared-same-output", true),
+        || mixed_findings("shared-same-output", true),
         &["check", "//test:corpus", "--output=json"],
     );
     assert_eq!(builds[0].len(), 3, "one build per phase on its own");
@@ -150,7 +130,7 @@ fn shared_phases_report_what_their_own_builds_report() {
 #[test]
 fn a_lint_failure_in_the_shared_build_leaves_format_and_typecheck_clean() {
     let (runs, builds) = both_ways(
-        || mixed("shared-lint-fails", false),
+        || mixed_findings("shared-lint-fails", false),
         &["check", "//test:corpus", "--output=json"],
     );
     assert_eq!(builds[1].len(), 1);
@@ -350,7 +330,7 @@ fn every_command_carries_the_quality_set_the_last_check_built() {
 
 #[test]
 fn a_lint_failure_fails_only_lint_in_the_umbrella() {
-    let (harness, events) = mixed("shared-umbrella-lint-fails", false);
+    let (harness, events) = mixed_findings("shared-umbrella-lint-fails", false);
     let runner = AspectRunner {
         inner: harness.runner(),
         events,
@@ -420,7 +400,7 @@ fn a_shared_build_that_is_stopped_is_still_reported_as_the_build() {
 }
 
 fn killed_check(name: &str, scope: &str, writes_events: bool) -> (i32, Vec<Value>, String) {
-    let (harness, mut events) = mixed(name, true);
+    let (harness, mut events) = mixed_findings(name, true);
     events.retain(|&(aspect, _)| aspect != Some(TYPECHECK_ASPECT));
     let runner = KilledSharedBuild {
         inner: AspectRunner {

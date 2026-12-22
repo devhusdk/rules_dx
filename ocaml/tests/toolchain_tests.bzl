@@ -41,7 +41,7 @@ def _checks():
             native_cc_env("clang", "as-clang", "ld-clang", "llvm-ar", "bin/tc_cc", lib = "ext/dist/lib"),
             {
                 "CONDA_OCAML_AR": "llvm-ar",
-                "CONDA_OCAML_AS": "as-clang -c",
+                "CONDA_OCAML_AS": "as-clang -x assembler -c",
                 "CONDA_OCAML_CC": "clang",
                 "CONDA_OCAML_MKDLL": "ld-clang -shared",
                 "CONDA_OCAML_MKEXE": "ld-clang",
@@ -54,7 +54,7 @@ def _checks():
             native_cc_env("clang", "as-clang", "ld-clang", "x/libtool", "bin/tc_cc", macos = True, link_env = {"LLVM_CLANGXX": "x/clang++"}),
             {
                 "CONDA_OCAML_AR": "x/libtool",
-                "CONDA_OCAML_AS": "as-clang -c",
+                "CONDA_OCAML_AS": "as-clang -x assembler -c",
                 "CONDA_OCAML_CC": "clang",
                 "CONDA_OCAML_MKDLL": "ld-clang -shared -undefined dynamic_lookup",
                 "CONDA_OCAML_MKEXE": "ld-clang",
@@ -68,7 +68,7 @@ def _checks():
             native_cc_env("clang", "as-clang", "ld-clang", "llvm-ar", "bin/tc_cc", lld = True),
             {
                 "CONDA_OCAML_AR": "llvm-ar",
-                "CONDA_OCAML_AS": "as-clang -c",
+                "CONDA_OCAML_AS": "as-clang -x assembler -c",
                 "CONDA_OCAML_CC": "clang",
                 "CONDA_OCAML_MKDLL": "ld-clang -shared -fuse-ld=lld",
                 "CONDA_OCAML_MKEXE": "ld-clang -fuse-ld=lld",
@@ -80,7 +80,7 @@ def _checks():
             native_cc_env("clang", "as-clang", "ld-clang", "x/libtool", "bin/tc_cc", macos = True, lld = True),
             {
                 "CONDA_OCAML_AR": "x/libtool",
-                "CONDA_OCAML_AS": "as-clang -c",
+                "CONDA_OCAML_AS": "as-clang -x assembler -c",
                 "CONDA_OCAML_CC": "clang",
                 "CONDA_OCAML_MKDLL": "ld-clang -shared -undefined dynamic_lookup -fuse-ld=lld",
                 "CONDA_OCAML_MKEXE": "ld-clang -fuse-ld=lld",

@@ -50,7 +50,7 @@ def native_cc_env(cc, assembler, linker, archiver, path, macos = False, lib = No
         env["OCAMLLIB"] = stdlib
     env.update({
         "CONDA_OCAML_AR": archiver,
-        "CONDA_OCAML_AS": assembler + " -c",
+        "CONDA_OCAML_AS": assembler + " -x assembler -c",
         "CONDA_OCAML_CC": cc,
         "CONDA_OCAML_MKDLL": linker + " -shared",
         "CONDA_OCAML_MKEXE": linker,

@@ -40,6 +40,14 @@ OVERRIDES = json.decode("""[
     "version": "0.2.30"
   },
   {
+    "name": "rules_cc_autoconf",
+    "patch_strip": 1,
+    "patches": [
+      "rules_cc_autoconf/cc_toolchain_type.patch"
+    ],
+    "version": "0.39.0"
+  },
+  {
     "name": "avro-cpp",
     "opt_in": true,
     "patch_strip": 1,
@@ -117,7 +125,8 @@ OVERRIDES = json.decode("""[
     "patch_strip": 1,
     "patches": [
       "rules_foreign_cc/cmake_4_1_to_4_5.patch",
-      "rules_foreign_cc/deterministic_ar.patch"
+      "rules_foreign_cc/deterministic_ar.patch",
+      "rules_foreign_cc/cmake_runtime_files.patch"
     ],
     "version": "0.17.0"
   },
@@ -129,10 +138,7 @@ OVERRIDES = json.decode("""[
       "windows_support/rules_dx_hosts.patch",
       "windows_support/hostarm64_packages.patch",
       "windows_support/dx_msvc_layout.patch",
-      "windows_support/pins.patch",
-      "windows_support/reproducible_extensions.patch",
       "windows_support/dx_cc_extension.patch",
-      "windows_support/license_ids.patch",
       "windows_support/asan_packages.patch",
       "windows_support/drop_downloads.patch"
     ],
@@ -180,7 +186,9 @@ OVERRIDES = json.decode("""[
       "rules_go/builder_cc_copy_windows.patch",
       "rules_go/stdlib_unrecorded_ldflags.patch",
       "rules_go/stdlib_without_tools.patch",
-      "rules_go/package_metadata.patch"
+      "rules_go/package_metadata.patch",
+      "rules_go/wasm_platforms.patch",
+      "rules_go/cc_common_bzl_library.patch"
     ],
     "version": "0.66.0"
   },
@@ -189,7 +197,8 @@ OVERRIDES = json.decode("""[
     "patch_strip": 1,
     "patches": [
       "gazelle/sdk_path_host_cache_only.patch",
-      "gazelle/package_metadata_license.patch"
+      "gazelle/package_metadata_license.patch",
+      "gazelle/no_exec_go_tools.patch"
     ],
     "version": "0.54.0"
   },
@@ -216,7 +225,8 @@ OVERRIDES = json.decode("""[
     "patch_strip": 1,
     "patches": [
       "rules_apple/llvm_coverage_map.patch",
-      "rules_apple/registered_toolchains_lazy.patch"
+      "rules_apple/registered_toolchains_lazy.patch",
+      "rules_apple/python_explicit_init.patch"
     ],
     "version": "5.5.0"
   },
@@ -269,7 +279,8 @@ OVERRIDES = json.decode("""[
     "patch_strip": 1,
     "patches": [
       "grpc-java/proto_lang_toolchain.patch",
-      "grpc-java/prebuilt_plugin.patch"
+      "grpc-java/prebuilt_plugin.patch",
+      "grpc-java/register_toolchains_dev.patch"
     ],
     "version": "1.84.0"
   },
@@ -284,6 +295,8 @@ OVERRIDES = json.decode("""[
       "rules_android/public_bzl_library.patch",
       "rules_android/python_explicit_init.patch",
       "rules_android/r8_globals_deterministic.patch",
+      "rules_android/registered_toolchains_lazy.patch",
+      "rules_android/sdk_from_toolchain.patch",
       "rules_android/zipper_genrules.patch"
     ],
     "version": "0.8.2"
@@ -326,7 +339,9 @@ OVERRIDES = json.decode("""[
     "name": "rules_swift",
     "patch_strip": 1,
     "patches": [
+      "rules_swift/windows_installer_extraction.patch",
       "rules_swift/windows_standalone_toolchain.patch",
+      "rules_swift/windows_toolchain_registration.patch",
       "rules_swift/windows_msvc_runtime_library.patch"
     ],
     "version": "4.5.0"

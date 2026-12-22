@@ -129,8 +129,8 @@ cc_doc_shard(
 )
 ```
 
-Doxygen has no Linux arm64 or Windows arm64 build, so those hosts get no C or
-C++ API docs.
+The [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html)
+lists the hosts that get no C or C++ API docs, and why.
 
 ## Toolchain
 

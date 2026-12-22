@@ -7,18 +7,14 @@ visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quali
 TOOLS = {
     "perlcritic": {
         "config": real_config_flag("//config:config_perlcritic"),
-        "engine": "split",
         "kind": "setting",
         "resources": "light",
-        "shard": "perl",
         "target_tool": real_target_tool("perl_library, perl_binary or perl_test", "@rules_dx//perl:defs.bzl", "@rules_dx//config:tool_perlcritic_default"),
     },
     "perltidy": {
         "config": real_config_flag("//config:config_perltidy"),
-        "engine": "split",
         "kind": "setting",
         "resources": "light",
-        "shard": "perl",
         "target_tool": real_target_tool("perl_library, perl_binary or perl_test", "@rules_dx//perl:defs.bzl", "@rules_dx//config:tool_perltidy_fallback"),
     },
 }
@@ -27,18 +23,17 @@ SHARD_SPECS = {
     "real_perl_format": {
         "capability": "format",
         "doc": "Additive Perl format family aspect (perltidy).",
-        "shard": "perl",
     },
     "real_perl_lint": {
         "capability": "lint",
         "doc": "Additive Perl lint family aspect (perlcritic).",
-        "shard": "perl",
     },
 }
 
 _CFG = real_config(
     tools = TOOLS,
     shard_specs = SHARD_SPECS,
+    shard = "perl",
 )
 
 MEMBER = real_member(_CFG)

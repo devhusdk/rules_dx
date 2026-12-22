@@ -10,48 +10,32 @@ visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quali
 TOOLS = {
     "errcheck": {
         "config": real_config_flag("//config:config_errcheck"),
-        "engine": "split",
         "kind": "upstream",
         "resources": "heavy",
-        "shard": "go",
-        "split_typecheck": True,
     },
     "gofumpt": {
-        "engine": "split",
         "fallback": "a gofumpt binary",
         "kind": "setting",
         "resources": "tiny",
-        "shard": "go",
     },
     "gotype": {
-        "engine": "split",
         "kind": "upstream",
         "resources": "heavy",
-        "shard": "go",
-        "split_typecheck": True,
     },
     "govet": {
         "config": real_config_flag("//config:config_govet"),
-        "engine": "split",
         "kind": "upstream",
         "resources": "heavy",
-        "shard": "go",
-        "split_typecheck": True,
     },
     "modfmt": {
-        "engine": "split",
         "fallback": "a modfmt binary",
         "kind": "setting",
         "resources": "light",
-        "shard": "go",
     },
     "staticcheck": {
         "config": real_config_flag("//config:config_staticcheck"),
-        "engine": "split",
         "kind": "upstream",
         "resources": "heavy",
-        "shard": "go",
-        "split_typecheck": True,
     },
 }
 
@@ -59,21 +43,18 @@ SHARD_SPECS = {
     "real_go_format": {
         "capability": "format",
         "doc": "Additive Go format family aspect (gofumpt).",
-        "shard": "go",
         "toolchains": [config_common.toolchain_type(GO_TOOLCHAIN_TYPE, mandatory = False)],
     },
     "real_go_lint": {
         "capability": "lint",
         "doc": "Additive Go lint family aspect (errcheck, go vet and staticcheck in one dx_golint pass over rules_go packages).",
         "requires": [go_analysis_aspect],
-        "shard": "go",
         "toolchains": [config_common.toolchain_type(GO_TOOLCHAIN_TYPE, mandatory = False)],
     },
     "real_go_typecheck": {
         "capability": "typecheck",
         "doc": "Additive Go typecheck family aspect (delegated dx_gotype over rules_go packages).",
         "requires": [go_analysis_aspect],
-        "shard": "go",
         "toolchains": [config_common.toolchain_type(GO_TOOLCHAIN_TYPE, mandatory = False)],
     },
 }
@@ -111,6 +92,7 @@ HOOKS = {
 _CFG = real_config(
     tools = TOOLS,
     shard_specs = SHARD_SPECS,
+    shard = "go",
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,
 )

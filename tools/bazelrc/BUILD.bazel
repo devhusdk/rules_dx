@@ -91,8 +91,6 @@ rust_test(
 
 nested_bazel_test(
     name = "contributor_remote_cache_test",
-    size = "large",
-    timeout = "moderate",
     srcs = ["contributor_remote_cache_test.rs"],
     crate_name = "contributor_remote_cache_test",
     crate_root = "contributor_remote_cache_test.rs",
@@ -131,7 +129,11 @@ nested_bazel_test(
     srcs = ["host_platform_config_test.rs"],
     crate_name = "host_platform_config_test",
     crate_root = "host_platform_config_test.rs",
-    data = ["//:module_srcs"],
+    data = [
+        "//tools/testing/consumer:guard_module_srcs",
+        "//tools/testing/consumer:guard_placeholder",
+    ],
+    env = {"DX_ANALYSIS_PLACEHOLDER": "$(rlocationpath //tools/testing/consumer:guard_placeholder)"},
     target_compatible_with = select({
         "@platforms//os:linux": [],
         "@platforms//os:macos": [],
@@ -139,6 +141,7 @@ nested_bazel_test(
     }),
     deps = [
         "//tools/testing:dx_testing",
+        "//tools/testing/consumer:consumer_network",
         "//tools/testing/nested:dx_nested",
         "@dx_crates//serde_json",
     ],

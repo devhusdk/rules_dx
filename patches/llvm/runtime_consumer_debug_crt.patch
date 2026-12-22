@@ -158,16 +158,16 @@ diff --git a/toolchain/runtimes/runtime_configuration.bzl b/toolchain/runtimes/r
  _MSVC_CRT_FEATURES = [
      "dynamic_link_msvcrt",
      "-dynamic_link_msvcrt",
-@@ -42,6 +45,8 @@ def _record_consumer_impl(settings, attr):
+@@ -43,6 +46,8 @@ def _record_consumer_impl(settings, attr):
      shared = runtime_platform(attr.consumer_constraints)
      # The runtime resets these anyway, so its wrappers need not split on them.
-     result = runtime_reset_transition_settings() | {_CONSUMER: json.encode({
+     result = _RUNTIME_RESET | {_CONSUMER: json.encode({
 +        # dbg selects the debug CRT, and a link takes one CRT for its code and its runtimes.
 +        "debug_crt": attr.consumer_os == "windows" and _MSVC_ABI in attr.consumer_constraints and settings[_COMPILATION_MODE] == "dbg",
          "macos_minimum_os": str(settings[_MACOS_MINIMUM_OS]) if attr.consumer_os == "macos" and settings[_MACOS_MINIMUM_OS] != None else None,
          "msvc_crt": [feature for feature in settings[_FEATURES] if feature in _MSVC_CRT_FEATURES] if attr.consumer_os == "windows" else [],
          "platforms": [shared] if shared else [_platform(platform, host_platform) for platform in settings[_PLATFORMS]],
-@@ -56,6 +61,7 @@ def _record_consumer_impl(settings, attr):
+@@ -57,6 +62,7 @@ def _record_consumer_impl(settings, attr):
  _record_consumer = transition(
      implementation = _record_consumer_impl,
      inputs = [
@@ -175,7 +175,7 @@ diff --git a/toolchain/runtimes/runtime_configuration.bzl b/toolchain/runtimes/r
          _FEATURES,
          _HOST_PLATFORM,
          _IS_EXEC,
-@@ -66,9 +72,12 @@ _record_consumer = transition(
+@@ -67,9 +73,12 @@ _record_consumer = transition(
  )
  
  def _restore_consumer_impl(settings, _attr):
@@ -188,7 +188,7 @@ diff --git a/toolchain/runtimes/runtime_configuration.bzl b/toolchain/runtimes/r
          macos_minimum_os = consumer["macos_minimum_os"]
          platforms = consumer["platforms"]
          features = [feature for feature in features if feature not in _MSVC_CRT_FEATURES] + consumer["msvc_crt"]
-@@ -77,6 +86,7 @@ def _restore_consumer_impl(settings, _attr):
+@@ -78,6 +87,7 @@ def _restore_consumer_impl(settings, _attr):
          platforms = settings[_PLATFORMS]
  
      return {
@@ -196,7 +196,7 @@ diff --git a/toolchain/runtimes/runtime_configuration.bzl b/toolchain/runtimes/r
          _CONSUMER: "",
          _CONSUMER_PLATFORMS: ",".join([str(platform) for platform in platforms]),
          _FEATURES: features,
-@@ -86,8 +96,8 @@ def _restore_consumer_impl(settings, _attr):
+@@ -87,8 +97,8 @@ def _restore_consumer_impl(settings, _attr):
  
  _restore_consumer = transition(
      implementation = _restore_consumer_impl,

@@ -559,6 +559,7 @@ rust_test(
         "tests/exec/error_boundary_launcher_tests/unix.rs",
         "tests/exec/help_launcher_tests.rs",
         "tests/exec/launchers.rs",
+        "tests/exec/multicall_launcher_tests.rs",
         "tests/exec/startup_defaults_launcher_tests.rs",
         "tests/exec/stream_output_tests.rs",
         "tests/exec/stream_probe_tests.rs",

@@ -309,3 +309,9 @@ func TestGenerateReportsAnUnreadableManifest(t *testing.T) {
 		}, []string{ManifestFile, "root.zig"})
 	})
 }
+
+func TestGenerateIgnoresTheManifestOfAPackageWithoutSources(t *testing.T) {
+	lang := NewLanguage()
+	fixture.GenerateAt(t, lang, "", map[string]string{ManifestFile + "/file": "", "docs.md": ""}, []string{ManifestFile, "docs.md"})
+	fixture.WantRefusals(t, lang, nil)
+}

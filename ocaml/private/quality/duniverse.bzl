@@ -2,7 +2,7 @@
 
 load("//ocaml/private/toolchain:pins.bzl", "DUNE")
 
-visibility(["//core/...", "//ocaml/..."])
+visibility(["//ocaml/private/toolchain", "//ocaml/tests"])
 
 REPO = "dx_ocaml_tools_duniverse"
 

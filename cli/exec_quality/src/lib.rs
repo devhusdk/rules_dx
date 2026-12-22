@@ -31,12 +31,12 @@ use dx_adopt::build_output;
 use dx_error::code::ErrorCode;
 use dx_exec_core::bazel_hint::{recorded, refine};
 use dx_exec_core::common::{
-    BuildReadout, CODE_ANALYSIS_FAILED, CODE_BAZEL_FAILED, CODE_NOT_CONVERGED, Env, Failure,
-    FileChange, LatchedOut, PhaseEffects, PhaseKind, PhaseRun, SourceRead, bazel_exit_event,
-    bazel_failure_code, bep_error_code, check_stdout_write, emit_built, emit_event,
-    findings_summary, operational_output, own_account, pre_exec, preset_rewritten,
-    read_build_metrics, read_output_events, remove_scratch, report_dx_error, report_failure,
-    resolve_failed, run_bazel_output, server_died, temp_path_not_utf8, warn_scope_excluded,
+    BuildReadout, Env, Failure, FileChange, LatchedOut, PhaseEffects, PhaseKind, PhaseRun,
+    SourceRead, bazel_exit_event, bazel_failure_code, bep_error_code, check_stdout_write,
+    emit_built, emit_event, findings_summary, operational_output, own_account, pre_exec,
+    preset_rewritten, read_build_metrics, read_output_events, remove_scratch, report_dx_error,
+    report_failure, resolve_failed, run_bazel_output, server_died, temp_path_not_utf8,
+    warn_scope_excluded,
 };
 use dx_exec_core::guidance::{apply_hint, rerun_hint};
 use dx_exec_core::notice_codes::{
@@ -1045,19 +1045,19 @@ fn report_host_failure(
         )
     } else if compile_only {
         (
-            refine(CODE_BAZEL_FAILED),
+            refine(ErrorCode::BazelFailed),
             "build",
             "fix the compile errors above",
         )
     } else if build_stage {
         (
-            refine(CODE_BAZEL_FAILED),
+            refine(ErrorCode::BazelFailed),
             "build",
             "fix the build errors above",
         )
     } else {
         (
-            refine(CODE_ANALYSIS_FAILED),
+            refine(ErrorCode::AnalysisFailed),
             "analysis",
             "fix the Bazel error above",
         )
@@ -1072,7 +1072,7 @@ fn report_host_failure(
     if request.common.output == OutputMode::Json {
         emit_built(out, bazel_exit_event(code, &detail, bazel_code, "execute"))?;
     } else {
-        dx_output::write_stderr(err, format_args!("dx: {code}: {detail}\n"));
+        dx_output::write_stderr(err, format_args!("dx: {}: {detail}\n", code.name()));
         match recorded().filter(|hint| hint.code == code) {
             Some(hint) => {
                 dx_output::write_stderr(err, format_args!("{}\n", hint.next));
@@ -1297,10 +1297,13 @@ fn report_incomplete(
         if request.common.output == OutputMode::Json {
             emit_built(
                 out,
-                dx_output::error_event(CODE_NOT_CONVERGED, &detail, None, None, None),
+                dx_output::error_event(ErrorCode::NotConverged, &detail, None, None, None),
             )?;
         } else {
-            dx_output::write_stderr(err, format_args!("dx: {CODE_NOT_CONVERGED}: {detail}\n"));
+            dx_output::write_stderr(
+                err,
+                format_args!("dx: {}: {detail}\n", ErrorCode::NotConverged.name()),
+            );
             dx_output::write_stderr(
                 err,
                 format_args!(
@@ -1314,13 +1317,7 @@ fn report_incomplete(
         if request.common.output == OutputMode::Json {
             emit_built(
                 out,
-                dx_output::error_event(
-                    ErrorCode::IncompleteResults.name(),
-                    &detail,
-                    None,
-                    None,
-                    None,
-                ),
+                dx_output::error_event(ErrorCode::IncompleteResults, &detail, None, None, None),
             )?;
         } else {
             dx_output::write_stderr(

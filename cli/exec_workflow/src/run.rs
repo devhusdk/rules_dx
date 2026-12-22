@@ -874,9 +874,9 @@ mod tests {
 
 use dx_error::code::ErrorCode;
 use dx_exec_core::common::{
-    AppExit, CODE_APPLICATION_FAILED, CODE_TARGETS_SKIPPED, Env, Failure, app_exited_line,
-    app_signalled_line, bazel_exit_event, bazel_failure_code, emit_built, emit_event, kept_child,
-    pre_exec, report_failure, resolve_failed, run_bazel, run_bazel_app, run_bazel_app_withdrawable,
+    AppExit, CODE_TARGETS_SKIPPED, Env, Failure, app_exited_line, app_signalled_line,
+    bazel_exit_event, bazel_failure_code, emit_built, emit_event, kept_child, pre_exec,
+    report_failure, resolve_failed, run_bazel, run_bazel_app, run_bazel_app_withdrawable,
     run_bazel_withdrawable,
 };
 use dx_exec_reports::lock_tools::{incompatible_keys, label_key};
@@ -1239,7 +1239,7 @@ fn application_failed_event(
         Some(signo) => format!("bazel run {target} terminated by signal {signo}"),
         None => format!("bazel run {target} exited {code} (see stderr diagnostics)"),
     };
-    let event = bazel_exit_event(CODE_APPLICATION_FAILED, &message, code, "execute")?;
+    let event = bazel_exit_event(ErrorCode::ApplicationFailed, &message, code, "execute")?;
     Ok(dx_output::with_correlation(event.clone(), &run_correlation(target)).unwrap_or(event))
 }
 

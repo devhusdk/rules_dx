@@ -80,6 +80,19 @@ ocaml_test(
 )
 
 ocaml_module(
+    name = "library_default_test_main",
+    testonly = True,
+    struct = "library_default_test.ml",
+)
+
+ocaml_test(
+    name = "library_default_test",
+    size = "small",
+    main = ":library_default_test_main",
+    visibility = ["//ocaml/tests/fixtures/native:__pkg__"],
+)
+
+ocaml_module(
     name = "no_annot",
     opts = ["-no-bin-annot"],
     struct = "shout.ml",

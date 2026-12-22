@@ -8,12 +8,10 @@ use std::io::{Error, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-const FIXED_LIBRARY_DEFAULT: &str = "(lang dune 3.0)
-(env
- (_
-  (link_flags
-   (:standard -set-runtime-default standard_library_default=/dx/root/lib/ocaml))))
-";
+pub(crate) const FIXED_LIBRARY_DEFAULT: [&str; 2] = [
+    "-set-runtime-default",
+    "standard_library_default=/dx/root/lib/ocaml",
+];
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Step {
@@ -316,7 +314,13 @@ fn step_env(
 pub(crate) fn fix_library_default(workspace: &Path) -> Result<(), String> {
     let path = workspace.join("dune-workspace");
     fs::File::create_new(&path)
-        .and_then(|mut file| file.write_all(FIXED_LIBRARY_DEFAULT.as_bytes()))
+        .and_then(|mut file| {
+            write!(
+                file,
+                "(lang dune 3.0)\n(env\n (_\n  (link_flags\n   (:standard {}))))\n",
+                FIXED_LIBRARY_DEFAULT.join(" ")
+            )
+        })
         .map_err(|error| io(&path.display().to_string(), &error))
 }
 

@@ -1,31 +1,30 @@
-"""Subjects that report the platform flags and platform_select values after a platform transition."""
+"""Subjects that report a platform_select value on the platform they build for."""
 
-load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
+load("//core:wrapper.bzl", "dx_forward_spec", "dx_language_spec", "dx_library_forward_rule", "dx_wrap")
+load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//core/testing:providers.bzl", "DxSubjectInfo")
-load("//platforms:defs.bzl", "platform_transition")
 
-def _moved_subject_impl(ctx):
-    return [
-        DefaultInfo(files = depset([])),
-        DxSubjectInfo(fields = {
-            "current": ctx.attr._current[BuildSettingInfo].value,
-            "min_os_android": ctx.attr._min_os_android[BuildSettingInfo].value,
-            "value": ctx.attr.value,
-        }),
-    ]
+def _value_impl(ctx):
+    return [DefaultInfo(files = depset([])), DxSubjectInfo(fields = {"value": ctx.attr.value})]
 
-moved_subject = rule(
-    implementation = _moved_subject_impl,
-    doc = "Reports the platform flags and its value attr in the configuration platform_transition picks.",
-    cfg = platform_transition,
-    attrs = {
-        "min_os": attr.string_dict(doc = "Minimum OS versions."),
-        "platforms": attr.string_list(doc = "Platform names."),
-        "value": attr.string(doc = "A platform_select value."),
-        "_current": attr.label(default = "//platforms:current"),
-        "_min_os_android": attr.label(default = "//platforms:min_os_android"),
-    },
+_value_upstream = rule(
+    implementation = _value_impl,
+    doc = "Reports its value attr.",
+    attrs = {"value": attr.string(doc = "A platform_select value.")},
 )
+
+_value_forward = dx_library_forward_rule(
+    dx_language_spec(what = "moved_subject", quality_specs = [], allow_files = False),
+    dx_forward_spec(
+        provides = [DefaultInfo, DxSubjectInfo, QualitySourcesInfo],
+        required_providers = [(DxSubjectInfo, "DxSubjectInfo")],
+        runtime = "besteffort",
+    ),
+)
+
+def moved_subject(name, platforms, value):
+    """Declares a wrapped library that reports value on the platform its platforms list picks."""
+    dx_wrap(name, _value_upstream, _value_forward, platforms = platforms, value = value)
 
 def _on_platform_impl(_settings, attr):
     return {"//command_line_option:platforms": [attr.platform]}
@@ -36,11 +35,8 @@ _on_platform = transition(
     outputs = ["//command_line_option:platforms"],
 )
 
-def _platform_subject_impl(ctx):
-    return [DefaultInfo(files = depset([])), DxSubjectInfo(fields = {"value": ctx.attr.value})]
-
 platform_subject = rule(
-    implementation = _platform_subject_impl,
+    implementation = _value_impl,
     doc = "Reports its value attr, a platform_select, on the platform its platform attr names.",
     cfg = _on_platform,
     attrs = {

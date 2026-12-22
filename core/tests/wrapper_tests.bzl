@@ -6,6 +6,8 @@ load("//core:wrapper.bzl", "DX_UPSTREAM_TAG", "dx_append_flags", "dx_binary_forw
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//tools/testing:nested_bazel.bzl", "NESTED_BAZEL_TAGS", "nested_bazel_size")
 
+_OWN_PLATFORM = str(Label("//tools/platforms:linux_riscv64"))
+
 _PARITY_KWARGS = {
     "aspect_hints": ["//core/quality:hint"],
     "tags": ["cpu:4"],
@@ -541,6 +543,20 @@ def wrapper_shape_kwargs_tests(name):
                 "library forward drops hdrs and copts",
                 dx_wrap_forward_kwargs({"copts": ["-Werror"], "hdrs": ["a.h"], "testonly": False}),
                 {"testonly": False},
+            ),
+            expect_equal(
+                "every forward carries platforms",
+                [forward({"platforms": [_OWN_PLATFORM]})["platforms"] for forward in [dx_wrap_forward_kwargs, dx_binary_forward_kwargs, dx_test_forward_kwargs]],
+                [[_OWN_PLATFORM]] * 3,
+            ),
+            expect_equal(
+                "no upstream takes platforms",
+                ["platforms" in upstream for upstream in [
+                    dx_wrap_upstream_kwargs({"platforms": [_OWN_PLATFORM]}),
+                    dx_binary_upstream_kwargs({"platforms": [_OWN_PLATFORM]}, []),
+                    dx_test_upstream_kwargs({"platforms": [_OWN_PLATFORM]}),
+                ]],
+                [False] * 3,
             ),
             expect_equal(
                 "library forward drops none tags",

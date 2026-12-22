@@ -91,7 +91,7 @@ fn manifest_text(manifest: &Path) -> Result<String, DepcheckError> {
 }
 
 fn native_ignores(eco: Language, text: &str) -> Result<BTreeSet<String>, DepcheckError> {
-    let parse = || toml::from_str::<toml::Value>(text).map_err(DepcheckError::ManifestToml);
+    let parse = || toml::from_str::<toml::Value>(text).map_err(DepcheckError::manifest_toml(text));
     let names = match eco {
         Language::Rust => {
             let data = parse()?;

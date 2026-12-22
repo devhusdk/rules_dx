@@ -127,10 +127,7 @@ fn with_coverage_minimums(
     invocation: &Invocation,
     workspace: &Path,
 ) -> Result<Invocation, ResolveError> {
-    let coverage = dx_config::load(workspace)
-        .map_err(|problem| ResolveError::Config {
-            message: problem.to_string(),
-        })?
+    let coverage = dx_config::load(workspace)?
         .map(|config| config.coverage)
         .unwrap_or_default();
     let mut configured = invocation.clone();

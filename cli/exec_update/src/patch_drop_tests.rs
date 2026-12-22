@@ -159,6 +159,7 @@ fn a_drop_that_cannot_edit_a_file_fails() {
     let message = error.to_string();
     assert!(message.contains("MODULE.bazel"), "{message}");
     assert!(message.contains("a.patch"), "{message}");
+    assert_eq!(error.location().map(Location::file), Some("MODULE.bazel"));
 }
 
 #[test]

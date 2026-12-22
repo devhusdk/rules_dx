@@ -54,6 +54,7 @@ pub fn outdated_catalog(
 fn lookup_failed(set: &str, package: &str, reason: String) -> Findings {
     Findings {
         errors: vec![LookupError {
+            location: None,
             package: package.to_owned(),
             reason,
             set: set.to_owned(),
@@ -150,6 +151,7 @@ fn outdated_coordinates(
                 }
             }
             Err(reason) => found.errors.push(LookupError {
+                location: None,
                 package,
                 reason: reason.to_string(),
                 set: set.to_owned(),

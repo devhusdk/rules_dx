@@ -7,14 +7,9 @@ use core::mem;
 
 #[inline]
 pub fn load(workspace: &Path) -> Result<Vec<String>, ResolveError> {
-    match dx_config::load(workspace) {
-        Ok(config) => Ok(config
-            .map(|loaded| loaded.scope.exclude)
-            .unwrap_or_default()),
-        Err(problem) => Err(ResolveError::Config {
-            message: problem.to_string(),
-        }),
-    }
+    Ok(dx_config::load(workspace)?
+        .map(|loaded| loaded.scope.exclude)
+        .unwrap_or_default())
 }
 
 #[must_use]

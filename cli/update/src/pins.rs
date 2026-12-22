@@ -9,7 +9,7 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use core::cell::RefCell;
 use core::cmp::Ordering;
 use core::fmt;
-use dx_error::DxError;
+use dx_error::{DxError, Location};
 use published::Published;
 use serde_json::{Map, Value};
 use std::fs;
@@ -301,6 +301,7 @@ fn asked_once(fetch: &dyn Fetch) -> impl Fn(&str) -> Result<String, DxError> {
 
 fn problem(package: &str, reason: String) -> LookupError {
     LookupError {
+        location: None,
         package: package.to_owned(),
         reason,
         set: SET.to_owned(),
@@ -480,13 +481,18 @@ pub fn changed_sources(
 }
 
 fn read(workspace: &Path, path: &str) -> Result<Value, DxError> {
-    let text = fs::read_to_string(workspace.join(path))
-        .map_err(|error| DxError::from_io(format!("cannot read {path}"), &error))?;
+    let text = fs::read_to_string(workspace.join(path)).map_err(|error| {
+        DxError::from_io(format!("cannot read {path}"), &error)
+            .with_location(Some(Location::new(path)))
+    })?;
     parsed(path, &text)
 }
 
 fn parsed(path: &str, text: &str) -> Result<Value, DxError> {
-    serde_json::from_str(text).map_err(|error| DxError::failure(format!("{path}: {error}")))
+    serde_json::from_str(text).map_err(|error| {
+        DxError::failure(format!("{path}: {error}"))
+            .with_location(Some(Location::new(path).with_line(Some(error.line()))))
+    })
 }
 
 fn newest_version(

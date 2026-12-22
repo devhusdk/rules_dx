@@ -3,7 +3,7 @@ use std::io::Write;
 use std::path::Path;
 
 use dx_error::code::ErrorCode;
-use dx_error::{DxError, ErrorKind};
+use dx_error::{DxError, ErrorKind, Location};
 use dx_exec_core::common::{check_stdout_write, emit_built, emit_event, emit_started};
 use dx_output::{
     FinishedCounts, NoticeEvent, StatusEvent, command_finished, command_started, notice_event,
@@ -179,7 +179,8 @@ fn hand_off(
         Ok(repo) => repo,
         Err(error) => {
             let message = format!("upgrade refused: {error}; rules_dx is at {to}");
-            let failure = upgrade_failed(&message, ErrorKind::Infra.exit_code());
+            let failure = upgrade_failed(&message, ErrorKind::Infra.exit_code())
+                .with_location(Some(Location::within(workspace, error.path())));
             return fail(invocation, out, err, &failure);
         }
     };
@@ -225,7 +226,7 @@ fn refuse(
         invocation,
         out,
         err,
-        &upgrade_failed(&message, error.exit_code()),
+        &upgrade_failed(&message, error.exit_code()).with_location(error.location().cloned()),
     )
 }
 
@@ -435,6 +436,7 @@ fn upgrade_with(
             let _closed = show_wrote(invocation, stdout, wrote);
             let message = format!("pinned {to} but {}", what.message());
             let failure = upgrade_failed(&message, what.exit_code())
+                .with_location(what.location().cloned())
                 .with_next(format!("fix the error above and run `{retry}`."));
             fail(invocation, stdout, stderr, &failure)
         };

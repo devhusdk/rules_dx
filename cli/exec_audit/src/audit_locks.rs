@@ -12,7 +12,7 @@ use dx_audit::locks;
 use dx_audit::locks::BazelInventory;
 use dx_audit::vuln::LockedPackage;
 use dx_audit::vuln::VULN_RULE_PREFIX;
-use dx_error::DxError;
+use dx_error::{DxError, Location};
 use dx_exec_core::audit_policy;
 use dx_output::DiagnosticEvent;
 use dx_output::PackageRef;
@@ -256,7 +256,7 @@ fn parse_one_lock(
     }
     .map_err(|detail| AuditError::LockParse {
         rel: rel.to_owned(),
-        detail: detail.to_string(),
+        detail,
     })
 }
 
@@ -349,18 +349,18 @@ pub(crate) fn bazel_inputs_for_configured(
     workspace: &Path,
     set: &ResolvedSet,
 ) -> Result<(BazelInventory, String), AuditError> {
-    let find = |files: &[String], suffix: &str, what: &str| -> Result<String, AuditError> {
+    let find = |files: &[String], suffix: &'static str| -> Result<String, AuditError> {
         files
             .iter()
             .find(|rel| rel.rsplit('/').next() == Some(suffix))
             .cloned()
-            .ok_or_else(|| AuditError::LockParse {
-                rel: set.name.clone(),
-                detail: format!("dependency set {} declares no {what}", set.name),
+            .ok_or_else(|| AuditError::LockUnsupported {
+                set: set.name.clone(),
+                expected: suffix,
             })
     };
-    let module_rel = find(&set.manifests, "MODULE.bazel", "MODULE.bazel manifest")?;
-    let lock_rel = find(&set.locks, "MODULE.bazel.lock", "MODULE.bazel.lock lock")?;
+    let module_rel = find(&set.manifests, "MODULE.bazel")?;
+    let lock_rel = find(&set.locks, "MODULE.bazel.lock")?;
     let module_text = read_workspace_text(workspace, &module_rel)?;
     let lock_text = read_workspace_text(workspace, &lock_rel).map_err(|failure| {
         if let AuditError::Read { rel, error } = failure {
@@ -372,16 +372,22 @@ pub(crate) fn bazel_inputs_for_configured(
         failure
     })?;
     let module_dir = module_rel.rsplit_once('/').map_or("", |(dir, _)| dir);
+    let prefix = module_rel.strip_suffix("MODULE.bazel").unwrap_or_default();
     let read_include = |label: &str| -> Result<String, DxError> {
         let rel = dx_module_bazel::include_rel(module_dir, label).map_err(DxError::failure)?;
-        read_workspace_text(workspace, &rel)
-            .map_err(|error| DxError::failure(format!("cannot read included {label}: {error}")))
+        read_workspace_text(workspace, &rel).map_err(|error| {
+            let place = rel.strip_prefix(prefix).map(Location::new);
+            DxError::failure(format!("cannot read included {label}: {error}")).with_location(place)
+        })
     };
     let inventory =
         locks::parse_bazel_inputs(&module_text, &lock_text, &read_include).map_err(|detail| {
+            let place = detail.location().map(|place| place.clone().under(prefix));
             AuditError::LockParse {
-                rel: lock_rel.clone(),
-                detail: detail.to_string(),
+                rel: place
+                    .as_ref()
+                    .map_or_else(|| lock_rel.clone(), |place| place.file().to_owned()),
+                detail: detail.with_location(place),
             }
         })?;
     Ok((inventory, lock_rel))

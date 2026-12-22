@@ -5,6 +5,7 @@ use super::types::{DependencySetsError, ResolvedSet};
 use crate::lock_hubs::lock_of;
 use crate::module_pin::read_build_file;
 use alloc::collections::{BTreeMap, BTreeSet};
+use dx_error::{DxError, Location};
 use std::fs;
 use std::path::Path;
 
@@ -128,7 +129,8 @@ pub fn target_label_in(
     };
     let build = dx_module_bazel::ModuleFile::parse_build(&text).map_err(|error| {
         DependencySetsError::Hubs {
-            detail: format!("read {rel}: {error}"),
+            detail: DxError::failure(format!("read {rel}: {error}"))
+                .with_location(Some(Location::new(rel.as_str()).with_line(error.line()))),
         }
     })?;
     Ok(build

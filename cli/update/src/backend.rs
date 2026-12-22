@@ -20,8 +20,8 @@ use dx_adopt::dependency_sets::NpmBackend;
 use dx_adopt::dependency_sets::{self, DependencySetsError, Ecosystem, ResolvedSet, Selection};
 use dx_adopt::lock_hubs;
 use dx_atomic_fs::path_io::PathIoError;
-use dx_error::DxError;
 use dx_error::code::ErrorCode;
+use dx_error::{DxError, Location};
 use dx_path::host::Os;
 use dx_process::rc;
 use dx_process::root_lock;
@@ -234,7 +234,7 @@ pub enum BackendError {
     )]
     FrozenLocked { set: String },
     #[error("{detail}")]
-    Hubs { detail: String },
+    Hubs { detail: DxError },
     #[error(
         "cannot run {tool} for {set}: set XDG_CACHE_HOME, HOME or LOCALAPPDATA to give it a cache directory"
     )]
@@ -244,7 +244,7 @@ pub enum BackendError {
     #[error("cannot update {set} without network (re-run without --offline once connected)")]
     OfflineRequired { set: String },
     #[error("{detail}")]
-    Read { detail: String },
+    Read { detail: DxError },
     #[error("unsupported selective update for {set}: {reason}")]
     Unsupported { set: String, reason: &'static str },
 }
@@ -267,6 +267,20 @@ impl BackendError {
 
     #[must_use]
     #[inline]
+    pub const fn location(&self) -> Option<&Location> {
+        match *self {
+            Self::Hubs { ref detail } | Self::Read { ref detail } => detail.location(),
+            Self::BackendUnavailable { .. }
+            | Self::FrozenLocked { .. }
+            | Self::NoCacheDir { .. }
+            | Self::NonUtf8Path { .. }
+            | Self::OfflineRequired { .. }
+            | Self::Unsupported { .. } => None,
+        }
+    }
+
+    #[must_use]
+    #[inline]
     pub fn coded(&self) -> String {
         match *self {
             // Why: their messages already name the failure, so a code prefix would only repeat it.
@@ -284,11 +298,11 @@ impl From<BackendError> for DxError {
     #[inline]
     fn from(error: BackendError) -> Self {
         match error {
-            BackendError::BackendUnavailable { .. }
-            | BackendError::NoCacheDir { .. }
-            | BackendError::Read { .. } => Self::infra(error.coded()),
-            BackendError::Hubs { .. }
-            | BackendError::Unsupported { .. }
+            BackendError::Hubs { detail } | BackendError::Read { detail } => detail,
+            BackendError::BackendUnavailable { .. } | BackendError::NoCacheDir { .. } => {
+                Self::infra(error.coded())
+            }
+            BackendError::Unsupported { .. }
             | BackendError::OfflineRequired { .. }
             | BackendError::FrozenLocked { .. }
             | BackendError::NonUtf8Path { .. } => Self::failure(error.coded()),
@@ -338,7 +352,7 @@ impl From<dx_adopt::AdoptError> for BackendError {
 impl From<DependencySetsError> for BackendError {
     #[inline]
     fn from(error: DependencySetsError) -> Self {
-        let detail = error.to_string();
+        let detail = DxError::from(&error);
         if error.is_read() {
             Self::Read { detail }
         } else {

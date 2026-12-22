@@ -2,7 +2,7 @@
 
 load("//android/private/packaging:defs.bzl", "abi_transition_settings", "apk_manifest_text")
 load("//android/private/packaging:repos.bzl", "abi_errors", "abi_platforms", "app_id_errors", "manifest_lib_name")
-load("//android/private/packaging:validate.bzl", "android_aab_check_errors", "android_apk_manifest_errors", "android_apk_set_errors", "android_release_sign_errors", "rust_android_apk_errors")
+load("//android/private/packaging:validate.bzl", "android_aab_check_errors", "android_apk_errors", "android_apk_manifest_errors", "android_apk_set_errors", "android_release_sign_errors", "min_os_errors")
 load("//android/private/sdk:archives.bzl", "NDK_RUNTIME_LIBS")
 load("//android/private/sdk:repos.bzl", "ANDROID_API_LEVEL", "BUILD_TOOLS", "BUILD_TOOLS_ARCHIVE_PREFIX", "BUILD_TOOLS_ARCHIVE_SEPARATOR", "BUILD_TOOLS_ARTIFACTS", "BUNDLETOOL_REPOSITORY", "DEFAULT_MIRROR", "DEFAULT_PLATFORM_LEVEL", "EMULATOR_ARTIFACTS", "NDK_ARTIFACTS", "NDK_PREBUILT", "NDK_TOOL_SUFFIX", "PLATFORM_ARTIFACTS", "PLATFORM_CONSTRAINTS", "PLATFORM_TOOLS_ARCHIVE_PREFIX", "PLATFORM_TOOLS_ARTIFACTS", "REQUIRED_LICENSES", "SDK_HOSTS", "app_sdk_layout", "app_sdk_substitutions", "artifact_errors", "build_tools_no_match_error", "build_tools_repositories", "build_tools_repository_name", "canonical_id_for", "default_request", "emulator_repository_name", "hub_build", "ndk_repositories", "ndk_repository_name", "no_match_error", "package_repositories", "platform_repository_name", "platform_tools_repository_name", "request_errors", "select_request", "url_for")
 load("//android/private/toolchain:repos.bzl", "toolchain_repo_errors")
@@ -15,33 +15,33 @@ def _packaging_checks():
     checks.append(expect_equal(
         "unknown abi errors",
         abi_errors(["mips"]),
-        ["android_rust_apk: abi 'mips' is unknown: want arm64-v8a, x86_64"],
+        ["android_apk: abi 'mips' is unknown: want arm64-v8a, x86_64"],
     ))
     checks.append(expect_equal(
         "duplicate abi errors",
         abi_errors(["arm64-v8a", "arm64-v8a"]),
-        ["android_rust_apk: platforms holds duplicates"],
+        ["android_apk: platforms holds duplicates"],
     ))
     checks.append(expect_equal("valid app id errors", app_id_errors("com.example.app"), []))
     checks.append(expect_equal(
         "short app id errors",
         app_id_errors("app"),
-        ["android_rust_apk: app_id 'app' needs at least two dot-separated parts"],
+        ["android_apk: app_id 'app' needs at least two dot-separated parts"],
     ))
     checks.append(expect_equal(
         "empty part app id errors",
         app_id_errors("com..app"),
-        ["android_rust_apk: app_id 'com..app' holds an empty part"],
+        ["android_apk: app_id 'com..app' holds an empty part"],
     ))
     checks.append(expect_equal(
         "leading digit app id errors",
         app_id_errors("com.1example.app"),
-        ["android_rust_apk: app_id part '1example' must start with a letter"],
+        ["android_apk: app_id part '1example' must start with a letter"],
     ))
     checks.append(expect_equal(
         "dash app id errors",
         app_id_errors("com.exa-mple.app"),
-        ["android_rust_apk: app_id part 'exa-mple' holds '-'"],
+        ["android_apk: app_id part 'exa-mple' holds '-'"],
     ))
     checks.append(expect_equal("manifest lib name", manifest_lib_name("app_apk"), "app_apk_bin"))
     checks.append(expect_equal(
@@ -51,37 +51,53 @@ def _packaging_checks():
     ))
     checks.append(expect_equal(
         "valid apk errors",
-        rust_android_apk_errors("app_apk", "com.example.app", ["arm64-v8a"], 31, 1),
+        android_apk_errors("app_apk", "com.example.app", ["arm64-v8a"], {}, 1),
         [],
     ))
     bad_apk = [
-        rust_android_apk_errors("", "com.example.app", ["arm64-v8a"], 31, 1),
-        rust_android_apk_errors("app_apk", "app", ["arm64-v8a"], 31, 1),
-        rust_android_apk_errors("app_apk", "com.example.app", ["mips"], 31, 1),
-        rust_android_apk_errors("app_apk", "com.example.app", ["arm64-v8a"], 29, 1),
-        rust_android_apk_errors("app_apk", "com.example.app", ["arm64-v8a"], 31, 0),
+        android_apk_errors("", "com.example.app", ["arm64-v8a"], {}, 1),
+        android_apk_errors("app_apk", "app", ["arm64-v8a"], {}, 1),
+        android_apk_errors("app_apk", "com.example.app", ["mips"], {}, 1),
+        android_apk_errors("app_apk", "com.example.app", ["arm64-v8a"], {"android": "29"}, 1),
+        android_apk_errors("app_apk", "com.example.app", ["arm64-v8a"], {}, 0),
     ]
     checks.append(expect_equal("each bad apk field alone is rejected", [errors for errors in bad_apk if not errors], []))
     checks.append(expect_equal(
         "apk errors for every bad field are the errors of each field alone",
-        rust_android_apk_errors("", "app", ["mips"], 29, 0),
+        android_apk_errors("", "app", ["mips"], {"android": "29"}, 0),
         [error for errors in bad_apk for error in errors],
+    ))
+    checks.append(expect_equal("min_os errors for the floor", min_os_errors({"android": "31"}), []))
+    checks.append(expect_equal(
+        "low min_os errors",
+        min_os_errors({"android": "29"}),
+        ["android_apk: min_os 29 is below 31"],
+    ))
+    checks.append(expect_equal(
+        "min_os errors for a version that is no API level",
+        min_os_errors({"android": "14.0"}),
+        ["android_apk: min_os '14.0' is not an Android API level"],
+    ))
+    checks.append(expect_equal(
+        "min_os errors for another OS",
+        min_os_errors({"ios": "17.0"}),
+        ["android_apk: min_os names 'ios': want android"],
     ))
     checks.append(expect_equal(
         "valid manifest errors",
-        android_apk_manifest_errors("com.example.app", 31, 1, "android.app.NativeActivity"),
+        android_apk_manifest_errors("com.example.app", {}, 1, "android.app.NativeActivity"),
         [],
     ))
     bad_manifest = [
-        android_apk_manifest_errors("app", 31, 1, "android.app.NativeActivity"),
-        android_apk_manifest_errors("com.example.app", 29, 1, "android.app.NativeActivity"),
-        android_apk_manifest_errors("com.example.app", 31, 0, "android.app.NativeActivity"),
-        android_apk_manifest_errors("com.example.app", 31, 1, ""),
+        android_apk_manifest_errors("app", {}, 1, "android.app.NativeActivity"),
+        android_apk_manifest_errors("com.example.app", {"android": "29"}, 1, "android.app.NativeActivity"),
+        android_apk_manifest_errors("com.example.app", {}, 0, "android.app.NativeActivity"),
+        android_apk_manifest_errors("com.example.app", {}, 1, ""),
     ]
     checks.append(expect_equal("each bad manifest field alone is rejected", [errors for errors in bad_manifest if not errors], []))
     checks.append(expect_equal(
         "manifest errors for every bad field are the errors of each field alone",
-        android_apk_manifest_errors("app", 29, 0, ""),
+        android_apk_manifest_errors("app", {"android": "29"}, 0, ""),
         [error for errors in bad_manifest for error in errors],
     ))
     checks.append(expect_contains(
@@ -152,10 +168,16 @@ def _packaging_checks():
         android_aab_check_errors(["x86_64", "x86_64"], []),
         ["android_check: platforms holds duplicates"],
     ))
-    checks.append(expect_equal("abi transition keeps both flags", abi_transition_settings([], {"//command_line_option:android_platforms": ["a"], "@rules_android//flags:android_platforms": ["b"]}), {"//command_line_option:android_platforms": ["a"], "@rules_android//flags:android_platforms": ["b"]}))
-    both = abi_transition_settings(["x86_64"], {})
+    checks.append(expect_equal("abi transition keeps both flags", abi_transition_settings([], {}, {"//command_line_option:android_platforms": ["a"], "@rules_android//flags:android_platforms": ["b"]}), {str(Label("//android:api_level")): 0, "//command_line_option:android_platforms": ["a"], "@rules_android//flags:android_platforms": ["b"]}))
+    both = abi_transition_settings(["x86_64"], {"android": "33"}, {})
     checks.append(expect_equal("abi transition writes native and starlark flag", both["//command_line_option:android_platforms"], both["@rules_android//flags:android_platforms"]))
     checks.append(expect_equal("abi transition writes the one requested platform", both["//command_line_option:android_platforms"], abi_platforms(["x86_64"])))
+    checks.append(expect_equal("abi transition writes the API level", both[str(Label("//android:api_level"))], 33))
+    checks.append(expect_equal(
+        "the floor and an unset min_os build in one configuration",
+        abi_transition_settings(["x86_64"], {"android": "31"}, {}),
+        abi_transition_settings(["x86_64"], {}, {}),
+    ))
     checks.append(expect_equal("one aab and spec apk set", android_apk_set_errors("//:set", 1, 1), []))
     checks.append(expect_equal(
         "missing aab and spec apk set",

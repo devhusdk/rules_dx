@@ -1,8 +1,0 @@
-[project]
-name = "hello"
-version = "0.0.0"
-requires-python = ">=3.12"
-dependencies = ["pytest>=7"]
-
-[project.optional-dependencies]
-myfeat = ["unused-opt==1.0.0"]

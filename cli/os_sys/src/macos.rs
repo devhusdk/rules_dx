@@ -18,6 +18,8 @@ const FD_SLACK: usize = 16;
 
 const PID_SLACK: usize = 64;
 
+const CPU_BRAND_LIMIT: usize = 256;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Unread {
@@ -83,9 +85,8 @@ pub fn procargs(pid: i32) -> Option<Vec<u8>> {
     Some(buffer)
 }
 
-fn sysctl_named<const N: usize>(name: &CStr) -> Option<[u8; N]> {
-    let mut value = [0u8; N];
-    let mut len = N;
+fn sysctl_by_name(name: &CStr, value: &mut [u8]) -> Option<usize> {
+    let mut len = value.len();
     // SAFETY: `name` is NUL-terminated, `value` is writable for `len` bytes and no new value is set.
     let rc = unsafe {
         libc::sysctlbyname(
@@ -96,13 +97,29 @@ fn sysctl_named<const N: usize>(name: &CStr) -> Option<[u8; N]> {
             0,
         )
     };
-    (rc == 0 && len == N).then_some(value)
+    (rc == 0).then_some(len)
+}
+
+fn sysctl_named<const N: usize>(name: &CStr) -> Option<[u8; N]> {
+    let mut value = [0u8; N];
+    (sysctl_by_name(name, &mut value)? == N).then_some(value)
 }
 
 #[must_use]
 #[inline]
 pub fn memsize() -> Option<u64> {
     sysctl_named(c"hw.memsize").map(u64::from_ne_bytes)
+}
+
+pub(crate) fn sysctl_flag(name: &CStr) -> bool {
+    sysctl_named(name).map(libc::c_int::from_ne_bytes) == Some(1i32)
+}
+
+pub(crate) fn cpu_brand() -> Option<String> {
+    let mut value = [0u8; CPU_BRAND_LIMIT];
+    let len = sysctl_by_name(c"machdep.cpu.brand_string", &mut value)?;
+    let brand = CStr::from_bytes_until_nul(value.get(..len)?).ok()?;
+    brand.to_str().ok().map(str::to_owned)
 }
 
 fn bsd_info(pid: libc::pid_t) -> Result<libc::proc_bsdinfo, Unread> {

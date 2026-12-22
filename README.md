@@ -143,7 +143,7 @@ dx_gazelle.asset(name = "gazelle", os = "linux", cpu = "x86_64", url = "https://
 
 or build it from source with `--@rules_dx//config:prebuilt=false`.
 
-A global `dx` shim for your `PATH` is built from `//cli/shim`. It runs the
+A global `dx` shim for your `PATH` is built from `//cli/shim:dx_shim_bin`. It runs the
 `rules_dx` version that `MODULE.bazel` names. See
 [Global Shim](docs/cli/commands/README.md#global-shim).
 

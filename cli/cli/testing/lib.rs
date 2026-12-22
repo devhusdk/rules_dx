@@ -69,7 +69,11 @@ pub type SeenEnv = Rc<RefCell<Vec<Vec<(String, String)>>>>;
 
 pub trait Cli {
     fn execute(invocation: &Invocation, env: Env<'_>) -> i32;
-    fn source_tree(invocation: &Invocation, workspace: &Path) -> SourceTree;
+    #[must_use]
+    #[inline]
+    fn source_tree(_invocation: &Invocation, workspace: &Path) -> SourceTree {
+        SourceTree::changing(workspace)
+    }
 }
 
 #[derive(Debug)]
@@ -378,7 +382,7 @@ impl<C: Cli> Harness<C> {
         }
     }
 
-    fn execute(invocation: &Invocation, env: Env<'_>) -> i32 {
+    fn execute(invocation: &Invocation, env: &mut Env<'_>) -> i32 {
         let tree = C::source_tree(invocation, env.workspace);
         C::execute(
             invocation,
@@ -386,7 +390,7 @@ impl<C: Cli> Harness<C> {
                 tree: &tree,
                 out: &mut *env.out,
                 err: &mut *env.err,
-                ..env
+                ..*env
             },
         )
     }
@@ -397,7 +401,7 @@ impl<C: Cli> Harness<C> {
     {
         let mut out = Vec::new();
         let mut err = Vec::new();
-        let code = Self::execute(inv, self.env(runner, &mut out, &mut err));
+        let code = Self::execute(inv, &mut self.env(runner, &mut out, &mut err));
         (
             code,
             String::from_utf8(out).expect("stdout"),
@@ -511,7 +515,7 @@ impl<C: Cli> Harness<C> {
         let query = RepositoryOptionsQuery::new(&self.query, inv.raw_bazel_options());
         let mut env = self.env_with(&probe, out, err);
         env.query_runner = &query;
-        let code = Self::execute(inv, env);
+        let code = Self::execute(inv, &mut env);
         let argv = probe.seen.borrow().clone();
         ProbeRun {
             argv,
@@ -573,7 +577,7 @@ impl<C: Cli> Harness<C> {
         O: io::Write,
         E: io::Write,
     {
-        Self::execute(inv, self.env_with(runner, out, err))
+        Self::execute(inv, &mut self.env_with(runner, out, err))
     }
 
     pub fn run_with_ci(&self, words: &[&str], ci: bool) -> (i32, String, String) {
@@ -586,7 +590,7 @@ impl<C: Cli> Harness<C> {
         let mut err = Vec::new();
         let mut env = self.env(&runner, &mut out, &mut err);
         env.ci = ci;
-        let code = Self::execute(&inv, env);
+        let code = Self::execute(&inv, &mut env);
         (
             code,
             String::from_utf8(out).expect("stdout"),

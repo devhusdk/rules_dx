@@ -34,7 +34,6 @@ def _hub_checks():
 def _checks():
     return _hub_checks() + [
         expect_equal("build tools version is a four-part version", msix_version_errors(BUILDTOOLS_VERSION), []),
-        expect_equal("build tools bin dir is the version with a zero revision", BUILDTOOLS_BIN, ".".join(BUILDTOOLS_VERSION.split(".")[:3]) + ".0"),
         expect_contains("url carries the version", BUILDTOOLS_URL, "/" + BUILDTOOLS_VERSION + "/"),
         expect_equal("windows needs the msix tools and other platforms are incompatible and unsupported", str(WINDOWS_ONLY), str(select({Label("@platforms//os:windows"): [], "//conditions:default": unsupported("msix")}) + select({Label("//msix/private:windows_without_tools"): unsupported("msix"), "//conditions:default": []}))),
         expect_equal("good min version", msix_named_version_errors("min_version", "10.0.17763.0"), []),

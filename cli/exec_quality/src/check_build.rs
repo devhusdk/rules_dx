@@ -161,6 +161,7 @@ struct Member {
 }
 
 type Failing = (Option<String>, Option<String>);
+type SharedRun = (Result<SharedBuild, i32>, BuildReadout);
 
 pub(crate) struct SharedRead {
     pub actions: Option<ActionCounts>,
@@ -349,7 +350,7 @@ impl SharedBuild {
         env: &mut Env<'_>,
         kind: &mut PhaseKind,
         memo: &mut ScopeMemo,
-    ) -> Result<Option<(Result<Self, i32>, BuildReadout)>, i32> {
+    ) -> Result<Option<SharedRun>, i32> {
         let commands: Vec<Command> = members.iter().map(|(command, _)| *command).collect();
         let Some(scope) = union_scope(members) else {
             return Ok(None);

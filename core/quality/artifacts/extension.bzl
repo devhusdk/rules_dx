@@ -28,6 +28,8 @@ def _source_repo(source):
         http_archive(
             name = source["repo"],
             build_file = Label(source["build_file"]),
+            patch_args = ["-p1"],
+            patches = [Label(patch) for patch in source.get("patches", [])],
             sha256 = source["sha256"],
             strip_prefix = source["strip_prefix"],
             urls = source["urls"],

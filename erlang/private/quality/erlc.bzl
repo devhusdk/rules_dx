@@ -17,6 +17,16 @@ ErlcInfo = provider(
     },
 )
 
+def merged_logs(info, infos):
+    """Returns `infos` joined into one `info` provider, or nothing when there are none."""
+    if not infos:
+        return []
+    return [info(
+        logs = [log for part in infos for log in part.logs],
+        names = [name for part in infos for name in part.names],
+        statuses = [status for part in infos for status in part.statuses],
+    )]
+
 def _replay(ctx, bytecode):
     info = bytecode[ErlcInputsInfo]
     name = bytecode.label.name
@@ -52,13 +62,7 @@ def _erlc_impl(_target, ctx):
         upstream = getattr(attrs, "upstream", None)
         targets = upstream if type(upstream) == "list" else [upstream] if upstream != None else []
         infos = [t[ErlcInfo] for t in targets if ErlcInfo in t]
-    if len(infos) == 0:
-        return []
-    return [ErlcInfo(
-        logs = [log for info in infos for log in info.logs],
-        names = [name for info in infos for name in info.names],
-        statuses = [status for info in infos for status in info.statuses],
-    )]
+    return merged_logs(ErlcInfo, infos)
 
 erlc_aspect = aspect(
     implementation = _erlc_impl,

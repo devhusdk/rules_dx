@@ -6,7 +6,8 @@ load("//core:rlocation.bzl", "runfiles_path")
 load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_forwarded_run_environment", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream_tags", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//erlang:defs.bzl", _elixir_escript_archive = "erlang_escript_archive")
-load("//erlang/private:beam.bzl", "beam_info")
+load("//erlang/private:beam.bzl", "NIFS_ATTR", "beam_providers")
+load("//erlang/private:kwargs.bzl", "beam_app_forward_kwargs", "nif_priv")
 load("//erlang/private:providers.bzl", "BeamInfo", "DialyzerPltInfo", "ErlangNifInfo", "flat_deps", _ErlangAppInfo = "ErlangAppInfo")
 load("//erlang/private/toolchain:pins.bzl", "OTP_DIALYZER_UNPORTED_CELLS", OTP_CELLS = "CELLS")
 load(":compile.bzl", _elixir_app = "elixir_app")
@@ -35,26 +36,18 @@ _SPECS = [("elixir", ["ex", "exs"])]
 
 _EXTS = [".ex", ".exs"]
 
-def _beam_info(ctx, upstream):
-    nifs = [nif[ErlangNifInfo] for nif in ctx.attr.nifs]
+def _app_providers(ctx, upstream):
     plts = [dep[DialyzerPltInfo].plt for dep in ctx.attr._dialyzer_plts if DialyzerPltInfo in dep]
     code = [f for dep in ctx.attr._dialyzer_code for f in dep[DefaultInfo].files.to_list()]
-    return [ErlangNifInfo(
-        libraries = depset(transitive = [nif.libraries for nif in nifs]),
-        objects_lists = depset(transitive = [nif.objects_lists for nif in nifs]),
-    ), beam_info(upstream, plts, code)]
+    return beam_providers(ctx, upstream, plts, code)
 
 _ELIXIR = dx_language_spec(what = "elixir_*", quality_specs = _SPECS, allow_files = _EXTS)
 
 _elixir_app_forward = dx_library_forward_rule(
     _ELIXIR,
     dx_forward_spec(
-        extra_providers = _beam_info,
-        extra_attrs = {
-            "nifs": attr.label_list(
-                doc = "erlang_nif targets this app loads from its priv directory.",
-                providers = [ErlangNifInfo],
-            ),
+        extra_providers = _app_providers,
+        extra_attrs = NIFS_ATTR | {
             "_dialyzer_code": attr.label_list(
                 cfg = "exec",
                 default = ["//elixir/private/tools:dialyzer_code"],
@@ -127,13 +120,6 @@ def app_sources(kwargs, glob = None):
     glob = glob if glob != None else native.glob
     return glob(ELIXIR_SOURCE_GLOBS, allow_empty = True)
 
-def nif_priv(kwargs, nifs, glob = None):
-    """Returns the full priv list: globbed priv files, extra_priv, then the NIF libraries."""
-    glob = glob if glob != None else native.glob
-    extra = list(kwargs.get("extra_priv", []))
-    excluded = [e for e in extra if not (e.startswith(":") or e.startswith("//") or e.startswith("@"))]
-    return glob(["priv/**/*"], exclude = excluded, allow_empty = True) + extra + list(nifs)
-
 def elixir_app(name, visibility = None, testonly = False, **kwargs):
     """Compiles one Elixir application and its public forwarder."""
     kwargs = elixir_kwargs(kwargs)
@@ -144,19 +130,12 @@ def elixir_app(name, visibility = None, testonly = False, **kwargs):
         kwargs.pop("extra_priv", None)
     owned = app_sources(kwargs)
     _elixir_app(name = name + "_upstream", testonly = testonly, tags = dx_upstream_tags(tags), **elixir_app_kwargs(kwargs, owned))
-    forward_kwargs = {"testonly": True} if testonly else {}
-    if nifs:
-        forward_kwargs["nifs"] = nifs
-    if tags != None:
-        forward_kwargs["tags"] = tags
-    if kwargs.get("target_compatible_with") != None:
-        forward_kwargs["target_compatible_with"] = kwargs["target_compatible_with"]
     _elixir_app_forward(
         name = name,
         upstream = ":" + name + "_upstream",
         srcs = owned,
         visibility = visibility,
-        **forward_kwargs
+        **beam_app_forward_kwargs(testonly, nifs, tags, kwargs)
     )
 
 def helper_first(srcs):

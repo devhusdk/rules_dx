@@ -1,4 +1,5 @@
 Upstream: none (rules_dx only: each capnproto_library writes its headers to its own directory, so the header of a relative import is included by its path below --src-prefix; upstream writes the headers of one build to one directory)
+Why: Makes `capnpc-c++` include the header of a relative import by its path from the workspace root, because each `capnproto_library` writes its headers to its own directory.
 --- a/src/capnp/compiler/capnpc-c++.c++
 +++ b/src/capnp/compiler/capnpc-c++.c++
 @@ -3043,10 +3043,11 @@

@@ -1,7 +1,7 @@
 use crate::host::Host as _;
 use crate::host::Server;
 use crate::ops::{self, AddRequest, State};
-use crate::pool::{Pool, hold_busy_at};
+use crate::pool::{Pool, Who, hold_busy_at};
 use alloc::sync::Arc;
 use core::sync::atomic::{AtomicBool, Ordering};
 use core::time::Duration;
@@ -130,6 +130,51 @@ fn release_of_a_live_holders_slot_whose_directory_is_gone_drops_the_lease() {
 }
 
 #[test]
+fn release_removes_the_empty_slot_that_a_failed_add_leaves_when_the_pool_lock_is_busy() {
+    for force in [false, true] {
+        let fixture = Fixture::new();
+        let pool = fixture.pool();
+        let host = FakeHost::new();
+        host.live(10);
+        let me = who("s1", 10);
+        let added = ops::add(&pool, &host, &me, &create("feature/a")).expect("add");
+        let lease = pool.record(added.slot).expect("record");
+        let shown = added.path.to_str().expect("path");
+        drop(git_in(
+            &fixture.main,
+            &["worktree", "remove", "--force", "--force", shown],
+        ));
+        fs::create_dir_all(&added.path).expect("the directory that add made");
+        let mut impatient = pool.clone();
+        impatient.lock_wait = Duration::ZERO;
+        let busy = pool.lock().expect("lock");
+        let left = ops::remove_fresh_slot(&impatient, &host, &lease).expect_err("locked");
+        assert_eq!(left.code, ErrorCode::PoolBusy);
+        drop(busy);
+
+        let adding = pool.try_quiet(added.slot).expect("quiet").expect("free");
+        let refused =
+            ops::release(&pool, &host, &me, &added.path, force).expect_err("still adding");
+        assert_eq!(refused.code, ErrorCode::SlotBusy, "{force}");
+        assert!(added.path.exists(), "{force}");
+        drop(adding);
+
+        let notes = added.path.join("notes.txt");
+        fs::write(&notes, "x").expect("notes");
+        let kept = ops::release(&pool, &host, &me, &added.path, false).expect_err("not empty");
+        assert_eq!(kept.code, ErrorCode::NotACheckout, "{force}");
+        fs::remove_file(&notes).expect("notes");
+
+        let released = ops::release(&pool, &host, &me, &added.path, force).expect("release");
+        assert!(released.already_free, "{force}");
+        assert!(!added.path.exists(), "{force}");
+        assert!(pool.record(added.slot).is_none(), "{force}");
+        let again = ops::add(&pool, &host, &me, &create("feature/b")).expect("add again");
+        assert_eq!(again.slot, added.slot, "{force}");
+    }
+}
+
+#[test]
 fn release_of_a_record_less_slot_keeps_the_holder_check() {
     let fixture = Fixture::new();
     let pool = fixture.pool();
@@ -162,6 +207,251 @@ fn release_refuses_uncommitted_changes_unless_forced() {
     assert!(!refused.usage);
     let forced = ops::release(&pool, &host, &me, &added.path, true).expect("forced");
     assert!(!forced.already_free);
+}
+
+#[test]
+fn only_prune_deletes_the_work_that_a_forced_release_gave_up() {
+    for (blocker, reason) in [
+        (Blocker::Dirty, "dirty"),
+        (Blocker::Ignored, "ignored files"),
+        (Blocker::Unpushed, "unpushed"),
+    ] {
+        for held in [true, false] {
+            let fixture = Fixture::new();
+            let pool = fixture.pool();
+            let host = FakeHost::new();
+            let me = who("s1", 10);
+            let old = ops::add(&pool, &host, &me, &create("feature/a")).expect("add");
+            if !held {
+                let _unused = ops::release(&pool, &host, &me, &old.path, false).expect("release");
+            }
+            block(&host, &old.path, blocker);
+            let listed = |on: &FakeHost| {
+                ops::prune_plan(&pool, on, ops::Trigger::LowDisk)
+                    .expect("plan")
+                    .slots
+                    .into_iter()
+                    .find(|slot| slot.slot == old.slot)
+                    .map(|slot| slot.reason)
+            };
+            let row_reason = || {
+                let mut rows = ops::list(&pool, &host, false)
+                    .expect("list")
+                    .rows
+                    .into_iter();
+                rows.find(|row| row.slot == Some(old.slot))?.reason
+            };
+            assert_eq!(listed(&host), None);
+
+            let forced = ops::release(&pool, &host, &me, &old.path, true).expect("forced");
+            assert_eq!(forced.already_free, !held);
+            assert_eq!(forced.warnings.len(), 1, "{:?}", forced.warnings);
+            assert_eq!(listed(&host), Some(Some(reason)));
+            assert_eq!(row_reason(), Some(reason));
+
+            host.advance(31 * 24 * 60 * 60);
+            let other = ops::add(&pool, &host, &me, &create("feature/b")).expect("another slot");
+            assert_ne!(other.path, old.path);
+            assert!(old.path.exists(), "add never deletes work");
+
+            host.occupy(&old.path);
+            let busy = ops::prune(&pool, &host, true, false, None).expect("prune");
+            assert_eq!(busy.skipped_slots.len(), 1);
+            assert!(old.path.exists());
+
+            host.vacate();
+            let _pruned = ops::prune(&pool, &host, true, false, None).expect("prune");
+            assert!(!old.path.exists());
+            assert!(pool.record(old.slot).is_none());
+        }
+    }
+}
+
+const LATER_WORK: [(&str, Work); 4] = [
+    ("a new commit", |slot| commit_in(slot, "later.txt")),
+    ("a newly changed file", |slot| {
+        fs::write(slot.join("a.txt"), "changed later\n").expect("edit");
+    }),
+    ("another edit of a file that was changed before", |slot| {
+        fs::write(slot.join("wip.txt"), "more than before\n").expect("edit");
+    }),
+    ("a change that is only staged", |slot| {
+        drop(git_in(slot, &["add", "wip.txt"]));
+        drop(git_in(slot, &["update-index", "--force-remove", "a.txt"]));
+    }),
+];
+
+#[test]
+fn prune_keeps_work_that_is_newer_than_the_forced_release() {
+    for (name, work) in LATER_WORK {
+        for held in [true, false] {
+            for before_the_plan in [true, false] {
+                let fixture = Fixture::new();
+                let pool = fixture.pool();
+                let host = FakeHost::new();
+                let me = who("s1", 10);
+                let slot = ops::add(&pool, &host, &me, &create("feature/a")).expect("add");
+                if !held {
+                    let _free =
+                        ops::release(&pool, &host, &me, &slot.path, false).expect("release");
+                }
+                block(&host, &slot.path, Blocker::Dirty);
+                let _forced = ops::release(&pool, &host, &me, &slot.path, true).expect("forced");
+                let plan = || ops::prune_plan(&pool, &host, ops::Trigger::LowDisk).expect("plan");
+                let planned = plan();
+                assert_eq!(planned.slots.len(), 1, "{name}");
+
+                work(&slot.path);
+                if before_the_plan {
+                    assert!(plan().slots.is_empty(), "{name}");
+                    let listing = ops::list(&pool, &host, false).expect("list");
+                    assert!(!slot_one(&listing).prunable, "{name}");
+                    assert!(slot_one(&listing).reason.is_some(), "{name}");
+                    let _pruned = ops::prune(&pool, &host, true, false, None).expect("prune");
+                } else {
+                    let lock = pool.lock().expect("lock");
+                    let applied = ops::prune_apply(&pool, &host, &planned, &lock).expect("apply");
+                    assert_eq!(applied.skipped_slots.len(), 1, "{name}");
+                }
+                assert!(slot.path.join("wip.txt").exists(), "{name}");
+                assert!(pool.record(slot.slot).is_some(), "{name}");
+
+                let _again = ops::release(&pool, &host, &me, &slot.path, true).expect("again");
+                let _pruned = ops::prune(&pool, &host, true, false, None).expect("prune");
+                assert!(!slot.path.exists(), "{name}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_cache_that_dx_deletes_by_itself_is_no_work_newer_than_the_forced_release() {
+    let fixture = Fixture::new();
+    ignore_dx_local(&fixture);
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let me = who("s1", 10);
+    let slot = ops::add(&pool, &host, &me, &create("feature/a")).expect("add");
+    let cache = tagged_cache(&slot.path, "launcher");
+    block(&host, &slot.path, Blocker::Dirty);
+    let _forced = ops::release(&pool, &host, &me, &slot.path, true).expect("forced");
+    fs::remove_dir_all(&cache).expect("cache");
+    fs::create_dir_all(rebuilt_state(&slot.path)).expect("state");
+    fs::write(rebuilt_state(&slot.path).join("made"), "x").expect("state");
+    let _pruned = ops::prune(&pool, &host, true, false, None).expect("prune");
+    assert!(!slot.path.exists());
+}
+
+fn dirty_slot_with_an_output_base_inside(
+    pool: &Pool,
+    host: &FakeHost,
+    me: &Who,
+    held: bool,
+) -> (ops::Added, PathBuf) {
+    let slot = ops::add(pool, host, me, &create("feature/a")).expect("add");
+    if !held {
+        let _free = ops::release(pool, host, me, &slot.path, false).expect("release");
+        host.advance(2 * 24 * 60 * 60);
+    }
+    let root = slot.path.join("out");
+    let base = root.join("base");
+    output_base_at(&base, &slot.path);
+    host.roots.lock().expect("roots").push(root);
+    host.serve(42, &slot.path);
+    block(host, &slot.path, Blocker::Dirty);
+    (slot, base)
+}
+
+#[test]
+fn prune_deletes_given_up_work_after_the_release_emptied_an_output_base_in_the_slot() {
+    for held in [true, false] {
+        let fixture = Fixture::new();
+        let pool = fixture.pool();
+        let host = FakeHost::new();
+        let me = who("s1", 10);
+        let (slot, base) = dirty_slot_with_an_output_base_inside(&pool, &host, &me, held);
+        let forced = ops::release(&pool, &host, &me, &slot.path, true).expect("forced");
+        assert!(emptied(&base), "{held}");
+        assert!(
+            forced.warnings[0].message.contains("will delete it"),
+            "{held}: {:?}",
+            forced.warnings
+        );
+        let _pruned = ops::prune(&pool, &host, true, false, None).expect("prune");
+        assert!(!slot.path.exists(), "{held}");
+    }
+}
+
+#[test]
+fn prune_keeps_work_that_changed_while_the_release_emptied_an_output_base_in_the_slot() {
+    for held in [true, false] {
+        for while_the_server_stops in [true, false] {
+            let case = (held, while_the_server_stops);
+            let fixture = Fixture::new();
+            let pool = fixture.pool();
+            let host = FakeHost::new();
+            let me = who("s1", 10);
+            let (slot, base) = dirty_slot_with_an_output_base_inside(&pool, &host, &me, held);
+            let work = slot.path.join("wip.txt");
+            let edited = work.clone();
+            let hook = if while_the_server_stops {
+                &host.on_shutdown
+            } else {
+                &host.on_remove
+            };
+            *hook.lock().expect("hook") = Some(Box::new(move || {
+                fs::write(edited, "more than before\n").expect("edit");
+            }));
+
+            let forced = ops::release(&pool, &host, &me, &slot.path, true).expect("forced");
+            assert!(emptied(&base), "{case:?}");
+            assert_eq!(
+                fs::read_to_string(&work).expect("work"),
+                "more than before\n",
+                "{case:?}"
+            );
+            assert!(
+                forced.warnings[0].message.contains("keeps it"),
+                "{case:?}: {:?}",
+                forced.warnings
+            );
+            let _kept = ops::prune(&pool, &host, true, false, None).expect("prune");
+            assert!(work.exists(), "{case:?}");
+
+            let _again = ops::release(&pool, &host, &me, &slot.path, true).expect("again");
+            let _pruned = ops::prune(&pool, &host, true, false, None).expect("prune");
+            assert!(!slot.path.exists(), "{case:?}");
+        }
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn prune_keeps_work_that_the_forced_release_could_not_read() {
+    use std::fs::Permissions;
+    use std::os::unix::fs::PermissionsExt as _;
+
+    dx_test_scratch::obey_permissions();
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let me = who("s1", 10);
+    let slot = ops::add(&pool, &host, &me, &create("feature/a")).expect("add");
+    block(&host, &slot.path, Blocker::Dirty);
+    let denied = slot.path.join("denied");
+    fs::create_dir_all(&denied).expect("dir");
+    fs::write(denied.join("notes.txt"), "x").expect("notes");
+    fs::set_permissions(&denied, Permissions::from_mode(0o000)).expect("deny");
+    let forced = ops::release(&pool, &host, &me, &slot.path, true).expect("forced");
+    fs::set_permissions(&denied, Permissions::from_mode(0o755)).expect("allow");
+    assert_eq!(forced.warnings.len(), 1, "{:?}", forced.warnings);
+    assert!(
+        forced.warnings[0].message.contains("keeps it"),
+        "{:?}",
+        forced.warnings
+    );
+    let _pruned = ops::prune(&pool, &host, true, false, None).expect("prune");
+    assert!(denied.join("notes.txt").exists());
 }
 
 #[test]
@@ -299,18 +589,19 @@ fn another_live_agent_in_the_same_session_cannot_release_or_reuse_the_slot_witho
 }
 
 #[test]
-fn release_refuses_user_data_under_dx_local() {
-    let fixture = Fixture::new();
-    let pool = fixture.pool();
-    let host = FakeHost::new();
-    host.live(10);
-    let me = who("s1", 10);
-    let added = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
-    fs::create_dir_all(added.path.join(".dx/local/notes")).expect("notes dir");
-    commit_in(&added.path, ".dx/bazelrc");
-    fs::write(added.path.join(".dx/local/notes/todo.txt"), "x\n").expect("notes");
-    let refused = ops::release(&pool, &host, &me, &added.path, false).expect_err("kept");
-    assert_eq!(refused.code, ErrorCode::DirtySlot);
+fn release_refuses_user_data_that_git_does_not_ignore() {
+    for data in [".cache/dx/notes/todo.txt", ".dx/local/fuzz/crash"] {
+        let fixture = Fixture::new();
+        let pool = fixture.pool();
+        let host = FakeHost::new();
+        host.live(10);
+        let me = who("s1", 10);
+        let added = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
+        commit_in(&added.path, ".dx/bazelrc");
+        dx_testing::write(&added.path.join(data), "x\n");
+        let refused = ops::release(&pool, &host, &me, &added.path, false).expect_err("kept");
+        assert_eq!(refused.code, ErrorCode::DirtySlot, "{data}");
+    }
 }
 
 #[test]

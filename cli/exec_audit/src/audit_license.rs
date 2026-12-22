@@ -8,9 +8,7 @@ use crate::audit_locks::{
     AuditTarget, LockPaths, bazel_inputs_for_configured, lock_texts_for_configured, package_ref,
     parse_locked_for_configured,
 };
-use crate::audit_thresholds::{
-    coverage_detail, load_license_policy, meets_audit_threshold, tier_for_roots,
-};
+use crate::audit_thresholds::{load_license_policy, meets_audit_threshold, tier_for_roots};
 use alloc::collections::BTreeMap;
 use core::fmt::Display;
 use core::mem;
@@ -244,17 +242,13 @@ impl Collected {
         let mut collected = Self::default();
         for target in sets {
             let AuditTarget::Configured(set) = *target;
-            match (
-                set.ecosystem == Ecosystem::Bazel,
-                set.ecosystem.license_audit(),
-            ) {
-                (true, _) => collected.add_bazel(workspace, set, policy),
-                (false, true) => collected.add_locked(workspace, set, policy, build),
-                (false, false) => {
-                    if let Err(error) = lock_texts_for_configured(workspace, set) {
-                        collected.note_incomplete(target.name(), &error);
-                    }
-                }
+            if let Some(error) = set.unread.as_ref() {
+                collected.note_incomplete(&set.name, error);
+            }
+            if set.ecosystem == Ecosystem::Bazel {
+                collected.add_bazel(workspace, set, policy);
+            } else {
+                collected.add_locked(workspace, set, policy, build);
             }
         }
         if let Some(fallback) = collected.bazel_fallback.take() {
@@ -461,16 +455,13 @@ fn exception_problems(
 ) -> Vec<String> {
     let mut selected_sets: BTreeSet<&str> = BTreeSet::new();
     for target in sets {
-        selected_sets.extend([target.name()]);
         let AuditTarget::Configured(set) = *target;
-        match (
-            set.ecosystem == Ecosystem::Bazel,
-            set.ecosystem.license_audit(),
-        ) {
-            (true, _) => selected_sets.extend([BAZEL_SET]),
-            (false, true) => selected_sets.extend([set.ecosystem.name()]),
-            (false, false) => {}
-        }
+        let family = if set.ecosystem == Ecosystem::Bazel {
+            BAZEL_SET
+        } else {
+            set.ecosystem.name()
+        };
+        selected_sets.extend([target.name(), family]);
     }
     let mut problems: Vec<String> = Vec::new();
     for exception in &policy.exceptions {
@@ -512,11 +503,6 @@ pub(super) fn run_license(
         return incomplete_result(detail);
     }
     let tier = tier_for_roots(&policy, roots);
-    let uncovered: Vec<&str> = sets
-        .iter()
-        .filter(|target| !target.lock_covered())
-        .map(AuditTarget::name)
-        .collect();
     let mut collected = Collected::collect(workspace, sets, &policy, build);
     let Evaluation {
         candidates,
@@ -534,7 +520,7 @@ pub(super) fn run_license(
     } else {
         FamilyStatus::Clean
     };
-    let base_detail = collected.incomplete.take().unwrap_or_else(|| {
+    let detail = collected.incomplete.take().unwrap_or_else(|| {
         if finding_count > 0 {
             counted(finding_count, "license finding", "license findings")
         } else {
@@ -544,7 +530,7 @@ pub(super) fn run_license(
     LicenseResult {
         candidates,
         code: ErrorCode::AuditFailed,
-        detail: coverage_detail(base_detail, &uncovered),
+        detail,
         diagnostics,
         licensed: collected.licensed_all,
         status,
@@ -556,6 +542,7 @@ fn repository_caches(workspace: &Path) -> Vec<PathBuf> {
         &|name| env::var(name).ok(),
         workspace,
         &|path| fs::read_to_string(path).ok(),
+        dx_process::rc::current().read_user_rc,
         &[],
         Os::host(),
     )

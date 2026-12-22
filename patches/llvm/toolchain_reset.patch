@@ -1,10 +1,11 @@
 Upstream: none (rules_dx only: upstream the reset table holds only command-line options, which the toolchain keeps, so all of the saving comes from rules_dx settings loaded from the rules_dx root module, and hermetic-llvm declined an API for outside settings in hermeticbuild/hermetic-llvm#895; drop when Bazel lets a toolchain edge declare a transition)
+Why: Each stage0 `cc_toolchain` sits behind a `cc_toolchain_reset` forwarder whose transition resets the build settings of `//config:runtime_reset.bzl` and the rules_go race settings to their defaults, so targets that differ only in a setting the toolchain never reads, such as a `tool_*` quality flag, share one analysed toolchain. The forwarder reaches the `cc_toolchain` of its execution platform through the private `@llvm//toolchain/reset:toolchain_type`, so the toolchain keeps the execution platform of the target that resolved it. Command-line options are not reset, since the toolchain reads the coverage and `cpp` options. Stays rules_dx only: upstream the reset table holds only command-line options, so every saving comes from the rules_dx settings it loads from the root module, and hermetic-llvm declined an API for outside settings in hermeticbuild/hermetic-llvm#895. Drop it when Bazel lets a toolchain edge declare a transition
 
 diff --git a/MODULE.bazel b/MODULE.bazel
-index 29493bc..d4bf812 100644
+index 7ad1183..d7c39ff 100644
 --- a/MODULE.bazel
 +++ b/MODULE.bazel
-@@ -173,6 +173,8 @@ kernel_headers = use_extension("//kernel/extension:kernel_headers.bzl", "kernel_
+@@ -198,6 +198,8 @@ kernel_headers = use_extension("//kernel/extension:kernel_headers.bzl", "kernel_
  kernel_headers.index(file = "//kernel/extension:kernel_headers_index.json")
  use_repo(kernel_headers, "kernel_headers")
  
@@ -39,7 +40,7 @@ index 0000000..8c9a669
 +toolchain_exec_tests(name = "toolchain_exec_test")
 diff --git a/tests/toolchain_reset/toolchain_reset_test.bzl b/tests/toolchain_reset/toolchain_reset_test.bzl
 new file mode 100644
-index 0000000..1a27d5b
+index 0000000..309ecb8
 --- /dev/null
 +++ b/tests/toolchain_reset/toolchain_reset_test.bzl
 @@ -0,0 +1,171 @@
@@ -175,7 +176,7 @@ index 0000000..1a27d5b
 +def _toolchain_exec_test_impl(ctx):
 +    env = analysistest.begin(ctx)
 +    probe = analysistest.target_under_test(env)[ToolchainProbeInfo]
-+    asserts.equals(env, [ctx.attr.tools], probe.tools)
++    asserts.equals(env, [ctx.attr.tools, "llvm-toolchain-minimal-resource-dir"], probe.tools)
 +    return analysistest.end(env)
 +
 +_toolchain_exec_test = analysistest.make(
@@ -267,18 +268,18 @@ index 0000000..657fe24
 +    toolchains = [_TOOLCHAIN_TYPE],
 +)
 diff --git a/toolchain/declare_toolchains.bzl b/toolchain/declare_toolchains.bzl
-index ea2d652..c50626c 100644
+index ea3d7ca..c907a2b 100644
 --- a/toolchain/declare_toolchains.bzl
 +++ b/toolchain/declare_toolchains.bzl
 @@ -4,6 +4,7 @@ load("//toolchain:merged_resource_directory.bzl", "merged_resource_directory")
- load("//toolchain:selects.bzl", "platform_cc_tool_map", "platform_module_map", "platform_resource_dir")
+ load("//toolchain:selects.bzl", "platform_cc_tool_map", "platform_module_map", "platform_resource_dir", "platform_resource_include_dir")
  load("//toolchain/args:resource_directory_args.bzl", "resource_directory_args")
  load(":cc_toolchain.bzl", "cc_toolchain")
 +load(":cc_toolchain_reset.bzl", "cc_toolchain_reset")
  
- def declare_toolchains(*, execs = SUPPORTED_EXECS, targets = SUPPORTED_TARGETS):
-     """Declares the configured LLVM toolchains.
-@@ -32,8 +33,10 @@ def declare_toolchains(*, execs = SUPPORTED_EXECS, targets = SUPPORTED_TARGETS):
+ def _cc_toolchain_name(exec_os, exec_cpu):
+     return exec_os + "_" + exec_cpu + "_cc_toolchain"
+@@ -35,8 +36,10 @@ def declare_cc_toolchains(*, execs = SUPPORTED_EXECS):
          # Even though `tool_map` has an exec transition, Bazel doesn't properly handle
          # binding a single `cc_toolchain` to multiple toolchains with different `exec_compatible_with`.
          # See https://github.com/bazelbuild/rules_cc/issues/299#issuecomment-2660340534
@@ -313,10 +314,10 @@ index 0000000..7f31bfb
 +    for (exec_os, exec_cpu) in SUPPORTED_EXECS
 +]
 diff --git a/toolchain/runtimes/with_cfg_runtimes_common.bzl b/toolchain/runtimes/with_cfg_runtimes_common.bzl
-index 009b525..c92ef2b 100644
+index 2a55eca..bb37710 100644
 --- a/toolchain/runtimes/with_cfg_runtimes_common.bzl
 +++ b/toolchain/runtimes/with_cfg_runtimes_common.bzl
-@@ -42,6 +42,14 @@ def runtime_reset_transition_settings():
+@@ -48,6 +48,14 @@ def runtime_reset_transition_settings():
          for setting, value in RUNTIME_RESET_SETTINGS.items()
      }
  
@@ -328,6 +329,6 @@ index 009b525..c92ef2b 100644
 +        if not setting.startswith("//command_line_option:")
 +    }
 +
- def configure_builder_for_runtimes(builder, runtime_stage, linkmode = "static", sanitizers = False, inherit_asan = False, inherit_msan = False):
+ def configure_builder_for_runtimes(builder, runtime_stage, linkmode = "static", inherit_sanitizers = []):
      # The problem is that compiler-rt and start libs can only be compiled with
      # a specific set of flags and compilation mode. It is not safe to let the user

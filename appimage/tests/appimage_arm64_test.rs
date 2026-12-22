@@ -29,15 +29,7 @@ mod tests {
         let image = fs::read(built(".AppImage")).expect("image");
         assert_eq!(machine(&image), ELF_MACHINE_AARCH64);
         assert_eq!(machine(&runtime), ELF_MACHINE_AARCH64);
-        let differing: Vec<usize> = (0..runtime.len())
-            .filter(|&index| image[index] != runtime[index])
-            .collect();
-        if let (Some(&first), Some(&last)) = (differing.first(), differing.last()) {
-            assert!(
-                last.saturating_sub(first) < 16,
-                "runtime bytes changed outside the reserved digest field: {first}..{last}"
-            );
-        }
+        assert!(image.starts_with(&runtime), "runtime bytes changed");
         assert_eq!(
             &image[runtime.len()..runtime.len().saturating_add(4)],
             b"hsqs"

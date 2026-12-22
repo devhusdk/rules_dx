@@ -1,4 +1,5 @@
 Upstream: none (rules_dx only: the runtimes pins live in rules_dx's cli/prebuilt/prebuilt.json with the prebuilt tools, and --@rules_dx//config:prebuilt=false builds the runtimes from source too)
+Why: The index is the `llvm_runtimes` entry of `cli/prebuilt/prebuilt.json`, one key, one prebuilt release and one sha256 per platform, and each archive's URL is `dx-llvm-runtimes-<platform>.tar.zst` of that release, so `.github/workflows/prebuilt.yml` builds, uploads and pins the archives with the prebuilt tools. The prebuilt runtimes are taken only while `//config:prebuilt` is `true`, so `--@rules_dx//config:prebuilt=false` builds them from source. Stays rules_dx only: the pins format and the release URL are rules_dx's
 
 diff --git a/extensions/llvm.bzl b/extensions/llvm.bzl
 --- a/extensions/llvm.bzl

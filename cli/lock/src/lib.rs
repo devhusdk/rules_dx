@@ -331,6 +331,7 @@ use std::path::{Path, PathBuf};
 
 use globset::{Glob, GlobSetBuilder};
 
+pub use dx_conflict::is_conflict_marker;
 use dx_error::stdio;
 use dx_families::Hub;
 pub use http::HttpFetch;
@@ -758,7 +759,11 @@ pub fn run(
     }
     let scratch = Scratch::new()?;
     for name in inputs.copied() {
-        dx_atomic_fs::write_scratch(&scratch.set().join(name), &read(&dir.join(name))?)
+        let bytes = read(&dir.join(name))?;
+        if let Some(conflict) = dx_conflict::conflict_in(&String::from_utf8_lossy(&bytes)) {
+            return Err(Error::new(format!("{name} has a {conflict}")));
+        }
+        dx_atomic_fs::write_scratch(&scratch.set().join(name), &bytes)
             .map_err(|error| Error::new(format!("{name}: {error}")))?;
     }
     let upgraded = old

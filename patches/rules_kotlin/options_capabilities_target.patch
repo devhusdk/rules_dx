@@ -1,4 +1,5 @@
 Upstream: bazel-contrib/rules_kotlin#1867
+Why: The `options` `bzl_library` depends on the `capabilities` `bzl_library` instead of `capabilities.bzl`, which the Kotlin compiler repository does not export, so it analyses under `--incompatible_no_implicit_file_export`
 --- a/src/main/starlark/core/options/BUILD.bazel
 +++ b/src/main/starlark/core/options/BUILD.bazel
 @@ -19,6 +19,6 @@

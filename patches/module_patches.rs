@@ -143,15 +143,63 @@ fn row(
     Ok(Some(serde_json::Value::Object(keys)))
 }
 
+fn literals<'call>(
+    call: &'call Call,
+    key: &str,
+    values: impl Iterator<Item = &'call Value>,
+) -> Result<Vec<&'call str>, String> {
+    values
+        .map(|value| {
+            value
+                .as_str_literal()
+                .map(|literal| literal.value.as_str())
+                .ok_or_else(|| at(call, &format!("{key} must be a literal")))
+        })
+        .collect()
+}
+
+fn pruned(call: &Call) -> Result<Option<serde_json::Value>, String> {
+    let (Some(paths), Some(value)) = (call.arg("dropped"), call.arg("patches")) else {
+        return Ok(None);
+    };
+    let items = paths
+        .as_list()
+        .ok_or_else(|| at(call, "dropped must be a literal"))?;
+    let files = call.arg("files").map_or(Ok(&[][..]), |found| {
+        found
+            .as_dict()
+            .ok_or_else(|| at(call, "files must be a literal"))
+    })?;
+    let mut written = literals(call, "files", files.iter().map(|entry| &entry.0))?;
+    if call.arg("build").is_some() {
+        written.push("BUILD.bazel");
+    }
+    let labels = value
+        .as_list()
+        .ok_or_else(|| at(call, "patches must be a literal"))?;
+    let applied: Vec<String> = literals(call, "patches", labels.iter())?
+        .into_iter()
+        .filter_map(patch_path)
+        .collect();
+    Ok(Some(json!({
+        "dropped": literals(call, "dropped", items.iter())?,
+        "name": text(call, "name")?,
+        "patches": applied,
+        "written": written,
+    })))
+}
+
 fn module_patches(module: &ModuleFile) -> Result<serde_json::Value, String> {
     let deps = deps(module)?;
     let mut applied = BTreeSet::new();
+    let mut archives = Vec::new();
     let mut overrides = Vec::new();
     let mut tags = Vec::new();
     for call in module.calls() {
         if let Some(value) = call.arg("patches") {
             collect(call, value, &mut applied)?;
         }
+        archives.extend(pruned(call)?);
         if !call.name.contains('.') && call.name.ends_with("_override") {
             let name = text(call, "module_name")?
                 .ok_or_else(|| at(call, &format!("{} has no module_name", call.name)))?;
@@ -172,14 +220,10 @@ fn module_patches(module: &ModuleFile) -> Result<serde_json::Value, String> {
             tags.extend(row(call, name, version, false)?);
         }
     }
-    let versions: BTreeMap<&str, &str> = deps
-        .iter()
-        .filter_map(|(name, dep)| Some((*name, dep.version?)))
-        .collect();
     Ok(json!({
         "applied": applied,
-        "deps": versions,
         "overrides": overrides,
+        "pruned": archives,
         "tags": tags,
     }))
 }
@@ -284,7 +328,6 @@ single_version_override(
             good(MODULE),
             json!({
                 "applied": ["bar/c.patch", "foo/a.patch", "foo/b.patch"],
-                "deps": {"bar": "3.0"},
                 "overrides": [
                     {
                         "name": "foo",
@@ -296,6 +339,7 @@ single_version_override(
                     {"name": "bar", "patches": ["bar/c.patch"], "version": "3.0"},
                     {"name": "baz", "opt_in": true, "patches": [], "version": "1.0"},
                 ],
+                "pruned": [],
                 "tags": [],
             })
         );
@@ -382,6 +426,37 @@ go_deps.module_override(patches = ["//patches/c:w.patch"], path = "example.com/c
             json!(["a/x.patch", "b/z.patch", "c/w.patch"])
         );
         assert_eq!(found["overrides"], json!([]));
+    }
+
+    #[test]
+    fn a_patched_archive_lists_the_paths_it_drops_and_writes() {
+        let source = r#"
+dx_pins.archive(
+    name = "a",
+    build = "//a:a.BUILD.bazel",
+    dropped = ["BUILD.bazel", "docs"],
+    files = {"lib/BUILD.bazel": "//a:lib.BUILD.bazel"},
+    patches = [
+        "//patches/a:y.patch",
+        "//patches/a:x_test.patch",
+    ],
+)
+dx_pins.archive(name = "b", dropped = ["docs"])
+dx_pins.archive(name = "c", patches = ["//patches/c:y.patch"])
+"#;
+        assert_eq!(
+            good(source)["pruned"],
+            json!([{
+                "dropped": ["BUILD.bazel", "docs"],
+                "name": "a",
+                "patches": ["a/y.patch", "a/x_test.patch"],
+                "written": ["lib/BUILD.bazel", "BUILD.bazel"],
+            }])
+        );
+        assert_eq!(
+            error(&source.replace("[\"BUILD.bazel\", \"docs\"]", "DROPPED")),
+            "MODULE.bazel:2: dropped must be a literal"
+        );
     }
 
     #[test]

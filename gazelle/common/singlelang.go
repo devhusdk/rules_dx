@@ -151,7 +151,9 @@ func (l *SingleLang) Fallback() []string { return l.spec.Fallback }
 
 func (l *SingleLang) Kinds() map[string]rule.KindInfo { return l.spec.Kinds }
 
-func (l *SingleLang) Loads() []rule.LoadInfo { return l.loads(func(module string) string { return module }) }
+func (l *SingleLang) Loads() []rule.LoadInfo {
+	return l.loads(func(module string) string { return module })
+}
 
 func (l *SingleLang) ApparentLoads(moduleToApparentName func(string) string) []rule.LoadInfo {
 	return l.loads(func(module string) string {
@@ -262,6 +264,7 @@ func (l *SingleLang) GenerateRules(args language.GenerateArgs) language.Generate
 	}
 	result := dropKept(args.File, l.spec.Generate(args, l.spec.Kinds, l))
 	keepGeneratedSources(args, l.spec.Kinds, result.Gen)
+	keepWrittenDeps(args, result.Gen)
 	markComputed(args, l.spec.Kinds, result.Gen)
 	if ShouldSetVisibility(args) {
 		for _, r := range result.Gen {
@@ -296,7 +299,7 @@ func (l *SingleLang) Fail(pkg PackageRef, format string, args ...interface{}) {
 }
 
 func (l *SingleLang) FailRead(pkg, file string, err error) {
-	l.fail(InPackage(pkg), "%s: %s: read %s: %v", l.spec.LanguageName, pkg, file, err)
+	FailRead(l.fail, l.spec.LanguageName, pkg, file, err)
 }
 
 func (l *SingleLang) Failed() bool { return len(l.errors) > 0 }

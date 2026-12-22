@@ -124,6 +124,9 @@ func TestGenerateErrors(t *testing.T) {
 		"missing part": {map[string]string{"pubspec.yaml": pubspec, "lib/a.dart": "part 'a.g.dart';\n"}, "", "hand-write the generator rule"},
 		"nested build": {map[string]string{"pubspec.yaml": pubspec, "lib/a.dart": "", "lib/sub/BUILD.bazel": "", "lib/sub/b.dart": ""}, "", "own BUILD file"},
 		"bad scheme":   {map[string]string{"pubspec.yaml": pubspec, "lib/a.dart": "import 'https://x/y.dart';\n"}, "", "unsupported URI"},
+		"no path":      {map[string]string{"pubspec.yaml": pubspec, "lib/a.dart": "import 'package:/x.dart';\n"}, "", "malformed URI"},
+		"outside":      {map[string]string{"pubspec.yaml": pubspec, "lib/a.dart": "import '../../x.dart';\n"}, "", "leaves the package"},
+		"missing file": {map[string]string{"pubspec.yaml": pubspec, "lib/a.dart": "import 'gone.dart';\n"}, "", "does not exist"},
 		"syntax":       {map[string]string{"pubspec.yaml": pubspec, "lib/a.dart": "import ;;; @@\n"}, "", "lib/a.dart"},
 		"bad pubspec":  {map[string]string{"pubspec.yaml": "version: 1\n", "lib/a.dart": ""}, "", "no name"},
 	} {

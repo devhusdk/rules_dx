@@ -41,6 +41,17 @@ impl ErrorKind {
             Self::Infra => EXIT_INFRA,
         }
     }
+
+    #[inline]
+    #[must_use]
+    pub fn of_io(error: &io::Error) -> Self {
+        match error.kind() {
+            io::ErrorKind::NotFound | io::ErrorKind::InvalidInput | io::ErrorKind::InvalidData => {
+                Self::Failure
+            }
+            _ => Self::Infra,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -70,12 +81,7 @@ impl DxError {
     where
         M: Into<String>,
     {
-        match error.kind() {
-            io::ErrorKind::NotFound | io::ErrorKind::InvalidInput | io::ErrorKind::InvalidData => {
-                Self::failure(message)
-            }
-            _ => Self::infra(message),
-        }
+        Self::new(ErrorKind::of_io(error), message)
     }
 
     #[inline]
@@ -114,6 +120,15 @@ impl DxError {
             location: None,
             message: message.into(),
         }
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn reworded<M>(&self, message: M) -> Self
+    where
+        M: Into<String>,
+    {
+        Self::new(self.kind, message).with_location(self.location.clone())
     }
 
     #[inline]
@@ -209,6 +224,16 @@ mod tests {
         assert_eq!(error.kind(), ErrorKind::Infra);
         assert_eq!(error.location(), Some(&place));
         assert_eq!(error.message(), "failed to write: disk full");
+    }
+
+    #[test]
+    fn reworded_changes_only_the_message() {
+        let place = Location::new("dx.toml").with_line(Some(3));
+        let error = DxError::infra("disk full").with_location(Some(place.clone()));
+        assert_eq!(
+            error.reworded("no space"),
+            DxError::infra("no space").with_location(Some(place))
+        );
     }
 
     #[test]

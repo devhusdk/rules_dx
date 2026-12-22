@@ -69,4 +69,5 @@ Text only. `dx completion` writes no reports.
 | `0` | Success. |
 | `1` | stdout could not be written. |
 | `2` | Missing or unknown shell, a rejected flag, or an invalid `DX_` variable. |
+| `3` | dx could not create its temporary or profile directory. |
 | `141` | stdout closed early. |

@@ -41,6 +41,8 @@ const MODULE_BAZEL: &str = "MODULE.bazel";
 
 const MAVEN_MODULE: &str = "rules_jvm_external";
 
+const DX_MAVEN_EXTENSION: &str = "quality_maven";
+
 const RS_MODULE: &str = "rules_rs";
 
 const JS_MODULE: &str = "aspect_rules_js";

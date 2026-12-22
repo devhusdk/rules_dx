@@ -11,6 +11,8 @@ When a command fails, dx prints a line that starts with `dx: `, then the error c
 
 Without a code, `dx explain` lists every code with a short summary. It works outside a workspace too, and it runs no Bazel.
 
+[Error codes](https://devhusdk.github.io/rules_dx/docs/error-codes.html) explains every code on one page, with a heading you can link to for each.
+
 ## Usage
 
 ```text
@@ -42,4 +44,5 @@ Text only. For one code, dx prints:
 | `0` | Success. |
 | `1` | stdout could not be written. |
 | `2` | Unknown code, more than one code, a rejected flag, or an invalid `DX_` variable. |
+| `3` | dx could not create its temporary or profile directory. |
 | `141` | stdout closed early. |

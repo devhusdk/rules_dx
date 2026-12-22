@@ -43,7 +43,6 @@ pub struct PlanFindingEvent {
     pub hint: String,
     pub kind: String,
     pub line: usize,
-    pub strength: String,
     pub subject: String,
 }
 

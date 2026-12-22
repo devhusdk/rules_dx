@@ -120,6 +120,24 @@ fn bazel_labels_put_negatives_before_kept_targets() {
 }
 
 #[test]
+fn a_tagged_query_keeps_a_manual_target_only_when_it_is_named() {
+    let resolved = ResolvedScope {
+        excluded: strings(&["//third_party/..."]),
+        kept: strings(&["//third_party/x:y"]),
+        ..scope(&["//...", "//app:b", "//third_party/x:y"])
+    };
+    assert_eq!(
+        tagged_query(&resolved, "dx-fuzz", str::to_owned),
+        concat!(
+            r#"attr(tags, "[\[ ]dx-fuzz[,\]]", ((set("//..." "//app:b") except set("//third_party/..."))"#,
+            r#" + set("//third_party/x:y")))"#,
+            r#" except (attr(tags, "[\[ ]manual[,\]]", (set("//...") except set("//third_party/...")))"#,
+            r#" except set("//app:b" "//third_party/x:y"))"#,
+        )
+    );
+}
+
+#[test]
 fn support_query_spares_tests_suites_and_named_labels() {
     assert_eq!(test_support_query(&scope(&["//a:b", "//a:c"])), None);
     assert_eq!(

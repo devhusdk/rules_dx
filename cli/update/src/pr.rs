@@ -1,7 +1,10 @@
-use crate::discover::{Candidate, Registry};
+use crate::discover::{Candidate, Fetch, Registry};
+use crate::pins;
 use alloc::collections::BTreeMap;
 use alloc::collections::BTreeSet;
 use core::fmt::Write as _;
+use dx_error::DxError;
+use std::path::Path;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Scope {
@@ -106,6 +109,22 @@ pub fn leave_out(plans: &[GroupPlan], open: &[String]) -> Vec<GroupPlan> {
         .collect()
 }
 
+#[must_use]
+#[inline]
+pub fn longest_waiting_first(
+    mut groups: Vec<GroupPlan>,
+    last_update: &dyn Fn(&GroupPlan) -> Option<i64>,
+    day: usize,
+) -> Vec<GroupPlan> {
+    let Some(turn) = day.checked_rem(groups.len()) else {
+        return groups;
+    };
+    let first = groups.remove(turn);
+    groups.sort_by_cached_key(last_update);
+    groups.insert(0, first);
+    groups
+}
+
 fn slug(text: &str) -> String {
     text.chars()
         .map(|ch| {
@@ -120,16 +139,87 @@ fn slug(text: &str) -> String {
 
 #[must_use]
 #[inline]
+pub fn change(candidate: &Candidate) -> String {
+    format!(
+        "{}:{} {} -> {}",
+        candidate.set, candidate.package, candidate.current, candidate.latest
+    )
+}
+
+#[must_use]
+#[inline]
+pub fn left_out<'input>(failed: impl IntoIterator<Item = &'input Candidate>) -> String {
+    let mut lines = String::new();
+    for candidate in failed {
+        writeln!(lines, "- {}", change(candidate)).unwrap_or_default();
+    }
+    if lines.is_empty() {
+        return lines;
+    }
+    format!(
+        "\nLeft out, because applying or checking them failed; the output of the run says why:\n\n{lines}"
+    )
+}
+
+#[inline]
+pub fn changed_sources(
+    plan: &GroupPlan,
+    workspace: &Path,
+    before: &dyn Fn(&str) -> Result<String, DxError>,
+) -> Result<String, DxError> {
+    let lines = pin_lines(plan, |package| {
+        pins::changed_sources(workspace, package, before).map(|changed| changed.join(", "))
+    })?;
+    if lines.is_empty() {
+        return Ok(lines);
+    }
+    Ok(format!(
+        "\nThe checksums of these downloads come from another source than before:\n\n{lines}"
+    ))
+}
+
+#[inline]
+pub fn digest_sources(
+    plan: &GroupPlan,
+    workspace: &Path,
+    fetch: &dyn Fetch,
+) -> Result<String, DxError> {
+    let lines = pin_lines(plan, |package| {
+        pins::digest_sources(workspace, package, fetch).map(|sources| sources.to_string())
+    })?;
+    if lines.is_empty() {
+        return Ok(lines);
+    }
+    Ok(format!(
+        "\nWhere the digest of each download comes from:\n\n{lines}"
+    ))
+}
+
+fn pin_lines(
+    plan: &GroupPlan,
+    note: impl Fn(&str) -> Result<String, DxError>,
+) -> Result<String, DxError> {
+    let mut lines = String::new();
+    for item in &plan.items {
+        let cand = &item.candidate;
+        if cand.set != pins::SET {
+            continue;
+        }
+        let found = note(&cand.package)?;
+        if !found.is_empty() {
+            writeln!(lines, "- {}: {found}", change(cand)).unwrap_or_default();
+        }
+    }
+    Ok(lines)
+}
+
+#[must_use]
+#[inline]
 pub fn body(plan: &GroupPlan, numstat: &[(String, u64, u64)]) -> String {
     let mut text = String::new();
     for item in &plan.items {
         let cand = &item.candidate;
-        write!(
-            text,
-            "- {}:{} {} -> {}",
-            cand.set, cand.package, cand.current, cand.latest
-        )
-        .unwrap_or_default();
+        write!(text, "- {}", change(cand)).unwrap_or_default();
         let notes: Vec<String> = [
             item.registry.url(&cand.package),
             cand.published.is_none().then(|| "age unknown".to_owned()),
@@ -263,6 +353,30 @@ mod tests {
         assert_eq!(names, ["dx-update/bazel", "dx-update/cargo"]);
         assert_eq!(got[1].items.len(), 2);
         assert_eq!(got[1].title, "Update cargo dependencies");
+    }
+
+    #[test]
+    fn every_group_is_first_once_in_as_many_days_as_there_are_groups() {
+        let groups = plan(
+            &["a", "b", "c", "d"].map(|set| item(set, "pkg", "2.0.0", Registry::Npm)),
+            &[],
+        );
+        let waited = |group: &GroupPlan| match group.branch.as_str() {
+            "dx-update/a" => Some(30),
+            "dx-update/b" => Some(10),
+            "dx-update/d" => Some(20),
+            _ => None,
+        };
+        let orders: Vec<String> = (0..groups.len())
+            .map(|day| {
+                longest_waiting_first(groups.clone(), &waited, day)
+                    .iter()
+                    .filter_map(|group| group.branch.strip_prefix("dx-update/"))
+                    .collect()
+            })
+            .collect();
+        assert_eq!(orders, ["acbd", "bcda", "cbda", "dcba"]);
+        assert_eq!(longest_waiting_first(Vec::new(), &waited, 3), []);
     }
 
     #[test]

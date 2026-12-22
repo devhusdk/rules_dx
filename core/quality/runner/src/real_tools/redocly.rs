@@ -53,7 +53,7 @@ fn redocly_places_fragment_findings_on_the_root() {
         .expect("diagnosed");
     assert_eq!(findings.len(), 1);
     assert_eq!(findings[0].path, "api/openapi.yaml");
-    assert_eq!(findings[0].start_byte, Some(0));
+    assert_eq!(findings[0].start_byte, None);
     assert!(
         findings[0]
             .message

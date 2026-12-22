@@ -9,7 +9,6 @@ visibility(["//cc/private", "//config/...", "//core/quality/...", "//dart/privat
 FamilyPolicyInfo = provider(
     doc = "Tool-ID selection per capability for one quality policy family.",
     fields = {
-        "audit": "List[str]: selected audit tool IDs, in policy order.",
         "disabled": "List[str]: capabilities this family turns off on purpose.",
         "family_id": "Str: policy-family ID owning this selection.",
         "format": "List[str]: selected formatter IDs, in policy order.",
@@ -69,7 +68,6 @@ def _quality_family_impl(ctx):
         lint = selections["lint"],
         typecheck = selections["typecheck"],
         format = selections["format"],
-        audit = selections["audit"],
         disabled = ctx.attr.disabled,
     )]
 
@@ -77,10 +75,6 @@ quality_family = rule(
     implementation = _quality_family_impl,
     doc = "Quality tool selection for one family.",
     attrs = {
-        "audit": attr.string_list(
-            doc = "Audit tool ids selected for this quality family.",
-            default = [],
-        ),
         "disabled": attr.string_list(
             doc = "Capabilities disabled for this family, which must select no tools.",
             default = [],

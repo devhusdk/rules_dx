@@ -1,8 +1,10 @@
 use super::disk_usage::{du_bytes, walk_bytes};
 use super::footprint::{descendant_bytes, swap_bytes};
 use super::output_bases::{output_base_idle, output_base_used};
-use super::roots::{default_output_roots, rc_output_roots, remember_dirs, remember_roots};
-use super::scan::{scan, sees_host_processes};
+use super::roots::{
+    default_output_roots, install_roots, rc_output_roots, remember_dirs, remember_roots,
+};
+use super::scan::{scan, sees_host_processes, unseen_servers};
 #[cfg(windows)]
 use super::servers::server_from;
 use super::servers::{find_bazel, shutdown_argv, shutdown_spec};
@@ -10,7 +12,7 @@ use super::servers::{find_bazel, shutdown_argv, shutdown_spec};
 use super::servers::{list_servers, parse_servers};
 use super::{
     DEFAULT_MAX_SLOTS, DiskSpace, EXIT_WAIT, Host, MAX_SLOTS_ENV, Processes,
-    REPOSITORY_CACHES_FILE, ROOTS_FILE, SHUTDOWN_TIMEOUT, Server, System,
+    REPOSITORY_CACHES_FILE, ROOTS_FILE, SHUTDOWN_TIMEOUT, Server, System, UnseenServers,
 };
 use crate::bazelisk::Bazelisk;
 use dx_os_sys::exit;
@@ -96,6 +98,11 @@ impl Host for System {
     }
 
     #[inline]
+    fn install_roots(&self, servers: &[Server]) -> Vec<PathBuf> {
+        install_roots(self.config_output_roots(), servers)
+    }
+
+    #[inline]
     fn interrupted(&self) -> Option<i32> {
         dx_process_core::interrupted()
     }
@@ -132,14 +139,7 @@ impl Host for System {
 
     #[inline]
     fn output_roots(&self, servers: &[Server]) -> Vec<PathBuf> {
-        let mut roots = self.config_output_roots();
-        for server in servers.iter().cloned() {
-            if let Some(root) = server.output_user_root
-                && !roots.contains(&root)
-            {
-                roots.push(root);
-            }
-        }
+        let mut roots = self.install_roots(servers);
         if let Some(cache) = rc::user_cache_dir(&|name| env::var(name).ok()) {
             let file = cache.join("dx").join(ROOTS_FILE);
             let nested = rc::current().nested_shared.as_deref();
@@ -158,6 +158,11 @@ impl Host for System {
     }
 
     #[inline]
+    fn process_hidden(&self, pid: u32) -> bool {
+        procs::hidden(pid)
+    }
+
+    #[inline]
     fn process_start(&self, pid: u32) -> Option<String> {
         procs::start_time(pid)
     }
@@ -170,11 +175,6 @@ impl Host for System {
     #[inline]
     fn remove_tree(&self, path: &Path) -> bool {
         dx_process::remove_tree(path)
-    }
-
-    #[inline]
-    fn sees_host_processes(&self) -> bool {
-        sees_host_processes()
     }
 
     #[inline]
@@ -197,19 +197,7 @@ impl Host for System {
 
     #[inline]
     fn servers(&self) -> Vec<Server> {
-        #[cfg(unix)]
-        {
-            parse_servers(&list_servers().unwrap_or_default())
-        }
-        #[cfg(windows)]
-        {
-            procs::command_lines()
-                .into_iter()
-                .filter_map(|info| {
-                    server_from(info.pid, info.rss_bytes, &info.command_line, Os::host())
-                })
-                .collect()
-        }
+        self.servers_checked().unwrap_or_default()
     }
 
     #[inline]
@@ -220,20 +208,21 @@ impl Host for System {
         }
         #[cfg(windows)]
         {
-            Some(self.servers())
+            let infos = procs::command_lines().ok()?;
+            Some(
+                infos
+                    .into_iter()
+                    .filter_map(|info| {
+                        server_from(info.pid, info.rss_bytes, &info.command_line, Os::host())
+                    })
+                    .collect(),
+            )
         }
     }
 
     #[inline]
     fn servers_known(&self) -> bool {
-        #[cfg(unix)]
-        {
-            list_servers().is_some()
-        }
-        #[cfg(windows)]
-        {
-            true
-        }
+        self.servers_checked().is_some()
     }
 
     #[inline]
@@ -275,6 +264,7 @@ impl Host for System {
                 &env_get,
                 workspace,
                 &|path| fs::read_to_string(path).ok(),
+                true,
                 &[],
                 Os::host(),
             );
@@ -294,5 +284,10 @@ impl Host for System {
     fn slot_rc(&self, checkout: &Path) -> Vec<String> {
         let lane = slot_pool::worktree_lane(&|name| env::var(name).ok());
         rc::BazelRcPolicy::real(checkout, Some(lane), None).slot_rc()
+    }
+
+    #[inline]
+    fn unseen_servers(&self) -> UnseenServers {
+        unseen_servers(Os::host(), sees_host_processes())
     }
 }

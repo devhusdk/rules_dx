@@ -1,0 +1,53 @@
+Upstream: held (periareon/rules_julia)
+--- a/julia/private/precompile.jl
++++ b/julia/private/precompile.jl
+@@ -11,6 +11,36 @@
+ 
+ include(joinpath(@__DIR__, "rules_julia_common.jl"))
+ 
++# Runs the program that `Base.compilecache` writes to the standard input of the
++# process that makes a cache. Left to itself, that process waits for the program
++# in an event loop and allocates more when the program is late. A blocking read
++# of the whole input allocates the same each time.
++const RUN_STDIN = """
++let program = UInt8[]
++    readbytes!(Base.fdio(0), program, typemax(Int))
++    empty!(ARGS)
++    include_string(Main, String(program), "stdin")
++end
++"""
++
++"""
++    precompile_package(package)
++
++Write the cache of `package` to the first depot and load it.
++
++A cache is made in another process. The one `Base.require` starts does not get
++`COLLECTOR_FLAGS`, so it collects at times that depend on the clock, which moves
++the objects whose addresses order the image. `Base.compilecache` can pass flags.
++"""
++function precompile_package(package::String)
++    id = Base.identify_package(package)
++    if id !== nothing && collects_by_allocation()
++        flags = `$COLLECTOR_FLAGS -e $RUN_STDIN`
++        Base.compilecache(id, stderr, stdout; flags)
++    end
++    Base.require(Main, Symbol(package))
++end
++
+ function main()
+     fixed_heap_addresses!()
+     flags = parse_flags(ARGS; scalars = ["--config", "--manifest", "--depot", "--package"])
+@@ -43,10 +73,10 @@ function main()
+     log = tempname()
+     try
+         if DEBUG
+-            Base.require(Main, Symbol(package))
++            precompile_package(package)
+         else
+             redirect_stdio(stdout = log, stderr = log) do
+-                Base.require(Main, Symbol(package))
++                precompile_package(package)
+             end
+         end
+     catch

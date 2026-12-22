@@ -3,7 +3,7 @@ use super::update_version_add;
 use dx_ecosystems::UpdateSet;
 use dx_error::code::ErrorCode;
 use dx_error::notice::NoticeCode;
-use dx_error::{DxError, ErrorKind};
+use dx_error::{DxError, ErrorKind, Location};
 use dx_exec_core::common::{
     Env, Failure, check_stdout_write, emit_built, emit_event, frozen_summary, offline_summary,
     pre_exec, report_dx_error, report_failure,
@@ -171,6 +171,16 @@ fn widen_or_add(
         let (_, _, ref changed) = *changed_row;
         !changed
     }) {
+        if request.set() == UpdateSet::Pins {
+            let pins_io = dep_edit::EditIo {
+                err,
+                out,
+                query_runner,
+                runner,
+                workspace,
+            };
+            return finish_pins(invocation, pins_io, request, &planned, verbose);
+        }
         return emit_update_no_change(invocation, out, request, &planned, verbose);
     }
     apply_widen(
@@ -186,6 +196,77 @@ fn widen_or_add(
         planned,
         verbose,
     )
+}
+
+fn finish_pins(
+    invocation: &Invocation,
+    io: dep_edit::EditIo<'_>,
+    request: &UpdateRequest,
+    planned: &[(String, String, bool)],
+    verbose: bool,
+) -> i32 {
+    let dep_edit::EditIo {
+        workspace,
+        runner,
+        out,
+        err,
+        ..
+    } = io;
+    if invocation.frozen && !lock_is_behind(request, workspace) {
+        return emit_update_no_change(invocation, out, request, planned, verbose);
+    }
+    let selector = request.selector();
+    if let Err(exit) = dep_edit::preflight(
+        &EDIT_VERB,
+        invocation,
+        out,
+        err,
+        workspace,
+        &request.target(),
+        selector,
+    ) {
+        return exit;
+    }
+    let manifest = joined_manifests(planned);
+    let current = format!(
+        "{selector} already at {} in {manifest}",
+        request.version().display()
+    );
+    match dep_edit::regenerate_pins(
+        runner,
+        workspace,
+        &invocation.bazel_head(),
+        request.package(),
+    ) {
+        Ok(Some(sources)) => {
+            let message = format!(
+                "{current}; regenerated the files made from it{}",
+                sources.note()
+            );
+            let notice = done_notice(request, manifest, NoticeCode::UpdateWidened, message);
+            emit_done(invocation, out, &notice, verbose)
+        }
+        Ok(None) => emit_update_no_change(invocation, out, request, planned, verbose),
+        Err(error) => report_dx_error(
+            invocation.output,
+            out,
+            err,
+            ErrorCode::UpdateWidenFailed,
+            &error.reworded(format!(
+                "{current}, but the files made from it are not current: {error}"
+            )),
+        ),
+    }
+}
+
+fn lock_is_behind(request: &UpdateRequest, workspace: &Path) -> bool {
+    let (pins::QUALITY_FILE, Some(tool)) = pins::split(request.package()) else {
+        return false;
+    };
+    let lock = workspace::resolve_in_workspace(workspace, pins::QUALITY_LOCK)
+        .and_then(fs::read_to_string)
+        .unwrap_or_default();
+    !pins::lock_holds(&lock, tool, &request.version().display())
 }
 
 fn apply_widen(
@@ -231,6 +312,7 @@ fn apply_widen(
         .collect::<Vec<_>>()
         .join(", ");
     let edit = dep_edit::DepEdit {
+        digest_sources: request.digest_sources(),
         verb: &EDIT_VERB,
         target: &target,
         selector: request.selector(),
@@ -372,48 +454,36 @@ fn check_edit(
     };
     let drifted = drifted_manifests(&planned, workspace);
     let manifest = joined_manifests(&planned);
+    let version = request.version().display();
     if drifted.is_empty() {
         if planned.iter().all(|changed_row| {
             let (_, _, ref changed) = *changed_row;
             !changed
         }) {
+            if lock_is_behind(request, workspace) {
+                let message = format!(
+                    "update drift: {} is at {version} in {manifest}, but not in {}",
+                    request.selector(),
+                    pins::QUALITY_LOCK
+                );
+                return report_pending(
+                    invocation,
+                    out,
+                    err,
+                    &message,
+                    request.selector(),
+                    &version,
+                );
+            }
             return emit_update_no_change(invocation, out, request, &planned, verbose);
         }
         let message = format!(
-            "update {} to {} current in {manifest}",
-            request.selector(),
-            request.version().display()
+            "update {} to {version} current in {manifest}",
+            request.selector()
         );
-        if invocation.output == OutputMode::Json {
-            if let Err(exit) = emit_built(
-                out,
-                notice_event(&NoticeEvent {
-                    related_command: Some("update".to_owned()),
-                    scope: Some(vec![request.selector().to_owned()]),
-                    path: Some(manifest),
-                    ..NoticeEvent::info(NoticeCode::UpdateWidened, message.clone())
-                }),
-            ) {
-                return exit;
-            }
-            let finished = command_finished(
-                0,
-                &FinishedCounts {
-                    results_complete: Some(true),
-                    ..FinishedCounts::default()
-                },
-            );
-            if let Err(exit) = emit_event(out, &finished) {
-                return exit;
-            }
-            return 0;
-        }
-        if verbose && let Err(exit) = check_stdout_write(writeln!(out, "{message}")) {
-            return exit;
-        }
-        return 0;
+        let notice = done_notice(request, manifest, NoticeCode::UpdateWidened, message);
+        return emit_done(invocation, out, &notice, verbose);
     }
-    let version = request.version().display();
     let message = format!(
         "update drift: {} needs widening to {version} in {}",
         request.selector(),
@@ -496,6 +566,7 @@ fn plan_widens(
     let targets = widen_targets(request, workspace)?;
     for manifest in &targets {
         let manifest_owned = manifest.clone();
+        let place = || Some(Location::new(manifest.as_str()));
         let original = workspace::resolve_in_workspace(workspace, &manifest_owned)
             .and_then(fs::read)
             .map_err(|error| {
@@ -513,6 +584,7 @@ fn plan_widens(
                         &error,
                     )
                 }
+                .with_location(place())
             })?;
         let text = String::from_utf8(original).map_err(|error| {
             tracing::info!(%error, "manifest is not valid UTF-8");
@@ -520,6 +592,7 @@ fn plan_widens(
                 "failed to widen {}: {manifest_owned} is not valid UTF-8",
                 request.selector()
             ))
+            .with_location(place())
         })?;
         match request.plan_edit_outcome(&manifest_owned, &text) {
             Ok(EditPlanOutcome::Changed(widened)) => {
@@ -540,6 +613,7 @@ fn plan_widens(
                     "failed to widen {}: {error}",
                     request.selector()
                 ))
+                .with_location(error.manifest().map(Location::new))
                 .into());
             }
         }
@@ -596,12 +670,22 @@ fn resolve_pins_request(
     let path = request.target_manifest();
     let text = workspace::resolve_in_workspace(workspace, path)
         .and_then(fs::read_to_string)
-        .map_err(|error| failed(ErrorKind::Failure, format!("cannot read {path}: {error}")))?;
+        .map_err(|error| {
+            failed(
+                ErrorKind::of_io(&error),
+                format!("cannot read {path}: {error}"),
+            )
+        })?;
     let fetch = super::update_outdated::registry_fetch(workspace, head);
     let archive = pins::split(request.package()).1;
-    let rewritten = pins::rewrite(&text, archive, version, &fetch)
+    let rewritten = pins::rewrite(path, &text, archive, version, &fetch)
         .map_err(|error| failed(error.kind(), format!("{error} (nothing widened)")))?;
-    Ok(request.with_resolved_pins(rewritten.unwrap_or(text)))
+    Ok(
+        request.with_resolved_pins(rewritten.unwrap_or_else(|| pins::Rewritten {
+            sources: pins::DigestSources::default(),
+            text,
+        })),
+    )
 }
 
 fn resolve_gha_tag_request(
@@ -627,8 +711,7 @@ fn resolve_gha_tag_request(
     };
     let sha = if let Some(path) = commit_json {
         let text = fs::read_to_string(path).map_err(|error| {
-            let kind = DxError::from_io("", &error).kind();
-            failed(kind, format!(
+            failed(ErrorKind::of_io(&error), format!(
                 "cannot read {path} (nothing widened; unknown tags fail closed, never invent a SHA)"
             ))
         })?;
@@ -658,29 +741,38 @@ fn emit_update_no_change(
     planned: &[(String, String, bool)],
     verbose: bool,
 ) -> i32 {
-    let manifest = planned
-        .iter()
-        .map(|manifest_row| {
-            let (ref manifest, _, _) = *manifest_row;
-            manifest.as_str()
-        })
-        .collect::<Vec<_>>()
-        .join(", ");
+    let manifest = joined_manifests(planned);
     let message = format!(
         "{} already at {} in {manifest} (no-change; nothing widened)",
         request.selector(),
         request.version().display()
     );
+    let notice = done_notice(request, manifest, NoticeCode::UpdateNoChange, message);
+    emit_done(invocation, out, &notice, verbose)
+}
+
+fn done_notice(
+    request: &UpdateRequest,
+    manifest: String,
+    code: NoticeCode,
+    message: String,
+) -> NoticeEvent {
+    NoticeEvent {
+        related_command: Some("update".to_owned()),
+        scope: Some(vec![request.selector().to_owned()]),
+        path: Some(manifest),
+        ..NoticeEvent::info(code, message)
+    }
+}
+
+fn emit_done(
+    invocation: &Invocation,
+    out: &mut dyn Write,
+    notice: &NoticeEvent,
+    verbose: bool,
+) -> i32 {
     if invocation.output == OutputMode::Json {
-        if let Err(exit) = emit_built(
-            out,
-            notice_event(&NoticeEvent {
-                related_command: Some("update".to_owned()),
-                scope: Some(vec![request.selector().to_owned()]),
-                path: Some(manifest),
-                ..NoticeEvent::info(NoticeCode::UpdateNoChange, message.clone())
-            }),
-        ) {
+        if let Err(exit) = emit_built(out, notice_event(notice)) {
             return exit;
         }
         let finished = command_finished(
@@ -690,12 +782,9 @@ fn emit_update_no_change(
                 ..FinishedCounts::default()
             },
         );
-        if let Err(exit) = emit_event(out, &finished) {
-            return exit;
-        }
-        return 0;
+        return emit_event(out, &finished).err().unwrap_or(0i32);
     }
-    if verbose && let Err(exit) = check_stdout_write(writeln!(out, "{message}")) {
+    if verbose && let Err(exit) = check_stdout_write(writeln!(out, "{}", notice.message)) {
         return exit;
     }
     0

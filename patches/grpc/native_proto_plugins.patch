@@ -1,4 +1,5 @@
 Upstream: none (rules_dx only: plugins run on the exec host, so macOS needs no lipo toolchain for a universal binary)
+Why: grpc's protoc plugins build for the exec host only, so macOS needs no lipo toolchain for a universal binary. Stays rules_dx only: it drops the macOS lipo toolchain for exec-host plugins
 --- a/bazel/grpc_build_system.bzl
 +++ b/bazel/grpc_build_system.bzl
 @@ -205,18 +205,10 @@

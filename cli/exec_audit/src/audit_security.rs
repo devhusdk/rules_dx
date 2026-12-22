@@ -19,7 +19,7 @@ use crate::audit_uncovered;
 use dx_adopt::dependency_sets::Ecosystem;
 use dx_adopt::dependency_sets::ResolvedSet;
 use dx_audit::advisory;
-use dx_audit::advisory_live::load_advisories;
+use dx_audit::advisory_live::{AdvisoryLoadError, load_advisories};
 use dx_audit::exception;
 use dx_audit::exception::RiskException;
 use dx_audit::exception::SecurityPolicy;
@@ -171,9 +171,6 @@ fn collect_target(
     today: &str,
     offline: bool,
 ) -> Result<Option<Assessable>, (ErrorCode, DxError)> {
-    if !target.lock_covered() {
-        return Ok(None);
-    }
     let label = target.name().to_owned();
     let (locks, key) = match *target {
         AuditTarget::Configured(set) => (
@@ -190,11 +187,15 @@ fn collect_target(
             DxError::from(&error).with_context(format!("failed to assess {label}")),
         )
     })?;
-    let parsed = match *target {
-        AuditTarget::Configured(set) => parse_locked_for_configured(set, &texts),
-    };
-    let (packages, lock_paths) =
-        parsed.map_err(|error| (ErrorCode::AuditFailed, DxError::from(&error)))?;
+    let AuditTarget::Configured(set) = *target;
+    if matches!(
+        set.ecosystem,
+        Ecosystem::Zig | Ecosystem::Ansible | Ecosystem::Bicep
+    ) {
+        return Ok(None);
+    }
+    let (packages, lock_paths) = parse_locked_for_configured(set, &texts)
+        .map_err(|error| (ErrorCode::AuditFailed, DxError::from(&error)))?;
     if !target.advisory_covered() {
         if packages.is_empty() || accepted_uncovered.contains(&label.as_str()) {
             return Ok(None);
@@ -204,7 +205,8 @@ fn collect_target(
             DxError::failure(uncovered_message(&label, target.ecosystem_name())),
         ));
     }
-    let fail = |error: AuditError| {
+    let fail = |load_error: AdvisoryLoadError| {
+        let error = AuditError::from(load_error);
         (
             error.code(),
             DxError::from(&error).with_context(format!("failed to assess {label}")),
@@ -212,18 +214,15 @@ fn collect_target(
     };
     let source = advisory::source_base();
     let base = source.as_deref();
-    let mut advisories = load_advisories(workspace, &key, &label, today, offline, base)
-        .map_err(|error| fail(error.into()))?;
+    let mut advisories =
+        load_advisories(workspace, &key, &label, today, offline, base).map_err(fail)?;
     advisories.append(
         &mut advisory_live::load_yanked(workspace, &key, &label, &packages, today, offline, base)
             .map_err(fail)?,
     );
-    let exception_set = match *target {
-        AuditTarget::Configured(set) => set.ecosystem.name().to_owned(),
-    };
     Ok(Some(Assessable {
         advisories,
-        exception_set,
+        exception_set: set.ecosystem.name().to_owned(),
         label,
         lock_paths,
         packages,
@@ -334,6 +333,11 @@ fn assess_target(ctx: &TargetCtx<'_>, target: &AuditTarget<'_>, acc: &mut Securi
         offline,
     } = *ctx;
     let AuditTarget::Configured(set) = *target;
+    if let Some(error) = set.unread.as_ref()
+        && acc.incomplete.is_none()
+    {
+        acc.incomplete = Some(format!("failed to assess {}: {error}", set.name));
+    }
     if set.ecosystem == Ecosystem::Bazel {
         assess_bazel_set(workspace, set, acc);
         return;

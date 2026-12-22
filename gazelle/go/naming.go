@@ -25,11 +25,11 @@ func IsTestSource(name string) bool {
 
 var majorVersion = regexp.MustCompile(`^v[0-9]+$`)
 
-func goRootHint(args language.GenerateArgs) string {
+func goRootHint(args language.GenerateArgs, rep common.Reporter) string {
 	if args.Rel != "" || args.Config == nil {
 		return ""
 	}
-	module, ok := goImportPath(args.Config, args.Rel)
+	module, ok := goImportPath(args.Config, args.Rel, rep)
 	if !ok {
 		return ""
 	}

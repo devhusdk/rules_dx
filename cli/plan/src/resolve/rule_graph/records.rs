@@ -47,6 +47,7 @@ fn record_of(line: &Line<'_>) -> Option<Record> {
             produced,
             manual: false,
             kind: None,
+            sets_min_os: false,
             upstream: Vec::new(),
         });
     }
@@ -72,6 +73,9 @@ fn record_of(line: &Line<'_>) -> Option<Record> {
         },
         produced,
         upstream: edge_labels(rule, &["upstream"]),
+        sets_min_os: rule
+            .attribute("sets_min_os")
+            .is_some_and(|sets| sets.boolean_value == Some(true)),
         manual,
         kind,
         name,
@@ -190,6 +194,8 @@ impl<'a> Rule<'a> {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Attribute<'a> {
+    #[serde(default)]
+    boolean_value: Option<bool>,
     #[serde(borrow, default)]
     name: Loose<'a>,
     #[serde(borrow, default)]

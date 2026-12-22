@@ -134,28 +134,8 @@ pub fn named_base(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::resolve::QueryResult;
+    use crate::resolve::GitRunner;
     use dx_test_scratch::write;
-    use dx_testing::CommandExt as _;
-    use std::io;
-    use std::process::Command as Process;
-
-    struct GitRunner;
-
-    impl QueryRunner for GitRunner {
-        fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
-            let out = Process::new(&argv[0])
-                .args(&argv[1..])
-                .current_dir(cwd)
-                .env("GIT_CEILING_DIRECTORIES", cwd.parent().unwrap_or(cwd))
-                .run_output()?;
-            Ok(QueryResult {
-                code: out.status.code(),
-                stdout: out.stdout,
-                stderr: out.stderr,
-            })
-        }
-    }
 
     fn repo() -> dx_test_scratch::TempDir {
         let base = dx_testing::cached_tree("dx-plan-topic", |root| {
@@ -245,6 +225,7 @@ mod tests {
 
     #[test]
     fn outside_git_says_so_instead_of_blaming_the_default_branch() {
+        dx_test_git::pin_git();
         let dir = dx_test_scratch::tempdir("dx-plan-");
         let runner = GitRunner;
         let Err(PlanError::Git(message)) = base_commit(dir.path(), &runner) else {

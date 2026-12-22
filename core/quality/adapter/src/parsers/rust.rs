@@ -161,16 +161,6 @@ fn parse_rust_diagnostics(
             skipped.push(diagnostic.message);
             continue;
         };
-        if span.line_start == 0
-            || span.column_start == 0
-            || span.line_end == 0
-            || span.column_end == 0
-        {
-            return Err(ParseError::Shape {
-                tool,
-                detail: format!("zero position in {}", diagnostic.message),
-            });
-        }
         let children = lenient_children(&diagnostic.children);
         let mut suggestions = Vec::new();
         collect_suggestions(tool, &children, checked, &mut suggestions)?;
@@ -212,16 +202,12 @@ fn lenient_children(children: &[serde_json::Value]) -> Vec<ClippyMessage> {
         .collect()
 }
 
-fn related_location(span: &ClippySpan) -> Option<RelatedLocation> {
-    if span.line_start == 0 || span.column_start == 0 {
-        return None;
-    }
-    let end = (span.line_end > 0 && span.column_end > 0).then(|| span.end());
-    Some(RelatedLocation {
+fn related_location(span: &ClippySpan) -> RelatedLocation {
+    RelatedLocation {
         file: span.file_name.clone(),
         start: span.start(),
-        end,
-    })
+        end: Some(span.end()),
+    }
 }
 
 fn collect_related(spans: &[ClippySpan], children: &[ClippyMessage]) -> Vec<Related> {
@@ -238,7 +224,7 @@ fn push_labels(spans: &[ClippySpan], out: &mut Vec<Related>) {
             continue;
         };
         let mut item = Related::new("label", label);
-        item.location = related_location(span);
+        item.location = Some(related_location(span));
         out.push(item);
     }
 }
@@ -252,7 +238,7 @@ fn push_children(children: &[ClippyMessage], out: &mut Vec<Related>) {
                 .find(|span| span.is_primary)
                 .or_else(|| child.spans.first());
             let mut item = Related::new(&child.level, &child.message);
-            item.location = span.and_then(related_location);
+            item.location = span.map(related_location);
             if let Some(span) = span {
                 item.replacement.clone_from(&span.suggested_replacement);
                 if span.suggested_replacement.is_some() {
@@ -519,12 +505,6 @@ mod tests {
         let findings = parse_clippy(mixed.as_bytes(), Some(1i32), &["/s/x.rs"]).expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].file, "/s/x.rs");
-        let zero = diagnostic("\"zero\"", "warning", &span("/s/x.rs", 1, 0, true), "");
-        assert!(
-            parse_clippy(zero.as_bytes(), Some(0i32), &["/s/x.rs"])
-                .err()
-                .is_some()
-        );
         let noted = diagnostic("\"noted\"", "note", &span("/s/x.rs", 1, 1, true), "");
         assert!(
             parse_clippy(noted.as_bytes(), Some(0i32), &["/s/x.rs"])

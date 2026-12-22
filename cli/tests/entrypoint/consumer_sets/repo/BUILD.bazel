@@ -102,12 +102,35 @@ echo '{"packages": [], "packages-dev": []}' > "$(execpath sets_ok/apps/php/compo
 echo '{}' > "$(execpath sets_ok/apps/php/composer.lock.json)"
 echo '{"schema": 1, "ecosystem": "luarocks", "packages": [{"name": "inspect", "version": "3.1.3-0"}]}' > "$(execpath sets_ok/apps/lua/luarocks.lock.json)"
 cat > "$(execpath sets_ok/license.toml)" <<'EOF'
+[policy.distributed]
+allow = ["Artistic-1.0-Perl", "ISC", "MIT"]
 
 [[inventory]]
 package = "inspect"
 set = "luarocks"
 license = "MIT"
 versions = "3.1.3-0"
+text_present = true
+
+[[inventory]]
+package = "anyio"
+set = "uv"
+license = "MIT"
+versions = "=4.0.0"
+text_present = true
+
+[[inventory]]
+package = "Text-CSV"
+set = "cpan"
+license = "Artistic-1.0-Perl OR GPL-1.0-or-later"
+versions = "=2.06"
+text_present = true
+
+[[inventory]]
+package = "astring"
+set = "opam"
+license = "ISC"
+versions = "=0.8.5"
 text_present = true
 EOF
 cp "$(execpath sets_ok/apps/php/composer.json)" "$$orig/consumer_sets_composer_json.orig"

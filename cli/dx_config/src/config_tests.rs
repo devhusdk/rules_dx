@@ -128,7 +128,11 @@ fn every_problem_names_dx_toml_once() {
         ("colour = 1", format!("dx.toml:1:1: unknown field `colour`, {top}")),
         (
             "[families.go]\nlnit = []",
-            "dx.toml:2:1: unknown field `lnit`, expected one of `audit`, `disabled`, `format`, `lint`, `typecheck`".to_owned(),
+            "dx.toml:2:1: unknown field `lnit`, expected one of `disabled`, `format`, `lint`, `typecheck`".to_owned(),
+        ),
+        (
+            "[families.python]\naudit = [\"ruff\"]",
+            "dx.toml:2:1: unknown field `audit`, expected one of `disabled`, `format`, `lint`, `typecheck`".to_owned(),
         ),
         ("[scope]\nskip = []", "dx.toml:2:1: unknown field `skip`, expected `exclude`".to_owned()),
         (

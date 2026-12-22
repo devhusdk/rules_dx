@@ -1,0 +1,35 @@
+Upstream: held (hermeticbuild/hermetic-llvm)
+Why: A link with `-nodefaultlibs`, such as every `rustc` link, prints no `argument unused during compilation` warning for the toolchain's `-rtlib=compiler-rt` and `--unwindlib=none` (upstream: held (hermeticbuild/hermetic-llvm))
+diff --git a/toolchain/args/BUILD.bazel b/toolchain/args/BUILD.bazel
+--- a/toolchain/args/BUILD.bazel
++++ b/toolchain/args/BUILD.bazel
+@@ -1172,8 +1172,13 @@ cc_args(
+     actions = [
+         "@rules_cc//cc/toolchains/actions:link_actions",
+     ],
++    # The driver reads this only when it adds the runtime library itself, so it
++    # reports the argument as unused in a link with -nodefaultlibs, such as
++    # rustc's.
+     args = [
++        "--start-no-unused-arguments",
+         "-rtlib=compiler-rt",
++        "--end-no-unused-arguments",
+     ],
+ )
+ 
+@@ -1199,8 +1204,13 @@ cc_args(
+         # The clang driver forces -ISystem and doesn't claim the arg, which
+         # would result in a warning when targeting macOS.
+         "@platforms//os:macos": [],
+-        # Will prevent clang from choosing which libunwind to link against.
+-        "//conditions:default": ["--unwindlib=none"],
++        # Will prevent clang from choosing which libunwind to link against. The
++        # driver does not read it in a link with -nodefaultlibs, such as rustc's.
++        "//conditions:default": [
++            "--start-no-unused-arguments",
++            "--unwindlib=none",
++            "--end-no-unused-arguments",
++        ],
+     }),
+ )
+ 

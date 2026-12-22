@@ -1,4 +1,5 @@
 Upstream: none (rules_dx only: rules_dx owns the protobuf toolchain types and ProtoInfo and registers the toolchains through //core/proto)
+Why: protobuf registers no toolchains, and its toolchain types and `ProtoInfo` come from `@rules_dx//core/proto`, which registers the toolchains; so a build without proto targets does not fetch the protobuf archive for toolchain resolution. Stays rules_dx only: toolchain types alias to rules_dx, which registers the toolchains
 
 diff --git a/MODULE.bazel b/MODULE.bazel
 index 736475f..c0afc39 100644

@@ -1,4 +1,5 @@
 Upstream: f0rmiga/gcc-toolchain#257
+Why: `cc_toolchain_config` takes `target_libc` and `target_system_name` and reports them instead of `local`; the repository rule passes `target_libc` and `<arch>-linux-gnu` into the generated toolchain; the module extension forwards both (upstream: f0rmiga/gcc-toolchain#257, commit 08f057a; drop when a gcc_toolchain release has it)
 diff --git a/toolchain/cc_toolchain_config.bzl b/toolchain/cc_toolchain_config.bzl
 --- a/toolchain/cc_toolchain_config.bzl
 +++ b/toolchain/cc_toolchain_config.bzl

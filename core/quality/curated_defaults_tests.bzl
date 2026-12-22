@@ -60,8 +60,8 @@ def _curated_schema_error():
         if not is_canonical_token(family):
             return "curated defaults: non-canonical family '" + str(family) + "'"
         entry = CURATED_DEFAULTS[family]
-        if sorted(entry.keys()) != ["audit", "format", "lint", "typecheck"]:
-            return "curated defaults: family '" + family + "' must carry exactly audit/format/lint/typecheck"
+        if sorted(entry.keys()) != ["format", "lint", "typecheck"]:
+            return "curated defaults: family '" + family + "' must carry exactly format/lint/typecheck"
         for capability in entry:
             for tool in entry[capability]:
                 if not is_canonical_token(tool):

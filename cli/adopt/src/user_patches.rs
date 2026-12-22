@@ -70,6 +70,8 @@ const LLVM_RUNTIMES_TAG: &str = "prebuilt_runtimes";
 
 const LLVM_RUNTIMES_INDEX: &str = "//cli/prebuilt:prebuilt.json";
 
+const LLVM_PROJECT_REPO: &str = "llvm-project";
+
 #[derive(Debug, Default, Eq, PartialEq)]
 pub struct UserPatches {
     pub edits: Vec<ModuleEdit>,
@@ -113,9 +115,17 @@ pub fn without_include(text: &str) -> String {
 }
 
 #[inline]
-pub fn apply(root: &Path, plan: &UserPatches) -> Result<Vec<String>, AdoptError> {
-    module_pin::write_edits_or_create(root, &plan.edits)?;
-    let mut wrote: Vec<String> = plan.edits.iter().map(|edit| edit.path.clone()).collect();
+pub fn apply(root: &Path, plan: &UserPatches, wrote: &mut Vec<String>) -> Result<(), AdoptError> {
+    let outcome = module_pin::write_edits_or_create(root, &plan.edits);
+    wrote.extend(
+        plan.edits
+            .iter()
+            .filter(|edit| {
+                outcome.is_ok() || dx_atomic_fs::holds(&root.join(&edit.path), edit.new.as_bytes())
+            })
+            .map(|edit| edit.path.clone()),
+    );
+    outcome?;
     for path in &plan.removals {
         fs::remove_file(root.join(path)).map_err(|error| AdoptError::WriteFile {
             path: path.clone(),
@@ -123,12 +133,25 @@ pub fn apply(root: &Path, plan: &UserPatches) -> Result<Vec<String>, AdoptError>
         })?;
         wrote.push(format!("removed:{path}"));
     }
-    Ok(wrote)
+    Ok(())
+}
+
+fn is_dev(call: &Call) -> bool {
+    matches!(call.arg("dev_dependency"), Some(Value::Ident(ident)) if ident == "True")
+}
+
+fn include_text(dev: bool) -> String {
+    let flag = if dev { ", dev_dependency = True" } else { "" };
+    format!("include(\"{INCLUDE_LABEL}\"{flag})")
+}
+
+fn our_includes(file: &ModuleFile) -> impl Iterator<Item = &Call> {
+    file.calls_named("include")
+        .filter(|call| first_str(call, 0, "label") == Some(INCLUDE_LABEL))
 }
 
 fn include_lines(text: &str, file: &ModuleFile) -> Vec<Range<usize>> {
-    file.calls_named("include")
-        .filter(|call| first_str(call, 0, "label") == Some(INCLUDE_LABEL))
+    our_includes(file)
         .map(|call| {
             let start = text
                 .get(..call.span.start)
@@ -283,8 +306,14 @@ pub fn plan_with<'src>(
         };
         edits.push((
             at..at,
-            format!("{eol}{eol}include(\"{INCLUDE_LABEL}\"){gap}"),
+            format!("{eol}{eol}{}{gap}", include_text(is_dev(rules_dx))),
         ));
+    } else {
+        edits.extend(
+            our_includes(&file)
+                .filter(|call| is_dev(call) != is_dev(rules_dx))
+                .map(|call| (call.span.clone(), include_text(is_dev(rules_dx)))),
+        );
     }
     let mut out = text.clone();
     edits.sort_by_key(|entry| {
@@ -582,9 +611,13 @@ fn dependency<'src>(all: &[&'src Call], module: &'src str) -> (Option<&'src Call
     (dep, repo)
 }
 
-fn tagged(all: &[&Call], bzl: &str, extension: &str, ours: &str, tag: &str) -> bool {
-    let bindings: Vec<&str> = all
-        .iter()
+fn other_bindings<'src>(
+    all: &[&'src Call],
+    bzl: &str,
+    extension: &str,
+    ours: &str,
+) -> Vec<&'src str> {
+    all.iter()
         .filter(|call| call.name == "use_extension")
         .filter(|call| {
             first_str(call, 0, "extension_bzl_file") == Some(bzl)
@@ -592,7 +625,11 @@ fn tagged(all: &[&Call], bzl: &str, extension: &str, ours: &str, tag: &str) -> b
         })
         .filter_map(|call| call.binding.as_deref())
         .filter(|binding| *binding != ours)
-        .collect();
+        .collect()
+}
+
+fn tagged(all: &[&Call], bzl: &str, extension: &str, ours: &str, tag: &str) -> bool {
+    let bindings = other_bindings(all, bzl, extension, ours);
     all.iter().any(|call| {
         bindings
             .iter()
@@ -629,6 +666,11 @@ fn llvm_runtimes_text(
         "{LLVM_BINDING} = use_extension(\"{bzl}\", \"{LLVM_MODULE}\", dev_dependency = True)\n{LLVM_BINDING}.{LLVM_RUNTIMES_TAG}(\n    index = \"@{index_repo}{LLVM_RUNTIMES_INDEX}\",\n    patches = {LLVM_PATCHES},\n)"
     )
     .unwrap_or_default();
+    // Why: the extension asks the root module for this repository, so `bazel mod tidy` would add
+    // the import to this file and the next `dx check` would report the file as changed.
+    if other_bindings(&all, &bzl, LLVM_MODULE, LLVM_BINDING).is_empty() {
+        writeln!(text, "use_repo({LLVM_BINDING}, \"{LLVM_PROJECT_REPO}\")").unwrap_or_default();
+    }
     text
 }
 

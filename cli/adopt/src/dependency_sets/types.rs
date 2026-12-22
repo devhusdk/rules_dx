@@ -2,7 +2,7 @@ use super::MODULE_BAZEL;
 use super::validation::manifest_dir;
 use crate::AdoptError;
 use dx_ecosystems::Ecosystem;
-use dx_error::{DxError, Location};
+use dx_error::{DxError, ErrorKind, Location};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct DependencySet {
@@ -12,6 +12,7 @@ pub struct DependencySet {
     pub name: String,
     pub repository: Option<String>,
     pub scopes: Vec<String>,
+    pub unread: Option<DependencySetsError>,
 }
 
 impl DependencySet {
@@ -65,6 +66,7 @@ pub struct ResolvedSet {
     pub manifests: Vec<String>,
     pub name: String,
     pub repository: Option<String>,
+    pub unread: Option<DependencySetsError>,
 }
 
 impl ResolvedSet {
@@ -78,8 +80,15 @@ impl ResolvedSet {
             manifests: set.manifests.clone(),
             name: set.name.clone(),
             repository: set.repository.clone(),
+            unread: set.unread.clone(),
         }
     }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct UnreadCargo {
+    pub error: DependencySetsError,
+    pub locks: Vec<String>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
@@ -165,7 +174,7 @@ pub enum DependencySetsError {
     UnknownSelector { names: String, selector: String },
     #[error("dependency set {name:?} cannot resolve cargo hub {repository:?}: {detail}")]
     UnsupportedCargoHub {
-        detail: String,
+        detail: DxError,
         name: String,
         repository: String,
     },
@@ -173,7 +182,7 @@ pub enum DependencySetsError {
     UnsupportedGoLayout { detail: String, name: String },
     #[error("dependency set {name:?} cannot resolve maven hub {repository:?}: {detail}")]
     UnsupportedMavenHub {
-        detail: String,
+        detail: DxError,
         name: String,
         repository: String,
     },
@@ -194,7 +203,10 @@ impl DependencySetsError {
     #[must_use]
     pub fn location(&self) -> Option<Location> {
         match *self {
-            Self::Hubs { ref detail } | Self::Module { ref detail } => detail.location().cloned(),
+            Self::Hubs { ref detail }
+            | Self::Module { ref detail }
+            | Self::UnsupportedCargoHub { ref detail, .. }
+            | Self::UnsupportedMavenHub { ref detail, .. } => detail.location().cloned(),
             Self::InvalidToml { line, ref rel, .. } => {
                 Some(Location::new(rel.as_str()).with_line(line))
             }
@@ -214,11 +226,35 @@ pub struct ResolvedTarget {
     pub set: ResolvedSet,
 }
 
+impl DependencySetsError {
+    #[must_use]
+    #[inline]
+    pub const fn is_read(&self) -> bool {
+        matches!(*self, Self::Read { .. })
+    }
+}
+
+impl From<&DependencySetsError> for DxError {
+    #[inline]
+    fn from(error: &DependencySetsError) -> Self {
+        let kind = if error.is_read() {
+            ErrorKind::Infra
+        } else {
+            ErrorKind::Failure
+        };
+        Self::new(kind, error.to_string()).with_location(error.location())
+    }
+}
+
 impl From<AdoptError> for DependencySetsError {
     #[inline]
     fn from(error: AdoptError) -> Self {
-        Self::Hubs {
-            detail: DxError::failure(error.to_string()).with_location(error.location()),
+        let location = error.location();
+        match error {
+            AdoptError::ReadFile { detail, path } => Self::Read { detail, rel: path },
+            other => Self::Hubs {
+                detail: DxError::failure(other.to_string()).with_location(location),
+            },
         }
     }
 }

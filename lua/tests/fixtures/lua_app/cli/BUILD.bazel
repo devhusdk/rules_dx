@@ -4,12 +4,8 @@ load("@rules_dx//lua:defs.bzl", "lua_binary", "lua_test")
 APPS = ["//lua/tests/fixtures/lua_app:__subpackages__"]
 
 exports_files(
-    [
-        "BUILD.bazel",
-        "exit_codes_test.lua",
-        "main.lua",
-    ],
-    visibility = ["@rules_dx//tools/testing/hermetic:__pkg__"] + APPS,
+    ["main.lua"],
+    visibility = APPS,
 )
 
 lua_binary(

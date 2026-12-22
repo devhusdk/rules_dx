@@ -1,7 +1,7 @@
 use serde::Deserialize;
 
-use quality_finding::common::{FileFinding, ParseError, code_name, known};
-use quality_finding::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
+use quality_finding::common::{FileFinding, ParseError, code_name, finding, known, unplaced};
+use quality_finding::{ColumnEncoding, TextPosition, ToolSeverity};
 use quality_notebook::Notebook;
 
 #[derive(Debug, Deserialize)]
@@ -10,14 +10,20 @@ struct RuffPosition {
     row: u64,
 }
 
+impl RuffPosition {
+    fn text(given: Option<&Self>) -> TextPosition {
+        TextPosition::reported(given.map(|at| at.row), given.map(|at| at.column))
+    }
+}
+
 #[derive(Debug, Deserialize)]
 struct RuffDiagnostic {
     #[serde(default)]
     cell: Option<u64>,
     code: String,
-    end_location: RuffPosition,
-    filename: String,
-    location: RuffPosition,
+    end_location: Option<RuffPosition>,
+    filename: Option<String>,
+    location: Option<RuffPosition>,
     message: String,
     severity: String,
 }
@@ -68,31 +74,56 @@ impl<'input> Mapper<'input> {
             .ok_or_else(inconsistent)
     }
 
+    fn finding(
+        &mut self,
+        tool: &'static str,
+        files: &[&str],
+        diagnostic: &RuffDiagnostic,
+    ) -> Result<FileFinding, ParseError> {
+        const TOOL_ID: &str = "ruff";
+        let severity = ruff_severity(tool, &diagnostic.severity)?;
+        let rule = diagnostic.code.clone();
+        let named = diagnostic.filename.as_deref().unwrap_or_default();
+        if named.is_empty() {
+            return unplaced(TOOL_ID, files, rule, diagnostic.message.clone(), severity);
+        }
+        let checked = known(tool, files, named)?;
+        let (start, end, message) = self.place(tool, checked, diagnostic)?;
+        let mut found = finding(
+            TOOL_ID,
+            checked,
+            rule,
+            message,
+            severity,
+            start,
+            ColumnEncoding::Scalars,
+        );
+        found.finding.end = Some(end);
+        Ok(found)
+    }
+
     fn place(
         &mut self,
         tool: &'static str,
         checked: &str,
         diagnostic: &RuffDiagnostic,
     ) -> Result<(TextPosition, TextPosition, String), ParseError> {
-        let start = ruff_position(tool, "start", &diagnostic.location)?;
-        let end = ruff_position(tool, "end", &diagnostic.end_location)?;
+        let start = RuffPosition::text(diagnostic.location.as_ref());
+        let end = RuffPosition::text(diagnostic.end_location.as_ref());
         let Some(cell) = diagnostic.cell else {
-            if std::path::Path::new(checked)
+            let notebook = std::path::Path::new(checked)
                 .extension()
-                .is_some_and(|ext| ext == "ipynb")
-                && (start.line, start.column) != (1, 1)
-            {
-                return Err(ParseError::Shape {
-                    detail: format!("{checked}: notebook diagnostic without a cell"),
-                    tool,
-                });
-            }
+                .is_some_and(|ext| ext == "ipynb");
+            let start = if notebook { TextPosition::FILE } else { start };
             return Ok((start, end, diagnostic.message.clone()));
         };
         let notebook = self.notebook(checked, tool)?;
         let place = |position: &TextPosition| {
+            if position.line == 0 {
+                return Ok(TextPosition::FILE);
+            }
             notebook
-                .locate(cell, position.line, position.column)
+                .locate(cell, position.line, position.column.max(1))
                 .map(|(line, column)| TextPosition { column, line })
                 .ok_or_else(|| ParseError::Shape {
                     tool,
@@ -122,23 +153,6 @@ fn ruff_severity(tool: &'static str, severity: &str) -> Result<ToolSeverity, Par
     }
 }
 
-fn ruff_position(
-    tool: &'static str,
-    what: &str,
-    position: &RuffPosition,
-) -> Result<TextPosition, ParseError> {
-    if position.row == 0 || position.column == 0 {
-        return Err(ParseError::Shape {
-            detail: format!("zero {what} position"),
-            tool,
-        });
-    }
-    Ok(TextPosition {
-        line: position.row,
-        column: position.column,
-    })
-}
-
 #[inline]
 pub fn parse_ruff(
     stdout: &[u8],
@@ -155,22 +169,7 @@ pub fn parse_ruff(
     let mut findings = Vec::with_capacity(diagnostics.len());
     let mut mapper = Mapper::new(notebooks);
     for diagnostic in &diagnostics {
-        let checked = known(TOOL, files, &diagnostic.filename)?;
-        let (start, end, message) = mapper.place(TOOL, checked, diagnostic)?;
-        findings.push(FileFinding {
-            file: checked.to_owned(),
-            finding: Finding {
-                tool_id: TOOL.to_owned(),
-                rule_id: diagnostic.code.clone(),
-                message,
-                severity: ruff_severity(TOOL, &diagnostic.severity)?,
-                start,
-                end: Some(end),
-                suggestions: Vec::new(),
-                encoding: ColumnEncoding::Scalars,
-                related: Vec::new(),
-            },
-        });
+        findings.push(mapper.finding(TOOL, files, diagnostic)?);
     }
     if findings.is_empty() && code != Some(0i32) {
         return Err(ParseError::Shape {
@@ -203,22 +202,7 @@ pub fn parse_ruff_format(
                 tool: TOOL,
             });
         }
-        let checked = known(TOOL, files, &diagnostic.filename)?;
-        let (start, end, message) = mapper.place(TOOL, checked, diagnostic)?;
-        findings.push(FileFinding {
-            file: checked.to_owned(),
-            finding: Finding {
-                tool_id: "ruff".to_owned(),
-                rule_id: diagnostic.code.clone(),
-                message,
-                severity: ruff_severity(TOOL, &diagnostic.severity)?,
-                start,
-                end: Some(end),
-                suggestions: Vec::new(),
-                encoding: ColumnEncoding::Scalars,
-                related: Vec::new(),
-            },
-        });
+        findings.push(mapper.finding(TOOL, files, diagnostic)?);
     }
     if findings.is_empty() && code != Some(0i32) {
         return Err(ParseError::Shape {
@@ -232,6 +216,7 @@ pub fn parse_ruff_format(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use quality_finding::Place;
 
     const RUFF_LINT_DIRTY: &str = r#"[{"cell":null,"code":"F401","end_location":{"column":10,"row":1},"filename":"/s/dirty.py","fix":{"applicability":"safe","edits":[{"content":"","end_location":{"column":1,"row":2},"location":{"column":1,"row":1}}],"message":"Remove unused import: `os`"},"location":{"column":8,"row":1},"message":"`os` imported but unused","name":"unused-import","noqa_row":1,"severity":"error","url":"https://docs.astral.sh/ruff/rules/unused-import"}]"#;
 
@@ -393,24 +378,6 @@ mod tests {
                 .err()
                 .is_some()
         );
-        let zero_row = RUFF_LINT_DIRTY.replace(
-            "\"location\":{\"column\":8,\"row\":1}",
-            "\"location\":{\"column\":8,\"row\":0}",
-        );
-        assert!(
-            parse_ruff(zero_row.as_bytes(), Some(1i32), &["/s/dirty.py"], &[])
-                .err()
-                .is_some()
-        );
-        let zero_col = RUFF_LINT_DIRTY.replace(
-            "\"location\":{\"column\":8,\"row\":1}",
-            "\"location\":{\"column\":0,\"row\":1}",
-        );
-        assert!(
-            parse_ruff(zero_col.as_bytes(), Some(1i32), &["/s/dirty.py"], &[])
-                .err()
-                .is_some()
-        );
         assert!(
             parse_ruff_format(b"not json", Some(1i32), &["/s/dirty.py"], &[])
                 .err()
@@ -486,20 +453,20 @@ mod tests {
             .err()
             .is_some()
         );
+    }
+
+    #[test]
+    fn a_diagnostic_without_a_usable_place_is_on_the_whole_file() {
+        let nowhere = r#"[{"code":"E902","filename":null,"location":null,"message":"bad","severity":"error"}]"#;
+        let unnamed = parse_ruff(nowhere.as_bytes(), Some(1i32), &["/s/a.py", "/s/b.py"], &[])
+            .expect("parsed");
+        assert_eq!(unnamed[0].file, "/s/a.py");
         let no_cell = NB_LINT.replace("\"cell\":4", "\"cell\":null");
-        assert!(
-            parse_ruff(
-                no_cell.as_bytes(),
-                Some(1i32),
-                &names,
-                &[("/s/nb.ipynb", NB)]
-            )
-            .err()
-            .is_some()
-        );
-        let file_level = r#"[{"cell":null,"code":"E902","end_location":{"column":1,"row":1},"filename":"/s/nb.ipynb","location":{"column":1,"row":1},"message":"bad","severity":"error"}]"#;
-        let found = parse_ruff(file_level.as_bytes(), Some(1i32), &names, &[]).expect("parsed");
-        assert_eq!(found[0].finding.message, "bad");
+        let notebook =
+            parse_ruff(no_cell.as_bytes(), Some(1i32), &["/s/nb.ipynb"], &[]).expect("parsed");
+        for found in unnamed.iter().chain(&notebook) {
+            assert_eq!(found.finding.place(), Place::File, "{found:?}");
+        }
     }
 
     #[test]

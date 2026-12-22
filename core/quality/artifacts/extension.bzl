@@ -3,9 +3,7 @@
 load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive", "http_file")
 load("//core:repo.bzl", "hub_repo")
 load("//core/quality/artifacts:hub_render.bzl", "artifact_map_errors", "artifact_metadata_errors", "hub_build", "platform_repeat_message")
-load("//core/quality/artifacts:ocaml_duniverse.bzl", DUNIVERSE_PACKAGES = "PACKAGES", DUNIVERSE_PATCHES = "PATCHES", DUNIVERSE_REPO = "REPO")
 load("//core/quality/artifacts:tool_repo.bzl", "standalone_tool_repo")
-load("//ocaml/private/quality:repos.bzl", "dx_ocaml_duniverse")
 
 visibility("private")
 
@@ -18,15 +16,11 @@ def _read_artifacts(ctx):
 
 def _read_sources(ctx):
     sources = json.decode(ctx.read(_PINS))["sources"]
-    result = []
-    for tool in sorted(sources.keys()):
-        source = json.decode(json.encode(sources[tool]).replace("{version}", sources[tool]["version"]))
-        if source["kind"] == "duniverse":
-            source["repo"] = DUNIVERSE_REPO
-            source["packages"] = DUNIVERSE_PACKAGES
-            source["patches"] = DUNIVERSE_PATCHES
-        result.append(source)
-    return result
+    return [
+        json.decode(json.encode(source).replace("{version}", source["version"]))
+        for _, source in sorted(sources.items())
+        if source["kind"] != "duniverse"
+    ]
 
 def _source_repo(source):
     kind = source["kind"]
@@ -34,6 +28,8 @@ def _source_repo(source):
         http_archive(
             name = source["repo"],
             build_file = Label(source["build_file"]),
+            patch_args = ["-p1"],
+            patches = [Label(patch) for patch in source.get("patches", [])],
             sha256 = source["sha256"],
             strip_prefix = source["strip_prefix"],
             urls = source["urls"],
@@ -44,15 +40,6 @@ def _source_repo(source):
             downloaded_file_path = source["downloaded_file_path"],
             sha256 = source["sha256"],
             urls = source["urls"],
-        )
-    elif kind == "duniverse":
-        dx_ocaml_duniverse(
-            name = source["repo"],
-            packages = json.encode([
-                {"dir": p["dir"], "name": p["name"], "sha256": p["sha256"], "url": p["url"]}
-                for p in source["packages"]
-            ]),
-            patches = [Label(patch) for patch in source["patches"]],
         )
     else:
         fail("dx_tools: unsupported source kind for '%s': %s" % (source["repo"], kind))
@@ -104,11 +91,8 @@ def _dx_tools_impl(ctx):
             "os_windows": os_windows,
         })},
     )
-    declared = {}
     for source in _read_sources(ctx):
-        if source["repo"] not in declared:
-            declared[source["repo"]] = True
-            _source_repo(source)
+        _source_repo(source)
     return ctx.extension_metadata(reproducible = True)
 
 _platform = tag_class(attrs = {

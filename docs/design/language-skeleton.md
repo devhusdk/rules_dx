@@ -60,14 +60,15 @@ Name | Holds
 - `platforms` is a string list of platform labels. Unset or empty means the command-line platform.
 - No other parameter selects a target platform. `platform`, `target_platform`, `cells`, `os` and `arch` are not parameter names.
 - The rule applies the transition in `core/platform.bzl`. No file under `<lang>/private/` names `//command_line_option:platforms`.
-- `target_compatible_with` only marks compatibility. A macro derives it from the manifest `platforms` field through `core/modules/langs.bzl`.
-- The manifest `platforms` field lists host and CI cells. A target-OS list, such as the one in `swift/private/platforms/support.bzl` or `apple/private/ios/cell.bzl`, is outside this rule and not derived from the manifest.
+- A language that builds for the WebAssembly platforms sets `wasm = True` in its `dx_language_spec`. For every other language, `core/platform.bzl` fails a target that lists one.
+- `target_compatible_with` only marks compatibility. A macro derives it from the manifest `platforms` field through `@dx_langs//:langs.bzl`.
+- The manifest `platforms` field lists host and CI cells. A target-OS list, such as the one in `swift/private/platforms/support.bzl` or `flutter/private/platforms.bzl`, is outside this rule and not derived from the manifest.
 
 ## Toolchains
 
 - A language that defines its own toolchain declares `//<lang>:toolchain_type`.
 - The manifest `toolchains` field describes the `toolchain()` targets. `dx run //core/modules:update_lang_projections` writes them to `toolchains/<lang>/BUILD.bazel`, so Bazel picks a toolchain without fetching a repository.
-- A `toolchain()` that the field cannot describe stands in `<lang>/private/toolchain`, or in a template that a `dx_toolchains.package` tag adds to `@dx_toolchains`. An extension writes `toolchain()` targets to a hub of its own only when consumer tags or an upstream table decide which targets exist, as in `@dx_scala_toolchains`.
+- A `toolchain()` that the field cannot describe stands in `<lang>/private/toolchain`, or in a template that a `dx_toolchains.package` tag adds to `@dx_toolchains`. An extension writes `toolchain()` targets to a hub of its own only when consumer tags or an upstream table decide which targets exist, not what they hold.
 - A language that uses an upstream rule set's toolchain registers the upstream repository instead.
 - `MODULE.bazel` registers whole packages, such as `//toolchains/<lang>:all`. Bazel registers the targets of a package in name order, so where order matters the names carry it.
 - Only `dx_pins` in `//core:extensions.bzl` uses `pins.json`, through one `dx_pins.pin` tag per file in `MODULE.bazel`. It loads the checked-in `//core:pins_data.bzl` instead of reading the files, so it records no file input. The `dx_quality_*` data is in `//core:quality_pins_data.bzl`, whose `quality_data()` decodes it on each call, so only its text stays in the memory of the Bazel server. `dx update` regenerates these files when it bumps a pin. After editing a `pins.json` or a `dx_pins` tag by hand, run `dx run //core/modules:update_pins_data`.

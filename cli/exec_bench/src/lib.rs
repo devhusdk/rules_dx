@@ -224,16 +224,7 @@ fn baseline_from_zip(archive: &Path, name: &str) -> Result<Vec<u8>, DxError> {
 }
 
 fn bench_expression(resolved: &ResolvedScope) -> String {
-    let tests = format!("tests({})", exclude::query_set(resolved));
-    let tagged = format!("attr(tags, \"[\\[ ]dx-bench[,\\]]\", {tests})");
-    let (Some(wildcards), named_set) = exclude::query_wildcards_and_named(resolved) else {
-        return tagged;
-    };
-    let mut manual = format!("attr(tags, \"[\\[ ]manual[,\\]]\", tests({wildcards}))");
-    if let Some(named) = named_set {
-        manual = format!("({manual} except tests({named}))");
-    }
-    format!("{tagged} except {manual}")
+    exclude::tagged_query(resolved, "dx-bench", |set| format!("tests({set})"))
 }
 
 fn parse_bench_file(bytes: &[u8]) -> Result<Vec<Measurement>, DxError> {
@@ -458,7 +449,7 @@ pub fn execute_bench(invocation: &Invocation, mut env: Env<'_>) -> i32 {
             out,
             err,
             ErrorCode::ReportFailed,
-            &format!("could not write .dx/local/bench/last.json: {error}"),
+            &format!("could not write .cache/dx/bench/last.json: {error}"),
         );
     }
     if let Some(known) = baseline.as_ref() {
@@ -744,6 +735,45 @@ mod tests {
         assert!(baseline.find("//a:b", "x").is_some());
         assert!(baseline.find("//a:c", "x").is_none());
         let _unused = Baseline::parse(br#"{"schema":"other"}"#).unwrap_err();
+    }
+
+    #[test]
+    fn only_a_benchmark_slower_than_its_own_baseline_is_a_regression() {
+        let baseline = Baseline {
+            rows: vec![
+                (None, row("shared", 10.0)),
+                (Some("//a:b".to_owned()), row("own", 10.0)),
+                (Some("//a:b".to_owned()), row("shared", 40.0)),
+                (Some("//a:b".to_owned()), row("zero", 0.0)),
+                (Some("//a:c".to_owned()), row("other", 10.0)),
+            ],
+        };
+        for (name, label, bench, mean, want) in [
+            ("slower", "//a:b", "own", 15.0, Some("50.0")),
+            ("at the limit", "//a:b", "own", 12.0, None),
+            ("faster", "//a:b", "own", 5.0, None),
+            ("new", "//a:b", "new", 90.0, None),
+            ("of another target", "//a:b", "other", 90.0, None),
+            ("without a baseline time", "//a:b", "zero", 90.0, None),
+            ("own row first", "//a:b", "shared", 41.0, None),
+            (
+                "row without a target",
+                "//a:d",
+                "shared",
+                15.0,
+                Some("50.0"),
+            ),
+        ] {
+            let targets = [TargetResults {
+                label: label.to_owned(),
+                results: vec![row(bench, mean)],
+            }];
+            let expected: Vec<String> = want
+                .iter()
+                .map(|percent| format!("{label}: {bench} is {percent}% slower than the baseline"))
+                .collect();
+            assert_eq!(regressions(&targets, &baseline, 20), expected, "{name}");
+        }
     }
 
     #[test]

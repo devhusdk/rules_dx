@@ -1,7 +1,7 @@
 """Real-result cases for C, C++, Objective-C, CUDA, D, Zig, Fortran, CMake, Swift and QML tools."""
 
 load("//core:platform_key.bzl", "platform_constraints")
-load(":real_result_case_kinds.bzl", "split_case")
+load(":real_result_case_kinds.bzl", "gated_lint_case", "split_case")
 
 visibility("private")
 
@@ -127,6 +127,8 @@ NATIVE_CASES = [
     _msvc_case("clean", "clean", ["clean.c"], ["readability-else-after-return", "file not found", "clang-diagnostic-error"], "clang_tidy", "lint", "cc_tidy"),
     _msvc_case("dirty", "tidy_dirty", ["readability-else-after-return"], ["file not found", "clang-diagnostic-error", "TIDY_DEFINE"], "clang_tidy", "lint", "cc_tidy"),
     _msvc_case("crt", "tidy_crt", ["tidy_crt.c"], ["file not found", "clang-diagnostic-error"], "clang_tidy", "lint", "cc_tidy"),
+    gated_lint_case("clang_tidy", "c", "cc_gated", "//core/quality/testdata/clang_syntax:tidy_gated", ["core/quality/testdata/clang_syntax/tidy_gated.c"], ["readability-else-after-return", "clang-diagnostic-error"], "cc_tidy"),
+    gated_lint_case("clang_tidy", "c", "cc_gated_windows", "//core/quality/testdata/clang_syntax:tidy_gated_windows", ["core/quality/testdata/clang_syntax/tidy_gated.c", "readability-else-after-return"], ["clang-diagnostic-error"], "cc_tidy"),
     _gcc_case("clang_tidy", "lint", "clean", "clean", ["core/quality/testdata/clang_syntax/clean.c"], ["readability-else-after-return", "Error"], "cc_tidy"),
     _objc_case("clean", ["clean.m"], ["undeclared_name", "Fatal error"]),
     _objc_case("dirty", ["undeclared identifier 'undeclared_name'"], []),
@@ -183,6 +185,8 @@ NATIVE_CASES = [
     },
     split_case("swift_lint", "lint", "swift", "clean", "//swift/tests/conformance:conformance", "swift/tests/conformance/Greet.swift", "DoNotUseSemicolons"),
     split_case("swift_lint", "lint", "swift", "dirty", "//swift/tests/conformance:lint_dirty", "swift/tests/conformance/LintDirty.swift", "DoNotUseSemicolons"),
+    split_case("swiftlint", "lint", "swift", "clean", "//swift/tests/conformance:conformance", "swift/tests/conformance/Greet.swift", "identical_operands"),
+    split_case("swiftlint", "lint", "swift", "dirty", "//swift/tests/conformance:lint_dirty", "swift/tests/conformance/LintDirty.swift", "identical_operands"),
     split_case("cmakelint", "lint", "cmake", "clean", "//cmake/tests/conformance:conformance", "cmake/tests/conformance/clean/CMakeLists.txt", "Do not mix upper and lower case commands"),
     split_case("cmakelint", "lint", "cmake", "dirty", "//cmake/tests/conformance:lint_dirty", "cmake/tests/conformance/lint_dirty/CMakeLists.txt", "Do not mix upper and lower case commands"),
     split_case("zig_ast_check", "lint", "zig", "clean", "//zig/tests/conformance:conformance", "zig/tests/conformance/greet.zig", "unused local constant"),

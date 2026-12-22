@@ -14,6 +14,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 const RESTART: &str = "server needs to be killed, because";
 const RESTART_OPTIONS: &str = "following startup options are different";
 const ONLY_IN: &str = "- Only in ";
+const OTHER_BAZEL: &str = "the running server was another Bazel version";
 const OTHER_VERSION: &str = "Killing running server because it is using another version";
 const UNRESPONSIVE: &str = "Killed non-responsive server process";
 const DISCARDING: &str = ", discarding analysis cache";
@@ -37,6 +38,7 @@ static LOSSES: Mutex<Vec<Loss>> = Mutex::new(Vec::new());
 static CALLS: AtomicUsize = AtomicUsize::new(0);
 static ANALYSES: AtomicUsize = AtomicUsize::new(0);
 const ANALYZING_VERBS: [&str; 6] = ["build", "test", "coverage", "run", "cquery", "aquery"];
+static BAZEL_MOVED: AtomicBool = AtomicBool::new(false);
 static SHIM_LAUNCHED: AtomicBool = AtomicBool::new(false);
 static SWITCHED: Mutex<Vec<String>> = Mutex::new(Vec::new());
 const CHANGED_ONE: (&str, &str) = ("Build option ", " has changed");
@@ -159,10 +161,7 @@ fn classify(line: &str, following: &[&str]) -> Option<Event> {
     let (kind, detail) = if line.contains(RESTART) {
         (Kind::ServerRestarted, restart_detail(line, following))
     } else if line.contains(OTHER_VERSION) {
-        (
-            Kind::ServerRestarted,
-            "the running server was another Bazel version".to_owned(),
-        )
+        (Kind::ServerRestarted, OTHER_BAZEL.to_owned())
     } else if line.contains(UNRESPONSIVE) {
         (Kind::ServerRestarted, line.to_owned())
     } else if let Some(cause) = discard_cause(line) {
@@ -399,6 +398,9 @@ fn record(argv: &[String], owned: Owned, text: &str) {
         {
             continue;
         }
+        if event.detail == OTHER_BAZEL && BAZEL_MOVED.load(Ordering::Relaxed) {
+            continue;
+        }
         let loss = Loss {
             command: command.clone(),
             fails: owned.fails(event.kind),
@@ -407,6 +409,11 @@ fn record(argv: &[String], owned: Owned, text: &str) {
         stdio::eprint_line(format_args!("{}", loss.line()));
         losses.push(loss);
     }
+}
+
+#[inline]
+pub fn expect_other_bazel() {
+    BAZEL_MOVED.store(true, Ordering::Relaxed);
 }
 
 #[inline]

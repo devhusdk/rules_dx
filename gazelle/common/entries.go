@@ -1,0 +1,397 @@
+package common
+
+import (
+	"cmp"
+	"errors"
+	"fmt"
+	"io/fs"
+	"maps"
+	"os"
+	"path"
+	"path/filepath"
+	"slices"
+	"strings"
+	"syscall"
+
+	"github.com/bazel-contrib/bazel-gazelle/v2/label"
+	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
+	"github.com/bazelbuild/bazel-gazelle/language"
+	"github.com/bazelbuild/bazel-gazelle/merger"
+	"github.com/bazelbuild/buildtools/build"
+)
+
+type EntryKind string
+
+const (
+	MissingEntry   EntryKind = "missing"
+	FileEntry      EntryKind = "file"
+	DirectoryEntry EntryKind = "directory"
+	LabelEntry     EntryKind = "label"
+	GeneratedEntry EntryKind = "generated"
+	KeptEntry      EntryKind = "kept"
+	ComputedEntry  EntryKind = "computed"
+	UnknownEntry   EntryKind = "unknown"
+)
+
+type EntryOwner func(entry string, kind EntryKind) bool
+
+const mergedKey = "dx_merged_attrs"
+
+type Entries struct {
+	args            language.GenerateArgs
+	kinds           map[string]rule.KindInfo
+	rules           map[string]*rule.Rule
+	outputs         map[string]bool
+	mayBeOutput     func(name string) bool
+	computedOutputs bool
+}
+
+func NewEntries(args language.GenerateArgs, kinds map[string]rule.KindInfo) *Entries {
+	e := &Entries{args: args, kinds: kinds, rules: make(map[string]*rule.Rule), mayBeOutput: MayBeOutput(args, kinds)}
+	if args.File == nil {
+		return e
+	}
+	e.outputs = RuleOutputs(args.File.Rules...)
+	for _, r := range args.File.Rules {
+		e.rules[r.Name()] = r
+		if outs, ok := r.Attr("outs").(*build.ListExpr); ok && slices.ContainsFunc(outs.List, computedItem) {
+			e.computedOutputs = true
+		}
+	}
+	return e
+}
+
+func RuleOutputs(rules ...*rule.Rule) map[string]bool {
+	outputs := make(map[string]bool)
+	for _, r := range rules {
+		for _, attr := range []string{"out", "outs"} {
+			for _, out := range ExprSources(nil, r.Attr(attr)) {
+				outputs[strings.TrimPrefix(out, ":")] = true
+			}
+		}
+	}
+	return outputs
+}
+
+func (e *Entries) Classify(item build.Expr) EntryKind {
+	if rule.ShouldKeep(item) {
+		return KeptEntry
+	}
+	entry, literal := item.(*build.StringExpr)
+	if !literal {
+		return ComputedEntry
+	}
+	return e.classify(entry.Value)
+}
+
+func (e *Entries) classify(entry string) EntryKind {
+	name, local := e.localName(entry)
+	switch {
+	case !local:
+		return LabelEntry
+	case e.outputs[name]:
+		return GeneratedEntry
+	case e.rules[name] != nil:
+		return LabelEntry
+	}
+	switch info, err := os.Stat(filepath.Join(e.args.Dir, filepath.FromSlash(name))); {
+	case err == nil && info.IsDir():
+		return DirectoryEntry
+	case err == nil:
+		return FileEntry
+	case name != entry:
+		return LabelEntry
+	case !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, syscall.ENOTDIR):
+		return UnknownEntry
+	}
+	return MissingEntry
+}
+
+func (e *Entries) localName(entry string) (string, bool) {
+	l := CanonicalLabel(e.from(), entry)
+	return l.Name, l.Relative || l.Repo == "" && l.Pkg == e.args.Rel
+}
+
+func (e *Entries) from() label.Label {
+	repo := ""
+	if e.args.Config != nil {
+		repo = e.args.Config.RepoName
+	}
+	return label.New(repo, e.args.Rel, "")
+}
+
+func (e *Entries) handwritten(item build.Expr, owns EntryOwner) bool {
+	kind := e.Classify(item)
+	return kind == KeptEntry || kind == ComputedEntry || kind == MissingEntry && !e.Gone(item.(*build.StringExpr).Value) || !owns(item.(*build.StringExpr).Value, kind)
+}
+
+func (e *Entries) generated(src string) bool {
+	switch e.classify(src) {
+	case GeneratedEntry, UnknownEntry:
+		return true
+	case LabelEntry:
+		name, local := e.localName(src)
+		r := e.rules[name]
+		if !local || r == nil {
+			return true
+		}
+		_, own := e.kinds[r.Kind()]
+		return !own
+	}
+	return false
+}
+
+func (e *Entries) OnlyReads(r *rule.Rule, attr string, files []string) bool {
+	list, ok := r.Attr(attr).(*build.ListExpr)
+	return ok && !KeptAttr(r, attr) && !slices.ContainsFunc(list.List, func(item build.Expr) bool {
+		if s, ok := item.(*build.StringExpr); ok {
+			if name, local := e.localName(s.Value); local && slices.Contains(files, name) {
+				return false
+			}
+		}
+		kind := e.Classify(item)
+		return kind != FileEntry && kind != MissingEntry
+	})
+}
+
+func (e *Entries) contents(entry string) []string {
+	name, local := e.localName(entry)
+	r := e.rules[name]
+	if !local || r == nil {
+		return nil
+	}
+	contents := slices.Collect(maps.Keys(RuleOutputs(r)))
+	if r.Kind() == "filegroup" {
+		contents = append(contents, ExprSources(e.args.File, r.Attr("srcs"))...)
+	}
+	return contents
+}
+
+func (e *Entries) Existing(r *rule.Rule) *rule.Rule {
+	if e.args.File == nil {
+		return nil
+	}
+	old, err := merger.Match(e.args.File.Rules, r, e.kinds[r.Kind()], e.args.Config.AliasMap)
+	if err != nil {
+		return nil
+	}
+	return old
+}
+
+func (e *Entries) Merge(old build.Expr, files []string, owns EntryOwner) build.Expr {
+	return e.merger(files, owns).Merge(old)
+}
+
+func (e *Entries) Inherit(have, from build.Expr, files []string, owns EntryOwner) (build.Expr, bool) {
+	joined, ok := e.join(have, from)
+	return e.Merge(joined, files, owns), ok
+}
+
+func (e *Entries) join(have, from build.Expr) (build.Expr, bool) {
+	if have == nil || from == nil {
+		return cmp.Or(have, from), true
+	}
+	list, selects, ok := splitSelects(have)
+	if !ok || slices.ContainsFunc(list.List, computedItem) {
+		return have, true
+	}
+	items, computed, ok := splitSelects(from)
+	if !ok {
+		return have, false
+	}
+	parts := formatted(slices.Concat(list.List, selects))
+	inherited := &build.ListExpr{}
+	for _, item := range items.List {
+		if _, literal := item.(*build.StringExpr); literal {
+			inherited.List = append(inherited.List, item)
+		} else {
+			computed = append(computed, item)
+		}
+	}
+	for part := range formatted(computed) {
+		if !parts[part] {
+			return have, false
+		}
+	}
+	keep := func(string, EntryKind) bool { return false }
+	return listMerger{from: e.from(), generated: inherited, entries: e, owns: keep}.Merge(have), true
+}
+
+func formatted(exprs []build.Expr) map[string]bool {
+	set := make(map[string]bool, len(exprs))
+	for _, expr := range exprs {
+		set[build.FormatString(expr)] = true
+	}
+	return set
+}
+
+func (e *Entries) CouldHaveWritten(value build.Expr, from []build.Expr) bool {
+	list, selects, ok := splitSelects(value)
+	if !ok {
+		return false
+	}
+	var inherited []build.Expr
+	for _, expr := range from {
+		if items, computed, ok := splitSelects(expr); ok {
+			inherited = slices.Concat(inherited, items.List, computed)
+		}
+	}
+	known := formatted(inherited)
+	return !slices.ContainsFunc(slices.Concat(list.List, selects), func(item build.Expr) bool {
+		if known[build.FormatString(item)] {
+			return false
+		}
+		switch e.Classify(item) {
+		case MissingEntry:
+			return !e.Gone(item.(*build.StringExpr).Value)
+		case FileEntry:
+			return false
+		}
+		return true
+	})
+}
+
+func (e *Entries) Gone(file string) bool {
+	return e.classify(file) == MissingEntry && !e.computedOutputs && !e.mayBeOutput(file)
+}
+
+func SameAttrs(file *rule.File, existing, want *rule.Rule) bool {
+	keys := existing.AttrKeys()
+	return !commented(file, existing) && len(keys) == len(want.AttrKeys()) && !slices.ContainsFunc(keys, func(key string) bool {
+		return key != "name" && (KeptAttr(existing, key) || !sameExpr(existing.Attr(key), want.Attr(key)))
+	})
+}
+
+func commented(file *rule.File, r *rule.Rule) bool {
+	found := false
+	build.Walk(file.File.Stmt[r.Index()], func(e build.Expr, _ []build.Expr) {
+		comments := []*build.Comments{e.Comment()}
+		switch e := e.(type) {
+		case *build.CallExpr:
+			comments = append(comments, &e.End.Comments)
+		case *build.ListExpr:
+			comments = append(comments, &e.End.Comments)
+		case *build.DictExpr:
+			comments = append(comments, &e.End.Comments)
+		case *build.SetExpr:
+			comments = append(comments, &e.End.Comments)
+		case *build.Comprehension:
+			comments = append(comments, &e.End.Comments)
+		case *build.ParenExpr:
+			comments = append(comments, &e.End.Comments)
+		}
+		for _, c := range comments {
+			found = found || len(c.Before)+len(c.Suffix)+len(c.After) > 0
+		}
+	})
+	return found
+}
+
+func sameExpr(a, b build.Expr) bool {
+	if list, ok := a.(*build.ListExpr); ok {
+		other, ok := b.(*build.ListExpr)
+		return ok && slices.EqualFunc(list.List, other.List, sameExpr)
+	}
+	return !rule.ShouldKeep(a) && build.FormatString(a) == build.FormatString(b)
+}
+
+func (e *Entries) SetInherited(r *rule.Rule, attr string, from build.Expr, files []string, owns EntryOwner) {
+	var have build.Expr
+	if old := e.Existing(r); old != nil {
+		have = old.Attr(attr)
+	}
+	if merged, _ := e.Inherit(have, from, files, owns); merged != nil {
+		r.SetAttr(attr, mergedExpr{merged})
+		markMerged(r, attr)
+	}
+}
+
+type mergedExpr struct{ expr build.Expr }
+
+func (m mergedExpr) BzlExpr() build.Expr { return m.expr }
+
+func (m mergedExpr) Merge(build.Expr) build.Expr { return m.expr }
+
+func markMerged(r *rule.Rule, attr string) {
+	merged, _ := r.PrivateAttr(mergedKey).([]string)
+	r.SetPrivateAttr(mergedKey, append(merged, attr))
+}
+
+func (e *Entries) merger(files []string, owns EntryOwner) listMerger {
+	return listMerger{from: e.from(), generated: rule.ExprFromValue(files), entries: e, owns: owns}
+}
+
+func (e *Entries) Set(r *rule.Rule, attr string, files []string, owns EntryOwner) {
+	if len(files) == 0 {
+		if old := e.Existing(r); old == nil || e.Merge(old.Attr(attr), files, owns) == nil {
+			return
+		}
+	}
+	r.SetAttr(attr, e.merger(files, owns))
+	markMerged(r, attr)
+}
+
+func (e *Entries) Kept(r *rule.Rule, attr string) bool {
+	old := e.Existing(r)
+	return old != nil && KeptAttr(old, attr)
+}
+
+func KeptAttr(r *rule.Rule, attr string) bool {
+	comments := r.AttrComments(attr)
+	return r.ShouldKeep() || comments != nil && rule.ShouldKeep(&build.Ident{Comments: *comments})
+}
+
+func (e *Entries) mayProvide(old *rule.Rule, attr string) bool {
+	if old == nil || old.Attr(attr) == nil {
+		return false
+	}
+	list, selects, ok := splitSelects(old.Attr(attr))
+	return KeptAttr(old, attr) || !ok || len(selects) > 0 || slices.ContainsFunc(list.List, func(item build.Expr) bool {
+		switch kind := e.Classify(item); kind {
+		case FileEntry, GeneratedEntry:
+			return false
+		case MissingEntry:
+			return !e.Gone(item.(*build.StringExpr).Value)
+		}
+		return true
+	})
+}
+
+func (e *Entries) SetFileRefs(r *rule.Rule, attr string, sourceExts []string, refs map[string][]string) error {
+	if e.Kept(r, attr) {
+		return nil
+	}
+	byHand := fmt.Sprintf("write this %s by hand and add # gazelle:exclude", r.Kind())
+	tracked := append(r.AttrStrings("srcs"), r.AttrString("main"))
+	provided := e.mayProvide(e.Existing(r), attr)
+	var files []string
+	for _, src := range slices.Sorted(maps.Keys(refs)) {
+		for _, raw := range refs[src] {
+			ref := path.Clean(raw)
+			switch {
+			case strings.ContainsAny(ref, "/\\"):
+				return fmt.Errorf("%s reads %q outside this directory; move it here or %s", src, raw, byHand)
+			case slices.Contains(tracked, ref):
+			case e.outputs[ref]:
+				files = append(files, ref)
+			case !slices.Contains(e.args.RegularFiles, ref):
+				if !provided {
+					return fmt.Errorf("%s reads %q, which is missing from this directory and is not an output of a rule here", src, raw)
+				}
+			case slices.Contains(sourceExts, filepath.Ext(ref)):
+				return fmt.Errorf("%s imports %q, which generation leaves out of srcs; rename it or %s", src, raw, byHand)
+			default:
+				files = append(files, ref)
+			}
+		}
+	}
+	slices.Sort(files)
+	e.Set(r, attr, slices.Compact(files), OwnsFileRef(tracked))
+	return nil
+}
+
+func OwnsFileRef(tracked []string) EntryOwner {
+	return func(entry string, kind EntryKind) bool {
+		return kind == MissingEntry || slices.Contains(tracked, entry)
+	}
+}

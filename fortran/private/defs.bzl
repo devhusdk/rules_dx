@@ -92,3 +92,14 @@ def fortran_binary(name, *, srcs = None, visibility = None, **kwargs):
 def fortran_test(name, *, srcs = None, visibility = None, **kwargs):
     """Compiles Fortran sources with rules_fortran and links them with cc_test."""
     dx_wrap_test(name, _fortran_cc_test, _fortran_forward_test, srcs or [], visibility = visibility, extra_forward_kwargs = {"deps": kwargs.get("deps", [])}, **fortran_with_defaults(kwargs))
+
+def fpm_package(name, deps = []):
+    """Builds a locked fpm package from every Fortran source under its src directory."""
+    fortran_library(
+        name = name,
+        srcs = native.glob(["src/**/*." + ext for ext in FORTRAN_EXTENSIONS], allow_empty = True),
+        includes = ["src"],
+        deps = deps,
+        warnings_as_errors = False,
+        visibility = ["//visibility:public"],
+    )

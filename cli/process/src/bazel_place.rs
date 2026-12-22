@@ -20,9 +20,9 @@ pub fn first_error(stderr: &str, cwd: &Path) -> Option<Location> {
             if let Some((file, at)) = lines.peek().and_then(|call| toplevel_call(call)) {
                 return Some(place(file, at.split_once(',')?.0.parse().ok()?, cwd));
             }
-        } else if let Some((file, line, message)) = file_and_line(problem) {
+        } else if let Some((file, at, message)) = file_and_line(problem) {
             let action_failed = message.contains(" failed: ");
-            return (!action_failed).then(|| place(file, line, cwd));
+            return (!action_failed).then(|| place(file, at, cwd));
         }
     }
     None

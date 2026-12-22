@@ -16,37 +16,44 @@ env:
   GIT_CONFIG_VALUE_0: main
 
 jobs:
-  update:
+  build:
+    name: build (make and check each update)
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 270
     permissions:
-      actions: write
-      contents: write
-      pull-requests: write
+      contents: read
+      pull-requests: read
     env:
-      HAS_APP: ${{ secrets.DX_UPDATE_APP_ID != '' && secrets.DX_UPDATE_APP_PRIVATE_KEY != '' }}
       BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
       BAZEL_CONFIG: ${{ secrets.BUILDBUDDY_API_KEY != '' && '--config=ci' || '' }}
     steps:
-      - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
-        id: app
-        if: env.HAS_APP == 'true'
-        with:
-          app-id: ${{ secrets.DX_UPDATE_APP_ID }}
-          private-key: ${{ secrets.DX_UPDATE_APP_PRIVATE_KEY }}
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Warn when the update App is not configured
-        if: env.HAS_APP != 'true'
-        run: bash tools/ci/maintenance/warn_app_missing.sh
       - uses: ./.github/actions/setup-bazel
         with:
           build-dx: true
       - name: Use the BuildBuddy remote cache
         run: bash tools/ci/remote_cache_rc.sh
-      - name: Open update PRs
+      - name: Make a patch for each update
+        timeout-minutes: 240
         env:
-          GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
-        run: bash tools/ci/maintenance/update_prs.sh
+          GH_TOKEN: ${{ github.token }}
+        run: dx update --pr --allow-major --automerge=all --export="${RUNNER_TEMP}/updates"
+      - uses: ./.github/actions/upload-scanned
+        if: ${{ !cancelled() }}
+        with:
+          name: updates
+          path: ${{ runner.temp }}/updates
+  publish:
+    name: publish
+    needs: [build]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/publish-updates.yml
+    secrets:
+      BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
+      DX_UPDATE_APP_ID: ${{ secrets.DX_UPDATE_APP_ID }}
+      DX_UPDATE_APP_PRIVATE_KEY: ${{ secrets.DX_UPDATE_APP_PRIVATE_KEY }}

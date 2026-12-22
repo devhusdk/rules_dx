@@ -1,4 +1,5 @@
 Upstream: hermeticbuild/windows_support#21
+Why: `@msvc_runtime` writes the MSVC header and library subsets that llvm's clang-cl toolchain searches and exposes them as `subdirectory` targets (upstream: hermeticbuild/windows_support#20 and PR #21; drop when a windows_support release has it). Consumers get this patch through `@dx_windows_support`, which the `cc` extension loads; `override_repo` points `@llvm`'s `@msvc_runtime` at `@dx_msvc_runtime` and its `@windows_sdk` at `@dx_windows_sdk`.
 diff --git a/windows/private/extensions/msvc_runtime.BUILD.bazel b/windows/private/extensions/msvc_runtime.BUILD.bazel
 --- a/windows/private/extensions/msvc_runtime.BUILD.bazel
 +++ b/windows/private/extensions/msvc_runtime.BUILD.bazel
@@ -29,7 +30,7 @@ diff --git a/windows/private/extensions/msvc_runtime.BUILD.bazel b/windows/priva
 +        parent = ":dx_subsets_files",
 +        path = "dx_subsets/lib/{}/{}".format(arch, subset),
 +    )
-+    for subset in ("com", "common", "dynamic", "static")
++    for subset in ("com", "common", "dynamic", "dynamic_debug", "static", "static_debug")
 +    for arch in ("x64", "arm64")
 +]
 +
@@ -41,7 +42,7 @@ diff --git a/windows/private/extensions/msvc_runtime.BUILD.bazel b/windows/priva
 +            "//conditions:default": ":msvc_{}_libraries_x64".format(subset),
 +        }),
 +    )
-+    for subset in ("com", "common", "dynamic", "static")
++    for subset in ("com", "common", "dynamic", "dynamic_debug", "static", "static_debug")
 +]
 +
  filegroup(
@@ -79,7 +80,7 @@ diff --git a/windows/private/extensions/msvc_runtime.BUILD.bazel b/windows/priva
 diff --git a/windows/private/extensions/msvc_runtime.bzl b/windows/private/extensions/msvc_runtime.bzl
 --- a/windows/private/extensions/msvc_runtime.bzl
 +++ b/windows/private/extensions/msvc_runtime.bzl
-@@ -328,6 +328,86 @@
+@@ -328,6 +328,98 @@
              redist_architectures,
          )
  
@@ -119,7 +120,9 @@ diff --git a/windows/private/extensions/msvc_runtime.bzl b/windows/private/exten
 +_DX_SUBSET_LIBRARIES = {
 +    "com": [
 +        "comsupp.lib",
++        "comsuppd.lib",
 +        "comsuppw.lib",
++        "comsuppwd.lib",
 +    ],
 +    "common": [
 +        "exe_initialize_mta.lib",
@@ -133,10 +136,20 @@ diff --git a/windows/private/extensions/msvc_runtime.bzl b/windows/private/exten
 +        "msvcrt.lib",
 +        "vcruntime.lib",
 +    ],
++    "dynamic_debug": [
++        "msvcprtd.lib",
++        "msvcrtd.lib",
++        "vcruntimed.lib",
++    ],
 +    "static": [
 +        "libcmt.lib",
 +        "libcpmt.lib",
 +        "libvcruntime.lib",
++    ],
++    "static_debug": [
++        "libcmtd.lib",
++        "libcpmtd.lib",
++        "libvcruntimed.lib",
 +    ],
 +}
 +
@@ -166,7 +179,7 @@ diff --git a/windows/private/extensions/msvc_runtime.bzl b/windows/private/exten
  def _msvc_runtime_repository_impl(repository_ctx):
      _check_msvc_license_requirements(repository_ctx)
  
-@@ -389,6 +469,13 @@
+@@ -389,6 +481,13 @@
      if redist_architectures and not redist_version:
          fail("failed to find Contents/VC/Redist/MSVC/<version> in extracted MSVC payloads for architectures {}".format(redist_architectures))
      _keep_exposed_runtime_files(repository_ctx, sysroot_dir, msvc_version, architectures, redist_version, repository_ctx.attr.host_tools)

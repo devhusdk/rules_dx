@@ -1,6 +1,7 @@
 use crate::real::RealTool;
 use crate::real::real_fixtures::{
     assert_hermetic, backend_for, bound_tool, json_escape, last_file, plain_tool, single,
+    subcommand_args,
 };
 use alloc::collections::BTreeMap;
 use quality_commands::exec::ChildOutput;
@@ -198,11 +199,7 @@ fn xml_check_behavior(
     env: &[(OsString, OsString)],
 ) -> io::Result<ChildOutput> {
     assert_hermetic(env);
-    let words: Vec<String> = argv
-        .iter()
-        .skip(1)
-        .map(|arg| arg.to_string_lossy().into_owned())
-        .collect();
+    let words = subcommand_args(argv, "quality_xml");
     let mut stdout = String::new();
     let mut stderr = String::new();
     let code = quality_xml_check::run_cli(
@@ -278,6 +275,47 @@ pub(super) fn tinymist_lints_each_file_and_never_trusts_a_failed_run() {
     let found = lint("#broken\n").expect("check");
     assert_eq!(found.len(), 1);
     assert_eq!(found[0].rule_id, "tinymist/lint");
+    let _unused = lint("crash\n").unwrap_err();
+}
+
+fn asciidoctor_behavior(
+    argv: &[OsString],
+    _cwd: &Path,
+    env: &[(OsString, OsString)],
+) -> io::Result<ChildOutput> {
+    Ok(asciidoctor_behavior_output(argv, env))
+}
+
+fn asciidoctor_behavior_output(argv: &[OsString], env: &[(OsString, OsString)]) -> ChildOutput {
+    assert_hermetic(env);
+    let file = last_file(argv);
+    let text = std::fs::read_to_string(&file).expect("read staged file");
+    let name = Path::new(&file).file_name().expect("file name").display();
+    let (code, stderr) = if text.contains("crash") {
+        (1i32, "Error: boom\n".to_owned())
+    } else if text.contains("broken") {
+        (
+            1i32,
+            format!("asciidoctor: WARNING: {name}: line 1: unterminated listing block\n"),
+        )
+    } else {
+        (0i32, String::new())
+    };
+    ChildOutput {
+        code: Some(code),
+        stdout: b"<p>converted</p>".to_vec(),
+        stderr: stderr.into_bytes(),
+    }
+}
+
+#[test]
+fn asciidoctor_lints_each_document_and_never_trusts_a_crash() {
+    let backend = backend_for("asciidoctor", plain_tool(), asciidoctor_behavior);
+    let lint = |text: &str| backend.diagnose("asciidoctor", "lint", &single("a.adoc", text));
+    assert_eq!(lint("= Title\n").expect("check"), []);
+    let found = lint("broken\n").expect("check");
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].message, "unterminated listing block");
     let _unused = lint("crash\n").unwrap_err();
 }
 

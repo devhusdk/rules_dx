@@ -1,3 +1,4 @@
+use dx_atomic_fs::path_io::PathIoError;
 use dx_config::LoadProblem;
 use dx_error::{DxError, Location};
 use std::path::Path;
@@ -34,6 +35,10 @@ pub enum AdoptError {
     NotADirectory { path: String },
     #[error("not watchable: {command}")]
     NotWatchable { command: String },
+    #[error("{detail}")]
+    PathIo { detail: DxError },
+    #[error("read {path}: {detail}")]
+    ParseFile { detail: DxError, path: String },
     #[error("read {path}: {detail}")]
     ReadFile { detail: String, path: String },
     #[error("read MODULE.bazel: {detail}")]
@@ -62,12 +67,21 @@ impl AdoptError {
             Self::DxConfig { ref detail }
             | Self::Generate { ref detail }
             | Self::LoadModuleFile { ref detail }
-            | Self::ModulePin { ref detail, .. } => detail.location().cloned(),
+            | Self::ModulePin { ref detail, .. }
+            | Self::ParseFile { ref detail, .. }
+            | Self::PathIo { ref detail } => detail.location().cloned(),
             Self::ReadFile { ref path, .. } if Path::new(path).is_relative() => {
                 Some(Location::new(path.as_str()))
             }
             Self::ReadModuleFile { .. } => Some(Location::new("MODULE.bazel")),
             _ => None,
+        }
+    }
+
+    pub(crate) fn path_io(root: &Path, error: &PathIoError) -> Self {
+        Self::PathIo {
+            detail: DxError::failure(error.to_string())
+                .with_location(Some(Location::within(root, error.path()))),
         }
     }
 }

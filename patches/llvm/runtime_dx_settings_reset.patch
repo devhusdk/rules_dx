@@ -19,7 +19,7 @@ diff --git a/tests/runtime_reset/runtime_reset_test.bzl b/tests/runtime_reset/ru
          "//command_line_option:allow_analysis_failures": False,
          "//command_line_option:collect_code_coverage": False,
          "//command_line_option:instrument_test_targets": False,
-@@ -41,7 +42,7 @@ def _plain_impl(_settings, _attr):
+@@ -39,7 +40,7 @@ def _plain_impl(_settings, _attr):
      }
  
  def _instrumented_impl(_settings, _attr):
@@ -28,10 +28,10 @@ diff --git a/tests/runtime_reset/runtime_reset_test.bzl b/tests/runtime_reset/ru
          "//command_line_option:allow_analysis_failures": True,
          "//command_line_option:collect_code_coverage": True,
          "//command_line_option:instrument_test_targets": True,
-@@ -59,7 +60,7 @@ _OUTPUTS = [
+@@ -53,7 +54,7 @@ _OUTPUTS = [
+     "//command_line_option:instrument_test_targets",
+     "//command_line_option:instrumentation_filter",
      "//runtimes:linkmode",
-     "@@rules_go+//go/config:race",
-     "@@rules_go+//go/private/rules:original_race",
 -]
 +] + transition_settings(RUNTIME_RESET_SETTINGS).keys()
  
@@ -46,10 +46,10 @@ diff --git a/toolchain/runtimes/with_cfg_runtimes_common.bzl b/toolchain/runtime
  load("//config:defs.bzl", "INSTRUMENTATION_SETTINGS")
  load(":fdo.bzl", "FDO_OPTIONS")
  
-@@ -27,7 +29,7 @@ RUNTIME_RESET_SETTINGS = {
-     # Go race mode only changes the Go compiles of the targets that set it.
-     Label("@@rules_go+//go/config:race"): False,
-     Label("@@rules_go+//go/private/rules:original_race"): "",
+@@ -24,7 +26,7 @@ RUNTIME_RESET_SETTINGS = {
+     "collect_code_coverage": False,
+     "instrument_test_targets": False,
+     "instrumentation_filter": "-/javatests[/:],-/test/java[/:]",
 -}
 +} | DX_RUNTIME_RESET_SETTINGS
  

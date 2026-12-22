@@ -192,6 +192,24 @@ fn write_license_accept(root: &Path, ids: &BTreeSet<String>) -> Result<bool, Ado
     Ok(true)
 }
 
+fn write_user_patches(
+    root: &Path,
+    prefix: &str,
+    applied: &mut Applied,
+    notes: &mut Vec<String>,
+) -> Result<(), AdoptError> {
+    let plan = dx_adopt::plan_user_patches(root)?;
+    let wrote = dx_adopt::user_patches::apply(root, &plan)?;
+    notes.extend(plan.notes);
+    for path in wrote {
+        let entry = init_files::prefix_entry(prefix, &path);
+        if !applied.wrote.contains(&entry) {
+            applied.wrote.push(entry);
+        }
+    }
+    Ok(())
+}
+
 fn prefixed(prefix: &str, paths: Vec<String>) -> impl Iterator<Item = String> + '_ {
     paths.into_iter().map(move |path| format!("{prefix}{path}"))
 }
@@ -330,6 +348,10 @@ pub(crate) fn execute_init(
             .map_err(|error| from_adopt(&target.prefix, &error))?;
         if wrote && !applied.wrote.contains(&module) {
             applied.wrote.push(module);
+        }
+        if invocation.no_generate {
+            write_user_patches(root, &target.prefix, &mut applied, &mut notes)
+                .map_err(|error| from_adopt(&target.prefix, &error))?;
         }
         Ok(())
     });
@@ -1422,6 +1444,31 @@ mod tests {
         assert_eq!(code, 0i32, "{err}");
         assert!(wrote(&out).contains(&".bazelversion"), "{out}");
         assert!(root.join(".bazelversion").is_file());
+    }
+
+    #[test]
+    fn init_without_generate_writes_the_patches_a_build_needs() {
+        let scratch = dx_test_scratch::tempdir("dx-adopt-init-patches-");
+        let root = scratch.path();
+        fs::write(
+            root.join("MODULE.bazel"),
+            format!(
+                "module(name = \"mine\")\n\nbazel_dep(name = \"rules_dx\", version = \"{}\")\n",
+                dx_adopt::MODULE_VERSION
+            ),
+        )
+        .expect("module");
+        let (code, out, err) = run(&invocation(&["init", "--apply", "--no-generate"]), root);
+        assert_eq!(code, 0i32, "{err}");
+        let left = dx_adopt::plan_user_patches(root).expect("plan");
+        assert!(left.edits.is_empty(), "{:?}", left.edits);
+        let reported = wrote(&out);
+        for path in ["MODULE.bazel", "third_party/rules_dx/rules_dx.MODULE.bazel"] {
+            assert!(reported.contains(&path), "{path}: {out}");
+        }
+        let (again, out_2, err_2) = run(&invocation(&["init", "--apply", "--no-generate"]), root);
+        assert_eq!(again, 0i32, "{err_2}");
+        assert_eq!(wrote(&out_2), Vec::<&str>::new());
     }
 
     #[test]

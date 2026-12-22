@@ -242,11 +242,12 @@ func sourceTreeRepo(t *testing.T) *config.Config {
 
 func TestSourceTreeListsOnlyFilesOfThePackage(t *testing.T) {
 	c := sourceTreeRepo(t)
-	file, err := rule.LoadData("BUILD.bazel", "", []byte("# gazelle:exclude pkg/lib/skipped\n# gazelle:exclude gen.*\n"))
+	file, err := rule.LoadData("BUILD.bazel", "", []byte("# gazelle:exclude pkg/lib/skipped\n# gazelle:exclude **/gen.*\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	excludes := AppendExcludes(AppendExcludes(nil, "other", nil), "", file)
+	c.Exts = map[string]interface{}{}
+	ConfigureExcludes(c, "", file)
 	isSource := func(name string) bool { return strings.HasSuffix(name, ".src") }
 	for name, tc := range map[string]struct {
 		rel, dir string
@@ -260,7 +261,7 @@ func TestSourceTreeListsOnlyFilesOfThePackage(t *testing.T) {
 		"excluded root":  {"pkg/lib", "skipped", SourceTree.Tree, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
-			tree := SourceTree{FS: os.DirFS(filepath.Join(c.RepoRoot, tc.rel)), Config: c, Rel: tc.rel, Excludes: excludes}
+			tree := SourceTree{FS: os.DirFS(filepath.Join(c.RepoRoot, tc.rel)), Config: c, Rel: tc.rel}
 			got, err := tc.list(tree, tc.dir, isSource)
 			if err != nil || !slices.Equal(got, tc.want) {
 				t.Errorf("got %v, %v, want %v", got, err, tc.want)

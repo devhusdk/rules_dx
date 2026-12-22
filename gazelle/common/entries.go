@@ -1,13 +1,16 @@
 package common
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"path"
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
@@ -27,6 +30,7 @@ const (
 	GeneratedEntry EntryKind = "generated"
 	KeptEntry      EntryKind = "kept"
 	ComputedEntry  EntryKind = "computed"
+	UnknownEntry   EntryKind = "unknown"
 )
 
 type EntryOwner func(entry string, kind EntryKind) bool
@@ -97,6 +101,8 @@ func (e *Entries) classify(entry string) EntryKind {
 		return FileEntry
 	case name != entry:
 		return LabelEntry
+	case !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, syscall.ENOTDIR):
+		return UnknownEntry
 	}
 	return MissingEntry
 }
@@ -128,7 +134,7 @@ func (e *Entries) mayBeMade(item build.Expr, kind EntryKind) bool {
 
 func (e *Entries) generated(src string) bool {
 	switch e.classify(src) {
-	case GeneratedEntry:
+	case GeneratedEntry, UnknownEntry:
 		return true
 	case LabelEntry:
 		name, local := e.localName(src)

@@ -311,3 +311,12 @@ func TestGenerateTestSourcesGetTestRule(t *testing.T) {
 		t.Errorf("test = %s(%s) main=%q, want zig_test(greet_test) main=greet_test.zig", test.Kind(), test.Name(), test.AttrString("main"))
 	}
 }
+
+func TestGenerateReportsAnUnreadableManifest(t *testing.T) {
+	fixture.CheckReads(t, NewLanguage, ManifestFile, func(t *testing.T) language.GenerateArgs {
+		return fixture.Args(t, "", map[string]string{
+			ManifestFile: ".{ .name = .demo }\n",
+			"root.zig":   "pub fn f() void {}\n",
+		}, []string{ManifestFile, "root.zig"})
+	})
+}

@@ -105,7 +105,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		return language.GenerateResult{}
 	}
 
-	name, err := common.PackageTargetName(args, goRootHint(args))
+	name, err := common.PackageTargetName(args, goRootHint(args, rep))
 	if err != nil {
 		rep.Fail(common.InPackage(args.Rel), "go: %s: %v", args.Rel, err)
 		return language.GenerateResult{}
@@ -198,7 +198,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	}
 	if !handwrittenBinary {
 		r := rule.NewRule(kind, name)
-		if importpath, ok := goImportPath(args.Config, args.Rel); ok && !isMain {
+		if importpath, ok := goImportPath(args.Config, args.Rel, rep); ok && !isMain {
 			r.SetAttr("importpath", importpath)
 		}
 		add(r, sources, imports)
@@ -248,22 +248,26 @@ func mergeSorted(a, b []string) []string {
 	return out
 }
 
-func goImportPath(c *config.Config, rel string) (string, bool) {
+func goImportPath(c *config.Config, rel string, rep common.Reporter) (string, bool) {
 	dir, ok := common.NearestDir(c, rel, goManifestFile)
 	if !ok {
 		return "", false
 	}
-	module := common.Cached(c, "go.mod", dir, func() string {
-		content, err := os.ReadFile(filepath.Join(c.RepoRoot, filepath.FromSlash(dir), goManifestFile))
-		if err != nil {
-			return ""
-		}
-		return modfile.ModulePath(content)
+	type goModule struct {
+		path string
+		err  error
+	}
+	module := common.Cached(c, "go.mod", dir, func() goModule {
+		content, err := common.ReadOptional(filepath.Join(c.RepoRoot, filepath.FromSlash(dir), goManifestFile))
+		return goModule{modfile.ModulePath(content), err}
 	})
-	if module == "" {
+	if module.err != nil {
+		common.FailRead(rep.Fail, languageName, dir, goManifestFile, module.err)
+	}
+	if module.path == "" {
 		return "", false
 	}
-	return path.Join(module, strings.TrimPrefix(rel, dir)), true
+	return path.Join(module.path, strings.TrimPrefix(rel, dir)), true
 }
 
 func embeds(r *rule.Rule, from, dep label.Label) bool {

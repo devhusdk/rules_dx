@@ -370,6 +370,20 @@ func ReadOptional(path string) ([]byte, error) {
 	return content, err
 }
 
+type FailFunc = func(pkg PackageRef, format string, args ...interface{})
+
+func FailRead(fail FailFunc, languageName, pkg, file string, err error) {
+	fail(InPackage(pkg), "%s: %s: read %s: %v", languageName, pkg, file, err)
+}
+
+func ReadReported(fail FailFunc, languageName, dir, pkg, file string) ([]byte, bool) {
+	content, err := ReadOptional(filepath.Join(dir, filepath.FromSlash(file)))
+	if err != nil {
+		FailRead(fail, languageName, pkg, file, err)
+	}
+	return content, content != nil
+}
+
 type ManifestError struct {
 	Path string
 	Err  error

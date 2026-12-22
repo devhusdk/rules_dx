@@ -114,6 +114,7 @@ func mergeEntries(t *testing.T, build string, wanted []string) string {
 }
 
 func TestEntriesKeepWhatGazelleDoesNotOwn(t *testing.T) {
+	unknownPath := strings.Repeat("n", 300) + ".txt"
 	cases := map[string]struct {
 		entry, rules string
 		kind         EntryKind
@@ -148,6 +149,8 @@ func TestEntriesKeepWhatGazelleDoesNotOwn(t *testing.T) {
 		"constant marked keep":         {entry: "SHARED[0],  # keep\n", kind: KeptEntry, want: "SHARED[0],  # keep\n\"new.txt\""},
 		"constant":                     {entry: `SHARED[0]`, kind: ComputedEntry, want: `SHARED[0]`},
 		"nothing to add":               {entry: `"//banner"`, kind: LabelEntry, wanted: []string{}, want: `"//banner"`},
+		"file below another file":      {entry: `"other.txt/gone.txt"`, kind: MissingEntry, want: `"new.txt"`},
+		"path that cannot be checked":  {entry: `"` + unknownPath + `"`, kind: UnknownEntry, want: `"new.txt", "` + unknownPath + `"`},
 	}
 	const selected = ` + select({"//os:windows": ["//x:win.txt"], "//conditions:default": []})`
 	for _, name := range slices.Sorted(maps.Keys(cases)) {

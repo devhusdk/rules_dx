@@ -1819,3 +1819,21 @@ func TestCorpusListsStarlarkOfExcludedPackages(t *testing.T) {
 		t.Errorf("corpus_starlark = %+v, want %v", starlark, want)
 	}
 }
+
+func TestCorpusReportsAnUnreadableBazelignore(t *testing.T) {
+	fixture.CheckReads(t, NewLanguage, ".bazelignore", func(t *testing.T) language.GenerateArgs {
+		build := "# gazelle:exclude fixtures\n"
+		args := fixture.Args(t, "", map[string]string{
+			".bazelignore":         "ignored\n",
+			"BUILD.bazel":          build,
+			"fixtures/BUILD.bazel": "",
+		}, []string{"BUILD.bazel"})
+		file, err := rule.LoadData(filepath.Join(args.Dir, "BUILD.bazel"), "", []byte(build))
+		if err != nil {
+			t.Fatal(err)
+		}
+		args.File = file
+		args.Config.Exts = map[string]interface{}{languageName: &rustConfig{corpus: true}}
+		return args
+	})
+}

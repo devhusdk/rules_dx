@@ -4,6 +4,7 @@ import (
 	"context"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -134,6 +135,51 @@ func Refuse(t testing.TB, lang language.Language, files map[string]string, regul
 		t.Fatalf("generated %d rules, want 0 with a recorded failure", len(result.Gen))
 	}
 	return Refusal(t, lang)
+}
+
+func CheckReads(t *testing.T, newLang func() language.Language, file string, setup func(t *testing.T) language.GenerateArgs) {
+	t.Helper()
+	remove := func(t *testing.T, name string) {
+		if err := os.Remove(name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct {
+		name   string
+		change func(t *testing.T, name string)
+		want   []string
+	}{
+		{"readable", func(*testing.T, string) {}, nil},
+		{"missing", remove, nil},
+		{"unreadable", func(t *testing.T, name string) {
+			remove(t, name)
+			if err := os.Mkdir(name, 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}, []string{": read " + path.Base(file) + ": "}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			args := setup(t)
+			if args.Config.Exts == nil {
+				args.Config.Exts = map[string]interface{}{}
+			}
+			common.CacheDirs(args.Config)
+			if !common.IsFile(args.Config, file) {
+				t.Fatalf("%s is not a file", file)
+			}
+			tc.change(t, filepath.Join(args.Config.RepoRoot, filepath.FromSlash(file)))
+			lang := newLang()
+			lang.GenerateRules(args)
+			lang.(language.LifecycleManager).AfterResolvingDeps(context.Background())
+			got := common.Messages(common.Errors.Take())
+			if len(got) != len(tc.want) {
+				t.Fatalf("errors = %q, want %q", got, tc.want)
+			}
+			for i, want := range tc.want {
+				WantRefusal(t, got[i], want)
+			}
+		})
+	}
 }
 
 func ParsedPackage(parsed common.ParsedSource) (string, error) {

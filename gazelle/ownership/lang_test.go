@@ -281,6 +281,7 @@ func TestGenerateRefusesAListedSourceThatIsNotAFile(t *testing.T) {
 		{"Fortran source", `fortran_library(name = "fortran", srcs = ["greet.f90"])`, "greet.f90", directory, true},
 		{"generated file", `genrule(name = "gen", outs = ["conf.yaml"], cmd = "")
 kubernetes_library(name = "kubernetes", srcs = ["conf.yaml"])`, "conf.yaml", missing, false},
+		{"own label of a missing file", `kubernetes_library(name = "kubernetes", srcs = [":conf.yaml"])`, "conf.yaml", missing, false},
 		{"target", `genrule(name = "conf.yaml", cmd = "")
 kubernetes_library(name = "kubernetes", srcs = [":conf.yaml"])`, "conf.yaml", directory, false},
 		{"label in another package", `kubernetes_library(name = "kubernetes", srcs = ["//other:conf.yaml"])`, "conf.yaml", directory, false},
@@ -300,10 +301,12 @@ kubernetes_library(name = "kubernetes", srcs = [":conf.yaml"])`, "conf.yaml", di
 			}
 			args.File = file
 			lang := NewLanguage()
-			lang.GenerateRules(args)
+			result := lang.GenerateRules(args)
 			var want []string
 			if tc.refused {
 				want = []string{"ownership: pkg/demo: read " + tc.file + ": "}
+			} else if len(result.Empty) != 0 {
+				t.Errorf("removed %d rules, want none", len(result.Empty))
 			}
 			fixture.WantRefusals(t, lang, want)
 		})

@@ -3,7 +3,6 @@ package julia
 import (
 	"fmt"
 	"io/fs"
-	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -87,7 +86,7 @@ func listSources(args language.GenerateArgs, dir string) ([]string, error) {
 }
 
 func checkUUIDs(path string, deps map[string]string) error {
-	for _, name := range slices.Sorted(maps.Keys(deps)) {
+	for _, name := range sortedKeys(deps) {
 		if want, ok := StdlibUUID(name); ok && strings.ToLower(deps[name]) != want {
 			return fmt.Errorf("%s: %s has uuid %s, but the standard library %s has %s; a dependency must not reuse the name of a standard library with another UUID", path, name, deps[name], name, want)
 		}
@@ -171,7 +170,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	lib.SetAttr("data", []string{ProjectFile})
 	common.MarkFixtureTestonly(args, lib)
 	result.Gen = append(result.Gen, lib)
-	result.Imports = append(result.Imports, common.WrapImportSet(slices.Sorted(maps.Keys(project.Deps))))
+	result.Imports = append(result.Imports, common.WrapImportSet(sortedKeys(project.Deps)))
 	if tests != nil {
 		test := rule.NewRule(TestKind, testName)
 		common.SizeSmall(test)
@@ -180,7 +179,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			test.SetAttr("main", TestEntry)
 		}
 		result.Gen = append(result.Gen, test)
-		result.Imports = append(result.Imports, common.WrapImportSet(append([]string{name}, slices.Sorted(maps.Keys(testDeps))...)))
+		result.Imports = append(result.Imports, common.WrapImportSet(append([]string{name}, sortedKeys(testDeps)...)))
 	}
 	return common.MergeStaleOwned(args.File, result, kinds, Owns)
 }

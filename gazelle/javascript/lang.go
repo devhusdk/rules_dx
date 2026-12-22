@@ -84,10 +84,10 @@ func newLang() *common.SingleLang {
 		DefsPackage: "javascript:defs.bzl",
 		ImportAttr:  "srcs",
 		IsImportSource: func(src string) bool {
-			return common.HasExt(src, SupportedExts) || common.IsAssetSource(src)
+			return isSupported(src) || common.IsAssetSource(src)
 		},
 		Identity: func(src string) string {
-			if common.HasExt(src, SupportedExts) {
+			if isSupported(src) {
 				return ModuleName(src)
 			}
 			return src
@@ -129,10 +129,19 @@ func configureExt(c *config.Config, rel string, f *rule.File, rep common.Reporte
 	c.Exts[npmHubKey] = true
 }
 
+func isSupported(name string) bool {
+	for _, ext := range SupportedExts {
+		if strings.HasSuffix(name, ext) {
+			return true
+		}
+	}
+	return false
+}
+
 func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
 	var sources []string
 	for _, name := range args.RegularFiles {
-		if common.HasExt(name, SupportedExts) {
+		if isSupported(name) {
 			sources = append(sources, name)
 		}
 	}
@@ -213,7 +222,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 			}
 			if jest == nil {
 				var msg string
-				if jest, msg = common.NewJestSetup(args.Config.RepoRoot, args.Rel); jest == nil {
+				if jest, msg = common.NewJestSetup(args.Config, args.Rel); jest == nil {
 					rep.Fail(common.InPackage(args.Rel), "javascript: %s: %s generates a jest test; %s", args.Rel, p.src, msg)
 					return language.GenerateResult{}
 				}

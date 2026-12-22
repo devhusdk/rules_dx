@@ -49,15 +49,6 @@ func (t *Tree) Dotted(n *Node) string { return Dotted(n, t.src, t.lang) }
 
 func (t *Tree) Walk(n *Node, fn func(*Node) bool) { Walk(n, fn) }
 
-func (t *Tree) FirstChild(n *Node, kind string) *Node {
-	for _, c := range n.Children() {
-		if t.Type(c) == kind {
-			return c
-		}
-	}
-	return nil
-}
-
 func Walk(n *Node, fn func(*Node) bool) {
 	if n == nil || !fn(n) {
 		return

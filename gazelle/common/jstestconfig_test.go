@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
+	"github.com/bazelbuild/bazel-gazelle/config"
 )
 
 func TestIsJSTestConfig(t *testing.T) {
@@ -70,7 +71,7 @@ func TestParseSourceImportRefs(t *testing.T) {
 
 func TestNewJestSetup(t *testing.T) {
 	root := t.TempDir()
-	if setup, msg := NewJestSetup(root, "app"); setup != nil || msg == "" {
+	if setup, msg := NewJestSetup(&config.Config{RepoRoot: t.TempDir()}, "app"); setup != nil || msg == "" {
 		t.Fatalf("NewJestSetup without a root package.json = %v, %q, want a preflight message", setup, msg)
 	}
 	writeFiles(t, root, map[string]string{
@@ -79,6 +80,7 @@ func TestNewJestSetup(t *testing.T) {
 		"app/jest.config.mjs":    "",
 		"plain/jest.config.json": "{}",
 	})
+	c := cachedConfig(root)
 	for _, tc := range []struct {
 		pkg, config string
 		esm         bool
@@ -87,7 +89,7 @@ func TestNewJestSetup(t *testing.T) {
 		{"plain", "jest.config.json", false},
 		{"other", "", false},
 	} {
-		setup, msg := NewJestSetup(root, tc.pkg)
+		setup, msg := NewJestSetup(c, tc.pkg)
 		if setup == nil {
 			t.Fatalf("%s: NewJestSetup = %q", tc.pkg, msg)
 		}

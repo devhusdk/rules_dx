@@ -61,10 +61,8 @@ func MavenTargetName(coord string) string {
 	return mavenEscape(out)
 }
 
-var mavenEscaper = strings.NewReplacer(".", "_", "-", "_", ":", "_", "/", "_", "+", "_", "$", "_", "[", "", "]", "")
-
 func mavenEscape(s string) string {
-	s = mavenEscaper.Replace(s)
+	s = strings.NewReplacer(".", "_", "-", "_", ":", "_", "/", "_", "+", "_", "$", "_", "[", "", "]", "").Replace(s)
 	s, _, _ = strings.Cut(s, ",")
 	return s
 }

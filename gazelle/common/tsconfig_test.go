@@ -255,10 +255,11 @@ func TestNpmConfigsWithBOM(t *testing.T) {
 		"tsconfig.base.json": "{}",
 		"app/tsconfig.json":  "\xEF\xBB\xBF" + `{"extends": "../tsconfig.base.json"}`,
 	})
-	if !IsESMPackage(root, "app/src") {
+	c := cachedConfig(root)
+	if !IsESMPackage(c, "app/src") {
 		t.Error("IsESMPackage ignored a package.json with a BOM")
 	}
-	if !RootDeclares(root, "jest-cli", "jest-junit") {
+	if !RootDeclares(c, "jest-cli", "jest-junit") {
 		t.Error("RootDeclares ignored a package.json with a BOM")
 	}
 	parents, err := TSConfigParents(root, "app")

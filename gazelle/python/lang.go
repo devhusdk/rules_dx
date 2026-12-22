@@ -471,16 +471,9 @@ func conftestLabels(c *config.Config, rel string, sources []string) []string {
 	if slices.ContainsFunc(sources, IsConftest) {
 		labels = append(labels, ":conftest")
 	}
-	for dir := rel; dir != ""; {
-		dir = path.Dir(dir)
-		if dir == "." {
-			dir = ""
-		}
+	for dir := range common.Parents(rel) {
 		if common.IsFile(c, path.Join(dir, "conftest.py")) {
 			labels = append(labels, "//"+dir+":conftest")
-		}
-		if dir == "" {
-			break
 		}
 	}
 	return labels

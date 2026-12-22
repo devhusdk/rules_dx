@@ -404,7 +404,7 @@ func TestGoImportPathUsesModfile(t *testing.T) {
 	} {
 		root := t.TempDir()
 		fixture.Write(t, root, "go.mod", tc.gomod)
-		got, ok := goImportPath(root, filepath.Join(root, "pkg", "demo"))
+		got, ok := goImportPath(&config.Config{RepoRoot: root}, "pkg/demo")
 		if got != tc.want || ok != tc.ok {
 			t.Errorf("goImportPath(%q) = %q,%v, want %q,%v", tc.gomod, got, ok, tc.want, tc.ok)
 		}

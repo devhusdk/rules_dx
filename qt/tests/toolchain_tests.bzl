@@ -312,6 +312,7 @@ def _build_checks():
             "plugins_tls",
             "qml",
             "qml_imports",
+            "qml_meta",
             "qmlformat",
             "qmllint",
             "qmltyperegistrar",

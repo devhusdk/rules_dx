@@ -117,7 +117,8 @@ OVERRIDES = json.decode("""[
     "patch_strip": 1,
     "patches": [
       "rules_foreign_cc/cmake_4_1_to_4_5.patch",
-      "rules_foreign_cc/deterministic_ar.patch"
+      "rules_foreign_cc/deterministic_ar.patch",
+      "rules_foreign_cc/cmake_runtime_files.patch"
     ],
     "version": "0.17.0"
   },

@@ -1,6 +1,5 @@
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
-load("//core/modules:versions.bzl", "PYTHON_VERSION")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -19,7 +18,6 @@ rust_library(
     srcs = ["src/lib.rs"],
     crate_name = "dx_preset",
     crate_root = "src/lib.rs",
-    rustc_env = {"DX_PRESET_PYTHON_VERSION": PYTHON_VERSION},
     rustc_env_files = ["@dx_bazel_version//:rustc_env"],
     visibility = VIS_TOOLS_CLI_TEST,
     deps = [],
@@ -33,6 +31,7 @@ rust_test(
         "//platforms:platforms.json",
     ],
     crate = ":dx_preset",
+    env = {"DX_PRESET_SETTINGS": " ".join(PRESET_SETTINGS)},
     deps = [],
 )
 

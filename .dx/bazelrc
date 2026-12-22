@@ -40,7 +40,6 @@ build --features=external_include_paths
 build --host_features=external_include_paths
 
 # Pick Python wheels for the interpreter rules_dx registers, not rules_python's default.
-common --@rules_dx//config:python_version=3.12
 
 # Link CUDA code against the static CUDA runtime in every configuration, so tools built for the exec configuration below a CUDA target share one build.
 

@@ -1,10 +1,11 @@
 package protobuf
 
 import (
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
@@ -181,12 +182,7 @@ func (l *protoLang) resolveBinding(c *config.Config, ix *resolve.RuleIndex, r *r
 		r.DelAttr("deps")
 		return
 	}
-	labels := make([]string, 0, len(deps))
-	for dep := range deps {
-		labels = append(labels, dep)
-	}
-	sort.Strings(labels)
-	r.SetAttr("deps", labels)
+	r.SetAttr("deps", slices.Sorted(maps.Keys(deps)))
 }
 
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {

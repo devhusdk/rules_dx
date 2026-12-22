@@ -1,8 +1,9 @@
 package common
 
 import (
+	"maps"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
@@ -71,12 +72,7 @@ func (l *SingleLang) apiImports(c *config.Config, r *rule.Rule, pkg string, name
 			}
 		}
 	}
-	out := make([]string, 0, len(extra))
-	for t := range extra {
-		out = append(out, t)
-	}
-	sort.Strings(out)
-	return out
+	return slices.Sorted(maps.Keys(extra))
 }
 
 func mergeSets(a, b map[string]bool) map[string]bool {

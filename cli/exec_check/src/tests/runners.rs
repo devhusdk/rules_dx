@@ -1,5 +1,5 @@
-use crate::exec::test_support::encode_bep;
 use core::cell::Cell;
+use dx_cli_testing::encode_bep;
 use dx_process::ChildStatus;
 use dx_process::Runner;
 use std::fs;

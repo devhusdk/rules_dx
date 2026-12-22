@@ -1,4 +1,5 @@
-use crate::exec::test_support::{Harness, bazel_argv, dx_notes, intended_witness};
+use crate::test_support::Harness;
+use dx_cli_testing::{bazel_argv, dx_notes, intended_witness};
 use dx_plan::plan::{GENERATE_ENV_LOCK_SETS, PROBE_EXPR};
 
 fn untimed_notes(err: &str) -> Vec<&str> {

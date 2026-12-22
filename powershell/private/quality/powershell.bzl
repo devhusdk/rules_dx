@@ -12,7 +12,6 @@ TOOLS = {
         "env": [["DOTNET_CLI_TELEMETRY_OPTOUT", "1"], ["POWERSHELL_TELEMETRY_OPTOUT", "1"], ["POWERSHELL_UPDATECHECK", "Off"]],
         "kind": "executable",
         "resources": "light",
-        "shard": "powershell",
     },
 }
 
@@ -20,12 +19,10 @@ SHARD_SPECS = {
     "real_powershell_format": {
         "capability": "format",
         "doc": "Additive PowerShell format family aspect (PSScriptAnalyzer Invoke-Formatter).",
-        "shard": "powershell",
     },
     "real_powershell_lint": {
         "capability": "lint",
         "doc": "Additive PowerShell lint family aspect (PSScriptAnalyzer).",
-        "shard": "powershell",
     },
 }
 
@@ -84,6 +81,7 @@ HOOKS = {"psscriptanalyzer": _hook}
 _CFG = real_config(
     tools = TOOLS,
     shard_specs = SHARD_SPECS,
+    shard = "powershell",
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,
 )

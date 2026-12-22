@@ -69,26 +69,20 @@ ROOT_ONLY_PATCHES = {
     ],
 }
 
-CONSUMER_ONLY_PATCHES = {}
-
 def _user_patches_data_impl(ctx):
     out = ctx.actions.declare_file(ctx.label.name + ".bzl")
     args = ctx.actions.args()
-    args.add("--module", ctx.file.module)
+    args.add("--patches", ctx.file.patches)
     args.add("--out", out)
     args.add_all(USER_MODULES.keys(), before_each = "--user")
     args.add_all(
         ["{}:{}".format(module, file) for module, files in ROOT_ONLY_PATCHES.items() for file in files],
         before_each = "--root-only",
     )
-    args.add_all(
-        ["{}:{}:{}".format(module, USER_MODULES[module], file) for module, files in CONSUMER_ONLY_PATCHES.items() for file in files],
-        before_each = "--consumer-only",
-    )
     ctx.actions.run(
         executable = ctx.executable._users,
         arguments = [args],
-        inputs = [ctx.file.module],
+        inputs = [ctx.file.patches],
         outputs = [out],
         mnemonic = "UserPatchesData",
     )
@@ -96,9 +90,9 @@ def _user_patches_data_impl(ctx):
 
 user_patches_data = rule(
     implementation = _user_patches_data_impl,
-    doc = "Reads MODULE.bazel and writes the patches dx generate gives consumers as the SHIPPED list of a .bzl.",
+    doc = "Reads the patches of MODULE.bazel and writes the patches dx generate gives consumers as the SHIPPED list of a .bzl.",
     attrs = {
-        "module": attr.label(allow_single_file = True, default = "//:MODULE.bazel"),
+        "patches": attr.label(allow_single_file = True, default = ":module_patches.json"),
         "_users": attr.label(default = ":users", executable = True, cfg = "exec"),
     },
 )

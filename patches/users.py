@@ -1,226 +1,67 @@
 """Writes the patches dx generate gives consumers as Starlark data."""
 
 import argparse
-import ast
 import json
-import re
 import sys
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Collection, Iterable, Sequence
 from pathlib import Path
 from typing import Any
 
-_OVERRIDES = ("single_version_override", "archive_override")
-_DEP = "bazel_dep"
-_PATCH_LABEL = re.compile(r"(?:@rules_dx)?//patches/([^:]+):(.+\.patch)")
-_RULES_DX_LABEL = re.compile(r'["\']@@?rules_dx\+?//')
-_RULES_DX_DEP = re.compile(r'bazel_dep\([^)]*\bname\s*=\s*["\']rules_dx["\']')
-
-Label = tuple[str, str]
-PatchedModule = tuple[str, str, int, list[Label], bool, bool]
-PlannedModule = tuple[str, str, int, bool, list[Label]]
-Value = Any
+Override = dict[str, Any]
 
 
-def rules_dx_dependencies(patch_text: str) -> list[str]:
-    """Return the added text of each patched file whose module needs rules_dx."""
-    files: list[list[str]] = []
-    for line in patch_text.splitlines():
-        if line.startswith("+++"):
-            files.append([])
-        elif line.startswith("+") and files:
-            files[-1].append(line[1:])
-    found: list[str] = []
-    for added in files:
-        found += [line for line in added if _RULES_DX_LABEL.search(line)]
-        found += [match.group(0) for match in _RULES_DX_DEP.finditer("\n".join(added))]
-    return found
+def _patch(name: str, path: str) -> str:
+    """Return the ROOT_ONLY_PATCHES entry of a patch of the module."""
+    return f"{name}:{path.rpartition('/')[2]}"
 
 
-def _calls(module_text: str, names: Iterable[str]) -> Iterator[ast.Call]:
-    """Return each top-level call statement of MODULE.bazel to one of names.
-
-    MODULE.bazel is Starlark, whose syntax Python parses.
-    """
-    for statement in ast.parse(module_text).body:
-        if (
-            isinstance(statement, ast.Expr)
-            and isinstance(statement.value, ast.Call)
-            and isinstance(statement.value.func, ast.Name)
-            and statement.value.func.id in names
-        ):
-            yield statement.value
-
-
-def _lists(module_text: str) -> dict[str, ast.expr]:
-    """Return each list bound once to a name at the top level of MODULE.bazel."""
-    bound: dict[str, ast.expr | None] = {}
-    for statement in ast.parse(module_text).body:
-        if (
-            isinstance(statement, ast.Assign)
-            and len(statement.targets) == 1
-            and isinstance(statement.targets[0], ast.Name)
-        ):
-            name = statement.targets[0].id
-            once = name not in bound and isinstance(statement.value, ast.List)
-            bound[name] = statement.value if once else None
-    return {name: value for name, value in bound.items() if value is not None}
-
-
-def _keywords(call: ast.Call, lists: dict[str, ast.expr]) -> dict[str, ast.expr]:
-    """Return the keyword arguments of a call by name, a bound list read through its name."""
-    return {
-        keyword.arg: (
-            lists.get(keyword.value.id, keyword.value)
-            if isinstance(keyword.value, ast.Name)
-            else keyword.value
-        )
-        for keyword in call.keywords
-        if keyword.arg is not None
-    }
-
-
-def _literal(keywords: dict[str, ast.expr], key: str, default: Value = None) -> Value:
-    """Return the literal value of the keyword argument key, or default."""
-    node = keywords.get(key)
-    if node is None:
-        return default
-    try:
-        return ast.literal_eval(node)
-    except ValueError:
-        msg = f"MODULE.bazel:{node.lineno}: {key} must be a literal"
-        raise SystemExit(msg) from None
-
-
-def _patch_label(label: str) -> Label | None:
-    """Return (package, file) of a //patches label, or None for another label."""
-    match = _PATCH_LABEL.fullmatch(label)
-    if match is None:
-        return None
-    return (str(match.group(1)), str(match.group(2)))
-
-
-def patch_labels(module_text: str) -> list[Label]:
-    """Return (package, file) of every //patches label string in MODULE.bazel."""
-    return [
-        label
-        for node in ast.walk(ast.parse(module_text))
-        if isinstance(node, ast.Constant) and isinstance(node.value, str)
-        for label in [_patch_label(node.value)]
-        if label is not None
-    ]
-
-
-def patched_modules(module_text: str) -> list[PatchedModule]:
-    """Return [(module, version, strip, [(package, file)], cmds, dev_only)]; dev_only is also true without a bazel_dep."""
-    lists = _lists(module_text)
-    deps: dict[str, tuple[str, bool]] = {}
-    for call in _calls(module_text, (_DEP,)):
-        keywords = _keywords(call, lists)
-        deps[_literal(keywords, "name", "")] = (
-            _literal(keywords, "version", ""),
-            _literal(keywords, "dev_dependency", default=False) is True,
-        )
-    found: list[PatchedModule] = []
-    # Every single_version_override before every archive_override, the order
-    # dx generate writes them to consumers in.
-    for call in (c for kind in _OVERRIDES for c in _calls(module_text, (kind,))):
-        keywords = _keywords(call, lists)
-        name = _literal(keywords, "module_name", "")
-        labels: list[Label] = []
-        for patch in _literal(keywords, "patches", []):
-            label = _patch_label(patch)
-            if label is None:
-                msg = (
-                    f"MODULE.bazel:{call.lineno}: the {name} override applies "
-                    f"{patch}, which dx generate cannot copy: "
-                    "put the patch in patches/<module>/"
-                )
-                raise SystemExit(msg)
-            labels.append(label)
-        if not labels:
-            continue
-        dep_version, dev_only = deps.get(name, ("", True))
-        found.append(
-            (
-                name,
-                _literal(keywords, "version", "") or dep_version,
-                _literal(keywords, "patch_strip", 0),
-                labels,
-                "patch_cmds" in keywords,
-                dev_only,
-            )
-        )
-    return found
+def _refuse(entries: Iterable[str], problem: str) -> None:
+    """Fail on the first entry of patches/users.bzl that has the problem."""
+    for entry in sorted(entries):
+        msg = f"patches/users.bzl: {problem.format(entry)}"
+        raise SystemExit(msg)
 
 
 def plan(
-    module_text: str,
-    users: Iterable[str],
-    root_only: Iterable[Label] = frozenset(),
-    consumer_only: Iterable[tuple[str, str, str]] = (),
-) -> list[PlannedModule]:
-    """Return [(module, version, strip, dev_only, [(package, file)])] for consumers."""
-    modules = patched_modules(module_text)
+    overrides: Iterable[Override],
+    users: Collection[str],
+    root_only: Collection[str] = frozenset(),
+) -> list[Override]:
+    """Return the patched overrides without the patches only the root module applies."""
+    patched = [override for override in overrides if override["patches"]]
+    names = {override["name"] for override in patched}
     applied = {
-        (name, file) for name, _, _, labels, _, _ in modules for _, file in labels
+        _patch(override["name"], path)
+        for override in patched
+        for path in override["patches"]
     }
-    for name, file in sorted(set(root_only) - applied):
-        msg = (
-            f"patches/users.bzl: ROOT_ONLY_PATCHES lists {name}:{file}, "
-            "which MODULE.bazel does not apply"
-        )
-        raise SystemExit(msg)
-    extra: dict[str, list[Label]] = {}
-    for name, package, file in consumer_only:
-        extra.setdefault(name, []).append((package, file))
-    patched = {module[0] for module in modules}
-    for name in sorted(set(extra) - patched):
-        msg = (
-            f"patches/users.bzl: CONSUMER_ONLY_PATCHES lists {name}, "
-            "which MODULE.bazel does not patch"
-        )
-        raise SystemExit(msg)
-    for name in sorted(set(users) - patched):
-        msg = (
-            f"patches/users.bzl: USER_MODULES lists {name}, "
-            "which MODULE.bazel does not patch"
-        )
-        raise SystemExit(msg)
-    out: list[PlannedModule] = []
-    for name, version, strip, all_labels, cmds, dev_only in modules:
-        if name not in users:
-            msg = (
-                f"patches/users.bzl: MODULE.bazel patches {name}; "
-                "list it in USER_MODULES"
-            )
-            raise SystemExit(msg)
-        if cmds:
-            msg = (
-                f"patches/users.bzl: the {name} override has patch_cmds, "
-                "which consumers cannot get"
-            )
-            raise SystemExit(msg)
-        labels = [
-            (package, file)
-            for package, file in all_labels
-            if (name, file) not in root_only
-        ] + extra.get(name, [])
-        out.append((name, version, strip, dev_only, labels))
-    return out
+    _refuse(
+        set(root_only) - applied,
+        "ROOT_ONLY_PATCHES lists {}, which MODULE.bazel does not apply",
+    )
+    _refuse(
+        set(users) - names,
+        "USER_MODULES lists {}, which MODULE.bazel does not patch",
+    )
+    _refuse(
+        names - set(users),
+        "MODULE.bazel patches {}; list it in USER_MODULES",
+    )
+    return [
+        override
+        | {
+            "patches": [
+                path
+                for path in override["patches"]
+                if _patch(override["name"], path) not in root_only
+            ]
+        }
+        for override in patched
+    ]
 
 
-def bzl(modules: Iterable[PlannedModule]) -> str:
+def bzl(modules: Sequence[Override]) -> str:
     """Return the .bzl that holds the planned modules."""
-    rows: list[dict[str, Value]] = []
-    for name, version, strip, opt_in, labels in modules:
-        row: dict[str, Value] = {"name": name}
-        if opt_in:
-            row["opt_in"] = True
-        if strip:
-            row["patch_strip"] = strip
-        row["patches"] = [f"{package}/{file}" for package, file in labels]
-        row["version"] = version
-        rows.append(row)
     return "\n".join(
         [
             (
@@ -231,31 +72,22 @@ def bzl(modules: Iterable[PlannedModule]) -> str:
             "",
             'visibility("private")',
             "",
-            f'SHIPPED = json.decode("""{json.dumps(rows, indent=2)}""")',
+            f'SHIPPED = json.decode("""{json.dumps(modules, indent=2)}""")',
             "",
         ]
     )
 
 
 def main(argv: Sequence[str]) -> None:
-    """Read MODULE.bazel and write the .bzl."""
+    """Read the patches of MODULE.bazel and write the .bzl."""
     parser = argparse.ArgumentParser()
-    parser.add_argument("--module", required=True)
+    parser.add_argument("--patches", required=True)
     parser.add_argument("--out", required=True)
     parser.add_argument("--user", action="append", default=[])
     parser.add_argument("--root-only", action="append", default=[])
-    parser.add_argument("--consumer-only", action="append", default=[])
     args = parser.parse_args(argv[1:])
-    module_text = Path(args.module).read_text(encoding="utf-8")
-    root_only = {
-        (package, file)
-        for package, file in (entry.split(":", 1) for entry in args.root_only)
-    }
-    consumer_only = [
-        (name, package, file)
-        for name, package, file in (entry.split(":", 2) for entry in args.consumer_only)
-    ]
-    modules = plan(module_text, set(args.user), root_only, consumer_only)
+    found = json.loads(Path(args.patches).read_text(encoding="utf-8"))
+    modules = plan(found["overrides"], set(args.user), set(args.root_only))
     with Path(args.out).open("w", encoding="utf-8", newline="\n") as handle:
         handle.write(bzl(modules))
 

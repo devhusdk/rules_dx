@@ -3,7 +3,7 @@
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//apple/private/bundle:validate.bzl", "bundle_id_errors", "bundle_version_errors", "min_os_version")
 load("//apple/private/macos:app.bzl", "owner_relative_path")
-load("//apple/private/macos:validate.bzl", "macos_app_errors", "macos_default_app", "macos_plugin_errors")
+load("//apple/private/macos:validate.bzl", "macos_app_errors", "macos_default_app", "macos_plugin_errors", "macos_target")
 load("//core/modules:platforms.bzl", "MIN_OS_FLOOR")
 load("//core/testing:defs.bzl", "actions_test", "expect_equal", "load_tests")
 
@@ -113,6 +113,10 @@ def _app_checks():
         macos_app_errors(_app(entitlements = "ledger.entitlements")),
         ["apple_macos_app: building signs ad hoc only; signing is a separate operation"],
     ))
+    checks.append(expect_equal("an app moves to macos_arm64", macos_target(["macos_arm64"]), ["macos_arm64"]))
+    checks.append(expect_equal("an app moves to a platform of your own", macos_target(["@@//:mac"]), ["@@//:mac"]))
+    for platforms in [[], ["macos_x86_64"], ["ios_arm64"], ["macos_arm64", "linux_x86_64"]]:
+        checks.append(expect_equal("an app stays in place for platforms {}".format(platforms), macos_target(platforms), []))
     checks.append(expect_equal("named plugins are clean", macos_plugin_errors(["Share.appex", "Helper.xpc"]), []))
     checks.append(expect_equal(
         "empty plugin fails",

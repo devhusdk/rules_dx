@@ -62,7 +62,7 @@ Name | Holds
 - The rule applies the transition in `core/platform.bzl`. No file under `<lang>/private/` names `//command_line_option:platforms`.
 - A language that builds for the WebAssembly platforms sets `wasm = True` in its `dx_language_spec`. For every other language, `core/platform.bzl` fails a target that lists one.
 - `target_compatible_with` only marks compatibility. A macro derives it from the manifest `platforms` field through `core/modules/langs.bzl`.
-- The manifest `platforms` field lists host and CI cells. A target-OS list, such as the one in `swift/private/platforms/support.bzl` or `apple/private/ios/cell.bzl`, is outside this rule and not derived from the manifest.
+- The manifest `platforms` field lists host and CI cells. A target-OS list, such as the one in `swift/private/platforms/support.bzl` or `flutter/private/platforms.bzl`, is outside this rule and not derived from the manifest.
 
 ## Toolchains
 

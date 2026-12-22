@@ -16,6 +16,13 @@ MACOS_SELECTION_COMPATIBLE_WITH = select({
     if PLATFORMS[platform]["os"] == "macos" and not PLATFORMS[platform]["supported"]
 } | {"//conditions:default": []})
 
+def macos_target(names):
+    """Returns names when they hold one platform a macOS app can move to, else [], which leaves the error to the selection target."""
+    if len(names) != 1:
+        return []
+    row = PLATFORMS.get(names[0])
+    return names if row == None or (row["os"] == "macos" and row["cpu"] in MACOS_ARCHES) else []
+
 def macos_default_app():
     """Returns the default macOS application composition."""
     return struct(

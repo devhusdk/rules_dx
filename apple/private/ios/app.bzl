@@ -8,28 +8,19 @@ load("@rules_apple//apple:versioning.bzl", "apple_bundle_version")
 load("@rules_apple//apple/testing/default_runner:ios_xctestrun_runner.bzl", "ios_xctestrun_runner")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
-load("//apple/private/bundle:defs.bzl", "NO_PATH", "SIGNING_CERTIFICATE", "XCODE_CC", "app_objc_library", "cell_providers", "check_cell", "display", "flat_resources", "framework_binaries", "info_plist", "label_text", "library_archives", "resolved_xcode")
+load("//apple/private/bundle:defs.bzl", "NO_PATH", "XCODE_CHECK_ATTRS", "app_objc_library", "cell_providers", "check_cell", "display", "flat_resources", "framework_binaries", "info_plist", "label_text", "library_archives", "platform_names", "resolved_xcode")
 load("//apple/private/bundle:validate.bzl", "min_os_version")
-load("//apple/private/xcode:license.bzl", "XCODE_LICENSE_ATTR")
 load("//apple/private/xcode:version.bzl", "xcode_transition")
 load("//core:no_coverage.bzl", "no_coverage_transition")
-load("//core:platform.bzl", "platform_labels")
+load("//core:platform.bzl", "PLATFORMS_ATTRS")
 load("//core:resources.bzl", "dx_heavy_resources", "dx_test_cpu", "dx_without_cpu_tags")
 load("//core:wrapper.bzl", "dx_quality_sources", "dx_test_cpu_attr")
-load("//core/quality:sources.bzl", "UPSTREAM_CC_CLASS_EXTENSIONS", "single_target")
+load("//core/quality:sources.bzl", "UPSTREAM_CC_CLASS_EXTENSIONS")
+load("//platforms/private:target.bzl", "platforms_kwargs")
 load(":app_validate.bzl", "ios_app_errors", "ios_test_coverage_kwargs", "ios_test_errors", "ios_test_source_errors", "ios_xcframework_errors", "ios_xcframework_header_name_errors")
-load(
-    ":cell.bzl",
-    "APPLE_HOSTS",
-    "CELL_ATTRS",
-    "MACH_O_PLATFORMS",
-    "MULTI_CPUS",
-    "ios_platform",
-    "simulator_app_providers",
-    "target_cell",
-)
-load(":defs.bzl", "ios_cell_transition", "ios_platform_errors", "ios_platforms", "platform_slices", "single_cell")
-load(":validate.bzl", "ios_arch_errors", "ios_environment_errors", "ios_sdk_for")
+load(":cell.bzl", "APPLE_BUILD_HOST", "TARGET_PLATFORM", "ios_platform", "simulator_app_providers")
+load(":defs.bzl", "ios_app_transition")
+load(":validate.bzl", "IOS_PLATFORMS", "ios_platform_errors")
 
 visibility(["//apple", "//apple/tests"])
 
@@ -42,18 +33,17 @@ _INFO_PLIST = info_plist("APPL", """  <key>LSRequiresIPhoneOS</key>
 """)
 
 def _app_selection_impl(ctx):
-    selected = ios_platform_errors("apple_ios_app", ctx.attr.slices)
+    selected = ios_platform_errors("apple_ios_app", ctx.attr.platforms)
     if len(selected) > 0:
         fail("; ".join(selected))
     failures = ios_app_errors(struct(
-        arch = ctx.attr.arch,
         bundle_id = ctx.attr.bundle_id,
         entitlements = ctx.attr.entitlements,
         entry = ctx.attr.entry,
-        environment = ctx.attr.environment,
         frameworks = list(ctx.attr.framework_imports),
         library = ctx.attr.library,
         min_os = ctx.attr.min_os,
+        platform = ctx.attr.platforms[0],
         provisioning_profile = ctx.attr.provisioning_profile,
         resources = list(ctx.attr.resources),
         srcs = list(ctx.attr.srcs),
@@ -67,10 +57,6 @@ _app_selection = rule(
     implementation = _app_selection_impl,
     doc = "Fails analysis when an iOS app declaration is invalid.",
     attrs = {
-        "arch": attr.string(
-            doc = "Target CPU architecture built for the selected environment.",
-            mandatory = True,
-        ),
         "bundle_id": attr.string(
             doc = "Reverse DNS bundle identifier of the app.",
             mandatory = True,
@@ -83,20 +69,20 @@ _app_selection = rule(
             doc = "Label text of the Swift @main module, or empty.",
             mandatory = True,
         ),
-        "environment": attr.string(
-            doc = "Target environment, such as device or simulator.",
-            mandatory = True,
-        ),
         "framework_imports": attr.string_list(
             doc = "Label texts of XCFramework imports linked into the app.",
             mandatory = True,
         ),
         "library": attr.string(
-            doc = "Label text of the Rust library cell the app links.",
+            doc = "Label text of the Rust library the app links.",
             mandatory = True,
         ),
         "min_os": attr.string_dict(
             doc = "Oldest iOS version the app runs on, such as {\"ios\": \"18.0\"}. Empty means the floor.",
+            mandatory = True,
+        ),
+        "platforms": attr.string_list(
+            doc = "Names of the platforms attr, or label texts of platforms without a name.",
             mandatory = True,
         ),
         "provisioning_profile": attr.string(
@@ -105,10 +91,6 @@ _app_selection = rule(
         ),
         "resources": attr.string_list(
             doc = "Label texts of resource files bundled into the app.",
-            mandatory = True,
-        ),
-        "slices": attr.string_list(
-            doc = "Environment and arch slices the platforms attr names, such as device/arm64.",
             mandatory = True,
         ),
         "srcs": attr.string_list(
@@ -120,15 +102,16 @@ _app_selection = rule(
 )
 
 def _library_cell_impl(ctx):
-    errors = ios_environment_errors(ctx.attr.environment) + ios_arch_errors(ctx.attr.environment, ctx.attr.arch)
+    errors = ios_platform_errors("apple_ios_app", ctx.attr.platforms)
     if len(errors) > 0:
         fail("; ".join(errors))
-    want = ctx.attr.environment + "/" + ctx.attr.arch
-    got = target_cell(ctx)
+    want = ctx.attr.platforms[0]
+    got = ctx.attr.target
     if got == "":
-        fail("apple_ios_app: library cell {} builds for no iOS platform here; build the app target so rules_apple selects the cell".format(want))
+        fail("apple_ios_app: library {} builds for no iOS platform here; build the app target, which selects its platform".format(want))
     if got != want:
-        fail("apple_ios_app: app declares {} but this build targets {}; build the app target, which selects its cell".format(want, got))
+        fail("apple_ios_app: app declares {} but this build targets {}; build the app target, which selects its platform".format(want, got))
+    platform = IOS_PLATFORMS[want]
     library = ctx.attr.library[0] if ctx.attr.library else None
     xcode_config, xcode = resolved_xcode(ctx, "apple_ios_app", "app")
     inputs = []
@@ -145,9 +128,10 @@ def _library_cell_impl(ctx):
         ctx,
         "apple_ios_app",
         want,
-        ios_sdk_for(ctx.attr.environment),
-        MACH_O_PLATFORMS[ctx.attr.environment],
-        ios_platform(ctx.attr.environment),
+        platform.sdk,
+        platform.mach_o_platform,
+        platform.arch,
+        ios_platform(platform),
         apple_common.platform_type.ios,
         "AppleIosLibraryCell",
         xcode_config,
@@ -158,16 +142,8 @@ def _library_cell_impl(ctx):
 
 _library_cell = rule(
     implementation = _library_cell_impl,
-    doc = "Checks and forwards the app library for one iOS environment and arch.",
-    attrs = dict(CELL_ATTRS, **{
-        "arch": attr.string(
-            doc = "Target CPU architecture the library cell is built for.",
-            mandatory = True,
-        ),
-        "environment": attr.string(
-            doc = "Target environment the library cell is built for.",
-            mandatory = True,
-        ),
+    doc = "Checks and forwards the app library for one iOS platform.",
+    attrs = XCODE_CHECK_ATTRS | {
         "frameworks": attr.label_list(
             doc = "XCFramework import targets whose binaries are linked into the app.",
             providers = [CcInfo],
@@ -177,7 +153,15 @@ _library_cell = rule(
             cfg = no_coverage_transition,
             providers = [CcInfo],
         ),
-    }),
+        "platforms": attr.string_list(
+            doc = "The one iOS platform the app declares.",
+            mandatory = True,
+        ),
+        "target": attr.string(
+            doc = "The iOS platform this build targets, or empty for another OS.",
+            mandatory = True,
+        ),
+    },
     fragments = ["apple"],
 )
 
@@ -206,21 +190,22 @@ def _forced(ctx, cc_info):
     )
 
 def _framework_cell_impl(ctx):
-    got = target_cell(ctx)
+    got = ctx.attr.target
     if got == "":
-        fail("apple_ios_xcframework: framework slices build for no iOS platform here; build the framework target so rules_apple selects each slice")
-    if got not in ctx.attr.slices:
-        fail("apple_ios_xcframework: this build targets {}, outside the framework slices {}".format(got, ", ".join(ctx.attr.slices)))
+        fail("apple_ios_xcframework: the framework library builds for no iOS platform here; build the framework target, which selects each platform")
+    if got not in ctx.attr.platforms:
+        fail("apple_ios_xcframework: this build targets {}, outside the framework platforms {}".format(got, ", ".join(ctx.attr.platforms)))
     library = ctx.attr.library
+    platform = IOS_PLATFORMS[got]
     xcode_config, xcode = resolved_xcode(ctx, "apple_ios_xcframework", "framework")
-    environment = got.split("/")[0]
     report = check_cell(
         ctx,
         "apple_ios_xcframework",
         got,
-        ios_sdk_for(environment),
-        MACH_O_PLATFORMS[environment],
-        ios_platform(environment),
+        platform.sdk,
+        platform.mach_o_platform,
+        platform.arch,
+        ios_platform(platform),
         apple_common.platform_type.ios,
         "AppleIosLibraryCell",
         xcode_config,
@@ -231,24 +216,24 @@ def _framework_cell_impl(ctx):
 
 _framework_cell = rule(
     implementation = _framework_cell_impl,
-    doc = "Checks and forwards the framework library for one iOS slice.",
-    attrs = dict(CELL_ATTRS, **{
+    doc = "Checks and forwards the framework library for one iOS platform.",
+    attrs = XCODE_CHECK_ATTRS | {
         "library": attr.label(
-            doc = "Rust static library target checked and forwarded for each slice.",
+            doc = "Rust static library target checked and forwarded for each platform.",
             mandatory = True,
             providers = [CcInfo],
         ),
-        "slices": attr.string_list(
-            doc = "Environment and arch slices to check, such as device/arm64.",
+        "platforms": attr.string_list(
+            doc = "The iOS platforms the framework declares.",
             mandatory = True,
         ),
-    }),
+        "target": attr.string(
+            doc = "The iOS platform this build targets, or empty for another OS.",
+            mandatory = True,
+        ),
+    },
     fragments = ["apple"],
 )
-
-_IOS_MULTI_CPUS = "//command_line_option:ios_multi_cpus"
-
-_IOS_MINIMUM_OS = "//command_line_option:ios_minimum_os"
 
 AppleIosDeviceAppInfo = provider(
     doc = "One ad hoc signed device app ready for an explicit export.",
@@ -260,7 +245,7 @@ AppleIosDeviceAppInfo = provider(
 )
 
 def _device_app_impl(ctx):
-    bundle = single_target(ctx.attr.bundle)
+    bundle = ctx.attr.bundle
     ipas = [file for file in bundle[DefaultInfo].files.to_list() if file.extension == "ipa"]
     if len(ipas) != 1:
         fail("apple_ios_app: '{}' built {} .ipa outputs, want exactly one".format(display(bundle.label), len(ipas)))
@@ -283,45 +268,25 @@ def _device_app_impl(ctx):
         providers.append(bundle[OutputGroupInfo])
     return providers
 
-def _device_cpu_impl(_settings, _attr):
-    return XCODE_CC | {
-        _IOS_MULTI_CPUS: [MULTI_CPUS["device/arm64"]],
-        SIGNING_CERTIFICATE: "-",
-    }
-
-_device_cpu_transition = transition(
-    implementation = _device_cpu_impl,
-    inputs = [],
-    outputs = XCODE_CC.keys() + [_IOS_MULTI_CPUS, SIGNING_CERTIFICATE],
-)
+_APP_ATTRS = {
+    "bundle": attr.label(
+        doc = "The upstream ios_application.",
+        mandatory = True,
+        providers = [AppleBundleInfo],
+    ),
+    "hdrs": attr.label_list(doc = "Headers of the app entry point.", allow_files = True),
+    "srcs": attr.label_list(doc = "Sources of the app entry point.", allow_files = True),
+    "upstream": attr.label(
+        doc = "The objc_library of the app entry point.",
+        providers = [CcInfo],
+    ),
+} | PLATFORMS_ATTRS
 
 _device_app = rule(
     implementation = _device_app_impl,
     doc = "Builds one device app bundle signed ad hoc whatever signing flags are set.",
-    cfg = xcode_transition,
-    attrs = {
-        "arch": attr.string(
-            doc = "Device arch of the app cell.",
-            mandatory = True,
-        ),
-        "bundle": attr.label(
-            doc = "The upstream ios_application.",
-            cfg = _device_cpu_transition,
-            mandatory = True,
-            providers = [AppleBundleInfo],
-        ),
-        "environment": attr.string(
-            doc = "Environment of the app cell.",
-            mandatory = True,
-        ),
-        "hdrs": attr.label_list(doc = "Headers of the app entry point.", allow_files = True),
-        "min_os": attr.string_dict(doc = "Oldest iOS version the app runs on. Empty means the floor."),
-        "srcs": attr.label_list(doc = "Sources of the app entry point.", allow_files = True),
-        "upstream": attr.label(
-            doc = "The app entry point objc_library, compiled for the app cell.",
-            cfg = ios_cell_transition,
-            providers = [CcInfo],
-        ),
+    cfg = ios_app_transition(),
+    attrs = _APP_ATTRS | {
         "profile": attr.label(
             doc = "The declared .mobileprovision file.",
             allow_single_file = [".mobileprovision"],
@@ -330,50 +295,15 @@ _device_app = rule(
 )
 
 def _simulator_app_impl(ctx):
-    return simulator_app_providers(ctx, single_target(ctx.attr.bundle)) + [
+    return simulator_app_providers(ctx, ctx.attr.bundle) + [
         dx_quality_sources(ctx.files.srcs + ctx.files.hdrs, _QUALITY_SPECS, str(ctx.label)),
     ]
 
-def _simulator_cell_impl(_settings, attr):
-    return XCODE_CC | {
-        _IOS_MULTI_CPUS: [MULTI_CPUS[attr.environment + "/" + attr.arch]],
-        _IOS_MINIMUM_OS: min_os_version("ios", attr.min_os),
-    }
-
-_simulator_cell_transition = transition(
-    implementation = _simulator_cell_impl,
-    inputs = [],
-    outputs = XCODE_CC.keys() + [_IOS_MULTI_CPUS, _IOS_MINIMUM_OS],
-)
-
 _simulator_app = rule(
     implementation = _simulator_app_impl,
-    doc = "Builds one simulator app bundle for the declared cell whatever cell flags are set.",
-    cfg = xcode_transition,
-    attrs = {
-        "arch": attr.string(
-            doc = "Simulator arch of the app cell.",
-            mandatory = True,
-        ),
-        "bundle": attr.label(
-            doc = "The upstream ios_application.",
-            cfg = _simulator_cell_transition,
-            mandatory = True,
-            providers = [AppleBundleInfo],
-        ),
-        "environment": attr.string(
-            doc = "Environment of the app cell.",
-            mandatory = True,
-        ),
-        "hdrs": attr.label_list(doc = "Headers of the app entry point.", allow_files = True),
-        "min_os": attr.string_dict(doc = "Oldest iOS version the app runs on. Empty means the floor."),
-        "srcs": attr.label_list(doc = "Sources of the app entry point.", allow_files = True),
-        "upstream": attr.label(
-            doc = "The app entry point objc_library, compiled for the app cell.",
-            cfg = ios_cell_transition,
-            providers = [CcInfo],
-        ),
-    },
+    doc = "Builds one simulator app bundle for the declared platform whatever platform flags are set.",
+    cfg = ios_app_transition(),
+    attrs = _APP_ATTRS,
     executable = True,
 )
 
@@ -403,21 +333,19 @@ def apple_ios_app(
     deps = deps or []
     tags = tags or []
     composed = library != None or len(frameworks) > 0 or entry != None
-    slices = platform_slices(platform_labels(platforms))
-    environment, arch = single_cell(slices)
+    names = platform_names(platforms)
+    selected = names if not ios_platform_errors("apple_ios_app", names) else []
     _app_selection(
         name = name + "_selection" if composed else name,
-        arch = arch,
         bundle_id = bundle_id,
         entitlements = label_text(entitlements),
         entry = label_text(entry),
-        environment = environment,
         framework_imports = [label_text(framework) for framework in frameworks],
         library = label_text(library),
         min_os = min_os,
+        platforms = names,
         provisioning_profile = label_text(provisioning_profile),
         resources = [label_text(resource) for resource in resources],
-        slices = slices,
         srcs = [label_text(src) for src in srcs],
         version = version,
         tags = ["manual"] if composed else tags,
@@ -428,10 +356,10 @@ def apple_ios_app(
         return
     _library_cell(
         name = name + "_library",
-        arch = arch,
-        environment = environment,
         frameworks = frameworks,
         library = library,
+        platforms = names,
+        target = TARGET_PLATFORM,
         tags = ["manual"],
         testonly = testonly,
         visibility = ["//visibility:private"],
@@ -446,7 +374,7 @@ def apple_ios_app(
                 ":" + name + "_library",
             ] + frameworks + deps,
             testonly = testonly,
-            target_compatible_with = APPLE_HOSTS,
+            target_compatible_with = APPLE_BUILD_HOST,
         )
         app_deps = [":" + name + "_entry"]
         upstream = ":" + name + "_entry"
@@ -474,7 +402,18 @@ def apple_ios_app(
             visibility = ["//visibility:private"],
         )
         infoplists = [":" + name + "_infoplist"]
-    if environment == "device":
+    app = {
+        "bundle": ":" + name + "_bundle",
+        "hdrs": hdrs,
+        "min_os": {"ios": ios_version},
+        "srcs": srcs,
+        "tags": tags,
+        "target_compatible_with": APPLE_BUILD_HOST,
+        "testonly": testonly,
+        "upstream": upstream,
+        "visibility": visibility,
+    } | platforms_kwargs(selected)
+    if selected and IOS_PLATFORMS[selected[0]].variant == "device":
         ios_application(
             name = name + "_bundle",
             bundle_id = bundle_id,
@@ -490,24 +429,10 @@ def apple_ios_app(
             deps = app_deps,
             tags = ["manual"],
             testonly = testonly,
-            target_compatible_with = APPLE_HOSTS,
+            target_compatible_with = APPLE_BUILD_HOST,
             visibility = ["//visibility:private"],
         )
-        _device_app(
-            name = name,
-            arch = arch,
-            bundle = ":" + name + "_bundle",
-            environment = environment,
-            hdrs = hdrs,
-            min_os = min_os,
-            profile = provisioning_profile,
-            srcs = srcs,
-            upstream = upstream,
-            tags = tags,
-            testonly = testonly,
-            target_compatible_with = APPLE_HOSTS,
-            visibility = visibility,
-        )
+        _device_app(name = name, profile = provisioning_profile, **app)
         return
     ios_application(
         name = name + "_bundle",
@@ -522,23 +447,10 @@ def apple_ios_app(
         deps = app_deps,
         tags = ["manual"],
         testonly = testonly,
-        target_compatible_with = APPLE_HOSTS,
+        target_compatible_with = APPLE_BUILD_HOST,
         visibility = visibility,
     )
-    _simulator_app(
-        name = name,
-        arch = arch,
-        bundle = ":" + name + "_bundle",
-        environment = environment,
-        hdrs = hdrs,
-        min_os = min_os,
-        srcs = srcs,
-        upstream = upstream,
-        tags = tags,
-        testonly = testonly,
-        target_compatible_with = APPLE_HOSTS,
-        visibility = visibility,
-    )
+    _simulator_app(name = name, **app)
 
 def _xctest_selection_impl(ctx):
     failures = ios_test_errors(ctx.attr.device_type, ctx.attr.os_version, ctx.attr.min_os)
@@ -648,7 +560,7 @@ def apple_ios_app_test(
             srcs = srcs,
             deps = [":" + name + "_selection"] + deps,
             testonly = True,
-            target_compatible_with = APPLE_HOSTS,
+            target_compatible_with = APPLE_BUILD_HOST,
         )
         test_deps = [":" + name + "_lib"]
     else:
@@ -687,7 +599,7 @@ def apple_ios_app_test(
         test_host = host,
         deps = test_deps,
         tags = dx_without_cpu_tags(tags),
-        target_compatible_with = compatible_with + APPLE_HOSTS,
+        target_compatible_with = compatible_with + APPLE_BUILD_HOST,
         visibility = visibility,
         **kwargs
     )
@@ -699,8 +611,8 @@ def _framework_selection_impl(ctx):
         hdrs = list(ctx.attr.hdrs),
         library = ctx.attr.library,
         min_os = ctx.attr.min_os,
+        platforms = list(ctx.attr.platforms),
         resources = list(ctx.attr.resources),
-        slices = list(ctx.attr.slices),
         version = ctx.attr.version,
     ))
     if len(failures) > 0:
@@ -731,12 +643,12 @@ _framework_selection = rule(
             doc = "Oldest iOS version the framework runs on, such as {\"ios\": \"18.0\"}. Empty means the floor.",
             mandatory = True,
         ),
-        "resources": attr.string_list(
-            doc = "Label texts of resource files bundled into the framework.",
+        "platforms": attr.string_list(
+            doc = "Names of the platforms attr, or label texts of platforms without a name.",
             mandatory = True,
         ),
-        "slices": attr.string_list(
-            doc = "Environment and arch slices the framework is built for.",
+        "resources": attr.string_list(
+            doc = "Label texts of resource files bundled into the framework.",
             mandatory = True,
         ),
         "version": attr.string(doc = "Bundle version string of the framework.", mandatory = True),
@@ -765,7 +677,7 @@ def _xcframework_check_impl(ctx):
         ctx.attr.version,
         min_os_version("ios", ctx.attr.min_os),
         xcode,
-        ",".join(ctx.attr.slices),
+        ",".join(ctx.attr.platforms),
         "\n".join(flat_resources(ctx.files.resources)),
     ])
     header_names = sorted([header.basename for header in ctx.files.hdrs])
@@ -792,7 +704,7 @@ _xcframework_check = rule(
     implementation = _xcframework_check_impl,
     doc = "Checks the slices of one XCFramework and repacks it.",
     cfg = xcode_transition,
-    attrs = {
+    attrs = XCODE_CHECK_ATTRS | {
         "bundle_id": attr.string(
             doc = "Reverse DNS bundle identifier of the XCFramework.",
             mandatory = True,
@@ -809,16 +721,16 @@ _xcframework_check = rule(
             doc = "Oldest iOS version the XCFramework runs on. Empty means the floor.",
             mandatory = True,
         ),
+        "platforms": attr.string_list(
+            doc = "The iOS platforms the XCFramework must hold a slice for.",
+            mandatory = True,
+        ),
         "resources": attr.label_list(
             doc = "Resource files bundled into the XCFramework.",
             allow_files = True,
         ),
         "selection": attr.label(
             doc = "Selection target whose validation runs before the slice check.",
-            mandatory = True,
-        ),
-        "slices": attr.string_list(
-            doc = "Environment and arch slices the XCFramework must contain.",
             mandatory = True,
         ),
         "version": attr.string(
@@ -829,29 +741,18 @@ _xcframework_check = rule(
             doc = "Packaged XCFramework target whose slices are checked and repacked.",
             mandatory = True,
         ),
-        "_dx": attr.label(
-            default = Label("@dx_prebuilt//dx:apple_ops"),
-            cfg = "exec",
-            executable = True,
-            doc = "dx, whose apple_ops subcommand runs the check.",
-        ),
-        "_xcode_config": attr.label(
-            default = configuration_field(
-                name = "xcode_config_label",
-                fragment = "apple",
-            ),
-        ),
-        "_xcode_license": XCODE_LICENSE_ATTR,
     },
     fragments = ["apple"],
 )
 
-def _slice_dict(slices):
+def _slices(names):
     ios = {}
-    for slice in slices:
-        parts = slice.split("/")
-        if slice in ios_platforms() and parts[1] not in ios.get(parts[0], []):
-            ios[parts[0]] = ios.get(parts[0], []) + [parts[1]]
+    for name in names:
+        if name in IOS_PLATFORMS:
+            platform = IOS_PLATFORMS[name]
+            arches = ios.setdefault(platform.variant, [])
+            if platform.arch not in arches:
+                arches.append(platform.arch)
     return ios
 
 def apple_ios_xcframework(
@@ -874,7 +775,7 @@ def apple_ios_xcframework(
     deps = deps or []
     tags = tags or []
     module = bundle_name or name
-    slices = platform_slices(platform_labels(platforms))
+    names = platform_names(platforms)
     _framework_selection(
         name = name + "_selection" if library != None else name,
         bundle_id = bundle_id,
@@ -882,8 +783,8 @@ def apple_ios_xcframework(
         hdrs = [label_text(header) for header in hdrs],
         library = label_text(library),
         min_os = min_os,
+        platforms = names,
         resources = [label_text(resource) for resource in resources],
-        slices = slices,
         version = version,
         tags = ["manual"] if library != None else tags,
         testonly = testonly,
@@ -894,7 +795,8 @@ def apple_ios_xcframework(
     _framework_cell(
         name = name + "_library",
         library = library,
-        slices = slices,
+        platforms = names,
+        target = TARGET_PLATFORM,
         tags = ["manual"],
         testonly = testonly,
         visibility = ["//visibility:private"],
@@ -922,14 +824,14 @@ def apple_ios_xcframework(
         bundle_name = module,
         data = resources,
         infoplists = infoplists,
-        ios = _slice_dict(slices),
+        ios = _slices(names),
         minimum_os_versions = {"ios": ios_version},
         public_hdrs = hdrs,
         version = ":" + name + "_version",
         deps = [":" + name + "_library"] + deps,
         tags = ["manual"],
         testonly = testonly,
-        target_compatible_with = APPLE_HOSTS,
+        target_compatible_with = APPLE_BUILD_HOST,
         visibility = ["//visibility:private"],
     )
     _xcframework_check(
@@ -938,13 +840,13 @@ def apple_ios_xcframework(
         bundle_name = module,
         hdrs = hdrs,
         min_os = min_os,
+        platforms = names,
         resources = resources,
         selection = ":" + name + "_selection",
-        slices = slices,
         version = version,
         xcframework = ":" + name + "_bundle",
         tags = tags,
         testonly = testonly,
-        target_compatible_with = APPLE_HOSTS,
+        target_compatible_with = APPLE_BUILD_HOST,
         visibility = visibility,
     )

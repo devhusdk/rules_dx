@@ -19,14 +19,14 @@ _OLDER_XCODES = {"//command_line_option:xcode_version_config": str(Label("//appl
 
 _CASES = {
     "device": struct(
-        checked = ["device/arm64", "iphoneos", "2", "arm64", "18.0"],
+        checked = ["ios_arm64", "iphoneos", "2", "arm64", "18.0"],
         min_os = {"ios": "18.0"},
         platform = "ios_arm64",
     ),
     "linux": struct(checked = [], min_os = None, platform = "linux_x86_64"),
     "macos": struct(checked = [], min_os = None, platform = "macos_arm64"),
     "simulator": struct(
-        checked = ["simulator/arm64", "iphonesimulator", "7", "arm64", MIN_OS_FLOOR["ios"]],
+        checked = ["ios_sim_arm64", "iphonesimulator", "7", "arm64", MIN_OS_FLOOR["ios"]],
         min_os = None,
         platform = "ios_sim_arm64",
     ),

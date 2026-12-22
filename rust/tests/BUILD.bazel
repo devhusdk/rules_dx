@@ -14,7 +14,7 @@ load(":crate_build_script_tests.bzl", "raw_build_script_coverage_env_test", "raw
 load(":crate_directories_tests.bzl", "crate_directories_test")
 load(":cross_link_tests.bzl", "cross_link_tests", "crt_link_tests", "pdb_link_tests")
 load(":cross_lint_fixtures.bzl", "cross_lint_fixture")
-load(":defs_tests.bzl", "rust_wrapper_registry_tests")
+load(":defs_tests.bzl", "rust_compile_data_tests", "rust_wrapper_registry_tests")
 load(":dep_srcs_tests.bzl", "crate_exports_macros_test", "dep_srcs_inputs_test", "diagnostics_dep_srcs_test", "rustc_check_dep_srcs_test")
 load(":identity_subject.bzl", "toolchain_identity_subject")
 load(":linkopts_tests.bzl", "linkopts_tests")
@@ -109,6 +109,8 @@ rust_wrapper_registry_tests(
     name = "wrapper_registry_tests",
     size = "small",
 )
+
+rust_compile_data_tests(name = "compile_data_test")
 
 toolchain_identity_tests(
     name = "identity",

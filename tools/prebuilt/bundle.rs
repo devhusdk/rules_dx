@@ -455,15 +455,18 @@ mod tests {
     }
 
     #[test]
-    fn a_line_of_unknown_kind_or_shape_is_an_error() {
-        assert_eq!(
-            parse("frobnicate\tx\ty").map(|_| ()),
-            Err("bad line: frobnicate\tx\ty".to_owned())
-        );
-        assert_eq!(
-            parse("source\tx").map(|_| ()),
-            Err("bad line: source\tx".to_owned())
-        );
+    fn a_bad_line_or_a_member_named_twice_is_an_error() {
+        for (list, want) in [
+            ("frobnicate\tx\ty", "bad line: frobnicate\tx\ty"),
+            ("source\tx", "bad line: source\tx"),
+            ("source\tr/a.c\tx\nsource\tr/a.c\ty", "r/a.c is named twice"),
+            (
+                "text\tr/LICENSE\tx\ntext\tr/LICENSE\ty",
+                "r/LICENSE is named twice",
+            ),
+        ] {
+            assert_eq!(parse(list).map(|_| ()), Err(want.to_owned()));
+        }
     }
 
     #[test]

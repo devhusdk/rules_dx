@@ -250,7 +250,12 @@ mod tests {
         ]);
         let workspace = Env::from([("BUILD_WORKSPACE_DIRECTORY", repo.to_str().expect("utf8"))]);
         assert_eq!(run(&argv, &workspace), 0);
-        assert!(out.join("rules_dx-1.0.0.tar.gz").is_file());
+        let shipped = |member: &str| {
+            let archive = out.join("rules_dx-1.0.0.tar.gz");
+            let member = format!("rules_dx-1.0.0/{member}");
+            dx_deploy_tools::archive_read_member(&archive, &member).expect("member")
+        };
+        assert_eq!(shipped(PINS_PATH), std::fs::read(&pins).expect("pins"));
         assert_eq!(run(&argv, &Env::default()), 1);
         assert_eq!(run(&argv_of(&["source_archive"]), &workspace), 1);
         let unknown = "b".repeat(40);

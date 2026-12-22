@@ -853,6 +853,10 @@ LANGS = json.decode("""{
         ],
         "reason": "nvcc compiles CUDA for Windows with Microsoft cl.exe, which runs on Windows only",
         "title": "CUDA for Windows"
+      },
+      "cuda_without_gpu": {
+        "reason": "the flags that declare the GPU are not set; pass --@rules_dx//cuda:gpu_compute_capability=<X.Y> and --@rules_dx//cuda:gpu_driver=<X.Y>",
+        "title": "A GPU cuda_test without a declared GPU"
       }
     },
     "lockfiles": [],
@@ -3653,6 +3657,10 @@ LANGS = json.decode("""{
         ],
         "reason": "rules_dx links the Microsoft AddressSanitizer runtime for Windows x86_64 only",
         "title": "rust_fuzz_test"
+      },
+      "rust_fuzz_without_asan": {
+        "reason": "AddressSanitizer is off; build the rust_fuzz_test itself, which turns it on, or pass --@@llvm+//config:asan",
+        "title": "The _bin program of a rust_fuzz_test without AddressSanitizer"
       }
     },
     "lockfiles": [

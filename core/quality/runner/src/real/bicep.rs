@@ -89,6 +89,7 @@ impl RealBackend {
                         names: &[name],
                         rels: &[workspace.as_str()],
                         staged: &staged_names,
+                        subject: None,
                         texts: &[&input],
                     },
                 )?);

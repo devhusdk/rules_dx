@@ -1,9 +1,6 @@
-use quality_adapter::parsers::terraform_validate::{
-    parse_terraform_init, parse_terraform_validate,
-};
 use quality_finding::common::FileFinding;
 use quality_parse::{cue_module_root, cue_module_roots};
-use quality_preflight::terraform_preflight::MODE_INIT;
+use quality_preflight::terraform_preflight;
 use std::path::{Path, PathBuf};
 
 use quality_commands::commands;
@@ -11,7 +8,7 @@ use quality_commands::commands;
 use super::{
     ChildOutput, Invocation, RealBackend, RealTool, RunnerError, Scratch, StagedScratch,
     TERRAFORM_EMPTY_MIRROR_REL, TERRAFORM_PLUGIN_DIRS_ENV, ZANUDA_SHIPPED, config_lines, execution,
-    owned_findings, parse_known, parse_staged, parsed, spawn_argv,
+    owned_findings, parse_known, parse_staged, spawn_argv,
 };
 use alloc::collections::BTreeMap;
 
@@ -185,20 +182,6 @@ impl RealBackend {
             }
         }
         let mirror_refs: Vec<&Path> = mirrors.iter().map(PathBuf::as_path).collect();
-        let owned: Vec<String> = staged
-            .pairs
-            .iter()
-            .map(|row| row.1.to_string_lossy().into_owned())
-            .collect();
-        let mut known_paths = owned.clone();
-        for row in &staged.resolve_pairs {
-            let absolute = &row.1;
-            let text = absolute.to_string_lossy().into_owned();
-            if !known_paths.contains(&text) {
-                known_paths.push(text);
-            }
-        }
-        let known: Vec<&str> = known_paths.iter().map(String::as_str).collect();
         let sources: Vec<(String, PathBuf)> = staged
             .pairs
             .iter()
@@ -215,41 +198,30 @@ impl RealBackend {
             } else {
                 scratch.root().join(&dir)
             };
-            let Some(first) = members.first().map(|member| &member.2) else {
-                continue;
-            };
-            let problems = super::config_tools::terraform_preflight_problems(
+            let checked: Vec<&(String, PathBuf)> = members
+                .iter()
+                .filter_map(|member| {
+                    sources
+                        .iter()
+                        .find(|row| row.1.as_path() == Path::new(&member.2))
+                })
+                .collect();
+            let mut found = super::config_tools::terraform_preflight_problems(
                 self,
-                tool_id,
-                tool,
-                scratch,
-                MODE_INIT,
+                call,
+                terraform_preflight::MODE_INIT,
                 &[&abs_dir],
-            )?;
-            let refused = super::config_tools::module_source_findings(
-                tool_id,
-                scratch.root(),
-                problems,
-                &owned,
-                first,
-            );
-            if !refused.is_empty() {
-                findings.extend(refused);
-                continue;
-            }
-            let init = commands::terraform_init(&tool.binary, &abs_dir, &mirror_refs);
-            let out = self.run(tool_id, tool, &init, scratch)?;
-            let mut found = parsed(
-                tool_id,
-                parse_terraform_init(&out.stdout, &out.stderr, out.code, &abs_dir, &known),
+                &checked,
             )?;
             if found.is_empty() {
+                let init = commands::terraform_init(&tool.binary, &abs_dir, &mirror_refs);
+                let out = self.run(tool_id, tool, &init, scratch)?;
+                found = parse_known(call, "terraform_init", out, &checked)?;
+            }
+            if found.is_empty() {
                 let validate = commands::terraform_validate(&tool.binary, &abs_dir);
-                let validated = self.run(tool_id, tool, &validate, scratch)?;
-                found = parsed(
-                    tool_id,
-                    parse_terraform_validate(&validated.stdout, validated.code, &abs_dir, &known),
-                )?;
+                let out = self.run(tool_id, tool, &validate, scratch)?;
+                found = parse_known(call, "terraform_validate", out, &checked)?;
             }
             findings.extend(found);
         }

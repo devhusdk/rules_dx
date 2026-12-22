@@ -123,6 +123,7 @@ TOOLCHAINS = [
     "erlang",
     "fortran",
     "haskell",
+    "javascript",
     "lua",
     "msix",
     "perl",

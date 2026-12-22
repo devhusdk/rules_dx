@@ -32,6 +32,7 @@ exports_files([
     "rustc_memory.patch",
     "rustc_output_diagnostics_universal.patch",
     "static_archive_link_arg.patch",
+    "std_libraries_shared.patch",
     "strip_debuginfo.patch",
     "supports_path_mapping.patch",
     "tool_runfiles_sysroot_once.patch",
